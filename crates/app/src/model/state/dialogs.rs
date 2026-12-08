@@ -1,0 +1,134 @@
+//! The menus, dialogs and cards open over the window, as `state` says
+//! them: the new-tab menu, Share, the SSH address card and Jump anywhere.
+
+use super::super::workspace::Workspace;
+use super::UiFacts;
+use serde_json::{Value, json};
+
+/// The new-tab menu, while it's open: its machine, its items as their buttons
+/// are labelled, which is selected, and whether that machine is still being
+/// looked at.
+pub(super) fn new_tab_menu(w: &Workspace) -> Value {
+    let Some(menu) = &w.win().new_tab_menu else { return Value::Null };
+    let items = w.new_tab_items(&menu.machine);
+    json!({
+        "machine": menu.machine.as_str(),
+        "items": items.iter().map(|i| i.label()).collect::<Vec<_>>(),
+        "selected": menu.selected,
+        "looking": w.installs.looking(&menu.machine),
+    })
+}
+
+/// The Share dialog, while it's open (scenarios.md, "App
+/// people"), else null: its session and machine, the choices, the key
+/// code and the line the joiner runs, where they join from and a code for
+/// anywhere's `y1:` address (the automation socket is the
+/// user's own, 0600), whether it was copied, the join asked
+/// about, what it said last, and People with access.
+pub(super) fn share(w: &Workspace, ui: &UiFacts) -> Value {
+    let Some(d) = &w.win().share else { return Value::Null };
+    let colour = |i: usize| ui.members[i.min(super::super::presence::COLOURS - 1)].colour.to_hex();
+    let people: Vec<Value> = w
+        .share_people()
+        .iter()
+        .map(|p| {
+            let removing =
+                d.removing.as_ref().filter(|r| Some(r.preview.fingerprint) == p.key).map(|r| r.text(&d.session_name));
+            json!({
+                "kind": p.kind.word(),
+                "name": p.name,
+                "role": super::super::role_words::role_word(p.role),
+                "doing": p.doing,
+                "sub": p.sub,
+                "fingerprint": p.key.map(|k| k.to_string().replace(' ', "")),
+                "colour": p.key.map(|_| colour(p.colour)),
+                "initials": p.initials,
+                "invite": p.invite.map(|i| i.to_string()),
+                "removing": removing,
+                "busy": p.key.is_some_and(|k| d.busy.contains(&k)),
+            })
+        })
+        .collect();
+    let code = w.share_code().map(share_code);
+    json!({
+        "machine": d.machine.as_str(),
+        "machine_name": d.machine_name,
+        "session": d.session.as_str(),
+        "session_name": d.session_name,
+        "they_can": super::super::role_words::role_word(d.role),
+        "works_for": d.works.duration().as_secs(),
+        "from": super::super::share::join_from::place_word(d.from),
+        "where_line": w.share_where_line(),
+        "making": d.making.is_some(),
+        "code": code,
+        "copied": d.copied == Some(super::super::share::Copied::Line),
+        "copied_address": d.copied == Some(super::super::share::Copied::Address),
+        "question": d.question.as_ref().map(|q| json!({
+            "name": q.name,
+            "fingerprint": q.fingerprint.to_string().replace(' ', ""),
+            "digits": super::super::share::shown_digits(&q.digits),
+            "text": q.text(&d.session_name),
+            "answerable": q.answerable(std::time::Instant::now()),
+        })),
+        "said": d.said,
+        "unreachable": w.share_unreachable(),
+        "read": d.access.is_some(),
+        "people": people,
+        "waiting": w.pending_questions.iter().map(|q| json!({"name": q.name, "fingerprint": q.fingerprint.to_string().replace(' ', ""), "deferred": q.deferred})).collect::<Vec<_>>(),
+    })
+}
+
+/// The key code shown: the code, the line the joiner runs, what it grants,
+/// its invite, and its `y1:` address where it is a code for anywhere.
+fn share_code(i: &super::super::share::Invitation) -> Value {
+    json!({
+        "code": i.code,
+        "line": i.line,
+        "role": super::super::role_words::role_word(i.invite.role),
+        "invite": i.invite.id.to_string(),
+        "anywhere": i.invite.anywhere,
+    })
+}
+
+/// The SSH address card, while it's open: its machine,
+/// what's typed, the suggestions, the folders it opens once recorded,
+/// whether it's waiting for the daemon, and why the last Enter was refused.
+pub(super) fn ssh_card(w: &Workspace) -> Value {
+    let Some(c) = &w.win().ssh_card else { return Value::Null };
+    json!({
+        "machine": c.machine.as_str(),
+        "machine_name": c.name,
+        "text": c.text,
+        "suggestions": w.ssh_suggestions(),
+        "opens": c.opens.iter().map(|f| f.display().to_string()).collect::<Vec<_>>(),
+        "saving": c.saving,
+        "error": c.error,
+    })
+}
+
+/// Jump anywhere, while it's open: the query, the results shown (at most
+/// `jump::SHOWN`), which is selected, and why the last pick didn't run.
+pub(super) fn jump(w: &Workspace) -> Value {
+    let Some(j) = &w.win().jump else { return Value::Null };
+    let items: Vec<Value> = (0..j.results.len())
+        .filter_map(|i| {
+            let item = j.result(i)?;
+            Some(json!({
+                "kind": item.target.kind(),
+                "id": item.target.id(),
+                "title": item.title,
+                "detail": item.detail,
+                "key": item.key,
+                "matched": j.results[i].matched,
+            }))
+        })
+        .collect();
+    json!({
+        "query": j.query,
+        "marked": j.marked,
+        "selected": j.selected,
+        "count": j.count,
+        "message": j.message,
+        "items": items,
+    })
+}

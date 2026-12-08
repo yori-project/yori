@@ -1,0 +1,130 @@
+//! The settings that are one of a few words: Option as Alt, the cursor's shape, local echo, agents' sounds repeating, and notifications.
+
+/// Which Option keys are Alt on macOS.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OptionAsAlt {
+    /// Neither: every layout types every character.
+    Off,
+    /// The left one.
+    Left,
+    /// The right one.
+    Right,
+    /// Both.
+    Both,
+}
+
+impl OptionAsAlt {
+    /// Every one, in the order a refused value lists their words.
+    pub(super) const ALL: [OptionAsAlt; 4] =
+        [OptionAsAlt::Off, OptionAsAlt::Left, OptionAsAlt::Right, OptionAsAlt::Both];
+
+    /// As `settings.toml` says it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            OptionAsAlt::Off => "off",
+            OptionAsAlt::Left => "left",
+            OptionAsAlt::Right => "right",
+            OptionAsAlt::Both => "both",
+        }
+    }
+}
+
+/// The cursor's default shape.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CursorStyle {
+    /// A block.
+    Block,
+    /// A bar.
+    Bar,
+    /// An underline.
+    Underline,
+}
+
+impl CursorStyle {
+    /// Every one, in the order a refused value lists their words.
+    pub(super) const ALL: [CursorStyle; 3] = [CursorStyle::Block, CursorStyle::Bar, CursorStyle::Underline];
+
+    /// As `settings.toml` says it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CursorStyle::Block => "block",
+            CursorStyle::Bar => "bar",
+            CursorStyle::Underline => "underline",
+        }
+    }
+}
+
+/// Where typing is drawn before its echo comes back (`local_echo`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LocalEcho {
+    /// On another machine's terminals whose round trip is 30 ms or more.
+    Remote,
+    /// Everywhere.
+    Always,
+    /// Never.
+    Off,
+}
+
+impl LocalEcho {
+    /// Every one, in the order a refused value lists their words.
+    pub(super) const ALL: [LocalEcho; 3] = [LocalEcho::Remote, LocalEcho::Always, LocalEcho::Off];
+
+    /// As `settings.toml` says it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LocalEcho::Remote => "remote",
+            LocalEcho::Always => "always",
+            LocalEcho::Off => "off",
+        }
+    }
+}
+
+/// When an agent's sounds repeat.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AgentRepeat {
+    /// Once per terminal until it has been seen, as the bell (the default).
+    #[default]
+    UntilSeen,
+    /// Each change, at most one a terminal every two seconds.
+    Every,
+}
+
+impl AgentRepeat {
+    /// Every one, in the order a refused value lists their words.
+    pub(super) const ALL: [AgentRepeat; 2] = [AgentRepeat::UntilSeen, AgentRepeat::Every];
+
+    /// As `settings.toml` writes it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            AgentRepeat::UntilSeen => "until_seen",
+            AgentRepeat::Every => "every",
+        }
+    }
+}
+
+/// Which agents' notifications the app shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Notify {
+    /// Agents your person started, and agents in terminals you drive (the
+    /// default).
+    #[default]
+    Mine,
+    /// Every agent the app hears of.
+    All,
+    /// None.
+    Off,
+}
+
+impl Notify {
+    /// Every one, in the order a refused value lists their words.
+    pub(super) const ALL: [Notify; 3] = [Notify::Mine, Notify::All, Notify::Off];
+
+    /// As `settings.toml` writes it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Notify::Mine => "mine",
+            Notify::All => "all",
+            Notify::Off => "off",
+        }
+    }
+}

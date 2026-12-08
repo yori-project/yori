@@ -1,0 +1,234 @@
+//! One worktree's card in the worktrees tab's list, in the changes view's card
+//! look: its name, branch, marks and size on disk; what removing it would lose
+//! ("merged" when nothing); when it was made and last committed to, and the
+//! terminals working there; and Clean up. Selected, it is filled as a selected
+//! row, and bordered as the focused pane while its tab has the focus; while its
+//! files show beside the list, an accent bar is at its left.
+
+use super::super::canvas::Type;
+use super::super::changes::branch_icon;
+use super::super::changes::sizes::Sizes;
+use super::super::machines::{BUTTON, button};
+use super::super::scene::over;
+use super::super::text::Face;
+use super::Tab;
+use crate::model::layout::Rect;
+use crate::model::theme::Rgba;
+use crate::model::workspace::Workspace;
+use crate::model::worktrees::Hit;
+use crate::model::worktrees::rows::{Line, Mark, size_words};
+use crate::model::worktrees::view::View;
+use std::time::Instant;
+
+/// From a card's edge to its words.
+const PAD: f32 = 16.0;
+/// Each line's top and height in the card: the name's, what would be
+/// lost's, and the ages' with the terminals and Clean up.
+const NAME: (f32, f32) = (12.0, 26.0);
+const LOSE: (f32, f32) = (44.0, 18.0);
+const AGES: (f32, f32) = (68.0, 28.0);
+/// A tag's height (a branch, a mark, a terminal), and its padding.
+const TAG: f32 = 22.0;
+const TAG_PAD: f32 = 8.0;
+/// How much lighter a hovered and a selected card is than one at rest.
+const HOVER_LIFT: f32 = 0.02;
+const SELECTED_LIFT: f32 = 0.05;
+
+/// The card of `line` in `card`.
+pub(super) fn draw(tab: &mut Tab, of: (&Workspace, &View), line: &Line, card: Rect) {
+    let (_, view) = of;
+    let ui = tab.c.ui();
+    let hit = Hit::Row(line.path.clone());
+    let selected = view.selected.as_deref() == Some(line.path.as_path());
+    let hovered = tab.hovered(&hit) || tab.hovered(&Hit::CleanUp(line.path.clone()));
+    let lift = if selected {
+        SELECTED_LIFT
+    } else if hovered {
+        HOVER_LIFT
+    } else {
+        0.0
+    };
+    tab.soft_card(card, lift);
+    // The one whose files show beside the list.
+    if view.detail.as_ref().is_some_and(|d| d.path() == line.path) {
+        tab.c.s.rect(Rect::new(card.x, card.y + 14.0, 3.0, card.h - 28.0), ui.accent, 1.5);
+    }
+    let target = tab.target(hit);
+    tab.c.s.hit_area(card, target, format!("Worktree {}", line.name));
+    name_line(tab, line, card);
+    lose_line(tab, line, card);
+    let clean = tab.target(Hit::CleanUp(line.path.clone()));
+    let name = format!("Clean up {}", line.name);
+    let button_y = card.y + AGES.0 + (AGES.1 - BUTTON) / 2.0;
+    let button = button(tab.c.s, tab.c.look, tab.c.fonts, card.right() - PAD, button_y, "Clean up", clean, name, false);
+    ages_line(tab, of, line, Rect::new(card.x + PAD, card.y + AGES.0, button.x - 8.0 - card.x - PAD, AGES.1));
+}
+
+/// The first line: the worktree's name, its branch on a tag, its marks
+/// and how many changes aren't committed; at the right its size on disk,
+/// or that it is being measured, or isn't known.
+fn name_line(tab: &mut Tab, line: &Line, card: Rect) {
+    let ui = tab.c.ui();
+    let z = Sizes::of(tab.c.look);
+    let at = (card.y + NAME.0, NAME.1);
+    let size = size_words(line.size);
+    let colour = if line.size.bytes().is_some() { ui.secondary } else { ui.label };
+    let set = Type { face: Face::Mono, size: z.mono_small, colour };
+    let right = card.right() - PAD - tab.c.measure(set, &size);
+    tab.c.text(Rect::new(right, at.0, 0.0, at.1), set, size);
+    let right = right - 10.0;
+    let x = tab.c.fitted(
+        Rect::new(card.x + PAD, at.0, (right - card.x - PAD) * 0.4, at.1),
+        Type { face: Face::UiSemibold, size: z.base, colour: ui.text },
+        &line.name,
+    );
+    let tags = tags(tab, line);
+    let tags_w: f32 = tags.iter().map(|t| tag_width(tab, &t.0) + 6.0).sum();
+    let mut x = branch(tab, line, Rect::new(x + 10.0, at.0 + (at.1 - TAG) / 2.0, right - x - 10.0 - tags_w, TAG));
+    for (words, colour) in tags {
+        // One that would run under the size isn't drawn.
+        if x + 6.0 + tag_width(tab, &words) > right {
+            break;
+        }
+        x = tag(tab, (x + 6.0, at.0 + (at.1 - TAG) / 2.0), &words, colour);
+    }
+}
+
+/// The branch on a soft tag, its icon before it, in at most `room`:
+/// where it ends.
+fn branch(tab: &mut Tab, line: &Line, room: Rect) -> f32 {
+    let ui = tab.c.ui();
+    let z = Sizes::of(tab.c.look);
+    let set = Type { face: Face::Ui, size: z.small, colour: ui.secondary };
+    let inner = (room.w - 2.0 * TAG_PAD - 16.0).max(0.0);
+    let words = tab.c.fonts.fit(set.face, set.size, &line.head, inner);
+    let width = tab.c.measure(set, &words) + 2.0 * TAG_PAD + 16.0;
+    let r = Rect::new(room.x, room.y, width, TAG);
+    tab.c.s.rect(r, over(ui.text.with_alpha(0.09), ui.pane), TAG / 2.0);
+    branch_icon(tab.c.s, r.x + TAG_PAD + 5.0, r.y + TAG / 2.0, 10.0, ui.label);
+    tab.c.text(Rect::new(r.x + TAG_PAD + 16.0, r.y, 0.0, TAG), set, &words);
+    r.right()
+}
+
+/// The marks' tags, then how many changes aren't committed, each with
+/// its colour.
+fn tags(tab: &Tab, line: &Line) -> Vec<(String, Rgba)> {
+    let ui = tab.c.ui();
+    let mut tags: Vec<(String, Rgba)> = line
+        .marks
+        .iter()
+        .map(|mark| {
+            let colour = match mark {
+                Mark::NothingToLose => ui.running,
+                Mark::FolderGone => ui.needs_you_text,
+                Mark::Locked => ui.muted,
+            };
+            (mark.words().to_string(), colour)
+        })
+        .collect();
+    if let Some(n) = line.uncommitted.filter(|n| *n > 0) {
+        tags.push((format!("{n} uncommitted"), ui.bar_working));
+    }
+    tags
+}
+
+fn tag_width(tab: &mut Tab, words: &str) -> f32 {
+    let z = Sizes::of(tab.c.look);
+    tab.c.fonts.measure(Face::UiSemibold, z.label, words) + 2.0 * TAG_PAD
+}
+
+/// A tag tinted with `colour`, its words in it: where it ends.
+fn tag(tab: &mut Tab, at: (f32, f32), words: &str, colour: Rgba) -> f32 {
+    let ui = tab.c.ui();
+    let z = Sizes::of(tab.c.look);
+    let r = Rect::new(at.0, at.1, tag_width(tab, words), TAG);
+    tab.c.s.rect(r, over(colour.with_alpha(0.14), ui.pane), TAG / 2.0);
+    tab.c.text(Rect::new(r.x + TAG_PAD, r.y, 0.0, r.h), Type { face: Face::UiSemibold, size: z.label, colour }, words);
+    r.right()
+}
+
+/// The second line's words, each with its face and colour: what removing
+/// the worktree would lose besides what isn't committed (its tag): "1
+/// ahead · +5 −2 in 3 files"; "merged" when nothing, or why git couldn't
+/// read it.
+fn lose_words(tab: &Tab, line: &Line) -> Vec<(String, Face, Rgba)> {
+    let ui = tab.c.ui();
+    if let Some(why) = &line.unreadable {
+        return vec![(format!("git couldn't read it: {why}"), Face::Ui, ui.needs_you_text)];
+    }
+    if line.is_merged() {
+        return vec![("merged".into(), Face::Ui, ui.muted)];
+    }
+    let mut parts = Vec::new();
+    match &line.against {
+        Some(a) => {
+            parts.push((format!("{} · ", a.ahead()), Face::Ui, ui.muted));
+            parts.push((format!("+{} ", a.counts.insertions), Face::Mono, ui.diff_count_added));
+            parts.push((format!("−{}", a.counts.deletions), Face::Mono, ui.diff_count_removed));
+            parts.push((format!(" {}", a.files()), Face::Ui, ui.muted));
+        }
+        None => parts.push(("nothing to compare with".into(), Face::Ui, ui.label)),
+    }
+    parts
+}
+
+fn lose_line(tab: &mut Tab, line: &Line, card: Rect) {
+    let z = Sizes::of(tab.c.look);
+    let room = card.right() - PAD;
+    let mut x = card.x + PAD;
+    for (words, face, colour) in lose_words(tab, line) {
+        let size = if face == Face::Mono { z.mono_small } else { z.small };
+        x = tab.c.fitted(Rect::new(x, card.y + LOSE.0, room - x, LOSE.1), Type { face, size, colour }, &words);
+    }
+}
+
+/// The third line, in `row`: when it was made and last committed to (the
+/// exact times in their tooltips), and at its right the terminals working
+/// there, each on an outlined tag.
+fn ages_line(tab: &mut Tab, of: (&Workspace, &View), line: &Line, row: Rect) {
+    let (w, view) = of;
+    let ui = tab.c.ui();
+    let z = Sizes::of(tab.c.look);
+    let places: Vec<String> = line.terminals.iter().map(|id| w.terminal_place(&view.machine, id)).collect();
+    let terminals_x = terminals(tab, &places, row);
+    let small = Type { face: Face::Ui, size: z.small, colour: ui.label };
+    // Said only for the cards in view: an age changes with the time.
+    let now = Instant::now();
+    let seen = |at: u64| w.worktrees.listings.get(&view.machine).and_then(|l| l.age(at, now));
+    let ages = [("made", line.made.and_then(seen)), ("last commit", line.last_commit.and_then(seen))];
+    let mut x = row.x;
+    for (what, age) in ages {
+        let Some(age) = age else { continue };
+        if x > row.x {
+            x = tab.c.text(Rect::new(x, row.y, 0.0, row.h), small, " · ");
+        }
+        let from = x;
+        let words = tab.c.fonts.fit(small.face, small.size, &format!("{what} {}", age.short), terminals_x - x - 8.0);
+        x = tab.c.text(Rect::new(x, row.y, 0.0, row.h), small, words);
+        let target = tab.target(Hit::Row(line.path.clone()));
+        let exact = format!("{} {}", crate::model::history::capitalised(what), age.exact);
+        tab.c.s.hit_area(Rect::new(from, row.y, x - from, row.h), target, exact);
+    }
+}
+
+/// The terminals working there as outlined tags with a running dot, from
+/// `row`'s right, as many as fit in its right half: where they start.
+fn terminals(tab: &mut Tab, places: &[String], row: Rect) -> f32 {
+    let ui = tab.c.ui();
+    let z = Sizes::of(tab.c.look);
+    let set = Type { face: Face::Ui, size: z.label, colour: ui.secondary };
+    let least = row.x + row.w / 2.0;
+    let mut right = row.right();
+    for place in places.iter().rev() {
+        let width = tab.c.measure(set, place) + 2.0 * TAG_PAD + 10.0;
+        if right - width < least {
+            break;
+        }
+        let r = Rect::new(right - width, row.y + (row.h - TAG) / 2.0, width, TAG);
+        tab.c.s.boxed(r, Rgba::default(), over(ui.text.with_alpha(0.14), ui.pane), 1.0, TAG / 2.0);
+        tab.c.s.dot(r.x + TAG_PAD + 3.0, r.y + TAG / 2.0, 6.0, ui.running);
+        tab.c.text(Rect::new(r.x + TAG_PAD + 10.0, r.y, 0.0, r.h), set, place);
+        right = r.x - 6.0;
+    }
+    right
+}

@@ -1,0 +1,168 @@
+//! The effects that ask a machine's daemon to read or edit something and
+//! tell the window its answer: a folder's listing, a viewer's file, an
+//! edit to the pins or to a session's structure, git, and what's installed;
+//! and an editor opened on this machine.
+
+use super::Carrier;
+use crate::bridge::notice::Notice;
+use crate::bridge::{GIT_WAIT, open_apart, read, run_git};
+use crate::model::changes::GitJob;
+use crate::model::layout::PaneId;
+use crate::model::machines::MachineId;
+use crate::model::workspace::Effect;
+use std::path::PathBuf;
+use yori_client::{Arrange, Exec, PinEdit, SessionId};
+
+impl Carrier {
+    /// A read or an edit asked of a machine, or an editor opened.
+    pub(super) fn asking_effect(&mut self, effect: Effect) {
+        match effect {
+            Effect::ListFolder { machine, path } => self.list_folder(machine, path),
+            Effect::ReadFile { machine, pane, path, known } => self.read_file(machine, pane, path, known),
+            Effect::EditPins { machine, op, edit } => self.edit_pins(machine, op, edit),
+            Effect::GitCheck { machine } => self.git_check(machine),
+            Effect::Open { argv } => self.open(argv),
+            Effect::Look { machine, exec } => self.look(machine, exec),
+            Effect::GitRead { machine, folder } => self.git_read(machine, folder),
+            Effect::Git { pane, machine, job } => self.git(pane, machine, job),
+            Effect::Arrange { machine, op, session, edit } => self.arrange(machine, op, session, edit),
+            _ => unreachable!("only the effects `carry_out_connected` routes to `asking_effect` reach it"),
+        }
+    }
+
+    /// A folder's listing, from its machine's daemon.
+    fn list_folder(&mut self, machine: MachineId, path: String) {
+        let (c, notify) = (self.clients.of(&machine), self.notify.clone());
+        self.tasks.push(tokio::spawn(async move {
+            let result = match c {
+                Some(c) => c.list_folder(&path).await.map_err(|e| e.to_string()),
+                None => Err("that machine isn't connected".to_string()),
+            };
+            notify.send(Notice::Listed { machine, path, result }).await;
+        }));
+    }
+
+    /// A viewer's file: read there, then decoded and
+    /// highlighted on a blocking thread, never the window's.
+    fn read_file(&mut self, machine: MachineId, pane: PaneId, path: String, known: Option<yori_client::files::Stamp>) {
+        let (c, notify) = (self.clients.of(&machine), self.notify.clone());
+        self.tasks.push(tokio::spawn(async move {
+            let result = match c {
+                Some(c) => read(&c, path, known).await,
+                None => Err("that machine isn't connected".to_string()),
+            };
+            notify.send(Notice::Read { pane, result }).await;
+        }));
+    }
+
+    /// One edit to a machine's pins; its answer comes after
+    /// the pins that show it.
+    fn edit_pins(&mut self, machine: MachineId, op: u64, edit: PinEdit) {
+        let (c, notify) = (self.clients.of(&machine), self.notify.clone());
+        self.tasks.push(tokio::spawn(async move {
+            let result = match &c {
+                Some(c) => c.edit_pins(edit).await.map_err(|e| e.to_string()),
+                None => Err("that machine isn't connected".to_string()),
+            };
+            if let (Ok(()), Some(c)) = (&result, &c) {
+                notify.send(Notice::Pins { machine, pins: c.pins().now() }).await;
+            }
+            notify.send(Notice::PinsEdited { op, result }).await;
+        }));
+    }
+
+    /// Git on the pane's machine, through an exec there: the
+    /// model bounds how many run at once.
+    fn git_check(&mut self, machine: MachineId) {
+        let (c, notify) = (self.clients.of(&machine), self.notify.clone());
+        self.tasks.push(tokio::spawn(async move {
+            let result = match c {
+                Some(c) => match tokio::time::timeout(GIT_WAIT, c.has_git()).await {
+                    Ok(r) => r.map_err(|e| e.to_string()),
+                    Err(_) => Err("the machine didn't answer".to_string()),
+                },
+                None => Err("that machine isn't connected".to_string()),
+            };
+            notify.send(Notice::GitChecked { machine, result }).await;
+        }));
+    }
+
+    /// An editor opening a pin's folder, on this machine:
+    /// apart from the app (its own process group, no input or
+    /// output), reaped on a thread of its own.
+    fn open(&mut self, argv: Vec<String>) {
+        let notify = self.notify.clone();
+        self.tasks.push(tokio::spawn(async move {
+            if let Err(why) = open_apart(&argv, "the editor") {
+                notify.send(Notice::NotOpened(why)).await;
+            }
+        }));
+    }
+
+    /// What's installed of the catalog's programs, through an
+    /// exec there.
+    fn look(&mut self, machine: MachineId, exec: Exec) {
+        let (c, notify) = (self.clients.of(&machine), self.notify.clone());
+        self.tasks.push(tokio::spawn(async move {
+            let result = match c {
+                Some(c) => match tokio::time::timeout(GIT_WAIT, c.exec(exec)).await {
+                    Ok(Ok(out)) => crate::model::catalog::parse_look(&out),
+                    Ok(Err(e)) => Err(e.to_string()),
+                    Err(_) => Err("the machine didn't answer".to_string()),
+                },
+                None => Err("that machine isn't connected".to_string()),
+            };
+            notify.send(Notice::Looked { machine, result }).await;
+        }));
+    }
+
+    fn git_read(&mut self, machine: MachineId, folder: PathBuf) {
+        let (c, notify) = (self.clients.of(&machine), self.notify.clone());
+        self.tasks.push(tokio::spawn(async move {
+            let result = match c {
+                Some(c) => match tokio::time::timeout(GIT_WAIT, c.git(&folder)).await {
+                    Ok(r) => r.map_err(|e| e.to_string()),
+                    Err(_) => Err("the machine didn't answer".to_string()),
+                },
+                None => Err("that machine isn't connected".to_string()),
+            };
+            notify.send(Notice::GitRead { machine, folder, result }).await;
+        }));
+    }
+
+    /// The changes view's and the switcher's git: one
+    /// read at a time per view and one change after another,
+    /// which the model bounds.
+    fn git(&mut self, pane: Option<PaneId>, machine: MachineId, job: GitJob) {
+        let (c, notify) = (self.clients.of(&machine), self.notify.clone());
+        self.tasks.push(tokio::spawn(async move {
+            let result = match c {
+                Some(c) => run_git(&c, &job).await,
+                None => Err("that machine isn't connected".to_string()),
+            };
+            notify.send(Notice::Git { pane, machine, job, result }).await;
+        }));
+    }
+
+    /// One edit to a session's structure, on its machine's
+    /// client; its answer goes to that machine's list task.
+    fn arrange(&mut self, machine: MachineId, op: u64, session: SessionId, edit: Arrange) {
+        let (c, notify, answers) = (self.clients.of(&machine), self.notify.clone(), self.answers.clone());
+        let key = machine;
+        self.tasks.push(tokio::spawn(async move {
+            let result = match c {
+                Some(c) => c.arrange(&session, edit).await.map_err(|e| e.to_string()),
+                None => Err("that machine isn't connected".to_string()),
+            };
+            let tx = answers.lock().unwrap().get(&key).cloned();
+            let unheard = match tx {
+                Some(tx) => tx.send((op, result)).await.err().map(|e| e.0),
+                None => Some((op, result)),
+            };
+            // No list task to say it after its list: said at once.
+            if let Some((op, result)) = unheard {
+                notify.send(Notice::Arranged { op, result }).await;
+            }
+        }));
+    }
+}

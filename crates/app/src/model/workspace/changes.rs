@@ -1,0 +1,208 @@
+//! The window's side of git: changes views as tabs in
+//! their session's group, their commands, keys and clicks; the
+//! branch switcher and switching, told first what comes along. Every
+//! read and change is a [`GitJob`] for the bridge, run as git through an
+//! exec on the repository's machine, which its daemon allows an Owner of
+//! the machine only (D3); the app only doesn't offer it to others.
+
+mod git_jobs;
+mod switcher;
+mod view_input;
+
+use super::{Effect, Workspace};
+use crate::model::changes::{GitJob, View};
+use crate::model::layout::{Node, PaneId, Tab, TabId};
+use crate::model::machines::{MachineId, Place};
+use std::path::PathBuf;
+
+/// A branch switch, as asked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Switch {
+    /// The repository's machine.
+    pub machine: MachineId,
+    /// Its top folder.
+    pub root: PathBuf,
+    /// The branch.
+    pub branch: String,
+    /// Made first, from `HEAD`.
+    pub create: bool,
+    /// The changes view it was asked from, if one.
+    pub view: Option<PaneId>,
+}
+
+impl Workspace {
+    // ---- the tabs ----
+
+    /// The session a changes tab sits with, if it is one.
+    pub fn changes_place(&self, tab: TabId) -> Option<&Place> {
+        self.changes.values().find(|v| v.tab == tab).and_then(|v| v.place.as_ref())
+    }
+
+    /// Each changes view's tab, after its session's last tab, or at
+    /// the strip's end when that session has no tab drawn.
+    pub(super) fn place_changes_tabs(&self, tabs: &mut Vec<Tab>) {
+        for (pane, view) in &self.changes {
+            let tab = Tab { id: view.tab, root: Node::Pane(*pane), focus: *pane };
+            let after = view
+                .place
+                .as_ref()
+                .and_then(|place| {
+                    tabs.iter().rposition(|t| self.strip.tab_keys.get(&t.id).map(|(p, _)| p) == Some(place))
+                })
+                // Its session's other changes tabs come before it too.
+                .map(|i| {
+                    let mut i = i + 1;
+                    while i < tabs.len() && self.changes.get(&tabs[i].focus).is_some_and(|v| v.place == view.place) {
+                        i += 1;
+                    }
+                    i
+                });
+            match after {
+                Some(i) => tabs.insert(i, tab),
+                None => tabs.push(tab),
+            }
+        }
+    }
+
+    /// Close `pane` if it is a changes view's.
+    pub(super) fn close_changes(&mut self, pane: PaneId) -> bool {
+        if self.changes.remove(&pane).is_none() {
+            return false;
+        }
+        if self.win().switcher.as_ref().is_some_and(|s| s.pane == pane) {
+            self.win_mut().switcher = None;
+        }
+        self.rebuild();
+        self.layout_changed = true;
+        true
+    }
+
+    /// The changes view the commands act on: the one focused, else the
+    /// one opened last.
+    pub fn changes_view(&self) -> Option<(PaneId, &View)> {
+        let focused = self.layout.focused();
+        if let Some(p) = focused
+            && let Some(v) = self.changes.get(&p)
+        {
+            return Some((p, v));
+        }
+        self.changes.iter().next_back().map(|(p, v)| (*p, v))
+    }
+
+    pub(super) fn view_pane(&self) -> Result<PaneId, String> {
+        self.changes_view()
+            .map(|(p, _)| p)
+            .ok_or_else(|| "there's no changes view open: `changes.open` opens one".into())
+    }
+
+    pub(super) fn push_jobs(
+        &mut self,
+        pane: Option<PaneId>,
+        machine: &MachineId,
+        jobs: impl IntoIterator<Item = GitJob>,
+    ) {
+        // A machine forgotten: git runs there no more.
+        if self.removed(machine).is_some() {
+            return;
+        }
+        for job in jobs {
+            self.effects.push(Effect::Git { pane, machine: machine.clone(), job });
+        }
+    }
+
+    /// The machine and folder of the focused pane's terminal, where git
+    /// may run: an Owner's machine only.
+    fn focused_repository(&self) -> Result<(PaneId, MachineId, PathBuf), String> {
+        let id = self.layout.focused().ok_or("there's no pane focused")?;
+        if let Some(v) = self.changes.get(&id) {
+            return Ok((id, v.machine.clone(), v.root().cloned().unwrap_or_else(|| v.folder.clone())));
+        }
+        let pane = self.panes.get(&id).ok_or("this pane shows no terminal's folder")?;
+        let m = self.machines.get(&pane.machine).ok_or("that machine is no longer dialed")?;
+        if m.is_shared() {
+            return Err(format!("only an owner of {} can see its git", m.name));
+        }
+        let folder = pane.folder.as_ref().map(PathBuf::from).filter(|f| f.is_absolute());
+        let folder = folder.ok_or("this pane's folder isn't known yet")?;
+        Ok((id, pane.machine.clone(), folder))
+    }
+
+    /// Open the changes view of the focused pane's repository, or go to
+    /// the one open (from the pane bar's diff).
+    pub fn open_changes(&mut self) -> Result<(), String> {
+        let (from, machine, folder) = self.focused_repository()?;
+        if self.changes.contains_key(&from) {
+            return Ok(());
+        }
+        if let Some(why) = self.refused_on(&machine) {
+            return Err(why);
+        }
+        let root = self.git.status(&machine, &folder).map(|s| s.root.clone());
+        let open = self.changes.iter().find(|(_, v)| {
+            v.machine == machine
+                && (v.folder == folder
+                    || root.as_ref() == Some(&v.folder)
+                    || (root.is_some() && v.root() == root.as_ref()))
+        });
+        if let Some((pane, _)) = open {
+            let pane = *pane;
+            self.layout.focus(pane);
+            self.relayout();
+            self.read_view(pane);
+            return Ok(());
+        }
+        let name = self.machines.get(&machine).map(|m| m.name.clone()).unwrap_or_default();
+        let place = self.place_of_pane(from).cloned();
+        let pane = self.layout.new_pane_id();
+        let tab = self.layout.new_tab_id();
+        let mut view = View::new(machine, name, root.unwrap_or(folder), tab, place);
+        // Read when first shown, below: once.
+        view.shown = true;
+        self.changes.insert(pane, view);
+        self.rebuild();
+        self.layout.focus(pane);
+        self.relayout();
+        self.read_view(pane);
+        Ok(())
+    }
+
+    /// Read `pane`'s view again.
+    fn read_view(&mut self, pane: PaneId) {
+        let Some(v) = self.changes.get_mut(&pane) else { return };
+        let machine = v.machine.clone();
+        let job = v.want_read();
+        self.push_jobs(Some(pane), &machine, job);
+    }
+
+    /// One turn: each changes view shown since the last is read again, and
+    /// a binary file shown has its sizes asked for. Never on a timer.
+    pub(super) fn changes_turn(&mut self) {
+        // Shown in any window.
+        let shown = self.shown_panes();
+        let panes: Vec<PaneId> = self.changes.keys().copied().collect();
+        for pane in panes {
+            let now = shown.contains(&pane);
+            let Some(v) = self.changes.get_mut(&pane) else { continue };
+            let was = std::mem::replace(&mut v.shown, now);
+            if now && !was {
+                self.read_view(pane);
+            }
+            let Some(v) = self.changes.get_mut(&pane).filter(|_| now) else { continue };
+            let (machine, jobs) = (v.machine.clone(), v.want_for_shown());
+            self.push_jobs(Some(pane), &machine, jobs);
+        }
+    }
+
+    /// The window gained focus: each changes view shown is read again.
+    pub(super) fn changes_on_focus(&mut self) {
+        // Shown in any window.
+        let shown = self.shown_panes();
+        let views: Vec<PaneId> = shown.into_iter().filter(|p| self.changes.contains_key(p)).collect();
+        for pane in views {
+            self.read_view(pane);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

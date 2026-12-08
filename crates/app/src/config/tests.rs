@@ -1,0 +1,169 @@
+use super::*;
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("yori-config-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn a_write_replaces_the_file_whole_and_keeps_a_link_and_its_permissions() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = scratch("write");
+    let real = dir.join("dotfiles");
+    std::fs::create_dir_all(&real).unwrap();
+    std::fs::write(real.join("settings.toml"), "# mine\n").unwrap();
+    std::fs::set_permissions(real.join("settings.toml"), std::fs::Permissions::from_mode(0o600)).unwrap();
+    std::os::unix::fs::symlink(real.join("settings.toml"), dir.join("settings.toml")).unwrap();
+    set(&dir.join("settings.toml"), "theme", &toml::Value::String("light".into())).unwrap();
+    assert!(std::fs::symlink_metadata(dir.join("settings.toml")).unwrap().file_type().is_symlink());
+    assert_eq!(std::fs::read_to_string(real.join("settings.toml")).unwrap(), "# mine\ntheme = \"light\"\n");
+    let mode = std::fs::metadata(real.join("settings.toml")).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+    // Nothing left beside it.
+    let left: Vec<_> = std::fs::read_dir(&real).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name()).collect();
+    assert_eq!(left.len(), 1, "{left:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_file_that_isnt_toml_is_never_written_over() {
+    let dir = scratch("broken");
+    std::fs::write(dir.join("settings.toml"), "theme = \"li").unwrap();
+    let err = set(&dir.join("settings.toml"), "theme", &toml::Value::String("dark".into())).unwrap_err();
+    assert!(err.starts_with("settings.toml line 1:"), "{err}");
+    assert_eq!(std::fs::read_to_string(dir.join("settings.toml")).unwrap(), "theme = \"li");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn reading_is_bounded_and_a_broken_file_keeps_what_applied() {
+    let dir = scratch("read");
+    let paths = Paths { yori_home: dir.clone(), app_home: dir.clone(), config: dir.clone(), home: None };
+    std::fs::write(dir.join("settings.toml"), "x".repeat(MAX_FILE as usize + 10)).unwrap();
+    let last = Settings { ui_font_size: 15.0, ..Settings::default() };
+    let loaded = load(&paths, Platform::Mac, &last);
+    assert_eq!(loaded.settings, last);
+    assert!(loaded.problems[0].contains("isn't read"), "{:?}", loaded.problems);
+    // Themes: listed by file, Yori's own names refused.
+    std::fs::create_dir_all(dir.join("themes")).unwrap();
+    std::fs::write(dir.join("themes/mine.toml"), "name = \"Mine\"\n").unwrap();
+    std::fs::write(dir.join("themes/plain.toml"), "[ui]\naccent = \"#5AA9FF\"\n").unwrap();
+    std::fs::write(dir.join("themes/dark.toml"), "").unwrap();
+    std::fs::remove_file(dir.join("settings.toml")).unwrap();
+    let loaded = load(&paths, Platform::Mac, &last);
+    assert_eq!(loaded.settings, Settings::default(), "no file: the defaults");
+    let names: Vec<(&str, &str)> = loaded.themes.iter().map(|t| (t.id.as_str(), t.theme.name.as_str())).collect();
+    assert_eq!(names, [("mine", "Mine"), ("plain", "plain")]);
+    std::fs::write(dir.join("themes/long.toml"), format!("name = \"{}\\nX\"\n", "a".repeat(500))).unwrap();
+    let loaded = load(&paths, Platform::Mac, &last);
+    let long = loaded.themes.iter().find(|t| t.id == "long").unwrap();
+    assert_eq!(long.theme.name, "a".repeat(MAX_THEME_NAME), "cut, and no line break");
+    assert!(loaded.problems.iter().any(|p| p.starts_with("themes/dark.toml")), "{:?}", loaded.problems);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `f` on a thread of its own, which must finish within 5 s: a read
+/// that blocks fails the test instead of hanging it.
+fn within<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(f());
+    });
+    rx.recv_timeout(Duration::from_secs(5)).expect("it blocked")
+}
+
+fn mkfifo(path: &Path) {
+    let c = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+    // SAFETY: a NUL-terminated path.
+    assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0, "{}", std::io::Error::last_os_error());
+}
+
+#[test]
+fn a_fifo_a_folder_or_a_device_is_never_waited_on_or_read() {
+    for (name, kind) in [
+        ("settings.toml", "fifo"),
+        ("keys.toml", "fifo"),
+        ("themes/x.toml", "fifo"),
+        ("settings.toml", "folder"),
+        ("keys.toml", "folder"),
+        ("themes/x.toml", "folder"),
+        ("settings.toml", "device"),
+        ("keys.toml", "device"),
+        ("themes/x.toml", "device"),
+    ] {
+        let dir = scratch(&format!("odd-{}-{kind}", name.replace('/', "-")));
+        std::fs::create_dir_all(dir.join("themes")).unwrap();
+        let path = dir.join(name);
+        match kind {
+            "fifo" => mkfifo(&path),
+            "folder" => std::fs::create_dir(&path).unwrap(),
+            _ => std::os::unix::fs::symlink("/dev/zero", &path).unwrap(),
+        }
+        let paths = Paths { yori_home: dir.clone(), app_home: dir.clone(), config: dir.clone(), home: None };
+        let last = Settings { ui_font_size: 15.0, ..Settings::default() };
+        let (p, l) = (paths.clone(), last.clone());
+        let loaded = within(move || load(&p, Platform::Mac, &l));
+        let file = name.trim_start_matches("themes/");
+        assert!(
+            loaded.problems.iter().any(|p| p.contains(file) && p.contains("isn't a regular file")),
+            "{name} ({kind}): {:?}",
+            loaded.problems
+        );
+        if name == "settings.toml" {
+            assert_eq!(loaded.settings, last, "{kind}: what applied stays");
+        }
+        assert!(loaded.themes.is_empty());
+        // The thread reads it too, and stops when dropped: quitting never hangs.
+        within(move || {
+            let config = Config::start(paths, Platform::Mac, last, |_| {}).unwrap();
+            let _ = config.set("theme", toml::Value::String("light".into()));
+            drop(config);
+        });
+        // The form never writes over it.
+        if name == "settings.toml" {
+            assert!(within(move || set(&path, "theme", &toml::Value::String("light".into()))).is_err());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn the_thread_hears_a_hand_edit_and_saves_a_change() {
+    let dir = scratch("thread");
+    let paths = Paths { yori_home: dir.clone(), app_home: dir.clone(), config: dir.clone(), home: None };
+    let (tx, rx) = mpsc::channel();
+    let config = Config::start(paths, Platform::Mac, Settings::default(), move |n| {
+        let _ = tx.send(n);
+    })
+    .unwrap();
+    let wait = |rx: &mpsc::Receiver<Notice>| rx.recv_timeout(Duration::from_secs(5)).expect("a notice in time");
+    // The first read, at the start.
+    let Notice::Loaded(loaded) = wait(&rx) else { panic!("not a read") };
+    assert_eq!(loaded.settings, Settings::default());
+    std::fs::write(dir.join("settings.toml"), "ui_font_size = 15\n").unwrap();
+    let Notice::Loaded(loaded) = wait(&rx) else { panic!("not a read") };
+    assert_eq!(loaded.settings.ui_font_size, 15.0);
+    let first = config.set("cursor_style", toml::Value::String("bar".into())).unwrap();
+    let second = config.set("cursor_blink", toml::Value::Boolean(false)).unwrap();
+    assert_ne!(first, second);
+    // Each write's own read, then its "saved", by its id, in order.
+    let mut saved = Vec::new();
+    while saved.len() < 2 {
+        match wait(&rx) {
+            Notice::Loaded(l) => assert_eq!(l.settings.cursor_style, settings::CursorStyle::Bar),
+            Notice::Saved { id, result } => {
+                result.unwrap();
+                saved.push(id);
+            }
+        }
+    }
+    assert_eq!(saved, [first, second]);
+    assert_eq!(
+        std::fs::read_to_string(dir.join("settings.toml")).unwrap(),
+        "ui_font_size = 15\ncursor_style = \"bar\"\ncursor_blink = false\n"
+    );
+    drop(config);
+    let _ = std::fs::remove_dir_all(&dir);
+}

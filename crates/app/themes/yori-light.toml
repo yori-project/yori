@@ -1,0 +1,125 @@
+# Yori Light: Yori Dark's look in light colours. Near-white cards set in
+# from the window's edge on a light grey desk, the panes white, 10 px
+# apart. Lime stays where the person is (the current row, the shown tab,
+# the logo), always as a fill under dark text; lines and words that must
+# read on white use its deep olive instead. Every value is set; a user's
+# theme still starts from Yori Dark.
+name = "Yori Light"
+
+[chrome]
+desk = "#E2E3E7"               # behind the cards and between the panes; the shown tab's group
+inset = 10
+radius = 18
+
+# The sidebar: its current row a lime pill.
+[chrome.sidebar]
+current = "#D7F25A"
+current_text = "#111407"
+current_label = "#4A5418"
+
+# The tab strip: its shown tab a lime pill, inside its group's pill.
+[chrome.strip]
+current = "#D7F25A"
+current_text = "#111407"
+current_label = "#4A5418"
+
+[ui]
+window = "#F6F6F7"             # the chrome's cards, and behind dialogs
+text = "#16171A"
+secondary = "#2E3035"
+muted = "#4A4D54"
+label = "#676A72"              # section labels, counts, meta: 5:1 on the cards
+pane = "#FFFFFF"
+border = "#DCDDE1"
+focus = "#7F9A10"              # the focused pane's ring: the accent's deep olive, which reads on white
+pane_bar_border = "#ECEDEF"
+pane_bar_text = "#676A72"
+pane_bar_title = "#16171A"
+pane_bar_action = "#676A72"
+selected = "#E9EAED"           # hover, and quiet fills
+current = "#E9EAED"
+current_text = "#16171A"
+current_label = "#676A72"
+button_border = "#D6D7DB"
+tab_divider = "#D6D7DB"
+accent = "#D7F25A"             # a fill under dark text only: too light for lines on white
+text_on_accent = "#111407"
+running = "#2E9E6A"
+exited = "#8A8E96"
+unreachable = "#A8742A"
+needs_you = "#D94848"
+needs_you_text = "#C43C3C"
+bar_running = "#3E8A66"
+bar_working = "#7F9A10"        # an agent working: the accent's olive
+bar_needs_you = "#B04848"
+bar_finished = "#2E9E6A"
+bar_driver = "#3F6E9E"
+bar_added = "#3E7A5C"
+bar_removed = "#9A5050"
+dialog = "#FFFFFF"
+dialog_border = "#D6D7DB"
+field = "#F1F2F4"
+divider = "#E6E7EA"
+diff_added = "#E3F4EA"
+diff_added_text = "#1E5A3C"
+diff_added_word = "#B9E4CB"
+diff_added_number = "#4F8A6B"
+diff_removed = "#F8E4E4"
+diff_removed_text = "#7A2A2A"
+diff_removed_word = "#EDBDBD"
+diff_removed_number = "#9A6A6A"
+diff_number = "#9AA2AD"
+diff_hunk = "#F1F2F4"
+diff_count_added = "#2E9E6A"
+diff_count_removed = "#C43C3C"
+diff_new = "#2E8A5E"
+warning = "#A8742A"
+bubble = "#EFEFF1"
+bubble_yours = "#E3E4E8"
+
+[pane]
+radius = 14
+gap = 10
+padding_y = 10
+padding_x = 14
+bar_height = 40
+
+[look]
+foreground = "#2A2C31"
+background = "#FFFFFF"
+cursor = "#16171A"
+cursor_text = "#FFFFFF"
+selection = "#E4F1B4"
+# The 16 basic colours: Yori Dark's hues, deep enough to read on white.
+palette = [
+    "#16171A", "#C93C3C", "#2E8F5E", "#A86A00", "#2F6FC2", "#8A4FC2", "#2A8A8F", "#B8BCC4",
+    "#676A72", "#E05252", "#3BA672", "#C4860F", "#4A8BDB", "#A66BDB", "#3AA3A8", "#E6E7EA",
+]
+
+# The file viewer's highlighting: Yori Dark's roles, in
+# the palette above.
+[syntax]
+keyword = "#8A4FC2"
+string = "#2E8F5E"
+comment = "#8A93A0"
+number = "#A86A00"
+function = "#2F6FC2"
+type = "#2A8A8F"
+constant = "#C8811A"
+property = "#1A1E25"
+tag = "#C93C3C"
+attribute = "#A86A00"
+operator = "#4F5662"
+punctuation = "#6B7480"
+escape = "#2A8A8F"
+
+# Member colours: Yori Dark's eight, darkened a little to
+# read on light; dulled a little toward the pane's white for the pane bar.
+# Never the accent here (a person's own theme may make its accent one of
+# them). White initials don't reach 4.5:1
+# on these, so the app draws them in this theme's dark `text`; the rose and the
+# indigo are a little lighter for it.
+[members]
+colours = ["#3A88E0", "#36A772", "#9D6FDC", "#2FA0A4", "#D36894", "#70A038", "#7685E5", "#B09056"]
+dulled = ["#4D94E3", "#4AAF80", "#A67DDF", "#43A9AD", "#D7779E", "#7EA94C", "#8391E7", "#B89B67"]
+text = ["#FFFFFF", "#FFFFFF", "#FFFFFF", "#FFFFFF", "#FFFFFF", "#FFFFFF", "#FFFFFF", "#FFFFFF"]

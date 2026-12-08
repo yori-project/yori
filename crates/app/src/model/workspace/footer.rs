@@ -1,0 +1,47 @@
+//! What the sidebar's footer says beside the settings button, quietly
+//! (never a bar): the last refusal, what's wrong in the person's files, a
+//! newer build installed, or that the daemon is being connected to; and
+//! saying a refusal there.
+
+use super::{Daemon, Workspace};
+
+impl Workspace {
+    /// What the sidebar's footer says beside the settings button, quietly
+    /// (never a bar): the last refused command, until the next one runs;
+    /// else what's wrong in the person's files, until it's fixed; else
+    /// that a newer build is installed; else that it's connecting.
+    pub fn footer(&self) -> Option<String> {
+        match (&self.win().message, self.problems.as_slice(), &self.daemon) {
+            (Some(m), _, _) => Some(m.clone()),
+            (None, [one], _) => Some(one.clone()),
+            (None, [_, ..], _) => Some(format!("{} problems in your settings files", self.problems.len())),
+            _ if self.new_build => Some(crate::install::NEW_BUILD.to_string()),
+            (None, [], Daemon::Connecting) => Some("connecting to the daemon…".to_string()),
+            _ => None,
+        }
+    }
+
+    /// Say `why` in the footer (a refusal, a failure): until the next
+    /// command runs, or, when it says a machine can't be reached now,
+    /// until that machine's state changes. The window says every refusal
+    /// [`Workspace::run`] gave it again through here, so this must keep
+    /// what `run` found.
+    pub fn say(&mut self, why: String) {
+        self.version += 1;
+        self.win_mut().message_about = self.refusal_about(&why);
+        self.win_mut().message = Some(why);
+    }
+
+    /// Say `full` in the footer, or `short` where it doesn't fit: what it names
+    /// (a pane) is in both.
+    pub fn say_short(&mut self, full: String, short: String) {
+        self.win_mut().message_short = Some((full.clone(), short));
+        self.say(full);
+    }
+
+    /// The footer's message said shorter, while it is the one shown.
+    pub fn footer_short(&self) -> Option<&str> {
+        let (full, short) = self.win().message_short.as_ref()?;
+        (self.footer().as_deref() == Some(full.as_str())).then_some(short.as_str())
+    }
+}

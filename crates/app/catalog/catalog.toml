@@ -1,0 +1,345 @@
+# The agent catalog (client.md, "Program icons and the agent
+# catalog"): the programs Yori knows how to recognise, detect, start and
+# show a mark for. Data, not code, so M10 can let people add their own.
+#
+# Each `[[program]]`:
+#   id      stable, lower case: what `layout.json` and the settings name
+#   name    as the UI says it ("Start <name> here")
+#   kind    "agent" (the agents section, the new-tab menu, the pin's agent
+#           button), "editor" (the pin's editor button, the `editor` setting),
+#           or "tool" (icon-only recognition for running runtimes and CLIs;
+#           no `detect` or `start`, never listed as an agent)
+#   match   the foreground program names that are this program: the name it
+#           was started as, or an interpreter's script (version
+#           suffixes stripped when matching `name`)
+#   match_ext  optional lowercase script file extensions (no leading `.`) that
+#           match when an interpreter runs a script
+#   detect  a command name looked for with `command -v` through the
+#           machine's login shell, to say whether it is installed there
+#           (omitted for "tool")
+#   start   its argv in a new terminal (an editor's: run on this machine,
+#           `{folder}` the folder to open); the first word is what `detect`
+#           found (omitted for "tool")
+#   mark    our own mark: one or two
+#           letters on a rounded square, in these colours
+#   icon    the program's official mark, its file in `assets/icons/`: its
+#           owner's own published mark, taken only from that owner's site or
+#           repository, its source, hash and terms as checked recorded in
+#           SOURCES.md (D24 as changed 2026-11-10); an SVG or
+#           PNG within the bounds `model/icon.rs` checks, drawn in place
+#           of `mark`, which stays as the fallback. None where the owner
+#           publishes no file the app can draw
+#   remote  an editor's argv for a folder on another machine, run on this
+#           machine: `{ssh}` that machine's SSH address,
+#           `{port}` its port (an argument with it is left out when there's
+#           none, so it holds neither of the others; a form without it
+#           can't take one), `{folder}` the absolute folder
+#           there, each put inside its own argument and never split. No
+#           `remote`: the editor opens this machine's folders only
+#   conversation  an agent's argv pieces after `start` that start it with a
+#           conversation under an id Yori makes, `{conversation}`
+#           the id, as an argument of its own: each start from the catalog
+#           then gets a new id, and the session history can resume it
+#   resume  the pieces after `start`, in place of `conversation`, that
+#           resume the conversation with the id `{conversation}`, an
+#           argument of its own. An entry has both, or neither (an agent
+#           with neither starts as ever and is never resumed); an entry
+#           with them has an id of at most 32 characters
+#
+# Program names appear here, in SOURCES.md and in UI text that names a
+# program, never in code or docs prose.
+
+[[program]]
+id = "claude-code"
+name = "Claude Code"
+kind = "agent"
+match = ["claude"]
+detect = "claude"
+start = ["claude"]
+conversation = ["--session-id", "{conversation}"]
+resume = ["--resume", "{conversation}"]
+instructions = { dir = "~/.claude", env = "CLAUDE_CONFIG_DIR", file = "CLAUDE.md" }
+mark = { letters = "C", background = "#D9775A", foreground = "#2A0E05" }
+icon = "claude-code.svg"
+
+[[program]]
+id = "codex"
+name = "Codex"
+kind = "agent"
+match = ["codex"]
+detect = "codex"
+start = ["codex"]
+instructions = { dir = "~/.codex", env = "CODEX_HOME", file = "AGENTS.md" }
+mark = { letters = "X", background = "#E6E8EB", foreground = "#0B0D10" }
+icon = "codex.png"
+
+[[program]]
+id = "gemini-cli"
+name = "Gemini CLI"
+kind = "agent"
+match = ["gemini"]
+detect = "gemini"
+start = ["gemini"]
+instructions = { dir = "~/.gemini", file = "GEMINI.md" }
+mark = { letters = "G", background = "#C9A0FF", foreground = "#1E0F33" }
+icon = "gemini-cli.png"
+
+[[program]]
+id = "antigravity"
+name = "Antigravity"
+kind = "agent"
+match = ["agy"]
+detect = "agy"
+start = ["agy"]
+instructions = { dir = "~/.gemini/config", file = "AGENTS.md" }
+mark = { letters = "Ag", background = "#3186FF", foreground = "#06131F" }
+icon = "antigravity.png"
+
+[[program]]
+id = "opencode"
+name = "OpenCode"
+kind = "agent"
+match = ["opencode"]
+detect = "opencode"
+start = ["opencode"]
+instructions = { dir = "~/.config/opencode", file = "AGENTS.md" }
+mark = { letters = "O", background = "#5AA9FF", foreground = "#0B1A2B" }
+icon = "opencode.svg"
+
+[[program]]
+id = "aider"
+name = "Aider"
+kind = "agent"
+match = ["aider"]
+detect = "aider"
+start = ["aider"]
+mark = { letters = "A", background = "#4CC38A", foreground = "#072116" }
+icon = "aider.svg"
+
+[[program]]
+id = "copilot-cli"
+name = "Copilot CLI"
+kind = "agent"
+match = ["copilot"]
+detect = "copilot"
+start = ["copilot"]
+mark = { letters = "Co", background = "#A3ABB6", foreground = "#0B0D10" }
+icon = "copilot-cli.svg"
+
+[[program]]
+id = "amp"
+name = "Amp"
+kind = "agent"
+match = ["amp"]
+detect = "amp"
+start = ["amp"]
+mark = { letters = "Am", background = "#FF8A8A", foreground = "#2A0B0B" }
+icon = "amp.svg"
+
+[[program]]
+id = "cursor-cli"
+name = "Cursor CLI"
+kind = "agent"
+match = ["cursor-agent"]
+detect = "cursor-agent"
+start = ["cursor-agent"]
+mark = { letters = "Cu", background = "#C9CED6", foreground = "#0B0D10" }
+icon = "cursor-cli.svg"
+
+[[program]]
+id = "goose"
+name = "Goose"
+kind = "agent"
+match = ["goose"]
+detect = "goose"
+start = ["goose"]
+mark = { letters = "Go", background = "#F2A93B", foreground = "#1A1206" }
+icon = "goose.svg"
+
+[[program]]
+id = "qwen-code"
+name = "Qwen Code"
+kind = "agent"
+match = ["qwen"]
+detect = "qwen"
+start = ["qwen"]
+mark = { letters = "Q", background = "#8E78B0", foreground = "#1E0F33" }
+icon = "qwen-code.svg"
+
+[[program]]
+id = "crush"
+name = "Crush"
+kind = "agent"
+match = ["crush"]
+detect = "crush"
+start = ["crush"]
+mark = { letters = "Cr", background = "#4A7BAA", foreground = "#0B1A2B" }
+icon = "crush.svg"
+
+[[program]]
+id = "droid"
+name = "Droid"
+kind = "agent"
+match = ["droid"]
+detect = "droid"
+start = ["droid"]
+mark = { letters = "D", background = "#5E8C74", foreground = "#072116" }
+icon = "droid.svg"
+
+[[program]]
+id = "vscode"
+name = "VS Code"
+kind = "editor"
+match = ["code"]
+detect = "code"
+start = ["code", "{folder}"]
+remote = ["code", "--remote", "ssh-remote+{ssh}", "{folder}"]
+mark = { letters = "VS", background = "#3E78B2", foreground = "#06131F" }
+icon = "vscode.png"
+
+# Running tools: recognised for their mark only.
+
+[[program]]
+id = "node"
+name = "Node.js"
+kind = "tool"
+match = ["node"]
+mark = { letters = "JS", background = "#5FA04E", foreground = "#071806" }
+icon = "node.svg"
+
+[[program]]
+id = "typescript"
+name = "TypeScript"
+kind = "tool"
+match = ["tsc", "ts-node", "tsx"]
+match_ext = ["ts", "tsx", "mts", "cts"]
+mark = { letters = "TS", background = "#3178C6", foreground = "#FFFFFF" }
+icon = "typescript.svg"
+
+[[program]]
+id = "bun"
+name = "Bun"
+kind = "tool"
+match = ["bun", "bunx"]
+mark = { letters = "Bu", background = "#FBF0DF", foreground = "#14151A" }
+icon = "bun.svg"
+
+[[program]]
+id = "deno"
+name = "Deno"
+kind = "tool"
+match = ["deno"]
+mark = { letters = "Dn", background = "#E6E8EB", foreground = "#0B0D10" }
+icon = "deno.svg"
+
+[[program]]
+id = "npm"
+name = "npm"
+kind = "tool"
+match = ["npm", "npx"]
+mark = { letters = "np", background = "#C12127", foreground = "#FFFFFF" }
+icon = "npm.svg"
+
+[[program]]
+id = "pnpm"
+name = "pnpm"
+kind = "tool"
+match = ["pnpm", "pnpx"]
+mark = { letters = "pn", background = "#F9AD00", foreground = "#1A1206" }
+icon = "pnpm.png"
+
+[[program]]
+id = "yarn"
+name = "Yarn"
+kind = "tool"
+match = ["yarn"]
+mark = { letters = "Yn", background = "#2C8EBB", foreground = "#FFFFFF" }
+icon = "yarn.svg"
+
+[[program]]
+id = "python"
+name = "Python"
+kind = "tool"
+match = ["python", "python3", "pytest", "uv"]
+mark = { letters = "Py", background = "#3776AB", foreground = "#FFFFFF" }
+icon = "python.png"
+
+[[program]]
+id = "rust"
+name = "Rust"
+kind = "tool"
+match = ["cargo", "rustc", "rustup"]
+mark = { letters = "Rs", background = "#DEA584", foreground = "#1A0E06" }
+icon = "rust.svg"
+
+[[program]]
+id = "go"
+name = "Go"
+kind = "tool"
+match = ["go"]
+mark = { letters = "Go", background = "#00ACD7", foreground = "#06161C" }
+icon = "go.png"
+
+[[program]]
+id = "ruby"
+name = "Ruby"
+kind = "tool"
+match = ["ruby", "bundle", "irb", "rails"]
+mark = { letters = "Rb", background = "#CC342D", foreground = "#FFFFFF" }
+icon = "ruby.svg"
+
+[[program]]
+id = "docker"
+name = "Docker"
+kind = "tool"
+match = ["docker", "docker-compose"]
+mark = { letters = "Dk", background = "#1D63ED", foreground = "#FFFFFF" }
+icon = "docker.png"
+
+[[program]]
+id = "kubernetes"
+name = "Kubernetes"
+kind = "tool"
+match = ["kubectl", "k9s", "helm"]
+mark = { letters = "K8", background = "#326CE5", foreground = "#FFFFFF" }
+icon = "kubernetes.svg"
+
+[[program]]
+id = "terraform"
+name = "Terraform"
+kind = "tool"
+match = ["terraform"]
+mark = { letters = "Tf", background = "#7B42BC", foreground = "#FFFFFF" }
+icon = "terraform.svg"
+
+[[program]]
+id = "git"
+name = "Git"
+kind = "tool"
+match = ["git", "lazygit"]
+mark = { letters = "Gt", background = "#F03C2E", foreground = "#FFFFFF" }
+icon = "git.svg"
+
+[[program]]
+id = "neovim"
+name = "Neovim"
+kind = "tool"
+match = ["nvim"]
+mark = { letters = "Nv", background = "#57A143", foreground = "#FFFFFF" }
+icon = "neovim.svg"
+
+[[program]]
+id = "vim"
+name = "Vim"
+kind = "tool"
+match = ["vim", "vi"]
+mark = { letters = "Vi", background = "#019833", foreground = "#FFFFFF" }
+icon = "vim.svg"
+
+[[program]]
+id = "postgres"
+name = "PostgreSQL"
+kind = "tool"
+match = ["psql"]
+mark = { letters = "Pg", background = "#336791", foreground = "#FFFFFF" }
+icon = "postgres.png"

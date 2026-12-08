@@ -1,0 +1,158 @@
+//! One window's own state: what it shows and asks, made blank or
+//! opened from another.
+
+use super::super::super::jump::Jump;
+use super::super::super::layout::{PaneId, Rect};
+use super::super::super::machines::MachineId;
+use super::super::SIDEBAR_DEFAULT;
+use super::super::agents::NewTabMenu;
+use super::super::dropdown::Dropdown;
+use super::super::geometry::Geometry;
+use super::super::pane_menu::PaneMenu;
+use super::super::prompt::Prompt;
+use super::super::ssh::SshCard;
+use super::CASCADE;
+
+/// What a window has of its own, in [`Workspace::windows`].
+pub struct WindowState {
+    /// The window's logical size.
+    pub window: (f32, f32),
+    /// The window's position, where the platform says.
+    pub window_position: Option<(i32, i32)>,
+    /// Where the OS draws the window's own buttons over it (macOS's close,
+    /// minimise and full-screen), in logical pixels from its top left, as
+    /// measured once the window is open; `None` where it draws none over
+    /// the window. The sidebar keeps clear of them.
+    pub window_buttons: Option<Rect>,
+    /// The person chose the full sidebar; otherwise the rail.
+    pub sidebar_visible: bool,
+    /// The sidebar's width (200–400), as the person chose it: a
+    /// narrow window shows it narrower (`sidebar_fit`).
+    pub sidebar_width: f32,
+    /// The person asked for the full sidebar in a window too narrow for
+    /// it, which shows it at its least width (`sidebar_fit`): this run's.
+    pub sidebar_asked_open: bool,
+    /// How far the sidebar's rows are scrolled, in logical pixels (only the
+    /// rows on screen are drawn).
+    pub sidebar_scroll: f32,
+    /// How far the agents panel at the sidebar's foot is scrolled, apart from
+    /// the machines' rows.
+    pub agents_scroll: f32,
+    /// How far the strip is scrolled sideways, in pixels: the
+    /// window keeps the selected tab in view whatever it says.
+    pub strip_scroll: f32,
+    /// What the UI measured; `None` until the window exists.
+    pub geometry: Option<Geometry>,
+    /// The pane zoomed to fill its tab, while it stays focused: this
+    /// device's own, never in a structure.
+    pub zoomed: Option<PaneId>,
+    /// The window has the system's keyboard focus: with `window_shown`,
+    /// whether the tab shown is viewed.
+    pub window_focused: bool,
+    /// The window can be seen: not minimised or hidden.
+    /// Whether it has the system's focus doesn't count.
+    pub window_shown: bool,
+    /// The window is full screen.
+    pub full_screen: bool,
+    /// The pane menu, while it's open.
+    pub pane_menu: Option<PaneMenu>,
+    /// The settings tab's open drop-down list.
+    pub dropdown: Option<Dropdown>,
+    /// The new-tab menu, while it's open.
+    pub new_tab_menu: Option<NewTabMenu>,
+    /// The branch switcher, while it's open.
+    pub switcher: Option<super::super::super::switcher::Switcher>,
+    /// Jump anywhere, while it's open.
+    pub jump: Option<Jump>,
+    /// A question waiting for an answer.
+    pub prompt: Option<Prompt>,
+    /// The Share dialog, while it's open.
+    pub share: Option<super::super::super::share::Share>,
+    /// The SSH address card, while it's open.
+    pub ssh_card: Option<SshCard>,
+    /// The last thing that went wrong, for the person to read.
+    pub message: Option<String>,
+    /// The machine `message` is about, when it says one isn't answering
+    /// (a command refused there): it goes once that machine's state changes.
+    pub message_about: Option<MachineId>,
+    /// A shorter way to say the message, for a footer too narrow for it: kept
+    /// with the message it shortens, so a message set any other way never shows
+    /// it.
+    pub message_short: Option<(String, String)>,
+    /// The chat panels opened here.
+    pub chat: super::super::super::chat::panel::Panels,
+    /// The helper shells side panel open in this window, if any.
+    pub shells: Option<super::super::super::shells::ShellPanel>,
+}
+
+impl WindowState {
+    /// A window at the size a first launch opens at, nothing in it.
+    pub(in super::super) fn blank() -> WindowState {
+        WindowState {
+            window: (1440.0, 900.0),
+            window_position: None,
+            window_buttons: None,
+            sidebar_visible: true,
+            sidebar_width: SIDEBAR_DEFAULT,
+            sidebar_asked_open: false,
+            sidebar_scroll: 0.0,
+            agents_scroll: 0.0,
+            strip_scroll: 0.0,
+            geometry: None,
+            zoomed: None,
+            window_focused: false,
+            window_shown: true,
+            full_screen: false,
+            pane_menu: None,
+            dropdown: None,
+            new_tab_menu: None,
+            switcher: None,
+            jump: None,
+            prompt: None,
+            share: None,
+            ssh_card: None,
+            message: None,
+            message_about: None,
+            message_short: None,
+            chat: Default::default(),
+            shells: None,
+        }
+    }
+
+    /// A window opened from `from`: its size and sidebar, placed [`CASCADE`]
+    /// px down and right of it where the platform places windows, nothing
+    /// open over it, not focused yet, shown.
+    pub(super) fn opened_from(from: &WindowState) -> WindowState {
+        WindowState {
+            window: from.window,
+            window_position: from.window_position.map(|(x, y)| (x + CASCADE, y + CASCADE)),
+            window_buttons: None,
+            sidebar_visible: from.sidebar_visible,
+            sidebar_width: from.sidebar_width,
+            sidebar_asked_open: false,
+            sidebar_scroll: 0.0,
+            agents_scroll: 0.0,
+            strip_scroll: 0.0,
+            geometry: from.geometry,
+            zoomed: None,
+            window_focused: false,
+            window_shown: true,
+            // A window opened from a full-screen one opens at its size, not
+            // full screen.
+            full_screen: false,
+            pane_menu: None,
+            dropdown: None,
+            new_tab_menu: None,
+            switcher: None,
+            jump: None,
+            prompt: None,
+            share: None,
+            ssh_card: None,
+            message: None,
+            message_about: None,
+            message_short: None,
+            chat: Default::default(),
+            shells: None,
+        }
+    }
+}

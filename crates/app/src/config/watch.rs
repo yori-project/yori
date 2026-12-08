@@ -1,0 +1,344 @@
+use super::{Loaded, SETTLE};
+use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd};
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// Why the thread woke.
+pub enum Woke {
+    /// Something in the folder changed (and has settled).
+    Changed,
+    /// The window asked for something.
+    Asked,
+    /// The app is quitting.
+    Stop,
+}
+
+/// Wakes the config thread from the window's (a byte down a pipe).
+#[derive(Clone)]
+pub struct Waker {
+    pipe: Arc<OwnedFd>,
+    stop: Arc<AtomicBool>,
+}
+
+impl Waker {
+    /// Wake the thread to look at its requests.
+    pub fn wake(&self) {
+        // SAFETY: a valid fd of ours; one byte from a valid buffer. A
+        // full pipe already holds a wake, so a failure loses nothing.
+        let _ = unsafe { libc::write(self.pipe.as_raw_fd(), [1u8].as_ptr().cast(), 1) };
+    }
+
+    /// Stop the thread.
+    pub fn stop(&self) {
+        self.stop.store(true, Ordering::SeqCst);
+        self.wake();
+    }
+}
+
+fn pipe() -> std::io::Result<(OwnedFd, OwnedFd)> {
+    let mut fds = [0 as RawFd; 2];
+    // SAFETY: `fds` has room for the two fds pipe(2) writes.
+    if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: both fds are fresh and ours alone.
+    let (r, w) = unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
+    for fd in [&r, &w] {
+        // SAFETY: valid fds; standard flags.
+        unsafe {
+            libc::fcntl(fd.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK);
+            libc::fcntl(fd.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC);
+        }
+    }
+    Ok((r, w))
+}
+
+/// Drain a non-blocking fd.
+fn drain(fd: RawFd) {
+    let mut buf = [0u8; 4096];
+    // SAFETY: a valid fd of ours; reading into a buffer of its size.
+    while unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) } > 0 {}
+}
+
+/// Watches the config folder and its `themes/`.
+pub struct Watcher {
+    wake_r: OwnedFd,
+    waker: Waker,
+    os: Os,
+}
+
+impl Watcher {
+    pub fn new(config: &Path) -> std::io::Result<Watcher> {
+        let (wake_r, wake_w) = pipe()?;
+        let waker = Waker { pipe: Arc::new(wake_w), stop: Arc::new(AtomicBool::new(false)) };
+        let os = Os::new(config);
+        Ok(Watcher { wake_r, waker, os })
+    }
+
+    pub fn waker(&self) -> Waker {
+        self.waker.clone()
+    }
+
+    /// Watch the files `loaded` came from too (where the OS needs each
+    /// file watched, not only its folder).
+    pub fn watch_files(&mut self, config: &Path, loaded: &Loaded) {
+        self.os.watch_files(config, loaded);
+    }
+
+    /// Sleep until the folder changes or the window asks.
+    pub fn wait(&mut self) -> Woke {
+        let mut changed: Option<std::time::Instant> = None;
+        loop {
+            if self.waker.stop.load(Ordering::SeqCst) {
+                return Woke::Stop;
+            }
+            // Once something changed, only until things settle (or, if
+            // they never do, a few settles' time).
+            if changed.is_some_and(|at| at.elapsed() > 10 * SETTLE) {
+                return Woke::Changed;
+            }
+            let timeout = changed.map(|_| SETTLE);
+            match self.os.wait(self.wake_r.as_raw_fd(), timeout) {
+                Event::Changed => {
+                    changed.get_or_insert_with(std::time::Instant::now);
+                }
+                Event::Woken => {
+                    drain(self.wake_r.as_raw_fd());
+                    if self.waker.stop.load(Ordering::SeqCst) {
+                        return Woke::Stop;
+                    }
+                    return if changed.is_some() { Woke::Changed } else { Woke::Asked };
+                }
+                Event::Quiet => return if changed.is_some() { Woke::Changed } else { Woke::Asked },
+            }
+        }
+    }
+}
+
+pub(super) enum Event {
+    Changed,
+    Woken,
+    Quiet,
+}
+
+#[cfg(target_os = "linux")]
+use linux::Os;
+#[cfg(target_os = "macos")]
+use macos::Os;
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+use other::Os;
+
+/// inotify on the folder and `themes/`: entries written, created,
+/// moved and removed (an editor's save, or ours, is one of those).
+#[cfg(target_os = "linux")]
+mod linux {
+    use super::{Event, drain};
+    use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd};
+    use std::path::Path;
+
+    pub struct Os {
+        fd: Option<OwnedFd>,
+    }
+
+    // Content and names only: never attributes, which the thread's own
+    // reads could change (access times), waking it again and again.
+    const MASK: u32 = libc::IN_CLOSE_WRITE
+        | libc::IN_MOVED_TO
+        | libc::IN_MOVED_FROM
+        | libc::IN_CREATE
+        | libc::IN_DELETE
+        | libc::IN_DELETE_SELF
+        | libc::IN_MOVE_SELF;
+
+    impl Os {
+        pub fn new(config: &Path) -> Os {
+            // SAFETY: plain flags; the fd is checked.
+            let fd = unsafe { libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC) };
+            // SAFETY: a fresh fd, ours alone.
+            let fd = (fd >= 0).then(|| unsafe { OwnedFd::from_raw_fd(fd) });
+            let mut os = Os { fd };
+            os.add(config);
+            os.add(&config.join("themes"));
+            os
+        }
+
+        fn add(&mut self, dir: &Path) {
+            let (Some(fd), Ok(path)) = (&self.fd, std::ffi::CString::new(dir.as_os_str().as_encoded_bytes().to_vec()))
+            else {
+                return;
+            };
+            // SAFETY: a valid fd and NUL-terminated path; a path watched
+            // already, or missing, is fine (the call fails or reuses it).
+            unsafe { libc::inotify_add_watch(fd.as_raw_fd(), path.as_ptr(), MASK) };
+        }
+
+        pub fn watch_files(&mut self, config: &Path, _: &super::Loaded) {
+            // `themes/` may have been made or made again since.
+            self.add(config);
+            self.add(&config.join("themes"));
+        }
+
+        pub fn wait(&mut self, wake: RawFd, timeout: Option<std::time::Duration>) -> Event {
+            let inotify = self.fd.as_ref().map_or(-1, |f| f.as_raw_fd());
+            let mut fds = [
+                libc::pollfd { fd: wake, events: libc::POLLIN, revents: 0 },
+                libc::pollfd { fd: inotify, events: libc::POLLIN, revents: 0 },
+            ];
+            let ms = timeout.map_or(-1, |t| t.as_millis().min(i32::MAX as u128) as i32);
+            // SAFETY: two valid pollfds (a negative fd is ignored by poll).
+            let n = unsafe { libc::poll(fds.as_mut_ptr(), 2, ms) };
+            if n <= 0 {
+                return Event::Quiet;
+            }
+            if fds[0].revents != 0 {
+                return Event::Woken;
+            }
+            drain(inotify);
+            Event::Changed
+        }
+    }
+}
+
+/// kqueue on the folder, `themes/` and each file read: a folder says
+/// when its entries change (an editor's or our save, renaming over),
+/// a file when it's written in place.
+#[cfg(target_os = "macos")]
+mod macos {
+    use super::{Event, Loaded};
+    use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd};
+    use std::path::{Path, PathBuf};
+
+    pub struct Os {
+        kq: Option<OwnedFd>,
+        watched: Vec<OwnedFd>,
+        wake: Option<RawFd>,
+    }
+
+    impl Os {
+        pub fn new(config: &Path) -> Os {
+            // SAFETY: no arguments; the fd is checked.
+            let kq = unsafe { libc::kqueue() };
+            // SAFETY: a fresh fd, ours alone.
+            let kq = (kq >= 0).then(|| unsafe { OwnedFd::from_raw_fd(kq) });
+            let mut os = Os { kq, watched: Vec::new(), wake: None };
+            os.rewatch(&[config.to_path_buf(), config.join("themes")]);
+            os
+        }
+
+        fn rewatch(&mut self, paths: &[PathBuf]) {
+            self.watched.clear();
+            let Some(kq) = &self.kq else { return };
+            for path in paths {
+                let Ok(c) = std::ffi::CString::new(path.as_os_str().as_encoded_bytes().to_vec()) else { continue };
+                // SAFETY: a NUL-terminated path; O_EVTONLY opens for events only.
+                let fd = unsafe { libc::open(c.as_ptr(), libc::O_EVTONLY | libc::O_CLOEXEC | libc::O_NONBLOCK) };
+                if fd < 0 {
+                    continue;
+                }
+                // SAFETY: a fresh fd, ours alone.
+                let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+                let change = libc::kevent {
+                    ident: fd.as_raw_fd() as usize,
+                    filter: libc::EVFILT_VNODE,
+                    flags: libc::EV_ADD | libc::EV_CLEAR,
+                    // Content and names only, never attributes (as on Linux).
+                    fflags: libc::NOTE_WRITE | libc::NOTE_EXTEND | libc::NOTE_DELETE | libc::NOTE_RENAME,
+                    data: 0,
+                    udata: std::ptr::null_mut(),
+                };
+                // SAFETY: a valid kqueue and one change; no events asked for.
+                unsafe { libc::kevent(kq.as_raw_fd(), &change, 1, std::ptr::null_mut(), 0, std::ptr::null()) };
+                self.watched.push(fd);
+            }
+        }
+
+        pub fn watch_files(&mut self, config: &Path, loaded: &Loaded) {
+            let mut paths = vec![
+                config.to_path_buf(),
+                config.join("themes"),
+                config.join("settings.toml"),
+                config.join("keys.toml"),
+            ];
+            paths.extend(loaded.themes.iter().map(|t| config.join("themes").join(format!("{}.toml", t.id))));
+            self.rewatch(&paths);
+        }
+
+        pub fn wait(&mut self, wake: RawFd, timeout: Option<std::time::Duration>) -> Event {
+            let Some(kq) = &self.kq else {
+                return wait_pipe(wake, timeout);
+            };
+            if self.wake != Some(wake) {
+                let change = libc::kevent {
+                    ident: wake as usize,
+                    filter: libc::EVFILT_READ,
+                    flags: libc::EV_ADD,
+                    fflags: 0,
+                    data: 0,
+                    udata: std::ptr::null_mut(),
+                };
+                // SAFETY: a valid kqueue and one change.
+                unsafe { libc::kevent(kq.as_raw_fd(), &change, 1, std::ptr::null_mut(), 0, std::ptr::null()) };
+                self.wake = Some(wake);
+            }
+            let ts = timeout.map(|t| libc::timespec {
+                tv_sec: t.as_secs() as libc::time_t,
+                tv_nsec: libc::c_long::from(t.subsec_nanos() as i32),
+            });
+            // SAFETY: an all-zero kevent is a valid value to be overwritten.
+            let mut events: [libc::kevent; 8] = unsafe { std::mem::zeroed() };
+            let n = unsafe {
+                // SAFETY: a valid kqueue, room for 8 events, and a timeout or none.
+                libc::kevent(
+                    kq.as_raw_fd(),
+                    std::ptr::null(),
+                    0,
+                    events.as_mut_ptr(),
+                    events.len() as i32,
+                    ts.as_ref().map_or(std::ptr::null(), |t| t as *const _),
+                )
+            };
+            if n <= 0 {
+                return Event::Quiet;
+            }
+            if events[..n as usize].iter().any(|e| e.ident == wake as usize) {
+                return Event::Woken;
+            }
+            Event::Changed
+        }
+    }
+
+    fn wait_pipe(wake: RawFd, timeout: Option<std::time::Duration>) -> Event {
+        let mut fds = [libc::pollfd { fd: wake, events: libc::POLLIN, revents: 0 }];
+        let ms = timeout.map_or(-1, |t| t.as_millis().min(i32::MAX as u128) as i32);
+        // SAFETY: one valid pollfd.
+        let n = unsafe { libc::poll(fds.as_mut_ptr(), 1, ms) };
+        if n > 0 { Event::Woken } else { Event::Quiet }
+    }
+}
+
+/// Elsewhere (Windows, M9): no notifications; the window's focus reads it again.
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+mod other {
+    use super::Event;
+    use std::os::fd::RawFd;
+    use std::path::Path;
+
+    pub struct Os;
+
+    impl Os {
+        pub fn new(_: &Path) -> Os {
+            Os
+        }
+
+        pub fn watch_files(&mut self, _: &Path, _: &super::Loaded) {}
+
+        pub fn wait(&mut self, wake: RawFd, timeout: Option<std::time::Duration>) -> Event {
+            let mut fds = [libc::pollfd { fd: wake, events: libc::POLLIN, revents: 0 }];
+            let ms = timeout.map_or(-1, |t| t.as_millis().min(i32::MAX as u128) as i32);
+            // SAFETY: one valid pollfd.
+            let n = unsafe { libc::poll(fds.as_mut_ptr(), 1, ms) };
+            if n > 0 { Event::Woken } else { Event::Quiet }
+        }
+    }
+}

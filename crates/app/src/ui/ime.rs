@@ -1,0 +1,127 @@
+//! Input methods: composition drawn at the cursor, text committed,
+//! and the input method kept to the pane that can use it. Its own module as
+//! the other way text reaches a program.
+
+use super::App;
+use std::time::Instant;
+
+/// What an input method says, from winit or from `input`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImeEvent {
+    /// The text being composed (empty: the composition ended unused).
+    Preedit(String),
+    /// Text to send, the composition done.
+    Commit(String),
+}
+
+impl App {
+    /// What an input method said: composition is drawn at the
+    /// cursor and never sent; committed text is sent once, as typed, as
+    /// keys go (D26): while the pane drives, or as the first key when
+    /// nobody does; a pane someone else drives shows no marked text, and
+    /// its commit goes nowhere, said as a key's is.
+    pub(super) fn ime(&mut self, event: ImeEvent) {
+        let at = Instant::now();
+        self.active();
+        self.redraw();
+        // Into Jump anywhere's query, or the settings form's field.
+        let recent = self.workspace.recent.clone();
+        if let Some(jump) = self.workspace.win_mut().jump.as_mut() {
+            match event {
+                ImeEvent::Preedit(text) => jump.marked = (!text.is_empty()).then_some(text),
+                ImeEvent::Commit(text) => {
+                    jump.marked = None;
+                    jump.type_text(&text, &recent);
+                }
+            }
+            return;
+        }
+        // Nothing typed reaches the Share dialog, or anything under it.
+        if self.workspace.win().share.is_some() {
+            return;
+        }
+        if self.workspace.win().ssh_card.is_some() {
+            if let ImeEvent::Commit(text) = event {
+                self.workspace.ssh_card_type(&text);
+            }
+            return;
+        }
+        if self.find_ime(&event) {
+            return;
+        }
+        if let Some(field) = self.ui_mut().field.as_mut() {
+            if let ImeEvent::Commit(text) = event {
+                let room = 128usize.saturating_sub(field.text.chars().count());
+                field.text.extend(text.chars().filter(|c| !c.is_control()).take(room));
+            }
+            return;
+        }
+        if let (Some(field), true) = (self.font_field.as_mut(), self.workspace.settings_shown()) {
+            if let ImeEvent::Commit(text) = event {
+                let room = 128usize.saturating_sub(field.chars().count());
+                field.extend(text.chars().filter(|c| !c.is_control()).take(room));
+            }
+            return;
+        }
+        if self.workspace.machine_settings.typing.is_some() && self.workspace.settings_shown() {
+            if let ImeEvent::Commit(text) = event {
+                self.workspace.type_card_text(&text);
+            }
+            return;
+        }
+        if self.workspace.connect_here() {
+            if let ImeEvent::Commit(text) = event {
+                self.workspace.connect.type_text(&text);
+            }
+            return;
+        }
+        let Some(pane) = self.workspace.layout.focused() else { return };
+        let types = self.workspace.takes_typing(pane);
+        let Some(p) = self.workspace.panes.get_mut(&pane) else { return };
+        match event {
+            ImeEvent::Preedit(text) => p.marked = (types && !text.is_empty()).then_some(text),
+            ImeEvent::Commit(text) => {
+                p.marked = None;
+                if !text.is_empty() && self.workspace.type_bytes(text.into_bytes()).is_some() {
+                    self.sent_input(pane, at);
+                }
+            }
+        }
+    }
+
+    /// Keep the input method to the pane that can use it: it's on
+    /// only while the focused pane drives. A composition left in a pane
+    /// that lost the focus, or stopped driving, is dropped (it would
+    /// otherwise keep that pane's keys from the program), and the input
+    /// method is reset, so it forgets it too.
+    pub(super) fn sync_ime(&mut self) {
+        let focused = self.workspace.layout.focused();
+        let field = self.workspace.win().jump.is_some()
+            || self.ui().field.is_some()
+            || (self.font_field.is_some() && self.workspace.settings_shown())
+            || (self.workspace.machine_settings.typing.is_some() && self.workspace.settings_shown())
+            || self.connect_field_open();
+        let drives =
+            focused.and_then(|p| self.workspace.panes.get(&p)).is_some_and(|p| p.is_driving() && p.status.takes_keys());
+        let wanted = field || drives;
+        let mut stale = false;
+        for (id, p) in self.workspace.panes.iter_mut() {
+            if p.marked.is_some() && (Some(*id) != focused || !drives || field) {
+                p.marked = None;
+                stale = true;
+            }
+        }
+        let Some(s) = &self.ui().surface else { return };
+        if stale || self.ui().ime_allowed != Some(wanted) {
+            if stale && self.ui().ime_allowed == Some(true) {
+                // Off and on again: the input method drops what it composed.
+                s.window.set_ime_allowed(false);
+            }
+            s.window.set_ime_allowed(wanted);
+            self.ui_mut().ime_allowed = Some(wanted);
+            // A new input context: give it the cursor's place again.
+            self.ui_mut().ime_area = None;
+            self.redraw();
+        }
+    }
+}

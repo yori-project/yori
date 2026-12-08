@@ -1,0 +1,256 @@
+//! The cards drawn over a pane's terminal: a note at its bottom, the driver's
+//! card when someone asks to drive and a prompt to confirm. Its own module as
+//! what is drawn over a terminal, not in it.
+
+use super::item::Item;
+use super::target::Target;
+use super::{Look, Scene, baseline, over};
+use crate::model::layout::Rect;
+use crate::model::pane::Pane;
+use crate::model::theme::Rgba;
+use crate::model::workspace::Workspace;
+use crate::ui::text::{Face, Fonts};
+
+/// A note at the bottom of a pane's terminal: the card's
+/// style, no buttons, centred, at most the pane's width less 16 px. Where
+/// one line is too narrow it says `short` (the same, shorter, its action
+/// kept), else wraps to two lines, never cutting the action or the pane it
+/// names. The lines drawn.
+pub(super) fn note_card(
+    s: &mut Scene,
+    look: &Look,
+    fonts: &mut Fonts,
+    inner: Rect,
+    text: &str,
+    short: Option<&str>,
+    needs_you: bool,
+) -> Vec<String> {
+    let ui = &look.theme.ui;
+    let size = look.ui_size * 12.0 / 13.0;
+    let room = (inner.w - 16.0 - 24.0).max(0.0);
+    let fits = |fonts: &mut Fonts, t: &str| fonts.measure(Face::Ui, size, t) <= room;
+    let lines: Vec<String> = match short {
+        _ if fits(fonts, text) => vec![text.to_string()],
+        Some(short) if fits(fonts, short) => vec![short.to_string()],
+        _ => {
+            // Two lines: as many words as fit on the first, the rest on
+            // the second, its end (the action, the pane) kept whole.
+            let words: Vec<&str> = text.split(' ').collect();
+            let mut first = String::new();
+            let mut taken = 0;
+            for w in &words {
+                let tried = if first.is_empty() { w.to_string() } else { format!("{first} {w}") };
+                if !first.is_empty() && !fits(fonts, &tried) {
+                    break;
+                }
+                first = tried;
+                taken += 1;
+            }
+            let rest = words[taken.min(words.len())..].join(" ");
+            let first = fonts.fit(Face::Ui, size, &first, room);
+            let rest = crate::ui::panebar::fit_keeping_action(fonts, Face::Ui, size, &rest, None, room);
+            if rest.is_empty() { vec![first] } else { vec![first, rest] }
+        }
+    };
+    let tw = lines.iter().map(|l| fonts.measure(Face::Ui, size, l)).fold(0.0, f32::max);
+    let line_h = 18.0;
+    let h = 12.0 + line_h * lines.len() as f32;
+    let card = Rect::new((inner.x + (inner.w - tw - 24.0) / 2.0).round(), inner.bottom() - 8.0 - h, tw + 24.0, h);
+    let (border, colour) =
+        if needs_you { (ui.needs_you.with_alpha(0.45), ui.needs_you_text) } else { (ui.dialog_border, ui.text) };
+    s.boxed(card, ui.dialog, border, 1.0, 8.0);
+    for (i, line) in lines.iter().enumerate() {
+        s.items.push(Item::Text {
+            x: card.x + 12.0,
+            baseline: baseline(fonts, Face::Ui, size, card.y + 6.0 + line_h * i as f32, line_h),
+            face: Face::Ui,
+            size,
+            spacing: 0.0,
+            colour,
+            text: line.clone(),
+        });
+    }
+    lines
+}
+
+/// The driver's card (the hand-off board's): at the bottom
+/// right of the driver's pane, over its terminal, 280 px wide or the
+/// pane's width less 16 px: the first asker's avatar, "kai asks to drive"
+/// with their fingerprint's ends, "and 2 others" when more ask, "Hand
+/// over" and "Not now", and "⌘Y hands over from the keyboard". It takes no
+/// key from the program: the buttons are clicked.
+pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, pane: &Pane, inner: Rect) {
+    let theme = look.theme;
+    let ui = &theme.ui;
+    let askers = pane.askers();
+    let Some(first) = askers.first() else { return };
+    let base = look.ui_size;
+    let small = base * 12.0 / 13.0;
+    let width = (inner.w - 16.0).clamp(0.0, 280.0);
+    let others = askers.len() - 1;
+    let height = if others > 0 { 154.0 } else { 136.0 };
+    let card = Rect::new(inner.right() - 8.0 - width, inner.bottom() - 8.0 - height, width, height);
+    s.boxed(card, ui.dialog, ui.dialog_border, 1.0, 12.0);
+    let pad = 16.0;
+    // The asker's avatar, 28 px, in their colour.
+    let session = crate::model::panebar::session_people(w, pane);
+    let avatars =
+        crate::model::presence::avatars(&[(*first).clone()], &[], &session, &pane.machine, w.machines.local_id());
+    let mut y = card.y + pad;
+    if let Some(a) = avatars.first() {
+        let m = theme.members[a.colour.min(theme.members.len() - 1)];
+        let c = Rect::new(card.x + pad, y, 28.0, 28.0);
+        s.rect(c, m.colour, 14.0);
+        let size = base * 12.0 / 13.0;
+        let lw = fonts.measure(Face::UiSemibold, size, &a.initials);
+        s.items.push(Item::Text {
+            x: (c.x + (28.0 - lw) / 2.0).round(),
+            baseline: baseline(fonts, Face::UiSemibold, size, c.y, c.h),
+            face: Face::UiSemibold,
+            size,
+            spacing: 0.0,
+            colour: theme.initials(a.colour),
+            text: a.initials.clone(),
+        });
+    }
+    // "kai asks to drive", the name told apart by its fingerprint's ends.
+    let name = if first.name.is_empty() { "someone".to_string() } else { first.name.clone() };
+    let x = card.x + pad + 28.0 + 10.0;
+    let room = (card.right() - pad - x).max(0.0);
+    let nw = fonts.measure(Face::UiSemibold, base, &name).min(room);
+    let line = baseline(fonts, Face::Ui, base, y, 28.0);
+    s.items.push(Item::Text {
+        x,
+        baseline: line,
+        face: Face::UiSemibold,
+        size: base,
+        spacing: 0.0,
+        colour: ui.text,
+        text: fonts.fit(Face::UiSemibold, base, &name, room),
+    });
+    let rest = fonts.fit(Face::Ui, base, " asks to drive", (room - nw).max(0.0));
+    s.items.push(Item::Text {
+        x: x + nw,
+        baseline: line,
+        face: Face::Ui,
+        size: base,
+        spacing: 0.0,
+        colour: ui.text,
+        text: rest,
+    });
+    if let Some(f) = first.fingerprint {
+        let ends = f.short();
+        let ew = fonts.measure(Face::Ui, small, &ends);
+        s.items.push(Item::Text {
+            x: card.right() - pad - ew,
+            baseline: line - base - 1.0,
+            face: Face::Ui,
+            size: small,
+            spacing: 0.0,
+            colour: ui.label,
+            text: if ew <= room { ends } else { String::new() },
+        });
+    }
+    y += 28.0 + 12.0;
+    if others > 0 {
+        let names: Vec<String> = askers[1..].iter().map(|m| m.name.clone()).collect();
+        let more = if others == 1 { "and 1 other".to_string() } else { format!("and {others} others") };
+        s.items.push(Item::Text {
+            x: card.x + pad,
+            baseline: baseline(fonts, Face::Ui, small, y - 6.0, 18.0),
+            face: Face::Ui,
+            size: small,
+            spacing: 0.0,
+            colour: ui.muted,
+            text: fonts.fit(Face::Ui, small, &more, card.w - 2.0 * pad),
+        });
+        s.hit_area(Rect::new(card.x + pad, y - 6.0, card.w - 2.0 * pad, 18.0), Target::Pane(pane.id), names.join(", "));
+        y += 18.0;
+    }
+    // "Hand over" (the accent) and "Not now", side by side.
+    let bw = ((card.w - 2.0 * pad - 8.0) / 2.0).max(0.0);
+    let over = Rect::new(card.x + pad, y, bw, 36.0);
+    let not_now = Rect::new(over.right() + 8.0, y, bw, 36.0);
+    let hover = |t: &Target| look.hover.as_ref() == Some(t);
+    let fill = if hover(&Target::HandOver(pane.id)) {
+        over_colour(ui.text_on_accent.with_alpha(0.12), ui.accent)
+    } else {
+        ui.accent
+    };
+    s.rect(over, fill, 8.0);
+    let nfill = if hover(&Target::NotNow(pane.id)) { ui.selected } else { Rgba::default() };
+    s.boxed(not_now, nfill, ui.dialog_border, 1.0, 8.0);
+    for (r, label, colour, face) in
+        [(over, "Hand over", ui.text_on_accent, Face::UiSemibold), (not_now, "Not now", ui.text, Face::Ui)]
+    {
+        let lw = fonts.measure(face, base, label).min(r.w);
+        s.items.push(Item::Text {
+            x: (r.x + (r.w - lw) / 2.0).round(),
+            baseline: baseline(fonts, face, base, r.y, r.h),
+            face,
+            size: base,
+            spacing: 0.0,
+            colour,
+            text: fonts.fit(face, base, label, r.w),
+        });
+    }
+    let key = w.keymap.label(crate::model::commands::Command::HandOver).unwrap_or_default();
+    s.hit_area(over, Target::HandOver(pane.id), format!("Hand over {key}").trim_end().to_string());
+    s.hit_area(not_now, Target::NotNow(pane.id), "Not now");
+    y += 36.0 + 12.0;
+    let hint = format!("{key} hands over from the keyboard");
+    s.items.push(Item::Text {
+        x: card.x + pad,
+        baseline: baseline(fonts, Face::Ui, small, y - 4.0, 16.0),
+        face: Face::Ui,
+        size: small,
+        spacing: 0.0,
+        colour: ui.muted,
+        text: fonts.fit(Face::Ui, small, hint.trim_start(), card.w - 2.0 * pad),
+    });
+}
+
+/// `top` over `below`, for a hovered fill.
+fn over_colour(top: Rgba, below: Rgba) -> Rgba {
+    over(top, below)
+}
+
+pub(super) fn prompt_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: Rect, text: &str, confirm: &str) {
+    let ui = &look.theme.ui;
+    let base = look.ui_size;
+    let width = (inner.w - 16.0).clamp(0.0, 460.0);
+    let card = Rect::new(inner.x + (inner.w - width) / 2.0, inner.bottom() - 84.0, width, 76.0);
+    s.boxed(card, ui.selected, ui.button_border, 1.0, 7.0);
+    let fitted = fonts.fit(Face::Ui, base, text, card.w - 24.0);
+    s.items.push(Item::Text {
+        x: card.x + 12.0,
+        baseline: baseline(fonts, Face::Ui, base, card.y + 8.0, 22.0),
+        face: Face::Ui,
+        size: base,
+        spacing: 0.0,
+        colour: ui.text,
+        text: fitted,
+    });
+    let small = base * 12.0 / 13.0;
+    let mut x = card.right() - 12.0;
+    for (label, target, colour) in
+        [(confirm, Target::PromptYes, ui.needs_you_text), ("Cancel", Target::PromptNo, ui.muted)]
+    {
+        let tw = fonts.measure(Face::UiMedium, small, label);
+        let b = Rect::new(x - tw - 20.0, card.bottom() - 10.0 - 26.0, tw + 20.0, 26.0);
+        let hovered = look.hover.as_ref() == Some(&target);
+        s.boxed(b, if hovered { ui.button_border } else { Rgba::default() }, ui.button_border, 1.0, 7.0);
+        s.items.push(Item::Text {
+            x: b.x + 10.0,
+            baseline: baseline(fonts, Face::UiMedium, small, b.y, 26.0),
+            face: Face::UiMedium,
+            size: small,
+            spacing: 0.0,
+            colour,
+            text: label.to_string(),
+        });
+        let name = label.to_string();
+        s.hit_area(b, target, name);
+        x = b.x - 8.0;
+    }
+}

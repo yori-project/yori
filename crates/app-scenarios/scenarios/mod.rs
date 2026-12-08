@@ -1,0 +1,88 @@
+//! The app's scenarios: every one with app people, one file per area. Each
+//! is listed in [`all`]: one that isn't would be dead code, which `just
+//! check` refuses.
+
+use yori_scenario::Scenario;
+
+mod agents;
+mod app;
+mod chat_kept;
+mod chat_writers;
+mod conversation;
+mod diff_syntax;
+mod find;
+mod git_actions;
+mod links;
+mod tools;
+mod update_pill;
+mod worktree_sizes_app;
+mod worktrees_app;
+
+pub(crate) fn all() -> Vec<&'static Scenario> {
+    native_app_and_collaboration().into_iter().chain(later()).collect()
+}
+
+/// The native app's stories (M5) and the collaboration UI's (M6), with
+/// the app's that followed them.
+fn native_app_and_collaboration() -> Vec<&'static Scenario> {
+    vec![
+        &app::EVERY_MACHINE_IN_ONE_SIDEBAR,
+        &app::A_FAR_FLAKY_MACHINE,
+        &app::THE_SAME_WORKSPACE_ON_A_SECOND_DEVICE,
+        &app::TABS_FROM_EVERY_MACHINE_IN_ONE_STRIP,
+        &app::SHARED_WITH_YOU,
+        &app::FILES_ON_ANOTHER_MACHINE,
+        &app::PINS_A_GROUP_AND_QUICK_ACTIONS_ON_TWO_MACHINES,
+        &app::THE_PANE_BAR_ON_ANOTHER_MACHINE,
+        &app::BRANCH_AND_CHANGES_ON_ANOTHER_MACHINE,
+        &app::AGENTS_ACROSS_MACHINES_IN_THE_SIDEBAR,
+        &app::WHO_IS_HERE_AND_WHERE_THEY_LOOK,
+        &app::SHARING_A_SERVERS_SESSION_FROM_THE_LAPTOP,
+        &app::ROLES_CHANGED_PEOPLE_REMOVED,
+        &app::THE_SESSION_HISTORY,
+        &app::ASK_HAND_OVER_HAND_BACK,
+        &app::NOT_NOW_CANCEL_UNANSWERED,
+        &app::AN_OWNER_TAKES,
+        &app::THE_OWNERS_APP_STARTED_AGAIN_TYPES_INTO_WHAT_IT_DROVE,
+        &app::WHO_MOVED_CONTROL_AS_THE_DAEMON_TELLS_IT,
+        &app::WHO_HAS_ACCESS_TOLD_WHEN_IT_CHANGES,
+        &app::A_MACHINE_FORGOTTEN_WHILE_THE_APP_SHOWS_IT,
+        &app::MACHINES_IN_THE_SETTINGS_TAB,
+        &app::A_SERVER_ADDED_OVER_SSH_IN_THE_CARD,
+        &app::THE_BELL_SOUNDS_ONCE_UNTIL_SEEN_AND_MARKS_ITS_TAB,
+        &app::THE_SELECTION_IS_ECHOED_AND_A_RIGHT_CLICK_OPENS_THE_PANE_MENU,
+        &app::THE_TERMINALS_THE_APP_STARTS_ARE_KEPT_UNLESS_ITS_SETTING_SAYS_NOT,
+        &app::TWO_HOMES_FOR_A_LAYOUT,
+        &app::AN_OWNER_TAKES_A_PANE_OF_A_SHARED_SESSION_PRIVATE_IN_THE_APP,
+        &app::A_MACHINE_REACHED_BEFORE_EVERYTHING_RESTARTED_SAYS_WHEN,
+        &app::A_CONNECTED_MACHINE_WHOSE_DAEMON_DIES_SAYS_OFFLINE,
+        &app::A_MACHINE_WHOSE_DAEMON_RESTARTS_IS_NEVER_SAID_TO_BE_OFFLINE,
+    ]
+}
+
+/// The app's stories of the milestones after M6: git, links, agents, updates,
+/// worktrees, find, conversations, tools and a session's chat.
+fn later() -> Vec<&'static Scenario> {
+    vec![
+        &git_actions::PUBLISH_PUSH_PULL_FETCH_AND_SYNC_FROM_THE_CHANGES_VIEW,
+        &git_actions::STASHES_FROM_THE_GIT_MENU,
+        &git_actions::BRANCHES_AND_THE_LAST_COMMIT_FROM_THE_GIT_MENU,
+        &links::A_LINK_A_PROGRAM_MARKS_OPENS_WITH_THE_LINK_KEY_FROM_ANY_PANE,
+        &diff_syntax::THE_CHANGES_VIEWS_DIFF_IS_COLOURED_BY_EACH_SIDES_WHOLE_FILE,
+        &agents::AN_AGENT_NEEDING_YOU_OR_FINISHING_SOUNDS_AND_MARKS_ITS_TAB,
+        &agents::A_FINISHED_TURN_IS_SEEN_PER_PERSON,
+        &agents::AGENTS_SOUND_BY_THE_NOTIFY_SETTING_PANE_OR_NOT,
+        &agents::THE_AGENTS_VIEW_LISTS_EVERY_AGENT_MOST_URGENT_FIRST,
+        &update_pill::THE_UPDATE_PILL_UPDATES_EVERY_MACHINE_AND_OFFERS_TO_REOPEN,
+        &worktrees_app::THE_WORKTREES_TAB_LISTS_THE_LINKED_WORKTREES_AS_CARDS,
+        &worktrees_app::CLICKING_A_WORKTREE_SHOWS_ITS_FILES_AND_DIFFS,
+        &worktrees_app::CLEAN_UP_ASKS_FIRST_AND_FORCES_ONLY_AFTER_GITS_REFUSAL,
+        &worktrees_app::A_MEMBER_OF_A_SHARED_SESSION_SEES_NO_WORKTREES_ICON,
+        &worktree_sizes_app::THE_CARDS_SAY_THEIR_SIZES_ONCE_MEASURED_THE_BIGGEST_FIRST,
+        &find::FIND_IN_A_TERMINAL_COUNTS_LIGHTS_AND_STEPS_TO_EVERY_MATCH,
+        &conversation::AN_AGENTS_CONVERSATION_IS_RESUMED_FROM_THE_SESSION_HISTORY,
+        &tools::RUNNING_TOOLS_SHOW_THEIR_PACKAGED_MARKS_IN_PANE_BAR_TABS_AND_SIDEBAR,
+        &chat_kept::WHAT_IS_SAID_WHILE_A_CHAT_IS_CLOSED_WAITS_AND_AN_ENDED_SESSIONS_CHAT_GOES_30_DAYS_ON,
+        &chat_writers::YORI_CHAT_READS_AND_SENDS_AND_FROM_A_TERMINAL_ONLY_ITS_OWN_USERS,
+    ]
+}

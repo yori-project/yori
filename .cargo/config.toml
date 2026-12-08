@@ -1,0 +1,6 @@
+# Every cargo command in this repository, `just` or not, compiles through
+# scripts/rustc-wrapper.sh: sccache when it's installed, the compiler as
+# it is otherwise (docs/engineering/standards.md). The path is relative to
+# the folder holding `.cargo`. A RUSTC_WRAPPER in the environment wins.
+[build]
+rustc-wrapper = "scripts/rustc-wrapper.sh"

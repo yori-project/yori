@@ -1,0 +1,99 @@
+//! What the model wants done outside it: effects handed to the client
+//! thread, sounds played, and agents' notifications shown, withdrawn and
+//! clicked. Its own module as the window's side of the model's effects.
+
+use super::{App, notify};
+use crate::model::workspace::Effect;
+
+impl App {
+    /// Whether the window is shown:
+    /// not minimised and not hidden (the Mac's Hide), where the platform
+    /// can say. Covered, occluded or on another Space still counts as
+    /// shown, and so does whether it has the system's focus.
+    pub(super) fn note_shown(&mut self) {
+        let window = self.ui().surface.as_ref().map(|s| &s.window);
+        let minimised = window.and_then(|w| w.is_minimized());
+        let visible = window.and_then(|w| w.is_visible());
+        self.workspace.win_mut().window_shown = minimised != Some(true) && visible != Some(false);
+    }
+
+    /// Hand what the model wants done to the client thread, in order.
+    pub(super) fn hand_over_effects(&mut self) {
+        for effect in self.workspace.take_effects() {
+            match effect {
+                // A driving pane's size goes after the next frame, the
+                // latest only: at most one each a frame.
+                Effect::Resize { pane, size } => {
+                    self.resizes.insert(pane, size);
+                }
+                // Keys typed after a resize reach the program after it:
+                // that pane's held size goes first.
+                Effect::Input { pane, bytes } => {
+                    if let Some(size) = self.resizes.remove(&pane) {
+                        self.resizes_sent += 1;
+                        self.bridge.send(Effect::Resize { pane, size });
+                    }
+                    self.bridge.send(Effect::Input { pane, bytes });
+                }
+                other => self.bridge.send(other),
+            }
+        }
+    }
+
+    /// Play the app's sounds (a settings row's preview):
+    /// the workspace has already said which. A harness build counts them
+    /// (`state`'s `sounds`) and plays them only through its stand-in.
+    pub(super) fn play_sounds(&mut self) {
+        for name in self.workspace.sounds.take() {
+            // A harness build plays none, or only through its stand-in
+            // (`ui/sound.rs`).
+            self.sound.play(&name);
+        }
+    }
+
+    /// Show and withdraw agents' notifications as the model decided: a harness
+    /// build has none to show, and counts them.
+    pub(super) fn show_notifications(&mut self) {
+        let ops = self.workspace.notifications.take();
+        if !ops.is_empty() {
+            self.notifier.apply(ops);
+        }
+    }
+
+    /// What the desktop said of a notification.
+    pub(super) fn heard_notification(&mut self, heard: notify::Heard) {
+        match heard {
+            notify::Heard::Clicked { id, token } => {
+                self.notifier.forget(id);
+                if let Err(why) = self.notification_clicked(id, token.as_deref()) {
+                    self.notifier.say(why);
+                }
+            }
+            notify::Heard::Gone { id } => {
+                self.notifier.forget(id);
+                self.workspace.notification_gone(id);
+            }
+            notify::Heard::Shown { id, desktop } => self.workspace.notification_shown_as(id, desktop),
+            notify::Heard::Allowed(allowed) => self.notifier.allowed(allowed),
+            notify::Heard::Said(why) => self.notifier.say(why),
+        }
+        self.redraw();
+    }
+
+    /// The person clicked notification `id`: the window comes forward (by
+    /// `token` on Wayland) and goes to its agent's pane.
+    ///
+    /// A window opened in the background (`YORI_APP_BACKGROUND`, the
+    /// checks' and the harness's) never comes forward: it would take the
+    /// focus from the person's own windows, and from the check.
+    pub(super) fn notification_clicked(&mut self, id: u64, token: Option<&str>) -> Result<(), String> {
+        let went = self.workspace.notification_clicked(id);
+        if let Some(s) = self.ui().surface.as_ref().filter(|_| !self.background)
+            && let Err(why) = notify::raise(&s.window, token)
+        {
+            self.notifier.say(format!("couldn't bring the window forward: {why}"));
+        }
+        self.redraw();
+        went
+    }
+}

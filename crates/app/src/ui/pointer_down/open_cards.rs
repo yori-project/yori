@@ -1,0 +1,238 @@
+//! The cards and menus that take every click while they are open, and
+//! which of them takes it when more than one is.
+
+use crate::model::workspace::Workspace;
+use crate::ui::scene::Target;
+use crate::ui::{App, connect, share};
+
+/// A card or menu open over the window, which takes every click while it
+/// is open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OpenCard {
+    Share,
+    SshCard,
+    Jump,
+    Connect,
+    NewTabMenu,
+    PaneMenu,
+    Switcher,
+}
+
+/// Which of the cards are open in the window: what decides which one takes
+/// a click.
+#[derive(Debug, Default, Clone, Copy)]
+struct Open {
+    share: bool,
+    ssh_card: bool,
+    jump: bool,
+    connect: bool,
+    new_tab_menu: bool,
+    pane_menu: bool,
+    switcher: bool,
+}
+
+impl Open {
+    fn of(w: &Workspace) -> Open {
+        let win = w.win();
+        Open {
+            share: win.share.is_some(),
+            ssh_card: win.ssh_card.is_some(),
+            jump: win.jump.is_some(),
+            connect: w.connect_here(),
+            new_tab_menu: win.new_tab_menu.is_some(),
+            pane_menu: win.pane_menu.is_some(),
+            switcher: win.switcher.is_some(),
+        }
+    }
+
+    /// The card that takes a click before the settings tab's drop-down
+    /// list and the git menu are asked: the Share dialog and the SSH
+    /// address card, unless Jump anywhere is open over them, then Jump
+    /// anywhere, Add a machine's card and the new-tab menu.
+    fn card_over_menus(self) -> Option<OpenCard> {
+        if self.share && !self.jump {
+            return Some(OpenCard::Share);
+        }
+        if self.ssh_card && !self.jump {
+            return Some(OpenCard::SshCard);
+        }
+        if self.jump {
+            return Some(OpenCard::Jump);
+        }
+        if self.connect {
+            return Some(OpenCard::Connect);
+        }
+        if self.new_tab_menu {
+            return Some(OpenCard::NewTabMenu);
+        }
+        None
+    }
+
+    /// The card that takes a click the menus left: the pane menu, then the
+    /// branch switcher.
+    fn card_under_menus(self) -> Option<OpenCard> {
+        if self.pane_menu {
+            return Some(OpenCard::PaneMenu);
+        }
+        if self.switcher {
+            return Some(OpenCard::Switcher);
+        }
+        None
+    }
+}
+
+impl App {
+    /// A click on `target` while a card or a menu is open: the one open
+    /// takes it, whatever it is on. Whether one took it.
+    pub(super) fn open_card_takes(&mut self, target: &Target, button: yori_vt::MouseButton) -> bool {
+        if let Some(card) = Open::of(&self.workspace).card_over_menus() {
+            self.open_card_click(card, target, button);
+            return true;
+        }
+        // So does the settings tab's drop-down list, and the
+        // git menu or its picker.
+        if self.menu_click(target, button) {
+            return true;
+        }
+        let Some(card) = Open::of(&self.workspace).card_under_menus() else { return false };
+        self.open_card_click(card, target, button);
+        true
+    }
+
+    fn open_card_click(&mut self, card: OpenCard, target: &Target, button: yori_vt::MouseButton) {
+        match card {
+            OpenCard::Share => self.share_takes(target, button),
+            OpenCard::SshCard => self.ssh_card_takes(target, button),
+            OpenCard::Jump => self.jump_takes(target, button),
+            OpenCard::Connect => self.connect_takes(target, button),
+            OpenCard::NewTabMenu => self.new_tab_menu_takes(target, button),
+            OpenCard::PaneMenu => self.pane_menu_takes(target, button),
+            OpenCard::Switcher => self.switcher_takes(target, button),
+        }
+    }
+
+    /// The Share dialog takes every click while it's open.
+    fn share_takes(&mut self, target: &Target, button: yori_vt::MouseButton) {
+        self.redraw();
+        if let Target::Share(hit) = target
+            && (button == yori_vt::MouseButton::Left || *hit == share::Hit::Outside)
+        {
+            self.share_click(hit.clone());
+        }
+    }
+
+    /// The SSH address card takes every click while it's open.
+    fn ssh_card_takes(&mut self, target: &Target, button: yori_vt::MouseButton) {
+        self.redraw();
+        match target {
+            Target::SshSuggest(host) => {
+                if let Err(why) = self.workspace.ssh_card_suggest(host) {
+                    self.workspace.say(why);
+                }
+            }
+            // A refusal is said in the card.
+            Target::SshSave if button == yori_vt::MouseButton::Left => {
+                let _ = self.workspace.ssh_card_save();
+            }
+            Target::SshOutside => self.workspace.win_mut().ssh_card = None,
+            _ => {}
+        }
+    }
+
+    /// Jump anywhere takes every click while it's open.
+    fn jump_takes(&mut self, target: &Target, button: yori_vt::MouseButton) {
+        self.redraw();
+        match target {
+            Target::JumpItem(i) if button == yori_vt::MouseButton::Left => {
+                if let Some(jump) = self.workspace.win_mut().jump.as_mut() {
+                    jump.selected = *i;
+                }
+                self.jump_pick();
+            }
+            Target::JumpOutside => self.workspace.win_mut().jump = None,
+            _ => {}
+        }
+    }
+
+    /// Add a machine's card takes every click while it's open.
+    fn connect_takes(&mut self, target: &Target, button: yori_vt::MouseButton) {
+        match target {
+            Target::Connect(hit) if button == yori_vt::MouseButton::Left => self.connect_click(hit.clone()),
+            Target::Connect(connect::Hit::Outside) => self.workspace.close_connect(),
+            _ => {}
+        }
+        self.redraw();
+    }
+
+    /// The new-tab menu takes every click while it's open.
+    fn new_tab_menu_takes(&mut self, target: &Target, button: yori_vt::MouseButton) {
+        self.redraw();
+        match target {
+            Target::NewTabItem(i) if button == yori_vt::MouseButton::Left => {
+                let _ = self.workspace.new_tab_menu_pick(Some(*i));
+            }
+            Target::NewTabCard => {}
+            _ => self.workspace.win_mut().new_tab_menu = None,
+        }
+    }
+
+    /// The pane menu takes every click while it's open.
+    fn pane_menu_takes(&mut self, target: &Target, button: yori_vt::MouseButton) {
+        self.redraw();
+        match target {
+            Target::PaneMenuItem(i) if button == yori_vt::MouseButton::Left => self.pane_menu_pick(Some(*i)),
+            Target::PaneMenuItem(_) | Target::PaneMenuCard => {}
+            _ => self.workspace.win_mut().pane_menu = None,
+        }
+    }
+
+    /// The branch switcher takes every click while it's open.
+    fn switcher_takes(&mut self, target: &Target, button: yori_vt::MouseButton) {
+        self.redraw();
+        match target {
+            Target::SwitcherItem(i) if button == yori_vt::MouseButton::Left => {
+                if let Err(why) = self.workspace.switcher_pick(Some(*i)) {
+                    self.workspace.say(why);
+                }
+            }
+            Target::SwitcherOutside => self.workspace.win_mut().switcher = None,
+            _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each card alone, then each pair: the one that takes the click.
+    #[test]
+    fn one_open_card_takes_a_click_before_another() {
+        let all = Open {
+            share: true,
+            ssh_card: true,
+            jump: true,
+            connect: true,
+            new_tab_menu: true,
+            pane_menu: true,
+            switcher: true,
+        };
+        let none = Open::default();
+        assert_eq!(none.card_over_menus(), None);
+        assert_eq!(none.card_under_menus(), None);
+        // Jump anywhere opens over the Share dialog and the SSH card.
+        assert_eq!(all.card_over_menus(), Some(OpenCard::Jump));
+        assert_eq!(Open { jump: false, ..all }.card_over_menus(), Some(OpenCard::Share));
+        assert_eq!(Open { share: false, jump: false, ..all }.card_over_menus(), Some(OpenCard::SshCard));
+        let below_jump = Open { share: false, ssh_card: false, jump: false, ..all };
+        assert_eq!(below_jump.card_over_menus(), Some(OpenCard::Connect));
+        assert_eq!(Open { connect: false, ..below_jump }.card_over_menus(), Some(OpenCard::NewTabMenu));
+        let menus_only = Open { connect: false, new_tab_menu: false, ..below_jump };
+        assert_eq!(menus_only.card_over_menus(), None);
+        assert_eq!(menus_only.card_under_menus(), Some(OpenCard::PaneMenu));
+        assert_eq!(Open { pane_menu: false, ..menus_only }.card_under_menus(), Some(OpenCard::Switcher));
+        // The cards over the menus never answer for those under them.
+        assert_eq!(Open { switcher: false, pane_menu: false, ..all }.card_under_menus(), None);
+        assert_eq!(Open { new_tab_menu: true, ..none }.card_under_menus(), None);
+    }
+}

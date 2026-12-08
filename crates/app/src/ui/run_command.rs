@@ -1,0 +1,127 @@
+//! Running a command of the model's, a click in the Share dialog, and a
+//! click on a pane's controls. Its own module as the window's way of
+//! carrying out what the model can't on its own.
+
+use super::{App, Field, FieldFor, share};
+use crate::model::commands::Command;
+use crate::model::layout::PaneId;
+use std::time::Instant;
+
+impl App {
+    pub(super) fn run_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+        let result = match command {
+            // With no text, ⌘F opens the viewer's find field.
+            Command::ViewerFind if args.is_empty() => match self.workspace.shown_viewer() {
+                Some((pane, v)) => {
+                    let text = v.find.as_ref().map(|f| f.query.clone()).unwrap_or_default();
+                    self.ui_mut().field = Some(Field { what: FieldFor::Find(pane), text });
+                    Ok(())
+                }
+                None => Err("no file is shown: find works in a viewer tab".into()),
+            },
+            // Closing the last window quits, as its close
+            // button does: nothing ends and every window is saved.
+            Command::CloseWindow if args.is_empty() && self.workspace.layout.windows().len() < 2 => {
+                self.quit_asked = true;
+                Ok(())
+            }
+            Command::Copy => self.copy(),
+            Command::Paste => self.paste(),
+            Command::SwitchTheme => match args.first() {
+                Some(id) => self.switch_theme(id).map(|_| ()),
+                None => Err("which theme? `theme.switch` needs `dark`, `light`, `system` or a theme's name".into()),
+            },
+            // Written to `settings.toml`, and applied once it is.
+            Command::FavouriteAgent => match args {
+                [arg] => self
+                    .workspace
+                    .favourite_agent_value(arg)
+                    .and_then(|id| self.save_setting("agent", toml::Value::String(id)).map(|_| ())),
+                _ => Err("say which agent: agent.favourite <its catalog id | most-used>".into()),
+            },
+            _ => self.workspace.run(command, args),
+        };
+        if let Err(why) = &result {
+            self.workspace.say(why.clone());
+        }
+        // "Copy path": onto the clipboard.
+        if let Some(text) = self.workspace.copy_out.take()
+            && let Ok(clipboard) = &self.clipboard
+            && let Err(why) = clipboard.write(&text)
+        {
+            self.workspace.say(why);
+        }
+        self.redraw();
+        result
+    }
+
+    /// A click in the Share dialog. Copy puts the line (or
+    /// Copy address the `y1:` address) on the clipboard here, the app's own
+    /// write, and says "Copied" only once it is there.
+    pub(super) fn share_click(&mut self, hit: share::Hit) {
+        use share::Hit;
+        let w = &mut self.workspace;
+        match hit {
+            Hit::Outside | Hit::Close => w.share_close(),
+            Hit::History => {
+                if let Err(why) = w.history_from_share() {
+                    w.say(why);
+                }
+            }
+            Hit::Card => {}
+            Hit::TheyCan(role) => w.share_choose_role(role),
+            Hit::Works(works) => w.share_choose_works(works),
+            Hit::From(from) => w.share_choose_from(from),
+            Hit::Make => {
+                if let Err(why) = w.share_make()
+                    && let Some(s) = w.win_mut().share.as_mut()
+                {
+                    s.said = Some(why);
+                }
+            }
+            Hit::Copy(what) => {
+                let Some(text) = w.share_copy_text(what) else { return };
+                let written = match &self.clipboard {
+                    Ok(clipboard) => clipboard.write(&text),
+                    Err(why) => Err(why.clone()),
+                };
+                match written {
+                    Ok(()) => self.workspace.share_copied(what),
+                    Err(why) => {
+                        if let Some(s) = self.workspace.win_mut().share.as_mut() {
+                            s.said = Some(format!("couldn't copy it: {why}"));
+                        }
+                    }
+                }
+            }
+            // Only once its moment has passed: a click meant for
+            // what was under the pointer as it opened answers nothing.
+            Hit::LetIn | Hit::Refuse => {
+                let now = Instant::now();
+                if w.win().share.as_ref().and_then(|s| s.question.as_ref()).is_some_and(|q| q.answerable(now)) {
+                    w.share_answer(hit == Hit::LetIn);
+                }
+            }
+            Hit::MemberRole(who, role) => {
+                if let Err(why) = w.share_set_role(who, role) {
+                    w.say(why);
+                }
+            }
+            Hit::Remove(who) => w.share_ask_remove(who),
+            Hit::ConfirmRemove => w.share_remove(),
+            Hit::Keep => w.share_keep(),
+            Hit::Revoke(invite) => w.share_revoke(invite),
+        }
+        self.redraw();
+    }
+
+    /// A click on a pane's control (its bar's link, its card's buttons):
+    /// `command` on that pane, focused first; a refusal in the footer.
+    pub(super) fn drive_from(&mut self, pane: PaneId, command: Command) {
+        self.workspace.focus(pane);
+        if let Err(why) = self.workspace.run(command, &[]) {
+            self.workspace.say(why);
+        }
+        self.redraw();
+    }
+}

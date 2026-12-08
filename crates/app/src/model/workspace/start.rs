@@ -1,0 +1,230 @@
+//! A new workspace, and how it restores what `layout.json` kept: the window,
+//! the strip and the files at once, a session's tabs once this machine has
+//! listed its sessions.
+
+use super::super::connect::Connect;
+use super::super::keymap::Keymap;
+use super::super::layout::{Layout, WindowId};
+use super::super::machines::{MachineId, Machines, Place};
+use super::super::pane::ScreenSetup;
+use super::super::persist::Saved;
+use super::super::run::Run;
+use super::super::settings::LocalEcho;
+use super::agents_view::AgentsView;
+use super::bell::{AgentSounds, Sounds};
+use super::echo::Echo;
+use super::machine_settings::{MachineSettings, Section};
+use super::notify::Notifications;
+use super::section_menu::SectionMenu;
+use super::tabs;
+use super::windows::WindowState;
+use super::{Daemon, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, Workspace};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::PathBuf;
+use yori_client::{SessionId, TerminalId, TerminalState};
+
+impl Workspace {
+    /// A window with no tabs yet, restoring `saved` once the daemon has
+    /// listed its sessions.
+    pub fn new(keymap: Keymap, saved: Option<Saved>, machine: String, home: Option<PathBuf>) -> Workspace {
+        let (window, position, sidebar_width, sidebar_visible) = match &saved {
+            Some(s) => (
+                (s.window.width.max(640.0), s.window.height.max(400.0)),
+                s.window.x.zip(s.window.y),
+                s.window.sidebar_width.clamp(SIDEBAR_MIN, SIDEBAR_MAX),
+                s.window.sidebar_visible,
+            ),
+            None => ((1440.0, 900.0), None, SIDEBAR_DEFAULT, true),
+        };
+        let mut machines = Machines::new(machine);
+        if let Some(s) = &saved {
+            machines.star = s.window.star.clone().map(MachineId::new);
+            machines.order = s.window.machine_order.iter().cloned().map(MachineId::new).collect();
+            machines.collapsed = s.window.collapsed.iter().cloned().map(MachineId::new).collect();
+            machines.known = s.window.known_machines.iter().cloned().map(MachineId::new).collect();
+        }
+        let before = saved.as_ref().filter(|s| !s.tabs.is_empty()).map(|s| (s.tabs.clone(), s.active));
+        let mut w = Workspace {
+            layout: Layout::new(),
+            panes: BTreeMap::new(),
+            machines,
+            daemon: Daemon::Connecting,
+            sessions_feature: false,
+            working_since: HashMap::new(),
+            kept: Vec::new(),
+            tabbed: std::collections::BTreeSet::new(),
+            cache_writes: BTreeSet::new(),
+            cache_forgets: BTreeSet::new(),
+            forgotten: BTreeMap::new(),
+            strip: tabs::Strip::default(),
+            home,
+            problems: Vec::new(),
+            local_echo: LocalEcho::Remote,
+            keep_terminals: true,
+            new_build: false,
+            keymap,
+            effects: Vec::new(),
+            windows: BTreeMap::from([(
+                super::super::layout::WindowId::FIRST,
+                WindowState {
+                    window,
+                    window_position: position,
+                    window_buttons: None,
+                    sidebar_visible,
+                    sidebar_width,
+                    sidebar_asked_open: false,
+                    sidebar_scroll: 0.0,
+                    agents_scroll: 0.0,
+                    strip_scroll: 0.0,
+                    geometry: None,
+                    zoomed: None,
+                    window_focused: false,
+                    window_shown: true,
+                    full_screen: false,
+                    pane_menu: None,
+                    dropdown: None,
+                    new_tab_menu: None,
+                    switcher: None,
+                    jump: None,
+                    prompt: None,
+                    share: None,
+                    ssh_card: None,
+                    chat: Default::default(),
+                    shells: None,
+                    message: None,
+                    message_about: None,
+                    message_short: None,
+                },
+            )]),
+            raise: None,
+            terminal_windows: HashMap::new(),
+            connect_window: None,
+            version: 0,
+            told_looking: BTreeSet::new(),
+            layout_changed: false,
+            before,
+            restored: false,
+            pasting: None,
+            machine_changes: 0,
+            editor_opens: 0,
+            #[cfg(test)]
+            replies_at: None,
+            setup: ScreenSetup::default(),
+            recent: Vec::new(),
+            settings_tab: None,
+            themes: vec![("dark".into(), "Yori Dark".into()), ("light".into(), "Yori Light".into())],
+            files: super::super::files::Files::default(),
+            viewers: BTreeMap::new(),
+            viewer_tabs: Vec::new(),
+            last_viewer: None,
+            shown_count: 0,
+            recent_places: Vec::new(),
+            copy_out: None,
+            connect: Connect::default(),
+            changes: BTreeMap::new(),
+            diff_layout: saved.as_ref().map(|s| s.window.diff_layout()).unwrap_or_default(),
+            history: BTreeMap::new(),
+            resumes: BTreeMap::new(),
+            worktrees: super::super::worktrees::Tabs::default(),
+            git: super::super::git::Git::default(),
+            catalog: super::super::catalog::Catalog::shipped(),
+            installs: super::super::catalog::Installs::default(),
+            own_icons: super::super::own_icons::OwnIcons::default(),
+            agents_seen: HashMap::new(),
+            reporters_seen: HashMap::new(),
+            echo: Echo::default(),
+            agent_starts: saved
+                .as_ref()
+                .map(|s| s.window.agent_starts.iter().map(|(m, c)| (MachineId::new(m.clone()), c.clone())).collect())
+                .unwrap_or_default(),
+            editor: None,
+            agent: None,
+            bell_sound: None,
+            agent_sounds: AgentSounds::default(),
+            sounds: Sounds::default(),
+            notifications: Notifications::default(),
+            bell_asks: BTreeMap::new(),
+            settings_section: Section::General,
+            settings_menu: SectionMenu::Idle,
+            content_margins: 0.0,
+            settings_scroll: 0.0,
+            settings_page: 0.0,
+            settings_most: 0.0,
+            machine_settings: MachineSettings::default(),
+            invitations: BTreeMap::new(),
+            pending_questions: Vec::new(),
+            next_ask: 0,
+            agents_view: AgentsView {
+                order: saved.as_ref().map(|s| s.window.agents_order()).unwrap_or_default(),
+                mine_only: saved.as_ref().is_some_and(|s| s.window.agents_mine_only),
+                ..AgentsView::default()
+            },
+            chats: Default::default(),
+            shells_cache: Default::default(),
+        };
+        if let Some(saved) = &saved {
+            w.restore_strip(saved);
+            w.restore_windows(saved);
+            w.restore_files(saved);
+        }
+        w
+    }
+
+    /// What `layout.json` kept of files: which machines show their
+    /// folders, hidden files, collapsed groups, and the viewer tabs, each
+    /// read once its machine lists its sessions.
+    fn restore_files(&mut self, saved: &Saved) {
+        let f = &saved.files;
+        self.files.toggled = f.folders.iter().cloned().map(MachineId::new).collect();
+        for m in &f.hidden {
+            self.files.tree(&MachineId::new(m.clone())).hidden = true;
+        }
+        for g in &f.collapsed {
+            if let Some(id) = yori_client::GroupId::parse(&g.group) {
+                self.files.collapsed.insert((MachineId::new(g.machine.clone()), id));
+            }
+        }
+        for v in f.viewers.iter().take(super::super::viewer::MAX_VIEWERS) {
+            let place = v.session.clone().map(|s| Place::new(MachineId::new(v.machine.clone()), SessionId::new(s)));
+            let pane = self.layout.new_pane_id();
+            let tab = self.layout.new_tab_id();
+            if let Some(window) = v.window.as_deref().and_then(WindowId::parse) {
+                self.layout.place(tab, window);
+            }
+            self.viewers.insert(
+                pane,
+                super::super::viewer::Viewer::new(MachineId::new(v.machine.clone()), v.path.clone(), place),
+            );
+            self.viewer_tabs.push((tab, pane));
+        }
+    }
+
+    /// Once this machine has listed its sessions: part 1's tabs move into
+    /// their structures, and with no tab at all the first
+    /// launch opens one, with a new terminal in the home folder.
+    pub(super) fn restore_if_ready(&mut self) {
+        if self.restored
+            || self.win().geometry.is_none()
+            || self.daemon != Daemon::Connected
+            || !self.machines.local().listed
+        {
+            return;
+        }
+        self.restored = true;
+        if let Some((tabs, active)) = self.before.take() {
+            self.migrate(&tabs, active);
+        }
+        self.rebuild();
+        self.send_ops();
+        if self.layout.tabs().iter().all(|t| self.is_own_tab(t.focus)) {
+            let _ = self.new_session(Run::Shell);
+        }
+        self.keep_machines();
+    }
+
+    pub(super) fn listed_terminal(&self, machine: &MachineId, id: &TerminalId) -> Option<(SessionId, TerminalState)> {
+        self.sessions_of(machine)
+            .iter()
+            .find_map(|s| s.terminals.iter().find(|t| &t.id == id).map(|t| (s.id.clone(), t.state)))
+    }
+}

@@ -1,0 +1,24 @@
+//! App people: someone using the real app at a machine,
+//! `w.person("alice").on(&laptop).app()`, driven through its automation
+//! socket (`crate::app`). Their steps are extension traits on the core's
+//! `Person` (`at_app.rs` and the files beside it), each reaching their app
+//! through the client the core holds for them.
+
+mod at_app;
+mod conversation;
+mod find;
+mod git_menu;
+mod links;
+mod update_pill;
+
+pub use at_app::{
+    AddOverSshSteps, AgentSteps, AppChatSteps, AppControlSteps, AppExpectations, AppFileSteps, AppPersonBuilder,
+    AppSteps, AppTerminalSteps, AppTypingSteps, BellSteps, HistorySteps, MachineState, MachineSteps, MachineWatch,
+    NotificationSteps, PaneBarGitSteps, PaneMenuSteps, PredictionSteps, PrivatePaneSteps, ShareSteps,
+    SizedAppPersonBuilder, TabSteps, WorktreeSteps,
+};
+pub use conversation::ConversationSteps;
+pub use find::FindSteps;
+pub use git_menu::GitMenuSteps;
+pub use links::LinkSteps;
+pub use update_pill::UpdatePillSteps;

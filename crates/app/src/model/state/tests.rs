@@ -1,0 +1,215 @@
+use super::super::keymap::{Keymap, Platform};
+use super::super::layout::Rect;
+use super::super::workspace::Geometry;
+use super::*;
+
+/// A workspace connected to its daemon, with its first tab's pane laid out.
+fn workspace() -> Workspace {
+    let mut w = Workspace::new(Keymap::defaults(Platform::Mac), None, "box".into(), None);
+    w.set_geometry(Geometry {
+        pane_area: Rect::new(268.0, 44.0, 1164.0, 848.0),
+        cell_w: 8.0,
+        cell_h: 20.0,
+        gap: 6.0,
+        border: 1.0,
+        bar: 25.0,
+        pad_y: 10.0,
+        pad_x: 14.0,
+        chat: None,
+        shells: None,
+    });
+    w.on_connected(|_| false);
+    w.on_sessions(vec![]);
+    w
+}
+
+/// An object's keys, and the keys expected, both sorted.
+fn keys<'a>(v: &'a Value, expected: &[&'a str]) -> (Vec<&'a str>, Vec<&'a str>) {
+    let mut got: Vec<&str> = v.as_object().expect("an object").keys().map(String::as_str).collect();
+    let mut expected = expected.to_vec();
+    got.sort_unstable();
+    expected.sort_unstable();
+    (got, expected)
+}
+
+#[test]
+fn state_says_every_key_it_always_has() {
+    let w = workspace();
+    let s = state(&w, &UiFacts::default());
+    let (got, expected) = keys(
+        &s,
+        &[
+            "windows",
+            "limits",
+            "window",
+            "daemon",
+            "sounds",
+            "echo",
+            "notifications",
+            "sidebar",
+            "tabs",
+            "strip",
+            "active_tab",
+            "panes",
+            "focus",
+            "zoomed",
+            "prompt",
+            "message",
+            "footer",
+            "new_build",
+            "update_pill",
+            "reopens",
+            "editor_opens",
+            "hover",
+            "hover_link",
+            "links",
+            "perf",
+            "jump",
+            "share",
+            "new_tab_menu",
+            "pane_menu",
+            "dropdown",
+            "ssh_card",
+            "settings",
+            "agents_view",
+            "connect",
+            "connect_anywhere_unavailable",
+            "viewer",
+            "changes",
+            "history",
+            "chat",
+            "worktrees",
+            "switcher",
+        ],
+    );
+    assert_eq!(got, expected);
+    let (got, expected) = keys(
+        &s["panes"][0],
+        &[
+            "id",
+            "tab",
+            "terminal",
+            "session",
+            "machine",
+            "focused",
+            "shown",
+            "rect",
+            "cells",
+            "size",
+            "state",
+            "note",
+            "refused",
+            "exit_code",
+            "title",
+            "kept",
+            "program",
+            "folder",
+            "driving",
+            "driver",
+            "asking",
+            "askers",
+            "card",
+            "announced",
+            "others",
+            "cropped",
+            "marked_text",
+            "error",
+            "bells",
+            "replies_dropped",
+            "bell_shown",
+            "bell_unseen",
+            "agent",
+            "selection",
+            "mouse_tracking",
+            "alternate_screen",
+            "cursor",
+            "rows",
+            "terminal_rect",
+            "scroll",
+            "drawn",
+            "bar",
+            "find",
+            "name",
+            "session_name",
+            "predicted",
+            "rollbacks",
+        ],
+    );
+    assert_eq!(got, expected);
+    let (got, expected) = keys(
+        &s["tabs"][0],
+        &[
+            "id",
+            "window",
+            "kind",
+            "title",
+            "session",
+            "group",
+            "dimmed",
+            "dulled",
+            "structure",
+            "state",
+            "shown",
+            "asker",
+            "bell",
+            "echo",
+            "focus",
+            "panes",
+        ],
+    );
+    assert_eq!(got, expected);
+    let (got, expected) = keys(
+        &s["sidebar"],
+        &[
+            "visible", "rail", "scroll", "rows_top", "machine", "machines", "note", "sessions", "shared", "agents",
+            "pins", "files",
+        ],
+    );
+    assert_eq!(got, expected);
+    let (got, expected) = keys(
+        &s["sidebar"]["machines"][0],
+        &[
+            "id",
+            "name",
+            "kind",
+            "state",
+            "detail",
+            "tooltip",
+            "meta",
+            "meta_short",
+            "label",
+            "this",
+            "starred",
+            "collapsed",
+            "addresses",
+            "ssh",
+            "ssh_port",
+            "sessions",
+            "folders",
+            "worktrees",
+            "hidden_shown",
+            "installed",
+        ],
+    );
+    assert_eq!(got, expected);
+}
+
+#[test]
+fn a_pane_laid_out_says_its_rectangle_and_its_terminals() {
+    let w = workspace();
+    let s = state(&w, &UiFacts::default());
+    let pane = &s["panes"][0];
+    assert_eq!(pane["rect"], json!({"x": 268.0, "y": 44.0, "width": 1164.0, "height": 848.0}));
+    // Inside its border, bar and padding.
+    assert_eq!(pane["terminal_rect"], json!({"x": 283.0, "y": 80.0, "width": 1134.0, "height": 801.0}));
+    assert_eq!((pane["shown"].clone(), pane["focused"].clone()), (json!(true), json!(true)));
+}
+
+#[test]
+fn a_tab_says_which_of_the_apps_views_it_shows_else_terminals() {
+    let mut w = workspace();
+    assert_eq!(state(&w, &UiFacts::default())["tabs"][0]["kind"], "terminals");
+    let focus = w.layout.focused().expect("a focused pane");
+    w.settings_tab = Some(focus);
+    assert_eq!(state(&w, &UiFacts::default())["tabs"][0]["kind"], "settings");
+}

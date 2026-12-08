@@ -1,0 +1,87 @@
+//! A press on the settings tab: its rows and sections, and a machine's
+//! card in its Machines section.
+
+use crate::ui::App;
+use crate::ui::scene::Target;
+
+impl App {
+    /// The settings tab's page, sections and rows.
+    pub(super) fn press_settings(&mut self, target: Target) {
+        match target {
+            Target::Setting(key, choice) => self.choose(key, choice),
+            Target::FontField => {
+                if self.font_field.is_none() {
+                    self.font_field = Some(self.settings.terminal_font.clone());
+                }
+            }
+            Target::SettingsPage => {
+                if let Some(pane) = self.workspace.settings_tab {
+                    self.workspace.focus(pane);
+                }
+            }
+            // The Machines section: a refusal is said on the card.
+            Target::SettingsSection(section) => {
+                self.font_field = None;
+                self.workspace.show_section(section);
+            }
+            // A settings row's drop-down button: its list opens.
+            Target::DropdownButton(row) => self.workspace.toggle_dropdown(row),
+            _ => unreachable!("only the targets `press` routes to `press_settings` reach it"),
+        }
+    }
+
+    /// A machine card's fields and their buttons.
+    pub(super) fn press_card_field(&mut self, target: Target) {
+        match target {
+            Target::CardField(machine, field) => {
+                if let Err(why) = self.workspace.type_in_card(&machine, field) {
+                    self.workspace.say(why);
+                }
+            }
+            Target::CardSuggest(host) => {
+                if let Err(why) = self.workspace.suggest_in_card(&host) {
+                    self.workspace.say(why);
+                }
+            }
+            Target::CardCopy(machine) => {
+                let text = crate::model::workspace::grouped(&machine);
+                if let Ok(clipboard) = &self.clipboard
+                    && let Err(why) = clipboard.write(&text)
+                {
+                    self.workspace.say(why);
+                }
+                self.workspace.copied_fingerprint(&machine);
+            }
+            Target::CardClear(machine) => {
+                let _ = self.workspace.clear_card_ssh(&machine);
+            }
+            _ => unreachable!("only the targets `press` routes to `press_card_field` reach it"),
+        }
+    }
+
+    /// A machine card's update, its questions and its relay.
+    pub(super) fn press_card_update(&mut self, target: Target) {
+        match target {
+            // A refusal is said on the card.
+            Target::CardUpdate(machine) => {
+                if let Err(why) = self.workspace.type_in_card(&machine, crate::model::workspace::CardField::Version) {
+                    self.workspace.say(why);
+                }
+            }
+            Target::CardMatch(machine) => {
+                let _ = self.workspace.update_machine(&machine, crate::model::workspace::Update::Match);
+            }
+            Target::CardAsk(machine, question) => {
+                let _ = self.workspace.ask_on_card(&machine, question);
+            }
+            Target::CardConfirm => {
+                let _ = self.workspace.confirm_card_question();
+            }
+            Target::CardCancel => self.workspace.cancel_card_question(),
+            // A refusal is said on the card.
+            Target::CardRelay(machine) => drop(self.workspace.press_relay(&machine)),
+            Target::KeepRelayOn => self.workspace.keep_relay_on(),
+            _ => unreachable!("only the targets `press` routes to `press_card_update` reach it"),
+        }
+    }
+}

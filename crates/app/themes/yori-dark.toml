@@ -1,0 +1,132 @@
+# Yori Dark: dark cards set in from the window's edge on a darker desk,
+# 10 px apart (the Float look). A theme in a user's `themes/` folder sets
+# any of these; what it leaves out comes from this one.
+#
+# Four layers, darkest first: the desk, the chrome's cards (the sidebar,
+# the tab strip, Jump anywhere), the panes, and the hover grey. Lime is
+# kept for where the person is: the current row, the shown tab, the
+# focused pane's ring, and the logo.
+name = "Yori Dark"
+
+[chrome]
+desk = "#09090B"               # behind the cards and between the panes; the shown tab's group
+inset = 10
+radius = 18
+
+# The sidebar: its current row a lime pill.
+[chrome.sidebar]
+current = "#D7F25A"
+current_text = "#111407"
+current_label = "#3A4214"
+
+# The tab strip: its shown tab a lime pill, inside its group's pill.
+[chrome.strip]
+current = "#D7F25A"
+current_text = "#111407"
+current_label = "#3A4214"
+
+[ui]
+window = "#161719"             # the chrome's cards, and behind dialogs
+text = "#F2F2EF"
+secondary = "#D4D5D8"          # sidebar rows, the tab strip's group labels
+muted = "#B0B2B6"
+label = "#8F9196"              # section labels, counts, meta
+pane = "#1B1C1F"
+border = "#2A2C30"             # pane border, tree guide line
+focus = "#D7F25ACC"            # the focused pane's ring: the accent at 80%
+pane_bar_border = "#232528"
+pane_bar_text = "#8F9196"
+pane_bar_title = "#F2F2EF"
+pane_bar_action = "#8F9196"
+selected = "#27292D"           # hover, and quiet fills
+current = "#27292D"            # the current row and tab where a card doesn't set its own
+current_text = "#F2F2EF"
+current_label = "#8F9196"
+button_border = "#303237"
+tab_divider = "#303237"
+accent = "#D7F25A"
+text_on_accent = "#111407"
+running = "#4CC38A"            # state dot: online, running
+exited = "#6B6E75"             # state dot: exited
+unreachable = "#A88550"        # state dot: unreachable
+needs_you = "#FF6B6B"
+needs_you_text = "#FF8A8A"
+bar_running = "#4C8A6C"        # pane bar dots, dulled
+bar_working = "#A3B84A"        # an agent working: the dulled accent
+bar_needs_you = "#9D5A5A"
+bar_finished = "#4CC38A"
+bar_driver = "#4A7BAA"
+bar_added = "#5E8C74"
+bar_removed = "#9A6A6A"
+dialog = "#1E1F22"
+dialog_border = "#36383D"
+field = "#111214"
+divider = "#2A2C30"
+diff_added = "#10261B"
+diff_added_text = "#B5F0CF"
+diff_added_word = "#1D4A33"
+diff_added_number = "#4F8A6B"
+diff_removed = "#2A1416"
+diff_removed_text = "#FFB3B3"
+diff_removed_word = "#5A2328"
+diff_removed_number = "#8A5A5E"
+diff_number = "#5C6470"
+diff_hunk = "#202125"
+diff_count_added = "#4CC38A"
+diff_count_removed = "#FF8A8A"
+diff_new = "#9BE3BE"
+warning = "#F2A93B"            # a warning's words; its card at 10%
+bubble = "#232428"             # a chat message's bubble
+bubble_yours = "#2A2C30"       # your own message's
+
+[pane]
+radius = 14
+gap = 10
+padding_y = 10
+padding_x = 14
+bar_height = 40
+
+[look]
+foreground = "#E6E6E3"
+background = "#1B1C1F"
+cursor = "#D7F25A"
+cursor_text = "#111407"
+selection = "#3B4220"
+# The 16 basic colours: green and yellow the INFO and WARN text, bright
+# red the failed text; the rest the accents and greys. The 256-colour cube
+# and greys above them are the usual ones.
+palette = [
+    "#2A2C30", "#FF6B6B", "#4CC38A", "#F2A93B", "#5AA9FF", "#C9A0FF", "#56C2C7", "#D4D5D8",
+    "#5C5F66", "#FF8A8A", "#6FD8A3", "#FFC56B", "#8AC2FF", "#DDBEFF", "#86DCE0", "#F2F2EF",
+]
+
+# The file viewer's highlighting: a colour for each role,
+# from the palette above.
+[syntax]
+keyword = "#C9A0FF"
+string = "#6FD8A3"
+comment = "#6B7480"
+number = "#FFC56B"
+function = "#8AC2FF"
+type = "#56C2C7"
+constant = "#F2A93B"
+property = "#E6E8EB"
+tag = "#FF8A8A"
+attribute = "#FFC56B"
+operator = "#A3ABB6"
+punctuation = "#8A93A0"
+escape = "#86DCE0"
+
+# Member colours: each person's colour is the entry their
+# device key's fingerprint picks, the same in every app. Three first,
+# then five more; the
+# pane bar's dulled versions lifted most of the way to the full ones, and
+# the teal and the tan brightened, as the owner asked. `text` is the initials'
+# colour on each (at least
+# 4.5:1 on it and on its dulled version, or the theme's `text` is used).
+# Never this theme's accent; a person's own theme
+# may make its accent one of them.
+[members]
+colours = ["#5AA9FF", "#4CC38A", "#C9A0FF", "#5FD4D9", "#F28DB2", "#A8D46F", "#8C9EFF", "#EBD29E"]
+dulled = ["#559BE6", "#4CB281", "#B794E7", "#56BEC3", "#DC81A3", "#9AC267", "#8091E9", "#D2BC8E"]
+text = ["#0B1A2B", "#072116", "#1E0F33", "#062224", "#33101F", "#172208", "#10153A", "#2A2010"]

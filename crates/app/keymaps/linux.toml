@@ -1,0 +1,64 @@
+# Yori's default app keys on Linux and Windows (client.md
+# "Keys"). Provisional: the Linux key table isn't settled yet
+# (app-open-questions Q-KEY-4), so where macOS adds ⇧ to a ⌘ key, this map adds Alt
+# instead. A user's `keys.toml` holds only their overrides of these.
+#
+# `cmd` is Ctrl+Shift here, so `cmd-shift-…` is the same keys as `cmd-…`.
+# App keys always use it: plain Ctrl, Alt and Ctrl+number always reach
+# the program (app-requirements.md, UX rules).
+[app]
+"cmd-k" = "jump"
+"cmd-t" = "tab.new"
+"cmd-alt-t" = "tab.new-menu"   # provisional
+"cmd-n" = "window.new"
+"cmd-alt-n" = "session.new"
+"cmd-alt-m" = "tab.to-new-window"  # cmd-alt-n is session.new here
+"cmd-alt-w" = "window.close"
+"cmd-1" = "tab.select-1"
+"cmd-2" = "tab.select-2"
+"cmd-3" = "tab.select-3"
+"cmd-4" = "tab.select-4"
+"cmd-5" = "tab.select-5"
+"cmd-6" = "tab.select-6"
+"cmd-7" = "tab.select-7"
+"cmd-8" = "tab.select-8"
+"cmd-9" = "tab.select-9"
+"cmd-alt-[" = "tab.previous"
+"cmd-alt-]" = "tab.next"
+# Provisional: the next and previous session's tabs.
+"cmd-alt-pageup" = "tab.previous-session"
+"cmd-alt-pagedown" = "tab.next-session"
+"cmd-d" = "pane.split-right"
+"cmd-alt-d" = "pane.split-down"
+"cmd-[" = "pane.previous"
+"cmd-]" = "pane.next"
+"cmd-w" = "pane.close"
+# Provisional: zoom the focused pane, or zoom it back.
+"cmd-alt-enter" = "pane.zoom"
+"cmd-j" = "drive.take-or-hand-back"
+"cmd-y" = "drive.hand-over"
+"cmd-s" = "session.share"
+"cmd-alt-c" = "chat.toggle"       # the session's chat panel
+"cmd-b" = "sidebar.toggle"
+"cmd-," = "settings.open"
+"cmd-c" = "edit.copy"
+"cmd-v" = "edit.paste"
+"cmd-a" = "edit.select-all"
+# The line keys (input.line-start, input.line-end,
+# input.delete-to-line-start) have no default here: Ctrl+Shift+Left,
+# Right and Backspace are programs' keys, and Home, End and Ctrl+U are
+# there already. Bind them, or text of your own, in keys.toml:
+# "cmd-alt-g" = { send = "git status\r" }
+# The pane's own view; nothing is sent. Prompts are the ones the shell
+# marks (OSC 133); without marks, these don't move. Ctrl+Shift with the
+# arrows, Home and End stays the program's, so scroll.line-up, scroll.line-down,
+# scroll.top and scroll.bottom have no default here.
+"cmd-alt-up" = "scroll.previous-prompt"
+"cmd-alt-down" = "scroll.next-prompt"
+"cmd-pageup" = "scroll.page-up"
+"cmd-pagedown" = "scroll.page-down"
+# Find: in a terminal pane, the terminal's; in a viewer
+# or a changes view, the viewer's: one key each. Here
+# cmd-shift-g is cmd-g, so Shift+Enter in the field is the previous match.
+"cmd-f" = "terminal.find"
+"cmd-g" = "terminal.find-next"

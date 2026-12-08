@@ -1,0 +1,21 @@
+//! Which theme the settings choose: Yori's own, the person's, or the
+//! OS's dark or light.
+
+use crate::config::UserTheme;
+use crate::model::theme::Theme;
+use crate::model::theme_choice::ThemeChoice;
+
+/// The theme `choice` names: Yori's own, the person's, or the OS's dark or
+/// light (dark when it doesn't say); with what's wrong in it.
+pub(super) fn resolve(choice: &ThemeChoice, system_dark: Option<bool>, theirs: &[UserTheme]) -> (Theme, Vec<String>) {
+    match choice {
+        ThemeChoice::Dark => (Theme::dark(), Vec::new()),
+        ThemeChoice::Light => (Theme::light(), Vec::new()),
+        ThemeChoice::System if system_dark == Some(false) => (Theme::light(), Vec::new()),
+        ThemeChoice::System => (Theme::dark(), Vec::new()),
+        ThemeChoice::Named(name) => match theirs.iter().find(|t| &t.id == name) {
+            Some(t) => (t.theme.clone(), t.problems.iter().map(|p| format!("themes/{name}.toml {p}")).collect()),
+            None => (Theme::dark(), vec![format!("settings.toml: no theme called `{name}` in themes/")]),
+        },
+    }
+}

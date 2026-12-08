@@ -1,0 +1,363 @@
+//! The window's model: the layout, each pane's terminal, every machine's
+//! sessions (`machines`), and what each command does. It never talks to the daemon
+//! itself: what it wants done is queued as [`Effect`]s, which the app
+//! hands to the client crate, and what the client hears comes back
+//! through the `on_…` calls. So every rule here is tested without a
+//! daemon or a window. The tabs come from each session's structure: [`tabs`].
+
+mod agents;
+mod agents_view;
+mod bar;
+mod bell;
+mod changes;
+mod chat;
+mod command;
+mod connect;
+mod dialed;
+mod drive;
+mod dropdown;
+mod echo;
+mod effect;
+mod files;
+mod footer;
+mod geometry;
+mod git_actions;
+mod git_menu;
+mod guesses;
+mod history;
+mod input;
+mod jump_anywhere;
+mod keep;
+mod looking;
+mod machine_settings;
+mod notify;
+mod pane_events;
+mod pane_menu;
+mod paste;
+mod private;
+mod prompt;
+mod reach;
+mod resume;
+mod reveal;
+mod saved;
+mod screen_replies;
+mod section_menu;
+mod sessions_heard;
+mod settings_tab;
+mod share;
+mod shells;
+mod sidebar_fit;
+mod ssh;
+mod start;
+mod tabs;
+mod terminal_find;
+mod titles;
+mod update_all;
+mod update_pill;
+mod windows;
+mod workers;
+mod worktrees;
+
+use super::commands::Command;
+use super::connect::Connect;
+use super::jump::Target;
+use super::keymap::Keymap;
+use super::layout::{Layout, PaneId, TabId, WindowId};
+use super::machines::{MachineId, Machines, Place, Reach};
+use super::pane::{Pane, ScreenSetup};
+use super::persist::SavedTab;
+use super::run::Run;
+use super::settings::LocalEcho;
+pub use super::structure::Side;
+use super::structure::{self as st, Op, SNode, STab};
+pub use agents::{MenuItem, NewTabMenu};
+pub use agents_view::AgentsView;
+pub use bell::{AgentSounds, Sounds};
+pub use dropdown::{Choices, DROPDOWN_ROWS, Dropdown, DropdownRow, SoundChoices, SoundRow};
+pub use echo::{Echo, Echoing, PREVIEW, Say, spoken_text};
+pub use effect::Effect;
+pub use files::{Read, tree_path};
+pub use geometry::Geometry;
+pub use history::history_colour;
+pub use machine_settings::{
+    CardField, CardState, Compared, Foot, MachineSettings, Question, RelayNote, RelayRow, Said, Section, SectionIcon,
+    Switch, TEST_APP_RELEASE, Typing, Update, app_version, foot, gives, grouped, relay_row, test_app_release,
+    version_problem, version_shown,
+};
+pub use notify::{About as NoteAbout, Kind as NoteKind, Note, Notifications, Op as NoteOp};
+pub use pane_menu::{PaneMenu, PaneMenuAction, PaneMenuItem};
+use paste::Pasting;
+pub use paste::{PASTE_PIECE, PASTE_PIECES_A_TURN, paste_pieces};
+pub use private::{Lift, PrivateSlot};
+pub use prompt::{Asked, Prompt};
+pub use section_menu::{SectionMenu, SectionMenuHit};
+pub use sidebar_fit::ShownSidebar;
+pub use ssh::{EditorState, SshCard};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::PathBuf;
+pub use tabs::{Group, MAX_ATTACHED, MAX_ATTACHED_PER_MACHINE, MAX_TABS, TabSlot};
+pub use update_pill::{BESIDE_TOOLTIP, Pill, Pressed};
+pub use windows::{CASCADE, WindowState};
+use yori_client::{Ratio, Session, SessionId, Size, TerminalId, TerminalState};
+// The tests of `git_actions` and `tabs::start_tests` take these from here.
+#[cfg(test)]
+use yori_client::{StartTerminal, Started};
+
+/// The smallest a pane may be made, in cells.
+pub const MIN_COLS: u16 = 20;
+/// See [`MIN_COLS`].
+pub const MIN_ROWS: u16 = 5;
+
+/// How the daemon is reached.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Daemon {
+    /// Connecting (and starting it if none runs).
+    Connecting,
+    /// Connected.
+    Connected,
+    /// It can't be reached, and why (`yori` isn't installed: the window says how to fix it).
+    Unavailable(String),
+}
+
+/// The window's model.
+pub struct Workspace {
+    /// The tabs and splits.
+    pub layout: Layout,
+    /// Every pane, of every tab.
+    pub panes: BTreeMap<PaneId, Pane>,
+    /// Every machine the sidebar shows, this one first, with its sessions.
+    pub machines: Machines,
+    /// How this machine's daemon is reached.
+    pub daemon: Daemon,
+    /// Whether the daemon has sessions of several terminals (`Feature::Sessions`).
+    pub sessions_feature: bool,
+    /// Since when each agent has been working, as its title says: from when
+    /// this app first saw its spinner.
+    pub working_since: HashMap<(MachineId, yori_client::TerminalId), std::time::Instant>,
+    /// The other machines a client is kept of, as last said to the bridge.
+    kept: Vec<MachineId>,
+    /// Machines with tabs open that hold no panes here (cached,
+    /// dimmed tabs): kept connected as any machine with a tab is
+    /// ([`Workspace::keep_machines`]).
+    pub tabbed: std::collections::BTreeSet<MachineId>,
+    /// Machines whose sessions changed since the launch cache was last
+    /// written.
+    pub cache_writes: BTreeSet<MachineId>,
+    /// Machines forgotten since the launch cache was last written: their
+    /// files there go.
+    pub cache_forgets: BTreeSet<MachineId>,
+    /// Machines this home no longer dials whose tabs (panes, viewers,
+    /// changes views) were open when it forgot them: each
+    /// as it was last listed, so its tabs stay where they were, detached,
+    /// until the last is closed here, or it is recorded again.
+    forgotten: BTreeMap<MachineId, super::machines::MachineView>,
+    /// The strip's tabs and this app's edits to the structures.
+    strip: tabs::Strip,
+    /// The home folder new sessions start in, and `~` stands for.
+    pub home: Option<PathBuf>,
+    /// What's wrong in the files the person edits (`settings.toml`,
+    /// `keys.toml`, a theme, `layout.json`), shown until they're fixed.
+    pub problems: Vec<String>,
+    /// Where typing is drawn before its echo (`local_echo`).
+    pub local_echo: LocalEcho,
+    /// Whether the terminals this app starts are kept (`keep_terminals`): sent
+    /// with every start, `false` too.
+    pub keep_terminals: bool,
+    /// A newer build of the app has been installed over the one running: the
+    /// footer says to quit and reopen.
+    pub new_build: bool,
+    /// The keys.
+    pub keymap: Keymap,
+    /// What the client should do next.
+    pub effects: Vec<Effect>,
+    /// Each window's own: `windows.rs`.
+    pub windows: BTreeMap<super::layout::WindowId, WindowState>,
+    /// A window to bring forward: one opened, or gone to.
+    raise: Option<super::layout::WindowId>,
+    /// Goes up with every change a window may show: each
+    /// window draws again once the model is newer than what it drew.
+    pub version: u64,
+    /// The window Add a machine's card was opened over.
+    connect_window: Option<super::layout::WindowId>,
+    /// The window each terminal is in on this device: `windows.rs`,
+    /// [`Workspace::settle_terminal_windows`].
+    terminal_windows: HashMap<(MachineId, TerminalId), super::layout::WindowId>,
+    /// The pane whose attachment was last told its person looks at it:
+    /// [`Workspace::looked_at`] when last told.
+    told_looking: BTreeSet<PaneId>,
+    /// The layout changed since it was last saved.
+    pub layout_changed: bool,
+    /// Part 1's tabs from a format 1 `layout.json`, and the one shown,
+    /// waiting for this machine's first session list to move them into
+    /// the structures.
+    before: Option<(Vec<SavedTab>, usize)>,
+    /// Whether the layout has been restored (or made fresh).
+    restored: bool,
+    /// The paste being sent, a few pieces a turn.
+    pasting: Option<Pasting>,
+    /// How often how a machine is doing changed as its row shows it (its
+    /// state, or a round trip that really moved), each drawn:
+    /// `state`'s `perf.machine_changes`.
+    pub machine_changes: u64,
+    /// How many times a folder was given to an editor to open:
+    /// `state`'s `editor_opens`, so a test sees at once that one was not.
+    pub editor_opens: u64,
+    /// The instant answers are sent at, in place of the clock's: a test
+    /// that is about the reply budget's rate fixes it.
+    #[cfg(test)]
+    replies_at: Option<std::time::Instant>,
+    /// How every pane's screen is set up (the theme's look, the cursor's default).
+    setup: ScreenSetup,
+    /// What Jump anywhere picked lately, most recent first (this run only).
+    pub recent: Vec<Target>,
+    /// The settings tab's pane, while it's open: a pane of the
+    /// layout with no terminal, which shows the settings form.
+    pub settings_tab: Option<PaneId>,
+    /// The themes there are, `(id, name)`: Yori Dark and Light, then the
+    /// person's, for Jump anywhere and the settings tab.
+    pub themes: Vec<(String, String)>,
+    /// Each machine's folder tree and pins as the sidebar draws them.
+    pub files: super::files::Files,
+    /// Every viewer tab's file, by its pane: panes of the layout with
+    /// no terminal, this device's own.
+    pub viewers: BTreeMap<PaneId, super::viewer::Viewer>,
+    /// The viewer tabs, in the order they were opened.
+    viewer_tabs: Vec<(TabId, PaneId)>,
+    /// The viewer shown when the layout was last sized.
+    last_viewer: Option<PaneId>,
+    /// How many times a viewer has been shown (its `shown_at`).
+    shown_count: u64,
+    /// The sessions focused lately, most recent first (a pin's click goes
+    /// to the most recently used session named after it).
+    recent_places: Vec<Place>,
+    /// Text to put on the clipboard ("Copy path"), for the window.
+    pub copy_out: Option<String>,
+    /// Add a machine's card: whether it's
+    /// open, and its state, kept while the window lives.
+    pub connect: Connect,
+    /// Each changes view's pane and its state: panes of
+    /// the layout with no terminal, each a tab in its session's group.
+    pub changes: BTreeMap<PaneId, super::changes::View>,
+    /// How every changes view lays out its diff, remembered on this device.
+    pub diff_layout: super::changes::DiffLayout,
+    /// Each session history tab's pane and its state:
+    /// panes of the layout with no terminal, each a tab in its session's
+    /// group, this device's own (never in a structure, nor `layout.json`).
+    pub history: BTreeMap<PaneId, super::history::View>,
+    /// The panes a history tab's Resume started, each with
+    /// that tab's pane, until its terminal starts or is refused.
+    resumes: BTreeMap<PaneId, PaneId>,
+    /// Each machine's worktrees as last listed, and the worktrees tabs
+    /// open, by pane: this device's own, never in a structure
+    /// nor in `layout.json`.
+    pub worktrees: super::worktrees::Tabs,
+    /// Each shown pane's branch and diff, and when they're read again
+    /// ([`bar`]).
+    pub git: super::git::Git,
+    /// The agent catalog: the shipped one, and the test
+    /// catalog's entries when the harness names one.
+    pub catalog: super::catalog::Catalog,
+    /// What's installed on each machine, as its last look found.
+    pub installs: super::catalog::Installs,
+    /// The person's own marks over the catalog's.
+    pub own_icons: super::own_icons::OwnIcons,
+    /// The catalog agent last seen in each terminal's foreground while it
+    /// ran, by its entry's id: a terminal whose program has ended (the
+    /// daemon then lists none) is still listed as that agent, exited. Forgotten
+    /// when another program runs there, or the terminal is no longer listed.
+    agents_seen: HashMap<(MachineId, TerminalId), String>,
+    /// Each terminal whose program reported a status of its own while it
+    /// ran, by the name it reported (`app`, if any): one that ended so is
+    /// still listed as an agent, exited. Forgotten when
+    /// it runs on with no record (the program that reported went), or the
+    /// terminal is no longer listed. This app's, in memory.
+    reporters_seen: HashMap<(MachineId, TerminalId), String>,
+    /// The app's voice: what it reads aloud.
+    pub echo: Echo,
+    /// How many times each catalog agent was started on each machine from
+    /// this device (`layout.json`): a pin's most-used agent.
+    pub agent_starts: BTreeMap<MachineId, BTreeMap<String, u32>>,
+    /// The editor a pin's quick action opens (the `editor` setting):
+    /// `None` for the catalog's first editor.
+    pub editor: Option<String>,
+    /// The favourite agent (the `agent` setting): a pin's
+    /// agent quick action where it's installed; `None` for the most used.
+    pub agent: Option<String>,
+    /// The bell's sound (the `bell_sound` setting): a
+    /// system sound's name, or `None` for off.
+    pub bell_sound: Option<String>,
+    /// An agent's sounds and whether they repeat (the `needs_you_sound`,
+    /// `finished_sound` and `agent_sound_repeat` settings).
+    pub agent_sounds: AgentSounds,
+    /// The sounds the bell made, and the terminals waiting to be seen
+    /// before they sound again.
+    pub sounds: Sounds,
+    /// The agents' notifications shown, and what each agent was last
+    /// listed as.
+    pub notifications: Notifications,
+    /// Each terminal whose agent is known only from its title (a catalog
+    /// agent with no status record) and rang the bell while not working,
+    /// with when: it shows Needs you until its tab is viewed here or its
+    /// title shows a spinner again.
+    /// This app's alone, in memory, as the bell mark is: never sent to a
+    /// daemon or shared with another device.
+    pub bell_asks: BTreeMap<(MachineId, yori_client::TerminalId), std::time::Instant>,
+    /// Which part of the settings tab shows: kept for this run.
+    pub settings_section: Section,
+    /// The narrow settings tab's section button and its menu.
+    pub settings_menu: SectionMenu,
+    /// How much of a window's width the content area's margins take
+    /// beside the sidebar (the theme's), as the window last told it.
+    pub content_margins: f32,
+    /// How far the settings tab's App section is scrolled, in logical
+    /// pixels: the window holds it within what there is when it draws.
+    pub settings_scroll: f32,
+    /// How tall the App section's view was when last drawn: a page, for
+    /// Page Up and Page Down.
+    pub settings_page: f32,
+    /// How far the App section could scroll when last drawn.
+    pub settings_most: f32,
+    /// The settings tab's Machines section.
+    pub machine_settings: MachineSettings,
+    /// The invites this app made and waits on while it runs, by their ask:
+    /// their key codes in memory only.
+    pub invitations: BTreeMap<u64, super::share::Invitation>,
+    /// Joins waiting to be asked about, after the one asked now.
+    pub pending_questions: Vec<super::share::Question>,
+    /// The last ask's number (an invite asked of a machine).
+    next_ask: u64,
+    /// The Agents view's tab, while it's open, and its choices.
+    pub agents_view: AgentsView,
+    /// Every session's chat the app opened, while it runs: `chat.rs`.
+    pub chats: super::chat::Chats,
+    /// Read-only log cache for helper shells viewed in the side panel.
+    pub shells_cache: super::shells::ShellsCache,
+}
+
+/// The sidebar's width range.
+pub const SIDEBAR_MIN: f32 = 200.0;
+/// See [`SIDEBAR_MIN`].
+pub const SIDEBAR_MAX: f32 = 400.0;
+/// The sidebar's width at first.
+pub const SIDEBAR_DEFAULT: f32 = 260.0;
+
+impl Workspace {
+    /// Take what the client should do now: and, after the rest, a change
+    /// of the pane its person looks at, if there was one.
+    pub fn take_effects(&mut self) -> Vec<Effect> {
+        self.tell_looking();
+        self.note_viewed();
+        self.chat_reads();
+        std::mem::take(&mut self.effects)
+    }
+
+    fn new_pane_on(&self, id: PaneId, machine: MachineId) -> Pane {
+        let mut pane = Pane::new(id, Size::new(80, 24));
+        pane.set_setup(&self.setup);
+        pane.machine = machine;
+        pane
+    }
+}
+
+#[cfg(test)]
+mod tests;

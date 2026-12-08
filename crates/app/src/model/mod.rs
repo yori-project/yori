@@ -1,0 +1,137 @@
+//! The app's model: everything that decides what the window shows and
+//! what a command does, with no winit or wgpu, so it is
+//! unit tested without a window. `ui` draws it and turns the OS's events
+//! into its commands.
+
+pub mod agent_list;
+pub mod agents_view;
+pub mod cache;
+pub mod catalog;
+pub mod changes;
+pub mod chat;
+pub mod chrome;
+pub mod commands;
+pub mod connect;
+pub mod files;
+pub mod find_keys;
+pub mod folder_rows;
+pub mod git;
+pub mod git_actions;
+pub mod git_commands;
+pub mod git_menu;
+pub mod git_picker;
+pub mod git_state;
+pub mod highlight;
+pub mod history;
+pub mod history_kind;
+pub mod icon;
+pub mod jump;
+pub mod jump_order;
+pub mod keymap;
+pub mod layout;
+pub mod link;
+pub mod machine_features;
+pub mod machine_path;
+pub mod machine_row_fit;
+pub mod machines;
+pub mod member_colour;
+pub mod no_relay;
+pub mod own_icons;
+pub mod pane;
+pub mod pane_find;
+#[cfg(test)]
+mod pane_hears_control;
+pub mod panebar;
+pub mod persist;
+pub mod predict;
+pub mod presence;
+pub mod render;
+pub mod resume;
+pub mod role_words;
+pub mod row_text;
+pub mod run;
+pub mod settings;
+pub mod settings_width;
+pub mod share;
+pub mod shells;
+pub mod sidebar;
+pub mod sidebar_note;
+pub mod sidebar_top;
+pub mod state;
+pub mod strip;
+pub mod strip_names;
+pub mod structure;
+pub mod switcher;
+pub mod theme;
+pub mod theme_choice;
+pub mod ui_font;
+pub mod viewer;
+pub mod workspace;
+pub mod worktrees;
+
+use std::fmt;
+
+/// Something wrong in a file the user edits (`settings.toml`, `keys.toml`,
+/// a theme), with the line it's on when known. The rest of the file still
+/// applies.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Problem {
+    /// 1-based.
+    pub line: Option<usize>,
+    /// What's wrong, in plain words.
+    pub message: String,
+}
+
+impl Problem {
+    /// `message`, at the line where `key` is set in `text`.
+    pub fn at(text: &str, key: &str, message: String) -> Problem {
+        Problem { line: line_of(text, key), message }
+    }
+
+    /// A file that isn't TOML at all.
+    pub fn from_toml(text: &str, error: &toml::de::Error) -> Problem {
+        let line = error.span().map(|span| text[..span.start.min(text.len())].matches('\n').count() + 1);
+        Problem { line, message: error.message().trim().to_string() }
+    }
+}
+
+impl fmt::Display for Problem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.line {
+            Some(line) => write!(f, "line {line}: {}", self.message),
+            None => f.write_str(&self.message),
+        }
+    }
+}
+
+/// The 1-based line where `key` is set (`key =`, `"key" =`) or opened
+/// (`[key]`) in `text`.
+fn line_of(text: &str, key: &str) -> Option<usize> {
+    text.lines()
+        .position(|line| {
+            let line = line.trim_start();
+            let rest = line
+                .strip_prefix(&format!("\"{key}\""))
+                .or_else(|| line.strip_prefix(&format!("'{key}'")))
+                .or_else(|| line.strip_prefix(key));
+            match rest {
+                Some(rest) => rest.trim_start().starts_with('='),
+                None => line.starts_with(&format!("[{key}]")),
+            }
+        })
+        .map(|i| i + 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_keys_line_is_found_quoted_or_bare() {
+        let text = "[app]\n\"cmd-d\" = \"x\"\n  size = 3\n";
+        assert_eq!(line_of(text, "cmd-d"), Some(2));
+        assert_eq!(line_of(text, "size"), Some(3));
+        assert_eq!(line_of(text, "app"), Some(1));
+        assert_eq!(line_of(text, "nope"), None);
+    }
+}

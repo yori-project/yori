@@ -1,0 +1,231 @@
+//! Keys while Jump anywhere, the pane menu, the
+//! new-tab menu or a settings row's drop-down list is open: they never reach a
+//! program. Its own module as the menus' keys and what picking a row does.
+
+use super::input::KeyPress;
+use super::{App, form};
+use crate::model::commands::Command;
+use crate::model::jump::Target as JumpTarget;
+use crate::model::keymap::Platform;
+use yori_vt::KeyAction;
+
+impl App {
+    /// A key while Jump anywhere is open: it never reaches a program.
+    pub(super) fn jump_key(&mut self, press: &KeyPress) {
+        if press.action == KeyAction::Release {
+            self.app_keys.remove(&press.code);
+            return;
+        }
+        // Its release too goes nowhere, even once it has closed the card.
+        self.app_keys.insert(press.code);
+        self.redraw();
+        if let Some(chord) = press.chord(self.platform) {
+            if let Some(command) = self.workspace.keymap.app_command(&chord) {
+                if press.action == KeyAction::Repeat && !command.repeats() {
+                    return;
+                }
+                match command {
+                    Command::Jump => self.workspace.win_mut().jump = None,
+                    Command::Paste => {
+                        let _ = self.paste_into_field();
+                    }
+                    other => {
+                        self.workspace.win_mut().jump = None;
+                        let args = self.workspace.keymap.args(&chord);
+                        let _ = self.run_command(other, &args);
+                    }
+                }
+                return;
+            }
+            if chord.cmd && self.platform == Platform::Mac {
+                return;
+            }
+        }
+        let recent = self.workspace.recent.clone();
+        let Some(jump) = self.workspace.win_mut().jump.as_mut() else { return };
+        match press.chord_key() {
+            Some("escape") => self.workspace.win_mut().jump = None,
+            Some("enter") => self.jump_pick(),
+            Some("up") => jump.step(-1),
+            Some("down") => jump.step(1),
+            Some("backspace") => jump.backspace(&recent),
+            Some("tab") => {}
+            _ if press.mods.ctrl.is_none() && press.mods.super_.is_none() && !press.dead => {
+                jump.type_text(&press.text, &recent);
+            }
+            _ => {}
+        }
+    }
+
+    /// Run what Jump anywhere has selected. It closes when that worked; if
+    /// it didn't, it stays open and says why (a command with no target
+    /// never acts on something else: product.md).
+    pub(super) fn jump_pick(&mut self) {
+        let Some(jump) = self.workspace.win_mut().jump.take() else { return };
+        let Some(target) = jump.selected_item().map(|i| i.target.clone()) else {
+            self.workspace.win_mut().jump = Some(jump);
+            return;
+        };
+        let result = match target.clone() {
+            JumpTarget::Tab(id) if self.workspace.layout.tab(id).is_some() => {
+                self.workspace.show_tab(id);
+                Ok(())
+            }
+            JumpTarget::Tab(_) => Err("that tab has closed".to_string()),
+            JumpTarget::Session { machine, session } => self.workspace.run(Command::OpenSession, &[session, machine]),
+            JumpTarget::Terminal { machine, session, terminal } => {
+                self.workspace.open_terminal(&machine, &session, &terminal)
+            }
+            JumpTarget::Machine(id) => {
+                self.workspace.reveal_machine(&crate::model::machines::MachineId::new(id));
+                Ok(())
+            }
+            JumpTarget::Command(command) => self.run_command(command, &[]),
+            JumpTarget::SshAddress(id) => self.workspace.run(Command::SetSsh, &[id]),
+            JumpTarget::HandOver(who) => self.workspace.run(Command::HandOver, &[who]),
+            JumpTarget::ToWindow(w) => self.workspace.run(Command::TabToWindow, &[w]),
+            JumpTarget::Theme(id) => match self.switch_theme(&id) {
+                // Open until the write is done: then it closes, or says why not.
+                Ok(write) => {
+                    self.workspace.win_mut().jump = Some(jump);
+                    self.theme_pick = Some((write, target));
+                    self.redraw();
+                    return;
+                }
+                Err(why) => Err(why),
+            },
+        };
+        match result {
+            Ok(()) => self.workspace.used(target),
+            Err(why) => {
+                let mut jump = jump;
+                jump.message = Some(why.clone());
+                self.workspace.win_mut().jump = Some(jump);
+                self.workspace.say(why);
+            }
+        }
+        self.redraw();
+    }
+
+    /// A key while the pane menu is open: it never reaches a program. The
+    /// arrows move, Enter picks, Escape closes; an app key closes it and
+    /// runs.
+    pub(super) fn pane_menu_key(&mut self, press: &KeyPress) {
+        if press.action == KeyAction::Release {
+            self.app_keys.remove(&press.code);
+            return;
+        }
+        self.app_keys.insert(press.code);
+        self.redraw();
+        if let Some(chord) = press.chord(self.platform)
+            && let Some(command) = self.workspace.keymap.app_command(&chord)
+        {
+            self.workspace.win_mut().pane_menu = None;
+            let args = self.workspace.keymap.args(&chord);
+            let _ = self.run_command(command, &args);
+            return;
+        }
+        match press.chord_key() {
+            Some("escape") => self.workspace.win_mut().pane_menu = None,
+            Some("up") => self.workspace.pane_menu_step(-1),
+            Some("down") => self.workspace.pane_menu_step(1),
+            Some("enter") => self.pane_menu_pick(None),
+            _ => {}
+        }
+    }
+
+    /// Pick the pane menu's row `index` (the selected one, for `None`):
+    /// the menu closes and its command runs on the pane that was clicked,
+    /// which has the focus. A dimmed row does nothing.
+    pub(super) fn pane_menu_pick(&mut self, index: Option<usize>) {
+        use crate::model::workspace::PaneMenuAction;
+        let link = self.workspace.win().pane_menu.as_ref().and_then(|m| m.link.clone());
+        let Some(action) = self.workspace.pane_menu_pick(index) else { return };
+        match action.command() {
+            Some(command) => {
+                let _ = self.run_command(command, &[]);
+            }
+            None if action == PaneMenuAction::CopyLink => self.copy_link(link),
+            None => {
+                debug_assert_eq!(action, PaneMenuAction::StopEcho);
+                self.workspace.stop_echo();
+            }
+        }
+        self.redraw();
+    }
+
+    /// A key while the new-tab menu is open: it never reaches a program.
+    /// The arrows move, Enter picks, 1–9 pick that agent, Escape closes;
+    /// an app key closes it and runs (its own key closes it).
+    pub(super) fn new_tab_menu_key(&mut self, press: &KeyPress) {
+        if press.action == KeyAction::Release {
+            self.app_keys.remove(&press.code);
+            return;
+        }
+        self.app_keys.insert(press.code);
+        self.redraw();
+        if let Some(chord) = press.chord(self.platform)
+            && let Some(command) = self.workspace.keymap.app_command(&chord)
+        {
+            self.workspace.win_mut().new_tab_menu = None;
+            if command != Command::NewTabMenu {
+                let args = self.workspace.keymap.args(&chord);
+                let _ = self.run_command(command, &args);
+            }
+            return;
+        }
+        match press.chord_key() {
+            Some("escape") => self.workspace.win_mut().new_tab_menu = None,
+            Some("up") => self.workspace.new_tab_menu_step(-1),
+            Some("down") => self.workspace.new_tab_menu_step(1),
+            Some("enter") => {
+                let _ = self.workspace.new_tab_menu_pick(None);
+            }
+            _ if press.mods.ctrl.is_none() && press.mods.super_.is_none() && !press.dead => {
+                let digit = press.text.chars().next().and_then(|c| c.to_digit(10)).filter(|d| *d >= 1);
+                if let Some(d) = digit.filter(|_| press.text.chars().count() == 1) {
+                    let _ = self.workspace.new_tab_menu_pick(Some(d as usize));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// A key while a drop-down list is open: it never reaches a program.
+    /// The arrows move, Enter picks, Escape closes; an app key closes it
+    /// and runs.
+    pub(super) fn dropdown_key(&mut self, press: &KeyPress) {
+        if press.action == KeyAction::Release {
+            self.app_keys.remove(&press.code);
+            return;
+        }
+        self.app_keys.insert(press.code);
+        self.redraw();
+        if let Some(chord) = press.chord(self.platform)
+            && let Some(command) = self.workspace.keymap.app_command(&chord)
+        {
+            self.workspace.win_mut().dropdown = None;
+            let args = self.workspace.keymap.args(&chord);
+            let _ = self.run_command(command, &args);
+            return;
+        }
+        match press.chord_key() {
+            Some("escape") => self.workspace.win_mut().dropdown = None,
+            Some("up") => self.workspace.dropdown_step(-1),
+            Some("down") => self.workspace.dropdown_step(1),
+            Some("enter") => self.dropdown_pick(None),
+            _ => {}
+        }
+    }
+
+    /// Pick the open list's row `index` (the selected one, for `None`):
+    /// the list closes and the value is the setting, through the settings
+    /// tab's one path, which previews it (a voice says a line, a sound
+    /// plays once, Off nothing).
+    pub(super) fn dropdown_pick(&mut self, index: Option<usize>) {
+        if let Some((row, value)) = self.workspace.dropdown_pick(index) {
+            self.choose(row.key(), form::Choice::Word(value));
+        }
+        self.redraw();
+    }
+}

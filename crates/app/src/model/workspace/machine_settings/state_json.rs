@@ -1,0 +1,116 @@
+//! The Machines section as the app's state reports it (`settings.machines`):
+//! each card as drawn, with what it says.
+
+use super::super::Workspace;
+use super::update::{app_version, version_shown};
+use super::{CardState, Foot, RelayNote, Said, foot, gives, grouped, relay_row};
+use crate::model::machines::MachineView;
+
+impl Workspace {
+    /// The Machines section for `state` (`settings.machines`): this
+    /// machine, then each card as drawn, with what it says, the field
+    /// being typed in and the question asked.
+    pub fn machine_settings_json(&self, now: std::time::SystemTime) -> serde_json::Value {
+        use serde_json::json;
+        let said = |s: &Option<Said>| s.as_ref().map(|s| json!({"text": s.text, "refused": s.refused}));
+        let local = self.machines.local();
+        let cards: Vec<serde_json::Value> = self
+            .machine_cards()
+            .iter()
+            .map(|m| {
+                let card = self.machine_settings.cards.get(&m.id).cloned().unwrap_or_default();
+                let offers: Vec<&str> = match foot(m) {
+                    Foot::Remove => vec!["remove"],
+                    Foot::Leave => vec!["leave"],
+                    Foot::LeaveOrRemoveAnyway => vec!["leave", "remove-anyway"],
+                };
+                json!({
+                    "id": m.id.as_str(),
+                    "name": m.name,
+                    "state": m.shown_reach().word(),
+                    "meta": m.meta(now),
+                    "starred": self.machines.starred().id == m.id,
+                    "fingerprint": grouped(&m.id),
+                    "addresses": m.addresses,
+                    "gives": gives(m),
+                    "ssh": m.ssh.as_ref().map(|s| json!({"address": s.address, "port": s.port})),
+                    "offers": offers,
+                    "said": {"name": said(&card.name), "ssh": said(&card.ssh), "foot": said(&card.foot)},
+                    "asking": card.asking.map(|q| json!({"question": q.as_str(), "text": self.card_question(&m.id, q), "confirm": q.confirm()})),
+                    "removing": card.removing,
+                    "copied": card.copied,
+                    "version": self.version_json(m, &card),
+                    "path": m.words(now),
+                    "relay": relay_json(m, &card),
+                })
+            })
+            .collect();
+        let typing = self.machine_settings.typing.as_ref().map(|t| {
+            json!({
+                "machine": t.machine.as_str(),
+                "field": t.field.as_str(),
+                "text": t.text,
+                "saving": t.saving,
+                "elsewhere": t.elsewhere,
+            })
+        });
+        let this_card = self.machine_settings.cards.get(&local.id).cloned().unwrap_or_default();
+        json!({
+            "app": {
+                "version": app_version(),
+                "compared_as": self.compared_as(),
+                "shown": version_shown(app_version()),
+                "updating": self.updating_this_machine_for_all(),
+                "said": self.machine_settings.all_said.as_ref().map(|s| json!({"text": s.text, "refused": s.refused})),
+            },
+            "this": {"name": local.name, "fingerprint": grouped(&local.id), "version": self.version_json(local, &this_card)},
+            "cards": cards,
+            // This machine's own relay, and the warning open.
+            "this_relay": self.machines.this_relay,
+            "relay_warning": self.machine_settings.relay_warning.as_ref().map(|m| m.as_str()),
+            "typing": typing,
+            "scroll": self.machine_settings.scroll,
+        })
+    }
+
+    /// A card's version, as `state` says it: what it runs,
+    /// how that compares with this machine, what it offers, and how the
+    /// last update went.
+    fn version_json(&self, m: &MachineView, card: &CardState) -> serde_json::Value {
+        use serde_json::json;
+        let compared = self.compared(m);
+        let mut offers = Vec::new();
+        if self.offers_match(m) {
+            offers.push("match");
+        }
+        if card.updating.is_none() && self.can_update(m).is_ok() {
+            offers.push("version");
+        }
+        json!({
+            "runs": m.version,
+            "shown": m.version.as_deref().map(version_shown),
+            "compared": compared.as_str(),
+            "offers": offers,
+            "why_not": self.can_update(m).err(),
+            "updating": card.updating.is_some(),
+            "said": card.update.as_ref().map(|s| json!({"text": s.text, "refused": s.refused})),
+        })
+    }
+}
+
+/// A card's "Reach from anywhere", as drawn.
+fn relay_json(m: &MachineView, card: &CardState) -> serde_json::Value {
+    use serde_json::json;
+    let row = relay_row(m);
+    let note = match &card.relay {
+        Some(RelayNote::Asking) => json!({"asking": true}),
+        Some(RelayNote::Said(said)) => json!({"text": said.text, "refused": said.refused}),
+        None => serde_json::Value::Null,
+    };
+    json!({
+        "switch": row.switch.map(|s| json!({"on": s.on, "enabled": s.enabled, "label": s.label})),
+        "help": row.help,
+        "warns": row.warns,
+        "note": note,
+    })
+}

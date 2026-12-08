@@ -1,0 +1,143 @@
+//! The scene for the model as it is now: the shown panes' frames brought
+//! up to date and shaped, the look gathered and the frame built, and the
+//! window measured for the model. Its own module as what each frame draws
+//! from.
+
+use super::drag::Drag;
+use super::scene::{Look, Scene};
+use super::{App, Field, FieldFor, files, form, scene, terminal, viewer, windows};
+use std::time::{Duration, Instant};
+
+/// The longest a program may hold the frame (synchronized output).
+const HOLD_LIMIT: Duration = Duration::from_secs(1);
+
+impl App {
+    /// The viewer's find field, while it's open on the viewer shown.
+    fn find_field<'a>(&self, ui: &'a windows::WinUi) -> Option<viewer::FindField<'a>> {
+        match &ui.field {
+            Some(Field { what: FieldFor::Find(pane), text })
+                if self.workspace.shown_viewer().map(|(p, _)| p) == Some(*pane) =>
+            {
+                Some(viewer::FindField { text })
+            }
+            _ => None,
+        }
+    }
+
+    /// The scene for the model as it is now.
+    pub(super) fn build(&mut self) -> Scene {
+        // This window's own, borrowed apart from the fonts the scene uses.
+        static NONE: std::sync::OnceLock<windows::WinUi> = std::sync::OnceLock::new();
+        let ui = self.wins.get(&self.ui_current).unwrap_or_else(|| NONE.get_or_init(windows::WinUi::default));
+        let look = Look {
+            theme: &self.theme,
+            mono_size: self.settings.terminal_font_size,
+            ui_size: self.settings.ui_font_size,
+            cell: self.cell,
+            platform: self.platform,
+            focused: ui.focused,
+            hover: ui.hover.clone(),
+            terminals: &self.terminals,
+            blink_on: self.blink_on(Instant::now()),
+            dragging: self.strip_drag(),
+            form: self.workspace.settings_tab.map(|_| form::Form {
+                settings: &self.settings,
+                themes: &self.workspace.themes,
+                status: self.settings_status.as_deref(),
+                saving: self.saving > 0,
+                editing: self.font_field.as_deref(),
+                file: &self.settings_file,
+                problems: &self.workspace.problems,
+                // Only the agents installed on this machine, once its look is
+                // back; every one until then.
+                agents: {
+                    let local = self.workspace.machines.local_id();
+                    let found = self.workspace.installs.of(local);
+                    self.workspace
+                        .catalog
+                        .agents()
+                        .filter(|e| found.is_none_or(|i| i.has(e)))
+                        .map(|e| (e.id.clone(), e.name.clone()))
+                        .collect()
+                },
+                voices: self.workspace.echo.voices(),
+            }),
+            files: files::Editing {
+                renaming: match &ui.field {
+                    Some(Field { what: FieldFor::Rename(_, group), text }) => Some((*group, text.as_str())),
+                    _ => None,
+                },
+                dragging: match &ui.drag {
+                    Some(Drag::Pin(_, pin, _, true)) => Some((*pin, ui.pin_over)),
+                    _ => None,
+                },
+                line: ui.pin_line,
+            },
+            find: self.find_field(ui),
+            link: ui.link.as_ref(),
+        };
+        let scene = scene::build(&self.workspace, &look, &mut self.fonts);
+        // How far the strip really scrolled: held within what there is,
+        // and so the selected tab is in view.
+        self.workspace.win_mut().strip_scroll = scene.strip_scroll;
+        if let Some(scroll) = scene.machines_scroll {
+            self.workspace.machine_settings.scroll = scroll;
+            self.workspace.machine_settings.reveal = None;
+        }
+        // The settings tab's App section, held within what there is.
+        if let Some(drawn) = scene.app_settings {
+            self.workspace.settings_scroll = drawn.scroll;
+            self.workspace.settings_page = drawn.view;
+            self.workspace.settings_most = (drawn.total - drawn.view).max(0.0);
+        }
+        // The chat panel's list, held within what there is.
+        if let Some((most, _)) = scene.chat_most {
+            self.workspace.chat_scroll(0.0, most);
+        }
+        if let Some((most, _)) = scene.shells_most {
+            self.workspace.shells_scroll(0.0, most);
+        }
+        // The Agents view's rows, held within what there is.
+        if let Some(drawn) = &scene.agents {
+            self.workspace.agents_view.scroll = drawn.scroll;
+        }
+        scene
+    }
+
+    /// Bring the shown panes' frames up to date and shape what changed;
+    /// let go of a frame a program has held too long.
+    pub(super) fn prepare(&mut self) {
+        let now = Instant::now();
+        for (id, _) in self.workspace.pane_rects() {
+            if let Some(p) = self.workspace.panes.get_mut(&id)
+                && p.screen.render_hold().is_some_and(|since| now.duration_since(since) >= HOLD_LIMIT)
+            {
+                p.screen.end_render_hold();
+            }
+        }
+        let metrics = terminal::Metrics { cell: self.cell, size: self.settings.terminal_font_size };
+        let prepared = self.terminals.prepare(&mut self.workspace, &mut self.fonts, metrics);
+        self.hold_due = prepared.holds.into_iter().min().map(|since| since + HOLD_LIMIT);
+        self.provisional = prepared.provisional;
+        self.mark_link_as_shown();
+    }
+
+    /// Hit-testing follows what's drawn: build the scene again after a change.
+    pub(super) fn rebuild(&mut self) {
+        self.ui_mut().scene = self.build();
+    }
+
+    /// Measure the window for the model.
+    /// Every window's: a font or theme change sizes the panes of windows
+    /// not drawn yet too. Only changes relay anything out.
+    pub(super) fn measure(&mut self) {
+        self.keep_window_buttons_seated();
+        let here = self.ui_current;
+        for w in self.workspace.layout.windows().to_vec() {
+            self.workspace.enter(w);
+            let g = scene::geometry(&self.workspace, &self.theme, self.cell);
+            self.workspace.set_geometry(g);
+        }
+        self.workspace.enter(here);
+    }
+}

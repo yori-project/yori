@@ -1,0 +1,238 @@
+//! Helper shells side panel state and interactions on [`Workspace`]:
+//! pane bar button counts, opening 1 shell straight into read-only logs or
+//! multiple shells into a picker list, refreshing output while open, and
+//! promoting a viewed shell into a full interactive pane on click.
+
+use super::super::layout::PaneId;
+use super::super::machines::MachineId;
+use super::super::pane::Pane;
+use super::super::shells::{
+    Button, Hit, SHELL_HISTORY_LINES, ShellItem, ShellKey, ShellLog, ShellPanel, View, helpers_in,
+};
+use super::{Effect, Workspace};
+use std::time::Instant;
+use yori_client::orchestrate::ScreenText;
+use yori_client::{Session, Terminal, TerminalId, TerminalState};
+
+/// Footer message when the window is too narrow for the shells side panel.
+const NO_ROOM: (&str, &str) =
+    ("make the window wider to view shells: there's no room beside the panes", "too narrow for shells");
+
+impl Workspace {
+    /// The shells button for `pane`'s bar, if this pane's terminal has any
+    /// helper terminals (`Terminal::parent`).
+    pub fn shells_button(&self, pane: &Pane) -> Option<Button> {
+        let key = shell_key_of(pane)?;
+        let items = self.shells_items_for(&key);
+        if items.is_empty() {
+            return None;
+        }
+        let running = items.iter().filter(|i| i.running).count();
+        Some(Button { running, total: items.len(), pressed: self.shells_pressed(&key) })
+    }
+
+    /// Helpers of `key.parent` in `key.session` on `key.machine`, running first.
+    pub fn shells_items_for(&self, key: &ShellKey) -> Vec<ShellItem> {
+        let Some(machine) = self.machines.get(&key.machine) else { return Vec::new() };
+        let Some(session) = machine.sessions.iter().find(|s| s.id == key.session) else { return Vec::new() };
+        helpers_in(session, &key.parent)
+    }
+
+    /// Whether the sidebar leaves out terminal `t` of session `s`: a helper
+    /// no pane shows, reached from its parent's bar instead. Never one whose
+    /// parent can't be opened, which nothing else would lead to.
+    pub fn helper_hidden(&self, machine: &MachineId, s: &Session, t: &Terminal) -> bool {
+        let Some(parent) = &t.parent else { return false };
+        let reachable = s.terminals.iter().any(|x| &x.id == parent && x.state != TerminalState::Lost);
+        reachable && !self.panes.values().any(|p| &p.machine == machine && p.terminal.as_ref() == Some(&t.id))
+    }
+
+    /// The shells panel currently shown in this window, if one is open for the
+    /// focused pane and still has at least one helper.
+    pub fn shells_shown(&self) -> Option<ShellPanel> {
+        let panel = self.win().shells.as_ref()?;
+        let focused = self.layout.focused().and_then(|p| self.panes.get(&p))?;
+        if shell_key_of(focused).as_ref() != Some(&panel.key) {
+            return None;
+        }
+        let items = self.shells_items_for(&panel.key);
+        if items.is_empty() {
+            return None;
+        }
+        let mut shown = panel.clone();
+        if let View::Log(ref id) = shown.view
+            && !items.iter().any(|item| &item.terminal == id)
+        {
+            shown.view = View::List;
+            shown.scroll = 0.0;
+        }
+        Some(shown)
+    }
+
+    /// Cached read-only log for `(machine, terminal)`, if any.
+    pub fn shell_log(&self, machine: &MachineId, terminal: &TerminalId) -> Option<&ShellLog> {
+        self.shells_cache.get(machine, terminal)
+    }
+
+    /// Clicking `pane`'s shells button: toggles closed when already open for
+    /// this pane, otherwise focuses the pane, closes any open chat panel, and
+    /// opens the single shell's read-only log (1 helper) or the list (2+).
+    pub fn shells_button_click(&mut self, pane: PaneId) {
+        let Some(key) = self.panes.get(&pane).and_then(shell_key_of) else { return };
+        if self.shells_pressed(&key) {
+            self.win_mut().shells = None;
+            self.version += 1;
+            self.relayout();
+            return;
+        }
+        let items = self.shells_items_for(&key);
+        if items.is_empty() {
+            return;
+        }
+        self.focus(pane);
+        self.close_chat_in_window();
+        let view = if items.len() == 1 {
+            let terminal = items[0].terminal.clone();
+            self.queue_shell_read(key.machine.clone(), terminal.clone(), Instant::now());
+            View::Log(terminal)
+        } else {
+            View::List
+        };
+        self.win_mut().shells = Some(ShellPanel { key, view, scroll: 0.0 });
+        self.version += 1;
+        self.relayout();
+    }
+
+    /// Handles a click inside the open shells side panel.
+    pub fn shells_click(&mut self, hit: Hit) -> Result<(), String> {
+        let Some(panel) = self.shells_shown() else { return Ok(()) };
+        match hit {
+            Hit::Button(pane) => self.shells_button_click(pane),
+            Hit::Body => {}
+            Hit::Close => self.close_shells(),
+            Hit::Back => self.shells_back(),
+            Hit::Pick(index) => self.pick_shell(&panel, index),
+            Hit::Open => self.open_shell(panel)?,
+        }
+        Ok(())
+    }
+
+    fn close_shells(&mut self) {
+        self.win_mut().shells = None;
+        self.version += 1;
+        self.relayout();
+    }
+
+    fn shells_back(&mut self) {
+        if let Some(p) = self.win_mut().shells.as_mut() {
+            p.view = View::List;
+            p.scroll = 0.0;
+        }
+        self.version += 1;
+    }
+
+    fn pick_shell(&mut self, panel: &ShellPanel, index: usize) {
+        let items = self.shells_items_for(&panel.key);
+        let Some(item) = items.get(index) else { return };
+        let terminal = item.terminal.clone();
+        if let Some(p) = self.win_mut().shells.as_mut() {
+            p.view = View::Log(terminal.clone());
+            p.scroll = 0.0;
+        }
+        self.queue_shell_read(panel.key.machine.clone(), terminal, Instant::now());
+        self.version += 1;
+    }
+
+    fn open_shell(&mut self, panel: ShellPanel) -> Result<(), String> {
+        let View::Log(terminal) = panel.view else { return Ok(()) };
+        let saved = self.win_mut().shells.take();
+        self.relayout();
+        if let Err(why) = self.open_terminal(panel.key.machine.as_str(), panel.key.session.as_str(), terminal.as_str())
+        {
+            self.win_mut().shells = saved;
+            self.relayout();
+            return Err(why);
+        }
+        self.version += 1;
+        Ok(())
+    }
+
+    /// Scrolls the open shells side panel by `delta`, clamped to `[0.0, most]`.
+    pub fn shells_scroll(&mut self, delta: f32, most: f32) {
+        let Some(panel) = self.win_mut().shells.as_mut() else { return };
+        panel.scroll = (panel.scroll + delta).clamp(0.0, most.max(0.0));
+    }
+
+    /// Closes the shells side panel when the window is too narrow for it.
+    pub(super) fn shells_without_room(&mut self) {
+        if self.win().shells.is_some() {
+            self.win_mut().shells = None;
+            self.say_short(NO_ROOM.0.into(), NO_ROOM.1.into());
+        }
+    }
+
+    /// Closes any open shells panel in the active window (called when opening
+    /// the chat panel, which shares the right-side slot).
+    pub(super) fn close_shells_in_window(&mut self) {
+        self.win_mut().shells = None;
+    }
+
+    /// Periodic refresh for an open read-only shell log: queues a read when
+    /// due and returns the next wake instant while a running shell is viewed.
+    pub fn shells_turn(&mut self, now: Instant) -> Option<Instant> {
+        let panel = self.shells_shown()?;
+        let View::Log(terminal) = panel.view else { return None };
+        let items = self.shells_items_for(&panel.key);
+        let running = items.iter().any(|i| i.terminal == terminal && i.running);
+        let loaded = self.shells_cache.get(&panel.key.machine, &terminal).is_some_and(|l| l.loaded);
+        if !running && loaded {
+            return None;
+        }
+        if self.shells_cache.is_in_flight(&panel.key.machine, &terminal) {
+            return None;
+        }
+        if let Some(due) = self.shells_cache.next_due(&panel.key.machine, &terminal)
+            && due > now
+        {
+            return Some(due);
+        }
+        self.queue_shell_read(panel.key.machine, terminal, now);
+        None
+    }
+
+    /// Stores a completed read-only shell read from the bridge.
+    pub fn on_shell_read(
+        &mut self,
+        machine: &MachineId,
+        terminal: &TerminalId,
+        result: Result<ScreenText, String>,
+    ) -> bool {
+        self.shells_cache.finish_read(machine.clone(), terminal.clone(), result, Instant::now());
+        self.shells_shown().is_some_and(|p| p.key.machine == *machine && p.view == View::Log(terminal.clone()))
+    }
+
+    fn shells_pressed(&self, key: &ShellKey) -> bool {
+        self.shells_shown().is_some_and(|p| &p.key == key)
+    }
+
+    fn close_chat_in_window(&mut self) {
+        if let Some((chat_key, _)) = self.chat_shown() {
+            self.win_mut().chat.close(&chat_key);
+        }
+    }
+
+    fn queue_shell_read(&mut self, machine: MachineId, terminal: TerminalId, now: Instant) {
+        if self.shells_cache.is_in_flight(&machine, &terminal) {
+            return;
+        }
+        self.shells_cache.begin_read(machine.clone(), terminal.clone(), now);
+        self.effects.push(Effect::ReadShell { machine, terminal, history: SHELL_HISTORY_LINES });
+    }
+}
+
+fn shell_key_of(pane: &Pane) -> Option<ShellKey> {
+    Some(ShellKey { machine: pane.machine.clone(), session: pane.session.clone()?, parent: pane.terminal.clone()? })
+}
+
+#[cfg(test)]
+mod tests;

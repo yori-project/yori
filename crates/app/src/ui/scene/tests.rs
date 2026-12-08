@@ -1,0 +1,142 @@
+use super::*;
+use crate::model::keymap::Keymap;
+use crate::model::strip;
+
+fn workspace(sidebar: bool) -> Workspace {
+    let mut w = Workspace::new(Keymap::defaults(Platform::Mac), None, "box".into(), None);
+    w.win_mut().sidebar_visible = sidebar;
+    w
+}
+
+#[test]
+fn the_window_follows_the_design_with_nothing_across_the_top_or_bottom() {
+    let w = workspace(true);
+    let g = geometry(&w, &Theme::dark(), (8.0, 20.0));
+    // The sidebar's card (4 px short of its 260 px), then one 10 px gap
+    // between every card: the edges, the strip's 36 px card, the panes.
+    assert_eq!(g.pane_area, Rect::new(256.0 + 10.0, 10.0 + 36.0 + 10.0, 1440.0 - 266.0 - 10.0, 900.0 - 20.0 - 46.0));
+    assert_eq!(g.gap, 10.0);
+    assert_eq!(g.bar, 41.0);
+    // Collapsed, the rail's 44 px moved one inset in, then the gap.
+    let rail = geometry(&workspace(false), &Theme::dark(), (8.0, 20.0));
+    assert_eq!(rail.pane_area.x, 6.0 + 44.0 - 4.0 + 10.0);
+}
+
+#[test]
+fn jump_anywhere_ends_the_strip_and_the_sidebar_starts_level_with_the_panes() {
+    let theme = Theme::dark();
+    let terminals = super::super::terminal::Terminals::default();
+    let mut fonts = Fonts::bundled();
+    for sidebar in [true, false] {
+        let mut w = workspace(sidebar);
+        w.set_geometry(geometry(&w, &theme, (8.0, 20.0)));
+        let look = Look {
+            theme: &theme,
+            mono_size: 13.0,
+            ui_size: 13.0,
+            cell: (8.0, 20.0),
+            platform: Platform::Mac,
+            focused: true,
+            hover: None,
+            terminals: &terminals,
+            blink_on: true,
+            dragging: None,
+            form: None,
+            files: Default::default(),
+            find: None,
+            link: None,
+        };
+        let s = build(&w, &look, &mut fonts);
+        let g = geometry(&w, &theme, (8.0, 20.0));
+        // One box, at the strip's right end, in its row (the owner,
+        // 2026-11-12): none above the sidebar or in the rail.
+        let jumps: Vec<&Hit> = s.hits.iter().filter(|h| h.target == Target::Jump).collect();
+        assert_eq!(jumps.len(), 1, "sidebar {sidebar}");
+        let (b, compact) = s.jump.unwrap();
+        assert_eq!(jumps[0].rect, b);
+        assert!(!compact, "nothing in the strip: room for its words");
+        assert!((b.right() - (1440.0 - 10.0)).abs() < 0.01, "at the right end: {b:?}");
+        assert_eq!((b.y, b.h), (10.0, 36.0), "a card as tall as the strip's");
+        assert!(b.x >= s.new_tab.unwrap().right() + strip::GAP, "after `+`");
+        // The sidebar's logo from the panes' top, its rows under it.
+        let logo = crate::model::sidebar_top::rows_top(&w) - crate::model::sidebar_top::LOGO_ROW;
+        assert_eq!(logo, g.pane_area.y, "sidebar {sidebar}");
+    }
+}
+
+#[test]
+fn every_icon_only_button_of_the_folders_has_a_tooltip() {
+    let m = crate::model::machines::MachineId::new("aaaa");
+    let path = "api".to_string();
+    for target in [
+        Target::EntryPin { machine: m.clone(), path: path.clone() },
+        Target::EntryTerminal { machine: m.clone(), path: path.clone() },
+        Target::EntryCopy { machine: m.clone(), path },
+        Target::HiddenFiles(m.clone()),
+        Target::Folders(m.clone()),
+        Target::PinUnpin { machine: m.clone(), pin: yori_client::PinId::fresh() },
+    ] {
+        assert!(super::super::tooltip::has_tooltip(&target), "{target:?}");
+    }
+    // A row with its text has none.
+    assert!(!super::super::tooltip::has_tooltip(&Target::Entry { machine: m, path: "api".into(), folder: true }));
+}
+
+fn scene(w: &Workspace) -> Scene {
+    let theme = Theme::dark();
+    let terminals = super::super::terminal::Terminals::default();
+    let look = Look {
+        theme: &theme,
+        mono_size: 13.0,
+        ui_size: 13.0,
+        cell: (8.0, 20.0),
+        platform: Platform::Mac,
+        focused: true,
+        hover: None,
+        terminals: &terminals,
+        blink_on: true,
+        dragging: None,
+        form: None,
+        files: Default::default(),
+        find: None,
+        link: None,
+    };
+    build(w, &look, &mut Fonts::bundled())
+}
+
+fn at(s: &Scene, x: f32, y: f32) -> Option<Target> {
+    s.hit(x, y).map(|h| h.target.clone())
+}
+
+#[test]
+fn only_the_band_above_the_sidebars_rows_and_the_strips_empty_end_move_the_window() {
+    let s = scene(&workspace(true));
+    let plus = s.new_tab.expect("the strip's +");
+    // The strip's empty end, past `+`, to the window's edge and top.
+    assert_eq!(at(&s, plus.right() + 1.0, plus.y + 4.0), Some(Target::MoveWindow));
+    assert_eq!(at(&s, 1440.0 - 2.0, 2.0), Some(Target::MoveWindow));
+    assert_eq!(at(&s, plus.x + 4.0, plus.y + 4.0), Some(Target::NewTab));
+    // Not before `+`, where the tabs are, nor below the strip.
+    assert_ne!(at(&s, plus.x - 4.0, plus.y + 4.0), Some(Target::MoveWindow));
+    assert_ne!(at(&s, plus.right() + 1.0, s.strip.unwrap().bottom() + 1.0), Some(Target::MoveWindow));
+    // The band above the sidebar's rows, around the window buttons, but
+    // not its edge; Jump anywhere's box, at the strip's end, over the
+    // empty end (the owner, 2026-11-12).
+    assert_eq!(at(&s, 20.0, 10.0), Some(Target::MoveWindow));
+    let jump = s.hits.iter().find(|h| h.target == Target::Jump).unwrap().rect;
+    assert_eq!(at(&s, jump.x + 4.0, jump.y + 4.0), Some(Target::Jump));
+    assert_eq!(at(&s, 260.0, 10.0), Some(Target::SidebarEdge));
+    assert_ne!(at(&s, 20.0, crate::model::sidebar_top::ROWS_TOP + 1.0), Some(Target::MoveWindow));
+    // The rail's top, above its first machine; the box is the strip's.
+    let rail = scene(&workspace(false));
+    assert_eq!(at(&rail, 20.0, 10.0), Some(Target::MoveWindow));
+    let jump = rail.hits.iter().find(|h| h.target == Target::Jump).unwrap().rect;
+    assert_eq!(at(&rail, jump.x + 4.0, jump.y + 4.0), Some(Target::Jump));
+}
+
+#[test]
+fn colours_over_colours_mix_as_css_does() {
+    let focus = Rgba { r: 0xF2, g: 0xA9, b: 0x3B, a: 0x33 };
+    let pane = Rgba::rgb(0x11, 0x14, 0x19);
+    assert_eq!(over(focus, pane), Rgba::rgb(0x3E, 0x32, 0x20));
+}

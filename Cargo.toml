@@ -1,0 +1,50 @@
+[workspace]
+resolver = "3"
+members = ["crates/app-scenarios", "crates/app", "crates/automation"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/yori-project/yori"
+
+[workspace.dependencies]
+yori-version = { version = "0.1" }
+yori-proto = { version = "0.1" }
+yori-release = { version = "0.1" }
+yori-install-folders = { version = "0.1" }
+yori-vt = { version = "0.1" }
+yori-client = { version = "0.1" }
+yori-automation = { path = "crates/automation" }
+yori-app = { path = "crates/app" }
+yori-scenario = { version = "0.1" }
+anyhow = "1"
+bytes = { version = "1", features = ["serde"] }
+futures-util = { version = "0.3", features = ["sink"] }
+# The OS's random numbers.
+getrandom = "0.4"
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1.54", features = ["full"] }
+
+# Debug and test builds keep only line tables for our own crates (a
+# backtrace still says file and line) and no debug info for dependencies:
+# full debug info made the programs hundreds of MB, which every link wrote,
+# every test started and every scenario machine copied and hashed. Release
+# builds are unchanged.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+# The scenario harness's proc macro, as cargo builds it for the harness
+# that uses it (as a build tool: no debug info). Otherwise `cargo build`
+# of the workspace builds it a second time, with line tables, as a crate
+# of its own, and builds yori-scenario on that one, so the runner `just
+# check` built would never be the one `just scenarios` runs
+# (docs/engineering/testing.md, "One build").
+[profile.dev.package.yori-scenario-macros]
+debug = false

@@ -1,0 +1,126 @@
+//! How each machine is reached now: its sessions dimmed while it
+//! doesn't answer, what its panes say of it, what it offers, and its pins.
+
+use super::super::layout::PaneId;
+use super::super::machines::{MachineId, Reach};
+use super::super::pane::Status;
+use super::Workspace;
+use yori_client::{Feature, Pins};
+
+impl Workspace {
+    /// How machine `machine` is reached now (its client's state): its
+    /// sessions are dimmed while it doesn't answer, and its panes
+    /// say why. Whether anything shown changed.
+    pub fn on_machine_reach(&mut self, machine: &MachineId, reach: Reach) -> bool {
+        // One no longer kept stays not checked, whatever its last task said.
+        if machine != self.machines.local_id() && !self.kept.contains(machine) {
+            return false;
+        }
+        let Some(m) = self.machines.get_mut(machine) else { return false };
+        if m.reach == reach {
+            return false;
+        }
+        // Only why it's offline changed: its tooltip says so, drawn with the
+        // next frame; nothing to draw now.
+        if let (Reach::Offline { last_seen: a, .. }, Reach::Offline { last_seen: b, .. }) = (&m.reach, &reach)
+            && a == b
+        {
+            m.reach = reach;
+            return false;
+        }
+        // Not answering: once reached again, its home may be asked for
+        // again if it still isn't known.
+        if !reach.answers() {
+            self.files.homes_asked.remove(machine);
+        }
+        m.reach = reach;
+        self.machine_changes += 1;
+        if self.win().message_about.as_ref() == Some(machine) {
+            self.win_mut().message = None;
+            self.win_mut().message_about = None;
+        }
+        let note = self.machine_note(machine);
+        // It no longer trusts this home, which never dials it again: its
+        // panes are detached, saying why, not left reconnecting. Their
+        // attachments say the same.
+        let removed = self.machines.get(machine).and_then(|m| match m.reach {
+            Reach::NotTrusted { .. } if m.is_shared() => Some(format!("your access to {} was removed", m.name)),
+            Reach::NotTrusted { .. } => Some(format!("{} doesn't trust this machine", m.name)),
+            _ => None,
+        });
+        for pane in self.panes.values_mut().filter(|p| &p.machine == machine) {
+            if let Some(why) = &removed
+                && matches!(
+                    pane.status,
+                    Status::Attaching | Status::Live | Status::Reconnecting | Status::Unreachable | Status::Waiting(_)
+                )
+            {
+                pane.status = Status::Detached(Some(why.clone()));
+                pane.presence.driver = None;
+            }
+            pane.machine_note = note.clone();
+            if note.is_some() {
+                // Its echo can't come now.
+                pane.predict.reset();
+            }
+            // Heard again: keys go again.
+            if note.is_none() && pane.error.as_deref() == Some(super::super::pane::KEYS_NOT_SENT) {
+                pane.error = None;
+            }
+        }
+        // Reached: what's installed there is looked at, unless it has been.
+        if self.machines.get(machine).is_some_and(|m| matches!(m.reach, Reach::Online { .. })) {
+            self.catalog_reached(machine);
+        }
+        // Answering now: a pane that waited for it attaches (its listing
+        // may have come before it was heard, after a launch).
+        if self.machines.get(machine).is_some_and(|m| m.reach.answers()) {
+            let waiting: Vec<PaneId> = self
+                .panes
+                .iter()
+                .filter(|(_, p)| &p.machine == machine && matches!(p.status, Status::Waiting(_)))
+                .map(|(id, _)| *id)
+                .collect();
+            for pane in waiting {
+                if let Some(place) = self.place_of_pane(pane).cloned() {
+                    self.attach_if_ready(pane, &place);
+                }
+            }
+        }
+        true
+    }
+
+    /// What panes on `machine` say of it now, if anything.
+    pub(super) fn machine_note(&self, machine: &MachineId) -> Option<String> {
+        let m = self.machines.get(machine)?;
+        let name = &m.name;
+        match &m.reach {
+            Reach::NotAnswering => Some(format!("{name} isn't answering")),
+            Reach::Offline { .. } => Some(format!("{name} is offline: reconnecting…")),
+            // A machine that only shared sessions: the access was removed.
+            Reach::NotTrusted { .. } if m.is_shared() => {
+                Some(format!("your access to {name} was removed: its terminals keep running there"))
+            }
+            Reach::NotTrusted { .. } => Some(format!("{name} doesn't trust this machine")),
+            _ => None,
+        }
+    }
+
+    /// Machine `machine` was reached: what its daemon offers.
+    pub fn on_machine_connected(&mut self, machine: &MachineId, can: impl Fn(Feature) -> bool) {
+        if let Some(m) = self.machines.get_mut(machine) {
+            m.take_features(&can);
+        }
+        self.catalog_reached(machine);
+        self.history_reached(machine);
+        self.chat_reached(machine, can(Feature::Chat));
+    }
+
+    /// Machine `machine`'s pins, as its client says (`None` for a member).
+    pub fn on_machine_pins(&mut self, machine: &MachineId, pins: Option<Pins>) {
+        if let Some(m) = self.machines.get_mut(machine) {
+            m.pins = pins;
+            self.cache_writes.insert(machine.clone());
+        }
+    }
+}

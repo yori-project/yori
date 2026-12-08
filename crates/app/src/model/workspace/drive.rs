@@ -1,0 +1,229 @@
+//! Driving from the app (D26): ⌘J does the
+//! one thing the pane bar offers, ⌘Y hands over to the first who asks,
+//! the card's "Not now" turns an ask down, `drive.ask` asks without
+//! taking, `drive.hand-over <person>` hands over to anyone who watches and
+//! may drive, and handing back gives control to whoever drove before, as
+//! the daemon keeps it. The daemon decides every one (D3)
+//! and tells how control moved; refusals come back in its words. Keys
+//! typed into a pane someone else drives go nowhere and say so; with
+//! nobody driving, the first key takes it and is sent (D26).
+
+use super::super::layout::PaneId;
+use super::super::pane::Pane;
+use super::{Effect, Workspace};
+use yori_client::{Member, Role};
+
+impl Workspace {
+    /// The focused pane, if its terminal runs, or why not.
+    fn drivable_pane(&self) -> Result<&Pane, String> {
+        let Some(pane) = self.layout.focused().and_then(|p| self.panes.get(&p)) else {
+            return Err("there's no terminal to drive".into());
+        };
+        if !pane.status.takes_keys() {
+            return Err("this pane's terminal isn't running".into());
+        }
+        Ok(pane)
+    }
+
+    /// ⌘J: the driver hands back (the daemon gives control
+    /// to whoever drove before, if they still watch and may drive, else to
+    /// nobody); while asking it cancels; else an Owner takes
+    /// and an Editor asks (taking what nobody drives). A Viewer is refused
+    /// here, in the daemon's own words;
+    /// the daemon refuses it anyway.
+    pub(super) fn take_or_hand_back(&mut self) -> Result<(), String> {
+        let pane = self.drivable_pane()?;
+        let id = pane.id;
+        if pane.is_driving() {
+            self.effects.push(Effect::HandBack { pane: id });
+            return Ok(());
+        }
+        if self.watches_only(pane) {
+            return Err("viewers can't drive".into());
+        }
+        if pane.is_asking() {
+            self.effects.push(Effect::CancelAsk { pane: id });
+            return Ok(());
+        }
+        // An Editor's take is an ask while someone drives: the daemon decides.
+        self.effects.push(Effect::Take { pane: id });
+        Ok(())
+    }
+
+    /// `drive.ask`: ask, never take, for an Owner who'd
+    /// rather; an Editor's ⌘J does the same.
+    pub(super) fn ask_to_drive(&mut self) -> Result<(), String> {
+        let pane = self.drivable_pane()?;
+        if pane.is_driving() {
+            return Err("you drive this already".into());
+        }
+        if self.watches_only(pane) {
+            return Err("viewers can't drive".into());
+        }
+        if pane.is_asking() {
+            return Err("you're asking to drive this already".into());
+        }
+        let id = pane.id;
+        self.effects.push(Effect::Ask { pane: id });
+        Ok(())
+    }
+
+    /// ⌘Y and `drive.hand-over [person]`: to `who`
+    /// (their name, and their fingerprint's ends where two share it), who
+    /// watches the focused pane's terminal and may drive; with nobody
+    /// named, to the first who asks. Only on the focused pane: nothing
+    /// falls back to another (product.md, "Unknown input never falls back
+    /// to the current thing").
+    pub(super) fn hand_over(&mut self, who: Option<&str>) -> Result<(), String> {
+        let pane = self.drivable_pane()?;
+        if !pane.is_driving() {
+            return Err("you don't drive this pane".into());
+        }
+        let to = match who {
+            Some(who) => self.person_watching(pane, who)?.id,
+            None => pane.askers().first().map(|m| m.id).ok_or("nobody asks to drive this pane")?,
+        };
+        let id = pane.id;
+        self.effects.push(Effect::Give { pane: id, to });
+        Ok(())
+    }
+
+    /// The card's "Not now" and `drive.not-now [person]`:
+    /// turn down `who`'s ask, else the first's.
+    pub(super) fn not_now(&mut self, who: Option<&str>) -> Result<(), String> {
+        let pane = self.drivable_pane()?;
+        if !pane.is_driving() {
+            return Err("you don't drive this pane".into());
+        }
+        let askers = pane.askers();
+        let by = match who {
+            Some(who) => {
+                let named = self.person_watching(pane, who)?;
+                askers.iter().find(|m| m.id == named.id).map(|m| m.id).ok_or(format!("{} isn't asking", named.name))?
+            }
+            None => askers.first().map(|m| m.id).ok_or("nobody asks to drive this pane")?,
+        };
+        let id = pane.id;
+        self.effects.push(Effect::NotNow { pane: id, by });
+        Ok(())
+    }
+
+    /// Who watches `pane`'s terminal and may drive, called `who` (a name,
+    /// then the fingerprint's ends where two share it): never you.
+    fn person_watching(&self, pane: &Pane, who: &str) -> Result<Member, String> {
+        let candidates = self.may_be_handed(pane);
+        let (name, ends) = match who.rsplit_once(' ') {
+            Some((name, ends)) if ends.contains('…') => (name, Some(ends)),
+            _ => (who, None),
+        };
+        let named: Vec<&Member> = candidates
+            .iter()
+            .filter(|m| m.name == name && ends.is_none_or(|e| m.fingerprint.is_some_and(|f| f.short() == e)))
+            .collect();
+        match named.as_slice() {
+            [one] => Ok((*one).clone()),
+            [] if pane.presence.watchers.iter().any(|m| m.name == name && m.role == Role::Viewer) => {
+                Err(format!("{name} is a viewer"))
+            }
+            [] => Err(format!("nobody called {name} watches this pane and may drive")),
+            _ => Err(format!("several people called {name} watch this pane: add their fingerprint's ends")),
+        }
+    }
+
+    /// Those `pane`'s terminal could be handed to: everyone else who
+    /// watches it and may drive, one connection per person.
+    pub fn may_be_handed(&self, pane: &Pane) -> Vec<Member> {
+        let local = self.machines.local_id();
+        let mut out: Vec<Member> = Vec::new();
+        for m in &pane.presence.watchers {
+            let yours = m.is_you
+                || super::super::presence::key_of(m, &pane.machine)
+                    .is_some_and(|k| &super::super::machines::MachineId::of(&k) == local);
+            if yours || m.role == Role::Viewer || out.iter().any(|o| o.name == m.name && o.fingerprint == m.fingerprint)
+            {
+                continue;
+            }
+            out.push(m.clone());
+        }
+        out
+    }
+
+    /// Whether `pane` is shown now: in the tab shown.
+    pub fn is_shown(&self, pane: PaneId) -> bool {
+        self.layout.active().is_some_and(|t| t.root.panes().contains(&pane))
+    }
+
+    /// Whom `tab`'s label shows asking to drive: the first
+    /// asker of a pane of it this app drives, while the tab isn't shown.
+    pub fn tab_asker(&self, tab: super::super::layout::TabId) -> Option<super::super::presence::Avatar> {
+        if self.layout.active().is_some_and(|t| t.id == tab) {
+            return None;
+        }
+        let panes = self.layout.tab(tab)?.root.panes();
+        let pane = panes.iter().filter_map(|p| self.panes.get(p)).find(|p| !p.askers().is_empty())?;
+        let first = pane.askers().first().map(|m| (*m).clone())?;
+        let session = super::super::panebar::session_people(self, pane);
+        super::super::presence::avatars(&[first], &[], &session, &pane.machine, self.machines.local_id()).pop()
+    }
+
+    /// A key typed into `pane`, which doesn't drive (D26): with nobody driving
+    /// and this app able to drive there, it takes it and is sent; with someone
+    /// else driving it goes nowhere and the pane says so, in the needs-you
+    /// colour, for 3 s. Whether it was sent.
+    pub(super) fn typed_while_not_driving(&mut self, pane: PaneId, bytes: Vec<u8>) -> bool {
+        let Some(p) = self.panes.get(&pane) else { return false };
+        if !p.status.takes_keys() || bytes.is_empty() {
+            return false;
+        }
+        if self.takes_typing(pane) {
+            if let Some(p) = self.panes.get_mut(&pane) {
+                p.scroll_to_bottom();
+            }
+            self.effects.push(Effect::Input { pane, bytes });
+            return true;
+        }
+        self.say_keys_go_nowhere(pane);
+        false
+    }
+
+    /// Whether what is typed into `pane` (keys, a paste, an input
+    /// method's text) reaches its program now: it drives, or nobody does
+    /// and this app may drive there, so the first of it takes it (D26).
+    pub fn takes_typing(&self, pane: PaneId) -> bool {
+        self.panes.get(&pane).is_some_and(|p| p.status.takes_keys() && p.presence.takes_typing(!self.watches_only(p)))
+    }
+
+    /// What was typed into `pane` (keys, a paste, an input method's text)
+    /// went nowhere, someone else driving it: the pane says so, in the
+    /// needs-you colour, for 3 s.
+    pub fn say_keys_go_nowhere(&mut self, pane: PaneId) {
+        let Some(p) = self.panes.get(&pane) else { return };
+        if !p.status.takes_keys() {
+            return;
+        }
+        let (note, short) = self.keys_go_nowhere(p);
+        if let Some(p) = self.panes.get_mut(&pane) {
+            p.announce_short(note, short, true);
+        }
+    }
+
+    /// What a pane someone else drives says when keys are typed into it: "kai
+    /// drives: your keys go nowhere · ⌘J take" (an Editor's "· ⌘J ask"; a
+    /// Viewer's "you're watching: kai drives"), and the same said shorter where
+    /// it doesn't fit, its action kept: "kai
+    /// drives · ⌘J take".
+    pub fn keys_go_nowhere(&self, pane: &Pane) -> (String, String) {
+        let who = pane.presence.driver.as_ref().map(|d| if d.name.is_empty() { "someone" } else { d.name.as_str() });
+        let who = who.unwrap_or("someone");
+        let key = self.keymap.label(super::super::commands::Command::TakeOrHandBack).unwrap_or_default();
+        let link = match self.role_in_pane(pane) {
+            Some(Role::Viewer) => return (format!("you're watching: {who} drives"), format!("{who} drives")),
+            Some(Role::Editor) => "ask",
+            _ => "take",
+        };
+        (format!("{who} drives: your keys go nowhere · {key} {link}"), format!("{who} drives · {key} {link}"))
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,42 @@
+//! The sidebar's quiet note above its footer (the
+//! `PathOnCard` board): while this machine's daemon says direct paths are
+//! off, a bordered box with an information mark and its words, wrapped,
+//! its foot [`GAP`] over the footer's top. The model leaves it room
+//! ([`crate::model::sidebar_note::room`]).
+
+use super::text;
+use crate::model::layout::Rect;
+use crate::model::sidebar_note::{GAP, INSET_X, LINE, PAD_Y, note};
+use crate::model::workspace::Workspace;
+use crate::ui::machines::wrap;
+use crate::ui::scene::{Look, Scene, baseline};
+use crate::ui::text::{Face, Fonts};
+
+/// Draw the note, if it shows, as wide as the `footer` it sits over, its
+/// foot `GAP` above it.
+pub(in crate::ui) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, footer: Rect) {
+    let Some(words) = note(w) else { return };
+    let ui = &look.theme.ui;
+    let (left, right, footer_top) = (footer.x, footer.right(), footer.y);
+    let size = look.ui_size * 12.0 / 13.0;
+    let lines = wrap(fonts, Face::Ui, size, words, (right - left - INSET_X).max(0.0));
+    let h = PAD_Y + lines.len() as f32 * LINE;
+    let note = Rect::new(left, footer_top - GAP - h, right - left, h);
+    s.boxed(note, Default::default(), ui.button_border, 1.0, 12.0);
+    mark(s, look, note.x + 10.0, note.y + 12.0);
+    let mut y = note.y + 10.0;
+    for line in lines {
+        text(s, note.x + 32.0, baseline(fonts, Face::Ui, size, y, LINE), Face::Ui, size, ui.secondary, line);
+        y += LINE;
+    }
+}
+
+/// The board's information mark, 14 px, at `(x, y)`: a ring, a dot over
+/// a short line.
+fn mark(s: &mut Scene, look: &Look, x: f32, y: f32) {
+    let colour = look.theme.ui.label;
+    let k = 14.0 / 24.0;
+    s.boxed(Rect::new(x + 3.0 * k, y + 3.0 * k, 18.0 * k, 18.0 * k), Default::default(), colour, 2.0 * k, 9.0 * k);
+    s.line((x + 12.0 * k, y + 11.0 * k), (x + 12.0 * k, y + 17.0 * k), 2.0 * k, colour);
+    s.dot(x + 12.0 * k, y + 7.75 * k, 2.0 * k, colour);
+}

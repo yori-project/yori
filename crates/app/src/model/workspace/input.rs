@@ -1,0 +1,171 @@
+//! The pointer and keys: focus, tabs and dividers clicked or dragged, the
+//! window resized, and keys, selections and scrolling for the focused pane.
+
+use super::super::commands::Command;
+use super::super::layout::{Axis, PaneId, TabId};
+use super::super::predict::Key;
+use super::{SIDEBAR_MAX, SIDEBAR_MIN, Workspace};
+
+impl Workspace {
+    /// Focus `pane` (it was clicked).
+    pub fn focus(&mut self, pane: PaneId) {
+        if self.layout.focused() != Some(pane) && self.layout.focus(pane) {
+            self.layout_changed = true;
+        }
+    }
+
+    /// Show tab `tab` (it was clicked).
+    pub fn show_tab(&mut self, tab: TabId) {
+        if self.layout.show(tab) {
+            self.relayout();
+            self.layout_changed = true;
+        }
+    }
+
+    /// Drag the divider at `path` of the tab shown so it sits at `at`
+    /// (window pixels along its axis); refused where a pane would get too small.
+    pub fn drag_divider(&mut self, path: &[bool], at: f32) {
+        let (Some(g), Some(tab)) = (self.win().geometry, self.layout.active()) else { return };
+        let id = tab.id;
+        let Some(divider) = tab.root.dividers(g.pane_area, g.gap).into_iter().find(|d| d.path == path) else { return };
+        let ratio = match divider.axis {
+            Axis::Right => (at - divider.area.x - g.gap / 2.0) / (divider.area.w - g.gap).max(1.0),
+            Axis::Down => (at - divider.area.y - g.gap / 2.0) / (divider.area.h - g.gap).max(1.0),
+        };
+        self.set_ratio(id, path, ratio);
+    }
+
+    /// Even out the split at `path` of the tab shown (its divider was double-clicked).
+    pub fn even_divider(&mut self, path: &[bool]) {
+        if let Some(id) = self.layout.active().map(|t| t.id) {
+            self.set_ratio(id, path, 0.5);
+        }
+    }
+
+    fn set_ratio(&mut self, tab: TabId, path: &[bool], ratio: f32) {
+        self.set_ratio_of(tab, path, ratio);
+    }
+
+    /// Resize the sidebar (dragged), within 200–400 px.
+    pub fn set_sidebar_width(&mut self, width: f32) {
+        self.win_mut().sidebar_width = width.clamp(SIDEBAR_MIN, SIDEBAR_MAX);
+        self.layout_changed = true;
+    }
+
+    /// The window was resized or moved.
+    pub fn set_window(&mut self, size: (f32, f32), position: Option<(i32, i32)>) {
+        if self.win().window != size || (position.is_some() && self.win().window_position != position) {
+            self.win_mut().window = size;
+            if position.is_some() {
+                self.win_mut().window_position = position;
+            }
+            self.sidebar_after_resize();
+            self.layout_changed = true;
+        }
+    }
+
+    /// Keys for the focused pane's program: sent while it drives; with
+    /// nobody driving, the first takes it and is sent; into a pane someone
+    /// else drives they go nowhere, and the pane says so (D26). A key sent
+    /// brings the pane's view back to the live screen. The pane they went to.
+    pub fn type_bytes(&mut self, bytes: Vec<u8>) -> Option<PaneId> {
+        let pane = self.layout.focused()?;
+        let key = Key::of(&bytes);
+        if !self.panes.get(&pane).is_some_and(|p| p.is_driving()) {
+            // Nothing is predicted there.
+            return self.typed_while_not_driving(pane, bytes).then_some(pane);
+        }
+        let sent = self.send_to(pane, bytes, true);
+        if sent {
+            self.guess(pane, key, std::time::Instant::now());
+        }
+        sent.then_some(pane)
+    }
+
+    /// The focused pane's selection, as plain text (⌘C), if it has one.
+    pub fn selection_text(&self) -> Option<String> {
+        if let Some((_, v)) = self.shown_viewer() {
+            return v.selection_text().filter(|t| !t.is_empty());
+        }
+        let pane = self.layout.focused().and_then(|p| self.panes.get(&p))?;
+        pane.screen.selection_text().filter(|t| !t.is_empty())
+    }
+
+    /// Select the focused pane's screen and its scrollback (⌘A).
+    pub(super) fn select_all(&mut self) -> Result<(), String> {
+        if let Some(v) = self.layout.focused().and_then(|p| self.viewers.get_mut(&p)) {
+            v.select_all();
+            return Ok(());
+        }
+        let pane = self.layout.focused().and_then(|p| self.panes.get_mut(&p)).ok_or("there's no pane to select in")?;
+        pane.screen.select_all().map(|_| ()).map_err(|e| format!("selecting: {e}"))
+    }
+
+    /// Whether the focused pane is a terminal's (not a viewer's or a
+    /// changes view's).
+    pub fn terminal_focused(&self) -> bool {
+        self.layout.focused().is_some_and(|p| self.panes.contains_key(&p))
+    }
+
+    /// A line key, or text of your own, for the focused pane's program,
+    /// sent as a key is: while it drives, or as the first key when nobody
+    /// does (D26); into a pane someone else drives it goes nowhere, said.
+    pub(super) fn send_keys(&mut self, bytes: &[u8]) -> Result<(), String> {
+        if !self.terminal_focused() {
+            return Err("there's no terminal to send that to".into());
+        }
+        self.type_bytes(bytes.to_vec());
+        Ok(())
+    }
+
+    /// A scroll command on the focused pane's own view, or a
+    /// viewer's: nothing reaches a program, so it works while watching.
+    pub(super) fn scroll_view(&mut self, command: Command) -> Result<(), String> {
+        use yori_vt::Scroll;
+        let pane = self.layout.focused().ok_or("there's no pane to scroll")?;
+        if let Some(v) = self.viewers.get_mut(&pane) {
+            let page = v.rows.max(2) as isize - 1;
+            match command {
+                Command::ScrollLineUp => v.scroll(-1),
+                Command::ScrollLineDown => v.scroll(1),
+                Command::ScrollPageUp => v.scroll(-page),
+                Command::ScrollPageDown => v.scroll(page),
+                // A file has no prompts: ⌘↑ and ⌘↓ go to its top and end.
+                Command::ScrollTop | Command::PreviousPrompt => v.scroll(isize::MIN / 2),
+                _ => v.scroll(isize::MAX / 2),
+            }
+            return Ok(());
+        }
+        let p = self.panes.get_mut(&pane).ok_or("there's no terminal to scroll")?;
+        let page = p.cells.rows.max(2) as isize - 1;
+        let to = match command {
+            Command::PreviousPrompt => Scroll::Prompts(-1),
+            Command::NextPrompt => Scroll::Prompts(1),
+            Command::ScrollLineUp => Scroll::Rows(-1),
+            Command::ScrollLineDown => Scroll::Rows(1),
+            Command::ScrollPageUp => Scroll::Rows(-page),
+            Command::ScrollPageDown => Scroll::Rows(page),
+            Command::ScrollTop => Scroll::Top,
+            _ => Scroll::Bottom,
+        };
+        // Guesses are drawn on the live screen only.
+        p.predict.reset();
+        p.screen.scroll_viewport(to);
+        Ok(())
+    }
+
+    /// Scroll the view of the pane at `pane` by `rows` (up is negative):
+    /// the pane's own, whoever drives.
+    pub fn scroll(&mut self, pane: PaneId, rows: isize) {
+        if let Some(p) = self.panes.get_mut(&pane) {
+            if rows != 0 {
+                // Guesses are drawn on the live screen only.
+                p.predict.reset();
+            }
+            p.scroll(rows);
+        }
+        if let Some(v) = self.viewers.get_mut(&pane) {
+            v.scroll(rows);
+        }
+    }
+}

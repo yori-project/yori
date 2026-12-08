@@ -1,0 +1,331 @@
+//! Drawing the structures: the window's tabs and panes made the structures'
+//! again, new panes attached and gone ones detached, focus and order kept this
+//! device's own.
+
+use super::super::super::layout::{Axis, Node, PaneId, TabId};
+use super::super::super::machines::{MachineId, Place};
+use super::super::super::pane::Status;
+use super::super::super::structure::{SNode, STab};
+use super::super::Workspace;
+use super::super::effect::Effect;
+use super::super::tabs::{MAX_ATTACHED, MAX_ATTACHED_PER_MACHINE};
+use super::{MAX_ORDER, MAX_TABS, is_provisional};
+use std::collections::{BTreeSet, HashMap};
+use yori_client::{Axis as SAxis, PaneId as SPaneId, TabId as STabId, TerminalId, TerminalState};
+
+impl Workspace {
+    /// Make the window's tabs and panes the structures' again: new panes
+    /// attach, gone ones detach, and focus, the tab shown and the groups'
+    /// order stay this device's own.
+    pub(in super::super) fn rebuild(&mut self) {
+        self.version += 1;
+        let mut shown: Vec<(Place, Vec<STab>)> = Vec::new();
+        // A machine forgotten with tabs open keeps them, as last listed,
+        // until they're closed.
+        for m in self.machines.list.iter().chain(self.forgotten.values()) {
+            for s in &m.sessions {
+                let place = Place::new(m.id.clone(), s.id.clone());
+                shown.push((place.clone(), self.shown_tabs(&place)));
+            }
+        }
+        for p in &self.strip.pending {
+            if !shown.iter().any(|(q, _)| *q == p.place) {
+                shown.push((p.place.clone(), self.shown_tabs(&p.place)));
+            }
+        }
+        shown.retain(|(p, tabs)| !tabs.is_empty() && !self.strip.hidden.contains(p));
+
+        // The groups in this device's order, a new one at the end. A
+        // machine not answered yet keeps its places, so its groups come
+        // back where they were.
+        let machines = &self.machines.list;
+        self.strip
+            .order
+            .retain(|p| shown.iter().any(|(q, _)| q == p) || machines.iter().any(|m| m.id == p.machine && !m.listed));
+        for (p, _) in &shown {
+            if !self.strip.order.contains(p) {
+                self.strip.order.push(p.clone());
+            }
+        }
+        let excess = self.strip.order.len().saturating_sub(MAX_ORDER);
+        self.strip.order.drain(..excess);
+
+        let before: HashMap<TabId, (PaneId, Vec<PaneId>)> =
+            self.layout.tabs().iter().map(|t| (t.id, (t.focus, t.root.panes()))).collect();
+        let mut tabs = Vec::new();
+        let mut seen: BTreeSet<PaneId> = BTreeSet::new();
+        let mut unshown = 0;
+        // Viewer tabs: in their session's group, after its tabs; the
+        // rest at the strip's end, by machine ("files · build").
+        let viewer_tab = |tab: TabId, pane: PaneId| super::super::super::layout::Tab {
+            id: tab,
+            root: Node::Pane(pane),
+            focus: pane,
+        };
+        let grouped: BTreeSet<Place> = shown.iter().map(|(p, _)| p.clone()).collect();
+        for place in self.strip.order.clone() {
+            let Some((_, stabs)) = shown.iter().find(|(p, _)| *p == place) else { continue };
+            let viewers_here: Vec<(TabId, PaneId)> = self
+                .viewer_tabs
+                .iter()
+                .filter(|(_, p)| self.viewers.get(p).is_some_and(|v| v.place.as_ref() == Some(&place)))
+                .copied()
+                .collect();
+            for stab in stabs {
+                if tabs.len() >= MAX_TABS {
+                    unshown += 1;
+                    continue;
+                }
+                let id = self.app_tab(&place, stab.id);
+                let root = self.app_node(&place, &stab.root, &mut seen);
+                let panes = root.panes();
+                let wanted = self
+                    .strip
+                    .focus
+                    .get(&(place.clone(), stab.id))
+                    .and_then(|f| self.strip.pane_ids.get(&(place.clone(), *f)));
+                let focus = match before.get(&id) {
+                    Some((f, _)) if panes.contains(f) => *f,
+                    Some((f, old)) => nearest(old, *f, &panes),
+                    None => wanted.copied().filter(|f| panes.contains(f)).unwrap_or(panes[0]),
+                };
+                tabs.push(super::super::super::layout::Tab { id, root, focus });
+            }
+            for (tab, pane) in viewers_here {
+                tabs.push(viewer_tab(tab, pane));
+            }
+        }
+        // The rest, by machine in the sidebar's order, each in the order opened.
+        let loose: Vec<(TabId, PaneId, MachineId)> = self
+            .viewer_tabs
+            .iter()
+            .filter_map(|(t, p)| {
+                let v = self.viewers.get(p)?;
+                let in_group = v.place.as_ref().is_some_and(|pl| grouped.contains(pl));
+                (!in_group).then(|| (*t, *p, v.machine.clone()))
+            })
+            .collect();
+        let order: Vec<MachineId> = self.machines.list.iter().map(|m| m.id.clone()).collect();
+        let rank = |m: &MachineId| order.iter().position(|o| o == m).unwrap_or(usize::MAX);
+        let mut loose = loose;
+        loose.sort_by_key(|(_, _, m)| rank(m));
+        for (tab, pane, _) in loose {
+            tabs.push(viewer_tab(tab, pane));
+        }
+        self.strip.unshown = unshown;
+        self.place_view_tabs(&mut tabs);
+        // The window's own tabs at the strip's end: the Agents view, then
+        // settings.
+        if let (Some(pane), Some(tab)) = (self.agents_view.pane, self.agents_view.tab) {
+            tabs.push(super::super::super::layout::Tab { id: tab, root: Node::Pane(pane), focus: pane });
+        }
+        if let (Some(pane), Some(tab)) = (self.settings_tab, self.strip.settings) {
+            tabs.push(super::super::super::layout::Tab { id: tab, root: Node::Pane(pane), focus: pane });
+        }
+
+        // Panes no structure has any more: detached, and a session no
+        // pane shows is left.
+        let gone: Vec<PaneId> = self.panes.keys().copied().filter(|p| !seen.contains(p)).collect();
+        let mut left: BTreeSet<Place> = BTreeSet::new();
+        for id in gone {
+            if let Some(p) = self.panes.remove(&id) {
+                if p.attach_sent {
+                    self.effects.push(Effect::Detach { pane: id });
+                }
+                if let Some((place, sp)) = self.strip.pane_keys.remove(&id) {
+                    self.strip.pane_ids.remove(&(place.clone(), sp));
+                    left.insert(place);
+                }
+            }
+        }
+        // A title-read agent no pane shows any more needs you no more.
+        if !self.bell_asks.is_empty() {
+            self.settle_bell_asks(None);
+        }
+        for place in left {
+            let shows = self
+                .strip
+                .pane_keys
+                .iter()
+                .any(|(id, (p, _))| *p == place && self.panes.get(id).is_some_and(|p| p.attach_sent));
+            let answers = self.machines.get(&place.machine).is_some_and(|m| m.listed && m.reach.answers());
+            if !shows && answers && !is_provisional(&place) {
+                self.effects.push(Effect::Leave { machine: place.machine.clone(), session: place.session.clone() });
+            }
+        }
+        let present: BTreeSet<TabId> = tabs.iter().map(|t| t.id).collect();
+        self.strip.tab_keys.retain(|id, _| present.contains(id));
+        let keys = &self.strip.tab_keys;
+        self.strip.tab_ids.retain(|_, id| keys.contains_key(id));
+
+        let wanted = self.strip.selected.clone().and_then(|(p, t)| self.strip.tab_ids.get(&(p, t)).copied());
+        let active = wanted.or(self.layout.active().map(|t| t.id));
+        if wanted.is_some() || self.machines.local().listed {
+            self.strip.selected = None;
+        }
+        let places: HashMap<TabId, Place> = self.strip.tab_keys.iter().map(|(t, (p, _))| (*t, p.clone())).collect();
+        self.layout.replace(tabs, active, |a, b| places.get(&a).is_some_and(|p| places.get(&b) == Some(p)));
+        let waiting = std::mem::take(&mut self.strip.window_selected);
+        for (window, place, tab) in waiting {
+            match self.strip.tab_ids.get(&(place.clone(), tab)) {
+                Some(id) => self.layout.select(window, *id),
+                None => self.strip.window_selected.push((window, place, tab)),
+            }
+        }
+        if self.restored {
+            self.close_empty_windows();
+        }
+        self.settle_terminal_windows();
+        self.relayout();
+        self.refresh_jump();
+        // Machines with tabs are kept connected, cached ones too, even past
+        // the 32 clients.
+        let tabbed: BTreeSet<MachineId> = self.strip.tab_keys.values().map(|(p, _)| p.machine.clone()).collect();
+        if tabbed != self.tabbed {
+            self.tabbed = tabbed;
+            self.keep_machines();
+        }
+        self.drop_forgotten();
+    }
+
+    /// The app's id for `place`'s tab `tab`, made the first time.
+    fn app_tab(&mut self, place: &Place, tab: STabId) -> TabId {
+        let key = (place.clone(), tab);
+        if let Some(id) = self.strip.tab_ids.get(&key) {
+            return *id;
+        }
+        // From elsewhere, `Layout::replace` places it, unless it was
+        // made here or kept in a window.
+        let id = self.layout.unplaced_tab_id();
+        if let Some(window) = self.strip.windows.remove(&key) {
+            self.layout.place(id, window);
+        }
+        self.strip.tab_ids.insert(key, id);
+        self.strip.tab_keys.insert(id, (place.clone(), tab));
+        id
+    }
+
+    /// The window's tree for `node` of `place`, making each new pane.
+    fn app_node(&mut self, place: &Place, node: &SNode, seen: &mut BTreeSet<PaneId>) -> Node {
+        match node {
+            SNode::Pane { id, terminal } => {
+                let app = self.app_pane(place, *id, terminal.as_ref());
+                seen.insert(app);
+                Node::Pane(app)
+            }
+            SNode::Split { axis, ratio, first, second, .. } => Node::Split {
+                axis: if *axis == SAxis::Down { Axis::Down } else { Axis::Right },
+                ratio: ratio.share().clamp(0.05, 0.95),
+                first: Box::new(self.app_node(place, first, seen)),
+                second: Box::new(self.app_node(place, second, seen)),
+            },
+        }
+    }
+
+    /// The app's pane for `place`'s pane `pane` showing `terminal`: made
+    /// the first time, and attached once its machine answers.
+    fn app_pane(&mut self, place: &Place, pane: SPaneId, terminal: Option<&TerminalId>) -> PaneId {
+        let key = (place.clone(), pane);
+        let existing = self.strip.pane_ids.get(&key).copied();
+        let id = match existing {
+            // Showing another terminal now (a `Show` from elsewhere): a fresh pane.
+            Some(id)
+                if self
+                    .panes
+                    .get(&id)
+                    .is_some_and(|p| p.terminal.is_some() && terminal.is_some() && p.terminal.as_ref() != terminal) =>
+            {
+                if self.panes.remove(&id).is_some_and(|p| p.attach_sent) {
+                    self.effects.push(Effect::Detach { pane: id });
+                }
+                id
+            }
+            Some(id) => id,
+            None => {
+                let id = self.layout.new_pane_id();
+                self.strip.pane_ids.insert(key.clone(), id);
+                self.strip.pane_keys.insert(id, key);
+                id
+            }
+        };
+        if !self.panes.contains_key(&id) {
+            let mut p = self.new_pane_on(id, place.machine.clone());
+            p.machine_note = self.machine_note(&place.machine);
+            p.session = (!is_provisional(place)).then(|| place.session.clone());
+            p.terminal = terminal.cloned();
+            // Its machine was forgotten: it never attaches.
+            if let Some(why) = self.removed(&place.machine) {
+                p.status = Status::Detached(Some(why));
+            }
+            self.panes.insert(id, p);
+            self.on_sessions_names(id, place);
+        }
+        self.attach_if_ready(id, place);
+        id
+    }
+
+    /// Attach `pane` if it has a terminal, isn't attached yet, and its
+    /// machine answers; else say what it waits for.
+    pub(in super::super) fn attach_if_ready(&mut self, pane: PaneId, place: &Place) {
+        let Some(m) = self.machines.get(&place.machine) else { return };
+        let note = self.waiting_note(&place.machine);
+        let listed = self
+            .panes
+            .get(&pane)
+            .and_then(|p| p.terminal.as_ref())
+            .and_then(|t| m.sessions.iter().flat_map(|s| &s.terminals).find(|x| &x.id == t).map(|x| x.state));
+        let attached_here = self.panes.values().filter(|p| p.attach_sent).count();
+        let attached_there = self
+            .strip
+            .pane_keys
+            .iter()
+            .filter(|(id, (p, _))| p.machine == place.machine && self.panes.get(id).is_some_and(|p| p.attach_sent))
+            .count();
+        let Some(p) = self.panes.get_mut(&pane) else { return };
+        if p.attach_sent || p.terminal.is_none() {
+            return;
+        }
+        if let Some(note) = note {
+            p.status = Status::Waiting(note);
+            return;
+        }
+        match listed {
+            // Gone from its machine's list (its holder died): the daemon
+            // takes the pane out of its tab.
+            None | Some(TerminalState::Lost) => p.status = Status::EndedWhileClosed,
+            Some(_) if attached_there >= MAX_ATTACHED_PER_MACHINE || attached_here >= MAX_ATTACHED => {
+                p.status = Status::Failed(format!(
+                    "close some panes first: at most {MAX_ATTACHED_PER_MACHINE} terminals are attached from one machine, {MAX_ATTACHED} in all"
+                ));
+            }
+            Some(_) => {
+                p.status = Status::Attaching;
+                p.attach_sent = true;
+                let (terminal, session, size) = (p.terminal.clone(), p.session.clone(), p.cells);
+                if let Some(terminal) = terminal {
+                    let machine = place.machine.clone();
+                    self.effects.push(Effect::Attach { machine, pane, terminal, session, size });
+                }
+            }
+        }
+    }
+
+    fn on_sessions_names(&mut self, pane: PaneId, place: &Place) {
+        let Some(m) = self.machines.get(&place.machine) else { return };
+        if let Some(p) = self.panes.get_mut(&pane)
+            && let Some(t) = m.sessions.iter().flat_map(|s| &s.terminals).find(|t| Some(&t.id) == p.terminal.as_ref())
+        {
+            p.name = Some(t.name.clone());
+            p.command = Some(t.command.clone()).filter(|c| !c.is_empty());
+            p.title = t.title.clone();
+            p.folder = t.folder.as_ref().map(|f| f.display().to_string());
+        }
+    }
+}
+
+/// The pane to focus once `gone` has left its tab: the one before it in
+/// tree order, else the one after, else the first.
+pub(super) fn nearest(old: &[PaneId], gone: PaneId, now: &[PaneId]) -> PaneId {
+    let Some(i) = old.iter().position(|p| *p == gone) else { return now[0] };
+    old[..i].iter().rev().chain(old[i + 1..].iter()).find(|p| now.contains(p)).copied().unwrap_or(now[0])
+}

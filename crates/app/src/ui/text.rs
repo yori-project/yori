@@ -1,0 +1,346 @@
+//! Fonts and text: shaped with harfrust, rasterised with swash, installed
+//! fonts found with fontdb.
+//!
+//! The app bundles its fonts (D32): JetBrains Mono (regular,
+//! bold, italic, bold italic) for terminals and IBM Plex Sans (400, 500,
+//! 600) for the UI. Another installed monospace font
+//! can be chosen for terminals (`terminal_font`). A character the
+//! terminal's font lacks comes from the installed fonts: the first that
+//! has it, colour emoji fonts first for emoji, then CJK and symbol fonts,
+//! then every other (each looked at once, its answer kept). UI text (the
+//! sidebar, the strip, menus, hints) falls back the same way, character
+//! by character: a symbol IBM Plex Sans lacks (`⌘`, `✳`) is drawn from
+//! the first installed font that has it. Ligatures are off: each cell is
+//! one character, as the program meant.
+
+use crate::model::ui_font::UiFont;
+pub use emoji::is_emoji;
+pub use fallback::LOOKUPS;
+pub use glyphs::{Mask, RunGlyph, Shaped, TextGlyph};
+pub use index::Index;
+pub use mono::MonoFaces;
+use mono::{query_mono, read_now};
+use reader::Reader;
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+/// One loaded font, by number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct FontId(pub u16);
+
+/// Which face a run of UI text is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Face {
+    /// The UI's regular weight (400).
+    Ui,
+    /// The UI's medium weight (500).
+    UiMedium,
+    /// The UI's semibold weight (600).
+    UiSemibold,
+    /// The terminal's regular face.
+    Mono,
+}
+
+mod bundled;
+mod emoji;
+mod fallback;
+mod glyphs;
+mod index;
+mod mono;
+mod reader;
+mod shape;
+
+/// The family the bundled terminal font has.
+pub const BUNDLED_MONO: &str = "JetBrains Mono";
+
+type Blob = Arc<dyn AsRef<[u8]> + Send + Sync>;
+
+struct Loaded {
+    data: Blob,
+    index: u32,
+    offset: u32,
+    key: swash::CacheKey,
+    shaper: harfrust::Font,
+    upem: f32,
+    ascent: f32,
+    descent: f32,
+    /// Its capitals' height, in font units (0 if it doesn't say).
+    cap_height: f32,
+    underline_offset: f32,
+    stroke: f32,
+    strikeout_offset: f32,
+    family: String,
+    /// It has colour glyphs (emoji).
+    colour: bool,
+}
+
+impl Loaded {
+    fn new(data: Blob, index: u32, family: String) -> Option<Loaded> {
+        let font = swash::FontRef::from_index((*data).as_ref(), index as usize)?;
+        let (offset, key) = (font.offset, font.key);
+        let metrics = font.metrics(&[]);
+        let colour = font.color_palettes().count() > 0
+            || font.table(swash::tag_from_bytes(b"CBDT")).is_some()
+            || font.table(swash::tag_from_bytes(b"sbix")).is_some();
+        let shaper = harfrust::Font::new(data.clone(), index)?;
+        Some(Loaded {
+            data,
+            index,
+            offset,
+            key,
+            shaper,
+            upem: metrics.units_per_em.max(1) as f32,
+            ascent: metrics.ascent,
+            descent: metrics.descent,
+            cap_height: metrics.cap_height,
+            underline_offset: metrics.underline_offset,
+            stroke: metrics.stroke_size,
+            strikeout_offset: metrics.strikeout_offset,
+            family,
+            colour,
+        })
+    }
+
+    fn font(&self) -> swash::FontRef<'_> {
+        swash::FontRef { data: (*self.data).as_ref(), offset: self.offset, key: self.key }
+    }
+
+    fn has(&self, c: char) -> bool {
+        self.font().charmap().map(c) != 0
+    }
+}
+
+/// Where lines go in a face, in pixels at a size: from the baseline, down positive.
+#[derive(Debug, Clone, Copy)]
+pub struct Lines {
+    /// The underline's top.
+    pub underline: f32,
+    /// The strikethrough's top.
+    pub strikeout: f32,
+    /// How thick they are.
+    pub thickness: f32,
+}
+
+/// The faces the app draws with, and those found for fallback.
+pub struct Fonts {
+    fonts: Vec<Loaded>,
+    ui: [FontId; 3],
+    uis: [[FontId; 3]; UiFont::ALL.len()],
+    /// Regular, bold, italic, bold italic.
+    mono: [FontId; 4],
+    /// Every terminal font loaded so far, by family: switching back to one
+    /// reuses its faces (and the atlas's glyphs for them).
+    monos: HashMap<String, [FontId; 4]>,
+    db: Option<fontdb::Database>,
+    /// The installed faces' coverage, worked out on a thread of its own
+    /// once a character first needs a fallback.
+    index: Option<Arc<Index>>,
+    wake: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// New characters still to be looked up this frame.
+    lookups: usize,
+    deferred: u64,
+    loaded: HashMap<fontdb::ID, Option<FontId>>,
+    /// Installed font files read so far (`None`: unreadable), shared by a
+    /// collection's faces.
+    files: HashMap<PathBuf, Option<Blob>>,
+    /// Font files being read on the reader's thread.
+    reading: HashSet<PathBuf>,
+    reader: Option<Reader>,
+    /// What each character is drawn in, by the face it was asked for in
+    /// (bounded: [`FALLBACKS_KEPT`]).
+    fallback: HashMap<(char, bool, FontId), Option<FontId>>,
+    shaped: HashMap<(FontId, u32, String), Arc<Shaped>>,
+    plans: Vec<(FontId, Option<harfrust::Script>, harfrust::ShapePlan)>,
+    features: Vec<harfrust::Feature>,
+    scaler: swash::scale::ScaleContext,
+    /// Each fallback symbol glyph's ink height, per unit of size.
+    inks: HashMap<(FontId, u16), f32>,
+    /// Characters no installed font has (at most [`UNCOVERED_KEPT`]).
+    pub uncovered: BTreeSet<char>,
+}
+
+impl Fonts {
+    /// The bundled faces, with `mono` for terminals if it names another
+    /// installed family (the setting), and the installed fonts for
+    /// fallback.
+    pub fn load(mono: &str) -> Result<Fonts, String> {
+        let mut db = fontdb::Database::new();
+        db.load_system_fonts();
+        Fonts::with(mono, Some(db))
+    }
+
+    /// The bundled faces only, with no fallback (for tests).
+    pub fn bundled() -> Fonts {
+        Fonts::with(BUNDLED_MONO, None).expect("the bundled fonts load")
+    }
+
+    fn with(mono: &str, db: Option<fontdb::Database>) -> Result<Fonts, String> {
+        let mut fonts = Vec::new();
+        let mut files = HashMap::new();
+        let mut add = |data: Blob, index: u32, family: &str| -> Result<FontId, String> {
+            let loaded = Loaded::new(data, index, family.to_string())
+                .ok_or_else(|| format!("couldn't read the font {family}"))?;
+            fonts.push(loaded);
+            Ok(FontId(fonts.len() as u16 - 1))
+        };
+        let mut uis = [[FontId(0); 3]; UiFont::ALL.len()];
+        for (slots, font) in uis.iter_mut().zip(UiFont::ALL) {
+            for (slot, data) in slots.iter_mut().zip(bundled::ui(font)) {
+                *slot = add(Arc::new(data), 0, font.name())?;
+            }
+        }
+        let ui = uis[0];
+        let mut mono_ids = [FontId(0); 4];
+        let chosen = (mono != BUNDLED_MONO).then_some(db.as_ref()).flatten().and_then(|db| query_mono(db, mono));
+        match chosen {
+            Some(ids) => {
+                // Read here, before the first frame: the window has nothing to draw without it.
+                let db = db.as_ref().expect("chosen from the database");
+                for (slot, id) in mono_ids.iter_mut().zip(ids) {
+                    let data = read_now(db, id, &mut files).ok_or_else(|| format!("couldn't read the font {mono}"))?;
+                    *slot = add(data.0, data.1, mono)?;
+                }
+            }
+            None => {
+                for (slot, data) in mono_ids.iter_mut().zip(bundled::MONO) {
+                    *slot = add(Arc::new(data), 0, BUNDLED_MONO)?;
+                }
+            }
+        }
+        let features = ["-liga", "-calt", "-dlig", "-clig"].iter().filter_map(|f| f.parse().ok()).collect();
+        let family = fonts[usize::from(mono_ids[0].0)].family.clone();
+        Ok(Fonts {
+            fonts,
+            ui,
+            uis,
+            mono: mono_ids,
+            monos: HashMap::from([(family, mono_ids)]),
+            db,
+            index: None,
+            wake: None,
+            lookups: LOOKUPS,
+            deferred: 0,
+            loaded: HashMap::new(),
+            files,
+            reading: HashSet::new(),
+            reader: None,
+            fallback: HashMap::new(),
+            shaped: HashMap::new(),
+            plans: Vec::new(),
+            features,
+            scaler: swash::scale::ScaleContext::new(),
+            inks: HashMap::new(),
+            uncovered: BTreeSet::new(),
+        })
+    }
+
+    /// The font a UI face is drawn in.
+    pub fn face(&self, face: Face) -> FontId {
+        match face {
+            Face::Ui => self.ui[0],
+            Face::UiMedium => self.ui[1],
+            Face::UiSemibold => self.ui[2],
+            Face::Mono => self.mono[0],
+        }
+    }
+
+    /// The terminal font for a style.
+    pub fn mono(&self, bold: bool, italic: bool) -> FontId {
+        self.mono[usize::from(bold) + 2 * usize::from(italic)]
+    }
+
+    /// Whether `font` is one of the terminal font's own faces.
+    pub fn is_mono(&self, font: FontId) -> bool {
+        self.mono.contains(&font)
+    }
+
+    /// The family `font` is in.
+    pub fn family_of(&self, font: FontId) -> &str {
+        self.fonts.get(usize::from(font.0)).map(|f| f.family.as_str()).unwrap_or("")
+    }
+
+    /// The family `face` is in.
+    pub fn family(&self, face: Face) -> &str {
+        self.family_of(self.face(face))
+    }
+
+    /// Whether `font` draws in colour (emoji).
+    pub fn is_colour(&self, font: FontId) -> bool {
+        self.fonts.get(usize::from(font.0)).is_some_and(|f| f.colour)
+    }
+
+    /// The families loaded for fallback so far.
+    pub fn fallbacks(&self) -> Vec<String> {
+        let own: BTreeSet<FontId> = self.uis.iter().flatten().chain(self.monos.values().flatten()).copied().collect();
+        let mut out: Vec<String> = (0..self.fonts.len() as u16)
+            .map(FontId)
+            .filter(|f| !own.contains(f))
+            .map(|f| self.family_of(f).to_string())
+            .collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    fn loaded(&self, font: FontId) -> &Loaded {
+        &self.fonts[usize::from(font.0)]
+    }
+
+    /// The ascent and descent of `face` at `size`, both positive.
+    pub fn metrics(&self, face: Face, size: f32) -> (f32, f32) {
+        self.font_metrics(self.face(face), size)
+    }
+
+    /// The ascent and descent of `font` at `size`, both positive.
+    pub fn font_metrics(&self, font: FontId, size: f32) -> (f32, f32) {
+        let f = self.loaded(font);
+        (f.ascent * size / f.upem, f.descent.abs() * size / f.upem)
+    }
+
+    /// Where the underline and strikethrough go in `font` at `size`.
+    pub fn lines(&self, font: FontId, size: f32) -> Lines {
+        let f = self.loaded(font);
+        let k = size / f.upem;
+        let thickness = (f.stroke * k).round().max(1.0);
+        let underline = (-f.underline_offset * k).round().max(1.0);
+        let strikeout =
+            if f.strikeout_offset > 0.0 { -(f.strikeout_offset * k).round() } else { -(size * 0.3).round() };
+        Lines { underline, strikeout, thickness }
+    }
+
+    /// A new frame: its budget of new characters to look up, and the font
+    /// files read since the last.
+    pub fn begin_frame(&mut self) {
+        self.lookups = LOOKUPS;
+        if let Some(reader) = &self.reader {
+            while let Ok((path, data)) = reader.results.try_recv() {
+                self.reading.remove(&path);
+                self.files.insert(path, data.map(|d| Arc::new(d) as Blob));
+            }
+        }
+    }
+
+    /// Characters drawn with the box for now (to be looked up again on a
+    /// later frame), since the app started.
+    pub fn deferred(&self) -> u64 {
+        self.deferred
+    }
+
+    /// Whether the installed fonts' coverage is still being worked out
+    /// (a character not found yet may still be), or a font file found for
+    /// one is still being read; the window is woken when either moves on.
+    pub fn indexing(&self) -> bool {
+        !self.reading.is_empty()
+            || self.index.as_ref().is_some_and(|i| !i.done.load(std::sync::atomic::Ordering::SeqCst))
+    }
+
+    /// Wake the window when more of the installed fonts' coverage is
+    /// known, so rows drawn with boxes for now are drawn again.
+    pub fn set_wake(&mut self, wake: impl Fn() + Send + Sync + 'static) {
+        self.wake = Some(Arc::new(wake));
+    }
+}
+
+#[cfg(test)]
+mod tests;

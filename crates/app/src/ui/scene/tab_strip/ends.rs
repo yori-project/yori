@@ -1,0 +1,67 @@
+//! The strip's ends: each fades while there's more beyond it, and after
+//! the tabs come `+`, the empty end that moves the window, and Jump
+//! anywhere's box.
+
+use super::{JumpBox, Laid, TabStrip};
+use crate::model::commands::Command;
+use crate::model::layout::Rect;
+use crate::model::strip;
+use crate::ui::chrome;
+use crate::ui::scene::size;
+use crate::ui::scene::target::Target;
+
+impl TabStrip<'_, '_> {
+    /// Each end fades when there's more beyond it.
+    pub(super) fn draw_fades(&mut self, laid: &Laid) {
+        const STEPS: usize = 8;
+        let (placed, view) = (&laid.placed, laid.view);
+        let most = (placed.content - laid.room).max(0.0);
+        for (more, from_left) in [(placed.scroll > 0.5, true), (placed.scroll < most - 0.5, false)] {
+            if !more {
+                continue;
+            }
+            let step = strip::FADE / STEPS as f32;
+            for k in 0..STEPS {
+                let alpha = 1.0 - k as f32 / STEPS as f32;
+                let x = if from_left { view.x + k as f32 * step } else { view.right() - (k + 1) as f32 * step };
+                self.s.rect(
+                    Rect::new(x, self.strip.y, step, size::TAB_STRIP),
+                    self.look.theme.ui.window.with_alpha(alpha),
+                    0.0,
+                );
+            }
+        }
+    }
+
+    /// `+` after the tabs, the strip's card under them (`card_under`), the
+    /// empty end that moves the window, and Jump anywhere's box.
+    pub(super) fn draw_end(&mut self, laid: &Laid, card_under: usize, jump: &JumpBox) {
+        let look = self.look;
+        let ui = &look.theme.ui;
+        let after =
+            (self.strip.x + laid.placed.content - laid.placed.scroll + strip::GAP).min(laid.view.right() + strip::GAP);
+        let plus = Rect::new(after, self.ty, 26.0, 26.0);
+        if look.hover == Some(Target::NewTab) {
+            self.s.rect(plus, ui.selected, chrome::strip_radius(look.theme));
+        }
+        let (cx, cy) = (plus.x + 13.0, plus.y + 13.0);
+        self.s.line((cx - 4.5, cy), (cx + 4.5, cy), 1.3, ui.label);
+        self.s.line((cx, cy - 4.5), (cx, cy + 4.5), 1.3, ui.label);
+        self.s.new_tab = Some(plus);
+        chrome::strip_card(self.s, look, card_under, self.band, plus.right());
+        let key = self.w.keymap.label(Command::NewTabMenu).unwrap_or_default();
+        self.s.hit_area(plus, Target::NewTab, format!("New tab {key}"));
+        // The strip's empty end, past `+` to the window's edge and up to its
+        // top, moves the window, but for Jump
+        // anywhere's box, drawn over it at the strip's right end.
+        let end = Rect::new(plus.right(), 0.0, (self.w.win().window.0 - plus.right()).max(0.0), self.strip.bottom());
+        self.s.hit_area(end, Target::MoveWindow, "");
+        let at = chrome::jump_place(look.theme, self.band, self.ty, jump.width);
+        crate::ui::jump::button(
+            self.s,
+            look,
+            self.fonts,
+            crate::ui::jump::Button { at, key: &jump.label, compact: jump.width < jump.full },
+        );
+    }
+}

@@ -1,0 +1,175 @@
+use super::atlas::{GlyphKey, Placed, Slot};
+use super::instances::device_box;
+use super::*;
+use crate::model::layout::Rect;
+use crate::ui::text::FontId;
+use std::time::Duration;
+
+/// A 13-pixel atlas: nine 3 × 3 glyphs, three shelves of three.
+const SIDE: u32 = 13;
+
+/// One frame of `glyphs` (each 3 × 3, glyph id `n` of font 0), built
+/// as `draw` builds one: where each was drawn, `None` if it wasn't.
+fn frame(packer: &mut Packer, glyphs: &[u16]) -> Vec<Option<(u32, u32)>> {
+    frame_at(packer, glyphs, start())
+}
+
+/// When the tests' time begins: `frame`'s frames are all drawn then.
+fn start() -> Instant {
+    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    *START.get_or_init(Instant::now)
+}
+
+/// [`frame`], drawn at `now`.
+fn frame_at(packer: &mut Packer, glyphs: &[u16], now: Instant) -> Vec<Option<(u32, u32)>> {
+    build_frame(
+        packer,
+        |p| p,
+        now,
+        |p| {
+            glyphs
+                .iter()
+                .map(|&g| {
+                    let key = GlyphKey::Glyph(FontId(0), g, 52);
+                    if let Some(known) = p.lookup(key) {
+                        return known.map(|placed| (placed.u, placed.v));
+                    }
+                    let (u, v) = p.reserve(key, 3, 3)?;
+                    p.set(key, Slot::Placed(Placed { left: 0, top: 0, w: 3, h: 3, u, v, colour: false }));
+                    Some((u, v))
+                })
+                .collect()
+        },
+    )
+}
+
+#[test]
+fn a_marks_box_is_whole_device_pixels_its_size_the_same_wherever_it_is() {
+    // 12, 14 and 16 px at each scale the window may have.
+    for (scale, sizes) in [(1.0, [12, 14, 16]), (1.25, [15, 18, 20]), (1.5, [18, 21, 24]), (2.0, [24, 28, 32])] {
+        for (logical, device) in [12.0, 14.0, 16.0].into_iter().zip(sizes) {
+            for x in [0.0, 10.3, 271.5, 1000.75] {
+                let (dx, dy, w, h) = device_box(Rect::new(x, 7.0, logical, logical), scale, (0.0, 0.0));
+                assert_eq!((w, h), (device, device), "{logical} px at {scale}× at x {x}");
+                assert_eq!((dx.fract(), dy.fract()), (0.0, 0.0));
+            }
+        }
+    }
+    // Shifted by the offset (one pane drawn alone), then scaled.
+    assert_eq!(device_box(Rect::new(110.0, 20.0, 14.0, 14.0), 1.25, (100.0, 10.0)), (13.0, 13.0, 18, 18));
+    assert_eq!(device_box(Rect::new(0.0, 0.0, 0.0, 14.0), 2.0, (0.0, 0.0)).2, 0);
+}
+
+#[test]
+fn a_full_atlas_starts_again_and_the_frame_is_built_again() {
+    let mut p = Packer::new(SIDE);
+    let first: Vec<u16> = (0..9).collect();
+    assert!(frame(&mut p, &first).iter().all(Option::is_some));
+    assert_eq!(p.cleared, 0, "nine fit");
+    // Nine new ones: the atlas starts again and all of the frame's fit.
+    let second: Vec<u16> = (9..18).collect();
+    assert!(frame(&mut p, &second).iter().all(Option::is_some));
+    assert_eq!((p.cleared, p.dropped), (1, 0));
+}
+
+#[test]
+fn a_glyph_a_too_big_frame_dropped_is_drawn_once_a_frame_needs_fewer() {
+    let mut p = Packer::new(SIDE);
+    // Twelve at once: more than the atlas holds, so three are dropped.
+    let many: Vec<u16> = (0..12).collect();
+    let drawn = frame(&mut p, &many);
+    let dropped: Vec<u16> = many.iter().zip(&drawn).filter(|(_, d)| d.is_none()).map(|(g, _)| *g).collect();
+    assert_eq!(dropped.len(), 3, "{drawn:?}");
+    assert_eq!(p.dropped, 3);
+
+    // The same frame again, however often: no rebuild for it.
+    let cleared = p.cleared;
+    for _ in 0..5 {
+        assert_eq!(frame(&mut p, &many), drawn);
+    }
+    assert_eq!(p.cleared, cleared, "a frame like the last doesn't start the atlas again");
+
+    // The screen cleared and a dropped character typed: it's drawn.
+    let typed = [dropped[0]];
+    assert!(frame(&mut p, &typed)[0].is_some(), "a dropped glyph is drawn on a frame needing fewer");
+    assert_eq!(p.cleared, cleared + 1, "one fresh start");
+    for _ in 0..5 {
+        assert!(frame(&mut p, &typed)[0].is_some());
+    }
+    assert_eq!(p.cleared, cleared + 1, "and only one");
+}
+
+#[test]
+fn retries_for_dropped_glyphs_stay_bounded() {
+    let mut p = Packer::new(SIDE);
+    frame(&mut p, &(0..12).collect::<Vec<u16>>());
+    let cleared = p.cleared;
+    // Each frame needs one glyph fewer, still more than fit: one retry
+    // each, and a frame needing as many as the last never retries.
+    for n in [11, 10] {
+        let fewer: Vec<u16> = (0..n).collect();
+        let before = p.cleared;
+        for _ in 0..3 {
+            assert_eq!(frame(&mut p, &fewer).iter().filter(|d| d.is_some()).count(), 9);
+        }
+        assert_eq!(p.cleared - before, 1, "{n} glyphs");
+    }
+    assert_eq!(p.cleared - cleared, 2);
+}
+
+#[test]
+fn frames_taking_turns_with_a_too_big_one_start_the_atlas_again_only_once() {
+    // A too-big frame and a small one wanting a glyph it dropped, in
+    // turns: the small one's fresh start would make the big one fill the
+    // atlas and drop it again, every time.
+    for small in [vec![6], (0..11).collect::<Vec<u16>>()] {
+        let mut p = Packer::new(SIDE);
+        let big: Vec<u16> = (0..12).collect();
+        frame(&mut p, &big);
+        let cleared = p.cleared;
+        let mut retries = 0;
+        for _ in 0..10 {
+            frame(&mut p, &big);
+            let before = p.cleared;
+            frame(&mut p, &small);
+            retries += p.cleared - before;
+        }
+        assert_eq!(retries, 1, "small frame of {}: one fresh start, not one a turn", small.len());
+        assert!(p.cleared - cleared <= 2, "{} starts in 20 frames", p.cleared - cleared);
+
+        // A real change (another small set wanting what was dropped) still gets its own.
+        let changed: Vec<u16> = (6..9).collect();
+        let before = p.cleared;
+        assert!(frame(&mut p, &changed).iter().all(Option::is_some), "small frame of {}", small.len());
+        assert_eq!(p.cleared - before, 1);
+    }
+}
+
+#[test]
+fn a_set_that_had_its_fresh_start_may_have_another_after_a_second() {
+    let mut p = Packer::new(SIDE);
+    let (big, small) = ((0..12).collect::<Vec<u16>>(), vec![6]);
+    let t0 = start();
+    frame_at(&mut p, &big, t0);
+    // Its fresh start, then the big frame drops the glyph again.
+    assert!(frame_at(&mut p, &small, t0)[0].is_some());
+    frame_at(&mut p, &big, t0);
+    let retried = |p: &mut Packer, at: Duration| {
+        let before = p.cleared;
+        let drawn = frame_at(p, &small, t0 + at)[0].is_some();
+        assert_eq!(drawn, p.cleared != before, "drawn exactly when started again");
+        drawn
+    };
+    assert!(!retried(&mut p, Duration::from_millis(999)), "not within the second");
+    assert!(retried(&mut p, Duration::from_secs(1)), "once the second has passed");
+    frame_at(&mut p, &big, t0 + Duration::from_secs(1));
+    assert!(!retried(&mut p, Duration::from_millis(1500)), "then not for another second");
+    assert!(retried(&mut p, Duration::from_millis(2000)));
+    // At most one a second, however many frames take turns meanwhile.
+    let mut starts = 0;
+    for ms in (2001..3000).step_by(10) {
+        frame_at(&mut p, &big, t0 + Duration::from_millis(ms));
+        starts += u64::from(retried(&mut p, Duration::from_millis(ms + 5)));
+    }
+    assert_eq!(starts, 0);
+}

@@ -1,0 +1,155 @@
+//! The tabs that show something other than terminals, as `state` says
+//! them: the session history, the changes view and the viewer.
+
+use super::super::workspace::Workspace;
+use super::UiFacts;
+use serde_json::{Value, json};
+
+/// The session history tab shown (scenarios.md, "App
+/// people"), else null: its machine and session, each entry exactly as
+/// drawn, newest first (its number, time, day heading, words, people in
+/// their member colours, and its Resume button: the agent's program and
+/// whether it can run now), whether older ones are kept,
+/// whether a read is under way, and what it says instead (why it can't
+/// read or resume, or that nothing is recorded yet).
+pub(super) fn history_json(w: &Workspace, ui: &UiFacts) -> Value {
+    let Some((pane, v)) = w.history_shown() else { return Value::Null };
+    let lines = w.history_lines(pane);
+    let colours = w.history_colours(v, &lines);
+    let colour = |i: usize| ui.members[i.min(super::super::presence::COLOURS - 1)].colour.to_hex();
+    let entries: Vec<Value> = lines
+        .iter()
+        .map(|l| {
+            json!({
+                "number": l.entry.number,
+                "at": l.entry.at,
+                "day": l.day,
+                "time": l.time,
+                "text": l.text,
+                "people": l.people.iter().map(|p| json!({
+                    "name": p.name,
+                    "initials": p.initials,
+                    "colour": colour(super::super::workspace::history_colour(p, &colours)),
+                })).collect::<Vec<_>>(),
+                "resume": l.resume.as_ref().map(|r| json!({"program": r.program(), "can_run": r.can_run()})),
+            })
+        })
+        .collect();
+    json!({
+        "machine": v.machine.as_str(),
+        "machine_name": v.machine_name,
+        "session": v.session.as_str(),
+        "session_name": w.place_name(&v.place).unwrap_or(&v.session_name),
+        "entries": entries,
+        "more": v.more,
+        "loading": v.loading(),
+        "said": v.said(),
+    })
+}
+
+/// The changes view the commands act on (the focused one, else the one
+/// opened last), or null (scenarios.md, "App people").
+pub(super) fn changes_json(w: &Workspace) -> Value {
+    let Some((pane, v)) = w.changes_view() else { return Value::Null };
+    let status = v.read.as_ref().map(|r| &r.status);
+    let rows = v.rows(w.diff_layout);
+    let changes = json!({
+        "pane": pane.to_string(),
+        "machine": v.machine.as_str(),
+        "root": v.root().map(|r| r.display().to_string()),
+        "title": v.title(),
+        "shown": w.layout.active().is_some_and(|t| t.root.contains(pane)),
+        "branch": status.and_then(|s| s.branch.clone()),
+        "upstream": status.and_then(|s| s.upstream.clone()),
+        "ahead": status.filter(|s| s.upstream.is_some()).map(|s| s.ahead),
+        "behind": status.filter(|s| s.upstream.is_some()).map(|s| s.behind),
+        "compare": match v.compare { yori_client::git::Compare::Uncommitted => "uncommitted", yori_client::git::Compare::Branch => "branch", yori_client::git::Compare::WorkingTree(_) => "working-tree" },
+        "base": v.read.as_ref().and_then(|r| r.base.clone()),
+        "layout": w.diff_layout.word(),
+        "files": files_json(v),
+        "selected": v.file().map(|(_, f)| f.path.clone()),
+        "hunk": v.hunk,
+        "rows": rows.len(),
+        "folds": rows.iter().filter(|r| matches!(r, super::super::changes::Row::Fold { .. })).count(),
+        "words": rows.iter().any(|r| match r {
+            super::super::changes::Row::Line(c) => !c.words.is_empty(),
+            super::super::changes::Row::Pair(a, b) => a.iter().chain(b).any(|c| !c.words.is_empty()),
+            _ => false,
+        }),
+        "highlight": super::super::changes::syntax::state::highlight_json(v),
+        "lines": super::super::changes::syntax::state::lines_json(v, &rows),
+        "notes": rows.iter().filter_map(|r| match r { super::super::changes::Row::Note(n) => Some(n.clone()), super::super::changes::Row::Big(n) => Some(format!("{n} changed lines")), _ => None }).collect::<Vec<_>>(),
+        "commit": v.commit_label(),
+        "message": v.message,
+        "editing": v.editing,
+        "reading": v.reading,
+        "busy": v.busy(),
+        "said": v.said.as_ref().map(|s| json!({"ok": s.ok, "text": s.text})),
+        "problem": v.problem,
+        "no_git": v.no_git,
+        "cut": v.read.as_ref().is_some_and(|r| r.cut),
+    });
+    super::super::git_state::extended(changes, v)
+}
+
+/// The files a changes view lists, in order, each with its counts and
+/// whether it is the one shown.
+fn files_json(v: &super::super::changes::View) -> Vec<Value> {
+    v.entries()
+        .into_iter()
+        .map(|(list, i)| {
+            let f = &v.files(list)[i];
+            let (added, removed) = f.counts();
+            json!({
+                "path": f.path,
+                "from": f.from,
+                "change": f.change.word(),
+                "list": super::super::git_state::list_word(list),
+                "staged": list == super::super::changes::List::Staged,
+                "added": added,
+                "removed": removed,
+                "binary": f.binary,
+                "hunks": f.hunks.len(),
+                "selected": v.selected.as_ref() == Some(&(list, f.path.clone())),
+            })
+        })
+        .collect()
+}
+
+/// The viewer tab shown, if the tab shown is one: its file as
+/// asked (`path`, from home) and as read (`file`), its machine, the rows
+/// in view, and what it says of the file. `null` otherwise.
+pub(super) fn viewer(w: &Workspace) -> Value {
+    use super::super::viewer::Shown;
+    let Some((pane, v)) = w.shown_viewer() else { return Value::Null };
+    let doc = match &v.shown {
+        Shown::Doc(d) => Some(d.as_ref()),
+        _ => None,
+    };
+    json!({
+        "pane": pane.to_string(),
+        "machine": v.machine.as_str(),
+        "path": v.path,
+        "file": v.file.as_ref().map(|f| f.display().to_string()),
+        "name": v.name(),
+        "read_only": true,
+        "state": match &v.shown { Shown::Reading => "reading", Shown::Doc(_) => "shown", Shown::Failed(_) => "failed" },
+        "error": match &v.shown { Shown::Failed(why) => Some(why.clone()), _ => None },
+        "reading": v.reading,
+        // How many reads of it have come back (a test waits for the next).
+        "reads": v.reads,
+        "rows": v.rows_in_view(),
+        "top": v.top,
+        "lines": doc.map(|d| d.lines.len()),
+        "size": doc.map(|d| d.size),
+        "highlighted": doc.is_some_and(|d| d.highlighted()),
+        "language": doc.and_then(|d| d.language),
+        "binary": doc.is_some_and(|d| d.binary),
+        "cut": doc.is_some_and(|d| d.cut),
+        "encoding": doc.map(|d| d.encoding.word()),
+        "notes": doc.map(|d| d.notes()).unwrap_or_default(),
+        "stamp": v.stamp.map(|s| s.to_string()),
+        "selection": v.selection_text(),
+        "find": v.find.as_ref().map(|f| json!({"query": f.query, "matches": f.matches.len(), "current": f.current})),
+    })
+}

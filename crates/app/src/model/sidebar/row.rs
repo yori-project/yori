@@ -1,0 +1,118 @@
+//! What one sidebar row is.
+
+use crate::model::machines::MachineId;
+use std::path::PathBuf;
+use yori_client::agents::State;
+use yori_client::{GroupId, PinId, SessionId, TerminalId};
+
+/// What one row is.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Row {
+    /// A section's label: "SHARED WITH YOU", "AGENTS".
+    Section(String),
+    /// A machine.
+    Machine(MachineId),
+    /// "Sessions", under a machine, on its tree guide.
+    SessionsLabel(MachineId),
+    /// A session of a machine, under it, or under the pin whose folder it
+    /// is in.
+    Session {
+        /// Its machine.
+        machine: MachineId,
+        /// The session.
+        session: SessionId,
+        /// The pin it's under, if it is.
+        pin: Option<PinId>,
+    },
+    /// One terminal of a session of several, under the session.
+    Terminal {
+        /// Its machine.
+        machine: MachineId,
+        /// Its session.
+        session: SessionId,
+        /// The terminal.
+        terminal: TerminalId,
+        /// The pin its session is under, if it is.
+        pin: Option<PinId>,
+    },
+    /// "N more" after a machine's first [`MAX_SESSION_ROWS`](crate::model::machines::MAX_SESSION_ROWS) sessions
+    /// (all of them are in Jump anywhere).
+    More {
+        /// The machine.
+        machine: MachineId,
+        /// How many aren't drawn.
+        hidden: usize,
+    },
+    /// A session shared with you, under "Shared with you".
+    Shared {
+        /// Its machine.
+        machine: MachineId,
+        /// The session.
+        session: SessionId,
+    },
+    /// An agent, under "Your Agents".
+    Agent(Box<crate::model::agent_list::Listed>),
+    /// "Needs you", "Finished", "Working", "Idle" or "Exited" in the
+    /// agents section.
+    AgentGroup(State),
+    /// A pin: its folder, and its group if it's in one (drawn under it).
+    Pin {
+        /// Its machine.
+        machine: MachineId,
+        /// The pin.
+        pin: PinId,
+        /// Its folder there.
+        folder: PathBuf,
+        /// Its group, if it's in one.
+        group: Option<GroupId>,
+    },
+    /// A group of pins: its name; its pins under it unless collapsed.
+    Group {
+        /// Its machine.
+        machine: MachineId,
+        /// The group.
+        group: GroupId,
+        /// Its name.
+        name: String,
+        /// Its pins aren't drawn.
+        collapsed: bool,
+    },
+    /// A folder's entry in the tree, `depth` levels under home.
+    Entry {
+        /// Its machine.
+        machine: MachineId,
+        /// Its path from home.
+        path: String,
+        /// Its name.
+        name: String,
+        /// It is a folder (else a file, or something else).
+        folder: bool,
+        /// A folder drawn expanded.
+        expanded: bool,
+        /// How deep under home (0: in home).
+        depth: usize,
+    },
+    /// "N more" after a folder's first [`MAX_ROWS`] rows.
+    EntryMore {
+        /// Its machine.
+        machine: MachineId,
+        /// The folder.
+        folder: String,
+        /// How many aren't drawn.
+        hidden: usize,
+        /// How deep its rows are.
+        depth: usize,
+    },
+    /// What a folder says instead of (or after) its entries: "reading…",
+    /// why it couldn't be listed, "showing 10 000 of more", "empty".
+    EntryNote {
+        /// Its machine.
+        machine: MachineId,
+        /// The folder.
+        folder: String,
+        /// The words.
+        text: String,
+        /// How deep its rows are.
+        depth: usize,
+    },
+}

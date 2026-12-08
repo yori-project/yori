@@ -1,0 +1,98 @@
+//! Agents as `state` says them: the agents section's rows and the Agents view.
+
+use super::super::workspace::Workspace;
+use serde_json::{Value, json};
+
+/// The agents section's rows (`sidebar.agents[]`): each
+/// agent (a catalog program, or one that reports), by its
+/// catalog id (null outside the catalog), where it runs and its state.
+/// The UI adds each drawn row's `rect`.
+pub(super) fn agents(w: &Workspace) -> Value {
+    super::super::sidebar::agents(w).iter().map(agent).collect()
+}
+
+/// One agent as `state` says it, in the agents section and the Agents
+/// view alike.
+fn agent(a: &super::super::agent_list::Listed) -> Value {
+    let state = w_state(a);
+    json!({
+        "program": a.program,
+        "name": a.name,
+        "title": a.line,
+        "line": a.line,
+        "place": a.place(),
+        "address": a.address,
+        "mark": a.mark.letters,
+        "mark_svg": a.mark.icon.as_ref().map(|s| s.name()),
+        "generic_mark": a.program.is_none(),
+        "machine": a.machine.as_str(),
+        "session": a.session.as_str(),
+        "terminal": a.terminal.as_str(),
+        "state": state,
+        // Its group: "needs you", "finished", "working",
+        // "idle", "exited"; how long it has been in it, in seconds, where
+        // that is known; and what it needs.
+        "group": super::super::sidebar::heading(a.state).to_lowercase(),
+        "held_secs": a.held.map(|h| h.as_secs()),
+        "needs": a.needs.map(|n| format!("{n:?}").to_lowercase()),
+        "reports": a.reports,
+        "mine": a.mine(),
+        "started_by": a.started_by.as_ref().map(|p| json!({"name": p.name, "you": p.is_you})),
+        "driver": a.driver.as_ref().map(|d| json!({"name": d.name, "you": d.is_you})),
+    })
+}
+
+/// The Agents view, null while it isn't open: its
+/// tab, whether it is shown, its choices, what it says when it lists
+/// nothing, and its groups, each with its rows as the agents section's
+/// ([`agent`]) and what the row says besides (`who`, `age`, `button`).
+/// The window adds each row's `rect` and `button_rect` as drawn, and
+/// `dropped` (`"who"`, `"age"`), what a narrow view left out.
+pub(super) fn agents_view(w: &Workspace) -> Value {
+    let Some(tab) = w.agents_view.tab else { return Value::Null };
+    let listing = w.agents_listing();
+    let groups: Vec<Value> = listing
+        .groups
+        .iter()
+        .map(|g| {
+            let (group, machine) = match &g.heading {
+                super::super::agents_view::Heading::State(state) => {
+                    (super::super::sidebar::heading(*state).to_lowercase(), Value::Null)
+                }
+                super::super::agents_view::Heading::Machine(m, _) => ("machine".to_string(), json!(m.as_str())),
+            };
+            let rows: Vec<Value> = g
+                .rows
+                .iter()
+                .map(|r| {
+                    let mut row = agent(&r.agent);
+                    row["who"] = json!(r.who);
+                    row["age"] = json!(r.age);
+                    row["button"] = json!(r.button.label());
+                    row["role"] = json!(r.agent.role.map(|role| format!("{role:?}").to_lowercase()));
+                    row
+                })
+                .collect();
+            json!({"group": group, "machine": machine, "title": g.title(), "count": g.rows.len(), "rows": rows})
+        })
+        .collect();
+    json!({
+        "tab": tab.to_string(),
+        "pane": w.agents_view.pane.map(|p| p.to_string()),
+        "shown": w.agents_view_shown(),
+        "order": w.agents_view.order.word(),
+        "mine_only": w.agents_view.mine_only,
+        "empty": listing.empty,
+        "groups": groups,
+        "dropped": Vec::<String>::new(),
+    })
+}
+
+/// "running", "exited" or "unreachable", as the section said before M7.
+fn w_state(a: &super::super::agent_list::Listed) -> &'static str {
+    match a.terminal_state {
+        yori_client::TerminalState::Running => "running",
+        yori_client::TerminalState::Unreachable => "unreachable",
+        _ => "exited",
+    }
+}

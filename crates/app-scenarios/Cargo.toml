@@ -1,0 +1,39 @@
+[package]
+name = "yori-app-scenarios"
+description = "The app's end of the scenarios: app people driving the real app on the run's own display, and every scenario with app people."
+version.workspace = true
+edition.workspace = true
+publish = false
+license.workspace = true
+# One integration test binary, tests/main.rs, with each file in tests/ a
+# module of it (docs/engineering/testing.md, "One test binary for each crate").
+autotests = false
+
+[[bin]]
+name = "yori-app-scenario"
+path = "src/main.rs"
+
+[dependencies]
+# The harness's core, under the name `#[scenario]` reaches it by.
+yori-scenario.workspace = true
+yori-proto.workspace = true
+# Which release the run's `yori` is, and the releases it fetches.
+yori-release.workspace = true
+yori-version.workspace = true
+# App people drive the real app through its automation socket.
+yori-automation.workspace = true
+# Not used as a library: depending on it with `harness` makes every
+# workspace build of `yori-app`, the binary app people run, a harness one
+# (its test catalog), the same as the runner's own build of
+# it, so neither undoes the other (docs/engineering/testing.md, "One
+# build"). The shipped app is built alone.
+yori-app = { workspace = true, features = ["harness"] }
+anyhow.workspace = true
+futures-util.workspace = true
+libc.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"

@@ -1,0 +1,271 @@
+//! A machine's row in the sidebar: its icon and state, its name and star,
+//! and its path's mark and buttons on hover. Its own module as the row
+//! that heads each machine's pins, sessions and folders.
+
+use super::icons::{device, machine_icon, star, state_colour};
+use super::{text, text_size};
+use crate::model::layout::Rect;
+use crate::model::machine_row_fit as fit;
+use crate::model::machines::{MachineId, MachineView, Reach};
+use crate::model::sidebar::{self as rows};
+use crate::model::theme::{Rgba, UiColours};
+use crate::model::workspace::Workspace;
+use crate::ui::canvas::Canvas;
+use crate::ui::row_look;
+use crate::ui::scene::{Look, Scene, Target, baseline};
+use crate::ui::text::{Face, Fonts};
+use serde_json::{Value, json};
+use std::time::SystemTime;
+
+/// One machine's row: dot, name, its state in words, and the star
+/// (or, for one that no longer trusts this machine, "Remove…").
+pub(super) fn machine_row(
+    s: &mut Scene,
+    w: &Workspace,
+    look: &Look,
+    fonts: &mut Fonts,
+    m: &MachineView,
+    row: Rect,
+    now: SystemTime,
+) {
+    let ui = &look.theme.ui;
+    let base = text_size(look);
+    let small = base * 11.0 / 13.0;
+    let target = Target::Machine(m.id.clone());
+    if look.hover.as_ref() == Some(&target) {
+        s.rect(row, ui.selected.with_alpha(0.6), row_look::RADIUS);
+    }
+    machine_icon(s, device(m), row.x + 4.0, row.y + (rows::ROW - 16.0) / 2.0, 16.0, state_colour(look, &m.reach));
+    // The buttons at the end, right to left: a terminal in
+    // its home (`>_`), its folders, and while they're shown the eye; or
+    // "Remove…". The star is beside its name.
+    let trusted = !matches!(m.reach, Reach::NotTrusted { .. });
+    let starred = w.machines.starred().id == m.id;
+    let star_t = Target::Star(m.id.clone());
+    let row_hovered = [
+        target.clone(),
+        star_t.clone(),
+        Target::Folders(m.id.clone()),
+        Target::MachineTerminal(m.id.clone()),
+        Target::MachineWorktrees(m.id.clone()),
+        Target::HiddenFiles(m.id.clone()),
+    ]
+    .iter()
+    .any(|t| look.hover.as_ref() == Some(t));
+    let mut end = row.right() - 6.0;
+    let button = if trusted {
+        let add = Rect::new(end - 22.0, row.y + (rows::ROW - 22.0) / 2.0, 22.0, 22.0);
+        let add_t = Target::MachineTerminal(m.id.clone());
+        let add_hovered = look.hover.as_ref() == Some(&add_t);
+        if add_hovered {
+            s.rect(add, ui.selected, 5.0);
+        }
+        let colour = if add_hovered { ui.text } else { ui.pane_bar_text };
+        crate::ui::files::terminal_icon(s, add.x + 5.0, add.y + 5.0, 12.0, colour);
+        s.hit_area(add, add_t, format!("New terminal on {}", m.label()));
+        end = add.x - 2.0;
+        let mut leftmost = add;
+        // Its folders button (the board's): on machines this home is an
+        // Owner of.
+        if !m.is_shared() {
+            let shown = w.folders_shown(&m.id);
+            let b = Rect::new(end - 22.0, row.y + (rows::ROW - 22.0) / 2.0, 22.0, 22.0);
+            let hit = Target::Folders(m.id.clone());
+            crate::ui::files::folders_button(s, look, b, shown, look.hover.as_ref() == Some(&hit));
+            let label =
+                if shown { format!("Hide folders on {}", m.name) } else { format!("Show folders on {}", m.name) };
+            s.hit_area(b, hit, label);
+            end = b.x - 2.0;
+            leftmost = b;
+            // Shown, the eye for its hidden files, left of the folders
+            // button.
+            if shown {
+                let hidden = w.files.trees.get(&m.id).is_some_and(|t| t.hidden);
+                let e = Rect::new(end - 22.0, row.y + (rows::ROW - 22.0) / 2.0, 22.0, 22.0);
+                let eye = Target::HiddenFiles(m.id.clone());
+                if look.hover.as_ref() == Some(&eye) {
+                    s.rect(e, ui.selected, 5.0);
+                }
+                let colour = if hidden { ui.muted } else { ui.pane_bar_text };
+                crate::ui::files::eye_icon(s, e.x + 5.0, e.y + 5.0, 12.0, !hidden, colour);
+                let label = if hidden { "Hide hidden files on" } else { "Show hidden files on" };
+                s.hit_area(e, eye, format!("{label} {}", m.name));
+                leftmost = e;
+            }
+        }
+        // Its worktrees, while it has any, left of them all.
+        if let Some(count) = w.worktrees_count(&m.id) {
+            let at = (leftmost.x - 2.0, row.y + rows::ROW / 2.0);
+            leftmost = crate::ui::worktrees::sidebar_icon(s, look, fonts, (m, count), at);
+        }
+        leftmost
+    } else {
+        let label = "Remove…";
+        let tw = fonts.measure(Face::UiMedium, small, label);
+        let b = Rect::new(end - tw - 12.0, row.y + (rows::ROW - 22.0) / 2.0, tw + 12.0, 22.0);
+        let hit = Target::RemoveMachine(m.id.clone());
+        if look.hover.as_ref() == Some(&hit) {
+            s.rect(b, ui.selected, 5.0);
+        }
+        let by = baseline(fonts, Face::UiMedium, small, b.y, b.h);
+        text(s, b.x + 6.0, by, Face::UiMedium, small, ui.needs_you_text, label.into());
+        s.hit_area(b, hit, format!("Remove {}…", m.name));
+        b
+    };
+    // "Update" while it runs another version than this app, "Updating…"
+    // while it is updated.
+    let updating = w.updating(&m.id);
+    let button = if updating || w.offers_match(m) {
+        let label = if updating { "Updating…" } else { "Update" };
+        let tw = fonts.measure(Face::UiMedium, small, label);
+        let b = Rect::new(button.x - 6.0 - tw - 12.0, row.y + (rows::ROW - 22.0) / 2.0, tw + 12.0, 22.0);
+        let hit = Target::MachineUpdate(m.id.clone());
+        let by = baseline(fonts, Face::UiMedium, small, b.y, b.h);
+        if updating {
+            text(s, b.x + 6.0, by, Face::UiMedium, small, ui.label, label.into());
+        } else {
+            let fill = if look.hover.as_ref() == Some(&hit) { ui.selected } else { ui.accent.with_alpha(0.12) };
+            s.rect(b, fill, 5.0);
+            text(s, b.x + 6.0, by, Face::UiMedium, small, ui.accent, label.into());
+            s.hit_area(b, hit, format!("Update {} to match this app", m.name));
+        }
+        b
+    } else {
+        button
+    };
+    end = button.x - 8.0;
+    end = path_mark(s, look, m, (row, end), row_hovered);
+    // Its text 26 px in, where its rows' icons go; the star
+    // just after it: filled on the starred machine, an outline on the
+    // others only while the row is hovered.
+    let name_x = row.x + 26.0;
+    let said = {
+        let mut c = Canvas { s: &mut *s, look, fonts: &mut *fonts };
+        if rows::machine_two_lines(m) {
+            two_lines(&mut c, m, (row, name_x, end), now)
+        } else {
+            one_line(&mut c, m, (row, name_x, end), (row_hovered, now))
+        }
+    };
+    let name_w = fonts.measure(Face::UiSemibold, base, &said.name);
+    let tooltip = m.tooltip(w.machines.direct_paths);
+    let tooltip = if said.words_in_tooltip { fit::with_words(&m.meta(now), &tooltip) } else { tooltip };
+    s.machine_rows.push(Drawn { machine: m.id.clone(), name: said.name, words: said.words });
+    // The row toggles its sessions and drags to reorder; its
+    // tooltip says its round trip and version, after its state's
+    // words when the row has no room to say them.
+    s.hit_area(Rect::new(row.x, row.y, button.x - row.x, row.h), target.clone(), tooltip);
+    if trusted {
+        let b = Rect::new(name_x + name_w + 2.0, row.y + (rows::ROW - 18.0) / 2.0, 18.0, 18.0);
+        if starred || row_hovered {
+            let colour = if starred {
+                ui.focus.with_alpha(1.0)
+            } else if look.hover.as_ref() == Some(&star_t) {
+                ui.text
+            } else {
+                ui.pane_bar_text
+            };
+            star(s, b.x + 3.5, b.y + 3.5, 11.0, starred, colour);
+        }
+        let label = if starred {
+            format!("{} is starred: new sessions start here", m.name)
+        } else {
+            format!("Star {}", m.name)
+        };
+        // Over the row, so a click stars it rather than folding the row.
+        s.hit_area(b, star_t, label);
+    }
+}
+
+/// Room for the star just after the name.
+const STAR_ROOM: f32 = 20.0;
+/// Between the name and its words.
+const WORDS_GAP: f32 = 8.0;
+
+/// A machine's row as drawn (`state`'s `sidebar.machines[].drawn`): its
+/// name and its state's words, each as shortened.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Drawn {
+    /// Whose row.
+    pub machine: MachineId,
+    /// Its name.
+    pub name: String,
+    /// Its state's words: empty for none.
+    pub words: String,
+}
+
+/// Add each row's name and words as drawn to `state`'s
+/// `sidebar.machines[].drawn`: a check sees the name whole.
+pub(crate) fn add_drawn(state: &mut Value, drawn: &[Drawn]) {
+    let Some(machines) = state["sidebar"]["machines"].as_array_mut() else { return };
+    for d in drawn {
+        if let Some(row) = machines.iter_mut().find(|r| r["id"] == d.machine.as_str()) {
+            row["drawn"] = json!({"name": d.name, "words": d.words});
+        }
+    }
+}
+
+/// Answering, the machine's path's mark at the row's end, before `end`,
+/// while the row is `hovered`; its words are in the tooltip. Its room is kept
+/// either way, so the name never shifts under the pointer. Where the row's text
+/// ends now.
+fn path_mark(s: &mut Scene, look: &Look, m: &MachineView, (row, end): (Rect, f32), hovered: bool) -> f32 {
+    let Reach::Online { path, .. } = &m.reach else { return end };
+    let place = crate::ui::path_mark::centred(end - 20.0, row.y + rows::ROW / 2.0, 20.0);
+    if hovered {
+        crate::ui::path_mark::path_mark(s, look, crate::model::machine_path::Mark::of(path), place);
+    }
+    end - place.w - 8.0
+}
+
+/// What a row's name and words came to.
+struct Said {
+    name: String,
+    words: String,
+    words_in_tooltip: bool,
+}
+
+/// The name and, on a line of their own under it, the words, whole: a
+/// machine that doesn't trust this one, which says so beside "Remove…".
+fn two_lines(c: &mut Canvas, m: &MachineView, (row, name_x, end): (Rect, f32, f32), now: SystemTime) -> Said {
+    let (base, small) = (text_size(c.look), text_size(c.look) * 11.0 / 13.0);
+    let name = c.fonts.fit(Face::UiSemibold, base, m.label(), (end - name_x - STAR_ROOM).max(0.0));
+    let name_b = baseline(c.fonts, Face::UiSemibold, base, row.y, rows::ROW);
+    text(c.s, name_x, name_b, Face::UiSemibold, base, c.ui().text, name.clone());
+    let words = c.fonts.fit(Face::Ui, small, &m.meta(now), (row.right() - 6.0 - name_x).max(0.0));
+    let words_b = baseline(c.fonts, Face::Ui, small, row.y + rows::ROW - 4.0, 16.0);
+    text(c.s, name_x, words_b, Face::Ui, small, words_colour(c.ui(), m), words.clone());
+    Said { name, words, words_in_tooltip: false }
+}
+
+/// The name and its words on one line, `name_x`..`end`: the words give way
+/// first, shortened or to the tooltip, so the name stays readable
+/// (`model::machine_row_fit`).
+fn one_line(c: &mut Canvas, m: &MachineView, (row, name_x, end): (Rect, f32, f32), when: (bool, SystemTime)) -> Said {
+    let (base, small) = (text_size(c.look), text_size(c.look) * 11.0 / 13.0);
+    let forms = fit::word_forms(&m.shown_reach(), when.1, when.0);
+    let least: String = m.label().chars().take(fit::NAME_LEAST_CHARS).collect();
+    let measured = fit::Measured {
+        room: (end - name_x - STAR_ROOM).max(0.0),
+        name: c.fonts.measure(Face::UiSemibold, base, m.label()),
+        name_least: c.fonts.measure(Face::UiSemibold, base, &least),
+        forms: forms.iter().map(|f| c.fonts.measure(Face::Ui, small, &f.text)).collect(),
+        gap: WORDS_GAP,
+    };
+    let chosen = fit::fit(&measured);
+    let name = c.fonts.fit(Face::UiSemibold, base, m.label(), chosen.name_room);
+    let name_b = baseline(c.fonts, Face::UiSemibold, base, row.y, rows::ROW);
+    text(c.s, name_x, name_b, Face::UiSemibold, base, c.ui().text, name.clone());
+    let words = chosen.form.map(|i| forms[i].text.clone()).unwrap_or_default();
+    if let Some(i) = chosen.form {
+        let words_b = baseline(c.fonts, Face::Ui, small, row.y, rows::ROW);
+        text(c.s, end - measured.forms[i], words_b, Face::Ui, small, words_colour(c.ui(), m), words.clone());
+    }
+    Said { name, words, words_in_tooltip: fit::words_in_tooltip(&forms, chosen) }
+}
+
+/// The words' colour: the needs-you colour for a machine that doesn't
+/// trust this one.
+fn words_colour(ui: &UiColours, m: &MachineView) -> Rgba {
+    if matches!(m.reach, Reach::NotTrusted { .. }) { ui.needs_you_text } else { ui.label }
+}

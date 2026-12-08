@@ -1,0 +1,69 @@
+# Yori's default app keys on macOS (client.md "Keys").
+# Command ids are the ones Jump anywhere and the automation socket's `do`
+# use. A user's `keys.toml` holds only their overrides of these, so a
+# changed default here reaches everyone who didn't override it.
+#
+# `cmd` is ⌘. App keys always use it: plain Ctrl, Alt and Ctrl+number
+# always reach the program (app-requirements.md, UX rules).
+[app]
+"cmd-k" = "jump"
+"cmd-t" = "tab.new"
+"cmd-alt-t" = "tab.new-menu"   # provisional
+"cmd-n" = "window.new"
+"cmd-shift-n" = "session.new"
+"cmd-alt-n" = "tab.to-new-window"
+"cmd-shift-w" = "window.close"
+"cmd-`" = "window.next"
+"cmd-shift-`" = "window.previous"
+"cmd-1" = "tab.select-1"
+"cmd-2" = "tab.select-2"
+"cmd-3" = "tab.select-3"
+"cmd-4" = "tab.select-4"
+"cmd-5" = "tab.select-5"
+"cmd-6" = "tab.select-6"
+"cmd-7" = "tab.select-7"
+"cmd-8" = "tab.select-8"
+"cmd-9" = "tab.select-9"
+"cmd-shift-[" = "tab.previous"
+"cmd-shift-]" = "tab.next"
+# Provisional: the next and previous session's tabs.
+"cmd-alt-[" = "tab.previous-session"
+"cmd-alt-]" = "tab.next-session"
+"cmd-d" = "pane.split-right"
+"cmd-shift-d" = "pane.split-down"
+"cmd-[" = "pane.previous"
+"cmd-]" = "pane.next"
+"cmd-w" = "pane.close"
+# Provisional: zoom the focused pane, or zoom it back.
+"cmd-shift-enter" = "pane.zoom"
+"cmd-j" = "drive.take-or-hand-back"
+"cmd-y" = "drive.hand-over"
+"cmd-s" = "session.share"
+"cmd-shift-c" = "chat.toggle"     # the session's chat panel
+"cmd-b" = "sidebar.toggle"
+"cmd-," = "settings.open"
+"cmd-c" = "edit.copy"
+"cmd-v" = "edit.paste"
+"cmd-a" = "edit.select-all"
+# Echo: read the selection aloud; with nothing selected, stop the voice.
+"cmd-e" = "echo.selection"
+# The line keys: sent to the program as a key is, while driving. Text of your
+# own: "cmd-shift-g" = { send = "git status\r" }
+"cmd-left" = "input.line-start"          # Ctrl+A
+"cmd-right" = "input.line-end"           # Ctrl+E
+"cmd-backspace" = "input.delete-to-line-start"   # Ctrl+U
+# The pane's own view; nothing is sent. Prompts are the ones the shell
+# marks (OSC 133); without marks, ⌘↑ and ⌘↓ don't move.
+"cmd-up" = "scroll.previous-prompt"
+"cmd-down" = "scroll.next-prompt"
+"cmd-shift-up" = "scroll.line-up"
+"cmd-shift-down" = "scroll.line-down"
+"cmd-pageup" = "scroll.page-up"
+"cmd-pagedown" = "scroll.page-down"
+"cmd-home" = "scroll.top"
+"cmd-end" = "scroll.bottom"
+# Find: in a terminal pane, the terminal's; in a viewer
+# or a changes view, the viewer's: one key each.
+"cmd-f" = "terminal.find"
+"cmd-g" = "terminal.find-next"
+"cmd-shift-g" = "terminal.find-previous"

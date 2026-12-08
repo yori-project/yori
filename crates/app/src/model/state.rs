@@ -1,0 +1,144 @@
+//! The automation socket's `state`: what the window shows,
+//! as JSON, from the model. Tests and agents read it instead of pixels.
+
+mod agent_rows;
+mod avatar;
+mod desktop;
+mod dialogs;
+mod notification;
+mod pane_bar;
+mod panes;
+mod sidebar_rows;
+mod strip;
+mod styled_rows;
+mod tab_views;
+mod terminal;
+mod ui_facts;
+mod windows;
+
+use super::workspace::{Daemon, Workspace};
+use agent_rows::{agents, agents_view};
+use avatar::avatar_json;
+use desktop::{echo_json, notifications_json, sounds_json};
+use dialogs::{jump, new_tab_menu, share, ssh_card};
+use notification::note;
+use pane_bar::bar_json;
+use panes::panes_json;
+use serde_json::{Value, json};
+use sidebar_rows::sidebar_json;
+pub use sidebar_rows::{session_state, terminal_state};
+use strip::{strip_json, tabs_json};
+pub use styled_rows::styled_rows;
+use tab_views::{changes_json, history_json, viewer};
+pub use ui_facts::UiFacts;
+use windows::{perf_json, window_json, windows_json};
+
+/// The whole `state` reply.
+pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
+    let groups = w.groups();
+    json!({
+        // Every window, in the order they were opened; `window`
+        // is the one the request acted in.
+        "windows": windows_json(w),
+        "limits": {"windows": super::layout::MAX_WINDOWS, "tabs": super::workspace::MAX_TABS},
+        "window": window_json(w, ui),
+        "daemon": daemon_json(w),
+        "sounds": sounds_json(w, ui),
+        "echo": echo_json(w),
+        "notifications": notifications_json(w, ui),
+        "sidebar": sidebar_json(w, ui),
+        "tabs": tabs_json(w, &groups),
+        "strip": strip_json(w, &groups),
+        "active_tab": w.layout.active().map(|t| t.id.to_string()),
+        "panes": panes_json(w, ui),
+        "focus": w.layout.focused().map(|p| p.to_string()),
+        "zoomed": w.zoomed_pane().map(|p| p.to_string()),
+        "prompt": w.win().prompt.as_ref().map(|p| json!({"text": p.text, "confirm": p.confirm, "cancel": "Cancel", "pane": p.pane.map(|p| p.to_string())})),
+        "message": w.win().message,
+        "footer": w.footer(),
+        "new_build": w.new_build,
+        // The sidebar's update pill, and reopens asked for.
+        "update_pill": w.update_pill_json(),
+        "reopens": ui.reopens,
+        // Folders given to an editor to open, since the app opened.
+        "editor_opens": w.editor_opens,
+        "hover": ui.hover,
+        // The link marked under the pointer, and what was done with links.
+        "hover_link": hover_link_json(ui),
+        "links": {"opened": ui.links.opened, "last": ui.links.last, "copied": ui.links.copied, "opens_with": ui.links.opens_with},
+        "perf": perf_json(w, ui),
+        "jump": jump(w),
+        "share": share(w, ui),
+        "new_tab_menu": new_tab_menu(w),
+        "pane_menu": w.pane_menu_json(),
+        // The settings tab's open drop-down list.
+        "dropdown": w.dropdown_json(),
+        "ssh_card": ssh_card(w),
+        "settings": settings_json(w),
+        "agents_view": agents_view(w),
+        "connect": w.connect.to_json(&w.hosts_to_add(), &w.paired_machines()),
+        // Why a machine anywhere can't be added here.
+        "connect_anywhere_unavailable": w.anywhere_unavailable(),
+        "viewer": viewer(w),
+        "changes": changes_json(w),
+        "history": history_json(w, ui),
+        // The chat panel shown and every chat opened.
+        "chat": w.chat_json(now_ms()),
+        "worktrees": super::worktrees::state::worktrees_json(w),
+        "switcher": switcher_json(w),
+    })
+}
+
+/// The connection to this machine's daemon.
+fn daemon_json(w: &Workspace) -> Value {
+    match &w.daemon {
+        Daemon::Connecting => json!({"state": "connecting"}),
+        Daemon::Connected => json!({"state": "connected", "sessions": w.sessions_feature}),
+        Daemon::Unavailable(why) => json!({"state": "unavailable", "error": why}),
+    }
+}
+
+/// The link marked under the pointer, if any: its pane, target and spans.
+fn hover_link_json(ui: &UiFacts) -> Option<Value> {
+    ui.hover_link.as_ref().map(|l| {
+        json!({"pane": l.pane.to_string(), "target": l.target,
+        "spans": l.spans.iter().map(|s| json!({"row": s.row, "from": s.from, "to": s.to})).collect::<Vec<_>>()})
+    })
+}
+
+/// The settings tab: its pane, the section shown, the narrow tab's menu,
+/// the App section's offset, and the machines' settings.
+fn settings_json(w: &Workspace) -> Value {
+    json!({
+        "tab": w.settings_tab.map(|p| p.to_string()),
+        "section": w.settings_section.as_str(),
+        // The narrow tab's section button and its menu.
+        "menu": w.section_menu_json(),
+        // The App section's offset, as last drawn.
+        "scroll": w.settings_scroll,
+        "machines": w.machine_settings_json(std::time::SystemTime::now()),
+    })
+}
+
+/// The branch switcher, while it's open: its pane, filter, items, which
+/// is selected, whether the branches are listed, and its problem.
+fn switcher_json(w: &Workspace) -> Option<Value> {
+    w.win().switcher.as_ref().map(|s| json!({
+        "pane": s.pane.to_string(),
+        "filter": s.filter,
+        "items": s.items().iter().map(|i| json!({"name": i.name, "label": i.label, "kind": format!("{:?}", i.kind).to_lowercase()})).collect::<Vec<_>>(),
+        "selected": s.selected,
+        "listed": s.branches.is_some(),
+        "problem": s.problem,
+    }))
+}
+
+/// Now, by this machine's clock, in ms since 1970: what "today" and a
+/// hold's end are reckoned from in `state`'s `chat`.
+fn now_ms() -> u64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+}
+
+#[cfg(test)]
+mod tests;

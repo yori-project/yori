@@ -1,0 +1,206 @@
+//! A window's surface and its frames: the OS window opened at its size and
+//! place with a wgpu surface, each frame drawn and presented, its time
+//! kept for `state`, and the driving panes' sizes sent. Its own module as
+//! the window's side of drawing.
+
+use super::{App, clipboard, gpu, locks, platform};
+use crate::model::workspace::Effect;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use winit::event_loop::ActiveEventLoop;
+use winit::window::Window;
+
+/// The frames `state` says the causes of (`perf.frame_causes`), and the
+/// most causes kept for one.
+const FRAMES_EXPLAINED: usize = 8;
+
+/// Keypress latencies kept for `state`.
+const KEYS_KEPT: usize = 512;
+
+pub(super) struct Surface {
+    pub(super) window: Arc<Window>,
+    pub(super) surface: wgpu::Surface<'static>,
+    pub(super) config: wgpu::SurfaceConfiguration,
+}
+
+impl App {
+    /// Open the current window's OS window, at its size and place, and
+    /// what draws in it; the first also sets up the GPU, the clipboard and
+    /// the locks, which every window shares.
+    pub(super) fn create_surface(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
+        let (w, h) = self.workspace.win().window;
+        let mut attributes = Window::default_attributes()
+            .with_title("Yori")
+            .with_inner_size(winit::dpi::LogicalSize::new(w as f64, h as f64))
+            .with_min_inner_size(winit::dpi::LogicalSize::new(640.0, 400.0))
+            .with_active(!self.background);
+        if let Some((x, y)) = self.workspace.win().window_position {
+            attributes = attributes.with_position(winit::dpi::PhysicalPosition::new(x, y));
+        }
+        let attributes = platform::window_attributes(attributes);
+        let window = Arc::new(event_loop.create_window(attributes).map_err(|e| format!("opening the window: {e}"))?);
+        platform::window_created(&window);
+        let first = self.instance.is_none();
+        let instance = match &self.instance {
+            Some(i) => i.clone(),
+            None => wgpu::Instance::new(wgpu::InstanceDescriptor::new_with_display_handle_from_env(Box::new(
+                event_loop.owned_display_handle(),
+            ))),
+        };
+        let surface = instance.create_surface(window.clone()).map_err(|e| format!("drawing in the window: {e}"))?;
+        if self.gpu.is_none() {
+            self.gpu = Some(gpu::Gpu::new(instance.clone(), Some(&surface))?);
+        }
+        let Some(gpu) = &self.gpu else { return Err("the window can't be drawn in".into()) };
+        let size = window.inner_size();
+        let mut config = surface
+            .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
+            .ok_or_else(|| "the window can't be drawn in".to_string())?;
+        let caps = surface.get_capabilities(&gpu.adapter);
+        // Colours blend as a browser blends them: in sRGB, not linear.
+        if let Some(f) = caps.formats.iter().find(|f| !f.is_srgb()) {
+            config.format = *f;
+        }
+        config.present_mode = wgpu::PresentMode::Fifo;
+        surface.configure(&gpu.device, &config);
+        // Input methods compose into the window while the focused pane
+        // drives (`sync_ime`); the candidate window follows the
+        // cursor cell, set after a frame that moved it.
+        window.set_ime_purpose(winit::window::ImePurpose::Terminal);
+        if first {
+            self.locks = Some(locks::Locks::open(&window));
+            self.clipboard = clipboard::Clipboard::open();
+            if let Err(why) = &self.clipboard {
+                eprintln!("yori-app: {why}");
+            }
+        }
+        self.ui_mut().scale = window.scale_factor();
+        let logical = size.to_logical::<f64>(self.ui().scale);
+        self.workspace.set_window((logical.width as f32, logical.height as f32), self.workspace.win().window_position);
+        self.workspace.win_mut().window_buttons = platform::window_buttons(&window);
+        self.instance = Some(instance);
+        let dark = window.theme().map(|t| t == winit::window::Theme::Dark);
+        self.winit_ids.insert(window.id(), self.ui_current);
+        self.ui_mut().surface = Some(Surface { window, surface, config });
+        if first {
+            self.workspace.layout_changed = false;
+            // Option as Alt where the setting says (the Mac's): winit
+            // then gives the key's own character, not Option's (dead keys too).
+            self.tell_option_as_alt();
+            self.measure_refresh();
+            self.system_appearance(dark);
+            // The cell in device pixels, for programs that ask.
+            self.workspace.set_screen_setup(self.screen_setup());
+        } else if let Some(s) = &self.ui().surface {
+            platform::set_option_as_alt(&s.window, self.settings.option_as_alt);
+        }
+        self.measure();
+        self.redraw();
+        Ok(())
+    }
+
+    pub(super) fn frame(&mut self) {
+        let started = Instant::now();
+        self.ui_mut().frame_due = None;
+        self.measure();
+        self.prepare();
+        // UI text with a character not looked up yet (the box for now)
+        // makes the frame provisional too, as a terminal row does.
+        let deferred = self.fonts.deferred();
+        let scene = self.build();
+        let cur = self.ui_current;
+        let version = self.workspace.version;
+        let Some(ui) = self.wins.get_mut(&cur) else { return };
+        ui.drawn = version;
+        let scale = ui.scale;
+        let (Some(s), Some(gpu)) = (ui.surface.as_mut(), &mut self.gpu) else {
+            return;
+        };
+        let texture = match s.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
+            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                s.surface.configure(&gpu.device, &s.config);
+                s.window.request_redraw();
+                self.ui_mut().frame_asked = true;
+                self.because("the surface, out of date");
+                return;
+            }
+            _ => return,
+        };
+        let view = texture.texture.create_view(&wgpu::TextureViewDescriptor::default());
+        gpu.draw(
+            &scene,
+            &mut self.fonts,
+            &view,
+            s.config.format,
+            (s.config.width, s.config.height),
+            scale as f32,
+            (0.0, 0.0),
+        );
+        self.provisional |= self.fonts.deferred() != deferred;
+        s.window.pre_present_notify();
+        gpu.queue.present(texture);
+        if let Some(cursor) = scene.cursor.filter(|c| ui.ime_area != Some(*c)) {
+            ui.ime_area = Some(cursor);
+            let k = scale;
+            s.window.set_ime_cursor_area(
+                winit::dpi::PhysicalPosition::new(cursor.x as f64 * k, cursor.y as f64 * k),
+                winit::dpi::PhysicalSize::new(cursor.w as f64 * k, cursor.h as f64 * k),
+            );
+        }
+        self.ui_mut().scene = scene;
+        self.frames += 1;
+        // What asked for it, kept with the last few frames.
+        self.asked_drawn = true;
+        self.frame_causes.push_back((self.frames, self.asked_by.clone()));
+        if self.frame_causes.len() > FRAMES_EXPLAINED {
+            self.frame_causes.pop_front();
+        }
+        let presented = Instant::now();
+        self.ui_mut().last_frame = Some(presented);
+        self.frame_ms.push_back(presented.duration_since(started).as_secs_f64() * 1000.0);
+        if self.frame_ms.len() > 256 {
+            self.frame_ms.pop_front();
+        }
+        // Keys this frame drew as predicted.
+        while let Some(at) = self.predicted_keys.pop_front() {
+            self.predicted_ms.push_back(presented.duration_since(at).as_secs_f64() * 1000.0);
+            if self.predicted_ms.len() > KEYS_KEPT {
+                self.predicted_ms.pop_front();
+            }
+        }
+        // Keys whose echo this frame drew: their latency, to the frame's
+        // submission (wgpu doesn't say when it reaches the screen).
+        while let Some(&(_, at, echoed)) = self.keys.front() {
+            if echoed {
+                self.key_ms.push_back(presented.duration_since(at).as_secs_f64() * 1000.0);
+                if self.key_ms.len() > KEYS_KEPT {
+                    self.key_ms.pop_front();
+                }
+            } else if presented.duration_since(at) < Duration::from_secs(2) {
+                break;
+            }
+            self.keys.pop_front();
+        }
+        self.send_resizes();
+        self.blink_due = self.next_blink(presented);
+        // A row drew a box for a character not looked up yet: again at the
+        // next refresh, or once the fonts thread knows more.
+        if self.provisional && !self.fonts.indexing() {
+            // This window again, not every one (each is drawn once a frame).
+            if let Some(s) = &self.ui().surface {
+                s.window.request_redraw();
+                self.ui_mut().frame_asked = true;
+                self.because("a character not looked up yet");
+            }
+        }
+    }
+
+    /// Send the driving panes' latest sizes: at most one each a frame.
+    pub(super) fn send_resizes(&mut self) {
+        for (pane, size) in std::mem::take(&mut self.resizes) {
+            self.resizes_sent += 1;
+            self.bridge.send(Effect::Resize { pane, size });
+        }
+    }
+}

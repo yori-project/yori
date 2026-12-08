@@ -1,0 +1,154 @@
+//! Scrolling over a pane: the wheel reported to a program that has the
+//! mouse, cursor keys for alternate scroll, or the pane's own history,
+//! bounded a display refresh. Its own module as the wheel's one path.
+
+use super::scene::Target;
+use super::{App, share};
+use std::time::Instant;
+use yori_vt::MouseAction;
+
+/// The most wheel reports one scroll sends a program; and the most cursor
+/// keys alternate scroll sends in one display refresh, however many
+/// scroll events a trackpad's fling makes in it.
+const WHEEL_REPORTS: usize = 10;
+
+impl App {
+    /// Scroll over the pane at `(x, y)` by `rows` (up is negative): the
+    /// program's wheel, if it has the mouse; on the alternate screen
+    /// cursor keys (alternate scroll, mode 1007),
+    /// so pagers scroll; else the pane's own view. Only a pane that drives
+    /// sends the program anything, and Shift+wheel always scrolls the view.
+    pub(super) fn scroll_at(&mut self, x: f32, y: f32, rows: isize) {
+        // The Share dialog scrolls where the window is shorter than it.
+        if self.workspace.win().jump.is_none()
+            && let Some(share) = self.workspace.win_mut().share.as_mut()
+        {
+            let ui = self.wins.get(&self.ui_current);
+            let over = ui.is_some_and(|u| {
+                u.scene.hits.iter().any(|h| h.target == Target::Share(share::Hit::Card) && h.rect.contains(x, y))
+            });
+            let most = ui.map(|u| u.scene.share_overflow).unwrap_or(0.0);
+            let to = (share.scroll + rows as f32 * self.cell.1 * 2.0).clamp(0.0, most);
+            if over && to != share.scroll {
+                share.scroll = to;
+                self.redraw();
+            }
+            return;
+        }
+        // A drop-down list scrolls, wherever the pointer is.
+        if self.workspace.win().dropdown.is_some() {
+            self.workspace.dropdown_scroll(rows);
+            self.redraw();
+            return;
+        }
+        if self.overlay_open() {
+            return;
+        }
+        // Over the sidebar: its rows scroll.
+        if self.workspace.sidebar_shown().width().is_some_and(|width| x < width) {
+            let before = (self.workspace.win().sidebar_scroll, self.workspace.win().agents_scroll);
+            self.workspace.scroll_sidebar_at(y, rows as f32 * self.cell.1);
+            if (self.workspace.win().sidebar_scroll, self.workspace.win().agents_scroll) != before {
+                self.redraw();
+            }
+            return;
+        }
+        // Over the settings tab's Machines section: it scrolls.
+        let over_settings =
+            self.ui().scene.hits.iter().any(|h| h.target == Target::SettingsPage && h.rect.contains(x, y));
+        if over_settings && self.workspace.settings_section == crate::model::workspace::Section::Machines {
+            self.workspace.scroll_machine_settings(rows as f32 * self.cell.1);
+            self.redraw();
+            return;
+        }
+        // Over its App section: that scrolls too.
+        if over_settings {
+            // Held within what there is as it was drawn, so `state` never
+            // says more than the next frame shows.
+            let to = self.workspace.settings_scroll + rows as f32 * self.cell.1;
+            self.workspace.settings_scroll = to.clamp(0.0, self.workspace.settings_most);
+            self.redraw();
+            return;
+        }
+        // Over the Agents view: its rows scroll.
+        let over_agents = self.ui().scene.hits.iter().any(|h| h.target == Target::AgentsPage && h.rect.contains(x, y));
+        if over_agents {
+            let most = self.ui().scene.agents.as_ref().map_or(0.0, |d| d.most);
+            if self.workspace.scroll_agents_view(rows as f32 * self.cell.1, most) {
+                self.redraw();
+            }
+            return;
+        }
+        // Over the chat panel's list: it scrolls, up from
+        // its newest entry.
+        let over_chat = self
+            .ui()
+            .scene
+            .hits
+            .iter()
+            .any(|h| h.target == Target::Chat(crate::model::chat::panel::Hit::List) && h.rect.contains(x, y));
+        if over_chat {
+            let most = self.ui().scene.chat_most.map_or(0.0, |(most, _)| most);
+            self.workspace.chat_scroll(-(rows as f32) * self.cell.1, most);
+            self.redraw();
+            return;
+        }
+        if self.scrolled_shells_at((x, y), rows) {
+            return;
+        }
+        // Over a history tab: its list scrolls.
+        let history = self.ui().scene.hits.iter().rev().find_map(|h| match &h.target {
+            Target::History(p, _) if h.rect.contains(x, y) => Some(*p),
+            _ => None,
+        });
+        if let Some(pane) = history {
+            let most = self.ui().scene.history_most.iter().find(|(p, _)| *p == pane).map_or(0, |(_, m)| *m);
+            if self.workspace.scroll_history(pane, rows, most) {
+                self.redraw();
+            }
+            return;
+        }
+        // Over a worktrees tab's list, tree or text: that scrolls.
+        if self.scrolled_worktrees_at((x, y), rows) {
+            return;
+        }
+        // Over a changes view: its file list or its diff scrolls.
+        let view = self.ui().scene.hits.iter().rev().find_map(|h| match &h.target {
+            Target::Changes(p, crate::model::changes::Hit::Files) if h.rect.contains(x, y) => Some((*p, true)),
+            Target::Changes(p, crate::model::changes::Hit::Diff) if h.rect.contains(x, y) => Some((*p, false)),
+            _ => None,
+        });
+        if let Some((pane, files)) = view {
+            if self.workspace.scroll_changes(pane, rows, files) {
+                self.redraw();
+            }
+            return;
+        }
+        let pane = self.ui().scene.hits.iter().rev().find_map(|h| match h.target {
+            Target::Pane(p) if h.rect.contains(x, y) => Some(p),
+            _ => None,
+        });
+        let Some(pane) = pane else { return };
+        let shift = self.modifiers.held.shift;
+        if self.reports_mouse(pane, shift) {
+            let button = if rows < 0 { yori_vt::MouseButton::WHEEL_UP } else { yori_vt::MouseButton::WHEEL_DOWN };
+            for _ in 0..rows.unsigned_abs().min(WHEEL_REPORTS) {
+                self.report_mouse(pane, x, y, MouseAction::Press, Some(button));
+            }
+            return;
+        }
+        let driving = self.workspace.panes.get(&pane).filter(|p| !shift && p.is_driving() && p.status.takes_keys());
+        if driving.is_some_and(|p| p.screen.alternate_scroll(0, 0).is_some()) {
+            // At most WHEEL_REPORTS keys a display refresh: what a fling's
+            // events ask for past that is dropped, not carried forward, so
+            // a pager stops when the fingers do.
+            let room = self.wheel_keys.take(Instant::now(), self.refresh, WHEEL_REPORTS, rows.unsigned_abs());
+            let keys = driving.and_then(|p| p.screen.alternate_scroll(rows, room)).unwrap_or_default();
+            // Not timed as typing: the echo measure is for keys pressed.
+            self.workspace.send_to(pane, keys, true);
+            return;
+        }
+        self.workspace.scroll(pane, rows);
+        self.redraw();
+    }
+}

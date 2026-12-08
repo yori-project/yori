@@ -1,0 +1,305 @@
+use super::super::tests::{T, connected_with, started_as, structured};
+use super::*;
+use crate::model::commands::Command;
+use yori_client::{Feature, Started};
+
+/// A daemon of two homes, its sessions solo, and the first launch's tab.
+fn app(sessions: Vec<Session>) -> T {
+    let sessions = sessions.into_iter().map(|s| Session { shared: Some(false), ..s }).collect();
+    let mut w = connected_with(None, sessions, |f| matches!(f, Feature::Keep | Feature::Sessions | Feature::Shared));
+    started_as(&mut w, Some(false));
+    w
+}
+
+fn titles(w: &Workspace) -> Vec<String> {
+    w.layout.window_tabs().iter().map(|t| w.tab_title(t.id)).collect()
+}
+
+#[test]
+fn a_new_window_has_a_session_of_its_own_and_each_window_its_own_strip_and_view() {
+    let mut w = app(Vec::new());
+    let first = w.layout.current();
+    let tab = w.layout.active().map(|t| t.id).unwrap();
+    w.win_mut().sidebar_visible = false;
+    let second = w.run(Command::NewWindow, &[]).map(|_| w.layout.current()).unwrap();
+    assert_ne!(first, second);
+    assert_eq!(w.take_raise(), Some(second), "it takes the focus");
+    started_as(&mut w, Some(false));
+    assert_eq!(w.layout.windows(), [first, second]);
+    assert_eq!(w.layout.window_tabs().len(), 1, "its new session's tab alone");
+    assert_ne!(w.layout.active().map(|t| t.id), Some(tab));
+    assert_eq!(w.groups().len(), 1, "its strip shows its own tabs");
+    assert!(!w.win().sidebar_visible, "its sidebar as the window it came from");
+    // Each window keeps its own: the first's tab and sidebar as left.
+    w.win_mut().sidebar_visible = true;
+    w.enter(first);
+    assert_eq!(w.layout.active().map(|t| t.id), Some(tab));
+    assert!(!w.win().sidebar_visible);
+    assert_eq!(w.groups().len(), 1);
+    w.enter(second);
+    assert!(w.win().sidebar_visible);
+    // ⌘1 is the window's first tab, and the next tab key stays in it.
+    let shown = w.layout.active().map(|t| t.id);
+    w.run(Command::NextTab, &[]).ok();
+    assert_eq!(w.layout.active().map(|t| t.id), shown, "one tab here: nothing to step to");
+}
+
+#[test]
+fn a_tab_moves_between_windows_and_a_window_left_with_none_closes() {
+    let mut w = app(Vec::new());
+    let first = w.layout.current();
+    w.run(Command::NewTab, &[]).unwrap();
+    started_as(&mut w, Some(false));
+    assert_eq!(w.layout.window_tabs().len(), 2);
+    let tab = w.layout.active().map(|t| t.id).unwrap();
+    let second = w.tab_to_new_window(None).unwrap();
+    assert_eq!(w.take_raise(), Some(second));
+    assert_eq!(w.layout.window_of(tab), Some(second));
+    assert_eq!(w.layout.window_tabs().len(), 1);
+    assert_eq!(w.layout.active().map(|t| t.id), Some(tab), "shown there");
+    // A window's only tab doesn't move to a new window: it would be the same.
+    assert_eq!(w.tab_to_new_window(None), Err("it's this window's only tab".to_string()));
+    // Moved back, the second window has none left and closes.
+    w.move_tab_to(tab, first).unwrap();
+    assert_eq!(w.layout.windows(), [first]);
+    assert_eq!(w.layout.current(), first);
+    assert_eq!(w.layout.window_tabs().len(), 2);
+    // Nothing was sent: which window holds a tab is this device's own.
+    assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Arrange { .. })));
+}
+
+#[test]
+fn closing_a_window_closes_its_tabs_asking_first_when_a_terminal_would_end() {
+    let mut w = app(Vec::new());
+    let first = w.layout.current();
+    let second = w.new_window().unwrap();
+    started_as(&mut w, Some(false));
+    let terminals = |w: &Workspace| w.panes.len();
+    let before = terminals(&w);
+    w.run(Command::CloseWindow, &[]).unwrap();
+    let prompt = w.win().prompt.clone().expect("asked first");
+    assert_eq!(prompt.text, "Close 1 tab? 1 terminal ends.");
+    assert_eq!(w.layout.windows(), [first, second], "nothing closed yet");
+    w.answer(true);
+    assert_eq!(w.layout.windows(), [first]);
+    assert!(terminals(&w) < before);
+    assert!(w.take_effects().iter().any(|e| matches!(e, Effect::EndAndRemove { .. })), "its terminal ends");
+    // The last window isn't closed here: closing it quits.
+    assert!(w.close_window(None).is_err());
+}
+
+#[test]
+fn at_most_eight_windows_are_open() {
+    let mut w = app(Vec::new());
+    for _ in 1..MAX_WINDOWS {
+        w.new_window().unwrap();
+        started_as(&mut w, Some(false));
+    }
+    assert_eq!(w.layout.windows().len(), MAX_WINDOWS);
+    assert_eq!(w.new_window(), Err("at most 8 windows are open".to_string()));
+    assert_eq!(w.layout.windows().len(), MAX_WINDOWS, "nothing opened");
+}
+
+#[test]
+fn a_tab_new_from_elsewhere_goes_to_the_window_holding_its_sessions_tabs() {
+    let mut w = app(vec![structured("api", &["api-1"], &[])]);
+    let first = w.layout.current();
+    w.run(Command::OpenSession, &["api".into()]).unwrap();
+    let api = w.layout.active().map(|t| t.id).unwrap();
+    w.tab_to_new_window(Some(api)).unwrap();
+    let second = w.layout.current();
+    w.enter(first);
+    // Another device starts api-2: a tab at the end of api's group, in
+    // the window holding api's tabs, not the one acting now.
+    let mut api = structured("api", &["api-1", "api-2"], &[]);
+    api.shared = Some(false);
+    w.on_sessions(vec![api]);
+    let tabs_there: Vec<String> = w.layout.tabs_in(second).iter().map(|t| w.tab_title(t.id)).collect();
+    assert_eq!(tabs_there.len(), 2, "{tabs_there:?}; here: {:?}", titles(&w));
+}
+
+#[test]
+fn every_shown_windows_tab_is_viewed_while_one_of_the_apps_windows_has_the_focus() {
+    let mut w = app(Vec::new());
+    let first = w.layout.current();
+    let a = w.layout.active().map(|t| t.id).unwrap();
+    let second = w.new_window().unwrap();
+    started_as(&mut w, Some(false));
+    let b = w.layout.active().map(|t| t.id).unwrap();
+    w.change_view(first, |v| (v.window_focused, v.window_shown) = (false, true));
+    w.change_view(second, |v| (v.window_focused, v.window_shown) = (true, true));
+    let mut viewed = w.viewed_tabs();
+    viewed.sort();
+    let mut both = vec![a, b];
+    both.sort();
+    assert_eq!(viewed, both);
+    // Minimised, the first's isn't; with no window focused, none is.
+    w.change_view(first, |v| v.window_shown = false);
+    assert_eq!(w.viewed_tabs(), [b]);
+    w.change_view(second, |v| v.window_focused = false);
+    assert!(w.viewed_tabs().is_empty());
+}
+
+#[test]
+fn every_window_comes_back_at_the_next_launch_with_its_tabs_and_the_tab_it_showed() {
+    let mut w = app(vec![structured("api", &["api-1", "api-2"], &[])]);
+    w.run(Command::OpenSession, &["api".into()]).unwrap();
+    let api = w.layout.active().map(|t| t.id).unwrap();
+    w.win_mut().sidebar_visible = false;
+    let second = w.tab_to_new_window(Some(api)).unwrap();
+    w.win_mut().window = (900.0, 700.0);
+    let saved = w.saved();
+    assert_eq!(saved.version, super::super::super::persist::VERSION);
+    assert_eq!(saved.windows.len(), 2, "{:?}", saved.windows);
+    let front = saved.windows.last().unwrap();
+    assert_eq!(front.id, second.to_string(), "back to front");
+    assert_eq!((front.width, front.height), (900.0, 700.0));
+    assert_eq!(front.tabs.len(), 1);
+    assert_eq!(front.selected.as_ref(), front.tabs.first());
+    // Relaunched: both windows, the front one current, each its tabs.
+    // Every session listed again, as its daemon lists them now.
+    let sessions: Vec<Session> =
+        w.local_sessions().iter().map(|s| Session { structure: Default::default(), ..s.clone() }).collect();
+    let mut again =
+        connected_with(Some(saved), sessions, |f| matches!(f, Feature::Keep | Feature::Sessions | Feature::Shared));
+    again.take_effects();
+    assert_eq!(again.layout.windows().len(), 2);
+    assert_eq!(again.layout.current(), second);
+    assert_eq!(again.win().window, (900.0, 700.0));
+    assert_eq!(titles(&again).len(), 1, "the front window holds api's tab");
+    let others = again.layout.windows().iter().copied().find(|x| *x != second).unwrap();
+    assert!(!again.layout.tabs_in(others).is_empty(), "the other its own");
+}
+
+#[test]
+fn a_format_2_layout_is_read_as_one_window() {
+    let mut w = app(Vec::new());
+    let mut saved = w.saved();
+    saved.version = super::super::super::persist::ONE_WINDOW;
+    saved.windows.clear();
+    w.take_effects();
+    let again = connected_with(Some(saved), Vec::new(), |f| matches!(f, Feature::Keep | Feature::Sessions));
+    assert_eq!(again.layout.windows().len(), 1);
+}
+
+#[test]
+fn each_sidebar_lists_its_own_windows_sessions_and_one_open_nowhere_only_in_the_window_focused_last() {
+    let mut w = app(vec![structured("api", &["api-1"], &[])]);
+    let first = w.layout.current();
+    let home = w.layout.active().and_then(|t| w.place_of_tab(t.id)).cloned().unwrap();
+    let second = w.new_window().unwrap();
+    started_as(&mut w, Some(false));
+    let other = w.layout.active().and_then(|t| w.place_of_tab(t.id)).cloned().unwrap();
+    let api = Place::new(w.machines.local_id().clone(), SessionId::new("api"));
+    // Each window's own session in its sidebar alone.
+    w.enter(first);
+    assert!(w.lists_session(&home) && !w.lists_session(&other));
+    w.enter(second);
+    assert!(w.lists_session(&other) && !w.lists_session(&home));
+    // `api` is open in no window: only the focused window lists it; with
+    // no window of the app focused, the one focused last, whichever window
+    // is drawing.
+    w.change_view(first, |v| v.window_focused = false);
+    w.change_view(second, |v| v.window_focused = false);
+    w.layout.touch(first);
+    for here in [first, second] {
+        w.enter(here);
+        assert_eq!(w.lists_session(&api), here == first, "in {here}");
+    }
+    w.change_view(second, |v| v.window_focused = true);
+    for here in [first, second] {
+        w.enter(here);
+        assert_eq!(w.lists_session(&api), here == second, "in {here}, the second focused");
+    }
+}
+
+#[test]
+fn a_sessions_terminals_are_each_listed_in_the_window_showing_it() {
+    let mut w = app(Vec::new());
+    let first = w.layout.current();
+    w.run(Command::NewTab, &[]).unwrap();
+    started_as(&mut w, Some(false));
+    let terminal_of = |w: &Workspace, t: TabId| {
+        let pane = w.layout.tab(t).unwrap().focus;
+        w.panes[&pane].terminal.clone().unwrap()
+    };
+    let tabs: Vec<TabId> = w.layout.window_tabs().iter().map(|t| t.id).collect();
+    let (a, b) = (terminal_of(&w, tabs[0]), terminal_of(&w, tabs[1]));
+    let place = w.place_of_tab(tabs[0]).cloned().unwrap();
+    assert_eq!(w.place_of_tab(tabs[1]), Some(&place), "one session, two terminals");
+    let second = w.tab_to_new_window(Some(tabs[1])).unwrap();
+    w.enter(first);
+    assert!(w.lists_terminal(&place, &a) && !w.lists_terminal(&place, &b), "the first lists only its own");
+    w.enter(second);
+    assert!(w.lists_terminal(&place, &b) && !w.lists_terminal(&place, &a), "the second only its own");
+}
+
+#[test]
+fn a_terminal_keeps_its_window_while_starting_and_closing_never_showing_in_another() {
+    let mut w = app(Vec::new());
+    let first = w.layout.current();
+    w.run(Command::NewTab, &[]).unwrap();
+    started_as(&mut w, Some(false));
+    let tabs: Vec<TabId> = w.layout.window_tabs().iter().map(|t| t.id).collect();
+    let place = w.place_of_tab(tabs[0]).cloned().unwrap();
+    let second = w.tab_to_new_window(Some(tabs[1])).unwrap();
+    // ⌘T in the second window: listed by its daemon before its pane
+    // hears it started, it is the second's from the first moment.
+    w.run(Command::NewTab, &[]).unwrap();
+    let effects = w.take_effects();
+    let Some(Effect::Start { pane, .. }) = effects.iter().find(|e| matches!(e, Effect::Start { .. })) else {
+        panic!("{effects:?}")
+    };
+    let pane = *pane;
+    let id = TerminalId::new(format!("term{}", pane.0));
+    let mut sessions = w.local_sessions().to_vec();
+    let mut new = super::super::tests::terminal(id.as_str(), TerminalState::Running).terminals.remove(0);
+    new.session = place.session.clone();
+    sessions.iter_mut().find(|s| s.id == place.session).unwrap().terminals.push(new);
+    w.on_sessions(sessions.clone());
+    for (here, listed) in [(first, false), (second, true)] {
+        w.enter(here);
+        assert_eq!(w.lists_terminal(&place, &id), listed, "in {here}, before its start is heard");
+    }
+    w.on_started(pane, Ok(Started { session: place.session.clone(), terminal: id.clone() }));
+    // Its pane closed, its terminal still listed a moment: still only
+    // the second's.
+    w.enter(second);
+    w.close_pane(pane).unwrap();
+    w.on_sessions(sessions);
+    for (here, listed) in [(first, false), (second, true)] {
+        w.enter(here);
+        assert_eq!(w.lists_terminal(&place, &id), listed, "in {here}, as it closes");
+    }
+}
+
+#[test]
+fn what_is_open_over_a_window_stays_in_it_whichever_window_is_acted_in() {
+    let mut w = app(Vec::new());
+    let first = w.layout.current();
+    let pane = w.layout.focused().unwrap();
+    w.open_pane_menu(pane, (10.0, 10.0), None);
+    w.run(Command::Jump, &[]).unwrap();
+    let second = w.new_window().unwrap();
+    started_as(&mut w, Some(false));
+    // Acting in the second (an event there, a frame drawn there) leaves
+    // the first's menu and Jump anywhere open, and shows neither here.
+    for _ in 0..3 {
+        w.enter(second);
+        assert!(w.win().pane_menu.is_none() && w.win().jump.is_none(), "nothing of the first's here");
+        w.enter(first);
+        assert!(w.win().pane_menu.is_some(), "its menu still open");
+        assert!(w.win().jump.is_some(), "its Jump anywhere still open");
+    }
+    // A question asked in the second is the second's alone, and a
+    // refusal said there is in its footer alone.
+    w.enter(second);
+    w.run(Command::CloseWindow, &[]).unwrap();
+    w.say("refused here".into());
+    w.enter(first);
+    assert!(w.win().prompt.is_none(), "not over the first");
+    assert_ne!(w.footer().as_deref(), Some("refused here"));
+    w.enter(second);
+    assert!(w.win().prompt.is_some());
+    assert_eq!(w.footer().as_deref(), Some("refused here"));
+}

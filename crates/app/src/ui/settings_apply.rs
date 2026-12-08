@@ -1,0 +1,238 @@
+//! Settings and themes: the config folder read again and
+//! applied, the theme and terminal font followed everywhere at once, and a
+//! setting written to `settings.toml`. Its own module as the window's side
+//! of the settings.
+
+use super::event_loop::send;
+use super::text::Fonts;
+use super::user_event::UserEvent;
+use super::{App, chosen_theme, form, platform, scene, text};
+use crate::config;
+use crate::model::pane::ScreenSetup;
+use crate::model::settings::{Settings, TERMINAL_FONT_SIZES, UI_FONT_SIZES};
+use crate::model::theme::{Scheme, Theme};
+use crate::model::theme_choice::ThemeChoice;
+use crate::model::workspace::AgentSounds;
+
+/// `family` isn't installed: what the settings tab and the footer say.
+pub(super) fn font_missing(family: &str) -> String {
+    format!("settings.toml: no font called `{family}` is installed; terminals use {}", text::BUNDLED_MONO)
+}
+
+impl App {
+    /// The config folder was read again: apply what it says.
+    pub(super) fn apply_config(&mut self, loaded: config::Loaded) {
+        self.config_problems = loaded.problems;
+        self.user_themes = loaded.themes;
+        self.workspace.keymap = loaded.keymap;
+        let mut themes: Vec<(String, String)> =
+            vec![("dark".into(), Theme::dark().name), ("light".into(), Theme::light().name)];
+        themes.extend(self.user_themes.iter().map(|t| (t.id.clone(), t.theme.name.clone())));
+        self.workspace.themes = themes;
+        let old = std::mem::replace(&mut self.settings, loaded.settings);
+        self.settings_changed(&old);
+    }
+
+    /// The settings changed from `old`: the window and every pane follow at once.
+    fn settings_changed(&mut self, old: &Settings) {
+        // The window and the key encoder (which reads `self.settings` for
+        // each key) change together, before any other key is handled.
+        self.tell_option_as_alt();
+        self.workspace.local_echo = self.settings.local_echo;
+        self.workspace.keep_terminals = self.settings.keep_terminals;
+        self.workspace.editor = self.settings.editor.clone();
+        self.workspace.agent = self.settings.agent.clone();
+        self.workspace.bell_sound = self.settings.bell();
+        self.workspace.echo.voice = self.settings.echo_voice.clone();
+        self.workspace.agent_sounds = AgentSounds::from(&self.settings);
+        self.workspace.sounds.choices.follow(&self.settings);
+        if old.notify != self.settings.notify {
+            self.workspace.set_notify(self.settings.notify);
+        }
+        if !old.terminal_font.eq_ignore_ascii_case(&self.settings.terminal_font)
+            || !self.fonts.family(text::Face::Mono).eq_ignore_ascii_case(&self.settings.terminal_font)
+                && self.font_problem.is_none()
+        {
+            self.load_mono();
+        }
+        self.cell = self.fonts.cell(self.settings.terminal_font_size, scene::size::LINE_HEIGHT);
+        self.fonts.set_ui(self.settings.ui_font);
+        self.apply_theme();
+    }
+
+    /// Tell the window which Option keys are Alt, when it isn't told yet.
+    pub(super) fn tell_option_as_alt(&mut self) {
+        if self.ui().surface.is_none() {
+            return;
+        }
+        if self.told_option_as_alt != Some(self.settings.option_as_alt) {
+            for window in self.os_windows() {
+                platform::set_option_as_alt(window, self.settings.option_as_alt);
+            }
+            self.told_option_as_alt = Some(self.settings.option_as_alt);
+        }
+    }
+
+    /// Use the theme the settings choose, everywhere at once: the window,
+    /// and every pane's defaults, palette and answers.
+    fn apply_theme(&mut self) {
+        let (theme, problems) = chosen_theme::resolve(&self.settings.theme, self.system_dark, &self.user_themes);
+        self.theme = theme;
+        self.theme_problems = problems;
+        self.workspace.content_margins = super::chrome::content_margins(&self.theme);
+        let mut all = self.launch_problems.clone();
+        all.extend(self.config_problems.iter().cloned());
+        all.extend(self.theme_problems.iter().cloned());
+        all.extend(self.font_problem.iter().cloned());
+        self.workspace.problems = all;
+        self.workspace.set_screen_setup(self.screen_setup());
+        self.workspace.refresh_jump();
+        self.measure();
+        self.rebuild();
+        self.redraw_all();
+    }
+
+    /// How every pane's screen is set up now.
+    pub(super) fn screen_setup(&self) -> ScreenSetup {
+        let px = |v: f32| (f64::from(v) * self.ui().scale).round().max(1.0) as u32;
+        ScreenSetup {
+            colors: self.theme.look.default_colors(),
+            cursor: Some((self.settings.cursor_style, self.settings.cursor_blink)),
+            clipboard_writes: self.settings.clipboard_writes,
+            answers: Some(yori_vt::Answers {
+                scheme: match self.theme.scheme() {
+                    Scheme::Dark => yori_vt::ColorScheme::Dark,
+                    Scheme::Light => yori_vt::ColorScheme::Light,
+                },
+                cell_pixels: (px(self.cell.0), px(self.cell.1)),
+                version: format!("yori {}", yori_version::stamped!()),
+            }),
+        }
+    }
+
+    /// The OS's appearance changed (or became known).
+    pub(super) fn system_appearance(&mut self, dark: Option<bool>) {
+        if self.system_dark != dark {
+            self.system_dark = dark;
+            if self.settings.theme == ThemeChoice::System {
+                self.apply_theme();
+            }
+        }
+    }
+
+    /// Find the terminal font the settings name, on a thread of its own;
+    /// one at a time (a newer choice is looked for when it's done).
+    fn load_mono(&mut self) {
+        if self.mono_loading {
+            return;
+        }
+        self.mono_loading = true;
+        let family = self.settings.terminal_font.clone();
+        let proxy = self.proxy.clone();
+        let spawned = std::thread::Builder::new().name("yori-app-font".into()).spawn(move || {
+            send(&proxy, UserEvent::Mono(Fonts::find_mono(&family)));
+        });
+        if spawned.is_err() {
+            self.mono_loading = false;
+        }
+    }
+
+    pub(super) fn mono_loaded(&mut self, faces: text::MonoFaces) {
+        self.mono_loading = false;
+        let family = faces.family().to_string();
+        if !family.eq_ignore_ascii_case(&self.settings.terminal_font) {
+            // The setting changed meanwhile.
+            self.load_mono();
+            return;
+        }
+        let found = self.fonts.set_mono(faces);
+        self.font_problem = (!found).then(|| font_missing(&family));
+        self.cell = self.fonts.cell(self.settings.terminal_font_size, scene::size::LINE_HEIGHT);
+        self.apply_theme();
+    }
+
+    /// Write `key = value` to `settings.toml` (the settings tab, Jump
+    /// anywhere's themes): it applies once written, and only then says saved.
+    pub(super) fn save_setting(&mut self, key: &str, value: toml::Value) -> Result<u64, String> {
+        self.settings_status = None;
+        self.redraw();
+        match self.config.set(key, value) {
+            Ok(id) => {
+                self.saving += 1;
+                Ok(id)
+            }
+            Err(why) => {
+                self.settings_status = Some(format!("couldn't save: {why}"));
+                Err(why)
+            }
+        }
+    }
+
+    pub(super) fn saved(&mut self, id: u64, result: Result<(), String>) {
+        self.saving = self.saving.saturating_sub(1);
+        let failed = result.as_ref().err().map(|why| format!("couldn't save: {why}"));
+        self.settings_status = Some(failed.clone().unwrap_or_else(|| "saved".into()));
+        // A failure says so wherever the person is: the sidebar's footer
+        // too, not only the settings tab.
+        if let Some(why) = &failed {
+            self.workspace.say(why.clone());
+        }
+        // A theme picked in Jump anywhere: the card closes once that write
+        // (by its id, not another change's) is saved, or says why it wasn't.
+        if let Some((_, target)) = self.theme_pick.take_if(|(pick, _)| *pick == id) {
+            match failed {
+                None => {
+                    self.workspace.used(target);
+                    self.workspace.win_mut().jump = None;
+                }
+                Some(why) => {
+                    if let Some(jump) = self.workspace.win_mut().jump.as_mut() {
+                        jump.message = Some(why);
+                    }
+                }
+            }
+        }
+        self.redraw();
+    }
+
+    /// A choice in the settings form.
+    pub(super) fn choose(&mut self, key: &'static str, choice: form::Choice) {
+        let value = match choice {
+            // Echo's voice, picked: heard once, in that voice.
+            form::Choice::Word(w) if key == "echo_voice" => {
+                self.workspace.echo_preview((w != "system").then(|| w.clone()));
+                toml::Value::String(w)
+            }
+            // A sound row's choice (the bell's, an agent's), clicked: heard
+            // once, chosen already or not, and counted as any sound is.
+            form::Choice::Word(w) => {
+                self.workspace.preview_choice(key, &w);
+                toml::Value::String(w)
+            }
+            form::Choice::Switch(on) => toml::Value::Boolean(on),
+            form::Choice::Step(step) => {
+                let (now, (lo, hi)) = match key {
+                    "terminal_font_size" => (self.settings.terminal_font_size, TERMINAL_FONT_SIZES),
+                    _ => (self.settings.ui_font_size, UI_FONT_SIZES),
+                };
+                let next = (now + step).round().clamp(lo, hi);
+                if next == now {
+                    return;
+                }
+                toml::Value::Integer(next as i64)
+            }
+        };
+        let _ = self.save_setting(key, value);
+    }
+
+    /// `theme.switch`: written to `settings.toml`, and applied once it is.
+    pub(super) fn switch_theme(&mut self, id: &str) -> Result<u64, String> {
+        let choice = ThemeChoice::parse(id).ok_or_else(|| format!("no theme called `{id}`"))?;
+        if let ThemeChoice::Named(name) = &choice
+            && !self.user_themes.iter().any(|t| &t.id == name)
+        {
+            return Err(format!("no theme called `{name}` in themes/"));
+        }
+        self.save_setting("theme", toml::Value::String(choice.id()))
+    }
+}

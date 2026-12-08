@@ -1,0 +1,82 @@
+//! What `layout.json` keeps of the workspace: this device's own window, strip
+//! and files, never a session's tabs.
+
+use super::super::persist::{Saved, SavedWindow, VERSION};
+use super::Workspace;
+
+impl Workspace {
+    /// What `layout.json` keeps of this window: this device's own,
+    /// never a session's tabs, which come back from each machine's
+    /// structure.
+    pub fn saved(&self) -> Saved {
+        let (groups, hidden, selected, focus) = self.saved_strip();
+        // Part 1's tabs not moved yet stay until they are.
+        let (tabs, active) = self.before.clone().unwrap_or_default();
+        // Format 2's window is the front one.
+        let front = self.layout.recent().first().and_then(|w| self.view_of(*w)).unwrap_or_else(|| self.win());
+        Saved {
+            version: if tabs.is_empty() { VERSION } else { super::super::persist::PART_1 },
+            window: SavedWindow {
+                width: front.window.0,
+                height: front.window.1,
+                x: front.window_position.map(|p| p.0),
+                y: front.window_position.map(|p| p.1),
+                sidebar_width: front.sidebar_width,
+                sidebar_visible: front.sidebar_visible,
+                star: self.machines.star.as_ref().map(|m| m.as_str().to_string()),
+                machine_order: self.machines.order.iter().map(|m| m.as_str().to_string()).collect(),
+                collapsed: self.machines.collapsed.iter().map(|m| m.as_str().to_string()).collect(),
+                known_machines: self.machines.known.iter().map(|m| m.as_str().to_string()).collect(),
+                agent_starts: self
+                    .agent_starts
+                    .iter()
+                    .map(|(m, counts)| (m.as_str().to_string(), counts.clone()))
+                    .collect(),
+                diff_layout: (self.diff_layout != super::super::changes::DiffLayout::Unified)
+                    .then(|| self.diff_layout.word().to_string()),
+                agents_order: (self.agents_view.order != super::super::agents_view::Order::Urgency)
+                    .then(|| self.agents_view.order.word().to_string()),
+                agents_mine_only: self.agents_view.mine_only,
+            },
+            groups,
+            hidden,
+            selected,
+            focus,
+            tabs,
+            active,
+            files: self.saved_files(),
+            layouts: self.saved_layouts(),
+            windows: self.saved_windows(),
+        }
+    }
+
+    /// What `layout.json` keeps of files: this device's own.
+    fn saved_files(&self) -> super::super::persist::SavedFiles {
+        use super::super::persist::{SavedFiles, SavedGroup, SavedViewer};
+        // Not a forgotten machine's: they aren't restored.
+        let viewers = self
+            .viewer_tabs
+            .iter()
+            .filter_map(|(t, p)| Some((*t, self.viewers.get(p)?)))
+            .filter(|(_, v)| !self.forgotten.contains_key(&v.machine))
+            .map(|(t, v)| SavedViewer {
+                machine: v.machine.as_str().to_string(),
+                path: v.path.clone(),
+                session: v.place.as_ref().map(|p| p.session.as_str().to_string()),
+                // The window it was in.
+                window: self.layout.window_of(t).map(|w| w.to_string()),
+            })
+            .collect();
+        SavedFiles {
+            folders: self.files.toggled.iter().map(|m| m.as_str().to_string()).collect(),
+            hidden: self.files.trees.iter().filter(|(_, t)| t.hidden).map(|(m, _)| m.as_str().to_string()).collect(),
+            collapsed: self
+                .files
+                .collapsed
+                .iter()
+                .map(|(m, g)| SavedGroup { machine: m.as_str().to_string(), group: g.to_string() })
+                .collect(),
+            viewers,
+        }
+    }
+}

@@ -1,0 +1,134 @@
+//! Opening a link: its target, whatever its scheme,
+//! handed as one argument (never through a shell) to the OS's opener on
+//! the app's machine, `open` on macOS and `xdg-open` elsewhere, started
+//! apart from the app and never waited for. An opener that can't be
+//! started is said once in the app's log; nothing is shown.
+//!
+//! A harness build opens nothing: it counts what it was asked to open
+//! (`state`'s `links`). Only the command its test names
+//! (`YORI_TEST_LINK_OPENER`, an absolute path, run with the target) is
+//! ever run, so a check can see a link opened without a browser opening
+//! on the desktop (as `YORI_TEST_SOUND_PLAYER` is for sounds).
+
+use std::ffi::OsString;
+use std::path::PathBuf;
+
+/// The harness's stand-in opener (only a harness build reads it).
+pub const TEST_LINK_OPENER: &str = "YORI_TEST_LINK_OPENER";
+
+/// The OS's own opener.
+const SYSTEM_OPENER: &str = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+
+/// How links are opened, as [`choose`] picks it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Choice {
+    /// Counted, never opened (a harness build).
+    Counted,
+    /// A harness build's stand-in, run as `<program> <target>`.
+    StandIn(PathBuf),
+    /// The OS's own opener.
+    System,
+}
+
+/// Which way links are opened: in a harness build only by its stand-in
+/// (`stand_in`, an absolute path), else counted; otherwise by the OS.
+pub fn choose(harness: bool, stand_in: Option<OsString>) -> Choice {
+    if !harness {
+        return Choice::System;
+    }
+    match stand_in.map(PathBuf::from).filter(|p| p.is_absolute()) {
+        Some(program) => Choice::StandIn(program),
+        None => Choice::Counted,
+    }
+}
+
+/// Opens links, and keeps what was done with them for `state`.
+pub struct LinkOpener {
+    choice: Choice,
+    /// Links asked to open since the app opened.
+    pub opened: u64,
+    /// The last one's target.
+    pub last: Option<String>,
+    /// The last link "Copy link" put on the clipboard.
+    pub copied: Option<String>,
+    /// The log has said the opener couldn't be started.
+    said: bool,
+}
+
+impl Default for LinkOpener {
+    fn default() -> LinkOpener {
+        LinkOpener::new(choose(cfg!(feature = "harness"), std::env::var_os(TEST_LINK_OPENER)))
+    }
+}
+
+impl LinkOpener {
+    fn new(choice: Choice) -> LinkOpener {
+        LinkOpener { choice, opened: 0, last: None, copied: None, said: false }
+    }
+
+    /// How it opens, as `state` says it (`links.opens_with`): `"system"`,
+    /// `"stand-in"` or `"harness"` (counted only).
+    pub fn opens_with(&self) -> &'static str {
+        match self.choice {
+            Choice::System => "system",
+            Choice::StandIn(_) => "stand-in",
+            Choice::Counted => "harness",
+        }
+    }
+
+    /// Open `target`, without waiting for it.
+    pub fn open(&mut self, target: &str) {
+        self.opened += 1;
+        self.last = Some(target.to_string());
+        let program = match &self.choice {
+            Choice::Counted => return,
+            Choice::StandIn(program) => program.display().to_string(),
+            Choice::System => SYSTEM_OPENER.to_string(),
+        };
+        if let Err(why) = crate::bridge::open_apart(&[program, target.to_string()], "the link")
+            && !std::mem::replace(&mut self.said, true)
+        {
+            eprintln!("yori-app: {why}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_harness_build_opens_only_through_its_stand_in_and_a_shipped_one_through_the_os() {
+        assert_eq!(choose(false, Some("/s/opener".into())), Choice::System, "a shipped build never reads it");
+        assert_eq!(choose(true, Some("/s/opener".into())), Choice::StandIn("/s/opener".into()));
+        assert_eq!(choose(true, Some("opener".into())), Choice::Counted, "never one found by a relative path");
+        assert_eq!(choose(true, None), Choice::Counted);
+        let mut counted = LinkOpener::new(Choice::Counted);
+        counted.open("https://example.com/a");
+        assert_eq!((counted.opened, counted.last.as_deref()), (1, Some("https://example.com/a")));
+        assert_eq!(counted.opens_with(), "harness");
+    }
+
+    #[test]
+    fn the_stand_in_is_given_the_target_as_one_argument() {
+        let dir = std::env::temp_dir().join(format!("yori-link-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("opened");
+        let opener = dir.join("opener");
+        std::fs::write(&opener, format!("#!/bin/sh\necho \"$#:$1\" >> '{}'\n", out.display())).unwrap();
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&opener, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut links = LinkOpener::new(Choice::StandIn(opener));
+        assert_eq!(links.opens_with(), "stand-in");
+        let target = "x-test:a b;$(touch no)";
+        links.open(target);
+        let begun = std::time::Instant::now();
+        while std::fs::read_to_string(&out).unwrap_or_default() != format!("1:{target}\n") {
+            assert!(begun.elapsed() < std::time::Duration::from_secs(10), "the stand-in was never given it");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(!dir.join("no").exists() && !std::path::Path::new("no").exists(), "never through a shell");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

@@ -1,0 +1,268 @@
+//! The pane menu: a right click in a pane opens it at the
+//! pointer: "Copy link" first when the click is on a link, "Copy", "Paste",
+//! "Echo", "Stop echo" while the voice speaks, "Split right" and "Split down",
+//! then "Keep terminal" (or "Don't keep terminal" for a kept one), each dimmed
+//! where its command would do nothing.
+
+use super::Workspace;
+use crate::model::commands::Command;
+use crate::model::layout::{Axis, PaneId};
+
+/// One thing the pane menu offers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaneMenuAction {
+    /// Put the link clicked on the clipboard.
+    CopyLink,
+    /// `edit.copy`.
+    Copy,
+    /// `edit.paste`.
+    Paste,
+    /// `echo.selection`.
+    Echo,
+    /// Stop the voice: listed only while it speaks.
+    StopEcho,
+    /// `pane.split-right`.
+    SplitRight,
+    /// `pane.split-down`.
+    SplitDown,
+    /// `terminal.keep`, on a terminal not kept.
+    Keep,
+    /// `terminal.keep`, on a kept one: "Don't keep terminal".
+    DontKeep,
+}
+
+impl PaneMenuAction {
+    /// What its row says.
+    pub fn label(self) -> &'static str {
+        match self {
+            PaneMenuAction::CopyLink => "Copy link",
+            PaneMenuAction::Copy => "Copy",
+            PaneMenuAction::Paste => "Paste",
+            PaneMenuAction::Echo => "Echo",
+            PaneMenuAction::StopEcho => "Stop echo",
+            PaneMenuAction::SplitRight => "Split right",
+            PaneMenuAction::SplitDown => "Split down",
+            PaneMenuAction::Keep => "Keep terminal",
+            PaneMenuAction::DontKeep => "Don't keep terminal",
+        }
+    }
+
+    /// The command it runs; "Stop echo" has none (Escape stops it),
+    /// nor "Copy link" (the window copies the menu's link).
+    pub fn command(self) -> Option<Command> {
+        match self {
+            PaneMenuAction::CopyLink => None,
+            PaneMenuAction::Copy => Some(Command::Copy),
+            PaneMenuAction::Paste => Some(Command::Paste),
+            PaneMenuAction::Echo => Some(Command::EchoSelection),
+            PaneMenuAction::StopEcho => None,
+            PaneMenuAction::SplitRight => Some(Command::SplitRight),
+            PaneMenuAction::SplitDown => Some(Command::SplitDown),
+            PaneMenuAction::Keep | PaneMenuAction::DontKeep => Some(Command::KeepTerminal),
+        }
+    }
+}
+
+/// A row of the pane menu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PaneMenuItem {
+    /// What it does.
+    pub action: PaneMenuAction,
+    /// Its key, as the keymap has it; empty for none.
+    pub key: String,
+    /// Whether it would do nothing now: drawn dimmed, and not picked.
+    pub dimmed: bool,
+    /// Whether a divider is drawn above it.
+    pub divided: bool,
+}
+
+/// The pane menu, while it's open.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PaneMenu {
+    /// The pane that was clicked: it has the focus, and each item acts on it.
+    pub pane: PaneId,
+    /// Where the pointer was, in the window: the menu's corner.
+    pub at: (f32, f32),
+    /// The row the arrow keys are on, if they have moved.
+    pub selected: Option<usize>,
+    /// Where the link clicked on leads, if the click was on one.
+    pub link: Option<String>,
+}
+
+impl Workspace {
+    /// Open the pane menu on `pane`, which was right-clicked at `at`, on
+    /// a link to `link` if given, and has the focus; the new-tab menu
+    /// closes.
+    pub fn open_pane_menu(&mut self, pane: PaneId, at: (f32, f32), link: Option<String>) {
+        self.win_mut().new_tab_menu = None;
+        self.win_mut().pane_menu = Some(PaneMenu { pane, at, selected: None, link });
+    }
+
+    /// The pane menu's rows now: "Copy link" only on a link, "Echo"
+    /// only where the app has a voice, "Stop echo" only while it speaks.
+    pub fn pane_menu_items(&self) -> Vec<PaneMenuItem> {
+        let selection = self.selection_text().is_some();
+        // What Echo would read: the selection, or the program's own copy.
+        let echoes =
+            selection || self.layout.focused().and_then(|p| self.panes.get(&p)).is_some_and(|p| p.echo_copy.is_some());
+        let typing = self.layout.focused().is_some_and(|p| self.takes_typing(p));
+        let key = |c: Command| self.keymap.label(c).unwrap_or_default();
+        let item = |action: PaneMenuAction, dimmed: bool, divided: bool| PaneMenuItem {
+            action,
+            key: match action {
+                PaneMenuAction::StopEcho => "Esc".into(),
+                _ => action.command().map(key).unwrap_or_default(),
+            },
+            dimmed,
+            divided,
+        };
+        let link = self.win().pane_menu.as_ref().is_some_and(|m| m.link.is_some());
+        let mut items: Vec<PaneMenuItem> =
+            link.then(|| item(PaneMenuAction::CopyLink, false, false)).into_iter().collect();
+        items.push(item(PaneMenuAction::Copy, !selection, link));
+        items.push(item(PaneMenuAction::Paste, !typing, false));
+        if self.echo_available() {
+            items.push(item(PaneMenuAction::Echo, !echoes, true));
+            if self.echo.echoing().is_some() {
+                items.push(item(PaneMenuAction::StopEcho, false, false));
+            }
+        }
+        items.push(item(PaneMenuAction::SplitRight, self.split_check(Axis::Right).is_err(), true));
+        items.push(item(PaneMenuAction::SplitDown, self.split_check(Axis::Down).is_err(), false));
+        // After "Split down"; dimmed where there's nothing to keep.
+        let kept = self.focused_keep().is_some_and(|(_, _, kept)| kept);
+        let action = if kept { PaneMenuAction::DontKeep } else { PaneMenuAction::Keep };
+        items.push(item(action, self.keep_check().is_err(), true));
+        items
+    }
+
+    /// Move the pane menu's selection by one row, past the dimmed ones,
+    /// wrapping (the arrow keys).
+    pub fn pane_menu_step(&mut self, by: isize) {
+        let items = self.pane_menu_items();
+        let Some(menu) = self.win_mut().pane_menu.as_mut() else { return };
+        let n = items.len() as isize;
+        let mut at = menu.selected.map_or(if by > 0 { -1 } else { n }, |s| s as isize);
+        for _ in 0..n {
+            at = (at + by).rem_euclid(n);
+            if !items[at as usize].dimmed {
+                menu.selected = Some(at as usize);
+                return;
+            }
+        }
+    }
+
+    /// Pick the pane menu's row `index` (the selected one, for `None`):
+    /// the menu closes and its action is returned for the window to run;
+    /// a dimmed row, or none, does nothing and the menu stays.
+    pub fn pane_menu_pick(&mut self, index: Option<usize>) -> Option<PaneMenuAction> {
+        let menu = self.win().pane_menu.as_ref()?;
+        let items = self.pane_menu_items();
+        let item = items.get(index.or(menu.selected)?).filter(|i| !i.dimmed)?;
+        self.win_mut().pane_menu = None;
+        Some(item.action)
+    }
+}
+
+impl Workspace {
+    /// The pane menu for `state` (`pane_menu`), while it's open, else null: the
+    /// pane it was opened on, where, its rows as they are labelled with their
+    /// keys and whether each is dimmed, and the row the arrow keys are on.
+    pub fn pane_menu_json(&self) -> serde_json::Value {
+        use serde_json::json;
+        let Some(menu) = &self.win().pane_menu else { return serde_json::Value::Null };
+        let items = self.pane_menu_items();
+        let items: Vec<_> =
+            items.iter().map(|i| json!({"label": i.action.label(), "key": i.key, "dimmed": i.dimmed})).collect();
+        json!({"pane": menu.pane.to_string(), "x": menu.at.0, "y": menu.at.1, "items": items, "selected": menu.selected})
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::workspace::tests::connected_one;
+
+    #[test]
+    fn the_pane_menu_keeps_its_terminal_or_no_longer_keeps_it() {
+        // After "Split down", saying what it will do.
+        let (mut w, pane) = connected_one();
+        let last = |w: &Workspace| w.pane_menu_items().last().map(|i| (i.action, i.dimmed, i.divided)).unwrap();
+        w.open_pane_menu(pane, (10.0, 10.0), None);
+        assert_eq!(last(&w), (PaneMenuAction::Keep, false, true));
+        assert_eq!(PaneMenuAction::Keep.command(), Some(Command::KeepTerminal));
+        let id = w.panes[&pane].terminal.clone().unwrap();
+        let mut sessions = w.local_sessions().to_vec();
+        for t in sessions.iter_mut().flat_map(|s| s.terminals.iter_mut()).filter(|t| t.id == id) {
+            t.keep = true;
+        }
+        w.on_sessions(sessions);
+        assert_eq!(last(&w), (PaneMenuAction::DontKeep, false, true));
+        assert_eq!(PaneMenuAction::DontKeep.label(), "Don't keep terminal");
+        // Ended: nothing to keep.
+        w.on_pane_event(pane, yori_client::Event::Exited(Some(0)));
+        assert_eq!(last(&w), (PaneMenuAction::DontKeep, true, true));
+    }
+
+    #[test]
+    fn the_pane_menu_dims_what_would_do_nothing_and_lists_stop_echo_only_while_it_speaks() {
+        let (mut w, pane) = connected_one();
+        w.open_pane_menu(pane, (300.0, 200.0), None);
+        let rows = |w: &Workspace| -> Vec<(&'static str, bool)> {
+            w.pane_menu_items().iter().map(|i| (i.action.label(), i.dimmed)).collect()
+        };
+        assert_eq!(
+            rows(&w),
+            [
+                ("Copy", true),
+                ("Paste", false),
+                ("Echo", true),
+                ("Split right", false),
+                ("Split down", false),
+                ("Keep terminal", false)
+            ]
+        );
+        let items = w.pane_menu_items();
+        assert_eq!(items[0].key, "⌘C");
+        assert_eq!(items[3].key, "⌘D");
+        assert!(items[2].divided && items[3].divided && !items[1].divided);
+
+        // A dimmed row isn't picked: the menu stays.
+        assert_eq!(w.pane_menu_pick(Some(0)), None);
+        assert!(w.win().pane_menu.is_some());
+        // The arrows skip the dimmed rows and wrap.
+        w.pane_menu_step(1);
+        assert_eq!(w.win().pane_menu.as_ref().unwrap().selected, Some(1));
+        w.pane_menu_step(1);
+        assert_eq!(w.win().pane_menu.as_ref().unwrap().selected, Some(3));
+        w.pane_menu_step(-1);
+        w.pane_menu_step(-1);
+        assert_eq!(w.win().pane_menu.as_ref().unwrap().selected, Some(5), "wrapped to the last, Keep terminal");
+
+        w.panes.get_mut(&pane).unwrap().screen.feed(b"some words");
+        w.run(Command::SelectAll, &[]).unwrap();
+        assert_eq!(rows(&w)[0], ("Copy", false));
+        assert_eq!(w.pane_menu_pick(Some(2)), Some(PaneMenuAction::Echo));
+        assert!(w.win().pane_menu.is_none());
+        w.run(Command::EchoSelection, &[]).unwrap();
+        w.open_pane_menu(pane, (300.0, 200.0), None);
+        assert_eq!(rows(&w)[3], ("Stop echo", false));
+        assert_eq!(w.pane_menu_items()[3].key, "Esc");
+        assert_eq!(w.pane_menu_pick(Some(3)), Some(PaneMenuAction::StopEcho));
+    }
+
+    #[test]
+    fn a_right_click_on_a_link_puts_copy_link_first_with_a_divider_under_it() {
+        let (mut w, pane) = connected_one();
+        w.open_pane_menu(pane, (10.0, 10.0), Some("https://example.com/a".into()));
+        let items = w.pane_menu_items();
+        let first: Vec<_> = items[..3].iter().map(|i| (i.action.label(), i.dimmed, i.divided)).collect();
+        assert_eq!(first, [("Copy link", false, false), ("Copy", true, true), ("Paste", false, false)]);
+        assert_eq!(items[0].key, "", "no key copies a link");
+        assert_eq!(w.pane_menu_pick(Some(0)), Some(PaneMenuAction::CopyLink));
+        assert_eq!(PaneMenuAction::CopyLink.command(), None);
+        // Elsewhere, the menu is as it was.
+        w.open_pane_menu(pane, (10.0, 10.0), None);
+        assert_eq!(w.pane_menu_items()[0].action, PaneMenuAction::Copy);
+    }
+}

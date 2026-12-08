@@ -1,0 +1,309 @@
+//! The app's windows on this device: up to
+//! [`MAX_WINDOWS`], each the same app with its own sidebar, strip and
+//! panes, holding some of this device's open tabs. Which window holds a tab
+//! is this device's own, never in a structure, never sent.
+//!
+//! Each window's own is a [`WindowState`] in [`Workspace::windows`], keyed
+//! by its id: its size and place, its sidebar, the strip's scroll, its
+//! geometry and zoom, whether it is focused and shown, and what is open over
+//! it (Jump anywhere, a menu, a question, the Share dialog, the SSH card,
+//! the footer's last refusal). Nothing of one window is ever another's.
+//! Which window the person acts in is only an id
+//! ([`Layout::current`]): the app sets it for each event to the window the
+//! event came from, and moving it copies or closes nothing.
+
+mod saved;
+mod terminal_windows;
+mod window_state;
+
+use super::super::layout::{MAX_WINDOWS, WindowId};
+use super::*;
+pub use window_state::WindowState;
+
+/// How far a new window opens down and right of the one it came from,
+/// where the platform places windows.
+pub const CASCADE: i32 = 24;
+
+impl Workspace {
+    /// The window the person acts in now: what a command, a key or a click
+    /// acts on.
+    pub fn win(&self) -> &WindowState {
+        static GONE: std::sync::OnceLock<WindowState> = std::sync::OnceLock::new();
+        match self.windows.get(&self.layout.current()) {
+            Some(w) => w,
+            // Never: a window is in the map from opening to closing. Read as
+            // a window with nothing in it rather than failing.
+            None => GONE.get_or_init(|| WindowState::opened_from(&WindowState::blank())),
+        }
+    }
+
+    /// The window the person acts in now, to change.
+    pub fn win_mut(&mut self) -> &mut WindowState {
+        let current = self.layout.current();
+        self.windows.entry(current).or_insert_with(WindowState::blank)
+    }
+
+    /// Window `window`'s own.
+    pub fn view_of(&self, window: WindowId) -> Option<&WindowState> {
+        self.windows.get(&window)
+    }
+
+    /// Change what window `window` has of its own.
+    pub fn change_view(&mut self, window: WindowId, f: impl FnOnce(&mut WindowState)) {
+        if let Some(v) = self.windows.get_mut(&window) {
+            f(v);
+        }
+    }
+
+    /// Act in window `window` from now on: only which window is meant
+    /// changes; every window keeps all of its own, open menus included.
+    pub fn enter(&mut self, window: WindowId) -> bool {
+        self.windows.contains_key(&window) && self.layout.set_current(window)
+    }
+
+    /// The windows, in the order they were opened, each with its own.
+    pub fn windows(&self) -> impl Iterator<Item = (WindowId, &WindowState)> {
+        self.layout.windows().iter().filter_map(|w| Some((*w, self.windows.get(w)?)))
+    }
+
+    /// The window that has the system's focus, if one of the app's does.
+    pub fn focused_window(&self) -> Option<WindowId> {
+        self.windows().find(|(_, v)| v.window_focused).map(|(w, _)| w)
+    }
+
+    /// The window things happening of themselves are about (a refusal from
+    /// a daemon, a notice): the focused one, else the one focused last.
+    pub fn front_window(&self) -> WindowId {
+        self.focused_window().or_else(|| self.layout.recent().first().copied()).unwrap_or(self.layout.current())
+    }
+
+    /// Forget window `window` (not the last): its own goes with it.
+    fn forget_window(&mut self, window: WindowId) {
+        self.windows.remove(&window);
+        self.layout.close_window(window);
+    }
+
+    /// A new window, its own copied from the current one (its size, its
+    /// sidebar), not focused yet; the current window stays current. `None`
+    /// past the bound.
+    fn open_view(&mut self) -> Result<WindowId, String> {
+        let Some(id) = self.layout.new_window() else {
+            return Err(format!("at most {MAX_WINDOWS} windows are open"));
+        };
+        let state = WindowState::opened_from(self.win());
+        self.windows.insert(id, state);
+        Ok(id)
+    }
+
+    /// ⌘N: a new window with a new session in
+    /// it, which takes the focus.
+    pub fn new_window(&mut self) -> Result<WindowId, String> {
+        // Refused as a new session is, before any window opens.
+        self.machines.starred_now()?;
+        let from = self.layout.current();
+        let id = self.open_view()?;
+        self.enter(id);
+        if let Err(why) = self.new_session(Run::Shell) {
+            self.enter(from);
+            self.forget_window(id);
+            return Err(why);
+        }
+        self.bring(id);
+        self.layout_changed = true;
+        Ok(id)
+    }
+
+    /// `tab.to-new-window`: tab `tab` (else the one shown) in a new
+    /// window of its own, which takes the focus.
+    pub fn tab_to_new_window(&mut self, tab: Option<TabId>) -> Result<WindowId, String> {
+        self.tab_to_new_window_at(tab, None)
+    }
+
+    /// As [`Workspace::tab_to_new_window`], the new window at `position`
+    /// (where the platform places windows) rather than down and right of
+    /// the one it came from: a tab dragged out lands under the pointer.
+    pub fn tab_to_new_window_at(
+        &mut self,
+        tab: Option<TabId>,
+        position: Option<(i32, i32)>,
+    ) -> Result<WindowId, String> {
+        let tab = tab.or(self.layout.active().map(|t| t.id)).ok_or("there's no tab to move")?;
+        let from = self.layout.window_of(tab).ok_or("that tab has closed")?;
+        if self.layout.tabs_in(from).len() < 2 {
+            return Err("it's this window's only tab".into());
+        }
+        self.enter(from);
+        let id = self.open_view()?;
+        if let Some(p) = position {
+            self.change_view(id, |v| v.window_position = Some(p));
+        }
+        self.move_tab_to(tab, id)?;
+        Ok(id)
+    }
+
+    /// `tab.to-window`: tab `tab` to window `to`, shown there,
+    /// and that window comes forward. Never refused for its session: which
+    /// window holds a tab is this device's own. The window it left closes
+    /// if that was its last tab.
+    pub fn move_tab_to(&mut self, tab: TabId, to: WindowId) -> Result<(), String> {
+        let from = self.layout.window_of(tab).ok_or("that tab has closed")?;
+        if !self.layout.windows().contains(&to) {
+            return Err("there's no such window".into());
+        }
+        if from == to {
+            return Ok(());
+        }
+        if self.win().zoomed.is_some_and(|z| self.layout.tab(tab).is_some_and(|t| t.root.contains(z))) {
+            self.win_mut().zoomed = None;
+        }
+        self.layout.move_to_window(tab, to);
+        self.settle_terminal_windows();
+        self.enter(to);
+        self.bring(to);
+        self.close_empty_windows();
+        self.relayout();
+        self.layout_changed = true;
+        Ok(())
+    }
+
+    /// `window.close`: close window `window` (else the
+    /// current one) with its tabs, as ⌘W closes each pane; asked first when
+    /// any terminal would end ("Close 4 tabs? 3 terminals end."). The last
+    /// window isn't closed here: closing it quits, the app's to do.
+    pub fn close_window(&mut self, window: Option<WindowId>) -> Result<(), String> {
+        let window = window.unwrap_or(self.layout.current());
+        if !self.layout.windows().contains(&window) {
+            return Err("there's no such window".into());
+        }
+        if self.layout.windows().len() < 2 {
+            return Err("it's the only window: quit to close it".into());
+        }
+        let tabs: Vec<TabId> = self.layout.tabs_in(window).iter().map(|t| t.id).collect();
+        let ending = tabs
+            .iter()
+            .filter_map(|t| self.layout.tab(*t))
+            .flat_map(|t| t.root.panes())
+            .filter(|p| matches!(self.closing(*p), super::tabs::Closing::End(_)))
+            .count();
+        if ending == 0 {
+            return self.close_window_now(window);
+        }
+        let tabs = if tabs.len() == 1 { "1 tab".to_string() } else { format!("{} tabs", tabs.len()) };
+        let end = if ending == 1 { "1 terminal ends".to_string() } else { format!("{ending} terminals end") };
+        self.win_mut().prompt = Some(Prompt {
+            text: format!("Close {tabs}? {end}."),
+            confirm: "Close window".into(),
+            action: Asked::CloseWindow(window),
+            pane: None,
+        });
+        Ok(())
+    }
+
+    /// Close window `window` and its tabs now, nothing asked.
+    pub(super) fn close_window_now(&mut self, window: WindowId) -> Result<(), String> {
+        let back = self.layout.current();
+        self.enter(window);
+        let tabs: Vec<TabId> = self.layout.window_tabs().iter().map(|t| t.id).collect();
+        for tab in tabs {
+            self.close_tab(tab)?;
+        }
+        // A tab that couldn't close (a Viewer's hidden group, a machine
+        // forgotten) goes to the window focused last as the window goes.
+        if self.layout.windows().contains(&window) {
+            let to = self.layout.recent().iter().copied().find(|w| *w != window).unwrap_or(back);
+            self.enter(to);
+            self.forget_window(window);
+        }
+        if self.layout.windows().contains(&back) {
+            self.enter(back);
+        }
+        self.relayout();
+        self.layout_changed = true;
+        Ok(())
+    }
+
+    /// A window left with no tab closes at once, unless it is the only one: its
+    /// last tab closed, closed on another device, or moved away.
+    pub(super) fn close_empty_windows(&mut self) {
+        for window in self.layout.empty_windows() {
+            if self.layout.windows().len() < 2 {
+                break;
+            }
+            if window == self.layout.current() {
+                let to = self.layout.recent().iter().copied().find(|w| *w != window);
+                let Some(to) = to.or_else(|| self.layout.windows().iter().copied().find(|w| *w != window)) else {
+                    break;
+                };
+                self.enter(to);
+            }
+            self.forget_window(window);
+            self.layout_changed = true;
+        }
+    }
+
+    /// `window.next` and `window.previous`: the window after the
+    /// current one (`step` 1) or before it (`step` -1), in the order they
+    /// were opened, comes forward.
+    pub fn step_window(&mut self, step: isize) -> Result<WindowId, String> {
+        let windows = self.layout.windows().to_vec();
+        if windows.len() < 2 {
+            return Err("there's no other window".into());
+        }
+        let i = windows.iter().position(|w| *w == self.layout.current()).unwrap_or(0);
+        let next = windows[(i as isize + step).rem_euclid(windows.len() as isize) as usize];
+        self.enter(next);
+        self.bring(next);
+        Ok(next)
+    }
+
+    /// `window.focus <window>`: window `window` comes forward.
+    pub fn focus_window(&mut self, window: WindowId) -> Result<(), String> {
+        if !self.enter(window) {
+            return Err("there's no such window".into());
+        }
+        self.bring(window);
+        Ok(())
+    }
+
+    /// Bring window `window` forward: it takes the focus, so it is the
+    /// latest focused from now.
+    fn bring(&mut self, window: WindowId) {
+        self.layout.touch(window);
+        self.raise = Some(window);
+    }
+
+    /// The window to bring forward, if anything asked for one: a window
+    /// opened, or a tab gone to in another window. Going to a tab in
+    /// another window makes that window the current one.
+    pub fn take_raise(&mut self) -> Option<WindowId> {
+        if let Some(w) = self.layout.take_wanted()
+            && w != self.layout.current()
+            && self.enter(w)
+        {
+            self.relayout();
+            self.bring(w);
+        }
+        self.raise.take()
+    }
+
+    /// The panes of every window's tab shown, whether or not it can be seen.
+    pub fn shown_panes(&self) -> Vec<PaneId> {
+        self.layout.windows().iter().filter_map(|w| self.layout.active_in(*w)).flat_map(|t| t.root.panes()).collect()
+    }
+
+    /// Each window's tab shown, while it can be seen: the tabs viewed
+    /// as long as one of the app's
+    /// windows has the focus.
+    pub fn viewed_tabs(&self) -> Vec<TabId> {
+        if self.focused_window().is_none() {
+            return Vec::new();
+        }
+        self.windows()
+            .filter(|(_, v)| v.window_shown)
+            .filter_map(|(w, _)| self.layout.active_in(w).map(|t| t.id))
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests;

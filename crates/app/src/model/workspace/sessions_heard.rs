@@ -1,0 +1,132 @@
+//! What the daemons say of themselves and their sessions: connected or not,
+//! this machine's id, each machine's sessions as last listed.
+
+use super::super::machines::MachineId;
+use super::super::pane::Status;
+use super::{Daemon, Workspace};
+use yori_client::{Feature, Session, TerminalId, TerminalState};
+
+impl Workspace {
+    /// Connected to the daemon, which offers `can`.
+    pub fn on_connected(&mut self, can: impl Fn(Feature) -> bool) {
+        self.daemon = Daemon::Connected;
+        self.sessions_feature = can(Feature::Sessions);
+        self.machines.local_mut().take_features(&can);
+        let local = self.machines.local_id().clone();
+        self.catalog_reached(&local);
+        self.history_reached(&local);
+        self.chat_reached(&local, can(Feature::Chat));
+        // Add a machine's card, open before the daemon was reached: it
+        // watches the machines nearby from now.
+        let effects = self.connect.connected();
+        self.connect_effects(effects);
+    }
+
+    /// This machine's daemon said who this machine is: its id (its key's
+    /// fingerprint) and name. Panes made before are this machine's.
+    pub fn on_this_machine(&mut self, id: MachineId, name: String) {
+        let old = self.machines.local_id().clone();
+        for pane in self.panes.values_mut().filter(|p| p.machine == old) {
+            pane.machine = id.clone();
+        }
+        if self.machines.star.as_ref() == Some(&id) {
+            self.machines.star = None;
+        }
+        // Another machine listed under this id (a launch cache's) is this one.
+        self.machines.list.retain(|m| m.kind == super::super::machines::Kind::Local || m.id != id);
+        self.machines.set_local(id.clone(), name);
+        self.rekey(&old, &id);
+        self.layout_changed = true;
+    }
+
+    /// The daemon can't be reached, and why.
+    pub fn on_unavailable(&mut self, why: String) {
+        self.daemon = Daemon::Unavailable(why);
+        self.rebuild();
+    }
+
+    /// This machine's daemon listed its sessions again (see
+    /// [`Workspace::on_machine_sessions`]).
+    pub fn on_sessions(&mut self, sessions: Vec<Session>) {
+        let local = self.machines.local_id().clone();
+        self.on_machine_sessions(&local, sessions);
+    }
+
+    /// Machine `machine` listed its sessions again: each pane's name,
+    /// command, title and folder are the daemon's.
+    pub fn on_machine_sessions(&mut self, machine: &MachineId, sessions: Vec<Session>) {
+        let Some(m) = self.machines.get_mut(machine) else { return };
+        m.sessions = sessions;
+        m.listed = true;
+        let m = self.machines.get(machine).expect("just found");
+        for pane in self.panes.values_mut().filter(|p| &p.machine == machine) {
+            let Some(id) = &pane.terminal else { continue };
+            let found = m.sessions.iter().find_map(|s| s.terminals.iter().find(|t| &t.id == id).map(|t| (s, t)));
+            if let Some((session, t)) = found {
+                pane.address = Some(super::super::sidebar::address(session, t));
+                pane.name = Some(t.name.clone());
+                pane.command = Some(t.command.clone()).filter(|c| !c.is_empty());
+                pane.title = t.title.clone();
+                pane.folder = t.folder.as_ref().map(|f| f.display().to_string());
+                pane.program = t.program.clone();
+                if pane.status == Status::Lost && t.state == TerminalState::LostKept {
+                    pane.status = Status::LostKept;
+                }
+            }
+        }
+        self.remember_agents(machine);
+        // What this person has seen there, on any of their devices.
+        self.seen_listed(machine);
+        // Title-read agents that rang: forgotten once they report, end or go.
+        self.settle_bell_asks(Some(machine));
+        // Its agents' notifications, shown and withdrawn.
+        self.notify_listed(machine);
+        // Its agents' sounds where no pane hears them live.
+        self.sound_listed(machine);
+        // Since when each agent there has been working.
+        let now = std::time::Instant::now();
+        if let Some(m) = self.machines.get(machine) {
+            let working: Vec<yori_client::TerminalId> = m
+                .sessions
+                .iter()
+                .flat_map(|s| &s.terminals)
+                .filter(|t| {
+                    t.state == TerminalState::Running && super::super::sidebar::title_working(t.title.as_deref())
+                })
+                .map(|t| t.id.clone())
+                .collect();
+            self.working_since.retain(|(mm, t), _| mm != machine || working.contains(t));
+            for t in working {
+                self.working_since.entry((machine.clone(), t)).or_insert(now);
+            }
+        }
+        // Each session's tabs are its structure's, kept for launch.
+        self.cache_writes.insert(machine.clone());
+        // A solo session's are this device's own.
+        self.settle_homes(machine);
+        self.restore_if_ready();
+        self.rebuild();
+        self.send_ops();
+        self.read_waiting_viewers(machine);
+        // Its folders shown: its home is listed now it answers.
+        self.sync_tree(machine);
+        // Who has access, read again as people come and go.
+        self.share_listed(machine);
+    }
+
+    /// The sessions of `machine`, as last listed (as it was forgotten,
+    /// for one whose tabs are still open).
+    pub fn sessions_of(&self, machine: &MachineId) -> &[Session] {
+        self.machine_view(machine).map(|m| m.sessions.as_slice()).unwrap_or(&[])
+    }
+
+    /// This machine's sessions, as last listed.
+    pub fn local_sessions(&self) -> &[Session] {
+        &self.machines.local().sessions
+    }
+
+    /// Terminal `id` on `machine`, as last listed.
+    pub fn listed(&self, machine: &MachineId, id: &TerminalId) -> Option<&yori_client::Terminal> {
+        self.sessions_of(machine).iter().flat_map(|s| &s.terminals).find(|t| &t.id == id)
+    }
+}

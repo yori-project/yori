@@ -1,0 +1,128 @@
+//! Starting an entry: its argv on a machine, or an editor's for a folder on another machine, through the login shell.
+
+use super::{Entry, Installed};
+use std::path::Path;
+
+/// Shells whose `-l -c` takes POSIX `"$@"` (as the daemon's execs).
+pub(super) const POSIX_SHELLS: &[&str] =
+    &["sh", "bash", "dash", "zsh", "ksh", "ksh93", "mksh", "oksh", "loksh", "ash", "yash", "posh"];
+
+/// `entry`'s argv on a machine where `installed` was found, `{folder}`
+/// replaced by `folder`, run through that machine's login shell so its
+/// `PATH` applies (as detection's look did): `$SHELL -l -c 'exec "$@"'
+/// <name> <path> args…` for a POSIX shell, fish's own form, else
+/// `/bin/sh -l -c …`. The program then replaces the shell, so it is the
+/// terminal's foreground program. `None` while it isn't installed there.
+pub fn start_argv(entry: &Entry, installed: &Installed, folder: Option<&str>) -> Option<Vec<String>> {
+    if entry.start.is_empty() {
+        return None;
+    }
+    let path = installed.paths.get(entry.detect.as_deref()?)?;
+    let mut argv = vec![path.clone()];
+    for a in &entry.start[1..] {
+        if a == "{folder}" {
+            argv.push(folder?.to_string());
+        } else {
+            argv.push(a.clone());
+        }
+    }
+    Some(through_login_shell(installed, argv))
+}
+
+/// `argv` run through the login shell `installed` found: `$SHELL -l -c
+/// 'exec "$@"' <name> argv…` for a POSIX shell, fish's own form, else
+/// `/bin/sh -l -c …`, so its `PATH` applies and the program replaces it.
+fn through_login_shell(installed: &Installed, argv: Vec<String>) -> Vec<String> {
+    let shell = installed.shell.clone().unwrap_or_else(|| "/bin/sh".into());
+    let name = Path::new(&shell).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let kind = name.trim_start_matches('-').to_string();
+    let mut out = if kind == "fish" {
+        vec![shell, "-l".into(), "-c".into(), "exec $argv".into()]
+    } else if POSIX_SHELLS.contains(&kind.as_str()) {
+        vec![shell, "-l".into(), "-c".into(), "exec \"$@\"".into(), kind]
+    } else {
+        vec!["/bin/sh".into(), "-l".into(), "-c".into(), "exec \"$@\"".into(), "sh".into()]
+    };
+    out.extend(argv);
+    out
+}
+
+/// Why an editor can't open a folder on another machine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NoRemote {
+    /// It isn't installed here (where it runs).
+    NotInstalled,
+    /// It has no `remote` form: it opens this machine's folders only.
+    NoForm,
+    /// The machine's SSH address has a port, which its form can't take.
+    NoPort,
+    /// The folder isn't an absolute path there, or the form (one the
+    /// catalog check would refuse) can't be built without losing a part.
+    Bad(String),
+}
+
+/// `entry`'s `remote` form on this machine, where `installed` was found,
+/// for `folder` on the machine reached over SSH at `ssh`, through this
+/// machine's login shell as [`start_argv`]: each placeholder replaced
+/// within its own argument, an argument with `{port}` left out when `ssh`
+/// has no port.
+pub fn remote_argv(
+    entry: &Entry,
+    installed: &Installed,
+    ssh: &yori_client::SshAddress,
+    folder: &str,
+) -> Result<Vec<String>, NoRemote> {
+    let form = entry.remote.as_ref().ok_or(NoRemote::NoForm)?;
+    let takes_port = form.iter().any(|a| a.contains("{port}"));
+    if ssh.port.is_some() && !takes_port {
+        return Err(NoRemote::NoPort);
+    }
+    if !folder.starts_with('/') {
+        return Err(NoRemote::Bad(format!("{folder:?} isn't an absolute folder there")));
+    }
+    let path = entry.detect.as_deref().and_then(|d| installed.paths.get(d)).ok_or(NoRemote::NotInstalled)?;
+    let port = ssh.port.map(|p| p.to_string());
+    let places = [("{ssh}", Some(ssh.address.as_str())), ("{folder}", Some(folder)), ("{port}", port.as_deref())];
+    let mut argv = vec![path.clone()];
+    for a in &form[1..] {
+        argv.extend(remote_arg(a, port.as_deref(), &places)?);
+    }
+    Ok(through_login_shell(installed, argv))
+}
+
+/// Argument `arg` of a `remote` form, `places` put in; none when it takes
+/// a port and there is none.
+fn remote_arg(arg: &str, port: Option<&str>, places: &[(&str, Option<&str>)]) -> Result<Option<String>, NoRemote> {
+    if arg.contains("{port}") && port.is_none() {
+        // Left out with no port; never with the address or the folder in it.
+        if arg.contains("{ssh}") || arg.contains("{folder}") {
+            return Err(NoRemote::Bad("its remote form needs a port where its address is".into()));
+        }
+        return Ok(None);
+    }
+    Ok(Some(filled(arg, places)))
+}
+
+/// `arg` with each placeholder of `places` put in (one with no value: left
+/// out), every one in one pass, so nothing put in is read as one again.
+fn filled(arg: &str, places: &[(&str, Option<&str>)]) -> String {
+    let mut out = String::new();
+    let mut rest = arg;
+    while let Some(at) = rest.find('{') {
+        out.push_str(&rest[..at]);
+        let after = &rest[at..];
+        let put = places.iter().find_map(|(p, with)| after.strip_prefix(p).map(|r| (r, with.unwrap_or_default())));
+        match put {
+            Some((r, with)) => {
+                out.push_str(with);
+                rest = r;
+            }
+            None => {
+                out.push('{');
+                rest = &after[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}

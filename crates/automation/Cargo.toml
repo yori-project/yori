@@ -1,0 +1,10 @@
+[package]
+name = "yori-automation"
+description = "The app's automation socket from outside: the client the smoke checks and the scenario harness's app people both use, and readers for what `state` says."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+serde_json.workspace = true
