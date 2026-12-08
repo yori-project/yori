@@ -33,6 +33,10 @@ other build).
    - checks that `yori-linux-x86_64 --version` says the version and the
      commit in the draft's notes;
    - passes on the files' SHA-256s and that commit.
+
+   A draft is seen only by a token that may push, so the job that added
+   the zip, which runs nothing the draft holds, hands the check its files
+   and notes.
 4. **The signing job**, in the environment `release` (the owner's
    approval, version tags only), runs nothing it takes:
    - takes the draft's files again, refuses any other set, and compares

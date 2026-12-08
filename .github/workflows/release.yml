@@ -136,7 +136,9 @@ jobs:
 
   # The zip added to the draft once the daemon's part is there, waiting
   # for it a bounded time. A published release, or a signed draft, is
-  # never changed.
+  # never changed. Then what the draft holds, its notes too, handed to the
+  # check as this run's artifact `draft`: a draft is seen only by a token
+  # that may push, and the check's only reads.
   add:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: macos
@@ -152,8 +154,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          name: macos
           path: dist
-          merge-multiple: true
       - name: wait for the daemon's part
         run: |
           deadline=$((SECONDS + WAIT_MINUTES * 60))
@@ -177,6 +179,17 @@ jobs:
           done
       - name: add the app
         run: gh release upload "$YORI_RELEASE" --clobber dist/Yori-macos-aarch64.zip
+      - name: what the draft holds
+        run: |
+          gh release download "$YORI_RELEASE" --dir held/files
+          gh release view "$YORI_RELEASE" --json body --jq .body > held/notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: draft
+          path: held/
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
 
   # The draft checked, apart from the key: exactly the joint release's
   # four files, the Linux x86_64 `yori` run to say this version and the
@@ -193,21 +206,22 @@ jobs:
     outputs:
       sums: ${{ steps.sums.outputs.sums }}
       commit: ${{ steps.draft.outputs.commit }}
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: draft
+          path: held
       - name: the draft's files
         id: draft
         run: |
-          gh release download "$YORI_RELEASE" --dir dist
+          mv held/files dist
           listed="$(LC_ALL=C ls dist)"
           wanted="$(printf '%s\n' Yori-macos-aarch64.zip yori-linux-aarch64 yori-linux-x86_64 yori-macos-aarch64)"
           if [ "$listed" != "$wanted" ]; then
             echo "::error::the draft of $YORI_RELEASE holds $(echo "$listed" | paste -sd ' '), not exactly $(echo "$wanted" | paste -sd ' ')"
             exit 1
           fi
-          commits="$(gh release view "$YORI_RELEASE" --json body --jq .body | grep -oE '\b[0-9a-f]{40}\b' || true)"
+          commits="$(grep -oE '\b[0-9a-f]{40}\b' held/notes.md || true)"
           if [ "$(echo "$commits" | grep -c .)" != 1 ]; then
             echo "::error::the draft's notes don't name the one yori-daemon commit its builds are of"
             exit 1
