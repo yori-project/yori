@@ -85,6 +85,7 @@ impl Bot {
             agent: Some(agent),
             parent: self.helper.then(|| TerminalId::new("lead")),
             conversation: None,
+            ports: Vec::new(),
         };
         let mut terminals = vec![bot.clone()];
         if let Some(lead) = self.lead.filter(|_| self.helper) {

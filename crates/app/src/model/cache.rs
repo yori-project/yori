@@ -239,6 +239,7 @@ impl Cached {
                             agent: None,
                             parent: None,
                             conversation: None,
+                            ports: Vec::new(),
                         })
                         .collect(),
                     structure: Structure {

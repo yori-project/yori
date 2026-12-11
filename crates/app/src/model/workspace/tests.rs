@@ -73,6 +73,7 @@ pub(super) fn terminal(id: &str, state: TerminalState) -> Session {
             agent: None,
             parent: None,
             conversation: None,
+            ports: Vec::new(),
         }],
         structure: Default::default(),
         role: Role::Owner,

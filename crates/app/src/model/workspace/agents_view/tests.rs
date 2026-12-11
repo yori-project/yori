@@ -49,6 +49,7 @@ fn reporting(id: &str, state: AgentState, driver: Option<Member>, by: Person) ->
             agent: Some(agent),
             parent: None,
             conversation: None,
+            ports: Vec::new(),
         }],
         structure: Default::default(),
         role: Role::Owner,

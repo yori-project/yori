@@ -22,6 +22,7 @@ fn session(name: &str, tabs: usize) -> SessionView {
         agent: None,
         parent: None,
         conversation: None,
+        ports: Vec::new(),
     };
     let tab = |_| {
         let (a, b) = (PaneId::fresh(), PaneId::fresh());
