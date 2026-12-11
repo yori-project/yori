@@ -10,15 +10,15 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/yori-project/yori"
 
 [workspace.dependencies]
-yori-version = { version = "0.1" }
-yori-proto = { version = "0.1" }
-yori-release = { version = "0.1" }
-yori-install-folders = { version = "0.1" }
-yori-vt = { version = "0.1" }
-yori-client = { version = "0.1" }
+yori-version = { version = "0.1.2" }
+yori-proto = { version = "0.1.2" }
+yori-release = { version = "0.1.2" }
+yori-install-folders = { version = "0.1.2" }
+yori-vt = { version = "0.1.2" }
+yori-client = { version = "0.1.2" }
 yori-automation = { path = "crates/automation" }
 yori-app = { path = "crates/app" }
-yori-scenario = { version = "0.1" }
+yori-scenario = { version = "0.1.2" }
 anyhow = "1"
 bytes = { version = "1", features = ["serde"] }
 futures-util = { version = "0.3", features = ["sink"] }

@@ -3,6 +3,7 @@
 
 use super::super::persist::{Saved, SavedWindow, VERSION};
 use super::Workspace;
+use yori_proto::keeping::{OrUnknown, OtherKeys};
 
 impl Workspace {
     /// What `layout.json` keeps of this window: this device's own,
@@ -16,6 +17,7 @@ impl Workspace {
         let front = self.layout.recent().first().and_then(|w| self.view_of(*w)).unwrap_or_else(|| self.win());
         Saved {
             version: if tabs.is_empty() { VERSION } else { super::super::persist::PART_1 },
+            required: Vec::new(),
             window: SavedWindow {
                 width: front.window.0,
                 height: front.window.1,
@@ -33,10 +35,11 @@ impl Workspace {
                     .map(|(m, counts)| (m.as_str().to_string(), counts.clone()))
                     .collect(),
                 diff_layout: (self.diff_layout != super::super::changes::DiffLayout::Unified)
-                    .then(|| self.diff_layout.word().to_string()),
+                    .then_some(OrUnknown::Known(self.diff_layout)),
                 agents_order: (self.agents_view.order != super::super::agents_view::Order::Urgency)
-                    .then(|| self.agents_view.order.word().to_string()),
+                    .then_some(OrUnknown::Known(self.agents_view.order)),
                 agents_mine_only: self.agents_view.mine_only,
+                other: OtherKeys::default(),
             },
             groups,
             hidden,
@@ -47,6 +50,7 @@ impl Workspace {
             files: self.saved_files(),
             layouts: self.saved_layouts(),
             windows: self.saved_windows(),
+            other: OtherKeys::default(),
         }
     }
 
@@ -65,6 +69,7 @@ impl Workspace {
                 session: v.place.as_ref().map(|p| p.session.as_str().to_string()),
                 // The window it was in.
                 window: self.layout.window_of(t).map(|w| w.to_string()),
+                other: OtherKeys::default(),
             })
             .collect();
         SavedFiles {
@@ -74,9 +79,17 @@ impl Workspace {
                 .files
                 .collapsed
                 .iter()
-                .map(|(m, g)| SavedGroup { machine: m.as_str().to_string(), group: g.to_string() })
+                .map(|(m, g)| SavedGroup {
+                    machine: m.as_str().to_string(),
+                    group: g.to_string(),
+                    other: OtherKeys::default(),
+                })
                 .collect(),
             viewers,
+            other: OtherKeys::default(),
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -6,8 +6,7 @@ use std::time::{Duration, SystemTime};
 use yori_client::{GivenSession, Pins, Role, Session};
 
 /// A daemon's version as its hover says it: the release
-/// with a `v`, `v0.3.0`; the commit and "local build" are on its card in
-/// Settings.
+/// with a `v`, `v0.3.0`.
 pub fn version_short(version: &str) -> String {
     let release = yori_version::Version::parse(version).release;
     let release = release.strip_prefix('v').unwrap_or(release);
@@ -49,39 +48,20 @@ pub struct MachineView {
     pub listed: bool,
     /// Its pins and groups (for an Owner of it), as its client last said.
     pub pins: Option<Pins>,
-    /// Whether its daemon has sessions of several terminals.
-    pub sessions_feature: bool,
-    /// Whether its daemon keeps a structure only for a shared session
-    /// (`Feature::Shared`), as it said when last reached:
-    /// a session new there is solo, its tabs this device's own.
-    pub shared_feature: bool,
-    /// Whether its daemon lists the worktrees that can be cleaned up,
-    /// with their sizes, and removes one (`Feature::Worktrees`; protocol 35),
-    /// as it said when last reached: one that doesn't has no worktrees icon on
-    /// its row.
-    pub worktrees_feature: bool,
-    /// Whether its daemon keeps an agent's conversation with its terminal
-    /// (`Feature::Conversation`): only then does an agent
-    /// started there get an id, and its history a Resume.
-    pub conversation_feature: bool,
     /// Its latest round trip in microseconds, kept by its client without
     /// waking the window: a frame drawn anyway shows it, and only a real
     /// change (a tenth and 2 ms) draws one.
     pub live_rtt: Option<Arc<std::sync::atomic::AtomicU64>>,
-    /// The version its daemon says (`0.2.0+a1b2c3d`),
+    /// The release its daemon says (`0.2.0`),
     /// once read; kept while it isn't answering.
     pub version: Option<String>,
     /// Its home relay and whether this home dials it there, or why it has
     /// none, as this home's daemon lists it; `None` while it told nothing.
     pub relay: Option<Result<yori_client::MachineRelay, yori_client::NoRelay>>,
-    /// Its daemon updates it when asked (`Feature::Update`), as it said when
-    /// last reached.
-    pub update_feature: bool,
     /// When a client of this home last reached it, as this home's daemon
     /// last listed it: kept across the
     /// app's and the daemons' restarts, so its row says "offline · seen 2
-    /// days ago" before this run has reached it. `None` from a daemon
-    /// before protocol 28, or if none has.
+    /// days ago" before this run has reached it. `None` if none has.
     pub last_seen: Option<SystemTime>,
 }
 
@@ -98,14 +78,9 @@ impl MachineView {
             sessions: Vec::new(),
             listed: false,
             pins: None,
-            sessions_feature: false,
-            shared_feature: false,
-            worktrees_feature: false,
-            conversation_feature: false,
             live_rtt: None,
             version: None,
             relay: None,
-            update_feature: false,
             last_seen: None,
         }
     }

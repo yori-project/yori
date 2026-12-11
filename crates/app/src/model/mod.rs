@@ -30,7 +30,6 @@ pub mod jump_order;
 pub mod keymap;
 pub mod layout;
 pub mod link;
-pub mod machine_features;
 pub mod machine_path;
 pub mod machine_row_fit;
 pub mod machines;

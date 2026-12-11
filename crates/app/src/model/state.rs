@@ -93,7 +93,7 @@ pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
 fn daemon_json(w: &Workspace) -> Value {
     match &w.daemon {
         Daemon::Connecting => json!({"state": "connecting"}),
-        Daemon::Connected => json!({"state": "connected", "sessions": w.sessions_feature}),
+        Daemon::Connected => json!({"state": "connected"}),
         Daemon::Unavailable(why) => json!({"state": "unavailable", "error": why}),
     }
 }

@@ -8,6 +8,7 @@ fn main() {
         println!("yori-app {}", yori_version::Version::parse(yori_version::stamped!()).shown());
         return;
     }
+    yori_app::library_warnings::log_library_warnings();
     if let Err(why) = yori_app::ui::run() {
         eprintln!("yori-app: {why}");
         std::process::exit(1);

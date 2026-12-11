@@ -5,9 +5,9 @@
 //!   network, each listed as this machine's daemon finds it and taken off
 //!   as it goes: the daemon looks while the card is open and tells (the
 //!   client crate's `watch_nearby()`), so
-//!   nothing here asks again or waits on a timer. Only a daemon too old to
-//!   tell them is asked instead (`nearby()`, at most [`NEARBY_WAIT`]),
-//!   again every [`LOOK_EVERY`] while the card is open. Each has Add,
+//!   nothing here asks again or waits on a timer. With the card closed,
+//!   `connect.pair` and `connect.look-again` look once (`nearby()`, at
+//!   most [`NEARBY_WAIT`]). Each has Add,
 //!   which runs `pair()` dialing it and shows the code to compare. With
 //!   none, what to do on the other machine.
 //! - **Your SSH hosts:** `~/.ssh/config`'s `Host` names without wildcards
@@ -69,10 +69,6 @@ use std::time::Duration;
 
 /// How long looking for machines nearby may take (at most 5 s).
 pub const NEARBY_WAIT: Duration = Duration::from_secs(5);
-/// How long after one look nearby the next starts, while the card is open: only
-/// for a daemon that doesn't tell the machines nearby as it finds them (before
-/// protocol 30).
-pub const LOOK_EVERY: Duration = Duration::from_secs(3);
 /// How often a run's events file is read while the run is under way.
 pub const FOLLOW_EVERY: Duration = Duration::from_millis(100);
 /// The longest line of a run's events file read; a longer one is skipped.
@@ -217,13 +213,11 @@ impl Connect {
     pub fn opened(&mut self) -> Vec<ConnectEffect> {
         let was_open = std::mem::replace(&mut self.open, true);
         let mut effects = vec![ConnectEffect::Prepare];
-        if !was_open || (!self.nearby.looking && !self.nearby.due) {
-            self.nearby.due = false;
+        if !was_open || !self.nearby.looking {
             // A pairing asked for with the card closed waited on a look
             // the watch replaces: the person adds from the list now.
             self.nearby.pair = None;
             self.nearby.looking = true;
-            self.nearby.asked = false;
             effects.push(ConnectEffect::WatchNearby);
         }
         effects
@@ -233,11 +227,10 @@ impl Connect {
     /// looking nearby (its watch ended while the daemon couldn't be
     /// asked) has it watch.
     pub fn connected(&mut self) -> Vec<ConnectEffect> {
-        if !self.open || self.nearby.looking || self.nearby.due {
+        if !self.open || self.nearby.looking {
             return Vec::new();
         }
         self.nearby.looking = true;
-        self.nearby.asked = false;
         vec![ConnectEffect::WatchNearby]
     }
 
@@ -256,10 +249,7 @@ impl Connect {
         self.open = false;
         self.editing = None;
         self.nearby.looking = false;
-        self.nearby.due = false;
-        if !self.nearby.asked {
-            self.nearby.found = None;
-        }
+        self.nearby.found = None;
         self.nearby.told = false;
         let mut effects = vec![ConnectEffect::StopLooking];
         if let Some(p) = self.pairing.as_ref().filter(|p| !p.is_over()) {

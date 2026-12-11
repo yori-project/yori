@@ -1,7 +1,7 @@
 //! The chat button on a pane's bar (the chat closed): on every pane
 //! of a session whose chat this home is in, waits for or is offered, as
 //! the chat's status says, or whose machine this home is an owner of, as
-//! the session's listing says, while that machine's daemon relays chat.
+//! the session's listing says, once the app has reached that machine.
 //! Every pane of the session shows the same unread count; the button is
 //! pressed while the session's panel is open in the window.
 

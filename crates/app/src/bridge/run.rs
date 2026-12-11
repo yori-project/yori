@@ -9,7 +9,6 @@ mod unconnected;
 
 use super::machines::{Answers, Kept, Reached, machines_of, pins, sessions_of, versions_of};
 use super::notice::Notice;
-use super::offers::Offers;
 use super::{DIALING, Notify, PaneCall, chat, connect, history, share, updates, worktrees};
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
@@ -194,7 +193,7 @@ impl Carrier {
                 let answers = self.answers.clone();
                 let again = self.versions_again.clone();
                 self.tasks.push(tokio::spawn(async move {
-                    notify.send(Notice::Connected { offers: Offers::of(&c), this }).await;
+                    notify.send(Notice::Connected { this }).await;
                     tokio::join!(
                         sessions_of(c.clone(), None, id.clone(), answers, notify.clone()),
                         pins(c.clone(), id.clone(), notify.clone()),

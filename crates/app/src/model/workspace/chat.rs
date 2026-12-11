@@ -112,16 +112,11 @@ impl Workspace {
         self.chats.get(&key).map_or(0, |c| c.unread())
     }
 
-    /// Machine `machine` was reached (`can_chat`: its daemon relays chat,
-    /// kept for its panes' chat buttons): the chats this home holds there
-    /// are asked for, to be opened, and
+    /// Machine `machine` was reached (kept for its panes' chat buttons):
+    /// the chats this home holds there are asked for, to be opened, and
     /// its chats whose watch ended open again while their session is
     /// still listed.
-    pub(super) fn chat_reached(&mut self, machine: &MachineId, can_chat: bool) {
-        if !can_chat {
-            self.chats.relaying.remove(machine);
-            return;
-        }
+    pub(super) fn chat_reached(&mut self, machine: &MachineId) {
         self.chats.relaying.insert(machine.clone());
         if self.chats.held_asked.insert(machine.clone()) {
             self.effects.push(Effect::Chat(ChatEffect::Held(machine.clone())));

@@ -1,0 +1,109 @@
+{
+  "version": 3,
+  "window": {
+    "width": 1200.0,
+    "height": 800.0,
+    "x": 10,
+    "y": 20,
+    "sidebar_width": 260.0,
+    "sidebar_visible": true,
+    "star": "0303030303030303",
+    "machine_order": [
+      "0303030303030303"
+    ],
+    "known_machines": [
+      "0303030303030303"
+    ],
+    "diff_layout": "side-by-side",
+    "agents_order": "machine",
+    "agents_mine_only": true
+  },
+  "groups": [
+    {
+      "machine": "4f2c91d077aba91e",
+      "session": "#00000000000000a1"
+    }
+  ],
+  "selected": {
+    "machine": "4f2c91d077aba91e",
+    "session": "#00000000000000a1",
+    "tab": "#00000000000000b2"
+  },
+  "focus": [
+    {
+      "machine": "4f2c91d077aba91e",
+      "session": "#00000000000000a1",
+      "tab": "#00000000000000b2",
+      "pane": "#00000000000000c3"
+    }
+  ],
+  "files": {
+    "folders": [
+      "0303030303030303"
+    ],
+    "viewers": [
+      {
+        "machine": "0303030303030303",
+        "path": "src/main.rs",
+        "window": "w1"
+      }
+    ]
+  },
+  "layouts": [
+    {
+      "machine": "4f2c91d077aba91e",
+      "session": "#00000000000000a1",
+      "tabs": [
+        {
+          "id": "#00000000000000b2",
+          "root": {
+            "split": {
+              "id": "#00000000000000d4",
+              "axis": "down",
+              "ratio": 0.25,
+              "first": {
+                "pane": {
+                  "id": "#00000000000000c3",
+                  "terminal": "#00000000000000e5"
+                }
+              },
+              "second": {
+                "pane": {
+                  "id": "#00000000000000c4",
+                  "terminal": "#00000000000000e6"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "known": [
+        "#00000000000000e5",
+        "#00000000000000e6"
+      ]
+    }
+  ],
+  "windows": [
+    {
+      "id": "w1",
+      "width": 1200.0,
+      "height": 800.0,
+      "x": 10,
+      "y": 20,
+      "sidebar_width": 260.0,
+      "sidebar_visible": true,
+      "tabs": [
+        {
+          "machine": "4f2c91d077aba91e",
+          "session": "#00000000000000a1",
+          "tab": "#00000000000000b2"
+        }
+      ],
+      "selected": {
+        "machine": "4f2c91d077aba91e",
+        "session": "#00000000000000a1",
+        "tab": "#00000000000000b2"
+      }
+    }
+  ]
+}

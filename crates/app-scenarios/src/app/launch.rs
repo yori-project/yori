@@ -222,17 +222,13 @@ fn make_private(dir: &Path) -> Result<()> {
 /// row in the sidebar. A first launch opens a tab with a new session once
 /// the machine has answered, and the session's row comes with the next
 /// list, above every other machine's rows: a click on one of those before
-/// it comes would land on whatever the row moved down onto.
-/// A daemon without sessions lists none, so then a tab is enough. While
+/// it comes would land on whatever the row moved down onto. While
 /// that tab's terminal is still starting its session isn't made, so the
 /// tab is in no session yet (`group` null) and nothing says a row is to
 /// come: it has launched once no tab's terminal is starting (S-056's
 /// flake: a drag picked up a pin that the row then moved down).
 fn launched(s: &Value) -> bool {
     let Some(tabs) = s["tabs"].as_array().filter(|t| !t.is_empty()) else { return false };
-    if s["daemon"]["sessions"] != true {
-        return true;
-    }
     if tabs.iter().any(|t| t["state"] == "starting") {
         return false;
     }

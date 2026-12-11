@@ -78,8 +78,8 @@ mod tests {
             said(Error::Refused("contains modified files".into())),
             NotRemoved::Refused("contains modified files".into())
         );
-        // Never asked (too old, a path the wire can't carry), or never heard back.
-        for unasked in [Error::NotAnswered("too old".into()), Error::Disconnected, Error::Closed] {
+        // Never asked (a path the wire can't carry), or never heard back.
+        for unasked in [Error::NotAnswered("not a path".into()), Error::Disconnected, Error::Closed] {
             assert!(matches!(said(unasked.clone()), NotRemoved::Unanswered(_)), "{unasked:?}");
         }
     }

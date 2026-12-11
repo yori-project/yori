@@ -1,7 +1,7 @@
 use super::super::tests::{T, connected_one, terminal, with_machines};
 use super::*;
 use crate::model::commands::Command;
-use crate::model::history::{PAGE, Unread};
+use crate::model::history::PAGE;
 use crate::model::machines::Reach;
 use yori_client::{Happened, HistoryEntry, HistoryPage, Role, TerminalState};
 
@@ -126,9 +126,9 @@ fn live_entries_reach_the_tab_of_their_session_and_read_again_reads_the_newest()
 #[test]
 fn a_machine_reached_again_is_heard_through_its_new_client_and_read_again() {
     let (mut w, _, tab, ask) = opened();
-    w.on_history(HistoryNotice::Read { pane: tab, ask, result: Err(Unread::Older) });
+    w.on_history(HistoryNotice::Read { pane: tab, ask, result: Err("that machine isn't connected".into()) });
     let local = w.machines.local_id().clone();
-    w.on_connected(|_| true);
+    w.on_connected();
     let asked = histories(w.take_effects());
     assert!(
         matches!(asked.as_slice(), [HistoryEffect::Hear { machine }, HistoryEffect::Read { pane, .. }] if *machine == local && *pane == tab),

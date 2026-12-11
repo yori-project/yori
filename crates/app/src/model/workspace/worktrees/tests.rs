@@ -1,7 +1,7 @@
 mod clean_up;
 mod files;
 
-use super::super::tests::{T, connected_with, terminal, with_machines};
+use super::super::tests::{T, connected, terminal, with_machines};
 use super::*;
 use crate::model::changes::GitJob;
 use crate::model::machines::Reach;
@@ -14,7 +14,7 @@ use yori_client::git::Compare;
 use yori_client::worktrees::{
     AgainstDefault, BranchOutcome, ComparedWith, DiskSize, Facts, Generation, Removal, Removed, State, Worktrees,
 };
-use yori_client::{Feature, TerminalId, TerminalState};
+use yori_client::{TerminalId, TerminalState};
 
 fn asks(effects: &[Effect]) -> Vec<WorktreesEffect> {
     effects
@@ -28,7 +28,7 @@ fn asks(effects: &[Effect]) -> Vec<WorktreesEffect> {
 
 /// This machine, its daemon listing worktrees.
 fn studio() -> (T, MachineId) {
-    let w = connected_with(None, vec![], |f| matches!(f, Feature::Keep | Feature::Sessions | Feature::Worktrees));
+    let w = connected(None, vec![]);
     let local = w.machines.local_id().clone();
     (w, local)
 }
@@ -169,7 +169,7 @@ fn a_member_of_a_shared_session_sees_no_icon_and_is_told_why_without_asking() {
     let (mut w, build, kai) = with_machines();
     for machine in [&build, &kai] {
         w.on_machine_reach(machine, Reach::online(Duration::from_millis(3)));
-        w.on_machine_connected(machine, |_| true);
+        w.on_machine_connected(machine);
         w.on_machine_sessions(machine, vec![terminal("pair", TerminalState::Running)]);
     }
     w.take_effects();
@@ -187,22 +187,6 @@ fn a_member_of_a_shared_session_sees_no_icon_and_is_told_why_without_asking() {
     let refused = w.run(Command::OpenWorktrees, &["kai-box".into()]);
     assert_eq!(refused, Err("only an owner of kai-box lists its worktrees".into()));
     assert!(w.worktrees.views.is_empty() && asks(&w.take_effects()).is_empty());
-}
-
-#[test]
-fn a_daemon_from_before_the_sizes_has_no_icon_and_the_command_says_to_update_it() {
-    let (mut w, build, _) = with_machines();
-    w.on_machine_reach(&build, Reach::online(Duration::from_millis(3)));
-    w.on_machine_connected(&build, |f| f != Feature::Worktrees);
-    w.take_effects();
-    w.bar_turn(Instant::now());
-    w.on_focus();
-    assert!(
-        asks(&w.take_effects()).iter().all(|a| !matches!(a, WorktreesEffect::List { machine } if *machine == build))
-    );
-    assert_eq!(w.worktrees_count(&build), None);
-    let refused = w.run(Command::OpenWorktrees, &["build".into()]);
-    assert_eq!(refused, Err("build's Yori is too old to list worktrees: update it".into()));
 }
 
 /// Clean up opened in `pane` for `path`, the list it asks for answered
@@ -260,34 +244,28 @@ fn without(path: &str) -> Worktrees {
 }
 
 #[test]
-fn a_machine_forgotten_or_one_that_no_longer_lists_worktrees_says_so_in_its_open_tab() {
+fn a_machine_forgotten_says_so_in_its_open_tab() {
     let (mut w, build, _) = with_machines();
     w.on_machine_reach(&build, Reach::online(Duration::from_millis(3)));
-    w.on_machine_connected(&build, |_| true);
+    w.on_machine_connected(&build);
     w.on_machine_sessions(&build, Vec::new());
     w.run(Command::OpenWorktrees, &["build".into()]).unwrap();
     let pane = w.layout.focused().unwrap();
     listed_again(&mut w, &build, api());
     assert_eq!(w.worktrees_count(&build), Some(2));
-    // Reached again running a Yori from before the sizes: no icon, and the
-    // tab says why instead of asking.
-    w.on_machine_connected(&build, |f| f != Feature::Worktrees);
-    w.take_effects();
-    w.on_focus();
-    assert!(asks(&w.take_effects()).is_empty());
-    let too_old = "build's Yori is too old to list worktrees: update it";
-    assert_eq!(w.worktrees.listings[&build].problem.as_deref(), Some(too_old));
-    assert_eq!(w.worktrees_count(&build), None);
-    assert_eq!(w.run(Command::CleanUpWorktree, &["/h/fix".into()]), Err(too_old.into()));
     // Forgotten while its tab is open: nothing more is asked of it.
-    w.on_machine_connected(&build, |_| true);
     cleaning(&mut w, pane, "/h/fix", api());
     Workspace::on_machines(&mut w, Vec::new());
     w.take_effects();
     w.on_focus();
     w.bar_turn(Instant::now());
     w.worktrees_click(pane, Hit::Remove);
-    assert!(asks(&w.take_effects()).is_empty(), "nothing is asked of a machine this home forgot");
+    // This machine's own icon is still asked for.
+    let asked = asks(&w.take_effects());
+    assert!(
+        asked.iter().all(|a| !matches!(a, WorktreesEffect::List { machine } if *machine == build)),
+        "nothing is asked of a machine this home forgot: {asked:?}"
+    );
     assert_eq!(dialog(&w, pane).said(), Some("build was removed"));
     assert_eq!(w.worktrees_count(&build), None);
 }

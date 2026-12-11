@@ -101,7 +101,7 @@ the answers.
   its order, starts collapsed; one it knew keeps whether it was collapsed
   (`layout.json` keeps which machines it has listed). Which machines this
   home dials is read at launch and again whenever its daemon says they
-  changed (`Change::Machines`, protocol 14; the client crate's
+  changed (`Change::Machines`; the client crate's
   `Client::machine_list` reads them again and tells the app), so `yori
   machines rm`, `yori machines name` or `yori connect` typed in a Yori
   terminal shows at once, the window staying focused; it is read again when
@@ -151,8 +151,7 @@ the answers.
   eight-letter name keeps "offline" beside it; at the least, 200 px, the
   words go to the tooltip. `state`'s `sidebar.machines[].drawn` has the
   name and words as drawn. Just "offline" for one no client of this home has reached
-  since its daemon kept it, or, against a daemon before protocol 28,
-  one this run hasn't reached. "doesn't trust this machine" with
+  since its daemon kept it. "doesn't trust this machine" with
   "Remove…", which asks first and then forgets it (`machine.remove`; the
   sidebar offers it only for a machine that refuses this one, the
   settings tab's Machines section for every machine; its panes are detached, "detached:
@@ -187,8 +186,16 @@ the answers.
   machine.
 - **Under each machine**, with no guide
   line and not set in (the machine's row is a header; icons 6 px in,
-  text 26 px, as the machine's own): while its folders are shown, its
-  home's contents first; then its pins and groups, always; then, with no
+  text 26 px, as the machine's own): first, when its daemon keeps any
+  tab or pinned item **kept unseen** (a later release's, which it writes
+  back as it was without showing it: `Structure::kept_unseen` summed
+  over its sessions, `Pins::kept_unseen`), one plain row in the label
+  colour saying how many, "2 tabs and 1 pinned item only a newer Yori
+  shows" (either part alone when the other is none:
+  `model::machines::KeptUnseen`; `state`'s machine `kept_unseen`,
+  null when nothing is), so its owner knows they wait for a release that
+  shows them; while its folders are shown, its
+  home's contents; then its pins and groups, always; then, with no
   label, its sessions in no pin's folder. A pin in a group, a session's
   terminals and each level of the tree are set in 12 px.
   A session whose terminal is in a pin's folder (or under it, resolved,
@@ -202,8 +209,7 @@ the answers.
   at least one; a click opens that machine's worktrees tab (Files and
   git, A machine's worktrees). There is no row of its own for it under
   the machine. Only a machine this home owns has the icon: a session
-  shared with you gives none, and neither does a daemon from before
-  protocol 35. The row asks its machine's daemon when the machine is
+  shared with you gives none. The row asks its machine's daemon when the machine is
   reached (so once after the app opens and once after a machine not
   answering is reached again; collapsed or not, since the icon is on
   the machine's own row) and when the window gains focus, never on a
@@ -401,7 +407,7 @@ the answers.
 - **The update pill** is right of the
   footer's gear while there is something to update: a newer release is
   out than this machine's daemon runs (the daemon notices it and tells
-  the app, protocol 33's `Release`; the app asks and times nothing), or
+  the app, `Release`; the app asks and times nothing), or
   a machine this home owns runs an older release than this machine and
   can be updated from here now (reached now, and as its card offers;
   one that is offline, has no SSH address or otherwise can't be updated
@@ -614,12 +620,11 @@ sees its terminals side by side, read-only, in their strip only. A solo
 session this strip showed before two homes (a group of `layout.json`'s, its
 machine's structure now dropped) shows its terminals
 side by side; one never opened here stays out of the strip until opened, as
-before. From a daemon before two homes (`Feature::Shared` missing) every
-session's tabs are its structure, as below. The app asks every machine's
-daemon, this machine's and each other one's alike, about the features it
-reads of it (`model::machine_features`: sessions, updates, `Shared`,
-worktrees, conversations and chat), from one list, so none it reads goes
-unasked and reads as missing.
+before. A session its machine hasn't listed yet (one just started
+there) is this device's own until it is. Every daemon that can connect
+has every feature the app uses (sessions, updates, two homes,
+worktrees, conversations, chat and the rest, all there since 0.1.1), so
+the app asks none of them and has no path for a daemon without one.
 
 Built: the app's tabs are each
 shared session's structure (kept by the session's machine), and each solo session's this device's own (above). The strip shows every session with tabs, on every machine
@@ -867,8 +872,8 @@ control, below), its dot in their colour ("kai drives · ask"). A Viewer
 can't drive, so its pane says only who drives ("kai drives"), and ⌘J
 there drives nothing and says why in the footer, "viewers can't drive",
 the daemon's own words, without asking it; the role is the one the
-session's machine says this home has there now (`Session::role`,
-protocol 20), else the one it gave
+session's machine says this home has there now (`Session::role`),
+else, until it has answered since launch, the one it gave
 at joining, never from a client's guess. The bell's mark and "cropped" stay
 as part 1 drew them. The **invite** button (the person with a plus,
 "Invite people ⌘S") is drawn before split on a session's
@@ -918,8 +923,10 @@ its id, its terminal, its attachment, its screen and its scroll.
   named). In a tab of one pane it's refused: "it's its tab's only pane".
 - **A shared session's panes stay in their tabs**: the pane doesn't
   lift, and its bar says why for 5 s, "api is shared: its panes stay in
-  their tabs" (on a machine from before two homes, "build's yori is older:
-  its panes stay in their tabs (update it)"); `panes[].bar.movable` is
+  their tabs" (for a session known only from a launch cache an older app
+  wrote, which doesn't say whether it is shared, until its machine
+  answers: "build's yori is older: its panes stay in their tabs (update
+  it)"); `panes[].bar.movable` is
   `true` or those words. The one exception is the private move, next.
 
 **The Owner's private move** (built; `model/workspace/private.rs`): a
@@ -1053,8 +1060,8 @@ reach until it ends. `state` says each pane's `find`.
 
 The Handoff board.
 `model::workspace::drive`, `model::pane`, `model::panebar::control`,
-`ui::scene::ask_card`. The daemon decides every move (D3) and, from
-protocol 20, tells how control moved and to whom (D27);
+`ui::scene::ask_card`. The daemon decides every move (D3) and tells
+how control moved and to whom (D27);
 the app asks and words what happened, guessing none of it.
 
 - **Between people, not windows** (D26): every window of this machine's
@@ -1081,16 +1088,15 @@ the app asks and words what happened, guessing none of it.
   drives, and nowhere, said so, into a pane another person drives, where
   nothing is composed either. A first key that loses to another person's
   (theirs reached the daemon first) is said the same way, once the daemon
-  says that pane's keys went nowhere (`Event::KeysGoNowhere`, once a streak;
-  protocol 20). From a daemon of 19 nothing says a first key lost.
+  says that pane's keys went nowhere (`Event::KeysGoNowhere`, once a
+  streak).
 - **⌘J** (`drive.take-or-hand-back`) does the one thing the bar
   offers: an Owner takes at once; an Editor asks (and takes what nobody
   drives); while asking (from this window or another of yours) it
   cancels; the driver hands back (`HandBack`): the daemon gives it to
   whoever drove before this pane's person did, if they still watch and
   may drive, else to nobody. The app
-  keeps no "who drove before"; to a daemon of 19 ⌘J only stops driving
-  (`ReleaseControl`). An Owner who'd rather ask has `drive.ask` in Jump
+  keeps no "who drove before". An Owner who'd rather ask has `drive.ask` in Jump
   anywhere.
 - **The driver's card**: inside the driver's pane, at its bottom
   right over the terminal, 280 px wide or the pane's width less 16 px: the
@@ -1101,8 +1107,7 @@ the app asks and words what happened, guessing none of it.
   the program; the buttons are clicked, and **⌘Y** (`drive.hand-over`)
   hands over to the first asker of the focused pane, saying "nobody asks
   to drive this pane" with none. The askers come in the order the daemon
-  keeps their asks, one per person (`Present`'s `ask_order`, protocol 20;
-  from a daemon of 19, the order its presence lists them). The card goes
+  keeps their asks, one per person (`Present`'s `ask_order`). The card goes
   when the ask ends.
   `panes[].card`. An ask on a pane not shown: its tab's label shows the
   asker's avatar in place of its icon (`tabs[].asker`) and the footer says
@@ -1114,35 +1119,30 @@ the app asks and words what happened, guessing none of it.
   the keyboard.
 - **Announcements**: a one-line note at the bottom of the pane's
   terminal for 3 s, the card's style without buttons, worded from what
-  the daemon says moved control (`Event::ControlMoved`; protocol 20): "kai
+  the daemon says moved control (`Event::ControlMoved`): "kai
   took control" (taken from you), "matt handed you control: your keys go
   here" (handed to you by someone else), "kai handed back: you drive"
   (handed back to you, whichever of kai's windows, or of yours, it went
   through), "laptop made you a viewer: you watch api/1" (you were lowered;
   "an owner made you a viewer" when that owner's device isn't in the
-  session; "you're a viewer now" from an older daemon), "nobody drives api/1
+  session), "nobody drives api/1
   now" (someone else stopped, left, was lowered or handed back to nobody;
   never for a program that ended); how this pane's ask ended, "kai said not
   now", "kai didn't answer", "alice drives now: you asked them instead"; and
   to the driver, "mia asked to drive: no answer, so the ask ended". What
-  your own person did, from any window, says nothing. From a daemon of 19 no
-  note says who took, handed over or handed back control.
+  your own person did, from any window, says nothing.
   `panes[].announced`. A daemon's refusal (the 10 s after a "Not now",
-  `Event::NotNow { by, seconds }` from protocol 20: "kai said not now: ask
+  `Event::NotNow { by, seconds }`: "kai said not now: ask
   again in 7 s") is the pane's error, as any refusal.
 - **The ring**: the driver's colour at 33% on a
   pane someone else drives, the accent at 40% on one you drive while
   others watch.
-- **Who is you** (D26): as the daemon says it from
-  protocol 20 (`you` in `Present` and `MemberInfo`): every connection of
+- **Who is you** (D26): as the daemon says it (`you` in `Present` and
+  `MemberInfo`): every connection of
   this machine's owners (its own socket and its devices, one person) to
   an Owner of the machine, else the connections of the same key. The
   client crate's `Member::is_you` carries it, so the app's avatars,
-  ring, bar and hand-over list, and `yori attach` the same. From a
-  daemon of 19, as the client can tell (`yori_proto::same_person`): this
-  connection, and, while it is an Owner of the machine, every other
-  connection with the Owner role; a member's other windows matched by
-  their key.
+  ring, bar and hand-over list, and `yori attach` the same.
 - **Narrow places**: the action and the
   pane a line names are never cut. Too narrow, the bar's words go shorter
   ("mia drives · ⌘J take" for the needs-you line, still in its colour),
@@ -1255,15 +1255,14 @@ what its controls do, `bridge::share` asks the session's machine, and
   access yet: make a key code above to let someone in." Read when it
   opens, after every change it makes, and each time its machine says who
   has access changed (the client
-  crate's `access_changes`, from `AccessChanged`, protocol 20, heard for
-  the open dialog's machine, `ShareEffect::Hear`), by this home or
+  crate's `access_changes`, from `AccessChanged`, heard for the open
+  dialog's machine, `ShareEffect::Hear`, again each time its machine is
+  reached), by this home or
   another owner, of invites or of members connected or not, within a
   moment and with nothing else happening; one read at a time, the next
-  after it. Nothing is polled. From a daemon of 19 it reads as before:
-  when it opens, after its own changes, when the window gains focus, and
-  (at most once a second) when the session's listing changes who is in
-  it or a role there. An invite's "ends in" counts down from the time
-  left as its machine said it (`InviteInfo::expires_in`, protocol 20), so
+  after it. Nothing is polled, and neither the window's focus nor the
+  session's listing reads it. An invite's "ends in" counts down from the time
+  left as its machine said it (`InviteInfo::expires_in`), so
   this machine's clock running ahead of it changes nothing.
 - **Changing and removing**: the role choice sends `MemberRole`
   (the row waits until it's answered); "Remove" asks first in the row,
@@ -1285,9 +1284,9 @@ what its controls do, `bridge::share` asks the session's machine, and
   `share` smoke check and S-061 look).
 - **A member's role in the app** follows the session's machine: the role
   its daemon says this home has in that session now and keeps current
-  (`Session::role`, from `SessionInfo::role` and `Change::Role`,
-  protocol 20); from a daemon of
-  19, the one the machine gave when it let this home in.
+  (`Session::role`, from `SessionInfo::role` and `Change::Role`); until
+  it has answered since launch (the launch cache keeps no role), the one
+  the machine gave when it let this home in.
 
 `state`'s `share` (null while closed): `machine`, `machine_name`,
 `session`, `session_name`, `they_can`, `works_for`, `making`, `code`
@@ -1300,7 +1299,7 @@ waiting to be asked about: `name`, `fingerprint`, `deferred`);
 
 ### The session history tab (built)
 
-It shows the daemon's record (protocol 22: the client crate's
+It shows the daemon's record (the client crate's
 `session_history` and `history_news`), drawn to the Session history
 board: a centred column (at most 860 px) in the
 pane's card, the title 20 px, each day's entries on one soft card under
@@ -1349,8 +1348,7 @@ client crate's `history::words`, the same lines `yori history` prints
   (1,000 entries)" (12 px, the label colour, under a divider). An empty
   history says "Nothing is recorded in api's history yet: who joins, who
   drives and the terminals that start and end show here as they
-  happen."; a daemon before protocol 22 "studio's yori is older: it
-  keeps no session history"; any refusal, the daemon's words (in the
+  happen."; any refusal, the daemon's words (in the
   needs-you colour after entries already shown).
 - **Paging**: it reads the newest 200 (`PAGE`), then "Show earlier" (a
   bordered button after the last entry, "Reading…" while a read is
@@ -1370,7 +1368,7 @@ client crate's `history::words`, the same lines `yori history` prints
 - **Resume** (`model::resume`, `model::workspace::resume`,
   `ui::history`'s `resume`): a bordered button, as "Show earlier", at the
   right of each terminal's start that has an agent's conversation and its
-  folder (protocol 37), before the entry's kind tag, its words wrapping
+  folder, before the entry's kind tag, its words wrapping
   short of it. It shows only while no terminal of that machine runs that
   conversation, as the machine's listing tells it
   (`Terminal::conversation`; the app works nothing out, D27), so every
@@ -1392,8 +1390,7 @@ client crate's `history::words`, the same lines `yori history` prints
   tab, and the history tab, focused, says why in the daemon's words, as
   its other refusals ("that conversation is running in api/2"), until the
   tab next reads its entries (a read's answer replaces it, whatever it
-  says, as a read replaces what the tab said before) or the next Resume. A machine from before protocol 37 records no conversation, so
-  its history has no Resume.
+  says, as a read replaces what the tab said before) or the next Resume.
 
 `state`'s `history` (null unless a history tab is shown): `machine`,
 `machine_name`, `session`, `session_name`, `entries[]` newest first,
@@ -1446,7 +1443,7 @@ its person hasn't read are the status's.
   of the session, each with the same count, where this home is in the
   session's chat, waits for it or is offered it (the chat's last status:
   any standing but unopened), or is an owner of the session's machine
-  (its listed role) while that machine's daemon relays chat; else not
+  (its listed role) once the app has reached that machine; else not
   there. It never drops in a narrow pane, as close doesn't.
 - **The chat view**: "Chat · api" and "3 people · end-to-end encrypted";
   the people strip ("you, kai, sam", "5 devices ›", which opens people
@@ -1547,6 +1544,11 @@ Buttons: a pane bar's `Chat ⌘⇧C` (`Chat Ctrl+Shift+Alt+C` on Linux),
 now`, `Add`, `Drop this chat`, a link's `Open https://…` (it opens
 counted in `links`, as a terminal's), and a row's `1 unread in the chat:
 open it`.
+
+When a chat replaces items a later Yori kept in this home's chat files
+(`ChatEvent::Replaced`), the app's log says which ("yori-app: the chat
+of session … on … replaced items a later Yori kept in its files: …");
+nothing is shown, since what it would say to a person isn't decided.
 
 ### Presence (built)
 
@@ -1961,10 +1963,7 @@ over a scrim, what would go and what git said each on a box. **The list is the d
 (`Client::worktrees`): the app runs no git
 to list worktrees and works none of their facts out (D27). Only a machine
 this home owns has the tab: `worktrees.open kai-box` says "only an owner
-of kai-box lists its worktrees", `worktrees.open` on a machine whose
-daemon is from before protocol 35 (`"worktree-sizes"`) says "studio's
-Yori is too old to list worktrees: update it", and neither asks anything of
-that machine.
+of kai-box lists its worktrees", and asks nothing of that machine.
 
 **The tab** opens from the worktrees icon on a machine's row in the sidebar or
 `worktrees.open [machine]` (with no machine: the focused pane's, when
@@ -2108,7 +2107,7 @@ dialog opened must be named before anything is forced. Remove anyway is
 a second, separate click, never the first and never the default: it
 takes no press for a double-click's time after it appears, so the
 second press of a double-click on Remove never forces. A machine that
-wasn't asked (it can't be reached, its Yori is too old, a path the
+wasn't asked (it can't be reached, a path the
 protocol can't carry: the client crate's `Error::NotAnswered`), or whose
 answer never came, says why and keeps **Remove**;
 so does a list that couldn't be read after a refusal. While a removal
@@ -3034,19 +3033,11 @@ labels (spaced dim capitals).
   connection to the daemon is away nobody looks, and the card says so
   ("Couldn't look nearby: this machine's daemon isn't answering", no
   "looking…", nothing listed), never "Nothing waiting nearby"; it
-  lists again by itself once the daemon watches again. A daemon that
-  tells is never looked at by a timer: a card just opened always has it
-  watch (a `connect.look-again` made while it was closed is one look,
-  replaced by the watch), and a look's answer asks for another only of
-  a daemon that is asked. Only a daemon
-  too old to tell them (before protocol 30) is asked instead, as
-  before, and the card moves between the two by itself when the daemon
-  is replaced while it is open (an older one in place of one that
-  watched: looked at from then; one that tells in place of an older
-  one: watched from its next look): `client.nearby()` (at most 5 s) on opening and again 3 s after
-  each answer while the card is open, never while it's closed ("Look
-  again" looks at once), what the last look found kept for the next
-  time. Each is a row of its name, its
+  lists again by itself once the daemon watches again. Nothing is
+  looked at by a timer: a card just opened always has the daemon watch,
+  and with the card closed `connect.pair <name>` and
+  `connect.look-again` look once (`client.nearby()`, at most 5 s), a
+  look the watch replaces when the card opens. Each is a row of its name, its
   address and its fingerprint's ends, and Add (`connect.pair <name>`),
   which pairs with it by the fingerprint it announced (another key is
   refused). Every daemon announces itself while it listens, so a
@@ -3927,14 +3918,16 @@ on a keycap, the selected one lime as the sidebar's current row.
     said on the card's foot. A card whose machine is removed, here or
     elsewhere, goes, its question and its field with it.
   - **Versions and updating**: every card, this
-    machine's too, has a **Yori** row: the version its daemon says
-    (`Client::version`, its `Status` build, read when it is reached, again
-    every 30 s and at once after an update ends; "0.2.0 (a1b2c3d)",
-    "0.2.0 (a1b2c3d, local build)", or "not known yet"), and under it how
+    machine's too, has a **Yori** row: the release its daemon says
+    (`Client::version`, its `Status` build's release, read when it is
+    reached, again every 30 s and at once after an update ends; "0.2.0",
+    or "not known yet": a daemon says its release and its binary's hash,
+    never its commit), and under it how
     it compares with **this app's** version: "Behind
     this app's 0.2.1 (…)." (needs-you colour) for an older release, "Not
     this app's 0.2.1 (…)." (accent) for anything else that isn't the same
-    release: two builds are the same release at the same release and
+    release: where either side is a bare release (as a daemon says it),
+    the two compare by release alone; otherwise two builds are the same at the same release and
     commit (a local build of the same commit is the same), or when both
     are released builds of one version, whatever their commits, since one
     signed release holds the app and the daemon, built from two
@@ -3948,25 +3941,24 @@ on a keycap, the selected one lime as the sidebar's current row.
     Escape puts it back). Another machine must be this home's own ("… only
     shares sessions with this home: its owner updates it"). **An update
     asks the machine's own daemon** (`Update`,
-    protocol 17, Owner of the machine) whenever it can be asked: its
-    daemon says it can (`Feature::Update`) and it is reached; this
-    machine's too. Its daemon starts `yori update [<version>]` itself,
+    Owner of the machine) whenever it can be asked: it is reached;
+    this machine's always. Its daemon starts `yori update [<version>]` itself,
     detached, which restarts it in place; the app asks how it went
     (`LastUpdate`, every 2 s, riding out the restart) until it has ended.
     No tab, no SSH: the card says "Updating to 0.2.0…", then "Updated to
     0.2.0 (a1b2c3d)" or the daemon's reason ("isn't signed by Yori's
-    release key"), and every version is read again. Matching this app asks
+    release key"), and every version is read again; until then its version
+    shows the release alone, as its daemon will say it. Matching this app asks
     for the app's release. Only what a daemon can't do goes over SSH, as a
     run of its own in a new session on this machine, its tab behind the
     settings tab: matching this app when the app is a local build (`yori
     connect <ssh> [--port <p>] --yes`, which sends the static build `just
-    server-builds` made of it), and any update of a machine too old to be
-    asked (`yori connect` again, or `ssh [-p <p>] -- <ssh>
+    server-builds` made of it), and any update of another machine not
+    reached now (`yori connect` again, or `ssh [-p <p>] -- <ssh>
     .local/bin/yori update [<version>]`); then the card says "Updated"
     (its tab closes) or why not, its tab kept. Neither possible, the card
     says why ("… isn't reached now, and has no SSH address to update it
-    over"; "…'s yori is too old to be asked to update: give it an SSH
-    address to update it once"). One update at a time per machine.
+    over"). One update at a time per machine.
     Updating this machine updates `yori` (its daemon restarts in place)
     and, where `Yori.app` is installed, the app: reopen it to run the new
     one.
@@ -4329,10 +4321,41 @@ wins and the tab kept here is dropped, saying so once in the footer
 this machine"); panes whose terminals have gone are left out; then the
 file is written again as format 2. With no tab at all once this machine
 has answered, one tab opens with a new terminal in the home folder. A `layout.json` this
-version can't read (a newer format, or damaged) is left as it is and
+version can't read (a newer format, one that lists in its `required` a
+feature this release lacks, or damaged) is left as it is and
 never written over: the window opens fresh, doesn't save its layout, and
-says why in the sidebar's footer. Writing happens on a thread of its own,
+says why in the sidebar's footer ("… is from a newer Yori and needs
+features this one lacks (a, b): it's left as it is, and this window's
+layout isn't saved over it"). Writing happens on a thread of its own,
 so the window never waits on the disk.
+
+**What a later release wrote** in a `layout.json` of this format (3) is
+kept: a later release adds to the format only what an earlier one can
+pass over, and lists in `required` (written empty by this release) any
+feature a reader must have. Every key this release doesn't know, at
+any depth, goes back on the item at the same key when it writes the
+file again (a list's item by its key: a group by its machine and
+session, a viewer by its machine and path, a window by its id, a tab
+and each of its splits and panes by id); an item this release removed
+goes with its keys. A word it can't read (the changes view's layout,
+the Agents view's order) reads as the default and is written back as it
+was until one is chosen here. A tab of a solo session that it can't
+show (a kind of part it doesn't know, an id or ratio it can't read) is
+kept unshown in its place, after the tab it followed (or the nearest
+earlier one still there, else first), and its session's entry stays
+while it holds one. What this release writes at the key of something it
+kept without understanding replaces it, and the app's log says so
+("yori-app: the layout: the tab … of session … on …, as a later Yori
+kept it, was replaced by this one's"), so no change is dropped
+silently. The file 0.1.1 writes is kept as a test's golden copy
+(`crates/app/golden/0.1.1/layout.json`), read and written back
+unchanged.
+
+**The log** is the app's stderr: its own lines start `yori-app:`, and
+the libraries' warnings and errors (the client crate's, which it says
+through `tracing`) are written there too, one plain line each
+(`library_warnings.rs`); neither ever reaches a terminal the app
+shows.
 
 **Drawing.** winit's event loop waits for events: output and input ask
 for a frame, at most one per display refresh while output keeps coming,
@@ -4478,7 +4501,7 @@ running"); a socket nothing answers on is replaced.
 
 - `{"cmd": "state"}`: the window (size, scale, focus, the sidebar's
   width, and `buttons`: where macOS draws its window buttons over it, as
-  measured, null elsewhere), the daemon (connecting, connected and what it offers, or why
+  measured, null elsewhere), the daemon (connecting, connected, or why
   it's unavailable), the sidebar (this machine; each session's id, name,
   state, terminals, whether a tab shows it, and its row's rectangle), the
   tabs (id, title, session, state, shown, focus, panes, rectangle), every

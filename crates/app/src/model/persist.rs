@@ -14,14 +14,25 @@
 //! terminals they showed. It is still read: its tabs are moved into their
 //! sessions' structures once (`workspace/tabs.rs`), and the file is
 //! written again in this format.
+//!
+//! What a later release of format 3 writes is kept: every struct keeps the
+//! keys it doesn't know ([`OtherKeys`]), every word that names a choice the
+//! value it can't read ([`OrUnknown`]), and a tab it can't show whole, in
+//! its place; each write carries them forward ([`carry`]). A file whose
+//! `required` features this release lacks is left alone.
 
+use super::agents_view::Order;
+use super::cache::tab::CTab;
+use super::changes::DiffLayout;
 use serde::{Deserialize, Serialize};
+use yori_proto::keeping::{OrUnknown, OtherKeys};
 
+mod carry;
 mod saver;
 mod store;
 
 pub use saver::Saver;
-pub use store::{Loaded, Store, load, write};
+pub use store::{Loaded, Saving, Store, load, write};
 
 /// The format this app writes: 3 keeps every window.
 pub const VERSION: u32 = 3;
@@ -30,11 +41,20 @@ pub const ONE_WINDOW: u32 = 2;
 /// Part 1's format, read to move its tabs into the structures.
 pub const PART_1: u32 = 1;
 
+/// The features of `layout.json` this release knows: a file requiring
+/// any other is left alone. None yet: a change that a release of format 3
+/// must not ignore comes with one.
+pub const KNOWS: &[&str] = &[];
+
 /// The whole file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Saved {
     /// The format version: a file of another is ignored (a fresh layout).
     pub version: u32,
+    /// The features a reader must know to read it: none that this release
+    /// writes.
+    #[serde(default)]
+    pub required: Vec<String>,
     /// The window.
     pub window: SavedWindow,
     /// The strip's groups in this device's order.
@@ -71,6 +91,9 @@ pub struct Saved {
     /// 2 has them. None: one window, as format 2 is read.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub windows: Vec<SavedAppWindow>,
+    /// The keys a later release added, written back as they were.
+    #[serde(flatten)]
+    pub other: OtherKeys,
 }
 
 /// One of the app's windows.
@@ -101,6 +124,9 @@ pub struct SavedAppWindow {
     /// The tab it shows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub selected: Option<SavedTabRef>,
+    /// The keys a later release added, written back as they were.
+    #[serde(flatten)]
+    pub other: OtherKeys,
 }
 
 /// One session's tabs and splits as this device keeps them.
@@ -110,12 +136,16 @@ pub struct SavedLayout {
     pub machine: String,
     /// The session's id there.
     pub session: String,
-    /// Its tabs, in order, as the launch cache writes a structure's.
-    pub tabs: Vec<super::cache::CTab>,
+    /// Its tabs, in order, as the launch cache writes a structure's: one
+    /// this release can't show (a later release's) is kept as it was.
+    pub tabs: Vec<OrUnknown<CTab>>,
     /// The terminals this device has placed or seen listed in it, by id: one
     /// listed that isn't is new here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub known: Vec<String>,
+    /// The keys a later release added, written back as they were.
+    #[serde(flatten)]
+    pub other: OtherKeys,
 }
 
 /// What this device keeps of files.
@@ -134,11 +164,18 @@ pub struct SavedFiles {
     /// The viewer tabs, in the order they were opened.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub viewers: Vec<SavedViewer>,
+    /// The keys a later release added, written back as they were.
+    #[serde(flatten)]
+    pub other: OtherKeys,
 }
 
 impl SavedFiles {
     fn is_empty(&self) -> bool {
-        self.folders.is_empty() && self.hidden.is_empty() && self.collapsed.is_empty() && self.viewers.is_empty()
+        self.folders.is_empty()
+            && self.hidden.is_empty()
+            && self.collapsed.is_empty()
+            && self.viewers.is_empty()
+            && self.other == OtherKeys::default()
     }
 }
 
@@ -149,6 +186,9 @@ pub struct SavedGroup {
     pub machine: String,
     /// The group's id there.
     pub group: String,
+    /// The keys a later release added, written back as they were.
+    #[serde(flatten)]
+    pub other: OtherKeys,
 }
 
 /// A viewer tab: its file, and the session whose group it sits in.
@@ -164,6 +204,9 @@ pub struct SavedViewer {
     /// The window it was in (format 3), else the first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<String>,
+    /// The keys a later release added, written back as they were.
+    #[serde(flatten)]
+    pub other: OtherKeys,
 }
 
 fn is_zero(n: &usize) -> bool {
@@ -206,27 +249,32 @@ pub struct SavedWindow {
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub agent_starts: std::collections::BTreeMap<String, std::collections::BTreeMap<String, u32>>,
     /// How the changes view lays out a diff, `side-by-side` or `unified`
-    /// (the default): remembered on this device.
+    /// (the default, never written): remembered on this device.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub diff_layout: Option<String>,
+    pub diff_layout: Option<OrUnknown<DiffLayout>>,
     /// How the Agents view orders its rows, `machine` or `urgency` (the
-    /// default): this device's own.
+    /// default, never written): this device's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub agents_order: Option<String>,
+    pub agents_order: Option<OrUnknown<Order>>,
     /// The Agents view shows only agents your person started.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub agents_mine_only: bool,
+    /// The keys a later release added, written back as they were.
+    #[serde(flatten)]
+    pub other: OtherKeys,
 }
 
 impl SavedWindow {
-    /// The changes view's layout it kept (unified when none, or unknown).
-    pub fn diff_layout(&self) -> super::changes::DiffLayout {
-        self.diff_layout.as_deref().and_then(super::changes::DiffLayout::from_word).unwrap_or_default()
+    /// The changes view's layout it kept (unified when none, or one this
+    /// release doesn't know).
+    pub fn diff_layout(&self) -> DiffLayout {
+        self.diff_layout.as_ref().and_then(OrUnknown::known).copied().unwrap_or_default()
     }
 
-    /// The Agents view's order it kept (by urgency when none, or unknown).
-    pub fn agents_order(&self) -> super::agents_view::Order {
-        self.agents_order.as_deref().and_then(super::agents_view::Order::from_word).unwrap_or_default()
+    /// The Agents view's order it kept (by urgency when none, or one this
+    /// release doesn't know).
+    pub fn agents_order(&self) -> Order {
+        self.agents_order.as_ref().and_then(OrUnknown::known).copied().unwrap_or_default()
     }
 }
 
@@ -237,6 +285,9 @@ pub struct SavedPlace {
     pub machine: String,
     /// The session's id there.
     pub session: String,
+    /// The keys a later release added, written back as they were.
+    #[serde(flatten)]
+    pub other: OtherKeys,
 }
 
 /// A tab of a session's structure.
@@ -248,6 +299,9 @@ pub struct SavedTabRef {
     pub session: String,
     /// The tab's id in its structure.
     pub tab: String,
+    /// The keys a later release added, written back as they were.
+    #[serde(flatten)]
+    pub other: OtherKeys,
 }
 
 /// A tab's focused pane.
@@ -261,6 +315,9 @@ pub struct SavedFocus {
     pub tab: String,
     /// The pane's id in it.
     pub pane: String,
+    /// The keys a later release added, written back as they were.
+    #[serde(flatten)]
+    pub other: OtherKeys,
 }
 
 /// One of part 1's tabs (format 1).

@@ -5,7 +5,7 @@ use serde_json::json;
 
 fn state(tabs: serde_json::Value, sessions: serde_json::Value) -> serde_json::Value {
     json!({
-        "daemon": {"state": "connected", "sessions": true},
+        "daemon": {"state": "connected"},
         "tabs": tabs,
         "sidebar": {
             "machines": [{"id": "l", "kind": "local", "name": "laptop"}, {"id": "s", "kind": "owner", "name": "studio"}],
@@ -30,8 +30,4 @@ fn an_app_has_launched_once_its_own_new_session_is_listed() {
     // A tab kept of another machine's session waits for nothing here.
     let kept = json!([{"id": "t1", "group": {"machine": "s", "session": "#api", "label": "api · studio"}}]);
     assert!(launched(&state(kept, json!([]))));
-    // A daemon without sessions lists none.
-    let mut old = state(json!([{"id": "t1", "group": null}]), json!([]));
-    old["daemon"]["sessions"] = json!(false);
-    assert!(launched(&old));
 }

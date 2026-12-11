@@ -1,6 +1,6 @@
 //! What one sidebar row is.
 
-use crate::model::machines::MachineId;
+use crate::model::machines::{KeptUnseen, MachineId};
 use std::path::PathBuf;
 use yori_client::agents::State;
 use yori_client::{GroupId, PinId, SessionId, TerminalId};
@@ -42,6 +42,14 @@ pub enum Row {
         machine: MachineId,
         /// How many aren't drawn.
         hidden: usize,
+    },
+    /// What a machine keeps unseen (a later release's tabs and pinned
+    /// items), right under its row.
+    KeptUnseen {
+        /// The machine.
+        machine: MachineId,
+        /// How many of each.
+        kept: KeptUnseen,
     },
     /// A session shared with you, under "Shared with you".
     Shared {
@@ -115,4 +123,17 @@ pub enum Row {
         /// How deep its rows are.
         depth: usize,
     },
+}
+
+impl Row {
+    /// What a row of plain words under a machine says: how many of its
+    /// terminals aren't drawn, or what it keeps unseen; none for any other
+    /// row.
+    pub fn note(&self) -> Option<String> {
+        match self {
+            Row::More { hidden, .. } => Some(format!("{hidden} more: find them with Jump anywhere")),
+            Row::KeptUnseen { kept, .. } => kept.words(),
+            _ => None,
+        }
+    }
 }

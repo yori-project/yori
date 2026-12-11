@@ -298,7 +298,7 @@ fn ahead_one() -> AgainstDefault {
     AgainstDefault { ahead: 1, behind: 0, files_changed: 1, insertions: 2, deletions: 0 }
 }
 
-/// S-118: a member of a shared session, or a client of a daemon before protocol 35, sees no worktrees icon and is refused both requests.
+/// S-118: a member of a shared session sees no worktrees icon and is refused both requests.
 #[scenario(id = "S-118", tags = ["worktrees", "app", "network"])]
 async fn a_member_of_a_shared_session_sees_no_worktrees_icon(w: &mut World) -> Result<()> {
     let studio = w.machine("studio").await?;

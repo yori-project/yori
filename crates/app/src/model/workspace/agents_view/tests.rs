@@ -112,7 +112,7 @@ fn its_choices_are_kept_in_layout_json() {
     assert!(w.layout_changed);
     w.toggle_mine_only();
     let saved = w.saved();
-    assert_eq!((saved.window.agents_order.as_deref(), saved.window.agents_mine_only), (Some("machine"), true));
+    assert_eq!((saved.window.agents_order(), saved.window.agents_mine_only), (Order::Machine, true));
     let again = connected(Some(saved), vec![]);
     assert_eq!((again.agents_view.order, again.agents_view.mine_only), (Order::Machine, true));
     // The view itself isn't kept: the next launch opens without it.

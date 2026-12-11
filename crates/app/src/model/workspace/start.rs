@@ -49,7 +49,6 @@ impl Workspace {
             panes: BTreeMap::new(),
             machines,
             daemon: Daemon::Connecting,
-            sessions_feature: false,
             working_since: HashMap::new(),
             kept: Vec::new(),
             tabbed: std::collections::BTreeSet::new(),
@@ -219,6 +218,7 @@ impl Workspace {
         if self.layout.tabs().iter().all(|t| self.is_own_tab(t.focus)) {
             let _ = self.new_session(Run::Shell);
         }
+        self.settle_kept_selections();
         self.keep_machines();
     }
 

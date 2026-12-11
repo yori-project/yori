@@ -1,14 +1,13 @@
 use super::super::jump;
 use super::super::keymap::Platform;
 use super::super::layout::Rect;
-use super::super::machine_features::ASKED;
 use super::super::pane::Status;
-use super::super::persist::{Saved, SavedNode, SavedWindow, VERSION};
+use super::super::persist::{Saved, SavedNode, SavedWindow, Saving, VERSION};
 use super::super::predict;
 use super::paste::{PASTE_END, PASTE_START};
 use super::*;
 use bytes::Bytes;
-use yori_client::{Arrange, Event, Feature, Role, Started, Terminal};
+use yori_client::{Arrange, Event, Role, Started, Terminal};
 
 #[test]
 fn a_paste_goes_in_pieces_cut_between_characters_and_outside_its_brackets() {
@@ -38,7 +37,7 @@ fn a_paste_goes_in_pieces_cut_between_characters_and_outside_its_brackets() {
     }
 }
 
-fn geometry() -> Geometry {
+pub(super) fn geometry() -> Geometry {
     Geometry {
         pane_area: Rect::new(268.0, 44.0, 1164.0, 848.0),
         cell_w: 8.0,
@@ -199,15 +198,10 @@ fn local() -> MachineId {
 }
 
 pub(super) fn connected(saved: Option<Saved>, sessions: Vec<Session>) -> T {
-    connected_with(saved, sessions, |f| matches!(f, Feature::Keep | Feature::Sessions))
-}
-
-/// As [`connected`], its daemon offering what `can` says.
-pub(super) fn connected_with(saved: Option<Saved>, sessions: Vec<Session>, can: impl Fn(Feature) -> bool) -> T {
     let mut w = Workspace::new(Keymap::defaults(Platform::Mac), saved, "box".into(), Some("/home/me".into()));
     w.set_geometry(geometry());
     w.on_this_machine(local(), "box".into());
-    w.on_connected(can);
+    w.on_connected();
     w.on_sessions(sessions);
     T { w, refuse: None, looks: Vec::new(), looking: Vec::new() }
 }
@@ -332,9 +326,10 @@ fn key(w: &T, pane: PaneId) -> yori_client::PaneId {
 #[test]
 fn the_first_launch_opens_one_tab_with_a_terminal_in_the_home_folder() {
     let mut w = connected(None, vec![]);
-    // This machine's folders are shown, so its home is listed too.
+    // This machine's folders are shown, so its home is listed too, and the
+    // chats its daemon holds are asked for.
     let effects: Vec<Effect> =
-        w.take_effects().into_iter().filter(|e| !matches!(e, Effect::ListFolder { .. })).collect();
+        w.take_effects().into_iter().filter(|e| !matches!(e, Effect::ListFolder { .. } | Effect::Chat(_))).collect();
     let [Effect::Start { what, .. }] = effects.as_slice() else { panic!("{effects:?}") };
     assert_eq!(what.folder.as_deref(), Some(std::path::Path::new("/home/me")));
     assert_eq!(what.session, None);
@@ -349,7 +344,7 @@ fn the_footer_says_a_refusal_then_file_problems_then_a_new_build_then_connecting
     assert_eq!(w.footer().as_deref(), Some("connecting to the daemon…"));
     w.new_build = true;
     assert_eq!(w.footer().as_deref(), Some("quit and reopen Yori to use the new build"));
-    w.on_connected(|_| false);
+    w.on_connected();
     assert_eq!(w.footer().as_deref(), Some("quit and reopen Yori to use the new build"), "quietly, until quit");
     w.problems = vec!["keys.toml line 2: no command called `x`".into()];
     assert_eq!(w.footer().as_deref(), Some("keys.toml line 2: no command called `x`"));
@@ -365,9 +360,9 @@ fn the_footer_says_a_refusal_then_file_problems_then_a_new_build_then_connecting
 fn nothing_opens_before_the_daemon_has_listed_its_sessions() {
     let mut w = Workspace::new(Keymap::defaults(Platform::Mac), None, "box".into(), None);
     w.set_geometry(geometry());
-    w.on_connected(|_| false);
-    // Only the look at what's installed.
-    assert!(w.take_effects().iter().all(|e| matches!(e, Effect::Look { .. })));
+    w.on_connected();
+    // Only the look at what's installed, and the chats its daemon holds.
+    assert!(w.take_effects().iter().all(|e| matches!(e, Effect::Look { .. } | Effect::Chat(_))));
     w.on_sessions(vec![]);
     // The first tab's terminal, and home listed: this machine's folders
     // are shown.
@@ -1563,7 +1558,7 @@ fn the_launch_cache_shows_tabs_dimmed_and_read_only_until_the_machine_answers_th
     assert_eq!(w.run(Command::SplitRight, &[]).unwrap_err(), "not connected to the daemon");
     // It answers: replaced whole by what it says (`gone` has gone).
     w.on_this_machine(here.clone(), "box".into());
-    w.on_connected(|f| matches!(f, Feature::Keep | Feature::Sessions));
+    w.on_connected();
     w.on_sessions(vec![api]);
     let groups = w.groups();
     assert_eq!(groups.len(), 1);
@@ -1583,6 +1578,7 @@ fn a_part_1_layout_moves_into_the_sessions_structures_once() {
     let part1 = |terminal: &str| SavedNode::Pane { terminal: Some(terminal.into()) };
     let saved = Saved {
         version: super::super::persist::PART_1,
+        required: Vec::new(),
         window: SavedWindow {
             width: 1200.0,
             height: 800.0,
@@ -1600,6 +1596,7 @@ fn a_part_1_layout_moves_into_the_sessions_structures_once() {
             diff_layout: None,
             agents_order: None,
             agents_mine_only: false,
+            other: Default::default(),
         },
         groups: Vec::new(),
         hidden: Vec::new(),
@@ -1622,6 +1619,7 @@ fn a_part_1_layout_moves_into_the_sessions_structures_once() {
         files: Default::default(),
         layouts: Vec::new(),
         windows: Vec::new(),
+        other: Default::default(),
     };
     let sessions = vec![structured("api", &["api-1", "api-2"], &[]), structured("docs", &["docs-1"], &[&["docs-1"]])];
     let mut w = connected(Some(saved), sessions);
@@ -1670,18 +1668,18 @@ fn a_part_1_layout_moves_into_the_sessions_structures_once() {
         "active": 0,
     });
     std::fs::write(&path, t56.to_string()).unwrap();
-    let (store, read) = super::super::persist::Store::open(&path);
+    let (mut store, read) = super::super::persist::Store::open(&path);
     let read = read.expect("an older format 1 file reads");
     assert_eq!((read.version, read.tabs.len()), (super::super::persist::PART_1, 1));
     let w56 = connected(Some(read), vec![structured("api", &["api-1"], &[])]);
     assert_eq!(w56.machines.star, Some(MachineId::of(&fp(3))));
     assert!(w56.machines.collapsed.contains(&MachineId::of(&fp(4))));
-    assert!(store.save(&w56.saved()).unwrap());
+    assert!(matches!(store.save(w56.saved()).unwrap(), Saving::Written { .. }));
     assert_eq!(super::super::persist::load(&path), super::super::persist::Loaded::Saved(w56.saved()));
     std::fs::write(&path, "{\"version\": 9, \"window\": {}}").unwrap();
-    let (store, read) = super::super::persist::Store::open(&path);
+    let (mut store, read) = super::super::persist::Store::open(&path);
     assert!(read.is_none() && store.problem().is_some_and(|p| p.contains("newer Yori")));
-    assert!(!store.save(&after).unwrap(), "never written over");
+    assert_eq!(store.save(after).unwrap(), Saving::LeftAlone, "never written over");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"version\": 9, \"window\": {}}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -2142,6 +2140,29 @@ fn a_join_waits_rather_than_take_over_what_is_open_and_its_buttons_wait_a_moment
 }
 
 #[test]
+fn a_share_dialog_opened_before_its_machine_is_reached_hears_and_reads_once_it_is() {
+    use super::super::share::{Access, ShareEffect, ShareNotice};
+    let (mut w, build) = sharing_far();
+    w.on_machine_reach(&build, Reach::NotAnswering);
+    w.run(Command::Share, &[]).unwrap();
+    // Nothing to hear it through yet, and nothing read.
+    assert_eq!(shares(w.take_effects()), vec![ShareEffect::Hear { machine: build.clone() }]);
+    w.on_machine_reach(&build, Reach::online(std::time::Duration::from_millis(3)));
+    w.on_machine_connected(&build);
+    assert_eq!(
+        shares(w.take_effects()),
+        vec![ShareEffect::Hear { machine: build.clone() }, ShareEffect::Read { machine: build.clone() }]
+    );
+    let access = Access { trusted: yori_client::Trusted { devices: vec![], members: vec![] }, invites: vec![] };
+    w.on_share(ShareNotice::Read { machine: build.clone(), result: Ok(access.clone()) });
+    assert_eq!(w.win().share.as_ref().unwrap().access, Some(access));
+    // Another machine reached changes nothing of it.
+    let local = w.machines.local_id().clone();
+    w.on_machine_connected(&local);
+    assert!(shares(w.take_effects()).is_empty());
+}
+
+#[test]
 fn one_read_of_who_has_access_at_a_time_and_the_next_after_it() {
     // Review of PR #106: an older answer never lands after a newer one.
     use super::super::share::{Access, ShareEffect, ShareNotice};
@@ -2151,7 +2172,7 @@ fn one_read_of_who_has_access_at_a_time_and_the_next_after_it() {
         shares(w.take_effects()),
         vec![ShareEffect::Hear { machine: build.clone() }, ShareEffect::Read { machine: build.clone() }]
     );
-    w.on_focus();
+    w.on_share(ShareNotice::AccessChanged { machine: build.clone() });
     assert!(shares(w.take_effects()).is_empty(), "one in flight: the next waits");
     let access = Access { trusted: yori_client::Trusted { devices: vec![], members: vec![] }, invites: vec![] };
     w.on_share(ShareNotice::Read { machine: build.clone(), result: Ok(access) });
@@ -2161,19 +2182,18 @@ fn one_read_of_who_has_access_at_a_time_and_the_next_after_it() {
 }
 
 #[test]
-fn where_its_machine_says_who_has_access_changed_that_alone_reads_it_again() {
+fn its_machine_saying_who_has_access_changed_alone_reads_it_again() {
     use super::super::share::{Access, ShareEffect, ShareNotice};
     let (mut w, build) = sharing_far();
     w.run(Command::Share, &[]).unwrap();
     w.take_effects();
     let access = || Access { trusted: yori_client::Trusted { devices: vec![], members: vec![] }, invites: vec![] };
     w.on_share(ShareNotice::Read { machine: build.clone(), result: Ok(access()) });
-    w.on_share(ShareNotice::Hears { machine: build.clone(), hears: true });
-    // The window's focus reads nothing now.
+    // The window's focus reads nothing.
     w.on_focus();
     let later = std::time::Instant::now() + super::super::share::READ_EVERY;
     w.share_turn(later);
-    assert!(shares(w.take_effects()).is_empty(), "focus reads nothing where the machine says");
+    assert!(shares(w.take_effects()).is_empty(), "focus reads nothing");
     // Its machine says who has access changed: read again.
     w.on_share(ShareNotice::AccessChanged { machine: build.clone() });
     w.share_turn(later + super::super::share::READ_EVERY);
@@ -2300,7 +2320,7 @@ fn a_refusal_the_window_says_again_still_goes_once_its_machine_answers() {
 fn a_session_on_another_machine_opens_there_and_its_splits_start_there() {
     let (mut w, build, _) = with_machines();
     w.on_machine_reach(&build, Reach::online(std::time::Duration::from_millis(3)));
-    w.on_machine_connected(&build, |f| f == Feature::Sessions);
+    w.on_machine_connected(&build);
     w.on_machine_sessions(&build, vec![terminal("deploy", TerminalState::Running)]);
     w.take_effects();
     // Without its machine named: the one machine listing it.
@@ -2547,36 +2567,12 @@ fn panes_on_a_machine_that_no_longer_trusts_this_one_are_detached_saying_so_not_
     assert_eq!(w.panes[&shared].status, removed);
 }
 
-/// Every feature the model reads of a machine's daemon, this machine's
-/// and another's, is one the app asks about: the bridge passes on only
-/// those ([`ASKED`]), so one left out reads as never offered, and a
-/// machine offering every one can share.
-#[test]
-fn every_feature_read_of_a_machine_is_one_the_app_asks_about() {
-    let (mut w, _, kai) = with_machines();
-    let read = std::cell::RefCell::new(Vec::new());
-    let can = |f: Feature| {
-        read.borrow_mut().push(f);
-        true
-    };
-    w.on_connected(can);
-    w.on_machine_connected(&kai, can);
-    let read = read.into_inner();
-    let unasked: Vec<&Feature> = read.iter().filter(|f| !ASKED.contains(f)).collect();
-    assert!(unasked.is_empty(), "read but never asked: {unasked:?} (read {read:?})");
-    // As the bridge passes on a daemon that offers everything.
-    w.on_connected(|f| ASKED.contains(&f));
-    w.on_machine_connected(&kai, |f| ASKED.contains(&f));
-    assert!(w.machines.local().shared_feature, "this machine can share");
-    assert!(w.machines.get(&kai).is_some_and(|m| m.shared_feature), "kai-box can share");
-}
-
 /// kai-box, of two homes, lets this home in as a Viewer of `pair`;
 /// listed with `pair` as `s` says, shared, its window showing it.
 fn shared_pair(s: Session) -> (T, MachineId) {
     let (mut w, _, kai) = with_machines();
     w.on_machine_reach(&kai, Reach::online(std::time::Duration::from_millis(5)));
-    w.on_machine_connected(&kai, |f| matches!(f, Feature::Keep | Feature::Sessions | Feature::Shared));
+    w.on_machine_connected(&kai);
     w.on_machine_sessions(&kai, vec![Session { shared: Some(true), role: Some(Role::Viewer), ..s }]);
     w.run(Command::OpenSession, &["pair".into(), "kai-box".into()]).unwrap();
     w.take_effects();
@@ -2818,7 +2814,7 @@ fn a_saved_star_waits_for_the_machines_to_be_listed_and_a_machine_not_reached_sa
     saved.window.star = Some(MachineId::of(&fp(3)).as_str().to_string());
     let mut w = Workspace::new(Keymap::defaults(Platform::Mac), Some(saved), "laptop".into(), None);
     w.set_geometry(geometry());
-    w.on_connected(|_| false);
+    w.on_connected();
     w.on_this_machine(MachineId::of(&fp(1)), "laptop".into());
     let refused = w.run(Command::NewSession, &[]).unwrap_err();
     assert!(refused.contains("aren't listed yet"), "{refused}");
@@ -2979,6 +2975,7 @@ fn a_pin_shows_at_once_counts_its_tabs_and_a_refused_edit_is_undone_saying_why()
             folder: "/home/me".into(),
         })],
         read_only: None,
+        kept_unseen: 0,
     };
     w.on_machine_pins(&local(), Some(pinned));
     let pane = w.layout.focused().unwrap();
@@ -3003,6 +3000,7 @@ fn a_pin_under_a_symlinked_path_shows_pinned_and_counts_its_tabs() {
             yori_client::Pinned::Pin(yori_client::Pin { id: yori, folder: "/mnt/proj/yori".into() }),
         ],
         read_only: None,
+        kept_unseen: 0,
     };
     w.on_machine_pins(&local(), Some(pinned));
     // The tree's rows, as reached: pinned.
@@ -3080,6 +3078,7 @@ fn a_pins_click_opens_a_tab_in_the_session_named_after_its_folder_else_a_new_ses
     let pinned = yori_client::Pins {
         pinned: vec![yori_client::Pinned::Pin(yori_client::Pin { id: api, folder: "/home/me/api".into() })],
         read_only: None,
+        kept_unseen: 0,
     };
     w.on_machine_pins(&local(), Some(pinned));
     w.take_effects();

@@ -11,9 +11,8 @@ use super::super::super::chat::{ChatEffect, ChatKey, ChatNotice};
 use super::super::super::commands::Command;
 use super::super::super::layout::Rect;
 use super::super::super::settings::Notify;
-use super::super::tests::{T, connected_one, connected_with, started};
+use super::super::tests::{T, connected, connected_one, started};
 use super::super::{Effect, PaneId};
-use yori_client::Feature;
 use yori_client::session_chat::{ChatEvent, ChatStatus, DeviceNames, Entry, Happened, MessageNumber, Placed, Standing};
 
 const ME: [u8; 32] = [1; 32];
@@ -261,11 +260,11 @@ fn a_notifications_click_goes_to_the_session_with_its_chat_open() {
 
 #[test]
 fn the_chats_this_home_holds_are_asked_for_once_reached_and_opened() {
-    let mut w = connected_with(None, vec![], |f| matches!(f, Feature::Keep | Feature::Sessions | Feature::Chat));
+    let mut w = connected(None, vec![]);
     let local = w.machines.local_id().clone();
     let pane = started(&mut w);
     let session = w.panes[&pane].session.clone().unwrap();
-    w.on_connected(|f| matches!(f, Feature::Keep | Feature::Sessions | Feature::Chat));
+    w.on_connected();
     let asked = chats(w.take_effects());
     assert!(!asked.iter().any(|e| matches!(e, ChatEffect::Held(_))), "asked once, at the first reach: {asked:?}");
     w.on_chat(ChatNotice::Held { machine: local.clone(), sessions: Ok(vec![session.clone()]) });

@@ -21,7 +21,6 @@ impl Connect {
     pub fn heard(&mut self, notice: ConnectNotice) -> Heard {
         let mut out = Heard::default();
         match notice {
-            ConnectNotice::LookStarted => self.look_started(),
             ConnectNotice::Nearby(found) => self.looked(found, &mut out),
             ConnectNotice::Prepared { hosts, yori } => {
                 self.hosts = hosts;
@@ -36,9 +35,7 @@ impl Connect {
             | ConnectNotice::NearbyFound(_)
             | ConnectNotice::NearbyGone(_)
             | ConnectNotice::NearbyEnded(_)
-            | ConnectNotice::NearbyNotTold
-            | ConnectNotice::NearbyTells
-            | ConnectNotice::NearbyAway) => self.heard_watch(notice, &mut out),
+            | ConnectNotice::NearbyAway) => self.heard_watch(notice),
         }
         out
     }

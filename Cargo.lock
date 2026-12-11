@@ -869,9 +869,9 @@ checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
 name = "ecdsa"
-version = "0.17.0"
+version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c0681a4fc24c767085329728d8dfba959af91228aa4610cca4f8ce317ba46ae0"
+checksum = "b31635845eb6b8be1cc614f7362b617641f5cac177e88da15cc759461c832d53"
 dependencies = [
  "der",
  "digest 0.11.3",
@@ -961,7 +961,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2391,7 +2391,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d8fae84b431384b68627d0f9b3b1245fcf9f46f6c0e3dc902e9dce64edd1967"
 dependencies = [
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2708,6 +2708,48 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
 
 [[package]]
+name = "prost"
+version = "0.14.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3ef0b569d1d907ab3a28596aee62cf1f61dacb0529a4bedcd8e7460e2d5228b4"
+dependencies = [
+ "bytes",
+ "prost-derive",
+]
+
+[[package]]
+name = "prost-derive"
+version = "0.14.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d"
+dependencies = [
+ "anyhow",
+ "itertools",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "prost-reflect"
+version = "0.16.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "01b80ea363c31af2de2b92e3c07ed1156628f7838c4afb4df75ee78a37fedbd1"
+dependencies = [
+ "prost",
+ "prost-types",
+]
+
+[[package]]
+name = "prost-types"
+version = "0.14.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f29a7c4c7a84cef41a53d338a2d10d4f1b043ea5c3dde26db22ee2c9c1b1c75b"
+dependencies = [
+ "prost",
+]
+
+[[package]]
 name = "quick-xml"
 version = "0.41.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2769,7 +2811,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3058,7 +3100,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3209,9 +3251,9 @@ checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
 
 [[package]]
 name = "serde"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
+checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
  "serde_derive",
@@ -3219,18 +3261,18 @@ dependencies = [
 
 [[package]]
 name = "serde_core"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3302,6 +3344,15 @@ dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
  "digest 0.11.3",
+]
+
+[[package]]
+name = "sharded-slab"
+version = "0.1.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f40ca3c46823713e0d4209592e8d6e826aa57e928f09752619fc696c499637f6"
+dependencies = [
+ "lazy_static",
 ]
 
 [[package]]
@@ -3640,6 +3691,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "thread_local"
+version = "1.1.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ad99c4c6d32803332c548b1af0540b357b3f5fc0be8f6c6bfe8b2e6ae784070"
+dependencies = [
+ "cfg-if",
+]
+
+[[package]]
 name = "tiny-skia"
 version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3791,6 +3851,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
 dependencies = [
  "once_cell",
+]
+
+[[package]]
+name = "tracing-subscriber"
+version = "0.3.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cb7f578e5945fb242538965c2d0b04418d38ec25c79d160cd279bf0731c8d319"
+dependencies = [
+ "sharded-slab",
+ "thread_local",
+ "tracing-core",
 ]
 
 [[package]]
@@ -4503,7 +4574,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4949,6 +5020,8 @@ dependencies = [
  "swash",
  "tokio",
  "toml",
+ "tracing",
+ "tracing-subscriber",
  "tree-sitter",
  "tree-sitter-bash",
  "tree-sitter-c",
@@ -5015,9 +5088,9 @@ dependencies = [
 
 [[package]]
 name = "yori-chat"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b902b13132f4ab72008eb8586636e30c5a8f9b93943fc2c2e11c9c4d0aa84991"
+checksum = "331b031e9efb49ef8da96bc9de0b558d14fbb8e41a395afced55857dd20530f5"
 dependencies = [
  "ed25519-dalek",
  "getrandom 0.4.3",
@@ -5031,17 +5104,19 @@ dependencies = [
 
 [[package]]
 name = "yori-client"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5881df5f8a7d8a6c3dc7a171b9ef2482cc0dc6bdb89a65515d745ad8affe8a63"
+checksum = "82204227c4cdb0f26c1b690262552350acabd4001746672a18e111b11ae62448"
 dependencies = [
  "bytes",
  "getrandom 0.4.3",
  "libc",
  "postcard",
+ "prost",
  "regex",
  "serde",
  "tokio",
+ "tracing",
  "yori-chat",
  "yori-net",
  "yori-proto",
@@ -5051,18 +5126,18 @@ dependencies = [
 
 [[package]]
 name = "yori-install-folders"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57b6f358ca9a88014bd5c9120bc2af54642a19cbe1b5fb0d879b66a596b4c27c"
+checksum = "47d0a6fbdcdba102afa84482a6ee3fafeee56ed321509ebe4182900ea6897f17"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "yori-net"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "626c211e6310233bacd91377479e359c1c8c954e0a108d25d8384307d120a715"
+checksum = "6773ec438c4b7d324eefea0f555d6da50609c761b45023bb933902f367982d27"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5074,6 +5149,7 @@ dependencies = [
  "libc",
  "mdns-sd",
  "postcard",
+ "prost",
  "quinn",
  "quinn-proto",
  "ring",
@@ -5091,25 +5167,29 @@ dependencies = [
 
 [[package]]
 name = "yori-proto"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce67cfc32cafd95867e05cbce3aed65082857821c77f5a1b77685471ec9a1709"
+checksum = "eaa5c119860be16b0304d4212815c8725ea7dad703efec1798b279dd6e1eed2a"
 dependencies = [
  "anyhow",
  "bytes",
  "futures-util",
  "getrandom 0.4.3",
  "postcard",
+ "prost",
+ "prost-reflect",
  "serde",
+ "serde_json",
  "tokio",
  "tokio-util",
+ "yori-version",
 ]
 
 [[package]]
 name = "yori-relay-client"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e0a10de1514bee9a133f0aee4a1eaac798878759e2d5ead9910cb2c5ef9e2dd7"
+checksum = "d589e4a3f3d6296502d4c46cb461cdaa176269e0b14470e162de2e042b428603"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5128,9 +5208,9 @@ dependencies = [
 
 [[package]]
 name = "yori-relay-protocol"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f59eababb25aa61cdb7ba26b3289aa82c12d13a3214c1e5a8b69bd4f033ae222"
+checksum = "9e7ad8b0895d78a8c72102dabe5f840dd1095260e997d3ddb2c9866abc83849c"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5139,6 +5219,7 @@ dependencies = [
  "getrandom 0.4.3",
  "httparse",
  "postcard",
+ "prost",
  "quinn",
  "ring",
  "rustls",
@@ -5153,9 +5234,9 @@ dependencies = [
 
 [[package]]
 name = "yori-release"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "69ab45d332dd5916c2bc7dadc30d64fc0c2cf6e01720f1192a43128c79a7853c"
+checksum = "073d6cd92d6e702d7b72a78b53fcf9de796d4bb99eec9889ef1645dbd6e6252c"
 dependencies = [
  "anyhow",
  "minisign-verify",
@@ -5166,9 +5247,9 @@ dependencies = [
 
 [[package]]
 name = "yori-scenario"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9c7607b03542150f2ee051a54d2891ec2b760db450004d4f67c4d02008961afb"
+checksum = "74df8435ce5092138142f6450f58b117117e48bca7a0943a81920f970296fd06"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5193,9 +5274,9 @@ dependencies = [
 
 [[package]]
 name = "yori-scenario-macros"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9a5d096dc6c848ba6c9d7a6a2cdd1a828cabebb84646629a79cd0babc04db7eb"
+checksum = "9ba610375c1ea802bf2240112ab2d7b3fcf572a0483f0e950ad249de59faca03"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -5204,15 +5285,15 @@ dependencies = [
 
 [[package]]
 name = "yori-version"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "93275ed2438d23b1683c6faedea7cebb86a0b7d1eee80654e76f1bc946380845"
+checksum = "96a80889adeef232fe211c5c92de9cb4982ba107fbd1e0af5446d9d924b81850"
 
 [[package]]
 name = "yori-vt"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bdbe61a1a2cc47a42251060f78fd4f7bfa6f7a56769008a50a06494d388c4569"
+checksum = "e61f3eb425cd5178f5803b9f5e9aa335da1ba767b719d899ad4fb4163fdcbb2d"
 dependencies = [
  "anyhow",
  "sha2 0.11.1",

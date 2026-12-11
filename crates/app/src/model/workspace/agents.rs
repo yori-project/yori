@@ -265,8 +265,7 @@ impl Workspace {
     }
 
     /// What starting `entry` on `machine` runs, through its login shell:
-    /// a new conversation, under a new id, when the entry can take one and
-    /// the machine's daemon keeps conversations; else
+    /// a new conversation, under a new id, when the entry can take one; else
     /// its `start`, as ever. Refused, saying why, while it isn't known to
     /// be installed there.
     pub(super) fn agent_run(&self, entry: &Entry, machine: &MachineId) -> Result<Run, String> {
@@ -275,8 +274,7 @@ impl Workspace {
             return Err(format!("which agents {name} has isn't known yet"));
         };
         let not_installed = || format!("{} isn't installed on {name}", entry.name);
-        let keeps = self.machines.get(machine).is_some_and(|m| m.conversation_feature);
-        if entry.conversation.is_none() || !keeps {
+        if entry.conversation.is_none() {
             return catalog::start_argv(entry, installed, None).map(Run::Command).ok_or_else(not_installed);
         }
         let id = conversation::new_id()?;

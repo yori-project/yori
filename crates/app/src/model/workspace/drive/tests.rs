@@ -208,11 +208,11 @@ fn a_paste_or_an_input_methods_text_goes_as_keys_do() {
 #[test]
 fn the_card_is_the_first_askers_in_the_daemons_order_one_per_person() {
     let (mut w, pane, _, kai, mia) = shared();
-    // From protocol 20 the windows that asked, in the order asked.
+    // The windows that asked, in the order asked.
     w.on_pane_event(pane, Event::Asking(vec![mia.clone(), kai.clone()]));
     let askers: Vec<String> = w.panes[&pane].askers().iter().map(|m| m.name.clone()).collect();
     assert_eq!(askers, ["mia", "kai"]);
-    // An older daemon's every window of an asker: one card each person.
+    // Two windows of one asker: one card each person.
     let kais_other = Member { id: MemberId::for_tests(9), ..kai.clone() };
     w.on_pane_event(pane, Event::Asking(vec![kai.clone(), kais_other, mia.clone()]));
     let askers: Vec<String> = w.panes[&pane].askers().iter().map(|m| m.name.clone()).collect();

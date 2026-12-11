@@ -14,11 +14,12 @@ pub const MAX_VERSION_TYPED: usize = 32;
 /// What an update asks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Update {
-    /// The same version as this machine: `yori connect` again, which
-    /// installs this machine's release (or its local build) over SSH.
+    /// The same version as this app: its release, asked of the machine's
+    /// daemon; over SSH, `yori connect` again, which installs this
+    /// machine's release (or its local build).
     Match,
-    /// A release, the latest if none: `yori update [<version>]` there
-    /// (over SSH) or here.
+    /// A release, the latest if none: asked of the machine's daemon; over
+    /// SSH, `yori update [<version>]` there.
     To(Option<String>),
 }
 
@@ -27,8 +28,8 @@ pub enum Update {
 pub enum Updating {
     /// Asked of the machine's own daemon (`Update`): no tab.
     Daemon,
-    /// In a terminal of its own on this machine (over SSH, or `yori
-    /// update` for a daemon too old to be asked).
+    /// In a terminal of its own on this machine, over SSH: another machine
+    /// not reached now, or matched to this app's local build.
     Tab(crate::model::layout::PaneId),
 }
 
@@ -58,14 +59,18 @@ impl Compared {
         }
     }
 
-    /// Compare `theirs` with `this` (versions as daemons say them). One
+    /// Compare `theirs` with `this`. One
     /// signed release holds the app and the daemon, built from two
     /// repositories, so two released builds of it say two commits and are
-    /// still the same release.
+    /// still the same release. A daemon says its release alone (`0.2.0`),
+    /// never its commit, so where either side is a bare release the two
+    /// compare by release alone; two versions with their commits are
+    /// compared by commit too.
     pub fn of(this: Option<&str>, theirs: Option<&str>) -> Compared {
         let (Some(this), Some(theirs)) = (this, theirs) else { return Compared::Unknown };
         let (a, b) = (yori_version::Version::parse(this), yori_version::Version::parse(theirs));
-        if a.release == b.release && (a.commit == b.commit || (a.released && b.released)) {
+        let release_alone = this == a.release || theirs == b.release;
+        if a.release == b.release && (release_alone || a.commit == b.commit || (a.released && b.released)) {
             return Compared::Same;
         }
         let number = |v: &str| -> (u64, u64, u64) {
@@ -130,17 +135,13 @@ impl Workspace {
         if self.asks_daemon(m) || m.ssh.is_some() {
             return Ok(());
         }
-        Err(if m.update_feature {
-            format!("{} isn't reached now, and has no SSH address to update it over", m.name)
-        } else {
-            format!("{}'s yori is too old to be asked to update: give it an SSH address to update it once", m.name)
-        })
+        Err(format!("{} isn't reached now, and has no SSH address to update it over", m.name))
     }
 
-    /// Whether `m`'s own daemon can be asked to update it now: it says it can,
-    /// and it is reached.
+    /// Whether `m`'s own daemon can be asked to update it now: it is
+    /// reached.
     fn asks_daemon(&self, m: &MachineView) -> bool {
-        m.update_feature && matches!(m.reach, Reach::Local | Reach::Online { .. })
+        matches!(m.reach, Reach::Local | Reach::Online { .. })
     }
 
     /// How `m`'s version compares with this app's: its own version, or in a
@@ -174,17 +175,18 @@ impl Workspace {
         self.machine_settings.cards.get(m).is_some_and(|c| c.updating.is_some())
     }
 
-    /// "Update to match this Mac" or "Update to a version…" done: the update
-    /// runs in a terminal of its own, in a new session on this machine (its tab
-    /// behind the settings tab, as Add a machine's SSH run), and the card says
-    /// how it went once it ends.
+    /// "Update to match this Mac" or "Update to a version…" done: asked of
+    /// the machine's own daemon when it is reached and there is a release
+    /// to ask for; otherwise the update runs over SSH in a terminal of its
+    /// own, in a new session on this machine (its tab behind the settings
+    /// tab, as Add a machine's SSH run), and the card says how it went once
+    /// it ends.
     ///
     /// - matching another machine: `yori connect <ssh> [--port <p>]
     ///   --yes`, which installs this machine's release there (or, for a
     ///   local build, the static build `just server-builds` made of it);
     /// - a version for another machine: `ssh [-p <p>] -- <ssh>
-    ///   .local/bin/yori update [<version>]`;
-    /// - a version for this machine: `yori update [<version>]`.
+    ///   .local/bin/yori update [<version>]`.
     pub fn update_machine(&mut self, machine: &MachineId, update: Update) -> Result<(), String> {
         self.uncopy();
         let m = self.machines.get(machine).ok_or("that machine is no longer dialed")?.clone();
@@ -204,9 +206,9 @@ impl Workspace {
         {
             return fail(self, why);
         }
-        // Through its own daemon: no
-        // tab, no SSH. Matching this app asks for the app's release; a
-        // local build has none, and goes over SSH as before.
+        // Through its own daemon: no tab, no SSH. Matching this app asks
+        // for the app's release; a local build has none, so matching it
+        // goes over SSH.
         let app = yori_version::Version::parse(app_version());
         let asked = match &update {
             Update::To(v) => Some(v.as_deref().map(|v| v.trim().trim_start_matches('v').to_string())),
@@ -221,21 +223,18 @@ impl Workspace {
             card.update = Some(Said { text: doing, refused: false });
             return Ok(());
         }
+        // This machine's daemon is always asked: only matching a local
+        // build, with no release to ask for, comes this far.
+        if this {
+            let why = "this app is a local build, with no release to fetch: `just install` updates this machine";
+            return fail(self, why.into());
+        }
         let yori = self.connect.yori.as_ref().map_or_else(|| "yori".to_string(), |p| p.display().to_string());
-        let (argv, doing) = match (&update, this) {
-            (Update::Match, true) => {
-                let app = yori_version::Version::parse(app_version());
-                if !app.released {
-                    let why =
-                        "this app is a local build, with no release to fetch: `just install` updates this machine";
-                    return fail(self, why.into());
-                }
-                (vec![yori, "update".into(), app.release.to_string()], format!("Updating to {}…", app.release))
-            }
-            (Update::To(Some(v)), _) if version_problem(v).is_some() => {
+        let (argv, doing) = match &update {
+            Update::To(Some(v)) if version_problem(v).is_some() => {
                 return fail(self, version_problem(v).unwrap_or_default());
             }
-            (Update::Match, false) => {
+            Update::Match => {
                 let ssh = m.ssh.clone().unwrap_or_else(|| SshAddress { address: String::new(), port: None });
                 let mut argv = vec![yori, "connect".into(), ssh.address];
                 if let Some(p) = ssh.port {
@@ -244,12 +243,7 @@ impl Workspace {
                 argv.push("--yes".into());
                 (argv, "Updating to match this app…".to_string())
             }
-            (Update::To(v), true) => {
-                let mut argv = vec![yori, "update".into()];
-                argv.extend(v.iter().map(|v| v.trim().trim_start_matches('v').to_string()));
-                (argv, format!("Updating to {}…", v.as_deref().map_or("the latest release", str::trim)))
-            }
-            (Update::To(v), false) => {
+            Update::To(v) => {
                 let ssh = m.ssh.clone().unwrap_or_else(|| SshAddress { address: String::new(), port: None });
                 let mut argv = vec!["ssh".to_string()];
                 if let Some(p) = ssh.port {
@@ -308,13 +302,15 @@ impl Workspace {
     }
 
     /// How an update asked of a machine's daemon ended: the version it
-    /// runs now (`0.2.0+a1b2c3d`), or why not.
+    /// runs now (`0.2.0+a1b2c3d`), or why not. Its card shows the release
+    /// alone, as its daemon says it when its version is next read, so the
+    /// commit doesn't come and go.
     pub fn on_updated(&mut self, machine: &MachineId, result: Result<String, String>) {
         if !self.machine_settings.cards.get(machine).is_some_and(|c| c.updating == Some(Updating::Daemon)) {
             return;
         }
         if let (Ok(version), Some(m)) = (&result, self.machines.get_mut(machine)) {
-            m.version = Some(version.clone());
+            m.version = Some(yori_version::Version::parse(version).release.to_string());
         }
         self.update_ended(machine, result.map(Some));
     }

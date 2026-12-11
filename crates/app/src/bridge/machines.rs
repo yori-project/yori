@@ -4,7 +4,6 @@
 //! change. Its own module as everything the thread does per machine.
 
 use super::notice::Notice;
-use super::offers::Offers;
 use super::{Notify, REDIAL_FIRST};
 use crate::model::machines::{MachineId, Reach};
 use std::collections::HashMap;
@@ -251,8 +250,7 @@ pub(super) async fn remote(
     let mut told = reach_of(&states.now());
     let rtt = Arc::new(std::sync::atomic::AtomicU64::new(0));
     keep_rtt(&rtt, &told);
-    let offers = Offers::of(&client);
-    notify.send(Notice::MachineConnected { machine: machine.clone(), offers, rtt: rtt.clone() }).await;
+    notify.send(Notice::MachineConnected { machine: machine.clone(), rtt: rtt.clone() }).await;
     let states = async {
         notify.send(say(told.clone())).await;
         while let Some(state) = states.next().await {
@@ -279,7 +277,7 @@ const VERSION_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
 /// The longest a version is waited for.
 const VERSION_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// Say `machine`'s version when it is first read and each time it
+/// Say `machine`'s release when it is first read and each time it
 /// changes, reading it every [`VERSION_EVERY`] and when `again` is told,
 /// until its client is gone. A daemon that won't say (not an Owner of it
 /// here) is asked no more.
@@ -293,9 +291,9 @@ pub(super) async fn versions_of(
     loop {
         let Some(c) = client.upgrade() else { return };
         match tokio::time::timeout(VERSION_WAIT, c.version()).await {
-            Ok(Ok(version)) if told.as_ref() != Some(&version) => {
-                told = Some(version.clone());
-                notify.send(Notice::Version { machine: machine.clone(), version }).await;
+            Ok(Ok(build)) if told.as_ref() != Some(&build.release) => {
+                told = Some(build.release.clone());
+                notify.send(Notice::Version { machine: machine.clone(), version: build.release }).await;
             }
             Ok(Err(Error::Refused(_) | Error::NotAnswered(_))) => return,
             _ => {}

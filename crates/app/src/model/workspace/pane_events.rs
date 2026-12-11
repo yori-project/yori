@@ -128,8 +128,6 @@ impl Workspace {
     pub fn on_focus(&mut self) {
         self.effects.push(Effect::Refresh);
         self.files_on_focus();
-        // An open Share dialog reads who has access again.
-        self.share_focused_again();
         // Each shown pane's branch and diff are read again.
         self.bar_on_focus();
         // What's installed is looked at again after an hour.

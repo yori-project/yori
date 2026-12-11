@@ -87,7 +87,7 @@ fn pairing_by_name_with_the_card_closed_asks_the_daemon_once_and_pairs_if_it_is_
     // then, so nothing is known): one look, and the machine is
     // paired with if that look lists it.
     let mut c = Connect::default();
-    assert_eq!(c.pair("build").unwrap(), [ConnectEffect::LookNearby { after: Duration::ZERO }]);
+    assert_eq!(c.pair("build").unwrap(), [ConnectEffect::LookNearby]);
     assert!(c.nearby.looking && c.pairing.is_none());
     assert!(c.pair("studio").unwrap_err().contains("still looking"), "one at a time");
     let heard = found(&mut c, &[("build", 1), ("studio", 2)]);
@@ -171,38 +171,20 @@ fn the_card_shows_each_machine_nearby_as_the_daemon_tells_it_with_nothing_asked_
 }
 
 #[test]
-fn a_daemon_that_tells_is_never_looked_at_every_3_s() {
+fn a_look_made_with_the_card_closed_never_replaces_what_the_daemon_tells_the_open_card() {
     // `connect.look-again` with the card closed looks once; the card
     // opened while that look runs still has the daemon watch, and the
     // look's answer asks for no other.
     let mut c = Connect::default();
-    assert_eq!(c.look_again().unwrap(), [ConnectEffect::LookNearby { after: Duration::ZERO }]);
+    assert_eq!(c.look_again().unwrap(), [ConnectEffect::LookNearby]);
     assert_eq!(c.opened(), [ConnectEffect::Prepare, ConnectEffect::WatchNearby]);
     assert!(found(&mut c, &[("build", 1)]).effects.is_empty(), "a watch, never another look");
     assert!(names(&c).is_empty(), "the daemon tells what is listed, not a look's answer");
-    assert!(c.heard(ConnectNotice::LookStarted).effects.is_empty());
     c.heard(ConnectNotice::NearbyWatching);
     c.heard(ConnectNotice::NearbyFound(near("studio", 2)));
     assert!(found(&mut c, &[("build", 1)]).effects.is_empty());
     assert_eq!(names(&c), ["studio"]);
-    assert!(c.nearby.told && c.nearby.looking && !c.nearby.due);
-
-    // An older daemon is replaced, the card open, by one that tells
-    // (the bridge says so as the next look begins): watched from
-    // then on, and that look's answer asks for no other.
-    let mut c = Connect::default();
-    c.opened();
-    c.heard(ConnectNotice::NearbyNotTold);
-    assert_eq!(found(&mut c, &[("build", 1)]).effects, [ConnectEffect::LookNearby { after: LOOK_EVERY }]);
-    assert_eq!(c.heard(ConnectNotice::NearbyTells).effects, [ConnectEffect::WatchNearby]);
-    assert!(!c.nearby.asked && c.nearby.looking && !c.nearby.due);
-    assert!(found(&mut c, &[("build", 1)]).effects.is_empty());
-    c.heard(ConnectNotice::NearbyWatching);
-    assert!(c.nearby.told && names(&c).is_empty());
-    // Said of a look made with the card closed: that one look goes on.
-    c.close();
-    assert!(c.heard(ConnectNotice::NearbyTells).effects.is_empty());
-    assert!(!c.nearby.looking);
+    assert!(c.nearby.told && c.nearby.looking);
 }
 
 #[test]
@@ -230,18 +212,6 @@ fn while_the_daemon_is_away_the_card_says_so_and_isnt_looking_until_it_watches_a
     c.close();
     c.heard(ConnectNotice::NearbyAway);
     assert_eq!(c.to_json(&[], &Default::default())["nearby"]["state"], "not-looked");
-}
-
-#[test]
-fn a_daemon_replaced_by_an_older_one_while_it_watched_is_looked_at_instead() {
-    let mut c = Connect::default();
-    c.opened();
-    c.heard(ConnectNotice::NearbyWatching);
-    c.heard(ConnectNotice::NearbyFound(near("build", 1)));
-    let heard = c.heard(ConnectNotice::NearbyNotTold);
-    assert_eq!(heard.effects, [ConnectEffect::LookNearby { after: Duration::ZERO }]);
-    assert!(c.nearby.asked && !c.nearby.told && c.nearby.looking);
-    assert_eq!(found(&mut c, &[("build", 1)]).effects, [ConnectEffect::LookNearby { after: LOOK_EVERY }]);
 }
 
 #[test]
@@ -284,43 +254,10 @@ fn a_watch_that_ends_says_why_and_is_asked_for_again_by_look_again_or_once_the_d
 }
 
 #[test]
-fn an_older_daemon_is_asked_on_opening_and_again_every_3_s_only_while_open() {
-    // A daemon that doesn't tell them (before protocol 30) is looked
-    // at as before.
-    let mut c = Connect::default();
-    assert_eq!(c.opened(), [ConnectEffect::Prepare, ConnectEffect::WatchNearby]);
-    let heard = c.heard(ConnectNotice::NearbyNotTold);
-    assert_eq!(heard.effects, [ConnectEffect::LookNearby { after: Duration::ZERO }]);
-    assert!(c.nearby.looking && !c.nearby.told);
-    assert_eq!(c.to_json(&[], &Default::default())["nearby"]["state"], "looking");
-    assert_eq!(c.opened(), [ConnectEffect::Prepare], "looking already");
-    assert!(c.look_again().is_err());
-    let heard = found(&mut c, &[("build", 1)]);
-    assert_eq!(heard.effects, [ConnectEffect::LookNearby { after: LOOK_EVERY }], "again in 3 s");
-    assert!(!c.nearby.looking && c.nearby.due);
-    // The next look starts: the list stays while it runs ("looking…").
-    c.heard(ConnectNotice::LookStarted);
-    let s = c.to_json(&[], &Default::default());
-    assert_eq!((&s["nearby"]["state"], &s["nearby"]["looking"]), (&json!("found"), &json!(true)));
-    assert_eq!(s["nearby"]["machines"][0]["name"], "build");
-    assert_eq!(s["nearby"]["told"], false);
-    // "Look again" on a look that failed: asked now, as before.
-    c.heard(ConnectNotice::Nearby(Err("nothing answered within 5 s".into())));
-    assert_eq!(c.look_again().unwrap(), [ConnectEffect::LookNearby { after: Duration::ZERO }]);
-    // Closed: no more looks, and an answer then asks for none; what
-    // the last look found is kept for the next time.
-    assert_eq!(c.close()[0], ConnectEffect::StopLooking);
-    assert!(found(&mut c, &[("build", 1)]).effects.is_empty());
-    assert_eq!(names(&c), ["build"]);
-    // `connect.look-again` with the card closed looks once.
-    assert_eq!(c.look_again().unwrap(), [ConnectEffect::LookNearby { after: Duration::ZERO }]);
-}
-
-#[test]
 fn lan_off_is_told_by_the_daemons_refusal() {
+    // Told by a look made with the card closed, as by a watch.
     let mut c = Connect::default();
-    c.opened();
-    c.heard(ConnectNotice::NearbyNotTold);
+    c.look_again().unwrap();
     let why = "this machine doesn't look for machines on the LAN: `lan = false` in config.toml";
     c.heard(ConnectNotice::Nearby(Err(why.into())));
     assert!(c.nearby.lan_off());
@@ -381,7 +318,7 @@ fn adding_a_machine_nearby_shows_its_code_and_one_line_of_what_it_lets_in() {
     assert_eq!(c.take_said(), None);
     // What the daemon told went with the card: another may start
     // now, by a look of its own.
-    assert_eq!(c.pair("studio").unwrap(), [ConnectEffect::LookNearby { after: Duration::ZERO }]);
+    assert_eq!(c.pair("studio").unwrap(), [ConnectEffect::LookNearby]);
     let heard = found(&mut c, &[("studio", 2)]);
     assert!(matches!(heard.effects.as_slice(), [ConnectEffect::Pair { id: 2, .. }]), "{:?}", heard.effects);
 }

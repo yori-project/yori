@@ -195,8 +195,7 @@ impl Workspace {
         self.layout.focus(app);
         self.relayout();
         let size = self.panes[&app].cells;
-        let several = self.machines.get(&place.machine).is_some_and(|m| m.sessions_feature);
-        let session = several.then(|| place.session.clone());
+        let session = Some(place.session.clone());
         let what =
             StartTerminal { session, folder, command: None, size, keep: Some(self.keep_terminals), conversation: None };
         self.effects.push(Effect::Start { machine: place.machine.clone(), pane: app, what });

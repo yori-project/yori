@@ -159,17 +159,14 @@ fn entries_are_grouped_by_day_newest_first_and_the_dropped_note_comes_last() {
 }
 
 #[test]
-fn an_empty_history_says_so_and_a_refusal_or_an_older_daemon_says_why() {
+fn an_empty_history_says_so_and_a_refusal_says_why() {
     let mut v = view();
     assert_eq!(v.said(), None, "nothing said before the read");
     let (ask, _) = asked(&v.read_newest(PaneId(4)));
     v.on_read(ask, Ok(HistoryPage::default()));
     assert!(v.said().unwrap().starts_with("Nothing is recorded in api's history yet"));
     let (ask, _) = asked(&v.read_newest(PaneId(4)));
-    v.on_read(ask, Err(Unread::Older));
-    assert_eq!(v.said().unwrap(), "studio's yori is older: it keeps no session history");
-    let (ask, _) = asked(&v.read_newest(PaneId(4)));
-    v.on_read(ask, Err(Unread::Said("no session \"api\"".into())));
+    v.on_read(ask, Err("no session \"api\"".into()));
     assert_eq!(v.said().unwrap(), "no session \"api\"");
 }
 

@@ -5,7 +5,7 @@ use super::super::layout::PaneId;
 use super::super::machines::{MachineId, Reach};
 use super::super::pane::Status;
 use super::Workspace;
-use yori_client::{Feature, Pins};
+use yori_client::Pins;
 
 impl Workspace {
     /// How machine `machine` is reached now (its client's state): its
@@ -106,14 +106,12 @@ impl Workspace {
         }
     }
 
-    /// Machine `machine` was reached: what its daemon offers.
-    pub fn on_machine_connected(&mut self, machine: &MachineId, can: impl Fn(Feature) -> bool) {
-        if let Some(m) = self.machines.get_mut(machine) {
-            m.take_features(&can);
-        }
+    /// Machine `machine` was reached.
+    pub fn on_machine_connected(&mut self, machine: &MachineId) {
         self.catalog_reached(machine);
         self.history_reached(machine);
-        self.chat_reached(machine, can(Feature::Chat));
+        self.chat_reached(machine);
+        self.share_reached(machine);
     }
 
     /// Machine `machine`'s pins, as its client says (`None` for a member).

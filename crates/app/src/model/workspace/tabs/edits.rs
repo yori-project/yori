@@ -32,9 +32,10 @@ impl Workspace {
     }
 
     /// This app's role in `place`, as its machine says it: the role its
-    /// daemon lists for this app in that session now, and keeps current; from a
-    /// daemon before protocol 20, as it said when it let this home in (its
-    /// trust store's grant); an Owner of this machine's own sessions.
+    /// daemon lists for this app in that session now, and keeps current;
+    /// until it has answered since launch (the launch cache keeps no role),
+    /// as it said when it let this home in (its trust store's grant); an
+    /// Owner of this machine's own sessions.
     pub(in super::super) fn role(&self, place: &Place) -> Role {
         if let Some(role) = self.place_session(place).and_then(|s| s.role) {
             return role;

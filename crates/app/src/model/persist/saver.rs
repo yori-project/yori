@@ -2,7 +2,7 @@
 //! layouts waiting.
 
 use super::Saved;
-use super::store::Store;
+use super::store::{Saving, Store};
 
 /// Saves layouts on a thread of its own, so the window never waits on the
 /// disk; when several are waiting, only the newest is written. Dropping it
@@ -17,12 +17,19 @@ impl Saver {
     pub fn start(store: Store) -> std::io::Result<Saver> {
         let (tx, rx) = std::sync::mpsc::channel::<Saved>();
         let thread = std::thread::Builder::new().name("yori-app-layout".into()).spawn(move || {
+            let mut store = store;
             while let Ok(mut saved) = rx.recv() {
                 while let Ok(newer) = rx.try_recv() {
                     saved = newer;
                 }
-                if let Err(e) = store.save(&saved) {
-                    eprintln!("yori-app: saving the layout: {e}");
+                match store.save(saved) {
+                    Ok(Saving::Written { replaced }) => {
+                        for note in replaced {
+                            eprintln!("yori-app: the layout: {note}");
+                        }
+                    }
+                    Ok(Saving::LeftAlone) => {}
+                    Err(e) => eprintln!("yori-app: saving the layout: {e}"),
                 }
             }
         })?;

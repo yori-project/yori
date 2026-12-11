@@ -17,20 +17,12 @@ pub enum ConnectNotice {
     /// The daemon's watch ended, and why (it refused, or it couldn't be
     /// asked). Nothing more is told.
     NearbyEnded(String),
-    /// The daemon doesn't tell the machines nearby (it is older): it is
-    /// asked instead, as before.
-    NearbyNotTold,
-    /// The daemon that was asked tells the machines nearby now (it was
-    /// replaced by a newer one): said as a look begins, so the card has
-    /// it watch instead and looks no more.
-    NearbyTells,
     /// The connection to the daemon ended while it watched: nobody looks,
     /// and nothing it found is known, until it watches again
     /// ([`ConnectNotice::NearbyWatching`]).
     NearbyAway,
-    /// A look nearby has started.
-    LookStarted,
-    /// The machines nearby, or why looking failed.
+    /// What the one look made with the card closed found, or why it
+    /// failed.
     Nearby(Result<Vec<yori_client::Nearby>, String>),
     /// What [`ConnectEffect::Prepare`](super::ConnectEffect::Prepare) found.
     Prepared {

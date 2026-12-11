@@ -1,12 +1,12 @@
-use super::super::tests::{T, connected_with, started_as, structured};
+use super::super::tests::{T, connected, started_as, structured};
 use super::*;
 use crate::model::commands::Command;
-use yori_client::{Feature, Started};
+use yori_client::Started;
 
 /// A daemon of two homes, its sessions solo, and the first launch's tab.
 fn app(sessions: Vec<Session>) -> T {
     let sessions = sessions.into_iter().map(|s| Session { shared: Some(false), ..s }).collect();
-    let mut w = connected_with(None, sessions, |f| matches!(f, Feature::Keep | Feature::Sessions | Feature::Shared));
+    let mut w = connected(None, sessions);
     started_as(&mut w, Some(false));
     w
 }
@@ -160,8 +160,7 @@ fn every_window_comes_back_at_the_next_launch_with_its_tabs_and_the_tab_it_showe
     // Every session listed again, as its daemon lists them now.
     let sessions: Vec<Session> =
         w.local_sessions().iter().map(|s| Session { structure: Default::default(), ..s.clone() }).collect();
-    let mut again =
-        connected_with(Some(saved), sessions, |f| matches!(f, Feature::Keep | Feature::Sessions | Feature::Shared));
+    let mut again = connected(Some(saved), sessions);
     again.take_effects();
     assert_eq!(again.layout.windows().len(), 2);
     assert_eq!(again.layout.current(), second);
@@ -178,7 +177,7 @@ fn a_format_2_layout_is_read_as_one_window() {
     saved.version = super::super::super::persist::ONE_WINDOW;
     saved.windows.clear();
     w.take_effects();
-    let again = connected_with(Some(saved), Vec::new(), |f| matches!(f, Feature::Keep | Feature::Sessions));
+    let again = connected(Some(saved), Vec::new());
     assert_eq!(again.layout.windows().len(), 1);
 }
 

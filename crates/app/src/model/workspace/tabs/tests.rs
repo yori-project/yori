@@ -1,18 +1,18 @@
 //! Two homes: a solo session's tabs are this
 //! device's own, a shared session's its machine's, and the switches
 //! between the two.
-use super::super::tests::{T, connected, connected_with, started_as, structured};
+use super::super::tests::{T, connected, started_as, structured};
 use super::*;
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
 use crate::model::persist::Saved;
-use yori_client::{Event, Feature, Role};
+use yori_client::{Event, Role};
 
 /// The model with a daemon of two homes: every session it lists solo.
 fn homes(saved: Option<Saved>, sessions: Vec<Session>) -> T {
     let sessions = sessions.into_iter().map(|s| Session { shared: Some(false), ..s }).collect();
     let first = saved.is_none();
-    let mut w = connected_with(saved, sessions, |f| matches!(f, Feature::Keep | Feature::Sessions | Feature::Shared));
+    let mut w = connected(saved, sessions);
     // The first launch's tab, in a session of its own.
     if first {
         started_as(&mut w, Some(false));
@@ -84,6 +84,25 @@ fn a_solo_sessions_tabs_are_this_devices_own_kept_at_once_never_sent_and_kept_wh
     let mut again = homes(Some(saved), vec![api]);
     sends_nothing(&raw(&mut again));
     assert_eq!(shown(&again, "api"), [["api-1"]]);
+}
+
+#[test]
+fn a_session_started_here_and_not_listed_yet_is_this_devices_own_until_its_machine_says() {
+    let mut w = connected(None, vec![]);
+    let effects = raw(&mut w);
+    let Some(Effect::Start { pane, .. }) = effects.iter().find(|e| matches!(e, Effect::Start { .. })) else {
+        panic!("{effects:?}")
+    };
+    let pane = *pane;
+    let session = SessionId::new("new");
+    let started = yori_client::Started { session: session.clone(), terminal: yori_client::TerminalId::new("t1") };
+    w.on_started(pane, Ok(started));
+    assert_eq!(w.movable(pane), Ok(()), "not listed: this device's own, never its machine's");
+    // Listed shared: its machine's from then on.
+    let mut listed = structured("new", &["t1"], &[]);
+    listed.shared = Some(true);
+    lists(&mut w, vec![listed]);
+    assert_eq!(w.movable(pane), Err("new is shared: its panes stay in their tabs".into()));
 }
 
 #[test]

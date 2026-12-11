@@ -1,7 +1,6 @@
 //! What the card wants the client crate (or the bridge) to do.
 
 use std::path::PathBuf;
-use std::time::Duration;
 use yori_client::Fingerprint;
 
 /// What the card wants the client crate (or the bridge) to do.
@@ -9,15 +8,12 @@ use yori_client::Fingerprint;
 pub enum ConnectEffect {
     /// Have this machine's daemon watch the machines nearby and tell each
     /// as it finds it and as it goes, until [`ConnectEffect::StopLooking`].
-    /// Answered [`ConnectNotice::NearbyNotTold`](super::ConnectNotice::NearbyNotTold) by a daemon that doesn't.
     WatchNearby,
-    /// Look for machines nearby, for at most [`NEARBY_WAIT`](super::NEARBY_WAIT), `after` this
-    /// long (the next look, [`LOOK_EVERY`](super::LOOK_EVERY) after the last); it replaces a
-    /// look not yet started. Only for a daemon that doesn't tell them.
-    LookNearby {
-        /// How long to wait first.
-        after: Duration,
-    },
+    /// Look for machines nearby once, for at most
+    /// [`NEARBY_WAIT`](super::NEARBY_WAIT), with the card closed (nothing
+    /// watches then): for `connect.pair` and `connect.look-again`. It
+    /// replaces a look under way.
+    LookNearby,
     /// The card closed: the daemon's watch ends, and no more looks.
     StopLooking,
     /// Read `~/.ssh/config`'s hosts for suggestions, and find the `yori`

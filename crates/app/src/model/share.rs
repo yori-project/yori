@@ -234,21 +234,9 @@ pub struct Share {
     pub removing: Option<Removing>,
     /// Rows with a change under way, by key (their buttons wait).
     pub busy: Vec<Fingerprint>,
-    /// The people in the session as its listing has them, last seen: a
-    /// change reads who has access again.
-    pub here: Vec<Fingerprint>,
     /// How far the dialog is scrolled, in logical pixels, where the window
     /// is shorter than it.
     pub scroll: f32,
-    /// What the session's listing says of its people, last seen: each key
-    /// and its role there. A change (someone came or went, a role was
-    /// changed, here or by another owner) reads who has access again,
-    /// where its machine doesn't say when who has access changes.
-    pub here_roles: Vec<(Fingerprint, Role)>,
-    /// Its machine says when who has access changes: who
-    /// has access is read again then, and only then, so neither the
-    /// session's listing nor the window's focus reads it.
-    pub hears: bool,
 }
 
 impl Share {
@@ -274,10 +262,7 @@ impl Share {
             read_again: false,
             removing: None,
             busy: Vec::new(),
-            here: Vec::new(),
             scroll: 0.0,
-            here_roles: Vec::new(),
-            hears: false,
         }
     }
 

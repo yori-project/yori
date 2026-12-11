@@ -354,24 +354,23 @@ fn a_card_updates_its_machine_in_a_terminal_of_its_own_and_says_how_it_went() {
     assert!(card(&w, &build)["said"]["refused"].as_bool().unwrap());
     assert!(w.layout.tab_of(pane).is_some(), "failed: its tab stays");
 
-    // This machine: `yori update`, the latest with no version.
+    // This machine: asked of its own daemon, the latest with no version,
+    // never in a tab.
     let this = w.machine_settings_json(std::time::SystemTime::now())["this"]["version"].clone();
     assert_eq!(this["offers"], serde_json::json!(["version"]), "the same as this app");
     assert_eq!(this["compared"], "same");
     w.take_effects();
     w.run(Command::UpdateMachine, &["laptop".into()]).unwrap();
-    let effects = w.take_effects();
-    let Some(Effect::Start { what, .. }) = effects.iter().find(|e| matches!(e, Effect::Start { .. })) else {
-        panic!("{effects:?}")
-    };
-    assert_eq!(what.command.as_deref(), Some(["/opt/yori", "update"].map(String::from).as_slice()));
+    assert_eq!(w.take_effects(), [Effect::UpdateMachine { machine: local, version: None }]);
 }
 
 #[test]
 fn update_all_updates_this_machine_then_every_server_to_match_it() {
     let (mut w, build, _) = with_machines();
+    let local = w.machines.local_id().clone();
     w.run(Command::SettingsMachines, &[]).unwrap();
-    // Reached, and too old to be asked: updated over SSH.
+    // Reached, with an SSH address: matched to this app, a local build
+    // with no release to ask its daemon for, over SSH.
     let m = w.machines.get_mut(&build).unwrap();
     m.reach = Reach::online(std::time::Duration::from_millis(4));
     m.ssh = Some(SshAddress { address: "deploy@build".into(), port: None });
@@ -387,14 +386,15 @@ fn update_all_updates_this_machine_then_every_server_to_match_it() {
         (argv, started(w))
     };
     w.run(Command::UpdateAll, &[]).unwrap();
-    let (argv, pane) = started_command(&mut w);
-    assert_eq!(argv, ["/opt/yori", "update"].map(String::from), "this machine first, to the latest");
+    let first = Effect::UpdateMachine { machine: local.clone(), version: None };
+    assert_eq!(w.take_effects(), [first], "this machine first, to the latest, through its daemon");
     let app = w.machine_settings_json(std::time::SystemTime::now())["app"].clone();
     assert_eq!(app["updating"], true);
     assert_eq!(app["said"]["text"], "Updating this machine, then 1 server…");
     assert!(w.update_all().unwrap_err().contains("being updated already"));
-    // Done: each server matches it, in a tab of its own.
-    w.on_pane_event(pane, Event::Exited(Some(0)));
+    // Done, on a local build: each server matches this app, in a tab of
+    // its own.
+    w.on_updated(&local, Ok("0.3.0+bbbbbbb.local".into()));
     let (argv, _) = started_command(&mut w);
     assert_eq!(argv, ["/opt/yori", "connect", "deploy@build", "--yes"].map(String::from));
     let app = w.machine_settings_json(std::time::SystemTime::now())["app"].clone();
@@ -406,18 +406,17 @@ fn update_all_updates_this_machine_then_every_server_to_match_it() {
 fn update_all_leaves_the_servers_when_this_machine_fails() {
     let (mut w, build, _) = with_machines();
     w.machines.get_mut(&build).unwrap().ssh = Some(SshAddress { address: "deploy@build".into(), port: None });
+    let local = w.machines.local_id().clone();
     w.update_all().unwrap();
-    let pane = started(&mut w);
-    w.on_pane_event(pane, Event::Exited(Some(1)));
+    w.on_updated(&local, Err("no such release".into()));
     assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Start { .. })), "no server touched");
     let said = w.machine_settings.all_said.clone().unwrap();
     assert!(said.refused && said.text.contains("the servers were left as they are"), "{said:?}");
 }
 
-/// A machine reached whose daemon updates it when asked.
+/// A machine reached, whose daemon updates it when asked.
 fn asks(w: &mut T, m: &MachineId) {
     let v = w.machines.get_mut(m).unwrap();
-    v.update_feature = true;
     if v.reach != Reach::Local {
         v.reach = Reach::online(std::time::Duration::from_millis(4));
     }
@@ -438,7 +437,9 @@ fn a_machine_whose_daemon_can_be_asked_is_updated_through_it_with_no_tab_and_no_
     assert!(w.update_machine(&build, Update::To(None)).unwrap_err().contains("being updated already"));
     w.on_updated(&build, Ok("0.2.0+a1b2c3d".into()));
     assert_eq!(w.machine_settings.cards[&build].update.as_ref().unwrap().text, "Updated to 0.2.0 (a1b2c3d)");
-    assert_eq!(w.machines.get(&build).unwrap().version.as_deref(), Some("0.2.0+a1b2c3d"));
+    // The release alone, as its daemon says it when next read: no commit
+    // to come and go.
+    assert_eq!(w.machines.get(&build).unwrap().version.as_deref(), Some("0.2.0"));
     assert!(w.take_effects().contains(&Effect::ReadVersions));
     // A refusal from its daemon is said on its card.
     w.update_machine(&build, Update::To(None)).unwrap();
@@ -448,9 +449,6 @@ fn a_machine_whose_daemon_can_be_asked_is_updated_through_it_with_no_tab_and_no_
     // Not reached, and no SSH address: not from here, saying why.
     w.machines.get_mut(&build).unwrap().reach = Reach::Connecting;
     assert!(w.update_machine(&build, Update::To(None)).unwrap_err().contains("isn't reached now"));
-    // Too old to be asked, and no SSH address.
-    w.machines.get_mut(&build).unwrap().update_feature = false;
-    assert!(w.update_machine(&build, Update::To(None)).unwrap_err().contains("too old to be asked"));
 }
 
 #[test]

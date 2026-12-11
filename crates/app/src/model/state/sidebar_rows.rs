@@ -139,6 +139,8 @@ fn machine_json(w: &Workspace, m: &MachineView, starred: bool, now: SystemTime) 
         "ssh": m.ssh.as_ref().map(|s| s.address.clone()),
         "ssh_port": m.ssh.as_ref().and_then(|s| s.port),
         "sessions": m.sessions.len(),
+        // What its row under it says it keeps unseen; null: nothing.
+        "kept_unseen": super::super::machines::KeptUnseen::of(m).words(),
         "folders": w.folders_shown(&m.id),
         // The count beside its row's worktrees icon; null: no icon.
         "worktrees": w.worktrees_count(&m.id),

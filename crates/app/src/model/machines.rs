@@ -13,11 +13,13 @@ use std::collections::BTreeSet;
 use std::time::SystemTime;
 use yori_client::{Gives, Machine};
 
+mod kept_unseen;
 mod machine_id;
 mod machine_view;
 mod place;
 mod reach;
 
+pub use kept_unseen::KeptUnseen;
 pub use machine_id::MachineId;
 pub use machine_view::{Kind, MachineView, SharedRow, version_short};
 pub use place::Place;

@@ -124,20 +124,16 @@ impl Workspace {
     }
 
     /// Whether `place`'s tabs are its machine's structure: a shared
-    /// session's, or every session's on a machine from before two homes.
-    /// Otherwise they are this device's own, a session new
-    /// on a machine of two homes included, by what its daemon says
-    /// (`Session::shared`, `Feature::Shared`), never guessed. A member is
+    /// session's. Otherwise they are this device's own, a session new
+    /// there (not listed yet) included, by what its daemon says
+    /// (`Session::shared`), never guessed. A member is
     /// told a session is solo only as their role there is taken away: from
     /// then on what their device shows of it is its own, as a forgotten
     /// machine's tabs are: it stays as it was,
     /// to be detached saying why, and each pane closed goes at once, sending
     /// nothing ([`Workspace::settle_homes`]).
     pub(in super::super) fn machine_keeps(&self, place: &Place) -> bool {
-        match self.place_session(place) {
-            Some(s) => s.shared != Some(false),
-            None => !self.machines.get(&place.machine).is_some_and(|m| m.shared_feature),
-        }
+        self.place_session(place).is_some_and(|s| s.shared != Some(false))
     }
 
     /// What `place`'s tabs look like now: the daemon's (or, for a solo

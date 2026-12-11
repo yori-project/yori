@@ -12,8 +12,8 @@ use crate::model::machines::MachineId;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::task::JoinHandle;
-use yori_client::session_chat::{Backlog, ChatEvent, ChatRequests, DeviceNames, SessionChat};
-use yori_client::{Client, Feature};
+use yori_client::Client;
+use yori_client::session_chat::{Backlog, ChatEvent, ChatRequests, DeviceNames, Replaced, SessionChat};
 
 /// How many entries an opening tells of what this home kept: as many as
 /// the model keeps.
@@ -58,8 +58,7 @@ impl Chatting {
                 let (c, notify) = ((with.of)(&machine), with.notify.clone());
                 with.tasks.push(tokio::spawn(async move {
                     let sessions = match c {
-                        Some(c) if c.can(Feature::Chat) => c.chats_held().await.map_err(|e| e.to_string()),
-                        Some(_) => Ok(Vec::new()),
+                        Some(c) => c.chats_held().await.map_err(|e| e.to_string()),
                         None => Err("that machine isn't connected".to_string()),
                     };
                     notify.send(Notice::Chat(ChatNotice::Held { machine, sessions })).await;
@@ -83,7 +82,6 @@ impl Chatting {
         }
         let opened = match of(&key.machine) {
             None => Err("that machine isn't connected: the chat opens once it is".to_string()),
-            Some(c) if !c.can(Feature::Chat) => Err("that machine's yori is too old for chat: update it".to_string()),
             Some(c) => c.chat(&key.session, Backlog::Last(BACKLOG)).map_err(|e| e.to_string()),
         };
         let chat = match opened {
@@ -177,6 +175,9 @@ async fn read(mut chat: SessionChat, key: ChatKey, here: Arc<Client>, notify: No
     }
     let mut said_why = false;
     while let Some(event) = chat.next().await {
+        if let ChatEvent::Replaced(replaced) = &event {
+            log_replaced(&key, replaced);
+        }
         said_why = matches!(event, ChatEvent::Ended(_) | ChatEvent::Failed(_));
         notify.send(Notice::Chat(ChatNotice::Event { key: key.clone(), event })).await;
     }
@@ -184,4 +185,15 @@ async fn read(mut chat: SessionChat, key: ChatKey, here: Arc<Client>, notify: No
         let why = "the chat stopped here: it opens again once its machine is reached".to_string();
         notify.send(Notice::Chat(ChatNotice::NotOpened { key, why })).await;
     }
+}
+
+/// Items a later release kept in the chat's files that this client's own
+/// writes replaced: said in the app's log, so no change is dropped
+/// silently. Nothing is shown: what it would say to a person isn't decided.
+fn log_replaced(key: &ChatKey, replaced: &Replaced) {
+    eprintln!(
+        "yori-app: the chat of session {} on {} replaced items a later Yori kept in its files: {replaced:?}",
+        key.session.as_str(),
+        key.machine.as_str()
+    );
 }

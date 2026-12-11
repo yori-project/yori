@@ -29,7 +29,7 @@ fn workspace_with_helpers(helpers: Vec<Terminal>) -> (Workspace, PaneId) {
     let mut w = Workspace::new(Keymap::defaults(Platform::Mac), None, "here".into(), None);
     let local = w.machines.local_id().clone();
     w.on_this_machine(local.clone(), "here".into());
-    w.on_connected(|_| true);
+    w.on_connected();
     let mut terminals = vec![make_terminal("parent", "agent", None, TerminalState::Running)];
     terminals.extend(helpers);
     let session = Session {

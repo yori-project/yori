@@ -129,8 +129,6 @@ pub struct Workspace {
     pub machines: Machines,
     /// How this machine's daemon is reached.
     pub daemon: Daemon,
-    /// Whether the daemon has sessions of several terminals (`Feature::Sessions`).
-    pub sessions_feature: bool,
     /// Since when each agent has been working, as its title says: from when
     /// this app first saw its spinner.
     pub working_since: HashMap<(MachineId, yori_client::TerminalId), std::time::Instant>,

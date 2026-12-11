@@ -1,12 +1,15 @@
 //! This device's own, in `layout.json`: the strip restored and kept, and part
 //! 1's tabs migrated into their structures.
 
+use super::super::super::cache::tab::{tab_in, tab_out};
 use super::super::super::machines::{MachineId, Place};
-use super::super::super::persist::{Saved, SavedFocus, SavedNode, SavedPlace, SavedTab, SavedTabRef};
+use super::super::super::persist::{Saved, SavedFocus, SavedLayout, SavedNode, SavedPlace, SavedTab, SavedTabRef};
 use super::super::super::structure::{Op, SNode, STab};
 use super::super::Workspace;
-use super::{Own, Pending, is_provisional};
+use super::{KeptTabs, Own, Pending, is_provisional};
+use std::collections::BTreeSet;
 use yori_client::{Axis as SAxis, PaneId as SPaneId, Ratio, SessionId, TabId as STabId, TerminalId, TerminalState};
+use yori_proto::keeping::{OrUnknown, OtherKeys};
 
 impl Workspace {
     /// Take in what `saved` keeps of the strip (format 2).
@@ -26,69 +29,82 @@ impl Workspace {
                 Some(((place, STabId::parse(&f.tab)?), SPaneId::parse(&f.pane)?))
             })
             .collect();
-        // This device's own tabs of solo sessions: a tab
-        // that doesn't read back is left out, and so is a layout of none.
+        // This device's own tabs of solo sessions: a tab this release
+        // can't show (a later release's) is left out, and so is a layout of
+        // none; `layout.json` keeps both as they were.
         for l in &saved.layouts {
+            let place = Place::new(MachineId::new(l.machine.clone()), SessionId::new(l.session.clone()));
+            let unknown: Vec<&serde_json::Value> = l
+                .tabs
+                .iter()
+                .filter_map(|t| match t {
+                    OrUnknown::Unknown(value) => Some(value),
+                    OrUnknown::Known(_) => None,
+                })
+                .collect();
+            if !unknown.is_empty() {
+                let ids = unknown.iter().filter_map(|t| t.get("id")?.as_str()).map(str::to_string).collect();
+                self.strip.kept.insert(place.clone(), KeptTabs { ids, known: l.known.clone() });
+            }
             let tabs: Vec<STab> = l
                 .tabs
                 .iter()
-                .filter_map(|t| {
-                    let node = super::super::super::cache::node_in(&t.root)?;
-                    Some(STab { id: STabId::parse(&t.id)?, root: SNode::from_node(&node) })
-                })
+                .filter_map(OrUnknown::known)
+                .filter_map(tab_in)
+                .map(|t| STab { id: t.id, root: SNode::from_node(&t.root) })
                 .collect();
             if tabs.is_empty() {
                 continue;
             }
             let known = l.known.iter().map(|t| TerminalId::new(t.clone())).collect();
-            let place = Place::new(MachineId::new(l.machine.clone()), SessionId::new(l.session.clone()));
             self.strip.own.insert(place, Own { tabs, known, listed: true });
         }
     }
 
-    /// What `layout.json` keeps of this device's own tabs,
-    /// in a stable order.
-    pub(in super::super) fn saved_layouts(&self) -> Vec<super::super::super::persist::SavedLayout> {
-        let mut out: Vec<super::super::super::persist::SavedLayout> = self
-            .strip
-            .own
-            .iter()
-            .filter(|(p, _)| !is_provisional(p) && self.removed(&p.machine).is_none())
-            .map(|(p, o)| super::super::super::persist::SavedLayout {
-                machine: p.machine.as_str().to_string(),
-                session: p.session.as_str().to_string(),
-                tabs: o
-                    .tabs
-                    .iter()
-                    .filter_map(|t| {
-                        let root = super::super::super::cache::node_out(&t.root.to_node()?);
-                        Some(super::super::super::cache::CTab { id: t.id.to_string(), root })
-                    })
-                    .collect(),
-                known: o.known.iter().map(|t| t.as_str().to_string()).collect(),
-            })
-            .filter(|l| !l.tabs.is_empty())
-            .collect();
-        out.sort_by(|a, b| (&a.machine, &a.session).cmp(&(&b.machine, &b.session)));
-        out
+    /// What `layout.json` keeps of this device's own tabs, in a stable
+    /// order: a session's layout while it has tabs of its own here or
+    /// tabs a later release added (written back by the write, as kept).
+    pub(in super::super) fn saved_layouts(&self) -> Vec<SavedLayout> {
+        let places: BTreeSet<&Place> = self.strip.own.keys().chain(self.strip.kept.keys()).collect();
+        places
+            .into_iter()
+            .filter(|p| !is_provisional(p) && self.removed(&p.machine).is_none())
+            .map(|p| (p, self.saved_layout(p)))
+            .filter(|(p, l)| !l.tabs.is_empty() || self.strip.kept.contains_key(*p))
+            .map(|(_, l)| l)
+            .collect()
+    }
+
+    /// `place`'s layout as this device keeps it: its own tabs, if any.
+    fn saved_layout(&self, place: &Place) -> SavedLayout {
+        let own = self.strip.own.get(place);
+        let tab = |t: &STab| Some(OrUnknown::Known(tab_out(&yori_client::Tab { id: t.id, root: t.root.to_node()? })));
+        let known = match (own, self.strip.kept.get(place)) {
+            (Some(o), _) => o.known.iter().map(|t| t.as_str().to_string()).collect(),
+            (None, Some(k)) => k.known.clone(),
+            (None, None) => Vec::new(),
+        };
+        SavedLayout {
+            machine: place.machine.as_str().to_string(),
+            session: place.session.as_str().to_string(),
+            tabs: own.map(|o| o.tabs.iter().filter_map(tab).collect()).unwrap_or_default(),
+            known,
+            other: OtherKeys::default(),
+        }
     }
 
     /// What `layout.json` keeps of the strip.
     pub(in super::super) fn saved_strip(
         &self,
     ) -> (Vec<SavedPlace>, Vec<SavedPlace>, Option<SavedTabRef>, Vec<SavedFocus>) {
-        let out =
-            |p: &Place| SavedPlace { machine: p.machine.as_str().to_string(), session: p.session.as_str().to_string() };
+        let out = |p: &Place| SavedPlace {
+            machine: p.machine.as_str().to_string(),
+            session: p.session.as_str().to_string(),
+            other: OtherKeys::default(),
+        };
         let groups = self.strip.order.iter().filter(|p| !is_provisional(p)).map(out).collect();
         let hidden = self.strip.hidden.iter().map(out).collect();
-        let selected =
-            self.layout.active().and_then(|t| self.strip.tab_keys.get(&t.id)).filter(|(p, _)| !is_provisional(p)).map(
-                |(p, t)| SavedTabRef {
-                    machine: p.machine.as_str().to_string(),
-                    session: p.session.as_str().to_string(),
-                    tab: t.to_string(),
-                },
-            );
+        let selected = self.saved_selected(self.layout.current());
         let focus = self
             .layout
             .tabs()
@@ -101,6 +117,7 @@ impl Workspace {
                     session: place.session.as_str().to_string(),
                     tab: tab.to_string(),
                     pane: pane.to_string(),
+                    other: OtherKeys::default(),
                 })
             })
             .collect();
