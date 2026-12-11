@@ -20,11 +20,21 @@ async fn alice_opens_a_pane_on_build(w: &mut World) -> Result<(Machine, Machine,
     let bob = w.person("bob").owner_on(&build).await?;
     let dev = bob.start(&build, "dev", Program::Shell).await?;
     bob.attach(&dev).await?;
+    titles_the_shell(&bob, &dev, "dev").await?;
     let alice = w.person("alice").on(&laptop).app().await?;
     alice.opens_app().await?;
     alice.sees_machine(&build, MachineState::Direct).await?;
     alice.opens_session(&dev).await?;
     Ok((laptop, build, alice, bob, dev))
+}
+
+/// `who` titles `t`'s shell `title`, as a shell set up for work is: a
+/// clean shell's title is its whole command line, wider than any bar,
+/// whose pieces (the port chips among them) drop before its title
+/// shortens.
+async fn titles_the_shell(who: &Person, t: &Terminal, title: &str) -> Result<()> {
+    who.types(t, &format!("printf '\\033]0;{title}\\007'\n")).await?;
+    who.sees_title(t, title).await
 }
 
 /// `3000 ↗`.
@@ -74,6 +84,7 @@ async fn a_server_started_in_a_pane_shows_its_chip_and_one_click_opens_it(w: &mu
     let lou = w.person("lou").owner_on(&laptop).await?;
     let mine = lou.start(&laptop, "mine", Program::Shell).await?;
     lou.attach(&mine).await?;
+    titles_the_shell(&lou, &mine, "mine").await?;
     let local = lou.starts_a_web_server_in(&laptop, &mine, "local").await?;
     alice.opens_session(&mine).await?;
     alice.sees_port_chips(&mine, &[chip(local.port)], None).await?;
@@ -99,20 +110,24 @@ async fn a_port_forwarded_by_number_from_the_card_and_stopped(w: &mut World) -> 
 
     // Nothing listens at a port the system just gave back.
     let unused = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+    alice.scrolls_to("Forward a port of build…").await?;
     alice.clicks("Forward a port of build…").await?;
     alice.types_in_the_field(&unused.to_string()).await?;
     alice.presses("Enter").await?;
     alice.sees_the_card_say_of_forwards(&build, &format!("nothing listens on build:{unused}"), true).await?;
 
+    alice.scrolls_to("Forward a port of build…").await?;
     alice.clicks("Forward a port of build…").await?;
     alice.types_in_the_field(&server.port.to_string()).await?;
     alice.presses("Enter").await?;
     let local = alice.sees_forwards_in_the_app(&[(&build, server.port, true)]).await?[0];
+    alice.scrolls_to(&format!("Open build:{}", server.port)).await?;
     alice.clicks(&format!("Open build:{}", server.port)).await?;
     alice.sees_links_opened(1, Some(&here(local))).await?;
     alice.is_shown_through_the_forward(&server.page_at("/")).await?;
 
     let held = alice.holds_a_connection_at(local).await?;
+    alice.scrolls_to(&format!("Stop forwarding build:{}", server.port)).await?;
     alice.clicks(&format!("Stop forwarding build:{}", server.port)).await?;
     alice.sees_forwards_in_the_app(&[]).await?;
     alice.sees_the_held_connection_end(held).await?;
