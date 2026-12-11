@@ -6,6 +6,7 @@
 //! drawn; the section scrolls under the headings.
 
 mod card;
+mod forwards;
 mod plan;
 mod relay;
 pub(crate) mod relay_warning;

@@ -79,6 +79,7 @@ fn state_says_every_key_it_always_has() {
             "history",
             "chat",
             "worktrees",
+            "forwards",
             "switcher",
         ],
     );

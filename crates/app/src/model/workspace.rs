@@ -86,7 +86,7 @@ pub use machine_settings::{
     version_problem, version_shown,
 };
 pub use notify::{About as NoteAbout, Kind as NoteKind, Note, Notifications, Op as NoteOp};
-pub use pane_menu::{PaneMenu, PaneMenuAction, PaneMenuItem};
+pub use pane_menu::{PaneMenu, PaneMenuAction, PaneMenuItem, PaneMenuRows};
 use paste::Pasting;
 pub use paste::{PASTE_PIECE, PASTE_PIECES_A_TURN, paste_pieces};
 pub use private::{Lift, PrivateSlot};

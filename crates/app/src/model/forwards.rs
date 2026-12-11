@@ -10,6 +10,7 @@
 //! [`ForwardsNotice`] for that asker.
 
 pub mod loopback;
+pub mod state;
 
 use super::layout::PaneId;
 use super::machines::MachineId;
@@ -56,6 +57,21 @@ pub enum Asker {
     /// A command (`forward.open`, `forward.stop`): a refusal is said in
     /// the footer.
     Command,
+}
+
+/// What a click on a forward or a port hits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Hit {
+    /// A pane's port chip: opens the port in the browser.
+    Port(PaneId, u16),
+    /// "+N" after a pane's chips: the menu of the rest opens.
+    MorePorts(PaneId),
+    /// A forward's Open on its machine's card: its page here.
+    Open(MachineId, u16),
+    /// A forward's Stop on its machine's card.
+    Stop(MachineId, u16),
+    /// A card's "Forward a port…": its field takes a port.
+    ForwardAPort(MachineId),
 }
 
 /// What the app asks this device's daemon about forwards.
@@ -138,6 +154,12 @@ pub fn port_number(typed: &str) -> Result<u16, String> {
         .ok()
         .filter(|p| *p != 0)
         .ok_or_else(|| format!("{typed:?} isn't a port: a port is a number from 1 to 65535"))
+}
+
+/// What a port's chip, or its row in the ports menu, is called: `Open
+/// port 3000 of build`.
+pub fn open_port_words(port: u16, machine_name: &str) -> String {
+    format!("Open port {port} of {machine_name}")
 }
 
 /// The page of `port` on this device: `http://localhost:3000`.

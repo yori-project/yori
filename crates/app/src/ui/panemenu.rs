@@ -1,6 +1,6 @@
 //! The pane menu: from a right click in a pane, "Copy",
 //! "Paste", "Echo", "Stop echo" while the voice speaks, "Split
-//! right" and "Split down". No board: it takes the new-tab menu's look
+//! right" and "Split down"; or a pane's ports not drawn on its bar. No board: it takes the new-tab menu's look
 //! (`newtab.rs`), the dialog's fill and border at radius 10, its
 //! rows the sidebar's (30 px, radius 7, the selected fill), each with
 //! its name and its key at the right; a dimmed row in the muted colour.
@@ -76,9 +76,9 @@ pub fn draw(s: &mut Scene, w: &Workspace, menu: &PaneMenu, look: &Look, fonts: &
             menu_look::keycap(s, look, fonts, Rect::new(row.right() - 7.0, row.y + ROW / 2.0, 0.0, 0.0), &item.key)
         };
         icons::draw(s, item.action, Rect::new(row.x + 10.0, row.y + (ROW - ICON) / 2.0, ICON, ICON), key);
-        let label = fonts.fit(Face::UiMedium, base, item.action.label(), (kx - 8.0 - row.x - LABEL_X).max(0.0));
+        let label = fonts.fit(Face::UiMedium, base, &item.action.label(), (kx - 8.0 - row.x - LABEL_X).max(0.0));
         text(s, fonts, Face::UiMedium, base, row.x + LABEL_X, row.y, if item.dimmed { key } else { name }, label);
-        s.hit_area(row, target, item.action.label());
+        s.hit_area(row, target, item.name.as_str());
         y += ROW;
     }
 }

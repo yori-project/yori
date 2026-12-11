@@ -2,7 +2,7 @@
 //! `model::panebar`, in the Float look: over a rule, its pieces
 //! as soft pills. From the left: the program's icon on its chip, the
 //! state dot and title, what's wrong, the folder, the branch (between its
-//! icon and a down chevron) and the diff; from the right:
+//! icon and a down chevron), the diff and the port chips; from the right:
 //! the buttons on one track (close, zoom or to a tab, split, invite, the
 //! session's chat button), the people here as avatars, then
 //! who drives. A shared pane has a ring. In a narrow pane pieces drop whole
@@ -11,6 +11,7 @@
 mod actions;
 pub(super) mod icons;
 mod people;
+mod ports;
 
 use super::scene::{Frame, Item, Look, Scene, Target, baseline, over};
 use super::text::{Face, Fonts};
@@ -74,7 +75,8 @@ pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &Pane, rec
     let x = title(s, fonts, &d, pane, fit.text);
     let x = folder(s, fonts, &d, x);
     let x = branch(s, fonts, &d, x);
-    diff(s, fonts, &d, x);
+    let x = diff(s, fonts, &d, x);
+    ports::draw(s, fonts, &d, x);
     fit.dropped
 }
 
@@ -164,6 +166,7 @@ fn fit_pieces(fonts: &mut Fonts, look: &Look, bar: &Bar, room: f32, chat: f32) -
         (Piece::Branch, bar.branch.as_ref().map(|b| pill(branch_width(measure(b)))).unwrap_or(0.0)),
         (Piece::Diff, diff),
         (Piece::Members, members),
+        (Piece::Ports, ports::width(&mut measure, bar)),
         (Piece::Invite, if bar.invite { actions::BUTTON } else { 0.0 }),
         (Piece::Zoom, if bar.zoomable || bar.to_tab { actions::BUTTON } else { 0.0 }),
         (Piece::Split, actions::BUTTON),
@@ -285,9 +288,10 @@ fn branch(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32) -> f32 {
     pill.right() + GAP
 }
 
-/// The diff's counts on a pill, clickable: brighter when hovered.
-fn diff(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32) {
-    let Some((added, removed)) = d.bar.diff.filter(|_| d.shows(Piece::Diff)) else { return };
+/// The diff's counts on a pill, clickable: brighter when hovered. Where
+/// it ends.
+fn diff(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32) -> f32 {
+    let Some((added, removed)) = d.bar.diff.filter(|_| d.shows(Piece::Diff)) else { return x };
     let (ui, mono) = (d.ui(), d.mono());
     let alpha = if d.bar.stale { 0.5 } else { 1.0 };
     let (plus, minus) = (format!("+{added}"), format!("−{removed}"));
@@ -302,6 +306,7 @@ fn diff(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32) {
     text(s, x, y, Face::Mono, mono, ui.bar_added.with_alpha(alpha), plus);
     text(s, x + pw + space, y, Face::Mono, mono, ui.bar_removed.with_alpha(alpha), minus);
     s.hit_area(pill, target, "Show changes");
+    pill.right() + GAP
 }
 
 /// `full` in `room`: whole if it fits;

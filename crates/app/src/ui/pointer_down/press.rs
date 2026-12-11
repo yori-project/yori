@@ -160,7 +160,8 @@ impl App {
             | Target::MachineWorktrees(_)
             | Target::History(..)
             | Target::Branch(_)
-            | Target::Diff(_)) => self.press_pane_view(t),
+            | Target::Diff(_)
+            | Target::Forwards(_)) => self.press_pane_view(t),
             t @ (Target::Setting(..)
             | Target::FontField
             | Target::SettingsPage

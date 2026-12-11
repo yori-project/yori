@@ -150,17 +150,23 @@ impl App {
 
     /// Pick the pane menu's row `index` (the selected one, for `None`):
     /// the menu closes and its command runs on the pane that was clicked,
-    /// which has the focus. A dimmed row does nothing.
+    /// which has the focus; a port opens as its chip would. A dimmed row
+    /// does nothing.
     pub(super) fn pane_menu_pick(&mut self, index: Option<usize>) {
         use crate::model::workspace::PaneMenuAction;
-        let link = self.workspace.win().pane_menu.as_ref().and_then(|m| m.link.clone());
+        let Some(menu) = self.workspace.win().pane_menu.clone() else { return };
         let Some(action) = self.workspace.pane_menu_pick(index) else { return };
-        match action.command() {
-            Some(command) => {
+        match (action, action.command()) {
+            (_, Some(command)) => {
                 let _ = self.run_command(command, &[]);
             }
-            None if action == PaneMenuAction::CopyLink => self.copy_link(link),
-            None => {
+            (PaneMenuAction::CopyLink, None) => self.copy_link(menu.link().map(str::to_string)),
+            (PaneMenuAction::OpenPort(chip), None) => {
+                if let Err(why) = self.workspace.open_port(menu.pane, chip.port) {
+                    self.workspace.say(why);
+                }
+            }
+            (_, None) => {
                 debug_assert_eq!(action, PaneMenuAction::StopEcho);
                 self.workspace.stop_echo();
             }

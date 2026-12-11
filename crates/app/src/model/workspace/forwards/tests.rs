@@ -186,3 +186,55 @@ fn the_forwards_told_are_listed_and_jump_anywhere_offers_them() {
     assert_eq!(browsed(&w.take_effects()), ["http://localhost:3001"]);
     assert_eq!(w.open_forward_page(&build, 4000), Err("that forward has stopped".into()));
 }
+
+/// Build's `far` listed again with its terminal listening on `ports`.
+fn far_listens_on(w: &mut Workspace, build: &MachineId, ports: &[u16]) {
+    let mut far = super::super::tests::terminal("far", yori_client::TerminalState::Running);
+    far.terminals[0].ports = ports
+        .iter()
+        .flat_map(|p| ["127.0.0.1", "::1"].map(|a| yori_client::Port { port: *p, address: a.parse().unwrap() }))
+        .collect();
+    w.on_machine_sessions(build, vec![far]);
+}
+
+fn chips(w: &Workspace, pane: PaneId) -> Vec<String> {
+    crate::model::panebar::bar(w, &w.panes[&pane]).ports.iter().map(|c| c.text()).collect()
+}
+
+#[test]
+fn an_owned_machines_pane_shows_a_chip_per_port_saying_where_its_forward_listens() {
+    let (mut w, build, pane) = far_shell(3);
+    far_listens_on(&mut w, &build, &[3000]);
+    assert_eq!(chips(&w, pane), ["3000 ↗"], "a port listened at twice is one chip");
+    w.on_forwards(ForwardsNotice::Told(Some(vec![forward(3000, 3001)])));
+    assert_eq!(chips(&w, pane), ["3000 → 3001 ↗"]);
+    w.on_forwards(ForwardsNotice::Told(Some(vec![forward(3000, 3000)])));
+    assert_eq!(chips(&w, pane), ["3000 ↗"], "the same port here is said once");
+    far_listens_on(&mut w, &build, &[]);
+    assert!(chips(&w, pane).is_empty(), "a server that stops takes its chip");
+}
+
+#[test]
+fn a_pane_of_a_machine_shared_with_you_shows_no_chips() {
+    let (mut w, build, pane) = far_shell(3);
+    far_listens_on(&mut w, &build, &[3000]);
+    w.panes.get_mut(&pane).unwrap().machine = MachineId::of(&fingerprint(4));
+    assert!(chips(&w, pane).is_empty());
+}
+
+#[test]
+fn past_two_ports_more_opens_a_menu_of_the_rest_each_opening_as_its_chip() {
+    use crate::model::workspace::PaneMenuAction;
+    let (mut w, build, pane) = far_shell(3);
+    far_listens_on(&mut w, &build, &[3000, 5173, 8080]);
+    let bar = crate::model::panebar::bar(&w, &w.panes[&pane]);
+    assert_eq!(crate::model::panebar::ports::more_text(&bar.ports).as_deref(), Some("+2"));
+    w.forwards_click(Hit::MorePorts(pane), (40.0, 30.0)).unwrap();
+    let rows: Vec<(String, String)> =
+        w.pane_menu_items().iter().map(|i| (i.action.label().into_owned(), i.name.clone())).collect();
+    let row = |text: &str, name: &str| (text.to_string(), name.to_string());
+    assert_eq!(rows, [row("5173 ↗", "Open port 5173 of build"), row("8080 ↗", "Open port 8080 of build")]);
+    let picked = w.pane_menu_pick(Some(1)).unwrap();
+    assert_eq!(picked, PaneMenuAction::OpenPort(crate::model::panebar::ports::PortChip { port: 8080, local: None }));
+    assert!(w.win().pane_menu.is_none());
+}

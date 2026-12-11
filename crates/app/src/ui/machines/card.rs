@@ -1,5 +1,5 @@
 //! One card of a machine this home dials, drawn from its plan: its row,
-//! name and SSH address fields, version line and foot. Its own module as
+//! name and SSH address fields, version line, relay, forwards and foot. Its own module as
 //! the card, apart from this machine's read-only one.
 
 use super::plan::{FootPlan, Plan};
@@ -14,7 +14,7 @@ use crate::ui::text::{Face, Fonts};
 use std::time::SystemTime;
 
 /// Draw `p`'s card in `rect`, top to bottom: its name, details, version,
-/// SSH address, relay and foot.
+/// SSH address, relay, forwards and foot.
 pub(super) fn card(ink: Ink, p: &Plan, rect: Rect) {
     let Ink { s, w, look, fonts } = ink;
     s.rect(rect, over(look.theme.ui.text.with_alpha(0.035), look.theme.ui.pane), 14.0);
@@ -32,6 +32,8 @@ pub(super) fn card(ink: Ink, p: &Plan, rect: Rect) {
     let y = pen.lines(&p.ssh_lines, value_x, y);
     let place = super::relay::Place { span: (left, right), card: rect, top: y };
     let y = super::relay::draw(pen.s, look, pen.fonts, &p.relay, place);
+    let ink = Ink { s: pen.s, w, look, fonts: pen.fonts };
+    let y = super::forwards::draw(ink, &p.forwards, (left, right), y);
     pen.foot(y + 8.0);
 }
 

@@ -34,6 +34,8 @@ pub(super) struct Plan<'a> {
     pub(super) version: VersionPlan,
     /// Its "Reach from anywhere": none on this machine.
     pub(super) relay: super::relay::RelayPlan,
+    /// Its forwards: none on a machine shared with this home.
+    pub(super) forwards: super::forwards::ForwardsPlan,
     /// Its height: what it holds, or more to be as tall as the tallest
     /// card in its row.
     pub(super) height: f32,
@@ -66,7 +68,9 @@ pub(super) fn plan<'a>(w: &Workspace, look: &Look, fonts: &mut Fonts, m: &'a Mac
     };
     let version = version_plan(w, look, fonts, m, inner);
     let relay = super::relay::plan(look, fonts, m, &card, inner);
-    let mut plan = Plan { m, card, narrow, name_lines, ssh_lines, suggest, foot, version, relay, height: 0.0 };
+    let forwards = super::forwards::plan(w, look, fonts, m, inner);
+    let mut plan =
+        Plan { m, card, narrow, name_lines, ssh_lines, suggest, foot, version, relay, forwards, height: 0.0 };
     plan.height = plan.measured();
     plan
 }
@@ -87,7 +91,7 @@ impl Plan<'_> {
             height += CHIP + 6.0;
         }
         height += self.ssh_lines.len() as f32 * LINE;
-        height += self.relay.height;
+        height += self.relay.height + self.forwards.height;
         height += 8.0 + 1.0;
         height += match &self.foot {
             FootPlan::Buttons(..) => 12.0 + BUTTON + PAD,

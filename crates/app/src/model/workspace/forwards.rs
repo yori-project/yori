@@ -8,7 +8,7 @@
 use super::{CardField, Effect, Said, Workspace};
 use crate::model::commands::Command;
 use crate::model::forwards::loopback::LoopbackLink;
-use crate::model::forwards::{Asker, ForwardsEffect, ForwardsNotice, page_here, port_number};
+use crate::model::forwards::{Asker, ForwardsEffect, ForwardsNotice, Hit, page_here, port_number};
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
 use yori_client::forwards::Forwarded;
@@ -20,6 +20,24 @@ impl Workspace {
             ForwardsNotice::Told(told) => self.machines.forwards.told = told,
             ForwardsNotice::Opened { machine, port, asker, result } => self.on_opened(&machine, port, asker, result),
             ForwardsNotice::Stopped { machine, port, asker, result } => self.on_stopped(&machine, port, asker, result),
+        }
+    }
+
+    /// A click on a port chip, "+N", or a forward on a card, at `at` in
+    /// the window.
+    pub fn forwards_click(&mut self, hit: Hit, at: (f32, f32)) -> Result<(), String> {
+        match hit {
+            Hit::Port(pane, port) => self.open_port(pane, port),
+            Hit::MorePorts(pane) => {
+                self.open_ports_menu(pane, at);
+                Ok(())
+            }
+            Hit::Open(machine, port) => self.open_forward_page(&machine, port),
+            Hit::Stop(machine, port) => {
+                self.stop_forward(machine, port, Asker::Card);
+                Ok(())
+            }
+            Hit::ForwardAPort(machine) => self.forward_from_card(&machine),
         }
     }
 

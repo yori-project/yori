@@ -1,6 +1,7 @@
 //! What each pane's bar says (client.md, Pane bar):
 //! the program's icon, the state dot and title, what's wrong if anything,
-//! the folder, the branch and the diff, who drives when it isn't you,
+//! the folder, the branch and the diff, the ports its programs listen on,
+//! who drives when it isn't you,
 //! who is here (their avatars, in their colours, at full
 //! strength if they look here), and the split, zoom and close buttons;
 //! and, in a narrow pane, which of them drop. No fonts here: the UI
@@ -15,21 +16,24 @@ use yori_client::git::Status as GitStatus;
 
 mod control;
 mod fit;
+pub mod ports;
 
 pub use fit::{Fit, Widths, fit};
 
 /// The pieces that drop whole as a pane narrows, in the order they drop: the
-/// folder first, then the diff, the members, the branch, zoom and split. Before
+/// folder first, then the diff, the members, the port chips, the branch,
+/// zoom and split. Before
 /// any of them, the bell's mark and "cropped" (part 1's two passing
 /// pieces). Close and the chat button never drop.
 /// The invite button drops after the branch, before zoom
 /// and split: ⌘S still opens the Share dialog.
-pub const DROP_ORDER: [Piece; 9] = [
+pub const DROP_ORDER: [Piece; 10] = [
     Piece::Bell,
     Piece::Cropped,
     Piece::Folder,
     Piece::Diff,
     Piece::Members,
+    Piece::Ports,
     Piece::Branch,
     Piece::Invite,
     Piece::Zoom,
@@ -66,6 +70,8 @@ pub enum Piece {
     Diff,
     /// The members' avatars.
     Members,
+    /// The port chips, and "+N" past two.
+    Ports,
     /// The branch.
     Branch,
     /// The invite button.
@@ -85,6 +91,7 @@ impl Piece {
             Piece::Folder => "folder",
             Piece::Diff => "diff",
             Piece::Members => "members",
+            Piece::Ports => "ports",
             Piece::Branch => "branch",
             Piece::Invite => "invite",
             Piece::Zoom => "zoom",
@@ -126,6 +133,10 @@ pub struct Bar {
     pub branch: Option<String>,
     /// Lines added and removed in tracked files against `HEAD`.
     pub diff: Option<(u64, u64)>,
+    /// The ports its terminal's programs listen on, as its machine's daemon
+    /// tells them: for an Owner of the machine only, none in a session
+    /// shared with you.
+    pub ports: Vec<ports::PortChip>,
     /// Commits ahead of and behind its upstream (not drawn: the branch
     /// switcher's).
     pub ahead_behind: Option<(u32, u32)>,
@@ -233,6 +244,7 @@ pub fn bar(w: &Workspace, pane: &Pane) -> Bar {
         folder: pane.folder.as_deref().map(|f| w.short_folder(&pane.machine, f)),
         branch: git.and_then(branch),
         diff: git.map(|s| (s.added, s.removed)),
+        ports: port_chips(w, pane, owns),
         ahead_behind: git.filter(|s| s.upstream.is_some()).map(|s| (s.ahead, s.behind)),
         stale,
         driver,
@@ -258,6 +270,13 @@ pub fn bar(w: &Workspace, pane: &Pane) -> Bar {
 /// the daemon would refuse the read anyway.
 fn git_status<'a>(w: &'a Workspace, pane: &Pane, owns: bool) -> Option<&'a GitStatus> {
     pane.folder.as_deref().filter(|_| owns).and_then(|f| w.git.status(&pane.machine, Path::new(f)))
+}
+
+/// The chips of the ports `pane`'s terminal listens on, for an Owner of
+/// its machine (`owns`): the daemon tells no one else.
+fn port_chips(w: &Workspace, pane: &Pane, owns: bool) -> Vec<ports::PortChip> {
+    let listed = pane.terminal.as_ref().filter(|_| owns).and_then(|id| w.listed(&pane.machine, id));
+    listed.map(|t| ports::port_chips(&t.ports, &pane.machine, &w.machines.forwards)).unwrap_or_default()
 }
 
 /// The branch, or the commit's first 7 characters when `HEAD` is detached.

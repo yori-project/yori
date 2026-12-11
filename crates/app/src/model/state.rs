@@ -85,6 +85,8 @@ pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
         // The chat panel shown and every chat opened.
         "chat": w.chat_json(now_ms()),
         "worktrees": super::worktrees::state::worktrees_json(w),
+        // The forwards this device's daemon holds, and what cards said.
+        "forwards": super::forwards::state::forwards_json(w),
         "switcher": switcher_json(w),
     })
 }
