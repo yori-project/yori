@@ -227,11 +227,10 @@ impl Carrier {
     async fn carry_out_connected(&mut self, effect: Effect, here: &Arc<Client>) {
         match effect {
             e @ (Effect::Start { .. }
-            | Effect::End { .. }
+            | Effect::EndChecked { .. }
             | Effect::ReadShell { .. }
             | Effect::MovePrivate { .. }
             | Effect::KeepTerminal { .. }
-            | Effect::EndAndRemove { .. }
             | Effect::Remove { .. }) => self.terminal_effect(e),
             e @ (Effect::Attach { .. } | Effect::Detach { .. } | Effect::Leave { .. }) => self.attachment_effect(e),
             e @ (Effect::Input { .. }

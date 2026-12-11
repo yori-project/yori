@@ -205,7 +205,7 @@ fn a_change_a_pane_heard_sounds_once_whichever_way_it_arrives_first() {
     assert_eq!(pane_hears(&mut w, pane, Blocked, 2, true), ["Blow"]);
     assert!(listed_as(&mut w, &mut bot, Blocked, 2).is_empty());
     w.run(crate::model::commands::Command::ClosePane, &[]).unwrap();
-    w.take_effects();
+    crate::model::workspace::tests::end_answered(&mut w);
     w.sounds.agent_muted.clear();
     assert!(w.sounds.take().is_empty() && listed_as(&mut w, &mut bot, Blocked, 2).is_empty(), "the pane heard it");
     // With no pane now, the listing speaks.
@@ -228,7 +228,7 @@ fn a_pane_not_attached_leaves_its_terminal_to_the_listing() {
     pane_hears(&mut w, pane, Working, 1, true);
     assert_eq!(pane_hears(&mut w, pane, Done, 2, true), ["Glass"]);
     w.run(crate::model::commands::Command::ClosePane, &[]).unwrap();
-    w.take_effects();
+    crate::model::workspace::tests::end_answered(&mut w);
     w.sounds.agent_muted.clear();
     listed_as(&mut w, &mut bot, Working, 1);
     assert!(listed_as(&mut w, &mut bot, Done, 2).is_empty(), "turn 2 was the pane's");

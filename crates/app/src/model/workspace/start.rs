@@ -57,6 +57,8 @@ impl Workspace {
             cache_forgets: BTreeSet::new(),
             forgotten: BTreeMap::new(),
             strip: tabs::Strip::default(),
+            held_listings: Default::default(),
+            ended_news: Default::default(),
             home,
             problems: Vec::new(),
             local_echo: LocalEcho::Remote,

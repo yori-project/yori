@@ -117,13 +117,6 @@ impl Workspace {
         }
     }
 
-    /// Ending a terminal finished, or why it didn't.
-    pub fn on_ended(&mut self, result: Result<(), String>) {
-        if let Err(why) = result {
-            self.say(format!("couldn't end the terminal: {why}"));
-        }
-    }
-
     /// The window gained focus: what changed elsewhere shows now.
     pub fn on_focus(&mut self) {
         self.effects.push(Effect::Refresh);

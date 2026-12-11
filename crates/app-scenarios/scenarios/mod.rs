@@ -66,7 +66,8 @@ fn native_app_and_collaboration() -> Vec<&'static Scenario> {
 }
 
 /// The app's stories of the milestones after M6: git, links, agents, updates,
-/// worktrees, find, conversations, tools and a session's chat.
+/// worktrees, find, conversations, tools, a session's chat and closing a
+/// pane others watch.
 fn later() -> Vec<&'static Scenario> {
     vec![
         &git_actions::PUBLISH_PUSH_PULL_FETCH_AND_SYNC_FROM_THE_CHANGES_VIEW,
@@ -93,5 +94,8 @@ fn later() -> Vec<&'static Scenario> {
         &chat_from_the_join::A_MEMBERS_CHAT_BUTTON_FROM_THE_JOIN_AND_THE_OWNERS_APP_OPENS_THE_CHAT_BY_ITSELF,
         &stage_all::STAGE_ALL_STAGES_EXACTLY_THE_FILES_LISTED,
         &discard::DISCARD_ASKS_FIRST_AND_THROWS_AWAY_ONLY_WHAT_WAS_READ,
+        &app::CLOSING_A_WATCHED_PANE_ASKS_AND_ENDS_IT_FOR_EVERYONE,
+        &app::A_WATCHER_THE_APP_HADNT_HEARD_OF_IS_NAMED_BY_THE_REFUSAL,
+        &app::AN_EDITORS_OWN_TERMINAL_AND_YOUR_OTHER_DEVICE_ARE_ASKED_ABOUT,
     ]
 }

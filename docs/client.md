@@ -4494,14 +4494,49 @@ are the daemon's, as it lists the terminal, so every client shows the same;
 the pane's own screen doesn't set them.
 
 **Closing and ending**: ⌘W closes the pane, and when
-it was the last pane anyone has on its terminal (nobody outside this app
-watches or drives it, and no other pane here shows it) it also ends the
-terminal and removes it, without asking, whatever runs there and kept or
-not. With someone else on it, the terminal keeps running and stays in the
-sidebar. Closing a tab's last pane closes the tab, so closing a tab ends its
-terminals the same way. A Viewer's close, and closing a pane whose holder
-isn't answering, end nothing. Quitting the app or closing its window ends
-nothing. An exited pane stays with its last screen until closed, and closing
+it was the last pane here on its terminal it ends the terminal first,
+closes the pane for good once the machine lists the terminal ended, and
+removes it once the pane's close is done, whatever runs there and kept or
+not. With nobody else on it, it asks nothing. With someone else on it, as
+the listing says (another person, one of your other devices, or another
+window of this app's own device), it asks first in the pane, naming them:
+"kai is watching: end it for everyone?" with "End for everyone" and Cancel
+("your laptop is watching: end it there too?" for your own device,
+"another window here is watching" for a window on this device; "kai and
+2 others" past three names). The question follows the listing while it is
+open: it names whoever comes or goes, says "Nobody else is watching now:
+end it?" with End once they have all left, and goes when the terminal
+does. Cancel changes nothing. The daemon checks the end: when someone it
+wasn't told about is on the terminal, nothing ends, the pane comes back as
+it was, in its own tab and window, and the app asks again naming them
+there, showing that tab and bringing its window forward. A pane is hidden
+while its end is answered, keeping its screen, and its tab and window
+stay for it (a window whose last pane is closed closes once the end is
+done); an end that fails brings it back saying why in its bar. A
+question about a machine that isn't answering has its confirm dimmed,
+saying why. When more people come while it asks,
+the next Enter only marks them "(new)" in its words, and a further Enter
+confirms; a question raised by the daemon's refusal, not by the person's
+own key, takes Enter only once its pane is focused (its button works
+whenever it is clicked). Closing a tab asks once for all of its watched
+terminals ("kai is watching 2 of this tab's terminals: end them for
+everyone?"), showing the tab first, in its own window (brought forward),
+a terminal shown in several of its panes counted once (ended once, all
+those panes coming back if it is refused), and the refusals
+of one tab's close come back as one question; a refusal arriving while another question is
+open brings its pane back with "kai is watching" in its bar. Closing a
+window never asks about or ends a terminal someone else is on: it leaves
+it running. A Viewer's close, an Editor's close of a terminal someone else
+started, and closing a pane whose holder or machine isn't answering end
+nothing. On a machine whose daemon can't check an end, the question
+names those its listing shows, and confirming ends the terminal as before,
+unchecked. Quitting the app ends nothing. Someone whose pane goes because
+another ended its terminal is told who in the footer, as the daemon says:
+"kai ended `cargo run` in api", "your desktop ended …" for one of their
+own other devices; from a daemon that doesn't say who ends terminals,
+"`cargo run` in api ended". Nothing is said when they ended it on this
+device, or, from a daemon that says who, when its program exited by
+itself. An exited pane stays with its last screen until closed, and closing
 it removes the exited terminal. Closing the last pane that shows a
 session leaves the session, so the app is no longer listed among its
 members; a pane opened on that session meanwhile attaches only once the
@@ -4511,7 +4546,9 @@ daemon said why, "detached: your access to pair was removed"), and one
 that
 can't attach again after a restart says why. "End terminal" asks first,
 in the pane: "End `cargo run` in api? Its program is stopped.", with End
-and Cancel (Enter and Escape).
+and Cancel (Enter and Escape); with someone else on it, it names them:
+"End `cargo run` in api? kai is watching: it ends for everyone.", checked
+by the daemon as a close's end is, and closes nothing.
 
 **Driving** (D26): the daemon decides; the first to attach a
 terminal nobody drives drives it, and so does the first key typed into
@@ -4754,7 +4791,10 @@ running"); a socket nothing answers on is replaced.
   whether it's on the alternate screen (`alternate_screen`), cursor, its
   screen's `rows`, its `terminal_rect`, its `scroll` position, and `drawn`:
   what the last frame drew of it), the focus, a question being asked
-  (`prompt`), the last message, the labelled buttons with their
+  (`prompt`: its `text`, `confirm` and `cancel` labels, its `pane`, its
+  `kind`, `end-watched` for one about ending a terminal someone else may
+  be on, else `other`, and `dimmed`, why its confirm does nothing now, or
+  null), the last message, the labelled buttons with their
   rectangles, what the pointer is over, the fonts (and fallback fonts,
   and characters no font has) and adapter in use, the terminal `cell`,
   any problems in the config files, and `perf` (frames drawn, frame time
@@ -4876,3 +4916,9 @@ running"); a socket nothing answers on is replaced.
   number in `state`'s `notifications`).
 - `{"cmd": "quit"}`: what closing the window does (the layout is saved;
   every terminal keeps running).
+- `{"cmd": "hold-listing", "machine": "studio"}` and `{"cmd":
+  "take-listing", "machine": "studio"}` (a machine by name or id), for
+  tests only: hold keeps that machine's listings aside, the latest one
+  heard waiting and nothing of it taken in; take takes in the latest and
+  holds no more. Refused, saying it is for tests, by an app not started by
+  a test (`YORI_TEST_STARTED` unset).

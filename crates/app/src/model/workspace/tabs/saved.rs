@@ -174,7 +174,14 @@ impl Workspace {
             }
             self.strip.next_op += 1;
             let id = self.strip.next_op;
-            self.strip.pending.push(Pending { id, place, op: Op::Begin(tabs), sent: false, failed: false });
+            self.strip.pending.push(Pending {
+                id,
+                place,
+                op: Op::Begin(tabs),
+                sent: false,
+                failed: false,
+                held_by: None,
+            });
         }
         if let Some(s) = shown {
             self.strip.selected = Some(s);

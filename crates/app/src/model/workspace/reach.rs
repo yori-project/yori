@@ -44,12 +44,14 @@ impl Workspace {
         true
     }
 
-    /// What follows from `machine`'s new reach: its panes told; reached,
+    /// What follows from `machine`'s new reach: its panes told, and a
+    /// question about ending there dimmed while it doesn't answer; reached,
     /// what's installed there looked at (unless it has been) and panes
     /// waiting for it attached; answering again, what its open trees show
     /// read again.
     fn follow_reach(&mut self, machine: &MachineId, answers_again: bool) {
         self.tell_panes_of_reach(machine);
+        self.refresh_end_questions(None);
         if self.machines.get(machine).is_some_and(|m| matches!(m.reach, Reach::Online { .. })) {
             self.catalog_reached(machine);
         }

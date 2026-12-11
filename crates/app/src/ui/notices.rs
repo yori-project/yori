@@ -111,6 +111,8 @@ fn machine_notice(w: &mut Workspace, notice: Notice) -> bool {
         Notice::MachineSessions { machine, sessions } => w.on_machine_sessions(&machine, sessions),
         Notice::NotForgotten { machine, why } => w.on_not_forgotten(&machine, why),
         Notice::Named { machine, name, result } => w.on_named(&machine, &name, result),
+        Notice::ChecksEnds { machine, checks } => w.on_checks_ends(&machine, checks),
+        Notice::Removed { machine, removal } => w.on_removed(&machine, removal),
         other => unreachable!("{} isn't a machine's", other.kind()),
     }
     true
@@ -137,7 +139,7 @@ fn answer_notice(w: &mut Workspace, notice: Notice) -> bool {
         Notice::MovedPrivate { op, result } => w.on_moved_private(op, result),
         Notice::Started { pane, result } => w.on_started(pane, result),
         Notice::AttachFailed { pane, why } => w.on_attach_failed(pane, why),
-        Notice::Ended(result) => w.on_ended(result),
+        Notice::EndChecked { ending, outcome } => w.on_end_checked(ending, outcome),
         Notice::Kept(keep, result) => w.on_kept(keep, result),
         Notice::NotOpened(why) => w.say(why),
         other => unreachable!("{} isn't an answer", other.kind()),

@@ -41,7 +41,7 @@ impl Workspace {
         let Some(text) = discard_question(&discard) else { return self.queue_write(pane, discard) };
         let confirm = discard_label(discard.kind()).into();
         self.win_mut().prompt =
-            Some(Prompt { text, confirm, action: Asked::Discard { pane, discard }, pane: Some(pane) });
+            Some(Prompt { text, confirm, dimmed: None, action: Asked::Discard { pane, discard }, pane: Some(pane) });
         Ok(())
     }
 

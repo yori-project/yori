@@ -156,6 +156,9 @@ fn a_helper_has_a_sidebar_row_only_while_a_pane_shows_it() {
     assert!(has_sidebar_row(&w, "h1"));
 
     w.run(Command::ClosePane, &[]).unwrap();
+    for (ending, ..) in crate::model::workspace::end_question::tests::ends(&w.take_effects()) {
+        w.on_end_checked(ending, crate::model::workspace::EndOutcome::Ended);
+    }
     assert!(!has_sidebar_row(&w, "h1"), "its pane closed");
 }
 

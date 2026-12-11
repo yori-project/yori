@@ -106,7 +106,7 @@ fn a_question_asked_in_a_view_is_drawn_at_its_foot() {
     let pane = w.layout.focused().unwrap();
     let action = Asked::Forget { machine: MachineId::new("aaaa"), leave: None, forget: true };
     let (text, confirm) = ("Discard the changes to notes.txt? This can't be undone.".into(), "Discard changes".into());
-    w.win_mut().prompt = Some(Prompt { text, confirm, action, pane: Some(pane) });
+    w.win_mut().prompt = Some(Prompt { text, confirm, dimmed: None, action, pane: Some(pane) });
     let s = scene(&w);
     let yes = s.hits.iter().find(|h| h.target == Target::PromptYes).expect("its confirm button");
     let (_, view) = w.pane_rects().into_iter().find(|(id, _)| *id == pane).unwrap();

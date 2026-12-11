@@ -304,7 +304,7 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
     lifted_pane(&mut s, w, look, fonts, &rects);
     lifted_tab_out(&mut s, w, look, fonts);
     if let Some((prompt, area)) = prompt_place(w, &g, &rects) {
-        prompt_card(&mut s, look, fonts, area, &prompt.text, &prompt.confirm);
+        prompt_card(&mut s, look, fonts, area, prompt);
     }
     // The new-tab menu under the strip's `+`.
     if let Some(menu) = &w.win().new_tab_menu {
