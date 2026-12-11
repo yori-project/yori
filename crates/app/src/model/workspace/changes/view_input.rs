@@ -1,7 +1,7 @@
 //! Clicks, keys and scrolling in a changes view, its message field included.
 
 use super::super::Workspace;
-use crate::model::changes::{DiffLayout, Hit, Row, View};
+use crate::model::changes::{DiffLayout, Hit, List, Row, View};
 use crate::model::commands::Git;
 use crate::model::layout::PaneId;
 
@@ -73,7 +73,26 @@ impl Workspace {
                 self.push_jobs(Some(pane), &machine, job);
                 Ok(())
             }
-            Hit::Diff | Hit::Files | Hit::Actions(_) => Ok(()),
+            hit => self.icon_click(pane, hit),
+        }
+    }
+
+    /// A click on one of the view's icons: Stage all, Unstage all, a row's
+    /// Discard, a hunk's Discard hunk (which the keys then act on); on the
+    /// rest of the view (its diff, its list, a hunk) it does nothing.
+    fn icon_click(&mut self, pane: PaneId, hit: Hit) -> Result<(), String> {
+        match hit {
+            Hit::StageAll => self.stage_all(pane, List::Unstaged),
+            Hit::UnstageAll => self.stage_all(pane, List::Staged),
+            Hit::Discard(path) => self.ask_discard_file(pane, &path),
+            Hit::DiscardHunk(i) => {
+                let v = self.changes.get_mut(&pane).ok_or("closed")?;
+                v.hunk = i;
+                let path = v.shown_not_staged()?;
+                let discard = v.hunk_discard(&path, i)?;
+                self.ask_discard(pane, discard)
+            }
+            _ => Ok(()),
         }
     }
 

@@ -2,15 +2,18 @@
 //! then its hunks, each line with its numbers, its words marked and its
 //! syntax colours. Its own module as the card the worktrees tab draws too.
 
+use super::icons::{BUTTON, Icon, IconButton, icon_button};
 use super::sizes::Sizes;
 use super::{blocks, button, file_title, segments, segments_width, syntax, text};
 use crate::model::changes::syntax::Column;
-use crate::model::changes::{Cell, DiffLayout, Hit, List, Row, View};
+use crate::model::changes::{Cell, DiffLayout, Hit, List, Row, View, discard_label};
 use crate::model::highlight::Span;
 use crate::model::layout::{PaneId, Rect};
 use crate::model::theme::Rgba;
+use crate::ui::canvas::Canvas;
 use crate::ui::scene::{Item, Look, Scene, Target};
 use crate::ui::text::{Face, Fonts};
+use yori_client::git::DiscardKind;
 use yori_client::git::diff::LineKind;
 
 /// One side of a line to draw: its gutter's numbers, the line, and its
@@ -123,7 +126,7 @@ pub(crate) fn diff(s: &mut Scene, w: &crate::model::workspace::Workspace, look: 
     if let Some(p) = &view.problem {
         notes.push((p.clone(), if view.read.is_some() { ui.needs_you_text } else { ui.muted }));
     }
-    if view.read.as_ref().is_some_and(|r| r.cut) {
+    if view.read.as_ref().is_some_and(|r| r.cut()) {
         notes.push((
             "cut at 1 MiB: some changes aren't listed or shown here; a terminal shows them all".into(),
             ui.label,
@@ -138,6 +141,7 @@ pub(crate) fn diff(s: &mut Scene, w: &crate::model::workspace::Workspace, look: 
         y += 36.0;
     }
     let rows = view.rows(layout);
+    let asking = w.win().prompt.is_some();
     let colours = view.file_syntax();
     let sided =
         |gutter: String, cell, column| Side { gutter, cell, syntax: colours.and_then(|f| f.line(cell, column)) };
@@ -151,43 +155,10 @@ pub(crate) fn diff(s: &mut Scene, w: &crate::model::workspace::Workspace, look: 
             Row::Hunk { index, header } => {
                 // Each hunk a block of its own, the one before ended.
                 y += if i > start { blocks::BLOCK_FOOT + blocks::BLOCK_GAP } else { 0.0 };
-                let h = blocks::header_height(&z);
-                let r = Rect::new(body.x, y, body.w, h);
-                blocks::block(s, ui, Rect::new(r.x, y, r.w, blocks::hunk_height(&rows, i, &z)), h);
                 let keyed = view.hunk == *index && w.layout.focused() == Some(id);
-                let mut hx = r.right() - 10.0;
-                if let Some((list, _)) = file
-                    && matches!(list, List::Staged | List::Unstaged)
-                {
-                    let label = if list == List::Staged { "Unstage hunk" } else { "Stage hunk" };
-                    hx = button(
-                        s,
-                        look,
-                        fonts,
-                        hx,
-                        r.y + (h - 22.0) / 2.0,
-                        22.0,
-                        z.label,
-                        label,
-                        target(Hit::StageHunk(*index)),
-                    ) - 10.0;
-                }
-                let header = fonts.fit(Face::Mono, z.mono, header, (hx - r.x - 20.0).max(0.0));
-                text(
-                    s,
-                    fonts,
-                    Face::Mono,
-                    z.mono,
-                    r.x + 10.0,
-                    r.y,
-                    h,
-                    if keyed { ui.secondary } else { ui.label },
-                    header,
-                );
-                if keyed {
-                    s.rect(Rect::new(r.x, r.y, 2.0, h), ui.accent, 0.0);
-                }
-                y += h + blocks::UNDER_HEADER;
+                let block = Rect::new(body.x, y, body.w, blocks::hunk_height(&rows, i, &z));
+                let mut c = Canvas { s: &mut *s, look, fonts: &mut *fonts };
+                y = hunk_header(&mut c, at, Hunk { index: *index, header, keyed, block, asking });
             }
             Row::Line(c) => {
                 let gutter = format!("{} {} ", number(c.old), number(c.new));
@@ -238,4 +209,71 @@ pub(crate) fn diff(s: &mut Scene, w: &crate::model::workspace::Workspace, look: 
         }
     }
     s.items.push(Item::Clip(None));
+}
+
+/// One hunk as its header draws it: its place, its header, whether the
+/// keys are on it, its block (header and lines), and whether the window
+/// is asking a question (no hunk shows its Discard hunk then).
+struct Hunk<'a> {
+    index: usize,
+    header: &'a str,
+    keyed: bool,
+    block: Rect,
+    asking: bool,
+}
+
+/// A hunk's block and header, with Stage hunk (Unstage hunk) on a staged
+/// or not-staged file's: where its lines start.
+fn hunk_header(c: &mut Canvas, at: &DiffAt, hunk: Hunk) -> f32 {
+    let (ui, z) = (c.ui(), Sizes::of(c.look));
+    let h = blocks::header_height(&z);
+    let r = Rect::new(hunk.block.x, hunk.block.y, hunk.block.w, h);
+    blocks::block(c.s, ui, hunk.block, h);
+    let not_staged = at.view.file().filter(|(l, _)| *l == List::Unstaged).map(|(_, f)| f.path.as_str());
+    if not_staged.is_some() {
+        // Hovered anywhere, the hunk shows its Discard hunk.
+        let shown =
+            Rect::new(hunk.block.x, hunk.block.y, hunk.block.w, hunk.block.h.min(at.card.bottom() - hunk.block.y));
+        c.s.hit_area(shown, (at.target)(Hit::Hunk(hunk.index)), "");
+    }
+    let mut hx = r.right() - 10.0;
+    if let Some((list, _)) = at.view.file()
+        && matches!(list, List::Staged | List::Unstaged)
+    {
+        let label = if list == List::Staged { "Unstage hunk" } else { "Stage hunk" };
+        let target = (at.target)(Hit::StageHunk(hunk.index));
+        hx = button(c.s, c.look, c.fonts, hx, r.y + (h - 22.0) / 2.0, 22.0, z.label, label, target) - 10.0;
+    }
+    if let Some(path) = not_staged {
+        hx = discard_hunk(c, at, (path, &hunk), Rect::new(hx - BUTTON, r.y + (h - BUTTON) / 2.0, BUTTON, BUTTON));
+    }
+    let header = c.fonts.fit(Face::Mono, z.mono, hunk.header, (hx - r.x - 20.0).max(0.0));
+    let colour = if hunk.keyed { ui.secondary } else { ui.label };
+    text(c.s, c.fonts, Face::Mono, z.mono, r.x + 10.0, r.y, h, colour, header);
+    if hunk.keyed {
+        c.s.rect(Rect::new(r.x, r.y, 2.0, h), ui.accent, 0.0);
+    }
+    r.y + h + blocks::UNDER_HEADER
+}
+
+/// Discard hunk in `at`, left of Stage hunk, while the hunk `of` a path is
+/// hovered and the read offers it: where the header's text must end.
+fn discard_hunk(c: &mut Canvas, diff: &DiffAt, of: (&str, &Hunk), at: Rect) -> f32 {
+    let (path, hunk) = of;
+    let i = hunk.index;
+    let hovered = [Hit::Hunk(i), Hit::StageHunk(i), Hit::DiscardHunk(i)]
+        .into_iter()
+        .any(|h| c.look.hover.as_ref() == Some(&(diff.target)(h)));
+    if hunk.asking || !hovered || !diff.view.hunk_offered(path, i) {
+        return at.right();
+    }
+    let dimmed = diff.view.unreachable.clone();
+    let button = IconButton {
+        icon: Icon::Eraser,
+        target: (diff.target)(Hit::DiscardHunk(i)),
+        label: dimmed.clone().unwrap_or_else(|| discard_label(DiscardKind::Hunk).into()),
+        dimmed: dimmed.is_some(),
+    };
+    icon_button(c, at, button);
+    at.x - 10.0
 }

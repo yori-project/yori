@@ -1805,7 +1805,8 @@ Built. `model::changes` says what a
 changes view shows and asks git for, `model::switcher` the branch
 switcher, `ui::changes` draws both; every read and change is a git exec
 on the repository's machine through the client crate (`Client::git_changes`,
-`git_write`, `git_branches`, `git_blob`, `git_sizes`), which its
+`git_write`, `git_write_list`, `git_discard`, `git_branches`, `git_blob`,
+`git_sizes`), which its
 daemon allows an Owner of the machine only, so a shared session's panes
 offer none of it.
 
@@ -1845,6 +1846,59 @@ the blobs from before it; a file with `git add` or `git reset`; a
 commit with `git commit -F -` (hooks run; 60 s), never `-a`,
 `--no-verify` or `--amend`, except Commit ▸ Amend, below.
 
+**Stage all and Unstage all.** An icon at the right of "NOT STAGED · 5"
+(two boxes, the front one ticked; "Stage all") stages every file that
+list shows as last read, each as its checkbox would, in one change: never
+a conflict, never a file that appeared since the read. One at the right of
+"STAGED · 3" (the front box dashed; "Unstage all") unstages every file
+listed there, each as its checkbox would (a rename's old name too), the work tree untouched, before the
+first commit too. Each is one exec with the paths on its input
+(`Client::git_write_list`), one entry in the queue and one read after;
+git runs it in batches, so a batch that fails leaves the others done, and
+the read after shows what is staged. Neither is drawn while its list is
+empty or outside Uncommitted. Each is dimmed, its tooltip saying why: the
+machine can't be reached (the machine's own words: "studio is offline");
+the read was cut ("Not every change is listed: stage them in a
+terminal"); Stage all, a repository of its own listed ("inner is a
+repository of its own: add it in a terminal", which its checkbox says
+too); the paths don't fit one exec's 1 MiB input ("Too many files to
+stage at once: stage them in a terminal"). Nothing is said when it works;
+a listed file gone since the read is passed over ("1 listed file was
+gone: read again"), and one whose name isn't UTF-8 is never sent ("1
+listed file's name isn't UTF-8: stage it in a terminal").
+
+**Discard** throws away a Not staged file's or hunk's changes, so the
+work tree matches the index and a file's staged part stays; Staged has
+none. A hovered Not staged row shows one icon at its end: **Discard
+changes** (an eraser) for a changed file (content, mode, binary, link, or
+a file turned link, whose two rows both offer it), **Delete file** (a
+bin) for a new one, **Restore file** (a page, an arrow rising from its
+foot) for a deleted one; a hovered hunk of a changed text file shows
+**Discard hunk** (the eraser) left of Stage hunk. Whether a file or hunk
+is offered is the client crate's answer from the read
+(`Changes::discard_file`, `discard_hunk`): never a conflict, a
+submodule, a repository of its own, a file marked to be added, a rename,
+a name that isn't UTF-8, a file the cut ended in or past, one over 64 MiB,
+or one the read couldn't check. Each asks first, every time, except
+Restore file, which throws nothing away: "Discard the changes to
+src/main.rs? This can't be undone." [Discard changes], "Delete notes.txt?
+It was never committed, so this can't be undone." [Delete file], "Discard
+this hunk of src/main.rs? This can't be undone." [Discard hunk], each with
+Cancel; a path in a question is quoted as git quotes it, its control and
+format characters written out (`\u{202e}`). Confirming sends what was
+clicked on, checked by the crate against the read: a file changed since
+is refused, changing nothing ("src/main.rs changed since it was read:
+read again"), as is a hunk of a file whose line endings or filter don't
+give its bytes back ("… discard the whole file"); a write that fails
+after the file was set aside keeps its copy and names it ("… couldn't be
+written; your version was kept as …"); and a hunk is refused while a change runs or its read isn't
+in ("git is still making the last change: discard the next hunk once it
+shows"). There is no undo and no Discard all. While a question is open no
+row or hunk shows its icon, and only the row under the pointer shows
+one. The icons and the git menu's rows are dimmed with the machine's own
+words while it can't be reached, before any other reason. A heading's
+icon is drawn only while the heading is in the list's view.
+
 **The git menu and the sync button** offer push, pull and fetch. After
 the branch button, the **sync button** says "↓3 ↑2" against the upstream (these counts
 move here from the branch button): a click pulls with `--ff-only` when
@@ -1853,7 +1907,10 @@ upstream it is **Publish branch** (`git push -u` to `origin`, else the
 only remote, else a picker of the remotes). The **"⋯" button** opens
 the git menu, in the pane menu's look: **Pull** (`--ff-only`), **Push**
 (never forced, in any form) or **Publish branch**, **Fetch** (`git
-fetch`, nothing pruned), then **Commit ▸** (Commit; **Amend last
+fetch`, nothing pruned), then **Stage all**, **Unstage all** and the
+selected Not staged file's own **Discard changes**, **Delete file** or
+**Restore file** (as the icons; "Discard changes" dimmed "select a file in
+Not staged first" with none), then **Commit ▸** (Commit; **Amend last
 commit**, what is staged with the message field's text, else the last
 message; **Undo last commit**, `git reset --soft HEAD~1`, its message
 back in the field; both dimmed once the commit is on the upstream,
@@ -1949,7 +2006,10 @@ terminal behind.
 [path n]`, `changes.unstage-hunk`, `changes.stage-file [path]`,
 `changes.unstage-file`, `changes.commit [message]`, `changes.next-file`,
 `changes.previous-file`, `changes.next-hunk`, `changes.previous-hunk`,
-`changes.layout`, `changes.compare`, `git.switch-branch [branch]`,
+`changes.layout`, `changes.compare`, `changes.stage-all`,
+`changes.unstage-all`, `changes.discard-file [path]` and
+`changes.discard-hunk [path n]` (each asking as its icon does; no plain
+key), `git.switch-branch [branch]`,
 `git.create-branch <branch>`. With a changes view focused, plain keys act
 on it (provisional): `n`/`p` hunks, `]`/`[`
 files, `s`/`u` stage and unstage the hunk, `S`/`U` the file, `c` the
@@ -2854,6 +2914,11 @@ open that app here"**. Add an icon to this table before using it.
 | Cross | pane bar | Close this pane | "Close pane ⌘W" |
 | Cross, small (7 px, 1.5 px strokes) | a hovered tab, at its end | Close this tab: each of its panes as ⌘W | "Close tab api ⌘W" (the key only for a tab of one pane) |
 | Branch: two commits and a branch | pane bar, before the branch; the changes view's branch and its commit field | The branch (with the bar's chevron: a list to switch it from): not a button by itself | none (the branch is "Switch branch from main") |
+| Two rounded boxes, one behind the other, the front one ticked | the changes view, at the right of "NOT STAGED · n" | Stage every file listed | "Stage all"; dimmed, why |
+| The same two boxes, the front one with a dash | the changes view, at the right of "STAGED · n" | Unstage every file listed | "Unstage all"; dimmed, why |
+| An eraser: a slanted block over a line | a hovered Not staged row's end; a hovered hunk's header | Throw away these not-staged changes | "Discard changes" / "Discard hunk"; dimmed, why |
+| A bin: a lid and a body with two lines | a hovered new file's row in Not staged | Delete this new file | "Delete file"; dimmed, why |
+| A page, an arrow rising from its foot | a hovered deleted file's row in Not staged | Bring the deleted file back from the index | "Restore file"; dimmed, why |
 | Chevron, pointing down (7 px) | pane bar, after the branch | The branch opens a list | none (as the branch's) |
 | Magnifier | the tab strip's right end (since 2026-11-12; before, the sidebar's top and the rail) | Jump anywhere | "Jump anywhere ⌘K" |
 | Two people | the rail | "Shared with you", with its count | "Shared with you · N" |

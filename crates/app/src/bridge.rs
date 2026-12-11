@@ -63,7 +63,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::mpsc;
-use yori_client::{Client, Error, Event, Options, Size};
+use yori_client::{Client, Event, Options, Size};
 
 /// The most notices waiting for the window, besides the panes' own.
 pub const NOTICES: usize = 1024;
@@ -327,31 +327,33 @@ async fn call(panes: &HashMap<PaneId, mpsc::Sender<PaneCall>>, pane: PaneId, wha
 /// How long `job` is waited for: a change as long as its own exec lets it
 /// run (a pull, two minutes), and a little more for its answer to come back.
 fn git_wait(job: &crate::model::changes::GitJob) -> std::time::Duration {
-    let crate::model::changes::GitJob::Write { root, write } = job else { return GIT_WAIT };
-    write.exec(root).ok().and_then(|e| e.timeout).unwrap_or(GIT_WAIT) + std::time::Duration::from_secs(2)
+    use crate::model::changes::GitJob;
+    let exec = match job {
+        GitJob::Write { root, write } => write.exec(root).ok(),
+        GitJob::List { root, write } => write.exec(root).ok(),
+        GitJob::Discard { root, discard } => Some(discard.exec(root)),
+        _ => return GIT_WAIT,
+    };
+    exec.and_then(|e| e.timeout).unwrap_or(GIT_WAIT) + std::time::Duration::from_secs(2)
 }
 
 async fn run_git(c: &Client, job: &crate::model::changes::GitJob) -> Result<crate::model::changes::GitDone, String> {
     use crate::model::changes::{GitDone, GitJob};
-    let wait = git_wait(job);
     let run = async {
-        let done = match job {
-            GitJob::Changes { folder, compare } => GitDone::Changes(c.git_changes(folder, compare.clone()).await?),
-            GitJob::Write { root, write } => GitDone::Written(c.git_write(root, write).await?),
-            GitJob::Blob { root, id } => {
-                let (text, cut) = c.git_blob(root, id).await?;
-                GitDone::Blob(text, cut)
-            }
+        match job {
+            GitJob::Changes { folder, compare } => c.git_changes(folder, compare.clone()).await.map(GitDone::Changes),
+            GitJob::Write { root, write } => c.git_write(root, write).await.map(GitDone::Written),
+            GitJob::List { root, write } => c.git_write_list(root, write).await.map(GitDone::Listed),
+            GitJob::Discard { root, discard } => c.git_discard(root, discard).await.map(GitDone::Discarded),
+            GitJob::Blob { root, id } => c.git_blob(root, id).await.map(|(text, cut)| GitDone::Blob(text, cut)),
             GitJob::Sizes { root, old, new, .. } => {
-                let (a, b) = c.git_sizes(root, old, new).await?;
-                GitDone::Sizes(a, b)
+                c.git_sizes(root, old, new).await.map(|(a, b)| GitDone::Sizes(a, b))
             }
-            GitJob::Syntax(ask) => GitDone::Syntax(diff_syntax::read(c, ask).await?),
-            GitJob::Branches { folder } => GitDone::Branches(c.git_branches(folder).await?),
-        };
-        Ok::<_, Error>(done)
+            GitJob::Syntax(ask) => diff_syntax::read(c, ask).await.map(GitDone::Syntax),
+            GitJob::Branches { folder } => c.git_branches(folder).await.map(GitDone::Branches),
+        }
     };
-    match tokio::time::timeout(wait, run).await {
+    match tokio::time::timeout(git_wait(job), run).await {
         Ok(r) => r.map_err(|e| e.to_string()),
         Err(_) => Err("the machine didn't answer".to_string()),
     }

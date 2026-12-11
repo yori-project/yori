@@ -16,19 +16,21 @@ mod syntax;
 
 use super::scene::{Item, Look, Scene, Target, baseline, over};
 use super::text::{Face, Fonts};
-use crate::model::changes::{Hit, List, View};
+use crate::model::changes::Hit;
 use crate::model::layout::{PaneId, Rect};
 use crate::model::theme::Rgba;
-use yori_client::git::Compare;
-use yori_client::git::diff::Change;
 
 mod blocks;
 mod diff;
+mod file_list;
+mod foot;
 mod head;
+mod icons;
 pub(super) mod sizes;
 mod switcher;
+#[cfg(test)]
+mod tests;
 pub(super) use diff::{DiffAt, diff};
-use sizes::Sizes;
 pub use switcher::switcher;
 
 #[allow(clippy::too_many_arguments)] // one run of text: where, in what, and what
@@ -161,189 +163,9 @@ pub fn draw(
     s.rect(right, blocks::card_fill(ui), blocks::CARD_RADIUS);
     s.hit_area(left, Target::Changes(id, Hit::Files), "");
     s.hit_area(right, Target::Changes(id, Hit::Diff), "");
-    files(s, look, fonts, id, view, left);
+    let mut canvas = super::canvas::Canvas { s: &mut *s, look, fonts: &mut *fonts };
+    let asking = w.win().prompt.is_some();
+    file_list::draw(&mut canvas, file_list::Card { pane: id, view, asking }, left);
     let target = |hit: Hit| Target::Changes(id, hit);
     diff(s, w, look, fonts, &DiffAt { pane: id, view, card: right, target: &target });
-}
-
-fn files(s: &mut Scene, look: &Look, fonts: &mut Fonts, id: PaneId, view: &View, card: Rect) {
-    let ui = &look.theme.ui;
-    let z = Sizes::of(look);
-
-    // The branch button, the sync button and the git menu's.
-    let mut canvas = super::canvas::Canvas { s, look, fonts };
-    let mut y = head::draw(&mut canvas, id, view, card) + 10.0;
-
-    // Compare: Uncommitted or Branch vs main.
-    let base = view.read.as_ref().and_then(|r| r.base.clone()).unwrap_or_else(|| "main".into());
-    let vs = format!("Branch vs {base}");
-    let options = [
-        ("Uncommitted", view.compare == Compare::Uncommitted, Target::Changes(id, Hit::Compare(Compare::Uncommitted))),
-        (vs.as_str(), view.compare == Compare::Branch, Target::Changes(id, Hit::Compare(Compare::Branch))),
-    ];
-    segments(s, look, fonts, Rect::new(card.x, y, card.w, 34.0), 28.0, z.small, &options, true);
-    y += 34.0 + 12.0;
-
-    // The commit message and button, at the foot.
-    let foot_h = 12.0 + 18.0 + 8.0 + 34.0 + 8.0 + 34.0 + 12.0 + if view.said.is_some() { 22.0 } else { 0.0 };
-    let foot = Rect::new(card.x, card.bottom() - foot_h, card.w, foot_h);
-    let list = Rect::new(card.x + 8.0, y + 8.0, card.w - 16.0, (foot.y - y - 8.0 - blocks::PAD).max(0.0));
-    s.rect(Rect::new(card.x, y, card.w, foot.y - blocks::PAD - y), blocks::card_fill(ui), blocks::CARD_RADIUS);
-
-    // The lists, each under its label, the rows scrolled.
-    s.items.push(Item::Clip(Some(list)));
-    let mut ly = list.y - view.list_scroll as f32 * 30.0;
-    for l in view.lists() {
-        let files = view.files(*l);
-        let title = match l {
-            List::Staged => format!("STAGED · {}", files.len()),
-            List::Unstaged => format!("NOT STAGED · {}", files.len()),
-            List::Branch | List::WorkingTree => format!("ON THIS BRANCH · {}", files.len()),
-            List::Conflicts => format!("CONFLICTS · {}", files.len()),
-        };
-        let pad = if *l == view.lists()[0] { 6.0 } else { 10.0 };
-        s.items.push(Item::Text {
-            x: list.x + 6.0,
-            baseline: baseline(fonts, Face::Ui, z.label, ly + pad, 14.0),
-            face: Face::Ui,
-            size: z.label,
-            spacing: 0.8,
-            colour: ui.label,
-            text: title,
-        });
-        ly += pad + 14.0 + 4.0;
-        for f in files {
-            let row = Rect::new(list.x, ly, list.w, 30.0);
-            ly += 32.0;
-            if row.bottom() < list.y || row.y > list.bottom() {
-                continue;
-            }
-            let selected = view.selected.as_ref() == Some(&(*l, f.path.clone()));
-            let file_target = Target::Changes(id, Hit::File(*l, f.path.clone()));
-            if selected {
-                s.rect(row, ui.selected, super::row_look::RADIUS);
-            } else if look.hover.as_ref() == Some(&file_target) {
-                s.rect(row, ui.selected.with_alpha(0.5), super::row_look::RADIUS);
-            }
-            s.hit_area(row, file_target, f.path.clone());
-            let mid = row.y + row.h / 2.0;
-            if !l.read_only() {
-                let check = Target::Changes(id, Hit::Check(*l, f.path.clone()));
-                let hovered = look.hover.as_ref() == Some(&check);
-                checkbox(s, look, row.x + 6.0, mid, *l == List::Staged, hovered);
-                let label = match l {
-                    List::Staged => format!("Unstage {}", f.path),
-                    List::Conflicts => format!("Mark {} resolved", f.path),
-                    _ => format!("Stage {}", f.path),
-                };
-                s.hit_area(Rect::new(row.x, row.y, 6.0 + 13.0 + 4.0, row.h), check, label);
-            }
-            let tx = row.x + 6.0 + if !l.read_only() { 13.0 + 8.0 } else { 0.0 };
-            // The counts, or "renamed".
-            let (added, removed) = f.counts();
-            let mut right = row.right() - 6.0;
-            if f.binary {
-                let t = "binary".to_string();
-                let tw = fonts.measure(Face::Ui, z.label, &t);
-                text(s, fonts, Face::Ui, z.label, right - tw, row.y, row.h, ui.muted, t);
-                right -= tw + 8.0;
-            } else if f.change == Change::Renamed && f.hunks.is_empty() {
-                let t = "renamed".to_string();
-                let tw = fonts.measure(Face::Ui, z.label, &t);
-                text(s, fonts, Face::Ui, z.label, right - tw, row.y, row.h, ui.muted, t);
-                right -= tw + 8.0;
-            } else {
-                let space = fonts.measure(Face::Mono, z.mono_small, " ");
-                if removed > 0 || f.change != Change::New {
-                    let t = format!("−{removed}");
-                    let tw = fonts.measure(Face::Mono, z.mono_small, &t);
-                    text(s, fonts, Face::Mono, z.mono_small, right - tw, row.y, row.h, ui.diff_count_removed, t);
-                    right -= tw + space;
-                }
-                let t = format!("+{added}");
-                let tw = fonts.measure(Face::Mono, z.mono_small, &t);
-                text(s, fonts, Face::Mono, z.mono_small, right - tw, row.y, row.h, ui.diff_count_added, t);
-                right -= tw + 8.0;
-            }
-            let shown = match (&f.from, f.change) {
-                (Some(from), Change::Renamed | Change::Copied) => format!("{from} → {}", f.path),
-                _ => f.path.clone(),
-            };
-            let tag = match f.change {
-                _ if *l == List::Conflicts => Some("conflict"),
-                Change::New => Some("new"),
-                Change::Deleted => Some("deleted"),
-                _ => None,
-            };
-            let tag_w = tag.map(|t| fonts.measure(Face::Ui, z.label, t) + 6.0).unwrap_or(0.0);
-            let shown = fonts.fit(Face::Mono, z.small, &shown, (right - tx - tag_w).max(0.0));
-            let pw = fonts.measure(Face::Mono, z.small, &shown);
-            text(s, fonts, Face::Mono, z.small, tx, row.y, row.h, ui.text, shown);
-            if let Some(tag) = tag {
-                let colour = if f.change == Change::New { ui.diff_new } else { ui.diff_count_removed };
-                text(s, fonts, Face::Ui, z.label, tx + pw + 6.0, row.y, row.h, colour, tag.into());
-            }
-        }
-    }
-    s.items.push(Item::Clip(None));
-
-    // The foot: the message, the button, and what the last change said.
-    s.rect(foot, blocks::card_fill(ui), blocks::CARD_RADIUS);
-    let inner = foot.inset(0.0, 12.0, 0.0, 12.0);
-    let mut fy = foot.y + 12.0;
-    text(s, fonts, Face::Ui, z.small, inner.x, fy, 18.0, ui.muted, "Commit message".into());
-    fy += 18.0 + 8.0;
-    let field = Rect::new(inner.x, fy, inner.w, 34.0);
-    let editing = view.editing && view.compare == Compare::Uncommitted;
-    s.boxed(field, ui.field, if editing { ui.accent } else { ui.dialog_border }, 1.0, 10.0);
-    let (shown, colour) = if view.message.is_empty() && !editing {
-        ("What this commit does".to_string(), ui.label)
-    } else {
-        // The end of a long message, so what's typed shows.
-        let room = field.w - 20.0;
-        let mut m = view.message.replace('\n', " ⏎ ");
-        while fonts.measure(Face::Ui, z.base, &m) > room && !m.is_empty() {
-            m.remove(0);
-        }
-        (m, ui.text)
-    };
-    let sw = fonts.measure(Face::Ui, z.base, &shown);
-    text(s, fonts, Face::Ui, z.base, field.x + 10.0, field.y, field.h, colour, shown);
-    if editing && look.focused {
-        let x = if view.message.is_empty() { field.x + 10.0 } else { field.x + 11.0 + sw };
-        s.rect(Rect::new(x.round(), field.y + 8.0, 1.5, field.h - 16.0), ui.accent, 0.0);
-    }
-    s.hit_area(field, Target::Changes(id, Hit::Message), "Commit message");
-    fy += 34.0 + 8.0;
-    let commit = Rect::new(inner.x, fy, inner.w, 34.0);
-    let label = if view.busy() { "Working…".to_string() } else { view.commit_label() };
-    let can = view.staged_count() > 0 && view.compare == Compare::Uncommitted && view.files(List::Conflicts).is_empty();
-    let target = Target::Changes(id, Hit::Commit);
-    let fill = if !can {
-        ui.accent.with_alpha(0.35)
-    } else if look.hover.as_ref() == Some(&target) {
-        super::scene::over(ui.text.with_alpha(0.12), ui.accent)
-    } else {
-        ui.accent
-    };
-    s.rect(commit, fill, commit.h / 2.0);
-    let lw = fonts.measure(Face::UiSemibold, z.base, &label);
-    text(
-        s,
-        fonts,
-        Face::UiSemibold,
-        z.base,
-        commit.x + (commit.w - lw) / 2.0,
-        commit.y,
-        commit.h,
-        ui.text_on_accent,
-        label.clone(),
-    );
-    s.hit_area(commit, target, label);
-    fy += 34.0 + 6.0;
-    if let Some(said) = &view.said {
-        let colour = if said.ok { ui.running } else { ui.needs_you_text };
-        let t = fonts.fit(Face::Ui, z.small, &said.text, inner.w);
-        text(s, fonts, Face::Ui, z.small, inner.x, fy, 18.0, colour, t);
-    }
 }

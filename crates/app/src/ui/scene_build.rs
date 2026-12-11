@@ -37,6 +37,7 @@ impl App {
             platform: self.platform,
             focused: ui.focused,
             hover: ui.hover.clone(),
+            pointer: ui.pointer,
             terminals: &self.terminals,
             blink_on: self.blink_on(Instant::now()),
             dragging: self.strip_drag(),
@@ -48,18 +49,7 @@ impl App {
                 editing: self.font_field.as_deref(),
                 file: &self.settings_file,
                 problems: &self.workspace.problems,
-                // Only the agents installed on this machine, once its look is
-                // back; every one until then.
-                agents: {
-                    let local = self.workspace.machines.local_id();
-                    let found = self.workspace.installs.of(local);
-                    self.workspace
-                        .catalog
-                        .agents()
-                        .filter(|e| found.is_none_or(|i| i.has(e)))
-                        .map(|e| (e.id.clone(), e.name.clone()))
-                        .collect()
-                },
+                agents: installed_agents(&self.workspace),
                 voices: self.workspace.echo.voices(),
             }),
             files: files::Editing {
@@ -140,4 +130,11 @@ impl App {
         }
         self.workspace.enter(here);
     }
+}
+
+/// The settings form's agents, as id and name: only those installed on
+/// this machine, once its look is back; every one until then.
+fn installed_agents(w: &crate::model::workspace::Workspace) -> Vec<(String, String)> {
+    let found = w.installs.of(w.machines.local_id());
+    w.catalog.agents().filter(|e| found.is_none_or(|i| i.has(e))).map(|e| (e.id.clone(), e.name.clone())).collect()
 }

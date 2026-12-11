@@ -29,7 +29,7 @@ impl<'a> Against<'a> {
     pub(super) fn of(compare: &'a Compare, read: Option<&'a Changes>) -> Against<'a> {
         match compare {
             Compare::Uncommitted => Against::Head,
-            Compare::Branch => read.and_then(|r| r.base.as_deref()).map_or(Against::NoBase, Against::BranchBase),
+            Compare::Branch => read.and_then(|r| r.base()).map_or(Against::NoBase, Against::BranchBase),
             Compare::WorkingTree(ComparedWith::MergeBase { branch, .. }) => Against::TreeBase(branch),
             Compare::WorkingTree(ComparedWith::Head) => Against::OwnCommit,
             Compare::WorkingTree(ComparedWith::Nothing) => Against::Nothing,

@@ -58,6 +58,13 @@ pub(super) fn has_tooltip(target: &Target) -> bool {
             | Target::GitMenu(crate::model::git_menu::Hit::Row { dimmed: true, .. })
             | Target::History(_, super::history::Hit::Resume { dimmed: true, .. })
             | Target::Changes(_, crate::model::changes::Hit::Actions(crate::model::git_actions::Hit::Menu))
+            | Target::Changes(
+                _,
+                crate::model::changes::Hit::StageAll
+                    | crate::model::changes::Hit::UnstageAll
+                    | crate::model::changes::Hit::Discard(_)
+                    | crate::model::changes::Hit::DiscardHunk(_),
+            )
     )
 }
 

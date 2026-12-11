@@ -10,11 +10,14 @@ mod chat_kept;
 mod chat_writers;
 mod conversation;
 mod diff_syntax;
+mod discard;
 mod find;
 mod git_actions;
 mod links;
+mod stage_all;
 mod tools;
 mod update_pill;
+mod webs_changes;
 mod worktree_sizes_app;
 mod worktrees_app;
 
@@ -84,5 +87,7 @@ fn later() -> Vec<&'static Scenario> {
         &tools::RUNNING_TOOLS_SHOW_THEIR_PACKAGED_MARKS_IN_PANE_BAR_TABS_AND_SIDEBAR,
         &chat_kept::WHAT_IS_SAID_WHILE_A_CHAT_IS_CLOSED_WAITS_AND_AN_ENDED_SESSIONS_CHAT_GOES_30_DAYS_ON,
         &chat_writers::YORI_CHAT_READS_AND_SENDS_AND_FROM_A_TERMINAL_ONLY_ITS_OWN_USERS,
+        &stage_all::STAGE_ALL_STAGES_EXACTLY_THE_FILES_LISTED,
+        &discard::DISCARD_ASKS_FIRST_AND_THROWS_AWAY_ONLY_WHAT_WAS_READ,
     ]
 }

@@ -272,13 +272,51 @@ impl App {
                 _ => {}
             }
         }
-        s["buttons"] = self
-            .ui()
-            .scene
+        let scene = &self.ui().scene;
+        s["buttons"] = scene
             .hits
             .iter()
-            .filter(|h| !h.label.is_empty())
+            .filter(|h| clickable(scene, h))
             .map(|h| json!({"label": h.label, "rect": rect(&h.rect)}))
             .collect();
+    }
+}
+
+/// Whether `hit` is a button a test may click: it has a name, and a
+/// click at its centre, where a test clicks, doesn't land on something
+/// drawn over it (an open menu's rows over the view's own buttons of the
+/// same name), which a person couldn't click there either. One out of
+/// view (no size) is still listed, so a test finds it to scroll to.
+fn clickable(scene: &scene::Scene, hit: &scene::Hit) -> bool {
+    let r = &hit.rect;
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+    let covered = r.contains(x, y) && scene.hit(x, y).is_some_and(|top| top.target != hit.target);
+    !hit.label.is_empty() && !covered
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clickable;
+    use crate::model::changes::Hit as ChangesHit;
+    use crate::model::git_menu::Hit as MenuHit;
+    use crate::model::layout::{PaneId, Rect};
+    use crate::ui::scene::{Scene, Target};
+
+    #[test]
+    fn a_button_under_an_open_menu_isnt_clickable_and_one_out_of_view_is() {
+        let mut s = Scene::default();
+        let pane = PaneId(1);
+        s.hit_area(Rect::new(200.0, 230.0, 22.0, 22.0), Target::Changes(pane, ChangesHit::UnstageAll), "Unstage all");
+        s.hit_area(Rect::new(0.0, 0.0, 0.0, 0.0), Target::Changes(pane, ChangesHit::StageAll), "Stage all");
+        s.hit_area(Rect::new(150.0, 100.0, 200.0, 300.0), Target::GitMenu(MenuHit::Card), "");
+        s.hit_area(
+            Rect::new(150.0, 236.0, 200.0, 24.0),
+            Target::GitMenu(MenuHit::Row { sub: false, index: 4, dimmed: false }),
+            "Unstage all",
+        );
+        assert!(!clickable(&s, &s.hits[0]), "under the menu");
+        assert!(clickable(&s, &s.hits[1]), "out of view, still found to scroll to");
+        assert!(!clickable(&s, &s.hits[2]), "no name");
+        assert!(clickable(&s, &s.hits[3]), "the menu's own row");
     }
 }

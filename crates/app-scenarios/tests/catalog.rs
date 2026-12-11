@@ -21,6 +21,16 @@ fn the_catalog_and_the_scenarios_agree() {
         scenarios: &yori_app_scenarios::all(),
         holds: Holds::Tagged("app"),
         waiting: yori_app_scenarios::WAITING,
+        // M5q's scenarios its other tasks write.
+        pending: &[
+            ("S-142", "app", "T5q.4"),
+            ("S-143", "app", "T5q.4"),
+            ("S-144", "app", "T5q.4"),
+            ("S-145", "app", "T5q.5"),
+            ("S-146", "app", "T5q.6"),
+            ("S-146", "cli", "T5q.6"),
+            ("S-149", "app", "T5q.8"),
+        ],
     };
     let problems = disagreements_in(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."), &end);
     assert!(problems.is_empty(), "the catalog and the scenarios disagree:\n  {}", problems.join("\n  "));

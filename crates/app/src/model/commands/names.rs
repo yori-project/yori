@@ -176,6 +176,10 @@ commands! {
         UnstageHunk => "changes.unstage-hunk", "Unstage hunk";
         StageFile => "changes.stage-file", "Stage file";
         UnstageFile => "changes.unstage-file", "Unstage file";
+        StageAll => "changes.stage-all", "Stage all";
+        UnstageAll => "changes.unstage-all", "Unstage all";
+        DiscardFile => "changes.discard-file", "Discard a file's changes";
+        DiscardHunk => "changes.discard-hunk", "Discard hunk";
         Commit => "changes.commit", "Commit staged files";
         NextFile => "changes.next-file", "Next changed file";
         PreviousFile => "changes.previous-file", "Previous changed file";

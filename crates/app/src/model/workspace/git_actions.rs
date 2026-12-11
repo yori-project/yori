@@ -139,7 +139,9 @@ impl Workspace {
             Entry::Push => self.queue_action(pane, Action::Remote(Remote::Push)),
             Entry::Fetch => self.queue_action(pane, Action::Remote(Remote::Fetch)),
             Entry::Publish => self.publish(pane),
-            Entry::Commit => self.git_command(Git::Commit, &[]),
+            e @ (Entry::Commit | Entry::StageAll | Entry::UnstageAll | Entry::Discard) => {
+                self.git_command(command_of(e), &[])
+            }
             Entry::Switch | Entry::Create => self.open_switcher(Some(pane)),
             Entry::Open(_) => Ok(()),
             _ => self.run_asking_entry(pane, entry),
@@ -169,7 +171,7 @@ impl Workspace {
     /// once they are listed.
     fn open_picker_of(&mut self, pane: PaneId, entry: Entry) -> Result<(), String> {
         let read = self.changes.get(&pane).and_then(|v| v.read.as_ref());
-        let stashes = read.map(|r| r.facts.stashes.as_slice()).unwrap_or_default();
+        let stashes = read.map(|r| r.facts().stashes.as_slice()).unwrap_or_default();
         let picker = match entry {
             Entry::Apply => Picker::stashes(Purpose::Apply, stashes),
             Entry::Pop => Picker::stashes(Purpose::Pop, stashes),
@@ -184,7 +186,7 @@ impl Workspace {
     /// Open the field under the header, the branch's name in it to rename.
     fn open_field(&mut self, pane: PaneId, purpose: FieldPurpose) -> Result<(), String> {
         let view = self.changes.get_mut(&pane).ok_or("that changes view has closed")?;
-        let branch = view.read.as_ref().and_then(|r| r.status.branch.clone());
+        let branch = view.read.as_ref().and_then(|r| r.status().branch.clone());
         let text = branch.filter(|_| purpose == FieldPurpose::Rename).unwrap_or_default();
         view.actions.field = Some(Field { purpose, text });
         view.actions.outcome = None;
@@ -195,7 +197,7 @@ impl Workspace {
     /// Publish the branch: to `origin`, else the only remote, else
     /// the one picked.
     fn publish(&mut self, pane: PaneId) -> Result<(), String> {
-        let remotes = self.changes[&pane].read.as_ref().map(|r| r.facts.remotes.clone()).unwrap_or_default();
+        let remotes = self.changes[&pane].read.as_ref().map(|r| r.facts().remotes.clone()).unwrap_or_default();
         match actions::publish_to(&remotes) {
             Some(PublishTo::Remote(remote)) => self.publish_to(pane, remote),
             Some(PublishTo::Pick) => {
@@ -207,7 +209,7 @@ impl Workspace {
     }
 
     fn publish_to(&mut self, pane: PaneId, remote: String) -> Result<(), String> {
-        let branch = self.changes[&pane].read.as_ref().and_then(|r| r.status.branch.clone());
+        let branch = self.changes[&pane].read.as_ref().and_then(|r| r.status().branch.clone());
         let branch = branch.ok_or("no branch is checked out")?;
         self.queue_action(pane, Action::Remote(Remote::Publish { remote, branch }))
     }
@@ -252,7 +254,7 @@ impl Workspace {
     fn stash_listed(&self, pane: PaneId, value: &str) -> Result<u32, String> {
         let n: u32 = value.parse().map_err(|_| "a stash is named by its number, from 0".to_string())?;
         let read = self.changes.get(&pane).and_then(|v| v.read.as_ref());
-        match read.is_some_and(|r| r.facts.stashes.iter().any(|s| s.index == n)) {
+        match read.is_some_and(|r| r.facts().stashes.iter().any(|s| s.index == n)) {
             true => Ok(n),
             false => Err(format!("there's no {}", stash_name(n))),
         }
@@ -362,6 +364,17 @@ fn then_the_shell(git: Vec<String>) -> Vec<String> {
         ["/bin/sh", "-c", r#""$@"; exec "${SHELL:-/bin/sh}""#, "sh"].map(str::to_string).into();
     command.extend(git);
     command
+}
+
+/// The command a git menu row runs as it is: the commit button's commit,
+/// Stage all, Unstage all, or the shown file's Discard.
+fn command_of(entry: Entry) -> Git {
+    match entry {
+        Entry::StageAll => Git::StageAll,
+        Entry::UnstageAll => Git::UnstageAll,
+        Entry::Discard => Git::DiscardFile,
+        _ => Git::Commit,
+    }
 }
 
 #[cfg(test)]

@@ -98,7 +98,7 @@ pub(crate) fn listed_again(sessions: &[SessionView]) -> Vec<Session> {
 /// structures: every edit it sends is applied as the daemon applies it
 /// (or refused, saying why, once `refuse` is set), and answered after
 /// the session list that shows it, as the client crate does.
-pub(super) struct T {
+pub(crate) struct T {
     w: Workspace,
     refuse: Option<String>,
     /// Each terminal the model ends and removes goes from the listing at
@@ -337,14 +337,14 @@ fn keep_terminal_flips_what_its_machine_lists() {
 
 /// For the pane bar's tests: connected, with one tab whose pane's
 /// terminal has started and attached.
-pub(super) fn connected_one() -> (T, PaneId) {
+pub(crate) fn connected_one() -> (T, PaneId) {
     let mut w = connected(None, vec![]);
     let pane = started(&mut w);
     (w, pane)
 }
 
 /// `pane`'s terminal is listed in `folder` (as its program reported it).
-pub(super) fn live(w: &mut T, pane: PaneId, folder: &str) {
+pub(crate) fn live(w: &mut T, pane: PaneId, folder: &str) {
     let id = w.panes[&pane].terminal.clone().unwrap();
     let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     for t in sessions.iter_mut().flat_map(|s| s.terminals.iter_mut()).filter(|t| t.id == id) {
