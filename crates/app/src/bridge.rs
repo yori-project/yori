@@ -57,7 +57,7 @@ use crate::model::layout::PaneId;
 use crate::model::workspace::Effect;
 use bytes::Bytes;
 pub use machines::reach_of;
-pub use notice::Notice;
+pub use notice::{Area, Notice};
 use run::run;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
