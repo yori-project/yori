@@ -95,28 +95,7 @@ impl App {
                 return;
             }
             PasteTo::Field => {
-                let line = text.lines().next().unwrap_or_default().to_string();
-                let recent = self.workspace.recent.clone();
-                if let Some(jump) = self.workspace.win_mut().jump.as_mut() {
-                    jump.type_text(&line, &recent);
-                } else if self.workspace.win().ssh_card.is_some() {
-                    self.workspace.ssh_card_type(line.trim());
-                } else if let Some(field) = self.ui_mut().field.as_mut() {
-                    let room = 128usize.saturating_sub(field.text.chars().count());
-                    field.text.extend(line.chars().filter(|c| !c.is_control()).take(room));
-                } else if let Some(pane) = self.workspace.finding_in() {
-                    self.type_in_find(pane, &line);
-                } else if let Some(field) = self.font_field.as_mut() {
-                    let room = 128usize.saturating_sub(field.chars().count());
-                    field.extend(line.chars().filter(|c| !c.is_control()).take(room));
-                } else if self.workspace.machine_settings.typing.is_some() {
-                    self.workspace.type_card_text(&line);
-                } else if self.workspace.git_field_open() {
-                    self.workspace.paste_into_git_field(&line);
-                } else if self.connect_field_open() {
-                    // A key pasted with its newline is one line, whole.
-                    self.workspace.connect.type_text(text.trim());
-                }
+                self.paste_into_open_field(&text);
                 self.redraw();
                 return;
             }
@@ -127,6 +106,33 @@ impl App {
             self.sent_input(pane, Instant::now());
         }
         self.redraw();
+    }
+
+    /// What was read for a field goes into the one open: its first line,
+    /// or for Connect's the whole text trimmed.
+    fn paste_into_open_field(&mut self, text: &str) {
+        let line = text.lines().next().unwrap_or_default().to_string();
+        let recent = self.workspace.recent.clone();
+        if let Some(jump) = self.workspace.win_mut().jump.as_mut() {
+            jump.type_text(&line, &recent);
+        } else if self.workspace.win().ssh_card.is_some() {
+            self.workspace.ssh_card_type(line.trim());
+        } else if let Some(field) = self.ui_mut().field.as_mut() {
+            let room = 128usize.saturating_sub(field.text.chars().count());
+            field.text.extend(line.chars().filter(|c| !c.is_control()).take(room));
+        } else if let Some(pane) = self.workspace.finding_in() {
+            self.type_in_find(pane, &line);
+        } else if let Some(field) = self.font_field.as_mut() {
+            let room = 128usize.saturating_sub(field.chars().count());
+            field.extend(line.chars().filter(|c| !c.is_control()).take(room));
+        } else if self.workspace.machine_settings.typing.is_some() {
+            self.workspace.type_card_text(&line);
+        } else if self.workspace.git_field_open() {
+            self.workspace.paste_into_git_field(&line);
+        } else if self.connect_field_open() {
+            // A key pasted with its newline is one line, whole.
+            self.workspace.connect.type_text(text.trim());
+        }
     }
 
     /// Put what programs wrote to the clipboard there.

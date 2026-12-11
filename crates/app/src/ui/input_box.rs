@@ -10,9 +10,21 @@ use crate::model::input_box::{BoxKey, BoxPress, LineKey, Stroke};
 use yori_vt::{Key, Mods};
 
 impl App {
+    /// A key while the focused pane's find field, else its input box, is
+    /// open: whether one of them took it.
+    pub(super) fn pane_field_key(&mut self, press: &KeyPress) -> bool {
+        self.find_key(press) || self.input_box_key(press)
+    }
+
+    /// An input method's event while the focused pane's find field, else
+    /// its input box, is open: whether one of them took it.
+    pub(super) fn pane_field_ime(&mut self, event: &ImeEvent) -> bool {
+        self.find_ime(event) || self.input_box_ime(event)
+    }
+
     /// A key while the focused pane's input box is open: whether the box
     /// took it. The app's own keys still run; a paste goes into the box.
-    pub(super) fn input_box_key(&mut self, press: &KeyPress) -> bool {
+    fn input_box_key(&mut self, press: &KeyPress) -> bool {
         let Some(pane) = self.workspace.input_box_in() else { return false };
         let stroke = match press.action {
             KeyAction::Release => return false,
@@ -88,7 +100,7 @@ impl App {
     /// What an input method commits while the focused pane's input box is
     /// open goes into it; what it composes isn't shown, as in find's field.
     /// Whether the box took it.
-    pub(super) fn input_box_ime(&mut self, event: &ImeEvent) -> bool {
+    fn input_box_ime(&mut self, event: &ImeEvent) -> bool {
         let Some(pane) = self.workspace.input_box_in() else { return false };
         if let ImeEvent::Commit(text) = event {
             self.type_in_input_box(pane, text);

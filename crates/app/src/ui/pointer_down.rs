@@ -175,14 +175,9 @@ impl App {
             | Target::MoveWindow
             | Target::PromptYes
             | Target::PromptNo) => self.press_window(t, double),
-            t @ (Target::Split(_)
-            | Target::Close(_)
-            | Target::Zoom(_)
-            | Target::Find(..)
-            | Target::InputBox(_)
-            | Target::ToTab(_)
-            | Target::Avatar(..)
-            | Target::AvatarMore(_)) => self.press_pane_bar(t),
+            t @ (Target::Split(_) | Target::Close(_) | Target::Zoom(_) | Target::ToTab(_)) => self.press_pane_bar(t),
+            t @ (Target::Find(..) | Target::InputBox(_)) => self.press_pane_bar(t),
+            t @ (Target::Avatar(..) | Target::AvatarMore(_)) => self.press_pane_bar(t),
             t @ (Target::DriveLink(_) | Target::HandOver(_) | Target::NotNow(_) | Target::Invite(_)) => {
                 self.press_drive_button(t)
             }

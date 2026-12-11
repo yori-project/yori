@@ -31,3 +31,6 @@ impl Workspace {
         self.type_bytes(bytes)
     }
 }
+
+#[cfg(test)]
+mod tests;

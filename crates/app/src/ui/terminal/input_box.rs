@@ -20,9 +20,19 @@ const PADDING: f32 = 10.0;
 /// What the box says while empty.
 const EMPTY: &str = "Write here: ↵ sends it whole · ⇧↵ new line";
 
-/// The input box of `pane`, while open, over the foot of its terminal
-/// `inner`; `focused` while its pane has the focus, so the box has the keys.
-pub fn draw_box(s: &mut Scene, look: &Look, fonts: &mut Fonts, pane: &Pane, inner: Rect, focused: bool) {
+/// A pane's terminal, as the box is drawn over it.
+pub struct Under<'a> {
+    /// The pane.
+    pub pane: &'a Pane,
+    /// Its terminal's area.
+    pub inner: Rect,
+    /// The pane has the focus, so the box has the keys.
+    pub focused: bool,
+}
+
+/// The input box of `under`'s pane, while open, over the foot of its terminal.
+pub fn draw_box(s: &mut Scene, look: &Look, fonts: &mut Fonts, under: Under) {
+    let Under { pane, inner, focused } = under;
     if !pane.input_box.is_open() {
         return;
     }

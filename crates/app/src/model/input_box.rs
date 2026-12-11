@@ -169,16 +169,23 @@ impl InputBox {
     /// and the editing keys while it holds text; every other key, and any
     /// with Ctrl, Super or Alt held, the program's.
     fn decide_press<'a>(&self, press: BoxPress<'a>) -> Decision<'a> {
-        let empty = self.text.text().is_empty();
         match press.key {
             _ if press.dead => Decision::HoldBack,
             _ if press.modified => Decision::Program,
             Some("enter") if press.shift => Decision::NewLine,
-            Some("enter" | "backspace" | "delete" | "left" | "right" | "home" | "end") if empty => Decision::Program,
-            Some("enter") => Decision::Send,
-            Some(key @ ("backspace" | "delete" | "left" | "right" | "home" | "end")) => Decision::Edit(key),
+            Some(key @ ("enter" | "backspace" | "delete" | "left" | "right" | "home" | "end")) => self.decide_edit(key),
             _ if is_text(press.text) => Decision::Type,
             _ => Decision::Program,
+        }
+    }
+
+    /// Enter, or an editing key (`key`): the box's while it holds text,
+    /// the program's while it is empty.
+    fn decide_edit<'a>(&self, key: &'a str) -> Decision<'a> {
+        match key {
+            _ if self.text.text().is_empty() => Decision::Program,
+            "enter" => Decision::Send,
+            edit => Decision::Edit(edit),
         }
     }
 }

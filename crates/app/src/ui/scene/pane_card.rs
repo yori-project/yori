@@ -10,6 +10,7 @@ use crate::model::commands::Command;
 use crate::model::layout::Rect;
 use crate::model::pane::Pane;
 use crate::model::workspace::{Daemon, Geometry, Workspace};
+use crate::ui::terminal::input_box::Under;
 use crate::ui::text::{Face, Fonts};
 
 pub(super) fn empty(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, g: &Geometry) {
@@ -100,10 +101,9 @@ pub(super) fn pane_card(
         });
         s.rect(Rect::new(fill.x, fill.bottom() - 2.0, fill.w, 1.0), ui.text, 0.0);
     }
-    // Its find field, while open.
+    // Its find field and its input box, while open.
     crate::ui::terminal::find::draw_field(s, look, fonts, pane, inner);
-    // Its input box, while open.
-    crate::ui::terminal::input_box::draw_box(s, look, fonts, pane, inner, focused);
+    crate::ui::terminal::input_box::draw_box(s, look, fonts, Under { pane, inner, focused });
 
     // A change of control, an ask's end, or keys going nowhere: a note at
     // the bottom of its terminal for 3 s, the needs-you

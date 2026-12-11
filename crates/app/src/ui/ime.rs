@@ -46,10 +46,7 @@ impl App {
             }
             return;
         }
-        if self.find_ime(&event) {
-            return;
-        }
-        if self.input_box_ime(&event) {
+        if self.pane_field_ime(&event) {
             return;
         }
         if let Some(field) = self.ui_mut().field.as_mut() {
@@ -99,12 +96,7 @@ impl App {
     /// method is reset, so it forgets it too.
     pub(super) fn sync_ime(&mut self) {
         let focused = self.workspace.layout.focused();
-        let field = self.workspace.win().jump.is_some()
-            || self.ui().field.is_some()
-            || (self.font_field.is_some() && self.workspace.settings_shown())
-            || (self.workspace.machine_settings.typing.is_some() && self.workspace.settings_shown())
-            || self.connect_field_open()
-            || self.workspace.input_box_in().is_some();
+        let field = self.a_field_has_the_keys();
         let drives =
             focused.and_then(|p| self.workspace.panes.get(&p)).is_some_and(|p| p.is_driving() && p.status.takes_keys());
         let wanted = field || drives;
@@ -127,5 +119,16 @@ impl App {
             self.ui_mut().ime_area = None;
             self.redraw();
         }
+    }
+
+    /// Whether a field the app draws has the keys: Jump anywhere's, a
+    /// form's, a settings card's, Connect's, or a pane's input box.
+    fn a_field_has_the_keys(&self) -> bool {
+        self.workspace.win().jump.is_some()
+            || self.ui().field.is_some()
+            || (self.font_field.is_some() && self.workspace.settings_shown())
+            || (self.workspace.machine_settings.typing.is_some() && self.workspace.settings_shown())
+            || self.connect_field_open()
+            || self.workspace.input_box_in().is_some()
     }
 }

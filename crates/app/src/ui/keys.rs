@@ -191,10 +191,7 @@ impl App {
             }
             self.font_field = None;
         }
-        if self.find_key(&press) {
-            return;
-        }
-        if self.input_box_key(&press) {
+        if self.pane_field_key(&press) {
             return;
         }
         // A Machines card's field, or its question: the
