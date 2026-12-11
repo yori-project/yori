@@ -98,6 +98,23 @@ impl Target {
     }
 }
 
+impl Target {
+    /// The command picking it runs, with its arguments, for a target that
+    /// is a command with arguments: a session opened, an SSH address card,
+    /// a hand-over, a tab moved to a window.
+    pub fn as_command(&self) -> Option<(Command, Vec<String>)> {
+        match self {
+            Target::Session { machine, session } => {
+                Some((Command::OpenSession, vec![session.clone(), machine.clone()]))
+            }
+            Target::SshAddress(machine) => Some((Command::SetSsh, vec![machine.clone()])),
+            Target::HandOver(who) => Some((Command::HandOver, vec![who.clone()])),
+            Target::ToWindow(window) => Some((Command::TabToWindow, vec![window.clone()])),
+            _ => None,
+        }
+    }
+}
+
 /// One thing Jump anywhere can list.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Item {

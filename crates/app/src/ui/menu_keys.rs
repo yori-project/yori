@@ -66,35 +66,10 @@ impl App {
             self.workspace.win_mut().jump = Some(jump);
             return;
         };
-        let result = match target.clone() {
-            JumpTarget::Tab(id) if self.workspace.layout.tab(id).is_some() => {
-                self.workspace.show_tab(id);
-                Ok(())
-            }
-            JumpTarget::Tab(_) => Err("that tab has closed".to_string()),
-            JumpTarget::Session { machine, session } => self.workspace.run(Command::OpenSession, &[session, machine]),
-            JumpTarget::Terminal { machine, session, terminal } => {
-                self.workspace.open_terminal(&machine, &session, &terminal)
-            }
-            JumpTarget::Machine(id) => {
-                self.workspace.reveal_machine(&crate::model::machines::MachineId::new(id));
-                Ok(())
-            }
-            JumpTarget::Command(command) => self.run_command(command, &[]),
-            JumpTarget::SshAddress(id) => self.workspace.run(Command::SetSsh, &[id]),
-            JumpTarget::HandOver(who) => self.workspace.run(Command::HandOver, &[who]),
-            JumpTarget::ToWindow(w) => self.workspace.run(Command::TabToWindow, &[w]),
-            JumpTarget::Theme(id) => match self.switch_theme(&id) {
-                // Open until the write is done: then it closes, or says why not.
-                Ok(write) => {
-                    self.workspace.win_mut().jump = Some(jump);
-                    self.theme_pick = Some((write, target));
-                    self.redraw();
-                    return;
-                }
-                Err(why) => Err(why),
-            },
-        };
+        if let JumpTarget::Theme(id) = &target {
+            return self.pick_theme(jump, id.clone());
+        }
+        let result = self.go_to(&target);
         match result {
             Ok(()) => self.workspace.used(target),
             Err(why) => {
@@ -104,6 +79,45 @@ impl App {
                 self.workspace.say(why);
             }
         }
+        self.redraw();
+    }
+
+    /// Go where Jump anywhere's `target` leads, or run what it runs; a
+    /// theme is [`App::pick_theme`]'s.
+    fn go_to(&mut self, target: &JumpTarget) -> Result<(), String> {
+        if let Some((command, args)) = target.as_command() {
+            return self.workspace.run(command, &args);
+        }
+        match target {
+            JumpTarget::Tab(id) if self.workspace.layout.tab(*id).is_some() => {
+                self.workspace.show_tab(*id);
+                Ok(())
+            }
+            JumpTarget::Tab(_) => Err("that tab has closed".to_string()),
+            JumpTarget::Terminal { machine, session, terminal } => {
+                self.workspace.open_terminal(machine, session, terminal)
+            }
+            JumpTarget::Machine(id) => {
+                self.workspace.reveal_machine(&crate::model::machines::MachineId::new(id.clone()));
+                Ok(())
+            }
+            JumpTarget::Command(command) => self.run_command(*command, &[]),
+            _ => unreachable!("a command with arguments ran above, and a theme is `pick_theme`'s"),
+        }
+    }
+
+    /// Switch to the theme `id` picked in `jump`, which stays open until the
+    /// write is done: then it closes, or says why not.
+    fn pick_theme(&mut self, mut jump: crate::model::jump::Jump, id: String) {
+        let target = JumpTarget::Theme(id.clone());
+        match self.switch_theme(&id) {
+            Ok(write) => self.theme_pick = Some((write, target)),
+            Err(why) => {
+                jump.message = Some(why.clone());
+                self.workspace.say(why);
+            }
+        }
+        self.workspace.win_mut().jump = Some(jump);
         self.redraw();
     }
 
