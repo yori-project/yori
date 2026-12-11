@@ -2405,13 +2405,21 @@ Status: **Built** (`crates/app/src/ui/input.rs`,
   every pane, driving or watching, of any machine: opening sends
   nothing to the terminal. **A link to the loopback of another machine
   this home owns** (built, M8f; `model::forwards::loopback`): an `http`
-  or `https` link whose host is `localhost`, `127.0.0.1` or `[::1]`, in
-  a pane of another machine this home is an Owner of, leads to that
-  machine's server, not this device's: it opens through a forward of
-  its port (80 or 443 when it names none), asked of this device's
-  daemon as a port chip does, the link opened once it answers at the
-  forward's port here with everything else kept as written (its user,
-  path, query and fragment); a refusal is the pane's note. Any other
+  or `https` link whose host is `localhost` (or `localhost.`),
+  `127.0.0.1` or `[::1]`, in a pane of another machine this home is an
+  Owner of, leads to that machine's server, not this device's: it opens
+  through a forward of its port (80 or 443 when it names none), asked of
+  this device's daemon as a port chip does, the link opened once it
+  answers at the forward's port here with everything else kept (its
+  user, path, query and fragment). The link is read as a browser reads
+  it (the URL standard), so the host is the one the browser would go
+  to, whatever the link's spelling (`LOCALHOST`, `127.1` and
+  `%6cocalhost` are the loopback; `http://example.com\@localhost:3000`
+  and `http://localhost:3000@example.com` are example.com, and open as
+  written), and the link opened is the browser's reading of it, the
+  port changed; a refusal is the pane's note. Other loopback addresses
+  (`127.0.0.2`, `[::ffff:127.0.0.1]`) and `0.0.0.0` aren't the
+  addresses a forward reaches, so they open as written too. Any other
   link, a link in this machine's own pane, and one in a session shared
   with you open as written. A harness build opens nothing: it counts
   (`state`'s `links`), and runs only the stand-in its test names
