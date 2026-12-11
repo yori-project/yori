@@ -54,17 +54,21 @@ async fn a_server_started_in_a_pane_shows_its_chip_and_one_click_opens_it(w: &mu
     alice.is_shown_through_the_forward(&one.page_at("/")).await?;
     alice.sees_forwards_in_the_app(&[(&build, one.port, true)]).await?;
 
-    // Past two ports, the first chip and the rest in its menu.
+    // Past two ports, the first chip and the rest in its menu: one of
+    // those not yet forwarded is picked there.
     let two = bob.starts_a_web_server_in(&build, &dev, "two").await?;
     let three = bob.starts_a_web_server_in(&build, &dev, "three").await?;
-    let mut ports = [one.port, two.port, three.port];
-    ports.sort_unstable();
-    alice.sees_port_chips(&dev, &[chip(ports[0])], Some("+2")).await?;
+    let mut servers = [one.clone(), two, three];
+    servers.sort_by_key(|s| s.port);
+    alice.sees_port_chips(&dev, &[chip(servers[0].port)], Some("+2")).await?;
+    let Some(picked) = servers[1..].iter().find(|s| s.port != one.port) else {
+        anyhow::bail!("two ports in the menu, and one of them is not {}", one.port);
+    };
     alice.clicks("More ports").await?;
-    alice.clicks(&format!("Open port {} of build", three.port)).await?;
-    alice.sees_links_opened(2, Some(&here(three.port))).await?;
-    alice.is_shown_through_the_forward(&three.page_at("/")).await?;
-    alice.sees_forwards_in_the_app(&[(&build, one.port, true), (&build, three.port, true)]).await?;
+    alice.clicks(&format!("Open port {} of build", picked.port)).await?;
+    alice.sees_links_opened(2, Some(&here(picked.port))).await?;
+    alice.is_shown_through_the_forward(&picked.page_at("/")).await?;
+    alice.sees_forwards_in_the_app(&[(&build, one.port, true), (&build, picked.port, true)]).await?;
 
     // A pane of this machine itself: no forward.
     let lou = w.person("lou").owner_on(&laptop).await?;
@@ -76,7 +80,7 @@ async fn a_server_started_in_a_pane_shows_its_chip_and_one_click_opens_it(w: &mu
     alice.clicks(&format!("Open port {} of laptop", local.port)).await?;
     alice.sees_links_opened(3, Some(&here(local.port))).await?;
     alice.is_shown_from_this_machine(&local.page_at("/")).await?;
-    alice.sees_forwards_in_the_app(&[(&build, one.port, true), (&build, three.port, true)]).await?;
+    alice.sees_forwards_in_the_app(&[(&build, one.port, true), (&build, picked.port, true)]).await?;
     Ok(())
 }
 
