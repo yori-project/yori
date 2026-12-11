@@ -1,7 +1,7 @@
 # Gate M8f: Forwards (the app)
 
-Status: **Preparing**
-Owner sign-off: _(none yet)_
+Status: **Locked** (2026-12-11)
+Owner sign-off: Matthew Hammond, 2026-12-11 (locked)
 
 See [../stage-gates.md](../stage-gates.md) for how gates work.
 
@@ -45,9 +45,9 @@ the app and every client of the home sees the same ones.
 - **Alternatives:** A) only in the machine card (two clicks away from the
   agent that started it). B) a notification when a port opens (noise for
   every test server an agent starts).
-- **Owner's answer:**
-- **Proven by:** the app's scenarios (numbered at lock): a server started
-  in a pane shows its chip within a second; one click opens the page.
+- **Owner's answer:** as proposed (2026-12-11).
+- **Proven by:** S-161: a server started in a pane shows its chip within a
+  second; one click opens the page.
 
 ### Q2. Where are the open forwards listed, and how are they ended?
 
@@ -57,8 +57,8 @@ the app and every client of the home sees the same ones.
   number. Jump anywhere has `forward.open` and `forward.stop`.
 - **Alternatives:** A) a tab of its own (a list of three items rarely
   needs one).
-- **Owner's answer:**
-- **Proven by:** scenarios: open by number; stop ends its connections.
+- **Owner's answer:** as proposed (2026-12-11).
+- **Proven by:** S-162: open by number; stop ends its connections.
 
 ### Q3. What does a link to the machine's loopback open?
 
@@ -71,8 +71,7 @@ the app and every client of the home sees the same ones.
 - **Alternatives:** A) as today (the link leads to nothing, or to a
   different server that happens to use the port here).
 - **Owner's answer:** as proposed (2026-12-11).
-- **Proven by:** a scenario: ⌘-click on such a link opens the machine's
-  page.
+- **Proven by:** S-163: ⌘-click on such a link opens the machine's page.
 
 ### Q4. What does opening a forward do while the machine's daemon is older?
 
@@ -81,8 +80,11 @@ the app and every client of the home sees the same ones.
   `forward` capability; its card says "Update build to forward ports" with
   the update pill's action.
 - **Alternatives:** A) offer it and fail (a button that never works).
-- **Owner's answer:**
-- **Proven by:** a scenario with a daemon of the last release.
+- **Owner's answer:** no check (2026-12-11): the owner runs every daemon
+  and updates them together. The app offers forwards on every machine
+  without asking for the capability; an older daemon refuses in its own
+  words, which the app says.
+- **Proven by:** nothing: no check is built.
 
 ### Q5. Are forwards kept across the app's restart?
 
@@ -95,15 +97,15 @@ the app and every client of the home sees the same ones.
   daemon to daemon, 2026-12-11): a forward is this device's daemon's, so
   it outlives the app; the app shows the daemon's forwards, is told when
   they change, and keeps none of its own.
-- **Proven by:** a scenario: a forward opened in the app still serves its
-  page after Reopen Yori.
+- **Proven by:** S-164: a forward opened in the app still serves its page
+  after Reopen Yori.
 
 ## Acceptance
 
 The stage is done when all of these hold:
 
 - [ ] Each task's design in `docs/designs/` reviewed before it was built
-- [ ] Scenarios of Q1 to Q5 pass
+- [ ] Scenarios S-161 to S-164 pass
 - [ ] Docs updated: the glossary (forward, port), client.md (the chip,
       the card, links), app-requirements.md where its rules change
 - [ ] Owner demo: from a laptop off the tailnet, an agent on a server
