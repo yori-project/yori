@@ -45,6 +45,14 @@ const NAME_FIELD: f32 = 280.0;
 /// The SSH address field's widest.
 const SSH_FIELD: f32 = 240.0;
 
+/// What the Machines section draws on and with.
+pub(super) struct Ink<'a> {
+    pub(super) s: &'a mut Scene,
+    pub(super) w: &'a Workspace,
+    pub(super) look: &'a Look<'a>,
+    pub(super) fonts: &'a mut Fonts,
+}
+
 #[allow(clippy::too_many_arguments)] // one run of text: where, in what, and what
 fn text(s: &mut Scene, fonts: &Fonts, face: Face, size: f32, x: f32, y: f32, h: f32, colour: Rgba, t: String) {
     s.items.push(Item::Text {
@@ -245,7 +253,8 @@ fn this_machine(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, x:
 /// The cards of the machines this home dials go in two columns where the
 /// column is wide enough (the `RelayToggle` board), each as tall as the
 /// tallest in its row.
-pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, area: Rect, left: f32, width: f32) {
+pub(super) fn draw(ink: Ink, area: Rect, left: f32, width: f32) {
+    let Ink { s, w, look, fonts } = ink;
     let ui = &look.theme.ui;
     let small = look.ui_size * 12.0 / 13.0;
     let cards = w.machine_cards();
@@ -285,7 +294,8 @@ pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, area: 
     for (row, height) in plans.chunks(columns).zip(&rows) {
         if y + height > area.y && y < area.bottom() {
             for (i, p) in row.iter().enumerate() {
-                card(s, w, look, fonts, p, left + i as f32 * (card_w + GAP), y, card_w);
+                let ink = Ink { s: &mut *s, w, look, fonts: &mut *fonts };
+                card(ink, p, Rect::new(left + i as f32 * (card_w + GAP), y, card_w, p.height));
             }
         }
         y += height + GAP;

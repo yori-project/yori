@@ -133,7 +133,8 @@ fn narrow(s: &mut Scene, page: sections::Page, fonts: &mut Fonts, rect: Rect) {
 fn section(s: &mut Scene, page: sections::Page, fonts: &mut Fonts, rect: Rect, column: Rect) {
     let area = Rect::new(rect.x + 1.0, column.y, rect.w - 2.0, (rect.bottom() - 1.0 - column.y).max(0.0));
     if page.w.settings_section == Section::Machines {
-        super::machines::draw(s, page.w, page.look, fonts, area, column.x, column.w);
+        let ink = super::machines::Ink { s, w: page.w, look: page.look, fonts };
+        super::machines::draw(ink, area, column.x, column.w);
         return;
     }
     rows(s, fonts, page, area, Rect { h: 0.0, ..column });
