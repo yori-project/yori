@@ -1,7 +1,8 @@
 //! A daemon of this home the bridge's tests play, in major 1, on a scratch
 //! home's socket: each connection welcomed with a build and told the files
-//! not read, its subscription answered with no sessions, everything else
-//! it hears kept and refused, so a test sees what the bridge asks.
+//! not read and the forwards it holds, as a daemon tells an Owner, its
+//! subscription answered with no sessions, everything else it hears kept
+//! and refused, so a test sees what the bridge asks.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -9,13 +10,15 @@ use tokio::net::UnixListener;
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use yori_client::fake::in_major_one;
 use yori_client::{Build, FilesNotRead, Made};
+use yori_proto::forwards::{ForwardInfo, ForwardTold};
 use yori_proto::{self as proto, ClientMsg, ServerMsg};
 
-/// One connection of the daemon played: what its welcome says and what it
-/// tells of the files not read.
+/// One connection of the daemon played: what its welcome says, what it
+/// tells of the files not read, and the forwards it holds.
 pub(super) struct Connection {
     pub(super) build: Build,
     pub(super) files: Option<FilesNotRead>,
+    pub(super) forwards: Vec<ForwardInfo>,
 }
 
 /// The daemon played, on its scratch home.
@@ -81,7 +84,7 @@ async fn serve(
 }
 
 /// Settle `stream` in major 1, welcome it as `connection` says and tell it
-/// the files not read.
+/// the files not read and the forwards held.
 async fn welcomed(
     stream: tokio::net::UnixStream,
     connection: Connection,
@@ -95,6 +98,8 @@ async fn welcomed(
     if let Some(files) = connection.files {
         in_major_one::send(&mut wr, 0, &ServerMsg::FilesNotRead(files)).await.unwrap();
     }
+    let forwards = ServerMsg::Forwarding(ForwardTold::Changed { forwards: connection.forwards });
+    in_major_one::send(&mut wr, 0, &forwards).await.unwrap();
     (rd, wr)
 }
 

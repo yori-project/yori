@@ -29,10 +29,9 @@ pub(super) fn run(effect: ForwardsEffect, here: &Arc<Client>, notify: &Notify, t
 }
 
 /// Say the forwards `client`'s daemon holds, now and each time they
-/// change, until the client has shut down; then that none are told.
-/// While the client runs, what is told is the client crate's list as it
-/// stands, which it keeps through a reconnect: a daemon that stops leaves
-/// the forwards it last told until the list says otherwise.
+/// change, until the client has shut down; then that none are told. The
+/// list is the connection's that told it: none while no daemon answers
+/// (its forwards end with it), and the next daemon's own once one does.
 pub(super) async fn told(client: Arc<Client>, notify: Notify) {
     let mut list = client.forward_list();
     let mut told = list.now();
@@ -45,3 +44,6 @@ pub(super) async fn told(client: Arc<Client>, notify: Notify) {
     }
     notify.send(Notice::Forwards(ForwardsNotice::Told(None))).await;
 }
+
+#[cfg(test)]
+mod tests;

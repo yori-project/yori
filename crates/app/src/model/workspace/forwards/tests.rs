@@ -262,3 +262,36 @@ fn past_two_ports_more_opens_a_menu_of_the_rest_each_opening_as_its_chip() {
     assert_eq!(picked, PaneMenuAction::OpenPort(crate::model::panebar::ports::PortChip { port: 8080, local: None }));
     assert!(w.win().pane_menu.is_none());
 }
+
+/// What the app shows of build's forwards: the card's rows (as it lists
+/// them), the pane's chips and Jump anywhere's Stop items.
+fn shown(w: &Workspace, build: &MachineId, pane: PaneId) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let card = w.machines.forwards.of_machine(build).map(crate::model::forwards::forward_text).collect();
+    let stops = w.jump_items().into_iter().map(|i| i.title).filter(|t| t.starts_with("Stop forwarding")).collect();
+    (card, chips(w, pane), stops)
+}
+
+#[test]
+fn a_daemon_that_stops_takes_its_forwards_from_the_app_and_the_next_shows_its_own() {
+    let (mut w, build, pane) = far_shell(3);
+    far_listens_on(&mut w, &build, &[3000]);
+    w.on_forwards(ForwardsNotice::Told(Some(vec![forward(3000, 3001)])));
+    let held = (
+        vec!["3000 → localhost:3001".to_string()],
+        vec!["3000 → 3001 ↗".to_string()],
+        vec!["Stop forwarding build:3000".to_string()],
+    );
+    assert_eq!(shown(&w, &build, pane), held);
+    // Stopped: none is told, so the card, the chip and Jump anywhere show
+    // none; the port still listens on build, so its chip stays, plain.
+    w.on_forwards(ForwardsNotice::Told(None));
+    assert_eq!(shown(&w, &build, pane), (vec![], vec!["3000 ↗".to_string()], vec![]));
+    // The next daemon tells its own.
+    w.on_forwards(ForwardsNotice::Told(Some(vec![forward(3000, 3002)])));
+    let next = (
+        vec!["3000 → localhost:3002".to_string()],
+        vec!["3000 → 3002 ↗".to_string()],
+        vec!["Stop forwarding build:3000".to_string()],
+    );
+    assert_eq!(shown(&w, &build, pane), next);
+}

@@ -3945,8 +3945,9 @@ on a keycap, the selected one lime as the sidebar's current row.
   - **Forwards** (built, M8f; `ui::machines::forwards`): a section of
     its own before the foot, on a machine this home is an Owner of. Each
     forward this device's daemon holds of the machine's ports, as it
-    tells them (`Client::forward_list`, now and at each change, kept by
-    the client crate through a reconnect; the app keeps none of its own,
+    tells them (`Client::forward_list`, now and at each change; none
+    while this device's daemon doesn't answer, as its forwards end with
+    it, and the next daemon's own once one does; the app keeps none of its own,
     so a forward opened by `yori`, another window or before Reopen Yori is
     there too): `3000 → localhost:3001 · listening` (or "nothing listens
     there"), then **Open** (the browser at `http://localhost:3001`) and
