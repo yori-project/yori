@@ -861,6 +861,27 @@ padding 0 8px 0 10px, gap 8px. From the left:
   view's: two commits and a branch, 12 px) before it and a small down
   chevron (7 px) after it, both in its colour, so it reads as something
   that opens a list; they drop with it.
+- the **port chips** (built, M8f; `model::panebar::ports`): after the
+  diff, a soft pill for each TCP port the pane's terminal listens on,
+  as its machine's daemon tells it (`Terminal::ports`, kept current in
+  its session list, each port once however many addresses it listens
+  at): `3000 ↗`. Past two, the first and `+2`, whose menu (the pane
+  menu's look, at the pointer) has the rest, a row each. Shown only on
+  a machine this home is an Owner of: the daemon tells nobody else, and
+  a session shared with you shows none. One click opens the port in the
+  person's default browser: on this machine's own pane at
+  `http://localhost:<port>`, directly; on another machine's, this
+  device's daemon is asked for a forward of it (`Client::forward`, the
+  one it holds if it does) and the browser opens at
+  `http://localhost:<local port>` once it answers. A forward listening
+  here at another port, because this one is taken, shows it,
+  `3000 → 3001 ↗`, and the footer says why in the daemon's words. A
+  refusal ("nothing listens on build:3000", "only an owner of this
+  machine can open its ports", an older daemon's own) is the pane's
+  note for 5 s, as every refusal on a bar is. Nothing is checked first
+  (Q4): the daemon decides. Each chip is a button, `Open port 3000 of
+  build`, and so is each row of the menu; `+2` is `More ports of
+  build`.
 
 From the right: **close**, **zoom** (the corner arrows; drawn only on a
 pane in a tab of more than one pane, or on the zoomed one:
@@ -890,7 +911,8 @@ left of invite, and never drops: see "Chat in the app" below.
 
 **A narrow pane**: pieces drop whole, never wrap, in this order: the
 bell's mark and "cropped" (part 1's), then the folder, the diff, the
-members, the branch, invite, zoom and split; then the title shortens to an
+members, the port chips (all of them, `+N` too), the branch, invite, zoom
+and split; then the title shortens to an
 ellipsis (at least 8 characters), then the note. The icon, the dot, who
 drives and close never drop. `state`'s `panes[].bar.dropped` lists what
 a drawn bar left out, in that order.
@@ -2381,7 +2403,17 @@ Status: **Built** (`crates/app/src/ui/input.rs`,
   apart from the app and never waited for. An opener that can't be
   started is said once in the app's log; nothing is shown. It works in
   every pane, driving or watching, of any machine: opening sends
-  nothing to the terminal. A harness build opens nothing: it counts
+  nothing to the terminal. **A link to the loopback of another machine
+  this home owns** (built, M8f; `model::forwards::loopback`): an `http`
+  or `https` link whose host is `localhost`, `127.0.0.1` or `[::1]`, in
+  a pane of another machine this home is an Owner of, leads to that
+  machine's server, not this device's: it opens through a forward of
+  its port (80 or 443 when it names none), asked of this device's
+  daemon as a port chip does, the link opened once it answers at the
+  forward's port here with everything else kept as written (its user,
+  path, query and fragment); a refusal is the pane's note. Any other
+  link, a link in this machine's own pane, and one in a session shared
+  with you open as written. A harness build opens nothing: it counts
   (`state`'s `links`), and runs only the stand-in its test names
   (`YORI_TEST_LINK_OPENER`).
 - **Alternate scroll** (mode 1007): on the
@@ -3672,7 +3704,8 @@ that pane the focus. A Control-click on macOS is a right click.
   agent's full screen as it does in a shell. Its other buttons and the
   wheel go to the program as before. The selection stays as it was.
 - **Its rows**: on a link, "Copy link" first, with a divider under
-  it, which puts the link's target on the clipboard;
+  it, which puts the link's target on the clipboard, as written (a link
+  to another machine's loopback too);
   "Copy", "Paste"; "Echo" and, only while the voice
   speaks, "Stop echo"; "Split right", "Split down"; "Keep terminal"
   ("Don't keep terminal" on a kept one). Each shows its key
@@ -3720,7 +3753,11 @@ on a keycap, the selected one lime as the sidebar's current row.
   the open tabs, every command that runs alone with its key, the
   themes ("Theme: Yori Light", "Theme: follow the system"), and each
   other machine's SSH address card ("SSH address for build…", saying the
-  address it has; `machine.set-ssh`). Typing
+  address it has; `machine.set-ssh`); and forwards (M8f): "Forward a port
+  of build…" for each other machine this home owns (`forward.open
+  build`: its card's port field) and "Stop forwarding build:3000" for each
+  forward this device's daemon holds (`forward.stop build 3000`), as
+  commands. Typing
   filters by subsequence, spaces and case aside, with a score of our
   own: the start of the name, then the starts of its words and runs of
   letters, then what was picked most recently (this run only), then the
@@ -3856,7 +3893,8 @@ on a keycap, the selected one lime as the sidebar's current row.
   "Keep it on", its close button, Escape or a click outside close it). One
   told of no relay, or not answering, has its switch dimmed; a machine this
   home is only a member of has none ("Only an owner of kai-box turns it on
-  or off."); and the foot. Labels go above their
+  or off."); **Forwards**, on a machine this home owns (below); and the
+  foot. Labels go above their
   values in a card narrower than 440 px inside. Only the cards in view are
   drawn; the wheel scrolls the section under the headings, held within
   what there is, and a card whose question opens is brought into view.
@@ -3896,6 +3934,28 @@ on a keycap, the selected one lime as the sidebar's current row.
     (`set_ssh(None)`, "Cleared"). Only an answer to an address sent from
     the card (Enter or Clear) is said on it; the Jump anywhere card stays
     as it is, its answers its own.
+  - **Forwards** (built, M8f; `ui::machines::forwards`): a section of
+    its own before the foot, on a machine this home is an Owner of. Each
+    forward this device's daemon holds of the machine's ports, as it
+    tells them (`Client::forward_list`, now and at each change, kept by
+    the client crate through a reconnect; the app keeps none of its own,
+    so a forward opened by `yori`, another window or before Reopen Yori is
+    there too): `3000 → localhost:3001 · listening` (or "nothing listens
+    there"), then **Open** (the browser at `http://localhost:3001`) and
+    **Stop** (`Client::stop_forward`; the daemon ends the forward's
+    connections with it). None: "No port of build is forwarded here."
+    **Forward a port…** at the section's right gives a field the
+    keyboard, a port by number, as the name field works: Enter asks this
+    device's daemon (`Client::forward`), "Forwarding…" while it does; a
+    number that isn't a port (1 to 65535) is refused under it before
+    anything is asked, the text kept to fix. The section says what the
+    daemon answered: "Forwarded 3000 to localhost:3001", or its words
+    when it listens at another port, and the field gives the keyboard
+    back; or its refusal in the needs-you colour ("nothing listens on
+    build:3000"), the field keeping the keyboard and the port, to fix or
+    send again, as the name field does. No page opens from it: Open does
+    that. "Stopped forwarding 3000" after Stop. The buttons are `Forward a
+    port of build…`, `Open build:3000` and `Stop forwarding build:3000`.
   - **Removing or leaving**: a machine this home owns, or one that
     refuses this home: **Remove…**. A machine that only shares sessions
     with this home: **Leave…**, and beside it, while it isn't connected,
@@ -4601,6 +4661,15 @@ running"); a socket nothing answers on is replaced.
   with `branch` and `commit`, `head` or `nothing`; null for one git
   couldn't read), and
   `dialog.button` is `Checking…` while the dialog waits for its list.
+  Forwards (M8f): each `panes[].bar.ports[]` (`port`, `local`: where its
+  forward listens here when that differs, else null, `text`: `3000 ↗` or
+  `3000 → 3001 ↗`, `in_menu`: whether it is in `+N`'s menu rather than
+  drawn), `panes[].bar.more_ports` (`+2`, or null), `ports` among
+  `panes[].bar.dropped`; and `forwards`: `told` (whether this device's
+  daemon has told them yet), `list` (each forward it holds: `machine`
+  (its id), `machine_name`, `port`, `local`, `listening`, `text`
+  (`3000 → localhost:3001`)) and `said` (what each card said last of a
+  forward: `machine`, `machine_name`, `text`, `refused`).
   `{"cmd": "state", "styles": true}` adds each pane's drawn rows as runs
   of one style (text, cells, colours, attributes, underline and its
   colour).
@@ -4628,7 +4697,10 @@ running"); a socket nothing answers on is replaced.
   <address> [name]` (Connect a machine); `agent.favourite <catalog
   id | most-used>` (written to `settings.toml` as `agent`,
   applied once it is); `worktrees.open [machine]` and
-  `worktrees.clean-up [path]`. A command that can't run
+  `worktrees.clean-up [path]`; `forward.open <machine> [port]` (with a
+  port, asks this device's daemon for the forward and opens no page; with
+  only the machine, its card's port field) and `forward.stop <machine>
+  <port>`, a refusal said in the footer. A command that can't run
   says why and changes nothing.
 - `{"cmd": "shot", "path": "/abs/file.png", "pane": "p2"}`: the window, or
   one shown pane, drawn offscreen into a wgpu texture with the window's
