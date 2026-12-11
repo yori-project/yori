@@ -13,7 +13,7 @@ fn session(name: &str, tabs: usize) -> SessionView {
         command: "sh".into(),
         title: Some("cargo run".into()),
         size: Size::new(80, 24),
-        state: TerminalState::Exited { code: Some(3) },
+        state: TerminalState::Exited { code: Some(3), ended_by: None },
         driver: None,
         watchers: Vec::new(),
         keep: true,
@@ -81,7 +81,7 @@ fn a_machines_sessions_tabs_and_pins_read_back_as_written() {
     assert_eq!(read[0].structure, sessions[0].structure, "the tabs and splits, ids and all");
     assert!(read[0].shared, "whether it was shared");
     assert_eq!(read[0].source, Source::LaunchCache, "the cache's own, with no role");
-    assert_eq!(read[0].terminals[0].state, TerminalState::Exited { code: Some(3) });
+    assert_eq!(read[0].terminals[0].state, TerminalState::Exited { code: Some(3), ended_by: None });
     assert_eq!(read[0].terminals[0].title.as_deref(), Some("cargo run"));
     assert_eq!(back[0].pins(), Some(pins));
     #[cfg(unix)]

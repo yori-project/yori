@@ -100,13 +100,13 @@ pub(crate) fn listed_again(sessions: &[SessionView]) -> Vec<Session> {
 /// the session list that shows it, as the client crate does.
 pub(super) struct T {
     w: Workspace,
-    refuse: Option<String>,
+    pub(super) refuse: Option<String>,
     /// Each terminal the model ends and removes goes from the listing at
     /// once, as its daemon does it before the edit that follows: an Owner's
     /// device then has nothing of a shared session's last tab to give it
     /// back. Off, ended terminals stay listed, for the tests that go on
     /// telling of them.
-    ends_terminals: bool,
+    pub(super) ends_terminals: bool,
     /// The looks at what's installed it asked for,
     /// kept apart so the other tests' effects stay exact.
     pub(super) looks: Vec<Effect>,
@@ -143,7 +143,12 @@ impl T {
                     Effect::Arrange { machine, session, op, edit } => self.arrange(machine, session, op, edit),
                     look @ Effect::Look { .. } => self.looks.push(look),
                     Effect::LookingAt { pane, looking } => self.looking.push((pane, looking)),
-                    Effect::EndAndRemove { ref machine, ref terminal } if self.ends_terminals => {
+                    Effect::EndChecked { ending, ref machine, ref terminal, .. } if self.ends_terminals => {
+                        self.exited(&machine.clone(), &terminal.clone());
+                        self.w.on_end_checked(ending, super::EndOutcome::Ended);
+                        rest.push(e);
+                    }
+                    Effect::Remove { ref machine, ref terminal } if self.ends_terminals => {
                         self.ended(&machine.clone(), &terminal.clone());
                         rest.push(e);
                     }
@@ -153,7 +158,17 @@ impl T {
         }
     }
 
-    /// The daemon's side of ending and removing `terminal`, before it
+    /// The daemon's side of ending `terminal`: listed exited (with
+    /// [`T::ends_terminals`]).
+    fn exited(&mut self, machine: &MachineId, terminal: &TerminalId) {
+        let mut sessions = listed_again(self.w.sessions_of(machine));
+        for t in sessions.iter_mut().flat_map(|s| s.terminals.iter_mut()).filter(|t| &t.id == terminal) {
+            t.state = TerminalState::Exited { code: None, ended_by: None };
+        }
+        self.w.on_machine_sessions(machine, sessions);
+    }
+
+    /// The daemon's side of removing `terminal`, before it
     /// takes the next request: no longer listed (with
     /// [`T::ends_terminals`]).
     fn ended(&mut self, machine: &MachineId, terminal: &TerminalId) {
@@ -497,12 +512,33 @@ fn watched_by_someone_else(w: &mut T, terminal: &TerminalId) {
         fingerprint: None,
         role: yori_client::Role::Editor,
         is_you: false,
+        counted_as: None,
+        this_connection: false,
     });
     w.w.on_sessions(sessions);
 }
 
-fn ended(machine: MachineId, terminal: &TerminalId) -> Effect {
-    Effect::EndAndRemove { machine, terminal: terminal.clone() }
+/// The daemon ends what was asked to end, and the app hears so; the
+/// effects before it are dropped.
+pub(super) fn end_answered(w: &mut T) {
+    for (ending, ..) in super::end_question::tests::ends(&w.take_effects()) {
+        w.on_end_checked(ending, super::EndOutcome::Ended);
+    }
+    w.take_effects();
+}
+
+/// What `effects` end, detach, remove and leave, in order, in short.
+fn closes(effects: &[Effect]) -> Vec<String> {
+    effects
+        .iter()
+        .filter_map(|e| match e {
+            Effect::EndChecked { terminal, others, .. } => Some(format!("end {terminal} naming {}", others.len())),
+            Effect::Detach { pane } => Some(format!("detach {pane}")),
+            Effect::Remove { terminal, .. } => Some(format!("remove {terminal}")),
+            Effect::Leave { session, .. } => Some(format!("leave {}", session.as_str())),
+            _ => None,
+        })
+        .collect()
 }
 
 #[test]
@@ -514,7 +550,11 @@ fn closing_the_last_pane_on_a_terminal_ends_it_and_removes_it() {
     let b = started(&mut w);
     let (ta, tb) = (w.panes[&a].terminal.clone().unwrap(), w.panes[&b].terminal.clone().unwrap());
     w.run(Command::ClosePane, &[]).unwrap();
-    assert_eq!(w.take_effects(), vec![ended(local(), &tb), Effect::Detach { pane: b }]);
+    // Ended first, then closed, then removed once its close is done.
+    assert_eq!(
+        closes(&w.take_effects()),
+        [format!("end {tb} naming 0"), format!("detach {b}"), format!("remove {tb}")]
+    );
     assert_eq!(w.panes.len(), 1);
     // The session's structure has it closed.
     let session = SessionId::new(format!("term{}", a.0));
@@ -524,8 +564,8 @@ fn closing_the_last_pane_on_a_terminal_ends_it_and_removes_it() {
     // the app leaves the session.
     w.run(Command::ClosePane, &[]).unwrap();
     assert_eq!(
-        w.take_effects(),
-        vec![ended(local(), &ta), Effect::Detach { pane: a }, Effect::Leave { machine: local(), session }]
+        closes(&w.take_effects()),
+        [format!("end {ta} naming 0"), format!("detach {a}"), format!("leave {session}"), format!("remove {ta}")]
     );
     assert!(w.layout.tabs().is_empty());
 }
@@ -541,24 +581,26 @@ fn a_tabs_x_closes_each_of_its_panes_as_close_pane_does() {
     let tab = w.layout.tab_of(a).unwrap().id;
     w.take_effects();
     w.close_tab(tab).unwrap();
-    let effects = w.take_effects();
-    assert!(effects.contains(&ended(local(), &ta)) && effects.contains(&ended(local(), &tb)), "{effects:?}");
+    let said = closes(&w.take_effects());
+    for t in [&ta, &tb] {
+        assert!(said.contains(&format!("end {t} naming 0")) && said.contains(&format!("remove {t}")), "{said:?}");
+    }
     assert!(w.layout.tabs().is_empty());
     assert!(w.close_tab(tab).is_err(), "it has closed");
 }
 
 #[test]
-fn closing_a_pane_leaves_a_terminal_running_that_someone_else_is_on() {
+fn closing_a_pane_someone_else_is_on_asks_first_and_ends_nothing_meanwhile() {
     let mut w = connected(None, vec![]);
     let a = started(&mut w);
     let terminal = w.panes[&a].terminal.clone().unwrap();
     watched_by_someone_else(&mut w, &terminal);
     w.take_effects();
     w.run(Command::ClosePane, &[]).unwrap();
-    let effects = w.take_effects();
-    assert!(effects.contains(&Effect::Detach { pane: a }), "{effects:?}");
-    assert!(!effects.iter().any(|e| matches!(e, Effect::EndAndRemove { .. } | Effect::End { .. })), "{effects:?}");
-    // The pane's own attachment saying so is enough too.
+    assert!(w.take_effects().is_empty());
+    assert_eq!(w.win().prompt.as_ref().map(|p| p.text.as_str()), Some("kai is watching: end it for everyone?"));
+    // Who is on it is the listing's: the pane's own attachment saying so
+    // isn't asked about, and the daemon's check covers it.
     let mut w = connected(None, vec![]);
     let a = started(&mut w);
     let mut kai = w.local_sessions()[0].terminals[0].watchers.clone();
@@ -568,11 +610,14 @@ fn closing_a_pane_leaves_a_terminal_running_that_someone_else_is_on() {
         fingerprint: None,
         role: yori_client::Role::Viewer,
         is_you: false,
+        counted_as: None,
+        this_connection: false,
     });
     w.on_pane_event(a, Event::Watchers(kai));
     w.take_effects();
     w.run(Command::ClosePane, &[]).unwrap();
-    assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::EndAndRemove { .. })));
+    assert_eq!(w.win().prompt, None);
+    assert_eq!(closes(&w.take_effects()), [format!("end {} naming 0", w.panes[&a].terminal.clone().unwrap())]);
 }
 
 #[test]
@@ -583,7 +628,7 @@ fn closing_a_pane_leaves_running_a_terminal_whose_holder_isnt_answering() {
     w.on_sessions(vec![terminal(&id, TerminalState::Unreachable)]);
     w.take_effects();
     w.run(Command::ClosePane, &[]).unwrap();
-    assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::EndAndRemove { .. })));
+    assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::EndChecked { .. })));
 }
 
 #[test]
@@ -607,17 +652,18 @@ fn a_session_is_left_only_once_no_pane_shows_it() {
     w.take_effects();
     w.close_pane(opened[0]).unwrap();
     assert_eq!(
-        w.take_effects(),
-        vec![ended(local(), &shown[0]), Effect::Detach { pane: opened[0] }],
+        closes(&w.take_effects()),
+        [format!("end {} naming 0", shown[0]), format!("detach {}", opened[0]), format!("remove {}", shown[0])],
         "another pane still shows the session"
     );
     w.close_pane(opened[1]).unwrap();
-    let left = vec![
-        ended(local(), &shown[1]),
-        Effect::Detach { pane: opened[1] },
-        Effect::Leave { machine: local(), session: SessionId::new("api") },
+    let left = [
+        format!("end {} naming 0", shown[1]),
+        format!("detach {}", opened[1]),
+        "leave api".to_string(),
+        format!("remove {}", shown[1]),
     ];
-    assert_eq!(w.take_effects(), left);
+    assert_eq!(closes(&w.take_effects()), left);
 }
 
 #[test]
@@ -672,7 +718,11 @@ fn ending_a_terminal_asks_first() {
     assert!(w.take_effects().is_empty());
     w.run(Command::EndTerminal, &[]).unwrap();
     w.answer(true);
-    assert_eq!(w.take_effects(), vec![Effect::End { machine: local(), terminal: TerminalId::new(&id) }]);
+    let effects = w.take_effects();
+    assert!(
+        matches!(effects.as_slice(), [Effect::EndChecked { terminal, others, .. }] if terminal.as_str() == id && others.is_empty()),
+        "{effects:?}"
+    );
     assert!(w.panes.contains_key(&a));
 }
 
@@ -797,6 +847,8 @@ fn a_paste_stops_when_control_changes_hands() {
         fingerprint: None,
         role: yori_client::Role::Editor,
         is_you: false,
+        counted_as: None,
+        this_connection: false,
     };
     w.on_pane_event(a, Event::Driver(Some(kai)));
     assert!(!w.paste_to(a, bracketed(10)));
@@ -929,7 +981,7 @@ fn the_tabs_come_back_from_the_structures_with_this_devices_focus_and_ended_term
     let (tb, tc) = (format!("term{}", b.0), format!("term{}", c.0));
     sessions[0].terminals.retain(|t| t.id.as_str() != tb);
     sessions[0].terminals.iter_mut().filter(|t| t.id.as_str() == tc).for_each(|t| {
-        t.state = TerminalState::Exited { code: Some(1) };
+        t.state = TerminalState::Exited { code: Some(1), ended_by: None };
     });
     let mut again = connected(Some(saved.clone()), sessions);
     let effects = again.take_effects();
@@ -1056,7 +1108,7 @@ fn credit_is_granted_for_exactly_the_bytes_fed_and_only_once_fed() {
     assert_eq!(w.panes[&a].screen.rows()[0], "hello world");
     // A pane that's gone feeds nothing and grants nothing.
     w.run(Command::ClosePane, &[]).unwrap();
-    w.take_effects();
+    end_answered(&mut w);
     w.on_pane_event(a, Event::Output(Bytes::from_static(b"late")));
     assert!(w.take_effects().is_empty());
 }
@@ -1319,7 +1371,7 @@ fn jump_anywhere_lists_sessions_their_terminals_tabs_commands_and_themes() {
     second.id = TerminalId::new("pair-2");
     second.name = "pair 2".into();
     two.terminals.push(second);
-    let mut w = connected(None, vec![two, terminal("solo", TerminalState::Exited { code: Some(1) })]);
+    let mut w = connected(None, vec![two, terminal("solo", TerminalState::Exited { code: Some(1), ended_by: None })]);
     started(&mut w);
     w.run(Command::Jump, &[]).unwrap();
     let items = w.jump_items();
@@ -1879,7 +1931,7 @@ fn a_viewer_sees_a_session_with_no_structure_side_by_side_here_only_and_changes_
     w.run(Command::ClosePane, &[]).unwrap();
     assert!(w.groups().iter().all(|g| g.label != "pair · kai-box"));
     // A Viewer's close never ends a terminal.
-    assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Arrange { .. } | Effect::EndAndRemove { .. })));
+    assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Arrange { .. } | Effect::EndChecked { .. })));
 }
 
 #[test]
@@ -2747,10 +2799,9 @@ fn a_machine_forgotten_elsewhere_keeps_its_tabs_detached_saying_so_until_closed_
     assert!(!w.panes.contains_key(&pane));
     let effects = w.take_effects();
     assert!(
-        !effects.iter().any(|e| matches!(
-            e,
-            Effect::Arrange { .. } | Effect::End { .. } | Effect::EndAndRemove { .. } | Effect::Remove { .. }
-        )),
+        !effects
+            .iter()
+            .any(|e| matches!(e, Effect::Arrange { .. } | Effect::EndChecked { .. } | Effect::Remove { .. })),
         "{effects:?}"
     );
     assert!(!w.groups().iter().any(|g| g.label == "far · build"));

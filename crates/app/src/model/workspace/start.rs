@@ -56,6 +56,8 @@ impl Workspace {
             cache_forgets: BTreeSet::new(),
             forgotten: BTreeMap::new(),
             strip: tabs::Strip::default(),
+            held_listings: Default::default(),
+            ended_news: Default::default(),
             home,
             problems: Vec::new(),
             local_echo: LocalEcho::Remote,
@@ -225,6 +227,6 @@ impl Workspace {
     pub(super) fn listed_terminal(&self, machine: &MachineId, id: &TerminalId) -> Option<(SessionId, TerminalState)> {
         self.sessions_of(machine)
             .iter()
-            .find_map(|s| s.terminals.iter().find(|t| &t.id == id).map(|t| (s.id.clone(), t.state)))
+            .find_map(|s| s.terminals.iter().find(|t| &t.id == id).map(|t| (s.id.clone(), t.state.clone())))
     }
 }

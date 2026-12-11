@@ -14,6 +14,7 @@
 mod access;
 mod across_machines;
 mod bell;
+mod closing_watched;
 mod control;
 mod files;
 mod history;
@@ -33,6 +34,11 @@ pub(super) use across_machines::{
     TABS_FROM_EVERY_MACHINE_IN_ONE_STRIP,
 };
 pub(super) use bell::THE_BELL_SOUNDS_ONCE_UNTIL_SEEN_AND_MARKS_ITS_TAB;
+pub(super) use closing_watched::{
+    A_WATCHER_THE_APP_HADNT_HEARD_OF_IS_NAMED_BY_THE_REFUSAL,
+    AN_EDITORS_OWN_TERMINAL_AND_YOUR_OTHER_DEVICE_ARE_ASKED_ABOUT,
+    CLOSING_A_WATCHED_PANE_ASKS_AND_ENDS_IT_FOR_EVERYONE,
+};
 pub(super) use control::{
     AN_OWNER_TAKES, ASK_HAND_OVER_HAND_BACK, NOT_NOW_CANCEL_UNANSWERED,
     THE_OWNERS_APP_STARTED_AGAIN_TYPES_INTO_WHAT_IT_DROVE, WHO_MOVED_CONTROL_AS_THE_DAEMON_TELLS_IT, kai_edits_api,

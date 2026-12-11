@@ -85,7 +85,7 @@ impl App {
             }
             self.redraw();
             match press.chord_key() {
-                Some("enter") => self.workspace.answer(true),
+                Some("enter") => self.workspace.answer_enter(),
                 Some("escape") => self.workspace.answer(false),
                 _ => {}
             }

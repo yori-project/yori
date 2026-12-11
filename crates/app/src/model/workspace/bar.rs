@@ -217,6 +217,8 @@ mod tests {
             fingerprint: yori_client::Fingerprint::parse(&format!("{key:016x}")),
             role: yori_client::Role::Editor,
             is_you: you,
+            counted_as: None,
+            this_connection: false,
         }
     }
 

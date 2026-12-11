@@ -16,7 +16,7 @@ fn histories(effects: Vec<Effect>) -> Vec<HistoryEffect> {
 }
 
 fn entry(n: u64) -> HistoryEntry {
-    let who = yori_client::Person { name: "kai".into(), fingerprint: None, is_you: false };
+    let who = yori_client::Person { name: "kai".into(), fingerprint: None, is_you: false, is_this_device: false };
     HistoryEntry {
         number: n,
         at: 1_794_373_327_000 + n * 1000,

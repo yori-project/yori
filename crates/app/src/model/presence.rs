@@ -315,6 +315,8 @@ mod tests {
             fingerprint: key.map(fp),
             role: if you { Role::Owner } else { Role::Editor },
             is_you: you,
+            counted_as: None,
+            this_connection: false,
         }
     }
 

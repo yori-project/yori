@@ -299,7 +299,7 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
     lifted_tab_out(&mut s, w, look, fonts);
     // A question asked from the sidebar, over the panes.
     if let Some(prompt) = w.win().prompt.as_ref().filter(|p| p.pane.is_none()) {
-        prompt_card(&mut s, look, fonts, g.pane_area, &prompt.text, &prompt.confirm);
+        prompt_card(&mut s, look, fonts, g.pane_area, prompt);
     }
     // The new-tab menu under the strip's `+`.
     if let Some(menu) = &w.win().new_tab_menu {

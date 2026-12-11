@@ -115,6 +115,6 @@ pub(super) fn pane_card(
     }
 
     if let Some(prompt) = w.win().prompt.as_ref().filter(|p| p.pane == Some(pane.id)) {
-        prompt_card(s, look, fonts, inner, &prompt.text, &prompt.confirm);
+        prompt_card(s, look, fonts, inner, prompt);
     }
 }

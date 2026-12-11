@@ -2,7 +2,7 @@
 //! again, new panes attached and gone ones detached, focus and order kept this
 //! device's own.
 
-use super::super::super::layout::{Axis, Node, PaneId, TabId};
+use super::super::super::layout::{Axis, Node, PaneId, TabId, WindowId};
 use super::super::super::machines::{MachineId, Place};
 use super::super::super::pane::Status;
 use super::super::super::structure::{SNode, STab};
@@ -125,7 +125,9 @@ impl Workspace {
 
         // Panes no structure has any more: detached, and a session no
         // pane shows is left.
-        let gone: Vec<PaneId> = self.panes.keys().copied().filter(|p| !seen.contains(p)).collect();
+        // A pane hidden while its terminal's end is answered stays, attached.
+        let gone: Vec<PaneId> =
+            self.panes.keys().copied().filter(|p| !seen.contains(p) && !self.strip.endings.hides(*p)).collect();
         let mut left: BTreeSet<Place> = BTreeSet::new();
         for id in gone {
             if let Some(p) = self.panes.remove(&id) {
@@ -142,18 +144,9 @@ impl Workspace {
         if !self.bell_asks.is_empty() {
             self.settle_bell_asks(None);
         }
-        for place in left {
-            let shows = self
-                .strip
-                .pane_keys
-                .iter()
-                .any(|(id, (p, _))| *p == place && self.panes.get(id).is_some_and(|p| p.attach_sent));
-            let answers = self.machines.get(&place.machine).is_some_and(|m| m.listed && m.reach.answers());
-            if !shows && answers && !is_provisional(&place) {
-                self.effects.push(Effect::Leave { machine: place.machine.clone(), session: place.session.clone() });
-            }
-        }
-        let present: BTreeSet<TabId> = tabs.iter().map(|t| t.id).collect();
+        self.leave_unshown(left);
+        let hidden = self.hidden_tab_windows();
+        let present: BTreeSet<TabId> = tabs.iter().map(|t| t.id).chain(hidden.iter().map(|(t, _)| *t)).collect();
         self.strip.tab_keys.retain(|id, _| present.contains(id));
         let keys = &self.strip.tab_keys;
         self.strip.tab_ids.retain(|_, id| keys.contains_key(id));
@@ -165,6 +158,7 @@ impl Workspace {
         }
         let places: HashMap<TabId, Place> = self.strip.tab_keys.iter().map(|(t, (p, _))| (*t, p.clone())).collect();
         self.layout.replace(tabs, active, |a, b| places.get(&a).is_some_and(|p| places.get(&b) == Some(p)));
+        self.keep_hidden_tabs(hidden);
         let waiting = std::mem::take(&mut self.strip.window_selected);
         for (window, place, tab) in waiting {
             match self.strip.tab_ids.get(&(place.clone(), tab)) {
@@ -178,6 +172,7 @@ impl Workspace {
         self.settle_terminal_windows();
         self.relayout();
         self.refresh_jump();
+        self.refresh_end_questions(None);
         // Machines with tabs are kept connected, cached ones too, even past
         // the 32 clients.
         let tabbed: BTreeSet<MachineId> = self.strip.tab_keys.values().map(|(p, _)| p.machine.clone()).collect();
@@ -186,6 +181,41 @@ impl Workspace {
             self.keep_machines();
         }
         self.drop_forgotten();
+    }
+
+    /// Leave each session of `left` (whose panes went) that no pane here
+    /// shows now, once its machine answers; not one with a pane hidden
+    /// while its terminal's end is answered.
+    fn leave_unshown(&mut self, left: BTreeSet<Place>) {
+        for place in left {
+            let shows = self
+                .strip
+                .pane_keys
+                .iter()
+                .any(|(id, (p, _))| *p == place && self.panes.get(id).is_some_and(|p| p.attach_sent));
+            let answers = self.machines.get(&place.machine).is_some_and(|m| m.listed && m.reach.answers());
+            let hidden = self.hides_in(&place.machine, &place.session);
+            if !shows && !hidden && answers && !is_provisional(&place) {
+                self.effects.push(Effect::Leave { machine: place.machine.clone(), session: place.session.clone() });
+            }
+        }
+    }
+
+    /// The tabs of panes hidden while their terminals' ends are answered,
+    /// each with its window (see [`super::super::ending::Endings::hidden_tabs`]).
+    fn hidden_tab_windows(&self) -> Vec<(TabId, WindowId)> {
+        let tabs = self.strip.endings.hidden_tabs();
+        tabs.into_iter().filter_map(|t| Some((t, self.layout.window_of(t)?))).collect()
+    }
+
+    /// Each of `hidden` none of whose panes is drawn stays in its window,
+    /// keeping the window open, so a refusal brings it back there.
+    fn keep_hidden_tabs(&mut self, hidden: Vec<(TabId, WindowId)>) {
+        for (tab, window) in hidden {
+            if self.layout.tab(tab).is_none() {
+                self.layout.place(tab, window);
+            }
+        }
     }
 
     /// The app's id for `place`'s tab `tab`, made the first time.
@@ -269,11 +299,10 @@ impl Workspace {
     pub(in super::super) fn attach_if_ready(&mut self, pane: PaneId, place: &Place) {
         let Some(m) = self.machines.get(&place.machine) else { return };
         let note = self.waiting_note(&place.machine);
-        let listed = self
-            .panes
-            .get(&pane)
-            .and_then(|p| p.terminal.as_ref())
-            .and_then(|t| m.sessions.iter().flat_map(|s| &s.terminals).find(|x| &x.id == t).map(|x| x.state));
+        let listed =
+            self.panes.get(&pane).and_then(|p| p.terminal.as_ref()).and_then(|t| {
+                m.sessions.iter().flat_map(|s| &s.terminals).find(|x| &x.id == t).map(|x| x.state.clone())
+            });
         let attached_here = self.panes.values().filter(|p| p.attach_sent).count();
         let attached_there = self
             .strip

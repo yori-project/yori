@@ -122,6 +122,7 @@ impl Workspace {
         }
         let verb = if create { format!("Create {branch} and switch to it?") } else { format!("Switch to {branch}?") };
         self.win_mut().prompt = Some(Prompt {
+            dimmed: None,
             text: format!("{verb} {}", said.join(" ")),
             confirm: "Switch branch".into(),
             action: Asked::Switch(switch),

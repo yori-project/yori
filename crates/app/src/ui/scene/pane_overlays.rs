@@ -8,7 +8,7 @@ use super::{Look, Scene, baseline, over};
 use crate::model::layout::Rect;
 use crate::model::pane::Pane;
 use crate::model::theme::Rgba;
-use crate::model::workspace::Workspace;
+use crate::model::workspace::{Prompt, Workspace};
 use crate::ui::text::{Face, Fonts};
 
 /// A note at the bottom of a pane's terminal: the card's
@@ -215,7 +215,10 @@ fn over_colour(top: Rgba, below: Rgba) -> Rgba {
     over(top, below)
 }
 
-pub(super) fn prompt_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: Rect, text: &str, confirm: &str) {
+/// The open question over `inner`: its line, then its confirm and Cancel;
+/// a dimmed confirm is drawn muted, why beside it.
+pub(super) fn prompt_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: Rect, prompt: &Prompt) {
+    let (text, confirm) = (prompt.text.as_str(), prompt.confirm.as_str());
     let ui = &look.theme.ui;
     let base = look.ui_size;
     let width = (inner.w - 16.0).clamp(0.0, 460.0);
@@ -233,9 +236,8 @@ pub(super) fn prompt_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: 
     });
     let small = base * 12.0 / 13.0;
     let mut x = card.right() - 12.0;
-    for (label, target, colour) in
-        [(confirm, Target::PromptYes, ui.needs_you_text), ("Cancel", Target::PromptNo, ui.muted)]
-    {
+    let yes = if prompt.dimmed.is_some() { ui.muted } else { ui.needs_you_text };
+    for (label, target, colour) in [(confirm, Target::PromptYes, yes), ("Cancel", Target::PromptNo, ui.muted)] {
         let tw = fonts.measure(Face::UiMedium, small, label);
         let b = Rect::new(x - tw - 20.0, card.bottom() - 10.0 - 26.0, tw + 20.0, 26.0);
         let hovered = look.hover.as_ref() == Some(&target);
@@ -252,5 +254,17 @@ pub(super) fn prompt_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: 
         let name = label.to_string();
         s.hit_area(b, target, name);
         x = b.x - 8.0;
+    }
+    if let Some(why) = &prompt.dimmed {
+        let fitted = fonts.fit(Face::Ui, small, why, (x - card.x - 12.0).max(0.0));
+        s.items.push(Item::Text {
+            x: card.x + 12.0,
+            baseline: baseline(fonts, Face::Ui, small, card.bottom() - 10.0 - 26.0, 26.0),
+            face: Face::Ui,
+            size: small,
+            spacing: 0.0,
+            colour: ui.muted,
+            text: fitted,
+        });
     }
 }

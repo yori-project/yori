@@ -45,7 +45,7 @@ async fn heard(steps: Vec<Vec<proto::ServerMsg>>) -> Heard {
 #[test]
 fn a_pane_without_an_address_names_its_terminal_this_terminal() {
     let mut pane = Pane::new(PaneId(1), Size::new(80, 24));
-    let kai = Person { name: "kai".into(), fingerprint: None, is_you: false };
+    let kai = Person { name: "kai".into(), fingerprint: None, is_you: false, is_this_device: false };
     pane.apply(Event::ControlMoved(ControlMove { from: Some(kai), to: None, how: ControlHow::Released }));
     assert_eq!(pane.announced.map(|a| a.text).as_deref(), Some("nobody drives this terminal now"));
 }

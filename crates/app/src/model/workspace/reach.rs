@@ -87,6 +87,8 @@ impl Workspace {
                 }
             }
         }
+        // A question about ending there is dimmed while it doesn't answer.
+        self.refresh_end_questions(None);
         true
     }
 

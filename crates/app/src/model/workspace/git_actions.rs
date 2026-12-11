@@ -261,6 +261,7 @@ impl Workspace {
     /// Ask before a stash is dropped: it can't be got back here.
     fn ask_drop(&mut self, pane: PaneId, n: u32) -> Result<(), String> {
         self.win_mut().prompt = Some(Prompt {
+            dimmed: None,
             text: format!("Drop {}? It can't be got back here.", stash_name(n)),
             confirm: "Drop stash".into(),
             action: Asked::Git(pane, Action::Stash(Stash::Drop(n))),

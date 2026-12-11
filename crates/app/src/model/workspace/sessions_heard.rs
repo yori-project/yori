@@ -3,6 +3,7 @@
 
 use super::super::machines::{MachineId, SessionView};
 use super::super::pane::Status;
+use super::ended_footer::EndedLines;
 use super::{Daemon, Workspace};
 use yori_client::{Session, TerminalId, TerminalState};
 
@@ -54,6 +55,7 @@ impl Workspace {
     /// Machine `machine` listed its sessions again: each pane's name,
     /// command, title and folder are the daemon's.
     pub fn on_machine_sessions(&mut self, machine: &MachineId, sessions: Vec<Session>) {
+        let Some((sessions, ended)) = self.before_listing(machine, sessions) else { return };
         let Some(m) = self.machines.get_mut(machine) else { return };
         m.sessions = sessions.into_iter().map(SessionView::from).collect();
         m.listed = true;
@@ -106,9 +108,32 @@ impl Workspace {
         self.restore_if_ready();
         self.rebuild();
         self.send_ops();
+        self.after_listing(machine, ended);
         self.read_waiting_viewers(machine);
         // Its folders shown: its home is listed now it answers.
         self.sync_tree(machine);
+    }
+
+    /// `machine`'s list `sessions`, to take in now, with what it tells
+    /// before it is: the terminals this app removed that it lists no more,
+    /// and what the footer says of the panes that go with it. `None` when
+    /// it isn't taken in now: held aside for a test, or of a machine not
+    /// known.
+    fn before_listing(&mut self, machine: &MachineId, sessions: Vec<Session>) -> Option<(Vec<Session>, EndedLines)> {
+        let sessions = self.held_listings.hold_back(machine, sessions)?;
+        self.machines.get(machine)?;
+        let listed: Vec<&TerminalId> = sessions.iter().flat_map(|s| &s.terminals).map(|t| &t.id).collect();
+        self.strip.endings.listed(machine, &listed);
+        let ended = self.ended_lines(machine, &sessions);
+        Some((sessions, ended))
+    }
+
+    /// Once `machine`'s list is taken in: an open question about ending
+    /// follows who is on it now, and watchers are told who ended a
+    /// terminal whose pane went with it (`ended`).
+    fn after_listing(&mut self, machine: &MachineId, ended: EndedLines) {
+        self.refresh_end_questions(Some(machine));
+        self.say_ended(ended);
     }
 
     /// The sessions of `machine`, as last listed (as it was forgotten,

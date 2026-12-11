@@ -42,7 +42,9 @@ mod chat;
 mod connect;
 mod daemon_told;
 mod diff_syntax;
+mod ending;
 mod history;
+mod listing_news;
 mod machines;
 mod notice;
 #[cfg(test)]

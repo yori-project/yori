@@ -6,11 +6,16 @@ use std::time::{Duration, Instant};
 use yori_client::{Agent, AgentNeeds, Fingerprint, Member, MemberId, Person, Role, Session, SessionId, Size, Terminal};
 
 pub(in crate::model::workspace) fn you() -> Person {
-    Person { name: "me".into(), fingerprint: None, is_you: true }
+    Person { name: "me".into(), fingerprint: None, is_you: true, is_this_device: false }
 }
 
 pub(in crate::model::workspace) fn kai() -> Person {
-    Person { name: "kai".into(), fingerprint: Fingerprint::parse("c000c000c000c001"), is_you: false }
+    Person {
+        name: "kai".into(),
+        fingerprint: Fingerprint::parse("c000c000c000c001"),
+        is_you: false,
+        is_this_device: false,
+    }
 }
 
 fn member(person: &Person) -> Member {
@@ -20,6 +25,8 @@ fn member(person: &Person) -> Member {
         fingerprint: person.fingerprint,
         role: Role::Editor,
         is_you: person.is_you,
+        counted_as: None,
+        this_connection: false,
     }
 }
 
@@ -76,7 +83,7 @@ impl Bot {
             command: "bot".into(),
             title: None,
             size: Size::new(80, 24),
-            state: self.running,
+            state: self.running.clone(),
             watchers: self.driver.iter().map(member).collect(),
             driver: self.driver.as_ref().map(member),
             keep: false,
@@ -87,7 +94,7 @@ impl Bot {
             conversation: None,
         };
         let mut terminals = vec![bot.clone()];
-        if let Some(lead) = self.lead.filter(|_| self.helper) {
+        if let Some(lead) = self.lead.clone().filter(|_| self.helper) {
             // Its parent: a shell of the same starter's, no agent.
             terminals.push(Terminal {
                 id: TerminalId::new("lead"),
@@ -387,7 +394,7 @@ fn a_helpers_finished_stays_quiet_only_while_its_parent_runs() {
     bot.lead = Some(TerminalState::Unreachable);
     assert_eq!(finishes(&mut w, &mut bot), [], "its parent still runs, unreachable");
     // Its parent ended, and it was started to outlive it: notifies.
-    bot.lead = Some(TerminalState::Exited { code: Some(0) });
+    bot.lead = Some(TerminalState::Exited { code: Some(0), ended_by: None });
     let ops = finishes(&mut w, &mut bot);
     assert_eq!(shows(&ops), [(Kind::Finished, "api/1 finished".into(), "Refactor auth\non box".into(), None)]);
     // Its parent lost, or removed: nothing waits on it either.
@@ -407,8 +414,8 @@ fn a_helpers_finished_stays_quiet_only_while_its_parent_runs() {
     lists(&mut w, &bot);
     bot.state = AgentState::Blocked;
     assert_eq!(shows(&lists(&mut w, &bot)).len(), 1);
-    bot.lead = Some(TerminalState::Exited { code: Some(0) });
-    bot.running = TerminalState::Exited { code: None };
+    bot.lead = Some(TerminalState::Exited { code: Some(0), ended_by: None });
+    bot.running = TerminalState::Exited { code: None, ended_by: None };
     let ops = lists(&mut w, &bot);
     assert_eq!((shows(&ops).len(), withdrawn(&ops)), (0, 1), "{ops:?}");
 }
@@ -463,7 +470,7 @@ fn a_terminal_ended_removed_or_unreachable_withdraws_it_and_coming_back_says_not
     assert_eq!(lists(&mut w, &bot), []);
     assert_eq!(w.notifications.showing().count(), 1);
     // Exited: withdrawn.
-    bot.running = TerminalState::Exited { code: Some(0) };
+    bot.running = TerminalState::Exited { code: Some(0), ended_by: None };
     assert_eq!(withdrawn(&lists(&mut w, &bot)), 1);
     bot.running = TerminalState::Running;
     lists(&mut w, &bot);

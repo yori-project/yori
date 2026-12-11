@@ -23,7 +23,7 @@
 //! tabs; a terminal new to a solo session gets a tab of its own at the end
 //! of its group ([`Workspace::settle_homes`]).
 
-mod closing;
+pub(super) mod closing;
 mod edits;
 mod homes;
 mod machine_state;
@@ -52,8 +52,10 @@ pub(super) enum Closing {
     Leave,
     /// Remove it from the list: it has ended, or was lost.
     Remove(TerminalId),
-    /// End its program, then remove it.
+    /// End its program (nobody else is on it), then remove it.
     End(TerminalId),
+    /// Ask first: someone else is on it.
+    Ask(TerminalId),
 }
 
 /// One of this app's edits, drawn until its machine's daemon answers it.
@@ -71,6 +73,9 @@ pub(super) struct Pending {
     /// Its terminal couldn't be started: drawn here only, never sent,
     /// until its pane is closed.
     pub failed: bool,
+    /// The end it waits for: drawn, but neither sent nor kept until that
+    /// end is answered done ([`super::ending`]).
+    pub held_by: Option<u64>,
 }
 
 /// A solo session's tabs and splits as this device keeps them: its own, in
@@ -159,6 +164,8 @@ pub(super) struct Strip {
     /// then): the kept one is written as its tab shown until the person
     /// shows another there.
     pub kept_selected: HashMap<super::super::layout::WindowId, Option<TabId>>,
+    /// The ends sent before their panes' closes, and what waits on them.
+    pub endings: super::ending::Endings,
 }
 
 /// Where [`Workspace::pane_to_tab`] puts a pane's new tab.

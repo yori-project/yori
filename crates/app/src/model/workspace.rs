@@ -18,12 +18,16 @@ mod drive;
 mod dropdown;
 mod echo;
 mod effect;
+mod end_question;
+mod ended_footer;
+mod ending;
 mod files;
 mod footer;
 mod geometry;
 mod git_actions;
 mod git_menu;
 mod guesses;
+mod held_listings;
 mod history;
 mod input;
 mod jump_anywhere;
@@ -76,6 +80,9 @@ pub use bell::{AgentSounds, Sounds};
 pub use dropdown::{Choices, DROPDOWN_ROWS, Dropdown, DropdownRow, SoundChoices, SoundRow};
 pub use echo::{Echo, Echoing, PREVIEW, Say, spoken_text};
 pub use effect::Effect;
+pub use end_question::onlooker::{Onlooker, Who, onlooker_of};
+pub use end_question::{Scope, Watched};
+pub use ending::EndOutcome;
 pub use files::{Read, tree_path};
 pub use geometry::Geometry;
 pub use history::history_colour;
@@ -151,6 +158,10 @@ pub struct Workspace {
     forgotten: BTreeMap<MachineId, super::machines::MachineView>,
     /// The strip's tabs and this app's edits to the structures.
     strip: tabs::Strip,
+    /// Machines whose listings a test holds aside.
+    held_listings: held_listings::HeldListings,
+    /// What machines have said of ended terminals, for watchers' footers.
+    ended_news: ended_footer::EndedNews,
     /// The home folder new sessions start in, and `~` stands for.
     pub home: Option<PathBuf>,
     /// What's wrong in the files the person edits (`settings.toml`,

@@ -6,11 +6,19 @@ use yori_client::{Member, MemberId, Person, SessionId, TerminalId, TerminalState
 
 fn member(id: u64, name: &str, you: bool) -> Member {
     let fingerprint = yori_client::Fingerprint::parse(&format!("{:016x}", 0xb000 + id));
-    Member { id: MemberId::for_tests(id), name: name.into(), fingerprint, role: Role::Editor, is_you: you }
+    Member {
+        id: MemberId::for_tests(id),
+        name: name.into(),
+        fingerprint,
+        role: Role::Editor,
+        is_you: you,
+        counted_as: None,
+        this_connection: false,
+    }
 }
 
 fn person(name: &str, you: bool) -> Person {
-    Person { name: name.into(), fingerprint: None, is_you: you }
+    Person { name: name.into(), fingerprint: None, is_you: you, is_this_device: false }
 }
 
 /// An agent called `t` on machine `m` in `state`, held `secs`, started by you.
@@ -28,7 +36,7 @@ fn agent(m: &str, t: &str, state: State, secs: Option<u64>) -> Listed {
         mark: Mark::generic(),
         state,
         terminal_state: if state == State::Exited {
-            TerminalState::Exited { code: Some(0) }
+            TerminalState::Exited { code: Some(0), ended_by: None }
         } else {
             TerminalState::Running
         },

@@ -114,7 +114,9 @@ impl App {
                 self.redraw_in(window);
                 return;
             }
-            Notice::Ended(result) => self.workspace.on_ended(result),
+            Notice::EndChecked { ending, outcome } => self.workspace.on_end_checked(ending, outcome),
+            Notice::ChecksEnds { machine, checks } => self.workspace.on_checks_ends(&machine, checks),
+            Notice::Removed { machine, removal } => self.workspace.on_removed(&machine, removal),
             Notice::Kept(keep, result) => self.workspace.on_kept(keep, result),
             Notice::NotOpened(why) => self.workspace.say(why),
             Notice::SshSet { machine, ssh, result } => self.workspace.on_ssh_set(&machine, ssh, result),

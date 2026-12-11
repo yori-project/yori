@@ -179,8 +179,28 @@ pub enum Notice {
         /// What.
         event: Event,
     },
-    /// Ending a terminal finished, or why it didn't.
-    Ended(Result<(), String>),
+    /// Whether a machine's daemon says who ends terminals (and checks an
+    /// end): told before its first list, and again when that changes.
+    ChecksEnds {
+        /// The machine.
+        machine: MachineId,
+        /// Whether it does.
+        checks: bool,
+    },
+    /// A terminal taken off a machine's list, told before the list without it.
+    Removed {
+        /// The machine.
+        machine: MachineId,
+        /// Which, and who removed it and had ended it.
+        removal: yori_client::Removal,
+    },
+    /// End `ending` was answered.
+    EndChecked {
+        /// Which end.
+        ending: u64,
+        /// How.
+        outcome: crate::model::workspace::EndOutcome,
+    },
     /// Keeping a terminal (`true`) or no longer keeping it finished, or
     /// why it didn't.
     Kept(bool, Result<(), String>),
@@ -289,7 +309,9 @@ impl Notice {
             Notice::PinsEdited { .. } => "notice: the pins edited",
             Notice::Started { .. } => "notice: a terminal started",
             Notice::AttachFailed { .. } => "notice: an attach failed",
-            Notice::Ended(_) => "notice: a terminal ended",
+            Notice::EndChecked { .. } => "notice: an end was answered",
+            Notice::ChecksEnds { .. } => "notice: whether a machine checks ends",
+            Notice::Removed { .. } => "notice: a terminal was removed",
             Notice::Kept(..) => "notice: a machine kept",
             Notice::Connect(_) => "notice: the add-a-machine card",
             Notice::Share(_) => "notice: sharing",
