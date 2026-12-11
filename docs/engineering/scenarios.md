@@ -858,6 +858,10 @@ milestone M4.
 | S-130 | Find in a terminal: ⌘F on a pane finds in its screen and history, counts and lights every match, steps to each (scrolling back to it), with case and regex; new output is found as it comes; Escape closes and leaves the view where it was; in a full-screen program it finds what is shown | app | M5o |
 | S-131 | An agent started from the new-tab menu is resumed from the session history, in its folder, in its session while that runs and else in a new one; while it runs there is no Resume and a second start of it is refused; one started in a folder that wasn't there is resumed where it actually ran | app | M7d |
 | S-132 | Running tools show their packaged marks in the pane bar, tab strip and sidebar: `node` shows Node, `python3` running a `.py` script shows Python, `python3` running a `.ts` script shows TypeScript, none appears in Your Agents, and returning to the shell restores `>_` | app | M5p |
+| S-161 | A server started in a pane shows its chip within a second; one click opens the page | app | M8f |
+| S-162 | Open by number from the machine's card and Jump anywhere; stop ends its connections | app | M8f |
+| S-163 | ⌘-click on a link to the machine's loopback in its pane opens the machine's page | app | M8f |
+| S-164 | A forward opened in the app still serves its page after Reopen Yori | app | M8f |
 | S-060 | Who is here, and where they look | app, cli | M6 |
 | S-061 | Sharing a server's session from the laptop | app, cli | M6 |
 | S-062 | Ask, hand over, hand back | app | M6 |

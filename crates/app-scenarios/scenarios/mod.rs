@@ -11,6 +11,7 @@ mod chat_writers;
 mod conversation;
 mod diff_syntax;
 mod find;
+mod forwards;
 mod git_actions;
 mod links;
 mod tools;
@@ -61,7 +62,7 @@ fn native_app_and_collaboration() -> Vec<&'static Scenario> {
 }
 
 /// The app's stories of the milestones after M6: git, links, agents, updates,
-/// worktrees, find, conversations, tools and a session's chat.
+/// worktrees, find, conversations, tools, a session's chat and forwards.
 fn later() -> Vec<&'static Scenario> {
     vec![
         &git_actions::PUBLISH_PUSH_PULL_FETCH_AND_SYNC_FROM_THE_CHANGES_VIEW,
@@ -84,5 +85,9 @@ fn later() -> Vec<&'static Scenario> {
         &tools::RUNNING_TOOLS_SHOW_THEIR_PACKAGED_MARKS_IN_PANE_BAR_TABS_AND_SIDEBAR,
         &chat_kept::WHAT_IS_SAID_WHILE_A_CHAT_IS_CLOSED_WAITS_AND_AN_ENDED_SESSIONS_CHAT_GOES_30_DAYS_ON,
         &chat_writers::YORI_CHAT_READS_AND_SENDS_AND_FROM_A_TERMINAL_ONLY_ITS_OWN_USERS,
+        &forwards::A_SERVER_STARTED_IN_A_PANE_SHOWS_ITS_CHIP_AND_ONE_CLICK_OPENS_IT,
+        &forwards::A_PORT_FORWARDED_BY_NUMBER_FROM_THE_CARD_AND_STOPPED,
+        &forwards::A_LINK_TO_THE_MACHINES_LOOPBACK_OPENS_THROUGH_A_FORWARD,
+        &forwards::A_FORWARD_OPENED_IN_THE_APP_OUTLIVES_IT,
     ]
 }
