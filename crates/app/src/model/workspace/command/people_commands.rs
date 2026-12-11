@@ -1,0 +1,21 @@
+//! A session's people: control taken, asked for and handed over, sharing,
+//! its history and its chat.
+
+use super::super::super::commands::Command;
+use super::super::Workspace;
+
+impl Workspace {
+    /// What `command`, about a session's people, does.
+    pub(super) fn people_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+        match command {
+            Command::TakeOrHandBack => self.take_or_hand_back(),
+            Command::Ask => self.ask_to_drive(),
+            Command::HandOver => self.hand_over(args.first().map(String::as_str)),
+            Command::NotNow => self.not_now(args.first().map(String::as_str)),
+            Command::Share => self.share_focused(),
+            Command::SessionHistory => self.history_command(args),
+            Command::Chat | Command::ExpandChat | Command::CollapseChat => self.chat_command(command),
+            _ => unreachable!("only the commands about a session's people reach `people_command`"),
+        }
+    }
+}

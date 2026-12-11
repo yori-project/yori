@@ -1,9 +1,11 @@
 //! Every command the app has, with the one id that Jump anywhere,
 //! `keys.toml` and the automation socket's `do` all use.
 
+mod family;
 mod git;
 mod names;
 
+pub use family::Family;
 pub use git::Git;
 
 /// One command. Its id never changes once shipped: `keys.toml` files name it.
