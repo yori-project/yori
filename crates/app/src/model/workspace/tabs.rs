@@ -39,8 +39,6 @@ use yori_client::{Axis as SAxis, PaneId as SPaneId, TabId as STabId};
 
 /// The most tabs open on this device.
 pub const MAX_TABS: usize = 128;
-/// The most terminals attached from one machine (the protocol's channels).
-pub const MAX_ATTACHED_PER_MACHINE: usize = 256;
 /// The most terminals attached in all.
 pub const MAX_ATTACHED: usize = 512;
 /// The most places the groups' order remembers.

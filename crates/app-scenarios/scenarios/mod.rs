@@ -6,6 +6,7 @@ use yori_scenario::Scenario;
 
 mod agents;
 mod app;
+mod chat_from_the_join;
 mod chat_kept;
 mod chat_writers;
 mod conversation;
@@ -84,5 +85,6 @@ fn later() -> Vec<&'static Scenario> {
         &tools::RUNNING_TOOLS_SHOW_THEIR_PACKAGED_MARKS_IN_PANE_BAR_TABS_AND_SIDEBAR,
         &chat_kept::WHAT_IS_SAID_WHILE_A_CHAT_IS_CLOSED_WAITS_AND_AN_ENDED_SESSIONS_CHAT_GOES_30_DAYS_ON,
         &chat_writers::YORI_CHAT_READS_AND_SENDS_AND_FROM_A_TERMINAL_ONLY_ITS_OWN_USERS,
+        &chat_from_the_join::A_MEMBERS_CHAT_BUTTON_FROM_THE_JOIN_AND_THE_OWNERS_APP_OPENS_THE_CHAT_BY_ITSELF,
     ]
 }

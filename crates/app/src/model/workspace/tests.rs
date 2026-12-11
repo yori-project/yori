@@ -250,6 +250,14 @@ pub(super) fn started(w: &mut T) -> PaneId {
 
 /// As [`started`], every session listed `shared` as its daemon says.
 pub(super) fn started_as(w: &mut T, shared: Option<bool>) -> PaneId {
+    let (pane, attached) = start_answered(w, shared);
+    assert!(matches!(attached.as_slice(), [Effect::Attach { .. }]), "{attached:?}");
+    pane
+}
+
+/// The terminal the model asked for starts, as [`started_as`] says, and
+/// what the model asked for then (an attach, unless it refused one).
+pub(super) fn start_answered(w: &mut T, shared: Option<bool>) -> (PaneId, Vec<Effect>) {
     let effects = w.take_effects();
     let Some(Effect::Start { pane, what, .. }) = effects.iter().find(|e| matches!(e, Effect::Start { .. })) else {
         panic!("no start in {effects:?}")
@@ -270,9 +278,7 @@ pub(super) fn started_as(w: &mut T, shared: Option<bool>) -> PaneId {
     w.w.on_sessions(sessions);
     w.on_started(pane, Ok(Started { session, terminal: TerminalId::new(&id) }));
     w.on_pane_event(pane, Event::Redraw(Bytes::new()));
-    let attached = w.take_effects();
-    assert!(matches!(attached.as_slice(), [Effect::Attach { .. }]), "{attached:?}");
-    pane
+    (pane, w.take_effects())
 }
 
 /// Each start's `keep`, from the effects.

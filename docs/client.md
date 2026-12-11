@@ -664,9 +664,21 @@ them on every device without being opened. Closing a pane or a tab ends
 nothing. A Viewer closing a session's last tab only hides its group from
 this strip; a session with no structure that a Viewer opens shows its terminals side by side, read-only, in their strip only. At most 128 tabs are open on a device: the
 129th is refused, saying so, and tabs past it that other devices opened
-aren't drawn; at most 256 terminals are attached
-from one machine and 512 in all, a pane past that saying "close some
-panes first". The settings tab sits at the strip's end, after every
+aren't drawn. A connection has 256 channels, shared by attached
+terminals, file transfers, commands run there, chat watches, invites
+waited on and pairing: before a terminal starts or a listed one attaches
+the app counts what it holds open on that machine (its attached panes and
+the terminals it asked to start, its chat watches opening or open, the
+Share dialog's invites, and on this machine the nearby watch and a
+pairing under way), and at 256, or at 512 terminals in all, it says
+"close some panes first: at most 256 channels are open to one machine
+(its terminals, chats, invites and pairing), and 512 terminals in all"
+and sends nothing: a new session, tab or split is refused where it was
+asked, a listed terminal's pane says it. A terminal that started always
+attaches. A request that holds a channel only while it runs (a file read
+or saved, a command such as a git read) isn't counted: near 256, as many
+of those as are running at once can meet the machine's own refusal, each
+said where it was asked. The settings tab sits at the strip's end, after every
 group.
 
 **Each tab is its icon**, the selected one too: 12 px,
@@ -1423,11 +1435,32 @@ its person hasn't read are the status's.
   sidebar (the lime pill at the right of its first terminal's row) goes
   to the session with its panel open; so does a chat notification's
   click. A tab with no session
-  (settings, a viewer, the Agents view) has none. A session's chat this
-  home never opened is opened only so; once the app starts, it opens
-  every chat the client crate says this home holds on each machine as
-  it is reached (`Client::chats_held`), panels closed, for their counts
-  and notifications.
+  (settings, a viewer, the Agents view) has none. A chat a person opens
+  so is always watched.
+- **What it watches by itself**, panels closed, for their counts,
+  notifications and standing: on each machine as it is reached, every
+  chat the client crate says this home holds there
+  (`Client::chats_held`), then every session the machine lists to this
+  app with the role Viewer or Editor, or with the role Owner and
+  `shared`, from the listing that first says so, with or without a pane.
+  An owner's client, watching a shared session that has no chat, opens
+  one (only an owner's device may), so a member's chat opens from their
+  join whoever confirmed it (the Share dialog, `yori invite`, another
+  owner's device), and a dropped or restarted chat opens again at once.
+  A member's client watching one with no chat stands "no chat yet" until
+  an owner's does. At most 64 on a machine (`MOST_OWN`), the held chats
+  first, then the listing's order, nothing before the held answer: only
+  watches opening or open count (one whose session left the rule too,
+  while it is watched), each chat once, and a chat a person opened never
+  does. Past 64 a session's chat is watched once a person
+  opens it, or once a slot frees (a watch ends) at the machine's next
+  listing or reach; the app's log says so once per machine
+  ("yori-app: studio has more chats than the app watches by itself (64):
+  the rest are watched once opened"). A watch of its own that ended is
+  opened again when its machine is reached again, within the 64, while
+  its session is listed, or when its session stops and starts meeting the
+  rule (a member invited again),
+  never by a listing that changes nothing.
 - **Its states**, per window and session, in memory only: closed (the
   default), open (360 px beside the panes, 10 px from them) or expanded
   (the panes keep 360 px; the chat's column at most 760 px, centred).
@@ -1441,11 +1474,11 @@ its person hasn't read are the status's.
   group, left of invite, "Chat ⌘⇧C" (its name and tooltip); the
   session's unread count on the lime pill, or a grey mark at none;
   pressed while the session's panel is open in the window. On every pane
-  of the session, each with the same count, where this home is in the
-  session's chat, waits for it or is offered it (the chat's last status:
-  any standing but unopened), or is an owner of the session's machine
-  (its listed role) once the app has reached that machine; else not
-  there. It never drops in a narrow pane, as close doesn't.
+  of the session, each with the same count, where the chat's last status
+  told where this home stands (any standing, "no chat yet" too), or where
+  the session's listing gives this app a role (an owner's every session,
+  a member's from their join) once the app has reached that machine;
+  else not there. It never drops in a narrow pane, as close doesn't.
 - **The chat view**: "Chat · api" and "3 people · end-to-end encrypted";
   the people strip ("you, kai, sam", "5 devices ›", which opens people
   and devices); the entries in the client crate's order
@@ -1480,9 +1513,8 @@ its person hasn't read are the status's.
   puts the card away until the device stops waiting); a stuck chat
   (`WhyWaits::is_stuck`) that has waited an hour, to an owner, "studio
   can't have this chat back now (its disk can't read the chat's files):
-  chat waits. It has waited 3 h. Dropping it starts a new chat the next
-  time an owner opens it; what each home kept stays." with "Drop this
-  chat". Each button asks once ("Accepting…", "Adding…",
+  chat waits. It has waited 3 h. Dropping it starts a new chat at once;
+  what each home kept stays." with "Drop this chat". Each button asks once ("Accepting…", "Adding…",
   "Dropping…") and a refusal is said on the first card.
 - **The banner** above the composer (`warning` at 10%): "studio isn't
   answering: new messages wait until it does." while the machine is
@@ -1524,7 +1556,12 @@ its person hasn't read are the status's.
 - **How it fails**: a machine not reached opens no chat ("that machine
   isn't connected: the chat opens once it is") and the chat opens when it
   is; a watch that ends without saying why, or whose machine is reached
-  again, opens again while the session is listed.
+  again, opens again while the session is listed (the app's own within
+  the 64). An older owner app opens no chat by itself: a member waits at
+  "no chat yet", button and banner, until an owner opens it by hand (the
+  chat button, ⌘⇧C, `yori chat`). An older member app shows no button
+  until ⌘⇧C. Nothing on the wire changed, so either is let in as before
+  once it watches.
 
 `state`'s `chat`: `chats[]` (every chat opened: `machine`, `session`,
 `session_name`, `unread`, `standing`, `watch`: `opening`, `open` or

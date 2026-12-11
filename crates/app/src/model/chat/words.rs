@@ -135,11 +135,7 @@ fn because(why: WhyWaits) -> &'static str {
 pub fn drop_offer(why: WhyWaits, waited: u64) -> Option<String> {
     let stuck = matches!(why, WhyWaits::Unreadable | WhyWaits::RelayKeys);
     (stuck && waited >= DROP_AFTER_MS).then(|| {
-        format!(
-            "It has waited {}. Dropping it starts a new chat the next time an owner opens it; what each home kept \
-             stays.",
-            how_long(waited)
-        )
+        format!("It has waited {}. Dropping it starts a new chat at once; what each home kept stays.", how_long(waited))
     })
 }
 

@@ -8,7 +8,6 @@ use super::super::super::pane::Status;
 use super::super::super::structure::{SNode, STab};
 use super::super::Workspace;
 use super::super::effect::Effect;
-use super::super::tabs::{MAX_ATTACHED, MAX_ATTACHED_PER_MACHINE};
 use super::{MAX_ORDER, MAX_TABS, is_provisional};
 use std::collections::{BTreeSet, HashMap};
 use yori_client::{Axis as SAxis, PaneId as SPaneId, TabId as STabId, TerminalId, TerminalState};
@@ -274,13 +273,7 @@ impl Workspace {
             .get(&pane)
             .and_then(|p| p.terminal.as_ref())
             .and_then(|t| m.sessions.iter().flat_map(|s| &s.terminals).find(|x| &x.id == t).map(|x| x.state));
-        let attached_here = self.panes.values().filter(|p| p.attach_sent).count();
-        let attached_there = self
-            .strip
-            .pane_keys
-            .iter()
-            .filter(|(id, (p, _))| p.machine == place.machine && self.panes.get(id).is_some_and(|p| p.attach_sent))
-            .count();
+        let refused = self.attach_refused(&place.machine);
         let Some(p) = self.panes.get_mut(&pane) else { return };
         if p.attach_sent || p.terminal.is_none() {
             return;
@@ -289,16 +282,12 @@ impl Workspace {
             p.status = Status::Waiting(note);
             return;
         }
-        match listed {
+        match (listed, refused) {
             // Gone from its machine's list (its holder died): the daemon
             // takes the pane out of its tab.
-            None | Some(TerminalState::Lost) => p.status = Status::EndedWhileClosed,
-            Some(_) if attached_there >= MAX_ATTACHED_PER_MACHINE || attached_here >= MAX_ATTACHED => {
-                p.status = Status::Failed(format!(
-                    "close some panes first: at most {MAX_ATTACHED_PER_MACHINE} terminals are attached from one machine, {MAX_ATTACHED} in all"
-                ));
-            }
-            Some(_) => {
+            (None | Some(TerminalState::Lost), _) => p.status = Status::EndedWhileClosed,
+            (Some(_), Some(why)) => p.status = Status::Failed(why),
+            (Some(_), None) => {
                 p.status = Status::Attaching;
                 p.attach_sent = true;
                 let (terminal, session, size) = (p.terminal.clone(), p.session.clone(), p.cells);

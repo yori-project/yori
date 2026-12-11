@@ -58,6 +58,8 @@ impl Workspace {
         m.sessions = sessions.into_iter().map(SessionView::from).collect();
         m.listed = true;
         self.panes_listed(machine);
+        // The chats the app watches by itself there.
+        self.chat_listed(machine);
         self.remember_agents(machine);
         // What this person has seen there, on any of their devices.
         self.seen_listed(machine);
