@@ -111,7 +111,7 @@ impl Workspace {
         self.catalog_reached(machine);
         self.history_reached(machine);
         self.chat_reached(machine);
-        self.share_reached(machine);
+        self.access_reached(machine);
     }
 
     /// Machine `machine`'s pins, as its client says (`None` for a member).

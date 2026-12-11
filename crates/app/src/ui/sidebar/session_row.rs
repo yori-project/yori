@@ -3,10 +3,12 @@
 //! of sessions, apart from the terminals in them.
 
 use super::icons::{avatar, row_icon};
+use super::row_people::{RowLook, RowPeople, push_hits};
 use super::{text, text_size};
 use crate::model::layout::Rect;
 use crate::model::machines::MachineView;
-use crate::model::presence::{self, Avatar};
+use crate::model::person_card::{Place, SidebarRow};
+use crate::model::presence;
 use crate::model::sidebar::{self as rows};
 use crate::model::theme::Rgba;
 use crate::model::workspace::Workspace;
@@ -14,6 +16,7 @@ use crate::ui::row_look;
 use crate::ui::scene::{Look, Scene, Target, baseline};
 use crate::ui::text::{Face, Fonts};
 use std::time::SystemTime;
+use yori_client::PinId;
 
 /// One session's row: dot, name, and the others in it as avatars
 /// in their colours, three then "+N", or its state in words
@@ -27,8 +30,9 @@ pub(super) fn session_row(
     m: &MachineView,
     session: &crate::model::machines::SessionView,
     row: Rect,
-    under_pin: bool,
+    pin: Option<PinId>,
 ) {
+    let under_pin = pin.is_some();
     let base = text_size(look);
     let small = base * 11.0 / 13.0;
     let selected = w
@@ -55,11 +59,8 @@ pub(super) fn session_row(
     let colour = if running { ui.label } else { ui.label.with_alpha(alpha * 0.7) };
     row_icon(s, fonts, look, look_of.agent.as_ref().map(|(_, m)| m), running, row.x + 6.0, b, base, colour);
     let meta = rows::session_meta(m, session);
-    let members: Vec<Avatar> =
-        if meta.is_empty() { presence::others_in(session, &m.id, w.machines.local_id()) } else { Vec::new() };
-    let shown = members.len().min(presence::DRAWN);
-    let plus = (members.len() > shown).then(|| format!("+{}", members.len() - shown));
-    let plus_w = plus.as_ref().map(|t| fonts.measure(Face::Ui, small, t) + 4.0).unwrap_or(0.0);
+    let copy = SidebarRow { terminal: None, pin };
+    let people = if meta.is_empty() { RowPeople::of(w, m, session, copy) } else { RowPeople::none(m, session, copy) };
     let two_lines = rows::session_two_lines(w, m, session);
     // Two lines: "lost (kept)" where the words go, and the rest ("comes
     // back when lab next starts") under the name, from under the dot.
@@ -69,10 +70,8 @@ pub(super) fn session_row(
     };
     let right_w = if !meta.is_empty() {
         fonts.measure(Face::Ui, small, &meta).min(row.w * 0.6) + 8.0
-    } else if shown > 0 {
-        16.0 + 11.0 * (shown as f32 - 1.0) + plus_w + 8.0
     } else {
-        0.0
+        people.width(fonts, small)
     };
     // More agents than the one whose mark is shown: "+1" after the name.
     let extra = (look_of.more > 0).then(|| format!("+{}", look_of.more));
@@ -104,22 +103,10 @@ pub(super) fn session_row(
         let mw = fonts.measure(Face::Ui, small, &meta);
         let b = baseline(fonts, Face::Ui, small, row.y, rows::ROW);
         text(s, row.right() - 6.0 - mw, b, Face::Ui, small, ui.label.with_alpha(alpha), meta);
-    } else if shown > 0 {
-        // In their colours, ringed in the row's (the board's).
-        let bg = ui.window;
-        let mut right = row.right() - 6.0;
-        if let Some(plus) = plus {
-            let mw = fonts.measure(Face::Ui, small, &plus);
-            let b = baseline(fonts, Face::Ui, small, row.y, rows::ROW);
-            text(s, right - mw, b, Face::Ui, small, ui.label.with_alpha(alpha), plus);
-            right -= mw + 4.0;
-        }
-        let mut x = right - 16.0 - 11.0 * (shown as f32 - 1.0);
-        for a in members.iter().take(shown) {
-            avatar(s, look, fonts, a, Rect::new(x, row.y + (rows::ROW - 16.0) / 2.0, 16.0, 16.0), bg, alpha);
-            x += 11.0;
-        }
     }
+    // In their colours, ringed in the row's (the board's).
+    let at = RowLook { row, ring: ui.window, label: ui.label, alpha, small };
+    let hits = people.draw(s, look, fonts, &at);
     let mut label = if &m.id == w.machines.local_id() {
         format!("Go to {}", session.name)
     } else {
@@ -131,6 +118,7 @@ pub(super) fn session_row(
         label.push_str(&format!(" · {words}"));
     }
     s.hit_area(row, target, label);
+    push_hits(s, hits);
 }
 
 /// One row under "Shared with you": the machine's initial, "kai-box ·
@@ -167,8 +155,9 @@ pub(super) fn shared_row(
     let place = Rect::new(row.x + 6.0, row.y + (rows::ROW - 16.0) / 2.0, 16.0, 16.0);
     // Its machine's owner, in their colour (the board's "K").
     let listed = m.sessions.iter().find(|s| &s.id == session);
-    match presence::owner_of(&m.name, &m.id, listed) {
-        Some(owner) => avatar(s, look, fonts, &owner, place, Rgba::default(), alpha),
+    let owner = presence::owner_of(&m.name, &m.id, listed);
+    match &owner {
+        Some(owner) => avatar(s, look, fonts, owner, place, Rgba::default(), alpha),
         None => {
             s.rect(place, ui.tab_divider.with_alpha(alpha), 8.0);
             let tiny = base * 9.0 / 13.0;
@@ -216,4 +205,9 @@ pub(super) fn shared_row(
         s.hits.len() - usize::from(hovered),
         crate::ui::scene::Hit { rect: row, target, label: format!("Go to {} on {}", r.name, m.name) },
     );
+    // Its owner's card, over the row.
+    if let Some(owner) = owner {
+        let of = Place::SharedOwner { machine: m.id.clone(), session: session.clone() };
+        s.hit_area(avatar, Target::Person(of), owner.tooltip());
+    }
 }

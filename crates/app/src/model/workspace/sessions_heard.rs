@@ -14,7 +14,7 @@ impl Workspace {
         self.catalog_reached(&local);
         self.history_reached(&local);
         self.chat_reached(&local);
-        self.share_reached(&local);
+        self.access_reached(&local);
         // Add a machine's card, open before the daemon was reached: it
         // watches the machines nearby from now.
         let effects = self.connect.connected();

@@ -9,15 +9,16 @@
 //! the board's tokens. Nothing is cut short where room is
 //! short: long words wrap, and every button keeps its word.
 
-mod button;
+pub(in crate::ui) mod button;
 mod code_panel;
 mod footer;
 mod hit;
 mod join_from;
 mod person;
 mod pieces;
-mod shift;
-mod wrap;
+pub(in crate::ui) mod role_choice;
+pub(in crate::ui) mod shift;
+pub(in crate::ui) mod wrap;
 
 use super::menu_look;
 
@@ -269,7 +270,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, share: &Share, look: &Look, fonts: &mu
     }
     pieces::soft_card(&mut body, ui, under, Rect::new(x - 12.0, people_top - 4.0, inner + 24.0, y - people_top + 8.0));
     y += 12.0;
-    if share.access.is_none() {
+    if w.access_of(&share.machine).is_none() {
         let say = match &unreachable {
             Some(_) => format!("Who has access shows once {} answers.", share.machine_name),
             None => "Reading who has access…".into(),

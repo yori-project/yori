@@ -6,7 +6,7 @@ use crate::model::layout::Rect;
 use crate::ui::scene::{Item, Scene};
 
 /// Everything in `body` moved down by `dy` (up, scrolled).
-pub(super) fn shift(body: &mut Scene, dy: f32) {
+pub(in crate::ui) fn shift(body: &mut Scene, dy: f32) {
     if dy == 0.0 {
         return;
     }

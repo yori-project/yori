@@ -14,8 +14,11 @@ use std::path::Path;
 use yori_client::git::Status as GitStatus;
 
 mod fit;
+mod people;
 
 pub use fit::{Fit, Widths, fit};
+pub use people::{asker, people, session_people};
+use people::{driver_colour, shown_people, watching};
 
 /// The pieces that drop whole as a pane narrows, in the order they drop: the
 /// folder first, then the diff, the members, the branch, zoom and split. Before
@@ -193,11 +196,7 @@ impl Bar {
 
     /// What "+N"'s tooltip says: who they are.
     pub fn more_tooltip(&self) -> String {
-        let names: Vec<String> = self.people[self.drawn().len()..]
-            .iter()
-            .map(|a| if a.you { "you".to_string() } else { a.name.clone() })
-            .collect();
-        format!("and {}", names.join(", "))
+        presence::and_more(&self.people[self.drawn().len()..])
     }
 
     /// The diff as drawn, `+48 −12`.
@@ -278,17 +277,16 @@ fn linked(words: String, link: &str) -> (Option<String>, Option<String>, bool, O
 
 /// What `pane`'s bar shows in `w`.
 pub fn bar(w: &Workspace, pane: &Pane) -> Bar {
-    let local = w.machines.local_id();
     let machine = w.machines.get(&pane.machine);
     let owns = machine.is_some_and(|m| !m.is_shared());
     let git = git_status(w, pane, owns);
     let stale = machine.is_some_and(|m| matches!(m.reach, Reach::NotAnswering | Reach::Offline { .. }));
     let session = session_people(w, pane);
-    let people = presence::avatars(&pane.presence.watchers, &pane.presence.looking, &session, &pane.machine, local);
+    let everyone = watching(w, pane);
+    let driver_colour = driver_colour(pane, &everyone, &session);
     // A pane only you are in shows no avatars and no ring.
-    let shared = people.iter().any(|a| !a.you);
-    let driver_colour = driver_colour(pane, &people, &session);
-    let people = if shared { people } else { Vec::new() };
+    let people = shown_people(everyone);
+    let shared = !people.is_empty();
     let ring = ring(pane, shared, driver_colour);
     let (driver, link, needs_you, short) = control(w, pane, shared);
     // A pane of a split, and whether it may leave it.
@@ -334,21 +332,6 @@ fn branch(git: &GitStatus) -> Option<String> {
     git.branch.clone().or_else(|| git.head.as_ref().map(|h| h.chars().take(7).collect()))
 }
 
-/// The colour of who drives `pane`, when it isn't you: theirs as their
-/// avatar among `people` has it (the driver watches it).
-fn driver_colour(pane: &Pane, people: &[Avatar], session: &[(yori_client::Fingerprint, String)]) -> Option<usize> {
-    let driver_key = pane
-        .presence
-        .driver
-        .as_ref()
-        .filter(|d| !d.is_you)
-        .and_then(|d| d.fingerprint.or_else(|| yori_client::Fingerprint::parse(pane.machine.as_str())));
-    driver_key.map(|k| match people.iter().find(|a| a.key == Some(k)) {
-        Some(a) => a.colour,
-        None => presence::colour_of(&k, session),
-    })
-}
-
 /// The ring around `pane`, when it is shared. A person is their key
 /// (D26): every window of this home's drives with this one, so the daemon
 /// says it is this one.
@@ -381,13 +364,6 @@ pub fn icon(w: &Workspace, pane: &Pane) -> Icon {
         Some(e) => Icon::Mark { id: e.id.clone(), name: e.name.clone(), mark: e.mark.dulled() },
         None => Icon::Terminal,
     }
-}
-
-/// Everyone in `pane`'s session, as its machine's listing has them: whom
-/// colours and initials are worked out among.
-pub fn session_people(w: &Workspace, pane: &Pane) -> Vec<(yori_client::Fingerprint, String)> {
-    let session = pane.session.as_ref().and_then(|id| w.sessions_of(&pane.machine).iter().find(|s| &s.id == id));
-    session.map(|s| presence::session_people(s, &pane.machine)).unwrap_or_default()
 }
 
 #[cfg(test)]

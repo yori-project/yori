@@ -97,6 +97,10 @@ impl App {
         if let Some((most, _)) = scene.shells_most {
             self.workspace.shells_scroll(0.0, most);
         }
+        // A person card closes with the avatar it was drawn at.
+        if scene.person_card_lost {
+            self.workspace.close_person_card();
+        }
         // The Agents view's rows, held within what there is.
         if let Some(drawn) = &scene.agents {
             self.workspace.agents_view.scroll = drawn.scroll;

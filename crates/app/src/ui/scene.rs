@@ -133,6 +133,9 @@ pub struct Scene {
     pub chat_most: Option<(f32, f32)>,
     /// The helper shells side panel's body, when drawn: `(max_scroll, viewport_h)`.
     pub shells_most: Option<(f32, f32)>,
+    /// The window's person card wasn't drawn: what it was opened from
+    /// isn't drawn now, so it closes.
+    pub person_card_lost: bool,
 }
 
 impl Scene {
@@ -322,6 +325,12 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
             .or_else(|| rects.iter().find(|(p, _)| *p == sw.pane).map(|(_, r)| Rect::new(r.x + 10.0, r.y, 0.0, 24.0)))
             .unwrap_or(Rect::new(g.pane_area.x + 10.0, g.pane_area.y, 0.0, 24.0));
         super::changes::switcher(&mut s, sw, look, fonts, anchor);
+        s.cursor = None;
+    }
+    // A person card, or "+N"'s list, at the avatar it was opened from;
+    // closed (`App::build`) once that isn't drawn.
+    if let Some(open) = &w.win().person_card {
+        s.person_card_lost = !super::person_card::draw(&mut s, w, open, look, fonts);
         s.cursor = None;
     }
     // Add a machine's card over the window, taking every click and key

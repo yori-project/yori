@@ -1,18 +1,20 @@
 //! A terminal's row and an agent's row in the sidebar, in their group's
 //! colour. Its own module as the rows inside a session.
 
-use super::icons::{avatar, row_icon, spinner};
+use super::icons::{row_icon, spinner};
+use super::row_people::{RowLook, RowPeople, push_hits};
 use super::{text, text_size};
 use crate::model::agent_list::Listed;
 use crate::model::layout::Rect;
 use crate::model::machines::MachineView;
-use crate::model::presence::{self, Avatar};
+use crate::model::person_card::SidebarRow;
 use crate::model::sidebar::{self as rows};
 use crate::model::theme::Rgba;
 use crate::model::workspace::Workspace;
 use crate::ui::row_look;
 use crate::ui::scene::{Look, Scene, Target, baseline};
 use crate::ui::text::{Face, Fonts};
+use yori_client::PinId;
 
 /// One terminal's flat row: its agent's mark or `>_`, what
 /// it's doing ([`rows::terminal_line`]) on one line, then the others in
@@ -28,7 +30,7 @@ pub(super) fn terminal_row(
     session: &crate::model::machines::SessionView,
     t: &yori_client::Terminal,
     row: Rect,
-    under_pin: bool,
+    pin: Option<PinId>,
 ) {
     let base = text_size(look);
     let small = base * 11.0 / 13.0;
@@ -64,20 +66,15 @@ pub(super) fn terminal_row(
     };
     // The others in its session as avatars in their colours, three then
     // "+N".
-    let members: Vec<Avatar> =
-        if meta.is_empty() { presence::others_in(session, &m.id, w.machines.local_id()) } else { Vec::new() };
-    let shown = members.len().min(presence::DRAWN);
-    let plus = (members.len() > shown).then(|| format!("+{}", members.len() - shown));
-    let plus_w = plus.as_ref().map(|t| fonts.measure(Face::Ui, small, t) + 4.0).unwrap_or(0.0);
+    let copy = SidebarRow { terminal: Some(t.id.clone()), pin };
+    let people = if meta.is_empty() { RowPeople::of(w, m, session, copy) } else { RowPeople::none(m, session, copy) };
     let right_w = if !meta.is_empty() {
         fonts.measure(Face::Ui, small, &meta).min(row.w * 0.6) + 8.0
-    } else if shown > 0 {
-        16.0 + 11.0 * (shown as f32 - 1.0) + plus_w + 8.0
     } else {
-        0.0
+        people.width(fonts, small)
     };
     let name_x = row.x + 26.0;
-    let line = rows::terminal_line(w, m, session, t, under_pin);
+    let line = rows::terminal_line(w, m, session, t, pin.is_some());
     let name = fonts.fit(Face::Ui, base, &line, (row.right() - 6.0 - name_x - right_w).max(0.0));
     let text_colour = if selected { ui.text } else { ui.secondary };
     text(s, name_x, b, Face::Ui, base, text_colour.with_alpha(alpha), name);
@@ -91,24 +88,14 @@ pub(super) fn terminal_row(
         let mw = fonts.measure(Face::Ui, small, &meta);
         let b = baseline(fonts, Face::Ui, small, row.y, rows::ROW);
         text(s, row.right() - 6.0 - mw, b, Face::Ui, small, ui.label.with_alpha(alpha), meta);
-    } else if shown > 0 {
-        let bg = ui.window;
-        let mut right = row.right() - 6.0;
-        if let Some(plus) = plus {
-            let mw = fonts.measure(Face::Ui, small, &plus);
-            let b = baseline(fonts, Face::Ui, small, row.y, rows::ROW);
-            text(s, right - mw, b, Face::Ui, small, ui.label.with_alpha(alpha), plus);
-            right -= mw + 4.0;
-        }
-        let mut x = right - 16.0 - 11.0 * (shown as f32 - 1.0);
-        for a in members.iter().take(shown) {
-            avatar(s, look, fonts, a, Rect::new(x, row.y + (rows::ROW - 16.0) / 2.0, 16.0, 16.0), bg, alpha);
-            x += 11.0;
-        }
     }
+    // In their colours, ringed in the row's (the board's).
+    let at = RowLook { row, ring: ui.window, label: ui.label, alpha, small };
+    let hits = people.draw(s, look, fonts, &at);
     let label =
         if &m.id == w.machines.local_id() { format!("Go to {line}") } else { format!("Go to {line} on {}", m.name) };
     s.hit_area(row, target, label);
+    push_hits(s, hits);
 }
 
 /// A state's colour in the agents section and the Agents view: the needs-you

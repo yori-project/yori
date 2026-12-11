@@ -8,6 +8,7 @@ mod dialogs;
 mod notification;
 mod pane_bar;
 mod panes;
+mod person_card;
 mod sidebar_rows;
 mod strip;
 mod styled_rows;
@@ -24,6 +25,7 @@ use dialogs::{jump, new_tab_menu, share, ssh_card};
 use notification::note;
 use pane_bar::bar_json;
 use panes::panes_json;
+use person_card::person_card_json;
 use serde_json::{Value, json};
 use sidebar_rows::sidebar_json;
 pub use sidebar_rows::{session_state, terminal_state};
@@ -71,6 +73,7 @@ pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
         "share": share(w, ui),
         "new_tab_menu": new_tab_menu(w),
         "pane_menu": w.pane_menu_json(),
+        "person_card": person_card_json(w),
         // The settings tab's open drop-down list.
         "dropdown": w.dropdown_json(),
         "ssh_card": ssh_card(w),

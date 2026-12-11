@@ -1958,7 +1958,12 @@ fn made(ask: u64, role: Role) -> super::super::share::ShareNotice {
         anywhere: None,
     };
     let machine = MachineId::of(&fp(3));
-    super::super::share::ShareNotice::Invited { ask, machine, result: Ok((invite, "otter-lamp-49-river".into())) }
+    super::super::share::ShareNotice::Invited {
+        ask,
+        by: crate::model::layout::WindowId::FIRST,
+        machine,
+        result: Ok((invite, "otter-lamp-49-river".into())),
+    }
 }
 
 #[test]
@@ -1970,9 +1975,10 @@ fn the_share_dialog_makes_nothing_until_asked_and_a_changed_choice_takes_the_cod
     assert_eq!((d.session_name.as_str(), d.role, d.works, d.code), ("far", Role::Viewer, Works::TenMinutes, None));
     // Opening it hears who has access changing there,
     // reads who has access, and makes no invite.
+    w.share_turn(std::time::Instant::now());
     assert_eq!(
         shares(w.take_effects()),
-        vec![ShareEffect::Hear { machine: build.clone() }, ShareEffect::Read { machine: build.clone() }]
+        vec![ShareEffect::Hear { machine: build.clone() }, ShareEffect::Read { machine: build.clone(), read: 1 }]
     );
     w.share_choose_role(Role::Editor);
     w.share_make().unwrap();
@@ -2195,17 +2201,18 @@ fn a_share_dialog_opened_before_its_machine_is_reached_hears_and_reads_once_it_i
     let (mut w, build) = sharing_far();
     w.on_machine_reach(&build, Reach::NotAnswering);
     w.run(Command::Share, &[]).unwrap();
+    w.share_turn(std::time::Instant::now());
     // Nothing to hear it through yet, and nothing read.
     assert_eq!(shares(w.take_effects()), vec![ShareEffect::Hear { machine: build.clone() }]);
     w.on_machine_reach(&build, Reach::online(std::time::Duration::from_millis(3)));
     w.on_machine_connected(&build);
     assert_eq!(
         shares(w.take_effects()),
-        vec![ShareEffect::Hear { machine: build.clone() }, ShareEffect::Read { machine: build.clone() }]
+        vec![ShareEffect::Hear { machine: build.clone() }, ShareEffect::Read { machine: build.clone(), read: 1 }]
     );
     let access = Access { trusted: yori_client::Trusted { devices: vec![], members: vec![] }, invites: vec![] };
-    w.on_share(ShareNotice::Read { machine: build.clone(), result: Ok(access.clone()) });
-    assert_eq!(w.win().share.as_ref().unwrap().access, Some(access));
+    w.on_share(ShareNotice::Read { machine: build.clone(), read: 1, result: Ok(access.clone()) });
+    assert_eq!(w.access_of(&build), Some(&access));
     // Another machine reached changes nothing of it.
     let local = w.machines.local_id().clone();
     w.on_machine_connected(&local);
@@ -2218,17 +2225,18 @@ fn one_read_of_who_has_access_at_a_time_and_the_next_after_it() {
     use super::super::share::{Access, ShareEffect, ShareNotice};
     let (mut w, build) = sharing_far();
     w.run(Command::Share, &[]).unwrap();
+    w.share_turn(std::time::Instant::now());
     assert_eq!(
         shares(w.take_effects()),
-        vec![ShareEffect::Hear { machine: build.clone() }, ShareEffect::Read { machine: build.clone() }]
+        vec![ShareEffect::Hear { machine: build.clone() }, ShareEffect::Read { machine: build.clone(), read: 1 }]
     );
     w.on_share(ShareNotice::AccessChanged { machine: build.clone() });
     assert!(shares(w.take_effects()).is_empty(), "one in flight: the next waits");
     let access = Access { trusted: yori_client::Trusted { devices: vec![], members: vec![] }, invites: vec![] };
-    w.on_share(ShareNotice::Read { machine: build.clone(), result: Ok(access) });
+    w.on_share(ShareNotice::Read { machine: build.clone(), read: 1, result: Ok(access) });
     let later = std::time::Instant::now() + super::super::share::READ_EVERY;
     w.share_turn(later);
-    assert_eq!(shares(w.take_effects()), vec![ShareEffect::Read { machine: build }]);
+    assert_eq!(shares(w.take_effects()), vec![ShareEffect::Read { machine: build, read: 2 }]);
 }
 
 #[test]
@@ -2236,9 +2244,10 @@ fn its_machine_saying_who_has_access_changed_alone_reads_it_again() {
     use super::super::share::{Access, ShareEffect, ShareNotice};
     let (mut w, build) = sharing_far();
     w.run(Command::Share, &[]).unwrap();
+    w.share_turn(std::time::Instant::now());
     w.take_effects();
     let access = || Access { trusted: yori_client::Trusted { devices: vec![], members: vec![] }, invites: vec![] };
-    w.on_share(ShareNotice::Read { machine: build.clone(), result: Ok(access()) });
+    w.on_share(ShareNotice::Read { machine: build.clone(), read: 1, result: Ok(access()) });
     // The window's focus reads nothing.
     w.on_focus();
     let later = std::time::Instant::now() + super::super::share::READ_EVERY;
@@ -2247,9 +2256,9 @@ fn its_machine_saying_who_has_access_changed_alone_reads_it_again() {
     // Its machine says who has access changed: read again.
     w.on_share(ShareNotice::AccessChanged { machine: build.clone() });
     w.share_turn(later + super::super::share::READ_EVERY);
-    assert_eq!(shares(w.take_effects()), vec![ShareEffect::Read { machine: build.clone() }]);
+    assert_eq!(shares(w.take_effects()), vec![ShareEffect::Read { machine: build.clone(), read: 2 }]);
     // Another machine's news reads nothing here.
-    w.on_share(ShareNotice::Read { machine: build.clone(), result: Ok(access()) });
+    w.on_share(ShareNotice::Read { machine: build.clone(), read: 2, result: Ok(access()) });
     w.on_share(ShareNotice::AccessChanged { machine: MachineId::of(&fp(9)) });
     w.share_turn(later + 4 * super::super::share::READ_EVERY);
     assert!(shares(w.take_effects()).is_empty());

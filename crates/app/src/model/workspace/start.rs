@@ -88,6 +88,7 @@ impl Workspace {
                     prompt: None,
                     share: None,
                     ssh_card: None,
+                    person_card: None,
                     chat: Default::default(),
                     shells: None,
                     message: None,
@@ -153,6 +154,8 @@ impl Workspace {
             invitations: BTreeMap::new(),
             pending_questions: Vec::new(),
             next_ask: 0,
+            access_reads: BTreeMap::new(),
+            next_read: 0,
             agents_view: AgentsView {
                 order: saved.as_ref().map(|s| s.window.agents_order()).unwrap_or_default(),
                 mine_only: saved.as_ref().is_some_and(|s| s.window.agents_mine_only),

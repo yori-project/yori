@@ -95,6 +95,7 @@ impl Workspace {
     /// closes.
     pub fn open_pane_menu(&mut self, pane: PaneId, at: (f32, f32), link: Option<String>) {
         self.win_mut().new_tab_menu = None;
+        self.win_mut().person_card = None;
         self.win_mut().pane_menu = Some(PaneMenu { pane, at, selected: None, link });
     }
 
