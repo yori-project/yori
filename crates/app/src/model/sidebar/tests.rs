@@ -5,6 +5,7 @@ use crate::model::keymap::{Keymap, Platform};
 use crate::model::machines::tests_support::fingerprint;
 use crate::model::sidebar_top::rows_top;
 use crate::model::sidebar_top::{LOGO_ROW, PANES_TOP, ROWS_TOP, ROWS_TOP_MOST};
+use yori_client::Role;
 use yori_client::SessionId;
 use yori_client::agents::State;
 use yori_client::{Gives, Machine, Session, Size, Terminal, TerminalState};
@@ -37,8 +38,8 @@ fn session(id: &str, terminals: &[(&str, TerminalState)]) -> Session {
             })
             .collect(),
         structure: Default::default(),
-        role: None,
-        shared: None,
+        role: Role::Owner,
+        shared: true,
     }
 }
 

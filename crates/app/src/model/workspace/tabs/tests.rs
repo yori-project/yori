@@ -1,16 +1,16 @@
 //! Two homes: a solo session's tabs are this
 //! device's own, a shared session's its machine's, and the switches
 //! between the two.
-use super::super::tests::{T, connected, started_as, structured};
+use super::super::tests::{T, connected, listed_again, started_as, structured};
 use super::*;
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
 use crate::model::persist::Saved;
-use yori_client::{Event, Role};
+use yori_client::{Event, Role, Session};
 
 /// The model with a daemon of two homes: every session it lists solo.
 fn homes(saved: Option<Saved>, sessions: Vec<Session>) -> T {
-    let sessions = sessions.into_iter().map(|s| Session { shared: Some(false), ..s }).collect();
+    let sessions = sessions.into_iter().map(|s| Session { shared: false, ..s }).collect();
     let first = saved.is_none();
     let mut w = connected(saved, sessions);
     // The first launch's tab, in a session of its own.
@@ -100,7 +100,7 @@ fn a_session_started_here_and_not_listed_yet_is_this_devices_own_until_its_machi
     assert_eq!(w.movable(pane), Ok(()), "not listed: this device's own, never its machine's");
     // Listed shared: its machine's from then on.
     let mut listed = structured("new", &["t1"], &[]);
-    listed.shared = Some(true);
+    listed.shared = true;
     lists(&mut w, vec![listed]);
     assert_eq!(w.movable(pane), Err("new is shared: its panes stay in their tabs".into()));
 }
@@ -118,7 +118,7 @@ fn a_terminal_new_to_a_solo_session_gets_a_tab_of_its_own_at_the_end_and_a_helpe
     // Another device (or `yori new`) starts api-3, and an agent a helper.
     let mut api = structured("api", &["api-1", "api-2", "api-3", "api-4"], &[]);
     api.terminals[3].parent = Some(api.terminals[0].id.clone());
-    api.shared = Some(false);
+    api.shared = false;
     lists(&mut w, vec![api]);
     sends_nothing(&raw(&mut w));
     assert_eq!(shown(&w, "api"), [vec!["api-1"], vec!["api-3"]], "api-3 at the end; the helper in no tab");
@@ -132,8 +132,8 @@ fn becoming_shared_this_owners_layout_is_its_first_and_going_solo_keeps_a_copy()
     // Kai joins: api is shared, its machine has no tabs of it yet, and
     // this owner's device gives it its own.
     let mut api = structured("api", &["api-1", "api-2"], &[]);
-    api.shared = Some(true);
-    api.role = Some(Role::Owner);
+    api.shared = true;
+    api.role = Role::Owner;
     lists(&mut w, vec![api.clone()]);
     w.take_effects();
     let listed = w.local_sessions().iter().find(|s| s.id.as_str() == "api").unwrap();
@@ -142,20 +142,20 @@ fn becoming_shared_this_owners_layout_is_its_first_and_going_solo_keeps_a_copy()
     assert_eq!(listed.structure.tabs.iter().map(terminals).collect::<Vec<_>>(), [["api-1", "api-2"]]);
     assert_eq!(shown(&w, "api"), [["api-1", "api-2"]], "nothing moved");
     // Offered once: listed again, nothing more is sent.
-    let mut now = listed.clone();
+    let mut now = listed_again(std::slice::from_ref(listed)).remove(0);
     now.structure.tabs.clear();
     lists(&mut w, vec![now.clone()]);
     sends_nothing(&raw(&mut w));
     // Its machine's tabs change (a split elsewhere): this device follows.
     let mut split = structured("api", &["api-1", "api-2"], &[&["api-1"], &["api-2"]]);
-    split.shared = Some(true);
-    split.role = Some(Role::Owner);
+    split.shared = true;
+    split.role = Role::Owner;
     lists(&mut w, vec![split.clone()]);
     assert_eq!(shown(&w, "api"), [vec!["api-1"], vec!["api-2"]]);
     // Kai leaves: solo, its machine's tabs dropped; this device keeps
     // them as its own, and edits them alone.
     let mut solo = split.clone();
-    solo.shared = Some(false);
+    solo.shared = false;
     solo.structure.tabs.clear();
     lists(&mut w, vec![solo]);
     sends_nothing(&raw(&mut w));
@@ -243,8 +243,8 @@ fn a_shared_sessions_panes_stay_in_their_tabs_saying_why_and_keep_the_zoom_butto
     w.run(Command::OpenSession, &["api".into()]).unwrap();
     raw(&mut w);
     let mut api = structured("api", &["api-1", "api-2"], &[&["api-1", "api-2"]]);
-    api.shared = Some(true);
-    api.role = Some(Role::Owner);
+    api.shared = true;
+    api.role = Role::Owner;
     lists(&mut w, vec![api]);
     w.take_effects();
     let two = pane_of(&w, "api-2");
@@ -264,8 +264,8 @@ fn a_shared_sessions_panes_stay_in_their_tabs_saying_why_and_keep_the_zoom_butto
 /// `api-1` and `api-2` split in a tab, `api-3` in a tab of its own.
 fn shared_api(role: Role) -> Session {
     let mut api = structured("api", &["api-1", "api-2", "api-3"], &[&["api-1", "api-2"], &["api-3"]]);
-    api.shared = Some(true);
-    api.role = Some(role);
+    api.shared = true;
+    api.role = role;
     api
 }
 
@@ -290,7 +290,7 @@ fn without(session: &Session, terminal: &str) -> Session {
 /// machine lists it to the Owner who moved it.
 fn private_session(name: &str, terminal: &str) -> Session {
     let mut s = structured(name, &[terminal], &[]);
-    s.shared = Some(false);
+    s.shared = false;
     s
 }
 
@@ -467,8 +467,8 @@ fn a_solo_session_shown_before_two_homes_shows_its_terminals_side_by_side_nothin
 fn a_member_removed_keeps_the_shared_layout_as_it_was_until_told_why_sending_nothing() {
     // Kai, a Viewer of api, which is shared: its machine's tabs.
     let mut api = structured("api", &["api-1", "api-2"], &[&["api-1"], &["api-2"]]);
-    api.shared = Some(true);
-    api.role = Some(Role::Viewer);
+    api.shared = true;
+    api.role = Role::Viewer;
     let mut w = homes(None, vec![]);
     lists(&mut w, vec![api.clone()]);
     raw(&mut w);
@@ -481,7 +481,7 @@ fn a_member_removed_keeps_the_shared_layout_as_it_was_until_told_why_sending_not
     // connection. Nothing moves on his device, nothing is
     // sent, and his panes stay to be told why.
     let mut solo = api.clone();
-    solo.shared = Some(false);
+    solo.shared = false;
     lists(&mut w, vec![solo.clone()]);
     assert_eq!(shown(&w, "api"), [vec!["api-1"], vec!["api-2"]], "told solo");
     solo.structure.tabs.clear();
@@ -497,8 +497,8 @@ fn a_member_removed_keeps_the_shared_layout_as_it_was_until_told_why_sending_not
 #[test]
 fn an_editor_of_a_shared_session_with_no_tabs_yet_sees_its_terminals_side_by_side_sending_nothing() {
     let mut api = structured("api", &["api-1", "api-2"], &[]);
-    api.shared = Some(true);
-    api.role = Some(Role::Editor);
+    api.shared = true;
+    api.role = Role::Editor;
     let mut w = homes(None, vec![]);
     lists(&mut w, vec![api]);
     raw(&mut w);

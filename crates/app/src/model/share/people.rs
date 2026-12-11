@@ -58,7 +58,7 @@ pub struct Person {
 
 /// What a person does in `session` now, from its listing: "here · driving
 /// api/1", "here · watching", "not here".
-pub fn doing(session: Option<&yori_client::Session>, key: &Fingerprint, machine: &MachineId) -> String {
+pub fn doing(session: Option<&crate::model::machines::SessionView>, key: &Fingerprint, machine: &MachineId) -> String {
     let Some(session) = session else { return "not here".into() };
     let mine = |m: &yori_client::Member| presence::key_of(m, machine).as_ref() == Some(key);
     let mut driving = Vec::new();
@@ -83,7 +83,7 @@ pub fn people(
     share: &Share,
     you: Option<Fingerprint>,
     this_machine: bool,
-    session: Option<&yori_client::Session>,
+    session: Option<&crate::model::machines::SessionView>,
     now: SystemTime,
 ) -> Vec<Person> {
     let mut rows = vec![you_row(share, you, this_machine)];
@@ -127,7 +127,7 @@ fn owner_rows(
     share: &Share,
     access: &Access,
     you: Option<Fingerprint>,
-    session: Option<&yori_client::Session>,
+    session: Option<&crate::model::machines::SessionView>,
 ) -> Vec<Person> {
     let mut rows = Vec::new();
     for d in access.trusted.devices.iter().filter(|d| Some(d.fingerprint) != you) {
@@ -143,7 +143,7 @@ fn owner_rows(
 }
 
 /// Each member with a role in the session.
-fn member_rows(share: &Share, access: &Access, session: Option<&yori_client::Session>) -> Vec<Person> {
+fn member_rows(share: &Share, access: &Access, session: Option<&crate::model::machines::SessionView>) -> Vec<Person> {
     let mut rows = Vec::new();
     for m in &access.trusted.members {
         let Some(given) = m.sessions.iter().find(|g| g.session == share.session) else { continue };

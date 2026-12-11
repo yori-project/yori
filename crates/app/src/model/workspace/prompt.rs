@@ -9,7 +9,8 @@ use super::Workspace;
 use super::changes;
 use super::effect::Effect;
 use super::machine_settings::{CHATS_DELETED, Foot, Question, foot};
-use yori_client::{Session, SessionId, TerminalId};
+use crate::model::machines::SessionView;
+use yori_client::{SessionId, TerminalId};
 
 /// A question the window asks before something that can't be undone.
 #[derive(Debug, Clone, PartialEq)]
@@ -181,7 +182,11 @@ impl Workspace {
     /// The session `id` on `machine`, or, with no machine named, on this
     /// machine, else on the one machine that lists it (an id on several is
     /// refused, never picked).
-    pub(super) fn find_session(&self, id: &str, machine: Option<&MachineId>) -> Result<(MachineId, Session), String> {
+    pub(super) fn find_session(
+        &self,
+        id: &str,
+        machine: Option<&MachineId>,
+    ) -> Result<(MachineId, SessionView), String> {
         let on = |m: &MachineId| self.sessions_of(m).iter().find(|s| s.id.as_str() == id).cloned();
         if let Some(m) = machine {
             return on(m).map(|s| (m.clone(), s)).ok_or_else(|| format!("no session called `{id}`"));
@@ -190,7 +195,7 @@ impl Workspace {
         if let Some(s) = on(&local) {
             return Ok((local, s));
         }
-        let found: Vec<(MachineId, Session)> =
+        let found: Vec<(MachineId, SessionView)> =
             self.machines.list.iter().filter_map(|m| on(&m.id).map(|s| (m.id.clone(), s))).collect();
         match found.len() {
             0 => Err(format!("no session called `{id}`")),

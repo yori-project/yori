@@ -8,12 +8,10 @@ use crate::person::at_app::TheirApp as _;
 use crate::person::at_app::expectations::AppExpecting as _;
 use anyhow::{Result, anyhow, bail};
 use serde_json::{Value, json};
-use std::sync::Mutex;
 use std::time::Duration;
 use yori_scenario::Expect;
 use yori_scenario::Person;
 use yori_scenario::Server;
-use yori_scenario::server_build_version;
 
 /// How long an SSH install's steps may take, from the go-ahead to its
 /// end: copying a build and starting a daemon are slower than a check.
@@ -47,15 +45,6 @@ pub trait AddOverSshSteps {
     /// The tab of the run whose pane was `pane` has closed: no pane is
     /// `pane`, and the card has no run.
     fn sees_the_runs_tab_closed(&self, pane: &str) -> Expect<'_>;
-
-    /// Their Machines card for `server` says its daemon runs the release of
-    /// the build it was sent (`yori_scenario::server_build_version`), as
-    /// that daemon tells this machine: a daemon says its release, never its
-    /// commit. Once a server is
-    /// installed, the app's end checks its daemon runs its build this way,
-    /// through the daemon's word: it can't read the daemon's own name for a
-    /// build.
-    fn sees_the_server_run_the_build_it_was_sent(&self, server: &Server) -> impl Future<Output = Result<()>> + Send;
 }
 
 impl AddOverSshSteps for Person {
@@ -181,53 +170,5 @@ impl AddOverSshSteps for Person {
         self.app_expect(format!("sees the run's tab ({pane}) closed"), move |s| {
             (s["connect"]["run"].is_null() && panes(s).iter().all(|p| p["id"] != pane.as_str())).then_some(())
         })
-    }
-
-    async fn sees_the_server_run_the_build_it_was_sent(&self, server: &Server) -> Result<()> {
-        let built = server_build_version().await?;
-        let sent = yori_version::Version::parse(&built).release.to_string();
-        let name = server.name().to_string();
-        let what =
-            format!("sees {name}'s Machines card say its daemon runs {sent}, the release of the build it was sent");
-        let expect = Expect::new(self.steps().clone(), self.name(), what, move |within| async move {
-            let app = self.app()?;
-            let last = Mutex::new(None);
-            app.until(within, |s| {
-                let runs = card_runs(s, &name);
-                *last.lock().unwrap() = runs.map(str::to_string);
-                (runs == Some(sent.as_str())).then_some(())
-            })
-            .await
-            .map_err(|seen| {
-                let runs = last.lock().unwrap().clone().unwrap_or_else(|| "no version".into());
-                anyhow!("{name} was sent a build of {sent}, but its card says its daemon runs {runs}\n{seen}")
-            })
-        });
-        expect.await
-    }
-}
-
-/// The version `machine`'s Machines card says its daemon runs
-/// (`settings.machines.cards[].version.runs`), once the daemon has said.
-fn card_runs<'a>(state: &'a Value, machine: &str) -> Option<&'a str> {
-    let cards = state["settings"]["machines"]["cards"].as_array()?;
-    cards.iter().find(|c| c["name"] == machine)?["version"]["runs"].as_str()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::card_runs;
-    use serde_json::json;
-
-    #[test]
-    fn a_card_says_the_version_its_daemon_runs_once_it_has_said() {
-        let state = json!({"settings": {"machines": {"cards": [
-            {"name": "build", "version": {"runs": "0.4.1+aaaaaaa.local"}},
-            {"name": "studio", "version": {"runs": null}},
-        ]}}});
-        assert_eq!(card_runs(&state, "build"), Some("0.4.1+aaaaaaa.local"));
-        assert_eq!(card_runs(&state, "studio"), None);
-        assert_eq!(card_runs(&state, "web"), None);
-        assert_eq!(card_runs(&json!({}), "build"), None);
     }
 }

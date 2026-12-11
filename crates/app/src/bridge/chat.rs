@@ -188,8 +188,8 @@ async fn read(mut chat: SessionChat, key: ChatKey, here: Arc<Client>, notify: No
 }
 
 /// Items a later release kept in the chat's files that this client's own
-/// writes replaced: said in the app's log, so no change is dropped
-/// silently. Nothing is shown: what it would say to a person isn't decided.
+/// writes replaced: said in the app's log with which they were, as the
+/// chat says it in one line (`model::chat::replaced`).
 fn log_replaced(key: &ChatKey, replaced: &Replaced) {
     eprintln!(
         "yori-app: the chat of session {} on {} replaced items a later Yori kept in its files: {replaced:?}",

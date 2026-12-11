@@ -3,6 +3,7 @@
 //! sessions, pins, round trip and version told only when its row would
 //! change. Its own module as everything the thread does per machine.
 
+use super::daemon_told::daemon_told;
 use super::notice::Notice;
 use super::{Notify, REDIAL_FIRST};
 use crate::model::machines::{MachineId, Reach};
@@ -209,7 +210,6 @@ pub(super) async fn remote(
     reached: mpsc::Sender<Reached>,
     answers: Answers,
     notify: Notify,
-    versions_again: Arc<tokio::sync::Notify>,
 ) {
     let say = |reach: Reach| Notice::Reach { machine: machine.clone(), reach };
     notify.send(say(Reach::Connecting)).await;
@@ -266,42 +266,6 @@ pub(super) async fn remote(
         states,
         sessions_of(client.clone(), Some(machine.clone()), machine.clone(), answers, notify.clone()),
         pins(client.clone(), machine.clone(), notify.clone()),
-        versions_of(Arc::downgrade(&client), machine.clone(), notify.clone(), versions_again),
+        daemon_told(&client, machine.clone(), notify.clone()),
     );
-}
-
-/// How often each machine's version is read again: a
-/// machine updated elsewhere shows its new version within this.
-const VERSION_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
-
-/// The longest a version is waited for.
-const VERSION_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
-
-/// Say `machine`'s release when it is first read and each time it
-/// changes, reading it every [`VERSION_EVERY`] and when `again` is told,
-/// until its client is gone. A daemon that won't say (not an Owner of it
-/// here) is asked no more.
-pub(super) async fn versions_of(
-    client: std::sync::Weak<Client>,
-    machine: MachineId,
-    notify: Notify,
-    again: Arc<tokio::sync::Notify>,
-) {
-    let mut told: Option<String> = None;
-    loop {
-        let Some(c) = client.upgrade() else { return };
-        match tokio::time::timeout(VERSION_WAIT, c.version()).await {
-            Ok(Ok(build)) if told.as_ref() != Some(&build.release) => {
-                told = Some(build.release.clone());
-                notify.send(Notice::Version { machine: machine.clone(), version: build.release }).await;
-            }
-            Ok(Err(Error::Refused(_) | Error::NotAnswered(_))) => return,
-            _ => {}
-        }
-        drop(c);
-        tokio::select! {
-            () = tokio::time::sleep(VERSION_EVERY) => {}
-            () = again.notified() => {}
-        }
-    }
 }

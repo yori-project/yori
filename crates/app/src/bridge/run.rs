@@ -7,7 +7,8 @@ mod keeping;
 mod terminals;
 mod unconnected;
 
-use super::machines::{Answers, Kept, Reached, machines_of, pins, sessions_of, versions_of};
+use super::daemon_told::daemon_told;
+use super::machines::{Answers, Kept, Reached, machines_of, pins, sessions_of};
 use super::notice::Notice;
 use super::{DIALING, Notify, PaneCall, chat, connect, history, share, updates, worktrees};
 use crate::model::layout::PaneId;
@@ -62,9 +63,6 @@ struct Carrier {
     hearing: history::Hearing,
     // The chats the app opened, each read by a task of its own.
     chatting: chat::Chatting,
-    // Every machine's version is read again at once when this is told
-    // (an update's terminal ended).
-    versions_again: Arc<tokio::sync::Notify>,
 }
 
 /// The clients effects go to: this machine's, and each kept machine's.
@@ -117,7 +115,6 @@ impl Carrier {
             invitations: share::Invitations::default(),
             hearing: history::Hearing::default(),
             chatting: chat::Chatting::default(),
-            versions_again: Arc::new(tokio::sync::Notify::new()),
         }
     }
 
@@ -150,7 +147,6 @@ impl Carrier {
             invitations,
             hearing,
             chatting,
-            versions_again,
         } = self;
         drop(panes);
         drop(machines);
@@ -160,7 +156,6 @@ impl Carrier {
         for task in tasks {
             task.abort();
         }
-        drop(versions_again);
         drop(chatting);
         drop(answers);
         drop(dialing);
@@ -191,13 +186,12 @@ impl Carrier {
                 // Notices go from tasks of their own, so this loop
                 // never waits for the window.
                 let answers = self.answers.clone();
-                let again = self.versions_again.clone();
                 self.tasks.push(tokio::spawn(async move {
                     notify.send(Notice::Connected { this }).await;
                     tokio::join!(
                         sessions_of(c.clone(), None, id.clone(), answers, notify.clone()),
                         pins(c.clone(), id.clone(), notify.clone()),
-                        versions_of(Arc::downgrade(&c), id, notify.clone(), again),
+                        daemon_told(&c, id, notify.clone()),
                         updates::latest_release_of(c.clone(), notify.clone()),
                         updates::this_machine_s_relay(c.clone(), notify.clone()),
                         machines_of(c, notify)
@@ -219,10 +213,6 @@ impl Carrier {
 
     /// One of the model's effects, carried out.
     async fn carry_out(&mut self, effect: Effect) {
-        if matches!(effect, Effect::ReadVersions) {
-            self.versions_again.notify_waiters();
-            return;
-        }
         let Some(here) = self.clients.client.clone() else {
             self.not_connected(effect);
             return;
@@ -276,8 +266,6 @@ impl Carrier {
             | Effect::GitRead { .. }
             | Effect::Git { .. }
             | Effect::Arrange { .. }) => self.asking_effect(e),
-            // Taken before a client is needed (above).
-            Effect::ReadVersions => {}
         }
     }
 

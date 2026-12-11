@@ -63,7 +63,7 @@ use super::connect::Connect;
 use super::jump::Target;
 use super::keymap::Keymap;
 use super::layout::{Layout, PaneId, TabId, WindowId};
-use super::machines::{MachineId, Machines, Place, Reach};
+use super::machines::{MachineId, Machines, Place, Reach, SessionView};
 use super::pane::{Pane, ScreenSetup};
 use super::persist::SavedTab;
 use super::run::Run;
@@ -98,7 +98,7 @@ use std::path::PathBuf;
 pub use tabs::{Group, MAX_ATTACHED, MAX_ATTACHED_PER_MACHINE, MAX_TABS, TabSlot};
 pub use update_pill::{BESIDE_TOOLTIP, Pill, Pressed};
 pub use windows::{CASCADE, WindowState};
-use yori_client::{Ratio, Session, SessionId, Size, TerminalId, TerminalState};
+use yori_client::{Ratio, SessionId, Size, TerminalId, TerminalState};
 // The tests of `git_actions` and `tabs::start_tests` take these from here.
 #[cfg(test)]
 use yori_client::{StartTerminal, Started};

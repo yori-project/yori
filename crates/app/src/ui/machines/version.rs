@@ -5,9 +5,9 @@
 use super::plan::said_line;
 use super::{BUTTON, FIELD, LABEL, LINE, ROW, WIDE, button, field, text, wrap};
 use crate::model::layout::Rect;
-use crate::model::machines::MachineView;
+use crate::model::machines::{FilesShown, MachineView};
 use crate::model::theme::Rgba;
-use crate::model::workspace::{CardField, Compared, Workspace, app_version, version_shown};
+use crate::model::workspace::{CardField, CardState, Compared, Workspace, app_version, version_shown};
 use crate::ui::scene::{Look, Scene, Target};
 use crate::ui::text::{Face, Fonts};
 
@@ -33,31 +33,13 @@ pub(super) struct VersionPlan {
 const VERSION_FIELD: f32 = 220.0;
 
 pub(super) fn version_plan(w: &Workspace, look: &Look, fonts: &mut Fonts, m: &MachineView, width: f32) -> VersionPlan {
-    let ui = &look.theme.ui;
     let small = look.ui_size * 12.0 / 13.0;
     let narrow = width < WIDE;
     let value_w = if narrow { width } else { width - LABEL };
     let card = w.machine_settings.cards.get(&m.id).cloned().unwrap_or_default();
-    let value = m.version.as_deref().map_or_else(|| "not known yet".to_string(), version_shown);
-    let mut lines = Vec::new();
-    let app = version_shown(app_version());
-    match w.compared(m) {
-        Compared::Behind => lines.push((format!("Behind this app's {app}."), ui.needs_you_text, false)),
-        Compared::Different => lines.push((format!("Not this app's {app}."), ui.accent, false)),
-        Compared::Same | Compared::Unknown => {}
-    }
-    let can = w.can_update(m);
-    if let Err(why) = &can
-        && card.update.is_none()
-    {
-        lines.push((format!("{}.", capital(why)), ui.label, false));
-    }
-    lines.extend(said_line(&card.update, look));
+    let value = m.build().map_or_else(|| "not known yet".to_string(), yori_client::Build::shown);
     let typing = w.machine_settings.typing.as_ref().is_some_and(|t| t.machine == m.id && t.field == CardField::Version);
-    if typing {
-        lines.push(("A version, like 0.2.0, or nothing for the latest. Enter updates.".into(), ui.label, false));
-    }
-    let lines: Vec<(String, Rgba, bool)> = lines
+    let lines: Vec<(String, Rgba, bool)> = under_version(w, look, m, &card, typing)
         .into_iter()
         .flat_map(|(t, c, dot)| {
             let room = if dot { value_w - 12.0 } else { value_w };
@@ -66,7 +48,7 @@ pub(super) fn version_plan(w: &Workspace, look: &Look, fonts: &mut Fonts, m: &Ma
         })
         .collect();
     let mut offers = Vec::new();
-    if card.updating.is_none() && can.is_ok() && !typing {
+    if card.updating.is_none() && w.can_update(m).is_ok() && !typing {
         offers.push((
             "Update to a version…",
             Target::CardUpdate(m.id.clone()),
@@ -90,6 +72,53 @@ pub(super) fn version_plan(w: &Workspace, look: &Look, fonts: &mut Fonts, m: &Ma
     }
     height += 8.0;
     VersionPlan { value, lines, offers, typing, beside, height }
+}
+
+/// The lines under a card's version, before they are wrapped: how it
+/// compares with this app, why it can't be updated from here, how the
+/// last update went, the version field's hint, and the files its daemon
+/// didn't read.
+fn under_version(
+    w: &Workspace,
+    look: &Look,
+    m: &MachineView,
+    card: &CardState,
+    typing: bool,
+) -> Vec<(String, Rgba, bool)> {
+    let ui = &look.theme.ui;
+    let mut lines = Vec::new();
+    let app = version_shown(app_version());
+    match w.compared(m) {
+        Compared::Behind => lines.push((format!("Behind this app's {app}."), ui.needs_you_text, false)),
+        Compared::Different => lines.push((format!("Not this app's {app}."), ui.accent, false)),
+        Compared::Same | Compared::Unknown => {}
+    }
+    if let Err(why) = w.can_update(m)
+        && card.update.is_none()
+    {
+        lines.push((format!("{}.", capital(&why)), ui.label, false));
+    }
+    lines.extend(said_line(&card.update, look));
+    if typing {
+        lines.push(("A version, like 0.2.0, or nothing for the latest. Enter updates.".into(), ui.label, false));
+    }
+    lines.extend(files_lines(m, look));
+    lines
+}
+
+/// The files `m`'s daemon didn't read, one line each: as it says them
+/// now, or, while it isn't reached, dimmed under a line saying they are
+/// as last seen.
+fn files_lines(m: &MachineView, look: &Look) -> Vec<(String, Rgba, bool)> {
+    let ui = &look.theme.ui;
+    match m.files_shown() {
+        None => Vec::new(),
+        Some(FilesShown::Now(lines)) => lines.into_iter().map(|l| (l, ui.secondary, false)).collect(),
+        Some(FilesShown::AsLastSeen(lines)) => {
+            let heading = m.files_as_last_seen(std::time::SystemTime::now());
+            std::iter::once(heading).chain(lines).map(|l| (l, ui.label, false)).collect()
+        }
+    }
 }
 
 /// `t` with its first letter a capital.
@@ -121,7 +150,7 @@ pub(super) fn draw_version(
         y += LINE;
     }
     let h = if narrow { LINE } else { ROW };
-    let colour = if m.version.is_some() { ui.text } else { ui.label };
+    let colour = if m.build().is_some() { ui.text } else { ui.label };
     let mut value_right = right;
     if v.beside {
         for (label, target, name) in &v.offers {

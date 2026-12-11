@@ -40,10 +40,13 @@
 mod attached;
 mod chat;
 mod connect;
+mod daemon_told;
 mod diff_syntax;
 mod history;
 mod machines;
 mod notice;
+#[cfg(test)]
+mod played_daemon;
 mod run;
 mod share;
 mod shells;

@@ -1,8 +1,8 @@
 //! What the sidebar's rows say: titles, meta text, headings and counts.
 
 use crate::model::machines::MachineView;
+use crate::model::machines::SessionView;
 use crate::model::workspace::Workspace;
-use yori_client::Session;
 use yori_client::agents::State;
 
 /// A group's heading in the agents section: plain case,
@@ -45,7 +45,7 @@ pub fn working_for(d: std::time::Duration) -> String {
 pub fn terminal_line(
     w: &Workspace,
     m: &MachineView,
-    s: &Session,
+    s: &SessionView,
     t: &yori_client::Terminal,
     under_pin: bool,
 ) -> String {
@@ -83,7 +83,7 @@ pub fn thousands(n: usize) -> String {
 /// What a session's row says after its name when it isn't running:
 /// "exited", "unreachable", "lost", "lost (kept): comes back when build
 /// next starts"; nothing while it runs.
-pub fn session_meta(machine: &MachineView, session: &yori_client::Session) -> String {
+pub fn session_meta(machine: &MachineView, session: &crate::model::machines::SessionView) -> String {
     match crate::model::state::session_state(&session.terminals) {
         "running" => String::new(),
         "lost (kept)" => format!("lost (kept): comes back when {} next starts", machine.name),
@@ -101,7 +101,7 @@ pub fn machine_two_lines(machine: &MachineView) -> bool {
 /// Whether a session's row has a second line, under its name: only
 /// "lost (kept): comes back when build next starts" (an agent's title is
 /// on its one line).
-pub fn session_two_lines(_w: &Workspace, machine: &MachineView, session: &yori_client::Session) -> bool {
+pub fn session_two_lines(_w: &Workspace, machine: &MachineView, session: &crate::model::machines::SessionView) -> bool {
     session_meta(machine, session).starts_with("lost (kept)")
 }
 
@@ -126,7 +126,11 @@ pub struct SessionLook {
 }
 
 /// [`SessionLook`] of `session` on `machine`.
-pub fn session_look(w: &Workspace, machine: &MachineView, session: &yori_client::Session) -> SessionLook {
+pub fn session_look(
+    w: &Workspace,
+    machine: &MachineView,
+    session: &crate::model::machines::SessionView,
+) -> SessionLook {
     let agents: Vec<_> = session.terminals.iter().filter_map(|t| w.agent_of(&machine.id, t).map(|e| (t, e))).collect();
     let pick = agents
         .first()
@@ -150,6 +154,6 @@ pub fn shared_meta(machine: &MachineView, role: Option<yori_client::Role>, now: 
 
 /// A terminal's address as people say it (product.md, Address):
 /// `api/1`, `api/tests`.
-pub fn address(session: &yori_client::Session, t: &yori_client::Terminal) -> String {
+pub fn address(session: &crate::model::machines::SessionView, t: &yori_client::Terminal) -> String {
     format!("{}/{}", session.name, t.name)
 }

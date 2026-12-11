@@ -5,7 +5,8 @@ use super::super::super::layout::{Axis, Node, PaneId};
 use super::super::super::machines::{MachineId, Place};
 use super::super::super::structure::{self as st, Op, SNode, STab};
 use super::super::Workspace;
-use yori_client::{Axis as SAxis, PaneId as SPaneId, Role, Session, TabId as STabId, TerminalId, TerminalState};
+use crate::model::machines::SessionView;
+use yori_client::{Axis as SAxis, PaneId as SPaneId, Role, TabId as STabId, TerminalId, TerminalState};
 
 impl Workspace {
     /// Go to the tab showing `session`, or open its terminals in a tab of
@@ -40,7 +41,7 @@ impl Workspace {
         // A Viewer can't give it its first tab: its terminals side by side,
         // read-only, here only; nor can an Editor of a shared session
         // whose first tabs come from an Owner's device.
-        let waits_for_owner = session.shared == Some(true) && self.role(&place) != Role::Owner;
+        let waits_for_owner = session.shared && self.role(&place) != Role::Owner;
         if session.structure.tabs.is_empty()
             && self.machine_keeps(&place)
             && (self.role(&place) == Role::Viewer || waits_for_owner)
@@ -102,7 +103,7 @@ impl Workspace {
     /// Exited ones too: each shows its last screen, read-only, until its pane
     /// is closed, which removes it. Helpers are in no tab until someone opens
     /// one, unless the session has nothing else.
-    pub(super) fn side_by_side(&self, session: &Session) -> Option<STab> {
+    pub(super) fn side_by_side(&self, session: &SessionView) -> Option<STab> {
         let shown = |helpers: bool| -> Vec<TerminalId> {
             let open = |t: &&yori_client::Terminal| t.state != TerminalState::Lost && (helpers || t.parent.is_none());
             session.terminals.iter().filter(open).map(|t| t.id.clone()).collect()

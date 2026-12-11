@@ -14,8 +14,9 @@
 //! one. Who looks is a client's report: it decides nothing.
 
 use super::machines::MachineId;
+use crate::model::machines::SessionView;
 use std::collections::BTreeMap;
-use yori_client::{Fingerprint, Member, Role, Session};
+use yori_client::{Fingerprint, Member, Role};
 
 /// How many member colours a theme has.
 pub const COLOURS: usize = 8;
@@ -127,7 +128,7 @@ impl Avatar {
 /// Who is in `session` on `machine`, by key, with the name its first
 /// connection there has: everyone watching or driving any of its
 /// terminals, as its listing says, in the order they joined.
-pub fn session_people(session: &Session, machine: &MachineId) -> Vec<(Fingerprint, String)> {
+pub fn session_people(session: &SessionView, machine: &MachineId) -> Vec<(Fingerprint, String)> {
     let mut out: Vec<(Fingerprint, String)> = Vec::new();
     for t in &session.terminals {
         for m in t.watchers.iter().chain(t.driver.iter()) {
@@ -200,7 +201,7 @@ pub fn avatars(
 /// The others in `session` on `machine` (not you: this home, `local`),
 /// one avatar per person, in the order they joined: a session row's in
 /// the sidebar, as the Workspace board draws "K" and "M".
-pub fn others_in(session: &Session, machine: &MachineId, local: &MachineId) -> Vec<Avatar> {
+pub fn others_in(session: &SessionView, machine: &MachineId, local: &MachineId) -> Vec<Avatar> {
     let members: Vec<Member> =
         session.terminals.iter().flat_map(|t| t.watchers.iter().chain(t.driver.iter())).cloned().collect();
     let people = session_people(session, machine);
@@ -211,7 +212,7 @@ pub fn others_in(session: &Session, machine: &MachineId, local: &MachineId) -> V
 /// under "Shared with you" draws them (the board's "K"): the
 /// machine's name and key, in the colour that key has in `session`
 /// (when its listing is known).
-pub fn owner_of(name: &str, machine: &MachineId, session: Option<&Session>) -> Option<Avatar> {
+pub fn owner_of(name: &str, machine: &MachineId, session: Option<&SessionView>) -> Option<Avatar> {
     let key = Fingerprint::parse(machine.as_str())?;
     let people = session.map(|s| session_people(s, machine)).unwrap_or_default();
     Some(Avatar {

@@ -4,7 +4,8 @@
 use super::super::Workspace;
 use super::update::{app_version, version_shown};
 use super::{CardState, Foot, RelayNote, Said, foot, gives, grouped, relay_row};
-use crate::model::machines::MachineView;
+use crate::model::machines::{FilesShown, MachineView};
+use yori_client::Build;
 
 impl Workspace {
     /// The Machines section for `state` (`settings.machines`): this
@@ -39,7 +40,7 @@ impl Workspace {
                     "asking": card.asking.map(|q| json!({"question": q.as_str(), "text": self.card_question(&m.id, q), "confirm": q.confirm()})),
                     "removing": card.removing,
                     "copied": card.copied,
-                    "version": self.version_json(m, &card),
+                    "version": self.version_json(m, &card, now),
                     "path": m.words(now),
                     "relay": relay_json(m, &card),
                 })
@@ -63,7 +64,7 @@ impl Workspace {
                 "updating": self.updating_this_machine_for_all(),
                 "said": self.machine_settings.all_said.as_ref().map(|s| json!({"text": s.text, "refused": s.refused})),
             },
-            "this": {"name": local.name, "fingerprint": grouped(&local.id), "version": self.version_json(local, &this_card)},
+            "this": {"name": local.name, "fingerprint": grouped(&local.id), "version": self.version_json(local, &this_card, now)},
             "cards": cards,
             // This machine's own relay, and the warning open.
             "this_relay": self.machines.this_relay,
@@ -76,7 +77,7 @@ impl Workspace {
     /// A card's version, as `state` says it: what it runs,
     /// how that compares with this machine, what it offers, and how the
     /// last update went.
-    fn version_json(&self, m: &MachineView, card: &CardState) -> serde_json::Value {
+    fn version_json(&self, m: &MachineView, card: &CardState, now: std::time::SystemTime) -> serde_json::Value {
         use serde_json::json;
         let compared = self.compared(m);
         let mut offers = Vec::new();
@@ -87,14 +88,28 @@ impl Workspace {
             offers.push("version");
         }
         json!({
-            "runs": m.version,
-            "shown": m.version.as_deref().map(version_shown),
+            "runs": m.build().map(|b| &b.release),
+            "shown": m.build().map(Build::shown),
             "compared": compared.as_str(),
             "offers": offers,
             "why_not": self.can_update(m).err(),
             "updating": card.updating.is_some(),
             "said": card.update.as_ref().map(|s| json!({"text": s.text, "refused": s.refused})),
+            "files_not_read": files_json(m, now),
         })
+    }
+}
+
+/// The files a card says its daemon didn't read, as drawn under its
+/// version: `null` for none shown; as last seen, under its `heading`.
+fn files_json(m: &MachineView, now: std::time::SystemTime) -> serde_json::Value {
+    use serde_json::json;
+    match m.files_shown() {
+        None => serde_json::Value::Null,
+        Some(FilesShown::Now(lines)) => json!({"lines": lines, "as_last_seen": null}),
+        Some(FilesShown::AsLastSeen(lines)) => {
+            json!({"lines": lines, "as_last_seen": {"heading": m.files_as_last_seen(now)}})
+        }
     }
 }
 

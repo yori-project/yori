@@ -13,8 +13,8 @@ fn button(w: &T, pane: PaneId) -> Option<(u64, bool)> {
 
 /// This machine lists every session with this home's role there `role`,
 /// as its daemon tells it.
-fn listed_as(w: &mut T, role: Option<Role>) {
-    let mut sessions = w.local_sessions().to_vec();
+fn listed_as(w: &mut T, role: Role) {
+    let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     for s in &mut sessions {
         s.role = role;
     }
@@ -35,7 +35,7 @@ fn told(w: &mut T, pane: PaneId, standing: Standing) -> ChatKey {
 #[test]
 fn a_non_owner_has_the_button_only_once_told_it_is_in_the_chat_waits_or_is_offered() {
     let (mut w, pane) = connected_one();
-    listed_as(&mut w, Some(Role::Editor));
+    listed_as(&mut w, Role::Editor);
     assert_eq!(button(&w, pane), None, "no chat opened: nothing told, nothing guessed");
     let key = told(&mut w, pane, Standing::Unopened);
     assert_eq!(button(&w, pane), None, "the session has no chat, and only an owner opens one");
@@ -56,9 +56,9 @@ fn a_non_owner_has_the_button_only_once_told_it_is_in_the_chat_waits_or_is_offer
 #[test]
 fn an_owner_has_the_button_before_any_chat_opens() {
     let (mut w, pane) = connected_one();
-    listed_as(&mut w, Some(Role::Owner));
+    listed_as(&mut w, Role::Owner);
     assert_eq!(button(&w, pane), Some((0, false)), "grey, no pill");
-    listed_as(&mut w, Some(Role::Viewer));
+    listed_as(&mut w, Role::Viewer);
     assert_eq!(button(&w, pane), None, "a role the daemon lowered");
 }
 
@@ -85,7 +85,7 @@ fn a_click_opens_the_panel_for_its_pane_and_a_pressed_one_closes_it() {
     w.run(Command::NewSession, &[]).unwrap();
     let other = started(&mut w);
     assert_ne!(w.panes[&other].session, w.panes[&a].session);
-    assert_eq!(button(&w, other), None, "another session, no chat");
+    assert_eq!(button(&w, other), Some((0, false)), "another session, an owner's: no chat open, grey");
     w.focus(other);
     w.chat_button_click(a);
     assert_eq!(w.layout.focused(), Some(a), "its pane focused, so the panel is its session's");

@@ -1,7 +1,7 @@
 //! This app's edits of a structure: who may make them, each sent to its
 //! machine's daemon or kept here for a solo session, and the daemon's answer.
 
-use super::super::super::machines::Place;
+use super::super::super::machines::{Place, SessionView};
 use super::super::super::structure::{self as st, Op};
 use super::super::Workspace;
 use super::super::effect::Effect;
@@ -37,7 +37,7 @@ impl Workspace {
     /// as it said when it let this home in (its trust store's grant); an
     /// Owner of this machine's own sessions.
     pub(in super::super) fn role(&self, place: &Place) -> Role {
-        if let Some(role) = self.place_session(place).and_then(|s| s.role) {
+        if let Some(role) = self.place_session(place).and_then(SessionView::listed_role) {
             return role;
         }
         if let Some(super::super::super::machines::Kind::Shared(given)) =

@@ -14,7 +14,7 @@ fn a_new_sessions_group_is_drawn_once_when_a_tab_joins_it_before_its_start_is_he
     w.take_effects();
     let id = format!("term{}", first.0);
     // Its machine lists it before saying it started, and a tab is opened in it from that listing.
-    let mut sessions = w.local_sessions().to_vec();
+    let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     sessions.push(terminal(&id, TerminalState::Running));
     w.on_sessions(sessions);
     w.new_tab_in(Place::new(machine, SessionId::new(&id)), None, Run::Shell).unwrap();

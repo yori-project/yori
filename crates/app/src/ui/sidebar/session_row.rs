@@ -25,7 +25,7 @@ pub(super) fn session_row(
     look: &Look,
     fonts: &mut Fonts,
     m: &MachineView,
-    session: &yori_client::Session,
+    session: &crate::model::machines::SessionView,
     row: Rect,
     under_pin: bool,
 ) {

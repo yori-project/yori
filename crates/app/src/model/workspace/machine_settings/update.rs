@@ -6,7 +6,8 @@ use super::super::{Effect, Workspace};
 use super::Said;
 use crate::model::machines::{Kind, MachineId, MachineView, Reach};
 use crate::model::run::Run;
-use yori_client::SshAddress;
+use std::time::SystemTime;
+use yori_client::{Build, FilesNotRead, SshAddress};
 
 /// The most a card's version field holds, in characters.
 pub const MAX_VERSION_TYPED: usize = 32;
@@ -33,18 +34,19 @@ pub enum Updating {
     Tab(crate::model::layout::PaneId),
 }
 
-/// How a machine's version compares with this machine's.
+/// How a machine's daemon build compares with this app's version: by
+/// release alone. The app and `yori` are built from two repositories, so
+/// their commits never match and say nothing of each other; a card shows
+/// the daemon's commit and whether it is a local build, never compares it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Compared {
     /// Not known yet (it hasn't been reached, or doesn't say).
     Unknown,
-    /// The same release: of the same commit (a local build of it counts),
-    /// or both released, whatever their commits.
+    /// The same release, whatever either was built from.
     Same,
-    /// An older release than this machine's.
+    /// An older release than this app's.
     Behind,
-    /// Another build: newer, or the same release of another commit where
-    /// either is a local build.
+    /// A newer release than this app's.
     Different,
 }
 
@@ -59,25 +61,18 @@ impl Compared {
         }
     }
 
-    /// Compare `theirs` with `this`. One
-    /// signed release holds the app and the daemon, built from two
-    /// repositories, so two released builds of it say two commits and are
-    /// still the same release. A daemon says its release alone (`0.2.0`),
-    /// never its commit, so where either side is a bare release the two
-    /// compare by release alone; two versions with their commits are
-    /// compared by commit too.
-    pub fn of(this: Option<&str>, theirs: Option<&str>) -> Compared {
-        let (Some(this), Some(theirs)) = (this, theirs) else { return Compared::Unknown };
-        let (a, b) = (yori_version::Version::parse(this), yori_version::Version::parse(theirs));
-        let release_alone = this == a.release || theirs == b.release;
-        if a.release == b.release && (release_alone || a.commit == b.commit || (a.released && b.released)) {
-            return Compared::Same;
+    /// Compare a daemon's build, `theirs`, with `this` app's version
+    /// (`0.2.0+a1b2c3d`), by release alone.
+    pub fn of(this: &str, theirs: Option<&Build>) -> Compared {
+        let Some(theirs) = theirs else { return Compared::Unknown };
+        let this = yori_version::Version::parse(this).release;
+        if this == theirs.release {
+            Compared::Same
+        } else if yori_proto::release::is_newer(this, &theirs.release) {
+            Compared::Behind
+        } else {
+            Compared::Different
         }
-        let number = |v: &str| -> (u64, u64, u64) {
-            let mut p = v.split('.').map(|n| n.parse().unwrap_or(0));
-            (p.next().unwrap_or(0), p.next().unwrap_or(0), p.next().unwrap_or(0))
-        };
-        if number(b.release) < number(a.release) { Compared::Behind } else { Compared::Different }
     }
 }
 
@@ -149,7 +144,7 @@ impl Workspace {
     /// Only this comparison takes that release: whether the app is a
     /// release, and every version it shows, stay its own.
     pub fn compared(&self, m: &MachineView) -> Compared {
-        Compared::of(Some(self.compared_as()), m.version.as_deref())
+        Compared::of(self.compared_as(), m.build())
     }
 
     /// What this app compares its machines with: its own version, or the
@@ -268,8 +263,8 @@ impl Workspace {
     }
 
     /// An update's terminal ended (or its tab closed): its card says how
-    /// it went, every machine's version is read again, and a tab that
-    /// ended well closes (one that failed stays, to read).
+    /// it went, and a tab that ended well closes (one that failed stays,
+    /// to read).
     pub(in super::super) fn update_heard(&mut self, pane: crate::model::layout::PaneId) {
         use crate::model::pane::Status;
         let Some(machine) = self
@@ -302,21 +297,19 @@ impl Workspace {
     }
 
     /// How an update asked of a machine's daemon ended: the version it
-    /// runs now (`0.2.0+a1b2c3d`), or why not. Its card shows the release
-    /// alone, as its daemon says it when its version is next read, so the
-    /// commit doesn't come and go.
+    /// runs now (`0.2.0+a1b2c3d`), or why not. Its card shows the build its
+    /// daemon's welcome says, never the update's report.
     pub fn on_updated(&mut self, machine: &MachineId, result: Result<String, String>) {
         if !self.machine_settings.cards.get(machine).is_some_and(|c| c.updating == Some(Updating::Daemon)) {
             return;
-        }
-        if let (Ok(version), Some(m)) = (&result, self.machines.get_mut(machine)) {
-            m.version = Some(yori_version::Version::parse(version).release.to_string());
         }
         self.update_ended(machine, result.map(Some));
     }
 
     /// An update of `machine` ended: its card says so (with the version it
-    /// runs now, when known), and "Update all" hears of it.
+    /// runs now, when known), and "Update all" hears of it. Its build is
+    /// left to its daemon, whose new connection's welcome says the new one,
+    /// before or after this.
     fn update_ended(&mut self, machine: &MachineId, ended: Result<Option<String>, String>) {
         let card = self.machine_settings.card(machine);
         card.updating = None;
@@ -325,7 +318,6 @@ impl Workspace {
             Ok(None) => Said::done("Updated"),
             Err(why) => Said::refused(why.clone()),
         };
-        self.effects.push(Effect::ReadVersions);
         self.update_all_heard(machine, &ended);
     }
 
@@ -339,10 +331,19 @@ impl Workspace {
         self.update_machine(&id, update)
     }
 
-    /// A machine's version, as its daemon says it.
-    pub fn on_version(&mut self, machine: &MachineId, version: String) {
+    /// What `machine`'s client is told at `at` of the files its daemon
+    /// didn't read (`None`: not told).
+    pub fn on_files_not_read(&mut self, machine: &MachineId, told: Option<FilesNotRead>, at: SystemTime) {
         if let Some(m) = self.machines.get_mut(machine) {
-            m.version = Some(version);
+            m.files_not_read.told(told, at);
+        }
+    }
+
+    /// `machine`'s build, as its client is told it at `at` (`None`: not
+    /// told: no connection, or one whose welcome says none).
+    pub fn on_build(&mut self, machine: &MachineId, build: Option<Build>, at: SystemTime) {
+        if let Some(m) = self.machines.get_mut(machine) {
+            m.build_told.told(build, at);
         }
     }
 }

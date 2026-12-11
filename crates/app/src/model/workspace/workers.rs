@@ -4,12 +4,13 @@
 
 use super::Workspace;
 use crate::model::machines::MachineId;
-use yori_client::{Session, Terminal};
+use crate::model::machines::SessionView;
+use yori_client::Terminal;
 
 impl Workspace {
     /// How a terminal working in a checkout is named: "a terminal in
     /// web · studio", or "an agent in …" for a catalog agent.
-    pub(super) fn worker_in(&self, machine: &MachineId, s: &Session, t: &Terminal) -> String {
+    pub(super) fn worker_in(&self, machine: &MachineId, s: &SessionView, t: &Terminal) -> String {
         let what = if self.agent_of(machine, t).is_some() { "an agent" } else { "a terminal" };
         let name = self.machines.get(machine).map(|m| m.name.as_str()).unwrap_or_default();
         format!("{what} in {} · {name}", s.name)

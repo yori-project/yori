@@ -45,7 +45,7 @@ fn agent(w: &mut T, pane: PaneId, state: Option<yori_client::AgentState>, turn: 
 fn agent_tabs(repeat: AgentRepeat) -> (T, PaneId, PaneId) {
     let (mut w, a, b) = two_tabs();
     w.agent_sounds = AgentSounds { needs_you: Some("Blow".into()), finished: Some("Glass".into()), repeat };
-    let mut sessions = w.local_sessions().to_vec();
+    let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     for t in sessions.iter_mut().flat_map(|s| &mut s.terminals) {
         t.started_by = Some(yori_client::Person { name: "me".into(), fingerprint: None, is_you: true });
     }
@@ -158,7 +158,7 @@ fn a_redraw_forgets_the_status_until_the_daemon_says_it_again() {
 /// `seen` of them (on any of their devices); the turn ends.
 fn listed(w: &mut T, pane: PaneId, turn: u64, seen: u64) {
     let id = w.panes[&pane].terminal.clone().unwrap();
-    let mut sessions = w.local_sessions().to_vec();
+    let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     for t in sessions.iter_mut().flat_map(|s| &mut s.terminals).filter(|t| t.id == id) {
         t.agent = Some(yori_client::Agent {
             state: Done,
@@ -274,7 +274,7 @@ fn asking_again_with_no_turn_ended_since_it_was_seen_keeps_its_mark_until_viewed
 /// this person or another; the turn ends.
 pub(in crate::model::workspace) fn claude(w: &mut T, pane: PaneId, title: &str, by_you: bool) {
     let id = w.panes[&pane].terminal.clone().unwrap();
-    let mut sessions = w.local_sessions().to_vec();
+    let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     for t in sessions.iter_mut().flat_map(|s| &mut s.terminals).filter(|t| t.id == id) {
         t.program = Some(yori_client::Program { name: "claude".into(), script: None });
         t.title = Some(title.into());
@@ -333,7 +333,7 @@ fn a_title_read_agent_that_needs_you_works_again_once_its_title_shows_a_spinner(
     // The daemon's listing lags (a spinner listed before the bell is
     // read): only the pane's own screen, in order with the bell, counts.
     let id = w.panes[&a].terminal.clone().unwrap();
-    let mut sessions = w.local_sessions().to_vec();
+    let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     for t in sessions.iter_mut().flat_map(|s| &mut s.terminals).filter(|t| t.id == id) {
         t.title = Some("⠋ Fix the flaky test".into());
     }

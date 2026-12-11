@@ -13,13 +13,14 @@
 use super::{Sounds, TerminalKey};
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
+use crate::model::machines::SessionView;
 use crate::model::pane::Status;
 use crate::model::settings::AgentRepeat;
 use crate::model::workspace::Workspace;
 use crate::model::workspace::notify::{Kind, called_for_since};
 use std::collections::BTreeSet;
 use std::time::Instant;
-use yori_client::{AgentState, Session, Terminal, TerminalId, TerminalState};
+use yori_client::{AgentState, Terminal, TerminalId, TerminalState};
 
 /// An agent's own record as heard: its state and turns ended.
 type Record = (AgentState, u64);
@@ -175,7 +176,7 @@ fn pane_record(w: &Workspace, pane: PaneId) -> Option<(TerminalKey, Option<(Reco
 }
 
 /// Terminal `key` as its machine lists it, with its session.
-fn listed_with_session<'a>(w: &'a Workspace, key: &TerminalKey) -> Option<(&'a Session, &'a Terminal)> {
+fn listed_with_session<'a>(w: &'a Workspace, key: &TerminalKey) -> Option<(&'a SessionView, &'a Terminal)> {
     w.sessions_of(&key.0).iter().find_map(|s| s.terminals.iter().find(|t| t.id == key.1).map(|t| (s, t)))
 }
 

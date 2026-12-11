@@ -149,6 +149,6 @@ impl Workspace {
     /// session's listing says (its role there).
     pub fn chat_owner(&self, key: &ChatKey) -> bool {
         let listed = self.sessions_of(&key.machine).iter().find(|s| s.id == key.session);
-        listed.is_some_and(|s| s.role == Some(Role::Owner))
+        listed.is_some_and(|s| s.listed_role() == Some(Role::Owner))
     }
 }

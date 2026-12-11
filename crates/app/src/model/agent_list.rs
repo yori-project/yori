@@ -124,7 +124,13 @@ pub fn in_window(w: &Workspace) -> Vec<Listed> {
 }
 
 /// Terminal `t` of session `s` on `m`, if it is an agent.
-fn one(w: &Workspace, m: &MachineView, local: &MachineId, s: &yori_client::Session, t: &Terminal) -> Option<Listed> {
+fn one(
+    w: &Workspace,
+    m: &MachineView,
+    local: &MachineId,
+    s: &crate::model::machines::SessionView,
+    t: &Terminal,
+) -> Option<Listed> {
     let entry = w.agent_of(&m.id, t).filter(|e| e.kind == EntryKind::Agent);
     let running = t.state == TerminalState::Running;
     // A program that reports now, or did when its program ended (this app
@@ -176,7 +182,7 @@ fn one(w: &Workspace, m: &MachineView, local: &MachineId, s: &yori_client::Sessi
     .unwrap_or_else(|| name.clone());
     let role = match &m.kind {
         MachineKind::Local | MachineKind::Owner => Some(Role::Owner),
-        MachineKind::Shared(_) => s.role,
+        MachineKind::Shared(_) => s.listed_role(),
     };
     Some(Listed {
         machine: m.id.clone(),
@@ -215,7 +221,7 @@ fn one(w: &Workspace, m: &MachineView, local: &MachineId, s: &yori_client::Sessi
 /// Terminal `t` of session `s` is a helper whose parent still runs: its machine
 /// lists a parent for it, and lists that parent's terminal running or
 /// unreachable (its holder runs on, so the daemon hasn't ended it).
-pub fn parent_runs(s: &yori_client::Session, t: &Terminal) -> bool {
+pub fn parent_runs(s: &crate::model::machines::SessionView, t: &Terminal) -> bool {
     t.parent
         .as_ref()
         .and_then(|p| s.terminals.iter().find(|x| &x.id == p))

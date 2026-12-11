@@ -36,8 +36,8 @@ fn workspace_with_helpers(helpers: Vec<Terminal>) -> (Workspace, PaneId) {
         id: SessionId::new("s1"),
         name: "api".to_string(),
         terminals,
-        role: Some(Role::Owner),
-        shared: Some(false),
+        role: Role::Owner,
+        shared: false,
         structure: Structure::default(),
     };
     w.on_sessions(vec![session]);

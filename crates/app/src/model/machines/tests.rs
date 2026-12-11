@@ -204,7 +204,7 @@ fn a_machine_hover_says_its_path_round_trip_and_version() {
     // Connected: its path and round trip, then the release with a `v`.
     m.list[build].reach = Reach::online(Duration::from_micros(18_400));
     assert_eq!(m.list[build].tooltip(ON), "direct · 192.0.2.7 · 18 ms");
-    m.list[build].version = Some("0.3.0+dfe7b93.local".into());
+    m.list[build].build_told.told(Some(super::tests_support::build("0.3.0+dfe7b93.local")), std::time::UNIX_EPOCH);
     assert_eq!(m.list[build].tooltip(ON), "direct · 192.0.2.7 · 18 ms · v0.3.0");
     m.list[build].reach = Reach::online(Duration::from_micros(400));
     assert_eq!(m.list[build].tooltip(ON), "direct · 192.0.2.7 · <1 ms · v0.3.0");
@@ -235,10 +235,10 @@ fn a_machine_hover_says_its_path_round_trip_and_version() {
     assert_eq!(m.list[build].tooltip(ON), "v0.3.0");
     m.list[build].reach = Reach::NotTrusted { why: "this key isn't trusted".into() };
     assert_eq!(m.list[build].tooltip(ON), "v0.3.0 · this key isn't trusted");
-    m.list[build].version = None;
+    m.list[build].build_told = Default::default();
     assert_eq!(m.list[build].tooltip(ON), "this key isn't trusted");
     // This machine: its real name and version; the rail, "This machine" first.
-    m.list[local].version = Some("0.3.0+dfe7b93".into());
+    m.list[local].build_told.told(Some(super::tests_support::build("0.3.0+dfe7b93")), std::time::UNIX_EPOCH);
     assert_eq!(m.list[local].tooltip(ON), "mac-studio · v0.3.0");
     assert_eq!(m.list[local].rail_tooltip(ON), "This machine · v0.3.0");
 }

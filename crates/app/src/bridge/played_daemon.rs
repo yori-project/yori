@@ -1,0 +1,116 @@
+//! A daemon of this home the bridge's tests play, in major 1, on a scratch
+//! home's socket: each connection welcomed with a build and told the files
+//! not read, its subscription answered with no sessions, everything else
+//! it hears kept and refused, so a test sees what the bridge asks.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use tokio::net::UnixListener;
+use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
+use yori_client::fake::in_major_one;
+use yori_client::{Build, FilesNotRead, Made};
+use yori_proto::{self as proto, ClientMsg, ServerMsg};
+
+/// One connection of the daemon played: what its welcome says and what it
+/// tells of the files not read.
+pub(super) struct Connection {
+    pub(super) build: Build,
+    pub(super) files: Option<FilesNotRead>,
+}
+
+/// The daemon played, on its scratch home.
+pub(super) struct Played {
+    /// Its home (`Options::new(&played.home)` reaches it).
+    pub(super) home: PathBuf,
+    /// Everything its clients asked but their subscriptions, in order.
+    pub(super) heard: Arc<Mutex<Vec<ClientMsg>>>,
+    /// Told, the connection now ends (but the last); told again, the
+    /// next is welcomed, so a test sees the client between the two.
+    pub(super) end: Arc<tokio::sync::Notify>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for Played {
+    fn drop(&mut self) {
+        self.task.abort();
+        let _ = std::fs::remove_dir_all(&self.home);
+    }
+}
+
+/// A released build of 0.1.3 from `commit`.
+pub(super) fn released(commit: &str) -> Build {
+    Build { release: "0.1.3".into(), build: "0123456789ab".into(), made: Made::Released { commit: commit.into() } }
+}
+
+/// Play a daemon on a new scratch home, one connection after another as
+/// `connections` say, on the current runtime.
+pub(super) fn play(connections: Vec<Connection>) -> Played {
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos();
+    let home = std::env::temp_dir().join(format!("yori-pd-{}-{nanos}", std::process::id()));
+    std::fs::create_dir_all(&home).unwrap();
+    let socket = UnixListener::bind(home.join("daemon.sock")).unwrap();
+    let (heard, end) = (Arc::new(Mutex::new(Vec::new())), Arc::new(tokio::sync::Notify::new()));
+    let task = tokio::spawn(serve(socket, connections, heard.clone(), end.clone()));
+    Played { home, heard, end, task }
+}
+
+/// Each of `connections` in turn, each but the last until `end` is told,
+/// each but the first welcomed once `end` is told again.
+async fn serve(
+    socket: UnixListener,
+    connections: Vec<Connection>,
+    heard: Arc<Mutex<Vec<ClientMsg>>>,
+    end: Arc<tokio::sync::Notify>,
+) {
+    let last = connections.len() - 1;
+    for (i, connection) in connections.into_iter().enumerate() {
+        let (stream, _) = socket.accept().await.unwrap();
+        if i > 0 {
+            end.notified().await;
+        }
+        let (mut rd, mut wr) = welcomed(stream, connection).await;
+        loop {
+            let msg = tokio::select! {
+                msg = in_major_one::recv(&mut rd) => msg,
+                () = end.notified(), if i < last => None,
+            };
+            let Some((_, msg)) = msg else { break };
+            answer(&mut wr, msg, &heard).await;
+        }
+    }
+}
+
+/// Settle `stream` in major 1, welcome it as `connection` says and tell it
+/// the files not read.
+async fn welcomed(
+    stream: tokio::net::UnixStream,
+    connection: Connection,
+) -> (proto::Reader<OwnedReadHalf>, proto::Writer<OwnedWriteHalf>) {
+    let (mut r, mut w) = stream.into_split();
+    in_major_one::settle(&mut r, &mut w).await.unwrap();
+    let (mut rd, mut wr) = (proto::reader(r), proto::writer(w));
+    in_major_one::hello(&mut rd).await.unwrap();
+    let capabilities = proto::CAPABILITIES.iter().map(|c| c.to_string()).collect();
+    in_major_one::welcome_as(&mut wr, capabilities, connection.build).await.unwrap();
+    if let Some(files) = connection.files {
+        in_major_one::send(&mut wr, 0, &ServerMsg::FilesNotRead(files)).await.unwrap();
+    }
+    (rd, wr)
+}
+
+/// A subscription answered with no sessions; anything else kept in `heard`
+/// and, asked, refused.
+async fn answer(wr: &mut proto::Writer<OwnedWriteHalf>, msg: ClientMsg, heard: &Mutex<Vec<ClientMsg>>) {
+    let reply = match &msg {
+        ClientMsg::Subscribe { id, .. } => {
+            Some(ServerMsg::Snapshot { id: Some(*id), epoch: 1, seq: 0, sessions: Vec::new(), pins: None })
+        }
+        other => other.id().map(|id| ServerMsg::Error { id: Some(id), message: "not played".into() }),
+    };
+    if !matches!(msg, ClientMsg::Subscribe { .. }) {
+        heard.lock().unwrap().push(msg);
+    }
+    if let Some(reply) = reply {
+        let _ = in_major_one::send(wr, 0, &reply).await;
+    }
+}

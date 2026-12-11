@@ -1,7 +1,7 @@
 //! What the daemons say of themselves and their sessions: connected or not,
 //! this machine's id, each machine's sessions as last listed.
 
-use super::super::machines::MachineId;
+use super::super::machines::{MachineId, SessionView};
 use super::super::pane::Status;
 use super::{Daemon, Workspace};
 use yori_client::{Session, TerminalId, TerminalState};
@@ -55,7 +55,7 @@ impl Workspace {
     /// command, title and folder are the daemon's.
     pub fn on_machine_sessions(&mut self, machine: &MachineId, sessions: Vec<Session>) {
         let Some(m) = self.machines.get_mut(machine) else { return };
-        m.sessions = sessions;
+        m.sessions = sessions.into_iter().map(SessionView::from).collect();
         m.listed = true;
         let m = self.machines.get(machine).expect("just found");
         for pane in self.panes.values_mut().filter(|p| &p.machine == machine) {
@@ -113,12 +113,12 @@ impl Workspace {
 
     /// The sessions of `machine`, as last listed (as it was forgotten,
     /// for one whose tabs are still open).
-    pub fn sessions_of(&self, machine: &MachineId) -> &[Session] {
+    pub fn sessions_of(&self, machine: &MachineId) -> &[SessionView] {
         self.machine_view(machine).map(|m| m.sessions.as_slice()).unwrap_or(&[])
     }
 
     /// This machine's sessions, as last listed.
-    pub fn local_sessions(&self) -> &[Session] {
+    pub fn local_sessions(&self) -> &[SessionView] {
         &self.machines.local().sessions
     }
 

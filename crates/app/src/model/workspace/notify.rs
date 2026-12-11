@@ -153,7 +153,13 @@ impl Workspace {
     /// a helper with a pane here sounds when it finishes too. Read from what is
     /// listed of the terminal, never its agent record, which can reach the app
     /// after a pane's first status.
-    pub(super) fn sounds_of(&self, machine: &MachineId, s: &yori_client::Session, t: &Terminal, kind: Kind) -> bool {
+    pub(super) fn sounds_of(
+        &self,
+        machine: &MachineId,
+        s: &crate::model::machines::SessionView,
+        t: &Terminal,
+        kind: Kind,
+    ) -> bool {
         let driven = t.driver.as_ref().is_some_and(|d| d.is_you);
         let waits = parents_to_wait_on(self.notifications.setting, kind, agent_list::parent_runs(s, t), driven);
         let shown = self.panes.values().any(|p| &p.machine == machine && p.terminal.as_ref() == Some(&t.id));
