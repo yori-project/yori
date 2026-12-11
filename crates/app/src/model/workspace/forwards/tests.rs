@@ -1,0 +1,188 @@
+use super::super::tests::{connected_one, far_shell, with_machines};
+use super::*;
+use crate::model::forwards::tests::forward;
+use crate::model::jump::{Forwarding, Target};
+use crate::model::machines::tests_support::fingerprint;
+
+fn opens(effects: &[Effect]) -> Vec<(MachineId, u16, Asker)> {
+    effects
+        .iter()
+        .filter_map(|e| match e {
+            Effect::Forwards(ForwardsEffect::Open { machine, port, asker }) => {
+                Some((machine.clone(), *port, asker.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn browsed(effects: &[Effect]) -> Vec<String> {
+    effects
+        .iter()
+        .filter_map(|e| match e {
+            Effect::Browse { url } => Some(url.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn forwarded(port: u16, local: u16, elsewhere: Option<&str>) -> Result<Forwarded, String> {
+    Ok(Forwarded { forward: forward(port, local), elsewhere: elsewhere.map(str::to_string) })
+}
+
+fn opened(w: &mut Workspace, machine: &MachineId, port: u16, asker: Asker, result: Result<Forwarded, String>) {
+    w.on_forwards(ForwardsNotice::Opened { machine: machine.clone(), port, asker, result });
+}
+
+#[test]
+fn a_chip_on_another_machines_pane_opens_the_browser_at_its_forward() {
+    let (mut w, build, pane) = far_shell(3);
+    w.open_port(pane, 3000).unwrap();
+    assert_eq!(opens(&w.take_effects()), [(build.clone(), 3000, Asker::Chip(pane))]);
+    opened(&mut w, &build, 3000, Asker::Chip(pane), forwarded(3000, 3000, None));
+    assert_eq!(browsed(&w.take_effects()), ["http://localhost:3000"]);
+    assert_eq!(w.footer(), None);
+
+    // Taken here: the daemon says where it listens instead, and why.
+    let why = "port 3000 is taken here: in use";
+    opened(&mut w, &build, 3000, Asker::Chip(pane), forwarded(3000, 3001, Some(why)));
+    assert_eq!(browsed(&w.take_effects()), ["http://localhost:3001"]);
+    assert_eq!(w.footer().as_deref(), Some(why));
+
+    // Refused: the daemon's words on the pane's bar, and no page.
+    opened(&mut w, &build, 4000, Asker::Chip(pane), Err("nothing listens on build:4000".into()));
+    assert!(browsed(&w.take_effects()).is_empty());
+    assert_eq!(w.panes[&pane].note().as_deref(), Some("nothing listens on build:4000"));
+}
+
+#[test]
+fn a_chip_on_this_machines_pane_opens_the_port_here_with_no_forward() {
+    let (mut w, pane) = connected_one();
+    w.take_effects();
+    w.open_port(pane, 5173).unwrap();
+    let effects = w.take_effects();
+    assert!(opens(&effects).is_empty());
+    assert_eq!(browsed(&effects), ["http://localhost:5173"]);
+}
+
+#[test]
+fn a_link_to_another_owned_machines_loopback_opens_through_a_forward_keeping_the_rest() {
+    let (mut w, build, pane) = far_shell(3);
+    let target = "http://localhost:3000/guide/start?lang=en#top";
+    assert!(w.open_link(pane, target));
+    let link = LoopbackLink::parse(target).unwrap();
+    assert_eq!(opens(&w.take_effects()), [(build.clone(), 3000, Asker::Link(pane, link.clone()))]);
+    opened(&mut w, &build, 3000, Asker::Link(pane, link), forwarded(3000, 3001, None));
+    assert_eq!(browsed(&w.take_effects()), ["http://localhost:3001/guide/start?lang=en#top"]);
+
+    // Any other link, and any link in this machine's pane, opens as it is.
+    assert!(!w.open_link(pane, "https://example.com/docs"));
+    let (mut here, local_pane) = connected_one();
+    assert!(!here.open_link(local_pane, target));
+    assert!(opens(&w.take_effects()).is_empty() && opens(&here.take_effects()).is_empty());
+}
+
+#[test]
+fn a_link_in_a_pane_of_a_machine_shared_with_you_opens_as_it_is() {
+    // Kai-box only shares a session with this home: its ports aren't this
+    // home's to forward, so a link to its loopback opens as written.
+    let (mut w, _, pane) = far_shell(3);
+    let kai = MachineId::of(&fingerprint(4));
+    assert!(w.machines.get(&kai).unwrap().is_shared());
+    w.panes.get_mut(&pane).unwrap().machine = kai;
+    assert!(!w.open_link(pane, "http://localhost:3000/"));
+    assert!(opens(&w.take_effects()).is_empty());
+}
+
+#[test]
+fn the_card_takes_a_port_by_number_and_says_what_came_of_it() {
+    let (mut w, build, _) = with_machines();
+    w.forward_from_card(&build).unwrap();
+    let typing = w.machine_settings.typing.clone().unwrap();
+    assert_eq!((typing.field, typing.text.as_str()), (CardField::Forward, ""));
+    w.type_card_text("30a");
+    assert!(w.apply_card_field().is_err());
+    assert_eq!(
+        w.machine_settings.cards[&build].forward.as_ref().map(|s| (s.text.as_str(), s.refused)),
+        Some(("\"30a\" isn't a port: a port is a number from 1 to 65535", true))
+    );
+    assert!(opens(&w.take_effects()).is_empty());
+
+    w.leave_card_field();
+    w.forward_from_card(&build).unwrap();
+    w.type_card_text("3000");
+    w.apply_card_field().unwrap();
+    assert_eq!(opens(&w.take_effects()), [(build.clone(), 3000, Asker::Card)]);
+    assert!(w.machine_settings.typing.as_ref().is_some_and(|t| t.saving));
+    // Refused: the field gives the keyboard back, and the card says why.
+    opened(&mut w, &build, 3000, Asker::Card, Err("nothing listens on build:3000".into()));
+    assert_eq!(w.machine_settings.typing, None);
+    let said = w.machine_settings.cards[&build].forward.clone().unwrap();
+    assert_eq!((said.text.as_str(), said.refused), ("nothing listens on build:3000", true));
+    // Forwarded: the card says where, and no page opens.
+    opened(&mut w, &build, 3000, Asker::Card, forwarded(3000, 3001, None));
+    let said = w.machine_settings.cards[&build].forward.clone().unwrap();
+    assert_eq!((said.text.as_str(), said.refused), ("Forwarded 3000 to localhost:3001", false));
+    assert!(browsed(&w.take_effects()).is_empty());
+
+    // This machine's own ports need none.
+    let local = w.machines.local_id().clone();
+    assert_eq!(w.forward_from_card(&local), Err("this machine's ports need no forward: they are here already".into()));
+}
+
+#[test]
+fn the_forward_commands_ask_by_machine_and_port() {
+    let (mut w, build, _) = with_machines();
+    w.run(Command::ForwardOpen, &["build".into(), "3000".into()]).unwrap();
+    assert_eq!(opens(&w.take_effects()), [(build.clone(), 3000, Asker::Command)]);
+    w.run(Command::ForwardStop, &["build".into(), "3000".into()]).unwrap();
+    let stop = ForwardsEffect::Stop { machine: build.clone(), port: 3000, asker: Asker::Command };
+    assert_eq!(w.take_effects(), [Effect::Forwards(stop)]);
+    // With only the machine, its card takes the port.
+    w.run(Command::ForwardOpen, &["build".into()]).unwrap();
+    assert_eq!(
+        w.machine_settings.typing.as_ref().map(|t| (t.machine.clone(), t.field)),
+        Some((build.clone(), CardField::Forward))
+    );
+    assert_eq!(w.machine_settings.reveal.as_ref(), Some(&build));
+    // Refusals go to the footer.
+    w.on_forwards(ForwardsNotice::Stopped {
+        machine: build.clone(),
+        port: 3000,
+        asker: Asker::Command,
+        result: Err("build:3000 isn't forwarded".into()),
+    });
+    assert_eq!(w.footer().as_deref(), Some("build:3000 isn't forwarded"));
+    assert_eq!(
+        w.run(Command::ForwardStop, &["build".into()]),
+        Err("which forward? `forward.stop` needs its machine and port".into())
+    );
+    assert_eq!(
+        w.run(Command::ForwardOpen, &["build".into(), "http".into()]),
+        Err("\"http\" isn't a port: a port is a number from 1 to 65535".into())
+    );
+}
+
+#[test]
+fn the_forwards_told_are_listed_and_jump_anywhere_offers_them() {
+    let (mut w, build, kai) = with_machines();
+    w.on_forwards(ForwardsNotice::Told(Some(vec![forward(3000, 3001)])));
+    assert_eq!(w.machines.forwards.list(), [forward(3000, 3001)]);
+    let items = w.jump_items();
+    let forwards: Vec<(&Target, &str)> = items
+        .iter()
+        .filter(|i| matches!(i.target, Target::Forward(_)))
+        .map(|i| (&i.target, i.title.as_str()))
+        .collect();
+    let stop = Target::Forward(Forwarding::Stop { machine: build.as_str().into(), port: 3000 });
+    let open = Target::Forward(Forwarding::Open { machine: build.as_str().into() });
+    assert_eq!(forwards, [(&open, "Forward a port of build…"), (&stop, "Stop forwarding build:3000")]);
+    assert!(!items.iter().any(|i| i.target == Target::Forward(Forwarding::Open { machine: kai.as_str().into() })));
+    assert_eq!(stop.as_command(), Some((Command::ForwardStop, vec![build.as_str().to_string(), "3000".into()])));
+
+    // The card's Open opens its page here; Stop asks the daemon.
+    w.take_effects();
+    w.open_forward_page(&build, 3000).unwrap();
+    assert_eq!(browsed(&w.take_effects()), ["http://localhost:3001"]);
+    assert_eq!(w.open_forward_page(&build, 4000), Err("that forward has stopped".into()));
+}

@@ -42,6 +42,7 @@ mod chat;
 mod connect;
 mod daemon_told;
 mod diff_syntax;
+mod forwards;
 mod history;
 mod machines;
 mod notice;

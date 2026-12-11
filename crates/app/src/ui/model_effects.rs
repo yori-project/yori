@@ -35,6 +35,8 @@ impl App {
                     }
                     self.bridge.send(Effect::Input { pane, bytes });
                 }
+                // A page opens from the window, as a link does.
+                Effect::Browse { url } => self.links.open(&url),
                 other => self.bridge.send(other),
             }
         }

@@ -200,5 +200,7 @@ commands! {
     last {
         OpenWorktrees => "worktrees.open", "Show worktrees", Machines;
         CleanUpWorktree => "worktrees.clean-up", "Clean up worktree", Machines;
+        ForwardOpen => "forward.open", "Forward a port of a machine", Machines;
+        ForwardStop => "forward.stop", "Stop forwarding a port", Machines;
     }
 }

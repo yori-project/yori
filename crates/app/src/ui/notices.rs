@@ -6,6 +6,7 @@ use super::App;
 use super::frame_pacing::ECHO;
 use crate::bridge::{Area, Notice};
 use crate::model::layout::{PaneId, WindowId};
+use crate::model::machines::MachineId;
 use std::time::SystemTime;
 
 impl App {
@@ -51,12 +52,7 @@ impl App {
 
     fn this_machine_notice(&mut self, notice: Notice) -> Redraw {
         match notice {
-            Notice::Connected { this } => {
-                if let Some((id, name)) = this {
-                    self.workspace.on_this_machine(id, name);
-                }
-                self.workspace.on_connected();
-            }
+            Notice::Connected { this } => self.daemon_connected(this),
             Notice::Unavailable(why) => self.workspace.on_unavailable(why),
             Notice::Sessions(list) => {
                 self.workspace.on_sessions(list);
@@ -65,12 +61,22 @@ impl App {
             Notice::LatestRelease(latest) => self.workspace.on_latest_release(latest),
             Notice::ThisRelay(relay) => self.workspace.machines.this_relay = relay,
             Notice::DirectPaths(direct_paths) => self.workspace.machines.direct_paths = direct_paths,
+            Notice::Forwards(notice) => self.workspace.on_forwards(notice),
             Notice::NotOpened(why) => self.workspace.say(why),
             // The bridge keeps a pane's queue itself.
             Notice::Queue { .. } => {}
             _ => unreachable!("only this machine's notices reach `this_machine_notice`"),
         }
         Redraw::All
+    }
+
+    /// This machine's daemon answered: who this machine is, if it said,
+    /// before anything is opened.
+    fn daemon_connected(&mut self, this: Option<(MachineId, String)>) {
+        if let Some((id, name)) = this {
+            self.workspace.on_this_machine(id, name);
+        }
+        self.workspace.on_connected();
     }
 
     fn machines_notice(&mut self, notice: Notice) -> Redraw {

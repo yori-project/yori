@@ -20,6 +20,7 @@ mod echo;
 mod effect;
 mod files;
 mod footer;
+mod forwards;
 mod geometry;
 mod git_actions;
 mod git_menu;

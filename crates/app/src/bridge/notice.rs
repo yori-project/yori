@@ -199,6 +199,9 @@ pub enum Notice {
     Chat(crate::model::chat::ChatNotice),
     /// What a worktrees tab or a machine's worktrees icon asked came back.
     Worktrees(crate::model::worktrees::WorktreesNotice),
+    /// The forwards this device's daemon holds, now, or what came of one
+    /// asked for or stopped.
+    Forwards(crate::model::forwards::ForwardsNotice),
     /// What git found for the changes view or the branch switcher.
     Git {
         /// The changes view it was for.

@@ -18,7 +18,7 @@ pub enum Family {
     /// its history and its chat.
     People,
     /// Machines: starred, collapsed, removed, renamed, updated, their SSH
-    /// address and their worktrees.
+    /// address, their worktrees and their forwards.
     Machines,
     /// Adding a machine: pairing, nearby machines, installing over SSH,
     /// adding by key.

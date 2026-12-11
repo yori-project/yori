@@ -1,5 +1,5 @@
 //! Machines: starred, collapsed, removed, renamed, updated, their SSH
-//! address and their worktrees.
+//! address, their worktrees and their forwards.
 
 use super::super::super::commands::Command;
 use super::super::Workspace;
@@ -18,6 +18,7 @@ impl Workspace {
                 self.update_command(args, command == Command::MatchMachine)
             }
             Command::UpdateAll => self.update_all(),
+            Command::ForwardOpen | Command::ForwardStop => self.forward_command(command, args),
             _ => unreachable!("only a machine's commands reach `machine_command`"),
         }
     }

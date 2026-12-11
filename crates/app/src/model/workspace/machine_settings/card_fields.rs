@@ -1,10 +1,11 @@
-//! A card's fields: typing into the name and SSH address, applying
-//! what was typed (the daemon decides), clearing an address, and what each
-//! change came to.
+//! A card's fields: typing into the name, the SSH address and a port to
+//! forward, applying what was typed (the daemon decides), clearing an
+//! address, and what each change came to.
 
 use super::super::{Effect, Workspace};
 use super::update::{MAX_VERSION_TYPED, Update};
 use super::{CardField, MAX_NAME_TYPED, MAX_TYPED, Said, Typing};
+use crate::model::forwards::{Asker, ForwardsEffect, port_number};
 use crate::model::machines::MachineId;
 use yori_client::SshAddress;
 
@@ -32,16 +33,15 @@ impl Workspace {
     /// be typed in.
     fn field_holds(&self, machine: &MachineId, field: CardField) -> Result<(String, Option<SshAddress>), String> {
         let m = self.machines.get(machine).ok_or("that machine is no longer dialed")?;
-        if field == CardField::Version {
-            self.can_update(m)?;
-        } else if machine == self.machines.local_id() {
-            return Err("set `name` in config.toml to change this machine's name".into());
+        let local = machine == self.machines.local_id();
+        match field {
+            CardField::Version => self.can_update(m).map(|()| (String::new(), None)),
+            CardField::Forward if local => Err("this machine's ports need no forward: they are here already".into()),
+            _ if local => Err("set `name` in config.toml to change this machine's name".into()),
+            CardField::Name => Ok((m.name.clone(), None)),
+            CardField::Ssh => Ok((m.ssh.as_ref().map(|s| s.address.clone()).unwrap_or_default(), m.ssh.clone())),
+            CardField::Forward => Ok((String::new(), None)),
         }
-        Ok(match field {
-            CardField::Name => (m.name.clone(), None),
-            CardField::Ssh => (m.ssh.as_ref().map(|s| s.address.clone()).unwrap_or_default(), m.ssh.clone()),
-            CardField::Version => (String::new(), None),
-        })
     }
 
     /// The field typed in gives the keyboard back, putting back what it
@@ -78,8 +78,8 @@ impl Workspace {
 
     /// Text typed (or pasted, or an input method's) into the field: control
     /// characters are left out, and it stops at [`MAX_NAME_TYPED`]
-    /// characters for a name, [`MAX_TYPED`] bytes for an SSH address (the
-    /// daemon decides what it keeps of either).
+    /// characters for a name, [`MAX_TYPED`] bytes for an SSH address or a
+    /// port (the daemon decides what it keeps of a name or an address).
     pub fn type_card_text(&mut self, text: &str) {
         let Some(t) = self.machine_settings.typing.as_mut().filter(|t| !t.saving) else { return };
         let had = t.text.chars().count();
@@ -87,7 +87,7 @@ impl Workspace {
         for (n, ch) in text.chars().filter(|c| !c.is_control()).enumerate() {
             let full = match t.field {
                 CardField::Name => had + n >= MAX_NAME_TYPED,
-                CardField::Ssh => t.text.len() + ch.len_utf8() > MAX_TYPED,
+                CardField::Ssh | CardField::Forward => t.text.len() + ch.len_utf8() > MAX_TYPED,
                 CardField::Version => had + n >= MAX_VERSION_TYPED,
             };
             if full {
@@ -121,23 +121,26 @@ impl Workspace {
         self.machines.get(&t.machine).ok_or("that machine is no longer dialed")?;
         let text = t.text.trim().to_string();
         let applied = match t.field {
-            CardField::Name => self.apply_name(&t.machine, text)?,
-            CardField::Ssh => self.apply_ssh(&t, text)?,
-            CardField::Version => {
-                let version = Some(text).filter(|v| !v.is_empty());
-                self.machine_settings.typing = None;
-                return self.update_machine(&t.machine, Update::To(version));
-            }
+            CardField::Name => self.apply_name(&t.machine, text),
+            CardField::Ssh => self.apply_ssh(&t, text),
+            CardField::Forward => self.apply_forward(&t.machine, &text),
+            CardField::Version => self.apply_version(&t.machine, text),
         };
-        match applied {
-            Applied::Unchanged => self.machine_settings.typing = None,
-            Applied::Sent => {
-                if let Some(t) = self.machine_settings.typing.as_mut() {
-                    t.saving = true;
-                }
-            }
-        }
+        self.machine_settings.typing = match applied? {
+            Applied::Unchanged => None,
+            Applied::Sent => Some(Typing { saving: true, ..t }),
+        };
         Ok(())
+    }
+
+    /// The version typed for `machine`, `machine`'s update to it asked
+    /// for at once (nothing typed: the latest): the field gives the
+    /// keyboard back either way, the update showing on the card.
+    fn apply_version(&mut self, machine: &MachineId, typed: String) -> Result<Applied, String> {
+        let version = Some(typed).filter(|v| !v.is_empty());
+        self.machine_settings.typing = None;
+        self.update_machine(machine, Update::To(version))?;
+        Ok(Applied::Unchanged)
     }
 
     /// The name typed for `machine`, sent unless it is what it's called.
@@ -169,6 +172,23 @@ impl Workspace {
         let card = self.machine_settings.card(&t.machine);
         card.ssh = None;
         card.ssh_sending = true;
+        Ok(Applied::Sent)
+    }
+
+    /// The port typed for `machine` to forward here, sent to this
+    /// device's daemon, which answers on the card; a number that isn't a
+    /// port is refused there.
+    fn apply_forward(&mut self, machine: &MachineId, typed: &str) -> Result<Applied, String> {
+        let port = match port_number(typed) {
+            Ok(port) => port,
+            Err(why) => {
+                self.machine_settings.card(machine).forward = Said::refused(why.clone());
+                return Err(why);
+            }
+        };
+        let asked = ForwardsEffect::Open { machine: machine.clone(), port, asker: Asker::Card };
+        self.effects.push(Effect::Forwards(asked));
+        self.machine_settings.card(machine).forward = None;
         Ok(Applied::Sent)
     }
 
@@ -283,8 +303,9 @@ impl Workspace {
 
 /// What Enter in a card's field came to.
 enum Applied {
-    /// It holds what the machine has already: nothing is sent, and the
-    /// field gives the keyboard back.
+    /// It holds what the machine has already, or what it asked for was
+    /// done at once: nothing waits for an answer, and the field gives the
+    /// keyboard back.
     Unchanged,
     /// Sent to the daemon, whose answer comes later.
     Sent,

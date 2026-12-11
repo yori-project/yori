@@ -2,7 +2,7 @@
 //! list changes, and going to what was picked.
 
 use super::super::commands::Command;
-use super::super::jump::{self, Item, Target};
+use super::super::jump::{self, Forwarding, Item, Target};
 use super::super::layout::WindowId;
 use super::super::machines::{MachineId, MachineView, SessionView};
 use super::Workspace;
@@ -17,6 +17,7 @@ impl Workspace {
         let mut items = self.session_items();
         items.extend(self.machine_items());
         items.extend(self.ssh_items());
+        items.extend(self.forward_items());
         items.extend(self.tab_items());
         items.extend(self.to_window_items());
         items.extend(self.hand_over_items());
@@ -76,6 +77,30 @@ impl Workspace {
             key: None,
         };
         self.machines.owned().filter(|m| &m.id != local).map(item).collect()
+    }
+
+    /// Forwarding a port of each other machine this home owns, and
+    /// stopping each forward this device's daemon holds.
+    fn forward_items(&self) -> Vec<Item> {
+        let local = self.machines.local_id();
+        let item = |target: Forwarding, title: String| Item {
+            target: Target::Forward(target),
+            title,
+            detail: "forward".into(),
+            key: None,
+        };
+        let open = self.machines.owned().filter(|m| &m.id != local).map(|m| {
+            item(Forwarding::Open { machine: m.id.as_str().into() }, format!("Forward a port of {}…", m.name))
+        });
+        let stop = self.machines.forwards.list().iter().map(|f| {
+            let id = MachineId::of(&f.fingerprint);
+            let name = self.machines.get(&id).map_or(f.machine.as_str(), |m| m.name.as_str());
+            item(
+                Forwarding::Stop { machine: id.as_str().into(), port: f.port },
+                format!("Stop forwarding {name}:{}", f.port),
+            )
+        });
+        open.chain(stop).collect()
     }
 
     /// Every open tab, in every window: a tab on another machine saying

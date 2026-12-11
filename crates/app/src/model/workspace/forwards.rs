@@ -1,0 +1,178 @@
+//! Forwards in the workspace: a port chip, a link to a machine's loopback,
+//! a machine's card and the `forward.*` commands each ask this device's
+//! daemon for a forward, or to stop one, and what it answers goes back to
+//! whoever asked: the browser opened at the forward, or the daemon's
+//! refusal said where it was asked. The forwards themselves are the
+//! daemon's, as it tells them ([`ForwardsNotice::Told`]).
+
+use super::{CardField, Effect, Said, Workspace};
+use crate::model::commands::Command;
+use crate::model::forwards::loopback::LoopbackLink;
+use crate::model::forwards::{Asker, ForwardsEffect, ForwardsNotice, page_here, port_number};
+use crate::model::layout::PaneId;
+use crate::model::machines::MachineId;
+use yori_client::forwards::Forwarded;
+
+impl Workspace {
+    /// What this device's daemon said about forwards.
+    pub fn on_forwards(&mut self, notice: ForwardsNotice) {
+        match notice {
+            ForwardsNotice::Told(told) => self.machines.forwards.told = told,
+            ForwardsNotice::Opened { machine, port, asker, result } => self.on_opened(&machine, port, asker, result),
+            ForwardsNotice::Stopped { machine, port, asker, result } => self.on_stopped(&machine, port, asker, result),
+        }
+    }
+
+    /// A port chip, or its row in the ports menu, clicked: `port` of
+    /// `pane`'s machine opened in the browser, through a forward; one of
+    /// this machine's own directly, as it is here already.
+    pub fn open_port(&mut self, pane: PaneId, port: u16) -> Result<(), String> {
+        let machine = self.panes.get(&pane).ok_or("that pane has closed")?.machine.clone();
+        if &machine == self.machines.local_id() {
+            self.browse(page_here(port));
+            return Ok(());
+        }
+        self.ask_to_forward(machine, port, Asker::Chip(pane));
+        Ok(())
+    }
+
+    /// A link to `target` clicked in `pane`: one to the loopback of
+    /// another machine this home owns opens through a forward of its port
+    /// (`true`); any other the window opens as it is (`false`).
+    pub fn open_link(&mut self, pane: PaneId, target: &str) -> bool {
+        let Some(machine) = self.panes.get(&pane).map(|p| p.machine.clone()) else { return false };
+        let owned = self.machines.get(&machine).is_some_and(|m| !m.is_shared());
+        if !owned || &machine == self.machines.local_id() {
+            return false;
+        }
+        let Some(link) = LoopbackLink::parse(target) else { return false };
+        self.ask_to_forward(machine, link.port(), Asker::Link(pane, link));
+        true
+    }
+
+    /// A card's "Forward a port of build…", or `forward.open build`: the
+    /// Machines section shows its card, whose field takes the port.
+    pub fn forward_from_card(&mut self, machine: &MachineId) -> Result<(), String> {
+        self.type_in_card(machine, CardField::Forward)?;
+        self.machine_settings.reveal = Some(machine.clone());
+        Ok(())
+    }
+
+    /// A card's forward's Open: its page here.
+    pub fn open_forward_page(&mut self, machine: &MachineId, port: u16) -> Result<(), String> {
+        let local = self.machines.forwards.of(machine, port).ok_or("that forward has stopped")?.local;
+        self.browse(page_here(local));
+        Ok(())
+    }
+
+    /// Stop forwarding `port` of `machine`, for `asker`.
+    pub fn stop_forward(&mut self, machine: MachineId, port: u16, asker: Asker) {
+        self.effects.push(Effect::Forwards(ForwardsEffect::Stop { machine, port, asker }));
+    }
+
+    /// `forward.open <machine> [port]` and `forward.stop <machine> <port>`.
+    pub(super) fn forward_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+        match command {
+            Command::ForwardOpen => self.forward_open_command(args),
+            Command::ForwardStop => self.forward_stop_command(args),
+            _ => unreachable!("only `forward.open` and `forward.stop` reach `forward_command`"),
+        }
+    }
+
+    /// `forward.open <machine> <port>` asks for the forward; with no port,
+    /// the machine's card takes one.
+    fn forward_open_command(&mut self, args: &[String]) -> Result<(), String> {
+        let machine = self.machine_arg(args, "forward.open")?;
+        let Some(port) = args.get(1) else {
+            self.open_machine_settings();
+            return self.forward_from_card(&machine);
+        };
+        self.ask_to_forward(machine, port_number(port)?, Asker::Command);
+        Ok(())
+    }
+
+    /// `forward.stop <machine> <port>`.
+    fn forward_stop_command(&mut self, args: &[String]) -> Result<(), String> {
+        let [machine, port, ..] = args else {
+            return Err("which forward? `forward.stop` needs its machine and port".into());
+        };
+        let machine = self.machines.find(machine)?.id.clone();
+        self.stop_forward(machine, port_number(port)?, Asker::Command);
+        Ok(())
+    }
+
+    fn ask_to_forward(&mut self, machine: MachineId, port: u16, asker: Asker) {
+        self.effects.push(Effect::Forwards(ForwardsEffect::Open { machine, port, asker }));
+    }
+
+    /// Open `url` in the person's browser.
+    fn browse(&mut self, url: String) {
+        self.effects.push(Effect::Browse { url });
+    }
+
+    /// A forward asked for came: the browser opens at it for a chip or a
+    /// link; its card says it for the card. Refused, the daemon's words go
+    /// where it was asked: the pane's bar, the card, the footer.
+    fn on_opened(&mut self, machine: &MachineId, port: u16, asker: Asker, result: Result<Forwarded, String>) {
+        if asker == Asker::Card {
+            return self.card_forwarded(machine, port, result);
+        }
+        let forwarded = match result {
+            Ok(forwarded) => forwarded,
+            Err(why) => return self.refused_for(&asker, why),
+        };
+        let local = forwarded.forward.local;
+        match asker {
+            Asker::Chip(_) => self.browse(page_here(local)),
+            Asker::Link(_, link) => self.browse(link.through(local)),
+            Asker::Card | Asker::Command => {}
+        }
+        // Why it listens at another port here, in the daemon's words.
+        if let Some(why) = forwarded.elsewhere {
+            self.say(why);
+        }
+    }
+
+    /// The card's field gives the keyboard back once the daemon has
+    /// answered, and the card says what came of it.
+    fn card_forwarded(&mut self, machine: &MachineId, port: u16, result: Result<Forwarded, String>) {
+        let from_field = self
+            .machine_settings
+            .typing
+            .as_ref()
+            .is_some_and(|t| &t.machine == machine && t.field == CardField::Forward && t.saving);
+        if from_field {
+            self.machine_settings.typing = None;
+        }
+        self.machine_settings.card(machine).forward = match result {
+            Ok(Forwarded { elsewhere: Some(why), .. }) => Said::done(&why),
+            Ok(Forwarded { forward, .. }) => Said::done(&format!("Forwarded {port} to localhost:{}", forward.local)),
+            Err(why) => Said::refused(why),
+        };
+    }
+
+    /// Stopping one was answered: on the card for the card, a refusal in
+    /// the footer for a command.
+    fn on_stopped(&mut self, machine: &MachineId, port: u16, asker: Asker, result: Result<(), String>) {
+        match (asker, result) {
+            (Asker::Card, Ok(())) => {
+                self.machine_settings.card(machine).forward = Said::done(&format!("Stopped forwarding {port}"))
+            }
+            (Asker::Card, Err(why)) => self.machine_settings.card(machine).forward = Said::refused(why),
+            (asker, Err(why)) => self.refused_for(&asker, why),
+            (_, Ok(())) => {}
+        }
+    }
+
+    /// `why` the daemon refused what `asker` asked: on the pane's bar for
+    /// a chip or a link, else in the footer.
+    fn refused_for(&mut self, asker: &Asker, why: String) {
+        match asker {
+            Asker::Chip(pane) | Asker::Link(pane, _) => self.say_on(*pane, why),
+            Asker::Card | Asker::Command => self.say(why),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

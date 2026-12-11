@@ -9,7 +9,8 @@ use super::Notice;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Area {
     /// This machine's daemon: connecting, its sessions, its releases and
-    /// relay, and what the app couldn't open; a pane's queue.
+    /// relay, the forwards it holds, and what the app couldn't open; a
+    /// pane's queue.
     ThisMachine,
     /// What the machines this home dials are like now: their list, reach,
     /// builds, sessions and pins.
@@ -38,6 +39,7 @@ impl Notice {
             | Notice::LatestRelease(_)
             | Notice::ThisRelay(_)
             | Notice::DirectPaths(_)
+            | Notice::Forwards(_)
             | Notice::NotOpened(_)
             | Notice::Queue { .. } => Area::ThisMachine,
             Notice::Machines(_)
@@ -94,6 +96,7 @@ impl Notice {
             Notice::LatestRelease(_) => "notice: the latest release",
             Notice::ThisRelay(_) => "notice: this machine's relay",
             Notice::DirectPaths(_) => "notice: whether this machine goes direct",
+            Notice::Forwards(_) => "notice: forwards",
             Notice::NotOpened(_) => "notice: something not opened",
             Notice::Queue { .. } => "notice: a pane's queue",
             _ => unreachable!("only this machine's notices reach `this_machine_kind`"),

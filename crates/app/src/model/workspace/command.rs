@@ -70,7 +70,7 @@ impl Workspace {
     }
 
     /// The machine a command's first argument names.
-    fn machine_arg(&self, args: &[String], command: &str) -> Result<MachineId, String> {
+    pub(super) fn machine_arg(&self, args: &[String], command: &str) -> Result<MachineId, String> {
         match args.first() {
             Some(who) => Ok(self.machines.find(who)?.id.clone()),
             None => Err(format!("which machine? `{command}` needs its name")),
