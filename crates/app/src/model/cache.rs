@@ -129,9 +129,9 @@ pub enum CPinned {
     },
 }
 
-fn state_out(state: TerminalState) -> (String, Option<u32>) {
+fn state_out(state: &TerminalState) -> (String, Option<u32>) {
     let code = match state {
-        TerminalState::Exited { code } => code,
+        TerminalState::Exited { code, .. } => *code,
         _ => None,
     };
     (super::state::terminal_state(state).to_string(), code)
@@ -139,7 +139,7 @@ fn state_out(state: TerminalState) -> (String, Option<u32>) {
 
 fn state_in(state: &str, code: Option<u32>) -> TerminalState {
     match state {
-        "exited" => TerminalState::Exited { code },
+        "exited" => TerminalState::Exited { code, ended_by: None },
         "unreachable" => TerminalState::Unreachable,
         "lost" => TerminalState::Lost,
         "lost (kept)" => TerminalState::LostKept,
@@ -164,7 +164,7 @@ impl Cached {
                     .terminals
                     .iter()
                     .map(|t| {
-                        let (state, code) = state_out(t.state);
+                        let (state, code) = state_out(&t.state);
                         CTerminal {
                             id: t.id.as_str().to_string(),
                             name: t.name.clone(),

@@ -24,7 +24,7 @@ fn session(id: &str, terminals: &[(&str, TerminalState)]) -> Session {
                 command: "sh".into(),
                 title: None,
                 size: Size::new(80, 24),
-                state: *state,
+                state: state.clone(),
                 driver: None,
                 watchers: Vec::new(),
                 keep: false,
@@ -88,7 +88,10 @@ fn workspace() -> Workspace {
     w.on_machine_sessions(&build, vec![running]);
     w.on_machine_sessions(
         &build,
-        vec![session("deploy", &[("d/1", TerminalState::Running), ("agent-1", TerminalState::Exited { code: None })])],
+        vec![session(
+            "deploy",
+            &[("d/1", TerminalState::Running), ("agent-1", TerminalState::Exited { code: None, ended_by: None })],
+        )],
     );
     w.on_machine_sessions(
         &MachineId::of(&fingerprint(4)),
@@ -516,10 +519,10 @@ fn agents_are_grouped_by_their_reported_state_most_urgent_first_and_a_reporter_o
     assert!(finished.held.is_some_and(|h| h.as_secs() >= 5), "its time from what its machine said");
     // A reporter that ended while reporting stays listed, exited; one
     // whose record went while it ran is no agent any more.
-    s.terminals[2].state = TerminalState::Exited { code: Some(0) };
+    s.terminals[2].state = TerminalState::Exited { code: Some(0), ended_by: None };
     s.terminals[2].agent = None;
     s.terminals[3].agent = None;
-    s.terminals[6].state = TerminalState::Exited { code: Some(0) };
+    s.terminals[6].state = TerminalState::Exited { code: Some(0), ended_by: None };
     s.terminals[6].program = None;
     w.on_machine_sessions(&build, vec![s]);
     let exited: Vec<String> = agents(&w).iter().filter(|a| a.state == State::Exited).map(|a| a.name.clone()).collect();

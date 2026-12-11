@@ -68,7 +68,7 @@ fn single_helper_click_opens_readonly_log_directly() {
 #[test]
 fn multiple_helpers_open_list_and_pick_switches_to_log() {
     let (mut w, pane) = workspace_with_helpers(vec![
-        make_terminal("h1", "build", Some("parent"), TerminalState::Exited { code: Some(0) }),
+        make_terminal("h1", "build", Some("parent"), TerminalState::Exited { code: Some(0), ended_by: None }),
         make_terminal("h2", "server", Some("parent"), TerminalState::Running),
     ]);
     let btn = w.shells_button(w.panes.get(&pane).unwrap()).expect("button shown");

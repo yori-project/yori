@@ -206,6 +206,6 @@ impl Workspace {
     pub(super) fn listed_terminal(&self, machine: &MachineId, id: &TerminalId) -> Option<(SessionId, TerminalState)> {
         self.sessions_of(machine)
             .iter()
-            .find_map(|s| s.terminals.iter().find(|t| &t.id == id).map(|t| (s.id.clone(), t.state)))
+            .find_map(|s| s.terminals.iter().find(|t| &t.id == id).map(|t| (s.id.clone(), t.state.clone())))
     }
 }

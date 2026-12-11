@@ -180,7 +180,7 @@ fn a_terminal_running_a_catalog_agent_is_one_and_stays_one_once_it_has_exited() 
     assert_eq!(w.agent_of(&local, &listed(&w)).map(|e| e.id.as_str()), Some("yori-fake-agent"));
     // It exits: the daemon lists no program; still the agent, exited.
     sessions[0].terminals[0].program = None;
-    sessions[0].terminals[0].state = TerminalState::Exited { code: Some(130) };
+    sessions[0].terminals[0].state = TerminalState::Exited { code: Some(130), ended_by: None };
     Workspace::on_sessions(&mut w, sessions.clone());
     assert_eq!(w.agent_of(&local, &listed(&w)).map(|e| e.id.as_str()), Some("yori-fake-agent"));
     // A terminal where the shell came back isn't an agent any more.
@@ -270,7 +270,7 @@ fn a_tool_without_an_icon_or_after_exit_reverts_to_the_terminal_icon() {
     sessions[0].terminals[0].program = Some(Program { name: "fake-node".into(), script: None });
     Workspace::on_sessions(&mut w, sessions.clone());
     sessions[0].terminals[0].program = None;
-    sessions[0].terminals[0].state = TerminalState::Exited { code: Some(0) };
+    sessions[0].terminals[0].state = TerminalState::Exited { code: Some(0), ended_by: None };
     Workspace::on_sessions(&mut w, sessions);
     let t = w.listed(&local, &tid).cloned().unwrap();
     assert!(w.program_of(&local, &t).is_none());

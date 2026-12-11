@@ -87,6 +87,8 @@ fn api_with_kai() -> Workspace {
         fingerprint: Some(fingerprint(2)),
         role: Role::Editor,
         is_you: false,
+        counted_as: None,
+        this_connection: false,
     };
     let terminal = |n: usize| Terminal {
         id: TerminalId::new(format!("t{n}")),

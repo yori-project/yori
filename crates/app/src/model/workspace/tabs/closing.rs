@@ -113,7 +113,7 @@ impl Workspace {
         let Some(p) = self.panes.get(&pane) else { return Closing::Leave };
         let Some(terminal) = p.terminal.clone() else { return Closing::Leave };
         let listed = self.sessions_of(&p.machine).iter().flat_map(|s| s.terminals.iter()).find(|t| t.id == terminal);
-        let state = listed.map(|t| t.state);
+        let state = listed.map(|t| t.state.clone());
         if matches!(p.status, Status::Exited(_) | Status::Lost | Status::LostKept)
             || matches!(state, Some(TerminalState::Exited { .. } | TerminalState::LostKept))
         {

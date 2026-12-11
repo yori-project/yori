@@ -197,8 +197,8 @@ fn item_from_terminal(t: &Terminal) -> ShellItem {
         .map(str::to_string);
     let state_label = match t.state {
         TerminalState::Running => "running".to_string(),
-        TerminalState::Exited { code: Some(0) } | TerminalState::Exited { code: None } => "exited".to_string(),
-        TerminalState::Exited { code: Some(code) } => format!("exited {code}"),
+        TerminalState::Exited { code: Some(0) | None, .. } => "exited".to_string(),
+        TerminalState::Exited { code: Some(code), .. } => format!("exited {code}"),
         TerminalState::Unreachable => "unreachable".to_string(),
         TerminalState::Lost | TerminalState::LostKept => "lost".to_string(),
     };
@@ -248,7 +248,7 @@ mod tests {
             name: "api".to_string(),
             terminals: vec![
                 fake_terminal("p1", "agent", None, TerminalState::Running),
-                fake_terminal("h1", "build", Some("p1"), TerminalState::Exited { code: Some(1) }),
+                fake_terminal("h1", "build", Some("p1"), TerminalState::Exited { code: Some(1), ended_by: None }),
                 fake_terminal("h2", "server", Some("p1"), TerminalState::Running),
                 fake_terminal("other", "tests", Some("p2"), TerminalState::Running),
             ],

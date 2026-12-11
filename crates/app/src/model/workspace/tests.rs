@@ -503,6 +503,8 @@ fn watched_by_someone_else(w: &mut T, terminal: &TerminalId) {
         fingerprint: None,
         role: yori_client::Role::Editor,
         is_you: false,
+        counted_as: None,
+        this_connection: false,
     });
     w.w.on_sessions(sessions);
 }
@@ -574,6 +576,8 @@ fn closing_a_pane_leaves_a_terminal_running_that_someone_else_is_on() {
         fingerprint: None,
         role: yori_client::Role::Viewer,
         is_you: false,
+        counted_as: None,
+        this_connection: false,
     });
     w.on_pane_event(a, Event::Watchers(kai));
     w.take_effects();
@@ -803,6 +807,8 @@ fn a_paste_stops_when_control_changes_hands() {
         fingerprint: None,
         role: yori_client::Role::Editor,
         is_you: false,
+        counted_as: None,
+        this_connection: false,
     };
     w.on_pane_event(a, Event::Driver(Some(kai)));
     assert!(!w.paste_to(a, bracketed(10)));
@@ -935,7 +941,7 @@ fn the_tabs_come_back_from_the_structures_with_this_devices_focus_and_ended_term
     let (tb, tc) = (format!("term{}", b.0), format!("term{}", c.0));
     sessions[0].terminals.retain(|t| t.id.as_str() != tb);
     sessions[0].terminals.iter_mut().filter(|t| t.id.as_str() == tc).for_each(|t| {
-        t.state = TerminalState::Exited { code: Some(1) };
+        t.state = TerminalState::Exited { code: Some(1), ended_by: None };
     });
     let mut again = connected(Some(saved.clone()), sessions);
     let effects = again.take_effects();
@@ -1325,7 +1331,7 @@ fn jump_anywhere_lists_sessions_their_terminals_tabs_commands_and_themes() {
     second.id = TerminalId::new("pair-2");
     second.name = "pair 2".into();
     two.terminals.push(second);
-    let mut w = connected(None, vec![two, terminal("solo", TerminalState::Exited { code: Some(1) })]);
+    let mut w = connected(None, vec![two, terminal("solo", TerminalState::Exited { code: Some(1), ended_by: None })]);
     started(&mut w);
     w.run(Command::Jump, &[]).unwrap();
     let items = w.jump_items();

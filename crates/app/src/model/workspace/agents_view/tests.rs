@@ -9,7 +9,15 @@ use yori_client::{
 
 fn member(id: u64, name: &str, you: bool) -> Member {
     let fingerprint = yori_client::Fingerprint::parse(&format!("{:016x}", 0xc000 + id));
-    Member { id: MemberId::for_tests(id), name: name.into(), fingerprint, role: Role::Editor, is_you: you }
+    Member {
+        id: MemberId::for_tests(id),
+        name: name.into(),
+        fingerprint,
+        role: Role::Editor,
+        is_you: you,
+        counted_as: None,
+        this_connection: false,
+    }
 }
 
 /// A session `id` of one terminal, `id/bot`, whose program (outside
@@ -57,11 +65,11 @@ fn reporting(id: &str, state: AgentState, driver: Option<Member>, by: Person) ->
 }
 
 fn you() -> Person {
-    Person { name: "me".into(), fingerprint: None, is_you: true }
+    Person { name: "me".into(), fingerprint: None, is_you: true, is_this_device: false }
 }
 
 fn kai() -> Person {
-    Person { name: "kai".into(), fingerprint: None, is_you: false }
+    Person { name: "kai".into(), fingerprint: None, is_you: false, is_this_device: false }
 }
 
 #[test]

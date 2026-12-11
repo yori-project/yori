@@ -71,6 +71,8 @@ fn member(id: u64, name: &str, role: Role, you: bool) -> Member {
         fingerprint: Some(fingerprint(id as u8)),
         role,
         is_you: you,
+        counted_as: None,
+        this_connection: false,
     }
 }
 

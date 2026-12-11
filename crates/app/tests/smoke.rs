@@ -1212,7 +1212,8 @@ impl Smoke {
                     }
                     if screen.rows().iter().any(|r| r == "still-42") {
                         let sessions = client.sessions().await.map_err(|e| format!("listing: {e}"))?.now();
-                        let listed = sessions.iter().flat_map(|s| &s.terminals).find(|t| t.id == id).map(|t| t.state);
+                        let listed =
+                            sessions.iter().flat_map(|s| &s.terminals).find(|t| t.id == id).map(|t| t.state.clone());
                         return match listed {
                             Some(yori_client::TerminalState::Running) => Ok(()),
                             other => Err(format!("the daemon lists it as {other:?}")),

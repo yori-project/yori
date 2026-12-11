@@ -24,7 +24,15 @@ fn api() -> SessionId {
 }
 
 fn member(id: u64, name: &str, key: Option<u8>, role: Role) -> Member {
-    Member { id: MemberId::for_tests(id), name: name.into(), fingerprint: key.map(fp), role, is_you: false }
+    Member {
+        id: MemberId::for_tests(id),
+        name: name.into(),
+        fingerprint: key.map(fp),
+        role,
+        is_you: false,
+        counted_as: None,
+        this_connection: false,
+    }
 }
 
 /// `api` on studio with one terminal, `1`: `watchers` on it, `driver` driving.

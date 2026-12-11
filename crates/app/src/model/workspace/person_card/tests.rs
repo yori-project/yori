@@ -22,7 +22,15 @@ fn key(n: u64) -> Fingerprint {
 
 /// A connection of someone with a key of their own.
 fn member(id: u64, name: &str, role: Role, you: bool) -> Member {
-    Member { id: MemberId::for_tests(id), name: name.into(), fingerprint: Some(key(id)), role, is_you: you }
+    Member {
+        id: MemberId::for_tests(id),
+        name: name.into(),
+        fingerprint: Some(key(id)),
+        role,
+        is_you: you,
+        counted_as: None,
+        this_connection: false,
+    }
 }
 
 /// A live pane of this machine's ("box", an Owner's), watched by `others`
@@ -122,8 +130,15 @@ fn opening_a_card_closes_the_menus_and_another_overlay_opening_closes_it() {
 fn your_own_two_connections_are_one_avatar_and_its_card_is_yours() {
     let (mut w, pane) = watched(&[(2, "kai")]);
     // A second connection of yours on the machine's own socket: its key.
-    let socket =
-        Member { id: MemberId::for_tests(7), name: "box".into(), fingerprint: None, role: Role::Owner, is_you: true };
+    let socket = Member {
+        id: MemberId::for_tests(7),
+        name: "box".into(),
+        fingerprint: None,
+        role: Role::Owner,
+        is_you: true,
+        counted_as: None,
+        this_connection: false,
+    };
     let mut watchers = vec![member(1, "box", Role::Owner, true), socket, member(2, "kai", Role::Editor, false)];
     watchers[0].fingerprint = None;
     w.on_pane_event(pane, Event::Watchers(watchers));
@@ -151,7 +166,7 @@ fn a_history_entry_made_at_the_machines_own_socket_is_an_owners_with_no_buttons(
             _ => None,
         })
         .expect("read");
-    let who = yori_client::Person { name: "box".into(), fingerprint: None, is_you: false };
+    let who = yori_client::Person { name: "box".into(), fingerprint: None, is_you: false, is_this_device: false };
     let entry = HistoryEntry {
         number: 1,
         at: 1_794_373_327_000,

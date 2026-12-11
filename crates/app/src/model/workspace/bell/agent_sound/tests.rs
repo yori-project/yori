@@ -151,7 +151,7 @@ fn a_helpers_finish_is_silent_while_its_parent_runs_and_its_ask_sounds() {
     // An `--outlive` helper whose parent ended: nothing waits on it.
     bot.driver = None;
     later(&mut w);
-    bot.lead = Some(TerminalState::Exited { code: Some(0) });
+    bot.lead = Some(TerminalState::Exited { code: Some(0), ended_by: None });
     assert_eq!(finishes(&mut w, &mut bot), ["Glass"]);
     // "all": a helper sounds as any agent.
     bot.lead = Some(TerminalState::Running);

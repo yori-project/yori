@@ -220,7 +220,7 @@ fn files(w: &Workspace) -> Vec<Value> {
 }
 
 /// A terminal's state as the sidebar says it.
-pub fn terminal_state(state: TerminalState) -> &'static str {
+pub fn terminal_state(state: &TerminalState) -> &'static str {
     match state {
         TerminalState::Running => "running",
         TerminalState::Exited { .. } => "exited",
@@ -232,7 +232,7 @@ pub fn terminal_state(state: TerminalState) -> &'static str {
 
 /// A session's state dot: the most telling of its terminals'.
 pub fn session_state(terminals: &[yori_client::Terminal]) -> &'static str {
-    let states: Vec<TerminalState> = terminals.iter().map(|t| t.state).collect();
+    let states: Vec<TerminalState> = terminals.iter().map(|t| t.state.clone()).collect();
     if states.contains(&TerminalState::Unreachable) {
         "unreachable"
     } else if states.contains(&TerminalState::Running) {

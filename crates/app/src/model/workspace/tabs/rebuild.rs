@@ -268,11 +268,10 @@ impl Workspace {
     pub(in super::super) fn attach_if_ready(&mut self, pane: PaneId, place: &Place) {
         let Some(m) = self.machines.get(&place.machine) else { return };
         let note = self.waiting_note(&place.machine);
-        let listed = self
-            .panes
-            .get(&pane)
-            .and_then(|p| p.terminal.as_ref())
-            .and_then(|t| m.sessions.iter().flat_map(|s| &s.terminals).find(|x| &x.id == t).map(|x| x.state));
+        let listed =
+            self.panes.get(&pane).and_then(|p| p.terminal.as_ref()).and_then(|t| {
+                m.sessions.iter().flat_map(|s| &s.terminals).find(|x| &x.id == t).map(|x| x.state.clone())
+            });
         let refused = self.attach_refused(&place.machine);
         let Some(p) = self.panes.get_mut(&pane) else { return };
         if p.attach_sent || p.terminal.is_none() {

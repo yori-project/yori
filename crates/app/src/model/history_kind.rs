@@ -30,7 +30,7 @@ mod tests {
 
     #[test]
     fn each_entry_is_tagged_by_its_own_kind() {
-        let who = Person { name: "kai".into(), fingerprint: None, is_you: false };
+        let who = Person { name: "kai".into(), fingerprint: None, is_you: false, is_this_device: false };
         assert_eq!(kind(&Happened::Left { who: who.clone() }), "access");
         assert_eq!(kind(&Happened::Dropped { entries: 3 }), "session");
         assert_eq!(kind(&Happened::SessionEnded), "session");

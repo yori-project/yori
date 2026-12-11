@@ -57,7 +57,7 @@ impl Workspace {
         p.apply(event);
         // Lost, but kept (the list said so first): it comes back.
         let machine = p.machine.clone();
-        let kept = p.terminal.clone().and_then(|t| self.listed(&machine, &t).map(|x| x.state))
+        let kept = p.terminal.clone().and_then(|t| self.listed(&machine, &t).map(|x| x.state.clone()))
             == Some(TerminalState::LostKept);
         let Some(p) = self.panes.get_mut(&pane) else { return };
         if p.status == Status::Lost && kept {

@@ -9,11 +9,11 @@ fn fp(n: u64) -> Fingerprint {
 }
 
 fn kai() -> Person {
-    Person { name: "kai".into(), fingerprint: Some(fp(13)), is_you: false }
+    Person { name: "kai".into(), fingerprint: Some(fp(13)), is_you: false, is_this_device: false }
 }
 
 fn laptop() -> Person {
-    Person { name: "laptop".into(), fingerprint: Some(fp(7)), is_you: true }
+    Person { name: "laptop".into(), fingerprint: Some(fp(7)), is_you: true, is_this_device: false }
 }
 
 /// 2026-11-11 05:02:07 UTC, and `n` minutes on.
@@ -173,7 +173,7 @@ fn an_empty_history_says_so_and_a_refusal_says_why() {
 #[test]
 fn the_machines_own_socket_is_the_machines_key_and_shared_initials_take_two_letters() {
     let mut v = view();
-    let bob = Person { name: "kate".into(), fingerprint: None, is_you: true };
+    let bob = Person { name: "kate".into(), fingerprint: None, is_you: true, is_this_device: false };
     let entries = vec![
         HistoryEntry { number: 1, at: at(0), what: Happened::Joined { who: bob, role: Role::Owner, invite: None } },
         joined(2, 1),
