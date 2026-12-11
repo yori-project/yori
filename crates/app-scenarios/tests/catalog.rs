@@ -22,11 +22,7 @@ fn the_catalog_and_the_scenarios_agree() {
         holds: Holds::Tagged("app"),
         waiting: yori_app_scenarios::WAITING,
         // Scenarios of a built milestone that later tasks write.
-        pending: &[
-            ("S-142", "app", "T5q.4"),
-            ("S-143", "app", "T5q.4"),
-            ("S-144", "app", "T5q.4"),
-        ],
+        pending: &[("S-142", "app", "T5q.4"), ("S-143", "app", "T5q.4"), ("S-144", "app", "T5q.4")],
     };
     let problems = disagreements_in(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."), &end);
     assert!(problems.is_empty(), "the catalog and the scenarios disagree:\n  {}", problems.join("\n  "));
