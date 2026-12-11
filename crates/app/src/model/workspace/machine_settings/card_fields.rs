@@ -17,17 +17,7 @@ impl Workspace {
         if self.machine_settings.typing.as_ref().is_some_and(|t| &t.machine == machine && t.field == field) {
             return Ok(());
         }
-        let m = self.machines.get(machine).ok_or("that machine is no longer dialed")?;
-        if field == CardField::Version {
-            self.can_update(m)?;
-        } else if machine == self.machines.local_id() {
-            return Err("set `name` in config.toml to change this machine's name".into());
-        }
-        let (text, had_ssh) = match field {
-            CardField::Name => (m.name.clone(), None),
-            CardField::Ssh => (m.ssh.as_ref().map(|s| s.address.clone()).unwrap_or_default(), m.ssh.clone()),
-            CardField::Version => (String::new(), None),
-        };
+        let (text, had_ssh) = self.field_holds(machine, field)?;
         self.machine_settings.typing =
             Some(Typing { machine: machine.clone(), field, text, had_ssh, saving: false, elsewhere: None });
         // Its suggestions, `~/.ssh/config`'s hosts, read again.
@@ -35,6 +25,23 @@ impl Workspace {
             self.effects.push(Effect::Connect(crate::model::connect::ConnectEffect::Prepare));
         }
         Ok(())
+    }
+
+    /// What `machine`'s card's `field` holds when it takes the keyboard,
+    /// and the SSH address it had, for the SSH address; or why it can't
+    /// be typed in.
+    fn field_holds(&self, machine: &MachineId, field: CardField) -> Result<(String, Option<SshAddress>), String> {
+        let m = self.machines.get(machine).ok_or("that machine is no longer dialed")?;
+        if field == CardField::Version {
+            self.can_update(m)?;
+        } else if machine == self.machines.local_id() {
+            return Err("set `name` in config.toml to change this machine's name".into());
+        }
+        Ok(match field {
+            CardField::Name => (m.name.clone(), None),
+            CardField::Ssh => (m.ssh.as_ref().map(|s| s.address.clone()).unwrap_or_default(), m.ssh.clone()),
+            CardField::Version => (String::new(), None),
+        })
     }
 
     /// The field typed in gives the keyboard back, putting back what it
@@ -111,44 +118,58 @@ impl Workspace {
         if t.saving {
             return Ok(());
         }
-        let m = self.machines.get(&t.machine).ok_or("that machine is no longer dialed")?;
+        self.machines.get(&t.machine).ok_or("that machine is no longer dialed")?;
         let text = t.text.trim().to_string();
-        match t.field {
-            CardField::Name => {
-                if text == m.name {
-                    self.machine_settings.typing = None;
-                    return Ok(());
-                }
-                self.effects.push(Effect::NameMachine { machine: t.machine.clone(), name: text });
-                self.machine_settings.card(&t.machine).name = None;
-            }
-            CardField::Ssh => {
-                let port = t.had_ssh.as_ref().filter(|h| h.address == text).and_then(|h| h.port);
-                let ssh = SshAddress { address: text, port };
-                if m.ssh.as_ref() == Some(&ssh) {
-                    self.machine_settings.typing = None;
-                    return Ok(());
-                }
-                if let Some(why) = ssh.problem() {
-                    self.machine_settings.card(&t.machine).ssh = Said::refused(why.clone());
-                    return Err(why);
-                }
-                self.effects.push(Effect::SetSsh { machine: t.machine.clone(), ssh: Some(ssh) });
-                let card = self.machine_settings.card(&t.machine);
-                card.ssh = None;
-                card.ssh_sending = true;
-            }
+        let applied = match t.field {
+            CardField::Name => self.apply_name(&t.machine, text)?,
+            CardField::Ssh => self.apply_ssh(&t, text)?,
             CardField::Version => {
-                let version = Some(text.as_str()).filter(|v| !v.is_empty());
-                let machine = t.machine.clone();
+                let version = Some(text).filter(|v| !v.is_empty());
                 self.machine_settings.typing = None;
-                return self.update_machine(&machine, Update::To(version.map(str::to_string)));
+                return self.update_machine(&t.machine, Update::To(version));
             }
-        }
-        if let Some(t) = self.machine_settings.typing.as_mut() {
-            t.saving = true;
+        };
+        match applied {
+            Applied::Unchanged => self.machine_settings.typing = None,
+            Applied::Sent => {
+                if let Some(t) = self.machine_settings.typing.as_mut() {
+                    t.saving = true;
+                }
+            }
         }
         Ok(())
+    }
+
+    /// The name typed for `machine`, sent unless it is what it's called.
+    fn apply_name(&mut self, machine: &MachineId, name: String) -> Result<Applied, String> {
+        let m = self.machines.get(machine).ok_or("that machine is no longer dialed")?;
+        if name == m.name {
+            return Ok(Applied::Unchanged);
+        }
+        self.effects.push(Effect::NameMachine { machine: machine.clone(), name });
+        self.machine_settings.card(machine).name = None;
+        Ok(Applied::Sent)
+    }
+
+    /// The SSH address typed in `t`, `address`, checked as the daemon
+    /// would and sent unless it is what it was: its port kept while the
+    /// address is the one it had.
+    fn apply_ssh(&mut self, t: &Typing, address: String) -> Result<Applied, String> {
+        let m = self.machines.get(&t.machine).ok_or("that machine is no longer dialed")?;
+        let port = t.had_ssh.as_ref().filter(|h| h.address == address).and_then(|h| h.port);
+        let ssh = SshAddress { address, port };
+        if m.ssh.as_ref() == Some(&ssh) {
+            return Ok(Applied::Unchanged);
+        }
+        if let Some(why) = ssh.problem() {
+            self.machine_settings.card(&t.machine).ssh = Said::refused(why.clone());
+            return Err(why);
+        }
+        self.effects.push(Effect::SetSsh { machine: t.machine.clone(), ssh: Some(ssh) });
+        let card = self.machine_settings.card(&t.machine);
+        card.ssh = None;
+        card.ssh_sending = true;
+        Ok(Applied::Sent)
     }
 
     /// "Clear" beside a card's SSH address: it is taken away.
@@ -258,4 +279,13 @@ impl Workspace {
         }
         true
     }
+}
+
+/// What Enter in a card's field came to.
+enum Applied {
+    /// It holds what the machine has already: nothing is sent, and the
+    /// field gives the keyboard back.
+    Unchanged,
+    /// Sent to the daemon, whose answer comes later.
+    Sent,
 }
