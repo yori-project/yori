@@ -26,6 +26,8 @@ impl App {
 
     /// The scene for the model as it is now.
     pub(super) fn build(&mut self) -> Scene {
+        // The rows as laid out now: a pin kept at their top follows its row.
+        self.workspace.settle_sidebar_anchor();
         // This window's own, borrowed apart from the fonts the scene uses.
         static NONE: std::sync::OnceLock<windows::WinUi> = std::sync::OnceLock::new();
         let ui = self.wins.get(&self.ui_current).unwrap_or_else(|| NONE.get_or_init(windows::WinUi::default));
@@ -77,6 +79,13 @@ impl App {
             link: ui.link.as_ref(),
         };
         let scene = scene::build(&self.workspace, &look, &mut self.fonts);
+        self.keep_what_was_drawn(&scene);
+        scene
+    }
+
+    /// What drawing `scene` settled, kept in the model: each scrolled
+    /// view held within what there is.
+    fn keep_what_was_drawn(&mut self, scene: &Scene) {
         // How far the strip really scrolled: held within what there is,
         // and so the selected tab is in view.
         self.workspace.win_mut().strip_scroll = scene.strip_scroll;
@@ -105,7 +114,6 @@ impl App {
         if let Some(drawn) = &scene.agents {
             self.workspace.agents_view.scroll = drawn.scroll;
         }
-        scene
     }
 
     /// Bring the shown panes' frames up to date and shape what changed;

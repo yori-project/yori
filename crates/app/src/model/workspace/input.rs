@@ -22,6 +22,16 @@ impl Workspace {
         }
     }
 
+    /// Show tab `tab`, picked by id from a list that may be older than it
+    /// (Jump anywhere); refused once it has closed.
+    pub fn show_tab_if_open(&mut self, tab: TabId) -> Result<(), String> {
+        if self.layout.tab(tab).is_none() {
+            return Err("that tab has closed".to_string());
+        }
+        self.show_tab(tab);
+        Ok(())
+    }
+
     /// Drag the divider at `path` of the tab shown so it sits at `at`
     /// (window pixels along its axis); refused where a pane would get too small.
     pub fn drag_divider(&mut self, path: &[bool], at: f32) {

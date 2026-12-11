@@ -2,6 +2,7 @@
 //! start from. Its own module as the names every click, hover, tooltip and
 //! automation answer goes by.
 
+use crate::model::files::InTree;
 use crate::model::layout::{Axis, PaneId, TabId};
 
 /// Something that can be clicked or dragged.
@@ -318,43 +319,21 @@ pub enum Target {
     /// Show or hide hidden entries in a machine's tree: on its row
     /// while its folders are shown.
     HiddenFiles(crate::model::machines::MachineId),
-    /// An entry of the tree: a folder expands, a file opens in a viewer.
+    /// An entry of a tree: a folder expands, a file opens in a viewer.
     Entry {
-        /// Its machine.
-        machine: crate::model::machines::MachineId,
-        /// Its path from home.
-        path: String,
+        /// Where it is.
+        at: InTree,
         /// It is a folder.
         folder: bool,
     },
     /// A folder's Pin (or Unpin, once pinned).
-    EntryPin {
-        /// Its machine.
-        machine: crate::model::machines::MachineId,
-        /// Its path from home.
-        path: String,
-    },
+    EntryPin(InTree),
     /// A folder's New terminal tab here.
-    EntryTerminal {
-        /// Its machine.
-        machine: crate::model::machines::MachineId,
-        /// Its path from home.
-        path: String,
-    },
+    EntryTerminal(InTree),
     /// An entry's Copy path.
-    EntryCopy {
-        /// Its machine.
-        machine: crate::model::machines::MachineId,
-        /// Its path from home.
-        path: String,
-    },
+    EntryCopy(InTree),
     /// "N more" in a folder: shows every row.
-    EntryMore {
-        /// Its machine.
-        machine: crate::model::machines::MachineId,
-        /// The folder, from home.
-        folder: String,
-    },
+    EntryMore(InTree),
     /// Something in a changes view.
     Changes(PaneId, crate::model::changes::Hit),
     /// Something in a session history tab.

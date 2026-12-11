@@ -125,7 +125,7 @@ fn n_more_under_a_folder_of_the_tree_shows_all_its_rows() {
     let entries =
         (0..MAX_ROWS + 5).map(|n| Entry { name: format!("f{n:04}"), kind: EntryKind::File, size: 0, link: false });
     let listing = Listing { folder: "/h/fix".into(), entries: entries.collect(), cut: false };
-    assert!(w.on_worktree_listed(&local, "/h/fix", Ok(listing)).is_none(), "the tab's own listing");
+    w.on_worktree_listed(pane, &local, "/h/fix", Ok(listing));
     let rows = |w: &T| w.worktrees.views[&pane].detail.as_ref().unwrap().tree_rows().to_vec();
     assert_eq!(rows(&w).len(), MAX_ROWS + 1);
     assert_eq!(rows(&w).last(), Some(&TreeRow::More { folder: String::new(), hidden: 5, depth: 0 }));

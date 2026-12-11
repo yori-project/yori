@@ -54,8 +54,8 @@ impl Workspace {
     }
 
     /// A new session on `machine`, in a tab of its own, in `folder` (its
-    /// home if none): a pin's click where no session is named after its
-    /// folder, and [`Workspace::new_session_on`].
+    /// home if none): a pin's new terminal tab where no session is named
+    /// after its folder, and [`Workspace::new_session_on`].
     pub(in super::super) fn new_session_in(
         &mut self,
         machine: MachineId,
@@ -103,7 +103,7 @@ impl Workspace {
     }
 
     /// A new tab in `place`'s session, in `folder`, at the end of its tabs
-    /// (a pin's click), running `run` (an agent from a pin's
+    /// (a pin's new terminal tab), running `run` (an agent from a pin's
     /// quick action): the new tab's pane.
     pub(in super::super) fn new_tab_in(
         &mut self,

@@ -34,6 +34,7 @@ fn native_app_and_collaboration() -> Vec<&'static Scenario> {
         &app::SHARED_WITH_YOU,
         &app::FILES_ON_ANOTHER_MACHINE,
         &app::PINS_A_GROUP_AND_QUICK_ACTIONS_ON_TWO_MACHINES,
+        &app::A_PINS_CLICK_SHOWS_ITS_FILES,
         &app::THE_PANE_BAR_ON_ANOTHER_MACHINE,
         &app::BRANCH_AND_CHANGES_ON_ANOTHER_MACHINE,
         &app::AGENTS_ACROSS_MACHINES_IN_THE_SIDEBAR,

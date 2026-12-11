@@ -121,6 +121,7 @@ const BEFORE_GIT_MENU: &[(&str, &str)] = &[
     ("pin.add", "Pin a folder"),
     ("pin.remove", "Unpin"),
     ("pin.open", "New terminal tab in a pin"),
+    ("pin.files", "Show or hide a pin's files"),
     ("pin.group", "Group a pin with another"),
     ("pin.ungroup", "Take a pin out of its group"),
     ("pin.rename-group", "Rename a group"),

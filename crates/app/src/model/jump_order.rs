@@ -28,7 +28,9 @@ impl Group {
 /// The group `target` is shown in.
 pub fn group(target: &Target) -> Group {
     match target {
-        Target::Tab(_) | Target::Session { .. } | Target::Terminal { .. } | Target::Machine(_) => Group::Places,
+        Target::Tab(_) | Target::Session { .. } | Target::Terminal { .. } | Target::Machine(_) | Target::Pin { .. } => {
+            Group::Places
+        }
         Target::Command(_) | Target::Theme(_) | Target::SshAddress(_) | Target::HandOver(_) | Target::ToWindow(_) => {
             Group::Actions
         }

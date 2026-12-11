@@ -33,16 +33,57 @@ impl Workspace {
         if !reach.answers() {
             self.files.homes_asked.remove(machine);
         }
+        let answers_again = !m.reach.answers() && reach.answers();
         m.reach = reach;
         self.machine_changes += 1;
         if self.win().message_about.as_ref() == Some(machine) {
             self.win_mut().message = None;
             self.win_mut().message_about = None;
         }
+        self.follow_reach(machine, answers_again);
+        true
+    }
+
+    /// What follows from `machine`'s new reach: its panes told; reached,
+    /// what's installed there looked at (unless it has been) and panes
+    /// waiting for it attached; answering again, what its open trees show
+    /// read again.
+    fn follow_reach(&mut self, machine: &MachineId, answers_again: bool) {
+        self.tell_panes_of_reach(machine);
+        if self.machines.get(machine).is_some_and(|m| matches!(m.reach, Reach::Online { .. })) {
+            self.catalog_reached(machine);
+        }
+        if self.machines.get(machine).is_some_and(|m| m.reach.answers()) {
+            self.attach_waiting_panes(machine);
+        }
+        if answers_again {
+            self.read_again(machine, None);
+        }
+    }
+
+    /// This machine's client told its connection to its daemon: lost (what
+    /// needs it is refused, saying so), or serving. Made again after it
+    /// was lost or by a later connection than the last told (the daemon
+    /// restarted): what its open trees show is read again.
+    pub fn on_local_connection(&mut self, connection: yori_client::Connection) {
+        use yori_client::Connection::{Lost, Serving};
+        let again = match (self.local_connection, connection) {
+            (Some(Lost), Serving { .. }) => true,
+            (Some(Serving { nth: before }), Serving { nth }) => nth > before,
+            _ => false,
+        };
+        self.local_connection = Some(connection);
+        if again {
+            let local = self.machines.local_id().clone();
+            self.read_again(&local, None);
+        }
+    }
+
+    /// What `machine`'s panes say of it now: detached, saying why, once it
+    /// no longer trusts this home (which never dials it again), not left
+    /// reconnecting; its note; keys going again once it is heard.
+    fn tell_panes_of_reach(&mut self, machine: &MachineId) {
         let note = self.machine_note(machine);
-        // It no longer trusts this home, which never dials it again: its
-        // panes are detached, saying why, not left reconnecting. Their
-        // attachments say the same.
         let removed = self.machines.get(machine).and_then(|m| match m.reach {
             Reach::NotTrusted { .. } if m.is_shared() => Some(format!("your access to {} was removed", m.name)),
             Reach::NotTrusted { .. } => Some(format!("{} doesn't trust this machine", m.name)),
@@ -68,26 +109,22 @@ impl Workspace {
                 pane.error = None;
             }
         }
-        // Reached: what's installed there is looked at, unless it has been.
-        if self.machines.get(machine).is_some_and(|m| matches!(m.reach, Reach::Online { .. })) {
-            self.catalog_reached(machine);
-        }
-        // Answering now: a pane that waited for it attaches (its listing
-        // may have come before it was heard, after a launch).
-        if self.machines.get(machine).is_some_and(|m| m.reach.answers()) {
-            let waiting: Vec<PaneId> = self
-                .panes
-                .iter()
-                .filter(|(_, p)| &p.machine == machine && matches!(p.status, Status::Waiting(_)))
-                .map(|(id, _)| *id)
-                .collect();
-            for pane in waiting {
-                if let Some(place) = self.place_of_pane(pane).cloned() {
-                    self.attach_if_ready(pane, &place);
-                }
+    }
+
+    /// `machine` answers now: a pane that waited for it attaches (its
+    /// listing may have come before it was heard, after a launch).
+    fn attach_waiting_panes(&mut self, machine: &MachineId) {
+        let waiting: Vec<PaneId> = self
+            .panes
+            .iter()
+            .filter(|(_, p)| &p.machine == machine && matches!(p.status, Status::Waiting(_)))
+            .map(|(id, _)| *id)
+            .collect();
+        for pane in waiting {
+            if let Some(place) = self.place_of_pane(pane).cloned() {
+                self.attach_if_ready(pane, &place);
             }
         }
-        true
     }
 
     /// What panes on `machine` say of it now, if anything.
@@ -119,6 +156,7 @@ impl Workspace {
         if let Some(m) = self.machines.get_mut(machine) {
             m.pins = pins;
             self.cache_writes.insert(machine.clone());
+            self.close_unpinned(machine);
         }
     }
 }

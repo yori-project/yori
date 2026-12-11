@@ -233,7 +233,7 @@ fn lit_title(s: &mut Scene, fonts: &mut Fonts, title: &Title) {
 }
 
 /// The chip before a result: a terminal for a tab, session or terminal, a
-/// server for a machine, a chevron for anything run.
+/// server for a machine, a pushpin for a pin, a chevron for anything run.
 fn kind_chip(s: &mut Scene, ui: &UiColours, target: &JumpTarget, chip: Rect, selected: bool) {
     let (fill, colour) = if selected {
         (ui.text_on_accent.with_alpha(0.12), ui.text_on_accent)
@@ -244,6 +244,7 @@ fn kind_chip(s: &mut Scene, ui: &UiColours, target: &JumpTarget, chip: Rect, sel
     let (cx, cy) = (chip.x + chip.w / 2.0, chip.y + chip.h / 2.0);
     match target {
         JumpTarget::Machine(_) => super::sidebar::server_icon(s, cx - 6.0, cy - 6.0, 12.0, colour),
+        JumpTarget::Pin { .. } => super::files::pin_icon(s, cx - 6.0, cy - 6.0, 12.0, true, colour),
         JumpTarget::Tab(_) | JumpTarget::Session { .. } | JumpTarget::Terminal { .. } => {
             super::panebar::icons::terminal_icon(s, cx, cy, 12.0, colour);
         }

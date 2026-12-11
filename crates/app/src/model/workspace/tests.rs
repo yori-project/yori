@@ -1100,7 +1100,7 @@ fn folders_are_shortened_from_their_own_machines_home() {
     assert_eq!(w.short_folder(&build, "/home/me/api"), "/home/me/api");
     assert_eq!(w.short_folder(&build, "/home/yoritest/yori-demo/repo"), "/home/yoritest/yori-demo/repo");
     let home = yori_client::files::Listing { folder: "/home/yoritest".into(), entries: Vec::new(), cut: false };
-    w.on_listed(&build, "", Ok(home));
+    w.on_listed(&build, "", crate::model::files::Asker::Sidebar, Ok(home));
     assert_eq!(w.short_folder(&build, "/home/yoritest/yori-demo/repo"), "~/yori-demo/repo");
     assert_eq!(w.short_folder(&build, "/home/yoritest"), "~");
     assert_eq!(w.short_folder(&build, "/home/me"), "/home/me");
@@ -2286,7 +2286,7 @@ fn a_pane_attaching_on_an_owned_machine_learns_its_home_once_and_a_shared_one_as
         effects
             .iter()
             .filter_map(|e| match e {
-                Effect::ListFolder { machine, path } => Some((machine.clone(), path.clone())),
+                Effect::ListFolder { machine, path, .. } => Some((machine.clone(), path.clone())),
                 _ => None,
             })
             .collect()
@@ -2314,7 +2314,7 @@ fn a_pane_attaching_on_an_owned_machine_learns_its_home_once_and_a_shared_one_as
     w.on_pane_event(pane, Event::Redraw(Bytes::new()));
     assert!(listings(&w.take_effects()).is_empty(), "asked once a connection");
     let home = yori_client::files::Listing { folder: "/home/yoritest".into(), entries: Vec::new(), cut: false };
-    w.on_listed(&build, "", Ok(home));
+    w.on_listed(&build, "", crate::model::files::Asker::Sidebar, Ok(home));
     assert_eq!(bar(&w).as_deref(), Some("~/yori-demo/repo"));
     // Only to learn the home: the sidebar's folders aren't shown or opened.
     assert!(!w.folders_shown(&build));
@@ -2338,7 +2338,12 @@ fn a_home_still_unknown_is_asked_again_only_after_a_reconnect() {
     let asked = |w: &mut T| w.take_effects().iter().filter(|e| matches!(e, Effect::ListFolder { .. })).count();
     w.on_pane_event(pane, Event::Redraw(Bytes::new()));
     assert_eq!(asked(&mut w), 1);
-    w.on_listed(&build, "", Err("permission denied".into()));
+    w.on_listed(
+        &build,
+        "",
+        crate::model::files::Asker::Sidebar,
+        Err(crate::model::files::Refusal::Other("permission denied".into())),
+    );
     w.on_pane_event(pane, Event::Redraw(Bytes::new()));
     assert_eq!(asked(&mut w), 0, "once a connection");
     w.on_machine_reach(&build, Reach::NotAnswering);
@@ -2746,7 +2751,12 @@ fn a_machine_forgotten_elsewhere_keeps_its_tabs_detached_saying_so_until_closed_
     // Nothing more is read, opened or done there; a late listing makes
     // no tree of it again.
     assert_eq!(w.open_session("far", Some(&build)), Err("build was removed".into()));
-    w.on_listed(&build, "", Err("gone".into()));
+    w.on_listed(
+        &build,
+        "",
+        crate::model::files::Asker::Sidebar,
+        Err(crate::model::files::Refusal::Other("gone".into())),
+    );
     assert!(!w.files.trees.contains_key(&build));
     w.focus(viewer);
     assert_eq!(w.run(Command::ViewerReload, &[]), Err("build was removed".into()));
@@ -3049,8 +3059,8 @@ fn a_pin_under_a_symlinked_path_shows_pinned_and_counts_its_tabs() {
     started(&mut w);
     let listing = |folder: &str| yori_client::files::Listing { folder: folder.into(), entries: vec![], cut: false };
     // Home (`HOME`, /home/me) is a link to /data/me, and ~/proj to /mnt/proj.
-    w.on_listed(&local(), "", Ok(listing("/data/me")));
-    w.on_listed(&local(), "proj", Ok(listing("/mnt/proj")));
+    w.on_listed(&local(), "", crate::model::files::Asker::Sidebar, Ok(listing("/data/me")));
+    w.on_listed(&local(), "proj", crate::model::files::Asker::Sidebar, Ok(listing("/mnt/proj")));
     let api = yori_client::PinId::fresh();
     let yori = yori_client::PinId::fresh();
     let pinned = yori_client::Pins {
@@ -3116,7 +3126,7 @@ fn a_pin_whose_machines_home_isnt_known_yet_is_still_being_pinned_and_starts_not
     // Once its home is listed, a new pin goes absolute; the one sent as
     // typed still waits for build to keep it.
     let home = yori_client::files::Listing { folder: "/home/bob".into(), entries: vec![], cut: false };
-    w.on_listed(&build, "", Ok(home));
+    w.on_listed(&build, "", crate::model::files::Asker::Sidebar, Ok(home));
     let refused = w.run(Command::OpenPin, &["build".into(), "ci".into()]).unwrap_err();
     assert!(refused.contains("still being pinned"), "{refused}");
     w.run(Command::Pin, &["build".into(), "web".into()]).unwrap();
@@ -3130,7 +3140,7 @@ fn a_pin_whose_machines_home_isnt_known_yet_is_still_being_pinned_and_starts_not
 }
 
 #[test]
-fn a_pins_click_opens_a_tab_in_the_session_named_after_its_folder_else_a_new_session_there() {
+fn a_pins_new_terminal_tab_opens_in_the_session_named_after_its_folder_else_a_new_session_there() {
     let mut w = connected(None, vec![]);
     started(&mut w);
     let api = yori_client::PinId::fresh();

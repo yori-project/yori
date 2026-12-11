@@ -7,7 +7,7 @@ mod keeping;
 mod terminals;
 mod unconnected;
 
-use super::daemon_told::daemon_told;
+use super::daemon_told::{connection_of, daemon_told};
 use super::machines::{Answers, Kept, Reached, machines_of, pins, sessions_of};
 use super::notice::Notice;
 use super::{DIALING, Notify, PaneCall, chat, connect, history, share, updates, worktrees};
@@ -192,6 +192,7 @@ impl Carrier {
                         sessions_of(c.clone(), None, id.clone(), answers, notify.clone()),
                         pins(c.clone(), id.clone(), notify.clone()),
                         daemon_told(&c, id, notify.clone()),
+                        connection_of(c.connection(), notify.clone()),
                         updates::latest_release_of(c.clone(), notify.clone()),
                         updates::this_machine_s_relay(c.clone(), notify.clone()),
                         machines_of(c, notify)

@@ -23,6 +23,7 @@ mod offline;
 mod pane_bar;
 mod pane_menu;
 mod person_card;
+mod pin_files;
 mod pins;
 mod private;
 mod sharing;
@@ -53,6 +54,7 @@ pub(super) use pane_bar::{
 };
 pub(super) use pane_menu::THE_SELECTION_IS_ECHOED_AND_A_RIGHT_CLICK_OPENS_THE_PANE_MENU;
 pub(super) use person_card::A_PERSON_CARD_FROM_AN_AVATAR;
+pub(super) use pin_files::A_PINS_CLICK_SHOWS_ITS_FILES;
 pub(super) use pins::PINS_A_GROUP_AND_QUICK_ACTIONS_ON_TWO_MACHINES;
 pub(super) use private::AN_OWNER_TAKES_A_PANE_OF_A_SHARED_SESSION_PRIVATE_IN_THE_APP;
 pub(super) use sharing::{SHARING_A_SERVERS_SESSION_FROM_THE_LAPTOP, WHO_IS_HERE_AND_WHERE_THEY_LOOK};

@@ -248,6 +248,8 @@ pub enum Effect {
         machine: MachineId,
         /// The folder: from its home ("" for home itself), or absolute.
         path: String,
+        /// Who asked, and takes the answer.
+        asker: crate::model::files::Asker,
     },
     /// Read a viewer's file: its answer comes to
     /// [`Workspace::on_read`], its text made ready off the window's thread.

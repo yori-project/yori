@@ -4,7 +4,8 @@
 
 use super::App;
 use super::frame_pacing::ECHO;
-use crate::bridge::Notice;
+use crate::bridge::{Notice, NoticeGroup};
+use crate::model::workspace::Workspace;
 
 impl App {
     /// A turn of what the client heard (each pane's queue a bounded part).
@@ -32,113 +33,166 @@ impl App {
         // (a refusal in the window it ran in, the rest there).
         let front = self.workspace.front_window();
         self.enter_window(front);
+        let w = &mut self.workspace;
+        let shows = match notice.group() {
+            NoticeGroup::Window => self.window_notice(notice),
+            NoticeGroup::Daemon => daemon_notice(w, notice),
+            NoticeGroup::Machine => machine_notice(w, notice),
+            NoticeGroup::Files => files_notice(w, notice),
+            NoticeGroup::Answer => answer_notice(w, notice),
+            NoticeGroup::Feature => feature_notice(w, notice),
+        };
+        // A machine's, a session's or an agent's change shows in every
+        // window's sidebar.
+        if shows {
+            self.redraw_all();
+        }
+    }
+
+    /// The window's own notice: a pane's event, drawn in its own window,
+    /// or one whose redraw it decides. Whether every window redraws.
+    fn window_notice(&mut self, notice: Notice) -> bool {
         match notice {
-            Notice::Connected { this } => {
-                if let Some((id, name)) = this {
-                    self.workspace.on_this_machine(id, name);
-                }
-                self.workspace.on_connected();
+            Notice::Pane { pane, event } => {
+                self.pane_notice(pane, event);
+                false
             }
-            Notice::Machines(list) => self.workspace.on_machines(list),
-            Notice::Reach { machine, reach } => {
-                if !self.workspace.on_machine_reach(&machine, reach) {
-                    return;
-                }
+            Notice::Reach { machine, reach } => self.workspace.on_machine_reach(&machine, reach),
+            Notice::Looked { machine, result } => self.workspace.on_looked(&machine, result),
+            Notice::GitRead { machine, folder, result } => self.workspace.on_git_read(&machine, &folder, result),
+            Notice::ShellRead { machine, terminal, result } => {
+                self.workspace.on_shell_read(&machine, &terminal, result)
             }
-            Notice::MachineConnected { machine, rtt } => {
-                self.workspace.on_machine_connected(&machine);
-                if let Some(m) = self.workspace.machines.get_mut(&machine) {
-                    m.live_rtt = Some(rtt);
-                }
-            }
-            Notice::Build { machine, build } => self.workspace.on_build(&machine, build, std::time::SystemTime::now()),
-            Notice::FilesNotRead { machine, told } => {
-                self.workspace.on_files_not_read(&machine, told, std::time::SystemTime::now())
-            }
-            Notice::Updated { machine, result } => self.workspace.on_updated(&machine, result),
-            Notice::LatestRelease(latest) => self.workspace.on_latest_release(latest),
-            Notice::ThisRelay(relay) => self.workspace.machines.this_relay = relay,
-            Notice::RelaySet { machine, on, result } => self.workspace.on_relay_set(&machine, on, result),
-            Notice::DirectPaths(direct_paths) => self.workspace.machines.direct_paths = direct_paths,
-            Notice::MachineSessions { machine, sessions } => self.workspace.on_machine_sessions(&machine, sessions),
-            Notice::Pins { machine, pins } => self.workspace.on_machine_pins(&machine, pins),
-            Notice::NotForgotten { machine, why } => self.workspace.on_not_forgotten(&machine, why),
-            Notice::Named { machine, name, result } => self.workspace.on_named(&machine, &name, result),
-            Notice::Connect(notice) => self.workspace.on_connect(notice),
-            Notice::Share(notice) => self.workspace.on_share(notice),
-            Notice::History(notice) => self.workspace.on_history(notice),
-            Notice::Chat(notice) => self.workspace.on_chat(notice),
-            Notice::Worktrees(notice) => self.workspace.on_worktrees(notice),
-            Notice::Git { pane, machine, job, result } => self.workspace.on_git_done(pane, &machine, job, result),
-            Notice::Arranged { op, result } => self.workspace.on_arranged(op, result),
-            Notice::MovedPrivate { op, result } => self.workspace.on_moved_private(op, result),
-            Notice::Listed { machine, path, result } => self.workspace.on_listed(&machine, &path, result),
-            Notice::Read { pane, result } => self.workspace.on_read(pane, result),
-            Notice::PinsEdited { op, result } => self.workspace.on_pins_edited(op, result),
-            Notice::Unavailable(why) => self.workspace.on_unavailable(why),
             Notice::Sessions(list) => {
                 self.workspace.on_sessions(list);
                 self.check_build();
+                true
             }
-            Notice::Started { pane, result } => self.workspace.on_started(pane, result),
-            Notice::AttachFailed { pane, why } => self.workspace.on_attach_failed(pane, why),
-            Notice::Pane { pane, event } => {
-                // A redraw comes with every attach and reattach, so after
-                // the daemon restarts (`just install` does that after
-                // installing the app): a newer build may be on disk.
-                if matches!(event, yori_client::Event::Redraw(_)) {
-                    self.check_build();
-                }
-                // Panes in a tab that isn't shown feed their screens but draw
-                // nothing; one shown is drawn in its own window, whichever
-                // window is acted in.
-                let layout = &self.workspace.layout;
-                let window =
-                    layout.window_of_pane(pane).filter(|w| layout.active_in(*w).is_some_and(|t| t.root.contains(pane)));
-                let output = matches!(event, yori_client::Event::Output(_));
-                self.workspace.on_pane_event(pane, event);
-                let Some(window) = window else { return };
-                if output {
-                    for key in self.keys.iter_mut().filter(|k| k.0 == pane) {
-                        key.2 = true;
-                    }
-                    if self.workspace.layout.active_in(window).map(|t| t.focus) == Some(pane) {
-                        self.active();
-                    }
-                    // A keypress's echo: drawn in the next frame, now.
-                    if self.typed.take_if(|(p, at)| *p == pane && at.elapsed() <= ECHO).is_some() {
-                        self.redraw_now_in(window);
-                        return;
-                    }
-                }
-                self.redraw_in(window);
+            other => unreachable!("{} isn't the window's own", other.kind()),
+        }
+    }
+}
+
+/// This machine's daemon, and the relays and paths it says, taken in by
+/// the model as it is. Every window redraws.
+fn daemon_notice(w: &mut Workspace, notice: Notice) -> bool {
+    match notice {
+        Notice::Connected { this } => {
+            if let Some((id, name)) = this {
+                w.on_this_machine(id, name);
+            }
+            w.on_connected();
+        }
+        Notice::Unavailable(why) => w.on_unavailable(why),
+        Notice::LocalConnection(connection) => w.on_local_connection(connection),
+        Notice::LatestRelease(latest) => w.on_latest_release(latest),
+        Notice::ThisRelay(relay) => w.machines.this_relay = relay,
+        Notice::DirectPaths(direct_paths) => w.machines.direct_paths = direct_paths,
+        Notice::RelaySet { machine, on, result } => w.on_relay_set(&machine, on, result),
+        other => unreachable!("{} isn't the daemon's", other.kind()),
+    }
+    true
+}
+
+/// What the machines' daemons tell, taken in by the model as it is.
+/// Every window redraws.
+fn machine_notice(w: &mut Workspace, notice: Notice) -> bool {
+    match notice {
+        Notice::Machines(list) => w.on_machines(list),
+        Notice::MachineConnected { machine, rtt } => {
+            w.on_machine_connected(&machine);
+            if let Some(m) = w.machines.get_mut(&machine) {
+                m.live_rtt = Some(rtt);
+            }
+        }
+        Notice::Build { machine, build } => w.on_build(&machine, build, std::time::SystemTime::now()),
+        Notice::FilesNotRead { machine, told } => w.on_files_not_read(&machine, told, std::time::SystemTime::now()),
+        Notice::Updated { machine, result } => w.on_updated(&machine, result),
+        Notice::MachineSessions { machine, sessions } => w.on_machine_sessions(&machine, sessions),
+        Notice::NotForgotten { machine, why } => w.on_not_forgotten(&machine, why),
+        Notice::Named { machine, name, result } => w.on_named(&machine, &name, result),
+        other => unreachable!("{} isn't a machine's", other.kind()),
+    }
+    true
+}
+
+/// Pins, folders and a viewer's file, taken in by the model as they are.
+/// Every window redraws.
+fn files_notice(w: &mut Workspace, notice: Notice) -> bool {
+    match notice {
+        Notice::Pins { machine, pins } => w.on_machine_pins(&machine, pins),
+        Notice::PinsEdited { op, result } => w.on_pins_edited(op, result),
+        Notice::Listed { machine, path, asker, result } => w.on_listed(&machine, &path, asker, result),
+        Notice::Read { pane, result } => w.on_read(pane, result),
+        other => unreachable!("{} isn't the files'", other.kind()),
+    }
+    true
+}
+
+/// An answer to what the app asked of a terminal or the layout, taken in
+/// by the model as it is. Every window redraws.
+fn answer_notice(w: &mut Workspace, notice: Notice) -> bool {
+    match notice {
+        Notice::Arranged { op, result } => w.on_arranged(op, result),
+        Notice::MovedPrivate { op, result } => w.on_moved_private(op, result),
+        Notice::Started { pane, result } => w.on_started(pane, result),
+        Notice::AttachFailed { pane, why } => w.on_attach_failed(pane, why),
+        Notice::Ended(result) => w.on_ended(result),
+        Notice::Kept(keep, result) => w.on_kept(keep, result),
+        Notice::NotOpened(why) => w.say(why),
+        other => unreachable!("{} isn't an answer", other.kind()),
+    }
+    true
+}
+
+/// A feature's own notice (a card, a panel, a tab), taken in by the model
+/// as it is. Every window redraws.
+fn feature_notice(w: &mut Workspace, notice: Notice) -> bool {
+    match notice {
+        Notice::Connect(notice) => w.on_connect(notice),
+        Notice::Share(notice) => w.on_share(notice),
+        Notice::History(notice) => w.on_history(notice),
+        Notice::Chat(notice) => w.on_chat(notice),
+        Notice::Worktrees(notice) => w.on_worktrees(notice),
+        Notice::Git { pane, machine, job, result } => w.on_git_done(pane, &machine, job, result),
+        Notice::GitChecked { machine, result } => w.on_git_checked(&machine, result),
+        Notice::SshSet { machine, ssh, result } => w.on_ssh_set(&machine, ssh, result),
+        // The bridge keeps a pane's queue itself.
+        Notice::Queue { .. } => {}
+        other => unreachable!("{} isn't a feature's", other.kind()),
+    }
+    true
+}
+
+impl App {
+    /// A pane's event. A redraw comes with every attach and reattach, so
+    /// after the daemon restarts (`just install` does that after
+    /// installing the app): a newer build may be on disk. Panes in a tab
+    /// that isn't shown feed their screens but draw nothing; one shown is
+    /// drawn in its own window, whichever window is acted in.
+    fn pane_notice(&mut self, pane: crate::model::layout::PaneId, event: yori_client::Event) {
+        if matches!(event, yori_client::Event::Redraw(_)) {
+            self.check_build();
+        }
+        let layout = &self.workspace.layout;
+        let window =
+            layout.window_of_pane(pane).filter(|w| layout.active_in(*w).is_some_and(|t| t.root.contains(pane)));
+        let output = matches!(event, yori_client::Event::Output(_));
+        self.workspace.on_pane_event(pane, event);
+        let Some(window) = window else { return };
+        if output {
+            for key in self.keys.iter_mut().filter(|k| k.0 == pane) {
+                key.2 = true;
+            }
+            if self.workspace.layout.active_in(window).map(|t| t.focus) == Some(pane) {
+                self.active();
+            }
+            // A keypress's echo: drawn in the next frame, now.
+            if self.typed.take_if(|(p, at)| *p == pane && at.elapsed() <= ECHO).is_some() {
+                self.redraw_now_in(window);
                 return;
             }
-            Notice::Ended(result) => self.workspace.on_ended(result),
-            Notice::Kept(keep, result) => self.workspace.on_kept(keep, result),
-            Notice::NotOpened(why) => self.workspace.say(why),
-            Notice::SshSet { machine, ssh, result } => self.workspace.on_ssh_set(&machine, ssh, result),
-            Notice::Looked { machine, result } => {
-                if !self.workspace.on_looked(&machine, result) {
-                    return;
-                }
-            }
-            Notice::GitChecked { machine, result } => self.workspace.on_git_checked(&machine, result),
-            Notice::GitRead { machine, folder, result } => {
-                if !self.workspace.on_git_read(&machine, &folder, result) {
-                    return;
-                }
-            }
-            Notice::ShellRead { machine, terminal, result } => {
-                if !self.workspace.on_shell_read(&machine, &terminal, result) {
-                    return;
-                }
-            }
-            // The bridge keeps a pane's queue itself.
-            Notice::Queue { .. } => {}
         }
-        // A machine's, a session's or an agent's change shows in every
-        // window's sidebar.
-        self.redraw_all();
+        self.redraw_in(window);
     }
 }

@@ -3,10 +3,12 @@
 //! geometry the socket reports.
 
 use super::drag::Drag;
-use super::scene::Target;
 use super::{App, dragout, files, form, scene, sidebar, update_pill};
 use crate::model::person_card::Place;
+use hit_rects::rect;
 use serde_json::{Value, json};
+
+mod hit_rects;
 
 impl App {
     /// The pin being dragged, once it has moved, and the pin or group it
@@ -84,8 +86,33 @@ impl App {
     pub(super) fn add_rects(&mut self, s: &mut Value) {
         self.measure();
         self.rebuild();
-        let rect = |r: &crate::model::layout::Rect| json!({"x": r.x, "y": r.y, "width": r.w, "height": r.h});
-        // Every tab where it's drawn, in view or scrolled out of it.
+        self.add_strip_rects(s);
+        self.add_window_rects(s);
+        // What's being dragged, and where it would land.
+        s["drag"] = self.drag_json();
+        // The pointer.
+        s["window"]["cursor"] = json!(format!("{:?}", self.cursor_now()).to_lowercase());
+        self.add_words_drawn(s);
+        update_pill::add_drawn(s, &self.ui().scene.update_pill);
+        sidebar::add_machine_rows_drawn(s, &self.ui().scene.machine_rows);
+        self.add_agents_view_drawn(s);
+        hit_rects::add_hit_rects(s, &self.ui().scene.hits);
+        person_rects(&self.ui().scene, s);
+        s["buttons"] = self
+            .ui()
+            .scene
+            .hits
+            .iter()
+            .filter(|h| !h.label.is_empty())
+            .map(|h| json!({"label": h.label, "rect": rect(&h.rect)}))
+            .collect();
+    }
+
+    /// Every tab where it's drawn, in view or scrolled out of it, each
+    /// group's label, the strip, its scroll, Jump anywhere's box at its
+    /// right end, and what's being dragged in it: a tab, or a group by its
+    /// first tab (its label's).
+    fn add_strip_rects(&self, s: &mut Value) {
         for (id, r, in_view) in &self.ui().scene.tabs {
             if let Some(tabs) = s["tabs"].as_array_mut()
                 && let Some(t) = tabs.iter_mut().find(|t| t["id"] == json!(id.to_string()))
@@ -103,201 +130,94 @@ impl App {
             }
         }
         s["strip"]["rect"] = self.ui().scene.strip.as_ref().map(rect).unwrap_or(Value::Null);
-        // Each window covered wholly by others, as the OS says: it draws
-        // again once it shows.
-        if let Some(windows) = s["windows"].as_array_mut() {
-            for w in windows.iter_mut() {
-                let id = w["id"].as_str().and_then(crate::model::layout::WindowId::parse);
-                w["occluded"] = json!(id.and_then(|id| self.wins.get(&id)).is_some_and(|u| u.occluded));
-            }
-        }
-        // What's being dragged, and where it would land.
-        s["drag"] = self.drag_json();
-        // The pointer.
-        s["window"]["cursor"] = json!(format!("{:?}", self.cursor_now()).to_lowercase());
-        // Each window's inner area on the screen, where the platform says
-        // (not on Wayland): how a check aims a drag at another window.
-        if let Some(windows) = s["windows"].as_array_mut() {
-            for w in windows.iter_mut() {
-                let Some(id) = w["id"].as_str().and_then(crate::model::layout::WindowId::parse) else { continue };
-                let surface = self.wins.get(&id).and_then(|u| u.surface.as_ref());
-                w["screen"] =
-                    surface.and_then(|s| dragout::screen_rect(&s.window)).map(|r| rect(&r)).unwrap_or(Value::Null);
-            }
-        }
-        // Jump anywhere's box at the strip's right end (the owner, 2026-11-12).
         s["strip"]["jump"] = self
             .ui()
             .scene
             .jump
             .map(|(r, compact)| json!({"rect": rect(&r), "compact": compact}))
             .unwrap_or(Value::Null);
-        // What each drawn pane bar left out.
-        for (id, dropped) in &self.ui().scene.bars {
-            if let Some(panes) = s["panes"].as_array_mut()
-                && let Some(p) = panes.iter_mut().find(|p| p["id"] == json!(id.to_string()))
-            {
-                p["bar"]["dropped"] = json!(dropped);
-            }
-        }
-        // The words of who drives and the notes as drawn, shortened where
-        // narrow, and the footer's.
-        for (id, words) in &self.ui().scene.bar_words {
-            if let Some(panes) = s["panes"].as_array_mut()
-                && let Some(p) = panes.iter_mut().find(|p| p["id"] == json!(id.to_string()))
-            {
-                p["bar"]["drawn_driver"] = json!(words);
-            }
-        }
-        for (id, lines) in &self.ui().scene.notes {
-            if let Some(panes) = s["panes"].as_array_mut()
-                && let Some(p) = panes.iter_mut().find(|p| p["id"] == json!(id.to_string()))
-                && p["announced"].is_object()
-            {
-                p["announced"]["drawn"] = json!(lines);
-            }
-        }
-        s["footer_drawn"] = json!(self.ui().scene.footer);
-        // The settings tab's rows as drawn: none cut.
-        let row = |r: &form::RowDrawn| json!({"label": r.label, "help": r.help, "drawn": {"label": r.drawn_label, "help": r.drawn_help}});
-        s["settings"]["rows"] = self.ui().scene.settings_rows.iter().map(row).collect();
-        update_pill::add_drawn(s, &self.ui().scene.update_pill);
-        sidebar::add_machine_rows_drawn(s, &self.ui().scene.machine_rows);
-        // What a narrow Agents view left out of its rows.
-        if let Some(drawn) = &self.ui().scene.agents
-            && s["agents_view"].is_object()
-        {
-            let mut dropped = Vec::new();
-            if drawn.dropped.who {
-                dropped.push("who");
-            }
-            if drawn.dropped.age {
-                dropped.push("age");
-            }
-            s["agents_view"]["dropped"] = json!(dropped);
-            s["agents_view"]["scroll"] = json!(drawn.scroll);
-        }
         s["strip"]["scroll"] = json!(self.ui().scene.strip_scroll);
-        // What's being dragged in the strip: a tab, or a group by its
-        // first tab (its label's).
         s["strip"]["drag"] = match self.ui().drag {
             Some(Drag::Tab { tab, moved: true, .. }) => json!({"tab": tab.to_string()}),
             Some(Drag::Group(first)) => json!({"group": first.to_string()}),
             _ => Value::Null,
         };
-        for hit in &self.ui().scene.hits {
-            match &hit.target {
-                // A terminal's row: its own rect, and its session's the first
-                // of its rows.
-                Target::SessionTerminal { machine, session, terminal } => {
-                    if let Some(rows) = s["sidebar"]["sessions"].as_array_mut()
-                        && let Some(r) = rows
-                            .iter_mut()
-                            .find(|r| r["id"] == json!(session.as_str()) && r["machine"] == json!(machine.as_str()))
-                    {
-                        if !r["rect"].is_object() {
-                            r["rect"] = rect(&hit.rect);
-                        }
-                        if let Some(t) = r["terminals"]
-                            .as_array_mut()
-                            .and_then(|ts| ts.iter_mut().find(|t| t["id"] == json!(terminal.as_str())))
-                        {
-                            t["rect"] = rect(&hit.rect);
-                        }
-                    }
-                }
-                Target::Session { machine, session } | Target::Shared { machine, session } => {
-                    let list = if matches!(hit.target, Target::Shared { .. }) { "shared" } else { "sessions" };
-                    if let Some(rows) = s["sidebar"][list].as_array_mut()
-                        && let Some(r) = rows
-                            .iter_mut()
-                            .find(|r| r["id"] == json!(session.as_str()) && r["machine"] == json!(machine.as_str()))
-                    {
-                        r["rect"] = rect(&hit.rect);
-                    }
-                }
-                Target::Machine(id) | Target::RailMachine(id) => {
-                    let key = if matches!(hit.target, Target::Machine(_)) { "rect" } else { "rail_rect" };
-                    if let Some(rows) = s["sidebar"]["machines"].as_array_mut()
-                        && let Some(r) = rows.iter_mut().find(|r| r["id"] == json!(id.as_str()))
-                    {
-                        r[key] = rect(&hit.rect);
-                    }
-                }
-                Target::Agent { machine, terminal, .. } => {
-                    if let Some(rows) = s["sidebar"]["agents"].as_array_mut()
-                        && let Some(r) = rows.iter_mut().find(|r| {
-                            r["terminal"] == json!(terminal.as_str()) && r["machine"] == json!(machine.as_str())
-                        })
-                    {
-                        r["rect"] = rect(&hit.rect);
-                    }
-                }
-                // The Agents view's rows and their buttons.
-                Target::AgentsRow { machine, terminal, .. } | Target::AgentsButton { machine, terminal, .. } => {
-                    let key = if matches!(hit.target, Target::AgentsRow { .. }) { "rect" } else { "button_rect" };
-                    let rows = s["agents_view"]["groups"]
-                        .as_array_mut()
-                        .into_iter()
-                        .flatten()
-                        .flat_map(|g| g["rows"].as_array_mut().into_iter().flatten());
-                    for r in rows {
-                        if r["terminal"] == json!(terminal.as_str()) && r["machine"] == json!(machine.as_str()) {
-                            r[key] = rect(&hit.rect);
-                        }
-                    }
-                }
-                Target::JumpItem(i) => {
-                    if let Some(item) = s["jump"]["items"].as_array_mut().and_then(|items| items.get_mut(*i)) {
-                        item["rect"] = rect(&hit.rect);
-                    }
-                }
-                Target::Pin { machine, pin } => {
-                    if let Some(rows) = s["sidebar"]["pins"].as_array_mut()
-                        && let Some(r) = rows
-                            .iter_mut()
-                            .find(|r| r["id"] == json!(pin.to_string()) && r["machine"] == json!(machine.as_str()))
-                    {
-                        r["rect"] = rect(&hit.rect);
-                    }
-                }
-                Target::Entry { machine: m, path, .. } => {
-                    if let Some(rows) = s["sidebar"]["files"].as_array_mut()
-                        && let Some(r) = rows.iter_mut().find(|r| {
-                            r["machine"] == json!(m.as_str()) && r["path"] == json!(path) && r["kind"] != "more"
-                        })
-                    {
-                        r["rect"] = rect(&hit.rect);
-                    }
-                }
-                _ => {}
+    }
+
+    /// Each window covered wholly by others, as the OS says (it draws again
+    /// once it shows), and its inner area on the screen, where the platform
+    /// says (not on Wayland): how a check aims a drag at another window.
+    fn add_window_rects(&self, s: &mut Value) {
+        let Some(windows) = s["windows"].as_array_mut() else { return };
+        for w in windows.iter_mut() {
+            let id = w["id"].as_str().and_then(crate::model::layout::WindowId::parse);
+            let ui = id.and_then(|id| self.wins.get(&id));
+            w["occluded"] = json!(ui.is_some_and(|u| u.occluded));
+            if id.is_none() {
+                continue;
+            }
+            let surface = ui.and_then(|u| u.surface.as_ref());
+            w["screen"] =
+                surface.and_then(|s| dragout::screen_rect(&s.window)).map(|r| rect(&r)).unwrap_or(Value::Null);
+        }
+    }
+
+    /// What each drawn pane bar left out, the words of who drives and the
+    /// notes as drawn, shortened where narrow, the footer's, and the
+    /// settings tab's rows as drawn: none cut.
+    fn add_words_drawn(&self, s: &mut Value) {
+        let scene = &self.ui().scene;
+        for (id, dropped) in &scene.bars {
+            if let Some(p) = pane_of(s, id) {
+                p["bar"]["dropped"] = json!(dropped);
             }
         }
-        person_rects(&self.ui().scene, s);
-        s["buttons"] = self
-            .ui()
-            .scene
-            .hits
-            .iter()
-            .filter(|h| !h.label.is_empty())
-            .map(|h| json!({"label": h.label, "rect": rect(&h.rect)}))
-            .collect();
+        for (id, words) in &scene.bar_words {
+            if let Some(p) = pane_of(s, id) {
+                p["bar"]["drawn_driver"] = json!(words);
+            }
+        }
+        for (id, lines) in &scene.notes {
+            if let Some(p) = pane_of(s, id).filter(|p| p["announced"].is_object()) {
+                p["announced"]["drawn"] = json!(lines);
+            }
+        }
+        s["footer_drawn"] = json!(scene.footer);
+        let row = |r: &form::RowDrawn| json!({"label": r.label, "help": r.help, "drawn": {"label": r.drawn_label, "help": r.drawn_help}});
+        s["settings"]["rows"] = scene.settings_rows.iter().map(row).collect();
     }
+
+    /// What a narrow Agents view left out of its rows, and its scroll.
+    fn add_agents_view_drawn(&self, s: &mut Value) {
+        let Some(drawn) = &self.ui().scene.agents else { return };
+        if !s["agents_view"].is_object() {
+            return;
+        }
+        let mut dropped = Vec::new();
+        if drawn.dropped.who {
+            dropped.push("who");
+        }
+        if drawn.dropped.age {
+            dropped.push("age");
+        }
+        s["agents_view"]["dropped"] = json!(dropped);
+        s["agents_view"]["scroll"] = json!(drawn.scroll);
+    }
+}
+
+/// The pane `id`'s entry in `state`'s `panes`.
+fn pane_of<'s>(s: &'s mut Value, id: &crate::model::layout::PaneId) -> Option<&'s mut Value> {
+    s["panes"].as_array_mut()?.iter_mut().find(|p| p["id"] == json!(id.to_string()))
 }
 
 /// Where each pane bar's avatars and "+N" are drawn
 /// (`panes[].bar.members[].rect`, `panes[].bar.more_rect`): what opens a
 /// person card from there.
 fn person_rects(scene: &scene::Scene, s: &mut Value) {
-    let rect = |r: &crate::model::layout::Rect| json!({"x": r.x, "y": r.y, "width": r.w, "height": r.h});
     for hit in &scene.hits {
-        let Target::Person(place) = &hit.target else { continue };
+        let scene::Target::Person(place) = &hit.target else { continue };
         let Some(pane) = place.pane_bar() else { continue };
-        let Some(bar) =
-            s["panes"].as_array_mut().and_then(|p| p.iter_mut().find(|p| p["id"] == json!(pane.to_string())))
-        else {
-            continue;
-        };
+        let Some(bar) = pane_of(s, &pane) else { continue };
         match place {
             Place::PaneBar { key, .. } => {
                 let fingerprint = json!(key.to_string().replace(' ', ""));

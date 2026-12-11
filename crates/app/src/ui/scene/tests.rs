@@ -1,4 +1,5 @@
 use super::*;
+use crate::model::files::InTree;
 use crate::model::keymap::Keymap;
 use crate::model::strip;
 
@@ -67,11 +68,11 @@ fn jump_anywhere_ends_the_strip_and_the_sidebar_starts_level_with_the_panes() {
 #[test]
 fn every_icon_only_button_of_the_folders_has_a_tooltip() {
     let m = crate::model::machines::MachineId::new("aaaa");
-    let path = "api".to_string();
+    let at = InTree { machine: m.clone(), pin: None, path: "api".into() };
     for target in [
-        Target::EntryPin { machine: m.clone(), path: path.clone() },
-        Target::EntryTerminal { machine: m.clone(), path: path.clone() },
-        Target::EntryCopy { machine: m.clone(), path },
+        Target::EntryPin(at.clone()),
+        Target::EntryTerminal(at.clone()),
+        Target::EntryCopy(at.clone()),
         Target::HiddenFiles(m.clone()),
         Target::Folders(m.clone()),
         Target::PinUnpin { machine: m.clone(), pin: yori_client::PinId::fresh() },
@@ -79,7 +80,7 @@ fn every_icon_only_button_of_the_folders_has_a_tooltip() {
         assert!(super::super::tooltip::has_tooltip(&target), "{target:?}");
     }
     // A row with its text has none.
-    assert!(!super::super::tooltip::has_tooltip(&Target::Entry { machine: m, path: "api".into(), folder: true }));
+    assert!(!super::super::tooltip::has_tooltip(&Target::Entry { at, folder: true }));
 }
 
 fn scene(w: &Workspace) -> Scene {

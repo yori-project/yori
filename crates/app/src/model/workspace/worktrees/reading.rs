@@ -7,6 +7,7 @@
 use super::super::files::{Read, give_read};
 use super::super::{Effect, Workspace};
 use crate::model::changes::{GitDone, GitJob, Hit as DiffHit};
+use crate::model::files::{Asker, Refusal};
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
 use crate::model::worktrees::detail::Detail;
@@ -14,12 +15,12 @@ use std::path::Path;
 use yori_client::files::Listing;
 
 impl Workspace {
-    fn list_for_tree(&mut self, machine: &MachineId, folders: Vec<String>) {
+    fn list_for_tree(&mut self, pane: PaneId, machine: &MachineId, folders: Vec<String>) {
         if self.removed(machine).is_some() {
             return;
         }
         for path in folders {
-            self.effects.push(Effect::ListFolder { machine: machine.clone(), path });
+            self.effects.push(Effect::ListFolder { machine: machine.clone(), path, asker: Asker::Worktrees(pane) });
         }
     }
 
@@ -45,7 +46,7 @@ impl Workspace {
         let view = self.worktrees.views.get_mut(&pane).ok_or("that worktrees tab has closed")?;
         view.selected = Some(path.to_path_buf());
         view.detail = Some(detail);
-        self.list_for_tree(&machine, folders);
+        self.list_for_tree(pane, &machine, folders);
         self.git_for_detail(pane, &machine, read);
         Ok(())
     }
@@ -60,7 +61,7 @@ impl Workspace {
         let folders = detail.read_tree_again();
         detail.read_text_again();
         self.git_for_detail(pane, &machine, read);
-        self.list_for_tree(&machine, folders);
+        self.list_for_tree(pane, &machine, folders);
         self.read_wanted_text(pane);
     }
 
@@ -118,7 +119,7 @@ impl Workspace {
             detail.show(path);
         }
         self.read_wanted_text(pane);
-        self.list_for_tree(&machine, folders);
+        self.list_for_tree(pane, &machine, folders);
     }
 
     /// Whether `pane` is a worktrees tab.
@@ -152,7 +153,7 @@ impl Workspace {
             Some((GitJob::Changes { folder, .. }, result)) if folder == detail.path() => {
                 let (next, folders) = detail.take_changes(result);
                 self.git_for_detail(pane, &machine, next);
-                self.list_for_tree(&machine, folders);
+                self.list_for_tree(pane, &machine, folders);
                 // The file shown at once may be one to read as text.
                 self.read_wanted_text(pane);
             }
@@ -160,20 +161,20 @@ impl Workspace {
         }
     }
 
-    /// A listing of `path` on `machine` came: taken by the worktrees
-    /// tab's tree that asked for it, else handed back.
+    /// A listing of `path` on `machine` that tab `pane`'s tree asked for
+    /// came: taken by it, if it still shows that tree.
     pub(in super::super) fn on_worktree_listed(
         &mut self,
+        pane: PaneId,
         machine: &MachineId,
         path: &str,
-        result: Result<Listing, String>,
-    ) -> Option<Result<Listing, String>> {
-        let details =
-            self.worktrees.views.values_mut().filter(|v| &v.machine == machine).filter_map(|v| v.detail.as_mut());
-        let Some(detail) = details.into_iter().find(|d| d.asked(path)) else { return Some(result) };
+        result: Result<Listing, Refusal>,
+    ) {
+        let detail =
+            self.worktrees.views.get_mut(&pane).filter(|v| &v.machine == machine).and_then(|v| v.detail.as_mut());
+        let Some(detail) = detail.filter(|d| d.asked(path)) else { return };
         let next = detail.on_listed(path, result);
-        self.list_for_tree(machine, next);
-        None
+        self.list_for_tree(pane, machine, next);
     }
 
     /// A read of a file for `pane` came: taken if a worktrees tab had

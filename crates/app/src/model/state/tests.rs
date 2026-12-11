@@ -215,3 +215,27 @@ fn a_tab_says_which_of_the_apps_views_it_shows_else_terminals() {
     w.settings_tab = Some(focus);
     assert_eq!(state(&w, &UiFacts::default())["tabs"][0]["kind"], "settings");
 }
+
+#[test]
+fn a_pin_says_whether_its_daemon_has_kept_it() {
+    use super::super::commands::Command;
+    use super::super::workspace::Effect;
+    let mut w = workspace();
+    w.run(Command::Pin, &["box".into(), "api".into()]).unwrap();
+    let effects = w.take_effects();
+    let Some(Effect::EditPins { machine, op, edit: yori_client::PinEdit::Pin { pin, .. } }) =
+        effects.into_iter().find(|e| matches!(e, Effect::EditPins { .. }))
+    else {
+        panic!("no pin edit")
+    };
+    // Sent as typed: drawn at once, its quick actions waiting.
+    let pin_state = |w: &Workspace| state(w, &UiFacts::default())["sidebar"]["pins"][0].clone();
+    assert_eq!(pin_state(&w)["kept"], false, "{}", pin_state(&w));
+    let kept = yori_client::Pin { id: pin, folder: "/srv/me/api".into() };
+    w.on_machine_pins(
+        &machine,
+        Some(yori_client::Pins { pinned: vec![yori_client::Pinned::Pin(kept)], read_only: None, kept_unseen: 0 }),
+    );
+    w.on_pins_edited(op, Ok(()));
+    assert_eq!(pin_state(&w)["kept"], true, "{}", pin_state(&w));
+}
