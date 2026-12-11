@@ -5,7 +5,7 @@
 
 use super::icons::{BUTTON, Icon, IconButton, icon_button};
 use super::sizes::Sizes;
-use super::{blocks, checkbox, head, segments, text};
+use super::{Clipped, blocks, checkbox, head, segments, text};
 use crate::model::changes::{Hit, List, View, discard_label};
 use crate::model::layout::{PaneId, Rect};
 use crate::ui::canvas::Canvas;
@@ -63,15 +63,12 @@ fn compare(c: &mut Canvas, card: Card, rect: Rect, y: f32) -> f32 {
 /// The lists, each under its heading, the rows scrolled, clipped to `list`.
 fn lists(c: &mut Canvas, card: Card, list: Rect) {
     let view = card.view;
-    c.s.items.push(Item::Clip(Some(list)));
+    let clipped = Clipped::start(c.s, list);
     let mut y = list.y - view.list_scroll as f32 * ROW_STEP;
     for (i, l) in view.lists().iter().enumerate() {
         let icon;
         (y, icon) = heading(c, card, *l, Rect::new(list.x, y, list.w, 0.0), i == 0);
-        // Scrolled out, its click area would lie over the head's buttons.
-        if icon.y >= list.y && icon.bottom() <= list.bottom() {
-            all_icon(c, card, *l, icon);
-        }
+        all_icon(c, card, *l, icon);
         for f in view.files(*l) {
             let row = Rect::new(list.x, y, list.w, ROW);
             y += ROW_STEP;
@@ -81,7 +78,7 @@ fn lists(c: &mut Canvas, card: Card, list: Rect) {
             file_row(c, card, *l, f, row);
         }
     }
-    c.s.items.push(Item::Clip(None));
+    clipped.end(c.s);
 }
 
 /// The heading of list `l` ("NOT STAGED · 5") from the top of `at`: where

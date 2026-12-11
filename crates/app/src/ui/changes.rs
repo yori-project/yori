@@ -14,7 +14,7 @@
 mod file_title;
 mod syntax;
 
-use super::scene::{Item, Look, Scene, Target, baseline, over};
+use super::scene::{Item, Look, Scene, Target, baseline, clip, over};
 use super::text::{Face, Fonts};
 use crate::model::changes::Hit;
 use crate::model::layout::{PaneId, Rect};
@@ -111,6 +111,33 @@ fn segments_width(fonts: &mut Fonts, size: f32, labels: &[&str]) -> f32 {
     labels.iter().map(|l| fonts.measure(Face::Ui, size, l) + 16.0).sum::<f32>()
         + 2.0 * (labels.len() as f32 - 1.0)
         + 4.0
+}
+
+/// Drawing cut to an area, and the click areas made meanwhile with it:
+/// a row scrolled partly out of a list must not be clicked where it isn't
+/// shown, over what lies above or below the list.
+struct Clipped {
+    area: Rect,
+    from: usize,
+}
+
+impl Clipped {
+    /// Start cutting what `s` draws to `area`.
+    fn start(s: &mut Scene, area: Rect) -> Self {
+        s.items.push(Item::Clip(Some(area)));
+        Clipped { area, from: s.hits.len() }
+    }
+
+    /// Stop cutting, and cut the click areas made since the start to the
+    /// area, dropping those wholly out of it.
+    fn end(self, s: &mut Scene) {
+        s.items.push(Item::Clip(None));
+        let made = s.hits.split_off(self.from);
+        s.hits.extend(made.into_iter().filter_map(|mut h| {
+            h.rect = clip(h.rect, self.area)?;
+            Some(h)
+        }));
+    }
 }
 
 /// The branch icon (the board's: two commits and a branch), in strokes:

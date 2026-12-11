@@ -1896,8 +1896,11 @@ in ("git is still making the last change: discard the next hunk once it
 shows"). There is no undo and no Discard all. While a question is open no
 row or hunk shows its icon, and only the row under the pointer shows
 one. The icons and the git menu's rows are dimmed with the machine's own
-words while it can't be reached, before any other reason. A heading's
-icon is drawn only while the heading is in the list's view.
+words while it can't be reached, before any other reason. What the file
+list or the diff scrolls partly out of view is clicked only where it
+shows: a row, its checkbox and icons, a heading's icon and a hunk's
+buttons are cut to the list or the diff, so nothing hidden lies over the
+buttons around them.
 
 **The git menu and the sync button** offer push, pull and fetch. After
 the branch button, the **sync button** says "↓3 ↑2" against the upstream (these counts

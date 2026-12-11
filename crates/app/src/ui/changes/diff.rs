@@ -4,14 +4,14 @@
 
 use super::icons::{BUTTON, Icon, IconButton, icon_button};
 use super::sizes::Sizes;
-use super::{blocks, button, file_title, segments, segments_width, syntax, text};
+use super::{Clipped, blocks, button, file_title, segments, segments_width, syntax, text};
 use crate::model::changes::syntax::Column;
 use crate::model::changes::{Cell, DiffLayout, Hit, List, Row, View, discard_label};
 use crate::model::highlight::Span;
 use crate::model::layout::{PaneId, Rect};
 use crate::model::theme::Rgba;
 use crate::ui::canvas::Canvas;
-use crate::ui::scene::{Item, Look, Scene, Target};
+use crate::ui::scene::{Look, Scene, Target};
 use crate::ui::text::{Face, Fonts};
 use yori_client::git::DiscardKind;
 use yori_client::git::diff::LineKind;
@@ -119,7 +119,7 @@ pub(crate) fn diff(s: &mut Scene, w: &crate::model::workspace::Workspace, look: 
     // The body: only the rows in view.
     let body =
         Rect::new(card.x + 12.0, head.bottom() + 1.0, card.w - 24.0, (card.bottom() - head.bottom() - 2.0).max(0.0));
-    s.items.push(Item::Clip(Some(body)));
+    let clipped = Clipped::start(s, body);
     let mut y = body.y + 10.0;
     // Why there's nothing, or a part missing (no git, not a repository, cut).
     let mut notes: Vec<(String, Rgba)> = Vec::new();
@@ -208,7 +208,7 @@ pub(crate) fn diff(s: &mut Scene, w: &crate::model::workspace::Workspace, look: 
             }
         }
     }
-    s.items.push(Item::Clip(None));
+    clipped.end(s);
 }
 
 /// One hunk as its header draws it: its place, its header, whether the
@@ -232,9 +232,7 @@ fn hunk_header(c: &mut Canvas, at: &DiffAt, hunk: Hunk) -> f32 {
     let not_staged = at.view.file().filter(|(l, _)| *l == List::Unstaged).map(|(_, f)| f.path.as_str());
     if not_staged.is_some() {
         // Hovered anywhere, the hunk shows its Discard hunk.
-        let shown =
-            Rect::new(hunk.block.x, hunk.block.y, hunk.block.w, hunk.block.h.min(at.card.bottom() - hunk.block.y));
-        c.s.hit_area(shown, (at.target)(Hit::Hunk(hunk.index)), "");
+        c.s.hit_area(hunk.block, (at.target)(Hit::Hunk(hunk.index)), "");
     }
     let mut hx = r.right() - 10.0;
     if let Some((list, _)) = at.view.file()
