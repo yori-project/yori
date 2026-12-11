@@ -43,7 +43,7 @@ The daemon's part and the relay's are in their own roadmaps.
 
 - **T8f.4:** forwards in the app: the port chip in the pane bar, the
   machine card's forwards, links to another machine's loopback opened
-  through a forward, forwards kept across the app's restart.
+  through a forward.
 
 ## M9: Release
 

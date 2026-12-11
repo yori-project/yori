@@ -12,15 +12,16 @@ runs in shows the port, and one click opens it in the person's browser on
 this device, whatever path reaches the machine. What a forward is, who may
 open one and how it is kept from slowing typing are the daemon's gate for
 this milestone, restated here where the app depends on them: an Owner of
-the machine only; the machine's loopback only; on a connection of its own
-that yields to every terminal's traffic; reached at this device's
-loopback, at the machine's port number when free.
+the machine only; the machine's loopback only; a plain forward, daemon
+to daemon, on a connection of its own that yields to every terminal's
+traffic; held by this device's daemon, which listens on this device's
+loopback at the machine's port number when free, so a forward outlives
+the app and every client of the home sees the same ones.
 
 ## In scope
 
 - Roadmap task: **T8f.4**, forwards in the app: the port chip, the
-  machine card's forwards, links to the machine's loopback, forwards kept
-  across the app's restart.
+  machine card's forwards, links to the machine's loopback.
 
 ## Explicitly out
 
@@ -69,7 +70,7 @@ loopback, at the machine's port number when free.
   who isn't an Owner of the machine, it opens as today.
 - **Alternatives:** A) as today (the link leads to nothing, or to a
   different server that happens to use the port here).
-- **Owner's answer:**
+- **Owner's answer:** as proposed (2026-12-11).
 - **Proven by:** a scenario: ⌘-click on such a link opens the machine's
   page.
 
@@ -90,8 +91,12 @@ loopback, at the machine's port number when free.
   opened again when the app starts (the same local port when free), so a
   bookmarked page still works after Reopen Yori.
 - **Alternatives:** A) ended with the app.
-- **Owner's answer:**
-- **Proven by:** a scenario across Reopen Yori.
+- **Owner's answer:** settled by the daemon's gate (a plain forward,
+  daemon to daemon, 2026-12-11): a forward is this device's daemon's, so
+  it outlives the app; the app shows the daemon's forwards, is told when
+  they change, and keeps none of its own.
+- **Proven by:** a scenario: a forward opened in the app still serves its
+  page after Reopen Yori.
 
 ## Acceptance
 
