@@ -14,6 +14,18 @@ impl Workspace {
     /// and the themes. At most [`jump::MAX_CANDIDATES`] sessions and terminals.
     pub fn jump_items(&self) -> Vec<Item> {
         let mut items = Vec::new();
+        self.session_items(&mut items);
+        self.machine_items(&mut items);
+        self.tab_items(&mut items);
+        self.hand_over_items(&mut items);
+        self.command_items(&mut items);
+        self.theme_items(&mut items);
+        items
+    }
+
+    /// Each machine's sessions, and the terminals of a session of several,
+    /// at most [`jump::MAX_CANDIDATES`] in all.
+    fn session_items(&self, items: &mut Vec<Item>) {
         let local = self.machines.local_id().clone();
         let mut sessions = 0;
         let order = self.machines.owned().chain(self.machines.shared());
@@ -33,26 +45,33 @@ impl Workspace {
                     detail,
                     key: None,
                 });
-                if s.terminals.len() > 1 {
-                    for t in &s.terminals {
-                        if sessions >= jump::MAX_CANDIDATES {
-                            break 'machines;
-                        }
-                        sessions += 1;
-                        items.push(Item {
-                            target: Target::Terminal {
-                                machine: m.id.as_str().into(),
-                                session: s.id.as_str().into(),
-                                terminal: t.id.as_str().into(),
-                            },
-                            title: t.name.clone(),
-                            detail: format!("in {}{on}", s.name),
-                            key: None,
-                        });
+                if s.terminals.len() < 2 {
+                    continue;
+                }
+                for t in &s.terminals {
+                    if sessions >= jump::MAX_CANDIDATES {
+                        break 'machines;
                     }
+                    sessions += 1;
+                    items.push(Item {
+                        target: Target::Terminal {
+                            machine: m.id.as_str().into(),
+                            session: s.id.as_str().into(),
+                            terminal: t.id.as_str().into(),
+                        },
+                        title: t.name.clone(),
+                        detail: format!("in {}{on}", s.name),
+                        key: None,
+                    });
                 }
             }
         }
+    }
+
+    /// Every machine (what the rail shows), and each other machine's SSH
+    /// address card (`machine.set-ssh`).
+    fn machine_items(&self, items: &mut Vec<Item>) {
+        let local = self.machines.local_id().clone();
         for m in &self.machines.list {
             let now = std::time::SystemTime::now();
             items.push(Item {
@@ -67,7 +86,6 @@ impl Workspace {
                 key: None,
             });
         }
-        // Each other machine's SSH address card (`machine.set-ssh`).
         for m in self.machines.owned().filter(|m| m.id != local) {
             let detail = match &m.ssh {
                 Some(ssh) => format!("machine · ssh {ssh}"),
@@ -80,9 +98,13 @@ impl Workspace {
                 key: None,
             });
         }
-        // Every open tab, in every window: a tab on another
-        // machine saying where, one in another window saying
-        // so; numbered within its window, as ⌘1–9 there.
+    }
+
+    /// Every open tab, in every window: a tab on another machine saying
+    /// where, one in another window saying so; numbered within its window,
+    /// as ⌘1–9 there. Then the tab shown moved to another window: one row
+    /// per other window, named by the tab it shows.
+    fn tab_items(&self, items: &mut Vec<Item>) {
         let here = self.layout.current();
         for window in self.layout.windows() {
             for (i, tab) in self.layout.tabs_in(*window).iter().enumerate() {
@@ -96,37 +118,44 @@ impl Workspace {
                 items.push(Item { target: Target::Tab(tab.id), title: self.tab_title(tab.id), detail, key: None });
             }
         }
-        // The tab shown to another window: one row per other window,
-        // named by the tab it shows.
-        if self.layout.active().is_some() {
-            for window in self.layout.windows().iter().filter(|w| **w != here) {
-                let shows = self.layout.active_in(*window).map(|t| self.tab_title(t.id)).unwrap_or_default();
-                items.push(Item {
-                    target: Target::ToWindow(window.to_string()),
-                    title: format!("Move tab to window: {shows}"),
-                    detail: window.to_string(),
-                    key: None,
-                });
-            }
+        if self.layout.active().is_none() {
+            return;
         }
-        // Handing the focused pane over to anyone who watches it and may
-        // drive, while it drives.
-        if let Some(p) = self.layout.focused().and_then(|p| self.panes.get(&p)).filter(|p| p.is_driving()) {
-            for m in self.may_be_handed(p) {
-                let who = match m.fingerprint {
-                    Some(f) if p.presence.watchers.iter().filter(|o| o.name == m.name).count() > 1 => {
-                        format!("{} {}", m.name, f.short())
-                    }
-                    _ => m.name.clone(),
-                };
-                items.push(Item {
-                    target: Target::HandOver(who.clone()),
-                    title: format!("Hand over to {who}"),
-                    detail: "drive.hand-over".into(),
-                    key: None,
-                });
-            }
+        for window in self.layout.windows().iter().filter(|w| **w != here) {
+            let shows = self.layout.active_in(*window).map(|t| self.tab_title(t.id)).unwrap_or_default();
+            items.push(Item {
+                target: Target::ToWindow(window.to_string()),
+                title: format!("Move tab to window: {shows}"),
+                detail: window.to_string(),
+                key: None,
+            });
         }
+    }
+
+    /// Handing the focused pane over to anyone who watches it and may
+    /// drive, while it drives.
+    fn hand_over_items(&self, items: &mut Vec<Item>) {
+        let Some(p) = self.layout.focused().and_then(|p| self.panes.get(&p)).filter(|p| p.is_driving()) else {
+            return;
+        };
+        for m in self.may_be_handed(p) {
+            let who = match m.fingerprint {
+                Some(f) if p.presence.watchers.iter().filter(|o| o.name == m.name).count() > 1 => {
+                    format!("{} {}", m.name, f.short())
+                }
+                _ => m.name.clone(),
+            };
+            items.push(Item {
+                target: Target::HandOver(who.clone()),
+                title: format!("Hand over to {who}"),
+                detail: "drive.hand-over".into(),
+                key: None,
+            });
+        }
+    }
+
+    /// Every command that runs alone, with its key.
+    fn command_items(&self, items: &mut Vec<Item>) {
         for command in Command::all() {
             if command.needs_argument() || command == Command::Jump {
                 continue;
@@ -143,6 +172,10 @@ impl Workspace {
                 key: self.keymap.label(command),
             });
         }
+    }
+
+    /// The themes, and following the system's.
+    fn theme_items(&self, items: &mut Vec<Item>) {
         for (id, name) in &self.themes {
             items.push(Item {
                 target: Target::Theme(id.clone()),
@@ -157,7 +190,6 @@ impl Workspace {
             detail: "theme".into(),
             key: None,
         });
-        items
     }
 
     /// The list changed under an open Jump anywhere: search it again.

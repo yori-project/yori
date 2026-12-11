@@ -272,6 +272,30 @@ pub enum Command {
     CleanUpWorktree,
 }
 
+/// Which part of the app runs a command: each has its own `Workspace`
+/// method, and [`Command::group`] says each command's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommandGroup {
+    /// The app's windows and the views it opens.
+    Window,
+    /// Which tab and session is shown, the new-tab menu and the sidebar.
+    Tab,
+    /// The focused pane, and what it shows.
+    Pane,
+    /// What is typed into the focused terminal, and its scrolling.
+    Typing,
+    /// The machines.
+    Machine,
+    /// Connecting a machine.
+    Connect,
+    /// The folder trees.
+    Folder,
+    /// The pins.
+    Pin,
+    /// The file viewer.
+    Viewer,
+}
+
 impl Command {
     /// Whether holding its key down runs it again with each repeat. A
     /// paste doesn't: a held ⌘V would queue the clipboard again and again;

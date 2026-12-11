@@ -4,6 +4,7 @@
 //! machine's daemon, which decides who may: the app offers files
 //! only on machines this home is an Owner of, and says so for the rest.
 
+mod commands;
 mod pins;
 mod viewer_tabs;
 
@@ -12,7 +13,6 @@ use super::*;
 use std::path::Path;
 pub(super) use viewer_tabs::give_read;
 use yori_client::files::{Listing, Stamp};
-use yori_client::{PinEdit, PinItem};
 
 /// What a read of a viewer's file gave, made ready off the window's
 /// thread (the bridge's): its path there, its stamp and its text, or no
@@ -74,141 +74,6 @@ impl Workspace {
     fn ask(&mut self, ask: Option<Ask>) {
         if let Some(Ask { machine, path }) = ask {
             self.effects.push(Effect::ListFolder { machine, path });
-        }
-    }
-
-    /// What the file commands do (`Workspace::run` says their refusals).
-    pub(super) fn files_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
-        let arg = |i: usize, what: &str| args.get(i).cloned().ok_or_else(|| format!("`{}` needs {what}", command.id()));
-        match command {
-            Command::ToggleFolders => {
-                let id = self.owned_machine(&arg(0, "a machine")?, "browses")?;
-                if !self.files.toggled.remove(&id) {
-                    self.files.toggled.insert(id.clone());
-                }
-                // Shown under a machine that's collapsed: it expands.
-                if self.folders_shown(&id) && self.machines.collapsed.remove(&id) {
-                    self.keep_machines();
-                }
-                if self.folders_shown(&id) {
-                    self.check_pins(&id);
-                }
-                self.sync_tree(&id);
-                self.layout_changed = true;
-                Ok(())
-            }
-            Command::ToggleFolder => {
-                let id = self.owned_machine(&arg(0, "a machine")?, "browses")?;
-                if let Some(why) = self.refused_on(&id) {
-                    return Err(why);
-                }
-                let path = tree_path(args.get(1).map(String::as_str).unwrap_or(""));
-                // Home itself is the folders button.
-                if path.is_empty() {
-                    return self.files_command(Command::ToggleFolders, &args[..1]);
-                }
-                if !self.folders_shown(&id) {
-                    self.files.toggled.insert(id.clone());
-                    self.layout_changed = true;
-                }
-                // Expanding one opens home too: the folders are shown.
-                self.sync_tree(&id);
-                let ask = self.files.toggle(&id, &path);
-                self.ask(ask);
-                Ok(())
-            }
-            Command::ToggleHidden => {
-                let id = self.owned_machine(&arg(0, "a machine")?, "browses")?;
-                let tree = self.files.tree(&id);
-                tree.hidden = !tree.hidden;
-                self.layout_changed = true;
-                Ok(())
-            }
-            Command::RefreshFolders => {
-                self.read_folders_again(false);
-                Ok(())
-            }
-            Command::OpenFile => {
-                let id = self.owned_machine(&arg(0, "a machine")?, "reads")?;
-                self.open_file(&id, &tree_path(&arg(1, "a file's path")?))
-            }
-            Command::CopyPath => {
-                let id = self.owned_machine(&arg(0, "a machine")?, "browses")?;
-                let path = tree_path(&arg(1, "a path")?);
-                let full = self.full_path(&id, &path);
-                self.copy_out = Some(full.display().to_string());
-                Ok(())
-            }
-            Command::NewTerminalIn => {
-                let id = self.owned_machine(&arg(0, "a machine")?, "browses")?;
-                let path = tree_path(&arg(1, "a folder")?);
-                let full = self.full_path(&id, &path);
-                if full.is_relative() {
-                    return Err("where that folder is isn't known yet: its machine's folders aren't listed".into());
-                }
-                self.new_terminal_in(&id, &full)
-            }
-            Command::Pin => {
-                let id = self.owned_machine(&arg(0, "a machine")?, "pins")?;
-                self.pin(&id, &tree_path(&arg(1, "a folder")?))
-            }
-            Command::Unpin => {
-                let id = self.owned_machine(&arg(0, "a machine")?, "pins")?;
-                let pin = self.pin_named(&id, &arg(1, "a pin's folder")?)?.id;
-                self.edit_pins(&id, PinEdit::Unpin(PinItem::Pin(pin)))
-            }
-            Command::OpenPin => {
-                let id = self.owned_machine(&arg(0, "a machine")?, "pins")?;
-                let pin = self.pin_named(&id, &arg(1, "a pin's folder")?)?;
-                self.open_pin(&id, pin.id)
-            }
-            Command::GroupPin => {
-                let id = self.owned_machine(&arg(0, "a machine")?, "pins")?;
-                let pin = self.pin_named(&id, &arg(1, "the pin dragged")?)?.id;
-                let onto = self.pin_named(&id, &arg(2, "the pin it's dropped on")?)?.id;
-                self.drop_pin(&id, pin, PinItem::Pin(onto))
-            }
-            Command::UngroupPin => {
-                let id = self.owned_machine(&arg(0, "a machine")?, "pins")?;
-                let pin = self.pin_named(&id, &arg(1, "a pin's folder")?)?.id;
-                self.ungroup(&id, pin)
-            }
-            Command::RenameGroup => {
-                let id = self.owned_machine(&arg(0, "a machine")?, "pins")?;
-                let pin = self.pin_named(&id, &arg(1, "a pin's folder in the group")?)?.id;
-                let name = args.get(2..).map(|a| a.join(" ")).filter(|n| !n.is_empty());
-                let Some(name) = name else { return Err("`pin.rename-group` needs the group's new name".into()) };
-                let shown = self.shown_pins(&id);
-                let Some(group) = f::group_of(&shown, pin).map(|g| g.id) else {
-                    return Err("that pin isn't in a group".into());
-                };
-                self.rename_group(&id, group, &name)
-            }
-            Command::ViewerFind => {
-                let (pane, _) = self.shown_viewer().ok_or("no file is shown")?;
-                let query = args.join(" ");
-                if let Some(v) = self.viewers.get_mut(&pane) {
-                    v.search(&query);
-                }
-                Ok(())
-            }
-            Command::ViewerFindNext => {
-                let (pane, _) = self.shown_viewer().ok_or("no file is shown")?;
-                if let Some(v) = self.viewers.get_mut(&pane) {
-                    v.next_match(if args.first().map(String::as_str) == Some("previous") { -1 } else { 1 });
-                }
-                Ok(())
-            }
-            Command::ViewerReload => {
-                let (pane, v) = self.shown_viewer().ok_or("no file is shown")?;
-                // Its machine was forgotten: nothing is read there.
-                if let Some(why) = self.removed(&v.machine) {
-                    return Err(why);
-                }
-                self.read_viewer(pane);
-                Ok(())
-            }
-            _ => Err(format!("`{}` isn't a files command", command.id())),
         }
     }
 
