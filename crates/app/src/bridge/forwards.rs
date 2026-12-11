@@ -29,7 +29,8 @@ pub(super) fn run(effect: ForwardsEffect, here: &Arc<Client>, notify: &Notify, t
 }
 
 /// Say the forwards `client`'s daemon holds, now and each time they
-/// change, until the client has shut down.
+/// change, until the client has shut down; then that none are told, so
+/// none is shown from a daemon no longer heard.
 pub(super) async fn told(client: Arc<Client>, notify: Notify) {
     let mut list = client.forward_list();
     let mut told = list.now();
@@ -37,7 +38,8 @@ pub(super) async fn told(client: Arc<Client>, notify: Notify) {
         notify.send(Notice::Forwards(ForwardsNotice::Told(told))).await;
         match list.next().await {
             Some(next) => told = next,
-            None => return,
+            None => break,
         }
     }
+    notify.send(Notice::Forwards(ForwardsNotice::Told(None))).await;
 }

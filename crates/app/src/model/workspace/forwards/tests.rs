@@ -131,9 +131,12 @@ fn the_card_takes_a_port_by_number_and_says_what_came_of_it() {
     assert_eq!((said.text.as_str(), said.refused), ("Forwarded 3000 to localhost:3001", false));
     assert!(browsed(&w.take_effects()).is_empty());
 
-    // This machine's own ports need none.
+    // This machine's own ports need none, and a machine that only
+    // shares sessions has no forwards on its card.
     let local = w.machines.local_id().clone();
     assert_eq!(w.forward_from_card(&local), Err("this machine's ports need no forward: they are here already".into()));
+    let kai = MachineId::of(&fingerprint(4));
+    assert_eq!(w.forward_from_card(&kai), Err("kai-box only shares sessions: its card has no forwards".into()));
 }
 
 #[test]

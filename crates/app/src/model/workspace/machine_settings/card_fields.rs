@@ -6,7 +6,7 @@ use super::super::{Effect, Workspace};
 use super::update::{MAX_VERSION_TYPED, Update};
 use super::{CardField, MAX_NAME_TYPED, MAX_TYPED, Said, Typing};
 use crate::model::forwards::{Asker, ForwardsEffect, port_number};
-use crate::model::machines::MachineId;
+use crate::model::machines::{MachineId, MachineView};
 use yori_client::SshAddress;
 
 impl Workspace {
@@ -36,11 +36,10 @@ impl Workspace {
         let local = machine == self.machines.local_id();
         match field {
             CardField::Version => self.can_update(m).map(|()| (String::new(), None)),
-            CardField::Forward if local => Err("this machine's ports need no forward: they are here already".into()),
+            CardField::Forward => forwards_here(m, local).map(|()| (String::new(), None)),
             _ if local => Err("set `name` in config.toml to change this machine's name".into()),
             CardField::Name => Ok((m.name.clone(), None)),
             CardField::Ssh => Ok((m.ssh.as_ref().map(|s| s.address.clone()).unwrap_or_default(), m.ssh.clone())),
-            CardField::Forward => Ok((String::new(), None)),
         }
     }
 
@@ -299,6 +298,19 @@ impl Workspace {
         }
         true
     }
+}
+
+/// Whether `m`'s card takes a port to forward here (`local`: it is this
+/// machine), or why not: only another machine's card has forwards, and
+/// only one this home owns.
+fn forwards_here(m: &MachineView, local: bool) -> Result<(), String> {
+    if local {
+        return Err("this machine's ports need no forward: they are here already".into());
+    }
+    if m.is_shared() {
+        return Err(format!("{} only shares sessions: its card has no forwards", m.name));
+    }
+    Ok(())
 }
 
 /// What Enter in a card's field came to.
