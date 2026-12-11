@@ -12,7 +12,7 @@ mod actions;
 pub(super) mod icons;
 mod people;
 
-use super::scene::{Item, Look, Scene, Target, baseline, over};
+use super::scene::{Frame, Item, Look, Scene, Target, baseline, over};
 use super::text::{Face, Fonts};
 use crate::model::chat::panel::Button as ChatButton;
 use crate::model::layout::{PaneId, Rect};
@@ -53,14 +53,8 @@ const COUNTS_SIZE: f32 = 11.0 / 13.0;
 
 /// Draw `pane`'s bar in the card at `rect`. What a narrow pane left out,
 /// in the order it dropped.
-pub(super) fn draw(
-    s: &mut Scene,
-    w: &Workspace,
-    look: &Look,
-    fonts: &mut Fonts,
-    pane: &Pane,
-    rect: Rect,
-) -> Vec<Piece> {
+pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &Pane, rect: Rect) -> Vec<Piece> {
+    let (w, look) = (f.w, f.look);
     let ui = &look.theme.ui;
     let at = Rect::new(rect.x + 1.0, rect.y + 1.0, rect.w - 2.0, look.theme.pane.bar_height);
     s.rect(Rect::new(at.x, at.bottom(), at.w, 1.0), ui.pane_bar_border, 0.0);

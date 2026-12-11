@@ -1,0 +1,150 @@
+//! Building one frame from the model: the sidebar and the tab strip, each
+//! pane's card or tab, the side panels, then what goes over the panes (a
+//! question, the menus, the branch switcher) and the dialogs over
+//! everything. Its own module as the order a frame is drawn in.
+
+use super::lifted::{lifted_pane, lifted_tab_out};
+use super::pane_card::{Place, empty, pane_card};
+use super::pane_overlays::prompt_card;
+use super::tab_strip::tab_strip;
+use super::{Look, Scene, Target, geometry};
+use crate::model::layout::{PaneId, Rect};
+use crate::model::workspace::{Geometry, Workspace};
+use crate::ui::chrome;
+use crate::ui::text::Fonts;
+
+/// A frame being built: the model, how it looks, and where everything
+/// goes.
+pub(in crate::ui) struct Frame<'a> {
+    pub(in crate::ui) w: &'a Workspace,
+    pub(in crate::ui) look: &'a Look<'a>,
+    pub(in crate::ui) g: &'a Geometry,
+}
+
+/// Build the frame for `w`.
+pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
+    let ui = &look.theme.ui;
+    let clear = look.theme.chrome.as_ref().map_or(ui.window, |c| c.desk);
+    let mut s = Scene { size: w.win().window, clear, ..Scene::default() };
+    let g = match w.win().geometry {
+        Some(g) => g,
+        None => geometry(w, look.theme, look.cell),
+    };
+    chrome::sidebar(&mut s, w, look, fonts);
+    chrome::in_strip_look(look, |strip_look| tab_strip(&mut s, w, strip_look, fonts, &g));
+    let rects = w.pane_rects();
+    if rects.is_empty() {
+        empty(&mut s, w, look, fonts, &g);
+    }
+    let frame = Frame { w, look, g: &g };
+    for (id, rect) in &rects {
+        let place = Place { rect: *rect, focused: w.layout.focused() == Some(*id) };
+        pane(&mut s, fonts, &frame, *id, place);
+    }
+    // The chat panel or helper shells side panel beside the panes.
+    super::super::chat::draw(&mut s, w, look, fonts);
+    super::super::shells::draw(&mut s, w, look, fonts);
+    // A zoomed pane has no dividers beside it.
+    if let Some(tab) = w.layout.active().filter(|_| w.zoomed_pane().is_none()) {
+        for d in tab.root.dividers(g.pane_area, g.gap) {
+            s.hit_area(d.rect, Target::Divider(d.path, d.axis), "");
+        }
+    }
+    let edge = chrome::sidebar_extent(w, look.theme);
+    s.hit_area(Rect::new(edge - 3.0, 0.0, 6.0, w.win().window.1), Target::SidebarEdge, "");
+    lifted_pane(&mut s, w, look, fonts, &rects);
+    lifted_tab_out(&mut s, w, look, fonts);
+    over_panes(&mut s, fonts, &frame, &rects);
+    dialogs(&mut s, w, look, fonts);
+    super::super::tooltip::draw(&mut s, look, fonts);
+    s
+}
+
+/// The pane `id` at `place`: a terminal's card, or the tab it is.
+fn pane(s: &mut Scene, fonts: &mut Fonts, f: &Frame, id: PaneId, place: Place) {
+    let (w, look, Place { rect, focused }) = (f.w, f.look, place);
+    if let Some(pane) = w.panes.get(&id) {
+        pane_card(s, fonts, f, pane, place);
+    } else if w.settings_tab == Some(id)
+        && let Some(form) = &look.form
+    {
+        super::super::form::draw(s, w, form, look, fonts, rect, focused);
+    } else if w.is_agents_view(id) {
+        s.agents = Some(super::super::agents_view::draw(s, w, look, fonts, rect, focused));
+    } else if let Some(v) = w.viewers.get(&id) {
+        let find = look.find.as_ref().filter(|_| focused);
+        super::super::viewer::draw(s, w, look, fonts, f.g, id, v, rect, focused, find);
+    } else if w.changes.contains_key(&id) {
+        super::super::changes::draw(s, w, look, fonts, id, rect, focused);
+    } else if w.history.contains_key(&id) {
+        super::super::history::draw(s, w, look, fonts, id, rect, focused);
+    } else if w.worktrees.views.contains_key(&id) {
+        super::super::worktrees::draw(s, w, look, fonts, super::super::worktrees::Place { pane: id, rect, focused });
+    }
+}
+
+/// What goes over the panes: a question asked from the sidebar, the
+/// new-tab menu, a drop-down list, the pane menu or the git menu, and the
+/// branch switcher.
+fn over_panes(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rect)]) {
+    let (w, look) = (f.w, f.look);
+    // A question asked from the sidebar, over the panes.
+    if let Some(prompt) = w.win().prompt.as_ref().filter(|p| p.pane.is_none()) {
+        prompt_card(s, look, fonts, f.g.pane_area, &prompt.text, &prompt.confirm);
+    }
+    // The new-tab menu under the strip's `+`.
+    if let Some(menu) = &w.win().new_tab_menu {
+        super::super::newtab::draw(s, w, menu, look, fonts);
+    }
+    // A drop-down list, under its row's button.
+    if let Some(list) = &w.win().dropdown {
+        super::super::dropdown::draw(s, w, list, look, fonts);
+    }
+    // The pane menu, at the pointer that opened it, or
+    // the git menu or its picker over its changes view.
+    super::super::gitmenu::menus_over_panes(s, w, look, fonts);
+    // The branch switcher, under the branch it was opened from.
+    if let Some(sw) = &w.win().switcher {
+        let anchor = switcher_anchor(s, f, rects, sw.pane);
+        super::super::changes::switcher(s, sw, look, fonts, anchor);
+        s.cursor = None;
+    }
+}
+
+/// Where the branch switcher of `pane` opens: under its branch's pill,
+/// else at its pane's top, else at the pane area's.
+fn switcher_anchor(s: &Scene, f: &Frame, rects: &[(PaneId, Rect)], pane: PaneId) -> Rect {
+    s.hits
+        .iter()
+        .find(|h| matches!(&h.target, Target::Branch(p) | Target::Changes(p, crate::model::changes::Hit::Branch) if *p == pane))
+        .map(|h| h.rect)
+        .or_else(|| rects.iter().find(|(p, _)| *p == pane).map(|(_, r)| Rect::new(r.x + 10.0, r.y, 0.0, 24.0)))
+        .unwrap_or(Rect::new(f.g.pane_area.x + 10.0, f.g.pane_area.y, 0.0, 24.0))
+}
+
+/// The dialogs over everything, each taking every click and key while
+/// it's open: Add a machine's card, the Share dialog, the SSH address
+/// card, the warning that a machine's relay stays on, and Jump anywhere.
+/// Nothing under them has the input method's place.
+fn dialogs(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
+    if w.connect_here() {
+        super::super::connect::draw(s, w, look, fonts);
+        s.cursor = None;
+    }
+    if let Some(share) = &w.win().share {
+        super::super::share::draw(s, w, share, look, fonts);
+        s.cursor = None;
+    }
+    if let Some(card) = &w.win().ssh_card {
+        super::super::sshcard::draw(s, w, card, look, fonts);
+        s.cursor = None;
+    }
+    if w.machine_settings.relay_warning.is_some() {
+        super::super::machines::relay_warning::draw(s, w, look, fonts);
+        s.cursor = None;
+    }
+    if let Some(jump) = &w.win().jump {
+        super::super::jump::draw(s, jump, look, fonts);
+        s.cursor = None;
+    }
+}
