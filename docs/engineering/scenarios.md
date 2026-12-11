@@ -692,6 +692,25 @@ Every scenario with app people (`crates/app-scenarios`): its `tests/catalog.rs` 
 **S-142 to S-149 notes.** Gate M5q's (locked 2026-12-11), to be written
 with T5q.4 to T5q.8.
 
+**S-146 notes.** Alice is studio's owner at her command line, Kai at
+kai-box's. She starts `api` and invites him with `yori invite`; he joins
+at his command line while no app of hers runs, so `api` is shared with no
+chat, as a session shared before owner apps opened chats. Kai's app opens
+`api`: its pane has the chat button (`sees_the_chat_button`), the chat
+stands `unopened` (`sees_the_chat_standing`), and his panel says "api has
+no chat yet: an owner of studio opens it, then lets you in." and "Waits
+for the chat to open…" (`sees_the_chat_banner`). Alice's app starts on
+studio and she opens nothing: `api`'s chat stands `inside` there with no
+panel shown. Her home is studio's own, so studio offers Kai the chat (his
+stands `offered_by_the_machine`); he accepts at his command line
+(`accepts_the_machines_offer`) and his becomes `inside`; what Kai says
+at his command line is unread in her app. With her app running she
+starts `web` and invites Sam (sam-box) with `yori invite`; he joins at
+his command line, her app's chat of `web` stands `inside` with no click,
+and Sam, following the chat there, is offered it by studio
+(`is_offered_the_chat_by_its_machine`), accepts, and reads what she says
+in it.
+
 **S-103 notes.** Alice's laptop and desktop are paired with studio, where her protocol
 client starts `api`. Solo: the laptop's app opens it and splits it; the
 desktop's, with no layout of its own for it, opens it side by side and

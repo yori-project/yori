@@ -76,6 +76,7 @@ impl Workspace {
         show: bool,
     ) -> Result<PaneId, String> {
         self.reachable(&machine)?;
+        self.room_for_a_terminal(&machine)?;
         self.room_for_a_tab()?;
         let place = self.provisional(machine.clone());
         let (tab, pane) = (STabId::fresh(), SPaneId::fresh());
@@ -126,6 +127,7 @@ impl Workspace {
         self.editable(&place)?;
         // Its new terminal starts on its machine, solo session or not.
         self.reachable(&place.machine)?;
+        self.room_for_a_terminal(&place.machine)?;
         self.room_for_a_tab()?;
         let tabs = self.shown_tabs(&place);
         let before =
@@ -170,6 +172,7 @@ impl Workspace {
         self.editable(&place)?;
         // Its new terminal starts on its machine, solo session or not.
         self.reachable(&place.machine)?;
+        self.room_for_a_terminal(&place.machine)?;
         if let Some(mut root) = self.layout.active().map(|t| t.root.clone()) {
             // A pane for the trial only: an id no pane has.
             root.split(focused, axis, PaneId(u64::MAX));

@@ -226,7 +226,7 @@ fn the_drop_is_offered_only_once_a_stuck_chat_has_waited_an_hour() {
     let hour = words::DROP_AFTER_MS;
     assert_eq!(words::drop_offer(WhyWaits::Unreadable, hour - 1), None);
     let offer = words::drop_offer(WhyWaits::Unreadable, 3 * hour).expect("an hour on");
-    assert!(offer.starts_with("It has waited 3 h."), "{offer}");
+    assert_eq!(offer, "It has waited 3 h. Dropping it starts a new chat at once; what each home kept stays.");
     assert!(words::drop_offer(WhyWaits::RelayKeys, hour).is_some());
     assert_eq!(words::drop_offer(WhyWaits::NewerBuild, 10 * hour), None, "not stuck");
     assert_eq!(words::how_long(80 * 60_000), "1 h 20 min");

@@ -2,6 +2,7 @@
 //! and the session's listing alone; its count, the same on every pane of the
 //! session; pressed while the panel is open; and what a click does.
 
+use super::super::super::super::machines::Source;
 use super::super::super::Workspace;
 use super::*;
 use yori_client::Role;
@@ -33,12 +34,12 @@ fn told(w: &mut T, pane: PaneId, standing: Standing) -> ChatKey {
 }
 
 #[test]
-fn a_non_owner_has_the_button_only_once_told_it_is_in_the_chat_waits_or_is_offered() {
+fn a_member_has_the_button_from_the_listing_in_every_standing() {
     let (mut w, pane) = connected_one();
     listed_as(&mut w, Role::Editor);
-    assert_eq!(button(&w, pane), None, "no chat opened: nothing told, nothing guessed");
+    assert_eq!(button(&w, pane), Some((0, false)), "listed with a role: before anything is told");
     let key = told(&mut w, pane, Standing::Unopened);
-    assert_eq!(button(&w, pane), None, "the session has no chat, and only an owner opens one");
+    assert_eq!(button(&w, pane), Some((3, false)), "no chat yet");
     for standing in [
         Standing::Waiting,
         Standing::Offered { by: KAI, the_machine: true },
@@ -54,12 +55,17 @@ fn a_non_owner_has_the_button_only_once_told_it_is_in_the_chat_waits_or_is_offer
 }
 
 #[test]
-fn an_owner_has_the_button_before_any_chat_opens() {
+fn a_viewer_and_an_owner_have_the_button_before_any_chat_opens_and_a_launch_cache_session_has_none() {
     let (mut w, pane) = connected_one();
     listed_as(&mut w, Role::Owner);
     assert_eq!(button(&w, pane), Some((0, false)), "grey, no pill");
     listed_as(&mut w, Role::Viewer);
-    assert_eq!(button(&w, pane), None, "a role the daemon lowered");
+    assert_eq!(button(&w, pane), Some((0, false)), "a role the daemon lowered is still a role");
+    let local = w.machines.local_id().clone();
+    for s in &mut w.machines.get_mut(&local).unwrap().sessions {
+        s.source = Source::LaunchCache;
+    }
+    assert_eq!(button(&w, pane), None, "kept by the launch cache: no role, and nothing told");
 }
 
 #[test]

@@ -57,7 +57,35 @@ impl Workspace {
         let Some(m) = self.machines.get_mut(machine) else { return };
         m.sessions = sessions.into_iter().map(SessionView::from).collect();
         m.listed = true;
-        let m = self.machines.get(machine).expect("just found");
+        self.panes_listed(machine);
+        // The chats the app watches by itself there.
+        self.chat_listed(machine);
+        self.remember_agents(machine);
+        // What this person has seen there, on any of their devices.
+        self.seen_listed(machine);
+        // Title-read agents that rang: forgotten once they report, end or go.
+        self.settle_bell_asks(Some(machine));
+        // Its agents' notifications, shown and withdrawn.
+        self.notify_listed(machine);
+        // Its agents' sounds where no pane hears them live.
+        self.sound_listed(machine);
+        self.working_listed(machine);
+        // Each session's tabs are its structure's, kept for launch.
+        self.cache_writes.insert(machine.clone());
+        // A solo session's are this device's own.
+        self.settle_homes(machine);
+        self.restore_if_ready();
+        self.rebuild();
+        self.send_ops();
+        self.read_waiting_viewers(machine);
+        // Its folders shown: its home is listed now it answers.
+        self.sync_tree(machine);
+    }
+
+    /// Each pane on `machine` takes its terminal's name, command, title,
+    /// folder and program as the listing says them.
+    fn panes_listed(&mut self, machine: &MachineId) {
+        let Some(m) = self.machines.get(machine) else { return };
         for pane in self.panes.values_mut().filter(|p| &p.machine == machine) {
             let Some(id) = &pane.terminal else { continue };
             let found = m.sessions.iter().find_map(|s| s.terminals.iter().find(|t| &t.id == id).map(|t| (s, t)));
@@ -73,42 +101,24 @@ impl Workspace {
                 }
             }
         }
-        self.remember_agents(machine);
-        // What this person has seen there, on any of their devices.
-        self.seen_listed(machine);
-        // Title-read agents that rang: forgotten once they report, end or go.
-        self.settle_bell_asks(Some(machine));
-        // Its agents' notifications, shown and withdrawn.
-        self.notify_listed(machine);
-        // Its agents' sounds where no pane hears them live.
-        self.sound_listed(machine);
-        // Since when each agent there has been working.
+    }
+
+    /// Since when each agent on `machine` has been working, as its titles
+    /// say: kept for those still working, forgotten for the rest.
+    fn working_listed(&mut self, machine: &MachineId) {
+        let Some(m) = self.machines.get(machine) else { return };
         let now = std::time::Instant::now();
-        if let Some(m) = self.machines.get(machine) {
-            let working: Vec<yori_client::TerminalId> = m
-                .sessions
-                .iter()
-                .flat_map(|s| &s.terminals)
-                .filter(|t| {
-                    t.state == TerminalState::Running && super::super::sidebar::title_working(t.title.as_deref())
-                })
-                .map(|t| t.id.clone())
-                .collect();
-            self.working_since.retain(|(mm, t), _| mm != machine || working.contains(t));
-            for t in working {
-                self.working_since.entry((machine.clone(), t)).or_insert(now);
-            }
+        let working: Vec<yori_client::TerminalId> = m
+            .sessions
+            .iter()
+            .flat_map(|s| &s.terminals)
+            .filter(|t| t.state == TerminalState::Running && super::super::sidebar::title_working(t.title.as_deref()))
+            .map(|t| t.id.clone())
+            .collect();
+        self.working_since.retain(|(mm, t), _| mm != machine || working.contains(t));
+        for t in working {
+            self.working_since.entry((machine.clone(), t)).or_insert(now);
         }
-        // Each session's tabs are its structure's, kept for launch.
-        self.cache_writes.insert(machine.clone());
-        // A solo session's are this device's own.
-        self.settle_homes(machine);
-        self.restore_if_ready();
-        self.rebuild();
-        self.send_ops();
-        self.read_waiting_viewers(machine);
-        // Its folders shown: its home is listed now it answers.
-        self.sync_tree(machine);
     }
 
     /// The sessions of `machine`, as last listed (as it was forgotten,
