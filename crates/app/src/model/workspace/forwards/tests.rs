@@ -173,6 +173,21 @@ fn the_forward_commands_ask_by_machine_and_port() {
 }
 
 #[test]
+fn forward_open_with_no_port_refuses_a_card_with_no_forwards_before_settings_open() {
+    let (mut w, _, _) = with_machines();
+    w.take_effects();
+    for (machine, why) in [
+        ("laptop", "this machine's ports need no forward: they are here already"),
+        ("kai-box", "kai-box only shares sessions: its card has no forwards"),
+    ] {
+        assert_eq!(w.run(Command::ForwardOpen, &[machine.into()]), Err(why.into()), "{machine}");
+        assert!(!w.settings_shown(), "{machine}: settings stay closed");
+        assert_eq!(w.machine_settings.typing, None, "{machine}");
+        assert_eq!(w.take_effects(), [], "{machine}: nothing asked");
+    }
+}
+
+#[test]
 fn the_forwards_told_are_listed_and_jump_anywhere_offers_them() {
     let (mut w, build, kai) = with_machines();
     w.on_forwards(ForwardsNotice::Told(Some(vec![forward(3000, 3001)])));

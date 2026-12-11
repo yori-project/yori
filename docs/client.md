@@ -4707,7 +4707,9 @@ running"); a socket nothing answers on is replaced.
   applied once it is); `worktrees.open [machine]` and
   `worktrees.clean-up [path]`; `forward.open <machine> [port]` (with a
   port, asks this device's daemon for the forward and opens no page; with
-  only the machine, its card's port field) and `forward.stop <machine>
+  only the machine, its card's port field, Settings → Machines opening
+  only for a card that takes one, never for this machine or one shared
+  with this home) and `forward.stop <machine>
   <port>`, a refusal said in the footer. A command that can't run
   says why and changes nothing.
 - `{"cmd": "shot", "path": "/abs/file.png", "pane": "p2"}`: the window, or

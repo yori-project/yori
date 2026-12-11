@@ -98,12 +98,13 @@ impl Workspace {
     }
 
     /// `forward.open <machine> <port>` asks for the forward; with no port,
-    /// the machine's card takes one.
+    /// the machine's card takes one, Settings opening only once it can.
     fn forward_open_command(&mut self, args: &[String]) -> Result<(), String> {
         let machine = self.machine_arg(args, "forward.open")?;
         let Some(port) = args.get(1) else {
+            self.forward_from_card(&machine)?;
             self.open_machine_settings();
-            return self.forward_from_card(&machine);
+            return Ok(());
         };
         self.ask_to_forward(machine, port_number(port)?, Asker::Command);
         Ok(())
