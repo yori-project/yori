@@ -71,3 +71,82 @@ fn an_offline_machines_row_draws_its_name_whole_at_the_default_and_least_sidebar
         }
     }
 }
+
+/// This machine, in a window 400 high, listing `api` with twenty
+/// terminals, kai watching the first: each terminal's row draws him.
+fn api_with_kai() -> Workspace {
+    use yori_client::{Member, MemberId, Role, Session, SessionId, Size, Terminal, TerminalId, TerminalState};
+    let mut w = Workspace::new(Keymap::defaults(Platform::Mac), None, "box".into(), Some("/home/me".into()));
+    w.on_this_machine(MachineId::of(&fingerprint(1)), "box".into());
+    w.on_connected();
+    w.win_mut().window = (1000.0, 400.0);
+    let kai = Member {
+        id: MemberId::for_tests(2),
+        name: "kai".into(),
+        fingerprint: Some(fingerprint(2)),
+        role: Role::Editor,
+        is_you: false,
+    };
+    let terminal = |n: usize| Terminal {
+        id: TerminalId::new(format!("t{n}")),
+        session: SessionId::new("api"),
+        name: format!("t{n}"),
+        folder: None,
+        command: "sh".into(),
+        title: None,
+        size: Size::new(80, 24),
+        state: TerminalState::Running,
+        driver: None,
+        watchers: if n == 0 { vec![kai.clone()] } else { Vec::new() },
+        keep: false,
+        program: None,
+        started_by: None,
+        agent: None,
+        parent: None,
+        conversation: None,
+    };
+    w.on_sessions(vec![Session {
+        id: SessionId::new("api"),
+        name: "api".into(),
+        terminals: (0..20).map(terminal).collect(),
+        structure: Default::default(),
+        role: Role::Owner,
+        shared: true,
+    }]);
+    w
+}
+
+/// Kai's avatar on terminal `n`'s row.
+fn kai_on(n: usize) -> crate::model::person_card::Place {
+    use crate::model::person_card::{Place, SidebarRow};
+    let row = SidebarRow { terminal: Some(yori_client::TerminalId::new(format!("t{n}"))), pin: None };
+    Place::Session {
+        machine: MachineId::of(&fingerprint(1)),
+        session: yori_client::SessionId::new("api"),
+        row,
+        key: fingerprint(2),
+    }
+}
+
+#[test]
+fn a_card_from_a_terminals_row_is_drawn_there_and_goes_once_that_row_scrolls_away() {
+    let mut w = api_with_kai();
+    // Where kai's avatar on terminal `n`'s row shows: a hit clipped to
+    // nothing shows nowhere.
+    let hit_of =
+        |s: &Scene, n| s.hits.iter().find(|h| h.target == Target::Person(kai_on(n)) && h.rect.h > 0.0).map(|h| h.rect);
+    let s = drawn(&mut w, None);
+    let (first, second) = (hit_of(&s, 0).expect("kai on t0's row"), hit_of(&s, 1).expect("kai on t1's row"));
+    assert!(second.y > first.y);
+    w.open_person(kai_on(1));
+    let s = drawn(&mut w, None);
+    assert!(!s.person_card_lost);
+    let card = s.hits.iter().find(|h| h.target == Target::PersonCard(crate::model::person_card::Hit::Card)).unwrap();
+    assert_eq!(card.rect.y, second.bottom() + 6.0, "under t1's avatar, not t0's");
+    // t1's avatar scrolled out of view (its row's foot still in it) while
+    // t3's still draws kai: gone.
+    w.win_mut().sidebar_scroll = 3.0 * 30.0;
+    let s = drawn(&mut w, None);
+    assert!(hit_of(&s, 1).is_none() && hit_of(&s, 3).is_some(), "t1 out of view, t3 in");
+    assert!(s.person_card_lost, "the card goes with the row it was opened from");
+}

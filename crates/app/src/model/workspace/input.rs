@@ -101,6 +101,14 @@ impl Workspace {
         pane.screen.select_all().map(|_| ()).map_err(|e| format!("selecting: {e}"))
     }
 
+    /// Whether an overlay over the window is open that takes no typed
+    /// text and keeps it from everything under it: the Share dialog, a
+    /// person card or "+N"'s list, and the pane menu.
+    pub fn typing_held_off(&self) -> bool {
+        let win = self.win();
+        win.share.is_some() || win.person_card.is_some() || win.pane_menu.is_some()
+    }
+
     /// Whether the focused pane is a terminal's (not a viewer's or a
     /// changes view's).
     pub fn terminal_focused(&self) -> bool {

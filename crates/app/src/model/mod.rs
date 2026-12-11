@@ -42,6 +42,7 @@ pub mod pane_find;
 mod pane_hears_control;
 pub mod panebar;
 pub mod persist;
+pub mod person_card;
 pub mod predict;
 pub mod presence;
 pub mod render;

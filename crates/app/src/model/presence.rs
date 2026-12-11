@@ -125,6 +125,13 @@ impl Avatar {
     }
 }
 
+/// What a "+N"'s tooltip says of the people `past` the avatars drawn:
+/// "and mia, you".
+pub fn and_more(past: &[Avatar]) -> String {
+    let names: Vec<&str> = past.iter().map(|a| if a.you { "you" } else { a.name.as_str() }).collect();
+    format!("and {}", names.join(", "))
+}
+
 /// Who is in `session` on `machine`, by key, with the name its first
 /// connection there has: everyone watching or driving any of its
 /// terminals, as its listing says, in the order they joined.

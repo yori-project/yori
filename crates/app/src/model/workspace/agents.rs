@@ -213,6 +213,7 @@ impl Workspace {
         if self.installs.of(&machine).is_none() && !self.installs.looking(&machine) {
             self.catalog_reached(&machine);
         }
+        self.win_mut().person_card = None;
         self.win_mut().new_tab_menu = Some(NewTabMenu { machine, selected: 0 });
         Ok(())
     }

@@ -5,6 +5,7 @@
 use super::drag::Drag;
 use super::scene::Target;
 use super::{App, dragout, files, form, scene, sidebar, update_pill};
+use crate::model::person_card::Place;
 use serde_json::{Value, json};
 
 impl App {
@@ -272,6 +273,7 @@ impl App {
                 _ => {}
             }
         }
+        person_rects(&self.ui().scene, s);
         s["buttons"] = self
             .ui()
             .scene
@@ -280,5 +282,31 @@ impl App {
             .filter(|h| !h.label.is_empty())
             .map(|h| json!({"label": h.label, "rect": rect(&h.rect)}))
             .collect();
+    }
+}
+
+/// Where each pane bar's avatars and "+N" are drawn
+/// (`panes[].bar.members[].rect`, `panes[].bar.more_rect`): what opens a
+/// person card from there.
+fn person_rects(scene: &scene::Scene, s: &mut Value) {
+    let rect = |r: &crate::model::layout::Rect| json!({"x": r.x, "y": r.y, "width": r.w, "height": r.h});
+    for hit in &scene.hits {
+        let Target::Person(place) = &hit.target else { continue };
+        let Some(pane) = place.pane_bar() else { continue };
+        let Some(bar) =
+            s["panes"].as_array_mut().and_then(|p| p.iter_mut().find(|p| p["id"] == json!(pane.to_string())))
+        else {
+            continue;
+        };
+        match place {
+            Place::PaneBar { key, .. } => {
+                let fingerprint = json!(key.to_string().replace(' ', ""));
+                let members = bar["bar"]["members"].as_array_mut().into_iter().flatten();
+                for m in members.filter(|m| m["fingerprint"] == fingerprint) {
+                    m["rect"] = rect(&hit.rect);
+                }
+            }
+            _ => bar["bar"]["more_rect"] = rect(&hit.rect),
+        }
     }
 }

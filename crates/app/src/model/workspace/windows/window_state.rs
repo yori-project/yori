@@ -70,6 +70,8 @@ pub struct WindowState {
     pub share: Option<super::super::super::share::Share>,
     /// The SSH address card, while it's open.
     pub ssh_card: Option<SshCard>,
+    /// A person card, or "+N"'s list, while it's open.
+    pub person_card: Option<super::super::super::person_card::Open>,
     /// The last thing that went wrong, for the person to read.
     pub message: Option<String>,
     /// The machine `message` is about, when it says one isn't answering
@@ -111,6 +113,7 @@ impl WindowState {
             prompt: None,
             share: None,
             ssh_card: None,
+            person_card: None,
             message: None,
             message_about: None,
             message_short: None,
@@ -148,6 +151,7 @@ impl WindowState {
             prompt: None,
             share: None,
             ssh_card: None,
+            person_card: None,
             message: None,
             message_about: None,
             message_short: None,

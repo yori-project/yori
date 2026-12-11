@@ -33,6 +33,7 @@ impl Workspace {
         if !self.changes.contains_key(&from) && self.git.status(&machine, &folder).is_none() {
             return Err("this folder isn't in a repository".into());
         }
+        self.win_mut().person_card = None;
         self.win_mut().switcher = Some(Switcher::new(machine.clone(), folder.clone(), from));
         self.push_jobs(None, &machine, [GitJob::Branches { folder }]);
         Ok(())

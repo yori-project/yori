@@ -1258,7 +1258,8 @@ what its controls do, `bridge::share` asks the session's machine, and
   has access changed (the client
   crate's `access_changes`, from `AccessChanged`, heard for the open
   dialog's machine, `ShareEffect::Hear`, again each time its machine is
-  reached), by this home or
+  reached; read once per machine with any person card on it, "The person
+  card" below), by this home or
   another owner, of invites or of members connected or not, within a
   moment and with nothing else happening; one read at a time, the next
   after it. Nothing is polled, and neither the window's focus nor the
@@ -1273,7 +1274,11 @@ what its controls do, `bridge::share` asks the session's machine, and
   an unused invite away at once. A member lowered to Viewer while driving
   stops at once, and their pane says "laptop made you a viewer: you watch
   api/1" (the owner named only if their device is in the session, else
-  "an owner made you a viewer").
+  "an owner made you a viewer"). Each row's ask is numbered, and its
+  answer reaches the dialog of the window it was asked from, in front or
+  not, while that dialog waits on it: one closed meanwhile and opened
+  again, on this session or another, takes none. A person card offers the
+  same role choice and Remove for a member (Presence, "The person card").
 - **The footer line**: "Only one person drives at a time. Everyone else
   watches until control is handed over. Who drove, and when, is kept in
   the session's history.", the board's, "session's history" a link in the
@@ -1598,8 +1603,9 @@ draw them.
   people of the session would show the same letter. Its tooltip says the
   name, the role and the fingerprint's ends, `kai · editor · 4f2c…a91e`
   (`laptop (you) · owner · …` for you); the role shows only there and in
-  the Share dialog, never in how an avatar looks. Clicking one
-  focuses its pane, as the bar does; there is no menu.
+  the Share dialog and the person card, never in how an avatar looks.
+  Clicking one opens that person's card (below; on a pane bar it also
+  focuses its pane, as the bar does); "+N" opens a short list of the rest.
 - **Looking at**. This window's person looks at the terminal
   of the focused pane of the tab shown, while the window isn't minimised
   or hidden (whether it has the system's focus doesn't count); nowhere
@@ -1647,7 +1653,78 @@ draw them.
 `role`, `fingerprint`, `tooltip`, `drawn`), `panes[].bar.more`,
 `driver_colour` and `ring` (`{colour, alpha, driver}` or null);
 `sidebar.sessions[].members[]` the same with `more`;
-`sidebar.shared[].owner`.
+`sidebar.shared[].owner`. Each pane bar's drawn avatars have a `rect`,
+and its "+N" `more_rect`, where they are drawn.
+
+### The person card (built)
+
+A click on a person's avatar opens their card, over the window at the
+avatar: on a pane bar, a sidebar session or terminal row, the "Shared
+with you" owner, the driver's ask card, the chat's sender groups and its
+people view, and the session history tab's entries. The chat's people
+strip stays the button to the people view; the footer's own avatar and
+the Share dialog's rows open nothing new. "+N" (a pane bar's, a sidebar
+row's) opens a short list of the people past the three drawn, each name
+opening that person's card in the list's place.
+
+- **What it says**: the avatar (28 px, in the colour and initials the
+  avatar clicked has), the name ("you" for you; the machine's name for
+  its owners drawn as one person), one line, then `key 4f2c…a91e`. The
+  line: a member `editor · here · watching`; one of the owners' keys
+  drawn as itself (a paired device "laptop", or a connection on the
+  machine's own socket) `studio · owner · here · driving api/1`; the
+  owners drawn as one person `owner · here · watching`; an Owner's view
+  of someone with no role in the session now `no access to api now`; a
+  member's view of someone nothing gives a role (a past chat sender) `no
+  role in api now`. *Here* is the Share dialog's ("here · driving api/1",
+  "here · watching", "not here"); opened from a pane bar of someone
+  looking at that pane's terminal it adds "· looking at it".
+- **Where the role comes from** (the daemon's, never guessed): the
+  machine's own key and the owners drawn as one are owners; for an Owner
+  of the machine, once who has access is read, its trusted devices are
+  owners and a member's grant in the session is their role; otherwise the
+  session's listing, then the chat's roles.
+- **Buttons, for an Owner looking at a member** with a grant in the
+  session: the role choice "Can drive" / "Watch only" ("Changing…" while
+  it waits) and "Remove from api…", asked first with the daemon's preview
+  ("Remove kai from api? They are disconnected from it now: watching
+  api/1.", "Remove kai from api" and "Keep"), as the Share dialog's. A
+  removal done closes the card and the window's footer says "kai was
+  removed from api"; a refusal is said in the card. While the machine
+  can't be asked, the buttons are dimmed and say "studio isn't answering"
+  or "studio can't be reached now"; a Remove being asked waits too, and
+  removes nothing until it can be asked again. Each ask is numbered, and
+  its answer acts only on the card of the window that asked, still
+  waiting for it.
+- **One per window, kept current**: drawn below the avatar it was opened
+  from (moved in where the window has no room), wherever that is drawn
+  now, and closed once it isn't (its pane closed or its tab not shown,
+  the chat panel closed, the rail, the row, entry or group gone or
+  scrolled out of view, "+N" with nobody past three). It is that copy of
+  the avatar: the same person drawn on another row, history entry or
+  chat group doesn't keep it open. It follows the session's listing and, for an Owner, every
+  change of who has access its machine tells, within a second. Opening it
+  closes Jump anywhere, the menus, the SSH card, the switcher and a
+  drop-down; any of them, the Share dialog or Add a machine opening
+  closes it. A click outside it only closes it. While it is open nothing
+  reaches a program: Escape closes it (first backing out of a Remove
+  being asked), an app key closes it and runs, any other key, and an
+  input method's text, is dropped.
+  It lives in memory only.
+- **Who has access is read once per machine** for every Share dialog and
+  card that wants it (`Workspace::access_reads`): made and dropped by the
+  workspace's turn, heard as its machine says it changed (one hearing per
+  machine), one numbered read at a time (only the awaited one's answer is
+  taken), at most one a second, none while the machine can't be asked
+  and one once it can again.
+  Members never read it (the daemon refuses them).
+
+`state`'s `person_card`: null while nothing is open; `{"list": {"people":
+[{name, fingerprint, colour, initials, you}]}}`; or `{"card": {machine,
+machine_name, session, session_name, fingerprint, you, owners, name,
+initials, colour, line, key, controls, said}}`, where `controls` is null
+or `{role, changing, asking, removing, dimmed}` (`asking` the question's
+words while asked).
 
 ## Files and git [5, 13]
 
@@ -3689,7 +3766,8 @@ that pane the focus. A Control-click on macOS is a right click.
 - **Closing it**: a pick, Escape, a click anywhere outside it (which does
   nothing else), or the window losing the focus. The arrow keys move over
   the rows that aren't dimmed and Enter picks; an app key closes it and
-  runs.
+  runs. While it is open no other key, and no input method's text,
+  reaches the pane.
 - `state`: `echo` (`available`, `speaking`, `text`, `pane`, null for a
   voice's preview, `echoes`: the echoes asked for since the app opened,
   a harness build speaking none, and `voices`: the identifiers the

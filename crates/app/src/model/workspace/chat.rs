@@ -12,6 +12,7 @@ mod button;
 mod heard;
 mod reading;
 mod shown;
+pub(super) use shown::face_of;
 #[cfg(test)]
 mod tests;
 

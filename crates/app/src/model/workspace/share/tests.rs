@@ -1,11 +1,14 @@
 //! "They join from" in the Share dialog: the place
 //! chosen, a code for anywhere asked for and shown, and a code taken away
-//! when the other place is chosen.
+//! when the other place is chosen. [`people`]: the dialog's members.
+
+mod people;
 
 use super::super::super::share::join_from::tests::ADDRESS;
 use super::super::super::share::{Copied, ShareEffect, ShareNotice};
 use super::super::tests::{T, shares, sharing_far};
 use crate::model::commands::Command;
+use crate::model::layout::WindowId;
 use crate::model::machines::{MachineId, tests_support};
 use yori_client::{InviteEvent, JoinFrom, Role, SessionId};
 
@@ -48,7 +51,7 @@ fn made(ask: u64, anywhere: Option<&str>) -> ShareNotice {
         anywhere: anywhere.map(str::to_string),
     };
     let result = Ok((invite, "otter-lamp-49-river".into()));
-    ShareNotice::Invited { ask, machine: MachineId::of(&tests_support::fingerprint(3)), result }
+    ShareNotice::Invited { ask, by: WindowId::FIRST, machine: MachineId::of(&tests_support::fingerprint(3)), result }
 }
 
 #[test]
@@ -135,7 +138,7 @@ fn a_machine_that_uses_no_relay_refuses_a_code_for_anywhere_in_its_words() {
     let (ask, _) = make(&mut w);
     let machine = MachineId::of(&tests_support::fingerprint(3));
     let why = "build uses no relay (network.relay is \"off\" there)".to_string();
-    w.on_share(ShareNotice::Invited { ask, machine, result: Err(why.clone()) });
+    w.on_share(ShareNotice::Invited { ask, by: WindowId::FIRST, machine, result: Err(why.clone()) });
     let d = w.win().share.as_ref().unwrap();
     assert_eq!((d.making, d.code, d.said.as_deref()), (None, None, Some(why.as_str())));
     assert_eq!(d.from, JoinFrom::Anywhere, "the choice stands");
@@ -175,4 +178,35 @@ fn a_notice_of_joins_is_shown_made_safe_and_never_hides_how_one_ended() {
     assert!(notice.starts_with("a join ended ") && !notice.contains('\u{202e}'), "{notice:?}");
     happened(&mut w, InviteEvent::Ended(yori_client::InviteEnd::Failed));
     assert_eq!(w.share_notice(w.win().share.as_ref().unwrap()), None, "it goes with the invitation");
+}
+
+#[test]
+fn a_code_lands_in_the_dialog_that_asked_and_one_not_wanted_is_revoked_for_that_window() {
+    let (mut w, _) = dialog();
+    let first = w.layout.current();
+    let (ask, _) = make(&mut w);
+    // Another window in front when the code comes: it goes to the first's
+    // dialog, which keeps the window on its invitation.
+    let second = w.new_window().unwrap();
+    w.enter(second);
+    w.on_share(made(ask, None));
+    assert!(w.win().share.is_none());
+    assert_eq!(w.windows[&first].share.as_ref().unwrap().code, Some(ask));
+    assert_eq!(w.invitations[&ask].window, first);
+    // A code made after its dialog closed is revoked for the window that
+    // asked, wherever the person is now.
+    w.enter(first);
+    w.share_take_code_away();
+    let (ask, _) = make(&mut w);
+    w.share_close();
+    w.enter(second);
+    w.on_share(made(ask, None));
+    let revoked: Vec<_> = shares(w.take_effects())
+        .into_iter()
+        .filter_map(|e| match e {
+            ShareEffect::Revoke { by, .. } => Some(by),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(revoked, vec![first]);
 }

@@ -35,9 +35,9 @@ fn the_words_people_compare_and_read() {
 fn people_with_access_are_you_then_owners_then_members_of_this_session_then_its_invites() {
     let machine = MachineId::new(fp(1).to_string().replace(' ', ""));
     let session = SessionId::new("#0000000000000007");
-    let mut share = Share::new(machine.clone(), "studio".into(), session.clone(), "api".into());
+    let share = Share::new(machine.clone(), "studio".into(), session.clone(), "api".into());
     let given = |s: &str, role| GivenSession { session: SessionId::new(s), name: None, role };
-    share.access = Some(Access {
+    let access = Access {
         trusted: Trusted {
             devices: vec![],
             members: vec![
@@ -56,8 +56,8 @@ fn people_with_access_are_you_then_owners_then_members_of_this_session_then_its_
             ],
         },
         invites: vec![],
-    });
-    let rows = people(&share, Some(fp(9)), false, None, SystemTime::UNIX_EPOCH);
+    };
+    let rows = people(&share, Some(&access), &MachineId::of(&fp(9)), None, SystemTime::UNIX_EPOCH);
     let names: Vec<(&str, Kind)> = rows.iter().map(|r| (r.name.as_str(), r.kind)).collect();
     assert_eq!(names, [("You", Kind::You), ("kai", Kind::Member)], "mia has no role in api");
     assert_eq!(rows[0].sub, "owner · studio");

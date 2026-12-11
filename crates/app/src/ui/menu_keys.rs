@@ -134,6 +134,29 @@ impl App {
         }
     }
 
+    /// A key while a person card or "+N"'s list is open: it never reaches
+    /// a program. Escape backs out of a Remove being asked, else closes
+    /// it; an app key closes it and runs.
+    pub(super) fn person_card_key(&mut self, press: &KeyPress) {
+        if press.action == KeyAction::Release {
+            self.app_keys.remove(&press.code);
+            return;
+        }
+        self.app_keys.insert(press.code);
+        self.redraw();
+        if let Some(chord) = press.chord(self.platform)
+            && let Some(command) = self.workspace.keymap.app_command(&chord)
+        {
+            self.workspace.close_person_card();
+            let args = self.workspace.keymap.args(&chord);
+            let _ = self.run_command(command, &args);
+            return;
+        }
+        if press.chord_key() == Some("escape") {
+            self.workspace.person_card_escape();
+        }
+    }
+
     /// Pick the pane menu's row `index` (the selected one, for `None`):
     /// the menu closes and its command runs on the pane that was clicked,
     /// which has the focus. A dimmed row does nothing.

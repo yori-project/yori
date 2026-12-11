@@ -169,12 +169,12 @@ pub enum Target {
     /// A pane's "Move pane to a tab of its own" button, in the zoom
     /// button's place in a solo session's split.
     ToTab(PaneId),
-    /// A person's avatar in a pane's bar, by its place there: its tooltip says
-    /// who. Clicking it focuses its pane, as anywhere on the bar; there is no
-    /// menu.
-    Avatar(PaneId, usize),
-    /// A pane bar's "+N": its tooltip names the rest.
-    AvatarMore(PaneId),
+    /// A person's avatar, or a "+N", where it is drawn: its tooltip says
+    /// who; a click opens their person card, or the list of the rest
+    /// (a pane bar's also focuses its pane).
+    Person(crate::model::person_card::Place),
+    /// Something on the open person card or "+N"'s list.
+    PersonCard(crate::model::person_card::Hit),
     /// The link in a pane bar's words of who drives: "ask",
     /// "take", "cancel" or "hand back", doing what ⌘J does there.
     DriveLink(PaneId),

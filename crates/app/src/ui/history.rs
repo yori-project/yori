@@ -16,6 +16,7 @@ use super::text::{Face, Fonts};
 use crate::model::history::{Line, Row, View, capitalised};
 use crate::model::history_kind::kind;
 use crate::model::layout::{PaneId, Rect};
+use crate::model::person_card::Place;
 use crate::model::theme::Rgba;
 use crate::model::workspace::{Workspace, history_colour};
 use std::collections::BTreeMap;
@@ -304,11 +305,13 @@ fn entry(s: &mut Scene, look: &Look, fonts: &mut Fonts, of: EntryOf, at: &EntryA
         let hit = Hit::Resume { number: l.entry.number, dimmed: !r.can_run() };
         resume::button(s, look, fonts, (r, hit), Rect::new(tag_left - 8.0, tag.y, 0.0, KIND), (at.id, at.list));
     }
-    let who: Vec<&str> = l.people.iter().map(|p| p.name.as_str()).collect();
-    if !who.is_empty() {
-        let r = Rect::new(ax, ay, AVATAR + STEP * (l.people.len() as f32 - 1.0), AVATAR);
-        if let Some(r) = clip(r, at.list) {
-            s.hit_area(r, Target::History(at.id, Hit::List), who.join(", "));
+    // Each avatar opens its person's card; the one on top wins where they
+    // overlap, so they go in drawing order.
+    for (i, p) in l.people.iter().enumerate().rev() {
+        let r = Rect::new(ax + i as f32 * STEP, ay, AVATAR, AVATAR);
+        if let (Some(r), Some(key)) = (clip(r, at.list), p.key) {
+            let of = Place::History { pane: at.id, entry: l.entry.number, key };
+            s.hit_area(r, Target::Person(of), p.name.clone());
         }
     }
 }

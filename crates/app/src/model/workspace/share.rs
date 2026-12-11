@@ -5,6 +5,7 @@
 //! this home is an Owner of the session's machine, as the workspace knows
 //! it from that machine's grant, which the daemon checks anyway.
 
+mod access;
 mod invite;
 mod join_from;
 mod people;
@@ -12,8 +13,9 @@ mod questions;
 #[cfg(test)]
 mod tests;
 
-use super::super::machines::{Kind, MachineId, Reach};
-use super::super::share::{self, Changed, Invitation, Removing, Share, ShareEffect, ShareNotice, Works};
+use super::super::layout::WindowId;
+use super::super::machines::{Kind, MachineId, Unreachable};
+use super::super::share::{self, Asker, Changed, Invitation, Removing, Share, ShareEffect, ShareNotice, Works};
 use super::{Effect, Workspace};
 use std::time::{Instant, SystemTime};
 use yori_client::SessionId;
@@ -72,10 +74,10 @@ impl Workspace {
         self.win_mut().new_tab_menu = None;
         self.win_mut().ssh_card = None;
         self.win_mut().switcher = None;
+        self.win_mut().person_card = None;
         self.win_mut().share = Some(share);
-        // Told when who has access changes there, where it says so.
-        self.effects.push(Effect::Share(ShareEffect::Hear { machine: machine.clone() }));
-        self.share_read_now();
+        // Who has access there is read, and heard as it changes, from the
+        // next turn ([`Workspace::access_turn`]).
         Ok(())
     }
 
@@ -101,62 +103,43 @@ impl Workspace {
         }
     }
 
-    /// `machine` was reached, by a client new since the dialog last heard
-    /// it: an open dialog for one of its sessions hears who has access
-    /// changing there from now, and reads it once (opened while it wasn't
-    /// reached, neither could happen then).
-    pub(super) fn share_reached(&mut self, machine: &MachineId) {
-        if !self.win().share.as_ref().is_some_and(|s| &s.machine == machine) {
-            return;
-        }
-        self.effects.push(Effect::Share(ShareEffect::Hear { machine: machine.clone() }));
-        self.share_read_now();
-    }
-
     /// Whether the dialog's machine can be asked now: why not, if it can't.
     pub fn share_unreachable(&self) -> Option<String> {
         let share = self.win().share.as_ref()?;
         let m = self.machines.get(&share.machine)?;
-        match &m.reach {
-            Reach::Local | Reach::Online { .. } => None,
-            Reach::NotAnswering => Some(format!("{} isn't answering: sharing waits until it does", m.name)),
-            _ => Some(format!("{} can't be reached now: sharing waits until it can", m.name)),
-        }
+        let why = Unreachable::of(&m.reach)?;
+        Some(format!("{}: sharing waits {}", why.words(&m.name), why.until()))
     }
 
-    /// Read who has access now, if the machine can be asked.
+    /// Read who has access to the dialog's machine now, if it can be asked.
     fn share_read_now(&mut self) {
-        if self.share_unreachable().is_some() {
-            return;
+        if let Some(machine) = self.win().share.as_ref().map(|s| s.machine.clone()) {
+            self.access_read_now(&machine);
         }
-        let Some(share) = self.win_mut().share.as_mut() else { return };
-        // One read at a time: a newer one waits for it, so an older answer
-        // never lands after a newer one.
-        if share.reading {
-            share.read_again = true;
-            return;
-        }
-        share.reading = true;
-        share.read_again = false;
-        share.read_at = Some(Instant::now());
-        let machine = share.machine.clone();
-        self.effects.push(Effect::Share(ShareEffect::Read { machine }));
     }
 
-    /// Read who has access again: now, or once [`share::READ_EVERY`] has
-    /// passed since the last read (at most once a second).
+    /// Read who has access to the dialog's machine again: now, or once
+    /// [`share::READ_EVERY`] has passed since the last read.
     fn share_read_soon(&mut self) {
-        let Some(share) = self.win_mut().share.as_mut() else { return };
-        if share.read_due(Instant::now()) {
-            self.share_read_now();
-        } else {
-            share.read_again = true;
+        if let Some(machine) = self.win().share.as_ref().map(|s| s.machine.clone()) {
+            self.access_read_soon(&machine);
         }
     }
 
-    /// A read held back for its second, if it's due: when the next is (for
-    /// the window's timer), else nothing to wake for.
+    /// A join waiting asked about once nothing is open, person cards whose
+    /// buttons went back to showing, and who has access read for every
+    /// dialog and card that wants it: when the next thing is due (for the
+    /// window's timer), else nothing to wake for.
     pub fn share_turn(&mut self, now: Instant) -> Option<Instant> {
+        self.person_card_turn();
+        let access = self.access_turn(now);
+        let question = self.question_turn(now);
+        [access, question].into_iter().flatten().min()
+    }
+
+    /// A join waiting asked about once nothing is open, and when its
+    /// buttons take a click.
+    fn question_turn(&mut self, now: Instant) -> Option<Instant> {
         // A join waiting while something else was open is asked about once
         // nothing is: never over what the person is doing.
         if self.win().share.is_none()
@@ -169,21 +152,12 @@ impl Workspace {
         let share = self.win().share.as_ref()?;
         // Its buttons take a click a moment after it shows: a frame then.
         let answerable = share.question.as_ref().and_then(|q| q.shown_at).map(|at| at + share::ANSWER_AFTER);
-        let answerable = answerable.filter(|at| *at > now);
-        let read = match (share.read_again, share.read_due(now)) {
-            (false, _) => None,
-            (true, true) => {
-                self.share_read_now();
-                None
-            }
-            (true, false) => share.read_at.map(|at| at + share::READ_EVERY),
-        };
-        [answerable, read].into_iter().flatten().min()
+        answerable.filter(|at| *at > now)
     }
 
     /// Whether the person is busy with something over the window (Jump
-    /// anywhere, a card, a question, a menu, a field being typed in): a
-    /// join waits rather than open its dialog over it.
+    /// anywhere, a card, a person card, a question, a menu, a field being
+    /// typed in): a join waits rather than open its dialog over it.
     fn overlay_busy(&self) -> bool {
         self.win().jump.is_some()
             || self.win().ssh_card.is_some()
@@ -191,6 +165,7 @@ impl Workspace {
             || self.win().prompt.is_some()
             || self.win().new_tab_menu.is_some()
             || self.win().switcher.is_some()
+            || self.win().person_card.is_some()
             || self.machine_settings.typing.is_some()
     }
 
@@ -220,62 +195,86 @@ impl Workspace {
         self.win_mut().share = None;
     }
 
-    /// What came back for the dialog.
+    /// What came back for the dialog or a person card.
     pub fn on_share(&mut self, notice: ShareNotice) {
         match notice {
-            ShareNotice::Invited { ask, machine, result } => self.on_invited(ask, machine, result),
+            ShareNotice::Invited { ask, by, machine, result } => self.on_invited((ask, by), machine, result),
             ShareNotice::Invitation { ask, event } => self.on_invitation(ask, event),
             ShareNotice::Relay { machine, address } => self.on_share_relay(&machine, address),
             // Who has access changed there: read again.
-            ShareNotice::AccessChanged { machine } => {
-                if self.win().share.as_ref().is_some_and(|s| s.machine == machine) {
-                    self.share_read_soon();
-                }
+            ShareNotice::AccessChanged { machine } => self.access_read_soon(&machine),
+            ShareNotice::Read { machine, read, result } => self.on_access_read(&machine, read, result),
+            ShareNotice::Revoked { machine, by, result } => self.on_revoked(by, &machine, result),
+            ShareNotice::Changed { machine, what, by: Asker::Dialog { window, ask }, result } => {
+                self.on_dialog_changed((window, ask), &machine, what, result)
             }
-            ShareNotice::Read { machine, result } => {
-                let Some(share) = self.win_mut().share.as_mut().filter(|s| s.machine == machine) else { return };
-                share.reading = false;
-                match result {
-                    Ok(access) => share.access = Some(access),
-                    Err(why) => share.said = Some(why),
-                }
-                if share.read_again {
-                    self.share_read_soon();
-                }
+            ShareNotice::Previewed { by: Asker::Dialog { window, ask }, result, .. } => {
+                self.on_dialog_previewed((window, ask), result)
             }
-            ShareNotice::Changed { machine, what, result } => {
-                let Some(share) = self.win_mut().share.as_mut().filter(|s| s.machine == machine) else {
-                    if let Err(why) = result {
-                        self.say(why);
-                    }
-                    return;
-                };
-                let who = match &what {
-                    Changed::Role { who } | Changed::Removed { who, .. } => Some(*who),
-                    Changed::Revoked { .. } => None,
-                };
-                share.busy.retain(|b| Some(*b) != who);
-                match (result, what) {
-                    (Ok(()), Changed::Removed { name, .. }) => {
-                        share.said = Some(format!("{name} was removed from {}", share.session_name))
-                    }
-                    (Ok(()), _) => {}
-                    (Err(why), _) => share.said = Some(why),
-                }
-                self.share_read_now();
+            ShareNotice::Changed { machine, what, by: Asker::Card { window, ask }, result } => {
+                self.on_card_changed(window, ask, &machine, what, result)
             }
-            ShareNotice::Previewed { machine, who, result } => {
-                let Some(share) = self.win_mut().share.as_mut().filter(|s| s.machine == machine) else { return };
-                share.busy.retain(|b| *b != who);
-                match result {
-                    Ok(preview) => {
-                        share.removing = Some(Removing { who: who.to_string(), preview });
-                        share.said = None;
-                    }
-                    Err(why) => share.said = Some(why),
-                }
+            ShareNotice::Previewed { by: Asker::Card { window, ask }, result, .. } => {
+                self.on_card_previewed(window, ask, result)
             }
         }
+    }
+
+    /// An invite the dialog of `window` took away was, or why not: said in
+    /// it while it is open on that machine, else in the footer.
+    fn on_revoked(&mut self, window: WindowId, machine: &MachineId, result: Result<(), String>) {
+        let dialog = self.dialog_of(window).filter(|s| &s.machine == machine);
+        match (dialog, result) {
+            (_, Ok(())) => {}
+            (Some(share), Err(why)) => share.said = Some(why),
+            (None, Err(why)) => self.say_in(window, why),
+        }
+        self.access_read_now(machine);
+    }
+
+    /// A change the dialog of `window` asked for (`ask`) was made, or
+    /// refused: said in it while it waits on that ask, else in the footer.
+    fn on_dialog_changed(
+        &mut self,
+        (window, ask): (WindowId, u64),
+        machine: &MachineId,
+        what: Changed,
+        result: Result<(), String>,
+    ) {
+        let Some(share) = self.dialog_of(window).filter(|s| s.waits_on(ask)) else {
+            if let Err(why) = result {
+                self.say_in(window, why);
+            }
+            return;
+        };
+        share.busy.retain(|(_, a)| *a != ask);
+        match (result, what) {
+            (Ok(()), Changed::Removed { name, .. }) => {
+                share.said = Some(format!("{name} was removed from {}", share.session_name))
+            }
+            (Ok(()), _) => {}
+            (Err(why), _) => share.said = Some(why),
+        }
+        self.access_read_now(machine);
+    }
+
+    /// What removing someone would end, as the dialog of `window` asked
+    /// (`ask`): nothing once it no longer waits on that ask.
+    fn on_dialog_previewed(&mut self, (window, ask): (WindowId, u64), result: Result<yori_client::Untrusting, String>) {
+        let Some(share) = self.dialog_of(window).filter(|s| s.waits_on(ask)) else { return };
+        share.busy.retain(|(_, a)| *a != ask);
+        match result {
+            Ok(preview) => {
+                share.removing = Some(Removing { who: preview.fingerprint.to_string(), preview });
+                share.said = None;
+            }
+            Err(why) => share.said = Some(why),
+        }
+    }
+
+    /// The Share dialog of `window`, open or not, in front or not.
+    pub(super) fn dialog_of(&mut self, window: WindowId) -> Option<&mut Share> {
+        self.windows.get_mut(&window)?.share.as_mut()
     }
 
     /// The dialog's code and its line, while one is shown.

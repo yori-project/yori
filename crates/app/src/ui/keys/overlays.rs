@@ -1,6 +1,7 @@
 //! Keys an overlay open over the window takes: a question, Jump anywhere,
-//! the menus, the Share dialog, the relay warning, the SSH address card
-//! and Add a machine's card. None reaches a program while one is open.
+//! the menus, a person card, the Share dialog, the relay warning, the SSH
+//! address card and Add a machine's card. None reaches a program while
+//! one is open.
 
 use super::super::App;
 use super::super::input::KeyPress;
@@ -22,9 +23,9 @@ impl App {
             return true;
         }
         // A question, Jump anywhere (and the settings form's field), the
-        // new-tab menu and the pane menu each have the keyboard while open;
-        // so have the settings tab's drop-down list, and the git menu or
-        // its picker.
+        // new-tab menu, the pane menu and a person card each have the
+        // keyboard while open; so have the settings tab's drop-down list,
+        // and the git menu or its picker.
         let win = self.workspace.win();
         if win.prompt.is_some() {
             self.prompt_key(press);
@@ -34,6 +35,8 @@ impl App {
             self.new_tab_menu_key(press);
         } else if win.pane_menu.is_some() {
             self.pane_menu_key(press);
+        } else if win.person_card.is_some() {
+            self.person_card_key(press);
         } else {
             return self.menu_key(press);
         }

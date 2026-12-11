@@ -7,6 +7,8 @@ use super::target::Target;
 use super::{Look, Scene, baseline, over};
 use crate::model::layout::Rect;
 use crate::model::pane::Pane;
+use crate::model::person_card::Place;
+use crate::model::presence::Avatar;
 use crate::model::theme::Rgba;
 use crate::model::workspace::Workspace;
 use crate::ui::text::{Face, Fonts};
@@ -93,26 +95,9 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
     s.boxed(card, ui.dialog, ui.dialog_border, 1.0, 12.0);
     let pad = 16.0;
     // The asker's avatar, 28 px, in their colour.
-    let session = crate::model::panebar::session_people(w, pane);
-    let avatars =
-        crate::model::presence::avatars(&[(*first).clone()], &[], &session, &pane.machine, w.machines.local_id());
     let mut y = card.y + pad;
-    if let Some(a) = avatars.first() {
-        let m = theme.members[a.colour.min(theme.members.len() - 1)];
-        let c = Rect::new(card.x + pad, y, 28.0, 28.0);
-        s.rect(c, m.colour, 14.0);
-        let size = base * 12.0 / 13.0;
-        let lw = fonts.measure(Face::UiSemibold, size, &a.initials);
-        s.items.push(Item::Text {
-            x: (c.x + (28.0 - lw) / 2.0).round(),
-            baseline: baseline(fonts, Face::UiSemibold, size, c.y, c.h),
-            face: Face::UiSemibold,
-            size,
-            spacing: 0.0,
-            colour: theme.initials(a.colour),
-            text: a.initials.clone(),
-        });
-    }
+    let asker = crate::model::panebar::asker(w, pane);
+    let avatar = asker.as_ref().map(|a| ask_avatar(s, look, fonts, a, (card.x + pad, y)));
     // "kai asks to drive", the name told apart by its fingerprint's ends.
     let name = if first.name.is_empty() { "someone".to_string() } else { first.name.clone() };
     let x = card.x + pad + 28.0 + 10.0;
@@ -197,6 +182,12 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
     let key = w.keymap.label(crate::model::commands::Command::HandOver).unwrap_or_default();
     s.hit_area(over, Target::HandOver(pane.id), format!("Hand over {key}").trim_end().to_string());
     s.hit_area(not_now, Target::NotNow(pane.id), "Not now");
+    // The asker's card, over the card's own.
+    if let (Some(a), Some(c)) = (&asker, avatar)
+        && let Some(key) = a.key
+    {
+        s.hit_area(c, Target::Person(Place::Asker { pane: pane.id, key }), a.tooltip());
+    }
     y += 36.0 + 12.0;
     let hint = format!("{key} hands over from the keyboard");
     s.items.push(Item::Text {
@@ -208,6 +199,27 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
         colour: ui.muted,
         text: fonts.fit(Face::Ui, small, hint.trim_start(), card.w - 2.0 * pad),
     });
+}
+
+/// The asker's avatar on the driver's card, 28 px, in their colour, with
+/// its top left at `at`: where it is.
+fn ask_avatar(s: &mut Scene, look: &Look, fonts: &mut Fonts, a: &Avatar, at: (f32, f32)) -> Rect {
+    let theme = look.theme;
+    let m = theme.members[a.colour.min(theme.members.len() - 1)];
+    let c = Rect::new(at.0, at.1, 28.0, 28.0);
+    s.rect(c, m.colour, 14.0);
+    let size = look.ui_size * 12.0 / 13.0;
+    let lw = fonts.measure(Face::UiSemibold, size, &a.initials);
+    s.items.push(Item::Text {
+        x: (c.x + (28.0 - lw) / 2.0).round(),
+        baseline: baseline(fonts, Face::UiSemibold, size, c.y, c.h),
+        face: Face::UiSemibold,
+        size,
+        spacing: 0.0,
+        colour: theme.initials(a.colour),
+        text: a.initials.clone(),
+    });
+    c
 }
 
 /// `top` over `below`, for a hovered fill.

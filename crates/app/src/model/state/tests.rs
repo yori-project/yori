@@ -68,6 +68,7 @@ fn state_says_every_key_it_always_has() {
             "share",
             "new_tab_menu",
             "pane_menu",
+            "person_card",
             "dropdown",
             "ssh_card",
             "settings",

@@ -597,6 +597,11 @@ looks like"); what was built while waiting goes in its own column.
 
 | # | Question | Options and recommendation | Built meanwhile | Raised by / date | Owner's answer |
 |---|---|---|---|---|---|
+| T5q.5-1 | An owner's avatar drawn per device ("laptop"): whose card does it open? | A) the owners as one person, "studio", the machine's colour and key; B) the avatar clicked: "laptop", its colour and key, "studio · owner · here · …"; the chat's and "Shared with you"'s owners (drawn as the machine) "studio", "owner · here · …". Recommended B: a card that changes the name, colour and key of what was clicked reads as another person | nothing | T5q.5 builder, 2026-12-11 | B (coordinator on the owner's "we discussed enough", 2026-12-11) |
+| T5q.5-2 | What else closes the card, besides Escape, a click outside and its pane closing? | A) also whatever it was opened from no longer drawn (a tab switched away, a chat panel closed, the rail, the session ended); B) only those three. Recommended A: otherwise it points at nothing | nothing | T5q.5 builder, 2026-12-11 | A (coordinator on the owner's "we discussed enough", 2026-12-11) |
+| T5q.5-3 | The card's words while its machine can't be reached at all | A) the Share dialog's two, "studio isn't answering" and "studio can't be reached now"; B) "isn't answering" for both. Recommended A: the same words for the same fact | nothing | T5q.5 builder, 2026-12-11 | A (coordinator on the owner's "we discussed enough", 2026-12-11) |
+| T5q.5-4 | Avatars at the edges of Q15's list: the sidebar's terminal rows, the chat's people strip | Terminal rows open cards as session rows do; the strip stays the button to the people view. Recommended both | nothing | T5q.5 builder, 2026-12-11 | As recommended (coordinator on the owner's "we discussed enough", 2026-12-11) |
+| T5q.5-5 | Keys while the card is open | A) as the pane menu: nothing reaches a program, Escape closes (first backing out of a Remove asked), an app key closes it and runs; B) only Escape taken. Recommended A | nothing | T5q.5 builder, 2026-12-11 | A (coordinator on the owner's "we discussed enough", 2026-12-11) |
 
 ## Changes to locked answers
 

@@ -41,6 +41,7 @@ impl App {
             || self.workspace.win().prompt.is_some()
             || self.workspace.win().new_tab_menu.is_some()
             || self.workspace.win().pane_menu.is_some()
+            || self.workspace.win().person_card.is_some()
             || self.workspace.win().dropdown.is_some()
             || matches!(self.workspace.section_menu(), crate::model::workspace::SectionMenu::Open { .. })
             || self.workspace.win().switcher.is_some()

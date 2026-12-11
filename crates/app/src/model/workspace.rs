@@ -34,6 +34,7 @@ mod notify;
 mod pane_events;
 mod pane_menu;
 mod paste;
+mod person_card;
 mod private;
 mod prompt;
 mod reach;
@@ -322,8 +323,14 @@ pub struct Workspace {
     pub invitations: BTreeMap<u64, super::share::Invitation>,
     /// Joins waiting to be asked about, after the one asked now.
     pub pending_questions: Vec<super::share::Question>,
-    /// The last ask's number (an invite asked of a machine).
+    /// The last ask's number (an invite asked of a machine, a person
+    /// card's change).
     next_ask: u64,
+    /// Who has access to each machine a Share dialog or a person card
+    /// wants: `share/access.rs`.
+    access_reads: BTreeMap<MachineId, super::share::AccessRead>,
+    /// The last read of who has access's number.
+    next_read: u64,
     /// The Agents view's tab, while it's open, and its choices.
     pub agents_view: AgentsView,
     /// Every session's chat the app opened, while it runs: `chat.rs`.

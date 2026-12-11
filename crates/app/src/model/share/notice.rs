@@ -1,8 +1,9 @@
 //! What comes back to the Share dialog from a machine's client.
 
-use super::Access;
+use super::{Access, Asker};
+use crate::model::layout::WindowId;
 use crate::model::machines::MachineId;
-use yori_client::{Fingerprint, Invite, InviteEvent, InviteId, Untrusting};
+use yori_client::{Fingerprint, Invite, InviteEvent, Untrusting};
 
 /// What changed, as the dialog was told.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -12,17 +13,14 @@ pub enum Changed {
         /// Whom.
         who: Fingerprint,
     },
-    /// An invite taken away.
-    Revoked {
-        /// Which.
-        invite: InviteId,
-    },
     /// A member removed from the session.
     Removed {
         /// Whom, by name.
         name: String,
         /// Their key.
         who: Fingerprint,
+        /// The sessions they lost, by name, as the preview said.
+        sessions: Vec<String>,
     },
 }
 
@@ -33,6 +31,8 @@ pub enum ShareNotice {
     Invited {
         /// The ask.
         ask: u64,
+        /// The window whose dialog asked.
+        by: WindowId,
         /// The machine it was asked of.
         machine: MachineId,
         /// It, and its key code.
@@ -62,8 +62,19 @@ pub enum ShareNotice {
     Read {
         /// The machine.
         machine: MachineId,
+        /// The read's number.
+        read: u64,
         /// What it said.
         result: Result<Access, String>,
+    },
+    /// An invite was taken away, or why not, as the dialog of `by` asked.
+    Revoked {
+        /// The machine.
+        machine: MachineId,
+        /// The window whose dialog asked.
+        by: WindowId,
+        /// Whether it was.
+        result: Result<(), String>,
     },
     /// A change was made, or refused.
     Changed {
@@ -71,6 +82,8 @@ pub enum ShareNotice {
         machine: MachineId,
         /// What.
         what: Changed,
+        /// What asked.
+        by: Asker,
         /// Done, or why not.
         result: Result<(), String>,
     },
@@ -80,6 +93,8 @@ pub enum ShareNotice {
         machine: MachineId,
         /// Whom.
         who: Fingerprint,
+        /// What asked.
+        by: Asker,
         /// What.
         result: Result<Untrusting, String>,
     },

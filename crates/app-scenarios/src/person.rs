@@ -14,7 +14,7 @@ mod update_pill;
 pub use at_app::{
     AddOverSshSteps, AgentSteps, AppChatSteps, AppControlSteps, AppExpectations, AppFileSteps, AppPersonBuilder,
     AppSteps, AppTerminalSteps, AppTypingSteps, BellSteps, HistorySteps, MachineState, MachineSteps, MachineWatch,
-    NotificationSteps, PaneBarGitSteps, PaneMenuSteps, PredictionSteps, PrivatePaneSteps, ShareSteps,
+    NotificationSteps, PaneBarGitSteps, PaneMenuSteps, PersonCardSteps, PredictionSteps, PrivatePaneSteps, ShareSteps,
     SizedAppPersonBuilder, TabSteps, WorktreeSteps,
 };
 pub use conversation::ConversationSteps;
