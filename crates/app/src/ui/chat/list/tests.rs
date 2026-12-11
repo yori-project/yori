@@ -102,6 +102,7 @@ fn drawn(w: &mut Workspace) -> Scene {
         platform: Platform::Mac,
         focused: true,
         hover: None,
+        pointer: (-1.0, -1.0),
         terminals: &terminals,
         blink_on: true,
         dragging: None,

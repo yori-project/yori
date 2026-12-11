@@ -6,6 +6,7 @@
 
 use super::super::super::chat::ChatKey;
 use super::super::super::commands::Command;
+use super::super::super::layout::WindowId;
 use super::super::super::pane::Status;
 use super::super::super::share::Invitation;
 use super::super::Effect;
@@ -49,7 +50,17 @@ fn invitation(machine: &super::super::super::machines::MachineId) -> Invitation 
         anywhere: None,
     };
     let (session, code, line) = (SessionId::new("api"), "otter-lamp-49-river".into(), String::new());
-    Invitation { machine: machine.clone(), session, invite, code, line, joined: false, asked: Vec::new(), notice: None }
+    Invitation {
+        window: WindowId::FIRST,
+        machine: machine.clone(),
+        session,
+        invite,
+        code,
+        line,
+        joined: false,
+        asked: Vec::new(),
+        notice: None,
+    }
 }
 
 fn starts(effects: &[Effect]) -> usize {
