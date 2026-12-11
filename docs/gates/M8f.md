@@ -1,0 +1,121 @@
+# Gate M8f: Forwards (the app)
+
+Status: **Preparing**
+Owner sign-off: _(none yet)_
+
+See [../stage-gates.md](../stage-gates.md) for how gates work.
+
+## Goal
+
+An agent on one of the person's machines starts a server; the pane it
+runs in shows the port, and one click opens it in the person's browser on
+this device, whatever path reaches the machine. What a forward is, who may
+open one and how it is kept from slowing typing are the daemon's gate for
+this milestone, restated here where the app depends on them: an Owner of
+the machine only; the machine's loopback only; on a connection of its own
+that yields to every terminal's traffic; reached at this device's
+loopback, at the machine's port number when free.
+
+## In scope
+
+- Roadmap task: **T8f.4**, forwards in the app: the port chip, the
+  machine card's forwards, links to the machine's loopback, forwards kept
+  across the app's restart.
+
+## Explicitly out
+
+- Everything the daemon's and relay's gates own (above).
+- A browser inside the app: a forward opens in the person's default
+  browser.
+
+## Questions
+
+### Q1. Where does a terminal's port show?
+
+- **Proposal:** in the pane bar, after the branch: a chip for each port
+  the pane's terminal listens on, as its daemon tells it (`3000 ↗`; past
+  two, `3000 ↗ +2`, the rest in its menu). Clicking it opens a forward
+  (Q4) and the browser at `http://localhost:<local port>`; once a forward
+  is open the chip shows the local port when it differs (`3000 → 3001 ↗`).
+  On a pane of this machine itself the chip opens the browser at the port
+  directly, with no forward. Shown only to an Owner of the machine (the
+  daemon tells nobody else). It drops whole in a narrow pane, before the
+  branch.
+- **Alternatives:** A) only in the machine card (two clicks away from the
+  agent that started it). B) a notification when a port opens (noise for
+  every test server an agent starts).
+- **Owner's answer:**
+- **Proven by:** the app's scenarios (numbered at lock): a server started
+  in a pane shows its chip within a second; one click opens the page.
+
+### Q2. Where are the open forwards listed, and how are they ended?
+
+- **Proposal:** on the machine's card, a **Forwards** section: each open
+  forward as `3000 → localhost:3000`, whether its port is listening, an
+  Open button and a Stop button; and "Forward a port…" to open one by
+  number. Jump anywhere has `forward.open` and `forward.stop`.
+- **Alternatives:** A) a tab of its own (a list of three items rarely
+  needs one).
+- **Owner's answer:**
+- **Proven by:** scenarios: open by number; stop ends its connections.
+
+### Q3. What does a link to the machine's loopback open?
+
+- **Proposal:** a link (OSC 8) in a pane of another machine whose host is
+  that machine's loopback (`localhost`, `127.0.0.1`, `[::1]`) opens
+  through a forward of its port, opened if there is none, the link's path
+  and query kept. Today such a link opens on this device's own loopback,
+  where the server isn't. Copy link copies it as written. For a person
+  who isn't an Owner of the machine, it opens as today.
+- **Alternatives:** A) as today (the link leads to nothing, or to a
+  different server that happens to use the port here).
+- **Owner's answer:**
+- **Proven by:** a scenario: ⌘-click on such a link opens the machine's
+  page.
+
+### Q4. What does opening a forward do while the machine's daemon is older?
+
+- **Proposal:** nothing is offered: no chip, no Forwards section, and a
+  loopback link opens as today, for a machine whose daemon lists no
+  `forward` capability; its card says "Update build to forward ports" with
+  the update pill's action.
+- **Alternatives:** A) offer it and fail (a button that never works).
+- **Owner's answer:**
+- **Proven by:** a scenario with a daemon of the last release.
+
+### Q5. Are forwards kept across the app's restart?
+
+- **Proposal:** yes, as the daemon's gate proposes: each forward is this
+  device's own, kept in `layout.json` with its machine and ports, and
+  opened again when the app starts (the same local port when free), so a
+  bookmarked page still works after Reopen Yori.
+- **Alternatives:** A) ended with the app.
+- **Owner's answer:**
+- **Proven by:** a scenario across Reopen Yori.
+
+## Acceptance
+
+The stage is done when all of these hold:
+
+- [ ] Each task's design in `docs/designs/` reviewed before it was built
+- [ ] Scenarios of Q1 to Q5 pass
+- [ ] Docs updated: the glossary (forward, port), client.md (the chip,
+      the card, links), app-requirements.md where its rules change
+- [ ] Owner demo: from a laptop off the tailnet, an agent on a server
+      starts a dev server; the chip opens it in the browser through the
+      relay, while typing in another pane stays as quick as before
+
+## Open during build
+
+Questions found while building. Each one blocks the work that depends on it.
+The recommendation is the right option, never the built one
+([../stage-gates.md](../stage-gates.md), "What a good recommendation
+looks like"); what was built while waiting goes in its own column.
+
+| # | Question | Options and recommendation | Built meanwhile | Raised by / date | Owner's answer |
+|---|---|---|---|---|---|
+
+## Changes to locked answers
+
+| Q | Was | Now | Date | Why |
+|---|---|---|---|---|

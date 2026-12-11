@@ -35,6 +35,16 @@ set up and paired for them, at a small premium. Its gate settles what we,
 running the host, could see; staying up versus sleeping when idle; and
 limits against abuse.
 
+### M8f: Forwards ([gate](gates/M8f.md), preparing)
+
+A machine's port opened in the person's own browser, from anywhere,
+through the path that reaches the machine, without slowing any terminal.
+The daemon's part and the relay's are in their own roadmaps.
+
+- **T8f.4:** forwards in the app: the port chip in the pane bar, the
+  machine card's forwards, links to another machine's loopback opened
+  through a forward, forwards kept across the app's restart.
+
 ## M9: Release
 
 - **Install from a release**: pulled forward as M9a, releases by version,
