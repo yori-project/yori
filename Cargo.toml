@@ -48,3 +48,16 @@ debug = false
 # (docs/engineering/testing.md, "One build").
 [profile.dev.package.yori-scenario-macros]
 debug = false
+
+# Temporary, while M8f is built: the daemon's crates from its
+# feature/m8f-forwards branch, which has forwards and ports, until those
+# crates are published; replaced by the published versions before this
+# feature merges to main.
+[patch.crates-io]
+yori-version = { git = "https://github.com/yori-project/yori-daemon", rev = "6c51ac778afa23195353f70c3f54e737a66c1e14" }
+yori-proto = { git = "https://github.com/yori-project/yori-daemon", rev = "6c51ac778afa23195353f70c3f54e737a66c1e14" }
+yori-release = { git = "https://github.com/yori-project/yori-daemon", rev = "6c51ac778afa23195353f70c3f54e737a66c1e14" }
+yori-install-folders = { git = "https://github.com/yori-project/yori-daemon", rev = "6c51ac778afa23195353f70c3f54e737a66c1e14" }
+yori-vt = { git = "https://github.com/yori-project/yori-daemon", rev = "6c51ac778afa23195353f70c3f54e737a66c1e14" }
+yori-client = { git = "https://github.com/yori-project/yori-daemon", rev = "6c51ac778afa23195353f70c3f54e737a66c1e14" }
+yori-scenario = { git = "https://github.com/yori-project/yori-daemon", rev = "6c51ac778afa23195353f70c3f54e737a66c1e14" }
