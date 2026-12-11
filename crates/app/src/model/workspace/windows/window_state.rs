@@ -35,6 +35,10 @@ pub struct WindowState {
     /// How far the sidebar's rows are scrolled, in logical pixels (only the
     /// rows on screen are drawn).
     pub sidebar_scroll: f32,
+    /// The pin a Jump anywhere pick showed: while set and its row is
+    /// drawn, the rows are scrolled to put it at the top, until the person
+    /// scrolls them.
+    pub sidebar_anchor: Option<(MachineId, yori_client::PinId)>,
     /// How far the agents panel at the sidebar's foot is scrolled, apart from
     /// the machines' rows.
     pub agents_scroll: f32,
@@ -96,6 +100,7 @@ impl WindowState {
             sidebar_width: SIDEBAR_DEFAULT,
             sidebar_asked_open: false,
             sidebar_scroll: 0.0,
+            sidebar_anchor: None,
             agents_scroll: 0.0,
             strip_scroll: 0.0,
             geometry: None,
@@ -131,6 +136,7 @@ impl WindowState {
             sidebar_width: from.sidebar_width,
             sidebar_asked_open: false,
             sidebar_scroll: 0.0,
+            sidebar_anchor: None,
             agents_scroll: 0.0,
             strip_scroll: 0.0,
             geometry: from.geometry,

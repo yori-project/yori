@@ -1,7 +1,11 @@
-//! Showing a machine or a section in the sidebar, and scrolling its rows.
+//! Showing a machine, a pin or a section in the sidebar, and scrolling its
+//! rows.
 
+use super::super::files as f;
 use super::super::machines::MachineId;
+use super::super::sidebar::Row;
 use super::Workspace;
+use yori_client::PinId;
 
 impl Workspace {
     /// Show machine `id` in the sidebar: the full sidebar, from the rail,
@@ -18,6 +22,44 @@ impl Workspace {
         let view = super::super::sidebar::split(self, self.win().window.1).machines;
         if let Some(y) = super::super::sidebar::scroll_to(&rows, id) {
             self.win_mut().sidebar_scroll = y.min((total - view).max(0.0));
+            self.win_mut().sidebar_anchor = None;
+        }
+    }
+
+    /// Show `machine`'s pin `pin` in the sidebar: the full sidebar, from
+    /// the rail, its machine and its group unfolded (as their own clicks
+    /// would), and its row kept at the top of the rows until the person
+    /// scrolls them.
+    pub(super) fn reveal_pin(&mut self, machine: &MachineId, pin: PinId) {
+        if self.sidebar_shown() == super::ShownSidebar::Rail {
+            self.open_sidebar();
+        }
+        if self.machines.collapsed.remove(machine) {
+            self.keep_machines();
+            self.layout_changed = true;
+        }
+        let shown = self.shown_pins(machine);
+        if let Some(group) = f::group_of(&shown, pin)
+            && self.files.collapsed.remove(&(machine.clone(), group.id))
+        {
+            self.layout_changed = true;
+        }
+        self.win_mut().sidebar_anchor = Some((machine.clone(), pin));
+        self.settle_sidebar_anchor();
+    }
+
+    /// The rows are laid out again: a pin kept at the top of the rows
+    /// (Jump anywhere's) is scrolled to where its row is now, within the
+    /// rows; once its row isn't drawn, it is let go.
+    pub fn settle_sidebar_anchor(&mut self) {
+        let Some((machine, pin)) = self.win().sidebar_anchor.clone() else { return };
+        let (rows, total) = super::super::sidebar::rows(self);
+        let view = super::super::sidebar::split(self, self.win().window.1).machines;
+        let row =
+            rows.iter().find(|r| matches!(&r.row, Row::Pin { machine: m, pin: p, .. } if *m == machine && *p == pin));
+        match row {
+            Some(r) => self.win_mut().sidebar_scroll = r.y.min((total - view).max(0.0)),
+            None => self.win_mut().sidebar_anchor = None,
         }
     }
 
@@ -35,6 +77,7 @@ impl Workspace {
         let at = rows.iter().find(|r| matches!(&r.row, super::super::sidebar::Row::Section(s) if s.starts_with(label)));
         if let Some(r) = at {
             self.win_mut().sidebar_scroll = r.y.min((total - view).max(0.0));
+            self.win_mut().sidebar_anchor = None;
         }
     }
 
@@ -52,6 +95,7 @@ impl Workspace {
         let (_, total) = super::super::sidebar::rows(self);
         let max = (total - split.machines).max(0.0);
         self.win_mut().sidebar_scroll = (self.win_mut().sidebar_scroll + dy).clamp(0.0, max);
+        self.win_mut().sidebar_anchor = None;
     }
 
     /// Scroll the machines' rows by `dy` logical pixels (down is positive).

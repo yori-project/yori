@@ -133,14 +133,18 @@ pub enum Notice {
         /// Done, or refused and why.
         result: Result<(), String>,
     },
+    /// This machine's client's connection to its daemon, now or changed.
+    LocalConnection(yori_client::Connection),
     /// A folder's listing, or why not.
     Listed {
         /// The machine.
         machine: MachineId,
         /// The folder, as asked.
         path: String,
+        /// Who asked, and takes it.
+        asker: crate::model::files::Asker,
         /// Its entries, or why not.
-        result: Result<yori_client::files::Listing, String>,
+        result: Result<yori_client::files::Listing, crate::model::files::Refusal>,
     },
     /// A viewer's file, read and made ready (its text decoded and
     /// highlighted here, off the window's thread), or why not.
@@ -329,6 +333,7 @@ notices! {
     Arranged { .. } => "notice: an arrangement's answer", Answer;
     MovedPrivate { .. } => "notice: a move to a private session's answer", Answer;
     Listed { .. } => "notice: a folder listed", Files;
+    LocalConnection(_) => "notice: this machine's connection", Daemon;
     Read { .. } => "notice: a file read", Files;
     PinsEdited { .. } => "notice: the pins edited", Files;
     Started { .. } => "notice: a terminal started", Answer;

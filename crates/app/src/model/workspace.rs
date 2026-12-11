@@ -129,6 +129,9 @@ pub struct Workspace {
     pub machines: Machines,
     /// How this machine's daemon is reached.
     pub daemon: Daemon,
+    /// This machine's client's connection to its daemon, as last told:
+    /// none told yet, lost, or serving.
+    pub local_connection: Option<yori_client::Connection>,
     /// Since when each agent has been working, as its title says: from when
     /// this app first saw its spinner.
     pub working_since: HashMap<(MachineId, yori_client::TerminalId), std::time::Instant>,
@@ -225,8 +228,8 @@ pub struct Workspace {
     last_viewer: Option<PaneId>,
     /// How many times a viewer has been shown (its `shown_at`).
     shown_count: u64,
-    /// The sessions focused lately, most recent first (a pin's click goes
-    /// to the most recently used session named after it).
+    /// The sessions focused lately, most recent first (a pin's new
+    /// terminal tab goes to the most recently used session named after it).
     recent_places: Vec<Place>,
     /// Text to put on the clipboard ("Copy path"), for the window.
     pub copy_out: Option<String>,

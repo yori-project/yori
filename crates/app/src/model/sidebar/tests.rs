@@ -215,7 +215,12 @@ fn a_machines_folders_show_its_pins_groups_and_tree_and_only_an_owners() {
         .collect();
     entries.push(Entry { name: "src".into(), kind: EntryKind::Folder, size: 1, link: false });
     entries.push(Entry { name: ".git".into(), kind: EntryKind::Folder, size: 1, link: false });
-    w.on_listed(&build, "", Ok(Listing { folder: "/home/b".into(), entries, cut: true }));
+    w.on_listed(
+        &build,
+        "",
+        crate::model::files::Asker::Sidebar,
+        Ok(Listing { folder: "/home/b".into(), entries, cut: true }),
+    );
     let (shown, _) = rows(&w);
     let k = kinds(&shown);
     // Its folders first, under its row, then its pins

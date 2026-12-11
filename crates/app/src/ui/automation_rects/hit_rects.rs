@@ -3,6 +3,7 @@
 //! folder entries, the Agents view's rows, and Jump anywhere's items.
 
 use super::super::scene::{Hit, Target};
+use crate::model::files::InTree;
 use crate::model::layout::Rect;
 use serde_json::{Value, json};
 
@@ -50,15 +51,23 @@ pub(super) fn add_hit_rects(s: &mut Value, hits: &[Hit]) {
                 });
                 set(found, "rect", at);
             }
-            Target::Entry { machine, path, .. } => {
-                let found = row_of(&mut s["sidebar"]["files"], |r| {
-                    r["machine"] == json!(machine.as_str()) && r["path"] == json!(path) && r["kind"] != "more"
-                });
-                set(found, "rect", at);
-            }
+            Target::Entry { at: entry, .. } => entry_rect(s, entry, at),
             _ => {}
         }
     }
+}
+
+/// The rect of the files row `entry` names, in its tree ("N more" rows
+/// share their folder's path, and aren't it).
+fn entry_rect(s: &mut Value, entry: &InTree, at: Value) {
+    let pin = entry.pin.map(|p| p.to_string());
+    let found = row_of(&mut s["sidebar"]["files"], |r| {
+        r["machine"] == json!(entry.machine.as_str())
+            && r["pin"] == json!(pin)
+            && r["path"] == json!(entry.path)
+            && r["kind"] != "more"
+    });
+    set(found, "rect", at);
 }
 
 /// The first row of the list `list` that `matches`.

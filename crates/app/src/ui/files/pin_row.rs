@@ -1,12 +1,13 @@
-//! A pin's row in the sidebar: its filled pushpin (a click unpins it),
-//! its folder's name, "missing" when its daemon said the folder isn't
-//! there, and, hovered, its quick actions: the editor, a new terminal tab
-//! and the favourite or most-used agent.
+//! A pin's row in the sidebar: its filled pushpin (a click unpins it), a
+//! chevron saying whether its files are shown (a click on the row shows or
+//! hides them), its folder's name, "missing" when its daemon said the
+//! folder isn't there, and, hovered, its quick actions: the editor, a new
+//! terminal tab and the favourite or most-used agent.
 
 use super::super::canvas::Canvas;
 use super::super::scene::{Look, Scene, Target, baseline};
 use super::super::text::Face;
-use super::{Editing, code_icon, pin_icon, terminal_icon, text};
+use super::{Editing, chevron, code_icon, pin_icon, terminal_icon, text};
 use crate::model::catalog::{Entry as CatalogEntry, Kind};
 use crate::model::files::pin_name;
 use crate::model::layout::Rect;
@@ -19,6 +20,9 @@ use yori_client::{GroupId, PinId, PinItem};
 /// A quick action's button, and the gap between two.
 const BUTTON: f32 = 22.0;
 const BUTTON_GAP: f32 = 2.0;
+/// The chevron after the pushpin, and the room it takes before the name.
+const CHEVRON: f32 = 11.0;
+const CHEVRON_ROOM: f32 = 14.0;
 
 /// The pin a row draws.
 pub(in crate::ui) struct PinRow<'a> {
@@ -30,6 +34,8 @@ pub(in crate::ui) struct PinRow<'a> {
     pub folder: &'a Path,
     /// Its group, if it's in one.
     pub group: Option<GroupId>,
+    /// Its files are shown under it.
+    pub open: bool,
 }
 
 /// One pin's row in `row`.
@@ -63,13 +69,22 @@ pub(super) fn pin_row(c: &mut Canvas, w: &Workspace, row: Rect, p: &PinRow, e: &
     };
     let name = pin_name(p.folder);
     let base = super::super::sidebar::text_size(c.look);
-    let nx = r.x + 6.0 + 12.0 + 8.0;
+    let chevron_x = r.x + 6.0 + 12.0 + 8.0;
+    chevron(c.s, chevron_x, r.y + (r.h - CHEVRON) / 2.0, CHEVRON, p.open, ui.label.with_alpha(alpha));
+    let nx = chevron_x + CHEVRON_ROOM;
     let shown = c.fonts.fit(Face::Ui, base, &name, (end - nx).max(0.0));
     let colour = if hovered { ui.text } else { ui.secondary };
     let b = baseline(c.fonts, Face::Ui, base, r.y, r.h);
     text(c.s, nx, b, Face::Ui, base, colour.with_alpha(alpha), shown);
     let on = w.machines.get(p.machine).map(|m| m.name.clone()).unwrap_or_default();
-    hits(c.s, w, (r, unpin_rect), (&t, &buttons), (&name, &on));
+    c.s.hit_area(r, t.row.clone(), row_tip(&name, &on, p.open));
+    hits(c.s, w, unpin_rect, (&t, &buttons), (&name, &on));
+}
+
+/// The row's tooltip: what its click does to its files now.
+fn row_tip(name: &str, on: &str, open: bool) -> String {
+    let does = if open { "hide" } else { "show" };
+    format!("Pin {name} on {on}: {does} its files")
 }
 
 /// What each part of a pin's row is, when clicked.
@@ -190,17 +205,10 @@ fn mark_button(c: &mut Canvas, (rect, entry): (Rect, &CatalogEntry), target: &Ta
     }
 }
 
-/// The row's and its buttons' click areas and tooltips: the quick
-/// action's place takes its click whenever the row is hovered (the
+/// The row's buttons' click areas and tooltips, over the row's: the
+/// quick action's place takes its click whenever the row is hovered (the
 /// pointer is there), drawn or not yet.
-fn hits(
-    s: &mut Scene,
-    w: &Workspace,
-    (r, unpin): (Rect, Rect),
-    (t, b): (&Targets, &Buttons),
-    (name, on): (&str, &str),
-) {
-    s.hit_area(r, t.row.clone(), format!("Pin {name} on {on}: new terminal tab here"));
+fn hits(s: &mut Scene, w: &Workspace, unpin: Rect, (t, b): (&Targets, &Buttons), (name, on): (&str, &str)) {
     s.hit_area(b.terminal, t.terminal.clone(), format!("New terminal in {name} on {on}"));
     if let Some((rect, e)) = b.agent {
         s.hit_area(rect, t.agent.clone(), w.pin_agent_tip(e, name, on));

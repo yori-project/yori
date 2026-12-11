@@ -41,11 +41,9 @@ impl App {
             Some(Drag::Machine(id, _, false)) => {
                 let _ = self.run_command(Command::CollapseMachine, &[id.to_string()]);
             }
-            // A pin clicked: a terminal tab there; dropped on another
-            // pin or a group: it joins it; on "Pinned", or anywhere else
-            // of its machine's, out of its group.
+            // A pin clicked: its files shown under it, or hidden.
             Some(Drag::Pin(machine, pin, _, false)) => {
-                if let Err(why) = self.workspace.open_pin(&machine, pin) {
+                if let Err(why) = self.workspace.toggle_pin_files(&machine, pin) {
                     self.workspace.say(why);
                 }
                 self.redraw();

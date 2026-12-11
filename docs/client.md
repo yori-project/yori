@@ -52,7 +52,9 @@ below them should they ever reach lower, at most 88 px down:
      Any folder can be pinned.
    - **Pins and groups** [5, 6]: pinned folders, and groups made by
      dragging a pin onto another pin (drag out to ungroup; double-click to
-     rename a group). Clicking a pin opens a new terminal tab there.
+     rename a group). Clicking a pin shows its folder's files under it, a
+     tree as the folders' is, and clicking it again hides them; the
+     chevron after its pushpin says which.
      Hovering a pin or group shows its quick actions [7]: new terminal tab
      here, the favourite agent here, else the most-used (with that
      agent's icon), and open in
@@ -1719,11 +1721,36 @@ an owner of kai-box reads its files", and the daemon refuses anyway.
   own `HOME` may not be the daemon's), else as typed for that daemon to
   resolve; until the daemon has
   kept it, its click and quick actions say it's "still being pinned" and
-  start nothing. Clicking a pin
-  opens a new terminal tab there, in the session on that machine named
-  after its folder (the most recently used, if several), else in a new
-  session started there; a missing one says so. Its row has no count
-  (its sessions are under it) and is marked by a filled
+  start nothing. Clicking a pin (`pin.files <machine> <pin>`, "Show or
+  hide a pin's files") shows its folder's files under it, after the
+  sessions in it, and opens no tab: drawn as the folders' tree draws
+  home's, from the pin's folder (a pin outside home, or reached through
+  a link, alike), its folders expanded on their own (`folder.toggle
+  <machine> <path> <pin>`), its folder listed again at each opening.
+  Clicking it again hides them and forgets what it expanded. Its tooltip
+  says which ("Pin ci on build: show its files", "…: hide its files"), and
+  a chevron after the pushpin points right while closed and down while
+  open. Any number of pins may be open, with the folders shown or not;
+  a folder drawn in several places is listed once, and all of a
+  machine's places share its bounds (64 expansions, an open pin one of
+  them; 4 listings in flight and 64 waiting, a pin's "missing" check
+  the first to give way). Which pins are open is this app's, in memory:
+  each launch starts with every pin closed. A closed pin whose machine
+  can't be listed now (offline, not answering, this machine's daemon
+  away) says why and opens nothing; an open one keeps its rows while its
+  machine is away and is read again when it answers again (another
+  machine's reach coming back, this machine's client connecting again),
+  never on a timer. A pin unpinned while open, here or on another
+  device, closes. A pin whose daemon says its folder isn't there is
+  marked "missing", and its click opens it with the daemon's words in
+  its note row; a folder that lists again unmarks it. Only the daemon's
+  own reason marks a pin missing, never its words. The new terminal tab
+  in the pin's folder is its quick action (`pin.open`, "New terminal tab
+  in a pin"), in the session on that machine named after its folder (the
+  most recently used, if several), else in a new session started there;
+  a missing one says so. The machine's eye (hidden entries) is on its row
+  while its folders are shown or any of its pins is open. Its row has no
+  count (its sessions are under it) and is marked by a filled
   pushpin, which unpins it at a click, asking nothing. Drag a pin onto another to
   make a group "Group" (or join one), onto its machine's row to leave its
   group; drag a pin or a group between rows to move it there (a pin row's
@@ -1753,7 +1780,7 @@ an owner of kai-box reads its files", and the daemon refuses anyway.
   starts from the pins and the new-tab menu) among those installed there,
   the first in catalog order among equals, or the first installed before
   any start; it starts in a new tab in the pin's folder, in the session
-  the pin's click would use. The editor is the `editor` setting's
+  the pin's New terminal tab here would use. The editor is the `editor` setting's
   (`settings.toml`, a catalog editor's id; unset, the catalog's first
   editor), installed on this machine, where it always runs: apart from
   the app (its own process group), through the login shell. A pin of this
@@ -3718,8 +3745,12 @@ on a keycap, the selected one lime as the sidebar's current row.
   field and up to nine rows at once: this machine's sessions (and a
   session's terminals when it has several, as the sidebar lists them),
   the open tabs, every command that runs alone with its key, the
-  themes ("Theme: Yori Light", "Theme: follow the system"), and each
-  other machine's SSH address card ("SSH address for build…", saying the
+  themes ("Theme: Yori Light", "Theme: follow the system"), each pin of
+  every machine this home owns ("ci · build", "pin · ~/code/ci", with a
+  pushpin: picked, its files show, the full sidebar unfolds its machine
+  and group, and its row stays at the top of the rows until they are
+  scrolled; a pick that can't open it changes nothing and says why), and
+  each other machine's SSH address card ("SSH address for build…", saying the
   address it has; `machine.set-ssh`). Typing
   filters by subsequence, spaces and case aside, with a score of our
   own: the start of the name, then the starts of its words and runs of

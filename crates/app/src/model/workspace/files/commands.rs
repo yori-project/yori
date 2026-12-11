@@ -22,10 +22,7 @@ impl Workspace {
                 self.toggle_folders(&id);
                 Ok(())
             }
-            Command::ToggleFolder => {
-                let id = self.owned_machine(&arg(0, "a machine")?, "browses")?;
-                self.toggle_folder(&id, &tree_path(args.get(1).map(String::as_str).unwrap_or("")))
-            }
+            Command::ToggleFolder => self.toggle_folder_command(args),
             Command::ToggleHidden => {
                 let id = self.owned_machine(&arg(0, "a machine")?, "browses")?;
                 let tree = self.files.tree(&id);
@@ -64,6 +61,21 @@ impl Workspace {
         self.new_terminal_in(&id, &full)
     }
 
+    /// `folder.toggle <machine> [path] [pin]`: a folder of the machine's
+    /// folder tree, or, given a pin (by its folder or name), of that
+    /// pin's tree.
+    fn toggle_folder_command(&mut self, args: &[String]) -> Result<(), String> {
+        let id = self.owned_machine(&arg(Command::ToggleFolder, args, 0, "a machine")?, "browses")?;
+        let path = tree_path(args.get(1).map(String::as_str).unwrap_or(""));
+        match args.get(2) {
+            Some(pin) => {
+                let pin = self.pin_named(&id, pin)?.id;
+                self.toggle_pin_folder(&id, pin, &path)
+            }
+            None => self.toggle_folder(&id, &path),
+        }
+    }
+
     /// The folders button: `machine`'s folder tree shown or hidden.
     fn toggle_folders(&mut self, id: &MachineId) {
         if !self.files.toggled.remove(id) {
@@ -96,7 +108,7 @@ impl Workspace {
         }
         // Expanding one opens home too: the folders are shown.
         self.sync_tree(id);
-        let ask = self.files.toggle(id, path);
+        let ask = self.files.toggle(id, f::Top::Home, path);
         self.ask(ask);
         Ok(())
     }
@@ -107,28 +119,31 @@ impl Workspace {
         let id = self.owned_machine(&arg(0, "a machine")?, "pins")?;
         match command {
             Command::Pin => self.pin(&id, &tree_path(&arg(1, "a folder")?)),
-            Command::Unpin => {
-                let pin = self.pin_named(&id, &arg(1, "a pin's folder")?)?.id;
-                self.edit_pins(&id, PinEdit::Unpin(PinItem::Pin(pin)))
-            }
-            Command::OpenPin => {
-                let pin = self.pin_named(&id, &arg(1, "a pin's folder")?)?;
-                self.open_pin(&id, pin.id)
-            }
             Command::GroupPin => {
                 let pin = self.pin_named(&id, &arg(1, "the pin dragged")?)?.id;
                 let onto = self.pin_named(&id, &arg(2, "the pin it's dropped on")?)?.id;
                 self.drop_pin(&id, pin, PinItem::Pin(onto))
             }
-            Command::UngroupPin => {
-                let pin = self.pin_named(&id, &arg(1, "a pin's folder")?)?.id;
-                self.ungroup(&id, pin)
-            }
             Command::RenameGroup => {
                 let pin = self.pin_named(&id, &arg(1, "a pin's folder in the group")?)?.id;
                 self.rename_group_command(&id, pin, args.get(2..).unwrap_or_default())
             }
+            Command::Unpin | Command::OpenPin | Command::PinFiles | Command::UngroupPin => {
+                let pin = self.pin_named(&id, &arg(1, "a pin's folder")?)?.id;
+                self.one_pin_command(command, &id, pin)
+            }
             other => unreachable!("`{}` is another group's", other.id()),
+        }
+    }
+
+    /// A pin's command that acts on that pin alone.
+    fn one_pin_command(&mut self, command: Command, id: &MachineId, pin: PinId) -> Result<(), String> {
+        match command {
+            Command::Unpin => self.edit_pins(id, PinEdit::Unpin(PinItem::Pin(pin))),
+            Command::OpenPin => self.open_pin(id, pin),
+            Command::PinFiles => self.toggle_pin_files(id, pin),
+            Command::UngroupPin => self.ungroup(id, pin),
+            other => unreachable!("`{}` isn't a command of one pin", other.id()),
         }
     }
 

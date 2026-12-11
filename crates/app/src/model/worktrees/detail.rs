@@ -140,7 +140,7 @@ impl Detail {
     }
 
     /// The listing of `folder` the tree asked for came: the next to list.
-    pub fn on_listed(&mut self, folder: &str, result: Result<Listing, String>) -> Vec<String> {
+    pub fn on_listed(&mut self, folder: &str, result: Result<Listing, crate::model::files::Refusal>) -> Vec<String> {
         let asks = self.tree.on_listed(folder, result);
         self.build_rows();
         asks

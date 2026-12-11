@@ -84,6 +84,7 @@ fn daemon_notice(w: &mut Workspace, notice: Notice) -> bool {
             w.on_connected();
         }
         Notice::Unavailable(why) => w.on_unavailable(why),
+        Notice::LocalConnection(connection) => w.on_local_connection(connection),
         Notice::LatestRelease(latest) => w.on_latest_release(latest),
         Notice::ThisRelay(relay) => w.machines.this_relay = relay,
         Notice::DirectPaths(direct_paths) => w.machines.direct_paths = direct_paths,
@@ -121,7 +122,7 @@ fn files_notice(w: &mut Workspace, notice: Notice) -> bool {
     match notice {
         Notice::Pins { machine, pins } => w.on_machine_pins(&machine, pins),
         Notice::PinsEdited { op, result } => w.on_pins_edited(op, result),
-        Notice::Listed { machine, path, result } => w.on_listed(&machine, &path, result),
+        Notice::Listed { machine, path, asker, result } => w.on_listed(&machine, &path, asker, result),
         Notice::Read { pane, result } => w.on_read(pane, result),
         other => unreachable!("{} isn't the files'", other.kind()),
     }

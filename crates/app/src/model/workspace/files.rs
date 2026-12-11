@@ -5,10 +5,11 @@
 //! only on machines this home is an Owner of, and says so for the rest.
 
 mod commands;
+mod pin_files;
 mod pins;
 mod viewer_tabs;
 
-use super::super::files::{self as f, Ask};
+use super::super::files::{self as f, Ask, Asker, Purpose, Refusal, Top};
 use super::*;
 use std::path::Path;
 pub(super) use viewer_tabs::give_read;
@@ -66,14 +67,14 @@ impl Workspace {
         if shown == open || (shown && self.refused_on(machine).is_some()) {
             return;
         }
-        let ask = self.files.toggle(machine, "");
+        let ask = self.files.toggle(machine, Top::Home, "");
         self.ask(ask);
     }
 
-    /// Send a listing the files model says to ask for.
+    /// Send a listing the files model says to ask for, for the sidebar.
     fn ask(&mut self, ask: Option<Ask>) {
         if let Some(Ask { machine, path }) = ask {
-            self.effects.push(Effect::ListFolder { machine, path });
+            self.effects.push(Effect::ListFolder { machine, path, asker: Asker::Sidebar });
         }
     }
 
@@ -124,21 +125,25 @@ impl Workspace {
         if self.files.trees.get(&machine).is_some_and(|t| t.listings.get("") == Some(&f::Listed::Reading)) {
             return;
         }
-        let ask = self.files.list(&machine, "");
+        let ask = self.files.list(&machine, "", Purpose::Drawn);
         self.ask(ask);
     }
 
     // ---- the tree ----
 
-    /// A folder's listing came, or why not; the next waiting one is asked for.
-    pub fn on_listed(&mut self, machine: &MachineId, path: &str, result: Result<Listing, String>) {
+    /// A folder's listing came, or why not, for `asker`: a worktrees
+    /// tab's goes to that tab; the sidebar's is taken in, says whether a
+    /// pin's folder is missing, and the next waiting one is asked for.
+    pub fn on_listed(&mut self, machine: &MachineId, path: &str, asker: Asker, result: Result<Listing, Refusal>) {
         // A late answer from a machine no longer listed (forgotten): its tree
         // is gone, and isn't made again.
         if self.machines.get(machine).is_none() {
             return;
         }
-        // One a worktrees tab's tree asked for is its own.
-        let Some(result) = self.on_worktree_listed(machine, path, result) else { return };
+        if let Asker::Worktrees(pane) = asker {
+            return self.on_worktree_listed(pane, machine, path, result);
+        }
+        self.note_missing(machine, path, &result);
         let next = self.files.listed(machine, path, result);
         self.ask(next);
     }
@@ -149,59 +154,74 @@ impl Workspace {
         let shown: Vec<MachineId> = self.machines.owned().map(|m| m.id.clone()).collect();
         let visible = on_screen.then(|| self.folders_on_screen());
         for id in shown {
-            if !self.folders_shown(&id) || self.refused_on(&id).is_some() {
-                continue;
-            }
-            if !self.files.trees.get(&id).is_some_and(|t| t.open) {
-                self.sync_tree(&id);
+            let pins_open = self.files.trees.get(&id).is_some_and(|t| t.open_pins().next().is_some());
+            if !(self.folders_shown(&id) || pins_open) || self.refused_on(&id).is_some() {
                 continue;
             }
             let only = visible.as_ref().map(|v| v.get(&id).cloned().unwrap_or_default());
-            for path in self.files.to_read_again(&id, only.as_ref()) {
-                let ask = self.files.list(&id, &path);
-                self.ask(ask);
+            self.read_again(&id, only.as_ref());
+            if self.folders_shown(&id) {
+                self.sync_tree(&id);
+                self.check_pins(&id);
             }
-            self.check_pins(&id);
         }
     }
 
-    /// The folders whose rows are on screen now, by machine.
+    /// Read `machine`'s shown trees again, the folders of `only` (by key)
+    /// if given: its folder tree's and each open pin's.
+    pub(super) fn read_again(&mut self, machine: &MachineId, only: Option<&BTreeSet<String>>) {
+        for key in self.files.to_read_again(machine, only) {
+            let ask = self.files.list(machine, &key, Purpose::Drawn);
+            self.ask(ask);
+        }
+    }
+
+    /// The folders whose rows are on screen now, by machine, each by its
+    /// key: an entry's folder, an open folder itself, an open pin's
+    /// folder, and the folder a note row speaks for.
     fn folders_on_screen(&self) -> BTreeMap<MachineId, BTreeSet<String>> {
+        use super::super::sidebar::Row;
         let (rows, _) = super::super::sidebar::rows(self);
         let view = super::super::sidebar::split(self, self.win().window.1).machines;
         let (top, bottom) = (self.win().sidebar_scroll, self.win().sidebar_scroll + view);
+        let parent = |path: &str| Path::new(path).parent().map(|p| p.display().to_string()).unwrap_or_default();
         let mut out: BTreeMap<MachineId, BTreeSet<String>> = BTreeMap::new();
         for p in rows.iter().filter(|p| p.y + p.h > top && p.y < bottom) {
-            match &p.row {
-                super::super::sidebar::Row::Entry { machine, path, folder: true, expanded: true, .. } => {
-                    let parent = Path::new(path).parent().map(|p| p.display().to_string()).unwrap_or_default();
-                    let on = out.entry(machine.clone()).or_default();
-                    on.insert(path.clone());
-                    on.insert(parent);
+            let (machine, folders) = match &p.row {
+                Row::Entry { machine, path, folder: true, expanded: true, .. } => {
+                    (machine, vec![path.clone(), parent(path)])
                 }
-                super::super::sidebar::Row::Entry { machine, path, .. } => {
-                    // A file or a closed folder: its parent is on screen.
-                    let parent = Path::new(path).parent().map(|p| p.display().to_string()).unwrap_or_default();
-                    out.entry(machine.clone()).or_default().insert(parent);
-                }
-                _ => {}
-            }
+                Row::Entry { machine, path, .. } => (machine, vec![parent(path)]),
+                Row::EntryNote { machine, folder, .. } => (machine, vec![folder.clone()]),
+                Row::Pin { machine, folder, open: true, .. } => (machine, vec![folder.display().to_string()]),
+                _ => continue,
+            };
+            let Some(tree) = self.files.trees.get(machine) else { continue };
+            out.entry(machine.clone()).or_default().extend(folders.iter().map(|f| tree.key(f)));
         }
         out
     }
 
     /// Whether each of `machine`'s pins drawn still exists: its folder
-    /// listed (bounded as every listing is); one that isn't there says
-    /// "missing".
+    /// listed as a check (bounded as every listing is, and the first to
+    /// give way), unless an open pin draws it; one its daemon says isn't
+    /// there says "missing".
     fn check_pins(&mut self, machine: &MachineId) {
         if self.refused_on(machine).is_some() {
             return;
         }
-        let folders: Vec<PathBuf> =
-            f::all_pins(&self.shown_pins(machine)).iter().map(|(p, _)| p.folder.clone()).take(f::QUEUED).collect();
+        let shown = self.shown_pins(machine);
+        let tree = self.files.tree(machine);
+        let drawn: BTreeSet<String> = tree.open_pins().map(|(_, folder)| tree.key(folder)).collect();
+        let folders: Vec<String> = f::all_pins(&shown)
+            .iter()
+            .filter(|(p, _)| p.folder.is_absolute())
+            .filter_map(|(p, _)| p.folder.to_str().map(str::to_string))
+            .filter(|folder| !drawn.contains(&tree.key(folder)))
+            .take(f::QUEUED)
+            .collect();
         for folder in folders {
-            let Some(path) = folder.to_str().map(str::to_string) else { continue };
-            let ask = self.files.list(machine, &path);
+            let ask = self.files.list(machine, &folder, Purpose::Check);
             self.ask(ask);
         }
     }

@@ -216,9 +216,11 @@ pub enum Command {
     Pin,
     /// Unpin a pin.
     Unpin,
-    /// A pin's click: a new terminal tab in its folder, in the
+    /// A pin's quick action: a new terminal tab in its folder, in the
     /// session named after it there, else a new session started there.
     OpenPin,
+    /// A pin's click: its folder's files shown under it, or hidden.
+    PinFiles,
     /// Drag a pin onto another (its folder, then the other's): they make a
     /// group, or it joins the other's group.
     GroupPin,
@@ -342,6 +344,7 @@ impl Command {
                 | Command::Pin
                 | Command::Unpin
                 | Command::OpenPin
+                | Command::PinFiles
                 | Command::GroupPin
                 | Command::UngroupPin
                 | Command::RenameGroup

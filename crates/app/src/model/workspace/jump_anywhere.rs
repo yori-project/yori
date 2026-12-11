@@ -9,13 +9,15 @@ use super::Workspace;
 impl Workspace {
     /// What Jump anywhere lists, in its own order: each machine's sessions
     /// as the sidebar lists them, those shared with you included (with
-    /// their terminals, where a session has several), every machine (what the
-    /// rail shows), the open tabs, every command that runs alone, with its key,
-    /// and the themes. At most [`jump::MAX_CANDIDATES`] sessions and terminals.
+    /// their terminals, where a session has several), every machine (what
+    /// the rail shows), every pin of the machines this home owns, the open
+    /// tabs, every command that runs alone, with its key, and the themes.
+    /// At most [`jump::MAX_CANDIDATES`] sessions, terminals and pins.
     pub fn jump_items(&self) -> Vec<Item> {
         let mut items = Vec::new();
-        self.session_items(&mut items);
+        let listed = self.session_items(&mut items);
         self.machine_items(&mut items);
+        self.pin_items(&mut items, jump::MAX_CANDIDATES - listed);
         self.tab_items(&mut items);
         self.hand_over_items(&mut items);
         self.command_items(&mut items);
@@ -24,8 +26,8 @@ impl Workspace {
     }
 
     /// Each machine's sessions, and the terminals of a session of several,
-    /// at most [`jump::MAX_CANDIDATES`] in all.
-    fn session_items(&self, items: &mut Vec<Item>) {
+    /// at most [`jump::MAX_CANDIDATES`] in all: how many it listed.
+    fn session_items(&self, items: &mut Vec<Item>) -> usize {
         let local = self.machines.local_id().clone();
         let mut sessions = 0;
         let order = self.machines.owned().chain(self.machines.shared());
@@ -66,6 +68,7 @@ impl Workspace {
                 }
             }
         }
+        sessions
     }
 
     /// Every machine (what the rail shows), and each other machine's SSH
@@ -97,6 +100,29 @@ impl Workspace {
                 detail,
                 key: None,
             });
+        }
+    }
+
+    /// Every pin of every machine this home owns, as drawn, at most `room`
+    /// of them: "ci · build", "pin · ~/code/ci" (its folder from home, or
+    /// absolute outside it).
+    fn pin_items(&self, items: &mut Vec<Item>, room: usize) {
+        let mut room = room;
+        for m in self.machines.owned() {
+            let shown = self.shown_pins(&m.id);
+            for (p, _) in super::super::files::all_pins(&shown) {
+                if room == 0 {
+                    return;
+                }
+                room -= 1;
+                let folder = p.folder.display().to_string();
+                items.push(Item {
+                    target: Target::Pin { machine: m.id.as_str().into(), pin: p.id },
+                    title: format!("{} · {}", super::super::files::pin_name(&p.folder), m.name),
+                    detail: format!("pin · {}", self.short_folder(&m.id, &folder)),
+                    key: None,
+                });
+            }
         }
     }
 

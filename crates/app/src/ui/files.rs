@@ -8,6 +8,7 @@
 use super::canvas::{Canvas, Type};
 use super::scene::{Item, Look, Scene, Target};
 use super::text::{Face, Fonts};
+use crate::model::files::InTree;
 use crate::model::layout::Rect;
 use crate::model::sidebar::Row;
 use crate::model::theme::Rgba;
@@ -53,20 +54,21 @@ pub(super) fn row(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, 
     let small = base * 11.0 / 13.0;
     let name_of = |m: &crate::model::machines::MachineId| w.machines.get(m).map(|m| m.name.clone()).unwrap_or_default();
     match r {
-        Row::Pin { machine, pin, folder, group } => {
-            let p = PinRow { machine, pin: *pin, folder, group: *group };
+        Row::Pin { machine, pin, folder, group, open } => {
+            let p = PinRow { machine, pin: *pin, folder, group: *group, open: *open };
             pin_row(&mut Canvas { s, look, fonts }, w, row, &p, e);
         }
         Row::Group { machine, group, name, .. } => {
             let g = GroupRow { machine, group: *group, name };
             group_row(&mut Canvas { s, look, fonts }, row, &g, e, &name_of(machine));
         }
-        Row::Entry { machine, path, name, folder, expanded, depth } => {
-            let entry = EntryRow { machine, path, name, folder: *folder, expanded: *expanded, depth: *depth };
+        Row::Entry { machine, pin, path, name, folder, expanded, depth } => {
+            let at = InTree { machine: machine.clone(), pin: *pin, path: path.clone() };
+            let entry = EntryRow { at, name, folder: *folder, expanded: *expanded, depth: *depth };
             entry_row(&mut Canvas { s, look, fonts }, w, row, &entry);
         }
-        Row::EntryMore { machine, folder, hidden, depth } => {
-            let target = Target::EntryMore { machine: machine.clone(), folder: folder.clone() };
+        Row::EntryMore { machine, pin, folder, hidden, depth } => {
+            let target = Target::EntryMore(InTree { machine: machine.clone(), pin: *pin, path: folder.clone() });
             let more = format!("{hidden} more");
             let colour = if look.hover.as_ref() == Some(&target) { ui.text } else { ui.label };
             words(&mut Canvas { s, look, fonts }, row, *depth, Type { face: Face::Ui, size: small, colour }, &more);

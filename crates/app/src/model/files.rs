@@ -1,109 +1,56 @@
 //! Each machine's folders and pins in the sidebar: the folder tree, lazy from
-//! the machine's home ("~ (all folders)"), each folder listed by that machine's
-//! daemon when it is expanded, at most 4 listings in flight per machine and 64
-//! waiting; and the machine's pins and groups, as its daemon keeps them, with
-//! this app's edits drawn over them until it answers.
+//! the machine's home, and each open pin's tree from its folder, each folder
+//! listed by that machine's daemon when it is shown, at most 4 listings in
+//! flight per machine and 64 waiting; and the machine's pins and groups, as
+//! its daemon keeps them, with this app's edits drawn over them until it
+//! answers.
 //!
-//! What is expanded, which machines show their folders, hidden entries
-//! and collapsed groups are this device's own. Only an
-//! Owner of a machine browses it: machines under "Shared with you"
-//! have no folders, and their daemons refuse anyway.
+//! What is expanded, which pins are open, which machines show their folders,
+//! hidden entries and collapsed groups are this device's own, in memory. Only
+//! an Owner of a machine browses it: machines under "Shared with you" have no
+//! folders, and their daemons refuse anyway.
 
+use super::layout::PaneId;
 use super::machines::MachineId;
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use yori_client::files::{Entry, EntryKind, Listing};
-use yori_client::{GroupId, PinEdit, Pinned, Pins};
+use yori_client::{GroupId, PinEdit, PinId, Pinned, Pins};
 
 mod pins;
+mod tree;
 
 pub use pins::{all_pins, apply, find_pin, group_of, inside, pin_name};
+pub use tree::{Expansion, Listed, Purpose, Refusal, Top, Tree};
 
-/// The most folders expanded per machine: the oldest collapses.
+/// The most expansions per machine (an expanded folder, or an open pin):
+/// the oldest goes.
 pub const MAX_EXPANDED: usize = 64;
 /// The most rows drawn per folder, then "N more".
 pub const MAX_ROWS: usize = 500;
 /// The most listings in flight per machine.
 pub const IN_FLIGHT: usize = 4;
-/// The most listings waiting per machine: past it the oldest waiting goes.
+/// The most listings waiting per machine.
 pub const QUEUED: usize = 64;
 
-/// A folder's listing as the tree has it.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Listed {
-    /// Asked for, not answered yet (nothing listed before).
-    Reading,
-    /// Its entries, as shown: folders first, then files, each by name.
-    Done(Listing),
-    /// It couldn't be listed, and why.
-    Failed(String),
+/// Who asked for a listing, and so takes its answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asker {
+    /// The sidebar's trees: a machine's folders and its open pins.
+    Sidebar,
+    /// The tree of the worktrees tab in this pane.
+    Worktrees(PaneId),
 }
 
-/// One machine's tree.
-#[derive(Debug, Clone, Default)]
-pub struct Tree {
-    /// "~ (all folders)" is expanded.
-    pub open: bool,
-    /// Hidden entries (names starting with `.`) are shown.
-    pub hidden: bool,
-    /// The machine's home, as its daemon resolved it (from listing it).
-    pub home: Option<PathBuf>,
-    /// The folders expanded below home, by their path from it, oldest first.
-    pub expanded: Vec<String>,
-    /// Each folder's listing, by its path from home ("" for home).
-    pub listings: HashMap<String, Listed>,
-    /// Folders showing every row past [`MAX_ROWS`] ("N more" clicked).
-    pub all_rows: BTreeSet<String>,
-    /// Listings in flight.
-    in_flight: usize,
-    /// Listings waiting, by path.
-    queue: VecDeque<String>,
-}
-
-impl Tree {
-    /// Whether `folder` (a path from home) is drawn expanded.
-    pub fn is_expanded(&self, folder: &str) -> bool {
-        if folder.is_empty() { self.open } else { self.open && self.expanded.iter().any(|f| f == folder) }
-    }
-
-    /// `path`'s listing came (or failed): a listing of home says where
-    /// home is; what it listed before stays after a failure, unless it's gone.
-    fn take_listing(&mut self, path: &str, result: Result<Listing, String>) {
-        match result {
-            Ok(mut listing) => {
-                if path.is_empty() {
-                    self.home = Some(listing.folder.clone());
-                }
-                sort(&mut listing.entries);
-                self.listings.insert(path.to_string(), Listed::Done(listing));
-            }
-            Err(why) => {
-                // What it listed before stays, unless it's gone.
-                let gone = is_missing(&why);
-                if gone || !matches!(self.listings.get(path), Some(Listed::Done(_))) {
-                    self.listings.insert(path.to_string(), Listed::Failed(why));
-                }
-                if gone && !path.is_empty() {
-                    self.expanded.retain(|f| f != path && !f.starts_with(&format!("{path}/")));
-                }
-            }
-        }
-    }
-
-    /// The folders listed whose path crosses a symlink: each as reached
-    /// (under home, or as asked) and as its daemon resolved it, for
-    /// [`resolve`].
-    pub fn aliases(&self) -> Vec<(PathBuf, PathBuf)> {
-        let Some(home) = &self.home else { return Vec::new() };
-        self.listings
-            .iter()
-            .filter_map(|(path, listed)| {
-                let Listed::Done(listing) = listed else { return None };
-                let reached = if path.is_empty() { home.clone() } else { home.join(path) };
-                (reached != listing.folder).then(|| (reached, listing.folder.clone()))
-            })
-            .collect()
-    }
+/// A folder or file in one of a machine's trees, as that tree draws it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InTree {
+    /// The machine.
+    pub machine: MachineId,
+    /// The open pin whose tree it is in, or none for the folder tree.
+    pub pin: Option<PinId>,
+    /// Its path: from home in the folder tree, absolute in a pin's.
+    pub path: String,
 }
 
 /// `path` as its daemon would resolve it, as far as `aliases` (each a
@@ -145,7 +92,8 @@ pub struct Files {
     pub toggled: BTreeSet<MachineId>,
     /// Groups collapsed in the sidebar (clicking a group).
     pub collapsed: BTreeSet<(MachineId, GroupId)>,
-    /// Pinned folders known not to exist now: their rows say "missing".
+    /// Pinned folders whose daemon said they aren't there: their rows say
+    /// "missing".
     pub missing: BTreeSet<(MachineId, PathBuf)>,
     /// This app's pin edits not answered yet, in order.
     pub pending: Vec<PendingPins>,
@@ -162,7 +110,7 @@ pub struct Files {
 pub struct Ask {
     /// The machine.
     pub machine: MachineId,
-    /// The folder: a path from home ("" for home), or absolute (a pin's).
+    /// The folder's key: a path from home ("" for home), or absolute.
     pub path: String,
 }
 
@@ -178,61 +126,26 @@ impl Files {
         self.trees.values().map(|t| t.in_flight + t.queue.len()).sum()
     }
 
-    /// Ask for `path`'s listing on `machine`, within the bounds: at once
-    /// while fewer than [`IN_FLIGHT`] are, else waiting (once; the oldest
-    /// waiting going past [`QUEUED`]). What to ask now, if anything.
-    pub fn list(&mut self, machine: &MachineId, path: &str) -> Option<Ask> {
+    /// Ask for the listing of the folder at `path` (from home, or
+    /// absolute) on `machine`, for `purpose`, within the bounds
+    /// ([`Tree::ask`]). What to ask now, if anything.
+    pub fn list(&mut self, machine: &MachineId, path: &str, purpose: Purpose) -> Option<Ask> {
         let tree = self.tree(machine);
-        if !tree.listings.contains_key(path) {
-            tree.listings.insert(path.to_string(), Listed::Reading);
-        }
-        if tree.in_flight < IN_FLIGHT {
-            tree.in_flight += 1;
-            return Some(Ask { machine: machine.clone(), path: path.to_string() });
-        }
-        if !tree.queue.iter().any(|p| p == path) {
-            if tree.queue.len() >= QUEUED
-                && let Some(gone) = tree.queue.pop_front()
-                && tree.listings.get(&gone) == Some(&Listed::Reading)
-            {
-                tree.listings.remove(&gone);
-            }
-            tree.queue.push_back(path.to_string());
-        }
-        None
+        let key = tree.key(path);
+        tree.ask(&key, purpose).then(|| Ask { machine: machine.clone(), path: key })
     }
 
-    /// `path`'s listing on `machine` came (or failed): taken in, and the
-    /// next waiting one to ask for, if any. A listing of home says where
-    /// home is; one of a pin's folder says whether it is missing.
-    pub fn listed(&mut self, machine: &MachineId, path: &str, result: Result<Listing, String>) -> Option<Ask> {
-        let absolute = Path::new(path).is_absolute();
-        if absolute {
-            self.note_missing(machine, path, &result);
-        }
+    /// The listing of `path` on `machine` came, or why not: taken in under
+    /// its key, as the rule is now (home and under it always: home's
+    /// answer says where home is; outside home only if still asked for);
+    /// and the next waiting one to ask for, if any.
+    pub fn listed(&mut self, machine: &MachineId, path: &str, result: Result<Listing, Refusal>) -> Option<Ask> {
         let tree = self.tree(machine);
-        tree.in_flight = tree.in_flight.saturating_sub(1);
-        if !absolute || tree.listings.contains_key(path) {
-            tree.take_listing(path, result);
+        let key = tree.key(path);
+        if Path::new(&key).is_relative() || tree.listings.contains_key(&key) {
+            tree.take_listing(&key, result);
         }
-        let next = tree.queue.pop_front()?;
-        tree.in_flight += 1;
-        Some(Ask { machine: machine.clone(), path: next })
-    }
-
-    /// Note whether a pin's folder, `path` on `machine`, is missing, as its
-    /// listing says.
-    fn note_missing(&mut self, machine: &MachineId, path: &str, result: &Result<Listing, String>) {
-        let key = (machine.clone(), PathBuf::from(path));
-        match result {
-            Ok(_) => {
-                self.missing.remove(&key);
-            }
-            Err(why) if is_missing(why) => {
-                self.missing.insert(key);
-            }
-            Err(_) => {}
-        }
+        tree.answered().map(|path| Ask { machine: machine.clone(), path })
     }
 
     /// Every listing in flight or waiting for `machine` failed at once (its
@@ -245,42 +158,62 @@ impl Files {
         self.homes_asked.remove(machine);
     }
 
-    /// Expand or collapse `folder` (a path from home; "" is "~ (all
-    /// folders)") of `machine`: expanding lists it (read again each time); the
-    /// 65th expanded collapses the oldest. What to ask for.
-    pub fn toggle(&mut self, machine: &MachineId, folder: &str) -> Option<Ask> {
+    /// Expand or collapse `folder` of `machine`'s tree from `top`, as that
+    /// tree draws it (from home, or absolute in a pin's; "" is home itself,
+    /// the whole tree): expanding lists it (read again each time); past
+    /// [`MAX_EXPANDED`] the oldest expansion goes. What to ask for.
+    pub fn toggle(&mut self, machine: &MachineId, top: Top, folder: &str) -> Option<Ask> {
         let tree = self.tree(machine);
-        if folder.is_empty() {
+        if top == Top::Home && folder.is_empty() {
             tree.open = !tree.open;
             if !tree.open {
                 return None;
             }
-        } else if let Some(i) = tree.expanded.iter().position(|f| f == folder) {
-            tree.expanded.remove(i);
-            // Its sub-folders collapse with it.
-            tree.expanded.retain(|f| !f.starts_with(&format!("{folder}/")));
+        } else if tree.has_folder(top, folder) {
+            tree.collapse(top, folder);
             return None;
         } else {
-            tree.expanded.push(folder.to_string());
-            if tree.expanded.len() > MAX_EXPANDED {
-                tree.expanded.remove(0);
-            }
+            tree.expand(Expansion::Folder { top, path: folder.to_string() });
         }
-        self.list(machine, folder)
+        self.list(machine, folder, Purpose::Drawn)
+    }
+
+    /// Open or close `machine`'s pin `pin`, whose folder is `folder`
+    /// (absolute): opening lists the folder (read again each time), and
+    /// counts as one expansion; closing forgets what its tree expanded.
+    /// What to ask for.
+    pub fn toggle_pin(&mut self, machine: &MachineId, pin: PinId, folder: &Path) -> Option<Ask> {
+        let tree = self.tree(machine);
+        if tree.is_open(pin) {
+            tree.close_pin(pin);
+            return None;
+        }
+        let folder = folder.display().to_string();
+        tree.expand(Expansion::Pin { pin, folder: folder.clone() });
+        self.list(machine, &folder, Purpose::Drawn)
     }
 
     /// The folders of `machine` to read again (the window gained focus,
-    /// or "Refresh"): home and each expanded one, those of `only` if given
-    /// (the ones on screen).
+    /// "Refresh", the machine answering again), by key: home and each
+    /// folder expanded under it while its tree is shown, and each open
+    /// pin's folder and the folders expanded in its tree; those of `only`
+    /// if given (the ones on screen).
     pub fn to_read_again(&self, machine: &MachineId, only: Option<&BTreeSet<String>>) -> Vec<String> {
         let Some(tree) = self.trees.get(machine) else { return Vec::new() };
-        if !tree.open {
-            return Vec::new();
+        let home = tree.open.then(String::new);
+        let shown = tree.expanded.iter().filter_map(|e| match e {
+            Expansion::Pin { folder, .. } => Some(folder.as_str()),
+            Expansion::Folder { top: Top::Home, path } if tree.open => Some(path.as_str()),
+            Expansion::Folder { top: Top::Home, .. } => None,
+            Expansion::Folder { top: Top::Pin(_), path } => Some(path.as_str()),
+        });
+        let mut keys: Vec<String> = Vec::new();
+        for key in home.into_iter().chain(shown.map(|p| tree.key(p))) {
+            if !keys.contains(&key) && only.is_none_or(|o| o.contains(&key)) {
+                keys.push(key);
+            }
         }
-        std::iter::once(String::new())
-            .chain(tree.expanded.iter().cloned())
-            .filter(|f| only.is_none_or(|o| o.contains(f)))
-            .collect()
+        keys
     }
 
     // ---- pins ----
@@ -310,12 +243,6 @@ impl Files {
         let i = self.pending.iter().position(|p| p.op == op)?;
         Some(self.pending.remove(i).machine)
     }
-}
-
-/// Whether a daemon's refusal says the path isn't there.
-pub fn is_missing(why: &str) -> bool {
-    let w = why.to_ascii_lowercase();
-    w.contains("no such file") || w.contains("not found") || w.contains("doesn't exist") || w.contains("isn't there")
 }
 
 /// Folders first, then files and the rest, each by name.

@@ -63,7 +63,8 @@ impl Workspace {
     /// Why nothing can be started on `machine` now, if it can't.
     pub(super) fn refused_on(&self, machine: &MachineId) -> Option<String> {
         if machine == self.machines.local_id() {
-            return (self.daemon != Daemon::Connected).then(|| "not connected to the daemon".to_string());
+            let lost = self.local_connection == Some(yori_client::Connection::Lost);
+            return (self.daemon != Daemon::Connected || lost).then(|| "not connected to the daemon".to_string());
         }
         match self.machines.get(machine) {
             Some(m) => m.reach.refusal(&m.name),

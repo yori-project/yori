@@ -597,6 +597,11 @@ looks like"); what was built while waiting goes in its own column.
 
 | # | Question | Options and recommendation | Built meanwhile | Raised by / date | Owner's answer |
 |---|---|---|---|---|---|
+| T5q.8-1 | Jump anywhere's words after a pin's title "ci · build" (Q51 gives the title only)? | A) "pin · ~/code/ci", its folder from home, absolute outside home: the kind, as other items say theirs, and the folder, so two pins called ci are told apart. B) "pin" alone. Recommended: A. | none | T5q.8 builder, 2026-12-11 | A (coordinator on the owner's "we discussed enough", 2026-12-11) |
+| T5q.8-2 | When a machine answers again, is its open home tree read again too, or only its open pins (Q48)? | A) Every open tree of that machine, home's too, by the same event. B) Open pins only. Recommended: A: one rule for every folder drawn. | none | T5q.8 builder, 2026-12-11 | A (coordinator on the owner's "we discussed enough", 2026-12-11) |
+| T5q.8-3 | A folder reached through a symlink in home and pinned at its real place has two paths: listed once (Q46)? | A) One listing for each path asked, the same entries drawn in both; a file opened from each is a viewer for each. B) Map paths through the folders the daemon has resolved so far and share. Recommended: A: the daemon resolves paths, and B goes stale when a link changes. | none | T5q.8 builder, 2026-12-11 | A (coordinator on the owner's "we discussed enough", 2026-12-11) |
+| T5q.8-4 | How does `folder.toggle` name a folder in a pin's tree, when one path can be drawn in several trees? | A) A third argument, the pin (`folder.toggle build /srv/ci/src ci`). B) The deepest open pin holding the path. Recommended: A: B picks the wrong tree when pins nest. | none | T5q.8 builder, 2026-12-11 | A (coordinator on the owner's "we discussed enough", 2026-12-11) |
+| T5q.8-5 | The eye for hidden entries while only a pin is open (it is on the machine's row only while its folders are shown)? | A) Drawn while the folders are shown or any of the machine's pins is open. B) As today. Recommended: A: a setting that changes rows on screen has its control on screen. | none | T5q.8 builder, 2026-12-11 | A (coordinator on the owner's "we discussed enough", 2026-12-11) |
 
 ## Changes to locked answers
 

@@ -173,6 +173,7 @@ commands! {
         Pin => "pin.add", "Pin a folder", Pin;
         Unpin => "pin.remove", "Unpin", Pin;
         OpenPin => "pin.open", "New terminal tab in a pin", Pin;
+        PinFiles => "pin.files", "Show or hide a pin's files", Pin;
         GroupPin => "pin.group", "Group a pin with another", Pin;
         UngroupPin => "pin.ungroup", "Take a pin out of its group", Pin;
         RenameGroup => "pin.rename-group", "Rename a group", Pin;

@@ -2,6 +2,7 @@
 //! entries, its pins, and its groups of pins.
 
 use crate::model::commands::Command;
+use crate::model::files::InTree;
 use crate::model::machines::MachineId;
 use crate::ui::drag::Drag;
 use crate::ui::scene::Target;
@@ -17,29 +18,45 @@ impl App {
             Target::HiddenFiles(m) => {
                 let _ = self.run_command(Command::ToggleHidden, &[m.to_string()]);
             }
-            Target::Entry { machine, path, folder } => {
-                let command = if folder { Command::ToggleFolder } else { Command::OpenFile };
-                let _ = self.run_command(command, &[machine.to_string(), path]);
+            Target::Entry { at, folder: true } => self.press_folder(at),
+            Target::Entry { at, folder: false } => {
+                let _ = self.run_command(Command::OpenFile, &[at.machine.to_string(), at.path]);
             }
-            Target::EntryPin { machine, path } => {
-                let full = self.workspace.full_path(&machine, &path);
-                let (command, arg) = match self.workspace.pin_of_folder(&machine, &full) {
+            Target::EntryPin(at) => {
+                let full = self.workspace.full_path(&at.machine, &at.path);
+                let (command, arg) = match self.workspace.pin_of_folder(&at.machine, &full) {
                     Some(pin) => (Command::Unpin, pin.folder.display().to_string()),
-                    None => (Command::Pin, path),
+                    None => (Command::Pin, at.path),
                 };
-                let _ = self.run_command(command, &[machine.to_string(), arg]);
+                let _ = self.run_command(command, &[at.machine.to_string(), arg]);
             }
-            Target::EntryTerminal { machine, path } => {
-                let _ = self.run_command(Command::NewTerminalIn, &[machine.to_string(), path]);
+            Target::EntryTerminal(at) => {
+                let _ = self.run_command(Command::NewTerminalIn, &[at.machine.to_string(), at.path]);
             }
-            Target::EntryCopy { machine, path } => {
-                let _ = self.run_command(Command::CopyPath, &[machine.to_string(), path]);
+            Target::EntryCopy(at) => {
+                let _ = self.run_command(Command::CopyPath, &[at.machine.to_string(), at.path]);
             }
-            Target::EntryMore { machine, folder } => {
-                self.workspace.files.tree(&machine).all_rows.insert(folder);
+            Target::EntryMore(at) => {
+                let tree = self.workspace.files.tree(&at.machine);
+                let key = tree.key(&at.path);
+                tree.all_rows.insert(key);
             }
             _ => unreachable!("only the targets `press` routes to `press_files` reach it"),
         }
+    }
+
+    /// A folder's row pressed: expanded or collapsed in its tree.
+    fn press_folder(&mut self, at: InTree) {
+        let Some(pin) = at.pin else {
+            let _ = self.run_command(Command::ToggleFolder, &[at.machine.to_string(), at.path]);
+            return;
+        };
+        // In a pin's tree: the pin by its id, which `folder.toggle`'s words
+        // (a folder or a name) may not tell apart.
+        if let Err(why) = self.workspace.toggle_pin_folder(&at.machine, pin, &at.path) {
+            self.workspace.say(why);
+        }
+        self.redraw();
     }
 
     /// A pin's row, pressed at `at`, or one of its quick actions.

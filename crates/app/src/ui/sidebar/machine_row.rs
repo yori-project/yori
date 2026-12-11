@@ -98,7 +98,8 @@ fn buttons(c: &mut Canvas, w: &Workspace, m: &MachineView, row: Rect) -> Rect {
 }
 
 /// Its folders button (the board's), and left of it, while its folders
-/// are shown, the eye for its hidden files; left of `right`. The leftmost.
+/// are shown or any of its pins shows its files, the eye for its hidden
+/// files; left of `right`. The leftmost.
 fn folder_buttons(c: &mut Canvas, w: &Workspace, m: &MachineView, right: Rect) -> Rect {
     let ui = c.ui();
     let shown = w.folders_shown(&m.id);
@@ -108,10 +109,11 @@ fn folder_buttons(c: &mut Canvas, w: &Workspace, m: &MachineView, right: Rect) -
     crate::ui::files::folders_button(c.s, c.look, b, shown, hovered);
     let label = if shown { format!("Hide folders on {}", m.name) } else { format!("Show folders on {}", m.name) };
     c.s.hit_area(b, hit, label);
-    if !shown {
+    let tree = w.files.trees.get(&m.id);
+    if !shown && !tree.is_some_and(|t| t.open_pins().next().is_some()) {
         return b;
     }
-    let hidden = w.files.trees.get(&m.id).is_some_and(|t| t.hidden);
+    let hidden = tree.is_some_and(|t| t.hidden);
     let e = Rect::new(b.x - 2.0 - 22.0, b.y, 22.0, 22.0);
     let eye = Target::HiddenFiles(m.id.clone());
     if c.look.hover.as_ref() == Some(&eye) {
