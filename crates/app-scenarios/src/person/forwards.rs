@@ -32,9 +32,11 @@ const WEB_SERVER: &str = "web-server.pl";
 /// A web server an agent runs: it listens on a free port of `127.0.0.1`,
 /// says so with its name (`web server <name> listening on
 /// 127.0.0.1:<port>`), and answers each request with `hello from <name>
-/// at <path>`, the path as asked, query included. Perl, which every
-/// system the scenarios run on has.
+/// at <path>`, the path as asked, query included. A client that leaves
+/// before its answer (a daemon seeing whether anything listens) doesn't
+/// end it. Perl, which every system the scenarios run on has.
 const WEB_SERVER_SCRIPT: &str = r#"use IO::Socket::INET;
+$SIG{PIPE} = 'IGNORE';
 my $name = shift;
 my $s = IO::Socket::INET->new(LocalAddr => "127.0.0.1", LocalPort => 0, Listen => 5) or die "web server: $!\n";
 $| = 1;
