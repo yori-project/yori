@@ -104,7 +104,9 @@ the app and every client of the home sees the same ones.
 
 The stage is done when all of these hold:
 
-- [ ] Each task's design in `docs/designs/` reviewed before it was built
+- [x] Designs: no separate design documents; the gate is the design
+      (the owner, 2026-12-11: "we discussed the design well"). A builder
+      writes any choice the gate leaves open into Open during build
 - [ ] Scenarios S-161 to S-164 pass
 - [ ] Docs updated: the glossary (forward, port), client.md (the chip,
       the card, links), app-requirements.md where its rules change
