@@ -42,6 +42,7 @@ fn drawn(w: &mut Workspace, hover: Option<Target>) -> Scene {
         platform: Platform::Mac,
         focused: true,
         hover,
+        pointer: (-1.0, -1.0),
         terminals: &terminals,
         blink_on: true,
         dragging: None,

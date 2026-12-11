@@ -2,6 +2,7 @@ use super::binary::bytes;
 use super::words::words;
 use super::writes::MAX_WRITES;
 use super::*;
+use yori_client::git::Write;
 use yori_client::git::changes::Side;
 use yori_client::git::diff::{Change, Direction, Hunk, Line, LineKind};
 
@@ -31,6 +32,7 @@ fn file(path: &str, change: Change, hunks: Vec<Hunk>) -> FileDiff {
         mode: Some("100644".into()),
         binary: false,
         hunks,
+        whole: true,
     }
 }
 
@@ -55,16 +57,14 @@ fn board() -> View {
             hunk(71, 86, &[("    fn expire(&mut self) {", Context), ("        // keep", Added)]),
         ],
     );
-    let changes = Changes {
-        status: yori_client::git::Status { root: "/home/me/api".into(), ..Default::default() },
-        staged: vec![file("src/auth/refresh.rs", Change::Modified, vec![hunk(1, 1, &[("a", Added)])])],
-        unstaged: vec![
-            store,
-            file("tests/auth.rs", Change::New, vec![hunk(0, 1, &[("new", Added)])]),
-            file("src/auth/token.rs", Change::Renamed, Vec::new()),
-        ],
-        ..Default::default()
-    };
+    let mut changes = Changes::default();
+    *changes.status_mut() = yori_client::git::Status { root: "/home/me/api".into(), ..Default::default() };
+    *changes.staged_mut() = vec![file("src/auth/refresh.rs", Change::Modified, vec![hunk(1, 1, &[("a", Added)])])];
+    *changes.unstaged_mut() = vec![
+        store,
+        file("tests/auth.rs", Change::New, vec![hunk(0, 1, &[("new", Added)])]),
+        file("src/auth/token.rs", Change::Renamed, Vec::new()),
+    ];
     let mut v = View::new(MachineId::new("aaaa"), "studio".into(), "/home/me/api/src".into(), TabId(9), None);
     assert!(v.want_read().is_some());
     assert!(v.on_read(Ok(ChangesRead::Repository(Box::new(changes)))).is_none());
@@ -205,7 +205,7 @@ fn a_second_hunk_waits_for_the_read_after_the_first_so_its_patch_is_checked_agai
     early.on_read(Ok(ChangesRead::Repository(Box::new(read.clone()))));
     assert!(early.hunk_write(List::Unstaged, "src/session/store.rs", 1).is_err(), "read before the change");
     // The read after it: its ids, so the next hunk goes.
-    read.unstaged[0].old_id = Some("3333".into());
+    read.unstaged_mut()[0].old_id = Some("3333".into());
     early.on_read(Ok(ChangesRead::Repository(Box::new(read))));
     let Write::Hunk { index_id, .. } = early.hunk_write(List::Unstaged, "src/session/store.rs", 1).unwrap() else {
         panic!()
@@ -220,11 +220,11 @@ fn a_big_file_is_folded_until_opened_and_a_binary_one_says_its_sizes() {
     let mut v = board();
     let many: Vec<(String, LineKind)> = (0..2_001).map(|i| (format!("l{i}"), LineKind::Added)).collect();
     let refs: Vec<(&str, LineKind)> = many.iter().map(|(t, k)| (t.as_str(), *k)).collect();
-    v.read.as_mut().unwrap().unstaged[0].hunks = vec![hunk(0, 1, &refs)];
+    v.read.as_mut().unwrap().unstaged_mut()[0].hunks = vec![hunk(0, 1, &refs)];
     assert_eq!(*v.rows(DiffLayout::Unified), [Row::Big(2_001)]);
     v.opened.insert((List::Unstaged, "src/session/store.rs".into()));
     assert!(v.rows(DiffLayout::Unified).len() > 2_000);
-    v.read.as_mut().unwrap().unstaged[0].binary = true;
+    v.read.as_mut().unwrap().unstaged_mut()[0].binary = true;
     assert_eq!(*v.rows(DiffLayout::Unified), [Row::Note("binary: not shown".into())]);
     assert!(matches!(v.want_sizes(), Some(GitJob::Sizes { new: Side::File(_), .. })));
     let Some(GitJob::Sizes { list, path, .. }) = v.want_sizes() else { unreachable!() };

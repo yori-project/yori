@@ -4,7 +4,7 @@ use super::List;
 use super::syntax;
 use std::path::PathBuf;
 use yori_client::git::changes::Side;
-use yori_client::git::{Branches, ChangesRead, Compare, Write};
+use yori_client::git::{Branches, ChangesRead, Compare, Discard, ListWrite, Listed, NotDiscarded, Write};
 
 /// Something git is asked to do on a machine for the app.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,6 +22,21 @@ pub enum GitJob {
         root: PathBuf,
         /// What.
         write: Write,
+    },
+    /// Stage or unstage a list of files in the repository at `root`.
+    List {
+        /// Its top folder.
+        root: PathBuf,
+        /// The files, as the read named them, and whether they are staged
+        /// or unstaged.
+        write: ListWrite,
+    },
+    /// Discard a file's or a hunk's not-staged changes in the repository at `root`.
+    Discard {
+        /// Its top folder.
+        root: PathBuf,
+        /// What, checked against the read it came from.
+        discard: Discard,
     },
     /// Read a blob's text, for folded lines.
     Blob {
@@ -59,6 +74,10 @@ pub enum GitDone {
     Changes(ChangesRead),
     /// A change made, and what git said it made (a commit's short id).
     Written(String),
+    /// A list staged or unstaged, and what was passed over.
+    Listed(Listed),
+    /// A discard made, or why it wasn't.
+    Discarded(Result<(), NotDiscarded>),
     /// A blob's text, and whether it was cut.
     Blob(String, bool),
     /// A binary file's two sizes.

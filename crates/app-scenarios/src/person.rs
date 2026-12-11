@@ -9,6 +9,7 @@ mod conversation;
 mod find;
 mod git_menu;
 mod links;
+mod pointing;
 mod update_pill;
 
 pub use at_app::{
@@ -21,4 +22,5 @@ pub use conversation::ConversationSteps;
 pub use find::FindSteps;
 pub use git_menu::GitMenuSteps;
 pub use links::LinkSteps;
+pub use pointing::PointingSteps;
 pub use update_pill::UpdatePillSteps;

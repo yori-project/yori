@@ -11,11 +11,14 @@ mod chat_kept;
 mod chat_writers;
 mod conversation;
 mod diff_syntax;
+mod discard;
 mod find;
 mod git_actions;
 mod links;
+mod stage_all;
 mod tools;
 mod update_pill;
+mod webs_changes;
 mod worktree_sizes_app;
 mod worktrees_app;
 
@@ -88,5 +91,7 @@ fn later() -> Vec<&'static Scenario> {
         &chat_writers::YORI_CHAT_READS_AND_SENDS_AND_FROM_A_TERMINAL_ONLY_ITS_OWN_USERS,
         &app::A_PERSON_CARD_FROM_AN_AVATAR,
         &chat_from_the_join::A_MEMBERS_CHAT_BUTTON_FROM_THE_JOIN_AND_THE_OWNERS_APP_OPENS_THE_CHAT_BY_ITSELF,
+        &stage_all::STAGE_ALL_STAGES_EXACTLY_THE_FILES_LISTED,
+        &discard::DISCARD_ASKS_FIRST_AND_THROWS_AWAY_ONLY_WHAT_WAS_READ,
     ]
 }

@@ -5,7 +5,9 @@
 //! exec on the repository's machine, which its daemon allows an Owner of
 //! the machine only (D3); the app only doesn't offer it to others.
 
+mod discard;
 mod git_jobs;
+mod staging;
 mod switcher;
 mod view_input;
 
@@ -182,7 +184,10 @@ impl Workspace {
         let panes: Vec<PaneId> = self.changes.keys().copied().collect();
         for pane in panes {
             let now = shown.contains(&pane);
+            let Some(machine) = self.changes.get(&pane).map(|v| v.machine.clone()) else { continue };
+            let unreachable = self.refused_on(&machine);
             let Some(v) = self.changes.get_mut(&pane) else { continue };
+            v.unreachable = unreachable;
             let was = std::mem::replace(&mut v.shown, now);
             if now && !was {
                 self.read_view(pane);

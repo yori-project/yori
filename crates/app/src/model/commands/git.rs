@@ -15,6 +15,14 @@ pub enum Git {
     StageFile,
     /// Unstage a file: `<path>`, or the file shown.
     UnstageFile,
+    /// Stage every file Not staged lists, as last read.
+    StageAll,
+    /// Unstage every file Staged lists, as last read.
+    UnstageAll,
+    /// Discard a Not staged file's changes, asked first: `<path>`, or the file shown.
+    DiscardFile,
+    /// Discard a Not staged hunk, asked first: `<path> <n>` (from 1), or the hunk the keys are on.
+    DiscardHunk,
     /// Commit what is staged: with `<message>`, or the message typed.
     Commit,
     /// Show the next file.

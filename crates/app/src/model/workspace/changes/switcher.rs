@@ -73,7 +73,7 @@ impl Workspace {
         }
         let view = self.changes.get(&from);
         let status = match view {
-            Some(v) => v.read.as_ref().map(|r| &r.status),
+            Some(v) => v.read.as_ref().map(|r| r.status()),
             None => self.git.status(machine, folder),
         };
         let Some(status) = status else { return Err("the repository hasn't been read yet: try again".into()) };

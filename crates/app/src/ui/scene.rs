@@ -17,7 +17,7 @@ use super::text::{Face, Fonts};
 use crate::model::keymap::Platform;
 use crate::model::layout::{PaneId, Rect, TabId};
 use crate::model::theme::{Rgba, Theme};
-use crate::model::workspace::{Geometry, Workspace};
+use crate::model::workspace::{Geometry, Prompt, Workspace};
 pub(super) use icons::{cog, half_disc, magnifier, mark, note, rings, screen};
 pub use item::Item;
 use lifted::{lifted_pane, lifted_tab_out};
@@ -234,6 +234,9 @@ pub struct Look<'a> {
     pub focused: bool,
     /// What the pointer is over.
     pub hover: Option<Target>,
+    /// Where the pointer is, in the window (off it: `(-1, -1)`): which of
+    /// two rows with one target it is over.
+    pub pointer: (f32, f32),
     /// Every pane's shaped rows.
     pub terminals: &'a super::terminal::Terminals,
     /// The cursor is in the on half of its blink (always, when it doesn't blink).
@@ -300,9 +303,8 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
     s.hit_area(Rect::new(edge - 3.0, 0.0, 6.0, w.win().window.1), Target::SidebarEdge, "");
     lifted_pane(&mut s, w, look, fonts, &rects);
     lifted_tab_out(&mut s, w, look, fonts);
-    // A question asked from the sidebar, over the panes.
-    if let Some(prompt) = w.win().prompt.as_ref().filter(|p| p.pane.is_none()) {
-        prompt_card(&mut s, look, fonts, g.pane_area, &prompt.text, &prompt.confirm);
+    if let Some((prompt, area)) = prompt_place(w, &g, &rects) {
+        prompt_card(&mut s, look, fonts, area, &prompt.text, &prompt.confirm);
     }
     // The new-tab menu under the strip's `+`.
     if let Some(menu) = &w.win().new_tab_menu {
@@ -364,6 +366,19 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
     }
     super::tooltip::draw(&mut s, look, fonts);
     s
+}
+
+/// The open question and where it is drawn: over the panes when asked
+/// from the sidebar, at the foot of the view it was asked in; none here
+/// for a terminal's, which its card draws.
+fn prompt_place<'a>(w: &'a Workspace, g: &Geometry, rects: &[(PaneId, Rect)]) -> Option<(&'a Prompt, Rect)> {
+    let prompt = w.win().prompt.as_ref()?;
+    let area = match prompt.pane {
+        None => g.pane_area,
+        Some(p) if w.panes.contains_key(&p) => return None,
+        Some(p) => rects.iter().find(|(id, _)| *id == p)?.1,
+    };
+    Some((prompt, area))
 }
 
 /// `top` over `below`, both straight alpha: what CSS draws for a

@@ -2,10 +2,11 @@
 //! git said when one is done.
 
 use super::super::Workspace;
-use crate::model::changes::{DiffLayout, GitDone, GitJob, List, View};
+use crate::model::changes::{DiffLayout, GitDone, GitJob, Queued, View, discard_said, listed_said};
 use crate::model::commands::Git;
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
+use std::path::{Path, PathBuf};
 use yori_client::git::{Compare, Write};
 
 impl Workspace {
@@ -27,41 +28,14 @@ impl Workspace {
                 }
                 None => Err("which branch? `git.create-branch` needs its name".into()),
             },
-            Git::StageHunk | Git::UnstageHunk => {
-                let pane = self.view_pane()?;
-                let list = if g == Git::StageHunk { List::Unstaged } else { List::Staged };
-                let (path, index) = match args {
-                    [path, n, ..] => {
-                        let n: usize = n.parse().ok().filter(|n| *n >= 1).ok_or("a hunk is numbered from 1")?;
-                        (path.clone(), n - 1)
-                    }
-                    [_] => return Err("which hunk? give the file and its number from 1".into()),
-                    [] => {
-                        let v = &self.changes[&pane];
-                        let (shown, file) = v.file().ok_or("there's no file shown")?;
-                        if shown != list {
-                            return Err(if list == List::Unstaged {
-                                "that file's changes are staged already".into()
-                            } else {
-                                "that file's changes aren't staged".into()
-                            });
-                        }
-                        (file.path.clone(), v.hunk)
-                    }
-                };
-                let write = self.changes[&pane].hunk_write(list, &path, index)?;
-                self.queue_write(pane, write)
-            }
-            Git::StageFile | Git::UnstageFile => {
-                let pane = self.view_pane()?;
-                let list = if g == Git::StageFile { List::Unstaged } else { List::Staged };
-                let path = match args.first() {
-                    Some(p) => p.clone(),
-                    None => self.changes[&pane].file().map(|(_, f)| f.path.clone()).ok_or("there's no file shown")?,
-                };
-                let write = self.changes[&pane].file_write(list, &path)?;
-                self.queue_write(pane, write)
-            }
+            Git::StageHunk
+            | Git::UnstageHunk
+            | Git::StageFile
+            | Git::UnstageFile
+            | Git::StageAll
+            | Git::UnstageAll
+            | Git::DiscardFile
+            | Git::DiscardHunk => self.staging_command(g, args),
             Git::Commit => {
                 let pane = self.view_pane()?;
                 let v = self.changes.get_mut(&pane).expect("found above");
@@ -122,7 +96,7 @@ impl Workspace {
         self.read_view(pane);
     }
 
-    pub(in super::super) fn queue_write(&mut self, pane: PaneId, write: Write) -> Result<(), String> {
+    pub(in super::super) fn queue_write(&mut self, pane: PaneId, write: impl Into<Queued>) -> Result<(), String> {
         let machine = self.changes.get(&pane).ok_or("that changes view has closed")?.machine.clone();
         if let Some(why) = self.removed(&machine) {
             return Err(why);
@@ -152,47 +126,23 @@ impl Workspace {
                 let next = v.on_read(result);
                 self.after_read(pane, machine, next);
             }
-            GitJob::Write { root, write } => {
-                let result = result.map(|d| match d {
-                    GitDone::Written(id) => id,
-                    _ => String::new(),
+            GitJob::Write { root, write: Write::Switch { .. } } => {
+                self.on_switch_done(pane, machine, &root, written(result))
+            }
+            GitJob::Write { root, .. } => self.on_change_done(pane, machine, &root, written(result)),
+            GitJob::List { root, write } => {
+                let said = result.and_then(|d| match d {
+                    GitDone::Listed(listed) => Ok(listed_said(&write, listed)),
+                    other => Err(format!("git said {other:?}")),
                 });
-                let switched = matches!(write, Write::Switch { .. });
-                match pane.and_then(|p| self.changes.get_mut(&p).map(|v| (p, v))) {
-                    Some((p, v)) => {
-                        let ok = result.is_ok();
-                        if let (Err(why), true) = (&result, switched)
-                            && let Some(w) = self.windows.get_mut(&self.layout.current())
-                        {
-                            w.message = Some(why.clone());
-                        }
-                        let jobs = v.on_written(result);
-                        self.push_jobs(Some(p), machine, jobs);
-                        if ok && switched {
-                            self.win_mut().message = None;
-                        }
-                    }
-                    // A switch from a pane's bar.
-                    None => match result {
-                        Ok(_) => self.win_mut().message = None,
-                        Err(why) => self.say(format!("couldn't switch branch: {why}")),
-                    },
-                }
-                if switched {
-                    self.win_mut().switcher = None;
-                    // Every view of the repository shows the branch it's on now.
-                    let views: Vec<PaneId> = self
-                        .changes
-                        .iter()
-                        .filter(|(p, v)| Some(**p) != pane && &v.machine == machine && v.root() == Some(&root))
-                        .map(|(p, _)| *p)
-                        .collect();
-                    for p in views {
-                        self.read_view(p);
-                    }
-                }
-                // The pane bars of that repository follow.
-                self.git_changed(machine, &root);
+                self.on_change_done(pane, machine, &root, said);
+            }
+            GitJob::Discard { root, discard } => {
+                let result = result.and_then(|d| match d {
+                    GitDone::Discarded(r) => Ok(r),
+                    other => Err(format!("git said {other:?}")),
+                });
+                self.on_change_done(pane, machine, &root, discard_said(&discard, result));
             }
             job @ (GitJob::Blob { .. } | GitJob::Syntax(_) | GitJob::Sizes { .. }) => {
                 let Some(v) = pane.and_then(|p| self.changes.get_mut(&p)) else { return };
@@ -210,4 +160,71 @@ impl Workspace {
             }
         }
     }
+
+    /// A switch came back in the repository at `root`: as any change, and
+    /// it also closes the switcher, says why it failed in the window, and
+    /// every view of the repository is read again.
+    fn on_switch_done(
+        &mut self,
+        pane: Option<PaneId>,
+        machine: &MachineId,
+        root: &Path,
+        result: Result<String, String>,
+    ) {
+        match pane.and_then(|p| self.changes.get_mut(&p).map(|v| (p, v))) {
+            Some((p, v)) => {
+                let ok = result.is_ok();
+                if let (Err(why), Some(w)) = (&result, self.windows.get_mut(&self.layout.current())) {
+                    w.message = Some(why.clone());
+                }
+                let jobs = v.on_written(result);
+                self.push_jobs(Some(p), machine, jobs);
+                if ok {
+                    self.win_mut().message = None;
+                }
+            }
+            // A switch from a pane's bar.
+            None => match result {
+                Ok(_) => self.win_mut().message = None,
+                Err(why) => self.say(format!("couldn't switch branch: {why}")),
+            },
+        }
+        self.win_mut().switcher = None;
+        // Every view of the repository shows the branch it's on now.
+        let views: Vec<PaneId> = self
+            .changes
+            .iter()
+            .filter(|(p, v)| Some(**p) != pane && &v.machine == machine && v.root().map(PathBuf::as_path) == Some(root))
+            .map(|(p, _)| *p)
+            .collect();
+        for p in views {
+            self.read_view(p);
+        }
+        self.git_changed(machine, root);
+    }
+
+    /// A change came back in `pane`'s view (none: from a pane's bar), in
+    /// the repository at `root`, saying `result`: the view takes its next
+    /// change and reads again, and the pane bars of that repository follow.
+    fn on_change_done(
+        &mut self,
+        pane: Option<PaneId>,
+        machine: &MachineId,
+        root: &Path,
+        result: Result<String, String>,
+    ) {
+        if let Some((p, v)) = pane.and_then(|p| self.changes.get_mut(&p).map(|v| (p, v))) {
+            let jobs = v.on_written(result);
+            self.push_jobs(Some(p), machine, jobs);
+        }
+        self.git_changed(machine, root);
+    }
+}
+
+/// What a write said: a commit's id, else nothing.
+fn written(result: Result<GitDone, String>) -> Result<String, String> {
+    result.map(|d| match d {
+        GitDone::Written(id) => id,
+        _ => String::new(),
+    })
 }

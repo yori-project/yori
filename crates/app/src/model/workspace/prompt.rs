@@ -54,6 +54,13 @@ pub enum Asked {
     Git(PaneId, yori_client::git::action::Action),
     /// Close this window and its tabs, terminals ending.
     CloseWindow(super::super::layout::WindowId),
+    /// Discard a file's or a hunk's not-staged changes in a changes view.
+    Discard {
+        /// The view.
+        pane: PaneId,
+        /// What, as its read offered it.
+        discard: yori_client::git::Discard,
+    },
 }
 
 impl Workspace {
@@ -171,6 +178,7 @@ impl Workspace {
             }
             Asked::Switch(switch) => self.run_switch(switch),
             Asked::Git(pane, action) => self.run_asked_action(pane, action),
+            Asked::Discard { pane, discard } => self.run_discard(pane, discard),
             Asked::CloseWindow(window) => {
                 if let Err(why) = self.close_window_now(window) {
                     self.say(why);

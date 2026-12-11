@@ -11,7 +11,8 @@ use super::scene::{Look, Scene, Target};
 use super::text::{Face, Fonts};
 use crate::model::changes::{Hit as ViewHit, View};
 use crate::model::git_actions::{Hit as HeaderHit, Over};
-use crate::model::git_menu::{self, Entry, GitMenu, Hit, Row};
+use crate::model::git_menu::navigation::GitMenu;
+use crate::model::git_menu::{self, Entry, Hit, Row};
 use crate::model::layout::{PaneId, Rect};
 use crate::model::workspace::Workspace;
 

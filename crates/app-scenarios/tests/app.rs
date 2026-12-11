@@ -1102,25 +1102,45 @@ async fn the_git_menu_opens_and_says_why_rows_are_dimmed(alice: &yori_scenario::
         .await?;
     alice.does("changes.menu", &[]).await?;
     alice
-        .sees_that("sees the menu's rows, Fetch and Pull dimmed saying why", move |s| {
+        .sees_that("sees the menu's rows, Fetch, Pull and Unstage all dimmed saying why", move |s| {
             let items = &s["changes"]["menu"]["items"];
             let labels: Vec<&str> =
                 items.as_array().map(|r| r.iter().filter_map(|r| r["label"].as_str()).collect()).unwrap_or_default();
+            let rows = [
+                "Pull",
+                "Publish branch",
+                "Fetch",
+                "Stage all",
+                "Unstage all",
+                "Discard changes",
+                "Commit",
+                "Branch",
+                "Stash",
+            ];
+            // Read again since the compare changed: a Not staged file shown.
             s["changes"]["menu"]["open"] == true
-                && labels == ["Pull", "Publish branch", "Fetch", "Commit", "Branch", "Stash"]
+                && !s["changes"]["selected"].is_null()
+                && labels == rows
+                && row(items, "Stage all")["dimmed"] == false
+                && row(items, "Unstage all")["reason"] == "there's nothing to unstage"
+                && row(items, "Discard changes")["dimmed"] == false
                 && row(items, "Fetch")["reason"] == "no remote to fetch from"
                 && row(items, "Pull")["reason"] == "feature has no upstream to pull from"
                 && row(&row(items, "Stash")["items"], "Pop latest")["reason"] == "there are no stashes"
                 && row(&row(items, "Stash")["items"], "Stash")["dimmed"] == false
         })
         .await?;
-    // Every remote row is dimmed: the first key lands on Commit ▸, and → opens it.
+    // Every remote row is dimmed: the first key lands on Stage all, the
+    // third (passing Unstage all, dimmed) on Commit ▸, and → opens it.
+    alice.presses("Down").await?;
+    alice.sees_that("sees Stage all selected", |s| s["changes"]["menu"]["selected"] == 3).await?;
+    alice.presses("Down").await?;
     alice.presses("Down").await?;
     alice.presses("Right").await?;
     alice
         .sees_that("sees Commit ▸ open beside its row", |s| {
             let m = &s["changes"]["menu"];
-            m["selected"] == 3 && m["submenu"] == "commit"
+            m["selected"] == 6 && m["submenu"] == "commit"
         })
         .await?;
     alice.presses("Escape").await?;

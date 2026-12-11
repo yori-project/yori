@@ -1,8 +1,9 @@
 //! The changes a view asks git to make, one after another, and what they said.
 
+use super::queued::Queued;
 use super::{GitJob, List, View};
 use yori_client::git::Write;
-use yori_client::git::diff::{self, Change, Direction};
+use yori_client::git::diff::{self, Change, Direction, FileDiff};
 
 /// The most changes waiting their turn in one view.
 pub(super) const MAX_WRITES: usize = 16;
@@ -21,51 +22,73 @@ impl View {
         self.writing.is_some() || !self.writes.is_empty()
     }
 
-    /// Queue `write`: the job to run now, if nothing else runs.
-    pub fn queue(&mut self, write: Write) -> Result<Option<GitJob>, String> {
+    /// Queue `change`: the job to run now, if nothing else runs.
+    pub fn queue(&mut self, change: impl Into<Queued>) -> Result<Option<GitJob>, String> {
+        let change = change.into();
         let Some(root) = self.root().cloned() else { return Err("the changes haven't been read yet".into()) };
-        super::super::git_actions::may_queue(self, &write)?;
+        if let Queued::Write(write) = &change {
+            super::super::git_actions::may_queue(self, write)?;
+        }
         if self.writing.is_none() {
-            self.writing = Some(write.clone());
-            return Ok(Some(GitJob::Write { root, write }));
+            self.writing = Some(change.clone());
+            return Ok(Some(change.job(root)));
         }
         if self.writes.len() >= MAX_WRITES {
             return Err("git is still doing what you asked: wait a moment".into());
         }
-        self.writes.push_back(write);
+        self.writes.push_back(change);
         Ok(None)
     }
 
-    /// A change came back: what it said, and what to run next (the next
-    /// change waiting, and a read).
+    /// A change came back, with what it said (the words of a list's
+    /// passed-over files, a commit's id) or why it failed: what to run
+    /// next (the next change waiting, and a read).
     pub fn on_written(&mut self, result: Result<String, String>) -> Vec<GitJob> {
         let done = self.writing.take();
         self.written += 1;
-        if let Some(Write::Action(action)) = &done {
+        if let Some(Queued::Write(Write::Action(action))) = &done {
             super::super::git_actions::on_done(self, action, &result);
         }
-        self.said = Some(match (&done, &result) {
+        self.said = self.said_of(done.as_ref(), &result).filter(|s| !(s.ok && s.text.is_empty()));
+        let mut jobs = Vec::new();
+        if let (Some(next), Some(root)) = (self.writes.pop_front(), self.root().cloned()) {
+            self.writing = Some(next.clone());
+            jobs.push(next.job(root));
+        }
+        jobs.extend(self.want_read());
+        jobs
+    }
+
+    /// What the view's own line says once `done` came back with `result`:
+    /// a commit's id (its message cleared), a switch's branch, a list's
+    /// passed-over files, git's reason.
+    fn said_of(&mut self, done: Option<&Queued>, result: &Result<String, String>) -> Option<Said> {
+        Some(match (done, result) {
             // Its outcome is said under the header, with Run in a terminal.
-            (Some(Write::Action(_)), _) => Said { ok: true, text: String::new() },
-            (Some(Write::Commit(_)), Ok(id)) => {
+            (Some(Queued::Write(Write::Action(_))), _) => return None,
+            (Some(Queued::Write(Write::Commit(_))), Ok(id)) => {
                 self.message.clear();
                 self.editing = false;
                 Said { ok: true, text: if id.is_empty() { "Committed".into() } else { format!("Committed {id}") } }
             }
-            (Some(Write::Switch { branch, .. }), Ok(_)) => Said { ok: true, text: format!("Switched to {branch}") },
-            (_, Ok(_)) => Said { ok: true, text: String::new() },
+            (Some(Queued::Write(Write::Switch { branch, .. })), Ok(_)) => {
+                Said { ok: true, text: format!("Switched to {branch}") }
+            }
+            // Files passed over were not staged as asked.
+            (Some(Queued::List(..)), Ok(words)) => Said { ok: words.is_empty(), text: words.clone() },
+            (_, Ok(_)) => return None,
             (_, Err(why)) => Said { ok: false, text: why.clone() },
-        });
-        if self.said.as_ref().is_some_and(|s| s.ok && s.text.is_empty()) {
-            self.said = None;
+        })
+    }
+
+    /// Whether a hunk's patch can be built now, to `verb` it ("stage",
+    /// "discard"): it is checked against the blob ids as last read, which a
+    /// patch built before the last change shows would not match.
+    pub(super) fn hunk_ready(&self, verb: &str) -> Result<(), String> {
+        if self.busy() || self.read_of != self.written {
+            return Err(format!("git is still making the last change: {verb} the next hunk once it shows"));
         }
-        let mut jobs = Vec::new();
-        if let (Some(write), Some(root)) = (self.writes.pop_front(), self.root().cloned()) {
-            self.writing = Some(write.clone());
-            jobs.push(GitJob::Write { root, write });
-        }
-        jobs.extend(self.want_read());
-        jobs
+        Ok(())
     }
 
     /// The change that stages (or, from the staged list, unstages) hunk
@@ -79,11 +102,7 @@ impl View {
                 return Err(super::super::git_actions::no_hunks_of(list).into());
             }
         };
-        // Its patch is checked against the blobs as last read: one built
-        // before the last change shows would be refused.
-        if self.busy() || self.read_of != self.written {
-            return Err("git is still making the last change: stage the next hunk once it shows".into());
-        }
+        self.hunk_ready("stage")?;
         let file = self.files(list).iter().find(|f| f.path == path).ok_or_else(|| format!("{path} isn't listed"))?;
         if file.binary {
             return Err("a binary file is staged whole: stage the file".into());
@@ -117,18 +136,22 @@ impl View {
     /// it (from the staged list), whole.
     pub fn file_write(&self, list: List, path: &str) -> Result<Write, String> {
         let file = self.files(list).iter().find(|f| f.path == path).ok_or_else(|| format!("{path} isn't listed"))?;
-        let mut paths = vec![file.path.clone()];
+        if list == List::Unstaged && super::stage_all::is_own_repository(file) {
+            return Err(super::stage_all::own_repository(file));
+        }
         match list {
-            List::Unstaged | List::Conflicts => Ok(Write::StageFile(paths)),
-            List::Staged => {
-                if let Some(from) = &file.from
-                    && file.change == Change::Renamed
-                {
-                    paths.push(from.clone());
-                }
-                Ok(Write::UnstageFile(paths))
-            }
+            List::Unstaged | List::Conflicts => Ok(Write::StageFile(written_paths(list, file))),
+            List::Staged => Ok(Write::UnstageFile(written_paths(list, file))),
             List::Branch | List::WorkingTree => Err("committed changes can't be staged".into()),
         }
     }
+}
+
+/// The paths a file of `list` stages or unstages, its checkbox's and
+/// Stage all's alike: its own; and, unstaging a rename, the name it had,
+/// which the rename took out of the index. A copy's source and a Not
+/// staged rename's old name stay as they are.
+pub(super) fn written_paths(list: List, file: &FileDiff) -> Vec<String> {
+    let old = file.from.as_ref().filter(|_| list == List::Staged && file.change == Change::Renamed);
+    [&file.path].into_iter().chain(old).cloned().collect()
 }

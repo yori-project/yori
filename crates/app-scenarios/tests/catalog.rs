@@ -26,8 +26,6 @@ fn the_catalog_and_the_scenarios_agree() {
             ("S-142", "app", "T5q.4"),
             ("S-143", "app", "T5q.4"),
             ("S-144", "app", "T5q.4"),
-            ("S-147", "app", "T5q.7"),
-            ("S-148", "app", "T5q.7"),
         ],
     };
     let problems = disagreements_in(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."), &end);

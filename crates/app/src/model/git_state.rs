@@ -8,13 +8,14 @@
 
 use super::changes::{List, View};
 use super::git_actions::{Over, sync};
-use super::git_menu::{self, Entry, GitMenu, Row, Sub};
+use super::git_menu::navigation::GitMenu;
+use super::git_menu::{self, Entry, Row, Sub};
 use super::git_picker::Picker;
 use serde_json::{Value, json};
 
 /// `changes`, the view's own, with the git menu's fields added.
 pub fn extended(mut changes: Value, view: &View) -> Value {
-    let stashes = view.read.as_ref().map(|r| r.facts.stashes.as_slice()).unwrap_or_default();
+    let stashes = view.read.as_ref().map(|r| r.facts().stashes.as_slice()).unwrap_or_default();
     let actions = &view.actions;
     changes["sync"] = sync(view).map_or(Value::Null, |s| {
         json!({
