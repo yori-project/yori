@@ -159,7 +159,10 @@ impl Pane {
     fn refusal_heard(&mut self, event: Event) {
         match event {
             // Keys that went nowhere, as the daemon told it.
-            Event::KeysGoNowhere { .. } => self.keys_went_nowhere = true,
+            Event::KeysGoNowhere { .. } => {
+                self.keys_went_nowhere = true;
+                self.input_box.not_delivered();
+            }
             // "Not now" still holds: the daemon's value, in the words its
             // refusal had.
             Event::NotNow { by, seconds } => {
@@ -171,6 +174,7 @@ impl Pane {
             Event::InputRefused(why) => {
                 self.error = Some(why);
                 self.error_passes = true;
+                self.input_box.not_delivered();
             }
             Event::Error(why) => self.error_heard(why),
             // `apply` passes only refusals and errors here.

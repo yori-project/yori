@@ -130,6 +130,7 @@ const BEFORE_GIT_MENU: &[(&str, &str)] = &[
     ("terminal.find", "Find in terminal"),
     ("terminal.find-next", "Find next in terminal"),
     ("terminal.find-previous", "Find previous in terminal"),
+    ("terminal.input-box", "Input box"),
     ("changes.open", "Show changes"),
     ("git.switch-branch", "Switch branch"),
     ("git.create-branch", "Create branch"),

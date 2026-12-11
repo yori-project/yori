@@ -62,6 +62,18 @@ impl Composer {
         }
     }
 
+    /// Delete from the start of the caret's line to the caret.
+    pub fn delete_to_line_start(&mut self) {
+        let start = self.text[..self.caret].rfind('\n').map_or(0, |at| at + 1);
+        self.text.replace_range(start..self.caret, "");
+        self.caret = start;
+    }
+
+    /// Whether `typed` fits whole in what the composer holds.
+    pub fn fits(&self, typed: &str) -> bool {
+        self.text.len() + typed.len() <= MOST_HELD
+    }
+
     /// Delete the character after the caret.
     pub fn delete(&mut self) {
         if self.caret < self.text.len() {

@@ -49,6 +49,9 @@ impl App {
         if self.find_ime(&event) {
             return;
         }
+        if self.input_box_ime(&event) {
+            return;
+        }
         if let Some(field) = self.ui_mut().field.as_mut() {
             if let ImeEvent::Commit(text) = event {
                 let room = 128usize.saturating_sub(field.text.chars().count());
@@ -100,7 +103,8 @@ impl App {
             || self.ui().field.is_some()
             || (self.font_field.is_some() && self.workspace.settings_shown())
             || (self.workspace.machine_settings.typing.is_some() && self.workspace.settings_shown())
-            || self.connect_field_open();
+            || self.connect_field_open()
+            || self.workspace.input_box_in().is_some();
         let drives =
             focused.and_then(|p| self.workspace.panes.get(&p)).is_some_and(|p| p.is_driving() && p.status.takes_keys());
         let wanted = field || drives;

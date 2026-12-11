@@ -87,30 +87,8 @@ fn send_button(c: &mut Canvas, at: &Place, field: Rect, z: Sizes) {
     c.s.hit_area(rect, Target::Chat(Hit::Send), "Send");
 }
 
-/// `text` over lines at most `room` wide, at spaces (a word wider than a
-/// line broken where it must), and at its line breaks: each line's byte
-/// range, a line break kept at its line's end.
+/// `text` over lines at most `room` wide (`line_ranges`).
 fn lines(c: &mut Canvas, text: &str, room: f32, z: Sizes) -> Vec<(usize, usize)> {
     let set = text_set(c, z);
-    let mut out = Vec::new();
-    let (mut start, mut end) = (0, 0);
-    for (i, ch) in text.char_indices() {
-        let next = i + ch.len_utf8();
-        if ch == '\n' {
-            out.push((start, next));
-            (start, end) = (next, next);
-            continue;
-        }
-        if c.measure(set, &text[start..next]) > room && next - start > ch.len_utf8() {
-            // Back to the last space, if there's one on the line.
-            let cut = text[start..i].rfind(' ').map_or(i, |s| start + s + 1);
-            out.push((start, cut));
-            start = cut;
-        }
-        end = next;
-    }
-    if start < end || out.is_empty() || text.ends_with('\n') {
-        out.push((start, text.len()));
-    }
-    out
+    super::super::line_ranges::line_ranges(text, room, |piece| c.measure(set, piece))
 }

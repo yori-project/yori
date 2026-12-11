@@ -179,6 +179,7 @@ impl App {
             | Target::Close(_)
             | Target::Zoom(_)
             | Target::Find(..)
+            | Target::InputBox(_)
             | Target::ToTab(_)
             | Target::Avatar(..)
             | Target::AvatarMore(_)) => self.press_pane_bar(t),

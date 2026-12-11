@@ -26,6 +26,7 @@ mod draw;
 pub(in crate::ui) mod find;
 mod grid;
 mod ink;
+pub(in crate::ui) mod input_box;
 mod link_mark;
 mod shape;
 

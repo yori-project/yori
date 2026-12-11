@@ -62,3 +62,6 @@
 # cmd-shift-g is cmd-g, so Shift+Enter in the field is the previous match.
 "cmd-f" = "terminal.find"
 "cmd-g" = "terminal.find-next"
+# The focused terminal pane's input box: write a prompt or a command
+# here, edited at once, and Enter sends it whole.
+"cmd-i" = "terminal.input-box"

@@ -10,6 +10,7 @@ mod screen_setup;
 mod size;
 mod status;
 
+use super::input_box::InputBox;
 use super::layout::PaneId;
 use super::machines::MachineId;
 use super::pane_find::PaneFind;
@@ -177,6 +178,8 @@ pub struct Pane {
     pub git_asked: Option<String>,
     /// Its find: what it looks for, and the field while open.
     pub find: PaneFind,
+    /// Its input box: what is written there, and whether it is open.
+    pub input_box: InputBox,
 }
 
 impl Pane {
@@ -234,6 +237,7 @@ impl Pane {
             output_at: None,
             git_asked: None,
             find: PaneFind::default(),
+            input_box: InputBox::default(),
         }
     }
 

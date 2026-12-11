@@ -1048,6 +1048,47 @@ full-screen program (the alternate screen) find sees only what the
 program shows, found again as it draws; the history under it is out of
 reach until it ends. `state` says each pane's `find`.
 
+### The input box (gate M5r)
+
+⌘I (Ctrl+Shift+I on Linux and Windows; `terminal.input-box`) on the
+focused terminal pane opens its **input box** over the foot of its
+terminal, the pane's width less a margin, and closes it again. A prompt
+for an agent, or a command for a shell, is written there: typed, edited
+and drawn by the app at once, so on a far machine writing never waits
+for the network. Enter sends the whole text to the program as one input:
+the text as a paste in the program's modes (bracketed when it asks),
+then an Enter in its modes, so the program never gets the Enter without
+its text. A text of blanks sends the Enter alone. The box empties and
+stays open for the next one. `model::input_box` keeps each pane's box,
+`ui::input_box` routes its keys and `ui::terminal::input_box` draws it:
+its text in the terminal's font, wrapped, at most six lines shown (those
+around the caret), in the dialog's colours with an accent border while
+its pane has the focus, and "Write here: ↵ sends it whole · ⇧↵ new line"
+while empty.
+
+While it is open on the focused pane, the box takes text, Shift+Enter (a
+new line), and, while it holds text, Enter, Backspace, Delete, Left,
+Right, Home, End and the line keys (⌘←, ⌘→, ⌘⌫ on the Mac). Every other
+key is the program's as before, and so is any of those with Ctrl, Super
+or an Alt the layout didn't use for its text: Escape stops an agent,
+Ctrl+C interrupts, and with the box empty the arrows and Enter answer an
+agent's question. A held key stays with whoever took its press: a held
+Backspace that empties the box never goes on into the program's line,
+and a held Enter sends once. The app's other keys still run; find's
+field, open on the same pane, has the keys first. A paste and an input
+method's text go into the box whole (what the method composes isn't
+shown, as in find's field); a paste too long for the box (16 KiB) is
+left out and said.
+
+The box is the person's own: nothing of it reaches the daemon, other
+people or the disk until it is sent, and the pane keeps its text while
+it lives, closed or open. Enter while someone else drives sends nothing,
+keeps the text and the pane says so, as for a key (D26); with nobody
+driving, the send takes the pane as a key does. A send the daemon
+refuses, or that lost a race to take the pane, is written back into an
+empty box. The box covers the bottom rows of the terminal while it is
+open, where a program's own input line is.
+
 ## Presence and control
 
 - Every member has a stable colour, used for their avatar, their driver

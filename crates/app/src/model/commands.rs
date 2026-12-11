@@ -239,6 +239,9 @@ pub enum Command {
     TerminalFindNext,
     /// Go to the previous match of the focused pane's find, wrapping.
     TerminalFindPrevious,
+    /// Open the focused terminal pane's input box, or close it: text
+    /// written in the app and sent whole on Enter.
+    TerminalInputBox,
     /// Zoom the focused pane to fill its tab, or zoom it back: this device's
     /// own.
     ZoomPane,
@@ -277,7 +280,7 @@ impl Command {
     /// paste doesn't: a held ⌘V would queue the clipboard again and again;
     /// nor does text of your own (a held key would run a command again).
     pub fn repeats(self) -> bool {
-        !matches!(self, Command::Paste | Command::SendText)
+        !matches!(self, Command::Paste | Command::SendText | Command::TerminalInputBox)
     }
 
     /// Whether it is keys for the focused pane's program (a line key, a

@@ -167,6 +167,7 @@ commands! {
         TerminalFind => "terminal.find", "Find in terminal";
         TerminalFindNext => "terminal.find-next", "Find next in terminal";
         TerminalFindPrevious => "terminal.find-previous", "Find previous in terminal";
+        TerminalInputBox => "terminal.input-box", "Input box";
     }
     git {
         OpenChanges => "changes.open", "Show changes";

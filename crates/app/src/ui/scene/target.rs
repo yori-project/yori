@@ -166,6 +166,8 @@ pub enum Target {
     Zoom(PaneId),
     /// Something in a pane's find field.
     Find(PaneId, crate::ui::terminal::find::FindHit),
+    /// A pane's input box.
+    InputBox(PaneId),
     /// A pane's "Move pane to a tab of its own" button, in the zoom
     /// button's place in a solo session's split.
     ToTab(PaneId),

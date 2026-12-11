@@ -19,6 +19,11 @@ impl App {
                 let _ = self.workspace.toggle_zoom(Some(id));
             }
             Target::Find(id, hit) => self.find_click(id, hit),
+            // A click on the input box gives it the keys: its pane's focus.
+            Target::InputBox(id) => {
+                self.workspace.focus(id);
+                self.redraw();
+            }
             // In a solo session's split.
             Target::ToTab(id) => {
                 if let Err(why) = self.workspace.pane_to_tab(id, crate::model::workspace::TabSlot::AfterItsTab) {

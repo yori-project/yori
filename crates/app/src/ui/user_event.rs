@@ -40,4 +40,6 @@ pub enum PasteTo {
     Field,
     /// The chat panel's composer, every line of it.
     Chat,
+    /// A pane's input box, every line of it.
+    InputBox(PaneId),
 }

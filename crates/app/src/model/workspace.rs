@@ -26,6 +26,7 @@ mod git_menu;
 mod guesses;
 mod history;
 mod input;
+mod input_box;
 mod jump_anywhere;
 mod keep;
 mod looking;

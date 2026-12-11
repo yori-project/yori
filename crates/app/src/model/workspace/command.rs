@@ -257,9 +257,10 @@ impl Workspace {
             | Command::ViewerFind
             | Command::ViewerFindNext
             | Command::ViewerReload => self.files_command(command, args),
-            Command::TerminalFind | Command::TerminalFindNext | Command::TerminalFindPrevious => {
-                self.terminal_find_command(command, args)
-            }
+            Command::TerminalFind
+            | Command::TerminalFindNext
+            | Command::TerminalFindPrevious
+            | Command::TerminalInputBox => self.terminal_pane_command(command, args),
             Command::ZoomPane => self.toggle_zoom(None),
             // `pane.to-tab [pane] [before tab]`.
             Command::PaneToTab => {

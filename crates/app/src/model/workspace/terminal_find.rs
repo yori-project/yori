@@ -1,4 +1,4 @@
-//! Find in a terminal pane: its commands on the
+//! Find in a terminal pane and its input box: their commands on the
 //! focused pane, and which place find's keys go to.
 
 use super::Workspace;
@@ -10,11 +10,12 @@ use std::time::Instant;
 
 impl Workspace {
     /// `terminal.find [text]` (open, its words selected; with text, find
-    /// that), `terminal.find-next` and `terminal.find-previous`, on the
+    /// that), `terminal.find-next` and `terminal.find-previous`, and
+    /// `terminal.input-box` (open the input box, or close it), on the
     /// focused terminal pane.
-    pub(super) fn terminal_find_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    pub(super) fn terminal_pane_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
         let pane = self.layout.focused().and_then(|p| self.panes.get_mut(&p));
-        let pane = pane.ok_or("no terminal pane is focused: find works in one")?;
+        let pane = pane.ok_or("no terminal pane is focused: find and the input box work in one")?;
         let now = Instant::now();
         match command {
             Command::TerminalFind => {
@@ -31,7 +32,11 @@ impl Workspace {
                 pane.step_find(if command == Command::TerminalFindNext { 1 } else { -1 });
                 Ok(())
             }
-            _ => Err(format!("`{}` isn't a find command", command.id())),
+            Command::TerminalInputBox => {
+                pane.input_box.toggle();
+                Ok(())
+            }
+            _ => Err(format!("`{}` isn't a terminal pane's command", command.id())),
         }
     }
 
@@ -50,6 +55,12 @@ impl Workspace {
     /// takes the keys.
     pub fn finding_in(&self) -> Option<PaneId> {
         self.focused_pane().filter(|p| p.find.is_open()).map(|p| p.id)
+    }
+
+    /// The focused terminal pane while its input box is open: the box
+    /// takes text and the keys that edit it.
+    pub fn input_box_in(&self) -> Option<PaneId> {
+        self.focused_pane().filter(|p| p.input_box.is_open()).map(|p| p.id)
     }
 
     fn focused_pane(&self) -> Option<&Pane> {

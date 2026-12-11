@@ -25,6 +25,13 @@ impl App {
         if self.workspace.git_field_open() {
             return self.paste_into_field();
         }
+        // An open input box takes it whole, whoever drives: nothing is sent.
+        if let Some(pane) = self.workspace.input_box_in() {
+            if self.paste_reading {
+                return Err("a paste is still being read".into());
+            }
+            return self.read_clipboard(PasteTo::InputBox(pane));
+        }
         let Some(pane) = self.workspace.layout.focused() else { return Err("there's no pane to paste into".into()) };
         if !self.workspace.takes_typing(pane) {
             // As a key while watching: it goes nowhere, said.
@@ -81,6 +88,10 @@ impl App {
             PasteTo::Chat => {
                 self.workspace.chat_paste(&text);
                 self.redraw();
+                return;
+            }
+            PasteTo::InputBox(pane) => {
+                self.type_in_input_box(pane, &text);
                 return;
             }
             PasteTo::Field => {

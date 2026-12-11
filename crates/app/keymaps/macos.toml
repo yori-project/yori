@@ -67,3 +67,6 @@
 "cmd-f" = "terminal.find"
 "cmd-g" = "terminal.find-next"
 "cmd-shift-g" = "terminal.find-previous"
+# The focused terminal pane's input box: write a prompt or a command
+# here, edited at once, and Enter sends it whole.
+"cmd-i" = "terminal.input-box"

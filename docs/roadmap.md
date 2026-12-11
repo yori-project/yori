@@ -5,6 +5,15 @@ milestones already done stay in the project's history.
 A task that changes more than one repository is in the roadmap of each:
 the relay and the daemon keep their own.
 
+## M5r: The input box
+
+Gate [M5r](gates/M5r.md), a first version to try.
+
+- **T5.56 The input box.** ⌘I on a terminal pane opens a box where a
+  prompt or a command is written and edited in the app, at once, and
+  sent whole on Enter, as a paste and an Enter in one input. Design
+  [input-box.md](designs/input-box.md).
+
 ## M8: Anywhere, and the cloud tier (optional for users)
 
 Reshaped by the owner on 2026-11-17. The base app keeps working with no

@@ -8,6 +8,7 @@ use super::input::KeyPress;
 use super::{App, input};
 use crate::model::commands::Command;
 use crate::model::find_keys::{FindPlace, find_command};
+use crate::model::layout::PaneId;
 use std::time::Instant;
 use yori_vt::{KeyAction, MouseAction};
 
@@ -193,6 +194,9 @@ impl App {
         if self.find_key(&press) {
             return;
         }
+        if self.input_box_key(&press) {
+            return;
+        }
         // A Machines card's field, or its question: the
         // field's keys never reach a program; the app's own chords still
         // run, putting the field back. Shown elsewhere, the field lets go.
@@ -361,11 +365,7 @@ impl App {
     /// drives. Whether anything was sent.
     fn encode_and_send(&mut self, press: &KeyPress, at: Instant) -> bool {
         let Some(pane) = self.workspace.layout.focused() else { return false };
-        let Some(p) = self.workspace.panes.get(&pane) else { return false };
-        self.key_encoder.set_modes_from(&p.screen);
-        self.key_encoder.set_option_as_alt(input::vt_option_as_alt(self.settings.option_as_alt));
-        let event = press.event(self.platform, self.settings.option_as_alt, false);
-        let bytes = self.key_encoder.encode(&event).unwrap_or_default();
+        let bytes = self.encode_key(pane, press);
         if bytes.is_empty() {
             return false;
         }
@@ -376,5 +376,15 @@ impl App {
             }
             None => false,
         }
+    }
+
+    /// `press` encoded in `pane`'s program's modes: nothing if there's no
+    /// such pane, or the key sends nothing there.
+    pub(super) fn encode_key(&mut self, pane: PaneId, press: &KeyPress) -> Vec<u8> {
+        let Some(p) = self.workspace.panes.get(&pane) else { return Vec::new() };
+        self.key_encoder.set_modes_from(&p.screen);
+        self.key_encoder.set_option_as_alt(input::vt_option_as_alt(self.settings.option_as_alt));
+        let event = press.event(self.platform, self.settings.option_as_alt, false);
+        self.key_encoder.encode(&event).unwrap_or_default()
     }
 }

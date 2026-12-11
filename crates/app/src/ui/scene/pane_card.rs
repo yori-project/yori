@@ -102,6 +102,8 @@ pub(super) fn pane_card(
     }
     // Its find field, while open.
     crate::ui::terminal::find::draw_field(s, look, fonts, pane, inner);
+    // Its input box, while open.
+    crate::ui::terminal::input_box::draw_box(s, look, fonts, pane, inner, focused);
 
     // A change of control, an ask's end, or keys going nowhere: a note at
     // the bottom of its terminal for 3 s, the needs-you
