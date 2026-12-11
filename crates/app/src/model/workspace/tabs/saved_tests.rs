@@ -19,7 +19,7 @@ fn with_kept_tab() -> (Saved, Vec<Session>) {
     started_as(&mut w, Some(false));
     w.run(Command::NewTab, &[]).unwrap();
     started_as(&mut w, Some(false));
-    let sessions = w.local_sessions().to_vec();
+    let sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     let mut saved = w.saved();
     let layout = &mut saved.layouts[0];
     let tab = serde_json::json!({"id": KEPT, "root": {"canvas": {"id": "#00000000000000f2"}}});

@@ -228,6 +228,8 @@ jobs:
           fi
           chmod +x dist/yori-linux-x86_64
           said="$(YORI_HOME="$RUNNER_TEMP/home" dist/yori-linux-x86_64 --version)"
+          # The version is its first line; the binary's build id follows.
+          said="${said%%$'\n'*}"
           if [ "$said" != "yori ${YORI_RELEASE#v} (${commits:0:7})" ]; then
             echo "::error::the draft's yori says \"$said\", not release ${YORI_RELEASE#v} of commit ${commits:0:7}"
             exit 1

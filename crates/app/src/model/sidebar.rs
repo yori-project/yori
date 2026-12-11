@@ -11,7 +11,8 @@
 use super::folder_rows::{Shows, Walked, walk};
 use super::machines::{KeptUnseen, MAX_SESSION_ROWS, MachineId, MachineView};
 use super::workspace::Workspace;
-use yori_client::{GroupId, PinId, Pinned, Session, TerminalId};
+use crate::model::machines::SessionView;
+use yori_client::{GroupId, PinId, Pinned, TerminalId};
 
 mod agents_panel;
 mod row;
@@ -25,7 +26,7 @@ pub use row_words::{
 };
 
 /// A terminal of a session, as the sidebar lists it.
-type ListedTerminal<'a> = (&'a Session, &'a yori_client::Terminal);
+type ListedTerminal<'a> = (&'a SessionView, &'a yori_client::Terminal);
 
 /// One row and its place, in logical pixels from the top of the
 /// sidebar's scrolled rows.
@@ -163,7 +164,7 @@ pub fn rows(w: &Workspace) -> (Vec<Placed>, f32) {
 /// of `m`: never a helper hidden behind its parent; and (by terminal) with
 /// several windows, only those shown in it, and those shown nowhere as their
 /// session is.
-fn listed_here(w: &Workspace, m: &MachineView, s: &Session, t: &yori_client::Terminal) -> bool {
+fn listed_here(w: &Workspace, m: &MachineView, s: &SessionView, t: &yori_client::Terminal) -> bool {
     if w.helper_hidden(&m.id, s, t) {
         return false;
     }

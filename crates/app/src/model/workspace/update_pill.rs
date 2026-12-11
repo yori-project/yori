@@ -13,7 +13,6 @@
 
 use super::Section;
 use super::Workspace;
-use super::machine_settings::Compared;
 use super::update_all::Tried;
 use crate::model::machines::MachineView;
 
@@ -142,13 +141,13 @@ impl Workspace {
             });
         }
         let this = self.machines.local();
-        let runs = this.version.as_deref()?;
+        let runs = &this.build()?.release;
         let version =
             self.machine_settings.latest_release.clone().filter(|latest| yori_proto::release::is_newer(latest, runs));
         let others = || self.machines.owned().filter(|m| m.id != this.id);
         // The servers a click would try: Update all's rule.
         let updatable = || others().filter(|m| self.can_update_now(m).is_ok());
-        let behind = |m: &MachineView| Compared::of(Some(runs), m.version.as_deref()) == Compared::Behind;
+        let behind = |m: &MachineView| m.build().is_some_and(|b| yori_proto::release::is_newer(runs, &b.release));
         if version.is_none() && !updatable().any(behind) {
             return None;
         }
@@ -241,7 +240,8 @@ mod tests {
         for (id, reach) in [(&local, Reach::Local), (&build, Reach::online(Default::default()))] {
             let m = w.machines.get_mut(id).unwrap();
             m.reach = reach;
-            m.version = Some("0.4.17+a1b2c3d".into());
+            m.build_told
+                .told(Some(crate::model::machines::tests_support::build("0.4.17+a1b2c3d")), std::time::UNIX_EPOCH);
         }
         w.take_effects();
         (w, local, build)
@@ -272,7 +272,11 @@ mod tests {
     #[test]
     fn update_pill_says_update_alone_when_only_a_machine_is_behind() {
         let (mut w, _, build) = laptop();
-        w.on_version(&build, "0.4.16+a1b2c3d".into());
+        w.on_build(
+            &build,
+            Some(crate::model::machines::tests_support::build("0.4.16+a1b2c3d")),
+            std::time::SystemTime::now(),
+        );
         let pill = w.update_pill().unwrap();
         assert_eq!(pill.words(), "Update");
         assert_eq!(pill.tooltip(), "Updates this machine to the latest release, then build");
@@ -288,7 +292,11 @@ mod tests {
         w.machines.get_mut(&build).unwrap().reach = Reach::online(Default::default());
         assert_eq!(w.update_pill().unwrap().words(), "Update");
         // A newer one isn't behind.
-        w.on_version(&build, "0.4.19+a1b2c3d".into());
+        w.on_build(
+            &build,
+            Some(crate::model::machines::tests_support::build("0.4.19+a1b2c3d")),
+            std::time::SystemTime::now(),
+        );
         assert_eq!(w.update_pill(), None);
     }
 

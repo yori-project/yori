@@ -40,15 +40,23 @@ pub enum Notice {
         /// notice (only a real change is told: `Notice::Reach`).
         rtt: Arc<std::sync::atomic::AtomicU64>,
     },
-    /// The release a machine's daemon says it is (`0.2.0`): read when
-    /// it is reached, again every [`VERSION_EVERY`], and at once when asked
-    /// (`Effect::ReadVersions`).
-    Version {
+    /// What a machine's client is told of its daemon's build, as each
+    /// connection's welcome says it: now and at each change, nothing asked.
+    Build {
         /// The machine (this one by its id).
         machine: MachineId,
-        /// As its build says it (`0.2.0`): a daemon says its release and the
-        /// hash of its binary, never its commit.
-        version: String,
+        /// Its release, the hash of its binary, and the commit it was built
+        /// from and whether the release pipeline built it, when it says;
+        /// `None` while not told.
+        build: Option<yori_client::Build>,
+    },
+    /// What a machine's client is told of the files its daemon didn't
+    /// read, now and at each change.
+    FilesNotRead {
+        /// The machine (this one by its id).
+        machine: MachineId,
+        /// The files left alone and set aside; `None` while not told.
+        told: Option<yori_client::FilesNotRead>,
     },
     /// How turning a machine's relay on or off went.
     RelaySet {
@@ -263,7 +271,8 @@ impl Notice {
             Notice::Machines(_) => "notice: the machines",
             Notice::Reach { .. } => "notice: a machine's reach",
             Notice::MachineConnected { .. } => "notice: a machine connected",
-            Notice::Version { .. } => "notice: a machine's version",
+            Notice::Build { .. } => "notice: a machine's build",
+            Notice::FilesNotRead { .. } => "notice: the files a machine's daemon didn't read",
             Notice::Updated { .. } => "notice: a machine updated",
             Notice::LatestRelease(_) => "notice: the latest release",
             Notice::ThisRelay(_) => "notice: this machine's relay",

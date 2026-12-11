@@ -121,7 +121,7 @@ fn the_switchs_question_reads_right_for_one_file_a_cut_read_and_other_terminals(
     assert_eq!(question(&mut w).unwrap(), "Switch to feature? At least 1 changed file come with you to feature.");
     // No changed files, three other terminals in the checkout: a capital, and "work".
     let (mut w, _) = read_pane(&[]);
-    let mut sessions = w.local_sessions().to_vec();
+    let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     let mut extra = Vec::new();
     for i in 0..3 {
         let mut t = sessions[0].terminals[0].clone();
@@ -137,7 +137,7 @@ fn the_switchs_question_reads_right_for_one_file_a_cut_read_and_other_terminals(
     // One alone "works", after the files: "Mind: a terminal …".
     // A plain shell names its program (`sh`): still a terminal, not an agent.
     let (mut w, _) = read_pane(&[("n.txt", FileKind::New)]);
-    let mut sessions = w.local_sessions().to_vec();
+    let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     let mut t = sessions[0].terminals[0].clone();
     t.id = yori_client::TerminalId::new("other");
     t.folder = Some("/r".into());

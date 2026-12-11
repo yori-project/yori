@@ -89,10 +89,10 @@ fn version_line(w: &Workspace, look: &Look) -> (String, Rgba) {
         };
         return (said.text.clone(), colour);
     }
-    let runs = w.machines.local().version.as_deref().filter(|_| w.compared(w.machines.local()) != Compared::Same);
+    let runs = w.machines.local().build().filter(|_| w.compared(w.machines.local()) != Compared::Same);
     match runs {
-        Some(v) => {
-            (format!("This app is {app}; this machine runs {}: reopen Yori to match.", version_shown(v)), ui.accent)
+        Some(build) => {
+            (format!("This app is {app}; this machine runs {}: reopen Yori to match.", build.shown()), ui.accent)
         }
         None => (format!("This app is {app}. Update all updates this machine, then every server."), ui.label),
     }

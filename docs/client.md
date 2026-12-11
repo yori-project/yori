@@ -772,7 +772,12 @@ its pins, in `YORI_APP_HOME/machines/<machine's fingerprint>.json` (0600,
 written on a thread of its own each time the machine lists its sessions), at
 most 1 MiB a machine (sessions left out from the last, those with no tabs
 first, until it fits; a bigger file is never read) and 64 machines (the
-least recently written dropped first). At launch each is shown, dimmed
+least recently written dropped first). A session kept there is the
+app's own record of it, never one its daemon said: it keeps no role (until
+its machine answers, this home's role there is the one the machine gave
+when it let this home in), and one an app from before sessions could be solo wrote, which
+doesn't say whether it was shared, is read as shared, its kept tabs its
+machine's. At launch each is shown, dimmed
 and read-only (a solo session's tabs, this device's own, dimmed but not
 read-only), its panes saying what they wait for ("connecting to the
 daemon…", "build isn't answering"), until that machine answers; then it
@@ -923,11 +928,7 @@ its id, its terminal, its attachment, its screen and its scroll.
   named). In a tab of one pane it's refused: "it's its tab's only pane".
 - **A shared session's panes stay in their tabs**: the pane doesn't
   lift, and its bar says why for 5 s, "api is shared: its panes stay in
-  their tabs" (for a session known only from a launch cache an older app
-  wrote, which doesn't say whether it is shared, until its machine
-  answers: "build's yori is older: its panes stay in their tabs (update
-  it)"); `panes[].bar.movable` is
-  `true` or those words. The one exception is the private move, next.
+  their tabs"; `panes[].bar.movable` is `true` or those words. The one exception is the private move, next.
 
 **The Owner's private move** (built; `model/workspace/private.rs`): a
 session's Owner takes a pane's terminal out of a **shared** session into
@@ -1546,9 +1547,15 @@ counted in `links`, as a terminal's), and a row's `1 unread in the chat:
 open it`.
 
 When a chat replaces items a later Yori kept in this home's chat files
-(`ChatEvent::Replaced`), the app's log says which ("yori-app: the chat
-of session … on … replaced items a later Yori kept in its files: …");
-nothing is shown, since what it would say to a person isn't decided.
+(`ChatEvent::Replaced`), the chat says so in one line under its entries
+for each write it is told of, marked with dots as a refused item is: "1
+item from a newer Yori was replaced here", "2 items from a newer Yori
+were replaced here". Writes the client crate counted rather than told
+(`Replaced::More`, when the app falls behind in reading) get one line
+together, of every item they replaced. The app's log says every one,
+with the items where they were told ("yori-app:
+the chat of session … on … replaced items a later Yori kept in its
+files: …").
 
 ### Presence (built)
 
@@ -3918,20 +3925,41 @@ on a keycap, the selected one lime as the sidebar's current row.
     said on the card's foot. A card whose machine is removed, here or
     elsewhere, goes, its question and its field with it.
   - **Versions and updating**: every card, this
-    machine's too, has a **Yori** row: the release its daemon says
-    (`Client::version`, its `Status` build's release, read when it is
-    reached, again every 30 s and at once after an update ends; "0.2.0",
-    or "not known yet": a daemon says its release and its binary's hash,
-    never its commit), and under it how
-    it compares with **this app's** version: "Behind
-    this app's 0.2.1 (…)." (needs-you colour) for an older release, "Not
-    this app's 0.2.1 (…)." (accent) for anything else that isn't the same
-    release: where either side is a bare release (as a daemon says it),
-    the two compare by release alone; otherwise two builds are the same at the same release and
-    commit (a local build of the same commit is the same), or when both
-    are released builds of one version, whatever their commits, since one
-    signed release holds the app and the daemon, built from two
-    repositories.
+    machine's too, has a **Yori** row: the build its daemon says
+    (`Client::build`, as each connection's welcome says it: a hand-over,
+    a restart or an update reconnects, and the new welcome says the new
+    build; a 0.1.1 daemon's welcome says none, and its client fills it from
+    that daemon's status, asked once, on an Owner's connection), shown by
+    the version crate's one rule: "0.2.0 (a1b2c3d)" for a released build,
+    "0.2.0 (a1b2c3d, local build)" for a local one, the release alone for
+    a daemon that doesn't say how it was made (0.1.2 and earlier), or "not
+    known yet" (a member's card of a 0.1.1 machine). A machine not
+    reached now keeps the build it last said; reached on a connection
+    that says none, it is not known. This machine's reach is always
+    local, so its card goes by what its client is told: while its daemon
+    restarts or is stopped, it keeps what it last said.
+    Under it, how it compares with **this app's** version, by
+    release alone: "Behind this app's 0.2.1 (…)." (needs-you colour) for
+    an older release, "Not this app's 0.2.1 (…)." (accent) for a newer
+    one, nothing for the same. The app and `yori` are built from two
+    repositories, so their commits never match and say nothing of each
+    other: the card shows the daemon's commit and whether it is a local
+    build, and never compares them with the app's.
+    Under the comparison, the **files its daemon didn't read** at its
+    start, one line each, in `yori holders`' words (`Client::files_not_read`:
+    said on each connection; while a daemon runs only the chat relay's
+    entries change, and a 0.1.3 daemon tells them as they do): "sessions file left as it is: a later release
+    wrote it (file major 2)", "… left as it is: it needs features the
+    running daemon lacks: groups", "… was damaged and set aside: its copy
+    is at <path>", "… was damaged and couldn't be set aside: left as it
+    is". Nothing while its client hasn't been told (a member's, or of a
+    0.1.1 daemon, which can't say them), and nothing when there are none.
+    A machine not reached now keeps the lines it last said, dimmed, under
+    "As last seen 3 min ago:", its time worded as the card's meta line
+    words it ("As last seen:" while that line gives none); reached again,
+    it shows nothing until its daemon says them. This machine's lines
+    stay so while its daemon restarts or is stopped, timed from when its
+    connection was lost.
     Its buttons (beside the version on a wide card with nothing under it,
     else on a row under it): **Update to match this app** (a machine
     whose version isn't the app's; this machine only when the app is a
@@ -3947,8 +3975,8 @@ on a keycap, the selected one lime as the sidebar's current row.
     (`LastUpdate`, every 2 s, riding out the restart) until it has ended.
     No tab, no SSH: the card says "Updating to 0.2.0…", then "Updated to
     0.2.0 (a1b2c3d)" or the daemon's reason ("isn't signed by Yori's
-    release key"), and every version is read again; until then its version
-    shows the release alone, as its daemon will say it. Matching this app asks
+    release key"). Its version is the one its daemon's new welcome says,
+    never the update's report. Matching this app asks
     for the app's release. Only what a daemon can't do goes over SSH, as a
     run of its own in a new session on this machine, its tab behind the
     settings tab: matching this app when the app is a local build (`yori

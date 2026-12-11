@@ -51,8 +51,8 @@ fn reporting(id: &str, state: AgentState, driver: Option<Member>, by: Person) ->
             conversation: None,
         }],
         structure: Default::default(),
-        role: None,
-        shared: None,
+        role: Role::Owner,
+        shared: true,
     }
 }
 

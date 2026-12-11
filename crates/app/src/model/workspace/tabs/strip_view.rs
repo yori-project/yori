@@ -6,7 +6,8 @@ use super::super::super::machines::{Place, Reach};
 use super::super::super::structure::{self as st, STab};
 use super::super::Workspace;
 use super::{Group, is_provisional, read_only_tab};
-use yori_client::{Session, TabId as STabId};
+use crate::model::machines::SessionView;
+use yori_client::TabId as STabId;
 
 impl Workspace {
     /// The place and structure id of tab `tab`, if it is a session's.
@@ -26,7 +27,7 @@ impl Workspace {
 
     /// The session at `place`, as its machine lists it (or as the launch
     /// cache kept it).
-    pub(in super::super) fn place_session(&self, place: &Place) -> Option<&Session> {
+    pub(in super::super) fn place_session(&self, place: &Place) -> Option<&SessionView> {
         self.sessions_of(&place.machine).iter().find(|s| s.id == place.session)
     }
 
@@ -126,14 +127,14 @@ impl Workspace {
     /// Whether `place`'s tabs are its machine's structure: a shared
     /// session's. Otherwise they are this device's own, a session new
     /// there (not listed yet) included, by what its daemon says
-    /// (`Session::shared`), never guessed. A member is
+    /// (`SessionView::shared`), never guessed. A member is
     /// told a session is solo only as their role there is taken away: from
     /// then on what their device shows of it is its own, as a forgotten
     /// machine's tabs are: it stays as it was,
     /// to be detached saying why, and each pane closed goes at once, sending
     /// nothing ([`Workspace::settle_homes`]).
     pub(in super::super) fn machine_keeps(&self, place: &Place) -> bool {
-        self.place_session(place).is_some_and(|s| s.shared != Some(false))
+        self.place_session(place).is_some_and(|s| s.shared)
     }
 
     /// What `place`'s tabs look like now: the daemon's (or, for a solo

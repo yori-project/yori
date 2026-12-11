@@ -11,11 +11,11 @@
 //! was last written). Each file is written atomically and private, on a
 //! thread of its own, so the window never waits on the disk.
 
-use super::machines::MachineId;
+use super::machines::{MachineId, SessionView, Source};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use yori_client::{
-    Group, GroupId, Pin, PinId, Pinned, Pins, Session, SessionId, Size, Structure, Terminal, TerminalId, TerminalState,
+    Group, GroupId, Pin, PinId, Pinned, Pins, SessionId, Size, Structure, Terminal, TerminalId, TerminalState,
 };
 
 mod disk;
@@ -69,9 +69,17 @@ pub struct CSession {
     pub read_only: Option<String>,
     /// Whether it was shared, as its machine last said, so
     /// a solo session's tabs are this device's own at launch too, before
-    /// its machine answers. `None` in a launch cache an older app wrote.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub shared: Option<bool>,
+    /// its machine answers. Left out by an app from before sessions could
+    /// be solo, when every session's tabs were its machine's: read as
+    /// shared, the tabs it kept.
+    #[serde(default = "kept_by_its_machine")]
+    pub shared: bool,
+}
+
+/// How a session an older app kept without saying whether it was shared
+/// is read: its tabs were its machine's ([`CSession::shared`]).
+fn kept_by_its_machine() -> bool {
+    true
 }
 
 /// A terminal.
@@ -146,7 +154,7 @@ impl Cached {
     }
 
     /// What to keep of `sessions` and `pins` of a machine.
-    pub fn of(machine: &MachineId, name: &str, here: bool, sessions: &[Session], pins: Option<&Pins>) -> Cached {
+    pub fn of(machine: &MachineId, name: &str, here: bool, sessions: &[SessionView], pins: Option<&Pins>) -> Cached {
         let sessions = sessions
             .iter()
             .map(|s| CSession {
@@ -198,15 +206,16 @@ impl Cached {
         }
     }
 
-    /// The sessions it kept, as the client crate lists them: nobody
-    /// drives or watches anything (who does is only known live). A tab
-    /// that doesn't read back is left out.
-    pub fn sessions(&self) -> Vec<Session> {
+    /// The sessions it kept, as the app shows them until their machine
+    /// lists them again: no role, and nobody drives or watches anything
+    /// (who does is only known live). A tab that doesn't read back is left
+    /// out.
+    pub fn sessions(&self) -> Vec<SessionView> {
         self.sessions
             .iter()
             .map(|s| {
                 let id = SessionId::new(s.id.clone());
-                Session {
+                SessionView {
                     id: id.clone(),
                     name: s.name.clone(),
                     terminals: s
@@ -238,9 +247,8 @@ impl Cached {
                         // Not kept: its daemon says it again once it answers.
                         kept_unseen: 0,
                     },
-                    // Not kept: its daemon says it again once it answers.
-                    role: None,
                     shared: s.shared,
+                    source: Source::LaunchCache,
                 }
             })
             .collect()

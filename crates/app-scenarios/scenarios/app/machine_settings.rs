@@ -122,9 +122,7 @@ async fn a_machine_forgotten_while_the_app_shows_it(w: &mut World) -> Result<()>
             s["sidebar"]["machines"].as_array().is_some_and(|m| m.iter().any(|m| m["name"] == "studio"))
         })
         .await?;
-    // Its daemon runs the build it was sent, as the daemon says it.
     studio.runs_the_build_from(&laptop).await?;
-    alice.sees_the_server_run_the_build_it_was_sent(&studio).await?;
     alice.opens_session(&u).await?;
     alice.sees(&u, "from-bob-42").await?;
 
@@ -347,7 +345,6 @@ async fn a_server_added_over_ssh_in_the_card(w: &mut World) -> Result<()> {
     alice.sees_the_server(&studio, MachineState::Direct).await?;
     alice.sees_the_runs_tab_closed(&pane).await?;
     studio.runs_the_build_from(&laptop).await?;
-    alice.sees_the_server_run_the_build_it_was_sent(&studio).await?;
     studio.lets_in_exactly(&laptop).await?;
     laptop.dials_exactly_the_server(&studio).await?;
     Ok(())

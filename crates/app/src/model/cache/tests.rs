@@ -1,9 +1,9 @@
 //! The launch cache's tests.
 
 use super::*;
-use yori_client::{Axis, Node, PaneId, Ratio, SplitId, Tab, TabId};
+use yori_client::{Axis, Node, PaneId, Ratio, Role, SplitId, Tab, TabId};
 
-fn session(name: &str, tabs: usize) -> Session {
+fn session(name: &str, tabs: usize) -> SessionView {
     let id = SessionId::new(format!("#{:016x}", name.len() as u64 + 1));
     let terminal = Terminal {
         id: TerminalId::new(format!("{name}-1")),
@@ -36,13 +36,13 @@ fn session(name: &str, tabs: usize) -> Session {
             },
         }
     };
-    Session {
+    SessionView {
         id,
         name: name.into(),
         terminals: vec![terminal.clone()],
         structure: Structure { tabs: (0..tabs).map(tab).collect(), read_only: None, kept_unseen: 0 },
-        role: None,
-        shared: Some(true),
+        shared: true,
+        source: Source::Listed { role: Role::Editor },
     }
 }
 
@@ -79,7 +79,8 @@ fn a_machines_sessions_tabs_and_pins_read_back_as_written() {
     let read = back[0].sessions();
     assert_eq!(read.len(), 2);
     assert_eq!(read[0].structure, sessions[0].structure, "the tabs and splits, ids and all");
-    assert_eq!(read[0].shared, Some(true), "whether it was shared");
+    assert!(read[0].shared, "whether it was shared");
+    assert_eq!(read[0].source, Source::LaunchCache, "the cache's own, with no role");
     assert_eq!(read[0].terminals[0].state, TerminalState::Exited { code: Some(3) });
     assert_eq!(read[0].terminals[0].title.as_deref(), Some("cargo run"));
     assert_eq!(back[0].pins(), Some(pins));
@@ -96,7 +97,7 @@ fn a_machines_sessions_tabs_and_pins_read_back_as_written() {
 fn the_cache_is_bounded_per_machine_and_in_machines_and_a_bad_file_is_left_alone() {
     let dir = scratch("bounds");
     // 64 KiB titles: 40 sessions don't fit in 1 MiB; those with no tabs go first.
-    let mut sessions: Vec<Session> = (0..40).map(|i| session(&format!("s{i}"), (i % 2) as usize)).collect();
+    let mut sessions: Vec<SessionView> = (0..40).map(|i| session(&format!("s{i}"), (i % 2) as usize)).collect();
     for s in &mut sessions {
         s.terminals[0].title = Some("x".repeat(64 << 10));
     }
@@ -144,4 +145,21 @@ fn a_machine_forgotten_has_its_file_removed_and_the_next_launch_shows_nothing_of
     forget(&dir, &MachineId::new("../../etc")).unwrap();
     assert_eq!(load(&dir).len(), 1);
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_file_an_older_app_wrote_reads_back_and_one_that_doesnt_say_shared_reads_as_shared() {
+    // As 0.1.2 wrote it: `shared` said for each session; and an older
+    // app's, which doesn't say.
+    let file = |shared: &str| {
+        format!(
+            r##"{{"version":1,"machine":"00000000000000c1","name":"build","here":false,"shared":false,
+            "sessions":[{{"id":"#1","name":"api","terminals":[],"tabs":[]{shared}}}]}}"##
+        )
+    };
+    let read = |text: String| serde_json::from_str::<Cached>(&text).unwrap().sessions();
+    assert!(!read(file(r#","shared":false"#))[0].shared, "solo, as 0.1.2 said it");
+    assert!(read(file(r#","shared":true"#))[0].shared);
+    assert!(read(file(""))[0].shared, "not said: its kept tabs its machine's");
+    assert_eq!(read(file(""))[0].source, Source::LaunchCache);
 }

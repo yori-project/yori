@@ -293,8 +293,12 @@ fn a_card_updates_its_machine_in_a_terminal_of_its_own_and_says_how_it_went() {
     w.run(Command::SettingsMachines, &[]).unwrap();
     let local = w.machines.local_id().clone();
     // Compared with this app's version.
-    w.on_version(&local, app_version().into());
-    w.on_version(&build, "0.0.9+aaaaaaa".into());
+    w.on_build(&local, Some(crate::model::machines::tests_support::build(app_version())), std::time::SystemTime::now());
+    w.on_build(
+        &build,
+        Some(crate::model::machines::tests_support::build("0.0.9+aaaaaaa")),
+        std::time::SystemTime::now(),
+    );
     let card = |w: &T, m: &MachineId| {
         w.machine_settings_json(std::time::SystemTime::now())["cards"]
             .as_array()
@@ -331,7 +335,6 @@ fn a_card_updates_its_machine_in_a_terminal_of_its_own_and_says_how_it_went() {
     assert!(w.update_machine(&build, Update::To(None)).unwrap_err().contains("being updated already"));
     w.on_pane_event(pane, Event::Exited(Some(0)));
     assert_eq!(card(&w, &build)["said"]["text"], "Updated");
-    assert!(w.take_effects().contains(&Effect::ReadVersions));
     assert!(w.layout.tab_of(pane).is_none(), "done: its tab closed");
 
     // A version, over SSH; one that fails keeps its tab, to read.
@@ -427,6 +430,11 @@ fn a_machine_whose_daemon_can_be_asked_is_updated_through_it_with_no_tab_and_no_
     let (mut w, build, _) = with_machines();
     w.run(Command::SettingsMachines, &[]).unwrap();
     asks(&mut w, &build);
+    w.on_build(
+        &build,
+        Some(crate::model::machines::tests_support::build("0.1.0+aaaaaaa")),
+        std::time::SystemTime::now(),
+    );
     w.take_effects();
     // No SSH address needed.
     w.run(Command::UpdateMachine, &["build".into(), "0.2.0".into()]).unwrap();
@@ -435,12 +443,14 @@ fn a_machine_whose_daemon_can_be_asked_is_updated_through_it_with_no_tab_and_no_
     assert_eq!(w.machine_settings.cards[&build].updating, Some(Updating::Daemon));
     assert_eq!(w.machine_settings.cards[&build].update.as_ref().unwrap().text, "Updating to 0.2.0…");
     assert!(w.update_machine(&build, Update::To(None)).unwrap_err().contains("being updated already"));
+    // Its daemon restarts onto the new build: the new connection's welcome
+    // says it, here before the update's report is read.
+    let new = crate::model::machines::tests_support::build("0.2.0+a1b2c3d");
+    w.on_build(&build, Some(new.clone()), std::time::SystemTime::now());
     w.on_updated(&build, Ok("0.2.0+a1b2c3d".into()));
     assert_eq!(w.machine_settings.cards[&build].update.as_ref().unwrap().text, "Updated to 0.2.0 (a1b2c3d)");
-    // The release alone, as its daemon says it when next read: no commit
-    // to come and go.
-    assert_eq!(w.machines.get(&build).unwrap().version.as_deref(), Some("0.2.0"));
-    assert!(w.take_effects().contains(&Effect::ReadVersions));
+    assert_eq!(w.machines.get(&build).unwrap().build(), Some(&new), "the build its daemon said, kept");
+    assert!(w.take_effects().is_empty(), "nothing asked of it");
     // A refusal from its daemon is said on its card.
     w.update_machine(&build, Update::To(None)).unwrap();
     w.on_updated(&build, Err("no such release".into()));
@@ -527,8 +537,8 @@ fn the_release_a_harness_build_is_tested_with_is_compared_alone() {
     let local = w.machines.local_id().clone();
     // The run's daemons: a released build of another commit than this app's.
     let released = "0.0.9+aaaaaaa";
-    w.on_version(&local, released.into());
-    w.on_version(&build, released.into());
+    w.on_build(&local, Some(crate::model::machines::tests_support::build(released)), std::time::SystemTime::now());
+    w.on_build(&build, Some(crate::model::machines::tests_support::build(released)), std::time::SystemTime::now());
     let json = |w: &T| w.machine_settings_json(std::time::SystemTime::now());
     assert_eq!(json(&w)["this"]["version"]["compared"], "behind", "this app's own version, before");
     assert_eq!(json(&w)["app"]["compared_as"], app_version());
@@ -543,4 +553,80 @@ fn the_release_a_harness_build_is_tested_with_is_compared_alone() {
     assert_eq!(app["shown"], version_shown(app_version()), "what it shows is its own");
     assert_eq!(test_app_release(Some("".into())), None);
     assert_eq!(test_app_release(None), None);
+}
+
+#[test]
+fn a_card_says_the_files_its_daemon_didnt_read_as_told_and_as_last_seen_once_it_isnt_reached() {
+    use yori_client::{FileLeftAlone, FilesNotRead, LeftAlone};
+    let (mut w, build, _) = with_machines();
+    w.run(Command::SettingsMachines, &[]).unwrap();
+    asks(&mut w, &build);
+    let files = |w: &T| {
+        let json = w.machine_settings_json(std::time::SystemTime::now());
+        let card = json["cards"].as_array().unwrap().iter().find(|c| c["id"] == build.as_str()).cloned().unwrap();
+        card["version"]["files_not_read"].clone()
+    };
+    assert!(files(&w).is_null(), "not told");
+    let left = FileLeftAlone { kind: "sessions".into(), why: LeftAlone::NewerMajor(2) };
+    let told = FilesNotRead { left_alone: vec![left], set_aside: Vec::new() };
+    // In the client's words, one line for each file.
+    let lines = yori_client::files_not_read_lines(&told);
+    w.on_files_not_read(&build, Some(told), std::time::SystemTime::now());
+    assert_eq!(files(&w), serde_json::json!({"lines": lines, "as_last_seen": null}));
+    // Its connection lost: not told now, the last lines kept, as last seen.
+    w.on_files_not_read(&build, None, std::time::SystemTime::now());
+    let ago = std::time::SystemTime::now() - std::time::Duration::from_secs(5 * 60 + 10);
+    w.machines.get_mut(&build).unwrap().reach =
+        Reach::Offline { why: String::new(), silent: true, last_seen: Some(ago) };
+    let heading = "As last seen 5 min ago:";
+    assert_eq!(files(&w), serde_json::json!({"lines": lines, "as_last_seen": {"heading": heading}}));
+    // Reached again: nothing until its daemon says them.
+    asks(&mut w, &build);
+    assert!(files(&w).is_null());
+}
+
+#[test]
+fn this_machines_files_stay_as_last_seen_while_its_daemon_is_lost_until_it_tells_them_again() {
+    use yori_client::{FileLeftAlone, FilesNotRead, LeftAlone};
+    let (mut w, _, _) = with_machines();
+    let local = w.machines.local_id().clone();
+    let lost = std::time::SystemTime::now();
+    let files = |w: &T| {
+        w.machine_settings_json(lost + std::time::Duration::from_secs(3 * 60))["this"]["version"]["files_not_read"]
+            .clone()
+    };
+    let left = FileLeftAlone { kind: "trust".into(), why: LeftAlone::NewerMajor(2) };
+    let told = FilesNotRead { left_alone: vec![left], set_aside: Vec::new() };
+    let lines = yori_client::files_not_read_lines(&told);
+    w.on_files_not_read(&local, Some(told.clone()), lost);
+    assert_eq!(files(&w), serde_json::json!({"lines": lines, "as_last_seen": null}));
+    // Its daemon restarts or stops: its connection is lost, though this
+    // machine's reach stays local.
+    w.on_files_not_read(&local, None, lost);
+    let heading = "As last seen 3 min ago:";
+    assert_eq!(files(&w), serde_json::json!({"lines": lines, "as_last_seen": {"heading": heading}}));
+    // Reached again: as told now.
+    w.on_files_not_read(&local, Some(told), lost);
+    assert_eq!(files(&w), serde_json::json!({"lines": lines, "as_last_seen": null}));
+}
+
+#[test]
+fn a_card_keeps_the_build_last_said_while_its_machine_isnt_reached_and_never_one_a_new_connection_didnt_say() {
+    let (mut w, build, _) = with_machines();
+    asks(&mut w, &build);
+    let at = std::time::SystemTime::now();
+    let runs = |w: &T| {
+        let json = w.machine_settings_json(at);
+        let card = json["cards"].as_array().unwrap().iter().find(|c| c["id"] == build.as_str()).cloned().unwrap();
+        card["version"]["runs"].clone()
+    };
+    w.on_build(&build, Some(crate::model::machines::tests_support::build("0.1.3+aaaaaaa")), at);
+    assert_eq!(runs(&w), "0.1.3");
+    // Its connection lost: the build it last said, while it isn't reached.
+    w.on_build(&build, None, at);
+    w.machines.get_mut(&build).unwrap().reach = Reach::Offline { why: String::new(), silent: true, last_seen: None };
+    assert_eq!(runs(&w), "0.1.3");
+    // Reached again on a connection whose welcome says no build: not known.
+    asks(&mut w, &build);
+    assert!(runs(&w).is_null(), "a stale build: {}", runs(&w));
 }

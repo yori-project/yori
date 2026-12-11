@@ -99,7 +99,7 @@ impl Workspace {
             Err(why) => why,
         };
         let Some(place) = self.place_of_pane(pane).cloned() else { return Err(stays) };
-        let shared = self.place_session(&place).is_some_and(|s| s.shared == Some(true));
+        let shared = self.place_session(&place).is_some_and(|s| s.shared);
         if is_provisional(&place) || !shared || self.role(&place) != Role::Owner || self.alone_in_its_tab(pane) {
             return Err(stays);
         }
@@ -196,7 +196,7 @@ impl Workspace {
     /// terminal in its new session, this device's own, in the window
     /// it was asked from, its group where it was dropped; the pane that
     /// showed it goes on showing it, never detached.
-    pub(super) fn adopt_private(&mut self, machine: &MachineId, sessions: &[Session]) {
+    pub(super) fn adopt_private(&mut self, machine: &MachineId, sessions: &[SessionView]) {
         let waiting: Vec<GoingPrivate> =
             self.strip.going_private.iter().filter(|g| &g.from.machine == machine).cloned().collect();
         for asked in waiting {
@@ -218,7 +218,7 @@ impl Workspace {
             let place = Place::new(machine.clone(), there.id.clone());
             // A session of its own, new to this device: only if its daemon
             // says it is solo is its layout this device's to make.
-            if there.shared != Some(false) || self.strip.own.contains_key(&place) {
+            if there.shared || self.strip.own.contains_key(&place) {
                 continue;
             }
             let (tab, spane) = (STabId::fresh(), SPaneId::fresh());

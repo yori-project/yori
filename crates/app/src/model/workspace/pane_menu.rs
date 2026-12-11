@@ -192,7 +192,7 @@ mod tests {
         assert_eq!(last(&w), (PaneMenuAction::Keep, false, true));
         assert_eq!(PaneMenuAction::Keep.command(), Some(Command::KeepTerminal));
         let id = w.panes[&pane].terminal.clone().unwrap();
-        let mut sessions = w.local_sessions().to_vec();
+        let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
         for t in sessions.iter_mut().flat_map(|s| s.terminals.iter_mut()).filter(|t| t.id == id) {
             t.keep = true;
         }

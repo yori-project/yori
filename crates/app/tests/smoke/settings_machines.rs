@@ -28,23 +28,27 @@ fn click(app: &Smoke, label: &str) {
     app.click_rect(&b["rect"]);
 }
 
-/// Scroll the Machines section down until the button labelled `label` is
-/// wholly in the window, then click it: a card's control below the fold,
-/// as the cards are taller in two columns.
+/// Scroll the Machines section until the button labelled `label` is
+/// wholly in the window, then click it, wherever the cards' heights put it:
+/// towards it while it is drawn cut, down while it isn't drawn, and back
+/// to the top once the section's end is reached without it.
 pub(super) fn scroll_to_and_click(app: &Smoke, label: &str) {
     let page = page_anchor(&app.state());
+    let scroll =
+        |rows: i64| app.input(json!([{"type": "scroll", "x": page.0 + 10.0, "y": page.1 + 300.0, "rows": rows}]));
+    let mut was = None;
     let b = wait_until(WAIT, &format!("{label} in view"), || {
         let s = app.state();
         let bottom = s["window"]["height"].as_f64().unwrap();
-        let b = s["buttons"].as_array().and_then(|b| b.iter().find(|b| b["label"] == label)).cloned();
-        if let Some(b) = b.filter(|b| {
-            let (_, y, _, h) = rect(&b["rect"]);
-            h >= 20.0 && y + h <= bottom
-        }) {
-            return Ok(b);
+        let at = s["settings"]["machines"]["scroll"].clone();
+        match yori_automation::state::button(&s, label).map(|b| (b.clone(), rect(&b["rect"]))) {
+            Some((b, (_, y, _, h))) if h >= 20.0 && y >= 0.0 && y + h <= bottom => return Ok(b),
+            Some((_, (_, y, _, _))) => scroll(if y < bottom / 2.0 { -3 } else { 3 }),
+            None if was.as_ref() == Some(&at) => scroll(-400),
+            None => scroll(3),
         }
-        app.input(json!([{"type": "scroll", "x": page.0 + 10.0, "y": page.1 + 300.0, "rows": 3}]));
-        Err(s["settings"]["machines"]["scroll"].clone())
+        was = Some(at.clone());
+        Err(at)
     });
     app.click_rect(&b["rect"]);
 }
@@ -227,14 +231,14 @@ fn settings_machines() {
     app.until("put back", |s| s["settings"]["machines"]["typing"].is_null());
 
     // The remove question opens on the card, and cancels.
-    click(&app, "Remove build…");
+    scroll_to_and_click(&app, "Remove build…");
     let s = app.until("asked", |s| card(s, "build").is_some_and(|c| c["asking"]["question"] == "remove"));
     let text = card(&s, "build").unwrap()["asking"]["text"].as_str().unwrap().to_string();
     assert!(text.starts_with("Remove build? This home stops reaching it."), "{text}");
     shot(&app, "dark-remove-question");
-    click(&app, "Cancel");
+    scroll_to_and_click(&app, "Cancel");
     app.until("cancelled", |s| card(s, "build").is_some_and(|c| c["asking"].is_null()));
-    click(&app, "Remove build…");
+    scroll_to_and_click(&app, "Remove build…");
     app.until("asked again", |s| card(s, "build").is_some_and(|c| c["asking"]["question"] == "remove"));
     app.key("escape");
     app.until("cancelled by Escape", |s| card(s, "build").is_some_and(|c| c["asking"].is_null()));
@@ -259,7 +263,7 @@ fn settings_machines() {
     app.until("refused", |s| card(s, "build").is_some_and(|c| c["said"]["name"]["refused"] == true));
     shot(&app, "light-rename-refused");
     app.key("escape");
-    click(&app, "Remove build…");
+    scroll_to_and_click(&app, "Remove build…");
     app.until("asked", |s| card(s, "build").is_some_and(|c| c["asking"]["question"] == "remove"));
     shot(&app, "light-remove-question");
     app.key("escape");

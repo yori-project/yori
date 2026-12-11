@@ -6,8 +6,9 @@ use super::super::super::machines::{MachineId, Place};
 use super::super::super::structure::{self as st, Op};
 use super::super::Workspace;
 use super::{Own, Pending, read_only_tab};
+use crate::model::machines::SessionView;
 use std::collections::BTreeSet;
-use yori_client::{PaneId as SPaneId, Role, Session, TabId as STabId, TerminalId, TerminalState};
+use yori_client::{PaneId as SPaneId, Role, TabId as STabId, TerminalId, TerminalState};
 
 impl Workspace {
     /// Machine `machine` listed its sessions: what this
@@ -44,17 +45,16 @@ impl Workspace {
             let listed: BTreeSet<TerminalId> =
                 s.terminals.iter().filter(|t| t.state != TerminalState::Lost).map(|t| t.id.clone()).collect();
             match s.shared {
-                Some(true) if !s.structure.tabs.is_empty() => {
+                true if !s.structure.tabs.is_empty() => {
                     let own = Own { tabs: st::tabs_of(&s.structure), known: listed, listed: true };
                     self.strip.own.insert(place, own);
                 }
-                Some(true) => self.offer_own(&place, s),
-                Some(false) if self.role(&place) == Role::Owner => {
+                true => self.offer_own(&place, s),
+                false if self.role(&place) == Role::Owner => {
                     self.strip.offered.remove(&place);
                     self.settle_solo(&place, s, listed);
                 }
-                Some(false) => self.keep_as_removed(&place, s, listed),
-                None => {}
+                false => self.keep_as_removed(&place, s, listed),
             }
         }
         let after: Vec<(Place, Own)> =
@@ -74,7 +74,7 @@ impl Workspace {
     /// copy of the shared structure, or, if no Owner's device had
     /// given it tabs, its terminals side by side as shown. It never follows
     /// its terminals or gains a tab, and goes with its last pane closed.
-    fn keep_as_removed(&mut self, place: &Place, s: &Session, listed: BTreeSet<TerminalId>) {
+    fn keep_as_removed(&mut self, place: &Place, s: &SessionView, listed: BTreeSet<TerminalId>) {
         let shows = self.strip.order.contains(place) && !self.strip.hidden.contains(place);
         if !self.strip.own.contains_key(place) && shows {
             let tabs = if !s.structure.tabs.is_empty() {
@@ -95,7 +95,7 @@ impl Workspace {
 
     /// Solo session `s` at `place` as listed: its own tabs follow its
     /// terminals ([`Workspace::settle_homes`]).
-    fn settle_solo(&mut self, place: &Place, s: &Session, listed: BTreeSet<TerminalId>) {
+    fn settle_solo(&mut self, place: &Place, s: &SessionView, listed: BTreeSet<TerminalId>) {
         // A terminal this app is starting for it isn't known yet: nothing
         // is placed until it is.
         let starting = self.strip.pending.iter().any(|p| &p.place == place && !p.failed && p.op.waits_for().is_some());
@@ -149,7 +149,7 @@ impl Workspace {
     /// Shared session `s` at `place` has no tabs yet: an Owner's device
     /// that keeps a layout of it gives it that as its first, once, before any
     /// edit of its own waiting there.
-    fn offer_own(&mut self, place: &Place, s: &Session) {
+    fn offer_own(&mut self, place: &Place, s: &SessionView) {
         if s.structure.read_only.is_some()
             || self.strip.offered.contains(place)
             || self.role(place) != Role::Owner

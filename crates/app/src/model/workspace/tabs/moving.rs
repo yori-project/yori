@@ -83,13 +83,7 @@ impl Workspace {
     /// session's layout is this device's to change.
     pub(in super::super) fn stays_put(&self, place: &Place) -> String {
         let name = self.place_name(place).unwrap_or("this session");
-        match self.place_session(place) {
-            Some(s) if s.shared.is_none() => {
-                let machine = self.machine_view(&place.machine).map(|m| m.name.clone()).unwrap_or_default();
-                format!("{machine}'s yori is older: its panes stay in their tabs (update it)")
-            }
-            _ => format!("{name} is shared: its panes stay in their tabs"),
-        }
+        format!("{name} is shared: its panes stay in their tabs")
     }
 
     /// Whether pane `pane` may leave its place, by a drag or `pane.to-tab`,

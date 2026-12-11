@@ -41,14 +41,12 @@ impl Carrier {
             if self.clients.machines.remove(&id).is_some() {
                 let mut options = self.options.clone();
                 options.dialing = Some(self.dialing.clone());
-                let again = self.versions_again.clone();
                 let task = tokio::spawn(remote(
                     options,
                     id.clone(),
                     self.reached_tx.clone(),
                     self.answers.clone(),
                     self.notify.clone(),
-                    again,
                 ));
                 self.clients.machines.insert(id, Kept { task, client: None });
             }
@@ -66,14 +64,12 @@ impl Carrier {
             // own redials, waits for the one limiter.
             let mut options = self.options.clone();
             options.dialing = Some(self.dialing.clone());
-            let again = self.versions_again.clone();
             let task = tokio::spawn(remote(
                 options,
                 id.clone(),
                 self.reached_tx.clone(),
                 self.answers.clone(),
                 self.notify.clone(),
-                again,
             ));
             self.clients.machines.insert(id, Kept { task, client: None });
         }
@@ -112,13 +108,12 @@ impl Carrier {
     /// Asked of the machine's own daemon, then followed
     /// through the restart it makes.
     fn update_machine(&mut self, machine: MachineId, version: Option<String>) {
-        let (c, notify, again) = (self.clients.of(&machine), self.notify.clone(), self.versions_again.clone());
+        let (c, notify) = (self.clients.of(&machine), self.notify.clone());
         self.tasks.push(tokio::spawn(async move {
             let result = match c {
                 Some(c) => updates::follow_update(&c, version).await,
                 None => Err("that machine isn't connected".to_string()),
             };
-            again.notify_waiters();
             notify.send(Notice::Updated { machine, result }).await;
         }));
     }

@@ -1,6 +1,7 @@
 //! A chat's entries as the panel lays them out: each
 //! day's heading, the lines between messages (who joined and left, a
-//! restart, history not passed on), and messages grouped by sender, each
+//! restart, history not passed on), the lines under them (items refused,
+//! items a later release kept replaced here), and messages grouped by sender, each
 //! group under its sender's name and time, the person's own on the right.
 //! Times are the entry's own (the machine's for an ordered entry, the
 //! sender's otherwise), by this machine's clock and time zone.
@@ -102,6 +103,7 @@ pub fn rows(chat: &Chat, naming: &Naming) -> Vec<Row> {
         let words = "Something the machine passed didn't prove itself and was left out";
         out.push(Row::Line { runs: words::plain(words), mark: Mark::Dots });
     }
+    out.extend(chat.replaced.iter().map(|words| Row::Line { runs: words::plain(words.as_str()), mark: Mark::Dots }));
     out
 }
 

@@ -108,7 +108,7 @@ fn version(s: &mut Scene, look: &Look, fonts: &mut Fonts, line: Rect) {
         "Yori".into(),
     );
     let room = (line.w - name_w - 6.0).max(0.0);
-    let words = fonts.fit(Face::Ui, small, &version_short(app_version()), room);
+    let words = fonts.fit(Face::Ui, small, &version_short(yori_version::Version::parse(app_version()).release), room);
     let x = line.x + name_w + 6.0;
     text(s, x, baseline(fonts, Face::Ui, size, line.y, line.h), Face::Ui, small, ui.label, words);
 }

@@ -171,7 +171,7 @@ fn a_terminal_running_a_catalog_agent_is_one_and_stays_one_once_it_has_exited() 
     let (mut w, _) = connected_one();
     with_stand_in(&mut w);
     let local = w.machines.local_id().clone();
-    let mut sessions = w.local_sessions().to_vec();
+    let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     let t = &mut sessions[0].terminals[0];
     t.program = Some(Program { name: "yori-fake-agent".into(), script: None });
     let id = t.id.clone();
@@ -231,7 +231,7 @@ fn a_running_tool_shows_in_pane_bar_tabs_and_sidebar_but_never_as_an_agent() {
     with_fake_tools(&mut w);
     let local = w.machines.local_id().clone();
     let pane_id = w.layout.focused().unwrap();
-    let mut sessions = w.local_sessions().to_vec();
+    let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     let tid = sessions[0].terminals[0].id.clone();
 
     sessions[0].terminals[0].program = Some(Program { name: "fake-node".into(), script: Some("app.js".into()) });
@@ -258,7 +258,7 @@ fn a_tool_without_an_icon_or_after_exit_reverts_to_the_terminal_icon() {
     with_fake_tools(&mut w);
     let local = w.machines.local_id().clone();
     let pane_id = w.layout.focused().unwrap();
-    let mut sessions = w.local_sessions().to_vec();
+    let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     let tid = sessions[0].terminals[0].id.clone();
 
     sessions[0].terminals[0].program = Some(Program { name: "fake-no-icon".into(), script: None });

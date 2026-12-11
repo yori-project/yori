@@ -124,7 +124,7 @@ fn resume_is_offered_while_nothing_runs_the_conversation_and_dimmed_while_the_ag
     let ready = Some(Resume::Ready { program: "yori-fake-agent".into() });
     assert_eq!(offered(&w, tab), [None, ready.clone()], "only the start with a conversation");
     // Listed running there (the daemon says so): no button.
-    let mut sessions = w.local_sessions().to_vec();
+    let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     sessions[0].terminals[0].conversation = Some(conversation());
     w.on_sessions(sessions.clone());
     assert_eq!(offered(&w, tab), [None, None]);

@@ -2456,7 +2456,7 @@ fn machine_keeps_no_tabs_of(app: &mut Smoke, session: &str) {
         let list = client.sessions().await.expect("the list");
         list.now().into_iter().find(|x| x.id.as_str() == session).expect("the session")
     });
-    assert_eq!(listed.shared, Some(false), "solo: {listed:?}");
+    assert!(!listed.shared, "solo: {listed:?}");
     assert!(listed.structure.tabs.is_empty(), "its machine keeps no tabs of it: {:?}", listed.structure);
 }
 

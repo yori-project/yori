@@ -371,3 +371,27 @@ fn a_messages_http_and_https_addresses_are_its_links_and_nothing_else() {
     assert_eq!(links, ["https://example.com/a"]);
     assert_eq!(words::joined(&g.bubbles[0].runs), g.bubbles[0].text, "every word kept, in order");
 }
+
+#[test]
+fn items_a_later_release_kept_that_this_app_replaced_are_said_in_one_line_for_each_write_and_each_fold() {
+    use yori_client::session_chat::{ChatFileKind, Replaced};
+    use yori_proto::keeping::{ItemKey, NotUnderstood};
+    let item = |key| NotUnderstood { list: "messages".into(), key: ItemKey::Unsigned(key), inside: Vec::new() };
+    let mut c = chat(Standing::Inside);
+    c.heard(ChatEvent::Replaced(Replaced::Items { file: ChatFileKind::Kept, items: vec![item(1)] }));
+    c.heard(ChatEvent::Replaced(Replaced::Items { file: ChatFileKind::Chats, items: vec![item(2), item(3)] }));
+    // Writes the client crate counted rather than told: one line, of
+    // every item they replaced together.
+    c.heard(ChatEvent::Replaced(Replaced::More { writes: 4, items: 9 }));
+    c.heard(ChatEvent::Replaced(Replaced::More { writes: 1, items: 1 }));
+    let lines: Vec<String> = shown_rows(&c).iter().map(text_of).collect();
+    assert_eq!(
+        lines,
+        [
+            "1 item from a newer Yori was replaced here",
+            "2 items from a newer Yori were replaced here",
+            "9 items from a newer Yori were replaced here",
+            "1 item from a newer Yori was replaced here",
+        ]
+    );
+}

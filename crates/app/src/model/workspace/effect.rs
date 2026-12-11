@@ -161,9 +161,6 @@ pub enum Effect {
     /// (its daemon says when they change: this is only for
     /// one that didn't). The session lists are always current.
     Refresh,
-    /// Read every machine's version again now: an
-    /// update's terminal ended.
-    ReadVersions,
     /// Ask `machine`'s daemon to update it to `version` (the latest with
     /// none), and say how it went.
     UpdateMachine {

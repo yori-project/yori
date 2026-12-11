@@ -16,6 +16,7 @@ mod effect;
 mod entries;
 pub mod panel;
 pub mod people;
+pub mod replaced;
 pub mod rows;
 #[cfg(test)]
 mod tests;
@@ -128,6 +129,10 @@ pub struct Chat {
     /// How many items the machine passed were refused (didn't prove
     /// themselves): said once under the list.
     pub refused: u64,
+    /// A line for each write of this app's that replaced items a later
+    /// release kept in the chat's files here, and for each fold of such
+    /// writes, in the order told. Few: each such item is replaced once.
+    pub replaced: Vec<String>,
     /// What this home calls each device.
     pub names: Option<DeviceNames>,
     /// The message being written.
@@ -159,6 +164,7 @@ impl Default for Chat {
             up_to_date: false,
             away: false,
             refused: 0,
+            replaced: Vec::new(),
             names: None,
             composer: Composer::default(),
             sending: Vec::new(),
@@ -195,8 +201,7 @@ impl Chat {
             ChatEvent::Kept(entry) => return self.kept(entry),
             ChatEvent::Refused(_) => self.refused += 1,
             ChatEvent::AddGivenUp { .. } => {}
-            // Said in the app's log as it is heard; nothing shown.
-            ChatEvent::Replaced(_) => {}
+            ChatEvent::Replaced(replaced) => self.replaced.push(replaced::line(&replaced)),
             ChatEvent::UpToDate => self.up_to_date = true,
             ChatEvent::Away => {
                 self.away = true;

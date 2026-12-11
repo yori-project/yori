@@ -106,8 +106,8 @@ impl Bot {
             name: "api".into(),
             terminals,
             structure: Default::default(),
-            role: None,
-            shared: None,
+            role: Role::Owner,
+            shared: true,
         }
     }
 }
@@ -115,7 +115,10 @@ impl Bot {
 /// The machine lists `bot`, with the session the test's own tab is in;
 /// what the window is asked to do then.
 pub(in crate::model::workspace) fn lists(w: &mut T, bot: &Bot) -> Vec<Op> {
-    let mut sessions: Vec<Session> = w.local_sessions().iter().filter(|s| s.id.as_str() != "api").cloned().collect();
+    let mut sessions: Vec<Session> = crate::model::workspace::tests::listed_again(w.local_sessions())
+        .into_iter()
+        .filter(|s| s.id.as_str() != "api")
+        .collect();
     let mut api = bot.session();
     // Its tabs as its machine keeps them, once a tab here has it.
     if let Some(old) = w.local_sessions().iter().find(|s| s.id == api.id) {
@@ -251,7 +254,7 @@ fn several_changes_in_one_listing_and_a_new_agent_in_a_later_one_still_notify() 
     other.name = "web".into();
     other.terminals[0].id = TerminalId::new("web-bot");
     other.terminals[0].session = other.id.clone();
-    let mut sessions: Vec<Session> = w.local_sessions().to_vec();
+    let mut sessions: Vec<Session> = crate::model::workspace::tests::listed_again(w.local_sessions());
     sessions.push(other);
     Workspace::on_sessions(&mut w, sessions);
     w.take_effects();
@@ -469,7 +472,10 @@ fn a_terminal_ended_removed_or_unreachable_withdraws_it_and_coming_back_says_not
     lists(&mut w, &bot);
     bot.state = AgentState::Blocked;
     assert_eq!(shows(&lists(&mut w, &bot)).len(), 1);
-    let sessions: Vec<Session> = w.local_sessions().iter().filter(|s| s.id.as_str() != "api").cloned().collect();
+    let sessions: Vec<Session> = crate::model::workspace::tests::listed_again(w.local_sessions())
+        .into_iter()
+        .filter(|s| s.id.as_str() != "api")
+        .collect();
     w.on_sessions(sessions);
     w.take_effects();
     assert_eq!(withdrawn(&w.notifications.take()), 1);
@@ -533,7 +539,7 @@ fn a_click_goes_to_its_pane_and_one_no_longer_listed_opens_the_agents_view() {
     let id = note.id;
     let key = (w.machines.local_id().clone(), TerminalId::new("bot"));
     w.notifications.heard.remove(&key);
-    let sessions: Vec<Session> = w.local_sessions().iter().filter(|s| s.id.as_str() != "api").cloned().collect();
+    let sessions = w.local_sessions().iter().filter(|s| s.id.as_str() != "api").cloned().collect();
     w.machines.get_mut(&key.0).unwrap().sessions = sessions;
     w.notification_clicked(id).unwrap();
     assert!(w.agents_view_shown());
@@ -587,7 +593,7 @@ fn a_title_read_agent_needing_you_by_its_bell_out_of_view_notifies_until_viewed(
     out(&mut w, a, b"\x07");
     assert_eq!(w.notifications.take(), []);
     // A listing in between doesn't take it away (it has no record).
-    let sessions = w.local_sessions().to_vec();
+    let sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     w.on_sessions(sessions);
     w.take_effects();
     assert_eq!(withdrawn(&w.notifications.take()), 0);
@@ -644,7 +650,7 @@ fn osc_9_and_osc_777_notify_with_their_text_and_viewing_withdraws_them() {
     w.notifications.take();
     let address = w.panes[&a].address.clone().unwrap();
     // Your own terminal (started by you): OSC 9, its text.
-    let mut sessions = w.local_sessions().to_vec();
+    let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     for t in sessions.iter_mut().flat_map(|s| &mut s.terminals) {
         t.started_by = Some(you());
     }
@@ -677,7 +683,7 @@ fn osc_9_and_osc_777_notify_with_their_text_and_viewing_withdraws_them() {
 #[test]
 fn a_programs_text_is_cleaned_bounded_and_rate_bound_and_mine_or_all_or_off_applies() {
     let (mut w, a, _b) = two_tabs();
-    let mut sessions = w.local_sessions().to_vec();
+    let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     for t in sessions.iter_mut().flat_map(|s| &mut s.terminals) {
         t.started_by = Some(kai());
     }
@@ -714,7 +720,7 @@ fn a_programs_text_is_cleaned_bounded_and_rate_bound_and_mine_or_all_or_off_appl
 #[test]
 fn a_click_on_a_programs_own_from_a_plain_shell_goes_to_its_pane() {
     let (mut w, a, _b) = two_tabs();
-    let mut sessions = w.local_sessions().to_vec();
+    let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     for t in sessions.iter_mut().flat_map(|s| &mut s.terminals) {
         t.started_by = Some(you());
     }

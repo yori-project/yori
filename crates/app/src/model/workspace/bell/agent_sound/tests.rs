@@ -241,7 +241,10 @@ fn what_sounds_keep_of_a_terminal_goes_with_its_listing_and_its_machine() {
     assert_eq!(finishes(&mut w, &mut bot), ["Glass"]);
     assert!(!w.sounds.agent_muted.is_empty() && !w.sounds.agent_heard.is_empty());
     // Removed from the listing: what was kept of it goes.
-    let sessions: Vec<_> = w.local_sessions().iter().filter(|s| s.id.as_str() != "api").cloned().collect();
+    let sessions: Vec<_> = crate::model::workspace::tests::listed_again(w.local_sessions())
+        .into_iter()
+        .filter(|s| s.id.as_str() != "api")
+        .collect();
     crate::model::workspace::Workspace::on_sessions(&mut w, sessions);
     assert!(w.sounds.agent_muted.is_empty() && w.sounds.agent_heard.is_empty());
     // A machine let go takes what was kept of it.

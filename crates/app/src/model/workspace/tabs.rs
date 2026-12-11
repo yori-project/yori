@@ -13,7 +13,7 @@
 //! device's own.
 //!
 //! **Two homes**: only a **shared** session's tabs
-//! are its machine's structure, as its daemon says ([`Session::shared`]). A
+//! are its machine's structure, as its daemon says ([`SessionView::shared`]). A
 //! solo session's are this device's own ([`Own`], kept in `layout.json`,
 //! never sent): every edit is drawn and kept here at once, as soon as the
 //! terminals it names have started, never refused for a machine not
@@ -212,7 +212,7 @@ pub(super) fn is_provisional(place: &Place) -> bool {
 /// A session whose structure can't be read (its machine keeps a newer
 /// build's file): its terminals side by side, read-only, with ids
 /// that stay the same for as long as the app runs.
-fn read_only_tab(s: &Session) -> Vec<STab> {
+fn read_only_tab(s: &SessionView) -> Vec<STab> {
     use std::hash::{Hash as _, Hasher as _};
     let id = |what: &str, n: usize| {
         let mut h = std::collections::hash_map::DefaultHasher::new();

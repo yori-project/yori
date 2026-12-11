@@ -38,7 +38,7 @@ fn listed() -> Session {
         id: id.clone(),
         name: "api".into(),
         terminals: vec![running("#00000000000000e5"), running("#00000000000000e6")],
-        shared: Some(false),
+        shared: false,
         ..terminal("x", TerminalState::Running)
     }
 }

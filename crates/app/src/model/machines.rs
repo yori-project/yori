@@ -13,17 +13,23 @@ use std::collections::BTreeSet;
 use std::time::SystemTime;
 use yori_client::{Gives, Machine};
 
+mod files_not_read;
 mod kept_unseen;
 mod machine_id;
 mod machine_view;
 mod place;
 mod reach;
+mod session_view;
+mod told;
 
+pub use files_not_read::FilesShown;
 pub use kept_unseen::KeptUnseen;
 pub use machine_id::MachineId;
 pub use machine_view::{Kind, MachineView, SharedRow, version_short};
 pub use place::Place;
 pub use reach::{Reach, round_trip, seen, seen_short};
+pub use session_view::{SessionView, Source};
+pub use told::Told;
 
 /// The most other machines the app keeps a client of at once (the owner's
 /// limit): the starred one, every one with
@@ -318,5 +324,13 @@ pub(crate) mod tests_support {
     /// A fingerprint whose every byte is `n`.
     pub fn fingerprint(n: u8) -> Fingerprint {
         Fingerprint::parse(&format!("{n:02x}").repeat(8)).expect("16 hex digits")
+    }
+
+    /// A daemon's build as a stamped version says it: `0.2.0+a1b2c3d`
+    /// released, `0.2.0+a1b2c3d.local` a local build, `0.2.0` one that
+    /// doesn't say.
+    pub fn build(version: &str) -> yori_client::Build {
+        let v = yori_version::Version::parse(version);
+        yori_client::Build { release: v.release.into(), build: "0123456789ab".into(), made: v.made() }
     }
 }

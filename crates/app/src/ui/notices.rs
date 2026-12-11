@@ -51,7 +51,10 @@ impl App {
                     m.live_rtt = Some(rtt);
                 }
             }
-            Notice::Version { machine, version } => self.workspace.on_version(&machine, version),
+            Notice::Build { machine, build } => self.workspace.on_build(&machine, build, std::time::SystemTime::now()),
+            Notice::FilesNotRead { machine, told } => {
+                self.workspace.on_files_not_read(&machine, told, std::time::SystemTime::now())
+            }
             Notice::Updated { machine, result } => self.workspace.on_updated(&machine, result),
             Notice::LatestRelease(latest) => self.workspace.on_latest_release(latest),
             Notice::ThisRelay(relay) => self.workspace.machines.this_relay = relay,

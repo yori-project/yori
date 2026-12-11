@@ -1,11 +1,11 @@
 use super::super::tests::{T, connected, started_as, structured};
 use super::*;
 use crate::model::commands::Command;
-use yori_client::Started;
+use yori_client::{Session, Started};
 
 /// A daemon of two homes, its sessions solo, and the first launch's tab.
 fn app(sessions: Vec<Session>) -> T {
-    let sessions = sessions.into_iter().map(|s| Session { shared: Some(false), ..s }).collect();
+    let sessions = sessions.into_iter().map(|s| Session { shared: false, ..s }).collect();
     let mut w = connected(None, sessions);
     started_as(&mut w, Some(false));
     w
@@ -112,7 +112,7 @@ fn a_tab_new_from_elsewhere_goes_to_the_window_holding_its_sessions_tabs() {
     // Another device starts api-2: a tab at the end of api's group, in
     // the window holding api's tabs, not the one acting now.
     let mut api = structured("api", &["api-1", "api-2"], &[]);
-    api.shared = Some(false);
+    api.shared = false;
     w.on_sessions(vec![api]);
     let tabs_there: Vec<String> = w.layout.tabs_in(second).iter().map(|t| w.tab_title(t.id)).collect();
     assert_eq!(tabs_there.len(), 2, "{tabs_there:?}; here: {:?}", titles(&w));
@@ -158,8 +158,10 @@ fn every_window_comes_back_at_the_next_launch_with_its_tabs_and_the_tab_it_showe
     assert_eq!(front.selected.as_ref(), front.tabs.first());
     // Relaunched: both windows, the front one current, each its tabs.
     // Every session listed again, as its daemon lists them now.
-    let sessions: Vec<Session> =
-        w.local_sessions().iter().map(|s| Session { structure: Default::default(), ..s.clone() }).collect();
+    let sessions: Vec<Session> = super::super::tests::listed_again(w.local_sessions())
+        .into_iter()
+        .map(|s| Session { structure: Default::default(), ..s })
+        .collect();
     let mut again = connected(Some(saved), sessions);
     again.take_effects();
     assert_eq!(again.layout.windows().len(), 2);
@@ -251,7 +253,7 @@ fn a_terminal_keeps_its_window_while_starting_and_closing_never_showing_in_anoth
     };
     let pane = *pane;
     let id = TerminalId::new(format!("term{}", pane.0));
-    let mut sessions = w.local_sessions().to_vec();
+    let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     let mut new = super::super::tests::terminal(id.as_str(), TerminalState::Running).terminals.remove(0);
     new.session = place.session.clone();
     sessions.iter_mut().find(|s| s.id == place.session).unwrap().terminals.push(new);

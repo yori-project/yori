@@ -6,10 +6,11 @@
 
 use super::layout::{PaneId, Rect};
 use super::machines::MachineId;
+use crate::model::machines::SessionView;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 use yori_client::orchestrate::ScreenText;
-use yori_client::{Session, SessionId, Terminal, TerminalId, TerminalState};
+use yori_client::{SessionId, Terminal, TerminalId, TerminalState};
 
 /// How many lines of scrollback the read-only side panel requests.
 pub const SHELL_HISTORY_LINES: u32 = 500;
@@ -169,7 +170,7 @@ impl ShellsCache {
 }
 
 /// Direct helper terminals of `parent` inside `session`, running first.
-pub fn helpers_in(session: &Session, parent: &TerminalId) -> Vec<ShellItem> {
+pub fn helpers_in(session: &SessionView, parent: &TerminalId) -> Vec<ShellItem> {
     let mut items: Vec<ShellItem> =
         session.terminals.iter().filter(|t| t.parent.as_ref() == Some(parent)).map(item_from_terminal).collect();
     items.sort_by_key(|item| !item.running);
@@ -242,7 +243,7 @@ mod tests {
 
     #[test]
     fn helpers_in_filters_by_parent_and_puts_running_first() {
-        let session = Session {
+        let session = SessionView {
             id: SessionId::new("s1"),
             name: "api".to_string(),
             terminals: vec![
@@ -251,9 +252,9 @@ mod tests {
                 fake_terminal("h2", "server", Some("p1"), TerminalState::Running),
                 fake_terminal("other", "tests", Some("p2"), TerminalState::Running),
             ],
-            role: Some(yori_client::Role::Owner),
-            shared: Some(false),
+            shared: false,
             structure: yori_client::Structure::default(),
+            source: crate::model::machines::Source::Listed { role: yori_client::Role::Owner },
         };
         let items = helpers_in(&session, &TerminalId::new("p1"));
         assert_eq!(items.len(), 2);

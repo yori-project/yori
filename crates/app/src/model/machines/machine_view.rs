@@ -1,14 +1,12 @@
 //! One machine as the sidebar shows it: what it is to this home, how it is reached, its sessions and its pins.
 
-use super::{MachineId, Reach, THIS_MACHINE};
+use super::{FilesShown, MachineId, Reach, SessionView, THIS_MACHINE, Told};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
-use yori_client::{GivenSession, Pins, Role, Session};
+use yori_client::{Build, FilesNotRead, GivenSession, Pins, Role};
 
-/// A daemon's version as its hover says it: the release
-/// with a `v`, `v0.3.0`.
-pub fn version_short(version: &str) -> String {
-    let release = yori_version::Version::parse(version).release;
+/// A release as a hover says it: with a `v`, `v0.3.0`.
+pub fn version_short(release: &str) -> String {
     let release = release.strip_prefix('v').unwrap_or(release);
     format!("v{release}")
 }
@@ -41,9 +39,10 @@ pub struct MachineView {
     pub ssh: Option<yori_client::SshAddress>,
     /// How it is reached now.
     pub reach: Reach,
-    /// Its sessions, as its client last listed them; kept (shown dimmed)
-    /// while it isn't answering.
-    pub sessions: Vec<Session>,
+    /// Its sessions, as its client last listed them, or as the launch cache
+    /// kept them until it lists; kept (shown dimmed) while it isn't
+    /// answering.
+    pub sessions: Vec<SessionView>,
     /// Whether a list has come from it since the app opened.
     pub listed: bool,
     /// Its pins and groups (for an Owner of it), as its client last said.
@@ -52,9 +51,11 @@ pub struct MachineView {
     /// waking the window: a frame drawn anyway shows it, and only a real
     /// change (a tenth and 2 ms) draws one.
     pub live_rtt: Option<Arc<std::sync::atomic::AtomicU64>>,
-    /// The release its daemon says (`0.2.0`),
-    /// once read; kept while it isn't answering.
-    pub version: Option<String>,
+    /// Its daemon's build, as its client is told it ([`MachineView::build`]).
+    pub build_told: Told<Build>,
+    /// The files its daemon didn't read, as its client is told them
+    /// ([`MachineView::files_shown`]).
+    pub files_not_read: Told<FilesNotRead>,
     /// Its home relay and whether this home dials it there, or why it has
     /// none, as this home's daemon lists it; `None` while it told nothing.
     pub relay: Option<Result<yori_client::MachineRelay, yori_client::NoRelay>>,
@@ -79,7 +80,8 @@ impl MachineView {
             listed: false,
             pins: None,
             live_rtt: None,
-            version: None,
+            build_told: Told::default(),
+            files_not_read: Told::default(),
             relay: None,
             last_seen: None,
         }
@@ -140,7 +142,7 @@ impl MachineView {
     /// there is nothing to say. The fingerprint and addresses are on its
     /// card in Settings.
     pub fn tooltip(&self, direct_paths: yori_client::DirectPaths) -> String {
-        let mut version = self.version.as_deref().map(version_short);
+        let mut version = self.build().map(|b| version_short(&b.release));
         let lead = match self.shown_reach() {
             Reach::Local => Some(self.name.clone()),
             Reach::Online { rtt, path } => {
@@ -166,7 +168,7 @@ impl MachineView {
     /// (`build · 18 ms · v0.3.0`; `This machine · v0.3.0`).
     pub fn rail_tooltip(&self, direct_paths: yori_client::DirectPaths) -> String {
         let rest = if self.kind == Kind::Local {
-            self.version.as_deref().map(version_short).unwrap_or_default()
+            self.build().map(|b| version_short(&b.release)).unwrap_or_default()
         } else {
             self.tooltip(direct_paths)
         };
@@ -180,7 +182,7 @@ impl MachineView {
         id: MachineId,
         name: String,
         shared: bool,
-        sessions: Vec<Session>,
+        sessions: Vec<SessionView>,
         pins: Option<Pins>,
     ) -> MachineView {
         let kind = if shared { Kind::Shared(Vec::new()) } else { Kind::Owner };
@@ -188,6 +190,41 @@ impl MachineView {
         view.sessions = sessions;
         view.pins = pins;
         view
+    }
+
+    /// Its daemon's build as its card shows it: as its connection's
+    /// welcome says it while it is reached, else as last said.
+    pub fn build(&self) -> Option<&Build> {
+        self.build_told.shown(self.reached_for(self.build_told.now().is_some()))
+    }
+
+    /// The files its daemon didn't read, as its card shows them: as said
+    /// now while it is reached, else as last seen.
+    pub fn files_shown(&self) -> Option<FilesShown> {
+        super::files_not_read::shown(&self.files_not_read, self.reached_for(self.files_not_read.now().is_some()))
+    }
+
+    /// What leads its files as last seen: when they stopped being current,
+    /// worded as its card's meta line words a time. Another machine's is
+    /// when it was last reached, while it is offline; this machine's, when
+    /// its connection was lost.
+    pub fn files_as_last_seen(&self, now: SystemTime) -> String {
+        let when = match self.shown_reach() {
+            Reach::Offline { last_seen, .. } => last_seen,
+            Reach::Local => self.files_not_read.lost(),
+            _ => None,
+        };
+        super::files_not_read::as_last_seen(super::reach::seen(when, now))
+    }
+
+    /// Whether what its client is told now is what its card shows,
+    /// `told_now` saying whether it is told anything now. Another machine:
+    /// while it answers. This machine's reach is always local, and the
+    /// app's own connection to its daemon stays connected across the
+    /// client's reconnects (a restart, an update, a stop), so nothing but
+    /// what its client is told says whether its daemon is reached now.
+    fn reached_for(&self, told_now: bool) -> bool {
+        if self.kind == Kind::Local { told_now } else { self.reach.answers() }
     }
 
     /// Its home relay, when it told one.

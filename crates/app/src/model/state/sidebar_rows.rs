@@ -7,9 +7,10 @@ use super::super::presence::{DRAWN, others_in, owner_of};
 use super::super::sidebar::{session_meta, shared_meta};
 use super::super::workspace::Workspace;
 use super::{UiFacts, agents, avatar_json, terminal};
+use crate::model::machines::SessionView;
 use serde_json::{Value, json};
 use std::time::SystemTime;
-use yori_client::{Session, TerminalState};
+use yori_client::TerminalState;
 
 /// The sidebar (`sidebar`): how it is shown, and its rows. The UI adds
 /// each drawn row's `rect`.
@@ -54,7 +55,7 @@ fn sessions_json(w: &Workspace, ui: &UiFacts) -> Vec<Value> {
 }
 
 /// One session's row, as listed by machine `m`.
-fn session_json(w: &Workspace, ui: &UiFacts, m: &MachineView, s: &Session) -> Value {
+fn session_json(w: &Workspace, ui: &UiFacts, m: &MachineView, s: &SessionView) -> Value {
     let members = others_in(s, &m.id, w.machines.local_id());
     // Its row's look: its agent's mark and title.
     let look = super::super::sidebar::session_look(w, m, s);

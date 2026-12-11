@@ -7,7 +7,7 @@ use super::super::predict;
 use super::paste::{PASTE_END, PASTE_START};
 use super::*;
 use bytes::Bytes;
-use yori_client::{Arrange, Event, Role, Started, Terminal};
+use yori_client::{Arrange, Event, Role, Session, Started, Terminal};
 
 #[test]
 fn a_paste_goes_in_pieces_cut_between_characters_and_outside_its_brackets() {
@@ -75,9 +75,23 @@ pub(super) fn terminal(id: &str, state: TerminalState) -> Session {
             conversation: None,
         }],
         structure: Default::default(),
-        role: None,
-        shared: None,
+        role: Role::Owner,
+        shared: true,
     }
+}
+
+/// `sessions` as their daemon would list them again, to change and tell:
+/// only sessions it listed, never ones the launch cache kept.
+pub(crate) fn listed_again(sessions: &[SessionView]) -> Vec<Session> {
+    let again = |s: &SessionView| Session {
+        id: s.id.clone(),
+        name: s.name.clone(),
+        terminals: s.terminals.clone(),
+        structure: s.structure.clone(),
+        role: s.listed_role().expect("a session its daemon listed"),
+        shared: s.shared,
+    };
+    sessions.iter().map(again).collect()
 }
 
 /// The model, with this machine's daemon standing by for its
@@ -87,6 +101,12 @@ pub(super) fn terminal(id: &str, state: TerminalState) -> Session {
 pub(super) struct T {
     w: Workspace,
     refuse: Option<String>,
+    /// Each terminal the model ends and removes goes from the listing at
+    /// once, as its daemon does it before the edit that follows: an Owner's
+    /// device then has nothing of a shared session's last tab to give it
+    /// back. Off, ended terminals stay listed, for the tests that go on
+    /// telling of them.
+    ends_terminals: bool,
     /// The looks at what's installed it asked for,
     /// kept apart so the other tests' effects stay exact.
     pub(super) looks: Vec<Effect>,
@@ -123,10 +143,25 @@ impl T {
                     Effect::Arrange { machine, session, op, edit } => self.arrange(machine, session, op, edit),
                     look @ Effect::Look { .. } => self.looks.push(look),
                     Effect::LookingAt { pane, looking } => self.looking.push((pane, looking)),
+                    Effect::EndAndRemove { ref machine, ref terminal } if self.ends_terminals => {
+                        self.ended(&machine.clone(), &terminal.clone());
+                        rest.push(e);
+                    }
                     other => rest.push(other),
                 }
             }
         }
+    }
+
+    /// The daemon's side of ending and removing `terminal`, before it
+    /// takes the next request: no longer listed (with
+    /// [`T::ends_terminals`]).
+    fn ended(&mut self, machine: &MachineId, terminal: &TerminalId) {
+        let mut sessions = listed_again(self.w.sessions_of(machine));
+        for s in &mut sessions {
+            s.terminals.retain(|t| &t.id != terminal);
+        }
+        self.w.on_machine_sessions(machine, sessions);
     }
 
     /// The daemon's side of one edit.
@@ -135,7 +170,7 @@ impl T {
             self.w.on_arranged(op, Err(why));
             return;
         }
-        let mut sessions = self.w.sessions_of(&machine).to_vec();
+        let mut sessions = listed_again(self.w.sessions_of(&machine));
         let i = sessions.iter().position(|s| s.id == session).unwrap_or_else(|| {
             sessions.push(Session { terminals: Vec::new(), ..terminal(session.as_str(), TerminalState::Running) });
             sessions.len() - 1
@@ -203,7 +238,7 @@ pub(super) fn connected(saved: Option<Saved>, sessions: Vec<Session>) -> T {
     w.on_this_machine(local(), "box".into());
     w.on_connected();
     w.on_sessions(sessions);
-    T { w, refuse: None, looks: Vec::new(), looking: Vec::new() }
+    T { w, refuse: None, ends_terminals: false, looks: Vec::new(), looking: Vec::new() }
 }
 
 /// The terminal the model asked for starts (`term<pane>`, in the
@@ -222,7 +257,7 @@ pub(super) fn started_as(w: &mut T, shared: Option<bool>) -> PaneId {
     let pane = *pane;
     let id = format!("term{}", pane.0);
     let session = what.session.clone().unwrap_or_else(|| SessionId::new(&id));
-    let mut sessions = w.local_sessions().to_vec();
+    let mut sessions = listed_again(w.local_sessions());
     let mut new = terminal(&id, TerminalState::Running);
     new.terminals[0].session = session.clone();
     match sessions.iter_mut().find(|s| s.id == session) {
@@ -230,7 +265,7 @@ pub(super) fn started_as(w: &mut T, shared: Option<bool>) -> PaneId {
         None => sessions.push(Session { id: session.clone(), name: session.as_str().into(), ..new }),
     }
     for s in &mut sessions {
-        s.shared = shared.or(s.shared);
+        s.shared = shared.unwrap_or(s.shared);
     }
     w.w.on_sessions(sessions);
     w.on_started(pane, Ok(Started { session, terminal: TerminalId::new(&id) }));
@@ -287,7 +322,7 @@ fn keep_terminal_flips_what_its_machine_lists() {
     assert_eq!(title(&w), "Keep terminal");
     w.run(Command::KeepTerminal, &[]).unwrap();
     assert_eq!(w.take_effects(), vec![Effect::KeepTerminal { machine: local(), terminal: id.clone(), keep: true }]);
-    let mut sessions = w.local_sessions().to_vec();
+    let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     for t in sessions.iter_mut().flat_map(|s| s.terminals.iter_mut()).filter(|t| t.id == id) {
         t.keep = true;
     }
@@ -311,7 +346,7 @@ pub(super) fn connected_one() -> (T, PaneId) {
 /// `pane`'s terminal is listed in `folder` (as its program reported it).
 pub(super) fn live(w: &mut T, pane: PaneId, folder: &str) {
     let id = w.panes[&pane].terminal.clone().unwrap();
-    let mut sessions = w.local_sessions().to_vec();
+    let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     for t in sessions.iter_mut().flat_map(|s| s.terminals.iter_mut()).filter(|t| t.id == id) {
         t.folder = Some(folder.into());
     }
@@ -454,7 +489,7 @@ fn a_split_that_would_make_a_pane_too_small_is_refused_and_changes_nothing() {
 
 /// Someone outside this app, watching `terminal` in its listing.
 fn watched_by_someone_else(w: &mut T, terminal: &TerminalId) {
-    let mut sessions = w.local_sessions().to_vec();
+    let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     let t = sessions.iter_mut().flat_map(|s| s.terminals.iter_mut()).find(|t| &t.id == terminal).unwrap();
     t.watchers.push(yori_client::Member {
         id: yori_client::MemberId::for_tests(7),
@@ -473,6 +508,7 @@ fn ended(machine: MachineId, terminal: &TerminalId) -> Effect {
 #[test]
 fn closing_the_last_pane_on_a_terminal_ends_it_and_removes_it() {
     let mut w = connected(None, vec![]);
+    w.ends_terminals = true;
     let a = started(&mut w);
     w.run(Command::SplitRight, &[]).unwrap();
     let b = started(&mut w);
@@ -497,6 +533,7 @@ fn closing_the_last_pane_on_a_terminal_ends_it_and_removes_it() {
 #[test]
 fn a_tabs_x_closes_each_of_its_panes_as_close_pane_does() {
     let mut w = connected(None, vec![]);
+    w.ends_terminals = true;
     let a = started(&mut w);
     w.run(Command::SplitRight, &[]).unwrap();
     let b = started(&mut w);
@@ -552,6 +589,7 @@ fn closing_a_pane_leaves_running_a_terminal_whose_holder_isnt_answering() {
 #[test]
 fn a_session_is_left_only_once_no_pane_shows_it() {
     let mut w = connected(None, vec![terminal("api", TerminalState::Running)]);
+    w.ends_terminals = true;
     let mut both = Session { terminals: Vec::new(), ..terminal("api", TerminalState::Running) };
     both.terminals.extend(terminal("t1", TerminalState::Running).terminals);
     both.terminals.extend(terminal("t2", TerminalState::Running).terminals);
@@ -887,7 +925,7 @@ fn the_tabs_come_back_from_the_structures_with_this_devices_focus_and_ended_term
     // On relaunch, a still runs, c exited meanwhile (still listed: its
     // last screen is shown), and b's terminal has gone from the list
     // (its holder died) before the daemon took its pane out.
-    let mut sessions = w.local_sessions().to_vec();
+    let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     let (tb, tc) = (format!("term{}", b.0), format!("term{}", c.0));
     sessions[0].terminals.retain(|t| t.id.as_str() != tb);
     sessions[0].terminals.iter_mut().filter(|t| t.id.as_str() == tc).for_each(|t| {
@@ -909,7 +947,11 @@ fn the_tabs_come_back_from_the_structures_with_this_devices_focus_and_ended_term
     // This device's focus came back with it.
     let focused = again.layout.focused().and_then(|p| again.panes.get(&p)).unwrap();
     assert_eq!(focused.terminal.as_ref().map(|t| t.as_str()), Some(tb.as_str()));
-    assert_eq!(again.saved(), saved);
+    // The copy this device keeps of the shared session's tabs knows only
+    // the terminals listed now.
+    let mut copy_now = saved;
+    copy_now.layouts[0].known.retain(|t| *t != tb);
+    assert_eq!(again.saved(), copy_now);
 }
 
 #[test]
@@ -1461,7 +1503,7 @@ fn a_session_with_no_structure_gets_one_tab_when_first_opened_and_another_device
     assert_eq!(cli.structure.tabs.len(), 1, "written to its structure");
     assert_eq!(cli.structure.tabs[0].root.panes().len(), 2, "its terminals side by side");
     // A second device: the same tabs and splits, opening nothing new.
-    let mut there = connected(None, w.local_sessions().to_vec());
+    let mut there = connected(None, crate::model::workspace::tests::listed_again(w.local_sessions()));
     let effects = there.take_effects();
     assert!(!effects.iter().any(|e| matches!(e, Effect::Start { .. })), "{effects:?}");
     assert_eq!(effects.iter().filter(|e| matches!(e, Effect::Attach { .. })).count(), 3);
@@ -1546,7 +1588,7 @@ fn the_launch_cache_shows_tabs_dimmed_and_read_only_until_the_machine_answers_th
     let here = MachineId::new("4f2c91d077aba91e");
     let api = structured("api", &["api-1", "api-2"], &[&["api-1", "api-2"]]);
     let gone = structured("gone", &["g-1"], &[&["g-1"]]);
-    let cached = super::super::cache::Cached::of(&here, "box", true, &[api.clone(), gone], None);
+    let cached = super::super::cache::Cached::of(&here, "box", true, &[api.clone().into(), gone.into()], None);
     let mut w = Workspace::new(Keymap::defaults(Platform::Mac), None, "box".into(), Some("/home/me".into()));
     w.set_geometry(geometry());
     w.show_cached(vec![cached]);
@@ -1648,7 +1690,7 @@ fn a_part_1_layout_moves_into_the_sessions_structures_once() {
     assert_eq!(after.window.collapsed, vec![MachineId::of(&fp(4)).to_string()]);
     assert_eq!(after.window.known_machines.len(), 2);
     // Once: launched again from what it wrote, nothing more is given.
-    let mut again = connected(Some(after.clone()), w.local_sessions().to_vec());
+    let mut again = connected(Some(after.clone()), crate::model::workspace::tests::listed_again(w.local_sessions()));
     again.take_effects();
     assert!(again.strip.pending.is_empty());
     assert_eq!(again.layout.tabs().len(), 2);
@@ -1820,6 +1862,7 @@ fn a_viewer_sees_a_session_with_no_structure_side_by_side_here_only_and_changes_
     w.on_machine_reach(&kai, Reach::online(std::time::Duration::from_millis(3)));
     let mut pair = structured("pair", &["p-1", "p-2"], &[]);
     pair.name = "pair".into();
+    pair.role = Role::Viewer;
     w.on_machine_sessions(&kai, vec![pair]);
     w.take_effects();
     w.run(Command::OpenSession, &["pair".into(), "kai-box".into()]).unwrap();
@@ -1846,7 +1889,8 @@ fn a_viewer_is_told_who_drives_without_the_take_and_taking_says_why_not() {
     let (mut w, build, kai) = with_machines();
     let rtt = Reach::online(std::time::Duration::from_millis(3));
     w.on_machine_reach(&kai, rtt.clone());
-    w.on_machine_sessions(&kai, vec![terminal("pair", TerminalState::Running)]);
+    let pair = Session { role: Role::Viewer, ..terminal("pair", TerminalState::Running) };
+    w.on_machine_sessions(&kai, vec![pair]);
     w.run(Command::OpenSession, &["pair".into(), "kai-box".into()]).unwrap();
     let watching = w.layout.focused().unwrap();
     w.on_pane_event(watching, Event::Redraw(Bytes::new()));
@@ -2573,7 +2617,7 @@ fn shared_pair(s: Session) -> (T, MachineId) {
     let (mut w, _, kai) = with_machines();
     w.on_machine_reach(&kai, Reach::online(std::time::Duration::from_millis(5)));
     w.on_machine_connected(&kai);
-    w.on_machine_sessions(&kai, vec![Session { shared: Some(true), role: Some(Role::Viewer), ..s }]);
+    w.on_machine_sessions(&kai, vec![Session { shared: true, role: Role::Viewer, ..s }]);
     w.run(Command::OpenSession, &["pair".into(), "kai-box".into()]).unwrap();
     w.take_effects();
     (w, kai)
@@ -2595,7 +2639,7 @@ fn pair_panes(w: &T) -> Vec<Vec<(PaneId, String)>> {
 /// kai-box removes this home from `pair`: it says `pair` is solo (its
 /// structure dropped), then that it no longer trusts this machine.
 fn removed_from_pair(w: &mut T, kai: &MachineId, s: Session) {
-    let mut solo = Session { shared: Some(false), role: Some(Role::Viewer), ..s };
+    let mut solo = Session { shared: false, role: Role::Viewer, ..s };
     solo.structure.tabs.clear();
     w.on_machine_sessions(kai, vec![solo]);
     w.on_machine_reach(kai, Reach::NotTrusted { why: "this machine no longer trusts your key".into() });
@@ -3091,7 +3135,7 @@ fn a_pins_click_opens_a_tab_in_the_session_named_after_its_folder_else_a_new_ses
     let what = start.expect("a terminal starts");
     assert_eq!((what.session, what.folder.as_deref()), (None, Some(std::path::Path::new("/home/me/api"))));
     // With a session called api, a new tab in it.
-    let mut sessions = w.local_sessions().to_vec();
+    let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     let mut named = terminal("api-1", TerminalState::Running);
     named.id = SessionId::new("s-api");
     named.name = "api".into();

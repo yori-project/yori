@@ -25,7 +25,7 @@ pub(super) fn terminal_row(
     look: &Look,
     fonts: &mut Fonts,
     m: &MachineView,
-    session: &yori_client::Session,
+    session: &crate::model::machines::SessionView,
     t: &yori_client::Terminal,
     row: Rect,
     under_pin: bool,
