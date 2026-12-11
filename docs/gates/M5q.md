@@ -602,3 +602,4 @@ looks like"); what was built while waiting goes in its own column.
 
 | Q | Was | Now | Date | Why |
 |---|---|---|---|---|
+| Q37 | Files the read carried no content for were discarded unchecked (the daemon's gate). | Every listed file's discard is checked against the work-tree hash the read gave it; a file past a cut read has no Discard button. | 2026-12-11 | With no undo (Q34), an unchecked discard could throw away work nobody saw; the owner took the recommendation (the daemon's gate, Changes to locked answers). |
