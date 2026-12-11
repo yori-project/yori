@@ -689,6 +689,9 @@ a static Linux build of that `yori`'s version, which a daemon checkout's
 
 Every scenario with app people (`crates/app-scenarios`): its `tests/catalog.rs` reads this section.
 
+**S-142 to S-149 notes.** Gate M5q's (locked 2026-12-11), to be written
+with T5q.4 to T5q.8.
+
 **S-103 notes.** Alice's laptop and desktop are paired with studio, where her protocol
 client starts `api`. Solo: the laptop's app opens it and splits it; the
 desktop's, with no layout of its own for it, opens it side by side and
@@ -872,4 +875,12 @@ milestone M4.
 | S-072 | Seen per person: a finished turn seen on one of a person's devices is seen on all of theirs, and on nobody else's; kept across a restart; a `yori attach` window sees too | protocol, cli, app | M7 |
 | S-073 | The Agents view and notifications: every agent most urgent first, its buttons and filters; a notification when one needs you or finishes while you can't see it; `yori agents` lists the same | app, cli | M7 |
 | S-136 | Agents sound by the notify setting, pane or not: yours and those you drive with no pane, another's only under "all", a helper's finish silent while its parent runs, one sound per change with a pane, and none under "off" | app | M7b |
+| S-142 | Closing a pane someone else watches asks, naming them; Cancel changes nothing; confirming ends the terminal for everyone, and its watchers are told who ended it; a tab with watched panes asks once | app | M5q |
+| S-143 | Someone who starts watching after the app last heard is named by the daemon's refusal, the pane comes back and nothing ends; the question follows who comes and goes while it is open | app | M5q |
+| S-144 | An Editor closing their own watched terminal is asked; a pane of the owner's other device counts; End terminal names who is watching | app | M5q |
+| S-145 | A person card from an avatar: name, role and whether they're here; an owner changes a member's role and removes them from the session on it; a member sees the card without buttons | app | M5q |
+| S-146 | A member has the chat button from their join, saying there is no chat yet; an owner's app opens the chat with no click once the session is shared, however the join was confirmed and when it starts after the join, and lets the member in | app, cli | M5q |
+| S-147 | Stage all stages exactly the files listed, leaving a conflict and a file made after the read; Unstage all unstages every staged file and leaves the work tree as it was | app | M5q |
+| S-148 | Discard asks first, then discards a hunk or a file's changes or deletes a new file, keeping a file's staged part; restoring a deleted file asks nothing; a file changed since it was read is refused and left as it is | app | M5q |
+| S-149 | A pin's click shows its files under it and a second hides them, a pin outside home too; a missing pin says why, from the daemon; a pin on a stopped machine says so; a pin is found in Jump anywhere | app | M5q |
 | S-090…094 | Custom views: add, reload on edit, broken view reported, permission refused, behaviour in a shared session; a user-added agent appears in the catalog | app | M10 |
