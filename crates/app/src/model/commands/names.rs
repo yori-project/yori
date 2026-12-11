@@ -144,7 +144,7 @@ commands! {
         UpdateMachine => "machine.update", "Update a machine", Machines;
         UpdateAll => "machine.update-all", "Update this machine and every server", Machines;
         MatchMachine => "machine.match", "Update a machine to match this one", Machines;
-        LeaveShared => "session.leave", "Leave a shared session", Machines;
+        LeaveShared => "session.leave", "Leave a shared session", People;
         ConnectMachine => "machine.connect", "Add a machine", Connect;
         OpenPairing => "pairing.open", "Let another device add this one", Connect;
         PairNearby => "connect.pair", "Add a machine nearby", Connect;

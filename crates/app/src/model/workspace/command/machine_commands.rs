@@ -1,5 +1,5 @@
-//! Machines: starred, collapsed, removed, renamed, updated, left, their
-//! SSH address and their worktrees.
+//! Machines: starred, collapsed, removed, renamed, updated, their SSH
+//! address and their worktrees.
 
 use super::super::super::commands::Command;
 use super::super::Workspace;
@@ -18,7 +18,6 @@ impl Workspace {
                 self.update_command(args, command == Command::MatchMachine)
             }
             Command::UpdateAll => self.update_all(),
-            Command::LeaveShared => self.leave_command(args),
             _ => unreachable!("only a machine's commands reach `machine_command`"),
         }
     }
@@ -46,14 +45,5 @@ impl Workspace {
     fn remove_command(&mut self, args: &[String]) -> Result<(), String> {
         let id = self.machine_arg(args, "machine.remove")?;
         self.ask_to_remove(&id)
-    }
-
-    /// `session.leave <machine> <session>`: asked first.
-    fn leave_command(&mut self, args: &[String]) -> Result<(), String> {
-        let [machine, session, ..] = args else {
-            return Err("which session? `session.leave` needs its machine and the session's id".into());
-        };
-        let id = self.machines.find(machine)?.id.clone();
-        self.ask_to_leave(&id, session)
     }
 }

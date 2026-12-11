@@ -14,10 +14,11 @@ pub enum Family {
     /// Panes and their terminals: split, stepped between, closed, zoomed,
     /// moved, found in, ended or kept.
     Panes,
-    /// A session's people: control, sharing, its history and its chat.
+    /// A session's people: control, sharing, leaving one shared with you,
+    /// its history and its chat.
     People,
-    /// Machines: starred, collapsed, removed, renamed, updated, left, their
-    /// SSH address and their worktrees.
+    /// Machines: starred, collapsed, removed, renamed, updated, their SSH
+    /// address and their worktrees.
     Machines,
     /// Adding a machine: pairing, nearby machines, installing over SSH,
     /// adding by key.
