@@ -115,7 +115,7 @@ fn an_offline_machine_says_when_this_home_last_reached_it_from_its_daemon_after_
     assert_eq!(m.get(&build).unwrap().meta(now), "");
     m.get_mut(&build).unwrap().reach = Reach::NotChecked;
     assert_eq!(m.get(&build).unwrap().meta(now), "not checked");
-    // A daemon before protocol 28 keeps none: what this run saw, else
+    // No client of this home has reached it: what this run saw, else
     // just "offline", never "never seen".
     m.set_dialed(vec![listed(None)]);
     m.get_mut(&build).unwrap().reach = Reach::Offline { why: "x".into(), silent: true, last_seen: None };

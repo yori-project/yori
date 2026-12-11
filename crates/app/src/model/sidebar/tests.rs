@@ -108,6 +108,7 @@ fn kinds(rows: &[Placed]) -> Vec<String> {
             Row::Terminal { terminal, pin: Some(_), .. } => format!("    term {terminal}"),
             Row::AgentGroup(g) => heading(*g).to_string(),
             Row::More { hidden, .. } => format!("{hidden} more"),
+            Row::KeptUnseen { .. } => p.row.note().unwrap(),
             Row::Shared { session, .. } => format!("shared {session}"),
             Row::Agent(a) => format!("agent {} {}", a.program.as_deref().unwrap_or("-"), a.place()),
             Row::Pin { folder, group, .. } => {
@@ -158,6 +159,24 @@ fn machines_then_their_sessions_then_shared_with_you_then_agents() {
 }
 
 #[test]
+fn what_a_machine_keeps_unseen_is_said_first_under_it_and_hidden_with_it() {
+    let mut w = workspace();
+    let build = MachineId::of(&fingerprint(3));
+    let mut deploy = session("deploy", &[("d/1", TerminalState::Running)]);
+    deploy.structure.kept_unseen = 2;
+    w.on_machine_sessions(&build, vec![deploy]);
+    let pins = yori_client::Pins { pinned: Vec::new(), read_only: None, kept_unseen: 1 };
+    w.on_machine_pins(&build, Some(pins));
+    let k = kinds(&rows(&w).0);
+    let at = k.iter().position(|r| r == "machine 03").unwrap();
+    assert_eq!(&k[at..at + 3], ["machine 03", "2 tabs and 1 pinned item only a newer Yori shows", "term d/1"]);
+    let kept = |r: &String| r.ends_with("only a newer Yori shows");
+    assert_eq!(k.iter().filter(|r| kept(r)).count(), 1, "only where something is kept: {k:?}");
+    w.machines.collapsed.insert(build);
+    assert!(!kinds(&rows(&w).0).iter().any(kept));
+}
+
+#[test]
 fn a_machines_folders_show_its_pins_groups_and_tree_and_only_an_owners() {
     use crate::model::files::{Listed, MAX_ROWS};
     use yori_client::files::{Entry, EntryKind, Listing};
@@ -178,6 +197,7 @@ fn a_machines_folders_show_its_pins_groups_and_tree_and_only_an_owners() {
             }),
         ],
         read_only: None,
+        kept_unseen: 0,
     };
     w.on_machine_pins(&build, Some(pins));
     w.on_machine_reach(&build, crate::model::machines::Reach::online(std::time::Duration::from_millis(2)));
@@ -253,6 +273,7 @@ fn a_session_in_a_pinned_folder_shows_under_its_deepest_pin_only() {
             }),
         ],
         read_only: None,
+        kept_unseen: 0,
     };
     w.on_machine_pins(&build, Some(pins));
     w.on_machine_sessions(
@@ -520,6 +541,7 @@ fn pins_and_groups_are_reordered_by_dropping_them_between_rows() {
             }),
         ],
         read_only: None,
+        kept_unseen: 0,
     };
     w.on_machine_pins(&build, Some(pins));
     w.on_machine_reach(&build, crate::model::machines::Reach::online(std::time::Duration::from_millis(2)));

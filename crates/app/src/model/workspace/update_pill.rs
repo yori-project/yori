@@ -240,7 +240,7 @@ mod tests {
         let local = w.machines.local_id().clone();
         for (id, reach) in [(&local, Reach::Local), (&build, Reach::online(Default::default()))] {
             let m = w.machines.get_mut(id).unwrap();
-            (m.update_feature, m.reach) = (true, reach);
+            m.reach = reach;
             m.version = Some("0.4.17+a1b2c3d".into());
         }
         w.take_effects();
@@ -339,7 +339,7 @@ mod tests {
         assert_eq!(w.update_pill_json()["not_updated"], 2);
         let said = w.machine_settings.all_said.clone().unwrap();
         assert!(said.refused, "{said:?}");
-        for why in ["studio's yori is too old to be asked", "build: no such release"] {
+        for why in ["studio isn't reached now", "build: no such release"] {
             assert!(said.text.contains(why), "{said:?}");
         }
         // The words beside it show Settings → General.

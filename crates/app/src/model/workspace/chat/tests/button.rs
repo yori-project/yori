@@ -54,17 +54,12 @@ fn a_non_owner_has_the_button_only_once_told_it_is_in_the_chat_waits_or_is_offer
 }
 
 #[test]
-fn an_owner_has_the_button_where_the_machine_relays_chat_before_any_chat_opens() {
+fn an_owner_has_the_button_before_any_chat_opens() {
     let (mut w, pane) = connected_one();
     listed_as(&mut w, Some(Role::Owner));
-    assert_eq!(button(&w, pane), None, "its daemon doesn't relay chat: nobody can open one");
-    w.on_connected(|f| matches!(f, Feature::Keep | Feature::Sessions | Feature::Chat));
     assert_eq!(button(&w, pane), Some((0, false)), "grey, no pill");
     listed_as(&mut w, Some(Role::Viewer));
     assert_eq!(button(&w, pane), None, "a role the daemon lowered");
-    w.on_connected(|f| matches!(f, Feature::Keep | Feature::Sessions));
-    listed_as(&mut w, Some(Role::Owner));
-    assert_eq!(button(&w, pane), None, "reached again without chat");
 }
 
 #[test]

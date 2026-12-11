@@ -189,8 +189,7 @@ fn an_agent_needing_you_or_finishing_unseen_notifies_once_its_listing_says_so() 
     // Seen on another device: Idle, withdrawn.
     bot.seen = 2;
     assert_eq!(withdrawn(&lists(&mut w, &bot)), 1);
-    // A turn that ends already seen (an older daemon counts every turn
-    // seen) never notifies.
+    // A turn that ends already seen never notifies.
     bot.state = AgentState::Working;
     lists(&mut w, &bot);
     bot.state = AgentState::Done;

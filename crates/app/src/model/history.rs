@@ -49,15 +49,6 @@ pub enum HistoryEffect {
     },
 }
 
-/// Why a read gave no entries.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Unread {
-    /// The machine's daemon keeps no session history (before protocol 22).
-    Older,
-    /// Refused, or it couldn't be asked: the daemon's (or the client's) words.
-    Said(String),
-}
-
 /// What came back for a history tab.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HistoryNotice {
@@ -67,8 +58,9 @@ pub enum HistoryNotice {
         pane: super::layout::PaneId,
         /// Which read.
         ask: u64,
-        /// What it gave.
-        result: Result<HistoryPage, Unread>,
+        /// What it gave, or why it gave nothing: refused, or it couldn't
+        /// be asked, in the daemon's (or the client's) words.
+        result: Result<HistoryPage, String>,
     },
     /// News of `machine`'s session histories.
     News {
@@ -156,7 +148,7 @@ pub struct View {
     /// The last ask's number.
     asks: u64,
     /// Why nothing (more) could be read, if something stopped it.
-    pub unread: Option<Unread>,
+    pub unread: Option<String>,
     /// Why its machine refused the last Resume, in its
     /// words: said until the tab next reads its entries, or resumes again.
     pub refused: Option<String>,
@@ -230,7 +222,7 @@ impl View {
 
     /// A read's answer: the entries it gave are shown (the newest in place
     /// of the ones shown before them; earlier ones after them).
-    pub fn on_read(&mut self, ask: u64, result: Result<HistoryPage, Unread>) {
+    pub fn on_read(&mut self, ask: u64, result: Result<HistoryPage, String>) {
         let Some((asked, reading)) = self.reading else { return };
         if asked != ask {
             return;
@@ -369,12 +361,8 @@ impl View {
         if let Some(why) = &self.refused {
             return Some(why.clone());
         }
-        match &self.unread {
-            Some(Unread::Older) => {
-                return Some(format!("{}'s yori is older: it keeps no session history", self.machine_name));
-            }
-            Some(Unread::Said(why)) => return Some(why.clone()),
-            None => {}
+        if let Some(why) = &self.unread {
+            return Some(why.clone());
         }
         (self.read && self.entries.is_empty() && !self.more).then(|| {
             format!(

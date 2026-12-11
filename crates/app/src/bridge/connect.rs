@@ -1,6 +1,6 @@
 //! What Add a machine's card asks of the client crate: the machines nearby as
-//! this machine's daemon tells them while the card is open (looked at again
-//! every 3 s only for a daemon too old to tell them), pairing (with a machine
+//! this machine's daemon tells them while the card is open (looked at once
+//! with the card closed), pairing (with a machine
 //! nearby, or one anywhere by its `y1:` address; this machine's window, for
 //! anywhere when it uses a relay), a pasted key, what an SSH run
 //! needs, and reading that run's events file as it grows. Every call goes to
@@ -25,11 +25,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
-use yori_client::{Client, Feature, NearbyEvent, Options, PairWith};
+use yori_client::{Client, NearbyEvent, Options, PairWith};
 
 /// The pairings under way, by the model's id; the watch of the machines
-/// nearby (or the next look, for a daemon that doesn't tell them); the
-/// runs being followed.
+/// nearby (or the one look made with the card closed); the runs being
+/// followed.
 #[derive(Default)]
 pub(super) struct Pairings {
     live: HashMap<u64, (mpsc::UnboundedSender<bool>, JoinHandle<()>)>,
@@ -79,30 +79,19 @@ impl Pairings {
                     let Some(here) = here else { return say(ConnectNotice::NearbyEnded(unconnected())).await };
                     let mut watch = match here.watch_nearby() {
                         Ok(watch) => watch,
-                        // An older daemon: asked instead, as before.
-                        Err(_) if !here.can(Feature::NearbyPushed) => return say(ConnectNotice::NearbyNotTold).await,
                         Err(e) => return say(ConnectNotice::NearbyEnded(e.to_string())).await,
                     };
                     while let Some(event) = watch.next().await {
-                        let tells = here.can(Feature::NearbyPushed);
-                        say(told(event, tells)).await;
+                        say(told(event)).await;
                     }
                 }));
             }
-            ConnectEffect::LookNearby { after } => {
-                // One look at a time: a new one replaces one not yet started.
+            ConnectEffect::LookNearby => {
+                // One look at a time: a new one replaces one under way.
                 if let Some(old) = self.look.take() {
                     old.abort();
                 }
                 self.look = Some(tokio::spawn(async move {
-                    tokio::time::sleep(after).await;
-                    // The daemon looked at tells them now (a newer one
-                    // took its place): said, so an open card has it
-                    // watch instead, which replaces this look.
-                    if here.as_ref().is_some_and(|here| here.can(Feature::NearbyPushed)) {
-                        notify.send(Notice::Connect(ConnectNotice::NearbyTells)).await;
-                    }
-                    notify.send(Notice::Connect(ConnectNotice::LookStarted)).await;
                     let found = match here {
                         None => Err(unconnected()),
                         Some(here) => match tokio::time::timeout(NEARBY_WAIT, here.nearby()).await {
@@ -294,17 +283,13 @@ fn read_ssh_config() -> Vec<String> {
     ssh_hosts(&text)
 }
 
-/// What a watch's `event` is to the card; `tells`: whether the daemon
-/// (as it is now) tells the machines nearby.
-fn told(event: NearbyEvent, tells: bool) -> ConnectNotice {
+/// What a watch's `event` is to the card.
+fn told(event: NearbyEvent) -> ConnectNotice {
     match event {
         NearbyEvent::Watching => ConnectNotice::NearbyWatching,
         NearbyEvent::Found(machine) => ConnectNotice::NearbyFound(machine),
         NearbyEvent::Gone(fingerprint) => ConnectNotice::NearbyGone(fingerprint),
         NearbyEvent::Away => ConnectNotice::NearbyAway,
-        // Replaced by an older daemon while it watched: looked at
-        // instead, as one that never told is.
-        NearbyEvent::Ended(_) if !tells => ConnectNotice::NearbyNotTold,
         NearbyEvent::Ended(why) => ConnectNotice::NearbyEnded(why),
     }
 }
@@ -315,15 +300,12 @@ mod tests {
     use std::io::Write as _;
 
     #[test]
-    fn a_watch_ended_by_a_daemon_that_no_longer_tells_falls_back_to_looking_and_one_away_is_said_so() {
-        // The daemon was replaced by an older one while it watched: the
-        // card looks instead, by itself; never a failure to read.
-        let ended = || NearbyEvent::Ended("an older build".into());
-        assert!(matches!(told(ended(), false), ConnectNotice::NearbyNotTold));
-        // A daemon that tells and refused (`lan = false`): said as it came.
-        assert!(matches!(told(ended(), true), ConnectNotice::NearbyEnded(why) if why == "an older build"));
-        assert!(matches!(told(NearbyEvent::Away, true), ConnectNotice::NearbyAway));
-        assert!(matches!(told(NearbyEvent::Watching, true), ConnectNotice::NearbyWatching));
+    fn a_watch_that_ended_says_why_and_one_away_is_said_so() {
+        // A daemon that refused (`lan = false`): said as it came.
+        let ended = NearbyEvent::Ended("lan = false".into());
+        assert!(matches!(told(ended), ConnectNotice::NearbyEnded(why) if why == "lan = false"));
+        assert!(matches!(told(NearbyEvent::Away), ConnectNotice::NearbyAway));
+        assert!(matches!(told(NearbyEvent::Watching), ConnectNotice::NearbyWatching));
     }
 
     #[test]

@@ -44,14 +44,11 @@ mod diff_syntax;
 mod history;
 mod machines;
 mod notice;
-mod offers;
 mod run;
 mod share;
 mod shells;
 mod updates;
 mod worktrees;
-
-pub use offers::Offers;
 
 use crate::model::layout::PaneId;
 use crate::model::workspace::Effect;

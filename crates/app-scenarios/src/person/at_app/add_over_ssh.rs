@@ -48,9 +48,10 @@ pub trait AddOverSshSteps {
     /// `pane`, and the card has no run.
     fn sees_the_runs_tab_closed(&self, pane: &str) -> Expect<'_>;
 
-    /// Their Machines card for `server` says its daemon runs the version of
+    /// Their Machines card for `server` says its daemon runs the release of
     /// the build it was sent (`yori_scenario::server_build_version`), as
-    /// that daemon tells this machine. Once a server is
+    /// that daemon tells this machine: a daemon says its release, never its
+    /// commit. Once a server is
     /// installed, the app's end checks its daemon runs its build this way,
     /// through the daemon's word: it can't read the daemon's own name for a
     /// build.
@@ -183,10 +184,11 @@ impl AddOverSshSteps for Person {
     }
 
     async fn sees_the_server_run_the_build_it_was_sent(&self, server: &Server) -> Result<()> {
-        let sent = server_build_version().await?;
+        let built = server_build_version().await?;
+        let sent = yori_version::Version::parse(&built).release.to_string();
         let name = server.name().to_string();
         let what =
-            format!("sees {name}'s Machines card say its daemon runs {sent}, the version of the build it was sent");
+            format!("sees {name}'s Machines card say its daemon runs {sent}, the release of the build it was sent");
         let expect = Expect::new(self.steps().clone(), self.name(), what, move |within| async move {
             let app = self.app()?;
             let last = Mutex::new(None);

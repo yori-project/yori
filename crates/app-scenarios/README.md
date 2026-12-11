@@ -40,7 +40,7 @@ the scenarios, and nothing of it is reached from here. This crate adds what is t
   version, which a harness build compares its machines with. Its hooks
   (`hooks()`) give its worlds nothing of the daemon's own files, which it
   knows nothing of, so its runs check what the daemon says: once a server
-  is installed, that the server's daemon says the version of the build it
+  is installed, that the server's daemon says the release of the build it
   was sent, on its Machines card
   (`sees_the_server_run_the_build_it_was_sent`). A test here that makes
   worlds gives them these hooks first (`tests/main.rs`'s `run_with`).

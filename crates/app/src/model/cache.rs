@@ -15,11 +15,11 @@ use super::machines::MachineId;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use yori_client::{
-    Axis, Group, GroupId, Node, PaneId, Pin, PinId, Pinned, Pins, Ratio, Session, SessionId, Size, SplitId, Structure,
-    Tab, TabId, Terminal, TerminalId, TerminalState,
+    Group, GroupId, Pin, PinId, Pinned, Pins, Session, SessionId, Size, Structure, Terminal, TerminalId, TerminalState,
 };
 
 mod disk;
+pub mod tab;
 mod writer;
 
 pub use disk::{folder, forget, load, write};
@@ -63,14 +63,13 @@ pub struct CSession {
     /// Its terminals.
     pub terminals: Vec<CTerminal>,
     /// Its tabs.
-    pub tabs: Vec<CTab>,
+    pub tabs: Vec<tab::CTab>,
     /// Why its structure couldn't be changed, if it couldn't.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub read_only: Option<String>,
     /// Whether it was shared, as its machine last said, so
     /// a solo session's tabs are this device's own at launch too, before
-    /// its machine answers. `None` from a machine before two homes, and in
-    /// a file written before.
+    /// its machine answers. `None` in a launch cache an older app wrote.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shared: Option<bool>,
 }
@@ -100,41 +99,6 @@ pub struct CTerminal {
     pub keep: bool,
 }
 
-/// A tab.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct CTab {
-    /// Its id (`#` and 16 hex digits).
-    pub id: String,
-    /// Its panes.
-    pub root: CNode,
-}
-
-/// A pane or a split.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum CNode {
-    /// A pane.
-    Pane {
-        /// Its id.
-        id: String,
-        /// Its terminal's id.
-        terminal: String,
-    },
-    /// A split.
-    Split {
-        /// Its id.
-        id: String,
-        /// `right` or `down`.
-        axis: String,
-        /// The first part's share.
-        ratio: f32,
-        /// Left or top.
-        first: Box<CNode>,
-        /// Right or bottom.
-        second: Box<CNode>,
-    },
-}
-
 /// A pin, or a group of them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -155,36 +119,6 @@ pub enum CPinned {
         /// Its pins: id and folder.
         pins: Vec<(String, PathBuf)>,
     },
-}
-
-/// A tree as written down: the launch cache's, and `layout.json`'s own tabs.
-pub(super) fn node_out(node: &Node) -> CNode {
-    match node {
-        Node::Pane { id, terminal } => CNode::Pane { id: id.to_string(), terminal: terminal.as_str().to_string() },
-        Node::Split { id, axis, ratio, first, second } => CNode::Split {
-            id: id.to_string(),
-            axis: if *axis == Axis::Down { "down" } else { "right" }.into(),
-            ratio: ratio.share(),
-            first: Box::new(node_out(first)),
-            second: Box::new(node_out(second)),
-        },
-    }
-}
-
-/// A tree as read back; `None` for one that isn't one (an id or a ratio that isn't).
-pub(super) fn node_in(node: &CNode) -> Option<Node> {
-    Some(match node {
-        CNode::Pane { id, terminal } => {
-            Node::Pane { id: PaneId::parse(id)?, terminal: TerminalId::new(terminal.clone()) }
-        }
-        CNode::Split { id, axis, ratio, first, second } => Node::Split {
-            id: SplitId::parse(id)?,
-            axis: if axis == "down" { Axis::Down } else { Axis::Right },
-            ratio: Ratio::new(*ratio)?,
-            first: Box::new(node_in(first)?),
-            second: Box::new(node_in(second)?),
-        },
-    })
 }
 
 fn state_out(state: TerminalState) -> (String, Option<u32>) {
@@ -235,7 +169,7 @@ impl Cached {
                         }
                     })
                     .collect(),
-                tabs: s.structure.tabs.iter().map(|t| CTab { id: t.id.to_string(), root: node_out(&t.root) }).collect(),
+                tabs: s.structure.tabs.iter().map(tab::tab_out).collect(),
                 read_only: s.structure.read_only.clone(),
                 shared: s.shared,
             })
@@ -299,12 +233,10 @@ impl Cached {
                         })
                         .collect(),
                     structure: Structure {
-                        tabs: s
-                            .tabs
-                            .iter()
-                            .filter_map(|t| Some(Tab { id: TabId::parse(&t.id)?, root: node_in(&t.root)? }))
-                            .collect(),
+                        tabs: s.tabs.iter().filter_map(tab::tab_in).collect(),
                         read_only: s.read_only.clone(),
+                        // Not kept: its daemon says it again once it answers.
+                        kept_unseen: 0,
                     },
                     // Not kept: its daemon says it again once it answers.
                     role: None,
@@ -332,7 +264,9 @@ impl Cached {
                 })),
             })
             .collect();
-        Some(Pins { pinned, read_only: None })
+        // How many it keeps unseen isn't kept: its daemon says it again
+        // once it answers.
+        Some(Pins { pinned, read_only: None, kept_unseen: 0 })
     }
 
     /// As written: within [`MAX_BYTES`], leaving sessions out from the

@@ -67,7 +67,8 @@ impl List {
 }
 
 /// How a diff is laid out: unified by default, remembered on this device.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "String", into = "&'static str")]
 pub enum DiffLayout {
     /// One column, removed lines above added ones.
     #[default]
@@ -92,6 +93,23 @@ impl DiffLayout {
             "side-by-side" => Some(DiffLayout::SideBySide),
             _ => None,
         }
+    }
+}
+
+/// Read from its word in `layout.json`: a word this build doesn't know
+/// isn't one, and is kept as it was.
+impl TryFrom<String> for DiffLayout {
+    type Error = String;
+
+    fn try_from(word: String) -> Result<DiffLayout, String> {
+        DiffLayout::from_word(&word).ok_or(word)
+    }
+}
+
+/// Written as its word.
+impl From<DiffLayout> for &'static str {
+    fn from(value: DiffLayout) -> &'static str {
+        value.word()
     }
 }
 

@@ -51,9 +51,7 @@ more entries (the stand-in agent).
   over 32 characters). Each start of such an agent from the catalog
   (the new-tab menu, a pin's quick action) gets a new random UUID
   (version 4), put in the command with `conversation` and said as a
-  value of its own on `Create` or `Start`, where the machine's daemon
-  keeps conversations (protocol 37); one from before starts it as ever,
-  with no id. The daemon keeps it with the terminal, refuses a second
+  value of its own on `Create` or `Start`. The daemon keeps it with the terminal, refuses a second
   terminal of it on the machine, and records it with the folder in the
   session history, whose Resume button runs `start` and
   `resume` with that id (client.md, The session history tab). In the

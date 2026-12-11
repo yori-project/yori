@@ -2,88 +2,13 @@
 
 use super::*;
 
+/// A layout as 0.1.1 wrote it, every part of it set: a window, the
+/// strip's groups, the tab shown and its focus, files, a solo session's
+/// own tabs and the list of windows.
+const AS_0_1_1_WROTE_IT: &str = include_str!("../../../golden/0.1.1/layout.json");
+
 fn sample() -> Saved {
-    Saved {
-        version: VERSION,
-        window: SavedWindow {
-            width: 1200.0,
-            height: 800.0,
-            x: Some(10),
-            y: None,
-            sidebar_width: 260.0,
-            sidebar_visible: true,
-            star: Some("4f2c91d077aba91e".into()),
-            machine_order: vec!["0303030303030303".into()],
-            collapsed: Vec::new(),
-            known_machines: Vec::new(),
-            agent_starts: Default::default(),
-            diff_layout: Some("side-by-side".into()),
-            agents_order: Some("machine".into()),
-            agents_mine_only: true,
-        },
-        groups: vec![SavedPlace { machine: "4f2c91d077aba91e".into(), session: "#00000000000000a1".into() }],
-        hidden: Vec::new(),
-        selected: Some(SavedTabRef {
-            machine: "4f2c91d077aba91e".into(),
-            session: "#00000000000000a1".into(),
-            tab: "#00000000000000b2".into(),
-        }),
-        focus: vec![SavedFocus {
-            machine: "4f2c91d077aba91e".into(),
-            session: "#00000000000000a1".into(),
-            tab: "#00000000000000b2".into(),
-            pane: "#00000000000000c3".into(),
-        }],
-        tabs: Vec::new(),
-        active: 0,
-        files: SavedFiles {
-            folders: vec!["0303030303030303".into()],
-            viewers: vec![SavedViewer {
-                window: None,
-                machine: "0303030303030303".into(),
-                path: "src/main.rs".into(),
-                session: None,
-            }],
-            ..SavedFiles::default()
-        },
-        layouts: vec![SavedLayout {
-            machine: "4f2c91d077aba91e".into(),
-            session: "#00000000000000a1".into(),
-            tabs: vec![super::super::cache::CTab {
-                id: "#00000000000000b2".into(),
-                root: super::super::cache::CNode::Split {
-                    id: "#00000000000000d4".into(),
-                    axis: "down".into(),
-                    ratio: 0.25,
-                    first: Box::new(super::super::cache::CNode::Pane {
-                        id: "#00000000000000c3".into(),
-                        terminal: "#00000000000000e5".into(),
-                    }),
-                    second: Box::new(super::super::cache::CNode::Pane {
-                        id: "#00000000000000c4".into(),
-                        terminal: "#00000000000000e6".into(),
-                    }),
-                },
-            }],
-            known: vec!["#00000000000000e5".into(), "#00000000000000e6".into()],
-        }],
-        windows: vec![SavedAppWindow {
-            id: "w1".into(),
-            width: 1200.0,
-            height: 800.0,
-            x: Some(10),
-            y: None,
-            full_screen: false,
-            sidebar_width: 260.0,
-            sidebar_visible: true,
-            tabs: vec![SavedTabRef {
-                machine: "4f2c91d077aba91e".into(),
-                session: "#00000000000000a1".into(),
-                tab: "#00000000000000b2".into(),
-            }],
-            selected: None,
-        }],
-    }
+    serde_json::from_str(AS_0_1_1_WROTE_IT).unwrap()
 }
 
 #[test]
@@ -164,11 +89,11 @@ fn a_layout_this_version_cant_read_is_kept_and_never_written_over() {
         ("{\"tabs\": 1}", "doesn't read"),
     ] {
         std::fs::write(&path, text).unwrap();
-        let (store, saved) = Store::open(&path);
+        let (mut store, saved) = Store::open(&path);
         assert_eq!(saved, None);
         let why = store.problem().expect("a problem").to_string();
         assert!(why.contains(says) && why.contains("left as it is"), "{why}");
-        assert!(!store.save(&sample()).unwrap(), "saved over it");
+        assert_eq!(store.save(sample()).unwrap(), Saving::LeftAlone, "saved over it");
         drop(Saver::start(store.clone()).unwrap());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), text, "written over");
     }
@@ -179,5 +104,110 @@ fn a_layout_this_version_cant_read_is_kept_and_never_written_over() {
     saver.save(sample());
     drop(saver);
     assert_eq!(load(&path), Loaded::Saved(sample()));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// What this release writes of [`sample`]'s model, the changes view's
+/// layout left at its default.
+fn as_this_release_writes() -> Saved {
+    let mut saved = sample();
+    saved.window.diff_layout = None;
+    saved
+}
+
+/// [`as_this_release_writes`] as a later release wrote it: keys this
+/// release doesn't know at every depth, a word it can't read, a tab of a
+/// kind it doesn't know and one whose id it can't read. The first is in
+/// the window, after the tab it follows there, shown and with focus.
+fn as_a_later_release_wrote_it() -> serde_json::Value {
+    let mut later = serde_json::to_value(as_this_release_writes()).unwrap();
+    let mut add = |at: &str, key: &str, value: serde_json::Value| {
+        later.pointer_mut(at).unwrap().as_object_mut().unwrap().insert(key.into(), value);
+    };
+    add("", "themes", serde_json::json!({"w1": "dusk"}));
+    add("/window", "zoom", serde_json::json!(1.25));
+    add("/window", "diff_layout", serde_json::json!("inline"));
+    add("/groups/0", "pinned", serde_json::json!(true));
+    add("/selected", "since", serde_json::json!(3));
+    add("/focus/0", "cursor", serde_json::json!([1, 2]));
+    add("/files", "sort", serde_json::json!("recent"));
+    add("/files/viewers/0", "line", serde_json::json!(40));
+    add("/layouts/0", "colour", serde_json::json!("lime"));
+    add("/layouts/0/tabs/0", "title", serde_json::json!("build"));
+    add("/layouts/0/tabs/0/root/split", "gap", serde_json::json!(0.1));
+    add("/layouts/0/tabs/0/root/split/first/pane", "zoomed", serde_json::json!(true));
+    add("/windows/0", "monitor", serde_json::json!("left"));
+    add("/windows/0/tabs/0", "pinned", serde_json::json!(true));
+    let tabs = later.pointer_mut("/layouts/0/tabs").unwrap().as_array_mut().unwrap();
+    tabs.insert(0, serde_json::json!({"id": "#00000000000000b3", "root": {"canvas": {"id": "#00000000000000c5"}}}));
+    tabs.push(serde_json::json!({"id": "b4", "root": {"pane": {"id": "#00000000000000c6", "terminal": "x"}}}));
+    let kept = serde_json::json!({"machine": "4f2c91d077aba91e", "session": "#00000000000000a1", "tab": KEPT_TAB});
+    later["selected"]["tab"] = serde_json::json!(KEPT_TAB);
+    later["windows"][0]["tabs"].as_array_mut().unwrap().push(kept.clone());
+    later["windows"][0]["selected"] = kept;
+    let focus = serde_json::json!({
+        "machine": "4f2c91d077aba91e", "session": "#00000000000000a1", "tab": KEPT_TAB, "pane": "#00000000000000c5",
+    });
+    later["focus"].as_array_mut().unwrap().push(focus);
+    later
+}
+
+/// The tab of a kind this release doesn't know in
+/// [`as_a_later_release_wrote_it`].
+const KEPT_TAB: &str = "#00000000000000b3";
+
+/// What this release writes of [`as_a_later_release_wrote_it`] read, the
+/// person having picked no other tab: as of [`sample`]'s model, with no
+/// tab shown (the kept one stays shown).
+fn as_this_release_writes_it_back() -> Saved {
+    let mut saved = as_this_release_writes();
+    saved.selected = None;
+    saved.windows[0].selected = None;
+    saved
+}
+
+#[test]
+fn what_a_later_release_wrote_that_this_one_doesnt_understand_is_written_back_as_it_was() {
+    let dir = std::env::temp_dir().join(format!("yori-app-persist-later-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("layout.json");
+    std::fs::write(&path, as_a_later_release_wrote_it().to_string()).unwrap();
+    let (mut store, read) = Store::open(&path);
+    let read = read.expect("a later release's layout of this format reads");
+    // Read as this release can: the word as its default, two tabs unshown.
+    assert_eq!(read.window.diff_layout(), super::super::changes::DiffLayout::Unified);
+    let shown = read.layouts[0].tabs.iter().filter_map(OrUnknown::known);
+    assert_eq!(shown.map(|t| t.id.as_str()).collect::<Vec<_>>(), ["#00000000000000b2"]);
+    assert_eq!(read.windows[0].selected.as_ref().map(|t| t.tab.as_str()), Some(KEPT_TAB));
+    assert_eq!(store.save(as_this_release_writes_it_back()).unwrap(), Saving::Written { replaced: Vec::new() });
+    let written: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(written, as_a_later_release_wrote_it());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_layout_needing_a_feature_this_release_lacks_is_left_alone_and_says_which() {
+    let dir = std::env::temp_dir().join(format!("yori-app-persist-required-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("layout.json");
+    let mut later = as_a_later_release_wrote_it();
+    later["required"] = serde_json::json!(["canvas-tabs", "tab-colours"]);
+    let text = later.to_string();
+    std::fs::write(&path, &text).unwrap();
+    let (mut store, read) = Store::open(&path);
+    assert_eq!(read, None);
+    let why = store.problem().expect("a problem").to_string();
+    let said = format!(
+        "{} is from a newer Yori and needs features this one lacks (canvas-tabs, tab-colours): it's left as it \
+         is, and this window's layout isn't saved over it",
+        path.display()
+    );
+    assert_eq!(why, said);
+    assert_eq!(store.save(as_this_release_writes()).unwrap(), Saving::LeftAlone);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text, "written over");
+    // Needing none, it reads.
+    later["required"] = serde_json::json!([]);
+    std::fs::write(&path, later.to_string()).unwrap();
+    assert!(Store::open(&path).1.is_some());
     std::fs::remove_dir_all(&dir).unwrap();
 }

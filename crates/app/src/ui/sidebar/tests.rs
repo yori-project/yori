@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime};
 fn with_old_laptop_offline(width: f32) -> (Workspace, MachineId) {
     let mut w = Workspace::new(Keymap::defaults(Platform::Mac), None, "box".into(), Some("/home/me".into()));
     w.on_this_machine(MachineId::of(&fingerprint(1)), "laptop".into());
-    w.on_connected(|_| true);
+    w.on_connected();
     w.on_machines(vec![yori_client::Machine {
         name: "old-laptop".into(),
         fingerprint: fingerprint(3),

@@ -18,7 +18,7 @@ fn workspace() -> Workspace {
         chat: None,
         shells: None,
     });
-    w.on_connected(|_| false);
+    w.on_connected();
     w.on_sessions(vec![]);
     w
 }
@@ -185,6 +185,7 @@ fn state_says_every_key_it_always_has() {
             "ssh",
             "ssh_port",
             "sessions",
+            "kept_unseen",
             "folders",
             "worktrees",
             "hidden_shown",

@@ -4,18 +4,17 @@
 use super::super::machines::MachineId;
 use super::super::pane::Status;
 use super::{Daemon, Workspace};
-use yori_client::{Feature, Session, TerminalId, TerminalState};
+use yori_client::{Session, TerminalId, TerminalState};
 
 impl Workspace {
-    /// Connected to the daemon, which offers `can`.
-    pub fn on_connected(&mut self, can: impl Fn(Feature) -> bool) {
+    /// Connected to the daemon.
+    pub fn on_connected(&mut self) {
         self.daemon = Daemon::Connected;
-        self.sessions_feature = can(Feature::Sessions);
-        self.machines.local_mut().take_features(&can);
         let local = self.machines.local_id().clone();
         self.catalog_reached(&local);
         self.history_reached(&local);
-        self.chat_reached(&local, can(Feature::Chat));
+        self.chat_reached(&local);
+        self.share_reached(&local);
         // Add a machine's card, open before the daemon was reached: it
         // watches the machines nearby from now.
         let effects = self.connect.connected();
@@ -110,8 +109,6 @@ impl Workspace {
         self.read_waiting_viewers(machine);
         // Its folders shown: its home is listed now it answers.
         self.sync_tree(machine);
-        // Who has access, read again as people come and go.
-        self.share_listed(machine);
     }
 
     /// The sessions of `machine`, as last listed (as it was forgotten,

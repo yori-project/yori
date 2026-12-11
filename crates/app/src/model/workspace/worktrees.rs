@@ -25,8 +25,8 @@ impl Workspace {
     // ---- which machines list worktrees ----
 
     /// Why `machine`'s worktrees can't be asked for now, if they can't:
-    /// it isn't this home's (only a machine you own), it can't be
-    /// reached, or its daemon is from before worktrees.
+    /// it isn't this home's (only a machine you own), or it can't be
+    /// reached.
     pub(super) fn worktrees_refused(&self, machine: &MachineId) -> Option<String> {
         let Some(m) = self.machines.get(machine) else {
             return Some(self.removed(machine).unwrap_or_else(|| "that machine is no longer dialed".into()));
@@ -34,17 +34,14 @@ impl Workspace {
         if m.is_shared() {
             return Some(format!("only an owner of {} lists its worktrees", m.name));
         }
-        if let Some(why) = self.refused_on(machine) {
-            return Some(why);
-        }
-        (!m.worktrees_feature).then(|| format!("{}'s Yori is too old to list worktrees: update it", m.name))
+        self.refused_on(machine)
     }
 
     /// How many linked worktrees the icon on `machine`'s sidebar row
     /// counts, if it has the icon: a machine this home
-    /// owns whose daemon lists them, with at least one.
+    /// owns, with at least one.
     pub fn worktrees_count(&self, machine: &MachineId) -> Option<usize> {
-        let owned = self.machines.get(machine).is_some_and(|m| !m.is_shared() && m.worktrees_feature);
+        let owned = self.machines.get(machine).is_some_and(|m| !m.is_shared());
         let linked = self.worktrees.listings.get(machine).map_or(0, |l| l.linked());
         (owned && linked > 0).then_some(linked)
     }
@@ -100,16 +97,13 @@ impl Workspace {
         }
     }
 
-    /// Whether `machine`'s sidebar row asks for its worktrees: answering,
-    /// and its daemon lists them (as [`Self::worktrees_refused`] would say
-    /// nothing, without its words). Collapsed or not: the icon is on the
-    /// machine's own row.
+    /// Whether `machine`'s sidebar row asks for its worktrees: answering.
+    /// Collapsed or not: the icon is on the machine's own row.
     fn row_asks(&self, machine: &MachineView) -> bool {
-        let answers = match machine.id == *self.machines.local_id() {
+        match machine.id == *self.machines.local_id() {
             true => self.daemon == Daemon::Connected,
             false => machine.reach.answers(),
-        };
-        machine.worktrees_feature && answers
+        }
     }
 
     fn worktrees_tabs_turn(&mut self) {

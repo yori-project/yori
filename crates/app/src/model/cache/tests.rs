@@ -1,6 +1,7 @@
 //! The launch cache's tests.
 
 use super::*;
+use yori_client::{Axis, Node, PaneId, Ratio, SplitId, Tab, TabId};
 
 fn session(name: &str, tabs: usize) -> Session {
     let id = SessionId::new(format!("#{:016x}", name.len() as u64 + 1));
@@ -39,7 +40,7 @@ fn session(name: &str, tabs: usize) -> Session {
         id,
         name: name.into(),
         terminals: vec![terminal.clone()],
-        structure: Structure { tabs: (0..tabs).map(tab).collect(), read_only: None },
+        structure: Structure { tabs: (0..tabs).map(tab).collect(), read_only: None, kept_unseen: 0 },
         role: None,
         shared: Some(true),
     }
@@ -69,6 +70,7 @@ fn a_machines_sessions_tabs_and_pins_read_back_as_written() {
             }),
         ],
         read_only: None,
+        kept_unseen: 0,
     };
     let cached = Cached::of(&key, "build", false, &sessions, Some(&pins));
     write(&dir, &cached).unwrap();

@@ -2,23 +2,16 @@
 
 use super::super::super::layout::{MAX_WINDOWS, TabId, WindowId};
 use super::super::super::machines::{MachineId, Place};
+use super::super::super::persist::{Saved, SavedAppWindow, SavedTabRef};
 use super::super::tabs::is_provisional;
 use super::super::{SIDEBAR_MAX, SIDEBAR_MIN, Workspace};
 use super::window_state::WindowState;
 use yori_client::{SessionId, TabId as STabId};
+use yori_proto::keeping::OtherKeys;
 
 impl Workspace {
     /// Every window as `layout.json` keeps it, back to front.
-    pub(in super::super) fn saved_windows(&self) -> Vec<super::super::super::persist::SavedAppWindow> {
-        use super::super::super::persist::{SavedAppWindow, SavedTabRef};
-        let tab_ref = |tab: TabId| -> Option<SavedTabRef> {
-            let (place, stab) = self.strip.tab_keys.get(&tab)?;
-            (!is_provisional(place)).then(|| SavedTabRef {
-                machine: place.machine.as_str().to_string(),
-                session: place.session.as_str().to_string(),
-                tab: stab.to_string(),
-            })
-        };
+    pub(in super::super) fn saved_windows(&self) -> Vec<SavedAppWindow> {
         let mut order: Vec<WindowId> = self.layout.recent().to_vec();
         order.reverse();
         order
@@ -34,21 +27,66 @@ impl Workspace {
                     full_screen: v.full_screen,
                     sidebar_width: v.sidebar_width,
                     sidebar_visible: v.sidebar_visible,
-                    tabs: self.layout.tabs_in(w).iter().filter_map(|t| tab_ref(t.id)).collect(),
-                    selected: self.layout.active_in(w).and_then(|t| tab_ref(t.id)),
+                    tabs: self.layout.tabs_in(w).iter().filter_map(|t| self.saved_tab_ref(t.id)).collect(),
+                    selected: self.saved_selected(w),
+                    other: OtherKeys::default(),
                 })
             })
             .collect()
+    }
+
+    /// Tab `tab` as `layout.json` names it, if it is a session's.
+    pub(in super::super) fn saved_tab_ref(&self, tab: TabId) -> Option<SavedTabRef> {
+        let (place, stab) = self.strip.tab_keys.get(&tab)?;
+        (!is_provisional(place)).then(|| SavedTabRef {
+            machine: place.machine.as_str().to_string(),
+            session: place.session.as_str().to_string(),
+            tab: stab.to_string(),
+            other: OtherKeys::default(),
+        })
+    }
+
+    /// The tab `window` shows, as `layout.json` keeps it: none while it
+    /// showed a kept tab (a later release's) and the person hasn't shown
+    /// another there since the restore, so the write keeps the kept one.
+    pub(in super::super) fn saved_selected(&self, window: WindowId) -> Option<SavedTabRef> {
+        let shown = self.layout.active_in(window).map(|t| t.id);
+        let kept = self.strip.kept_selected.get(&window).is_some_and(|instead| !self.restored || *instead == shown);
+        if kept {
+            return None;
+        }
+        self.saved_tab_ref(shown?)
+    }
+
+    /// The restore is done: each window that showed a kept tab keeps it as
+    /// its tab shown while it shows what it shows now.
+    pub(in super::super) fn settle_kept_selections(&mut self) {
+        let windows: Vec<WindowId> = self.strip.kept_selected.keys().copied().collect();
+        for w in windows {
+            let shown = self.layout.active_in(w).map(|t| t.id);
+            self.strip.kept_selected.insert(w, shown);
+        }
+    }
+
+    /// Whether `t` names a tab a later release added that `layout.json`
+    /// keeps.
+    fn names_kept(&self, t: &SavedTabRef) -> bool {
+        let place = Place::new(MachineId::new(t.machine.clone()), SessionId::new(t.session.clone()));
+        self.strip.kept.get(&place).is_some_and(|k| k.ids.contains(&t.tab))
     }
 
     /// Take in `saved`'s windows (format 3): each opens, back to front, the
     /// front one current; each tab goes back to the window it was in once
     /// drawn, and each window shows the tab it showed. A window none of
     /// whose tabs come back closes once the restore is done.
-    pub(in super::super) fn restore_windows(&mut self, saved: &super::super::super::persist::Saved) {
-        let windows: Vec<(WindowId, &super::super::super::persist::SavedAppWindow)> =
+    pub(in super::super) fn restore_windows(&mut self, saved: &Saved) {
+        let windows: Vec<(WindowId, &SavedAppWindow)> =
             saved.windows.iter().filter_map(|s| Some((WindowId::parse(&s.id)?, s))).take(MAX_WINDOWS).collect();
         if windows.is_empty() {
+            // Format 2's one window.
+            if saved.selected.as_ref().is_some_and(|t| self.names_kept(t)) {
+                self.strip.kept_selected.insert(self.layout.current(), None);
+            }
             return;
         }
         let place = |m: &str, s: &str| Place::new(MachineId::new(m.to_string()), SessionId::new(s.to_string()));
@@ -78,6 +116,9 @@ impl Workspace {
                 && let Some(tab) = STabId::parse(&t.tab)
             {
                 self.strip.window_selected.push((*id, place(&t.machine, &t.session), tab));
+            }
+            if s.selected.as_ref().is_some_and(|t| self.names_kept(t)) {
+                self.strip.kept_selected.insert(*id, None);
             }
             self.layout.touch(*id);
         }

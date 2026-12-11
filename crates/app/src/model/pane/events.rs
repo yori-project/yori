@@ -48,11 +48,7 @@ impl Pane {
             | Event::AskEnded(_)
             | Event::ControlMoved(_)
             | Event::AskWithdrawn { .. }
-            | Event::Approximate
-            // From a daemon of the first build of the private move only:
-            // its `Detached` follows. The pane has left its tab with the
-            // session's structure, and nothing says who moved it (silent).
-            | Event::TakenPrivate { .. } => {}
+            | Event::Approximate => {}
         }
         true
     }

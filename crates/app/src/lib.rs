@@ -21,6 +21,7 @@ pub mod bridge;
 pub mod config;
 pub mod install;
 mod leaving;
+pub mod library_warnings;
 pub mod model;
 pub mod paths;
 pub mod ui;

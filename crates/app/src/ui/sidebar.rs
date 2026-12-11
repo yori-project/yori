@@ -206,9 +206,9 @@ fn draw_row(
                 }
                 text(s, x + 6.0 + 16.0, b, Face::UiMedium, tiny, colour, rows::heading(*group).into());
             }
-            Row::More { hidden, .. } => {
+            Row::More { .. } | Row::KeptUnseen { .. } => {
                 let b = baseline(fonts, Face::Ui, small, y, p.h);
-                text(s, x + 6.0, b, Face::Ui, small, ui.label, format!("{hidden} more: find them with Jump anywhere"));
+                text(s, x + 6.0, b, Face::Ui, small, ui.label, p.row.note().unwrap_or_default());
             }
             Row::Shared { machine, session } => {
                 if let Some(m) = w.machines.get(machine) {

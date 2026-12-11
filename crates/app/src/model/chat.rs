@@ -47,8 +47,8 @@ pub struct Chats {
     /// The machines whose held chats were asked for since each was last
     /// reached ([`ChatEffect::Held`]).
     pub held_asked: BTreeSet<MachineId>,
-    /// The machines whose daemons relay chat, as each said when last
-    /// reached: an owner of one may open a session's chat there.
+    /// The machines reached since the app opened (every daemon relays
+    /// chat): an owner of one may open a session's chat there.
     pub relaying: BTreeSet<MachineId>,
 }
 
@@ -195,6 +195,8 @@ impl Chat {
             ChatEvent::Kept(entry) => return self.kept(entry),
             ChatEvent::Refused(_) => self.refused += 1,
             ChatEvent::AddGivenUp { .. } => {}
+            // Said in the app's log as it is heard; nothing shown.
+            ChatEvent::Replaced(_) => {}
             ChatEvent::UpToDate => self.up_to_date = true,
             ChatEvent::Away => {
                 self.away = true;

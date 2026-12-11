@@ -158,8 +158,7 @@ pub fn round_trip(rtt: Duration) -> String {
 /// it was last reached is kept by this home's daemon
 /// ([`MachineView::last_seen`](super::MachineView::last_seen)) and by this run's client of the machine, the
 /// later of the two said, so a machine reached yesterday says so after the app
-/// is opened again; against a daemon before protocol 28 only this run's is
-/// known. "never seen" is never said.
+/// is opened again. "never seen" is never said.
 pub fn seen(last_seen: Option<SystemTime>, now: SystemTime) -> Option<String> {
     Some(yori_client::seen_words(now.duration_since(last_seen?).unwrap_or_default()))
 }

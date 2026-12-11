@@ -2,7 +2,6 @@
 //! window, from waiting to its code and how it ended.
 
 use super::{Connect, ConnectEffect, NearbyMachine, Page};
-use std::time::Duration;
 use yori_client::{Fingerprint, peer_text};
 
 /// Which pairing.
@@ -142,9 +141,8 @@ impl Connect {
                 return Err("still looking for machines nearby".into());
             }
             self.nearby.looking = true;
-            self.nearby.due = false;
             self.nearby.pair = Some(who.to_string());
-            return Ok(vec![ConnectEffect::LookNearby { after: Duration::ZERO }]);
+            return Ok(vec![ConnectEffect::LookNearby]);
         }
         self.pair_listed(who)
     }

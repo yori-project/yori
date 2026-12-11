@@ -24,7 +24,8 @@ impl Workspace {
     /// - A shared session with no tabs yet is given this device's own, once,
     ///   by an Owner's device that keeps a layout of it; the daemon takes the
     ///   first and refuses the rest.
-    /// - The layout of a session no longer listed goes.
+    /// - The layout of a session no longer listed goes, with the tabs a
+    ///   later release added to it.
     pub(in super::super) fn settle_homes(&mut self, machine: &MachineId) {
         let Some(m) = self.machines.get(machine) else { return };
         if !m.listed {
@@ -36,6 +37,8 @@ impl Workspace {
         // A terminal this app took private is there now.
         self.adopt_private(machine, &sessions);
         self.strip.own.retain(|p, o| &p.machine != machine || !o.listed || sessions.iter().any(|s| s.id == p.session));
+        let before_kept = self.strip.kept.len();
+        self.strip.kept.retain(|p, _| &p.machine != machine || sessions.iter().any(|s| s.id == p.session));
         for s in &sessions {
             let place = Place::new(machine.clone(), s.id.clone());
             let listed: BTreeSet<TerminalId> =
@@ -56,7 +59,9 @@ impl Workspace {
         }
         let after: Vec<(Place, Own)> =
             self.strip.own.iter().filter(|(p, _)| &p.machine == machine).map(|(p, o)| (p.clone(), o.clone())).collect();
-        let same = before.len() == after.len() && before.iter().all(|(p, o)| self.strip.own.get(p) == Some(o));
+        let same = before.len() == after.len()
+            && before.iter().all(|(p, o)| self.strip.own.get(p) == Some(o))
+            && before_kept == self.strip.kept.len();
         if !same {
             self.layout_changed = true;
         }

@@ -9,7 +9,7 @@
 //! Heights and gaps, the app's look: rows 30 px, a session's terminals 26 px, sections 14 px apart.
 
 use super::folder_rows::{Shows, Walked, walk};
-use super::machines::{MAX_SESSION_ROWS, MachineId, MachineView};
+use super::machines::{KeptUnseen, MAX_SESSION_ROWS, MachineId, MachineView};
 use super::workspace::Workspace;
 use yori_client::{GroupId, PinId, Pinned, Session, TerminalId};
 
@@ -121,6 +121,7 @@ pub fn rows(w: &Workspace) -> (Vec<Placed>, f32) {
         if w.machines.is_collapsed(&m.id) {
             continue;
         }
+        machine_kept_unseen(&mut out, &mut y, m);
         // Its folders first when shown, then its pins,
         // always, each with the sessions in its folder, then the
         // rest of its sessions.
@@ -167,6 +168,14 @@ fn listed_here(w: &Workspace, m: &MachineView, s: &Session, t: &yori_client::Ter
         return false;
     }
     w.layout.windows().len() < 2 || w.lists_terminal(&super::machines::Place::new(m.id.clone(), s.id.clone()), &t.id)
+}
+
+/// What a machine keeps unseen, first under it, if anything.
+fn machine_kept_unseen(out: &mut Vec<Placed>, y: &mut f32, m: &MachineView) {
+    let kept = KeptUnseen::of(m);
+    if kept.words().is_some() {
+        place(out, y, Row::KeptUnseen { machine: m.id.clone(), kept }, TERMINAL_ROW, 0.0);
+    }
 }
 
 /// A machine's pins and groups (always,

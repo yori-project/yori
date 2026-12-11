@@ -33,11 +33,11 @@ impl App {
         let front = self.workspace.front_window();
         self.enter_window(front);
         match notice {
-            Notice::Connected { offers, this } => {
+            Notice::Connected { this } => {
                 if let Some((id, name)) = this {
                     self.workspace.on_this_machine(id, name);
                 }
-                self.workspace.on_connected(|f| offers.can(f));
+                self.workspace.on_connected();
             }
             Notice::Machines(list) => self.workspace.on_machines(list),
             Notice::Reach { machine, reach } => {
@@ -45,8 +45,8 @@ impl App {
                     return;
                 }
             }
-            Notice::MachineConnected { machine, offers, rtt } => {
-                self.workspace.on_machine_connected(&machine, |f| offers.can(f));
+            Notice::MachineConnected { machine, rtt } => {
+                self.workspace.on_machine_connected(&machine);
                 if let Some(m) = self.workspace.machines.get_mut(&machine) {
                     m.live_rtt = Some(rtt);
                 }

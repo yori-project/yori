@@ -88,6 +88,17 @@ pub(super) struct Own {
     pub listed: bool,
 }
 
+/// A session's tabs in `layout.json` that a later release added, which
+/// this release keeps there without showing.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct KeptTabs {
+    /// Their ids, as written.
+    pub ids: Vec<String>,
+    /// The terminals the layout knew, written back while this device keeps
+    /// no tab of its own there.
+    pub known: Vec<String>,
+}
+
 /// What the window keeps of the strip.
 #[derive(Debug, Default)]
 pub(super) struct Strip {
@@ -138,6 +149,16 @@ pub(super) struct Strip {
     /// The terminals this app has asked its machine to move to a private
     /// session, until each is there or refused.
     pub going_private: Vec<super::private::GoingPrivate>,
+    /// Sessions whose layout in `layout.json` holds tabs a later release
+    /// added. Its layout is written while its session lasts, with no tab
+    /// of this device's own if need be, so each write carries the kept
+    /// tabs on; it goes with the session, or with its machine forgotten.
+    pub kept: HashMap<Place, KeptTabs>,
+    /// Each window whose tab shown, in `layout.json`, is a kept one, and
+    /// the tab it showed instead once the restore was done (`None` until
+    /// then): the kept one is written as its tab shown until the person
+    /// shows another there.
+    pub kept_selected: HashMap<super::super::layout::WindowId, Option<TabId>>,
 }
 
 /// Where [`Workspace::pane_to_tab`] puts a pane's new tab.
@@ -219,6 +240,9 @@ fn read_only_tab(s: &Session) -> Vec<STab> {
 
 #[cfg(test)]
 mod start_tests;
+
+#[cfg(test)]
+mod saved_tests;
 
 #[cfg(test)]
 mod tests;

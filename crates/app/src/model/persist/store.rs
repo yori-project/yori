@@ -1,9 +1,13 @@
 //! Reading `layout.json` and writing it again, atomically and private,
-//! never over a file this version couldn't read.
+//! never over a file this version couldn't read, and carrying forward
+//! what a later release wrote that this one doesn't understand.
 
-use super::{ONE_WINDOW, PART_1, Saved, VERSION};
+use super::carry::carried;
+use super::{KNOWS, ONE_WINDOW, PART_1, Saved, VERSION};
+use crate::model::cache::tab::tab_in;
 use std::io::Write as _;
 use std::path::Path;
+use yori_proto::keeping::{NotRead, OrUnknown, read_json};
 
 /// What was found at `layout.json`'s place.
 #[derive(Debug, Clone, PartialEq)]
@@ -14,16 +18,16 @@ pub enum Loaded {
     Nothing,
     /// A layout this version reads (format 1's tabs in `tabs`).
     Saved(Saved),
-    /// A file this version can't read (a newer format, or damaged), and
-    /// why. It is left as it is and never written over (state
-    /// is never silently reset).
+    /// A file this version can't read (a newer format, features it lacks,
+    /// or damaged), and why. It is left as it is and never written over
+    /// (state is never silently reset).
     Kept(String),
 }
 
 /// Read `path`.
 pub fn load(path: &Path) -> Loaded {
-    let text = match std::fs::read(path) {
-        Ok(bytes) => bytes,
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Loaded::Nothing,
         Err(e) => return Loaded::Kept(format!("{} can't be read ({e})", path.display())),
     };
@@ -33,16 +37,19 @@ pub fn load(path: &Path) -> Loaded {
             path.display()
         ))
     };
-    let value: serde_json::Value = match serde_json::from_slice(&text) {
+    let value: serde_json::Value = match serde_json::from_str(&text) {
         Ok(v) => v,
         Err(e) => return keep(format!("isn't a layout this Yori can read ({e})")),
     };
     if let Some(why) = unread_version(&value) {
         return keep(why);
     }
-    match serde_json::from_value::<Saved>(value) {
-        Ok(saved) => Loaded::Saved(without_others_tabs(saved)),
-        Err(e) => keep(format!("isn't a layout this Yori can read ({e})")),
+    match read_json::<Saved>(&text, KNOWS) {
+        Ok(saved) => Loaded::Saved(understood(without_others_tabs(saved), &value)),
+        Err(NotRead::NeedsFeatures(needs)) => {
+            keep(format!("is from a newer Yori and needs features this one lacks ({})", needs.lacking.join(", ")))
+        }
+        Err(NotRead::Malformed(e)) => keep(format!("isn't a layout this Yori can read ({e})")),
     }
 }
 
@@ -67,11 +74,31 @@ fn without_others_tabs(mut saved: Saved) -> Saved {
     saved
 }
 
-/// Where the layout is saved: refuses to write over a file it couldn't read.
+/// `saved`, read from the file `value`, with every tab of a session's
+/// layout that this release can't turn into one of its own (an id or a
+/// ratio it doesn't read) kept as the file has it, unshown, like one whose
+/// kind it doesn't know.
+fn understood(mut saved: Saved, value: &serde_json::Value) -> Saved {
+    for (l, layout) in saved.layouts.iter_mut().enumerate() {
+        for (t, tab) in layout.tabs.iter_mut().enumerate() {
+            if let OrUnknown::Known(known) = tab
+                && tab_in(known).is_none()
+            {
+                *tab = OrUnknown::Unknown(value["layouts"][l]["tabs"][t].clone());
+            }
+        }
+    }
+    saved
+}
+
+/// Where the layout is saved: refuses to write over a file it couldn't
+/// read, and carries forward what the file it last read or wrote holds
+/// that this release doesn't understand.
 #[derive(Debug, Clone)]
 pub struct Store {
     path: std::path::PathBuf,
     kept: Option<String>,
+    last: Option<Saved>,
 }
 
 impl Store {
@@ -82,7 +109,7 @@ impl Store {
             Loaded::Saved(saved) => (Some(saved), None),
             Loaded::Kept(why) => (None, Some(why)),
         };
-        (Store { path: path.to_path_buf(), kept }, saved)
+        (Store { path: path.to_path_buf(), kept, last: saved.clone() }, saved)
     }
 
     /// Why nothing is saved, when the file there couldn't be read.
@@ -90,14 +117,34 @@ impl Store {
         self.kept.as_deref()
     }
 
-    /// Save `saved`, unless the file there is one this version couldn't
-    /// read: whether it was written.
-    pub fn save(&self, saved: &Saved) -> std::io::Result<bool> {
+    /// Save `saved`, with what the layout last read or written holds that
+    /// this release doesn't understand, unless the file there is one this
+    /// version couldn't read.
+    pub fn save(&mut self, saved: Saved) -> std::io::Result<Saving> {
         if self.kept.is_some() {
-            return Ok(false);
+            return Ok(Saving::LeftAlone);
         }
-        write(&self.path, saved).map(|()| true)
+        let (saved, replaced) = match &self.last {
+            Some(last) => carried(saved, last),
+            None => (saved, Vec::new()),
+        };
+        write(&self.path, &saved)?;
+        self.last = Some(saved);
+        Ok(Saving::Written { replaced })
     }
+}
+
+/// What [`Store::save`] did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Saving {
+    /// Written, with a note for each thing a later release kept there that
+    /// this write replaced.
+    Written {
+        /// The notes, for the log.
+        replaced: Vec<String>,
+    },
+    /// Not written: the file there is one this version couldn't read.
+    LeftAlone,
 }
 
 /// Write `saved` to `path` atomically, private to this user.

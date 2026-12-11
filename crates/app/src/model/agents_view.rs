@@ -26,7 +26,8 @@ pub const EMPTY_MINE: &str = "No agents started by you. Turn off Mine only to se
 
 /// How the view orders its rows: this device's own, kept in
 /// `layout.json`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "String", into = "&'static str")]
 pub enum Order {
     /// Grouped by state, most urgent first (the board's).
     #[default]
@@ -60,6 +61,23 @@ impl Order {
             Order::Urgency => "By urgency",
             Order::Machine => "By machine",
         }
+    }
+}
+
+/// Read from its word in `layout.json`: a word this build doesn't know
+/// isn't one, and is kept as it was.
+impl TryFrom<String> for Order {
+    type Error = String;
+
+    fn try_from(word: String) -> Result<Order, String> {
+        Order::from_word(&word).ok_or(word)
+    }
+}
+
+/// Written as its word.
+impl From<Order> for &'static str {
+    fn from(value: Order) -> &'static str {
+        value.word()
     }
 }
 

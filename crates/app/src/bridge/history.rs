@@ -5,12 +5,12 @@
 //! (D27); the client says when entries may have been missed, never polled.
 
 use super::{Notice, Notify};
-use crate::model::history::{HistoryEffect, HistoryNotice, PAGE, Unread};
+use crate::model::history::{HistoryEffect, HistoryNotice, PAGE};
 use crate::model::machines::MachineId;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::task::JoinHandle;
-use yori_client::{Client, Feature};
+use yori_client::Client;
 
 /// The machines whose history news is heard, each by a task of its own.
 #[derive(Default)]
@@ -64,11 +64,8 @@ impl Hearing {
                 let c = of(&machine);
                 tasks.push(tokio::spawn(async move {
                     let result = match c {
-                        Some(c) if !c.can(Feature::SessionHistory) => Err(Unread::Older),
-                        Some(c) => {
-                            c.session_history(&session, before, PAGE).await.map_err(|e| Unread::Said(e.to_string()))
-                        }
-                        None => Err(Unread::Said("that machine isn't connected".to_string())),
+                        Some(c) => c.session_history(&session, before, PAGE).await.map_err(|e| e.to_string()),
+                        None => Err("that machine isn't connected".to_string()),
                     };
                     notify.send(Notice::History(HistoryNotice::Read { pane, ask, result })).await;
                 }));

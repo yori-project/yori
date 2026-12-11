@@ -257,12 +257,11 @@ mod tests {
     use crate::model::machines::Reach;
     use yori_client::SshAddress;
 
-    /// This machine, whose daemon updates it when asked, and build:
-    /// reached, with an SSH address to update it over.
+    /// This machine and build: reached, with an SSH address to update it
+    /// over.
     fn with_build() -> (T, MachineId, MachineId) {
         let (mut w, build, _) = with_machines();
         let local = w.machines.local_id().clone();
-        w.machines.get_mut(&local).unwrap().update_feature = true;
         let m = w.machines.get_mut(&build).unwrap();
         m.reach = Reach::online(Default::default());
         m.ssh = Some(SshAddress { address: "deploy@build".into(), port: None });
@@ -309,7 +308,6 @@ mod tests {
     #[test]
     fn the_app_reopens_once_every_server_tried_has_answered_and_never_when_this_machine_failed() {
         let (mut w, local, build) = with_build();
-        asks_daemon(&mut w, &build);
         w.update_all().unwrap();
         w.on_updated(&local, Ok("0.3.0+bbbbbbb".into()));
         assert!(!w.take_reopen_due(), "build is still updating");
@@ -322,10 +320,5 @@ mod tests {
         w.on_updated(&local, Err("isn't signed by Yori's release key".into()));
         assert!(w.machine_settings.run.clone().unwrap().over());
         assert!(!w.take_reopen_due());
-    }
-
-    /// `m`'s daemon updates it when asked.
-    fn asks_daemon(w: &mut T, m: &MachineId) {
-        w.machines.get_mut(m).unwrap().update_feature = true;
     }
 }

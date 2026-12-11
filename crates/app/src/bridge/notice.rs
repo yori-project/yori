@@ -2,7 +2,6 @@
 //! for the window's turns. Its own module as the one language the client
 //! thread speaks to the window in.
 
-use super::offers::Offers;
 use crate::model::layout::PaneId;
 use crate::model::machines::{MachineId, Reach};
 use std::sync::Arc;
@@ -14,8 +13,6 @@ use yori_client::{Event, Machine, Pins, Session, Started};
 pub enum Notice {
     /// Connected to this machine's daemon.
     Connected {
-        /// What its daemon offers.
-        offers: Offers,
         /// This machine's id and name, as its daemon says (`None` if it
         /// didn't: it then stays "local").
         this: Option<(MachineId, String)>,
@@ -39,19 +36,18 @@ pub enum Notice {
     MachineConnected {
         /// The machine.
         machine: MachineId,
-        /// What its daemon offers.
-        offers: Offers,
         /// Its latest round trip in microseconds, kept current without a
         /// notice (only a real change is told: `Notice::Reach`).
         rtt: Arc<std::sync::atomic::AtomicU64>,
     },
-    /// The version a machine's daemon says it is (`0.2.0+a1b2c3d`): read when
+    /// The release a machine's daemon says it is (`0.2.0`): read when
     /// it is reached, again every [`VERSION_EVERY`], and at once when asked
     /// (`Effect::ReadVersions`).
     Version {
         /// The machine (this one by its id).
         machine: MachineId,
-        /// As its build says it (`0.2.0+a1b2c3d`).
+        /// As its build says it (`0.2.0`): a daemon says its release and the
+        /// hash of its binary, never its commit.
         version: String,
     },
     /// How turning a machine's relay on or off went.

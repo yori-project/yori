@@ -53,13 +53,6 @@ pub enum ShareNotice {
         /// Its `y1:` address, or why it has none; `None` while not told.
         address: Option<Result<String, yori_client::NoRelay>>,
     },
-    /// Whether `machine` says when who has access changes.
-    Hears {
-        /// The machine.
-        machine: MachineId,
-        /// It does.
-        hears: bool,
-    },
     /// Who has access to `machine` changed, as it said.
     AccessChanged {
         /// The machine.

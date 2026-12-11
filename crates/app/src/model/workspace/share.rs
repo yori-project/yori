@@ -16,7 +16,7 @@ use super::super::machines::{Kind, MachineId, Reach};
 use super::super::share::{self, Changed, Invitation, Removing, Share, ShareEffect, ShareNotice, Works};
 use super::{Effect, Workspace};
 use std::time::{Instant, SystemTime};
-use yori_client::{Fingerprint, Role, SessionId};
+use yori_client::SessionId;
 
 impl Workspace {
     /// `session.share` (⌘S, the pane bar's invite button): the Share dialog
@@ -57,8 +57,6 @@ impl Workspace {
             .unwrap_or_else(|| session.as_str().to_string());
         let mut share = Share::new(machine.clone(), machine_name, session.clone(), session_name);
         self.share_show_code_made(&mut share);
-        share.here = self.share_here(machine, session);
-        share.here_roles = self.share_roles_here(machine, session);
         // A join waiting for this session is asked about now.
         let waiting = self
             .pending_questions
@@ -103,30 +101,16 @@ impl Workspace {
         }
     }
 
-    /// The people in `session` as its machine lists them now.
-    fn share_here(&self, machine: &MachineId, session: &SessionId) -> Vec<Fingerprint> {
-        let listed = self.sessions_of(machine).iter().find(|s| &s.id == session);
-        let mut keys: Vec<Fingerprint> = listed
-            .map(|s| super::super::presence::session_people(s, machine).into_iter().map(|(k, _)| k).collect())
-            .unwrap_or_default();
-        keys.sort();
-        keys
-    }
-
-    /// Each person in `session` as its machine lists them now, with their
-    /// role there (the highest of their connections'), sorted.
-    fn share_roles_here(&self, machine: &MachineId, session: &SessionId) -> Vec<(Fingerprint, Role)> {
-        let mut out: Vec<(Fingerprint, Role)> = Vec::new();
-        let Some(listed) = self.sessions_of(machine).iter().find(|s| &s.id == session) else { return out };
-        for m in listed.terminals.iter().flat_map(|t| t.watchers.iter().chain(t.driver.iter())) {
-            let Some(key) = super::super::presence::key_of(m, machine) else { continue };
-            match out.iter_mut().find(|(k, _)| *k == key) {
-                Some((_, r)) => *r = (*r).max(m.role),
-                None => out.push((key, m.role)),
-            }
+    /// `machine` was reached, by a client new since the dialog last heard
+    /// it: an open dialog for one of its sessions hears who has access
+    /// changing there from now, and reads it once (opened while it wasn't
+    /// reached, neither could happen then).
+    pub(super) fn share_reached(&mut self, machine: &MachineId) {
+        if !self.win().share.as_ref().is_some_and(|s| &s.machine == machine) {
+            return;
         }
-        out.sort();
-        out
+        self.effects.push(Effect::Share(ShareEffect::Hear { machine: machine.clone() }));
+        self.share_read_now();
     }
 
     /// Whether the dialog's machine can be asked now: why not, if it can't.
@@ -210,34 +194,6 @@ impl Workspace {
             || self.machine_settings.typing.is_some()
     }
 
-    /// The window gained focus: who has access is read again, so what
-    /// another owner changed meanwhile shows, where its machine doesn't say
-    /// when it changes.
-    pub(super) fn share_focused_again(&mut self) {
-        if self.win().share.as_ref().is_some_and(|s| !s.hears) {
-            self.share_read_soon();
-        }
-    }
-
-    /// Its machine listed its sessions again: who is in the session may
-    /// have changed, so who has access is read again.
-    pub(super) fn share_listed(&mut self, machine: &MachineId) {
-        let Some(share) = self.win().share.as_ref().filter(|s| &s.machine == machine) else { return };
-        let (machine, session) = (share.machine.clone(), share.session.clone());
-        let here = self.share_here(&machine, &session);
-        let roles = self.share_roles_here(&machine, &session);
-        let Some(share) = self.win_mut().share.as_mut() else { return };
-        if share.here != here || share.here_roles != roles {
-            share.here = here;
-            share.here_roles = roles;
-            // Where its machine says when who has access changes, that is
-            // what reads it again.
-            if !share.hears {
-                self.share_read_soon();
-            }
-        }
-    }
-
     /// Close the dialog: Escape, its close button, a click outside. With a
     /// join asked about, Escape refuses it instead.
     pub fn share_escape(&mut self) {
@@ -270,7 +226,6 @@ impl Workspace {
             ShareNotice::Invited { ask, machine, result } => self.on_invited(ask, machine, result),
             ShareNotice::Invitation { ask, event } => self.on_invitation(ask, event),
             ShareNotice::Relay { machine, address } => self.on_share_relay(&machine, address),
-            ShareNotice::Hears { machine, hears } => self.on_share_hears(&machine, hears),
             // Who has access changed there: read again.
             ShareNotice::AccessChanged { machine } => {
                 if self.win().share.as_ref().is_some_and(|s| s.machine == machine) {
@@ -320,13 +275,6 @@ impl Workspace {
                     Err(why) => share.said = Some(why),
                 }
             }
-        }
-    }
-
-    /// Whether `machine` says when who has access changes.
-    fn on_share_hears(&mut self, machine: &MachineId, hears: bool) {
-        if let Some(share) = self.win_mut().share.as_mut().filter(|s| &s.machine == machine) {
-            share.hears = hears;
         }
     }
 

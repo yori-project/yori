@@ -84,11 +84,6 @@ impl Invitations {
                 }
                 let Some(c) = of(&machine) else { return };
                 self.hearing = Some(tokio::spawn(async move {
-                    let hears = c.can(yori_client::Feature::AccessNews);
-                    send(&notify, ShareNotice::Hears { machine: machine.clone(), hears }).await;
-                    if !hears {
-                        return;
-                    }
                     let mut changes = c.access_changes();
                     while changes.next().await.is_some() {
                         send(&notify, ShareNotice::AccessChanged { machine: machine.clone() }).await;
