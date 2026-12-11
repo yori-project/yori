@@ -116,6 +116,8 @@ async fn a_port_forwarded_by_number_from_the_card_and_stopped(w: &mut World) -> 
     alice.presses("Enter").await?;
     alice.sees_the_card_say_of_forwards(&build, &format!("nothing listens on build:{unused}"), true).await?;
 
+    // The field keeps the refused port to fix: put back, and asked again.
+    alice.presses("Escape").await?;
     alice.scrolls_to("Forward a port of build…").await?;
     alice.clicks("Forward a port of build…").await?;
     alice.types_in_the_field(&server.port.to_string()).await?;

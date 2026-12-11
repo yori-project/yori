@@ -5,7 +5,7 @@
 //! refusal said where it was asked. The forwards themselves are the
 //! daemon's, as it tells them ([`ForwardsNotice::Told`]).
 
-use super::{CardField, Effect, Said, Workspace};
+use super::{CardField, Effect, Said, Typing, Workspace};
 use crate::model::commands::Command;
 use crate::model::forwards::loopback::LoopbackLink;
 use crate::model::forwards::{Asker, ForwardsEffect, ForwardsNotice, Hit, page_here, port_number};
@@ -151,22 +151,23 @@ impl Workspace {
         }
     }
 
-    /// The card's field gives the keyboard back once the daemon has
-    /// answered, and the card says what came of it.
+    /// The card says what came of it. Forwarded, its field gives the
+    /// keyboard back; refused, the field keeps it and the text, to fix or
+    /// to send again, as the name field does.
     fn card_forwarded(&mut self, machine: &MachineId, port: u16, result: Result<Forwarded, String>) {
-        let from_field = self
-            .machine_settings
-            .typing
-            .as_ref()
-            .is_some_and(|t| &t.machine == machine && t.field == CardField::Forward && t.saving);
-        if from_field {
-            self.machine_settings.typing = None;
-        }
-        self.machine_settings.card(machine).forward = match result {
-            Ok(Forwarded { elsewhere: Some(why), .. }) => Said::done(&why),
-            Ok(Forwarded { forward, .. }) => Said::done(&format!("Forwarded {port} to localhost:{}", forward.local)),
-            Err(why) => Said::refused(why),
+        let said = match result {
+            Ok(Forwarded { elsewhere: Some(why), .. }) => Said { text: why, refused: false },
+            Ok(Forwarded { forward, .. }) => {
+                Said { text: format!("Forwarded {port} to localhost:{}", forward.local), refused: false }
+            }
+            Err(why) => Said { text: why, refused: true },
         };
+        let field = &mut self.machine_settings.typing;
+        let asked_here = |t: &Typing| &t.machine == machine && t.field == CardField::Forward && t.saving;
+        if field.as_ref().is_some_and(asked_here) {
+            *field = field.take().filter(|_| said.refused).map(|t| Typing { saving: false, ..t });
+        }
+        self.machine_settings.card(machine).forward = Some(said);
     }
 
     /// Stopping one was answered: on the card for the card, a refusal in

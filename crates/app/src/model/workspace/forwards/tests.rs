@@ -114,13 +114,19 @@ fn the_card_takes_a_port_by_number_and_says_what_came_of_it() {
     w.apply_card_field().unwrap();
     assert_eq!(opens(&w.take_effects()), [(build.clone(), 3000, Asker::Card)]);
     assert!(w.machine_settings.typing.as_ref().is_some_and(|t| t.saving));
-    // Refused: the field gives the keyboard back, and the card says why.
+    // Refused: the card says why, and the field keeps the keyboard and
+    // the text, to fix or send again.
     opened(&mut w, &build, 3000, Asker::Card, Err("nothing listens on build:3000".into()));
-    assert_eq!(w.machine_settings.typing, None);
+    let typing = w.machine_settings.typing.clone().unwrap();
+    assert_eq!((typing.text.as_str(), typing.saving), ("3000", false));
     let said = w.machine_settings.cards[&build].forward.clone().unwrap();
     assert_eq!((said.text.as_str(), said.refused), ("nothing listens on build:3000", true));
-    // Forwarded: the card says where, and no page opens.
+    // Sent again and forwarded: the field gives the keyboard back, the
+    // card says where, and no page opens.
+    w.apply_card_field().unwrap();
+    assert_eq!(opens(&w.take_effects()), [(build.clone(), 3000, Asker::Card)]);
     opened(&mut w, &build, 3000, Asker::Card, forwarded(3000, 3001, None));
+    assert_eq!(w.machine_settings.typing, None);
     let said = w.machine_settings.cards[&build].forward.clone().unwrap();
     assert_eq!((said.text.as_str(), said.refused), ("Forwarded 3000 to localhost:3001", false));
     assert!(browsed(&w.take_effects()).is_empty());
