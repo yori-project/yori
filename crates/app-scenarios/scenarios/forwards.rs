@@ -11,8 +11,8 @@ use crate::prelude::*;
 const CHIP_SHOWS: Duration = Duration::from_secs(1);
 
 /// The laptop and build, paired: Alice's app at the laptop is an owner
-/// of build. Bob, an owner of build at its command line, runs a shell
-/// there, `dev`, which Alice opens in her app.
+/// of build. Bob, an owner of build at its command line, runs a plain
+/// shell there, `dev`, which Alice opens in her app.
 async fn alice_opens_a_pane_on_build(w: &mut World) -> Result<(Machine, Machine, Person, Person, Terminal)> {
     let laptop = w.machine("laptop").await?;
     let build = w.machine("build").await?;
@@ -20,21 +20,11 @@ async fn alice_opens_a_pane_on_build(w: &mut World) -> Result<(Machine, Machine,
     let bob = w.person("bob").owner_on(&build).await?;
     let dev = bob.start(&build, "dev", Program::Shell).await?;
     bob.attach(&dev).await?;
-    titles_the_shell(&bob, &dev, "dev").await?;
     let alice = w.person("alice").on(&laptop).app().await?;
     alice.opens_app().await?;
     alice.sees_machine(&build, MachineState::Direct).await?;
     alice.opens_session(&dev).await?;
     Ok((laptop, build, alice, bob, dev))
-}
-
-/// `who` titles `t`'s shell `title`, as a shell set up for work is: a
-/// clean shell's title is its whole command line, wider than any bar,
-/// whose pieces (the port chips among them) drop before its title
-/// shortens.
-async fn titles_the_shell(who: &Person, t: &Terminal, title: &str) -> Result<()> {
-    who.types(t, &format!("printf '\\033]0;{title}\\007'\n")).await?;
-    who.sees_title(t, title).await
 }
 
 /// `3000 ↗`.
@@ -84,7 +74,6 @@ async fn a_server_started_in_a_pane_shows_its_chip_and_one_click_opens_it(w: &mu
     let lou = w.person("lou").owner_on(&laptop).await?;
     let mine = lou.start(&laptop, "mine", Program::Shell).await?;
     lou.attach(&mine).await?;
-    titles_the_shell(&lou, &mine, "mine").await?;
     let local = lou.starts_a_web_server_in(&laptop, &mine, "local").await?;
     alice.opens_session(&mine).await?;
     alice.sees_port_chips(&mine, &[chip(local.port)], None).await?;

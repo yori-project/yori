@@ -5,13 +5,16 @@
 //! icon and a down chevron), the diff and the port chips; from the right:
 //! the buttons on one track (close, zoom or to a tab, split, invite, the
 //! session's chat button), the people here as avatars, then
-//! who drives. A shared pane has a ring. In a narrow pane pieces drop whole
-//! in `model::panebar::DROP_ORDER`, then the title shortens.
+//! who drives. A shared pane has a ring. In a narrow pane the title
+//! shortens first, to `model::panebar::TITLE_LEAST_SHARE` of the bar,
+//! then pieces drop whole in `model::panebar::DROP_ORDER`.
 
 mod actions;
 pub(super) mod icons;
 mod people;
 mod ports;
+#[cfg(test)]
+mod tests;
 
 use super::scene::{Frame, Item, Look, Scene, Target, baseline, over};
 use super::text::{Face, Fonts};

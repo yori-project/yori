@@ -136,6 +136,10 @@ impl ForwardSteps for Person {
         let (chips, more) = (chips.to_vec(), more.map(str::to_string));
         self.app_expect(format!("sees the port chips {chips:?} and {more:?} on {t}'s bar"), move |s| {
             let bar = &pane_of(s, &t)?["bar"];
+            let dropped_ports = bar["dropped"].as_array().is_some_and(|d| d.iter().any(|p| p == "ports"));
+            if !chips.is_empty() && dropped_ports {
+                return None;
+            }
             let drawn: Vec<&str> = bar["ports"]
                 .as_array()?
                 .iter()

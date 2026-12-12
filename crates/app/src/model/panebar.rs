@@ -40,6 +40,11 @@ pub const DROP_ORDER: [Piece; 10] = [
     Piece::Split,
 ];
 
+/// The least share of a bar's width kept for the title before pieces
+/// drop: a wider title shortens down to this share first, and only once
+/// it would be pushed below it do pieces drop in [`DROP_ORDER`].
+pub const TITLE_LEAST_SHARE: f32 = 1.0 / 3.0;
+
 /// The fewest characters the title shortens to, its ellipsis apart.
 pub const TITLE_LEAST: usize = 8;
 

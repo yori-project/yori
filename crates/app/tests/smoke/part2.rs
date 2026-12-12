@@ -48,7 +48,8 @@ fn cd(folder: &str) -> String {
 }
 
 /// The order the pieces of a narrow pane's bar drop in.
-const DROP_ORDER: [&str; 9] = ["bell", "cropped", "folder", "diff", "members", "branch", "invite", "zoom", "split"];
+const DROP_ORDER: [&str; 10] =
+    ["bell", "cropped", "folder", "diff", "members", "ports", "branch", "invite", "zoom", "split"];
 
 /// Whether `dropped` is in [`DROP_ORDER`].
 fn in_drop_order(dropped: &[&str]) -> bool {
@@ -278,8 +279,8 @@ fn panebar() {
     drop(attachment);
     app.until("alone again: no driver on the bar", |s| bar(s)["driver"].is_null());
 
-    // Narrow: a long title (it shortens only once every piece has
-    // dropped), a split, then its divider dragged left, width by width.
+    // Narrow: a long title (shortens first to its least share, then pieces
+    // drop), a split, then its divider dragged left, width by width.
     app.type_text("printf '\\033]2;%s\\007' the-title-of-a-pane-bar-check; clear\n");
     app.until("the long title", |s| bar(s)["title"] == "the-title-of-a-pane-bar-check");
     app.run("pane.split-right");

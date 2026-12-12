@@ -909,13 +909,17 @@ after the branch, before zoom and split (`Piece::Invite`; ⌘S still opens
 the dialog). `state`'s `panes[].bar.invite`. The **chat button** is drawn
 left of invite, and never drops: see "Chat in the app" below.
 
-**A narrow pane**: pieces drop whole, never wrap, in this order: the
-bell's mark and "cropped" (part 1's), then the folder, the diff, the
-members, the port chips (all of them, `+N` too), the branch, invite, zoom
-and split; then the title shortens to an
-ellipsis (at least 8 characters), then the note. The icon, the dot, who
-drives and close never drop. `state`'s `panes[].bar.dropped` lists what
-a drawn bar left out, in that order.
+**A narrow pane**: a title wider than the room left for it shortens
+first, to an ellipsis, down to a least share of the bar (a third,
+`model::panebar::TITLE_LEAST_SHARE`). Once it would be pushed below that
+share, pieces drop whole, never wrap, in this order: the bell's mark and
+"cropped" (part 1's), then the folder, the diff, the members, the port
+chips (all of them, `+N` too), the branch, invite, zoom and split. Once
+every droppable piece is gone, the title and the note shorten in
+whatever room remains (the title first, to at least 8 characters, then
+the note). The icon, the dot, who drives, the chat button and close
+never drop. `state`'s `panes[].bar.dropped` lists what a drawn bar left
+out, in that order.
 
 **Zoom**: the corner arrows, or `pane.zoom` (provisional keys
 ⌘⇧↩ on macOS, Ctrl+Shift+Alt+Enter on Linux), fill the tab with that pane
