@@ -50,6 +50,9 @@ pub enum ChatEffect {
     /// Which sessions of `machine` this home holds a chat of
     /// (`Client::chats_held`): those are opened when the app starts.
     Held(MachineId),
+    /// The app's log says this line, once per machine: it watches no more
+    /// chats there by itself.
+    Capped(String),
 }
 
 /// The client's answer to a request, or why it couldn't be asked (the

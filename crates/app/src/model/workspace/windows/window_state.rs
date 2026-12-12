@@ -35,6 +35,10 @@ pub struct WindowState {
     /// How far the sidebar's rows are scrolled, in logical pixels (only the
     /// rows on screen are drawn).
     pub sidebar_scroll: f32,
+    /// The pin a Jump anywhere pick showed: while set and its row is
+    /// drawn, the rows are scrolled to put it at the top, until the person
+    /// scrolls them.
+    pub sidebar_anchor: Option<(MachineId, yori_client::PinId)>,
     /// How far the agents panel at the sidebar's foot is scrolled, apart from
     /// the machines' rows.
     pub agents_scroll: f32,
@@ -70,6 +74,8 @@ pub struct WindowState {
     pub share: Option<super::super::super::share::Share>,
     /// The SSH address card, while it's open.
     pub ssh_card: Option<SshCard>,
+    /// A person card, or "+N"'s list, while it's open.
+    pub person_card: Option<super::super::super::person_card::Open>,
     /// The last thing that went wrong, for the person to read.
     pub message: Option<String>,
     /// The machine `message` is about, when it says one isn't answering
@@ -96,6 +102,7 @@ impl WindowState {
             sidebar_width: SIDEBAR_DEFAULT,
             sidebar_asked_open: false,
             sidebar_scroll: 0.0,
+            sidebar_anchor: None,
             agents_scroll: 0.0,
             strip_scroll: 0.0,
             geometry: None,
@@ -111,6 +118,7 @@ impl WindowState {
             prompt: None,
             share: None,
             ssh_card: None,
+            person_card: None,
             message: None,
             message_about: None,
             message_short: None,
@@ -131,6 +139,7 @@ impl WindowState {
             sidebar_width: from.sidebar_width,
             sidebar_asked_open: false,
             sidebar_scroll: 0.0,
+            sidebar_anchor: None,
             agents_scroll: 0.0,
             strip_scroll: 0.0,
             geometry: from.geometry,
@@ -148,6 +157,7 @@ impl WindowState {
             prompt: None,
             share: None,
             ssh_card: None,
+            person_card: None,
             message: None,
             message_about: None,
             message_short: None,

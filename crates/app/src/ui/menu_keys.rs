@@ -85,22 +85,20 @@ impl App {
     /// Go where Jump anywhere's `target` leads, or run what it runs; a
     /// theme is [`App::pick_theme`]'s.
     fn go_to(&mut self, target: &JumpTarget) -> Result<(), String> {
+        use crate::model::machines::MachineId;
         if let Some((command, args)) = target.as_command() {
             return self.workspace.run(command, &args);
         }
         match target {
-            JumpTarget::Tab(id) if self.workspace.layout.tab(*id).is_some() => {
-                self.workspace.show_tab(*id);
-                Ok(())
-            }
-            JumpTarget::Tab(_) => Err("that tab has closed".to_string()),
+            JumpTarget::Tab(id) => self.workspace.show_tab_if_open(*id),
             JumpTarget::Terminal { machine, session, terminal } => {
                 self.workspace.open_terminal(machine, session, terminal)
             }
             JumpTarget::Machine(id) => {
-                self.workspace.reveal_machine(&crate::model::machines::MachineId::new(id.clone()));
+                self.workspace.reveal_machine(&MachineId::new(id.clone()));
                 Ok(())
             }
+            JumpTarget::Pin { machine, pin } => self.workspace.pick_pin(&MachineId::new(machine.clone()), *pin),
             JumpTarget::Command(command) => self.run_command(*command, &[]),
             _ => unreachable!("a command with arguments ran above, and a theme is `pick_theme`'s"),
         }
@@ -120,7 +118,6 @@ impl App {
         self.workspace.win_mut().jump = Some(jump);
         self.redraw();
     }
-
     /// A key while the pane menu is open: it never reaches a program. The
     /// arrows move, Enter picks, Escape closes; an app key closes it and
     /// runs.
@@ -145,6 +142,29 @@ impl App {
             Some("down") => self.workspace.pane_menu_step(1),
             Some("enter") => self.pane_menu_pick(None),
             _ => {}
+        }
+    }
+
+    /// A key while a person card or "+N"'s list is open: it never reaches
+    /// a program. Escape backs out of a Remove being asked, else closes
+    /// it; an app key closes it and runs.
+    pub(super) fn person_card_key(&mut self, press: &KeyPress) {
+        if press.action == KeyAction::Release {
+            self.app_keys.remove(&press.code);
+            return;
+        }
+        self.app_keys.insert(press.code);
+        self.redraw();
+        if let Some(chord) = press.chord(self.platform)
+            && let Some(command) = self.workspace.keymap.app_command(&chord)
+        {
+            self.workspace.close_person_card();
+            let args = self.workspace.keymap.args(&chord);
+            let _ = self.run_command(command, &args);
+            return;
+        }
+        if press.chord_key() == Some("escape") {
+            self.workspace.person_card_escape();
         }
     }
 

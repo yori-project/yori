@@ -42,6 +42,7 @@ mod tests {
             mode: None,
             binary: false,
             hunks: Vec::new(),
+            whole: true,
         }
     }
 

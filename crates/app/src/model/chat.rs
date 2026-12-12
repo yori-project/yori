@@ -51,7 +51,26 @@ pub struct Chats {
     /// The machines reached since the app opened (every daemon relays
     /// chat): an owner of one may open a session's chat there.
     pub relaying: BTreeSet<MachineId>,
+    /// Which sessions' chats this home holds on each machine, in the
+    /// answer's order, once it came (none for an answer that failed): the
+    /// app watches none of its own there before it has.
+    pub held: BTreeMap<MachineId, Vec<SessionId>>,
+    /// The chats the app watched by itself, held or of a session listed
+    /// under the rule ([`MOST_OWN`]): a listing never opens one of them
+    /// again, and a listed one goes as its session stops meeting the rule.
+    pub own: BTreeSet<ChatKey>,
+    /// The chats a person opened: always watched, never counted in
+    /// [`MOST_OWN`].
+    pub by_person: BTreeSet<ChatKey>,
+    /// The machines where the app's log said it watches no more by itself.
+    pub capped: BTreeSet<MachineId>,
 }
+
+/// The most chats the app watches by itself on one machine (those this
+/// home holds and those of the sessions the listing gives it, whose watch
+/// is opening or open): each takes one of the connection's channels, which
+/// its terminals need.
+pub const MOST_OWN: usize = 64;
 
 impl Chats {
     /// The chat of `key`, if the app opened it.
@@ -79,6 +98,10 @@ impl Chats {
         self.by_key.retain(|key, _| &key.machine != machine);
         self.held_asked.remove(machine);
         self.relaying.remove(machine);
+        self.held.remove(machine);
+        self.own.retain(|key| &key.machine != machine);
+        self.by_person.retain(|key| &key.machine != machine);
+        self.capped.remove(machine);
     }
 }
 
@@ -89,7 +112,9 @@ pub enum Watch {
     Opening,
     /// Telling.
     Open,
-    /// Over, and why in words: opened again only at a person's word.
+    /// Over, and why in words: opened again at a person's word, when its
+    /// machine is reached again while its session is listed, or when its
+    /// session newly meets the rule the app watches by itself.
     Over(String),
 }
 

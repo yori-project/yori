@@ -42,3 +42,9 @@ pub enum Hit {
     /// The footer's "session's history": opens the session's history tab.
     History,
 }
+
+impl From<Hit> for crate::ui::scene::Target {
+    fn from(hit: Hit) -> Self {
+        crate::ui::scene::Target::Share(hit)
+    }
+}

@@ -26,8 +26,22 @@ async fn next_told(notices: &mut mpsc::Receiver<Notice>) -> Option<Vec<(u16, u16
 #[tokio::test]
 async fn the_forwards_told_end_with_the_daemon_and_the_next_daemon_tells_its_own() {
     let played = play(vec![
-        Connection { build: released("aaaaaaa"), files: None, forwards: vec![of_build(3000, 3001)] },
-        Connection { build: released("bbbbbbb"), files: None, forwards: vec![of_build(8080, 8080)] },
+        Connection {
+            build: released("aaaaaaa"),
+            files: None,
+            forwards: vec![of_build(3000, 3001)],
+            lacks: &[],
+            sessions: Vec::new(),
+            then: Vec::new(),
+        },
+        Connection {
+            build: released("bbbbbbb"),
+            files: None,
+            forwards: vec![of_build(8080, 8080)],
+            lacks: &[],
+            sessions: Vec::new(),
+            then: Vec::new(),
+        },
     ]);
     let mut options = Options::new(&played.home);
     // Never a real daemon started in its place.

@@ -2,6 +2,7 @@
 //! works on chosen, the code asked of the session's machine, copied, revoked,
 //! and what the machine says of it as it is used.
 
+use super::super::super::layout::WindowId;
 use super::super::super::machines::{Kind, MachineId};
 use super::super::super::share::{self, Copied, Invitation, Question, Share, ShareEffect, Works};
 use super::super::{Effect, Workspace};
@@ -34,7 +35,11 @@ impl Workspace {
         share.copied = None;
         let Some(ask) = share.code.take() else { return };
         if let Some(i) = self.invitations.remove(&ask) {
-            self.effects.push(Effect::Share(ShareEffect::Revoke { machine: i.machine, invite: i.invite.id }));
+            self.effects.push(Effect::Share(ShareEffect::Revoke {
+                machine: i.machine,
+                invite: i.invite.id,
+                by: i.window,
+            }));
         }
         self.effects.push(Effect::Share(ShareEffect::StopWaiting { ask }));
         // Nothing waits on it now, so no join with it can be answered.
@@ -53,11 +58,13 @@ impl Workspace {
         }
         self.next_ask += 1;
         let ask = self.next_ask;
+        let by = self.layout.current();
         let Some(share) = self.win_mut().share.as_mut() else { return Ok(()) };
         share.making = Some(ask);
         share.said = None;
         let effect = ShareEffect::Invite {
             ask,
+            by,
             machine: share.machine.clone(),
             session: share.session.clone(),
             role: share.role,
@@ -112,25 +119,27 @@ impl Workspace {
                 share.copied = None;
             }
         }
-        self.effects.push(Effect::Share(ShareEffect::Revoke { machine, invite }));
+        let by = self.layout.current();
+        self.effects.push(Effect::Share(ShareEffect::Revoke { machine, invite, by }));
     }
 
-    /// The invite was made, or refused: its code shown in its dialog, the
-    /// line the joiner runs with it.
+    /// The invite `ask` the dialog of window `by` asked for was made, or
+    /// refused: its code shown in that dialog, the line the joiner runs
+    /// with it.
     pub(super) fn on_invited(
         &mut self,
-        ask: u64,
+        (ask, by): (u64, WindowId),
         machine: MachineId,
         result: Result<(yori_client::Invite, String), String>,
     ) {
-        let making = self.win().share.as_ref().is_some_and(|s| s.making == Some(ask));
+        let making = self.dialog_of(by).is_some_and(|s| s.making == Some(ask));
         match result {
             Ok((invite, code)) if !making => {
                 // The dialog went meanwhile (or another choice was made):
                 // the invite isn't wanted, so it is taken away, and waited
                 // on no more.
                 let _ = code;
-                self.effects.push(Effect::Share(ShareEffect::Revoke { machine, invite: invite.id }));
+                self.effects.push(Effect::Share(ShareEffect::Revoke { machine, invite: invite.id, by }));
                 self.effects.push(Effect::Share(ShareEffect::StopWaiting { ask }));
             }
             Ok((invite, code)) => {
@@ -139,18 +148,27 @@ impl Workspace {
                 let at = invite.anywhere.clone().unwrap_or_else(|| self.share_address(&machine));
                 let line = share::join_line(&code, &at);
                 let session = invite.session.clone();
-                let invitation =
-                    Invitation { machine, session, invite, code, line, joined: false, asked: Vec::new(), notice: None };
+                let invitation = Invitation {
+                    window: by,
+                    machine: machine.clone(),
+                    session,
+                    invite,
+                    code,
+                    line,
+                    joined: false,
+                    asked: Vec::new(),
+                    notice: None,
+                };
                 self.invitations.insert(ask, invitation);
-                if let Some(share) = self.win_mut().share.as_mut() {
+                if let Some(share) = self.dialog_of(by) {
                     share.making = None;
                     share.code = Some(ask);
                     share.copied = None;
                 }
-                self.share_read_now();
+                self.access_read_now(&machine);
             }
             Err(why) => {
-                if let Some(share) = self.win_mut().share.as_mut().filter(|_| making) {
+                if let Some(share) = self.dialog_of(by).filter(|_| making) {
                     share.making = None;
                     share.said = Some(why);
                 }

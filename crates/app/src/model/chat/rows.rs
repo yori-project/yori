@@ -10,7 +10,7 @@ use super::Chat;
 use super::words::{self, Mark, Run};
 use yori_client::chat::DeviceKey;
 use yori_client::history::words::Local;
-use yori_client::session_chat::{Entry, Happened, Placed, shown};
+use yori_client::session_chat::{Entry, Happened, MessageNumber, Placed, shown};
 
 /// One row of the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,6 +35,10 @@ pub struct Group {
     pub mine: bool,
     /// Who sent them, as drawn.
     pub who: Face,
+    /// The first message, by its number: its sender's person card is what
+    /// the group's avatar opens, drawn at the group. `None` for the
+    /// person's own messages being sent.
+    pub first: Option<MessageNumber>,
     /// The first one's time: "14:02".
     pub time: String,
     /// The terminal the first was sent from, by its title (shown).
@@ -136,14 +140,13 @@ fn push_entry(out: &mut Vec<Row>, chat: &Chat, entry: &Entry, naming: &Naming, l
         out.push(Row::Line { runs, mark });
         return;
     }
-    let (sender, text, terminal, note) = match &entry.what {
-        Happened::Message { number, text, terminal, .. } => (number.sender, text, terminal, None),
-        Happened::NotSent { number, text, terminal, .. } => (number.sender, text, terminal, Some(words::NOT_SENT)),
-        Happened::MaybeNotSent { number, text, terminal, .. } => {
-            (number.sender, text, terminal, Some(words::MAYBE_NOT_SENT))
-        }
+    let (number, text, terminal, note) = match &entry.what {
+        Happened::Message { number, text, terminal, .. } => (number, text, terminal, None),
+        Happened::NotSent { number, text, terminal, .. } => (number, text, terminal, Some(words::NOT_SENT)),
+        Happened::MaybeNotSent { number, text, terminal, .. } => (number, text, terminal, Some(words::MAYBE_NOT_SENT)),
         _ => return,
     };
+    let sender = number.sender;
     let bubble = bubble(shown(text), note, note.is_some());
     let mine = chat.is_this_home(&sender);
     let face = if mine { Face { name: "you".into(), ..(naming.face)(&sender) } } else { (naming.face)(&sender) };
@@ -155,7 +158,14 @@ fn push_entry(out: &mut Vec<Row>, chat: &Chat, entry: &Entry, naming: &Naming, l
         return;
     }
     let terminal = terminal.as_deref().map(|t| shown(t).replace('\n', " "));
-    out.push(Row::Group(Group { mine, who: face, time: local.time(), terminal, bubbles: vec![bubble] }));
+    out.push(Row::Group(Group {
+        mine,
+        who: face,
+        first: Some(number.clone()),
+        time: local.time(),
+        terminal,
+        bubbles: vec![bubble],
+    }));
 }
 
 /// The messages being sent, the person's own, at the end.
@@ -168,7 +178,14 @@ fn push_sending(out: &mut Vec<Row>, chat: &Chat, naming: &Naming) {
             _ => {
                 let who = Face { name: "you".into(), ..(naming.face)(&this) };
                 let time = Local::of(naming.now).time();
-                out.push(Row::Group(Group { mine: true, who, time, terminal: None, bubbles: vec![bubble] }));
+                out.push(Row::Group(Group {
+                    mine: true,
+                    who,
+                    first: None,
+                    time,
+                    terminal: None,
+                    bubbles: vec![bubble],
+                }));
             }
         }
     }

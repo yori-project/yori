@@ -140,7 +140,7 @@ impl Detail {
     }
 
     /// The listing of `folder` the tree asked for came: the next to list.
-    pub fn on_listed(&mut self, folder: &str, result: Result<Listing, String>) -> Vec<String> {
+    pub fn on_listed(&mut self, folder: &str, result: Result<Listing, crate::model::files::Refusal>) -> Vec<String> {
         let asks = self.tree.on_listed(folder, result);
         self.build_rows();
         asks
@@ -153,7 +153,7 @@ impl Detail {
 
     /// The marks of the changes as last read.
     fn read_marks(&self) -> BTreeMap<String, FileMark> {
-        let status = self.changes.read.as_ref().map(|r| &r.status);
+        let status = self.changes.read.as_ref().map(|r| r.status());
         let files = status.into_iter().flat_map(|s| &s.files);
         let untracked: HashSet<&str> = files.filter(|f| f.kind == FileKind::New).map(|f| f.path.as_str()).collect();
         let mark = |f: &FileDiff| match f.change {
@@ -247,7 +247,17 @@ mod tests {
         let hunk =
             Hunk { old_start: 0, old_len: 0, new_start: 1, new_len: lines.len() as u32, section: String::new(), lines };
         let hunks = if hunk.lines.is_empty() { Vec::new() } else { vec![hunk] };
-        FileDiff { path: path.into(), from: None, change, old_id: None, new_id: None, mode: None, binary: false, hunks }
+        FileDiff {
+            path: path.into(),
+            from: None,
+            change,
+            old_id: None,
+            new_id: None,
+            mode: None,
+            binary: false,
+            hunks,
+            whole: true,
+        }
     }
 
     /// `/h/links` shown, its changes read as `branch`, the `untracked` not tracked.
@@ -258,11 +268,20 @@ mod tests {
     }
 
     fn take(detail: &mut Detail, branch: Vec<FileDiff>, untracked: &[&str]) {
-        let new =
-            |path: &&str| File { path: path.to_string(), from: None, staged: '.', unstaged: '.', kind: FileKind::New };
+        let new = |path: &&str| File {
+            path: path.to_string(),
+            from: None,
+            staged: '.',
+            unstaged: '.',
+            kind: FileKind::New,
+            index: None,
+        };
         let status =
             Status { root: "/h/links".into(), files: untracked.iter().map(new).collect(), ..Status::default() };
-        let changes = Read { status, compare: detail.changes.compare.clone(), branch, ..Read::default() };
+        let mut changes = Read::default();
+        *changes.status_mut() = status;
+        *changes.compare_mut() = detail.changes.compare.clone();
+        *changes.branch_mut() = branch;
         detail.changes.want_read();
         detail.changes.on_read(Ok(ChangesRead::Repository(Box::new(changes))));
     }

@@ -47,7 +47,8 @@ fn agent_tabs(repeat: AgentRepeat) -> (T, PaneId, PaneId) {
     w.agent_sounds = AgentSounds { needs_you: Some("Blow".into()), finished: Some("Glass".into()), repeat };
     let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     for t in sessions.iter_mut().flat_map(|s| &mut s.terminals) {
-        t.started_by = Some(yori_client::Person { name: "me".into(), fingerprint: None, is_you: true });
+        t.started_by =
+            Some(yori_client::Person { name: "me".into(), fingerprint: None, is_you: true, is_this_device: false });
     }
     w.on_sessions(sessions);
     w.take_effects();
@@ -278,7 +279,8 @@ pub(in crate::model::workspace) fn claude(w: &mut T, pane: PaneId, title: &str, 
     for t in sessions.iter_mut().flat_map(|s| &mut s.terminals).filter(|t| t.id == id) {
         t.program = Some(yori_client::Program { name: "claude".into(), script: None });
         t.title = Some(title.into());
-        t.started_by = Some(yori_client::Person { name: "me".into(), fingerprint: None, is_you: by_you });
+        t.started_by =
+            Some(yori_client::Person { name: "me".into(), fingerprint: None, is_you: by_you, is_this_device: false });
     }
     w.on_sessions(sessions);
     out(w, pane, format!("\x1b]2;{title}\x1b\\").as_bytes());

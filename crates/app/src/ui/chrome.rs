@@ -166,6 +166,7 @@ impl<'a> Look<'a> {
             platform: self.platform,
             focused: self.focused,
             hover: self.hover.clone(),
+            pointer: self.pointer,
             terminals: self.terminals,
             blink_on: self.blink_on,
             dragging: self.dragging,

@@ -196,7 +196,7 @@ fn one(
         name,
         mark: entry.map_or_else(super::catalog::Mark::generic, |e| e.mark.clone()),
         state,
-        terminal_state: t.state,
+        terminal_state: t.state.clone(),
         needs: reported.filter(|a| a.state == AgentState::Blocked).and_then(|a| a.needs),
         line,
         held,

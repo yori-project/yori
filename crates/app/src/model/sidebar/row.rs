@@ -73,6 +73,8 @@ pub enum Row {
         folder: PathBuf,
         /// Its group, if it's in one.
         group: Option<GroupId>,
+        /// Its files are shown under it.
+        open: bool,
     },
     /// A group of pins: its name; its pins under it unless collapsed.
     Group {
@@ -85,11 +87,15 @@ pub enum Row {
         /// Its pins aren't drawn.
         collapsed: bool,
     },
-    /// A folder's entry in the tree, `depth` levels under home.
+    /// A folder's entry in a tree, `depth` levels under its top.
     Entry {
         /// Its machine.
         machine: MachineId,
-        /// Its path from home.
+        /// The open pin whose tree it is in, or none for the machine's
+        /// folder tree.
+        pin: Option<PinId>,
+        /// Its path as its tree draws it: from home, or absolute in a
+        /// pin's.
         path: String,
         /// Its name.
         name: String,
@@ -97,13 +103,15 @@ pub enum Row {
         folder: bool,
         /// A folder drawn expanded.
         expanded: bool,
-        /// How deep under home (0: in home).
+        /// How deep under its top (0: in it).
         depth: usize,
     },
     /// "N more" after a folder's first [`MAX_ROWS`] rows.
     EntryMore {
         /// Its machine.
         machine: MachineId,
+        /// The open pin whose tree it is in, if any.
+        pin: Option<PinId>,
         /// The folder.
         folder: String,
         /// How many aren't drawn.
@@ -116,6 +124,8 @@ pub enum Row {
     EntryNote {
         /// Its machine.
         machine: MachineId,
+        /// The open pin whose tree it is in, if any.
+        pin: Option<PinId>,
         /// The folder.
         folder: String,
         /// The words.

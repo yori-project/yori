@@ -82,10 +82,113 @@ fn closing_a_window_closes_its_tabs_asking_first_when_a_terminal_would_end() {
     assert_eq!(w.layout.windows(), [first, second], "nothing closed yet");
     w.answer(true);
     assert_eq!(w.layout.windows(), [first]);
+    let ends = crate::model::workspace::end_question::tests::ends(&w.take_effects());
+    assert_eq!(ends.len(), 1, "its terminal ends");
+    w.on_end_checked(ends[0].0, crate::model::workspace::EndOutcome::Ended);
     assert!(terminals(&w) < before);
-    assert!(w.take_effects().iter().any(|e| matches!(e, Effect::EndAndRemove { .. })), "its terminal ends");
     // The last window isn't closed here: closing it quits.
     assert!(w.close_window(None).is_err());
+}
+
+#[test]
+fn closing_a_window_never_ends_or_asks_about_a_terminal_someone_else_is_on() {
+    use crate::model::workspace::end_question::tests::{ends, kai, watched_by};
+    use crate::model::workspace::{EndOutcome, Watched};
+    let mut w = app(Vec::new());
+    let first = w.layout.current();
+    w.new_window().unwrap();
+    let watched = started_as(&mut w, Some(true));
+    let t = w.panes[&watched].terminal.clone().unwrap();
+    watched_by(&mut w, &t, &[kai()]);
+    w.take_effects();
+    // Nothing that ends: closed at once, asking nothing.
+    w.run(Command::CloseWindow, &[]).unwrap();
+    assert!(!matches!(w.win().prompt.as_ref().map(|p| &p.action), Some(Asked::EndWatched(Watched { .. }))));
+    assert_eq!(w.layout.windows(), [first]);
+    let effects = w.take_effects();
+    assert!(ends(&effects).is_empty(), "{effects:?}");
+    assert!(effects.contains(&Effect::Detach { pane: watched }), "it keeps running");
+
+    // One whose end is refused (someone came) keeps running, its close
+    // going on, never asking.
+    let mut w = app(Vec::new());
+    w.new_window().unwrap();
+    let pane = started_as(&mut w, Some(true));
+    w.take_effects();
+    w.run(Command::CloseWindow, &[]).unwrap();
+    w.answer(true);
+    let (id, ..) = ends(&w.take_effects())[0].clone();
+    w.on_end_checked(id, EndOutcome::Watched(vec![crate::model::workspace::end_question::tests::named(&kai())]));
+    let effects = w.take_effects();
+    assert!(effects.contains(&Effect::Detach { pane }), "{effects:?}");
+    assert!(!effects.iter().any(|e| matches!(e, Effect::Remove { .. })));
+    assert!(w.windows().all(|(_, v)| v.prompt.is_none()));
+}
+
+#[test]
+fn a_window_close_whose_end_fails_releases_its_close_and_leaves_it_running() {
+    use crate::model::workspace::EndOutcome;
+    use crate::model::workspace::end_question::tests::ends;
+    let mut w = app(Vec::new());
+    w.new_window().unwrap();
+    let pane = started_as(&mut w, Some(true));
+    w.take_effects();
+    w.run(Command::CloseWindow, &[]).unwrap();
+    w.answer(true);
+    let (id, ..) = ends(&w.take_effects())[0].clone();
+    w.on_end_checked(id, EndOutcome::Failed("studio isn't answering".into()));
+    let effects = w.take_effects();
+    assert!(effects.contains(&Effect::Detach { pane }), "{effects:?}");
+    assert!(!effects.iter().any(|e| matches!(e, Effect::Remove { .. })));
+    assert!(!w.panes.contains_key(&pane), "closed");
+    assert!(w.windows().all(|(_, v)| v.prompt.is_none()), "nothing asked");
+}
+
+#[test]
+fn a_windows_last_pane_keeps_its_window_until_its_end_is_answered_and_comes_back_there() {
+    use crate::model::workspace::EndOutcome;
+    use crate::model::workspace::end_question::tests::{ends, kai, named};
+    let mut w = app(Vec::new());
+    let first = w.layout.current();
+    let second = w.new_window().unwrap();
+    let pane = started_as(&mut w, Some(true));
+    let tab = w.layout.tab_of(pane).unwrap().id;
+    w.take_effects();
+    w.run(Command::ClosePane, &[]).unwrap();
+    let (id, ..) = ends(&w.take_effects())[0].clone();
+    assert!(w.layout.tab_of(pane).is_none(), "hidden while it is answered");
+    assert_eq!(w.layout.windows(), [first, second], "its window stays");
+    // Refused: back in its own window, asked there.
+    w.enter(first);
+    w.on_end_checked(id, EndOutcome::Watched(vec![named(&kai())]));
+    assert_eq!(w.layout.tab_of(pane).map(|t| t.id), Some(tab));
+    assert_eq!(w.layout.window_of(tab), Some(second));
+    assert_eq!(w.take_raise(), Some(second), "brought forward");
+    assert!(w.win().prompt.is_some());
+    // Ended this time: the window closes with it.
+    w.answer(false);
+    w.run(Command::ClosePane, &[]).unwrap();
+    let (id, ..) = ends(&w.take_effects())[0].clone();
+    assert_eq!(w.layout.windows(), [first, second]);
+    w.on_end_checked(id, EndOutcome::Ended);
+    assert_eq!(w.layout.windows(), [first]);
+}
+
+#[test]
+fn closing_a_tab_in_another_window_asks_there_and_brings_it_forward() {
+    use crate::model::workspace::end_question::tests::{kai, watched_by};
+    let mut w = app(Vec::new());
+    let first = w.layout.current();
+    let second = w.new_window().unwrap();
+    let pane = started_as(&mut w, Some(true));
+    let t = w.panes[&pane].terminal.clone().unwrap();
+    watched_by(&mut w, &t, &[kai()]);
+    let tab = w.layout.tab_of(pane).unwrap().id;
+    w.enter(first);
+    w.close_tab(tab).unwrap();
+    let asked = |w: &T, window| w.windows().any(|(id, v)| id == window && v.prompt.is_some());
+    assert!(asked(&w, second) && !asked(&w, first));
+    assert_eq!(w.take_raise(), Some(second));
 }
 
 #[test]

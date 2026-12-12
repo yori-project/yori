@@ -6,17 +6,22 @@
 //! the blocks in view are drawn.
 
 use super::super::canvas::{Canvas, Type};
-use super::super::scene::Target;
+use super::super::scene::{Target, clip};
 use super::super::text::Face;
 use super::panel::{Place, avatar};
 use super::runs::{self, Align, Laid, Set};
 use super::{Sizes, cards};
+use crate::model::chat::ChatKey;
 use crate::model::chat::panel::Hit;
 use crate::model::chat::people::Person;
 use crate::model::chat::rows::{Group, Row};
 use crate::model::chat::words::{Mark, Run, Style};
 use crate::model::layout::Rect;
+use crate::model::person_card::Place as CardOf;
 use crate::model::theme::Rgba;
+
+#[cfg(test)]
+mod tests;
 
 /// A bubble's widest, beside the panes and expanded.
 const BUBBLE: f32 = 250.0;
@@ -47,7 +52,7 @@ pub(super) fn draw(c: &mut Canvas, at: &Place, people: &[Person], rect: Rect, ex
     c.s.items.push(super::super::scene::Item::Clip(Some(rect)));
     for (block, h) in blocks.iter().zip(&heights) {
         if y + h >= rect.y && y <= rect.bottom() {
-            draw_block(c, block, Rect::new(rect.x + pad_x, y, width, *h), z);
+            draw_block(c, (at.key, rect), block, Rect::new(rect.x + pad_x, y, width, *h), z);
         }
         y += h + gap;
     }
@@ -105,7 +110,8 @@ fn height(block: &Block, z: Sizes) -> f32 {
     }
 }
 
-fn draw_block(c: &mut Canvas, block: &Block, r: Rect, z: Sizes) {
+/// One block at `r`, in the list of `chat` drawn in `list`.
+fn draw_block(c: &mut Canvas, (chat, list): (&ChatKey, Rect), block: &Block, r: Rect, z: Sizes) {
     let ui = c.ui();
     match block {
         Block::Day(day) => {
@@ -114,7 +120,14 @@ fn draw_block(c: &mut Canvas, block: &Block, r: Rect, z: Sizes) {
             spaced(c, row, set, day, z.px(0.8));
         }
         Block::Line(laid, mark) => line(c, laid, *mark, r, z),
-        Block::Group(group, laid) => draw_group(c, group, laid, r, z),
+        Block::Group(group, laid) => {
+            // Its avatar opens the sender's card, where it shows in the list.
+            let disc = draw_group(c, group, laid, r, z).and_then(|disc| clip(disc, list));
+            if let (Some(disc), Some(first)) = (disc, &group.first) {
+                let of = CardOf::ChatSender { chat: chat.clone(), first: first.clone() };
+                c.s.hit_area(disc, Target::Person(of), group.who.name.clone());
+            }
+        }
         Block::Card(card) => card.draw(c, r, z),
     }
 }
@@ -146,13 +159,13 @@ fn line(c: &mut Canvas, laid: &Laid, mark: Mark, r: Rect, z: Sizes) {
 }
 
 /// A group: the sender's avatar (not the person's own), the name and time,
-/// then each bubble and what's said under it.
-fn draw_group(c: &mut Canvas, group: &Group, laid: &[(Laid, f32)], r: Rect, z: Sizes) {
+/// then each bubble and what's said under it. Where the avatar is, if drawn.
+fn draw_group(c: &mut Canvas, group: &Group, laid: &[(Laid, f32)], r: Rect, z: Sizes) -> Option<Rect> {
     let ui = c.ui();
     let side = z.px(26.0);
     let left = if group.mine { r.x } else { r.x + side + z.px(10.0) };
-    if !group.mine {
-        let disc = Rect::new(r.x, r.y + z.px(2.0), side, side);
+    let disc = (!group.mine).then(|| Rect::new(r.x, r.y + z.px(2.0), side, side));
+    if let Some(disc) = disc {
         avatar(c, &group.who.initials, group.who.colour, disc, z.px(10.0));
     }
     header(c, group, Rect::new(left, r.y, r.right() - left, z.px(17.0)), z);
@@ -175,6 +188,7 @@ fn draw_group(c: &mut Canvas, group: &Group, laid: &[(Laid, f32)], r: Rect, z: S
             y += z.px(18.0);
         }
     }
+    disc
 }
 
 /// A group's header: the name and time, on the right for the person's own.

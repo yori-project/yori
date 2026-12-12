@@ -10,7 +10,7 @@ use super::changes;
 use super::effect::Effect;
 use super::machine_settings::{CHATS_DELETED, Foot, Question, foot};
 use crate::model::machines::SessionView;
-use yori_client::{SessionId, TerminalId};
+use yori_client::SessionId;
 
 /// A question the window asks before something that can't be undone.
 #[derive(Debug, Clone, PartialEq)]
@@ -19,6 +19,9 @@ pub struct Prompt {
     pub text: String,
     /// The button that does it.
     pub confirm: String,
+    /// Why its confirm is dimmed and does nothing now ("studio isn't
+    /// answering"), if it is.
+    pub dimmed: Option<String>,
     /// What it does.
     pub action: Asked,
     /// The pane it's asked in; `None` for one asked from the sidebar,
@@ -29,13 +32,9 @@ pub struct Prompt {
 /// What a [`Prompt`] does once answered yes.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Asked {
-    /// End this terminal.
-    End {
-        /// Its machine.
-        machine: MachineId,
-        /// The terminal.
-        terminal: TerminalId,
-    },
+    /// End terminals someone else may be on (closing a pane or a tab, or
+    /// End terminal), naming who: its words follow the listing.
+    EndWatched(super::end_question::Watched),
     /// Leave a session shared with this home, and forget its machine if it
     /// gives this home nothing else; or forget a machine that no
     /// longer trusts this one.
@@ -54,6 +53,13 @@ pub enum Asked {
     Git(PaneId, yori_client::git::action::Action),
     /// Close this window and its tabs, terminals ending.
     CloseWindow(super::super::layout::WindowId),
+    /// Discard a file's or a hunk's not-staged changes in a changes view.
+    Discard {
+        /// The view.
+        pane: PaneId,
+        /// What, as its read offered it.
+        discard: yori_client::git::Discard,
+    },
 }
 
 impl Workspace {
@@ -61,25 +67,15 @@ impl Workspace {
         let Some(pane) = self.layout.focused().and_then(|p| self.panes.get(&p)) else {
             return Err("there's no terminal to end".into());
         };
-        let Some(terminal) = pane.terminal.clone() else { return Err("this pane has no terminal to end".into()) };
+        if pane.terminal.is_none() {
+            return Err("this pane has no terminal to end".into());
+        }
         match pane.status {
             Status::Live | Status::Unreachable | Status::Attaching | Status::Reconnecting => {}
             _ => return Err("its program has already ended".into()),
         }
-        let what = pane.shown_title();
-        let session = self
-            .sessions_of(&pane.machine)
-            .iter()
-            .find(|s| Some(&s.id) == pane.session.as_ref())
-            .map(|s| s.name.clone())
-            .or_else(|| pane.name.clone())
-            .unwrap_or_else(|| "this session".into());
-        self.win_mut().prompt = Some(Prompt {
-            text: format!("End `{what}` in {session}? Its program is stopped."),
-            confirm: "End".into(),
-            action: Asked::End { machine: pane.machine.clone(), terminal },
-            pane: Some(pane.id),
-        });
+        let pane = pane.id;
+        self.ask_to_end_in(pane);
         Ok(())
     }
 
@@ -118,6 +114,7 @@ impl Workspace {
             }
         };
         self.win_mut().prompt = Some(Prompt {
+            dimmed: None,
             text,
             confirm: "Remove".into(),
             action: Asked::Forget { machine: id.clone(), leave: None, forget: true },
@@ -141,6 +138,7 @@ impl Workspace {
             String::new()
         };
         self.win_mut().prompt = Some(Prompt {
+            dimmed: None,
             text: format!(
                 "Leave {} on {}? You stop watching it; joining again needs a new invite.{then}",
                 row.name, m.name
@@ -158,8 +156,13 @@ impl Workspace {
         if !yes {
             return;
         }
+        // A dimmed confirm does nothing: the question stays.
+        if prompt.dimmed.is_some() {
+            self.win_mut().prompt = Some(prompt);
+            return;
+        }
         match prompt.action {
-            Asked::End { machine, terminal } => self.effects.push(Effect::End { machine, terminal }),
+            Asked::EndWatched(watched) => self.confirm_end(watched),
             Asked::Forget { machine, leave, forget } => {
                 // Its tabs go from this strip first (their terminals keep
                 // running there); the structures there are left as they are.
@@ -171,6 +174,7 @@ impl Workspace {
             }
             Asked::Switch(switch) => self.run_switch(switch),
             Asked::Git(pane, action) => self.run_asked_action(pane, action),
+            Asked::Discard { pane, discard } => self.run_discard(pane, discard),
             Asked::CloseWindow(window) => {
                 if let Err(why) = self.close_window_now(window) {
                     self.say(why);

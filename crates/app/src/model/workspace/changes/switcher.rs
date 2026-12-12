@@ -33,6 +33,7 @@ impl Workspace {
         if !self.changes.contains_key(&from) && self.git.status(&machine, &folder).is_none() {
             return Err("this folder isn't in a repository".into());
         }
+        self.win_mut().person_card = None;
         self.win_mut().switcher = Some(Switcher::new(machine.clone(), folder.clone(), from));
         self.push_jobs(None, &machine, [GitJob::Branches { folder }]);
         Ok(())
@@ -72,7 +73,7 @@ impl Workspace {
         }
         let view = self.changes.get(&from);
         let status = match view {
-            Some(v) => v.read.as_ref().map(|r| &r.status),
+            Some(v) => v.read.as_ref().map(|r| r.status()),
             None => self.git.status(machine, folder),
         };
         let Some(status) = status else { return Err("the repository hasn't been read yet: try again".into()) };
@@ -122,6 +123,7 @@ impl Workspace {
         }
         let verb = if create { format!("Create {branch} and switch to it?") } else { format!("Switch to {branch}?") };
         self.win_mut().prompt = Some(Prompt {
+            dimmed: None,
             text: format!("{verb} {}", said.join(" ")),
             confirm: "Switch branch".into(),
             action: Asked::Switch(switch),

@@ -76,7 +76,20 @@ impl Workspace {
         }
         self.strip.next_op += 1;
         let id = self.strip.next_op;
-        self.strip.pending.push(Pending { id, place, op, sent: false, failed: false });
+        self.strip.pending.push(Pending { id, place, op, sent: false, failed: false, held_by: None });
+        self.rebuild();
+        self.send_ops();
+        self.layout_changed = true;
+        id
+    }
+
+    /// Draw `op` on `place` now, held until end `ending` is answered done
+    /// ([`super::super::ending`]): neither sent nor kept meanwhile, and
+    /// the edits after it in its session wait behind it.
+    pub(in super::super) fn push_held_op(&mut self, place: Place, op: Op, ending: u64) -> u64 {
+        self.strip.next_op += 1;
+        let id = self.strip.next_op;
+        self.strip.pending.push(Pending { id, place, op, sent: false, failed: false, held_by: Some(ending) });
         self.rebuild();
         self.send_ops();
         self.layout_changed = true;
@@ -110,7 +123,7 @@ impl Workspace {
                 continue;
             }
             busy.insert(p.place.clone());
-            if is_provisional(&p.place) {
+            if is_provisional(&p.place) || p.held_by.is_some() {
                 continue;
             }
             let Some(edit) = p.op.to_arrange() else { continue };
@@ -140,6 +153,7 @@ impl Workspace {
                 continue;
             }
             let mine = !p.sent
+                && p.held_by.is_none()
                 && !held.contains(&p.place)
                 && !is_provisional(&p.place)
                 && self.removed(&p.place.machine).is_none()
@@ -151,6 +165,7 @@ impl Workspace {
                 continue;
             }
             let done = self.strip.pending.remove(i);
+            let _ = self.close_settled(done.id, true);
             let own = self.strip.own.entry(done.place.clone()).or_default();
             st::apply(&mut own.tabs, &done.op);
             let placed: Vec<TerminalId> =
@@ -172,9 +187,16 @@ impl Workspace {
     pub fn on_arranged(&mut self, op: u64, result: Result<(), String>) {
         let Some(i) = self.strip.pending.iter().position(|p| p.id == op) else { return };
         let done = self.strip.pending.remove(i);
+        let ends_a_terminal = self.close_settled(op, result.is_ok());
         self.rebuild();
         if let Err(why) = result {
-            self.refused(&done, why);
+            // A close after its terminal's end, of a pane already gone
+            // elsewhere: the pane is gone either way, nothing to say.
+            let gone =
+                matches!(done.op, Op::ClosePane(sp) if !self.strip.pane_ids.contains_key(&(done.place.clone(), sp)));
+            if !(ends_a_terminal && gone) {
+                self.refused(&done, why);
+            }
         }
         self.send_ops();
         self.layout_changed = true;

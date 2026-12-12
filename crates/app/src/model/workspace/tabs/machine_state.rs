@@ -148,7 +148,7 @@ impl Workspace {
     /// What a pane on `machine` says while it can't show its terminal
     /// (its machine not listed since launch, or not answering): `None`
     /// once it can attach.
-    pub(super) fn waiting_note(&self, machine: &MachineId) -> Option<String> {
+    pub(in super::super) fn waiting_note(&self, machine: &MachineId) -> Option<String> {
         let m = self.machines.get(machine)?;
         if m.kind == super::super::super::machines::Kind::Local {
             return match (&self.daemon, m.listed) {
@@ -165,7 +165,7 @@ impl Workspace {
     }
 
     /// Whether `machine`'s tabs are dulled: it isn't answering now.
-    pub(super) fn dulled(&self, machine: &MachineId) -> bool {
+    pub(in super::super) fn dulled(&self, machine: &MachineId) -> bool {
         match self.machines.get(machine) {
             Some(m) if m.kind == super::super::super::machines::Kind::Local => self.daemon != Daemon::Connected,
             Some(m) => !m.reach.answers(),

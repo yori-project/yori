@@ -130,7 +130,7 @@ fn resume_is_offered_while_nothing_runs_the_conversation_and_dimmed_while_the_ag
     assert_eq!(offered(&w, tab), [None, None]);
     // Its program ended: listed with none, offered again.
     sessions[0].terminals[0].conversation = None;
-    sessions[0].terminals[0].state = TerminalState::Exited { code: Some(0) };
+    sessions[0].terminals[0].state = TerminalState::Exited { code: Some(0), ended_by: None };
     w.on_sessions(sessions);
     assert_eq!(offered(&w, tab), [None, ready]);
     // Not installed there: dimmed, saying so.

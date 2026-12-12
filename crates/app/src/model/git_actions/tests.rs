@@ -3,12 +3,12 @@ use crate::model::changes::GitJob;
 use crate::model::git_menu::tests::{tracking, view};
 
 fn written(v: &mut View, action: Action, result: Result<String, String>) {
-    v.writing = Some(Write::Action(action));
+    v.writing = Some(Write::Action(action).into());
     v.on_written(result);
 }
 
 fn counts(v: &mut View, ahead: u32, behind: u32) {
-    let st = &mut v.read.as_mut().unwrap().status;
+    let st = v.read.as_mut().unwrap().status_mut();
     (st.ahead, st.behind) = (ahead, behind);
 }
 
@@ -31,7 +31,7 @@ fn with_no_upstream_it_publishes_and_says_what_runs_while_it_runs() {
     let mut v = view();
     let s = sync(&v).unwrap();
     assert_eq!((s.label.as_str(), s.steps.as_slice(), &s.reason), ("Publish branch", &[SyncStep::Publish][..], &None));
-    v.read.as_mut().unwrap().facts.remotes.clear();
+    v.read.as_mut().unwrap().facts_mut().remotes.clear();
     assert_eq!(sync(&v).unwrap().reason.as_deref(), Some("no remote to push to"));
     // While a pull runs: "Pulling…", and a click does nothing.
     let mut v = tracking();
@@ -41,13 +41,13 @@ fn with_no_upstream_it_publishes_and_says_what_runs_while_it_runs() {
         (Remote::Fetch, "Fetching…"),
         (Remote::Publish { remote: "origin".into(), branch: "feat".into() }, "Publishing…"),
     ] {
-        v.writing = Some(Write::Action(Action::Remote(running)));
+        v.writing = Some(Write::Action(Action::Remote(running)).into());
         let s = sync(&v).unwrap();
         assert_eq!((s.label.as_str(), s.steps.len(), s.reason.as_deref()), (label, 0, Some("git is still running")));
     }
     // Detached, or not read yet: no button.
     v.writing = None;
-    v.read.as_mut().unwrap().status.branch = None;
+    v.read.as_mut().unwrap().status_mut().branch = None;
     assert_eq!(sync(&v), None);
 }
 
@@ -128,19 +128,19 @@ fn the_sync_buttons_push_follows_its_pull_only_if_the_pull_worked() {
     let push = GitJob::Write { root: "/r".into(), write: Write::Action(Action::Remote(Remote::Push)) };
     let mut v = tracking();
     v.actions.push_follows = true;
-    v.writing = Some(Write::Action(Action::Remote(Remote::Pull)));
+    v.writing = Some(Write::Action(Action::Remote(Remote::Pull)).into());
     let jobs = v.on_written(Ok(String::new()));
     assert_eq!(jobs.first(), Some(&push), "the push runs next, before the read");
     assert!(!v.actions.push_follows && v.busy());
     // A failed pull stops it.
     let mut v = tracking();
     v.actions.push_follows = true;
-    v.writing = Some(Write::Action(Action::Remote(Remote::Pull)));
+    v.writing = Some(Write::Action(Action::Remote(Remote::Pull)).into());
     let jobs = v.on_written(Err("fatal: Not possible to fast-forward, aborting.".into()));
     assert!(!jobs.contains(&push) && !v.busy() && !v.actions.push_follows);
     // A pull from the menu is followed by nothing.
     let mut v = tracking();
-    v.writing = Some(Write::Action(Action::Remote(Remote::Pull)));
+    v.writing = Some(Write::Action(Action::Remote(Remote::Pull)).into());
     assert!(!v.on_written(Ok(String::new())).contains(&push));
 }
 

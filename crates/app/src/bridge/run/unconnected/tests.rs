@@ -2,6 +2,7 @@
 //! connected.
 
 use super::*;
+use crate::model::files::{Asker, Refusal};
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
 use crate::model::worktrees::{WorktreesEffect, WorktreesNotice};
@@ -27,10 +28,12 @@ fn every_edit_listing_and_read_is_answered_with_why_and_nothing_else_is_told() {
         edit: yori_client::PinEdit::Unpin(yori_client::PinItem::Pin(yori_client::PinId::fresh())),
     };
     assert!(matches!(told(pins), Some(Notice::PinsEdited { op: 3, result: Err(w) }) if w == why()));
-    let list = Effect::ListFolder { machine: m(), path: "/src".into() };
-    assert!(
-        matches!(told(list), Some(Notice::Listed { machine, path, result: Err(w) }) if machine == m() && path == "/src" && w == why())
-    );
+    let list = Effect::ListFolder { machine: m(), path: "/src".into(), asker: Asker::Sidebar };
+    assert!(matches!(
+        told(list),
+        Some(Notice::Listed { machine, path, asker: Asker::Sidebar, result: Err(w) })
+            if machine == m() && path == "/src" && w == Refusal::Other(why())
+    ));
     let read = Effect::ReadFile { machine: m(), pane: PaneId(4), path: "/a".into(), known: None };
     assert!(matches!(told(read), Some(Notice::Read { pane: PaneId(4), result: Err(w) }) if w == why()));
     let ssh = Effect::SetSsh { machine: m(), ssh: None };

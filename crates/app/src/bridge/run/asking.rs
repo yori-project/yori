@@ -7,6 +7,7 @@ use super::Carrier;
 use crate::bridge::notice::Notice;
 use crate::bridge::{GIT_WAIT, open_apart, read, run_git};
 use crate::model::changes::GitJob;
+use crate::model::files::{Asker, Refusal};
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
 use crate::model::workspace::Effect;
@@ -17,7 +18,7 @@ impl Carrier {
     /// A read or an edit asked of a machine, or an editor opened.
     pub(super) fn asking_effect(&mut self, effect: Effect) {
         match effect {
-            Effect::ListFolder { machine, path } => self.list_folder(machine, path),
+            Effect::ListFolder { machine, path, asker } => self.list_folder(machine, path, asker),
             Effect::ReadFile { machine, pane, path, known } => self.read_file(machine, pane, path, known),
             Effect::EditPins { machine, op, edit } => self.edit_pins(machine, op, edit),
             Effect::GitCheck { machine } => self.git_check(machine),
@@ -30,15 +31,15 @@ impl Carrier {
         }
     }
 
-    /// A folder's listing, from its machine's daemon.
-    fn list_folder(&mut self, machine: MachineId, path: String) {
+    /// A folder's listing, from its machine's daemon, for `asker`.
+    fn list_folder(&mut self, machine: MachineId, path: String, asker: Asker) {
         let (c, notify) = (self.clients.of(&machine), self.notify.clone());
         self.tasks.push(tokio::spawn(async move {
             let result = match c {
-                Some(c) => c.list_folder(&path).await.map_err(|e| e.to_string()),
-                None => Err("that machine isn't connected".to_string()),
+                Some(c) => c.list_folder(&path).await.map_err(listing_refused),
+                None => Err(Refusal::Other("that machine isn't connected".into())),
             };
-            notify.send(Notice::Listed { machine, path, result }).await;
+            notify.send(Notice::Listed { machine, path, asker, result }).await;
         }));
     }
 
@@ -166,3 +167,16 @@ impl Carrier {
         }));
     }
 }
+
+/// Why a daemon didn't list a folder, as the tree keeps it: its words,
+/// and whether it said the folder isn't there. Only the daemon's own
+/// reason says so; its words are never read for it.
+fn listing_refused(e: yori_client::Error) -> Refusal {
+    match e {
+        yori_client::Error::NotThere(_) => Refusal::NotThere(e.to_string()),
+        e => Refusal::Other(e.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests;

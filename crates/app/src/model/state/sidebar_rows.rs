@@ -156,8 +156,9 @@ fn machine_json(w: &Workspace, m: &MachineView, starred: bool, now: SystemTime) 
 /// Every pin of every machine this home owns, as
 /// drawn (its daemon's, this app's edits over them): its machine (`id`)
 /// and name, its folder's name and path, its group's name, how many tabs
-/// are open in it, and whether it's missing. The UI adds `rect` while it
-/// is drawn.
+/// are open in it, whether its daemon has kept it (`kept`: until then its
+/// quick actions wait), whether it's missing, and whether its files are
+/// shown (`open`). The UI adds `rect` while it is drawn.
 fn pins(w: &Workspace) -> Vec<Value> {
     use super::super::files::{all_pins, pin_name};
     let mut out = Vec::new();
@@ -179,7 +180,9 @@ fn pins(w: &Workspace) -> Vec<Value> {
                 "tabs": w.tabs_in(&m.id, &p.folder),
                 // The sessions drawn under it.
                 "sessions": under,
+                "kept": w.kept_pin_folder(&m.id, p.id).is_ok(),
                 "missing": w.files.missing.contains(&(m.id.clone(), p.folder.clone())),
+                "open": w.files.trees.get(&m.id).is_some_and(|t| t.is_open(p.id)),
                 "rect": null,
             }));
         }
@@ -187,27 +190,29 @@ fn pins(w: &Workspace) -> Vec<Value> {
     out
 }
 
-/// The folder tree's rows as the sidebar lists them: every machine
-/// whose folders are shown, each entry (home's at depth 1: there is no
-/// "~ (all folders)" row), with its path from home, kind
-/// and depth. The UI adds `rect` while it is drawn.
+/// The trees' rows as the sidebar lists them: every machine whose
+/// folders are shown, each entry (home's at depth 1: there is no "~ (all
+/// folders)" row), with its path from home, kind and depth; and each
+/// open pin's, with the pin's `id` as `pin` (null in the folder tree) and
+/// absolute paths. The UI adds `rect` while it is drawn.
 fn files(w: &Workspace) -> Vec<Value> {
     use super::super::sidebar::Row;
     let (rows, _) = super::super::sidebar::rows(w);
+    let pin_id = |pin: &Option<yori_client::PinId>| pin.map(|p| p.to_string());
     rows.iter()
         .filter_map(|p| match &p.row {
-            Row::Entry { machine, path, name, folder, expanded, depth } => Some(json!({
-                "machine": machine.as_str(), "path": path, "name": name,
+            Row::Entry { machine, pin, path, name, folder, expanded, depth } => Some(json!({
+                "machine": machine.as_str(), "pin": pin_id(pin), "path": path, "name": name,
                 "kind": if *folder { "folder" } else { "file" }, "depth": depth + 1, "expanded": expanded,
                 "rect": null,
             })),
-            Row::EntryMore { machine, folder, hidden, depth } => Some(json!({
-                "machine": machine.as_str(), "path": folder, "kind": "more", "more": hidden, "depth": depth + 1,
-                "rect": null,
+            Row::EntryMore { machine, pin, folder, hidden, depth } => Some(json!({
+                "machine": machine.as_str(), "pin": pin_id(pin), "path": folder, "kind": "more", "more": hidden,
+                "depth": depth + 1, "rect": null,
             })),
-            Row::EntryNote { machine, folder, text, depth } => Some(json!({
-                "machine": machine.as_str(), "path": folder, "kind": "note", "note": text, "depth": depth + 1,
-                "rect": null,
+            Row::EntryNote { machine, pin, folder, text, depth } => Some(json!({
+                "machine": machine.as_str(), "pin": pin_id(pin), "path": folder, "kind": "note", "note": text,
+                "depth": depth + 1, "rect": null,
             })),
             _ => None,
         })
@@ -215,7 +220,7 @@ fn files(w: &Workspace) -> Vec<Value> {
 }
 
 /// A terminal's state as the sidebar says it.
-pub fn terminal_state(state: TerminalState) -> &'static str {
+pub fn terminal_state(state: &TerminalState) -> &'static str {
     match state {
         TerminalState::Running => "running",
         TerminalState::Exited { .. } => "exited",
@@ -227,7 +232,7 @@ pub fn terminal_state(state: TerminalState) -> &'static str {
 
 /// A session's state dot: the most telling of its terminals'.
 pub fn session_state(terminals: &[yori_client::Terminal]) -> &'static str {
-    let states: Vec<TerminalState> = terminals.iter().map(|t| t.state).collect();
+    let states: Vec<TerminalState> = terminals.iter().map(|t| t.state.clone()).collect();
     if states.contains(&TerminalState::Unreachable) {
         "unreachable"
     } else if states.contains(&TerminalState::Running) {

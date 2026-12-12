@@ -15,6 +15,7 @@
 //! typed answers it. The code is the machine's; it is never written to a
 //! log or a file of the app's.
 
+mod access_read;
 mod effect;
 mod invitation;
 pub mod join_from;
@@ -23,15 +24,16 @@ mod people;
 
 use super::machines::MachineId;
 use super::role_words::a_role;
-pub use effect::ShareEffect;
+pub use access_read::AccessRead;
+pub use effect::{Asker, ShareEffect};
 pub use invitation::Invitation;
 pub use notice::{Changed, ShareNotice};
-pub use people::{Kind, Person, doing, people};
+pub use people::{Kind, Person, doing, doing_of, people};
 use std::time::{Duration, Instant, SystemTime};
 use yori_client::{Fingerprint, Invite, JoinId, Role, SessionId, Trusted, Untrusting};
 
-/// How often, at most, who has access is read again while the dialog is
-/// open, as people come and go.
+/// How often, at most, who has access to a machine is read again while a
+/// dialog or a card wants it, as people come and go.
 pub const READ_EVERY: Duration = Duration::from_secs(1);
 
 /// How long an invite works: the daemon's range, 1 s to an hour.
@@ -189,6 +191,14 @@ pub struct Access {
     pub invites: Vec<Invite>,
 }
 
+impl Access {
+    /// The role `who`'s grant gives them in `session`, if it gives one.
+    pub fn role_in(&self, who: &Fingerprint, session: &SessionId) -> Option<Role> {
+        let member = self.trusted.members.iter().find(|m| &m.fingerprint == who)?;
+        member.sessions.iter().find(|g| &g.session == session).map(|g| g.role)
+    }
+}
+
 /// The Share dialog, while it's open.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Share {
@@ -222,18 +232,11 @@ pub struct Share {
     /// What happened last, said in the dialog: "kai joined api", or why
     /// something was refused.
     pub said: Option<String>,
-    /// Who has access, as last read; `None` until read.
-    pub access: Option<Access>,
-    /// A read of who has access is under way.
-    pub reading: bool,
-    /// When it was last read, so it is read at most every [`READ_EVERY`].
-    pub read_at: Option<Instant>,
-    /// Another read is wanted once [`READ_EVERY`] has passed.
-    pub read_again: bool,
     /// A member's row asks first before they are removed.
     pub removing: Option<Removing>,
-    /// Rows with a change under way, by key (their buttons wait).
-    pub busy: Vec<Fingerprint>,
+    /// Rows with a change under way, by key, each with the number of the
+    /// ask it waits on (their buttons wait).
+    pub busy: Vec<(Fingerprint, u64)>,
     /// How far the dialog is scrolled, in logical pixels, where the window
     /// is shorter than it.
     pub scroll: f32,
@@ -256,21 +259,24 @@ impl Share {
             relay: None,
             question: None,
             said: None,
-            access: None,
-            reading: false,
-            read_at: None,
-            read_again: false,
             removing: None,
             busy: Vec::new(),
             scroll: 0.0,
         }
     }
 
-    /// Whether a read of who has access may go now.
-    pub fn read_due(&self, now: Instant) -> bool {
-        !self.reading && self.read_at.is_none_or(|at| now >= at + READ_EVERY)
+    /// Whether `who`'s row waits on an answer.
+    pub fn is_busy(&self, who: &Fingerprint) -> bool {
+        self.busy.iter().any(|(key, _)| key == who)
+    }
+
+    /// Whether this dialog asked `ask` and waits on it.
+    pub fn waits_on(&self, ask: u64) -> bool {
+        self.busy.iter().any(|(_, a)| *a == ask)
     }
 }
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) mod tests_support;

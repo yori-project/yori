@@ -36,8 +36,8 @@ impl App {
             }
             return;
         }
-        // Nothing typed reaches the Share dialog, or anything under it.
-        if self.workspace.win().share.is_some() {
+        // Nothing typed reaches an overlay that takes none, or anything under it.
+        if self.workspace.typing_held_off() {
             return;
         }
         if self.workspace.win().ssh_card.is_some() {

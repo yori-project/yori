@@ -6,6 +6,7 @@ use super::{Drawing, GAP, PILL, PILL_PAD, fit_keeping_action, pill_fill, text};
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
 use crate::model::panebar::{Bar, Piece, Ring};
+use crate::model::person_card::Place;
 use crate::model::theme::Rgba;
 use crate::ui::scene::{Look, Scene, Target, baseline, over};
 use crate::ui::text::{Face, Fonts};
@@ -55,14 +56,14 @@ pub(super) fn members(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, right: f32)
         text(s, right - mw, y, Face::Ui, size, ui.pane_bar_text, more);
         s.hit_area(
             Rect::new(right - mw - 2.0, d.at.y, mw + 4.0, d.at.h),
-            Target::AvatarMore(d.pane),
+            Target::Person(Place::PaneBarMore { pane: d.pane }),
             d.bar.more_tooltip(),
         );
         right -= mw + 4.0;
     }
     let start = right - MEMBER - (MEMBER - OVERLAP) * (drawn.len() as f32 - 1.0);
     let mut x = start;
-    for (i, a) in drawn.iter().enumerate() {
+    for a in drawn {
         let colour = theme.members[a.colour.min(theme.members.len() - 1)];
         let alpha = if a.looking { 1.0 } else { AWAY };
         let c = Rect::new(x, mid - MEMBER / 2.0, MEMBER, MEMBER);
@@ -72,7 +73,9 @@ pub(super) fn members(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, right: f32)
         let b = baseline(fonts, Face::UiSemibold, tiny, c.y, c.h);
         let letters = over(theme.initials(a.colour).with_alpha(alpha), ui.pane);
         text(s, (c.x + (MEMBER - lw) / 2.0).round(), b, Face::UiSemibold, tiny, letters, a.initials.clone());
-        s.hit_area(c, Target::Avatar(d.pane, i), a.tooltip());
+        if let Some(key) = a.key {
+            s.hit_area(c, Target::Person(Place::PaneBar { pane: d.pane, key }), a.tooltip());
+        }
         x += MEMBER - OVERLAP;
     }
     start - GAP

@@ -109,6 +109,8 @@ impl Chatting {
             | ChatEffect::Read { key, .. } => key.clone(),
             ChatEffect::Drop(key) | ChatEffect::Open(key) => key.clone(),
             ChatEffect::Held(_) => return,
+            // Said in the app's log whether or not the machine answers.
+            ChatEffect::Capped(line) => return eprintln!("yori-app: {line}"),
         };
         let requests = self.open.get(&key).map(|o| o.requests.clone());
         let notify = notify.clone();
@@ -145,7 +147,7 @@ async fn answer(effect: ChatEffect, requests: Option<ChatRequests>) -> Option<Ch
             return None;
         }
         ChatEffect::Open(key) => ChatNotice::NotOpened { key, why: CLOSED.into() },
-        ChatEffect::Held(_) => return None,
+        ChatEffect::Held(_) | ChatEffect::Capped(_) => return None,
     })
 }
 

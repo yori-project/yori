@@ -337,7 +337,15 @@ impl Pane {
 #[cfg(test)]
 pub(crate) fn driver_for_tests(name: &str, is_you: bool, fingerprint: Option<yori_client::Fingerprint>) -> Member {
     let id = yori_client::MemberId::for_tests(if is_you { 1 } else { 2 });
-    Member { id, name: name.into(), fingerprint, role: yori_client::Role::Owner, is_you }
+    Member {
+        id,
+        name: name.into(),
+        fingerprint,
+        role: yori_client::Role::Owner,
+        is_you,
+        counted_as: None,
+        this_connection: false,
+    }
 }
 
 /// A size a screen can have.

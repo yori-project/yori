@@ -10,7 +10,7 @@ use yori_client::{Event, Machine, Pins, Session, Started};
 
 mod kind;
 
-pub use kind::Area;
+pub use kind::NoticeGroup;
 
 /// What the daemon said, for the model.
 #[derive(Debug)]
@@ -137,14 +137,18 @@ pub enum Notice {
         /// Done, or refused and why.
         result: Result<(), String>,
     },
+    /// This machine's client's connection to its daemon, now or changed.
+    LocalConnection(yori_client::Connection),
     /// A folder's listing, or why not.
     Listed {
         /// The machine.
         machine: MachineId,
         /// The folder, as asked.
         path: String,
+        /// Who asked, and takes it.
+        asker: crate::model::files::Asker,
         /// Its entries, or why not.
-        result: Result<yori_client::files::Listing, String>,
+        result: Result<yori_client::files::Listing, crate::model::files::Refusal>,
     },
     /// A viewer's file, read and made ready (its text decoded and
     /// highlighted here, off the window's thread), or why not.
@@ -183,8 +187,28 @@ pub enum Notice {
         /// What.
         event: Event,
     },
-    /// Ending a terminal finished, or why it didn't.
-    Ended(Result<(), String>),
+    /// Whether a machine's daemon says who ends terminals (and checks an
+    /// end): told before its first list, and again when that changes.
+    ChecksEnds {
+        /// The machine.
+        machine: MachineId,
+        /// Whether it does.
+        checks: bool,
+    },
+    /// A terminal taken off a machine's list, told before the list without it.
+    Removed {
+        /// The machine.
+        machine: MachineId,
+        /// Which, and who removed it and had ended it.
+        removal: yori_client::Removal,
+    },
+    /// End `ending` was answered.
+    EndChecked {
+        /// Which end.
+        ending: u64,
+        /// How.
+        outcome: crate::model::workspace::EndOutcome,
+    },
     /// Keeping a terminal (`true`) or no longer keeping it finished, or
     /// why it didn't.
     Kept(bool, Result<(), String>),

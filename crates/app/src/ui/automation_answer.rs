@@ -70,6 +70,10 @@ impl App {
             self.shot(&request.body, request.reply);
             return;
         }
+        if let Some(reply) = self.listing_hook(&request.body) {
+            let _ = request.reply.send(reply);
+            return;
+        }
         let reply = self.answer(&request.body, event_loop);
         let _ = request.reply.send(reply);
     }
@@ -157,6 +161,24 @@ impl App {
             }
             other => automation::error(&format!("no request called {other:?}")),
         }
+    }
+
+    /// The test hook holding a machine's listings aside (`hold-listing`)
+    /// or taking in the latest (`take-listing`), refused by the workspace
+    /// in an app a test didn't start; `None` for any other request.
+    fn listing_hook(&mut self, body: &Value) -> Option<Value> {
+        let cmd = body["cmd"].as_str().filter(|c| ["hold-listing", "take-listing"].contains(c))?;
+        let Some(machine) = body["machine"].as_str() else {
+            return Some(automation::error(&format!("`{cmd}` needs `machine`")));
+        };
+        let done = match cmd {
+            "hold-listing" => self.workspace.hold_listing(machine),
+            _ => self.workspace.take_listing(machine),
+        };
+        Some(match done {
+            Ok(()) => json!({"ok": true}),
+            Err(why) => automation::error(&why),
+        })
     }
 
     /// Act in the window `named` (`"w2"`), else the focused one, else the

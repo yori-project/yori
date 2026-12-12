@@ -4,15 +4,15 @@
 
 use super::button::{Style, button};
 use super::hit::Hit;
+use super::role_choice::{RoleChoice, role_choice, role_choice_width};
 use super::wrap::wrap;
-use super::{AVATAR, BUTTON, pieces, text};
+use super::{AVATAR, BUTTON, text};
 use crate::model::layout::Rect;
 use crate::model::share::{self, Kind, Share};
 use crate::model::theme::Rgba;
 use crate::model::workspace::Workspace;
-use crate::ui::scene::{Look, Scene, Target, over};
+use crate::ui::scene::{Look, Scene, Target};
 use crate::ui::text::{Face, Fonts};
-use yori_client::Role;
 
 /// A person's 32 px avatar (the board's): their colour, their initials;
 /// an unused invite's dashed circle (here a ring in the label's colour).
@@ -67,14 +67,7 @@ fn controls_width(fonts: &mut Fonts, look: &Look, p: &share::Person) -> f32 {
     let base = look.ui_size;
     match p.kind {
         Kind::You | Kind::Owner => fonts.measure(Face::Ui, base, "Owner") + 12.0,
-        Kind::Member => {
-            fonts.measure(Face::UiMedium, base, "Can drive")
-                + fonts.measure(Face::UiMedium, base, "Watch only")
-                + 24.0
-                + fonts.measure(Face::UiMedium, base, "Remove")
-                + 20.0
-                + 20.0
-        }
+        Kind::Member => role_choice_width(fonts, look) + fonts.measure(Face::UiMedium, base, "Remove") + 20.0 + 20.0,
         Kind::Invite => fonts.measure(Face::UiMedium, base, "Revoke") + 32.0,
     }
 }
@@ -114,7 +107,7 @@ pub(super) fn row(
     }
     let right = r.right();
     let by = r.y + 8.0;
-    let busy = p.key.is_some_and(|k| share.busy.contains(&k));
+    let busy = p.key.is_some_and(|k| share.is_busy(&k));
     match p.kind {
         Kind::You | Kind::Owner => {
             let ow = fonts.measure(Face::Ui, base, "Owner");
@@ -143,29 +136,9 @@ pub(super) fn row(
                     button(s, look, fonts, right, by, "Remove", Hit::Remove(key), format!("Remove {}", p.name), style);
                 // The role choice: two halves, the chosen one filled (the
                 // board's "Can drive" / "Watch only").
-                let (mut cr, under) = (rm.x - 12.0, s.items.len());
-                for (role, words) in [(Role::Viewer, "Watch only"), (Role::Editor, "Can drive")] {
-                    let chosen = p.role == role;
-                    let ww = fonts.measure(Face::UiMedium, base, words) + 20.0;
-                    let rr = Rect::new(cr - ww, by, ww, BUTTON);
-                    let target = Target::Share(Hit::MemberRole(key, role));
-                    let hovered = look.hover.as_ref() == Some(&target);
-                    let lift = if chosen {
-                        0.16
-                    } else if hovered {
-                        0.07
-                    } else {
-                        0.0
-                    };
-                    s.rect(rr, over(ui.text.with_alpha(lift), ui.field), BUTTON / 2.0);
-                    let colour = if chosen { ui.text } else { ui.secondary };
-                    text(s, fonts, Face::UiMedium, base, rr.x + 10.0, rr.y, rr.h, colour, words.into());
-                    if !busy && !chosen {
-                        s.hit_area(rr, target, format!("Role of {}: {words}", p.name));
-                    }
-                    cr = rr.x - 4.0;
-                }
-                pieces::track(s, ui, under, Rect::new(cr + 1.0, by - 3.0, rm.x - 12.0 - cr + 2.0, BUTTON + 6.0));
+                let target = |role| Target::Share(Hit::MemberRole(key, role));
+                let choice = RoleChoice { name: &p.name, chosen: p.role, target: &target, live: !busy };
+                role_choice(s, look, fonts, (rm.x - 12.0, by), &choice);
             }
             if let Some(t) = removing {
                 let mut y = r.y + 8.0 + (line_h + small_h).max(32.0) + 6.0;

@@ -49,14 +49,12 @@ async fn pins_a_group_and_quick_actions_on_two_machines(w: &mut World) -> Result
         .await?;
     // From a pin's quick actions: a terminal tab there, and build's
     // most-used agent from the catalog (its stand-in, the only one installed).
-    // (Once build has kept the pin: until then, unless build's home was
-    // listed first, it is the folder as typed, and its quick actions say
-    // it's still being pinned.)
+    // (Once build has kept the pin: until then its quick actions say it's
+    // still being pinned, even drawn at its absolute path once build's
+    // home is listed.)
     alice
         .sees_that("sees build keep the pin ci", |s| {
-            s["sidebar"]["pins"].as_array().is_some_and(|p| {
-                p.iter().any(|p| p["folder"] == "ci" && p["path"].as_str().is_some_and(|f| f.starts_with('/')))
-            })
+            s["sidebar"]["pins"].as_array().is_some_and(|p| p.iter().any(|p| p["folder"] == "ci" && p["kept"] == true))
         })
         .await?;
     alice.clicks("New terminal in ci on build").await?;

@@ -160,6 +160,7 @@ impl Workspace {
         };
         self.win_mut().jump = None;
         self.win_mut().new_tab_menu = None;
+        self.win_mut().person_card = None;
         self.win_mut().ssh_card = Some(card);
         self.effects.push(Effect::Connect(ConnectEffect::Prepare));
         Ok(())

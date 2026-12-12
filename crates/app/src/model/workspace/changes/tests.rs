@@ -19,6 +19,7 @@ fn status(root: &str, files: &[(&str, FileKind)]) -> Status {
                 staged: '.',
                 unstaged: 'M',
                 kind: *k,
+                index: None,
             })
             .collect(),
         ..Status::default()
@@ -67,7 +68,8 @@ fn the_changes_view_opens_as_a_tab_in_its_session_s_group_and_is_read() {
     // A read came back; it shows; closing the tab ends it.
     let local = w.machines.local_id().clone();
     let job = GitJob::Changes { folder: "/r".into(), compare: Compare::Uncommitted };
-    let read = Changes { status: status("/r", &[]), ..Changes::default() };
+    let mut read = Changes::default();
+    *read.status_mut() = status("/r", &[]);
     w.on_git_done(Some(view), &local, job, Ok(GitDone::Changes(ChangesRead::Repository(Box::new(read)))));
     assert!(w.changes[&view].read.is_some());
     w.close_pane(view).unwrap();

@@ -41,6 +41,41 @@ fn person<'a>(s: &'a Value, t: &TerminalId, name: &str) -> Option<&'a Value> {
     people(s, t).into_iter().find(|m| m["name"] == name)
 }
 
+/// A click on kai's avatar on `one`'s bar opens his card (its shot): who,
+/// his role, here, looking at it, his key; nothing typed reaches the
+/// program while it is open; Escape closes it. "+2" opens the list of the
+/// two past the three drawn, and the `fourth`'s name its card; an app key
+/// closes it and runs.
+fn person_card(app: &Smoke, one: &TerminalId, fourth: &str) {
+    let s = app.state();
+    app.click_rect(&person(&s, one, "kai").expect("kai on one's bar")["rect"]);
+    let s = app.until("kai's card", |s| s["person_card"]["card"]["name"] == "kai");
+    let card = &s["person_card"]["card"];
+    let line = card["line"].as_str().unwrap();
+    assert!(line.starts_with("editor · here") && line.ends_with("· looking at it"), "{card}");
+    assert!(card["key"].as_str().is_some_and(|k| k.starts_with("key ")), "{card}");
+    app.keep_task_shot_away("smoke", "person-card");
+    app.type_text("zz");
+    app.key("escape");
+    app.until("the card closed", |s| s["person_card"].is_null());
+    app.type_text("yy\n");
+    let s = app.until("only what was typed after it", |s| pane_of(s, one).is_some_and(|p| shows(p, "yy")));
+    assert!(!shows(pane_of(&s, one).unwrap(), "zz"), "the card took the keys typed while it was open");
+    let more = pane_of(&s, one).unwrap()["bar"]["more_rect"].clone();
+    app.click_rect(&more);
+    let s = app
+        .until("the list of the rest", |s| s["person_card"]["list"]["people"].as_array().is_some_and(|p| p.len() == 2));
+    let listed: Vec<&str> =
+        s["person_card"]["list"]["people"].as_array().unwrap().iter().filter_map(|p| p["name"].as_str()).collect();
+    assert!(listed.contains(&fourth), "{listed:?}");
+    app.click_button(fourth);
+    app.until("the fourth's card, from the list", |s| s["person_card"]["card"]["name"] == fourth);
+    app.key("cmd-b");
+    app.until("the sidebar, the card closed", |s| s["sidebar"]["rail"] == false && s["person_card"].is_null());
+    app.key("cmd-b");
+    app.until("the rail again", |s| s["sidebar"]["rail"] == true);
+}
+
 impl Peer {
     /// Another terminal (`cat`) in `session` there, started by Bob.
     fn start_in(&mut self, session: &yori_client::SessionId) -> yori_client::Started {
@@ -330,6 +365,7 @@ fn presence() {
         assert_eq!(m["colour"], colours[m["name"].as_str().unwrap()], "{m}");
     }
     app.keep_task_shot_away("smoke", "everyone");
+    person_card(&app, &one, &fourth);
     // The sidebar's row, the sidebar shown again.
     app.key("cmd-b");
     app.until("the sidebar", |s| s["sidebar"]["rail"] == false);

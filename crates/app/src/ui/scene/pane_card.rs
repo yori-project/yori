@@ -128,6 +128,6 @@ fn over_terminal(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &Pane, inner
         ask_card(s, f.w, look, fonts, pane, inner);
     }
     if let Some(prompt) = f.w.win().prompt.as_ref().filter(|p| p.pane == Some(pane.id)) {
-        prompt_card(s, look, fonts, inner, &prompt.text, &prompt.confirm);
+        prompt_card(s, look, fonts, inner, prompt);
     }
 }

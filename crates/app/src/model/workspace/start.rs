@@ -49,6 +49,7 @@ impl Workspace {
             panes: BTreeMap::new(),
             machines,
             daemon: Daemon::Connecting,
+            local_connection: None,
             working_since: HashMap::new(),
             kept: Vec::new(),
             tabbed: std::collections::BTreeSet::new(),
@@ -56,6 +57,8 @@ impl Workspace {
             cache_forgets: BTreeSet::new(),
             forgotten: BTreeMap::new(),
             strip: tabs::Strip::default(),
+            held_listings: Default::default(),
+            ended_news: Default::default(),
             home,
             problems: Vec::new(),
             local_echo: LocalEcho::Remote,
@@ -68,31 +71,9 @@ impl Workspace {
                 WindowState {
                     window,
                     window_position: position,
-                    window_buttons: None,
                     sidebar_visible,
                     sidebar_width,
-                    sidebar_asked_open: false,
-                    sidebar_scroll: 0.0,
-                    agents_scroll: 0.0,
-                    strip_scroll: 0.0,
-                    geometry: None,
-                    zoomed: None,
-                    window_focused: false,
-                    window_shown: true,
-                    full_screen: false,
-                    pane_menu: None,
-                    dropdown: None,
-                    new_tab_menu: None,
-                    switcher: None,
-                    jump: None,
-                    prompt: None,
-                    share: None,
-                    ssh_card: None,
-                    chat: Default::default(),
-                    shells: None,
-                    message: None,
-                    message_about: None,
-                    message_short: None,
+                    ..WindowState::blank()
                 },
             )]),
             raise: None,
@@ -153,6 +134,8 @@ impl Workspace {
             invitations: BTreeMap::new(),
             pending_questions: Vec::new(),
             next_ask: 0,
+            access_reads: BTreeMap::new(),
+            next_read: 0,
             agents_view: AgentsView {
                 order: saved.as_ref().map(|s| s.window.agents_order()).unwrap_or_default(),
                 mine_only: saved.as_ref().is_some_and(|s| s.window.agents_mine_only),
@@ -225,6 +208,6 @@ impl Workspace {
     pub(super) fn listed_terminal(&self, machine: &MachineId, id: &TerminalId) -> Option<(SessionId, TerminalState)> {
         self.sessions_of(machine)
             .iter()
-            .find_map(|s| s.terminals.iter().find(|t| &t.id == id).map(|t| (s.id.clone(), t.state)))
+            .find_map(|s| s.terminals.iter().find(|t| &t.id == id).map(|t| (s.id.clone(), t.state.clone())))
     }
 }

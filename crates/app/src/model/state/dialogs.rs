@@ -45,7 +45,7 @@ pub(super) fn share(w: &Workspace, ui: &UiFacts) -> Value {
                 "initials": p.initials,
                 "invite": p.invite.map(|i| i.to_string()),
                 "removing": removing,
-                "busy": p.key.is_some_and(|k| d.busy.contains(&k)),
+                "busy": p.key.is_some_and(|k| d.is_busy(&k)),
             })
         })
         .collect();
@@ -72,7 +72,7 @@ pub(super) fn share(w: &Workspace, ui: &UiFacts) -> Value {
         })),
         "said": d.said,
         "unreachable": w.share_unreachable(),
-        "read": d.access.is_some(),
+        "read": w.access_of(&d.machine).is_some(),
         "people": people,
         "waiting": w.pending_questions.iter().map(|q| json!({"name": q.name, "fingerprint": q.fingerprint.to_string().replace(' ', ""), "deferred": q.deferred})).collect::<Vec<_>>(),
     })

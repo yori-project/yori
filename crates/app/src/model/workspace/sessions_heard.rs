@@ -3,6 +3,7 @@
 
 use super::super::machines::{MachineId, SessionView};
 use super::super::pane::Status;
+use super::ended_footer::EndedLines;
 use super::{Daemon, Workspace};
 use yori_client::{Session, TerminalId, TerminalState};
 
@@ -14,7 +15,7 @@ impl Workspace {
         self.catalog_reached(&local);
         self.history_reached(&local);
         self.chat_reached(&local);
-        self.share_reached(&local);
+        self.access_reached(&local);
         // Add a machine's card, open before the daemon was reached: it
         // watches the machines nearby from now.
         let effects = self.connect.connected();
@@ -54,10 +55,40 @@ impl Workspace {
     /// Machine `machine` listed its sessions again: each pane's name,
     /// command, title and folder are the daemon's.
     pub fn on_machine_sessions(&mut self, machine: &MachineId, sessions: Vec<Session>) {
+        let Some((sessions, ended)) = self.before_listing(machine, sessions) else { return };
         let Some(m) = self.machines.get_mut(machine) else { return };
         m.sessions = sessions.into_iter().map(SessionView::from).collect();
         m.listed = true;
-        let m = self.machines.get(machine).expect("just found");
+        self.panes_listed(machine);
+        // The chats the app watches by itself there.
+        self.chat_listed(machine);
+        self.remember_agents(machine);
+        // What this person has seen there, on any of their devices.
+        self.seen_listed(machine);
+        // Title-read agents that rang: forgotten once they report, end or go.
+        self.settle_bell_asks(Some(machine));
+        // Its agents' notifications, shown and withdrawn.
+        self.notify_listed(machine);
+        // Its agents' sounds where no pane hears them live.
+        self.sound_listed(machine);
+        self.working_listed(machine);
+        // Each session's tabs are its structure's, kept for launch.
+        self.cache_writes.insert(machine.clone());
+        // A solo session's are this device's own.
+        self.settle_homes(machine);
+        self.restore_if_ready();
+        self.rebuild();
+        self.send_ops();
+        self.after_listing(machine, ended);
+        self.read_waiting_viewers(machine);
+        // Its folders shown: its home is listed now it answers.
+        self.sync_tree(machine);
+    }
+
+    /// Each pane on `machine` takes its terminal's name, command, title,
+    /// folder and program as the listing says them.
+    fn panes_listed(&mut self, machine: &MachineId) {
+        let Some(m) = self.machines.get(machine) else { return };
         for pane in self.panes.values_mut().filter(|p| &p.machine == machine) {
             let Some(id) = &pane.terminal else { continue };
             let found = m.sessions.iter().find_map(|s| s.terminals.iter().find(|t| &t.id == id).map(|t| (s, t)));
@@ -73,42 +104,46 @@ impl Workspace {
                 }
             }
         }
-        self.remember_agents(machine);
-        // What this person has seen there, on any of their devices.
-        self.seen_listed(machine);
-        // Title-read agents that rang: forgotten once they report, end or go.
-        self.settle_bell_asks(Some(machine));
-        // Its agents' notifications, shown and withdrawn.
-        self.notify_listed(machine);
-        // Its agents' sounds where no pane hears them live.
-        self.sound_listed(machine);
-        // Since when each agent there has been working.
+    }
+
+    /// Since when each agent on `machine` has been working, as its titles
+    /// say: kept for those still working, forgotten for the rest.
+    fn working_listed(&mut self, machine: &MachineId) {
+        let Some(m) = self.machines.get(machine) else { return };
         let now = std::time::Instant::now();
-        if let Some(m) = self.machines.get(machine) {
-            let working: Vec<yori_client::TerminalId> = m
-                .sessions
-                .iter()
-                .flat_map(|s| &s.terminals)
-                .filter(|t| {
-                    t.state == TerminalState::Running && super::super::sidebar::title_working(t.title.as_deref())
-                })
-                .map(|t| t.id.clone())
-                .collect();
-            self.working_since.retain(|(mm, t), _| mm != machine || working.contains(t));
-            for t in working {
-                self.working_since.entry((machine.clone(), t)).or_insert(now);
-            }
+        let working: Vec<yori_client::TerminalId> = m
+            .sessions
+            .iter()
+            .flat_map(|s| &s.terminals)
+            .filter(|t| t.state == TerminalState::Running && super::super::sidebar::title_working(t.title.as_deref()))
+            .map(|t| t.id.clone())
+            .collect();
+        self.working_since.retain(|(mm, t), _| mm != machine || working.contains(t));
+        for t in working {
+            self.working_since.entry((machine.clone(), t)).or_insert(now);
         }
-        // Each session's tabs are its structure's, kept for launch.
-        self.cache_writes.insert(machine.clone());
-        // A solo session's are this device's own.
-        self.settle_homes(machine);
-        self.restore_if_ready();
-        self.rebuild();
-        self.send_ops();
-        self.read_waiting_viewers(machine);
-        // Its folders shown: its home is listed now it answers.
-        self.sync_tree(machine);
+    }
+
+    /// `machine`'s list `sessions`, to take in now, with what it tells
+    /// before it is: the terminals this app removed that it lists no more,
+    /// and what the footer says of the panes that go with it. `None` when
+    /// it isn't taken in now: held aside for a test, or of a machine not
+    /// known.
+    fn before_listing(&mut self, machine: &MachineId, sessions: Vec<Session>) -> Option<(Vec<Session>, EndedLines)> {
+        let sessions = self.held_listings.hold_back(machine, sessions)?;
+        self.machines.get(machine)?;
+        let listed: Vec<&TerminalId> = sessions.iter().flat_map(|s| &s.terminals).map(|t| &t.id).collect();
+        self.strip.endings.listed(machine, &listed);
+        let ended = self.ended_lines(machine, &sessions);
+        Some((sessions, ended))
+    }
+
+    /// Once `machine`'s list is taken in: an open question about ending
+    /// follows who is on it now, and watchers are told who ended a
+    /// terminal whose pane went with it (`ended`).
+    fn after_listing(&mut self, machine: &MachineId, ended: EndedLines) {
+        self.refresh_end_questions(Some(machine));
+        self.say_ended(ended);
     }
 
     /// The sessions of `machine`, as last listed (as it was forgotten,

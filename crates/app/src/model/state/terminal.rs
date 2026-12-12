@@ -13,7 +13,7 @@ pub(super) fn sidebar_terminal(w: &Workspace, machine: &MachineId, t: &Terminal)
         "command": t.command,
         "folder": t.folder.as_ref().map(|f| f.display().to_string()),
         "mark": w.program_of(machine, t).map(|e| e.id.as_str()),
-        "state": super::terminal_state(t.state),
-        "exit_code": match t.state { TerminalState::Exited { code } => code.map(Value::from), _ => None },
+        "state": super::terminal_state(&t.state),
+        "exit_code": match &t.state { TerminalState::Exited { code, .. } => code.map(Value::from), _ => None },
     })
 }

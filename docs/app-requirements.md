@@ -24,9 +24,12 @@ the milestone that builds them.
 6. **Groups of pins.** Drag a pin onto another to make a named group.
 7. **Quick actions on pins and groups.** Hovering shows three buttons:
    new terminal tab here, the most-used agent here, and open in an editor
-   (the one picked in Settings, over SSH for other machines). When not hovered, a pin
-   shows how many tabs are open in it. Clicking a pin opens a new terminal
-   tab there. (No "combine" action: removed by the owner, 2026-11-03.)
+   (the one picked in Settings, over SSH for other machines). Clicking a pin
+   shows its folder's files under it, as the folder tree shows them, and
+   clicking it again hides them. (No "combine" action: removed by the owner,
+   2026-11-03. Changed by the owner, 2026-12-11, gate M5q: a click opened a
+   new terminal tab, now the hover's button, and a pin no longer shows how
+   many tabs are open in it: its sessions are listed under it.)
 8. **Real program icons.** When an agent or tool runs, its official icon
    appears in the pane bar, the tab, the agents section and the quick actions.
 9. **Splits and pane keys.** ⌘D splits; ⌘[ and ⌘] move between panes.

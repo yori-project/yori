@@ -132,6 +132,9 @@ pub struct Scene {
     pub chat_most: Option<(f32, f32)>,
     /// The helper shells side panel's body, when drawn: `(max_scroll, viewport_h)`.
     pub shells_most: Option<(f32, f32)>,
+    /// The window's person card wasn't drawn: what it was opened from
+    /// isn't drawn now, so it closes.
+    pub person_card_lost: bool,
 }
 
 impl Scene {
@@ -230,6 +233,9 @@ pub struct Look<'a> {
     pub focused: bool,
     /// What the pointer is over.
     pub hover: Option<Target>,
+    /// Where the pointer is, in the window (off it: `(-1, -1)`): which of
+    /// two rows with one target it is over.
+    pub pointer: (f32, f32),
     /// Every pane's shaped rows.
     pub terminals: &'a super::terminal::Terminals,
     /// The cursor is in the on half of its blink (always, when it doesn't blink).

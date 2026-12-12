@@ -25,9 +25,14 @@ impl App {
                     self.workspace.say_on(id, why);
                 }
             }
-            // An avatar only says who (its tooltip): a click there focuses
-            // its pane, as anywhere on the bar (no menu).
-            Target::Avatar(id, _) | Target::AvatarMore(id) => self.workspace.focus(id),
+            // An avatar's card, or "+N"'s list, and its pane focused, as
+            // anywhere on the bar.
+            Target::Person(place) => {
+                if let Some(pane) = place.pane_bar() {
+                    self.workspace.focus(pane);
+                }
+                self.workspace.open_person(place);
+            }
             _ => unreachable!("only the targets `press` routes to `press_pane_bar` reach it"),
         }
     }

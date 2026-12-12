@@ -46,12 +46,16 @@ impl Workspace {
         }
         let op = self.files.push_edit(machine, edit.clone());
         self.effects.push(Effect::EditPins { machine: machine.clone(), op, edit });
+        self.close_unpinned(machine);
         Ok(())
     }
 
     /// An edit to a machine's pins was answered.
     pub fn on_pins_edited(&mut self, op: u64, result: Result<(), String>) {
         let machine = self.files.answered(op);
+        if let Some(m) = &machine {
+            self.close_unpinned(m);
+        }
         if let (Err(why), Some(m)) = (result, machine) {
             let name = self.machines.get(&m).map(|m| m.name.clone()).unwrap_or_default();
             self.say(format!("couldn't change the pins on {name}: {why}"));
@@ -162,8 +166,8 @@ impl Workspace {
         self.layout_changed = true;
     }
 
-    /// A pin's click, and its first quick action: a new terminal tab in its
-    /// folder. A missing one says so.
+    /// A pin's first quick action: a new terminal tab in its folder. A
+    /// missing one says so.
     pub fn open_pin(&mut self, machine: &MachineId, pin: PinId) -> Result<(), String> {
         let folder = self.pin_folder(machine, pin)?;
         self.new_terminal_in(machine, &folder)
@@ -174,6 +178,16 @@ impl Workspace {
     /// machine's daemon has kept it), so no quick action starts anything
     /// in a folder relative to wherever that daemon runs.
     pub(in super::super) fn pin_folder(&self, machine: &MachineId, pin: PinId) -> Result<PathBuf, String> {
+        let folder = self.kept_pin_folder(machine, pin)?;
+        if self.files.missing.contains(&(machine.clone(), folder.clone())) {
+            return Err(format!("{} is missing: it isn't there any more", folder.display()));
+        }
+        Ok(folder)
+    }
+
+    /// A pin's folder, absolute, once its machine's daemon has kept it, or
+    /// why there's none: unpinned, or still being pinned.
+    pub(crate) fn kept_pin_folder(&self, machine: &MachineId, pin: PinId) -> Result<PathBuf, String> {
         let shown = self.shown_pins(machine);
         let Some((p, _)) = f::all_pins(&shown).into_iter().find(|(p, _)| p.id == pin) else {
             return Err("that pin was unpinned".into());
@@ -186,9 +200,6 @@ impl Workspace {
         });
         if folder.is_relative() || as_typed {
             return Err(format!("{} is still being pinned", f::pin_name(&folder)));
-        }
-        if self.files.missing.contains(&(machine.clone(), folder.clone())) {
-            return Err(format!("{} is missing: it isn't there any more", folder.display()));
         }
         Ok(folder)
     }

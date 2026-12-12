@@ -1,7 +1,7 @@
 //! The people a session is shared with, in the Share dialog: their roles
 //! changed, one removed (asked first) or kept.
 
-use super::super::super::share::{self, ShareEffect};
+use super::super::super::share::{self, Asker, ShareEffect};
 use super::super::{Effect, Workspace};
 use std::time::SystemTime;
 use yori_client::{Fingerprint, Role};
@@ -10,49 +10,44 @@ impl Workspace {
     /// A member's role chosen in their row: the daemon changes it,
     /// and every connection of theirs takes it at once.
     pub fn share_set_role(&mut self, who: Fingerprint, role: Role) -> Result<(), String> {
+        let Some(share) = &self.win().share else { return Ok(()) };
+        let current = self.access_of(&share.machine).and_then(|a| a.role_in(&who, &share.session));
+        if share.is_busy(&who) || current == Some(role) {
+            return Ok(());
+        }
+        let (by, ask) = self.dialog_ask();
         let Some(share) = self.win_mut().share.as_mut() else { return Ok(()) };
-        if share.busy.contains(&who) {
-            return Ok(());
-        }
-        let current = share.access.as_ref().and_then(|a| {
-            a.trusted
-                .members
-                .iter()
-                .find(|m| m.fingerprint == who)?
-                .sessions
-                .iter()
-                .find(|g| g.session == share.session)
-                .map(|g| g.role)
-        });
-        if current == Some(role) {
-            return Ok(());
-        }
-        share.busy.push(who);
+        share.busy.push((who, ask));
         let (machine, session) = (share.machine.clone(), share.session.clone());
-        self.effects.push(Effect::Share(ShareEffect::SetRole { machine, who, session, role }));
+        self.effects.push(Effect::Share(ShareEffect::SetRole { machine, who, session, role, by }));
         Ok(())
     }
 
     /// "Remove" in a member's row: what it would end is asked of the
     /// daemon first, and said in the row.
     pub fn share_ask_remove(&mut self, who: Fingerprint) {
-        let Some(share) = self.win_mut().share.as_mut() else { return };
-        if share.busy.contains(&who) {
+        if self.win().share.as_ref().is_none_or(|s| s.is_busy(&who)) {
             return;
         }
-        share.busy.push(who);
+        let (by, ask) = self.dialog_ask();
+        let Some(share) = self.win_mut().share.as_mut() else { return };
+        share.busy.push((who, ask));
         let (machine, session) = (share.machine.clone(), share.session.clone());
-        self.effects.push(Effect::Share(ShareEffect::Preview { machine, who, session }));
+        self.effects.push(Effect::Share(ShareEffect::Preview { machine, who, session, by }));
     }
 
     /// The row's "Remove …" once asked: exactly what was previewed.
     pub fn share_remove(&mut self) {
+        if self.win().share.as_ref().is_none_or(|s| s.removing.is_none()) {
+            return;
+        }
+        let (by, ask) = self.dialog_ask();
         let Some(share) = self.win_mut().share.as_mut() else { return };
         let Some(removing) = share.removing.take() else { return };
         let who = removing.preview.fingerprint;
-        share.busy.push(who);
+        share.busy.push((who, ask));
         let machine = share.machine.clone();
-        self.effects.push(Effect::Share(ShareEffect::Remove { machine, preview: removing.preview }));
+        self.effects.push(Effect::Share(ShareEffect::Remove { machine, preview: removing.preview, by }));
     }
 
     /// "Keep" in the row asking: nothing is removed.
@@ -62,12 +57,19 @@ impl Workspace {
         }
     }
 
+    /// A new ask of the window's dialog, and its number: its answer is
+    /// the dialog's only while it waits on that number.
+    fn dialog_ask(&mut self) -> (Asker, u64) {
+        self.next_ask += 1;
+        let ask = self.next_ask;
+        (Asker::Dialog { window: self.layout.current(), ask }, ask)
+    }
+
     /// People with access to the dialog's session, now.
     pub fn share_people(&self) -> Vec<share::Person> {
         let Some(share) = &self.win().share else { return Vec::new() };
-        let you = Fingerprint::parse(self.machines.local_id().as_str());
-        let this_machine = &share.machine == self.machines.local_id();
         let session = self.sessions_of(&share.machine).iter().find(|s| s.id == share.session);
-        share::people(share, you, this_machine, session, SystemTime::now())
+        let access = self.access_of(&share.machine);
+        share::people(share, access, self.machines.local_id(), session, SystemTime::now())
     }
 }

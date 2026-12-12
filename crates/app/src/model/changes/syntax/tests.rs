@@ -28,6 +28,7 @@ fn changed(path: &str, old_id: &str, new_id: &str) -> FileDiff {
         mode: None,
         binary: false,
         hunks: vec![Hunk { old_start: 5, old_len: 2, new_start: 5, new_len: 2, section: String::new(), lines }],
+        whole: true,
     }
 }
 
@@ -36,7 +37,10 @@ fn view(file: FileDiff) -> View {
     let mut v = View::new(MachineId::new("aaaa"), "studio".into(), "/home/me/api".into(), TabId(9), None);
     v.want_read();
     let status = Status { root: "/home/me/api".into(), ..Default::default() };
-    v.on_read(Ok(ChangesRead::Repository(Box::new(Changes { status, unstaged: vec![file], ..Default::default() }))));
+    let mut read = Changes::default();
+    *read.status_mut() = status;
+    *read.unstaged_mut() = vec![file];
+    v.on_read(Ok(ChangesRead::Repository(Box::new(read))));
     v
 }
 
@@ -154,7 +158,9 @@ fn a_side_that_could_not_be_read_says_why_and_is_asked_for_again_with_the_next_r
     assert!(v.want_syntax().is_empty(), "not asked again until the view reads again");
     v.want_read();
     let status = Status { root: "/home/me/api".into(), ..Default::default() };
-    let again = Changes { status, unstaged: vec![changed("src/lib.rs", "aa11", "bb22")], ..Default::default() };
+    let mut again = Changes::default();
+    *again.status_mut() = status;
+    *again.unstaged_mut() = vec![changed("src/lib.rs", "aa11", "bb22")];
     v.on_read(Ok(ChangesRead::Repository(Box::new(again))));
     let asked = asks(v.want_syntax());
     assert_eq!(asked.len(), 1, "only the side that failed");

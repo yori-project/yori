@@ -30,21 +30,14 @@ pub(super) fn machine_row(
 ) {
     let ui = &look.theme.ui;
     let base = text_size(look);
-    let small = base * 11.0 / 13.0;
     let target = Target::Machine(m.id.clone());
     if look.hover.as_ref() == Some(&target) {
         s.rect(row, ui.selected.with_alpha(0.6), row_look::RADIUS);
     }
     machine_icon(s, device(m), row.x + 4.0, row.y + (rows::ROW - 16.0) / 2.0, 16.0, state_colour(look, &m.reach));
-    // The buttons at the end, right to left: a terminal in
-    // its home (`>_`), its folders, and while they're shown the eye; or
-    // "Remove…". The star is beside its name.
-    let trusted = !matches!(m.reach, Reach::NotTrusted { .. });
-    let starred = w.machines.starred().id == m.id;
-    let star_t = Target::Star(m.id.clone());
     let row_hovered = [
         target.clone(),
-        star_t.clone(),
+        Target::Star(m.id.clone()),
         Target::Folders(m.id.clone()),
         Target::MachineTerminal(m.id.clone()),
         Target::MachineWorktrees(m.id.clone()),
@@ -52,100 +45,21 @@ pub(super) fn machine_row(
     ]
     .iter()
     .any(|t| look.hover.as_ref() == Some(t));
-    let mut end = row.right() - 6.0;
-    let button = if trusted {
-        let add = Rect::new(end - 22.0, row.y + (rows::ROW - 22.0) / 2.0, 22.0, 22.0);
-        let add_t = Target::MachineTerminal(m.id.clone());
-        let add_hovered = look.hover.as_ref() == Some(&add_t);
-        if add_hovered {
-            s.rect(add, ui.selected, 5.0);
-        }
-        let colour = if add_hovered { ui.text } else { ui.pane_bar_text };
-        crate::ui::files::terminal_icon(s, add.x + 5.0, add.y + 5.0, 12.0, colour);
-        s.hit_area(add, add_t, format!("New terminal on {}", m.label()));
-        end = add.x - 2.0;
-        let mut leftmost = add;
-        // Its folders button (the board's): on machines this home is an
-        // Owner of.
-        if !m.is_shared() {
-            let shown = w.folders_shown(&m.id);
-            let b = Rect::new(end - 22.0, row.y + (rows::ROW - 22.0) / 2.0, 22.0, 22.0);
-            let hit = Target::Folders(m.id.clone());
-            crate::ui::files::folders_button(s, look, b, shown, look.hover.as_ref() == Some(&hit));
-            let label =
-                if shown { format!("Hide folders on {}", m.name) } else { format!("Show folders on {}", m.name) };
-            s.hit_area(b, hit, label);
-            end = b.x - 2.0;
-            leftmost = b;
-            // Shown, the eye for its hidden files, left of the folders
-            // button.
-            if shown {
-                let hidden = w.files.trees.get(&m.id).is_some_and(|t| t.hidden);
-                let e = Rect::new(end - 22.0, row.y + (rows::ROW - 22.0) / 2.0, 22.0, 22.0);
-                let eye = Target::HiddenFiles(m.id.clone());
-                if look.hover.as_ref() == Some(&eye) {
-                    s.rect(e, ui.selected, 5.0);
-                }
-                let colour = if hidden { ui.muted } else { ui.pane_bar_text };
-                crate::ui::files::eye_icon(s, e.x + 5.0, e.y + 5.0, 12.0, !hidden, colour);
-                let label = if hidden { "Hide hidden files on" } else { "Show hidden files on" };
-                s.hit_area(e, eye, format!("{label} {}", m.name));
-                leftmost = e;
-            }
-        }
-        // Its worktrees, while it has any, left of them all.
-        if let Some(count) = w.worktrees_count(&m.id) {
-            let at = (leftmost.x - 2.0, row.y + rows::ROW / 2.0);
-            leftmost = crate::ui::worktrees::sidebar_icon(s, look, fonts, (m, count), at);
-        }
-        leftmost
-    } else {
-        let label = "Remove…";
-        let tw = fonts.measure(Face::UiMedium, small, label);
-        let b = Rect::new(end - tw - 12.0, row.y + (rows::ROW - 22.0) / 2.0, tw + 12.0, 22.0);
-        let hit = Target::RemoveMachine(m.id.clone());
-        if look.hover.as_ref() == Some(&hit) {
-            s.rect(b, ui.selected, 5.0);
-        }
-        let by = baseline(fonts, Face::UiMedium, small, b.y, b.h);
-        text(s, b.x + 6.0, by, Face::UiMedium, small, ui.needs_you_text, label.into());
-        s.hit_area(b, hit, format!("Remove {}…", m.name));
-        b
-    };
-    // "Update" while it runs another version than this app, "Updating…"
-    // while it is updated.
-    let updating = w.updating(&m.id);
-    let button = if updating || w.offers_match(m) {
-        let label = if updating { "Updating…" } else { "Update" };
-        let tw = fonts.measure(Face::UiMedium, small, label);
-        let b = Rect::new(button.x - 6.0 - tw - 12.0, row.y + (rows::ROW - 22.0) / 2.0, tw + 12.0, 22.0);
-        let hit = Target::MachineUpdate(m.id.clone());
-        let by = baseline(fonts, Face::UiMedium, small, b.y, b.h);
-        if updating {
-            text(s, b.x + 6.0, by, Face::UiMedium, small, ui.label, label.into());
-        } else {
-            let fill = if look.hover.as_ref() == Some(&hit) { ui.selected } else { ui.accent.with_alpha(0.12) };
-            s.rect(b, fill, 5.0);
-            text(s, b.x + 6.0, by, Face::UiMedium, small, ui.accent, label.into());
-            s.hit_area(b, hit, format!("Update {} to match this app", m.name));
-        }
-        b
-    } else {
-        button
-    };
-    end = button.x - 8.0;
-    end = path_mark(s, look, m, (row, end), row_hovered);
+    let mut c = Canvas { s: &mut *s, look, fonts: &mut *fonts };
+    // The buttons at the end, right to left: a terminal in its home
+    // (`>_`), its folders, and the eye; or "Remove…". The star is beside
+    // its name.
+    let trusted = !matches!(m.reach, Reach::NotTrusted { .. });
+    let button = if trusted { buttons(&mut c, w, m, row) } else { remove_button(&mut c, m, row) };
+    let button = update_button(&mut c, w, m, (row, button));
+    let end = path_mark(c.s, look, m, (row, button.x - 8.0), row_hovered);
     // Its text 26 px in, where its rows' icons go; the star
-    // just after it: filled on the starred machine, an outline on the
-    // others only while the row is hovered.
+    // just after it.
     let name_x = row.x + 26.0;
-    let said = {
-        let mut c = Canvas { s: &mut *s, look, fonts: &mut *fonts };
-        if rows::machine_two_lines(m) {
-            two_lines(&mut c, m, (row, name_x, end), now)
-        } else {
-            one_line(&mut c, m, (row, name_x, end), (row_hovered, now))
-        }
+    let said = if rows::machine_two_lines(m) {
+        two_lines(&mut c, m, (row, name_x, end), now)
+    } else {
+        one_line(&mut c, m, (row, name_x, end), (row_hovered, now))
     };
     let name_w = fonts.measure(Face::UiSemibold, base, &said.name);
     let tooltip = m.tooltip(w.machines.direct_paths);
@@ -154,27 +68,126 @@ pub(super) fn machine_row(
     // The row toggles its sessions and drags to reorder; its
     // tooltip says its round trip and version, after its state's
     // words when the row has no room to say them.
-    s.hit_area(Rect::new(row.x, row.y, button.x - row.x, row.h), target.clone(), tooltip);
+    s.hit_area(Rect::new(row.x, row.y, button.x - row.x, row.h), target, tooltip);
     if trusted {
         let b = Rect::new(name_x + name_w + 2.0, row.y + (rows::ROW - 18.0) / 2.0, 18.0, 18.0);
-        if starred || row_hovered {
-            let colour = if starred {
-                ui.focus.with_alpha(1.0)
-            } else if look.hover.as_ref() == Some(&star_t) {
-                ui.text
-            } else {
-                ui.pane_bar_text
-            };
-            star(s, b.x + 3.5, b.y + 3.5, 11.0, starred, colour);
-        }
-        let label = if starred {
-            format!("{} is starred: new sessions start here", m.name)
-        } else {
-            format!("Star {}", m.name)
-        };
-        // Over the row, so a click stars it rather than folding the row.
-        s.hit_area(b, star_t, label);
+        star_button(s, (w, look), m, b, row_hovered);
     }
+}
+
+/// A trusted machine's buttons, right to left: a terminal in its home,
+/// its folders (on machines this home is an Owner of) and the eye, and
+/// its worktrees while it has any. The leftmost.
+fn buttons(c: &mut Canvas, w: &Workspace, m: &MachineView, row: Rect) -> Rect {
+    let ui = c.ui();
+    let add = Rect::new(row.right() - 6.0 - 22.0, row.y + (rows::ROW - 22.0) / 2.0, 22.0, 22.0);
+    let add_t = Target::MachineTerminal(m.id.clone());
+    let add_hovered = c.look.hover.as_ref() == Some(&add_t);
+    if add_hovered {
+        c.s.rect(add, ui.selected, 5.0);
+    }
+    let colour = if add_hovered { ui.text } else { ui.pane_bar_text };
+    crate::ui::files::terminal_icon(c.s, add.x + 5.0, add.y + 5.0, 12.0, colour);
+    c.s.hit_area(add, add_t, format!("New terminal on {}", m.label()));
+    let mut leftmost = if m.is_shared() { add } else { folder_buttons(c, w, m, add) };
+    if let Some(count) = w.worktrees_count(&m.id) {
+        let at = (leftmost.x - 2.0, row.y + rows::ROW / 2.0);
+        leftmost = crate::ui::worktrees::sidebar_icon(c.s, c.look, c.fonts, (m, count), at);
+    }
+    leftmost
+}
+
+/// Its folders button (the board's), and left of it, while its folders
+/// are shown or any of its pins shows its files, the eye for its hidden
+/// files; left of `right`. The leftmost.
+fn folder_buttons(c: &mut Canvas, w: &Workspace, m: &MachineView, right: Rect) -> Rect {
+    let ui = c.ui();
+    let shown = w.folders_shown(&m.id);
+    let b = Rect::new(right.x - 2.0 - 22.0, right.y, 22.0, 22.0);
+    let hit = Target::Folders(m.id.clone());
+    let hovered = c.look.hover.as_ref() == Some(&hit);
+    crate::ui::files::folders_button(c.s, c.look, b, shown, hovered);
+    let label = if shown { format!("Hide folders on {}", m.name) } else { format!("Show folders on {}", m.name) };
+    c.s.hit_area(b, hit, label);
+    let tree = w.files.trees.get(&m.id);
+    if !shown && !tree.is_some_and(|t| t.open_pins().next().is_some()) {
+        return b;
+    }
+    let hidden = tree.is_some_and(|t| t.hidden);
+    let e = Rect::new(b.x - 2.0 - 22.0, b.y, 22.0, 22.0);
+    let eye = Target::HiddenFiles(m.id.clone());
+    if c.look.hover.as_ref() == Some(&eye) {
+        c.s.rect(e, ui.selected, 5.0);
+    }
+    let colour = if hidden { ui.muted } else { ui.pane_bar_text };
+    crate::ui::files::eye_icon(c.s, e.x + 5.0, e.y + 5.0, 12.0, !hidden, colour);
+    let label = if hidden { "Hide hidden files on" } else { "Show hidden files on" };
+    c.s.hit_area(e, eye, format!("{label} {}", m.name));
+    e
+}
+
+/// "Remove…", for a machine that no longer trusts this one.
+fn remove_button(c: &mut Canvas, m: &MachineView, row: Rect) -> Rect {
+    let ui = c.ui();
+    let small = text_size(c.look) * 11.0 / 13.0;
+    let label = "Remove…";
+    let tw = c.fonts.measure(Face::UiMedium, small, label);
+    let b = Rect::new(row.right() - 6.0 - tw - 12.0, row.y + (rows::ROW - 22.0) / 2.0, tw + 12.0, 22.0);
+    let hit = Target::RemoveMachine(m.id.clone());
+    if c.look.hover.as_ref() == Some(&hit) {
+        c.s.rect(b, ui.selected, 5.0);
+    }
+    let by = baseline(c.fonts, Face::UiMedium, small, b.y, b.h);
+    text(c.s, b.x + 6.0, by, Face::UiMedium, small, ui.needs_you_text, label.into());
+    c.s.hit_area(b, hit, format!("Remove {}…", m.name));
+    b
+}
+
+/// "Update" while it runs another version than this app, "Updating…"
+/// while it is updated, left of `button`. The leftmost.
+fn update_button(c: &mut Canvas, w: &Workspace, m: &MachineView, (row, button): (Rect, Rect)) -> Rect {
+    let updating = w.updating(&m.id);
+    if !updating && !w.offers_match(m) {
+        return button;
+    }
+    let ui = c.ui();
+    let small = text_size(c.look) * 11.0 / 13.0;
+    let label = if updating { "Updating…" } else { "Update" };
+    let tw = c.fonts.measure(Face::UiMedium, small, label);
+    let b = Rect::new(button.x - 6.0 - tw - 12.0, row.y + (rows::ROW - 22.0) / 2.0, tw + 12.0, 22.0);
+    let hit = Target::MachineUpdate(m.id.clone());
+    let by = baseline(c.fonts, Face::UiMedium, small, b.y, b.h);
+    if updating {
+        text(c.s, b.x + 6.0, by, Face::UiMedium, small, ui.label, label.into());
+    } else {
+        let fill = if c.look.hover.as_ref() == Some(&hit) { ui.selected } else { ui.accent.with_alpha(0.12) };
+        c.s.rect(b, fill, 5.0);
+        text(c.s, b.x + 6.0, by, Face::UiMedium, small, ui.accent, label.into());
+        c.s.hit_area(b, hit, format!("Update {} to match this app", m.name));
+    }
+    b
+}
+
+/// The star in `b`: filled on the starred machine, an outline on the
+/// others only while the row is hovered; over the row, so a click stars
+/// it rather than folding the row.
+fn star_button(s: &mut Scene, (w, look): (&Workspace, &Look), m: &MachineView, b: Rect, row_hovered: bool) {
+    let ui = &look.theme.ui;
+    let starred = w.machines.starred().id == m.id;
+    let star_t = Target::Star(m.id.clone());
+    if starred || row_hovered {
+        let colour = if starred {
+            ui.focus.with_alpha(1.0)
+        } else if look.hover.as_ref() == Some(&star_t) {
+            ui.text
+        } else {
+            ui.pane_bar_text
+        };
+        star(s, b.x + 3.5, b.y + 3.5, 11.0, starred, colour);
+    }
+    let label =
+        if starred { format!("{} is starred: new sessions start here", m.name) } else { format!("Star {}", m.name) };
+    s.hit_area(b, star_t, label);
 }
 
 /// Room for the star just after the name.

@@ -1,6 +1,7 @@
 //! The cards and menus that take every click while they are open, and
 //! which of them takes it when more than one is.
 
+use crate::model::person_card;
 use crate::model::workspace::Workspace;
 use crate::ui::scene::Target;
 use crate::ui::{App, connect, share};
@@ -16,6 +17,7 @@ enum OpenCard {
     NewTabMenu,
     PaneMenu,
     Switcher,
+    PersonCard,
 }
 
 /// Which of the cards are open in the window: what decides which one takes
@@ -29,6 +31,7 @@ struct Open {
     new_tab_menu: bool,
     pane_menu: bool,
     switcher: bool,
+    person_card: bool,
 }
 
 impl Open {
@@ -42,13 +45,15 @@ impl Open {
             new_tab_menu: win.new_tab_menu.is_some(),
             pane_menu: win.pane_menu.is_some(),
             switcher: win.switcher.is_some(),
+            person_card: win.person_card.is_some(),
         }
     }
 
     /// The card that takes a click before the settings tab's drop-down
     /// list and the git menu are asked: the Share dialog and the SSH
     /// address card, unless Jump anywhere is open over them, then Jump
-    /// anywhere, Add a machine's card and the new-tab menu.
+    /// anywhere, Add a machine's card, the new-tab menu and a person card
+    /// (which closes as any of the others opens).
     fn card_over_menus(self) -> Option<OpenCard> {
         if self.share && !self.jump {
             return Some(OpenCard::Share);
@@ -64,6 +69,9 @@ impl Open {
         }
         if self.new_tab_menu {
             return Some(OpenCard::NewTabMenu);
+        }
+        if self.person_card {
+            return Some(OpenCard::PersonCard);
         }
         None
     }
@@ -108,6 +116,7 @@ impl App {
             OpenCard::NewTabMenu => self.new_tab_menu_takes(target, button),
             OpenCard::PaneMenu => self.pane_menu_takes(target, button),
             OpenCard::Switcher => self.switcher_takes(target, button),
+            OpenCard::PersonCard => self.person_card_takes(target, button),
         }
     }
 
@@ -186,6 +195,18 @@ impl App {
         }
     }
 
+    /// A person card, or "+N"'s list, takes every click while it's open:
+    /// its own controls act, and a click anywhere else only closes it.
+    fn person_card_takes(&mut self, target: &Target, button: yori_vt::MouseButton) {
+        self.redraw();
+        match target {
+            Target::PersonCard(person_card::Hit::Outside) => self.workspace.close_person_card(),
+            Target::PersonCard(hit) if button == yori_vt::MouseButton::Left => self.person_card_click(hit.clone()),
+            Target::PersonCard(_) => {}
+            _ => self.workspace.close_person_card(),
+        }
+    }
+
     /// The branch switcher takes every click while it's open.
     fn switcher_takes(&mut self, target: &Target, button: yori_vt::MouseButton) {
         self.redraw();
@@ -216,6 +237,7 @@ mod tests {
             new_tab_menu: true,
             pane_menu: true,
             switcher: true,
+            person_card: true,
         };
         let none = Open::default();
         assert_eq!(none.card_over_menus(), None);
@@ -227,7 +249,11 @@ mod tests {
         let below_jump = Open { share: false, ssh_card: false, jump: false, ..all };
         assert_eq!(below_jump.card_over_menus(), Some(OpenCard::Connect));
         assert_eq!(Open { connect: false, ..below_jump }.card_over_menus(), Some(OpenCard::NewTabMenu));
-        let menus_only = Open { connect: false, new_tab_menu: false, ..below_jump };
+        assert_eq!(
+            Open { connect: false, new_tab_menu: false, ..below_jump }.card_over_menus(),
+            Some(OpenCard::PersonCard)
+        );
+        let menus_only = Open { connect: false, new_tab_menu: false, person_card: false, ..below_jump };
         assert_eq!(menus_only.card_over_menus(), None);
         assert_eq!(menus_only.card_under_menus(), Some(OpenCard::PaneMenu));
         assert_eq!(Open { pane_menu: false, ..menus_only }.card_under_menus(), Some(OpenCard::Switcher));

@@ -55,7 +55,7 @@ fn run(w: &mut T, command: GitCommand, args: &[&str]) -> Result<(), String> {
 }
 
 fn with_stashes(mut read: Changes, n: u32) -> Changes {
-    read.facts.stashes =
+    read.facts_mut().stashes =
         (0..n).map(|index| StashEntry { index, subject: format!("On feat: {index}"), age: "now".into() }).collect();
     read
 }
@@ -97,7 +97,7 @@ fn a_command_is_refused_with_its_rows_reason_and_asks_git_for_nothing() {
 #[test]
 fn the_sync_button_pulls_and_its_push_follows_only_a_pull_that_worked() {
     let mut read = read_of(tracking());
-    (read.status.ahead, read.status.behind) = (1, 2);
+    (read.status_mut().ahead, read.status_mut().behind) = (1, 2);
     let (mut w, view) = opened(read.clone());
     w.changes_click(view, ViewHit::Actions(Hit::Sync));
     assert_eq!(actions_asked(&w.take_effects()), [Action::Remote(Remote::Pull)]);
@@ -173,12 +173,13 @@ fn a_stash_is_dropped_only_after_the_question_is_answered_yes() {
 #[test]
 fn the_commands_arguments_are_a_message_a_name_or_a_branch() {
     let mut read = with_stashes(read_of(tracking()), 1);
-    read.status.files.push(yori_client::git::File {
+    read.status_mut().files.push(yori_client::git::File {
         path: "notes.txt".into(),
         from: None,
         staged: '.',
         unstaged: 'M',
         kind: yori_client::git::FileKind::Changed,
+        index: None,
     });
     let asked = |command: GitCommand, args: &[&str]| {
         let (mut w, _) = opened(read.clone());
@@ -217,7 +218,7 @@ fn a_new_action_takes_the_last_ones_outcome_away_and_a_conflict_stops_the_commit
     assert_eq!(w.changes[&view].actions.outcome, None);
     // Unmerged files: the commit is refused as its button says.
     let mut read = read_of(tracking());
-    read.conflicts.push(read_conflict("notes.txt"));
+    read.conflicts_mut().push(read_conflict("notes.txt"));
     let (mut w, _) = opened(read);
     let refused = w.run(Command::Git(Git::Commit), &["too soon".into()]);
     assert_eq!(refused, Err("Resolve 1 conflict first".into()));
@@ -233,5 +234,6 @@ fn read_conflict(path: &str) -> yori_client::git::diff::FileDiff {
         mode: None,
         binary: false,
         hunks: Vec::new(),
+        whole: true,
     }
 }

@@ -7,7 +7,15 @@ use yori_client::{AskEnd, ControlHow, ControlMove, Event, MemberId};
 /// socket would be this machine's owner: you).
 fn member(id: u64, name: &str, role: Role, you: bool) -> Member {
     let fingerprint = yori_client::Fingerprint::parse(&format!("{:016x}", 0xa000 + id));
-    Member { id: MemberId::for_tests(id), name: name.into(), fingerprint, role, is_you: you }
+    Member {
+        id: MemberId::for_tests(id),
+        name: name.into(),
+        fingerprint,
+        role,
+        is_you: you,
+        counted_as: None,
+        this_connection: false,
+    }
 }
 
 /// The control effects among what `w` asked for (not sizes or looks).
@@ -81,7 +89,7 @@ fn cmd_y_hands_over_to_the_first_asker_and_says_why_not_with_nobody_asking() {
 
 /// Someone as control news names them.
 fn person(m: &Member) -> yori_client::Person {
-    yori_client::Person { name: m.name.clone(), fingerprint: m.fingerprint, is_you: m.is_you }
+    yori_client::Person { name: m.name.clone(), fingerprint: m.fingerprint, is_you: m.is_you, is_this_device: false }
 }
 
 /// Control moved from `from` to `to`, `how`, as the daemon tells it, after the

@@ -1,15 +1,14 @@
 //! The Share dialog's buttons: bordered, accent, danger and waiting ones,
 //! each keeping its word. Its own module as the one look every button of
-//! the dialog has.
+//! the dialog has, and a person card's, which asks the same things.
 
-use super::hit::Hit;
 use super::{BUTTON, text};
 use crate::model::layout::Rect;
 use crate::ui::scene::{Look, Scene, Target, over};
 use crate::ui::text::{Face, Fonts};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Style {
+pub(in crate::ui) enum Style {
     Accent,
     Danger,
     Plain,
@@ -22,14 +21,14 @@ pub(super) enum Style {
 /// A bordered button whose right edge is at `right`: its rect. `danger`
 /// is Remove's and Revoke's red (the board's), `filled` the accent's.
 #[allow(clippy::too_many_arguments)] // a button: where, what it does, and how it looks
-pub(super) fn button(
+pub(in crate::ui) fn button(
     s: &mut Scene,
     look: &Look,
     fonts: &mut Fonts,
     right: f32,
     y: f32,
     label: &str,
-    hit: Hit,
+    hit: impl Into<Target>,
     name: String,
     style: Style,
 ) -> Rect {
@@ -38,7 +37,7 @@ pub(super) fn button(
     let face = if style == Style::Accent { Face::UiSemibold } else { Face::UiMedium };
     let w = fonts.measure(face, size, label) + if style == Style::Accent { 32.0 } else { 20.0 };
     let r = Rect::new(right - w, y, w, BUTTON);
-    let target = Target::Share(hit);
+    let target = hit.into();
     let hovered = look.hover.as_ref() == Some(&target);
     let lift = if hovered { 0.06 } else { 0.0 };
     let (fill, colour) = match style {

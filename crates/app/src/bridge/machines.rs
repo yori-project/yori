@@ -4,6 +4,7 @@
 //! change. Its own module as everything the thread does per machine.
 
 use super::daemon_told::daemon_told;
+use super::listing_news::ListingNews;
 use super::notice::Notice;
 use super::{Notify, REDIAL_FIRST};
 use crate::model::machines::{MachineId, Reach};
@@ -65,6 +66,7 @@ pub(super) async fn sessions_of(
     answers: Answers,
     notify: Notify,
 ) {
+    let mut news = ListingNews::of(&client, id.clone());
     let Ok(mut list) = client.sessions().await else { return };
     let (tx, mut arranged) = mpsc::channel(64);
     answers.lock().unwrap().insert(id.clone(), tx);
@@ -72,17 +74,17 @@ pub(super) async fn sessions_of(
         None => Notice::Sessions(sessions),
         Some(m) => Notice::MachineSessions { machine: m.clone(), sessions },
     };
-    notify.send(say(list.now())).await;
+    news.tell(&client, &notify, say(list.now())).await;
     loop {
         // Each arm is cancel-safe: a watch's `changed` and a channel's `recv`.
         tokio::select! {
             sessions = list.next() => match sessions {
-                Some(sessions) => notify.send(say(sessions)).await,
+                Some(sessions) => news.tell(&client, &notify, say(sessions)).await,
                 None => break,
             },
             Some((op, result)) = arranged.recv() => {
                 // The client returns once its list has the edit: that list first.
-                notify.send(say(list.now())).await;
+                news.tell(&client, &notify, say(list.now())).await;
                 notify.send(Notice::Arranged { op, result }).await;
             }
         }

@@ -9,7 +9,7 @@ use super::pane_overlays::prompt_card;
 use super::tab_strip::tab_strip;
 use super::{Look, Scene, Target, geometry};
 use crate::model::layout::{PaneId, Rect};
-use crate::model::workspace::{Geometry, Workspace};
+use crate::model::workspace::{Geometry, Prompt, Workspace};
 use crate::ui::chrome;
 use crate::ui::text::Fonts;
 
@@ -83,14 +83,13 @@ fn pane(s: &mut Scene, fonts: &mut Fonts, f: &Frame, id: PaneId, place: Place) {
     }
 }
 
-/// What goes over the panes: a question asked from the sidebar, the
-/// new-tab menu, a drop-down list, the pane menu or the git menu, and the
-/// branch switcher.
+/// What goes over the panes: a question asked from the sidebar or a
+/// non-terminal view, the new-tab menu, a drop-down list, the pane menu
+/// or the git menu, the branch switcher, and a person card or "+N"'s list.
 fn over_panes(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rect)]) {
     let (w, look) = (f.w, f.look);
-    // A question asked from the sidebar, over the panes.
-    if let Some(prompt) = w.win().prompt.as_ref().filter(|p| p.pane.is_none()) {
-        prompt_card(s, look, fonts, f.g.pane_area, &prompt.text, &prompt.confirm);
+    if let Some((prompt, area)) = prompt_place(w, f.g, rects) {
+        prompt_card(s, look, fonts, area, prompt);
     }
     // The new-tab menu under the strip's `+`.
     if let Some(menu) = &w.win().new_tab_menu {
@@ -109,6 +108,25 @@ fn over_panes(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rec
         super::super::changes::switcher(s, sw, look, fonts, anchor);
         s.cursor = None;
     }
+    // A person card, or "+N"'s list, at the avatar it was opened from;
+    // closed (`App::build`) once that isn't drawn.
+    if let Some(open) = &w.win().person_card {
+        s.person_card_lost = !super::super::person_card::draw(s, w, open, look, fonts);
+        s.cursor = None;
+    }
+}
+
+/// The open question and where it is drawn: over the panes when asked
+/// from the sidebar, at the foot of the view it was asked in; none here
+/// for a terminal's, which its card draws.
+fn prompt_place<'a>(w: &'a Workspace, g: &Geometry, rects: &[(PaneId, Rect)]) -> Option<(&'a Prompt, Rect)> {
+    let prompt = w.win().prompt.as_ref()?;
+    let area = match prompt.pane {
+        None => g.pane_area,
+        Some(p) if w.panes.contains_key(&p) => return None,
+        Some(p) => rects.iter().find(|(id, _)| *id == p)?.1,
+    };
+    Some((prompt, area))
 }
 
 /// Where the branch switcher of `pane` opens: under its branch's pill,

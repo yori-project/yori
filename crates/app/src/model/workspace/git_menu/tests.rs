@@ -72,11 +72,11 @@ fn the_menu_opens_from_its_button_and_a_picked_row_closes_it_and_runs() {
 fn a_submenu_opens_beside_its_row_on_hover_a_click_or_the_right_arrow() {
     let (mut w, pane) = opened(read_of(tracking()));
     w.open_git_menu(pane).unwrap();
-    w.git_menu_hover(&Hit::Row { sub: false, index: 4, dimmed: false });
+    w.git_menu_hover(&Hit::Row { sub: false, index: 7, dimmed: false });
     assert_eq!(menu(&w).open, Some((Sub::Branch, None)));
     w.git_menu_hover(&Hit::Row { sub: false, index: 0, dimmed: false });
     assert_eq!(menu(&w).open, None, "another row closes it");
-    w.git_over_click(row(false, 3));
+    w.git_over_click(row(false, 6));
     assert_eq!(menu(&w).open.map(|(s, _)| s), Some(Sub::Commit), "a click opens it, and the menu stays");
     w.git_over_key(Some("left"), "");
     w.git_over_key(Some("down"), "");
@@ -90,16 +90,17 @@ fn a_submenu_opens_beside_its_row_on_hover_a_click_or_the_right_arrow() {
 #[test]
 fn stash_asks_for_an_optional_message_in_the_field_under_the_header() {
     let mut read = read_of(view());
-    read.status.files.push(File {
+    read.status_mut().files.push(File {
         path: "notes.txt".into(),
         from: None,
         staged: '.',
         unstaged: 'M',
         kind: FileKind::Changed,
+        index: None,
     });
     let (mut w, pane) = opened(read);
     w.open_git_menu(pane).unwrap();
-    w.git_over_click(row(false, 5));
+    w.git_over_click(row(false, 8));
     w.git_over_click(row(true, 1));
     let field = w.changes[&pane].actions.field.clone().expect("the field is open");
     assert_eq!((field.purpose, field.text.as_str()), (FieldPurpose::Stash { new_files: true }, ""));
@@ -115,7 +116,7 @@ fn stash_asks_for_an_optional_message_in_the_field_under_the_header() {
     assert!(w.view_key(Some("escape"), ""));
     assert!(w.changes[&pane].actions.field.is_none() && actions_asked(&w.take_effects()).is_empty());
     w.open_git_menu(pane).unwrap();
-    w.git_over_click(row(false, 5));
+    w.git_over_click(row(false, 8));
     w.git_over_click(row(true, 0));
     w.view_key(None, "wip");
     assert!(w.view_key(Some("enter"), ""));
@@ -128,7 +129,7 @@ fn stash_asks_for_an_optional_message_in_the_field_under_the_header() {
 fn rename_starts_from_the_branchs_name_and_a_bad_name_is_said_with_the_field_kept() {
     let (mut w, pane) = opened(read_of(tracking()));
     w.open_git_menu(pane).unwrap();
-    w.git_over_click(row(false, 4));
+    w.git_over_click(row(false, 7));
     w.git_over_click(row(true, 2));
     assert_eq!(w.changes[&pane].actions.field.clone().unwrap().text, "feat");
     w.view_key(None, " x");
@@ -146,7 +147,7 @@ fn rename_starts_from_the_branchs_name_and_a_bad_name_is_said_with_the_field_kep
     // A click elsewhere in the view lets the field go.
     done(&mut w, pane, Action::Branch(BranchChange::Rename("feature".into())), Ok(""));
     w.open_git_menu(pane).unwrap();
-    w.git_over_click(row(false, 4));
+    w.git_over_click(row(false, 7));
     w.git_over_click(row(true, 2));
     w.changes_click(pane, ViewHit::Files);
     assert!(w.changes[&pane].actions.field.is_none());
@@ -156,7 +157,7 @@ fn rename_starts_from_the_branchs_name_and_a_bad_name_is_said_with_the_field_kep
 fn merge_picks_from_the_branches_once_listed_filtered_as_typed() {
     let (mut w, pane) = opened(read_of(tracking()));
     w.open_git_menu(pane).unwrap();
-    w.git_over_click(row(false, 4));
+    w.git_over_click(row(false, 7));
     w.git_over_click(row(true, 4));
     assert!(picker(&w).wants_branches());
     let effects = w.take_effects();
@@ -183,10 +184,10 @@ fn merge_picks_from_the_branches_once_listed_filtered_as_typed() {
 fn a_stash_is_picked_by_a_click_and_publish_asks_which_remote_when_none_is_origin() {
     let mut read = read_of(tracking());
     let stash = |index| yori_client::git::stash::StashEntry { index, subject: "WIP".into(), age: "now".into() };
-    read.facts.stashes = vec![stash(0), stash(1)];
+    read.facts_mut().stashes = vec![stash(0), stash(1)];
     let (mut w, pane) = opened(read);
     w.open_git_menu(pane).unwrap();
-    w.git_over_click(row(false, 5));
+    w.git_over_click(row(false, 8));
     w.git_over_click(row(true, 4));
     assert_eq!((picker(&w).purpose, picker(&w).shown().len()), (Purpose::Apply, 2));
     w.git_over_key(Some("down"), "");
@@ -195,7 +196,7 @@ fn a_stash_is_picked_by_a_click_and_publish_asks_which_remote_when_none_is_origi
     assert_eq!(actions_asked(&w.take_effects()), [Action::Stash(Stash::Apply(1))]);
     // Publish, with two remotes and no origin.
     let mut read = read_of(view());
-    read.facts.remotes = vec!["fork".into(), "upstream".into()];
+    read.facts_mut().remotes = vec!["fork".into(), "upstream".into()];
     let (mut w, pane) = opened(read);
     w.changes_click(pane, ViewHit::Actions(HeaderHit::Sync));
     assert_eq!(picker(&w).purpose, Purpose::Publish);
@@ -209,7 +210,7 @@ fn a_stash_is_picked_by_a_click_and_publish_asks_which_remote_when_none_is_origi
 #[test]
 fn a_conflicts_checkbox_stages_it_whole() {
     let mut read = read_of(tracking());
-    read.conflicts.push(yori_client::git::diff::FileDiff {
+    read.conflicts_mut().push(yori_client::git::diff::FileDiff {
         path: "notes.txt".into(),
         from: None,
         change: yori_client::git::diff::Change::Modified,
@@ -218,6 +219,7 @@ fn a_conflicts_checkbox_stages_it_whole() {
         mode: None,
         binary: false,
         hunks: Vec::new(),
+        whole: true,
     });
     let (mut w, pane) = opened(read);
     assert_eq!(w.changes[&pane].lists(), [List::Conflicts, List::Staged, List::Unstaged]);

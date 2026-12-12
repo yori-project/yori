@@ -10,12 +10,16 @@ use super::Workspace;
 impl Workspace {
     /// What Jump anywhere lists, in its own order: each machine's sessions
     /// as the sidebar lists them, those shared with you included (with
-    /// their terminals, where a session has several), every machine (what the
-    /// rail shows), the open tabs, every command that runs alone, with its key,
-    /// and the themes. At most [`jump::MAX_CANDIDATES`] sessions and terminals.
+    /// their terminals, where a session has several), every machine (what
+    /// the rail shows), every pin of the machines this home owns, each
+    /// other machine's SSH address and forwards, the open tabs, every
+    /// command that runs alone, with its key, and the themes.
+    /// At most [`jump::MAX_CANDIDATES`] sessions, terminals and pins.
     pub fn jump_items(&self) -> Vec<Item> {
         let mut items = self.session_items();
+        let room = jump::MAX_CANDIDATES.saturating_sub(items.len());
         items.extend(self.machine_items());
+        items.extend(self.pin_items(room));
         items.extend(self.ssh_items());
         items.extend(self.forward_items());
         items.extend(self.tab_items());
@@ -62,6 +66,29 @@ impl Workspace {
             key: None,
         };
         self.machines.list.iter().map(item).collect()
+    }
+
+    /// Every pin of every machine this home owns, as drawn, at most `room`
+    /// of them: "ci · build", "pin · ~/code/ci" (its folder from home, or
+    /// absolute outside it).
+    fn pin_items(&self, room: usize) -> Vec<Item> {
+        let mut items = Vec::new();
+        for m in self.machines.owned() {
+            let shown = self.shown_pins(&m.id);
+            for (p, _) in super::super::files::all_pins(&shown) {
+                if items.len() >= room {
+                    return items;
+                }
+                let folder = p.folder.display().to_string();
+                items.push(Item {
+                    target: Target::Pin { machine: m.id.as_str().into(), pin: p.id },
+                    title: format!("{} · {}", super::super::files::pin_name(&p.folder), m.name),
+                    detail: format!("pin · {}", self.short_folder(&m.id, &folder)),
+                    key: None,
+                });
+            }
+        }
+        items
     }
 
     /// Each other machine's SSH address card (`machine.set-ssh`).

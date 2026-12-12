@@ -63,6 +63,7 @@ pub mod panebar;
 pub mod panemenu;
 mod paste;
 mod path_mark;
+mod person_card;
 mod pin_drag;
 pub mod platform;
 mod pointer_down;

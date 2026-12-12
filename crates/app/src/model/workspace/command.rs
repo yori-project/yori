@@ -1,20 +1,16 @@
 //! Running a command: what each one does, and the shared answers commands need
 //! (a machine named, the focused folder, the next pane).
 
-use super::super::commands::{Command, Family};
+use super::super::commands::{Command, CommandGroup};
 use super::super::layout::{PaneId, Rect};
 use super::super::machines::MachineId;
 use super::{Daemon, Workspace};
 
-mod app_commands;
-mod connect_commands;
-mod key_commands;
-mod machine_commands;
-mod pane_commands;
-mod people_commands;
-mod tab_commands;
-mod window_commands;
 use std::path::PathBuf;
+
+mod machines;
+mod panes;
+mod windows;
 
 impl Workspace {
     /// Run `command`, with `args` where it takes one. A command that can't
@@ -43,29 +39,18 @@ impl Workspace {
     }
 
     /// What `command` does (`Workspace::run` says its refusal): its
-    /// family's handler runs it.
+    /// group's handler runs it.
     fn command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
-        match command.family() {
-            Family::App => self.app_command(command, args),
-            Family::Windows => self.window_command(command, args),
-            Family::Tabs => self.tab_command(command, args),
-            Family::Panes => self.pane_command(command, args),
-            Family::People => self.people_command(command, args),
-            Family::Machines => self.machine_command(command, args),
-            Family::Connect => self.connect_command(command, args),
-            Family::Files => self.files_command(command, args),
-            Family::Git => self.git_family_command(command, args),
-            Family::Keys => self.key_command(command, args),
-        }
-    }
-
-    /// The changes view's and the branch switcher's commands, and the git
-    /// menu's.
-    fn git_family_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
-        match command {
-            Command::Git(g) => self.git_command(g, args),
-            Command::GitMenu(g) => self.git_menu_command(g, args),
-            _ => unreachable!("only git's commands reach `git_family_command`"),
+        match command.group() {
+            CommandGroup::Window => self.window_command(command, args),
+            CommandGroup::Tab => self.tab_command(command, args),
+            CommandGroup::Pane => self.pane_command(command, args),
+            CommandGroup::Typing => self.typing_command(command, args),
+            CommandGroup::Machine => self.machine_command(command, args),
+            CommandGroup::Connect => self.connect_command(command, args),
+            CommandGroup::Folder => self.folder_command(command, args),
+            CommandGroup::Pin => self.pin_command(command, args),
+            CommandGroup::Viewer => self.viewer_command(command, args),
         }
     }
 
@@ -80,7 +65,8 @@ impl Workspace {
     /// Why nothing can be started on `machine` now, if it can't.
     pub(super) fn refused_on(&self, machine: &MachineId) -> Option<String> {
         if machine == self.machines.local_id() {
-            return (self.daemon != Daemon::Connected).then(|| "not connected to the daemon".to_string());
+            let lost = self.local_connection == Some(yori_client::Connection::Lost);
+            return (self.daemon != Daemon::Connected || lost).then(|| "not connected to the daemon".to_string());
         }
         match self.machines.get(machine) {
             Some(m) => m.reach.refusal(&m.name),
@@ -98,7 +84,7 @@ impl Workspace {
         pane.folder.as_ref().map(PathBuf::from).filter(|f| f.is_absolute()).or(home)
     }
 
-    fn step_pane(&mut self, step: isize) -> Result<(), String> {
+    pub(super) fn step_pane(&mut self, step: isize) -> Result<(), String> {
         let Some(focused) = self.layout.focused() else { return Err("there's no pane to move from".into()) };
         let order = super::super::layout::reading_order(&self.pane_rects_any());
         let Some(i) = order.iter().position(|p| *p == focused) else { return Ok(()) };

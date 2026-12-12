@@ -15,12 +15,17 @@
 
 mod against;
 mod binary;
+mod discard;
 mod folds;
 mod git_job;
+mod hit;
+mod queued;
 mod rows;
 mod selection;
 mod shown_diff;
+mod shown_path;
 pub mod sides;
+mod stage_all;
 pub mod syntax;
 mod words;
 mod writes;
@@ -28,16 +33,20 @@ mod writes;
 use super::layout::TabId;
 use super::machines::{MachineId, Place};
 use binary::sizes_asked;
+pub use discard::{Offer, discard_said, label as discard_label, question as discard_question};
 pub use git_job::{GitDone, GitJob};
+pub use hit::Hit;
+pub use queued::Queued;
 use rows::RowsKey;
 pub use rows::{Cell, Row, Span};
+pub use stage_all::{AllButton, listed_said};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
 pub use writes::Said;
 use yori_client::git::diff::FileDiff;
-use yori_client::git::{Changes, ChangesRead, Compare, Write};
+use yori_client::git::{Changes, ChangesRead, Compare};
 
 /// A file with more changed lines than this is folded until opened.
 pub const BIG_FILE: u64 = 2_000;
@@ -113,40 +122,6 @@ impl From<DiffLayout> for &'static str {
     }
 }
 
-/// Something in a changes view that can be clicked.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Hit {
-    /// The branch button: opens the branch switcher.
-    Branch,
-    /// Uncommitted or Branch vs main.
-    Compare(Compare),
-    /// A file's row: shows it.
-    File(List, String),
-    /// A file's checkbox: stages it (not staged) or unstages it (staged).
-    Check(List, String),
-    /// The commit message field.
-    Message,
-    /// The commit button.
-    Commit,
-    /// Unified or Side by side.
-    Layout(DiffLayout),
-    /// Stage file (or Unstage file, in the staged list).
-    StageFile,
-    /// Stage hunk (or Unstage hunk) on hunk `n` (from 0).
-    StageHunk(usize),
-    /// A fold: shows the unchanged lines before hunk `n`.
-    Fold(usize),
-    /// "Show" on a big file.
-    Open,
-    /// The diff itself (scrolls; focuses the view).
-    Diff,
-    /// The file list itself.
-    Files,
-    /// The sync button, the "⋯" button, the field under the header and
-    /// "Run in a terminal".
-    Actions(super::git_actions::Hit),
-}
-
 /// One changes view.
 #[derive(Debug, Clone)]
 pub struct View {
@@ -199,9 +174,9 @@ pub struct View {
     /// The message field has the keyboard.
     pub editing: bool,
     /// Changes waiting their turn, oldest first.
-    pub writes: VecDeque<Write>,
+    pub writes: VecDeque<Queued>,
     /// The change running.
-    pub writing: Option<Write>,
+    pub writing: Option<Queued>,
     /// What the last change said.
     pub said: Option<Said>,
     /// Changes done so far, for [`View::hunk_write`]: a hunk's patch is
@@ -218,6 +193,9 @@ pub struct View {
     rows_cache: RefCell<Option<(RowsKey, Rc<[Row]>)>>,
     /// It is shown, as of the last turn: a view shown again is read again.
     pub shown: bool,
+    /// Why its machine can't be reached, as of the last turn: Stage all,
+    /// Unstage all and Discard are dimmed with it.
+    pub unreachable: Option<String>,
     /// The git menu's side of it.
     pub actions: super::git_actions::Actions,
 }
@@ -260,6 +238,7 @@ impl View {
             version: 0,
             rows_cache: RefCell::new(None),
             shown: false,
+            unreachable: None,
             actions: Default::default(),
         }
     }
@@ -277,7 +256,7 @@ impl View {
 
     /// The repository's top folder, once read.
     pub fn root(&self) -> Option<&PathBuf> {
-        self.read.as_ref().map(|r| &r.status.root)
+        self.read.as_ref().map(|r| &r.status().root)
     }
 
     /// Read again: the job, or `None` while one runs (it follows).
@@ -297,8 +276,8 @@ impl View {
         match result {
             Ok(ChangesRead::Repository(c)) => {
                 // A read of the other comparison, asked before a toggle: dropped.
-                if c.compare == self.compare {
-                    if let Some(root) = c.status.root.file_name() {
+                if *c.compare() == self.compare {
+                    if let Some(root) = c.status().root.file_name() {
                         self.name = root.to_string_lossy().into_owned();
                     }
                     self.read = Some(*c);
@@ -330,11 +309,11 @@ impl View {
     pub fn files(&self, list: List) -> &[FileDiff] {
         let Some(r) = &self.read else { return &[] };
         match list {
-            List::Staged => &r.staged,
-            List::Unstaged => &r.unstaged,
+            List::Staged => r.staged(),
+            List::Unstaged => r.unstaged(),
             // A read of the working tree lists it where a branch's would be.
-            List::Branch | List::WorkingTree => &r.branch,
-            List::Conflicts => &r.conflicts,
+            List::Branch | List::WorkingTree => r.branch(),
+            List::Conflicts => r.conflicts(),
         }
     }
 
@@ -363,7 +342,7 @@ impl View {
 
     /// The files staged, as the commit button counts them.
     pub fn staged_count(&self) -> usize {
-        self.read.as_ref().map(|r| r.staged.len()).unwrap_or(0)
+        self.read.as_ref().map(|r| r.staged().len()).unwrap_or(0)
     }
 
     /// "Commit 1 staged file", or what stops a commit.

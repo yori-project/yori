@@ -10,6 +10,7 @@ use super::super::text::Face;
 use super::panel::{Place, avatar};
 use super::runs::{self, Align, Set};
 use super::{Sizes, cards, composer};
+use crate::model::chat::ChatKey;
 use crate::model::chat::cards::Button;
 use crate::model::chat::panel::Hit;
 use crate::model::chat::people::{Device, Dot, Now, Person};
@@ -52,7 +53,7 @@ pub(super) fn draw(c: &mut Canvas, at: &Place, people: &[Person], area: Rect) {
     c.s.rect(Rect::new(x, y, w, card_h), ui.dialog, z.px(14.0));
     y += z.px(4.0);
     for p in people {
-        draw_person(c, p, Rect::new(x + z.px(12.0), y, w - z.px(24.0), person_height(p, z)), z);
+        draw_person(c, (at.key, p), Rect::new(x + z.px(12.0), y, w - z.px(24.0), person_height(p, z)), z);
         y += person_height(p, z);
     }
     y += z.px(4.0) + z.px(12.0);
@@ -78,11 +79,16 @@ fn role_word(role: Option<Role>) -> &'static str {
     }
 }
 
-fn draw_person(c: &mut Canvas, p: &Person, r: Rect, z: Sizes) {
+/// One person's card: their avatar (opening their person card), name and
+/// role, then their devices.
+fn draw_person(c: &mut Canvas, (chat, p): (&ChatKey, &Person), r: Rect, z: Sizes) {
     let ui = c.ui();
     let top = r.y + z.px(6.0);
     let side = z.px(26.0);
-    avatar(c, &p.initials, p.colour, Rect::new(r.x, top + (z.px(34.0) - side) / 2.0, side, side), z.px(10.0));
+    let disc = Rect::new(r.x, top + (z.px(34.0) - side) / 2.0, side, side);
+    avatar(c, &p.initials, p.colour, disc, z.px(10.0));
+    let of = crate::model::person_card::Place::ChatPerson { chat: chat.clone(), key: p.key };
+    c.s.hit_area(disc, Target::Person(of), p.called().to_string());
     let name = Type { face: Face::UiSemibold, size: z.px(13.5), colour: ui.text };
     let nx = r.x + side + z.px(10.0);
     let end = c.fitted(Rect::new(nx, top, r.w * 0.6, z.px(34.0)), name, p.called());

@@ -5,13 +5,16 @@
 //! (`model::chat`), opened through the bridge, and the facts the panel
 //! shows. [`heard`] takes what the chats say; [`reading`] says what the
 //! person read and notifies of what they can't see; [`acting`] is what the
-//! person does in a panel; [`button`] is the chat button on its panes.
+//! person does in a panel; [`button`] is the chat button on its panes;
+//! [`own`] the chats the app watches by itself.
 
 mod acting;
 mod button;
 mod heard;
+mod own;
 mod reading;
 mod shown;
+pub(super) use shown::face_of;
 #[cfg(test)]
 mod tests;
 
@@ -65,9 +68,11 @@ impl Workspace {
     }
 
     /// Show `key`'s panel in this window as `shows`, the composer taking
-    /// the keyboard, opening its chat if the app hadn't.
+    /// the keyboard, opening its chat if the app hadn't: a person opened
+    /// it, so it is always watched.
     pub(super) fn show_chat(&mut self, key: &ChatKey, shows: Shows) {
         self.close_shells_in_window();
+        self.chats.by_person.insert(key.clone());
         self.open_chat(key);
         self.win_mut().chat.show(key, shows);
         self.win_mut().chat.typing = true;
@@ -115,7 +120,8 @@ impl Workspace {
     /// Machine `machine` was reached (kept for its panes' chat buttons):
     /// the chats this home holds there are asked for, to be opened, and
     /// its chats whose watch ended open again while their session is
-    /// still listed.
+    /// still listed: every one a person opened, and the app's own within
+    /// their bound.
     pub(super) fn chat_reached(&mut self, machine: &MachineId) {
         self.chats.relaying.insert(machine.clone());
         if self.chats.held_asked.insert(machine.clone()) {
@@ -127,10 +133,12 @@ impl Workspace {
             .iter()
             .filter(|(k, c)| &k.machine == machine && matches!(c.watch, Watch::Over(_)) && listed.contains(&k.session))
             .map(|(k, _)| k.clone())
+            .filter(|k| self.chats.by_person.contains(k))
             .collect();
         for key in over {
             self.open_chat(&key);
         }
+        self.own_chats_reached(machine);
     }
 
     /// `key`'s session's name as last listed (its id's short form if it
@@ -148,7 +156,13 @@ impl Workspace {
     /// Whether this home is an owner of `key`'s session's machine, as the
     /// session's listing says (its role there).
     pub fn chat_owner(&self, key: &ChatKey) -> bool {
+        self.chat_role(key) == Some(Role::Owner)
+    }
+
+    /// This home's role in `key`'s session, as its listing says (none for
+    /// one not listed, or kept only by the launch cache).
+    pub fn chat_role(&self, key: &ChatKey) -> Option<Role> {
         let listed = self.sessions_of(&key.machine).iter().find(|s| s.id == key.session);
-        listed.is_some_and(|s| s.listed_role() == Some(Role::Owner))
+        listed.and_then(|s| s.listed_role())
     }
 }

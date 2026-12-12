@@ -1,24 +1,24 @@
 //! The chat button on a pane's bar (the chat closed): on every pane
-//! of a session whose chat this home is in, waits for or is offered, as
-//! the chat's status says, or whose machine this home is an owner of, as
-//! the session's listing says, once the app has reached that machine.
+//! of a session whose chat told where this home stands, or that its
+//! listing gives this app a role in (an owner's every session there, a
+//! member's before the chat opens too), once the app has reached that
+//! machine.
 //! Every pane of the session shows the same unread count; the button is
 //! pressed while the session's panel is open in the window.
 
+use super::super::super::chat::ChatKey;
 use super::super::super::chat::panel::{Button, Shows};
-use super::super::super::chat::{Chat, ChatKey};
 use super::super::super::layout::PaneId;
 use super::super::super::pane::Pane;
 use super::super::Workspace;
-use yori_client::session_chat::Standing;
 
 impl Workspace {
     /// `pane`'s chat button, if its bar shows one.
     pub fn chat_button(&self, pane: &Pane) -> Option<Button> {
         let key = chat_key_of(pane)?;
-        let in_chat = self.chats.get(&key).is_some_and(this_home_has_a_chat);
-        let may_open = self.chat_owner(&key) && self.chats.relaying.contains(&key.machine);
-        if !in_chat && !may_open {
+        let told = self.chats.get(&key).is_some_and(|c| c.standing().is_some());
+        let has_role = self.chat_role(&key).is_some() && self.chats.relaying.contains(&key.machine);
+        if !told && !has_role {
             return None;
         }
         let unread = self.chat_unread(&key.machine, &key.session);
@@ -50,22 +50,4 @@ impl Workspace {
 /// The chat of `pane`'s session, if it is a session's pane.
 fn chat_key_of(pane: &Pane) -> Option<ChatKey> {
     Some(ChatKey { machine: pane.machine.clone(), session: pane.session.clone()? })
-}
-
-/// Where the chat's status says this home stands (D27: never guessed
-/// before it is told): in the chat, waiting for it or offered it, which
-/// every standing but a session with no chat yet is.
-fn this_home_has_a_chat(chat: &Chat) -> bool {
-    match chat.standing() {
-        None | Some(Standing::Unopened) => false,
-        Some(
-            Standing::Inside
-            | Standing::Waiting
-            | Standing::Behind
-            | Standing::Joining
-            | Standing::Offered { .. }
-            | Standing::NeedsUpdate
-            | Standing::MachineWaits { .. },
-        ) => true,
-    }
 }

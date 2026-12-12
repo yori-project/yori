@@ -12,6 +12,7 @@ mod icons;
 mod machine_row;
 mod note;
 mod rail;
+mod row_people;
 mod session_row;
 mod terminal_row;
 
@@ -154,7 +155,7 @@ fn draw_row(
                 if let Some(m) = w.machines.get(machine)
                     && let Some(sess) = m.sessions.iter().find(|x| &x.id == session)
                 {
-                    session_row(s, w, look, fonts, m, sess, row, pin.is_some());
+                    session_row(s, w, look, fonts, m, sess, row, *pin);
                 }
             }
             Row::Terminal { machine, session, terminal, pin } => {
@@ -162,7 +163,7 @@ fn draw_row(
                     && let Some(sess) = m.sessions.iter().find(|x| &x.id == session)
                     && let Some(t) = sess.terminals.iter().find(|t| &t.id == terminal)
                 {
-                    terminal_row(s, w, look, fonts, m, sess, t, row, pin.is_some());
+                    terminal_row(s, w, look, fonts, m, sess, t, row, *pin);
                 }
             }
             Row::AgentGroup(group) => {

@@ -24,7 +24,11 @@ fn the_keys_move_show_and_open_clean_up_and_a_main_checkout_is_never_offered() {
     let effects = w.take_effects();
     let read = GitJob::Changes { folder: "/h/draft".into(), compare: tree_at("/h/draft") };
     assert!(effects.contains(&Effect::Git { pane: Some(pane), machine: local.clone(), job: read }), "{effects:?}");
-    assert!(effects.contains(&Effect::ListFolder { machine: local.clone(), path: "/h/draft".into() }));
+    assert!(effects.contains(&Effect::ListFolder {
+        machine: local.clone(),
+        path: "/h/draft".into(),
+        asker: crate::model::files::Asker::Worktrees(pane)
+    }));
     assert_eq!(w.worktrees.views[&pane].detail.as_ref().map(|d| d.path()), Some(Path::new("/h/draft")));
     // Delete opens Clean up, which asks for the list again and removes
     // nothing: while it checks, Enter does nothing at all.

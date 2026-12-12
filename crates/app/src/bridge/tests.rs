@@ -92,8 +92,22 @@ fn the_bridge_follows_this_machines_build_and_files_through_a_restart_and_never_
         yori_client::FilesNotRead { left_alone: Vec::new(), set_aside: vec![aside] }
     };
     let played = play(vec![
-        Connection { build: released("aaaaaaa"), files: Some(files_of_first()), forwards: Vec::new() },
-        Connection { build: released("bbbbbbb"), files: None, forwards: Vec::new() },
+        Connection {
+            build: released("aaaaaaa"),
+            files: Some(files_of_first()),
+            forwards: Vec::new(),
+            lacks: &[],
+            sessions: Vec::new(),
+            then: Vec::new(),
+        },
+        Connection {
+            build: released("bbbbbbb"),
+            files: None,
+            forwards: Vec::new(),
+            lacks: &[],
+            sessions: Vec::new(),
+            then: Vec::new(),
+        },
     ]);
     let mut options = yori_client::Options::new(&played.home);
     // Never a real daemon started in its place.

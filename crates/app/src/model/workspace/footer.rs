@@ -32,6 +32,17 @@ impl Workspace {
         self.win_mut().message = Some(why);
     }
 
+    /// Say `why` in the footer of window `window` (where something asked
+    /// from it was answered), in front or not.
+    pub fn say_in(&mut self, window: super::super::layout::WindowId, why: String) {
+        self.version += 1;
+        let about = self.refusal_about(&why);
+        self.change_view(window, |v| {
+            v.message_about = about;
+            v.message = Some(why);
+        });
+    }
+
     /// Say `full` in the footer, or `short` where it doesn't fit: what it names
     /// (a pane) is in both.
     pub fn say_short(&mut self, full: String, short: String) {

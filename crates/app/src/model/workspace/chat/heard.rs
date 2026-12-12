@@ -32,17 +32,15 @@ impl Workspace {
         }
     }
 
-    /// The chats this home holds on `machine`, opened; or why they
-    /// couldn't be read.
+    /// The chats this home holds on `machine` (none, and why said, when
+    /// they couldn't be read): kept, and watched first among the app's own.
     fn chats_held(&mut self, machine: &MachineId, sessions: Result<Vec<SessionId>, String>) {
-        match sessions {
-            Ok(sessions) => {
-                for session in sessions {
-                    self.open_chat(&ChatKey { machine: machine.clone(), session });
-                }
-            }
-            Err(why) => self.say(format!("couldn't read which chats this home holds there: {why}")),
-        }
+        let held = sessions.unwrap_or_else(|why| {
+            self.say(format!("couldn't read which chats this home holds there: {why}"));
+            Vec::new()
+        });
+        self.chats.held.insert(machine.clone(), held);
+        self.chat_listed(machine);
     }
 
     /// What the person asked was answered: done, or why not in words.

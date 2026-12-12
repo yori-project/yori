@@ -1,6 +1,7 @@
 //! A session's chat in the app: opening its panel, what
-//! it shows, its unread count and its notifications, as `state`'s `chat`
-//! and `notifications` say them (docs/client.md, "Chat in the app").
+//! it shows, its unread count and its notifications, its chat button and
+//! where this home stands, as `state`'s `chat`, `panes` and
+//! `notifications` say them (docs/client.md, "Chat in the app").
 
 use crate::person::at_app::TheirApp as _;
 use crate::person::at_app::expectations::AppExpecting as _;
@@ -32,6 +33,17 @@ pub trait AppChatSteps {
 
     /// No notification of a chat shows.
     fn sees_no_chat_notification(&self) -> Expect<'_>;
+
+    /// A pane of `t`'s session in the tab shown has the chat button.
+    fn sees_the_chat_button(&self, t: &Terminal) -> Expect<'_>;
+
+    /// The app watches `t`'s session's chat, and its status says this
+    /// home stands `standing` there (`unopened`, `waiting`, `inside`, ...).
+    fn sees_the_chat_standing(&self, t: &Terminal, standing: &str) -> Expect<'_>;
+
+    /// The chat panel shown is `t`'s session's, its banner says `banner`
+    /// and its empty composer `hint`.
+    fn sees_the_chat_banner(&self, t: &Terminal, banner: &str, hint: &str) -> Expect<'_>;
 }
 
 impl AppChatSteps for Person {
@@ -78,6 +90,35 @@ impl AppChatSteps for Person {
         self.drawn_expect("sees no chat notification".into(), "notifications", move |s| {
             let showing = s["notifications"]["showing"].as_array()?;
             (!showing.iter().any(|n| n["kind"] == "chat")).then_some(())
+        })
+    }
+
+    fn sees_the_chat_button(&self, t: &Terminal) -> Expect<'_> {
+        let session = t.session().to_string();
+        self.drawn_expect(format!("sees the chat button on {session}'s pane"), "chat", move |s| {
+            let panes = s["panes"].as_array()?;
+            let of_session = |id: &Value| panes.iter().any(|p| p["id"] == *id && p["session_name"] == session.as_str());
+            s["chat"]["buttons"].as_array()?.iter().any(|b| of_session(&b["pane"])).then_some(())
+        })
+    }
+
+    fn sees_the_chat_standing(&self, t: &Terminal, standing: &str) -> Expect<'_> {
+        let (session, standing) = (t.session().to_string(), standing.to_string());
+        self.drawn_expect(format!("sees {session}'s chat stand {standing}"), "chat", move |s| {
+            let chats = s["chat"]["chats"].as_array()?;
+            chats
+                .iter()
+                .any(|c| c["session_name"] == session.as_str() && c["standing"] == standing.as_str())
+                .then_some(())
+        })
+    }
+
+    fn sees_the_chat_banner(&self, t: &Terminal, banner: &str, hint: &str) -> Expect<'_> {
+        let (session, banner, hint) = (t.session().to_string(), banner.to_string(), hint.to_string());
+        self.drawn_expect(format!("sees {banner:?} over {session}'s composer"), "chat", move |s| {
+            let shown = &s["chat"]["shown"];
+            let says = shown["banner"] == banner.as_str() && shown["hint"] == hint.as_str();
+            (shown["session_name"] == session.as_str() && says).then_some(())
         })
     }
 }

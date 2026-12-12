@@ -18,6 +18,7 @@ impl Workspace {
     pub(super) fn open_connect(&mut self) {
         self.win_mut().new_tab_menu = None;
         self.win_mut().switcher = None;
+        self.win_mut().person_card = None;
         // Over the window it was asked from, whatever runs
         // under it being the app's.
         self.connect_window = Some(self.layout.current());

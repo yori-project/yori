@@ -1,11 +1,9 @@
 //! Every command the app has, with the one id that Jump anywhere,
 //! `keys.toml` and the automation socket's `do` all use.
 
-mod family;
 mod git;
 mod names;
 
-pub use family::Family;
 pub use git::Git;
 
 /// One command. Its id never changes once shipped: `keys.toml` files name it.
@@ -218,9 +216,11 @@ pub enum Command {
     Pin,
     /// Unpin a pin.
     Unpin,
-    /// A pin's click: a new terminal tab in its folder, in the
+    /// A pin's quick action: a new terminal tab in its folder, in the
     /// session named after it there, else a new session started there.
     OpenPin,
+    /// A pin's click: its folder's files shown under it, or hidden.
+    PinFiles,
     /// Drag a pin onto another (its folder, then the other's): they make a
     /// group, or it joins the other's group.
     GroupPin,
@@ -279,6 +279,30 @@ pub enum Command {
     ForwardStop,
 }
 
+/// Which part of the app runs a command: each has its own `Workspace`
+/// method, and [`Command::group`] says each command's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommandGroup {
+    /// The app's windows and the views it opens.
+    Window,
+    /// Which tab and session is shown, the new-tab menu and the sidebar.
+    Tab,
+    /// The focused pane, and what it shows.
+    Pane,
+    /// What is typed into the focused terminal, and its scrolling.
+    Typing,
+    /// The machines.
+    Machine,
+    /// Connecting a machine.
+    Connect,
+    /// The folder trees.
+    Folder,
+    /// The pins.
+    Pin,
+    /// The file viewer.
+    Viewer,
+}
+
 impl Command {
     /// Whether holding its key down runs it again with each repeat. A
     /// paste doesn't: a held ⌘V would queue the clipboard again and again;
@@ -325,6 +349,7 @@ impl Command {
                 | Command::Pin
                 | Command::Unpin
                 | Command::OpenPin
+                | Command::PinFiles
                 | Command::GroupPin
                 | Command::UngroupPin
                 | Command::RenameGroup

@@ -5,6 +5,7 @@
 //! home holds, the composer's keys and the cards' requests.
 
 mod button;
+mod own;
 
 use super::super::super::chat::panel::{Hit, PanelPlace, Shows};
 use super::super::super::chat::{ChatEffect, ChatKey, ChatNotice};

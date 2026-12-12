@@ -39,7 +39,8 @@ impl Workspace {
         if path.is_empty() {
             return Err("that is a folder: expand it in the sidebar".into());
         }
-        let existing = self.viewers.iter().find(|(_, v)| &v.machine == machine && v.path == path).map(|(p, _)| *p);
+        let existing =
+            self.viewers.iter().find(|(_, v)| self.same_file(&v.machine, &v.path, (machine, path))).map(|(p, _)| *p);
         if let Some(pane) = existing {
             self.show_viewer(pane);
             self.read_viewer(pane);
@@ -68,6 +69,20 @@ impl Workspace {
         self.read_viewer(pane);
         self.layout_changed = true;
         Ok(())
+    }
+
+    /// Whether `path` on `machine` and `other` (a machine and a path) are
+    /// one file: on the same machine, the same path once each is written
+    /// as the tree keys it (from home where it is under home), so a file
+    /// opened from any tree, or before home was known, is one viewer.
+    pub fn same_file(&self, machine: &MachineId, path: &str, other: (&MachineId, &str)) -> bool {
+        if machine != other.0 {
+            return false;
+        }
+        match self.files.trees.get(machine) {
+            Some(tree) => tree.key(path) == tree.key(other.1),
+            None => path == other.1,
+        }
     }
 
     /// Show viewer `pane`'s tab, marking it shown now.

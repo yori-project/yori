@@ -21,6 +21,7 @@ mod place;
 mod reach;
 mod session_view;
 mod told;
+mod unreachable;
 
 pub use files_not_read::FilesShown;
 pub use kept_unseen::KeptUnseen;
@@ -30,6 +31,7 @@ pub use place::Place;
 pub use reach::{Reach, round_trip, seen, seen_short};
 pub use session_view::{SessionView, Source};
 pub use told::Told;
+pub use unreachable::Unreachable;
 
 /// The most other machines the app keeps a client of at once (the owner's
 /// limit): the starred one, every one with

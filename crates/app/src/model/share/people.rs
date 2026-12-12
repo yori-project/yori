@@ -59,15 +59,24 @@ pub struct Person {
 /// What a person does in `session` now, from its listing: "here · driving
 /// api/1", "here · watching", "not here".
 pub fn doing(session: Option<&crate::model::machines::SessionView>, key: &Fingerprint, machine: &MachineId) -> String {
+    doing_of(session, |m| presence::key_of(m, machine).as_ref() == Some(key))
+}
+
+/// What the person whose connections `theirs` picks does in `session` now,
+/// as [`doing`] says it: a key's, or every connection of the machine's
+/// owners as one person.
+pub fn doing_of(
+    session: Option<&crate::model::machines::SessionView>,
+    theirs: impl Fn(&yori_client::Member) -> bool,
+) -> String {
     let Some(session) = session else { return "not here".into() };
-    let mine = |m: &yori_client::Member| presence::key_of(m, machine).as_ref() == Some(key);
     let mut driving = Vec::new();
     let mut here = false;
     for t in &session.terminals {
-        if t.driver.as_ref().is_some_and(mine) {
+        if t.driver.as_ref().is_some_and(&theirs) {
             driving.push(format!("{}/{}", session.name, t.name));
         }
-        here |= t.watchers.iter().any(mine) || t.driver.as_ref().is_some_and(mine);
+        here |= t.watchers.iter().any(&theirs) || t.driver.as_ref().is_some_and(&theirs);
     }
     match (here, driving.is_empty()) {
         (_, false) => format!("here · driving {}", driving.join(", ")),
@@ -78,16 +87,18 @@ pub fn doing(session: Option<&crate::model::machines::SessionView>, key: &Finger
 
 /// People with access to `share`'s session, in order: you; the
 /// machine's other devices (owners); each member with a role in it; then
-/// its unused invites. `you` is this home's key, `session` its listing.
+/// its unused invites. `access` is who has access as last read, `local`
+/// this home's machine (its key), `session` its listing.
 pub fn people(
     share: &Share,
-    you: Option<Fingerprint>,
-    this_machine: bool,
+    access: Option<&Access>,
+    local: &MachineId,
     session: Option<&crate::model::machines::SessionView>,
     now: SystemTime,
 ) -> Vec<Person> {
-    let mut rows = vec![you_row(share, you, this_machine)];
-    if let Some(access) = &share.access {
+    let you = Fingerprint::parse(local.as_str());
+    let mut rows = vec![you_row(share, you, &share.machine == local)];
+    if let Some(access) = access {
         rows.extend(owner_rows(share, access, you, session));
         rows.extend(member_rows(share, access, session));
         rows.extend(invite_rows(share, access, now));

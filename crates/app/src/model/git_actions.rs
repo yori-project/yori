@@ -8,9 +8,10 @@
 //! queue like any other change, and what git said comes back through
 //! [`on_done`].
 
-use super::changes::{List, View};
+use super::changes::{List, Queued, View};
 use super::git_commands::GitCommand;
-use super::git_menu::{self, Entry, GitMenu};
+use super::git_menu::navigation::GitMenu;
+use super::git_menu::{self, Entry};
 use super::git_picker::Picker;
 use yori_client::git::action::Action;
 use yori_client::git::branch::{ALREADY_UP_TO_DATE, BranchChange};
@@ -219,14 +220,14 @@ pub struct Sync {
 /// repository with a branch checked out.
 pub fn sync(view: &View) -> Option<Sync> {
     let read = view.read.as_ref()?;
-    read.status.branch.as_ref()?;
-    if let Some(Write::Action(Action::Remote(running))) = &view.writing {
+    read.status().branch.as_ref()?;
+    if let Some(Queued::Write(Write::Action(Action::Remote(running)))) = &view.writing {
         let reason = Some("git is still running".into());
         return Some(Sync { label: running_label(running).into(), steps: Vec::new(), reason });
     }
     let steps = sync_steps(read);
-    let label = match read.status.upstream {
-        Some(_) => format!("↓{} ↑{}", read.status.behind, read.status.ahead),
+    let label = match read.status().upstream {
+        Some(_) => format!("↓{} ↑{}", read.status().behind, read.status().ahead),
         None => "Publish branch".into(),
     };
     let reason = git_menu::refusal(view, steps[0].entry());
@@ -246,7 +247,7 @@ fn running_label(running: &Remote) -> &'static str {
 /// Pull when behind, then push when ahead; with neither, fetch, so the
 /// counts are fresh; with no upstream, publish.
 fn sync_steps(read: &Changes) -> Vec<SyncStep> {
-    let st = &read.status;
+    let st = &read.status();
     if st.upstream.is_none() {
         return vec![SyncStep::Publish];
     }
@@ -289,7 +290,7 @@ pub fn on_done(view: &mut View, action: &Action, result: &Result<String, String>
         Ok(said) => {
             match action {
                 Action::Remote(Remote::Pull) if push_follows => {
-                    view.writes.push_front(Write::Action(Action::Remote(Remote::Push)));
+                    view.writes.push_front(Write::Action(Action::Remote(Remote::Push)).into());
                 }
                 Action::LastCommit(LastCommit::Undo) => view.message = said.clone(),
                 Action::LastCommit(LastCommit::Amend(_)) => {

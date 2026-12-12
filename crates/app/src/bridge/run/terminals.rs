@@ -8,7 +8,7 @@ use crate::bridge::notice::Notice;
 use crate::bridge::{CALLS, PaneCall, call};
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
-use crate::model::workspace::Effect;
+use crate::model::workspace::{Effect, EndOutcome, Onlooker};
 use bytes::Bytes;
 use tokio::sync::{mpsc, watch};
 use yori_client::{SessionId, StartTerminal, TerminalId};
@@ -18,7 +18,9 @@ impl Carrier {
     pub(super) fn terminal_effect(&mut self, effect: Effect) {
         match effect {
             Effect::Start { machine, pane, what } => self.start(machine, pane, what),
-            Effect::End { machine, terminal } => self.end_terminal(machine, terminal),
+            Effect::EndChecked { ending, machine, terminal, others } => {
+                self.end_checked(ending, machine, terminal, others)
+            }
             Effect::ReadShell { machine, terminal, history } => {
                 self.tasks.push(tokio::spawn(crate::bridge::shells::read(
                     self.clients.of(&machine),
@@ -30,7 +32,6 @@ impl Carrier {
             }
             Effect::MovePrivate { machine, terminal, op } => self.move_private(machine, terminal, op),
             Effect::KeepTerminal { machine, terminal, keep } => self.keep_terminal(machine, terminal, keep),
-            Effect::EndAndRemove { machine, terminal } => self.end_and_remove(machine, terminal),
             Effect::Remove { machine, terminal } => {
                 // A lost terminal has already left the list; a refusal is expected there.
                 if let Some(c) = self.clients.of(&machine) {
@@ -113,15 +114,17 @@ impl Carrier {
         }));
     }
 
-    fn end_terminal(&mut self, machine: MachineId, terminal: TerminalId) {
+    /// End `terminal` for end `ending`, naming `others`, and say how it
+    /// was answered.
+    fn end_checked(&mut self, ending: u64, machine: MachineId, terminal: TerminalId, others: Vec<Onlooker>) {
         let notify = self.notify.clone();
         let c = self.clients.of(&machine);
         self.tasks.push(tokio::spawn(async move {
-            let result = match c {
-                Some(c) => c.end(&terminal).await.map_err(|e| e.to_string()),
-                None => Err("that machine isn't connected".to_string()),
+            let outcome = match c {
+                Some(c) => crate::bridge::ending::end_checked(&c, &terminal, &others).await,
+                None => EndOutcome::Failed("that machine isn't connected".to_string()),
             };
-            notify.send(Notice::Ended(result)).await;
+            notify.send(Notice::EndChecked { ending, outcome }).await;
         }));
     }
 
@@ -146,22 +149,6 @@ impl Carrier {
                 None => Err("that machine isn't connected".to_string()),
             };
             notify.send(Notice::Kept(keep, result)).await;
-        }));
-    }
-
-    fn end_and_remove(&mut self, machine: MachineId, terminal: TerminalId) {
-        // One after the other: a terminal still running can't be removed.
-        let notify = self.notify.clone();
-        let c = self.clients.of(&machine);
-        self.tasks.push(tokio::spawn(async move {
-            let result = match c {
-                Some(c) => match c.end(&terminal).await {
-                    Ok(()) => c.remove(&terminal).await.map_err(|e| e.to_string()),
-                    Err(e) => Err(e.to_string()),
-                },
-                None => Err("that machine isn't connected".to_string()),
-            };
-            notify.send(Notice::Ended(result)).await;
         }));
     }
 }
