@@ -6,7 +6,8 @@
 use super::Workspace;
 use crate::model::changes::{GitDone, GitJob};
 use crate::model::git_actions::Over;
-use crate::model::git_menu::{Entry, GitMenu, Hit, Pressed};
+use crate::model::git_menu::navigation::{GitMenu, Pressed};
+use crate::model::git_menu::{Entry, Hit};
 use crate::model::git_picker::Picker;
 use crate::model::layout::PaneId;
 

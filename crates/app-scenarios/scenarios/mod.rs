@@ -6,15 +6,19 @@ use yori_scenario::Scenario;
 
 mod agents;
 mod app;
+mod chat_from_the_join;
 mod chat_kept;
 mod chat_writers;
 mod conversation;
 mod diff_syntax;
+mod discard;
 mod find;
 mod git_actions;
 mod links;
+mod stage_all;
 mod tools;
 mod update_pill;
+mod webs_changes;
 mod worktree_sizes_app;
 mod worktrees_app;
 
@@ -33,6 +37,7 @@ fn native_app_and_collaboration() -> Vec<&'static Scenario> {
         &app::SHARED_WITH_YOU,
         &app::FILES_ON_ANOTHER_MACHINE,
         &app::PINS_A_GROUP_AND_QUICK_ACTIONS_ON_TWO_MACHINES,
+        &app::A_PINS_CLICK_SHOWS_ITS_FILES,
         &app::THE_PANE_BAR_ON_ANOTHER_MACHINE,
         &app::BRANCH_AND_CHANGES_ON_ANOTHER_MACHINE,
         &app::AGENTS_ACROSS_MACHINES_IN_THE_SIDEBAR,
@@ -61,7 +66,8 @@ fn native_app_and_collaboration() -> Vec<&'static Scenario> {
 }
 
 /// The app's stories of the milestones after M6: git, links, agents, updates,
-/// worktrees, find, conversations, tools and a session's chat.
+/// worktrees, find, conversations, tools, a session's chat and closing a
+/// pane others watch.
 fn later() -> Vec<&'static Scenario> {
     vec![
         &git_actions::PUBLISH_PUSH_PULL_FETCH_AND_SYNC_FROM_THE_CHANGES_VIEW,
@@ -84,5 +90,12 @@ fn later() -> Vec<&'static Scenario> {
         &tools::RUNNING_TOOLS_SHOW_THEIR_PACKAGED_MARKS_IN_PANE_BAR_TABS_AND_SIDEBAR,
         &chat_kept::WHAT_IS_SAID_WHILE_A_CHAT_IS_CLOSED_WAITS_AND_AN_ENDED_SESSIONS_CHAT_GOES_30_DAYS_ON,
         &chat_writers::YORI_CHAT_READS_AND_SENDS_AND_FROM_A_TERMINAL_ONLY_ITS_OWN_USERS,
+        &app::A_PERSON_CARD_FROM_AN_AVATAR,
+        &chat_from_the_join::A_MEMBERS_CHAT_BUTTON_FROM_THE_JOIN_AND_THE_OWNERS_APP_OPENS_THE_CHAT_BY_ITSELF,
+        &stage_all::STAGE_ALL_STAGES_EXACTLY_THE_FILES_LISTED,
+        &discard::DISCARD_ASKS_FIRST_AND_THROWS_AWAY_ONLY_WHAT_WAS_READ,
+        &app::CLOSING_A_WATCHED_PANE_ASKS_AND_ENDS_IT_FOR_EVERYONE,
+        &app::A_WATCHER_THE_APP_HADNT_HEARD_OF_IS_NAMED_BY_THE_REFUSAL,
+        &app::AN_EDITORS_OWN_TERMINAL_AND_YOUR_OTHER_DEVICE_ARE_ASKED_ABOUT,
     ]
 }

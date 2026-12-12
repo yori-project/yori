@@ -68,7 +68,7 @@ fn single_helper_click_opens_readonly_log_directly() {
 #[test]
 fn multiple_helpers_open_list_and_pick_switches_to_log() {
     let (mut w, pane) = workspace_with_helpers(vec![
-        make_terminal("h1", "build", Some("parent"), TerminalState::Exited { code: Some(0) }),
+        make_terminal("h1", "build", Some("parent"), TerminalState::Exited { code: Some(0), ended_by: None }),
         make_terminal("h2", "server", Some("parent"), TerminalState::Running),
     ]);
     let btn = w.shells_button(w.panes.get(&pane).unwrap()).expect("button shown");
@@ -156,6 +156,9 @@ fn a_helper_has_a_sidebar_row_only_while_a_pane_shows_it() {
     assert!(has_sidebar_row(&w, "h1"));
 
     w.run(Command::ClosePane, &[]).unwrap();
+    for (ending, ..) in crate::model::workspace::end_question::tests::ends(&w.take_effects()) {
+        w.on_end_checked(ending, crate::model::workspace::EndOutcome::Ended);
+    }
     assert!(!has_sidebar_row(&w, "h1"), "its pane closed");
 }
 

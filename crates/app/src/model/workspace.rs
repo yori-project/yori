@@ -10,6 +10,7 @@ mod agents_view;
 mod bar;
 mod bell;
 mod changes;
+mod channels;
 mod chat;
 mod command;
 mod connect;
@@ -18,12 +19,16 @@ mod drive;
 mod dropdown;
 mod echo;
 mod effect;
+mod end_question;
+mod ended_footer;
+mod ending;
 mod files;
 mod footer;
 mod geometry;
 mod git_actions;
 mod git_menu;
 mod guesses;
+mod held_listings;
 mod history;
 mod input;
 mod jump_anywhere;
@@ -34,6 +39,7 @@ mod notify;
 mod pane_events;
 mod pane_menu;
 mod paste;
+mod person_card;
 mod private;
 mod prompt;
 mod reach;
@@ -76,6 +82,9 @@ pub use bell::{AgentSounds, Sounds};
 pub use dropdown::{Choices, DROPDOWN_ROWS, Dropdown, DropdownRow, SoundChoices, SoundRow};
 pub use echo::{Echo, Echoing, PREVIEW, Say, spoken_text};
 pub use effect::Effect;
+pub use end_question::onlooker::{Onlooker, Who, onlooker_of};
+pub use end_question::{Scope, Watched};
+pub use ending::EndOutcome;
 pub use files::{Read, tree_path};
 pub use geometry::Geometry;
 pub use history::history_colour;
@@ -95,7 +104,7 @@ pub use sidebar_fit::ShownSidebar;
 pub use ssh::{EditorState, SshCard};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
-pub use tabs::{Group, MAX_ATTACHED, MAX_ATTACHED_PER_MACHINE, MAX_TABS, TabSlot};
+pub use tabs::{Group, MAX_ATTACHED, MAX_TABS, TabSlot};
 pub use update_pill::{BESIDE_TOOLTIP, Pill, Pressed};
 pub use windows::{CASCADE, WindowState};
 use yori_client::{Ratio, SessionId, Size, TerminalId, TerminalState};
@@ -129,6 +138,9 @@ pub struct Workspace {
     pub machines: Machines,
     /// How this machine's daemon is reached.
     pub daemon: Daemon,
+    /// This machine's client's connection to its daemon, as last told:
+    /// none told yet, lost, or serving.
+    pub local_connection: Option<yori_client::Connection>,
     /// Since when each agent has been working, as its title says: from when
     /// this app first saw its spinner.
     pub working_since: HashMap<(MachineId, yori_client::TerminalId), std::time::Instant>,
@@ -151,6 +163,10 @@ pub struct Workspace {
     forgotten: BTreeMap<MachineId, super::machines::MachineView>,
     /// The strip's tabs and this app's edits to the structures.
     strip: tabs::Strip,
+    /// Machines whose listings a test holds aside.
+    held_listings: held_listings::HeldListings,
+    /// What machines have said of ended terminals, for watchers' footers.
+    ended_news: ended_footer::EndedNews,
     /// The home folder new sessions start in, and `~` stands for.
     pub home: Option<PathBuf>,
     /// What's wrong in the files the person edits (`settings.toml`,
@@ -225,8 +241,8 @@ pub struct Workspace {
     last_viewer: Option<PaneId>,
     /// How many times a viewer has been shown (its `shown_at`).
     shown_count: u64,
-    /// The sessions focused lately, most recent first (a pin's click goes
-    /// to the most recently used session named after it).
+    /// The sessions focused lately, most recent first (a pin's new
+    /// terminal tab goes to the most recently used session named after it).
     recent_places: Vec<Place>,
     /// Text to put on the clipboard ("Copy path"), for the window.
     pub copy_out: Option<String>,
@@ -322,8 +338,14 @@ pub struct Workspace {
     pub invitations: BTreeMap<u64, super::share::Invitation>,
     /// Joins waiting to be asked about, after the one asked now.
     pub pending_questions: Vec<super::share::Question>,
-    /// The last ask's number (an invite asked of a machine).
+    /// The last ask's number (an invite asked of a machine, a person
+    /// card's change).
     next_ask: u64,
+    /// Who has access to each machine a Share dialog or a person card
+    /// wants: `share/access.rs`.
+    access_reads: BTreeMap<MachineId, super::share::AccessRead>,
+    /// The last read of who has access's number.
+    next_read: u64,
     /// The Agents view's tab, while it's open, and its choices.
     pub agents_view: AgentsView,
     /// Every session's chat the app opened, while it runs: `chat.rs`.
@@ -358,4 +380,4 @@ impl Workspace {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

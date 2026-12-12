@@ -157,7 +157,16 @@ impl Workspace {
         {
             return;
         }
-        let listed: BTreeSet<&TerminalId> = s.terminals.iter().map(|t| &t.id).collect();
+        // A terminal that has ended is given no pane: its end and its
+        // removal come apart, and its close may have emptied the structure.
+        // One this app ended counts as ended before the list says so.
+        let listed: BTreeSet<&TerminalId> = s
+            .terminals
+            .iter()
+            .filter(|t| !matches!(t.state, TerminalState::Exited { .. } | TerminalState::Lost))
+            .filter(|t| !self.strip.endings.ended_here(&place.machine, &t.id))
+            .map(|t| &t.id)
+            .collect();
         let Some(own) = self.strip.own.get(place) else { return };
         let mut tabs = own.tabs.clone();
         let gone: Vec<SPaneId> = tabs
@@ -176,8 +185,9 @@ impl Workspace {
         self.strip.next_op += 1;
         let id = self.strip.next_op;
         let at = self.strip.pending.iter().position(|p| &p.place == place).unwrap_or(self.strip.pending.len());
-        self.strip
-            .pending
-            .insert(at, Pending { id, place: place.clone(), op: Op::Begin(tabs), sent: false, failed: false });
+        self.strip.pending.insert(
+            at,
+            Pending { id, place: place.clone(), op: Op::Begin(tabs), sent: false, failed: false, held_by: None },
+        );
     }
 }

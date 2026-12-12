@@ -8,6 +8,7 @@ mod dialogs;
 mod notification;
 mod pane_bar;
 mod panes;
+mod person_card;
 mod sidebar_rows;
 mod strip;
 mod styled_rows;
@@ -24,6 +25,7 @@ use dialogs::{jump, new_tab_menu, share, ssh_card};
 use notification::note;
 use pane_bar::bar_json;
 use panes::panes_json;
+use person_card::person_card_json;
 use serde_json::{Value, json};
 use sidebar_rows::sidebar_json;
 pub use sidebar_rows::{session_state, terminal_state};
@@ -53,7 +55,7 @@ pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
         "panes": panes_json(w, ui),
         "focus": w.layout.focused().map(|p| p.to_string()),
         "zoomed": w.zoomed_pane().map(|p| p.to_string()),
-        "prompt": w.win().prompt.as_ref().map(|p| json!({"text": p.text, "confirm": p.confirm, "cancel": "Cancel", "pane": p.pane.map(|p| p.to_string())})),
+        "prompt": w.win().prompt.as_ref().map(prompt_json),
         "message": w.win().message,
         "footer": w.footer(),
         "new_build": w.new_build,
@@ -71,6 +73,7 @@ pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
         "share": share(w, ui),
         "new_tab_menu": new_tab_menu(w),
         "pane_menu": w.pane_menu_json(),
+        "person_card": person_card_json(w),
         // The settings tab's open drop-down list.
         "dropdown": w.dropdown_json(),
         "ssh_card": ssh_card(w),
@@ -142,3 +145,21 @@ fn now_ms() -> u64 {
 
 #[cfg(test)]
 mod tests;
+
+/// The open question: its words, buttons and pane, what kind it is
+/// (`end-watched` for one about ending a terminal someone else may be on)
+/// and why its confirm is dimmed, if it is.
+fn prompt_json(p: &crate::model::workspace::Prompt) -> Value {
+    let kind = match p.action {
+        crate::model::workspace::Asked::EndWatched(_) => "end-watched",
+        _ => "other",
+    };
+    json!({
+        "text": p.text,
+        "confirm": p.confirm,
+        "cancel": "Cancel",
+        "pane": p.pane.map(|p| p.to_string()),
+        "kind": kind,
+        "dimmed": p.dimmed,
+    })
+}

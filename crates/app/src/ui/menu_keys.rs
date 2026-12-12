@@ -67,23 +67,6 @@ impl App {
             return;
         };
         let result = match target.clone() {
-            JumpTarget::Tab(id) if self.workspace.layout.tab(id).is_some() => {
-                self.workspace.show_tab(id);
-                Ok(())
-            }
-            JumpTarget::Tab(_) => Err("that tab has closed".to_string()),
-            JumpTarget::Session { machine, session } => self.workspace.run(Command::OpenSession, &[session, machine]),
-            JumpTarget::Terminal { machine, session, terminal } => {
-                self.workspace.open_terminal(&machine, &session, &terminal)
-            }
-            JumpTarget::Machine(id) => {
-                self.workspace.reveal_machine(&crate::model::machines::MachineId::new(id));
-                Ok(())
-            }
-            JumpTarget::Command(command) => self.run_command(command, &[]),
-            JumpTarget::SshAddress(id) => self.workspace.run(Command::SetSsh, &[id]),
-            JumpTarget::HandOver(who) => self.workspace.run(Command::HandOver, &[who]),
-            JumpTarget::ToWindow(w) => self.workspace.run(Command::TabToWindow, &[w]),
             JumpTarget::Theme(id) => match self.switch_theme(&id) {
                 // Open until the write is done: then it closes, or says why not.
                 Ok(write) => {
@@ -94,6 +77,7 @@ impl App {
                 }
                 Err(why) => Err(why),
             },
+            other => self.go_to(other),
         };
         match result {
             Ok(()) => self.workspace.used(target),
@@ -105,6 +89,29 @@ impl App {
             }
         }
         self.redraw();
+    }
+
+    /// Go to what a Jump anywhere item names, a theme aside (its pick
+    /// waits for the settings to be written).
+    fn go_to(&mut self, target: JumpTarget) -> Result<(), String> {
+        use crate::model::machines::MachineId;
+        match target {
+            JumpTarget::Tab(id) => self.workspace.show_tab_if_open(id),
+            JumpTarget::Session { machine, session } => self.workspace.run(Command::OpenSession, &[session, machine]),
+            JumpTarget::Terminal { machine, session, terminal } => {
+                self.workspace.open_terminal(&machine, &session, &terminal)
+            }
+            JumpTarget::Machine(id) => {
+                self.workspace.reveal_machine(&MachineId::new(id));
+                Ok(())
+            }
+            JumpTarget::Command(command) => self.run_command(command, &[]),
+            JumpTarget::Pin { machine, pin } => self.workspace.pick_pin(&MachineId::new(machine), pin),
+            JumpTarget::SshAddress(id) => self.workspace.run(Command::SetSsh, &[id]),
+            JumpTarget::HandOver(who) => self.workspace.run(Command::HandOver, &[who]),
+            JumpTarget::ToWindow(w) => self.workspace.run(Command::TabToWindow, &[w]),
+            JumpTarget::Theme(_) => unreachable!("a theme's pick is `jump_pick`'s own"),
+        }
     }
 
     /// A key while the pane menu is open: it never reaches a program. The
@@ -131,6 +138,29 @@ impl App {
             Some("down") => self.workspace.pane_menu_step(1),
             Some("enter") => self.pane_menu_pick(None),
             _ => {}
+        }
+    }
+
+    /// A key while a person card or "+N"'s list is open: it never reaches
+    /// a program. Escape backs out of a Remove being asked, else closes
+    /// it; an app key closes it and runs.
+    pub(super) fn person_card_key(&mut self, press: &KeyPress) {
+        if press.action == KeyAction::Release {
+            self.app_keys.remove(&press.code);
+            return;
+        }
+        self.app_keys.insert(press.code);
+        self.redraw();
+        if let Some(chord) = press.chord(self.platform)
+            && let Some(command) = self.workspace.keymap.app_command(&chord)
+        {
+            self.workspace.close_person_card();
+            let args = self.workspace.keymap.args(&chord);
+            let _ = self.run_command(command, &args);
+            return;
+        }
+        if press.chord_key() == Some("escape") {
+            self.workspace.person_card_escape();
         }
     }
 

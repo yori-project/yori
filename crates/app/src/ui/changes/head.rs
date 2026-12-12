@@ -77,7 +77,7 @@ fn branch_button(c: &mut Canvas, id: PaneId, view: &View, b: Rect) {
     let hovered = c.look.hover.as_ref() == Some(&target);
     c.s.rect(b, if hovered { ui.selected } else { over(ui.text.with_alpha(0.1), ui.pane) }, b.h / 2.0);
     branch_icon(c.s, b.x + 10.0 + 6.5, b.y + 16.0, 13.0, ui.text);
-    let name = match view.read.as_ref().map(|r| &r.status) {
+    let name = match view.read.as_ref().map(|r| r.status()) {
         Some(st) => match (&st.branch, &st.head) {
             (Some(b), _) => b.clone(),
             (None, Some(h)) => format!("detached at {}", crate::model::git_menu::short_id(h)),

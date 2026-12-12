@@ -57,7 +57,7 @@ impl Workspace {
         p.apply(event);
         // Lost, but kept (the list said so first): it comes back.
         let machine = p.machine.clone();
-        let kept = p.terminal.clone().and_then(|t| self.listed(&machine, &t).map(|x| x.state))
+        let kept = p.terminal.clone().and_then(|t| self.listed(&machine, &t).map(|x| x.state.clone()))
             == Some(TerminalState::LostKept);
         let Some(p) = self.panes.get_mut(&pane) else { return };
         if p.status == Status::Lost && kept {
@@ -114,13 +114,6 @@ impl Workspace {
         let notes = self.panes.get_mut(&pane).map(|p| std::mem::take(&mut p.notes)).unwrap_or_default();
         for (title, body) in notes {
             self.on_program_note(pane, title, body, std::time::Instant::now());
-        }
-    }
-
-    /// Ending a terminal finished, or why it didn't.
-    pub fn on_ended(&mut self, result: Result<(), String>) {
-        if let Err(why) = result {
-            self.say(format!("couldn't end the terminal: {why}"));
         }
     }
 

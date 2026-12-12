@@ -117,6 +117,7 @@ impl App {
             | Target::Pane(_)
             | Target::PaneBar(_)
             | Target::Share(_)
+            | Target::PersonCard(_)
             | Target::SwitcherItem(_)
             | Target::SwitcherCard
             | Target::SwitcherOutside
@@ -180,8 +181,7 @@ impl App {
             | Target::Zoom(_)
             | Target::Find(..)
             | Target::ToTab(_)
-            | Target::Avatar(..)
-            | Target::AvatarMore(_)) => self.press_pane_bar(t),
+            | Target::Person(_)) => self.press_pane_bar(t),
             t @ (Target::DriveLink(_) | Target::HandOver(_) | Target::NotNow(_) | Target::Invite(_)) => {
                 self.press_drive_button(t)
             }

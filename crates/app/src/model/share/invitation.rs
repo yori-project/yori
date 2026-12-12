@@ -1,5 +1,6 @@
 //! An invitation the Share dialog made, as the app keeps it while it waits.
 
+use crate::model::layout::WindowId;
 use crate::model::machines::MachineId;
 use yori_client::{Invite, JoinId, SessionId};
 
@@ -7,6 +8,9 @@ use yori_client::{Invite, JoinId, SessionId};
 /// is kept in memory only, never written anywhere.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Invitation {
+    /// The window whose dialog made it: told when taking it away is
+    /// refused.
+    pub window: WindowId,
     /// The machine it is on.
     pub machine: MachineId,
     /// Its session.

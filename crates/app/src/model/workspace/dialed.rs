@@ -92,14 +92,18 @@ impl Workspace {
         }
         // A question about it has nothing left to do.
         let about_it = match self.win().prompt.as_ref().map(|p| &p.action) {
-            Some(Asked::End { machine, .. } | Asked::Forget { machine, .. }) => *machine == id,
+            Some(Asked::Forget { machine, .. }) => *machine == id,
+            Some(Asked::EndWatched(w)) => w.machine == id,
             _ => false,
         };
         if about_it {
             self.win_mut().prompt = None;
         }
-        // Its edits not answered yet are never answered now.
+        // Its edits not answered yet are never answered now, nor its ends.
         self.strip.pending.retain(|p| p.place.machine != id);
+        self.strip.endings.forget_machine(&id);
+        self.ended_news.forget_machine(&id);
+        self.held_listings.forget_machine(&id);
         if view.listed && self.has_tabs_on(&id) {
             view.reach = Reach::NotChecked;
             view.live_rtt = None;

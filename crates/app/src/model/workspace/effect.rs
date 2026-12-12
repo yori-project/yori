@@ -105,12 +105,18 @@ pub enum Effect {
         /// They look at it now.
         looking: bool,
     },
-    /// End a terminal's program (asked first).
-    End {
+    /// End a terminal's program only if nobody but this person and
+    /// `others` is on it (asked first when someone is), checked by its
+    /// daemon; the answer comes to [`Workspace::on_end_checked`].
+    EndChecked {
+        /// Which end, for its answer.
+        ending: u64,
         /// Its machine.
         machine: MachineId,
         /// The terminal.
         terminal: TerminalId,
+        /// Who the person was asked about: they may be on it.
+        others: Vec<super::end_question::onlooker::Onlooker>,
     },
     /// Keep a terminal, or no longer keep it; the answer
     /// comes to [`Workspace::on_kept`].
@@ -135,14 +141,6 @@ pub enum Effect {
     },
     /// Remove an exited terminal from the list.
     Remove {
-        /// Its machine.
-        machine: MachineId,
-        /// The terminal.
-        terminal: TerminalId,
-    },
-    /// End a terminal's program, then remove it from the list, without
-    /// asking: closing the last pane anyone has on it.
-    EndAndRemove {
         /// Its machine.
         machine: MachineId,
         /// The terminal.
@@ -248,6 +246,8 @@ pub enum Effect {
         machine: MachineId,
         /// The folder: from its home ("" for home itself), or absolute.
         path: String,
+        /// Who asked, and takes the answer.
+        asker: crate::model::files::Asker,
     },
     /// Read a viewer's file: its answer comes to
     /// [`Workspace::on_read`], its text made ready off the window's thread.

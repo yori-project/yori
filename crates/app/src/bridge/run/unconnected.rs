@@ -5,6 +5,7 @@
 use super::Carrier;
 use crate::bridge::connect;
 use crate::bridge::notice::Notice;
+use crate::model::files::Refusal;
 use crate::model::workspace::Effect;
 
 impl Carrier {
@@ -63,9 +64,14 @@ impl Carrier {
 fn refusal(effect: Effect, why: String) -> Option<Notice> {
     match effect {
         Effect::Arrange { op, .. } => Some(Notice::Arranged { op, result: Err(why) }),
+        Effect::EndChecked { ending, .. } => {
+            Some(Notice::EndChecked { ending, outcome: crate::model::workspace::EndOutcome::Failed(why) })
+        }
         Effect::MovePrivate { op, .. } => Some(Notice::MovedPrivate { op, result: Err(why) }),
         Effect::EditPins { op, .. } => Some(Notice::PinsEdited { op, result: Err(why) }),
-        Effect::ListFolder { machine, path } => Some(Notice::Listed { machine, path, result: Err(why) }),
+        Effect::ListFolder { machine, path, asker } => {
+            Some(Notice::Listed { machine, path, asker, result: Err(Refusal::Other(why)) })
+        }
         Effect::ReadFile { pane, .. } => Some(Notice::Read { pane, result: Err(why) }),
         Effect::SetSsh { machine, ssh } => Some(Notice::SshSet { machine, ssh, result: Err(why) }),
         Effect::SetRelay { machine, on } => Some(Notice::RelaySet { machine, on, result: Err(why) }),

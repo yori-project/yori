@@ -1,0 +1,110 @@
+//! The commands of the app's windows, tabs and the views they show.
+
+use super::super::super::commands::Command;
+use super::super::super::jump::Jump;
+use super::super::super::layout::{TabId, WindowId};
+use super::super::super::run::Run;
+use super::super::Workspace;
+
+impl Workspace {
+    /// The app's windows and the views it opens: Jump anywhere, Settings,
+    /// the Agents view, new tabs and sessions, and moving tabs between
+    /// windows.
+    pub(super) fn window_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+        match command {
+            Command::Jump => {
+                if self.win_mut().jump.take().is_none() {
+                    self.win_mut().person_card = None;
+                    self.win_mut().jump = Some(Jump::new(self.jump_items(), &self.recent));
+                }
+                Ok(())
+            }
+            Command::Settings => {
+                self.open_settings();
+                Ok(())
+            }
+            Command::AgentsView => {
+                self.open_agents_view();
+                Ok(())
+            }
+            // The window runs it: it writes `settings.toml`.
+            Command::SwitchTheme => Err("switching theme needs the window".into()),
+            Command::FavouriteAgent => Err("choosing the favourite agent needs the window".into()),
+            Command::NewTab => self.new_tab_in_session(Run::Shell),
+            Command::NewSession => self.new_session(Run::Shell),
+            // The app's windows.
+            Command::NewWindow => self.new_window().map(drop),
+            Command::CloseWindow => {
+                let window = match args.first() {
+                    Some(w) => Some(WindowId::parse(w).ok_or("there's no such window")?),
+                    None => None,
+                };
+                self.close_window(window)
+            }
+            Command::NextWindow => self.step_window(1).map(drop),
+            Command::PreviousWindow => self.step_window(-1).map(drop),
+            Command::FocusWindow => match args.first().and_then(|w| WindowId::parse(w)) {
+                Some(w) => self.focus_window(w),
+                None => Err("go to which window? `window.focus` needs one (`w2`)".into()),
+            },
+            Command::TabToNewWindow => {
+                let tab = match args.first() {
+                    Some(t) => Some(TabId::parse(t).ok_or("there's no such tab")?),
+                    None => None,
+                };
+                self.tab_to_new_window(tab).map(drop)
+            }
+            Command::TabToWindow => {
+                let window = args.first().and_then(|w| WindowId::parse(w)).ok_or("move it to which window? (`w2`)")?;
+                let tab = match args.get(1) {
+                    Some(t) => TabId::parse(t).ok_or("there's no such tab")?,
+                    None => self.layout.active().map(|t| t.id).ok_or("there's no tab to move")?,
+                };
+                self.move_tab_to(tab, window)
+            }
+            other => unreachable!("`{}` is another group's", other.id()),
+        }
+    }
+
+    /// Which tab and session is shown, the new-tab menu and the sidebar.
+    pub(super) fn tab_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+        match command {
+            Command::NewTabMenu => self.toggle_new_tab_menu(),
+            Command::StartAgent => match args {
+                [id] => self.start_agent(id),
+                _ => Err("say which agent: agent.start <its catalog id>".into()),
+            },
+            Command::SelectTab(n) => {
+                if self.layout.show_index(usize::from(n.saturating_sub(1))) {
+                    self.relayout();
+                    self.layout_changed = true;
+                    Ok(())
+                } else {
+                    Err(format!("there's no tab {n}"))
+                }
+            }
+            Command::NextTab | Command::PreviousTab => {
+                self.layout.step_tab(if command == Command::NextTab { 1 } else { -1 });
+                self.relayout();
+                self.layout_changed = true;
+                Ok(())
+            }
+            Command::NextSession | Command::PreviousSession => {
+                self.step_group(if command == Command::NextSession { 1 } else { -1 })
+            }
+            Command::ToggleSidebar => {
+                self.toggle_sidebar();
+                Ok(())
+            }
+            Command::OpenSession => match args {
+                [id] => self.open_session(id, None),
+                [id, machine, ..] => {
+                    let machine = self.machines.find(machine)?.id.clone();
+                    self.open_session(id, Some(&machine))
+                }
+                [] => Err("which session? `session.open` needs its id (and its machine, if not this one)".into()),
+            },
+            other => unreachable!("`{}` is another group's", other.id()),
+        }
+    }
+}

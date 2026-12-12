@@ -133,14 +133,18 @@ pub enum Notice {
         /// Done, or refused and why.
         result: Result<(), String>,
     },
+    /// This machine's client's connection to its daemon, now or changed.
+    LocalConnection(yori_client::Connection),
     /// A folder's listing, or why not.
     Listed {
         /// The machine.
         machine: MachineId,
         /// The folder, as asked.
         path: String,
+        /// Who asked, and takes it.
+        asker: crate::model::files::Asker,
         /// Its entries, or why not.
-        result: Result<yori_client::files::Listing, String>,
+        result: Result<yori_client::files::Listing, crate::model::files::Refusal>,
     },
     /// A viewer's file, read and made ready (its text decoded and
     /// highlighted here, off the window's thread), or why not.
@@ -179,8 +183,28 @@ pub enum Notice {
         /// What.
         event: Event,
     },
-    /// Ending a terminal finished, or why it didn't.
-    Ended(Result<(), String>),
+    /// Whether a machine's daemon says who ends terminals (and checks an
+    /// end): told before its first list, and again when that changes.
+    ChecksEnds {
+        /// The machine.
+        machine: MachineId,
+        /// Whether it does.
+        checks: bool,
+    },
+    /// A terminal taken off a machine's list, told before the list without it.
+    Removed {
+        /// The machine.
+        machine: MachineId,
+        /// Which, and who removed it and had ended it.
+        removal: yori_client::Removal,
+    },
+    /// End `ending` was answered.
+    EndChecked {
+        /// Which end.
+        ending: u64,
+        /// How.
+        outcome: crate::model::workspace::EndOutcome,
+    },
     /// Keeping a terminal (`true`) or no longer keeping it finished, or
     /// why it didn't.
     Kept(bool, Result<(), String>),
@@ -260,59 +284,108 @@ pub enum Notice {
     },
 }
 
-impl Notice {
-    /// Which notice this is, in a few words: what `perf.frame_causes`
-    /// says asked for a frame (client.md, Idle).
-    pub fn kind(&self) -> &'static str {
-        match self {
-            Notice::Connected { .. } => "notice: connected",
-            Notice::Unavailable(_) => "notice: the daemon unavailable",
-            Notice::Sessions(_) => "notice: this machine's sessions",
-            Notice::Machines(_) => "notice: the machines",
-            Notice::Reach { .. } => "notice: a machine's reach",
-            Notice::MachineConnected { .. } => "notice: a machine connected",
-            Notice::Build { .. } => "notice: a machine's build",
-            Notice::FilesNotRead { .. } => "notice: the files a machine's daemon didn't read",
-            Notice::Updated { .. } => "notice: a machine updated",
-            Notice::LatestRelease(_) => "notice: the latest release",
-            Notice::ThisRelay(_) => "notice: this machine's relay",
-            Notice::RelaySet { .. } => "notice: a machine's relay turned",
-            Notice::DirectPaths(_) => "notice: whether this machine goes direct",
-            Notice::MachineSessions { .. } => "notice: a machine's sessions",
-            Notice::Pins { .. } => "notice: a machine's pins",
-            Notice::NotForgotten { .. } => "notice: a machine not forgotten",
-            Notice::Named { .. } => "notice: a machine named",
-            Notice::Arranged { .. } => "notice: an arrangement's answer",
-            Notice::MovedPrivate { .. } => "notice: a move to a private session's answer",
-            Notice::Listed { .. } => "notice: a folder listed",
-            Notice::Read { .. } => "notice: a file read",
-            Notice::PinsEdited { .. } => "notice: the pins edited",
-            Notice::Started { .. } => "notice: a terminal started",
-            Notice::AttachFailed { .. } => "notice: an attach failed",
-            Notice::Ended(_) => "notice: a terminal ended",
-            Notice::Kept(..) => "notice: a machine kept",
-            Notice::Connect(_) => "notice: the add-a-machine card",
-            Notice::Share(_) => "notice: sharing",
-            Notice::History(_) => "notice: history",
-            Notice::Chat(_) => "notice: chat",
-            Notice::Worktrees(_) => "notice: worktrees",
-            Notice::Git { .. } => "notice: a git job's answer",
-            Notice::Queue { .. } => "notice: a pane's queue",
-            Notice::NotOpened(_) => "notice: something not opened",
-            Notice::SshSet { .. } => "notice: a machine's ssh address",
-            Notice::Looked { .. } => "notice: a look at a machine's programs",
-            Notice::GitChecked { .. } => "notice: whether a machine has git",
-            Notice::GitRead { .. } => "notice: a git read's answer",
-            Notice::ShellRead { .. } => "notice: a shell log read",
-            Notice::Pane { event, .. } => match event {
-                yori_client::Event::Redraw(_) => "pane: its screen sent again",
-                yori_client::Event::History(_) => "pane: history",
-                yori_client::Event::Output(_) => "pane: output",
-                yori_client::Event::Size { .. } => "pane: its size",
-                yori_client::Event::Driver(_) | yori_client::Event::Lead(_) => "pane: who drives",
-                yori_client::Event::Watchers(_) | yori_client::Event::Looking(_) => "pane: who watches",
-                _ => "pane: another event",
-            },
+/// Which part of the window takes a notice in: [`Notice::group`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoticeGroup {
+    /// The window itself: a pane's event, drawn in its own window, and the
+    /// notices whose redraw it decides.
+    Window,
+    /// This machine's daemon, and what it says of the app's release, the
+    /// relays and its paths.
+    Daemon,
+    /// The machines this home dials, as their daemons tell.
+    Machine,
+    /// Pins, folders and a viewer's file.
+    Files,
+    /// An answer to what the app asked of a terminal or the layout.
+    Answer,
+    /// A feature's own: a card, a panel, a tab.
+    Feature,
+}
+
+/// [`Notice::kind`] and [`Notice::group`] from a row per notice
+/// (`Variant { .. } => "kind", Group;`, or `(_)` / `(..)` for a tuple
+/// one), so each notice's words and its taker are said once; a pane's
+/// event, whose words are its event's, is the one not in a row. Both are
+/// matches with no catch-all: a notice added without a row doesn't
+/// compile.
+macro_rules! notices {
+    ($($variant:ident $fields:tt => $kind:literal, $group:ident;)*) => {
+        impl Notice {
+            /// Which notice this is, in a few words: what `perf.frame_causes`
+            /// says asked for a frame (client.md, Idle).
+            pub fn kind(&self) -> &'static str {
+                match self {
+                    $(Notice::$variant $fields => $kind,)*
+                    Notice::Pane { event, .. } => pane_event_kind(event),
+                }
+            }
+
+            /// Which part of the window takes it in.
+            pub fn group(&self) -> NoticeGroup {
+                match self {
+                    $(Notice::$variant $fields => NoticeGroup::$group,)*
+                    Notice::Pane { .. } => NoticeGroup::Window,
+                }
+            }
         }
+    };
+}
+
+notices! {
+    Connected { .. } => "notice: connected", Daemon;
+    Unavailable(_) => "notice: the daemon unavailable", Daemon;
+    Sessions(_) => "notice: this machine's sessions", Window;
+    Machines(_) => "notice: the machines", Machine;
+    Reach { .. } => "notice: a machine's reach", Window;
+    MachineConnected { .. } => "notice: a machine connected", Machine;
+    Build { .. } => "notice: a machine's build", Machine;
+    FilesNotRead { .. } => "notice: the files a machine's daemon didn't read", Machine;
+    Updated { .. } => "notice: a machine updated", Machine;
+    LatestRelease(_) => "notice: the latest release", Daemon;
+    ThisRelay(_) => "notice: this machine's relay", Daemon;
+    RelaySet { .. } => "notice: a machine's relay turned", Daemon;
+    DirectPaths(_) => "notice: whether this machine goes direct", Daemon;
+    MachineSessions { .. } => "notice: a machine's sessions", Machine;
+    Pins { .. } => "notice: a machine's pins", Files;
+    NotForgotten { .. } => "notice: a machine not forgotten", Machine;
+    Named { .. } => "notice: a machine named", Machine;
+    Arranged { .. } => "notice: an arrangement's answer", Answer;
+    MovedPrivate { .. } => "notice: a move to a private session's answer", Answer;
+    Listed { .. } => "notice: a folder listed", Files;
+    LocalConnection(_) => "notice: this machine's connection", Daemon;
+    Read { .. } => "notice: a file read", Files;
+    PinsEdited { .. } => "notice: the pins edited", Files;
+    Started { .. } => "notice: a terminal started", Answer;
+    AttachFailed { .. } => "notice: an attach failed", Answer;
+    EndChecked { .. } => "notice: an end was answered", Answer;
+    ChecksEnds { .. } => "notice: whether a machine checks ends", Machine;
+    Removed { .. } => "notice: a terminal was removed", Machine;
+    Kept(..) => "notice: a machine kept", Answer;
+    Connect(_) => "notice: the add-a-machine card", Feature;
+    Share(_) => "notice: sharing", Feature;
+    History(_) => "notice: history", Feature;
+    Chat(_) => "notice: chat", Feature;
+    Worktrees(_) => "notice: worktrees", Feature;
+    Git { .. } => "notice: a git job's answer", Feature;
+    Queue { .. } => "notice: a pane's queue", Feature;
+    NotOpened(_) => "notice: something not opened", Answer;
+    SshSet { .. } => "notice: a machine's ssh address", Feature;
+    Looked { .. } => "notice: a look at a machine's programs", Window;
+    GitChecked { .. } => "notice: whether a machine has git", Feature;
+    GitRead { .. } => "notice: a git read's answer", Window;
+    ShellRead { .. } => "notice: a shell log read", Window;
+}
+
+/// Which pane event this is, in a few words, as [`Notice::kind`] says.
+fn pane_event_kind(event: &yori_client::Event) -> &'static str {
+    match event {
+        yori_client::Event::Redraw(_) => "pane: its screen sent again",
+        yori_client::Event::History(_) => "pane: history",
+        yori_client::Event::Output(_) => "pane: output",
+        yori_client::Event::Size { .. } => "pane: its size",
+        yori_client::Event::Driver(_) | yori_client::Event::Lead(_) => "pane: who drives",
+        yori_client::Event::Watchers(_) | yori_client::Event::Looking(_) => "pane: who watches",
+        _ => "pane: another event",
     }
 }

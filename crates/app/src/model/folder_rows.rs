@@ -3,10 +3,11 @@
 //! says in place of them or after them ("reading…", why it couldn't be
 //! listed, "empty", "N more" past the cap, that a listing was cut). The
 //! sidebar's folders and a worktrees tab's file tree are the same tree
-//! ([`Tree`]) walked the same way; the tab adds what its changes name
-//! that no listing has (a deleted file, a folder gone with its files).
+//! ([`Tree`]) walked the same way, as is each open pin's tree from the
+//! pin's folder; the tab adds what its changes name that no listing has
+//! (a deleted file, a folder gone with its files).
 
-use super::files::{Listed, MAX_ROWS, Tree};
+use super::files::{Listed, MAX_ROWS, Top, Tree};
 use super::sidebar::thousands;
 use yori_client::files::EntryKind;
 
@@ -15,7 +16,8 @@ use yori_client::files::EntryKind;
 pub enum Walked {
     /// A folder or a file.
     Entry {
-        /// Its path from the tree's top.
+        /// Its path as the tree draws it: its top's path joined with the
+        /// names down to it.
         path: String,
         /// Its name.
         name: String,
@@ -63,27 +65,30 @@ pub trait Shows {
 /// and whether its folder's listing has it.
 type Child = (String, bool, bool);
 
-/// The rows of `tree` from its top, shown as `shows` says, each given to
-/// `push`.
-pub fn walk<S: Shows, P: FnMut(Walked)>(tree: &Tree, shows: &S, push: &mut P) {
-    Walk { tree, shows, push }.folder_rows("", 0);
+/// The rows of `tree`'s tree from `top`, starting at `folder` as that
+/// tree draws it ("" for home, a pin's folder for a pin), shown as `shows`
+/// says, each given to `push`.
+pub fn walk<S: Shows, P: FnMut(Walked)>(tree: &Tree, top: Top, folder: &str, shows: &S, push: &mut P) {
+    Walk { tree, top, shows, push }.folder_rows(folder, 0);
 }
 
-/// One walk of a tree: what is walked, how, and where its rows go.
+/// One walk of a tree: what is walked, from which top, how, and where its
+/// rows go.
 struct Walk<'a, S, P> {
     tree: &'a Tree,
+    top: Top,
     shows: &'a S,
     push: &'a mut P,
 }
 
 impl<S: Shows, P: FnMut(Walked)> Walk<'_, S, P> {
-    /// The rows of `folder` (a path from the top), a folder that is
+    /// The rows of `folder` (as the tree draws it), a folder that is
     /// there, `depth` levels deep, its open sub-folders' rows under each.
     fn folder_rows(&mut self, folder: &str, depth: usize) {
         let note = |text: String| Walked::Note { folder: folder.to_string(), text, depth };
-        let listing = match self.tree.listings.get(folder) {
+        let listing = match self.tree.listing(folder) {
             None | Some(Listed::Reading) => return (self.push)(note("reading…".into())),
-            Some(Listed::Failed(why)) => return (self.push)(note(why.clone())),
+            Some(Listed::Failed(refusal)) => return (self.push)(note(refusal.words().to_string())),
             Some(Listed::Done(listing)) => listing,
         };
         let listed = listing.entries.iter().filter(|e| self.shows.lists(&e.name));
@@ -93,7 +98,7 @@ impl<S: Shows, P: FnMut(Walked)> Walk<'_, S, P> {
             let words = if listing.entries.is_empty() { "empty" } else { "only hidden files" };
             (self.push)(note(words.into()));
         }
-        let all = self.tree.all_rows.contains(folder);
+        let all = self.tree.all_rows.contains(&self.tree.key(folder));
         for (n, child) in children.iter().enumerate() {
             if n == MAX_ROWS && !all {
                 (self.push)(Walked::More { folder: folder.to_string(), hidden: children.len() - n, depth });
@@ -111,8 +116,8 @@ impl<S: Shows, P: FnMut(Walked)> Walk<'_, S, P> {
     /// held, is always drawn open: nothing lists it.
     fn child_rows(&mut self, folder: &str, depth: usize, child: &Child) {
         let (name, is_folder, there) = child;
-        let path = if folder.is_empty() { name.clone() } else { format!("{folder}/{name}") };
-        let expanded = *is_folder && (!there || self.tree.is_expanded(&path));
+        let path = join(folder, name);
+        let expanded = *is_folder && (!there || self.tree.is_expanded(self.top, &path));
         (self.push)(Walked::Entry { path: path.clone(), name: name.clone(), folder: *is_folder, expanded, depth });
         if expanded && *there {
             return self.folder_rows(&path, depth + 1);
@@ -121,6 +126,16 @@ impl<S: Shows, P: FnMut(Walked)> Walk<'_, S, P> {
         for (name, is_folder) in gone {
             self.child_rows(&path, depth + 1, &(name, is_folder, false));
         }
+    }
+}
+
+/// `name` in `folder`, as a tree draws it: a name alone in home (""),
+/// else the folder's path and the name.
+fn join(folder: &str, name: &str) -> String {
+    match folder {
+        "" => name.to_string(),
+        f if f.ends_with('/') => format!("{f}{name}"),
+        f => format!("{f}/{name}"),
     }
 }
 

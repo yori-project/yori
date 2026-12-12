@@ -52,7 +52,9 @@ below them should they ever reach lower, at most 88 px down:
      Any folder can be pinned.
    - **Pins and groups** [5, 6]: pinned folders, and groups made by
      dragging a pin onto another pin (drag out to ungroup; double-click to
-     rename a group). Clicking a pin opens a new terminal tab there.
+     rename a group). Clicking a pin shows its folder's files under it, a
+     tree as the folders' is, and clicking it again hides them; the
+     chevron after its pushpin says which.
      Hovering a pin or group shows its quick actions [7]: new terminal tab
      here, the favourite agent here, else the most-used (with that
      agent's icon), and open in
@@ -664,9 +666,21 @@ them on every device without being opened. Closing a pane or a tab ends
 nothing. A Viewer closing a session's last tab only hides its group from
 this strip; a session with no structure that a Viewer opens shows its terminals side by side, read-only, in their strip only. At most 128 tabs are open on a device: the
 129th is refused, saying so, and tabs past it that other devices opened
-aren't drawn; at most 256 terminals are attached
-from one machine and 512 in all, a pane past that saying "close some
-panes first". The settings tab sits at the strip's end, after every
+aren't drawn. A connection has 256 channels, shared by attached
+terminals, file transfers, commands run there, chat watches, invites
+waited on and pairing: before a terminal starts or a listed one attaches
+the app counts what it holds open on that machine (its attached panes and
+the terminals it asked to start, its chat watches opening or open, the
+Share dialog's invites, and on this machine the nearby watch and a
+pairing under way), and at 256, or at 512 terminals in all, it says
+"close some panes first: at most 256 channels are open to one machine
+(its terminals, chats, invites and pairing), and 512 terminals in all"
+and sends nothing: a new session, tab or split is refused where it was
+asked, a listed terminal's pane says it. A terminal that started always
+attaches. A request that holds a channel only while it runs (a file read
+or saved, a command such as a git read) isn't counted: near 256, as many
+of those as are running at once can meet the machine's own refusal, each
+said where it was asked. The settings tab sits at the strip's end, after every
 group.
 
 **Each tab is its icon**, the selected one too: 12 px,
@@ -1258,7 +1272,8 @@ what its controls do, `bridge::share` asks the session's machine, and
   has access changed (the client
   crate's `access_changes`, from `AccessChanged`, heard for the open
   dialog's machine, `ShareEffect::Hear`, again each time its machine is
-  reached), by this home or
+  reached; read once per machine with any person card on it, "The person
+  card" below), by this home or
   another owner, of invites or of members connected or not, within a
   moment and with nothing else happening; one read at a time, the next
   after it. Nothing is polled, and neither the window's focus nor the
@@ -1273,7 +1288,11 @@ what its controls do, `bridge::share` asks the session's machine, and
   an unused invite away at once. A member lowered to Viewer while driving
   stops at once, and their pane says "laptop made you a viewer: you watch
   api/1" (the owner named only if their device is in the session, else
-  "an owner made you a viewer").
+  "an owner made you a viewer"). Each row's ask is numbered, and its
+  answer reaches the dialog of the window it was asked from, in front or
+  not, while that dialog waits on it: one closed meanwhile and opened
+  again, on this session or another, takes none. A person card offers the
+  same role choice and Remove for a member (Presence, "The person card").
 - **The footer line**: "Only one person drives at a time. Everyone else
   watches until control is handed over. Who drove, and when, is kept in
   the session's history.", the board's, "session's history" a link in the
@@ -1423,11 +1442,32 @@ its person hasn't read are the status's.
   sidebar (the lime pill at the right of its first terminal's row) goes
   to the session with its panel open; so does a chat notification's
   click. A tab with no session
-  (settings, a viewer, the Agents view) has none. A session's chat this
-  home never opened is opened only so; once the app starts, it opens
-  every chat the client crate says this home holds on each machine as
-  it is reached (`Client::chats_held`), panels closed, for their counts
-  and notifications.
+  (settings, a viewer, the Agents view) has none. A chat a person opens
+  so is always watched.
+- **What it watches by itself**, panels closed, for their counts,
+  notifications and standing: on each machine as it is reached, every
+  chat the client crate says this home holds there
+  (`Client::chats_held`), then every session the machine lists to this
+  app with the role Viewer or Editor, or with the role Owner and
+  `shared`, from the listing that first says so, with or without a pane.
+  An owner's client, watching a shared session that has no chat, opens
+  one (only an owner's device may), so a member's chat opens from their
+  join whoever confirmed it (the Share dialog, `yori invite`, another
+  owner's device), and a dropped or restarted chat opens again at once.
+  A member's client watching one with no chat stands "no chat yet" until
+  an owner's does. At most 64 on a machine (`MOST_OWN`), the held chats
+  first, then the listing's order, nothing before the held answer: only
+  watches opening or open count (one whose session left the rule too,
+  while it is watched), each chat once, and a chat a person opened never
+  does. Past 64 a session's chat is watched once a person
+  opens it, or once a slot frees (a watch ends) at the machine's next
+  listing or reach; the app's log says so once per machine
+  ("yori-app: studio has more chats than the app watches by itself (64):
+  the rest are watched once opened"). A watch of its own that ended is
+  opened again when its machine is reached again, within the 64, while
+  its session is listed, or when its session stops and starts meeting the
+  rule (a member invited again),
+  never by a listing that changes nothing.
 - **Its states**, per window and session, in memory only: closed (the
   default), open (360 px beside the panes, 10 px from them) or expanded
   (the panes keep 360 px; the chat's column at most 760 px, centred).
@@ -1441,11 +1481,11 @@ its person hasn't read are the status's.
   group, left of invite, "Chat ⌘⇧C" (its name and tooltip); the
   session's unread count on the lime pill, or a grey mark at none;
   pressed while the session's panel is open in the window. On every pane
-  of the session, each with the same count, where this home is in the
-  session's chat, waits for it or is offered it (the chat's last status:
-  any standing but unopened), or is an owner of the session's machine
-  (its listed role) once the app has reached that machine; else not
-  there. It never drops in a narrow pane, as close doesn't.
+  of the session, each with the same count, where the chat's last status
+  told where this home stands (any standing, "no chat yet" too), or where
+  the session's listing gives this app a role (an owner's every session,
+  a member's from their join) once the app has reached that machine;
+  else not there. It never drops in a narrow pane, as close doesn't.
 - **The chat view**: "Chat · api" and "3 people · end-to-end encrypted";
   the people strip ("you, kai, sam", "5 devices ›", which opens people
   and devices); the entries in the client crate's order
@@ -1480,9 +1520,8 @@ its person hasn't read are the status's.
   puts the card away until the device stops waiting); a stuck chat
   (`WhyWaits::is_stuck`) that has waited an hour, to an owner, "studio
   can't have this chat back now (its disk can't read the chat's files):
-  chat waits. It has waited 3 h. Dropping it starts a new chat the next
-  time an owner opens it; what each home kept stays." with "Drop this
-  chat". Each button asks once ("Accepting…", "Adding…",
+  chat waits. It has waited 3 h. Dropping it starts a new chat at once;
+  what each home kept stays." with "Drop this chat". Each button asks once ("Accepting…", "Adding…",
   "Dropping…") and a refusal is said on the first card.
 - **The banner** above the composer (`warning` at 10%): "studio isn't
   answering: new messages wait until it does." while the machine is
@@ -1524,7 +1563,12 @@ its person hasn't read are the status's.
 - **How it fails**: a machine not reached opens no chat ("that machine
   isn't connected: the chat opens once it is") and the chat opens when it
   is; a watch that ends without saying why, or whose machine is reached
-  again, opens again while the session is listed.
+  again, opens again while the session is listed (the app's own within
+  the 64). An older owner app opens no chat by itself: a member waits at
+  "no chat yet", button and banner, until an owner opens it by hand (the
+  chat button, ⌘⇧C, `yori chat`). An older member app shows no button
+  until ⌘⇧C. Nothing on the wire changed, so either is let in as before
+  once it watches.
 
 `state`'s `chat`: `chats[]` (every chat opened: `machine`, `session`,
 `session_name`, `unread`, `standing`, `watch`: `opening`, `open` or
@@ -1598,8 +1642,9 @@ draw them.
   people of the session would show the same letter. Its tooltip says the
   name, the role and the fingerprint's ends, `kai · editor · 4f2c…a91e`
   (`laptop (you) · owner · …` for you); the role shows only there and in
-  the Share dialog, never in how an avatar looks. Clicking one
-  focuses its pane, as the bar does; there is no menu.
+  the Share dialog and the person card, never in how an avatar looks.
+  Clicking one opens that person's card (below; on a pane bar it also
+  focuses its pane, as the bar does); "+N" opens a short list of the rest.
 - **Looking at**. This window's person looks at the terminal
   of the focused pane of the tab shown, while the window isn't minimised
   or hidden (whether it has the system's focus doesn't count); nowhere
@@ -1647,7 +1692,78 @@ draw them.
 `role`, `fingerprint`, `tooltip`, `drawn`), `panes[].bar.more`,
 `driver_colour` and `ring` (`{colour, alpha, driver}` or null);
 `sidebar.sessions[].members[]` the same with `more`;
-`sidebar.shared[].owner`.
+`sidebar.shared[].owner`. Each pane bar's drawn avatars have a `rect`,
+and its "+N" `more_rect`, where they are drawn.
+
+### The person card (built)
+
+A click on a person's avatar opens their card, over the window at the
+avatar: on a pane bar, a sidebar session or terminal row, the "Shared
+with you" owner, the driver's ask card, the chat's sender groups and its
+people view, and the session history tab's entries. The chat's people
+strip stays the button to the people view; the footer's own avatar and
+the Share dialog's rows open nothing new. "+N" (a pane bar's, a sidebar
+row's) opens a short list of the people past the three drawn, each name
+opening that person's card in the list's place.
+
+- **What it says**: the avatar (28 px, in the colour and initials the
+  avatar clicked has), the name ("you" for you; the machine's name for
+  its owners drawn as one person), one line, then `key 4f2c…a91e`. The
+  line: a member `editor · here · watching`; one of the owners' keys
+  drawn as itself (a paired device "laptop", or a connection on the
+  machine's own socket) `studio · owner · here · driving api/1`; the
+  owners drawn as one person `owner · here · watching`; an Owner's view
+  of someone with no role in the session now `no access to api now`; a
+  member's view of someone nothing gives a role (a past chat sender) `no
+  role in api now`. *Here* is the Share dialog's ("here · driving api/1",
+  "here · watching", "not here"); opened from a pane bar of someone
+  looking at that pane's terminal it adds "· looking at it".
+- **Where the role comes from** (the daemon's, never guessed): the
+  machine's own key and the owners drawn as one are owners; for an Owner
+  of the machine, once who has access is read, its trusted devices are
+  owners and a member's grant in the session is their role; otherwise the
+  session's listing, then the chat's roles.
+- **Buttons, for an Owner looking at a member** with a grant in the
+  session: the role choice "Can drive" / "Watch only" ("Changing…" while
+  it waits) and "Remove from api…", asked first with the daemon's preview
+  ("Remove kai from api? They are disconnected from it now: watching
+  api/1.", "Remove kai from api" and "Keep"), as the Share dialog's. A
+  removal done closes the card and the window's footer says "kai was
+  removed from api"; a refusal is said in the card. While the machine
+  can't be asked, the buttons are dimmed and say "studio isn't answering"
+  or "studio can't be reached now"; a Remove being asked waits too, and
+  removes nothing until it can be asked again. Each ask is numbered, and
+  its answer acts only on the card of the window that asked, still
+  waiting for it.
+- **One per window, kept current**: drawn below the avatar it was opened
+  from (moved in where the window has no room), wherever that is drawn
+  now, and closed once it isn't (its pane closed or its tab not shown,
+  the chat panel closed, the rail, the row, entry or group gone or
+  scrolled out of view, "+N" with nobody past three). It is that copy of
+  the avatar: the same person drawn on another row, history entry or
+  chat group doesn't keep it open. It follows the session's listing and, for an Owner, every
+  change of who has access its machine tells, within a second. Opening it
+  closes Jump anywhere, the menus, the SSH card, the switcher and a
+  drop-down; any of them, the Share dialog or Add a machine opening
+  closes it. A click outside it only closes it. While it is open nothing
+  reaches a program: Escape closes it (first backing out of a Remove
+  being asked), an app key closes it and runs, any other key, and an
+  input method's text, is dropped.
+  It lives in memory only.
+- **Who has access is read once per machine** for every Share dialog and
+  card that wants it (`Workspace::access_reads`): made and dropped by the
+  workspace's turn, heard as its machine says it changed (one hearing per
+  machine), one numbered read at a time (only the awaited one's answer is
+  taken), at most one a second, none while the machine can't be asked
+  and one once it can again.
+  Members never read it (the daemon refuses them).
+
+`state`'s `person_card`: null while nothing is open; `{"list": {"people":
+[{name, fingerprint, colour, initials, you}]}}`; or `{"card": {machine,
+machine_name, session, session_name, fingerprint, you, owners, name,
+initials, colour, line, key, controls, said}}`, where `controls` is null
+or `{role, changing, asking, removing, dimmed}` (`asking` the question's
+words while asked).
 
 ## Files and git [5, 13]
 
@@ -1719,11 +1835,36 @@ an owner of kai-box reads its files", and the daemon refuses anyway.
   own `HOME` may not be the daemon's), else as typed for that daemon to
   resolve; until the daemon has
   kept it, its click and quick actions say it's "still being pinned" and
-  start nothing. Clicking a pin
-  opens a new terminal tab there, in the session on that machine named
-  after its folder (the most recently used, if several), else in a new
-  session started there; a missing one says so. Its row has no count
-  (its sessions are under it) and is marked by a filled
+  start nothing. Clicking a pin (`pin.files <machine> <pin>`, "Show or
+  hide a pin's files") shows its folder's files under it, after the
+  sessions in it, and opens no tab: drawn as the folders' tree draws
+  home's, from the pin's folder (a pin outside home, or reached through
+  a link, alike), its folders expanded on their own (`folder.toggle
+  <machine> <path> <pin>`), its folder listed again at each opening.
+  Clicking it again hides them and forgets what it expanded. Its tooltip
+  says which ("Pin ci on build: show its files", "…: hide its files"), and
+  a chevron after the pushpin points right while closed and down while
+  open. Any number of pins may be open, with the folders shown or not;
+  a folder drawn in several places is listed once, and all of a
+  machine's places share its bounds (64 expansions, an open pin one of
+  them; 4 listings in flight and 64 waiting, a pin's "missing" check
+  the first to give way). Which pins are open is this app's, in memory:
+  each launch starts with every pin closed. A closed pin whose machine
+  can't be listed now (offline, not answering, this machine's daemon
+  away) says why and opens nothing; an open one keeps its rows while its
+  machine is away and is read again when it answers again (another
+  machine's reach coming back, this machine's client connecting again),
+  never on a timer. A pin unpinned while open, here or on another
+  device, closes. A pin whose daemon says its folder isn't there is
+  marked "missing", and its click opens it with the daemon's words in
+  its note row; a folder that lists again unmarks it. Only the daemon's
+  own reason marks a pin missing, never its words. The new terminal tab
+  in the pin's folder is its quick action (`pin.open`, "New terminal tab
+  in a pin"), in the session on that machine named after its folder (the
+  most recently used, if several), else in a new session started there;
+  a missing one says so. The machine's eye (hidden entries) is on its row
+  while its folders are shown or any of its pins is open. Its row has no
+  count (its sessions are under it) and is marked by a filled
   pushpin, which unpins it at a click, asking nothing. Drag a pin onto another to
   make a group "Group" (or join one), onto its machine's row to leave its
   group; drag a pin or a group between rows to move it there (a pin row's
@@ -1753,7 +1894,7 @@ an owner of kai-box reads its files", and the daemon refuses anyway.
   starts from the pins and the new-tab menu) among those installed there,
   the first in catalog order among equals, or the first installed before
   any start; it starts in a new tab in the pin's folder, in the session
-  the pin's click would use. The editor is the `editor` setting's
+  the pin's New terminal tab here would use. The editor is the `editor` setting's
   (`settings.toml`, a catalog editor's id; unset, the catalog's first
   editor), installed on this machine, where it always runs: apart from
   the app (its own process group), through the login shell. A pin of this
@@ -1805,7 +1946,8 @@ Built. `model::changes` says what a
 changes view shows and asks git for, `model::switcher` the branch
 switcher, `ui::changes` draws both; every read and change is a git exec
 on the repository's machine through the client crate (`Client::git_changes`,
-`git_write`, `git_branches`, `git_blob`, `git_sizes`), which its
+`git_write`, `git_write_list`, `git_discard`, `git_branches`, `git_blob`,
+`git_sizes`), which its
 daemon allows an Owner of the machine only, so a shared session's panes
 offer none of it.
 
@@ -1845,6 +1987,62 @@ the blobs from before it; a file with `git add` or `git reset`; a
 commit with `git commit -F -` (hooks run; 60 s), never `-a`,
 `--no-verify` or `--amend`, except Commit ▸ Amend, below.
 
+**Stage all and Unstage all.** An icon at the right of "NOT STAGED · 5"
+(two boxes, the front one ticked; "Stage all") stages every file that
+list shows as last read, each as its checkbox would, in one change: never
+a conflict, never a file that appeared since the read. One at the right of
+"STAGED · 3" (the front box dashed; "Unstage all") unstages every file
+listed there, each as its checkbox would (a rename's old name too), the work tree untouched, before the
+first commit too. Each is one exec with the paths on its input
+(`Client::git_write_list`), one entry in the queue and one read after;
+git runs it in batches, so a batch that fails leaves the others done, and
+the read after shows what is staged. Neither is drawn while its list is
+empty or outside Uncommitted. Each is dimmed, its tooltip saying why: the
+machine can't be reached (the machine's own words: "studio is offline");
+the read was cut ("Not every change is listed: stage them in a
+terminal"); Stage all, a repository of its own listed ("inner is a
+repository of its own: add it in a terminal", which its checkbox says
+too); the paths don't fit one exec's 1 MiB input ("Too many files to
+stage at once: stage them in a terminal"). Nothing is said when it works;
+a listed file gone since the read is passed over ("1 listed file was
+gone: read again"), and one whose name isn't UTF-8 is never sent ("1
+listed file's name isn't UTF-8: stage it in a terminal").
+
+**Discard** throws away a Not staged file's or hunk's changes, so the
+work tree matches the index and a file's staged part stays; Staged has
+none. A hovered Not staged row shows one icon at its end: **Discard
+changes** (an eraser) for a changed file (content, mode, binary, link, or
+a file turned link, whose two rows both offer it), **Delete file** (a
+bin) for a new one, **Restore file** (a page, an arrow rising from its
+foot) for a deleted one; a hovered hunk of a changed text file shows
+**Discard hunk** (the eraser) left of Stage hunk. Whether a file or hunk
+is offered is the client crate's answer from the read
+(`Changes::discard_file`, `discard_hunk`): never a conflict, a
+submodule, a repository of its own, a file marked to be added, a rename,
+a name that isn't UTF-8, a file the cut ended in or past, one over 64 MiB,
+or one the read couldn't check. Each asks first, every time, except
+Restore file, which throws nothing away: "Discard the changes to
+src/main.rs? This can't be undone." [Discard changes], "Delete notes.txt?
+It was never committed, so this can't be undone." [Delete file], "Discard
+this hunk of src/main.rs? This can't be undone." [Discard hunk], each with
+Cancel; a path in a question is quoted as git quotes it, its control and
+format characters written out (`\u{202e}`). Confirming sends what was
+clicked on, checked by the crate against the read: a file changed since
+is refused, changing nothing ("src/main.rs changed since it was read:
+read again"), as is a hunk of a file whose line endings or filter don't
+give its bytes back ("… discard the whole file"); a write that fails
+after the file was set aside keeps its copy and names it ("… couldn't be
+written; your version was kept as …"); and a hunk is refused while a change runs or its read isn't
+in ("git is still making the last change: discard the next hunk once it
+shows"). There is no undo and no Discard all. While a question is open no
+row or hunk shows its icon, and only the row under the pointer shows
+one. The icons and the git menu's rows are dimmed with the machine's own
+words while it can't be reached, before any other reason. What the file
+list or the diff scrolls partly out of view is clicked only where it
+shows: a row, its checkbox and icons, a heading's icon and a hunk's
+buttons are cut to the list or the diff, so nothing hidden lies over the
+buttons around them.
+
 **The git menu and the sync button** offer push, pull and fetch. After
 the branch button, the **sync button** says "↓3 ↑2" against the upstream (these counts
 move here from the branch button): a click pulls with `--ff-only` when
@@ -1853,7 +2051,10 @@ upstream it is **Publish branch** (`git push -u` to `origin`, else the
 only remote, else a picker of the remotes). The **"⋯" button** opens
 the git menu, in the pane menu's look: **Pull** (`--ff-only`), **Push**
 (never forced, in any form) or **Publish branch**, **Fetch** (`git
-fetch`, nothing pruned), then **Commit ▸** (Commit; **Amend last
+fetch`, nothing pruned), then **Stage all**, **Unstage all** and the
+selected Not staged file's own **Discard changes**, **Delete file** or
+**Restore file** (as the icons; "Discard changes" dimmed "select a file in
+Not staged first" with none), then **Commit ▸** (Commit; **Amend last
 commit**, what is staged with the message field's text, else the last
 message; **Undo last commit**, `git reset --soft HEAD~1`, its message
 back in the field; both dimmed once the commit is on the upstream,
@@ -1949,7 +2150,10 @@ terminal behind.
 [path n]`, `changes.unstage-hunk`, `changes.stage-file [path]`,
 `changes.unstage-file`, `changes.commit [message]`, `changes.next-file`,
 `changes.previous-file`, `changes.next-hunk`, `changes.previous-hunk`,
-`changes.layout`, `changes.compare`, `git.switch-branch [branch]`,
+`changes.layout`, `changes.compare`, `changes.stage-all`,
+`changes.unstage-all`, `changes.discard-file [path]` and
+`changes.discard-hunk [path n]` (each asking as its icon does; no plain
+key), `git.switch-branch [branch]`,
 `git.create-branch <branch>`. With a changes view focused, plain keys act
 on it (provisional): `n`/`p` hunks, `]`/`[`
 files, `s`/`u` stage and unstage the hunk, `S`/`U` the file, `c` the
@@ -2854,6 +3058,11 @@ open that app here"**. Add an icon to this table before using it.
 | Cross | pane bar | Close this pane | "Close pane ⌘W" |
 | Cross, small (7 px, 1.5 px strokes) | a hovered tab, at its end | Close this tab: each of its panes as ⌘W | "Close tab api ⌘W" (the key only for a tab of one pane) |
 | Branch: two commits and a branch | pane bar, before the branch; the changes view's branch and its commit field | The branch (with the bar's chevron: a list to switch it from): not a button by itself | none (the branch is "Switch branch from main") |
+| Two rounded boxes, one behind the other, the front one ticked | the changes view, at the right of "NOT STAGED · n" | Stage every file listed | "Stage all"; dimmed, why |
+| The same two boxes, the front one with a dash | the changes view, at the right of "STAGED · n" | Unstage every file listed | "Unstage all"; dimmed, why |
+| An eraser: a slanted block over a line | a hovered Not staged row's end; a hovered hunk's header | Throw away these not-staged changes | "Discard changes" / "Discard hunk"; dimmed, why |
+| A bin: a lid and a body with two lines | a hovered new file's row in Not staged | Delete this new file | "Delete file"; dimmed, why |
+| A page, an arrow rising from its foot | a hovered deleted file's row in Not staged | Bring the deleted file back from the index | "Restore file"; dimmed, why |
 | Chevron, pointing down (7 px) | pane bar, after the branch | The branch opens a list | none (as the branch's) |
 | Magnifier | the tab strip's right end (since 2026-11-12; before, the sidebar's top and the rail) | Jump anywhere | "Jump anywhere ⌘K" |
 | Two people | the rail | "Shared with you", with its count | "Shared with you · N" |
@@ -3689,7 +3898,8 @@ that pane the focus. A Control-click on macOS is a right click.
 - **Closing it**: a pick, Escape, a click anywhere outside it (which does
   nothing else), or the window losing the focus. The arrow keys move over
   the rows that aren't dimmed and Enter picks; an app key closes it and
-  runs.
+  runs. While it is open no other key, and no input method's text,
+  reaches the pane.
 - `state`: `echo` (`available`, `speaking`, `text`, `pane`, null for a
   voice's preview, `echoes`: the echoes asked for since the app opened,
   a harness build speaking none, and `voices`: the identifiers the
@@ -3718,8 +3928,12 @@ on a keycap, the selected one lime as the sidebar's current row.
   field and up to nine rows at once: this machine's sessions (and a
   session's terminals when it has several, as the sidebar lists them),
   the open tabs, every command that runs alone with its key, the
-  themes ("Theme: Yori Light", "Theme: follow the system"), and each
-  other machine's SSH address card ("SSH address for build…", saying the
+  themes ("Theme: Yori Light", "Theme: follow the system"), each pin of
+  every machine this home owns ("ci · build", "pin · ~/code/ci", with a
+  pushpin: picked, its files show, the full sidebar unfolds its machine
+  and group, and its row stays at the top of the rows until they are
+  scrolled; a pick that can't open it changes nothing and says why), and
+  each other machine's SSH address card ("SSH address for build…", saying the
   address it has; `machine.set-ssh`). Typing
   filters by subsequence, spaces and case aside, with a score of our
   own: the start of the name, then the starts of its words and runs of
@@ -4280,14 +4494,49 @@ are the daemon's, as it lists the terminal, so every client shows the same;
 the pane's own screen doesn't set them.
 
 **Closing and ending**: ⌘W closes the pane, and when
-it was the last pane anyone has on its terminal (nobody outside this app
-watches or drives it, and no other pane here shows it) it also ends the
-terminal and removes it, without asking, whatever runs there and kept or
-not. With someone else on it, the terminal keeps running and stays in the
-sidebar. Closing a tab's last pane closes the tab, so closing a tab ends its
-terminals the same way. A Viewer's close, and closing a pane whose holder
-isn't answering, end nothing. Quitting the app or closing its window ends
-nothing. An exited pane stays with its last screen until closed, and closing
+it was the last pane here on its terminal it ends the terminal first,
+closes the pane for good once the machine lists the terminal ended, and
+removes it once the pane's close is done, whatever runs there and kept or
+not. With nobody else on it, it asks nothing. With someone else on it, as
+the listing says (another person, one of your other devices, or another
+window of this app's own device), it asks first in the pane, naming them:
+"kai is watching: end it for everyone?" with "End for everyone" and Cancel
+("your laptop is watching: end it there too?" for your own device,
+"another window here is watching" for a window on this device; "kai and
+2 others" past three names). The question follows the listing while it is
+open: it names whoever comes or goes, says "Nobody else is watching now:
+end it?" with End once they have all left, and goes when the terminal
+does. Cancel changes nothing. The daemon checks the end: when someone it
+wasn't told about is on the terminal, nothing ends, the pane comes back as
+it was, in its own tab and window, and the app asks again naming them
+there, showing that tab and bringing its window forward. A pane is hidden
+while its end is answered, keeping its screen, and its tab and window
+stay for it (a window whose last pane is closed closes once the end is
+done); an end that fails brings it back saying why in its bar. A
+question about a machine that isn't answering has its confirm dimmed,
+saying why. When more people come while it asks,
+the next Enter only marks them "(new)" in its words, and a further Enter
+confirms; a question raised by the daemon's refusal, not by the person's
+own key, takes Enter only once its pane is focused (its button works
+whenever it is clicked). Closing a tab asks once for all of its watched
+terminals ("kai is watching 2 of this tab's terminals: end them for
+everyone?"), showing the tab first, in its own window (brought forward),
+a terminal shown in several of its panes counted once (ended once, all
+those panes coming back if it is refused), and the refusals
+of one tab's close come back as one question; a refusal arriving while another question is
+open brings its pane back with "kai is watching" in its bar. Closing a
+window never asks about or ends a terminal someone else is on: it leaves
+it running. A Viewer's close, an Editor's close of a terminal someone else
+started, and closing a pane whose holder or machine isn't answering end
+nothing. On a machine whose daemon can't check an end, the question
+names those its listing shows, and confirming ends the terminal as before,
+unchecked. Quitting the app ends nothing. Someone whose pane goes because
+another ended its terminal is told who in the footer, as the daemon says:
+"kai ended `cargo run` in api", "your desktop ended …" for one of their
+own other devices; from a daemon that doesn't say who ends terminals,
+"`cargo run` in api ended". Nothing is said when they ended it on this
+device, or, from a daemon that says who, when its program exited by
+itself. An exited pane stays with its last screen until closed, and closing
 it removes the exited terminal. Closing the last pane that shows a
 session leaves the session, so the app is no longer listed among its
 members; a pane opened on that session meanwhile attaches only once the
@@ -4297,7 +4546,9 @@ daemon said why, "detached: your access to pair was removed"), and one
 that
 can't attach again after a restart says why. "End terminal" asks first,
 in the pane: "End `cargo run` in api? Its program is stopped.", with End
-and Cancel (Enter and Escape).
+and Cancel (Enter and Escape); with someone else on it, it names them:
+"End `cargo run` in api? kai is watching: it ends for everyone.", checked
+by the daemon as a close's end is, and closes nothing.
 
 **Driving** (D26): the daemon decides; the first to attach a
 terminal nobody drives drives it, and so does the first key typed into
@@ -4540,7 +4791,10 @@ running"); a socket nothing answers on is replaced.
   whether it's on the alternate screen (`alternate_screen`), cursor, its
   screen's `rows`, its `terminal_rect`, its `scroll` position, and `drawn`:
   what the last frame drew of it), the focus, a question being asked
-  (`prompt`), the last message, the labelled buttons with their
+  (`prompt`: its `text`, `confirm` and `cancel` labels, its `pane`, its
+  `kind`, `end-watched` for one about ending a terminal someone else may
+  be on, else `other`, and `dimmed`, why its confirm does nothing now, or
+  null), the last message, the labelled buttons with their
   rectangles, what the pointer is over, the fonts (and fallback fonts,
   and characters no font has) and adapter in use, the terminal `cell`,
   any problems in the config files, and `perf` (frames drawn, frame time
@@ -4662,3 +4916,9 @@ running"); a socket nothing answers on is replaced.
   number in `state`'s `notifications`).
 - `{"cmd": "quit"}`: what closing the window does (the layout is saved;
   every terminal keeps running).
+- `{"cmd": "hold-listing", "machine": "studio"}` and `{"cmd":
+  "take-listing", "machine": "studio"}` (a machine by name or id), for
+  tests only: hold keeps that machine's listings aside, the latest one
+  heard waiting and nothing of it taken in; take takes in the latest and
+  holds no more. Refused, saying it is for tests, by an app not started by
+  a test (`YORI_TEST_STARTED` unset).

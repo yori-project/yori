@@ -1,6 +1,7 @@
 //! The git menu: the changes view's "⋯" button's
 //! menu, in the pane menu's look. Pull, Push (or Publish branch) and
-//! Fetch, a divider, then Commit ▸, Branch ▸ and Stash ▸, each a submenu
+//! Fetch, a divider, Stage all, Unstage all and the shown file's Discard,
+//! a divider, then Commit ▸, Branch ▸ and Stash ▸, each a submenu
 //! that opens beside its row. A row that can't run now is dimmed and says
 //! why ([`refusal`]): the commands of Jump anywhere refuse with the same
 //! words, so the rule lives here once.
@@ -8,7 +9,9 @@
 //! Nothing here runs git: a picked row goes to the window
 //! (`Workspace::git_menu_pick`), which queues its action in the view.
 
-use super::changes::View;
+pub mod navigation;
+
+use super::changes::{List, View, discard_label};
 use yori_client::git::last_commit;
 use yori_client::git::{Changes, Compare, FileKind};
 
@@ -34,6 +37,12 @@ pub enum Entry {
     Publish,
     /// `git fetch`.
     Fetch,
+    /// Stage every file Not staged lists.
+    StageAll,
+    /// Unstage every file Staged lists.
+    UnstageAll,
+    /// Discard the shown Not staged file's changes, asked first as its icon asks.
+    Discard,
     /// Opens a submenu beside the row.
     Open(Sub),
     /// The commit button's commit.
@@ -72,6 +81,9 @@ pub enum Entry {
 /// second is Publish branch while the branch has no upstream.
 const REMOTE: [(Entry, &str); 3] = [(Entry::Pull, "Pull"), (Entry::Push, "Push"), (Entry::Fetch, "Fetch")];
 const PUBLISH: (Entry, &str) = (Entry::Publish, "Publish branch");
+/// The changes' own rows; the third says what the shown file's discard does.
+const CHANGES: [(Entry, &str); 3] =
+    [(Entry::StageAll, "Stage all"), (Entry::UnstageAll, "Unstage all"), (Entry::Discard, "Discard changes")];
 const SUBMENUS: [(Entry, &str); 3] =
     [(Entry::Open(Sub::Commit), "Commit"), (Entry::Open(Sub::Branch), "Branch"), (Entry::Open(Sub::Stash), "Stash")];
 const COMMIT: [(Entry, &str); 3] =
@@ -155,8 +167,12 @@ pub fn top(view: &View) -> Vec<Row> {
     if !has_upstream(view) {
         entries[1] = PUBLISH;
     }
+    let mut changes = CHANGES;
+    changes[2].1 =
+        view.shown_not_staged().ok().and_then(|p| view.offer(&p)).map_or(CHANGES[2].1, |o| discard_label(o.kind));
+    entries.extend(changes);
     entries.extend(SUBMENUS);
-    Row::all(view, &entries, &[REMOTE.len()])
+    Row::all(view, &entries, &[REMOTE.len(), REMOTE.len() + CHANGES.len()])
 }
 
 /// A submenu's rows.
@@ -174,7 +190,7 @@ pub fn sub(view: &View, sub: Sub) -> Vec<Row> {
 }
 
 fn has_upstream(view: &View) -> bool {
-    view.read.as_ref().is_some_and(|r| r.status.upstream.is_some())
+    view.read.as_ref().is_some_and(|r| r.status().upstream.is_some())
 }
 
 /// The first seven characters of a commit's id, as git shortens it.
@@ -185,8 +201,11 @@ pub fn short_id(id: &str) -> &str {
 /// Why `entry` can't run in `view` now, if it can't: its row is dimmed
 /// with this as its tooltip, and its command is refused with it.
 pub fn refusal(view: &View, entry: Entry) -> Option<String> {
-    if matches!(entry, Entry::Open(_) | Entry::Switch | Entry::Create) {
-        return None;
+    match entry {
+        Entry::Open(_) | Entry::Switch | Entry::Create => return None,
+        // A change waits its turn in the queue: never refused as busy.
+        Entry::StageAll | Entry::UnstageAll | Entry::Discard => return changes_refusal(view, entry),
+        _ => {}
     }
     let Some(read) = &view.read else { return Some("the changes haven't been read yet".into()) };
     if view.busy() {
@@ -201,9 +220,19 @@ pub fn refusal(view: &View, entry: Entry) -> Option<String> {
     }
 }
 
+/// Why Stage all, Unstage all or the shown file's Discard can't run, in
+/// the words its icon's tooltip and its command use.
+fn changes_refusal(view: &View, entry: Entry) -> Option<String> {
+    match entry {
+        Entry::StageAll => view.all_write(List::Unstaged).err(),
+        Entry::UnstageAll => view.all_write(List::Staged).err(),
+        _ => view.shown_discard().err(),
+    }
+}
+
 fn remote_refusal(read: &Changes, entry: Entry) -> Option<String> {
-    let st = &read.status;
-    let none = read.facts.remotes.is_empty();
+    let st = &read.status();
+    let none = read.facts().remotes.is_empty();
     match (entry, &st.branch) {
         (Entry::Fetch, _) => none.then(|| "no remote to fetch from".into()),
         (_, None) => Some("no branch is checked out".into()),
@@ -219,7 +248,7 @@ pub fn conflicts(n: usize) -> String {
 }
 
 fn conflicts_first(read: &Changes) -> Option<String> {
-    let n = read.conflicts.len();
+    let n = read.conflicts().len();
     (n > 0).then(|| format!("resolve {} first", conflicts(n)))
 }
 
@@ -230,31 +259,31 @@ fn commit_refusal(view: &View, read: &Changes) -> Option<String> {
     if let Some(why) = conflicts_first(read) {
         return Some(why);
     }
-    if read.staged.is_empty() {
+    if read.staged().is_empty() {
         return Some("nothing is staged: tick a file, or stage a hunk".into());
     }
     view.message.trim().is_empty().then(|| "a commit needs a message".into())
 }
 
 fn last_commit_refusal(read: &Changes, entry: Entry) -> Option<String> {
-    let Some(head) = &read.status.head else { return Some("there's no commit yet".into()) };
+    let Some(head) = &read.status().head else { return Some("there's no commit yet".into()) };
     if let Some(why) = conflicts_first(read) {
         return Some(why);
     }
-    if entry == Entry::Undo && read.facts.first_commit {
+    if entry == Entry::Undo && read.facts().first_commit {
         return Some(last_commit::first_commit(short_id(head)));
     }
-    if entry == Entry::Undo && read.facts.head_is_merge {
+    if entry == Entry::Undo && read.facts().head_is_merge {
         return Some(last_commit::merge_commit(short_id(head)));
     }
-    match &read.status.upstream {
-        Some(upstream) if read.facts.head_on_upstream => Some(last_commit::on_upstream(short_id(head), upstream)),
+    match &read.status().upstream {
+        Some(upstream) if read.facts().head_on_upstream => Some(last_commit::on_upstream(short_id(head), upstream)),
         _ => None,
     }
 }
 
 fn branch_refusal(read: &Changes, entry: Entry) -> Option<String> {
-    let st = &read.status;
+    let st = &read.status();
     if st.head.is_none() {
         return Some("there's no commit yet".into());
     }
@@ -266,132 +295,13 @@ fn branch_refusal(read: &Changes, entry: Entry) -> Option<String> {
 }
 
 fn stash_refusal(read: &Changes, entry: Entry) -> Option<String> {
-    let files = &read.status.files;
+    let files = &read.status().files;
     let nothing = match entry {
         Entry::Stash => files.iter().all(|f| f.kind == FileKind::New),
         Entry::StashAll => files.is_empty(),
-        _ => return read.facts.stashes.is_empty().then(|| "there are no stashes".into()),
+        _ => return read.facts().stashes.is_empty().then(|| "there are no stashes".into()),
     };
     nothing.then(|| "there's nothing to stash".into())
-}
-
-/// What a key leaves for the window to do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Pressed {
-    /// Nothing: the menu moved, or ignored it.
-    Stay,
-    /// Pick the row the keys are on.
-    Pick,
-    /// Close the menu.
-    Close,
-}
-
-/// The git menu, while it's open.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct GitMenu {
-    /// The row the keys are on, among [`top`]'s.
-    pub selected: Option<usize>,
-    /// The submenu open beside its row, and the row the keys are on in it.
-    pub open: Option<(Sub, Option<usize>)>,
-}
-
-impl GitMenu {
-    /// The rows the keys move in: the open submenu's, else the menu's own.
-    fn level(&self, view: &View) -> Vec<Row> {
-        match self.open {
-            Some((s, _)) => sub(view, s),
-            None => top(view),
-        }
-    }
-
-    /// Move the selection by one row, past the dimmed ones, wrapping.
-    pub fn step(&mut self, view: &View, by: isize) {
-        let rows = self.level(view);
-        let n = rows.len() as isize;
-        let now = match &self.open {
-            Some((_, selected)) => *selected,
-            None => self.selected,
-        };
-        let mut at = now.map_or(if by > 0 { -1 } else { n }, |s| s as isize);
-        for _ in 0..n {
-            at = (at + by).rem_euclid(n);
-            if rows[at as usize].reason.is_none() {
-                self.select(Some(at as usize));
-                return;
-            }
-        }
-    }
-
-    fn select(&mut self, row: Option<usize>) {
-        match &mut self.open {
-            Some((_, selected)) => *selected = row,
-            None => self.selected = row,
-        }
-    }
-
-    /// Open `sub` beside its row, the keys on its first row that can run
-    /// (`keyed`: opened by → or Enter; a hover leaves the keys where they are).
-    pub fn open_sub(&mut self, view: &View, s: Sub, keyed: bool) {
-        self.selected = top(view).iter().position(|r| r.entry == Entry::Open(s));
-        let first = sub(view, s).iter().position(|r| r.reason.is_none());
-        self.open = Some((s, first.filter(|_| keyed)));
-    }
-
-    /// A key, by its chord's name: the arrows move, → opens the
-    /// submenu of the row the keys are on, ← closes it, Escape closes it,
-    /// then the menu. What is left for the window to do.
-    pub fn key(&mut self, view: &View, key: &str) -> Pressed {
-        match key {
-            "up" => self.step(view, -1),
-            "down" => self.step(view, 1),
-            "right" => self.open_selected(view),
-            "left" => self.open = None,
-            "escape" if self.open.is_none() => return Pressed::Close,
-            "escape" => self.open = None,
-            "enter" => return Pressed::Pick,
-            _ => {}
-        }
-        Pressed::Stay
-    }
-
-    fn open_selected(&mut self, view: &View) {
-        if self.open.is_none()
-            && let Some(Row { entry: Entry::Open(sub), reason: None, .. }) = self.row(view, None)
-        {
-            self.open_sub(view, sub, true);
-        }
-    }
-
-    /// The pointer is over row `index` of the menu's own rows: its submenu
-    /// opens beside it, and another's closes.
-    pub fn hover(&mut self, view: &View, index: usize) {
-        match top(view).get(index).map(|r| r.entry) {
-            Some(Entry::Open(s)) if self.open.map(|(open, _)| open) != Some(s) => self.open_sub(view, s, false),
-            Some(Entry::Open(_)) | None => {}
-            Some(_) => {
-                self.open = None;
-                self.selected = Some(index);
-            }
-        }
-    }
-
-    /// The row at `index` (`in_sub`: of the open submenu), or the one the
-    /// keys are on for `None`.
-    pub fn row(&self, view: &View, at: Option<(bool, usize)>) -> Option<Row> {
-        let (in_sub, index) = match at {
-            Some(at) => at,
-            None => match self.open {
-                Some((_, selected)) => (true, selected?),
-                None => (false, self.selected?),
-            },
-        };
-        let rows = match (in_sub, self.open) {
-            (true, Some((s, _))) => sub(view, s),
-            (true, None) => return None,
-            (false, _) => top(view),
-        };
-        rows.into_iter().nth(index)
-    }
 }
 
 #[cfg(test)]

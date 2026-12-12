@@ -26,6 +26,8 @@ impl App {
 
     /// The scene for the model as it is now.
     pub(super) fn build(&mut self) -> Scene {
+        // The rows as laid out now: a pin kept at their top follows its row.
+        self.workspace.settle_sidebar_anchor();
         // This window's own, borrowed apart from the fonts the scene uses.
         static NONE: std::sync::OnceLock<windows::WinUi> = std::sync::OnceLock::new();
         let ui = self.wins.get(&self.ui_current).unwrap_or_else(|| NONE.get_or_init(windows::WinUi::default));
@@ -37,6 +39,7 @@ impl App {
             platform: self.platform,
             focused: ui.focused,
             hover: ui.hover.clone(),
+            pointer: ui.pointer,
             terminals: &self.terminals,
             blink_on: self.blink_on(Instant::now()),
             dragging: self.strip_drag(),
@@ -48,18 +51,7 @@ impl App {
                 editing: self.font_field.as_deref(),
                 file: &self.settings_file,
                 problems: &self.workspace.problems,
-                // Only the agents installed on this machine, once its look is
-                // back; every one until then.
-                agents: {
-                    let local = self.workspace.machines.local_id();
-                    let found = self.workspace.installs.of(local);
-                    self.workspace
-                        .catalog
-                        .agents()
-                        .filter(|e| found.is_none_or(|i| i.has(e)))
-                        .map(|e| (e.id.clone(), e.name.clone()))
-                        .collect()
-                },
+                agents: installed_agents(&self.workspace),
                 voices: self.workspace.echo.voices(),
             }),
             files: files::Editing {
@@ -77,6 +69,13 @@ impl App {
             link: ui.link.as_ref(),
         };
         let scene = scene::build(&self.workspace, &look, &mut self.fonts);
+        self.keep_what_was_drawn(&scene);
+        scene
+    }
+
+    /// What drawing `scene` settled, kept in the model: each scrolled
+    /// view held within what there is.
+    fn keep_what_was_drawn(&mut self, scene: &Scene) {
         // How far the strip really scrolled: held within what there is,
         // and so the selected tab is in view.
         self.workspace.win_mut().strip_scroll = scene.strip_scroll;
@@ -97,11 +96,14 @@ impl App {
         if let Some((most, _)) = scene.shells_most {
             self.workspace.shells_scroll(0.0, most);
         }
+        // A person card closes with the avatar it was drawn at.
+        if scene.person_card_lost {
+            self.workspace.close_person_card();
+        }
         // The Agents view's rows, held within what there is.
         if let Some(drawn) = &scene.agents {
             self.workspace.agents_view.scroll = drawn.scroll;
         }
-        scene
     }
 
     /// Bring the shown panes' frames up to date and shape what changed;
@@ -140,4 +142,11 @@ impl App {
         }
         self.workspace.enter(here);
     }
+}
+
+/// The settings form's agents, as id and name: only those installed on
+/// this machine, once its look is back; every one until then.
+fn installed_agents(w: &crate::model::workspace::Workspace) -> Vec<(String, String)> {
+    let found = w.installs.of(w.machines.local_id());
+    w.catalog.agents().filter(|e| found.is_none_or(|i| i.has(e))).map(|e| (e.id.clone(), e.name.clone())).collect()
 }

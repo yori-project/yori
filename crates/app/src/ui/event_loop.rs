@@ -49,6 +49,7 @@ pub fn run() -> Result<(), String> {
     }
     let saver = persist::Saver::start(store).map_err(|e| format!("starting the layout's saver: {e}"))?;
     let mut workspace = Workspace::new(loaded.keymap.clone(), saved, platform::machine_name(), paths.home.clone());
+    note_test_started(&mut workspace);
     workspace.local_echo = settings.local_echo;
     workspace.keep_terminals = settings.keep_terminals;
     workspace.editor = settings.editor.clone();
@@ -237,6 +238,14 @@ pub fn run() -> Result<(), String> {
     let reopen = std::mem::take(&mut app.reopen);
     drop(app);
     reopen.start_if_asked()
+}
+
+/// Only an app a test started (`YORI_TEST_STARTED`) lets a test hold its
+/// listings aside.
+fn note_test_started(workspace: &mut Workspace) {
+    if std::env::var_os(yori_proto::test_started::TEST_STARTED_VAR).is_some() {
+        workspace.started_by_a_test();
+    }
 }
 
 /// What the settings tab's drop-down lists offer from the system, asked

@@ -1,4 +1,5 @@
 use super::*;
+use crate::model::files::InTree;
 use crate::model::keymap::Keymap;
 use crate::model::strip;
 
@@ -38,6 +39,7 @@ fn jump_anywhere_ends_the_strip_and_the_sidebar_starts_level_with_the_panes() {
             platform: Platform::Mac,
             focused: true,
             hover: None,
+            pointer: (-1.0, -1.0),
             terminals: &terminals,
             blink_on: true,
             dragging: None,
@@ -67,11 +69,11 @@ fn jump_anywhere_ends_the_strip_and_the_sidebar_starts_level_with_the_panes() {
 #[test]
 fn every_icon_only_button_of_the_folders_has_a_tooltip() {
     let m = crate::model::machines::MachineId::new("aaaa");
-    let path = "api".to_string();
+    let at = InTree { machine: m.clone(), pin: None, path: "api".into() };
     for target in [
-        Target::EntryPin { machine: m.clone(), path: path.clone() },
-        Target::EntryTerminal { machine: m.clone(), path: path.clone() },
-        Target::EntryCopy { machine: m.clone(), path },
+        Target::EntryPin(at.clone()),
+        Target::EntryTerminal(at.clone()),
+        Target::EntryCopy(at.clone()),
         Target::HiddenFiles(m.clone()),
         Target::Folders(m.clone()),
         Target::PinUnpin { machine: m.clone(), pin: yori_client::PinId::fresh() },
@@ -79,7 +81,37 @@ fn every_icon_only_button_of_the_folders_has_a_tooltip() {
         assert!(super::super::tooltip::has_tooltip(&target), "{target:?}");
     }
     // A row with its text has none.
-    assert!(!super::super::tooltip::has_tooltip(&Target::Entry { machine: m, path: "api".into(), folder: true }));
+    assert!(!super::super::tooltip::has_tooltip(&Target::Entry { at, folder: true }));
+}
+
+#[test]
+fn every_icon_only_button_of_the_changes_view_has_a_tooltip() {
+    use crate::model::changes::Hit;
+    let pane = crate::model::layout::PaneId(1);
+    for hit in [Hit::StageAll, Hit::UnstageAll, Hit::Discard("notes.txt".into()), Hit::DiscardHunk(0)] {
+        assert!(super::super::tooltip::has_tooltip(&Target::Changes(pane, hit.clone())), "{hit:?}");
+    }
+    // The hunk itself is only where the pointer is, never a button.
+    assert!(!super::super::tooltip::has_tooltip(&Target::Changes(pane, Hit::Hunk(0))));
+}
+
+#[test]
+fn a_question_asked_in_a_view_is_drawn_at_its_foot() {
+    use crate::model::commands::Command;
+    use crate::model::machines::MachineId;
+    use crate::model::workspace::Asked;
+    let mut w = workspace(true);
+    w.set_geometry(geometry(&w, &Theme::dark(), (8.0, 20.0)));
+    w.run(Command::Settings, &[]).unwrap();
+    let pane = w.layout.focused().unwrap();
+    let action = Asked::Forget { machine: MachineId::new("aaaa"), leave: None, forget: true };
+    let (text, confirm) = ("Discard the changes to notes.txt? This can't be undone.".into(), "Discard changes".into());
+    w.win_mut().prompt = Some(Prompt { text, confirm, dimmed: None, action, pane: Some(pane) });
+    let s = scene(&w);
+    let yes = s.hits.iter().find(|h| h.target == Target::PromptYes).expect("its confirm button");
+    let (_, view) = w.pane_rects().into_iter().find(|(id, _)| *id == pane).unwrap();
+    assert!(view.contains(yes.rect.x, yes.rect.y), "in the view: {:?} in {view:?}", yes.rect);
+    assert_eq!(yes.label, "Discard changes");
 }
 
 fn scene(w: &Workspace) -> Scene {
@@ -93,6 +125,7 @@ fn scene(w: &Workspace) -> Scene {
         platform: Platform::Mac,
         focused: true,
         hover: None,
+        pointer: (-1.0, -1.0),
         terminals: &terminals,
         blink_on: true,
         dragging: None,

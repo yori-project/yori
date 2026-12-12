@@ -8,6 +8,7 @@
 //!
 //! Heights and gaps, the app's look: rows 30 px, a session's terminals 26 px, sections 14 px apart.
 
+use super::files::{Top, Tree};
 use super::folder_rows::{Shows, Walked, walk};
 use super::machines::{KeptUnseen, MAX_SESSION_ROWS, MachineId, MachineView};
 use super::workspace::Workspace;
@@ -189,8 +190,11 @@ fn machine_pins(
     m: &MachineView,
     by_pin: &std::collections::HashMap<TerminalId, PinId>,
 ) {
+    let tree = w.files.trees.get(&m.id);
     let pin_rows = |out: &mut Vec<Placed>, y: &mut f32, p: &yori_client::Pin, group: Option<GroupId>| {
-        place(out, y, Row::Pin { machine: m.id.clone(), pin: p.id, folder: p.folder.clone(), group }, PIN_ROW, 0.0);
+        let open = tree.is_some_and(|t| t.is_open(p.id));
+        let row = Row::Pin { machine: m.id.clone(), pin: p.id, folder: p.folder.clone(), group, open };
+        place(out, y, row, PIN_ROW, 0.0);
         let under: Vec<ListedTerminal<'_>> = m
             .sessions
             .iter()
@@ -202,6 +206,11 @@ fn machine_pins(
         // pin).
         let indent = if group.is_some() { 2.0 * CHILD } else { CHILD };
         session_rows(out, y, m, &under, Under { pin: Some(p.id), indent });
+        // Its files after its sessions, set in as they are.
+        if let Some(tree) = tree.filter(|_| open) {
+            let folder = p.folder.display().to_string();
+            tree_rows(out, y, m, tree, TreeStart { pin: Some(p.id), folder: &folder, indent });
+        }
     };
     for item in &w.shown_pins(&m.id) {
         match item {
@@ -229,21 +238,33 @@ fn place(out: &mut Vec<Placed>, y: &mut f32, row: Row, h: f32, indent: f32) {
 /// A machine's folder tree: home's contents at the first
 /// level, no "~ (all folders)" row.
 fn machine_folders(out: &mut Vec<Placed>, y: &mut f32, w: &Workspace, m: &MachineView) {
-    let mut push = |row: Row, h: f32| {
-        out.push(Placed { row, y: *y, h, tree: true, indent: 0.0 });
-        *y += h + TREE_GAP;
-    };
     let Some(tree) = w.files.trees.get(&m.id).filter(|t| t.open) else { return };
+    tree_rows(out, y, m, tree, TreeStart { pin: None, folder: "", indent: 0.0 });
+}
+
+/// Where one of a machine's trees starts: the folder tree at home (`""`,
+/// no pin), or an open pin's at its folder; and how far its rows are set
+/// in.
+struct TreeStart<'a> {
+    pin: Option<PinId>,
+    folder: &'a str,
+    indent: f32,
+}
+
+/// The rows of one of `m`'s trees, from where `start` says.
+fn tree_rows(out: &mut Vec<Placed>, y: &mut f32, m: &MachineView, tree: &Tree, start: TreeStart) {
+    let TreeStart { pin, folder, indent } = start;
+    let top = pin.map_or(Top::Home, Top::Pin);
     let machine = || m.id.clone();
-    walk(tree, &Dotfiles { shown: tree.hidden }, &mut |walked| {
+    walk(tree, top, folder, &Dotfiles { shown: tree.hidden }, &mut |walked| {
         let row = match walked {
             Walked::Entry { path, name, folder, expanded, depth } => {
-                Row::Entry { machine: machine(), path, name, folder, expanded, depth }
+                Row::Entry { machine: machine(), pin, path, name, folder, expanded, depth }
             }
-            Walked::More { folder, hidden, depth } => Row::EntryMore { machine: machine(), folder, hidden, depth },
-            Walked::Note { folder, text, depth } => Row::EntryNote { machine: machine(), folder, text, depth },
+            Walked::More { folder, hidden, depth } => Row::EntryMore { machine: machine(), pin, folder, hidden, depth },
+            Walked::Note { folder, text, depth } => Row::EntryNote { machine: machine(), pin, folder, text, depth },
         };
-        push(row, FOLDER_ROW);
+        place(out, y, row, FOLDER_ROW, indent);
     });
 }
 

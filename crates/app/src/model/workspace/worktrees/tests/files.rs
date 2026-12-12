@@ -58,10 +58,13 @@ fn changes_of(root: &str, paths: &[&str], binary: bool) -> crate::model::changes
         mode: None,
         binary,
         hunks: Vec::new(),
+        whole: true,
     };
     let status = Status { root: root.into(), ..Status::default() };
-    let read =
-        Changes { status, compare: tree_at(root), branch: paths.iter().map(file).collect(), ..Changes::default() };
+    let mut read = Changes::default();
+    *read.status_mut() = status;
+    *read.compare_mut() = tree_at(root);
+    *read.branch_mut() = paths.iter().map(file).collect();
     crate::model::changes::GitDone::Changes(ChangesRead::Repository(Box::new(read)))
 }
 
@@ -105,7 +108,7 @@ fn a_name_only_new_file_shown_at_once_is_read_as_its_text() {
     // The read lists its one change, a new file, by name only.
     let mut done = changes_of("/h/fix", &["past.txt"], false);
     if let GitDone::Changes(ChangesRead::Repository(read)) = &mut done {
-        read.branch[0].change = Change::New;
+        read.branch_mut()[0].change = Change::New;
     }
     let job = GitJob::Changes { folder: "/h/fix".into(), compare: tree_at("/h/fix") };
     w.on_git_done(Some(pane), &local, job, Ok(done));
@@ -125,7 +128,7 @@ fn n_more_under_a_folder_of_the_tree_shows_all_its_rows() {
     let entries =
         (0..MAX_ROWS + 5).map(|n| Entry { name: format!("f{n:04}"), kind: EntryKind::File, size: 0, link: false });
     let listing = Listing { folder: "/h/fix".into(), entries: entries.collect(), cut: false };
-    assert!(w.on_worktree_listed(&local, "/h/fix", Ok(listing)).is_none(), "the tab's own listing");
+    w.on_worktree_listed(pane, &local, "/h/fix", Ok(listing));
     let rows = |w: &T| w.worktrees.views[&pane].detail.as_ref().unwrap().tree_rows().to_vec();
     assert_eq!(rows(&w).len(), MAX_ROWS + 1);
     assert_eq!(rows(&w).last(), Some(&TreeRow::More { folder: String::new(), hidden: 5, depth: 0 }));

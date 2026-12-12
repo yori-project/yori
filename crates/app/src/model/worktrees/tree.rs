@@ -4,7 +4,7 @@
 //! each folder holding changes open, with their count. A file the diff
 //! says was deleted is drawn where it was, though no listing has it.
 
-use crate::model::files::Files;
+use crate::model::files::{Files, Purpose, Refusal, Top};
 use crate::model::folder_rows::{Shows, Walked, walk};
 use crate::model::machines::MachineId;
 use std::collections::{BTreeMap, BTreeSet};
@@ -103,7 +103,7 @@ impl Tree {
     pub fn new(machine: MachineId, root: PathBuf) -> (Tree, Vec<String>) {
         let mut tree =
             Tree { machine, root, files: Files::default(), asked: Vec::new(), opened: BTreeSet::new(), scroll: 0 };
-        let ask = tree.files.toggle(&tree.machine, "").map(|a| a.path);
+        let ask = tree.files.toggle(&tree.machine, Top::Home, "").map(|a| a.path);
         let asks = tree.asking(ask);
         (tree, asks)
     }
@@ -121,7 +121,7 @@ impl Tree {
 
     /// Open or close `folder`: the folder to list, if any.
     pub fn toggle(&mut self, folder: &str) -> Vec<String> {
-        let ask = self.files.toggle(&self.machine, folder).map(|a| a.path);
+        let ask = self.files.toggle(&self.machine, Top::Home, folder).map(|a| a.path);
         self.asking(ask)
     }
 
@@ -138,8 +138,8 @@ impl Tree {
             }
             // Outermost first, so each is listed under an open parent.
             for f in chain.into_iter().rev() {
-                if self.opened.insert(f.clone()) && !self.files.tree(&self.machine).is_expanded(&f) {
-                    asks.extend(self.files.toggle(&self.machine, &f).map(|a| a.path));
+                if self.opened.insert(f.clone()) && !self.files.tree(&self.machine).is_expanded(Top::Home, &f) {
+                    asks.extend(self.files.toggle(&self.machine, Top::Home, &f).map(|a| a.path));
                 }
             }
         }
@@ -151,7 +151,7 @@ impl Tree {
     pub fn read_again(&mut self) -> Vec<String> {
         let folders = self.files.to_read_again(&self.machine, None);
         let asks: Vec<String> =
-            folders.iter().filter_map(|f| self.files.list(&self.machine, f)).map(|a| a.path).collect();
+            folders.iter().filter_map(|f| self.files.list(&self.machine, f, Purpose::Drawn)).map(|a| a.path).collect();
         self.asking(asks)
     }
 
@@ -168,7 +168,7 @@ impl Tree {
 
     /// The listing of `folder` this tree [`Tree::asked`] for came: the
     /// next folder to list.
-    pub fn on_listed(&mut self, folder: &str, result: Result<Listing, String>) -> Vec<String> {
+    pub fn on_listed(&mut self, folder: &str, result: Result<Listing, Refusal>) -> Vec<String> {
         self.asked.retain({
             let mut taken = false;
             move |a| a != folder || std::mem::replace(&mut taken, true)
@@ -190,7 +190,7 @@ impl Tree {
     pub fn rows(&self, marks: &BTreeMap<String, FileMark>) -> Vec<TreeRow> {
         let mut out = Vec::new();
         let Some(tree) = self.files.trees.get(&self.machine) else { return out };
-        walk(tree, &Changed(marks), &mut |walked| {
+        walk(tree, Top::Home, "", &Changed(marks), &mut |walked| {
             out.push(match walked {
                 Walked::Entry { path, name, folder, expanded, depth } => {
                     // A folder that is itself a change (a submodule at
@@ -303,7 +303,7 @@ mod tests {
         let src = listing("/h/links/src", &[("links.rs", EntryKind::File), ("main.rs", EntryKind::File)]);
         tree.on_listed("/h/links/src", Ok(src));
         // The deleted file's folder is gone with it: still drawn, from the diff.
-        tree.on_listed("/h/links/src/old", Err("no such file or directory".into()));
+        tree.on_listed("/h/links/src/old", Err(Refusal::NotThere("there is nothing at /h/links/src/old".into())));
         assert_eq!(
             names(&tree.rows(&marks)),
             [

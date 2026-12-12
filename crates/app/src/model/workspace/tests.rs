@@ -98,15 +98,15 @@ pub(crate) fn listed_again(sessions: &[SessionView]) -> Vec<Session> {
 /// structures: every edit it sends is applied as the daemon applies it
 /// (or refused, saying why, once `refuse` is set), and answered after
 /// the session list that shows it, as the client crate does.
-pub(super) struct T {
+pub(crate) struct T {
     w: Workspace,
-    refuse: Option<String>,
+    pub(super) refuse: Option<String>,
     /// Each terminal the model ends and removes goes from the listing at
     /// once, as its daemon does it before the edit that follows: an Owner's
     /// device then has nothing of a shared session's last tab to give it
     /// back. Off, ended terminals stay listed, for the tests that go on
     /// telling of them.
-    ends_terminals: bool,
+    pub(super) ends_terminals: bool,
     /// The looks at what's installed it asked for,
     /// kept apart so the other tests' effects stay exact.
     pub(super) looks: Vec<Effect>,
@@ -143,7 +143,12 @@ impl T {
                     Effect::Arrange { machine, session, op, edit } => self.arrange(machine, session, op, edit),
                     look @ Effect::Look { .. } => self.looks.push(look),
                     Effect::LookingAt { pane, looking } => self.looking.push((pane, looking)),
-                    Effect::EndAndRemove { ref machine, ref terminal } if self.ends_terminals => {
+                    Effect::EndChecked { ending, ref machine, ref terminal, .. } if self.ends_terminals => {
+                        self.exited(&machine.clone(), &terminal.clone());
+                        self.w.on_end_checked(ending, super::EndOutcome::Ended);
+                        rest.push(e);
+                    }
+                    Effect::Remove { ref machine, ref terminal } if self.ends_terminals => {
                         self.ended(&machine.clone(), &terminal.clone());
                         rest.push(e);
                     }
@@ -153,7 +158,17 @@ impl T {
         }
     }
 
-    /// The daemon's side of ending and removing `terminal`, before it
+    /// The daemon's side of ending `terminal`: listed exited (with
+    /// [`T::ends_terminals`]).
+    fn exited(&mut self, machine: &MachineId, terminal: &TerminalId) {
+        let mut sessions = listed_again(self.w.sessions_of(machine));
+        for t in sessions.iter_mut().flat_map(|s| s.terminals.iter_mut()).filter(|t| &t.id == terminal) {
+            t.state = TerminalState::Exited { code: None, ended_by: None };
+        }
+        self.w.on_machine_sessions(machine, sessions);
+    }
+
+    /// The daemon's side of removing `terminal`, before it
     /// takes the next request: no longer listed (with
     /// [`T::ends_terminals`]).
     fn ended(&mut self, machine: &MachineId, terminal: &TerminalId) {
@@ -250,6 +265,14 @@ pub(super) fn started(w: &mut T) -> PaneId {
 
 /// As [`started`], every session listed `shared` as its daemon says.
 pub(super) fn started_as(w: &mut T, shared: Option<bool>) -> PaneId {
+    let (pane, attached) = start_answered(w, shared);
+    assert!(matches!(attached.as_slice(), [Effect::Attach { .. }]), "{attached:?}");
+    pane
+}
+
+/// The terminal the model asked for starts, as [`started_as`] says, and
+/// what the model asked for then (an attach, unless it refused one).
+pub(super) fn start_answered(w: &mut T, shared: Option<bool>) -> (PaneId, Vec<Effect>) {
     let effects = w.take_effects();
     let Some(Effect::Start { pane, what, .. }) = effects.iter().find(|e| matches!(e, Effect::Start { .. })) else {
         panic!("no start in {effects:?}")
@@ -270,9 +293,7 @@ pub(super) fn started_as(w: &mut T, shared: Option<bool>) -> PaneId {
     w.w.on_sessions(sessions);
     w.on_started(pane, Ok(Started { session, terminal: TerminalId::new(&id) }));
     w.on_pane_event(pane, Event::Redraw(Bytes::new()));
-    let attached = w.take_effects();
-    assert!(matches!(attached.as_slice(), [Effect::Attach { .. }]), "{attached:?}");
-    pane
+    (pane, w.take_effects())
 }
 
 /// Each start's `keep`, from the effects.
@@ -337,14 +358,14 @@ fn keep_terminal_flips_what_its_machine_lists() {
 
 /// For the pane bar's tests: connected, with one tab whose pane's
 /// terminal has started and attached.
-pub(super) fn connected_one() -> (T, PaneId) {
+pub(crate) fn connected_one() -> (T, PaneId) {
     let mut w = connected(None, vec![]);
     let pane = started(&mut w);
     (w, pane)
 }
 
 /// `pane`'s terminal is listed in `folder` (as its program reported it).
-pub(super) fn live(w: &mut T, pane: PaneId, folder: &str) {
+pub(crate) fn live(w: &mut T, pane: PaneId, folder: &str) {
     let id = w.panes[&pane].terminal.clone().unwrap();
     let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     for t in sessions.iter_mut().flat_map(|s| s.terminals.iter_mut()).filter(|t| t.id == id) {
@@ -497,12 +518,33 @@ fn watched_by_someone_else(w: &mut T, terminal: &TerminalId) {
         fingerprint: None,
         role: yori_client::Role::Editor,
         is_you: false,
+        counted_as: None,
+        this_connection: false,
     });
     w.w.on_sessions(sessions);
 }
 
-fn ended(machine: MachineId, terminal: &TerminalId) -> Effect {
-    Effect::EndAndRemove { machine, terminal: terminal.clone() }
+/// The daemon ends what was asked to end, and the app hears so; the
+/// effects before it are dropped.
+pub(super) fn end_answered(w: &mut T) {
+    for (ending, ..) in super::end_question::tests::ends(&w.take_effects()) {
+        w.on_end_checked(ending, super::EndOutcome::Ended);
+    }
+    w.take_effects();
+}
+
+/// What `effects` end, detach, remove and leave, in order, in short.
+fn closes(effects: &[Effect]) -> Vec<String> {
+    effects
+        .iter()
+        .filter_map(|e| match e {
+            Effect::EndChecked { terminal, others, .. } => Some(format!("end {terminal} naming {}", others.len())),
+            Effect::Detach { pane } => Some(format!("detach {pane}")),
+            Effect::Remove { terminal, .. } => Some(format!("remove {terminal}")),
+            Effect::Leave { session, .. } => Some(format!("leave {}", session.as_str())),
+            _ => None,
+        })
+        .collect()
 }
 
 #[test]
@@ -514,7 +556,11 @@ fn closing_the_last_pane_on_a_terminal_ends_it_and_removes_it() {
     let b = started(&mut w);
     let (ta, tb) = (w.panes[&a].terminal.clone().unwrap(), w.panes[&b].terminal.clone().unwrap());
     w.run(Command::ClosePane, &[]).unwrap();
-    assert_eq!(w.take_effects(), vec![ended(local(), &tb), Effect::Detach { pane: b }]);
+    // Ended first, then closed, then removed once its close is done.
+    assert_eq!(
+        closes(&w.take_effects()),
+        [format!("end {tb} naming 0"), format!("detach {b}"), format!("remove {tb}")]
+    );
     assert_eq!(w.panes.len(), 1);
     // The session's structure has it closed.
     let session = SessionId::new(format!("term{}", a.0));
@@ -524,8 +570,8 @@ fn closing_the_last_pane_on_a_terminal_ends_it_and_removes_it() {
     // the app leaves the session.
     w.run(Command::ClosePane, &[]).unwrap();
     assert_eq!(
-        w.take_effects(),
-        vec![ended(local(), &ta), Effect::Detach { pane: a }, Effect::Leave { machine: local(), session }]
+        closes(&w.take_effects()),
+        [format!("end {ta} naming 0"), format!("detach {a}"), format!("leave {session}"), format!("remove {ta}")]
     );
     assert!(w.layout.tabs().is_empty());
 }
@@ -541,24 +587,26 @@ fn a_tabs_x_closes_each_of_its_panes_as_close_pane_does() {
     let tab = w.layout.tab_of(a).unwrap().id;
     w.take_effects();
     w.close_tab(tab).unwrap();
-    let effects = w.take_effects();
-    assert!(effects.contains(&ended(local(), &ta)) && effects.contains(&ended(local(), &tb)), "{effects:?}");
+    let said = closes(&w.take_effects());
+    for t in [&ta, &tb] {
+        assert!(said.contains(&format!("end {t} naming 0")) && said.contains(&format!("remove {t}")), "{said:?}");
+    }
     assert!(w.layout.tabs().is_empty());
     assert!(w.close_tab(tab).is_err(), "it has closed");
 }
 
 #[test]
-fn closing_a_pane_leaves_a_terminal_running_that_someone_else_is_on() {
+fn closing_a_pane_someone_else_is_on_asks_first_and_ends_nothing_meanwhile() {
     let mut w = connected(None, vec![]);
     let a = started(&mut w);
     let terminal = w.panes[&a].terminal.clone().unwrap();
     watched_by_someone_else(&mut w, &terminal);
     w.take_effects();
     w.run(Command::ClosePane, &[]).unwrap();
-    let effects = w.take_effects();
-    assert!(effects.contains(&Effect::Detach { pane: a }), "{effects:?}");
-    assert!(!effects.iter().any(|e| matches!(e, Effect::EndAndRemove { .. } | Effect::End { .. })), "{effects:?}");
-    // The pane's own attachment saying so is enough too.
+    assert!(w.take_effects().is_empty());
+    assert_eq!(w.win().prompt.as_ref().map(|p| p.text.as_str()), Some("kai is watching: end it for everyone?"));
+    // Who is on it is the listing's: the pane's own attachment saying so
+    // isn't asked about, and the daemon's check covers it.
     let mut w = connected(None, vec![]);
     let a = started(&mut w);
     let mut kai = w.local_sessions()[0].terminals[0].watchers.clone();
@@ -568,11 +616,14 @@ fn closing_a_pane_leaves_a_terminal_running_that_someone_else_is_on() {
         fingerprint: None,
         role: yori_client::Role::Viewer,
         is_you: false,
+        counted_as: None,
+        this_connection: false,
     });
     w.on_pane_event(a, Event::Watchers(kai));
     w.take_effects();
     w.run(Command::ClosePane, &[]).unwrap();
-    assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::EndAndRemove { .. })));
+    assert_eq!(w.win().prompt, None);
+    assert_eq!(closes(&w.take_effects()), [format!("end {} naming 0", w.panes[&a].terminal.clone().unwrap())]);
 }
 
 #[test]
@@ -583,7 +634,7 @@ fn closing_a_pane_leaves_running_a_terminal_whose_holder_isnt_answering() {
     w.on_sessions(vec![terminal(&id, TerminalState::Unreachable)]);
     w.take_effects();
     w.run(Command::ClosePane, &[]).unwrap();
-    assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::EndAndRemove { .. })));
+    assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::EndChecked { .. })));
 }
 
 #[test]
@@ -607,17 +658,18 @@ fn a_session_is_left_only_once_no_pane_shows_it() {
     w.take_effects();
     w.close_pane(opened[0]).unwrap();
     assert_eq!(
-        w.take_effects(),
-        vec![ended(local(), &shown[0]), Effect::Detach { pane: opened[0] }],
+        closes(&w.take_effects()),
+        [format!("end {} naming 0", shown[0]), format!("detach {}", opened[0]), format!("remove {}", shown[0])],
         "another pane still shows the session"
     );
     w.close_pane(opened[1]).unwrap();
-    let left = vec![
-        ended(local(), &shown[1]),
-        Effect::Detach { pane: opened[1] },
-        Effect::Leave { machine: local(), session: SessionId::new("api") },
+    let left = [
+        format!("end {} naming 0", shown[1]),
+        format!("detach {}", opened[1]),
+        "leave api".to_string(),
+        format!("remove {}", shown[1]),
     ];
-    assert_eq!(w.take_effects(), left);
+    assert_eq!(closes(&w.take_effects()), left);
 }
 
 #[test]
@@ -672,7 +724,11 @@ fn ending_a_terminal_asks_first() {
     assert!(w.take_effects().is_empty());
     w.run(Command::EndTerminal, &[]).unwrap();
     w.answer(true);
-    assert_eq!(w.take_effects(), vec![Effect::End { machine: local(), terminal: TerminalId::new(&id) }]);
+    let effects = w.take_effects();
+    assert!(
+        matches!(effects.as_slice(), [Effect::EndChecked { terminal, others, .. }] if terminal.as_str() == id && others.is_empty()),
+        "{effects:?}"
+    );
     assert!(w.panes.contains_key(&a));
 }
 
@@ -797,6 +853,8 @@ fn a_paste_stops_when_control_changes_hands() {
         fingerprint: None,
         role: yori_client::Role::Editor,
         is_you: false,
+        counted_as: None,
+        this_connection: false,
     };
     w.on_pane_event(a, Event::Driver(Some(kai)));
     assert!(!w.paste_to(a, bracketed(10)));
@@ -929,7 +987,7 @@ fn the_tabs_come_back_from_the_structures_with_this_devices_focus_and_ended_term
     let (tb, tc) = (format!("term{}", b.0), format!("term{}", c.0));
     sessions[0].terminals.retain(|t| t.id.as_str() != tb);
     sessions[0].terminals.iter_mut().filter(|t| t.id.as_str() == tc).for_each(|t| {
-        t.state = TerminalState::Exited { code: Some(1) };
+        t.state = TerminalState::Exited { code: Some(1), ended_by: None };
     });
     let mut again = connected(Some(saved.clone()), sessions);
     let effects = again.take_effects();
@@ -1056,7 +1114,7 @@ fn credit_is_granted_for_exactly_the_bytes_fed_and_only_once_fed() {
     assert_eq!(w.panes[&a].screen.rows()[0], "hello world");
     // A pane that's gone feeds nothing and grants nothing.
     w.run(Command::ClosePane, &[]).unwrap();
-    w.take_effects();
+    end_answered(&mut w);
     w.on_pane_event(a, Event::Output(Bytes::from_static(b"late")));
     assert!(w.take_effects().is_empty());
 }
@@ -1094,7 +1152,7 @@ fn folders_are_shortened_from_their_own_machines_home() {
     assert_eq!(w.short_folder(&build, "/home/me/api"), "/home/me/api");
     assert_eq!(w.short_folder(&build, "/home/yoritest/yori-demo/repo"), "/home/yoritest/yori-demo/repo");
     let home = yori_client::files::Listing { folder: "/home/yoritest".into(), entries: Vec::new(), cut: false };
-    w.on_listed(&build, "", Ok(home));
+    w.on_listed(&build, "", crate::model::files::Asker::Sidebar, Ok(home));
     assert_eq!(w.short_folder(&build, "/home/yoritest/yori-demo/repo"), "~/yori-demo/repo");
     assert_eq!(w.short_folder(&build, "/home/yoritest"), "~");
     assert_eq!(w.short_folder(&build, "/home/me"), "/home/me");
@@ -1319,7 +1377,7 @@ fn jump_anywhere_lists_sessions_their_terminals_tabs_commands_and_themes() {
     second.id = TerminalId::new("pair-2");
     second.name = "pair 2".into();
     two.terminals.push(second);
-    let mut w = connected(None, vec![two, terminal("solo", TerminalState::Exited { code: Some(1) })]);
+    let mut w = connected(None, vec![two, terminal("solo", TerminalState::Exited { code: Some(1), ended_by: None })]);
     started(&mut w);
     w.run(Command::Jump, &[]).unwrap();
     let items = w.jump_items();
@@ -1879,7 +1937,7 @@ fn a_viewer_sees_a_session_with_no_structure_side_by_side_here_only_and_changes_
     w.run(Command::ClosePane, &[]).unwrap();
     assert!(w.groups().iter().all(|g| g.label != "pair · kai-box"));
     // A Viewer's close never ends a terminal.
-    assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Arrange { .. } | Effect::EndAndRemove { .. })));
+    assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Arrange { .. } | Effect::EndChecked { .. })));
 }
 
 #[test]
@@ -1952,7 +2010,12 @@ fn made(ask: u64, role: Role) -> super::super::share::ShareNotice {
         anywhere: None,
     };
     let machine = MachineId::of(&fp(3));
-    super::super::share::ShareNotice::Invited { ask, machine, result: Ok((invite, "otter-lamp-49-river".into())) }
+    super::super::share::ShareNotice::Invited {
+        ask,
+        by: crate::model::layout::WindowId::FIRST,
+        machine,
+        result: Ok((invite, "otter-lamp-49-river".into())),
+    }
 }
 
 #[test]
@@ -1964,9 +2027,10 @@ fn the_share_dialog_makes_nothing_until_asked_and_a_changed_choice_takes_the_cod
     assert_eq!((d.session_name.as_str(), d.role, d.works, d.code), ("far", Role::Viewer, Works::TenMinutes, None));
     // Opening it hears who has access changing there,
     // reads who has access, and makes no invite.
+    w.share_turn(std::time::Instant::now());
     assert_eq!(
         shares(w.take_effects()),
-        vec![ShareEffect::Hear { machine: build.clone() }, ShareEffect::Read { machine: build.clone() }]
+        vec![ShareEffect::Hear { machine: build.clone() }, ShareEffect::Read { machine: build.clone(), read: 1 }]
     );
     w.share_choose_role(Role::Editor);
     w.share_make().unwrap();
@@ -2189,17 +2253,18 @@ fn a_share_dialog_opened_before_its_machine_is_reached_hears_and_reads_once_it_i
     let (mut w, build) = sharing_far();
     w.on_machine_reach(&build, Reach::NotAnswering);
     w.run(Command::Share, &[]).unwrap();
+    w.share_turn(std::time::Instant::now());
     // Nothing to hear it through yet, and nothing read.
     assert_eq!(shares(w.take_effects()), vec![ShareEffect::Hear { machine: build.clone() }]);
     w.on_machine_reach(&build, Reach::online(std::time::Duration::from_millis(3)));
     w.on_machine_connected(&build);
     assert_eq!(
         shares(w.take_effects()),
-        vec![ShareEffect::Hear { machine: build.clone() }, ShareEffect::Read { machine: build.clone() }]
+        vec![ShareEffect::Hear { machine: build.clone() }, ShareEffect::Read { machine: build.clone(), read: 1 }]
     );
     let access = Access { trusted: yori_client::Trusted { devices: vec![], members: vec![] }, invites: vec![] };
-    w.on_share(ShareNotice::Read { machine: build.clone(), result: Ok(access.clone()) });
-    assert_eq!(w.win().share.as_ref().unwrap().access, Some(access));
+    w.on_share(ShareNotice::Read { machine: build.clone(), read: 1, result: Ok(access.clone()) });
+    assert_eq!(w.access_of(&build), Some(&access));
     // Another machine reached changes nothing of it.
     let local = w.machines.local_id().clone();
     w.on_machine_connected(&local);
@@ -2212,17 +2277,18 @@ fn one_read_of_who_has_access_at_a_time_and_the_next_after_it() {
     use super::super::share::{Access, ShareEffect, ShareNotice};
     let (mut w, build) = sharing_far();
     w.run(Command::Share, &[]).unwrap();
+    w.share_turn(std::time::Instant::now());
     assert_eq!(
         shares(w.take_effects()),
-        vec![ShareEffect::Hear { machine: build.clone() }, ShareEffect::Read { machine: build.clone() }]
+        vec![ShareEffect::Hear { machine: build.clone() }, ShareEffect::Read { machine: build.clone(), read: 1 }]
     );
     w.on_share(ShareNotice::AccessChanged { machine: build.clone() });
     assert!(shares(w.take_effects()).is_empty(), "one in flight: the next waits");
     let access = Access { trusted: yori_client::Trusted { devices: vec![], members: vec![] }, invites: vec![] };
-    w.on_share(ShareNotice::Read { machine: build.clone(), result: Ok(access) });
+    w.on_share(ShareNotice::Read { machine: build.clone(), read: 1, result: Ok(access) });
     let later = std::time::Instant::now() + super::super::share::READ_EVERY;
     w.share_turn(later);
-    assert_eq!(shares(w.take_effects()), vec![ShareEffect::Read { machine: build }]);
+    assert_eq!(shares(w.take_effects()), vec![ShareEffect::Read { machine: build, read: 2 }]);
 }
 
 #[test]
@@ -2230,9 +2296,10 @@ fn its_machine_saying_who_has_access_changed_alone_reads_it_again() {
     use super::super::share::{Access, ShareEffect, ShareNotice};
     let (mut w, build) = sharing_far();
     w.run(Command::Share, &[]).unwrap();
+    w.share_turn(std::time::Instant::now());
     w.take_effects();
     let access = || Access { trusted: yori_client::Trusted { devices: vec![], members: vec![] }, invites: vec![] };
-    w.on_share(ShareNotice::Read { machine: build.clone(), result: Ok(access()) });
+    w.on_share(ShareNotice::Read { machine: build.clone(), read: 1, result: Ok(access()) });
     // The window's focus reads nothing.
     w.on_focus();
     let later = std::time::Instant::now() + super::super::share::READ_EVERY;
@@ -2241,9 +2308,9 @@ fn its_machine_saying_who_has_access_changed_alone_reads_it_again() {
     // Its machine says who has access changed: read again.
     w.on_share(ShareNotice::AccessChanged { machine: build.clone() });
     w.share_turn(later + super::super::share::READ_EVERY);
-    assert_eq!(shares(w.take_effects()), vec![ShareEffect::Read { machine: build.clone() }]);
+    assert_eq!(shares(w.take_effects()), vec![ShareEffect::Read { machine: build.clone(), read: 2 }]);
     // Another machine's news reads nothing here.
-    w.on_share(ShareNotice::Read { machine: build.clone(), result: Ok(access()) });
+    w.on_share(ShareNotice::Read { machine: build.clone(), read: 2, result: Ok(access()) });
     w.on_share(ShareNotice::AccessChanged { machine: MachineId::of(&fp(9)) });
     w.share_turn(later + 4 * super::super::share::READ_EVERY);
     assert!(shares(w.take_effects()).is_empty());
@@ -2271,7 +2338,7 @@ fn a_pane_attaching_on_an_owned_machine_learns_its_home_once_and_a_shared_one_as
         effects
             .iter()
             .filter_map(|e| match e {
-                Effect::ListFolder { machine, path } => Some((machine.clone(), path.clone())),
+                Effect::ListFolder { machine, path, .. } => Some((machine.clone(), path.clone())),
                 _ => None,
             })
             .collect()
@@ -2299,7 +2366,7 @@ fn a_pane_attaching_on_an_owned_machine_learns_its_home_once_and_a_shared_one_as
     w.on_pane_event(pane, Event::Redraw(Bytes::new()));
     assert!(listings(&w.take_effects()).is_empty(), "asked once a connection");
     let home = yori_client::files::Listing { folder: "/home/yoritest".into(), entries: Vec::new(), cut: false };
-    w.on_listed(&build, "", Ok(home));
+    w.on_listed(&build, "", crate::model::files::Asker::Sidebar, Ok(home));
     assert_eq!(bar(&w).as_deref(), Some("~/yori-demo/repo"));
     // Only to learn the home: the sidebar's folders aren't shown or opened.
     assert!(!w.folders_shown(&build));
@@ -2323,7 +2390,12 @@ fn a_home_still_unknown_is_asked_again_only_after_a_reconnect() {
     let asked = |w: &mut T| w.take_effects().iter().filter(|e| matches!(e, Effect::ListFolder { .. })).count();
     w.on_pane_event(pane, Event::Redraw(Bytes::new()));
     assert_eq!(asked(&mut w), 1);
-    w.on_listed(&build, "", Err("permission denied".into()));
+    w.on_listed(
+        &build,
+        "",
+        crate::model::files::Asker::Sidebar,
+        Err(crate::model::files::Refusal::Other("permission denied".into())),
+    );
     w.on_pane_event(pane, Event::Redraw(Bytes::new()));
     assert_eq!(asked(&mut w), 0, "once a connection");
     w.on_machine_reach(&build, Reach::NotAnswering);
@@ -2731,7 +2803,12 @@ fn a_machine_forgotten_elsewhere_keeps_its_tabs_detached_saying_so_until_closed_
     // Nothing more is read, opened or done there; a late listing makes
     // no tree of it again.
     assert_eq!(w.open_session("far", Some(&build)), Err("build was removed".into()));
-    w.on_listed(&build, "", Err("gone".into()));
+    w.on_listed(
+        &build,
+        "",
+        crate::model::files::Asker::Sidebar,
+        Err(crate::model::files::Refusal::Other("gone".into())),
+    );
     assert!(!w.files.trees.contains_key(&build));
     w.focus(viewer);
     assert_eq!(w.run(Command::ViewerReload, &[]), Err("build was removed".into()));
@@ -2747,10 +2824,9 @@ fn a_machine_forgotten_elsewhere_keeps_its_tabs_detached_saying_so_until_closed_
     assert!(!w.panes.contains_key(&pane));
     let effects = w.take_effects();
     assert!(
-        !effects.iter().any(|e| matches!(
-            e,
-            Effect::Arrange { .. } | Effect::End { .. } | Effect::EndAndRemove { .. } | Effect::Remove { .. }
-        )),
+        !effects
+            .iter()
+            .any(|e| matches!(e, Effect::Arrange { .. } | Effect::EndChecked { .. } | Effect::Remove { .. })),
         "{effects:?}"
     );
     assert!(!w.groups().iter().any(|g| g.label == "far · build"));
@@ -3034,8 +3110,8 @@ fn a_pin_under_a_symlinked_path_shows_pinned_and_counts_its_tabs() {
     started(&mut w);
     let listing = |folder: &str| yori_client::files::Listing { folder: folder.into(), entries: vec![], cut: false };
     // Home (`HOME`, /home/me) is a link to /data/me, and ~/proj to /mnt/proj.
-    w.on_listed(&local(), "", Ok(listing("/data/me")));
-    w.on_listed(&local(), "proj", Ok(listing("/mnt/proj")));
+    w.on_listed(&local(), "", crate::model::files::Asker::Sidebar, Ok(listing("/data/me")));
+    w.on_listed(&local(), "proj", crate::model::files::Asker::Sidebar, Ok(listing("/mnt/proj")));
     let api = yori_client::PinId::fresh();
     let yori = yori_client::PinId::fresh();
     let pinned = yori_client::Pins {
@@ -3101,7 +3177,7 @@ fn a_pin_whose_machines_home_isnt_known_yet_is_still_being_pinned_and_starts_not
     // Once its home is listed, a new pin goes absolute; the one sent as
     // typed still waits for build to keep it.
     let home = yori_client::files::Listing { folder: "/home/bob".into(), entries: vec![], cut: false };
-    w.on_listed(&build, "", Ok(home));
+    w.on_listed(&build, "", crate::model::files::Asker::Sidebar, Ok(home));
     let refused = w.run(Command::OpenPin, &["build".into(), "ci".into()]).unwrap_err();
     assert!(refused.contains("still being pinned"), "{refused}");
     w.run(Command::Pin, &["build".into(), "web".into()]).unwrap();
@@ -3115,7 +3191,7 @@ fn a_pin_whose_machines_home_isnt_known_yet_is_still_being_pinned_and_starts_not
 }
 
 #[test]
-fn a_pins_click_opens_a_tab_in_the_session_named_after_its_folder_else_a_new_session_there() {
+fn a_pins_new_terminal_tab_opens_in_the_session_named_after_its_folder_else_a_new_session_there() {
     let mut w = connected(None, vec![]);
     started(&mut w);
     let api = yori_client::PinId::fresh();

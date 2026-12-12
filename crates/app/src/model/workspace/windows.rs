@@ -191,6 +191,7 @@ impl Workspace {
         let tabs = if tabs.len() == 1 { "1 tab".to_string() } else { format!("{} tabs", tabs.len()) };
         let end = if ending == 1 { "1 terminal ends".to_string() } else { format!("{ending} terminals end") };
         self.win_mut().prompt = Some(Prompt {
+            dimmed: None,
             text: format!("Close {tabs}? {end}."),
             confirm: "Close window".into(),
             action: Asked::CloseWindow(window),
@@ -203,10 +204,9 @@ impl Workspace {
     pub(super) fn close_window_now(&mut self, window: WindowId) -> Result<(), String> {
         let back = self.layout.current();
         self.enter(window);
-        let tabs: Vec<TabId> = self.layout.window_tabs().iter().map(|t| t.id).collect();
-        for tab in tabs {
-            self.close_tab(tab)?;
-        }
+        // Never asking, and never ending a terminal someone else is on.
+        let panes: Vec<PaneId> = self.layout.window_tabs().iter().flat_map(|t| t.root.panes()).collect();
+        self.close_panes(&panes, &super::tabs::closing::CloseAs::Window)?;
         // A tab that couldn't close (a Viewer's hidden group, a machine
         // forgotten) goes to the window focused last as the window goes.
         if self.layout.windows().contains(&window) {

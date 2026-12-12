@@ -5,6 +5,32 @@ milestones already done stay in the project's history.
 A task that changes more than one repository is in the roadmap of each:
 the relay and the daemon keep their own.
 
+## M5: The native app
+
+### M5q: Sharing, changes and pins ([gate](gates/M5q.md), locked 2026-12-11)
+
+The daemon's part (T5q.1 to T5q.3: the checked end and who ended or
+removed a terminal, the client crate's git writes, a folder's "not there"
+reason) is in its own roadmap; these tasks take it from its published
+crates.
+
+- **T5q.4 Closing a watched pane asks**: ⌘W, a tab's close and End
+  terminal name who else is on it (your own other devices too) and end it
+  for everyone only on confirm, through the daemon's checked end; the
+  watchers are told who ended it. A window's close stays as it is.
+- **T5q.5 The person card**: a click on an avatar shows the person's name,
+  role and whether they're here; an owner changes a member's role or
+  removes them from it.
+- **T5q.6 The chat from the first join**: owner apps open a session's chat
+  once its machine says it is shared; a member has the chat button from
+  their join, saying "no chat yet" until it opens.
+- **T5q.7 Stage all, Unstage all and Discard**: icon buttons on the
+  changes view's list headings, file rows and hunks, and in the git menu;
+  a discard asks first every time.
+- **T5q.8 A pin's click shows its files**: under the pin, drawn as the
+  folder tree; a second click hides them; pins in Jump anywhere; "missing"
+  from the daemon's reason.
+
 ## M8: Anywhere, and the cloud tier (optional for users)
 
 Reshaped by the owner on 2026-11-17. The base app keeps working with no

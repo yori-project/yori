@@ -2,6 +2,7 @@
 //! start from. Its own module as the names every click, hover, tooltip and
 //! automation answer goes by.
 
+use crate::model::files::InTree;
 use crate::model::layout::{Axis, PaneId, TabId};
 
 /// Something that can be clicked or dragged.
@@ -169,12 +170,12 @@ pub enum Target {
     /// A pane's "Move pane to a tab of its own" button, in the zoom
     /// button's place in a solo session's split.
     ToTab(PaneId),
-    /// A person's avatar in a pane's bar, by its place there: its tooltip says
-    /// who. Clicking it focuses its pane, as anywhere on the bar; there is no
-    /// menu.
-    Avatar(PaneId, usize),
-    /// A pane bar's "+N": its tooltip names the rest.
-    AvatarMore(PaneId),
+    /// A person's avatar, or a "+N", where it is drawn: its tooltip says
+    /// who; a click opens their person card, or the list of the rest
+    /// (a pane bar's also focuses its pane).
+    Person(crate::model::person_card::Place),
+    /// Something on the open person card or "+N"'s list.
+    PersonCard(crate::model::person_card::Hit),
     /// The link in a pane bar's words of who drives: "ask",
     /// "take", "cancel" or "hand back", doing what ⌘J does there.
     DriveLink(PaneId),
@@ -318,43 +319,21 @@ pub enum Target {
     /// Show or hide hidden entries in a machine's tree: on its row
     /// while its folders are shown.
     HiddenFiles(crate::model::machines::MachineId),
-    /// An entry of the tree: a folder expands, a file opens in a viewer.
+    /// An entry of a tree: a folder expands, a file opens in a viewer.
     Entry {
-        /// Its machine.
-        machine: crate::model::machines::MachineId,
-        /// Its path from home.
-        path: String,
+        /// Where it is.
+        at: InTree,
         /// It is a folder.
         folder: bool,
     },
     /// A folder's Pin (or Unpin, once pinned).
-    EntryPin {
-        /// Its machine.
-        machine: crate::model::machines::MachineId,
-        /// Its path from home.
-        path: String,
-    },
+    EntryPin(InTree),
     /// A folder's New terminal tab here.
-    EntryTerminal {
-        /// Its machine.
-        machine: crate::model::machines::MachineId,
-        /// Its path from home.
-        path: String,
-    },
+    EntryTerminal(InTree),
     /// An entry's Copy path.
-    EntryCopy {
-        /// Its machine.
-        machine: crate::model::machines::MachineId,
-        /// Its path from home.
-        path: String,
-    },
+    EntryCopy(InTree),
     /// "N more" in a folder: shows every row.
-    EntryMore {
-        /// Its machine.
-        machine: crate::model::machines::MachineId,
-        /// The folder, from home.
-        folder: String,
-    },
+    EntryMore(InTree),
     /// Something in a changes view.
     Changes(PaneId, crate::model::changes::Hit),
     /// Something in a session history tab.

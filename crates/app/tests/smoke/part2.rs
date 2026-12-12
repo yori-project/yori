@@ -538,6 +538,24 @@ fn files() {
     app.input(json!([{"type": "pointer", "action": "move", "x": px + 60.0, "y": py + ph / 2.0}]));
     let s = app.state();
     assert_eq!(s["window"]["cursor"], "grab", "{}", s["window"]);
+    // Clicked, the pin shows its files under it and opens no tab; with the
+    // folders hidden, the eye stays on the machine's row while it is open.
+    let tabs = |s: &Value| s["tabs"].as_array().map_or(0, Vec::len);
+    let before = tabs(&s);
+    app.run_with("machine.folders", &[&me]);
+    app.click(&format!("Pin docs on {me}: show its files"));
+    let s = app.until("docs' files drawn under its pin", |s| {
+        s["sidebar"]["files"]
+            .as_array()
+            .is_some_and(|r| r.iter().any(|r| r["pin"] == pin["id"] && r["kind"] == "note" && r["note"] == "empty"))
+    });
+    assert_eq!(tabs(&s), before, "a pin's click opens no tab");
+    assert!(yori_automation::state::labels(&s).contains(&format!("Show hidden files on {me}").as_str()), "the eye");
+    app.click(&format!("Pin docs on {me}: hide its files"));
+    app.until("docs' files hidden", |s| {
+        s["sidebar"]["files"].as_array().is_some_and(|r| !r.iter().any(|r| r["pin"] == pin["id"]))
+    });
+    app.run_with("machine.folders", &[&me]);
     // A file clicked: a viewer tab.
     app.run_with("folder.toggle", &[&me, "src"]);
     app.until("src listed again", |s| entry_names(&tree_rows(s, &id, "src")).contains(&"main.rs"));

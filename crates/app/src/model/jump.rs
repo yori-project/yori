@@ -54,6 +54,13 @@ pub enum Target {
     },
     /// Show this machine in the sidebar (opening it from the rail).
     Machine(String),
+    /// Show this pin's files, and the pin in the sidebar.
+    Pin {
+        /// Its machine's id.
+        machine: String,
+        /// The pin.
+        pin: yori_client::PinId,
+    },
     /// Run this command.
     Command(Command),
     /// Switch to this theme (`theme.switch`): `dark`, `light`, `system` or a file's name.
@@ -73,6 +80,7 @@ impl Target {
             Target::Tab(_) => "tab",
             Target::Session { .. } => "session",
             Target::Machine(_) => "machine",
+            Target::Pin { .. } => "pin",
             Target::Terminal { .. } => "terminal",
             Target::Command(_) => "command",
             Target::Theme(_) => "theme",
@@ -88,6 +96,7 @@ impl Target {
             Target::Tab(t) => t.to_string(),
             Target::Session { session, .. } => session.clone(),
             Target::Machine(m) => m.clone(),
+            Target::Pin { pin, .. } => pin.to_string(),
             Target::Terminal { terminal, .. } => terminal.clone(),
             Target::Command(c) => c.id(),
             Target::Theme(t) => t.clone(),
