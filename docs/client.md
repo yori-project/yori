@@ -52,9 +52,9 @@ below them should they ever reach lower, at most 88 px down:
      Any folder can be pinned.
    - **Pins and groups** [5, 6]: pinned folders, and groups made by
      dragging a pin onto another pin (drag out to ungroup; double-click to
-     rename a group). Clicking a pin shows its folder's files under it, a
-     tree as the folders' is, and clicking it again hides them; the
-     chevron after its pushpin says which.
+     rename a group). Clicking a pin shows its folder's files under it
+     (above its sessions), a tree as the folders' is, and clicking it again
+     hides them.
      Hovering a pin or group shows its quick actions [7]: new terminal tab
      here, the favourite agent here, else the most-used (with that
      agent's icon), and open in
@@ -1836,15 +1836,14 @@ an owner of kai-box reads its files", and the daemon refuses anyway.
   resolve; until the daemon has
   kept it, its click and quick actions say it's "still being pinned" and
   start nothing. Clicking a pin (`pin.files <machine> <pin>`, "Show or
-  hide a pin's files") shows its folder's files under it, after the
+  hide a pin's files") shows its folder's files under it, before the
   sessions in it, and opens no tab: drawn as the folders' tree draws
   home's, from the pin's folder (a pin outside home, or reached through
   a link, alike), its folders expanded on their own (`folder.toggle
   <machine> <path> <pin>`), its folder listed again at each opening.
   Clicking it again hides them and forgets what it expanded. Its tooltip
-  says which ("Pin ci on build: show its files", "…: hide its files"), and
-  a chevron after the pushpin points right while closed and down while
-  open. Any number of pins may be open, with the folders shown or not;
+  says which ("Pin ci on build: show its files", "…: hide its files").
+  Any number of pins may be open, with the folders shown or not;
   a folder drawn in several places is listed once, and all of a
   machine's places share its bounds (64 expansions, an open pin one of
   them; 4 listings in flight and 64 waiting, a pin's "missing" check
@@ -2525,7 +2524,11 @@ Status: **Built** (`crates/app/src/ui/input.rs`,
   sends the composed letter. AltGr on Linux is the layout's own level,
   not a modifier: AltGr+Q on a German layout sends `@`. **Option-as-Alt**
   (`option_as_alt`: `off`, the default, `left`, `right`, `both`) is the
-  Mac's; elsewhere Alt is always Alt (ESC and the key).
+  Mac's; elsewhere Alt is always Alt (ESC and the key). On the Mac,
+  outside the progressive protocol and modifyOtherKeys 2, Option+Left,
+  Option+Right and Option+Delete send `ESC b`, `ESC f` and `ESC d`
+  (jumping and deleting by word in shells, as Option+Backspace already
+  sends `ESC DEL`), regardless of `option_as_alt`.
 - **Input methods**: winit's input-method events (macOS marked
   text, XIM on X11, text-input-v3 on Wayland), allowed in the window
   with the terminal purpose, only while the focused pane drives (off
