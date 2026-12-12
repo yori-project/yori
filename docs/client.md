@@ -2524,7 +2524,11 @@ Status: **Built** (`crates/app/src/ui/input.rs`,
   sends the composed letter. AltGr on Linux is the layout's own level,
   not a modifier: AltGr+Q on a German layout sends `@`. **Option-as-Alt**
   (`option_as_alt`: `off`, the default, `left`, `right`, `both`) is the
-  Mac's; elsewhere Alt is always Alt (ESC and the key).
+  Mac's; elsewhere Alt is always Alt (ESC and the key). On the Mac,
+  outside the progressive protocol and modifyOtherKeys 2, Option+Left,
+  Option+Right and Option+Delete send `ESC b`, `ESC f` and `ESC d`
+  (jumping and deleting by word in shells, as Option+Backspace already
+  sends `ESC DEL`), regardless of `option_as_alt`.
 - **Input methods**: winit's input-method events (macOS marked
   text, XIM on X11, text-input-v3 on Wayland), allowed in the window
   with the terminal purpose, only while the focused pane drives (off
