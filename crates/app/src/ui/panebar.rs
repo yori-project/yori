@@ -123,6 +123,13 @@ impl Drawing<'_> {
         self.at.y + self.at.h / 2.0
     }
 
+    /// How strongly the pieces from its machine are drawn: at half
+    /// strength while their values are the last of a machine not
+    /// answering.
+    fn strength(&self) -> f32 {
+        if self.bar.stale { 0.5 } else { 1.0 }
+    }
+
     fn hovered(&self, target: &Target) -> bool {
         self.look.hover.as_ref() == Some(target)
     }
@@ -276,7 +283,7 @@ fn branch(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32) -> f32 {
     let hovered = d.hovered(&target);
     let pill = d.pill(x, branch_width(fonts.measure(Face::Ui, size, branch)) + 2.0 * PILL_PAD);
     s.rect(pill, pill_fill(ui, hovered), PILL / 2.0);
-    let alpha = if d.bar.stale { 0.5 } else { 1.0 };
+    let alpha = d.strength();
     let words = if hovered { ui.pane_bar_title } else { ui.secondary }.with_alpha(alpha);
     let marks = if hovered { ui.pane_bar_title } else { ui.pane_bar_text }.with_alpha(alpha);
     let x = pill.x + PILL_PAD;
@@ -293,7 +300,7 @@ fn branch(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32) -> f32 {
 fn diff(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32) -> f32 {
     let Some((added, removed)) = d.bar.diff.filter(|_| d.shows(Piece::Diff)) else { return x };
     let (ui, mono) = (d.ui(), d.mono());
-    let alpha = if d.bar.stale { 0.5 } else { 1.0 };
+    let alpha = d.strength();
     let (plus, minus) = (format!("+{added}"), format!("−{removed}"));
     let pw = fonts.measure(Face::Mono, mono, &plus);
     let space = fonts.measure(Face::Mono, mono, " ");

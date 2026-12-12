@@ -140,8 +140,8 @@ pub struct Bar {
     /// Commits ahead of and behind its upstream (not drawn: the branch
     /// switcher's).
     pub ahead_behind: Option<(u32, u32)>,
-    /// The branch and diff are last values from a machine that isn't
-    /// answering: drawn dimmed.
+    /// The branch, diff and port chips are last values from a machine
+    /// that isn't answering: drawn dimmed.
     pub stale: bool,
     /// Who drives, in the hand-off board's words (D26):
     /// "kai drives · ask" (an Editor), "kai drives · take" (an Owner),

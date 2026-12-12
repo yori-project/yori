@@ -1003,8 +1003,8 @@ told.
 
 **A machine not answering**: its panes' bars keep their place; the
 dot turns the dulled working colour (`unreachable`), the note says "build
-isn't answering", and the branch and diff keep their last values at half
-strength until it is heard again.
+isn't answering", and the branch, diff and port chips keep their last
+values at half strength until it is heard again.
 
 **Branch and diff are read** by an exec on the terminal's
 machine (`Client::git`), which its daemon allows an Owner of the

@@ -45,15 +45,73 @@ struct Chip {
     name: String,
 }
 
-/// `c` at `x`, brighter when hovered: where it ends.
+/// `c` at `x`, brighter when hovered, dimmed as the branch is while its
+/// machine isn't answering: where it ends.
 fn chip(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32, c: Chip) -> f32 {
     let (ui, size) = (d.ui(), d.size());
     let hovered = d.hovered(&c.target);
     let pill = d.pill(x, fonts.measure(Face::Ui, size, &c.words) + 2.0 * PILL_PAD);
     s.rect(pill, pill_fill(ui, hovered), PILL / 2.0);
     let y = baseline(fonts, Face::Ui, size, d.at.y, d.at.h);
-    let colour = if hovered { ui.pane_bar_title } else { ui.secondary };
+    let colour = if hovered { ui.pane_bar_title } else { ui.secondary }.with_alpha(d.strength());
     text(s, pill.x + PILL_PAD, y, Face::Ui, size, colour, c.words);
     s.hit_area(pill, c.target, c.name);
     pill.right() + GAP
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::model::keymap::Platform;
+    use crate::model::machines::Reach;
+    use crate::model::theme::{Rgba, Theme};
+    use crate::model::workspace::Workspace;
+    use crate::model::workspace::tests::{far_shell, terminal};
+    use crate::ui::scene::{Item, Look, build, geometry};
+    use crate::ui::terminal::Terminals;
+    use crate::ui::text::Fonts;
+    use yori_client::{Port, TerminalState};
+
+    /// The window drawn: the colour of each run of text that says `words`.
+    fn colours_of(w: &mut Workspace, words: &str) -> Vec<Rgba> {
+        let theme = Theme::dark();
+        let terminals = Terminals::default();
+        w.set_geometry(geometry(w, &theme, (8.0, 20.0)));
+        let look = Look {
+            theme: &theme,
+            mono_size: 13.0,
+            ui_size: 13.0,
+            cell: (8.0, 20.0),
+            platform: Platform::Mac,
+            focused: true,
+            hover: None,
+            terminals: &terminals,
+            blink_on: true,
+            dragging: None,
+            form: None,
+            files: Default::default(),
+            find: None,
+            link: None,
+        };
+        let s = build(w, &look, &mut Fonts::bundled());
+        s.items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Text { text, colour, .. } if text == words => Some(*colour),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_chip_is_drawn_at_half_strength_while_its_machine_isnt_answering() {
+        let (mut w, build, _) = far_shell(3);
+        let mut far = terminal("far", TerminalState::Running);
+        far.terminals[0].ports = vec![Port { port: 3000, address: "127.0.0.1".parse().unwrap() }];
+        w.on_machine_sessions(&build, vec![far]);
+        let answering = colours_of(&mut w, "3000 ↗");
+        assert_eq!(answering.len(), 1, "one chip drawn: {answering:?}");
+        w.on_machine_reach(&build, Reach::NotAnswering);
+        let stale = colours_of(&mut w, "3000 ↗");
+        assert_eq!(stale, [answering[0].with_alpha(0.5)], "dimmed as the branch and diff are");
+    }
 }

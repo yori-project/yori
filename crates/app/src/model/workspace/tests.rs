@@ -52,7 +52,7 @@ pub(super) fn geometry() -> Geometry {
     }
 }
 
-pub(super) fn terminal(id: &str, state: TerminalState) -> Session {
+pub(crate) fn terminal(id: &str, state: TerminalState) -> Session {
     Session {
         id: SessionId::new(id),
         name: id.into(),
@@ -99,7 +99,7 @@ pub(crate) fn listed_again(sessions: &[SessionView]) -> Vec<Session> {
 /// structures: every edit it sends is applied as the daemon applies it
 /// (or refused, saying why, once `refuse` is set), and answered after
 /// the session list that shows it, as the client crate does.
-pub(super) struct T {
+pub(crate) struct T {
     w: Workspace,
     refuse: Option<String>,
     /// Each terminal the model ends and removes goes from the listing at
@@ -2415,7 +2415,7 @@ fn a_machine_not_answering_says_so_in_its_panes_and_past_the_bound_keys_are_said
 }
 
 /// A pane driving a shell on build, `rtt_ms` away, showing `$ `.
-pub(super) fn far_shell(rtt_ms: u64) -> (T, MachineId, PaneId) {
+pub(crate) fn far_shell(rtt_ms: u64) -> (T, MachineId, PaneId) {
     let (mut w, build, _) = with_machines();
     w.on_machine_reach(&build, Reach::online(std::time::Duration::from_millis(rtt_ms)));
     w.on_machine_sessions(&build, vec![terminal("far", TerminalState::Running)]);
