@@ -3,13 +3,15 @@ resolver = "3"
 members = ["crates/app-scenarios", "crates/app", "crates/automation"]
 
 [workspace.package]
-version = "0.1.5"
+version = "0.1.6"
 edition = "2024"
 publish = false
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/yori-project/yori"
 
 [workspace.dependencies]
+# Kept at 0.1.5 while patched below against yori-daemon's 0.1.5 M8f commit;
+# bumped together with the published crates once yori-daemon publishes 0.1.7.
 yori-version = { version = "0.1.5" }
 yori-proto = { version = "0.1.5" }
 yori-release = { version = "0.1.5" }
