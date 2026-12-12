@@ -1,13 +1,13 @@
-//! A pin's row in the sidebar: its filled pushpin (a click unpins it), a
-//! chevron saying whether its files are shown (a click on the row shows or
-//! hides them), its folder's name, "missing" when its daemon said the
-//! folder isn't there, and, hovered, its quick actions: the editor, a new
-//! terminal tab and the favourite or most-used agent.
+//! A pin's row in the sidebar: its filled pushpin (a click unpins it),
+//! its folder's name (a click on the row shows or hides its files), "missing"
+//! when its daemon said the folder isn't there, and, hovered, its quick
+//! actions: the editor, a new terminal tab and the favourite or most-used
+//! agent.
 
 use super::super::canvas::Canvas;
 use super::super::scene::{Look, Scene, Target, baseline};
 use super::super::text::Face;
-use super::{Editing, chevron, code_icon, pin_icon, terminal_icon, text};
+use super::{Editing, code_icon, pin_icon, terminal_icon, text};
 use crate::model::catalog::{Entry as CatalogEntry, Kind};
 use crate::model::files::pin_name;
 use crate::model::layout::Rect;
@@ -20,9 +20,6 @@ use yori_client::{GroupId, PinId, PinItem};
 /// A quick action's button, and the gap between two.
 const BUTTON: f32 = 22.0;
 const BUTTON_GAP: f32 = 2.0;
-/// The chevron after the pushpin, and the room it takes before the name.
-const CHEVRON: f32 = 11.0;
-const CHEVRON_ROOM: f32 = 14.0;
 
 /// The pin a row draws.
 pub(in crate::ui) struct PinRow<'a> {
@@ -69,9 +66,7 @@ pub(super) fn pin_row(c: &mut Canvas, w: &Workspace, row: Rect, p: &PinRow, e: &
     };
     let name = pin_name(p.folder);
     let base = super::super::sidebar::text_size(c.look);
-    let chevron_x = r.x + 6.0 + 12.0 + 8.0;
-    chevron(c.s, chevron_x, r.y + (r.h - CHEVRON) / 2.0, CHEVRON, p.open, ui.label.with_alpha(alpha));
-    let nx = chevron_x + CHEVRON_ROOM;
+    let nx = r.x + 6.0 + 12.0 + 8.0;
     let shown = c.fonts.fit(Face::Ui, base, &name, (end - nx).max(0.0));
     let colour = if hovered { ui.text } else { ui.secondary };
     let b = baseline(c.fonts, Face::Ui, base, r.y, r.h);

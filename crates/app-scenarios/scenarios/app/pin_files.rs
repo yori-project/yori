@@ -203,24 +203,27 @@ fn ci_has_a_session(s: &Value) -> bool {
 }
 
 /// ci is open, its folder `src` by its absolute path and its file `a.txt`
-/// among its rows, every drawn row below its sessions' rows.
+/// among its rows, every drawn row above its sessions' rows.
 fn ci_files_drawn(s: &Value) -> bool {
     let Some(ci) = pin(s, "build", "ci") else { return false };
-    let Some(sessions_end) = bottom_of_sessions_under(s, ci) else { return false };
+    let Some(sessions_top) = top_of_sessions_under(s, ci) else { return false };
     let rows = pin_rows(s, ci);
     let src = ci["path"].as_str().map(|f| format!("{f}/src"));
     ci["open"] == true
         && rows.iter().any(|r| r["name"] == "src" && r["path"].as_str() == src.as_deref())
         && rows.iter().any(|r| r["name"] == "a.txt" && r["kind"] == "file" && r["rect"].is_object())
-        && rows.iter().all(|r| r["rect"]["y"].as_f64().is_none_or(|y| y >= sessions_end))
+        && rows.iter().all(|r| match (r["rect"]["y"].as_f64(), r["rect"]["height"].as_f64()) {
+            (Some(y), Some(h)) => y + h <= sessions_top,
+            _ => true,
+        })
 }
 
-/// Where the lowest row of the sessions drawn under `pin` ends, if any is.
-fn bottom_of_sessions_under(s: &Value, pin: &Value) -> Option<f64> {
+/// Where the highest row of the sessions drawn under `pin` starts, if any is.
+fn top_of_sessions_under(s: &Value, pin: &Value) -> Option<f64> {
     let sessions = s["sidebar"]["sessions"].as_array()?;
     let under = sessions.iter().filter(|x| x["pins"].as_array().is_some_and(|p| p.contains(&pin["id"])));
     let rects = under.flat_map(|x| x["terminals"].as_array().into_iter().flatten().map(|t| &t["rect"]));
-    rects.filter_map(|r| Some(r["y"].as_f64()? + r["height"].as_f64()?)).reduce(f64::max)
+    rects.filter_map(|r| r["y"].as_f64()).reduce(f64::min)
 }
 
 /// The viewer shows ci's `a.txt`, by its absolute path.

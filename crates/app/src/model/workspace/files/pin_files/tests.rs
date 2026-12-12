@@ -255,7 +255,7 @@ fn a_listing_a_worktrees_tab_asked_for_never_reaches_the_sidebar() {
 }
 
 #[test]
-fn a_pins_files_come_after_the_sessions_in_its_folder() {
+fn a_pins_files_come_before_the_sessions_in_its_folder() {
     let (mut w, build, ci, _) = build_with_pins();
     let mut session = super::super::super::tests::terminal("ci", yori_client::TerminalState::Running);
     session.terminals[0].folder = Some("/home/b/code/ci".into());
@@ -263,10 +263,10 @@ fn a_pins_files_come_after_the_sessions_in_its_folder() {
     w.toggle_pin_files(&build, ci).unwrap();
     w.on_listed(&build, "code/ci", Asker::Sidebar, Ok(listing("/home/b/code/ci", &[("a.txt", EntryKind::File)])));
     let (placed, _) = rows(&w);
-    let last_session = placed.iter().rposition(|p| matches!(&p.row, Row::Terminal { pin: Some(p), .. } if *p == ci));
-    let first_entry = placed.iter().position(|p| matches!(&p.row, Row::Entry { pin: Some(p), .. } if *p == ci));
-    assert!(last_session.is_some() && first_entry.is_some(), "{placed:?}");
-    assert!(first_entry > last_session, "its sessions first, then its files");
+    let last_entry = placed.iter().rposition(|p| matches!(&p.row, Row::Entry { pin: Some(p), .. } if *p == ci));
+    let first_session = placed.iter().position(|p| matches!(&p.row, Row::Terminal { pin: Some(p), .. } if *p == ci));
+    assert!(last_entry.is_some() && first_session.is_some(), "{placed:?}");
+    assert!(last_entry < first_session, "its files first, then its sessions");
 }
 
 #[test]

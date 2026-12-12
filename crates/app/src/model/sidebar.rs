@@ -203,14 +203,13 @@ fn machine_pins(
             .filter(|(_, t)| by_pin.get(&t.id) == Some(&p.id))
             .collect();
         // Set in under its pin, so it reads as the pin's (it lined up with the
-        // pin).
+        // pin): its files first when open, then its sessions.
         let indent = if group.is_some() { 2.0 * CHILD } else { CHILD };
-        session_rows(out, y, m, &under, Under { pin: Some(p.id), indent });
-        // Its files after its sessions, set in as they are.
         if let Some(tree) = tree.filter(|_| open) {
             let folder = p.folder.display().to_string();
             tree_rows(out, y, m, tree, TreeStart { pin: Some(p.id), folder: &folder, indent });
         }
+        session_rows(out, y, m, &under, Under { pin: Some(p.id), indent });
     };
     for item in &w.shown_pins(&m.id) {
         match item {
