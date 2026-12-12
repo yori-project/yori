@@ -1,0 +1,197 @@
+//! A left press on what it is on, by the part of the window it is in:
+//! every target is named here, so a new one can't be built until what a
+//! press on it does is decided. The targets taken before a press gets
+//! here, and the window's own chrome, are each named once as a pattern.
+
+use crate::ui::App;
+use crate::ui::scene::Target;
+
+/// The targets taken before [`App::press`]: by a chat or the shells, a
+/// pane, or a card or a menu while it's open.
+macro_rules! taken_above {
+    () => {
+        Target::Chat(_)
+            | Target::ChatButton(_)
+            | Target::ChatUnread { .. }
+            | Target::ChatLink(_)
+            | Target::Shells(_)
+            | Target::Pane(_)
+            | Target::PaneBar(_)
+            | Target::Share(_)
+            | Target::SwitcherItem(_)
+            | Target::SwitcherCard
+            | Target::SwitcherOutside
+            | Target::GitMenu(_)
+            | Target::JumpOutside
+            | Target::JumpCard
+            | Target::JumpItem(_)
+            | Target::SshOutside
+            | Target::SshCard
+            | Target::SshSuggest(_)
+            | Target::SshSave
+            | Target::NewTabItem(_)
+            | Target::NewTabOutside
+            | Target::NewTabCard
+            | Target::PaneMenuItem(_)
+            | Target::PaneMenuOutside
+            | Target::PaneMenuCard
+            | Target::DropdownItem(_)
+            | Target::DropdownOutside
+            | Target::DropdownCard
+            | Target::SettingsMenu(_)
+            | Target::GroupName { .. }
+    };
+}
+
+/// The window's chrome: the sidebar's rows and buttons, the Agents view,
+/// the tab strip, and the window's dividers, edges and question.
+macro_rules! chrome {
+    () => {
+        Target::Session { .. }
+            | Target::Shared { .. }
+            | Target::SessionTerminal { .. }
+            | Target::LeaveShared { .. }
+            | Target::Agent { .. }
+            | Target::Machine(_)
+            | Target::Star(_)
+            | Target::MachineUpdate(_)
+            | Target::RemoveMachine(_)
+            | Target::MachineTerminal(_)
+            | Target::Jump
+            | Target::Settings
+            | Target::UpdateAll
+            | Target::UpdatePill
+            | Target::NotUpdated
+            | Target::AddMachine
+            | Target::ToggleSidebar
+            | Target::RailAgents
+            | Target::AgentsHeading
+            | Target::RailMachine(_)
+            | Target::RailShared
+            | Target::AgentsPage
+            | Target::AgentsOrder(_)
+            | Target::AgentsMine
+            | Target::AgentsRow { .. }
+            | Target::AgentsButton { .. }
+            | Target::Tab(..)
+            | Target::CloseTab(_)
+            | Target::GroupLabel(_)
+            | Target::NewTab
+            | Target::StopEcho(_)
+            | Target::Divider(..)
+            | Target::SidebarEdge
+            | Target::MoveWindow
+            | Target::PromptYes
+            | Target::PromptNo
+    };
+}
+
+impl App {
+    /// A left press at `at` on `target`, by the part of the window it is
+    /// in; `double` if it is the second of a double-click.
+    pub(super) fn press(&mut self, target: Target, at: (f32, f32), double: bool) {
+        match target {
+            taken_above!() => {}
+            t @ chrome!() => self.press_chrome(t, at, double),
+            t => self.press_content(t, at, double),
+        }
+    }
+
+    /// A press on the window's chrome.
+    fn press_chrome(&mut self, target: Target, at: (f32, f32), double: bool) {
+        match target {
+            t @ (Target::Session { .. }
+            | Target::Shared { .. }
+            | Target::SessionTerminal { .. }
+            | Target::LeaveShared { .. }
+            | Target::Agent { .. }) => self.press_session_row(t),
+            t @ (Target::Machine(_)
+            | Target::Star(_)
+            | Target::MachineUpdate(_)
+            | Target::RemoveMachine(_)
+            | Target::MachineTerminal(_)) => self.press_machine_row(t, at),
+            t @ (Target::AgentsPage
+            | Target::AgentsOrder(_)
+            | Target::AgentsMine
+            | Target::AgentsRow { .. }
+            | Target::AgentsButton { .. }) => self.press_agents_view(t),
+            t @ (Target::Tab(..)
+            | Target::CloseTab(_)
+            | Target::GroupLabel(_)
+            | Target::NewTab
+            | Target::StopEcho(_)) => self.press_strip(t, at),
+            t @ (Target::Divider(..)
+            | Target::SidebarEdge
+            | Target::MoveWindow
+            | Target::PromptYes
+            | Target::PromptNo) => self.press_window(t, double),
+            t @ (Target::Jump
+            | Target::Settings
+            | Target::UpdateAll
+            | Target::UpdatePill
+            | Target::NotUpdated
+            | Target::AddMachine
+            | Target::ToggleSidebar
+            | Target::RailAgents
+            | Target::AgentsHeading
+            | Target::RailMachine(_)
+            | Target::RailShared) => self.press_sidebar_button(t),
+            _ => unreachable!("only the chrome's targets reach `press_chrome`"),
+        }
+    }
+
+    /// A press on a pane's bar or a view, a card, the files or the pins.
+    fn press_content(&mut self, target: Target, at: (f32, f32), double: bool) {
+        match target {
+            taken_above!() | chrome!() => unreachable!("`press` takes these itself, or gives them to `press_chrome`"),
+            t @ (Target::Split(_)
+            | Target::Close(_)
+            | Target::Zoom(_)
+            | Target::Find(..)
+            | Target::ToTab(_)
+            | Target::Avatar(..)
+            | Target::AvatarMore(_)) => self.press_pane_bar(t),
+            t @ (Target::DriveLink(_) | Target::HandOver(_) | Target::NotNow(_) | Target::Invite(_)) => {
+                self.press_drive_button(t)
+            }
+            t @ (Target::Connect(_)
+            | Target::Changes(..)
+            | Target::Worktrees(..)
+            | Target::MachineWorktrees(_)
+            | Target::History(..)
+            | Target::Branch(_)
+            | Target::Diff(_)
+            | Target::Forwards(_)) => self.press_pane_view(t),
+            t @ (Target::Setting(..)
+            | Target::FontField
+            | Target::SettingsPage
+            | Target::SettingsSection(_)
+            | Target::DropdownButton(_)) => self.press_settings(t),
+            t @ (Target::CardField(..) | Target::CardSuggest(_) | Target::CardCopy(_) | Target::CardClear(_)) => {
+                self.press_card_field(t)
+            }
+            t @ (Target::CardUpdate(_)
+            | Target::CardMatch(_)
+            | Target::CardAsk(..)
+            | Target::CardConfirm
+            | Target::CardCancel
+            | Target::CardRelay(_)
+            | Target::KeepRelayOn) => self.press_card_update(t),
+            t @ (Target::Folders(_)
+            | Target::HiddenFiles(_)
+            | Target::Entry { .. }
+            | Target::EntryPin { .. }
+            | Target::EntryTerminal { .. }
+            | Target::EntryCopy { .. }
+            | Target::EntryMore { .. }) => self.press_files(t),
+            t @ (Target::Pin { .. }
+            | Target::PinTerminal { .. }
+            | Target::PinAgent { .. }
+            | Target::PinEditor { .. }
+            | Target::PinUnpin { .. }) => self.press_pin(t, at),
+            t @ (Target::Group { .. } | Target::GroupTerminal { .. } | Target::GroupEditor { .. }) => {
+                self.press_pin_group(t, at, double)
+            }
+        }
+    }
+}

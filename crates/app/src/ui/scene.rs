@@ -3,6 +3,7 @@
 //! each clickable thing is. No GPU here, so layout is tested without a
 //! window; `gpu` turns a scene into pixels, for the window and for `shot`.
 
+mod frame;
 mod icons;
 mod item;
 mod lifted;
@@ -18,13 +19,11 @@ use crate::model::keymap::Platform;
 use crate::model::layout::{PaneId, Rect, TabId};
 use crate::model::theme::{Rgba, Theme};
 use crate::model::workspace::{Geometry, Workspace};
+pub(super) use frame::Frame;
+pub use frame::build;
 pub(super) use icons::{cog, half_disc, magnifier, mark, note, rings, screen};
 pub use item::Item;
-use lifted::{lifted_pane, lifted_tab_out};
-use pane_card::{empty, pane_card};
-use pane_overlays::prompt_card;
 pub use strip_drag::{StripDrag, StripDrop};
-use tab_strip::tab_strip;
 pub use target::Target;
 
 /// How much of its colour a group shown from the launch cache keeps
@@ -245,116 +244,6 @@ pub struct Look<'a> {
     pub find: Option<super::viewer::FindField<'a>>,
     /// The link marked under the pointer.
     pub link: Option<&'a crate::model::link::Link>,
-}
-
-/// Build the frame for `w`.
-pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
-    let ui = &look.theme.ui;
-    let clear = look.theme.chrome.as_ref().map_or(ui.window, |c| c.desk);
-    let mut s = Scene { size: w.win().window, clear, ..Scene::default() };
-    let g = match w.win().geometry {
-        Some(g) => g,
-        None => geometry(w, look.theme, look.cell),
-    };
-    chrome::sidebar(&mut s, w, look, fonts);
-    chrome::in_strip_look(look, |strip_look| tab_strip(&mut s, w, strip_look, fonts, &g));
-    let rects = w.pane_rects();
-    if rects.is_empty() {
-        empty(&mut s, w, look, fonts, &g);
-    }
-    let focused = w.layout.focused();
-    for (id, rect) in &rects {
-        if let Some(pane) = w.panes.get(id) {
-            pane_card(&mut s, w, look, fonts, &g, pane, *rect, focused == Some(*id));
-        } else if w.settings_tab == Some(*id)
-            && let Some(form) = &look.form
-        {
-            super::form::draw(&mut s, w, form, look, fonts, *rect, focused == Some(*id));
-        } else if w.is_agents_view(*id) {
-            s.agents = Some(super::agents_view::draw(&mut s, w, look, fonts, *rect, focused == Some(*id)));
-        } else if let Some(v) = w.viewers.get(id) {
-            let find = look.find.as_ref().filter(|_| focused == Some(*id));
-            super::viewer::draw(&mut s, w, look, fonts, &g, *id, v, *rect, focused == Some(*id), find);
-        } else if w.changes.contains_key(id) {
-            super::changes::draw(&mut s, w, look, fonts, *id, *rect, focused == Some(*id));
-        } else if w.history.contains_key(id) {
-            super::history::draw(&mut s, w, look, fonts, *id, *rect, focused == Some(*id));
-        } else if w.worktrees.views.contains_key(id) {
-            let place = super::worktrees::Place { pane: *id, rect: *rect, focused: focused == Some(*id) };
-            super::worktrees::draw(&mut s, w, look, fonts, place);
-        }
-    }
-    // The chat panel or helper shells side panel beside the panes.
-    super::chat::draw(&mut s, w, look, fonts);
-    super::shells::draw(&mut s, w, look, fonts);
-    // A zoomed pane has no dividers beside it.
-    if let Some(tab) = w.layout.active().filter(|_| w.zoomed_pane().is_none()) {
-        for d in tab.root.dividers(g.pane_area, g.gap) {
-            s.hit_area(d.rect, Target::Divider(d.path, d.axis), "");
-        }
-    }
-    let edge = chrome::sidebar_extent(w, look.theme);
-    s.hit_area(Rect::new(edge - 3.0, 0.0, 6.0, w.win().window.1), Target::SidebarEdge, "");
-    lifted_pane(&mut s, w, look, fonts, &rects);
-    lifted_tab_out(&mut s, w, look, fonts);
-    // A question asked from the sidebar, over the panes.
-    if let Some(prompt) = w.win().prompt.as_ref().filter(|p| p.pane.is_none()) {
-        prompt_card(&mut s, look, fonts, g.pane_area, &prompt.text, &prompt.confirm);
-    }
-    // The new-tab menu under the strip's `+`.
-    if let Some(menu) = &w.win().new_tab_menu {
-        super::newtab::draw(&mut s, w, menu, look, fonts);
-    }
-    // A drop-down list, under its row's button.
-    if let Some(list) = &w.win().dropdown {
-        super::dropdown::draw(&mut s, w, list, look, fonts);
-    }
-    // The pane menu, at the pointer that opened it, or
-    // the git menu or its picker over its changes view.
-    super::gitmenu::menus_over_panes(&mut s, w, look, fonts);
-    // The branch switcher, under the branch it was opened from.
-    if let Some(sw) = &w.win().switcher {
-        let anchor = s
-            .hits
-            .iter()
-            .find(|h| matches!(&h.target, Target::Branch(p) | Target::Changes(p, crate::model::changes::Hit::Branch) if *p == sw.pane))
-            .map(|h| h.rect)
-            .or_else(|| rects.iter().find(|(p, _)| *p == sw.pane).map(|(_, r)| Rect::new(r.x + 10.0, r.y, 0.0, 24.0)))
-            .unwrap_or(Rect::new(g.pane_area.x + 10.0, g.pane_area.y, 0.0, 24.0));
-        super::changes::switcher(&mut s, sw, look, fonts, anchor);
-        s.cursor = None;
-    }
-    // Add a machine's card over the window, taking every click and key
-    // while it's open.
-    if w.connect_here() {
-        super::connect::draw(&mut s, w, look, fonts);
-        s.cursor = None;
-    }
-    // The Share dialog over the window, taking every click and key while
-    // it's open.
-    if let Some(share) = &w.win().share {
-        super::share::draw(&mut s, w, share, look, fonts);
-        s.cursor = None;
-    }
-    // The SSH address card over everything, taking every click while it's
-    // open.
-    if let Some(card) = &w.win().ssh_card {
-        super::sshcard::draw(&mut s, w, card, look, fonts);
-        s.cursor = None;
-    }
-    // The warning that a machine's relay stays on.
-    if w.machine_settings.relay_warning.is_some() {
-        super::machines::relay_warning::draw(&mut s, w, look, fonts);
-        s.cursor = None;
-    }
-    // Jump anywhere over everything, taking every click while it's open.
-    if let Some(jump) = &w.win().jump {
-        super::jump::draw(&mut s, jump, look, fonts);
-        // Nothing under it has the input method's place.
-        s.cursor = None;
-    }
-    super::tooltip::draw(&mut s, look, fonts);
-    s
 }
 
 /// `top` over `below`, both straight alpha: what CSS draws for a

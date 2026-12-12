@@ -48,7 +48,8 @@ impl App {
         }
     }
 
-    /// A view a pane shows.
+    /// A view a pane shows, a piece of its bar that opens one, or a port:
+    /// its chip, or its forward on a machine's card.
     pub(super) fn press_pane_view(&mut self, target: Target) {
         match target {
             Target::Connect(hit) => self.connect_click(hit),
@@ -63,6 +64,12 @@ impl App {
             Target::Diff(pane) => {
                 self.workspace.focus(pane);
                 let _ = self.run_command(Command::Git(crate::model::commands::Git::OpenChanges), &[]);
+            }
+            // "+N"'s menu opens at the pointer.
+            Target::Forwards(hit) => {
+                if let Err(why) = self.workspace.forwards_click(hit, self.ui().pointer) {
+                    self.workspace.say(why);
+                }
             }
             _ => unreachable!("only the targets `press` routes to `press_pane_view` reach it"),
         }

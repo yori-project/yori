@@ -64,6 +64,45 @@ pub enum Target {
     HandOver(String),
     /// Move the tab shown to this window (`tab.to-window`).
     ToWindow(String),
+    /// Forward a port of a machine, or stop forwarding one (`forward.open`,
+    /// `forward.stop`).
+    Forward(Forwarding),
+}
+
+/// What a Jump anywhere item does with a machine's ports.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Forwarding {
+    /// Its card takes a port to forward (`forward.open <machine>`).
+    Open {
+        /// The machine's id.
+        machine: String,
+    },
+    /// Stop forwarding `port` (`forward.stop <machine> <port>`).
+    Stop {
+        /// The machine's id.
+        machine: String,
+        /// The port on it.
+        port: u16,
+    },
+}
+
+impl Forwarding {
+    /// Its id, as `state` says it: the machine's id, and the port after
+    /// it for a stop (`<id>:3000`).
+    fn id(&self) -> String {
+        match self {
+            Forwarding::Open { machine } => machine.clone(),
+            Forwarding::Stop { machine, port } => format!("{machine}:{port}"),
+        }
+    }
+
+    /// The command it runs, with its arguments.
+    fn command(&self) -> (Command, Vec<String>) {
+        match self {
+            Forwarding::Open { machine } => (Command::ForwardOpen, vec![machine.clone()]),
+            Forwarding::Stop { machine, port } => (Command::ForwardStop, vec![machine.clone(), port.to_string()]),
+        }
+    }
 }
 
 impl Target {
@@ -79,6 +118,7 @@ impl Target {
             Target::SshAddress(_) => "ssh",
             Target::HandOver(_) => "hand-over",
             Target::ToWindow(_) => "to-window",
+            Target::Forward(_) => "forward",
         }
     }
 
@@ -94,6 +134,25 @@ impl Target {
             Target::SshAddress(m) => m.clone(),
             Target::HandOver(who) => who.clone(),
             Target::ToWindow(w) => w.clone(),
+            Target::Forward(f) => f.id(),
+        }
+    }
+}
+
+impl Target {
+    /// The command picking it runs, with its arguments, for a target that
+    /// is a command with arguments: a session opened, an SSH address card,
+    /// a hand-over, a tab moved to a window, a port forwarded or stopped.
+    pub fn as_command(&self) -> Option<(Command, Vec<String>)> {
+        match self {
+            Target::Session { machine, session } => {
+                Some((Command::OpenSession, vec![session.clone(), machine.clone()]))
+            }
+            Target::SshAddress(machine) => Some((Command::SetSsh, vec![machine.clone()])),
+            Target::HandOver(who) => Some((Command::HandOver, vec![who.clone()])),
+            Target::ToWindow(window) => Some((Command::TabToWindow, vec![window.clone()])),
+            Target::Forward(f) => Some(f.command()),
+            _ => None,
         }
     }
 }

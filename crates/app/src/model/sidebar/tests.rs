@@ -35,6 +35,7 @@ fn session(id: &str, terminals: &[(&str, TerminalState)]) -> Session {
                 agent: None,
                 parent: None,
                 conversation: None,
+                ports: Vec::new(),
             })
             .collect(),
         structure: Default::default(),

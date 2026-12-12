@@ -15,6 +15,7 @@ pub mod connect;
 pub mod files;
 pub mod find_keys;
 pub mod folder_rows;
+pub mod forwards;
 pub mod git;
 pub mod git_actions;
 pub mod git_commands;

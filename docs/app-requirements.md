@@ -39,8 +39,10 @@ the milestone that builds them.
     diff must be substantially better than earlier tools' (see open questions).
 14. **Star a key machine.**
 15. **Pane bar.** Shows that the program is running (or its agent state),
-    the folder, the branch, the diff, and window actions, plus who's in
-    the session and a button to invite people. It must stay clean.
+    the folder, the branch, the diff, the ports its programs listen on
+    (one click opens one in the browser: M8f), and window actions, plus
+    who's in the session and a button to invite people. It must stay
+    clean.
 16. **Machines on the network are found automatically.** Adding one is a click.
 17. **Yori installs itself on a machine that doesn't have it**, once you've
     given access and confirmed.

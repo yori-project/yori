@@ -1,9 +1,11 @@
 //! Every command the app has, with the one id that Jump anywhere,
 //! `keys.toml` and the automation socket's `do` all use.
 
+mod family;
 mod git;
 mod names;
 
+pub use family::Family;
 pub use git::Git;
 
 /// One command. Its id never changes once shipped: `keys.toml` files name it.
@@ -270,6 +272,11 @@ pub enum Command {
     /// Open Clean up's dialog for a worktree: the one at
     /// the path given, else the one selected. It asks first.
     CleanUpWorktree,
+    /// Forward a machine's port here: `<machine> <port>`; with only the
+    /// machine, its card takes the port.
+    ForwardOpen,
+    /// Stop forwarding a machine's port: `<machine> <port>`.
+    ForwardStop,
 }
 
 impl Command {
@@ -329,6 +336,8 @@ impl Command {
                 | Command::Linger
                 | Command::SendText
                 | Command::Git(Git::CreateBranch)
+                | Command::ForwardOpen
+                | Command::ForwardStop
         )
     }
 }

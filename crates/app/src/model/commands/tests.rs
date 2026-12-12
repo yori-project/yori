@@ -147,8 +147,12 @@ const BEFORE_GIT_MENU: &[(&str, &str)] = &[
 ];
 
 /// Every command's id and title after the git menu's.
-const AFTER_GIT_MENU: &[(&str, &str)] =
-    &[("worktrees.open", "Show worktrees"), ("worktrees.clean-up", "Clean up worktree")];
+const AFTER_GIT_MENU: &[(&str, &str)] = &[
+    ("worktrees.open", "Show worktrees"),
+    ("worktrees.clean-up", "Clean up worktree"),
+    ("forward.open", "Forward a port of a machine"),
+    ("forward.stop", "Stop forwarding a port"),
+];
 
 #[test]
 fn every_command_keeps_its_id_title_and_place() {

@@ -69,6 +69,8 @@ pub struct Machines {
     pub this_relay: Option<Result<String, yori_client::NoRelay>>,
     /// Whether this machine goes direct, as its daemon says.
     pub direct_paths: yori_client::DirectPaths,
+    /// The forwards this machine's daemon holds, as it told this app.
+    pub forwards: super::forwards::Forwards,
 }
 
 impl Machines {
@@ -89,6 +91,7 @@ impl Machines {
             known: BTreeSet::new(),
             this_relay: None,
             direct_paths: yori_client::DirectPaths::On,
+            forwards: super::forwards::Forwards::default(),
         }
     }
 

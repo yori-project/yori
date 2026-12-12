@@ -1,6 +1,7 @@
 //! What a pane's bar says, as `state` says it.
 
 use super::super::pane::Pane;
+use super::super::panebar::ports::{self, PortChip};
 use super::super::workspace::Workspace;
 use super::{UiFacts, avatar_json};
 use serde_json::{Value, json};
@@ -29,6 +30,9 @@ pub(super) fn bar_json(w: &Workspace, ui: &UiFacts, pane: &Pane) -> Value {
         "ahead": bar.ahead_behind.map(|(a, _)| a),
         "behind": bar.ahead_behind.map(|(_, b)| b),
         "stale": bar.stale,
+        // Its port chips, drawn or in "+N"'s menu, and "+N" itself.
+        "ports": port_chips_json(&bar.ports),
+        "more_ports": ports::more_text(&bar.ports),
         "driver": bar.driver,
         // The link in it, and whether it says keys went nowhere.
         "link": bar.link,
@@ -63,4 +67,13 @@ pub(super) fn bar_json(w: &Workspace, ui: &UiFacts, pane: &Pane) -> Value {
         "invite": bar.invite,
         "dropped": Vec::<String>::new(),
     })
+}
+
+/// Each port chip: its port, where its forward listens here when that
+/// differs, its words, and whether it is in "+N"'s menu.
+fn port_chips_json(chips: &[PortChip]) -> Vec<Value> {
+    let drawn = ports::drawn(chips).len();
+    let chip =
+        |(i, c): (usize, &PortChip)| json!({"port": c.port, "local": c.local, "text": c.text(), "in_menu": i >= drawn});
+    chips.iter().enumerate().map(chip).collect()
 }

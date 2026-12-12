@@ -10,7 +10,7 @@ mod unconnected;
 use super::daemon_told::daemon_told;
 use super::machines::{Answers, Kept, Reached, machines_of, pins, sessions_of};
 use super::notice::Notice;
-use super::{DIALING, Notify, PaneCall, chat, connect, history, share, updates, worktrees};
+use super::{DIALING, Notify, PaneCall, chat, connect, forwards, history, share, updates, worktrees};
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
 use crate::model::workspace::Effect;
@@ -194,6 +194,7 @@ impl Carrier {
                         daemon_told(&c, id, notify.clone()),
                         updates::latest_release_of(c.clone(), notify.clone()),
                         updates::this_machine_s_relay(c.clone(), notify.clone()),
+                        forwards::told(c.clone(), notify.clone()),
                         machines_of(c, notify)
                     );
                 }));
@@ -266,6 +267,10 @@ impl Carrier {
             | Effect::GitRead { .. }
             | Effect::Git { .. }
             | Effect::Arrange { .. }) => self.asking_effect(e),
+            Effect::Forwards(effect) => forwards::run(effect, here, &self.notify, &mut self.tasks),
+            Effect::Browse { .. } => {
+                unreachable!("the window opens a page itself: no `Browse` reaches the client thread")
+            }
         }
     }
 

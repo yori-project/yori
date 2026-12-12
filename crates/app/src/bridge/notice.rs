@@ -8,6 +8,10 @@ use std::sync::Arc;
 use tokio::sync::mpsc;
 use yori_client::{Event, Machine, Pins, Session, Started};
 
+mod kind;
+
+pub use kind::Area;
+
 /// What the daemon said, for the model.
 #[derive(Debug)]
 pub enum Notice {
@@ -195,6 +199,9 @@ pub enum Notice {
     Chat(crate::model::chat::ChatNotice),
     /// What a worktrees tab or a machine's worktrees icon asked came back.
     Worktrees(crate::model::worktrees::WorktreesNotice),
+    /// The forwards this device's daemon holds, now, or what came of one
+    /// asked for or stopped.
+    Forwards(crate::model::forwards::ForwardsNotice),
     /// What git found for the changes view or the branch switcher.
     Git {
         /// The changes view it was for.
@@ -258,61 +265,4 @@ pub enum Notice {
         /// The read screen text, or why reading failed.
         result: Result<yori_client::orchestrate::ScreenText, String>,
     },
-}
-
-impl Notice {
-    /// Which notice this is, in a few words: what `perf.frame_causes`
-    /// says asked for a frame (client.md, Idle).
-    pub fn kind(&self) -> &'static str {
-        match self {
-            Notice::Connected { .. } => "notice: connected",
-            Notice::Unavailable(_) => "notice: the daemon unavailable",
-            Notice::Sessions(_) => "notice: this machine's sessions",
-            Notice::Machines(_) => "notice: the machines",
-            Notice::Reach { .. } => "notice: a machine's reach",
-            Notice::MachineConnected { .. } => "notice: a machine connected",
-            Notice::Build { .. } => "notice: a machine's build",
-            Notice::FilesNotRead { .. } => "notice: the files a machine's daemon didn't read",
-            Notice::Updated { .. } => "notice: a machine updated",
-            Notice::LatestRelease(_) => "notice: the latest release",
-            Notice::ThisRelay(_) => "notice: this machine's relay",
-            Notice::RelaySet { .. } => "notice: a machine's relay turned",
-            Notice::DirectPaths(_) => "notice: whether this machine goes direct",
-            Notice::MachineSessions { .. } => "notice: a machine's sessions",
-            Notice::Pins { .. } => "notice: a machine's pins",
-            Notice::NotForgotten { .. } => "notice: a machine not forgotten",
-            Notice::Named { .. } => "notice: a machine named",
-            Notice::Arranged { .. } => "notice: an arrangement's answer",
-            Notice::MovedPrivate { .. } => "notice: a move to a private session's answer",
-            Notice::Listed { .. } => "notice: a folder listed",
-            Notice::Read { .. } => "notice: a file read",
-            Notice::PinsEdited { .. } => "notice: the pins edited",
-            Notice::Started { .. } => "notice: a terminal started",
-            Notice::AttachFailed { .. } => "notice: an attach failed",
-            Notice::Ended(_) => "notice: a terminal ended",
-            Notice::Kept(..) => "notice: a machine kept",
-            Notice::Connect(_) => "notice: the add-a-machine card",
-            Notice::Share(_) => "notice: sharing",
-            Notice::History(_) => "notice: history",
-            Notice::Chat(_) => "notice: chat",
-            Notice::Worktrees(_) => "notice: worktrees",
-            Notice::Git { .. } => "notice: a git job's answer",
-            Notice::Queue { .. } => "notice: a pane's queue",
-            Notice::NotOpened(_) => "notice: something not opened",
-            Notice::SshSet { .. } => "notice: a machine's ssh address",
-            Notice::Looked { .. } => "notice: a look at a machine's programs",
-            Notice::GitChecked { .. } => "notice: whether a machine has git",
-            Notice::GitRead { .. } => "notice: a git read's answer",
-            Notice::ShellRead { .. } => "notice: a shell log read",
-            Notice::Pane { event, .. } => match event {
-                yori_client::Event::Redraw(_) => "pane: its screen sent again",
-                yori_client::Event::History(_) => "pane: history",
-                yori_client::Event::Output(_) => "pane: output",
-                yori_client::Event::Size { .. } => "pane: its size",
-                yori_client::Event::Driver(_) | yori_client::Event::Lead(_) => "pane: who drives",
-                yori_client::Event::Watchers(_) | yori_client::Event::Looking(_) => "pane: who watches",
-                _ => "pane: another event",
-            },
-        }
-    }
 }

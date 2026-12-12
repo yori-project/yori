@@ -217,6 +217,17 @@ pub enum Effect {
     /// machine's client: its answers come to
     /// [`Workspace::on_worktrees`].
     Worktrees(super::super::worktrees::WorktreesEffect),
+    /// What a port chip, a link, a machine's card or a command asks of
+    /// this device's daemon about forwards: its answers come to
+    /// [`Workspace::on_forwards`].
+    Forwards(super::super::forwards::ForwardsEffect),
+    /// Open `url` in the person's default browser. The window does it
+    /// itself, through its link opener (which a harness build counts),
+    /// never the client thread.
+    Browse {
+        /// The page.
+        url: String,
+    },
     /// Git on `machine` for the changes view or the branch switcher: its answer
     /// comes to [`Workspace::on_git_done`].
     Git {

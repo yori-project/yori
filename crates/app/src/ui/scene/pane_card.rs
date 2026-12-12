@@ -5,7 +5,7 @@
 use super::item::Item;
 use super::pane_overlays::{ask_card, note_card, prompt_card};
 use super::target::Target;
-use super::{Look, Scene, baseline, over, size};
+use super::{Frame, Look, Scene, baseline, over, size};
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
 use crate::model::pane::Pane;
@@ -37,20 +37,19 @@ pub(super) fn empty(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts
     });
 }
 
-#[allow(clippy::too_many_arguments)] // one pane card: its model, where it goes and how it looks
-pub(super) fn pane_card(
-    s: &mut Scene,
-    w: &Workspace,
-    look: &Look,
-    fonts: &mut Fonts,
-    g: &Geometry,
-    pane: &Pane,
-    rect: Rect,
-    focused: bool,
-) {
-    let theme = look.theme;
+/// Where a pane's card goes, and whether its pane is focused.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Place {
+    pub(super) rect: Rect,
+    pub(super) focused: bool,
+}
+
+/// `pane`'s card at `place`: its border and bar, its terminal, its find
+/// field, and the notes, asks and questions over it.
+pub(super) fn pane_card(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &Pane, place: Place) {
+    let (theme, rect) = (f.look.theme, place.rect);
     let ui = &theme.ui;
-    let border = if focused { over(ui.focus, ui.pane) } else { ui.border };
+    let border = if place.focused { over(ui.focus, ui.pane) } else { ui.border };
     s.boxed(rect, ui.pane, border, size::BORDER, theme.pane.radius);
     s.hit_area(rect, Target::Pane(pane.id), "");
     // Its bar, under the bar's own buttons: where the pane is dragged from.
@@ -58,12 +57,21 @@ pub(super) fn pane_card(
     s.hit_area(bar, Target::PaneBar(pane.id), "");
 
     // The pane bar: `panebar`.
-    let dropped = crate::ui::panebar::draw(s, w, look, fonts, pane, rect);
+    let dropped = crate::ui::panebar::draw(s, fonts, f, pane, rect);
     s.bars.push((pane.id, dropped.iter().map(|p| p.as_str()).collect()));
 
     // The terminal, under the bar, with its padding.
-    let inner = g.terminal_rect(rect);
+    let inner = f.g.terminal_rect(rect);
+    terminal(s, fonts, f.look, pane, Place { rect: inner, focused: place.focused });
+    // Its find field, while open.
+    crate::ui::terminal::find::draw_field(s, f.look, fonts, pane, inner);
+    over_terminal(s, fonts, f, pane, inner);
+}
+
+/// `pane`'s terminal in `place`, and what an input method is composing.
+fn terminal(s: &mut Scene, fonts: &mut Fonts, look: &Look, pane: &Pane, place: Place) {
     use crate::ui::terminal::CursorLook;
+    let Place { rect: inner, focused } = place;
     // Solid in every pane of a focused window, someone else driving or
     // not;
     // hollow while the window doesn't have the keyboard. Only the focused
@@ -85,36 +93,41 @@ pub(super) fn pane_card(
         // Within the pane: what doesn't fit right of the cursor is cut.
         let room = (inner.right() - at.x).max(at.w);
         let text = fonts.fit(Face::Mono, look.mono_size, text, room);
-        let text = text.as_str();
-        let width = fonts.measure(Face::Mono, look.mono_size, text).max(at.w);
-        let fill = Rect::new(at.x, at.y, width.min(room), at.h);
-        s.rect(fill, ui.pane, 0.0);
-        s.items.push(Item::Text {
-            x: at.x,
-            baseline: baseline(fonts, Face::Mono, look.mono_size, at.y, at.h),
-            face: Face::Mono,
-            size: look.mono_size,
-            spacing: 0.0,
-            colour: ui.text,
-            text: text.to_string(),
-        });
-        s.rect(Rect::new(fill.x, fill.bottom() - 2.0, fill.w, 1.0), ui.text, 0.0);
+        let width = fonts.measure(Face::Mono, look.mono_size, &text).max(at.w);
+        marked(s, fonts, look, text, Rect::new(at.x, at.y, width.min(room), at.h));
     }
-    // Its find field, while open.
-    crate::ui::terminal::find::draw_field(s, look, fonts, pane, inner);
+}
 
-    // A change of control, an ask's end, or keys going nowhere: a note at
-    // the bottom of its terminal for 3 s, the needs-you
-    // note in the needs-you colour; then the driver's card, over it.
+/// What an input method is composing, `text`, on its `fill`, underlined.
+fn marked(s: &mut Scene, fonts: &mut Fonts, look: &Look, text: String, fill: Rect) {
+    let ui = &look.theme.ui;
+    s.rect(fill, ui.pane, 0.0);
+    s.items.push(Item::Text {
+        x: fill.x,
+        baseline: baseline(fonts, Face::Mono, look.mono_size, fill.y, fill.h),
+        face: Face::Mono,
+        size: look.mono_size,
+        spacing: 0.0,
+        colour: ui.text,
+        text,
+    });
+    s.rect(Rect::new(fill.x, fill.bottom() - 2.0, fill.w, 1.0), ui.text, 0.0);
+}
+
+/// Over `pane`'s terminal at `inner`: a change of control, an ask's end,
+/// or keys going nowhere, as a note at its bottom for 3 s (the needs-you
+/// note in the needs-you colour); then the driver's card, over it; then
+/// a question asked of the pane.
+fn over_terminal(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &Pane, inner: Rect) {
+    let look = f.look;
     if let Some(note) = pane.announcement() {
         let lines = note_card(s, look, fonts, inner, &note.text, note.short.as_deref(), note.needs_you);
         s.notes.push((pane.id, lines));
     }
     if !pane.askers().is_empty() {
-        ask_card(s, w, look, fonts, pane, inner);
+        ask_card(s, f.w, look, fonts, pane, inner);
     }
-
-    if let Some(prompt) = w.win().prompt.as_ref().filter(|p| p.pane == Some(pane.id)) {
+    if let Some(prompt) = f.w.win().prompt.as_ref().filter(|p| p.pane == Some(pane.id)) {
         prompt_card(s, look, fonts, inner, &prompt.text, &prompt.confirm);
     }
 }

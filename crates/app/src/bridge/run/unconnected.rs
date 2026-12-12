@@ -33,6 +33,13 @@ impl Carrier {
             self.chatting.not_connected(effect, &self.notify, &mut self.tasks);
             return;
         }
+        // Nor can a forward be opened or stopped.
+        if let Effect::Forwards(effect) = effect {
+            let notice = Notice::Forwards(effect.unanswered("not connected to the daemon".to_string()));
+            let notify = self.notify.clone();
+            self.tasks.push(tokio::spawn(async move { notify.send(notice).await }));
+            return;
+        }
         self.refuse_unconnected(effect);
     }
 

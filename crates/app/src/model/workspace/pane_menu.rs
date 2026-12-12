@@ -2,11 +2,15 @@
 //! pointer: "Copy link" first when the click is on a link, "Copy", "Paste",
 //! "Echo", "Stop echo" while the voice speaks, "Split right" and "Split down",
 //! then "Keep terminal" (or "Don't keep terminal" for a kept one), each dimmed
-//! where its command would do nothing.
+//! where its command would do nothing. A pane bar's "+N" after its port
+//! chips opens it with the ports not drawn instead, one row each.
 
 use super::Workspace;
 use crate::model::commands::Command;
+use crate::model::forwards::open_port_words;
 use crate::model::layout::{Axis, PaneId};
+use crate::model::panebar::ports::{self, PortChip};
+use std::borrow::Cow;
 
 /// One thing the pane menu offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,12 +33,14 @@ pub enum PaneMenuAction {
     Keep,
     /// `terminal.keep`, on a kept one: "Don't keep terminal".
     DontKeep,
+    /// Open a port of the pane's machine in the browser, as its chip does.
+    OpenPort(PortChip),
 }
 
 impl PaneMenuAction {
-    /// What its row says.
-    pub fn label(self) -> &'static str {
-        match self {
+    /// What its row says: a port as its chip says it.
+    pub fn label(self) -> Cow<'static, str> {
+        Cow::Borrowed(match self {
             PaneMenuAction::CopyLink => "Copy link",
             PaneMenuAction::Copy => "Copy",
             PaneMenuAction::Paste => "Paste",
@@ -44,14 +50,16 @@ impl PaneMenuAction {
             PaneMenuAction::SplitDown => "Split down",
             PaneMenuAction::Keep => "Keep terminal",
             PaneMenuAction::DontKeep => "Don't keep terminal",
-        }
+            PaneMenuAction::OpenPort(chip) => return Cow::Owned(chip.text()),
+        })
     }
 
     /// The command it runs; "Stop echo" has none (Escape stops it),
-    /// nor "Copy link" (the window copies the menu's link).
+    /// nor "Copy link" (the window copies the menu's link), nor a port
+    /// (the pane's own, opened as its chip is).
     pub fn command(self) -> Option<Command> {
         match self {
-            PaneMenuAction::CopyLink => None,
+            PaneMenuAction::CopyLink | PaneMenuAction::OpenPort(_) => None,
             PaneMenuAction::Copy => Some(Command::Copy),
             PaneMenuAction::Paste => Some(Command::Paste),
             PaneMenuAction::Echo => Some(Command::EchoSelection),
@@ -74,6 +82,9 @@ pub struct PaneMenuItem {
     pub dimmed: bool,
     /// Whether a divider is drawn above it.
     pub divided: bool,
+    /// What a person, or a test, calls it: its label, or `Open port 3000
+    /// of build` for a port.
+    pub name: String,
 }
 
 /// The pane menu, while it's open.
@@ -85,8 +96,31 @@ pub struct PaneMenu {
     pub at: (f32, f32),
     /// The row the arrow keys are on, if they have moved.
     pub selected: Option<usize>,
-    /// Where the link clicked on leads, if the click was on one.
-    pub link: Option<String>,
+    /// Which rows it has.
+    pub rows: PaneMenuRows,
+}
+
+/// Which rows a pane menu has.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PaneMenuRows {
+    /// The pane's own, from a right click: "Copy link" first on a link to
+    /// `link`.
+    Pane {
+        /// Where the link clicked on leads, if the click was on one.
+        link: Option<String>,
+    },
+    /// The pane's ports not drawn on its bar, from its "+N".
+    Ports,
+}
+
+impl PaneMenu {
+    /// Where the link the menu was opened on leads, if it was.
+    pub fn link(&self) -> Option<&str> {
+        match &self.rows {
+            PaneMenuRows::Pane { link } => link.as_deref(),
+            PaneMenuRows::Ports => None,
+        }
+    }
 }
 
 impl Workspace {
@@ -95,12 +129,42 @@ impl Workspace {
     /// closes.
     pub fn open_pane_menu(&mut self, pane: PaneId, at: (f32, f32), link: Option<String>) {
         self.win_mut().new_tab_menu = None;
-        self.win_mut().pane_menu = Some(PaneMenu { pane, at, selected: None, link });
+        self.win_mut().pane_menu = Some(PaneMenu { pane, at, selected: None, rows: PaneMenuRows::Pane { link } });
+    }
+
+    /// Open the menu of `pane`'s ports not drawn on its bar, whose "+N"
+    /// was clicked at `at`.
+    pub fn open_ports_menu(&mut self, pane: PaneId, at: (f32, f32)) {
+        self.win_mut().new_tab_menu = None;
+        self.win_mut().pane_menu = Some(PaneMenu { pane, at, selected: None, rows: PaneMenuRows::Ports });
     }
 
     /// The pane menu's rows now: "Copy link" only on a link, "Echo"
     /// only where the app has a voice, "Stop echo" only while it speaks.
     pub fn pane_menu_items(&self) -> Vec<PaneMenuItem> {
+        match self.win().pane_menu.as_ref() {
+            Some(PaneMenu { pane, rows: PaneMenuRows::Ports, .. }) => self.ports_menu_items(*pane),
+            _ => self.pane_menu_rows(),
+        }
+    }
+
+    /// One row for each of `pane`'s ports in "+N"'s menu.
+    fn ports_menu_items(&self, pane: PaneId) -> Vec<PaneMenuItem> {
+        let Some(p) = self.panes.get(&pane) else { return Vec::new() };
+        let machine = self.machines.get(&p.machine).map_or("", |m| m.name.as_str());
+        let bar = crate::model::panebar::bar(self, p);
+        let row = |chip: &PortChip| PaneMenuItem {
+            action: PaneMenuAction::OpenPort(*chip),
+            key: String::new(),
+            dimmed: false,
+            divided: false,
+            name: open_port_words(chip.port, machine),
+        };
+        ports::in_menu(&bar.ports).iter().map(row).collect()
+    }
+
+    /// The pane's own rows.
+    fn pane_menu_rows(&self) -> Vec<PaneMenuItem> {
         let selection = self.selection_text().is_some();
         // What Echo would read: the selection, or the program's own copy.
         let echoes =
@@ -115,8 +179,9 @@ impl Workspace {
             },
             dimmed,
             divided,
+            name: action.label().into_owned(),
         };
-        let link = self.win().pane_menu.as_ref().is_some_and(|m| m.link.is_some());
+        let link = self.win().pane_menu.as_ref().is_some_and(|m| m.link().is_some());
         let mut items: Vec<PaneMenuItem> =
             link.then(|| item(PaneMenuAction::CopyLink, false, false)).into_iter().collect();
         items.push(item(PaneMenuAction::Copy, !selection, link));
@@ -208,19 +273,22 @@ mod tests {
     fn the_pane_menu_dims_what_would_do_nothing_and_lists_stop_echo_only_while_it_speaks() {
         let (mut w, pane) = connected_one();
         w.open_pane_menu(pane, (300.0, 200.0), None);
-        let rows = |w: &Workspace| -> Vec<(&'static str, bool)> {
-            w.pane_menu_items().iter().map(|i| (i.action.label(), i.dimmed)).collect()
+        let rows = |w: &Workspace| -> Vec<(String, bool)> {
+            w.pane_menu_items().iter().map(|i| (i.name.clone(), i.dimmed)).collect()
+        };
+        let owned = |rows: &[(&str, bool)]| -> Vec<(String, bool)> {
+            rows.iter().map(|(name, dimmed)| (name.to_string(), *dimmed)).collect()
         };
         assert_eq!(
             rows(&w),
-            [
+            owned(&[
                 ("Copy", true),
                 ("Paste", false),
                 ("Echo", true),
                 ("Split right", false),
                 ("Split down", false),
                 ("Keep terminal", false)
-            ]
+            ])
         );
         let items = w.pane_menu_items();
         assert_eq!(items[0].key, "⌘C");
@@ -241,12 +309,12 @@ mod tests {
 
         w.panes.get_mut(&pane).unwrap().screen.feed(b"some words");
         w.run(Command::SelectAll, &[]).unwrap();
-        assert_eq!(rows(&w)[0], ("Copy", false));
+        assert_eq!(rows(&w)[0], ("Copy".to_string(), false));
         assert_eq!(w.pane_menu_pick(Some(2)), Some(PaneMenuAction::Echo));
         assert!(w.win().pane_menu.is_none());
         w.run(Command::EchoSelection, &[]).unwrap();
         w.open_pane_menu(pane, (300.0, 200.0), None);
-        assert_eq!(rows(&w)[3], ("Stop echo", false));
+        assert_eq!(rows(&w)[3], ("Stop echo".to_string(), false));
         assert_eq!(w.pane_menu_items()[3].key, "Esc");
         assert_eq!(w.pane_menu_pick(Some(3)), Some(PaneMenuAction::StopEcho));
     }
@@ -256,7 +324,7 @@ mod tests {
         let (mut w, pane) = connected_one();
         w.open_pane_menu(pane, (10.0, 10.0), Some("https://example.com/a".into()));
         let items = w.pane_menu_items();
-        let first: Vec<_> = items[..3].iter().map(|i| (i.action.label(), i.dimmed, i.divided)).collect();
+        let first: Vec<_> = items[..3].iter().map(|i| (i.name.as_str(), i.dimmed, i.divided)).collect();
         assert_eq!(first, [("Copy link", false, false), ("Copy", true, true), ("Paste", false, false)]);
         assert_eq!(items[0].key, "", "no key copies a link");
         assert_eq!(w.pane_menu_pick(Some(0)), Some(PaneMenuAction::CopyLink));

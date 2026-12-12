@@ -1,8 +1,10 @@
 //! Links in panes. With ⌘ held on macOS, Ctrl elsewhere, the link under the
 //! pointer is marked and the pointer is a hand; a click opens it on this
 //! machine ([`super::link_opener`]), in any pane, driving or watching, and is
-//! never the program's, even one that reads the mouse. A right click on a link
-//! puts "Copy link" first in the pane menu.
+//! never the program's, even one that reads the mouse. A link to the
+//! loopback of another machine this home owns opens through a forward of
+//! its port instead. A right click on a link puts "Copy link" first in the
+//! pane menu.
 
 use super::scene::Target;
 use super::{App, Drag};
@@ -45,13 +47,15 @@ impl App {
 
     /// `button` let go while a link to `target` in `pane` is held: the left
     /// one opens it if the pointer is still on a link to the same place,
-    /// whatever is held now; another leaves it held.
+    /// whatever is held now (through a forward, if the workspace takes
+    /// it); another leaves it held.
     pub(super) fn link_released(&mut self, pane: PaneId, target: String, button: yori_vt::MouseButton) {
         if button != yori_vt::MouseButton::Left {
             self.ui_mut().drag = Some(Drag::Link(pane, target));
             return;
         }
-        if self.link_at_pointer_in(pane).is_some_and(|l| l.target == target) {
+        if self.link_at_pointer_in(pane).is_some_and(|l| l.target == target) && !self.workspace.open_link(pane, &target)
+        {
             self.links.open(&target);
         }
         self.mark_link();

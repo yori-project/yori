@@ -5,6 +5,7 @@
 mod files;
 mod open_cards;
 mod panes;
+mod press;
 mod settings;
 mod sidebar;
 mod window;
@@ -97,130 +98,6 @@ impl App {
                 self.redraw();
             } else {
                 self.pane_pointer_down(id, press.button, press.shift);
-            }
-        }
-    }
-
-    /// A left press at `at` on `target`, by the part of the window it is
-    /// in; `double` if it is the second of a double-click. Every target is
-    /// named here, so a new one can't be built until what a press on it
-    /// does is decided.
-    fn press(&mut self, target: Target, at: (f32, f32), double: bool) {
-        match target {
-            // Taken above: by a chat or the shells, a pane, or a card or a
-            // menu while it's open.
-            Target::Chat(_)
-            | Target::ChatButton(_)
-            | Target::ChatUnread { .. }
-            | Target::ChatLink(_)
-            | Target::Shells(_)
-            | Target::Pane(_)
-            | Target::PaneBar(_)
-            | Target::Share(_)
-            | Target::SwitcherItem(_)
-            | Target::SwitcherCard
-            | Target::SwitcherOutside
-            | Target::GitMenu(_)
-            | Target::JumpOutside
-            | Target::JumpCard
-            | Target::JumpItem(_)
-            | Target::SshOutside
-            | Target::SshCard
-            | Target::SshSuggest(_)
-            | Target::SshSave
-            | Target::NewTabItem(_)
-            | Target::NewTabOutside
-            | Target::NewTabCard
-            | Target::PaneMenuItem(_)
-            | Target::PaneMenuOutside
-            | Target::PaneMenuCard
-            | Target::DropdownItem(_)
-            | Target::DropdownOutside
-            | Target::DropdownCard
-            | Target::SettingsMenu(_)
-            | Target::GroupName { .. } => {}
-            t @ (Target::Session { .. }
-            | Target::Shared { .. }
-            | Target::SessionTerminal { .. }
-            | Target::LeaveShared { .. }
-            | Target::Agent { .. }) => self.press_session_row(t),
-            t @ (Target::Machine(_)
-            | Target::Star(_)
-            | Target::MachineUpdate(_)
-            | Target::RemoveMachine(_)
-            | Target::MachineTerminal(_)) => self.press_machine_row(t, at),
-            t @ (Target::Jump
-            | Target::Settings
-            | Target::UpdateAll
-            | Target::UpdatePill
-            | Target::NotUpdated
-            | Target::AddMachine
-            | Target::ToggleSidebar
-            | Target::RailAgents
-            | Target::AgentsHeading
-            | Target::RailMachine(_)
-            | Target::RailShared) => self.press_sidebar_button(t),
-            t @ (Target::AgentsPage
-            | Target::AgentsOrder(_)
-            | Target::AgentsMine
-            | Target::AgentsRow { .. }
-            | Target::AgentsButton { .. }) => self.press_agents_view(t),
-            t @ (Target::Tab(..)
-            | Target::CloseTab(_)
-            | Target::GroupLabel(_)
-            | Target::NewTab
-            | Target::StopEcho(_)) => self.press_strip(t, at),
-            t @ (Target::Divider(..)
-            | Target::SidebarEdge
-            | Target::MoveWindow
-            | Target::PromptYes
-            | Target::PromptNo) => self.press_window(t, double),
-            t @ (Target::Split(_)
-            | Target::Close(_)
-            | Target::Zoom(_)
-            | Target::Find(..)
-            | Target::ToTab(_)
-            | Target::Avatar(..)
-            | Target::AvatarMore(_)) => self.press_pane_bar(t),
-            t @ (Target::DriveLink(_) | Target::HandOver(_) | Target::NotNow(_) | Target::Invite(_)) => {
-                self.press_drive_button(t)
-            }
-            t @ (Target::Connect(_)
-            | Target::Changes(..)
-            | Target::Worktrees(..)
-            | Target::MachineWorktrees(_)
-            | Target::History(..)
-            | Target::Branch(_)
-            | Target::Diff(_)) => self.press_pane_view(t),
-            t @ (Target::Setting(..)
-            | Target::FontField
-            | Target::SettingsPage
-            | Target::SettingsSection(_)
-            | Target::DropdownButton(_)) => self.press_settings(t),
-            t @ (Target::CardField(..) | Target::CardSuggest(_) | Target::CardCopy(_) | Target::CardClear(_)) => {
-                self.press_card_field(t)
-            }
-            t @ (Target::CardUpdate(_)
-            | Target::CardMatch(_)
-            | Target::CardAsk(..)
-            | Target::CardConfirm
-            | Target::CardCancel
-            | Target::CardRelay(_)
-            | Target::KeepRelayOn) => self.press_card_update(t),
-            t @ (Target::Folders(_)
-            | Target::HiddenFiles(_)
-            | Target::Entry { .. }
-            | Target::EntryPin { .. }
-            | Target::EntryTerminal { .. }
-            | Target::EntryCopy { .. }
-            | Target::EntryMore { .. }) => self.press_files(t),
-            t @ (Target::Pin { .. }
-            | Target::PinTerminal { .. }
-            | Target::PinAgent { .. }
-            | Target::PinEditor { .. }
-            | Target::PinUnpin { .. }) => self.press_pin(t, at),
-            t @ (Target::Group { .. } | Target::GroupTerminal { .. } | Target::GroupEditor { .. }) => {
-                self.press_pin_group(t, at, double)
             }
         }
     }

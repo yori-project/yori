@@ -1,34 +1,39 @@
 //! What each pane's bar says (client.md, Pane bar):
 //! the program's icon, the state dot and title, what's wrong if anything,
-//! the folder, the branch and the diff, who drives when it isn't you,
+//! the folder, the branch and the diff, the ports its programs listen on,
+//! who drives when it isn't you,
 //! who is here (their avatars, in their colours, at full
 //! strength if they look here), and the split, zoom and close buttons;
 //! and, in a narrow pane, which of them drop. No fonts here: the UI
 //! measures each piece and [`fit`](fn@fit) says what fits.
 
 use super::machines::Reach;
-use super::pane::{Announced, Pane, Status};
+use super::pane::{Pane, Status};
 use super::presence::{self, Avatar};
 use super::workspace::Workspace;
 use std::path::Path;
 use yori_client::git::Status as GitStatus;
 
+mod control;
 mod fit;
+pub mod ports;
 
 pub use fit::{Fit, Widths, fit};
 
 /// The pieces that drop whole as a pane narrows, in the order they drop: the
-/// folder first, then the diff, the members, the branch, zoom and split. Before
+/// folder first, then the diff, the members, the port chips, the branch,
+/// zoom and split. Before
 /// any of them, the bell's mark and "cropped" (part 1's two passing
 /// pieces). Close and the chat button never drop.
 /// The invite button drops after the branch, before zoom
 /// and split: ⌘S still opens the Share dialog.
-pub const DROP_ORDER: [Piece; 9] = [
+pub const DROP_ORDER: [Piece; 10] = [
     Piece::Bell,
     Piece::Cropped,
     Piece::Folder,
     Piece::Diff,
     Piece::Members,
+    Piece::Ports,
     Piece::Branch,
     Piece::Invite,
     Piece::Zoom,
@@ -65,6 +70,8 @@ pub enum Piece {
     Diff,
     /// The members' avatars.
     Members,
+    /// The port chips, and "+N" past two.
+    Ports,
     /// The branch.
     Branch,
     /// The invite button.
@@ -84,6 +91,7 @@ impl Piece {
             Piece::Folder => "folder",
             Piece::Diff => "diff",
             Piece::Members => "members",
+            Piece::Ports => "ports",
             Piece::Branch => "branch",
             Piece::Invite => "invite",
             Piece::Zoom => "zoom",
@@ -125,6 +133,10 @@ pub struct Bar {
     pub branch: Option<String>,
     /// Lines added and removed in tracked files against `HEAD`.
     pub diff: Option<(u64, u64)>,
+    /// The ports its terminal's programs listen on, as its machine's daemon
+    /// tells them: for an Owner of the machine only, none in a session
+    /// shared with you.
+    pub ports: Vec<ports::PortChip>,
     /// Commits ahead of and behind its upstream (not drawn: the branch
     /// switcher's).
     pub ahead_behind: Option<(u32, u32)>,
@@ -206,76 +218,6 @@ impl Bar {
     }
 }
 
-/// What `pane`'s bar says of who drives (D26), with
-/// `shared`: anyone else watches it. The words, and the link's word.
-pub fn control(w: &Workspace, pane: &Pane, shared: bool) -> (Option<String>, Option<String>, bool, Option<String>) {
-    let live = matches!(pane.status, Status::Live);
-    let viewer = w.watches_only(pane);
-    if let Some(a) = pane.announcement().filter(|a| a.needs_you && live) {
-        return announced(a, viewer);
-    }
-    if !live {
-        return (None, None, false, None);
-    }
-    who_drives(w, pane, shared, viewer)
-}
-
-/// What the bar says of who drives `pane`, live: nothing while you drive
-/// it alone.
-fn who_drives(
-    w: &Workspace,
-    pane: &Pane,
-    shared: bool,
-    viewer: bool,
-) -> (Option<String>, Option<String>, bool, Option<String>) {
-    match &pane.presence.driver {
-        Some(d) if d.is_you && shared => linked("you drive".into(), "hand back"),
-        Some(d) if d.is_you => (None, None, false, None),
-        Some(d) => someone_drives(w, pane, &d.name, viewer),
-        None if viewer => (Some("nobody drives".into()), None, false, None),
-        None => (Some("nobody drives · type to drive".into()), None, false, None),
-    }
-}
-
-/// What the bar says while keys typed went nowhere: `a`, in the needs-you
-/// colour.
-fn announced(a: &Announced, viewer: bool) -> (Option<String>, Option<String>, bool, Option<String>) {
-    // Its last word ("ask", "take") is still the link: the way out.
-    let link = ["ask", "take"].into_iter().find(|l| !viewer && a.text.ends_with(&format!(" {l}")));
-    (Some(a.text.clone()), link.map(str::to_string), true, a.short.clone())
-}
-
-/// What the bar says while someone else, `name`, drives `pane`: what this
-/// person may do about it is its link.
-fn someone_drives(
-    w: &Workspace,
-    pane: &Pane,
-    name: &str,
-    viewer: bool,
-) -> (Option<String>, Option<String>, bool, Option<String>) {
-    let name = someone(name);
-    if pane.is_asking() {
-        return linked(format!("asked {name}"), "cancel");
-    }
-    if viewer {
-        return (Some(format!("{name} drives")), None, false, None);
-    }
-    if w.role_in_pane(pane) == Some(yori_client::Role::Editor) {
-        return linked(format!("{name} drives"), "ask");
-    }
-    linked(format!("{name} drives"), "take")
-}
-
-/// A person's name, or "someone" for one not known.
-fn someone(name: &str) -> String {
-    if name.is_empty() { "someone".to_string() } else { name.to_string() }
-}
-
-/// `words`, then " · " and `link`, the link's word.
-fn linked(words: String, link: &str) -> (Option<String>, Option<String>, bool, Option<String>) {
-    (Some(format!("{words} · {link}")), Some(link.to_string()), false, None)
-}
-
 /// What `pane`'s bar shows in `w`.
 pub fn bar(w: &Workspace, pane: &Pane) -> Bar {
     let local = w.machines.local_id();
@@ -290,7 +232,7 @@ pub fn bar(w: &Workspace, pane: &Pane) -> Bar {
     let driver_colour = driver_colour(pane, &people, &session);
     let people = if shared { people } else { Vec::new() };
     let ring = ring(pane, shared, driver_colour);
-    let (driver, link, needs_you, short) = control(w, pane, shared);
+    let (driver, link, needs_you, short) = control::control(w, pane, shared);
     // A pane of a split, and whether it may leave it.
     let split = w.layout.tab_of(pane.id).is_some_and(|t| t.root.panes().len() > 1);
     let movable = w.movable(pane.id);
@@ -302,6 +244,7 @@ pub fn bar(w: &Workspace, pane: &Pane) -> Bar {
         folder: pane.folder.as_deref().map(|f| w.short_folder(&pane.machine, f)),
         branch: git.and_then(branch),
         diff: git.map(|s| (s.added, s.removed)),
+        ports: port_chips(w, pane, owns),
         ahead_behind: git.filter(|s| s.upstream.is_some()).map(|s| (s.ahead, s.behind)),
         stale,
         driver,
@@ -327,6 +270,13 @@ pub fn bar(w: &Workspace, pane: &Pane) -> Bar {
 /// the daemon would refuse the read anyway.
 fn git_status<'a>(w: &'a Workspace, pane: &Pane, owns: bool) -> Option<&'a GitStatus> {
     pane.folder.as_deref().filter(|_| owns).and_then(|f| w.git.status(&pane.machine, Path::new(f)))
+}
+
+/// The chips of the ports `pane`'s terminal listens on, for an Owner of
+/// its machine (`owns`): the daemon tells no one else.
+fn port_chips(w: &Workspace, pane: &Pane, owns: bool) -> Vec<ports::PortChip> {
+    let listed = pane.terminal.as_ref().filter(|_| owns).and_then(|id| w.listed(&pane.machine, id));
+    listed.map(|t| ports::port_chips(&t.ports, &pane.machine, &w.machines.forwards)).unwrap_or_default()
 }
 
 /// The branch, or the commit's first 7 characters when `HEAD` is detached.

@@ -58,4 +58,6 @@ highlight = "all"
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-allow-git = []
+# Temporary, with the workspace's [patch.crates-io]: the daemon's crates
+# from its feature branch until they are published.
+allow-git = ["https://github.com/yori-project/yori-daemon"]
