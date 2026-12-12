@@ -137,9 +137,7 @@ impl Target {
             Target::Forward(f) => f.id(),
         }
     }
-}
 
-impl Target {
     /// The command picking it runs, with its arguments, for a target that
     /// is a command with arguments: a session opened, an SSH address card,
     /// a hand-over, a tab moved to a window, a port forwarded or stopped.
