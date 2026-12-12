@@ -8,7 +8,7 @@
 use super::Workspace;
 use crate::model::commands::Command;
 use crate::model::forwards::open_port_words;
-use crate::model::layout::{Axis, PaneId};
+use crate::model::layout::{Axis, PaneId, WindowId};
 use crate::model::panebar::ports::{self, PortChip};
 use std::borrow::Cow;
 
@@ -138,7 +138,31 @@ impl Workspace {
     pub fn open_ports_menu(&mut self, pane: PaneId, at: (f32, f32)) {
         self.win_mut().new_tab_menu = None;
         self.win_mut().person_card = None;
-        self.win_mut().pane_menu = Some(PaneMenu { pane, at, selected: None, rows: PaneMenuRows::Ports });
+        let has_rows = !self.ports_menu_items(pane).is_empty();
+        self.win_mut().pane_menu = has_rows.then_some(PaneMenu { pane, at, selected: None, rows: PaneMenuRows::Ports });
+    }
+
+    /// Each window's open ports menu follows its pane's ports: closed once
+    /// the pane closes or its ports fit on its bar, and its selection held
+    /// within the remaining rows.
+    pub(super) fn refresh_ports_menu(&mut self) {
+        let windows: Vec<WindowId> = self.windows.keys().copied().collect();
+        for window in windows {
+            let Some(PaneMenu { pane, rows: PaneMenuRows::Ports, .. }) =
+                self.windows.get(&window).and_then(|w| w.pane_menu.as_ref())
+            else {
+                continue;
+            };
+            let len = self.ports_menu_items(*pane).len();
+            let Some(win) = self.windows.get_mut(&window) else { continue };
+            if len == 0 {
+                win.pane_menu = None;
+            } else if let Some(menu) = win.pane_menu.as_mut()
+                && let Some(selected) = menu.selected.as_mut()
+            {
+                *selected = (*selected).min(len - 1);
+            }
+        }
     }
 
     /// The pane menu's rows now: "Copy link" only on a link, "Echo"
@@ -207,6 +231,9 @@ impl Workspace {
     /// wrapping (the arrow keys).
     pub fn pane_menu_step(&mut self, by: isize) {
         let items = self.pane_menu_items();
+        if items.is_empty() {
+            return;
+        }
         let Some(menu) = self.win_mut().pane_menu.as_mut() else { return };
         let n = items.len() as isize;
         let mut at = menu.selected.map_or(if by > 0 { -1 } else { n }, |s| s as isize);

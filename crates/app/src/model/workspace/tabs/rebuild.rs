@@ -170,8 +170,7 @@ impl Workspace {
         }
         self.settle_terminal_windows();
         self.relayout();
-        self.refresh_jump();
-        self.refresh_end_questions(None);
+        self.refresh_overlays();
         // Machines with tabs are kept connected, cached ones too, even past
         // the 32 clients.
         let tabbed: BTreeSet<MachineId> = self.strip.tab_keys.values().map(|(p, _)| p.machine.clone()).collect();
@@ -180,6 +179,14 @@ impl Workspace {
             self.keep_machines();
         }
         self.drop_forgotten();
+    }
+
+    /// Keep open overlays (Jump anywhere, end questions, ports menu) in
+    /// step with the rebuilt tabs and panes.
+    fn refresh_overlays(&mut self) {
+        self.refresh_jump();
+        self.refresh_end_questions(None);
+        self.refresh_ports_menu();
     }
 
     /// Leave each session of `left` (whose panes went) that no pane here

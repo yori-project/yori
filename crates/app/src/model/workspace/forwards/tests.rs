@@ -295,3 +295,76 @@ fn a_daemon_that_stops_takes_its_forwards_from_the_app_and_the_next_shows_its_ow
     );
     assert_eq!(shown(&w, &build, pane), next);
 }
+
+#[test]
+fn open_jump_anywhere_refreshes_when_forwards_told_changes() {
+    let (mut w, _, _) = with_machines();
+    w.run(Command::Jump, &[]).unwrap();
+    let recent = w.recent.clone();
+    w.win_mut().jump.as_mut().unwrap().type_text("Stop forwarding", &recent);
+    let results = |w: &Workspace| -> Vec<String> {
+        let j = w.win().jump.as_ref().unwrap();
+        (0..j.results.len()).filter_map(|i| j.result(i)).map(|item| item.title.clone()).collect()
+    };
+    assert!(results(&w).is_empty());
+
+    w.on_forwards(ForwardsNotice::Told(Some(vec![forward(3000, 3001)])));
+    assert_eq!(results(&w), ["Stop forwarding build:3000"]);
+
+    w.on_forwards(ForwardsNotice::Told(None));
+    assert!(results(&w).is_empty());
+}
+
+#[test]
+fn the_ports_menu_clamps_selection_when_ports_shrink_and_closes_when_none_overflow() {
+    use crate::model::panebar::ports::PortChip;
+    use crate::model::workspace::PaneMenuAction;
+
+    let (mut w, build, pane) = far_shell(3);
+    far_listens_on(&mut w, &build, &[3000, 4000, 5173, 8080]);
+    w.forwards_click(Hit::MorePorts(pane), (40.0, 30.0)).unwrap();
+    // 4000, 5173, 8080 in menu; step up wraps to the last row (index 2).
+    w.pane_menu_step(-1);
+    assert_eq!(w.win().pane_menu.as_ref().unwrap().selected, Some(2));
+
+    // Drop one port: 4000 and 5173 stay; selection clamps to 1 so Enter picks 5173.
+    far_listens_on(&mut w, &build, &[3000, 4000, 5173]);
+    assert_eq!(w.win().pane_menu.as_ref().unwrap().selected, Some(1));
+    assert_eq!(w.pane_menu_pick(None), Some(PaneMenuAction::OpenPort(PortChip { port: 5173, local: None })));
+
+    // Re-open with 3 ports, then drop to <= 2: menu closes.
+    w.forwards_click(Hit::MorePorts(pane), (40.0, 30.0)).unwrap();
+    assert!(w.win().pane_menu.is_some());
+    far_listens_on(&mut w, &build, &[3000, 4000]);
+    assert!(w.win().pane_menu.is_none());
+
+    // Re-open with 3 ports, then close the pane: menu closes.
+    far_listens_on(&mut w, &build, &[3000, 4000, 5173]);
+    w.forwards_click(Hit::MorePorts(pane), (40.0, 30.0)).unwrap();
+    assert!(w.win().pane_menu.is_some());
+    w.on_machine_sessions(&build, vec![]);
+    assert!(w.win().pane_menu.is_none());
+}
+
+#[test]
+fn card_forward_and_stop_answers_for_a_removed_machine_leave_no_ghost_card() {
+    let (mut w, build, _) = with_machines();
+    w.on_machines(vec![]);
+    assert!(!w.machine_settings.cards.contains_key(&build));
+
+    opened(&mut w, &build, 3000, Asker::Card, forwarded(3000, 3000, None));
+    assert!(!w.machine_settings.cards.contains_key(&build));
+    opened(&mut w, &build, 3000, Asker::Card, Err("gone".into()));
+    assert!(!w.machine_settings.cards.contains_key(&build));
+
+    w.on_forwards(ForwardsNotice::Stopped { machine: build.clone(), port: 3000, asker: Asker::Card, result: Ok(()) });
+    assert!(!w.machine_settings.cards.contains_key(&build));
+    w.on_forwards(ForwardsNotice::Stopped {
+        machine: build.clone(),
+        port: 3000,
+        asker: Asker::Card,
+        result: Err("gone".into()),
+    });
+    assert!(!w.machine_settings.cards.contains_key(&build));
+    assert_eq!(w.footer(), None);
+}

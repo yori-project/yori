@@ -154,15 +154,15 @@ fn branch_width(name: f32) -> f32 {
 }
 
 /// What fits in a bar `room` wide: each piece's width, its gap included,
-/// against what never drops (the chat button `chat` wide among it).
-fn fit_pieces(fonts: &mut Fonts, look: &Look, bar: &Bar, room: f32, chat: f32) -> Fit {
+/// against what never drops (buttons of width `extra` among it).
+fn fit_pieces(fonts: &mut Fonts, look: &Look, bar: &Bar, room: f32, extra: f32) -> Fit {
     let size = look.ui_size * WORDS_SIZE;
     let mono = look.ui_size * COUNTS_SIZE;
     let title_size = look.ui_size * TITLE_SIZE;
     let mut measure = |t: &str| fonts.measure(Face::Ui, size, t);
     let pill = |inner: f32| inner + 2.0 * PILL_PAD + GAP;
     let driver_w = people::driver_width(&mut measure, bar).map(|w| w + GAP).unwrap_or(0.0);
-    let fixed = PAD.0 + PROGRAM + GAP + DOT + DOT_GAP + GAP + driver_w + actions::fixed_width(chat) + PAD.1;
+    let fixed = PAD.0 + PROGRAM + GAP + DOT + DOT_GAP + GAP + driver_w + actions::fixed_width(extra) + PAD.1;
     let title = fonts.measure(TITLE_FACE, title_size, &bar.title);
     let note = bar.note.as_ref().map(|n| fonts.measure(TITLE_FACE, title_size, n) + GAP).unwrap_or(0.0);
     let mut measure = |t: &str| fonts.measure(Face::Ui, size, t);

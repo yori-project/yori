@@ -17,7 +17,10 @@ impl Workspace {
     /// What this device's daemon said about forwards.
     pub fn on_forwards(&mut self, notice: ForwardsNotice) {
         match notice {
-            ForwardsNotice::Told(told) => self.machines.forwards.told = told,
+            ForwardsNotice::Told(told) => {
+                self.machines.forwards.told = told;
+                self.refresh_jump();
+            }
             ForwardsNotice::Opened { machine, port, asker, result } => self.on_opened(&machine, port, asker, result),
             ForwardsNotice::Stopped { machine, port, asker, result } => self.on_stopped(&machine, port, asker, result),
         }
@@ -156,6 +159,14 @@ impl Workspace {
     /// keyboard back; refused, the field keeps it and the text, to fix or
     /// to send again, as the name field does.
     fn card_forwarded(&mut self, machine: &MachineId, port: u16, result: Result<Forwarded, String>) {
+        let field = &mut self.machine_settings.typing;
+        let asked_here = |t: &Typing| &t.machine == machine && t.field == CardField::Forward && t.saving;
+        if self.machines.get(machine).is_none() {
+            if field.as_ref().is_some_and(asked_here) {
+                *field = None;
+            }
+            return;
+        }
         let said = match result {
             Ok(Forwarded { elsewhere: Some(why), .. }) => Said { text: why, refused: false },
             Ok(Forwarded { forward, .. }) => {
@@ -163,8 +174,6 @@ impl Workspace {
             }
             Err(why) => Said { text: why, refused: true },
         };
-        let field = &mut self.machine_settings.typing;
-        let asked_here = |t: &Typing| &t.machine == machine && t.field == CardField::Forward && t.saving;
         if field.as_ref().is_some_and(asked_here) {
             *field = field.take().filter(|_| said.refused).map(|t| Typing { saving: false, ..t });
         }
@@ -175,10 +184,13 @@ impl Workspace {
     /// the footer for a command.
     fn on_stopped(&mut self, machine: &MachineId, port: u16, asker: Asker, result: Result<(), String>) {
         match (asker, result) {
-            (Asker::Card, Ok(())) => {
+            (Asker::Card, Ok(())) if self.machines.get(machine).is_some() => {
                 self.machine_settings.card(machine).forward = Said::done(&format!("Stopped forwarding {port}"))
             }
-            (Asker::Card, Err(why)) => self.machine_settings.card(machine).forward = Said::refused(why),
+            (Asker::Card, Err(why)) if self.machines.get(machine).is_some() => {
+                self.machine_settings.card(machine).forward = Said::refused(why)
+            }
+            (Asker::Card, _) => {}
             (asker, Err(why)) => self.refused_for(&asker, why),
             (_, Ok(())) => {}
         }

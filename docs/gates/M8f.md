@@ -107,8 +107,8 @@ The stage is done when all of these hold:
 - [x] Designs: no separate design documents; the gate is the design
       (the owner, 2026-12-11: "we discussed the design well"). A builder
       writes any choice the gate leaves open into Open during build
-- [ ] Scenarios S-161 to S-164 pass
-- [ ] Docs updated: the glossary (forward, port), client.md (the chip,
+- [x] Scenarios S-161 to S-164 pass
+- [x] Docs updated: the glossary (forward, port), client.md (the chip,
       the card, links), app-requirements.md where its rules change
 - [ ] Owner demo: from a laptop off the tailnet, an agent on a server
       starts a dev server; the chip opens it in the browser through the
