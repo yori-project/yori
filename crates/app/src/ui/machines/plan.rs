@@ -2,6 +2,7 @@
 //! foot and its height, so only the cards in view are drawn. Its own module
 //! as the measuring, apart from the drawing.
 
+use super::home_relay::{HomeRelayPlan, home_relay_plan};
 use super::version::{VersionPlan, version_plan};
 use super::{BUTTON, CHIP, FIELD, LABEL, LINE, PAD, ROW, WIDE, wrap};
 use crate::model::machines::MachineView;
@@ -32,6 +33,8 @@ pub(super) struct Plan<'a> {
     pub(super) suggest: bool,
     pub(super) foot: FootPlan,
     pub(super) version: VersionPlan,
+    /// Its home relay address row (editable for owned online machines).
+    pub(super) home_relay: HomeRelayPlan,
     /// Its "Reach from anywhere": none on this machine.
     pub(super) relay: super::relay::RelayPlan,
     /// Its forwards: none on a machine shared with this home.
@@ -67,10 +70,23 @@ pub(super) fn plan<'a>(w: &Workspace, look: &Look, fonts: &mut Fonts, m: &'a Mac
         None => FootPlan::Buttons(foot(m), card.foot.clone(), card.removing),
     };
     let version = version_plan(w, look, fonts, m, inner);
+    let home_relay = home_relay_plan(w, look, fonts, m, inner);
     let relay = super::relay::plan(look, fonts, m, &card, inner);
     let forwards = super::forwards::plan(w, look, fonts, m, inner);
-    let mut plan =
-        Plan { m, card, narrow, name_lines, ssh_lines, suggest, foot, version, relay, forwards, height: 0.0 };
+    let mut plan = Plan {
+        m,
+        card,
+        narrow,
+        name_lines,
+        ssh_lines,
+        suggest,
+        foot,
+        version,
+        home_relay,
+        relay,
+        forwards,
+        height: 0.0,
+    };
     plan.height = plan.measured();
     plan
 }
@@ -91,7 +107,7 @@ impl Plan<'_> {
             height += CHIP + 6.0;
         }
         height += self.ssh_lines.len() as f32 * LINE;
-        height += self.relay.height + self.forwards.height;
+        height += self.home_relay.height + self.relay.height + self.forwards.height;
         height += 8.0 + 1.0;
         height += match &self.foot {
             FootPlan::Buttons(..) => 12.0 + BUTTON + PAD,

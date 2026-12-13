@@ -123,6 +123,25 @@ pub(super) fn set_relay(
     })
 }
 
+/// Change `machine`'s `network.relay` setting live through `client` (`Some`
+/// sets a custom relay or `"off"`; `None` resets to Yori's default hosted
+/// relays).
+pub(super) fn set_home_relay(
+    client: Option<Arc<Client>>,
+    machine: MachineId,
+    relay: Option<String>,
+    notify: &Notify,
+) -> tokio::task::JoinHandle<()> {
+    let notify = notify.clone();
+    tokio::spawn(async move {
+        let result = match client {
+            Some(c) => c.set_home_relay(relay.as_deref()).await.map_err(|e| e.to_string()),
+            None => Err("that machine isn't connected".to_string()),
+        };
+        notify.send(Notice::HomeRelaySet { machine, relay, result }).await;
+    })
+}
+
 /// Keep `reach`'s round trip, if it is online, as the latest (`live_rtt`).
 fn keep_rtt(rtt: &std::sync::atomic::AtomicU64, reach: &Reach) {
     if let Reach::Online { rtt: now, .. } = reach {

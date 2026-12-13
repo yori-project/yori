@@ -6,16 +6,20 @@
 use super::Notify;
 use super::notice::Notice;
 use crate::model::machines::MachineId;
-use yori_client::{BuildTold, Client, ConnectionTold, FilesNotReadTold};
+use yori_client::{BuildTold, Client, ConnectionTold, FilesNotReadTold, HomeRelayTold};
 
 /// Tell the window what `machine`'s daemon says of itself: now, then at
 /// each change. Runs until its task is aborted, as the machine is let go or
 /// the app closes: each watch holds the client's runtime, so it doesn't end
 /// by itself while the task runs.
 pub(super) fn daemon_told(client: &Client, machine: MachineId, notify: Notify) -> impl Future<Output = ()> + use<> {
-    let (builds, files) = (client.build(), client.files_not_read());
+    let (builds, files, home_relay) = (client.build(), client.files_not_read(), client.home_relay_watch());
     async move {
-        tokio::join!(builds_of(builds, machine.clone(), notify.clone()), files_not_read_of(files, machine, notify));
+        tokio::join!(
+            builds_of(builds, machine.clone(), notify.clone()),
+            files_not_read_of(files, machine.clone(), notify.clone()),
+            home_relay_of(home_relay, machine, notify),
+        );
     }
 }
 
@@ -35,6 +39,17 @@ async fn files_not_read_of(mut files: FilesNotReadTold, machine: MachineId, noti
     notify.send(Notice::FilesNotRead { machine: machine.clone(), told: files.now() }).await;
     while let Some(told) = files.next().await {
         notify.send(Notice::FilesNotRead { machine: machine.clone(), told }).await;
+    }
+}
+
+/// Say what `machine`'s client is told of its daemon's home relay: now (when
+/// already known), then each change, until the client shuts down.
+async fn home_relay_of(mut relays: HomeRelayTold, machine: MachineId, notify: Notify) {
+    if let Some(relay) = relays.now() {
+        notify.send(Notice::HomeRelay { machine: machine.clone(), relay: Some(relay) }).await;
+    }
+    while let Some(relay) = relays.next().await {
+        notify.send(Notice::HomeRelay { machine: machine.clone(), relay }).await;
     }
 }
 

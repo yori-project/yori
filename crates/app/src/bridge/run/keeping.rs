@@ -4,7 +4,7 @@
 
 use super::Carrier;
 use crate::bridge::LEAVE_OFFLINE;
-use crate::bridge::machines::{Kept, dialed, remote, set_relay};
+use crate::bridge::machines::{Kept, dialed, remote, set_home_relay, set_relay};
 use crate::bridge::notice::Notice;
 use crate::bridge::updates;
 use crate::model::machines::MachineId;
@@ -29,6 +29,9 @@ impl Carrier {
             // A machine's relay, through its own client.
             Effect::SetRelay { machine, on } => {
                 self.tasks.push(set_relay(self.clients.of(&machine), machine, on, &self.notify))
+            }
+            Effect::SetHomeRelay { machine, relay } => {
+                self.tasks.push(set_home_relay(self.clients.of(&machine), machine, relay, &self.notify))
             }
             Effect::NameMachine { machine, name } => self.name_machine(here, machine, name),
             _ => unreachable!("only the effects `carry_out_connected` routes to `machines_effect` reach it"),

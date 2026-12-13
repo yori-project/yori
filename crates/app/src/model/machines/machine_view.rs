@@ -59,6 +59,10 @@ pub struct MachineView {
     /// Its home relay and whether this home dials it there, or why it has
     /// none, as this home's daemon lists it; `None` while it told nothing.
     pub relay: Option<Result<yori_client::MachineRelay, yori_client::NoRelay>>,
+    /// Its home relay as its own daemon told this app directly (when
+    /// connected as an owner): full configured address, `y1:` address, and
+    /// whether it is custom (`network.relay` set in `config.toml`) or default.
+    pub home_relay: Option<Result<yori_client::HomeRelay, yori_client::NoRelay>>,
     /// When a client of this home last reached it, as this home's daemon
     /// last listed it: kept across the
     /// app's and the daemons' restarts, so its row says "offline · seen 2
@@ -83,6 +87,7 @@ impl MachineView {
             build_told: Told::default(),
             files_not_read: Told::default(),
             relay: None,
+            home_relay: None,
             last_seen: None,
         }
     }

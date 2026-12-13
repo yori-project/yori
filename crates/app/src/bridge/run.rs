@@ -252,6 +252,7 @@ impl Carrier {
             | Effect::UpdateMachine { .. }
             | Effect::SetSsh { .. }
             | Effect::SetRelay { .. }
+            | Effect::SetHomeRelay { .. }
             | Effect::NameMachine { .. }) => self.machines_effect(e, here),
             e @ (Effect::Connect(_)
             | Effect::Share(_)

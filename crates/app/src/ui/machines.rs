@@ -7,6 +7,7 @@
 
 mod card;
 mod forwards;
+mod home_relay;
 mod plan;
 mod relay;
 pub(crate) mod relay_warning;
@@ -20,6 +21,7 @@ use crate::model::settings_width::{CARD_GAP, machine_card_columns};
 use crate::model::theme::Rgba;
 use crate::model::workspace::{Workspace, grouped};
 use card::card;
+use home_relay::{draw_home_relay, home_relay_plan};
 use plan::{Plan, plan};
 use version::{draw_version, version_plan};
 
@@ -159,7 +161,9 @@ fn field(
 fn this_height(w: &Workspace, look: &Look, fonts: &mut Fonts, width: f32) -> f32 {
     let inner = width - 2.0 * PAD;
     let narrow = inner < WIDE;
-    let version = version_plan(w, look, fonts, w.machines.local(), inner);
+    let m = w.machines.local();
+    let version = version_plan(w, look, fonts, m, inner);
+    let home_relay = home_relay_plan(w, look, fonts, m, inner);
     PAD + LINE
         + 26.0
         + 8.0
@@ -171,6 +175,7 @@ fn this_height(w: &Workspace, look: &Look, fonts: &mut Fonts, width: f32) -> f32
         + 1.0
         + 8.0
         + version.height
+        + home_relay.height
         + PAD
         - 8.0
 }
@@ -185,7 +190,6 @@ fn this_machine(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, x:
     let inner = width - 2.0 * PAD;
     let narrow = inner < WIDE;
     let height = this_height(w, look, fonts, width);
-    let version = version_plan(w, look, fonts, m, inner);
     let rect = Rect::new(x, y, width, height);
     s.rect(rect, over(ui.text.with_alpha(0.035), ui.pane), 14.0);
     let left = x + PAD;
@@ -242,10 +246,21 @@ fn this_machine(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, x:
         lx += fonts.measure(face, size, t);
     }
     y += LINE + 10.0;
-    s.rect(Rect::new(left, y, inner, 1.0), ui.divider, 0.0);
-    y += 1.0 + 8.0;
-    draw_version(s, w, look, fonts, &version, m, left, right, y);
+    this_settings(Ink { s, w, look, fonts }, (left, right), y);
     height
+}
+
+/// The version and relay rows at the foot of this machine's card.
+fn this_settings(ink: Ink, (left, right): (f32, f32), mut y: f32) {
+    let Ink { s, w, look, fonts } = ink;
+    let inner = right - left;
+    let m = w.machines.local();
+    let version = version_plan(w, look, fonts, m, inner);
+    let home_relay = home_relay_plan(w, look, fonts, m, inner);
+    s.rect(Rect::new(left, y, inner, 1.0), look.theme.ui.divider, 0.0);
+    y += 1.0 + 8.0;
+    let y = draw_version(s, w, look, fonts, &version, m, left, right, y);
+    draw_home_relay(Ink { s, w, look, fonts }, &home_relay, m, (left, right), y);
 }
 
 /// The Machines section in `area` (under the headings, to the pane's

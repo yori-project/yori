@@ -52,6 +52,7 @@ async fn a_machines_build_and_files_are_told_as_each_connection_says_them_and_no
     let note = |n: Notice, builds: &mut Vec<Option<String>>, files: &mut Vec<Option<usize>>| match n {
         Notice::Build { build, .. } => builds.push(build.map(|b| b.made.commit().unwrap().to_string())),
         Notice::FilesNotRead { told, .. } => files.push(told.map(|f| f.set_aside.len())),
+        Notice::HomeRelay { .. } => {}
         other => panic!("told {other:?}"),
     };
     // Its first connection: the build and the files.

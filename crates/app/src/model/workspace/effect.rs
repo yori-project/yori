@@ -329,6 +329,15 @@ pub enum Effect {
         /// On, or off.
         on: bool,
     },
+    /// Change `machine`'s `network.relay` setting in `config.toml` live:
+    /// `Some(relay)` sets a custom relay or `"off"`, `None` resets to Yori's
+    /// default hosted relays. The answer comes to [`Workspace::on_home_relay_set`].
+    SetHomeRelay {
+        /// The machine (this machine or an owned remote machine).
+        machine: MachineId,
+        /// Custom relay address / `"off"`, or `None` to reset to default.
+        relay: Option<String>,
+    },
     /// Call `machine` `name` here, through this machine's
     /// daemon, by its fingerprint: the answer comes to
     /// [`Workspace::on_named`].

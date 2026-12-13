@@ -243,6 +243,8 @@ pub enum Target {
     CardCancel,
     /// A card's "Reach from anywhere" switch.
     CardRelay(crate::model::machines::MachineId),
+    /// A card's "Reset to default" button beside its relay address field.
+    CardRelayReset(crate::model::machines::MachineId),
     /// The warning that a machine only its relay reaches stays on: "Keep
     /// it on", its close button, or outside it.
     KeepRelayOn,

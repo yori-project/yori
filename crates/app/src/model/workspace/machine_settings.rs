@@ -11,6 +11,7 @@
 //! elsewhere shows at once.
 
 mod card_fields;
+mod home_relay;
 mod question;
 mod relay;
 mod settings_section;
@@ -40,6 +41,8 @@ pub enum CardField {
     Version,
     /// A port of it to forward here, by number ("Forward a port…").
     Forward,
+    /// Its configured home relay address (`network.relay` in `config.toml`).
+    RelayAddress,
 }
 
 impl CardField {
@@ -50,6 +53,7 @@ impl CardField {
             CardField::Ssh => "ssh",
             CardField::Version => "version",
             CardField::Forward => "forward",
+            CardField::RelayAddress => "relay",
         }
     }
 }
@@ -137,6 +141,10 @@ pub struct CardState {
     pub updating: Option<Updating>,
     /// Its relay asked to turn, or how that went.
     pub relay: Option<RelayNote>,
+    /// How the last change to its home relay address went.
+    pub home_relay: Option<Said>,
+    /// A home relay change (save or reset) sent and awaiting the daemon's reply.
+    pub home_relay_sending: bool,
     /// How the last forward opened or stopped from the card went.
     pub forward: Option<Said>,
 }

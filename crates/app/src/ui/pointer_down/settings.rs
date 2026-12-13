@@ -55,6 +55,9 @@ impl App {
             Target::CardClear(machine) => {
                 let _ = self.workspace.clear_card_ssh(&machine);
             }
+            Target::CardRelayReset(machine) => {
+                let _ = self.workspace.reset_home_relay(&machine);
+            }
             _ => unreachable!("only the targets `press` routes to `press_card_field` reach it"),
         }
     }

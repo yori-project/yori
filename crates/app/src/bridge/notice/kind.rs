@@ -65,6 +65,8 @@ notices! {
     LatestRelease(_) => "notice: the latest release", Daemon;
     ThisRelay(_) => "notice: this machine's relay", Daemon;
     RelaySet { .. } => "notice: a machine's relay turned", Daemon;
+    HomeRelay { .. } => "notice: a machine's home relay", Machine;
+    HomeRelaySet { .. } => "notice: a machine's home relay set", Daemon;
     DirectPaths(_) => "notice: whether this machine goes direct", Daemon;
     MachineSessions { .. } => "notice: a machine's sessions", Machine;
     Pins { .. } => "notice: a machine's pins", Files;

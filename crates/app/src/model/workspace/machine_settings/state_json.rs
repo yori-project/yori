@@ -13,39 +13,8 @@ impl Workspace {
     /// being typed in and the question asked.
     pub fn machine_settings_json(&self, now: std::time::SystemTime) -> serde_json::Value {
         use serde_json::json;
-        let said = |s: &Option<Said>| s.as_ref().map(|s| json!({"text": s.text, "refused": s.refused}));
         let local = self.machines.local();
-        let cards: Vec<serde_json::Value> = self
-            .machine_cards()
-            .iter()
-            .map(|m| {
-                let card = self.machine_settings.cards.get(&m.id).cloned().unwrap_or_default();
-                let offers: Vec<&str> = match foot(m) {
-                    Foot::Remove => vec!["remove"],
-                    Foot::Leave => vec!["leave"],
-                    Foot::LeaveOrRemoveAnyway => vec!["leave", "remove-anyway"],
-                };
-                json!({
-                    "id": m.id.as_str(),
-                    "name": m.name,
-                    "state": m.shown_reach().word(),
-                    "meta": m.meta(now),
-                    "starred": self.machines.starred().id == m.id,
-                    "fingerprint": grouped(&m.id),
-                    "addresses": m.addresses,
-                    "gives": gives(m),
-                    "ssh": m.ssh.as_ref().map(|s| json!({"address": s.address, "port": s.port})),
-                    "offers": offers,
-                    "said": {"name": said(&card.name), "ssh": said(&card.ssh), "foot": said(&card.foot)},
-                    "asking": card.asking.map(|q| json!({"question": q.as_str(), "text": self.card_question(&m.id, q), "confirm": q.confirm()})),
-                    "removing": card.removing,
-                    "copied": card.copied,
-                    "version": self.version_json(m, &card, now),
-                    "path": m.words(now),
-                    "relay": relay_json(m, &card),
-                })
-            })
-            .collect();
+        let cards: Vec<serde_json::Value> = self.machine_cards().iter().map(|m| self.card_json(m, now)).collect();
         let typing = self.machine_settings.typing.as_ref().map(|t| {
             json!({
                 "machine": t.machine.as_str(),
@@ -64,13 +33,54 @@ impl Workspace {
                 "updating": self.updating_this_machine_for_all(),
                 "said": self.machine_settings.all_said.as_ref().map(|s| json!({"text": s.text, "refused": s.refused})),
             },
-            "this": {"name": local.name, "fingerprint": grouped(&local.id), "version": self.version_json(local, &this_card, now)},
+            "this": {
+                "name": local.name,
+                "fingerprint": grouped(&local.id),
+                "version": self.version_json(local, &this_card, now),
+                "home_relay": home_relay_json(local, &this_card),
+            },
             "cards": cards,
             // This machine's own relay, and the warning open.
             "this_relay": self.machines.this_relay,
             "relay_warning": self.machine_settings.relay_warning.as_ref().map(|m| m.as_str()),
             "typing": typing,
             "scroll": self.machine_settings.scroll,
+        })
+    }
+
+    fn card_json(&self, m: &MachineView, now: std::time::SystemTime) -> serde_json::Value {
+        use serde_json::json;
+        let said = |s: &Option<Said>| s.as_ref().map(|s| json!({"text": s.text, "refused": s.refused}));
+        let card = self.machine_settings.cards.get(&m.id).cloned().unwrap_or_default();
+        let offers: Vec<&str> = match foot(m) {
+            Foot::Remove => vec!["remove"],
+            Foot::Leave => vec!["leave"],
+            Foot::LeaveOrRemoveAnyway => vec!["leave", "remove-anyway"],
+        };
+        json!({
+            "id": m.id.as_str(),
+            "name": m.name,
+            "state": m.shown_reach().word(),
+            "meta": m.meta(now),
+            "starred": self.machines.starred().id == m.id,
+            "fingerprint": grouped(&m.id),
+            "addresses": m.addresses,
+            "gives": gives(m),
+            "ssh": m.ssh.as_ref().map(|s| json!({"address": s.address, "port": s.port})),
+            "offers": offers,
+            "said": {
+                "name": said(&card.name),
+                "ssh": said(&card.ssh),
+                "home_relay": said(&card.home_relay),
+                "foot": said(&card.foot),
+            },
+            "asking": card.asking.map(|q| json!({"question": q.as_str(), "text": self.card_question(&m.id, q), "confirm": q.confirm()})),
+            "removing": card.removing,
+            "copied": card.copied,
+            "version": self.version_json(m, &card, now),
+            "path": m.words(now),
+            "home_relay": home_relay_json(m, &card),
+            "relay": relay_json(m, &card),
         })
     }
 
@@ -127,5 +137,22 @@ fn relay_json(m: &MachineView, card: &CardState) -> serde_json::Value {
         "help": row.help,
         "warns": row.warns,
         "note": note,
+    })
+}
+
+/// A card's configured home relay (`network.relay`), as drawn.
+fn home_relay_json(m: &MachineView, card: &CardState) -> serde_json::Value {
+    use serde_json::json;
+    let said = card.home_relay.as_ref().map(|s| json!({"text": s.text, "refused": s.refused}));
+    let (value, custom) = match &m.home_relay {
+        Some(Ok(home)) => (Some(home.relay.as_str()), home.custom),
+        Some(Err(yori_client::NoRelay::Off)) => (Some("off"), true),
+        Some(Err(yori_client::NoRelay::Unnamed)) | None => (None, false),
+    };
+    json!({
+        "value": value,
+        "custom": custom,
+        "saving": card.home_relay_sending,
+        "said": said,
     })
 }

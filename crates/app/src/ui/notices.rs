@@ -89,6 +89,7 @@ fn daemon_notice(w: &mut Workspace, notice: Notice) -> bool {
         Notice::ThisRelay(relay) => w.machines.this_relay = relay,
         Notice::DirectPaths(direct_paths) => w.machines.direct_paths = direct_paths,
         Notice::RelaySet { machine, on, result } => w.on_relay_set(&machine, on, result),
+        Notice::HomeRelaySet { machine, relay, result } => w.on_home_relay_set(&machine, relay, result),
         other => unreachable!("{} isn't the daemon's", other.kind()),
     }
     true
@@ -119,6 +120,7 @@ fn machine_card_notice(w: &mut Workspace, notice: Notice) {
     match notice {
         Notice::Build { machine, build } => w.on_build(&machine, build, std::time::SystemTime::now()),
         Notice::FilesNotRead { machine, told } => w.on_files_not_read(&machine, told, std::time::SystemTime::now()),
+        Notice::HomeRelay { machine, relay } => w.on_home_relay(&machine, relay),
         Notice::Updated { machine, result } => w.on_updated(&machine, result),
         Notice::NotForgotten { machine, why } => w.on_not_forgotten(&machine, why),
         Notice::Named { machine, name, result } => w.on_named(&machine, &name, result),

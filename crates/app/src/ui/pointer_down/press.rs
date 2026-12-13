@@ -167,9 +167,11 @@ impl App {
             | Target::SettingsPage
             | Target::SettingsSection(_)
             | Target::DropdownButton(_)) => self.press_settings(t),
-            t @ (Target::CardField(..) | Target::CardSuggest(_) | Target::CardCopy(_) | Target::CardClear(_)) => {
-                self.press_card_field(t)
-            }
+            t @ (Target::CardField(..)
+            | Target::CardSuggest(_)
+            | Target::CardCopy(_)
+            | Target::CardClear(_)
+            | Target::CardRelayReset(_)) => self.press_card_field(t),
             t @ (Target::CardUpdate(_)
             | Target::CardMatch(_)
             | Target::CardAsk(..)

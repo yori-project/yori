@@ -2,6 +2,7 @@
 //! name and SSH address fields, version line, relay, forwards and foot. Its own module as
 //! the card, apart from this machine's read-only one.
 
+use super::home_relay::draw_home_relay;
 use super::plan::{FootPlan, Plan};
 use super::version::draw_version;
 use super::{BUTTON, CHIP, FIELD, Ink, LABEL, LINE, NAME_FIELD, PAD, ROW, SSH_FIELD, button, field, text};
@@ -30,6 +31,8 @@ pub(super) fn card(ink: Ink, p: &Plan, rect: Rect) {
     let y = pen.ssh(y);
     let y = pen.suggestions(y);
     let y = pen.lines(&p.ssh_lines, value_x, y);
+    let ink = Ink { s: pen.s, w, look, fonts: pen.fonts };
+    let y = draw_home_relay(ink, &p.home_relay, p.m, (left, right), y);
     let place = super::relay::Place { span: (left, right), card: rect, top: y };
     let y = super::relay::draw(pen.s, look, pen.fonts, &p.relay, place);
     let ink = Ink { s: pen.s, w, look, fonts: pen.fonts };

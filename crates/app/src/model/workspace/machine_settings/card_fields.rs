@@ -37,6 +37,7 @@ impl Workspace {
         match field {
             CardField::Version => self.can_update(m).map(|()| (String::new(), None)),
             CardField::Forward => forwards_here(m, local).map(|()| (String::new(), None)),
+            CardField::RelayAddress => self.can_edit_home_relay(m).map(|()| (self.home_relay_field_initial(m), None)),
             _ if local => Err("set `name` in config.toml to change this machine's name".into()),
             CardField::Name => Ok((m.name.clone(), None)),
             CardField::Ssh => Ok((m.ssh.as_ref().map(|s| s.address.clone()).unwrap_or_default(), m.ssh.clone())),
@@ -86,7 +87,9 @@ impl Workspace {
         for (n, ch) in text.chars().filter(|c| !c.is_control()).enumerate() {
             let full = match t.field {
                 CardField::Name => had + n >= MAX_NAME_TYPED,
-                CardField::Ssh | CardField::Forward => t.text.len() + ch.len_utf8() > MAX_TYPED,
+                CardField::Ssh | CardField::Forward | CardField::RelayAddress => {
+                    t.text.len() + ch.len_utf8() > MAX_TYPED
+                }
                 CardField::Version => had + n >= MAX_VERSION_TYPED,
             };
             if full {
@@ -124,6 +127,7 @@ impl Workspace {
             CardField::Ssh => self.apply_ssh(&t, text),
             CardField::Forward => self.apply_forward(&t.machine, &text),
             CardField::Version => self.apply_version(&t.machine, text),
+            CardField::RelayAddress => self.apply_home_relay(&t.machine, text),
         };
         self.machine_settings.typing = match applied? {
             Applied::Unchanged => None,
@@ -314,7 +318,7 @@ fn forwards_here(m: &MachineView, local: bool) -> Result<(), String> {
 }
 
 /// What Enter in a card's field came to.
-enum Applied {
+pub(super) enum Applied {
     /// It holds what the machine has already, or what it asked for was
     /// done at once: nothing waits for an answer, and the field gives the
     /// keyboard back.

@@ -71,6 +71,22 @@ pub enum Notice {
         /// Done, or why not, in the home's or the machine's words.
         result: Result<(), String>,
     },
+    /// A machine's home relay as its own daemon told this app directly.
+    HomeRelay {
+        /// The machine (this machine or an owned remote machine).
+        machine: MachineId,
+        /// Its home relay, or why it has none.
+        relay: Option<Result<yori_client::HomeRelay, yori_client::NoRelay>>,
+    },
+    /// How changing a machine's `network.relay` setting went.
+    HomeRelaySet {
+        /// The machine.
+        machine: MachineId,
+        /// Custom relay or `"off"`, or `None` for reset to default.
+        relay: Option<String>,
+        /// Done, or why not, in the daemon's words.
+        result: Result<(), String>,
+    },
     /// The newest signed release this machine's daemon knows of, as it
     /// tells it: `None` while it knows of none.
     LatestRelease(Option<String>),
