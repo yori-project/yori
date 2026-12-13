@@ -87,7 +87,7 @@ fn draw_row(c: &mut Canvas, row: Rect, item: &PaneMenuItem, index: usize, select
     } else {
         menu_look::keycap(c.s, c.look, c.fonts, Rect::new(row.right() - 7.0, row.y + ROW / 2.0, 0.0, 0.0), &item.key)
     };
-    icons::draw(c.s, item.action, Rect::new(row.x + 10.0, row.y + (ROW - ICON) / 2.0, ICON, ICON), key);
+    icons::draw(c.s, &item.action, Rect::new(row.x + 10.0, row.y + (ROW - ICON) / 2.0, ICON, ICON), key);
     let label = c.fonts.fit(Face::UiMedium, base, &item.action.label(), (kx - 8.0 - row.x - LABEL_X).max(0.0));
     text(c.s, c.fonts, Face::UiMedium, base, row.x + LABEL_X, row.y, if item.dimmed { key } else { name }, label);
     c.s.hit_area(row, target, item.name.as_str());

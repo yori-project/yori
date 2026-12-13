@@ -7,7 +7,7 @@ use crate::model::workspace::PaneMenuAction;
 use crate::ui::scene::Scene;
 
 /// `action`'s icon in the square `at`.
-pub(super) fn draw(s: &mut Scene, action: PaneMenuAction, at: Rect, colour: Rgba) {
+pub(super) fn draw(s: &mut Scene, action: &PaneMenuAction, at: Rect, colour: Rgba) {
     let g = Grid { at, colour };
     match action {
         PaneMenuAction::CopyLink | PaneMenuAction::Copy | PaneMenuAction::Paste => clipboard(s, &g, action),
@@ -24,7 +24,7 @@ pub(super) fn draw(s: &mut Scene, action: PaneMenuAction, at: Rect, colour: Rgba
 }
 
 /// "Copy link", "Copy" and "Paste".
-fn clipboard(s: &mut Scene, g: &Grid, action: PaneMenuAction) {
+fn clipboard(s: &mut Scene, g: &Grid, action: &PaneMenuAction) {
     match action {
         PaneMenuAction::CopyLink => {
             g.outline(s, [2.0, 8.0], [12.0, 8.0], 4.0);
@@ -43,8 +43,8 @@ fn clipboard(s: &mut Scene, g: &Grid, action: PaneMenuAction) {
 }
 
 /// "Echo" (a speaker) and "Stop echo" (a square).
-fn voice(s: &mut Scene, g: &Grid, action: PaneMenuAction) {
-    if action == PaneMenuAction::StopEcho {
+fn voice(s: &mut Scene, g: &Grid, action: &PaneMenuAction) {
+    if *action == PaneMenuAction::StopEcho {
         let (x, y) = g.p(7.0, 7.0);
         s.rect(Rect::new(x, y, 10.0 * g.k(), 10.0 * g.k()), g.colour, 2.0 * g.k());
         return;
@@ -58,8 +58,8 @@ fn voice(s: &mut Scene, g: &Grid, action: PaneMenuAction) {
 }
 
 /// "Split right" (the pane bar's split icon) and "Split down".
-fn split(s: &mut Scene, g: &Grid, action: PaneMenuAction) {
-    if action == PaneMenuAction::SplitRight {
+fn split(s: &mut Scene, g: &Grid, action: &PaneMenuAction) {
+    if *action == PaneMenuAction::SplitRight {
         let (cx, cy) = g.p(12.0, 12.0);
         crate::ui::panebar::icons::split_icon(s, cx, cy, g.at.w, g.colour);
         return;
@@ -69,8 +69,8 @@ fn split(s: &mut Scene, g: &Grid, action: PaneMenuAction) {
 }
 
 /// "Keep terminal" (a pin) and "Don't keep terminal" (a pin struck out).
-fn keep(s: &mut Scene, g: &Grid, action: PaneMenuAction) {
-    let kept = action == PaneMenuAction::Keep;
+fn keep(s: &mut Scene, g: &Grid, action: &PaneMenuAction) {
+    let kept = *action == PaneMenuAction::Keep;
     crate::ui::files::pin_icon(s, g.at.x, g.at.y, g.at.w, kept, g.colour);
     if !kept {
         g.line(s, [4.0, 20.0], [20.0, 4.0]);

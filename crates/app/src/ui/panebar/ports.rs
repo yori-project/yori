@@ -3,7 +3,7 @@
 //! rest, whose menu opens them. Each opens its port in the browser.
 
 use super::{Drawing, GAP, PILL, PILL_PAD, pill_fill, text};
-use crate::model::forwards::{Hit, open_port_words};
+use crate::model::forwards::Hit;
 use crate::model::panebar::ports::{drawn, more_text};
 use crate::model::panebar::{Bar, Piece};
 use crate::ui::scene::{Scene, Target, baseline};
@@ -24,7 +24,7 @@ pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32) -> f32
     let chips = drawn(&d.bar.ports).iter().map(|c| Chip {
         words: c.text(),
         target: Target::Forwards(Hit::Port(d.pane, c.port)),
-        name: open_port_words(c.port, machine),
+        name: c.tooltip(machine),
     });
     let more = more_text(&d.bar.ports).map(|words| Chip {
         words,
@@ -107,7 +107,7 @@ mod tests {
     fn a_chip_is_drawn_at_half_strength_while_its_machine_isnt_answering() {
         let (mut w, build, _) = far_shell(3);
         let mut far = terminal("far", TerminalState::Running);
-        far.terminals[0].ports = vec![Port { port: 3000, address: "127.0.0.1".parse().unwrap() }];
+        far.terminals[0].ports = vec![Port::at(3000, "127.0.0.1".parse().unwrap())];
         w.on_machine_sessions(&build, vec![far]);
         let answering = colours_of(&mut w, "3000 ↗");
         assert_eq!(answering.len(), 1, "one chip drawn: {answering:?}");

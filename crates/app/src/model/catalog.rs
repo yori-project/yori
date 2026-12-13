@@ -214,6 +214,12 @@ impl Catalog {
         matching::find(&self.entries, program)
     }
 
+    /// Whether a listening process matches an agent harness (`kind = "agent"`)
+    /// in the catalog.
+    pub fn is_agent_program(&self, program: &Program) -> bool {
+        self.find(program).is_some_and(|entry| entry.kind == Kind::Agent)
+    }
+
     /// The agents, in catalog order.
     pub fn agents(&self) -> impl Iterator<Item = &Entry> {
         self.entries.iter().filter(|e| e.kind == Kind::Agent)

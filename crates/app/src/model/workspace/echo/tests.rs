@@ -197,7 +197,7 @@ fn the_app_has_no_voice_off_the_mac() {
     w.run(Command::EchoSelection, &[]).unwrap();
     assert!(w.echo.take().is_empty() && w.echo.echoing().is_none());
     w.open_pane_menu(pane, (10.0, 10.0), None);
-    let actions: Vec<_> = w.pane_menu_items().iter().map(|i| i.action).collect();
+    let actions: Vec<_> = w.pane_menu_items().iter().map(|i| i.action.clone()).collect();
     assert_eq!(
         actions,
         [

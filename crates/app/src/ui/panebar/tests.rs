@@ -45,7 +45,7 @@ fn a_plain_shells_long_title_shortens_while_keeping_chips_branch_and_buttons() {
     let long_title = "/bin/sh -c 'export PATH=/tmp/yori-scratch/machines/build/bin:/usr/bin:/bin; exec /bin/sh -l --norc --noprofile'";
     far.terminals[0].title = Some(long_title.to_string());
     far.terminals[0].folder = Some(PathBuf::from("/home/dev/api"));
-    far.terminals[0].ports = vec![Port { port: 3000, address: "127.0.0.1".parse().unwrap() }];
+    far.terminals[0].ports = vec![Port::at(3000, "127.0.0.1".parse().unwrap())];
     w.on_machine_sessions(&build, vec![far]);
     w.bar_turn(Instant::now());
     w.on_git_checked(&build, Ok(true));

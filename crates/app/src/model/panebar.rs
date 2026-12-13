@@ -279,7 +279,7 @@ fn git_status<'a>(w: &'a Workspace, pane: &Pane, owns: bool) -> Option<&'a GitSt
 /// its machine (`owns`): the daemon tells no one else.
 fn port_chips(w: &Workspace, pane: &Pane, owns: bool) -> Vec<ports::PortChip> {
     let listed = pane.terminal.as_ref().filter(|_| owns).and_then(|id| w.listed(&pane.machine, id));
-    listed.map(|t| ports::port_chips(&t.ports, &pane.machine, &w.machines.forwards)).unwrap_or_default()
+    listed.map(|t| ports::port_chips(&t.ports, &pane.machine, &w.machines.forwards, &w.catalog)).unwrap_or_default()
 }
 
 /// The branch, or the commit's first 7 characters when `HEAD` is detached.

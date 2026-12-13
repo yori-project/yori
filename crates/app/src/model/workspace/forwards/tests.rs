@@ -216,7 +216,7 @@ fn far_listens_on(w: &mut Workspace, build: &MachineId, ports: &[u16]) {
     let mut far = super::super::tests::terminal("far", yori_client::TerminalState::Running);
     far.terminals[0].ports = ports
         .iter()
-        .flat_map(|p| ["127.0.0.1", "::1"].map(|a| yori_client::Port { port: *p, address: a.parse().unwrap() }))
+        .flat_map(|p| ["127.0.0.1", "::1"].map(|a| yori_client::Port::at(*p, a.parse().unwrap())))
         .collect();
     w.on_machine_sessions(build, vec![far]);
 }
@@ -259,7 +259,10 @@ fn past_two_ports_more_opens_a_menu_of_the_rest_each_opening_as_its_chip() {
     let row = |text: &str, name: &str| (text.to_string(), name.to_string());
     assert_eq!(rows, [row("5173 ↗", "Open port 5173 of build"), row("8080 ↗", "Open port 8080 of build")]);
     let picked = w.pane_menu_pick(Some(1)).unwrap();
-    assert_eq!(picked, PaneMenuAction::OpenPort(crate::model::panebar::ports::PortChip { port: 8080, local: None }));
+    assert_eq!(
+        picked,
+        PaneMenuAction::OpenPort(crate::model::panebar::ports::PortChip { port: 8080, local: None, program: None })
+    );
     assert!(w.win().pane_menu.is_none());
 }
 
@@ -330,7 +333,10 @@ fn the_ports_menu_clamps_selection_when_ports_shrink_and_closes_when_none_overfl
     // Drop one port: 4000 and 5173 stay; selection clamps to 1 so Enter picks 5173.
     far_listens_on(&mut w, &build, &[3000, 4000, 5173]);
     assert_eq!(w.win().pane_menu.as_ref().unwrap().selected, Some(1));
-    assert_eq!(w.pane_menu_pick(None), Some(PaneMenuAction::OpenPort(PortChip { port: 5173, local: None })));
+    assert_eq!(
+        w.pane_menu_pick(None),
+        Some(PaneMenuAction::OpenPort(PortChip { port: 5173, local: None, program: None }))
+    );
 
     // Re-open with 3 ports, then drop to <= 2: menu closes.
     w.forwards_click(Hit::MorePorts(pane), (40.0, 30.0)).unwrap();

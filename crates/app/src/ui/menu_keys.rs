@@ -176,7 +176,8 @@ impl App {
         use crate::model::workspace::PaneMenuAction;
         let Some(menu) = self.workspace.win().pane_menu.clone() else { return };
         let Some(action) = self.workspace.pane_menu_pick(index) else { return };
-        match (action, action.command()) {
+        let command = action.command();
+        match (action, command) {
             (_, Some(command)) => {
                 let _ = self.run_command(command, &[]);
             }
@@ -186,8 +187,8 @@ impl App {
                     self.workspace.say(why);
                 }
             }
-            (_, None) => {
-                debug_assert_eq!(action, PaneMenuAction::StopEcho);
+            (other, None) => {
+                debug_assert_eq!(other, PaneMenuAction::StopEcho);
                 self.workspace.stop_echo();
             }
         }

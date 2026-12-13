@@ -7,13 +7,12 @@
 
 use super::Workspace;
 use crate::model::commands::Command;
-use crate::model::forwards::open_port_words;
 use crate::model::layout::{Axis, PaneId, WindowId};
 use crate::model::panebar::ports::{self, PortChip};
 use std::borrow::Cow;
 
 /// One thing the pane menu offers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PaneMenuAction {
     /// Put the link clicked on the clipboard.
     CopyLink,
@@ -39,7 +38,7 @@ pub enum PaneMenuAction {
 
 impl PaneMenuAction {
     /// What its row says: a port as its chip says it.
-    pub fn label(self) -> Cow<'static, str> {
+    pub fn label(&self) -> Cow<'static, str> {
         Cow::Borrowed(match self {
             PaneMenuAction::CopyLink => "Copy link",
             PaneMenuAction::Copy => "Copy",
@@ -57,7 +56,7 @@ impl PaneMenuAction {
     /// The command it runs; "Stop echo" has none (Escape stops it),
     /// nor "Copy link" (the window copies the menu's link), nor a port
     /// (the pane's own, opened as its chip is).
-    pub fn command(self) -> Option<Command> {
+    pub fn command(&self) -> Option<Command> {
         match self {
             PaneMenuAction::CopyLink | PaneMenuAction::OpenPort(_) => None,
             PaneMenuAction::Copy => Some(Command::Copy),
@@ -180,11 +179,11 @@ impl Workspace {
         let machine = self.machines.get(&p.machine).map_or("", |m| m.name.as_str());
         let bar = crate::model::panebar::bar(self, p);
         let row = |chip: &PortChip| PaneMenuItem {
-            action: PaneMenuAction::OpenPort(*chip),
+            action: PaneMenuAction::OpenPort(chip.clone()),
             key: String::new(),
             dimmed: false,
             divided: false,
-            name: open_port_words(chip.port, machine),
+            name: chip.tooltip(machine),
         };
         ports::in_menu(&bar.ports).iter().map(row).collect()
     }
@@ -197,15 +196,13 @@ impl Workspace {
             selection || self.layout.focused().and_then(|p| self.panes.get(&p)).is_some_and(|p| p.echo_copy.is_some());
         let typing = self.layout.focused().is_some_and(|p| self.takes_typing(p));
         let key = |c: Command| self.keymap.label(c).unwrap_or_default();
-        let item = |action: PaneMenuAction, dimmed: bool, divided: bool| PaneMenuItem {
-            action,
-            key: match action {
+        let item = |action: PaneMenuAction, dimmed: bool, divided: bool| {
+            let key = match action {
                 PaneMenuAction::StopEcho => "Esc".into(),
                 _ => action.command().map(key).unwrap_or_default(),
-            },
-            dimmed,
-            divided,
-            name: action.label().into_owned(),
+            };
+            let name = action.label().into_owned();
+            PaneMenuItem { action, key, dimmed, divided, name }
         };
         let link = self.win().pane_menu.as_ref().is_some_and(|m| m.link().is_some());
         let mut items: Vec<PaneMenuItem> =
@@ -253,8 +250,9 @@ impl Workspace {
         let menu = self.win().pane_menu.as_ref()?;
         let items = self.pane_menu_items();
         let item = items.get(index.or(menu.selected)?).filter(|i| !i.dimmed)?;
+        let action = item.action.clone();
         self.win_mut().pane_menu = None;
-        Some(item.action)
+        Some(action)
     }
 }
 
@@ -281,7 +279,7 @@ mod tests {
     fn the_pane_menu_keeps_its_terminal_or_no_longer_keeps_it() {
         // After "Split down", saying what it will do.
         let (mut w, pane) = connected_one();
-        let last = |w: &Workspace| w.pane_menu_items().last().map(|i| (i.action, i.dimmed, i.divided)).unwrap();
+        let last = |w: &Workspace| w.pane_menu_items().last().map(|i| (i.action.clone(), i.dimmed, i.divided)).unwrap();
         w.open_pane_menu(pane, (10.0, 10.0), None);
         assert_eq!(last(&w), (PaneMenuAction::Keep, false, true));
         assert_eq!(PaneMenuAction::Keep.command(), Some(Command::KeepTerminal));

@@ -3,22 +3,22 @@ resolver = "3"
 members = ["crates/app-scenarios", "crates/app", "crates/automation"]
 
 [workspace.package]
-version = "0.1.9"
+version = "0.1.10"
 edition = "2024"
 publish = false
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/yori-project/yori"
 
 [workspace.dependencies]
-yori-version = { version = "0.1.9" }
-yori-proto = { version = "0.1.9" }
-yori-release = { version = "0.1.9" }
-yori-install-folders = { version = "0.1.9" }
-yori-vt = { version = "0.1.9" }
-yori-client = { version = "0.1.9" }
+yori-version = { version = "0.1.10" }
+yori-proto = { version = "0.1.10" }
+yori-release = { version = "0.1.10" }
+yori-install-folders = { version = "0.1.10" }
+yori-vt = { version = "0.1.10" }
+yori-client = { version = "0.1.10" }
 yori-automation = { path = "crates/automation" }
 yori-app = { path = "crates/app" }
-yori-scenario = { version = "0.1.9" }
+yori-scenario = { version = "0.1.10" }
 anyhow = "1"
 bytes = { version = "1", features = ["serde"] }
 futures-util = { version = "0.3", features = ["sink"] }
