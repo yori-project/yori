@@ -115,7 +115,7 @@ pub fn draw(s: &mut Scene, pane: &Pane, inner: Rect, look: &Look, fonts: &Fonts,
     if let Some(link) = look.link.filter(|l| l.pane == pane.id) {
         link_mark::underline_link(s, pane, &grid, link);
     }
-    let overlay = predicted.map(|_| pane.predict.overlay()).unwrap_or_default();
+    let overlay = predicted.map(|_| pane.predict.overlay(&pane.frame)).unwrap_or_default();
     // A guess not confirmed within a moment: a 1 px line under it in the
     // muted colour.
     let now = std::time::Instant::now();

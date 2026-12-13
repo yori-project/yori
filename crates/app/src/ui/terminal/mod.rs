@@ -210,7 +210,7 @@ impl Terminals {
             // Its predicted cells, in rows of their own:
             // shaped again only when they or the rows under them change.
             if pane.predict.shows() && !self.predicted.get(&id).is_some_and(|p| p.fits(pane)) {
-                let overlay = pane.predict.overlay();
+                let overlay = pane.predict.overlay(&pane.frame);
                 let mut rows: Vec<usize> = overlay.cells.iter().map(|c| usize::from(c.row)).collect();
                 rows.sort_unstable();
                 rows.dedup();

@@ -68,14 +68,14 @@ fn backspace_over_already_confirmed_text_erases_back_to_burst_origin_and_keeps_b
     t.types_echoed("hello");
     assert_eq!(t.screen.cursor(), (7, 0));
     t.types(&[b"\x7f", b"\x7f"]);
-    let o = t.p.overlay();
+    let o = t.p.overlay(&t.frame);
     assert_eq!(o.cursor, Some((5, 0)), "cursor steps back two cells");
     assert_eq!(o.cells.len(), 2);
-    assert_eq!((o.cells[0].col, o.cells[0].text), (6, None));
-    assert_eq!((o.cells[1].col, o.cells[1].text), (5, None));
+    assert_eq!((o.cells[0].col, o.cells[0].text), (5, None));
+    assert_eq!((o.cells[1].col, o.cells[1].text), (6, None));
     t.types_text("p");
     assert_eq!(t.p.text().as_deref(), Some("p"), "burst stayed alive after confirmed Backspace");
-    assert_eq!(t.p.overlay().cursor, Some((6, 0)));
+    assert_eq!(t.p.overlay(&t.frame).cursor, Some((6, 0)));
     t.echo(b"\x08 \x08");
     assert_eq!(t.p.text().as_deref(), Some("p"));
     t.echo(b"\x08 \x08p");
@@ -85,9 +85,9 @@ fn backspace_over_already_confirmed_text_erases_back_to_burst_origin_and_keeps_b
     let mut t = Pane::new(40, 4, b"$ ");
     t.types_echoed("a");
     t.types(&[b"\x7f"]);
-    assert_eq!(t.p.overlay().cursor, Some((2, 0)));
+    assert_eq!(t.p.overlay(&t.frame).cursor, Some((2, 0)));
     t.types(&[b"\x7f"]);
-    assert_eq!(t.p.overlay().cursor, Some((2, 0)));
+    assert_eq!(t.p.overlay(&t.frame).cursor, Some((2, 0)));
 }
 
 #[test]
@@ -97,11 +97,11 @@ fn left_and_right_arrows_move_cursor_over_text_and_keep_burst_alive() {
     t.echo(b"\x1b[D");
     assert_eq!(t.p.confirmed, 1);
     t.types(&[b"\x1b[D", b"\x1b[D"]);
-    assert_eq!(t.p.overlay().cursor, Some((5, 0)), "drawn two cells left");
+    assert_eq!(t.p.overlay(&t.frame).cursor, Some((5, 0)), "drawn two cells left");
     t.echo(b"\x1b[2D");
     assert!(!t.p.is_active());
     t.types(&[b"\x1b[C", b"\x1b[C"]);
-    assert_eq!(t.p.overlay().cursor, Some((7, 0)), "drawn two cells right");
+    assert_eq!(t.p.overlay(&t.frame).cursor, Some((7, 0)), "drawn two cells right");
     t.echo(b"\x1b[2C");
     assert_eq!((t.p.is_active(), t.p.rollbacks), (false, 0));
 }
@@ -143,7 +143,7 @@ fn typing_wraps_onto_blank_next_row_and_stops_before_tui_border_row() {
     t.types_echoed("a");
     t.types_text("bcdefghij");
     assert_eq!(t.p.text().as_deref(), Some("bcdefghij"));
-    assert_eq!(t.p.overlay().cursor, Some((2, 1)), "wrapped onto row 1 col 2");
+    assert_eq!(t.p.overlay(&t.frame).cursor, Some((2, 1)), "wrapped onto row 1 col 2");
     t.echo(b"bcdefghij");
     assert_eq!((t.p.text(), t.p.is_active(), t.p.rollbacks), (None, false, 0));
 

@@ -1,6 +1,15 @@
-//! What a key typed into a pane is, for guessing: one narrow printable
-//! character, Backspace, or the cursor moving left/right (in both legacy
-//! encodings and CSI u / enhanced keyboard encodings).
+//! What a key typed into a pane is, for guessing: printable characters,
+//! Backspace/Delete, cursor motion (character, word, line), and word/line
+//! deletion in both legacy and CSI u / enhanced keyboard encodings.
+
+/// How a backward-word delete defines word boundaries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WordKind {
+    /// Whitespace-delimited (`Ctrl+W`, `unix-word-rubout`).
+    Space,
+    /// Alphanumeric word (`Option/Alt+Backspace`, `backward-kill-word`).
+    Alnum,
+}
 
 /// What a key typed into a pane is, for guessing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -9,25 +18,67 @@ pub enum Key {
     Char(char),
     /// Backspace (DEL or BS).
     Backspace,
-    /// The cursor moving left.
+    /// Forward delete (`Delete` / `\x1b[3~`).
+    Delete,
+    /// Delete the word before the cursor (`Ctrl+W` or `Alt/Option+Backspace`).
+    DeleteWord(WordKind),
+    /// Delete from cursor back to line start (`Ctrl+U` / `⌘Backspace`).
+    DeleteToLineStart,
+    /// Delete from cursor to end of line (`Ctrl+K`).
+    DeleteToLineEnd,
+    /// Move cursor left one cell.
     Left,
-    /// The cursor moving right.
+    /// Move cursor right one cell.
     Right,
-    /// Anything else: nothing is guessed.
+    /// Move cursor left one word (`Alt/Option+Left`, `Alt+B`, `Ctrl+Left`).
+    WordLeft,
+    /// Move cursor right one word (`Alt/Option+Right`, `Alt+F`, `Ctrl+Right`).
+    WordRight,
+    /// Move cursor to start of line (`Ctrl+A`, `⌘←`, `Home`).
+    LineStart,
+    /// Move cursor to end of line (`Ctrl+E`, `⌘→`, `End`).
+    LineEnd,
+    /// Anything else: nothing is guessed (and disarms shell-prompt prediction).
     Other,
 }
 
 impl Key {
     /// What the bytes a key sent (as its terminal encodes them) are.
     pub fn of(bytes: &[u8]) -> Key {
-        match bytes {
-            [0x7f] | [0x08] => Key::Backspace,
-            b"\x1b[C" | b"\x1bOC" | b"\x1b[1;1C" => Key::Right,
-            b"\x1b[D" | b"\x1bOD" | b"\x1b[1;1D" => Key::Left,
-            _ if bytes.starts_with(b"\x1b[") && bytes.ends_with(b"u") => parse_csi_u(bytes),
-            _ => parse_plain_char(bytes),
+        if let Some(k) = parse_control(bytes).or_else(|| parse_escape(bytes)) {
+            return k;
         }
+        if bytes.starts_with(b"\x1b[") && bytes.ends_with(b"u") {
+            return parse_csi_u(bytes);
+        }
+        parse_plain_char(bytes)
     }
+}
+
+fn parse_control(bytes: &[u8]) -> Option<Key> {
+    Some(match bytes {
+        [0x7f] | [0x08] => Key::Backspace,
+        [0x17] => Key::DeleteWord(WordKind::Space),
+        [0x15] => Key::DeleteToLineStart,
+        [0x0b] => Key::DeleteToLineEnd,
+        [0x01] => Key::LineStart,
+        [0x05] => Key::LineEnd,
+        _ => return None,
+    })
+}
+
+fn parse_escape(bytes: &[u8]) -> Option<Key> {
+    Some(match bytes {
+        b"\x1b\x7f" | b"\x1b\x08" => Key::DeleteWord(WordKind::Alnum),
+        b"\x1b[3~" | b"\x1b[3;1~" => Key::Delete,
+        b"\x1b[C" | b"\x1bOC" | b"\x1b[1;1C" => Key::Right,
+        b"\x1b[D" | b"\x1bOD" | b"\x1b[1;1D" => Key::Left,
+        b"\x1bb" | b"\x1b[1;3D" | b"\x1b[1;5D" | b"\x1b[1;9D" => Key::WordLeft,
+        b"\x1bf" | b"\x1b[1;3C" | b"\x1b[1;5C" | b"\x1b[1;9C" => Key::WordRight,
+        b"\x1b[H" | b"\x1bOH" | b"\x1b[1~" | b"\x1b[1;1H" => Key::LineStart,
+        b"\x1b[F" | b"\x1bOF" | b"\x1b[4~" | b"\x1b[1;1F" => Key::LineEnd,
+        _ => return None,
+    })
 }
 
 fn parse_plain_char(bytes: &[u8]) -> Key {
@@ -40,11 +91,13 @@ fn parse_plain_char(bytes: &[u8]) -> Key {
 }
 
 /// Parse an enhanced-keyboard CSI u press sequence:
-/// - `\x1b[127u`, `\x1b[8u`, `\x1b[127;1u` -> `Key::Backspace`
-/// - `\x1b[<cp>u` or `\x1b[<cp>;1u` -> unmodified printable char
-/// - `\x1b[<cp>:<shifted>;2u` -> Shift-only printable char (using `<shifted>`)
+/// - unmodified Backspace (`127`/`8`) -> `Key::Backspace`
+/// - Alt+Backspace (`mods == 3`) -> `Key::DeleteWord(Alnum)`
+/// - Ctrl+W / Ctrl+U / Ctrl+K / Ctrl+A / Ctrl+E (`mods == 5`) -> editing keys
+/// - Alt+B / Alt+F (`mods == 3`) -> `WordLeft` / `WordRight`
+/// - unmodified (`1`) or Shift-only (`2`) printable char -> `Key::Char`
 ///
-/// Sequences with Ctrl/Alt/Super modifiers or release events (`:3`) return `Other`.
+/// Release events (`:3`) and unsupported modifiers return `Other`.
 fn parse_csi_u(bytes: &[u8]) -> Key {
     let Ok(body) = std::str::from_utf8(&bytes[2..bytes.len() - 1]) else {
         return Key::Other;
@@ -72,19 +125,38 @@ fn parse_csi_u_key(key_part: &str) -> Option<(u32, Option<u32>)> {
 }
 
 fn csi_u_to_key(base: u32, shifted: Option<u32>, mods: u32) -> Key {
-    if mods == 1 && (base == 127 || base == 8) {
-        return Key::Backspace;
+    if let Some(key) = csi_u_editing(mods, base) {
+        return key;
     }
-    let codepoint = match mods {
-        1 => base,
-        2 => shifted.unwrap_or(0),
-        _ => return Key::Other,
-    };
-    char::from_u32(codepoint).filter(|&c| is_narrow_printable(c)).map_or(Key::Other, Key::Char)
+    match mods {
+        1 => narrow_char(base),
+        2 => narrow_char(shifted.unwrap_or(0)),
+        _ => Key::Other,
+    }
 }
 
-/// Returns the modifier bitmask+1 (`1` = none, `2` = Shift) if this is a press
-/// or repeat event with at most Shift held; `None` for releases or other modifiers.
+fn csi_u_editing(mods: u32, base: u32) -> Option<Key> {
+    Some(match (mods, base) {
+        (1, 127 | 8) => Key::Backspace,
+        (3, 127 | 8) => Key::DeleteWord(WordKind::Alnum),
+        (3, 98) => Key::WordLeft,
+        (3, 102) => Key::WordRight,
+        (5, 119) => Key::DeleteWord(WordKind::Space),
+        (5, 117) => Key::DeleteToLineStart,
+        (5, 107) => Key::DeleteToLineEnd,
+        (5, 97) => Key::LineStart,
+        (5, 101) => Key::LineEnd,
+        _ => return None,
+    })
+}
+
+fn narrow_char(cp: u32) -> Key {
+    char::from_u32(cp).filter(|&c| is_narrow_printable(c)).map_or(Key::Other, Key::Char)
+}
+
+/// Returns the modifier bitmask+1 (`1` = none, `2` = Shift, `3` = Alt,
+/// `5` = Ctrl) if this is a press or repeat event; `None` for releases or
+/// other modifier combinations.
 fn parse_csi_u_mods(mod_part: Option<&str>) -> Option<u32> {
     let Some(part) = mod_part else { return Some(1) };
     let mut subs = part.split(':');
@@ -96,7 +168,7 @@ fn parse_csi_u_mods(mod_part: Option<&str>) -> Option<u32> {
         // Event type 3 is key release.
         return None;
     }
-    (mods == 1 || mods == 2).then_some(mods)
+    matches!(mods, 1 | 2 | 3 | 5).then_some(mods)
 }
 
 /// Whether `c` is printable and surely one cell wide: ASCII, and the

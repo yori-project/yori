@@ -24,6 +24,9 @@ impl Pane {
             Event::Redraw(bytes) => self.redrawn(&bytes),
             Event::Agent(status) => {
                 self.heard = Heard::of(self.agent.as_ref(), &status);
+                let idle =
+                    matches!(status.state, Some(yori_client::AgentState::Idle | yori_client::AgentState::Done));
+                self.predict.set_agent_prompt(idle);
                 self.agent = Some(status);
             }
             Event::InputMode(mode) => self.input_mode_heard(mode),
@@ -138,6 +141,7 @@ impl Pane {
 
     /// The program's output, as it comes.
     fn took_output(&mut self, bytes: &[u8]) {
+        self.predict.feed_output(bytes);
         self.feed_finding(bytes);
         self.take_screen_events(true);
         let alt = self.screen.alternate_screen();

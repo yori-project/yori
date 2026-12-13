@@ -51,8 +51,21 @@ impl App {
         {
             self.workspace.say(why);
         }
+        if result.is_ok() && self.finish_input_command(command) {
+            return result;
+        }
         self.redraw();
         result
+    }
+
+    fn finish_input_command(&mut self, command: Command) -> bool {
+        let is_input =
+            matches!(command, Command::LineStart | Command::LineEnd | Command::DeleteToLineStart | Command::SendText);
+        if is_input && let Some(pane) = self.workspace.layout.focused() {
+            self.sent_input(pane, Instant::now());
+            return true;
+        }
+        false
     }
 
     /// A click in the Share dialog. Copy puts the line (or

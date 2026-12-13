@@ -14,21 +14,41 @@ impl Burst {
     }
 }
 
+/// Parameters for a range deletion on one row (`[start .. end)`, shifting
+/// `[end .. tail_end)` left).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct DeleteSpan {
+    pub(super) start: u16,
+    pub(super) end: u16,
+    pub(super) tail_end: u16,
+    pub(super) start_was: char,
+    pub(super) tail_was: char,
+    pub(super) cursor_before: u16,
+    /// True when Backspace wrapped back from column 0 of `row + 1` onto `(start, row)`.
+    pub(super) wrapped_from_next_row: bool,
+}
+
+/// Parameters for a cursor move from `(from_col, row)` to `(to_col, to_row)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct MoveSpan {
+    pub(super) from_col: u16,
+    pub(super) to_col: u16,
+    pub(super) to_row: u16,
+}
+
 /// One guess: where the program would draw it, and what.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
-    /// This character in this cell (`ghost`: cell held faint autosuggestion text).
+    /// Append or overwrite one character in this cell (`ghost`: over faint text).
     Char { ch: char, ghost: bool },
-    /// Backspace over a still-unconfirmed predicted character: the cell is drawn
-    /// blank again (both the character's echo and the Backspace's are still to come).
+    /// Mid-line insert at `(col, row)`, shifting `[col .. shift_end)` right by 1.
+    Insert { ch: char, was: char, shift_end: u16 },
+    /// Backspace/word-delete over a still-unconfirmed predicted character.
     Erase(char),
-    /// Backspace over an already-confirmed character `was` on the current line:
-    /// the cell is drawn blank and the cursor steps back onto `(col, row)`.
-    EraseConfirmed(char),
-    /// The cursor moved left onto `(col, row)`.
-    Left,
-    /// The cursor moved right past `(col, row)`.
-    Right,
+    /// Delete a range on `row`, shifting any trailing text left.
+    DeleteRange(DeleteSpan),
+    /// Pure cursor move.
+    Move(MoveSpan),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -49,69 +69,105 @@ impl Guess {
     /// Where the next key's guess goes, after this one, on a screen `cols` wide.
     pub(super) fn next(&self, cols: u16) -> (u16, u16) {
         match self.kind {
-            Kind::Char { .. } | Kind::Right => {
+            Kind::Char { .. } => {
                 if self.col + 1 >= cols {
                     (0, self.row + 1)
                 } else {
                     (self.col + 1, self.row)
                 }
             }
-            Kind::Erase(_) | Kind::EraseConfirmed(_) | Kind::Left => (self.col, self.row),
+            Kind::Insert { .. } => (self.col + 1, self.row),
+            Kind::Erase(_) => (self.col, self.row),
+            Kind::DeleteRange(span) => (span.start, self.row),
+            Kind::Move(mv) => (mv.to_col, mv.to_row),
         }
     }
 
     /// Whether confirming this guess proves the program is echoing typed keys
     /// where guessed (so it can confirm its burst).
     pub(super) fn confirms_burst(&self) -> bool {
-        matches!(self.kind, Kind::Char { .. } | Kind::Right | Kind::Left)
+        match self.kind {
+            Kind::Char { .. } | Kind::Insert { .. } => true,
+            Kind::Move(mv) => {
+                (mv.to_row == self.row && mv.from_col.abs_diff(mv.to_col) == 1) || mv.to_row.abs_diff(self.row) == 1
+            }
+            Kind::Erase(_) | Kind::DeleteRange(_) => false,
+        }
     }
 
     /// What `frame`, with its cursor at `cursor`, says of this guess.
     pub(super) fn verdict(&self, frame: &Frame, cursor: (u16, u16)) -> Verdict {
-        let Some(text) = cell(frame, self.col, self.row) else { return Verdict::Wrong };
-        let before = cursor.1 < self.row || (cursor.1 == self.row && cursor.0 <= self.col);
+        let ctx = FrameCursor { frame, cursor };
         match self.kind {
-            Kind::Char { ch, ghost } => char_verdict(ch, ghost, text, before),
-            Kind::Erase(c) => erase_verdict(c, text),
-            Kind::EraseConfirmed(was) => self.erase_confirmed_verdict(was, text, cursor),
-            Kind::Left => self.left_verdict(cursor),
-            Kind::Right => self.right_verdict(cursor),
+            Kind::Char { ch, ghost } => self.verdict_char(ctx, ch, ghost),
+            Kind::Insert { ch, was, .. } => self.verdict_insert(ctx, ch, was),
+            Kind::Erase(c) => cell(frame, self.col, self.row).map_or(Verdict::Wrong, |t| erase_verdict(c, t)),
+            Kind::DeleteRange(span) => self.verdict_delete_range(ctx, span),
+            Kind::Move(mv) => self.verdict_move(cursor, mv),
         }
     }
 
-    fn erase_confirmed_verdict(&self, was: char, text: &str, cursor: (u16, u16)) -> Verdict {
-        if cursor.1 == self.row && cursor.0 > self.col && is(text, was) {
-            return Verdict::Pending;
-        }
-        if text.is_empty() && cursor.1 == self.row && cursor.0 <= self.col {
-            return Verdict::Confirmed;
-        }
-        if !text.is_empty() && !is(text, was) {
-            return Verdict::Confirmed;
-        }
-        Verdict::Wrong
+    fn verdict_char(&self, ctx: FrameCursor<'_>, ch: char, ghost: bool) -> Verdict {
+        let Some(text) = cell(ctx.frame, self.col, self.row) else { return Verdict::Wrong };
+        let before = ctx.cursor.1 < self.row || (ctx.cursor.1 == self.row && ctx.cursor.0 <= self.col);
+        char_verdict(ch, ghost, text, before)
     }
 
-    fn left_verdict(&self, cursor: (u16, u16)) -> Verdict {
-        if cursor.1 == self.row && cursor.0 <= self.col {
+    fn verdict_insert(&self, ctx: FrameCursor<'_>, ch: char, was: char) -> Verdict {
+        let Some(text) = cell(ctx.frame, self.col, self.row) else { return Verdict::Wrong };
+        let before = ctx.cursor.1 < self.row || (ctx.cursor.1 == self.row && ctx.cursor.0 <= self.col);
+        if before {
+            return if matches_cell(text, was) || matches_cell(text, ch) { Verdict::Pending } else { Verdict::Wrong };
+        }
+        if matches_cell(text, ch) {
             Verdict::Confirmed
-        } else if cursor.1 == self.row && cursor.0 > self.col {
-            Verdict::Pending
+        } else if !text.is_empty() {
+            Verdict::WrongChar
         } else {
             Verdict::Wrong
         }
     }
 
-    fn right_verdict(&self, cursor: (u16, u16)) -> Verdict {
-        let past = cursor.1 > self.row || (cursor.1 == self.row && cursor.0 > self.col);
-        if past {
+    fn verdict_delete_range(&self, ctx: FrameCursor<'_>, span: DeleteSpan) -> Verdict {
+        let Some(start_text) = cell(ctx.frame, span.start, self.row) else { return Verdict::Wrong };
+        let Some(tail_text) = span.tail_end.checked_sub(1).and_then(|c| cell(ctx.frame, c, self.row)) else {
+            return Verdict::Wrong;
+        };
+        if span.cursor_before == span.start {
+            return verdict_forward_delete(self.row, ctx.cursor, span, tail_text);
+        }
+        verdict_backward_delete(self.row, ctx.cursor, span, (start_text, tail_text))
+    }
+
+    fn verdict_move(&self, cursor: (u16, u16), mv: MoveSpan) -> Verdict {
+        if mv.to_row != self.row {
+            return verdict_wrapped_move(self.row, cursor, mv);
+        }
+        if cursor.1 != self.row {
+            return Verdict::Wrong;
+        }
+        if mv.to_col < mv.from_col {
+            if cursor.0 <= mv.to_col {
+                Verdict::Confirmed
+            } else if cursor.0 <= mv.from_col {
+                Verdict::Pending
+            } else {
+                Verdict::Wrong
+            }
+        } else if cursor.0 >= mv.to_col {
             Verdict::Confirmed
-        } else if cursor == (self.col, self.row) {
+        } else if cursor.0 >= mv.from_col {
             Verdict::Pending
         } else {
             Verdict::Wrong
         }
     }
+}
+
+#[derive(Clone, Copy)]
+struct FrameCursor<'a> {
+    frame: &'a Frame,
+    cursor: (u16, u16),
 }
 
 /// What the frame says of a guess.
@@ -141,14 +197,6 @@ pub(super) fn cell(frame: &Frame, col: u16, row: u16) -> Option<&str> {
     })
 }
 
-/// Whether cell `(col, row)` is a narrow cell rendered with the faint attribute
-/// (e.g. shell autosuggestion ghost text).
-pub(super) fn is_faint(frame: &Frame, col: u16, row: u16) -> bool {
-    let Some(row) = frame.rows.get(usize::from(row)) else { return false };
-    let Some(c) = row.cells.get(usize::from(col)) else { return false };
-    c.width == yori_vt::Width::Narrow && c.style.faint
-}
-
 pub(super) fn single_char(text: &str) -> Option<char> {
     let mut chars = text.chars();
     let ch = chars.next()?;
@@ -157,6 +205,69 @@ pub(super) fn single_char(text: &str) -> Option<char> {
 
 fn is(text: &str, c: char) -> bool {
     single_char(text) == Some(c)
+}
+
+fn matches_cell(text: &str, c: char) -> bool {
+    if c == ' ' { text.is_empty() } else { is(text, c) }
+}
+
+fn verdict_forward_delete(row: u16, cursor: (u16, u16), span: DeleteSpan, tail_text: &str) -> Verdict {
+    if cursor.1 != row {
+        return Verdict::Wrong;
+    }
+    if cursor.0 <= span.start && !matches_cell(tail_text, span.tail_was) {
+        Verdict::Confirmed
+    } else if cursor.0 == span.start && matches_cell(tail_text, span.tail_was) {
+        Verdict::Pending
+    } else {
+        Verdict::Wrong
+    }
+}
+
+fn verdict_backward_delete(row: u16, cursor: (u16, u16), span: DeleteSpan, texts: (&str, &str)) -> Verdict {
+    if delete_still_pending(row, cursor, span, texts) {
+        return Verdict::Pending;
+    }
+    if delete_settled(row, cursor, span, texts.1) || delete_overwritten(span, texts) {
+        return Verdict::Confirmed;
+    }
+    Verdict::Wrong
+}
+
+fn verdict_wrapped_move(from_row: u16, cursor: (u16, u16), mv: MoveSpan) -> Verdict {
+    if cursor == (mv.from_col, from_row) {
+        return Verdict::Pending;
+    }
+    if cursor.1 != mv.to_row {
+        return Verdict::Wrong;
+    }
+    let reached = if mv.to_row < from_row { cursor.0 <= mv.to_col } else { cursor.0 >= mv.to_col };
+    if reached { Verdict::Confirmed } else { Verdict::Wrong }
+}
+
+fn delete_still_pending(row: u16, cursor: (u16, u16), span: DeleteSpan, (start_text, tail_text): (&str, &str)) -> bool {
+    if span.wrapped_from_next_row {
+        return cursor == (0, row + 1) && matches_cell(tail_text, span.tail_was);
+    }
+    cursor.1 == row
+        && cursor.0 >= span.cursor_before
+        && matches_cell(start_text, span.start_was)
+        && matches_cell(tail_text, span.tail_was)
+}
+
+fn delete_settled(row: u16, cursor: (u16, u16), span: DeleteSpan, tail_text: &str) -> bool {
+    if cursor.1 != row {
+        return false;
+    }
+    let tail_erased = span.tail_was != ' ' && tail_text.is_empty();
+    let cursor_back = cursor.0 <= span.start && (tail_text.is_empty() || !matches_cell(tail_text, span.tail_was));
+    tail_erased || cursor_back
+}
+
+fn delete_overwritten(span: DeleteSpan, (start_text, tail_text): (&str, &str)) -> bool {
+    let start_replaced = !start_text.is_empty() && !matches_cell(start_text, span.start_was);
+    let tail_replaced = span.tail_was != ' ' && !tail_text.is_empty() && !matches_cell(tail_text, span.tail_was);
+    start_replaced || tail_replaced
 }
 
 /// What a cell showing `text` says of a guess of `c` there (`before`: the

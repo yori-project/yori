@@ -3022,28 +3022,45 @@ Status: **Built** (`crates/app/src/model/predict.rs`, drawn by
 - **What's guessed.** While a pane drives, each key it sends is also
   guessed at, where it's safe: a printable character (ASCII, and the
   Latin, Greek and Cyrillic letters: one cell wide for sure, in legacy
-  or enhanced CSI u encodings) where the program would echo it, Backspace
-  over a character still guessed (drawn or not) or already confirmed on
-  the active burst's line, and the cursor moving left or right over text.
-  A character is guessed into open space (allowing right-side prompts
-  and TUI borders past a blank cell, faint autosuggestion ghost text,
-  and wrapping onto a blank next row). Every other key (Enter, Tab,
-  control keys, Up/Down arrows, pastes) guesses nothing.
-- **When it's drawn.** Guesses are grouped into bursts: a burst is drawn
-  as soon as one of its keys is echoed where typed (including keys typed
-  before that echo). Any non-predicted key starts a new burst, and if
-  the program moves the cursor between bursts a fresh unconfirmed burst
-  starts. A wrong character echoed at a guessed cell drops all guesses
-  and locks guessing until a non-predicted key and frame change (hiding
-  `*`-echoing password prompts); an undrawn miss drops quietly without
-  counting a rollback. Never predicted while the daemon reports PTY
-  `NoEcho` (canonical echo off), while libghostty-vt flags password
-  input, while the cursor is hidden, while scrolled back, during a paste,
-  while the machine isn't answering, or when not driving. Switching
-  between primary and alternate screens resets active guesses; on
-  alternate screen and mouse-enabled TUIs, burst confirmation keeps
-  non-echoing command modes silent while echoing insert/prompt modes
-  predict locally.
+  or enhanced CSI u encodings) appended into open space (allowing
+  right-side prompts and TUI borders past a blank cell, faint
+  autosuggestion ghost text, and wrapping onto a blank next row) or
+  inserted mid-line (shifting trailing text right when room remains);
+  Backspace (at end of line or mid-line), forward Delete, word deletion
+  (`Ctrl+W` and `Alt/Option+Backspace`), delete-to-line-start
+  (`⌘Backspace` / `Ctrl+U`), and delete-to-line-end (`Ctrl+K`); and
+  cursor motion by character (`Left`/`Right`), word (`Alt/Option+Left/Right`,
+  `Alt+B`/`Alt+F`, `Ctrl+Left`/`Ctrl+Right`), and line (`⌘←`/`⌘→`,
+  `Ctrl+A`/`Ctrl+E`, `Home`/`End`), including editing and crossing
+  soft-wrap boundaries across continuation rows. Every other key (Enter,
+  Esc, Tab, Up/Down arrows, Ctrl-C/D/R/Z, pastes) guesses nothing.
+- **When it's drawn.** Guesses are grouped into bursts: at an OSC 133
+  `B` shell prompt on the primary screen (emitted automatically by Yori's
+  `zsh` and `bash` shell integration, or by the user's own shell), a
+  burst draws from the very first character (0 RTT wait) and disarms
+  immediately on Enter, Esc, Ctrl-C, or any other non-predicted key
+  before a remote command can prompt for a password. Inside a coding
+  agent reporting `Idle` or `Done` (`AgentStatus`), alphanumeric/space
+  prompt starts also draw from the first character (leaving `/`, `!`,
+  `@`, and `Blocked` permission prompts silent until echoed). Everywhere
+  else (bare shells without OSC 133, `vim` insert mode, other TUIs), a
+  burst draws as soon as one of its keys is echoed where typed (including
+  keys typed before that echo). Advanced editing
+  and jump shortcuts (mid-line insert, Delete, word/line delete, word/line
+  motion) only activate once the burst is confirmed or at an OSC 133 `B`
+  prompt (keeping `Ctrl+A` prefix keys in `tmux`/`screen` silent). Any
+  non-predicted key starts a new burst, and if the program moves the
+  cursor between bursts a fresh unconfirmed burst starts. A wrong
+  character echoed at a guessed cell drops all guesses and locks guessing
+  until a non-predicted key and frame change (hiding `*`-echoing password
+  prompts); an undrawn miss drops quietly without counting a rollback.
+  Never predicted while the daemon reports PTY `NoEcho` (canonical echo
+  off), while libghostty-vt flags password input, while the cursor is
+  hidden, while scrolled back, during a paste, while the machine isn't
+  answering, or when not driving. Switching between primary and alternate
+  screens resets active guesses; on alternate screen and mouse-enabled
+  TUIs, burst confirmation keeps non-echoing command modes silent while
+  echoing insert/prompt modes predict locally.
 - **Where.** `local_echo` in `settings.toml` and the settings tab:
   `remote` (the default) on another machine's terminals whose network
   round trip or observed keypress-to-echo latency is 15 ms or more

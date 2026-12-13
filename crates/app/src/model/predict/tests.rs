@@ -5,6 +5,7 @@ use super::*;
 use yori_vt::Screen;
 
 mod editing;
+mod prompt_and_motion;
 
 /// A pane's screen, its frame and its guesses, at a clock of the test's own.
 pub(super) struct Pane {
@@ -20,7 +21,9 @@ impl Pane {
         screen.feed(shown);
         let mut frame = Frame::new();
         frame.update(&mut screen);
-        Pane { screen, frame, p: Predictor::default(), now: Instant::now() }
+        let mut p = Predictor::default();
+        p.feed_output(shown);
+        Pane { screen, frame, p, now: Instant::now() }
     }
 
     /// Type `keys`, each as its own key, as the window sends them.
@@ -41,6 +44,7 @@ impl Pane {
 
     /// The program's output arrives.
     pub(super) fn echo(&mut self, bytes: &[u8]) {
+        self.p.feed_output(bytes);
         self.screen.feed(bytes);
         let changed = self.frame.update(&mut self.screen);
         self.p.check(&self.frame, true, changed, self.now);
@@ -80,6 +84,24 @@ fn keys_are_read_as_what_they_type_including_arrows_and_csi_u() {
     assert_eq!(Key::of(b"\x1b[97:65;2u"), Key::Char('A'));
     assert_eq!(Key::of(b"\x1b[127u"), Key::Backspace);
     assert_eq!(Key::of(b"\x1b[127;1u"), Key::Backspace);
+    assert_eq!(Key::of(b"\x1b[3~"), Key::Delete);
+    assert_eq!(Key::of(b"\x1b[3;1~"), Key::Delete);
+    assert_eq!(Key::of(b"\x17"), Key::DeleteWord(WordKind::Space));
+    assert_eq!(Key::of(b"\x1b\x7f"), Key::DeleteWord(WordKind::Alnum));
+    assert_eq!(Key::of(b"\x1b[127;3u"), Key::DeleteWord(WordKind::Alnum));
+    assert_eq!(Key::of(b"\x15"), Key::DeleteToLineStart);
+    assert_eq!(Key::of(b"\x0b"), Key::DeleteToLineEnd);
+    assert_eq!(Key::of(b"\x01"), Key::LineStart);
+    assert_eq!(Key::of(b"\x1b[H"), Key::LineStart);
+    assert_eq!(Key::of(b"\x1b[97;5u"), Key::LineStart);
+    assert_eq!(Key::of(b"\x05"), Key::LineEnd);
+    assert_eq!(Key::of(b"\x1b[F"), Key::LineEnd);
+    assert_eq!(Key::of(b"\x1bb"), Key::WordLeft);
+    assert_eq!(Key::of(b"\x1b[1;3D"), Key::WordLeft);
+    assert_eq!(Key::of(b"\x1b[1;5D"), Key::WordLeft);
+    assert_eq!(Key::of(b"\x1bf"), Key::WordRight);
+    assert_eq!(Key::of(b"\x1b[1;3C"), Key::WordRight);
+    assert_eq!(Key::of(b"\x1b[1;5C"), Key::WordRight);
     let others: [&[u8]; 13] = [
         "日".as_bytes(),
         "\u{301}".as_bytes(),
@@ -90,7 +112,7 @@ fn keys_are_read_as_what_they_type_including_arrows_and_csi_u() {
         b"ab",
         b"\x1b[A",
         b"\x1bx",
-        b"\x1b[97;5u",
+        b"\x1b[99;5u",
         b"\x1b[97;1:3u",
         b"\xff",
         b"",
@@ -173,8 +195,8 @@ fn slow_link_burst_timeline_draws_most_keys_before_their_echo() {
     for line in ["echo alpha", "git status", "cargo test", "ls -la src", "make check"] {
         let mut inflight: VecDeque<(Instant, Vec<u8>)> = VecDeque::new();
         let mut seen_cols = std::collections::BTreeSet::new();
-        let mut record_drawn = |p: &Predictor| {
-            for cell in p.overlay().cells {
+        let mut record_drawn = |p: &Predictor, frame: &Frame| {
+            for cell in p.overlay(frame).cells {
                 if cell.text.is_some() {
                     seen_cols.insert((cell.col, cell.row));
                 }
@@ -184,19 +206,19 @@ fn slow_link_burst_timeline_draws_most_keys_before_their_echo() {
             while inflight.front().is_some_and(|(at, _)| *at <= t.now) {
                 let (_, bytes) = inflight.pop_front().unwrap();
                 t.echo(&bytes);
-                record_drawn(&t.p);
+                record_drawn(&t.p, &t.frame);
             }
             let mut b = [0; 4];
             let bytes = ch.encode_utf8(&mut b).as_bytes().to_vec();
             t.types(&[&bytes]);
-            record_drawn(&t.p);
+            record_drawn(&t.p, &t.frame);
             inflight.push_back((t.now + rtt, bytes));
             t.later(pace);
         }
         for (at, bytes) in inflight {
             t.now = t.now.max(at);
             t.echo(&bytes);
-            record_drawn(&t.p);
+            record_drawn(&t.p, &t.frame);
         }
         drawn_before_echo += seen_cols.len();
         t.types(&[b"\r"]);

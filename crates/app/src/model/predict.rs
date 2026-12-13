@@ -1,22 +1,25 @@
-//! Local echo prediction: a typed character drawn in its pane before the
-//! program's echo arrives, where that is safe, then confirmed by the echo or
-//! dropped.
+//! Local echo prediction: a typed character or editing action drawn in its
+//! pane before the program's echo arrives, where that is safe, then confirmed
+//! by the echo or dropped.
 //!
 //! Prediction is strictly a local overlay: nothing extra is sent on the wire
 //! and the pane's `yori_vt::Screen` is never mutated. Guesses are grouped into
 //! bursts ([`Burst`]):
 //! - Under `InputMode::NoEcho` (canonical mode with echo off, e.g. passwords),
 //!   nothing is ever predicted.
-//! - Otherwise, a burst starts undrawn and is drawn as soon as one of its keys
-//!   is confirmed by its echo, including keys already typed before that echo.
+//! - At an OSC 133 `B` shell prompt on the primary screen, a new burst draws
+//!   from the very first character (0 RTT wait) and disarms immediately on
+//!   `Enter`, `Esc`, `Ctrl-C`, or any non-predicted key (before the remote
+//!   program can prompt for a password).
+//! - Everywhere else (bare shells, coding-agent TUIs, `vim` insert mode), a
+//!   burst starts undrawn and draws as soon as one key is confirmed by its
+//!   echo, including keys already typed before that echo.
 //!
 //! Safety invariants:
-//! - Any miss (wrong guess or `GIVE_UP` timeout) locks guessing until a
-//!   non-predicted key is typed and the frame moves on (defeating `*`-echoing
-//!   password prompts). An undrawn miss goes quietly without counting a rollback.
+//! - Any character mismatch (`WrongChar`, e.g. `*` at a password prompt) locks
+//!   guessing until a non-predicted key is typed and the frame moves on.
 //! - When all guesses are settled, a new key continues a drawn burst only if
-//!   the cursor is still where the last confirmed guess left it (defeating a
-//!   program that moves the cursor to a password prompt after one echoed key).
+//!   the cursor is still where the last confirmed guess left it.
 
 use super::render::Frame;
 use std::collections::VecDeque;
@@ -24,12 +27,19 @@ use std::time::{Duration, Instant};
 
 mod guess;
 mod key;
+mod line;
+mod motion;
 mod overlay;
 mod placement;
+mod prompt;
+mod settle;
 
-use guess::{Burst, Guess, Kind, Verdict};
-pub use key::Key;
+use guess::{Burst, Guess, Kind};
+pub use key::{Key, WordKind};
+use line::VirtualLine;
 pub use overlay::{Cell, Overlay};
+use placement::Placed;
+pub use prompt::PromptTracker;
 
 /// A guess not confirmed this long after its key is marked with a 1 px muted
 /// underline, so on a fast link nothing is ever underlined.
@@ -48,6 +58,10 @@ pub const REMOTE_ECHO_LATENCY: Duration = Duration::from_millis(15);
 #[derive(Debug)]
 pub struct Predictor {
     guesses: VecDeque<Guess>,
+    /// Streaming OSC 133 prompt tracker from raw PTY output.
+    prompt: PromptTracker,
+    /// Coding agent reported `Idle` or `Done` (sitting at its input prompt).
+    agent_prompt: bool,
     /// The burst new guesses join (starts at 1).
     burst: Burst,
     /// Latest burst confirmed to draw (0 before any). A guess is drawn iff
@@ -62,8 +76,6 @@ pub struct Predictor {
     /// Starting `(col, row)` of the active burst (Backspace over confirmed
     /// characters never erases left of this column on the burst's row).
     burst_origin: Option<(u16, u16)>,
-    /// Last seen viewport width, for cursor wrap in [`Predictor::overlay`].
-    last_cols: u16,
     /// Changes whenever what is drawn changes (invalidates shaped row cache).
     generation: u64,
     /// A key drew a guess since [`Predictor::take_drawn`] was last called.
@@ -78,13 +90,14 @@ impl Default for Predictor {
     fn default() -> Self {
         Predictor {
             guesses: VecDeque::new(),
+            prompt: PromptTracker::default(),
+            agent_prompt: false,
             burst: Burst(1),
             drawn_through: Burst(0),
             locked_until_advance: false,
             waiting_for_frame: false,
             last_confirmed_cursor: None,
             burst_origin: None,
-            last_cols: 80,
             generation: 0,
             drawn: false,
             rollbacks: 0,
@@ -94,6 +107,21 @@ impl Default for Predictor {
 }
 
 impl Predictor {
+    /// Scan raw PTY output bytes for OSC 133 semantic prompt marks.
+    pub fn feed_output(&mut self, bytes: &[u8]) {
+        self.prompt.feed(bytes);
+    }
+
+    /// Whether the shell is currently parked at an OSC 133 `B` prompt.
+    pub fn at_shell_prompt(&self) -> bool {
+        self.prompt.is_ready()
+    }
+
+    /// Update whether a coding agent in this pane is currently idle at its prompt.
+    pub fn set_agent_prompt(&mut self, ready: bool) {
+        self.agent_prompt = ready;
+    }
+
     /// Whether any guesses are pending confirmation (or the predictor is locked
     /// waiting for the frame to advance after a non-predicted key).
     pub fn is_active(&self) -> bool {
@@ -119,9 +147,15 @@ impl Predictor {
     /// redrawn/resized, alt-screen switched, machine not answering, `NoEcho`).
     pub fn reset(&mut self) -> bool {
         self.advance_burst();
+        self.prompt.reset();
+        self.agent_prompt = false;
         self.locked_until_advance = false;
         self.waiting_for_frame = false;
         self.clear()
+    }
+
+    pub(super) fn burst_confirmed(&self) -> bool {
+        self.burst <= self.drawn_through
     }
 
     fn is_drawn(&self, g: &Guess) -> bool {
@@ -144,13 +178,14 @@ impl Predictor {
     }
 
     /// Handle a miss (wrong guess or timeout): count a rollback only if any
-    /// guess was actually drawn, drop all guesses, and optionally lock until a
-    /// non-predicted key + frame change (used when a different character echoed
-    /// at the cell, such as `*` at a password prompt).
+    /// guess was actually drawn, drop all guesses, disarm prompt prediction if
+    /// a drawn guess missed, and optionally lock until a non-predicted key + frame change.
     fn miss(&mut self, lock: bool) -> bool {
         let shown = self.shows();
         if shown {
             self.rollbacks += 1;
+            self.prompt.disarm();
+            self.agent_prompt = false;
         }
         self.advance_burst();
         if lock {
@@ -166,7 +201,7 @@ impl Predictor {
         if !may {
             return self.reset();
         }
-        self.last_cols = frame.size.0.max(1);
+        self.sync_prompt(frame);
         if self.locked_until_advance {
             if matches!(key, Key::Other) {
                 self.waiting_for_frame = true;
@@ -178,35 +213,60 @@ impl Predictor {
             return false;
         }
         self.check_cursor_continuity(frame);
-        let guess = self.make_guess(key, frame, now);
-        self.keep(guess)
+        self.promote_if_ready(key, frame);
+        let placed = self.place_key(key, frame, now);
+        self.apply_placed(placed)
+    }
+
+    fn promote_if_ready(&mut self, key: Key, frame: &Frame) {
+        if self.burst_confirmed() {
+            return;
+        }
+        let shell_ready = !matches!(key, Key::Other) && self.prompt.is_ready() && !frame.alt_screen;
+        let agent_ready = self.agent_prompt && matches!(key, Key::Char(c) if c.is_alphanumeric() || c == ' ');
+        if shell_ready || agent_ready {
+            self.drawn_through = self.burst;
+        }
+    }
+
+    fn sync_prompt(&mut self, frame: &Frame) {
+        self.prompt.capture_origin(frame.cursor.position, frame.alt_screen);
+        if let (Some((_, prow)), Some((_, crow))) = (self.prompt.origin(), frame.cursor.position)
+            && self.guesses.is_empty()
+            && (crow < prow || crow > prow.saturating_add(placement::MAX_WRAP_ROWS))
+        {
+            self.prompt.disarm();
+        }
     }
 
     /// If all guesses are settled and the program moved the cursor away from
     /// where our last confirmed guess left it, start a new unconfirmed burst.
     fn check_cursor_continuity(&mut self, frame: &Frame) {
-        if !self.guesses.is_empty() || self.burst > self.drawn_through {
+        if !self.guesses.is_empty() || !self.burst_confirmed() {
             return;
         }
-        if frame.cursor.position != self.last_confirmed_cursor {
+        if frame.cursor.position != self.last_confirmed_cursor && !self.at_pending_wrap(frame) {
             self.advance_burst();
         }
     }
 
-    fn keep(&mut self, guess: Option<Guess>) -> bool {
-        match guess {
-            Some(g) if self.guesses.len() < MAX_GUESSES => {
-                let shown = self.is_drawn(&g);
-                self.guesses.push_back(g);
-                if shown {
-                    self.generation += 1;
-                    self.drawn = true;
-                }
-                shown
-            }
-            _ => {
-                // Non-predicted key: close prior guesses and start a new burst.
+    /// True when the terminal is in VT100 pending-wrap at `(cols - 1, row)`
+    /// right after our last confirmed guess wrapped to `(0, row + 1)`.
+    pub(super) fn at_pending_wrap(&self, frame: &Frame) -> bool {
+        let Some((c, r)) = frame.cursor.position else { return false };
+        frame.size.0 > 0 && c + 1 == frame.size.0 && self.last_confirmed_cursor == Some((0, r + 1))
+    }
+
+    fn apply_placed(&mut self, placed: Placed) -> bool {
+        match placed {
+            Placed::One(g) => self.push_guesses(std::iter::once(g)),
+            Placed::Many(list) => self.push_guesses(list),
+            Placed::NoOp => false,
+            Placed::Close => {
+                // Non-predicted key: close prior guesses, disarm prompt, start a new burst.
                 self.advance_burst();
+                self.prompt.disarm();
+                self.agent_prompt = false;
                 for g in &mut self.guesses {
                     g.closing = true;
                 }
@@ -215,117 +275,20 @@ impl Predictor {
         }
     }
 
-    /// Check guesses against `frame` (`changed`: something in `frame` changed)
-    /// at `now`. Returns whether what is drawn changed.
-    pub fn check(&mut self, frame: &Frame, may: bool, changed: bool, now: Instant) -> bool {
-        self.last_cols = frame.size.0.max(1);
-        self.unlock_if_advanced(changed);
-        if self.guesses.is_empty() {
-            return false;
-        }
-        if !may {
-            return self.reset();
-        }
-        let Some(cursor) = frame.cursor.position else { return false };
-        if frame.held {
-            return false;
-        }
-        let Some(mut drew) = (match self.settle(frame, cursor) {
-            Settle::Ok(drew) => Some(drew),
-            Settle::Miss { lock } => return self.miss(lock),
-        }) else {
-            return false;
-        };
-        self.drop_consumed_undrawn(frame, changed);
-        drew |= self.drop_closed(changed);
-        drew |= self.expire(now);
-        if drew {
-            self.generation += 1;
-        }
-        drew
-    }
-
-    /// If terminal output visibly changed cells elsewhere on screen while an
-    /// undrawn burst's front key still didn't echo at its cell (e.g. pressing
-    /// `i` in vim prints `-- INSERT --` on the status bar), drop the undrawn
-    /// burst quietly so subsequent typing starts cleanly at the real cursor.
-    fn drop_consumed_undrawn(&mut self, frame: &Frame, changed: bool) {
-        if changed
-            && frame.changed_rows > 0
-            && !self.shows()
-            && !self.guesses.is_empty()
-            && !self.guesses.iter().any(|g| g.closing)
-        {
-            self.advance_burst();
-            self.guesses.clear();
-        }
-    }
-
-    fn unlock_if_advanced(&mut self, changed: bool) {
-        if self.locked_until_advance && self.waiting_for_frame && changed {
-            self.locked_until_advance = false;
-            self.waiting_for_frame = false;
-        }
-    }
-
-    fn drop_closed(&mut self, changed: bool) -> bool {
-        if !changed || !self.guesses.iter().any(|g| g.closing) {
-            return false;
-        }
-        let drew = self.guesses.iter().any(|g| g.closing && self.is_drawn(g));
-        self.guesses.retain(|g| !g.closing);
-        drew
-    }
-
-    /// Settle guesses oldest-first against `frame` at `cursor`.
-    fn settle(&mut self, frame: &Frame, cursor: (u16, u16)) -> Settle {
-        let mut drew = false;
-        let cols = frame.size.0.max(1);
-        while let Some(g) = self.guesses.front().copied() {
-            match g.verdict(frame, cursor) {
-                Verdict::Confirmed => drew |= self.confirm_front(g, cols),
-                Verdict::Pending => break,
-                Verdict::Wrong | Verdict::WrongChar if g.closing => {
-                    drew |= self.is_drawn(&g);
-                    self.guesses.pop_front();
-                }
-                Verdict::WrongChar => return Settle::Miss { lock: true },
-                Verdict::Wrong => return Settle::Miss { lock: false },
+    fn push_guesses(&mut self, iter: impl IntoIterator<Item = Guess>) -> bool {
+        let mut shown = false;
+        for g in iter {
+            if self.guesses.len() >= MAX_GUESSES {
+                break;
             }
+            shown |= self.is_drawn(&g);
+            self.guesses.push_back(g);
         }
-        Settle::Ok(drew)
-    }
-
-    fn confirm_front(&mut self, g: Guess, cols: u16) -> bool {
-        let mut drew = self.is_drawn(&g);
-        self.guesses.pop_front();
-        if !g.closing && g.confirms_burst() {
-            if g.burst > self.drawn_through {
-                self.drawn_through = g.burst;
-                drew |= self.shows();
-            }
-            self.confirmed += 1;
-        }
-        if !g.closing && self.guesses.is_empty() {
-            self.last_confirmed_cursor = Some(g.next(cols));
-        }
-        drew
-    }
-
-    /// Drop guesses not echoed within [`GIVE_UP`] at `now`.
-    pub fn expire(&mut self, now: Instant) -> bool {
-        let late = |g: &Guess| now.saturating_duration_since(g.at) >= GIVE_UP;
-        if self.guesses.iter().any(|g| late(g) && !matches!(g.kind, Kind::Erase(_)) && !g.closing) {
-            return self.miss(false);
-        }
-        let before = self.guesses.len();
-        let shown = self.guesses.iter().filter(|g| late(g)).any(|g| self.is_drawn(g));
-        self.guesses.retain(|g| !late(g));
-        let changed = self.guesses.len() != before && shown;
-        if changed {
+        if shown {
             self.generation += 1;
+            self.drawn = true;
         }
-        changed
+        shown
     }
 
     /// Next time guesses change with time alone (mark or give-up). `None` when idle.
@@ -336,19 +299,21 @@ impl Predictor {
         give_up.into_iter().chain(mark).min()
     }
 
-    /// What is drawn over the frame now.
-    pub fn overlay(&self) -> Overlay {
+    /// What is drawn over `frame` now (deduplicated per cell via [`VirtualLine`]).
+    pub fn overlay(&self, frame: &Frame) -> Overlay {
         let mut out = Overlay::default();
-        let cols = self.last_cols.max(1);
+        let cols = frame.size.0.max(1);
+        let mut rows: Vec<u16> = Vec::new();
         for g in self.guesses.iter().filter(|g| self.is_drawn(g)) {
-            match g.kind {
-                Kind::Char { ch, .. } => out.cells.push(Cell { col: g.col, row: g.row, text: Some(ch), at: g.at }),
-                Kind::Erase(_) | Kind::EraseConfirmed(_) => {
-                    out.cells.push(Cell { col: g.col, row: g.row, text: None, at: g.at });
-                }
-                Kind::Left | Kind::Right => {}
+            if !matches!(g.kind, Kind::Move(_)) && !rows.contains(&g.row) {
+                rows.push(g.row);
             }
             out.cursor = Some(g.next(cols));
+        }
+        for row in rows {
+            if let Some(line) = VirtualLine::of(frame, row, self.guesses.iter().filter(|g| self.is_drawn(g))) {
+                line.emit_overlay(&mut out.cells);
+            }
         }
         out
     }
@@ -357,17 +322,13 @@ impl Predictor {
     pub fn text(&self) -> Option<String> {
         let mut text = String::new();
         for g in self.guesses.iter().filter(|g| self.is_drawn(g)) {
-            if let Kind::Char { ch, .. } = g.kind {
-                text.push(ch);
+            match g.kind {
+                Kind::Char { ch, .. } | Kind::Insert { ch, .. } => text.push(ch),
+                _ => {}
             }
         }
         (!text.is_empty()).then_some(text)
     }
-}
-
-enum Settle {
-    Ok(bool),
-    Miss { lock: bool },
 }
 
 #[cfg(test)]

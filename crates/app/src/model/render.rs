@@ -82,6 +82,8 @@ pub struct Frame {
     pub changed_total: u64,
     /// The program held the frame (synchronized output) at the last update.
     pub held: bool,
+    /// Whether the alternate screen buffer was active at the last update.
+    pub alt_screen: bool,
     /// Updates that found something new.
     pub updates: u64,
     next_version: u64,
@@ -107,6 +109,7 @@ impl Frame {
             changed_rows: 0,
             changed_total: 0,
             held: false,
+            alt_screen: false,
             updates: 0,
             next_version: 1,
             scratch: Vec::new(),
@@ -118,6 +121,7 @@ impl Frame {
     pub fn update(&mut self, screen: &mut Screen) -> bool {
         self.dirty_rows = 0;
         self.changed_rows = 0;
+        self.alt_screen = screen.alternate_screen();
         let held = screen.render_hold().is_some();
         let Some(mut state) = self.state.take() else { return false };
         let drew = self.update_from(&mut state, screen, held);
