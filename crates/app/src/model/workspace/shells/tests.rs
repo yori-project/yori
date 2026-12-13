@@ -22,6 +22,7 @@ fn make_terminal(id: &str, name: &str, parent: Option<&str>, state: TerminalStat
         agent: None,
         parent: parent.map(TerminalId::new),
         conversation: None,
+        ports: Vec::new(),
     }
 }
 

@@ -49,6 +49,9 @@ getrandom.workspace = true
 libc.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# Links read as browsers read them (the URL standard), so a link the app
+# forwards is the one the browser opens.
+url.workspace = true
 tokio.workspace = true
 toml = "1"
 # The libraries' warnings (the client crate's, which it says through

@@ -566,7 +566,7 @@ async fn a_repository(
 /// Whether every pane's `dropped` is in the bar's fixed order, and some
 /// narrow pane dropped its folder first.
 fn dropped_in_order(s: &serde_json::Value) -> bool {
-    let order = ["bell", "cropped", "folder", "diff", "members", "branch", "invite", "zoom", "split"];
+    let order = ["bell", "cropped", "folder", "diff", "members", "ports", "branch", "invite", "zoom", "split"];
     let Some(panes) = s["panes"].as_array() else { return false };
     let mut some = false;
     for p in panes {
@@ -654,7 +654,7 @@ fn pane_bar(w: &mut World) -> ScenarioFuture<'_> {
 
         // Back on build, in the repository: a split makes narrow panes
         // (the window is 1280 px wide), which drop pieces whole in the bar's
-        // fixed order, the folder first, before the title shortens. The folder
+        // fixed order, the folder first, once the title reaches its least share. The folder
         // is deep in the repository, so it crowds the bar even shortened
         // to `~/…`.
         let deep = "\"$HOME/api/services/the-folder-deep-enough-to-crowd-a-narrow-bar\"";

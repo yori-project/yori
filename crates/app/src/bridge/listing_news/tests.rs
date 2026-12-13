@@ -24,6 +24,7 @@ fn running(id: u64) -> proto::TerminalInfo {
         agent: None,
         parent: None,
         conversation: None,
+        ports: Vec::new(),
     }
 }
 
@@ -56,8 +57,14 @@ fn a_removal_is_told_before_the_list_without_its_terminal() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let _in = runtime.enter();
     let removed = proto::Change::TerminalRemoved { session: 7, terminal: 1, by: None };
-    let connection =
-        Connection { build: released("aaaaaaa"), files: None, lacks: &[], sessions: vec![api()], then: vec![removed] };
+    let connection = Connection {
+        build: released("aaaaaaa"),
+        files: None,
+        forwards: Vec::new(),
+        lacks: &[],
+        sessions: vec![api()],
+        then: vec![removed],
+    };
     let played = play(vec![connection]);
     let mut options = yori_client::Options::new(&played.home);
     // Never a real daemon started in its place.

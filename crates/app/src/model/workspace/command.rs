@@ -5,6 +5,7 @@ use super::super::commands::{Command, CommandGroup};
 use super::super::layout::{PaneId, Rect};
 use super::super::machines::MachineId;
 use super::{Daemon, Workspace};
+
 use std::path::PathBuf;
 
 mod machines;
@@ -37,7 +38,8 @@ impl Workspace {
         self.machines.list.iter().find(|m| m.reach.refusal(&m.name).as_deref() == Some(why)).map(|m| m.id.clone())
     }
 
-    /// What `command` does (`Workspace::run` says its refusal).
+    /// What `command` does (`Workspace::run` says its refusal): its
+    /// group's handler runs it.
     fn command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
         match command.group() {
             CommandGroup::Window => self.window_command(command, args),

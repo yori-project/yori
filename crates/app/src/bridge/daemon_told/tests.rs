@@ -26,11 +26,19 @@ async fn a_machines_build_and_files_are_told_as_each_connection_says_them_and_no
         Connection {
             build: released("aaaaaaa"),
             files: Some(damaged()),
+            forwards: Vec::new(),
             lacks: &[],
             sessions: Vec::new(),
             then: Vec::new(),
         },
-        Connection { build: released("bbbbbbb"), files: None, lacks: &[], sessions: Vec::new(), then: Vec::new() },
+        Connection {
+            build: released("bbbbbbb"),
+            files: None,
+            forwards: Vec::new(),
+            lacks: &[],
+            sessions: Vec::new(),
+            then: Vec::new(),
+        },
     ]);
     let mut options = Options::new(&played.home);
     // Never a real daemon started in its place.

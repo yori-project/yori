@@ -33,6 +33,7 @@ fn listed() -> Session {
         agent: None,
         parent: None,
         conversation: None,
+        ports: Vec::new(),
     };
     Session {
         id: id.clone(),

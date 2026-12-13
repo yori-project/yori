@@ -1,7 +1,8 @@
 //! A daemon of this home the bridge's tests play, in major 1, on a scratch
 //! home's socket: each connection welcomed with a build and told the files
-//! not read, its subscription answered with the sessions it lists (and
-//! changes to them told when the test says), everything else it hears kept
+//! not read and the forwards it holds, as a daemon tells an Owner, its
+//! subscription answered with the sessions it lists (and changes to them
+//! told when the test says), everything else it hears kept
 //! and refused, so a test sees what the bridge asks.
 
 use std::path::PathBuf;
@@ -10,15 +11,17 @@ use tokio::net::UnixListener;
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use yori_client::fake::in_major_one;
 use yori_client::{Build, FilesNotRead, Made};
+use yori_proto::forwards::{ForwardInfo, ForwardTold};
 use yori_proto::{self as proto, ClientMsg, ServerMsg};
 
 /// One connection of the daemon played: what its welcome says (its build,
 /// and every capability but those it `lacks`), what it tells of the files
-/// not read, the sessions it lists and the changes to them it tells when
-/// the test says ([`Played::tell`]).
+/// not read, the forwards it holds, the sessions it lists and the changes
+/// to them it tells when the test says ([`Played::tell`]).
 pub(super) struct Connection {
     pub(super) build: Build,
     pub(super) files: Option<FilesNotRead>,
+    pub(super) forwards: Vec<ForwardInfo>,
     pub(super) lacks: &'static [&'static str],
     pub(super) sessions: Vec<proto::SessionInfo>,
     pub(super) then: Vec<proto::Change>,
@@ -105,7 +108,7 @@ async fn serve(socket: UnixListener, connections: Vec<Connection>, hooks: Hooks)
 }
 
 /// Settle `stream` in major 1, welcome it as `connection` says and tell it
-/// the files not read.
+/// the files not read and the forwards held.
 async fn welcomed(
     stream: tokio::net::UnixStream,
     connection: Connection,
@@ -120,6 +123,8 @@ async fn welcomed(
     if let Some(files) = connection.files {
         in_major_one::send(&mut wr, 0, &ServerMsg::FilesNotRead(files)).await.unwrap();
     }
+    let forwards = ServerMsg::Forwarding(ForwardTold::Changed { forwards: connection.forwards });
+    in_major_one::send(&mut wr, 0, &forwards).await.unwrap();
     (rd, wr)
 }
 

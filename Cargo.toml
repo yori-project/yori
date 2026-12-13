@@ -3,22 +3,22 @@ resolver = "3"
 members = ["crates/app-scenarios", "crates/app", "crates/automation"]
 
 [workspace.package]
-version = "0.1.6"
+version = "0.1.7"
 edition = "2024"
 publish = false
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/yori-project/yori"
 
 [workspace.dependencies]
-yori-version = { version = "0.1.6" }
-yori-proto = { version = "0.1.6" }
-yori-release = { version = "0.1.6" }
-yori-install-folders = { version = "0.1.6" }
-yori-vt = { version = "0.1.6" }
-yori-client = { version = "0.1.6" }
+yori-version = { version = "0.1.7" }
+yori-proto = { version = "0.1.7" }
+yori-release = { version = "0.1.7" }
+yori-install-folders = { version = "0.1.7" }
+yori-vt = { version = "0.1.7" }
+yori-client = { version = "0.1.7" }
 yori-automation = { path = "crates/automation" }
 yori-app = { path = "crates/app" }
-yori-scenario = { version = "0.1.6" }
+yori-scenario = { version = "0.1.7" }
 anyhow = "1"
 bytes = { version = "1", features = ["serde"] }
 futures-util = { version = "0.3", features = ["sink"] }
@@ -28,6 +28,7 @@ libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1.54", features = ["full"] }
+url = "2"
 
 # Debug and test builds keep only line tables for our own crates (a
 # backtrace still says file and line) and no debug info for dependencies:

@@ -13,6 +13,7 @@ mod conversation;
 mod diff_syntax;
 mod discard;
 mod find;
+mod forwards;
 mod git_actions;
 mod links;
 mod stage_all;
@@ -66,8 +67,8 @@ fn native_app_and_collaboration() -> Vec<&'static Scenario> {
 }
 
 /// The app's stories of the milestones after M6: git, links, agents, updates,
-/// worktrees, find, conversations, tools, a session's chat and closing a
-/// pane others watch.
+/// worktrees, find, conversations, tools, a session's chat, closing a
+/// pane others watch, and forwards.
 fn later() -> Vec<&'static Scenario> {
     vec![
         &git_actions::PUBLISH_PUSH_PULL_FETCH_AND_SYNC_FROM_THE_CHANGES_VIEW,
@@ -97,5 +98,9 @@ fn later() -> Vec<&'static Scenario> {
         &app::CLOSING_A_WATCHED_PANE_ASKS_AND_ENDS_IT_FOR_EVERYONE,
         &app::A_WATCHER_THE_APP_HADNT_HEARD_OF_IS_NAMED_BY_THE_REFUSAL,
         &app::AN_EDITORS_OWN_TERMINAL_AND_YOUR_OTHER_DEVICE_ARE_ASKED_ABOUT,
+        &forwards::A_SERVER_STARTED_IN_A_PANE_SHOWS_ITS_CHIP_AND_ONE_CLICK_OPENS_IT,
+        &forwards::A_PORT_FORWARDED_BY_NUMBER_FROM_THE_CARD_AND_STOPPED,
+        &forwards::A_LINK_TO_THE_MACHINES_LOOPBACK_OPENS_THROUGH_A_FORWARD,
+        &forwards::A_FORWARD_OPENED_IN_THE_APP_OUTLIVES_IT,
     ]
 }

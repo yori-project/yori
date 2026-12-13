@@ -7,6 +7,7 @@
 mod at_app;
 mod conversation;
 mod find;
+mod forwards;
 mod git_menu;
 mod links;
 mod pointing;
@@ -20,6 +21,7 @@ pub use at_app::{
 };
 pub use conversation::ConversationSteps;
 pub use find::FindSteps;
+pub use forwards::{ForwardSteps, WebServerInPane};
 pub use git_menu::GitMenuSteps;
 pub use links::LinkSteps;
 pub use pointing::PointingSteps;

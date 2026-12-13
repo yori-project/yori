@@ -11,6 +11,7 @@ async fn heard_from_an_end(lacks: &'static [&'static str]) -> (EndOutcome, Vec<C
     let played = play(vec![Connection {
         build: released("aaaaaaa"),
         files: None,
+        forwards: Vec::new(),
         lacks,
         sessions: Vec::new(),
         then: Vec::new(),

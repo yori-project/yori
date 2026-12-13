@@ -238,6 +238,7 @@ mod tests {
             agent: None,
             parent: parent.map(TerminalId::new),
             conversation: None,
+            ports: Vec::new(),
         }
     }
 

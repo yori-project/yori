@@ -105,17 +105,25 @@ fn machine_notice(w: &mut Workspace, notice: Notice) -> bool {
                 m.live_rtt = Some(rtt);
             }
         }
+        Notice::MachineSessions { machine, sessions } => w.on_machine_sessions(&machine, sessions),
+        Notice::ChecksEnds { machine, checks } => w.on_checks_ends(&machine, checks),
+        Notice::Removed { machine, removal } => w.on_removed(&machine, removal),
+        other => machine_card_notice(w, other),
+    }
+    true
+}
+
+/// What a machine's daemon says of its build, files, update, name or
+/// removal.
+fn machine_card_notice(w: &mut Workspace, notice: Notice) {
+    match notice {
         Notice::Build { machine, build } => w.on_build(&machine, build, std::time::SystemTime::now()),
         Notice::FilesNotRead { machine, told } => w.on_files_not_read(&machine, told, std::time::SystemTime::now()),
         Notice::Updated { machine, result } => w.on_updated(&machine, result),
-        Notice::MachineSessions { machine, sessions } => w.on_machine_sessions(&machine, sessions),
         Notice::NotForgotten { machine, why } => w.on_not_forgotten(&machine, why),
         Notice::Named { machine, name, result } => w.on_named(&machine, &name, result),
-        Notice::ChecksEnds { machine, checks } => w.on_checks_ends(&machine, checks),
-        Notice::Removed { machine, removal } => w.on_removed(&machine, removal),
         other => unreachable!("{} isn't a machine's", other.kind()),
     }
-    true
 }
 
 /// Pins, folders and a viewer's file, taken in by the model as they are.
@@ -156,6 +164,15 @@ fn feature_notice(w: &mut Workspace, notice: Notice) -> bool {
         Notice::History(notice) => w.on_history(notice),
         Notice::Chat(notice) => w.on_chat(notice),
         Notice::Worktrees(notice) => w.on_worktrees(notice),
+        Notice::Forwards(notice) => w.on_forwards(notice),
+        other => tool_notice(w, other),
+    }
+    true
+}
+
+/// Git, SSH address and pane-queue notices routed through `Feature`.
+fn tool_notice(w: &mut Workspace, notice: Notice) {
+    match notice {
         Notice::Git { pane, machine, job, result } => w.on_git_done(pane, &machine, job, result),
         Notice::GitChecked { machine, result } => w.on_git_checked(&machine, result),
         Notice::SshSet { machine, ssh, result } => w.on_ssh_set(&machine, ssh, result),
@@ -163,7 +180,6 @@ fn feature_notice(w: &mut Workspace, notice: Notice) -> bool {
         Notice::Queue { .. } => {}
         other => unreachable!("{} isn't a feature's", other.kind()),
     }
-    true
 }
 
 impl App {

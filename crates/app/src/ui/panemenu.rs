@@ -1,6 +1,6 @@
 //! The pane menu: from a right click in a pane, "Copy",
 //! "Paste", "Echo", "Stop echo" while the voice speaks, "Split
-//! right" and "Split down". No board: it takes the new-tab menu's look
+//! right" and "Split down"; or a pane's ports not drawn on its bar. No board: it takes the new-tab menu's look
 //! (`newtab.rs`), the dialog's fill and border at radius 10, its
 //! rows the sidebar's (30 px, radius 7, the selected fill), each with
 //! its name and its key at the right; a dimmed row in the muted colour.
@@ -8,11 +8,12 @@
 
 mod icons;
 
+use super::canvas::Canvas;
 use super::menu_look::{self, Lit};
 use super::scene::{Item, Look, Scene, Target, baseline};
 use super::text::{Face, Fonts};
 use crate::model::layout::Rect;
-use crate::model::workspace::{PaneMenu, Workspace};
+use crate::model::workspace::{PaneMenu, PaneMenuItem, Workspace};
 
 /// The card's width.
 pub const WIDTH: f32 = 236.0;
@@ -39,11 +40,13 @@ pub fn place(at: (f32, f32), height: f32, size: (f32, f32)) -> Rect {
 /// Draw `menu` over everything, with its hits on top: a click on a row
 /// picks it, a click outside closes it.
 pub fn draw(s: &mut Scene, w: &Workspace, menu: &PaneMenu, look: &Look, fonts: &mut Fonts) {
+    let items = w.pane_menu_items();
+    if items.is_empty() {
+        return;
+    }
     let ui = &look.theme.ui;
-    let base = look.ui_size;
     let (ww, wh) = s.size;
     s.hit_area(Rect::new(0.0, 0.0, ww, wh), Target::PaneMenuOutside, "");
-    let items = w.pane_menu_items();
     let dividers = items.iter().filter(|i| i.divided).count();
     let height = PAD + items.len() as f32 * ROW + dividers as f32 * DIVIDER + PAD;
     let card = place(menu.at, height, (ww, wh));
@@ -53,34 +56,41 @@ pub fn draw(s: &mut Scene, w: &Workspace, menu: &PaneMenu, look: &Look, fonts: &
     let inner = card.x + PAD;
     let room = WIDTH - 2.0 * PAD;
     let mut y = card.y + PAD;
+    let mut canvas = Canvas { s, look, fonts };
     for (i, item) in items.iter().enumerate() {
         if item.divided {
             let mid = (y + DIVIDER / 2.0).round();
-            s.rect(Rect::new(inner + 8.0, mid, room - 16.0, 1.0), ui.dialog_border, 0.0);
+            canvas.s.rect(Rect::new(inner + 8.0, mid, room - 16.0, 1.0), ui.dialog_border, 0.0);
             y += DIVIDER;
         }
-        let row = Rect::new(inner, y, room, ROW);
-        let target = Target::PaneMenuItem(i);
-        let hovered = !item.dimmed && look.hover.as_ref() == Some(&target);
-        menu_look::row(s, ui, row, Lit::of(!item.dimmed && menu.selected == Some(i), hovered));
-        let (name, key) = if item.dimmed {
-            (ui.muted.with_alpha(0.6), ui.muted.with_alpha(0.6))
-        } else if menu.selected == Some(i) || hovered {
-            (ui.text, ui.label)
-        } else {
-            (ui.secondary, ui.label)
-        };
-        let kx = if item.key.is_empty() {
-            row.right()
-        } else {
-            menu_look::keycap(s, look, fonts, Rect::new(row.right() - 7.0, row.y + ROW / 2.0, 0.0, 0.0), &item.key)
-        };
-        icons::draw(s, item.action, Rect::new(row.x + 10.0, row.y + (ROW - ICON) / 2.0, ICON, ICON), key);
-        let label = fonts.fit(Face::UiMedium, base, item.action.label(), (kx - 8.0 - row.x - LABEL_X).max(0.0));
-        text(s, fonts, Face::UiMedium, base, row.x + LABEL_X, row.y, if item.dimmed { key } else { name }, label);
-        s.hit_area(row, target, item.action.label());
+        draw_row(&mut canvas, Rect::new(inner, y, room, ROW), item, i, menu.selected == Some(i));
         y += ROW;
     }
+}
+
+/// Draw one row of the pane menu.
+fn draw_row(c: &mut Canvas, row: Rect, item: &PaneMenuItem, index: usize, selected: bool) {
+    let ui = &c.look.theme.ui;
+    let base = c.look.ui_size;
+    let target = Target::PaneMenuItem(index);
+    let hovered = !item.dimmed && c.look.hover.as_ref() == Some(&target);
+    menu_look::row(c.s, ui, row, Lit::of(!item.dimmed && selected, hovered));
+    let (name, key) = if item.dimmed {
+        (ui.muted.with_alpha(0.6), ui.muted.with_alpha(0.6))
+    } else if selected || hovered {
+        (ui.text, ui.label)
+    } else {
+        (ui.secondary, ui.label)
+    };
+    let kx = if item.key.is_empty() {
+        row.right()
+    } else {
+        menu_look::keycap(c.s, c.look, c.fonts, Rect::new(row.right() - 7.0, row.y + ROW / 2.0, 0.0, 0.0), &item.key)
+    };
+    icons::draw(c.s, item.action, Rect::new(row.x + 10.0, row.y + (ROW - ICON) / 2.0, ICON, ICON), key);
+    let label = c.fonts.fit(Face::UiMedium, base, &item.action.label(), (kx - 8.0 - row.x - LABEL_X).max(0.0));
+    text(c.s, c.fonts, Face::UiMedium, base, row.x + LABEL_X, row.y, if item.dimmed { key } else { name }, label);
+    c.s.hit_area(row, target, item.name.as_str());
 }
 
 /// One run of text in a row.
@@ -119,5 +129,41 @@ mod tests {
         assert_eq!((near.right(), near.bottom()), (800.0 - EDGE, 600.0 - EDGE));
         // Never off the top-left either.
         assert_eq!(place((-5.0, -5.0), 200.0, size), Rect::new(EDGE, EDGE, WIDTH, 200.0));
+    }
+
+    #[test]
+    fn an_empty_ports_menu_draws_nothing() {
+        use crate::model::keymap::Platform;
+        use crate::model::theme::Theme;
+        use crate::model::workspace::PaneMenuRows;
+        use crate::model::workspace::tests::connected_one;
+        use crate::ui::terminal::Terminals;
+
+        let (mut w, pane) = connected_one();
+        let theme = Theme::dark();
+        let terminals = Terminals::default();
+        let look = Look {
+            theme: &theme,
+            mono_size: 13.0,
+            ui_size: 13.0,
+            cell: (8.0, 20.0),
+            platform: Platform::Mac,
+            focused: true,
+            hover: None,
+            pointer: (-1.0, -1.0),
+            terminals: &terminals,
+            blink_on: true,
+            dragging: None,
+            form: None,
+            files: Default::default(),
+            find: None,
+            link: None,
+        };
+        let mut scene = Scene { size: (800.0, 600.0), ..Scene::default() };
+        let menu = PaneMenu { pane, at: (40.0, 40.0), selected: None, rows: PaneMenuRows::Ports };
+        w.win_mut().pane_menu = Some(menu.clone());
+        draw(&mut scene, &w, &menu, &look, &mut Fonts::bundled());
+        assert!(scene.items.is_empty());
+        assert!(scene.hits.is_empty());
     }
 }

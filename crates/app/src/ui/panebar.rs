@@ -2,17 +2,21 @@
 //! `model::panebar`, in the Float look: over a rule, its pieces
 //! as soft pills. From the left: the program's icon on its chip, the
 //! state dot and title, what's wrong, the folder, the branch (between its
-//! icon and a down chevron) and the diff; from the right:
+//! icon and a down chevron), the diff and the port chips; from the right:
 //! the buttons on one track (close, zoom or to a tab, split, invite, the
 //! session's chat button), the people here as avatars, then
-//! who drives. A shared pane has a ring. In a narrow pane pieces drop whole
-//! in `model::panebar::DROP_ORDER`, then the title shortens.
+//! who drives. A shared pane has a ring. In a narrow pane the title
+//! shortens first, to `model::panebar::TITLE_LEAST_SHARE` of the bar,
+//! then pieces drop whole in `model::panebar::DROP_ORDER`.
 
 mod actions;
 pub(super) mod icons;
 mod people;
+mod ports;
+#[cfg(test)]
+mod tests;
 
-use super::scene::{Item, Look, Scene, Target, baseline, over};
+use super::scene::{Frame, Item, Look, Scene, Target, baseline, over};
 use super::text::{Face, Fonts};
 use crate::model::chat::panel::Button as ChatButton;
 use crate::model::layout::{PaneId, Rect};
@@ -53,14 +57,8 @@ const COUNTS_SIZE: f32 = 11.0 / 13.0;
 
 /// Draw `pane`'s bar in the card at `rect`. What a narrow pane left out,
 /// in the order it dropped.
-pub(super) fn draw(
-    s: &mut Scene,
-    w: &Workspace,
-    look: &Look,
-    fonts: &mut Fonts,
-    pane: &Pane,
-    rect: Rect,
-) -> Vec<Piece> {
+pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &Pane, rect: Rect) -> Vec<Piece> {
+    let (w, look) = (f.w, f.look);
     let ui = &look.theme.ui;
     let at = Rect::new(rect.x + 1.0, rect.y + 1.0, rect.w - 2.0, look.theme.pane.bar_height);
     s.rect(Rect::new(at.x, at.bottom(), at.w, 1.0), ui.pane_bar_border, 0.0);
@@ -80,7 +78,8 @@ pub(super) fn draw(
     let x = title(s, fonts, &d, pane, fit.text);
     let x = folder(s, fonts, &d, x);
     let x = branch(s, fonts, &d, x);
-    diff(s, fonts, &d, x);
+    let x = diff(s, fonts, &d, x);
+    ports::draw(s, fonts, &d, x);
     fit.dropped
 }
 
@@ -127,6 +126,13 @@ impl Drawing<'_> {
         self.at.y + self.at.h / 2.0
     }
 
+    /// How strongly the pieces from its machine are drawn: at half
+    /// strength while their values are the last of a machine not
+    /// answering.
+    fn strength(&self) -> f32 {
+        if self.bar.stale { 0.5 } else { 1.0 }
+    }
+
     fn hovered(&self, target: &Target) -> bool {
         self.look.hover.as_ref() == Some(target)
     }
@@ -148,15 +154,15 @@ fn branch_width(name: f32) -> f32 {
 }
 
 /// What fits in a bar `room` wide: each piece's width, its gap included,
-/// against what never drops (the chat button `chat` wide among it).
-fn fit_pieces(fonts: &mut Fonts, look: &Look, bar: &Bar, room: f32, chat: f32) -> Fit {
+/// against what never drops (buttons of width `extra` among it).
+fn fit_pieces(fonts: &mut Fonts, look: &Look, bar: &Bar, room: f32, extra: f32) -> Fit {
     let size = look.ui_size * WORDS_SIZE;
     let mono = look.ui_size * COUNTS_SIZE;
     let title_size = look.ui_size * TITLE_SIZE;
     let mut measure = |t: &str| fonts.measure(Face::Ui, size, t);
     let pill = |inner: f32| inner + 2.0 * PILL_PAD + GAP;
     let driver_w = people::driver_width(&mut measure, bar).map(|w| w + GAP).unwrap_or(0.0);
-    let fixed = PAD.0 + PROGRAM + GAP + DOT + DOT_GAP + GAP + driver_w + actions::fixed_width(chat) + PAD.1;
+    let fixed = PAD.0 + PROGRAM + GAP + DOT + DOT_GAP + GAP + driver_w + actions::fixed_width(extra) + PAD.1;
     let title = fonts.measure(TITLE_FACE, title_size, &bar.title);
     let note = bar.note.as_ref().map(|n| fonts.measure(TITLE_FACE, title_size, n) + GAP).unwrap_or(0.0);
     let mut measure = |t: &str| fonts.measure(Face::Ui, size, t);
@@ -170,6 +176,7 @@ fn fit_pieces(fonts: &mut Fonts, look: &Look, bar: &Bar, room: f32, chat: f32) -
         (Piece::Branch, bar.branch.as_ref().map(|b| pill(branch_width(measure(b)))).unwrap_or(0.0)),
         (Piece::Diff, diff),
         (Piece::Members, members),
+        (Piece::Ports, ports::width(&mut measure, bar)),
         (Piece::Invite, if bar.invite { actions::BUTTON } else { 0.0 }),
         (Piece::Zoom, if bar.zoomable || bar.to_tab { actions::BUTTON } else { 0.0 }),
         (Piece::Split, actions::BUTTON),
@@ -279,7 +286,7 @@ fn branch(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32) -> f32 {
     let hovered = d.hovered(&target);
     let pill = d.pill(x, branch_width(fonts.measure(Face::Ui, size, branch)) + 2.0 * PILL_PAD);
     s.rect(pill, pill_fill(ui, hovered), PILL / 2.0);
-    let alpha = if d.bar.stale { 0.5 } else { 1.0 };
+    let alpha = d.strength();
     let words = if hovered { ui.pane_bar_title } else { ui.secondary }.with_alpha(alpha);
     let marks = if hovered { ui.pane_bar_title } else { ui.pane_bar_text }.with_alpha(alpha);
     let x = pill.x + PILL_PAD;
@@ -291,11 +298,12 @@ fn branch(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32) -> f32 {
     pill.right() + GAP
 }
 
-/// The diff's counts on a pill, clickable: brighter when hovered.
-fn diff(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32) {
-    let Some((added, removed)) = d.bar.diff.filter(|_| d.shows(Piece::Diff)) else { return };
+/// The diff's counts on a pill, clickable: brighter when hovered. Where
+/// it ends.
+fn diff(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32) -> f32 {
+    let Some((added, removed)) = d.bar.diff.filter(|_| d.shows(Piece::Diff)) else { return x };
     let (ui, mono) = (d.ui(), d.mono());
-    let alpha = if d.bar.stale { 0.5 } else { 1.0 };
+    let alpha = d.strength();
     let (plus, minus) = (format!("+{added}"), format!("−{removed}"));
     let pw = fonts.measure(Face::Mono, mono, &plus);
     let space = fonts.measure(Face::Mono, mono, " ");
@@ -308,6 +316,7 @@ fn diff(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32) {
     text(s, x, y, Face::Mono, mono, ui.bar_added.with_alpha(alpha), plus);
     text(s, x + pw + space, y, Face::Mono, mono, ui.bar_removed.with_alpha(alpha), minus);
     s.hit_area(pill, target, "Show changes");
+    pill.right() + GAP
 }
 
 /// `full` in `room`: whole if it fits;

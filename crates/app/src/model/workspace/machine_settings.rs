@@ -38,6 +38,8 @@ pub enum CardField {
     /// The version to update it to: `0.2.0`, or nothing for
     /// the latest.
     Version,
+    /// A port of it to forward here, by number ("Forward a port…").
+    Forward,
 }
 
 impl CardField {
@@ -47,6 +49,7 @@ impl CardField {
             CardField::Name => "name",
             CardField::Ssh => "ssh",
             CardField::Version => "version",
+            CardField::Forward => "forward",
         }
     }
 }
@@ -134,6 +137,8 @@ pub struct CardState {
     pub updating: Option<Updating>,
     /// Its relay asked to turn, or how that went.
     pub relay: Option<RelayNote>,
+    /// How the last forward opened or stopped from the card went.
+    pub forward: Option<Said>,
 }
 
 /// The Machines section's state, kept while the window lives.
@@ -167,7 +172,7 @@ pub struct MachineSettings {
 
 impl MachineSettings {
     /// The card of `machine`, made if it has none.
-    fn card(&mut self, machine: &MachineId) -> &mut CardState {
+    pub(super) fn card(&mut self, machine: &MachineId) -> &mut CardState {
         self.cards.entry(machine.clone()).or_default()
     }
 

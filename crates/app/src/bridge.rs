@@ -43,6 +43,7 @@ mod connect;
 mod daemon_told;
 mod diff_syntax;
 mod ending;
+mod forwards;
 mod history;
 mod listing_news;
 mod machines;

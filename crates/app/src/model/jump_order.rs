@@ -31,9 +31,12 @@ pub fn group(target: &Target) -> Group {
         Target::Tab(_) | Target::Session { .. } | Target::Terminal { .. } | Target::Machine(_) | Target::Pin { .. } => {
             Group::Places
         }
-        Target::Command(_) | Target::Theme(_) | Target::SshAddress(_) | Target::HandOver(_) | Target::ToWindow(_) => {
-            Group::Actions
-        }
+        Target::Command(_)
+        | Target::Theme(_)
+        | Target::SshAddress(_)
+        | Target::HandOver(_)
+        | Target::ToWindow(_)
+        | Target::Forward(_) => Group::Actions,
     }
 }
 

@@ -272,6 +272,11 @@ pub enum Command {
     /// Open Clean up's dialog for a worktree: the one at
     /// the path given, else the one selected. It asks first.
     CleanUpWorktree,
+    /// Forward a machine's port here: `<machine> <port>`; with only the
+    /// machine, its card takes the port.
+    ForwardOpen,
+    /// Stop forwarding a machine's port: `<machine> <port>`.
+    ForwardStop,
 }
 
 /// Which part of the app runs a command: each has its own `Workspace`
@@ -356,6 +361,8 @@ impl Command {
                 | Command::Linger
                 | Command::SendText
                 | Command::Git(Git::CreateBranch)
+                | Command::ForwardOpen
+                | Command::ForwardStop
         )
     }
 }

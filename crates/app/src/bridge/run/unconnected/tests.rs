@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::model::files::{Asker, Refusal};
+use crate::model::forwards::{Asker as ForwardAsker, ForwardsEffect, ForwardsNotice};
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
 use crate::model::worktrees::{WorktreesEffect, WorktreesNotice};
@@ -58,4 +59,17 @@ fn every_edit_listing_and_read_is_answered_with_why_and_nothing_else_is_told() {
     for unanswered in [Effect::Refresh, Effect::GitCheck { machine: m() }] {
         assert!(told(unanswered).is_none());
     }
+}
+
+#[test]
+fn forwards_is_answered_with_why_while_unconnected() {
+    let m = MachineId::new("far");
+    let why = "not connected".to_string();
+    let forwards =
+        Effect::Forwards(ForwardsEffect::Open { machine: m.clone(), port: 3000, asker: ForwardAsker::Command });
+    assert!(matches!(
+        refusal(forwards, why.clone()),
+        Some(Notice::Forwards(ForwardsNotice::Opened { machine, port: 3000, asker: ForwardAsker::Command, result: Err(w) }))
+            if machine == m && w == why
+    ));
 }

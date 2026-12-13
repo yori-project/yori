@@ -59,8 +59,8 @@ impl Carrier {
 }
 
 /// What the window is told of `effect` refused for `why`: an edit, a
-/// listing, a read, a machine's setting or its worktrees answered, or
-/// nothing for any other.
+/// listing, a read, a machine's setting, its worktrees or its forwards
+/// answered, or nothing for any other.
 fn refusal(effect: Effect, why: String) -> Option<Notice> {
     match effect {
         Effect::Arrange { op, .. } => Some(Notice::Arranged { op, result: Err(why) }),
@@ -73,11 +73,19 @@ fn refusal(effect: Effect, why: String) -> Option<Notice> {
             Some(Notice::Listed { machine, path, asker, result: Err(Refusal::Other(why)) })
         }
         Effect::ReadFile { pane, .. } => Some(Notice::Read { pane, result: Err(why) }),
+        other => machine_refusal(other, why),
+    }
+}
+
+/// Refusals for per-machine settings, worktrees and forwards.
+fn machine_refusal(effect: Effect, why: String) -> Option<Notice> {
+    match effect {
         Effect::SetSsh { machine, ssh } => Some(Notice::SshSet { machine, ssh, result: Err(why) }),
         Effect::SetRelay { machine, on } => Some(Notice::RelaySet { machine, on, result: Err(why) }),
         Effect::NameMachine { machine, name } => Some(Notice::Named { machine, name, result: Err(why) }),
         Effect::Forget { machine, .. } => Some(Notice::NotForgotten { machine, why }),
         Effect::Worktrees(asked) => Some(Notice::Worktrees(asked.unanswered(why))),
+        Effect::Forwards(asked) => Some(Notice::Forwards(asked.unanswered(why))),
         _ => None,
     }
 }

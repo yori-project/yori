@@ -52,7 +52,7 @@ pub(super) fn geometry() -> Geometry {
     }
 }
 
-pub(super) fn terminal(id: &str, state: TerminalState) -> Session {
+pub(crate) fn terminal(id: &str, state: TerminalState) -> Session {
     Session {
         id: SessionId::new(id),
         name: id.into(),
@@ -73,6 +73,7 @@ pub(super) fn terminal(id: &str, state: TerminalState) -> Session {
             agent: None,
             parent: None,
             conversation: None,
+            ports: Vec::new(),
         }],
         structure: Default::default(),
         role: Role::Owner,
@@ -2486,7 +2487,7 @@ fn a_machine_not_answering_says_so_in_its_panes_and_past_the_bound_keys_are_said
 }
 
 /// A pane driving a shell on build, `rtt_ms` away, showing `$ `.
-pub(super) fn far_shell(rtt_ms: u64) -> (T, MachineId, PaneId) {
+pub(crate) fn far_shell(rtt_ms: u64) -> (T, MachineId, PaneId) {
     let (mut w, build, _) = with_machines();
     w.on_machine_reach(&build, Reach::online(std::time::Duration::from_millis(rtt_ms)));
     w.on_machine_sessions(&build, vec![terminal("far", TerminalState::Running)]);

@@ -99,7 +99,7 @@ fn every_icon_only_button_of_the_changes_view_has_a_tooltip() {
 fn a_question_asked_in_a_view_is_drawn_at_its_foot() {
     use crate::model::commands::Command;
     use crate::model::machines::MachineId;
-    use crate::model::workspace::Asked;
+    use crate::model::workspace::{Asked, Prompt};
     let mut w = workspace(true);
     w.set_geometry(geometry(&w, &Theme::dark(), (8.0, 20.0)));
     w.run(Command::Settings, &[]).unwrap();

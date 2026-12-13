@@ -66,19 +66,10 @@ impl App {
             self.workspace.win_mut().jump = Some(jump);
             return;
         };
-        let result = match target.clone() {
-            JumpTarget::Theme(id) => match self.switch_theme(&id) {
-                // Open until the write is done: then it closes, or says why not.
-                Ok(write) => {
-                    self.workspace.win_mut().jump = Some(jump);
-                    self.theme_pick = Some((write, target));
-                    self.redraw();
-                    return;
-                }
-                Err(why) => Err(why),
-            },
-            other => self.go_to(other),
-        };
+        if let JumpTarget::Theme(id) = &target {
+            return self.pick_theme(jump, id.clone());
+        }
+        let result = self.go_to(&target);
         match result {
             Ok(()) => self.workspace.used(target),
             Err(why) => {
@@ -91,29 +82,42 @@ impl App {
         self.redraw();
     }
 
-    /// Go to what a Jump anywhere item names, a theme aside (its pick
-    /// waits for the settings to be written).
-    fn go_to(&mut self, target: JumpTarget) -> Result<(), String> {
+    /// Go where Jump anywhere's `target` leads, or run what it runs; a
+    /// theme is [`App::pick_theme`]'s.
+    fn go_to(&mut self, target: &JumpTarget) -> Result<(), String> {
         use crate::model::machines::MachineId;
+        if let Some((command, args)) = target.as_command() {
+            return self.workspace.run(command, &args);
+        }
         match target {
-            JumpTarget::Tab(id) => self.workspace.show_tab_if_open(id),
-            JumpTarget::Session { machine, session } => self.workspace.run(Command::OpenSession, &[session, machine]),
+            JumpTarget::Tab(id) => self.workspace.show_tab_if_open(*id),
             JumpTarget::Terminal { machine, session, terminal } => {
-                self.workspace.open_terminal(&machine, &session, &terminal)
+                self.workspace.open_terminal(machine, session, terminal)
             }
             JumpTarget::Machine(id) => {
-                self.workspace.reveal_machine(&MachineId::new(id));
+                self.workspace.reveal_machine(&MachineId::new(id.clone()));
                 Ok(())
             }
-            JumpTarget::Command(command) => self.run_command(command, &[]),
-            JumpTarget::Pin { machine, pin } => self.workspace.pick_pin(&MachineId::new(machine), pin),
-            JumpTarget::SshAddress(id) => self.workspace.run(Command::SetSsh, &[id]),
-            JumpTarget::HandOver(who) => self.workspace.run(Command::HandOver, &[who]),
-            JumpTarget::ToWindow(w) => self.workspace.run(Command::TabToWindow, &[w]),
-            JumpTarget::Theme(_) => unreachable!("a theme's pick is `jump_pick`'s own"),
+            JumpTarget::Pin { machine, pin } => self.workspace.pick_pin(&MachineId::new(machine.clone()), *pin),
+            JumpTarget::Command(command) => self.run_command(*command, &[]),
+            _ => unreachable!("a command with arguments ran above, and a theme is `pick_theme`'s"),
         }
     }
 
+    /// Switch to the theme `id` picked in `jump`, which stays open until the
+    /// write is done: then it closes, or says why not.
+    fn pick_theme(&mut self, mut jump: crate::model::jump::Jump, id: String) {
+        let target = JumpTarget::Theme(id.clone());
+        match self.switch_theme(&id) {
+            Ok(write) => self.theme_pick = Some((write, target)),
+            Err(why) => {
+                jump.message = Some(why.clone());
+                self.workspace.say(why);
+            }
+        }
+        self.workspace.win_mut().jump = Some(jump);
+        self.redraw();
+    }
     /// A key while the pane menu is open: it never reaches a program. The
     /// arrows move, Enter picks, Escape closes; an app key closes it and
     /// runs.
@@ -166,17 +170,23 @@ impl App {
 
     /// Pick the pane menu's row `index` (the selected one, for `None`):
     /// the menu closes and its command runs on the pane that was clicked,
-    /// which has the focus. A dimmed row does nothing.
+    /// which has the focus; a port opens as its chip would. A dimmed row
+    /// does nothing.
     pub(super) fn pane_menu_pick(&mut self, index: Option<usize>) {
         use crate::model::workspace::PaneMenuAction;
-        let link = self.workspace.win().pane_menu.as_ref().and_then(|m| m.link.clone());
+        let Some(menu) = self.workspace.win().pane_menu.clone() else { return };
         let Some(action) = self.workspace.pane_menu_pick(index) else { return };
-        match action.command() {
-            Some(command) => {
+        match (action, action.command()) {
+            (_, Some(command)) => {
                 let _ = self.run_command(command, &[]);
             }
-            None if action == PaneMenuAction::CopyLink => self.copy_link(link),
-            None => {
+            (PaneMenuAction::CopyLink, None) => self.copy_link(menu.link().map(str::to_string)),
+            (PaneMenuAction::OpenPort(chip), None) => {
+                if let Err(why) = self.workspace.open_port(menu.pane, chip.port) {
+                    self.workspace.say(why);
+                }
+            }
+            (_, None) => {
                 debug_assert_eq!(action, PaneMenuAction::StopEcho);
                 self.workspace.stop_echo();
             }
