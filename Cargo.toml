@@ -3,24 +3,22 @@ resolver = "3"
 members = ["crates/app-scenarios", "crates/app", "crates/automation"]
 
 [workspace.package]
-version = "0.1.6"
+version = "0.1.7"
 edition = "2024"
 publish = false
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/yori-project/yori"
 
 [workspace.dependencies]
-# Kept at 0.1.5 while patched below against yori-daemon's 0.1.5 M8f commit;
-# bumped together with the published crates once yori-daemon publishes 0.1.7.
-yori-version = { version = "0.1.5" }
-yori-proto = { version = "0.1.5" }
-yori-release = { version = "0.1.5" }
-yori-install-folders = { version = "0.1.5" }
-yori-vt = { version = "0.1.5" }
-yori-client = { version = "0.1.5" }
+yori-version = { version = "0.1.7" }
+yori-proto = { version = "0.1.7" }
+yori-release = { version = "0.1.7" }
+yori-install-folders = { version = "0.1.7" }
+yori-vt = { version = "0.1.7" }
+yori-client = { version = "0.1.7" }
 yori-automation = { path = "crates/automation" }
 yori-app = { path = "crates/app" }
-yori-scenario = { version = "0.1.5" }
+yori-scenario = { version = "0.1.7" }
 anyhow = "1"
 bytes = { version = "1", features = ["serde"] }
 futures-util = { version = "0.3", features = ["sink"] }
@@ -51,16 +49,3 @@ debug = false
 # (docs/engineering/testing.md, "One build").
 [profile.dev.package.yori-scenario-macros]
 debug = false
-
-# Temporary, while M8f is built: the daemon's crates from its
-# feature/m8f-forwards branch, which has forwards and ports, until those
-# crates are published; replaced by the published versions before this
-# feature merges to main.
-[patch.crates-io]
-yori-version = { git = "https://github.com/yori-project/yori-daemon", rev = "77ba58999550ca886fc14591c49a4c319a5abfda" }
-yori-proto = { git = "https://github.com/yori-project/yori-daemon", rev = "77ba58999550ca886fc14591c49a4c319a5abfda" }
-yori-release = { git = "https://github.com/yori-project/yori-daemon", rev = "77ba58999550ca886fc14591c49a4c319a5abfda" }
-yori-install-folders = { git = "https://github.com/yori-project/yori-daemon", rev = "77ba58999550ca886fc14591c49a4c319a5abfda" }
-yori-vt = { git = "https://github.com/yori-project/yori-daemon", rev = "77ba58999550ca886fc14591c49a4c319a5abfda" }
-yori-client = { git = "https://github.com/yori-project/yori-daemon", rev = "77ba58999550ca886fc14591c49a4c319a5abfda" }
-yori-scenario = { git = "https://github.com/yori-project/yori-daemon", rev = "77ba58999550ca886fc14591c49a4c319a5abfda" }
