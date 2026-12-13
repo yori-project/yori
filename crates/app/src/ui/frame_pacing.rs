@@ -12,9 +12,10 @@ use winit::event_loop::ActiveEventLoop;
 /// the display doesn't say its refresh rate.
 pub(super) const FRAME: Duration = Duration::from_micros(16_667);
 
-/// Output this soon after a keypress in its pane is its echo: drawn in
-/// the next frame, which waits this long for it.
-pub(super) const ECHO: Duration = Duration::from_millis(2);
+/// Output arriving within this window after a keypress in its pane is treated
+/// as that key's echo and drawn immediately (at most one immediate draw per
+/// keypress, keeping sustained floods paced to one frame per refresh).
+pub(super) const ECHO_FAST_PATH: Duration = Duration::from_millis(250);
 
 /// Half a blink of the cursor.
 const BLINK: Duration = Duration::from_millis(530);
@@ -142,22 +143,26 @@ impl App {
         };
     }
 
-    /// Input reached `pane`'s program at `at`: its echo is drawn in the
-    /// next frame, which waits up to 2 ms for it rather than drawing the
-    /// key alone.
+    /// Input was queued for `pane`'s program at `at`: flush it to the client
+    /// thread immediately so it leaves the machine before any redraw/VSync wait.
+    /// If a predicted character was drawn, present it right away; otherwise
+    /// avoid scheduling an empty timer redraw and draw as soon as the echo lands.
     pub(super) fn sent_input(&mut self, pane: PaneId, at: Instant) {
+        self.hand_over_effects();
+        self.bridge.flush();
         self.typed = Some((pane, at));
         self.keys.push_back((pane, at, false));
         // Drawn as predicted: in the next frame, now, with
         // no wait for an echo that is a round trip away.
         if self.workspace.panes.get_mut(&pane).is_some_and(|p| p.predict.take_drawn()) {
             self.predicted_keys.push_back(at);
-            self.redraw_now();
+            self.redraw_now_in(self.ui_current);
             return;
         }
-        let due = Instant::now() + ECHO;
-        if self.ui().frame_due.is_none_or(|d| d > due) {
-            self.ui_mut().frame_due = Some(due);
+        // Only redraw now if the model itself changed visually (e.g. a
+        // scrolled-back pane jumped back to live, or the cursor was blinked off).
+        if self.ui().drawn != self.workspace.version {
+            self.redraw();
         }
     }
 }

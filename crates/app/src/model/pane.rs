@@ -177,6 +177,19 @@ pub struct Pane {
     pub git_asked: Option<String>,
     /// Its find: what it looks for, and the field while open.
     pub find: PaneFind,
+    /// Its terminal's PTY line-discipline input mode (`termios` `ICANON` and
+    /// `ECHO`), as reported by the daemon (defaults to `Raw` on older daemons).
+    pub input_mode: yori_client::InputMode,
+    /// Timestamp of the oldest typed key awaiting echo, used to measure real
+    /// end-to-end echo latency (network RTT + remote CPU/program load).
+    pub pending_echo: Option<std::time::Instant>,
+    /// Smoothed observed keypress-to-echo latency on this pane.
+    pub echo_latency: Option<std::time::Duration>,
+    /// Keep remote echo prediction active through brief fast echoes after a
+    /// load spike so prediction does not flicker on and off.
+    pub slow_echo_until: Option<std::time::Instant>,
+    /// Whether the pane's screen was on the alternate screen after the last output.
+    was_alt_screen: bool,
 }
 
 impl Pane {
@@ -234,6 +247,11 @@ impl Pane {
             output_at: None,
             git_asked: None,
             find: PaneFind::default(),
+            input_mode: yori_client::InputMode::Raw,
+            pending_echo: None,
+            echo_latency: None,
+            slow_echo_until: None,
+            was_alt_screen: false,
         }
     }
 

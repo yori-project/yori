@@ -87,7 +87,11 @@ impl Workspace {
         }
         let sent = self.send_to(pane, bytes, true);
         if sent {
-            self.guess(pane, key, std::time::Instant::now());
+            let now = std::time::Instant::now();
+            if let Some(p) = self.panes.get_mut(&pane) {
+                p.pending_echo.get_or_insert(now);
+            }
+            self.guess(pane, key, now);
         }
         sent.then_some(pane)
     }

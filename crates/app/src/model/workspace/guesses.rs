@@ -7,30 +7,44 @@ use super::super::pane::Pane;
 use super::super::predict::{self, Key};
 use super::super::settings::LocalEcho;
 use super::Workspace;
+use yori_client::InputMode;
 
 impl Workspace {
-    /// Whether the setting predicts on `pane`'s machine: `remote` on
-    /// another machine whose round trip is [`predict::REMOTE_RTT`] or more,
-    /// `always` on every machine, `off` on none.
+    /// Whether the setting predicts on `pane`'s machine:
+    /// - `remote`: on another machine whose network RTT is at least
+    ///   [`predict::REMOTE_RTT`] OR whose observed keypress-to-echo latency is
+    ///   at least [`predict::REMOTE_ECHO_LATENCY`] (covering LAN under load).
+    /// - `always`: on every machine.
+    /// - `off`: on none.
     fn predicts_on(&self, pane: &Pane) -> bool {
         match self.local_echo {
             LocalEcho::Off => false,
             LocalEcho::Always => true,
             LocalEcho::Remote => {
-                &pane.machine != self.machines.local_id()
-                    && self.machines.get(&pane.machine).is_some_and(
-                        |m| matches!(m.shown_reach(), Reach::Online { rtt, .. } if rtt >= predict::REMOTE_RTT),
-                    )
+                if &pane.machine == self.machines.local_id() {
+                    return false;
+                }
+                let now = std::time::Instant::now();
+                let slow_echo = pane.echo_latency.is_some_and(|d| d >= predict::REMOTE_ECHO_LATENCY)
+                    || pane.slow_echo_until.is_some_and(|until| until > now);
+                self.machines.get(&pane.machine).is_some_and(|m| match m.shown_reach() {
+                    Reach::Online { rtt, .. } => rtt >= predict::REMOTE_RTT || slow_echo,
+                    _ => false,
+                })
             }
         }
     }
 
-    /// Whether `pane` may draw guesses now, its frame up to date: the
-    /// setting predicts on its machine, which answers; it drives and its
-    /// terminal is live; nothing it sent was refused; no paste is going
-    /// out; and its program isn't on the alternate screen, doesn't have the
-    /// mouse, isn't reading a password, shows the cursor and isn't holding
-    /// the frame, with the view at the bottom.
+    /// Whether `pane` may predict now, its frame up to date: the setting
+    /// predicts on its machine, which answers; it drives and its terminal is
+    /// live; nothing it sent was refused; no paste is going out; its PTY isn't
+    /// in `NoEcho` (password) mode; libghostty-vt doesn't flag password input;
+    /// the cursor is visible; and the view is at the bottom.
+    ///
+    /// Alternate screen, mouse tracking, and brief synchronized-output frame
+    /// holds (mode 2026) are allowed: burst confirmation keeps non-echoing TUI
+    /// / modal-editor command keys silent, while echoing prompts and insert
+    /// modes feel local.
     pub fn may_predict(&self, pane: PaneId) -> bool {
         let Some(p) = self.panes.get(&pane) else { return false };
         let c = &p.frame.cursor;
@@ -40,12 +54,10 @@ impl Workspace {
             && p.machine_note.is_none()
             && p.error.is_none()
             && self.pasting.is_none()
-            && !p.screen.alternate_screen()
-            && !p.screen.mouse_tracking()
+            && p.input_mode != InputMode::NoEcho
             && !c.password_input
             && c.visible
             && c.position.is_some()
-            && !p.frame.held
             && p.screen.viewport_at_bottom()
     }
 
@@ -99,3 +111,6 @@ impl Workspace {
         self.panes.values().filter_map(|p| p.predict.next_due(now)).min()
     }
 }
+
+#[cfg(test)]
+mod tests;

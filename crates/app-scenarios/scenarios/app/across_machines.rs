@@ -4,6 +4,8 @@
 
 use crate::prelude::*;
 
+mod prediction;
+
 /// S-050: every machine in one sidebar: connect, states, star, new session on the starred machine.
 #[scenario(id = "S-050", tags = ["app", "network"])]
 async fn every_machine_in_one_sidebar(w: &mut World) -> Result<()> {
@@ -140,10 +142,11 @@ async fn a_far_flaky_machine(w: &mut World) -> Result<()> {
     alice.records_prediction_times().await?;
     alice.types(&t, "-$((40+2))\r").await?;
     alice.sees(&t, "typed-at-once-42").await?;
+    prediction::burst_backspace_and_no_echo(&alice, &t, &link, far, looked_for).await?;
 
     // A program that echoes letters in capitals: a guess its echo doesn't
     // match is dropped, with every other, and nothing is guessed again
-    // until 4 more keys echo where typed.
+    // until a non-predicted key and frame move.
     alice
         .types(
             &t,

@@ -26,6 +26,7 @@ impl Pane {
                 self.heard = Heard::of(self.agent.as_ref(), &status);
                 self.agent = Some(status);
             }
+            Event::InputMode(mode) => self.input_mode_heard(mode),
             Event::Output(bytes) => self.took_output(&bytes),
             event @ (Event::Unreachable
             | Event::Reachable
@@ -68,6 +69,13 @@ impl Pane {
             _ => true,
         };
         if !fits {
+            self.predict.reset();
+        }
+    }
+
+    fn input_mode_heard(&mut self, mode: yori_client::InputMode) {
+        self.input_mode = mode;
+        if mode == yori_client::InputMode::NoEcho {
             self.predict.reset();
         }
     }
@@ -123,13 +131,36 @@ impl Pane {
         // what was seen is told again if its daemon doesn't have it.
         self.agent = None;
         self.told_seen = 0;
+        self.input_mode = yori_client::InputMode::Raw;
+        self.pending_echo = None;
+        self.was_alt_screen = self.screen.alternate_screen();
     }
 
     /// The program's output, as it comes.
     fn took_output(&mut self, bytes: &[u8]) {
         self.feed_finding(bytes);
         self.take_screen_events(true);
+        let alt = self.screen.alternate_screen();
+        if alt != self.was_alt_screen {
+            self.was_alt_screen = alt;
+            self.predict.reset();
+        }
         let now = std::time::Instant::now();
+        if let Some(typed_at) = self.pending_echo.take() {
+            let sample = now.saturating_duration_since(typed_at);
+            // Ignore multi-second pauses (e.g. a silent command that printed much later).
+            if sample <= std::time::Duration::from_secs(2) {
+                if sample >= super::super::predict::REMOTE_ECHO_LATENCY {
+                    self.slow_echo_until = Some(now + std::time::Duration::from_secs(5));
+                }
+                self.echo_latency = Some(match self.echo_latency {
+                    // Fast attack on latency spikes (CPU load), gentle decay once smooth.
+                    Some(prev) if sample > prev => (prev + sample) / 2,
+                    Some(prev) => (prev * 7 + sample) / 8,
+                    None => sample,
+                });
+            }
+        }
         self.output_since.get_or_insert(now);
         self.output_at = Some(now);
     }

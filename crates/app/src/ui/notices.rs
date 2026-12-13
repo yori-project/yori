@@ -3,7 +3,7 @@
 //! installed. Its own module as the client thread's way back in.
 
 use super::App;
-use super::frame_pacing::ECHO;
+use super::frame_pacing::ECHO_FAST_PATH;
 use crate::bridge::{Notice, NoticeGroup};
 use crate::model::workspace::Workspace;
 
@@ -207,8 +207,10 @@ impl App {
             if self.workspace.layout.active_in(window).map(|t| t.focus) == Some(pane) {
                 self.active();
             }
-            // A keypress's echo: drawn in the next frame, now.
-            if self.typed.take_if(|(p, at)| *p == pane && at.elapsed() <= ECHO).is_some() {
+            // A keypress's echo: drawn in the next frame, now. Consuming
+            // `self.typed` caps this to one immediate frame per keypress so
+            // bulk output floods remain paced to display refresh.
+            if self.typed.take_if(|(p, at)| *p == pane && at.elapsed() <= ECHO_FAST_PATH).is_some() {
                 self.redraw_now_in(window);
                 return;
             }

@@ -2582,18 +2582,12 @@ fn the_local_echo_setting_says_where_typing_is_predicted() {
 }
 
 #[test]
-fn nothing_is_predicted_on_the_alternate_screen_with_the_mouse_or_at_a_password() {
-    for (what, modes) in [
-        ("the alternate screen", &b"\x1b[?1049h"[..]),
-        ("the mouse", &b"\x1b[?1000h"[..]),
-        ("a hidden cursor", &b"\x1b[?25l"[..]),
-    ] {
-        let (mut w, _, pane) = far_shell(150);
-        w.on_pane_event(pane, Event::Output(Bytes::from(modes.to_vec())));
-        types_echoed(&mut w, pane, "abcd");
-        type_text(&mut w, "x");
-        assert_eq!(w.panes[&pane].predict.text(), None, "{what}");
-    }
+fn nothing_is_predicted_on_no_echo_or_hidden_cursor_and_alt_screen_transitions_reset_guesses() {
+    let (mut w, _, pane) = far_shell(150);
+    w.on_pane_event(pane, Event::Output(Bytes::from_static(b"\x1b[?25l")));
+    types_echoed(&mut w, pane, "abcd");
+    type_text(&mut w, "x");
+    assert_eq!(w.panes[&pane].predict.text(), None, "hidden cursor");
     // Entering the alternate screen with guesses drawn takes them away.
     let (mut w, _, pane) = far_shell(150);
     types_echoed(&mut w, pane, "vim ");

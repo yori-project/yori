@@ -77,7 +77,11 @@ impl App {
     pub(super) fn key(&mut self, press: KeyPress) {
         // When it was pressed: its event's arrival (winit gives no OS timestamp).
         let at = Instant::now();
+        let was_blinked_off = !self.blink_on(at);
         self.active();
+        if was_blinked_off {
+            self.redraw();
+        }
         if press.action != KeyAction::Release {
             self.modifiers.pressed(press.code);
         }

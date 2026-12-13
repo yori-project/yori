@@ -3021,25 +3021,34 @@ Status: **Built** (`crates/app/src/model/predict.rs`, drawn by
 
 - **What's guessed.** While a pane drives, each key it sends is also
   guessed at, where it's safe: a printable character (ASCII, and the
-  Latin, Greek and Cyrillic letters: one cell wide for sure) where the
-  program would echo it, Backspace over a character still guessed, and
-  the cursor moving right over text. A character is guessed only at the
-  end of what its row shows (every cell from there on blank, and not the
-  row's last cell), so a line editor inserting mid-line or wrapping is
-  never guessed at. Every other key (Enter, Tab, control keys, other
-  arrows, a key the program asked to have encoded differently, a paste)
-  guesses nothing.
-- **When it's drawn.** Only once the last 4 keys were each echoed exactly
-  where they were typed: a key that guesses nothing, a wrong guess, or a
-  guess not echoed within 2 s starts that count again, so a password
-  typed after Enter, or keys a program doesn't echo, are never drawn.
-  Never while the program is on the alternate screen, has the mouse, says
-  it's reading a password, hides the cursor or holds the frame, nor while
-  the view is scrolled back, a paste is going out, the machine isn't
-  answering or the pane doesn't drive.
+  Latin, Greek and Cyrillic letters: one cell wide for sure, in legacy
+  or enhanced CSI u encodings) where the program would echo it, Backspace
+  over a character still guessed (drawn or not) or already confirmed on
+  the active burst's line, and the cursor moving left or right over text.
+  A character is guessed into open space (allowing right-side prompts
+  and TUI borders past a blank cell, faint autosuggestion ghost text,
+  and wrapping onto a blank next row). Every other key (Enter, Tab,
+  control keys, Up/Down arrows, pastes) guesses nothing.
+- **When it's drawn.** Guesses are grouped into bursts: a burst is drawn
+  as soon as one of its keys is echoed where typed (including keys typed
+  before that echo). Any non-predicted key starts a new burst, and if
+  the program moves the cursor between bursts a fresh unconfirmed burst
+  starts. A wrong character echoed at a guessed cell drops all guesses
+  and locks guessing until a non-predicted key and frame change (hiding
+  `*`-echoing password prompts); an undrawn miss drops quietly without
+  counting a rollback. Never predicted while the daemon reports PTY
+  `NoEcho` (canonical echo off), while libghostty-vt flags password
+  input, while the cursor is hidden, while scrolled back, during a paste,
+  while the machine isn't answering, or when not driving. Switching
+  between primary and alternate screens resets active guesses; on
+  alternate screen and mouse-enabled TUIs, burst confirmation keeps
+  non-echoing command modes silent while echoing insert/prompt modes
+  predict locally.
 - **Where.** `local_echo` in `settings.toml` and the settings tab:
-  `remote` (the default) on another machine's terminals whose round trip
-  is 30 ms or more, `always` everywhere, `off` never.
+  `remote` (the default) on another machine's terminals whose network
+  round trip or observed keypress-to-echo latency is 15 ms or more
+  (covering LAN machines under load, with 5 s hysteresis), `always`
+  everywhere, `off` never.
 - **Confirmed or rolled back.** Each time output reaches the pane's
   screen the guesses are checked against it, in order: one its cell
   shows is confirmed; one still to come (its cell blank, the cursor not
