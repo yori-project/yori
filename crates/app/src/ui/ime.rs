@@ -76,6 +76,9 @@ impl App {
             return;
         }
         let Some(pane) = self.workspace.layout.focused() else { return };
+        if self.ime_into_viewer(pane, &event) {
+            return;
+        }
         let types = self.workspace.takes_typing(pane);
         let Some(p) = self.workspace.panes.get_mut(&pane) else { return };
         match event {
@@ -103,8 +106,9 @@ impl App {
             || self.connect_field_open();
         let drives =
             focused.and_then(|p| self.workspace.panes.get(&p)).is_some_and(|p| p.is_driving() && p.status.takes_keys());
-        let wanted = field || drives;
-        let mut stale = false;
+        let edits_file = self.focused_edits_file(focused);
+        let wanted = field || drives || edits_file;
+        let mut stale = self.clear_stale_viewer_marked(focused, edits_file && !field);
         for (id, p) in self.workspace.panes.iter_mut() {
             if p.marked.is_some() && (Some(*id) != focused || !drives || field) {
                 p.marked = None;
@@ -123,5 +127,46 @@ impl App {
             self.ui_mut().ime_area = None;
             self.redraw();
         }
+    }
+
+    fn ime_into_viewer(&mut self, pane: crate::model::layout::PaneId, event: &ImeEvent) -> bool {
+        let Some(v) = self.workspace.viewers.get_mut(&pane).filter(|v| v.is_editable()) else {
+            return false;
+        };
+        match event {
+            ImeEvent::Preedit(text) => {
+                if let Some(ed) = v.editor.as_mut() {
+                    ed.marked = (!text.is_empty()).then_some(text.clone());
+                }
+            }
+            ImeEvent::Commit(text) => {
+                if let Some(ed) = v.editor.as_mut() {
+                    ed.marked = None;
+                }
+                if !text.is_empty() {
+                    v.edit(|e| e.insert_text(text));
+                    self.workspace.maybe_highlight_viewer(pane);
+                }
+            }
+        }
+        true
+    }
+
+    fn focused_edits_file(&self, focused: Option<crate::model::layout::PaneId>) -> bool {
+        focused.and_then(|p| self.workspace.viewers.get(&p)).is_some_and(|v| v.is_editable())
+    }
+
+    fn clear_stale_viewer_marked(&mut self, focused: Option<crate::model::layout::PaneId>, allow: bool) -> bool {
+        let mut stale = false;
+        for (id, v) in self.workspace.viewers.iter_mut() {
+            if v.marked().is_some()
+                && (Some(*id) != focused || !allow)
+                && let Some(ed) = v.editor.as_mut()
+            {
+                ed.marked = None;
+                stale = true;
+            }
+        }
+        stale
     }
 }

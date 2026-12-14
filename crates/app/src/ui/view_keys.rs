@@ -42,9 +42,12 @@ impl App {
         Some(viewer::position(v, g.terminal_rect(rect), self.cell, x, y))
     }
 
-    /// A key in a viewer: arrows, Page Up and Down, Home and End scroll it;
-    /// Escape ends its search.
+    /// A key in a viewer: edits when editable; otherwise arrows, Page Up/Down,
+    /// Home and End scroll it, and Escape ends its search.
     pub(super) fn viewer_key(&mut self, pane: PaneId, press: &KeyPress) {
+        if self.editor_key(pane, press) {
+            return;
+        }
         let Some(v) = self.workspace.viewers.get_mut(&pane) else { return };
         let page = v.rows.max(2) as isize - 1;
         match press.chord_key() {

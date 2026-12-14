@@ -136,6 +136,10 @@ fn files_notice(w: &mut Workspace, notice: Notice) -> bool {
         Notice::PinsEdited { op, result } => w.on_pins_edited(op, result),
         Notice::Listed { machine, path, asker, result } => w.on_listed(&machine, &path, asker, result),
         Notice::Read { pane, result } => w.on_read(pane, result),
+        Notice::Written { pane, generation, result } => w.on_written(pane, generation, result),
+        Notice::Highlighted { pane, generation, spans, language } => {
+            w.on_highlighted(pane, generation, spans, language)
+        }
         other => unreachable!("{} isn't the files'", other.kind()),
     }
     true

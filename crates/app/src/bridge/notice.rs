@@ -174,6 +174,26 @@ pub enum Notice {
         /// What it gave.
         result: Result<crate::model::workspace::Read, String>,
     },
+    /// A viewer's file was written to its machine's daemon, or failed.
+    Written {
+        /// The viewer's pane.
+        pane: PaneId,
+        /// Edit generation snapshot saved.
+        generation: u64,
+        /// What it gave.
+        result: Result<crate::model::workspace::WrittenFile, crate::model::workspace::WriteError>,
+    },
+    /// A large edited file was re-highlighted off the window's thread.
+    Highlighted {
+        /// The viewer's pane.
+        pane: PaneId,
+        /// Edit generation snapshot highlighted.
+        generation: u64,
+        /// Syntax spans per line.
+        spans: Vec<Vec<crate::model::highlight::Span>>,
+        /// Highlighted language name.
+        language: &'static str,
+    },
     /// An edit to a machine's pins was answered: always after the pins
     /// that show it.
     PinsEdited {

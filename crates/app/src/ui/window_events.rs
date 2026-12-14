@@ -177,28 +177,7 @@ impl App {
                 self.workspace.win_mut().strip_scroll += pixels;
                 self.redraw();
             }
-            WindowEvent::MouseWheel { delta, .. } => {
-                // Up (away from you) shows older lines: rows up are negative.
-                let rows = match delta {
-                    winit::event::MouseScrollDelta::LineDelta(_, y) => {
-                        // Fractions of a notch add up, never each rounded.
-                        self.ui_mut().scroll_rows -= y * 3.0;
-                        let rows = self.ui().scroll_rows.trunc();
-                        self.ui_mut().scroll_rows -= rows;
-                        rows as isize
-                    }
-                    winit::event::MouseScrollDelta::PixelDelta(p) => {
-                        self.ui_mut().scroll_pixels -= p.to_logical::<f64>(self.ui_mut().scale).y as f32;
-                        let rows = (self.ui().scroll_pixels / self.cell.1).trunc();
-                        self.ui_mut().scroll_pixels -= rows * self.cell.1;
-                        rows as isize
-                    }
-                };
-                let (x, y) = self.ui().pointer;
-                if rows != 0 {
-                    self.scroll_at(x, y, rows);
-                }
-            }
+            WindowEvent::MouseWheel { delta, .. } => self.mouse_wheel(delta),
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 self.ui_mut().scale = scale_factor;
                 // The cell in device pixels, for programs that ask.
@@ -306,6 +285,46 @@ impl App {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Handle vertical and horizontal wheel/trackpad scrolling over panes.
+    fn mouse_wheel(&mut self, delta: winit::event::MouseScrollDelta) {
+        let (cols, rows) = self.wheel_delta(delta);
+        let (x, y) = self.ui().pointer;
+        let shift = self.modifiers.held.shift;
+        let h_cols = if cols != 0 {
+            cols
+        } else if shift {
+            rows
+        } else {
+            0
+        };
+        let v_rows = if shift && cols == 0 { 0 } else { rows };
+        if h_cols != 0 && self.scroll_viewer_horizontal(x, y, h_cols) {
+            return;
+        }
+        if v_rows != 0 {
+            self.scroll_at(x, y, v_rows);
+        }
+    }
+
+    fn wheel_delta(&mut self, delta: winit::event::MouseScrollDelta) -> (isize, isize) {
+        match delta {
+            winit::event::MouseScrollDelta::LineDelta(x, y) => {
+                // Fractions of a notch add up, never each rounded.
+                self.ui_mut().scroll_rows -= y * 3.0;
+                let rows = self.ui().scroll_rows.trunc();
+                self.ui_mut().scroll_rows -= rows;
+                ((-x * 4.0).round() as isize, rows as isize)
+            }
+            winit::event::MouseScrollDelta::PixelDelta(p) => {
+                let logical = p.to_logical::<f64>(self.ui_mut().scale);
+                self.ui_mut().scroll_pixels -= logical.y as f32;
+                let rows = (self.ui().scroll_pixels / self.cell.1).trunc();
+                self.ui_mut().scroll_pixels -= rows * self.cell.1;
+                ((-logical.x as f32 / self.cell.0.max(1.0)).round() as isize, rows as isize)
+            }
         }
     }
 

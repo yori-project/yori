@@ -21,14 +21,14 @@ pub fn gutter(lines: usize, cell_w: f32) -> f32 {
     digits * cell_w + 12.0
 }
 
-/// The line and character at `(x, y)` in viewer `v` drawn in `inner`
-/// (held to the text's edges), for selecting.
+/// The line and visual column at `(x, y)` in viewer `v` drawn in `inner`
+/// (held to the text's edges), accounting for horizontal scroll.
 pub fn position(v: &Viewer, inner: Rect, cell: (f32, f32), x: f32, y: f32) -> (usize, usize) {
     let lines = v.doc().map_or(0, |d| d.lines.len());
     let g = gutter(lines, cell.0);
     let row = ((y - inner.y) / cell.1).floor().max(0.0) as usize;
     let line = (v.top + row).min(lines.saturating_sub(1));
-    let col = ((x - inner.x - g) / cell.0).round().max(0.0) as usize;
+    let col = ((x - inner.x - g) / cell.0).round().max(0.0) as usize + v.left;
     let len = v.doc().and_then(|d| d.lines.get(line)).map_or(0, |l| l.chars().count());
     (line, col.min(len))
 }
@@ -75,29 +75,25 @@ pub(super) fn draw(
     s.hit_area(close, Target::Close(pane), format!("Close {} {close_key}", v.name()));
     right = close.x - 10.0;
 
-    // Right to left: "read-only", then what's to say of the file.
-    let mut notes: Vec<String> = match &v.shown {
-        Shown::Doc(d) => d.notes(),
-        _ => Vec::new(),
-    };
-    if let Some(d) = v.doc().and_then(|d| d.language) {
-        notes.push(d.to_string());
-    }
-    notes.push("read-only".into());
-    for note in notes.iter().rev() {
+    // Right to left: status ("read-only" / "unsaved" / "saving…" / "changed on disk"),
+    // cursor count when multi-cursor, language, and file notes.
+    for note in bar_notes(v).iter().rev() {
         let tw = fonts.measure(Face::Ui, bar_size, note);
         if right - tw < bar.x + 140.0 {
             break;
         }
         right -= tw;
-        text(s, right, ty, Face::Ui, bar_size, ui.pane_bar_text, note.clone());
+        let colour = if note == "unsaved" || note == "changed on disk" { ui.accent } else { ui.pane_bar_text };
+        text(s, right, ty, Face::Ui, bar_size, colour, note.clone());
         right -= 10.0;
     }
-    // Left: a page mark, the name, its folder there and its machine.
+    // Left: a page mark, dirty indicator when unsaved, the name, folder and machine.
     let mut x = bar.x + 10.0;
-    super::files::file_icon(s, x - 1.0, bar.y + (bar.h - 12.0) / 2.0, 12.0, ui.pane_bar_title);
+    let icon_colour = if v.is_dirty() { ui.accent } else { ui.pane_bar_title };
+    super::files::file_icon(s, x - 1.0, bar.y + (bar.h - 12.0) / 2.0, 12.0, icon_colour);
     x += 12.0 + 6.0;
-    let name = fonts.fit(Face::Ui, bar_size, &v.name(), (right - x).max(0.0));
+    let display_name = if v.is_dirty() { format!("{} •", v.name()) } else { v.name() };
+    let name = fonts.fit(Face::Ui, bar_size, &display_name, (right - x).max(0.0));
     let nw = fonts.measure(Face::Ui, bar_size, &name);
     text(s, x, ty, Face::Ui, bar_size, ui.pane_bar_title, name);
     x += nw + 10.0;
@@ -113,7 +109,8 @@ pub(super) fn draw(
 
     // The file, under the bar, with the terminal's padding.
     let inner = g.terminal_rect(rect);
-    if !file_text(s, look, fonts, v, &TextArea { inner, machine: &machine, rows: v.rows.max(1) }) {
+    let area = TextArea { inner, machine: &machine, rows: v.rows.max(1), focused: focused && find.is_none() };
+    if !file_text(s, look, fonts, v, &area) {
         return;
     }
     // The find field: over the text's top right.
@@ -153,6 +150,8 @@ pub(super) struct TextArea<'a> {
     pub machine: &'a str,
     /// How many lines are drawn.
     pub rows: usize,
+    /// Whether this view has keyboard focus (draws editor carets & IME preedit).
+    pub focused: bool,
 }
 
 /// The file `v` shows, in `area`: its lines numbered, highlighted in the
@@ -177,13 +176,103 @@ pub(super) fn file_text(s: &mut Scene, look: &Look, fonts: &mut Fonts, v: &Viewe
         return false;
     }
     let Some(doc) = v.doc() else { return false };
-    s.items.push(Item::Clip(Some(inner)));
     let tx = inner.x + gutter(doc.lines.len(), look.cell.0);
+    let text_clip = Rect::new(tx, inner.y, (inner.right() - tx).max(0.0), inner.h);
+    s.items.push(Item::Clip(Some(inner)));
     for (row, line_no) in (v.top..doc.lines.len()).take(area.rows).enumerate() {
-        text_line(s, look, fonts, v, &LineAt { line_no, y: inner.y + row as f32 * look.cell.1, tx });
+        let at = LineAt { line_no, y: inner.y + row as f32 * look.cell.1, tx };
+        gutter_number(s, look, fonts, &at);
+    }
+    s.items.push(Item::Clip(Some(text_clip)));
+    let origin_x = tx - v.left as f32 * look.cell.0;
+    for (row, line_no) in (v.top..doc.lines.len()).take(area.rows).enumerate() {
+        text_line(s, look, fonts, v, &LineAt { line_no, y: inner.y + row as f32 * look.cell.1, tx: origin_x });
+    }
+    if area.focused {
+        draw_carets(s, look, fonts, v, &CaretArea { inner, tx, rows: area.rows });
     }
     s.items.push(Item::Clip(None));
     true
+}
+
+/// Notes shown right-to-left on the viewer's pane bar.
+fn bar_notes(v: &Viewer) -> Vec<String> {
+    let mut notes: Vec<String> = match &v.shown {
+        Shown::Doc(d) => d.notes(),
+        _ => Vec::new(),
+    };
+    if let Some(d) = v.doc().and_then(|d| d.language) {
+        notes.push(d.to_string());
+    }
+    if let Some(ed) = &v.editor
+        && ed.cursor_count() > 1
+    {
+        notes.push(format!("{} cursors", ed.cursor_count()));
+    }
+    if let Some(status) = bar_status(v) {
+        notes.push(status.into());
+    }
+    notes
+}
+
+fn bar_status(v: &Viewer) -> Option<&'static str> {
+    if !v.is_editable() {
+        Some("read-only")
+    } else if v.conflict.is_some() {
+        Some("changed on disk")
+    } else if v.saving {
+        Some("saving…")
+    } else if v.is_dirty() {
+        Some("unsaved")
+    } else {
+        None
+    }
+}
+
+/// Geometry needed to place editor carets and IME composition text.
+struct CaretArea {
+    inner: Rect,
+    tx: f32,
+    rows: usize,
+}
+
+/// Line number right-aligned in the gutter ending at `at.tx`.
+fn gutter_number(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: &LineAt) {
+    let (cw, ch) = look.cell;
+    let b = baseline(fonts, Face::Mono, look.mono_size, at.y, ch);
+    let number = (at.line_no + 1).to_string();
+    let nw = number.len() as f32 * cw;
+    text(s, at.tx - 12.0 - nw, b, Face::Mono, look.mono_size, look.theme.ui.pane_bar_action, number);
+}
+
+/// Active editor carets and IME composition preedit within the visible rows.
+fn draw_carets(s: &mut Scene, look: &Look, fonts: &mut Fonts, v: &Viewer, area: &CaretArea) {
+    let Some(ed) = &v.editor else { return };
+    let (cw, ch) = look.cell;
+    let end_line = v.top + area.rows;
+    for (line, col, is_primary) in ed.carets_visual() {
+        if line < v.top || line >= end_line {
+            continue;
+        }
+        let cx = area.tx + (col as f32 - v.left as f32) * cw;
+        let cy = area.inner.y + (line - v.top) as f32 * ch;
+        if cx < area.tx - 2.0 || cx > area.inner.right() {
+            continue;
+        }
+        let colour = if is_primary { look.theme.ui.accent } else { look.theme.ui.accent.with_alpha(0.75) };
+        let caret = Rect::new(cx, cy, 2.0, ch);
+        s.rect(caret, colour, 0.0);
+        if is_primary {
+            s.cursor = Some(caret);
+        }
+        if let Some(marked) = &ed.marked {
+            let mw = (marked.chars().count().max(1) as f32) * cw;
+            s.rect(Rect::new(cx, cy, mw, ch), look.theme.ui.pane, 0.0);
+            let b = baseline(fonts, Face::Mono, look.mono_size, cy, ch);
+            text(s, cx, b, Face::Mono, look.mono_size, look.theme.look.foreground, marked.clone());
+            s.rect(Rect::new(cx, cy + ch - 1.5, mw, 1.5), look.theme.ui.accent, 0.0);
+        }
+    }
 }
 
 /// One line of a file, where it is drawn.
@@ -210,9 +299,6 @@ fn text_line(s: &mut Scene, look: &Look, fonts: &mut Fonts, v: &Viewer, at: &Lin
     let spacing = cw - fonts.measure(Face::Mono, mono, "M");
     let line = &doc.lines[at.line_no];
     let b = baseline(fonts, Face::Mono, mono, at.y, ch);
-    let number = (at.line_no + 1).to_string();
-    let nw = number.len() as f32 * cw;
-    text(s, at.tx - 12.0 - nw, b, Face::Mono, mono, theme.ui.pane_bar_action, number);
     line_marks(s, look, v, at);
     let spans = doc.spans.get(at.line_no).map(Vec::as_slice).unwrap_or(&[]);
     let mut from = 0;
@@ -246,8 +332,28 @@ fn text_line(s: &mut Scene, look: &Look, fonts: &mut Fonts, v: &Viewer, at: &Lin
 /// then the find's matches.
 fn line_marks(s: &mut Scene, look: &Look, v: &Viewer, at: &LineAt) {
     let Some(line) = v.doc().and_then(|d| d.lines.get(at.line_no)) else { return };
+    selection_marks(s, look, v, at, line);
+    let Some(f) = &v.find else { return };
+    let (cw, ch) = look.cell;
+    for i in f.on_line(at.line_no) {
+        let m = &f.matches[i];
+        let a = line[..m.start].chars().count() as f32;
+        let n = line[m.start..m.end].chars().count().max(1) as f32;
+        let alpha = if f.current == Some(i) { 0.55 } else { 0.25 };
+        s.rect(Rect::new(at.tx + a * cw, at.y, n * cw, ch), look.theme.ui.accent.with_alpha(alpha), 2.0);
+    }
+}
+
+fn selection_marks(s: &mut Scene, look: &Look, v: &Viewer, at: &LineAt, line: &str) {
     let (cw, ch) = look.cell;
     let LineAt { line_no, y, tx } = *at;
+    if let Some(ed) = &v.editor {
+        for (from, to) in ed.selection_spans_on_line(line_no) {
+            let r = Rect::new(tx + from as f32 * cw, y, (to - from) as f32 * cw, ch);
+            s.rect(r, look.theme.look.selection, 0.0);
+        }
+        return;
+    }
     if let Some(((l0, c0), (l1, c1))) = v.selection.map(|sel| sel.ordered())
         && (l0..=l1).contains(&line_no)
     {
@@ -258,14 +364,6 @@ fn line_marks(s: &mut Scene, look: &Look, v: &Viewer, at: &LineAt) {
             let r = Rect::new(tx + from as f32 * cw, y, (to - from) as f32 * cw, ch);
             s.rect(r, look.theme.look.selection, 0.0);
         }
-    }
-    let Some(f) = &v.find else { return };
-    for i in f.on_line(line_no) {
-        let m = &f.matches[i];
-        let a = line[..m.start].chars().count() as f32;
-        let n = line[m.start..m.end].chars().count().max(1) as f32;
-        let alpha = if f.current == Some(i) { 0.55 } else { 0.25 };
-        s.rect(Rect::new(tx + a * cw, y, n * cw, ch), look.theme.ui.accent.with_alpha(alpha), 2.0);
     }
 }
 

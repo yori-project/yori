@@ -77,6 +77,8 @@ notices! {
     Listed { .. } => "notice: a folder listed", Files;
     LocalConnection(_) => "notice: this machine's connection", Daemon;
     Read { .. } => "notice: a file read", Files;
+    Written { .. } => "notice: a file saved", Files;
+    Highlighted { .. } => "notice: a file highlighted", Files;
     PinsEdited { .. } => "notice: the pins edited", Files;
     Started { .. } => "notice: a terminal started", Answer;
     AttachFailed { .. } => "notice: an attach failed", Answer;

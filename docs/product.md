@@ -173,7 +173,7 @@ Use exactly these words in code, UI and docs.
 | **Group** | A named set of pins of one machine, made by dragging one pin onto another; a group left with one pin is undone. |
 | **Quick action** | One of the buttons a hovered pin (or group) shows: new terminal tab here, the favourite agent here (else the most-used), open in an editor: the editor runs on this machine, and opens another machine's folder over SSH by its SSH address, asking for one first. Never "shortcut" or "action button". |
 | **SSH address** | How this home reaches a machine over SSH to open its folders in an editor: `alice@build`, or a `Host` name of the ssh config, and a port only when one was given. This home's own, kept with the machine in the trust store, recorded by `yori connect` or set by hand (`yori machines ssh`, the app's SSH address card). Never "SSH destination" in UI text. |
-| **Viewer** | A tab that shows one file of a machine, read-only, read by that machine's daemon, highlighted when its language is known: this device's own, never in a session's structure. Not the role **Viewer**, which is a member who watches: in code and UI the tab is the "viewer tab" or "file viewer". |
+| **Viewer** | A tab that shows one file of a machine, read by that machine's daemon, highlighted when its language is known, and editable inline (with multi-cursor, undo/redo, and atomic `Stamp`-checked saves) for valid UTF-8/UTF-16 files up to 8 MiB; binary, truncated, or invalid UTF-8 files stay read-only. This device's own, never in a session's structure. Not the role **Viewer**, which is a member who watches: in code and UI the tab is the "viewer tab" or "file viewer". |
 | **Find** | ⌘F (Ctrl+Shift+F on Linux and Windows) on a terminal pane or a file viewer: search the text shown there (a terminal's screen and its history), every match lit, stepping from one to the next. `find` in code and command ids (`terminal.find`, `viewer.find`); never "search", which is Jump anywhere's. |
 | **Jump anywhere** | ⌘K (Ctrl+Shift+K on Linux and Windows): search what the sidebar shows (sessions and their terminals, and pins), the open tabs and every command, by name, and jump to or run what you pick. It searches nothing else. `jump` in code and command ids; never "command palette". |
 | **Text key** | An app key that sends text of the person's own to the focused pane's program, as typed: `"cmd-shift-g" = { send = "git status\r" }` in `keys.toml`. It goes as typed keys do: while driving, or as the first key when nobody drives (D26). `input.send` in code; never "macro" or "snippet". |
@@ -224,7 +224,7 @@ doc.
 
 **Files and git**
 - A file viewer in the sidebar for every machine; pins, groups and their quick actions.
-- Open a file read-only in a viewer tab with syntax highlighting.
+- Open a file in a viewer tab with syntax highlighting and quick inline multi-cursor editing.
 - The branch in the pane bar; switch or create branches.
 - A diff view of uncommitted changes, done well (details at the gate).
 

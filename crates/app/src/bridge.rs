@@ -318,6 +318,26 @@ async fn read(
     .map_err(|e| format!("making the file ready: {e}"))
 }
 
+/// Write `bytes` to `path` with `client`, returning the new stamp or a typed
+/// error indicating whether the daemon refused due to a stamp mismatch.
+async fn write_file(
+    client: &Client,
+    path: String,
+    bytes: Vec<u8>,
+    unchanged: Option<yori_client::files::Stamp>,
+) -> Result<crate::model::workspace::WrittenFile, crate::model::workspace::WriteError> {
+    match client.write_file(&path, bytes, unchanged).await {
+        Ok(written) => {
+            Ok(crate::model::workspace::WrittenFile { file: written.path, stamp: written.stamp, size: written.size })
+        }
+        Err(yori_client::Error::Refused(why)) => {
+            let changed_on_disk = why.contains("changed since it was read");
+            Err(crate::model::workspace::WriteError { message: why, changed_on_disk })
+        }
+        Err(err) => Err(crate::model::workspace::WriteError { message: err.to_string(), changed_on_disk: false }),
+    }
+}
+
 /// Hand `what` to `pane`'s task, waiting for room (which its task makes at once).
 async fn call(panes: &HashMap<PaneId, mpsc::Sender<PaneCall>>, pane: PaneId, what: PaneCall) {
     if let Some(tx) = panes.get(&pane) {

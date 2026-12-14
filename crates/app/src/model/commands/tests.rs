@@ -128,6 +128,8 @@ const BEFORE_GIT_MENU: &[(&str, &str)] = &[
     ("viewer.find", "Find in file"),
     ("viewer.find-next", "Find next"),
     ("viewer.reload", "Reload file"),
+    ("viewer.save", "Save file"),
+    ("viewer.overwrite", "Overwrite file on disk"),
     ("terminal.find", "Find in terminal"),
     ("terminal.find-next", "Find next in terminal"),
     ("terminal.find-previous", "Find previous in terminal"),

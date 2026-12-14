@@ -261,6 +261,8 @@ impl Carrier {
             | Effect::Worktrees(_)) => self.dialog_effect(e, here),
             e @ (Effect::ListFolder { .. }
             | Effect::ReadFile { .. }
+            | Effect::WriteFile { .. }
+            | Effect::HighlightFile { .. }
             | Effect::EditPins { .. }
             | Effect::GitCheck { .. }
             | Effect::Open { .. }

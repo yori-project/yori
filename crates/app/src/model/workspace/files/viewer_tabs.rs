@@ -1,14 +1,17 @@
 //! Viewer tabs: a file of a machine opened in a tab of its own, read
 //! off the window's thread, laid out and read again when it changes.
 
+use super::super::super::highlight::Span;
 use super::super::super::layout::{PaneId, Rect};
 use super::super::super::machines::MachineId;
 use super::super::super::viewer::{MAX_VIEWERS, Shown, Viewer};
 use super::super::Workspace;
 use super::super::effect::Effect;
+use super::super::prompt::{Asked, Prompt, ViewerAsked};
 use super::super::tabs::MAX_TABS;
-use super::Read;
+use super::{Read, WriteError, WrittenFile};
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 /// Give `viewer` a read's answer: its text, that it is unchanged, or why
 /// it couldn't be read.
@@ -43,7 +46,9 @@ impl Workspace {
             self.viewers.iter().find(|(_, v)| self.same_file(&v.machine, &v.path, (machine, path))).map(|(p, _)| *p);
         if let Some(pane) = existing {
             self.show_viewer(pane);
-            self.read_viewer(pane);
+            if self.viewers.get(&pane).is_some_and(Viewer::rereads) {
+                self.read_viewer(pane);
+            }
             return Ok(());
         }
         let open = self.layout.tabs().len() + self.strip.unshown;
@@ -51,7 +56,8 @@ impl Workspace {
             return Err(format!("at most {MAX_TABS} tabs are open on this device: close some first"));
         }
         if self.viewers.len() >= MAX_VIEWERS
-            && let Some(oldest) = self.viewers.iter().min_by_key(|(_, v)| v.shown_at).map(|(p, _)| *p)
+            && let Some(oldest) =
+                self.viewers.iter().filter(|(_, v)| !v.is_dirty()).min_by_key(|(_, v)| v.shown_at).map(|(p, _)| *p)
         {
             self.close_viewer(oldest);
         }
@@ -94,6 +100,15 @@ impl Workspace {
 
     /// Read viewer `pane`'s file (again), unless a read is in flight.
     pub(in super::super) fn read_viewer(&mut self, pane: PaneId) {
+        self.read_viewer_inner(pane, false);
+    }
+
+    /// Force a fresh read of viewer `pane`'s file, discarding any local edits.
+    pub(in super::super) fn force_reload_viewer(&mut self, pane: PaneId) {
+        self.read_viewer_inner(pane, true);
+    }
+
+    fn read_viewer_inner(&mut self, pane: PaneId, force: bool) {
         if self.viewers.get(&pane).is_some_and(|v| self.removed(&v.machine).is_some()) {
             return;
         }
@@ -102,8 +117,109 @@ impl Workspace {
             return;
         }
         v.reading = true;
-        let (machine, path, known) = (v.machine.clone(), v.path.clone(), v.stamp);
+        let known = if force { None } else { v.stamp };
+        let (machine, path) = (v.machine.clone(), v.path.clone());
         self.effects.push(Effect::ReadFile { machine, pane, path, known });
+    }
+
+    /// Ask before closing a dirty viewer tab.
+    pub(in super::super) fn ask_to_close_viewer(&mut self, pane: PaneId) {
+        let Some(v) = self.viewers.get(&pane) else { return };
+        let name = v.name();
+        self.win_mut().prompt = Some(Prompt {
+            text: format!("Close {name} and discard unsaved changes?"),
+            confirm: "Discard".into(),
+            dimmed: None,
+            action: Asked::Viewer(ViewerAsked::Close(pane)),
+            pane: Some(pane),
+        });
+    }
+
+    /// Ask before reloading a dirty viewer tab from disk.
+    pub(in super::super) fn ask_to_reload_viewer(&mut self, pane: PaneId) {
+        let Some(v) = self.viewers.get(&pane) else { return };
+        let name = v.name();
+        self.win_mut().prompt = Some(Prompt {
+            text: format!("Reload {name} from disk and discard unsaved changes?"),
+            confirm: "Reload".into(),
+            dimmed: None,
+            action: Asked::Viewer(ViewerAsked::Reload(pane)),
+            pane: Some(pane),
+        });
+    }
+
+    /// Save viewer `pane`'s buffer to its machine's daemon (`force` skips the
+    /// stamp check to overwrite a file changed on disk).
+    pub fn save_viewer(&mut self, pane: PaneId, force: bool) -> Result<(), String> {
+        let Some(v) = self.viewers.get(&pane) else { return Err("no file is shown".into()) };
+        let machine = v.machine.clone();
+        if let Some(why) = self.removed(&machine) {
+            return Err(why);
+        }
+        let Some(v) = self.viewers.get_mut(&pane) else { return Err("no file is shown".into()) };
+        if v.saving {
+            return Ok(());
+        }
+        let Some(ed) = &v.editor else {
+            return Err("this file is read-only".into());
+        };
+        let bytes = ed.to_bytes();
+        if bytes.len() as u64 > yori_client::files::MAX_WRITE {
+            return Err(format!("file is too big to save (over {} MiB)", yori_client::files::MAX_WRITE >> 20));
+        }
+        let generation = ed.generation();
+        let path = v.file.as_ref().and_then(|p| p.to_str()).unwrap_or(&v.path).to_string();
+        let unchanged = if force { None } else { v.stamp };
+        v.saving = true;
+        v.save_gen = Some(generation);
+        self.effects.push(Effect::WriteFile { machine, pane, path, bytes, unchanged, generation });
+        Ok(())
+    }
+
+    /// A save of viewer `pane` finished, or failed.
+    pub fn on_written(&mut self, pane: PaneId, generation: u64, result: Result<WrittenFile, WriteError>) {
+        let Some(v) = self.viewers.get_mut(&pane) else { return };
+        match result {
+            Ok(written) => v.take_saved(written.file, written.stamp, written.size, generation),
+            Err(err) => {
+                let name = v.name();
+                v.take_save_failure(err.message.clone(), err.changed_on_disk);
+                if err.changed_on_disk {
+                    self.win_mut().prompt = Some(Prompt {
+                        text: format!(
+                            "{name} changed on disk since you opened it. Overwrite with your changes, or cancel and reload?"
+                        ),
+                        confirm: "Overwrite".into(),
+                        dimmed: None,
+                        action: Asked::Viewer(ViewerAsked::Overwrite(pane)),
+                        pane: Some(pane),
+                    });
+                } else {
+                    self.say(format!("couldn't save {name}: {}", err.message));
+                }
+            }
+        }
+    }
+
+    /// Queue a background highlight pass for `pane` if its spans are stale.
+    pub fn maybe_highlight_viewer(&mut self, pane: PaneId) {
+        let Some(v) = self.viewers.get_mut(&pane) else { return };
+        if !v.highlight_stale {
+            return;
+        }
+        let Some(ed) = &v.editor else { return };
+        let generation = ed.generation();
+        let path = v.file.clone().unwrap_or_else(|| PathBuf::from(&v.path));
+        let Some(lines) = v.doc().map(|d| d.lines.clone()) else { return };
+        v.highlight_stale = false;
+        self.effects.push(Effect::HighlightFile { pane, path, lines, generation });
+    }
+
+    /// A background highlight pass for `pane` finished.
+    pub fn on_highlighted(&mut self, pane: PaneId, generation: u64, spans: Vec<Vec<Span>>, language: &'static str) {
+        if let Some(v) = self.viewers.get_mut(&pane) {
+            v.take_highlight(generation, spans, language);
+        }
     }
 
     /// A read of viewer `pane`'s file came, or why not.
@@ -144,7 +260,11 @@ impl Workspace {
         for (pane, v) in self.viewers.iter_mut() {
             if let Some(r) = rects.get(pane) {
                 let inner = g.terminal_rect(*r);
+                let lines = v.doc().map_or(1, |d| d.lines.len());
+                let digits = lines.max(1).to_string().len().max(3) as f32;
+                let gutter = digits * g.cell_w + 12.0;
                 v.rows = ((inner.h / g.cell_h.max(1.0)).floor() as usize).max(1);
+                v.cols = (((inner.w - gutter) / g.cell_w.max(1.0)).floor() as usize).max(4);
                 v.scroll(0);
             }
         }

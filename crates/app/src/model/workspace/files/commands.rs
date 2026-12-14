@@ -165,25 +165,38 @@ impl Workspace {
     pub(in super::super) fn viewer_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
         let (pane, machine) = self.shown_viewer().map(|(p, v)| (p, v.machine.clone())).ok_or("no file is shown")?;
         match command {
-            Command::ViewerFind => {
-                let query = args.join(" ");
-                if let Some(v) = self.viewers.get_mut(&pane) {
-                    v.search(&query);
-                }
-            }
-            Command::ViewerFindNext => {
-                if let Some(v) = self.viewers.get_mut(&pane) {
-                    v.next_match(if args.first().map(String::as_str) == Some("previous") { -1 } else { 1 });
-                }
-            }
-            Command::ViewerReload => {
-                // Its machine was forgotten: nothing is read there.
-                if let Some(why) = self.removed(&machine) {
-                    return Err(why);
-                }
-                self.read_viewer(pane);
-            }
+            Command::ViewerFind => self.viewer_find_command(pane, args),
+            Command::ViewerFindNext => self.viewer_find_next_command(pane, args),
+            Command::ViewerReload => self.viewer_reload_command(pane, &machine)?,
+            Command::ViewerSave => self.save_viewer(pane, false)?,
+            Command::ViewerOverwrite => self.save_viewer(pane, true)?,
             other => unreachable!("`{}` is another group's", other.id()),
+        }
+        Ok(())
+    }
+
+    fn viewer_find_command(&mut self, pane: crate::model::layout::PaneId, args: &[String]) {
+        if let Some(v) = self.viewers.get_mut(&pane) {
+            v.search(&args.join(" "));
+        }
+    }
+
+    fn viewer_find_next_command(&mut self, pane: crate::model::layout::PaneId, args: &[String]) {
+        let step = if args.first().map(String::as_str) == Some("previous") { -1 } else { 1 };
+        if let Some(v) = self.viewers.get_mut(&pane) {
+            v.next_match(step);
+        }
+    }
+
+    fn viewer_reload_command(&mut self, pane: crate::model::layout::PaneId, machine: &MachineId) -> Result<(), String> {
+        if let Some(why) = self.removed(machine) {
+            return Err(why);
+        }
+        let state = self.viewers.get(&pane).map(|v| (v.is_dirty(), v.conflict.is_some()));
+        match state {
+            Some((true, false)) => self.ask_to_reload_viewer(pane),
+            Some((_, true)) => self.force_reload_viewer(pane),
+            _ => self.read_viewer(pane),
         }
         Ok(())
     }

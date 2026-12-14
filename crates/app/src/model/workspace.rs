@@ -86,7 +86,7 @@ pub use effect::Effect;
 pub use end_question::onlooker::{Onlooker, Who, onlooker_of};
 pub use end_question::{Scope, Watched};
 pub use ending::EndOutcome;
-pub use files::{Read, tree_path};
+pub use files::{Read, WriteError, WrittenFile, tree_path};
 pub use geometry::Geometry;
 pub use history::history_colour;
 pub use machine_settings::{

@@ -273,6 +273,33 @@ pub enum Effect {
         /// made ready again.
         known: Option<yori_client::files::Stamp>,
     },
+    /// Write a viewer's edited bytes atomically to its machine's daemon:
+    /// its answer comes to [`Workspace::on_written`].
+    WriteFile {
+        /// The machine.
+        machine: MachineId,
+        /// The viewer's pane.
+        pane: PaneId,
+        /// The file: from its machine's home, or absolute.
+        path: String,
+        /// Exact bytes to write.
+        bytes: Vec<u8>,
+        /// Reject if the file changed since this stamp (`None` to overwrite).
+        unchanged: Option<yori_client::files::Stamp>,
+        /// Editor generation snapshot being saved.
+        generation: u64,
+    },
+    /// Re-highlight a large (>64 KiB) edited file off the UI thread.
+    HighlightFile {
+        /// The viewer's pane.
+        pane: PaneId,
+        /// Path used to resolve the language grammar.
+        path: PathBuf,
+        /// Display lines to highlight.
+        lines: Vec<String>,
+        /// Editor generation snapshot being highlighted.
+        generation: u64,
+    },
     /// One edit to a machine's pins, already drawn: its answer comes
     /// to [`Workspace::on_pins_edited`], after the pins that show it.
     EditPins {

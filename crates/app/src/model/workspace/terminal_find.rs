@@ -36,8 +36,17 @@ impl Workspace {
     }
 
     /// The command a key bound to `bound` runs here: a find key finds in
-    /// what has the focus, else nothing (`find_keys`); any other is itself.
+    /// what has the focus, else nothing (`find_keys`); in a file editor,
+    /// `Share` (⌘S) saves and `SplitRight`/`SplitDown` (⌘D) pass through
+    /// to multi-cursor selection.
     pub fn command_here(&self, bound: Command) -> Option<Command> {
+        if self.shown_viewer().is_some() {
+            match bound {
+                Command::Share => return Some(Command::ViewerSave),
+                Command::SplitRight | Command::SplitDown => return None,
+                _ => {}
+            }
+        }
         let place = if self.finds_here() {
             Some(FindPlace::Viewer)
         } else {

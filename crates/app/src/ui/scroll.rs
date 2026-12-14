@@ -151,4 +151,20 @@ impl App {
         self.workspace.scroll(pane, rows);
         self.redraw();
     }
+
+    /// Scroll a viewer pane horizontally if the pointer is over one.
+    pub(super) fn scroll_viewer_horizontal(&mut self, x: f32, y: f32, cols: isize) -> bool {
+        if self.overlay_open() {
+            return false;
+        }
+        let pane = self.ui().scene.hits.iter().rev().find_map(|h| match h.target {
+            Target::Pane(p) if h.rect.contains(x, y) => Some(p),
+            _ => None,
+        });
+        let Some(pane) = pane else { return false };
+        let Some(v) = self.workspace.viewers.get_mut(&pane) else { return false };
+        v.scroll_horizontal(cols);
+        self.redraw();
+        true
+    }
 }

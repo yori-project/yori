@@ -611,7 +611,8 @@ fn viewer() {
     open(&app, "main.rs");
     let s = app.until("main.rs shown, highlighted", |s| viewing(s, "main.rs") && s["viewer"]["highlighted"] == true);
     let viewer = &s["viewer"];
-    assert_eq!(viewer["read_only"], true);
+    assert_eq!(viewer["read_only"], false);
+    assert_eq!(viewer["dirty"], false);
     assert_eq!(viewer["language"], "rust", "{viewer}");
     assert_eq!(strs(&viewer["rows"])[..3], ["fn main() {", "    println!(\"hi\");", "}"]);
     assert_eq!(viewer["encoding"], "utf-8");
@@ -639,6 +640,29 @@ fn viewer() {
     app.until("the terminal shown", |s| s["viewer"].is_null());
     app.run("tab.select-2");
     app.until("main.rs read again when shown", |s| strs(&s["viewer"]["rows"]).contains(&"// again"));
+
+    // Inline multi-cursor edit and atomic save through the daemon.
+    std::fs::write(v.join("edit.rs"), "let foo = 1;\nlet foo = 2;\n").unwrap();
+    open(&app, "edit.rs");
+    app.until("edit.rs shown and editable", |s| {
+        viewing(s, "edit.rs") && s["viewer"]["read_only"] == false && s["viewer"]["dirty"] == false
+    });
+    app.input(json!([
+        {"type": "key", "key": "right"},
+        {"type": "key", "key": "right"},
+        {"type": "key", "key": "right"},
+        {"type": "key", "key": "right"},
+        {"type": "key", "key": "ctrl-d"},
+        {"type": "key", "key": "ctrl-d"},
+    ]));
+    app.until("two cursors selected", |s| s["viewer"]["cursors"] == 2);
+    app.input(json!([{"type": "text", "text": "bar"}]));
+    app.until("both occurrences edited", |s| {
+        s["viewer"]["dirty"] == true && strs(&s["viewer"]["rows"]) == ["let bar = 1;", "let bar = 2;"]
+    });
+    app.run("viewer.save");
+    app.until("saved and clean", |s| s["viewer"]["dirty"] == false && s["viewer"]["saving"] == false);
+    assert_eq!(std::fs::read_to_string(v.join("edit.rs")).unwrap(), "let bar = 1;\nlet bar = 2;\n");
 
     // A Dockerfile, highlighted as one, and one named
     // for its stage.

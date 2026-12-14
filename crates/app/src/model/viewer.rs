@@ -16,8 +16,22 @@ use yori_client::files::Stamp;
 use yori_client::find::{Finder, Match, Query};
 
 mod doc;
+mod editor;
+mod edits;
+mod history;
+mod motions;
+mod selection;
+mod sync;
+mod text_ops;
 
 pub use doc::{Doc, Encoding, decode, prepare, roles_of, shown_lines, size_words};
+pub use editor::Editor;
+pub use selection::{CursorRange, MultiSelection};
+pub use text_ops::LineEnding;
+
+/// Files up to this size re-highlight synchronously on edit (sub-millisecond).
+/// Larger files up to [`HIGHLIGHT_MAX`] re-highlight off the UI thread.
+pub const INLINE_HIGHLIGHT_MAX: u64 = 64 << 10;
 
 /// The most viewer tabs open: the least recently shown closes.
 pub const MAX_VIEWERS: usize = 32;
@@ -84,14 +98,30 @@ pub struct Viewer {
     pub reads: u64,
     /// The first line in view.
     pub top: usize,
+    /// Horizontal scroll offset in visual columns.
+    pub left: usize,
     /// Lines in view, as last drawn.
     pub rows: usize,
+    /// Text columns in view, as last drawn.
+    pub cols: usize,
     /// When it was last shown (for the least recently shown).
     pub shown_at: u64,
     /// What `viewer.find` looks for, and the match it went to.
     pub find: Option<Find>,
-    /// What is selected, to copy.
+    /// What is selected, to copy (used in read-only mode).
     pub selection: Option<Selection>,
+    /// Forced read-only (e.g., worktrees file preview).
+    pub read_only: bool,
+    /// Lossless multi-cursor editor state when the file is editable.
+    pub editor: Option<Editor>,
+    /// A save to the daemon is in flight.
+    pub saving: bool,
+    /// Buffer generation snapshot of the save in flight.
+    pub save_gen: Option<u64>,
+    /// File changed on disk since it was read: message for Reload / Overwrite UX.
+    pub conflict: Option<String>,
+    /// Whether syntax spans are stale and need a background re-highlight.
+    pub highlight_stale: bool,
 }
 
 /// A search in a viewer (`viewer.find`).
@@ -125,11 +155,41 @@ impl Viewer {
             reading: false,
             reads: 0,
             top: 0,
+            left: 0,
             rows: 0,
+            cols: 80,
             shown_at: 0,
             find: None,
             selection: None,
+            read_only: false,
+            editor: None,
+            saving: false,
+            save_gen: None,
+            conflict: None,
+            highlight_stale: false,
         }
+    }
+
+    /// A viewer tab that stays strictly read-only (e.g. worktrees preview).
+    pub fn new_read_only(machine: MachineId, path: String, place: Option<Place>) -> Viewer {
+        let mut v = Self::new(machine, path, place);
+        v.read_only = true;
+        v
+    }
+
+    /// Whether this tab can currently be edited.
+    pub fn is_editable(&self) -> bool {
+        self.editor.is_some()
+    }
+
+    /// Whether the editor holds unsaved changes.
+    pub fn is_dirty(&self) -> bool {
+        self.editor.as_ref().is_some_and(Editor::is_dirty)
+    }
+
+    /// Active IME preedit text in the editor, if any.
+    pub fn marked(&self) -> Option<&str> {
+        self.editor.as_ref().and_then(|e| e.marked.as_deref())
     }
 
     /// The file's name, for its tab.
@@ -147,8 +207,11 @@ impl Viewer {
     }
 
     /// Whether it may be read again by itself (shown again, the window's
-    /// focus): only a file of at most [`HIGHLIGHT_MAX`].
+    /// focus): only a clean file of at most [`HIGHLIGHT_MAX`].
     pub fn rereads(&self) -> bool {
+        if self.is_dirty() || self.saving {
+            return false;
+        }
         match &self.shown {
             Shown::Doc(d) => d.size <= HIGHLIGHT_MAX,
             Shown::Reading => false,
@@ -161,13 +224,24 @@ impl Viewer {
     pub fn take_read(&mut self, file: PathBuf, stamp: Stamp, doc: Doc) -> bool {
         self.reading = false;
         self.file = Some(file);
-        if self.stamp == Some(stamp) && matches!(self.shown, Shown::Doc(_)) {
+        if self.stamp == Some(stamp) && matches!(self.shown, Shown::Doc(_)) && !self.is_dirty() {
             return false;
         }
         self.stamp = Some(stamp);
+        self.conflict = None;
+        self.highlight_stale = false;
+        self.editor = if !self.read_only
+            && doc.is_editable()
+            && let Some(raw) = &doc.raw
+        {
+            Some(Editor::new(raw, doc.encoding, doc.bom))
+        } else {
+            None
+        };
         let lines = doc.lines.len();
         self.shown = Shown::Doc(Box::new(doc));
         self.top = self.top.min(lines.saturating_sub(1));
+        self.left = 0;
         self.selection = None;
         if let Some(find) = self.find.take() {
             self.search(&find.query);
@@ -184,11 +258,16 @@ impl Viewer {
         }
     }
 
-    /// Scroll by `lines` (negative: up), within the file.
+    /// Scroll vertically by `lines` (negative: up), within the file.
     pub fn scroll(&mut self, lines: isize) {
         let total = self.doc().map_or(0, |d| d.lines.len());
         let last = total.saturating_sub(self.rows.max(1));
         self.top = self.top.saturating_add_signed(lines).min(last);
+    }
+
+    /// Scroll horizontally by `cols` visual columns (negative: left).
+    pub fn scroll_horizontal(&mut self, cols: isize) {
+        self.left = self.left.saturating_add_signed(cols);
     }
 
     /// The lines in view, as drawn (`state`'s `viewer.rows`).
@@ -251,6 +330,11 @@ impl Viewer {
 
     /// The selected text, as plain text (lines joined by `\n`).
     pub fn selection_text(&self) -> Option<String> {
+        if let Some(ed) = &self.editor
+            && let Some(text) = ed.selection_text()
+        {
+            return Some(text);
+        }
         let d = self.doc()?;
         let ((l0, c0), (l1, c1)) = self.selection?.ordered();
         if (l0, c0) == (l1, c1) {
@@ -272,6 +356,10 @@ impl Viewer {
 
     /// Select the whole file.
     pub fn select_all(&mut self) {
+        if let Some(ed) = &mut self.editor {
+            ed.select_all();
+            return;
+        }
         if let Some(d) = self.doc() {
             let last = d.lines.len().saturating_sub(1);
             let end = d.lines.get(last).map_or(0, |l| l.chars().count());
@@ -280,5 +368,7 @@ impl Viewer {
     }
 }
 
+#[cfg(test)]
+mod editor_tests;
 #[cfg(test)]
 mod tests;

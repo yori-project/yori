@@ -5,7 +5,7 @@
 
 use super::Carrier;
 use crate::bridge::notice::Notice;
-use crate::bridge::{GIT_WAIT, open_apart, read, run_git};
+use crate::bridge::{GIT_WAIT, open_apart, read, run_git, write_file};
 use crate::model::changes::GitJob;
 use crate::model::files::{Asker, Refusal};
 use crate::model::layout::PaneId;
@@ -14,12 +14,24 @@ use crate::model::workspace::Effect;
 use std::path::PathBuf;
 use yori_client::{Arrange, Exec, PinEdit, SessionId};
 
+/// Parameters for saving an edited viewer file to its machine's daemon.
+struct WriteRequest {
+    machine: MachineId,
+    pane: PaneId,
+    path: String,
+    bytes: Vec<u8>,
+    unchanged: Option<yori_client::files::Stamp>,
+    generation: u64,
+}
+
 impl Carrier {
     /// A read or an edit asked of a machine, or an editor opened.
     pub(super) fn asking_effect(&mut self, effect: Effect) {
         match effect {
+            e @ (Effect::ReadFile { .. } | Effect::WriteFile { .. } | Effect::HighlightFile { .. }) => {
+                self.viewer_file_effect(e)
+            }
             Effect::ListFolder { machine, path, asker } => self.list_folder(machine, path, asker),
-            Effect::ReadFile { machine, pane, path, known } => self.read_file(machine, pane, path, known),
             Effect::EditPins { machine, op, edit } => self.edit_pins(machine, op, edit),
             Effect::GitCheck { machine } => self.git_check(machine),
             Effect::Open { argv } => self.open(argv),
@@ -28,6 +40,19 @@ impl Carrier {
             Effect::Git { pane, machine, job } => self.git(pane, machine, job),
             Effect::Arrange { machine, op, session, edit } => self.arrange(machine, op, session, edit),
             _ => unreachable!("only the effects `carry_out_connected` routes to `asking_effect` reach it"),
+        }
+    }
+
+    fn viewer_file_effect(&mut self, effect: Effect) {
+        match effect {
+            Effect::ReadFile { machine, pane, path, known } => self.read_file(machine, pane, path, known),
+            Effect::WriteFile { machine, pane, path, bytes, unchanged, generation } => {
+                self.write_file(WriteRequest { machine, pane, path, bytes, unchanged, generation })
+            }
+            Effect::HighlightFile { pane, path, lines, generation } => {
+                self.highlight_file(pane, path, lines, generation)
+            }
+            _ => unreachable!("only viewer file effects reach `viewer_file_effect`"),
         }
     }
 
@@ -53,6 +78,38 @@ impl Carrier {
                 None => Err("that machine isn't connected".to_string()),
             };
             notify.send(Notice::Read { pane, result }).await;
+        }));
+    }
+
+    /// Save an edited file to its machine's daemon atomically.
+    fn write_file(&mut self, req: WriteRequest) {
+        let (c, notify) = (self.clients.of(&req.machine), self.notify.clone());
+        let WriteRequest { pane, path, bytes, unchanged, generation, .. } = req;
+        self.tasks.push(tokio::spawn(async move {
+            let result = match c {
+                Some(c) => write_file(&c, path, bytes, unchanged).await,
+                None => Err(crate::model::workspace::WriteError {
+                    message: "that machine isn't connected".into(),
+                    changed_on_disk: false,
+                }),
+            };
+            notify.send(Notice::Written { pane, generation, result }).await;
+        }));
+    }
+
+    /// Re-highlight a large edited file on a blocking thread.
+    pub(super) fn highlight_file(&mut self, pane: PaneId, path: PathBuf, lines: Vec<String>, generation: u64) {
+        let notify = self.notify.clone();
+        self.tasks.push(tokio::spawn(async move {
+            let done = tokio::task::spawn_blocking(move || {
+                let lang = crate::model::highlight::language_of(&path)?;
+                let spans = crate::model::highlight::highlight(lang, &lines)?;
+                Some((spans, lang.name()))
+            })
+            .await;
+            if let Ok(Some((spans, language))) = done {
+                notify.send(Notice::Highlighted { pane, generation, spans, language }).await;
+            }
         }));
     }
 

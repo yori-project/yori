@@ -30,6 +30,17 @@ impl App {
         if self.ui().link.is_some() {
             return CursorIcon::Pointer;
         }
+        if self.ui().hover.is_none()
+            && !self.overlay_open()
+            && let (x, y) = self.ui().pointer
+            && let Some(pane) = self.ui().scene.hits.iter().rev().find_map(|h| match h.target {
+                Target::Pane(p) if h.rect.contains(x, y) => Some(p),
+                _ => None,
+            })
+            && self.workspace.viewers.get(&pane).is_some_and(|v| v.is_editable())
+        {
+            return CursorIcon::Text;
+        }
         hover_cursor(self.ui().hover.as_ref())
     }
 

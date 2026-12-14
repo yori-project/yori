@@ -25,6 +25,15 @@ impl App {
         if self.workspace.git_field_open() {
             return self.paste_into_field();
         }
+        if let Some((pane, v)) = self.workspace.shown_viewer() {
+            if !v.is_editable() {
+                return Err("this file is read-only".into());
+            }
+            if self.paste_reading {
+                return Err("a paste is still being read".into());
+            }
+            return self.read_clipboard(PasteTo::Viewer(pane));
+        }
         let Some(pane) = self.workspace.layout.focused() else { return Err("there's no pane to paste into".into()) };
         if !self.workspace.takes_typing(pane) {
             // As a key while watching: it goes nowhere, said.
@@ -83,30 +92,12 @@ impl App {
                 self.redraw();
                 return;
             }
+            PasteTo::Viewer(pane) => {
+                self.paste_into_viewer(pane, &text);
+                return;
+            }
             PasteTo::Field => {
-                let line = text.lines().next().unwrap_or_default().to_string();
-                let recent = self.workspace.recent.clone();
-                if let Some(jump) = self.workspace.win_mut().jump.as_mut() {
-                    jump.type_text(&line, &recent);
-                } else if self.workspace.win().ssh_card.is_some() {
-                    self.workspace.ssh_card_type(line.trim());
-                } else if let Some(field) = self.ui_mut().field.as_mut() {
-                    let room = 128usize.saturating_sub(field.text.chars().count());
-                    field.text.extend(line.chars().filter(|c| !c.is_control()).take(room));
-                } else if let Some(pane) = self.workspace.finding_in() {
-                    self.type_in_find(pane, &line);
-                } else if let Some(field) = self.font_field.as_mut() {
-                    let room = 128usize.saturating_sub(field.chars().count());
-                    field.extend(line.chars().filter(|c| !c.is_control()).take(room));
-                } else if self.workspace.machine_settings.typing.is_some() {
-                    self.workspace.type_card_text(&line);
-                } else if self.workspace.git_field_open() {
-                    self.workspace.paste_into_git_field(&line);
-                } else if self.connect_field_open() {
-                    // A key pasted with its newline is one line, whole.
-                    self.workspace.connect.type_text(text.trim());
-                }
-                self.redraw();
+                self.paste_into_open_field(&text);
                 return;
             }
         };
@@ -114,6 +105,40 @@ impl App {
         // In pieces: no one input bigger than the daemon passes on whole.
         if self.workspace.paste_to(pane, bytes) {
             self.sent_input(pane, Instant::now());
+        }
+        self.redraw();
+    }
+
+    fn paste_into_viewer(&mut self, pane: crate::model::layout::PaneId, text: &str) {
+        if let Some(v) = self.workspace.viewers.get_mut(&pane) {
+            v.edit(|e| e.paste(text));
+        }
+        self.workspace.maybe_highlight_viewer(pane);
+        self.redraw();
+    }
+
+    fn paste_into_open_field(&mut self, text: &str) {
+        let line = text.lines().next().unwrap_or_default().to_string();
+        let recent = self.workspace.recent.clone();
+        if let Some(jump) = self.workspace.win_mut().jump.as_mut() {
+            jump.type_text(&line, &recent);
+        } else if self.workspace.win().ssh_card.is_some() {
+            self.workspace.ssh_card_type(line.trim());
+        } else if let Some(field) = self.ui_mut().field.as_mut() {
+            let room = 128usize.saturating_sub(field.text.chars().count());
+            field.text.extend(line.chars().filter(|c| !c.is_control()).take(room));
+        } else if let Some(pane) = self.workspace.finding_in() {
+            self.type_in_find(pane, &line);
+        } else if let Some(field) = self.font_field.as_mut() {
+            let room = 128usize.saturating_sub(field.chars().count());
+            field.extend(line.chars().filter(|c| !c.is_control()).take(room));
+        } else if self.workspace.machine_settings.typing.is_some() {
+            self.workspace.type_card_text(&line);
+        } else if self.workspace.git_field_open() {
+            self.workspace.paste_into_git_field(&line);
+        } else if self.connect_field_open() {
+            // A key pasted with its newline is one line, whole.
+            self.workspace.connect.type_text(text.trim());
         }
         self.redraw();
     }

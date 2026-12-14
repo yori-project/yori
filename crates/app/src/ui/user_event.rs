@@ -40,4 +40,6 @@ pub enum PasteTo {
     Field,
     /// The chat panel's composer, every line of it.
     Chat,
+    /// An editable file viewer tab, multi-cursor aware.
+    Viewer(PaneId),
 }

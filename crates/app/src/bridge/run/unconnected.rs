@@ -34,6 +34,10 @@ impl Carrier {
             self.chatting.not_connected(effect, &self.notify, &mut self.tasks);
             return;
         }
+        if let Effect::HighlightFile { pane, path, lines, generation } = effect {
+            self.highlight_file(pane, path, lines, generation);
+            return;
+        }
         self.refuse_unconnected(effect);
     }
 
@@ -73,6 +77,11 @@ fn refusal(effect: Effect, why: String) -> Option<Notice> {
             Some(Notice::Listed { machine, path, asker, result: Err(Refusal::Other(why)) })
         }
         Effect::ReadFile { pane, .. } => Some(Notice::Read { pane, result: Err(why) }),
+        Effect::WriteFile { pane, generation, .. } => Some(Notice::Written {
+            pane,
+            generation,
+            result: Err(crate::model::workspace::WriteError { message: why, changed_on_disk: false }),
+        }),
         other => machine_refusal(other, why),
     }
 }

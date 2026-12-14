@@ -62,6 +62,10 @@ impl Workspace {
         if self.ask_to_close_tab(tab, &panes) {
             return Ok(());
         }
+        if let Some(dirty_pane) = panes.iter().copied().find(|p| self.viewers.get(p).is_some_and(|v| v.is_dirty())) {
+            self.ask_to_close_viewer(dirty_pane);
+            return Ok(());
+        }
         // Nobody else seen on any: each ends naming nobody, its refusals
         // asked about together.
         let batch = TabClose { id: self.strip.endings.number(), panes: panes.clone() };
@@ -90,7 +94,7 @@ impl Workspace {
         if self.win().prompt.as_ref().is_some_and(|p| p.pane == Some(pane)) {
             self.win_mut().prompt = None;
         }
-        if self.close_own_view(pane) {
+        if self.close_own_view(pane, matches!(how, CloseAs::Asking)) {
             return Ok(());
         }
         let Some((place, sp)) = self.strip.pane_keys.get(&pane).cloned() else {
@@ -168,7 +172,7 @@ impl Workspace {
 
     /// A pane of this window's own (settings, the Agents view, a file
     /// viewer, a view tab) closes here alone: whether `pane` was one.
-    fn close_own_view(&mut self, pane: PaneId) -> bool {
+    fn close_own_view(&mut self, pane: PaneId, ask: bool) -> bool {
         if self.settings_tab == Some(pane) {
             self.settings_tab = None;
             self.strip.settings = None;
@@ -181,8 +185,12 @@ impl Workspace {
             self.close_agents_view();
             return true;
         }
-        if self.viewers.contains_key(&pane) {
-            self.close_viewer(pane);
+        if let Some(v) = self.viewers.get(&pane) {
+            if ask && v.is_dirty() {
+                self.ask_to_close_viewer(pane);
+            } else {
+                self.close_viewer(pane);
+            }
             return true;
         }
         self.close_view(pane)

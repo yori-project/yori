@@ -46,12 +46,7 @@ impl App {
             Some(Drag::Pin(..) | Drag::PinGroup(..)) => self.pin_dragged(x, y),
             Some(Drag::ViewerSelect(pane, from)) => {
                 let (pane, from) = (*pane, *from);
-                if let Some(to) = self.viewer_position(pane, x, y)
-                    && let Some(v) = self.workspace.viewers.get_mut(&pane)
-                {
-                    v.selection = Some(crate::model::viewer::Selection { from, to });
-                    self.redraw();
-                }
+                self.drag_viewer_select(pane, from, (x, y));
             }
             Some(Drag::Tab { tab, from, grab, moved }) => {
                 let (tab, from, grab) = (*tab, *from, *grab);
@@ -154,5 +149,16 @@ impl App {
             self.redraw();
         }
         self.mark_link();
+    }
+
+    fn drag_viewer_select(&mut self, pane: crate::model::layout::PaneId, from: (usize, usize), at: (f32, f32)) {
+        let Some(to) = self.viewer_position(pane, at.0, at.1) else { return };
+        let Some(v) = self.workspace.viewers.get_mut(&pane) else { return };
+        if v.is_editable() {
+            v.edit(|e| e.drag_to(to.0, to.1));
+        } else {
+            v.selection = Some(crate::model::viewer::Selection { from, to });
+        }
+        self.redraw();
     }
 }

@@ -60,6 +60,19 @@ pub enum Asked {
         /// What, as its read offered it.
         discard: yori_client::git::Discard,
     },
+    /// Confirm a destructive or conflict action on an edited viewer tab.
+    Viewer(ViewerAsked),
+}
+
+/// Confirmed action for an inline file editor prompt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ViewerAsked {
+    /// Close an editor tab, discarding its unsaved changes.
+    Close(PaneId),
+    /// Reload an editor tab from disk, discarding its unsaved changes.
+    Reload(PaneId),
+    /// Overwrite a file on disk after it changed since being read.
+    Overwrite(PaneId),
 }
 
 impl Workspace {
@@ -161,22 +174,43 @@ impl Workspace {
             self.win_mut().prompt = Some(prompt);
             return;
         }
-        match prompt.action {
+        self.apply_asked(prompt.action);
+    }
+
+    fn apply_asked(&mut self, action: Asked) {
+        match action {
             Asked::EndWatched(watched) => self.confirm_end(watched),
-            Asked::Forget { machine, leave, forget } => {
-                // Its tabs go from this strip first (their terminals keep
-                // running there); the structures there are left as they are.
-                self.hide_tabs_of(&machine, leave.as_ref().filter(|_| !forget));
-                // Leaving is the forgetting's to do: drop the plain `Leave`
-                // closing its last pane asked for.
-                self.effects.retain(|e| !matches!(e, Effect::Leave { machine: m, .. } if *m == machine));
-                self.effects.push(Effect::Forget { machine, leave: leave.into_iter().collect(), forget });
-            }
+            Asked::Forget { machine, leave, forget } => self.answer_forget(machine, leave, forget),
             Asked::Switch(switch) => self.run_switch(switch),
             Asked::Git(pane, action) => self.run_asked_action(pane, action),
             Asked::Discard { pane, discard } => self.run_discard(pane, discard),
-            Asked::CloseWindow(window) => {
-                if let Err(why) = self.close_window_now(window) {
+            Asked::CloseWindow(window) => self.answer_close_window(window),
+            Asked::Viewer(action) => self.answer_viewer(action),
+        }
+    }
+
+    fn answer_forget(&mut self, machine: MachineId, leave: Option<SessionId>, forget: bool) {
+        // Its tabs go from this strip first (their terminals keep
+        // running there); the structures there are left as they are.
+        self.hide_tabs_of(&machine, leave.as_ref().filter(|_| !forget));
+        // Leaving is the forgetting's to do: drop the plain `Leave`
+        // closing its last pane asked for.
+        self.effects.retain(|e| !matches!(e, Effect::Leave { machine: m, .. } if *m == machine));
+        self.effects.push(Effect::Forget { machine, leave: leave.into_iter().collect(), forget });
+    }
+
+    fn answer_close_window(&mut self, window: super::super::layout::WindowId) {
+        if let Err(why) = self.close_window_now(window) {
+            self.say(why);
+        }
+    }
+
+    fn answer_viewer(&mut self, action: ViewerAsked) {
+        match action {
+            ViewerAsked::Close(pane) => self.close_viewer(pane),
+            ViewerAsked::Reload(pane) => self.force_reload_viewer(pane),
+            ViewerAsked::Overwrite(pane) => {
+                if let Err(why) = self.save_viewer(pane, true) {
                     self.say(why);
                 }
             }

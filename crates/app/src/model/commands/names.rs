@@ -180,6 +180,8 @@ commands! {
         ViewerFind => "viewer.find", "Find in file", Viewer;
         ViewerFindNext => "viewer.find-next", "Find next", Viewer;
         ViewerReload => "viewer.reload", "Reload file", Viewer;
+        ViewerSave => "viewer.save", "Save file", Viewer;
+        ViewerOverwrite => "viewer.overwrite", "Overwrite file on disk", Viewer;
         TerminalFind => "terminal.find", "Find in terminal", Pane;
         TerminalFindNext => "terminal.find-next", "Find next in terminal", Pane;
         TerminalFindPrevious => "terminal.find-previous", "Find previous in terminal", Pane;

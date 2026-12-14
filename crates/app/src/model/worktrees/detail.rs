@@ -191,7 +191,7 @@ impl Detail {
             return;
         }
         let file = self.path().join(path).display().to_string();
-        let mut viewer = Viewer::new(self.changes.machine.clone(), file, None);
+        let mut viewer = Viewer::new_read_only(self.changes.machine.clone(), file, None);
         viewer.reading = true;
         self.text = Some((path.to_string(), viewer));
     }

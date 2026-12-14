@@ -28,6 +28,26 @@ pub struct Read {
     pub doc: Option<super::super::viewer::Doc>,
 }
 
+/// A saved file's resolved path, new stamp, and size.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WrittenFile {
+    /// Its path there, as resolved.
+    pub file: PathBuf,
+    /// Its new stamp on disk.
+    pub stamp: Stamp,
+    /// Its size in bytes.
+    pub size: u64,
+}
+
+/// Why saving an edited file failed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WriteError {
+    /// Reason from the daemon or transport.
+    pub message: String,
+    /// Whether the daemon refused because the file changed on disk since read.
+    pub changed_on_disk: bool,
+}
+
 /// A path as a command gives it, as the tree keeps it: from home, with
 /// no `~/` (`~` alone is home, ""), or absolute.
 pub fn tree_path(path: &str) -> String {

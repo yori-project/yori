@@ -234,6 +234,10 @@ pub enum Command {
     ViewerFindNext,
     /// Read the viewer's file again (the viewer's "Reload").
     ViewerReload,
+    /// Save the focused file editor's changes to its machine's daemon (⌘S).
+    ViewerSave,
+    /// Overwrite the file on disk after a stamp conflict.
+    ViewerOverwrite,
     /// Open find on the focused terminal pane, its words selected; with text,
     /// find that.
     TerminalFind,

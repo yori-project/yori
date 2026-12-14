@@ -108,14 +108,11 @@ impl App {
     /// triple.
     pub(super) fn pane_pointer_down(&mut self, pane: PaneId, button: yori_vt::MouseButton, shift: bool) {
         let (x, y) = self.ui().pointer;
-        // In a viewer: a selection starts.
+        // In a viewer: place caret / multi-cursor (editable) or start selection (read-only).
         if button == yori_vt::MouseButton::Left
             && let Some(at) = self.viewer_position(pane, x, y)
         {
-            if let Some(v) = self.workspace.viewers.get_mut(&pane) {
-                v.selection = None;
-            }
-            self.ui_mut().drag = Some(Drag::ViewerSelect(pane, at));
+            self.viewer_pointer_down(pane, at, shift);
             return;
         }
         // A right click opens the pane menu, whatever the program asked of
@@ -138,6 +135,44 @@ impl App {
         if button == yori_vt::MouseButton::Left {
             self.select_from_click(pane, x, y);
         }
+    }
+
+    /// Left-click in a viewer: single/double/triple click with Shift/Alt for
+    /// editable files, or plain drag-select for read-only ones.
+    fn viewer_pointer_down(&mut self, pane: PaneId, at: (usize, usize), shift: bool) {
+        let count = self.viewer_click_count(pane, at);
+        let alt = self.modifiers.held.alt;
+        let Some(v) = self.workspace.viewers.get_mut(&pane) else { return };
+        if !v.is_editable() {
+            v.selection = None;
+            self.ui_mut().drag = Some(Drag::ViewerSelect(pane, at));
+            self.redraw();
+            return;
+        }
+        match count {
+            1 => {
+                v.edit(|e| e.click(at.0, at.1, shift, alt));
+                self.ui_mut().drag = Some(Drag::ViewerSelect(pane, at));
+            }
+            2 => {
+                v.edit(|e| e.double_click(at.0, at.1, alt));
+            }
+            _ => {
+                v.edit(|e| e.triple_click(at.0, alt));
+            }
+        }
+        self.redraw();
+    }
+
+    fn viewer_click_count(&mut self, pane: PaneId, at: (usize, usize)) -> u8 {
+        let now = Instant::now();
+        let cell = (at.1.min(u16::MAX as usize) as u16, at.0.min(u16::MAX as usize) as u16);
+        let count = match self.ui().clicks {
+            Some((when, p, c, n)) if p == pane && c == cell && now.duration_since(when) < double_click() => n % 3 + 1,
+            _ => 1,
+        };
+        self.ui_mut().clicks = Some((now, pane, cell, count));
+        count
     }
 
     /// A left click in `pane` at `(x, y)`: a selection starts there, by

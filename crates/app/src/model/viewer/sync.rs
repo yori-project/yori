@@ -1,0 +1,116 @@
+//! Synchronizing an open [`Viewer`] with its inline [`Editor`]: viewport
+//! follow, display lines, live syntax highlighting, and save outcomes.
+
+use super::super::highlight;
+use super::{Editor, HIGHLIGHT_MAX, INLINE_HIGHLIGHT_MAX, Shown, Viewer, shown_lines};
+use std::path::{Path, PathBuf};
+use yori_client::files::Stamp;
+
+impl Viewer {
+    /// Run an editor operation, synchronizing display lines, syntax spans,
+    /// search matches, and scroll position to keep the primary cursor in view.
+    pub fn edit<R>(&mut self, f: impl FnOnce(&mut Editor) -> R) -> Option<R> {
+        let before_gen = self.editor.as_ref()?.generation();
+        let out = f(self.editor.as_mut()?);
+        let after_gen = self.editor.as_ref()?.generation();
+        if after_gen != before_gen {
+            self.sync_from_editor();
+        }
+        self.ensure_cursor_visible();
+        Some(out)
+    }
+
+    /// Keep the primary cursor inside the visible vertical and horizontal viewport.
+    pub fn ensure_cursor_visible(&mut self) {
+        let Some(ed) = &self.editor else { return };
+        let (line, col) = ed.primary_visual();
+        let rows = self.rows.max(1);
+        if line < self.top {
+            self.top = line;
+        } else if line >= self.top + rows {
+            self.top = line + 1 - rows;
+        }
+        let cols = self.cols.max(4);
+        if col < self.left {
+            self.left = col.saturating_sub(4);
+        } else if col >= self.left + cols {
+            self.left = col + 4 - cols;
+        }
+    }
+
+    /// Rebuild `Doc.lines`, `Doc.size`, syntax spans, and find matches after an edit.
+    fn sync_from_editor(&mut self) {
+        let Some(ed) = &self.editor else { return };
+        let raw = ed.text();
+        let bytes_len = ed.to_bytes().len() as u64;
+        let (lines, long_lines) = shown_lines(&raw);
+        let path_for_lang = self.file.as_deref().unwrap_or(Path::new(&self.path));
+        let lang = highlight::language_of(path_for_lang);
+        if let Shown::Doc(doc) = &mut self.shown {
+            doc.lines = lines;
+            doc.long_lines = long_lines;
+            doc.size = bytes_len;
+            doc.raw = Some(raw);
+            if let Some(language) = lang {
+                if bytes_len <= INLINE_HIGHLIGHT_MAX {
+                    if let Some(spans) = highlight::highlight(language, &doc.lines) {
+                        doc.spans = spans;
+                        doc.language = Some(language.name());
+                        doc.plain_why = None;
+                    }
+                    self.highlight_stale = false;
+                } else if bytes_len <= HIGHLIGHT_MAX {
+                    self.highlight_stale = true;
+                } else {
+                    doc.spans.clear();
+                    doc.language = None;
+                    doc.plain_why = Some("not highlighted: over 1 MiB".into());
+                    self.highlight_stale = false;
+                }
+            }
+        }
+        if let Some(find) = self.find.take() {
+            self.search(&find.query);
+        }
+    }
+
+    /// Install freshly highlighted spans from a background highlight pass if
+    /// the edit generation still matches.
+    pub fn take_highlight(&mut self, generation: u64, spans: Vec<Vec<highlight::Span>>, language: &'static str) {
+        if self.editor.as_ref().is_none_or(|e| e.generation() != generation) {
+            return;
+        }
+        if let Shown::Doc(doc) = &mut self.shown {
+            doc.spans = spans;
+            doc.language = Some(language);
+            doc.plain_why = None;
+        }
+        self.highlight_stale = false;
+    }
+
+    /// Record that a save succeeded at `stamp` for `generation`.
+    pub fn take_saved(&mut self, file: PathBuf, stamp: Stamp, size: u64, generation: u64) {
+        self.saving = false;
+        self.save_gen = None;
+        self.file = Some(file);
+        self.stamp = Some(stamp);
+        self.conflict = None;
+        if let Shown::Doc(doc) = &mut self.shown {
+            doc.size = size;
+        }
+        if let Some(ed) = &mut self.editor
+            && ed.generation() == generation
+        {
+            ed.mark_saved();
+        }
+    }
+
+    /// Record that a save failed (`changed_on_disk` sets the conflict banner).
+    pub fn take_save_failure(&mut self, why: String, changed_on_disk: bool) {
+        self.saving = false;
+        self.save_gen = None;
+        if changed_on_disk {
+            self.conflict = Some(why);
+        }
+    }
+}

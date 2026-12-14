@@ -25,21 +25,21 @@ async fn files_on_another_machine(w: &mut World) -> Result<()> {
     alice.sees_button("Folder src on build").await?;
     alice.clicks("Folder src on build").await?;
     alice.sees_button("File main.rs on build").await?;
-    // A source file, in a viewer tab: highlighted, read-only.
+    // A source file, in a viewer tab: highlighted and editable.
     alice.clicks("File main.rs on build").await?;
     alice
-        .sees_that("sees main.rs highlighted, read-only", |s| {
+        .sees_that("sees main.rs highlighted and editable", |s| {
             s["viewer"]["path"] == "src/main.rs"
-                && s["viewer"]["read_only"] == true
+                && s["viewer"]["read_only"] == false
                 && s["viewer"]["highlighted"] == true
                 && s["viewer"]["rows"].as_array().is_some_and(|r| r.iter().any(|r| r == "fn main() {"))
         })
         .await?;
-    // A binary file is said to be one, and a big one cut and said so.
+    // A binary file is said to be one (read-only), and a big one cut and read-only.
     alice.opens_file(&build, "src/logo.bin").await?;
-    alice.sees_that("is told logo.bin is binary", |s| s["viewer"]["binary"] == true).await?;
+    alice.sees_that("is told logo.bin is binary", |s| read_only_flag(s, "binary")).await?;
     alice.opens_file(&build, "src/big.log").await?;
-    alice.sees_that("is told big.log was cut", |s| s["viewer"]["cut"] == true).await?;
+    alice.sees_that("is told big.log was cut", |s| read_only_flag(s, "cut")).await?;
     // A file she changes in a terminal there is read again when she
     // comes back to its tab.
     let t = bob.start(&build, "edit", Program::Shell).await?;
@@ -54,4 +54,8 @@ async fn files_on_another_machine(w: &mut World) -> Result<()> {
         })
         .await?;
     Ok(())
+}
+
+fn read_only_flag(s: &serde_json::Value, flag: &str) -> bool {
+    s["viewer"][flag] == true && s["viewer"]["read_only"] == true
 }

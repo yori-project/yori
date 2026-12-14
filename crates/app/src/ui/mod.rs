@@ -95,6 +95,7 @@ mod update_pill;
 mod user_event;
 mod view_keys;
 pub mod viewer;
+mod viewer_keys;
 mod voice;
 mod window_events;
 mod windows;

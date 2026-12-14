@@ -42,6 +42,10 @@ pub struct Doc {
     pub binary: bool,
     /// How its text was read.
     pub encoding: Encoding,
+    /// Whether the file began with a UTF-8/UTF-16 byte-order mark.
+    pub bom: bool,
+    /// Lossless decoded text for editable files (`None` when binary, cut, or not valid UTF-8).
+    pub raw: Option<String>,
     /// Its lines as drawn: tabs as spaces, control characters escaped,
     /// each at most [`MAX_LINE_CHARS`] characters.
     pub lines: Vec<String>,
@@ -58,6 +62,11 @@ pub struct Doc {
 }
 
 impl Doc {
+    /// Whether this document can be edited losslessly in the inline editor.
+    pub fn is_editable(&self) -> bool {
+        !self.binary && !self.cut && self.encoding != Encoding::NotUtf8 && self.raw.is_some()
+    }
+
     /// Whether it is highlighted.
     pub fn highlighted(&self) -> bool {
         self.language.is_some()
@@ -121,6 +130,8 @@ pub fn prepare(path: &Path, bytes: &[u8], size: u64, cut: bool) -> Doc {
             cut,
             binary: true,
             encoding: Encoding::Utf8,
+            bom: false,
+            raw: None,
             lines: Vec::new(),
             long_lines: 0,
             spans: Vec::new(),
@@ -128,13 +139,16 @@ pub fn prepare(path: &Path, bytes: &[u8], size: u64, cut: bool) -> Doc {
             plain_why: None,
         };
     }
-    let (text, encoding) = decode(bytes);
+    let (text, encoding, bom) = decode_with_bom(bytes);
     let (lines, long_lines) = shown_lines(&text);
+    let raw = (!cut && encoding != Encoding::NotUtf8).then_some(text);
     let mut doc = Doc {
         size,
         cut,
         binary: false,
         encoding,
+        bom,
+        raw,
         lines,
         long_lines,
         spans: Vec::new(),
@@ -165,10 +179,16 @@ fn utf16_bom(bytes: &[u8]) -> bool {
 /// Bytes as text: UTF-8 with its byte-order mark dropped; UTF-16
 /// with a byte-order mark; anything else as UTF-8, U+FFFD for bad bytes.
 pub fn decode(bytes: &[u8]) -> (String, Encoding) {
+    let (text, encoding, _) = decode_with_bom(bytes);
+    (text, encoding)
+}
+
+/// Same as [`decode`], also returning whether a byte-order mark was present.
+pub fn decode_with_bom(bytes: &[u8]) -> (String, Encoding, bool) {
     if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
         return match std::str::from_utf8(rest) {
-            Ok(t) => (t.to_string(), Encoding::Utf8),
-            Err(_) => (String::from_utf8_lossy(rest).into_owned(), Encoding::NotUtf8),
+            Ok(t) => (t.to_string(), Encoding::Utf8, true),
+            Err(_) => (String::from_utf8_lossy(rest).into_owned(), Encoding::NotUtf8, true),
         };
     }
     for (bom, encoding) in [([0xFF, 0xFE], Encoding::Utf16Le), ([0xFE, 0xFF], Encoding::Utf16Be)] {
@@ -178,12 +198,12 @@ pub fn decode(bytes: &[u8]) -> (String, Encoding) {
                 if encoding == Encoding::Utf16Le { u16::from_le_bytes(pair) } else { u16::from_be_bytes(pair) }
             });
             let text: String = char::decode_utf16(units).map(|c| c.unwrap_or('\u{FFFD}')).collect();
-            return (text, encoding);
+            return (text, encoding, true);
         }
     }
     match std::str::from_utf8(bytes) {
-        Ok(t) => (t.to_string(), Encoding::Utf8),
-        Err(_) => (String::from_utf8_lossy(bytes).into_owned(), Encoding::NotUtf8),
+        Ok(t) => (t.to_string(), Encoding::Utf8, false),
+        Err(_) => (String::from_utf8_lossy(bytes).into_owned(), Encoding::NotUtf8, false),
     }
 }
 

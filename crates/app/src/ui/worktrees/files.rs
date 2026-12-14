@@ -191,5 +191,5 @@ fn as_text(tab: &mut Tab, w: &Workspace, detail: &Detail, card: Rect) {
     let inner = Rect::new(card.x + 8.0, card.y + HEAD + 8.0, card.w - 16.0, (card.h - HEAD - 14.0).max(0.0));
     let machine = w.machines.get(&viewer.machine).map(|m| m.name.as_str()).unwrap_or_default();
     let rows = ((inner.h / tab.c.look.cell.1.max(1.0)).floor() as usize).max(1);
-    file_text(tab.c.s, tab.c.look, tab.c.fonts, viewer, &TextArea { inner, machine, rows });
+    file_text(tab.c.s, tab.c.look, tab.c.fonts, viewer, &TextArea { inner, machine, rows, focused: false });
 }
