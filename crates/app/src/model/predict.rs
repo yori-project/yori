@@ -76,6 +76,10 @@ pub struct Predictor {
     /// Starting `(col, row)` of the active burst (Backspace over confirmed
     /// characters never erases left of this column on the burst's row).
     burst_origin: Option<(u16, u16)>,
+    /// Furthest `(col, row)` reached by real typed/edited text in the active
+    /// burst. Text on screen at or past this frontier is treated as shell
+    /// autosuggestion ghost text rather than real mid-line text.
+    typed_end: Option<(u16, u16)>,
     /// Changes whenever what is drawn changes (invalidates shaped row cache).
     generation: u64,
     /// A key drew a guess since [`Predictor::take_drawn`] was last called.
@@ -98,6 +102,7 @@ impl Default for Predictor {
             waiting_for_frame: false,
             last_confirmed_cursor: None,
             burst_origin: None,
+            typed_end: None,
             generation: 0,
             drawn: false,
             rollbacks: 0,
@@ -166,6 +171,7 @@ impl Predictor {
         self.burst = self.burst.next();
         self.last_confirmed_cursor = None;
         self.burst_origin = None;
+        self.typed_end = None;
     }
 
     fn clear(&mut self) -> bool {
@@ -215,7 +221,7 @@ impl Predictor {
         self.check_cursor_continuity(frame);
         self.promote_if_ready(key, frame);
         let placed = self.place_key(key, frame, now);
-        self.apply_placed(placed)
+        self.apply_placed(placed, frame.size.0)
     }
 
     fn promote_if_ready(&mut self, key: Key, frame: &Frame) {
@@ -257,10 +263,10 @@ impl Predictor {
         frame.size.0 > 0 && c + 1 == frame.size.0 && self.last_confirmed_cursor == Some((0, r + 1))
     }
 
-    fn apply_placed(&mut self, placed: Placed) -> bool {
+    fn apply_placed(&mut self, placed: Placed, cols: u16) -> bool {
         match placed {
-            Placed::One(g) => self.push_guesses(std::iter::once(g)),
-            Placed::Many(list) => self.push_guesses(list),
+            Placed::One(g) => self.push_guesses(std::iter::once(g), cols),
+            Placed::Many(list) => self.push_guesses(list, cols),
             Placed::NoOp => false,
             Placed::Close => {
                 // Non-predicted key: close prior guesses, disarm prompt, start a new burst.
@@ -275,13 +281,14 @@ impl Predictor {
         }
     }
 
-    fn push_guesses(&mut self, iter: impl IntoIterator<Item = Guess>) -> bool {
+    fn push_guesses(&mut self, iter: impl IntoIterator<Item = Guess>, cols: u16) -> bool {
         let mut shown = false;
         for g in iter {
             if self.guesses.len() >= MAX_GUESSES {
                 break;
             }
             shown |= self.is_drawn(&g);
+            self.update_typed_end(&g, cols);
             self.guesses.push_back(g);
         }
         if shown {
@@ -289,6 +296,35 @@ impl Predictor {
             self.drawn = true;
         }
         shown
+    }
+
+    fn update_typed_end(&mut self, g: &Guess, cols: u16) {
+        match g.kind {
+            Kind::Char(_) => {
+                let next = g.next(cols);
+                if self.typed_end.is_none_or(|(ec, er)| (next.1, next.0) > (er, ec)) {
+                    self.typed_end = Some(next);
+                }
+            }
+            Kind::Insert { shift_end, .. } => {
+                let next = (shift_end.saturating_add(1), g.row);
+                if self.typed_end.is_none_or(|(ec, er)| (next.1, next.0) > (er, ec)) {
+                    self.typed_end = Some(next);
+                }
+            }
+            Kind::Erase(_) => self.typed_end = Some((g.col, g.row)),
+            Kind::DeleteRange(span) => {
+                let new_col = if span.wrapped_from_next_row {
+                    span.start
+                } else {
+                    span.tail_end.saturating_sub(span.end.saturating_sub(span.start))
+                };
+                if span.wrapped_from_next_row || self.typed_end.is_none_or(|(_, er)| er == g.row) {
+                    self.typed_end = Some((new_col, g.row));
+                }
+            }
+            Kind::Move(_) => {}
+        }
     }
 
     /// Next time guesses change with time alone (mark or give-up). `None` when idle.
@@ -323,7 +359,7 @@ impl Predictor {
         let mut text = String::new();
         for g in self.guesses.iter().filter(|g| self.is_drawn(g)) {
             match g.kind {
-                Kind::Char { ch, .. } | Kind::Insert { ch, .. } => text.push(ch),
+                Kind::Char(ch) | Kind::Insert { ch, .. } => text.push(ch),
                 _ => {}
             }
         }

@@ -55,6 +55,10 @@ impl VirtualLine {
         if s.narrow && !s.faint { s.ch.filter(|&c| c != ' ') } else { None }
     }
 
+    pub(super) fn is_narrow(&self, col: u16) -> bool {
+        self.slots.get(usize::from(col)).is_some_and(|s| s.narrow)
+    }
+
     pub(super) fn is_faint(&self, col: u16) -> bool {
         self.slots.get(usize::from(col)).is_some_and(|s| s.narrow && s.faint)
     }
@@ -65,7 +69,7 @@ impl VirtualLine {
 
     pub(super) fn apply(&mut self, g: &Guess) {
         match g.kind {
-            Kind::Char { ch, .. } => self.set(g.col, Some(ch), g.at),
+            Kind::Char(ch) => self.set(g.col, Some(ch), g.at),
             Kind::Erase(_) => self.set(g.col, None, g.at),
             Kind::Insert { ch, shift_end, .. } => self.apply_insert(g.col, ch, shift_end, g.at),
             Kind::DeleteRange(span) => self.apply_delete(span.start, span.end, span.tail_end, g.at),
@@ -204,4 +208,44 @@ fn is_word_cell(ch: Option<char>, kind: WordKind) -> bool {
 
 fn is_border(c: char) -> bool {
     matches!(c, '│' | '┃' | '║' | '┤' | '╡' | '╢' | '╣' | '┐' | '┘')
+}
+
+/// End column of contiguous shell autosuggestion text starting at `start_col`
+/// on `row` (at most single spaces between words, stopping before 2+ blanks,
+/// box-drawing borders, or non-narrow cells).
+pub(super) fn ghost_span_end(frame: &Frame, start_col: u16, row: u16) -> Option<u16> {
+    if !has_ghost_start(frame, start_col, row) {
+        return None;
+    }
+    let mut last = start_col;
+    let mut blanks = 0u16;
+    for col in start_col..frame.size.0 {
+        let Some(text) = super::guess::cell(frame, col, row) else { break };
+        if text.is_empty() {
+            blanks += 1;
+            if blanks >= 2 {
+                break;
+            }
+        } else if single_char(text).is_some_and(is_border) {
+            break;
+        } else {
+            blanks = 0;
+            last = col + 1;
+        }
+    }
+    (last > start_col).then_some(last)
+}
+
+fn has_ghost_start(frame: &Frame, start_col: u16, row: u16) -> bool {
+    let Some(first) = super::guess::cell(frame, start_col, row) else { return false };
+    if !first.is_empty() {
+        return !single_char(first).is_some_and(is_border);
+    }
+    // Leading space of a suggestion (e.g. `" hello"` after `"echo"`): require a
+    // real token immediately after, never a lone `|` border followed by blanks.
+    let Some(next) = super::guess::cell(frame, start_col + 1, row) else { return false };
+    let lone_pipe = next == "|"
+        && super::guess::cell(frame, start_col + 2, row) == Some("")
+        && super::guess::cell(frame, start_col + 3, row) == Some("");
+    !next.is_empty() && !single_char(next).is_some_and(is_border) && !lone_pipe
 }

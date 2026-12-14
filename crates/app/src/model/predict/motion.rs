@@ -58,7 +58,10 @@ impl Predictor {
         if pos.col + 1 >= ctx.frame.size.0 {
             return self.place_wrapped_right(ctx);
         }
-        let tail_end = ctx.line.tail_end_from(pos.col);
+        if self.has_frontier_ghost(ctx) {
+            return Placed::Close;
+        }
+        let tail_end = self.editable_tail_end(ctx);
         if pos.col >= tail_end {
             return if self.burst_confirmed() { Placed::NoOp } else { Placed::Close };
         }
@@ -106,10 +109,10 @@ impl Predictor {
     }
 
     fn place_word_right(&self, ctx: &EditCtx<'_>) -> Placed {
-        if !self.burst_confirmed() {
+        if !self.burst_confirmed() || self.has_frontier_ghost(ctx) {
             return Placed::Close;
         }
-        let tail_end = ctx.line.tail_end_from(ctx.pos.col);
+        let tail_end = self.editable_tail_end(ctx);
         let to = ctx.line.word_right(ctx.pos.col, tail_end);
         if to <= ctx.pos.col {
             return Placed::NoOp;
@@ -137,10 +140,10 @@ impl Predictor {
     }
 
     fn place_line_end(&self, ctx: &EditCtx<'_>) -> Placed {
-        if !self.burst_confirmed() {
+        if !self.burst_confirmed() || self.has_frontier_ghost(ctx) {
             return Placed::Close;
         }
-        let tail_end = ctx.line.tail_end_from(ctx.pos.col);
+        let tail_end = self.editable_tail_end(ctx);
         if tail_end <= ctx.pos.col {
             return Placed::NoOp;
         }

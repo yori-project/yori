@@ -39,8 +39,8 @@ pub(super) struct MoveSpan {
 /// One guess: where the program would draw it, and what.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
-    /// Append or overwrite one character in this cell (`ghost`: over faint text).
-    Char { ch: char, ghost: bool },
+    /// Append or overwrite one character in this cell.
+    Char(char),
     /// Mid-line insert at `(col, row)`, shifting `[col .. shift_end)` right by 1.
     Insert { ch: char, was: char, shift_end: u16 },
     /// Backspace/word-delete over a still-unconfirmed predicted character.
@@ -69,7 +69,7 @@ impl Guess {
     /// Where the next key's guess goes, after this one, on a screen `cols` wide.
     pub(super) fn next(&self, cols: u16) -> (u16, u16) {
         match self.kind {
-            Kind::Char { .. } => {
+            Kind::Char(_) => {
                 if self.col + 1 >= cols {
                     (0, self.row + 1)
                 } else {
@@ -87,7 +87,7 @@ impl Guess {
     /// where guessed (so it can confirm its burst).
     pub(super) fn confirms_burst(&self) -> bool {
         match self.kind {
-            Kind::Char { .. } | Kind::Insert { .. } => true,
+            Kind::Char(_) | Kind::Insert { .. } => true,
             Kind::Move(mv) => {
                 (mv.to_row == self.row && mv.from_col.abs_diff(mv.to_col) == 1) || mv.to_row.abs_diff(self.row) == 1
             }
@@ -99,7 +99,7 @@ impl Guess {
     pub(super) fn verdict(&self, frame: &Frame, cursor: (u16, u16)) -> Verdict {
         let ctx = FrameCursor { frame, cursor };
         match self.kind {
-            Kind::Char { ch, ghost } => self.verdict_char(ctx, ch, ghost),
+            Kind::Char(ch) => self.verdict_char(ctx, ch),
             Kind::Insert { ch, was, .. } => self.verdict_insert(ctx, ch, was),
             Kind::Erase(c) => cell(frame, self.col, self.row).map_or(Verdict::Wrong, |t| erase_verdict(c, t)),
             Kind::DeleteRange(span) => self.verdict_delete_range(ctx, span),
@@ -107,10 +107,11 @@ impl Guess {
         }
     }
 
-    fn verdict_char(&self, ctx: FrameCursor<'_>, ch: char, ghost: bool) -> Verdict {
+    fn verdict_char(&self, ctx: FrameCursor<'_>, ch: char) -> Verdict {
         let Some(text) = cell(ctx.frame, self.col, self.row) else { return Verdict::Wrong };
         let before = ctx.cursor.1 < self.row || (ctx.cursor.1 == self.row && ctx.cursor.0 <= self.col);
-        char_verdict(ch, ghost, text, before)
+        let at_wrap_edge = self.col + 1 >= ctx.frame.size.0 && ctx.cursor == (self.col, self.row);
+        char_verdict(ch, text, before && !at_wrap_edge)
     }
 
     fn verdict_insert(&self, ctx: FrameCursor<'_>, ch: char, was: char) -> Verdict {
@@ -260,7 +261,9 @@ fn delete_settled(row: u16, cursor: (u16, u16), span: DeleteSpan, tail_text: &st
         return false;
     }
     let tail_erased = span.tail_was != ' ' && tail_text.is_empty();
-    let cursor_back = cursor.0 <= span.start && (tail_text.is_empty() || !matches_cell(tail_text, span.tail_was));
+    let eol_delete = span.end == span.tail_end;
+    let cursor_back =
+        cursor.0 <= span.start && (eol_delete || tail_text.is_empty() || !matches_cell(tail_text, span.tail_was));
     tail_erased || cursor_back
 }
 
@@ -271,24 +274,21 @@ fn delete_overwritten(span: DeleteSpan, (start_text, tail_text): (&str, &str)) -
 }
 
 /// What a cell showing `text` says of a guess of `c` there (`before`: the
-/// cursor is at or before the cell; `ghost`: the cell held faint ghost text).
-fn char_verdict(c: char, ghost: bool, text: &str, before: bool) -> Verdict {
-    // Over faint ghost text, wait until the cursor actually passes this cell so
-    // matching ghost text can't falsely confirm before the echo arrives and
-    // non-matching ghost text doesn't falsely roll back while in flight.
-    if ghost && before {
+/// cursor has not yet passed this cell, excluding VT100 pending-wrap at the
+/// right margin).
+///
+/// While `before` is true, the echo for this cell has not arrived yet — any
+/// text already visible here is shell autosuggestion ghost text (which may use
+/// RGB/256-color grey rather than SGR 2 faint), so we wait instead of falsely
+/// confirming or triggering a `WrongChar` password lock.
+fn char_verdict(c: char, text: &str, before: bool) -> Verdict {
+    if before {
         return Verdict::Pending;
     }
     if !text.is_empty() {
         return if is(text, c) { Verdict::Confirmed } else { Verdict::WrongChar };
     }
-    // A blank cell: before the cursor, the echo is still to come; past
-    // it, only a space was echoed there.
-    match (before, c) {
-        (true, _) => Verdict::Pending,
-        (false, ' ') => Verdict::Confirmed,
-        (false, _) => Verdict::Wrong,
-    }
+    if c == ' ' { Verdict::Confirmed } else { Verdict::Wrong }
 }
 
 fn erase_verdict(c: char, text: &str) -> Verdict {

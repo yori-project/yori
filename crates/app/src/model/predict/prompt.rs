@@ -67,7 +67,15 @@ impl PromptTracker {
             return;
         }
         if self.ready && self.needs_origin {
-            self.origin = cursor;
+            let keep_existing = matches!(
+                (self.origin, cursor),
+                (Some((old_col, old_row)), Some((c, r)))
+                    if (r == old_row && c >= old_col)
+                        || (r > old_row && r <= old_row.saturating_add(super::placement::MAX_WRAP_ROWS))
+            );
+            if !keep_existing {
+                self.origin = cursor;
+            }
             self.needs_origin = false;
         }
     }
@@ -127,12 +135,19 @@ impl PromptTracker {
     }
 
     fn commit(&mut self, kind: u8) {
-        if kind == b'B' {
-            self.ready = true;
-            self.needs_origin = true;
-            self.origin = None;
-        } else {
-            self.disarm();
+        match kind {
+            b'A' => {
+                // Mid-line async prompt redraw (`zle reset-prompt`) re-emits
+                // 133;A ... 133;B without leaving input mode; keep `origin`
+                // until 133;C/D or `disarm()` clears it.
+                self.ready = false;
+                self.needs_origin = false;
+            }
+            b'B' => {
+                self.ready = true;
+                self.needs_origin = true;
+            }
+            _ => self.disarm(),
         }
     }
 }

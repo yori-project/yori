@@ -97,7 +97,13 @@ impl Predictor {
     /// `Move`) a later `Move` landed at the exact reported cursor.
     fn pending_overtaken(&self, g: Guess, frame: &Frame, cursor: (u16, u16)) -> bool {
         match g.kind {
-            Kind::Erase(_) if guess::cell(frame, g.col, g.row) == Some("") => self.later_edit_confirmed(frame, cursor),
+            Kind::Erase(_)
+                if guess::cell(frame, g.col, g.row) == Some("")
+                    || cursor.1 < g.row
+                    || (cursor.1 == g.row && cursor.0 <= g.col) =>
+            {
+                self.later_edit_confirmed(frame, cursor)
+            }
             Kind::Move(mv) if cursor != (mv.from_col, g.row) => {
                 self.later_edit_confirmed(frame, cursor) || self.later_move_landed(cursor)
             }

@@ -7,7 +7,7 @@ use super::super::render::Frame;
 use super::Predictor;
 use super::guess::{DeleteSpan, Guess, Kind, cell, single_char};
 use super::key::{Key, WordKind};
-use super::line::VirtualLine;
+use super::line::{VirtualLine, ghost_span_end};
 use std::time::Instant;
 
 /// Maximum wrapped continuation rows below the burst/prompt origin treated as
@@ -56,7 +56,7 @@ impl Predictor {
             return Placed::Close;
         }
         if matches!(key, Key::Backspace)
-            && let Some(g @ Guess { kind: Kind::Char { ch, .. }, .. }) = self.guesses.back().copied()
+            && let Some(g @ Guess { kind: Kind::Char(ch), .. }) = self.guesses.back().copied()
         {
             self.guesses.pop_back();
             return Placed::One(Guess { kind: Kind::Erase(ch), at: now, ..g });
@@ -84,18 +84,25 @@ impl Predictor {
         if pos.col >= cols || pos.row >= rows || self.guesses.back().is_some_and(|g| g.kind == Kind::Erase(ch)) {
             return Placed::Close;
         }
-        if ctx.line.is_faint(pos.col) && !self.guessed_at(pos.col, pos.row) {
+        if self.can_append_char(ctx) {
             self.record_origin(pos);
-            return Placed::One(self.guess_at(Kind::Char { ch, ghost: true }, pos, ctx.now));
+            return Placed::One(self.guess_at(Kind::Char(ch), pos, ctx.now));
         }
         if ctx.line.is_open(pos.col) {
-            if !has_room_after(ctx.line, ctx.frame, pos) {
-                return Placed::Close;
-            }
-            self.record_origin(pos);
-            return Placed::One(self.guess_at(Kind::Char { ch, ghost: false }, pos, ctx.now));
+            return Placed::Close;
         }
         self.place_mid_line_insert(ch, ctx)
+    }
+
+    fn can_append_char(&self, ctx: &EditCtx<'_>) -> bool {
+        let pos = ctx.pos;
+        if ctx.line.is_faint(pos.col) && !self.guessed_at(pos.col, pos.row) {
+            return true;
+        }
+        if self.overwrites_frontier_ghost(ctx) {
+            return pos.col + 1 < ctx.frame.size.0 || has_wrap_room(ctx.frame, pos);
+        }
+        ctx.line.is_open(pos.col) && has_room_after(ctx.line, ctx.frame, pos)
     }
 
     fn place_mid_line_insert(&mut self, ch: char, ctx: &EditCtx<'_>) -> Placed {
@@ -104,12 +111,8 @@ impl Predictor {
         }
         let pos = ctx.pos;
         let Some(was) = ctx.line.char_at(pos.col) else { return Placed::Close };
-        let tail_end = ctx.line.tail_end_from(pos.col);
-        if tail_end <= pos.col
-            || tail_end + 1 >= ctx.line.cols()
-            || !ctx.line.is_open(tail_end)
-            || !ctx.line.is_open(tail_end + 1)
-        {
+        let tail_end = self.editable_tail_end(ctx);
+        if tail_end <= pos.col || !self.can_shift_into(ctx, tail_end) {
             return Placed::Close;
         }
         self.record_origin(pos);
@@ -124,7 +127,7 @@ impl Predictor {
         if ctx.pos.col <= origin {
             return if self.burst_confirmed() { Placed::NoOp } else { Placed::Close };
         }
-        let tail_end = ctx.line.tail_end_from(ctx.pos.col).max(ctx.pos.col);
+        let tail_end = self.editable_tail_end(ctx).max(ctx.pos.col);
         self.delete_backward_span(ctx, ctx.pos.col - 1, tail_end)
     }
 
@@ -155,7 +158,7 @@ impl Predictor {
         if !self.burst_confirmed() {
             return Placed::Close;
         }
-        let tail_end = ctx.line.tail_end_from(ctx.pos.col);
+        let tail_end = self.editable_tail_end(ctx);
         if ctx.pos.col >= tail_end {
             return Placed::NoOp;
         }
@@ -174,7 +177,7 @@ impl Predictor {
         if start >= ctx.pos.col {
             return Placed::NoOp;
         }
-        let tail_end = ctx.line.tail_end_from(ctx.pos.col).max(ctx.pos.col);
+        let tail_end = self.editable_tail_end(ctx).max(ctx.pos.col);
         self.delete_backward_span(ctx, start, tail_end)
     }
 
@@ -186,7 +189,7 @@ impl Predictor {
         if ctx.pos.col <= origin {
             return Placed::NoOp;
         }
-        let tail_end = ctx.line.tail_end_from(ctx.pos.col).max(ctx.pos.col);
+        let tail_end = self.editable_tail_end(ctx).max(ctx.pos.col);
         self.delete_backward_span(ctx, origin, tail_end)
     }
 
@@ -194,7 +197,7 @@ impl Predictor {
         if !self.burst_confirmed() {
             return Placed::Close;
         }
-        let tail_end = ctx.line.tail_end_from(ctx.pos.col);
+        let tail_end = self.editable_tail_end(ctx);
         if ctx.pos.col >= tail_end {
             return Placed::NoOp;
         }
@@ -258,7 +261,7 @@ impl Predictor {
         if tail_end != ctx.pos.col {
             return (out, cur_end);
         }
-        while let Some(g @ Guess { kind: Kind::Char { ch, .. }, .. }) = self.guesses.back().copied() {
+        while let Some(g @ Guess { kind: Kind::Char(ch), .. }) = self.guesses.back().copied() {
             if g.row == ctx.pos.row && g.col >= start && g.col + 1 == cur_end {
                 self.guesses.pop_back();
                 out.push(Guess { kind: Kind::Erase(ch), at: ctx.now, ..g });
@@ -273,9 +276,48 @@ impl Predictor {
     fn restore_erased(&mut self, erased: Vec<Guess>) {
         for g in erased.into_iter().rev() {
             if let Kind::Erase(ch) = g.kind {
-                self.guesses.push_back(Guess { kind: Kind::Char { ch, ghost: false }, ..g });
+                self.guesses.push_back(Guess { kind: Kind::Char(ch), ..g });
             }
         }
+    }
+
+    pub(super) fn at_frontier(&self, pos: Pos) -> bool {
+        self.typed_end.is_some_and(|(ec, er)| pos.row > er || (pos.row == er && pos.col >= ec))
+    }
+
+    pub(super) fn editable_tail_end(&self, ctx: &EditCtx<'_>) -> u16 {
+        if self.at_frontier(ctx.pos) {
+            return ctx.pos.col;
+        }
+        let raw = ctx.line.tail_end_from(ctx.pos.col);
+        match self.typed_end {
+            Some((ec, er)) if er == ctx.pos.row => raw.min(ec).max(ctx.pos.col),
+            _ => raw,
+        }
+    }
+
+    pub(super) fn has_frontier_ghost(&self, ctx: &EditCtx<'_>) -> bool {
+        self.at_frontier(ctx.pos)
+            && (ctx.line.is_faint(ctx.pos.col)
+                || self.frontier_ghost_end(ctx.frame, ctx.pos.row).is_some_and(|end| ctx.pos.col < end))
+    }
+
+    fn overwrites_frontier_ghost(&self, ctx: &EditCtx<'_>) -> bool {
+        self.at_frontier(ctx.pos)
+            && ctx.line.is_narrow(ctx.pos.col)
+            && self.frontier_ghost_end(ctx.frame, ctx.pos.row).is_some_and(|end| ctx.pos.col < end)
+    }
+
+    fn frontier_ghost_end(&self, frame: &Frame, row: u16) -> Option<u16> {
+        let (fc, fr) = frame.cursor.position?;
+        (fr == row).then(|| ghost_span_end(frame, fc, row)).flatten()
+    }
+
+    fn can_shift_into(&self, ctx: &EditCtx<'_>, tail_end: u16) -> bool {
+        tail_end + 1 < ctx.line.cols()
+            && ((ctx.line.is_open(tail_end) && ctx.line.is_open(tail_end + 1))
+                || (self.typed_end == Some((tail_end, ctx.pos.row))
+                    && ghost_span_end(ctx.frame, tail_end, ctx.pos.row).is_some()))
     }
 
     fn record_origin(&mut self, pos: Pos) {
@@ -310,17 +352,21 @@ impl Predictor {
 
     fn has_unconfirmed_edit_in(&self, row: u16, start: u16, end: u16) -> bool {
         self.guesses.iter().any(|g| match g.kind {
-            Kind::Char { .. } | Kind::Insert { .. } => g.row == row && g.col >= start && g.col < end,
+            Kind::Char(_) | Kind::Insert { .. } => g.row == row && g.col >= start && g.col < end,
             _ => false,
         })
     }
 }
 
 fn has_room_after(line: &VirtualLine, frame: &Frame, pos: Pos) -> bool {
-    let (cols, rows) = frame.size;
-    if pos.col + 1 < cols {
+    if pos.col + 1 < frame.size.0 {
         return line.is_open(pos.col + 1);
     }
+    has_wrap_room(frame, pos)
+}
+
+fn has_wrap_room(frame: &Frame, pos: Pos) -> bool {
+    let (cols, rows) = frame.size;
     pos.row + 1 < rows
         && cell(frame, 0, pos.row + 1) == Some("")
         && (cols < 2 || cell(frame, 1, pos.row + 1) == Some(""))

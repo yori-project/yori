@@ -316,3 +316,99 @@ fn idle_coding_agent_predicts_alphanumeric_first_key_but_guards_slash_and_blocke
     t.types_text("y");
     assert_eq!(t.p.text(), None, "blocked permission prompt never predicts key #1");
 }
+
+#[test]
+fn rgb_zsh_autosuggestions_never_lock_out_diverging_or_matching_typing() {
+    // 1. Diverging fast typing ("exit") while RGB grey zsh-autosuggestions
+    //    paints "cho hello world" right at the cursor after key #1 echoes.
+    let mut t = Pane::new(60, 4, b"\x1b]133;A\x07$ \x1b]133;B\x07");
+    t.types_text("exit");
+    assert_eq!(t.p.text().as_deref(), Some("exit"));
+    t.echo(b"e\x08\x1b[38;2;235;160;172me\x1b[39m\x1b[38;2;108;112;134mcho hello world\x1b[39m\x1b[15D");
+    assert_eq!((t.p.text().as_deref(), t.p.rollbacks), (Some("xit"), 0), "RGB ghost text must not trigger WrongChar");
+    t.echo(b"x\x1b[Kit");
+    assert_eq!((t.p.is_active(), t.p.rollbacks), (false, 0));
+
+    // 2. Matching typing ("echo hello") across a space inside the RGB suggestion,
+    //    both fast (in-flight) and after pausing on key #1's echo.
+    let mut t = Pane::new(60, 4, b"\x1b]133;A\x07$ \x1b]133;B\x07");
+    t.types_text("echo");
+    t.echo(b"e\x08\x1b[38;2;235;160;172me\x1b[39m\x1b[38;2;108;112;134mcho hello\x1b[39m\x1b[9D");
+    assert_eq!(
+        (t.p.text().as_deref(), t.p.rollbacks),
+        (Some("cho"), 0),
+        "matching RGB ghost text must not prematurely confirm before echo"
+    );
+    t.echo(b"\x08\x1b[38;2;166;227;161mecho\x1b[39m\x1b[38;2;108;112;134m hello\x1b[39m\x1b[6D");
+    assert_eq!((t.p.is_active(), t.p.rollbacks), (false, 0));
+    // Now paused with RGB grey " hello" right at cursor (starting with a space!):
+    t.types_text(" hello");
+    assert_eq!(t.p.text().as_deref(), Some(" hello"), "overwrites leading space + RGB ghost word cleanly");
+    assert_eq!(rendered_row(&t, 0), "$ echo hello", "never shifts ghost text right");
+    t.echo(b" hello");
+    assert_eq!((t.p.is_active(), t.p.rollbacks), (false, 0));
+}
+
+#[test]
+fn rgb_autosuggestions_work_with_backspace_accept_and_mid_line_editing() {
+    // 1. Backspace at frontier when zsh-autosuggestions immediately repaints
+    //    the deleted character in RGB grey right under the cursor.
+    let mut t = Pane::new(60, 4, b"\x1b]133;A\x07$ \x1b]133;B\x07");
+    t.types_text("ec");
+    t.echo(b"ec\x1b[38;2;108;112;134mho hello\x1b[39m\x1b[8D");
+    assert_eq!((t.p.is_active(), t.p.rollbacks), (false, 0));
+    t.types(&[b"\x7f"]);
+    assert_eq!(t.p.overlay(&t.frame).cursor, Some((3, 0)));
+    t.echo(b"\x08\x1b[38;2;108;112;134mcho hello\x1b[39m\x1b[9D");
+    assert_eq!((t.p.is_active(), t.p.rollbacks), (false, 0));
+
+    // 2. Right arrow at frontier with RGB suggestion yields to shell to accept it.
+    t.types(&[b"\x1b[C"]);
+    assert!(!t.p.shows(), "Right at frontier with ghost text closes burst cleanly");
+    t.echo(b"cho hello");
+    assert_eq!(t.p.rollbacks, 0);
+
+    // 3. Mid-line insert & LineEnd respect typed_end and ignore trailing RGB ghost text.
+    let mut t = Pane::new(60, 4, b"\x1b]133;A\x07$ \x1b]133;B\x07");
+    t.types_text("git comit");
+    t.echo(b"git comit\x1b[38;2;108;112;134m -m fix\x1b[39m\x1b[7D");
+    assert_eq!((t.p.is_active(), t.p.rollbacks), (false, 0));
+    t.types(&[b"\x1b[D", b"\x1b[D"]);
+    t.echo(b"\x1b[2D");
+    assert_eq!(t.screen.cursor(), (9, 0));
+    t.types_text("m");
+    assert_eq!(t.p.overlay(&t.frame).cursor, Some((10, 0)));
+    // Only "it" shifts right into col 11; trailing " -m fix" is never shifted.
+    assert_eq!(rendered_row(&t, 0), "$ git commit-m fix");
+    t.echo(b"mit\x1b[38;2;108;112;134m -m fix\x1b[39m\x1b[9D");
+    assert_eq!((t.p.is_active(), t.p.rollbacks), (false, 0));
+    t.types(&[b"\x05"]);
+    assert_eq!(t.p.overlay(&t.frame).cursor, Some((12, 0)), "LineEnd stops at typed_end, not ghost text");
+    t.echo(b"\x1b[2C");
+    assert_eq!((t.p.is_active(), t.p.rollbacks), (false, 0));
+}
+
+#[test]
+fn mid_line_osc_133_prompt_redraw_preserves_original_prompt_origin() {
+    let mut t = Pane::new(60, 4, b"\x1b]133;A\x07dir $ \x1b]133;B\x07");
+    t.types_text("echo hi");
+    // Async prompt refresh (`zle reset-prompt`) re-emits 133;A ... 133;B mid-command.
+    t.echo(b"\r\x1b]133;A\x07dir $ \x1b]133;B\x07echo hi");
+    assert_eq!((t.p.is_active(), t.p.rollbacks), (false, 0));
+    assert!(t.p.at_shell_prompt());
+
+    // Ctrl+A must still jump to col 6 (true prompt end), not col 13 (mid-line cursor).
+    t.types(&[b"\x01"]);
+    assert_eq!(t.p.overlay(&t.frame).cursor, Some((6, 0)));
+    t.echo(b"\x1b[1;7H");
+    assert_eq!((t.p.is_active(), t.p.rollbacks), (false, 0));
+
+    // Ctrl+U after moving back to end still clears all the way to col 6.
+    t.types(&[b"\x05"]);
+    t.echo(b"\x1b[1;14H");
+    t.types(&[b"\x15"]);
+    assert_eq!(rendered_row(&t, 0), "dir $");
+    assert_eq!(t.p.overlay(&t.frame).cursor, Some((6, 0)));
+    t.echo(b"\x1b[1;7H\x1b[K");
+    assert_eq!((t.p.is_active(), t.p.rollbacks), (false, 0));
+}
