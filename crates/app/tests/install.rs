@@ -340,9 +340,9 @@ fn the_linux_package_subcommands_stage_and_render_metadata() {
     let deb_out = String::from_utf8_lossy(&deb.stdout);
     assert!(deb_out.contains("Architecture: amd64\n") && deb_out.contains("Installed-Size: 12345\n"), "{deb_out}");
 
-    let rpm = run(&["rpm-spec", "aarch64", out.to_str().unwrap(), t.root.to_str().unwrap()]);
+    let rpm = run(&["rpm-spec", out.to_str().unwrap(), t.root.to_str().unwrap()]);
     assert!(rpm.status.success(), "{}", String::from_utf8_lossy(&rpm.stderr));
     let rpm_out = String::from_utf8_lossy(&rpm.stdout);
-    assert!(rpm_out.contains("BuildArch:      aarch64\n") && rpm_out.contains("%files\n"), "{rpm_out}");
+    assert!(!rpm_out.contains("BuildArch:") && rpm_out.contains("%files\n"), "{rpm_out}");
     assert_eq!(t.written_at_home(), Vec::<PathBuf>::new());
 }

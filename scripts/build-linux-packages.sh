@@ -109,7 +109,7 @@ build_rpm() {
   local rpm_top="$work/rpm"
 
   mkdir -p "$rpm_top"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
-  "$installer_bin" rpm-spec "$arch" "$stage" "$repo_root" > "$rpm_top/SPECS/yori.spec"
+  "$installer_bin" rpm-spec "$stage" "$repo_root" > "$rpm_top/SPECS/yori.spec"
 
   rpmbuild \
     --define "_topdir $rpm_top" \
@@ -123,6 +123,7 @@ build_rpm() {
   fi
   cp "${built[0]}" "$dest"
   rpm -qip "$dest"
+  rpm -qpR "$dest"
   rpm -qlp "$dest"
 }
 

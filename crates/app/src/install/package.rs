@@ -113,8 +113,10 @@ pub fn deb_control(version: &str, arch: LinuxArch, installed_kib: u64, min_glibc
 }
 
 /// Render an RPM `.spec` file that packages `stage_root/usr` and the
-/// license files in `license_dir` for `arch` at `version`.
-pub fn rpm_spec(version: &str, arch: LinuxArch, stage_root: &Path, license_dir: &Path) -> io::Result<String> {
+/// license files in `license_dir` at `version`. The target architecture
+/// is set via `rpmbuild --target <arch>-linux` (omitting `BuildArch` so
+/// cross-arch builds work on any host).
+pub fn rpm_spec(version: &str, stage_root: &Path, license_dir: &Path) -> io::Result<String> {
     let version = single_line("version", version)?;
     let stage = rpm_path("stage root", stage_root)?;
     let licenses = rpm_path("license dir", license_dir)?;
@@ -130,7 +132,6 @@ pub fn rpm_spec(version: &str, arch: LinuxArch, stage_root: &Path, license_dir: 
          Summary:        {SUMMARY}\n\
          License:        MIT OR Apache-2.0\n\
          URL:            {HOMEPAGE}\n\
-         BuildArch:      {arch}\n\
          AutoReqProv:    no\n\
          Requires:       libvulkan.so.1()(64bit)\n\
          Requires:       libxkbcommon.so.0()(64bit)\n\
@@ -160,8 +161,7 @@ pub fn rpm_spec(version: &str, arch: LinuxArch, stage_root: &Path, license_dir: 
          %dir /usr/share/licenses/{APP_ID}\n\
          %license /usr/share/licenses/{APP_ID}/LICENSE-MIT\n\
          %license /usr/share/licenses/{APP_ID}/LICENSE-APACHE\n\
-         %license /usr/share/licenses/{APP_ID}/THIRD_PARTY_NOTICES.md\n",
-        arch = arch.rpm_name(),
+         %license /usr/share/licenses/{APP_ID}/THIRD_PARTY_NOTICES.md\n"
     ))
 }
 
@@ -260,11 +260,10 @@ mod tests {
         }
         assert!(deb_control("0.1.15\nBad: 1", LinuxArch::X86_64, 1, "2.39").is_err());
 
-        let spec = rpm_spec("0.1.15", LinuxArch::Aarch64, Path::new("/tmp/stage"), Path::new("/tmp/repo")).unwrap();
+        let spec = rpm_spec("0.1.15", Path::new("/tmp/stage"), Path::new("/tmp/repo")).unwrap();
         for line in [
             "Name:           yori",
             "Version:        0.1.15",
-            "BuildArch:      aarch64",
             "AutoReqProv:    no",
             "Requires:       libvulkan.so.1()(64bit)",
             "Requires:       libxkbcommon.so.0()(64bit)",
@@ -274,6 +273,7 @@ mod tests {
         ] {
             assert!(spec.lines().any(|l| l == line), "{line} missing in:\n{spec}");
         }
-        assert!(rpm_spec("0.1.15", LinuxArch::X86_64, Path::new("/tmp/%bad"), Path::new("/tmp/repo")).is_err());
+        assert!(!spec.contains("BuildArch:"), "BuildArch breaks cross-arch rpmbuild --target:\n{spec}");
+        assert!(rpm_spec("0.1.15", Path::new("/tmp/%bad"), Path::new("/tmp/repo")).is_err());
     }
 }

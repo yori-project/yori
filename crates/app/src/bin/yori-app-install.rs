@@ -9,7 +9,7 @@
 //! yori-app-install bundle <built yori-app> <built yori> <out folder>
 //! yori-app-install stage-linux <built yori-app> <built yori> <out root>
 //! yori-app-install deb-control <arch> <installed-kib> <min-glibc>
-//! yori-app-install rpm-spec <arch> <stage root> <license dir>
+//! yori-app-install rpm-spec <stage root> <license dir>
 //!
 //! --real   The folders given are your real setup, not a trial install:
 //!          install there even outside the defaults (a relative or empty
@@ -106,9 +106,8 @@ fn print_deb_control(arch: &OsString, kib: &OsString, min_glibc: &OsString) -> R
     Ok(())
 }
 
-fn print_rpm_spec(arch: &OsString, stage_root: &Path, license_dir: &Path) -> Result<(), String> {
-    let arch = install::LinuxArch::parse(arch.to_str().ok_or("arch isn't UTF-8")?)?;
-    let text = install::rpm_spec(VERSION, arch, stage_root, license_dir).map_err(|e| format!("rpm spec: {e}"))?;
+fn print_rpm_spec(stage_root: &Path, license_dir: &Path) -> Result<(), String> {
+    let text = install::rpm_spec(VERSION, stage_root, license_dir).map_err(|e| format!("rpm spec: {e}"))?;
     print!("{text}");
     Ok(())
 }
@@ -118,7 +117,7 @@ const USAGE: &str = "usage: yori-app-install [--real] check <install folder> \
     | bundle <built yori-app> <built yori> <out folder> \
     | stage-linux <built yori-app> <built yori> <out root> \
     | deb-control <arch> <installed-kib> <min-glibc> \
-    | rpm-spec <arch> <stage root> <license dir>";
+    | rpm-spec <stage root> <license dir>";
 
 fn run_command(args: &[OsString], asked: Asked) -> Result<(), String> {
     match (args.first().and_then(|a| a.to_str()), args.len()) {
@@ -127,7 +126,7 @@ fn run_command(args: &[OsString], asked: Asked) -> Result<(), String> {
         (Some("bundle"), 4) => build_bundle(Path::new(&args[1]), Path::new(&args[2]), Path::new(&args[3])),
         (Some("stage-linux"), 4) => stage_linux(Path::new(&args[1]), Path::new(&args[2]), Path::new(&args[3])),
         (Some("deb-control"), 4) => print_deb_control(&args[1], &args[2], &args[3]),
-        (Some("rpm-spec"), 4) => print_rpm_spec(&args[1], Path::new(&args[2]), Path::new(&args[3])),
+        (Some("rpm-spec"), 3) => print_rpm_spec(Path::new(&args[1]), Path::new(&args[2])),
         _ => Err(USAGE.to_string()),
     }
 }
