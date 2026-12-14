@@ -33,18 +33,28 @@ impl App {
     /// Whether Jump anywhere or a question is open over the panes: then
     /// no pointer event reaches a pane's program.
     pub(super) fn overlay_open(&self) -> bool {
-        self.workspace.win().jump.is_some()
-            || self.workspace.win().share.is_some()
-            || self.workspace.win().ssh_card.is_some()
+        self.dialog_open() || self.menu_open()
+    }
+
+    fn dialog_open(&self) -> bool {
+        let win = self.workspace.win();
+        win.jump.is_some()
+            || win.share.is_some()
+            || win.ssh_card.is_some()
+            || win.agent_picker.is_some()
             || self.workspace.machine_settings.relay_warning.is_some()
             || self.workspace.connect_here()
-            || self.workspace.win().prompt.is_some()
-            || self.workspace.win().new_tab_menu.is_some()
-            || self.workspace.win().pane_menu.is_some()
-            || self.workspace.win().person_card.is_some()
-            || self.workspace.win().dropdown.is_some()
+    }
+
+    fn menu_open(&self) -> bool {
+        let win = self.workspace.win();
+        win.prompt.is_some()
+            || win.new_tab_menu.is_some()
+            || win.pane_menu.is_some()
+            || win.person_card.is_some()
+            || win.dropdown.is_some()
             || matches!(self.workspace.section_menu(), crate::model::workspace::SectionMenu::Open { .. })
-            || self.workspace.win().switcher.is_some()
+            || win.switcher.is_some()
             || self.workspace.git_over().is_some()
     }
 

@@ -43,6 +43,7 @@ mod paste;
 mod person_card;
 mod private;
 mod prompt;
+mod quick_start;
 mod reach;
 mod resume;
 mod reveal;
@@ -353,6 +354,10 @@ pub struct Workspace {
     pub chats: super::chat::Chats,
     /// Read-only log cache for helper shells viewed in the side panel.
     pub shells_cache: super::shells::ShellsCache,
+    /// First-launch quick start guide still pending until dismissed (`layout.json`).
+    pub quick_start_pending: bool,
+    /// Whether this device has asked the user to choose a preferred agent (`layout.json`).
+    pub preferred_agent_asked: bool,
 }
 
 /// The sidebar's width range.

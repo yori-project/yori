@@ -89,6 +89,10 @@ pub struct WindowState {
     pub chat: super::super::super::chat::panel::Panels,
     /// The helper shells side panel open in this window, if any.
     pub shells: Option<super::super::super::shells::ShellPanel>,
+    /// The floating quick start guide while open in this window.
+    pub quick_start: Option<super::super::super::quick_start::QuickStart>,
+    /// The modal preferred agent picker while open in this window.
+    pub agent_picker: Option<super::super::super::agent_picker::AgentPicker>,
 }
 
 impl WindowState {
@@ -124,6 +128,8 @@ impl WindowState {
             message_short: None,
             chat: Default::default(),
             shells: None,
+            quick_start: None,
+            agent_picker: None,
         }
     }
 
@@ -163,6 +169,8 @@ impl WindowState {
             message_short: None,
             chat: Default::default(),
             shells: None,
+            quick_start: None,
+            agent_picker: None,
         }
     }
 }

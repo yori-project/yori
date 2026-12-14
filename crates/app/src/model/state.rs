@@ -21,7 +21,7 @@ use super::workspace::{Daemon, Workspace};
 use agent_rows::{agents, agents_view};
 use avatar::avatar_json;
 use desktop::{echo_json, notifications_json, sounds_json};
-use dialogs::{jump, new_tab_menu, share, ssh_card};
+use dialogs::{agent_picker, jump, new_tab_menu, quick_start, share, ssh_card};
 use notification::note;
 use pane_bar::bar_json;
 use panes::panes_json;
@@ -77,6 +77,8 @@ pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
         // The settings tab's open drop-down list.
         "dropdown": w.dropdown_json(),
         "ssh_card": ssh_card(w),
+        "quick_start": quick_start(w),
+        "agent_picker": agent_picker(w),
         "settings": settings_json(w),
         "agents_view": agents_view(w),
         "connect": w.connect.to_json(&w.hosts_to_add(), &w.paired_machines()),

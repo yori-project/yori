@@ -67,4 +67,22 @@ impl<'a> Canvas<'a, '_> {
     pub fn fit(&mut self, set: Type, text: &str, max: f32) -> String {
         self.fonts.fit(set.face, set.size, text, max)
     }
+
+    /// `text` wrapped into lines at most `width` wide at spaces, set in `set`.
+    pub fn wrap(&mut self, set: Type, text: &str, width: f32) -> Vec<String> {
+        let mut lines = Vec::new();
+        let mut line = String::new();
+        for word in text.split(' ') {
+            let tried = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+            if !line.is_empty() && self.measure(set, &tried) > width {
+                lines.push(std::mem::replace(&mut line, word.to_string()));
+            } else {
+                line = tried;
+            }
+        }
+        if !line.is_empty() {
+            lines.push(line);
+        }
+        lines.into_iter().map(|l| self.fit(set, &l, width)).collect()
+    }
 }

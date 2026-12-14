@@ -5195,7 +5195,7 @@ dependencies = [
 
 [[package]]
 name = "yori-app"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "block2 0.6.2",
  "bytemuck",
@@ -5265,7 +5265,7 @@ dependencies = [
 
 [[package]]
 name = "yori-app-scenarios"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -5282,7 +5282,7 @@ dependencies = [
 
 [[package]]
 name = "yori-automation"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "serde_json",
 ]

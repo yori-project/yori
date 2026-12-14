@@ -281,6 +281,8 @@ pub enum Command {
     ForwardOpen,
     /// Stop forwarding a machine's port: `<machine> <port>`.
     ForwardStop,
+    /// Open the interactive quick start guide in the current window.
+    QuickStart,
 }
 
 /// Which part of the app runs a command: each has its own `Workspace`

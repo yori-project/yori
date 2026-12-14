@@ -360,6 +360,10 @@ pub enum Target {
     SwitcherOutside,
     /// Something of the git menu or one of its pickers.
     GitMenu(crate::model::git_menu::Hit),
+    /// Something on the floating quick start guide card.
+    QuickStart(crate::model::quick_start::Hit),
+    /// Something on the modal preferred agent picker card.
+    AgentPicker(crate::model::agent_picker::Hit),
 }
 
 impl Target {

@@ -132,3 +132,32 @@ pub(super) fn jump(w: &Workspace) -> Value {
         "items": items,
     })
 }
+
+/// The floating quick start guide, while open: its current step, index,
+/// total steps, selected agent on Step 5, and whether first-launch auto-open
+/// is still pending.
+pub(super) fn quick_start(w: &Workspace) -> Value {
+    let Some(q) = &w.win().quick_start else { return Value::Null };
+    json!({
+        "step": q.step.id(),
+        "index": q.step.index() + 1,
+        "total": super::super::quick_start::Step::ALL.len(),
+        "selected_agent": w.quick_start_selected_agent().map(|e| e.id.as_str()),
+        "pending": w.quick_start_pending,
+    })
+}
+
+/// The first-click preferred agent picker, while open: its machine, pin,
+/// installed agents in order, and highlighted row.
+pub(super) fn agent_picker(w: &Workspace) -> Value {
+    let Some(p) = &w.win().agent_picker else { return Value::Null };
+    let agents: Vec<&str> = w.installed_agents_on(&p.machine).iter().map(|e| e.id.as_str()).collect();
+    json!({
+        "machine": p.machine.as_str(),
+        "machine_name": p.machine_name,
+        "pin": p.pin.to_string(),
+        "pin_name": p.pin_name,
+        "agents": agents,
+        "selected": p.selected,
+    })
+}

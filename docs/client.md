@@ -1912,7 +1912,13 @@ an owner of kai-box reads its files", and the daemon refuses anyway.
   offers it on each machine where it is installed, and falls back to the
   most-used agent where it isn't (saying `(<favourite> isn't installed on
   <machine>)` in the button's tooltip), or while none is picked ("Most
-  used", no line in the file). The new-tab menu lists every installed
+  used", no line in the file). On a device where no favourite agent is set
+  yet and two or more catalog agents are installed on that machine, the
+  first click on a pin's agent button opens the **preferred agent picker**
+  (tooltip "Choose preferred agent for <folder> on <machine>") so you can
+  pick your preferred agent (saved to `settings.toml` as `agent` and
+  started immediately) or choose "Use most-used"; subsequent clicks
+  quick-start right away. The new-tab menu lists every installed
   agent either way.
   The most-used agent is the catalog agent started most often on
   that machine from this device (`layout.json`'s `agent_starts`, counting
@@ -2407,6 +2413,7 @@ than a terminal) so it can be added later without a rewrite.
 | Hand over to the asker | ⌘Y | Ctrl+Shift+Y |
 | Share session: the Share dialog (`session.share`) | ⌘S | Ctrl+Shift+S |
 | Session history: the focused pane's session's history tab (`session.history`, Jump anywhere only) | none | none |
+| Quick start: interactive first-launch guide (`quick-start.open`, Jump anywhere only; opens automatically on a fresh install with no `layout.json` until dismissed) | none | none |
 | Chat: the focused pane's session's chat panel, open with its composer (`chat.toggle`) | ⌘⇧C | Ctrl+Shift+Alt+C |
 | Expand the chat panel, or put it back beside the panes; collapse it, which closes it (`chat.expand`, `chat.collapse`; Jump anywhere, rebindable) | none | none |
 | Collapse the sidebar to the rail, or open it | ⌘B | Ctrl+Shift+B |

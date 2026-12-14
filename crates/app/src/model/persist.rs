@@ -214,7 +214,7 @@ fn is_zero(n: &usize) -> bool {
 }
 
 /// The window's size, place and sidebar.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct SavedWindow {
     /// Logical width.
     pub width: f32,
@@ -259,6 +259,14 @@ pub struct SavedWindow {
     /// The Agents view shows only agents your person started.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub agents_mine_only: bool,
+    /// Whether the first-launch quick start guide is still pending on this
+    /// device (true only on a fresh install until dismissed or completed).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub quick_start_pending: bool,
+    /// Whether this device has already asked the user to pick a preferred
+    /// agent for pin quick actions.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub preferred_agent_asked: bool,
     /// The keys a later release added, written back as they were.
     #[serde(flatten)]
     pub other: OtherKeys,

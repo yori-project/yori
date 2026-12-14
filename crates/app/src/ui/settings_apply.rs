@@ -154,6 +154,10 @@ impl App {
     /// Write `key = value` to `settings.toml` (the settings tab, Jump
     /// anywhere's themes): it applies once written, and only then says saved.
     pub(super) fn save_setting(&mut self, key: &str, value: toml::Value) -> Result<u64, String> {
+        if key == "agent" && !self.workspace.preferred_agent_asked {
+            self.workspace.preferred_agent_asked = true;
+            self.workspace.layout_changed = true;
+        }
         self.settings_status = None;
         self.redraw();
         match self.config.set(key, value) {

@@ -1693,11 +1693,7 @@ fn a_part_1_layout_moves_into_the_sessions_structures_once() {
             machine_order: vec![MachineId::of(&fp(4)).to_string(), MachineId::of(&fp(3)).to_string()],
             collapsed: vec![MachineId::of(&fp(4)).to_string()],
             known_machines: vec![MachineId::of(&fp(3)).to_string(), MachineId::of(&fp(4)).to_string()],
-            agent_starts: Default::default(),
-            diff_layout: None,
-            agents_order: None,
-            agents_mine_only: false,
-            other: Default::default(),
+            ..Default::default()
         },
         groups: Vec::new(),
         hidden: Vec::new(),

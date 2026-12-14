@@ -12,6 +12,7 @@ use crate::ui::{App, connect, share};
 enum OpenCard {
     Share,
     SshCard,
+    AgentPicker,
     Jump,
     Connect,
     NewTabMenu,
@@ -26,6 +27,7 @@ enum OpenCard {
 struct Open {
     share: bool,
     ssh_card: bool,
+    agent_picker: bool,
     jump: bool,
     connect: bool,
     new_tab_menu: bool,
@@ -40,6 +42,7 @@ impl Open {
         Open {
             share: win.share.is_some(),
             ssh_card: win.ssh_card.is_some(),
+            agent_picker: win.agent_picker.is_some(),
             jump: win.jump.is_some(),
             connect: w.connect_here(),
             new_tab_menu: win.new_tab_menu.is_some(),
@@ -55,25 +58,16 @@ impl Open {
     /// anywhere, Add a machine's card, the new-tab menu and a person card
     /// (which closes as any of the others opens).
     fn card_over_menus(self) -> Option<OpenCard> {
-        if self.share && !self.jump {
-            return Some(OpenCard::Share);
-        }
-        if self.ssh_card && !self.jump {
-            return Some(OpenCard::SshCard);
-        }
-        if self.jump {
-            return Some(OpenCard::Jump);
-        }
-        if self.connect {
-            return Some(OpenCard::Connect);
-        }
-        if self.new_tab_menu {
-            return Some(OpenCard::NewTabMenu);
-        }
-        if self.person_card {
-            return Some(OpenCard::PersonCard);
-        }
-        None
+        let order = [
+            (self.share && !self.jump, OpenCard::Share),
+            (self.ssh_card && !self.jump, OpenCard::SshCard),
+            (self.agent_picker && !self.jump, OpenCard::AgentPicker),
+            (self.jump, OpenCard::Jump),
+            (self.connect, OpenCard::Connect),
+            (self.new_tab_menu, OpenCard::NewTabMenu),
+            (self.person_card, OpenCard::PersonCard),
+        ];
+        order.into_iter().find_map(|(open, card)| open.then_some(card))
     }
 
     /// The card that takes a click the menus left: the pane menu, then the
@@ -111,6 +105,7 @@ impl App {
         match card {
             OpenCard::Share => self.share_takes(target, button),
             OpenCard::SshCard => self.ssh_card_takes(target, button),
+            OpenCard::AgentPicker => self.agent_picker_takes(target, button),
             OpenCard::Jump => self.jump_takes(target, button),
             OpenCard::Connect => self.connect_takes(target, button),
             OpenCard::NewTabMenu => self.new_tab_menu_takes(target, button),
@@ -232,6 +227,7 @@ mod tests {
         let all = Open {
             share: true,
             ssh_card: true,
+            agent_picker: true,
             jump: true,
             connect: true,
             new_tab_menu: true,
@@ -242,11 +238,15 @@ mod tests {
         let none = Open::default();
         assert_eq!(none.card_over_menus(), None);
         assert_eq!(none.card_under_menus(), None);
-        // Jump anywhere opens over the Share dialog and the SSH card.
+        // Jump anywhere opens over the Share dialog, SSH card and agent picker.
         assert_eq!(all.card_over_menus(), Some(OpenCard::Jump));
         assert_eq!(Open { jump: false, ..all }.card_over_menus(), Some(OpenCard::Share));
         assert_eq!(Open { share: false, jump: false, ..all }.card_over_menus(), Some(OpenCard::SshCard));
-        let below_jump = Open { share: false, ssh_card: false, jump: false, ..all };
+        assert_eq!(
+            Open { share: false, ssh_card: false, jump: false, ..all }.card_over_menus(),
+            Some(OpenCard::AgentPicker)
+        );
+        let below_jump = Open { share: false, ssh_card: false, agent_picker: false, jump: false, ..all };
         assert_eq!(below_jump.card_over_menus(), Some(OpenCard::Connect));
         assert_eq!(Open { connect: false, ..below_jump }.card_over_menus(), Some(OpenCard::NewTabMenu));
         assert_eq!(

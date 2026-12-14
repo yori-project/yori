@@ -14,6 +14,7 @@
 //! program holding the frame (synchronized output).
 
 mod about_to_wait;
+mod agent_picker;
 pub mod agents_view;
 mod automation_answer;
 mod automation_input;
@@ -70,6 +71,7 @@ mod pointer_down;
 mod pointer_move;
 mod pointer_shape;
 mod pointer_up;
+mod quick_start;
 pub mod reopen;
 mod row_look;
 mod run_command;

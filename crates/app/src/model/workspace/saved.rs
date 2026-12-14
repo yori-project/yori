@@ -39,6 +39,8 @@ impl Workspace {
                 agents_order: (self.agents_view.order != super::super::agents_view::Order::Urgency)
                     .then_some(OrUnknown::Known(self.agents_view.order)),
                 agents_mine_only: self.agents_view.mine_only,
+                quick_start_pending: self.quick_start_pending,
+                preferred_agent_asked: self.preferred_agent_asked,
                 other: OtherKeys::default(),
             },
             groups,

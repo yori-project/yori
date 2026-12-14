@@ -27,31 +27,38 @@ impl Workspace {
                 self.open_agents_view();
                 Ok(())
             }
+            Command::QuickStart => {
+                self.open_quick_start();
+                Ok(())
+            }
             // The window runs it: it writes `settings.toml`.
             Command::SwitchTheme => Err("switching theme needs the window".into()),
             Command::FavouriteAgent => Err("choosing the favourite agent needs the window".into()),
             Command::NewTab => self.new_tab_in_session(Run::Shell),
             Command::NewSession => self.new_session(Run::Shell),
-            // The app's windows.
+            other => self.window_nav_command(other, args),
+        }
+    }
+
+    /// Window creation, closing, switching, and moving tabs between windows.
+    fn window_nav_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+        match command {
             Command::NewWindow => self.new_window().map(drop),
             Command::CloseWindow => {
-                let window = match args.first() {
-                    Some(w) => Some(WindowId::parse(w).ok_or("there's no such window")?),
-                    None => None,
-                };
+                let window = args.first().map(|w| WindowId::parse(w).ok_or("there's no such window")).transpose()?;
                 self.close_window(window)
             }
             Command::NextWindow => self.step_window(1).map(drop),
             Command::PreviousWindow => self.step_window(-1).map(drop),
-            Command::FocusWindow => match args.first().and_then(|w| WindowId::parse(w)) {
-                Some(w) => self.focus_window(w),
-                None => Err("go to which window? `window.focus` needs one (`w2`)".into()),
-            },
+            Command::FocusWindow => {
+                let w = args
+                    .first()
+                    .and_then(|w| WindowId::parse(w))
+                    .ok_or("go to which window? `window.focus` needs one (`w2`)")?;
+                self.focus_window(w)
+            }
             Command::TabToNewWindow => {
-                let tab = match args.first() {
-                    Some(t) => Some(TabId::parse(t).ok_or("there's no such tab")?),
-                    None => None,
-                };
+                let tab = args.first().map(|t| TabId::parse(t).ok_or("there's no such tab")).transpose()?;
                 self.tab_to_new_window(tab).map(drop)
             }
             Command::TabToWindow => {

@@ -70,7 +70,12 @@ impl App {
             }
             // The agent and editor quick actions.
             Target::PinAgent { machine, pin } => {
-                if let Err(why) = self.workspace.start_pin_agent(&machine, pin) {
+                let res = if self.workspace.needs_preferred_agent(&machine) {
+                    self.workspace.open_agent_picker(&machine, pin)
+                } else {
+                    self.workspace.start_pin_agent(&machine, pin)
+                };
+                if let Err(why) = res {
                     self.workspace.say(why);
                 }
             }

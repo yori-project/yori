@@ -114,6 +114,23 @@ fn over_panes(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rec
         s.person_card_lost = !super::super::person_card::draw(s, w, open, look, fonts);
         s.cursor = None;
     }
+    // The floating quick start guide, hidden whenever a modal dialog is open.
+    if let Some(guide) = &w.win().quick_start
+        && !modal_dialog_open(w)
+    {
+        super::super::quick_start::draw(s, w, guide, look, fonts);
+    }
+}
+
+/// Whether a modal dialog covers the window (suppressing the floating quick start).
+fn modal_dialog_open(w: &Workspace) -> bool {
+    let win = w.win();
+    w.connect_here()
+        || win.share.is_some()
+        || win.ssh_card.is_some()
+        || win.agent_picker.is_some()
+        || w.machine_settings.relay_warning.is_some()
+        || win.jump.is_some()
 }
 
 /// The open question and where it is drawn: over the panes when asked
@@ -155,6 +172,10 @@ fn dialogs(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
     }
     if let Some(card) = &w.win().ssh_card {
         super::super::sshcard::draw(s, w, card, look, fonts);
+        s.cursor = None;
+    }
+    if let Some(picker) = &w.win().agent_picker {
+        super::super::agent_picker::draw(s, w, picker, look, fonts);
         s.cursor = None;
     }
     if w.machine_settings.relay_warning.is_some() {

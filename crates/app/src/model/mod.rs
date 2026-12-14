@@ -4,6 +4,7 @@
 //! into its commands.
 
 pub mod agent_list;
+pub mod agent_picker;
 pub mod agents_view;
 pub mod cache;
 pub mod catalog;
@@ -46,6 +47,7 @@ pub mod persist;
 pub mod person_card;
 pub mod predict;
 pub mod presence;
+pub mod quick_start;
 pub mod render;
 pub mod resume;
 pub mod role_words;

@@ -159,6 +159,7 @@ const AFTER_GIT_MENU: &[(&str, &str)] = &[
     ("worktrees.clean-up", "Clean up worktree"),
     ("forward.open", "Forward a port of a machine"),
     ("forward.stop", "Stop forwarding a port"),
+    ("quick-start.open", "Quick start"),
 ];
 
 #[test]

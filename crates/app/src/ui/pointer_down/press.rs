@@ -30,6 +30,7 @@ macro_rules! taken_above {
             | Target::SshCard
             | Target::SshSuggest(_)
             | Target::SshSave
+            | Target::AgentPicker(_)
             | Target::NewTabItem(_)
             | Target::NewTabOutside
             | Target::NewTabCard
@@ -93,6 +94,7 @@ impl App {
     pub(super) fn press(&mut self, target: Target, at: (f32, f32), double: bool) {
         match target {
             taken_above!() => {}
+            Target::QuickStart(hit) => self.quick_start_click(hit),
             t @ chrome!() => self.press_chrome(t, at, double),
             t => self.press_content(t, at, double),
         }
@@ -144,7 +146,9 @@ impl App {
     /// A press on a pane's bar or a view, a card, the files or the pins.
     fn press_content(&mut self, target: Target, at: (f32, f32), double: bool) {
         match target {
-            taken_above!() | chrome!() => unreachable!("`press` takes these itself, or gives them to `press_chrome`"),
+            taken_above!() | chrome!() | Target::QuickStart(_) => {
+                unreachable!("`press` takes these itself, or gives them to `press_chrome`")
+            }
             t @ (Target::Split(_)
             | Target::Close(_)
             | Target::Zoom(_)

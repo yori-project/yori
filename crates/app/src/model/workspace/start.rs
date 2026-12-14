@@ -27,22 +27,10 @@ impl Workspace {
     /// A window with no tabs yet, restoring `saved` once the daemon has
     /// listed its sessions.
     pub fn new(keymap: Keymap, saved: Option<Saved>, machine: String, home: Option<PathBuf>) -> Workspace {
-        let (window, position, sidebar_width, sidebar_visible) = match &saved {
-            Some(s) => (
-                (s.window.width.max(640.0), s.window.height.max(400.0)),
-                s.window.x.zip(s.window.y),
-                s.window.sidebar_width.clamp(SIDEBAR_MIN, SIDEBAR_MAX),
-                s.window.sidebar_visible,
-            ),
-            None => ((1440.0, 900.0), None, SIDEBAR_DEFAULT, true),
-        };
-        let mut machines = Machines::new(machine);
-        if let Some(s) = &saved {
-            machines.star = s.window.star.clone().map(MachineId::new);
-            machines.order = s.window.machine_order.iter().cloned().map(MachineId::new).collect();
-            machines.collapsed = s.window.collapsed.iter().cloned().map(MachineId::new).collect();
-            machines.known = s.window.known_machines.iter().cloned().map(MachineId::new).collect();
-        }
+        let quick_start_pending = saved.as_ref().is_none_or(|s| s.window.quick_start_pending);
+        let preferred_agent_asked = saved.as_ref().is_some_and(|s| s.window.preferred_agent_asked);
+        let first_window = initial_window(saved.as_ref(), quick_start_pending);
+        let machines = initial_machines(machine, saved.as_ref());
         let before = saved.as_ref().filter(|s| !s.tabs.is_empty()).map(|s| (s.tabs.clone(), s.active));
         let mut w = Workspace {
             layout: Layout::new(),
@@ -66,16 +54,7 @@ impl Workspace {
             new_build: false,
             keymap,
             effects: Vec::new(),
-            windows: BTreeMap::from([(
-                super::super::layout::WindowId::FIRST,
-                WindowState {
-                    window,
-                    window_position: position,
-                    sidebar_visible,
-                    sidebar_width,
-                    ..WindowState::blank()
-                },
-            )]),
+            windows: BTreeMap::from([(super::super::layout::WindowId::FIRST, first_window)]),
             raise: None,
             terminal_windows: HashMap::new(),
             connect_window: None,
@@ -143,6 +122,8 @@ impl Workspace {
             },
             chats: Default::default(),
             shells_cache: Default::default(),
+            quick_start_pending,
+            preferred_agent_asked,
         };
         if let Some(saved) = &saved {
             w.restore_strip(saved);
@@ -210,4 +191,37 @@ impl Workspace {
             .iter()
             .find_map(|s| s.terminals.iter().find(|t| &t.id == id).map(|t| (s.id.clone(), t.state.clone())))
     }
+}
+
+/// The first window's geometry, sidebar and initial quick start state.
+fn initial_window(saved: Option<&Saved>, quick_start_pending: bool) -> WindowState {
+    let (window, window_position, sidebar_width, sidebar_visible) = match saved {
+        Some(s) => (
+            (s.window.width.max(640.0), s.window.height.max(400.0)),
+            s.window.x.zip(s.window.y),
+            s.window.sidebar_width.clamp(SIDEBAR_MIN, SIDEBAR_MAX),
+            s.window.sidebar_visible,
+        ),
+        None => ((1440.0, 900.0), None, SIDEBAR_DEFAULT, true),
+    };
+    WindowState {
+        window,
+        window_position,
+        sidebar_visible,
+        sidebar_width,
+        quick_start: quick_start_pending.then(super::super::quick_start::QuickStart::new),
+        ..WindowState::blank()
+    }
+}
+
+/// This device's machines state restored from `saved`.
+fn initial_machines(machine: String, saved: Option<&Saved>) -> Machines {
+    let mut machines = Machines::new(machine);
+    if let Some(s) = saved {
+        machines.star = s.window.star.clone().map(MachineId::new);
+        machines.order = s.window.machine_order.iter().cloned().map(MachineId::new).collect();
+        machines.collapsed = s.window.collapsed.iter().cloned().map(MachineId::new).collect();
+        machines.known = s.window.known_machines.iter().cloned().map(MachineId::new).collect();
+    }
+    machines
 }

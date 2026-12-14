@@ -52,6 +52,8 @@ impl App {
             self.relay_warning_key(press);
         } else if self.workspace.win().ssh_card.is_some() {
             self.ssh_address_key(press);
+        } else if self.workspace.win().agent_picker.is_some() {
+            self.agent_picker_key(press);
         } else if self.workspace.connect_here() {
             self.connect_key(press);
         } else {

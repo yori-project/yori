@@ -82,7 +82,11 @@ fn hover_cursor(hover: Option<&Target>) -> CursorIcon {
                 | Target::SettingsPage
                 | Target::AgentsPage,
             ) => CursorIcon::Default,
-            Some(Target::Connect(connect::Hit::Outside | connect::Hit::Card)) => CursorIcon::Default,
+            Some(Target::Connect(connect::Hit::Outside | connect::Hit::Card))
+            | Some(Target::QuickStart(crate::model::quick_start::Hit::Card))
+            | Some(Target::AgentPicker(
+                crate::model::agent_picker::Hit::Outside | crate::model::agent_picker::Hit::Card,
+            )) => CursorIcon::Default,
             Some(Target::FontField | Target::CardField(..) | Target::Connect(connect::Hit::Field(_))) => {
                 CursorIcon::Text
             }

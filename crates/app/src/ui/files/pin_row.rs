@@ -73,7 +73,11 @@ pub(super) fn pin_row(c: &mut Canvas, w: &Workspace, row: Rect, p: &PinRow, e: &
     text(c.s, nx, b, Face::Ui, base, colour.with_alpha(alpha), shown);
     let on = w.machines.get(p.machine).map(|m| m.name.clone()).unwrap_or_default();
     c.s.hit_area(r, t.row.clone(), row_tip(&name, &on, p.open));
-    hits(c.s, w, unpin_rect, (&t, &buttons), (&name, &on));
+    hits(
+        c.s,
+        w,
+        PinHits { unpin: unpin_rect, targets: &t, buttons: &buttons, machine: p.machine, name: &name, on: &on },
+    );
 }
 
 /// The row's tooltip: what its click does to its files now.
@@ -200,16 +204,26 @@ fn mark_button(c: &mut Canvas, (rect, entry): (Rect, &CatalogEntry), target: &Ta
     }
 }
 
+struct PinHits<'a, 'w> {
+    unpin: Rect,
+    targets: &'a Targets,
+    buttons: &'a Buttons<'w>,
+    machine: &'a MachineId,
+    name: &'a str,
+    on: &'a str,
+}
+
 /// The row's buttons' click areas and tooltips, over the row's: the
 /// quick action's place takes its click whenever the row is hovered (the
 /// pointer is there), drawn or not yet.
-fn hits(s: &mut Scene, w: &Workspace, unpin: Rect, (t, b): (&Targets, &Buttons), (name, on): (&str, &str)) {
+fn hits(s: &mut Scene, w: &Workspace, h: PinHits<'_, '_>) {
+    let (t, b, name, on) = (h.targets, h.buttons, h.name, h.on);
     s.hit_area(b.terminal, t.terminal.clone(), format!("New terminal in {name} on {on}"));
     if let Some((rect, e)) = b.agent {
-        s.hit_area(rect, t.agent.clone(), w.pin_agent_tip(e, name, on));
+        s.hit_area(rect, t.agent.clone(), w.pin_agent_button_tip(h.machine, e, name, on));
     }
     if let Some((rect, e, state)) = &b.editor {
         s.hit_area(*rect, t.editor.clone(), format!("Open {name} in {}{}", e.name, state.suffix(&e.name, on)));
     }
-    s.hit_area(unpin, t.unpin.clone(), format!("Unpin {name} on {on}"));
+    s.hit_area(h.unpin, t.unpin.clone(), format!("Unpin {name} on {on}"));
 }
