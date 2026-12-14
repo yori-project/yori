@@ -5,9 +5,10 @@
 //! scratch folders.
 //!
 //! And which `yori` the app starts the daemon with: the one its launcher or
-//! bundle names in `YORI_APP_YORI`, else `YORI_BIN`, read once at launch;
-//! neither is passed on to anything the app starts, so they never reach the
-//! daemon or its terminals.
+//! bundle names in `YORI_APP_YORI`, else `YORI_BIN`, else a `yori` bundled
+//! beside `yori-app` inside `Yori.app/Contents/MacOS/`, read once at launch;
+//! neither variable is passed on to anything the app starts, so they never
+//! reach the daemon or its terminals.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -17,24 +18,48 @@ use std::path::{Path, PathBuf};
 pub const APP_YORI: &str = "YORI_APP_YORI";
 
 /// How the app reaches the daemon of `yori_home`, from its environment
-/// `env`: the `yori` named by [`APP_YORI`], else by `YORI_BIN` (whichever
-/// is a file now; neither: the client crate looks further), and `env`
-/// without those two for everything it starts; its dials of other
-/// machines saying and hearing what `dials` gives ([`app_dials`]).
+/// `env`: the `yori` named by [`APP_YORI`], else by `YORI_BIN`, else a
+/// `yori` bundled beside this executable inside `Contents/MacOS/`
+/// (whichever is a file now; none: the client crate looks further), and
+/// `env` without those two variables for everything it starts; its dials
+/// of other machines saying and hearing what `dials` gives ([`app_dials`]).
 pub fn client_options(
     yori_home: &Path,
     env: impl IntoIterator<Item = (OsString, OsString)>,
     dials: yori_client::Dials,
+) -> yori_client::Options {
+    let exe = std::env::current_exe().ok();
+    client_options_with_exe(yori_home, env, dials, exe.as_deref())
+}
+
+fn client_options_with_exe(
+    yori_home: &Path,
+    env: impl IntoIterator<Item = (OsString, OsString)>,
+    dials: yori_client::Dials,
+    exe: Option<&Path>,
 ) -> yori_client::Options {
     let env: Vec<(OsString, OsString)> = env.into_iter().collect();
     let named = |name: &str| {
         env.iter().find(|(k, _)| k == name).map(|(_, v)| PathBuf::from(v)).filter(|p| p.is_absolute() && p.is_file())
     };
     let mut options = yori_client::Options::new(yori_home);
-    options.yori = named(APP_YORI).or_else(|| named("YORI_BIN"));
+    options.yori = named(APP_YORI).or_else(|| named("YORI_BIN")).or_else(|| exe.and_then(bundled_yori));
     options.env = Some(env.into_iter().filter(|(k, _)| k != APP_YORI && k != "YORI_BIN").collect());
     options.dials = dials;
     options
+}
+
+/// A `yori` binary packaged beside `exe` inside a macOS `.app` bundle's
+/// `Contents/MacOS/` folder, so a portable `.dmg` bundle needs no
+/// machine-specific path in its `Info.plist`.
+fn bundled_yori(exe: &Path) -> Option<PathBuf> {
+    let macos = exe.parent()?;
+    let contents = macos.parent()?;
+    if macos.file_name()? != "MacOS" || contents.file_name()? != "Contents" {
+        return None;
+    }
+    let yori = macos.join("yori");
+    (yori.is_absolute() && yori.is_file()).then_some(yori)
 }
 
 /// What the app's dials of other machines say goes to its log (stderr),
@@ -139,6 +164,37 @@ mod tests {
         let options = client_options(Path::new("/tmp/h"), env, yori_client::Dials::default());
         assert_eq!(options.yori, None, "the client crate looks further");
         assert_eq!(options.env, Some(Vec::new()));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_bundled_yori_is_used_inside_an_app_bundle_after_env_overrides() {
+        let dir = std::env::temp_dir().join(format!("yori-paths-bundle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let macos = dir.join("Yori.app/Contents/MacOS");
+        std::fs::create_dir_all(&macos).unwrap();
+        let app = macos.join("yori-app");
+        let bundled = macos.join("yori");
+        let other = dir.join("other-yori");
+        std::fs::write(&app, "").unwrap();
+        std::fs::write(&bundled, "").unwrap();
+        std::fs::write(&other, "").unwrap();
+
+        let options = client_options_with_exe(Path::new("/tmp/h"), [], yori_client::Dials::default(), Some(&app));
+        assert_eq!(options.yori.as_deref(), Some(bundled.as_path()));
+
+        let env = pairs(&[("YORI_BIN", &other)]);
+        let options = client_options_with_exe(Path::new("/tmp/h"), env, yori_client::Dials::default(), Some(&app));
+        assert_eq!(options.yori.as_deref(), Some(other.as_path()), "YORI_BIN wins over bundled yori");
+
+        // Outside Contents/MacOS/, a sibling `yori` is ignored.
+        let loose_app = dir.join("yori-app");
+        let loose_yori = dir.join("yori");
+        std::fs::write(&loose_app, "").unwrap();
+        std::fs::write(&loose_yori, "").unwrap();
+        let options = client_options_with_exe(Path::new("/tmp/h"), [], yori_client::Dials::default(), Some(&loose_app));
+        assert_eq!(options.yori, None);
+
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

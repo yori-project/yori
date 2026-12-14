@@ -83,9 +83,30 @@ fn xml(s: &str) -> String {
 /// The bundle's `Info.plist`, at `version`; launched by the OS, the app
 /// gets `YORI_APP_YORI` set to `yori` (`LSEnvironment`).
 pub fn info_plist(version: &str, yori: &Path) -> io::Result<String> {
-    let version = xml(version);
     let yori = xml(text(yori)?);
-    Ok(format!(
+    Ok(render_plist(version, Some(&yori)))
+}
+
+/// The bundle's `Info.plist` for a portable `.dmg` bundle at `version`:
+/// omits `LSEnvironment` so no machine-specific path is baked in (`yori`
+/// lives beside `yori-app` inside `Contents/MacOS/`).
+pub fn info_plist_portable(version: &str) -> String {
+    render_plist(version, None)
+}
+
+fn render_plist(version: &str, yori_xml: Option<&str>) -> String {
+    let version = xml(version);
+    let ls_env = match yori_xml {
+        Some(yori) => format!(
+            "\t<key>LSEnvironment</key>\n\
+             \t<dict>\n\
+             \t\t<key>YORI_APP_YORI</key>\n\
+             \t\t<string>{yori}</string>\n\
+             \t</dict>\n"
+        ),
+        None => String::new(),
+    };
+    format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -112,17 +133,12 @@ pub fn info_plist(version: &str, yori: &Path) -> io::Result<String> {
 	<string>{version}</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.developer-tools</string>
-	<key>LSEnvironment</key>
-	<dict>
-		<key>YORI_APP_YORI</key>
-		<string>{yori}</string>
-	</dict>
-	<key>LSMinimumSystemVersion</key>
+{ls_env}	<key>LSMinimumSystemVersion</key>
 	<string>11.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 </dict>
 </plist>
 "#
-    ))
+    )
 }

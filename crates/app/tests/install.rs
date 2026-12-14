@@ -284,3 +284,29 @@ fn an_install_said_real_goes_where_it_is_told_and_updates_the_agents() {
     let (ok, said) = t.install_with(Path::new("/usr/bin/true"), &["--real"], Path::new("bin"), &[], true);
     assert!(!ok && said.contains("a relative folder"), "still no relative folder: {said}");
 }
+
+#[test]
+fn the_bundle_subcommand_builds_a_portable_app_bundle() {
+    let t = Trial::new("portable-cli");
+    let app = t.path("built-app");
+    let yori = t.path("built-yori");
+    let out = t.path("out");
+    std::fs::write(&app, "app-bytes").unwrap();
+    std::fs::write(&yori, "yori-bytes").unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_yori-app-install"))
+        .args(["bundle"])
+        .args([&app, &yori, &out])
+        .env_clear()
+        .env("HOME", t.path("realhome"))
+        .output()
+        .expect("running yori-app-install bundle");
+    let said = String::from_utf8_lossy(&result.stdout).into_owned() + &String::from_utf8_lossy(&result.stderr);
+    assert!(result.status.success(), "{said}");
+    let contents = out.join("Yori.app/Contents");
+    assert_eq!(std::fs::read_to_string(contents.join("MacOS/yori-app")).unwrap(), "app-bytes");
+    assert_eq!(std::fs::read_to_string(contents.join("MacOS/yori")).unwrap(), "yori-bytes");
+    let plist = std::fs::read_to_string(contents.join("Info.plist")).unwrap();
+    assert!(!plist.contains("LSEnvironment"), "{plist}");
+    assert!(contents.join("Resources/Yori.icns").is_file());
+    assert_eq!(t.written_at_home(), Vec::<PathBuf>::new());
+}

@@ -287,6 +287,51 @@ fn the_plist_names_the_binary_icon_identifier_and_yori() {
 }
 
 #[test]
+fn the_portable_plist_omits_ls_environment_and_escapes_version() {
+    let plist = info_plist_portable("0.2.0<");
+    for want in ["<string>yori-app</string>", "<string>Yori</string>", "<string>io.github.matthammond96.yori</string>"]
+    {
+        assert!(plist.contains(want), "{want}");
+    }
+    assert!(plist.contains("<string>0.2.0&lt;</string>"));
+    assert!(!plist.contains("LSEnvironment"), "{plist}");
+    assert!(!plist.contains("YORI_APP_YORI"), "{plist}");
+}
+
+#[test]
+fn the_portable_bundle_packages_both_binaries_with_no_machine_paths() {
+    let dir = scratch("portable-bundle");
+    let out = dir.join("stage");
+    let app_bin = a_build(&dir, "app-one");
+    let yori_bin = a_build(&dir, "yori-one");
+    let bundle = build_portable_bundle(&app_bin, &yori_bin, &out, "1.2.3").unwrap();
+    assert_eq!(bundle, out.join("Yori.app"));
+    let contents = bundle.join("Contents");
+    let plist = std::fs::read_to_string(contents.join("Info.plist")).unwrap();
+    assert!(plist.contains("<string>1.2.3</string>"), "{plist}");
+    assert!(!plist.contains("LSEnvironment"), "{plist}");
+    assert!(std::fs::read(contents.join("Resources/Yori.icns")).unwrap().starts_with(b"icns"));
+    let bundled_app = contents.join("MacOS/yori-app");
+    let bundled_yori = contents.join("MacOS/yori");
+    assert_eq!(std::fs::read_to_string(&bundled_app).unwrap(), "app-one");
+    assert_eq!(std::fs::read_to_string(&bundled_yori).unwrap(), "yori-one");
+    assert_eq!(std::fs::metadata(&bundled_app).unwrap().permissions().mode() & 0o777, 0o755);
+    assert_eq!(std::fs::metadata(&bundled_yori).unwrap().permissions().mode() & 0o777, 0o755);
+
+    // Building again replaces the existing bundle cleanly.
+    build_portable_bundle(&a_build(&dir, "app-two"), &a_build(&dir, "yori-two"), &out, "1.2.4").unwrap();
+    assert_eq!(std::fs::read_to_string(&bundled_app).unwrap(), "app-two");
+    assert_eq!(std::fs::read_to_string(&bundled_yori).unwrap(), "yori-two");
+    assert_eq!(dotted(&out), Vec::<String>::new());
+
+    // A missing daemon binary leaves the previous bundle intact.
+    assert!(build_portable_bundle(&a_build(&dir, "app-three"), &dir.join("missing"), &out, "1.2.5").is_err());
+    assert_eq!(std::fs::read_to_string(&bundled_app).unwrap(), "app-two");
+    assert_eq!(dotted(&out), Vec::<String>::new());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn an_app_answers_only_while_its_socket_listens_and_asking_never_hangs() {
     let dir = scratch("answers");
     let socket = dir.join("app.sock");

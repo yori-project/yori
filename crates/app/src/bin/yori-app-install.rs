@@ -6,6 +6,7 @@
 //! yori-app-install [--real] check <install folder>
 //! yori-app-install [--real] app <built yori-app> <install folder>
 //! yori-app-install [--real] running <install folder>
+//! yori-app-install bundle <built yori-app> <built yori> <out folder>
 //!
 //! --real   The folders given are your real setup, not a trial install:
 //!          install there even outside the defaults (a relative or empty
@@ -78,11 +79,19 @@ fn update_agents(places: &places::Places) {
     }
 }
 
+fn build_bundle(built: &Path, yori: &Path, out_dir: &Path) -> Result<(), String> {
+    let dest = install::build_portable_bundle(built, yori, out_dir, VERSION)
+        .map_err(|e| format!("building the bundle: {e}"))?;
+    println!("built Yori {VERSION} bundle at {}", dest.display());
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let (asked, args) = said_real(std::env::args_os().skip(1).collect());
     let done = match (args.first().and_then(|a| a.to_str()), args.len()) {
         (Some("check"), 2) => places_for(Path::new(&args[1]), asked).map(|_| ()),
         (Some("app"), 3) => install_app(Path::new(&args[1]), Path::new(&args[2]), asked),
+        (Some("bundle"), 4) => build_bundle(Path::new(&args[1]), Path::new(&args[2]), Path::new(&args[3])),
         (Some("running"), 2) => {
             return match places_for(Path::new(&args[1]), asked) {
                 Ok(p) if install::app_answers(&p.app_home.join("app.sock")) => ExitCode::SUCCESS,
@@ -92,7 +101,7 @@ fn main() -> ExitCode {
         _ => {
             eprintln!(
                 "usage: yori-app-install [--real] check <install folder> | app <built yori-app> <install folder> \
-                 | running <install folder>"
+                 | running <install folder> | bundle <built yori-app> <built yori> <out folder>"
             );
             return ExitCode::from(2);
         }

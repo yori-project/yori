@@ -3,18 +3,21 @@
 # own tag) builds the app and its installer for macOS (Apple silicon),
 # zips the two into Yori-macos-aarch64.zip, and, once the daemon's
 # repository has put its three `yori` builds in the draft of release
-# v0.2.0 here, adds the zip to it. A job with no environment and a token
-# that only reads checks the draft (exactly those four files, the Linux
-# x86_64 `yori` run to say this version and the daemon's commit its notes
-# name) and lists their SHA-256s. The last job, in the environment
-# `release` (the owner's approval, version tags only), runs nothing the
-# draft holds: it takes that list once the draft's files still match it
-# exactly, signs it with the release key as SHA256SUMS, as that commit's
-# (`yori <version> <commit>`), checks the signature against the
-# release.pub packaged in the yori-release this repository locks,
-# uploads both, and stops. Publishing is a separate step with no
-# key, once the signed draft is checked; a published release never
-# changes. How and why: docs/engineering/releases.md.
+# v0.2.0 here, adds the zip, builds a self-contained Yori-macos-aarch64.dmg
+# (bundling `yori` inside Yori.app, signed and notarized when Apple
+# credentials are configured in `release`), and adds the dmg too. A job
+# with no environment and a token that only reads checks the draft
+# (exactly those five files, the Linux x86_64 `yori` run to say this
+# version and the daemon's commit its notes name) and lists their
+# SHA-256s. The last job, in the environment `release` (the owner's
+# approval, version tags only), runs nothing the draft holds: it takes
+# that list once the draft's files still match it exactly, signs it with
+# the release key as SHA256SUMS, as that commit's (`yori <version>
+# <commit>`), checks the signature against the release.pub packaged in
+# the yori-release this repository locks, uploads both, and stops.
+# Publishing is a separate step with no key, once the signed draft is
+# checked; a published release never changes. How and why:
+# docs/engineering/releases.md.
 #
 # The app built here says it was released (`yori-app 0.2.0 (a1b2c3d)`,
 # YORI_RELEASE, which must be the workspace's version); any other build
@@ -179,6 +182,64 @@ jobs:
           done
       - name: add the app
         run: gh release upload "$YORI_RELEASE" --clobber dist/Yori-macos-aarch64.zip
+      - name: daemon binary for the macOS dmg
+        run: gh release download "$YORI_RELEASE" --pattern yori-macos-aarch64 --dir daemon-macos
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: daemon-macos
+          path: daemon-macos/
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  # Build Yori-macos-aarch64.dmg with Yori.app (bundling yori-macos-aarch64
+  # without executing it) and an /Applications symlink, signed and notarized
+  # when Apple credentials are set in `release`. Then hand what the draft
+  # holds to `check` as this run's artifact `draft`.
+  dmg:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [macos, add]
+    runs-on: macos-15
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/build-dmg.sh
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos
+          path: dist/macos
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: daemon-macos
+          path: dist/daemon
+      - name: build and sign the dmg
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          mkdir -p dist/app out
+          ditto -x -k dist/macos/Yori-macos-aarch64.zip dist/app
+          chmod +x dist/app/yori-app dist/app/yori-app-install
+          scripts/build-dmg.sh \
+            dist/app/yori-app \
+            dist/app/yori-app-install \
+            dist/daemon/yori-macos-aarch64 \
+            out/Yori-macos-aarch64.dmg
+      - name: add the dmg
+        run: gh release upload "$YORI_RELEASE" --clobber out/Yori-macos-aarch64.dmg
       - name: what the draft holds
         run: |
           gh release download "$YORI_RELEASE" --dir held/files
@@ -192,13 +253,13 @@ jobs:
           overwrite: true
 
   # The draft checked, apart from the key: exactly the joint release's
-  # four files, the Linux x86_64 `yori` run to say this version and the
+  # five files, the Linux x86_64 `yori` run to say this version and the
   # daemon's commit its notes name. A job with no environment and a token
   # that only reads, so nothing the draft holds ever runs where the key
   # is. Its outputs are the list the signing job signs and that commit.
   check:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: add
+    needs: dmg
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -216,7 +277,7 @@ jobs:
         run: |
           mv held/files dist
           listed="$(LC_ALL=C ls dist)"
-          wanted="$(printf '%s\n' Yori-macos-aarch64.zip yori-linux-aarch64 yori-linux-x86_64 yori-macos-aarch64)"
+          wanted="$(printf '%s\n' Yori-macos-aarch64.dmg Yori-macos-aarch64.zip yori-linux-aarch64 yori-linux-x86_64 yori-macos-aarch64)"
           if [ "$listed" != "$wanted" ]; then
             echo "::error::the draft of $YORI_RELEASE holds $(echo "$listed" | paste -sd ' '), not exactly $(echo "$wanted" | paste -sd ' ')"
             exit 1
@@ -239,7 +300,7 @@ jobs:
         id: sums
         run: |
           cd dist
-          sums="$(sha256sum yori-linux-x86_64 yori-linux-aarch64 yori-macos-aarch64 Yori-macos-aarch64.zip)"
+          sums="$(sha256sum yori-linux-x86_64 yori-linux-aarch64 yori-macos-aarch64 Yori-macos-aarch64.zip Yori-macos-aarch64.dmg)"
           echo "$sums"
           { echo "sums<<END_OF_SUMS"; echo "$sums"; echo "END_OF_SUMS"; } >> "$GITHUB_OUTPUT"
 
@@ -271,14 +332,14 @@ jobs:
         run: |
           gh release download "$YORI_RELEASE" --dir dist
           listed="$(LC_ALL=C ls dist)"
-          wanted="$(printf '%s\n' Yori-macos-aarch64.zip yori-linux-aarch64 yori-linux-x86_64 yori-macos-aarch64)"
+          wanted="$(printf '%s\n' Yori-macos-aarch64.dmg Yori-macos-aarch64.zip yori-linux-aarch64 yori-linux-x86_64 yori-macos-aarch64)"
           if [ "$listed" != "$wanted" ]; then
             echo "::error::the draft of $YORI_RELEASE holds $(echo "$listed" | paste -sd ' '), not exactly $(echo "$wanted" | paste -sd ' ')"
             exit 1
           fi
           cd dist
           printf '%s\n' "$CHECKED" > SHA256SUMS
-          sha256sum yori-linux-x86_64 yori-linux-aarch64 yori-macos-aarch64 Yori-macos-aarch64.zip > "$RUNNER_TEMP/now"
+          sha256sum yori-linux-x86_64 yori-linux-aarch64 yori-macos-aarch64 Yori-macos-aarch64.zip Yori-macos-aarch64.dmg > "$RUNNER_TEMP/now"
           if ! cmp -s SHA256SUMS "$RUNNER_TEMP/now"; then
             echo "::error::the draft's files changed since they were checked"
             exit 1

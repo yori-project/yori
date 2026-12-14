@@ -3,14 +3,16 @@
 The app's part of each release of Yori, and the signing of it. A release
 is joint: version `v0.2.0` of this repository's releases, at
 <https://github.com/yori-project/yori/releases>, holding the daemon
-repository's three `yori` builds and this repository's file, with a
-signed list of the four. Which files, and how a machine checks a release
-before it installs it, is the daemon's release's to say; the pipeline
-here is `.github/workflows/release.yml`.
+repository's three `yori` builds and this repository's two macOS
+artifacts, with a signed list of the five. Which files `yori update`
+requires, and how a machine checks a release before it installs it, is
+the daemon's release's to say; the pipeline here is
+`.github/workflows/release.yml`.
 
 | File | What |
 |---|---|
-| `Yori-macos-aarch64.zip` | the app (`yori-app`) and its installer (`yori-app-install`) |
+| `Yori-macos-aarch64.dmg` | drag-to-Applications disk image containing `Yori.app` (with matching `yori` bundled inside `Contents/MacOS/`), signed and notarized when Apple credentials are configured |
+| `Yori-macos-aarch64.zip` | the app (`yori-app`) and its installer (`yori-app-install`), used by `yori update` |
 
 The app says its version and this repository's commit (`yori-app
 --version`: `yori-app 0.2.0 (a1b2c3d)`, or `local build` after it for any
@@ -24,20 +26,29 @@ other build).
    version: the build refuses any other) builds the app, checked to say
    the tagged version and this commit, and zips it with its installer.
    Once the draft holds the daemon's three builds (it waits a bounded
-   time, then fails saying so), it adds the zip. A published release, or
-   a draft that holds `SHA256SUMS`, is refused.
-3. **The check**, apart from the key, so nothing a draft holds ever
+   time, then fails saying so), `add` uploads the zip and passes
+   `yori-macos-aarch64` forward to `dmg`. A published release, or a
+   draft that holds `SHA256SUMS`, is refused.
+3. **The DMG job** (`dmg`, on `macos-15`, in `environment: release`)
+   runs `scripts/build-dmg.sh` to assemble a self-contained `Yori.app`
+   (`yori-app-install bundle`, copying `yori-macos-aarch64` beside
+   `yori-app` without executing it), signs `Yori.app`, packages it with
+   an `/Applications` symlink into `Yori-macos-aarch64.dmg`, and—when
+   the six Apple Developer ID secrets are set—notarizes and staples the
+   `.dmg` (falling back to ad-hoc signing with a notice when all six
+   are unset, and failing if only some are set). It uploads the `.dmg`
+   to the draft and hands the draft's five files and notes to `check`.
+4. **The check**, apart from the key, so nothing a draft holds ever
    runs where the key is: a job with no environment and a token that
    only reads
-   - takes the draft's files, and refuses any other set than the four;
+   - takes the draft's files, and refuses any other set than the five;
    - checks that `yori-linux-x86_64 --version` says the version and the
      commit in the draft's notes;
    - passes on the files' SHA-256s and that commit.
 
-   A draft is seen only by a token that may push, so the job that added
-   the zip, which runs nothing the draft holds, hands the check its files
-   and notes.
-4. **The signing job**, in the environment `release` (the owner's
+   A draft is seen only by a token that may push, so `dmg`, which runs
+   nothing the draft holds, hands the check its files and notes.
+5. **The signing job**, in the environment `release` (the owner's
    approval, version tags only), runs nothing it takes:
    - takes the draft's files again, refuses any other set, and compares
      their SHA-256s with the check's exactly;
@@ -47,7 +58,7 @@ other build).
      `yori-release` this repository locks, the crate checked against the
      lock's checksum: the key every `yori` checks releases with;
    - uploads the list and its signature, and stops.
-5. **Publishing** needs no key, and comes once the signed draft is
+6. **Publishing** needs no key, and comes once the signed draft is
    checked, as the daemon's release's doc says. A published release
    never changes.
 
@@ -72,6 +83,17 @@ changed are rebuilt.
 ## Once: the environment
 
 The environment `release`, deployable from `v*` tags only and needing
-the owner's approval, holds the release key: `SIGNING_KEY` (the minisign
-secret key file's text) and `SIGNING_PASSWORD` (its password). Turn on
-immutable releases.
+the owner's approval, holds:
+
+- **Release list signing:** `SIGNING_KEY` (the minisign secret key
+  file's text) and `SIGNING_PASSWORD` (its password).
+- **Apple Developer ID signing & notarization (optional until set;
+  all six together):**
+  - `APPLE_CERTIFICATE_P12` — base64-encoded Developer ID Application `.p12`
+  - `APPLE_CERTIFICATE_PASSWORD` — password protecting the `.p12`
+  - `APPLE_SIGNING_IDENTITY` — certificate common name, e.g. `Developer ID Application: Name (TEAMID)`
+  - `APPLE_ID` — Apple account email used with `xcrun notarytool`
+  - `APPLE_APP_PASSWORD` — app-specific password from `appleid.apple.com`
+  - `APPLE_TEAM_ID` — 10-character Apple Developer Team ID
+
+Turn on immutable releases.

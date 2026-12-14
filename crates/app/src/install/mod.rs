@@ -30,7 +30,7 @@ pub mod places;
 
 pub use into_place::swap;
 use into_place::{Scratch, clear_leftovers, copy_executable, copy_into_place, write_into_place};
-pub use launcher::{desktop_entry, info_plist};
+pub use launcher::{desktop_entry, info_plist, info_plist_portable};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -203,6 +203,30 @@ pub fn install_linux(built: &Path, bin_dir: &Path, data_dir: &Path) -> io::Resul
     Ok(Installed { app, launcher: Some(launcher), replaced })
 }
 
+fn populate_bundle(bundle: &Path, plist: &str, built: &Path) -> io::Result<PathBuf> {
+    let contents = bundle.join("Contents");
+    let macos = contents.join("MacOS");
+    let write = |path: PathBuf, bytes: &[u8]| std::fs::write(&path, bytes).map_err(at("writing", &path));
+    std::fs::create_dir_all(&macos).map_err(at("making", &contents))?;
+    std::fs::create_dir_all(contents.join("Resources")).map_err(at("making", &contents))?;
+    write(contents.join("Info.plist"), plist.as_bytes())?;
+    write(contents.join("Resources/Yori.icns"), &icon::icns())?;
+    copy_executable(built, &macos.join(BINARY))?;
+    Ok(macos)
+}
+
+fn place_bundle(bundle: &Path, dest: &Path) -> io::Result<bool> {
+    let replaced = dest.symlink_metadata().is_ok();
+    if replaced {
+        // One rename: the new bundle and the old change places, so there
+        // is always a whole `Yori.app`. The old one is then in `work`.
+        swap(bundle, dest).map_err(at("swapping in", dest))?;
+    } else {
+        std::fs::rename(bundle, dest).map_err(at("moving into place", dest))?;
+    }
+    Ok(replaced)
+}
+
 /// Install `built` as the app on macOS: `Yori.app` in `apps_dir`
 /// (`~/Applications`), at `version`, finding the `yori` at `yori` first.
 /// The new bundle is made in a folder of its own beside the old one, signed
@@ -221,24 +245,27 @@ pub fn install_bundle(
     clear_leftovers(apps_dir, WORK_PREFIX);
     let work = Scratch::new(apps_dir)?;
     let bundle = work.path.join(BUNDLE);
-    let contents = bundle.join("Contents");
-    let write = |path: PathBuf, bytes: &[u8]| std::fs::write(&path, bytes).map_err(at("writing", &path));
-    std::fs::create_dir_all(contents.join("MacOS")).map_err(at("making", &contents))?;
-    std::fs::create_dir_all(contents.join("Resources")).map_err(at("making", &contents))?;
-    write(contents.join("Info.plist"), info_plist(version, yori)?.as_bytes())?;
-    write(contents.join("Resources/Yori.icns"), &icon::icns())?;
-    copy_executable(built, &contents.join("MacOS").join(BINARY))?;
+    populate_bundle(&bundle, &info_plist(version, yori)?, built)?;
     sign(&bundle)?;
-    let replaced = dest.symlink_metadata().is_ok();
-    if replaced {
-        // One rename: the new bundle and the old change places, so there
-        // is always a whole `Yori.app`. The old one is then in `work`.
-        swap(&bundle, &dest).map_err(at("swapping in", &dest))?;
-    } else {
-        std::fs::rename(&bundle, &dest).map_err(at("moving into place", &dest))?;
-    }
+    let replaced = place_bundle(&bundle, &dest)?;
     drop(work);
     Ok(Installed { app: dest, launcher: None, replaced })
+}
+
+/// Assemble a self-contained, unsigned `Yori.app` in `out_dir` at `version`
+/// for packaging into a `.dmg`: bundles `yori` beside `yori-app` inside
+/// `Contents/MacOS/` and writes a portable `Info.plist` without any
+/// machine-specific `LSEnvironment`. Signing is left to the caller.
+pub fn build_portable_bundle(built: &Path, yori: &Path, out_dir: &Path, version: &str) -> io::Result<PathBuf> {
+    std::fs::create_dir_all(out_dir).map_err(at("making", out_dir))?;
+    let dest = std::path::absolute(out_dir.join(BUNDLE)).map_err(at("finding", out_dir))?;
+    let work = Scratch::new(out_dir)?;
+    let bundle = work.path.join(BUNDLE);
+    let macos = populate_bundle(&bundle, &info_plist_portable(version), built)?;
+    copy_executable(yori, &macos.join("yori"))?;
+    place_bundle(&bundle, &dest)?;
+    drop(work);
+    Ok(dest)
 }
 
 /// Sign `bundle` ad hoc, for local builds only (real signing is M9), and
