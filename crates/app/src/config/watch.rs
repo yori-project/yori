@@ -1,7 +1,16 @@
+#[cfg(windows)]
+mod win;
+#[cfg(windows)]
+pub use win::{Waker, Watcher};
+
 use super::{Loaded, SETTLE};
+#[cfg(unix)]
 use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd};
+#[cfg(unix)]
 use std::path::Path;
+#[cfg(unix)]
 use std::sync::Arc;
+#[cfg(unix)]
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Why the thread woke.
@@ -15,12 +24,14 @@ pub enum Woke {
 }
 
 /// Wakes the config thread from the window's (a byte down a pipe).
+#[cfg(unix)]
 #[derive(Clone)]
 pub struct Waker {
     pipe: Arc<OwnedFd>,
     stop: Arc<AtomicBool>,
 }
 
+#[cfg(unix)]
 impl Waker {
     /// Wake the thread to look at its requests.
     pub fn wake(&self) {
@@ -36,6 +47,7 @@ impl Waker {
     }
 }
 
+#[cfg(unix)]
 fn pipe() -> std::io::Result<(OwnedFd, OwnedFd)> {
     let mut fds = [0 as RawFd; 2];
     // SAFETY: `fds` has room for the two fds pipe(2) writes.
@@ -55,6 +67,7 @@ fn pipe() -> std::io::Result<(OwnedFd, OwnedFd)> {
 }
 
 /// Drain a non-blocking fd.
+#[cfg(unix)]
 fn drain(fd: RawFd) {
     let mut buf = [0u8; 4096];
     // SAFETY: a valid fd of ours; reading into a buffer of its size.
@@ -62,12 +75,14 @@ fn drain(fd: RawFd) {
 }
 
 /// Watches the config folder and its `themes/`.
+#[cfg(unix)]
 pub struct Watcher {
     wake_r: OwnedFd,
     waker: Waker,
     os: Os,
 }
 
+#[cfg(unix)]
 impl Watcher {
     pub fn new(config: &Path) -> std::io::Result<Watcher> {
         let (wake_r, wake_w) = pipe()?;
@@ -116,6 +131,7 @@ impl Watcher {
     }
 }
 
+#[cfg(unix)]
 pub(super) enum Event {
     Changed,
     Woken,
@@ -126,7 +142,7 @@ pub(super) enum Event {
 use linux::Os;
 #[cfg(target_os = "macos")]
 use macos::Os;
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
 use other::Os;
 
 /// inotify on the folder and `themes/`: entries written, created,
@@ -317,8 +333,8 @@ mod macos {
     }
 }
 
-/// Elsewhere (Windows, M9): no notifications; the window's focus reads it again.
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+/// Elsewhere on Unix: no notifications; the window's focus reads it again.
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
 mod other {
     use super::Event;
     use std::os::fd::RawFd;

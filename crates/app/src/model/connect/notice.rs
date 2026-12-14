@@ -30,6 +30,8 @@ pub enum ConnectNotice {
         hosts: Vec<String>,
         /// The `yori` to run.
         yori: Option<std::path::PathBuf>,
+        /// This device's base32 public key (`yori key`), when available.
+        device_key: Option<String>,
     },
     /// A pairing's news.
     Pairing {

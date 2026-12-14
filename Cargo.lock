@@ -5250,6 +5250,7 @@ dependencies = [
  "wayland-protocols-misc",
  "wayland-protocols-wlr",
  "wgpu",
+ "windows-sys 0.61.2",
  "winit",
  "wl-clipboard-rs",
  "x11-clipboard",

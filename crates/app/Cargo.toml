@@ -181,6 +181,25 @@ objc2-user-notifications = { version = "=0.3.2", default-features = false, featu
 ] }
 block2 = "=0.6.2"
 
+# On Windows: native Win32 clipboard, lock keys, link opener, config watcher,
+# dark title bar, bell, and console attachment (`--version`).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_DataExchange",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_IO",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
 [build-dependencies]
 # The version the app says, stamped by its build script.
 yori-version.workspace = true

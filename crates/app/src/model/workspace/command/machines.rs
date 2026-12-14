@@ -96,12 +96,7 @@ impl Workspace {
                 self.open_connect();
                 Ok(())
             }
-            Command::OpenPairing => {
-                let effects = self.connect.open_window()?;
-                self.open_connect();
-                self.connect_effects(effects);
-                Ok(())
-            }
+            Command::OpenPairing => self.open_pairing_command(),
             Command::PairNearby => self.pair_nearby_command(args),
             Command::AnswerPairing => {
                 let yes = parse_yes_no(args, "connect.answer")?;
@@ -118,6 +113,17 @@ impl Workspace {
             Command::AddMachineByKey => self.add_machine_by_key_command(args),
             other => unreachable!("`{}` is another group's", other.id()),
         }
+    }
+
+    /// `connect.open-pairing`: refuse cleanly in remote-only mode.
+    fn open_pairing_command(&mut self) -> Result<(), String> {
+        if self.machines.remote_only {
+            return Err("this device runs in remote-only mode: pair from here to your Linux server".into());
+        }
+        let effects = self.connect.open_window()?;
+        self.open_connect();
+        self.connect_effects(effects);
+        Ok(())
     }
 
     /// `connect.pair <machine>`.

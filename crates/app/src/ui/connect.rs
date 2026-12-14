@@ -20,6 +20,7 @@
 
 mod anywhere_pairing;
 mod back;
+mod bootstrap;
 mod events;
 mod look;
 mod nearby;
@@ -95,6 +96,8 @@ pub enum Hit {
     SendPassword,
     /// "Cancel" while a run goes on: Ctrl-C in its terminal.
     CancelRun,
+    /// Open the remote-only SSH bootstrap command in an external terminal.
+    LaunchBootstrap,
 }
 
 /// The card's widest (about 480 px).
@@ -152,22 +155,29 @@ pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
     s.hit_area(close, Target::Connect(Hit::Close), "Close the card");
     y += TITLE + 16.0;
 
-    let at = Rect::new(x, y, inner, 0.0);
-    y = match (w.connect.shows(), w.connect.anywhere_view()) {
-        ("run", _) => run_view(s, w, &ink, fonts, x, y, inner),
-        (_, Some(View::Paste)) => paste::paste_view(s, w, &ink, fonts, at),
-        (_, Some(View::Show)) => show::show_view(s, w, &ink, fonts, at),
-        (_, Some(_)) => anywhere_pairing::step_view(s, w, &ink, fonts, at),
-        ("pairing", _) => pairing_view(s, w, &ink, fonts, x, y, inner),
-        ("advanced", _) => advanced_view(s, w, &ink, fonts, x, y, inner),
-        _ => list_view(s, w, &ink, fonts, Rect::new(x, y, inner, sh - y)),
-    };
+    y = draw_body(s, w, &ink, fonts, Rect::new(x, y, inner, sh - y));
     let height = y + PAD - card.y;
     if let Some(Item::Rect { rect, .. }) = s.items.get_mut(item) {
         rect.h = height;
     }
     if let Some(h) = s.hits.get_mut(hit) {
         h.rect.h = height;
+    }
+}
+
+/// Draw the active page of the Connect card inside `room` and return where it
+/// ends.
+fn draw_body(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mut Fonts, room: Rect) -> f32 {
+    let at = Rect::new(room.x, room.y, room.w, 0.0);
+    match (w.connect.shows(), w.connect.anywhere_view()) {
+        ("run", _) => run_view(s, w, ink, fonts, room.x, room.y, room.w),
+        ("bootstrap", _) => bootstrap::bootstrap_view(s, w, ink, fonts, at),
+        (_, Some(View::Paste)) => paste::paste_view(s, w, ink, fonts, at),
+        (_, Some(View::Show)) => show::show_view(s, w, ink, fonts, at),
+        (_, Some(_)) => anywhere_pairing::step_view(s, w, ink, fonts, at),
+        ("pairing", _) => pairing_view(s, w, ink, fonts, room.x, room.y, room.w),
+        ("advanced", _) => advanced_view(s, w, ink, fonts, room.x, room.y, room.w),
+        _ => list_view(s, w, ink, fonts, room),
     }
 }
 
@@ -233,7 +243,9 @@ fn rest_of_list(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mut Fonts, at: 
     y += 18.0;
     s.rect(Rect::new(x, y, inner, 1.0), ui.divider, 0.0);
     y += 12.0;
-    link(s, ink, fonts, x, y, line_h, "Let another device add this one", Hit::OpenWindow);
+    if !w.machines.remote_only {
+        link(s, ink, fonts, x, y, line_h, "Let another device add this one", Hit::OpenWindow);
+    }
     let aw = fonts.measure(Face::Ui, ink.small, "Advanced");
     link(s, ink, fonts, x + inner - aw, y, line_h, "Advanced", Hit::Advanced);
     y + line_h

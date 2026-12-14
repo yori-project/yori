@@ -8,14 +8,29 @@ use super::{Daemon, Workspace};
 use yori_client::{Session, TerminalId, TerminalState};
 
 impl Workspace {
-    /// Connected to the daemon.
+    /// Connected to the daemon (with a local daemon).
     pub fn on_connected(&mut self) {
+        self.on_connected_mode(false);
+    }
+
+    /// Connected to this machine's daemon, or opened an in-process daemonless
+    /// home (`daemonless == true`).
+    pub fn on_connected_mode(&mut self, daemonless: bool) {
         self.daemon = Daemon::Connected;
-        let local = self.machines.local_id().clone();
-        self.catalog_reached(&local);
-        self.history_reached(&local);
-        self.chat_reached(&local);
-        self.access_reached(&local);
+        if daemonless {
+            self.machines.remote_only = true;
+            self.machines.local_mut().listed = true;
+            for win in self.windows.values_mut() {
+                win.quick_start = None;
+            }
+            self.restore_if_ready();
+        } else {
+            let local = self.machines.local_id().clone();
+            self.catalog_reached(&local);
+            self.history_reached(&local);
+            self.chat_reached(&local);
+            self.access_reached(&local);
+        }
         // Add a machine's card, open before the daemon was reached: it
         // watches the machines nearby from now.
         let effects = self.connect.connected();

@@ -41,6 +41,7 @@ impl Workspace {
         if let Some(why) = self.anywhere_unavailable() {
             return Err(why);
         }
+        self.connect.bootstrap = None;
         self.connect.to_paste()
     }
 
@@ -65,6 +66,10 @@ impl Workspace {
     /// The card's Back (its ←, Done): an SSH run that ended is put away;
     /// otherwise the list again, a pairing not yet ended stopped.
     pub fn connect_back(&mut self) -> Result<(), String> {
+        if self.connect.bootstrap.is_some() {
+            self.connect.dismiss_bootstrap();
+            return Ok(());
+        }
         if self.connect.run.is_some() {
             return self.connect.dismiss_run();
         }
@@ -121,6 +126,14 @@ impl Workspace {
     /// <name>] --events <file>` (ssh's questions still need a real
     /// terminal); the card follows it from its events.
     pub fn install(&mut self, dest: &str, name: Option<&str>) -> Result<(), String> {
+        if self.machines.remote_only {
+            let device_name = self.machines.local().name.clone();
+            self.connect.start_bootstrap(dest, name, &device_name)?;
+            if !self.connect.open {
+                self.open_connect();
+            }
+            return Ok(());
+        }
         let (argv, file) = self.connect.run_command(dest, name)?;
         let local = self.machines.local_id().clone();
         let folder = self.home.clone();

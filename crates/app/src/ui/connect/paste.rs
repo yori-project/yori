@@ -128,7 +128,9 @@ fn typed_lines(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mut Fonts, field
 /// as a `y1:` address. Where it ends.
 fn foot(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mut Fonts, at: Rect) -> f32 {
     let line_h = ink.line_h();
-    link(s, ink, fonts, at.x, at.y + (BUTTON - line_h) / 2.0, line_h, "Or let it add this one", Hit::OpenWindow);
+    if !w.machines.remote_only {
+        link(s, ink, fonts, at.x, at.y + (BUTTON - line_h) / 2.0, line_h, "Or let it add this one", Hit::OpenWindow);
+    }
     let bx = at.x + at.w - button_w(fonts, ink, "Pair");
     if w.connect.address_reads() {
         button(s, ink, fonts, bx, at.y, "Pair", "Pair", Hit::PairAnywhere, true);

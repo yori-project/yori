@@ -114,7 +114,7 @@ pub fn rows(w: &Workspace) -> (Vec<Placed>, f32) {
         out.push(Placed { row, y: *y, h, tree, indent: 0.0 });
         *y += h + gap;
     };
-    for (i, m) in w.machines.owned().enumerate() {
+    for (i, m) in w.machines.visible_owned().enumerate() {
         if i > 0 {
             y += MACHINE_GAP;
         }

@@ -11,24 +11,32 @@ use std::time::SystemTime;
 /// Exchange `a` and `b` (files or folders) in one rename, both of which
 /// must exist, on the same file system.
 pub fn swap(a: &Path, b: &Path) -> io::Result<()> {
-    use std::os::unix::ffi::OsStrExt as _;
-    let c = |p: &Path| {
-        std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(|_| io::Error::other("a path with a NUL in it"))
-    };
-    let (a, b) = (c(a)?, c(b)?);
-    #[cfg(target_os = "macos")]
-    // SAFETY: both are NUL-terminated paths that outlive the call.
-    let done = unsafe { libc::renamex_np(a.as_ptr(), b.as_ptr(), libc::RENAME_SWAP) };
-    #[cfg(target_os = "linux")]
-    // SAFETY: both are NUL-terminated paths that outlive the call.
-    let done =
-        unsafe { libc::renameat2(libc::AT_FDCWD, a.as_ptr(), libc::AT_FDCWD, b.as_ptr(), libc::RENAME_EXCHANGE) };
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-    let done = {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt as _;
+        let c = |p: &Path| {
+            std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(|_| io::Error::other("a path with a NUL in it"))
+        };
+        let (a, b) = (c(a)?, c(b)?);
+        #[cfg(target_os = "macos")]
+        // SAFETY: both are NUL-terminated paths that outlive the call.
+        let done = unsafe { libc::renamex_np(a.as_ptr(), b.as_ptr(), libc::RENAME_SWAP) };
+        #[cfg(target_os = "linux")]
+        // SAFETY: both are NUL-terminated paths that outlive the call.
+        let done =
+            unsafe { libc::renameat2(libc::AT_FDCWD, a.as_ptr(), libc::AT_FDCWD, b.as_ptr(), libc::RENAME_EXCHANGE) };
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        let done = {
+            let _ = (a, b);
+            return Err(io::Error::from(io::ErrorKind::Unsupported));
+        };
+        if done == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+    }
+    #[cfg(not(unix))]
+    {
         let _ = (a, b);
-        return Err(io::Error::from(io::ErrorKind::Unsupported));
-    };
-    if done == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+        Err(io::Error::from(io::ErrorKind::Unsupported))
+    }
 }
 
 /// When this process's install began: what crashed installs left before
@@ -41,8 +49,17 @@ pub(super) fn run_started() -> SystemTime {
 /// Whether process `pid` exists (signal 0: nothing is delivered, the
 /// kernel only says whether it could be).
 fn process_exists(pid: i32) -> bool {
-    // SAFETY: kill(2) with signal 0 sends nothing.
-    pid > 0 && (unsafe { libc::kill(pid, 0) } == 0 || io::Error::last_os_error().raw_os_error() == Some(libc::EPERM))
+    #[cfg(unix)]
+    {
+        // SAFETY: kill(2) with signal 0 sends nothing.
+        pid > 0
+            && (unsafe { libc::kill(pid, 0) } == 0 || io::Error::last_os_error().raw_os_error() == Some(libc::EPERM))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = pid;
+        false
+    }
 }
 
 /// Remove what crashed installs left in `dir`: entries named
@@ -119,8 +136,13 @@ impl Beside {
     }
 
     fn place(mut self, dest: &Path, mode: u32) -> io::Result<()> {
-        use std::os::unix::fs::PermissionsExt as _;
-        std::fs::set_permissions(&self.path, std::fs::Permissions::from_mode(mode)).map_err(at("writing", dest))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&self.path, std::fs::Permissions::from_mode(mode)).map_err(at("writing", dest))?;
+        }
+        #[cfg(not(unix))]
+        let _ = mode;
         std::fs::rename(&self.path, dest).map_err(at("replacing", dest))?;
         self.placed = true;
         Ok(())
@@ -140,9 +162,12 @@ impl Drop for Beside {
 /// others while it is written.
 pub(super) fn write_into_place(dest: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
     use std::io::Write as _;
-    use std::os::unix::fs::PermissionsExt as _;
     let (temp, mut file) = Beside::new(dest)?;
-    file.set_permissions(std::fs::Permissions::from_mode(mode)).map_err(at("writing", dest))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        file.set_permissions(std::fs::Permissions::from_mode(mode)).map_err(at("writing", dest))?;
+    }
     file.write_all(bytes).and_then(|()| file.sync_all()).map_err(at("writing", dest))?;
     drop(file);
     temp.place(dest, mode)
@@ -160,7 +185,11 @@ pub(super) fn copy_into_place(from: &Path, dest: &Path) -> io::Result<()> {
 
 /// Copy the executable `from` to a new file `dest`.
 pub(super) fn copy_executable(from: &Path, dest: &Path) -> io::Result<()> {
-    use std::os::unix::fs::PermissionsExt as _;
     std::fs::copy(from, dest).map_err(at("copying the app to", dest))?;
-    std::fs::set_permissions(dest, std::fs::Permissions::from_mode(0o755)).map_err(at("writing", dest))
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(dest, std::fs::Permissions::from_mode(0o755)).map_err(at("writing", dest))?;
+    }
+    Ok(())
 }

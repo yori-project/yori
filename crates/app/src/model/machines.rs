@@ -73,6 +73,10 @@ pub struct Machines {
     pub direct_paths: yori_client::DirectPaths,
     /// The forwards this machine's daemon holds, as it told this app.
     pub forwards: super::forwards::Forwards,
+    /// True when running without a local daemon (Windows / `YORI_REMOTE_ONLY=1`):
+    /// this device's identity stays in `list[0]`, hidden from the sidebar and
+    /// never a target for local terminals.
+    pub remote_only: bool,
 }
 
 impl Machines {
@@ -94,6 +98,7 @@ impl Machines {
             this_relay: None,
             direct_paths: yori_client::DirectPaths::On,
             forwards: super::forwards::Forwards::default(),
+            remote_only: crate::paths::remote_only_mode(),
         }
     }
 
@@ -241,13 +246,29 @@ impl Machines {
         self.list.iter().filter(|m| !m.is_shared())
     }
 
+    /// Owned machines shown in the sidebar and rail: hides `Kind::Local` when
+    /// running in remote-only (daemonless) mode.
+    pub fn visible_owned(&self) -> impl Iterator<Item = &MachineView> {
+        self.owned().filter(|m| !(self.remote_only && m.kind == Kind::Local))
+    }
+
     /// The machines whose sessions are under "Shared with you".
     pub fn shared(&self) -> impl Iterator<Item = &MachineView> {
         self.list.iter().filter(|m| m.is_shared())
     }
 
-    /// The starred machine: this machine unless another is starred.
+    /// The starred machine: this machine unless another is starred (in
+    /// remote-only mode, defaults to the first paired owned server).
     pub fn starred(&self) -> &MachineView {
+        if self.remote_only {
+            return self
+                .star
+                .as_ref()
+                .and_then(|s| self.get(s))
+                .filter(|m| m.kind != Kind::Local)
+                .or_else(|| self.visible_owned().next())
+                .unwrap_or(self.local());
+        }
         self.star.as_ref().and_then(|s| self.get(s)).unwrap_or(self.local())
     }
 
@@ -255,6 +276,9 @@ impl Machines {
     /// start yet: another machine is starred, and the machines this home
     /// dials haven't been listed since the app opened.
     pub fn starred_now(&self) -> Result<&MachineView, String> {
+        if self.remote_only && self.visible_owned().next().is_none() {
+            return Err("add a Linux server first: click + Add a machine in the sidebar".into());
+        }
         match &self.star {
             Some(s) if !self.listed && self.get(s).is_none() => {
                 Err("the machines this home dials aren't listed yet: the starred one isn't known".into())

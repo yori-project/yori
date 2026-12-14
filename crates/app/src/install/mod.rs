@@ -69,8 +69,20 @@ pub struct Exe {
 }
 
 fn id_of(metadata: &std::fs::Metadata) -> (u64, u64) {
-    use std::os::unix::fs::MetadataExt as _;
-    (metadata.dev(), metadata.ino())
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        (metadata.dev(), metadata.ino())
+    }
+    #[cfg(not(unix))]
+    {
+        let mtime = metadata
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_nanos() as u64);
+        (metadata.len(), mtime)
+    }
 }
 
 impl Exe {
@@ -110,6 +122,7 @@ pub fn app_answers(socket: &Path) -> bool {
 /// Whether something listens on the Unix socket `socket`, asked without
 /// blocking: a connection made, or a listener whose queue is full (an app
 /// that's there but busy), within `wait`.
+#[cfg(unix)]
 pub fn answers_within(socket: &Path, wait: Duration) -> bool {
     use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd};
     use std::os::unix::ffi::OsStrExt as _;
@@ -166,6 +179,12 @@ pub fn answers_within(socket: &Path, wait: Duration) -> bool {
     // SAFETY: getsockopt(2) into an int of the size given.
     let asked = unsafe { libc::getsockopt(raw, libc::SOL_SOCKET, libc::SO_ERROR, (&raw mut error).cast(), &mut size) };
     asked == 0 && error == 0
+}
+
+/// On non-Unix platforms (Windows M9e), there is no Unix automation socket.
+#[cfg(not(unix))]
+pub fn answers_within(_socket: &Path, _wait: Duration) -> bool {
+    false
 }
 
 /// What an install put where.

@@ -17,6 +17,21 @@ use std::path::{Path, PathBuf};
 /// the `yori` installed with the app. Only the app reads it.
 pub const APP_YORI: &str = "YORI_APP_YORI";
 
+/// Environment variable that forces remote-only (daemonless) mode on Unix for
+/// testing and scenarios. On Windows, remote-only mode is always the default.
+pub const REMOTE_ONLY_ENV: &str = "YORI_REMOTE_ONLY";
+
+/// Whether this app runs in remote-only (daemonless) mode: true on Windows,
+/// or when `YORI_REMOTE_ONLY` is set to `1` or `true`.
+pub fn remote_only_mode() -> bool {
+    if cfg!(windows) {
+        return true;
+    }
+    std::env::var(REMOTE_ONLY_ENV)
+        .ok()
+        .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+}
+
 /// How the app reaches the daemon of `yori_home`, from its environment
 /// `env`: the `yori` named by [`APP_YORI`], else by `YORI_BIN`, else a
 /// `yori` bundled beside this executable inside `Contents/MacOS/`
@@ -86,24 +101,43 @@ fn env_path(name: &str) -> Option<PathBuf> {
     std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from)
 }
 
+/// Resolve [`Paths`] for the given OS flags and environment lookup.
+/// On Windows: `%LOCALAPPDATA%\Yori\home`, `%LOCALAPPDATA%\Yori\state`,
+/// and `%APPDATA%\Yori`, with `YORI_HOME` / `YORI_APP_HOME` / `YORI_CONFIG_HOME`
+/// overrides taking precedence.
+pub(crate) fn resolve_paths(windows: bool, macos: bool, env: impl Fn(&str) -> Option<PathBuf>) -> Paths {
+    let home = if windows { env("USERPROFILE").or_else(|| env("HOME")) } else { env("HOME") };
+    let under_home = |rest: &str| home.as_ref().map(|h| h.join(rest)).unwrap_or_else(|| PathBuf::from(rest));
+    if windows {
+        let local_app = env("LOCALAPPDATA").map(|p| p.join("Yori"));
+        let roaming = env("APPDATA").map(|p| p.join("Yori"));
+        let yori_home = env("YORI_HOME")
+            .or_else(|| local_app.as_ref().map(|p| p.join("home")))
+            .unwrap_or_else(|| under_home(".yori"));
+        let app_home = env("YORI_APP_HOME")
+            .or_else(|| local_app.as_ref().map(|p| p.join("state")))
+            .unwrap_or_else(|| under_home(".yori/state"));
+        let config = env("YORI_CONFIG_HOME").or(roaming).unwrap_or_else(|| under_home(".config/yori"));
+        return Paths { yori_home, app_home, config, home };
+    }
+    let yori_home = env("YORI_HOME").unwrap_or_else(|| under_home(".yori"));
+    let app_home = env("YORI_APP_HOME").unwrap_or_else(|| {
+        if macos {
+            under_home("Library/Application Support/Yori")
+        } else {
+            env("XDG_STATE_HOME").map(|p| p.join("yori")).unwrap_or_else(|| under_home(".local/state/yori"))
+        }
+    });
+    let config = env("YORI_CONFIG_HOME").unwrap_or_else(|| {
+        env("XDG_CONFIG_HOME").map(|p| p.join("yori")).unwrap_or_else(|| under_home(".config/yori"))
+    });
+    Paths { yori_home, app_home, config, home }
+}
+
 impl Paths {
     /// From the environment.
     pub fn from_env() -> Paths {
-        let home = env_path("HOME");
-        let under_home = |rest: &str| home.as_ref().map(|h| h.join(rest)).unwrap_or_else(|| PathBuf::from(rest));
-        let yori_home = env_path("YORI_HOME").unwrap_or_else(|| under_home(".yori"));
-        let app_home = env_path("YORI_APP_HOME").unwrap_or_else(|| {
-            if cfg!(target_os = "macos") {
-                under_home("Library/Application Support/Yori")
-            } else {
-                // Elsewhere the XDG state folder.
-                env_path("XDG_STATE_HOME").map(|p| p.join("yori")).unwrap_or_else(|| under_home(".local/state/yori"))
-            }
-        });
-        let config = env_path("YORI_CONFIG_HOME").unwrap_or_else(|| {
-            env_path("XDG_CONFIG_HOME").map(|p| p.join("yori")).unwrap_or_else(|| under_home(".config/yori"))
-        });
-        Paths { yori_home, app_home, config, home }
+        resolve_paths(cfg!(windows), cfg!(target_os = "macos"), env_path)
     }
 
     /// The automation socket.
@@ -196,5 +230,31 @@ mod tests {
         assert_eq!(options.yori, None);
 
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn windows_paths_use_localappdata_and_appdata_and_honor_env_overrides() {
+        let win = resolve_paths(true, false, |name| match name {
+            "USERPROFILE" => Some(PathBuf::from("C:/Users/sam")),
+            "LOCALAPPDATA" => Some(PathBuf::from("C:/Users/sam/AppData/Local")),
+            "APPDATA" => Some(PathBuf::from("C:/Users/sam/AppData/Roaming")),
+            _ => None,
+        });
+        assert_eq!(win.yori_home, PathBuf::from("C:/Users/sam/AppData/Local/Yori/home"));
+        assert_eq!(win.app_home, PathBuf::from("C:/Users/sam/AppData/Local/Yori/state"));
+        assert_eq!(win.config, PathBuf::from("C:/Users/sam/AppData/Roaming/Yori"));
+        assert_eq!(win.home, Some(PathBuf::from("C:/Users/sam")));
+
+        let custom = resolve_paths(true, false, |name| match name {
+            "YORI_HOME" => Some(PathBuf::from("D:/scratch/home")),
+            "YORI_APP_HOME" => Some(PathBuf::from("D:/scratch/state")),
+            "YORI_CONFIG_HOME" => Some(PathBuf::from("D:/scratch/cfg")),
+            "LOCALAPPDATA" => Some(PathBuf::from("C:/Users/sam/AppData/Local")),
+            "APPDATA" => Some(PathBuf::from("C:/Users/sam/AppData/Roaming")),
+            _ => None,
+        });
+        assert_eq!(custom.yori_home, PathBuf::from("D:/scratch/home"));
+        assert_eq!(custom.app_home, PathBuf::from("D:/scratch/state"));
+        assert_eq!(custom.config, PathBuf::from("D:/scratch/cfg"));
     }
 }

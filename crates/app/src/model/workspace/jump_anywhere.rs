@@ -65,7 +65,7 @@ impl Workspace {
             detail: detail(m),
             key: None,
         };
-        self.machines.list.iter().map(item).collect()
+        self.machines.visible_owned().chain(self.machines.shared()).map(item).collect()
     }
 
     /// Every pin of every machine this home owns, as drawn, at most `room`

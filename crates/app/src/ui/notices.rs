@@ -77,11 +77,11 @@ impl App {
 /// the model as it is. Every window redraws.
 fn daemon_notice(w: &mut Workspace, notice: Notice) -> bool {
     match notice {
-        Notice::Connected { this } => {
+        Notice::Connected { this, daemonless } => {
             if let Some((id, name)) = this {
                 w.on_this_machine(id, name);
             }
-            w.on_connected();
+            w.on_connected_mode(daemonless);
         }
         Notice::Unavailable(why) => w.on_unavailable(why),
         Notice::LocalConnection(connection) => w.on_local_connection(connection),

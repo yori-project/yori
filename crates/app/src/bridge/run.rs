@@ -41,6 +41,7 @@ pub(super) async fn run(options: Options, mut effects: mpsc::Receiver<Effect>, n
 /// What the loop keeps from one effect to the next.
 struct Carrier {
     options: Options,
+    remote_only: bool,
     notify: Notify,
     connected_tx: mpsc::Sender<Result<Client, String>>,
     reached_tx: mpsc::Sender<Reached>,
@@ -69,6 +70,7 @@ struct Carrier {
 struct Clients {
     client: Option<Arc<Client>>,
     local: Option<MachineId>,
+    daemonless: bool,
     // The other machines kept: each one's task, and its client once reached.
     machines: HashMap<MachineId, Kept>,
 }
@@ -77,14 +79,14 @@ impl Clients {
     /// The client of `machine`: this machine's (by its id, or
     /// "local" while its key isn't known), a kept one's once
     /// reached; none for any other, which is refused, never sent
-    /// to this machine.
+    /// to this machine. In daemonless mode, this device has no local daemon.
     fn of(&self, machine: &MachineId) -> Option<Arc<Client>> {
         let this = match &self.local {
             Some(l) => l == machine,
             None => machine.as_str() == "local",
         };
         if this {
-            return self.client.clone();
+            return (!self.daemonless).then(|| self.client.clone()).flatten();
         }
         self.machines.get(machine).and_then(|k| k.client.clone())
     }
@@ -98,9 +100,11 @@ impl Carrier {
         connected_tx: mpsc::Sender<Result<Client, String>>,
         reached_tx: mpsc::Sender<Reached>,
     ) -> Carrier {
-        let tasks = vec![tokio::spawn(connect(options.clone(), connected_tx.clone()))];
+        let remote_only = crate::paths::remote_only_mode();
+        let tasks = vec![tokio::spawn(connect(options.clone(), remote_only, connected_tx.clone()))];
         Carrier {
             options,
+            remote_only,
             notify,
             connected_tx,
             reached_tx,
@@ -108,7 +112,7 @@ impl Carrier {
             tasks,
             panes: HashMap::new(),
             leaving: HashMap::new(),
-            clients: Clients { client: None, local: None, machines: HashMap::new() },
+            clients: Clients { client: None, local: None, daemonless: remote_only, machines: HashMap::new() },
             dialing: Arc::new(tokio::sync::Semaphore::new(DIALING)),
             answers: Arc::new(std::sync::Mutex::new(HashMap::new())),
             pairings: connect::Pairings::default(),
@@ -133,6 +137,7 @@ impl Carrier {
     ) {
         let Carrier {
             options,
+            remote_only: _,
             notify,
             connected_tx,
             reached_tx,
@@ -140,7 +145,7 @@ impl Carrier {
             tasks,
             panes,
             leaving,
-            clients: Clients { client, local, machines },
+            clients: Clients { client, local, daemonless: _, machines },
             dialing,
             answers,
             pairings,
@@ -178,7 +183,9 @@ impl Carrier {
         match result {
             Ok(c) => {
                 let c = Arc::new(c);
+                let daemonless = c.is_daemonless();
                 self.clients.client = Some(c.clone());
+                self.clients.daemonless = daemonless;
                 // Who this machine is, before anything is opened.
                 let this = c.key().await.ok().map(|k| (MachineId::of(&k.fingerprint), k.name));
                 self.clients.local = this.as_ref().map(|(id, _)| id.clone());
@@ -187,17 +194,21 @@ impl Carrier {
                 // never waits for the window.
                 let answers = self.answers.clone();
                 self.tasks.push(tokio::spawn(async move {
-                    notify.send(Notice::Connected { this }).await;
-                    tokio::join!(
-                        sessions_of(c.clone(), None, id.clone(), answers, notify.clone()),
-                        pins(c.clone(), id.clone(), notify.clone()),
-                        daemon_told(&c, id, notify.clone()),
-                        connection_of(c.connection(), notify.clone()),
-                        updates::latest_release_of(c.clone(), notify.clone()),
-                        updates::this_machine_s_relay(c.clone(), notify.clone()),
-                        forwards::told(c.clone(), notify.clone()),
-                        machines_of(c, notify)
-                    );
+                    notify.send(Notice::Connected { this, daemonless }).await;
+                    if daemonless {
+                        tokio::join!(forwards::told(c.clone(), notify.clone()), machines_of(c, notify));
+                    } else {
+                        tokio::join!(
+                            sessions_of(c.clone(), None, id.clone(), answers, notify.clone()),
+                            pins(c.clone(), id.clone(), notify.clone()),
+                            daemon_told(&c, id, notify.clone()),
+                            connection_of(c.connection(), notify.clone()),
+                            updates::latest_release_of(c.clone(), notify.clone()),
+                            updates::this_machine_s_relay(c.clone(), notify.clone()),
+                            forwards::told(c.clone(), notify.clone()),
+                            machines_of(c, notify)
+                        );
+                    }
                 }));
             }
             Err(why) => self.tasks.push(tokio::spawn(async move { notify.send(Notice::Unavailable(why)).await })),

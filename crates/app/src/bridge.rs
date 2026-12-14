@@ -279,16 +279,24 @@ impl Drop for Bridge {
 /// reaped by a thread of its own so it never lingers as a zombie. Why it
 /// couldn't open `what`, if it couldn't.
 pub(crate) fn open_apart(argv: &[String], what: &str) -> Result<(), String> {
-    use std::os::unix::process::CommandExt as _;
     let (program, args) = argv.split_first().ok_or("nothing to run")?;
-    let mut child = std::process::Command::new(program)
-        .args(args)
+    let mut cmd = std::process::Command::new(program);
+    cmd.args(args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .process_group(0)
-        .spawn()
-        .map_err(|e| format!("couldn't open {what}: {e}"))?;
+        .stderr(std::process::Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt as _;
+        cmd.process_group(0);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        cmd.creation_flags(CREATE_NEW_PROCESS_GROUP);
+    }
+    let mut child = cmd.spawn().map_err(|e| format!("couldn't open {what}: {e}"))?;
     std::thread::Builder::new()
         .name("opened".into())
         .spawn(move || {
@@ -382,8 +390,9 @@ async fn run_git(c: &Client, job: &crate::model::changes::GitJob) -> Result<crat
     }
 }
 
-async fn connect(options: Options, done: mpsc::Sender<Result<Client, String>>) {
-    let _ = done.send(Client::connect_with(options).await.map_err(|e| e.to_string())).await;
+async fn connect(options: Options, remote_only: bool, done: mpsc::Sender<Result<Client, String>>) {
+    let res = if remote_only { Client::connect_home(options).await } else { Client::connect_with(options).await };
+    let _ = done.send(res.map_err(|e| e.to_string())).await;
 }
 
 #[cfg(test)]

@@ -102,6 +102,12 @@ impl Workspace {
     /// Start "Update all". Refused while a run isn't over, or while this
     /// machine is being updated from its card.
     pub fn update_all(&mut self) -> Result<(), String> {
+        if self.machines.remote_only {
+            let why =
+                "this device runs in remote-only mode: update each Linux server from Settings → Machines".to_string();
+            self.machine_settings.all_said = Said::refused(why.clone());
+            return Err(why);
+        }
         let local = self.machines.local_id().clone();
         let running = self.machine_settings.run.as_ref().is_some_and(|run| !run.over());
         if running || self.updating(&local) {

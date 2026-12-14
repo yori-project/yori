@@ -81,6 +81,21 @@ The daemon's part and the relay's are in their own roadmaps.
 - Performance budgets enforced in the coordinator's soak (there is no CI
   since 2026-11-13, when the owner removed it).
 
+### M9e: Windows app for Linux servers ([gate](gates/M9e.md), locked 2026-12-14)
+
+Native Windows `yori-app.exe` connecting directly to Linux servers using
+`yori-client`'s daemonless home, with no local Windows daemon required.
+
+- **T9e.4 Remote-only workspace mode in `yori-app`**: daemonless home
+  integration, hidden "This machine" row, empty-state Add a machine prompt,
+  and copyable/external PowerShell SSH bootstrap command.
+- **T9e.5 Windows platform backends in `yori-app`**: native Win32 clipboard,
+  Caps/Num Lock, link opener, config watcher, window chrome, paths, bell
+  sound, no-op notifications, and `cfg(unix)` gating for Unix automation.
+- **T9e.6 Windows CI build and release packaging**: `windows-latest`
+  `x86_64-pc-windows-msvc` build, icon/subsystem metadata, and
+  `Yori-windows-x86_64.zip` in `.github/workflows/release.yml`.
+
 ## M10: Extensibility (last, D15)
 
 Looked at only after everything else. People add their own:

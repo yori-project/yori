@@ -14,16 +14,32 @@ use crate::ui::text::{Face, Fonts};
 
 pub(super) fn empty(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, g: &Geometry) {
     let ui = &look.theme.ui;
+    let card = g.pane_area;
+    s.boxed(card, ui.pane, ui.border, size::BORDER, look.theme.pane.radius);
+    let no_servers =
+        w.machines.remote_only && w.machines.visible_owned().next().is_none() && w.machines.shared().next().is_none();
+    if matches!(w.daemon, Daemon::Connected) && no_servers {
+        empty_remote_only(s, look, fonts, card);
+        return;
+    }
     let text = match &w.daemon {
-        Daemon::Connecting => "Connecting to the daemon…".to_string(),
+        Daemon::Connecting => {
+            if w.machines.remote_only {
+                "Opening Yori home…".to_string()
+            } else {
+                "Connecting to the daemon…".to_string()
+            }
+        }
         Daemon::Unavailable(why) => why.clone(),
         Daemon::Connected => {
             let key = w.keymap.label(Command::NewTab).unwrap_or_default();
-            format!("No tabs open. {key} opens a new terminal.")
+            if w.machines.remote_only {
+                format!("No tabs open. Pick a Linux server in the sidebar or press {key}.")
+            } else {
+                format!("No tabs open. {key} opens a new terminal.")
+            }
         }
     };
-    let card = g.pane_area;
-    s.boxed(card, ui.pane, ui.border, size::BORDER, look.theme.pane.radius);
     let fitted = fonts.fit(Face::Ui, look.ui_size, &text, card.w - 40.0);
     let tw = fonts.measure(Face::Ui, look.ui_size, &fitted);
     s.items.push(Item::Text {
@@ -35,6 +51,55 @@ pub(super) fn empty(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts
         colour: ui.muted,
         text: fitted,
     });
+}
+
+/// Welcome prompt shown in remote-only mode before any Linux server is paired.
+fn empty_remote_only(s: &mut Scene, look: &Look, fonts: &mut Fonts, card: Rect) {
+    let ui = &look.theme.ui;
+    let title = fonts.fit(Face::UiSemibold, look.ui_size * 15.0 / 13.0, "Connect to a Linux server", card.w - 48.0);
+    let sub = fonts.fit(
+        Face::Ui,
+        look.ui_size,
+        "Pair a nearby Linux server, paste a y1: code, or add one over SSH.",
+        card.w - 48.0,
+    );
+    let mid_y = (card.y + card.h / 2.0).round();
+    let tw = fonts.measure(Face::UiSemibold, look.ui_size * 15.0 / 13.0, &title);
+    s.items.push(Item::Text {
+        x: (card.x + (card.w - tw) / 2.0).round(),
+        baseline: baseline(fonts, Face::UiSemibold, look.ui_size * 15.0 / 13.0, mid_y - 46.0, 24.0),
+        face: Face::UiSemibold,
+        size: look.ui_size * 15.0 / 13.0,
+        spacing: 0.0,
+        colour: ui.text,
+        text: title,
+    });
+    let sw = fonts.measure(Face::Ui, look.ui_size, &sub);
+    s.items.push(Item::Text {
+        x: (card.x + (card.w - sw) / 2.0).round(),
+        baseline: baseline(fonts, Face::Ui, look.ui_size, mid_y - 18.0, 20.0),
+        face: Face::Ui,
+        size: look.ui_size,
+        spacing: 0.0,
+        colour: ui.muted,
+        text: sub,
+    });
+    let label = "+ Add a machine";
+    let bw = fonts.measure(Face::UiMedium, look.ui_size, label) + 28.0;
+    let btn = Rect::new((card.x + (card.w - bw) / 2.0).round(), mid_y + 14.0, bw, 32.0);
+    let hovered = look.hover.as_ref() == Some(&Target::AddMachine);
+    let fill = if hovered { ui.accent.with_alpha(0.9) } else { ui.accent };
+    s.rect(btn, fill, 8.0);
+    s.items.push(Item::Text {
+        x: btn.x + 14.0,
+        baseline: baseline(fonts, Face::UiMedium, look.ui_size, btn.y, btn.h),
+        face: Face::UiMedium,
+        size: look.ui_size,
+        spacing: 0.0,
+        colour: ui.text_on_accent,
+        text: label.into(),
+    });
+    s.hit_area(btn, Target::AddMachine, "Add a machine");
 }
 
 /// Where a pane's card goes, and whether its pane is focused.

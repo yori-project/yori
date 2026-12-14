@@ -43,7 +43,7 @@ pub(crate) fn rail(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
     let needing = crate::model::agent_list::needing_you(&listed);
     let sections = usize::from(shared > 0) + usize::from(agents > 0);
     let machines_end = foot - item - 8.0 - sections as f32 * item;
-    for m in w.machines.owned() {
+    for m in w.machines.visible_owned() {
         if y + item > machines_end {
             break;
         }

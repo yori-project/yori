@@ -27,7 +27,8 @@ impl Workspace {
     /// A window with no tabs yet, restoring `saved` once the daemon has
     /// listed its sessions.
     pub fn new(keymap: Keymap, saved: Option<Saved>, machine: String, home: Option<PathBuf>) -> Workspace {
-        let quick_start_pending = saved.as_ref().is_none_or(|s| s.window.quick_start_pending);
+        let remote_only = crate::paths::remote_only_mode();
+        let quick_start_pending = !remote_only && saved.as_ref().is_none_or(|s| s.window.quick_start_pending);
         let preferred_agent_asked = saved.as_ref().is_some_and(|s| s.window.preferred_agent_asked);
         let first_window = initial_window(saved.as_ref(), quick_start_pending);
         let machines = initial_machines(machine, saved.as_ref());
@@ -179,7 +180,7 @@ impl Workspace {
         }
         self.rebuild();
         self.send_ops();
-        if self.layout.tabs().iter().all(|t| self.is_own_tab(t.focus)) {
+        if !self.machines.remote_only && self.layout.tabs().iter().all(|t| self.is_own_tab(t.focus)) {
             let _ = self.new_session(Run::Shell);
         }
         self.settle_kept_selections();

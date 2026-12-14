@@ -13,7 +13,7 @@ impl Carrier {
     pub(super) fn not_connected(&mut self, effect: Effect) {
         if matches!(effect, Effect::Refresh) && !self.connecting {
             self.connecting = true;
-            self.tasks.push(tokio::spawn(connect(self.options.clone(), self.connected_tx.clone())));
+            self.tasks.push(tokio::spawn(connect(self.options.clone(), self.remote_only, self.connected_tx.clone())));
         }
         if let Effect::Connect(effect) = effect {
             self.pairings.run(effect, None, &self.options, &self.notify, &mut self.tasks);

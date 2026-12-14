@@ -16,7 +16,8 @@ use std::path::PathBuf;
 /// The harness's stand-in opener (only a harness build reads it).
 pub const TEST_LINK_OPENER: &str = "YORI_TEST_LINK_OPENER";
 
-/// The OS's own opener.
+/// The OS's own opener on Unix.
+#[cfg(unix)]
 const SYSTEM_OPENER: &str = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
 
 /// How links are opened, as [`choose`] picks it.
@@ -80,17 +81,56 @@ impl LinkOpener {
     pub fn open(&mut self, target: &str) {
         self.opened += 1;
         self.last = Some(target.to_string());
-        let program = match &self.choice {
+        let result = match &self.choice {
             Choice::Counted => return,
-            Choice::StandIn(program) => program.display().to_string(),
-            Choice::System => SYSTEM_OPENER.to_string(),
+            Choice::StandIn(program) => {
+                crate::bridge::open_apart(&[program.display().to_string(), target.to_string()], "the link")
+            }
+            Choice::System => open_system(target),
         };
-        if let Err(why) = crate::bridge::open_apart(&[program, target.to_string()], "the link")
+        if let Err(why) = result
             && !std::mem::replace(&mut self.said, true)
         {
             eprintln!("yori-app: {why}");
         }
     }
+}
+
+#[cfg(unix)]
+fn open_system(target: &str) -> Result<(), String> {
+    crate::bridge::open_apart(&[SYSTEM_OPENER.to_string(), target.to_string()], "the link")
+}
+
+#[cfg(windows)]
+fn open_system(target: &str) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt as _;
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    let verb: Vec<u16> = std::ffi::OsStr::new("open").encode_wide().chain(std::iter::once(0)).collect();
+    let target_w: Vec<u16> = std::ffi::OsStr::new(target).encode_wide().chain(std::iter::once(0)).collect();
+    std::thread::Builder::new()
+        .name("yori-link".into())
+        .spawn(move || {
+            // SAFETY: NUL-terminated UTF-16 verb and target; never invokes cmd.exe.
+            unsafe {
+                ShellExecuteW(
+                    std::ptr::null_mut(),
+                    verb.as_ptr(),
+                    target_w.as_ptr(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    SW_SHOWNORMAL,
+                );
+            }
+        })
+        .map(drop)
+        .map_err(|e| format!("couldn't open the link: {e}"))
+}
+
+#[cfg(not(any(unix, windows)))]
+fn open_system(_target: &str) -> Result<(), String> {
+    Err("opening links isn't supported on this platform".into())
 }
 
 #[cfg(test)]

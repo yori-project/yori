@@ -22,9 +22,12 @@ impl Connect {
         let mut out = Heard::default();
         match notice {
             ConnectNotice::Nearby(found) => self.looked(found, &mut out),
-            ConnectNotice::Prepared { hosts, yori } => {
+            ConnectNotice::Prepared { hosts, yori, device_key } => {
                 self.hosts = hosts;
                 self.yori = yori;
+                if device_key.is_some() {
+                    self.device_key = device_key;
+                }
             }
             ConnectNotice::Pairing { id, event } => self.heard_pairing(id, event, &mut out),
             ConnectNotice::WindowOpened { id, anywhere, ends } => self.window_opened(id, anywhere, ends),

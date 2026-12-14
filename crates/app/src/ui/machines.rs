@@ -161,6 +161,9 @@ fn field(
 fn this_height(w: &Workspace, look: &Look, fonts: &mut Fonts, width: f32) -> f32 {
     let inner = width - 2.0 * PAD;
     let narrow = inner < WIDE;
+    if w.machines.remote_only {
+        return PAD + LINE + 26.0 + 8.0 + if narrow { LINE } else { 0.0 } + ROW + 4.0 + LINE + PAD;
+    }
     let m = w.machines.local();
     let version = version_plan(w, look, fonts, m, inner);
     let home_relay = home_relay_plan(w, look, fonts, m, inner);
@@ -195,12 +198,13 @@ fn this_machine(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, x:
     let left = x + PAD;
     let right = x + width - PAD;
     let mut y = y + PAD;
-    text(s, fonts, Face::UiMedium, small, left, y, LINE, ui.label, "This machine".into());
+    let heading = if w.machines.remote_only { "This device" } else { "This machine" };
+    text(s, fonts, Face::UiMedium, small, left, y, LINE, ui.label, heading.into());
     y += LINE;
     super::sidebar::state_dot(s, look, left + 3.5, y + 13.0, &Reach::Local);
-    let name = fonts.fit(Face::UiSemibold, base * 15.0 / 13.0, &m.name, (inner - 80.0).max(0.0));
+    let name = fonts.fit(Face::UiSemibold, base * 15.0 / 13.0, &m.name, (inner - 96.0).max(0.0));
     text(s, fonts, Face::UiSemibold, base * 15.0 / 13.0, left + 16.0, y, 26.0, ui.text, name);
-    let words = "local";
+    let words = if w.machines.remote_only { "remote-only" } else { "local" };
     let ww = fonts.measure(Face::Ui, small, words);
     text(s, fonts, Face::Ui, small, right - ww, y, 26.0, ui.label, words.into());
     y += 26.0 + 8.0;
@@ -227,6 +231,20 @@ fn this_machine(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, x:
         text(s, fonts, Face::Ui, small, copy.x - cw - 8.0, y, ROW, ui.running, "Copied".into());
     }
     y += ROW + 4.0;
+    this_machine_footer(Ink { s, w, look, fonts }, left, right, y);
+    height
+}
+
+/// The note and settings rows at the foot of this machine's card (remote-only
+/// devices show a brief description instead of local daemon settings).
+fn this_machine_footer(ink: Ink, left: f32, right: f32, mut y: f32) {
+    let Ink { s, w, look, fonts } = ink;
+    let ui = &look.theme.ui;
+    let small = look.ui_size * 12.0 / 13.0;
+    if w.machines.remote_only {
+        text(s, fonts, Face::Ui, small, left, y, LINE, ui.muted, "Connects directly to paired Linux servers.".into());
+        return;
+    }
     // "Other machines call it this. Set `name` in `config.toml` to change
     // it.", the setting and the file in the terminal's face.
     text(s, fonts, Face::Ui, small, left, y, LINE, ui.muted, "Other machines call it this.".into());
@@ -247,7 +265,6 @@ fn this_machine(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, x:
     }
     y += LINE + 10.0;
     this_settings(Ink { s, w, look, fonts }, (left, right), y);
-    height
 }
 
 /// The version and relay rows at the foot of this machine's card.

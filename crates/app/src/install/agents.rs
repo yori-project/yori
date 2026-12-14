@@ -15,11 +15,13 @@ use super::into_place::write_into_place;
 use crate::model::catalog::{Instructions, SHIPPED, agent_instructions};
 use std::ffi::OsString;
 use std::io;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 const NEW_FILE_MODE: u32 = 0o644;
 /// The part of a file's mode that isn't its type.
+#[cfg(unix)]
 const PERMISSION_BITS: u32 = 0o7777;
 
 /// Start marker for Yori's helper-shell instructions block.
@@ -66,7 +68,10 @@ fn update_file(path: &Path) -> io::Result<()> {
     if next == existing {
         return Ok(());
     }
+    #[cfg(unix)]
     let mode = real.metadata().map_err(at("reading", path))?.permissions().mode() & PERMISSION_BITS;
+    #[cfg(not(unix))]
+    let mode = NEW_FILE_MODE;
     write_into_place(&real, next.as_bytes(), mode)
 }
 

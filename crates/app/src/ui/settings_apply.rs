@@ -77,7 +77,11 @@ impl App {
     /// and every pane's defaults, palette and answers.
     fn apply_theme(&mut self) {
         let (theme, problems) = chosen_theme::resolve(&self.settings.theme, self.system_dark, &self.user_themes);
+        let dark = theme.scheme() == Scheme::Dark;
         self.theme = theme;
+        for window in self.os_windows() {
+            platform::set_window_theme(window, dark);
+        }
         self.theme_problems = problems;
         self.workspace.content_margins = super::chrome::content_margins(&self.theme);
         let mut all = self.launch_problems.clone();

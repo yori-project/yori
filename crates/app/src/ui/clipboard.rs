@@ -221,10 +221,15 @@ impl Backend {
     }
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+mod win;
+#[cfg(windows)]
+use win::Backend;
+
+#[cfg(not(any(unix, windows)))]
 struct Backend;
 
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 impl Backend {
     fn open() -> Result<Backend, String> {
         Err("there's no clipboard on this platform yet".into())

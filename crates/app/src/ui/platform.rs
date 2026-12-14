@@ -191,8 +191,38 @@ fn set_movable(window: &winit::window::Window, movable: bool) {
 }
 
 /// Elsewhere the window manager's frame, if any, still moves the window.
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(not(target_os = "macos"), not(windows)))]
 pub fn window_created(_window: &winit::window::Window) {}
+
+/// On Windows: match the native title bar to the active dark/light theme.
+#[cfg(windows)]
+pub fn window_created(window: &winit::window::Window) {
+    set_window_theme(window, true);
+}
+
+/// Apply dark or light native window chrome where the OS supports it.
+#[cfg(windows)]
+pub fn set_window_theme(window: &winit::window::Window, dark: bool) {
+    use windows_sys::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
+    use winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
+    let Ok(handle) = window.window_handle() else { return };
+    let RawWindowHandle::Win32(win32) = handle.as_raw() else { return };
+    let hwnd = win32.hwnd.get() as windows_sys::Win32::Foundation::HWND;
+    let enabled: i32 = i32::from(dark);
+    // SAFETY: `hwnd` is winit's live window handle and `enabled` is a 4-byte BOOL.
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE as u32,
+            (&raw const enabled).cast(),
+            std::mem::size_of::<i32>() as u32,
+        );
+    }
+}
+
+/// On Unix/macOS the OS or transparent title bar follows the window content.
+#[cfg(not(windows))]
+pub fn set_window_theme(_window: &winit::window::Window, _dark: bool) {}
 
 /// The OS's own window tabs off: otherwise macOS adds
 /// "Show Tab Bar" and "Merge All Windows" and may gather the app's windows
@@ -244,7 +274,14 @@ pub fn window_attributes(attributes: WindowAttributes) -> WindowAttributes {
         let attributes = winit::platform::wayland::WindowAttributesExtWayland::with_name(attributes, APP_ID, APP_ID);
         winit::platform::x11::WindowAttributesExtX11::with_name(attributes, APP_ID, APP_ID)
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        use winit::platform::windows::WindowAttributesExtWindows as _;
+        let small = winit::window::Icon::from_rgba(crate::install::icon::rgba(64), 64, 64).ok();
+        let big = winit::window::Icon::from_rgba(crate::install::icon::rgba(256), 256, 256).ok();
+        attributes.with_window_icon(small).with_taskbar_icon(big)
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         attributes
     }
@@ -253,14 +290,19 @@ pub fn window_attributes(attributes: WindowAttributes) -> WindowAttributes {
 /// This machine's name until its daemon says it: the host name's first
 /// part, or "this machine" when the OS gives none.
 pub(super) fn machine_name() -> String {
-    let mut buf = [0u8; 256];
-    // SAFETY: gethostname writes at most `buf.len()` bytes into `buf`.
-    let ok = unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len()) } == 0;
-    let name = if ok {
-        let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
-        String::from_utf8_lossy(&buf[..end]).to_string()
-    } else {
-        String::new()
+    #[cfg(unix)]
+    let name = {
+        let mut buf = [0u8; 256];
+        // SAFETY: gethostname writes at most `buf.len()` bytes into `buf`.
+        let ok = unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len()) } == 0;
+        if ok {
+            let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+            String::from_utf8_lossy(&buf[..end]).to_string()
+        } else {
+            String::new()
+        }
     };
+    #[cfg(not(unix))]
+    let name = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_default();
     if name.is_empty() { "this machine".into() } else { name.split('.').next().unwrap_or(&name).to_string() }
 }

@@ -15,11 +15,14 @@ pub use kind::NoticeGroup;
 /// What the daemon said, for the model.
 #[derive(Debug)]
 pub enum Notice {
-    /// Connected to this machine's daemon.
+    /// Connected to this machine's daemon (or opened an in-process
+    /// daemonless home when `daemonless` is true).
     Connected {
-        /// This machine's id and name, as its daemon says (`None` if it
-        /// didn't: it then stays "local").
+        /// This machine's id and name, as its daemon or home says (`None` if
+        /// it didn't: it then stays "local").
         this: Option<(MachineId, String)>,
+        /// True when running without a local daemon (remote-only mode).
+        daemonless: bool,
     },
     /// The daemon can't be reached, and why.
     Unavailable(String),

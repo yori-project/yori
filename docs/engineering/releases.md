@@ -3,8 +3,8 @@
 The app's part of each release of Yori, and the signing of it. A release
 is joint: version `v0.2.0` of this repository's releases, at
 <https://github.com/yori-project/yori/releases>, holding the daemon
-repository's three `yori` builds and this repository's six desktop
-artifacts, with a signed list of the nine. Which files `yori update`
+repository's three `yori` builds and this repository's seven desktop
+artifacts, with a signed list of the ten. Which files `yori update`
 requires, and how a machine checks a release before it installs it, is
 the daemon's release's to say; the pipeline here is
 `.github/workflows/release.yml`.
@@ -13,6 +13,7 @@ the daemon's release's to say; the pipeline here is
 |---|---|
 | `Yori-macos-aarch64.dmg` | drag-to-Applications disk image containing `Yori.app` (with matching `yori` bundled inside `Contents/MacOS/`), signed and notarized when Apple credentials are configured |
 | `Yori-macos-aarch64.zip` | the app (`yori-app`) and its installer (`yori-app-install`), used by `yori update` |
+| `Yori-windows-x86_64.zip` | standalone portable Windows x86_64 app (`Yori.exe` + licence notices) for connecting to remote Linux Yori servers over QUIC/relay (Gate M9e) |
 | `Yori-linux-amd64.deb`, `Yori-linux-arm64.deb` | self-contained Debian/Ubuntu packages installing `/usr/bin/yori-app`, `/usr/bin/yori`, desktop launcher, hicolor icons, and licence notices |
 | `Yori-linux-x86_64.rpm`, `Yori-linux-aarch64.rpm` | self-contained Fedora/RHEL/openSUSE packages installing `/usr/bin/yori-app`, `/usr/bin/yori`, desktop launcher, hicolor icons, and licence notices |
 
@@ -27,10 +28,12 @@ other build).
 2. **This repository's tag** of the same version (the workspace's
    version: the build refuses any other) builds the app and its
    installer in parallel for macOS (`macos-15`) and Linux (`x86_64` on
-   `ubuntu-24.04`, `aarch64` on `ubuntu-24.04-arm`), each checked to say
-   the tagged version and this commit, and zips the macOS pair. Once the
+   `ubuntu-24.04`, `aarch64` on `ubuntu-24.04-arm`), plus the standalone
+   Windows app (`x86_64` on `windows-latest`), each checked to say
+   the tagged version and this commit, and zips the macOS pair and the
+   Windows archive (`Yori-windows-x86_64.zip`). Once the
    draft holds the daemon's three builds (it waits a bounded time, then
-   fails saying so), `add` uploads the macOS zip and passes
+   fails saying so), `add` uploads both zips and passes
    `yori-macos-aarch64` and `yori-linux-*` forward to the packaging
    jobs. A published release, or a draft that holds `SHA256SUMS`, is
    refused.
@@ -50,11 +53,11 @@ other build).
    the six Apple Developer ID secrets are set—notarizes and staples the
    `.dmg` (falling back to ad-hoc signing with a notice when all six
    are unset, and failing if only some are set). It uploads the `.dmg`
-   to the draft and hands the draft's nine files and notes to `check`.
+   to the draft and hands the draft's ten files and notes to `check`.
 5. **The check**, apart from the key, so nothing a draft holds ever
    runs where the key is: a job with no environment and a token that
    only reads
-   - takes the draft's files, and refuses any other set than the nine;
+   - takes the draft's files, and refuses any other set than the ten;
    - checks that `yori-linux-x86_64 --version` says the version and the
      commit in the draft's notes;
    - passes on the files' SHA-256s and that commit.

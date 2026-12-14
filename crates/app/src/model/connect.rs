@@ -49,6 +49,7 @@ mod run;
 mod run_event;
 mod run_heard;
 mod run_step;
+pub mod ssh_bootstrap;
 mod state_json;
 
 pub use address::{is_host, ssh_hosts};
@@ -64,6 +65,7 @@ pub use plain_why::plain_why;
 pub use run::{Asked, Installing, Run, RunEnd};
 pub use run_event::{EventLines, RunEvent};
 pub use run_step::{RunStep, ShownStep, StepState};
+pub use ssh_bootstrap::SshBootstrap;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -153,6 +155,12 @@ pub struct Connect {
     /// The `yori` to run `yori connect` with (`None`: `yori` on the
     /// terminal's `PATH`).
     pub yori: Option<std::path::PathBuf>,
+    /// This device's base32 public key (`yori key`), used for remote-only SSH
+    /// bootstrap commands.
+    pub device_key: Option<String>,
+    /// Remote-only SSH bootstrap command step (shown when this device has no
+    /// local PTY daemon).
+    pub bootstrap: Option<SshBootstrap>,
     /// The SSH run under way, or the last one, until dismissed.
     pub run: Option<Run>,
     /// The last pasted key.
@@ -182,6 +190,8 @@ impl Default for Connect {
             editing: None,
             hosts: Vec::new(),
             yori: None,
+            device_key: None,
+            bootstrap: None,
             run: None,
             added: None,
             refused: None,
@@ -262,6 +272,7 @@ impl Connect {
     /// A page of the card: Advanced puts the keyboard in its first field.
     pub fn show_page(&mut self, page: Page) {
         self.page = page;
+        self.bootstrap = None;
         self.refused = None;
         self.editing = match page {
             Page::List => None,
@@ -270,11 +281,13 @@ impl Connect {
         };
     }
 
-    /// What the card shows now: `run`, a step of adding a machine
+    /// What the card shows now: `run`, `bootstrap`, a step of adding a machine
     /// anywhere ([`anywhere::View`]), `pairing`, `advanced` or `list`.
     pub fn shows(&self) -> &'static str {
         if self.run.is_some() {
             "run"
+        } else if self.bootstrap.is_some() {
+            "bootstrap"
         } else if let Some(view) = self.anywhere_view() {
             view.id()
         } else if self.pairing.is_some() {

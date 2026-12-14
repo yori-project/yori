@@ -112,9 +112,21 @@ impl Sound {
         Ok(())
     }
 
+    /// Windows: play the system alert beep (`MessageBeep(MB_OK)`).
+    #[cfg(windows)]
+    fn play_system(&mut self, _name: &str) -> Result<(), String> {
+        use windows_sys::Win32::System::Diagnostics::Debug::MessageBeep;
+        use windows_sys::Win32::UI::WindowsAndMessaging::MB_OK;
+        // SAFETY: `MessageBeep` takes a standard system-sound flag.
+        unsafe {
+            MessageBeep(MB_OK);
+        }
+        Ok(())
+    }
+
     /// Linux: a freedesktop sound-theme event, by `canberra-gtk-play` when
     /// it is on `PATH`, else nothing.
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     fn play_system(&mut self, name: &str) -> Result<(), String> {
         run(std::process::Command::new("canberra-gtk-play").arg(format!("--id={name}")), "canberra-gtk-play").map_err(
             |why| match why.as_str() {

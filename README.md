@@ -20,6 +20,7 @@
   <a href="https://github.com/yori-project/yori/releases/latest"><img src="https://img.shields.io/github/v/release/yori-project/yori?style=flat-square&color=F2A93B&labelColor=161719" alt="Latest release" /></a>
   <img src="https://img.shields.io/badge/macOS-Apple%20Silicon-161719?style=flat-square&logo=apple&logoColor=F2F2EF" alt="macOS Apple Silicon" />
   <img src="https://img.shields.io/badge/Linux-X11%20%2F%20Wayland-161719?style=flat-square&logo=linux&logoColor=F2F2EF" alt="Linux X11 and Wayland" />
+  <img src="https://img.shields.io/badge/Windows-x86__64%20(Linux%20servers)-161719?style=flat-square&logo=windows&logoColor=F2F2EF" alt="Windows x86_64 for Linux servers" />
   <img src="https://img.shields.io/badge/built%20with-Rust%20%2B%20wgpu%20%2B%20libghostty--vt-D7F25A?style=flat-square&labelColor=161719" alt="Built with Rust, wgpu, and libghostty-vt" />
   <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-4CC38A?style=flat-square&labelColor=161719" alt="MIT or Apache-2.0" /></a>
 </p>
@@ -48,6 +49,7 @@ Every release is published with SHA-256 checksums signed by Yori's minisign rele
 
 - **macOS (Apple Silicon):** Download `Yori-macos-aarch64.dmg` from the latest release and drag `Yori.app` into `/Applications` (includes `yori-app` and `yori`; see [releases](docs/engineering/releases.md) for checksum verification).
 - **Linux desktop (Debian/Ubuntu &amp; Fedora/RHEL/openSUSE):** Download the `.deb` (`Yori-linux-amd64.deb` / `Yori-linux-arm64.deb`) or `.rpm` (`Yori-linux-x86_64.rpm` / `Yori-linux-aarch64.rpm`) package from the latest release and install it with `sudo apt install ./Yori-linux-*.deb` or `sudo dnf install ./Yori-linux-*.rpm` (installs both `yori-app` and `yori`, plus the desktop launcher and icons).
+- **Windows (x86_64, connecting to Linux servers):** Download `Yori-windows-x86_64.zip` from the latest release, unzip it, and launch `Yori.exe`. Connects directly to your remote Linux Yori servers over QUIC or relay (pair via LAN discovery, `y1:` pairing code, pasted device key, or SSH bootstrap command — no local Windows daemon required).
 - **Linux servers (paired from your Mac or Linux desktop):** Once `yori` is installed locally, install and pair any SSH-reachable Linux machine (`x86_64` or `aarch64`) in one step:
   ```sh
   yori connect user@your-server

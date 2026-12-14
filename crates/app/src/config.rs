@@ -163,8 +163,14 @@ fn themes(dir: &Path, problems: &mut Vec<String>) -> Vec<UserTheme> {
 /// opens without waiting, and refuses anything but a regular file before
 /// reading a byte.
 fn read(path: &Path) -> Result<Option<String>, String> {
-    use std::os::unix::fs::OpenOptionsExt as _;
-    let file = match std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY).open(path) {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
+    }
+    let file = match options.open(path) {
         Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(format!("can't read it: {e}")),

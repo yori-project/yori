@@ -1,16 +1,17 @@
 # The app's part of a joint release, and its signature: pushing a version
 # tag (`v0.2.0`, the workspace's version in Cargo.toml, and the release's
 # own tag) builds the app and its installer for macOS (Apple silicon) and
-# Linux (x86_64 and aarch64), zips the macOS pair into
-# Yori-macos-aarch64.zip, and, once the daemon's repository has put its
-# three `yori` builds in the draft of release v0.2.0 here, adds the zip,
+# Linux (x86_64 and aarch64) and the standalone Windows app (x86_64), zips
+# the macOS pair into Yori-macos-aarch64.zip and the Windows app into
+# Yori-windows-x86_64.zip, and, once the daemon's repository has put its
+# three `yori` builds in the draft of release v0.2.0 here, adds both zips,
 # builds self-contained Linux packages (Yori-linux-amd64.deb,
 # Yori-linux-arm64.deb, Yori-linux-x86_64.rpm, Yori-linux-aarch64.rpm,
 # each bundling `yori` alongside `yori-app`) and adds them, builds a
 # self-contained Yori-macos-aarch64.dmg (bundling `yori` inside Yori.app,
 # signed and notarized when Apple credentials are configured in
 # `release`), and adds the dmg too. A job with no environment and a token
-# that only reads checks the draft (exactly those nine files, the Linux
+# that only reads checks the draft (exactly those ten files, the Linux
 # x86_64 `yori` run to say this version and the daemon's commit its notes
 # name) and lists their SHA-256s. The last job, in the environment
 # `release` (the owner's approval, version tags only), runs nothing the
@@ -216,13 +217,97 @@ jobs:
           path: out/
           if-no-files-found: error
 
-  # The zip added to the draft once the daemon's part is there, waiting
-  # for it a bounded time. A published release, or a signed draft, is
-  # never changed. The daemon's binaries are passed forward to the Linux
-  # packaging and macOS DMG jobs without being executed.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      # `.cargo/config.toml` sets `build.rustc-wrapper = "scripts/rustc-wrapper.sh"`,
+      # which is a POSIX shell script and cannot be executed directly on Windows.
+      RUSTC_WRAPPER: ""
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: rust toolchain
+        shell: pwsh
+        run: rustup toolchain install --no-self-update
+      - name: cache keys
+        id: keys
+        shell: pwsh
+        run: |
+          $vt = python -I -c 'import tomllib; lock = tomllib.load(open("Cargo.lock", "rb")); print(next(p["version"] for p in lock["package"] if p["name"] == "yori-vt"))'
+          "vt=$vt" >> $env:GITHUB_OUTPUT
+      - name: Zig and libghostty-vt
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/AppData/Local/yori/zig
+            ~/AppData/Local/yori/ghostty-vt
+          key: zig-ghostty-1-${{ runner.os }}-x86_64-${{ steps.keys.outputs.vt }}
+      - name: Cargo's crates and dependencies
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/release/deps
+            target/release/build
+            target/release/.fingerprint
+            target/source-stamps.tsv
+          key: cargo-${{ runner.os }}-x86_64-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '.cargo/config.toml') }}-${{ github.sha }}
+          restore-keys: |
+            cargo-${{ runner.os }}-x86_64-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '.cargo/config.toml') }}-
+            cargo-${{ runner.os }}-x86_64-
+      - name: unchanged sources keep their times
+        shell: pwsh
+        run: python -I scripts/ci-mtimes.py restore target/source-stamps.tsv
+      - name: the app
+        shell: pwsh
+        run: |
+          cargo build --release --locked --bin yori-app
+          $said = (& .\target\release\yori-app.exe --version | Out-String).Trim()
+          Write-Host $said
+          if ($env:YORI_RELEASE) {
+            $want = "yori-app $($env:YORI_RELEASE.TrimStart('v')) ($($env:YORI_COMMIT.Substring(0, 7)))"
+            if ($said -ne $want) {
+              Write-Error "the app says `"$said`", not `"$want`""
+              exit 1
+            }
+          }
+          New-Item -ItemType Directory -Force -Path stage, out | Out-Null
+          Copy-Item target\release\yori-app.exe stage\Yori.exe
+          Copy-Item LICENSE-MIT, LICENSE-APACHE, THIRD_PARTY_NOTICES.md stage\
+          Compress-Archive -Path stage\* -DestinationPath out\Yori-windows-x86_64.zip -Force
+      - name: record the sources' times
+        shell: pwsh
+        run: python -I scripts/ci-mtimes.py record target/source-stamps.tsv
+      - if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/release/deps
+            target/release/build
+            target/release/.fingerprint
+            target/source-stamps.tsv
+          key: cargo-${{ runner.os }}-x86_64-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '.cargo/config.toml') }}-${{ github.sha }}
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x86_64
+          path: out/
+          if-no-files-found: error
+
+  # The macOS and Windows zips added to the draft once the daemon's part is
+  # there, waiting for it a bounded time. A published release, or a signed
+  # draft, is never changed. The daemon's binaries are passed forward to the
+  # Linux packaging and macOS DMG jobs without being executed.
   add:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [macos, linux]
+    needs: [macos, linux, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     permissions:
@@ -237,6 +322,10 @@ jobs:
         with:
           name: macos
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-x86_64
+          path: dist-windows
       - name: wait for the daemon's part
         run: |
           deadline=$((SECONDS + WAIT_MINUTES * 60))
@@ -259,7 +348,7 @@ jobs:
             sleep 30
           done
       - name: add the app
-        run: gh release upload "$YORI_RELEASE" --clobber dist/Yori-macos-aarch64.zip
+        run: gh release upload "$YORI_RELEASE" --clobber dist/Yori-macos-aarch64.zip dist-windows/Yori-windows-x86_64.zip
       - name: daemon binaries for desktop packages
         run: |
           gh release download "$YORI_RELEASE" --pattern yori-macos-aarch64 --dir daemon-macos
@@ -396,7 +485,7 @@ jobs:
           overwrite: true
 
   # The draft checked, apart from the key: exactly the joint release's
-  # nine files, the Linux x86_64 `yori` run to say this version and the
+  # ten files, the Linux x86_64 `yori` run to say this version and the
   # daemon's commit its notes name. A job with no environment and a token
   # that only reads, so nothing the draft holds ever runs where the key
   # is. Its outputs are the list the signing job signs and that commit.
@@ -427,6 +516,7 @@ jobs:
             Yori-linux-x86_64.rpm \
             Yori-macos-aarch64.dmg \
             Yori-macos-aarch64.zip \
+            Yori-windows-x86_64.zip \
             yori-linux-aarch64 \
             yori-linux-x86_64 \
             yori-macos-aarch64)"
@@ -458,6 +548,7 @@ jobs:
             yori-macos-aarch64 \
             Yori-macos-aarch64.zip \
             Yori-macos-aarch64.dmg \
+            Yori-windows-x86_64.zip \
             Yori-linux-amd64.deb \
             Yori-linux-arm64.deb \
             Yori-linux-x86_64.rpm \
@@ -500,6 +591,7 @@ jobs:
             Yori-linux-x86_64.rpm \
             Yori-macos-aarch64.dmg \
             Yori-macos-aarch64.zip \
+            Yori-windows-x86_64.zip \
             yori-linux-aarch64 \
             yori-linux-x86_64 \
             yori-macos-aarch64)"
@@ -515,6 +607,7 @@ jobs:
             yori-macos-aarch64 \
             Yori-macos-aarch64.zip \
             Yori-macos-aarch64.dmg \
+            Yori-windows-x86_64.zip \
             Yori-linux-amd64.deb \
             Yori-linux-arm64.deb \
             Yori-linux-x86_64.rpm \

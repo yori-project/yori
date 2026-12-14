@@ -22,12 +22,19 @@
 //! threads, and stops them when dropped.
 
 use serde_json::Value;
+#[cfg(unix)]
 use std::io::{BufReader, Write as _};
+#[cfg(unix)]
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::mpsc;
+#[cfg(unix)]
+use std::sync::{Arc, Mutex};
+#[cfg(unix)]
 use std::thread::JoinHandle;
+#[cfg(unix)]
 use std::time::Duration;
 
 /// A request, with where its reply goes.
@@ -39,6 +46,7 @@ pub struct Request {
 }
 
 /// The longest a request may take on the event loop before its reply says so.
+#[cfg(unix)]
 const REPLY_WITHIN: Duration = Duration::from_secs(30);
 
 /// The longest line read: a request is small.
@@ -65,9 +73,11 @@ impl std::fmt::Display for OpenError {
     }
 }
 
+#[cfg(unix)]
 type Connections = Arc<Mutex<Vec<(UnixStream, JoinHandle<()>)>>>;
 
 /// The socket and its threads: dropping it stops them and removes the socket.
+#[cfg(unix)]
 pub struct Server {
     path: PathBuf,
     stop: Arc<AtomicBool>,
@@ -75,9 +85,14 @@ pub struct Server {
     connections: Connections,
 }
 
+/// No-op automation server handle on platforms without Unix automation sockets.
+#[cfg(not(unix))]
+pub struct Server;
+
 /// Open the socket at `path` (its folder already private) and serve it on
 /// threads of its own, handing each request to `deliver` (`false`: the
 /// app is closing).
+#[cfg(unix)]
 pub fn serve(path: &Path, deliver: impl Fn(Request) -> bool + Send + Sync + 'static) -> Result<Server, OpenError> {
     if UnixStream::connect(path).is_ok() {
         return Err(OpenError::Running(path.to_path_buf()));
@@ -126,6 +141,13 @@ pub fn serve(path: &Path, deliver: impl Fn(Request) -> bool + Send + Sync + 'sta
     Ok(Server { path: path.to_path_buf(), stop, listener: Some(thread), connections })
 }
 
+#[cfg(not(unix))]
+/// On non-Unix platforms (Windows M9e), the automation socket is not started.
+pub fn serve(_path: &Path, _deliver: impl Fn(Request) -> bool + Send + Sync + 'static) -> Result<Server, OpenError> {
+    Ok(Server)
+}
+
+#[cfg(unix)]
 impl Drop for Server {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
@@ -144,6 +166,7 @@ impl Drop for Server {
 }
 
 /// What reading a line found.
+#[cfg(unix)]
 enum Line {
     /// The connection ended.
     End,
@@ -153,6 +176,7 @@ enum Line {
     TooLong,
 }
 
+#[cfg(unix)]
 fn read_line(reader: &mut impl std::io::BufRead) -> std::io::Result<Line> {
     let mut line = Vec::new();
     let mut too_long = false;
@@ -186,6 +210,7 @@ fn read_line(reader: &mut impl std::io::BufRead) -> std::io::Result<Line> {
 }
 
 /// The reply to one line, as text.
+#[cfg(unix)]
 fn reply_to(line: Line, deliver: &dyn Fn(Request) -> bool) -> Option<Value> {
     let bytes = match line {
         Line::End => return None,
@@ -212,6 +237,7 @@ fn reply_to(line: Line, deliver: &dyn Fn(Request) -> bool) -> Option<Value> {
     }
 }
 
+#[cfg(unix)]
 fn connection(stream: UnixStream, deliver: &dyn Fn(Request) -> bool) {
     let Ok(writer) = stream.try_clone() else { return };
     let mut writer = std::io::BufWriter::new(writer);

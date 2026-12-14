@@ -386,4 +386,6 @@ impl Workspace {
 }
 
 #[cfg(test)]
+mod remote_only_tests;
+#[cfg(test)]
 pub(crate) mod tests;

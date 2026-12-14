@@ -133,6 +133,9 @@ impl Workspace {
     /// The pill, if it shows: the last "Update all" while it runs and
     /// once it has ended, else what there is to update.
     pub fn update_pill(&self) -> Option<Pill> {
+        if self.machines.remote_only {
+            return None;
+        }
         if let Some(run) = &self.machine_settings.run {
             return Some(match (&run.this, run.over()) {
                 (Tried::NotUpdated(_), _) => Pill::Failed,

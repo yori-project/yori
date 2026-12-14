@@ -32,6 +32,7 @@ impl Connect {
             "editing": self.editing.map(FieldId::id),
             "suggestions": self.hosts,
             "program": self.yori.as_ref().map(|p| p.display().to_string()),
+            "bootstrap": self.bootstrap.as_ref().map(|b| json!({"dest": b.dest, "name": b.name, "command": b.command})),
             "run":self.run.as_ref().map(Run::to_json),
             "added": self.added.as_ref().map(added_json),
             "refused": self.refused,

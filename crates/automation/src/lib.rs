@@ -12,7 +12,9 @@
 #![warn(missing_docs)]
 
 use serde_json::{Value, json};
+#[cfg(unix)]
 use std::io::{BufRead as _, BufReader, Write as _};
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -74,25 +76,43 @@ impl AppSocket {
 
     /// Whether something answers there now.
     pub fn answers(&self) -> bool {
-        UnixStream::connect(&self.path).is_ok()
+        #[cfg(unix)]
+        {
+            UnixStream::connect(&self.path).is_ok()
+        }
+        #[cfg(not(unix))]
+        {
+            false
+        }
     }
 
     /// One request and its reply, as the app gave it (`ok` true or not).
     pub fn ask(&self, request: &Value) -> Result<Value, Error> {
-        let stream = UnixStream::connect(&self.path).map_err(Error::Unreachable)?;
-        stream.set_read_timeout(Some(self.timeout)).map_err(Error::Io)?;
-        stream.set_write_timeout(Some(self.timeout)).map_err(Error::Io)?;
-        let mut writer = stream.try_clone().map_err(Error::Io)?;
-        writeln!(writer, "{request}").map_err(Error::Io)?;
-        let mut line = String::new();
-        BufReader::new(stream).read_line(&mut line).map_err(Error::Io)?;
-        if line.is_empty() {
-            return Err(Error::Io(std::io::Error::new(
-                std::io::ErrorKind::UnexpectedEof,
-                "the app closed the connection without a reply",
-            )));
+        #[cfg(unix)]
+        {
+            let stream = UnixStream::connect(&self.path).map_err(Error::Unreachable)?;
+            stream.set_read_timeout(Some(self.timeout)).map_err(Error::Io)?;
+            stream.set_write_timeout(Some(self.timeout)).map_err(Error::Io)?;
+            let mut writer = stream.try_clone().map_err(Error::Io)?;
+            writeln!(writer, "{request}").map_err(Error::Io)?;
+            let mut line = String::new();
+            BufReader::new(stream).read_line(&mut line).map_err(Error::Io)?;
+            if line.is_empty() {
+                return Err(Error::Io(std::io::Error::new(
+                    std::io::ErrorKind::UnexpectedEof,
+                    "the app closed the connection without a reply",
+                )));
+            }
+            serde_json::from_str(&line).map_err(|e| Error::BadReply(format!("{line:?}: {e}")))
         }
-        serde_json::from_str(&line).map_err(|e| Error::BadReply(format!("{line:?}: {e}")))
+        #[cfg(not(unix))]
+        {
+            let _ = request;
+            Err(Error::Unreachable(std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                "automation sockets are not supported on this platform",
+            )))
+        }
     }
 
     /// [`AppSocket::ask`], and the reply only if it says `ok`.

@@ -107,28 +107,13 @@ impl Pairings {
                     look.abort();
                 }
             }
-            ConnectEffect::Prepare => {
-                let options = options.clone();
-                tasks.push(tokio::spawn(async move {
-                    let hosts = tokio::task::spawn_blocking(read_ssh_config).await.unwrap_or_default();
-                    let stand_in = test_connect(std::env::var_os(TEST_CONNECT));
-                    let yori = match here {
-                        _ if stand_in.is_some() => stand_in,
-                        Some(_) => options.find_yori().await,
-                        None => None,
-                    };
-                    notify.send(Notice::Connect(ConnectNotice::Prepared { hosts, yori })).await;
-                }));
-            }
+            ConnectEffect::Prepare => tasks.push(prepare_effect(here, options.clone(), notify)),
             ConnectEffect::Pair { id, address, fingerprint } => {
                 let Some(here) = here else { return ended(id, notify, tasks) };
                 let with = PairWith { fingerprint, ..PairWith::default() };
                 self.start(id, notify, async move { here.pair(&address, with).await });
             }
-            ConnectEffect::OpenWindow { id } => {
-                let Some(here) = here else { return ended(id, notify, tasks) };
-                self.start(id, notify.clone(), open_window(here, id, notify));
-            }
+            ConnectEffect::OpenWindow { id } => self.open_window_effect(id, here, notify, tasks),
             ConnectEffect::Answer { id, yes } => {
                 if let Some((tx, _)) = self.live.get(&id) {
                     let _ = tx.send(yes);
@@ -161,6 +146,26 @@ impl Pairings {
                 })),
             },
         }
+    }
+
+    /// Open an incoming pairing window unless this device runs in remote-only
+    /// mode (where it binds no inbound listener).
+    fn open_window_effect(
+        &mut self,
+        id: u64,
+        here: Option<Arc<Client>>,
+        notify: Notify,
+        tasks: &mut Vec<JoinHandle<()>>,
+    ) {
+        let Some(here) = here else { return ended(id, notify, tasks) };
+        if here.is_daemonless() {
+            tasks.push(tokio::spawn(async move {
+                let why = "this device runs in remote-only mode: pair from here to your Linux server".to_string();
+                notify.send(Notice::Connect(ConnectNotice::PairingEnded { id, why })).await;
+            }));
+            return;
+        }
+        self.start(id, notify.clone(), open_window(here, id, notify));
     }
 
     /// A pairing's task: `open` it, then say each event and pass on each
@@ -202,6 +207,25 @@ impl Pairings {
         });
         self.live.insert(id, (tx, task));
     }
+}
+
+/// Read local SSH config, locate `yori` (when a local daemon is in use), and
+/// fetch this device's public key for the Add a machine card.
+fn prepare_effect(here: Option<Arc<Client>>, options: Options, notify: Notify) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        let hosts = tokio::task::spawn_blocking(read_ssh_config).await.unwrap_or_default();
+        let stand_in = test_connect(std::env::var_os(TEST_CONNECT));
+        let device_key = match &here {
+            Some(here) => here.device_key().await.ok(),
+            None => None,
+        };
+        let yori = match here {
+            _ if stand_in.is_some() => stand_in,
+            Some(ref here) if !here.is_daemonless() => options.find_yori().await,
+            _ => None,
+        };
+        notify.send(Notice::Connect(ConnectNotice::Prepared { hosts, yori, device_key })).await;
+    })
 }
 
 /// This machine's pairing window `id`: for
@@ -273,8 +297,8 @@ fn read_more(file: &Path, at: &mut u64, lines: &mut EventLines) -> Vec<RunEvent>
 /// [`MAX_SSH_CONFIG`] of it), for suggestions; none without one.
 fn read_ssh_config() -> Vec<String> {
     use std::io::Read as _;
-    let Some(home) = std::env::var_os("HOME") else { return Vec::new() };
-    let path = std::path::Path::new(&home).join(".ssh/config");
+    let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) else { return Vec::new() };
+    let path = std::path::Path::new(&home).join(".ssh").join("config");
     let Ok(file) = std::fs::File::open(path) else { return Vec::new() };
     let mut text = String::new();
     if file.take(MAX_SSH_CONFIG).read_to_string(&mut text).is_err() {

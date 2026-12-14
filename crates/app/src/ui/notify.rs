@@ -25,8 +25,11 @@
 //!   server.
 
 use crate::model::workspace::NoteOp;
+#[cfg(unix)]
 use command::Command;
-use std::collections::{BTreeMap, BTreeSet};
+#[cfg(unix)]
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -97,20 +100,29 @@ pub fn choose(harness: bool, stand_in: Option<OsString>, macos: bool, path: Opti
     if macos {
         return Choice::Mac;
     }
-    // Only absolute folders: never one relative to wherever the app runs.
-    let found = path
-        .iter()
-        .flat_map(std::env::split_paths)
-        .filter(|d| d.is_absolute())
-        .map(|d| d.join("notify-send"))
-        .find(|p| is_program(p));
-    match found {
-        Some(program) => Choice::Command { program, stand_in: false },
-        None => Choice::None("notify-send isn't installed, so no notification shows".into()),
+    #[cfg(windows)]
+    {
+        let _ = path;
+        Choice::None("desktop notifications are not enabled on Windows yet".into())
+    }
+    #[cfg(not(windows))]
+    {
+        // Only absolute folders: never one relative to wherever the app runs.
+        let found = path
+            .iter()
+            .flat_map(std::env::split_paths)
+            .filter(|d| d.is_absolute())
+            .map(|d| d.join("notify-send"))
+            .find(|p| is_program(p));
+        match found {
+            Some(program) => Choice::Command { program, stand_in: false },
+            None => Choice::None("notify-send isn't installed, so no notification shows".into()),
+        }
     }
 }
 
 /// A file this user may run.
+#[cfg(unix)]
 fn is_program(path: &std::path::Path) -> bool {
     use std::os::unix::fs::PermissionsExt as _;
     std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
@@ -125,6 +137,7 @@ pub struct Notifier {
 
 enum Backend {
     Counted,
+    #[cfg(unix)]
     Command(Command),
     #[cfg(target_os = "macos")]
     Mac(mac::Center),
@@ -144,8 +157,14 @@ impl Notifier {
         let mut said = BTreeSet::new();
         let backend = match choice {
             Choice::Counted => Backend::Counted,
+            #[cfg(unix)]
             Choice::Command { program, stand_in } => {
                 Backend::Command(Command { program, stand_in, running: BTreeMap::new(), stuck: BTreeMap::new(), tell })
+            }
+            #[cfg(not(unix))]
+            Choice::Command { .. } => {
+                let _ = tell;
+                Backend::None
             }
             #[cfg(target_os = "macos")]
             Choice::Mac => match mac::Center::new(tell) {
@@ -171,7 +190,9 @@ impl Notifier {
     pub fn shows_with(&self) -> &'static str {
         match &self.backend {
             Backend::Counted => "harness",
+            #[cfg(unix)]
             Backend::Command(c) if c.stand_in => "stand-in",
+            #[cfg(unix)]
             Backend::Command(_) => "notify-send",
             #[cfg(target_os = "macos")]
             Backend::Mac(_) => "macos",
@@ -183,7 +204,9 @@ impl Notifier {
     pub fn apply(&mut self, ops: Vec<NoteOp>) {
         for op in ops {
             let result = match (&mut self.backend, op) {
+                #[cfg(unix)]
                 (Backend::Command(c), NoteOp::Show { note, replaces }) => c.show(&note, replaces),
+                #[cfg(unix)]
                 (Backend::Command(c), NoteOp::Withdraw { id }) => {
                     c.withdraw(id);
                     Ok(())
@@ -205,9 +228,12 @@ impl Notifier {
 
     /// Notification `id` was clicked, or went: nothing of it is kept.
     pub fn forget(&mut self, id: u64) {
+        #[cfg(unix)]
         if let Backend::Command(c) = &mut self.backend {
             c.running.remove(&id);
         }
+        #[cfg(not(unix))]
+        let _ = id;
     }
 
     /// macOS answered whether notifications may show.
@@ -233,6 +259,7 @@ impl Notifier {
     /// could no longer go to a pane.
     pub fn withdraw_all(&mut self) {
         match &mut self.backend {
+            #[cfg(unix)]
             Backend::Command(c) => {
                 let ids: Vec<u64> = c.running.keys().copied().collect();
                 for id in ids {
@@ -273,6 +300,7 @@ pub fn raise(window: &winit::window::Window, token: Option<&str>) -> Result<(), 
     said
 }
 
+#[cfg(unix)]
 mod command;
 /// Wayland's activation (`xdg_activation_v1`), on the window's own
 /// connection in a queue of our own, as `ui/locks.rs` keeps its keyboard.

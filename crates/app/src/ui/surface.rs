@@ -24,10 +24,8 @@ pub(super) struct Surface {
 }
 
 impl App {
-    /// Open the current window's OS window, at its size and place, and
-    /// what draws in it; the first also sets up the GPU, the clipboard and
-    /// the locks, which every window shares.
-    pub(super) fn create_surface(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
+    /// Open the OS window with the current geometry, platform icon and theme.
+    fn open_window(&self, event_loop: &ActiveEventLoop) -> Result<Arc<Window>, String> {
         let (w, h) = self.workspace.win().window;
         let mut attributes = Window::default_attributes()
             .with_title("Yori")
@@ -40,6 +38,15 @@ impl App {
         let attributes = platform::window_attributes(attributes);
         let window = Arc::new(event_loop.create_window(attributes).map_err(|e| format!("opening the window: {e}"))?);
         platform::window_created(&window);
+        platform::set_window_theme(&window, self.theme.scheme() == crate::model::theme::Scheme::Dark);
+        Ok(window)
+    }
+
+    /// Open the current window's OS window, at its size and place, and
+    /// what draws in it; the first also sets up the GPU, the clipboard and
+    /// the locks, which every window shares.
+    pub(super) fn create_surface(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
+        let window = self.open_window(event_loop)?;
         let first = self.instance.is_none();
         let instance = match &self.instance {
             Some(i) => i.clone(),
