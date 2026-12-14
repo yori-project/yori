@@ -7,6 +7,9 @@
 //! yori-app-install [--real] app <built yori-app> <install folder>
 //! yori-app-install [--real] running <install folder>
 //! yori-app-install bundle <built yori-app> <built yori> <out folder>
+//! yori-app-install stage-linux <built yori-app> <built yori> <out root>
+//! yori-app-install deb-control <arch> <installed-kib> <min-glibc>
+//! yori-app-install rpm-spec <arch> <stage root> <license dir>
 //!
 //! --real   The folders given are your real setup, not a trial install:
 //!          install there even outside the defaults (a relative or empty
@@ -86,28 +89,63 @@ fn build_bundle(built: &Path, yori: &Path, out_dir: &Path) -> Result<(), String>
     Ok(())
 }
 
-fn main() -> ExitCode {
-    let (asked, args) = said_real(std::env::args_os().skip(1).collect());
-    let done = match (args.first().and_then(|a| a.to_str()), args.len()) {
+fn stage_linux(built: &Path, yori: &Path, out_root: &Path) -> Result<(), String> {
+    let dest =
+        install::stage_linux_package(built, yori, out_root).map_err(|e| format!("staging the Linux package: {e}"))?;
+    println!("staged Yori {VERSION} Linux root at {}", dest.display());
+    Ok(())
+}
+
+fn print_deb_control(arch: &OsString, kib: &OsString, min_glibc: &OsString) -> Result<(), String> {
+    let arch = install::LinuxArch::parse(arch.to_str().ok_or("arch isn't UTF-8")?)?;
+    let kib: u64 =
+        kib.to_str().ok_or("installed-kib isn't UTF-8")?.parse().map_err(|e| format!("parsing installed-kib: {e}"))?;
+    let min_glibc = min_glibc.to_str().ok_or("min-glibc isn't UTF-8")?;
+    let text = install::deb_control(VERSION, arch, kib, min_glibc).map_err(|e| format!("deb control: {e}"))?;
+    print!("{text}");
+    Ok(())
+}
+
+fn print_rpm_spec(arch: &OsString, stage_root: &Path, license_dir: &Path) -> Result<(), String> {
+    let arch = install::LinuxArch::parse(arch.to_str().ok_or("arch isn't UTF-8")?)?;
+    let text = install::rpm_spec(VERSION, arch, stage_root, license_dir).map_err(|e| format!("rpm spec: {e}"))?;
+    print!("{text}");
+    Ok(())
+}
+
+const USAGE: &str = "usage: yori-app-install [--real] check <install folder> \
+    | app <built yori-app> <install folder> | running <install folder> \
+    | bundle <built yori-app> <built yori> <out folder> \
+    | stage-linux <built yori-app> <built yori> <out root> \
+    | deb-control <arch> <installed-kib> <min-glibc> \
+    | rpm-spec <arch> <stage root> <license dir>";
+
+fn run_command(args: &[OsString], asked: Asked) -> Result<(), String> {
+    match (args.first().and_then(|a| a.to_str()), args.len()) {
         (Some("check"), 2) => places_for(Path::new(&args[1]), asked).map(|_| ()),
         (Some("app"), 3) => install_app(Path::new(&args[1]), Path::new(&args[2]), asked),
         (Some("bundle"), 4) => build_bundle(Path::new(&args[1]), Path::new(&args[2]), Path::new(&args[3])),
-        (Some("running"), 2) => {
-            return match places_for(Path::new(&args[1]), asked) {
-                Ok(p) if install::app_answers(&p.app_home.join("app.sock")) => ExitCode::SUCCESS,
-                _ => ExitCode::FAILURE,
-            };
-        }
-        _ => {
-            eprintln!(
-                "usage: yori-app-install [--real] check <install folder> | app <built yori-app> <install folder> \
-                 | running <install folder> | bundle <built yori-app> <built yori> <out folder>"
-            );
-            return ExitCode::from(2);
-        }
-    };
-    match done {
+        (Some("stage-linux"), 4) => stage_linux(Path::new(&args[1]), Path::new(&args[2]), Path::new(&args[3])),
+        (Some("deb-control"), 4) => print_deb_control(&args[1], &args[2], &args[3]),
+        (Some("rpm-spec"), 4) => print_rpm_spec(&args[1], Path::new(&args[2]), Path::new(&args[3])),
+        _ => Err(USAGE.to_string()),
+    }
+}
+
+fn main() -> ExitCode {
+    let (asked, args) = said_real(std::env::args_os().skip(1).collect());
+    if args.first().and_then(|a| a.to_str()) == Some("running") && args.len() == 2 {
+        return match places_for(Path::new(&args[1]), asked) {
+            Ok(p) if install::app_answers(&p.app_home.join("app.sock")) => ExitCode::SUCCESS,
+            _ => ExitCode::FAILURE,
+        };
+    }
+    match run_command(&args, asked) {
         Ok(()) => ExitCode::SUCCESS,
+        Err(why) if why == USAGE => {
+            eprintln!("{USAGE}");
+            ExitCode::from(2)
+        }
         Err(why) => {
             eprintln!("yori-app-install: {why}");
             ExitCode::FAILURE

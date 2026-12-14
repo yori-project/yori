@@ -310,3 +310,39 @@ fn the_bundle_subcommand_builds_a_portable_app_bundle() {
     assert!(contents.join("Resources/Yori.icns").is_file());
     assert_eq!(t.written_at_home(), Vec::<PathBuf>::new());
 }
+
+#[test]
+fn the_linux_package_subcommands_stage_and_render_metadata() {
+    let t = Trial::new("linux-pkg-cli");
+    let app = t.path("built-app");
+    let yori = t.path("built-yori");
+    let out = t.path("out");
+    std::fs::write(&app, "app-bytes").unwrap();
+    std::fs::write(&yori, "yori-bytes").unwrap();
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_yori-app-install"))
+            .args(args)
+            .env_clear()
+            .env("HOME", t.path("realhome"))
+            .output()
+            .expect("running yori-app-install")
+    };
+
+    let staged = run(&["stage-linux", app.to_str().unwrap(), yori.to_str().unwrap(), out.to_str().unwrap()]);
+    assert!(staged.status.success(), "{}", String::from_utf8_lossy(&staged.stderr));
+    assert_eq!(std::fs::read_to_string(out.join("usr/bin/yori-app")).unwrap(), "app-bytes");
+    assert_eq!(std::fs::read_to_string(out.join("usr/bin/yori")).unwrap(), "yori-bytes");
+    assert!(out.join("usr/share/applications/yori.desktop").is_file());
+    assert!(out.join("usr/share/icons/hicolor/scalable/apps/yori.svg").is_file());
+
+    let deb = run(&["deb-control", "x86_64", "12345", "2.39"]);
+    assert!(deb.status.success(), "{}", String::from_utf8_lossy(&deb.stderr));
+    let deb_out = String::from_utf8_lossy(&deb.stdout);
+    assert!(deb_out.contains("Architecture: amd64\n") && deb_out.contains("Installed-Size: 12345\n"), "{deb_out}");
+
+    let rpm = run(&["rpm-spec", "aarch64", out.to_str().unwrap(), t.root.to_str().unwrap()]);
+    assert!(rpm.status.success(), "{}", String::from_utf8_lossy(&rpm.stderr));
+    let rpm_out = String::from_utf8_lossy(&rpm.stdout);
+    assert!(rpm_out.contains("BuildArch:      aarch64\n") && rpm_out.contains("%files\n"), "{rpm_out}");
+    assert_eq!(t.written_at_home(), Vec::<PathBuf>::new());
+}

@@ -3,8 +3,8 @@
 The app's part of each release of Yori, and the signing of it. A release
 is joint: version `v0.2.0` of this repository's releases, at
 <https://github.com/yori-project/yori/releases>, holding the daemon
-repository's three `yori` builds and this repository's two macOS
-artifacts, with a signed list of the five. Which files `yori update`
+repository's three `yori` builds and this repository's six desktop
+artifacts, with a signed list of the nine. Which files `yori update`
 requires, and how a machine checks a release before it installs it, is
 the daemon's release's to say; the pipeline here is
 `.github/workflows/release.yml`.
@@ -13,6 +13,8 @@ the daemon's release's to say; the pipeline here is
 |---|---|
 | `Yori-macos-aarch64.dmg` | drag-to-Applications disk image containing `Yori.app` (with matching `yori` bundled inside `Contents/MacOS/`), signed and notarized when Apple credentials are configured |
 | `Yori-macos-aarch64.zip` | the app (`yori-app`) and its installer (`yori-app-install`), used by `yori update` |
+| `Yori-linux-amd64.deb`, `Yori-linux-arm64.deb` | self-contained Debian/Ubuntu packages installing `/usr/bin/yori-app`, `/usr/bin/yori`, desktop launcher, hicolor icons, and licence notices |
+| `Yori-linux-x86_64.rpm`, `Yori-linux-aarch64.rpm` | self-contained Fedora/RHEL/openSUSE packages installing `/usr/bin/yori-app`, `/usr/bin/yori`, desktop launcher, hicolor icons, and licence notices |
 
 The app says its version and this repository's commit (`yori-app
 --version`: `yori-app 0.2.0 (a1b2c3d)`, or `local build` after it for any
@@ -23,13 +25,24 @@ other build).
 1. **The daemon repository's tag** puts its three builds in the draft of
    release `v0.2.0` here, with its commit in the draft's notes.
 2. **This repository's tag** of the same version (the workspace's
-   version: the build refuses any other) builds the app, checked to say
-   the tagged version and this commit, and zips it with its installer.
-   Once the draft holds the daemon's three builds (it waits a bounded
-   time, then fails saying so), `add` uploads the zip and passes
-   `yori-macos-aarch64` forward to `dmg`. A published release, or a
-   draft that holds `SHA256SUMS`, is refused.
-3. **The DMG job** (`dmg`, on `macos-15`, in `environment: release`)
+   version: the build refuses any other) builds the app and its
+   installer in parallel for macOS (`macos-15`) and Linux (`x86_64` on
+   `ubuntu-24.04`, `aarch64` on `ubuntu-24.04-arm`), each checked to say
+   the tagged version and this commit, and zips the macOS pair. Once the
+   draft holds the daemon's three builds (it waits a bounded time, then
+   fails saying so), `add` uploads the macOS zip and passes
+   `yori-macos-aarch64` and `yori-linux-*` forward to the packaging
+   jobs. A published release, or a draft that holds `SHA256SUMS`, is
+   refused.
+3. **The Linux packaging job** (`linux-packages`, on `ubuntu-24.04`)
+   runs `scripts/build-linux-packages.sh` for `x86_64` and `aarch64`
+   using the `x86_64` `yori-app-install` to stage `/usr/bin/yori-app`,
+   `/usr/bin/yori` (without executing either daemon binary), the
+   desktop launcher, and hicolor icons, then packages them into
+   `Yori-linux-amd64.deb`, `Yori-linux-arm64.deb`,
+   `Yori-linux-x86_64.rpm`, and `Yori-linux-aarch64.rpm` with `dpkg-deb`
+   and `rpmbuild`, and uploads all four to the draft.
+4. **The DMG job** (`dmg`, on `macos-15`, in `environment: release`)
    runs `scripts/build-dmg.sh` to assemble a self-contained `Yori.app`
    (`yori-app-install bundle`, copying `yori-macos-aarch64` beside
    `yori-app` without executing it), signs `Yori.app`, packages it with
@@ -37,18 +50,18 @@ other build).
    the six Apple Developer ID secrets are set—notarizes and staples the
    `.dmg` (falling back to ad-hoc signing with a notice when all six
    are unset, and failing if only some are set). It uploads the `.dmg`
-   to the draft and hands the draft's five files and notes to `check`.
-4. **The check**, apart from the key, so nothing a draft holds ever
+   to the draft and hands the draft's nine files and notes to `check`.
+5. **The check**, apart from the key, so nothing a draft holds ever
    runs where the key is: a job with no environment and a token that
    only reads
-   - takes the draft's files, and refuses any other set than the five;
+   - takes the draft's files, and refuses any other set than the nine;
    - checks that `yori-linux-x86_64 --version` says the version and the
      commit in the draft's notes;
    - passes on the files' SHA-256s and that commit.
 
    A draft is seen only by a token that may push, so `dmg`, which runs
    nothing the draft holds, hands the check its files and notes.
-5. **The signing job**, in the environment `release` (the owner's
+6. **The signing job**, in the environment `release` (the owner's
    approval, version tags only), runs nothing it takes:
    - takes the draft's files again, refuses any other set, and compares
      their SHA-256s with the check's exactly;
@@ -58,7 +71,7 @@ other build).
      `yori-release` this repository locks, the crate checked against the
      lock's checksum: the key every `yori` checks releases with;
    - uploads the list and its signature, and stops.
-6. **Publishing** needs no key, and comes once the signed draft is
+7. **Publishing** needs no key, and comes once the signed draft is
    checked, as the daemon's release's doc says. A published release
    never changes.
 

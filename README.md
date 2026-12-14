@@ -46,8 +46,9 @@ This repository is the **desktop app** (`yori-app`): the GPU-rendered workspace,
 
 Every release is published with SHA-256 checksums signed by Yori's minisign release key at **[GitHub Releases](https://github.com/yori-project/yori/releases/latest)**:
 
-- **macOS (Apple Silicon):** Download `Yori-macos-aarch64.zip` and `yori-macos-aarch64` from the latest release (see [releases](docs/engineering/releases.md) for checksum verification).
-- **Linux servers (paired from your Mac):** Once `yori` is installed on your Mac, install and pair any SSH-reachable Linux machine (`x86_64` or `aarch64`) in one step:
+- **macOS (Apple Silicon):** Download `Yori-macos-aarch64.dmg` from the latest release and drag `Yori.app` into `/Applications` (includes `yori-app` and `yori`; see [releases](docs/engineering/releases.md) for checksum verification).
+- **Linux desktop (Debian/Ubuntu &amp; Fedora/RHEL/openSUSE):** Download the `.deb` (`Yori-linux-amd64.deb` / `Yori-linux-arm64.deb`) or `.rpm` (`Yori-linux-x86_64.rpm` / `Yori-linux-aarch64.rpm`) package from the latest release and install it with `sudo apt install ./Yori-linux-*.deb` or `sudo dnf install ./Yori-linux-*.rpm` (installs both `yori-app` and `yori`, plus the desktop launcher and icons).
+- **Linux servers (paired from your Mac or Linux desktop):** Once `yori` is installed locally, install and pair any SSH-reachable Linux machine (`x86_64` or `aarch64`) in one step:
   ```sh
   yori connect user@your-server
   ```

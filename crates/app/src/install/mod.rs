@@ -26,11 +26,13 @@ pub mod agents;
 pub mod icon;
 mod into_place;
 mod launcher;
+pub mod package;
 pub mod places;
 
 pub use into_place::swap;
 use into_place::{Scratch, clear_leftovers, copy_executable, copy_into_place, write_into_place};
 pub use launcher::{desktop_entry, info_plist, info_plist_portable};
+pub use package::{LinuxArch, deb_control, rpm_spec, stage_linux_package};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -190,12 +192,7 @@ pub fn install_linux(built: &Path, bin_dir: &Path, data_dir: &Path) -> io::Resul
     let app = std::path::absolute(bin_dir.join(BINARY)).map_err(at("finding", bin_dir))?;
     let entry = desktop_entry(&app, &app.with_file_name("yori"))?;
     std::fs::File::open(built).map_err(at("reading", built))?;
-    let icons = data_dir.join("icons").join("hicolor");
-    for size in [128, 256, 512] {
-        let dir = icons.join(format!("{size}x{size}")).join("apps");
-        write_into_place(&dir.join(format!("{APP_ID}.png")), &icon::png(size), 0o644)?;
-    }
-    write_into_place(&icons.join("scalable/apps").join(format!("{APP_ID}.svg")), icon::svg().as_bytes(), 0o644)?;
+    package::write_hicolor_icons(data_dir)?;
     let launcher = data_dir.join("applications").join(format!("{APP_ID}.desktop"));
     write_into_place(&launcher, entry.as_bytes(), 0o644)?;
     let replaced = app.symlink_metadata().is_ok();

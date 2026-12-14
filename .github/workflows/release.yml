@@ -1,22 +1,25 @@
 # The app's part of a joint release, and its signature: pushing a version
 # tag (`v0.2.0`, the workspace's version in Cargo.toml, and the release's
-# own tag) builds the app and its installer for macOS (Apple silicon),
-# zips the two into Yori-macos-aarch64.zip, and, once the daemon's
-# repository has put its three `yori` builds in the draft of release
-# v0.2.0 here, adds the zip, builds a self-contained Yori-macos-aarch64.dmg
-# (bundling `yori` inside Yori.app, signed and notarized when Apple
-# credentials are configured in `release`), and adds the dmg too. A job
-# with no environment and a token that only reads checks the draft
-# (exactly those five files, the Linux x86_64 `yori` run to say this
-# version and the daemon's commit its notes name) and lists their
-# SHA-256s. The last job, in the environment `release` (the owner's
-# approval, version tags only), runs nothing the draft holds: it takes
-# that list once the draft's files still match it exactly, signs it with
-# the release key as SHA256SUMS, as that commit's (`yori <version>
-# <commit>`), checks the signature against the release.pub packaged in
-# the yori-release this repository locks, uploads both, and stops.
-# Publishing is a separate step with no key, once the signed draft is
-# checked; a published release never changes. How and why:
+# own tag) builds the app and its installer for macOS (Apple silicon) and
+# Linux (x86_64 and aarch64), zips the macOS pair into
+# Yori-macos-aarch64.zip, and, once the daemon's repository has put its
+# three `yori` builds in the draft of release v0.2.0 here, adds the zip,
+# builds self-contained Linux packages (Yori-linux-amd64.deb,
+# Yori-linux-arm64.deb, Yori-linux-x86_64.rpm, Yori-linux-aarch64.rpm,
+# each bundling `yori` alongside `yori-app`) and adds them, builds a
+# self-contained Yori-macos-aarch64.dmg (bundling `yori` inside Yori.app,
+# signed and notarized when Apple credentials are configured in
+# `release`), and adds the dmg too. A job with no environment and a token
+# that only reads checks the draft (exactly those nine files, the Linux
+# x86_64 `yori` run to say this version and the daemon's commit its notes
+# name) and lists their SHA-256s. The last job, in the environment
+# `release` (the owner's approval, version tags only), runs nothing the
+# draft holds: it takes that list once the draft's files still match it
+# exactly, signs it with the release key as SHA256SUMS, as that commit's
+# (`yori <version> <commit>`), checks the signature against the
+# release.pub packaged in the yori-release this repository locks, uploads
+# both, and stops. Publishing is a separate step with no key, once the
+# signed draft is checked; a published release never changes. How and why:
 # docs/engineering/releases.md.
 #
 # The app built here says it was released (`yori-app 0.2.0 (a1b2c3d)`,
@@ -137,14 +140,89 @@ jobs:
           path: out/
           if-no-files-found: error
 
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: rust toolchain
+        run: rustup toolchain install --no-self-update
+      - name: cache keys
+        id: keys
+        run: echo "vt=$(awk '$0 == "name = \"yori-vt\"" { getline; print $3 }' Cargo.lock | tr -d '"')" >> "$GITHUB_OUTPUT"
+      - name: Zig and libghostty-vt
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/yori/zig
+            ~/.cache/yori/ghostty-vt
+          key: zig-ghostty-1-${{ runner.os }}-${{ matrix.arch }}-${{ steps.keys.outputs.vt }}
+      - name: Cargo's crates and dependencies
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/release/deps
+            target/release/build
+            target/release/.fingerprint
+            target/source-stamps.tsv
+          key: cargo-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '.cargo/config.toml') }}-${{ github.sha }}
+          restore-keys: |
+            cargo-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '.cargo/config.toml') }}-
+            cargo-${{ runner.os }}-${{ matrix.arch }}-
+      - name: unchanged sources keep their times
+        run: python3 -I scripts/ci-mtimes.py restore target/source-stamps.tsv
+      - name: the app
+        run: |
+          cargo build --release --locked -p yori-app
+          mkdir -p out
+          cp target/release/yori-app target/release/yori-app-install out/
+          said="$(out/yori-app --version)"
+          echo "$said"
+          if [ -n "$YORI_RELEASE" ] && [ "$said" != "yori-app ${YORI_RELEASE#v} (${YORI_COMMIT:0:7})" ]; then
+            echo "::error::the app says \"$said\", not release ${YORI_RELEASE#v} of commit ${YORI_COMMIT:0:7}"
+            exit 1
+          fi
+      - name: record the sources' times
+        run: python3 -I scripts/ci-mtimes.py record target/source-stamps.tsv
+      - if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/release/deps
+            target/release/build
+            target/release/.fingerprint
+            target/source-stamps.tsv
+          key: cargo-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '.cargo/config.toml') }}-${{ github.sha }}
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-${{ matrix.arch }}
+          path: out/
+          if-no-files-found: error
+
   # The zip added to the draft once the daemon's part is there, waiting
   # for it a bounded time. A published release, or a signed draft, is
-  # never changed. Then what the draft holds, its notes too, handed to the
-  # check as this run's artifact `draft`: a draft is seen only by a token
-  # that may push, and the check's only reads.
+  # never changed. The daemon's binaries are passed forward to the Linux
+  # packaging and macOS DMG jobs without being executed.
   add:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: macos
+    needs: [macos, linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     permissions:
@@ -182,8 +260,10 @@ jobs:
           done
       - name: add the app
         run: gh release upload "$YORI_RELEASE" --clobber dist/Yori-macos-aarch64.zip
-      - name: daemon binary for the macOS dmg
-        run: gh release download "$YORI_RELEASE" --pattern yori-macos-aarch64 --dir daemon-macos
+      - name: daemon binaries for desktop packages
+        run: |
+          gh release download "$YORI_RELEASE" --pattern yori-macos-aarch64 --dir daemon-macos
+          gh release download "$YORI_RELEASE" --pattern 'yori-linux-*' --dir daemon-linux
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: daemon-macos
@@ -191,6 +271,69 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           overwrite: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: daemon-linux
+          path: daemon-linux/
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  # Build self-contained Linux .deb and .rpm packages (bundling yori-app,
+  # yori, desktop launcher, icons, and licences) for x86_64 and aarch64
+  # without executing any daemon binary, then upload all four to the draft.
+  linux-packages:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, add]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/build-linux-packages.sh
+            LICENSE-MIT
+            LICENSE-APACHE
+            THIRD_PARTY_NOTICES.md
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-x86_64
+          path: dist/linux-x86_64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-aarch64
+          path: dist/linux-aarch64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: daemon-linux
+          path: dist/daemon
+      - name: packaging tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends rpm
+      - name: build .deb and .rpm packages
+        run: |
+          chmod +x dist/linux-x86_64/yori-app-install
+          for arch in x86_64 aarch64; do
+            scripts/build-linux-packages.sh \
+              "$arch" \
+              "dist/linux-$arch/yori-app" \
+              dist/linux-x86_64/yori-app-install \
+              "dist/daemon/yori-linux-$arch" \
+              out
+          done
+      - name: add the Linux packages
+        run: |
+          gh release upload "$YORI_RELEASE" --clobber \
+            out/Yori-linux-amd64.deb \
+            out/Yori-linux-arm64.deb \
+            out/Yori-linux-x86_64.rpm \
+            out/Yori-linux-aarch64.rpm
 
   # Build Yori-macos-aarch64.dmg with Yori.app (bundling yori-macos-aarch64
   # without executing it) and an /Applications symlink, signed and notarized
@@ -198,7 +341,7 @@ jobs:
   # holds to `check` as this run's artifact `draft`.
   dmg:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [macos, add]
+    needs: [macos, add, linux-packages]
     runs-on: macos-15
     timeout-minutes: 30
     environment: release
@@ -253,7 +396,7 @@ jobs:
           overwrite: true
 
   # The draft checked, apart from the key: exactly the joint release's
-  # five files, the Linux x86_64 `yori` run to say this version and the
+  # nine files, the Linux x86_64 `yori` run to say this version and the
   # daemon's commit its notes name. A job with no environment and a token
   # that only reads, so nothing the draft holds ever runs where the key
   # is. Its outputs are the list the signing job signs and that commit.
@@ -277,7 +420,16 @@ jobs:
         run: |
           mv held/files dist
           listed="$(LC_ALL=C ls dist)"
-          wanted="$(printf '%s\n' Yori-macos-aarch64.dmg Yori-macos-aarch64.zip yori-linux-aarch64 yori-linux-x86_64 yori-macos-aarch64)"
+          wanted="$(printf '%s\n' \
+            Yori-linux-aarch64.rpm \
+            Yori-linux-amd64.deb \
+            Yori-linux-arm64.deb \
+            Yori-linux-x86_64.rpm \
+            Yori-macos-aarch64.dmg \
+            Yori-macos-aarch64.zip \
+            yori-linux-aarch64 \
+            yori-linux-x86_64 \
+            yori-macos-aarch64)"
           if [ "$listed" != "$wanted" ]; then
             echo "::error::the draft of $YORI_RELEASE holds $(echo "$listed" | paste -sd ' '), not exactly $(echo "$wanted" | paste -sd ' ')"
             exit 1
@@ -300,7 +452,16 @@ jobs:
         id: sums
         run: |
           cd dist
-          sums="$(sha256sum yori-linux-x86_64 yori-linux-aarch64 yori-macos-aarch64 Yori-macos-aarch64.zip Yori-macos-aarch64.dmg)"
+          sums="$(sha256sum \
+            yori-linux-x86_64 \
+            yori-linux-aarch64 \
+            yori-macos-aarch64 \
+            Yori-macos-aarch64.zip \
+            Yori-macos-aarch64.dmg \
+            Yori-linux-amd64.deb \
+            Yori-linux-arm64.deb \
+            Yori-linux-x86_64.rpm \
+            Yori-linux-aarch64.rpm)"
           echo "$sums"
           { echo "sums<<END_OF_SUMS"; echo "$sums"; echo "END_OF_SUMS"; } >> "$GITHUB_OUTPUT"
 
@@ -332,14 +493,32 @@ jobs:
         run: |
           gh release download "$YORI_RELEASE" --dir dist
           listed="$(LC_ALL=C ls dist)"
-          wanted="$(printf '%s\n' Yori-macos-aarch64.dmg Yori-macos-aarch64.zip yori-linux-aarch64 yori-linux-x86_64 yori-macos-aarch64)"
+          wanted="$(printf '%s\n' \
+            Yori-linux-aarch64.rpm \
+            Yori-linux-amd64.deb \
+            Yori-linux-arm64.deb \
+            Yori-linux-x86_64.rpm \
+            Yori-macos-aarch64.dmg \
+            Yori-macos-aarch64.zip \
+            yori-linux-aarch64 \
+            yori-linux-x86_64 \
+            yori-macos-aarch64)"
           if [ "$listed" != "$wanted" ]; then
             echo "::error::the draft of $YORI_RELEASE holds $(echo "$listed" | paste -sd ' '), not exactly $(echo "$wanted" | paste -sd ' ')"
             exit 1
           fi
           cd dist
           printf '%s\n' "$CHECKED" > SHA256SUMS
-          sha256sum yori-linux-x86_64 yori-linux-aarch64 yori-macos-aarch64 Yori-macos-aarch64.zip Yori-macos-aarch64.dmg > "$RUNNER_TEMP/now"
+          sha256sum \
+            yori-linux-x86_64 \
+            yori-linux-aarch64 \
+            yori-macos-aarch64 \
+            Yori-macos-aarch64.zip \
+            Yori-macos-aarch64.dmg \
+            Yori-linux-amd64.deb \
+            Yori-linux-arm64.deb \
+            Yori-linux-x86_64.rpm \
+            Yori-linux-aarch64.rpm > "$RUNNER_TEMP/now"
           if ! cmp -s SHA256SUMS "$RUNNER_TEMP/now"; then
             echo "::error::the draft's files changed since they were checked"
             exit 1
