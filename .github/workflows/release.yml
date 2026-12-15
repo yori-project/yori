@@ -265,6 +265,7 @@ jobs:
       - name: the app
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           cargo build --release --locked --bin yori-app
           $said = (& .\target\release\yori-app.exe --version | Out-String).Trim()
           Write-Host $said
