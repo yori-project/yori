@@ -95,6 +95,11 @@ instructions = { dir = "~/.gemini/config", file = "AGENTS.md" }
 mark = { letters = "Ag", background = "#3186FF", foreground = "#06131F" }
 icon = "antigravity.png"
 
+[program.settings]
+dir = "~/.gemini/antigravity-cli"
+file = "settings.json"
+defaults.title = { type = "command", command = "jq -r '.conversation_title // empty'" }
+
 [[program]]
 id = "opencode"
 name = "OpenCode"

@@ -12,14 +12,14 @@
 
 use super::at;
 use super::into_place::write_into_place;
-use crate::model::catalog::{Instructions, SHIPPED, agent_instructions};
+use crate::model::catalog::{SHIPPED, agent_instructions};
 use std::ffi::OsString;
 use std::io;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
-const NEW_FILE_MODE: u32 = 0o644;
+pub(super) const NEW_FILE_MODE: u32 = 0o644;
 /// The part of a file's mode that isn't its type.
 #[cfg(unix)]
 const PERMISSION_BITS: u32 = 0o7777;
@@ -47,7 +47,7 @@ pub fn update_known_agents(home: &Path, var: impl Fn(&str) -> Option<OsString>) 
     let entries = agent_instructions(SHIPPED).map_err(io::Error::other)?;
     let mut updated = Vec::new();
     for (name, inst) in entries {
-        let Some(dir) = resolve_dir(home, &inst, &var) else { continue };
+        let Some(dir) = resolve_config_dir(home, &inst.dir, inst.env.as_deref(), &var) else { continue };
         if !dir.is_dir() {
             continue;
         }
@@ -68,15 +68,29 @@ fn update_file(path: &Path) -> io::Result<()> {
     if next == existing {
         return Ok(());
     }
-    #[cfg(unix)]
-    let mode = real.metadata().map_err(at("reading", path))?.permissions().mode() & PERMISSION_BITS;
-    #[cfg(not(unix))]
-    let mode = NEW_FILE_MODE;
+    let mode = existing_file_mode(&real, path)?;
     write_into_place(&real, next.as_bytes(), mode)
 }
 
-fn resolve_dir(home: &Path, inst: &Instructions, var: &impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
-    if let Some(env_name) = &inst.env
+pub(super) fn existing_file_mode(real: &Path, display: &Path) -> io::Result<u32> {
+    #[cfg(unix)]
+    {
+        Ok(real.metadata().map_err(at("reading", display))?.permissions().mode() & PERMISSION_BITS)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (real, display);
+        Ok(NEW_FILE_MODE)
+    }
+}
+
+pub(super) fn resolve_config_dir(
+    home: &Path,
+    default_dir: &str,
+    env_override: Option<&str>,
+    var: &impl Fn(&str) -> Option<OsString>,
+) -> Option<PathBuf> {
+    if let Some(env_name) = env_override
         && let Some(val) = var(env_name).filter(|v| !v.is_empty())
     {
         let path = PathBuf::from(val);
@@ -84,7 +98,7 @@ fn resolve_dir(home: &Path, inst: &Instructions, var: &impl Fn(&str) -> Option<O
             return Some(path);
         }
     }
-    inst.dir.strip_prefix("~/").map(|rel| home.join(rel))
+    default_dir.strip_prefix("~/").map(|rel| home.join(rel))
 }
 
 /// Replaces any existing Yori helper-shell section in `existing`, or appends it

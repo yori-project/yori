@@ -80,6 +80,13 @@ fn update_agents(places: &places::Places) {
         Ok(_) => {}
         Err(why) => eprintln!("yori-app-install: updating known agents: {why}"),
     }
+    match install::agent_settings::update_agent_settings(&home, |name| std::env::var_os(name)) {
+        Ok(updated) if !updated.is_empty() => {
+            println!("updated agent settings for {}", updated.join(", "));
+        }
+        Ok(_) => {}
+        Err(why) => eprintln!("yori-app-install: updating agent settings: {why}"),
+    }
 }
 
 fn build_bundle(built: &Path, yori: &Path, out_dir: &Path) -> Result<(), String> {

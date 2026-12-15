@@ -5,7 +5,7 @@ mod instructions;
 
 use super::{Entry, Kind, Mark, conversation, matching};
 use crate::model::theme::Rgba;
-pub use instructions::Instructions;
+pub use instructions::{AgentSettings, Instructions};
 use serde::Deserialize;
 
 /// The placeholders a `remote` form may have.
@@ -43,6 +43,8 @@ struct RawEntry {
     resume: Option<Vec<String>>,
     #[serde(default)]
     instructions: Option<instructions::Raw>,
+    #[serde(default)]
+    settings: Option<instructions::RawSettings>,
 }
 
 #[derive(Deserialize)]
@@ -74,6 +76,21 @@ pub fn agent_instructions(text: &str) -> Result<Vec<(String, Instructions)>, Str
     Ok(out)
 }
 
+/// Returns `(display_name, settings)` for every agent in `text` that declares
+/// default JSON settings to merge on install.
+pub fn agent_settings(text: &str) -> Result<Vec<(String, AgentSettings)>, String> {
+    let file: File = toml::from_str(text).map_err(|e| e.message().trim().to_string())?;
+    let mut out = Vec::new();
+    for raw in file.program {
+        let id = check_id(raw.id)?;
+        let name = check_display_name(&id, raw.name)?;
+        if let Some(settings) = instructions::checked_settings(&id, raw.kind, raw.settings)? {
+            out.push((name, settings));
+        }
+    }
+    Ok(out)
+}
+
 /// A command or program name: letters, digits and `._+-`, not starting
 /// with `-`, at most 64 bytes (it is passed to `command -v`, and compared
 /// with what the daemon reports).
@@ -93,6 +110,7 @@ impl RawEntry {
         let mark = check_mark(&id, self.mark)?;
         check_icon_name(&id, self.icon.as_deref())?;
         check_optional_remote(&id, self.kind, self.remote.as_deref())?;
+        instructions::checked_settings(&id, self.kind, self.settings)?;
         let conversation = check_agent_extras(&id, self.kind, self.conversation, self.resume, self.instructions)?;
         Ok(Entry {
             id,

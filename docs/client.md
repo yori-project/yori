@@ -4842,6 +4842,14 @@ latest release's), then restarts the daemon onto that `yori`:
   link to the file and its permissions are kept. A file whose markers
   don't pair up, or a link that leads nowhere, is left as it is and the
   install says which; the install itself still succeeds.
+- **Agents' settings** (`install/agent_settings.rs`): on the same real
+  installs, merges any default JSON keys declared in `settings` in
+  `catalog.toml` into the settings file of each catalog agent whose
+  folder is there (for example, configuring dynamic terminal window
+  titles so Yori tabs show the session name). Keys already present in
+  the file are never overwritten, a link to the file and its permissions
+  are kept, and a file that isn't a valid JSON object is left as it is
+  while the install still succeeds.
 - **The icon** is the sidebar's logo mark (the accent square with its `y`
   at weight 600) drawn from the bundled font at install,
   824 of every 1024 pixels as the Mac's icon grid has it; no image is

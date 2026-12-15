@@ -37,7 +37,7 @@ mod start;
 
 #[cfg(test)]
 use parse::check_remote;
-pub use parse::{Instructions, agent_instructions, parse};
+pub use parse::{AgentSettings, Instructions, agent_instructions, agent_settings, parse};
 
 pub use installs::Installs;
 pub use look::{Installed, look_exec, parse_look};
