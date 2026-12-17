@@ -228,7 +228,8 @@ the answers.
   A helper (`yori run`) gets its row only while a pane shows it; until
   then it is reached from its parent's pane bar. One whose parent isn't
   listed, or is lost, always has its row (`Workspace::helper_hidden`). The
-  agents section and the Agents view still list every agent, helpers too.
+  agents section, the Agents view and the rail's count also leave out
+  tucked helpers unless they need you (`Needs you`) or have a pane open.
 - **Sessions**, in its daemon's order (the first 500, then "N
   more"): the mark of the agent running in it (a plain
   shell's `>_`), as tall as its text's capitals, full strength
@@ -4637,11 +4638,14 @@ open brings its pane back with "kai is watching" in its bar. Closing a
 window never asks about or ends a terminal someone else is on: it leaves
 it running. A Viewer's close, an Editor's close of a terminal someone else
 started, and closing a pane whose holder or machine isn't answering end
-nothing. Closing a helper's pane whose parent is still reachable (listed
-and not lost) tucks it back into its parent's shells bar without ending
-or removing it; an orphaned helper (whose parent is gone or lost) ends or
-is removed as any other terminal does, and "End terminal" still ends a
-helper when asked explicitly. On a machine whose daemon can't check an end, the question
+nothing. Closing a live helper's pane whose parent is still reachable
+(listed and not lost) tucks it back into its parent's shells bar without
+ending it; closing an exited or lost helper's pane removes it as any
+other terminal does, an orphaned helper (whose parent is gone or lost)
+ends or is removed as any other terminal does, "End terminal" still ends
+a helper when asked explicitly, and the shells side panel offers End
+(for running helpers, asking first when someone else is watching),
+Remove (for exited or lost helpers), and Clear exited. On a machine whose daemon can't check an end, the question
 names those its listing shows, and confirming ends the terminal as before,
 unchecked. Quitting the app ends nothing. Someone whose pane goes because
 another ended its terminal is told who in the footer, as the daemon says:

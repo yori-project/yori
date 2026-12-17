@@ -10,7 +10,7 @@ use crate::model::machines::SessionView;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 use yori_client::orchestrate::ScreenText;
-use yori_client::{SessionId, Terminal, TerminalId, TerminalState};
+use yori_client::{Role, SessionId, Terminal, TerminalId, TerminalState};
 
 /// How many lines of scrollback the read-only side panel requests.
 pub const SHELL_HISTORY_LINES: u32 = 500;
@@ -49,6 +49,15 @@ pub enum PanelPlace {
     NoRoom,
 }
 
+/// What cleanup action, if any, this person can take on a helper shell now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShellAction {
+    /// Stop a running helper terminal.
+    End,
+    /// Remove an exited or lost helper terminal from the session.
+    Remove,
+}
+
 /// Something clickable (or scrollable) for helper shells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hit {
@@ -64,6 +73,16 @@ pub enum Hit {
     Close,
     /// Pick a shell from the list by its index.
     Pick(usize),
+    /// End a running helper shell from the list by its index.
+    EndRow(usize),
+    /// Remove an exited or lost helper shell from the list by its index.
+    RemoveRow(usize),
+    /// End the currently viewed running helper shell.
+    EndViewed,
+    /// Remove the currently viewed exited or lost helper shell.
+    RemoveViewed,
+    /// Remove every removable exited or lost helper shell of this parent.
+    ClearExited,
 }
 
 /// What the open shells side panel shows.
@@ -88,6 +107,10 @@ pub struct ShellItem {
     pub running: bool,
     /// Human-readable status word (`running`, `exited`, `exited 1`, `lost`).
     pub state_label: String,
+    /// Cleanup action available for this helper, if any (`End` for running,
+    /// `Remove` for exited/lost, `None` when unreachable, offline, or forbidden
+    /// by this person's role).
+    pub action: Option<ShellAction>,
 }
 
 /// The shells side panel open in a window.
@@ -167,12 +190,23 @@ impl ShellsCache {
             Err(why) => entry.error = Some(why),
         }
     }
+    /// Drops any cached log state for a removed helper terminal.
+    pub fn remove(&mut self, machine: &MachineId, terminal: &TerminalId) {
+        let key = (machine.clone(), terminal.clone());
+        self.logs.remove(&key);
+        self.in_flight.remove(&key);
+        self.last_read.remove(&key);
+    }
 }
 
 /// Direct helper terminals of `parent` inside `session`, running first.
-pub fn helpers_in(session: &SessionView, parent: &TerminalId) -> Vec<ShellItem> {
-    let mut items: Vec<ShellItem> =
-        session.terminals.iter().filter(|t| t.parent.as_ref() == Some(parent)).map(item_from_terminal).collect();
+pub fn helpers_in(session: &SessionView, parent: &TerminalId, role: Role, reachable: bool) -> Vec<ShellItem> {
+    let mut items: Vec<ShellItem> = session
+        .terminals
+        .iter()
+        .filter(|t| t.parent.as_ref() == Some(parent))
+        .map(|t| item_from_terminal(t, role, reachable))
+        .collect();
     items.sort_by_key(|item| !item.running);
     items
 }
@@ -184,7 +218,7 @@ pub fn has_reachable_parent(session: &SessionView, t: &Terminal) -> bool {
     session.terminals.iter().any(|x| &x.id == parent && x.state != TerminalState::Lost)
 }
 
-fn item_from_terminal(t: &Terminal) -> ShellItem {
+fn item_from_terminal(t: &Terminal, role: Role, reachable: bool) -> ShellItem {
     let running = t.state == TerminalState::Running;
     let name = if !t.name.is_empty() {
         t.name.clone()
@@ -209,7 +243,27 @@ fn item_from_terminal(t: &Terminal) -> ShellItem {
         TerminalState::Unreachable => "unreachable".to_string(),
         TerminalState::Lost | TerminalState::LostKept => "lost".to_string(),
     };
-    ShellItem { terminal: t.id.clone(), name, subtitle, running, state_label }
+    let action = action_for(t, role, reachable);
+    ShellItem { terminal: t.id.clone(), name, subtitle, running, state_label, action }
+}
+
+fn action_for(t: &Terminal, role: Role, reachable: bool) -> Option<ShellAction> {
+    if !reachable || !may_manage(role, t) {
+        return None;
+    }
+    match t.state {
+        TerminalState::Running => Some(ShellAction::End),
+        TerminalState::Exited { .. } | TerminalState::Lost | TerminalState::LostKept => Some(ShellAction::Remove),
+        TerminalState::Unreachable => None,
+    }
+}
+
+fn may_manage(role: Role, t: &Terminal) -> bool {
+    match role {
+        Role::Owner => true,
+        Role::Editor => t.started_by.as_ref().is_some_and(|p| p.is_you),
+        Role::Viewer => false,
+    }
 }
 
 /// Joins scrollback history and visible screen lines, trimming trailing empty
@@ -264,13 +318,20 @@ mod tests {
             structure: yori_client::Structure::default(),
             source: crate::model::machines::Source::Listed { role: yori_client::Role::Owner },
         };
-        let items = helpers_in(&session, &TerminalId::new("p1"));
+        let items = helpers_in(&session, &TerminalId::new("p1"), Role::Owner, true);
         assert_eq!(items.len(), 2);
         assert_eq!(items[0].name, "server");
         assert!(items[0].running);
+        assert_eq!(items[0].action, Some(ShellAction::End));
         assert_eq!(items[1].name, "build");
         assert!(!items[1].running);
         assert_eq!(items[1].state_label, "exited 1");
+        assert_eq!(items[1].action, Some(ShellAction::Remove));
+
+        let viewer = helpers_in(&session, &TerminalId::new("p1"), Role::Viewer, true);
+        assert!(viewer.iter().all(|i| i.action.is_none()));
+        let offline = helpers_in(&session, &TerminalId::new("p1"), Role::Owner, false);
+        assert!(offline.iter().all(|i| i.action.is_none()));
     }
 
     #[test]

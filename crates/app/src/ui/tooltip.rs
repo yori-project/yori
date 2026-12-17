@@ -9,6 +9,9 @@ use crate::model::layout::Rect;
 /// icon-only button (client.md, "Icons"), and the rows whose text the
 /// tooltip completes (a machine's, a rail's).
 pub(super) fn has_tooltip(target: &Target) -> bool {
+    if let Target::Shells(hit) = target {
+        return shells_has_tooltip(*hit);
+    }
     matches!(
         target,
         Target::Jump
@@ -28,12 +31,6 @@ pub(super) fn has_tooltip(target: &Target) -> bool {
             | Target::Split(_)
             | Target::Invite(_)
             | Target::ChatButton(_)
-            | Target::Shells(
-                crate::model::shells::Hit::Button(_)
-                    | crate::model::shells::Hit::Back
-                    | crate::model::shells::Hit::Open
-                    | crate::model::shells::Hit::Close,
-            )
             | Target::Zoom(_)
             | Target::Find(_, super::terminal::find::FindHit::Case | super::terminal::find::FindHit::Regex)
             | Target::Find(_, super::terminal::find::FindHit::Previous | super::terminal::find::FindHit::Next)
@@ -65,6 +62,11 @@ pub(super) fn has_tooltip(target: &Target) -> bool {
                     | crate::model::changes::Hit::DiscardHunk(_),
             )
     )
+}
+
+fn shells_has_tooltip(hit: crate::model::shells::Hit) -> bool {
+    use crate::model::shells::Hit;
+    !matches!(hit, Hit::Body | Hit::Pick(_))
 }
 
 /// Draw the tooltip of what the pointer is over, if it has one: under it,

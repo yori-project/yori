@@ -213,3 +213,90 @@ fn answer_review_and_open_only_go_to_the_pane() {
     assert_eq!(w.layout.focused(), Some(pane));
     assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Take { .. } | Effect::Ask { .. })));
 }
+
+fn helper_agent(id: &str, parent: &str, state: AgentState, term_state: TerminalState) -> Terminal {
+    let agent = Agent {
+        state,
+        needs: (state == AgentState::Blocked).then_some(AgentNeeds::Permission),
+        app: Some("bot".into()),
+        title: Some(format!("{id} task")),
+        msg: Some(format!("{id} needs approval")),
+        progress: None,
+        turn: 1,
+        held_when_heard: std::time::Duration::from_secs(30),
+        heard: std::time::Instant::now(),
+        seen: 0,
+        asked_at: None,
+        moved_since_asked: false,
+    };
+    Terminal {
+        id: TerminalId::new(id),
+        session: SessionId::new("api"),
+        name: id.into(),
+        folder: None,
+        command: "bot".into(),
+        title: None,
+        size: Size::new(80, 24),
+        state: term_state,
+        watchers: Vec::new(),
+        driver: None,
+        keep: false,
+        program: None,
+        started_by: Some(you()),
+        agent: Some(agent),
+        parent: Some(TerminalId::new(parent)),
+        conversation: None,
+        ports: Vec::new(),
+    }
+}
+
+#[test]
+fn tucked_helpers_stay_out_of_agents_unless_needing_you_or_open() {
+    let mut session = reporting("api", AgentState::Working, None, you());
+    session.terminals.push(helper_agent("api/working", "api/bot", AgentState::Working, TerminalState::Running));
+    session.terminals.push(helper_agent(
+        "api/exited",
+        "api/bot",
+        AgentState::Done,
+        TerminalState::Exited { code: Some(0), ended_by: None },
+    ));
+    session.terminals.push(helper_agent("api/asking", "api/bot", AgentState::Blocked, TerminalState::Running));
+    session.terminals.push(helper_agent("api/orphan", "api/gone", AgentState::Working, TerminalState::Running));
+
+    let mut w = connected(None, vec![session]);
+    started(&mut w);
+
+    let listed_ids = |w: &T| -> Vec<String> {
+        w.agents_listing().groups.into_iter().flat_map(|g| g.rows).map(|r| r.agent.terminal.as_str().into()).collect()
+    };
+    let sidebar_ids = |w: &T| -> Vec<String> {
+        crate::model::sidebar::agents(w).into_iter().map(|a| a.terminal.as_str().into()).collect()
+    };
+
+    // Parent, NeedsYou helper, and orphaned helper are shown; tucked working/exited helpers are hidden.
+    assert_eq!(listed_ids(&w), vec!["api/asking", "api/bot", "api/orphan"]);
+    assert_eq!(sidebar_ids(&w), vec!["api/bot", "api/asking", "api/orphan"]);
+
+    // Opening a tucked running helper in a tab surfaces it in Agents; closing its tab tucks and hides it again.
+    let local = w.machines.local_id().clone();
+    w.open_terminal(local.as_str(), "api", "api/working").unwrap();
+    assert!(listed_ids(&w).contains(&"api/working".to_string()));
+    let helper_pane = w.layout.focused().unwrap();
+    let helper_tab = w.layout.tab_of(helper_pane).unwrap().id;
+    let _ = w.take_effects();
+    w.close_tab(helper_tab).unwrap();
+    let effects = w.take_effects();
+    assert!(!effects.iter().any(|e| matches!(e, Effect::EndChecked { .. } | Effect::Remove { .. })));
+    assert!(!listed_ids(&w).contains(&"api/working".to_string()));
+
+    // Opening an exited helper in a tab surfaces it; closing its tab removes it and hides it.
+    w.open_terminal(local.as_str(), "api", "api/exited").unwrap();
+    assert!(listed_ids(&w).contains(&"api/exited".to_string()));
+    let exited_pane = w.layout.focused().unwrap();
+    let exited_tab = w.layout.tab_of(exited_pane).unwrap().id;
+    let _ = w.take_effects();
+    w.close_tab(exited_tab).unwrap();
+    let effects = w.take_effects();
+    assert!(effects.iter().any(|e| matches!(e, Effect::Remove { terminal, .. } if terminal.as_str() == "api/exited")));
+    assert!(!listed_ids(&w).contains(&"api/exited".to_string()));
+}

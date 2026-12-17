@@ -4,178 +4,17 @@
 //! by a close the daemon refused. A held pane keeps its screen and
 //! attachment while it waits, so a refusal brings it back as it was.
 
+mod state;
+
 use super::super::layout::{PaneId, TabId};
 use super::super::machines::{MachineId, Place};
 use super::super::structure::Op;
 use super::Workspace;
 use super::effect::Effect;
 use super::end_question::onlooker::Onlooker;
+pub use state::EndOutcome;
+pub(super) use state::{EndFor, Ending, Endings, OnRefusal, Refused, Removing, ShellTarget};
 use yori_client::{SessionId, TerminalId};
-
-/// How the daemon answered an end.
-#[derive(Debug, Clone, PartialEq)]
-pub enum EndOutcome {
-    /// It ended.
-    Ended,
-    /// Nothing ended: these are on it, and weren't named.
-    Watched(Vec<Onlooker>),
-    /// Nothing ended, or it isn't known that it did: why.
-    Failed(String),
-}
-
-/// What a refused end does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum OnRefusal {
-    /// Bring the pane back and ask about who is on it.
-    Ask,
-    /// Close the pane anyway and leave the terminal running: a window's
-    /// close never ends a watched terminal and never asks.
-    KeepRunning,
-}
-
-/// What an end is for.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum EndFor {
-    /// Closing `pane`, and `riders` with it, whose closes are held edits,
-    /// `op` the last of them.
-    Close {
-        /// The pane, hidden until the end is answered.
-        pane: PaneId,
-        /// The other panes of its tab's close showing its terminal, each
-        /// hidden and its close held on this end too, so a refusal brings
-        /// them all back as they were.
-        riders: Vec<PaneId>,
-        /// The tab it was in, kept meanwhile (see [`Endings::hidden_tabs`]).
-        tab: TabId,
-        /// The last held `ClosePane`: the terminal is removed once it is
-        /// done.
-        op: u64,
-    },
-    /// End terminal, asked in `pane`: nothing closes.
-    Command {
-        /// The pane it was asked in.
-        pane: PaneId,
-    },
-}
-
-/// One end sent and not answered yet.
-#[derive(Debug, Clone)]
-pub(super) struct Ending {
-    /// Which end, for its answer.
-    pub id: u64,
-    /// The terminal's machine.
-    pub machine: MachineId,
-    /// The terminal.
-    pub terminal: TerminalId,
-    /// What it is for.
-    pub what: EndFor,
-    /// What a refusal does.
-    pub on_refusal: OnRefusal,
-    /// The ends of one tab's close, whose refusals are asked about together.
-    pub batch: Option<u64>,
-}
-
-/// An end refused while others of its tab's close are still waiting.
-#[derive(Debug, Clone)]
-pub(super) struct Refused {
-    /// The tab's close.
-    pub batch: u64,
-    /// The terminal's machine.
-    pub machine: MachineId,
-    /// The pane that came back.
-    pub pane: PaneId,
-    /// Who is on its terminal, as the daemon said.
-    pub people: Vec<Onlooker>,
-}
-
-/// A terminal whose end is done (answered once the client's list shows
-/// it ended), removed once its pane's close is. Kept until its machine
-/// lists it no more: this app's copy of that list can come after the
-/// end's answer, and meanwhile the terminal counts as ended here, so an
-/// emptied structure isn't given this device's layout back with it.
-#[derive(Debug, Clone)]
-pub(super) struct Removing {
-    /// The close it waits for; none once that is done and its removal sent.
-    pub op: Option<u64>,
-    /// The terminal's machine.
-    pub machine: MachineId,
-    /// The terminal.
-    pub terminal: TerminalId,
-}
-
-/// Every end in flight, and what waits on them.
-#[derive(Debug, Default)]
-pub(super) struct Endings {
-    /// The ends sent and not answered.
-    pub list: Vec<Ending>,
-    /// The last end's and batch's number.
-    pub next: u64,
-    /// Refused ends of a tab's close still waiting for the rest.
-    pub refused: Vec<Refused>,
-    /// Ended terminals waiting for their pane's close, or for their removal.
-    pub removing: Vec<Removing>,
-}
-
-impl Endings {
-    /// A fresh number for an end or a batch.
-    pub fn number(&mut self) -> u64 {
-        self.next += 1;
-        self.next
-    }
-
-    /// Machine `machine` was forgotten: its ends are never answered now.
-    pub fn forget_machine(&mut self, machine: &MachineId) {
-        self.list.retain(|e| &e.machine != machine);
-        self.refused.retain(|r| &r.machine != machine);
-        self.removing.retain(|r| &r.machine != machine);
-    }
-
-    /// `machine` listed `listed`: a removed terminal it lists no more is
-    /// done with.
-    pub fn listed(&mut self, machine: &MachineId, listed: &[&TerminalId]) {
-        self.removing.retain(|r| &r.machine != machine || r.op.is_some() || listed.contains(&&r.terminal));
-    }
-
-    /// Whether this app ended `terminal` on `machine` to remove it.
-    pub fn ended_here(&self, machine: &MachineId, terminal: &TerminalId) -> bool {
-        self.removing.iter().any(|r| &r.machine == machine && &r.terminal == terminal)
-    }
-
-    /// Whether `pane` is hidden while its terminal's end is answered.
-    pub fn hides(&self, pane: PaneId) -> bool {
-        self.list.iter().any(|e| match &e.what {
-            EndFor::Close { pane: p, riders, .. } => *p == pane || riders.contains(&pane),
-            EndFor::Command { .. } => false,
-        })
-    }
-
-    /// The end of `terminal` on `machine` sent for tab close `batch`, if
-    /// one is: another pane of that close showing it rides on it.
-    fn of_batch(&self, batch: Option<u64>, machine: &MachineId, terminal: &TerminalId) -> Option<u64> {
-        let batch = batch?;
-        let ending = self.list.iter().find(|e| {
-            e.batch == Some(batch)
-                && &e.machine == machine
-                && &e.terminal == terminal
-                && matches!(e.what, EndFor::Close { .. })
-        });
-        ending.map(|e| e.id)
-    }
-
-    /// The tabs of the panes hidden while their terminals' ends are
-    /// answered. Each keeps its id and window even while none of its panes
-    /// is drawn: a refusal brings it back where it was, and its window
-    /// stays open for it.
-    pub fn hidden_tabs(&self) -> Vec<TabId> {
-        self.list
-            .iter()
-            .filter_map(|e| match e.what {
-                EndFor::Close { tab, .. } => Some(tab),
-                EndFor::Command { .. } => None,
-            })
-            .collect()
-    }
-}
 
 /// What a close that ends its terminal names: who it asked about, and the
 /// tab's close it is part of.
@@ -247,12 +86,24 @@ impl Workspace {
         terminal: TerminalId,
         named: Vec<Onlooker>,
     ) {
+        self.start_ending(machine, terminal, EndFor::Command { pane }, named);
+    }
+
+    /// End `terminal` without closing a pane (from End terminal or the shells
+    /// panel), naming `named` as expected onlookers.
+    pub(super) fn start_ending(
+        &mut self,
+        machine: MachineId,
+        terminal: TerminalId,
+        what: EndFor,
+        named: Vec<Onlooker>,
+    ) {
         let id = self.strip.endings.number();
         self.strip.endings.list.push(Ending {
             id,
             machine: machine.clone(),
             terminal: terminal.clone(),
-            what: EndFor::Command { pane },
+            what,
             on_refusal: OnRefusal::Ask,
             batch: None,
         });
@@ -266,6 +117,7 @@ impl Workspace {
         match &done.what {
             EndFor::Close { pane, riders, op, .. } => self.close_answered(&done, (*pane, riders), *op, outcome),
             EndFor::Command { pane } => self.command_answered(&done, *pane, outcome),
+            EndFor::Shell { session, what } => self.shell_end_answered(&done, session, what, outcome),
         }
         if let Some(batch) = done.batch {
             self.settle_batch(batch);
@@ -314,6 +166,22 @@ impl Workspace {
             EndOutcome::Ended => {}
             EndOutcome::Watched(people) => self.ask_end_again(pane, &done.machine, &done.terminal, people),
             EndOutcome::Failed(why) => self.say(format!("couldn't end the terminal: {why}")),
+        }
+    }
+
+    fn shell_end_answered(&mut self, done: &Ending, session: &str, what: &str, outcome: EndOutcome) {
+        match outcome {
+            EndOutcome::Ended => {}
+            EndOutcome::Watched(people) => {
+                let target = ShellTarget {
+                    machine: done.machine.clone(),
+                    session: session.into(),
+                    terminal: done.terminal.clone(),
+                    what: what.into(),
+                };
+                self.ask_end_shell_again(target, people);
+            }
+            EndOutcome::Failed(why) => self.say(format!("couldn't end {what}: {why}")),
         }
     }
 
@@ -378,7 +246,7 @@ impl Workspace {
             EndFor::Close { pane, .. } => {
                 self.place_of_pane(pane).is_some_and(|p| &p.machine == machine && &p.session == session)
             }
-            EndFor::Command { .. } => false,
+            EndFor::Command { .. } | EndFor::Shell { .. } => false,
         })
     }
 }

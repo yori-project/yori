@@ -11,6 +11,7 @@ pub mod words;
 use super::super::layout::{PaneId, TabId, WindowId};
 use super::super::machines::MachineId;
 use super::Workspace;
+use super::ending::ShellTarget;
 use super::prompt::{Asked, Prompt};
 use super::tabs::Closing;
 use onlooker::Onlooker;
@@ -30,6 +31,15 @@ pub enum Scope {
     },
     /// End terminal, asked in a pane.
     End(PaneId),
+    /// End a helper shell from the shells panel.
+    Shell {
+        /// The helper's session name.
+        session: String,
+        /// The helper terminal id.
+        terminal: TerminalId,
+        /// The helper's display name.
+        what: String,
+    },
 }
 
 /// A question about ending terminals someone else is on.
@@ -168,6 +178,28 @@ impl Workspace {
         self.ask_after_refusal(Watched::refused(machine.clone(), Scope::End(pane), named));
     }
 
+    /// Ask before ending a watched helper shell from the shells panel.
+    pub(super) fn ask_to_end_shell(&mut self, target: ShellTarget, people: Vec<Onlooker>) {
+        let ShellTarget { machine, session, terminal, what } = target;
+        let scope = Scope::Shell { session, terminal: terminal.clone(), what };
+        let window = self.layout.current();
+        self.set_end_question(window, Watched::asked(machine, scope, vec![(terminal, people)]));
+    }
+
+    /// A helper shell's end from the shells panel was refused because `people`
+    /// are on it: ask again naming them, or report them in the footer if
+    /// another prompt is already open.
+    pub(super) fn ask_end_shell_again(&mut self, target: ShellTarget, people: Vec<Onlooker>) {
+        let window = self.layout.current();
+        if self.windows.get(&window).is_some_and(|w| w.prompt.is_some()) {
+            self.say(words::watching_line(&people));
+            return;
+        }
+        let ShellTarget { machine, session, terminal, what } = target;
+        let scope = Scope::Shell { session, terminal: terminal.clone(), what };
+        self.set_end_question(window, Watched::refused(machine, scope, vec![(terminal, people)]));
+    }
+
     /// Ask `watched`, raised by a refusal, in its panes' window, their tab
     /// shown and the window brought forward so the question is seen where
     /// it is asked; under another question there, each pane's bar says who
@@ -193,6 +225,7 @@ impl Workspace {
         let first = match &scope {
             Scope::Pane(p) | Scope::End(p) => *p,
             Scope::Tab { panes, .. } => *panes.first()?,
+            Scope::Shell { .. } => return None,
         };
         let machine = self.panes.get(&first)?.machine.clone();
         let named = self.named_now(&machine, &scope, &self.scope_panes(&scope));
@@ -202,6 +235,9 @@ impl Workspace {
     /// Each terminal of `panes` that `scope` would end, with who is on it
     /// now: for a tab's close, only those its close ends or asks about.
     fn named_now(&self, machine: &MachineId, scope: &Scope, panes: &[PaneId]) -> Vec<(TerminalId, Vec<Onlooker>)> {
+        if let Scope::Shell { terminal, .. } = scope {
+            return vec![(terminal.clone(), self.on_it(machine, terminal))];
+        }
         let ending: Vec<PaneId> = match scope {
             Scope::Tab { .. } => panes
                 .iter()
@@ -209,6 +245,7 @@ impl Workspace {
                 .filter(|p| matches!(self.closing_alongside(*p, panes), Closing::End(_) | Closing::Ask(_)))
                 .collect(),
             Scope::Pane(_) | Scope::End(_) => panes.to_vec(),
+            Scope::Shell { .. } => Vec::new(),
         };
         self.terminals_of(&ending).into_iter().map(|t| (t.clone(), self.on_it(machine, &t))).collect()
     }
@@ -218,6 +255,7 @@ impl Workspace {
         match scope {
             Scope::Pane(p) | Scope::End(p) => vec![*p],
             Scope::Tab { panes, .. } => panes.clone(),
+            Scope::Shell { .. } => Vec::new(),
         }
     }
 
@@ -257,10 +295,13 @@ impl Workspace {
                 let (what, session) = self.what_and_session(*pane);
                 words::end_terminal_question(&what, &session, &everyone, &watched.marked)
             }
+            Scope::Shell { session, what, .. } => {
+                words::end_terminal_question(what, session, &everyone, &watched.marked)
+            }
         };
         let pane = match &watched.scope {
             Scope::Pane(p) | Scope::End(p) => Some(*p),
-            Scope::Tab { .. } => None,
+            Scope::Tab { .. } | Scope::Shell { .. } => None,
         };
         Prompt {
             text: w.text,

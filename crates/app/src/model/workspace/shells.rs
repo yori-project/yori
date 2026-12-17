@@ -4,11 +4,14 @@
 //! promoting a viewed shell into a full interactive pane on click.
 
 use super::super::layout::PaneId;
-use super::super::machines::MachineId;
+use super::super::machines::{MachineId, Place};
 use super::super::pane::Pane;
 use super::super::shells::{
-    Button, Hit, SHELL_HISTORY_LINES, ShellItem, ShellKey, ShellLog, ShellPanel, View, has_reachable_parent, helpers_in,
+    Button, Hit, SHELL_HISTORY_LINES, ShellAction, ShellItem, ShellKey, ShellLog, ShellPanel, View,
+    has_reachable_parent, helpers_in,
 };
+use super::end_question::onlooker::Onlooker;
+use super::ending::{EndFor, ShellTarget};
 use super::{Effect, Workspace};
 use crate::model::machines::SessionView;
 use std::time::Instant;
@@ -36,7 +39,9 @@ impl Workspace {
     pub fn shells_items_for(&self, key: &ShellKey) -> Vec<ShellItem> {
         let Some(machine) = self.machines.get(&key.machine) else { return Vec::new() };
         let Some(session) = machine.sessions.iter().find(|s| s.id == key.session) else { return Vec::new() };
-        helpers_in(session, &key.parent)
+        let role = self.role(&Place::new(key.machine.clone(), key.session.clone()));
+        let reachable = !self.dulled(&key.machine);
+        helpers_in(session, &key.parent, role, reachable)
     }
 
     /// Whether the sidebar leaves out terminal `t` of session `s`: a helper
@@ -113,8 +118,20 @@ impl Workspace {
             Hit::Back => self.shells_back(),
             Hit::Pick(index) => self.pick_shell(&panel, index),
             Hit::Open => self.open_shell(panel)?,
+            cleanup => self.shells_cleanup_click(&panel, cleanup),
         }
         Ok(())
+    }
+
+    fn shells_cleanup_click(&mut self, panel: &ShellPanel, hit: Hit) {
+        match hit {
+            Hit::EndRow(index) => self.end_shell_at(panel, index),
+            Hit::RemoveRow(index) => self.remove_shell_at(panel, index),
+            Hit::EndViewed => self.end_viewed_shell(panel),
+            Hit::RemoveViewed => self.remove_viewed_shell(panel),
+            Hit::ClearExited => self.clear_exited_shells(panel),
+            _ => {}
+        }
     }
 
     fn close_shells(&mut self) {
@@ -155,6 +172,108 @@ impl Workspace {
         }
         self.version += 1;
         Ok(())
+    }
+
+    fn end_shell_at(&mut self, panel: &ShellPanel, index: usize) {
+        let items = self.shells_items_for(&panel.key);
+        if let Some(item) = items.into_iter().nth(index) {
+            self.request_end_shell(&panel.key, item);
+        }
+    }
+
+    fn end_viewed_shell(&mut self, panel: &ShellPanel) {
+        let View::Log(terminal) = &panel.view else { return };
+        let items = self.shells_items_for(&panel.key);
+        if let Some(item) = items.into_iter().find(|i| &i.terminal == terminal) {
+            self.request_end_shell(&panel.key, item);
+        }
+    }
+
+    fn request_end_shell(&mut self, key: &ShellKey, item: ShellItem) {
+        if item.action != Some(ShellAction::End) {
+            return;
+        }
+        if self.strip.endings.list.iter().any(|e| e.machine == key.machine && e.terminal == item.terminal) {
+            return;
+        }
+        let target = ShellTarget {
+            machine: key.machine.clone(),
+            session: self.session_name_of(&key.machine, &key.session),
+            terminal: item.terminal,
+            what: item.name,
+        };
+        let onlookers = self.on_it(&target.machine, &target.terminal);
+        if onlookers.is_empty() {
+            self.end_from_shells(target, Vec::new());
+        } else {
+            self.ask_to_end_shell(target, onlookers);
+        }
+    }
+
+    /// Sends a checked end for a helper shell requested from the shells panel.
+    pub(super) fn end_from_shells(&mut self, target: ShellTarget, named: Vec<Onlooker>) {
+        let ShellTarget { machine, session, terminal, what } = target;
+        self.start_ending(machine, terminal, EndFor::Shell { session, what }, named);
+    }
+
+    fn remove_shell_at(&mut self, panel: &ShellPanel, index: usize) {
+        let items = self.shells_items_for(&panel.key);
+        let remaining = items.len();
+        let Some(item) = items.into_iter().nth(index) else { return };
+        if item.action != Some(ShellAction::Remove) {
+            return;
+        }
+        self.remove_shell_terminal(&panel.key.machine, item.terminal);
+        if remaining <= 1 {
+            self.close_shells();
+        }
+    }
+
+    fn remove_viewed_shell(&mut self, panel: &ShellPanel) {
+        let View::Log(terminal) = &panel.view else { return };
+        let items = self.shells_items_for(&panel.key);
+        let remaining = items.len();
+        let Some(item) = items.into_iter().find(|i| &i.terminal == terminal) else { return };
+        if item.action != Some(ShellAction::Remove) {
+            return;
+        }
+        self.remove_shell_terminal(&panel.key.machine, item.terminal);
+        if remaining <= 1 {
+            self.close_shells();
+        } else {
+            self.shells_back();
+        }
+    }
+
+    fn clear_exited_shells(&mut self, panel: &ShellPanel) {
+        let items = self.shells_items_for(&panel.key);
+        let total = items.len();
+        let removable: Vec<TerminalId> =
+            items.into_iter().filter(|i| i.action == Some(ShellAction::Remove)).map(|i| i.terminal).collect();
+        if removable.is_empty() {
+            return;
+        }
+        let all = removable.len() == total;
+        for terminal in removable {
+            self.remove_shell_terminal(&panel.key.machine, terminal);
+        }
+        if all {
+            self.close_shells();
+        }
+    }
+
+    fn remove_shell_terminal(&mut self, machine: &MachineId, terminal: TerminalId) {
+        self.shells_cache.remove(machine, &terminal);
+        self.effects.push(Effect::Remove { machine: machine.clone(), terminal });
+        self.version += 1;
+    }
+
+    fn session_name_of(&self, machine: &MachineId, session: &yori_client::SessionId) -> String {
+        self.sessions_of(machine)
+            .iter()
+            .find(|s| &s.id == session)
+            .map(|s| s.name.clone())
+            .unwrap_or_else(|| "this session".into())
     }
 
     /// Scrolls the open shells side panel by `delta`, clamped to `[0.0, most]`.

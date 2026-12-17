@@ -2,7 +2,9 @@ use super::*;
 use crate::model::commands::Command;
 use crate::model::keymap::{Keymap, Platform};
 use crate::model::sidebar::Row;
-use yori_client::{Role, Session, SessionId, Size, Structure, Terminal, TerminalState};
+use crate::model::workspace::EndOutcome;
+use crate::model::workspace::end_question::onlooker::{Onlooker, Who};
+use yori_client::{Member, MemberId, Role, Session, SessionId, Size, Structure, Terminal, TerminalState};
 
 fn make_terminal(id: &str, name: &str, parent: Option<&str>, state: TerminalState) -> Terminal {
     Terminal {
@@ -200,7 +202,7 @@ fn closing_a_helper_tab_tucks_it_back_into_its_parent_without_ending_it() {
 }
 
 #[test]
-fn closing_an_exited_helper_tab_tucks_it_back_without_removing_it() {
+fn closing_an_exited_helper_tab_removes_it() {
     let (mut w, parent_pane) = workspace_with_helpers(vec![make_terminal(
         "h1",
         "build",
@@ -216,10 +218,11 @@ fn closing_an_exited_helper_tab_tucks_it_back_without_removing_it() {
     w.close_tab(helper_tab).unwrap();
     let effects = w.take_effects();
     assert!(
-        !effects.iter().any(|e| matches!(e, Effect::EndChecked { .. } | Effect::Remove { .. })),
-        "exited helper stays listed under its parent: {effects:?}"
+        effects.iter().any(|e| matches!(e, Effect::Remove { terminal, .. } if terminal.as_str() == "h1")),
+        "closing an exited helper's tab removes it: {effects:?}"
     );
-    assert_eq!(w.shells_button(&w.panes[&parent_pane]), Some(Button { running: 0, total: 1, pressed: false }));
+    assert!(w.layout.tab(helper_tab).is_none(), "helper tab closed");
+    assert_eq!(w.layout.focused(), Some(parent_pane), "focus returned to parent");
 }
 
 #[test]
@@ -267,4 +270,120 @@ fn a_helper_whose_parent_cannot_be_opened_keeps_its_sidebar_row() {
         make_terminal("outlived", "dev", Some("lost"), TerminalState::Running),
     ]);
     assert!(has_sidebar_row(&w, "outlived"));
+}
+
+fn watcher(name: &str) -> Member {
+    Member {
+        id: MemberId::for_tests(2),
+        name: name.into(),
+        fingerprint: yori_client::Fingerprint::parse("0000000000000002"),
+        role: Role::Editor,
+        is_you: false,
+        counted_as: None,
+        this_connection: false,
+    }
+}
+
+#[test]
+fn shells_panel_ends_running_helper_and_asks_when_watched() {
+    let (mut w, parent_pane) =
+        workspace_with_helpers(vec![make_terminal("h1", "dev-server", Some("parent"), TerminalState::Running)]);
+    w.shells_button_click(parent_pane);
+    let _ = w.take_effects();
+
+    // Unwatched running helper ends immediately from the log header.
+    w.shells_click(Hit::EndViewed).unwrap();
+    let effects = w.take_effects();
+    let ending = effects
+        .iter()
+        .find_map(|e| match e {
+            Effect::EndChecked { ending, terminal, others, .. } if terminal.as_str() == "h1" => {
+                assert!(others.is_empty());
+                Some(*ending)
+            }
+            _ => None,
+        })
+        .expect("EndChecked emitted");
+
+    // A refusal naming onlookers raises a confirmation prompt, and confirming retries naming them.
+    let kai = Onlooker { name: "kai".into(), who: Who::Person, id: None };
+    w.on_end_checked(ending, EndOutcome::Watched(vec![kai.clone()]));
+    assert!(w.win().prompt.as_ref().is_some_and(|p| p.text.contains("kai") && p.text.contains("dev-server")));
+    w.answer(true);
+    let effects = w.take_effects();
+    assert!(effects.iter().any(|e| matches!(
+        e,
+        Effect::EndChecked { terminal, others, .. } if terminal.as_str() == "h1" && others == std::slice::from_ref(&kai)
+    )));
+
+    // Ending a watched helper from the list asks before sending EndChecked.
+    let mut watched = make_terminal("h2", "worker", Some("parent"), TerminalState::Running);
+    watched.watchers = vec![watcher("kai")];
+    let (mut w, parent_pane) = workspace_with_helpers(vec![
+        watched,
+        make_terminal("h3", "build", Some("parent"), TerminalState::Exited { code: Some(0), ended_by: None }),
+    ]);
+    w.shells_button_click(parent_pane);
+    let _ = w.take_effects();
+    w.shells_click(Hit::EndRow(0)).unwrap();
+    assert!(w.take_effects().is_empty(), "watched helper waits for confirmation");
+    assert!(w.win().prompt.as_ref().is_some_and(|p| p.text.contains("kai") && p.text.contains("worker")));
+    w.answer(true);
+    let effects = w.take_effects();
+    assert!(effects.iter().any(|e| matches!(
+        e,
+        Effect::EndChecked { terminal, others, .. } if terminal.as_str() == "h2" && !others.is_empty()
+    )));
+}
+
+#[test]
+fn shells_panel_removes_exited_helpers_and_clears_all_exited() {
+    let (mut w, parent_pane) = workspace_with_helpers(vec![
+        make_terminal("h1", "server", Some("parent"), TerminalState::Running),
+        make_terminal("h2", "build", Some("parent"), TerminalState::Exited { code: Some(0), ended_by: None }),
+        make_terminal("h3", "lint", Some("parent"), TerminalState::Exited { code: Some(1), ended_by: None }),
+    ]);
+    w.shells_button_click(parent_pane);
+    let _ = w.take_effects();
+
+    // Viewing an exited helper and clicking Remove removes it and returns to the list.
+    w.shells_click(Hit::Pick(1)).unwrap();
+    assert_eq!(w.shells_shown().unwrap().view, View::Log(TerminalId::new("h2")));
+    let _ = w.take_effects();
+    w.shells_click(Hit::RemoveViewed).unwrap();
+    let effects = w.take_effects();
+    assert!(effects.iter().any(|e| matches!(e, Effect::Remove { terminal, .. } if terminal.as_str() == "h2")));
+    assert_eq!(w.shells_shown().unwrap().view, View::List);
+
+    // Clear exited removes every exited helper and leaves running ones untouched.
+    w.shells_click(Hit::ClearExited).unwrap();
+    let removed: Vec<String> = w
+        .take_effects()
+        .into_iter()
+        .filter_map(|e| match e {
+            Effect::Remove { terminal, .. } => Some(terminal.as_str().to_string()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(removed, vec!["h2", "h3"]);
+    assert!(w.shells_shown().is_some(), "running helper keeps the panel open");
+
+    // Clearing when only exited helpers exist closes the panel.
+    let (mut w, parent_pane) = workspace_with_helpers(vec![
+        make_terminal("e1", "test", Some("parent"), TerminalState::Exited { code: Some(0), ended_by: None }),
+        make_terminal("e2", "fmt", Some("parent"), TerminalState::Exited { code: Some(0), ended_by: None }),
+    ]);
+    w.shells_button_click(parent_pane);
+    let _ = w.take_effects();
+    w.shells_click(Hit::ClearExited).unwrap();
+    let removed: Vec<String> = w
+        .take_effects()
+        .into_iter()
+        .filter_map(|e| match e {
+            Effect::Remove { terminal, .. } => Some(terminal.as_str().to_string()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(removed, vec!["e1", "e2"]);
+    assert!(w.shells_shown().is_none(), "panel closes once every shell is cleared");
 }

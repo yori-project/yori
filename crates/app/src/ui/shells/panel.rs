@@ -2,7 +2,7 @@
 //! and scrollable monospace log view.
 
 use crate::model::layout::Rect;
-use crate::model::shells::{Hit, ShellItem, ShellPanel, View};
+use crate::model::shells::{Hit, ShellAction, ShellItem, ShellPanel, View};
 use crate::model::workspace::Workspace;
 use crate::ui::canvas::{Canvas, Type};
 use crate::ui::scene::{Item, Scene, Target, baseline, over};
@@ -40,6 +40,7 @@ struct LogView<'a> {
 enum PanelIcon {
     Close,
     Back,
+    Stop,
 }
 
 struct Pill<'a> {
@@ -50,9 +51,21 @@ struct Pill<'a> {
 
 fn draw_list_header(c: &mut Canvas, r: Rect, items: &[ShellItem], k: f32) -> f32 {
     let ui = c.ui();
-    let (top, left, right, btn) = (14.0 * k, 16.0 * k, 12.0 * k, 28.0 * k);
-    let text_w = (r.w - left - right - btn - 8.0 * k).max(0.0);
+    let (top, left, right, btn, gap) = (14.0 * k, 16.0 * k, 12.0 * k, 28.0 * k, 6.0 * k);
     let (title_h, sub_h) = (20.0 * k, 16.0 * k);
+    let by = r.y + top + (title_h + sub_h + 2.0 * k - btn) / 2.0;
+    let close_x = r.right() - right - btn;
+    icon_button(c, Rect::new(close_x, by, btn, btn), Hit::Close, PanelIcon::Close, "Close shells");
+    let mut actions_left = close_x;
+    if items.iter().any(|i| i.action == Some(ShellAction::Remove)) {
+        let label = "Clear exited";
+        let label_t = Type { face: Face::UiMedium, size: 12.0 * k, colour: ui.text };
+        let w = c.measure(label_t, label) + 16.0 * k;
+        actions_left = close_x - gap - w;
+        let pill = Pill { hit: Hit::ClearExited, label, tooltip: "Remove exited shells" };
+        pill_button(c, Rect::new(actions_left, by, w, btn), pill, k);
+    }
+    let text_w = (actions_left - r.x - left - 8.0 * k).max(0.0);
     let title = Type { face: Face::UiSemibold, size: 15.0 * k, colour: ui.text };
     c.fitted(Rect::new(r.x + left, r.y + top, text_w, title_h), title, "Shells");
     let running = items.iter().filter(|i| i.running).count();
@@ -66,8 +79,6 @@ fn draw_list_header(c: &mut Canvas, r: Rect, items: &[ShellItem], k: f32) -> f32
     };
     let sub_t = Type { face: Face::Ui, size: 12.0 * k, colour: ui.label };
     c.fitted(Rect::new(r.x + left, r.y + top + title_h + 2.0 * k, text_w, sub_h), sub_t, &sub);
-    let by = r.y + top + (title_h + sub_h + 2.0 * k - btn) / 2.0;
-    icon_button(c, Rect::new(r.right() - right - btn, by, btn, btn), Hit::Close, PanelIcon::Close, "Close shells");
     top + title_h + 2.0 * k + sub_h + 10.0 * k
 }
 
@@ -81,16 +92,25 @@ fn draw_log_header(c: &mut Canvas, r: Rect, item: Option<&ShellItem>, has_back: 
         icon_button(c, Rect::new(x, by, btn, btn), Hit::Back, PanelIcon::Back, "All shells");
         x += btn + gap;
     }
-    let open_label = "Open";
-    let open_t = Type { face: Face::UiMedium, size: 12.0 * k, colour: ui.text };
-    let open_w = c.measure(open_t, open_label) + 16.0 * k;
+    let pill_t = Type { face: Face::UiMedium, size: 12.0 * k, colour: ui.text };
     let close_x = r.right() - right - btn;
-    let open_x = close_x - gap - open_w;
-    let open_pill = Pill { hit: Hit::Open, label: open_label, tooltip: "Open shell in a pane" };
-    pill_button(c, Rect::new(open_x, by, open_w, btn), open_pill, k);
     icon_button(c, Rect::new(close_x, by, btn, btn), Hit::Close, PanelIcon::Close, "Close shells");
+    let open_w = c.measure(pill_t, "Open") + 16.0 * k;
+    let open_x = close_x - gap - open_w;
+    let open_pill = Pill { hit: Hit::Open, label: "Open", tooltip: "Open shell in a pane" };
+    pill_button(c, Rect::new(open_x, by, open_w, btn), open_pill, k);
+    let mut actions_left = open_x;
+    if let Some(action) = item.and_then(|i| i.action) {
+        let (hit, label, tooltip) = match action {
+            ShellAction::End => (Hit::EndViewed, "End", "End shell"),
+            ShellAction::Remove => (Hit::RemoveViewed, "Remove", "Remove shell"),
+        };
+        let w = c.measure(pill_t, label) + 16.0 * k;
+        actions_left = open_x - gap - w;
+        pill_button(c, Rect::new(actions_left, by, w, btn), Pill { hit, label, tooltip }, k);
+    }
 
-    let text_w = (open_x - gap - x).max(0.0);
+    let text_w = (actions_left - gap - x).max(0.0);
     let name = item.map_or("Shell", |i| i.name.as_str());
     let title = Type { face: Face::UiSemibold, size: 14.0 * k, colour: ui.text };
     c.fitted(Rect::new(x, r.y + top, text_w, title_h), title, name);
@@ -101,7 +121,6 @@ fn draw_log_header(c: &mut Canvas, r: Rect, item: Option<&ShellItem>, has_back: 
 }
 
 fn draw_list_body(c: &mut Canvas, items: &[ShellItem], body: Rect, scroll: f32, k: f32) -> (f32, f32) {
-    let ui = c.ui();
     let (pad, row_h, gap) = (10.0 * k, 46.0 * k, 6.0 * k);
     let total = pad * 2.0 + items.len() as f32 * row_h + items.len().saturating_sub(1) as f32 * gap;
     let most = (total - body.h).max(0.0);
@@ -113,30 +132,46 @@ fn draw_list_body(c: &mut Canvas, items: &[ShellItem], body: Rect, scroll: f32, 
         if row.bottom() <= body.y || row.y >= body.bottom() {
             continue;
         }
-        let target = Target::Shells(Hit::Pick(i));
-        let hovered = c.look.hover.as_ref() == Some(&target);
-        let fill =
-            if hovered { over(ui.text.with_alpha(0.11), ui.pane) } else { over(ui.text.with_alpha(0.045), ui.pane) };
-        c.s.rect(row, fill, 8.0 * k);
-        let dot = if item.running { ui.running } else { ui.exited };
-        c.s.dot(row.x + 14.0 * k, row.y + row.h / 2.0, 7.0 * k, dot);
-        let state_t = Type { face: Face::Ui, size: 11.5 * k, colour: ui.label };
-        let state_w = c.measure(state_t, &item.state_label);
-        let state_r = Rect::new(row.right() - 12.0 * k - state_w, row.y, state_w, row.h);
-        c.text(state_r, state_t, item.state_label.clone());
-        let text_x = row.x + 26.0 * k;
-        let text_w = (state_r.x - 8.0 * k - text_x).max(0.0);
-        let name_t = Type { face: Face::UiMedium, size: 13.0 * k, colour: ui.text };
-        if let Some(sub) = &item.subtitle {
-            c.fitted(Rect::new(text_x, row.y + 6.0 * k, text_w, 18.0 * k), name_t, &item.name);
-            let sub_t = Type { face: Face::Mono, size: 11.0 * k, colour: ui.label };
-            c.fitted(Rect::new(text_x, row.y + 24.0 * k, text_w, 15.0 * k), sub_t, sub);
-        } else {
-            c.fitted(Rect::new(text_x, row.y, text_w, row.h), name_t, &item.name);
-        }
-        c.s.hit_area(row, target, format!("Inspect {}", item.name));
+        draw_list_row(c, i, item, row, k);
     }
     (most, body.h)
+}
+
+fn draw_list_row(c: &mut Canvas, index: usize, item: &ShellItem, row: Rect, k: f32) {
+    let ui = c.ui();
+    let target = Target::Shells(Hit::Pick(index));
+    let hovered = c.look.hover.as_ref() == Some(&target);
+    let fill = if hovered { over(ui.text.with_alpha(0.11), ui.pane) } else { over(ui.text.with_alpha(0.045), ui.pane) };
+    c.s.rect(row, fill, 8.0 * k);
+    let dot = if item.running { ui.running } else { ui.exited };
+    c.s.dot(row.x + 14.0 * k, row.y + row.h / 2.0, 7.0 * k, dot);
+
+    let act_btn = 24.0 * k;
+    let state_right =
+        if item.action.is_some() { row.right() - 8.0 * k - act_btn - 6.0 * k } else { row.right() - 12.0 * k };
+    let state_t = Type { face: Face::Ui, size: 11.5 * k, colour: ui.label };
+    let state_w = c.measure(state_t, &item.state_label);
+    let state_r = Rect::new(state_right - state_w, row.y, state_w, row.h);
+    c.text(state_r, state_t, item.state_label.clone());
+    let text_x = row.x + 26.0 * k;
+    let text_w = (state_r.x - 8.0 * k - text_x).max(0.0);
+    let name_t = Type { face: Face::UiMedium, size: 13.0 * k, colour: ui.text };
+    if let Some(sub) = &item.subtitle {
+        c.fitted(Rect::new(text_x, row.y + 6.0 * k, text_w, 18.0 * k), name_t, &item.name);
+        let sub_t = Type { face: Face::Mono, size: 11.0 * k, colour: ui.label };
+        c.fitted(Rect::new(text_x, row.y + 24.0 * k, text_w, 15.0 * k), sub_t, sub);
+    } else {
+        c.fitted(Rect::new(text_x, row.y, text_w, row.h), name_t, &item.name);
+    }
+    c.s.hit_area(row, target, format!("Inspect {}", item.name));
+    if let Some(action) = item.action {
+        let act_r = Rect::new(row.right() - 8.0 * k - act_btn, row.y + (row.h - act_btn) / 2.0, act_btn, act_btn);
+        let (hit, icon, tooltip) = match action {
+            ShellAction::End => (Hit::EndRow(index), PanelIcon::Stop, format!("End {}", item.name)),
+            ShellAction::Remove => (Hit::RemoveRow(index), PanelIcon::Close, format!("Remove {}", item.name)),
+        };
+        icon_button(c, act_r, hit, icon, &tooltip);
+    }
 }
 
 fn empty_log_message(log: Option<&crate::model::shells::ShellLog>) -> Option<&str> {
@@ -211,8 +246,14 @@ fn icon_button(c: &mut Canvas, rect: Rect, hit: Hit, icon: PanelIcon, tooltip: &
     match icon {
         PanelIcon::Close => draw_close(c.s, cx, cy, size, ui.text),
         PanelIcon::Back => draw_back(c.s, cx, cy, size, ui.text),
+        PanelIcon::Stop => draw_stop(c.s, cx, cy, size, ui.text),
     }
     c.s.hit_area(rect, target, tooltip);
+}
+
+fn draw_stop(s: &mut Scene, cx: f32, cy: f32, size: f32, colour: crate::model::theme::Rgba) {
+    let side = size * 0.72;
+    s.rect(Rect::new(cx - side / 2.0, cy - side / 2.0, side, side), colour, 1.5);
 }
 
 fn draw_close(s: &mut Scene, cx: f32, cy: f32, size: f32, colour: crate::model::theme::Rgba) {

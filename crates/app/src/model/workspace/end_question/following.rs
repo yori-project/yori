@@ -3,9 +3,10 @@
 //! confirmed only as the person means it (Enter waits for a question the
 //! app raised to be in front of them, and shows newcomers first).
 
-use super::super::super::layout::WindowId;
+use super::super::super::layout::{PaneId, WindowId};
 use super::super::super::machines::MachineId;
 use super::super::Workspace;
+use super::super::ending::ShellTarget;
 use super::super::prompt::{Asked, Prompt};
 use super::super::tabs::closing::{CloseAs, TabClose};
 use super::{Scope, Watched};
@@ -39,21 +40,7 @@ impl Workspace {
     fn followed(&self, mut watched: Watched, listed: Option<&MachineId>) -> Option<Watched> {
         let panes: Vec<_> =
             self.scope_panes(&watched.scope).into_iter().filter(|p| self.layout.tab_of(*p).is_some()).collect();
-        let terminals = self.terminals_of(&panes);
-        let running = |t: &_| {
-            self.sessions_of(&watched.machine)
-                .iter()
-                .flat_map(|s| s.terminals.iter())
-                .any(|l| &l.id == t && matches!(l.state, TerminalState::Running | TerminalState::Unreachable))
-        };
-        let gone = match &mut watched.scope {
-            Scope::Pane(_) | Scope::End(_) => terminals.len() != 1 || !running(&terminals[0]),
-            Scope::Tab { tab, panes: kept } => {
-                *kept = panes.clone();
-                self.layout.tab(*tab).is_none() || panes.is_empty()
-            }
-        };
-        if gone {
+        if self.scope_gone(&mut watched.scope, &panes, &watched.machine) {
             return None;
         }
         let heard = listed == Some(&watched.machine);
@@ -72,6 +59,28 @@ impl Workspace {
         watched.unseen.retain(|o| now.contains(o));
         watched.marked.retain(|o| now.contains(o));
         Some(watched)
+    }
+
+    /// Whether what `scope` asks about is no longer running or open, pruning
+    /// closed panes from a tab scope in place.
+    fn scope_gone(&self, scope: &mut Scope, panes: &[PaneId], machine: &MachineId) -> bool {
+        let running = |t: &_| {
+            self.sessions_of(machine)
+                .iter()
+                .flat_map(|s| s.terminals.iter())
+                .any(|l| &l.id == t && matches!(l.state, TerminalState::Running | TerminalState::Unreachable))
+        };
+        match scope {
+            Scope::Pane(_) | Scope::End(_) => {
+                let terminals = self.terminals_of(panes);
+                terminals.len() != 1 || !running(&terminals[0])
+            }
+            Scope::Tab { tab, panes: kept } => {
+                *kept = panes.to_vec();
+                self.layout.tab(*tab).is_none() || panes.is_empty()
+            }
+            Scope::Shell { terminal, .. } => !running(terminal),
+        }
     }
 
     /// Enter on the open question: one about ending that the app raised
@@ -103,6 +112,7 @@ impl Workspace {
         match scope {
             Scope::Pane(p) | Scope::End(p) => self.layout.focused() == Some(*p),
             Scope::Tab { tab, .. } => self.layout.active().map(|t| t.id) == Some(*tab),
+            Scope::Shell { .. } => true,
         }
     }
 
@@ -123,6 +133,16 @@ impl Workspace {
             Scope::End(pane) => {
                 let Some((terminal, named)) = watched.named.first().cloned() else { return };
                 self.end_from_command(*pane, watched.machine.clone(), terminal, named);
+            }
+            Scope::Shell { session, terminal, what } => {
+                let named = watched.named.first().map(|(_, n)| n.clone()).unwrap_or_default();
+                let target = ShellTarget {
+                    machine: watched.machine,
+                    session: session.clone(),
+                    terminal: terminal.clone(),
+                    what: what.clone(),
+                };
+                self.end_from_shells(target, named);
             }
             Scope::Tab { panes, .. } => {
                 let batch = TabClose { id: self.strip.endings.number(), panes: panes.clone() };

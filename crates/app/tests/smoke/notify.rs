@@ -293,15 +293,28 @@ fn notifications() {
         yori().display()
     );
     at_lead.input(run).unwrap();
-    let s = app.until("the helper idle in the agents section", |s| {
-        section(s).into_iter().any(|a| a["line"] == "Helper checks the build" && a["group"] == "idle")
+    let client = app.client();
+    let (h, helper_address) = wait_until(WAIT, "the helper idle on the daemon", || {
+        client
+            .sessions_now()
+            .into_iter()
+            .flat_map(|s| {
+                let sname = s.name.clone();
+                s.terminals.into_iter().map(move |t| (sname.clone(), t))
+            })
+            .find(|(_, t)| {
+                t.parent.as_ref() == Some(&lead.terminal)
+                    && t.agent.as_ref().and_then(|a| a.title.as_deref()) == Some("Helper checks the build")
+                    && yori_client::agents::State::of_terminal(t) == Some(yori_client::agents::State::Idle)
+            })
+            .map(|(sname, t)| {
+                let addr = format!("{sname}/{}", t.name);
+                (t.id, addr)
+            })
+            .ok_or("waiting for helper")
     });
-    let row = section(&s).into_iter().find(|a| a["line"] == "Helper checks the build").unwrap();
-    let h = TerminalId::new(row["terminal"].as_str().unwrap());
-    let helper_address = row["address"].as_str().unwrap().to_string();
     // Typed into as an agent does (`yori send`), never driving it: a helper
     // you drive is yours to see finish.
-    let client = app.client();
     let send = |text: &str| {
         let sent = app
             .runtime
@@ -309,7 +322,12 @@ fn notifications() {
         sent.expect("sent in time").expect("sent").expect("delivered");
     };
     send("go");
-    app.until("the helper finished, its parent running", |s| group_of(s, &h).as_deref() == Some("finished"));
+    wait_until(WAIT, "the helper finished, its parent running", || {
+        match client.terminal(h.as_str()).and_then(|t| yori_client::agents::State::of_terminal(&t)) {
+            Some(yori_client::agents::State::Finished) => Ok(()),
+            other => Err(other),
+        }
+    });
     let s = app.state();
     assert_eq!((s["notifications"]["shown"].clone(), showing(&s, &h)), (json!(5), None), "its parent waits on it");
     // Its parent ends; the helper carries on, and its next turn ending shows.

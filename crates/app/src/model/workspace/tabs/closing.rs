@@ -222,10 +222,10 @@ impl Workspace {
     }
 
     /// What closing `pane` does to its terminal, beyond closing the pane:
-    /// a helper whose parent is still reachable tucks back into its parent's
-    /// shells bar without ending or removing it; one that ended or was lost is
-    /// removed (a kept one too, no longer left listed). It keeps running when
-    /// its holder or its machine isn't answering (nobody can end it then), when
+    /// one that ended or was lost is removed (a kept one too, no longer left
+    /// listed); a live helper whose parent is still reachable tucks back into
+    /// its parent's shells bar without ending it. It keeps running when its
+    /// holder or its machine isn't answering (nobody can end it then), when
     /// another pane here shows it, and when this person may not end it (an
     /// Editor's of a terminal they didn't start). Otherwise it ends, asked
     /// first when someone else is on it ([`Workspace::on_it`]).
@@ -244,12 +244,12 @@ impl Workspace {
             .sessions_of(&p.machine)
             .iter()
             .find_map(|s| s.terminals.iter().find(|t| t.id == terminal).map(|t| (s, t)));
-        if Self::tucks_into_parent(&p.status, found) {
-            return Closing::Leave;
-        }
         let listed = found.map(|(_, t)| t);
         if Self::terminal_gone(&p.status, listed.map(|t| &t.state)) {
             return Closing::Remove(terminal);
+        }
+        if Self::tucks_into_parent(found) {
+            return Closing::Leave;
         }
         if !self.can_end_on_close(pane, &terminal, listed, alongside) {
             return Closing::Leave;
@@ -257,14 +257,11 @@ impl Workspace {
         if self.on_it(&p.machine, &terminal).is_empty() { Closing::End(terminal) } else { Closing::Ask(terminal) }
     }
 
-    /// Whether a pane's terminal is a non-lost helper whose parent is still
-    /// reachable in its session, so closing the pane tucks it back into its
-    /// parent instead of ending or removing it.
-    fn tucks_into_parent(status: &Status, found: Option<(&SessionView, &yori_client::Terminal)>) -> bool {
+    /// Whether a live helper's parent is still reachable in its session, so
+    /// closing its pane tucks it back into its parent instead of ending it.
+    fn tucks_into_parent(found: Option<(&SessionView, &yori_client::Terminal)>) -> bool {
         let Some((session, terminal)) = found else { return false };
-        let lost = matches!(status, Status::Lost | Status::LostKept)
-            || matches!(terminal.state, TerminalState::Lost | TerminalState::LostKept);
-        !lost && has_reachable_parent(session, terminal)
+        terminal.state != TerminalState::Lost && has_reachable_parent(session, terminal)
     }
 
     /// Whether a pane's terminal has already exited or been lost and should be

@@ -137,7 +137,7 @@ impl App {
             self.timer_frame("an agent's age moving on");
         }
         self.age_due = if self.workspace.agents_view_shown() && !self.ui().occluded {
-            crate::model::agent_list::listed(&self.workspace)
+            crate::model::agent_list::in_window(&self.workspace)
                 .iter()
                 .filter(|a| a.state != yori_client::agents::State::Exited)
                 .filter_map(|a| a.held)

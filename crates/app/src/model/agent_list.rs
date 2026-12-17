@@ -113,14 +113,25 @@ pub fn listed(w: &Workspace) -> Vec<Listed> {
 }
 
 /// The agents [`listed`] the current window lists (by terminal): the agents
-/// section and the Agents view show only the agents shown in their window, and
-/// those shown nowhere as their session is.
+/// section, the Agents view and the rail's count show only the agents shown
+/// in their window (and those shown nowhere as their session is), leaving out
+/// tucked helpers hidden behind a reachable parent unless they need you.
 pub fn in_window(w: &Workspace) -> Vec<Listed> {
     let mut all = listed(w);
+    all.retain(|a| a.state == State::NeedsYou || !tucked_helper(w, a));
     if w.layout.windows().len() > 1 {
         all.retain(|a| w.lists_terminal(&Place::new(a.machine.clone(), a.session.clone()), &a.terminal));
     }
     all
+}
+
+/// Whether `a` is a helper hidden behind a reachable parent with no pane
+/// showing it here ([`Workspace::helper_hidden`]).
+fn tucked_helper(w: &Workspace, a: &Listed) -> bool {
+    let Some(m) = w.machines.get(&a.machine) else { return false };
+    let Some(s) = m.sessions.iter().find(|s| s.id == a.session) else { return false };
+    let Some(t) = s.terminals.iter().find(|t| t.id == a.terminal) else { return false };
+    w.helper_hidden(&a.machine, s, t)
 }
 
 /// Terminal `t` of session `s` on `m`, if it is an agent.
