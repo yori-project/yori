@@ -4637,7 +4637,11 @@ open brings its pane back with "kai is watching" in its bar. Closing a
 window never asks about or ends a terminal someone else is on: it leaves
 it running. A Viewer's close, an Editor's close of a terminal someone else
 started, and closing a pane whose holder or machine isn't answering end
-nothing. On a machine whose daemon can't check an end, the question
+nothing. Closing a helper's pane whose parent is still reachable (listed
+and not lost) tucks it back into its parent's shells bar without ending
+or removing it; an orphaned helper (whose parent is gone or lost) ends or
+is removed as any other terminal does, and "End terminal" still ends a
+helper when asked explicitly. On a machine whose daemon can't check an end, the question
 names those its listing shows, and confirming ends the terminal as before,
 unchecked. Quitting the app ends nothing. Someone whose pane goes because
 another ended its terminal is told who in the footer, as the daemon says:

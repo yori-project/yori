@@ -7,13 +7,13 @@ use super::super::layout::PaneId;
 use super::super::machines::MachineId;
 use super::super::pane::Pane;
 use super::super::shells::{
-    Button, Hit, SHELL_HISTORY_LINES, ShellItem, ShellKey, ShellLog, ShellPanel, View, helpers_in,
+    Button, Hit, SHELL_HISTORY_LINES, ShellItem, ShellKey, ShellLog, ShellPanel, View, has_reachable_parent, helpers_in,
 };
 use super::{Effect, Workspace};
 use crate::model::machines::SessionView;
 use std::time::Instant;
 use yori_client::orchestrate::ScreenText;
-use yori_client::{Terminal, TerminalId, TerminalState};
+use yori_client::{Terminal, TerminalId};
 
 /// Footer message when the window is too narrow for the shells side panel.
 const NO_ROOM: (&str, &str) =
@@ -43,9 +43,8 @@ impl Workspace {
     /// no pane shows, reached from its parent's bar instead. Never one whose
     /// parent can't be opened, which nothing else would lead to.
     pub fn helper_hidden(&self, machine: &MachineId, s: &SessionView, t: &Terminal) -> bool {
-        let Some(parent) = &t.parent else { return false };
-        let reachable = s.terminals.iter().any(|x| &x.id == parent && x.state != TerminalState::Lost);
-        reachable && !self.panes.values().any(|p| &p.machine == machine && p.terminal.as_ref() == Some(&t.id))
+        has_reachable_parent(s, t)
+            && !self.panes.values().any(|p| &p.machine == machine && p.terminal.as_ref() == Some(&t.id))
     }
 
     /// The shells panel currently shown in this window, if one is open for the

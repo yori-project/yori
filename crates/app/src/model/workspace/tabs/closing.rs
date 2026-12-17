@@ -3,8 +3,9 @@
 //! ([`super::super::end_question`]).
 
 use super::super::super::layout::{PaneId, TabId};
-use super::super::super::machines::Place;
+use super::super::super::machines::{Place, SessionView};
 use super::super::super::pane::Status;
+use super::super::super::shells::has_reachable_parent;
 use super::super::super::structure::Op;
 use super::super::Workspace;
 use super::super::effect::Effect;
@@ -221,12 +222,13 @@ impl Workspace {
     }
 
     /// What closing `pane` does to its terminal, beyond closing the pane:
-    /// one that ended or was lost is removed (a kept one too, no longer
-    /// left listed). It keeps running when its holder or its machine isn't
-    /// answering (nobody can end it then), when another pane here shows it,
-    /// and when this person may not end it (an Editor's of a terminal they
-    /// didn't start). Otherwise it ends, asked first when someone else is
-    /// on it ([`Workspace::on_it`]).
+    /// a helper whose parent is still reachable tucks back into its parent's
+    /// shells bar without ending or removing it; one that ended or was lost is
+    /// removed (a kept one too, no longer left listed). It keeps running when
+    /// its holder or its machine isn't answering (nobody can end it then), when
+    /// another pane here shows it, and when this person may not end it (an
+    /// Editor's of a terminal they didn't start). Otherwise it ends, asked
+    /// first when someone else is on it ([`Workspace::on_it`]).
     pub(in super::super) fn closing(&self, pane: PaneId) -> Closing {
         self.closing_alongside(pane, &[])
     }
@@ -238,23 +240,54 @@ impl Workspace {
     pub(in super::super) fn closing_alongside(&self, pane: PaneId, alongside: &[PaneId]) -> Closing {
         let Some(p) = self.panes.get(&pane) else { return Closing::Leave };
         let Some(terminal) = p.terminal.clone() else { return Closing::Leave };
-        let listed = self.sessions_of(&p.machine).iter().flat_map(|s| s.terminals.iter()).find(|t| t.id == terminal);
-        let state = listed.map(|t| t.state.clone());
-        if matches!(p.status, Status::Exited(_) | Status::Lost | Status::LostKept)
-            || matches!(state, Some(TerminalState::Exited { .. } | TerminalState::LostKept))
-        {
-            return Closing::Remove(terminal);
-        }
-        if !matches!(p.status, Status::Live | Status::Attaching | Status::Reconnecting)
-            || state == Some(TerminalState::Unreachable)
-            || self.dulled(&p.machine)
-        {
+        let found = self
+            .sessions_of(&p.machine)
+            .iter()
+            .find_map(|s| s.terminals.iter().find(|t| t.id == terminal).map(|t| (s, t)));
+        if Self::tucks_into_parent(&p.status, found) {
             return Closing::Leave;
         }
-        if self.shown_elsewhere(pane, &terminal, alongside) || !self.may_end(pane, listed) {
+        let listed = found.map(|(_, t)| t);
+        if Self::terminal_gone(&p.status, listed.map(|t| &t.state)) {
+            return Closing::Remove(terminal);
+        }
+        if !self.can_end_on_close(pane, &terminal, listed, alongside) {
             return Closing::Leave;
         }
         if self.on_it(&p.machine, &terminal).is_empty() { Closing::End(terminal) } else { Closing::Ask(terminal) }
+    }
+
+    /// Whether a pane's terminal is a non-lost helper whose parent is still
+    /// reachable in its session, so closing the pane tucks it back into its
+    /// parent instead of ending or removing it.
+    fn tucks_into_parent(status: &Status, found: Option<(&SessionView, &yori_client::Terminal)>) -> bool {
+        let Some((session, terminal)) = found else { return false };
+        let lost = matches!(status, Status::Lost | Status::LostKept)
+            || matches!(terminal.state, TerminalState::Lost | TerminalState::LostKept);
+        !lost && has_reachable_parent(session, terminal)
+    }
+
+    /// Whether a pane's terminal has already exited or been lost and should be
+    /// removed on close.
+    fn terminal_gone(status: &Status, state: Option<&TerminalState>) -> bool {
+        matches!(status, Status::Exited(_) | Status::Lost | Status::LostKept)
+            || matches!(state, Some(TerminalState::Exited { .. } | TerminalState::LostKept))
+    }
+
+    /// Whether closing `pane` (with `alongside`) may end its live `terminal`:
+    /// reachable, shown nowhere else, and allowed by this person's role.
+    fn can_end_on_close(
+        &self,
+        pane: PaneId,
+        terminal: &yori_client::TerminalId,
+        listed: Option<&yori_client::Terminal>,
+        alongside: &[PaneId],
+    ) -> bool {
+        let Some(p) = self.panes.get(&pane) else { return false };
+        let reachable = matches!(p.status, Status::Live | Status::Attaching | Status::Reconnecting)
+            && listed.map(|t| &t.state) != Some(&TerminalState::Unreachable)
+            && !self.dulled(&p.machine);
+        reachable && !self.shown_elsewhere(pane, terminal, alongside) && self.may_end(pane, listed)
     }
 
     /// Whether a pane here other than `pane` and those of its close

@@ -177,6 +177,13 @@ pub fn helpers_in(session: &SessionView, parent: &TerminalId) -> Vec<ShellItem> 
     items
 }
 
+/// Whether `t` is a helper terminal whose parent is still listed and not lost
+/// in `session`, so it can be reached from its parent's shells bar.
+pub fn has_reachable_parent(session: &SessionView, t: &Terminal) -> bool {
+    let Some(parent) = &t.parent else { return false };
+    session.terminals.iter().any(|x| &x.id == parent && x.state != TerminalState::Lost)
+}
+
 fn item_from_terminal(t: &Terminal) -> ShellItem {
     let running = t.state == TerminalState::Running;
     let name = if !t.name.is_empty() {

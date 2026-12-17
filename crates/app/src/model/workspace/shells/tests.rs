@@ -154,13 +154,107 @@ fn a_helper_has_a_sidebar_row_only_while_a_pane_shows_it() {
     assert!(!has_sidebar_row(&w, "h1"), "reading its log doesn't open it");
 
     w.shells_click(Hit::Open).unwrap();
+    let _ = w.take_effects();
     assert!(has_sidebar_row(&w, "h1"));
 
     w.run(Command::ClosePane, &[]).unwrap();
-    for (ending, ..) in crate::model::workspace::end_question::tests::ends(&w.take_effects()) {
-        w.on_end_checked(ending, crate::model::workspace::EndOutcome::Ended);
-    }
-    assert!(!has_sidebar_row(&w, "h1"), "its pane closed");
+    let effects = w.take_effects();
+    assert!(
+        !effects.iter().any(|e| matches!(e, Effect::EndChecked { .. } | Effect::Remove { .. })),
+        "closing a helper's pane leaves it running: {effects:?}"
+    );
+    assert!(!has_sidebar_row(&w, "h1"), "its pane closed and it tucked back into its parent");
+}
+
+#[test]
+fn closing_a_helper_tab_tucks_it_back_into_its_parent_without_ending_it() {
+    let (mut w, parent_pane) =
+        workspace_with_helpers(vec![make_terminal("h1", "dev-server", Some("parent"), TerminalState::Running)]);
+    w.shells_button_click(parent_pane);
+    w.shells_click(Hit::Open).unwrap();
+    let helper_pane = w.layout.focused().expect("helper pane focused");
+    let helper_tab = w.layout.tab_of(helper_pane).expect("helper tab").id;
+    let _ = w.take_effects();
+
+    w.close_tab(helper_tab).unwrap();
+    let effects = w.take_effects();
+    assert!(
+        !effects.iter().any(|e| matches!(e, Effect::EndChecked { .. } | Effect::Remove { .. })),
+        "closing a helper's tab must not end or remove it: {effects:?}"
+    );
+    assert!(effects.iter().any(|e| matches!(e, Effect::Detach { pane } if *pane == helper_pane)));
+    assert!(w.layout.tab(helper_tab).is_none(), "helper tab closed");
+    assert_eq!(w.layout.focused(), Some(parent_pane), "focus returned to parent");
+    assert!(!has_sidebar_row(&w, "h1"), "tucked back out of the sidebar");
+    assert_eq!(
+        w.shells_button(&w.panes[&parent_pane]),
+        Some(Button { running: 1, total: 1, pressed: false }),
+        "still listed under its parent's shells button"
+    );
+
+    // Promoting it again opens a fresh tab for the same running helper.
+    w.shells_button_click(parent_pane);
+    w.shells_click(Hit::Open).unwrap();
+    let reopened = w.layout.focused().expect("reopened helper pane");
+    assert_eq!(w.panes[&reopened].terminal.as_ref().map(TerminalId::as_str), Some("h1"));
+}
+
+#[test]
+fn closing_an_exited_helper_tab_tucks_it_back_without_removing_it() {
+    let (mut w, parent_pane) = workspace_with_helpers(vec![make_terminal(
+        "h1",
+        "build",
+        Some("parent"),
+        TerminalState::Exited { code: Some(0), ended_by: None },
+    )]);
+    w.shells_button_click(parent_pane);
+    w.shells_click(Hit::Open).unwrap();
+    let helper_pane = w.layout.focused().expect("helper pane focused");
+    let helper_tab = w.layout.tab_of(helper_pane).expect("helper tab").id;
+    let _ = w.take_effects();
+
+    w.close_tab(helper_tab).unwrap();
+    let effects = w.take_effects();
+    assert!(
+        !effects.iter().any(|e| matches!(e, Effect::EndChecked { .. } | Effect::Remove { .. })),
+        "exited helper stays listed under its parent: {effects:?}"
+    );
+    assert_eq!(w.shells_button(&w.panes[&parent_pane]), Some(Button { running: 0, total: 1, pressed: false }));
+}
+
+#[test]
+fn closing_an_orphaned_helper_tab_still_ends_it() {
+    let (mut w, _) =
+        workspace_with_helpers(vec![make_terminal("orphan", "dev", Some("removed"), TerminalState::Running)]);
+    let local = w.machines.local_id().clone();
+    w.open_terminal(local.as_str(), "s1", "orphan").unwrap();
+    let orphan_pane = w.layout.focused().expect("orphan pane focused");
+    let orphan_tab = w.layout.tab_of(orphan_pane).expect("orphan tab").id;
+    let _ = w.take_effects();
+
+    w.close_tab(orphan_tab).unwrap();
+    let effects = w.take_effects();
+    assert!(
+        effects.iter().any(|e| matches!(e, Effect::EndChecked { terminal, .. } if terminal.as_str() == "orphan")),
+        "an orphaned helper with no reachable parent ends when its tab closes: {effects:?}"
+    );
+}
+
+#[test]
+fn end_terminal_command_still_ends_a_promoted_helper() {
+    let (mut w, parent_pane) =
+        workspace_with_helpers(vec![make_terminal("h1", "dev", Some("parent"), TerminalState::Running)]);
+    w.shells_button_click(parent_pane);
+    w.shells_click(Hit::Open).unwrap();
+    let _ = w.take_effects();
+
+    w.run(Command::EndTerminal, &[]).unwrap();
+    w.answer(true);
+    let effects = w.take_effects();
+    assert!(
+        effects.iter().any(|e| matches!(e, Effect::EndChecked { terminal, .. } if terminal.as_str() == "h1")),
+        "explicit End terminal still ends a helper: {effects:?}"
+    );
 }
 
 #[test]
