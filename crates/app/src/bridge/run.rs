@@ -6,6 +6,8 @@ mod asking;
 mod keeping;
 mod terminals;
 mod unconnected;
+#[cfg(all(test, unix))]
+mod worktree_tests;
 
 use super::daemon_told::{connection_of, daemon_told};
 use super::machines::{Answers, Kept, Reached, machines_of, pins, sessions_of};
@@ -64,6 +66,7 @@ struct Carrier {
     hearing: history::Hearing,
     // The chats the app opened, each read by a task of its own.
     chatting: chat::Chatting,
+    worktrees: worktrees::Refreshes,
 }
 
 /// The clients effects go to: this machine's, and each kept machine's.
@@ -119,6 +122,7 @@ impl Carrier {
             invitations: share::Invitations::default(),
             hearing: history::Hearing::default(),
             chatting: chat::Chatting::default(),
+            worktrees: worktrees::Refreshes::default(),
         }
     }
 
@@ -152,6 +156,7 @@ impl Carrier {
             invitations,
             hearing,
             chatting,
+            worktrees: _,
         } = self;
         drop(panes);
         drop(machines);
@@ -265,11 +270,14 @@ impl Carrier {
             | Effect::SetRelay { .. }
             | Effect::SetHomeRelay { .. }
             | Effect::NameMachine { .. }) => self.machines_effect(e, here),
-            e @ (Effect::Connect(_)
-            | Effect::Share(_)
-            | Effect::History(_)
-            | Effect::Chat(_)
-            | Effect::Worktrees(_)) => self.dialog_effect(e, here),
+            e @ (Effect::Connect(_) | Effect::Share(_) | Effect::History(_) | Effect::Chat(_)) => {
+                self.dialog_effect(e, here)
+            }
+            Effect::Worktrees(effect) => {
+                let of = |machine: &MachineId| self.clients.of(machine);
+                let task = self.worktrees.run(effect, of, self.remote_options(), self.notify.clone());
+                self.tasks.push(task);
+            }
             e @ (Effect::ListFolder { .. }
             | Effect::ReadFile { .. }
             | Effect::WriteFile { .. }
@@ -288,8 +296,7 @@ impl Carrier {
         }
     }
 
-    /// Add a machine's card, the Share dialog, a history tab, a chat or the
-    /// worktrees.
+    /// Add a machine's card, the Share dialog, a history tab or a chat.
     fn dialog_effect(&mut self, effect: Effect, here: &Arc<Client>) {
         let clients = &self.clients;
         let of = |machine: &MachineId| clients.of(machine);
@@ -299,7 +306,6 @@ impl Carrier {
             Effect::Share(effect) => self.invitations.run(effect, of, notify, tasks),
             Effect::History(effect) => self.hearing.run(effect, of, notify, tasks),
             Effect::Chat(effect) => self.chatting.run(effect, chat::With { of: &of, here, notify, tasks }),
-            Effect::Worktrees(effect) => worktrees::run(effect, of, notify, tasks),
             _ => unreachable!("only the effects `carry_out_connected` routes to `dialog_effect` reach it"),
         }
     }

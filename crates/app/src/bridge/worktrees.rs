@@ -7,54 +7,104 @@
 use super::{Notice, Notify};
 use crate::model::machines::MachineId;
 use crate::model::worktrees::{NotRemoved, WorktreesEffect, WorktreesNotice};
+use std::collections::HashMap;
 use std::sync::Arc;
+use tokio::sync::watch;
 use tokio::task::JoinHandle;
-use yori_client::{Client, Error};
+use yori_client::{Client, Connection, ConnectionTold, Error, ListedWorktrees, MachineState, Options};
 
-/// Carry out `effect`, with `of` the client of a machine (none while it
-/// isn't connected: the tab is told so).
-pub(super) fn run(
-    effect: WorktreesEffect,
-    of: impl Fn(&MachineId) -> Option<Arc<Client>>,
-    notify: &Notify,
-    tasks: &mut Vec<JoinHandle<()>>,
-) {
-    let notify = notify.clone();
-    let machine = match &effect {
-        WorktreesEffect::List { machine } | WorktreesEffect::Remove { machine, .. } => machine,
-    };
-    let Some(client) = of(machine) else {
-        let unanswered = effect.unanswered("that machine isn't connected".to_string());
-        tasks.push(tokio::spawn(async move { notify.send(Notice::Worktrees(unanswered)).await }));
-        return;
-    };
-    tasks.push(tokio::spawn(async move {
-        let answer = match effect {
-            WorktreesEffect::List { machine } => return list(&client, machine, &notify).await,
-            WorktreesEffect::Remove { machine, pane, path, removal } => {
-                let result = client.remove_worktree(&path, removal).await.map_err(not_removed);
-                WorktreesNotice::Removed { machine, pane, path, result }
-            }
-        };
-        notify.send(Notice::Worktrees(answer)).await;
-    }));
+/// A successful refresh supersedes the previous list's pending size reply.
+/// Keep at most one such reader per machine even if sizes never arrive.
+#[derive(Default)]
+pub(super) struct Refreshes {
+    latest: HashMap<MachineId, watch::Sender<()>>,
 }
 
-/// Ask `client` for `machine`'s worktrees and tell the tab its answer;
-/// then, when that lacked a size, the list its daemon sends by itself
-/// once it has measured them. Nothing is asked twice and nothing here
-/// waits a set time: the second list comes when the daemon sends it, or
-/// never if the connection ends first (D27).
-async fn list(client: &Client, machine: MachineId, notify: &Notify) {
-    let (result, measured) = match client.worktrees().await {
-        Ok(listed) => (Ok(listed.list), Some(listed.measured)),
-        Err(e) => (Err(e.to_string()), None),
-    };
-    notify.send(Notice::Worktrees(WorktreesNotice::Listed { machine: machine.clone(), result })).await;
-    let Some(measured) = measured else { return };
-    if let Some(list) = measured.list().await {
-        notify.send(Notice::Worktrees(WorktreesNotice::Measured { machine, list })).await;
+impl Refreshes {
+    pub(super) fn run(
+        &mut self,
+        effect: WorktreesEffect,
+        of: impl FnOnce(&MachineId) -> Option<Arc<Client>>,
+        options: Options,
+        notify: Notify,
+    ) -> JoinHandle<()> {
+        let machine = match &effect {
+            WorktreesEffect::List { machine } | WorktreesEffect::Remove { machine, .. } => machine,
+        };
+        let Some(client) = of(machine) else {
+            let unanswered = effect.unanswered("that machine isn't connected".to_string());
+            return tokio::spawn(async move { notify.send(Notice::Worktrees(unanswered)).await });
+        };
+        match effect {
+            WorktreesEffect::List { machine } => {
+                self.latest.retain(|_, latest| latest.sender_count() > 1);
+                let latest = self.latest.entry(machine.clone()).or_insert_with(|| watch::Sender::new(())).clone();
+                let remote = (client.state().now() != MachineState::Local).then(|| machine.clone());
+                let reader = Reader { options, remote, primary: client.connection() };
+                tokio::spawn(reader.list(machine, latest, notify))
+            }
+            WorktreesEffect::Remove { machine, pane, path, removal } => tokio::spawn(async move {
+                let result = client.remove_worktree(&path, removal).await.map_err(not_removed);
+                notify.send(Notice::Worktrees(WorktreesNotice::Removed { machine, pane, path, result })).await;
+            }),
+        }
     }
+}
+
+/// The daemon serves requests in order on each connection. Keep slow Git
+/// reads off the terminal connection, but never outlive that connection.
+struct Reader {
+    options: Options,
+    remote: Option<MachineId>,
+    primary: ConnectionTold,
+}
+
+impl Reader {
+    async fn list(mut self, machine: MachineId, latest: watch::Sender<()>, notify: Notify) {
+        let first = tokio::select! {
+            biased;
+            () = disconnected(&mut self.primary) => Err(Error::Disconnected),
+            answer = read(self.options, self.remote) => answer,
+        };
+        let (_client, listed) = match first {
+            Ok(answer) => answer,
+            Err(e) => {
+                let result = Err(e.to_string());
+                notify.send(Notice::Worktrees(WorktreesNotice::Listed { machine, result })).await;
+                return;
+            }
+        };
+        latest.send_replace(());
+        let mut replaced = latest.subscribe();
+        let result = Ok(listed.list);
+        notify.send(Notice::Worktrees(WorktreesNotice::Listed { machine: machine.clone(), result })).await;
+        let list = tokio::select! {
+            biased;
+            _ = self.primary.next() => None,
+            _ = replaced.changed() => None,
+            list = listed.measured.list() => list,
+        };
+        if let Some(list) = list {
+            notify.send(Notice::Worktrees(WorktreesNotice::Measured { machine, list })).await;
+        }
+    }
+}
+
+async fn disconnected(primary: &mut ConnectionTold) {
+    if primary.now() != Connection::Lost {
+        primary.next().await;
+    }
+}
+
+/// Keep the client alive for the daemon's optional second answer.
+async fn read(mut options: Options, remote: Option<MachineId>) -> Result<(Client, ListedWorktrees), Error> {
+    options.start_again = false;
+    let client = match remote {
+        Some(machine) => Client::connect_to_with(options, machine.as_str()).await?,
+        None => Client::connect_with(options).await?,
+    };
+    let listed = client.worktrees().await?;
+    Ok((client, listed))
 }
 
 /// Why a removal didn't happen: the machine's own answer (git's reason,
