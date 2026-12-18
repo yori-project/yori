@@ -40,7 +40,7 @@ impl Carrier {
 
     /// Options for dialing a remote machine from this home (attaching the
     /// in-process daemonless home when running without a local daemon).
-    fn remote_options(&self) -> yori_client::Options {
+    pub(super) fn remote_options(&self) -> yori_client::Options {
         let mut options = match &self.clients.client {
             Some(here) => here.remote_options(self.options.clone()),
             None => self.options.clone(),

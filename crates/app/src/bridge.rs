@@ -32,8 +32,9 @@
 //! the model says to keep ([`Effect::Keep`]), each in a task of its own
 //! that dials it (at most [`DIALING`] at once, again with a growing wait
 //! while it can't be reached, never again once it refuses this home's
-//! key) and then tells its state, its sessions and its pins. Effects that
-//! name a machine go to its client. A state is told only when what the
+//! key) and then tells its state, sessions and pins. Worktree lists use
+//! a separate client so a Git scan cannot delay terminal requests.
+//! A state is told only when what the
 //! sidebar says of it changes ("direct · 18 ms" to "19 ms", never each
 //! keepalive), so a connected machine wakes nothing while idle.
 

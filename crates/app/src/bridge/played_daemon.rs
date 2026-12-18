@@ -109,7 +109,7 @@ async fn serve(socket: UnixListener, connections: Vec<Connection>, hooks: Hooks)
 
 /// Settle `stream` in major 1, welcome it as `connection` says and tell it
 /// the files not read and the forwards held.
-async fn welcomed(
+pub(super) async fn welcomed(
     stream: tokio::net::UnixStream,
     connection: Connection,
 ) -> (proto::Reader<OwnedReadHalf>, proto::Writer<OwnedWriteHalf>) {
