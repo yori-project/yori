@@ -86,10 +86,11 @@ tag again.
 
 Native caches prefer the locked `yori-vt` version and fall back to the
 same platform and architecture. The build checks the library stamp for the
-pinned sources, Zig, target and options before reuse. Cargo caches use
-`Cargo.lock` and `rust-toolchain.toml`. GitHub lets a tag's run restore only caches saved
-on `main` (or by that tag), so a push to `main` that changes either file,
-or the workflows warms those caches. Changes confined to Yori versions
+pinned sources, Zig, target and options before reuse. Cargo prefers a matching lockfile
+and reuses earlier builds only within the same platform, architecture,
+toolchain and Cargo configuration. A tag can restore caches saved on
+`main` or by that tag. Changes to these inputs or the workflows on
+`main` warm those caches. Changes confined to Yori versions
 and checksums among those inputs skip the duplicate main build. Tags
 always build and `workflow_dispatch` does it by hand (`gh workflow run
 release.yml --ref main`). This repository's own crates are kept too: each
