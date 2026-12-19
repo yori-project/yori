@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Assemble Yori.app (bundling yori beside yori-app), sign it, package it
+# Check the staged bundle against the draft, sign it and package it
 # into a drag-to-Applications .dmg, and—when Apple Developer ID credentials
 # are configured—notarize and staple the .dmg for Gatekeeper.
 #
-# Usage: scripts/build-dmg.sh <yori-app> <yori-app-install> <yori> <out.dmg>
+# Usage: scripts/build-dmg.sh <contents> <checked-files> <version> <out.dmg>
 #
 # Signing credentials (all six set -> Developer ID + notarization; all six
 # empty -> ad-hoc signed .dmg with a notice; partial configuration -> error):
@@ -17,21 +17,14 @@
 set -euo pipefail
 
 if [ "$#" -ne 4 ]; then
-  echo "usage: $0 <yori-app> <yori-app-install> <yori> <out.dmg>" >&2
+  echo "usage: $0 <contents> <checked-files> <version> <out.dmg>" >&2
   exit 2
 fi
 
-app_bin="$1"
-installer_bin="$2"
-yori_bin="$3"
+contents="$1"
+checked="$2"
+version="$3"
 out_dmg="$4"
-
-for path in "$app_bin" "$installer_bin" "$yori_bin"; do
-  if [ ! -f "$path" ]; then
-    echo "::error::missing input binary: $path" >&2
-    exit 1
-  fi
-done
 
 work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/yori-dmg.XXXXXX")"
 keychain=""
@@ -106,6 +99,31 @@ setup_keychain() {
   security list-keychains -d user -s "$keychain" "${existing[@]}"
 }
 
+# Artifact transport drops modes. Rebuild only the four expected files
+# in a fresh tree, never executing the installer on the signing runner.
+stage_bundle() {
+  local dest="$1/Contents" file plist
+  if [ ! -d "$contents" ] || [ -n "$(find "$contents" ! -type f ! -type d -print)" ]; then
+    echo "::error::unexpected file type in bundle" >&2
+    exit 1
+  fi
+  (cd "$contents" && find . -type f | LC_ALL=C sort) > "$work/files"
+  printf '%s\n' ./Info.plist ./MacOS/yori ./MacOS/yori-app ./Resources/Yori.icns | diff -u - "$work/files"
+  mkdir -p "$dest/MacOS" "$dest/Resources"
+  for file in Info.plist Resources/Yori.icns MacOS/yori MacOS/yori-app; do
+    cp "$contents/$file" "$dest/$file"
+  done
+  chmod 755 "$dest/MacOS/yori" "$dest/MacOS/yori-app"
+  cmp "$checked/yori-macos-aarch64" "$dest/MacOS/yori"
+  unzip -p "$checked/Yori-macos-aarch64.zip" yori-app | cmp - "$dest/MacOS/yori-app"
+  plist="$dest/Info.plist"
+  plutil -lint "$plist"
+  [[ "$(plutil -extract CFBundleExecutable raw "$plist")" == yori-app ]]
+  [[ "$(plutil -extract CFBundleIdentifier raw "$plist")" == io.github.matthammond96.yori ]]
+  [[ "$(plutil -extract CFBundleVersion raw "$plist")" == "$version" ]]
+  [[ "$(plutil -extract CFBundleShortVersionString raw "$plist")" == "$version" ]]
+}
+
 sign_bundle_developer_id() {
   local bundle="$1"
   local flags=(--force --options runtime --timestamp --keychain "$keychain" --sign "$APPLE_SIGNING_IDENTITY")
@@ -165,8 +183,8 @@ main() {
   stage="$work/stage"
   mkdir -p "$stage"
 
-  "$installer_bin" bundle "$app_bin" "$yori_bin" "$stage"
   bundle="$stage/Yori.app"
+  stage_bundle "$bundle"
   ln -s /Applications "$stage/Applications"
 
   if [ "$mode" = "developer-id" ]; then
@@ -182,6 +200,7 @@ main() {
   if [ "$mode" = "developer-id" ]; then
     notarize_and_staple_dmg "$out_dmg"
   fi
+  hdiutil verify "$out_dmg"
 }
 
 main

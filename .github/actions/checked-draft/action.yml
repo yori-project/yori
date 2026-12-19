@@ -1,0 +1,50 @@
+name: Check draft contents
+description: Match the complete draft to the independent check and the locally built image
+inputs:
+  folder:
+    description: Empty destination for the draft files
+    required: true
+  checked:
+    description: Original nine SHA-256s from the Linux job
+    required: true
+  image:
+    description: Local disk image checksum after notarization
+    required: false
+runs:
+  using: composite
+  steps:
+    - name: fetch the unsigned draft of this daemon commit
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        FOLDER: ${{ inputs.folder }}
+      run: |
+        notes="$(gh release view "$YORI_RELEASE" --json isDraft,body --jq 'select(.isDraft) | .body')"
+        commit="$(grep -Eo '[0-9a-f]{40}' <<< "$notes")"
+        [[ "$commit" == "$DAEMON_COMMIT" ]]
+        gh release download "$YORI_RELEASE" --dir "$FOLDER"
+    - name: compare every name and digest
+      shell: bash
+      env:
+        FOLDER: ${{ inputs.folder }}
+        CHECKED: ${{ inputs.checked }}
+        IMAGE: ${{ inputs.image }}
+      run: |
+        expected="$RUNNER_TEMP/expected"
+        names="$RUNNER_TEMP/assets"
+        printf '%s\n' "$CHECKED" > "$expected"
+        if [ -n "$IMAGE" ]; then
+          printf '%s\n' "$IMAGE" >> "$expected"
+          cp .github/release-assets "$names"
+        else
+          grep -Fvx Yori-macos-aarch64.dmg .github/release-assets > "$names"
+        fi
+        cd "$FOLDER"
+        LC_ALL=C ls -1A > "$RUNNER_TEMP/found"
+        LC_ALL=C sort "$names" | diff -u - "$RUNNER_TEMP/found"
+        xargs shasum -a 256 < "$names" > "$RUNNER_TEMP/actual"
+        LC_ALL=C sort "$expected" > "$RUNNER_TEMP/sorted"
+        LC_ALL=C sort "$RUNNER_TEMP/actual" | diff -u "$RUNNER_TEMP/sorted" -
+        if [ -n "$IMAGE" ]; then
+          cp "$RUNNER_TEMP/actual" SHA256SUMS
+        fi

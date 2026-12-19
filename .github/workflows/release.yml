@@ -1,5 +1,5 @@
 # Desktop packaging and signing. Only version tags can write the draft.
-# The independent check runs outside both release environments. Publication
+# The independent check runs outside the release environment. Publication
 # remains manual after the signed draft is checked (docs/engineering/releases.md).
 name: release
 
@@ -163,24 +163,15 @@ jobs:
       - name: add the Linux packages
         run: gh release upload "$YORI_RELEASE" --clobber out/*.deb out/*.rpm
 
-  # Bundle the daemon without executing it, then sign and notarize the disk image.
-  dmg:
+  # The installer runs without access to either signing identity.
+  bundle:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: add
     runs-on: macos-15
-    timeout-minutes: 30
-    environment: release
+    timeout-minutes: 15
     permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
+      contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: scripts/build-dmg.sh
-          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: macos
@@ -189,30 +180,23 @@ jobs:
         with:
           name: daemon-macos
           path: dist/daemon
-      - name: build and sign the dmg
-        env:
-          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - name: stage the portable bundle
         run: |
-          mkdir -p dist/app out
           ditto -x -k dist/macos/Yori-macos-aarch64.zip dist/app
           chmod +x dist/app/yori-app dist/app/yori-app-install
-          scripts/build-dmg.sh \
-            dist/app/yori-app \
-            dist/app/yori-app-install \
-            dist/daemon/yori-macos-aarch64 \
-            out/Yori-macos-aarch64.dmg
-      - name: add the dmg
-        run: gh release upload "$YORI_RELEASE" --clobber out/Yori-macos-aarch64.dmg
+          dist/app/yori-app-install bundle dist/app/yori-app dist/daemon/yori-macos-aarch64 stage
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle
+          path: stage/Yori.app/Contents/
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
 
   # Only a write token can read the unpublished draft. Never run it here.
   collect:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux-packages, dmg]
+    needs: linux-packages
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -234,11 +218,8 @@ jobs:
           retention-days: 1
           overwrite: true
 
-  # The draft checked, apart from the key: exactly the joint release's
-  # ten files, the Linux x86_64 `yori` run to say this version and the
-  # daemon's commit its notes name. A job with no environment and a token
-  # that only reads, so nothing the draft holds ever runs where the key
-  # is. Its outputs are the list the signing job signs and that commit.
+  # Hash the nine inputs before running the Linux version probe.
+  # Only the protected job can produce the tenth file, the disk image.
   check:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: collect
@@ -247,7 +228,7 @@ jobs:
     permissions:
       contents: read
     outputs:
-      sums: ${{ steps.sums.outputs.sums }}
+      sums: ${{ steps.draft.outputs.sums }}
       commit: ${{ steps.draft.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -261,51 +242,43 @@ jobs:
           path: held
       - name: the draft's files
         id: draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mv held/files dist
+          grep -Fvx Yori-macos-aarch64.dmg .github/release-assets > "$RUNNER_TEMP/assets"
           LC_ALL=C ls -1A dist > "$RUNNER_TEMP/found"
-          LC_ALL=C sort .github/release-assets | diff -u - "$RUNNER_TEMP/found"
-          commits="$(grep -oE '\b[0-9a-f]{40}\b' held/notes.md || true)"
-          if [ "$(echo "$commits" | grep -c .)" != 1 ]; then
-            echo "::error::the draft's notes don't name the one yori-daemon commit its builds are of"
-            exit 1
-          fi
+          LC_ALL=C sort "$RUNNER_TEMP/assets" | diff -u - "$RUNNER_TEMP/found"
+          commit="$(gh api "repos/yori-project/yori-daemon/commits/$YORI_RELEASE" --jq .sha)"
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(grep -Eo '[0-9a-f]{40}' held/notes.md)" == "$commit" ]]
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          sums="$(cd dist && xargs sha256sum < "$RUNNER_TEMP/assets")"
+          { echo "sums<<END_OF_SUMS"; echo "$sums"; echo "END_OF_SUMS"; } >> "$GITHUB_OUTPUT"
+      - name: probe the Linux daemon without a draft token
+        env:
+          COMMIT: ${{ steps.draft.outputs.commit }}
+        run: |
           chmod +x dist/yori-linux-x86_64
           said="$(YORI_HOME="$RUNNER_TEMP/home" dist/yori-linux-x86_64 --version)"
-          # The version is its first line; the binary's build id follows.
-          said="${said%%$'\n'*}"
-          if [ "$said" != "yori ${YORI_RELEASE#v} (${commits:0:7})" ]; then
-            echo "::error::the draft's yori says \"$said\", not release ${YORI_RELEASE#v} of commit ${commits:0:7}"
-            exit 1
-          fi
-          echo "commit=$commits" >> "$GITHUB_OUTPUT"
-      - name: their SHA-256s
-        id: sums
-        run: |
-          cd dist
-          sums="$(xargs sha256sum < ../.github/release-assets)"
-          echo "$sums"
-          { echo "sums<<END_OF_SUMS"; echo "$sums"; echo "END_OF_SUMS"; } >> "$GITHUB_OUTPUT"
+          [[ "${said%%$'\n'*}" == "yori ${YORI_RELEASE#v} (${COMMIT:0:7})" ]]
 
-  # The owner's approval, then the signature: of the list the check made,
-  # once the draft's files are still exactly those it checked, as the
-  # daemon's commit, checked with the key the yori-release this repository
-  # locks carries. It runs nothing the draft holds, uploads the list and
-  # its signature, and publishes nothing.
+  # One environment approval covers both signatures. No artifact is run here.
   sign:
     outputs:
       manifest: ${{ steps.confirm.outputs.manifest }}
       signature: ${{ steps.confirm.outputs.signature }}
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: check
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    needs: [check, bundle]
+    runs-on: macos-15
+    timeout-minutes: 40
     environment: release
     permissions:
       contents: write
     env:
-      GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      DAEMON_COMMIT: ${{ needs.check.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -314,35 +287,60 @@ jobs:
             Cargo.lock
             .github/release-assets
             .github/actions/release-key/
+            .github/actions/checked-draft/
+            scripts/build-dmg.sh
           sparse-checkout-cone-mode: false
-      - name: the files checked
-        env:
-          CHECKED: ${{ needs.check.outputs.sums }}
-        run: |
-          gh release download "$YORI_RELEASE" --dir dist
-          LC_ALL=C ls -1A dist > "$RUNNER_TEMP/found"
-          LC_ALL=C sort .github/release-assets | diff -u - "$RUNNER_TEMP/found"
-          cd dist
-          printf '%s\n' "$CHECKED" > SHA256SUMS
-          xargs sha256sum < ../.github/release-assets > "$RUNNER_TEMP/now"
-          if ! cmp -s SHA256SUMS "$RUNNER_TEMP/now"; then
-            echo "::error::the draft's files changed since they were checked"
-            exit 1
-          fi
-          cat SHA256SUMS
-      # The key every `yori` checks releases with: the release.pub packaged
-      # in the yori-release this repository locks, its .crate checked
-      # against the lock's checksum.
       - uses: ./.github/actions/release-key
+      - name: prepare minisign
+        run: command -v minisign >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install minisign
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundle
+          path: contents
+      - uses: ./.github/actions/checked-draft
+        with:
+          folder: inputs
+          checked: ${{ needs.check.outputs.sums }}
+      - name: sign and notarize the disk image
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: scripts/build-dmg.sh contents inputs "${YORI_RELEASE#v}" out/Yori-macos-aarch64.dmg
+      - name: record and upload the disk image
+        id: image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          digest="$(shasum -a 256 Yori-macos-aarch64.dmg)"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          gh release upload "$YORI_RELEASE" Yori-macos-aarch64.dmg
+      - uses: ./.github/actions/checked-draft
+        with:
+          folder: dist
+          checked: ${{ needs.check.outputs.sums }}
+          image: ${{ steps.image.outputs.digest }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: disk-image
+          path: out/Yori-macos-aarch64.dmg
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
       - name: sign
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-          DAEMON_COMMIT: ${{ needs.check.outputs.commit }}
+        shell: bash
         run: |
-          sudo apt-get install -y --no-install-recommends minisign
           cd dist
           key="$RUNNER_TEMP/release.key"
+          trap 'rm -f "$key"' EXIT
           umask 077
           printf '%s\n' "$SIGNING_KEY" > "$key"
           printf '%s\n' "$SIGNING_PASSWORD" | minisign -S -s "$key" -m SHA256SUMS -x SHA256SUMS.minisig \
@@ -351,9 +349,14 @@ jobs:
           # The key built into yori must check it, or no machine could.
           minisign -V -p "$RUNNER_TEMP/release.pub" -m SHA256SUMS -x SHA256SUMS.minisig
       - name: upload the signed list
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: gh release upload "$YORI_RELEASE" dist/SHA256SUMS dist/SHA256SUMS.minisig
       - name: compare every uploaded asset with the checked bytes
         id: confirm
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           cd dist
           shasum -a 256 -- * | LC_ALL=C sort > "$RUNNER_TEMP/local"

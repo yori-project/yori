@@ -25,6 +25,7 @@ jobs:
             Cargo.lock
             .github/release-assets
             .github/actions/release-key/
+            scripts/build-dmg.sh
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/release-key
       - name: resolve both tagged commits
@@ -45,6 +46,11 @@ jobs:
         with:
           name: draft
           path: held
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: github.ref_type == 'tag'
+        with:
+          name: disk-image
+          path: held/files
       - name: restore the signed list
         if: github.ref_type == 'tag'
         env:
@@ -81,3 +87,10 @@ jobs:
           [[ "${said%%$'\n'*}" == "yori $VERSION (${DAEMON:0:7})" ]]
           said="$("$RUNNER_TEMP/mac/yori-app" --version)"
           [[ "$said" == "yori-app $VERSION (${APP:0:7})" ]]
+      - name: rehearse staging and ad-hoc signing with the verified release
+        if: github.ref_type == 'branch'
+        run: |
+          export YORI_HOME="$RUNNER_TEMP/home" YORI_CONFIG_HOME="$RUNNER_TEMP/config" YORI_APP_HOME="$RUNNER_TEMP/app"
+          "$RUNNER_TEMP/mac/yori-app-install" bundle "$RUNNER_TEMP/mac/yori-app" held/files/yori-macos-aarch64 stage
+          chmod 644 stage/Yori.app/Contents/MacOS/*
+          scripts/build-dmg.sh stage/Yori.app/Contents held/files "$VERSION" out/rehearsal.dmg
