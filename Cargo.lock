@@ -5310,9 +5310,9 @@ dependencies = [
 
 [[package]]
 name = "yori-chat"
-version = "0.1.22"
+version = "0.1.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c31121e7a836007f32f6b2699dd2ee7fc816db657bea2ec67da7807860f5da65"
+checksum = "51e797bc21489a3866d2f0f2d6aeabd8c1daa07b57c7f9df785c8033d39161f3"
 dependencies = [
  "ed25519-dalek",
  "getrandom 0.4.3",
@@ -5326,9 +5326,9 @@ dependencies = [
 
 [[package]]
 name = "yori-client"
-version = "0.1.22"
+version = "0.1.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bdfb557e0c46742cf038b9e676f8d85df0d5d9f3b49d96bce0e08896d5c16d7d"
+checksum = "5644f0ac967f97286e32fbe9ab721164444ce66935cdbad4ab654b10cbcfc1c0"
 dependencies = [
  "bytes",
  "getrandom 0.4.3",
@@ -5348,18 +5348,18 @@ dependencies = [
 
 [[package]]
 name = "yori-install-folders"
-version = "0.1.22"
+version = "0.1.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9e1830f6b83d5c8d2a697d19b30b9a51e7de54727197f3a2ee2421cf17763530"
+checksum = "20831ca2ee6c87f9609ea0aa1840d2a7d58598d843691fb77b817940fc56b66b"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "yori-net"
-version = "0.1.22"
+version = "0.1.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d6b7c26e36ef0cc307507a9ca81a46c48f4d243aff1571f29a189a0886b64d2e"
+checksum = "acdaf6e571e3e8f0b88ddaea371952cf1f2dcf7a188132a913944fb1bbd6e0d8"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5390,9 +5390,9 @@ dependencies = [
 
 [[package]]
 name = "yori-proto"
-version = "0.1.22"
+version = "0.1.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2422ec21c0dea6fad9c2e214c8e72b4aeb4746397e3e73207fe70b02689ff3c5"
+checksum = "4d72169f8581b35d286fbb20f290476e6798982a00134e65b240d2d306c1e171"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5411,9 +5411,9 @@ dependencies = [
 
 [[package]]
 name = "yori-relay-client"
-version = "0.1.22"
+version = "0.1.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a1766c66e0c2877f9b4315b55b31203cf703ac65880b83da5e1303f55efd2831"
+checksum = "713da9f6f433d919c217617b0ec61ee3f550f5a4db6126cdc31b6d77fcb20879"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5459,9 +5459,9 @@ dependencies = [
 
 [[package]]
 name = "yori-release"
-version = "0.1.22"
+version = "0.1.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e2205551475d69e5ff7f02062b8e5d196827350c22db27852478419751f24c0a"
+checksum = "467e75aa36e902f6b2da8551124c02b9dde957d5781fa441069d677a0a6a043b"
 dependencies = [
  "anyhow",
  "minisign-verify",
@@ -5472,9 +5472,9 @@ dependencies = [
 
 [[package]]
 name = "yori-scenario"
-version = "0.1.22"
+version = "0.1.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2456f5f0dc3e19ed3b7911aa010295c8306abd8191ca3cf90da3fff8c6be2f0e"
+checksum = "6fd8d680cccfa0e8cc69d465d3450ccfa27483e1def5dab73a2cff7d0ad58825"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5499,9 +5499,9 @@ dependencies = [
 
 [[package]]
 name = "yori-scenario-macros"
-version = "0.1.22"
+version = "0.1.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b92913408c6ab98ccc5aaf8904224e7a99bae905fb8b61f9707245f01aa92b4a"
+checksum = "6a1268c1543a92c18a79287ccd19c1b653841daea8e59899faba60b3c9f23b21"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -5510,15 +5510,15 @@ dependencies = [
 
 [[package]]
 name = "yori-version"
-version = "0.1.22"
+version = "0.1.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8e787151dd4cef333e16b4d5a35e528de641e008faf1d680c79967d7b06a4d25"
+checksum = "8619024c79d4de46d0ba45e0e447ecdb1950ead7db56e8082dc6f1c40c569be7"
 
 [[package]]
 name = "yori-vt"
-version = "0.1.22"
+version = "0.1.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8b9c9788dd673d6d8e92c4cdcbd9cf95633392daf5337fd72b6dbd328fbf6c0c"
+checksum = "adb3862ea120143a9ccaa120303128f2cbf20225d8d7f43d1bcf3a9f1b62f401"
 dependencies = [
  "anyhow",
  "flate2",
