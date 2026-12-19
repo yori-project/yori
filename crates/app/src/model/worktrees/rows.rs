@@ -20,13 +20,13 @@ const SHORT_ID: usize = 7;
 
 /// Above the list's rows: the tab's title and its line of words, with
 /// the pane's padding above them and under the rows.
-pub const LIST_HEAD: f32 = 92.0;
+pub const LIST_HEAD: f32 = 132.0;
 /// A repository's heading in the list: how tall it is.
 pub const REPOSITORY: f32 = 30.0;
-/// A worktree's card: three lines of words, Clean up on the last.
-pub const CARD: f32 = 108.0;
+/// A worktree's card: two lines with a checkbox and Clean up.
+pub const CARD: f32 = 68.0;
 /// Between a card and what follows it.
-pub const CARD_GAP: f32 = 8.0;
+pub const CARD_GAP: f32 = 4.0;
 
 /// A size on disk in words: "104 MB", "19.2 GB"; "measuring…" while its
 /// daemon measures it; "size unknown" once the daemon has said it
@@ -189,36 +189,41 @@ impl Row {
 /// measured last, and what ties as the daemon listed it): built once
 /// when it comes, not each time it is drawn.
 pub fn rows(list: &Worktrees) -> Vec<Row> {
-    let mut repositories: Vec<&Repository> = list.repositories.iter().collect();
-    repositories.sort_by_key(|repository| std::cmp::Reverse(measured(repository)));
+    matching_rows(list, |_, _| true)
+}
+
+/// Group and total only the worktrees that pass the current filter.
+pub(super) fn matching_rows(list: &Worktrees, mut include: impl FnMut(&Repository, &Worktree) -> bool) -> Vec<Row> {
+    let mut groups = Vec::new();
+    for repo in &list.repositories {
+        let worktrees: Vec<_> = repo.worktrees.iter().filter(|tree| include(repo, tree)).collect();
+        if !worktrees.is_empty() {
+            let measured = worktrees.iter().filter_map(|tree| tree.size.bytes()).fold(0, u64::saturating_add);
+            groups.push((measured, repo, worktrees));
+        }
+    }
+    groups.sort_by_key(|(bytes, _, _)| std::cmp::Reverse(*bytes));
     let mut out = Vec::new();
-    for repository in repositories {
-        out.push(heading(repository));
-        let mut worktrees: Vec<&Worktree> = repository.worktrees.iter().collect();
-        // No bytes sort before any, so reversed they come last.
+    for (bytes, repo, mut worktrees) in groups {
+        out.push(heading(repo, &worktrees, bytes));
         worktrees.sort_by_key(|w| std::cmp::Reverse(w.size.bytes()));
         out.extend(worktrees.into_iter().map(|w| Row::Worktree(Box::new(line(w)))));
     }
     out
 }
 
-/// The disk the measured worktrees of `repository` use together.
-fn measured(repository: &Repository) -> u64 {
-    repository.worktrees.iter().filter_map(|w| w.size.bytes()).fold(0, u64::saturating_add)
-}
-
-fn heading(repository: &Repository) -> Row {
-    let any = |size: DiskSize| repository.worktrees.iter().any(|w| w.size == size);
+fn heading(repository: &Repository, worktrees: &[&Worktree], bytes: u64) -> Row {
+    let any = |size: DiskSize| worktrees.iter().any(|w| w.size == size);
     let size = match (any(DiskSize::Measuring), any(DiskSize::Unknown)) {
         (true, _) => DiskSize::Measuring,
         (false, true) => DiskSize::Unknown,
-        (false, false) => DiskSize::Known(measured(repository)),
+        (false, false) => DiskSize::Known(bytes),
     };
     Row::Repository {
         path: repository.path.clone(),
         name: folder_name(&repository.path),
         bare: repository.bare,
-        worktrees: repository.worktrees.len(),
+        worktrees: worktrees.len(),
         size,
     }
 }

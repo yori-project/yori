@@ -43,9 +43,9 @@ without waiting for a new inventory before and after every removal.
 
 ## Acceptance
 
-- [ ] Independent design review before implementation
-- [ ] S-115, S-116, S-117, S-118 and S-121 pass with JSON report
-- [ ] Worktree docs updated
+- [x] Independent design review before implementation
+- [x] S-115, S-116, S-117, S-118 and S-121 pass with JSON report
+- [x] Worktree docs updated
 - [ ] Owner demo of selecting, reviewing and removing several finished worktrees
 
 ## Open during build

@@ -1,0 +1,170 @@
+use super::*;
+use crate::model::worktrees::batch::{Action, Phase, Review};
+
+fn click(w: &mut T, pane: PaneId, action: Action) {
+    w.worktrees_click(pane, Hit::Batch(action));
+}
+
+fn review(w: &T, pane: PaneId) -> &Review {
+    w.worktrees.views[&pane].batch.review.as_ref().unwrap()
+}
+
+fn many(n: usize) -> Worktrees {
+    let trees = (0..n).map(|i| worktree(&format!("/h/{i}"), &format!("task-{i}"))).collect();
+    listed(vec![repository("/h/api", trees)])
+}
+
+fn removed(generation: u64) -> Result<Removed, NotRemoved> {
+    Ok(Removed { generation: Generation::new(generation), branch: BranchOutcome::NotAsked })
+}
+
+fn answer(w: &mut T, result: Result<Removed, NotRemoved>) -> Removal {
+    let pending = asks(&w.take_effects());
+    let [WorktreesEffect::Remove { machine, pane, path, removal }] = &pending[..] else { panic!("{pending:?}") };
+    w.on_worktrees(WorktreesNotice::Removed { machine: machine.clone(), pane: *pane, path: path.clone(), result });
+    *removal
+}
+
+fn checking(n: usize) -> (T, MachineId, PaneId) {
+    let (mut w, machine, pane) = opened();
+    w.ask_worktrees(&machine).unwrap();
+    listed_again(&mut w, &machine, many(n));
+    w.take_effects();
+    click(&mut w, pane, Action::SelectReady);
+    click(&mut w, pane, Action::Review);
+    assert_eq!(asks(&w.take_effects()), [WorktreesEffect::List { machine: machine.clone() }]);
+    (w, machine, pane)
+}
+
+#[test]
+fn ten_removals_share_a_review_and_a_verification() {
+    let (mut w, m, p) = checking(10);
+    click(&mut w, p, Action::Confirm);
+    assert!(asks(&w.take_effects()).is_empty());
+    listed_again(&mut w, &m, many(10));
+    w.worktrees_key(Some("enter"));
+    click(&mut w, p, Action::Review);
+    assert!(asks(&w.take_effects()).is_empty());
+    click(&mut w, p, Action::Confirm);
+    click(&mut w, p, Action::Confirm);
+    for generation in 2..12 {
+        assert_eq!(answer(&mut w, removed(generation)), Removal { force: false, delete_branch: false });
+    }
+    assert_eq!(asks(&w.take_effects()), [WorktreesEffect::List { machine: m.clone() }]);
+    assert_eq!(review(&w, p).removed(), 0);
+    let mut end = many(0);
+    end.generation = Generation::new(12);
+    listed_again(&mut w, &m, end);
+    assert_eq!(review(&w, p).removed(), 10);
+    assert_eq!(review(&w, p).phase, Phase::Done);
+    assert!(asks(&w.take_effects()).is_empty());
+}
+
+#[test]
+fn changed_or_busy_items_are_skipped_and_refusals_never_force() {
+    let (mut w, m, p) = checking(7);
+    let mut now = many(7);
+    let trees = &mut now.repositories[0].worktrees;
+    trees[0].locked = true;
+    trees[1].gone = true;
+    trees[2].terminals.push(TerminalId::new("api"));
+    trees[3].head = yori_client::worktrees::Head::Branch("different".into());
+    trees[4].state = State::Unreadable { reason: "no access".into() };
+    listed_again(&mut w, &m, now);
+    assert_eq!(review(&w, p).pending(), 2);
+    click(&mut w, p, Action::Branches);
+    click(&mut w, p, Action::Confirm);
+    assert_eq!(answer(&mut w, Err(NotRemoved::Refused("busy".into()))), Removal { force: false, delete_branch: true });
+    assert!(!answer(&mut w, removed(3)).force);
+    let mut end = many(0);
+    end.generation = Generation::new(4);
+    listed_again(&mut w, &m, end);
+    assert_eq!(review(&w, p).removed(), 1);
+}
+
+#[test]
+fn disconnect_stops_the_queue_and_an_old_list_cannot_verify_success() {
+    let (mut w, m, p) = checking(3);
+    listed_again(&mut w, &m, many(3));
+    click(&mut w, p, Action::Confirm);
+    answer(&mut w, removed(3));
+    answer(&mut w, Err(NotRemoved::Unanswered("lost".into())));
+    assert_eq!(asks(&w.take_effects()), [WorktreesEffect::List { machine: m.clone() }]);
+    listed_again(&mut w, &m, many(0));
+    assert_eq!(review(&w, p).phase, Phase::Done);
+    assert_eq!(review(&w, p).removed(), 0);
+}
+
+#[test]
+fn failed_review_and_cancel_cannot_send_removals() {
+    let (mut w, m, p) = checking(2);
+    w.on_worktrees(WorktreesNotice::Listed { machine: m.clone(), result: Err("offline".into()) });
+    click(&mut w, p, Action::Confirm);
+    assert_eq!(review(&w, p).phase, Phase::Done);
+    assert!(review(&w, p).items.iter().all(|item| item.status().contains("offline")));
+    click(&mut w, p, Action::Close);
+    assert!(asks(&w.take_effects()).is_empty());
+    click(&mut w, p, Action::SelectReady);
+    click(&mut w, p, Action::Review);
+    w.worktrees_key(Some("escape"));
+    listed_again(&mut w, &m, many(2));
+    click(&mut w, p, Action::Confirm);
+    assert_eq!(asks(&w.take_effects()), [WorktreesEffect::List { machine: m }]);
+    assert!(w.worktrees.views[&p].batch.review.is_none());
+}
+
+#[test]
+fn measurements_update_the_selection_and_preserve_paths_and_filter() {
+    let (mut w, m, p) = opened();
+    click(&mut w, p, Action::Ready);
+    assert_eq!(w.worktrees_rows(p).len(), 2);
+    w.worktrees_key(Some("down"));
+    w.worktrees_key(Some("space"));
+    let selected = |w: &T| w.worktrees.views[&p].batch.total();
+    assert!(selected(&w).contains("unknown"));
+    let mut measured = api();
+    measured.repositories[0].worktrees[0].size = DiskSize::Known(12_000_000);
+    measured.repositories[0].worktrees[1].size = DiskSize::Known(16_000_000);
+    w.on_worktrees(WorktreesNotice::Measured { machine: m, list: measured });
+    assert_eq!(selected(&w), "12 MB");
+    click(&mut w, p, Action::All);
+    assert_eq!(w.worktrees_rows(p)[1].line().unwrap().name, "draft");
+    assert!(w.worktrees.views[&p].batch.checked.contains_key(Path::new("/h/fix")));
+    assert!(asks(&w.take_effects()).is_empty());
+}
+
+#[test]
+fn an_in_flight_read_cannot_approve_and_active_work_is_skipped_mid_batch() {
+    let (mut w, m, p) = opened();
+    w.ask_worktrees(&m).unwrap();
+    listed_again(&mut w, &m, many(2));
+    w.ask_worktrees(&m).unwrap();
+    click(&mut w, p, Action::SelectReady);
+    click(&mut w, p, Action::Review);
+    listed_again(&mut w, &m, many(2));
+    assert!(matches!(review(&w, p).phase, Phase::Checking(_)));
+    w.take_effects();
+    listed_again(&mut w, &m, many(2));
+    click(&mut w, p, Action::Confirm);
+    let mut measured = many(2);
+    measured.repositories[0].worktrees[1].terminals.push(TerminalId::new("new"));
+    w.on_worktrees(WorktreesNotice::Measured { machine: m.clone(), list: measured });
+    answer(&mut w, removed(2));
+    assert_eq!(asks(&w.take_effects()), [WorktreesEffect::List { machine: m.clone() }]);
+    let mut incomplete = many(0);
+    incomplete.generation = Generation::new(3);
+    incomplete.cut = true;
+    listed_again(&mut w, &m, incomplete);
+    assert_eq!(review(&w, p).removed(), 0);
+    assert!(review(&w, p).items[1].status().contains("Skipped"));
+}
+
+#[test]
+fn closing_the_tab_drops_unsent_removals() {
+    let (mut w, m, p) = checking(3);
+    listed_again(&mut w, &m, many(3));
+    click(&mut w, p, Action::Confirm);
+    w.close_pane(p).unwrap();
+    answer(&mut w, removed(2));
+    assert_eq!(asks(&w.take_effects()), [WorktreesEffect::List { machine: m }]);
+}

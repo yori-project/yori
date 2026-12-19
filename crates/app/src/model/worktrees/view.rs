@@ -3,6 +3,7 @@
 //! removal did. What it lists is its machine's [`super::listing::Listing`],
 //! which the icon on its sidebar row reads too.
 
+use super::batch::Batch;
 use super::clean_up::{CleanUp, Stage};
 use super::detail::Detail;
 use super::listing::Listing;
@@ -28,6 +29,8 @@ pub struct View {
     pub detail: Option<Detail>,
     /// How far the list is scrolled, in rows.
     pub scroll: usize,
+    /// Selection and review are private to this tab.
+    pub(crate) batch: Batch,
     /// Clean up's dialog, while open.
     pub clean_up: Option<CleanUp>,
     /// What the last removal did, said once a list showed it gone.
@@ -50,6 +53,7 @@ impl View {
             selected: None,
             detail: None,
             scroll: 0,
+            batch: Batch::default(),
             clean_up: None,
             said: None,
             text_reading: None,
@@ -60,6 +64,11 @@ impl View {
     /// Its tab's title: "studio · worktrees".
     pub fn title(&self) -> String {
         format!("{} · worktrees", self.machine_name)
+    }
+
+    /// The same rows drive drawing, navigation and automation.
+    pub(crate) fn rows<'a>(&self, listing: &'a Listing) -> &'a [Row] {
+        if self.batch.ready_only { listing.ready_rows() } else { listing.rows() }
     }
 
     /// Move the selection by `step` rows of `rows` (its worktrees only),
@@ -86,6 +95,7 @@ impl View {
     /// what would go gets on once the list is one asked for since; and a
     /// removal waiting on such a list is said, or not.
     pub fn on_listed(&mut self, listing: &Listing, now: Instant) {
+        self.refresh_batch(listing);
         self.settle_dialog(listing, now);
         if listing.problem.is_some() {
             return;
@@ -99,6 +109,20 @@ impl View {
         }
         if self.clean_up.as_ref().is_some_and(|d| !d.is_removing() && !listed(&d.lose.path)) {
             self.clean_up = None;
+        }
+    }
+
+    /// Keep checks attached to the same worktrees even when sizes reorder the list.
+    pub(crate) fn refresh_batch(&mut self, listing: &Listing) {
+        self.batch.refresh(listing);
+        self.scroll = self.scroll.min(self.rows(listing).len().saturating_sub(1));
+        if self.batch.ready_only {
+            if self.selected.as_ref().is_some_and(|path| !listing.ready.contains_key(path)) {
+                self.selected = None;
+            }
+            if self.detail.as_ref().is_some_and(|d| !listing.ready.contains_key(d.path())) {
+                self.detail = None;
+            }
         }
     }
 

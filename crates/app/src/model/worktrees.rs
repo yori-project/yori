@@ -12,6 +12,7 @@
 //! of a machine at a time and never on a timer, and what came back comes in as
 //! a [`WorktreesNotice`].
 
+pub mod batch;
 pub mod clean_up;
 pub mod detail;
 pub mod listing;
@@ -105,6 +106,8 @@ pub enum WorktreesNotice {
 /// Something in a worktrees tab that can be clicked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Hit {
+    /// Multiple worktree selection and cleanup.
+    Batch(batch::Action),
     /// The list itself (scrolls; focuses the tab).
     List,
     /// A worktree's card: selects it and shows its files.

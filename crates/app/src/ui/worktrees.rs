@@ -4,12 +4,14 @@
 //! shown, its file tree and the selected file beside it on soft cards; and
 //! Clean up's dialog over them. Only what is in view is drawn.
 
+mod batch;
 mod card;
 mod dialog;
 mod files;
 mod input;
 mod list;
 mod sidebar;
+mod toolbar;
 
 pub(super) use sidebar::icon as sidebar_icon;
 
@@ -93,6 +95,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, place:
     tab.pane_card(place.rect, place.focused);
     let inner = Rect::new(place.rect.x + PAD, place.rect.y, (place.rect.w - 2.0 * PAD).max(0.0), place.rect.h);
     list::heading(&mut tab, w, view, inner);
+    toolbar::draw(&mut tab, w, view, inner);
     let body = Rect::new(inner.x, inner.y + LIST_HEAD - LIST_FOOT, inner.w, (inner.h - LIST_HEAD).max(0.0));
     let (list, beside) = columns(body, GAP, view.detail.is_some());
     tab.c.s.hit_area(list, Target::Worktrees(place.pane, Hit::List), "");
@@ -105,6 +108,8 @@ pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, place:
     }
     if let Some(clean_up) = &view.clean_up {
         dialog::draw(&mut tab, clean_up, place.rect);
+    } else if let Some(review) = &view.batch.review {
+        batch::draw(&mut tab, review, place.rect, &view.machine_name);
     }
 }
 

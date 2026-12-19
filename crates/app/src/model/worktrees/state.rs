@@ -2,6 +2,7 @@
 //! "Automation surface"): what the tab shows, as JSON, for tests and agents to
 //! read instead of pixels.
 
+use super::batch::{Phase, Review};
 use super::clean_up::CleanUp;
 use super::detail::Detail;
 use super::rows::{Age, Line, Row, heading_words, size_words};
@@ -36,6 +37,8 @@ pub fn worktrees_json(w: &Workspace) -> Value {
             Row::Worktree(line) => {
                 let mut row = line_json(w, view, line);
                 row["selected"] = json!(view.selected.as_deref() == Some(line.path.as_path()));
+                row["ready"] = json!(listing.is_some_and(|l| l.ready.contains_key(&line.path)));
+                row["checked"] = json!(view.batch.checked.contains_key(&line.path));
                 row["shown"] = json!(shown == Some(line.path.as_path()));
                 row
             }
@@ -60,8 +63,31 @@ pub fn worktrees_json(w: &Workspace) -> Value {
         "selected": view.selected.as_ref().map(|p| p.display().to_string()),
         "rows": rows,
         "detail": view.detail.as_ref().map(|d| detail_json(w, d)),
+        "ready_only": view.batch.ready_only,
+        "checked":view.batch.checked.len(),
+        "batch":view.batch.review.as_ref().map(batch_json),
         "dialog": view.clean_up.as_ref().map(dialog_json),
     })
+}
+
+fn batch_json(review: &Review) -> Value {
+    let phase = match review.phase {
+        Phase::Checking(_) => "checking",
+        Phase::Review => "review",
+        Phase::Removing(_) => "removing",
+        Phase::Verifying(_) => "verifying",
+        Phase::Done => "done",
+    };
+    let items: Vec<_> = review
+        .items
+        .iter()
+        .map(|item| {
+            json!({
+                "path":item.path.display().to_string(),"head":item.head(),"status":item.status(),
+            })
+        })
+        .collect();
+    json!({"phase":phase,"items":items,"removed":review.removed(),"delete_branches":review.delete_branches})
 }
 
 fn age(age: Option<Age>) -> Value {

@@ -5,7 +5,7 @@ use super::super::App;
 use super::super::input::KeyPress;
 use super::super::scene::Target;
 use crate::model::commands::Command;
-use crate::model::worktrees::Hit;
+use crate::model::worktrees::{Hit, batch::Action};
 use yori_vt::KeyAction;
 
 impl App {
@@ -46,9 +46,10 @@ impl App {
     pub(in super::super) fn scrolled_worktrees_at(&mut self, at: (f32, f32), rows: isize) -> bool {
         let under = self.ui().scene.hits.iter().rev().filter(|h| h.rect.contains(at.0, at.1));
         let over = under.into_iter().find_map(|h| match &h.target {
-            Target::Worktrees(pane, over @ (Hit::List | Hit::Tree | Hit::Text | Hit::Diff(_))) => {
-                Some(Some((*pane, over.clone())))
-            }
+            Target::Worktrees(
+                pane,
+                over @ (Hit::Batch(Action::Scroll) | Hit::List | Hit::Tree | Hit::Text | Hit::Diff(_)),
+            ) => Some(Some((*pane, over.clone()))),
             Target::Worktrees(_, Hit::Cancel | Hit::Dialog) => Some(None),
             _ => None,
         });

@@ -7,6 +7,7 @@ use super::super::{Effect, Workspace};
 use crate::model::history::capitalised;
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
+use crate::model::worktrees::batch::Action;
 use crate::model::worktrees::clean_up::{Button, CleanUp, WouldLose};
 use crate::model::worktrees::rows::{LIST_HEAD, Row};
 use crate::model::worktrees::{Hit, NotRemoved, Tabs, WorktreesEffect, WorktreesNotice};
@@ -43,8 +44,8 @@ impl Workspace {
 
     /// The rows of tab `pane`'s list, as built when its list last came.
     pub fn worktrees_rows(&self, pane: PaneId) -> &[Row] {
-        let machine = self.worktrees.views.get(&pane).map(|v| &v.machine);
-        machine.and_then(|m| self.worktrees.listings.get(m)).map_or(&[], |l| l.rows())
+        let Some(view) = self.worktrees.views.get(&pane) else { return &[] };
+        self.worktrees.listings.get(&view.machine).map_or(&[], |l| view.rows(l))
     }
 
     // ---- Clean up ----
@@ -71,6 +72,9 @@ impl Workspace {
     pub(super) fn open_clean_up(&mut self, pane: PaneId, path: &Path) -> Result<(), String> {
         let view = self.worktrees.views.get(&pane).ok_or("that worktrees tab has closed")?;
         let machine = view.machine.clone();
+        if view.batch.review.is_some() {
+            return Err("Finish reviewing the selected worktrees first".into());
+        }
         if let Some(removing) = view.clean_up.as_ref().filter(|d| d.is_removing()) {
             return Err(format!("{} is still being removed: wait for it", removing.lose.name));
         }
@@ -120,6 +124,9 @@ impl Workspace {
             WorktreesNotice::Measured { machine, list } => {
                 if let Some(listing) = self.worktrees.listings.get_mut(&machine) {
                     listing.on_measured(list, Instant::now());
+                    for view in self.worktrees.views.values_mut().filter(|v| v.machine == machine) {
+                        view.refresh_batch(listing);
+                    }
                 }
             }
             WorktreesNotice::Removed { machine, pane, path, result } => {
@@ -167,6 +174,12 @@ impl Workspace {
         path: &Path,
         result: Result<Removed, NotRemoved>,
     ) {
+        if self.is_batch_answer(machine, pane, path) {
+            if let Some(review) = self.worktrees.views.get_mut(&pane).and_then(|v| v.batch.review.as_mut()) {
+                review.answer(result);
+            }
+            return self.next_removal(pane);
+        }
         let answered = !matches!(result, Err(NotRemoved::Unanswered(_)));
         let fresh_from = self.worktrees.listings.get(machine).map_or(1, |l| l.fresh_from());
         let dialog = self.worktrees.views.get_mut(&pane).and_then(|v| v.clean_up.as_mut());
@@ -193,6 +206,8 @@ impl Workspace {
     pub fn worktrees_click(&mut self, pane: PaneId, hit: Hit) {
         self.focus(pane);
         let result = match hit {
+            Hit::Batch(action) => self.batch_click(pane, action),
+            _ if self.reviewing(pane) => return,
             Hit::Row(path) => self.show_worktree(pane, &path),
             Hit::CleanUp(path) => self.open_clean_up(pane, &path),
             within => {
@@ -219,7 +234,7 @@ impl Workspace {
             Hit::Cancel => self.cancel_clean_up(pane),
             Hit::DeleteBranch => self.toggle_delete_branch(pane),
             Hit::Diff(hit) => self.worktree_diff_click(pane, hit),
-            Hit::Row(_) | Hit::CleanUp(_) | Hit::List | Hit::Tree | Hit::Text | Hit::Dialog => {}
+            Hit::Batch(_) | Hit::Row(_) | Hit::CleanUp(_) | Hit::List | Hit::Tree | Hit::Text | Hit::Dialog => {}
         }
     }
 
@@ -238,12 +253,17 @@ impl Workspace {
             return false;
         };
         let Some(key) = key else { return true };
+        if self.reviewing(pane) {
+            self.batch_key(pane, key);
+            return true;
+        }
         if self.worktrees.views.get(&pane).is_some_and(|v| v.clean_up.is_some()) {
             self.clean_up_key(pane, key);
             return true;
         }
         let selected = self.worktrees.views.get(&pane).and_then(|v| v.selected.clone());
         let result = match (key, selected) {
+            ("space", Some(path)) => self.batch_click(pane, Action::Toggle(path)),
             ("enter", Some(path)) => self.show_worktree(pane, &path),
             // The Mac's delete key is Backspace.
             ("delete" | "backspace", Some(path)) => self.open_clean_up(pane, &path),
@@ -287,7 +307,7 @@ impl Workspace {
         let room = pane_height.map_or(0.0, |height| (height - LIST_HEAD).max(0.0));
         let Tabs { listings, views, .. } = &mut self.worktrees;
         if let Some(view) = views.get_mut(&pane) {
-            view.step(listings.get(&view.machine).map_or(&[], |l| l.rows()), step, room);
+            view.step(listings.get(&view.machine).map_or(&[], |l| view.rows(l)), step, room);
         }
         Ok(())
     }
@@ -295,6 +315,15 @@ impl Workspace {
     /// Scroll what `over` names in tab `pane` (its list, its tree, its
     /// diff, or a file's text) by `rows`. Whether it moved.
     pub fn scroll_worktrees(&mut self, pane: PaneId, rows: isize, over: Hit) -> bool {
+        if self.reviewing(pane) {
+            let height = self.pane_rects().iter().find(|(shown, _)| *shown == pane).map_or(0.0, |(_, rect)| rect.h);
+            return self
+                .worktrees
+                .views
+                .get_mut(&pane)
+                .and_then(|v| v.batch.review.as_mut())
+                .is_some_and(|review| review.scroll_by(rows, height));
+        }
         if matches!(over, Hit::Diff(_)) {
             return self.scroll_worktree_diff(pane, rows);
         }

@@ -10,6 +10,7 @@
 //! decides who lists and removes worktrees (D3, D27), and says so.
 
 mod acting;
+mod batch;
 mod reading;
 
 use super::super::layout::{Node, PaneId, Tab, TabId};

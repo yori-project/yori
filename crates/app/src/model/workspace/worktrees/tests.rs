@@ -1,3 +1,4 @@
+mod batch;
 mod clean_up;
 mod files;
 

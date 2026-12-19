@@ -188,9 +188,8 @@ async fn clicking_a_worktree_shows_its_files_and_diffs(w: &mut World) -> Result<
 async fn clean_up_asks_first_and_forces_only_after_gits_refusal(w: &mut World) -> Result<()> {
     let studio = w.machine("studio").await?;
     let alice = w.person("alice").owner_on(&studio).await?;
-    // Two worktrees of `src/api`: one merged and clean, one a commit ahead
-    // with a change not committed and a terminal working there.
-    let trees = "for b in done draft; do $G worktree add -q -b $b \"$HOME/folders/$b\"; done";
+    // Three clean worktrees and one dirty worktree with a terminal.
+    let trees = "for b in done docs icons draft; do $G worktree add -q -b $b \"$HOME/folders/$b\"; done";
     let draft = "cd \"$HOME/folders/draft\" && echo d > draft.rs && $G add -A && $G commit -q -m draft && echo more >> draft.rs";
     alice.sets_up_repositories(&studio, &format!("{API}\n{trees}\n{draft}")).await?;
     alice.start(&studio, "draft", Program::Shell).await?;
@@ -204,6 +203,8 @@ async fn clean_up_asks_first_and_forces_only_after_gits_refusal(w: &mut World) -
         row(s, "api").is_none() && !offered("Worktree api") && !offered("Clean up api") && offered("Clean up done")
     })
     .await?;
+
+    clean_up_together(&app, &alice, &studio).await?;
 
     // Merged and clean: Remove is the default, its branch ticked; Enter
     // removes it, said once the list shows it gone.
@@ -291,6 +292,37 @@ async fn clean_up_asks_first_and_forces_only_after_gits_refusal(w: &mut World) -
     let main = std::fs::canonicalize(studio.home())?.join("src/api");
     app.is_refused_doing("worktrees.clean-up", &[&main.display().to_string()], "isn't a worktree studio lists").await?;
     alice.sees_listed(&studio, "src/api", &["README.md", "old.txt", "src"]).await?;
+    Ok(())
+}
+
+async fn clean_up_together(app: &Person, alice: &Person, studio: &Machine) -> Result<()> {
+    app.clicks("Ready").await?;
+    app.sees_that("filters out draft", |s| row(s, "draft").is_none() && row(s, "icons").is_some()).await?;
+    app.clicks("Select ready").await?;
+    app.clicks("Select done").await?;
+    app.clicks("Review cleanup").await?;
+    app.sees_that("reviews two folders and keeps branches by default", |s| {
+        let review = &s["worktrees"]["batch"];
+        review["phase"] == "review"
+            && review["delete_branches"] == false
+            && review["items"].as_array().is_some_and(|a| a.len() == 2)
+    })
+    .await?;
+    app.clicks("Remove 2 worktrees").await?;
+    app.sees_that("both removals were verified", |s| {
+        let review = &s["worktrees"]["batch"];
+        review["phase"] == "done" && review["removed"] == 2 && row(s, "done").is_some()
+    })
+    .await?;
+    app.clicks("Done").await?;
+    app.clicks("All").await?;
+    app.sees_that("draft is still there", |s| row(s, "draft").is_some()).await?;
+    for branch in ["docs", "icons"] {
+        alice.sees_no_worktree(studio, &format!("folders/{branch}")).await?;
+        let check = format!("cd src/api && git show-ref --verify --quiet refs/heads/{branch}");
+        let run = alice.runs(studio, &["sh", "-c", &check]).await?;
+        alice.sees_it_exit_with(&run, 0).await?;
+    }
     Ok(())
 }
 

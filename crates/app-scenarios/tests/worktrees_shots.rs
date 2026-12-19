@@ -1,7 +1,7 @@
 //! Shots of the worktrees tab for the owner (no board, so
 //! its built screens are shown as pictures): the cards with their sizes
 //! and the worktrees icon on the machine's row, a worktree's files with a
-//! diff and with an unchanged file's text, and Clean up's dialog, plain
+//! diff and with an unchanged file's text, bulk review and Clean up's dialog, plain
 //! and after git's refusal, each in the dark and the light theme. Never
 //! committed, and not a check of anything: S-115 to S-118 and S-121 are.
 
@@ -17,7 +17,7 @@ const GIT: &str = "G='git -c user.name=Alice -c user.email=alice@example.com -c 
 
 /// Three repositories under studio's home: `api`, with a worktree a
 /// commit ahead that has changes of every kind and over a gigabyte of
-/// build output, one merged and clean with a hundred megabytes of it, and
+/// build output, several merged and clean, and
 /// one locked on no branch; `web`, with one small worktree; and `docs`,
 /// with no linked worktree, which is never listed.
 const SET_UP: &str = r#"mkdir -p src/api/src src/web src/docs && cd src/api && $G init -q && echo target >> .git/info/exclude
@@ -26,6 +26,7 @@ printf 'fn main() {\n    serve();\n}\n\nfn serve() {\n    println!("listening");
 echo retired > old.txt && $G add -A && $G commit -q -m first
 $G worktree add -q -b feat/links "$HOME/folders/links"
 $G worktree add -q -b fix/typo "$HOME/trees/typo"
+$G worktree add -q -b fix/schema "$HOME/trees/schema"
 $G worktree add -q --detach "$HOME/trees/spike" && $G worktree lock "$HOME/trees/spike"
 cd "$HOME/folders/links"
 printf 'pub fn links() -> Vec<&'"'"'static str> {\n    vec!["home", "about"]\n}\n' > src/links.rs
@@ -35,6 +36,7 @@ rm old.txt && echo draft > notes.txt
 mkdir target && head -c 1100000000 /dev/zero > target/out
 mkdir "$HOME/trees/typo/target" && head -c 104000000 /dev/zero > "$HOME/trees/typo/target/out"
 cd "$HOME/src/web" && $G init -q && echo web > index.html && $G add -A && $G commit -q -m web
+$G worktree add -q -b ui/icons "$HOME/trees/icons"
 $G worktree add -q -b redesign "$HOME/trees/redesign" && head -c 30000000 /dev/zero > "$HOME/trees/redesign/bundle.js"
 cd "$HOME/src/docs" && $G init -q && echo docs > index.md && $G add -A && $G commit -q -m docs"#;
 
@@ -57,6 +59,14 @@ async fn screens(app: &Person, studio: &Machine, dir: &Path, theme: &str) -> any
     })
     .await?;
     shot(app, dir, "cards", theme).await?;
+    app.clicks("Select ready").await?;
+    app.sees_that("sees three checked folders", |s| s["worktrees"]["checked"] == 3).await?;
+    shot(app, dir, "selection", theme).await?;
+    app.clicks("Review cleanup").await?;
+    app.sees_that("sees a fresh review", |s| s["worktrees"]["batch"]["phase"] == "review").await?;
+    shot(app, dir, "review", theme).await?;
+    app.clicks("Cancel").await?;
+    app.clicks("Clear").await?;
     app.clicks("Worktree links").await?;
     app.sees_that("sees its tree, src open", |s| {
         let tree = s["worktrees"]["detail"]["tree"].as_array().cloned().unwrap_or_default();
@@ -95,10 +105,23 @@ fn worktrees_shots(w: &mut World) -> ScenarioFuture<'_> {
         alice.start(&studio, "links", Program::Shell).await?;
         let app = w.person("alice").on(&studio).sized(1280, 860).app().await?;
         app.opens_app().await?;
-        for theme in ["dark", "light"] {
+        app.sees_that("studio has listed its worktrees", |s| {
+            s["buttons"].as_array().is_some_and(|buttons| buttons.iter().any(|b| b["label"] == "Worktrees on studio"))
+        })
+        .await?;
+        for theme in ["light", "dark"] {
             screens(&app, &studio, &dir, theme).await?;
         }
-        Ok(())
+
+        // Save the destructive step until both themes have shown the full list.
+        app.clicks("Worktrees on studio").await?;
+        app.sees_that("has a fresh tab", |s| s["worktrees"]["listed"] == true).await?;
+        app.clicks("Select ready").await?;
+        app.clicks("Review cleanup").await?;
+        app.sees_that("sees the review", |s| s["worktrees"]["batch"]["phase"] == "review").await?;
+        app.clicks("Remove 3 worktrees").await?;
+        app.sees_that("sees the verified results", |s| s["worktrees"]["batch"]["removed"] == 3).await?;
+        shot(&app, &dir, "results", "dark").await
     })
 }
 

@@ -4,8 +4,11 @@
 //! being measured comes once more by itself when its daemon is done:
 //! nothing is asked for that, and nothing here waits a set time (D27).
 
-use super::rows::{Age, Row, rows, summary};
+use super::batch::Candidate;
+use super::rows::{Age, Row, matching_rows, rows, summary};
+use std::collections::BTreeMap;
 use std::path::Path;
+use std::path::PathBuf;
 use std::time::Instant;
 use yori_client::worktrees::{Repository, Worktree, Worktrees};
 
@@ -25,6 +28,9 @@ pub struct Listing {
     pub problem: Option<String>,
     /// The rows of `list`, built when it came.
     rows: Vec<Row>,
+    ready_rows: Vec<Row>,
+    /// Eligible linked worktrees indexed by their full paths.
+    pub(crate) ready: BTreeMap<PathBuf, Candidate>,
     /// How many asks have been answered.
     pub reads: u64,
     /// How many asks have been made: they are answered one at a time, in
@@ -66,9 +72,7 @@ impl Listing {
         self.reads += 1;
         match result {
             Ok(list) => {
-                self.rows = rows(&list);
-                self.list = Some(list);
-                self.came = Some(now);
+                self.replace(list, now);
                 self.problem = None;
             }
             Err(why) => self.problem = Some(why),
@@ -86,8 +90,18 @@ impl Listing {
             return;
         }
         self.measured += 1;
-        self.rows = rows(&measured);
-        self.list = Some(measured);
+        self.replace(measured, now);
+    }
+
+    fn replace(&mut self, list: Worktrees, now: Instant) {
+        self.rows = rows(&list);
+        self.ready.clear();
+        self.ready_rows = matching_rows(&list, |repo, tree| {
+            let Some(candidate) = Candidate::from_worktree(&repo.path, tree) else { return false };
+            self.ready.insert(tree.path.clone(), candidate);
+            true
+        });
+        self.list = Some(list);
         self.came = Some(now);
     }
 
@@ -110,6 +124,11 @@ impl Listing {
     /// The list's rows, as its tab draws them: none before the first list.
     pub fn rows(&self) -> &[Row] {
         &self.rows
+    }
+
+    /// Ready rows include only their own groups and size totals.
+    pub(crate) fn ready_rows(&self) -> &[Row] {
+        &self.ready_rows
     }
 
     /// Its repositories, none before the first list.
