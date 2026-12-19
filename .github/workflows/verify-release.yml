@@ -63,8 +63,8 @@ jobs:
       - name: verify signature, trusted comment and complete inventory
         run: |
           command -v minisign >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install minisign
-          minisign -V -p "$RUNNER_TEMP/release.pub" -m SHA256SUMS
-          grep -Fx "trusted comment: yori $VERSION $DAEMON" SHA256SUMS.minisig
+          trusted="$(minisign -V -Q -p "$RUNNER_TEMP/release.pub" -m SHA256SUMS)"
+          [[ "$trusted" == "yori $VERSION $DAEMON" ]]
           LC_ALL=C ls -1A held/files > "$RUNNER_TEMP/found"
           LC_ALL=C sort .github/release-assets | diff -u - "$RUNNER_TEMP/found"
           (cd held/files && xargs shasum -a 256 < ../../.github/release-assets) > "$RUNNER_TEMP/actual"
@@ -79,4 +79,5 @@ jobs:
           chmod +x yori-macos-aarch64
           said="$(./yori-macos-aarch64 --version)"
           [[ "${said%%$'\n'*}" == "yori $VERSION (${DAEMON:0:7})" ]]
-          [[ "$("$RUNNER_TEMP/mac/yori-app" --version)" == "yori-app $VERSION (${APP:0:7})" ]]
+          said="$("$RUNNER_TEMP/mac/yori-app" --version)"
+          [[ "$said" == "yori-app $VERSION (${APP:0:7})" ]]

@@ -11,9 +11,9 @@ an existing public release for the workspace version without writing.
 
 ## State and messages
 
-After upload, the signing job downloads the draft again, compares its
-entire contents with the signed files and passes the bytes as a short-lived
-run artifact. The isolated macOS job checks the signature using the
+After upload, the signing job compares every remote digest with the
+local files and passes the manifest and signature as masked inputs.
+The unsigned files come from the same run's draft artifact. The isolated macOS job checks the signature using the
 release.pub in the registry crate verified against the checked-out
 lockfile. Require the exact expected trusted version and daemon commit,
 all ten filenames and hashes, the macOS disk image and zip archives,

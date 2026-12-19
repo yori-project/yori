@@ -74,7 +74,13 @@ other build).
    - checks the signature against the `release.pub` packaged in the
      `yori-release` this repository locks, the crate checked against the
      lock's checksum: the key every `yori` checks releases with;
-   - uploads the list and its signature, and stops.
+   - uploads the list and its signature and compares GitHub's asset
+     digests with the complete signed set.
+   A separate read-only macOS job verifies the signed list, both tag
+   commits, the ten checksums, both ZIPs, the disk image and Mac versions
+   in scratch homes. It uses the locked key and the same run's files.
+   A failed check leaves the draft private. Recheck the asset digests
+   before manual publication in case the draft changed.
 7. **Publishing** needs no key, and comes once the signed draft is
    checked, as the daemon's release's doc says. A published release
    never changes.
@@ -121,6 +127,13 @@ the owner's approval, holds:
   - `APPLE_TEAM_ID` — 10-character Apple Developer Team ID
 
 Turn on immutable releases.
+
+## Rehearsing verification
+
+On a branch whose workspace version has already shipped, use
+`gh workflow run release.yml --ref BRANCH -f verify_public=true`.
+This reads that public release and runs the Mac checks alongside the
+branch builds. It cannot sign, edit a draft or publish.
 
 ## Preparing the desktop version
 
