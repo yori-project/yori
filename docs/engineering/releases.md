@@ -34,6 +34,7 @@ other build).
    Windows archive (`Yori-windows-x86_64.zip`).
    In parallel, `daemon` waits up to an hour for all three binaries in
    an unsigned draft, records their SHA-256s and passes them to packaging.
+   It checks every five seconds for ten minutes and every 30 seconds after that.
    In `final-check`, two read-only macOS jobs run all parts of `just check`
    on this exact commit in scratch homes. One runs the app rules, lint,
    doctests and dependency checks. The other runs the test suite with the
@@ -41,7 +42,7 @@ other build).
 3. **Linux packaging** starts when the Linux builds and daemon files are
    ready. Two read-only jobs use the x86_64 installer to stage the matching
    daemon and app without executing the daemon. Each returns one Debian
-   package and one RPM for its architecture.
+   package and one RPM for its architecture. Install RPM tools only if missing.
 4. **The read-only bundle job** needs only the macOS build and daemon files.
    It runs `yori-app-install bundle` without Apple credentials or a release
    key and hands off four files. Neither packaging path waits for Windows.

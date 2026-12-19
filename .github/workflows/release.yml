@@ -108,6 +108,7 @@ jobs:
     steps:
       - name: wait for the daemon's part
         run: |
+          fast_until=$((SECONDS + 10 * 60))
           deadline=$((SECONDS + WAIT_MINUTES * 60))
           while :; do
             if state="$(gh release view "$YORI_RELEASE" --json isDraft,assets \
@@ -125,7 +126,7 @@ jobs:
               echo "::error::no draft of $YORI_RELEASE held the daemon's three yori builds within $WAIT_MINUTES minutes: push the daemon's tag of this version, then run this job again"
               exit 1
             fi
-            sleep 30
+            if (( SECONDS < fast_until )); then sleep 5; else sleep 30; fi
           done
       - name: daemon binaries for desktop packages
         run: |
