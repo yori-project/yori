@@ -90,7 +90,10 @@ prefer the locked `yori-vt` version and fall back to the
 same platform and architecture. The build checks the library stamp for the
 pinned sources, Zig, target and options before reuse. Cargo prefers a matching lockfile
 and reuses earlier builds only within the same platform, architecture,
-toolchain and Cargo configuration. A tag can restore caches saved on
+toolchain and Cargo configuration. A first native build can create its
+archive after Cargo starts tracking it. Separate keys for native hits
+let the first subsequent rebuild save a refreshed Cargo cache even on
+the same commit. A tag can restore caches saved on
 `main` or by that tag. Changes to these inputs or the workflows on
 `main` warm those caches. Changes confined to Yori versions
 and checksums among those inputs skip the duplicate main build. Tags

@@ -46,3 +46,13 @@ each platform. No change to build options or release gates.
 Independent review approved this change with a separate cache namespace
 per OS and architecture. A stamp identifies inputs, so trusted cache
 provenance is still required.
+
+A library built during the Cargo build can be newer than the build
+script that watches it. When that happens the first restore legitimately
+recompiles the app. Distinguish exact native hits from first builds in
+the Cargo key. Keep fallback across the two so the first such rebuild
+can save its refreshed outputs even for the same commit. Never rewrite
+an archive's timestamp or assume it is safe to skip Cargo.
+
+Independent review approved the exact-hit suffix with same-commit
+fallback and identical primary keys for restoring and saving.
