@@ -44,6 +44,11 @@ impl<'a> Change<'a> {
         Ok(())
     }
 
+    pub(super) fn locked(version: &'a str) -> Result<Self> {
+        Version::parse(version)?;
+        Ok(Self { current: version, next: version })
+    }
+
     fn joint(&self, package: &Table) -> Result<bool> {
         let name = name(package)?;
         if !name.starts_with("yori-") || name == "yori-relay-protocol" {
@@ -53,7 +58,7 @@ impl<'a> Change<'a> {
         Ok(true)
     }
 
-    fn checksum<'b>(&self, resolved: &'b DocumentMut, wanted: &str) -> Result<&'b str> {
+    pub(super) fn checksum<'b>(&self, resolved: &'b DocumentMut, wanted: &str) -> Result<&'b str> {
         let mut entries = packages(resolved)?.iter().filter(|entry| entry["name"].as_str() == Some(wanted));
         let package = entries.next().with_context(|| format!("missing {wanted}"))?;
         ensure!(entries.next().is_none(), "ambiguous {wanted}");
@@ -67,7 +72,7 @@ fn packages(lock: &DocumentMut) -> Result<&ArrayOfTables> {
     lock.get("package").and_then(|p| p.as_array_of_tables()).context("invalid lockfile")
 }
 
-fn name(package: &Table) -> Result<&str> {
+pub(super) fn name(package: &Table) -> Result<&str> {
     package.get("name").and_then(|s| s.as_str()).context("missing package name")
 }
 

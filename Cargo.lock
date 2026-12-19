@@ -5477,6 +5477,9 @@ version = "0.1.26"
 dependencies = [
  "anyhow",
  "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
  "toml_edit",
 ]
 
