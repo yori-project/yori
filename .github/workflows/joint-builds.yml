@@ -1,0 +1,141 @@
+name: Joint package verification
+
+on:
+  workflow_call:
+    outputs:
+      commit:
+        value: ${{ jobs.published.outputs.commit }}
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  DAEMON: yori-project/yori-daemon
+
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      commit: ${{ steps.tag.outputs.commit }}
+      tag: ${{ steps.tag.outputs.tag }}
+      graph: ${{ steps.graph.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: tag
+        name: Pin the matching daemon tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(awk '/^version = / {gsub(/"/,"",$3);print $3;exit}' Cargo.toml)"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$GITHUB_REF_TYPE" == branch || "$tag" == "$GITHUB_REF_NAME" ]]
+          commit="$(gh api "repos/$DAEMON/commits/$tag" --jq .sha)"
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            status="$(gh api "repos/$DAEMON/actions/workflows/release.yml/runs?branch=$tag&head_sha=$commit&event=push" \
+              --jq '.workflow_runs[0].conclusion')"
+            if [[ "$status" == success ]]; then
+              echo 'published=true' >> "$GITHUB_OUTPUT"
+              touch "$RUNNER_TEMP/published"
+            else
+              git diff --quiet HEAD^ HEAD -- . ':(exclude)Cargo.toml' ':(exclude)Cargo.lock'
+            fi
+          fi
+      - if: steps.tag.outputs.published != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: yori-project/yori-daemon
+          ref: ${{ steps.tag.outputs.commit }}
+          path: packager
+          submodules: recursive
+          persist-credentials: false
+      - name: Rebuild the registry archives from the exact daemon commit
+        if: steps.tag.outputs.published != 'true'
+        working-directory: packager
+        run: cargo publish --workspace --dry-run --locked --no-verify --target-dir "$RUNNER_TEMP/packages"
+      - name: Check the archives against the desktop lock
+        if: steps.tag.outputs.published != 'true'
+        run: |
+          seed="$RUNNER_TEMP/seed"
+          mkdir "$seed"
+          revision=HEAD
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then revision=HEAD^; fi
+          git archive "$revision" | tar -x -C "$seed"
+          (cd "$seed" && cargo build --quiet --locked --workspace --bin yori-release-prep)
+          "$seed/target/debug/yori-release-prep" snapshot "$RUNNER_TEMP/packages/package/tmp-registry" "$RUNNER_TEMP/staged"
+          tar -cf "$RUNNER_TEMP/inputs.tar" -C "$RUNNER_TEMP/staged" registry
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: joint-inputs
+          path: ${{ runner.temp }}/${{ steps.tag.outputs.published == 'true' && 'published' || 'inputs.tar' }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
+      - name: Resolve the staged lock
+        run: |
+          if [[ -f "$RUNNER_TEMP/published" ]]; then
+            cargo fetch --quiet --locked
+          else
+            (cd "$RUNNER_TEMP/seed" && cargo fetch --quiet --locked)
+            tar -xf "$RUNNER_TEMP/inputs.tar" -C "$HOME/.cargo"
+          fi
+      - id: graph
+        uses: ./.github/actions/locked-graph
+
+  published:
+    needs: stage
+    runs-on: macos-15
+    timeout-minutes: 65
+    outputs:
+      commit: ${{ steps.confirm.outputs.commit }}
+    env:
+      TAG: ${{ needs.stage.outputs.tag }}
+      COMMIT: ${{ needs.stage.outputs.commit }}
+      CARGO_HOME: ${{ github.workspace }}/.published-cargo
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare a fresh registry and policy tools
+        run: |
+          mkdir "$CARGO_HOME"
+          rustup toolchain install --no-self-update
+          brew install just cargo-deny
+      - name: Require successful daemon publication for this tag and commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="repos/$DAEMON/actions/workflows/release.yml/runs?branch=$TAG&head_sha=$COMMIT&event=push"
+          while (( SECONDS < 3300 )); do
+            run="$(gh api "$runs" --jq '.workflow_runs[0] | [.id,.conclusion] | @tsv')"
+            read -r id result <<< "$run"
+            if [[ "$result" == success ]]; then break; fi
+            [[ -z "$result" ]] || { echo "Daemon release ended with $result"; exit 1; }
+            sleep 8
+          done
+          [[ "$result" == success && "$id" =~ ^[0-9]+$ ]]
+          [[ "$(gh api "repos/$DAEMON/commits/$TAG" --jq .sha)" == "$COMMIT" ]]
+          gh api "repos/$DAEMON/actions/runs/$id/jobs" |
+            jq -e '[.jobs[] | select(.conclusion=="success") | .name] | contains(["draft","crates"])'
+      - name: Fetch the reviewed lock from crates.io
+        run: cargo fetch --quiet --locked
+      - id: graph
+        uses: ./.github/actions/locked-graph
+      - name: Verify published dependencies and policy
+        id: confirm
+        env:
+          STAGED: ${{ needs.stage.outputs.graph }}
+          PUBLISHED: ${{ steps.graph.outputs.digest }}
+        run: |
+          [[ -n "$STAGED" && "$STAGED" == "$PUBLISHED" ]]
+          just workspace-policy
+          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"

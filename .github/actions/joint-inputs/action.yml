@@ -1,0 +1,34 @@
+name: Joint release inputs
+description: Use the reviewed archives in the disposable hosted runner registry
+runs:
+  using: composite
+  steps:
+    - name: Download this run's verified package inputs
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        cd "$RUNNER_TEMP"
+        until gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n joint-inputs -D joint; do
+          (( SECONDS < 480 )) || exit 1
+          sleep 5
+        done
+    - name: Seed third-party dependencies and require offline resolution
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [[ -f "$RUNNER_TEMP/joint/published" ]]; then exit 0; fi
+        if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+          mkdir "$RUNNER_TEMP/seed"
+          git archive HEAD^ | tar -x -C "$RUNNER_TEMP/seed"
+          (cd "$RUNNER_TEMP/seed" && cargo fetch --locked --quiet)
+        else
+          cargo fetch --locked --quiet
+        fi
+        tar -xf "$RUNNER_TEMP/joint/inputs.tar" -C "$HOME/.cargo"
+        # Rehearsals must unpack the staged archives even on a warm runner.
+        if [[ -d "$HOME/.cargo/registry/src" ]]; then
+          mv "$HOME/.cargo/registry/src" "$RUNNER_TEMP/seed-sources"
+        fi
+        echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"
