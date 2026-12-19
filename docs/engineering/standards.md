@@ -121,7 +121,8 @@ Status: **Agreed**
 - Work on a branch, open a PR to `main`. Before merging, `just check`
   passes once, and so do the scenarios and smoke checks the change
   touches; every suite runs in the coordinator's soak (testing.md,
-  "Where tests run"). There are no CI or nightly workflows.
+  "Where tests run"). The release workflow also runs `just check`
+  before signing ([releases](releases.md)).
 - Commit messages: lowercase conventional commits, one line
   (`feat: hand over control from the attach client`).
 - A PR does one thing, says what it changes for users, lists the tests and

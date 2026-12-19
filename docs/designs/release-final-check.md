@@ -30,5 +30,6 @@ access, signing credentials, production state or new product messages.
 ## Evidence and review
 
 Check that a failed final job blocks signing. Exercise the job on an
-unpublished branch, including warm reuse. Independent release review requires signing to depend on a successful
-check of exactly the tagged commit. A skip or cancellation blocks it.
+unpublished branch, including warm reuse. Independent release review
+requires signing to depend on a successful check of exactly the tagged
+commit. A skip or cancellation blocks it.

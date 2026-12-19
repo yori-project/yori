@@ -7,7 +7,7 @@ repository's three `yori` builds and this repository's seven desktop
 artifacts, with a signed list of the ten. Which files `yori update`
 requires, and how a machine checks a release before it installs it, is
 the daemon's release's to say; the pipeline here is
-`.github/workflows/release.yml` and its read-only `desktop-builds.yml`.
+`.github/workflows/release.yml` and its read-only build and check workflows.
 
 | File | What |
 |---|---|
@@ -31,30 +31,27 @@ other build).
    `ubuntu-24.04`, `aarch64` on `ubuntu-24.04-arm`), plus the standalone
    Windows app (`x86_64` on `windows-latest`), each checked to say
    the tagged version and this commit, and zips the macOS pair and the
-   Windows archive (`Yori-windows-x86_64.zip`). Once the
-   draft holds the daemon's three builds (it waits a bounded time, then
-   fails saying so), `add` uploads both zips and passes
-   `yori-macos-aarch64` and `yori-linux-*` forward to the packaging
-   jobs. A published release, or a draft that holds `SHA256SUMS`, is
-   refused.
-3. **The Linux packaging jobs** (`linux-packages`, on `ubuntu-24.04`)
-   run `scripts/build-linux-packages.sh` in parallel for `x86_64` and `aarch64`
-   using the `x86_64` `yori-app-install` to stage `/usr/bin/yori-app`,
-   `/usr/bin/yori` (without executing either daemon binary), the
-   desktop launcher, and hicolor icons, then package them into
-   `Yori-linux-amd64.deb`, `Yori-linux-arm64.deb`,
-   `Yori-linux-x86_64.rpm`, and `Yori-linux-aarch64.rpm` with `dpkg-deb`
-   and `rpmbuild`, and upload all four to the draft.
-4. **The read-only bundle job** runs alongside Linux packaging.
-   It runs `yori-app-install bundle` on macOS and hands off four files.
-   The installer runs without Apple credentials or a release key.
-5. **The independent check** begins when the Linux packages are ready.
-   Only a write token can read a draft, so `collect` passes its files
-   and notes to a read-only Linux runner. The runner checks the nine
-   expected inputs, records their SHA-256s, matches the daemon commit
-   to its tag and checks the Linux daemon's version.
-6. **One desktop approval** unlocks `sign` on macOS after both the check
-   and bundle jobs succeed. This is the only job using the protected
+   Windows archive (`Yori-windows-x86_64.zip`).
+   In parallel, `daemon` waits up to an hour for all three binaries in
+   an unsigned draft, records their SHA-256s and passes them to packaging.
+   The separate read-only `final-check` job runs `just check` on this exact
+   commit on macOS in scratch homes with the latest signed daemon.
+3. **Linux packaging** starts when the Linux builds and daemon files are
+   ready. Two read-only jobs use the x86_64 installer to stage the matching
+   daemon and app without executing the daemon. Each returns one Debian
+   package and one RPM for its architecture.
+4. **The read-only bundle job** needs only the macOS build and daemon files.
+   It runs `yori-app-install bundle` without Apple credentials or a release
+   key and hands off four files. Neither packaging path waits for Windows.
+5. **The independent check** follows both Linux packaging jobs and both
+   ZIP builds. Only a write token can read the draft. The `collect` job
+   checks it is still unsigned and private, uploads the six desktop files,
+   fetches the draft and matches the three daemon hashes against the
+   original inputs. It passes the files and notes to a read-only Linux
+   runner to check the nine inputs, record their SHA-256s, match the
+   daemon commit to its tag and verify the Linux daemon's version.
+6. **One desktop approval** unlocks `sign` on macOS only after the draft
+   check, bundle and final check all succeed. It alone uses the protected
    `release` environment. It never runs an installer or downloaded program.
    It fetches and checks the nine inputs again. The bundle must match the
    checked daemon and zipped app. `scripts/build-dmg.sh` signs the bundle
@@ -103,6 +100,11 @@ run records every tracked file's SHA-256 and time beside its build
 file whose content is the same (`restore`), so only crates whose sources
 changed are rebuilt.
 
+Windows installs the pinned Rust toolchain during cache restore. A failed
+or incomplete installation stops the build. The final check has a separate
+debug dependency cache for the same platform, toolchain and lockfile, with
+fallback on version changes. It rebuilds Yori and runs the tests each time.
+
 ## Once: the environment
 
 The environment `release`, deployable from `v*` tags only and needing
@@ -140,10 +142,18 @@ gh run watch "$DAEMON_RUN_ID" --repo yori-project/yori-daemon --exit-status &&
   just prepare-release "$VERSION"
 ```
 
-Review `git diff -- Cargo.toml Cargo.lock`, run the checks, commit and
-push the desktop version, then tag that commit. A version-only push needs
-no wait for cache warming. The command updates only versions of joint
-packages and their registry checksums. Cargo resolves the proposed change
+Run the full checks before merging product changes. For a version-only
+release, review `git diff -- Cargo.toml Cargo.lock` after preparation
+succeeds. Commit and push the desktop version and tag that commit manually.
+There is no need to wait for a version-only main build. The tag launches
+the final checks alongside the builds. Run the affected scenarios locally
+on the tagged sources before approving signing. For an unpublished daemon
+use a local build from its tag, since the release binary needs a public
+signed manifest. A failed check blocks signing and may leave an unsigned
+draft. Keep publication manual.
+
+The command updates only joint package versions and their registry
+checksums. Cargo resolves the proposed change
 in a temporary checkout and checks the resulting lock with `cargo fetch
 --locked`. If any required package is unavailable or dependencies have
 changed, resolve and review that change separately. No commits, tags,

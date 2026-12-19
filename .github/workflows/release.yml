@@ -78,22 +78,19 @@ jobs:
     needs: plan
     if: needs.plan.outputs.build == 'true'
     uses: ./.github/workflows/desktop-builds.yml
-    with:
-      platform: macos
+    with: {platform: macos}
 
   linux:
     needs: plan
     if: needs.plan.outputs.build == 'true'
     uses: ./.github/workflows/desktop-builds.yml
-    with:
-      platform: linux
+    with: {platform: linux}
 
   windows:
     needs: plan
     if: needs.plan.outputs.build == 'true'
     uses: ./.github/workflows/desktop-builds.yml
-    with:
-      platform: windows
+    with: {platform: windows}
 
   # Fetch the three daemon binaries while the desktop builds run.
   daemon:
@@ -107,7 +104,6 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      # How long the daemon's part is waited for.
       WAIT_MINUTES: 60
     steps:
       - name: wait for the daemon's part
@@ -223,9 +219,12 @@ jobs:
           merge-multiple: true
       - name: add all desktop files to the unsigned draft
         run: |
-          gh release view "$YORI_RELEASE" --json isDraft,assets |
-            jq -e '.isDraft and (any(.assets[]; .name == "SHA256SUMS") | not)'
-          gh release upload "$YORI_RELEASE" --clobber dist/Yori-macos-aarch64.zip dist-windows/Yori-windows-x86_64.zip packages/*.deb packages/*.rpm
+          shopt -s nullglob
+          packages=(packages/*.deb packages/*.rpm)
+          [[ ${#packages[@]} == 4 ]] || { echo "::error::expected four Linux packages"; exit 1; }
+          draft="$(gh release view "$YORI_RELEASE" --json isDraft,assets)"
+          jq -e '.isDraft and (any(.assets[]; .name == "SHA256SUMS") | not)' <<< "$draft"
+          gh release upload "$YORI_RELEASE" --clobber dist/Yori-macos-aarch64.zip dist-windows/Yori-windows-x86_64.zip "${packages[@]}"
       - name: what the draft holds
         env:
           DAEMON_SUMS: ${{ needs.daemon.outputs.sums }}
