@@ -18,6 +18,9 @@ on:
       - .github/workflows/desktop-builds.yml
       - .github/workflows/linux-packages.yml
       - .github/workflows/final-check.yml
+      - .github/workflows/joint-builds.yml
+      - .github/workflows/daemon-inputs.yml
+      - .github/actions/**
   workflow_dispatch:
     inputs:
       verify_public:
@@ -27,6 +30,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -92,70 +96,15 @@ jobs:
     uses: ./.github/workflows/desktop-builds.yml
     with: {platform: windows}
 
-  # Fetch the three daemon binaries while the desktop builds run.
   daemon:
     if: startsWith(github.ref, 'refs/tags/v')
-    outputs:
-      sums: ${{ steps.hashes.outputs.sums }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 75
     permissions:
       contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      WAIT_MINUTES: 60
-    steps:
-      - name: wait for the daemon's part
-        run: |
-          deadline=$((SECONDS + WAIT_MINUTES * 60))
-          while :; do
-            if state="$(gh release view "$YORI_RELEASE" --json isDraft,assets \
-                --jq '"\(.isDraft) \(any(.assets[]; .name == "SHA256SUMS")) \([.assets[].name | select(. == "yori-linux-x86_64" or . == "yori-linux-aarch64" or . == "yori-macos-aarch64")] | length)"' 2>&1)"; then
-              case "$state" in
-                "false "*) echo "::error::release $YORI_RELEASE is published, and a published release never changes"; exit 1 ;;
-                *" true "*) echo "::error::the draft of $YORI_RELEASE is signed: delete it, then tag again"; exit 1 ;;
-                *" 3") break ;;
-              esac
-            elif [[ "$state" != *"release not found"* ]]; then
-              echo "::error::couldn't read release $YORI_RELEASE: $state"
-              exit 1
-            fi
-            if [ "$SECONDS" -ge "$deadline" ]; then
-              echo "::error::no draft of $YORI_RELEASE held the daemon's three yori builds within $WAIT_MINUTES minutes: push the daemon's tag of this version, then run this job again"
-              exit 1
-            fi
-            sleep 30
-          done
-      - name: daemon binaries for desktop packages
-        run: |
-          gh release download "$YORI_RELEASE" --pattern yori-macos-aarch64 --dir daemon-macos
-          gh release download "$YORI_RELEASE" --pattern 'yori-linux-*' --dir daemon-linux
-      - name: pin daemon inputs
-        id: hashes
-        run: |
-          {
-            echo 'sums<<END'
-            (cd daemon-linux && sha256sum yori-linux-{x86_64,aarch64})
-            (cd daemon-macos && sha256sum yori-macos-aarch64)
-            echo 'END'
-          } >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: daemon-macos
-          path: daemon-macos/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 1
-          overwrite: true
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: daemon-linux
-          path: daemon-linux/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 1
-          overwrite: true
+    uses: ./.github/workflows/daemon-inputs.yml
+
+  packages:
+    if: github.ref_type == 'tag' || github.event.inputs.verify_public == 'true'
+    uses: ./.github/workflows/joint-builds.yml
 
   linux-packages:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -292,8 +241,11 @@ jobs:
     outputs:
       manifest: ${{ steps.confirm.outputs.manifest }}
       signature: ${{ steps.confirm.outputs.signature }}
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [check, bundle, final-check]
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') &&
+      needs.packages.outputs.commit != '' &&
+      needs.packages.outputs.commit == needs.check.outputs.commit
+    needs: [check, bundle, final-check, packages]
     runs-on: macos-15
     timeout-minutes: 40
     environment: release

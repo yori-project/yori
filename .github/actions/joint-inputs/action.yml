@@ -1,0 +1,43 @@
+name: Joint release inputs
+description: Use the reviewed archives in the disposable hosted runner registry
+runs:
+  using: composite
+  steps:
+    - name: Download this run's verified package inputs
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        cd "$RUNNER_TEMP"
+        until gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n joint-inputs -D joint; do
+          (( SECONDS < 480 )) || exit 1
+          sleep 5
+        done
+    - name: Seed third-party dependencies and require offline resolution
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [[ -f "$RUNNER_TEMP/joint/published" ]]; then exit 0; fi
+        seed="$PWD"
+        if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+          seed="$RUNNER_TEMP/seed"
+          mkdir "$seed"
+          git archive HEAD^ | tar -x -C "$seed"
+        fi
+        fetch=(cargo fetch --locked --quiet)
+        if [[ "$RUNNER_OS" == Windows ]]; then
+          # Only the native Windows build runs here. Avoid unpacking other targets.
+          fetch+=(--target "$(rustc -vV | sed -n 's/^host: //p')")
+        fi
+        (cd "$seed" && "${fetch[@]}")
+        # Use stdin because GNU tar treats a Windows drive prefix as a host.
+        tar -xf - -C "$HOME/.cargo" < "$RUNNER_TEMP/joint/inputs.tar"
+        if [[ "$GITHUB_REF_TYPE" == branch ]]; then
+          # Rehearsals may already have unpacked the published crates.
+          mkdir "$RUNNER_TEMP/seed-sources"
+          for crate in "$HOME"/.cargo/registry/src/*/yori-*; do
+            if [[ -d "$crate" ]]; then mv "$crate" "$RUNNER_TEMP/seed-sources/"; fi
+          done
+        fi
+        echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"

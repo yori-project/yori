@@ -50,3 +50,20 @@ the three staged daemons and compare them against the collected draft
 before signing so the packages cannot silently use earlier binaries.
 The Windows follow-up requires a fresh result file with the exit code,
 a log owned by the child and a bounded wait.
+
+## Reduce packaging waits
+
+On v0.1.26 the package job refreshed the Ubuntu indexes and requested
+an already-installed RPM toolchain. Test for both rpm and rpmbuild first.
+Keep the installation when either is absent and the existing package
+script's tool checks. Do not change the package formats or their checks.
+Poll for the complete unsigned draft every five seconds for ten minutes, then every 30 seconds until the
+one-hour deadline. A lookup error still fails the job. Use this interval
+only for a version tag. No new branch permissions.
+
+Verify the pinned runner has both programs. Test that either missing
+tool still leads to installation. Compare release jobs with the tag and
+run a branch build without signing credentials.
+
+Independent review, 2026-12-19. Limit faster polling to ten minutes
+to avoid excessive API requests during an extended wait.

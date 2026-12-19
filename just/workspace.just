@@ -57,8 +57,14 @@ workspace-check-tests: rustup before-build sweep before-tests
     scripts/capped.sh scripts/with-test-yori.sh cargo nextest run --locked --no-fail-fast
 
 [private]
-workspace-check-docs: rustup before-build sweep
+workspace-check-docs: workspace-doctests workspace-policy
+
+[private]
+workspace-doctests: rustup before-build sweep
     cargo test --locked --doc
+
+[private]
+workspace-policy: rustup
     cargo deny check -D no-license-field
 
 # Formatting, and clippy over every target, warnings denied.

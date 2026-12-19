@@ -118,3 +118,4 @@ milestone's gate. *Done when:* S-090…S-094 pass.
 
 - **T10a.1** Run independent release work in parallel and reuse build inputs.
 - **T10a.2** Prepare desktop versions and verify the signed draft.
+- **T10a.3** Start joint builds together and verify published crate identity before signing.

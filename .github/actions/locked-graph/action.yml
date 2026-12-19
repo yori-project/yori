@@ -1,0 +1,18 @@
+name: Locked dependency graph
+description: Compare Cargo's package IDs, features, dependencies and target-specific edges
+outputs:
+  digest:
+    description: SHA256 of sorted resolution nodes
+    value: ${{ steps.graph.outputs.digest }}
+runs:
+  using: composite
+  steps:
+    - id: graph
+      shell: bash
+      run: |
+        set -euo pipefail
+        cargo metadata --offline --locked --format-version 1 |
+          jq -cS '.resolve.nodes | map(.dependencies |= sort | .features |= sort |
+            .deps |= (map(.dep_kinds |= sort) | sort_by(.name,.pkg))) | sort_by(.id)' |
+          sed "s|file://$GITHUB_WORKSPACE/|file:///workspace/|g" > "$RUNNER_TEMP/graph"
+        echo "digest=$(shasum -a 256 "$RUNNER_TEMP/graph" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
