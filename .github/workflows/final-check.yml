@@ -8,6 +8,14 @@ permissions:
 
 jobs:
   check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: source
+            recipes: check-source workspace-check-docs
+          - group: tests
+            recipes: workspace-check-tests
     runs-on: macos-15
     timeout-minutes: 45
     env:
@@ -57,9 +65,11 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CHECK_DEPS }}
-          key: check-1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: check-1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}-
-      - run: just check
+          key: check-2-${{ matrix.group }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            check-2-${{ matrix.group }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}-
+            check-1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}-
+      - run: just ${{ matrix.recipes }}
       - name: save only dependencies for subsequent releases
         if: github.ref_type == 'branch' && steps.deps.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

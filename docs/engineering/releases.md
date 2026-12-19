@@ -34,8 +34,10 @@ other build).
    Windows archive (`Yori-windows-x86_64.zip`).
    In parallel, `daemon` waits up to an hour for all three binaries in
    an unsigned draft, records their SHA-256s and passes them to packaging.
-   The separate read-only `final-check` job runs `just check` on this exact
-   commit on macOS in scratch homes with the latest signed daemon.
+   In `final-check`, two read-only macOS jobs run all parts of `just check`
+   on this exact commit in scratch homes. One runs the app rules, lint,
+   doctests and dependency checks. The other runs the test suite with the
+   latest signed daemon.
 3. **Linux packaging** starts when the Linux builds and daemon files are
    ready. Two read-only jobs use the x86_64 installer to stage the matching
    daemon and app without executing the daemon. Each returns one Debian
@@ -51,7 +53,7 @@ other build).
    runner to check the nine inputs, record their SHA-256s, match the
    daemon commit to its tag and verify the Linux daemon's version.
 6. **One desktop approval** unlocks `sign` on macOS only after the draft
-   check, bundle and final check all succeed. It alone uses the protected
+   check, bundle and both final checks pass. It alone uses the protected
    `release` environment. It never runs an installer or downloaded program.
    It fetches and checks the nine inputs again. The bundle must match the
    checked daemon and zipped app. `scripts/build-dmg.sh` signs the bundle
@@ -101,7 +103,7 @@ file whose content is the same (`restore`), so only crates whose sources
 changed are rebuilt.
 
 Windows installs the pinned Rust toolchain during cache restore. A failed
-or incomplete installation stops the build. The final check has a separate
+or incomplete installation stops the build. Each check group has a separate
 debug dependency cache for the same platform, toolchain and lockfile, with
 fallback on version changes. It rebuilds Yori and runs the tests each time.
 

@@ -50,8 +50,14 @@ workspace-test: rustup before-build
 # ours with no licence, which it would otherwise only warn of. A
 # repository's `check` runs this and its own rules.
 # fmt, clippy, tests and cargo-deny over the whole workspace.
-workspace-check: rustup before-build sweep workspace-lint before-tests
+workspace-check: rustup before-build sweep workspace-lint workspace-check-tests workspace-check-docs
+
+[private]
+workspace-check-tests: rustup before-build sweep before-tests
     scripts/capped.sh scripts/with-test-yori.sh cargo nextest run --locked --no-fail-fast
+
+[private]
+workspace-check-docs: rustup before-build sweep
     cargo test --locked --doc
     cargo deny check -D no-license-field
 
