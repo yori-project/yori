@@ -635,7 +635,7 @@ The app asks once for the icon. Studio sends sizes in a second list
 (`worktrees.measured` is 1). Only app tests catch "measuring…" reliably.
 Group totals and folder sizes start largest first. Main checkouts and
 empty groups stay hidden. Removing the 5 MB folder leaves its group
-first despite its smaller total.
+first. Cleanup results show one verified removal and about 5 MB freed.
 `worktrees_shots_for_the_owner` (ignored;
 `YORI_SHOTS=<dir>`; `tests/worktrees_shots.rs`) takes the worktrees tab's shots, in
 the dark and the light theme. Tagged `worktrees`, `app` (S-118 also

@@ -126,6 +126,11 @@ impl Batch {
 }
 
 fn total<'a>(items: impl Iterator<Item = &'a Candidate>) -> String {
+    let (bytes, unknown) = measured_sizes(items);
+    if unknown == 0 { disk_size(bytes) } else { format!("{} + {unknown} unknown", disk_size(bytes)) }
+}
+
+fn measured_sizes<'a>(items: impl Iterator<Item = &'a Candidate>) -> (u64, usize) {
     let mut bytes = 0u64;
     let mut unknown = 0;
     for item in items {
@@ -134,7 +139,7 @@ fn total<'a>(items: impl Iterator<Item = &'a Candidate>) -> String {
             None => unknown += 1,
         }
     }
-    if unknown == 0 { disk_size(bytes) } else { format!("{} + {unknown} unknown", disk_size(bytes)) }
+    (bytes, unknown)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -277,7 +282,29 @@ impl Review {
     }
 
     pub(crate) fn removed(&self) -> usize {
-        self.items.iter().filter(|i| matches!(i.state, Outcome::Removed(_))).count()
+        self.removed_candidates().count()
+    }
+
+    fn removed_candidates(&self) -> impl Iterator<Item = &Candidate> {
+        self.items.iter().filter(|item| matches!(item.state, Outcome::Removed(_))).map(|item| &item.candidate)
+    }
+
+    pub(crate) fn result(&self) -> String {
+        let removed = self.removed();
+        let count = format!("{removed} of {} removed", self.items.len());
+        if removed == 0 {
+            return count;
+        }
+        let (bytes, unknown) = measured_sizes(self.removed_candidates());
+        if unknown == removed {
+            return format!("{count} · size unknown");
+        }
+        let estimate = format!("{count} · about {} freed", disk_size(bytes));
+        match unknown {
+            0 => estimate,
+            1 => format!("{estimate} · 1 size unknown"),
+            n => format!("{estimate} · {n} sizes unknown"),
+        }
     }
 
     pub(crate) fn busy(&self) -> bool {

@@ -87,7 +87,10 @@ fn batch_json(review: &Review) -> Value {
             })
         })
         .collect();
-    json!({"phase":phase,"items":items,"removed":review.removed(),"delete_branches":review.delete_branches})
+    json!({
+        "phase":phase, "items":items, "removed":review.removed(), "delete_branches":review.delete_branches,
+        "result": (review.phase == Phase::Done).then(|| review.result()),
+    })
 }
 
 fn age(age: Option<Age>) -> Value {

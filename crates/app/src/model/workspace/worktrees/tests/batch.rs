@@ -1,5 +1,6 @@
 use super::*;
 use crate::model::worktrees::batch::{Action, Phase, Review};
+use crate::model::worktrees::state::worktrees_json;
 
 fn click(w: &mut T, pane: PaneId, action: Action) {
     w.worktrees_click(pane, Hit::Batch(action));
@@ -52,12 +53,37 @@ fn ten_removals_share_a_review_and_a_verification() {
     }
     assert_eq!(asks(&w.take_effects()), [WorktreesEffect::List { machine: m.clone() }]);
     assert_eq!(review(&w, p).removed(), 0);
+    assert!(worktrees_json(&w)["batch"]["result"].is_null());
     let mut end = many(0);
     end.generation = Generation::new(12);
     listed_again(&mut w, &m, end);
     assert_eq!(review(&w, p).removed(), 10);
+    assert_eq!(worktrees_json(&w)["batch"]["result"], "10 of 10 removed · size unknown");
     assert_eq!(review(&w, p).phase, Phase::Done);
     assert!(asks(&w.take_effects()).is_empty());
+}
+
+#[test]
+fn results_total_only_verified_removals_and_identify_missing_sizes() {
+    let (mut w, m, p) = checking(5);
+    let mut now = many(5);
+    let trees = &mut now.repositories[0].worktrees;
+    trees[0].size = DiskSize::Known(4_000_000_000);
+    trees[1].size = DiskSize::Known(200_000_000);
+    trees[2].size = DiskSize::Unknown;
+    trees[3].size = DiskSize::Known(700_000_000);
+    trees[4].size = DiskSize::Known(800_000_000);
+    trees[4].locked = true;
+    listed_again(&mut w, &m, now);
+    click(&mut w, p, Action::Confirm);
+    for generation in 2..5 {
+        answer(&mut w, removed(generation));
+    }
+    answer(&mut w, Err(NotRemoved::Refused("busy".into())));
+    let mut end = many(0);
+    end.generation = Generation::new(5);
+    listed_again(&mut w, &m, end);
+    assert_eq!(worktrees_json(&w)["batch"]["result"], "3 of 5 removed · about 4.2 GB freed · 1 size unknown");
 }
 
 #[test]
@@ -93,6 +119,7 @@ fn disconnect_stops_the_queue_and_an_old_list_cannot_verify_success() {
     listed_again(&mut w, &m, many(0));
     assert_eq!(review(&w, p).phase, Phase::Done);
     assert_eq!(review(&w, p).removed(), 0);
+    assert_eq!(worktrees_json(&w)["batch"]["result"], "0 of 3 removed");
 }
 
 #[test]
