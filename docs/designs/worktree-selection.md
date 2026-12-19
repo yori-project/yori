@@ -1,6 +1,6 @@
 # Design T5s.2 — Worktree selection and order
 
-Gate [M5s](../gates/M5s.md) · **Reviewed** (2026-12-19)
+Gate [M5s](../gates/M5s.md) · **Built** (2026-12-19)
 
 ## Promises
 
@@ -11,9 +11,8 @@ Gate [M5s](../gates/M5s.md) · **Reviewed** (2026-12-19)
    repository. Freeze the order after the first nonempty settled list.
    Keep it for All, Ready, review, progress and results. Size updates,
    removals and new arrivals preserve the order of remaining rows.
-3. Checking a row never authorizes removal. Pending Q2, offer normal removal
-   of named branches, keeping branches on every non-ready item. Skip
-   active, locked, unreadable, missing or risky detached items with a reason.
+3. Only Ready folders can be removed together. Each exception still
+   requires its own confirmation or is skipped with a reason.
 
 ## State
 
@@ -37,31 +36,16 @@ totals for just their own rows. No timers or extra reads.
 Use existing List and Remove messages and daemon authority. Ready alone
 drives the filter, badge, shortcut and optional merged branch deletion.
 Refresh the selection on lists. At review and before each dispatch skip
-changed or missing candidates. Name risks and kept branches per row.
-Only a separate button starts ordinary removal, once per item. Refresh
-once after all answers and verify as before.
-
-Pending Q2, a second review may offer force after an explicit refusal
-for an unchanged dirty named branch. Use the final fresh, complete list
-to check refusals. Show the loss count and folder, initially unchecked.
-Allow individual opt-in only, then a separate discard button naming the
-count. Never use Enter, the ordinary Confirm action or a blanket toggle
-to force. Keep branches, recheck before sending, never retry a force.
-Retain earlier results. Verify the second pass with one more list.
+changed or missing candidates. Only an explicit confirmation starts
+ordinary removal, once per Ready item. Refresh once after all answers.
 
 ## How it fails
 
 Follow T5s.1 for cancellation, restart, authority, late reads, missing
 answers, failed writes and verification. A disconnect or list error stops
-pending requests and disables force. No force from a changed candidate,
-an unconfirmed request or a truncated read. The existing path-based API
-cannot detect same-count edits or prevent edits or replacement after a
-read. The discard warning applies to all changes in each chosen folder.
-Older daemons use the same messages. No state survives a closed tab.
-
-## Questions for the owner
-
-See M5s Q2.
+pending batch requests. The path-based API cannot detect same-count
+edits or prevent changes after a read. Older daemons use the same
+messages. No state survives a closed tab.
 
 ## Review
 
@@ -71,3 +55,27 @@ require a separate owner decision on Q2.
 
 The reviewer approved the revised size order. Rebuild from the raw
 listing on reopen and keep any existing review in its snapshot order.
+
+## Individual exceptions under the existing Q2 rule
+
+Without a change to Q2, the batch still removes only Ready rows.
+For unchanged folders that need an individual decision (uncommitted
+changes or unmerged commits), keep these checks and offer **Review next**
+from the results. It ends the batch and opens the existing single-folder
+dialog with its own fresh read, loss details, confirmation, refusal and
+force safeguards. Never chain removal or promote an exception into a
+batch. Never offer that shortcut for locked, active, missing, unreadable,
+replaced or failed items.
+
+Keep the remaining checks in the tab and expose **Review next** directly
+in the toolbar for a selection containing only these exceptions. Each
+click picks the first such check in full list order. Recheck the stored
+identity against the latest list before opening. Keep the other checks
+on cancel or failure. Show All when opening this way so the chosen folder
+is visible. A failed list or change cannot silently target a different
+folder. Closing the tab forgets the selection. This uses individual
+cleanup unchanged and adds no permission to discard anything.
+
+Independent app reviewer, 2026-12-19. Approved Review next as navigation
+under Q2. Identity is checked at handoff. The individual dialog continues
+to refresh by path and can offer ordinary removal after a failed read.

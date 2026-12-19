@@ -9,13 +9,13 @@ use super::super::text::Face;
 use super::Tab;
 use crate::model::layout::Rect;
 use crate::model::worktrees::Hit;
-use crate::model::worktrees::batch::{Action, Item, Phase, Review};
+use crate::model::worktrees::batch::{Action, Individual, Item, Phase, Review};
 use crate::model::worktrees::rows::folder_name;
 
 const WIDTH: f32 = 580.0;
 const LINE: f32 = 22.0;
 
-pub(super) fn draw(tab: &mut Tab, review: &Review, area: Rect, machine: &str) {
+pub(super) fn draw(tab: &mut Tab, review: &Review, area: Rect, machine: &str, next: Option<Individual>) {
     let ui = tab.c.ui();
     let width = WIDTH.min(area.w - 2.0 * Review::MARGIN).max(0.0);
     let shown = review.visible(area.h);
@@ -42,7 +42,7 @@ pub(super) fn draw(tab: &mut Tab, review: &Review, area: Rect, machine: &str) {
             Rect::new(inner.right() + 6.0, inner.y + Review::HEAD + first as f32 * step, 4.0, shown as f32 * step);
         tab.c.s.rect(thumb, ui.muted, 2.0);
     }
-    footer(tab, review, Rect::new(inner.x, y, inner.w, Review::FOOT));
+    footer(tab, review, Rect::new(inner.x, y, inner.w, Review::FOOT), next);
 }
 
 fn heading(tab: &mut Tab, review: &Review, inner: Rect, machine: &str) {
@@ -51,10 +51,7 @@ fn heading(tab: &mut Tab, review: &Review, inner: Rect, machine: &str) {
     let n = review.items.len();
     let (title, detail) = match review.phase {
         Phase::Checking(_) => ("Checking worktrees…".into(), format!("{n} selected")),
-        Phase::Review => (
-            format!("{}?", remove_words(review)),
-            format!("{} selected · clean, merged, no active terminals", review.total()),
-        ),
+        Phase::Review => (format!("{}?", remove_words(review)), review.summary()),
         Phase::Removing(i) => ("Cleaning up…".into(), format!("Worktree {} of {n}", i + 1)),
         Phase::Verifying(_) => ("Verifying removals…".into(), "Refreshing the list".into()),
         Phase::Done => ("Cleanup results".into(), format!("{} of {n} removed", review.removed())),
@@ -107,7 +104,7 @@ fn item_row(tab: &mut Tab, item: &Item, row: Rect) {
     tab.c.s.hit_area(row, target, format!("{name} · {path} · {status}"));
 }
 
-fn footer(tab: &mut Tab, review: &Review, area: Rect) {
+fn footer(tab: &mut Tab, review: &Review, area: Rect, next: Option<Individual>) {
     let ui = tab.c.ui();
     let z = Sizes::of(tab.c.look);
     let y = area.bottom() - BUTTON;
@@ -138,6 +135,10 @@ fn footer(tab: &mut Tab, review: &Review, area: Rect) {
         let words = remove_words(review);
         let target = tab.target(Hit::Batch(Action::Confirm));
         right = button(tab.c.s, tab.c.look, tab.c.fonts, right, y, &words, target, words.clone(), true).x - 10.0;
+    }
+    if let Some(item) = next {
+        let bar = Rect::new(area.x, y, area.w, BUTTON);
+        right = super::toolbar::review_button(tab, bar, Some(item)) - 10.0;
     }
     let label = if review.phase == Phase::Done { "Done" } else { "Cancel" };
     let target = tab.target(Hit::Batch(Action::Close));

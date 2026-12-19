@@ -1,12 +1,13 @@
 //! What a worktrees tab's list says: each
 //! repository that has a linked worktree, then its worktrees, each a
-//! card, the biggest on disk first; every word made from the facts the
+//! card, initially biggest first. Every word comes from the facts the
 //! daemon sent. Nothing here is worked out that the daemon tells: a
 //! worktree it couldn't read says git's reason in place of its counts,
 //! one it couldn't compare is never "nothing to lose", and one it hasn't
 //! measured yet says so in place of a size (D27).
 
 use crate::model::machines::seen_short;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 use yori_client::TerminalId;
@@ -189,11 +190,24 @@ impl Row {
 /// measured last, and what ties as the daemon listed it): built once
 /// when it comes, not each time it is drawn.
 pub fn rows(list: &Worktrees) -> Vec<Row> {
-    matching_rows(list, |_, _| true)
+    matching_rows(list, &[], |_, _| true)
 }
 
-/// Group and total only the worktrees that pass the current filter.
-pub(super) fn matching_rows(list: &Worktrees, mut include: impl FnMut(&Repository, &Worktree) -> bool) -> Vec<Row> {
+/// Keep the previous full list's relative order, with new entries after
+/// existing ones. Only visible folders contribute to a filtered heading.
+pub(super) fn matching_rows(
+    list: &Worktrees,
+    previous: &[Row],
+    mut include: impl FnMut(&Repository, &Worktree) -> bool,
+) -> Vec<Row> {
+    let mut repositories = BTreeMap::new();
+    let mut folders = BTreeMap::new();
+    for (position, row) in previous.iter().enumerate() {
+        match row {
+            Row::Repository { path, .. } => repositories.insert(path, position),
+            Row::Worktree(line) => folders.insert(&line.path, position),
+        };
+    }
     let mut groups = Vec::new();
     for repo in &list.repositories {
         let worktrees: Vec<_> = repo.worktrees.iter().filter(|tree| include(repo, tree)).collect();
@@ -202,11 +216,14 @@ pub(super) fn matching_rows(list: &Worktrees, mut include: impl FnMut(&Repositor
             groups.push((measured, repo, worktrees));
         }
     }
-    groups.sort_by_key(|(bytes, _, _)| std::cmp::Reverse(*bytes));
+    groups.sort_by_key(|(bytes, repo, _)| {
+        (repositories.get(&repo.path).copied().unwrap_or(usize::MAX), std::cmp::Reverse(*bytes))
+    });
     let mut out = Vec::new();
     for (bytes, repo, mut worktrees) in groups {
         out.push(heading(repo, &worktrees, bytes));
-        worktrees.sort_by_key(|w| std::cmp::Reverse(w.size.bytes()));
+        worktrees
+            .sort_by_key(|w| (folders.get(&w.path).copied().unwrap_or(usize::MAX), std::cmp::Reverse(w.size.bytes())));
         out.extend(worktrees.into_iter().map(|w| Row::Worktree(Box::new(line(w)))));
     }
     out

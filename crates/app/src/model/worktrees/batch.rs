@@ -2,20 +2,21 @@
 //! never add worktrees or turn a refusal into a forced removal.
 
 use super::NotRemoved;
+use super::candidate::{Candidate, Eligibility, Identity};
 use super::listing::Listing;
 use super::rows::head_words;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use yori_client::worktrees::{BranchOutcome, ComparedWith, DiskSize, Head, Removal, Removed, Worktree, disk_size};
+use yori_client::worktrees::{BranchOutcome, Head, Removal, Removed, disk_size};
 
 /// Actions specific to selecting and reviewing multiple worktrees.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
     /// Show all linked worktrees.
     All,
-    /// Only show worktrees eligible for bulk cleanup.
+    /// Only show Ready worktrees.
     Ready,
-    /// Check all eligible rows.
+    /// Add every Ready row.
     SelectReady,
     /// Uncheck all rows.
     Clear,
@@ -23,6 +24,8 @@ pub enum Action {
     Toggle(PathBuf),
     /// Recheck the selection before asking for confirmation.
     Review,
+    /// Open the normal confirmation for this specific checked folder.
+    Individual(Individual),
     /// Toggle merged branch deletion.
     Branches,
     /// Start non-forced removal of the reviewed worktrees.
@@ -33,46 +36,11 @@ pub enum Action {
     Scroll,
 }
 
-/// A path can be reused or switched to another branch between reads.
+/// A rendered shortcut must not follow a later change to the selection.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Identity {
-    repository: PathBuf,
-    head: Head,
-    made: Option<u64>,
-    base: String,
-    commit: String,
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct Candidate {
-    identity: Identity,
-    size: DiskSize,
-}
-
-impl Candidate {
-    pub(super) fn from_worktree(repo: &Path, tree: &Worktree) -> Option<Self> {
-        if tree.locked || tree.gone || !tree.terminals.is_empty() || !tree.has_nothing_to_lose() {
-            return None;
-        }
-        let ComparedWith::MergeBase { branch, commit, .. } = &tree.facts()?.compared_with else { return None };
-        let identity = Identity {
-            repository: repo.into(),
-            head: tree.head.clone(),
-            made: tree.made_at,
-            base: branch.clone(),
-            commit: commit.clone(),
-        };
-        Some(Self { identity, size: tree.size })
-    }
-
-    fn refresh(&mut self, listing: &Listing, path: &Path) -> bool {
-        let Some(current) = listing.ready.get(path) else { return false };
-        if current.identity != self.identity {
-            return false;
-        }
-        self.size = current.size;
-        true
-    }
+pub struct Individual {
+    pub(crate) path: PathBuf,
+    identity: Box<Identity>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -84,11 +52,16 @@ pub(crate) struct Batch {
 
 impl Batch {
     pub(crate) fn toggle(&mut self, listing: &Listing, path: PathBuf) {
-        if let Some(candidate) = listing.ready.get(&path)
+        if let Some(candidate) = listing.candidates.get(&path)
             && self.checked.remove(&path).is_none()
         {
             self.checked.insert(path, candidate.clone());
         }
+    }
+
+    pub(crate) fn select_ready(&mut self, listing: &Listing) {
+        self.checked
+            .extend(listing.candidates.iter().filter(|(_, item)| item.ready()).map(|(p, c)| (p.clone(), c.clone())));
     }
 
     pub(crate) fn total(&self) -> String {
@@ -96,19 +69,59 @@ impl Batch {
     }
 
     pub(crate) fn refresh(&mut self, listing: &Listing) {
-        self.checked.retain(|path, candidate| candidate.refresh(listing, path));
+        self.checked.retain(|path, candidate| candidate.refresh(listing.candidates.get(path)));
         if let Some(review) = &mut self.review {
             review.refresh(listing);
         }
     }
 
-    pub(crate) fn open(&mut self, from: u64) {
-        let items = self
-            .checked
+    pub(crate) fn next_individual(&self, listing: &Listing) -> Option<Individual> {
+        if listing.problem.is_some() || self.checked.is_empty() {
+            return None;
+        }
+        match &self.review {
+            Some(review) if review.phase != Phase::Done => return None,
+            None if !self.checked.values().all(Candidate::individual) => return None,
+            _ => {}
+        }
+        let path = listing
+            .rows()
             .iter()
-            .map(|(path, candidate)| Item { path: path.clone(), candidate: candidate.clone(), state: Outcome::Pending })
+            .filter_map(|r| r.line())
+            .map(|line| &line.path)
+            .find(|path| self.checked.get(*path).is_some_and(Candidate::individual))?;
+        let candidate = self.checked.get(path)?;
+        if candidate.identity != listing.candidates.get(path)?.identity {
+            return None;
+        }
+        if let Some(review) = &self.review
+            && !review.individuals().any(|item| item.path == *path)
+        {
+            return None;
+        }
+        Some(Individual { path: path.clone(), identity: Box::new(candidate.identity.clone()) })
+    }
+
+    pub(crate) fn close_review(&mut self) {
+        let Some(review) = self.review.take() else { return };
+        if review.phase != Phase::Done {
+            return;
+        }
+        let retained: BTreeSet<_> = review.individuals().map(|item| &item.path).collect();
+        self.checked.retain(|path, _| retained.contains(path));
+    }
+
+    pub(crate) fn snapshot(&self, listing: &Listing) -> Review {
+        let items = listing
+            .rows()
+            .iter()
+            .filter_map(|row| {
+                let path = &row.line()?.path;
+                let candidate = self.checked.get(path)?.clone();
+                Some(Item { path: path.clone(), candidate, state: Outcome::Pending })
+            })
             .collect();
-        self.review = Some(Review { items, phase: Phase::Checking(from), delete_branches: false, scroll: 0 });
+        Review { items, phase: Phase::Checking(listing.fresh_from()), delete_branches: false, scroll: 0 }
     }
 }
 
@@ -151,6 +164,7 @@ pub(crate) struct Item {
 #[derive(Clone, Debug)]
 enum Outcome {
     Pending,
+    Individual,
     Removing,
     Verify(Removed),
     Removed(String),
@@ -162,10 +176,15 @@ impl Item {
         if !matches!(self.state, Outcome::Pending) {
             return false;
         }
-        if self.candidate.refresh(listing, &self.path) {
-            return true;
-        }
-        self.state = Outcome::Problem("Skipped · changed or no longer ready".into());
+        self.state = if !self.candidate.refresh(listing.candidates.get(&self.path)) {
+            Outcome::Problem("Skipped · folder changed or missing".into())
+        } else {
+            match self.candidate.identity.eligibility {
+                Eligibility::Ready => return true,
+                Eligibility::Individual => Outcome::Individual,
+                Eligibility::Skip(reason) => Outcome::Problem(format!("Skipped · {reason}")),
+            }
+        };
         false
     }
 
@@ -174,12 +193,13 @@ impl Item {
     }
 
     pub(crate) fn problem(&self) -> bool {
-        matches!(self.state, Outcome::Problem(_))
+        matches!(self.state, Outcome::Individual | Outcome::Problem(_))
     }
 
     pub(crate) fn status(&self) -> String {
         match &self.state {
             Outcome::Pending => super::rows::size_words(self.candidate.size),
+            Outcome::Individual => "Review individually".into(),
             Outcome::Removing => "Removing…".into(),
             Outcome::Verify(_) => "Verifying…".into(),
             Outcome::Removed(words) | Outcome::Problem(words) => words.clone(),
@@ -220,6 +240,24 @@ impl Review {
         let last = self.items.len() - self.visible(height);
         let next = self.scroll.min(last).saturating_add_signed(rows).min(last);
         std::mem::replace(&mut self.scroll, next) != next
+    }
+
+    fn individuals(&self) -> impl Iterator<Item = &Item> {
+        self.items.iter().filter(|item| matches!(item.state, Outcome::Individual))
+    }
+
+    pub(crate) fn summary(&self) -> String {
+        let ready = self.pending();
+        let individual = self.individuals().count();
+        let skipped = self.items.len() - ready - individual;
+        let mut words = format!("{} ready", self.total());
+        if individual > 0 {
+            words.push_str(&format!(" · {individual} to review individually"));
+        }
+        if skipped > 0 {
+            words.push_str(&format!(" · {skipped} skipped"));
+        }
+        words
     }
 
     pub(crate) fn pending(&self) -> usize {

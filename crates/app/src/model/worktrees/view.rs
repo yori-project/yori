@@ -112,15 +112,15 @@ impl View {
         }
     }
 
-    /// Keep checks attached to the same worktrees even when sizes reorder the list.
+    /// Keep checks attached to the same worktrees across list updates.
     pub(crate) fn refresh_batch(&mut self, listing: &Listing) {
         self.batch.refresh(listing);
         self.scroll = self.scroll.min(self.rows(listing).len().saturating_sub(1));
         if self.batch.ready_only {
-            if self.selected.as_ref().is_some_and(|path| !listing.ready.contains_key(path)) {
+            if self.selected.as_ref().is_some_and(|path| !listing.is_ready(path)) {
                 self.selected = None;
             }
-            if self.detail.as_ref().is_some_and(|d| !listing.ready.contains_key(d.path())) {
+            if self.detail.as_ref().is_some_and(|d| !listing.is_ready(d.path())) {
                 self.detail = None;
             }
         }

@@ -168,3 +168,168 @@ fn closing_the_tab_drops_unsent_removals() {
     answer(&mut w, removed(2));
     assert_eq!(asks(&w.take_effects()), [WorktreesEffect::List { machine: m }]);
 }
+
+#[test]
+fn space_checks_a_non_ready_row_and_select_ready_adds_without_replacing_it() {
+    let (mut w, m, p) = opened();
+    w.worktrees_key(Some("down"));
+    w.worktrees_key(Some("down"));
+    w.worktrees_key(Some("space"));
+    assert!(w.worktrees.views[&p].batch.checked.contains_key(Path::new("/h/draft")));
+    click(&mut w, p, Action::Ready);
+    click(&mut w, p, Action::SelectReady);
+    assert_eq!(w.worktrees.views[&p].batch.checked.len(), 2);
+    click(&mut w, p, Action::Review);
+    listed_again(&mut w, &m, api());
+    assert_eq!(review(&w, p).items[1].path, Path::new("/h/draft"));
+    assert_eq!(review(&w, p).items[0].path, Path::new("/h/fix"));
+}
+
+#[test]
+fn initial_sizes_hold_across_removal_refresh_and_ready_until_reopening() {
+    let (mut w, m, p) = opened();
+    let sized = |path: &str, size| {
+        let mut tree = worktree(path, "topic");
+        tree.size = size;
+        tree
+    };
+    let names =
+        |w: &T, p| w.worktrees_rows(p).iter().filter_map(|row| Some(row.line()?.name.clone())).collect::<Vec<_>>();
+    let mut first = listed(vec![
+        repository(
+            "/h/foo",
+            vec![
+                sized("/h/a", DiskSize::Unknown),
+                sized("/h/b", DiskSize::Known(1)),
+                sized("/h/c", DiskSize::Known(10)),
+            ],
+        ),
+        repository("/h/bar", vec![sized("/h/d", DiskSize::Known(8))]),
+    ]);
+    first.repositories[0].worktrees[2].terminals.push(TerminalId::new("active"));
+    w.on_worktrees(WorktreesNotice::Measured { machine: m.clone(), list: first });
+    assert_eq!(names(&w, p), ["c", "b", "a", "d"]);
+    click(&mut w, p, Action::Ready);
+    assert_eq!(names(&w, p), ["b", "a", "d"]);
+    let next = listed(vec![
+        repository("/h/bar", vec![sized("/h/d", DiskSize::Known(100))]),
+        repository(
+            "/h/foo",
+            vec![
+                sized("/h/new", DiskSize::Known(12)),
+                sized("/h/a", DiskSize::Measuring),
+                sized("/h/b", DiskSize::Known(1)),
+            ],
+        ),
+    ]);
+    listed_again(&mut w, &m, next.clone());
+    click(&mut w, p, Action::All);
+    assert_eq!(names(&w, p), ["b", "a", "new", "d"]);
+    let mut settled = next;
+    settled.repositories[1].worktrees[1].size = DiskSize::Known(4);
+    w.on_worktrees(WorktreesNotice::Measured { machine: m.clone(), list: settled });
+    assert_eq!(names(&w, p), ["b", "a", "new", "d"]);
+    w.close_pane(p).unwrap();
+    w.open_worktrees(&m).unwrap();
+    assert_eq!(names(&w, w.layout.focused().unwrap()), ["d", "new", "a", "b"]);
+}
+
+#[test]
+fn mixed_results_open_an_individual_confirmation_without_removing_anything_else() {
+    let (mut w, m, p) = opened();
+    click(&mut w, p, Action::Toggle("/h/draft".into()));
+    click(&mut w, p, Action::Ready);
+    click(&mut w, p, Action::SelectReady);
+    click(&mut w, p, Action::Review);
+    w.take_effects();
+    listed_again(&mut w, &m, api());
+    assert_eq!(review(&w, p).items[1].status(), "Review individually");
+    assert!(w.worktrees.views[&p].batch.next_individual(&w.worktrees.listings[&m]).is_none());
+    click(&mut w, p, Action::Confirm);
+    assert_eq!(answer(&mut w, removed(2)), Removal { force: false, delete_branch: false });
+    assert_eq!(asks(&w.take_effects()), [WorktreesEffect::List { machine: m.clone() }]);
+    let mut end = api();
+    end.repositories[0].worktrees.remove(0);
+    end.generation = Generation::new(3);
+    listed_again(&mut w, &m, end);
+    let next = w.worktrees.views[&p].batch.next_individual(&w.worktrees.listings[&m]).unwrap();
+    click(&mut w, p, Action::Individual(next));
+    assert_eq!(asks(&w.take_effects()), [WorktreesEffect::List { machine: m }]);
+    let view = &w.worktrees.views[&p];
+    assert!(view.batch.review.is_none());
+    assert!(!view.batch.ready_only);
+    assert!(view.batch.checked.is_empty());
+    let dialog = view.clean_up.as_ref().unwrap();
+    assert_eq!(dialog.lose.path, Path::new("/h/draft"));
+    assert!(!dialog.lose.lines.is_empty());
+    assert!(!dialog.delete_branch());
+    assert_eq!(dialog.button(), Button::Checking);
+}
+
+#[test]
+fn a_stale_review_next_cannot_open_a_replacement_or_another_checked_folder() {
+    let (mut w, m, p) = opened();
+    let mut list = api();
+    let trees = &mut list.repositories[0].worktrees;
+    trees[0].state = trees[1].state.clone();
+    listed_again(&mut w, &m, list.clone());
+    for path in ["/h/draft", "/h/fix"] {
+        click(&mut w, p, Action::Toggle(path.into()));
+    }
+    let next = |w: &T| w.worktrees.views[&p].batch.next_individual(&w.worktrees.listings[&m]).unwrap();
+    let old = next(&w);
+    assert_eq!(old.path, Path::new("/h/fix"));
+    list.repositories[0].worktrees[0].made_at = Some(123);
+    listed_again(&mut w, &m, list);
+    click(&mut w, p, Action::Individual(old.clone()));
+    assert!(w.worktrees.views[&p].clean_up.is_none());
+    click(&mut w, p, Action::Toggle(old.path.clone()));
+    click(&mut w, p, Action::Individual(old));
+    assert!(w.worktrees.views[&p].clean_up.is_none());
+    let first = next(&w);
+    click(&mut w, p, Action::Individual(first));
+    assert!(w.worktrees.views[&p].clean_up.is_some());
+    w.worktrees_click(p, Hit::Cancel);
+    let second = next(&w);
+    assert_eq!(second.path, Path::new("/h/draft"));
+    w.on_worktrees(WorktreesNotice::Listed { machine: m.clone(), result: Err("offline".into()) });
+    click(&mut w, p, Action::Individual(second));
+    assert!(w.worktrees.views[&p].clean_up.is_none());
+    assert_eq!(asks(&w.take_effects()), [WorktreesEffect::List { machine: m }]);
+}
+
+#[test]
+fn done_keeps_only_individual_choices_and_never_retries_a_refused_request() {
+    let (mut w, m, p) = opened();
+    let mut list = api();
+    let trees = &mut list.repositories[0].worktrees;
+    for reason in ["locked", "gone", "active", "unreadable"] {
+        let mut tree = worktree(&format!("/h/{reason}"), reason);
+        match reason {
+            "locked" => tree.locked = true,
+            "gone" => tree.gone = true,
+            "active" => tree.terminals.push(TerminalId::new("api")),
+            _ => tree.state = State::Unreadable { reason: "no access".into() },
+        }
+        trees.push(tree);
+    }
+    listed_again(&mut w, &m, list.clone());
+    for tree in &list.repositories[0].worktrees {
+        click(&mut w, p, Action::Toggle(tree.path.clone()));
+    }
+    click(&mut w, p, Action::Review);
+    w.take_effects();
+    listed_again(&mut w, &m, list.clone());
+    let batch = review(&w, p);
+    assert_eq!(batch.pending(), 1);
+    assert!(batch.summary().ends_with("1 to review individually · 4 skipped"));
+    click(&mut w, p, Action::Confirm);
+    assert!(!answer(&mut w, Err(NotRemoved::Refused("busy".into()))).force);
+    assert_eq!(asks(&w.take_effects()), [WorktreesEffect::List { machine: m.clone() }]);
+    listed_again(&mut w, &m, list);
+    click(&mut w, p, Action::Close);
+    let batch = &w.worktrees.views[&p].batch;
+    assert_eq!(batch.checked.len(), 1);
+    assert_eq!(batch.next_individual(&w.worktrees.listings[&m]).unwrap().path, Path::new("/h/draft"));
+    assert!(asks(&w.take_effects()).is_empty());
+}

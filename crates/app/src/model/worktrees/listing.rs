@@ -4,13 +4,21 @@
 //! being measured comes once more by itself when its daemon is done:
 //! nothing is asked for that, and nothing here waits a set time (D27).
 
-use super::batch::Candidate;
+use super::candidate::Candidate;
 use super::rows::{Age, Row, matching_rows, rows, summary};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::path::PathBuf;
 use std::time::Instant;
 use yori_client::worktrees::{Repository, Worktree, Worktrees};
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Order {
+    #[default]
+    Sidebar,
+    Measuring,
+    Fixed,
+}
 
 /// A machine's list, and the ask under way.
 #[derive(Debug, Clone, Default)]
@@ -29,8 +37,9 @@ pub struct Listing {
     /// The rows of `list`, built when it came.
     rows: Vec<Row>,
     ready_rows: Vec<Row>,
-    /// Eligible linked worktrees indexed by their full paths.
-    pub(crate) ready: BTreeMap<PathBuf, Candidate>,
+    order: Order,
+    pub(crate) candidates: BTreeMap<PathBuf, Candidate>,
+    pub(crate) ready_count: usize,
     /// How many asks have been answered.
     pub reads: u64,
     /// How many asks have been made: they are answered one at a time, in
@@ -94,15 +103,38 @@ impl Listing {
     }
 
     fn replace(&mut self, list: Worktrees, now: Instant) {
-        self.rows = rows(&list);
-        self.ready.clear();
-        self.ready_rows = matching_rows(&list, |repo, tree| {
-            let Some(candidate) = Candidate::from_worktree(&repo.path, tree) else { return false };
-            self.ready.insert(tree.path.clone(), candidate);
-            true
-        });
         self.list = Some(list);
         self.came = Some(now);
+        self.rebuild();
+    }
+
+    pub(crate) fn open_tab(&mut self) {
+        self.order = Order::Measuring;
+        self.rebuild();
+    }
+
+    pub(crate) fn close_tab(&mut self) {
+        self.order = Order::Sidebar;
+    }
+
+    fn rebuild(&mut self) {
+        let Some(list) = &self.list else { return };
+        self.rows = match self.order {
+            Order::Fixed => matching_rows(list, &self.rows, |_, _| true),
+            Order::Sidebar | Order::Measuring => rows(list),
+        };
+        if self.order == Order::Measuring && !self.rows.is_empty() && !list.is_measuring() {
+            self.order = Order::Fixed;
+        }
+        self.candidates.clear();
+        self.ready_count = 0;
+        self.ready_rows = matching_rows(list, &self.rows, |repo, tree| {
+            let candidate = Candidate::from_worktree(&repo.path, tree);
+            let ready = candidate.ready();
+            self.ready_count += usize::from(ready);
+            self.candidates.insert(tree.path.clone(), candidate);
+            ready
+        });
     }
 
     /// `at` (a time from the list, in milliseconds since 1970) as seen
@@ -124,6 +156,10 @@ impl Listing {
     /// The list's rows, as its tab draws them: none before the first list.
     pub fn rows(&self) -> &[Row] {
         &self.rows
+    }
+
+    pub(crate) fn is_ready(&self, path: &Path) -> bool {
+        self.candidates.get(path).is_some_and(Candidate::ready)
     }
 
     /// Ready rows include only their own groups and size totals.
@@ -249,8 +285,7 @@ pub(crate) mod tests {
         let of_the_first = vec![sized("/h/typo", "typo", Known(104_000_000)), sized("/h/links", "links", Known(9))];
         l.on_measured(listed_at(1, api(of_the_first)), Instant::now());
         assert_eq!((sizes(&l), l.measured), (held, 0));
-        // The held list's own second coming is taken whole: biggest
-        // first, and what it still has no size for is unknown for good.
+        // Only the held list can supply its final measurements.
         let of_the_held = vec![sized("/h/typo", "made-again", Unknown), sized("/h/links", "links", Known(7))];
         l.on_measured(listed_at(2, api(of_the_held)), Instant::now());
         let settled = [("links".into(), "links".into(), Known(7)), ("typo".into(), "made-again".into(), Unknown)];

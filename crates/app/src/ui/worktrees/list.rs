@@ -1,7 +1,7 @@
 //! The worktrees tab's list: a line saying how
 //! many there are and when its machine searched, then each repository's
 //! heading with its worktrees under it, each a card as wide as the list
-//! ([`super::card`]), the biggest first. Only what is in view is drawn.
+//! ([`super::card`]), initially biggest first. Only visible rows are drawn.
 
 use super::super::canvas::Type;
 use super::super::changes::sizes::Sizes;

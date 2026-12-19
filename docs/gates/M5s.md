@@ -14,6 +14,7 @@ without waiting for a new inventory before and after every removal.
 ## In scope
 
 - T5s.1 Worktree list, selection, review, progress and results.
+- T5s.2 Mixed selection, stable initial size order and individual review.
 
 ## Explicitly out
 
@@ -52,7 +53,7 @@ without waiting for a new inventory before and after every removal.
 
 | # | Question | Options and recommendation | Built meanwhile | Raised by / date | Owner's answer |
 |---|---|---|---|---|---|
-| 1 | Which non-ready items may a batch remove? | Keep unmerged branches and skip active, locked, missing, unreadable and at-risk detached worktrees. After a refusal for a dirty folder offer an individual opt-in in a fresh review, or leave force to single cleanup. | Selection and sorting only | App / 2026-12-19 | Pending |
+| 1 | Which non-ready items may a batch remove? | Keep unmerged branches and skip active, locked, missing, unreadable and at-risk detached worktrees. After a refusal for a dirty folder offer an individual opt-in in a fresh review, or leave force to single cleanup. | Selection, stable order and individual confirmation under Q2 | App / 2026-12-19 | Pending |
 
 ## Changes to locked answers
 

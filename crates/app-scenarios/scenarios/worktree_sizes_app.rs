@@ -37,10 +37,16 @@ async fn the_cards_say_their_sizes_once_measured_the_biggest_first(w: &mut World
     let studio = w.machine("studio").await?;
     let alice = w.person("alice").owner_on(&studio).await?;
     // `src/api` with a small worktree and one holding 2 MB of build
-    // output; `src/lib` with one holding 5 MB; `src/web` with none.
+    // output; `src/lib` with a small one and one holding 5 MB; `src/web` with none.
     let api =
         format!("{} && {} && {} && {}", repository("api"), worktree("small"), worktree("big"), fill("big", 2_000_000));
-    let lib = format!("{} && {} && {}", repository("lib"), worktree("huge"), fill("huge", 5_000_000));
+    let lib = format!(
+        "{} && echo target/ >> .git/info/exclude && {} && {} && {}",
+        repository("lib"),
+        worktree("tiny"),
+        worktree("huge"),
+        fill("huge", 5_000_000)
+    );
     alice.sets_up_repositories(&studio, &format!("{api}\n{lib}\n{}", repository("web"))).await?;
 
     // Her app there asks once, as it reaches studio, for the icon's
@@ -49,7 +55,7 @@ async fn the_cards_say_their_sizes_once_measured_the_biggest_first(w: &mut World
     let app = w.person("alice").on(&studio).sized(1280, 800).app().await?;
     app.opens_app().await?;
     let at = studio.clone();
-    app.sees_that("sees the worktrees icon on studio's row, counting 3", move |s| sidebar_count(s, &at) == 3).await?;
+    app.sees_that("sees the worktrees icon on studio's row, counting 4", move |s| sidebar_count(s, &at) == 4).await?;
     app.clicks("Worktrees on studio").await?;
     app.sees_that("sees each card's size, from the list studio sent again by itself", |s| {
         let words = |name: &str| row(s, name).map(|r| r["size_words"].clone());
@@ -67,9 +73,20 @@ async fn the_cards_say_their_sizes_once_measured_the_biggest_first(w: &mut World
     // no linked worktree.
     app.sees_that("sees lib's card first, then api's by size, and nothing of web or the main checkouts", |s| {
         let rows = &s["worktrees"]["rows"];
-        listed(s) == ["repository lib", "worktree huge", "repository api", "worktree big", "worktree small"]
-            && rows[0]["words"] == "1 worktree · 5 MB"
-            && rows[2]["worktrees"] == 2
+        listed(s)
+            == ["repository lib", "worktree huge", "worktree tiny", "repository api", "worktree big", "worktree small"]
+            && rows[0]["words"] == "2 worktrees · 5 MB"
+            && rows[3]["worktrees"] == 2
+    })
+    .await?;
+    app.clicks("Select huge").await?;
+    app.clicks("Review cleanup").await?;
+    app.sees_that("can remove the largest worktree", |s| s["worktrees"]["batch"]["phase"] == "review").await?;
+    app.clicks("Remove 1 worktree").await?;
+    app.sees_that("sees lib stay first after removing its largest worktree", |s| {
+        s["worktrees"]["batch"]["removed"] == 1
+            && row(s, "tiny").is_some_and(|r| r["size"].is_u64())
+            && listed(s) == ["repository lib", "worktree tiny", "repository api", "worktree big", "worktree small"]
     })
     .await?;
     Ok(())

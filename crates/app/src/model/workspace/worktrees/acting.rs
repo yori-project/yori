@@ -301,6 +301,11 @@ impl Workspace {
             }
             _ => return Ok(()),
         };
+        self.step_worktree_selection(pane, step);
+        Ok(())
+    }
+
+    pub(super) fn step_worktree_selection(&mut self, pane: PaneId, step: isize) {
         // The list's height, under its line of words; none before the
         // window is laid out, when the selected card is put at the top.
         let pane_height = self.pane_rects().iter().find(|(shown, _)| *shown == pane).map(|(_, rect)| rect.h);
@@ -309,7 +314,6 @@ impl Workspace {
         if let Some(view) = views.get_mut(&pane) {
             view.step(listings.get(&view.machine).map_or(&[], |l| view.rows(l)), step, room);
         }
-        Ok(())
     }
 
     /// Scroll what `over` names in tab `pane` (its list, its tree, its

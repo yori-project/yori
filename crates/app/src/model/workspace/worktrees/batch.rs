@@ -3,7 +3,7 @@
 use super::super::{Effect, Workspace};
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
-use crate::model::worktrees::batch::{Action, Phase};
+use crate::model::worktrees::batch::{Action, Individual, Phase};
 use crate::model::worktrees::{Hit, Tabs, WorktreesEffect};
 use std::path::Path;
 
@@ -13,6 +13,9 @@ impl Workspace {
         let Some(view) = views.get_mut(&pane) else { return Ok(()) };
         if view.clean_up.is_some() {
             return Ok(());
+        }
+        if let Action::Individual(next) = action {
+            return self.open_individual(pane, next);
         }
         if view.batch.review.is_some() {
             self.review_click(pane, action);
@@ -27,14 +30,14 @@ impl Workspace {
                 view.refresh_batch(listing);
             }
             Action::Toggle(path) => view.batch.toggle(listing, path),
-            Action::SelectReady => view.batch.checked.clone_from(&listing.ready),
+            Action::SelectReady => view.batch.select_ready(listing),
             Action::Clear => view.batch.checked.clear(),
             Action::Review if !view.batch.checked.is_empty() => {
-                let from = listing.fresh_from();
+                let review = view.batch.snapshot(listing);
                 self.ask_worktrees(&machine)?;
                 if let Some(view) = self.worktrees.views.get_mut(&pane) {
                     view.said = None;
-                    view.batch.open(from);
+                    view.batch.review = Some(review);
                 }
             }
             _ => {}
@@ -42,16 +45,31 @@ impl Workspace {
         Ok(())
     }
 
+    fn open_individual(&mut self, pane: PaneId, next: Individual) -> Result<(), String> {
+        let Some(view) = self.worktrees.views.get(&pane) else { return Ok(()) };
+        if let Some(why) = self.worktrees_refused(&view.machine) {
+            return Err(why);
+        }
+        let Some(listing) = self.worktrees.listings.get(&view.machine) else { return Ok(()) };
+        if view.batch.next_individual(listing).as_ref() != Some(&next) {
+            return Err("Selection changed. Check the list again.".into());
+        }
+        let Some(view) = self.worktrees.views.get_mut(&pane) else { return Ok(()) };
+        view.batch.close_review();
+        self.open_clean_up(pane, &next.path)?;
+        if let Some(view) = self.worktrees.views.get_mut(&pane) {
+            view.batch.ready_only = false;
+            view.batch.checked.remove(&next.path);
+        }
+        self.step_worktree_selection(pane, 0);
+        Ok(())
+    }
+
     fn review_click(&mut self, pane: PaneId, action: Action) {
         let Some(view) = self.worktrees.views.get_mut(&pane) else { return };
         let Some(review) = &mut view.batch.review else { return };
         match action {
-            Action::Close if !review.busy() => {
-                if review.phase == Phase::Done {
-                    view.batch.checked.clear();
-                }
-                view.batch.review = None;
-            }
+            Action::Close if !review.busy() => view.batch.close_review(),
             Action::Branches if review.phase == Phase::Review && review.has_branches() => {
                 review.delete_branches = !review.delete_branches;
             }

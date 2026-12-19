@@ -148,7 +148,7 @@ showed.
 | no new field: a session's tabs as a group of the strip (`tabs[].group.label` and `tabs[].panes`, each pane's `session_name` and `name`), read as one layout. Its protocol people read the machine's own structure (`sees_layout`, `no tabs` for a solo session). `yori join` of a session of several terminals lists them and ends, which `joins_with` at the command line takes as joined. | **built** | `sees_tabs`, S-103 |
 | `panes[].bar.private` (whether its bar, dragged onto a strip, takes its terminal to a private session: a shared session's pane, for an Owner of it); `drag.target` `{"private": true, "before"}` (the first tab of the group its new session's group lands before, or null); command `pane.to-private [pane]`, refused at once for a tab's only pane (nothing is said to the others). | **built** | `drags_to_a_private_session`, `moves_the_pane_to_a_private_session`, `drags_the_pane_but_it_stays`, `sees_the_pane_say`, `sees_no_app_pane_of`, S-105, the `tabs` smoke check |
 | `sidebar.machines[].worktrees` (the count beside the worktrees icon on its row, null with no icon); `tabs[].kind` `worktrees`; `worktrees` (null while no worktrees tab is open; client.md, "Automation surface", has every field: the list's `rows`, the shown worktree's `detail` with its `tree`, `diff` and `text`, Clean up's `dialog`, `said`, `reading`, `reads`); buttons `Worktrees on <machine>`, `Worktree <folder>`, `Clean up <folder>`, `Folder <path>` and `File <path>` (from the worktree), `Remove`, `Remove anyway`, `Cancel`, `Also delete branch <branch> if merged`; commands `worktrees.open [machine]`, `worktrees.clean-up [path]`. | **built** | S-115 to S-118, `comes_back_until_they` |
-| `worktrees.measured` (how many lists came again by themselves with sizes measured since); each `worktrees.rows[]` in the order drawn, biggest first: a `repository` row gains `worktrees`, `size` (bytes together, null while any isn't measured) and `words` ("2 worktrees · 19.3 GB"); a `worktree` row gains `size` (bytes, null while not measured), `size_words` ("104 MB", "measuring…", "size unknown") and `merged`, and loses `removable` (every row is a linked worktree; no row is a main checkout's, so no mark is "main checkout"). Button `Worktrees on <machine>` is the icon on the machine's row | **built** | S-115, S-117, S-118, S-121 |
+| `worktrees.measured` (how many lists came again by themselves with sizes measured since); each `worktrees.rows[]` in the order drawn, initially biggest first: a `repository` row gains `worktrees`, `size` (bytes together, null while any isn't measured) and `words` ("2 worktrees · 19.3 GB"); a `worktree` row gains `size` (bytes, null while not measured), `size_words` ("104 MB", "measuring…", "size unknown") and `merged`, and loses `removable` (every row is a linked worktree; no row is a main checkout's, so no mark is "main checkout"). Button `Worktrees on <machine>` is the icon on the machine's row | **built** | S-115, S-117, S-118, S-121 |
 | `history.entries[].resume` (null, or the Resume button on a terminal's start with an agent's conversation: `program`, the agent's catalog id, and `can_run`, false while dimmed or while a Resume from the tab is starting); `history.said` also says why the machine refused the last Resume, until the tab next reads; button `Resume` (a dimmed one by its tooltip, "yori-fake-agent isn't installed on studio") | **built** | `sees_the_agent_conversing`, `sees_resume_offered`, `is_refused_resuming`, `starts_the_agent_in_a_missing_folder`, `makes_the_folder`, `sees_the_session_id`, S-131 |
 | `sidebar.sessions[].terminals[].mark` (the catalog id of the agent or running tool shown on that terminal's sidebar row, or null); `sidebar.sessions[].mark` falls back to the first running tool when the session has no agent | **built** | S-132 |
 | `prompt.kind` (`end-watched` for a question about ending a terminal someone else may be on, else `other`) and `prompt.dimmed` (why its confirm does nothing now, or null); `footer` saying who ended a terminal whose pane went ("kai ended `sh` in api"); requests `hold-listing` and `take-listing` (`machine`, by name), for an app a test started | **built** | `closes_the_tab_of`, `is_asked_to_end`, `is_asked_nothing`, `title_of_the_pane_of`, `sees_the_footer`, `holds_the_listing_of`, `takes_the_listing_of`, S-142 to S-144 |
@@ -616,28 +616,26 @@ S-116: ↓ and Enter show a worktree's files: a file added on the branch
 marked A, a changed one M, a deleted one D and an untracked one "new",
 `src` open with its count; a changed file's diff since main (what isn't
 committed too), side by side when asked, and an unchanged file's text;
-nothing offers staging. S-117: the main checkout has no card and no
-Clean up; the merged worktree's dialog has Remove as the
-default and its branch ticked, Enter removes it, and "Removed done.
-Deleted branch done." is said once the list shows it gone; the one with
-a change says what would be lost and who works there, Enter only
-cancels, Remove (offered once the list asked for as the dialog opens is
-read) gets git's reason and only then, the list read again, "Remove
-anyway", clicked once it takes a press (`dialog.ready`), which removes
-it, its unmerged branch kept in git's words; the command, given the main
-checkout's folder, says it isn't a worktree studio lists. S-118: Kai, an
-editor of a session on studio
+nothing offers staging. S-117 selects active and unmerged worktrees,
+adds Ready rows, skips the active one, removes two ready folders and
+uses Review next to confirm the unmerged folder separately. Git keeps
+all three branches. The main checkout has no card or Clean up. For a
+single merged worktree, Remove is the default with its branch checked.
+Enter removes it and "Removed done. Deleted branch done." appears once
+the folder disappears. A dirty folder shows the loss and its terminal.
+Enter cancels. After the fresh list, Remove gets Git's refusal. Only
+after another read can Remove anyway (`dialog.ready`) remove it. Git
+keeps its unmerged branch and explains why. The command refuses the main
+checkout because studio doesn't list it. S-118: Kai, an editor on studio
 (joined at his command line, his app on kai-box), has no worktrees icon
 on studio's row, and `worktrees.open studio` says "only an owner of studio
-lists its worktrees". S-121: three repositories, one with a worktree
-holding 5 MB, one with a small worktree and one holding 2 MB, one with
-none; the app asks once as it reaches studio, for the icon, and the
-cards' sizes ("5 MB", "2 MB") come from the list studio sends again by
-itself (`worktrees.measured` is 1: the first coming lacked them, so each
-card said "measuring…", which only the app's own tests can catch on
-screen, since nothing holds a measurement back); the cards are ordered
-biggest first, repositories by their worktrees together, and neither the
-repository without a linked worktree nor any main checkout is listed.
+lists its worktrees". S-121 uses three repositories. Two each have a
+small folder plus one holding 5 MB and 2 MB respectively. One has none.
+The app asks once for the icon. Studio sends sizes in a second list
+(`worktrees.measured` is 1). Only app tests catch "measuring…" reliably.
+Group totals and folder sizes start largest first. Main checkouts and
+empty groups stay hidden. Removing the 5 MB folder leaves its group
+first despite its smaller total.
 `worktrees_shots_for_the_owner` (ignored;
 `YORI_SHOTS=<dir>`; `tests/worktrees_shots.rs`) takes the worktrees tab's shots, in
 the dark and the light theme. Tagged `worktrees`, `app` (S-118 also
