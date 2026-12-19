@@ -111,3 +111,7 @@ Looked at only after everything else. People add their own:
 
 Mechanism, permissions and shared-session behaviour are settled at this
 milestone's gate. *Done when:* S-090…S-094 pass.
+
+## M10a — Release throughput ([gate](gates/M10a.md))
+
+- **T10a.1** Run independent release work in parallel and reuse build inputs.
