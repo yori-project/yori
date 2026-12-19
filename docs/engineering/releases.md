@@ -35,10 +35,17 @@ other build).
    In parallel, `daemon` waits up to an hour for all three binaries in
    an unsigned draft, records their SHA-256s and passes them to packaging.
    It checks every five seconds for ten minutes and every 30 seconds after that.
-   In `final-check`, two read-only macOS jobs run all parts of `just check`
-   on this exact commit in scratch homes. One runs the app rules, lint,
-   doctests and dependency checks. The other runs the test suite with the
-   latest signed daemon.
+   Two read-only `final-check` jobs split app rules, lint and doctests
+   from tests using the latest signed daemon. A separate read-only job
+   runs the dependency policy check against the published lock, completing
+   `just check` on the same desktop commit.
+
+   For overlapping releases, `packages` rebuilds the registry archives
+   at the daemon tag and verifies each SHA-256 against the desktop lock.
+   Each build and test runner fetches the previous published lock and
+   overlays these packages in its temporary registry, then runs offline.
+   No staged registry is cached. When the daemon run has already succeeded,
+   the tag builds directly from crates.io.
 3. **Linux packaging** starts when the Linux builds and daemon files are
    ready. Two read-only jobs use the x86_64 installer to stage the matching
    daemon and app without executing the daemon. Each returns one Debian
@@ -54,7 +61,11 @@ other build).
    runner to check the nine inputs, record their SHA-256s, match the
    daemon commit to its tag and verify the Linux daemon's version.
 6. **One desktop approval** unlocks `sign` on macOS only after the draft
-   check, bundle and both final checks pass. It alone uses the protected
+   check, bundle, final checks and publication check pass. The daemon's
+   tag push must have succeeded for the exact draft commit, including
+   both draft and crates jobs. A fresh runner fetches the reviewed lock
+   from crates.io and compares the resolved packages, features and edges
+   with the build inputs. Only signing uses the protected
    `release` environment. It never runs an installer or downloaded program.
    It fetches and checks the nine inputs again. The bundle must match the
    checked daemon and zipped app. `scripts/build-dmg.sh` signs the bundle
@@ -78,8 +89,9 @@ other build).
    checked, as the daemon's release's doc says. A published release
    never changes.
 
-A failed run publishes nothing: fix it, delete the draft and the tag, and
-tag again.
+A failure blocks signing or public release. Check both runs, tags and
+the draft before retrying. Published crates cannot be replaced. Use a
+new patch version if their contents must change.
 
 ## Caching
 
@@ -130,25 +142,32 @@ Turn on immutable releases.
 
 On a branch whose workspace version has already shipped, use
 `gh workflow run release.yml --ref BRANCH -f verify_public=true`.
-This reads that public release and runs the Mac checks alongside the
-branch builds. It cannot sign, edit a draft or publish.
+This reads that public release, rebuilds and verifies the packaged inputs
+and rehearses checks alongside the branch builds. The current published
+lock seeds the rehearsal. It cannot use the signing environment, edit a
+draft or publish.
 
 ## Preparing the desktop version
 
 Use a clean release checkout with the desktop changes already committed.
-Once the new crates are published, run `just prepare-release 0.2.0`
-with the new version. To start it as soon as publication succeeds, run
-this in the desktop checkout while the daemon builds.
+For a version-only joint release, use the disposable registry produced
+by the daemon's clean release commit. Run
+`just prepare-release 0.2.0 "$out/package/tmp-registry"` with the new
+version. This uses a fresh Cargo home, fetches the previous lock, then
+checks the proposed packages offline with the pinned toolchain. Never
+install these files into a developer's Cargo home. If Cargo changes its
+sparse cache format, update the exporter and rerun the rehearsal.
 
-```sh
-gh run watch "$DAEMON_RUN_ID" --repo yori-project/yori-daemon --exit-status &&
-  just prepare-release "$VERSION"
-```
+For sequential releases, wait for successful daemon publication, then
+run `just prepare-release 0.2.0` without a package directory. Use this
+path when dependency changes require separate resolution.
 
 Run the full checks before merging product changes. For a version-only
 release, review `git diff -- Cargo.toml Cargo.lock` after preparation
-succeeds. Commit and push the desktop version and tag that commit manually.
-There is no need to wait for a version-only main build. The tag launches
+succeeds. Keep the version commit directly on top of the prepared desktop
+sources. Push the daemon tag first, then immediately push the matching
+desktop tag manually. There is no need to wait for a version-only main
+build. The tag launches
 the final checks alongside the builds. Run the affected scenarios locally
 on the tagged sources before approving signing. For an unpublished daemon
 use a local build from its tag, since the release binary needs a public
