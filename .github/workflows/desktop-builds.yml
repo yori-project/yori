@@ -1,0 +1,291 @@
+# Read-only compilation and cache warming. Only version tags upload build artifacts.
+name: desktop builds
+
+on: workflow_call
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Set only for a version tag: a warming run's build says `local build`.
+  YORI_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
+  YORI_COMMIT: ${{ github.sha }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.warm.outputs.skip != 'true' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Skip duplicate warming on Yori version bumps
+        id: warm
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          BEFORE: ${{ github.event.before }}
+        shell: bash
+        run: |
+          git cat-file -e "$BEFORE:Cargo.lock" 2>/dev/null || exit 0
+          git diff --quiet "$BEFORE" HEAD -- .github/workflows .cargo rust-toolchain.toml scripts || exit 0
+          # Keep dependency edges and all third-party pins in the comparison.
+          git show "$BEFORE:Cargo.lock" > "$RUNNER_TEMP/previous.lock"
+          for lock in "$RUNNER_TEMP/previous.lock" Cargo.lock; do
+            sed -E '/^name = "yori(-[^"]*)?"$/,/^$/ { /^(version|checksum) = /d; }' "$lock" > "$lock.inputs"
+          done
+          if cmp -s "$RUNNER_TEMP/previous.lock.inputs" Cargo.lock.inputs; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  macos:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: rust toolchain
+        run: rustup toolchain install --no-self-update
+      # The version of yori-vt locked, for the Zig and libghostty-vt cache's key.
+      - name: cache keys
+        id: keys
+        run: echo "vt=$(awk '$0 == "name = \"yori-vt\"" { getline; print $3 }' Cargo.lock | tr -d '"')" >> "$GITHUB_OUTPUT"
+      - name: Zig and libghostty-vt
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/yori/zig
+            ~/.cache/yori/ghostty-vt
+          key: zig-ghostty-1-${{ runner.os }}-${{ steps.keys.outputs.vt }}
+          restore-keys: zig-ghostty-1-${{ runner.os }}-
+      # Restored by every run, saved only by a push to main or a run by
+      # hand (below): a cache a tag saves only that tag could use.
+      - name: Cargo's crates and dependencies
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/release/deps
+            target/release/build
+            target/release/.fingerprint
+            target/source-stamps.tsv
+          # Saved with its commit in the key, so the next run restores the
+          # newest: its unchanged crates aren't rebuilt.
+          key: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '.cargo/config.toml') }}-${{ github.sha }}
+          restore-keys: |
+            cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '.cargo/config.toml') }}-
+            cargo-${{ runner.os }}-
+      # Each unchanged file gets back the time the cached build saw, so
+      # Cargo rebuilds only the crates whose sources changed.
+      - name: unchanged sources keep their times
+        run: python3 -I scripts/ci-mtimes.py restore target/source-stamps.tsv
+      # The app and its installer: `yori update` unzips the two and runs
+      # the installer, which builds Yori.app for that Mac.
+      - name: the app
+        run: |
+          cargo build --release --locked -p yori-app
+          mkdir -p out app
+          cp target/release/yori-app target/release/yori-app-install app/
+          ditto -c -k app out/Yori-macos-aarch64.zip
+          said="$(app/yori-app --version)"
+          echo "$said"
+          if [ -n "$YORI_RELEASE" ] && [ "$said" != "yori-app ${YORI_RELEASE#v} (${YORI_COMMIT:0:7})" ]; then
+            echo "::error::the app says \"$said\", not release ${YORI_RELEASE#v} of commit ${YORI_COMMIT:0:7}"
+            exit 1
+          fi
+      - name: record the sources' times
+        run: python3 -I scripts/ci-mtimes.py record target/source-stamps.tsv
+      - if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/release/deps
+            target/release/build
+            target/release/.fingerprint
+            target/source-stamps.tsv
+          key: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '.cargo/config.toml') }}-${{ github.sha }}
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos
+          path: out/
+          if-no-files-found: error
+
+  linux:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: rust toolchain
+        run: rustup toolchain install --no-self-update
+      - name: cache keys
+        id: keys
+        run: echo "vt=$(awk '$0 == "name = \"yori-vt\"" { getline; print $3 }' Cargo.lock | tr -d '"')" >> "$GITHUB_OUTPUT"
+      - name: Zig and libghostty-vt
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/yori/zig
+            ~/.cache/yori/ghostty-vt
+          key: zig-ghostty-1-${{ runner.os }}-${{ matrix.arch }}-${{ steps.keys.outputs.vt }}
+          restore-keys: zig-ghostty-1-${{ runner.os }}-${{ matrix.arch }}-
+      - name: Cargo's crates and dependencies
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/release/deps
+            target/release/build
+            target/release/.fingerprint
+            target/source-stamps.tsv
+          key: cargo-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '.cargo/config.toml') }}-${{ github.sha }}
+          restore-keys: |
+            cargo-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '.cargo/config.toml') }}-
+            cargo-${{ runner.os }}-${{ matrix.arch }}-
+      - name: unchanged sources keep their times
+        run: python3 -I scripts/ci-mtimes.py restore target/source-stamps.tsv
+      - name: the app
+        run: |
+          cargo build --release --locked -p yori-app
+          mkdir -p out
+          cp target/release/yori-app target/release/yori-app-install out/
+          said="$(out/yori-app --version)"
+          echo "$said"
+          if [ -n "$YORI_RELEASE" ] && [ "$said" != "yori-app ${YORI_RELEASE#v} (${YORI_COMMIT:0:7})" ]; then
+            echo "::error::the app says \"$said\", not release ${YORI_RELEASE#v} of commit ${YORI_COMMIT:0:7}"
+            exit 1
+          fi
+      - name: record the sources' times
+        run: python3 -I scripts/ci-mtimes.py record target/source-stamps.tsv
+      - if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/release/deps
+            target/release/build
+            target/release/.fingerprint
+            target/source-stamps.tsv
+          key: cargo-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '.cargo/config.toml') }}-${{ github.sha }}
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-${{ matrix.arch }}
+          path: out/
+          if-no-files-found: error
+
+  windows:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      # `.cargo/config.toml` sets `build.rustc-wrapper = "scripts/rustc-wrapper.sh"`,
+      # which is a POSIX shell script and cannot be executed directly on Windows.
+      RUSTC_WRAPPER: ""
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: rust toolchain
+        shell: pwsh
+        run: rustup toolchain install --no-self-update
+      - name: cache keys
+        id: keys
+        shell: pwsh
+        run: |
+          $vt = python -I -c 'import tomllib; lock = tomllib.load(open("Cargo.lock", "rb")); print(next(p["version"] for p in lock["package"] if p["name"] == "yori-vt"))'
+          "vt=$vt" >> $env:GITHUB_OUTPUT
+      - name: Zig and libghostty-vt
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/AppData/Local/yori/zig
+            ~/AppData/Local/yori/ghostty-vt
+          key: zig-ghostty-1-${{ runner.os }}-x86_64-${{ steps.keys.outputs.vt }}
+          restore-keys: zig-ghostty-1-${{ runner.os }}-x86_64-
+      - name: Cargo's crates and dependencies
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/release/deps
+            target/release/build
+            target/release/.fingerprint
+            target/source-stamps.tsv
+          key: cargo-${{ runner.os }}-x86_64-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '.cargo/config.toml') }}-${{ github.sha }}
+          restore-keys: |
+            cargo-${{ runner.os }}-x86_64-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '.cargo/config.toml') }}-
+            cargo-${{ runner.os }}-x86_64-
+      - name: unchanged sources keep their times
+        shell: pwsh
+        run: python -I scripts/ci-mtimes.py restore target/source-stamps.tsv
+      - name: the app
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo build --release --locked --bin yori-app
+          $said = (& .\target\release\yori-app.exe --version | Out-String).Trim()
+          Write-Host $said
+          if ($env:YORI_RELEASE) {
+            $want = "yori-app $($env:YORI_RELEASE.TrimStart('v')) ($($env:YORI_COMMIT.Substring(0, 7)))"
+            if ($said -ne $want) {
+              Write-Error "the app says `"$said`", not `"$want`""
+              exit 1
+            }
+          }
+          New-Item -ItemType Directory -Force -Path stage, out | Out-Null
+          Copy-Item target\release\yori-app.exe stage\Yori.exe
+          Copy-Item LICENSE-MIT, LICENSE-APACHE, THIRD_PARTY_NOTICES.md stage\
+          Compress-Archive -Path stage\* -DestinationPath out\Yori-windows-x86_64.zip -Force
+      - name: record the sources' times
+        shell: pwsh
+        run: python -I scripts/ci-mtimes.py record target/source-stamps.tsv
+      - if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/release/deps
+            target/release/build
+            target/release/.fingerprint
+            target/source-stamps.tsv
+          key: cargo-${{ runner.os }}-x86_64-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '.cargo/config.toml') }}-${{ github.sha }}
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x86_64
+          path: out/
+          if-no-files-found: error

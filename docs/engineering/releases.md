@@ -7,7 +7,7 @@ repository's three `yori` builds and this repository's seven desktop
 artifacts, with a signed list of the ten. Which files `yori update`
 requires, and how a machine checks a release before it installs it, is
 the daemon's release's to say; the pipeline here is
-`.github/workflows/release.yml`.
+`.github/workflows/release.yml` and its read-only `desktop-builds.yml`.
 
 | File | What |
 |---|---|
@@ -37,23 +37,24 @@ other build).
    `yori-macos-aarch64` and `yori-linux-*` forward to the packaging
    jobs. A published release, or a draft that holds `SHA256SUMS`, is
    refused.
-3. **The Linux packaging job** (`linux-packages`, on `ubuntu-24.04`)
-   runs `scripts/build-linux-packages.sh` for `x86_64` and `aarch64`
+3. **The Linux packaging jobs** (`linux-packages`, on `ubuntu-24.04`)
+   run `scripts/build-linux-packages.sh` in parallel for `x86_64` and `aarch64`
    using the `x86_64` `yori-app-install` to stage `/usr/bin/yori-app`,
    `/usr/bin/yori` (without executing either daemon binary), the
-   desktop launcher, and hicolor icons, then packages them into
+   desktop launcher, and hicolor icons, then package them into
    `Yori-linux-amd64.deb`, `Yori-linux-arm64.deb`,
    `Yori-linux-x86_64.rpm`, and `Yori-linux-aarch64.rpm` with `dpkg-deb`
-   and `rpmbuild`, and uploads all four to the draft.
+   and `rpmbuild`, and upload all four to the draft.
 4. **The DMG job** (`dmg`, on `macos-15`, in `environment: release`)
-   runs `scripts/build-dmg.sh` to assemble a self-contained `Yori.app`
+   runs alongside Linux packaging and uses `scripts/build-dmg.sh` to assemble a self-contained `Yori.app`
    (`yori-app-install bundle`, copying `yori-macos-aarch64` beside
    `yori-app` without executing it), signs `Yori.app`, packages it with
    an `/Applications` symlink into `Yori-macos-aarch64.dmg`, and—when
    the six Apple Developer ID secrets are set—notarizes and staples the
    `.dmg` (falling back to ad-hoc signing with a notice when all six
-   are unset, and failing if only some are set). It uploads the `.dmg`
-   to the draft and hands the draft's ten files and notes to `check`.
+   are unset, and failing if only some are set). It uploads the `.dmg`.
+   After both Linux jobs and the disk image succeed, `collect` hands the
+   draft's ten files and notes to `check` without running their contents.
 5. **The check**, apart from the key, so nothing a draft holds ever
    runs where the key is: a job with no environment and a token that
    only reads
@@ -62,7 +63,7 @@ other build).
      commit in the draft's notes;
    - passes on the files' SHA-256s and that commit.
 
-   A draft is seen only by a token that may push, so `dmg`, which runs
+   A draft is seen only by a token that may push, so `collect`, which runs
    nothing the draft holds, hands the check its files and notes.
 6. **The signing job**, in the environment `release` (the owner's
    approval, version tags only), runs nothing it takes:
@@ -83,13 +84,14 @@ tag again.
 
 ## Caching
 
-The Zig and libghostty-vt that `yori-vt`'s build fetches and makes are
-cached, keyed on the `yori-vt` version `Cargo.lock` locks, and so are
-Cargo's crates and compiled dependencies, keyed on `Cargo.lock` and
-`rust-toolchain.toml`. GitHub lets a tag's run restore only caches saved
+Native caches prefer the locked `yori-vt` version and fall back to the
+same platform and architecture. The build checks the library stamp for the
+pinned sources, Zig, target and options before reuse. Cargo caches use
+`Cargo.lock` and `rust-toolchain.toml`. GitHub lets a tag's run restore only caches saved
 on `main` (or by that tag), so a push to `main` that changes either file,
-or the workflow, runs the build without adding anything, saving them for
-the next tag; `workflow_dispatch` does it by hand (`gh workflow run
+or the workflows warms those caches. Changes confined to Yori versions
+and checksums among those inputs skip the duplicate main build. Tags
+always build and `workflow_dispatch` does it by hand (`gh workflow run
 release.yml --ref main`). This repository's own crates are kept too: each
 run records every tracked file's SHA-256 and time beside its build
 (`scripts/ci-mtimes.py record`), and the next puts back the time of each
