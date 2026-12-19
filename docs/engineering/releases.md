@@ -45,37 +45,30 @@ other build).
    `Yori-linux-amd64.deb`, `Yori-linux-arm64.deb`,
    `Yori-linux-x86_64.rpm`, and `Yori-linux-aarch64.rpm` with `dpkg-deb`
    and `rpmbuild`, and upload all four to the draft.
-4. **The DMG job** (`dmg`, on `macos-15`, in `environment: release`)
-   runs alongside Linux packaging and uses `scripts/build-dmg.sh` to assemble a self-contained `Yori.app`
-   (`yori-app-install bundle`, copying `yori-macos-aarch64` beside
-   `yori-app` without executing it), signs `Yori.app`, packages it with
-   an `/Applications` symlink into `Yori-macos-aarch64.dmg`, and—when
-   the six Apple Developer ID secrets are set—notarizes and staples the
-   `.dmg` (falling back to ad-hoc signing with a notice when all six
-   are unset, and failing if only some are set). It uploads the `.dmg`.
-   After both Linux jobs and the disk image succeed, `collect` hands the
-   draft's ten files and notes to `check` without running their contents.
-5. **The check**, apart from the key, so nothing a draft holds ever
-   runs where the key is: a job with no environment and a token that
-   only reads
-   - takes the draft's files, and refuses any other set than the ten;
-   - checks that `yori-linux-x86_64 --version` says the version and the
-     commit in the draft's notes;
-   - passes on the files' SHA-256s and that commit.
+4. **The read-only bundle job** runs alongside Linux packaging.
+   It runs `yori-app-install bundle` on macOS and hands off four files.
+   The installer runs without Apple credentials or a release key.
+5. **The independent check** begins when the Linux packages are ready.
+   Only a write token can read a draft, so `collect` passes its files
+   and notes to a read-only Linux runner. The runner checks the nine
+   expected inputs, records their SHA-256s, matches the daemon commit
+   to its tag and checks the Linux daemon's version.
+6. **One desktop approval** unlocks `sign` on macOS after both the check
+   and bundle jobs succeed. This is the only job using the protected
+   `release` environment. It never runs an installer or downloaded program.
+   It fetches and checks the nine inputs again. The bundle must match the
+   checked daemon and zipped app. `scripts/build-dmg.sh` signs the bundle
+   and builds the disk image. With all six Apple credentials set, it also
+   signs, notarizes and staples the image. Missing all six produces an
+   ad-hoc image with a notice. Partial configuration fails the job.
 
-   A draft is seen only by a token that may push, so `collect`, which runs
-   nothing the draft holds, hands the check its files and notes.
-6. **The signing job**, in the environment `release` (the owner's
-   approval, version tags only), runs nothing it takes:
-   - takes the draft's files again, refuses any other set, and compares
-     their SHA-256s with the check's exactly;
-   - signs that list as `SHA256SUMS`, as that commit's (`yori <version>
-     <commit>`);
-   - checks the signature against the `release.pub` packaged in the
-     `yori-release` this repository locks, the crate checked against the
-     lock's checksum: the key every `yori` checks releases with;
-   - uploads the list and its signature and compares GitHub's asset
-     digests with the complete signed set.
+   The job records the image hash before upload. It checks the complete
+   ten-file draft against that hash and the nine earlier ones before
+   signing the manifest in a separate step. It verifies the signature
+   with the public key from the locked, checksum-verified `yori-release`
+   crate and compares all twelve uploaded digests with the local files.
+   The daemon repository still has its own approval for publishing crates.
+
    A separate read-only macOS job verifies the signed list, both tag
    commits, the ten checksums, both ZIPs, the disk image and Mac versions
    in scratch homes. It uses the locked key and the same run's files.

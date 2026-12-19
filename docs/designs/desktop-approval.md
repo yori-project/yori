@@ -1,6 +1,6 @@
 # Design T10a.2 — One desktop approval
 
-[M10a](../gates/M10a.md) · Proposal for Q2
+[M10a](../gates/M10a.md) · Reviewed 2026-12-19
 
 ## Promises
 
@@ -46,7 +46,7 @@ manifest ceremony needs a real tag. No client, disk or peer changes.
 
 ## Review
 
-Independent review, 2026-12-19. Awaiting the owner's Q2 decision.
+Independent review, 2026-12-19. Owner approved Q2 on the same date.
 Restore the executable modes after transport, check the plist executable,
 identifier and version, and compare the app with streamed ZIP contents.
 A local rehearsal with v0.1.24 confirmed the four regular files and both
