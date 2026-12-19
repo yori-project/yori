@@ -59,3 +59,4 @@ without waiting for a new inventory before and after every removal.
 | Q | Was | Now | Date | Why |
 |---|---|---|---|---|
 | Q1 | Largest first and only Ready rows selectable | Alphabetical repository and folder order, every linked row selectable. Ready stays a shortcut. | 2026-12-19 | The owner wants to select mixed batches and keep rows in order through removals. |
+| Q1 | Alphabetical | Largest first once the first sizes settle. Preserve relative order through later measurements and removals. | 2026-12-19 | The owner wants the initial size ranking without later jumps. |

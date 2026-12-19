@@ -7,10 +7,10 @@ Gate [M5s](../gates/M5s.md) · **Reviewed** (2026-12-19)
 1. Every linked row has a checkbox and Space toggles it. Select ready adds
    eligible rows without losing existing checks. The Ready filter shows
    only ready rows. The selection count and review include hidden checks.
-2. Order groups and folders within each by their displayed names, ignoring
-   case and breaking ties by full path. Use the same order for review,
-   progress and results. Measuring or removing a folder preserves the
-   relative order of the remaining rows.
+2. Start largest first by repository total, then by folder size within each
+   repository. Freeze the order after the first nonempty settled list.
+   Keep it for All, Ready, review, progress and results. Size updates,
+   removals and new arrivals preserve the order of remaining rows.
 3. Checking a row never authorizes removal. Pending Q2, offer normal removal
    of named branches, keeping branches on every non-ready item. Skip
    active, locked, unreadable, missing or risky detached items with a reason.
@@ -23,6 +23,14 @@ holds repository, head, creation time, facts (including comparison and
 uncommitted count), eligibility and size. Ignore size changes for identity.
 The review snapshots checks in full list order once and can only narrow.
 No disk writes or additional peers.
+
+One tab per machine owns the ordering in its listing. On opening, rank
+the cached list if settled. While sizes are pending, keep the initial
+size sort until the matching settled list arrives. Unknown is settled.
+At each refresh use the last full row positions by repository and folder
+path. Append new entries in their groups, then new groups. Forget removed
+paths and release the order on close. Filters retain full-list order with
+totals for just their own rows. No timers or extra reads.
 
 ## Messages and transitions
 
@@ -60,3 +68,6 @@ See M5s Q2.
 Independent app reviewer, 2026-12-19. Approved selection and ordering.
 Count hidden selections, never infer refusal reasons from Git text, and
 require a separate owner decision on Q2.
+
+The reviewer approved the revised size order. Rebuild from the raw
+listing on reopen and keep any existing review in its snapshot order.
