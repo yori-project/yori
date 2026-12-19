@@ -39,7 +39,11 @@ before-tests:
 # workspace. The test build also makes the app and scenario runner the
 # tests, `just scenarios` and `just app-smoke` then run.
 # Everything a pull request must pass except scenarios: fmt, clippy, tests, cargo-deny, the app's rules.
-check: rustup sweep app-rules workspace-check
+check: check-source workspace-check-tests workspace-check-docs
+
+# Release builds run this group alongside the tests on another runner.
+[private]
+check-source: rustup sweep app-rules before-build workspace-lint
 
 # The runner (scripts/scenario.sh) and the app it builds before it runs
 # anything are the ones `just check` built, or rebuilt where the code

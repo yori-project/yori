@@ -1,0 +1,78 @@
+# Run the local release checks on the same commit as the desktop builds.
+name: final check
+
+on: workflow_call
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: source
+            recipes: check-source workspace-check-docs
+          - group: tests
+            recipes: workspace-check-tests
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      YORI_SCCACHE: "0"
+      CARGO_INCREMENTAL: "0"
+      CHECK_DEPS: |
+        ~/.cargo/registry/index
+        ~/.cargo/registry/cache
+        ~/.cargo/git/db
+        target/debug/deps/*
+        target/debug/build/*
+        target/debug/.fingerprint/*
+        !target/debug/**/*yori*
+        !target/debug/**/*yori*/**
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: check the commit and prepare scratch homes
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          scratch="$(mktemp -d /tmp/yori-XXXX)"
+          {
+            echo "YORI_HOME=$scratch/home"
+            echo "YORI_CONFIG_HOME=$scratch/config"
+            echo "YORI_APP_HOME=$scratch/app"
+          } >> "$GITHUB_ENV"
+      - name: check tools
+        run: |
+          rustup toolchain install --no-self-update
+          brew install just cargo-nextest cargo-deny
+      - name: native cache version
+        id: keys
+        run: echo "vt=$(awk '$0 == "name = \"yori-vt\"" { getline; print $3 }' Cargo.lock | tr -d '"')" >> "$GITHUB_OUTPUT"
+      - name: restore native library
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/yori/ghostty-vt/*-*-*/*/stamp
+            ~/.cache/yori/ghostty-vt/*-*-*/*/static
+            ~/.cache/yori/ghostty-vt/*-*-*/*/include
+          key: ghostty-vt-2-${{ runner.os }}-${{ runner.arch }}-${{ steps.keys.outputs.vt }}
+          restore-keys: ghostty-vt-2-${{ runner.os }}-${{ runner.arch }}-
+      - name: restore check dependencies
+        id: deps
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CHECK_DEPS }}
+          key: check-2-${{ matrix.group }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            check-2-${{ matrix.group }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}-
+            check-1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}-
+      - run: just ${{ matrix.recipes }}
+      - name: save only dependencies for subsequent releases
+        if: github.ref_type == 'branch' && steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CHECK_DEPS }}
+          key: ${{ steps.deps.outputs.cache-primary-key }}

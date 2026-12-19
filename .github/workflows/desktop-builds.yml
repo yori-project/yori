@@ -1,7 +1,12 @@
 # Read-only compilation and cache warming. Only version tags upload build artifacts.
 name: desktop builds
 
-on: workflow_call
+on:
+  workflow_call:
+    inputs:
+      platform:
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -13,38 +18,8 @@ env:
   YORI_COMMIT: ${{ github.sha }}
 
 jobs:
-  plan:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      build: ${{ steps.warm.outputs.skip != 'true' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Skip duplicate warming on Yori version bumps
-        id: warm
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          BEFORE: ${{ github.event.before }}
-        shell: bash
-        run: |
-          git cat-file -e "$BEFORE:Cargo.lock" 2>/dev/null || exit 0
-          git diff --quiet "$BEFORE" HEAD -- .github/workflows .cargo rust-toolchain.toml scripts || exit 0
-          # Keep dependency edges and all third-party pins in the comparison.
-          git show "$BEFORE:Cargo.lock" > "$RUNNER_TEMP/previous.lock"
-          for lock in "$RUNNER_TEMP/previous.lock" Cargo.lock; do
-            sed -E '/^name = "yori(-[^"]*)?"$/,/^$/ { /^(version|checksum) = /d; }' "$lock" > "$lock.inputs"
-          done
-          if cmp -s "$RUNNER_TEMP/previous.lock.inputs" Cargo.lock.inputs; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          fi
-
   macos:
-    needs: plan
-    if: needs.plan.outputs.build == 'true'
+    if: inputs.platform == 'macos'
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -130,8 +105,7 @@ jobs:
           if-no-files-found: error
 
   linux:
-    needs: plan
-    if: needs.plan.outputs.build == 'true'
+    if: inputs.platform == 'linux'
     strategy:
       fail-fast: false
       matrix:
@@ -215,8 +189,7 @@ jobs:
           if-no-files-found: error
 
   windows:
-    needs: plan
-    if: needs.plan.outputs.build == 'true'
+    if: inputs.platform == 'windows'
     runs-on: windows-latest
     timeout-minutes: 60
     env:
@@ -227,9 +200,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: rust toolchain
+      - name: install Rust during cache restore
+        id: toolchain
         shell: pwsh
-        run: rustup toolchain install --no-self-update
+        run: |
+          # The worker owns the log so it can keep writing after this step ends.
+          $install = {
+            rustup toolchain install --no-self-update *> (Join-Path $env:RUNNER_TEMP 'rustup.log')
+            Set-Content -Path (Join-Path $env:RUNNER_TEMP 'rustup.exit') -Value $LASTEXITCODE
+          }
+          $worker = Start-Process pwsh -WindowStyle Hidden -PassThru -ArgumentList '-NoProfile', '-NonInteractive', '-Command', $install.ToString()
+          "pid=$($worker.Id)" >> $env:GITHUB_OUTPUT
       - name: cache keys
         id: keys
         shell: pwsh
@@ -266,6 +247,16 @@ jobs:
       - name: unchanged sources keep their times
         shell: pwsh
         run: python -I scripts/ci-mtimes.py restore target/source-stamps.tsv
+      - name: require the pinned toolchain
+        shell: pwsh
+        timeout-minutes: 5
+        env:
+          WORKER: ${{ steps.toolchain.outputs.pid }}
+        run: |
+          $worker = Get-Process -Id $env:WORKER -ErrorAction SilentlyContinue
+          if ($worker) { $worker.WaitForExit() }
+          Get-Content "$env:RUNNER_TEMP/rustup.log"
+          if ((Get-Content "$env:RUNNER_TEMP/rustup.exit" -Raw).Trim() -ne '0') { throw 'Rust installation failed' }
       - name: the app
         shell: pwsh
         run: |
