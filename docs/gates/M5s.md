@@ -1,0 +1,59 @@
+# Gate M5s: Worktree cleanup
+
+Status: **Locked** (2026-12-19)
+
+Owner sign-off received 2026-12-19.
+
+See [stage gates](../stage-gates.md).
+
+## Goal
+
+Review several finished worktrees on one machine and clean them up together
+without waiting for a new inventory before and after every removal.
+
+## In scope
+
+- T5s.1 Worktree list, selection, review, progress and results.
+
+## Explicitly out
+
+- Automatic cleanup, bulk force, cross-machine batches and changes to individual cleanup.
+
+## Questions
+
+### Q1. How should the list and review work?
+
+- **Proposal** Use compact rows grouped by repository, checkboxes, a Ready
+  filter, Select ready, a running size total and one review with progress
+  and individual results.
+- **Alternative** Retain taller cards with the same actions. Fewer items fit.
+- **Owner's answer** Approved as proposed.
+- **Proven by** S-115, S-116, S-117, S-121
+
+### Q2. What belongs in a batch?
+
+- **Proposal** Only clean, merged worktrees. Skip locked and active ones.
+  Recheck once before removing, never force, verify once afterwards. Keep
+  branches by default with an option to delete merged branches. Handle
+  exceptions individually.
+- **Alternatives** Always retain branches, or allow clean unmerged worktrees
+  after a warning and keep those branches.
+- **Owner's answer** Approved as proposed.
+- **Proven by** S-117, S-118
+
+## Acceptance
+
+- [ ] Independent design review before implementation
+- [ ] S-115, S-116, S-117, S-118 and S-121 pass with JSON report
+- [ ] Worktree docs updated
+- [ ] Owner demo of selecting, reviewing and removing several finished worktrees
+
+## Open during build
+
+| # | Question | Options and recommendation | Built meanwhile | Raised by / date | Owner's answer |
+|---|---|---|---|---|---|
+
+## Changes to locked answers
+
+| Q | Was | Now | Date | Why |
+|---|---|---|---|---|

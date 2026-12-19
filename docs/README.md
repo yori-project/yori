@@ -13,6 +13,7 @@ them in the same change when behaviour changes.
 | [product.md](product.md) | Always first: what Yori is, the vocabulary, what's in and out of scope |
 | [app-requirements.md](app-requirements.md) | Always: the owner's requirements (the numbers client.md cites) and the UX rules |
 | [architecture.md](architecture.md) | Before touching more than one crate, or adding one |
+| [worktree-cleanup.md](worktree-cleanup.md) | Selecting and cleaning up worktrees together |
 | [client.md](client.md) | The app itself: UI, keys, rendering, presence, the automation socket |
 | [app-agents.md](app-agents.md) | The agent catalog, and what people see of their agents in the app |
 | [open-questions.md](open-questions.md) | Preparing a gate: the app's unanswered questions |

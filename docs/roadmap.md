@@ -31,6 +31,11 @@ crates.
   folder tree; a second click hides them; pins in Jump anywhere; "missing"
   from the daemon's reason.
 
+### M5s: Worktree cleanup ([gate](gates/M5s.md), locked 2026-12-19)
+
+- **T5s.1 Worktree cleanup** Group compact rows by repository and let an
+  owner review and remove multiple ready worktrees in one batch.
+
 ## M8: Anywhere, and the cloud tier (optional for users)
 
 Reshaped by the owner on 2026-11-17. The base app keeps working with no
