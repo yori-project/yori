@@ -117,3 +117,4 @@ milestone's gate. *Done when:* S-090…S-094 pass.
 ## M10a — Release throughput ([gate](gates/M10a.md))
 
 - **T10a.1** Run independent release work in parallel and reuse build inputs.
+- **T10a.2** Prepare desktop versions and verify the signed draft.
