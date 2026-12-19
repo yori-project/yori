@@ -109,7 +109,8 @@ pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, place:
     if let Some(clean_up) = &view.clean_up {
         dialog::draw(&mut tab, clean_up, place.rect);
     } else if let Some(review) = &view.batch.review {
-        batch::draw(&mut tab, review, place.rect, &view.machine_name);
+        let next = w.worktrees.listings.get(&view.machine).and_then(|listing| view.batch.next_individual(listing));
+        batch::draw(&mut tab, review, place.rect, &view.machine_name, next);
     }
 }
 

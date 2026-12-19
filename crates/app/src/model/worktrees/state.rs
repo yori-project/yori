@@ -37,7 +37,7 @@ pub fn worktrees_json(w: &Workspace) -> Value {
             Row::Worktree(line) => {
                 let mut row = line_json(w, view, line);
                 row["selected"] = json!(view.selected.as_deref() == Some(line.path.as_path()));
-                row["ready"] = json!(listing.is_some_and(|l| l.ready.contains_key(&line.path)));
+                row["ready"] = json!(listing.is_some_and(|l| l.is_ready(&line.path)));
                 row["checked"] = json!(view.batch.checked.contains_key(&line.path));
                 row["shown"] = json!(shown == Some(line.path.as_path()));
                 row

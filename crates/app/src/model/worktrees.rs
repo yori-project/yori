@@ -13,6 +13,7 @@
 //! a [`WorktreesNotice`].
 
 pub mod batch;
+mod candidate;
 pub mod clean_up;
 pub mod detail;
 pub mod listing;

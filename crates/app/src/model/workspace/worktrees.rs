@@ -162,6 +162,7 @@ impl Workspace {
         let mut view = View::new(machine.clone(), name, self.layout.new_tab_id());
         // Asked for here, below: once.
         view.shown = true;
+        self.worktrees.listings.entry(machine.clone()).or_default().open_tab();
         self.worktrees.views.insert(pane, view);
         self.win_mut().jump = None;
         self.rebuild();
@@ -197,8 +198,9 @@ impl Workspace {
 
     /// Close `pane` if it is a worktrees tab's.
     pub(super) fn close_worktrees(&mut self, pane: PaneId) -> bool {
-        if self.worktrees.views.remove(&pane).is_none() {
-            return false;
+        let Some(view) = self.worktrees.views.remove(&pane) else { return false };
+        if let Some(listing) = self.worktrees.listings.get_mut(&view.machine) {
+            listing.close_tab();
         }
         self.rebuild();
         self.layout_changed = true;

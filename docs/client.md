@@ -2226,12 +2226,11 @@ repository, its path, and at the right "2 worktrees · 19.3 GB": how many
 it has and the disk they use together, or "measuring…" while any of them
 isn't measured) over its linked worktrees, each a **card** as wide as
 the list, in the changes view's card look (the pane's fill, border and
-radius). A main checkout has no card, and a repository with no linked
-worktree isn't shown: the daemon sends neither. **Biggest first**
-(`model::worktrees::rows`): repositories by the disk their measured
-worktrees use together, worktrees within one by their own size, what
-isn't measured last, and what ties as the daemon listed it. Each card
-says, from the daemon's facts only:
+radius). The daemon omits main checkouts and empty groups. Rank by
+measured repository total, then folder size, largest first. Unknowns go
+last and ties keep daemon order. All and Ready share that order. Use a
+checkbox or Space for [cleanup](worktree-cleanup.md). Each card shows
+only facts from the daemon.
 
 - line 1: its folder's name, its branch (or "detached at 3f2a9c1"), its
   marks (**locked**, **folder gone**, **nothing to lose**:
@@ -2265,17 +2264,15 @@ the selected fill, and the focused pane's border while its tab has the
 focus; the one whose files show has an accent bar at its left; a hovered
 one is filled lighter.
 
-**Sizes**. The daemon measures in the
-background and tells: a list comes at once, a worktree not yet measured
-without a size, and when any lacked one, the daemon sends the list once
-more by itself when it has measured them, or can't (`ListedWorktrees::measured`). The app takes that second list in place
-of the one it holds only when it is that very list come again
-(`Worktrees::is_again`, `Listing::on_measured`): a later ask may have
-been answered meanwhile, and another ask's list is dropped whole, since
-a worktree at the same path may be another by then. The cards then
-order again, and one still without a size says "size unknown". Nothing
-is asked for it, and the app sets no timer
-and looks at nothing again (D27).
+**Sizes**. The daemon sends a list immediately. When sizes are missing,
+it measures in the background and sends the list once more, including
+any failures (`ListedWorktrees::measured`). The app accepts that update
+only for the list it still holds (`Worktrees::is_again`,
+`Listing::on_measured`). A later list could reuse the same path for a
+different worktree. The tab fixes the order when the first nonempty
+list settles. New folders follow others in their group. New groups
+come last. Reopening ranks everything again. An unmeasurable folder
+says "size unknown". No timers or extra reads (D27).
 
 **A worktree's files**, beside the list once one is shown, as the
 changes view's two cards. Left, its **file tree**: the sidebar's folder
@@ -4955,7 +4952,7 @@ running"); a socket nothing answers on is replaced.
   `reading`, `reads` (asks answered), `measured` (how many lists came
   again by themselves with sizes measured since), `problem`, `searched_at`, `cut`,
   `said` (what the last Clean up did), `selected` (a path), `rows` (in
-  the order drawn, biggest first; each
+  the order drawn, initially biggest first, each
   `kind` `repository` with `path`, `name`, `bare`, `worktrees` (how many
   it has), `size` (the bytes they use together, null while any isn't
   measured) and `words` ("2 worktrees · 19.3 GB"), or `worktree` with

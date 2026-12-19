@@ -9,7 +9,7 @@ use super::Tab;
 use crate::model::layout::Rect;
 use crate::model::workspace::Workspace;
 use crate::model::worktrees::Hit;
-use crate::model::worktrees::batch::Action;
+use crate::model::worktrees::batch::{Action, Individual};
 use crate::model::worktrees::view::View;
 
 const TOP: f32 = 76.0;
@@ -21,21 +21,28 @@ pub(super) fn draw(tab: &mut Tab, w: &Workspace, view: &View, area: Rect) {
     let bar = Rect::new(area.x, area.y + TOP, area.w, BUTTON);
     let ui = tab.c.ui();
     let z = Sizes::of(tab.c.look);
-    let ready = listing.ready.len();
+    let ready = listing.ready_count;
     let count = view.batch.checked.len();
+    let checked_ready = view.batch.checked.values().filter(|item| item.ready()).count();
     let selected = count > 0;
     let mut right = bar.right();
     if selected {
-        let words = if area.w < 480.0 { "Review" } else { "Review cleanup" };
-        right = review_button(tab, bar, words) - GAP;
+        let next = view.batch.review.is_none().then(|| view.batch.next_individual(listing)).flatten();
+        right = review_button(tab, bar, next) - GAP;
     }
     let mut x = filters(tab, bar, view, (listing.linked(), ready));
-    if ready > count && (!selected || right - x > 260.0) {
+    if ready > checked_ready && (!selected || right - x > 260.0) {
         x = link(tab, Rect::new(x, bar.y, right - x, BUTTON), "Select ready", Action::SelectReady);
     }
     if selected {
         x = link(tab, Rect::new(x, bar.y, right - x, BUTTON), "Clear", Action::Clear);
-        let words = format!("{count} selected · {}", view.batch.total());
+        let hidden = count - checked_ready;
+        let selection = if view.batch.ready_only && hidden > 0 {
+            format!("{count} selected ({hidden} hidden)")
+        } else {
+            format!("{count} selected")
+        };
+        let words = format!("{selection} · {}", view.batch.total());
         let style = Type { face: Face::UiMedium, size: z.small, colour: ui.secondary };
         let left = x.max(right - tab.c.measure(style, &words) - 4.0);
         tab.c.fitted(Rect::new(left, bar.y, right - left, BUTTON), style, &words);
@@ -92,9 +99,14 @@ fn link(tab: &mut Tab, room: Rect, label: &str, action: Action) -> f32 {
     room.x + width + GAP * 2.0
 }
 
-fn review_button(tab: &mut Tab, bar: Rect, words: &str) -> f32 {
+pub(super) fn review_button(tab: &mut Tab, bar: Rect, next: Option<Individual>) -> f32 {
     let ui = tab.c.ui();
-    let hit = Hit::Batch(Action::Review);
+    let (action, label) = match next {
+        Some(item) => (Action::Individual(item), "Review next"),
+        None => (Action::Review, "Review cleanup"),
+    };
+    let words = if bar.w < 480.0 && action == Action::Review { "Review" } else { label };
+    let hit = Hit::Batch(action);
     let set = Type { face: Face::UiSemibold, size: Sizes::of(tab.c.look).small, colour: ui.text_on_accent };
     let width = tab.c.measure(set, words) + 2.0 * PAD;
     let r = Rect::new(bar.right() - width, bar.y, width, bar.h);
@@ -102,6 +114,6 @@ fn review_button(tab: &mut Tab, bar: Rect, words: &str) -> f32 {
     tab.c.s.rect(r, fill, r.h / 2.0);
     tab.c.text(Rect::new(r.x + PAD, r.y, 0.0, r.h), set, words);
     let target = tab.target(hit);
-    tab.c.s.hit_area(r, target, "Review cleanup");
+    tab.c.s.hit_area(r, target, label);
     r.x
 }

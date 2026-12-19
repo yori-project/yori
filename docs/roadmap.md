@@ -35,6 +35,8 @@ crates.
 
 - **T5s.1 Worktree cleanup** Group compact rows by repository and let an
   owner review and remove multiple ready worktrees in one batch.
+- **T5s.2 Worktree selection and order** Keep size order stable
+  and let owners select any combination for review.
 
 ## M8: Anywhere, and the cloud tier (optional for users)
 

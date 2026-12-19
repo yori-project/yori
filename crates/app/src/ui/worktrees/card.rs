@@ -33,13 +33,10 @@ const TAG_PAD: f32 = 8.0;
 const HOVER_LIFT: f32 = 0.02;
 const SELECTED_LIFT: f32 = 0.05;
 
-/// Reserve the checkbox column on wider lists to align all the names.
-const WIDE: f32 = 450.0;
-
 /// The card of `line` in `card`.
 pub(super) fn draw(tab: &mut Tab, of: (&Workspace, &View), line: &Line, card: Rect) {
     let (w, view) = of;
-    let ready = w.worktrees.listings.get(&view.machine).is_some_and(|l| l.ready.contains_key(&line.path));
+    let ready = w.worktrees.listings.get(&view.machine).is_some_and(|l| l.is_ready(&line.path));
     let checked = view.batch.checked.contains_key(&line.path);
     let ui = tab.c.ui();
     let hit = Hit::Row(line.path.clone());
@@ -63,14 +60,11 @@ pub(super) fn draw(tab: &mut Tab, of: (&Workspace, &View), line: &Line, card: Re
     }
     let target = tab.target(hit);
     tab.c.s.hit_area(card, target, format!("Worktree {}", line.name));
-    if ready {
-        let hit = Hit::Batch(Action::Toggle(line.path.clone()));
-        checkbox(tab.c.s, tab.c.look, card.x + PAD, card.y + card.h / 2.0, checked, tab.hovered(&hit));
-        let target = tab.target(hit);
-        tab.c.s.hit_area(Rect::new(card.x, card.y, PAD + CHECK, card.h), target, format!("Select {}", line.name));
-    }
-    let indent = if ready || card.w > WIDE { CHECK } else { 0.0 };
-    let body = Rect::new(card.x + indent, card.y, card.w - indent, card.h);
+    let hit = Hit::Batch(Action::Toggle(line.path.clone()));
+    checkbox(tab.c.s, tab.c.look, card.x + PAD, card.y + card.h / 2.0, checked, tab.hovered(&hit));
+    let target = tab.target(hit);
+    tab.c.s.hit_area(Rect::new(card.x, card.y, PAD + CHECK, card.h), target, format!("Select {}", line.name));
+    let body = Rect::new(card.x + CHECK, card.y, card.w - CHECK, card.h);
     name_line(tab, line, body, ready);
     let clean = tab.target(Hit::CleanUp(line.path.clone()));
     let name = format!("Clean up {}", line.name);

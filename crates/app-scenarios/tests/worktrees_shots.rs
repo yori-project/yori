@@ -59,8 +59,10 @@ async fn screens(app: &Person, studio: &Machine, dir: &Path, theme: &str) -> any
     })
     .await?;
     shot(app, dir, "cards", theme).await?;
+    app.clicks("Select redesign").await?;
+    app.clicks("Select links").await?;
     app.clicks("Select ready").await?;
-    app.sees_that("sees three checked folders", |s| s["worktrees"]["checked"] == 3).await?;
+    app.sees_that("sees a mixed selection", |s| s["worktrees"]["checked"] == 5).await?;
     shot(app, dir, "selection", theme).await?;
     app.clicks("Review cleanup").await?;
     app.sees_that("sees a fresh review", |s| s["worktrees"]["batch"]["phase"] == "review").await?;
@@ -116,6 +118,8 @@ fn worktrees_shots(w: &mut World) -> ScenarioFuture<'_> {
         // Save the destructive step until both themes have shown the full list.
         app.clicks("Worktrees on studio").await?;
         app.sees_that("has a fresh tab", |s| s["worktrees"]["listed"] == true).await?;
+        app.clicks("Select redesign").await?;
+        app.clicks("Select links").await?;
         app.clicks("Select ready").await?;
         app.clicks("Review cleanup").await?;
         app.sees_that("sees the review", |s| s["worktrees"]["batch"]["phase"] == "review").await?;

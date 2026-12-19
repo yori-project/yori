@@ -2,6 +2,9 @@
 
 Gate [M5s](../gates/M5s.md) · Status **Built** (2026-12-19)
 
+[T5s.2](worktree-selection.md) supersedes this original design's ordering
+and selection rules.
+
 ## Promises
 
 1. A machine's tab groups compact rows by repository. Ready counts and
