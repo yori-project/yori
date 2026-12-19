@@ -17,6 +17,7 @@ on:
       - .github/workflows/release.yml
       - .github/workflows/desktop-builds.yml
       - .github/workflows/linux-packages.yml
+      - .github/workflows/final-check.yml
   workflow_dispatch:
     inputs:
       verify_public:
@@ -67,6 +68,11 @@ jobs:
           if cmp -s "$RUNNER_TEMP/previous.lock.inputs" Cargo.lock.inputs; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
+
+  final-check:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    uses: ./.github/workflows/final-check.yml
 
   macos:
     needs: plan
@@ -132,7 +138,12 @@ jobs:
       - name: pin daemon inputs
         id: hashes
         run: |
-          { echo 'sums<<END'; (cd daemon-linux && sha256sum yori-linux-{x86_64,aarch64}); (cd daemon-macos && sha256sum yori-macos-aarch64); echo 'END'; } >> "$GITHUB_OUTPUT"
+          {
+            echo 'sums<<END'
+            (cd daemon-linux && sha256sum yori-linux-{x86_64,aarch64})
+            (cd daemon-macos && sha256sum yori-macos-aarch64)
+            echo 'END'
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: daemon-macos
@@ -283,7 +294,7 @@ jobs:
       manifest: ${{ steps.confirm.outputs.manifest }}
       signature: ${{ steps.confirm.outputs.signature }}
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [check, bundle]
+    needs: [check, bundle, final-check]
     runs-on: macos-15
     timeout-minutes: 40
     environment: release

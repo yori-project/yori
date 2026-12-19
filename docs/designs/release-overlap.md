@@ -23,29 +23,30 @@ Linux packages succeed, recheck draft state, upload the six desktop files
 and collect the draft. The independent check, bundle, protected sign and
 verification jobs keep their existing prerequisites. No other draft writes.
 
-On Windows restore the registry cache apart from compiled outputs. Start
-a locked Cargo fetch for the Windows target while restoring the native
-library and compiled outputs. Keep those paths disjoint. Require successful
-completion before compiling. Keep separate keys for the new cache layout,
-with the same platform, toolchain, lock and native compatibility rules.
-Measure on the same source with a previous-version cache and on a warm hit.
+On Windows install the pinned Rust toolchain while restoring the native
+library and Cargo outputs. Retain the existing cache paths and keys.
+Wait for successful installation before using Cargo. The first split
+registry experiment lost all compiled cache hits and the child process
+lost its output stream when the parent ended. Have the child write its
+own log, and report failures before building.
 
 ## Failure and evidence
 
 A missing or changed draft, failed build, transfer or check blocks signing.
 A cache miss builds normally. A cancelled worker loses its temporary
-files. A failed fetch must be visible and bounded by the job timeout.
+files. A failed installation must be visible and bounded by the job timeout.
 No signing inputs or secrets on branches. Check the workflow graph against
 the previous tag and run read-only branch builds plus public verification.
 A real tag is required to measure draft operations and protected jobs.
 
 ## Questions for the owner
 
-None for build scheduling and caches under Q1. A change to the order
-of local version checks will be reviewed separately if approved.
+The [final checks](release-final-check.md) follow Q3.
 
 ## Review
 
 Independent release review, 2026-12-19. Record the SHA-256 digests of
 the three staged daemons and compare them against the collected draft
 before signing so the packages cannot silently use earlier binaries.
+The Windows follow-up requires a fresh result file with the exit code,
+a log owned by the child and a bounded wait.
