@@ -1,6 +1,6 @@
 # Design T10a.2 — Signed release check
 
-[M10a](../gates/M10a.md) · Draft
+[M10a](../gates/M10a.md) · Reviewed 2026-12-19
 
 ## Promises
 
@@ -30,3 +30,9 @@ version check fails the workflow. Leave the draft private. Recheck public
 asset metadata against the signed bytes immediately before publication
 as drafts can change later. Exercise v0.1.24 and corrupt copies locally
 and use a branch build. No secrets, tags or publication in those tests.
+
+Independent review requires that the signature never goes in a public
+workflow artifact. Reuse the unsigned draft artifact and pass only the
+manifest and signature as bounded job outputs. Check the remote asset
+names and digests against all local files after upload. Check both tag
+commits against the repositories. No release credentials in the verifier.
