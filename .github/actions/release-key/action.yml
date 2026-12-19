@@ -1,0 +1,20 @@
+name: Release public key
+description: Extract the public key from the package authenticated by Cargo.lock
+runs:
+  using: composite
+  steps:
+    - name: the release key
+      shell: bash
+      run: |
+        locked="$(python3 -I -c '
+        import tomllib
+        with open("Cargo.lock", "rb") as lock:
+            found = [p for p in tomllib.load(lock)["package"] if p["name"] == "yori-release"]
+        assert len(found) == 1 and found[0].get("source", "").startswith("registry+"), found
+        print(found[0]["version"], found[0]["checksum"])')"
+        read -r version checksum <<<"$locked"
+        curl --fail --silent --show-error --location --output "$RUNNER_TEMP/yori-release.crate" \
+          "https://static.crates.io/crates/yori-release/yori-release-$version.crate"
+        echo "$checksum  $RUNNER_TEMP/yori-release.crate" | shasum -a 256 -c -
+        tar -xzf "$RUNNER_TEMP/yori-release.crate" -C "$RUNNER_TEMP" "yori-release-$version/release.pub"
+        mv "$RUNNER_TEMP/yori-release-$version/release.pub" "$RUNNER_TEMP/release.pub"
