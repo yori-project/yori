@@ -53,18 +53,19 @@ jobs:
           persist-credentials: false
       - name: rust toolchain
         run: rustup toolchain install --no-self-update
-      # The version of yori-vt locked, for the Zig and libghostty-vt cache's key.
+      # The version of yori-vt locked, for the native library cache.
       - name: cache keys
         id: keys
         run: echo "vt=$(awk '$0 == "name = \"yori-vt\"" { getline; print $3 }' Cargo.lock | tr -d '"')" >> "$GITHUB_OUTPUT"
-      - name: Zig and libghostty-vt
+      - name: libghostty-vt
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.cache/yori/zig
-            ~/.cache/yori/ghostty-vt
-          key: zig-ghostty-1-${{ runner.os }}-${{ steps.keys.outputs.vt }}
-          restore-keys: zig-ghostty-1-${{ runner.os }}-
+            ~/.cache/yori/ghostty-vt/*-*-*/*/stamp
+            ~/.cache/yori/ghostty-vt/*-*-*/*/static
+            ~/.cache/yori/ghostty-vt/*-*-*/*/include
+          key: ghostty-vt-2-${{ runner.os }}-${{ runner.arch }}-${{ steps.keys.outputs.vt }}
+          restore-keys: ghostty-vt-2-${{ runner.os }}-${{ runner.arch }}-
       # Restored by every run, saved only by a push to main or a run by
       # hand (below): a cache a tag saves only that tag could use.
       - name: Cargo's crates and dependencies
@@ -148,14 +149,15 @@ jobs:
       - name: cache keys
         id: keys
         run: echo "vt=$(awk '$0 == "name = \"yori-vt\"" { getline; print $3 }' Cargo.lock | tr -d '"')" >> "$GITHUB_OUTPUT"
-      - name: Zig and libghostty-vt
+      - name: libghostty-vt
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.cache/yori/zig
-            ~/.cache/yori/ghostty-vt
-          key: zig-ghostty-1-${{ runner.os }}-${{ matrix.arch }}-${{ steps.keys.outputs.vt }}
-          restore-keys: zig-ghostty-1-${{ runner.os }}-${{ matrix.arch }}-
+            ~/.cache/yori/ghostty-vt/*-*-*/*/stamp
+            ~/.cache/yori/ghostty-vt/*-*-*/*/static
+            ~/.cache/yori/ghostty-vt/*-*-*/*/include
+          key: ghostty-vt-2-${{ runner.os }}-${{ runner.arch }}-${{ steps.keys.outputs.vt }}
+          restore-keys: ghostty-vt-2-${{ runner.os }}-${{ runner.arch }}-
       - name: Cargo's crates and dependencies
         id: cargo
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -230,14 +232,15 @@ jobs:
         run: |
           $vt = python -I -c 'import tomllib; lock = tomllib.load(open("Cargo.lock", "rb")); print(next(p["version"] for p in lock["package"] if p["name"] == "yori-vt"))'
           "vt=$vt" >> $env:GITHUB_OUTPUT
-      - name: Zig and libghostty-vt
+      - name: libghostty-vt
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/AppData/Local/yori/zig
-            ~/AppData/Local/yori/ghostty-vt
-          key: zig-ghostty-1-${{ runner.os }}-x86_64-${{ steps.keys.outputs.vt }}
-          restore-keys: zig-ghostty-1-${{ runner.os }}-x86_64-
+            ~/AppData/Local/yori/ghostty-vt/*-*-*/*/stamp
+            ~/AppData/Local/yori/ghostty-vt/*-*-*/*/static
+            ~/AppData/Local/yori/ghostty-vt/*-*-*/*/include
+          key: ghostty-vt-2-${{ runner.os }}-${{ runner.arch }}-${{ steps.keys.outputs.vt }}
+          restore-keys: ghostty-vt-2-${{ runner.os }}-${{ runner.arch }}-
       - name: Cargo's crates and dependencies
         id: cargo
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

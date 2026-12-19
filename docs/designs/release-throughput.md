@@ -4,8 +4,8 @@
 
 ## Promises
 
-Preserve all four release builds and seven desktop artifacts. Reuse Zig
-and native libraries across crate version bumps on the same platform.
+Preserve all four release builds and seven desktop artifacts. Reuse native
+libraries across crate version bumps on the same platform.
 The pinned library build validates its own target, options and inputs.
 Keep the same compiler profile and locked crates.
 
@@ -33,3 +33,16 @@ messages, persistent user state, peer requirements or retry behaviour.
 Independent reviewer, 2026-12-19. Preserve architecture-specific checks,
 keep publishing jobs behind all prerequisites and run branch tests without
 release credentials. No open questions.
+
+## Smaller native restores
+
+Restore the built native library with its stamp and headers. The locked
+crate already validates its inputs and locates and validates the pinned
+Zig on a library miss. Do not transfer Zig or the downloaded source tree
+on every warm desktop build. Keep platform boundaries and fallback on
+a crate version bump. Test a cold native build and a warm repeat on
+each platform. No change to build options or release gates.
+
+Independent review approved this change with a separate cache namespace
+per OS and architecture. A stamp identifies inputs, so trusted cache
+provenance is still required.

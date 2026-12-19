@@ -84,7 +84,9 @@ tag again.
 
 ## Caching
 
-Native caches prefer the locked `yori-vt` version and fall back to the
+Only library archives, stamps and headers travel between builds. A cache
+miss lets the native build find or install the pinned Zig. Native caches
+prefer the locked `yori-vt` version and fall back to the
 same platform and architecture. The build checks the library stamp for the
 pinned sources, Zig, target and options before reuse. Cargo prefers a matching lockfile
 and reuses earlier builds only within the same platform, architecture,
