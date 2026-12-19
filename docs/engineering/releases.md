@@ -121,3 +121,24 @@ the owner's approval, holds:
   - `APPLE_TEAM_ID` — 10-character Apple Developer Team ID
 
 Turn on immutable releases.
+
+## Preparing the desktop version
+
+Use a clean release checkout with the desktop changes already committed.
+Once the new crates are published, run `just prepare-release 0.2.0`
+with the new version. To start it as soon as publication succeeds, run
+this in the desktop checkout while the daemon builds.
+
+```sh
+gh run watch "$DAEMON_RUN_ID" --repo yori-project/yori-daemon --exit-status &&
+  just prepare-release "$VERSION"
+```
+
+Review `git diff -- Cargo.toml Cargo.lock`, run the checks, commit and
+push the desktop version, then tag that commit. A version-only push needs
+no wait for cache warming. The command updates only versions of joint
+packages and their registry checksums. Cargo resolves the proposed change
+in a temporary checkout and checks the resulting lock with `cargo fetch
+--locked`. If any required package is unavailable or dependencies have
+changed, resolve and review that change separately. No commits, tags,
+publication or changes to running installations are automatic.

@@ -4001,6 +4001,7 @@ dependencies = [
  "indexmap",
  "toml_datetime",
  "toml_parser",
+ "toml_writer",
  "winnow",
 ]
 
@@ -5468,6 +5469,15 @@ dependencies = [
  "sha2 0.11.1",
  "tokio",
  "yori-net",
+]
+
+[[package]]
+name = "yori-release-prep"
+version = "0.1.24"
+dependencies = [
+ "anyhow",
+ "semver",
+ "toml_edit",
 ]
 
 [[package]]

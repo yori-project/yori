@@ -70,3 +70,8 @@ scenario +args: rustup
 # Install the app and its yori, and restart the daemon onto it.
 install *flags: rustup
     YORI_APPS_DIR="{{ apps_dir }}" scripts/install.sh {{ flags }} "{{ install_dir }}"
+
+# Prepare a clean checkout with published Yori versions, leaving the diff for review.
+prepare-release version: rustup
+    cargo build --locked --workspace --bin yori-release-prep
+    "${CARGO_TARGET_DIR:-target}/debug/yori-release-prep" {{quote(version)}}
