@@ -31,5 +31,10 @@ programs can still change a folder afterwards. Git may refuse a removal
 or keep a branch. Check the results for each item. A removal is confirmed
 only after a later list shows the folder gone.
 
+**Cleanup results** shows how many selected worktrees Yori confirmed
+were removed and estimates the space freed from their last measured
+sizes. If some sizes are unknown, the estimate covers only the measured
+folders. Skipped folders and unverified removals never count toward it.
+
 Closing the tab stops pending removals. A request already sent can finish.
 After a disconnect, check the list again before retrying.

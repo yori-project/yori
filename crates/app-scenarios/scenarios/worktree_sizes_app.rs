@@ -83,8 +83,9 @@ async fn the_cards_say_their_sizes_once_measured_the_biggest_first(w: &mut World
     app.clicks("Review cleanup").await?;
     app.sees_that("can remove the largest worktree", |s| s["worktrees"]["batch"]["phase"] == "review").await?;
     app.clicks("Remove 1 worktree").await?;
-    app.sees_that("sees lib stay first after removing its largest worktree", |s| {
+    app.sees_that("sees the estimated saving and lib stays first after cleanup", |s| {
         s["worktrees"]["batch"]["removed"] == 1
+            && s["worktrees"]["batch"]["result"] == "1 of 1 removed · about 5 MB freed"
             && row(s, "tiny").is_some_and(|r| r["size"].is_u64())
             && listed(s) == ["repository lib", "worktree tiny", "repository api", "worktree big", "worktree small"]
     })

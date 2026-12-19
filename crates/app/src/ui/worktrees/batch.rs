@@ -54,8 +54,10 @@ fn heading(tab: &mut Tab, review: &Review, inner: Rect, machine: &str) {
         Phase::Review => (format!("{}?", remove_words(review)), review.summary()),
         Phase::Removing(i) => ("Cleaning up…".into(), format!("Worktree {} of {n}", i + 1)),
         Phase::Verifying(_) => ("Verifying removals…".into(), "Refreshing the list".into()),
-        Phase::Done => ("Cleanup results".into(), format!("{} of {n} removed", review.removed())),
+        Phase::Done => ("Cleanup results".into(), review.result()),
     };
+    let detail =
+        if review.phase == Phase::Done { format!("{detail} · {machine}") } else { format!("{machine} · {detail}") };
     tab.c.fitted(
         Rect::new(inner.x, inner.y, inner.w, 28.0),
         Type { face: Face::UiSemibold, size: (z.base * 1.4).round(), colour: ui.text },
@@ -64,7 +66,7 @@ fn heading(tab: &mut Tab, review: &Review, inner: Rect, machine: &str) {
     tab.c.fitted(
         Rect::new(inner.x, inner.y + 28.0, inner.w, LINE),
         Type { face: Face::Ui, size: z.small, colour: ui.secondary },
-        &format!("{machine} · {detail}"),
+        &detail,
     );
 }
 
