@@ -127,6 +127,14 @@ tickets cached. After fetching both tickets with `codesign --check-notarization`
 the integration test installed the same release, saved and reopened a
 note and removed the module. The standalone Mac build also compiled.
 
+After the fix, a [clean Mac](https://github.com/yori-project/yori/actions/runs/51080972402)
+confirmed the system check sequence on both signed files. Each local
+check returned 3, the identity matched, the first ticket lookup passed
+the full requirement and a subsequent local check passed. On Apple
+silicon the app verifier also passed with the initial miss simulated
+and real checks thereafter. A wrong team failed without a lookup.
+The live install test passed again with cached tickets.
+
 [Signing run 8](https://github.com/yori-project/yori/actions/runs/51078147722)
 recovered the matching files from Apple silicon builds 4 and 5 after
 GitHub could not allocate builders for runs 6 and 7. Both files passed
