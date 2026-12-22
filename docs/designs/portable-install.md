@@ -91,6 +91,9 @@ The workflow skips native publisher sealing. Verify the final files
 in `notarised-inputs` against the signed hashes and Apple team.
 The app-only job has its own queue. Both Notebook workflows share the
 publisher queue, so only one can reach the publisher key at a time.
+Build and test the runner on Apple silicon. Use the Intel Mac pool for
+the runtime signing job to avoid a second wait for an Apple silicon
+builder. Both jobs verify that each binary contains only arm64 code.
 
 For **Seal portable Notebook** first follow the independent tool
 pinning steps in [panel staging](panel-staging.md). Check that the tool
