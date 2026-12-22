@@ -17,10 +17,12 @@ To publish or review one, follow the plugin catalogue's
   an Apple team. Permissions start off.
 - A release that offers both kinds installs as native where this device
   runs native panels, else as portable. An update keeps the installed
-  kind. A changed kind or publisher key is refused and the installed
-  release stays.
-- On Linux, private storage is refused until the owner decides where its
-  key lives. The panel works without it and keeps notes only in memory.
+  kind where it can. A move from portable to native, or to another
+  publisher key, is refused and the installed release stays.
+- A newer portable release may replace a native one signed by the same
+  key. The review page asks for that move and what happens to the notes.
+  See [moving from a native panel](private-panel.md#move-from-a-native-panel).
+- **Saving on this device** works the same on Mac and Linux.
 
 ## Build an app that runs them
 
@@ -48,7 +50,20 @@ Stage a fixture with the catalogue's `portable-demo`, then run
 just portable-check path/to/fixture
 ```
 
-It builds the runner, pins the fixture and runs each check in a scratch
+For any other plugin, make a fixture with the catalogue's `pack` from the
+steps `listed`, `approved`, `updated` and `blocked`, then run
+
+```sh
+just portable-lifecycle path/to/fixture
+```
+
+It installs the plugin in the app window, types into it, breaks an update
+and reopens the kept release, updates, blocks and removes it. It takes
+every name from the fixture and leaves pictures in
+`target/portable-lifecycle`.
+
+`portable-check` runs the runner's own format, lint, tests and dependency
+policy, builds it, pins the fixture and runs each check in a scratch
 home: hostile guests in the real sandbox, a full notebook saved and
 reopened, changed policy, tampered bytes, offline reopening, blocking
 and removal, the app window, and S-090.
@@ -60,13 +75,15 @@ digest `0a419c03…`. Debug app, release runner.
 
 | Check | Result |
 | --- | --- |
-| Open | 52 ms |
-| Save a small edit, 95th percentile | 0.3 to 0.7 ms |
-| Save 32 full notes, slowest, 542 KB encrypted | 202 ms |
-| Reopen that notebook | 417 ms |
+| Open | 51 to 73 ms |
+| Save a small edit, 95th percentile | 0.4 to 0.6 ms |
+| Save 32 full notes, slowest, 542 KB file | 195 ms |
+| Reopen that notebook | 423 ms |
 | Endless loop, memory growth, reading twice, work after replying | Stopped and reaped |
 | File, socket, clock or random access | Refused before it starts |
+| Native Notebook and its notes to portable | Passed |
 | S-090 | Passed |
+| `portable-lifecycle` with an unrelated checklist plugin, five runs | Passed |
 
 The Mac code was type-checked from Linux only. Run `just portable-check`
 on Apple silicon with this module before relying on it there.

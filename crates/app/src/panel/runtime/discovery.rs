@@ -1,13 +1,16 @@
 //! No privilege or executable is supplied by the GitHub metadata.
 use super::{
-    approval, github,
+    approval, github, handover,
     signed::{self, LIMIT},
-    storage::{Directory, Result},
+    storage::{
+        Directory, Result,
+        store::{self, Form, Store},
+    },
 };
 use crate::{
     panel::{
         fixture, object,
-        package::{self, INVALID, Package, Source},
+        package::{self, INVALID, Installed, Package, Source},
     },
     paths::Paths,
 };
@@ -34,7 +37,8 @@ pub(in crate::panel) fn inspect(url: &str) -> Result<Package> {
     }
     let mut p = match installed(url)? {
         Some(mut p) => {
-            p.previous = Some(p.fingerprint.clone());
+            let installed = p.clone();
+            compared_with(&mut p, Some(&installed))?;
             p
         }
         None => return inspect_choice(url, None),
@@ -70,7 +74,7 @@ pub(in crate::panel) fn inspect_choice(url: &str, choice: Option<&Package>) -> R
         }
     };
     compare(&p, installed.as_ref())?;
-    p.previous = installed.map(|old| old.fingerprint);
+    compared_with(&mut p, installed.as_ref())?;
     approval::review(&mut p);
     if let Some(expected) = choice
         && expected.generation != p.generation
@@ -80,6 +84,14 @@ pub(in crate::panel) fn inspect_choice(url: &str, choice: Option<&Package>) -> R
     }
     Ok(p)
 }
+/// Tell the review what is installed and saved now.
+pub(super) fn compared_with(package: &mut Package, installed: Option<&Package>) -> Result<()> {
+    package.previous = installed.map(Installed::of);
+    package.handover = handover::offer(package, installed)?;
+    package.encrypted = store::form(package)? == Form::Encrypted;
+    Ok(())
+}
+
 const KIND_CHANGED: &str = "Publisher changed the panel type · installed release kept";
 pub(super) const INCOMPATIBLE: &str = "This panel does not run on this device";
 
@@ -87,6 +99,7 @@ fn compare(new: &Package, old: Option<&Package>) -> Result<()> {
     if let Some(old) = old
         && new.fingerprint != old.fingerprint
         && !new.replaces(old)
+        && !new.moves_from(old)
     {
         if new.portable() != old.portable() {
             return Err(KIND_CHANGED);
@@ -110,8 +123,8 @@ fn controlled(url: &str) -> Result<Package> {
 }
 #[cfg(feature = "harness")]
 fn fixtures() -> Result<Vec<Envelope>> {
-    if super::portable::fixture::enabled() {
-        return super::portable::fixture::releases();
+    if super::fixture::enabled() {
+        return super::fixture::releases();
     }
     let mut fixtures: Vec<Envelope> =
         serde_json::from_str(include_str!("../../../tests/fixtures/packages.json")).map_err(|_| INVALID)?;
@@ -166,7 +179,7 @@ fn source() -> Source {
     }
     Source::Signed
 }
-fn installed(url: &str) -> Result<Option<Package>> {
+pub(super) fn installed(url: &str) -> Result<Option<Package>> {
     let index = repository_index(url)?;
     index.read("manifest").map_err(|_| BAD_CACHE)?.map(|b| parse(url, &b, source()).map_err(|_| BAD_CACHE)).transpose()
 }
@@ -210,7 +223,7 @@ fn runnable(package: Package) -> Result<Package> {
     if package.runs_here() { Ok(package) } else { Err(INCOMPATIBLE) }
 }
 pub(in crate::panel) const BAD_CACHE: &str = "Cached manifest cannot be verified";
-fn repository_index(url: &str) -> Result<Directory> {
+pub(super) fn repository_index(url: &str) -> Result<Directory> {
     if !package::repository(url) {
         return Err(INVALID);
     }
@@ -224,6 +237,7 @@ pub(in crate::panel) fn clear_index(url: &str) -> Result<()> {
     {
         return Err("Valid install · refresh Extensions");
     }
+    handover::forget(&index)?;
     index.remove("manifest")
 }
 
@@ -261,12 +275,14 @@ fn metadata(bytes: &[u8]) -> Result<Release> {
     Ok(release)
 }
 impl Release {
-    /// Choose once. A later failure never falls back to another kind.
+    /// Choose once. A later failure never falls back to another kind. An
+    /// installed native release moves on only when no native one is offered.
     fn target<'a>(&self, kind: Option<&'a str>, source: &Source) -> Result<&'a str> {
         let offered = |target: &&str| self.has(&manifest_name(target));
         let mut targets = source.targets().iter().copied();
         match kind {
             Some(kind) if offered(&kind) => Ok(kind),
+            Some(_) if offered(&package::PORTABLE_TARGET) => Ok(package::PORTABLE_TARGET),
             Some(_) if targets.any(|t| offered(&t)) => Err(KIND_CHANGED),
             Some(_) => Err(github::NO_RELEASE),
             None => targets.find(offered).ok_or(github::NO_RELEASE),
@@ -289,16 +305,23 @@ pub(super) fn preflight(p: &Package) -> Result<Directory> {
     if p.source.is_fixture() && controlled_version(&p.repository, Some(&p.version))?.fingerprint != p.fingerprint {
         return Err("Unknown fixture");
     }
-    reviewed(p, installed(&p.repository)?.as_ref())?;
+    still_reviewed(p)?;
     Ok(lock)
 }
+/// Under the lease, so that no other window can change the answer.
+pub(super) fn still_reviewed(p: &Package) -> Result<()> {
+    let old = installed(&p.repository)?;
+    reviewed(p, old.as_ref())?;
+    handover::unchanged(p, old.as_ref())
+}
 fn reviewed(p: &Package, old: Option<&Package>) -> Result<()> {
-    if old.map(|m| &m.fingerprint) != p.previous.as_ref() {
+    if old.map(|m| &m.fingerprint) != p.previous.as_ref().map(|m| &m.fingerprint) {
         return Err("Installation changed · review again");
     }
-    compare(p, old)
+    compare(p, old)?;
+    old.map_or(Ok(()), |old| handover::confirmed(p, old))
 }
-pub(super) fn activate(p: &Package) -> Result<Option<Package>> {
+pub(super) fn activate(p: &Package, store: Option<&Store>) -> Result<Option<Package>> {
     if p.previous.is_none() {
         let (items, damaged) = inventory()?;
         if items.len() >= MAX_INSTALLED || damaged {
@@ -308,10 +331,18 @@ pub(super) fn activate(p: &Package) -> Result<Option<Package>> {
     let dir = repository_index(&p.repository)?;
     let old = dir.read("manifest")?.map(|b| parse(&p.repository, &b, source())).transpose()?;
     reviewed(p, old.as_ref())?;
-    if p.previous.as_ref() == Some(&p.fingerprint) {
+    if p.installed() {
         return Ok(None);
     }
-    dir.replace("manifest", p.envelope(), 0o600, |_| Ok(()))?;
+    let settled = handover::settle(&dir, p, old.as_ref(), store);
+    if let Err(why) = settled.and_then(|()| dir.replace("manifest", p.envelope(), 0o600, |_| Ok(()))) {
+        // The switch itself can succeed and only its sync fail.
+        if dir.read("manifest")?.as_deref() != Some(p.envelope()) {
+            handover::put_back(&dir, p, store)?;
+            return Err(why);
+        }
+        eprintln!("yori-app: installed a panel, but the disk did not confirm it");
+    }
     Ok(old)
 }
 pub(super) fn remove(p: &Package) -> Result<()> {
@@ -320,6 +351,7 @@ pub(super) fn remove(p: &Package) -> Result<()> {
     if parse(&p.repository, &bytes, source())?.fingerprint != p.fingerprint {
         return Err("Installation changed");
     }
+    handover::forget(&dir)?;
     dir.remove("manifest")
 }
 #[cfg(test)]

@@ -194,7 +194,7 @@ async fn install_and_edit(alice: &Person) -> Result<()> {
     alice.clicks("Review release").await?;
     alice.sees_button("Install anyway").await?;
     shot(alice, "install").await?;
-    alice.clicks("Allow private storage").await?;
+    alice.clicks("Allow saving on this device").await?;
     alice.clicks("Allow project name").await?;
     alice.clicks("Allow selected text").await?;
     alice.clicks("Install anyway").await?;

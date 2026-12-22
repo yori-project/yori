@@ -56,11 +56,20 @@ impl Panel {
             }
             Ok(Response::View(view)) if matches!(self.stage, Stage::Pending(_)) => {
                 let Stage::Pending(session) = std::mem::take(&mut self.stage) else { return };
+                self.record_installation();
                 self.recovery = None;
                 self.stage = Stage::Ready(session, view);
                 self.resume_editing();
             }
             _ => {}
+        }
+    }
+
+    /// The runtime installs a release before it sends a first view.
+    fn record_installation(&mut self) {
+        if let Some(package) = self.package.as_mut().filter(|package| !package.installed()) {
+            let package = Arc::make_mut(package);
+            package.previous = Some(Installed::of(package));
         }
     }
 }

@@ -106,7 +106,10 @@ impl Browser {
         items.iter().filter(move |row| row.matches(&q) && (self.tab != Tab::Updates || self.update(row)))
     }
     pub fn update(&self, row: &Entry) -> bool {
-        self.catalog.installed.iter().any(|old| row.package.replaces(&old.package))
+        self.catalog
+            .installed
+            .iter()
+            .any(|old| row.package.replaces(&old.package) || row.package.moves_from(&old.package))
     }
     pub fn selected(&self) -> Option<&Entry> {
         self.rows().nth(self.detail?)

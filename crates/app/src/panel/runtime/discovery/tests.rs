@@ -1,5 +1,5 @@
 use super::*;
-use crate::panel::runtime::portable::samples::{release, seal};
+use crate::panel::runtime::portable::samples::{self, release, seal};
 use serde_json::{Value, json};
 use signed::RELEASE;
 #[cfg(feature = "harness")]
@@ -15,7 +15,7 @@ fn controlled_metadata_is_pinned_to_fixture_source() {
 fn stale_review_cannot_read_a_new_snapshot() {
     let old = package::fixtures().remove(0);
     let mut next = (*old).clone();
-    next.previous = Some(old.fingerprint.clone());
+    next.previous = Some(Installed::of(&old));
     next.fingerprint = "f".repeat(64);
     next.release.version = "v12.1.0".into();
     assert!(reviewed(&next, Some(&old)).is_ok());
@@ -65,12 +65,7 @@ fn signatures_bind_the_publisher_and_exact_release() {
 const URL: &str = "https://github.com/example/garden";
 
 fn native(version: &str) -> Value {
-    let mut value = release(version);
-    value.as_object_mut().unwrap().remove("source");
-    value["team"] = json!("SAMPLE1234");
-    value["target"] = json!("aarch64-apple-darwin");
-    value["asset"] = json!("garden-aarch64-apple-darwin");
-    value
+    samples::native(version, "aarch64-apple-darwin")
 }
 
 /// Answer as GitHub would for one release holding these manifests.
@@ -103,8 +98,32 @@ fn a_portable_release_needs_no_apple_team_and_keeps_its_kind() {
     assert!(update.portable());
     assert!(compare(&update, Some(&portable)).is_ok());
     assert_eq!(published(&both, 47, None).unwrap().portable(), !cfg!(target_os = "macos"));
-    let gone = published(&[release("v1.0.2")], 47, Some("aarch64-apple-darwin"));
-    assert_eq!(gone.err(), Some(KIND_CHANGED));
+    let gone = published(&[native("v1.0.2")], 47, Some(&portable.target));
+    let offered = if cfg!(target_os = "macos") { KIND_CHANGED } else { github::NO_RELEASE };
+    assert_eq!(gone.err(), Some(offered));
+}
+
+#[test]
+fn a_native_release_moves_only_to_its_publishers_newer_portable_one() {
+    let old = Package::verified(&seal(&native("v1.0.0"), 47), Source::Signed, None).unwrap();
+    let both = [native("v1.0.1"), release("v1.0.1")];
+    assert_eq!(chosen(&both, &old), if cfg!(target_os = "macos") { Ok(false) } else { Err(INCOMPATIBLE) });
+    assert_eq!(chosen(&[release("v1.0.1")], &old), Ok(true));
+    let compared = |manifest: &Value, seed| {
+        let new = Package::verified(&seal(manifest, seed), Source::Signed, None).unwrap();
+        compare(&new, Some(&old))
+    };
+    assert_eq!(compared(&release("v1.0.1"), 47), Ok(()));
+    assert_eq!(compared(&release("v1.0.1"), 48), Err(KIND_CHANGED));
+    assert_eq!(compared(&release("v1.0.0"), 47), Err(KIND_CHANGED));
+    let mut renamed = release("v1.0.1");
+    renamed["id"] = json!("orchard");
+    assert_eq!(compared(&renamed, 47), Err(KIND_CHANGED));
+}
+
+/// Whether the update found for `old` is a portable one.
+fn chosen(offered: &[Value], old: &Package) -> Result<bool> {
+    published(offered, 47, Some(&old.target)).map(|new| new.portable())
 }
 
 #[test]
@@ -124,9 +143,7 @@ fn an_update_needs_the_same_publisher_a_newer_version_and_the_same_kind() {
 
 #[test]
 fn a_bad_chosen_manifest_never_falls_back() {
-    let mut preferred = native("v1.0.0");
-    preferred["target"] = json!(package::TARGET);
-    preferred["asset"] = json!(format!("garden-{}", package::TARGET));
+    let preferred = samples::native("v1.0.0", package::TARGET);
     let mut offered = [preferred, release("v1.0.0")];
     let choose = |offered: &[Value], kind| published_to(Source::Fixture, offered, 47, kind);
     assert!(!choose(&offered, None).unwrap().portable());

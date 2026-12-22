@@ -12,8 +12,9 @@ pub(crate) mod browser;
 mod consent;
 mod delivery;
 mod editing;
+mod ending;
 pub(crate) use consent::Transfer;
-use package::{Package, Scope};
+use package::{Installed, Notes, Package, Scope};
 use protocol::{API, Action, Request, View};
 use session::{Session, Start, Work};
 use std::sync::Arc;
@@ -47,6 +48,7 @@ pub(crate) struct Panel {
     pub recovery: Option<View>,
     pub repository: String,
     paste_revision: u64,
+    last_worker: Option<session::Ended>,
 }
 
 /// Keep the visible input on screen when a terminal takes keyboard focus.
@@ -116,6 +118,10 @@ pub enum Hit {
     Access,
     /// Grant or revoke an individual scope.
     Scope(Scope),
+    /// Decide about the notes of the native release this one replaces.
+    Notes(Notes),
+    /// Review the installed release after a failed update.
+    Reopen,
     /// Preview a transfer.
     Offer(Scope),
     /// Confirm this exact transfer.
@@ -247,6 +253,10 @@ impl Panel {
             }
             (Hit::Choose(index), Stage::Install(_)) => self.choose(index),
             (Hit::Retry, _) => self.request_retry(),
+            (Hit::Reopen, Stage::Stopped(_)) if self.kept_release().is_some() => {
+                self.problem = None;
+                self.inspect(self.repository.clone(), deliver);
+            }
             (Hit::Inspect, Stage::Install(_)) => {
                 self.problem = None;
                 self.dispatch(hit, deliver);
@@ -256,64 +266,15 @@ impl Panel {
         }
     }
 
-    fn confirm(&mut self, hit: Hit, deliver: impl Fn(Delivery) -> bool + Send + 'static) {
-        if matches!(self.stage, Stage::RemoveInstalled) && matches!(hit, Hit::Cancel | Hit::Hide) {
-            self.retry();
-            self.browser.open = true;
-            self.select(Some(Field::Surface));
-            return;
-        }
-        match hit {
-            Hit::ConfirmRemoval if self.bad_index() => self.clear_index(deliver),
-            Hit::ConfirmRemoval if self.recovery.is_some() => self.retry(),
-            Hit::ConfirmRemoval => self.remove(deliver),
-            Hit::Cancel => self.removing = false,
-            Hit::Hide => {
-                self.visible = false;
-                self.removing = false;
-            }
-            _ => {}
-        }
-    }
-
-    fn request_retry(&mut self) {
-        if self.recovery.is_some() {
-            self.removing = true;
-        } else if matches!(self.stage, Stage::Stopped(_) | Stage::Review) {
-            self.retry();
-        }
-    }
-
-    fn retry(&mut self) {
-        self.removing = false;
-        self.recovery = None;
-        self.package = None;
-        let url = self.repository.clone();
-        self.stage = Stage::Install(url);
-        self.problem = None;
-        self.select(Some(Field::Repository));
-    }
-
-    fn remove(&mut self, deliver: impl Fn(Delivery) -> bool + Send + 'static) {
-        self.removing = false;
-        self.problem = None;
-        self.stage = match (std::mem::take(&mut self.stage), self.package().cloned()) {
-            (Stage::Ready(session, _), _) => session.submit(Work::Remove),
-            (Stage::Stopped(_) | Stage::Review | Stage::RemoveInstalled, Some(package)) => {
-                Session::start(package, Start::Remove, deliver)
-            }
-            (stage, _) => stage,
-        }
-    }
-
     fn dispatch(&mut self, hit: Hit, deliver: impl Fn(Delivery) -> bool + Send + 'static) {
         match (hit, &self.stage) {
             (Hit::Inspect, Stage::Install(url)) => self.inspect(url.clone(), deliver),
             (Hit::Install, Stage::Review) => {
                 if let Some(package) = self.package().cloned()
                     && package.approval.permitted()
+                    && package.decided()
                 {
-                    self.stage = Session::start(package, Start::Open, deliver);
+                    self.stage = Session::start(package, Start::Open, &mut self.last_worker, deliver);
                 }
             }
             (Hit::Button(turn, id), Stage::Ready(_, v)) if turn == v.turn && v.actions().any(|i| i.id == id) => {

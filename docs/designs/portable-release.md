@@ -53,8 +53,8 @@ import list, guest limits and identity rule are unchanged.
    launch the sandbox, hand the module over and wait for `ready`. The
    first view and activation each recheck the policy, as today. An
    update that fails before activation keeps the old release.
-4. **Remove.** Deletes the index, module and runner copy. Encrypted
-   drafts stay.
+4. **Remove.** Deletes the index, module and runner copy. Saved
+   data stays.
 
 ## Catalogue
 
@@ -93,7 +93,7 @@ block accept portable releases exactly as native ones.
 | Guest loops, grows memory or breaks framing | Runner stops it. The last view stays for recovery |
 | Guest spins between requests | Existing idle CPU limit stops it |
 | App killed while writing | Old release and draft remain |
-| Storage allowed on Linux | Refused with the reason (gate question 1) |
+| Storage allowed on Linux | Saved to an ordinary file since [T10f.12](portable-lifecycle.md) |
 
 Limits are proven with the largest Notebook, 32 full notes, saved,
 moved and reopened, not only with small edits.

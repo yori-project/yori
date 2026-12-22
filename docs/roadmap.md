@@ -154,3 +154,6 @@ and a user-added agent. *Done when* all five pass.
 - **T10f.11** [Portable panels beyond the test harness](designs/portable-release.md).
   Install signed portable releases with the built-in runner in `panels` builds.
   Prove catalogue pins, large saves, hostile guests, updates and S-090.
+- **T10f.12** [Portable hardening and lifecycle](designs/portable-lifecycle.md).
+  Approve only reproduced releases, bound the builder, move from native
+  to portable with confirmation, and prove the guide with a second plugin.

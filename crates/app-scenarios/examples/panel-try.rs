@@ -21,8 +21,8 @@ fn main() -> Result<()> {
         Some("fixture" | "proof" | "registry") => {
             command.env("YORI_TEST_PANEL", concat!(env!("CARGO_MANIFEST_DIR"), "/../app/tests/fixtures"));
         }
-        Some("github" | "disabled" | "portable" | "portable-proof") => {}
-        _ => bail!("choose fixture, proof, registry, portable, portable-proof, disabled or github"),
+        Some("github" | "disabled" | "portable" | "portable-proof" | "portable-lifecycle") => {}
+        _ => bail!("choose fixture, proof, registry, portable, portable-proof, portable-lifecycle, disabled or github"),
     }
     ensure!(
         cfg!(target_os = "macos") || env::var_os("DISPLAY").is_some() || env::var_os("WAYLAND_DISPLAY").is_some(),
@@ -37,9 +37,11 @@ fn main() -> Result<()> {
 
 fn run(mut command: Command, root: &Path, mode: Option<&str>) -> Result<()> {
     scratch_environment(&mut command, root);
-    if matches!(mode, Some("portable" | "portable-proof")) {
-        let verify = (mode == Some("portable-proof")).then_some(proof::portable as Proof);
-        return portable(command, root, verify);
+    match mode {
+        Some("portable") => return portable(command, root, "approved", None),
+        Some("portable-proof") => return portable(command, root, "approved", Some(proof::portable)),
+        Some("portable-lifecycle") => return portable(command, root, "listed", Some(proof::lifecycle::run)),
+        _ => (),
     }
     if mode == Some("disabled") {
         return verify_disabled(command, root);
@@ -85,16 +87,28 @@ fn verify_disabled(mut command: Command, root: &Path) -> Result<()> {
     exercise(&mut command, root, Some(disabled), Launch::Default)
 }
 
-fn portable(mut command: Command, root: &Path, verify: Option<Proof>) -> Result<()> {
+fn portable(mut command: Command, root: &Path, step: &str, verify: Option<Proof>) -> Result<()> {
     let folder = env::var_os("YORI_TEST_PANEL").ok_or_else(|| anyhow::anyhow!("missing portable fixture"))?;
-    let folder = fs::canonicalize(folder)?;
+    // A proof may damage its input, so it gets a copy.
+    let copied = Command::new("cp").arg("-R").arg(folder).arg(root.join(FIXTURE)).status()?;
+    ensure!(copied.success(), "cannot copy the portable fixture");
+    let folder = root.join(FIXTURE);
     let app = root.join("app");
     fs::DirBuilder::new().mode(0o700).create(&app)?;
-    fs::copy(folder.join("approvals.json"), app.join("test-response.json"))?;
-    fs::copy(folder.join("catalog.json"), app.join("test-catalog.json"))?;
+    answer(&folder, step, root)?;
     command.env("YORI_TEST_PANEL", folder);
     exercise(&mut command, root, verify, Launch::Discover)
 }
+
+/// Have the public directory give one of a portable fixture's answers.
+fn answer(folder: &Path, step: &str, root: &Path) -> Result<()> {
+    for (file, answer) in [("approvals.json", "test-response.json"), ("catalog.json", "test-catalog.json")] {
+        fs::copy(folder.join(step).join(file), root.join("app").join(answer))?;
+    }
+    Ok(())
+}
+
+const FIXTURE: &str = "portable-fixture";
 
 enum Launch {
     Default,

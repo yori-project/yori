@@ -1,7 +1,7 @@
 //! A test build pins its catalogue's authority and releases apart from the
 //! folder that supplies them.
-use super::super::{github, signed, storage::Result};
-use crate::panel::protocol::MAX_LINE;
+use super::{github, signed, storage::Result};
+use crate::panel::{package::Package, protocol::MAX_LINE};
 use std::{
     fs::OpenOptions,
     io::Read,
@@ -13,21 +13,27 @@ const ROOT: Option<&str> = option_env!("YORI_PORTABLE_ROOT_SHA256");
 const RELEASES: Option<&str> = option_env!("YORI_PORTABLE_RELEASES_SHA256");
 const MISSING: &str = "Portable test input unavailable";
 
-pub(in super::super) fn enabled() -> bool {
+pub(super) fn enabled() -> bool {
     crate::panel::fixture() && ROOT.is_some()
 }
 
-pub(in super::super) fn root() -> Result<Vec<u8>> {
+pub(super) fn root() -> Result<Vec<u8>> {
     pinned("root.json", ROOT, signed::LIMIT)
 }
 
-pub(in super::super) fn releases() -> Result<Vec<signed::Envelope>> {
+pub(super) fn releases() -> Result<Vec<signed::Envelope>> {
     let bytes = pinned("packages.json", RELEASES, MAX_LINE)?;
     serde_json::from_slice(&bytes).map_err(|_| MISSING)
 }
 
-pub(in super::super) fn listed() -> Result<Vec<u8>> {
-    read("listed.json", signed::LIMIT)
+pub(super) fn listed() -> Result<Vec<u8>> {
+    read("listed/approvals.json", signed::LIMIT)
+}
+
+/// A release's asset. A portable catalogue names each by its digest, since
+/// every version has the same file name.
+pub(super) fn asset(package: &Package, limit: u64) -> Result<Vec<u8>> {
+    read(if enabled() { &package.digest } else { &package.asset }, limit as usize)
 }
 
 fn pinned(name: &str, digest: Option<&str>, limit: usize) -> Result<Vec<u8>> {
@@ -59,17 +65,5 @@ fn read_regular(path: &Path, limit: usize) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-#[test]
-fn fixture_reads_refuse_links_directories_and_oversize_files() {
-    let dir = std::env::temp_dir().join(format!("panel-asset-{}", std::process::id()));
-    std::fs::create_dir(&dir).unwrap();
-    let module = dir.join("example.wasm");
-    let link = dir.join("link");
-    std::fs::write(&module, b"example").unwrap();
-    std::os::unix::fs::symlink(&module, &link).unwrap();
-    assert_eq!(read_regular(&module, 7).unwrap(), b"example");
-    assert!(read_regular(&module, 6).is_err());
-    assert!(read_regular(&link, 7).is_err());
-    assert!(read_regular(&dir, 7).is_err());
-    std::fs::remove_dir_all(dir).unwrap();
-}
+#[cfg(test)]
+mod tests;

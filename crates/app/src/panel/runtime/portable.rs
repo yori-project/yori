@@ -7,8 +7,6 @@ use super::{
 use crate::panel::{package::Package, protocol::MAX_LINE};
 use std::time::Instant;
 
-#[cfg(feature = "harness")]
-pub(super) mod fixture;
 #[cfg(test)]
 pub(super) mod samples;
 #[cfg(all(test, target_os = "linux"))]

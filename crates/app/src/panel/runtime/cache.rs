@@ -57,7 +57,7 @@ pub(super) fn remove(dir: &Directory) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::storage::Vault;
+    use super::super::storage::vault::Vault;
     use super::*;
     use zeroize::Zeroizing;
 

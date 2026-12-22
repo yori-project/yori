@@ -1,5 +1,5 @@
 //! Run the native launcher with ephemeral keys and controlled assets.
-use super::super::storage::Vault;
+use super::super::storage::vault::Vault;
 use super::*;
 use std::io;
 use std::time::Instant;

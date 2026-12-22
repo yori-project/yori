@@ -1,8 +1,12 @@
-use super::super::{Active, approval, browse, cache, discovery, signed};
+use super::super::{
+    Active, approval, browse, cache, discovery,
+    fixture::{self, read},
+    signed,
+};
 use super::samples::{release, seal};
-use super::{fixture::read, *};
+use super::*;
 use crate::panel::{
-    package::{Approval, Scope, Source},
+    package::{Approval, Installed, Scope, Source},
     protocol::{API, Action, Request, View},
 };
 use serde_json::{Value, json};
@@ -38,12 +42,7 @@ fn storage_never_crosses_native_publisher_or_plugin_boundaries() {
     assert_ne!(signed_by(48, &changed).unwrap().account(), panel.account());
     changed["id"] = json!("another");
     assert_ne!(signed_by(47, &changed).unwrap().account(), panel.account());
-    changed["id"] = json!("garden");
-    changed.as_object_mut().unwrap().remove("source");
-    changed["team"] = json!("SAMPLE1234");
-    changed["target"] = json!("aarch64-apple-darwin");
-    changed["asset"] = json!("garden-aarch64-apple-darwin");
-    let native = signed_by(47, &changed).unwrap();
+    let native = signed_by(47, &samples::native("v1.0.1", "aarch64-apple-darwin")).unwrap();
     assert_ne!(native.account(), panel.account());
     assert_eq!(native.runs_here(), cfg!(target_os = "macos"));
 }
@@ -60,7 +59,7 @@ fn module_is_bounded_data() {
 
 fn scratch_home() -> PathBuf {
     let dir = PathBuf::from(std::env::var_os("YORI_APP_HOME").unwrap());
-    assert!(dir.is_absolute() && crate::panel::fixture() && super::fixture::enabled());
+    assert!(dir.is_absolute() && crate::panel::fixture() && fixture::enabled());
     fs::create_dir(&dir).expect("supply a new scratch app home");
     dir
 }
@@ -69,9 +68,12 @@ fn scratch_home() -> PathBuf {
 #[ignore = "needs an independently pinned test catalogue and an unused scratch app home"]
 fn catalog_install_offline_reopen_and_block() {
     let home = scratch_home();
-    let respond = |file| fs::write(home.join("test-response.json"), read(file, signed::LIMIT).unwrap()).unwrap();
-    fs::write(home.join("test-catalog.json"), read("catalog.json", MAX_LINE).unwrap()).unwrap();
-    respond("listed.json");
+    let respond = |step| {
+        let answer = read(&format!("{step}/approvals.json"), signed::LIMIT).unwrap();
+        fs::write(home.join("test-response.json"), answer).unwrap();
+    };
+    fs::write(home.join("test-catalog.json"), read("listed/catalog.json", MAX_LINE).unwrap()).unwrap();
+    respond("listed");
     let catalog = browse().unwrap();
     assert!(catalog.available, "{}", catalog.status);
     let entry = &catalog.listed[0].package;
@@ -80,7 +82,7 @@ fn catalog_install_offline_reopen_and_block() {
     let url = &entry.repository;
     let selected = discovery::inspect_choice(url, Some(entry)).unwrap();
     assert_eq!(selected.fingerprint, entry.fingerprint);
-    respond("approvals.json");
+    respond("approved");
     assert!(discovery::inspect_choice(url, Some(entry)).is_err());
     let approved = discovery::inspect(url).unwrap();
     assert_eq!(approved.approval, Approval::Approved);
@@ -98,7 +100,7 @@ fn catalog_install_offline_reopen_and_block() {
     assert_eq!(offline.approval, Approval::Offline(true));
     open_and_edit(&offline, 1);
 
-    respond("blocked.json");
+    respond("blocked");
     let blocked = discovery::inspect(url).unwrap();
     assert_eq!(blocked.approval, Approval::Blocked);
     assert!(approval::revalidate(&offline).is_err());
@@ -123,7 +125,7 @@ fn open_and_edit(package: &Package, saves: u64) {
     let _lease = discovery::preflight(package).unwrap();
     approval::revalidate(package).unwrap();
     let mut panel = Active::start(package, &requests).unwrap();
-    let mut view = panel.sandbox.open(package, &mut panel.current, &requests).unwrap();
+    let mut view = panel.sandbox.open(package, &mut panel.current, panel.store.as_ref(), &requests).unwrap();
     let opened = start.elapsed();
     let mut times = vec![];
     for turn in 1..=saves {
@@ -173,7 +175,7 @@ fn a_full_notebook_saves_moves_and_reopens() {
     assert!(state.len() > 512 * 1024, "{} bytes is not a full notebook", state.len());
     drop(panel);
 
-    package.previous = Some(package.fingerprint.clone());
+    package.previous = Some(Installed::of(&package));
     let start = Instant::now();
     let (panel, reopened) = open(&package);
     println!(
@@ -189,6 +191,6 @@ fn a_full_notebook_saves_moves_and_reopens() {
 fn open(package: &Package) -> (Active<'_>, View) {
     let (_sender, requests) = mpsc::sync_channel(1);
     let mut panel = Active::start(package, &requests).unwrap();
-    let view = panel.sandbox.open(package, &mut panel.current, &requests).unwrap();
+    let view = panel.sandbox.open(package, &mut panel.current, panel.store.as_ref(), &requests).unwrap();
     (panel, view)
 }
