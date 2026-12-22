@@ -23,6 +23,11 @@ use yori_scenario::Tracker;
 /// many seconds. The run's own limit still bounds the whole story.
 const OPENS_WITHIN: Duration = Duration::from_secs(60);
 
+fn panel_fixtures() -> std::ffi::OsString {
+    std::env::var_os("YORI_TEST_PANEL")
+        .unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/../app/tests/fixtures").into())
+}
+
 impl App {
     /// The app of `person` at `machine`, not open yet, in
     /// `<root>/app_<person>_<machine>`; `run_yori` is the run's `yori`,
@@ -132,7 +137,7 @@ impl App {
             .env("YORI_APP_BACKGROUND", "1")
             // The stand-in agent after the shipped catalog.
             .env("YORI_TEST_CATALOG", dir.join("catalog.toml"))
-            .env("YORI_TEST_PANEL", concat!(env!("CARGO_MANIFEST_DIR"), "/../app/tests/fixtures"))
+            .env("YORI_TEST_PANEL", panel_fixtures())
             // The release it is tested with, which it compares its machines
             // with in place of its own version: the
             // version of the `yori` every machine runs.

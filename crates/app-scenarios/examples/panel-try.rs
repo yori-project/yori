@@ -21,8 +21,8 @@ fn main() -> Result<()> {
         Some("fixture" | "proof" | "registry") => {
             command.env("YORI_TEST_PANEL", concat!(env!("CARGO_MANIFEST_DIR"), "/../app/tests/fixtures"));
         }
-        Some("github" | "disabled") => {}
-        _ => bail!("choose fixture, proof, registry, disabled or github"),
+        Some("github" | "disabled" | "portable" | "portable-proof") => {}
+        _ => bail!("choose fixture, proof, registry, portable, portable-proof, disabled or github"),
     }
     ensure!(
         cfg!(target_os = "macos") || env::var_os("DISPLAY").is_some() || env::var_os("WAYLAND_DISPLAY").is_some(),
@@ -36,6 +36,29 @@ fn main() -> Result<()> {
 }
 
 fn run(mut command: Command, root: &Path, mode: Option<&str>) -> Result<()> {
+    scratch_environment(&mut command, root);
+    if matches!(mode, Some("portable" | "portable-proof")) {
+        let verify = (mode == Some("portable-proof")).then_some(proof::portable as Proof);
+        return portable(command, root, verify);
+    }
+    if mode == Some("disabled") {
+        return verify_disabled(command, root);
+    }
+    if mode == Some("registry") {
+        command.env("YORI_TEST_PANEL", root);
+        proof::registry::assets(root)?;
+        exercise(&mut command, root, Some(proof::registry::run), Launch::Panel)?;
+        return exercise(&mut command, root, Some(proof::registry::restart), Launch::Panel);
+    }
+    let verify = mode == Some("proof");
+    exercise(&mut command, root, verify.then_some(proof::run as Proof), Launch::Panel)?;
+    if verify {
+        exercise(&mut command, root, Some(proof::restart), Launch::Panel)?;
+    }
+    Ok(())
+}
+
+fn scratch_environment(command: &mut Command, root: &Path) {
     for key in ["DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XAUTHORITY"] {
         if let Some(value) = env::var_os(key) {
             command.env(key, value);
@@ -53,49 +76,35 @@ fn run(mut command: Command, root: &Path, mode: Option<&str>) -> Result<()> {
         .env("YORI_REMOTE_ONLY", "1")
         .env("YORI_BIN", root.join("no-daemon"))
         .env("YORI_APP_YORI", root.join("no-daemon"));
-    if mode == Some("disabled") {
-        fs::create_dir(root.join("config"))?;
-        fs::write(
-            root.join("config/keys.toml"),
-            "[app]\ncmd-shift-j = 'panel.open'\ncmd-shift-y = 'extensions.open'\n",
-        )?;
-        command.env("YORI_TEST_PANEL", root);
-        return exercise(&mut command, root, Some(disabled), Launch::Default);
-    }
-    if mode == Some("registry") {
-        command.env("YORI_TEST_PANEL", root);
-        proof::registry::assets(root)?;
-        exercise(&mut command, root, Some(proof::registry::run), Launch::Panel)?;
-        return exercise(&mut command, root, Some(proof::registry::restart), Launch::Panel);
-    }
-    let verify = mode == Some("proof");
-    exercise(&mut command, root, verify.then_some(proof::run as Proof), Launch::Panel)?;
-    if verify {
-        exercise(&mut command, root, Some(proof::restart), Launch::Panel)?;
-    }
-    Ok(())
+}
+
+fn verify_disabled(mut command: Command, root: &Path) -> Result<()> {
+    fs::create_dir(root.join("config"))?;
+    fs::write(root.join("config/keys.toml"), "[app]\ncmd-shift-j = 'panel.open'\ncmd-shift-y = 'extensions.open'\n")?;
+    command.env("YORI_TEST_PANEL", root);
+    exercise(&mut command, root, Some(disabled), Launch::Default)
+}
+
+fn portable(mut command: Command, root: &Path, verify: Option<Proof>) -> Result<()> {
+    let folder = env::var_os("YORI_TEST_PANEL").ok_or_else(|| anyhow::anyhow!("missing portable fixture"))?;
+    let folder = fs::canonicalize(folder)?;
+    let app = root.join("app");
+    fs::DirBuilder::new().mode(0o700).create(&app)?;
+    fs::copy(folder.join("approvals.json"), app.join("test-response.json"))?;
+    fs::copy(folder.join("catalog.json"), app.join("test-catalog.json"))?;
+    command.env("YORI_TEST_PANEL", folder);
+    exercise(&mut command, root, verify, Launch::Discover)
 }
 
 enum Launch {
     Default,
     Panel,
+    Discover,
 }
 type Proof = fn(&AppSocket, u32, &Path) -> Result<()>;
 fn exercise(command: &mut Command, root: &Path, verify: Option<Proof>, launch: Launch) -> Result<()> {
     let mut child = command.spawn()?;
-    let app_home = root.join("app");
-    let socket = AppSocket::in_app_home(&app_home);
-    let result = open(&mut child, &socket).and_then(|()| {
-        if matches!(launch, Launch::Panel) {
-            socket.run("panel.open", &[])?;
-        }
-        if let Some(test) = verify {
-            test(&socket, child.id(), root)?;
-            socket.quit()?;
-        }
-        Ok(())
-    });
-    if let Err(error) = result {
+    if let Err(error) = walkthrough(&mut child, root, verify, launch) {
         if child.try_wait()?.is_none() {
             child.kill()?;
             child.wait()?;
@@ -107,6 +116,25 @@ fn exercise(command: &mut Command, root: &Path, verify: Option<Proof>, launch: L
     }
     let status = child.wait()?;
     ensure!(status.success(), "the demo ended with {status}");
+    Ok(())
+}
+
+fn walkthrough(child: &mut Child, root: &Path, verify: Option<Proof>, launch: Launch) -> Result<()> {
+    let socket = AppSocket::in_app_home(&root.join("app"));
+    open(child, &socket)?;
+    match launch {
+        Launch::Panel => {
+            socket.run("panel.open", &[])?;
+        }
+        Launch::Discover => {
+            socket.run("extensions.open", &[])?;
+        }
+        Launch::Default => (),
+    }
+    if let Some(test) = verify {
+        test(&socket, child.id(), root)?;
+        socket.quit()?;
+    }
     Ok(())
 }
 

@@ -14,6 +14,8 @@ mod registry;
 pub(super) use discovery::inspect_choice;
 pub(super) use registry::browse;
 mod pipe;
+#[cfg(feature = "harness")]
+mod portable;
 pub(super) mod signed;
 mod storage;
 pub(super) use discovery::{BAD_CACHE, clear_index, inspect};
@@ -97,6 +99,13 @@ impl Endpoint {
 impl Sandbox {
     #[cfg(target_os = "linux")]
     fn fixture(package: &Package, requests: &mpsc::Receiver<Work>) -> storage::Result<Self> {
+        #[cfg(feature = "harness")]
+        if package.portable() {
+            return approval::guard(package, || {
+                opening(requests)?;
+                portable::launch(package)
+            });
+        }
         let bytes = cache::executable(package)?;
         approval::guard(package, || {
             opening(requests)?;

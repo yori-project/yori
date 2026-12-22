@@ -29,6 +29,9 @@ struct Authority {
 fn authority() -> Option<Authority> {
     #[cfg(feature = "harness")]
     if fixture() {
+        if super::portable::enabled() {
+            return serde_json::from_slice(&super::portable::root().ok()?).ok();
+        }
         return serde_json::from_str(include_str!("../../../tests/fixtures/root.json")).ok();
     }
     let key: Option<[u8; 32]> = serde_json::from_str(include_str!("../../../panels/approval-key.json")).ok()?;
@@ -131,6 +134,9 @@ fn fetch(dir: &Directory) -> Result<Option<Vec<u8>>> {
     if fixture() {
         let file = Paths::from_env().app_home.join("test-response.json");
         if !file.exists() && dir.read(CURRENT)?.is_none() {
+            if super::portable::enabled() {
+                return super::portable::listed().map(Some);
+            }
             return Ok(Some(include_bytes!("../../../tests/fixtures/releases/unlisted.json").to_vec()));
         }
         return Ok(std::fs::read(file).ok());

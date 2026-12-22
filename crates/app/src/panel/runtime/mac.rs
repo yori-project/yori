@@ -45,6 +45,10 @@ impl<'a> Installed<'a> {
     pub fn open(package: &'a Package, requests: &Requests) -> Result<Self> {
         probe(package)?.verify_probe()?;
         let directory = cache::directory(package)?;
+        #[cfg(feature = "harness")]
+        if package.portable() {
+            return Ok(Self { directory, package });
+        }
         cache::install(
             &directory,
             package.digest.as_str(),
@@ -60,6 +64,11 @@ impl<'a> Installed<'a> {
         let executable = self.verified_executable(requests)?;
         super::approval::guard(self.package, || {
             super::opening(requests)?;
+            #[cfg(feature = "harness")]
+            if self.package.portable() {
+                let frame = super::portable::module(&self.directory, self.package)?;
+                return super::portable::connect(Supervisor::launch(&executable)?, &frame);
+            }
             Supervisor::launch(&executable)
         })
     }
@@ -69,6 +78,10 @@ impl<'a> Installed<'a> {
         self.directory.replace(PROBE, &app.probe, 0o500, |p| verify(self.package, p, &app.team, requests))?;
         super::opening(requests)?;
         confinement::prove(&self.directory.path(PROBE))?;
+        #[cfg(feature = "harness")]
+        if self.package.portable() {
+            return super::portable::prepare(&self.directory);
+        }
         cache::verified(&self.directory, self.package.digest.as_str(), |p| {
             verify(self.package, p, &self.package.team, requests)
         })

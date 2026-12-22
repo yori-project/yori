@@ -74,13 +74,21 @@ fn page(lines: &[Line], index: usize, available: f32) -> (usize, usize) {
     (index * count, count)
 }
 
+fn provenance(p: &crate::panel::package::Package, reviewing: bool) -> String {
+    #[cfg(feature = "harness")]
+    if p.portable() {
+        return format!("Portable panel · Source {}", &p.revision[..12]);
+    }
+    let claim = if reviewing { "Claimed Apple team" } else { "Apple team" };
+    format!("{claim}   {}", p.team)
+}
+
 fn details(panel: &Panel, p: &crate::panel::package::Package) -> Vec<Line> {
     let reviewing = matches!(panel.stage, Stage::Review);
-    let claim = if reviewing { "Claimed Apple team" } else { "Apple team" };
     let mut lines = vec![
         Text(format!("{}   ·   {}", p.name, p.version)),
         Text(p.repository.clone()),
-        Text(format!("{claim}   {}", p.team)),
+        Text(provenance(p, reviewing)),
         Text(format!("Signed release\n{}\n{}", &p.fingerprint[..32], &p.fingerprint[32..])),
         Text(format!("Asset SHA-256\n{}\n{}", &p.digest[..32], &p.digest[32..])),
     ];

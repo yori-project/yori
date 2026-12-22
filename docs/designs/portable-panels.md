@@ -76,4 +76,11 @@ and runner 0500 separately, cap runner reads at 32 MiB and remove both.
 Acknowledge only after validation, before any guest code. Refill fuel
 only with fresh host input. Keep the 64 MiB OS limits, no parallel
 compilers or external caches. Use distinct test homes for concurrency.
-The existing licence question is the only unresolved scope choice.
+The owner allowed the compiler licence exception for the standalone
+comparison only. See [the recorded decision](../gates/M10f.md).
+
+Independent implementation review identified fixture paths, source
+object types and publisher continuity as trust boundaries. Module
+reads now refuse symlinks and nonregular files. The catalogue checks
+the object type of the pinned commit. Tests cover identity changes
+and separation from native storage. See the [local results](../portable-panel.md).

@@ -13,6 +13,29 @@ use std::{
 };
 use yori_automation::{AppSocket, state};
 
+pub(super) fn portable(app: &AppSocket, _: u32, _: &Path) -> Result<()> {
+    let out = std::env::current_dir()?.join("target/portable-catalog");
+    fs::create_dir_all(&out)?;
+    for (label, shot) in
+        [("Notebook", "discover.png"), ("Review release", "details.png"), ("Install approved release", "review.png")]
+    {
+        wait(app, label)?;
+        app.shot(&out.join(shot), None)?;
+        click(app, label)?;
+    }
+    verify_board(app, &out)
+}
+
+fn verify_board(app: &AppSocket, out: &Path) -> Result<()> {
+    let opened = wait(app, "Save note")?;
+    ensure!(opened["panel"]["storage"] == false);
+    app.type_text("Review a panel")?;
+    click(app, "Move to Done")?;
+    wait(app, "Done · Review a panel")?;
+    app.shot(&out.join("board.png"), None)?;
+    Ok(())
+}
+
 pub(super) fn run(app: &AppSocket, pid: u32, root: &Path) -> Result<()> {
     let out = std::env::current_dir()?.join("target/panel-proof");
     fs::create_dir_all(&out)?;

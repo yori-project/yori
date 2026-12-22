@@ -49,6 +49,8 @@ pub(super) fn verified(dir: &Directory, pin: &str, check: impl FnOnce(&Path) -> 
 }
 
 pub(super) fn remove(dir: &Directory) -> Result<()> {
+    #[cfg(feature = "harness")]
+    super::portable::remove(dir)?;
     dir.remove(EXECUTABLE)?;
     dir.remove(PROBE)?;
     dir.remove("pending")

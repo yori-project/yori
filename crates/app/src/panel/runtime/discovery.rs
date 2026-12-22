@@ -102,16 +102,24 @@ fn controlled(url: &str) -> Result<Package> {
     controlled_version(url, None)
 }
 #[cfg(feature = "harness")]
-fn controlled_version(url: &str, tag: Option<&str>) -> Result<Package> {
+fn fixtures() -> Result<Vec<Envelope>> {
+    if super::portable::enabled() {
+        return super::portable::releases();
+    }
     let mut fixtures: Vec<Envelope> =
         serde_json::from_str(include_str!("../../../tests/fixtures/packages.json")).map_err(|_| INVALID)?;
     fixtures
         .push(serde_json::from_str(include_str!("../../../tests/fixtures/releases/update.json")).map_err(|_| INVALID)?);
-    for signed in fixtures {
+    Ok(fixtures)
+}
+
+#[cfg(feature = "harness")]
+fn controlled_version(url: &str, tag: Option<&str>) -> Result<Package> {
+    for signed in fixtures()? {
         let m: Manifest = object::parse(signed.payload.as_bytes()).map_err(|_| INVALID)?;
-        if m.repository == url && m.target == TARGET && tag.is_none_or(|v| v == m.version) {
+        if m.repository == url && m.target == target(&Source::Fixture) && tag.is_none_or(|v| v == m.version) {
             let bytes = serde_json::to_vec(&signed).map_err(|_| INVALID)?;
-            let name = format!("yori-panel-{TARGET}.json");
+            let name = format!("yori-panel-{}.json", m.target);
             let metadata = serde_json::json!({
                 "id":1,"tag_name":m.version,"draft":false,"prerelease":false,"body":null,"author":{"login":"sample"},
                 "assets":[{"name":name,"state":"uploaded","size":bytes.len()},{"name":m.asset,"state":"uploaded"}]
@@ -202,11 +210,19 @@ pub(in crate::panel) fn clear_index(url: &str) -> Result<()> {
     index.remove("manifest")
 }
 
+fn target(_source: &Source) -> &'static str {
+    #[cfg(feature = "harness")]
+    if _source.is_fixture() && super::portable::enabled() {
+        return package::PORTABLE_TARGET;
+    }
+    TARGET
+}
+
 fn latest(url: &str, source: Source, mut get: impl FnMut(&str, u64, bool) -> Result<Vec<u8>>) -> Result<Package> {
     let repo = url.strip_prefix("https://github.com/").ok_or(INVALID)?;
     let endpoint = format!("https://api.github.com/repos/{repo}/releases/latest");
     let bytes = get(&endpoint, 1024 * 1024, false)?;
-    let name = format!("yori-panel-{TARGET}.json");
+    let name = format!("yori-panel-{}.json", target(&source));
     let release = metadata(&bytes, &name)?;
     let path = format!("{url}/releases/download/{}/{}", release.tag_name, name);
     let bytes = get(&path, LIMIT as u64, true)?;
