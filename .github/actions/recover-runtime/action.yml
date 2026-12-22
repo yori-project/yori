@@ -6,8 +6,8 @@ runs:
     - name: Verify unchanged build inputs
       shell: bash
       run: |
-        [[ "$GITHUB_RUN_NUMBER" = 8 && "$GITHUB_RUN_ATTEMPT" = 1 && "$ASSET" = panel-runner ]]
-        [[ -z "$NOTEBOOK_COMMIT$NOTEBOOK_RUN$ARCHIVE_SHA" ]]
+        [[ "$GITHUB_RUN_NUMBER" = 8 && "$GITHUB_RUN_ATTEMPT" = 1 && "$ASSET" = panel-runner ]] || exit 1
+        test -z "$NOTEBOOK_COMMIT$NOTEBOOK_RUN$ARCHIVE_SHA"
         test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
         git merge-base --is-ancestor "$RECOVERY_SOURCE" HEAD
         git diff --exit-code --no-renames "$RECOVERY_SOURCE" HEAD -- . \

@@ -9,7 +9,6 @@ on:
       recover_runtime:
         description: Only for dispatch 8 with runtime_only. Recover the verified arm64 pair.
         type: boolean
-        default: false
       notebook_commit:
         description: Reviewed Notebook main commit SHA
         type: string
@@ -29,6 +28,7 @@ defaults:
   run:
     shell: bash
 env:
+  RECOVER_RUNTIME: ${{ inputs.recover_runtime }}
   RECOVERY_SOURCE: 1c4d019bba61fc9038d3cde617c327a9669fb5ec
   RECOVERY_HASH: a3ec4e3b72db939d817d742eee96c778e2a2374469cf3836d8210e609a0f13b7
   NOTEBOOK_COMMIT: ${{ inputs.notebook_commit }}
@@ -69,7 +69,7 @@ jobs:
       - name: Build only the app runtime alongside the probe
         if: inputs.runtime_only && !inputs.recover_runtime
         run: |
-          [[ -z "$NOTEBOOK_COMMIT$NOTEBOOK_RUN$ARCHIVE_SHA" ]]
+          test -z "$NOTEBOOK_COMMIT$NOTEBOOK_RUN$ARCHIVE_SHA"
           root=crates/app/panels/portable
           (cd "$root" && cargo clippy --locked --all-targets -- -D warnings &&
             cargo test --locked && cargo build --locked --release)
@@ -119,7 +119,7 @@ jobs:
       - name: Record exactly what the protected reviewer will authorize
         id: review
         run: |
-          if ! ${{ inputs.recover_runtime }}; then cp "crates/app/panels/probe/target/release/$PROBE" reviewed/; fi
+          if test "$RECOVER_RUNTIME" != true; then cp "crates/app/panels/probe/target/release/$PROBE" reviewed/; fi
           version=runtime
           if [[ "$ASSET" != panel-runner ]]; then
             version="$(target/debug/examples/panel-catalog check-notebook reviewed)"
@@ -178,7 +178,7 @@ jobs:
           path: reviewed
       - name: Bind signing to the approved bytes
         run: |
-          [[ "$INPUTS_HASH" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$INPUTS_HASH" =~ ^[0-9a-f]{64}$ ]] || exit 1
           cd reviewed
           shopt -s dotglob
           files=(./*)
@@ -191,12 +191,12 @@ jobs:
           fi
           test "${#files[@]}" -eq "${#expected[@]}"
           for name in "${expected[@]}"; do
-            [[ -f "$name" && ! -L "$name" ]]
+            [[ -f "$name" && ! -L "$name" ]] || exit 1
           done
           if [[ "$VERSION" != runtime ]]; then printf '%s\n' "$VERSION" | cmp - version.txt; fi
           shasum -a 256 ./* > ../inputs.sha256
           echo "$INPUTS_HASH  ../inputs.sha256" | shasum -a 256 --check -
-          if ${{ inputs.recover_runtime }}; then
+          if test "$RECOVER_RUNTIME" = true; then
             test "$INPUTS_HASH" = "$RECOVERY_HASH"
             echo "Source $RECOVERY_SOURCE recovered by $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -214,7 +214,7 @@ jobs:
         run: |
           set -u
           umask 077
-          [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]
+          [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] || exit 1
           test -n "$APPLE_SIGNING_IDENTITY"
           test "$APPLE_SIGNING_IDENTITY" != -
           work="$(mktemp -d)"
@@ -272,7 +272,7 @@ jobs:
             > ../submission.json
           jq -e '.status == "Accepted" and (.id | type == "string" and length > 0)' ../submission.json
           id="$(jq -er .id ../submission.json)"
-          [[ "$id" =~ ^[0-9a-fA-F-]{36}$ ]]
+          [[ "$id" =~ ^[0-9a-fA-F-]{36}$ ]] || exit 1
           echo "submission=$id" >> "$GITHUB_OUTPUT"
           echo "Apple accepted submission $id" >> "$GITHUB_STEP_SUMMARY"
           shasum -a 256 ./* > ../signed.sha256
@@ -283,7 +283,7 @@ jobs:
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: &verify_tickets |
-          [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]
+          [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] || exit 1
           identity="anchor apple generic and certificate leaf[subject.OU] = \"$APPLE_TEAM_ID\""
           verify_ticket() {
             local binary="$1" delay
