@@ -168,8 +168,9 @@ launch. Show team as claimed until platform verification completes.
 Install anyway cannot waive any verification. No production provisioning.
 
 Re-review cleared HTTPS distribution and revocation with these conditions.
-Reissue even an empty list with a new generation and bounded lifetime.
-Revalidate cached envelope and expiry before launch. No fallback to older
+[Catalogue updates on change](catalogue-on-change.md) supersedes weekly
+renewal. Revalidate the cached envelope and any original expiry before
+launch. No fallback to older
 positive evidence after a withdrawal. Freeze drafts at the revoke boundary.
 
 ## Implementation review on dev

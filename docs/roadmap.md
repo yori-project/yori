@@ -159,3 +159,5 @@ and a user-added agent. *Done when* all five pass.
   to portable with confirmation, and prove the guide with a second plugin.
 - **T10f.13** [First live portable install](designs/portable-install.md).
   Rehearse app signing and a public Notebook install in a scratch home.
+- **T10f.14** [Catalogue updates on change](designs/catalogue-on-change.md).
+  Keep verified releases usable offline without a weekly signing run.

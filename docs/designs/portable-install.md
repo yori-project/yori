@@ -58,7 +58,8 @@ the reviewed module and verify the signed service separately.
    rebuild, dispatch and reserve the waiting approval run. Check the
    record hash independently and use the protected reviewer public key.
    Verify the successor against the current checkpoint before and after
-   deploying it. Check renewal before the seven-day expiry.
+   deploying it. Migrate the first timed policy using the
+   [catalogue transition](catalogue-on-change.md).
 5. Build the Linux runner for x86_64-unknown-linux-musl from the reviewed
    locked source. Pin each runner's independently checked final digest.
    Embed the public policy key and, on Mac, the verified probe bytes,
