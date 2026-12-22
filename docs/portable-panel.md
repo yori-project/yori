@@ -23,6 +23,9 @@ To publish or review one, follow the plugin catalogue's
   key. The review page asks for that move and what happens to the notes.
   See [moving from a native panel](private-panel.md#move-from-a-native-panel).
 - **Saving on this device** works the same on Mac and Linux.
+- On Mac, if a verification ticket is missing for Yori's own probe or
+  runner, macOS may contact Apple when opening a portable panel. Cached
+  tickets need no lookup. The plugin gets no network access.
 
 ## Build an app that runs them
 
