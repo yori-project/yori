@@ -91,13 +91,15 @@ The app checks `approvals.json` on release review or Extensions refresh
 and retrieves `catalog.json` for browsing. These fixed HTTPS requests
 carry no repository choice. The Ed25519 domain is
 `yori-panel-approvals-v1\n` followed by the exact UTF-8 JSON payload.
-Require a positive, monotone generation, issued and expiry times in Unix
-seconds at most seven days apart, sorted unique lowercase SHA-256 arrays
+Require a positive, monotone generation, Unix issue time, an explicit
+`expires` field, sorted unique lowercase SHA-256 arrays
 `approvals` and `blocked`, and `catalog` binding the exact catalog bytes.
 Reject forks, rollback and any block deletion. An interrupted refresh
-requires fresh verified recovery. A current offline cache can be used
-until expiry. New blocks are learned on refresh or review. The app
-rechecks locally before opening, including cached installs.
+requires fresh verified recovery. A signed null expiry lasts until
+replaced, including offline. Earlier numeric deadlines are enforced
+and must follow issuance by at most seven days. A disconnected app
+may miss a new block indefinitely. The app learns blocks on refresh or
+review and rechecks locally before opening, including cached installs.
 
 Provision this version of the host before rollout. Earlier hosts cannot
 enforce blocks. No distribution service is configured in this build.
