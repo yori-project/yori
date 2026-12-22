@@ -149,3 +149,5 @@ and a user-added agent. *Done when* all five pass.
 - **T10f.8** Browse and report from the native Extensions page.
 - **T10f.9** Review replacements and enforce signed blocks. See the
   [locked scope](gates/M10f.md) and [design](designs/registry.md).
+- **T10f.10** [Portable panel experiment](designs/portable-panels.md).
+  Check catalogue pins, isolated execution and S-090 with a portable guest.
