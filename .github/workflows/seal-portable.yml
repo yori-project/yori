@@ -18,7 +18,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: notebook-staging
+  group: notebook-publisher
   cancel-in-progress: false
 defaults:
   run:
@@ -62,7 +62,7 @@ jobs:
     needs: review
     if: github.run_attempt == 1 && github.ref_protected && github.ref == 'refs/heads/main'
     environment: notebook-publisher
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 10
     env:
       TOOL_COMMIT: ${{ vars.PANEL_CATALOG_COMMIT }}
