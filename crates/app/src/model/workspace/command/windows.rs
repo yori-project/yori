@@ -27,7 +27,7 @@ impl Workspace {
                 self.open_agents_view();
                 Ok(())
             }
-            Command::Extensions => Err("Extensions needs the app window and takes no arguments".into()),
+            Command::Extensions => self.open_extensions(args),
             Command::Panel => self.open_panel(args),
             Command::QuickStart => {
                 self.open_quick_start();
@@ -42,12 +42,31 @@ impl Workspace {
         }
     }
 
+    fn open_extensions(&mut self, args: &[String]) -> Result<(), String> {
+        if !crate::panel::SUPPORTED || !args.is_empty() {
+            return Err("Extensions is unavailable or takes no arguments".into());
+        }
+        self.open_settings();
+        self.show_section(super::super::Section::Extensions);
+        Ok(())
+    }
+
     fn open_panel(&mut self, args: &[String]) -> Result<(), String> {
         if !crate::panel::SUPPORTED || !args.is_empty() {
             return Err("Private panel is unavailable or takes no arguments".into());
         }
-        self.win_mut().panel.open();
-        Ok(())
+        let panel = &mut self.win_mut().panel;
+        let browsing = panel.browser.open;
+        if browsing {
+            panel.exit_browser();
+        }
+        panel.open();
+        if browsing { self.close_settings_page() } else { Ok(()) }
+    }
+
+    pub(crate) fn close_settings_page(&mut self) -> Result<(), String> {
+        let Some(pane) = self.settings_tab else { return Ok(()) };
+        self.close_pane(pane)
     }
 
     /// Window creation, closing, switching, and moving tabs between windows.

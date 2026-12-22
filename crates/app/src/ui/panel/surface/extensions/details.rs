@@ -1,53 +1,68 @@
 use super::*;
 use crate::ui::scene::Item;
-pub(super) fn draw(c: &mut Canvas, p: &Panel, row: Rect, e: &Entry) {
+pub(super) fn draw(c: &mut Canvas, p: &Panel, area: Rect, e: &Entry) {
+    let row = Rect { h: 34., ..area };
     nav(c, p, Rect { w: 80., ..row }, Nav::Back, "Back");
     nav(c, p, right(row, 90.), Nav::Report(Category::Bug), "Report");
-    badge(c, Rect { x: row.x + 106., w: row.w - 220., ..row }, e);
-    let head = below(row, 52.);
-    let room = if p.browser.tab == Tab::Installed { 424. } else { 252. };
-    title(c, Rect { w: row.w - room, ..head }, &e.package.name);
-    actions(c, p, head, e);
-    line(
-        c,
-        below(head, 36.),
-        &format!("{}    ·    {}    ·    {}", e.publisher(), e.package.version, e.package.repository),
-    );
-    let top = below(head, 88.);
-    let wide = row.w >= 790. && c.s.size.1 >= 510.;
+    let status = Rect { x: row.x + 88., w: row.w - 186., ..row };
+    badge(c, status, e);
+    if fixture() && !e.package.approval.permitted() {
+        c.s.hit_area(status, Target::Panel(p.generation, Hit::Background), e.package.approval.label());
+    }
+    let top = release(c, p, row, e);
+    description(c, p, top, e, area);
+}
+
+fn description(c: &mut Canvas, p: &Panel, top: Rect, e: &Entry, area: Rect) {
+    let row = Rect { h: 34., ..area };
     let media = e.listing.is_some();
-    let text = if wide && media { Rect { w: row.w * 0.49, ..top } } else { top };
+    let wide = media && row.w >= 710. && area.h >= 460.;
+    let text = if wide { Rect { w: row.w * 0.49, ..top } } else { top };
     let lines = copy(c, e, text.w);
-    let count = (((c.s.size.1 - top.y - 60.) / 25.) as usize).max(1);
+    let count = (((area.bottom() - top.y - 60.) / 25.) as usize).max(1);
     let pages = lines.len().div_ceil(count) + usize::from(!wide && media);
     let page = p.browser.section.min(pages - 1);
     if !wide && media && page == pages - 1 {
-        image(c, p, top, e)
+        image(c, p, top, e, area.bottom())
     } else {
         for (i, (style, value)) in lines.iter().skip(page * count).take(count).enumerate() {
             c.fitted(Rect { h: 25., ..below(text, 25. * i as f32) }, *style, value);
         }
-        if wide && media {
-            image(c, p, right(top, top.w * 0.47), e)
+        if wide {
+            image(c, p, right(top, top.w * 0.47), e, area.bottom())
         }
     }
     if pages > 1 {
-        pager(c, p, Rect { y: c.s.size.1 - 44., ..row }, page, pages);
+        pager(c, p, Rect { y: area.bottom() - 44., ..row }, page, pages);
     }
 }
-fn actions(c: &mut Canvas, p: &Panel, head: Rect, e: &Entry) {
+fn release(c: &mut Canvas, p: &Panel, row: Rect, e: &Entry) -> Rect {
+    let head = below(row, 48.);
+    let stacked = head.w < 570.;
+    let buttons = if stacked { below(head, 40.) } else { head };
+    let room = if stacked {
+        0.
+    } else if p.browser.tab == Tab::Installed {
+        424.
+    } else {
+        252.
+    };
+    title(c, Rect { w: row.w - room, ..head }, &e.package.name);
+    let bottom = actions(c, p, buttons, e);
+    line(
+        c,
+        below(bottom, 36.),
+        &format!("{}    ·    {}    ·    {}", e.publisher(), e.package.version, e.package.repository),
+    );
+    below(bottom, 80.)
+}
+
+fn actions(c: &mut Canvas, p: &Panel, head: Rect, e: &Entry) -> Rect {
     let installed = p.browser.catalog.installed.iter().any(|old| old.package.fingerprint == e.package.fingerprint);
     if installed {
         nav(c, p, Rect { x: head.right() - 246., w: 88., ..head }, Nav::Begin(Intent::Remove), "Remove");
     }
     if !e.package.approval.permitted() {
-        if fixture() {
-            c.s.hit_area(
-                Rect { x: head.x + 106., w: head.w - 220., ..below(head, -52.) },
-                Target::Panel(p.generation, Hit::Background),
-                e.package.approval.label(),
-            );
-        }
         if installed && p.browser.tab == Tab::Installed {
             nav(c, p, right(head, 150.), Nav::Begin(Intent::Latest), "Check latest");
         } else {
@@ -55,7 +70,9 @@ fn actions(c: &mut Canvas, p: &Panel, head: Rect, e: &Entry) {
         }
     } else if installed && p.browser.tab == Tab::Installed {
         nav(c, p, right(head, 150.), Nav::Begin(Intent::Latest), "Check latest");
-        nav(c, p, Rect { x: head.right() - 412., w: 158., ..head }, Nav::Begin(Intent::Review), "Review & open");
+        let review = if head.w < 412. { below(head, 42.) } else { Rect { x: head.right() - 412., ..head } };
+        nav(c, p, Rect { w: 158., ..review }, Nav::Begin(Intent::Review), "Review & open");
+        return review;
     } else {
         let label = if installed {
             "Review & open"
@@ -66,12 +83,13 @@ fn actions(c: &mut Canvas, p: &Panel, head: Rect, e: &Entry) {
         };
         nav(c, p, right(head, 150.), Nav::Begin(Intent::Review), label);
     }
+    head
 }
-fn image(c: &mut Canvas, p: &Panel, area: Rect, e: &Entry) {
+fn image(c: &mut Canvas, p: &Panel, area: Rect, e: &Entry, bottom: f32) {
     let Some(listing) = &e.listing else { return };
     let n = listing.images.len();
     let index = p.browser.image % n;
-    let height = (c.s.size.1 - area.y - 104.).min(area.w * 0.65);
+    let height = (bottom - area.y - 104.).min(area.w * 0.65);
     let rect = Rect { h: height, ..area };
     c.s.boxed(rect, c.ui().pane, c.ui().dialog_border, 1., 7.);
     c.s.items.push(Item::Svg { rect, svg: listing.images[index].clone(), dulled: false, alpha: 1. });

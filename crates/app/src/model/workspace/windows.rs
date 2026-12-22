@@ -222,12 +222,14 @@ impl Workspace {
         Ok(())
     }
 
-    /// A window left with no tab closes at once, unless it is the only one: its
-    /// last tab closed, closed on another device, or moved away.
+    /// A private panel can outlive the window's last tab, even when hidden.
     pub(super) fn close_empty_windows(&mut self) {
         for window in self.layout.empty_windows() {
             if self.layout.windows().len() < 2 {
                 break;
+            }
+            if self.view_of(window).is_some_and(|w| !matches!(w.panel.stage, crate::panel::Stage::Closed)) {
+                continue;
             }
             if window == self.layout.current() {
                 let to = self.layout.recent().iter().copied().find(|w| *w != window);

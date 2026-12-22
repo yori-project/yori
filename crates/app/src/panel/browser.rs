@@ -1,4 +1,4 @@
-//! The browser overlays an existing panel. Navigation alone never closes it.
+//! Catalogue navigation belongs to the visible Extensions section.
 use super::*;
 use crate::model::icon::Icon;
 #[derive(Default)]
@@ -96,7 +96,6 @@ pub enum Nav {
     Browser,
     Begin(Intent),
     Proceed,
-    Exit,
 }
 impl Browser {
     pub fn rows(&self) -> impl Iterator<Item = &Entry> {
@@ -152,7 +151,6 @@ impl Panel {
         self.select(Some(Field::Surface));
         match nav {
             Nav::Refresh => self.refresh(deliver),
-            Nav::Exit => self.exit_browser(),
             Nav::Back => self.browser_back(),
             Nav::Begin(intent) => self.begin(intent, deliver),
             Nav::Proceed => {
@@ -195,11 +193,13 @@ impl Panel {
             self.exit_browser()
         }
     }
-    fn exit_browser(&mut self) {
+    pub(crate) fn exit_browser(&mut self) {
+        self.generation += 1;
         self.browser.open = false;
         self.browser.loading = None;
         self.browser.reset();
-        self.restore_focus();
+        self.browser.query.clear();
+        self.select(None);
         if !self.browser.was_visible || matches!(self.stage, Stage::Closed) {
             self.visible = false;
         }
@@ -208,7 +208,6 @@ impl Panel {
         if self.browser.loading.is_some() {
             return;
         }
-        self.browser.open = true;
         self.browser.reset();
         let id = Arc::new(());
         self.browser.loading = Some(id.clone());
@@ -234,6 +233,7 @@ impl Panel {
         }
         let choice = self.browser.selected().map(|e| e.package.clone());
         self.browser.open = false;
+        self.browser.loading = None;
         self.browser.confirm = None;
         self.browser.return_to = true;
         self.browser.was_visible = true;
@@ -270,4 +270,24 @@ fn browse() -> Result<Catalog, &'static str> {
 #[cfg(not(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64"))))]
 fn inspect_choice(_: &str, _: Option<&Package>) -> Result<Package, &'static str> {
     Err("Unsupported platform")
+}
+
+#[test]
+fn leaving_settings_discards_search_and_late_catalogue_replies() {
+    let mut panel = Panel::default();
+    panel.open();
+    let instance = Arc::new(());
+    panel.browser.open = true;
+    panel.browser.was_visible = true;
+    panel.browser.loading = Some(instance.clone());
+    panel.select(Some(Field::Search));
+    panel.edit("sample");
+    assert_eq!(panel.browser.query, "sample");
+    panel.exit_browser();
+    let generation = panel.generation;
+    panel.receive(Delivery { instance, result: Err("late failure") });
+    assert_eq!(panel.generation, generation);
+    assert!(panel.browser.query.is_empty());
+    assert!(panel.side_visible());
+    assert!(!panel.focused());
 }

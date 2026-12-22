@@ -16,7 +16,7 @@ use crate::panel::browser::Nav;
 mod surface;
 mod transfer;
 use crate::panel::{package::Scope, protocol::Action};
-pub(super) use surface::{beside, draw};
+pub(super) use surface::{beside, draw, extensions};
 mod composition;
 #[cfg(test)]
 use composition::Composition;
@@ -24,7 +24,8 @@ pub(super) use composition::{Compositions, warning};
 
 impl App {
     pub(super) fn panel_key(&mut self, press: &KeyPress) -> bool {
-        if !self.workspace.win().panel.focused() {
+        let panel = &self.workspace.win().panel;
+        if !panel.side_visible() || !panel.focused() {
             return false;
         }
         if press.action == KeyAction::Release {
@@ -33,11 +34,6 @@ impl App {
         }
         self.app_keys.insert(press.code);
         if self.panel_paste_key(press) {
-            return true;
-        }
-        if self.workspace.win().panel.browser.open {
-            self.extension_key(press);
-            self.redraw();
             return true;
         }
         if self.workspace.win().panel.removing {
@@ -119,6 +115,9 @@ impl App {
             self.redraw();
             return false;
         };
+        if self.workspace.win().panel.browser.open {
+            self.workspace.section_menu_left();
+        }
         if button == MouseButton::Left && self.workspace.win().panel.generation == *generation {
             if !self.panel_press(*hit) {
                 self.panel_action(*hit);
@@ -129,6 +128,11 @@ impl App {
     }
 
     fn panel_action(&mut self, hit: Hit) {
+        let browsing = self.workspace.win().panel.browser.open;
+        if !browsing && hit == Hit::Browse(Nav::Refresh) {
+            let _ = self.run_command(crate::model::commands::Command::Extensions, &[]);
+            return;
+        }
         if hit == Hit::Browse(Nav::Browser) {
             if let Some(target) = self.workspace.win().panel.browser.target() {
                 self.links.open(&target)
@@ -138,6 +142,11 @@ impl App {
         if matches!(hit, Hit::Inspect) && self.paste_reading {
             return;
         }
+        self.apply_panel_action(hit);
+        self.follow_catalogue_action(browsing, hit);
+    }
+
+    fn apply_panel_action(&mut self, hit: Hit) {
         if !matches!(hit, Hit::Background) {
             self.cancel_panel_composition();
         }

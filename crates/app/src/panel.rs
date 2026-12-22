@@ -184,6 +184,10 @@ impl Panel {
         self.package.as_ref()
     }
 
+    pub fn side_visible(&self) -> bool {
+        self.visible && !self.browser.open
+    }
+
     pub fn focused(&self) -> bool {
         self.visible && self.focus.is_some()
     }

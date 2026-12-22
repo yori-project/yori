@@ -1,19 +1,92 @@
 use super::*;
 impl App {
-    pub(in crate::ui) fn open_extensions(&mut self) {
-        self.cancel_panel_composition();
-        self.forget_panel_input();
+    /// Follow the Settings pane even when a tab moves between windows.
+    pub(in crate::ui) fn sync_extensions(&mut self) {
+        if !crate::panel::SUPPORTED {
+            return;
+        }
+        let w = &self.workspace;
+        let pane = w.settings_tab.filter(|_| w.settings_section == crate::model::workspace::Section::Extensions);
+        let changes: Vec<_> = w
+            .windows()
+            .filter_map(|(id, window)| {
+                let shown = pane.is_some_and(|p| w.layout.active_in(id).is_some_and(|t| t.focus == p));
+                (shown != window.panel.browser.open).then_some((id, shown))
+            })
+            .collect();
+        if changes.is_empty() {
+            return;
+        }
+        let current = self.workspace.layout.current();
+        for (id, shown) in changes {
+            self.enter_window(id);
+            if self.ui_current != id {
+                continue;
+            }
+            self.panel_blur();
+            if shown {
+                self.enter_extensions();
+            } else {
+                self.workspace.win_mut().panel.exit_browser();
+            }
+            self.redraw();
+        }
+        self.enter_window(current);
+        self.measure();
+    }
+
+    fn enter_extensions(&mut self) {
+        self.font_field = None;
+        self.workspace.settings_scroll = 0.;
         if self.workspace.win().panel.removing {
-            self.panel_action(Hit::Cancel);
+            self.apply_panel_action(Hit::Cancel);
         }
         let panel = &mut self.workspace.win_mut().panel;
-        if !panel.browser.open {
-            panel.browser.was_visible = panel.visible;
-        }
+        panel.browser.was_visible = panel.visible;
+        panel.browser.open = true;
         panel.visible = true;
         self.panel_action(Hit::Browse(Nav::Refresh));
     }
-    pub(super) fn extension_key(&mut self, press: &KeyPress) {
+
+    /// Review and removal belong to the private side panel. Cancelling
+    /// removal returns to the release the person was inspecting.
+    pub(super) fn follow_catalogue_action(&mut self, was_open: bool, hit: Hit) {
+        let opened = self.workspace.win().panel.browser.open;
+        if opened == was_open {
+            if opened && matches!(hit, Hit::Browse(_)) {
+                self.workspace.settings_scroll = 0.;
+            }
+            return;
+        }
+        if opened {
+            let _ = self.run_command(crate::model::commands::Command::Extensions, &[]);
+        } else if let Err(why) = self.workspace.close_settings_page() {
+            self.workspace.say(why);
+        }
+        self.measure();
+    }
+
+    pub(in crate::ui) fn catalogue_key(&mut self, press: &KeyPress) -> bool {
+        if !self.workspace.win().panel.browser.open {
+            return false;
+        }
+        let bound = press.chord(self.platform).and_then(|c| self.workspace.keymap.app_command(&c));
+        if bound.is_some_and(|command| command != crate::model::commands::Command::Paste) {
+            return false;
+        }
+        if press.action == KeyAction::Release {
+            self.app_keys.remove(&press.code);
+            return true;
+        }
+        self.app_keys.insert(press.code);
+        if !self.panel_paste_key(press) {
+            self.extension_key(press);
+            self.redraw();
+        }
+        true
+    }
+
+    fn extension_key(&mut self, press: &KeyPress) {
         let panel = &self.workspace.win().panel;
         match press.chord_key() {
             Some("escape") => self.panel_action(Hit::Browse(Nav::Back)),
@@ -25,33 +98,27 @@ impl App {
                     self.panel_action(Hit::Browse(Nav::Details(0)));
                 }
             }
+            Some("pageup" | "pagedown" | "home" | "end") => self.settings_key(press),
             _ if panel.focus == Some(Field::Search) => self.edit_panel(press),
             _ => {}
         }
     }
     fn move_extension_focus(&mut self, press: &KeyPress) {
-        let controls: Vec<_> = self
-            .ui()
-            .scene
-            .hits
-            .iter()
-            .filter_map(|area| match area.target {
-                Target::Panel(_, hit @ (Hit::Browse(_) | Hit::Edit(Field::Search))) => Some(hit),
-                _ => None,
-            })
-            .collect();
+        let controls = &self.ui().scene.extension_controls;
         if controls.is_empty() {
             return;
         }
-        let p = &mut self.workspace.win_mut().panel;
-        let index = controls.iter().position(|hit| Some(*hit) == p.browser.focus);
+        let focus = self.workspace.win().panel.browser.focus;
+        let index = controls.iter().position(|(hit, _)| Some(*hit) == focus);
         let backward = press.chord_key() == Some("up") || press.mods.shift.is_some();
         let next = if backward {
             (index.unwrap_or(0) + controls.len() - 1) % controls.len()
         } else {
             index.map_or(0, |n| (n + 1) % controls.len())
         };
-        let hit = controls[next];
+        let (hit, scroll) = controls[next];
+        self.workspace.settings_scroll = scroll;
+        let p = &mut self.workspace.win_mut().panel;
         p.select(Some(if hit == Hit::Edit(Field::Search) { Field::Search } else { Field::Surface }));
         p.browser.focus = Some(hit);
     }

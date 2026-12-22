@@ -76,8 +76,6 @@ pub enum Target {
     },
     /// "+ Add machine".
     AddMachine,
-    /// Open the native Extensions page.
-    Extensions,
     /// A machine in the rail: opens the sidebar at its row.
     RailMachine(crate::model::machines::MachineId),
     /// A machine row's +: a shell in its home.

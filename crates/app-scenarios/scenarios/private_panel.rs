@@ -37,13 +37,50 @@ async fn a_private_panel_keeps_its_draft_across_machines(w: &mut World) -> Resul
         })
         .await?;
     alice.focuses_window(true).await?;
+    extensions_section(&alice).await?;
     install_and_edit(&alice).await?;
     switch_with_draft(&alice, &kai, &shared).await?;
     cancel_and_recover(&alice, &kai, &shared).await?;
     check_transfers(&alice, &kai, &shared, &here).await
 }
 
+async fn extensions_section(alice: &Person) -> Result<()> {
+    alice.does("settings.open", &[]).await?;
+    alice.clicks("Settings: Extensions").await?;
+    alice.sees_button("Discover").await?;
+    shot(alice, "extensions").await?;
+    alice.clicks("Search extensions").await?;
+    alice.presses("x").await?;
+    alice.sees_button("Clear search").await?;
+    alice.clicks("Clear search").await?;
+    alice.clicks("Settings: Machines").await?;
+    alice
+        .sees_that("the catalogue leaves with its section", |s| {
+            s["settings"]["section"] == "machines" && !s.to_string().contains("Search extensions")
+        })
+        .await?;
+    alice.does("extensions.open", &[]).await?;
+    alice
+        .sees_that("Extensions uses the one Settings tab", |s| {
+            let Some(tabs) = s["tabs"].as_array() else { return false };
+            let mut settings = tabs.iter().filter(|t| t["kind"] == "settings");
+            s["settings"]["section"] == "extensions"
+                && settings.next().is_some_and(|t| t["shown"] == true)
+                && settings.next().is_none()
+                && tabs.iter().all(|t| t["kind"] != "extensions")
+        })
+        .await?;
+    alice.sees_button("Discover").await?;
+    alice.does("pane.close", &[]).await
+}
+
 async fn switch_with_draft(alice: &Person, kai: &Person, shared: &Terminal) -> Result<()> {
+    alice.does("extensions.open", &[]).await?;
+    alice.sees_button("Discover").await?;
+    alice.presses("Escape").await?;
+    alice
+        .sees_that("browsing preserved the draft", |s| s["panel"]["components"][1]["value"] == "Sketch the garden")
+        .await?;
     alice.clicks("Access").await?;
     alice.clicks("Share project name").await?;
     alice.sees_button("Confirm send").await?;

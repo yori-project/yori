@@ -1,6 +1,6 @@
 # Design T10f.15 · Extensions in Settings
 
-Gate [M10f](../gates/M10f-extensions.md) · Reviewed 22 December 2026
+Gate [M10f](../gates/M10f-extensions.md) · Built 22 December 2026
 
 ## Promises
 

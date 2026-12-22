@@ -137,7 +137,7 @@ fn section(s: &mut Scene, page: sections::Page, fonts: &mut Fonts, rect: Rect, c
         super::machines::draw(ink, area, column.x, column.w);
         return;
     }
-    rows(s, fonts, page, area, Rect { h: 0.0, ..column });
+    rows(s, fonts, page, area, column);
 }
 
 /// The page's whole width, the sections' column and the widest section,
@@ -214,7 +214,7 @@ fn lines(s: &mut Scene, fonts: &mut Fonts, at: Rect, style: Style, t: &str) -> f
 fn nav(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, column: Rect) {
     let ui = &look.theme.ui;
     let size = look.ui_size;
-    for (i, section) in Section::ALL.into_iter().enumerate() {
+    for (i, section) in Section::ALL.iter().copied().enumerate() {
         let r = Rect::new(column.x, column.y + i as f32 * (NAV_ROW + 2.0), column.w, NAV_ROW);
         let target = Target::SettingsSection(section);
         let on = w.settings_section == section;
@@ -263,12 +263,22 @@ fn about(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, at: Rect)
 /// first (drawn where nothing shows), the offset held within what there
 /// is, only what's in view clickable. `column` is where they go.
 fn rows(s: &mut Scene, fonts: &mut Fonts, page: sections::Page, view: Rect, column: Rect) {
-    let total = sections::draw(&mut Scene::default(), fonts, page, column) - column.y + 16.0;
+    let total = if page.w.settings_section == Section::Extensions {
+        super::panel::extensions::height(view)
+    } else {
+        sections::draw(&mut Scene::default(), fonts, page, column) - column.y + 16.0
+    };
     let scroll = page.w.settings_scroll.min((total - view.h).max(0.0)).max(0.0);
     s.app_settings = Some(AppScroll { scroll, view: view.h, total });
     s.items.push(Item::Clip(Some(view)));
     let hits_from = s.hits.len();
-    sections::draw(s, fonts, page, Rect { y: column.y - scroll, ..column });
+    let content = Rect { y: view.y - scroll, h: total, ..column };
+    if page.w.settings_section == Section::Extensions {
+        let mut canvas = super::canvas::Canvas { s, look: page.look, fonts };
+        super::panel::extensions::draw(&mut canvas, &page.w.win().panel, content, view);
+    } else {
+        sections::draw(s, fonts, page, content);
+    }
     s.items.push(Item::Clip(None));
     for hit in &mut s.hits[hits_from..] {
         let top = hit.rect.y.max(view.y);

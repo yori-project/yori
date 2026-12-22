@@ -19,7 +19,7 @@ impl App {
     /// so pagers scroll; else the pane's own view. Only a pane that drives
     /// sends the program anything, and Shift+wheel always scrolls the view.
     pub(super) fn scroll_at(&mut self, x: f32, y: f32, rows: isize) {
-        if self.over_panel(x, y) {
+        if self.workspace.win().panel.side_visible() && self.over_panel(x, y) {
             return;
         }
         self.forget_panel_input();
