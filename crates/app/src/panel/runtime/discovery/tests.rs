@@ -75,13 +75,17 @@ fn native(version: &str) -> Value {
 
 /// Answer as GitHub would for one release holding these manifests.
 fn published(offered: &[Value], seed: u8, kind: Option<&str>) -> Result<Package> {
+    published_to(Source::Signed, offered, seed, kind)
+}
+
+fn published_to(source: Source, offered: &[Value], seed: u8, kind: Option<&str>) -> Result<Package> {
     let assets: Vec<_> = offered
         .iter()
         .flat_map(|m| [manifest_name(m["target"].as_str().unwrap()), m["asset"].as_str().unwrap().to_owned()])
         .map(|name| json!({"name":name,"state":"uploaded"}))
         .collect();
     let listing = json!({"tag_name":offered[0]["version"],"draft":false,"prerelease":false,"assets":assets});
-    latest(URL, Source::Signed, kind, |path, _, _| {
+    latest(URL, source, kind, |path, _, _| {
         if path.ends_with("/releases/latest") {
             return Ok(listing.to_string().into_bytes());
         }
@@ -120,10 +124,13 @@ fn an_update_needs_the_same_publisher_a_newer_version_and_the_same_kind() {
 
 #[test]
 fn a_bad_chosen_manifest_never_falls_back() {
-    let mut mislabelled = release("v1.0.0");
-    mislabelled["team"] = json!("SAMPLE1234");
-    assert!(published(&[mislabelled], 47, None).is_err());
-    let mut wrong_tag = [release("v1.0.0")];
-    wrong_tag[0]["repository"] = json!("https://github.com/example/other");
-    assert!(published(&wrong_tag, 47, None).is_err());
+    let mut preferred = native("v1.0.0");
+    preferred["target"] = json!(package::TARGET);
+    preferred["asset"] = json!(format!("garden-{}", package::TARGET));
+    let mut offered = [preferred, release("v1.0.0")];
+    let choose = |offered: &[Value], kind| published_to(Source::Fixture, offered, 47, kind);
+    assert!(!choose(&offered, None).unwrap().portable());
+    offered[0]["repository"] = json!("https://github.com/example/other");
+    assert!(choose(&offered, Some(package::PORTABLE_TARGET)).unwrap().portable());
+    assert!(choose(&offered, None).is_err());
 }

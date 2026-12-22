@@ -1,6 +1,6 @@
 # T10f.11 · Portable panels beyond the test harness
 
-[M10f](../gates/M10f.md) · Reviewed · 22 December 2026
+[M10f](../gates/M10f.md) · Built · 22 December 2026
 
 Builds on [the experiment](portable-panels.md). Its message framing,
 import list, guest limits and identity rule are unchanged.
@@ -72,7 +72,7 @@ committed reference, requires `source` to be a commit whose package
 version matches, exports its raw blobs, and refuses Cargo configuration
 files, links and dependencies outside crates.io or the export itself. It
 calls the pinned toolchain's own cargo, never rustup. Fetching runs in a
-sandbox with a network and no home, environment or credentials. Two
+sandbox with a network and no terminal, home, environment or credentials. Two
 builds run in fresh sandboxes with no network. It fails unless both
 equal the reference's digest. A reviewer runs it by hand after reading
 the source, and a pass is required before `approve`. It is never a pull
@@ -107,3 +107,10 @@ condition of approval, read the submodule from the candidate commit,
 choose the kind once, name a kind change, download outside the policy
 lock, and apply the app's module limits in the catalogue. Whether a
 plugin may ever move its notes to a new kind or key is gate question 2.
+
+Independent implementation review, 22 December 2026. Seven findings, all
+fixed: submitted build code could read the reviewer's terminal, a
+reviewer could run a pull request's own tooling, the builder followed a
+link left in its output, an unused patch escaped the dependency check,
+the update steps failed, two tests could not fail for the reason they
+name, and a direct portable install showed a blank publisher.

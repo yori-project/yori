@@ -46,7 +46,11 @@ impl Entry {
         }
     }
     pub fn publisher(&self) -> &str {
-        self.listing.as_ref().map_or(&self.package.team, |l| &l.publisher)
+        match &self.listing {
+            Some(listing) => &listing.publisher,
+            None if self.package.portable() => "Publisher not listed",
+            None => &self.package.team,
+        }
     }
     pub fn description(&self) -> &str {
         self.listing.as_ref().map_or("Installed from GitHub", |l| &l.description)
