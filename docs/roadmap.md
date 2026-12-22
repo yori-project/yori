@@ -161,3 +161,5 @@ and a user-added agent. *Done when* all five pass.
   Rehearse app signing and a public Notebook install in a scratch home.
 - **T10f.14** [Catalogue updates on change](designs/catalogue-on-change.md).
   Keep verified releases usable offline without a weekly signing run.
+- **T10f.15** [Extensions in Settings](designs/extensions-tab.md).
+  Use the existing section list and narrow menu beside Machines.
