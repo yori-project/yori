@@ -165,23 +165,26 @@ fn draw_content(c: &mut Canvas, panel: &Panel, body: Rect, set: Type) {
         Stage::Ready(_, view) => controls::draw(c, panel, body, view),
         Stage::Install(url) => installer(c, panel, row, set, url),
         Stage::Stopped(why) if panel.recovery.is_some() => permissions::recover(c, panel, body, set, why),
-        Stage::Stopped(why) => {
-            if panel.bad_index() {
-                button(c, Rect { y: body.y + 3. * STEP, ..row }, Hit::Remove, "Forget cached manifest", panel);
-            } else if panel.package().is_some() && panel.kept_release().is_none() && *why != "panel removed" {
-                button(c, Rect { y: body.y + 3.0 * STEP, ..row }, Hit::Remove, "Remove cached plugin", panel);
-            }
-            c.fitted(body, set, why);
-            button(c, Rect { y: body.y + STEP, ..row }, Hit::Retry, "Back to installation", panel);
-            if let Some(kept) = panel.kept_release() {
-                let label = format!("Installed {} was kept · reopen it", kept.version);
-                button(c, Rect { y: body.y + 2.0 * STEP, ..row }, Hit::Reopen, &label, panel);
-            }
-        }
+        Stage::Stopped(why) => stopped(c, panel, body, set, why),
         Stage::Pending(_) => {
             c.fitted(body, set, "Opening panel…");
         }
         Stage::Closed | Stage::RemoveInstalled => {}
+    }
+}
+
+fn stopped(c: &mut Canvas, panel: &Panel, row: Rect, set: Type, why: &str) {
+    let last = Rect { y: row.y + 3.0 * STEP, ..row };
+    if panel.bad_index() {
+        button(c, last, Hit::Remove, "Forget cached manifest", panel);
+    } else if panel.package().is_some() && panel.kept_release().is_none() && why != "panel removed" {
+        button(c, last, Hit::Remove, "Remove cached plugin", panel);
+    }
+    c.fitted(row, set, why);
+    button(c, Rect { y: row.y + STEP, ..row }, Hit::Retry, "Back to installation", panel);
+    if let Some(kept) = panel.kept_release() {
+        let label = format!("Installed {} was kept · reopen it", kept.version);
+        button(c, Rect { y: row.y + 2.0 * STEP, ..row }, Hit::Reopen, &label, panel);
     }
 }
 
