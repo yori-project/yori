@@ -95,6 +95,31 @@ Build and test the runner on Apple silicon. Use the Intel Mac pool for
 the runtime signing job to avoid a second wait for an Apple silicon
 builder. Both jobs verify that each binary contains only arm64 code.
 
+### One recovery after a builder shortage
+
+The two Apple silicon builds in runs 4 and 5 produced identical files.
+Neither signer started. If runs 6 and 7 both lose their builder before
+any step starts, only dispatch 8, attempt 1, may explicitly recover the
+pair from run 5. Check all four job histories again. Require protected
+main and the exact earlier revisions. Compare the source trees locally,
+allowing only the reviewed workflow, recovery action and gate documents
+to differ from run 5. No operator-supplied run, artifact or digest.
+Require first attempts and successful arm64 preparation and tests in
+4 and 5. For 6 and 7 require no assigned builder and zero recorded
+steps. All four must have zero signing steps. Reject missing evidence.
+
+On a fresh Intel Mac without signing secrets, check the pinned archive
+identity, size, digest and contents before extracting the two regular files.
+Check both pinned file hashes, arm64 and ad hoc signatures. Both review
+and signer identify the original source separately from the recovery
+commit. Upload a fresh artifact in this run. The usual signer still
+requires manual release approval and checks the digest of both hashes
+against a constant in the workflow. Signing, entitlements and notarisation
+stay unchanged. If any check fails, the artifact expires or another
+dispatch takes the slot, stop. Remove the recovery path after the attempt.
+
+### Portable publication
+
 For **Seal portable Notebook** first follow the independent tool
 pinning steps in [panel staging](panel-staging.md). Check that the tool
 understands portable manifests. Compare the public commit, Cargo version,

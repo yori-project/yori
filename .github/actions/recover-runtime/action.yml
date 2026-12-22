@@ -1,0 +1,70 @@
+name: Recover the reviewed Apple silicon runtime
+description: Verify the two protected builds and the two unassigned retries for dispatch 8
+runs:
+  using: composite
+  steps:
+    - name: Verify unchanged build inputs
+      shell: bash
+      run: |
+        [[ "$GITHUB_RUN_NUMBER" = 8 && "$GITHUB_RUN_ATTEMPT" = 1 && "$ASSET" = panel-runner ]] || exit 1
+        test -z "$NOTEBOOK_COMMIT$NOTEBOOK_RUN$ARCHIVE_SHA"
+        test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+        git merge-base --is-ancestor "$RECOVERY_SOURCE" HEAD
+        git diff --exit-code --no-renames "$RECOVERY_SOURCE" HEAD -- . \
+          ':(exclude).github/workflows/stage-notebook.yml' \
+          ':(exclude).github/actions/recover-runtime/action.yml' \
+          ':(exclude)docs/designs/portable-install.md' ':(exclude)docs/gates/M10f.md'
+    - name: Require two successful preparations and two unassigned builders without signing
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        check_attempt() {
+          local run="repos/yori-project/yori/actions/runs/$1"
+          gh api "$run" | jq -e --arg sha "$2" '
+            .run_attempt == 1 and .head_sha == $sha and .status == "completed" and
+            .conclusion == "failure" and .event == "workflow_dispatch" and
+            .path == ".github/workflows/stage-notebook.yml" and
+            .head_repository.full_name == "yori-project/yori" and .head_branch == "main"'
+          gh api "$run/jobs" | jq -e --arg preparation "$3" '
+            def job($name): [.jobs[] | select(.name == $name)] | select(length == 1) | .[0];
+            .total_count == 3 and
+            (job("prepare") | .labels == ["macos-15"] and .conclusion == $preparation and
+              if $preparation == "success" then
+                [.steps[] | select(.name == "Build only the app runtime alongside the probe")
+                  | .conclusion] == ["success"]
+              else .runner_name == "" and .steps == [] end) and
+            (job("sign") | .steps == [] and
+              .conclusion == (if $preparation == "success" then "cancelled" else "skipped" end)) and
+            (job("seal") | .conclusion == "skipped" and .steps == [])'
+        }
+        check_attempt 51042513954 395bbe3279105ddd9707d9ad2df6c7894d523949 success
+        check_attempt 51046142499 "$RECOVERY_SOURCE" success
+        retry=99e2586980c521dc189e8bae9b6f99ef31025fdf
+        check_attempt 51071082651 "$retry" cancelled
+        check_attempt 51074668964 "$retry" cancelled
+    - name: Recover only the pinned build from run 51046142499
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        archive=824bfbd698c9dd57a6c289b3deabdc89687b850a0dcf16d5558e5d91c3fa3e8e
+        api=repos/yori-project/yori/actions
+        gh api "$api/runs/51046142499/artifacts" | jq -e --arg hash "$archive" '
+          .total_count == 1 and (.artifacts[0] | .id == 17542670589 and
+            .name == "reviewed-inputs" and .expired == false and
+            .size_in_bytes == 559921 and .digest == ("sha256:" + $hash))'
+        gh api "$api/artifacts/17542670589/zip" > runtime.zip
+        echo "$archive  runtime.zip" | shasum -a 256 --check -
+        printf '%s\n' "$ASSET" "$PROBE" > names
+        tar -tf runtime.zip | cmp - names
+        test "$(tar -tvf runtime.zip | grep -c '^-')" = 2
+        mkdir reviewed
+        for binary in "$ASSET" "$PROBE"; do
+          tar -xOf runtime.zip "$binary" > "reviewed/$binary"
+          codesign -dv "reviewed/$binary" 2>&1 | grep -Fx 'Signature=adhoc'
+        done
+        cd reviewed || exit 1
+        shasum -a 256 ./* > ../recovered.sha256
+        echo "$RECOVERY_HASH  ../recovered.sha256" | shasum -a 256 --check -
+        echo "Source $RECOVERY_SOURCE from run 51046142499 recovered by $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
