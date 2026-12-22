@@ -157,3 +157,5 @@ and a user-added agent. *Done when* all five pass.
 - **T10f.12** [Portable hardening and lifecycle](designs/portable-lifecycle.md).
   Approve only reproduced releases, bound the builder, move from native
   to portable with confirmation, and prove the guide with a second plugin.
+- **T10f.13** [First live portable install](designs/portable-install.md).
+  Rehearse app signing and a public Notebook install in a scratch home.

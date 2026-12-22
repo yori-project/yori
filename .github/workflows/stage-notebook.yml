@@ -1,19 +1,20 @@
-name: Stage Notebook for review
+name: Stage Mac panel runtime or native Notebook
 on:
   workflow_dispatch:
     inputs:
+      runtime_only:
+        description: Sign only the app runner and probe. Leave all Notebook fields empty.
+        type: boolean
+        default: false
       notebook_commit:
         description: Reviewed Notebook main commit SHA
         type: string
-        required: true
       notebook_run:
         description: Successful Notebook candidate workflow run ID
         type: string
-        required: true
       archive_sha256:
         description: Notebook unsigned artifact SHA-256
         type: string
-        required: true
 
 permissions:
   contents: read
@@ -28,7 +29,7 @@ env:
   NOTEBOOK_COMMIT: ${{ inputs.notebook_commit }}
   NOTEBOOK_RUN: ${{ inputs.notebook_run }}
   ARCHIVE_SHA: ${{ inputs.archive_sha256 }}
-  ASSET: panel-v4-aarch64-apple-darwin
+  ASSET: ${{ inputs.runtime_only && 'panel-runner' || 'panel-v4-aarch64-apple-darwin' }}
   PROBE: yori-isolation-probe
   MACOSX_DEPLOYMENT_TARGET: '13.0'
   LC_ALL: C
@@ -49,19 +50,32 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build the independent probe and check the publisher
+      - name: Build the independent probe
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(uname -m)" = arm64
+          cd crates/app/panels/probe
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo build --locked --release
+      - name: Build only the app runtime alongside the probe
+        if: inputs.runtime_only
+        run: |
+          [[ -z "$NOTEBOOK_COMMIT$NOTEBOOK_RUN$ARCHIVE_SHA" ]]
+          root=crates/app/panels/portable
+          (cd "$root" && cargo clippy --locked --all-targets -- -D warnings &&
+            cargo test --locked && cargo build --locked --release)
+          mkdir reviewed
+          cp "$root/target/release/$ASSET" reviewed/
+      - name: Check the native publisher
+        if: ${{ !inputs.runtime_only }}
+        run: |
           [[ "$NOTEBOOK_COMMIT" =~ ^[0-9a-f]{40}$ ]]
           [[ "$NOTEBOOK_RUN" =~ ^[1-9][0-9]{0,18}$ ]]
           [[ "$ARCHIVE_SHA" =~ ^[0-9a-f]{64}$ ]]
           cargo test --locked -p yori-app --example panel-catalog
           cargo build --locked -p yori-app --example panel-catalog
-          cd crates/app/panels/probe
-          cargo clippy --locked --all-targets -- -D warnings
-          cargo build --locked --release
       - name: Fetch only the reviewed manual Notebook build
+        if: ${{ !inputs.runtime_only }}
         env:
           GH_TOKEN: ${{ secrets.NOTEBOOK_ACTIONS_READ || github.token }}
         run: |
@@ -83,6 +97,7 @@ jobs:
             "https://api.github.com/repos/$repo/actions/artifacts/$id/zip" -o candidate.zip
           echo "$ARCHIVE_SHA  candidate.zip" | shasum -a 256 --check -
       - name: Read only the five bounded regular files
+        if: ${{ !inputs.runtime_only }}
         run: |
           mkdir reviewed
           names=("$ASSET" README.md RELEASE-NOTES.md screenshot-1.png version.txt)
@@ -92,11 +107,14 @@ jobs:
           for name in "${names[@]}"; do
             tar -xOf candidate.zip "$name" | head -c 2097153 > "reviewed/$name"
           done
-          cp "crates/app/panels/probe/target/release/$PROBE" reviewed/
       - name: Record exactly what the protected reviewer will authorize
         id: review
         run: |
-          version="$(target/debug/examples/panel-catalog check-notebook reviewed)"
+          cp "crates/app/panels/probe/target/release/$PROBE" reviewed/
+          version=runtime
+          if [[ "$ASSET" != panel-runner ]]; then
+            version="$(target/debug/examples/panel-catalog check-notebook reviewed)"
+          fi
           cd reviewed
           for binary in "$ASSET" "$PROBE"; do
             test "$(lipo -archs "$binary")" = arm64
@@ -106,10 +124,12 @@ jobs:
           echo "inputs_hash=$(shasum -a 256 ../inputs.sha256 | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           {
-            echo "## Notebook $version pending release review"
+            echo "## $ASSET ($version) pending release review"
             echo "Yori $GITHUB_SHA"
-            echo "Notebook $NOTEBOOK_COMMIT from run $NOTEBOOK_RUN"
-            echo "Archive $ARCHIVE_SHA"
+            if [[ "$version" != runtime ]]; then
+              echo "Notebook $NOTEBOOK_COMMIT from run $NOTEBOOK_RUN"
+              echo "Archive $ARCHIVE_SHA"
+            fi
             echo
             sed 's/^/    /' ../inputs.sha256
           } >> "$GITHUB_STEP_SUMMARY"
@@ -149,15 +169,21 @@ jobs:
       - name: Bind signing to the approved bytes
         run: |
           [[ "$INPUTS_HASH" =~ ^[0-9a-f]{64}$ ]]
-          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           cd reviewed
           shopt -s dotglob
           files=(./*)
-          test "${#files[@]}" -eq 6
-          for name in "$ASSET" "$PROBE" README.md RELEASE-NOTES.md screenshot-1.png version.txt; do
+          expected=("$ASSET" "$PROBE")
+          if [[ "$ASSET" == panel-runner ]]; then
+            test "$VERSION" = runtime
+          else
+            [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            expected+=(README.md RELEASE-NOTES.md screenshot-1.png version.txt)
+          fi
+          test "${#files[@]}" -eq "${#expected[@]}"
+          for name in "${expected[@]}"; do
             [[ -f "$name" && ! -L "$name" ]]
           done
-          printf '%s\n' "$VERSION" | cmp - version.txt
+          if [[ "$VERSION" != runtime ]]; then printf '%s\n' "$VERSION" | cmp - version.txt; fi
           shasum -a 256 ./* > ../inputs.sha256
           echo "$INPUTS_HASH  ../inputs.sha256" | shasum -a 256 --check -
           for binary in "$PROBE" "$ASSET"; do
@@ -276,7 +302,7 @@ jobs:
   seal:
     needs: [prepare, sign]
     if: >-
-      github.run_attempt == 1 && github.ref == 'refs/heads/main' &&
+      !inputs.runtime_only && github.run_attempt == 1 && github.ref == 'refs/heads/main' &&
       github.ref_protected && needs.sign.result == 'success'
     runs-on: macos-15
     timeout-minutes: 10

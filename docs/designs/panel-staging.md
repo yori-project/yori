@@ -124,7 +124,8 @@ dedicated read token is configured. A refused download stops preparation.
    `NOTEBOOK_PUBLIC_KEY_HEX` and `REGISTRY_PUBLIC_KEY_HEX` to independently
    verified 64-character lowercase public keys. Pin the public Apple
    team in `NOTEBOOK_TEAM_ID`. The registry private key stays outside Yori.
-3. In **Stage Notebook for review** supply the Notebook candidate run ID,
+3. In **Stage Mac panel runtime or native Notebook** leave
+   `runtime_only` off and supply the Notebook candidate run ID,
    full commit SHA and archive SHA-256 without a prefix. Compare the
    preparation summary against both reviewed commits, the original
    archive and all six file hashes. Confirm provenance, publisher, team,
