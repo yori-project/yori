@@ -31,6 +31,8 @@ macro_rules! taken_above {
             | Target::SshSuggest(_)
             | Target::SshSave
             | Target::AgentPicker(_)
+            | Target::Panel(..)
+            | Target::DismissInputWarning
             | Target::NewTabItem(_)
             | Target::NewTabOutside
             | Target::NewTabCard
@@ -64,6 +66,7 @@ macro_rules! chrome {
             | Target::UpdateAll
             | Target::UpdatePill
             | Target::NotUpdated
+            | Target::Extensions
             | Target::AddMachine
             | Target::ToggleSidebar
             | Target::RailAgents
@@ -133,6 +136,7 @@ impl App {
             | Target::UpdateAll
             | Target::UpdatePill
             | Target::NotUpdated
+            | Target::Extensions
             | Target::AddMachine
             | Target::ToggleSidebar
             | Target::RailAgents

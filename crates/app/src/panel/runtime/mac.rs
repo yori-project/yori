@@ -1,0 +1,82 @@
+//! Verify the independent app probe and the release signer separately.
+mod confinement;
+mod identity;
+pub(crate) mod supervisor;
+use super::{
+    Sandbox,
+    cache::{self, PROBE},
+    discovery, github,
+    storage::{Directory, Result},
+    trust,
+};
+use crate::panel::package::{Package, Source};
+pub(super) use identity::key;
+use std::path::{Path, PathBuf};
+use supervisor::Supervisor;
+
+type Requests = std::sync::mpsc::Receiver<super::Work>;
+pub(super) struct Installed<'a> {
+    directory: Directory,
+    package: &'a Package,
+}
+fn verify(package: &Package, path: &Path, team: &str, requests: &Requests) -> Result<()> {
+    super::opening(requests)?;
+    match package.source {
+        Source::Signed => identity::check_signature(path, &trust::requirement(team), requests),
+        #[cfg(any(feature = "harness", test))]
+        Source::Fixture if crate::panel::fixture() || cfg!(all(test, feature = "harness")) => Ok(()),
+        #[cfg(any(feature = "harness", test))]
+        Source::Fixture => Err("Fixture unavailable"),
+    }
+}
+fn probe(package: &Package) -> Result<trust::Distribution> {
+    #[cfg(feature = "harness")]
+    if package.source.is_fixture() {
+        return Ok(trust::Distribution {
+            team: "SAMPLE1234".into(),
+            probe_digest: "599853b3981fbd2121ac4b79847db2f5ac985a2f17f5b47e5e2eb88985247067".into(),
+            probe: include_bytes!("../../../tests/fixtures/isolation-aarch64-apple-darwin").to_vec(),
+        });
+    }
+    let _ = package;
+    serde_json::from_str(include_str!("../../../panels/probe.json")).map_err(|_| "No provisioned Mac sandbox probe")
+}
+impl<'a> Installed<'a> {
+    pub fn open(package: &'a Package, requests: &Requests) -> Result<Self> {
+        probe(package)?.verify_probe()?;
+        let directory = cache::directory(package)?;
+        cache::install(
+            &directory,
+            package.digest.as_str(),
+            |_| github::download(package),
+            |p| verify(package, p, &package.team, requests),
+        )?;
+        cache::verified(&directory, package.digest.as_str(), |p| verify(package, p, &package.team, requests))?;
+
+        Ok(Self { directory, package })
+    }
+    pub fn launch(&self, requests: &Requests) -> Result<Supervisor> {
+        super::opening(requests)?;
+        let executable = self.verified_executable(requests)?;
+        super::approval::guard(self.package, || {
+            super::opening(requests)?;
+            Supervisor::launch(&executable)
+        })
+    }
+    fn verified_executable(&self, requests: &Requests) -> Result<PathBuf> {
+        let app = probe(self.package)?;
+        app.verify_probe()?;
+        self.directory.replace(PROBE, &app.probe, 0o500, |p| verify(self.package, p, &app.team, requests))?;
+        super::opening(requests)?;
+        confinement::prove(&self.directory.path(PROBE))?;
+        cache::verified(&self.directory, self.package.digest.as_str(), |p| {
+            verify(self.package, p, &self.package.team, requests)
+        })
+    }
+    pub fn remove(&self) -> Result<()> {
+        discovery::remove(self.package)?;
+        cache::remove(&self.directory)
+    }
+}
+#[cfg(all(test, feature = "harness"))]
+mod tests;

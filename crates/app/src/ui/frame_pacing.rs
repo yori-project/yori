@@ -119,6 +119,7 @@ impl App {
     pub(super) fn turn(&mut self, event_loop: &ActiveEventLoop, why: &str, what: impl FnOnce(&mut Self)) {
         let before = self.asks;
         self.noting(why, what);
+        self.check_panel_source();
         let said = self.asks != before;
         self.workspace.close_hidden_dropdowns();
         self.sync_windows(event_loop);

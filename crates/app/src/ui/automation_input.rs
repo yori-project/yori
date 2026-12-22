@@ -2,7 +2,7 @@
 //! pointer, the wheel and focus, each handled as the OS's would be. Its own
 //! module as the socket's input.
 
-use super::ime::ImeEvent;
+use super::ime::{ImeEvent, Source};
 use super::{App, input};
 use serde_json::Value;
 
@@ -32,6 +32,9 @@ impl App {
                     }
                     // As the OS will say: not waiting on it to.
                     self.workspace.win_mut().window_shown = !minimised;
+                    if minimised {
+                        self.panel_blur();
+                    }
                     self.redraw();
                     Ok(())
                 }
@@ -47,6 +50,7 @@ impl App {
                     self.workspace.on_focus();
                     self.check_build();
                 } else {
+                    self.panel_blur();
                     self.workspace.win_mut().pane_menu = None;
                     self.workspace.win_mut().dropdown = None;
                 }
@@ -96,6 +100,7 @@ impl App {
                 }
                 self.pointer_move(x as f32, y as f32);
                 if self.over_strip() {
+                    self.forget_panel_input();
                     // Over the tab strip, sideways: a row a notch's 40 px.
                     self.workspace.win_mut().strip_scroll += rows as f32 * 40.0;
                     self.rebuild();
@@ -112,9 +117,9 @@ impl App {
             Some("ime") => {
                 // What an input method sends: delivered as winit's are.
                 if let Some(text) = event["preedit"].as_str() {
-                    self.ime(ImeEvent::Preedit(text.to_string()));
+                    self.ime(Source::Automation, ImeEvent::Preedit(text.to_string()));
                 } else if let Some(text) = event["commit"].as_str() {
-                    self.ime(ImeEvent::Commit(text.to_string()));
+                    self.ime(Source::Automation, ImeEvent::Commit(text.to_string()));
                 } else {
                     return Err("an ime event needs `preedit` or `commit`".into());
                 }

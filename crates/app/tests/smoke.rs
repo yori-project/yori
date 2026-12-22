@@ -43,6 +43,9 @@ mod install;
 mod keyboard;
 #[path = "smoke/m6.rs"]
 mod m6;
+#[cfg(all(unix, not(target_os = "macos")))]
+#[path = "support/mozc.rs"]
+mod mozc;
 #[path = "smoke/notify.rs"]
 mod notify;
 #[path = "smoke/part2.rs"]
@@ -5963,29 +5966,9 @@ fn input_matrix() {
         // 13, 17, 18: Fcitx 5 with Mozc, the real input method.
         let mut app = Smoke::for_matrix("matrix-ime", None, true);
         app.until_ready();
-        let t = std::cell::RefCell::new(Typist::new(&app));
-        if wayland {
-            // The compositor tells the window's text input about the focus
-            // only on a change of focus after the text input exists, which
-            // came with the keyboard just made: away and back once.
-            t.borrow_mut().away_and_back(&app);
-        }
+        let t = std::cell::RefCell::new(mozc::keyboard(&app));
         // The focused pane: after a failed case the matrix opens a new one.
         let marked = |s: &Value| focused(s).map(|p| p["marked_text"].clone()).unwrap_or(Value::Null);
-        // Fcitx takes the keyboard a moment after the window has it: type
-        // an n until it composes one, then cancel it and clear the line.
-        let started = Instant::now();
-        loop {
-            t.borrow_mut().keys(&["n"], &[(&[], 0, N)]);
-            if app.state().get("panes").is_some() && !marked(&app.state()).is_null() {
-                break;
-            }
-            assert!(started.elapsed() < WAIT, "fcitx5 never composed in the window");
-            std::thread::sleep(Duration::from_millis(200));
-        }
-        t.borrow_mut().keys(&["Escape"], &[(&[], 0, ESC)]);
-        app.until("the warm-up's composition cancelled", |s| marked(s).is_null());
-        app.key("ctrl-u");
         let romaji = |word: &str| -> Vec<Tap> {
             word.chars()
                 .map(|c| {
@@ -6000,18 +5983,7 @@ fn input_matrix() {
                 })
                 .collect()
         };
-        m.run(&app, 13, || {
-            let got = app.bytes_read("", "日本".len(), || {
-                // `nn` is ん: a lone n waits for the next key.
-                let keys = romaji("nihonn");
-                t.borrow_mut().keys(&["n", "i", "h", "o", "n", "n"], &keys);
-                app.until("にほん being composed", |s| marked(s) == "にほん");
-                t.borrow_mut().keys(&["space"], &[(&[], 0, SPACE)]);
-                app.until("converted", |s| marked(s).as_str().is_some_and(|m| m != "にほん" && !m.is_empty()));
-                t.borrow_mut().keys(&["Return"], &[(&[], 0, ENTER)]);
-            });
-            assert_eq!(String::from_utf8_lossy(&got), "日本", "read {}", hex(&got));
-        });
+        m.run(&app, 13, || mozc::conversion(&app, &mut t.borrow_mut()));
         m.run(&app, 17, || {
             let got = app.bytes_read("", 1, || {
                 let keys = romaji("niho");

@@ -33,6 +33,7 @@ pub(super) struct WinUi {
     /// Whether the window takes input methods now: only while the focused
     /// pane drives. `None` until the window opens.
     pub(super) ime_allowed: Option<bool>,
+    pub(super) panel_composition: panel::Compositions,
     /// The cursor cell last given the input method (its candidate window).
     pub(super) ime_area: Option<crate::model::layout::Rect>,
     /// The last click in a pane: when, where, and how many in a row.
@@ -88,6 +89,7 @@ impl Default for WinUi {
             focused: false,
             occluded: false,
             ime_allowed: None,
+            panel_composition: Default::default(),
             ime_area: None,
             clicks: None,
             field: None,

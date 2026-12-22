@@ -28,7 +28,8 @@ path = "src/main.rs"
 # alone, so the shipped app never has it, and `just check` checks that
 # build on its own and that the shipped line turns it on nowhere
 # (`shipped-without-harness`).
-harness = []
+harness = ["panels"]
+panels = []
 
 # What `just install` runs to install the app it built;
 # never installed itself.
@@ -52,6 +53,7 @@ serde_json.workspace = true
 # Links read as browsers read them (the URL standard), so a link the app
 # forwards is the one the browser opens.
 url.workspace = true
+base64 = "0.23"
 tokio.workspace = true
 toml = "1"
 # The libraries' warnings (the client crate's, which it says through
@@ -131,6 +133,7 @@ wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
 
 # On macOS: the general pasteboard.
 [target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3.7"
 objc2 = "=0.6.5"
 # NSEvent and NSApplication for the key event's Caps Lock (`ui/locks.rs`).
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = [
@@ -225,3 +228,12 @@ wayland-client = "=0.31.15"
 wayland-protocols-misc = { version = "=0.3.12", features = ["client"] }
 # And a virtual pointer, for the Linux input matrix's pointer cases.
 wayland-protocols-wlr = { version = "=0.3.12", features = ["client"] }
+
+# Host-only HTTPS, integrity and private panel storage.
+[target.'cfg(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64")))'.dependencies]
+ureq = { version = "=3.5.2", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+rustls-native-certs = { version = "0.8" }
+sha2 = { version = "0.11" }
+ring = "0.17.14"
+zeroize = "1.9"

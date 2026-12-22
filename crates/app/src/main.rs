@@ -6,6 +6,10 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 fn main() {
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    if let Some(status) = yori_app::panel_supervisor() {
+        std::process::exit(status);
+    }
     if std::env::args_os().nth(1).is_some_and(|a| a == "--version") {
         attach_parent_console();
         println!("yori-app {}", yori_version::Version::parse(yori_version::stamped!()).shown());

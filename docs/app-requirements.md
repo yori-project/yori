@@ -36,8 +36,8 @@ the milestone that builds them.
 10. **Global tabs.** One tab strip shows tabs from every session, so you can
     switch between them, while staying visibly grouped by session.
 11. **Agents section.** A quick overview of every agent in the sidebar.
-12. **Extensibility, last.** People (and their agents) can add their own
-    agents and their own views or viewports. Built at the very end (M10, D15).
+12. **Extensibility, last.** User-defined agents and views stay in M10
+    (D15). The owner brought forward a private Mac panel in M10f.
 13. **Branches and diff.** See the branch, switch it, and see the diff. The
     diff must be substantially better than earlier tools' (see open questions).
 14. **Star a key machine.**

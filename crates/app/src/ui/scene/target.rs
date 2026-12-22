@@ -76,6 +76,8 @@ pub enum Target {
     },
     /// "+ Add machine".
     AddMachine,
+    /// Open the native Extensions page.
+    Extensions,
     /// A machine in the rail: opens the sidebar at its row.
     RailMachine(crate::model::machines::MachineId),
     /// A machine row's +: a shell in its home.
@@ -364,6 +366,10 @@ pub enum Target {
     QuickStart(crate::model::quick_start::Hit),
     /// Something on the modal preferred agent picker card.
     AgentPicker(crate::model::agent_picker::Hit),
+    /// Clear a local unsent input notice without changing IME state.
+    DismissInputWarning,
+    /// A private panel control, scoped to the current window.
+    Panel(u64, crate::panel::Hit),
 }
 
 impl Target {

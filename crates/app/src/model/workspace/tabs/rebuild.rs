@@ -124,21 +124,7 @@ impl Workspace {
 
         // Panes no structure has any more: detached, and a session no
         // pane shows is left.
-        // A pane hidden while its terminal's end is answered stays, attached.
-        let gone: Vec<PaneId> =
-            self.panes.keys().copied().filter(|p| !seen.contains(p) && !self.strip.endings.hides(*p)).collect();
-        let mut left: BTreeSet<Place> = BTreeSet::new();
-        for id in gone {
-            if let Some(p) = self.panes.remove(&id) {
-                if p.attach_sent {
-                    self.effects.push(Effect::Detach { pane: id });
-                }
-                if let Some((place, sp)) = self.strip.pane_keys.remove(&id) {
-                    self.strip.pane_ids.remove(&(place.clone(), sp));
-                    left.insert(place);
-                }
-            }
-        }
+        let left = self.detach_gone(&seen);
         // A title-read agent no pane shows any more needs you no more.
         if !self.bell_asks.is_empty() {
             self.settle_bell_asks(None);
@@ -179,6 +165,29 @@ impl Workspace {
             self.keep_machines();
         }
         self.drop_forgotten();
+    }
+
+    fn detach_gone(&mut self, seen: &BTreeSet<PaneId>) -> BTreeSet<Place> {
+        // A pane hidden while its terminal's end is answered stays, attached.
+        let gone: Vec<PaneId> =
+            self.panes.keys().copied().filter(|p| !seen.contains(p) && !self.strip.endings.hides(*p)).collect();
+        let mut left: BTreeSet<Place> = BTreeSet::new();
+        for id in gone {
+            if let Some(p) = self.panes.remove(&id) {
+                if p.attach_sent {
+                    self.effects.push(Effect::Detach { pane: id });
+                }
+                if let Some((place, sp)) = self.strip.pane_keys.remove(&id) {
+                    // Adoption may already have assigned this key to a different pane.
+                    let key = (place.clone(), sp);
+                    if self.strip.pane_ids.get(&key) == Some(&id) {
+                        self.strip.pane_ids.remove(&key);
+                    }
+                    left.insert(place);
+                }
+            }
+        }
+        left
     }
 
     /// Keep open overlays (Jump anywhere, end questions, ports menu) in

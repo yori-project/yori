@@ -50,3 +50,29 @@ app-smoke backend="x11" runs="1" *checks: rustup before-build
 # this runs them (YORI_TEST_APP_WINDOWS=1). In a capped scope on Linux.
 app-actor: rustup before-build
     YORI_TEST_APP_WINDOWS=1 scripts/capped.sh scripts/with-test-yori.sh cargo nextest run --locked -E 'package(yori-app-scenarios) & binary(integration) & test(/^(app|watchdog)::/)'
+
+# Run the private Notebook scenario on its own display and keep three local screenshots.
+panel-demo: rustup before-build
+    mkdir -p target/panel-demo
+    YORI_SHOTS="$PWD/target/panel-demo" YORI_BIN="${YORI_BIN:-$(command -v yori)}" scripts/capped.sh scripts/scenario.sh run S-090 --json
+
+# Open an interactive scratch window on a private display. Installation requires a click.
+panel-try source="fixture": rustup before-build
+    cargo build --locked --workspace --bin yori-app --example panel-try
+    scripts/capped.sh "${CARGO_TARGET_DIR:-target}/debug/examples/panel-try" "${CARGO_TARGET_DIR:-target}/debug/yori-app" {{quote(source)}}
+
+# Exercise two local fixture packages in one daemonless Linux app.
+panel-proof: rustup before-build
+    cargo build --locked --workspace --bin yori-app --example panel-try
+    scripts/capped.sh xvfb-run -a -s "-screen 0 1280x900x24" env -u WAYLAND_DISPLAY YORI_PANEL_PROOF_XVFB=1 "${CARGO_TARGET_DIR:-target}/debug/examples/panel-try" "${CARGO_TARGET_DIR:-target}/debug/yori-app" proof
+
+registry-proof: rustup before-build
+    cargo build --locked --workspace --bin yori-app --example panel-try
+    scripts/capped.sh xvfb-run -a -s "-screen 0 1280x900x24" env -u WAYLAND_DISPLAY YORI_PANEL_PROOF_XVFB=1 "${CARGO_TARGET_DIR:-target}/debug/examples/panel-try" "${CARGO_TARGET_DIR:-target}/debug/yori-app" registry
+
+# Run the real feature-off binary, separate from harness dev-dependencies.
+panels-disabled: rustup before-build
+    cargo build --locked --workspace --example panel-try
+    cargo build --locked -p yori-app --bin yori-app
+    scripts/capped.sh xvfb-run -a env -u WAYLAND_DISPLAY strace -f -qq -e connect,sendto -o "${CARGO_TARGET_DIR:-target}/panel-default.trace" "${CARGO_TARGET_DIR:-target}/debug/examples/panel-try" "${CARGO_TARGET_DIR:-target}/debug/yori-app" disabled
+    test -s "${CARGO_TARGET_DIR:-target}/panel-default.trace" && ! grep -E 'sa_family=AF_INET6?' "${CARGO_TARGET_DIR:-target}/panel-default.trace"

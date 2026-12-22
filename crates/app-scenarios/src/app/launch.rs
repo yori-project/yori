@@ -132,6 +132,7 @@ impl App {
             .env("YORI_APP_BACKGROUND", "1")
             // The stand-in agent after the shipped catalog.
             .env("YORI_TEST_CATALOG", dir.join("catalog.toml"))
+            .env("YORI_TEST_PANEL", concat!(env!("CARGO_MANIFEST_DIR"), "/../app/tests/fixtures"))
             // The release it is tested with, which it compares its machines
             // with in place of its own version: the
             // version of the `yori` every machine runs.

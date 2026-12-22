@@ -95,6 +95,9 @@ impl App {
         if press.action != KeyAction::Release {
             self.modifiers.pressed(press.code);
         }
+        if press.action == KeyAction::Press && !press.dead && !press.text.is_empty() {
+            self.dismiss_input_warning();
+        }
         if self.overlay_took_key(&press) || self.field_took_key(&press) || self.view_took_key(&press) {
             return;
         }

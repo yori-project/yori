@@ -11,6 +11,10 @@ use yori_scenario::Person;
 
 /// An app person pointing before they click.
 pub trait PointingSteps {
+    /// Remember a visible control for a delayed click after a view change.
+    fn remembers_button(&self, label: &str) -> impl Future<Output = Result<serde_json::Value>> + Send;
+    /// Replay a user click at a previously recorded position.
+    fn clicks_previous_position(&self, rect: &serde_json::Value) -> impl Future<Output = Result<()>> + Send;
     /// Move the pointer onto the button labelled `over` (a file's row,
     /// by its path, or its checkbox, "Stage <path>", where Staged lists the
     /// path too; a hunk's Stage hunk), wait until the button labelled
@@ -19,6 +23,13 @@ pub trait PointingSteps {
 }
 
 impl PointingSteps for Person {
+    async fn remembers_button(&self, label: &str) -> Result<serde_json::Value> {
+        let s = self.app()?.state().await?;
+        Ok(state::button(&s, label).ok_or_else(|| anyhow!("missing {label}"))?["rect"].clone())
+    }
+    async fn clicks_previous_position(&self, rect: &serde_json::Value) -> Result<()> {
+        self.step("clicks where the control used to be".into(), self.app()?.click(rect)).await
+    }
     async fn clicks_while_pointing_at(&self, over: &str, label: &str) -> Result<()> {
         let app = self.app()?;
         let s = app.state().await?;

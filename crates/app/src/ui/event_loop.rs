@@ -185,6 +185,7 @@ pub fn run() -> Result<(), String> {
         refusal_due: None,
         note_due: None,
         shooting: Vec::new(),
+        panel_workers: Default::default(),
         terminals: terminal::Terminals::default(),
         refresh: FRAME,
         typed: None,
@@ -228,7 +229,11 @@ pub fn run() -> Result<(), String> {
     // the answers to programs' queries.
     app.apply_config(loaded);
     event_loop.set_control_flow(ControlFlow::Wait);
-    event_loop.run_app(&mut app).map_err(|e| format!("the window's event loop: {e}"))?;
+    let result = event_loop.run_app(&mut app);
+    shutdown(app, result)
+}
+
+fn shutdown(mut app: App, result: Result<(), winit::error::EventLoopError>) -> Result<(), String> {
     app.save_now();
     for thread in app.shooting.drain(..) {
         let _ = thread.join();
@@ -236,7 +241,10 @@ pub fn run() -> Result<(), String> {
     // Dropping the app writes the last layout, stops the socket's threads
     // and removes it, and ends the client thread (every terminal keeps running).
     let reopen = std::mem::take(&mut app.reopen);
+    let workers = std::mem::take(&mut app.panel_workers);
     drop(app);
+    workers.finish();
+    result.map_err(|e| format!("the window's event loop: {e}"))?;
     reopen.start_if_asked()
 }
 

@@ -54,6 +54,8 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
     s.hit_area(Rect::new(edge - 3.0, 0.0, 6.0, w.win().window.1), Target::SidebarEdge, "");
     lifted_pane(&mut s, w, look, fonts, &rects);
     lifted_tab_out(&mut s, w, look, fonts);
+    super::super::panel::draw(&mut s, &w.win().panel, look, fonts);
+    super::super::panel::warning(&mut s, look, fonts, w.win().message.as_deref());
     over_panes(&mut s, fonts, &frame, &rects);
     dialogs(&mut s, w, look, fonts);
     super::super::tooltip::draw(&mut s, look, fonts);
@@ -125,7 +127,8 @@ fn over_panes(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rec
 /// Whether a modal dialog covers the window (suppressing the floating quick start).
 fn modal_dialog_open(w: &Workspace) -> bool {
     let win = w.win();
-    w.connect_here()
+    win.panel.visible
+        || w.connect_here()
         || win.share.is_some()
         || win.ssh_card.is_some()
         || win.agent_picker.is_some()

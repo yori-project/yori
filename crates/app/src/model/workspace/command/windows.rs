@@ -27,6 +27,8 @@ impl Workspace {
                 self.open_agents_view();
                 Ok(())
             }
+            Command::Extensions => Err("Extensions needs the app window and takes no arguments".into()),
+            Command::Panel => self.open_panel(args),
             Command::QuickStart => {
                 self.open_quick_start();
                 Ok(())
@@ -38,6 +40,14 @@ impl Workspace {
             Command::NewSession => self.new_session(Run::Shell),
             other => self.window_nav_command(other, args),
         }
+    }
+
+    fn open_panel(&mut self, args: &[String]) -> Result<(), String> {
+        if !crate::panel::SUPPORTED || !args.is_empty() {
+            return Err("Private panel is unavailable or takes no arguments".into());
+        }
+        self.win_mut().panel.open();
+        Ok(())
     }
 
     /// Window creation, closing, switching, and moving tabs between windows.

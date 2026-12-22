@@ -21,6 +21,9 @@ impl App {
     /// else drives it goes nowhere, and the pane says so. The text arrives as
     /// [`UserEvent::Paste`].
     pub(super) fn paste(&mut self) -> Result<(), String> {
+        if self.workspace.win().panel.focused() {
+            return Err("Use the paste shortcut in the repository field".into());
+        }
         // The branch switcher's filter, or a commit message, takes it first.
         if self.workspace.git_field_open() {
             return self.paste_into_field();
@@ -65,38 +68,62 @@ impl App {
         self.read_clipboard(PasteTo::Field)
     }
 
+    fn panel_window_active(&self) -> bool {
+        let win = self.workspace.win();
+        win.window_shown && win.window_focused && !self.ui().occluded && !self.overlay_open()
+    }
+
+    pub(super) fn paste_repository(&mut self) {
+        if !self.panel_window_active() {
+            return;
+        }
+        let Some(revision) = self.workspace.win_mut().panel.request_paste() else { return };
+        let to = PasteTo::Repository(self.workspace.layout.current(), revision);
+        if self.paste_reading || self.read_clipboard(to).is_err() {
+            self.workspace.win_mut().panel.finish_paste(revision, None);
+            self.redraw();
+        }
+    }
+
     fn read_clipboard(&mut self, to: PasteTo) -> Result<(), String> {
         let clipboard = self.clipboard.as_ref().map_err(|why| why.clone())?;
         let proxy = self.proxy.clone();
-        self.paste_reading = true;
         clipboard.read(move |text| {
             send(&proxy, UserEvent::Paste { to, text });
-        });
+        })?;
+        self.paste_reading = true;
         Ok(())
     }
 
     pub(super) fn pasted(&mut self, to: PasteTo, text: Result<String, String>) {
         self.paste_reading = false;
-        let text = match text {
-            Ok(text) => text,
-            Err(why) => {
+        let (pane, text) = match (to, text) {
+            (PasteTo::Repository(window, revision), result) => {
+                let back = self.ui_current;
+                self.enter_window(window);
+                if self.ui_current == window && self.panel_window_active() {
+                    self.workspace.win_mut().panel.finish_paste(revision, result.ok().as_deref());
+                    self.redraw_in(window);
+                }
+                self.enter_window(back);
+                return;
+            }
+            (_, Err(why)) => {
                 self.workspace.say(why);
                 self.redraw();
                 return;
             }
-        };
-        let pane = match to {
-            PasteTo::Pane(pane) => pane,
-            PasteTo::Chat => {
+            (PasteTo::Pane(pane), Ok(text)) => (pane, text),
+            (PasteTo::Chat, Ok(text)) => {
                 self.workspace.chat_paste(&text);
                 self.redraw();
                 return;
             }
-            PasteTo::Viewer(pane) => {
+            (PasteTo::Viewer(pane), Ok(text)) => {
                 self.paste_into_viewer(pane, &text);
                 return;
             }
-            PasteTo::Field => {
+            (PasteTo::Field, Ok(text)) => {
                 self.paste_into_open_field(&text);
                 return;
             }

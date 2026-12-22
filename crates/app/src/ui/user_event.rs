@@ -12,6 +12,8 @@ use crate::model::layout::PaneId;
 pub enum UserEvent {
     /// The client thread has notices waiting (`Bridge::notices`).
     Wake,
+    /// A private reply for the originating window.
+    Panel(crate::model::layout::WindowId, crate::panel::Delivery),
     /// An automation request.
     Automation(Request),
     /// The clipboard's text, read for a paste (or why not).
@@ -34,6 +36,8 @@ pub enum UserEvent {
 /// Where a paste goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PasteTo {
+    /// A single request in the host's repository editor.
+    Repository(crate::model::layout::WindowId, u64),
     /// The program of the pane that was focused when it was asked for.
     Pane(PaneId),
     /// Jump anywhere's query, or the settings form's field.

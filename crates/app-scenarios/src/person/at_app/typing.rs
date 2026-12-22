@@ -13,6 +13,14 @@ use yori_scenario::{Person, typing};
 /// An app person typing: text committed at once, into a card or a field, and
 /// `yori` run in a pane.
 pub trait AppTypingSteps {
+    /// Double click the first visible word in a terminal.
+    fn selects_first_word(&self, t: &Terminal) -> impl Future<Output = Result<()>> + Send;
+    /// Send an IME preedit to the window's current input target.
+    fn composes(&self, text: &str) -> impl Future<Output = Result<()>> + Send;
+
+    /// Deliver a commit without changing the focused control.
+    fn commits_text(&self, text: &str) -> impl Future<Output = Result<()>> + Send;
+
     /// Type `text` into the card that has the keyboard (the SSH address
     /// card's field), as an input method commits it: once
     /// the card is open.
@@ -33,6 +41,34 @@ pub trait AppTypingSteps {
 }
 
 impl AppTypingSteps for Person {
+    async fn selects_first_word(&self, t: &Terminal) -> Result<()> {
+        let app = self.app()?;
+        self.step(format!("double clicks the first word of {t}"), async {
+            let s = app.state().await?;
+            let p = pane_of(&s, t).ok_or_else(|| anyhow!("missing terminal"))?;
+            let r = &p["terminal_rect"];
+            let x = r["x"].as_f64().ok_or_else(|| anyhow!("missing left"))? + 5.0;
+            let y = r["y"].as_f64().ok_or_else(|| anyhow!("missing top"))? + 8.0;
+            let click = json!({"type":"pointer","action":"click","x":x,"y":y});
+            app.input(json!([click, click])).await?;
+            // A covered window need not get a redraw. Sharing requires the selection
+            // to match the rendered terminal, so draw the pane in the scratch home.
+            app.ask(json!({"cmd": "shot", "pane": p["id"]})).await?;
+            Ok(())
+        })
+        .await
+    }
+    async fn composes(&self, text: &str) -> Result<()> {
+        let app = self.app()?;
+        self.step("updates the input method composition".into(), app.input(json!([{"type":"ime", "preedit":text}])))
+            .await
+    }
+
+    async fn commits_text(&self, text: &str) -> Result<()> {
+        let app = self.app()?;
+        self.step("commits composed text".into(), app.input(json!([{"type":"ime", "commit":text}]))).await
+    }
+
     async fn types_in_the_card(&self, text: &str) -> Result<()> {
         let app = self.app()?;
         self.step(format!("types {text:?} in the SSH address card"), async {

@@ -19,6 +19,10 @@ impl App {
     /// so pagers scroll; else the pane's own view. Only a pane that drives
     /// sends the program anything, and Shift+wheel always scrolls the view.
     pub(super) fn scroll_at(&mut self, x: f32, y: f32, rows: isize) {
+        if self.over_panel(x, y) {
+            return;
+        }
+        self.forget_panel_input();
         // The Share dialog scrolls where the window is shorter than it.
         if self.workspace.win().jump.is_none()
             && let Some(share) = self.workspace.win_mut().share.as_mut()
@@ -154,6 +158,10 @@ impl App {
 
     /// Scroll a viewer pane horizontally if the pointer is over one.
     pub(super) fn scroll_viewer_horizontal(&mut self, x: f32, y: f32, cols: isize) -> bool {
+        if self.over_panel(x, y) {
+            return true;
+        }
+        self.forget_panel_input();
         if self.overlay_open() {
             return false;
         }

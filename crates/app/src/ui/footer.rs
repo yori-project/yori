@@ -1,8 +1,8 @@
 //! The sidebar's footer, in a rounded box: this machine's avatar (the
 //! person's, once there are accounts), beside it what needs saying (the
 //! update pill while it shows, what went wrong last, or that the daemon
-//! isn't connected), else the app's version, and at the right "Add a machine"
-//! (its plus) and the settings gear.
+//! isn't connected), else the app's version, and at the right Extensions
+//! when enabled, "Add a machine" (its plus) and the settings gear.
 
 use super::row_look;
 use super::scene::{Look, Scene, Target, baseline, cog};
@@ -38,7 +38,17 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts,
     let add = Rect::new(gear.x - 2.0 - BUTTON, gear.y, BUTTON, BUTTON);
     button(s, look, add, Target::AddMachine, "Add a machine".into());
     plus(s, add.x + BUTTON / 2.0, add.y + BUTTON / 2.0, 15.0, ui.label);
-    let beside = Rect::new(row.x, row.y, (add.x - 6.0 - row.x).max(0.0), row.h);
+    let left = if crate::panel::SUPPORTED {
+        let rect = Rect::new(add.x - BUTTON - 2., gear.y, BUTTON, BUTTON);
+        button(s, look, rect, Target::Extensions, "Extensions".into());
+        for (dx, dy) in [(7., 7.), (16., 7.), (7., 16.), (16., 16.)] {
+            s.rect(Rect::new(rect.x + dx, rect.y + dy, 7., 7.), ui.label, 2.);
+        }
+        rect.x
+    } else {
+        add.x
+    };
+    let beside = Rect::new(row.x, row.y, (left - 6.0 - row.x).max(0.0), row.h);
     let line = avatar(s, w, look, fonts, beside);
     status(s, w, look, fonts, line);
 }
@@ -54,8 +64,17 @@ fn button(s: &mut Scene, look: &Look, at: Rect, target: Target, label: String) {
 /// This machine's avatar in the accent, its initials in it, at `row`'s
 /// left; the room left beside it.
 fn avatar(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, row: Rect) -> Rect {
+    let x = row.x + AVATAR + 10.0;
+    let room = (row.right() - x).max(0.0);
+    // The extra Extensions button must not crowd out a compact refusal.
+    if crate::panel::SUPPORTED
+        && let Some(short) = w.footer_short()
+        && (w.update_pill().is_some() || fonts.measure(Face::Ui, status_size(look), short) > room)
+    {
+        return row;
+    }
     let ui = &look.theme.ui;
-    let small = (text_size(look) * 11.0 / 13.0).round();
+    let small = status_size(look).round();
     let name = w.machines.get(w.machines.local_id()).map_or_else(|| "This machine".to_string(), |m| m.name.clone());
     let avatar = Rect::new(row.x, row.y + (row.h - AVATAR) / 2.0, AVATAR, AVATAR);
     s.rect(avatar, ui.accent, AVATAR / 2.0);
@@ -63,8 +82,11 @@ fn avatar(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, row: Rec
     let iw = fonts.measure(Face::UiSemibold, small, &initials);
     let ib = baseline(fonts, Face::UiSemibold, small, avatar.y, avatar.h);
     text(s, (avatar.x + (AVATAR - iw) / 2.0).round(), ib, Face::UiSemibold, small, ui.text_on_accent, initials);
-    let x = avatar.right() + 10.0;
-    Rect::new(x, row.y, (row.right() - x).max(0.0), row.h)
+    Rect::new(x, row.y, room, row.h)
+}
+
+fn status_size(look: &Look) -> f32 {
+    text_size(look) * 11.0 / 13.0
 }
 
 /// Beside the avatar, centred in `beside`: the update pill while it shows,
@@ -73,7 +95,7 @@ fn avatar(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, row: Rec
 /// else the app's version.
 fn status(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, beside: Rect) {
     let ui = &look.theme.ui;
-    let small = text_size(look) * 11.0 / 13.0;
+    let small = status_size(look);
     let line = Rect::new(beside.x, beside.y + (beside.h - LINE) / 2.0, beside.w, LINE);
     let pill_end = super::update_pill::footer_pill(s, w, look, fonts, line);
     let x = if w.update_pill().is_some() { pill_end + 6.0 } else { line.x };

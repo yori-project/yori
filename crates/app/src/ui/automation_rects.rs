@@ -96,6 +96,10 @@ impl App {
         update_pill::add_drawn(s, &self.ui().scene.update_pill);
         sidebar::add_machine_rows_drawn(s, &self.ui().scene.machine_rows);
         self.add_agents_view_drawn(s);
+        if crate::panel::fixture() {
+            s["panel"] = self.workspace.win().panel.fixture_view();
+            s["reading_clipboard"] = json!(self.paste_reading);
+        }
         hit_rects::add_hit_rects(s, &self.ui().scene.hits);
         person_rects(&self.ui().scene, s);
         let scene = &self.ui().scene;

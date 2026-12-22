@@ -5,6 +5,12 @@
 use super::App;
 use std::time::Instant;
 
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Source {
+    Native,
+    Automation,
+}
+
 /// What an input method says, from winit or from `input`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ImeEvent {
@@ -20,10 +26,25 @@ impl App {
     /// keys go (D26): while the pane drives, or as the first key when
     /// nobody does; a pane someone else drives shows no marked text, and
     /// its commit goes nowhere, said as a key's is.
-    pub(super) fn ime(&mut self, event: ImeEvent) {
+    pub(super) fn ime(&mut self, source: Source, event: ImeEvent) {
         let at = Instant::now();
         self.active();
         self.redraw();
+        if !self.panel_ime(source, &event) {
+            self.ime_outside_panel(event, at);
+        }
+    }
+
+    pub(super) fn ime_disabled(&mut self) {
+        // A permission callback can precede buffered input. Clear the display
+        // without treating it as an empty preedit from the input method.
+        if self.ui_mut().panel_composition.clear_native_mark() && !self.workspace.win().panel.focused() {
+            self.redraw();
+            self.ime_outside_panel(ImeEvent::Preedit(String::new()), Instant::now());
+        }
+    }
+
+    fn ime_outside_panel(&mut self, event: ImeEvent, at: Instant) {
         // Into Jump anywhere's query, or the settings form's field.
         let recent = self.workspace.recent.clone();
         if let Some(jump) = self.workspace.win_mut().jump.as_mut() {
@@ -49,6 +70,10 @@ impl App {
         if self.find_ime(&event) {
             return;
         }
+        self.ime_to_field_or_pane(event, at);
+    }
+
+    fn ime_to_field_or_pane(&mut self, event: ImeEvent, at: Instant) {
         if let Some(field) = self.ui_mut().field.as_mut() {
             if let ImeEvent::Commit(text) = event {
                 let room = 128usize.saturating_sub(field.text.chars().count());
@@ -75,6 +100,10 @@ impl App {
             }
             return;
         }
+        self.ime_to_pane(event, at);
+    }
+
+    fn ime_to_pane(&mut self, event: ImeEvent, at: Instant) {
         let Some(pane) = self.workspace.layout.focused() else { return };
         if self.ime_into_viewer(pane, &event) {
             return;
@@ -92,6 +121,15 @@ impl App {
         }
     }
 
+    fn editing_field(&self) -> bool {
+        self.workspace.win().panel.focused()
+            || self.workspace.win().jump.is_some()
+            || self.ui().field.is_some()
+            || (self.font_field.is_some() && self.workspace.settings_shown())
+            || (self.workspace.machine_settings.typing.is_some() && self.workspace.settings_shown())
+            || self.connect_field_open()
+    }
+
     /// Keep the input method to the pane that can use it: it's on
     /// only while the focused pane drives. A composition left in a pane
     /// that lost the focus, or stopped driving, is dropped (it would
@@ -99,11 +137,7 @@ impl App {
     /// method is reset, so it forgets it too.
     pub(super) fn sync_ime(&mut self) {
         let focused = self.workspace.layout.focused();
-        let field = self.workspace.win().jump.is_some()
-            || self.ui().field.is_some()
-            || (self.font_field.is_some() && self.workspace.settings_shown())
-            || (self.workspace.machine_settings.typing.is_some() && self.workspace.settings_shown())
-            || self.connect_field_open();
+        let field = self.editing_field();
         let drives =
             focused.and_then(|p| self.workspace.panes.get(&p)).is_some_and(|p| p.is_driving() && p.status.takes_keys());
         let edits_file = self.focused_edits_file(focused);

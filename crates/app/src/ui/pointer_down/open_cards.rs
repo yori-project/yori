@@ -87,6 +87,9 @@ impl App {
     /// A click on `target` while a card or a menu is open: the one open
     /// takes it, whatever it is on. Whether one took it.
     pub(super) fn open_card_takes(&mut self, target: &Target, button: yori_vt::MouseButton) -> bool {
+        if self.panel_click(target, button) {
+            return true;
+        }
         if let Some(card) = Open::of(&self.workspace).card_over_menus() {
             self.open_card_click(card, target, button);
             return true;

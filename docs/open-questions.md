@@ -5,6 +5,9 @@ in the gate that needs it and deleted from here.
 
 ## Extensibility (last milestone, M10)
 
+[M10f](gates/M10f.md) answers Q-VIEW-1…4 for the private native panel
+feature only. The questions below remain open for general views.
+
 - **Q-EXT-1.** Does extensibility ship in 1.0, or in a release after it?
 - **Q-EXT-2.** Adding your own agent: a file per agent (name, detect
   command, start command, status support, icon), edited by hand or from

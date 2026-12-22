@@ -22,6 +22,9 @@ impl App {
     /// selection and the program's mouse reports count in), with where in
     /// the cell, as fractions.
     pub(super) fn cell_at(&self, x: f32, y: f32) -> Option<CellHit> {
+        if self.over_panel(x, y) {
+            return None;
+        }
         let (pane, _) = self.workspace.pane_rects().into_iter().find(|(_, r)| r.contains(x, y))?;
         self.cell_in(pane, x, y)
     }

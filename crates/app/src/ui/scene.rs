@@ -201,6 +201,7 @@ pub fn geometry(w: &Workspace, theme: &Theme, cell: (f32, f32)) -> Geometry {
     let (band, under) = chrome::strip_band(theme);
     let top = band + under;
     let area = Rect::new(content.x, content.y + top, content.w, (content.h - top).max(0.0));
+    let area = if w.win().panel.visible { super::panel::beside(area) } else { area };
     let (pane_area, chat) = super::chat::place(w, theme, area);
     let (pane_area, shells) = if chat.is_some() { (pane_area, None) } else { super::shells::place(w, theme, area) };
     Geometry {

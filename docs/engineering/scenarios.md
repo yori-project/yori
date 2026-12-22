@@ -1,9 +1,8 @@
 # Scenario testing: the app's end
 
-The app's end of the scenario harness: app people, and every scenario
-with them, which `yori-app-scenario` runs. It builds on the harness core,
-the `yori-scenario` crate, whose guide says what a scenario is and how to
-write and run one.
+`yori-app-scenario` runs every scenario with app people. Its catalog
+checks local milestones against locked gates. The `yori-scenario` guide
+explains how to write and run scenarios.
 
 ## Writing a scenario with app people
 
@@ -973,4 +972,5 @@ milestone M4.
 | S-147 | Stage all stages exactly the files listed, leaving a conflict and a file made after the read; Unstage all unstages every staged file and leaves the work tree as it was | app | M5q |
 | S-148 | Discard asks first, then discards a hunk or a file's changes or deletes a new file, keeping a file's staged part; restoring a deleted file asks nothing; a file changed since it was read is refused and left as it is | app | M5q |
 | S-149 | A pin's click shows its files under it and a second hides them, a pin outside home too; a missing pin says why, from the daemon; a pin on a stopped machine says so; a pin is found in Jump anywhere | app | M5q |
-| S-090…094 | Custom views: add, reload on edit, broken view reported, permission refused, behaviour in a shared session; a user-added agent appears in the catalog | app | M10 |
+| S-090 | A private panel installed from the official GitHub URL keeps a draft across machines and moves its card privately | app, cli | M10f |
+| S-091…094 | Custom views: reload on edit, broken view reported, permission refused, behaviour in a shared session; a user-added agent appears in the catalog | app | M10 |
