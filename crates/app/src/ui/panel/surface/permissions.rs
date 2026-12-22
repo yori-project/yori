@@ -75,7 +75,6 @@ fn page(lines: &[Line], index: usize, available: f32) -> (usize, usize) {
 }
 
 fn provenance(p: &crate::panel::package::Package, reviewing: bool) -> String {
-    #[cfg(feature = "harness")]
     if p.portable() {
         return format!("Portable panel · Source {}", &p.revision[..12]);
     }

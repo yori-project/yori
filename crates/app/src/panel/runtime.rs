@@ -14,8 +14,8 @@ mod registry;
 pub(super) use discovery::inspect_choice;
 pub(super) use registry::browse;
 mod pipe;
-#[cfg(feature = "harness")]
 mod portable;
+mod runner;
 pub(super) mod signed;
 mod storage;
 pub(super) use discovery::{BAD_CACHE, clear_index, inspect};
@@ -98,12 +98,15 @@ impl Endpoint {
 
 impl Sandbox {
     #[cfg(target_os = "linux")]
-    fn fixture(package: &Package, requests: &mpsc::Receiver<Work>) -> storage::Result<Self> {
-        #[cfg(feature = "harness")]
+    fn start(package: &Package, requests: &mpsc::Receiver<Work>) -> storage::Result<Self> {
         if package.portable() {
+            // Downloading can be slow. Never hold the policy lock across it.
+            let directory = cache::directory(package)?;
+            portable::install(&directory, package)?;
+            let module = portable::module(&directory, package)?;
             return approval::guard(package, || {
                 opening(requests)?;
-                portable::launch(package)
+                portable::launch(&module)
             });
         }
         let bytes = cache::executable(package)?;
@@ -214,14 +217,13 @@ impl<'a> Active<'a> {
     fn start(package: &'a Package, requests: &mpsc::Receiver<Work>) -> storage::Result<Self> {
         #[cfg(target_os = "macos")]
         let installed = mac::Installed::open(package, requests)?;
-        #[cfg(target_os = "linux")]
-        if !package.source.is_fixture() {
-            return Err("Only isolated test packages on Linux");
+        if !package.runs_here() {
+            return Err(discovery::INCOMPATIBLE);
         }
         opening(requests)?;
         let (store, current) = storage::Store::open(package)?;
         #[cfg(target_os = "linux")]
-        let sandbox = Sandbox::fixture(package, requests)?;
+        let sandbox = Sandbox::start(package, requests)?;
         #[cfg(target_os = "macos")]
         let sandbox = installed.launch(requests)?;
         Ok(Self {

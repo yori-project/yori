@@ -29,6 +29,9 @@ import list, guest limits and identity rule are unchanged.
   checked against the pin before every launch. On Mac the installed copy
   must also carry the app team's Developer ID and notarisation, as the
   probe does. The harness uses the same runner and drops its fixture copy.
+- **Builder.** Cargo hashes the build machine's type into the module, so
+  Mac and Linux builds of one source differ by 16 bytes. The pinned
+  digest is always the x86-64 Linux build's.
 - **Cache.** The module is stored 0600 in the release's own folder and
   checked against the signed digest at every open.
 - **Account.** Unchanged: portable domain, publisher key, repository, id.

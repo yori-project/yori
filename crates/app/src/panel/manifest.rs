@@ -1,5 +1,7 @@
 //! Schema shared by the offline operator and app.
 pub const API: u8 = 4;
+pub const PORTABLE_TARGET: &str = "wasm32-wasip1";
+const PORTABLE_ASSET: &str = "panel-v4.wasm";
 use serde::Deserialize;
 use std::collections::BTreeSet;
 pub type Grants = BTreeSet<Scope>;
@@ -23,15 +25,15 @@ pub struct Manifest {
     pub target: String,
     pub api: u8,
     pub asset: String,
-    #[cfg_attr(feature = "harness", serde(default, deserialize_with = "present"))]
+    /// The Apple team of a native release. Empty for a portable one.
+    #[serde(default, deserialize_with = "present")]
     pub team: String,
-    #[cfg(feature = "harness")]
+    /// The source commit of a portable release. Empty for a native one.
     #[serde(default, rename = "source", deserialize_with = "present")]
     pub revision: String,
     pub scopes: Vec<Scope>,
     pub digest: String,
 }
-#[cfg(feature = "harness")]
 fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     let value = String::deserialize(d)?;
     if value.is_empty() {
@@ -56,19 +58,27 @@ fn segment(value: &str) -> bool {
 pub fn team(value: &str) -> bool {
     value.len() == 10 && value.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
 }
+pub fn commit(value: &str) -> bool {
+    value.len() == 40 && value.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
 impl Manifest {
     pub fn valid(&self, url: &str) -> bool {
-        #[cfg(feature = "harness")]
-        if !self.revision.is_empty() {
-            return false;
-        }
-        self.valid_metadata(url)
+        self.valid_metadata(url) && if self.portable() { self.valid_portable() } else { self.valid_native() }
+    }
+    pub fn portable(&self) -> bool {
+        self.target == PORTABLE_TARGET
+    }
+    fn valid_portable(&self) -> bool {
+        self.asset == PORTABLE_ASSET && self.team.is_empty() && commit(&self.revision)
+    }
+    fn valid_native(&self) -> bool {
+        self.revision.is_empty()
             && matches!(self.target.as_str(), "aarch64-apple-darwin" | "x86_64-unknown-linux-musl")
             && team(&self.team)
             && segment(&self.asset)
             && self.asset.ends_with(&format!("-{}", self.target))
     }
-    pub(super) fn valid_metadata(&self, url: &str) -> bool {
+    fn valid_metadata(&self, url: &str) -> bool {
         self.api == API
             && self.repository == url
             && repository(url)

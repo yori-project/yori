@@ -7,7 +7,7 @@ use super::{
 use crate::{
     panel::{
         fixture, object,
-        package::{self, INVALID, Package, Source, TARGET},
+        package::{self, INVALID, Package, Source},
     },
     paths::Paths,
 };
@@ -47,8 +47,8 @@ pub(in crate::panel) fn inspect_choice(url: &str, choice: Option<&Package>) -> R
     let installed = installed(url)?;
     let mut p = match choice {
         Some(wanted) if installed.as_ref().is_none_or(|old| old.fingerprint != wanted.fingerprint) => {
-            let p =
-                if fixture() { controlled_version(url, Some(&wanted.version))? } else { tagged(url, &wanted.version)? };
+            compare(wanted, installed.as_ref())?;
+            let p = if fixture() { controlled_version(url, Some(&wanted.version))? } else { tagged(url, wanted)? };
             if p.fingerprint != wanted.fingerprint {
                 return Err("Changed release · refresh Extensions");
             }
@@ -65,7 +65,7 @@ pub(in crate::panel) fn inspect_choice(url: &str, choice: Option<&Package>) -> R
             if fixture() {
                 controlled(url)?
             } else {
-                latest(url, Source::Signed, github::get)?
+                latest(url, Source::Signed, installed.as_ref().map(|old| old.target.as_str()), github::get)?
             }
         }
     };
@@ -80,17 +80,24 @@ pub(in crate::panel) fn inspect_choice(url: &str, choice: Option<&Package>) -> R
     }
     Ok(p)
 }
+const KIND_CHANGED: &str = "Publisher changed the panel type · installed release kept";
+pub(super) const INCOMPATIBLE: &str = "This panel does not run on this device";
+
 fn compare(new: &Package, old: Option<&Package>) -> Result<()> {
     if let Some(old) = old
         && new.fingerprint != old.fingerprint
         && !new.replaces(old)
     {
+        if new.portable() != old.portable() {
+            return Err(KIND_CHANGED);
+        }
         return Err("Wrong publisher, identity or version");
     }
     Ok(())
 }
-fn tagged(url: &str, tag: &str) -> Result<Package> {
-    latest(url, Source::Signed, |path, limit, asset| {
+fn tagged(url: &str, wanted: &Package) -> Result<Package> {
+    let tag = &wanted.version;
+    latest(url, Source::Signed, Some(&wanted.target), |path, limit, asset| {
         let path =
             if asset { path.to_string() } else { path.replace("/releases/latest", &format!("/releases/tags/{tag}")) };
         github::get(&path, limit, asset)
@@ -103,8 +110,8 @@ fn controlled(url: &str) -> Result<Package> {
 }
 #[cfg(feature = "harness")]
 fn fixtures() -> Result<Vec<Envelope>> {
-    if super::portable::enabled() {
-        return super::portable::releases();
+    if super::portable::fixture::enabled() {
+        return super::portable::fixture::releases();
     }
     let mut fixtures: Vec<Envelope> =
         serde_json::from_str(include_str!("../../../tests/fixtures/packages.json")).map_err(|_| INVALID)?;
@@ -117,14 +124,17 @@ fn fixtures() -> Result<Vec<Envelope>> {
 fn controlled_version(url: &str, tag: Option<&str>) -> Result<Package> {
     for signed in fixtures()? {
         let m: Manifest = object::parse(signed.payload.as_bytes()).map_err(|_| INVALID)?;
-        if m.repository == url && m.target == target(&Source::Fixture) && tag.is_none_or(|v| v == m.version) {
+        if m.repository == url
+            && Source::Fixture.targets().contains(&m.target.as_str())
+            && tag.is_none_or(|v| v == m.version)
+        {
             let bytes = serde_json::to_vec(&signed).map_err(|_| INVALID)?;
             let name = format!("yori-panel-{}.json", m.target);
             let metadata = serde_json::json!({
                 "id":1,"tag_name":m.version,"draft":false,"prerelease":false,"body":null,"author":{"login":"sample"},
                 "assets":[{"name":name,"state":"uploaded","size":bytes.len()},{"name":m.asset,"state":"uploaded"}]
             });
-            return latest(url, Source::Fixture, |path, _, _| {
+            return latest(url, Source::Fixture, Some(&m.target), |path, _, _| {
                 if path.ends_with("/releases/latest") {
                     return Ok(metadata.to_string().into_bytes());
                 }
@@ -135,7 +145,7 @@ fn controlled_version(url: &str, tag: Option<&str>) -> Result<Package> {
             });
         }
     }
-    Err("No published GitHub release or compatible asset")
+    Err(github::NO_RELEASE)
 }
 #[cfg(not(feature = "harness"))]
 fn controlled(_: &str) -> Result<Package> {
@@ -189,8 +199,15 @@ fn inventory_item(path: &std::path::Path, key: &str) -> Result<Option<Package>> 
     }
     Ok(Some(p))
 }
-pub(super) fn from_envelope(bytes: &[u8]) -> Result<Package> {
+/// Signed and well formed, though perhaps for another device.
+pub(super) fn authentic(bytes: &[u8]) -> Result<Package> {
     Package::verified(bytes, source(), None)
+}
+pub(super) fn from_envelope(bytes: &[u8]) -> Result<Package> {
+    runnable(authentic(bytes)?)
+}
+fn runnable(package: Package) -> Result<Package> {
+    if package.runs_here() { Ok(package) } else { Err(INCOMPATIBLE) }
 }
 pub(in crate::panel) const BAD_CACHE: &str = "Cached manifest cannot be verified";
 fn repository_index(url: &str) -> Result<Directory> {
@@ -210,44 +227,57 @@ pub(in crate::panel) fn clear_index(url: &str) -> Result<()> {
     index.remove("manifest")
 }
 
-fn target(_source: &Source) -> &'static str {
-    #[cfg(feature = "harness")]
-    if _source.is_fixture() && super::portable::enabled() {
-        return package::PORTABLE_TARGET;
-    }
-    TARGET
+fn manifest_name(target: &str) -> String {
+    format!("yori-panel-{target}.json")
 }
 
-fn latest(url: &str, source: Source, mut get: impl FnMut(&str, u64, bool) -> Result<Vec<u8>>) -> Result<Package> {
+fn latest(
+    url: &str,
+    source: Source,
+    kind: Option<&str>,
+    mut get: impl FnMut(&str, u64, bool) -> Result<Vec<u8>>,
+) -> Result<Package> {
     let repo = url.strip_prefix("https://github.com/").ok_or(INVALID)?;
     let endpoint = format!("https://api.github.com/repos/{repo}/releases/latest");
     let bytes = get(&endpoint, 1024 * 1024, false)?;
-    let name = format!("yori-panel-{}.json", target(&source));
-    let release = metadata(&bytes, &name)?;
+    let release = metadata(&bytes)?;
+    let target = release.target(kind, &source)?;
+    let name = manifest_name(target);
     let path = format!("{url}/releases/download/{}/{}", release.tag_name, name);
     let bytes = get(&path, LIMIT as u64, true)?;
     let package = parse(url, &bytes, source)?;
-    if package.version != release.tag_name || !release.has(&package.asset) {
+    if package.target != target || package.version != release.tag_name || !release.has(&package.asset) {
         return Err(INVALID);
     }
 
     Ok(package)
 }
 
-fn metadata(bytes: &[u8], name: &str) -> Result<Release> {
+fn metadata(bytes: &[u8]) -> Result<Release> {
     let release: Release = object::parse(bytes).map_err(|_| INVALID)?;
-    if release.draft || release.prerelease || !package::version(&release.tag_name) || !release.has(name) {
+    if release.draft || release.prerelease || !package::version(&release.tag_name) {
         return Err(INVALID);
     }
     Ok(release)
 }
 impl Release {
+    /// Choose once. A later failure never falls back to another kind.
+    fn target<'a>(&self, kind: Option<&'a str>, source: &Source) -> Result<&'a str> {
+        let offered = |target: &&str| self.has(&manifest_name(target));
+        let mut targets = source.targets().iter().copied();
+        match kind {
+            Some(kind) if offered(&kind) => Ok(kind),
+            Some(_) if targets.any(|t| offered(&t)) => Err(KIND_CHANGED),
+            Some(_) => Err(github::NO_RELEASE),
+            None => targets.find(offered).ok_or(github::NO_RELEASE),
+        }
+    }
     fn has(&self, name: &str) -> bool {
         self.assets.iter().filter(|a| a.name == name && a.state == "uploaded").count() == 1
     }
 }
 fn parse(url: &str, bytes: &[u8], source: Source) -> Result<Package> {
-    Package::verified(bytes, source, Some(url))
+    runnable(Package::verified(bytes, source, Some(url))?)
 }
 
 pub(super) fn lease(url: &str) -> Result<Directory> {
@@ -293,66 +323,4 @@ pub(super) fn remove(p: &Package) -> Result<()> {
     dir.remove("manifest")
 }
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use signed::RELEASE;
-    #[cfg(feature = "harness")]
-    #[test]
-    fn controlled_metadata_is_pinned_to_fixture_source() {
-        for m in package::examples() {
-            let selected = controlled(&m.repository).unwrap();
-            assert!(selected.source.is_fixture());
-            assert!(!selected.envelope().is_empty());
-        }
-    }
-    #[test]
-    fn stale_review_cannot_read_a_new_snapshot() {
-        let old = package::fixtures().remove(0);
-        let mut next = (*old).clone();
-        next.previous = Some(old.fingerprint.clone());
-        next.fingerprint = "f".repeat(64);
-        next.release.version = "v12.1.0".into();
-        assert!(reviewed(&next, Some(&old)).is_ok());
-        assert!(reviewed(&next, None).is_err());
-        assert!(reviewed(&next, Some(&next)).is_err());
-        next.release.id.push('x');
-        assert!(reviewed(&next, Some(&old)).is_err());
-        next.release.id.pop();
-        next.identity.push('x');
-        assert!(reviewed(&next, Some(&old)).is_err());
-        next.identity.pop();
-        next.release.version = old.version.clone();
-        assert!(reviewed(&next, Some(&old)).is_err());
-    }
-    #[test]
-    fn github_payload_allows_unrelated_fields_but_no_redirect_override() {
-        let example = serde_json::json!({"id":17,"tag_name":"v1.2.3","draft":false,"prerelease":false,"author":{"login":"sample"},"name":null,"body":null,"assets":[{"name":"manifest","state":"uploaded","browser_download_url":"https://example.invalid","size":24}]});
-        assert_eq!(metadata(example.to_string().as_bytes(), "manifest").unwrap().tag_name, "v1.2.3");
-        for key in ["draft", "prerelease"] {
-            let mut bad = example.clone();
-            bad[key] = true.into();
-            assert!(metadata(bad.to_string().as_bytes(), "manifest").is_err());
-        }
-        assert!(metadata(br#"{"message":"Not Found","status":"404"}"#, "manifest").is_err());
-    }
-    #[test]
-    fn signatures_bind_the_publisher_and_exact_release() {
-        let fixtures: Vec<Envelope> =
-            serde_json::from_str(include_str!("../../../tests/fixtures/packages.json")).unwrap();
-        let mut sample = fixtures.into_iter().find(|s| s.payload.contains(TARGET)).unwrap();
-        let m: Manifest = serde_json::from_str(&sample.payload).unwrap();
-        let verify = |url: &str, s: &Envelope| parse(url, &serde_json::to_vec(s).unwrap(), Source::Fixture);
-        let original = verify(&m.repository, &sample).unwrap();
-        assert!(verify("https://github.com/another/repo", &sample).is_err());
-        sample.payload.push(' ');
-        assert!(verify(&m.repository, &sample).is_err());
-        sample.payload.pop();
-        use ring::signature::{Ed25519KeyPair, KeyPair};
-        let key = Ed25519KeyPair::from_seed_unchecked(&[23; 32]).unwrap();
-        sample.key = key.public_key().as_ref().try_into().unwrap();
-        sample.signature = key.sign(format!("{RELEASE}{}", sample.payload).as_bytes()).as_ref().to_vec();
-        let other = verify(&m.repository, &sample).unwrap();
-        assert_ne!(original.identity, other.identity);
-        assert_ne!(original.fingerprint, other.fingerprint);
-    }
-}
+mod tests;

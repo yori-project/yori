@@ -1,71 +1,79 @@
-# Portable panels in a scratch app
+# Portable panels
 
-[T10f.10 design](designs/portable-panels.md) · [Scope](gates/M10f.md)
+[Design](designs/portable-release.md) · [Scope](gates/M10f.md)
 
-This experiment runs a Rust API 4 panel from a reviewed catalogue
-revision. The desktop owns the UI, permissions and private storage.
-Only the app's runner is a platform executable. The guest is a single
-Wasm file for both supported platforms. Default builds stay unchanged.
+A portable panel is one Wasm module that runs on Mac and Linux. Its
+author signs the release with their own key and needs no Apple account.
+The app interprets it with its own runner, inside the same sandbox,
+watchdog and permissions as every panel. Default builds have no panels.
 
-## Try a reviewed guest
+To publish or review one, follow the plugin catalogue's
+[portable guide](https://github.com/yori-project/plugins/blob/main/docs/portable.md).
 
-1. Review the source repository, committed submodule, version, scopes
-   and locked dependencies. Build the exact commit twice offline in
-   clean, credential-free environments. Compare the outputs and record
-   the digest. Never build a submission in the signing environment.
-2. Obtain a local catalogue fixture from that review. It contains
-   `panel-v4.wasm`, `packages.json`, `catalog.json`, `root.json` and
-   three signed decisions named `listed.json`, `approvals.json` and
-   `blocked.json`. Use separate disposable publisher and policy keys.
-   Obtain the root and package list digests from the trusted staging
-   step. The harness uses the test clock in the pinned root. Restaging
-   creates new keys and requires new pins.
-3. Build the [interpreter](../crates/app/panels/portable/README.md)
-   for the host. Hash the release binary before placing a copy named
-   `panel-runner` in the fixture. Keep all three trusted SHA-256 values
-   separate from this directory. Changing the runner requires a new pin.
-4. In a separate shell set `fixture` to the absolute directory and
-   `root_pin`, `releases_pin` and `runner_pin` to the reviewed lowercase
-   digests. Run these commands from the app repository on a private display.
+## What a person sees
 
-```sh
-scratch=$(mktemp -d /tmp/yori-XXXXXX)
-export YORI_HOME="$scratch/home" YORI_CONFIG_HOME="$scratch/config"
-export YORI_APP_HOME="$scratch/app" YORI_TEST_PANEL="${fixture:?}"
-export YORI_PORTABLE_ROOT_SHA256="${root_pin:?}"
-export YORI_PORTABLE_RELEASES_SHA256="${releases_pin:?}"
-export YORI_PORTABLE_RUNNER_SHA256="${runner_pin:?}"
-cargo build --locked --offline --workspace --example panel-try --bin yori-app
-target/debug/examples/panel-try target/debug/yori-app portable
-```
+- **Extensions** and a direct GitHub URL work as for a native panel. The
+  review page shows **Portable panel** and the source commit in place of
+  an Apple team. Permissions start off.
+- A release that offers both kinds installs as native where this device
+  runs native panels, else as portable. An update keeps the installed
+  kind. A changed kind or publisher key is refused and the installed
+  release stays.
+- On Linux, private storage is refused until the owner decides where its
+  key lives. The panel works without it and keeps notes only in memory.
 
-Choose **Notebook**, **Review release**, then **Install approved release**.
-Check the source and permissions. No grants are preselected. Closing
-the demo discards the session. The direct URL review uses simulated
-release metadata. The live installer only accepts native targets.
+## Build an app that runs them
 
-## Verify Notebook
-
-Use the same shell with a fresh app home for each ignored test. Run
-ordinary tests in a separate shell without the portable environment.
+The runner is compiled into the app, so nothing beside the app can
+replace it. Give its path and its reviewed SHA-256 separately:
 
 ```sh
-target/debug/examples/panel-try target/debug/yori-app portable-proof
-YORI_APP_HOME="$scratch/policy" cargo test --locked --offline -p yori-app \
-  --features harness --lib catalog_install_offline_reopen_and_block -- --ignored
-YORI_APP_HOME="$scratch/timing" cargo test --locked --offline -p yori-app \
-  --features harness --lib notebook_round_trips -- --ignored --nocapture
-scripts/scenario.sh run S-090 --json
+(cd crates/app/panels/portable && cargo build --locked --release --target x86_64-unknown-linux-musl)
+export YORI_PANEL_RUNNER="$PWD/crates/app/panels/portable/target/x86_64-unknown-linux-musl/release/panel-runner"
+export YORI_PANEL_RUNNER_SHA256=<reviewed digest>
+cargo build --locked -p yori-app --bin yori-app --features panels
 ```
 
-The UI proof checks discovery, review, installation, denied storage
-and moving a card. The policy test checks changed approval, tampered
-bytes, offline reopening, blocking and removal. S-090 covers a draft
-across machine switches and privacy when another person is viewing.
+Setting one variable without the other fails the build. With neither, or
+with bytes that differ from the digest, a portable panel is refused. A
+distribution build also needs the approval key, and on Mac the probe and
+a runner signed by the app's team and notarised. See the
+[operator guide](../crates/app/panels/README.md).
 
-## Local results on 22 December 2026
+## Verify
 
-Two clean builds produced identical 173,258-byte modules. The
+Stage a fixture with the catalogue's `portable-demo`, then run
+
+```sh
+just portable-check path/to/fixture
+```
+
+It builds the runner, pins the fixture and runs each check in a scratch
+home: hostile guests in the real sandbox, a full notebook saved and
+reopened, changed policy, tampered bytes, offline reopening, blocking
+and removal, the app window, and S-090.
+
+### Results on 22 December 2026, x86-64 Linux
+
+The module is Notebook 0.4.0 built from the pinned source on Linux,
+digest `0a419c03…`. Debug app, release runner.
+
+| Check | Result |
+| --- | --- |
+| Open | 52 ms |
+| Save a small edit, 95th percentile | 0.3 to 0.7 ms |
+| Save 32 full notes, slowest, 542 KB encrypted | 202 ms |
+| Reopen that notebook | 417 ms |
+| Endless loop, memory growth, reading twice, work after replying | Stopped and reaped |
+| File, socket, clock or random access | Refused before it starts |
+| S-090 | Passed |
+
+The Mac code was type-checked from Linux only. Run `just portable-check`
+on Apple silicon with this module before relying on it there.
+
+## Runtime comparison on 22 December 2026
+
+These runs used a module built on a Mac, digest `bd88ebd4…`. The
 interpreter passed both proofs and S-090 on Apple silicon and x86-64
 Linux. Ten simultaneous app workers each verified 1,000 synthetic edits
 in separate scratch homes on each platform.
@@ -89,7 +97,5 @@ compiler ran outside Linux confinement even under the address limit.
 Reproducing the sandbox denials of system randomness and file opens
 caused it to abort before ready. The interpreter passed both denials.
 
-Use the interpreter for further trials. Keep the existing sandbox.
-This exercise does not qualify a runtime for distribution. Large
-private snapshots, production catalogue builds, durable publisher
-identity and live delivery remain outside the demonstrated path.
+The owner chose the interpreter on 22 December 2026. The compiling
+runtime stays a separate local comparison.

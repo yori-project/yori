@@ -1,6 +1,6 @@
 # Portable panel runner
 
-[Portable panel experiment](../../../../docs/designs/portable-panels.md) · test builds only
+[Portable panels](../../../../docs/portable-panel.md)
 
 This independent executable interprets a single API 4 Rust command in
 the existing app sandbox. The desktop still owns permissions, package
@@ -14,8 +14,9 @@ appropriate for trusted test input.
 Use the app toolchain. In this directory run `just build` on Apple silicon.
 For a Linux test use `just check` followed by
 `cargo build --locked --release --target x86_64-unknown-linux-musl`.
-Record the SHA-256 of the resulting `panel-runner` for separate host
-pinning. The runner is not part of the app workspace or release.
+Record the SHA-256 of the resulting `panel-runner`. An app build with
+`panels` [embeds it](../../../../docs/portable-panel.md#build-an-app-that-runs-them)
+against that digest. The runner is not part of the app workspace.
 
 ## Add a guest for local testing
 
@@ -36,8 +37,8 @@ whole request before replying, and reply before the next read.
 One guest may use 16 MiB of linear memory and one table of at most
 4,096 elements. Startup and each fresh request get one billion
 interpreter fuel units. Reading more chunks of one request cannot
-refill fuel. These are experiment limits. Check maximum-size saves and
-restores before lowering them. Host CPU, memory and wall-time limits
+refill fuel. Run `just portable-check` before changing a limit: a full
+notebook must still save and reopen. Host CPU, memory and wall-time limits
 remain independent. Invalid modules, protocol violations and exhausted
 budgets stop the runner without returning private diagnostics.
 

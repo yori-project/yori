@@ -1,86 +1,43 @@
-//! The app pins its test authority, releases and runner independently.
-//! Module bytes never reach a native launch path.
+//! A portable panel is data handed to the app's own runner. Module bytes
+//! never reach a native launch path.
 use super::{
-    Endpoint, WITHIN, github, signed,
+    Endpoint, WITHIN, github,
     storage::{Directory, Result},
 };
 use crate::panel::{package::Package, protocol::MAX_LINE};
-use std::{fs::OpenOptions, io::Read, os::unix::fs::OpenOptionsExt, path::PathBuf, time::Instant};
+use std::time::Instant;
 
+#[cfg(feature = "harness")]
+pub(super) mod fixture;
+#[cfg(test)]
+pub(super) mod samples;
+#[cfg(all(test, target_os = "linux"))]
+mod sandbox_tests;
 #[cfg(test)]
 mod tests;
 
-const ROOT: Option<&str> = option_env!("YORI_PORTABLE_ROOT_SHA256");
-const RELEASES: Option<&str> = option_env!("YORI_PORTABLE_RELEASES_SHA256");
-const RUNNER: Option<&str> = option_env!("YORI_PORTABLE_RUNNER_SHA256");
-const MISSING: &str = "Portable test input unavailable";
-const RUNNER_LIMIT: usize = 32 * 1024 * 1024;
 const MODULE_LIMIT: usize = MAX_LINE - size_of::<u32>();
 const MODULE: &str = "module.wasm";
+const MISSING: &str = "Cannot verify the installed panel";
 #[cfg(target_os = "macos")]
 const HELPER: &str = "panel-runner";
 
-pub(super) fn enabled() -> bool {
-    crate::panel::fixture() && ROOT.is_some()
-}
-
-pub(super) fn root() -> Result<Vec<u8>> {
-    pinned("root.json", ROOT, signed::LIMIT)
-}
-
-pub(super) fn releases() -> Result<Vec<signed::Envelope>> {
-    let bytes = pinned("packages.json", RELEASES, MAX_LINE)?;
-    serde_json::from_slice(&bytes).map_err(|_| MISSING)
-}
-
-pub(super) fn listed() -> Result<Vec<u8>> {
-    read("listed.json", signed::LIMIT)
-}
-
-fn pinned(name: &str, digest: Option<&str>, limit: usize) -> Result<Vec<u8>> {
-    let pin = digest.filter(|_| enabled()).ok_or(MISSING)?;
-    let bytes = read(name, limit)?;
-    github::verify(&bytes, pin)?;
-    Ok(bytes)
-}
-
-fn read(name: &str, limit: usize) -> Result<Vec<u8>> {
-    let dir = PathBuf::from(std::env::var_os("YORI_TEST_PANEL").ok_or(MISSING)?);
-    read_regular(&dir.join(name), limit)
-}
-
-fn read_regular(path: &std::path::Path, limit: usize) -> Result<Vec<u8>> {
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
-        .map_err(|_| MISSING)?;
-    if !file.metadata().map_err(|_| MISSING)?.is_file() {
-        return Err(MISSING);
+/// Fetch the module only when none is stored. One that fails its check is
+/// refused, never replaced.
+pub(super) fn install(dir: &Directory, package: &Package) -> Result<()> {
+    if let Some(bytes) = dir.read(MODULE)? {
+        return github::verify(&bytes, &package.digest);
     }
-    let mut bytes = Vec::new();
-    file.take(limit as u64 + 1).read_to_end(&mut bytes).map_err(|_| MISSING)?;
-    if bytes.is_empty() || bytes.len() > limit {
-        return Err(MISSING);
-    }
-    Ok(bytes)
+    let bytes = github::download(package)?;
+    frame(&bytes)?;
+    dir.replace(MODULE, &bytes, 0o600, |_| Ok(()))
 }
 
+/// The installed module, checked again and framed for the runner.
 pub(super) fn module(dir: &Directory, package: &Package) -> Result<Vec<u8>> {
-    if !enabled() || !package.portable() {
-        return Err(MISSING);
-    }
-    let cached = dir.read(MODULE)?;
-    let bytes = match cached {
-        Some(ref bytes) => bytes,
-        None => &read(&package.asset, MODULE_LIMIT)?,
-    };
-    github::verify(bytes, &package.digest)?;
-    let frame = frame(bytes)?;
-    if cached.is_none() {
-        dir.replace(MODULE, bytes, 0o600, |_| Ok(()))?;
-    }
-    Ok(frame)
+    let bytes = dir.read(MODULE)?.ok_or(MISSING)?;
+    github::verify(&bytes, &package.digest)?;
+    frame(&bytes)
 }
 
 fn frame(bytes: &[u8]) -> Result<Vec<u8>> {
@@ -100,18 +57,18 @@ pub(super) fn connect(mut endpoint: Endpoint, frame: &[u8]) -> Result<Endpoint> 
 }
 
 #[cfg(target_os = "linux")]
-pub(super) fn launch(package: &Package) -> Result<Endpoint> {
-    let dir = super::cache::directory(package)?;
-    let frame = module(&dir, package)?;
-    let runner = pinned("panel-runner", RUNNER, RUNNER_LIMIT)?;
-    let host = Endpoint::launch(&runner, super::BWRAP).map_err(|_| "Cannot isolate portable runner")?;
-    connect(host, &frame)
+pub(super) fn launch(frame: &[u8]) -> Result<Endpoint> {
+    let runner = super::runner::verified()?;
+    let host = Endpoint::launch(runner, super::BWRAP).map_err(|_| "Cannot isolate portable runner")?;
+    connect(host, frame)
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn prepare(dir: &Directory) -> Result<PathBuf> {
-    let runner = pinned(HELPER, RUNNER, RUNNER_LIMIT)?;
-    dir.replace(HELPER, &runner, 0o500, |_| Ok(()))?;
+pub(super) fn prepare(
+    dir: &Directory,
+    check: impl FnOnce(&std::path::Path) -> Result<()>,
+) -> Result<std::path::PathBuf> {
+    dir.replace(HELPER, super::runner::verified()?, 0o500, check)?;
     Ok(dir.path(HELPER))
 }
 

@@ -182,7 +182,7 @@ impl Store {
             #[cfg(target_os = "linux")]
             {
                 let _ = existing;
-                Err("No distribution key on this device")
+                Err("Private storage is unavailable on Linux · reopen without it")
             }
         })?;
         Ok((Some(Self { directory, vault }), state))

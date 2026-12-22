@@ -5,8 +5,8 @@
 **Development only.** Standalone default app builds hide panels and
 Extensions. The following steps require a supported development build
 with the explicit `panels` feature or the isolated harness.
-The [portable panel experiment](portable-panel.md) needs its own
-test catalogue and an independently pinned runner.
+[Portable panels](portable-panel.md) also need a build with an embedded
+runner.
 
 ## Extensions
 

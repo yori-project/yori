@@ -2,20 +2,6 @@
 pub use super::manifest::*;
 pub const TARGET: &str = if cfg!(target_os = "macos") { "aarch64-apple-darwin" } else { "x86_64-unknown-linux-musl" };
 pub const INVALID: &str = "Invalid panel release";
-#[cfg(feature = "harness")]
-pub const PORTABLE_TARGET: &str = "wasm32-wasip1";
-
-#[cfg(feature = "harness")]
-impl Manifest {
-    fn valid_portable(&self, url: &str) -> bool {
-        self.valid_metadata(url)
-            && self.target == PORTABLE_TARGET
-            && self.asset == "panel-v4.wasm"
-            && self.team.is_empty()
-            && self.revision.len() == 40
-            && self.revision.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-    }
-}
 impl Scope {
     pub fn label(self) -> &'static str {
         match self {
@@ -96,6 +82,11 @@ impl Source {
             Self::Fixture => true,
         }
     }
+    /// What may run on this device, in the order a new install prefers.
+    /// Linux has no publisher signature check for a native executable.
+    pub fn targets(&self) -> &'static [&'static str] {
+        if cfg!(target_os = "macos") || self.is_fixture() { &[TARGET, PORTABLE_TARGET] } else { &[PORTABLE_TARGET] }
+    }
 }
 
 #[cfg(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64")))]
@@ -129,23 +120,21 @@ impl Package {
 impl Source {
     fn identity(&self, release: &Manifest, url: &str, key: &[u8]) -> Result<String, &'static str> {
         use super::runtime::signed::hash;
-        #[cfg(feature = "harness")]
-        if self.is_fixture() && release.valid_portable(url) {
+        if !release.valid(url) {
+            return Err(INVALID);
+        }
+        if release.portable() {
             return Ok(hash(
                 &[b"portable-v1\0".as_slice(), key, url.as_bytes(), b"\0", release.id.as_bytes()].concat(),
             ));
-        }
-        if release.target != TARGET || !release.valid(url) {
-            return Err(INVALID);
         }
         Ok(hash(&[key, release.team.as_bytes(), url.as_bytes()].concat()))
     }
 }
 
 impl Package {
-    #[cfg(feature = "harness")]
-    pub fn portable(&self) -> bool {
-        self.source.is_fixture() && self.target == PORTABLE_TARGET
+    pub fn runs_here(&self) -> bool {
+        self.source.targets().contains(&self.target.as_str())
     }
 
     pub fn replaces(&self, old: &Self) -> bool {

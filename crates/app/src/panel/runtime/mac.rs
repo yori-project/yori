@@ -45,8 +45,8 @@ impl<'a> Installed<'a> {
     pub fn open(package: &'a Package, requests: &Requests) -> Result<Self> {
         probe(package)?.verify_probe()?;
         let directory = cache::directory(package)?;
-        #[cfg(feature = "harness")]
         if package.portable() {
+            super::portable::install(&directory, package)?;
             return Ok(Self { directory, package });
         }
         cache::install(
@@ -62,14 +62,15 @@ impl<'a> Installed<'a> {
     pub fn launch(&self, requests: &Requests) -> Result<Supervisor> {
         super::opening(requests)?;
         let executable = self.verified_executable(requests)?;
+        let module =
+            self.package.portable().then(|| super::portable::module(&self.directory, self.package)).transpose()?;
         super::approval::guard(self.package, || {
             super::opening(requests)?;
-            #[cfg(feature = "harness")]
-            if self.package.portable() {
-                let frame = super::portable::module(&self.directory, self.package)?;
-                return super::portable::connect(Supervisor::launch(&executable)?, &frame);
+            let supervisor = Supervisor::launch(&executable)?;
+            match &module {
+                Some(frame) => super::portable::connect(supervisor, frame),
+                None => Ok(supervisor),
             }
-            Supervisor::launch(&executable)
         })
     }
     fn verified_executable(&self, requests: &Requests) -> Result<PathBuf> {
@@ -78,9 +79,8 @@ impl<'a> Installed<'a> {
         self.directory.replace(PROBE, &app.probe, 0o500, |p| verify(self.package, p, &app.team, requests))?;
         super::opening(requests)?;
         confinement::prove(&self.directory.path(PROBE))?;
-        #[cfg(feature = "harness")]
         if self.package.portable() {
-            return super::portable::prepare(&self.directory);
+            return super::portable::prepare(&self.directory, |p| verify(self.package, p, &app.team, requests));
         }
         cache::verified(&self.directory, self.package.digest.as_str(), |p| {
             verify(self.package, p, &self.package.team, requests)
