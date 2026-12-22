@@ -320,3 +320,9 @@ the interface as a setting and for the outline of the app's icon;
 `cargo deny` is unaffected (fonts aren't crates); D11's list for code is
 unchanged.
 
+
+**D11 · local runtime comparison, 22 December 2026.** Under
+[T10f.10](gates/M10f.md), the owner permits Apache-2.0 WITH LLVM-exception
+for the separate experimental compiler and its dependencies only.
+Compare the same guest, protocol and sandbox without linking a compiler
+into the app. The distribution dependency policy remains unchanged.
