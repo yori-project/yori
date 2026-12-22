@@ -6,6 +6,10 @@ on:
         description: Sign only the app runner and probe. Leave all Notebook fields empty.
         type: boolean
         default: false
+      recover_runtime:
+        description: Only for dispatch 8 with runtime_only. Recover the verified arm64 pair.
+        type: boolean
+        default: false
       notebook_commit:
         description: Reviewed Notebook main commit SHA
         type: string
@@ -15,7 +19,6 @@ on:
       archive_sha256:
         description: Notebook unsigned artifact SHA-256
         type: string
-
 permissions:
   contents: read
   actions: read
@@ -26,6 +29,8 @@ defaults:
   run:
     shell: bash
 env:
+  RECOVERY_SOURCE: 1c4d019bba61fc9038d3cde617c327a9669fb5ec
+  RECOVERY_HASH: a3ec4e3b72db939d817d742eee96c778e2a2374469cf3836d8210e609a0f13b7
   NOTEBOOK_COMMIT: ${{ inputs.notebook_commit }}
   NOTEBOOK_RUN: ${{ inputs.notebook_run }}
   ARCHIVE_SHA: ${{ inputs.archive_sha256 }}
@@ -33,14 +38,14 @@ env:
   PROBE: yori-isolation-probe
   MACOSX_DEPLOYMENT_TARGET: '13.0'
   LC_ALL: C
-
 jobs:
   prepare:
     if: >-
       github.repository == 'yori-project/yori' &&
       github.ref == 'refs/heads/main' && github.ref_protected &&
-      github.event_name == 'workflow_dispatch' && github.run_attempt == 1
-    runs-on: macos-15
+      github.event_name == 'workflow_dispatch' && github.run_attempt == 1 &&
+      (!inputs.recover_runtime || (inputs.runtime_only && github.run_number == 8))
+    runs-on: ${{ inputs.recover_runtime && 'macos-26-intel' || 'macos-15' }}
     timeout-minutes: 25
     outputs:
       artifact: ${{ steps.unsigned.outputs.artifact-id }}
@@ -50,7 +55,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ inputs.recover_runtime && '0' || '1' }}
+      - uses: ./.github/actions/recover-runtime
+        if: inputs.recover_runtime
       - name: Build the independent probe
+        if: ${{ !inputs.recover_runtime }}
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(uname -m)" = arm64
@@ -58,7 +67,7 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo build --locked --release
       - name: Build only the app runtime alongside the probe
-        if: inputs.runtime_only
+        if: inputs.runtime_only && !inputs.recover_runtime
         run: |
           [[ -z "$NOTEBOOK_COMMIT$NOTEBOOK_RUN$ARCHIVE_SHA" ]]
           root=crates/app/panels/portable
@@ -110,7 +119,7 @@ jobs:
       - name: Record exactly what the protected reviewer will authorize
         id: review
         run: |
-          cp "crates/app/panels/probe/target/release/$PROBE" reviewed/
+          if ! ${{ inputs.recover_runtime }}; then cp "crates/app/panels/probe/target/release/$PROBE" reviewed/; fi
           version=runtime
           if [[ "$ASSET" != panel-runner ]]; then
             version="$(target/debug/examples/panel-catalog check-notebook reviewed)"
@@ -187,6 +196,10 @@ jobs:
           if [[ "$VERSION" != runtime ]]; then printf '%s\n' "$VERSION" | cmp - version.txt; fi
           shasum -a 256 ./* > ../inputs.sha256
           echo "$INPUTS_HASH  ../inputs.sha256" | shasum -a 256 --check -
+          if ${{ inputs.recover_runtime }}; then
+            test "$INPUTS_HASH" = "$RECOVERY_HASH"
+            echo "Source $RECOVERY_SOURCE recovered by $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          fi
           for binary in "$PROBE" "$ASSET"; do
             test "$(lipo -archs "$binary")" = arm64
             codesign --verify --strict --all-architectures "$binary"
