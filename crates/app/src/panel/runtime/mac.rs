@@ -1,6 +1,7 @@
 //! Verify the independent app probe and the release signer separately.
 mod confinement;
 mod identity;
+mod signature;
 pub(crate) mod supervisor;
 use super::{
     Sandbox,
@@ -22,7 +23,14 @@ pub(super) struct Installed<'a> {
 fn verify(package: &Package, path: &Path, team: &str, requests: &Requests) -> Result<()> {
     super::opening(requests)?;
     match package.source {
-        Source::Signed => identity::check_signature(path, &trust::requirement(team), requests),
+        Source::Signed => {
+            let policy = if package.portable() {
+                signature::TicketPolicy::PortableHelper
+            } else {
+                signature::TicketPolicy::CachedOnly
+            };
+            signature::check(path, team, policy, requests)
+        }
         #[cfg(any(feature = "harness", test))]
         Source::Fixture if crate::panel::fixture() || cfg!(all(test, feature = "harness")) => Ok(()),
         #[cfg(any(feature = "harness", test))]
