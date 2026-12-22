@@ -151,3 +151,6 @@ and a user-added agent. *Done when* all five pass.
   [locked scope](gates/M10f.md) and [design](designs/registry.md).
 - **T10f.10** [Portable panel experiment](designs/portable-panels.md).
   Check catalogue pins, isolated execution and S-090 with a portable guest.
+- **T10f.11** [Portable panels beyond the test harness](designs/portable-release.md).
+  Install signed portable releases with the built-in runner in `panels` builds.
+  Prove catalogue pins, large saves, hostile guests, updates and S-090.
