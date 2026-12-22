@@ -219,7 +219,7 @@ jobs:
             test "$(stat -f %z "$binary")" -le 2097152
           done
           zip -q -X "$RUNNER_TEMP/candidate.zip" "$PROBE" "$ASSET"
-      - name: Require accepted notarisation and verify the final programs
+      - name: Require accepted notarisation and record the submission
         id: notary
         working-directory: reviewed
         env:
@@ -231,17 +231,38 @@ jobs:
             --password "${APPLE_APP_PASSWORD:?}" --team-id "$APPLE_TEAM_ID" --wait --output-format json \
             > ../submission.json
           jq -e '.status == "Accepted" and (.id | type == "string" and length > 0)' ../submission.json
-          for binary in "$PROBE" "$ASSET"; do
-            codesign --verify --strict --all-architectures \
-              "-R=anchor apple generic and certificate leaf[subject.OU] = \"$APPLE_TEAM_ID\" and notarized" "$binary"
-          done
           id="$(jq -er .id ../submission.json)"
           [[ "$id" =~ ^[0-9a-fA-F-]{36}$ ]]
           echo "submission=$id" >> "$GITHUB_OUTPUT"
+          echo "Apple accepted submission $id" >> "$GITHUB_STEP_SUMMARY"
           shasum -a 256 ./* > ../signed.sha256
           echo "signed_hash=$(shasum -a 256 ../signed.sha256 | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-          echo "Apple accepted submission $id" >> "$GITHUB_STEP_SUMMARY"
           sed 's/^/    /' ../signed.sha256 >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify the team and fetch both notarisation tickets
+        working-directory: reviewed
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: &verify_tickets |
+          [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]
+          identity="anchor apple generic and certificate leaf[subject.OU] = \"$APPLE_TEAM_ID\""
+          verify_ticket() {
+            local binary="$1" delay
+            echo "Verifying signature for $binary"
+            codesign --verify --strict --all-architectures "-R=$identity" "$binary"
+            # A fresh runner has no cached ticket for a standalone executable.
+            for delay in 0 5 15 30 60; do
+              sleep "$delay"
+              if codesign --verify --strict --all-architectures --check-notarization \
+                "-R=$identity and notarized" "$binary"; then
+                echo "Verified notarisation for $binary"
+                return 0
+              fi
+            done
+            echo "::error::Could not verify Apple's ticket for $binary"
+            return 1
+          }
+          verify_ticket "$PROBE"
+          verify_ticket "$ASSET"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: accepted
         with:
@@ -293,10 +314,9 @@ jobs:
           cd reviewed
           shasum -a 256 ./* > ../signed.sha256
           echo "$SIGNED_HASH  ../signed.sha256" | shasum -a 256 --check -
-          for binary in "$PROBE" "$ASSET"; do
-            codesign --verify --strict --all-architectures \
-              "-R=anchor apple generic and certificate leaf[subject.OU] = \"$APPLE_TEAM_ID\" and notarized" "$binary"
-          done
+      - name: Independently verify both notarisation tickets before sealing
+        working-directory: reviewed
+        run: *verify_tickets
       - name: Fetch the independently reviewed publisher
         run: |
           [[ "$TOOL_COMMIT" =~ ^[0-9a-f]{40}$ ]]

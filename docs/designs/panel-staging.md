@@ -39,7 +39,9 @@ size-limited files in the unsigned artifact.
    Developer ID with the hardened runtime and timestamp. Reject either
    signed binary above 2 MiB before submitting. Submit a
    zip for notarisation, require explicit acceptance and verify the team,
-   requirements and final bytes. Remove the temporary signing keychain.
+   requirements and final bytes. Record the accepted submission ID before
+   checking the binaries so a subsequent failure can be reconciled.
+   Remove the temporary signing keychain.
 3. Bind the signed files and original checksums to a second review by
    artifact ID and digest. A separate protected publisher runner gets
    no Apple secrets. It checks both signatures and notarisation against
@@ -51,6 +53,12 @@ size-limited files in the unsigned artifact.
    review, the exact notes as separate release body, and app trust
    inputs with probe bytes, digest, team and approval public key.
    Operator review must precede any subsequent use.
+
+Both Mac runners start with an empty ticket cache. Bare executables
+have no attached ticket. Use `codesign --check-notarization` to request
+the ticket from Apple and require the explicit `notarized` condition
+alongside the pinned team. Bound retries for ticket availability. A
+successful submission or a valid signature alone cannot authorise sealing.
 
 ## Failures and limits
 
