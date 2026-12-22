@@ -103,8 +103,37 @@ a release runner and a temporary home. Both `just portable-check` and
 | S-090, private draft across machine switches | Passed in 7.63 s |
 | Checklist 1.0.0, failed update recovery, update to 1.1.1, block and removal | Passed |
 
-These runs used local test catalogues. Production signing, notarisation
-and installation from the live catalogue remain untested.
+These runs used local test catalogues.
+
+### Live catalogue on 22 December 2026
+
+The second signed [catalogue](https://yori-project.github.io/panels/catalog.json)
+approved [Notebook 0.4.0](https://github.com/yori-project/yori-notebook-plugin/releases/tag/v0.4.0).
+Two independent builds matched the public module. The release fingerprint
+was `35631d13a1fe6395fc5af1e616ab47ab150345e392f63b93a2ccec5493c9c2f8`.
+The desktop stayed unreleased. All checks used temporary app homes.
+
+On Linux the standalone app installed through Discover with no daemon
+connected. The displayed fingerprint matched and all permissions started
+off. With only storage enabled, a note and its column survived an app
+restart. Reopening required granting storage again. Removal deleted the
+module and kept the private file with mode 0600.
+
+On Apple silicon the app runtime refused the first launch with no Apple
+tickets cached. After fetching both tickets with `codesign --check-notarization`,
+the integration test installed the same release, saved and reopened a
+note and removed the module. The standalone Mac build also compiled.
+
+[Signing run 8](https://github.com/yori-project/yori/actions/runs/51078147722)
+recovered the matching files from Apple silicon builds 4 and 5 after
+GitHub could not allocate builders for runs 6 and 7. Both files passed
+Developer ID, team, arm64 and notarisation checks. The temporary main
+rule and recovery action were removed.
+
+| Signed file | SHA-256 |
+| --- | --- |
+| panel-runner | `c246d59cdda45cadd721e9e20ef95ce88486257469013fa3819611a2c49ec110` |
+| yori-isolation-probe | `20385dcc08e0918d1dfa18b8baa7446f8f6c0c0da6814772844c01881b44bdce` |
 
 ## Runtime comparison on 22 December 2026
 
