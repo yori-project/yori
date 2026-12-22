@@ -1,0 +1,322 @@
+name: Stage Notebook for review
+on:
+  workflow_dispatch:
+    inputs:
+      notebook_commit:
+        description: Reviewed Notebook main commit SHA
+        type: string
+        required: true
+      notebook_run:
+        description: Successful Notebook candidate workflow run ID
+        type: string
+        required: true
+      archive_sha256:
+        description: Notebook unsigned artifact SHA-256
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: notebook-staging
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+env:
+  NOTEBOOK_COMMIT: ${{ inputs.notebook_commit }}
+  NOTEBOOK_RUN: ${{ inputs.notebook_run }}
+  ARCHIVE_SHA: ${{ inputs.archive_sha256 }}
+  ASSET: panel-v4-aarch64-apple-darwin
+  PROBE: yori-isolation-probe
+  MACOSX_DEPLOYMENT_TARGET: '13.0'
+  LC_ALL: C
+
+jobs:
+  prepare:
+    if: >-
+      github.repository == 'yori-project/yori' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.event_name == 'workflow_dispatch' && github.run_attempt == 1
+    runs-on: macos-15
+    timeout-minutes: 25
+    outputs:
+      artifact: ${{ steps.unsigned.outputs.artifact-id }}
+      inputs_hash: ${{ steps.review.outputs.inputs_hash }}
+      version: ${{ steps.review.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the independent probe and check the publisher
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(uname -m)" = arm64
+          [[ "$NOTEBOOK_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$NOTEBOOK_RUN" =~ ^[1-9][0-9]{0,18}$ ]]
+          [[ "$ARCHIVE_SHA" =~ ^[0-9a-f]{64}$ ]]
+          cargo test --locked -p yori-app --example panel-catalog
+          cargo build --locked -p yori-app --example panel-catalog
+          cd crates/app/panels/probe
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo build --locked --release
+      - name: Fetch only the reviewed manual Notebook build
+        env:
+          GH_TOKEN: ${{ secrets.NOTEBOOK_ACTIONS_READ || github.token }}
+        run: |
+          repo=yori-project/yori-notebook-plugin
+          runs="repos/$repo/actions/runs/$NOTEBOOK_RUN"
+          gh api "$runs" | jq -e --arg repo "$repo" --arg sha "$NOTEBOOK_COMMIT" '
+            .path == ".github/workflows/candidate.yml" and .run_attempt == 1 and
+            .head_repository.full_name == $repo and .head_branch == "main" and
+            .head_sha == $sha and .status == "completed" and
+            .event == "workflow_dispatch" and .conclusion == "success"'
+          id="$(gh api "$runs/artifacts" | jq -er --arg hash "$ARCHIVE_SHA" '
+            select(.total_count == 1) | .artifacts[0] |
+            select(.name == "notebook-unsigned" and .expired == false and
+              .size_in_bytes <= 4194304 and .digest == ("sha256:" + $hash)) | .id')"
+          [[ "$id" =~ ^[1-9][0-9]*$ ]]
+          curl -q --fail --silent --show-error --location --max-redirs 1 --max-time 60 \
+            --proto '=https' --proto-redir '=https' --max-filesize 4194304 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$repo/actions/artifacts/$id/zip" -o candidate.zip
+          echo "$ARCHIVE_SHA  candidate.zip" | shasum -a 256 --check -
+      - name: Read only the five bounded regular files
+        run: |
+          mkdir reviewed
+          names=("$ASSET" README.md RELEASE-NOTES.md screenshot-1.png version.txt)
+          printf '%s\n' "${names[@]}" | sort > expected
+          tar -tf candidate.zip | sort | cmp - expected
+          test "$(tar -tvf candidate.zip | grep -c '^-')" -eq 5
+          for name in "${names[@]}"; do
+            tar -xOf candidate.zip "$name" | head -c 2097153 > "reviewed/$name"
+          done
+          cp "crates/app/panels/probe/target/release/$PROBE" reviewed/
+      - name: Record exactly what the protected reviewer will authorize
+        id: review
+        run: |
+          version="$(target/debug/examples/panel-catalog check-notebook reviewed)"
+          cd reviewed
+          for binary in "$ASSET" "$PROBE"; do
+            test "$(lipo -archs "$binary")" = arm64
+            codesign --verify --strict --all-architectures "$binary"
+          done
+          shasum -a 256 ./* > ../inputs.sha256
+          echo "inputs_hash=$(shasum -a 256 ../inputs.sha256 | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Notebook $version pending release review"
+            echo "Yori $GITHUB_SHA"
+            echo "Notebook $NOTEBOOK_COMMIT from run $NOTEBOOK_RUN"
+            echo "Archive $ARCHIVE_SHA"
+            echo
+            sed 's/^/    /' ../inputs.sha256
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: unsigned
+        with:
+          name: reviewed-inputs
+          path: reviewed/
+          if-no-files-found: error
+          retention-days: 7
+
+  sign:
+    needs: prepare
+    if: >-
+      github.run_attempt == 1 && github.ref == 'refs/heads/main' &&
+      github.ref_protected && needs.prepare.result == 'success'
+    runs-on: macos-15
+    timeout-minutes: 45
+    environment: release
+    outputs:
+      artifact: ${{ steps.accepted.outputs.artifact-id }}
+      signed_hash: ${{ steps.notary.outputs.signed_hash }}
+      submission: ${{ steps.notary.outputs.submission }}
+    env:
+      INPUTS_HASH: ${{ needs.prepare.outputs.inputs_hash }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - name: Require one review artifact
+        env:
+          ARTIFACT: ${{ needs.prepare.outputs.artifact }}
+        run: '[[ "$ARTIFACT" =~ ^[1-9][0-9]*$ ]]'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact }}
+          merge-multiple: true
+          path: reviewed
+      - name: Bind signing to the approved bytes
+        run: |
+          [[ "$INPUTS_HASH" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          cd reviewed
+          shopt -s dotglob
+          files=(./*)
+          test "${#files[@]}" -eq 6
+          for name in "$ASSET" "$PROBE" README.md RELEASE-NOTES.md screenshot-1.png version.txt; do
+            [[ -f "$name" && ! -L "$name" ]]
+          done
+          printf '%s\n' "$VERSION" | cmp - version.txt
+          shasum -a 256 ./* > ../inputs.sha256
+          echo "$INPUTS_HASH  ../inputs.sha256" | shasum -a 256 --check -
+          for binary in "$PROBE" "$ASSET"; do
+            test "$(lipo -archs "$binary")" = arm64
+            codesign --verify --strict --all-architectures "$binary"
+          done
+      - name: Sign both binaries without running either
+        working-directory: reviewed
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -u
+          umask 077
+          [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]
+          test -n "$APPLE_SIGNING_IDENTITY"
+          test "$APPLE_SIGNING_IDENTITY" != -
+          work="$(mktemp -d)"
+          keychain="$work/signing.keychain-db"
+          trap 'if test -f "$keychain"; then security delete-keychain "$keychain"; fi; rm -rf "$work"' EXIT
+          password="$(openssl rand -hex 24)"
+          printf %s "${APPLE_CERTIFICATE_P12:?}" | base64 -D > "$work/cert.p12"
+          security create-keychain -p "$password" "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$work/cert.p12" -P "${APPLE_CERTIFICATE_PASSWORD:?}" \
+            -T /usr/bin/codesign -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain" >/dev/null
+          for binary in "$PROBE" "$ASSET"; do
+            codesign --force --options runtime --timestamp --keychain "$keychain" \
+              --sign "$APPLE_SIGNING_IDENTITY" "$binary"
+            codesign --verify --strict --all-architectures "$binary"
+            codesign -d --verbose=4 "$binary" 2>&1 | grep -q '^Authority=Developer ID Application:'
+            codesign -d --verbose=4 "$binary" 2>&1 | grep -Fxq "TeamIdentifier=$APPLE_TEAM_ID"
+          done
+      - name: Enforce the signed size limit before submission
+        working-directory: reviewed
+        run: |
+          for binary in "$PROBE" "$ASSET"; do
+            test "$(stat -f %z "$binary")" -le 2097152
+          done
+          zip -q -X "$RUNNER_TEMP/candidate.zip" "$PROBE" "$ASSET"
+      - name: Require accepted notarisation and verify the final programs
+        id: notary
+        working-directory: reviewed
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          xcrun notarytool submit "$RUNNER_TEMP/candidate.zip" --apple-id "${APPLE_ID:?}" \
+            --password "${APPLE_APP_PASSWORD:?}" --team-id "$APPLE_TEAM_ID" --wait --output-format json \
+            > ../submission.json
+          jq -e '.status == "Accepted" and (.id | type == "string" and length > 0)' ../submission.json
+          for binary in "$PROBE" "$ASSET"; do
+            codesign --verify --strict --all-architectures \
+              "-R=anchor apple generic and certificate leaf[subject.OU] = \"$APPLE_TEAM_ID\" and notarized" "$binary"
+          done
+          id="$(jq -er .id ../submission.json)"
+          [[ "$id" =~ ^[0-9a-fA-F-]{36}$ ]]
+          echo "submission=$id" >> "$GITHUB_OUTPUT"
+          shasum -a 256 ./* > ../signed.sha256
+          echo "signed_hash=$(shasum -a 256 ../signed.sha256 | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "Apple accepted submission $id" >> "$GITHUB_STEP_SUMMARY"
+          sed 's/^/    /' ../signed.sha256 >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: accepted
+        with:
+          name: notarised-inputs
+          path: |
+            reviewed/
+            inputs.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  seal:
+    needs: [prepare, sign]
+    if: >-
+      github.run_attempt == 1 && github.ref == 'refs/heads/main' &&
+      github.ref_protected && needs.sign.result == 'success'
+    runs-on: macos-15
+    timeout-minutes: 10
+    environment: notebook-publisher
+    env:
+      INPUTS_HASH: ${{ needs.prepare.outputs.inputs_hash }}
+      SIGNED_HASH: ${{ needs.sign.outputs.signed_hash }}
+      SUBMISSION: ${{ needs.sign.outputs.submission }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      APPLE_TEAM_ID: ${{ vars.NOTEBOOK_TEAM_ID }}
+      NOTEBOOK_PUBLIC_KEY_HEX: ${{ vars.NOTEBOOK_PUBLIC_KEY_HEX }}
+      REGISTRY_PUBLIC_KEY_HEX: ${{ vars.REGISTRY_PUBLIC_KEY_HEX }}
+      TOOL_COMMIT: ${{ vars.PANEL_CATALOG_COMMIT }}
+      TOOL_HASH: ${{ vars.PANEL_CATALOG_SHA256 }}
+    steps:
+      - name: Require one notarised artifact
+        env:
+          ARTIFACT: ${{ needs.sign.outputs.artifact }}
+        run: '[[ "$ARTIFACT" =~ ^[1-9][0-9]*$ ]]'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.sign.outputs.artifact }}
+          merge-multiple: true
+          path: handoff
+      - name: Recheck approved and notarised inputs
+        run: |
+          [[ "$INPUTS_HASH" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$SIGNED_HASH" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$SUBMISSION" =~ ^[0-9a-fA-F-]{36}$ ]]
+          [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]
+          [[ -d handoff/reviewed && ! -L handoff/reviewed ]]
+          [[ -f handoff/inputs.sha256 && ! -L handoff/inputs.sha256 ]]
+          mv handoff/reviewed handoff/inputs.sha256 .
+          echo "$INPUTS_HASH  inputs.sha256" | shasum -a 256 --check -
+          cd reviewed
+          shasum -a 256 ./* > ../signed.sha256
+          echo "$SIGNED_HASH  ../signed.sha256" | shasum -a 256 --check -
+          for binary in "$PROBE" "$ASSET"; do
+            codesign --verify --strict --all-architectures \
+              "-R=anchor apple generic and certificate leaf[subject.OU] = \"$APPLE_TEAM_ID\" and notarized" "$binary"
+          done
+      - name: Fetch the independently reviewed publisher
+        run: |
+          [[ "$TOOL_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$TOOL_HASH" =~ ^[0-9a-f]{64}$ ]]
+          curl -q --fail --silent --show-error --location --max-redirs 1 --max-time 60 \
+            --proto '=https' --proto-redir '=https' --max-filesize 16777216 \
+            "https://github.com/yori-project/yori/releases/download/panel-publisher-$TOOL_COMMIT/panel-catalog-aarch64-apple-darwin" \
+            -o panel-catalog
+      - name: Verify tool and candidate before exposing the seed
+        run: |
+          echo "$TOOL_HASH  panel-catalog" | shasum -a 256 --check -
+          chmod 500 panel-catalog
+          test "$(./panel-catalog check-notebook reviewed)" = "$VERSION"
+          [[ "$NOTEBOOK_PUBLIC_KEY_HEX" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$REGISTRY_PUBLIC_KEY_HEX" =~ ^[0-9a-f]{64}$ ]]
+          test "$NOTEBOOK_PUBLIC_KEY_HEX" != "$REGISTRY_PUBLIC_KEY_HEX"
+      - name: Stage the publisher envelope and separate app trust inputs
+        env:
+          SEED: ${{ secrets.NOTEBOOK_SEED_BASE64 }}
+        run: |
+          printf %s "${SEED:?}" | base64 -D | env -u SEED ./panel-catalog \
+            stage-notebook reviewed staged > fingerprint
+          unset SEED
+          verified="$(./panel-catalog fingerprint staged/notebook/yori-panel-aarch64-apple-darwin.json)"
+          [[ "$verified" =~ ^[0-9a-f]{64}$ ]]
+          test "$verified" = "$(cat fingerprint)"
+          cp inputs.sha256 signed.sha256 staged/
+          jq -n --arg app "$GITHUB_SHA" --arg notebook "$NOTEBOOK_COMMIT" --arg run "$NOTEBOOK_RUN" \
+            --arg archive "$ARCHIVE_SHA" --arg version "$VERSION" --arg notarisation "$SUBMISSION" \
+            --arg fingerprint "$(cat fingerprint)" --arg tool "$TOOL_COMMIT" --arg tool_hash "$TOOL_HASH" \
+            '{$app,$notebook,$run,$archive,$version,$notarisation,$fingerprint,$tool,$tool_hash}' \
+            > staged/provenance.json
+          cd staged
+          shasum -a 256 notebook/* app/* provenance.json inputs.sha256 signed.sha256 > SHA256SUMS
+          sed 's/^/    /' SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: staged-notebook-${{ needs.prepare.outputs.version }}
+          path: staged/
+          if-no-files-found: error
+          retention-days: 7

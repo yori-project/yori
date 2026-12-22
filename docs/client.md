@@ -2380,12 +2380,10 @@ diff or the text under it (nothing, over the dialog).
 
 ## Extensibility [12]
 
-The very last milestone (M10, D15). People will add their own agents
-(catalog entries) and their own views or viewports: panels in the sidebar,
-panes beside terminals, overlays. Until then the app is a fixed UI, and
-nothing in it depends on an extension system. Keep internal boundaries
-clean (catalog data separate from code; panes able to host something other
-than a terminal) so it can be added later without a rewrite.
+M10f brings the [private Mac panel](private-panel.md) forward.
+On Apple silicon, Jump anywhere → Private panel opens it in this window.
+General views, viewports and user-defined agents stay in M10 (D15).
+The app renders the guest’s controls even with no daemon or panes.
 
 ## Keys
 

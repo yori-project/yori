@@ -50,7 +50,7 @@ impl Clipboard {
 
     /// Read the clipboard's text on a thread of its own, then call `done`
     /// with it (or why it couldn't).
-    pub fn read(&self, done: impl FnOnce(Result<String, String>) + Send + 'static) {
+    pub fn read(&self, done: impl FnOnce(Result<String, String>) + Send + 'static) -> Result<(), String> {
         let (backend, reads) = (self.backend.clone(), self.reads.clone());
         let spawned = std::thread::Builder::new().name("yori-app-paste".into()).spawn(move || {
             let text = {
@@ -59,9 +59,7 @@ impl Clipboard {
             };
             done(text);
         });
-        if let Err(e) = spawned {
-            eprintln!("yori-app: reading the clipboard: {e}");
-        }
+        spawned.map(|_| ()).map_err(|e| format!("reading the clipboard: {e}"))
     }
 }
 

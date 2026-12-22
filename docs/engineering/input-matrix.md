@@ -98,6 +98,15 @@ other program reading and owning the clipboard is a helper process on the
 same display. Each case's result goes to `target/tmp/input-matrix-<x11 |
 wayland>.json`.
 
+Case 13 runs the rapid six-key sequence first. The second pass
+checks progress after each physical tap within a single composition
+deadline. The intermediate spelling is diagnostic only. Both runs
+require にほん, conversion with Space and exactly 日本 in the program.
+For the independent producer check run
+`just app-smoke both 1 --exact mozc::native_composition_does_not_release_canceled_automation`.
+It mixes a canceled socket composition with real Mozc conversion and
+checks the bytes delivered after recovery.
+
 ## Results
 
 Copy this into the pull request and fill in the macOS column. Linux, run

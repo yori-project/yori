@@ -2,7 +2,7 @@
 //! other threads send, each taken as one turn of the event loop. Its own
 //! module as the window system's way in.
 
-use super::ime::ImeEvent;
+use super::ime::{ImeEvent, Source};
 use super::user_event::UserEvent;
 use super::{App, input, platform};
 use crate::config;
@@ -52,6 +52,7 @@ impl ApplicationHandler<UserEvent> for App {
         let everywhere = !matches!(event, UserEvent::Wake | UserEvent::Paste { .. } | UserEvent::Automation(_));
         let why = match &event {
             UserEvent::Wake => "a notice",
+            UserEvent::Panel(..) => "a panel reply",
             UserEvent::Fonts => "the installed fonts read",
             UserEvent::Automation(_) => "automation",
             UserEvent::Paste { .. } => "a paste",
@@ -107,6 +108,7 @@ impl App {
     fn user_event_in(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
         match event {
             UserEvent::Wake => self.take_notices(),
+            UserEvent::Panel(window, reply) => self.workspace.change_view(window, |w| w.panel.receive(reply)),
             // More of the installed fonts is known: rows drawn with boxes for now again.
             UserEvent::Fonts => {
                 if self.provisional {
@@ -114,12 +116,7 @@ impl App {
                 }
             }
             UserEvent::Automation(request) => {
-                let cmd = &request.body["cmd"];
-                let why = match (cmd.as_str(), request.body["command"].as_str()) {
-                    (Some("do"), Some(command)) => format!("automation: do {command}"),
-                    (Some(cmd), _) => format!("automation: {cmd}"),
-                    _ => "automation".to_string(),
-                };
+                let why = automation_reason(&request);
                 self.noting(&why, |app| app.automation(request, event_loop));
             }
             UserEvent::Paste { to, text } => self.pasted(to, text),
@@ -164,6 +161,7 @@ impl App {
                 self.measure_refresh();
             }
             WindowEvent::MouseWheel { delta, .. } if self.over_strip() => {
+                self.forget_panel_input();
                 // Over the strip, the wheel or trackpad scrolls it sideways,
                 // either way the wheel turns.
                 let along = |x: f32, y: f32| if x != 0.0 { x } else { y };
@@ -194,8 +192,8 @@ impl App {
                 }
                 self.note_shown();
                 if !focused {
-                    // The pane menu and a drop-down list close with the
-                    // window's focus.
+                    self.panel_blur();
+                    // Close transient controls with the window's focus.
                     self.workspace.win_mut().pane_menu = None;
                     self.workspace.win_mut().dropdown = None;
                     // And a lifted tab or pane goes back.
@@ -213,7 +211,9 @@ impl App {
             WindowEvent::Occluded(occluded) => {
                 self.ui_mut().occluded = occluded;
                 self.note_shown();
-                if !occluded {
+                if occluded {
+                    self.workspace.win_mut().panel.cancel_paste();
+                } else {
                     self.redraw();
                 }
             }
@@ -233,12 +233,7 @@ impl App {
                 let press = input::from_winit(&event, self.modifiers.mods());
                 self.key(press);
             }
-            WindowEvent::Ime(ime) => match ime {
-                Ime::Preedit(text, _) => self.ime(ImeEvent::Preedit(text)),
-                Ime::Commit(text) => self.ime(ImeEvent::Commit(text)),
-                Ime::Disabled => self.ime(ImeEvent::Preedit(String::new())),
-                Ime::Enabled => {}
-            },
+            WindowEvent::Ime(ime) => self.ime_event(ime),
             WindowEvent::CursorMoved { position, .. } => {
                 let p = position.to_logical::<f64>(self.ui().scale);
                 self.pointer_move(p.x as f32, p.y as f32);
@@ -285,6 +280,15 @@ impl App {
                 }
             }
             _ => {}
+        }
+    }
+
+    fn ime_event(&mut self, ime: Ime) {
+        match ime {
+            Ime::Preedit(text, _) => self.ime(Source::Native, ImeEvent::Preedit(text)),
+            Ime::Commit(text) => self.ime(Source::Native, ImeEvent::Commit(text)),
+            Ime::Disabled => self.ime_disabled(),
+            Ime::Enabled => {}
         }
     }
 
@@ -352,5 +356,13 @@ impl App {
             self.ui_mut().frame_asked = true;
             self.because("the window resized");
         }
+    }
+}
+
+fn automation_reason(request: &crate::automation::Request) -> String {
+    match (request.body["cmd"].as_str(), request.body["command"].as_str()) {
+        (Some("do"), Some(command)) => format!("automation: do {command}"),
+        (Some(cmd), _) => format!("automation: {cmd}"),
+        _ => "automation".to_string(),
     }
 }

@@ -1,0 +1,266 @@
+//! The browser overlays an existing panel. Navigation alone never closes it.
+use super::*;
+use crate::model::icon::Icon;
+#[derive(Default)]
+pub(crate) struct Browser {
+    pub open: bool,
+    pub was_visible: bool,
+    pub catalog: Catalog,
+    pub query: String,
+    pub tab: Tab,
+    pub page: usize,
+    pub detail: Option<usize>,
+    pub section: usize,
+    pub image: usize,
+    pub report: Option<Category>,
+    pub confirm: Option<Intent>,
+    pub focus: Option<Hit>,
+    pub loading: Option<Arc<()>>,
+    pub return_to: bool,
+}
+#[derive(Default)]
+pub(crate) struct Catalog {
+    pub available: bool,
+    pub listed: Vec<Entry>,
+    pub installed: Vec<Entry>,
+    pub status: &'static str,
+}
+pub(crate) struct Entry {
+    pub package: Arc<Package>,
+    pub listing: Option<Arc<Listing>>,
+}
+pub(crate) struct Listing {
+    pub official: bool,
+    pub publisher: String,
+    pub description: String,
+    pub readme: String,
+    pub notes: String,
+    pub images: Vec<Icon>,
+}
+impl Entry {
+    pub fn provenance(&self) -> &'static str {
+        match &self.listing {
+            Some(l) if l.official => "Official",
+            Some(_) => "Community",
+            None => "Direct URL",
+        }
+    }
+    pub fn publisher(&self) -> &str {
+        self.listing.as_ref().map_or(&self.package.team, |l| &l.publisher)
+    }
+    pub fn description(&self) -> &str {
+        self.listing.as_ref().map_or("Installed from GitHub", |l| &l.description)
+    }
+    fn matches(&self, query: &str) -> bool {
+        [&self.package.name, &self.package.repository, self.description(), self.publisher()]
+            .iter()
+            .any(|s| s.to_lowercase().contains(query))
+    }
+}
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub enum Tab {
+    #[default]
+    Discover,
+    Installed,
+    Updates,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Intent {
+    Url,
+    Review,
+    Latest,
+    Remove,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Category {
+    Bug,
+    Listing,
+    Security,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Nav {
+    Refresh,
+    Tab(Tab),
+    Search,
+    Clear,
+    Details(usize),
+    Back,
+    Page(usize),
+    Section(usize),
+    Image(usize),
+    Report(Category),
+    Browser,
+    Begin(Intent),
+    Proceed,
+    Exit,
+}
+impl Browser {
+    pub fn rows(&self) -> impl Iterator<Item = &Entry> {
+        let shelf = &self.catalog;
+        let items = if self.tab == Tab::Installed { &shelf.installed } else { &shelf.listed };
+        let q = self.query.trim().to_lowercase();
+        items.iter().filter(move |row| row.matches(&q) && (self.tab != Tab::Updates || self.update(row)))
+    }
+    pub fn update(&self, row: &Entry) -> bool {
+        self.catalog.installed.iter().any(|old| row.package.replaces(&old.package))
+    }
+    pub fn selected(&self) -> Option<&Entry> {
+        self.rows().nth(self.detail?)
+    }
+    pub fn target(&self) -> Option<String> {
+        let entry = self.selected()?;
+        let p = &entry.package;
+        let category = match self.report? {
+            Category::Security => {
+                return Some("https://github.com/yori-project/plugins/security/advisories/new".into());
+            }
+            Category::Bug => "Bug",
+            Category::Listing => "Listing",
+        };
+        let mut url = url::Url::parse("https://github.com/yori-project/plugins/issues/new").ok()?;
+        let title = format!("[{category}] {} {}", p.name, p.version);
+        let body = format!(
+            "Extension: {}\nRepository: {}\nVersion: {}\nCategory: {category}\n\nDescription\nDescribe the problem here. Omit private information.",
+            p.name, p.repository, p.version
+        );
+        url.query_pairs_mut().append_pair("title", &title).append_pair("body", &body);
+        Some(url.into())
+    }
+    pub(super) fn reset(&mut self) {
+        self.page = 0;
+        self.detail = None;
+        self.section = 0;
+        self.image = 0;
+        self.report = None;
+        self.confirm = None;
+        self.focus = None;
+    }
+}
+impl Panel {
+    pub(super) fn navigate(&mut self, nav: Nav, deliver: impl Fn(Delivery) -> bool + Send + 'static) {
+        self.browser.focus = None;
+        self.transfer = None;
+        self.drag = None;
+        self.access = false;
+        self.select(Some(Field::Surface));
+        match nav {
+            Nav::Refresh => self.refresh(deliver),
+            Nav::Exit => self.exit_browser(),
+            Nav::Back => self.browser_back(),
+            Nav::Begin(intent) => self.begin(intent, deliver),
+            Nav::Proceed => {
+                if let Some(intent) = self.browser.confirm {
+                    self.begin(intent, deliver)
+                }
+            }
+            Nav::Search | Nav::Clear => {
+                if nav == Nav::Clear {
+                    self.browser.query.clear();
+                }
+                self.browser.page = 0;
+                self.select(Some(Field::Search));
+            }
+            other => self.browse_page(other),
+        }
+    }
+    fn browse_page(&mut self, nav: Nav) {
+        let b = &mut self.browser;
+        match nav {
+            Nav::Tab(tab) => {
+                b.reset();
+                b.tab = tab
+            }
+            Nav::Details(i) => {
+                b.detail = Some(i);
+                b.section = 0;
+                b.image = 0;
+            }
+            Nav::Section(i) => b.section = i,
+            Nav::Page(i) => b.page = i,
+            Nav::Image(i) => b.image = i,
+            Nav::Report(category) => b.report = Some(category),
+            _ => {}
+        }
+    }
+    fn browser_back(&mut self) {
+        let b = &mut self.browser;
+        if b.confirm.take().is_none() && b.report.take().is_none() && b.detail.take().is_none() {
+            self.exit_browser()
+        }
+    }
+    fn exit_browser(&mut self) {
+        self.browser.open = false;
+        self.browser.loading = None;
+        self.browser.reset();
+        self.restore_focus();
+        if !self.browser.was_visible || matches!(self.stage, Stage::Closed) {
+            self.visible = false;
+        }
+    }
+    fn refresh(&mut self, deliver: impl Fn(Delivery) -> bool + Send + 'static) {
+        if self.browser.loading.is_some() {
+            return;
+        }
+        self.browser.open = true;
+        self.browser.reset();
+        let id = Arc::new(());
+        self.browser.loading = Some(id.clone());
+        if std::thread::Builder::new()
+            .name("extensions".into())
+            .spawn(move || {
+                let result = browse().map(|c| Response::Catalog(Box::new(c)));
+                deliver(Delivery { instance: id, result });
+            })
+            .is_err()
+        {
+            self.browser.loading = None;
+            self.browser.catalog = Catalog { status: "Could not start registry worker", ..Default::default() };
+        }
+    }
+    fn begin(&mut self, intent: Intent, deliver: impl Fn(Delivery) -> bool + Send + 'static) {
+        if matches!(self.stage, Stage::Pending(_) | Stage::Checking(_)) {
+            return;
+        }
+        if (matches!(self.stage, Stage::Ready(..)) || self.recovery.is_some()) && self.browser.confirm != Some(intent) {
+            self.browser.confirm = Some(intent);
+            return;
+        }
+        let choice = self.browser.selected().map(|e| e.package.clone());
+        self.browser.open = false;
+        self.browser.confirm = None;
+        self.browser.return_to = true;
+        self.browser.was_visible = true;
+        self.details = 0;
+        self.package = None;
+        self.recovery = None;
+        self.problem = None;
+        self.removing = false;
+        self.repository.clear();
+        self.retry();
+        if intent == Intent::Url {
+            return;
+        }
+        let Some(p) = choice else { return };
+        self.repository = p.repository.clone();
+        if intent == Intent::Remove {
+            self.package = Some(p);
+            self.stage = Stage::RemoveInstalled;
+            self.removing = true;
+            return;
+        }
+        self.review_task(deliver, move |url| {
+            inspect_choice(url, if intent == Intent::Latest { None } else { Some(&p) })
+                .map(|p| Response::Review(Arc::new(p)))
+        });
+    }
+}
+#[cfg(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64")))]
+use super::runtime::{browse, inspect_choice};
+#[cfg(not(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64"))))]
+fn browse() -> Result<Catalog, &'static str> {
+    Err("Unsupported platform")
+}
+#[cfg(not(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64"))))]
+fn inspect_choice(_: &str, _: Option<&Package>) -> Result<Package, &'static str> {
+    Err("Unsupported platform")
+}

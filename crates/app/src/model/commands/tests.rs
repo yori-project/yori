@@ -161,13 +161,17 @@ const AFTER_GIT_MENU: &[(&str, &str)] = &[
     ("forward.stop", "Stop forwarding a port"),
     ("quick-start.open", "Quick start"),
 ];
+const PANEL_COMMANDS: &[(&str, &str)] = &[("extensions.open", "Extensions"), ("panel.open", "Private panel")];
 
 #[test]
 fn every_command_keeps_its_id_title_and_place() {
     let named = |(id, title): &(&str, &str)| (id.to_string(), title.to_string());
     let menu = GitCommand::ALL.map(|g| (g.id().to_string(), g.title().to_string()));
-    let expected: Vec<(String, String)> =
+    let mut expected: Vec<(String, String)> =
         BEFORE_GIT_MENU.iter().map(named).chain(menu).chain(AFTER_GIT_MENU.iter().map(named)).collect();
+    if crate::panel::SUPPORTED {
+        expected.extend(PANEL_COMMANDS.iter().map(named));
+    }
     let all: Vec<(String, String)> = Command::all().into_iter().map(|c| (c.id(), c.title())).collect();
     assert_eq!(all, expected);
 }

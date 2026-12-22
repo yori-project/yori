@@ -23,5 +23,12 @@ pub mod install;
 mod leaving;
 pub mod library_warnings;
 pub mod model;
+mod panel;
 pub mod paths;
 pub mod ui;
+
+/// Run the private Mac panel supervisor before any desktop initialization.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+pub fn panel_supervisor() -> Option<i32> {
+    panel::runtime::mac::supervisor::entry()
+}

@@ -99,6 +99,13 @@ declarative), what a view may access, how views behave in shared sessions
 (whose code runs, and on whose machine), and how they're shared. The
 app keeps them among its open questions.
 
+*M10f exception (owner, 2026-12-19 UTC).* Bring the private native Rust
+panel forward. T10f.2 covers private Mac storage and verified installation.
+T10f.3 keeps package policy and native rendering in the app (D27).
+Plugins choose bounded controls locally, independent of machines and
+sessions. Keep user-defined agents and general views in M10. Shipping
+and API stability remain separate decisions.
+
 **D18. Roles come from a transport grant** (accepted, owner, 2026-11-04).
 Refines D3, whose rule stands. The transport hands `Daemon::serve` a
 **grant**, not one role: *Owner of this machine* (the local socket; your

@@ -1,0 +1,18 @@
+[workspace]
+
+[package]
+name = "yori-isolation-probe"
+edition = "2024"
+version = "0.1.0"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+libc = "=0.2.191"
+
+[profile.release]
+strip = true
+panic = "abort"
+lto = true
+codegen-units = 1
+opt-level = "s"

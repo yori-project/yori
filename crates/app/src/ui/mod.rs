@@ -61,6 +61,7 @@ pub mod notify;
 mod pane_find;
 mod pane_pointer;
 pub mod panebar;
+mod panel;
 pub mod panemenu;
 mod paste;
 mod path_mark;
@@ -240,6 +241,7 @@ pub struct App {
     refusal_due: Option<Instant>,
     /// When a note about control next leaves a pane.
     note_due: Option<Instant>,
+    panel_workers: crate::panel::Workers,
     shooting: Vec<std::thread::JoinHandle<()>>,
     terminals: terminal::Terminals,
     /// One display refresh.

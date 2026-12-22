@@ -8,6 +8,7 @@ use crate::model::commands::Command;
 /// section's heading open the Agents view.
 pub(super) fn of(target: &Target) -> Command {
     match target {
+        Target::Extensions => Command::Extensions,
         Target::AddMachine => Command::ConnectMachine,
         Target::ToggleSidebar => Command::ToggleSidebar,
         _ => Command::AgentsView,

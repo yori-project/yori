@@ -33,6 +33,7 @@ macro_rules! commands {
                 all.extend([$(Command::Git(Git::$git)),*]);
                 all.extend(GitCommand::ALL.map(Command::GitMenu));
                 all.extend([$(Command::$last),*]);
+                if !crate::panel::SUPPORTED { all.retain(|c| !matches!(*c,Command::Panel|Command::Extensions)); }
                 all
             }
 
@@ -212,5 +213,7 @@ commands! {
         ForwardOpen => "forward.open", "Forward a port of a machine", Machine;
         ForwardStop => "forward.stop", "Stop forwarding a port", Machine;
         QuickStart => "quick-start.open", "Quick start", Window;
+        Extensions => "extensions.open", "Extensions", Window;
+        Panel => "panel.open", "Private panel", Window;
     }
 }

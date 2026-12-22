@@ -11,7 +11,7 @@ use yori_vt::KeyAction;
 impl App {
     /// `press`, if an overlay over the window took it.
     pub(super) fn overlay_took_key(&mut self, press: &KeyPress) -> bool {
-        self.menu_took_key(press) || self.card_took_key(press)
+        self.panel_key(press) || self.menu_took_key(press) || self.card_took_key(press)
     }
 
     /// `press`, if a lifted tab or pane, a question, Jump anywhere or a

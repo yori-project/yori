@@ -7,7 +7,7 @@ use super::super::super::structure::{self as st, Op};
 use super::super::Workspace;
 use super::{Own, Pending, read_only_tab};
 use crate::model::machines::SessionView;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use yori_client::{PaneId as SPaneId, Role, TabId as STabId, TerminalId, TerminalState};
 
 impl Workspace {
@@ -47,6 +47,7 @@ impl Workspace {
             match s.shared {
                 true if !s.structure.tabs.is_empty() => {
                     let own = Own { tabs: st::tabs_of(&s.structure), known: listed, listed: true };
+                    self.adopt_viewed_terminals(&place, &own.tabs);
                     self.strip.own.insert(place, own);
                 }
                 true => self.offer_own(&place, s),
@@ -64,6 +65,38 @@ impl Workspace {
             && before_kept == self.strip.kept.len();
         if !same {
             self.layout_changed = true;
+        }
+    }
+
+    // The temporary viewer tab already owns an attachment to each
+    // terminal. Reopening it under the owner's new pane key would race
+    // the asynchronous detach of that same terminal.
+    fn adopt_viewed_terminals(&mut self, place: &Place, tabs: &[st::STab]) {
+        if !self.strip.viewing.remove(place) {
+            return;
+        }
+        let mut previous = BTreeMap::new();
+        self.strip.pane_ids.retain(|(home, _), id| {
+            if home != place {
+                return true;
+            }
+            if let Some(terminal) = self.panes.get(id).and_then(|p| p.terminal.clone()) {
+                previous.insert(terminal, *id);
+            }
+            false
+        });
+        for tab in tabs {
+            for (key, terminal) in tab.root.panes() {
+                let Some(id) = terminal.and_then(|t| previous.remove(t)) else { continue };
+                self.strip.pane_keys.insert(id, (place.clone(), key));
+                self.strip.pane_ids.insert((place.clone(), key), id);
+                let Some(old) = self.layout.tab_of(id).filter(|t| t.focus == id) else { continue };
+                let next = (place.clone(), tab.id);
+                if let Some(prior) = self.strip.tab_keys.insert(old.id, next.clone()) {
+                    self.strip.tab_ids.remove(&prior);
+                }
+                self.strip.tab_ids.insert(next, old.id);
+            }
         }
     }
 

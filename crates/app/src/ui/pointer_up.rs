@@ -9,6 +9,9 @@ use yori_vt::MouseAction;
 
 impl App {
     pub(super) fn pointer_up(&mut self, button: yori_vt::MouseButton) {
+        if self.panel_release(button) {
+            return;
+        }
         let (x, y) = self.ui().pointer;
         // Where a lifted tab or pane lands is where the last move drew its
         // gap: drawn again now, so a release in the same batch as the move

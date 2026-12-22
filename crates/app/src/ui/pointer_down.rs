@@ -30,7 +30,14 @@ impl App {
     /// open card takes it first, then a pane, then what it is on.
     pub(super) fn pointer_down(&mut self, button: yori_vt::MouseButton, shift: bool) {
         let (x, y) = self.ui().pointer;
-        let Some(target) = self.ui().scene.hit(x, y).map(|h| h.target.clone()) else { return };
+        let Some(target) = self.ui().scene.hit(x, y).map(|h| h.target.clone()) else {
+            self.forget_panel_input();
+            return;
+        };
+        if target == Target::DismissInputWarning {
+            self.dismiss_input_warning();
+            return;
+        }
         if self.open_card_takes(&target, button) {
             return;
         }

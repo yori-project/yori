@@ -1,0 +1,10 @@
+registry := env("CARGO_HOME", home_directory() / ".cargo")
+flags := "--remap-path-prefix=" + registry + "=/cargo --remap-path-prefix=$PWD=/src"
+
+fixtures sdk: check
+    RUSTFLAGS="{{flags}}" cargo build --locked --release --target x86_64-unknown-linux-musl
+    MACOSX_DEPLOYMENT_TARGET=13.0 SDKROOT="{{sdk}}" RUSTFLAGS="{{flags}} -Clinker=rust-lld -Clinker-flavor=ld64.lld -Clink-arg=-no_uuid -Lnative={{sdk}}/usr/lib" cargo build --locked --release --target aarch64-apple-darwin
+
+check:
+    cargo fmt --check
+    cargo clippy --locked --all-targets -- -D warnings

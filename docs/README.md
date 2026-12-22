@@ -9,6 +9,7 @@ them in the same change when behaviour changes.
 | Doc | Read it when |
 |---|---|
 | [stage-gates.md](stage-gates.md) | Always: no stage is built until the owner has grilled and locked its gate in [gates/](gates/README.md) |
+| [private-panel.md](private-panel.md) | Private Mac panels, isolation requirements and panel API 4 |
 | [designs/](designs/README.md) | Before building a task: its design, written and reviewed first ([designs/TEMPLATE.md](designs/TEMPLATE.md)) |
 | [product.md](product.md) | Always first: what Yori is, the vocabulary, what's in and out of scope |
 | [app-requirements.md](app-requirements.md) | Always: the owner's requirements (the numbers client.md cites) and the UX rules |

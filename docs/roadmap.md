@@ -105,17 +105,47 @@ Native Windows `yori-app.exe` connecting directly to Linux servers using
 
 ## M10: Extensibility (last, D15)
 
-Looked at only after everything else. People add their own:
+Apart from the M10f experiment, people add their own at the end:
 
 - **Agents:** catalog entries for agents Yori doesn't ship (detection,
   start command, status support, icon).
 - **Views and viewports:** panels, panes beside terminals, overlays.
 
 Mechanism, permissions and shared-session behaviour are settled at this
-milestone's gate. *Done when:* S-090…S-094 pass.
+milestone’s gate. S-090 covers the private panel. S-091…094 still
+need reload on edit, broken views, permissions, shared-session behaviour
+and a user-added agent. *Done when* all five pass.
 
 ## M10a — Release throughput ([gate](gates/M10a.md))
 
 - **T10a.1** Run independent release work in parallel and reuse build inputs.
 - **T10a.2** Prepare desktop versions and verify the signed draft.
 - **T10a.3** Start joint builds together and verify published crate identity before signing.
+
+## M10f — Private panels in the Mac app ([gate](gates/M10f.md))
+
+- **T10f.1** Bring the panel experiment forward independently of general
+  M10. Install from the official repository URL, run an isolated native Rust
+  panel with native controls and keep edits when switching machines. S-090
+  covers this slice. Reload on source edit and user agents remain separate.
+
+- **T10f.2** Implement the approved Apple silicon app experience, native
+  editing and board, verified package lifecycle and private offline state.
+  No daemon changes. Production acceptance requires native Mac evidence.
+
+- **T10f.3** Use the [generic panel API](designs/reusable-panels.md).
+  Prove two independent guests in one daemonless app, then S-090 with
+  the unchanged daemon. The initial compiled policy is superseded below.
+
+- **T10f.4** Replace compiled approval with [signed approvals](designs/panel-approval.md)
+  and explicit unlisted GitHub installs. Include operator withdrawal.
+- **T10f.5** Mediate private storage, project context and explicit text
+  selection per release. Keep the framework app-local.
+- **T10f.6** Search, autosave, Kanban, custom columns, drag, keyboard
+  moves, trash and undo in Notebook. Sync remains deferred.
+
+
+- **T10f.7** Review release references and stage signed registry artifacts.
+- **T10f.8** Browse and report from the native Extensions page.
+- **T10f.9** Review replacements and enforce signed blocks. See the
+  [locked scope](gates/M10f.md) and [design](designs/registry.md).

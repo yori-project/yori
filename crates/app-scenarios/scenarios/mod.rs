@@ -16,6 +16,7 @@ mod find;
 mod forwards;
 mod git_actions;
 mod links;
+mod private_panel;
 mod stage_all;
 mod tools;
 mod update_pill;
@@ -71,6 +72,7 @@ fn native_app_and_collaboration() -> Vec<&'static Scenario> {
 /// pane others watch, and forwards.
 fn later() -> Vec<&'static Scenario> {
     vec![
+        &private_panel::A_PRIVATE_PANEL_KEEPS_ITS_DRAFT_ACROSS_MACHINES,
         &git_actions::PUBLISH_PUSH_PULL_FETCH_AND_SYNC_FROM_THE_CHANGES_VIEW,
         &git_actions::STASHES_FROM_THE_GIT_MENU,
         &git_actions::BRANCHES_AND_THE_LAST_COMMIT_FROM_THE_GIT_MENU,
