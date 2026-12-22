@@ -85,8 +85,26 @@ digest `0a419c03…`. Debug app, release runner.
 | S-090 | Passed |
 | `portable-lifecycle` with an unrelated checklist plugin, five runs | Passed |
 
-The Mac code was type-checked from Linux only. Run `just portable-check`
-on Apple silicon with this module before relying on it there.
+### Apple silicon on 22 December 2026
+
+The same Linux-built Notebook module passed on Apple silicon at
+`ad3fe86` and again at `4527bf6`. The latter run used a debug app,
+a release runner and a temporary home. Both `just portable-check` and
+`just portable-lifecycle` passed.
+
+| Check | Result |
+| --- | --- |
+| Open through first verified view | 260 ms |
+| 1,000 small edits without storage or drawing, 95th percentile | 265 µs |
+| Save 32 full notes, slowest, 542 KB file | 139 ms |
+| Reopen that notebook | 555 ms |
+| Move native Notebook with its notes to portable | Passed |
+| Offline reopen, tamper detection and blocking | Passed |
+| S-090, private draft across machine switches | Passed in 7.63 s |
+| Checklist 1.0.0, failed update recovery, update to 1.1.1, block and removal | Passed |
+
+These runs used local test catalogues. Production signing, notarisation
+and installation from the live catalogue remain untested.
 
 ## Runtime comparison on 22 December 2026
 
