@@ -49,6 +49,7 @@ pub(super) fn verified(dir: &Directory, pin: &str, check: impl FnOnce(&Path) -> 
 }
 
 pub(super) fn remove(dir: &Directory) -> Result<()> {
+    super::portable::remove(dir)?;
     dir.remove(EXECUTABLE)?;
     dir.remove(PROBE)?;
     dir.remove("pending")
@@ -56,7 +57,7 @@ pub(super) fn remove(dir: &Directory) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::storage::Vault;
+    use super::super::storage::vault::Vault;
     use super::*;
     use zeroize::Zeroizing;
 

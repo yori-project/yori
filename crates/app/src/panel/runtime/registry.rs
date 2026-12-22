@@ -103,13 +103,15 @@ fn parse(bytes: &[u8], policy: &Policy) -> Result<Vec<Entry>> {
     let mut repos = BTreeSet::new();
     let mut rows = vec![];
     for r in records {
-        let mut package = discovery::from_envelope(&serde_json::to_vec(&r.release).map_err(|_| INVALID)?)?;
+        let mut package = discovery::authentic(&serde_json::to_vec(&r.release).map_err(|_| INVALID)?)?;
         if !ids.insert(package.id.clone()) || !repos.insert(package.repository.clone()) {
             return Err(INVALID);
         }
         policy.apply(&mut package);
         let listing = Some(Arc::new(r.listing(&mut pixels)?));
-        rows.push(Entry { package: Arc::new(package), listing });
+        if package.runs_here() {
+            rows.push(Entry { package: Arc::new(package), listing });
+        }
     }
     Ok(rows)
 }

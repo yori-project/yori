@@ -305,3 +305,56 @@ fn terminal_ime_and_return_to_install_do_not_inherit_busy_input() {
     panel.edit("https://github.com/example/notes");
     assert!(matches!(panel.stage,Stage::Install(url) if url.ends_with("/notes")));
 }
+
+impl Panel {
+    pub fn reviewing(package: Arc<Package>) -> Self {
+        Self { visible: true, stage: Stage::Review, package: Some(package), ..Default::default() }
+    }
+}
+
+fn permitted(change: impl FnOnce(&mut Package)) -> Panel {
+    let mut package = (*package::fixtures().remove(0)).clone();
+    package.approval = package::Approval::Approved;
+    change(&mut package);
+    Panel::reviewing(Arc::new(package))
+}
+
+#[test]
+fn a_move_cannot_start_before_its_choice_and_a_choice_can_be_taken_back() {
+    let handover =
+        package::Handover { moving: true, native_notes: true, decrypts: false, own_notes: false, choice: None };
+    let mut panel = permitted(|p| p.handover = Some(handover));
+    let choice = |panel: &Panel| panel.package().unwrap().handover.as_ref().unwrap().choice;
+    panel.act(Hit::Install, |_| panic!("opened without a choice"));
+    assert!(matches!(panel.stage, Stage::Review));
+    panel.act(Hit::Notes(Notes::Bring), |_| false);
+    assert_eq!(choice(&panel), Some(Notes::Bring));
+    panel.act(Hit::Notes(Notes::Leave), |_| false);
+    assert_eq!(choice(&panel), Some(Notes::Leave));
+    panel.act(Hit::Notes(Notes::Leave), |_| false);
+    assert_eq!(choice(&panel), None);
+    panel.act(Hit::Install, |_| panic!("opened after taking the choice back"));
+    assert!(matches!(panel.stage, Stage::Review));
+}
+
+#[test]
+fn only_an_update_that_never_opened_offers_the_kept_release() {
+    let old = Installed { fingerprint: "0".repeat(64), version: "v0.1.0".into(), scopes: vec![] };
+    let waiting = |instance: &Arc<()>| {
+        let session = Session { instance: instance.clone(), sender: None, worker: None, latest: Default::default() };
+        let mut panel = permitted(|p| p.previous = Some(old.clone()));
+        panel.stage = Stage::Pending(session);
+        panel
+    };
+    let instance = Arc::new(());
+    let mut failed = waiting(&instance);
+    failed.receive(Delivery { instance: instance.clone(), result: Err("panel stopped") });
+    assert_eq!(failed.kept_release(), Some(&old));
+
+    let mut opened = waiting(&instance);
+    let view = br#"{"api":4,"turn":0,"components":[{"kind":"text","label":"Ready"}],"state":""}"#;
+    opened.receive(Delivery { instance: instance.clone(), result: View::parse(view, 0).map(Response::View) });
+    assert!(opened.package().unwrap().installed());
+    opened.receive(Delivery { instance, result: Err("panel stopped") });
+    assert_eq!(opened.kept_release(), None);
+}

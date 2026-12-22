@@ -4,9 +4,12 @@ use super::{
     package::Package,
     protocol::{Field, Request, View},
 };
-use std::sync::{
-    Arc, Mutex,
-    mpsc::{self, SyncSender},
+use std::{
+    sync::{
+        Arc, Mutex,
+        mpsc::{self, SyncSender},
+    },
+    time::{Duration, Instant},
 };
 
 #[derive(Clone, Copy, PartialEq)]
@@ -30,6 +33,11 @@ pub(super) enum Draft {
 }
 pub(super) type Latest = Arc<Mutex<Draft>>;
 
+/// Disconnected once a worker has ended and let go of its panel's files.
+pub(super) type Ended = Mutex<mpsc::Receiver<()>>;
+/// One exchange in flight, a save and the panel's end.
+const CLOSING: Duration = Duration::from_secs(6);
+
 pub(crate) struct Session {
     pub(super) instance: Arc<()>,
     pub(super) sender: Option<SyncSender<Work>>,
@@ -38,17 +46,27 @@ pub(crate) struct Session {
 }
 
 impl Session {
+    /// `last` is this window's previous worker, which may still be closing.
+    /// The new one takes its place and first waits for it.
     pub(super) fn start(
         package: Arc<Package>,
         start: Start,
+        last: &mut Option<Ended>,
         deliver: impl Fn(Delivery) -> bool + Send + 'static,
     ) -> Stage {
         let (sender, requests) = mpsc::sync_channel(3);
+        let (running, ended) = mpsc::channel();
+        let before = last.replace(Mutex::new(ended));
         let instance = Arc::new(());
         let latest = Latest::default();
         let mut session =
             Self { sender: Some(sender), instance: instance.clone(), latest: latest.clone(), worker: None };
         let worker = std::thread::Builder::new().name("panel".into()).spawn(move || {
+            let _running: mpsc::Sender<()> = running;
+            if let Some(Ok(before)) = before.map(Mutex::into_inner) {
+                // If it takes longer, its lock refuses what cannot be shared.
+                let _ = before.recv_timeout(CLOSING);
+            }
             let reply = |result| deliver(Delivery { instance: instance.clone(), result });
             let result = match start {
                 Start::Open => super::serve(&package, requests, latest, |view| reply(Ok(super::Response::View(view)))),
@@ -111,9 +129,7 @@ impl Workers {
     }
 
     pub fn finish(mut self) {
-        use std::time::{Duration, Instant};
-        // One in-flight turn, followed by a short allowance for persistence and reaping.
-        let deadline = Instant::now() + Duration::from_secs(6);
+        let deadline = Instant::now() + CLOSING;
         while !self.0.is_empty() {
             self.reap();
             if self.0.is_empty() {

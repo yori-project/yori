@@ -1,0 +1,32 @@
+[workspace]
+
+[package]
+name = "panel-runner-comparison"
+edition = "2024"
+version = "0.1.0"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[[bin]]
+name = "panel-runner"
+path = "../src/main.rs"
+
+[lib]
+name = "panel_runner"
+path = "lib.rs"
+
+[[test]]
+name = "protocol"
+path = "../tests/main.rs"
+
+[dependencies]
+wasmtime = { version = "=52.0.0", default-features = false, features = ["runtime", "winch", "std"] }
+wasmparser = { version = "=0.228.0", default-features = false }
+
+[dev-dependencies]
+wat = { version = "=1.228.0", default-features = false }
+
+[profile.release]
+strip = true
+panic = "abort"
+opt-level = "s"

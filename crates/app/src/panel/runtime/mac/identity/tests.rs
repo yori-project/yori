@@ -1,7 +1,7 @@
 use super::*;
 use crate::panel::{
     protocol::Field,
-    runtime::storage::{Directory, Vault},
+    runtime::storage::{Directory, vault::Vault},
 };
 use security_framework::os::macos::keychain::CreateOptions;
 use std::{fs, os::unix::fs::DirBuilderExt, path::PathBuf};

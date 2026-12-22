@@ -7,11 +7,34 @@ use serde_json::{Value, json};
 use std::{
     fs,
     os::unix::fs::FileTypeExt,
-    path::Path,
+    path::{Path, PathBuf},
     process::Command,
     time::{Duration, Instant},
 };
 use yori_automation::{AppSocket, state};
+
+pub(super) fn portable(app: &AppSocket, _: u32, _: &Path) -> Result<()> {
+    let out = std::env::current_dir()?.join("target/portable-catalog");
+    fs::create_dir_all(&out)?;
+    for (label, shot) in
+        [("Notebook", "discover.png"), ("Review release", "details.png"), ("Install approved release", "review.png")]
+    {
+        wait(app, label)?;
+        app.shot(&out.join(shot), None)?;
+        click(app, label)?;
+    }
+    verify_board(app, &out)
+}
+
+fn verify_board(app: &AppSocket, out: &Path) -> Result<()> {
+    let opened = wait(app, "Save note")?;
+    ensure!(opened["panel"]["storage"] == false);
+    app.type_text("Review a panel")?;
+    click(app, "Move to Done")?;
+    wait(app, "Done · Review a panel")?;
+    app.shot(&out.join("board.png"), None)?;
+    Ok(())
+}
 
 pub(super) fn run(app: &AppSocket, pid: u32, root: &Path) -> Result<()> {
     let out = std::env::current_dir()?.join("target/panel-proof");
@@ -65,7 +88,7 @@ fn notebook(app: &AppSocket, out: &Path) -> Result<()> {
     click(app, "Review release")?;
     wait(app, "Install anyway")?;
     app.shot(&out.join("unlisted.png"), None)?;
-    click(app, "Allow private storage")?;
+    click(app, "Allow saving on this device")?;
     click(app, "Install anyway")?;
     wait(app, "Save note")?;
     app.key("cmd-v")?;
@@ -131,7 +154,7 @@ fn permissions(app: &AppSocket, root: &Path, out: &Path) -> Result<()> {
     click(app, "Title")?;
     app.type_text(" today")?;
     click(app, "Access")?;
-    click(app, "Revoke private storage")?;
+    click(app, "Revoke saving on this device")?;
     click(app, "Back")?;
     click(app, "Title")?;
     app.type_text(" only")?;
@@ -147,7 +170,7 @@ fn permissions(app: &AppSocket, root: &Path, out: &Path) -> Result<()> {
     click(app, "Review release")?;
     const APPROVED: &str = "Install approved release";
     wait(app, APPROVED)?;
-    for scope in ["Allow private storage", "Allow selected text", "Allow project name"] {
+    for scope in ["Allow saving on this device", "Allow selected text", "Allow project name"] {
         wait(app, scope)?;
     }
     app.shot(&out.join("approved.png"), None)?;
@@ -163,7 +186,7 @@ fn permissions(app: &AppSocket, root: &Path, out: &Path) -> Result<()> {
     click(app, "Review release")?;
     wait(app, APPROVED)?;
     app.shot(&out.join("offline.png"), None)?;
-    click(app, "Allow private storage")?;
+    click(app, "Allow saving on this device")?;
     click(app, APPROVED)?;
     ensure!(title(app)? == "Morning walk today");
     remove(app)?;
@@ -183,7 +206,7 @@ pub(super) fn restart(app: &AppSocket, pid: u32, root: &Path) -> Result<()> {
     ensure!(report["pid"] != pid && report["host_sha256"] == digest(pid)?);
     click(app, "Review release")?;
     wait(app, "Install anyway")?;
-    click(app, "Allow private storage")?;
+    click(app, "Allow saving on this device")?;
     click(app, "Install anyway")?;
     ensure!(title(app)? == "Morning walk today");
     wait(app, "Done · Morning walk today")?;
@@ -355,5 +378,7 @@ fn wait_for(app: &AppSocket, ready: impl Fn(&Value) -> bool) -> Result<Value> {
     }
 }
 
+#[path = "lifecycle.rs"]
+pub(super) mod lifecycle;
 #[path = "registry.rs"]
 pub(super) mod registry;

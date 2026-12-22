@@ -67,6 +67,7 @@ impl Panel {
                 self.restore_focus();
             }
             Hit::Scope(scope) => self.permission(scope),
+            Hit::Notes(choice) if matches!(self.stage, Stage::Review) => self.choose_notes(choice),
             Hit::Remove => {
                 self.access = false;
                 self.removing = true;
@@ -75,6 +76,13 @@ impl Panel {
             _ => return self.access,
         }
         true
+    }
+    /// Choosing again takes the choice back.
+    fn choose_notes(&mut self, choice: Notes) {
+        let Some(package) = self.package.as_mut() else { return };
+        if let Some(handover) = &mut Arc::make_mut(package).handover {
+            handover.choice = if handover.choice == Some(choice) { None } else { Some(choice) };
+        }
     }
     fn permission(&mut self, scope: Scope) {
         let Some(package) = self.package.as_mut() else {

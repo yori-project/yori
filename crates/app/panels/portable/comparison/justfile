@@ -1,0 +1,10 @@
+build: check
+    cargo build --locked --release
+
+check:
+    cargo fmt --all --check
+    cargo clippy --locked --release --all-targets -- -D warnings
+    cargo test --locked --release
+    # The licence exception in M10f applies to this target directory alone.
+    sed '/^    "Apache-2.0",/s/$/ "Apache-2.0 WITH LLVM-exception",/' ../../../../../deny.toml > target/experiment-deny.toml
+    cargo deny --config target/experiment-deny.toml check

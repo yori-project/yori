@@ -9,19 +9,18 @@ use ureq::{Agent, Body};
 
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
 const CDN: &str = "https://release-assets.githubusercontent.com/";
+pub(super) const NO_RELEASE: &str = "No published GitHub release or compatible asset";
 const FETCH_FAILED: &str = "could not fetch the pinned panel release";
 type Download = Result<Response<Body>, &'static str>;
 
 pub(super) fn download(package: &Package) -> Result<Vec<u8>, &'static str> {
+    #[cfg(any(feature = "harness", test))]
     if package.source.is_fixture() {
-        let folder = std::env::var_os("YORI_TEST_PANEL").ok_or(FETCH_FAILED)?;
         return fetch(package, |url| {
             if url != asset_url(package) {
                 return Err(FETCH_FAILED);
             }
-            let file =
-                std::fs::File::open(std::path::Path::new(&folder).join(&package.asset)).map_err(|_| FETCH_FAILED)?;
-            Ok(Response::new(Body::builder().reader(file)))
+            super::fixture::asset(package, MAX_BYTES).map(|bytes| Response::new(Body::builder().data(bytes)))
         });
     }
     let agent = https()?;
@@ -55,7 +54,7 @@ pub(super) fn get(url: &str, limit: u64, asset: bool) -> Result<Vec<u8>, &'stati
 }
 fn read_response(mut response: Response<Body>, limit: u64) -> Result<Vec<u8>, &'static str> {
     if response.status() == 404 {
-        return Err("No published GitHub release or compatible asset");
+        return Err(NO_RELEASE);
     }
     if response.status() != 200 {
         return Err(FETCH_FAILED);
@@ -127,7 +126,7 @@ mod tests {
     fn missing_latest_release_is_not_a_signature_failure() {
         let missing =
             Response::builder().status(404).body(Body::builder().data(br#"{"message":"Not Found"}"#.to_vec())).unwrap();
-        assert_eq!(read_response(missing, 1024).unwrap_err(), "No published GitHub release or compatible asset");
+        assert_eq!(read_response(missing, 1024).unwrap_err(), NO_RELEASE);
     }
 
     #[test]

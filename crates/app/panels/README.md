@@ -27,6 +27,9 @@ Ed25519 approval key as 32 JSON byte values in `approval-key.json`.
 Provide `probe.json` with `team` (10 uppercase letters or digits),
 `probe` (signed, notarised app sandbox probe as an array of bytes)
 and `probe_digest` (SHA-256 of those independently reviewed bytes).
+Set `YORI_PANEL_RUNNER` and `YORI_PANEL_RUNNER_SHA256` when building to
+embed the [portable runner](portable/README.md). On Mac sign it with the
+app team's Developer ID and notarise it first, then pin the final bytes.
 Missing probe evidence stops execution. Missing approval key leaves
 approval unavailable and prevents launch. These are app trust anchors. Adding or withdrawing
 a release does not change them. Never ship a test key, probe or harness.
@@ -55,6 +58,10 @@ Prepare a strict UTF-8 JSON object in `payload.json` using the shared
 | digest | Lowercase SHA-256 derived locally from the final executable |
 | team | Apple Developer ID team of the executable signer |
 | scopes | Array containing any subset of storage, project, selection once |
+
+A portable release has target `wasm32-wasip1`, asset `panel-v4.wasm`, a
+`source` field with the full commit instead of `team`, and its signed
+envelope is named `yori-panel-wasm32-wasip1.json`.
 
 The publisher prepares two assets for the same stable release, a single
 prebuilt executable and this signed envelope. No archives or scripts.

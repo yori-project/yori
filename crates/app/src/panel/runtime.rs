@@ -5,7 +5,10 @@ mod cpu;
 mod discovery;
 #[cfg(target_os = "linux")]
 mod filter;
+#[cfg(any(feature = "harness", test))]
+mod fixture;
 mod github;
+mod handover;
 #[cfg(target_os = "linux")]
 mod launch;
 #[cfg(target_os = "macos")]
@@ -14,6 +17,8 @@ mod registry;
 pub(super) use discovery::inspect_choice;
 pub(super) use registry::browse;
 mod pipe;
+mod portable;
+mod runner;
 pub(super) mod signed;
 mod storage;
 pub(super) use discovery::{BAD_CACHE, clear_index, inspect};
@@ -75,7 +80,13 @@ impl Sandbox {
 }
 
 impl Endpoint {
-    fn open(&mut self, p: &Package, current: &mut Snapshot, requests: &mpsc::Receiver<Work>) -> storage::Result<View> {
+    fn open(
+        &mut self,
+        p: &Package,
+        current: &mut Snapshot,
+        store: Option<&storage::store::Store>,
+        requests: &mpsc::Receiver<Work>,
+    ) -> storage::Result<View> {
         let view = approval::guard(p, || {
             opening(requests)?;
             self.turn(current.opening()?, Instant::now() + WITHIN)
@@ -84,7 +95,7 @@ impl Endpoint {
         if let Some(previous) = approval::guard(p, || {
             opening(requests)?;
             self.check_running()?;
-            discovery::activate(p)
+            discovery::activate(p, store)
         })? && cache::directory(&previous).and_then(|dir| cache::remove(&dir)).is_err()
         {
             // The durable index already selects the new release. Never roll it back for a cleanup failure.
@@ -96,7 +107,17 @@ impl Endpoint {
 
 impl Sandbox {
     #[cfg(target_os = "linux")]
-    fn fixture(package: &Package, requests: &mpsc::Receiver<Work>) -> storage::Result<Self> {
+    fn start(package: &Package, requests: &mpsc::Receiver<Work>) -> storage::Result<Self> {
+        if package.portable() {
+            // Downloading can be slow. Never hold the policy lock across it.
+            let directory = cache::directory(package)?;
+            portable::install(&directory, package)?;
+            let module = portable::module(&directory, package)?;
+            return approval::guard(package, || {
+                opening(requests)?;
+                portable::launch(&module)
+            });
+        }
         let bytes = cache::executable(package)?;
         approval::guard(package, || {
             opening(requests)?;
@@ -126,7 +147,7 @@ impl Endpoint {
         &mut self,
         request: Request,
         current: &mut Snapshot,
-        store: Option<&storage::Store>,
+        store: Option<&storage::store::Store>,
     ) -> storage::Result<View> {
         let view = self.turn(request, Instant::now() + WITHIN)?;
         current.accept(&view)?;
@@ -187,14 +208,14 @@ pub(super) fn serve(
     let _lease = discovery::preflight(package)?;
     approval::revalidate(package)?;
     let mut panel = Active::start(package, &requests)?;
-    let view = panel.sandbox.open(package, &mut panel.current, &requests)?;
+    let view = panel.sandbox.open(package, &mut panel.current, panel.store.as_ref(), &requests)?;
     panel.run(view, requests, latest, send)
 }
 
 struct Active<'a> {
     sandbox: Endpoint,
     current: Snapshot,
-    store: Option<storage::Store>,
+    store: Option<storage::store::Store>,
     #[cfg(target_os = "macos")]
     installed: mac::Installed<'a>,
     #[cfg(target_os = "linux")]
@@ -205,14 +226,13 @@ impl<'a> Active<'a> {
     fn start(package: &'a Package, requests: &mpsc::Receiver<Work>) -> storage::Result<Self> {
         #[cfg(target_os = "macos")]
         let installed = mac::Installed::open(package, requests)?;
-        #[cfg(target_os = "linux")]
-        if !package.source.is_fixture() {
-            return Err("Only isolated test packages on Linux");
+        if !package.runs_here() {
+            return Err(discovery::INCOMPATIBLE);
         }
         opening(requests)?;
-        let (store, current) = storage::Store::open(package)?;
+        let (store, current) = storage::store::Store::open(package)?;
         #[cfg(target_os = "linux")]
-        let sandbox = Sandbox::fixture(package, requests)?;
+        let sandbox = Sandbox::start(package, requests)?;
         #[cfg(target_os = "macos")]
         let sandbox = installed.launch(requests)?;
         Ok(Self {
@@ -228,21 +248,25 @@ impl<'a> Active<'a> {
 
     fn run(
         mut self,
-        mut view: View,
+        view: View,
         requests: mpsc::Receiver<Work>,
         latest: Latest,
         send: impl Fn(View) -> bool,
     ) -> storage::Result<()> {
+        // Sent whatever the guest does next: it says that the release is installed.
+        if !send(view) {
+            return Ok(());
+        }
         loop {
             self.sandbox.check_running()?;
-            if !send(view) {
-                return Ok(());
-            }
-
             let stopped = || self.sandbox.stopped();
             match next_action(&requests, &latest, &mut self.current, &mut self.store, stopped)? {
                 Some(Work::Submit(request)) => {
-                    view = self.sandbox.submit(request, &mut self.current, self.store.as_ref())?;
+                    let view = self.sandbox.submit(request, &mut self.current, self.store.as_ref())?;
+                    self.sandbox.check_running()?;
+                    if !send(view) {
+                        return Ok(());
+                    }
                 }
                 Some(Work::Remove) => return self.remove(),
                 Some(Work::SaveDraft | Work::RevokeStorage) => unreachable!(),
@@ -265,7 +289,7 @@ fn next_action(
     requests: &mpsc::Receiver<Work>,
     latest: &Latest,
     current: &mut Snapshot,
-    store: &mut Option<storage::Store>,
+    store: &mut Option<storage::store::Store>,
     stopped: impl Fn() -> bool,
 ) -> Result<Option<Work>, &'static str> {
     loop {
@@ -284,12 +308,12 @@ fn next_action(
     drain_stopped(requests, latest, current, store)
 }
 
-fn save_latest(latest: &Latest, current: &mut Snapshot, store: Option<&storage::Store>) -> storage::Result<()> {
+fn save_latest(latest: &Latest, current: &mut Snapshot, store: Option<&storage::store::Store>) -> storage::Result<()> {
     let draft = std::mem::take(&mut *latest.lock().map_err(|_| "panel draft unavailable")?);
     save_draft(draft, current, store)
 }
 
-fn dispatch(work: Work, current: &Snapshot, store: Option<&storage::Store>) -> storage::Result<Option<Work>> {
+fn dispatch(work: Work, current: &Snapshot, store: Option<&storage::store::Store>) -> storage::Result<Option<Work>> {
     if let Work::Submit(request) = &work
         && store.is_some()
         && current.fields != request.fields
@@ -305,7 +329,7 @@ fn drain_stopped(
     requests: &mpsc::Receiver<Work>,
     latest: &Latest,
     current: &mut Snapshot,
-    store: &mut Option<storage::Store>,
+    store: &mut Option<storage::store::Store>,
 ) -> storage::Result<Option<Work>> {
     let mut draft = {
         let mut slot = latest.lock().map_err(|_| "panel draft unavailable")?;
@@ -322,7 +346,7 @@ fn drain_stopped(
     Err("Panel process stopped")
 }
 
-fn save_draft(draft: Draft, current: &mut Snapshot, store: Option<&storage::Store>) -> storage::Result<()> {
+fn save_draft(draft: Draft, current: &mut Snapshot, store: Option<&storage::store::Store>) -> storage::Result<()> {
     let Draft::Queued(fields) = draft else { return Err("panel draft unavailable") };
     current.fields = fields;
     if let Some(store) = store {

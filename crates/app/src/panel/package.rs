@@ -5,7 +5,7 @@ pub const INVALID: &str = "Invalid panel release";
 impl Scope {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Storage => "private storage",
+            Self::Storage => "saving on this device",
             Self::Project => "project name",
             Self::Selection => "selected text",
         }
@@ -50,10 +50,54 @@ impl Approval {
         }
     }
 }
+/// The installed release as its review compares the new one with it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Installed {
+    pub fingerprint: String,
+    pub version: String,
+    pub scopes: Vec<Scope>,
+}
+impl Installed {
+    pub fn of(package: &Package) -> Self {
+        Self {
+            fingerprint: package.fingerprint.clone(),
+            version: package.version.clone(),
+            scopes: package.scopes.clone(),
+        }
+    }
+}
+
+/// What a person decides about the notes of the native release that a
+/// portable one replaces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Notes {
+    /// Open with the native notes. They stay where they are.
+    Bring,
+    /// Open with the portable panel's own notes, if it has any.
+    Leave,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct Handover {
+    /// This release would replace an installed native one, so it cannot open
+    /// until `choice` is made.
+    pub moving: bool,
+    pub native_notes: bool,
+    /// Bringing the native notes copies them out of an encrypted vault into
+    /// an ordinary file.
+    pub decrypts: bool,
+    pub own_notes: bool,
+    pub choice: Option<Notes>,
+}
+
 #[derive(Clone)]
 pub struct Package {
     pub generation: u64,
-    pub previous: Option<String>,
+    /// What is installed now, perhaps this very release.
+    pub previous: Option<Installed>,
+    pub handover: Option<Handover>,
+    /// Its saved data is in an encrypted vault and stays there.
+    pub encrypted: bool,
+    publisher: [u8; 32],
     metadata: Vec<u8>,
     pub(super) release: Manifest,
     pub(super) identity: String,
@@ -82,6 +126,11 @@ impl Source {
             Self::Fixture => true,
         }
     }
+    /// What may run on this device, in the order a new install prefers.
+    /// Linux has no publisher signature check for a native executable.
+    pub fn targets(&self) -> &'static [&'static str] {
+        if cfg!(target_os = "macos") || self.is_fixture() { &[TARGET, PORTABLE_TARGET] } else { &[PORTABLE_TARGET] }
+    }
 }
 
 #[cfg(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64")))]
@@ -91,10 +140,10 @@ impl Package {
         let envelope = Envelope::verify(bytes, RELEASE).map_err(|_| "Publisher signature verification failed")?;
         let release: Manifest = super::object::parse(envelope.payload.as_bytes()).map_err(|_| INVALID)?;
         let url = expected.unwrap_or(&release.repository);
-        if release.target != TARGET || !release.valid(url) || !signed::pin(&release.digest) {
+        if !signed::pin(&release.digest) {
             return Err(INVALID);
         }
-        let identity = signed::hash(&[envelope.key.as_slice(), release.team.as_bytes(), url.as_bytes()].concat());
+        let identity = source.identity(&release, url, &envelope.key)?;
         Ok(Self {
             release,
             identity,
@@ -104,6 +153,9 @@ impl Package {
             approval: Approval::Unavailable,
             generation: 0,
             previous: None,
+            handover: None,
+            encrypted: false,
+            publisher: envelope.key,
             metadata: bytes.to_vec(),
         })
     }
@@ -111,16 +163,64 @@ impl Package {
         &self.metadata
     }
 }
+#[cfg(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64")))]
+impl Source {
+    fn identity(&self, release: &Manifest, url: &str, key: &[u8]) -> Result<String, &'static str> {
+        use super::runtime::signed::hash;
+        if !release.valid(url) {
+            return Err(INVALID);
+        }
+        if release.portable() {
+            return Ok(hash(
+                &[b"portable-v1\0".as_slice(), key, url.as_bytes(), b"\0", release.id.as_bytes()].concat(),
+            ));
+        }
+        Ok(hash(&[key, release.team.as_bytes(), url.as_bytes()].concat()))
+    }
+}
 
 impl Package {
+    pub fn runs_here(&self) -> bool {
+        self.source.targets().contains(&self.target.as_str())
+    }
+
     pub fn replaces(&self, old: &Self) -> bool {
+        self.identity == old.identity && self.id == old.id && self.newer(old)
+    }
+    /// The same publisher's portable successor to a native release. Each
+    /// kind has its own identity, so this is never a plain update.
+    pub fn moves_from(&self, old: &Self) -> bool {
+        self.portable()
+            && !old.portable()
+            && self.publisher == old.publisher
+            && self.repository == old.repository
+            && self.id == old.id
+            && self.newer(old)
+    }
+    fn newer(&self, old: &Self) -> bool {
         let numbers = |m: &Manifest| {
             m.version[1..].split('.').map(|v| v.parse::<u32>().expect("validated version")).collect::<Vec<_>>()
         };
-        self.identity == old.identity && self.id == old.id && numbers(self) > numbers(old)
+        numbers(self) > numbers(old)
+    }
+    pub fn installed(&self) -> bool {
+        self.previous.as_ref().is_some_and(|old| old.fingerprint == self.fingerprint)
+    }
+    /// Nothing is left for the person to decide before it opens.
+    pub fn decided(&self) -> bool {
+        self.handover.as_ref().is_none_or(|h| h.choice.is_some())
     }
     pub fn account(&self) -> &str {
         &self.identity
+    }
+    /// Names this panel's ordinary files: one publisher, repository and id.
+    #[cfg(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64")))]
+    pub fn data_account(&self) -> String {
+        if self.portable() {
+            return self.identity.clone();
+        }
+        let owner = [&self.publisher, self.repository.as_bytes(), b"\0", self.id.as_bytes()].concat();
+        super::runtime::signed::hash(&[b"native-v1\0".as_slice(), &owner].concat())
     }
 }
 #[cfg(any(feature = "harness", test))]
@@ -143,6 +243,9 @@ pub fn fixtures() -> Vec<std::sync::Arc<Package>> {
                 metadata: Vec::new(),
                 generation: 0,
                 previous: None,
+                handover: None,
+                encrypted: false,
+                publisher: [0; 32],
                 identity: m.repository.clone(),
                 fingerprint: m.digest.clone(),
                 release: m,

@@ -1,5 +1,6 @@
 //! Host-owned review and one-shot transfer confirmations.
 use super::*;
+use crate::panel::package::{Handover, Notes, Package};
 
 enum Line {
     Text(String),
@@ -74,18 +75,25 @@ fn page(lines: &[Line], index: usize, available: f32) -> (usize, usize) {
     (index * count, count)
 }
 
-fn details(panel: &Panel, p: &crate::panel::package::Package) -> Vec<Line> {
-    let reviewing = matches!(panel.stage, Stage::Review);
+fn provenance(p: &Package, reviewing: bool) -> String {
+    if p.portable() {
+        return format!("Portable panel · Source {}", &p.revision[..12]);
+    }
     let claim = if reviewing { "Claimed Apple team" } else { "Apple team" };
+    format!("{claim}   {}", p.team)
+}
+
+fn details(panel: &Panel, p: &Package) -> Vec<Line> {
+    let reviewing = matches!(panel.stage, Stage::Review);
     let mut lines = vec![
         Text(format!("{}   ·   {}", p.name, p.version)),
         Text(p.repository.clone()),
-        Text(format!("{claim}   {}", p.team)),
+        Text(provenance(p, reviewing)),
         Text(format!("Signed release\n{}\n{}", &p.fingerprint[..32], &p.fingerprint[32..])),
         Text(format!("Asset SHA-256\n{}\n{}", &p.digest[..32], &p.digest[32..])),
     ];
     if reviewing && !p.approval.permitted() {
-        if p.previous.as_ref() == Some(&p.fingerprint) {
+        if p.installed() {
             lines.insert(1, Control(Hit::Remove, "Remove".into()));
         }
 
@@ -93,27 +101,99 @@ fn details(panel: &Panel, p: &crate::panel::package::Package) -> Vec<Line> {
         return lines;
     }
     if reviewing {
+        update(p, &mut lines);
         lines.push(Text("Optional access · starts off each time".into()));
     }
     if !reviewing && panel.allowed(Scope::Storage) && panel.transfer.is_none() {
         lines.push(Text("Revoking storage stops future saves.".into()));
     }
-    for &scope in &p.scopes {
-        let on = panel.allowed(scope);
-        if reviewing || on {
-            let verb = if on { "Revoke" } else { "Allow" };
-            lines.push(Control(Hit::Scope(scope), format!("{verb} {}", scope.label())));
-        }
-    }
+    lines.extend(access(panel, p, reviewing));
     if reviewing {
-        let label = if p.approval.approved() { "Install approved release" } else { "Install anyway" };
-        lines.push(Text(storage_hint(panel).into()));
-        lines.push(Control(Hit::Install, label.into()));
-        lines.push(Control(Hit::Retry, "Back to installation".into()));
+        opening(panel, p, &mut lines);
     } else {
         transfers(panel, &mut lines);
     }
     lines
+}
+
+/// A review offers every permission, an open panel only what was allowed.
+fn access(panel: &Panel, p: &Package, reviewing: bool) -> impl Iterator<Item = Line> {
+    p.scopes.iter().map(|&scope| (scope, panel.allowed(scope))).filter(move |(_, on)| reviewing || *on).map(
+        move |(scope, on)| {
+            let verb = if on { "Revoke" } else { "Allow" };
+            let new = p.previous.as_ref().is_some_and(|old| !old.scopes.contains(&scope));
+            let note = if reviewing && new { " · new request" } else { "" };
+            Control(Hit::Scope(scope), format!("{verb} {}{note}", scope.label()))
+        },
+    )
+}
+
+/// How to open the reviewed release, once nothing is left to decide.
+fn opening(panel: &Panel, p: &Package, lines: &mut Vec<Line>) {
+    let label = match (p.installed(), p.approval.approved()) {
+        (true, true) => "Open approved release",
+        (true, false) => "Open anyway",
+        (false, true) => "Install approved release",
+        (false, false) => "Install anyway",
+    };
+    lines.push(Text(kept_where(panel, p).into()));
+    if p.decided() {
+        lines.push(Control(Hit::Install, label.into()));
+    } else {
+        lines.push(Text("Choose above to continue.".into()));
+    }
+    lines.push(Control(Hit::Retry, "Back to installation".into()));
+}
+
+/// What this release would replace, and the notes that go with it.
+fn update(p: &Package, lines: &mut Vec<Line>) {
+    if let Some(old) = p.previous.as_ref().filter(|_| !p.installed()) {
+        lines.push(Text(format!("Replaces installed {}", old.version)));
+    }
+    let Some(handover) = &p.handover else { return };
+    if handover.moving {
+        lines.push(Text("This moves you from the native panel to a portable one by the same publisher.".into()));
+    }
+    if handover.native_notes {
+        lines.push(Text(if handover.decrypts { DECRYPTS } else { COPIES }.into()));
+        lines.push(Text(if handover.choice == Some(Notes::Bring) { BRINGING } else { NOT_BRINGING }.into()));
+    }
+    for (choice, label) in notes_choices(handover) {
+        let label = if handover.choice == Some(choice) { format!("Chosen · {label}") } else { label.into() };
+        lines.push(Control(Hit::Notes(choice), label));
+    }
+}
+
+const COPIES: &str = "Your native notes are only copied. The originals stay.";
+const DECRYPTS: &str = "Your native notes are encrypted and stay so. Bringing them makes a second copy in an ordinary file, which programs you run can read.";
+const BRINGING: &str = "They are copied once you allow saving on this device.";
+const NOT_BRINGING: &str = "They stay in the native panel's storage.";
+
+/// The line above **Install**, so that it is read before anything is saved.
+fn kept_where(panel: &Panel, p: &Package) -> &'static str {
+    match (panel.allowed(Scope::Storage), p.encrypted) {
+        (false, _) => storage_hint(panel),
+        (true, false) => ORDINARY_FILE,
+        (true, true) => STAYS_ENCRYPTED,
+    }
+}
+const ORDINARY_FILE: &str = "Saves to a file that programs you run can read";
+const STAYS_ENCRYPTED: &str = "Saves encrypted, like your earlier data here";
+
+fn notes_choices(handover: &Handover) -> Vec<(Notes, &'static str)> {
+    let leave = match (handover.native_notes, handover.own_notes) {
+        (false, _) => return vec![(Notes::Leave, "Confirm the move")],
+        (true, true) => "Move and keep earlier portable notes",
+        (true, false) if handover.moving => "Move and start without notes",
+        (true, false) => "Start without earlier notes",
+    };
+    let bring = match (handover.moving, handover.decrypts) {
+        (true, false) => "Move and bring my notes",
+        (true, true) => "Move and copy my notes unencrypted",
+        (false, false) => "Bring earlier notes",
+        (false, true) => "Copy earlier notes unencrypted",
+    };
+    vec![(Notes::Bring, bring), (Notes::Leave, leave)]
 }
 
 fn transfers(panel: &Panel, lines: &mut Vec<Line>) {
@@ -141,24 +221,7 @@ fn transfers(panel: &Panel, lines: &mut Vec<Line>) {
     lines.push(Text(hint.into()));
 }
 
-#[test]
-fn short_window_keeps_every_decision_reachable() {
-    let lines: Vec<_> = (0..25).map(|_| Text("Text".into())).collect();
-    let room = 400. - 136. - 50.;
-    let mut seen = 0;
-    for n in 0..25 {
-        let (first, count) = page(&lines, n, room);
-        assert!(((count + 1) as f32) * SPACING <= room);
-        assert_eq!(first, seen);
-        seen += count;
-        if seen >= lines.len() {
-            break;
-        }
-    }
-    assert!(seen >= lines.len());
-}
-
-fn review_label(panel: &Panel, p: &crate::panel::package::Package) -> &'static str {
+fn review_label(panel: &Panel, p: &Package) -> &'static str {
     use crate::panel::package::Approval;
     let listed = panel
         .browser
@@ -172,3 +235,6 @@ fn review_label(panel: &Panel, p: &crate::panel::package::Package) -> &'static s
         other => other.label(),
     }
 }
+
+#[cfg(test)]
+mod tests;

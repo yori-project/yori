@@ -149,3 +149,13 @@ and a user-added agent. *Done when* all five pass.
 - **T10f.8** Browse and report from the native Extensions page.
 - **T10f.9** Review replacements and enforce signed blocks. See the
   [locked scope](gates/M10f.md) and [design](designs/registry.md).
+- **T10f.10** [Portable panel experiment](designs/portable-panels.md).
+  Check catalogue pins, isolated execution and S-090 with a portable guest.
+- **T10f.11** [Portable panels beyond the test harness](designs/portable-release.md).
+  Install signed portable releases with the built-in runner in `panels` builds.
+  Prove catalogue pins, large saves, hostile guests, updates and S-090.
+- **T10f.12** [Portable hardening and lifecycle](designs/portable-lifecycle.md).
+  Approve only reproduced releases, bound the builder, move from native
+  to portable with confirmation, and prove the guide with a second plugin.
+- **T10f.13** [First live portable install](designs/portable-install.md).
+  Rehearse app signing and a public Notebook install in a scratch home.

@@ -46,7 +46,11 @@ impl Entry {
         }
     }
     pub fn publisher(&self) -> &str {
-        self.listing.as_ref().map_or(&self.package.team, |l| &l.publisher)
+        match &self.listing {
+            Some(listing) => &listing.publisher,
+            None if self.package.portable() => "Publisher not listed",
+            None => &self.package.team,
+        }
     }
     pub fn description(&self) -> &str {
         self.listing.as_ref().map_or("Installed from GitHub", |l| &l.description)
@@ -102,7 +106,10 @@ impl Browser {
         items.iter().filter(move |row| row.matches(&q) && (self.tab != Tab::Updates || self.update(row)))
     }
     pub fn update(&self, row: &Entry) -> bool {
-        self.catalog.installed.iter().any(|old| row.package.replaces(&old.package))
+        self.catalog
+            .installed
+            .iter()
+            .any(|old| row.package.replaces(&old.package) || row.package.moves_from(&old.package))
     }
     pub fn selected(&self) -> Option<&Entry> {
         self.rows().nth(self.detail?)

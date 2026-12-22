@@ -5,6 +5,8 @@
 **Development only.** Standalone default app builds hide panels and
 Extensions. The following steps require a supported development build
 with the explicit `panels` feature or the isolated harness.
+[Portable panels](portable-panel.md) also need a build with an embedded
+runner.
 
 ## Extensions
 
@@ -48,9 +50,9 @@ release fingerprint. Unlisted releases require **Install anyway**.
 This build has no published Notebook release. A missing release stops
 review. The app also needs a provisioned independent sandbox probe and policy key.
 
-- Choose **Allow private storage** to autosave locally. Otherwise edits
-  live only in memory until removal or window close. **Hide** keeps the
-  session. Each new session asks again. To restore earlier private drafts,
+- Choose **Allow saving on this device** to autosave locally. Otherwise
+  edits live only in memory until removal or window close. **Hide** keeps the
+  session. Each new session asks again. To restore earlier drafts,
   choose the same publisher and repository and allow storage again.
 - Enter a title, Tab to the body and use Enter for a new line. Search
   titles and bodies with **Find** or Enter in **Search notes**. Clear
@@ -73,15 +75,14 @@ review. The app also needs a provisioned independent sandbox probe and policy ke
   intended input and retype. The host cannot safely forward text to an
   input that might now represent a different note.
 - **Access** can revoke each grant. Revoking storage retains edits
-  in memory and freezes the last private save. Confirm before discarding
+  in memory and freezes the last save. Confirm before discarding
   these changes. A project name or visible terminal selection needs a
   separate grant and explicit confirmation for each new note. Past shares
   cannot be recalled. There is no sync.
 
-The Mac app uses a per-identity Keychain key and one encrypted writer at
-a time. Losing the key can make drafts unrecoverable. Removal preserves
-encrypted saves. Use **Check latest** to review a replacement. A changed team, publisher key or repository
-has a different vault. Incompatible earlier snapshots remain untouched.
+Use **Check latest** to review a replacement. A changed team, publisher
+key or repository has different saved data. Incompatible earlier
+snapshots remain untouched.
 A worker failure keeps the last visible inputs available for recovery.
 
 On a change of editor or Hide, the host cancels an unfinished input method
@@ -92,6 +93,43 @@ direct commits work again. If your input method commits immediately,
 use regular keys or switch to a composing input method to complete this
 step. Dismissing the notice cannot authorize an uncertain commit.
 Hide the panel before requesting an automation screenshot.
+
+## Where a panel's data is kept
+
+With permission, Yori saves a panel's data on this device, on Mac and
+Linux alike. The app writes it and the panel never sees a file. Each
+publisher, repository and plugin has its own, and only one window writes
+at a time.
+
+- **New data** is an ordinary file, `notes.json` in a `panel-data-…` folder
+  of the app's home. Other plugins and other accounts on the machine cannot
+  read it. Programs that run as you can, and your backups include it.
+- **Data saved by an earlier version** on a Mac is encrypted with a
+  Keychain key. It stays encrypted, in its `panel-vault-…` folder, and its
+  panel keeps using it. Without its key it cannot be opened.
+- **Removal** keeps saved data. Installing the same plugin from the same
+  publisher and repository finds it again.
+- **Cannot check for saved data** means that a folder in the app's home
+  cannot be read. Yori stops, so that it never starts afresh beside data it
+  could not see. Give your account access to its app home and try again.
+- **Saved data exists twice** can follow from running an older version of
+  the app after a newer one. Neither is changed. Move the folder you don't
+  want out of the app's home, and keep it until you are sure.
+
+## Move from a native panel
+
+A publisher can replace a native panel with a portable one that has the
+same key. Yori asks before it moves you, even if you have no notes.
+
+- **Move and bring my notes** opens the new panel with a copy.
+- **Move and copy my notes unencrypted** appears instead when the native
+  notes are encrypted. The copy is an ordinary file.
+- **Move and start without notes**, or **keep earlier portable notes**,
+  leaves the native notes where they are.
+
+The native notes are never changed or removed. If you bring them over
+earlier portable notes, those are kept as a copy in the same folder. A
+panel from another publisher key never gets any of it.
 
 ## Verification on dev
 

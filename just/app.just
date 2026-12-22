@@ -70,6 +70,65 @@ registry-proof: rustup before-build
     cargo build --locked --workspace --bin yori-app --example panel-try
     scripts/capped.sh xvfb-run -a -s "-screen 0 1280x900x24" env -u WAYLAND_DISPLAY YORI_PANEL_PROOF_XVFB=1 "${CARGO_TARGET_DIR:-target}/debug/examples/panel-try" "${CARGO_TARGET_DIR:-target}/debug/yori-app" registry
 
+# The runner is its own package, so the workspace checks do not reach it.
+[private]
+portable-runner-check:
+    cd crates/app/panels/portable && just check
+
+# Build the runner that a `panels` build embeds, for this machine.
+[private]
+portable-runner:
+    cd crates/app/panels/portable && cargo build --locked --release --target {{ portable_target }}
+
+portable_target := if os() == "macos" { "aarch64-apple-darwin" } else { "x86_64-unknown-linux-musl" }
+
+# Every check that needs a real portable panel, against a fixture that the
+# plugin catalogue's `portable-demo` staged: hostile guests, a full notebook,
+# offline reopening, blocking, the app window and S-090.
+portable-check fixture: rustup before-build portable-runner-check portable-runner
+    #!/usr/bin/env bash
+    set -euo pipefail
+    pin() { shasum -a 256 "$1" | cut -d' ' -f1; }
+    export YORI_TEST_PANEL="$(cd {{ quote(fixture) }} && pwd -P)"
+    export YORI_PANEL_RUNNER="$PWD/crates/app/panels/portable/target/{{ portable_target }}/release/panel-runner"
+    export YORI_PANEL_RUNNER_SHA256="$(pin "$YORI_PANEL_RUNNER")"
+    export YORI_PORTABLE_ROOT_SHA256="$(pin "$YORI_TEST_PANEL/root.json")"
+    export YORI_PORTABLE_RELEASES_SHA256="$(pin "$YORI_TEST_PANEL/packages.json")"
+    scratch="$(mktemp -d /tmp/yori-XXXXXX)"
+    trap 'rm -rf "$scratch"' EXIT
+    export YORI_HOME="$scratch/home" YORI_CONFIG_HOME="$scratch/config"
+    cargo build --locked --workspace --bin yori-app --example panel-try
+    for check in catalog_install_offline_reopen_and_block a_full_notebook_saves_moves_and_reopens a_native_notebook_moves_with_its_notes notebook_round_trips; do
+        YORI_APP_HOME="$scratch/$check" cargo test --locked --workspace --lib "$check" -- --ignored --nocapture
+    done
+    if [[ "$(uname)" == Linux ]]; then
+        cargo test --locked --workspace --lib portable::sandbox_tests -- --ignored
+    fi
+    window=()
+    if [[ "$(uname)" == Linux ]]; then window=(xvfb-run -a -s "-screen 0 1280x900x24" env -u WAYLAND_DISPLAY); fi
+    app="${CARGO_TARGET_DIR:-target}/debug"
+    scripts/capped.sh ${window[@]+"${window[@]}"} "$app/examples/panel-try" "$app/yori-app" portable-proof
+    unset YORI_HOME YORI_CONFIG_HOME
+    YORI_BIN="${YORI_BIN:-$(command -v yori)}" scripts/capped.sh scripts/scenario.sh run S-090 --json
+
+# Install, update, block and remove any portable plugin in the app window,
+# against a fixture that the plugin catalogue's `pack` made from the steps
+# `listed`, `approved`, `updated` and `blocked`.
+portable-lifecycle fixture: rustup before-build portable-runner
+    #!/usr/bin/env bash
+    set -euo pipefail
+    pin() { shasum -a 256 "$1" | cut -d' ' -f1; }
+    export YORI_TEST_PANEL="$(cd {{ quote(fixture) }} && pwd -P)"
+    export YORI_PANEL_RUNNER="$PWD/crates/app/panels/portable/target/{{ portable_target }}/release/panel-runner"
+    export YORI_PANEL_RUNNER_SHA256="$(pin "$YORI_PANEL_RUNNER")"
+    export YORI_PORTABLE_ROOT_SHA256="$(pin "$YORI_TEST_PANEL/root.json")"
+    export YORI_PORTABLE_RELEASES_SHA256="$(pin "$YORI_TEST_PANEL/packages.json")"
+    cargo build --locked --workspace --bin yori-app --example panel-try
+    window=()
+    if [[ "$(uname)" == Linux ]]; then window=(xvfb-run -a -s "-screen 0 1280x900x24" env -u WAYLAND_DISPLAY); fi
+    app="${CARGO_TARGET_DIR:-target}/debug"
+    scripts/capped.sh ${window[@]+"${window[@]}"} "$app/examples/panel-try" "$app/yori-app" portable-lifecycle
+
 # Run the real feature-off binary, separate from harness dev-dependencies.
 panels-disabled: rustup before-build
     cargo build --locked --workspace --example panel-try

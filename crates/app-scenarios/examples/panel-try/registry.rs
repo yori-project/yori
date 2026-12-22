@@ -65,7 +65,7 @@ fn approved_install(app: &AppSocket, root: &Path, out: &Path) -> Result<()> {
     app.run("extensions.open", &[])?;
     click(app, "Notebook")?;
     click(app, "Review release")?;
-    click(app, "Allow private storage")?;
+    click(app, "Allow saving on this device")?;
     click(app, "Install approved release")?;
     wait(app, "Title")?;
     app.type_text("Private draft")?;
@@ -90,8 +90,8 @@ fn update(app: &AppSocket, root: &Path, out: &Path) -> Result<()> {
     click(app, "Notebook")?;
     click(app, "Review update")?;
     click(app, "Close and continue")?;
-    wait(app, "Allow private storage")?;
-    click(app, "Allow private storage")?;
+    wait(app, "Allow saving on this device")?;
+    click(app, "Allow saving on this device")?;
     broken_update(app, root, out)?;
     click(app, "Install anyway")?;
     ensure!(title(app)? == "Private draft");
@@ -149,12 +149,12 @@ pub(crate) fn restart(app: &AppSocket, pid: u32, root: &Path) -> Result<()> {
     click(app, "Notebook")?;
     wait(app, "Blocked release")?;
     let labels = app.state()?;
-    ensure!(!state::labels(&labels).iter().any(|l| matches!(*l, "Review & open" | "Install anyway" | "Review update")));
+    ensure!(!state::labels(&labels).iter().any(|l| matches!(*l, "Review & open" | "Open anyway" | "Review update")));
     app.shot(&std::env::current_dir()?.join("target/registry-proof/offline.png"), None)?;
     click(app, "Remove")?;
     click(app, "Cancel")?;
     wait(app, "Check latest")?;
-    ensure!(!state::labels(&app.state()?).contains(&"Install anyway"));
+    ensure!(!state::labels(&app.state()?).contains(&"Open anyway"));
     app.key("Escape")?;
     click(app, "Install from URL")?;
     app.type_text("https://github.com/yori-project/yori-notebook-plugin")?;
@@ -194,19 +194,19 @@ fn proof_file(root: &Path, prefix: &str, name: &str) -> Result<Vec<u8>> {
 }
 fn broken_update(app: &AppSocket, root: &Path, out: &Path) -> Result<()> {
     let previous = proof_file(root, "fixture-index-", "manifest")?;
-    let snapshot = proof_file(root, "fixture-vault-", "state.v2")?;
+    let snapshot = proof_file(root, "fixture-data-", "notes.json")?;
     fs::write(root.join(UPDATE), b"truncated")?;
     click(app, "Install anyway")?;
     wait(app, "Back to installation")?;
     ensure!(proof_file(root, "fixture-index-", "manifest")? == previous);
-    ensure!(proof_file(root, "fixture-vault-", "state.v2")? == snapshot);
+    ensure!(proof_file(root, "fixture-data-", "notes.json")? == snapshot);
     app.shot(&out.join("failed-update.png"), None)?;
     assets(root)?;
     app.run("extensions.open", &[])?;
     click(app, "Updates")?;
     click(app, "Notebook")?;
     click(app, "Review update")?;
-    click(app, "Allow private storage")?;
+    click(app, "Allow saving on this device")?;
     Ok(())
 }
 
