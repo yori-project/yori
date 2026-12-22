@@ -23,6 +23,9 @@ To publish or review one, follow the plugin catalogue's
   key. The review page asks for that move and what happens to the notes.
   See [moving from a native panel](private-panel.md#move-from-a-native-panel).
 - **Saving on this device** works the same on Mac and Linux.
+- On Mac, if a verification ticket is missing for Yori's own probe or
+  runner, macOS may contact Apple when opening a portable panel. Cached
+  tickets need no lookup. The plugin gets no network access.
 
 ## Build an app that runs them
 
@@ -123,6 +126,14 @@ On Apple silicon the app runtime refused the first launch with no Apple
 tickets cached. After fetching both tickets with `codesign --check-notarization`,
 the integration test installed the same release, saved and reopened a
 note and removed the module. The standalone Mac build also compiled.
+
+After the fix, a [clean Mac](https://github.com/yori-project/yori/actions/runs/51080972402)
+confirmed the system check sequence on both signed files. Each local
+check returned 3, the identity matched, the first ticket lookup passed
+the full requirement and a subsequent local check passed. On Apple
+silicon the app verifier also passed with the initial miss simulated
+and real checks thereafter. A wrong team failed without a lookup.
+The live install test passed again with cached tickets.
 
 [Signing run 8](https://github.com/yori-project/yori/actions/runs/51078147722)
 recovered the matching files from Apple silicon builds 4 and 5 after

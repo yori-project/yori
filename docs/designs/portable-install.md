@@ -68,6 +68,30 @@ the reviewed module and verify the signed service separately.
    check permissions start off, grant storage for synthetic text, close,
    reopen and remove. Check Mac and Linux independently.
 
+## Mac tickets
+
+The system caches notarisation tickets. The app stores no ticket state.
+Before checking signatures, verify each embedded helper against its app
+pin. Stage it privately and rename that same checked file for launch.
+For each helper on a signed portable launch, first require
+the full local Developer ID, team and notarisation check. On success,
+continue without requesting a ticket. A cached result may not reflect
+later revocation. Only a requirement mismatch
+(`codesign` exit 3) may lead to a second local check of the same file
+with the same identity requirement without the ticket clause. Only if
+that passes may macOS look up a ticket once with `--check-notarization`.
+Require the full original rule on that call. Use the same canonical
+private file, strict verification and all architectures throughout.
+
+All checks for a file share its existing 15-second deadline. Cancel on
+close and terminate the checker. macOS may finish an outstanding request.
+Refuse other exits, missing tools,
+failed identity checks, timeouts and unavailable tickets. A later open
+starts from the local check again. Native panels stay local. A plugin
+cannot supply a lookup path, hostname or team. Neither the daemon nor
+guest gets a new capability. Exercise cached, missing, mismatched,
+cancelled and offline paths independently of the system ticket cache.
+
 ## How it fails
 
 Refuse changed inputs, missing approvals, repeat attempts, expired

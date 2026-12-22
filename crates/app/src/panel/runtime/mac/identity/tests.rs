@@ -4,7 +4,7 @@ use crate::panel::{
     runtime::storage::{Directory, vault::Vault},
 };
 use security_framework::os::macos::keychain::CreateOptions;
-use std::{fs, os::unix::fs::DirBuilderExt, path::PathBuf};
+use std::{fs, os::unix::fs::DirBuilderExt, path::PathBuf, process::Command};
 
 #[test]
 #[ignore = "creates and deletes a disposable macOS keychain, run separately on a Mac"]

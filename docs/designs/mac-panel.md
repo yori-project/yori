@@ -60,8 +60,9 @@ and Team ID are supplied. Refuse before download then. Verify digest on
 every launch, enforce Developer ID Application chain, Team ID and notarized
 requirement through system codesign, strict checks and timeout. Stage
 privately, publish cache by atomic rename only after verification. Recheck
-cached executable before launch. No automatic network fallback. Trust
-the local OS, app, signing configuration and protected user account.
+cached executable before launch. Native signature checks stay local. The only
+exception is [ticket retrieval for portable helpers](portable-install.md#mac-tickets).
+Trust the local OS, app, signing configuration and protected user account.
 Hostile release replies, guest output, corrupted storage and missing OS
 facilities are in scope. A compromised OS or same-account attacker
 controlling the app itself is outside the boundary.
