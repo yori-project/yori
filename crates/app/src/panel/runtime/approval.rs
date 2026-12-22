@@ -46,7 +46,9 @@ const INVALID: &str = "Invalid policy";
 struct List {
     generation: u64,
     issued: u64,
-    expires: u64,
+    // Null is an explicit decision. An omitted field must never imply it.
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    expires: Option<u64>,
     approvals: Vec<String>,
     blocked: Vec<String>,
     catalog: String,
@@ -78,7 +80,7 @@ impl Policy {
         }
     }
     pub fn expired(&self) -> bool {
-        self.now < self.list.issued || self.now >= self.list.expires
+        self.now < self.list.issued || self.list.expires.is_some_and(|deadline| self.now >= deadline)
     }
     pub fn catalog(&self) -> &str {
         &self.list.catalog
@@ -188,12 +190,14 @@ fn read(bytes: &[u8], root: &Authority) -> Result<(List, String)> {
     Ok((list, signed.fingerprint()))
 }
 fn validate_list(list: &List) -> Result<()> {
-    if list.generation == 0
-        || list.expires <= list.issued
-        || list.expires - list.issued > 604800
-        || !signed::pin(&list.catalog)
-    {
+    if list.generation == 0 || !signed::pin(&list.catalog) {
         return Err(INVALID);
+    }
+    if let Some(deadline) = list.expires {
+        const MAX_LEGACY_LIFETIME: u64 = 7 * 24 * 60 * 60;
+        if !(1..=MAX_LEGACY_LIFETIME).contains(&deadline.saturating_sub(list.issued)) {
+            return Err(INVALID);
+        }
     }
     for values in [&list.approvals, &list.blocked] {
         if !values.iter().all(|v| signed::pin(v)) || !values.windows(2).all(|w| w[0] < w[1]) {
@@ -232,7 +236,7 @@ mod tests {
             let payload = serde_json::to_string(&List {
                 generation,
                 issued: 10,
-                expires: 20,
+                expires: Some(20),
                 approvals,
                 blocked: vec![],
                 catalog: "b".repeat(64),
@@ -285,7 +289,7 @@ fn durable_candidate_survives_failed_commit_and_blocks_relabelled_bytes() {
     drop(dir);
     let dir = Directory::lock(path.clone()).unwrap();
     std::fs::remove_dir(dir.path("pending")).unwrap();
-    root.now = list.expires + 1;
+    root.now = list.expires.expect("timed legacy fixture") + 1;
     let policy = accept(&dir, &root, None).unwrap().unwrap();
     assert_eq!(policy.classify(id, ""), Approval::Blocked);
     assert_eq!(policy.classify("different", digest), Approval::Blocked);

@@ -10,6 +10,53 @@ fn with_cache(name: &str, test: impl FnOnce(&std::path::Path)) {
 }
 
 #[test]
+fn only_an_explicit_signed_null_survives_offline_until_replaced() {
+    use serde_json::json;
+    with_cache("until-replaced", |path| {
+        let key = Ed25519KeyPair::from_seed_unchecked(&[15; 32]).unwrap();
+        let mut root = Authority { key: key.public_key().as_ref().try_into().unwrap(), now: 11 };
+        let id = "a".repeat(64);
+        let seal = |policy: &serde_json::Value| {
+            let payload = policy.to_string();
+            let signature = key.sign(format!("{CATALOG}{payload}").as_bytes()).as_ref().to_vec();
+            serde_json::to_vec(&Envelope { key: key.public_key().as_ref().try_into().unwrap(), payload, signature })
+                .unwrap()
+        };
+        let mut policy = json!({"generation":1, "issued":10, "catalog":"b".repeat(64), "approvals":[id], "blocked":[]});
+        let dir = Directory::lock(path.into()).unwrap();
+        assert!(read(&seal(&policy), &root).is_err());
+        for invalid in [json!(10), json!(604811), json!("never")] {
+            policy["expires"] = invalid;
+            assert!(read(&seal(&policy), &root).is_err());
+        }
+        policy["expires"] = json!(20);
+        let timed = seal(&policy);
+        assert_eq!(check(&dir, &root, Some(&timed), &id), Ok(Approval::Approved));
+        root.now = 20;
+        assert_eq!(check(&dir, &root, None, &id), Ok(Approval::Stale));
+        policy["expires"] = json!(null);
+        policy["generation"] = json!(2);
+        let current = seal(&policy);
+        assert_eq!(check(&dir, &root, Some(&current), &id), Ok(Approval::Approved));
+        drop(dir);
+        root.now = 31_536_000;
+        let dir = Directory::lock(path.into()).unwrap();
+        assert_eq!(check(&dir, &root, None, &id), Ok(Approval::Offline(true)));
+        assert_eq!(check(&dir, &root, Some(&timed), &id), Err(Failure::Untrusted));
+        policy["generation"] = json!(3);
+        policy["approvals"] = json!([]);
+        assert_eq!(check(&dir, &root, Some(&seal(&policy)), &id), Ok(Approval::Unlisted));
+        policy["generation"] = json!(4);
+        policy["blocked"] = json!([id]);
+        assert_eq!(check(&dir, &root, Some(&seal(&policy)), &id), Ok(Approval::Blocked));
+        policy["generation"] = json!(5);
+        policy["blocked"] = json!([]);
+        assert_eq!(check(&dir, &root, Some(&seal(&policy)), &id), Err(Failure::Untrusted));
+        assert_eq!(check(&dir, &root, None, &id), Ok(Approval::Blocked));
+    });
+}
+
+#[test]
 fn transport_error_refuses_this_review_but_preserves_the_next_offline_review() {
     with_cache("transport", |path| {
         let dir = Directory::lock(path.into()).unwrap();
@@ -20,7 +67,7 @@ fn transport_error_refuses_this_review_but_preserves_the_next_offline_review() {
         let payload = serde_json::to_string(&List {
             generation: 1,
             issued: now - 60,
-            expires: now + 3600,
+            expires: Some(now + 3600),
             approvals: vec![id.clone()],
             blocked: vec![],
             catalog: "b".repeat(64),
