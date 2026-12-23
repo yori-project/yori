@@ -3767,8 +3767,8 @@ agents ("Agents' sounds", above).
   window focused and shown). One a terminal at a time: a newer one
   replaces it.
 - **For whom**: `notify` in `settings.toml`, the settings tab's
-  "Notifications" row (Mine, All, Off; "Which agents notify you and
-  sound. Mine: those you started or drive."; once "Mine: agents you
+  "Notifications" row (Mine, All, Off; "Which agents alert you.
+  Mine: those you started or drive."; once "Mine: agents you
   started or drive. Shown while out of view."): `"mine"` (the
   default) for agents
   your person started (`started_by` is you) and agents in terminals you

@@ -101,6 +101,9 @@ fn test_language_settings() {
     planted.extend(names.iter().filter_map(|key| values[*key].as_str()));
     planted.extend(yori_app::model::ui_font::UiFont::ALL.iter().map(|font| font.name()));
     planted.extend(s["settings"]["themes"].as_array().unwrap().iter().filter_map(|theme| theme["name"].as_str()));
+    // Every agent is offered until the machine says which it has.
+    let (catalog, _) = yori_app::model::catalog::Catalog::load(None);
+    planted.extend(catalog.agents().map(|agent| agent.name.as_str()));
     for (n, section) in ["general", "appearance", "terminal", "agents"].into_iter().enumerate() {
         let s = app.state();
         let sections: Vec<&Value> =
@@ -137,9 +140,7 @@ fn test_language_jump() {
         let planted: Vec<&str> = rows.iter().filter_map(|i| i["key"].as_str()).collect();
         let texts: Vec<Value> = all_texts(&app).into_iter().filter(|t| rows.iter().any(|r| overlap(t, r))).collect();
         assert!(texts.iter().any(|t| t["from"] == "message"), "a command drawn: {texts:?}");
-        for text in &texts {
-            assert_from_packs(text, &planted);
-        }
+        assert_words_from_packs(&texts, &planted);
     }
 }
 

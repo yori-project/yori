@@ -4,7 +4,8 @@
 
 use super::super::super::machines::{MachineId, MachineView, Place, Reach};
 use super::super::{Daemon, Workspace};
-use crate::language::Said;
+use crate::language::messages::refusals;
+use crate::language::{Said, Theirs};
 use std::collections::BTreeSet;
 use yori_client::SessionId;
 
@@ -138,11 +139,9 @@ impl Workspace {
         }
         match self.machines.get(machine) {
             Some(m) if m.listed => Ok(()),
-            Some(m) if m.kind == super::super::super::machines::Kind::Local => {
-                Err("not connected to the daemon".into())
-            }
-            Some(m) => Err(format!("{} isn't connected yet", m.name).into()),
-            None => Err("that machine is no longer dialed".into()),
+            Some(m) if m.kind == super::super::super::machines::Kind::Local => Err(refusals::not_connected().into()),
+            Some(m) => Err(refusals::not_connected_yet(Theirs::name(&m.name)).into()),
+            None => Err(refusals::no_longer_dialed().into()),
         }
     }
 

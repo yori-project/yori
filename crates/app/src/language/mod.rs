@@ -5,6 +5,7 @@
 //! person's packs, and what draws, speaks or notifies asks [`Languages`]
 //! for the words.
 
+mod fault_words;
 mod languages;
 mod pack;
 mod plural;

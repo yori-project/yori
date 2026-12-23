@@ -3,7 +3,7 @@
 
 use super::Spec;
 use super::messages::TEXTS;
-use super::pack::{Fault, FontRegion, Form, Pack, Piece, Text};
+use super::pack::{Fault, FontRegion, Form, Pack, Piece, Text, Wrong};
 use super::plural::Plurals;
 use super::said::{Message, Said, Value};
 use super::shown::{Origin, Shown};
@@ -148,9 +148,9 @@ impl Layer {
         for (name, text) in &pack.texts {
             let usable = match place(name) {
                 Some(at) => usable(text, &TEXTS[at], &plurals).map(|()| texts[at] = Some(text.clone())),
-                None => Err("isn't a text of Yori's".to_string()),
+                None => Err(Wrong::NotATextOfOurs),
             };
-            faults.extend(usable.err().map(|why| Fault { at: text.at, what: format!("`{name}` {why}") }));
+            faults.extend(usable.err().map(|wrong| Fault { at: text.at, key: name.clone(), wrong }));
         }
         (Layer { plurals, texts }, faults)
     }
@@ -159,19 +159,19 @@ impl Layer {
 /// Whether `text` can stand for the English `spec` describes: it has the same
 /// values. Only a count may be left out, and only where the form says how
 /// many by itself.
-fn usable(text: &Text, spec: &Spec, plurals: &Plurals) -> Result<(), String> {
+fn usable(text: &Text, spec: &Spec, plurals: &Plurals) -> Result<(), Wrong> {
     let wanted: BTreeSet<&str> = spec.values.iter().copied().collect();
     if text.forms.len() > 1 && !wanted.contains("count") {
-        return Err("has forms, but no `{count}` to choose one by".into());
+        return Err(Wrong::FormsWithoutCount);
     }
     for (form, pieces) in &text.forms {
         let has = Text::values(pieces);
         if let Some(unknown) = has.difference(&wanted).next() {
-            return Err(format!("has `{{{unknown}}}`, which the English doesn't"));
+            return Err(Wrong::UnknownValue(unknown.to_string()));
         }
         let missing = wanted.difference(&has).find(|name| **name != "count" || !plurals.is_one_number(*form));
         if let Some(missing) = missing {
-            return Err(format!("leaves out `{{{missing}}}`"));
+            return Err(Wrong::LeavesOut(missing.to_string()));
         }
     }
     Ok(())

@@ -3,7 +3,8 @@
 //! new-tab menu that starts one.
 
 use super::{Effect, Workspace};
-use crate::language::Said;
+use crate::language::messages::refusals;
+use crate::language::{Said, Theirs};
 use crate::model::catalog::conversation::{self, Form};
 use crate::model::catalog::{self, Entry, Kind};
 use crate::model::machines::{Kind as MachineKind, MachineId};
@@ -374,10 +375,7 @@ impl Workspace {
         }
         match self.catalog.get(arg) {
             Some(e) if e.kind == Kind::Agent => Ok(e.id.clone()),
-            _ => {
-                Err(format!("no agent called `{arg}` in the catalog: agent.favourite <its catalog id | most-used>")
-                    .into())
-            }
+            _ => Err(refusals::no_such_agent(Theirs::code(arg)).into()),
         }
     }
 

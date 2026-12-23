@@ -78,7 +78,7 @@ fn own_pack(name: &str, path: &Path, problems: &mut Vec<Said>) -> Option<OwnPack
     let faults = language::faults(&tag, &pack);
     for fault in faults.iter().take(MAX_PROBLEMS) {
         let line = Theirs::number(fault.line(&text));
-        problems.push(says::at_line(file.clone(), line, Theirs::error(language::readable(&fault.what))).into());
+        problems.push(says::at_line(file.clone(), line, fault.said()).into());
     }
     if faults.len() > MAX_PROBLEMS {
         problems.push(says::of_file(file, says::more_problems((faults.len() - MAX_PROBLEMS) as u64)).into());

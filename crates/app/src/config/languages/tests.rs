@@ -136,7 +136,8 @@ fn a_problem_is_never_longer_than_a_line_or_two_and_hides_nothing() {
     folder.write("languages/fr.toml", &format!("[footer]\n\"{name}\" = \"x\"\n\"a\\u202Eb\" = \"x\"\n"));
     let problems = in_english(&folder.load(&Last::default()).problems);
     assert_eq!(problems.len(), 2, "{} problems", problems.len());
-    let longest = "languages/fr.toml line 2: ".len() + 201;
+    let around = "languages/fr.toml line 2: `` isn't a text of Yori's";
+    let longest = around.len() + 201;
     assert!(problems.iter().all(|p| p.chars().count() <= longest && !p.contains('\u{202E}')));
 }
 

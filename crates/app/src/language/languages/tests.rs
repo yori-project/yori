@@ -15,7 +15,7 @@ fn words(languages: &Languages, message: Message) -> String {
 }
 
 fn why(name: &str, text: &str) -> Vec<String> {
-    faults(&tag(name), &read(text).unwrap()).into_iter().map(|fault| fault.what).collect()
+    faults(&tag(name), &read(text).unwrap()).into_iter().map(|fault| fault.said().in_english()).collect()
 }
 
 #[test]
@@ -117,4 +117,15 @@ fn a_pack_kept_holds_only_texts_yori_has() {
     let pack = known(read("[footer]\nconnecting = \"x\"\nnothing = \"x\"\nbroken = 1\n").unwrap());
     assert_eq!(pack.texts.keys().collect::<Vec<_>>(), ["footer.connecting"]);
     assert!(pack.faults.is_empty());
+}
+
+/// Whoever mends a file reads why in the language they are in.
+#[test]
+fn what_is_wrong_in_a_file_is_said_in_the_language_chosen() {
+    let japanese = own("ja", r#"pack.empty = "`{key}`が空です""#);
+    let japanese = Languages::choose(&tag("ja"), &[japanese]).unwrap();
+    let file = read(r#"footer.connecting = """#).unwrap();
+    let said: Vec<String> =
+        faults(&tag("ja"), &file).iter().map(|fault| japanese.show(&fault.said()).text().to_string()).collect();
+    assert_eq!(said, ["`footer.connecting`が空です"]);
 }

@@ -142,7 +142,8 @@ it, so this is work, not a free change.
   (`ui/share.rs`), the pane bar keeping what follows the last " · "
   (`ui/panebar.rs`: the action becomes a message of its own), whether a
   tooltip shows (`ui/tooltip.rs`), the viewer's note colour
-  (`ui/viewer.rs`) and an extension's label (`extensions/pins.rs`).
+  (`ui/viewer.rs`), an extension's label (`extensions/pins.rs`) and the
+  history command's "only an owner of" (`model/workspace/history.rs`).
 
 ## Messages
 

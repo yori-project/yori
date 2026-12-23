@@ -21,7 +21,7 @@ impl App {
                     self.ui_mut().field = Some(Field { what: FieldFor::Find(pane), text });
                     Ok(())
                 }
-                None => Err(refusals::no_file_shown().into()),
+                None => Err(refusals::find_needs_file().into()),
             },
             // Closing the last window quits, as its close
             // button does: nothing ends and every window is saved.

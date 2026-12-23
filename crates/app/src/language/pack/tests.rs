@@ -2,7 +2,7 @@ use super::*;
 
 fn faults(text: &str) -> Vec<(usize, String)> {
     let line = |at: usize| text[..at].matches('\n').count() + 1;
-    read(text).unwrap().faults.into_iter().map(|fault| (line(fault.at), fault.what)).collect()
+    read(text).unwrap().faults.into_iter().map(|fault| (line(fault.at), fault.said().in_english())).collect()
 }
 
 #[test]

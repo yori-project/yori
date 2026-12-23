@@ -5,6 +5,7 @@ use super::super::super::files as f;
 use super::super::{Command, Workspace};
 use super::tree_path;
 use crate::language::Said;
+use crate::language::messages::refusals;
 use crate::model::machines::MachineId;
 use yori_client::{PinEdit, PinId, PinItem};
 
@@ -164,7 +165,8 @@ impl Workspace {
 
     /// The viewer's commands.
     pub(in super::super) fn viewer_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
-        let (pane, machine) = self.shown_viewer().map(|(p, v)| (p, v.machine.clone())).ok_or("no file is shown")?;
+        let (pane, machine) =
+            self.shown_viewer().map(|(p, v)| (p, v.machine.clone())).ok_or(refusals::no_file_shown())?;
         match command {
             Command::ViewerFind => self.viewer_find_command(pane, args),
             Command::ViewerFindNext => self.viewer_find_next_command(pane, args),

@@ -155,7 +155,6 @@ pub struct App {
     workspace: Workspace,
     theme: Theme,
     settings: Settings,
-    /// The language chosen, and what makes messages into words.
     fonts: Fonts,
     cell: (f32, f32),
     platform: Platform,

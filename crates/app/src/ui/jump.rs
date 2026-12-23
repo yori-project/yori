@@ -179,13 +179,15 @@ fn result(s: &mut Scene, look: &Look, fonts: &mut Fonts, jump: &Jump, at: Result
     let small = base * 12.0 / 13.0;
     let rx = match &item.key {
         Some(key) => menu_look::keycap(s, look, fonts, Rect::new(row.right() - 10.0, row.y + ROW / 2.0, 0.0, 0.0), key),
-        None => {
-            let detail = item.detail.clone().unwrap_or_else(|| Shown::from(""));
-            let rw = fonts.measure(Face::Ui, small, detail.text());
-            let colour = if selected { ui.text_on_accent.with_alpha(0.7) } else { ui.label };
-            text(s, fonts, Face::Ui, small, row.right() - 12.0 - rw, row.y, ROW, colour, detail);
-            row.right() - 12.0 - rw
-        }
+        None => match item.detail.clone() {
+            None => row.right() - 12.0,
+            Some(detail) => {
+                let rw = fonts.measure(Face::Ui, small, detail.text());
+                let colour = if selected { ui.text_on_accent.with_alpha(0.7) } else { ui.label };
+                text(s, fonts, Face::Ui, small, row.right() - 12.0 - rw, row.y, ROW, colour, detail);
+                row.right() - 12.0 - rw
+            }
+        },
     };
     let x = chip.right() + 12.0;
     let words = fonts.fit_shown(Face::UiMedium, base, item.title.clone(), (rx - 16.0 - x).max(0.0));

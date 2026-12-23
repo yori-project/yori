@@ -18,7 +18,8 @@ mod window_state;
 
 use super::super::layout::{MAX_WINDOWS, WindowId};
 use super::*;
-use crate::language::Said;
+use crate::language::messages::refusals;
+use crate::language::{Said, Theirs};
 pub use window_state::WindowState;
 
 /// How far a new window opens down and right of the one it came from,
@@ -89,7 +90,7 @@ impl Workspace {
     /// past the bound.
     fn open_view(&mut self) -> Result<WindowId, Said> {
         let Some(id) = self.layout.new_window() else {
-            return Err(format!("at most {MAX_WINDOWS} windows are open").into());
+            return Err(refusals::too_many_windows(Theirs::number(MAX_WINDOWS)).into());
         };
         let state = WindowState::opened_from(self.win());
         self.windows.insert(id, state);
@@ -124,10 +125,10 @@ impl Workspace {
     /// (where the platform places windows) rather than down and right of
     /// the one it came from: a tab dragged out lands under the pointer.
     pub fn tab_to_new_window_at(&mut self, tab: Option<TabId>, position: Option<(i32, i32)>) -> Result<WindowId, Said> {
-        let tab = tab.or(self.layout.active().map(|t| t.id)).ok_or("there's no tab to move")?;
-        let from = self.layout.window_of(tab).ok_or("that tab has closed")?;
+        let tab = tab.or(self.layout.active().map(|t| t.id)).ok_or(refusals::no_tab_to_move())?;
+        let from = self.layout.window_of(tab).ok_or(refusals::tab_closed())?;
         if self.layout.tabs_in(from).len() < 2 {
-            return Err("it's this window's only tab".into());
+            return Err(refusals::only_tab().into());
         }
         self.enter(from);
         let id = self.open_view()?;
@@ -143,9 +144,9 @@ impl Workspace {
     /// window holds a tab is this device's own. The window it left closes
     /// if that was its last tab.
     pub fn move_tab_to(&mut self, tab: TabId, to: WindowId) -> Result<(), Said> {
-        let from = self.layout.window_of(tab).ok_or("that tab has closed")?;
+        let from = self.layout.window_of(tab).ok_or(refusals::tab_closed())?;
         if !self.layout.windows().contains(&to) {
-            return Err("there's no such window".into());
+            return Err(refusals::no_such_window().into());
         }
         if from == to {
             return Ok(());
@@ -170,10 +171,10 @@ impl Workspace {
     pub fn close_window(&mut self, window: Option<WindowId>) -> Result<(), Said> {
         let window = window.unwrap_or(self.layout.current());
         if !self.layout.windows().contains(&window) {
-            return Err("there's no such window".into());
+            return Err(refusals::no_such_window().into());
         }
         if self.layout.windows().len() < 2 {
-            return Err("it's the only window: quit to close it".into());
+            return Err(refusals::only_window().into());
         }
         let tabs: Vec<TabId> = self.layout.tabs_in(window).iter().map(|t| t.id).collect();
         let ending = tabs
@@ -246,7 +247,7 @@ impl Workspace {
     pub fn step_window(&mut self, step: isize) -> Result<WindowId, Said> {
         let windows = self.layout.windows().to_vec();
         if windows.len() < 2 {
-            return Err("there's no other window".into());
+            return Err(refusals::no_other_window().into());
         }
         let i = windows.iter().position(|w| *w == self.layout.current()).unwrap_or(0);
         let next = windows[(i as isize + step).rem_euclid(windows.len() as isize) as usize];
@@ -258,7 +259,7 @@ impl Workspace {
     /// `window.focus <window>`: window `window` comes forward.
     pub fn focus_window(&mut self, window: WindowId) -> Result<(), Said> {
         if !self.enter(window) {
-            return Err("there's no such window".into());
+            return Err(refusals::no_such_window().into());
         }
         self.bring(window);
         Ok(())

@@ -1,5 +1,6 @@
 //! What each pack built in still needs, for `just languages`.
 
+use super::Languages;
 use super::languages::{SHIPPED, faults};
 use super::messages::TEXTS;
 use super::{Tag, read};
@@ -29,7 +30,10 @@ pub(super) fn report(tag: &str, text: &str) -> Report {
         Err(why) => return Report { file, lacks: Vec::new(), faults: vec![why.to_string()] },
     };
     let lacks = TEXTS.iter().map(|spec| spec.name).filter(|name| !pack.texts.contains_key(*name)).collect();
-    let faults = faults(&tag, &pack).iter().map(|fault| format!("line {}: {}", fault.line(text), fault.what)).collect();
+    let faults = faults(&tag, &pack)
+        .iter()
+        .map(|fault| format!("line {}: {}", fault.line(text), Languages::english(&fault.said())))
+        .collect();
     Report { file, lacks, faults }
 }
 

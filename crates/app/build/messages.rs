@@ -19,13 +19,19 @@ pub fn generate(out: &Path) {
     let text = std::fs::read_to_string(ENGLISH).unwrap_or_else(|why| panic!("can't read {ENGLISH}: {why}"));
     let pack = pack::read(&text).unwrap_or_else(|why| panic!("{ENGLISH}: {why}"));
     if let Some(fault) = pack.faults.first() {
-        panic!("{ENGLISH} line {}: {}", fault.line(&text), fault.what);
+        panic!("{ENGLISH} line {}: {}", fault.line(&text), problem(fault));
     }
     if let Some((name, value, at)) = left_out(&pack) {
-        let line = pack::Fault { at, what: String::new() }.line(&text);
+        let line = pack::line_of(at, &text);
         panic!("{ENGLISH} line {line}: a form of `{name}` leaves out `{{{value}}}`");
     }
     std::fs::write(out.join("messages.rs"), code(&pack)).expect("write the messages' code");
+}
+
+/// `fault` for whoever edits the English pack: there are no messages to say
+/// it with until this has run.
+fn problem(fault: &pack::Fault) -> String {
+    format!("`{}`: {:?}", fault.key, fault.wrong)
 }
 
 /// A text with a form that leaves out a value its others have, that value and

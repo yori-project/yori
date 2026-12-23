@@ -13,11 +13,11 @@ use crate::model::git_commands::GitCommand;
 
 /// [`Command::all`], [`Command::id`], [`Command::title`] and
 /// [`Command::group`] from a row per command (`Variant => "id", title,
-/// Group;`, the title a text of the packs' `commands`), in Jump anywhere's order: those before "Show tab 1" to "Show
-/// tab 9", those after them, the changes view's and the branch switcher's
-/// ([`Git`], every one the pane's, so their rows name no group), then,
-/// after the git menu's ([`GitCommand`], which says its own), the last
-/// ones.
+/// Group;`, the title a text of the packs' `commands`), in Jump anywhere's
+/// order: those before "Show tab 1" to "Show tab 9", those after them, the
+/// changes view's and the branch switcher's ([`Git`], every one the pane's,
+/// so their rows name no group), then, after the git menu's
+/// ([`GitCommand`], which says its own), the last ones.
 macro_rules! commands {
     (
         before_tabs { $($before:ident => $before_id:literal, $before_title:ident, $before_group:ident;)* }

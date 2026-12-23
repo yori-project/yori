@@ -6,9 +6,9 @@ use toml::Spanned;
 use toml::de::{DeTable, DeValue};
 
 /// The longest text, in characters.
-const MAX_TEXT: usize = 2_000;
+pub const MAX_TEXT: usize = 2_000;
 /// The longest language name, in characters.
-const MAX_NAME: usize = 64;
+pub const MAX_NAME: usize = 64;
 
 /// A pack's file, read.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -45,15 +45,59 @@ pub enum FontRegion {
 pub struct Fault {
     /// Where, in bytes from the file's start.
     pub at: usize,
-    /// What's wrong.
-    pub what: String,
+    /// The key it is about, with its area (`footer.connecting`).
+    pub key: String,
+    /// What's wrong with it.
+    pub wrong: Wrong,
+}
+
+/// Why a key can't be used. `language/fault_words.rs` puts it into words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Wrong {
+    /// Something other than text in quotes.
+    NotText,
+    /// In no area, and none itself.
+    NotInArea,
+    /// A language's name that is empty or longer than [`MAX_NAME`].
+    NameLength,
+    /// No region Yori knows.
+    FontRegion,
+    /// A character that draws nothing.
+    Unseen(char),
+    /// The form named isn't text in quotes.
+    FormNotText(String),
+    /// No form for `other`.
+    NoOtherForm,
+    /// A form of this name, which there isn't.
+    NoSuchForm(String),
+    /// Nothing to read.
+    Empty,
+    /// Longer than [`MAX_TEXT`].
+    TooLong,
+    /// A `{` or `}` that is neither a value's nor doubled.
+    LoneBrace,
+    /// A value's place that can't be a value's name.
+    ValueName(String),
+    /// Not a text of Yori's.
+    NotATextOfOurs,
+    /// Forms, with no count to choose one by.
+    FormsWithoutCount,
+    /// A value the English doesn't have.
+    UnknownValue(String),
+    /// A value of the English's that isn't in it.
+    LeavesOut(String),
 }
 
 impl Fault {
     /// Its line in `text`, the file it is in.
     pub fn line(&self, text: &str) -> usize {
-        text[..self.at].matches('\n').count() + 1
+        line_of(self.at, text)
     }
+}
+
+/// The line `at`, in bytes from `text`'s start, is on.
+pub fn line_of(at: usize, text: &str) -> usize {
+    text[..at].matches('\n').count() + 1
 }
 
 /// One text: a form for each way the language counts, or only `Other`.
@@ -100,29 +144,29 @@ pub fn read(text: &str) -> Result<Pack, toml::de::Error> {
         let read = match (key.get_ref().as_ref(), value.get_ref()) {
             ("name", DeValue::String(name)) => language_name(name).map(|name| pack.name = Some(name)),
             ("font_region", DeValue::String(region)) => font_region(region).map(|r| pack.font_region = Some(r)),
-            ("name" | "font_region", _) => Err(format!("`{}` should be text in quotes", key.get_ref())),
+            ("name" | "font_region", _) => Err(Wrong::NotText),
             (area, DeValue::Table(texts)) => {
                 read_area(area, texts, &mut pack);
                 Ok(())
             }
-            (other, _) => Err(format!("`{other}` should be in an area, such as [footer]")),
+            _ => Err(Wrong::NotInArea),
         };
-        pack.faults.extend(read.err().map(|what| Fault { at, what }));
+        pack.faults.extend(read.err().map(|wrong| Fault { at, key: key.get_ref().to_string(), wrong }));
     }
     pack.faults.sort_by_key(|fault| fault.at);
     Ok(pack)
 }
 
-fn language_name(name: &str) -> Result<String, String> {
+fn language_name(name: &str) -> Result<String, Wrong> {
     check_characters(name)?;
     let trimmed = name.trim();
     if is_blank(trimmed) || trimmed.chars().count() > MAX_NAME {
-        return Err(format!("`name` should be 1 to {MAX_NAME} characters"));
+        return Err(Wrong::NameLength);
     }
     Ok(trimmed.to_string())
 }
 
-fn font_region(region: &str) -> Result<FontRegion, String> {
+fn font_region(region: &str) -> Result<FontRegion, Wrong> {
     Ok(match region {
         "none" => FontRegion::None,
         "JP" => FontRegion::Japan,
@@ -130,7 +174,7 @@ fn font_region(region: &str) -> Result<FontRegion, String> {
         "SC" => FontRegion::SimplifiedChinese,
         "TC" => FontRegion::Taiwan,
         "HK" => FontRegion::HongKong,
-        _ => return Err("`font_region` should be \"JP\", \"KR\", \"SC\", \"TC\", \"HK\" or \"none\"".into()),
+        _ => return Err(Wrong::FontRegion),
     })
 }
 
@@ -142,12 +186,12 @@ fn read_area(area: &str, texts: &DeTable<'_>, pack: &mut Pack) {
             Ok(forms) => {
                 pack.texts.insert(name, Text { at, forms });
             }
-            Err(why) => pack.faults.push(Fault { at, what: format!("`{name}` {why}") }),
+            Err(wrong) => pack.faults.push(Fault { at, key: name, wrong }),
         }
     }
 }
 
-fn forms(value: &Spanned<DeValue<'_>>) -> Result<BTreeMap<Form, Vec<Piece>>, String> {
+fn forms(value: &Spanned<DeValue<'_>>) -> Result<BTreeMap<Form, Vec<Piece>>, Wrong> {
     match value.get_ref() {
         DeValue::String(text) => Ok(BTreeMap::from([(Form::Other, pieces(text)?)])),
         DeValue::Table(table) => {
@@ -155,20 +199,20 @@ fn forms(value: &Spanned<DeValue<'_>>) -> Result<BTreeMap<Form, Vec<Piece>>, Str
             for (key, value) in table {
                 let form = form(key.get_ref())?;
                 let DeValue::String(text) = value.get_ref() else {
-                    return Err(format!("needs text in quotes for `{}`", key.get_ref()));
+                    return Err(Wrong::FormNotText(key.get_ref().to_string()));
                 };
                 forms.insert(form, pieces(text)?);
             }
             if !forms.contains_key(&Form::Other) {
-                return Err("needs a form for `other`".into());
+                return Err(Wrong::NoOtherForm);
             }
             Ok(forms)
         }
-        _ => Err("should be text in quotes".into()),
+        _ => Err(Wrong::NotText),
     }
 }
 
-fn form(name: &str) -> Result<Form, String> {
+fn form(name: &str) -> Result<Form, Wrong> {
     Ok(match name {
         "zero" => Form::Zero,
         "one" => Form::One,
@@ -176,18 +220,18 @@ fn form(name: &str) -> Result<Form, String> {
         "few" => Form::Few,
         "many" => Form::Many,
         "other" => Form::Other,
-        _ => return Err(format!("has a form `{name}`: forms are zero, one, two, few, many and other")),
+        _ => return Err(Wrong::NoSuchForm(name.to_string())),
     })
 }
 
 /// `text` cut into its words and its values' places.
-fn pieces(text: &str) -> Result<Vec<Piece>, String> {
+fn pieces(text: &str) -> Result<Vec<Piece>, Wrong> {
     check_characters(text)?;
     if is_blank(text) {
-        return Err("is empty".into());
+        return Err(Wrong::Empty);
     }
     if text.chars().count() > MAX_TEXT {
-        return Err(format!("is over {MAX_TEXT} characters"));
+        return Err(Wrong::TooLong);
     }
     let mut pieces = Vec::new();
     let mut words = String::new();
@@ -201,8 +245,7 @@ fn pieces(text: &str) -> Result<Vec<Piece>, String> {
             rest = after;
             continue;
         }
-        let end =
-            rest.find('}').filter(|_| brace == "{").ok_or("has a brace on its own: write `{{` or `}}` for one")?;
+        let end = rest.find('}').filter(|_| brace == "{").ok_or(Wrong::LoneBrace)?;
         if !words.is_empty() {
             pieces.push(Piece::Words(std::mem::take(&mut words)));
         }
@@ -216,7 +259,7 @@ fn pieces(text: &str) -> Result<Vec<Piece>, String> {
     Ok(pieces)
 }
 
-fn value(inside: &str) -> Result<Piece, String> {
+fn value(inside: &str) -> Result<Piece, Wrong> {
     let (name, message) = match inside.strip_suffix(":message") {
         Some(name) => (name, true),
         None => (inside, false),
@@ -224,7 +267,7 @@ fn value(inside: &str) -> Result<Piece, String> {
     let named = name.starts_with(|c: char| c.is_ascii_lowercase())
         && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
     if !named {
-        return Err(format!("has `{{{inside}}}`: a value's name is lower-case letters, digits and underscores"));
+        return Err(Wrong::ValueName(inside.to_string()));
     }
     Ok(Piece::Value { name: name.to_string(), message })
 }
@@ -250,9 +293,9 @@ pub fn readable(problem: &str) -> String {
 
 /// Refuse characters that draw nothing or turn the text around them: a pack
 /// must read on screen as it does in its file.
-fn check_characters(text: &str) -> Result<(), String> {
+fn check_characters(text: &str) -> Result<(), Wrong> {
     match text.chars().find(|c| c.is_control() || draws_nothing(*c)) {
-        Some(c) => Err(format!("holds a character that can't be seen (U+{:04X})", u32::from(c))),
+        Some(c) => Err(Wrong::Unseen(c)),
         None => Ok(()),
     }
 }
