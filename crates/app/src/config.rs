@@ -101,10 +101,14 @@ pub fn load(paths: &Paths, platform: Platform, last: &Settings) -> Loaded {
             problems.extend(p.into_iter().map(|p| format!("settings.toml {p}")));
             settings
         }
+        Ok(None) if links_to_nothing(&paths.config.join("settings.toml")) => {
+            problems.push("settings.toml: it links to a file that isn't there".into());
+            Settings::default().of_an_unread_file()
+        }
         Ok(None) => Settings::default(),
         Err(why) => {
             problems.push(format!("settings.toml: {why}"));
-            last.clone()
+            last.of_an_unread_file()
         }
     };
     let mut keymap = Keymap::defaults(platform);
@@ -187,6 +191,13 @@ fn read(path: &Path) -> Result<Option<String>, String> {
         return Err(format!("it's over {} KiB, so it isn't read", MAX_FILE >> 10));
     }
     String::from_utf8(bytes).map(Some).map_err(|_| "it isn't UTF-8 text".into())
+}
+
+/// Whether `path`, or a folder on the way to it, is a link to something
+/// that isn't there: a file that is missing only for now (a drive not
+/// mounted), not one never written.
+fn links_to_nothing(path: &Path) -> bool {
+    path.ancestors().any(|at| at.is_symlink() && !at.exists())
 }
 
 /// Write `bytes` to `path` whole or not at all: to a new file beside it,

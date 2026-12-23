@@ -1,7 +1,10 @@
 //! Each setting by its key: a row per setting saying how it is set from a
 //! value, kept from other settings, and written as `settings.toml` writes it.
 
-use super::{AgentRepeat, CursorStyle, LocalEcho, Notify, OptionAsAlt, Settings, TERMINAL_FONT_SIZES, UI_FONT_SIZES};
+use super::{
+    AgentRepeat, CursorStyle, LocalEcho, Notify, OptionAsAlt, Settings, TERMINAL_FONT_SIZES, UI_FONT_SIZES,
+    UsageReports,
+};
 use crate::model::theme_choice::ThemeChoice;
 use crate::model::ui_font::UiFont;
 use toml::Value;
@@ -166,6 +169,13 @@ const SETTINGS: &[Setting] = &[
         set: |s, key, v| one_of(key, v, &Notify::ALL, Notify::as_str).map(|notify| s.notify = notify),
         keep: |s, o| s.notify = o.notify,
         value: |s| Some(Value::String(s.notify.as_str().into())),
+    },
+    Setting {
+        key: "usage_reports",
+        set: |s, key, v| on_or_off(key, v).map(|on| s.usage_reports = UsageReports::switched(on)),
+        // What applied before isn't consent to a value that can't be read.
+        keep: |s, _| s.usage_reports = UsageReports::Unknown,
+        value: |s| s.usage_reports.as_bool().map(Value::Boolean),
     },
 ];
 

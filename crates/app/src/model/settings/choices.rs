@@ -1,4 +1,4 @@
-//! The settings that are one of a few words: Option as Alt, the cursor's shape, local echo, agents' sounds repeating, and notifications.
+//! The settings that are one of a few words: Option as Alt, the cursor's shape, local echo, agents' sounds repeating, and notifications; and usage reports, which may also be unknown.
 
 /// Which Option keys are Alt on macOS.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,6 +125,36 @@ impl Notify {
             Notify::Mine => "mine",
             Notify::All => "all",
             Notify::Off => "off",
+        }
+    }
+}
+
+/// Whether the app sends its anonymous usage reports (`usage_reports`).
+/// Unlike any other setting, one that can't be known never counts as what
+/// it was before: consent isn't guessed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UsageReports {
+    /// They are sent.
+    On,
+    /// None is sent and nothing is kept for them.
+    Off,
+    /// `settings.toml` can't say (a value that is neither, a file that can't
+    /// be read): none is sent, but it isn't a wish to be forgotten.
+    Unknown,
+}
+
+impl UsageReports {
+    /// As a switch sets it.
+    pub(super) fn switched(on: bool) -> UsageReports {
+        if on { UsageReports::On } else { UsageReports::Off }
+    }
+
+    /// As `settings.toml` says it; `None` while unknown.
+    pub(super) fn as_bool(self) -> Option<bool> {
+        match self {
+            UsageReports::On => Some(true),
+            UsageReports::Off => Some(false),
+            UsageReports::Unknown => None,
         }
     }
 }

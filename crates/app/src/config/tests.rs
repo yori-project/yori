@@ -1,4 +1,5 @@
 use super::*;
+use crate::model::settings::UsageReports;
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("yori-config-{name}-{}", std::process::id()));
@@ -44,7 +45,8 @@ fn reading_is_bounded_and_a_broken_file_keeps_what_applied() {
     std::fs::write(dir.join("settings.toml"), "x".repeat(MAX_FILE as usize + 10)).unwrap();
     let last = Settings { ui_font_size: 15.0, ..Settings::default() };
     let loaded = load(&paths, Platform::Mac, &last);
-    assert_eq!(loaded.settings, last);
+    assert_eq!(loaded.settings, last.of_an_unread_file());
+    assert_eq!(loaded.settings.ui_font_size, 15.0);
     assert!(loaded.problems[0].contains("isn't read"), "{:?}", loaded.problems);
     // Themes: listed by file, Yori's own names refused.
     std::fs::create_dir_all(dir.join("themes")).unwrap();
@@ -112,7 +114,7 @@ fn a_fifo_a_folder_or_a_device_is_never_waited_on_or_read() {
             loaded.problems
         );
         if name == "settings.toml" {
-            assert_eq!(loaded.settings, last, "{kind}: what applied stays");
+            assert_eq!(loaded.settings, last.of_an_unread_file(), "{kind}: what applied stays");
         }
         assert!(loaded.themes.is_empty());
         // The thread reads it too, and stops when dropped: quitting never hangs.
@@ -165,5 +167,24 @@ fn the_thread_hears_a_hand_edit_and_saves_a_change() {
         "ui_font_size = 15\ncursor_style = \"bar\"\ncursor_blink = false\n"
     );
     drop(config);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_link_to_a_file_that_isnt_there_leaves_usage_reports_unknown() {
+    let dir = scratch("dangling");
+    let config = dir.join("config");
+    let paths = Paths { yori_home: dir.clone(), app_home: dir.clone(), config: config.clone(), home: None };
+    let usage_reports = || load(&paths, Platform::Mac, &Settings::default()).settings.usage_reports;
+    assert_eq!(usage_reports(), UsageReports::On, "no file was ever written");
+    std::fs::create_dir_all(&config).unwrap();
+    std::os::unix::fs::symlink(dir.join("dotfiles/settings.toml"), config.join("settings.toml")).unwrap();
+    assert_eq!(usage_reports(), UsageReports::Unknown, "the file is a link to nothing");
+    std::fs::create_dir_all(dir.join("dotfiles")).unwrap();
+    std::fs::write(dir.join("dotfiles/settings.toml"), "usage_reports = false\n").unwrap();
+    assert_eq!(usage_reports(), UsageReports::Off, "and once it is there, it is read");
+    std::fs::remove_dir_all(&config).unwrap();
+    std::os::unix::fs::symlink(dir.join("not mounted"), &config).unwrap();
+    assert_eq!(usage_reports(), UsageReports::Unknown, "the folder is a link to nothing");
     let _ = std::fs::remove_dir_all(&dir);
 }
