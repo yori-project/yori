@@ -75,7 +75,7 @@ fn catalog_install_offline_reopen_and_block() {
     fs::write(home.join("test-catalog.json"), read("listed/catalog.json", MAX_LINE).unwrap()).unwrap();
     respond("listed");
     let catalog = browse().unwrap();
-    assert!(catalog.available, "{}", catalog.status);
+    assert!(catalog.available, "{:?}", catalog.status);
     let entry = &catalog.listed[0].package;
     assert_eq!(entry.approval, Approval::Unlisted);
     assert!(entry.grants.is_empty());

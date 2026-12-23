@@ -49,3 +49,24 @@ While the window owns a panel, including hidden work or a pending
 review, keep it available through Jump anywhere → Private panel.
 Explicit close still works. On restart the existing restore path drops
 windows with no restored tabs.
+
+## The extension's page
+
+Owner request, 23 December 2026. The catalogue sits directly below the
+search field; a current catalogue isn't announced, and any other status
+still is, because it says why something is missing or paused.
+
+An open extension names itself, so the section's heading and words give
+way to its page. A small ← precedes the name, and its source and review
+follow it as pins. Then come its origin and actions, one row of
+screenshots, and everything there is to read at full height, scrolled by
+Settings. Up and Down scroll this page; Tab still moves between controls.
+
+A screenshot opens over the whole window and takes the page's keys and
+the wheel until it is put away, which returns to the same place on the
+page. It is never drawn past its own pixels. Pictures larger than their
+share of the glyph atlas are rasterised smaller and scaled up, so a dense
+display shows them instead of nothing.
+
+Publisher text stays inert plain text. Only the page's own headings have
+a line across the page above them, so a README can't imitate one.

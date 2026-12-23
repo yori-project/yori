@@ -101,14 +101,16 @@ impl Gpu {
                 }
                 Item::Svg { rect, svg, dulled, alpha } => {
                     let (x, y, w, h) = device_box(*rect, scale, offset);
-                    let Some(p) = self.place_mark(svg, w, h, *dulled) else { continue };
+                    let (rw, rh) = raster_size(w, h);
+                    let Some(p) = self.place_mark(svg, rw, rh, *dulled) else { continue };
+                    let smooth = if (rw, rh) == (w, h) { 0.0 } else { 1.0 };
                     let k = 1.0 / ATLAS as f32;
                     out.push(Instance {
-                        rect: [x, y, p.w as f32, p.h as f32],
+                        rect: [x, y, w as f32, h as f32],
                         fill: [1.0, 1.0, 1.0, *alpha],
                         border: [0.0; 4],
                         extra: [p.u as f32 * k, p.v as f32 * k, (p.u + p.w) as f32 * k, (p.v + p.h) as f32 * k],
-                        params: [0.0, 0.0, 3.0, 0.0],
+                        params: [0.0, 0.0, 3.0, smooth],
                         clip: area,
                     });
                 }
@@ -235,6 +237,21 @@ pub(super) fn device_box(rect: Rect, scale: f32, offset: (f32, f32)) -> (f32, f3
     let w = (rect.w * scale).round().max(0.0) as u32;
     let h = (rect.h * scale).round().max(0.0) as u32;
     (x, y, w, h)
+}
+
+/// The largest a mark is rasterised, in device pixels: a picture filling a
+/// dense display still leaves the atlas room for the frame's glyphs.
+const MARK_MOST: (u32, u32) = (1536, 1280);
+
+/// The size a mark drawn `w` × `h` device pixels is rasterised at: that
+/// size, or its shape within [`MARK_MOST`], drawn scaled up.
+pub(super) fn raster_size(w: u32, h: u32) -> (u32, u32) {
+    let k = (MARK_MOST.0 as f32 / w.max(1) as f32).min(MARK_MOST.1 as f32 / h.max(1) as f32);
+    if k >= 1.0 {
+        return (w, h);
+    }
+    let side = |v: u32| ((v as f32 * k).round() as u32).max(1);
+    (side(w), side(h))
 }
 
 fn snap(r: Rect) -> Rect {

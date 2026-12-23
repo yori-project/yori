@@ -126,6 +126,10 @@ fn expand_channels(color: png::ColorType, src: &[u8], pixels: usize) -> Vec<u8> 
 }
 
 impl ParsedPng {
+    pub(super) fn size(&self) -> (f32, f32) {
+        (self.width as f32, self.height as f32)
+    }
+
     /// Area-averaged resampling into `width` × `height` device pixels, keeping
     /// the image's aspect ratio and centring it. Averaging happens in
     /// premultiplied alpha so transparent borders never bleed into edges.

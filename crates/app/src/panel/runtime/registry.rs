@@ -40,18 +40,18 @@ pub(in crate::panel) fn browse() -> Result<Catalog> {
             for p in &mut installed {
                 policy.apply(p)
             }
-            load(&mut catalog, &policy).unwrap_or_else(|why| why)
+            load(&mut catalog, &policy).unwrap_or_else(Some)
         }
-        Ok(None) => crate::panel::package::Approval::Unavailable.label(),
+        Ok(None) => Some(crate::panel::package::Approval::Unavailable.label()),
         Err(why) => {
             for package in &mut installed {
                 package.approval = why.status();
             }
-            why.status().label()
+            Some(why.status().label())
         }
     };
     if damaged {
-        catalog.status = "Some installed entries unavailable · check their GitHub URLs"
+        catalog.status = Some("Some installed entries unavailable · check their GitHub URLs")
     }
     for package in installed {
         let listing = catalog
@@ -63,7 +63,7 @@ pub(in crate::panel) fn browse() -> Result<Catalog> {
     }
     Ok(catalog)
 }
-fn load(catalog: &mut Catalog, policy: &Policy) -> Result<&'static str> {
+fn load(catalog: &mut Catalog, policy: &Policy) -> Result<Option<&'static str>> {
     let home = Paths::from_env().app_home;
     let dir = Directory::lock(home.join(if fixture() { "fixture-catalog" } else { "panel-catalog" }))?;
     let incoming =
@@ -83,11 +83,11 @@ fn load(catalog: &mut Catalog, policy: &Policy) -> Result<&'static str> {
     catalog.listed = parse(&bytes, policy)?;
     catalog.available = true;
     Ok(if policy.expired() {
-        "Expired policy · installation paused"
+        Some("Expired policy · installation paused")
     } else if offline {
-        "Offline · saved registry"
+        Some("Offline · saved registry")
     } else {
-        "Registry up to date"
+        None
     })
 }
 fn parse(bytes: &[u8], policy: &Policy) -> Result<Vec<Entry>> {

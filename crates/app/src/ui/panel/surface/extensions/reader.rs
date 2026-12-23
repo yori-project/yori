@@ -1,0 +1,100 @@
+//! An extension's words set down the page at their full height, for
+//! Settings to scroll. Only what is in view is drawn.
+use super::{
+    markdown::{Block, parse},
+    *,
+};
+
+/// The widest a line of reading grows.
+const MEASURE: f32 = 680.;
+
+pub(super) struct Reader {
+    view: Rect,
+    /// Where the next line goes.
+    at: Rect,
+}
+
+impl Reader {
+    pub fn new(at: Rect, view: Rect) -> Reader {
+        Reader { view, at }
+    }
+
+    pub fn bottom(&self) -> f32 {
+        self.at.y
+    }
+
+    /// One of the page's own headings, under a line across it, which no
+    /// heading of the publisher's has.
+    pub fn section(&mut self, c: &mut Canvas, name: &str) {
+        self.at.y += 24.;
+        c.s.rect(Rect { h: 1., ..self.at }, c.ui().divider, 0.);
+        self.at.y += 16.;
+        let style = Type { face: Face::UiSemibold, size: c.look.ui_size + 5., colour: c.ui().text };
+        self.lines(c, style, 0., name);
+        self.at.y += 2.;
+    }
+
+    /// The publisher's Markdown.
+    pub fn publisher(&mut self, c: &mut Canvas, text: &str) {
+        for block in parse(text) {
+            self.block(c, block);
+        }
+    }
+
+    pub fn item(&mut self, c: &mut Canvas, marker: &str, text: &str) {
+        self.at.y += 4.;
+        let body = body(c);
+        self.row(c, body, marker);
+        let indent = c.measure(body, marker).max(8.) + 10.;
+        self.lines(c, body, indent, text);
+    }
+
+    fn block(&mut self, c: &mut Canvas, block: Block) {
+        match block {
+            Block::Heading { level, text } => {
+                self.at.y += 14.;
+                let size = c.look.ui_size + if level == 1 { 3. } else { 1. };
+                self.lines(c, Type { face: Face::UiSemibold, size, colour: c.ui().text }, 0., &text);
+            }
+            Block::Item { marker, text } => self.item(c, &marker, &text),
+            Block::Paragraph(text) => {
+                self.at.y += 8.;
+                self.lines(c, body(c), 0., &text);
+            }
+            Block::Code(lines) => {
+                self.at.y += 8.;
+                let style = Type { face: Face::Mono, ..body(c) };
+                for line in lines {
+                    self.lines(c, style, 12., &line);
+                }
+            }
+        }
+    }
+
+    /// `text` over as many lines as it needs, `indent` in from the left.
+    fn lines(&mut self, c: &mut Canvas, style: Type, indent: f32, text: &str) {
+        let width = self.at.w.min(MEASURE) - indent;
+        let left = self.at.x;
+        self.at.x += indent;
+        for range in visual_rows(text, |s| c.measure(style, s) <= width) {
+            self.row(c, style, &text[range]);
+            self.at.y += line_height(style);
+        }
+        self.at.x = left;
+    }
+
+    fn row(&self, c: &mut Canvas, style: Type, text: &str) {
+        let row = Rect { h: line_height(style), ..self.at };
+        if row.bottom() > self.view.y && row.y < self.view.bottom() {
+            c.text(row, style, text);
+        }
+    }
+}
+
+fn body(c: &Canvas) -> Type {
+    Type { face: Face::Ui, size: c.look.ui_size, colour: c.ui().secondary }
+}
+
+fn line_height(style: Type) -> f32 {
+    (style.size * 1.7).round()
+}

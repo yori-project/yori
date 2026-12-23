@@ -1,18 +1,29 @@
 //! Host navigation and trusted actions stay outside publisher content.
 use super::*;
-use crate::panel::{
-    browser::{Category, Entry, Intent, Nav, Tab},
-    package::Approval,
-};
+use crate::panel::browser::{Category, Entry, Intent, Nav, Tab};
 mod details;
-/// Leave space for the report form and a full row of release actions.
-pub(in crate::ui) fn height(column: Rect) -> f32 {
-    column.h.max(370.)
+mod markdown;
+mod pins;
+mod reader;
+mod screenshots;
+#[cfg(test)]
+mod tests;
+pub(in crate::ui) use screenshots::enlarged;
+
+/// The back arrow's side.
+const BACK: f32 = 28.;
+/// Room for the report form, or a card and the pager.
+const SHORTEST: f32 = 370.;
+
+/// How tall the section is in `column`, seen through `view`.
+pub(in crate::ui) fn height(c: &mut Canvas, p: &Panel, column: Rect, view: Rect) -> f32 {
+    let area = Rect { y: view.y, h: view.h.max(SHORTEST), ..column };
+    (content(c, p, area, view) - area.y).max(view.h)
 }
 
 pub(in crate::ui) fn draw(c: &mut Canvas, p: &Panel, area: Rect, view: Rect) {
     let start = c.s.hits.len();
-    content(c, p, area);
+    content(c, p, area, view);
     // Use the full control rectangles before Settings clips them for pointer input.
     for control in &c.s.hits[start..] {
         if let Target::Panel(_, hit @ (Hit::Browse(_) | Hit::Edit(Field::Search))) = control.target {
@@ -24,7 +35,8 @@ pub(in crate::ui) fn draw(c: &mut Canvas, p: &Panel, area: Rect, view: Rect) {
     }
 }
 
-fn content(c: &mut Canvas, p: &Panel, area: Rect) {
+/// What the section shows, from `area`'s top; where it ends.
+fn content(c: &mut Canvas, p: &Panel, area: Rect, view: Rect) -> f32 {
     let row = Rect { h: 34., ..area };
     let b = &p.browser;
     if b.loading.is_some() {
@@ -32,17 +44,31 @@ fn content(c: &mut Canvas, p: &Panel, area: Rect) {
     } else if let Some(intent) = b.confirm {
         confirm(c, p, row, intent)
     } else if let Some(entry) = b.selected() {
-        if let Some(category) = b.report {
-            report(c, p, row, entry, category)
-        } else {
-            details::draw(c, p, area, entry)
-        }
+        let Some(category) = b.report else { return details::draw(c, p, area, view, entry) };
+        report(c, p, row, entry, category)
     } else {
         list(c, p, area)
     }
+    area.bottom()
+}
+fn title_type(c: &Canvas) -> Type {
+    Type { face: Face::UiSemibold, size: c.look.ui_size + 9., colour: c.ui().text }
 }
 fn title(c: &mut Canvas, r: Rect, text: &str) {
-    c.fitted(r, Type { face: Face::UiSemibold, size: c.look.ui_size + 9., colour: c.ui().text }, text);
+    c.fitted(r, title_type(c), text);
+}
+/// The ← at the start of `row`; the room after it.
+fn back(c: &mut Canvas, p: &Panel, row: Rect) -> Rect {
+    let at = Rect { y: row.y + (row.h - BACK) / 2., w: BACK, h: BACK, ..row };
+    let hit = Hit::Browse(Nav::Back);
+    let target = Target::Panel(p.generation, hit);
+    let ui = c.ui();
+    crate::ui::back_button::draw(c.s, ui, at, ui.pane, c.look.hover.as_ref() == Some(&target));
+    if p.browser.focus == Some(hit) {
+        c.s.boxed(at, ui.focus.with_alpha(0.), ui.focus, 1., BACK / 2.);
+    }
+    c.s.hit_area(at, target, "Back");
+    Rect { x: at.right() + 12., w: row.w - BACK - 12., ..row }
 }
 fn line(c: &mut Canvas, r: Rect, text: &str) {
     c.fitted(r, Type { face: Face::Ui, size: c.look.ui_size, colour: c.ui().secondary }, text);
@@ -88,9 +114,11 @@ fn list(c: &mut Canvas, p: &Panel, area: Rect) {
     if space > 0. {
         nav(c, p, right(field, 120.), Nav::Clear, "Clear search")
     }
-    let status = below(field, 38.);
-    line(c, status, b.catalog.status);
-    let top = below(status, 40.);
+    let mut top = below(field, 46.);
+    if let Some(status) = b.catalog.status {
+        line(c, top, status);
+        top = below(top, 40.);
+    }
     let count = b.rows().count();
     let height = if area.h < 450. { 94. } else { 118. };
     let size = (((area.bottom() - top.y - 50.) / height) as usize).max(1);
@@ -133,13 +161,12 @@ fn empty(p: &Panel) -> &'static str {
     }
 }
 fn pager(c: &mut Canvas, p: &Panel, row: Rect, index: usize, pages: usize) {
-    let action = |i| if p.browser.detail.is_some() { Nav::Section(i) } else { Nav::Page(i) };
     line(c, row, &format!("{} / {pages}", index + 1));
     if index > 0 {
-        nav(c, p, Rect { x: row.right() - 218., w: 112., ..row }, action(index - 1), "Previous")
+        nav(c, p, Rect { x: row.right() - 218., w: 112., ..row }, Nav::Page(index - 1), "Previous")
     }
     if index + 1 < pages {
-        nav(c, p, right(row, 98.), action(index + 1), "Next")
+        nav(c, p, right(row, 98.), Nav::Page(index + 1), "Next")
     }
 }
 fn card(c: &mut Canvas, p: &Panel, r: Rect, i: usize, entry: &Entry) {
@@ -153,28 +180,17 @@ fn card(c: &mut Canvas, p: &Panel, r: Rect, i: usize, entry: &Entry) {
     };
     c.s.boxed(r, ui.dialog, edge, 1., 10.);
     let row = Rect::new(r.x + 14., r.y + (r.h - 76.) / 2., r.w - 28., 24.);
-    let badge_width = (row.w * 0.6).min(230.);
+    let pins = pins::of(c, entry);
     let m = &entry.package;
     c.fitted(
-        Rect { w: row.w - badge_width - 8., ..row },
+        Rect { w: row.w - pins.width - 12., ..row },
         Type { face: Face::UiSemibold, size: c.look.ui_size + 4., colour: ui.text },
         &m.name,
     );
-    badge(c, right(row, badge_width), entry);
+    pins.draw(c, right(row, pins.width));
     line(c, below(row, 26.), entry.description());
     line(c, below(row, 51.), &format!("{}   ·   {}   ·   {}", entry.publisher(), m.version, m.repository));
     c.s.hit_area(r, target, &m.name);
-}
-fn badge(c: &mut Canvas, r: Rect, e: &Entry) {
-    let status = match e.package.approval {
-        Approval::Blocked => "Blocked release",
-        Approval::Approved | Approval::Offline(true) => "Approved",
-        Approval::Unlisted | Approval::Offline(false) => "Unapproved",
-        other => other.label(),
-    };
-    let label = if r.w < 184. { status.to_owned() } else { format!("{}   ·   {status}", e.provenance()) };
-    let colour = if e.package.approval.permitted() { c.ui().accent } else { c.ui().needs_you_text };
-    c.fitted(r, Type { face: Face::UiMedium, size: c.look.ui_size, colour }, &label);
 }
 fn confirm(c: &mut Canvas, p: &Panel, row: Rect, intent: Intent) {
     title(c, row, "Close the current panel?");
@@ -192,8 +208,8 @@ fn confirm(c: &mut Canvas, p: &Panel, row: Rect, intent: Intent) {
     nav(c, p, Rect { x: row.x + 206., w: 98., ..below(row, 142.) }, Nav::Back, "Cancel");
 }
 fn report(c: &mut Canvas, p: &Panel, row: Rect, e: &Entry, category: Category) {
-    title(c, row, "Report an extension");
-    nav(c, p, right(row, 96.), Nav::Back, "Back");
+    let heading = back(c, p, row);
+    title(c, heading, "Report an extension");
     let m = &e.package;
     line(c, below(row, 46.), &format!("{}    ·    {}", m.name, m.version));
     line(c, below(row, 74.), &m.repository);

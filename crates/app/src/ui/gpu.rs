@@ -49,6 +49,8 @@ pub struct Gpu {
     shader: wgpu::ShaderModule,
     pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
     sampler: wgpu::Sampler,
+    /// For a mark drawn larger than it was rasterised.
+    smooth_sampler: wgpu::Sampler,
     globals: wgpu::Buffer,
     atlas: Atlas,
     instances: Option<(wgpu::Buffer, usize)>,
@@ -106,6 +108,12 @@ impl Gpu {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -116,6 +124,11 @@ impl Gpu {
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Nearest,
             min_filter: wgpu::FilterMode::Nearest,
+            ..Default::default()
+        });
+        let smooth_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
         let globals = device.create_buffer(&wgpu::BufferDescriptor {
@@ -146,6 +159,7 @@ impl Gpu {
             shader,
             pipelines: HashMap::new(),
             sampler,
+            smooth_sampler,
             globals,
             atlas,
             instances: None,
@@ -240,6 +254,7 @@ impl Gpu {
                 wgpu::BindGroupEntry { binding: 0, resource: self.globals.as_entire_binding() },
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&self.atlas.view) },
                 wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&self.smooth_sampler) },
             ],
         });
         let buffer = buffer.clone();
