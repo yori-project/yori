@@ -134,18 +134,24 @@ fn problems_of(text: &str) -> Vec<String> {
     Theme::from_file(text).1.into_iter().map(|p| p.message.in_english()).collect()
 }
 
-/// Every key of every table a theme file has but `[ui]` (its keys are
-/// [`UI_KEYS`]) and `[chrome]`: what each takes, and the exact words of what
-/// each refuses.
+/// A colour as a theme file writes it, and as it is read.
+const COLOUR: &str = "\"#123456\"";
+const READ: Rgba = Rgba::rgb(0x12, 0x34, 0x56);
+
+// Every key of every table a theme file has but `[ui]` (its keys are
+// [`UI_KEYS`]) and `[chrome]`: what each takes, and the exact words of what
+// each refuses.
+
 #[test]
-fn every_theme_key_takes_its_values_and_refuses_in_its_own_words() {
-    let colour = "\"#123456\"";
-    let blue = Rgba::rgb(0x12, 0x34, 0x56);
-    let (theme, none) = Theme::from_file(&format!("name = \"Mine\"\n[ui]\naccent = {colour}\n"));
-    assert_eq!((theme.name.as_str(), theme.ui.accent, none), ("Mine", blue, vec![]));
+fn a_themes_name_and_ui_colours_are_read_or_refused_in_their_own_words() {
+    let (theme, none) = Theme::from_file(&format!("name = \"Mine\"\n[ui]\naccent = {COLOUR}\n"));
+    assert_eq!((theme.name.as_str(), theme.ui.accent, none), ("Mine", READ, vec![]));
     assert_eq!(problems_of("[ui]\naccent = \"blue\"\n"), ["`accent` should be a colour like \"#1A1E25\""]);
     assert_eq!(problems_of("[ui]\nsparkle = \"#000000\"\n"), ["no theme colour called `sparkle`"]);
+}
 
+#[test]
+fn every_pane_metric_takes_its_range_and_refuses_in_its_own_words() {
     let pane = [
         ("radius", 0.0, 18.0),
         ("gap", 0.0, 32.0),
@@ -173,9 +179,12 @@ fn every_theme_key_takes_its_values_and_refuses_in_its_own_words() {
         }
     }
     assert_eq!(problems_of("[pane]\nmargin = 1\n"), ["no pane metric called `margin`"]);
+}
 
+#[test]
+fn every_look_key_takes_its_colours_and_refuses_in_its_own_words() {
     for key in ["foreground", "background", "cursor", "cursor_text", "selection"] {
-        let look = Theme::from_file(&format!("[look]\n{key} = {colour}\n")).0.look;
+        let look = Theme::from_file(&format!("[look]\n{key} = {COLOUR}\n")).0.look;
         let set = match key {
             "foreground" => look.foreground,
             "background" => look.background,
@@ -183,29 +192,35 @@ fn every_theme_key_takes_its_values_and_refuses_in_its_own_words() {
             "cursor_text" => look.cursor_text,
             _ => look.selection,
         };
-        assert_eq!(set, blue, "{key}");
+        assert_eq!(set, READ, "{key}");
         let why = format!("`{key}` should be a colour like \"#1A1E25\"");
         assert_eq!(problems_of(&format!("[look]\n{key} = 7\n")), [why], "{key}");
     }
     for n in [16, 256] {
-        let palette = vec![colour; n].join(", ");
+        let palette = vec![COLOUR; n].join(", ");
         let (theme, none) = Theme::from_file(&format!("[look]\npalette = [{palette}]\n"));
-        assert_eq!((theme.look.palette, none), (vec![blue; n], vec![]), "{n} colours");
+        assert_eq!((theme.look.palette, none), (vec![READ; n], vec![]), "{n} colours");
     }
     for bad in ["[\"#123456\"]", "\"#123456\"", "[\"#123456\", 1]"] {
         assert_eq!(problems_of(&format!("[look]\npalette = {bad}\n")), ["`palette` should be 16 (or 256) colours"]);
     }
     assert_eq!(problems_of("[look]\nbold = \"#000000\"\n"), ["no look setting called `bold`"]);
+}
 
+#[test]
+fn every_syntax_colour_is_read_or_refused_in_its_own_words() {
     for (i, role) in crate::model::highlight::Role::ALL.iter().enumerate() {
         let key = role.key();
-        assert_eq!(Theme::from_file(&format!("[syntax]\n{key} = {colour}\n")).0.syntax[i], blue, "{key}");
+        assert_eq!(Theme::from_file(&format!("[syntax]\n{key} = {COLOUR}\n")).0.syntax[i], READ, "{key}");
         let why = format!("`{key}` should be a colour like \"#1A1E25\"");
         assert_eq!(problems_of(&format!("[syntax]\n{key} = \"red\"\n")), [why], "{key}");
     }
     assert_eq!(problems_of("[syntax]\nsparkle = \"#000000\"\n"), ["no syntax colour called `sparkle`"]);
+}
 
-    let eight = [colour; crate::model::presence::COLOURS].join(", ");
+#[test]
+fn every_member_list_takes_eight_colours_and_refuses_in_its_own_words() {
+    let eight = [COLOUR; crate::model::presence::COLOURS].join(", ");
     for key in ["colours", "dulled", "text"] {
         let members = Theme::from_file(&format!("[members]\n{key} = [{eight}]\n")).0.members;
         for m in members {
@@ -214,14 +229,16 @@ fn every_theme_key_takes_its_values_and_refuses_in_its_own_words() {
                 "dulled" => m.dulled,
                 _ => m.text,
             };
-            assert_eq!(set, blue, "{key}");
+            assert_eq!(set, READ, "{key}");
         }
         let why = format!("`{key}` should be 8 colours");
-        assert_eq!(problems_of(&format!("[members]\n{key} = [{colour}]\n")), [why], "{key}");
+        assert_eq!(problems_of(&format!("[members]\n{key} = [{COLOUR}]\n")), [why], "{key}");
     }
     assert_eq!(problems_of(&format!("[members]\nglow = [{eight}]\n")), ["no member setting called `glow`"]);
+}
 
-    // A key of another shape, or another key, is the rest of the theme's to read.
+#[test]
+fn a_key_of_another_shape_or_another_key_is_the_rest_of_the_themes_to_read() {
     for text in
         ["name = 1\n", "ui = 1\n", "pane = 1\n", "look = 1\n", "syntax = 1\n", "members = 1\n", "[other]\nx = 1\n"]
     {
