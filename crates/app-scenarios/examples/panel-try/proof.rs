@@ -78,6 +78,18 @@ pub(super) fn run(app: &AppSocket, pid: u32, root: &Path) -> Result<()> {
     Ok(())
 }
 
+const NOTEBOOK: &str = "https://github.com/yori-project/yori-notebook-plugin";
+const RESULTS: &str = "https://github.com/example/offline-checks";
+
+/// Ask for the release at `url`, as someone who was sent the link would.
+fn review(app: &AppSocket, url: &str) -> Result<()> {
+    app.run("extensions.open", &[])?;
+    click(app, "Install from URL")?;
+    wait(app, "Repository")?;
+    app.type_text(url)?;
+    click(app, "Review release")
+}
+
 fn catalog(root: &Path, status: &str) -> Result<()> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../app/tests/fixtures/releases");
     fs::copy(path.join(format!("{status}.json")), root.join("app/test-response.json"))?;
@@ -147,7 +159,7 @@ fn centre(s: &Value, label: &str) -> Result<(f64, f64)> {
 fn remove(app: &AppSocket) -> Result<()> {
     click(app, "Remove")?;
     click(app, "Confirm removal")?;
-    click(app, "Back to installation")
+    wait_for(app, |s| s["panel"].is_null() && !state::labels(s).contains(&"Hide")).map(drop)
 }
 
 fn permissions(app: &AppSocket, root: &Path, out: &Path) -> Result<()> {
@@ -159,7 +171,7 @@ fn permissions(app: &AppSocket, root: &Path, out: &Path) -> Result<()> {
     click(app, "Title")?;
     app.type_text(" only")?;
     click(app, "Hide")?;
-    app.run("panel.open", &[])?;
+    app.run("extensions.open", &[NOTEBOOK])?;
     click(app, "Remove")?;
     click(app, "Cancel")?;
     ensure!(title(app)? == "Morning walk today only");
@@ -167,7 +179,7 @@ fn permissions(app: &AppSocket, root: &Path, out: &Path) -> Result<()> {
     app.shot(&out.join("memory.png"), None)?;
     remove(app)?;
     catalog(root, "approved")?;
-    click(app, "Review release")?;
+    review(app, NOTEBOOK)?;
     const APPROVED: &str = "Install approved release";
     wait(app, APPROVED)?;
     for scope in ["Allow saving on this device", "Allow selected text", "Allow project name"] {
@@ -183,7 +195,7 @@ fn permissions(app: &AppSocket, root: &Path, out: &Path) -> Result<()> {
     let denied = wait(app, "Back")?;
     ensure!(!state::labels(&denied).iter().any(|l| l.starts_with("Share ") || l.starts_with("Revoke ")));
     remove(app)?;
-    click(app, "Review release")?;
+    review(app, NOTEBOOK)?;
     wait(app, APPROVED)?;
     app.shot(&out.join("offline.png"), None)?;
     click(app, "Allow saving on this device")?;
@@ -191,9 +203,9 @@ fn permissions(app: &AppSocket, root: &Path, out: &Path) -> Result<()> {
     ensure!(title(app)? == "Morning walk today");
     remove(app)?;
     catalog(root, "withdrawn")?;
-    click(app, "Review release")?;
+    review(app, NOTEBOOK)?;
     wait(app, "Install anyway")?;
-    click(app, "Back to installation")
+    click(app, "Back")
 }
 
 fn title(app: &AppSocket) -> Result<Value> {
@@ -204,7 +216,7 @@ pub(super) fn restart(app: &AppSocket, pid: u32, root: &Path) -> Result<()> {
     let out = std::env::current_dir()?.join("target/panel-proof");
     let mut report: Value = serde_json::from_slice(&fs::read(out.join("proof.json"))?)?;
     ensure!(report["pid"] != pid && report["host_sha256"] == digest(pid)?);
-    click(app, "Review release")?;
+    review(app, NOTEBOOK)?;
     wait(app, "Install anyway")?;
     click(app, "Allow saving on this device")?;
     click(app, "Install anyway")?;
@@ -225,7 +237,7 @@ pub(super) fn restart(app: &AppSocket, pid: u32, root: &Path) -> Result<()> {
         "column draft after Back",
         "body search via Enter",
         "trash undo",
-        "640x400 paged review and guest navigation",
+        "640x400 review by keyboard and guest navigation",
         "unsaved draft at revoke",
         "memory only reopen",
         "refused storage",
@@ -242,35 +254,25 @@ fn compact_review(app: &AppSocket, out: &Path) -> Result<()> {
     remove(app)?;
     app.input(json!([{"type":"window","action":"resize","width":640,"height":400}]))?;
     wait_for(app, |s| s["window"]["height"].as_f64() == Some(400.) && s["window"]["width"].as_f64() == Some(640.))?;
-    click(app, "Review release")?;
-    let mut state = wait(app, "Next")?;
-    let mut grants = std::collections::BTreeSet::new();
-    for _ in 0..6 {
-        let labels = state::labels(&state);
-        for label in &labels {
-            if label.starts_with("Allow ") {
-                grants.insert(label.to_string());
-            }
-        }
-        if labels.contains(&"Install anyway") {
-            ensure!(grants.len() == 3);
-            app.shot(&out.join("compact.png"), None)?;
-            click(app, "Install anyway")?;
-            let opened = wait(app, "Title")?;
-            ensure!(opened["panel"]["storage"] == false);
-            #[cfg(target_os = "linux")]
-            interaction::compact(app, out)?;
-            return Ok(());
-        }
-        click(app, "Next")?;
-        state = wait_for(app, |s| state::labels(s) != labels)?;
-    }
-    anyhow::bail!("Install was unreachable in a short window")
+    review(app, NOTEBOOK)?;
+    let page = wait(app, "Install anyway")?;
+    ensure!(state::labels(&page).iter().filter(|label| label.starts_with("Allow ")).count() == 3);
+    // Backwards from nowhere is the last control, which scrolls into view.
+    app.key("Up")?;
+    let install = app.state()?;
+    let button = state::button(&install, "Install anyway").context("no install button")?;
+    ensure!(button["rect"]["height"].as_f64().unwrap_or_default() > 0., "Install was unreachable in a short window");
+    app.shot(&out.join("compact.png"), None)?;
+    app.key("Enter")?;
+    let opened = wait(app, "Title")?;
+    ensure!(opened["panel"]["storage"] == false);
+    #[cfg(target_os = "linux")]
+    interaction::compact(app, out)?;
+    Ok(())
 }
 
 fn results(app: &AppSocket) -> Result<()> {
-    click(app, "Test results")?;
-    click(app, "Review release")?;
+    review(app, RESULTS)?;
     click(app, "Install anyway")?;
     wait(app, "Checks · Layout pass")?;
     app.type_text("parser")?;

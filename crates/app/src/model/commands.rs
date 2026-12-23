@@ -283,8 +283,6 @@ pub enum Command {
     ForwardStop,
     /// Open the interactive quick start guide in the current window.
     QuickStart,
-    /// Open the private panel in this window.
-    Panel,
     /// Search and manage extensions.
     Extensions,
 }

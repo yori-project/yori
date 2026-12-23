@@ -126,3 +126,33 @@ fn a_small_screenshot_opens_large_over_the_whole_window() {
     panel.browser.detail = None;
     assert!(large(&panel).items.is_empty(), "only over its own page");
 }
+
+#[test]
+fn a_review_asks_before_it_shows_fingerprints_and_fits_the_page() {
+    let mut package = (*package::fixtures().remove(0)).clone();
+    package.approval = package::Approval::Approved;
+    let requests: Vec<_> = package.scopes.iter().map(|scope| format!("Allow {}", scope.label())).collect();
+    let panel = Panel::reviewing(Arc::new(package));
+    for width in [780., 340.] {
+        let (s, total) = section(&panel, width, 0.);
+        let install = control(&s, "Install approved release");
+        assert!(requests.iter().all(|request| control(&s, request).y < install.y));
+        assert!(install.bottom() < VIEW.bottom(), "within reach without scrolling");
+        assert!(s.hits.iter().all(|h| h.rect.right() <= width + 0.5), "{:?}", s.hits);
+        let end = section(&panel, width, total - VIEW.h).0;
+        assert!(texts(&end).contains(&"Details") && texts(&end).contains(&"Asset SHA-256"));
+    }
+}
+
+#[test]
+fn beside_the_panes_there_is_only_ever_a_running_extension_under_its_name() {
+    let side = |p: &Panel| on_canvas(|c| crate::ui::panel::draw(c.s, p, c.look, c.fonts)).0;
+    let mut panel = Panel::reviewing(package::fixtures().remove(0));
+    panel.browser.open = false;
+    assert!(!panel.running());
+    panel.exit_browser();
+    assert!(side(&panel).items.is_empty());
+    panel.run_sample();
+    let name = panel.package().unwrap().name.clone();
+    assert!(texts(&side(&panel)).contains(&name.as_str()));
+}

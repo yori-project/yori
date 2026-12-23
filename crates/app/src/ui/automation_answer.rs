@@ -68,7 +68,7 @@ impl App {
         if request.body["cmd"] == "shot" {
             // On a narrow window the panel can cover a pane crop too.
             if self.workspace.win().panel.visible && !crate::panel::fixture() {
-                let _ = request.reply.send(automation::error("Hide the private panel before taking a shot"));
+                let _ = request.reply.send(automation::error("Hide the extension before taking a shot"));
                 return;
             }
             // Answered from a thread of its own once the PNG is written.

@@ -1,5 +1,5 @@
-//! After a panel stops: go back, reopen the release that was kept or remove
-//! the plugin.
+//! After a panel stops: reopen the release that was kept, remove the plugin
+//! or let everything go.
 use super::{
     Delivery, Field, Hit, Panel, Stage,
     package::Installed,
@@ -14,17 +14,11 @@ impl Panel {
     }
 
     pub(super) fn confirm(&mut self, hit: Hit, deliver: impl Fn(Delivery) -> bool + Send + 'static) {
-        if matches!(self.stage, Stage::RemoveInstalled) && matches!(hit, Hit::Cancel | Hit::Hide) {
-            self.retry();
-            self.browser.open = true;
-            self.select(Some(Field::Surface));
-            return;
-        }
         match hit {
             Hit::ConfirmRemoval if self.bad_index() => self.clear_index(deliver),
-            Hit::ConfirmRemoval if self.recovery.is_some() => self.retry(),
+            Hit::ConfirmRemoval if self.recovery.is_some() => self.clear(),
             Hit::ConfirmRemoval => self.remove(deliver),
-            Hit::Cancel => self.removing = false,
+            Hit::Cancel => self.keep(),
             Hit::Hide => {
                 self.visible = false;
                 self.removing = false;
@@ -33,29 +27,36 @@ impl Panel {
         }
     }
 
-    pub(super) fn request_retry(&mut self) {
-        if self.recovery.is_some() {
-            self.removing = true;
-        } else if matches!(self.stage, Stage::Stopped(_) | Stage::Review) {
-            self.retry();
+    /// Decide against a removal.
+    pub(super) fn keep(&mut self) {
+        self.removing = false;
+        if matches!(self.stage, Stage::RemoveInstalled) {
+            self.clear();
         }
     }
 
-    pub(super) fn retry(&mut self) {
+    /// Nothing is running, under review or waiting to be recovered.
+    pub(super) fn clear(&mut self) {
+        self.stage = Stage::Closed;
         self.removing = false;
+        self.access = false;
         self.recovery = None;
         self.package = None;
-        let url = self.repository.clone();
-        self.stage = Stage::Install(url);
         self.problem = None;
-        self.select(Some(Field::Repository));
+        self.repository.clear();
+        self.visible = self.browser.open;
+        self.select(self.browser.open.then_some(Field::Surface));
     }
 
     pub(super) fn remove(&mut self, deliver: impl Fn(Delivery) -> bool + Send + 'static) {
         self.removing = false;
         self.problem = None;
         self.stage = match (std::mem::take(&mut self.stage), self.package().cloned()) {
-            (Stage::Ready(session, _), _) => session.submit(Work::Remove),
+            (Stage::Ready(session, view), _) => {
+                // A removal that fails says so beside the draft.
+                self.recovery = Some(view);
+                session.submit(Work::Remove)
+            }
             (Stage::Stopped(_) | Stage::Review | Stage::RemoveInstalled, Some(package)) => {
                 Session::start(package, Start::Remove, &mut self.last_worker, deliver)
             }

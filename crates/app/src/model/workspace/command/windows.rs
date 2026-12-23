@@ -28,7 +28,6 @@ impl Workspace {
                 Ok(())
             }
             Command::Extensions => self.open_extensions(args),
-            Command::Panel => self.open_panel(args),
             Command::QuickStart => {
                 self.open_quick_start();
                 Ok(())
@@ -42,25 +41,35 @@ impl Workspace {
         }
     }
 
+    /// The section, or with an installed extension's repository, that
+    /// extension: beside the panes if it is running, else its review.
     fn open_extensions(&mut self, args: &[String]) -> Result<(), String> {
-        if !crate::panel::SUPPORTED || !args.is_empty() {
-            return Err("Extensions is unavailable or takes no arguments".into());
+        if !crate::panel::SUPPORTED {
+            return Err("Extensions is unavailable in this build".into());
+        }
+        let wanted = match args {
+            [] => None,
+            [repository] => Some(repository),
+            _ => return Err("open which extension? `extensions.open` takes one repository".into()),
+        };
+        if wanted.is_some_and(|repository| self.win().panel.runs(repository)) {
+            return self.show_extension();
         }
         self.open_settings();
         self.show_section(super::super::Section::Extensions);
+        if let Some(repository) = wanted {
+            self.win_mut().panel.want(repository);
+        }
         Ok(())
     }
 
-    fn open_panel(&mut self, args: &[String]) -> Result<(), String> {
-        if !crate::panel::SUPPORTED || !args.is_empty() {
-            return Err("Private panel is unavailable or takes no arguments".into());
-        }
+    fn show_extension(&mut self) -> Result<(), String> {
         let panel = &mut self.win_mut().panel;
         let browsing = panel.browser.open;
         if browsing {
             panel.exit_browser();
         }
-        panel.open();
+        panel.show();
         if browsing { self.close_settings_page() } else { Ok(()) }
     }
 

@@ -12,8 +12,9 @@ impl Workspace {
     /// as the sidebar lists them, those shared with you included (with
     /// their terminals, where a session has several), every machine (what
     /// the rail shows), every pin of the machines this home owns, each
-    /// other machine's SSH address and forwards, the open tabs, every
-    /// command that runs alone, with its key, and the themes.
+    /// other machine's SSH address and forwards, the open tabs, the
+    /// installed extensions, every command that runs alone, with its key,
+    /// and the themes.
     /// At most [`jump::MAX_CANDIDATES`] sessions, terminals and pins.
     pub fn jump_items(&self) -> Vec<Item> {
         let mut items = self.session_items();
@@ -25,6 +26,7 @@ impl Workspace {
         items.extend(self.tab_items());
         items.extend(self.to_window_items());
         items.extend(self.hand_over_items());
+        items.extend(self.extension_items());
         items.extend(self.command_items());
         items.extend(self.theme_items());
         items
@@ -190,6 +192,17 @@ impl Workspace {
             }
         };
         self.may_be_handed(p).into_iter().map(item).collect()
+    }
+
+    /// Every installed extension, by its name.
+    fn extension_items(&self) -> Vec<Item> {
+        let item = |e: &crate::panel::Extension| Item {
+            target: Target::Extension(e.repository.clone()),
+            title: e.name.clone(),
+            detail: "extension".into(),
+            key: None,
+        };
+        self.extensions.iter().map(item).collect()
     }
 
     /// Every command that runs alone, with its key; the session history

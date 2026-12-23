@@ -14,6 +14,8 @@ pub enum UserEvent {
     Wake,
     /// A private reply for the originating window.
     Panel(crate::model::layout::WindowId, crate::panel::Delivery),
+    /// The installed extensions, read for Jump anywhere.
+    Extensions(Vec<crate::panel::Extension>),
     /// An automation request.
     Automation(Request),
     /// The clipboard's text, read for a paste (or why not).

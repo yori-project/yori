@@ -223,7 +223,7 @@ impl Package {
         super::runtime::signed::hash(&[b"native-v1\0".as_slice(), &owner].concat())
     }
 }
-#[cfg(any(feature = "harness", test))]
+#[cfg(test)]
 pub fn examples() -> Vec<Manifest> {
     let values: Vec<serde_json::Value> =
         serde_json::from_str(include_str!("../../tests/fixtures/packages.json")).expect("fixture releases");

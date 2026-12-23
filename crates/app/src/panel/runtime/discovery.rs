@@ -9,12 +9,13 @@ use super::{
 };
 use crate::{
     panel::{
-        fixture, object,
+        Extension, fixture, object,
         package::{self, INVALID, Installed, Package, Source},
     },
     paths::Paths,
 };
 use serde::Deserialize;
+use std::io::Read;
 #[cfg(any(test, feature = "harness"))]
 use {super::signed::Envelope, crate::panel::package::Manifest};
 
@@ -191,9 +192,7 @@ pub(super) fn inventory() -> Result<(Vec<Package>, bool)> {
     for entry in std::fs::read_dir(home).map_err(|_| BAD_CACHE)? {
         let entry = entry.map_err(|_| BAD_CACHE)?;
         let name = entry.file_name();
-        let Some(key) = name.to_str().and_then(|s| s.strip_prefix(prefix())).filter(|s| signed::pin(s)) else {
-            continue;
-        };
+        let Some(key) = index_key(&name) else { continue };
         match inventory_item(&entry.path(), key) {
             Ok(Some(p)) if items.len() < MAX_INSTALLED => items.push(p),
             Ok(None) => {}
@@ -206,11 +205,30 @@ pub(super) fn inventory() -> Result<(Vec<Package>, bool)> {
 fn inventory_item(path: &std::path::Path, key: &str) -> Result<Option<Package>> {
     let dir = Directory::lock(path.to_owned())?;
     let Some(bytes) = dir.read("manifest")? else { return Ok(None) };
-    let p = from_envelope(&bytes)?;
-    if signed::hash(p.repository.as_bytes()) != key {
-        return Err(BAD_CACHE);
-    }
-    Ok(Some(p))
+    from_index(&bytes, key).map(Some)
+}
+fn index_key(folder: &std::ffi::OsStr) -> Option<&str> {
+    folder.to_str()?.strip_prefix(prefix()).filter(|key| signed::pin(key))
+}
+fn from_index(bytes: &[u8], key: &str) -> Result<Package> {
+    let p = from_envelope(bytes)?;
+    if signed::hash(p.repository.as_bytes()) == key { Ok(p) } else { Err(BAD_CACHE) }
+}
+/// What is installed, by name. A manifest is only ever replaced whole, so
+/// this takes no lock, which could make an installation find itself busy.
+pub(crate) fn names() -> Vec<Extension> {
+    let Ok(folders) = std::fs::read_dir(Paths::from_env().app_home) else { return vec![] };
+    let mut found: Vec<_> = folders.flatten().filter_map(|folder| name_in(&folder)).take(MAX_INSTALLED).collect();
+    found.sort_by(|a, b| a.name.cmp(&b.name));
+    found
+}
+fn name_in(folder: &std::fs::DirEntry) -> Option<Extension> {
+    let name = folder.file_name();
+    let key = index_key(&name)?;
+    let mut bytes = vec![];
+    std::fs::File::open(folder.path().join("manifest")).ok()?.take(LIMIT as u64).read_to_end(&mut bytes).ok()?;
+    let p = from_index(&bytes, key).ok()?;
+    Some(Extension { name: p.name.clone(), repository: p.repository.clone() })
 }
 /// Signed and well formed, though perhaps for another device.
 pub(super) fn authentic(bytes: &[u8]) -> Result<Package> {

@@ -50,8 +50,8 @@ browser handoff were simulated. No report was sent.
   Remove on page one. Next, Previous, Cancel and Confirm removal worked
   with zero remaining cached executables and no guest or daemon.
 - Screenshots include `invalid.png`, `discover.png`, `details.png`,
-  `stale-review.png`, `updates.png`, `failed-update.png`, `report.png`,
-  `blocked.png`, `offline.png`, `blocked-url.png` and `remove.png`.
+  `review.png`, `beside.png`, `jump.png`, `updates.png`,
+  `failed-update.png`, `report.png`, `blocked.png`, `offline.png`, `blocked-url.png` and `remove.png`.
 
 ## Checks and remaining limits
 

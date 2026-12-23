@@ -25,6 +25,10 @@ impl App {
                 self.quit_asked = true;
                 Ok(())
             }
+            Command::Jump => {
+                self.read_installed_extensions();
+                self.workspace.run(command, args)
+            }
             Command::Copy => self.copy(),
             Command::Paste => self.paste(),
             Command::SwitchTheme => match args.first() {

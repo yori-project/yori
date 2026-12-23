@@ -124,8 +124,8 @@ impl Story<'_> {
         click(self.app, "Remove")?;
         click(self.app, CLOSE_FIRST)?;
         click(self.app, "Confirm removal")?;
-        wait(self.app, "Back to installation")?;
-        self.refresh("blocked")?;
+        // The list is read again by itself.
+        wait(self.app, "Discover")?;
         click(self.app, "Installed")?;
         wait_for(self.app, |s| !state::labels(s).contains(&release.name.as_str()))?;
         self.shot("removed")
@@ -133,6 +133,10 @@ impl Story<'_> {
 
     fn refresh(&self, step: &str) -> Result<()> {
         crate::answer(&self.folder, step, self.root)?;
+        let state = self.app.state()?;
+        if state["tabs"].as_array().is_some_and(|tabs| tabs.iter().any(|tab| tab["kind"] == "settings")) {
+            self.app.run("pane.close", &[])?;
+        }
         // Opening the page refreshes it. Its tabs return with the answer.
         self.app.run("extensions.open", &[])?;
         wait(self.app, "Discover").map(drop)

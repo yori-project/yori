@@ -161,7 +161,7 @@ const AFTER_GIT_MENU: &[(&str, &str)] = &[
     ("forward.stop", "Stop forwarding a port"),
     ("quick-start.open", "Quick start"),
 ];
-const PANEL_COMMANDS: &[(&str, &str)] = &[("extensions.open", "Extensions"), ("panel.open", "Private panel")];
+const PANEL_COMMANDS: &[(&str, &str)] = &[("extensions.open", "Extensions")];
 
 #[test]
 fn every_command_keeps_its_id_title_and_place() {

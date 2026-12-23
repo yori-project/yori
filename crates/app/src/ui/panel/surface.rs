@@ -6,7 +6,7 @@ mod permissions;
 fn button(c: &mut Canvas, rect: Rect, hit: Hit, label: &str, panel: &Panel) {
     let ui = c.ui();
     let target = Target::Panel(panel.generation, hit);
-    let primary = panel.browser.focus == Some(hit) || hit == panel.primary() || matches!(hit, Hit::Install);
+    let primary = hit == panel.primary();
     let (fill, colour) = if primary {
         (ui.accent, ui.text_on_accent)
     } else if c.look.hover.as_ref() == Some(&target) {
@@ -80,22 +80,12 @@ pub(in crate::ui) fn draw(s: &mut Scene, panel: &Panel, look: &Look, fonts: &mut
     let row = Rect::new(card.x + PAD, card.y + 10.0, card.w - 2.0 * PAD, 28.0);
     let set = Type { face: Face::UiMedium, size: look.ui_size, colour: ui.label };
     let ready = matches!(panel.stage, Stage::Ready(..));
-    let source = if fixture() { "Fixture" } else { "Private panel" };
-    let caption = match panel.package() {
-        Some(p) if ready && fixture() => format!("{source} · {}", p.name),
-        Some(p) if ready => format!("{} · {}", p.name, p.version),
-        _ => source.to_owned(),
-    };
-    c.fitted(Rect { w: row.w - if ready { 235.0 } else { 76.0 }, ..row }, set, &caption);
-    if !ready && !panel.removing && panel.browser.return_to {
-        button(
-            &mut c,
-            Rect { x: row.right() - 184., w: 112., ..row },
-            Hit::Browse(crate::panel::browser::Nav::Refresh),
-            "Extensions",
-            panel,
-        );
-    }
+    let name = panel.package().map_or("", |p| &p.name);
+    c.fitted(
+        Rect { w: row.w - if ready { 235.0 } else { 76.0 }, ..row },
+        Type { face: Face::UiSemibold, colour: ui.text, ..set },
+        name,
+    );
     if ready && !panel.removing {
         button(
             &mut c,
@@ -128,14 +118,7 @@ pub(in crate::ui) fn draw(s: &mut Scene, panel: &Panel, look: &Look, fonts: &mut
 }
 
 fn confirm(c: &mut Canvas, panel: &Panel, row: Rect, set: Type) {
-    let prompt = if matches!(panel.stage, Stage::RemoveInstalled | Stage::Review)
-        && let Some(p) = panel.package()
-    {
-        c.fitted(Rect { y: row.y + STEP, ..row }, set, &format!("{}   ·   {}", p.name, p.version));
-        "Remove this extension and keep its saved data?"
-    } else if panel.bad_index() {
-        "Forget cached metadata and keep private data?"
-    } else if panel.recovery.is_some() {
+    let prompt = if panel.recovery.is_some() {
         "Discard the last visible draft?"
     } else if panel.allowed(Scope::Storage) {
         "Remove plugin and keep private data?"
@@ -153,52 +136,14 @@ fn draw_content(c: &mut Canvas, panel: &Panel, body: Rect, set: Type) {
         return;
     }
     match &panel.stage {
-        Stage::Review => permissions::draw(c, panel, body, set),
-        Stage::Checking(_) => {
-            c.fitted(body, set, "Checking publisher and approval…");
-        }
         Stage::Ready(..) if panel.access => permissions::draw(c, panel, body, set),
         Stage::Ready(_, view) => controls::draw(c, panel, body, view),
-        Stage::Install(url) => installer(c, panel, row, set, url),
-        Stage::Stopped(why) if panel.recovery.is_some() => permissions::recover(c, panel, body, set, why),
-        Stage::Stopped(why) => stopped(c, panel, body, set, why),
+        Stage::Stopped(why) => permissions::recover(c, panel, body, set, why),
         Stage::Pending(_) => {
-            c.fitted(body, set, "Opening panel…");
+            c.fitted(body, set, "Working…");
         }
-        Stage::Closed | Stage::RemoveInstalled => {}
-    }
-}
-
-fn stopped(c: &mut Canvas, panel: &Panel, row: Rect, set: Type, why: &str) {
-    let last = Rect { y: row.y + 3.0 * STEP, ..row };
-    if panel.bad_index() {
-        button(c, last, Hit::Remove, "Forget cached manifest", panel);
-    } else if panel.package().is_some() && panel.kept_release().is_none() && why != "panel removed" {
-        button(c, last, Hit::Remove, "Remove cached plugin", panel);
-    }
-    c.fitted(row, set, why);
-    button(c, Rect { y: row.y + STEP, ..row }, Hit::Retry, "Back to installation", panel);
-    if let Some(kept) = panel.kept_release() {
-        let label = format!("Installed {} was kept · reopen it", kept.version);
-        button(c, Rect { y: row.y + 2.0 * STEP, ..row }, Hit::Reopen, &label, panel);
-    }
-}
-
-fn installer(c: &mut Canvas, panel: &Panel, row: Rect, set: Type, url: &str) {
-    c.fitted(row, Type { face: Face::UiSemibold, size: set.size + 3., colour: c.ui().text }, "Install from GitHub");
-    c.fitted(Rect { y: row.y + STEP, ..row }, set, "Paste a public GitHub repository URL");
-    editor(c, panel, Rect { y: row.y + 63., h: 36.0, ..row }, Field::Repository, ("Repository", url, false));
-    button(c, Rect { y: row.y + 106.0, ..row }, Hit::Inspect, "Review release", panel);
-
-    c.fitted(
-        Rect { y: row.y + if panel.packages.len() > 1 { 214. } else { 148. }, ..row },
-        set,
-        "Older panel data stays separate.",
-    );
-    if panel.packages.len() > 1 {
-        for (index, package) in panel.packages.iter().enumerate() {
-            button(c, Rect { y: row.y + 148.0 + index as f32 * STEP, ..row }, Hit::Choose(index), &package.name, panel);
-        }
+        // Settings shows the way there.
+        Stage::Closed | Stage::Install(_) | Stage::Checking(_) | Stage::Review | Stage::RemoveInstalled => {}
     }
 }
 

@@ -146,7 +146,7 @@ fn closing_or_moving_settings_preserves_the_windows_private_panel() {
         w.run(Command::Settings, &[]).unwrap();
         let tab = w.layout.active().unwrap().id;
         let second = w.tab_to_new_window(None).unwrap();
-        w.win_mut().panel.open();
+        w.win_mut().panel.run_sample();
         if move_tab {
             w.move_tab_to(tab, first).unwrap();
         } else {
@@ -158,4 +158,29 @@ fn closing_or_moving_settings_preserves_the_windows_private_panel() {
         w.close_window(Some(second)).unwrap();
         assert_eq!(w.layout.windows(), [first]);
     }
+}
+
+#[test]
+fn installed_extensions_are_found_by_name_and_open_where_they_can_run() {
+    if !crate::panel::SUPPORTED {
+        return;
+    }
+    let mut w = connected(None, vec![]);
+    let titles = |w: &Workspace| w.jump_items().into_iter().map(|item| item.title).collect::<Vec<_>>();
+    assert!(!titles(&w).contains(&"Private panel".to_string()));
+    w.win_mut().panel.run_sample();
+    let package = w.win().panel.package().unwrap().clone();
+    w.extensions = vec![crate::panel::Extension { name: package.name.clone(), repository: package.repository.clone() }];
+    let item = w.jump_items().into_iter().find(|item| item.title == package.name).expect("listed by name");
+    let (command, args) = item.target.as_command().unwrap();
+
+    w.win_mut().panel.visible = false;
+    w.run(command, &args).unwrap();
+    assert!(w.win().panel.side_visible() && w.settings_tab.is_none(), "a running one comes back beside the panes");
+
+    w.win_mut().panel = Default::default();
+    w.run(command, &args).unwrap();
+    assert_eq!(w.settings_section, Section::Extensions);
+    assert_eq!(w.win().panel.browser.wanted.as_ref(), Some(&package.repository));
+    assert!(!w.win().panel.side_visible());
 }

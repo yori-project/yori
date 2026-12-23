@@ -74,6 +74,8 @@ pub enum Target {
     /// Forward a port of a machine, or stop forwarding one (`forward.open`,
     /// `forward.stop`).
     Forward(Forwarding),
+    /// Open the installed extension from this repository (`extensions.open`).
+    Extension(String),
 }
 
 /// What a Jump anywhere item does with a machine's ports.
@@ -127,6 +129,7 @@ impl Target {
             Target::HandOver(_) => "hand-over",
             Target::ToWindow(_) => "to-window",
             Target::Forward(_) => "forward",
+            Target::Extension(_) => "extension",
         }
     }
 
@@ -144,12 +147,14 @@ impl Target {
             Target::HandOver(who) => who.clone(),
             Target::ToWindow(w) => w.clone(),
             Target::Forward(f) => f.id(),
+            Target::Extension(repository) => repository.clone(),
         }
     }
 
     /// The command picking it runs, with its arguments, for a target that
     /// is a command with arguments: a session opened, an SSH address card,
-    /// a hand-over, a tab moved to a window, a port forwarded or stopped.
+    /// a hand-over, a tab moved to a window, a port forwarded or stopped, an
+    /// extension opened.
     pub fn as_command(&self) -> Option<(Command, Vec<String>)> {
         match self {
             Target::Session { machine, session } => {
@@ -159,6 +164,7 @@ impl Target {
             Target::HandOver(who) => Some((Command::HandOver, vec![who.clone()])),
             Target::ToWindow(window) => Some((Command::TabToWindow, vec![window.clone()])),
             Target::Forward(f) => Some(f.command()),
+            Target::Extension(repository) => Some((Command::Extensions, vec![repository.clone()])),
             _ => None,
         }
     }

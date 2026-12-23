@@ -30,9 +30,8 @@ without tabs. Explicit window close is unchanged.
 Menus and dialogs precede catalogue keys. Allow app shortcuts, keep
 paste in search and send remaining keys to the section. Use the tab's
 normal close. Escape backs out of details, then closes Settings.
-Review or opening Private panel returns to the usual side panel by
-closing Settings. Keep the replacement confirmation and allow returning
-to Extensions. No private screenshots or search text in state.
+Keep the replacement confirmation. (Where a review is shown changed on
+23 December: see the last section.) No private screenshots or search text in state.
 
 A failed load keeps refresh available. Ignore stale replies. Restart
 forgets the view. Existing signing, isolation and storage rules govern
@@ -44,9 +43,8 @@ Extend S-090 with Settings navigation and reopening a draft. Check
 narrow panes, shortcuts and release review in a scratch app.
 
 Review clarified that the narrow section button gets its keys first.
-Load on transition only. Register review before closing Settings.
-While the window owns a panel, including hidden work or a pending
-review, keep it available through Jump anywhere → Private panel.
+Load on transition only. While the window owns a running extension, even
+hidden, keep it available through Jump anywhere.
 Explicit close still works. On restart the existing restore path drops
 windows with no restored tabs.
 
@@ -70,3 +68,41 @@ display shows them instead of nothing.
 
 Publisher text stays inert plain text. Only the page's own headings have
 a line across the page above them, so a README can't imitate one.
+
+## One place to install, one place to run
+
+Owner request, 23 December 2026: "I dont get the private panel page". The
+right of the window was a running extension, an install form and a review
+in turn. It now only ever shows a running extension, under its name.
+
+1. Review, permissions, installation, failure and removal are on the
+   extension's page in Settings, as is the URL form. What there is to
+   decide comes first. The team and fingerprints follow under
+   **Details**. Every check and confirmation is unchanged.
+2. Jump anywhere lists installed extensions by name instead of
+   **Private panel**, and `extensions.open <repository>` replaces
+   `panel.open`. With none installed, nothing is added.
+
+**States.** The stages of a panel stay as they were. One rule divides
+them: an extension is *running* if it is open or has stopped with a draft
+to recover. The side panel draws only that. Anything else but closed is
+drawn on the page.
+
+**Transitions.** Installing keeps the page until the extension's first
+view arrives, then closes Settings, so a failure is explained where it
+was started, with the kept release to reopen. Leaving the page ends an
+unfinished review and its grants. A worker already opening or removing
+goes on: the extension then appears without taking the keys, and a
+failure is said in the window. A removal reads the list again. A removal
+from beside the panes that fails keeps the draft and says why.
+
+**By name.** A running extension comes back. Otherwise the section loads,
+then goes to the extension's page and its review, never at the same time,
+because both hold the policy's lock. A blocked release stops at its page.
+The names are read off the UI thread each time Jump anywhere opens. They
+are authenticated and read without a lock, which is safe because a
+manifest is only replaced whole.
+
+**Checks.** S-090, `just registry-proof`, `just panel-proof` and
+`just portable-lifecycle` walk the whole path, and the last screen of a
+review is reached by keyboard at 640×400.

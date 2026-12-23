@@ -49,3 +49,13 @@ pub(super) async fn browse_with_draft(alice: &Person) -> Result<()> {
         .sees_that("browsing preserved the draft", |s| s["panel"]["components"][1]["value"] == "Sketch the garden")
         .await
 }
+
+/// Jump anywhere has the installed extension under its own name.
+pub(super) async fn pick_by_name(alice: &Person) -> Result<()> {
+    alice.does("jump", &[]).await?;
+    for key in ["n", "o", "t", "e", "b"] {
+        alice.presses(key).await?;
+    }
+    alice.sees_that("finds Notebook", |s| s["jump"]["items"][0]["title"] == "Notebook").await?;
+    alice.presses("Enter").await
+}
