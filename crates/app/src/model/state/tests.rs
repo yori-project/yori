@@ -8,6 +8,7 @@ fn workspace() -> Workspace {
     let mut w = Workspace::new(Keymap::defaults(Platform::Mac), None, "box".into(), None);
     w.set_geometry(Geometry {
         pane_area: Rect::new(268.0, 44.0, 1164.0, 848.0),
+        strip_right: 1432.0,
         cell_w: 8.0,
         cell_h: 20.0,
         gap: 6.0,

@@ -11,6 +11,9 @@ use yori_client::Size;
 pub struct Geometry {
     /// The area panes share in the tab shown.
     pub pane_area: Rect,
+    /// Where the tab strip ends: the window's content's right edge, past
+    /// any side panel, so what ends the strip never moves for one.
+    pub strip_right: f32,
     /// A terminal cell's width.
     pub cell_w: f32,
     /// A terminal cell's height.

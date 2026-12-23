@@ -40,6 +40,7 @@ fn a_paste_goes_in_pieces_cut_between_characters_and_outside_its_brackets() {
 pub(super) fn geometry() -> Geometry {
     Geometry {
         pane_area: Rect::new(268.0, 44.0, 1164.0, 848.0),
+        strip_right: 1432.0,
         cell_w: 8.0,
         cell_h: 20.0,
         gap: 6.0,
