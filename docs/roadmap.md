@@ -38,6 +38,21 @@ crates.
 - **T5s.2 Worktree selection and order** Keep size order stable
   and let owners select any combination for review.
 
+## M5t — Languages ([gate](gates/M5t.md), locked 2026-12-23)
+
+- **T5t.1 Messages and the English pack**: the language pack format, the
+  `language` setting, and a check that finds text no pack holds.
+- **T5t.2 Every text from the pack**: the app's words move out of the code,
+  one area at a time, with the English unchanged.
+- **T5t.3 Japanese text**: font choice by language, line breaking, and
+  widths measured rather than counted.
+- **T5t.4 The Japanese pack**: glossary, translation and a second pass
+  that checks its meaning.
+- **T5t.5 Adding and editing languages**: files in the config folder add a
+  language or change a shipped one, with a guide.
+- **T5t.6 Refusals in the app's words**: the daemon's reasons as values,
+  worded by the app. Its part needs a gate in the daemon's repository.
+
 ## M8: Anywhere, and the cloud tier (optional for users)
 
 Reshaped by the owner on 2026-11-17. The base app keeps working with no

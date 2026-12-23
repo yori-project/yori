@@ -320,6 +320,18 @@ the interface as a setting and for the outline of the app's icon;
 `cargo deny` is unaffected (fonts aren't crates); D11's list for code is
 unchanged.
 
+**D36. The app's words live in language packs** (accepted, owner, 2026-12-23; gate [M5t](gates/M5t.md)).
+Every text the app shows comes from a pack: one TOML file per language,
+built in, English the default. A person adds or changes one with a file in
+the config folder's `languages/`; Yori never downloads one. A text a pack
+lacks shows in English and never fails a check or holds a release. Why:
+packs are small, so building them in works offline, matches the app's
+version and is covered by its signature, which matters for the words of
+trust questions. Consequences: code makes messages, never sentences, and
+decides nothing by words; a font a language needs and the system lacks is
+downloaded once, when asked for, checked against a hash built into the app
+(D32's rule on font licences holds for it too).
+
 
 **D11 · local runtime comparison, 22 December 2026.** Under
 [T10f.10](gates/M10f.md), the owner permits Apache-2.0 WITH LLVM-exception
