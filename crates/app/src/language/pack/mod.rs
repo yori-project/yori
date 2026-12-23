@@ -64,28 +64,42 @@ pub enum Wrong {
     FontRegion,
     /// A character that draws nothing.
     Unseen(char),
-    /// The form named isn't text in quotes.
-    FormNotText(String),
-    /// No form for `other`.
-    NoOtherForm,
-    /// A form of this name, which there isn't.
-    NoSuchForm(String),
     /// Nothing to read.
     Empty,
     /// Longer than [`MAX_TEXT`].
     TooLong,
-    /// A `{` or `}` that is neither a value's nor doubled.
-    LoneBrace,
-    /// A value's place that can't be a value's name.
-    ValueName(String),
     /// Not a text of Yori's.
     NotATextOfOurs,
-    /// Forms, with no count to choose one by.
-    FormsWithoutCount,
-    /// A value the English doesn't have.
-    UnknownValue(String),
-    /// A value of the English's that isn't in it.
-    LeavesOut(String),
+    /// Its forms.
+    Forms(WrongForms),
+    /// The values it puts in.
+    Values(WrongValues),
+}
+
+/// Why a text's forms can't be used.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WrongForms {
+    /// The one named isn't text in quotes.
+    NotText(String),
+    /// None for `other`.
+    NoOther,
+    /// One of this name, which there isn't.
+    NoSuch(String),
+    /// No count to choose one by.
+    WithoutCount,
+}
+
+/// Why the values a text puts in can't be used.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WrongValues {
+    /// A `{` or `}` that is neither a value's nor doubled.
+    LoneBrace,
+    /// A place that can't be a value's name.
+    BadName(String),
+    /// One the English doesn't have.
+    Unknown(String),
+    /// One of the English's is left out.
+    LeftOut(String),
 }
 
 impl Fault {
@@ -199,12 +213,12 @@ fn forms(value: &Spanned<DeValue<'_>>) -> Result<BTreeMap<Form, Vec<Piece>>, Wro
             for (key, value) in table {
                 let form = form(key.get_ref())?;
                 let DeValue::String(text) = value.get_ref() else {
-                    return Err(Wrong::FormNotText(key.get_ref().to_string()));
+                    return Err(Wrong::Forms(WrongForms::NotText(key.get_ref().to_string())));
                 };
                 forms.insert(form, pieces(text)?);
             }
             if !forms.contains_key(&Form::Other) {
-                return Err(Wrong::NoOtherForm);
+                return Err(Wrong::Forms(WrongForms::NoOther));
             }
             Ok(forms)
         }
@@ -220,7 +234,7 @@ fn form(name: &str) -> Result<Form, Wrong> {
         "few" => Form::Few,
         "many" => Form::Many,
         "other" => Form::Other,
-        _ => return Err(Wrong::NoSuchForm(name.to_string())),
+        _ => return Err(Wrong::Forms(WrongForms::NoSuch(name.to_string()))),
     })
 }
 
@@ -245,7 +259,7 @@ fn pieces(text: &str) -> Result<Vec<Piece>, Wrong> {
             rest = after;
             continue;
         }
-        let end = rest.find('}').filter(|_| brace == "{").ok_or(Wrong::LoneBrace)?;
+        let end = rest.find('}').filter(|_| brace == "{").ok_or(Wrong::Values(WrongValues::LoneBrace))?;
         if !words.is_empty() {
             pieces.push(Piece::Words(std::mem::take(&mut words)));
         }
@@ -267,7 +281,7 @@ fn value(inside: &str) -> Result<Piece, Wrong> {
     let named = name.starts_with(|c: char| c.is_ascii_lowercase())
         && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
     if !named {
-        return Err(Wrong::ValueName(inside.to_string()));
+        return Err(Wrong::Values(WrongValues::BadName(inside.to_string())));
     }
     Ok(Piece::Value { name: name.to_string(), message })
 }

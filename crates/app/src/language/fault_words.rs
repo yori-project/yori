@@ -3,7 +3,7 @@
 //! the reading.
 
 use super::messages::pack as says;
-use super::pack::{Fault, MAX_NAME, MAX_TEXT, Wrong, readable};
+use super::pack::{Fault, MAX_NAME, MAX_TEXT, Wrong, WrongForms, WrongValues, readable};
 use super::{Message, Said, Theirs};
 
 impl Fault {
@@ -16,19 +16,31 @@ impl Fault {
             Wrong::NameLength => says::name_length(key, Theirs::number(MAX_NAME)),
             Wrong::FontRegion => says::font_region_is(key),
             Wrong::Unseen(c) => says::unseen(key, Theirs::code(format!("U+{:04X}", u32::from(*c)))),
-            Wrong::FormNotText(form) => says::form_not_text(key, quoted(form)),
-            Wrong::NoOtherForm => says::no_other_form(key),
-            Wrong::NoSuchForm(form) => says::no_such_form(key, quoted(form)),
             Wrong::Empty => says::empty(key),
             Wrong::TooLong => says::too_long(key, Theirs::number(MAX_TEXT)),
-            Wrong::LoneBrace => says::lone_brace(key),
-            Wrong::ValueName(value) => says::value_name(key, place_of(value)),
             Wrong::NotATextOfOurs => says::not_ours(key),
-            Wrong::FormsWithoutCount => says::forms_without_count(key),
-            Wrong::UnknownValue(value) => says::unknown_value(key, place_of(value)),
-            Wrong::LeavesOut(value) => says::leaves_out(key, place_of(value)),
+            Wrong::Forms(wrong) => forms_said(key, wrong),
+            Wrong::Values(wrong) => values_said(key, wrong),
         };
         message.into()
+    }
+}
+
+fn forms_said(key: Theirs, wrong: &WrongForms) -> Message {
+    match wrong {
+        WrongForms::NotText(form) => says::form_not_text(key, quoted(form)),
+        WrongForms::NoOther => says::no_other_form(key),
+        WrongForms::NoSuch(form) => says::no_such_form(key, quoted(form)),
+        WrongForms::WithoutCount => says::forms_without_count(key),
+    }
+}
+
+fn values_said(key: Theirs, wrong: &WrongValues) -> Message {
+    match wrong {
+        WrongValues::LoneBrace => says::lone_brace(key),
+        WrongValues::BadName(value) => says::value_name(key, place_of(value)),
+        WrongValues::Unknown(value) => says::unknown_value(key, place_of(value)),
+        WrongValues::LeftOut(value) => says::leaves_out(key, place_of(value)),
     }
 }
 

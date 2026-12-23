@@ -3,7 +3,7 @@
 
 use super::Spec;
 use super::messages::TEXTS;
-use super::pack::{Fault, FontRegion, Form, Pack, Piece, Text, Wrong};
+use super::pack::{Fault, FontRegion, Form, Pack, Piece, Text, Wrong, WrongForms, WrongValues};
 use super::plural::Plurals;
 use super::said::{Message, Said, Value};
 use super::shown::{Origin, Shown};
@@ -162,16 +162,16 @@ impl Layer {
 fn usable(text: &Text, spec: &Spec, plurals: &Plurals) -> Result<(), Wrong> {
     let wanted: BTreeSet<&str> = spec.values.iter().copied().collect();
     if text.forms.len() > 1 && !wanted.contains("count") {
-        return Err(Wrong::FormsWithoutCount);
+        return Err(Wrong::Forms(WrongForms::WithoutCount));
     }
     for (form, pieces) in &text.forms {
         let has = Text::values(pieces);
         if let Some(unknown) = has.difference(&wanted).next() {
-            return Err(Wrong::UnknownValue(unknown.to_string()));
+            return Err(Wrong::Values(WrongValues::Unknown(unknown.to_string())));
         }
         let missing = wanted.difference(&has).find(|name| **name != "count" || !plurals.is_one_number(*form));
         if let Some(missing) = missing {
-            return Err(Wrong::LeavesOut(missing.to_string()));
+            return Err(Wrong::Values(WrongValues::LeftOut(missing.to_string())));
         }
     }
     Ok(())
