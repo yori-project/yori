@@ -163,3 +163,5 @@ and a user-added agent. *Done when* all five pass.
   Keep verified releases usable offline without a weekly signing run.
 - **T10f.15** [Extensions in Settings](designs/extensions-tab.md).
   Use the existing section list and narrow menu beside Machines.
+- **T10f.16** [Distribute Extensions](designs/extension-distribution.md).
+  Verify and embed the desktop runtime on Apple silicon and x86-64 Linux.
