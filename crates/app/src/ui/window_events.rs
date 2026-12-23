@@ -53,6 +53,7 @@ impl ApplicationHandler<UserEvent> for App {
         let why = match &event {
             UserEvent::Wake => "a notice",
             UserEvent::Panel(..) => "a panel reply",
+            UserEvent::Extensions(_) => "the installed extensions",
             UserEvent::Fonts => "the installed fonts read",
             UserEvent::Automation(_) => "automation",
             UserEvent::Paste { .. } => "a paste",
@@ -108,7 +109,11 @@ impl App {
     fn user_event_in(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
         match event {
             UserEvent::Wake => self.take_notices(),
-            UserEvent::Panel(window, reply) => self.workspace.change_view(window, |w| w.panel.receive(reply)),
+            UserEvent::Panel(window, reply) => self.panel_replied(window, reply),
+            UserEvent::Extensions(installed) => {
+                self.workspace.extensions = installed;
+                self.workspace.refresh_jump();
+            }
             // More of the installed fonts is known: rows drawn with boxes for now again.
             UserEvent::Fonts => {
                 if self.provisional {

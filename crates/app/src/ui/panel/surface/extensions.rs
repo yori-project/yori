@@ -5,6 +5,7 @@ mod details;
 mod markdown;
 mod pins;
 mod reader;
+mod review;
 mod screenshots;
 #[cfg(test)]
 mod tests;
@@ -26,7 +27,9 @@ pub(in crate::ui) fn draw(c: &mut Canvas, p: &Panel, area: Rect, view: Rect) {
     content(c, p, area, view);
     // Use the full control rectangles before Settings clips them for pointer input.
     for control in &c.s.hits[start..] {
-        if let Target::Panel(_, hit @ (Hit::Browse(_) | Hit::Edit(Field::Search))) = control.target {
+        if let Target::Panel(_, hit) = control.target
+            && hit != Hit::Background
+        {
             let rect = control.rect;
             let shift = (rect.bottom() - view.bottom()).max(0.) + (rect.y - view.y).min(0.);
             let offset = (view.y - area.y + shift).clamp(0., area.h - view.h);
@@ -43,6 +46,8 @@ fn content(c: &mut Canvas, p: &Panel, area: Rect, view: Rect) -> f32 {
         title(c, row, "Loading extensions…");
     } else if let Some(intent) = b.confirm {
         confirm(c, p, row, intent)
+    } else if p.setting_up() {
+        return review::draw(c, p, area, view);
     } else if let Some(entry) = b.selected() {
         let Some(category) = b.report else { return details::draw(c, p, area, view, entry) };
         report(c, p, row, entry, category)
@@ -80,12 +85,21 @@ fn below(r: Rect, dy: f32) -> Rect {
     Rect { y: r.y + dy, ..r }
 }
 fn nav(c: &mut Canvas, p: &Panel, r: Rect, action: Nav, label: &str) {
-    let hit = Hit::Browse(action);
+    control(c, p, r, Hit::Browse(action), label);
+}
+fn control(c: &mut Canvas, p: &Panel, r: Rect, hit: Hit, label: &str) {
     let ui = c.ui();
     let target = Target::Panel(p.generation, hit);
-    let primary = matches!(action, Nav::Begin(Intent::Review) | Nav::Proceed | Nav::Browser);
-    let active = matches!(action,Nav::Tab(t) if t==p.browser.tab)
-        || matches!(action,Nav::Report(t) if Some(t)==p.browser.report);
+    let primary = matches!(
+        hit,
+        Hit::Browse(Nav::Begin(Intent::Review) | Nav::Proceed | Nav::Browser) | Hit::Inspect | Hit::Install
+    );
+    let active = match hit {
+        Hit::Browse(Nav::Tab(tab)) => tab == p.browser.tab,
+        Hit::Browse(Nav::Report(category)) => Some(category) == p.browser.report,
+        Hit::Scope(scope) => p.allowed(scope),
+        _ => false,
+    };
     let hover = c.look.hover.as_ref() == Some(&target);
     let (fill, colour, border) = if primary {
         (ui.accent, ui.text_on_accent, ui.accent)
@@ -193,7 +207,7 @@ fn card(c: &mut Canvas, p: &Panel, r: Rect, i: usize, entry: &Entry) {
     c.s.hit_area(r, target, &m.name);
 }
 fn confirm(c: &mut Canvas, p: &Panel, row: Rect, intent: Intent) {
-    title(c, row, "Close the current panel?");
+    title(c, row, "Close the open extension?");
     line(c, below(row, 52.), "Unsaved and memory-only changes will be lost. Saved data stays private.");
     line(
         c,

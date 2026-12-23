@@ -182,7 +182,7 @@ fn an_open_extension_beside_the_panes_leaves_jump_anywhere_at_the_right_edge() {
         (w.win().geometry.unwrap().pane_area.w, scene(w).jump.unwrap().0)
     };
     let (panes, jump) = drawn(&mut w);
-    w.win_mut().panel.open();
+    w.win_mut().panel.run_sample();
     let (beside, moved) = drawn(&mut w);
     assert!(beside < panes, "the panes make room");
     assert_eq!(moved, jump);

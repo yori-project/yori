@@ -49,13 +49,13 @@ fn run(mut command: Command, root: &Path, mode: Option<&str>) -> Result<()> {
     if mode == Some("registry") {
         command.env("YORI_TEST_PANEL", root);
         proof::registry::assets(root)?;
-        exercise(&mut command, root, Some(proof::registry::run), Launch::Panel)?;
-        return exercise(&mut command, root, Some(proof::registry::restart), Launch::Panel);
+        exercise(&mut command, root, Some(proof::registry::run), Launch::Discover)?;
+        return exercise(&mut command, root, Some(proof::registry::restart), Launch::Discover);
     }
     let verify = mode == Some("proof");
-    exercise(&mut command, root, verify.then_some(proof::run as Proof), Launch::Panel)?;
+    exercise(&mut command, root, verify.then_some(proof::run as Proof), Launch::Discover)?;
     if verify {
-        exercise(&mut command, root, Some(proof::restart), Launch::Panel)?;
+        exercise(&mut command, root, Some(proof::restart), Launch::Discover)?;
     }
     Ok(())
 }
@@ -82,7 +82,7 @@ fn scratch_environment(command: &mut Command, root: &Path) {
 
 fn verify_disabled(mut command: Command, root: &Path) -> Result<()> {
     fs::create_dir(root.join("config"))?;
-    fs::write(root.join("config/keys.toml"), "[app]\ncmd-shift-j = 'panel.open'\ncmd-shift-y = 'extensions.open'\n")?;
+    fs::write(root.join("config/keys.toml"), "[app]\ncmd-shift-y = 'extensions.open'\n")?;
     command.env("YORI_TEST_PANEL", root);
     exercise(&mut command, root, Some(disabled), Launch::Default)
 }
@@ -112,7 +112,6 @@ const FIXTURE: &str = "portable-fixture";
 
 enum Launch {
     Default,
-    Panel,
     Discover,
 }
 type Proof = fn(&AppSocket, u32, &Path) -> Result<()>;
@@ -126,7 +125,7 @@ fn exercise(command: &mut Command, root: &Path, verify: Option<Proof>, launch: L
         return Err(error);
     }
     if verify.is_none() {
-        println!("Choose Review release. Close the window to discard the scratch session.");
+        println!("Choose Install from URL or an extension. Close the window to discard the scratch session.");
     }
     let status = child.wait()?;
     ensure!(status.success(), "the demo ended with {status}");
@@ -137,9 +136,6 @@ fn walkthrough(child: &mut Child, root: &Path, verify: Option<Proof>, launch: La
     let socket = AppSocket::in_app_home(&root.join("app"));
     open(child, &socket)?;
     match launch {
-        Launch::Panel => {
-            socket.run("panel.open", &[])?;
-        }
         Launch::Discover => {
             socket.run("extensions.open", &[])?;
         }
@@ -165,19 +161,15 @@ fn open(child: &mut Child, socket: &AppSocket) -> Result<()> {
 }
 
 fn disabled(app: &AppSocket, _: u32, root: &Path) -> Result<()> {
-    for id in ["panel.open", "extensions.open"] {
-        ensure!(
-            app.state()?["problems"].to_string().contains(&format!("no command called `{id}`")),
-            "shortcut {id} accepted"
-        );
-        ensure!(app.run(id, &[]).is_err(), "{id} available");
-    }
-    for chord in ["cmd-shift-j", "cmd-shift-y"] {
-        app.key(chord)?;
-        let view = app.state()?;
-        ensure!(yori_automation::state::labels(&view).contains(&"Add a machine"));
-        ensure!(!yori_automation::state::labels(&view).contains(&"Extensions"));
-    }
+    ensure!(
+        app.state()?["problems"].to_string().contains("no command called `extensions.open`"),
+        "shortcut to Extensions accepted"
+    );
+    ensure!(app.run("extensions.open", &[]).is_err(), "Extensions available");
+    app.key("cmd-shift-y")?;
+    let view = app.state()?;
+    ensure!(yori_automation::state::labels(&view).contains(&"Add a machine"));
+    ensure!(!yori_automation::state::labels(&view).contains(&"Extensions"));
     for folder in ["fixture-approvals", "panel-approvals"] {
         ensure!(!root.join("app").join(folder).exists());
     }

@@ -4,6 +4,8 @@ use crate::prelude::*;
 
 mod extensions;
 
+const NOTEBOOK: &str = "https://github.com/yori-project/yori-notebook-plugin";
+
 /// S-090: a private panel installed from the official GitHub URL keeps a draft across machines and moves its card privately.
 #[scenario(id = "S-090", tags = ["app", "cli", "network"])]
 async fn a_private_panel_keeps_its_draft_across_machines(w: &mut World) -> Result<()> {
@@ -146,7 +148,7 @@ async fn compose_after_terminal_clear(alice: &Person) -> Result<()> {
                 .is_some_and(|panes| panes.iter().any(|p| p["focused"] == true && p["marked_text"] == "terminal"))
         })
         .await?;
-    alice.does("panel.open", &[]).await?;
+    extensions::pick_by_name(alice).await?;
     alice.clicks("Title").await?;
     alice.composes("").await?;
     alice.composes("に").await?;
@@ -191,7 +193,7 @@ async fn cancel_and_recover(alice: &Person, kai: &Person, shared: &Terminal) -> 
 }
 
 async fn check_transfers(alice: &Person, kai: &Person, shared: &Terminal, here: &Terminal) -> Result<()> {
-    alice.does("panel.open", &[]).await?;
+    alice.does("extensions.open", &[NOTEBOOK]).await?;
     alice.clicks("Access").await?;
     alice.goes_to_the_pane_of(shared).await?;
     alice.selects_first_word(shared).await?;
@@ -221,7 +223,7 @@ async fn check_transfers(alice: &Person, kai: &Person, shared: &Terminal, here: 
         s.to_string().contains("after-capture-91") && private(s)
     })
     .await?;
-    alice.does("panel.open", &[]).await?;
+    alice.does("extensions.open", &[NOTEBOOK]).await?;
     alice.clicks("Access").await?;
     alice.goes_to_the_pane_of(here).await?;
     alice.clicks("Share project name").await?;
@@ -238,12 +240,10 @@ async fn check_transfers(alice: &Person, kai: &Person, shared: &Terminal, here: 
 }
 
 async fn install_and_edit(alice: &Person) -> Result<()> {
-    alice.does("jump", &[]).await?;
-    for key in ["p", "a", "n", "e", "l"] {
-        alice.presses(key).await?;
-    }
-    alice.sees_that("finds Private panel", |s| s["jump"]["items"][0]["title"] == "Private panel").await?;
-    alice.presses("Enter").await?;
+    alice.does("extensions.open", &[]).await?;
+    alice.clicks("Install from URL").await?;
+    alice.sees_button("Repository").await?;
+    alice.commits_text(NOTEBOOK).await?;
     alice.clicks("Review release").await?;
     alice.sees_button("Install anyway").await?;
     shot(alice, "install").await?;

@@ -70,7 +70,7 @@ impl Session {
             let reply = |result| deliver(Delivery { instance: instance.clone(), result });
             let result = match start {
                 Start::Open => super::serve(&package, requests, latest, |view| reply(Ok(super::Response::View(view)))),
-                Start::Remove => remove_cache(&package).and(Err("panel removed")),
+                Start::Remove => remove_cache(&package).and(Err(super::delivery::REMOVED)),
             };
             if let Err(why) = result {
                 reply(Err(why));

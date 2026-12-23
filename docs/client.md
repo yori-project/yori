@@ -2380,8 +2380,9 @@ diff or the text under it (nothing, over the dialog).
 
 ## Extensibility [12]
 
-M10f brings the [private Mac panel](private-panel.md) forward.
-On Apple silicon, Jump anywhere → Private panel opens it in this window.
+M10f brings [extensions](private-panel.md) forward. Settings → Extensions
+reviews and installs them, and Jump anywhere opens an installed one by its
+name, at the right of this window.
 General views, viewports and user-defined agents stay in M10 (D15).
 The app renders the guest’s controls even with no daemon or panes.
 

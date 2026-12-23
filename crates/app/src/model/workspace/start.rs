@@ -71,6 +71,7 @@ impl Workspace {
             replies_at: None,
             setup: ScreenSetup::default(),
             recent: Vec::new(),
+            extensions: Vec::new(),
             settings_tab: None,
             themes: vec![("dark".into(), "Yori Dark".into()), ("light".into(), "Yori Light".into())],
             files: super::super::files::Files::default(),

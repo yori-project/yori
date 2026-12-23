@@ -36,7 +36,8 @@ pub fn group(target: &Target) -> Group {
         | Target::SshAddress(_)
         | Target::HandOver(_)
         | Target::ToWindow(_)
-        | Target::Forward(_) => Group::Actions,
+        | Target::Forward(_)
+        | Target::Extension(_) => Group::Actions,
     }
 }
 

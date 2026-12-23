@@ -21,6 +21,7 @@ mod portable;
 mod runner;
 pub(super) mod signed;
 mod storage;
+pub(crate) use discovery::names;
 pub(super) use discovery::{BAD_CACHE, clear_index, inspect};
 #[cfg(all(test, target_os = "linux"))]
 mod cpu_tests;
@@ -281,7 +282,7 @@ impl<'a> Active<'a> {
         self.installed.remove()?;
         #[cfg(target_os = "linux")]
         uninstall(self.package)?;
-        Err("panel removed")
+        Err(super::delivery::REMOVED)
     }
 }
 

@@ -14,6 +14,7 @@ mod delivery;
 mod editing;
 mod ending;
 pub(crate) use consent::Transfer;
+pub(crate) use delivery::Aftermath;
 use package::{Installed, Notes, Package, Scope};
 use protocol::{API, Action, Request, View};
 use session::{Session, Start, Work};
@@ -25,6 +26,15 @@ pub(crate) const SUPPORTED: bool = cfg!(all(
 ));
 #[cfg(not(feature = "panels"))]
 const _: () = assert!(!SUPPORTED);
+
+/// An installed extension, as Jump anywhere lists it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Extension {
+    /// Its name.
+    pub name: String,
+    /// Where it comes from, which is what identifies it.
+    pub repository: String,
+}
 
 #[derive(Default)]
 pub(crate) struct Panel {
@@ -38,7 +48,6 @@ pub(crate) struct Panel {
     pub page: Page,
     pub details: usize,
     pub generation: u64,
-    pub packages: Vec<package::Manifest>,
     package: Option<Arc<Package>>,
     pub access: bool,
     pub transfer: Option<Transfer>,
@@ -132,8 +141,6 @@ pub enum Hit {
     Install,
     /// Focus a native field.
     Edit(Field),
-    /// Select a test fixture.
-    Choose(usize),
     /// Select a page of controls.
     Page(usize),
     /// Next host review page.
@@ -144,40 +151,37 @@ pub enum Hit {
     ConfirmRemoval,
     /// Cancel removal.
     Cancel,
-    /// Retry from a fresh install form.
-    Retry,
+    /// Let go of the draft a stopped panel left.
+    Discard,
     /// Turn and local action identifier.
     Button(u64, u16),
 }
 
 impl Panel {
-    pub fn open(&mut self) {
-        if self.browser.open {
-            return;
-        }
+    /// Bring the running extension, hidden or not, beside the panes.
+    pub fn show(&mut self) {
         self.generation += 1;
         self.drag = None;
         self.transfer = None;
-        if matches!(self.stage, Stage::Closed) {
-            #[cfg(feature = "harness")]
-            if fixture() {
-                self.packages = package::examples();
-            }
-            self.stage = Stage::Install(String::new());
-            self.choose(0);
-        }
         self.visible = true;
         self.restore_focus();
     }
 
-    fn choose(&mut self, index: usize) {
-        if let Some(package) = self.packages.get(index) {
-            self.package = None;
-            self.repository = package.repository.clone();
-            self.stage = Stage::Install(package.repository.clone());
-            self.problem = None;
-            self.select(Some(Field::Repository));
-        }
+    /// An extension is open, or stopped with a draft to recover: all the
+    /// side panel ever shows.
+    pub fn running(&self) -> bool {
+        matches!(self.stage, Stage::Ready(..)) || self.recovery.is_some()
+    }
+
+    /// On the way to a running extension, or to its removal: shown on the
+    /// extension's page in Settings.
+    pub fn setting_up(&self) -> bool {
+        !self.running() && !matches!(self.stage, Stage::Closed)
+    }
+
+    /// Whether the running extension is the one from `repository`.
+    pub fn runs(&self, repository: &str) -> bool {
+        self.running() && self.package().is_some_and(|p| p.repository == repository)
     }
 
     pub fn package(&self) -> Option<&Arc<Package>> {
@@ -215,7 +219,7 @@ impl Panel {
         match hit {
             Hit::Browse(nav) => self.navigate(nav, deliver),
             Hit::Edit(Field::Search) if self.browser.open => self.navigate(browser::Nav::Search, deliver),
-            _ if self.browser.open => {}
+            _ if self.browser.open && !self.setting_up() => {}
             _ => self.panel_hit(hit, deliver),
         }
     }
@@ -255,8 +259,7 @@ impl Panel {
                 self.page = Page::Number(page);
                 self.select(Some(Field::Surface));
             }
-            (Hit::Choose(index), Stage::Install(_)) => self.choose(index),
-            (Hit::Retry, _) => self.request_retry(),
+            (Hit::Discard, _) if self.recovery.is_some() => self.removing = true,
             (Hit::Reopen, Stage::Stopped(_)) if self.kept_release().is_some() => {
                 self.problem = None;
                 self.inspect(self.repository.clone(), deliver);
@@ -342,7 +345,14 @@ pub(crate) fn fixture() -> bool {
 }
 
 #[cfg(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64")))]
+pub(crate) use runtime::names as installed;
+#[cfg(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64")))]
 use runtime::serve;
+
+#[cfg(not(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64"))))]
+pub(crate) fn installed() -> Vec<Extension> {
+    vec![]
+}
 
 #[cfg(not(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64"))))]
 fn serve(

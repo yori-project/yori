@@ -26,7 +26,6 @@ impl Panel {
 
     pub fn primary(&self) -> Hit {
         match &self.stage {
-            Stage::Install(_) => Hit::Inspect,
             Stage::Ready(_, view) => {
                 let field = view.components.iter().find_map(|component| match component {
                     Component::Input { id, enter, .. } if self.focus == Some(Field::Input(*id)) => *enter,
@@ -71,10 +70,13 @@ impl Panel {
             return None;
         }
         if self.browser.open {
-            return (self.focus == Some(Field::Search)).then_some(&mut self.browser.query);
+            return match (&mut self.stage, self.focus?) {
+                (_, Field::Search) => Some(&mut self.browser.query),
+                (Stage::Install(url), Field::Repository) => Some(url),
+                _ => None,
+            };
         }
         match (&mut self.stage, self.focus?) {
-            (Stage::Install(url), Field::Repository) => Some(url),
             (Stage::Ready(_, v), Field::Input(key)) => v.components.iter_mut().find_map(|c| match c {
                 Component::Input { id, value, .. } if *id == key => Some(value),
                 _ => None,
@@ -187,7 +189,7 @@ impl Panel {
     }
 
     fn edited(&mut self) {
-        if self.browser.open {
+        if self.focus == Some(Field::Search) {
             self.browser.page = 0;
             self.generation += 1;
             return;
@@ -212,9 +214,7 @@ fn valid_repository_edit(text: &str) -> bool {
 impl Panel {
     fn repository_focused(&self) -> bool {
         self.visible
-            && !self.browser.open
-            && !self.access
-            && !self.removing
+            && self.browser.open
             && self.focus == Some(Field::Repository)
             && matches!(self.stage, Stage::Install(_))
     }

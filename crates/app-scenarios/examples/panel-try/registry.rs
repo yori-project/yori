@@ -25,9 +25,9 @@ pub(crate) fn run(app: &AppSocket, pid: u32, root: &Path) -> Result<()> {
 }
 fn discover(app: &AppSocket, root: &Path, out: &Path) -> Result<()> {
     catalog(root, "unlisted")?;
-    click(app, "Review release")?;
+    review(app, NOTEBOOK)?;
     wait(app, "Install anyway")?;
-    app.run("extensions.open", &[])?;
+    click(app, "Back")?;
     wait(app, "Discover")?;
     load(root, "listed")?;
     fs::write(root.join("app/test-catalog.json"), b"[]")?;
@@ -86,29 +86,34 @@ fn read_to_the_end(app: &AppSocket, out: &Path) -> Result<()> {
 fn approved_install(app: &AppSocket, root: &Path, out: &Path) -> Result<()> {
     load(root, "approved")?;
     click(app, "Refresh")?;
-    wait(app, "Notebook")?;
-    app.run("pane.close", &[])?;
-    click(app, "Install anyway")?;
-    wait(app, "Back to installation")?;
-    ensure!(app.state()?["panel"].is_null());
-    app.shot(&out.join("stale-review.png"), None)?;
-    app.run("extensions.open", &[])?;
     click(app, "Notebook")?;
     click(app, "Review release")?;
+    wait(app, "Install approved release")?;
+    app.shot(&out.join("review.png"), None)?;
     click(app, "Allow saving on this device")?;
     click(app, "Install approved release")?;
     wait(app, "Title")?;
     app.type_text("Private draft")?;
+    app.shot(&out.join("beside.png"), None)?;
     click(app, "Hide")?;
     app.run("extensions.open", &[])?;
     wait(app, "Discover")?;
     app.run("pane.close", &[])?;
     ensure!(app.state()?["panel"].is_null());
-    app.run("panel.open", &[])?;
+    pick_by_name(app, out)?;
     ensure!(title(app)? == "Private draft");
     app.run("extensions.open", &[])?;
     click(app, "Installed")?;
     wait(app, "Notebook")?;
+    Ok(())
+}
+/// Jump anywhere has the installed extension under its own name.
+fn pick_by_name(app: &AppSocket, out: &Path) -> Result<()> {
+    app.run("jump", &[])?;
+    app.type_text("notebook")?;
+    wait_for(app, |s| s["jump"]["items"][0]["title"] == "Notebook")?;
+    app.shot(&out.join("jump.png"), None)?;
+    app.key("Enter")?;
     Ok(())
 }
 fn update(app: &AppSocket, root: &Path, out: &Path) -> Result<()> {
@@ -198,14 +203,13 @@ pub(crate) fn restart(app: &AppSocket, pid: u32, root: &Path) -> Result<()> {
     wait(app, "Blocked release")?;
     wait(app, "Remove")?;
     app.shot(&std::env::current_dir()?.join("target/registry-proof/blocked-url.png"), None)?;
-    click(app, "Next")?;
-    click(app, "Previous")?;
     click(app, "Remove")?;
     click(app, "Cancel")?;
     click(app, "Remove")?;
     app.shot(&std::env::current_dir()?.join("target/registry-proof/remove.png"), None)?;
     click(app, "Confirm removal")?;
-    wait(app, "Back to installation")?;
+    wait(app, "Discover")?;
+    ensure!(!state::labels(&app.state()?).contains(&"Notebook"));
     ensure!(executable_count(root)? == 0);
     ensure!(boundary(app, pid, root)?["children"] == json!([]));
     Ok(())
@@ -233,14 +237,12 @@ fn broken_update(app: &AppSocket, root: &Path, out: &Path) -> Result<()> {
     let snapshot = proof_file(root, "fixture-data-", "notes.json")?;
     fs::write(root.join(UPDATE), b"truncated")?;
     click(app, "Install anyway")?;
-    wait(app, "Back to installation")?;
+    wait_for(app, |s| state::labels(s).iter().any(|label| label.ends_with("was kept · reopen it")))?;
     ensure!(proof_file(root, "fixture-index-", "manifest")? == previous);
     ensure!(proof_file(root, "fixture-data-", "notes.json")? == snapshot);
     app.shot(&out.join("failed-update.png"), None)?;
     assets(root)?;
-    app.run("extensions.open", &[])?;
-    click(app, "Updates")?;
-    click(app, "Notebook")?;
+    click(app, "Back")?;
     click(app, "Review update")?;
     click(app, "Allow saving on this device")?;
     Ok(())

@@ -175,8 +175,7 @@ mod tests {
 
     #[test]
     fn a_native_reset_cannot_consume_or_be_consumed_by_automation() {
-        let mut panel = Panel::default();
-        panel.open();
+        let mut panel = Panel::at_url_form();
         let mut inputs = Compositions::default();
         let start = ImeEvent::Preedit("pending".into());
         let commit = ImeEvent::Commit("word".into());
@@ -196,8 +195,7 @@ mod tests {
 
     #[test]
     fn interrupted_preedit_keeps_its_observed_end_without_leaking_a_commit() {
-        let mut panel = Panel::default();
-        panel.open();
+        let mut panel = Panel::at_url_form();
         let mut input = Composition::Idle;
         let start = ImeEvent::Preedit("a".into());
         let commit = ImeEvent::Commit("a".into());
@@ -214,10 +212,10 @@ mod tests {
 
     #[test]
     fn a_native_display_reset_cannot_end_an_outside_composition() {
-        let (mut panel, native) = outside_mark();
+        let (_, native) = outside_mark();
         let mut inputs = Compositions { native, ..Compositions::default() };
         assert!(inputs.clear_native_mark());
-        panel.open();
+        let mut panel = Panel::at_url_form();
         assert!(inputs.native.intercept(&ImeEvent::Preedit("continued".into()), &mut panel));
         assert!(inputs.native.intercept(&ImeEvent::Commit("terminal".into()), &mut panel));
     }
@@ -234,12 +232,12 @@ mod tests {
         for focus_first in [true, false] {
             let (mut panel, mut input) = outside_mark();
             if focus_first {
-                panel.open();
+                panel = Panel::at_url_form();
             }
             let clear = ImeEvent::Preedit(String::new());
             assert!(!input.intercept(&clear, &mut panel));
             if !focus_first {
-                panel.open();
+                panel = Panel::at_url_form();
             }
             assert!(!input.intercept(&ImeEvent::Preedit("に".into()), &mut panel));
             assert!(matches!(input, Composition::Editing(revision) if revision == panel.edit_revision()));
@@ -253,12 +251,12 @@ mod tests {
         for focus_first in [true, false] {
             let (mut panel, mut input) = outside_mark();
             if focus_first {
-                panel.open();
+                panel = Panel::at_url_form();
             }
             let clear = ImeEvent::Preedit(String::new());
             input.intercept(&clear, &mut panel);
             if !focus_first {
-                panel.open();
+                panel = Panel::at_url_form();
             }
             input.intercept(&clear, &mut panel);
             input.intercept(&ImeEvent::Commit(String::new()), &mut panel);
@@ -275,7 +273,7 @@ mod tests {
         let (mut panel, mut input) = outside_mark();
         assert!(!input.intercept(&ImeEvent::Preedit(String::new()), &mut panel));
         assert!(!input.intercept(&ImeEvent::Commit("terminal".into()), &mut panel));
-        panel.open();
+        panel = Panel::at_url_form();
         assert!(!input.intercept(&ImeEvent::Commit("direct".into()), &mut panel));
     }
 }

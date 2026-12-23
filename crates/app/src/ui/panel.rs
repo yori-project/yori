@@ -129,10 +129,6 @@ impl App {
 
     fn panel_action(&mut self, hit: Hit) {
         let browsing = self.workspace.win().panel.browser.open;
-        if !browsing && hit == Hit::Browse(Nav::Refresh) {
-            let _ = self.run_command(crate::model::commands::Command::Extensions, &[]);
-            return;
-        }
         if hit == Hit::Browse(Nav::Browser) {
             if let Some(target) = self.workspace.win().panel.browser.target() {
                 self.links.open(&target)
@@ -166,8 +162,7 @@ impl App {
 
 #[test]
 fn late_commit_never_follows_a_changed_view_or_read_only_focus() {
-    let mut panel = Panel::default();
-    panel.open();
+    let mut panel = Panel::at_url_form();
     let mut composition = Composition::Idle;
     let start = ImeEvent::Preedit("private".into());
     let end = ImeEvent::Preedit(String::new());
@@ -186,8 +181,7 @@ fn late_commit_never_follows_a_changed_view_or_read_only_focus() {
 
 #[test]
 fn same_length_changes_invalidate_composition_even_without_a_new_view() {
-    let mut panel = Panel::default();
-    panel.open();
+    let mut panel = Panel::at_url_form();
     panel.edit("ab");
     let mut composition = Composition::Idle;
     composition.intercept(&ImeEvent::Preedit("private".into()), &mut panel);
@@ -232,8 +226,7 @@ fn native_permission_callbacks_do_not_acknowledge_queue_drainage() {
 
 #[test]
 fn private_revision_stays_bound_through_preedit_updates() {
-    let mut panel = Panel::default();
-    panel.open();
+    let mut panel = Panel::at_url_form();
     panel.edit("ab");
     let mut pending = Composition::Idle;
     let update = ImeEvent::Preedit("text".into());

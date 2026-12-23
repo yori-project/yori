@@ -9,9 +9,10 @@ pub(super) fn paste(app: &AppSocket, out: &Path) -> Result<x11_clipboard::Clipbo
     let a = &c.getter.atoms;
     ensure!(c.load(a.clipboard, a.utf8_string, a.property, Duration::from_secs(3))? == url.as_bytes());
     app.input(json!([{"type":"focus","focused":true}]))?;
-    click(app, "Test results")?;
+    click(app, "Install from URL")?;
     click(app, "Repository")?;
-    let old = "https://github.com/example/offline-checks";
+    let old = RESULTS;
+    app.type_text(old)?;
     ensure!(app.state()?["panel"]["repository"] == old);
     app.input(json!([
         {"type":"key","key":"cmd-v"},

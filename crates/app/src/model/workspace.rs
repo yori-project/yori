@@ -226,6 +226,8 @@ pub struct Workspace {
     setup: ScreenSetup,
     /// What Jump anywhere picked lately, most recent first (this run only).
     pub recent: Vec<Target>,
+    /// The installed extensions, as last read from this device.
+    pub extensions: Vec<crate::panel::Extension>,
     /// The settings tab's pane, while it's open: a pane of the
     /// layout with no terminal, which shows the settings form.
     pub settings_tab: Option<PaneId>,

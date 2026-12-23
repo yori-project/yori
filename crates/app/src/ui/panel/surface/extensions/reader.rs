@@ -34,6 +34,20 @@ impl Reader {
         self.at.y += 2.;
     }
 
+    /// Yori's own words.
+    pub fn text(&mut self, c: &mut Canvas, text: &str) {
+        self.at.y += 8.;
+        self.lines(c, body(c), 0., text);
+    }
+
+    /// Room `height` tall for a control.
+    pub fn row(&mut self, height: f32) -> Rect {
+        self.at.y += 8.;
+        let row = Rect { h: height, ..self.at };
+        self.at.y += height;
+        row
+    }
+
     /// The publisher's Markdown.
     pub fn publisher(&mut self, c: &mut Canvas, text: &str) {
         for block in parse(text) {
@@ -44,7 +58,7 @@ impl Reader {
     pub fn item(&mut self, c: &mut Canvas, marker: &str, text: &str) {
         self.at.y += 4.;
         let body = body(c);
-        self.row(c, body, marker);
+        self.line(c, body, marker);
         let indent = c.measure(body, marker).max(8.) + 10.;
         self.lines(c, body, indent, text);
     }
@@ -77,13 +91,13 @@ impl Reader {
         let left = self.at.x;
         self.at.x += indent;
         for range in visual_rows(text, |s| c.measure(style, s) <= width) {
-            self.row(c, style, &text[range]);
+            self.line(c, style, &text[range]);
             self.at.y += line_height(style);
         }
         self.at.x = left;
     }
 
-    fn row(&self, c: &mut Canvas, style: Type, text: &str) {
+    fn line(&self, c: &mut Canvas, style: Type, text: &str) {
         let row = Rect { h: line_height(style), ..self.at };
         if row.bottom() > self.view.y && row.y < self.view.bottom() {
             c.text(row, style, text);

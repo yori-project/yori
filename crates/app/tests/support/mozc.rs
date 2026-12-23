@@ -125,7 +125,7 @@ fn native_composition_does_not_release_canceled_automation() {
     let app = Smoke::for_matrix("matrix-private", None, true);
     app.until_ready();
     let mut typist = keyboard(&app);
-    app.run("panel.open");
+    app.run("extensions.open");
     app.input(json!([{"type":"ime","preedit":"private"}]));
     // Ordinary automation deliberately has no panel labels.
     app.key("escape");

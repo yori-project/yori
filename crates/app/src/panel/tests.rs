@@ -1,13 +1,34 @@
 use super::*;
 
+impl Panel {
+    /// The form that takes a repository's URL, as Settings shows it.
+    pub fn at_url_form() -> Self {
+        Self {
+            visible: true,
+            browser: browser::Browser { open: true, ..Default::default() },
+            stage: Stage::Install(String::new()),
+            focus: Some(Field::Repository),
+            ..Default::default()
+        }
+    }
+
+    /// An extension with one empty field, running beside the panes.
+    pub fn run_sample(&mut self) {
+        let view = br#"{"api":4,"turn":0,"components":[{"kind":"input","id":1,"label":"Text","value":"","multiline":false}],"state":""}"#;
+        let session = Session { instance: Arc::new(()), sender: None, worker: None, latest: Default::default() };
+        self.package = Some(package::fixtures().remove(0));
+        self.stage = Stage::Ready(session, View::parse(view, 0).unwrap());
+        self.show();
+    }
+}
+
 #[test]
 fn a_noncanonical_url_is_refused_before_downloading() {
     let repo = &package::fixtures()[0].repository;
     for url in
         [repo.replace("https:", "http:"), format!("{repo}/releases/download/latest/asset"), format!("{repo}?token=bad")]
     {
-        let mut panel = Panel::default();
-        panel.open();
+        let mut panel = Panel::at_url_form();
         panel.stage = Stage::Install(url);
         panel.act(Hit::Inspect, |_| panic!("unexpected worker"));
         assert!(panel.problem.is_some() && matches!(panel.stage, Stage::Install(_)));
@@ -76,35 +97,123 @@ fn closing_immediately_drains_the_final_draft() {
     assert!(result.try_recv().is_ok());
 }
 
-#[test]
-fn reopening_after_a_background_failure_keeps_the_reason_until_retry() {
-    let instance = Arc::new(());
+/// An extension being opened from its page in Settings.
+fn opening(instance: &Arc<()>) -> Panel {
     let session = Session { instance: instance.clone(), sender: None, worker: None, latest: Default::default() };
-    let mut panel = Panel { visible: true, stage: Stage::Pending(session), ..Default::default() };
-    panel.act(Hit::Hide, |_| false);
-    panel.receive(Delivery { instance, result: Err("cannot save panel changes") });
-    assert!(!panel.visible);
-    panel.open();
-    assert!(matches!(panel.stage, Stage::Stopped("cannot save panel changes")));
-    panel.act(Hit::Retry, |_| false);
-    assert!(matches!(panel.stage, Stage::Install(_)));
+    let mut panel = Panel::at_url_form();
+    panel.package = Some(package::fixtures().remove(0));
+    panel.stage = Stage::Pending(session);
+    panel.select(Some(Field::Surface));
+    panel
+}
+
+fn first_view() -> Result<Response, &'static str> {
+    let bytes = br#"{"api":4,"turn":0,"components":[{"kind":"input","id":2,"label":"Text","value":"draft","multiline":false}],"state":""}"#;
+    View::parse(bytes, 0).map(Response::View)
 }
 
 #[test]
-fn retry_preserves_identity_and_invalidates_old_hit_areas() {
-    let mut panel = Panel { visible: true, packages: package::examples(), ..Default::default() };
-    panel.choose(1);
-    let chosen = package::fixtures().remove(1);
-    panel.package = Some(chosen.clone());
-    panel.stage = Stage::Stopped("unavailable");
-    for hit in [Hit::Retry, Hit::Hide] {
-        let before = panel.generation;
-        panel.act(hit, |_| false);
-        assert_ne!(before, panel.generation);
+fn an_extension_comes_up_beside_the_panes_and_takes_the_keys_only_if_waited_for() {
+    let instance = Arc::new(());
+    let mut waited = opening(&instance);
+    assert!(waited.setting_up() && !waited.side_visible());
+    let aftermath = waited.receive(Delivery { instance: instance.clone(), result: first_view() });
+    assert_eq!(aftermath, Some(Aftermath::LeaveSettings));
+    assert!(waited.side_visible() && waited.focus == Some(Field::Input(2)));
+
+    let mut left = opening(&instance);
+    left.exit_browser();
+    assert!(!left.side_visible(), "nothing to show yet");
+    assert_eq!(left.receive(Delivery { instance, result: first_view() }), None);
+    assert!(left.side_visible() && !left.focused());
+}
+
+#[test]
+fn a_failure_to_open_stays_on_the_page_or_is_said_once_the_page_is_left() {
+    let instance = Arc::new(());
+    let failed = || Delivery { instance: instance.clone(), result: Err("unavailable") };
+    let mut waited = opening(&instance);
+    assert_eq!(waited.receive(failed()), None);
+    assert!(waited.setting_up() && matches!(waited.stage, Stage::Stopped("unavailable")));
+
+    let mut left = opening(&instance);
+    left.exit_browser();
+    assert_eq!(left.receive(failed()), Some(Aftermath::Say("unavailable")));
+    assert!(matches!(left.stage, Stage::Closed) && !left.visible);
+}
+
+#[test]
+fn leaving_the_page_ends_an_unfinished_review_and_keeps_a_running_draft() {
+    let mut reviewing = Panel::reviewing(package::fixtures().remove(0));
+    reviewing.act(Hit::Scope(Scope::Storage), |_| false);
+    assert!(reviewing.allowed(Scope::Storage));
+    reviewing.exit_browser();
+    assert!(matches!(reviewing.stage, Stage::Closed) && !reviewing.allowed(Scope::Storage));
+
+    let mut running = Panel::default();
+    running.run_sample();
+    running.edit("draft");
+    running.browser = browser::Browser { open: true, was_visible: true, ..Default::default() };
+    running.exit_browser();
+    assert!(running.side_visible());
+    assert!(matches!(&running.stage, Stage::Ready(_, view) if view.fields()[0].value == "draft"));
+}
+
+#[test]
+fn back_leaves_a_removal_then_a_review_then_the_page() {
+    let mut panel = Panel::reviewing(package::fixtures().remove(0));
+    panel.browser.detail = Some(0);
+    let back = |panel: &mut Panel| panel.act(Hit::Browse(browser::Nav::Back), |_| false);
+    panel.act(Hit::Remove, |_| false);
+    assert!(panel.removing);
+    back(&mut panel);
+    assert!(!panel.removing && matches!(panel.stage, Stage::Review));
+    back(&mut panel);
+    assert!(!panel.setting_up() && panel.browser.detail == Some(0));
+    back(&mut panel);
+    assert!(panel.browser.open && panel.browser.detail.is_none());
+}
+
+#[test]
+fn removing_from_the_page_reads_the_list_again() {
+    let instance = Arc::new(());
+    let mut panel = opening(&instance);
+    let reply = Delivery { instance, result: Err(delivery::REMOVED) };
+    assert_eq!(panel.receive(reply), Some(Aftermath::Refresh));
+    assert!(matches!(panel.stage, Stage::Closed) && panel.browser.open);
+}
+
+#[test]
+fn an_extension_asked_for_by_name_is_reviewed_once_the_list_is_in() {
+    for (approval, aftermath) in
+        [(package::Approval::Approved, Some(Aftermath::Review)), (package::Approval::Blocked, None)]
+    {
+        let mut installed = (*package::fixtures().remove(0)).clone();
+        installed.approval = approval;
+        let entry = browser::Entry { package: Arc::new(installed), listing: None };
+        let loading = Arc::new(());
+        let mut panel = Panel::reviewing(package::fixtures().remove(1));
+        panel.want(&entry.package.repository);
+        assert!(!panel.setting_up(), "it replaces an unfinished review");
+        panel.browser.loading = Some(loading.clone());
+        let catalog = browser::Catalog { installed: vec![entry], ..Default::default() };
+        let result = Ok(Response::Catalog(Box::new(catalog)));
+        assert_eq!(panel.receive(Delivery { instance: loading, result }), aftermath);
+        assert_eq!(panel.browser.selected().unwrap().package.approval, approval);
     }
-    panel.open();
-    assert!(panel.package().is_none());
-    assert!(matches!(panel.stage,Stage::Install(url) if url==chosen.repository));
+}
+
+#[test]
+fn a_hidden_extension_that_fails_keeps_its_draft_and_reason() {
+    let instance = Arc::new(());
+    let mut panel = opening(&instance);
+    panel.receive(Delivery { instance: instance.clone(), result: first_view() });
+    panel.act(Hit::Hide, |_| false);
+    assert_eq!(panel.receive(Delivery { instance, result: Err("cannot save panel changes") }), None);
+    assert!(!panel.visible);
+    panel.show();
+    assert!(panel.side_visible() && matches!(panel.stage, Stage::Stopped("cannot save panel changes")));
+    assert_eq!(panel.recovery.as_ref().unwrap().fields()[0].value, "draft");
 }
 
 #[test]
@@ -138,13 +247,13 @@ fn failure_during_access_retains_the_last_draft_until_discard() {
     p.act(Hit::Access, |_| false);
     p.receive(Delivery { instance, result: Err("stopped") });
     assert!(!p.access);
-    p.act(Hit::Retry, |_| false);
+    p.act(Hit::Discard, |_| false);
     assert!(p.removing);
     p.act(Hit::Cancel, |_| false);
     assert_eq!(p.recovery.as_ref().unwrap().fields()[0].value, "draft");
-    p.act(Hit::Retry, |_| false);
+    p.act(Hit::Discard, |_| false);
     p.act(Hit::ConfirmRemoval, |_| false);
-    assert!(matches!(p.stage, Stage::Install(_)) && p.recovery.is_none());
+    assert!(matches!(p.stage, Stage::Closed) && p.recovery.is_none() && !p.visible);
 }
 
 #[test]
@@ -174,8 +283,7 @@ fn repository_edits_and_review_share_a_strict_canonical_form() {
     ] {
         assert_eq!(package::canonical_repository(invalid), None);
     }
-    let mut p = Panel::default();
-    p.open();
+    let mut p = Panel::at_url_form();
     p.edit(&format!("https://github.com/{}/{}/", "U".repeat(118), "R".repeat(118)));
     assert_eq!(p.cursor, 257);
     assert!(p.problem.is_none());
@@ -185,8 +293,7 @@ fn repository_edits_and_review_share_a_strict_canonical_form() {
 
 #[test]
 fn async_paste_is_one_shot_and_never_follows_focus_or_edits() {
-    let mut p = Panel::default();
-    p.open();
+    let mut p = Panel::at_url_form();
     let url = "https://github.com/Team/One/";
     let first = p.request_paste().unwrap();
     let second = p.request_paste().unwrap();
@@ -197,7 +304,7 @@ fn async_paste_is_one_shot_and_never_follows_focus_or_edits() {
     assert_eq!(p.cursor, canonical.len());
     p.finish_paste(second, None);
     assert!(p.problem.is_none());
-    for change in 0..5 {
+    for change in 0..4 {
         let ticket = p.request_paste().unwrap();
         match change {
             0 => {
@@ -209,10 +316,6 @@ fn async_paste_is_one_shot_and_never_follows_focus_or_edits() {
                 p.backspace();
             }
             2 => {
-                p.act(Hit::Hide, |_| false);
-                p.open();
-            }
-            3 => {
                 p.cancel_paste();
             }
             _ => {
@@ -235,8 +338,7 @@ fn async_paste_is_one_shot_and_never_follows_focus_or_edits() {
 
 #[test]
 fn empty_text_cannot_clear_warnings_or_invalidate_explicit_paste() {
-    let mut panel = Panel::default();
-    panel.open();
+    let mut panel = Panel::at_url_form();
     let revision = panel.request_paste().unwrap();
     panel.problem = Some("Cannot save this draft");
     panel.edit("");
@@ -292,7 +394,7 @@ fn closing_does_not_wait_for_a_slow_reply() {
 }
 
 #[test]
-fn terminal_ime_and_return_to_install_do_not_inherit_busy_input() {
+fn terminal_ime_and_a_new_url_do_not_inherit_busy_input() {
     let session = Session { instance: Arc::new(()), sender: None, worker: None, latest: Default::default() };
     let mut panel = Panel { stage: Stage::Pending(session), ..Default::default() };
     panel.reject_busy_input();
@@ -301,14 +403,14 @@ fn terminal_ime_and_return_to_install_do_not_inherit_busy_input() {
     panel.focus = Some(Field::Input(1));
     panel.edit("private");
     assert!(panel.warning().is_some());
-    panel.retry();
+    panel = Panel::at_url_form();
     panel.edit("https://github.com/example/notes");
     assert!(matches!(panel.stage,Stage::Install(url) if url.ends_with("/notes")));
 }
 
 impl Panel {
     pub fn reviewing(package: Arc<Package>) -> Self {
-        Self { visible: true, stage: Stage::Review, package: Some(package), ..Default::default() }
+        Self { stage: Stage::Review, package: Some(package), focus: Some(Field::Surface), ..Self::at_url_form() }
     }
 }
 

@@ -18,10 +18,21 @@ arrows to move, Enter to select and Escape to go back. At the list,
 Escape closes Settings. A line under the search field appears only when
 the catalog isn't current, and says why.
 
-Browsing preserves an active panel. Leaving the section clears the
-search and restores the panel's previous visibility. Starting a release
-review closes Settings and opens the private panel. Replacing a running
-extension still requires confirmation.
+Everything up to a running extension happens on its page here: the
+review, its permissions, installation, a failure and removal. When it
+opens, Settings closes and it takes its place at the right of the window
+under its own name. Nothing else is ever shown there. If you leave the
+page while it is still opening, it appears when it is ready, without
+taking the keys. Leaving during a review ends the review.
+
+Browsing preserves a running extension. Leaving the section clears the
+search and restores the extension's previous visibility. Replacing a
+running extension still requires confirmation.
+
+Jump anywhere lists each installed extension by name. Choosing one brings
+it back if it is running, even hidden. Otherwise it opens its review,
+since permissions start off each time. `extensions.open` with an
+extension's repository URL does the same.
 
 - **Discover** shows the current authenticated catalog. Select a result
   to open its page: its name with its source and review beside it, its
@@ -52,12 +63,12 @@ See [registry checks](registry-verification.md) and the
 
 The Apple silicon app owns installation, execution, rendering and storage.
 No installation on a terminal machine is needed.
-In Jump anywhere choose **Private panel**. In the repository field,
+Choose **Settings → Extensions → Install from URL**. In the repository field,
 type or paste `https://github.com/yori-project/yori-notebook-plugin`
 with Yori’s paste shortcut (⌘V on Mac). A paste replaces the whole field.
 Mixed case and a single trailing slash are accepted. Check the URL, then
-choose **Review release**. Check the repository, version, team and signed
-release fingerprint. Unlisted releases require **Install anyway**.
+choose **Review release**. Check the repository and version, and under
+**Details** the team and signed release fingerprint. Unlisted releases require **Install anyway**.
 This build has no published Notebook release. A missing release stops
 review. The app also needs a provisioned independent sandbox probe and policy key.
 

@@ -16,7 +16,8 @@ pub(crate) struct Browser {
     pub confirm: Option<Intent>,
     pub focus: Option<Hit>,
     pub loading: Option<Arc<()>>,
-    pub return_to: bool,
+    /// The repository of an installed extension to open once the list is in.
+    pub wanted: Option<String>,
 }
 #[derive(Default)]
 pub(crate) struct Catalog {
@@ -151,6 +152,16 @@ impl Browser {
         self.confirm = None;
         self.focus = None;
     }
+    /// Go to the page of the installed extension asked for by name; whether
+    /// its release can be reviewed there.
+    pub(super) fn find_wanted(&mut self) -> bool {
+        let Some(repository) = self.wanted.take() else { return false };
+        self.tab = Tab::Installed;
+        self.query.clear();
+        let found = self.rows().position(|row| row.package.repository == repository);
+        self.detail = found;
+        self.selected().is_some_and(|row| row.package.approval.permitted())
+    }
 }
 impl Panel {
     pub(super) fn navigate(&mut self, nav: Nav, deliver: impl Fn(Delivery) -> bool + Send + 'static) {
@@ -200,21 +211,43 @@ impl Panel {
         }
     }
     fn browser_back(&mut self) {
-        let b = &mut self.browser;
-        if b.confirm.take().is_none() && b.report.take().is_none() && b.detail.take().is_none() {
-            self.exit_browser()
+        if self.browser.confirm.take().is_some() {
+            return;
+        }
+        if self.removing {
+            self.keep();
+        } else if self.undecided() {
+            self.clear();
+        } else if self.setting_up() || (self.browser.report.take().is_none() && self.browser.detail.take().is_none()) {
+            self.exit_browser();
         }
     }
+    /// Set up as far as a person's decision, with no worker busy on it.
+    fn undecided(&self) -> bool {
+        self.setting_up() && !matches!(self.stage, Stage::Pending(_))
+    }
+    /// An unfinished review ends here. What is already opening goes on, and
+    /// comes up beside the panes.
     pub(crate) fn exit_browser(&mut self) {
         self.generation += 1;
+        if self.undecided() {
+            self.clear();
+        }
         self.browser.open = false;
         self.browser.loading = None;
+        self.browser.wanted = None;
         self.browser.reset();
         self.browser.query.clear();
         self.select(None);
-        if !self.browser.was_visible || matches!(self.stage, Stage::Closed) {
-            self.visible = false;
+        self.visible = self.browser.was_visible && self.running();
+    }
+    /// Ask for an installed extension by name: its review replaces any
+    /// other that is unfinished.
+    pub(crate) fn want(&mut self, repository: &str) {
+        if self.undecided() {
+            self.clear();
         }
+        self.browser.wanted = Some(repository.to_owned());
     }
     fn refresh(&mut self, deliver: impl Fn(Delivery) -> bool + Send + 'static) {
         if self.browser.loading.is_some() {
@@ -232,6 +265,7 @@ impl Panel {
             .is_err()
         {
             self.browser.loading = None;
+            self.browser.wanted = None;
             self.browser.catalog = Catalog { status: Some("Could not start registry worker"), ..Default::default() };
         }
     }
@@ -244,19 +278,11 @@ impl Panel {
             return;
         }
         let choice = self.browser.selected().map(|e| e.package.clone());
-        self.browser.open = false;
-        self.browser.loading = None;
         self.browser.confirm = None;
-        self.browser.return_to = true;
-        self.browser.was_visible = true;
-        self.details = 0;
-        self.package = None;
-        self.recovery = None;
-        self.problem = None;
-        self.removing = false;
-        self.repository.clear();
-        self.retry();
+        self.clear();
         if intent == Intent::Url {
+            self.stage = Stage::Install(String::new());
+            self.select(Some(Field::Repository));
             return;
         }
         let Some(p) = choice else { return };
@@ -287,7 +313,7 @@ fn inspect_choice(_: &str, _: Option<&Package>) -> Result<Package, &'static str>
 #[test]
 fn leaving_settings_discards_search_and_late_catalogue_replies() {
     let mut panel = Panel::default();
-    panel.open();
+    panel.run_sample();
     let instance = Arc::new(());
     panel.browser.open = true;
     panel.browser.was_visible = true;

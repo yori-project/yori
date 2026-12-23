@@ -9,7 +9,8 @@ const BUTTON_GAP: f32 = 8.;
 
 /// The page from `area`'s top; where it ends.
 pub(super) fn draw(c: &mut Canvas, p: &Panel, area: Rect, view: Rect, e: &Entry) -> f32 {
-    let mut top = masthead(c, p, Rect { h: 34., ..area }, e);
+    let buttons = buttons(c, p, e);
+    let mut top = masthead(c, p, Rect { h: 34., ..area }, e, &buttons);
     if let Some(listing) = &e.listing {
         top = below(screenshots::strip(c, p, below(top, 12.), &listing.images), 8.);
     }
@@ -18,9 +19,9 @@ pub(super) fn draw(c: &mut Canvas, p: &Panel, area: Rect, view: Rect, e: &Entry)
     reader.bottom() + 24.
 }
 
-/// The ←, the name and its pins, who made it, and the actions: beside the
+/// The ←, the name and its pins, who made it, and the `buttons`: beside the
 /// name where they fit, else under it.
-fn masthead(c: &mut Canvas, p: &Panel, row: Rect, e: &Entry) -> Rect {
+pub(super) fn masthead(c: &mut Canvas, p: &Panel, row: Rect, e: &Entry, buttons: &[Button]) -> Rect {
     let name = back(c, p, row);
     let pins = pins::of(c, e);
     let after = name.x + c.measure(title_type(c), &e.package.name) + 12.;
@@ -38,7 +39,9 @@ fn masthead(c: &mut Canvas, p: &Panel, row: Rect, e: &Entry) -> Rect {
         line(c, end, approval.label());
         end = below(end, 24.);
     }
-    let buttons = buttons(c, p, e);
+    if buttons.is_empty() {
+        return end;
+    }
     let width = buttons.iter().map(|b| b.width + BUTTON_GAP).sum::<f32>() - BUTTON_GAP;
     if beside && after + pins.width + 24. + width <= row.right() {
         place(c, p, right(row, width), buttons.iter().rev());
@@ -63,7 +66,7 @@ fn origin(c: &mut Canvas, at: Rect, row: Rect, e: &Entry) -> Rect {
     below(at, 46.)
 }
 
-struct Button {
+pub(super) struct Button {
     action: Nav,
     label: &'static str,
     width: f32,

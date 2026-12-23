@@ -1,4 +1,6 @@
 use super::*;
+use crate::model::layout::WindowId;
+use crate::panel::{Aftermath, Delivery, browser::Intent};
 impl App {
     /// Follow the Settings pane even when a tab moves between windows.
     pub(in crate::ui) fn sync_extensions(&mut self) {
@@ -11,7 +13,9 @@ impl App {
             .windows()
             .filter_map(|(id, window)| {
                 let shown = pane.is_some_and(|p| w.layout.active_in(id).is_some_and(|t| t.focus == p));
-                (shown != window.panel.browser.open).then_some((id, shown))
+                let browser = &window.panel.browser;
+                let wanted = shown && browser.wanted.is_some() && browser.loading.is_none();
+                (shown != browser.open || wanted).then_some((id, shown))
             })
             .collect();
         if changes.is_empty() {
@@ -42,29 +46,60 @@ impl App {
             self.apply_panel_action(Hit::Cancel);
         }
         let panel = &mut self.workspace.win_mut().panel;
-        panel.browser.was_visible = panel.visible;
+        if !panel.browser.open {
+            panel.browser.was_visible = panel.visible;
+        }
         panel.browser.open = true;
         panel.visible = true;
         self.panel_action(Hit::Browse(Nav::Refresh));
     }
 
-    /// Review and removal belong to the private side panel. Cancelling
-    /// removal returns to the release the person was inspecting.
-    pub(super) fn follow_catalogue_action(&mut self, was_open: bool, hit: Hit) {
-        let opened = self.workspace.win().panel.browser.open;
-        if opened == was_open {
-            // A screenshot goes over the page, which stays where it was.
-            if opened && matches!(hit, Hit::Browse(nav) if !matches!(nav, Nav::Image(_))) {
-                self.workspace.settings_scroll = 0.;
-            }
+    /// Jump anywhere lists what was read last until this arrives.
+    pub(in crate::ui) fn read_installed_extensions(&self) {
+        if !crate::panel::SUPPORTED {
             return;
         }
-        if opened {
-            let _ = self.run_command(crate::model::commands::Command::Extensions, &[]);
-        } else if let Err(why) = self.workspace.close_settings_page() {
+        let proxy = self.proxy.clone();
+        let read = move || {
+            event_loop::send(&proxy, UserEvent::Extensions(crate::panel::installed()));
+        };
+        if let Err(why) = std::thread::Builder::new().name("extension-names".into()).spawn(read) {
+            eprintln!("yori-app: cannot list installed extensions: {why}");
+        }
+    }
+
+    /// Leaving the list closes Settings; a new page starts at its top.
+    pub(super) fn follow_catalogue_action(&mut self, was_open: bool, hit: Hit) {
+        let open = self.workspace.win().panel.browser.open;
+        if was_open && !open {
+            self.leave_settings();
+        } else if open && !stays_in_place(hit) {
+            self.workspace.settings_scroll = 0.;
+        }
+    }
+
+    fn leave_settings(&mut self) {
+        if let Err(why) = self.workspace.close_settings_page() {
             self.workspace.say(why);
         }
         self.measure();
+    }
+
+    /// A worker's reply for the panel in `window`, and what follows from it.
+    pub(in crate::ui) fn panel_replied(&mut self, window: WindowId, reply: Delivery) {
+        let back = self.workspace.layout.current();
+        self.enter_window(window);
+        if self.workspace.layout.current() != window {
+            return;
+        }
+        match self.workspace.win_mut().panel.receive(reply) {
+            Some(Aftermath::LeaveSettings) => self.leave_settings(),
+            Some(Aftermath::Refresh) => self.panel_action(Hit::Browse(Nav::Refresh)),
+            Some(Aftermath::Review) => self.panel_action(Hit::Browse(Nav::Begin(Intent::Review))),
+            Some(Aftermath::Say(why)) => self.workspace.say(why.into()),
+            None => {}
+        }
+        self.enter_window(back);
     }
 
     pub(in crate::ui) fn catalogue_key(&mut self, press: &KeyPress) -> bool {
@@ -95,20 +130,22 @@ impl App {
             }
             return;
         }
-        let reading = panel.browser.reading().is_some();
+        let reading = !panel.setting_up() && panel.browser.reading().is_some();
         match press.chord_key() {
             Some("up" | "down" | "space") if reading => self.settings_key(press),
             Some("escape") => self.panel_action(Hit::Browse(Nav::Back)),
             Some("tab" | "up" | "down") => self.move_extension_focus(press),
             Some("enter") if press.action == KeyAction::Press => {
-                if let Some(hit) = panel.browser.focus.filter(|_| panel.focus != Some(Field::Search)) {
+                if panel.focus == Some(Field::Repository) {
+                    self.panel_action(Hit::Inspect)
+                } else if let Some(hit) = panel.browser.focus.filter(|_| panel.focus != Some(Field::Search)) {
                     self.panel_action(hit)
                 } else if panel.focus == Some(Field::Search) && panel.browser.rows().next().is_some() {
                     self.panel_action(Hit::Browse(Nav::Details(0)));
                 }
             }
             Some("pageup" | "pagedown" | "home" | "end") => self.settings_key(press),
-            _ if panel.focus == Some(Field::Search) => self.edit_panel(press),
+            _ if matches!(panel.focus, Some(Field::Search | Field::Repository)) => self.edit_panel(press),
             _ => {}
         }
     }
@@ -128,9 +165,14 @@ impl App {
         let (hit, scroll) = controls[next];
         self.workspace.settings_scroll = scroll;
         let p = &mut self.workspace.win_mut().panel;
-        p.select(Some(if hit == Hit::Edit(Field::Search) { Field::Search } else { Field::Surface }));
+        p.select(Some(if let Hit::Edit(field) = hit { field } else { Field::Surface }));
         p.browser.focus = Some(hit);
     }
+}
+
+/// A screenshot goes over the page, and a choice is made where it is.
+fn stays_in_place(hit: Hit) -> bool {
+    matches!(hit, Hit::Background | Hit::Edit(_) | Hit::Scope(_) | Hit::Notes(_) | Hit::Browse(Nav::Image(_)))
 }
 
 /// What a key does over screenshot `index` of `count`: the next, the one

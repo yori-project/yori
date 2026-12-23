@@ -131,7 +131,8 @@ fn narrow(s: &mut Scene, page: sections::Page, fonts: &mut Fonts, rect: Rect) {
 /// Whether what the section shows has its own title, so the section's
 /// name and words stay out of the way: an open extension's page.
 fn names_itself(w: &Workspace) -> bool {
-    w.settings_section == Section::Extensions && w.win().panel.browser.selected().is_some()
+    let panel = &w.win().panel;
+    w.settings_section == Section::Extensions && (panel.setting_up() || panel.browser.selected().is_some())
 }
 
 /// The chosen section from `column`'s top, scrolled under what is above
