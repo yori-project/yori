@@ -19,6 +19,7 @@
 pub mod automation;
 pub mod bridge;
 pub mod config;
+mod https;
 pub mod install;
 mod leaving;
 pub mod library_warnings;
