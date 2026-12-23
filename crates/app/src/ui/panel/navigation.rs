@@ -53,7 +53,8 @@ impl App {
     pub(super) fn follow_catalogue_action(&mut self, was_open: bool, hit: Hit) {
         let opened = self.workspace.win().panel.browser.open;
         if opened == was_open {
-            if opened && matches!(hit, Hit::Browse(_)) {
+            // A screenshot goes over the page, which stays where it was.
+            if opened && matches!(hit, Hit::Browse(nav) if !matches!(nav, Nav::Image(_))) {
                 self.workspace.settings_scroll = 0.;
             }
             return;
@@ -88,7 +89,15 @@ impl App {
 
     fn extension_key(&mut self, press: &KeyPress) {
         let panel = &self.workspace.win().panel;
+        if let Some((index, images)) = panel.browser.enlarged() {
+            if let Some(nav) = screenshot_key(press, index, images.len()) {
+                self.panel_action(Hit::Browse(nav));
+            }
+            return;
+        }
+        let reading = panel.browser.reading().is_some();
         match press.chord_key() {
+            Some("up" | "down" | "space") if reading => self.settings_key(press),
             Some("escape") => self.panel_action(Hit::Browse(Nav::Back)),
             Some("tab" | "up" | "down") => self.move_extension_focus(press),
             Some("enter") if press.action == KeyAction::Press => {
@@ -121,5 +130,17 @@ impl App {
         let p = &mut self.workspace.win_mut().panel;
         p.select(Some(if hit == Hit::Edit(Field::Search) { Field::Search } else { Field::Surface }));
         p.browser.focus = Some(hit);
+    }
+}
+
+/// What a key does over screenshot `index` of `count`: the next, the one
+/// before, or back to the page.
+fn screenshot_key(press: &KeyPress, index: usize, count: usize) -> Option<Nav> {
+    match press.chord_key()? {
+        "tab" if press.mods.shift.is_some() => Some(Nav::Image(Some((index + count - 1) % count))),
+        "left" | "up" => Some(Nav::Image(Some((index + count - 1) % count))),
+        "tab" | "right" | "down" => Some(Nav::Image(Some((index + 1) % count))),
+        "escape" | "enter" | "space" if press.action == KeyAction::Press => Some(Nav::Image(None)),
+        _ => None,
     }
 }

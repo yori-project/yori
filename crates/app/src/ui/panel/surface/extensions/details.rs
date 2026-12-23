@@ -1,151 +1,136 @@
-use super::*;
-use crate::ui::scene::Item;
-pub(super) fn draw(c: &mut Canvas, p: &Panel, area: Rect, e: &Entry) {
-    let row = Rect { h: 34., ..area };
-    nav(c, p, Rect { w: 80., ..row }, Nav::Back, "Back");
-    nav(c, p, right(row, 90.), Nav::Report(Category::Bug), "Report");
-    let status = Rect { x: row.x + 88., w: row.w - 186., ..row };
-    badge(c, status, e);
-    if fixture() && !e.package.approval.permitted() {
-        c.s.hit_area(status, Target::Panel(p.generation, Hit::Background), e.package.approval.label());
+//! One extension's page: its name and what can be done with it, its
+//! screenshots, then everything there is to read, down the page.
+use super::{reader::Reader, *};
+use crate::panel::package::Approval;
+
+/// A button's text is this far from both its ends.
+const BUTTON_PAD: f32 = 11.;
+const BUTTON_GAP: f32 = 8.;
+
+/// The page from `area`'s top; where it ends.
+pub(super) fn draw(c: &mut Canvas, p: &Panel, area: Rect, view: Rect, e: &Entry) -> f32 {
+    let mut top = masthead(c, p, Rect { h: 34., ..area }, e);
+    if let Some(listing) = &e.listing {
+        top = below(screenshots::strip(c, p, below(top, 12.), &listing.images), 8.);
     }
-    let top = release(c, p, row, e);
-    description(c, p, top, e, area);
+    let mut reader = Reader::new(top, view);
+    copy(c, &mut reader, e);
+    reader.bottom() + 24.
 }
 
-fn description(c: &mut Canvas, p: &Panel, top: Rect, e: &Entry, area: Rect) {
-    let row = Rect { h: 34., ..area };
-    let media = e.listing.is_some();
-    let wide = media && row.w >= 710. && area.h >= 460.;
-    let text = if wide { Rect { w: row.w * 0.49, ..top } } else { top };
-    let lines = copy(c, e, text.w);
-    let count = (((area.bottom() - top.y - 60.) / 25.) as usize).max(1);
-    let pages = lines.len().div_ceil(count) + usize::from(!wide && media);
-    let page = p.browser.section.min(pages - 1);
-    if !wide && media && page == pages - 1 {
-        image(c, p, top, e, area.bottom())
-    } else {
-        for (i, (style, value)) in lines.iter().skip(page * count).take(count).enumerate() {
-            c.fitted(Rect { h: 25., ..below(text, 25. * i as f32) }, *style, value);
-        }
-        if wide {
-            image(c, p, right(top, top.w * 0.47), e, area.bottom())
-        }
+/// The ←, the name and its pins, who made it, and the actions: beside the
+/// name where they fit, else under it.
+fn masthead(c: &mut Canvas, p: &Panel, row: Rect, e: &Entry) -> Rect {
+    let name = back(c, p, row);
+    let pins = pins::of(c, e);
+    let after = name.x + c.measure(title_type(c), &e.package.name) + 12.;
+    title(c, name, &e.package.name);
+    let beside = after + pins.width <= row.right();
+    let pinned = if beside { Rect { x: after, ..row } } else { below(name, 30.) };
+    pins.draw(c, pinned);
+    let approval = e.package.approval;
+    if fixture() && !approval.permitted() {
+        let label = Rect { w: pins.width, ..pinned };
+        c.s.hit_area(label, Target::Panel(p.generation, Hit::Background), approval.label());
     }
-    if pages > 1 {
-        pager(c, p, Rect { y: area.bottom() - 44., ..row }, page, pages);
+    let mut end = origin(c, below(pinned, 38.), row, e);
+    if !approval.permitted() && approval != Approval::Blocked {
+        line(c, end, approval.label());
+        end = below(end, 24.);
     }
-}
-fn release(c: &mut Canvas, p: &Panel, row: Rect, e: &Entry) -> Rect {
-    let head = below(row, 48.);
-    let stacked = head.w < 570.;
-    let buttons = if stacked { below(head, 40.) } else { head };
-    let room = if stacked {
-        0.
-    } else if p.browser.tab == Tab::Installed {
-        424.
-    } else {
-        252.
-    };
-    title(c, Rect { w: row.w - room, ..head }, &e.package.name);
-    let bottom = actions(c, p, buttons, e);
-    line(
-        c,
-        below(bottom, 36.),
-        &format!("{}    ·    {}    ·    {}", e.publisher(), e.package.version, e.package.repository),
-    );
-    below(bottom, 80.)
+    let buttons = buttons(c, p, e);
+    let width = buttons.iter().map(|b| b.width + BUTTON_GAP).sum::<f32>() - BUTTON_GAP;
+    if beside && after + pins.width + 24. + width <= row.right() {
+        place(c, p, right(row, width), buttons.iter().rev());
+        return end;
+    }
+    below(place(c, p, below(end, 10.), buttons.iter()), 44.)
 }
 
-fn actions(c: &mut Canvas, p: &Panel, head: Rect, e: &Entry) -> Rect {
-    let installed = p.browser.catalog.installed.iter().any(|old| old.package.fingerprint == e.package.fingerprint);
-    if installed {
-        nav(c, p, Rect { x: head.right() - 246., w: 88., ..head }, Nav::Begin(Intent::Remove), "Remove");
+/// Who published it, its version and its repository, over two lines where
+/// one is too short; the row after.
+fn origin(c: &mut Canvas, at: Rect, row: Rect, e: &Entry) -> Rect {
+    let at = Rect { x: row.x, w: row.w, h: 24., ..at };
+    let release = format!("{}   ·   {}", e.publisher(), e.package.version);
+    let whole = format!("{release}   ·   {}", e.package.repository);
+    let set = Type { face: Face::Ui, size: c.look.ui_size, colour: c.ui().secondary };
+    if c.measure(set, &whole) <= at.w {
+        line(c, at, &whole);
+        return below(at, 24.);
     }
-    if !e.package.approval.permitted() {
-        if installed && p.browser.tab == Tab::Installed {
-            nav(c, p, right(head, 150.), Nav::Begin(Intent::Latest), "Check latest");
-        } else {
-            line(c, right(head, 150.), e.package.approval.label());
-        }
-    } else if installed && p.browser.tab == Tab::Installed {
-        nav(c, p, right(head, 150.), Nav::Begin(Intent::Latest), "Check latest");
-        let review = if head.w < 412. { below(head, 42.) } else { Rect { x: head.right() - 412., ..head } };
-        nav(c, p, Rect { w: 158., ..review }, Nav::Begin(Intent::Review), "Review & open");
-        return review;
-    } else {
-        let label = if installed {
+    line(c, at, &release);
+    line(c, below(at, 22.), &e.package.repository);
+    below(at, 46.)
+}
+
+struct Button {
+    action: Nav,
+    label: &'static str,
+    width: f32,
+}
+
+/// What can be done with this release, the main action first.
+fn buttons(c: &mut Canvas, p: &Panel, e: &Entry) -> Vec<Button> {
+    let set = Type { face: Face::UiMedium, size: c.look.ui_size, colour: c.ui().text };
+    actions(p, e)
+        .into_iter()
+        .map(|(action, label)| Button { action, label, width: c.measure(set, label).ceil() + 2. * BUTTON_PAD })
+        .collect()
+}
+
+fn actions(p: &Panel, e: &Entry) -> Vec<(Nav, &'static str)> {
+    let b = &p.browser;
+    let installed = b.catalog.installed.iter().any(|old| old.package.fingerprint == e.package.fingerprint);
+    let mut actions = vec![];
+    if e.package.approval.permitted() {
+        let review = if installed {
             "Review & open"
-        } else if p.browser.update(e) {
+        } else if b.update(e) {
             "Review update"
         } else {
             "Review release"
         };
-        nav(c, p, right(head, 150.), Nav::Begin(Intent::Review), label);
+        actions.push((Nav::Begin(Intent::Review), review));
     }
-    head
-}
-fn image(c: &mut Canvas, p: &Panel, area: Rect, e: &Entry, bottom: f32) {
-    let Some(listing) = &e.listing else { return };
-    let n = listing.images.len();
-    let index = p.browser.image % n;
-    let height = (bottom - area.y - 104.).min(area.w * 0.65);
-    let rect = Rect { h: height, ..area };
-    c.s.boxed(rect, c.ui().pane, c.ui().dialog_border, 1., 7.);
-    c.s.items.push(Item::Svg { rect, svg: listing.images[index].clone(), dulled: false, alpha: 1. });
-    let caption = below(area, height + 6.);
-    line(c, caption, &format!("Screenshot   {} / {n}", index + 1));
-    if n > 1 {
-        nav(c, p, right(caption, 132.), Nav::Image((index + 1) % n), "Next image")
+    if installed && b.tab == Tab::Installed {
+        actions.push((Nav::Begin(Intent::Latest), "Check latest"));
     }
+    if installed {
+        actions.push((Nav::Begin(Intent::Remove), "Remove"));
+    }
+    actions.push((Nav::Report(Category::Bug), "Report"));
+    actions
 }
-fn copy(c: &mut Canvas, e: &Entry, width: f32) -> Vec<(Type, String)> {
-    let mut rows = vec![];
-    let mut paragraph = |text: &str| {
-        for raw in text.lines() {
-            let Some((heading, line)) = markdown(raw) else { continue };
-            let style = if heading {
-                Type { face: Face::UiSemibold, size: c.look.ui_size + 2., colour: c.ui().text }
-            } else {
-                Type { face: Face::Ui, size: c.look.ui_size, colour: c.ui().secondary }
-            };
-            for range in visual_rows(&line, |s| c.measure(style, s) <= width) {
-                rows.push((style, line[range].into()))
-            }
+
+/// The buttons from the left of `row`, on to a new row where one doesn't
+/// fit; the last row.
+fn place<'b>(c: &mut Canvas, p: &Panel, row: Rect, buttons: impl Iterator<Item = &'b Button>) -> Rect {
+    let mut at = Rect { h: 34., ..row };
+    for button in buttons {
+        if at.x > row.x && at.x + button.width > row.right() + 0.5 {
+            at = Rect { x: row.x, y: at.y + 42., ..at };
         }
-    };
-    paragraph(e.description());
-    paragraph("# Optional permissions");
+        nav(c, p, Rect { w: button.width, ..at }, button.action, button.label);
+        at.x += button.width + BUTTON_GAP;
+    }
+    Rect { x: row.x, ..at }
+}
+
+fn copy(c: &mut Canvas, reader: &mut Reader, e: &Entry) {
+    reader.publisher(c, e.description());
+    reader.section(c, "Optional permissions");
     if e.package.scopes.is_empty() {
-        paragraph("No access requested")
+        reader.publisher(c, "No access requested");
     }
     for scope in &e.package.scopes {
-        paragraph(&format!("- {}", scope.label()))
+        reader.item(c, "•", scope.label());
     }
-    if let Some(listing) = &e.listing {
-        paragraph("# Release notes");
-        paragraph(&listing.notes);
-        paragraph("# README");
-        paragraph(&listing.readme);
-    } else {
-        paragraph("No reviewed README for this exact release.")
-    }
-    rows
-}
-// A deliberately inert subset. Omit HTML and embedded resources entirely.
-fn markdown(raw: &str) -> Option<(bool, String)> {
-    let line = raw.trim();
-    if line.is_empty() || line.contains('<') || line.contains("![") {
-        return None;
-    }
-    let plain = line.trim_start_matches('#').trim_start();
-    let value = plain.strip_prefix("- ").map_or_else(|| plain.to_owned(), |item| format!("•  {item}"));
-    Some((line.starts_with('#'), value.replace("**", "").replace('`', "")))
-}
-#[test]
-fn publisher_copy_is_never_an_active_control() {
-    assert!(markdown("![x](https://example.org/track)").is_none());
-    assert!(markdown("<script>evil()</script>").is_none());
-    assert_eq!(markdown("## **Heading**"), Some((true, "Heading".into())));
-    assert_eq!(markdown("- [x](file:///x)"), Some((false, "•  [x](file:///x)".into())));
+    let Some(listing) = &e.listing else {
+        reader.publisher(c, "No reviewed README for this exact release.");
+        return;
+    };
+    reader.section(c, "Release notes");
+    reader.publisher(c, &listing.notes);
+    reader.section(c, "README");
+    reader.publisher(c, &listing.readme);
 }

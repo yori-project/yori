@@ -7,6 +7,7 @@ struct Globals { viewport: vec2<f32>, pad: vec2<f32> };
 @group(0) @binding(0) var<uniform> globals: Globals;
 @group(0) @binding(1) var atlas: texture_2d<f32>;
 @group(0) @binding(2) var atlas_sampler: sampler;
+@group(0) @binding(3) var smooth_sampler: sampler;
 
 struct Out {
     @builtin(position) position: vec4<f32>,
@@ -83,7 +84,12 @@ fn fs(in: Out) -> @location(0) vec4<f32> {
     } else if (kind < 3.5) {
         // A colour glyph (emoji), its own colours (straight alpha) at the fill's alpha.
         let uv = mix(in.extra.xy, in.extra.zw, in.local / in.size);
-        let c = textureSample(atlas, atlas_sampler, uv);
+        var c = textureSample(atlas, atlas_sampler, uv);
+        if (in.params.w > 0.5) {
+            // Scaled up: blended, but never with its neighbours in the atlas.
+            let half = 0.5 / vec2<f32>(textureDimensions(atlas));
+            c = textureSampleLevel(atlas, smooth_sampler, clamp(uv, in.extra.xy + half, in.extra.zw - half), 0.0);
+        }
         let a = c.a * in.fill.a;
         return vec4<f32>(c.rgb * a, a);
     } else {

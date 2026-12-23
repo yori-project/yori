@@ -108,7 +108,7 @@ fn wide(s: &mut Scene, page: sections::Page, fonts: &mut Fonts, rect: Rect) {
     nav(s, page.w, page.look, fonts, Rect::new(inner.x, top, SECTIONS_COLUMN, inner.bottom() - top));
     let x = inner.x + SECTIONS_COLUMN + SECTIONS_GAP;
     let column = Rect::new(x, top, (inner.right() - x).clamp(0.0, CONTENT_MOST), inner.bottom() - top);
-    let below = heading(s, page.w, page.look, fonts, column);
+    let below = if names_itself(page.w) { top } else { heading(s, page.w, page.look, fonts, column) };
     section(s, page, fonts, rect, Rect { y: below, ..column });
 }
 
@@ -121,11 +121,17 @@ fn narrow(s: &mut Scene, page: sections::Page, fonts: &mut Fonts, rect: Rect) {
     let mut below = button.bottom() + NARROW_GAP;
     // The button names the section; what it holds stays (none for
     // Machines, as the board draws it).
-    if page.w.settings_section != Section::Machines {
+    if page.w.settings_section != Section::Machines && !names_itself(page.w) {
         below = about(s, page.w, page.look, fonts, Rect::new(inner.x, below, inner.w, 0.0)) + ABOUT_GAP;
     }
     section(s, page, fonts, rect, Rect::new(inner.x, below, inner.w, 0.0));
     menu::draw(s, page.w, page.look, fonts, button);
+}
+
+/// Whether what the section shows has its own title, so the section's
+/// name and words stay out of the way: an open extension's page.
+fn names_itself(w: &Workspace) -> bool {
+    w.settings_section == Section::Extensions && w.win().panel.browser.selected().is_some()
 }
 
 /// The chosen section from `column`'s top, scrolled under what is above
@@ -264,7 +270,8 @@ fn about(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, at: Rect)
 /// is, only what's in view clickable. `column` is where they go.
 fn rows(s: &mut Scene, fonts: &mut Fonts, page: sections::Page, view: Rect, column: Rect) {
     let total = if page.w.settings_section == Section::Extensions {
-        super::panel::extensions::height(view)
+        let mut canvas = super::canvas::Canvas { s: &mut Scene::default(), look: page.look, fonts };
+        super::panel::extensions::height(&mut canvas, &page.w.win().panel, column, view)
     } else {
         sections::draw(&mut Scene::default(), fonts, page, column) - column.y + 16.0
     };

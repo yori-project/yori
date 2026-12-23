@@ -5,7 +5,7 @@ impl Panel {
             self.browser.loading = None;
             self.browser.catalog = match delivery.result {
                 Ok(Response::Catalog(c)) => *c,
-                Err(why) => browser::Catalog { status: why, ..Default::default() },
+                Err(why) => browser::Catalog { status: Some(why), ..Default::default() },
                 _ => return,
             };
             self.browser.reset();

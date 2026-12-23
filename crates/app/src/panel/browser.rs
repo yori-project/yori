@@ -10,8 +10,8 @@ pub(crate) struct Browser {
     pub tab: Tab,
     pub page: usize,
     pub detail: Option<usize>,
-    pub section: usize,
-    pub image: usize,
+    /// The screenshot shown large, over the window.
+    pub image: Option<usize>,
     pub report: Option<Category>,
     pub confirm: Option<Intent>,
     pub focus: Option<Hit>,
@@ -23,7 +23,8 @@ pub(crate) struct Catalog {
     pub available: bool,
     pub listed: Vec<Entry>,
     pub installed: Vec<Entry>,
-    pub status: &'static str,
+    /// What the person should know about the catalogue; `None` when it is current.
+    pub status: Option<&'static str>,
 }
 pub(crate) struct Entry {
     pub package: Arc<Package>,
@@ -90,8 +91,8 @@ pub enum Nav {
     Details(usize),
     Back,
     Page(usize),
-    Section(usize),
-    Image(usize),
+    /// Show a screenshot large, or put it away.
+    Image(Option<usize>),
     Report(Category),
     Browser,
     Begin(Intent),
@@ -112,6 +113,16 @@ impl Browser {
     }
     pub fn selected(&self) -> Option<&Entry> {
         self.rows().nth(self.detail?)
+    }
+    /// The extension whose page is open, not its report form or a question over it.
+    pub fn reading(&self) -> Option<&Entry> {
+        self.selected().filter(|_| self.report.is_none() && self.confirm.is_none())
+    }
+    /// The screenshot shown large, and all there are.
+    pub fn enlarged(&self) -> Option<(usize, &[Icon])> {
+        let images = &self.reading()?.listing.as_ref()?.images;
+        let index = self.image.filter(|&i| self.open && i < images.len())?;
+        Some((index, images))
     }
     pub fn target(&self) -> Option<String> {
         let entry = self.selected()?;
@@ -135,8 +146,7 @@ impl Browser {
     pub(super) fn reset(&mut self) {
         self.page = 0;
         self.detail = None;
-        self.section = 0;
-        self.image = 0;
+        self.image = None;
         self.report = None;
         self.confirm = None;
         self.focus = None;
@@ -177,12 +187,14 @@ impl Panel {
             }
             Nav::Details(i) => {
                 b.detail = Some(i);
-                b.section = 0;
-                b.image = 0;
+                b.image = None;
             }
-            Nav::Section(i) => b.section = i,
             Nav::Page(i) => b.page = i,
-            Nav::Image(i) => b.image = i,
+            Nav::Image(shown) => {
+                // Its thumbnail has the keys once it is put away.
+                b.focus = b.image.filter(|_| shown.is_none()).map(|i| Hit::Browse(Nav::Image(Some(i))));
+                b.image = shown;
+            }
             Nav::Report(category) => b.report = Some(category),
             _ => {}
         }
@@ -220,7 +232,7 @@ impl Panel {
             .is_err()
         {
             self.browser.loading = None;
-            self.browser.catalog = Catalog { status: "Could not start registry worker", ..Default::default() };
+            self.browser.catalog = Catalog { status: Some("Could not start registry worker"), ..Default::default() };
         }
     }
     fn begin(&mut self, intent: Intent, deliver: impl Fn(Delivery) -> bool + Send + 'static) {

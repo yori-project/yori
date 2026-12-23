@@ -80,6 +80,10 @@ fn check_size(size: usvg::Size) -> Result<(), String> {
 }
 
 impl ParsedSvg {
+    pub(super) fn size(&self) -> (f32, f32) {
+        (self.tree.size().width(), self.tree.size().height())
+    }
+
     pub(super) fn rasterise(&self, width: u32, height: u32, dulled: bool) -> Option<Vec<u8>> {
         let mut pixmap = tiny_skia::Pixmap::new(width, height)?;
         let size = self.tree.size();
