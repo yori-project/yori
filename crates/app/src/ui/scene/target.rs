@@ -51,6 +51,8 @@ pub enum Target {
     UpdatePill,
     /// "1 not updated" beside it: why, in Settings → App.
     NotUpdated,
+    /// What the footer says, cut to fit: its tooltip has the rest.
+    FooterNote,
     /// A row under "Shared with you".
     Shared {
         /// Its machine.

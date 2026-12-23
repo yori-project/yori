@@ -62,7 +62,7 @@ pub(super) fn keycap(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, wo
     s.rect(r, over(ui.text.with_alpha(0.1), ui.dialog), 6.0);
     let b = baseline(fonts, Face::Mono, size, r.y, r.h);
     let (face, colour, text) = (Face::Mono, ui.muted, words.to_string());
-    s.items.push(Item::Text { x: r.x + 6.0, baseline: b, face, size, spacing: 0.0, colour, text });
+    s.items.push(Item::Text { x: r.x + 6.0, baseline: b, face, size, spacing: 0.0, colour, text: text.into() });
     r.x
 }
 
@@ -73,6 +73,6 @@ pub(super) fn label(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, wor
     let b = baseline(fonts, Face::UiSemibold, size, at.y, at.h);
     let (face, colour, text) = (Face::UiSemibold, look.theme.ui.label, words.to_uppercase());
     let width = fonts.measure(face, size, &text) + LETTER_SPACING * text.chars().count() as f32;
-    s.items.push(Item::Text { x: at.x, baseline: b, face, size, spacing: LETTER_SPACING, colour, text });
+    s.items.push(Item::Text { x: at.x, baseline: b, face, size, spacing: LETTER_SPACING, colour, text: text.into() });
     width
 }

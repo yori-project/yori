@@ -42,7 +42,7 @@ impl CountPill {
             size,
             spacing: 0.0,
             colour: ink,
-            text: self.count.clone(),
+            text: self.count.clone().into(),
         });
         pill
     }

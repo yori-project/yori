@@ -61,6 +61,6 @@ fn push_text(
         size,
         spacing: 0.0,
         colour,
-        text: t.to_string(),
+        text: t.to_string().into(),
     });
 }

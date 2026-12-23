@@ -62,7 +62,7 @@ fn text(s: &mut Scene, fonts: &Fonts, face: Face, size: f32, x: f32, y: f32, h: 
         size,
         spacing: 0.0,
         colour,
-        text: t,
+        text: t.into(),
     });
 }
 
@@ -217,7 +217,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, id: Pa
                     size: z.label,
                     spacing: 0.8,
                     colour: ui.label,
-                    text: day.clone(),
+                    text: day.clone().into(),
                 });
             }
             Block::Entry { line, words } => {

@@ -42,7 +42,7 @@ fn text(s: &mut Scene, fonts: &Fonts, face: Face, size: f32, x: f32, y: f32, h: 
         size,
         spacing: 0.0,
         colour,
-        text: t,
+        text: t.into(),
     });
 }
 

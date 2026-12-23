@@ -153,6 +153,7 @@ impl<'a> Look<'a> {
         'a: 'b,
     {
         Look {
+            languages: self.languages,
             theme,
             mono_size: self.mono_size,
             ui_size: self.ui_size,

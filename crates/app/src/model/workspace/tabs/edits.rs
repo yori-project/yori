@@ -226,7 +226,7 @@ impl Workspace {
         });
         match about.and_then(|p| self.panes.get_mut(&p)) {
             Some(p) => p.refused = Some((why, std::time::Instant::now())),
-            None => self.win_mut().message = Some(why),
+            None => self.win_mut().message = Some(why.into()),
         }
     }
 }

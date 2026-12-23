@@ -178,7 +178,7 @@ pub(super) fn shared_row(
             s.rect(bt, ui.selected, 5.0);
         }
         let by = baseline(fonts, Face::UiMedium, small, bt.y, bt.h);
-        text(s, bt.x + 6.0, by, Face::UiMedium, small, ui.muted, label.into());
+        text(s, bt.x + 6.0, by, Face::UiMedium, small, ui.muted, label);
         s.hit_area(bt, leave, format!("Leave {} on {}…", r.name, m.name));
         end = bt.x - 6.0;
     } else {
@@ -203,7 +203,7 @@ pub(super) fn shared_row(
     // The row under the button, so the button is on top.
     s.hits.insert(
         s.hits.len() - usize::from(hovered),
-        crate::ui::scene::Hit { rect: row, target, label: format!("Go to {} on {}", r.name, m.name) },
+        crate::ui::scene::Hit { rect: row, target, label: format!("Go to {} on {}", r.name, m.name).into() },
     );
     // Its owner's card, over the row.
     if let Some(owner) = owner {

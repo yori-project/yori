@@ -12,6 +12,7 @@ use super::super::pane_menu::PaneMenu;
 use super::super::prompt::Prompt;
 use super::super::ssh::SshCard;
 use super::CASCADE;
+use crate::language::Said;
 
 /// What a window has of its own, in [`Workspace::windows`].
 pub struct WindowState {
@@ -77,14 +78,14 @@ pub struct WindowState {
     /// A person card, or "+N"'s list, while it's open.
     pub person_card: Option<super::super::super::person_card::Open>,
     /// The last thing that went wrong, for the person to read.
-    pub message: Option<String>,
+    pub message: Option<Said>,
     /// The machine `message` is about, when it says one isn't answering
     /// (a command refused there): it goes once that machine's state changes.
     pub message_about: Option<MachineId>,
     /// A shorter way to say the message, for a footer too narrow for it: kept
     /// with the message it shortens, so a message set any other way never shows
     /// it.
-    pub message_short: Option<(String, String)>,
+    pub message_short: Option<(Said, Said)>,
     /// The chat panels opened here.
     pub chat: super::super::super::chat::panel::Panels,
     /// The helper shells side panel open in this window, if any.

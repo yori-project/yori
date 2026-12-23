@@ -32,7 +32,7 @@ impl Workspace {
         // Refused: said whole in the pane, where there is room for it, and
         // shorter in the footer, which is narrow.
         if let Err(why) = &result {
-            self.say_short(why.clone(), "owners only".into());
+            self.say_short(why.clone(), "owners only");
             if let Some(p) = self.panes.get_mut(&id) {
                 p.announce(why.clone(), false);
             }

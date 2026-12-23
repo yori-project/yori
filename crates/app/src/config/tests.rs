@@ -43,7 +43,7 @@ fn reading_is_bounded_and_a_broken_file_keeps_what_applied() {
     let paths = Paths { yori_home: dir.clone(), app_home: dir.clone(), config: dir.clone(), home: None };
     std::fs::write(dir.join("settings.toml"), "x".repeat(MAX_FILE as usize + 10)).unwrap();
     let last = Settings { ui_font_size: 15.0, ..Settings::default() };
-    let loaded = load(&paths, Platform::Mac, &last);
+    let loaded = load(&paths, Platform::Mac, &Last { settings: last.clone(), ..Last::default() });
     assert_eq!(loaded.settings, last);
     assert!(loaded.problems[0].contains("isn't read"), "{:?}", loaded.problems);
     // Themes: listed by file, Yori's own names refused.
@@ -52,12 +52,12 @@ fn reading_is_bounded_and_a_broken_file_keeps_what_applied() {
     std::fs::write(dir.join("themes/plain.toml"), "[ui]\naccent = \"#5AA9FF\"\n").unwrap();
     std::fs::write(dir.join("themes/dark.toml"), "").unwrap();
     std::fs::remove_file(dir.join("settings.toml")).unwrap();
-    let loaded = load(&paths, Platform::Mac, &last);
+    let loaded = load(&paths, Platform::Mac, &Last { settings: last.clone(), ..Last::default() });
     assert_eq!(loaded.settings, Settings::default(), "no file: the defaults");
     let names: Vec<(&str, &str)> = loaded.themes.iter().map(|t| (t.id.as_str(), t.theme.name.as_str())).collect();
     assert_eq!(names, [("mine", "Mine"), ("plain", "plain")]);
     std::fs::write(dir.join("themes/long.toml"), format!("name = \"{}\\nX\"\n", "a".repeat(500))).unwrap();
-    let loaded = load(&paths, Platform::Mac, &last);
+    let loaded = load(&paths, Platform::Mac, &Last { settings: last.clone(), ..Last::default() });
     let long = loaded.themes.iter().find(|t| t.id == "long").unwrap();
     assert_eq!(long.theme.name, "a".repeat(MAX_THEME_NAME), "cut, and no line break");
     assert!(loaded.problems.iter().any(|p| p.starts_with("themes/dark.toml")), "{:?}", loaded.problems);
@@ -103,7 +103,7 @@ fn a_fifo_a_folder_or_a_device_is_never_waited_on_or_read() {
         }
         let paths = Paths { yori_home: dir.clone(), app_home: dir.clone(), config: dir.clone(), home: None };
         let last = Settings { ui_font_size: 15.0, ..Settings::default() };
-        let (p, l) = (paths.clone(), last.clone());
+        let (p, l) = (paths.clone(), Last { settings: last.clone(), ..Last::default() });
         let loaded = within(move || load(&p, Platform::Mac, &l));
         let file = name.trim_start_matches("themes/");
         assert!(
@@ -117,7 +117,8 @@ fn a_fifo_a_folder_or_a_device_is_never_waited_on_or_read() {
         assert!(loaded.themes.is_empty());
         // The thread reads it too, and stops when dropped: quitting never hangs.
         within(move || {
-            let config = Config::start(paths, Platform::Mac, last, |_| {}).unwrap();
+            let config =
+                Config::start(paths, Platform::Mac, Last { settings: last, ..Last::default() }, |_| {}).unwrap();
             let _ = config.set("theme", toml::Value::String("light".into()));
             drop(config);
         });
@@ -134,7 +135,7 @@ fn the_thread_hears_a_hand_edit_and_saves_a_change() {
     let dir = scratch("thread");
     let paths = Paths { yori_home: dir.clone(), app_home: dir.clone(), config: dir.clone(), home: None };
     let (tx, rx) = mpsc::channel();
-    let config = Config::start(paths, Platform::Mac, Settings::default(), move |n| {
+    let config = Config::start(paths, Platform::Mac, Last::default(), move |n| {
         let _ = tx.send(n);
     })
     .unwrap();

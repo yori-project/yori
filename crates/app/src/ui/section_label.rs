@@ -31,6 +31,6 @@ pub(super) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts, label: &str, r
         size,
         spacing: LETTER_SPACING,
         colour: ui.label,
-        text: label.to_uppercase(),
+        text: label.to_uppercase().into(),
     });
 }

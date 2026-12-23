@@ -32,6 +32,7 @@ impl App {
         static NONE: std::sync::OnceLock<windows::WinUi> = std::sync::OnceLock::new();
         let ui = self.wins.get(&self.ui_current).unwrap_or_else(|| NONE.get_or_init(windows::WinUi::default));
         let look = Look {
+            languages: &self.languages,
             theme: &self.theme,
             mono_size: self.settings.terminal_font_size,
             ui_size: self.settings.ui_font_size,

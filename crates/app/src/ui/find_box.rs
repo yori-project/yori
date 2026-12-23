@@ -54,5 +54,5 @@ pub(super) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts, field: &FindBo
 
 /// `text` in the UI face, its baseline's left end at `(x, baseline)`.
 fn text(x: f32, baseline: f32, size: f32, colour: crate::model::theme::Rgba, text: String) -> Item {
-    Item::Text { x, baseline, face: Face::Ui, size, spacing: 0.0, colour, text }
+    Item::Text { x, baseline, face: Face::Ui, size, spacing: 0.0, colour, text: text.into() }
 }

@@ -51,6 +51,7 @@ pub(super) fn has_tooltip(target: &Target) -> bool {
             | Target::AddMachine
             | Target::UpdatePill
             | Target::NotUpdated
+            | Target::FooterNote
             | Target::GitMenu(crate::model::git_menu::Hit::Row { dimmed: true, .. })
             | Target::History(_, super::history::Hit::Resume { dimmed: true, .. })
             | Target::Changes(_, crate::model::changes::Hit::Actions(crate::model::git_actions::Hit::Menu))
@@ -69,20 +70,27 @@ fn shells_has_tooltip(hit: crate::model::shells::Hit) -> bool {
     !matches!(hit, Hit::Body | Hit::Pick(_))
 }
 
+/// Whether hovering `at` shows a tooltip that has all of `cut`, words drawn
+/// there and cut short.
+pub(super) fn completes(s: &Scene, at: (f32, f32), cut: &str) -> bool {
+    s.hit(at.0, at.1)
+        .is_some_and(|hit| has_tooltip(&hit.target) && hit.label.text().contains(cut.trim_end_matches('…')))
+}
+
 /// Draw the tooltip of what the pointer is over, if it has one: under it,
 /// or over it at the window's foot, kept inside the window.
 pub(super) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts) {
     let Some(target) = &look.hover else { return };
     let icon_only = has_tooltip(target)
         || matches!(target, Target::Session { .. })
-            && s.hits.iter().any(|h| &h.target == target && h.label.contains(" · "));
+            && s.hits.iter().any(|h| &h.target == target && h.label.text().contains(" · "));
     let Some(hit) = s.hits.iter().find(|h| &h.target == target).cloned() else { return };
-    if !icon_only || hit.label.is_empty() {
+    if !icon_only || hit.label.text().is_empty() {
         return;
     }
     let ui = &look.theme.ui;
     let size = look.ui_size * 12.0 / 13.0;
-    let tw = fonts.measure(Face::Ui, size, &hit.label);
+    let tw = fonts.measure(Face::Ui, size, hit.label.text());
     let (w, h) = (tw + 16.0, 24.0);
     let mut x = (hit.rect.x + hit.rect.w / 2.0 - w / 2.0).round();
     x = x.clamp(4.0, (s.size.0 - w - 4.0).max(4.0));

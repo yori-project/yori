@@ -72,6 +72,7 @@ impl App {
             }
             Target::UpdatePill => self.press_update_pill(),
             Target::NotUpdated => self.workspace.show_how_updates_went(),
+            Target::FooterNote => {}
             // Buttons that run a command: Add machine, the sidebar's toggle,
             // and the rail's Agents and the agents section's heading, which
             // open the Agents view.

@@ -29,7 +29,7 @@ pub(super) fn text(
         size,
         spacing: 0.0,
         colour,
-        text: t,
+        text: t.into(),
     });
 }
 
@@ -196,7 +196,7 @@ pub(super) fn heading(
         size: ink.label,
         spacing: 0.8,
         colour: ui.label,
-        text: caps.clone(),
+        text: caps.clone().into(),
     });
     if let Some(aside) = aside {
         let w = fonts.measure(Face::UiSemibold, ink.label, &caps) + 0.8 * caps.chars().count() as f32;

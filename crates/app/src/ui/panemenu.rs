@@ -112,7 +112,7 @@ fn text(
         size,
         spacing: 0.0,
         colour,
-        text: t,
+        text: t.into(),
     });
 }
 
@@ -143,6 +143,7 @@ mod tests {
         let theme = Theme::dark();
         let terminals = Terminals::default();
         let look = Look {
+            languages: &crate::language::Languages::default(),
             theme: &theme,
             mono_size: 13.0,
             ui_size: 13.0,

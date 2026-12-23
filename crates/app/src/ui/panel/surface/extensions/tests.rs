@@ -31,6 +31,7 @@ fn on_canvas<T>(draw: impl FnOnce(&mut Canvas) -> T) -> (Scene, T) {
     let theme = Theme::dark();
     let terminals = Terminals::default();
     let look = Look {
+        languages: &crate::language::Languages::default(),
         theme: &theme,
         mono_size: 13.,
         ui_size: 13.,
@@ -68,12 +69,12 @@ fn section(p: &Panel, width: f32, scroll: f32) -> (Scene, f32) {
 fn texts(s: &Scene) -> Vec<&str> {
     s.items
         .iter()
-        .filter_map(|item| if let Item::Text { text, .. } = item { Some(text.as_str()) } else { None })
+        .filter_map(|item| if let Item::Text { text, .. } = item { Some(text.text()) } else { None })
         .collect()
 }
 
 fn control(s: &Scene, label: &str) -> Rect {
-    s.hits.iter().find(|hit| hit.label == label).unwrap_or_else(|| panic!("no {label}")).rect
+    s.hits.iter().find(|hit| hit.label == label.into()).unwrap_or_else(|| panic!("no {label}")).rect
 }
 
 #[test]
@@ -99,7 +100,7 @@ fn an_extensions_page_scrolls_to_the_end_of_its_readme() {
         let (s, total) = section(&panel, width, 0.);
         assert!(total > VIEW.h);
         assert!(texts(&s).contains(&"Approved") && !texts(&s).contains(&"README line 80"));
-        assert!(!s.hits.iter().any(|h| matches!(h.label.as_str(), "Next" | "Previous")));
+        assert!(!s.hits.iter().any(|h| matches!(h.label.text(), "Next" | "Previous")));
         assert!(s.hits.iter().all(|h| h.rect.right() <= width + 0.5), "{:?}", s.hits);
         let (s, _) = section(&panel, width, total - VIEW.h);
         assert!(texts(&s).contains(&"README line 80") && !texts(&s).contains(&"README line 1"));

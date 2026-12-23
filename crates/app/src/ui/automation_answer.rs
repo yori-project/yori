@@ -25,6 +25,7 @@ impl App {
         let predicted_at = |q: f64| predicted[((predicted.len() - 1) as f64 * q).round() as usize];
         let atlas = self.gpu.as_ref().map(|g| g.atlas_stats()).unwrap_or_default();
         UiFacts {
+            languages: self.languages.clone(),
             focused: self.ui().focused,
             scale: self.ui().scale,
             frames: self.frames,
@@ -47,7 +48,7 @@ impl App {
                 .hover
                 .as_ref()
                 .and_then(|t| self.ui().scene.hits.iter().find(|h| &h.target == t))
-                .map(|h| h.label.clone()),
+                .map(|h| h.label.text().to_string()),
             members: self.theme.members,
             accent: self.theme.ui.accent,
             notifier: self.notifier.shows_with(),
@@ -131,6 +132,9 @@ impl App {
                     }
                 }
                 self.add_rects(&mut s);
+                if cfg!(feature = "harness") && body["texts"] == true {
+                    s["texts"] = self.texts_drawn();
+                }
                 s["sidebar"]["pin_drag"] = self.pin_drag();
                 s
             }

@@ -83,7 +83,7 @@ fn rows(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, at: &Rows)
             size,
             spacing: 0.0,
             colour,
-            text: label,
+            text: label.into(),
         });
         s.hit_area(row, target, format!("{} option: {name}", list.row.name()));
     }

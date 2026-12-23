@@ -243,7 +243,7 @@ impl Workspace {
             MenuItem::Agent(e) => {
                 let result = self.start_agent(&e.id);
                 if let Err(why) = &result {
-                    self.win_mut().message = Some(why.clone());
+                    self.win_mut().message = Some(why.clone().into());
                 }
                 result
             }

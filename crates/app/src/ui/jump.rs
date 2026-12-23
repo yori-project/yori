@@ -52,7 +52,7 @@ fn text(
         size,
         spacing: 0.0,
         colour,
-        text: t,
+        text: t.into(),
     });
 }
 
@@ -335,7 +335,7 @@ pub(super) fn button(s: &mut Scene, look: &Look, fonts: &mut Fonts, b: Button) {
             size,
             spacing: 0.0,
             colour: ui.muted,
-            text: label.to_string(),
+            text: label.to_string().into(),
         });
     }
     s.jump = Some((button, compact));

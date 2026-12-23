@@ -9,6 +9,7 @@ use hit_rects::rect;
 use serde_json::{Value, json};
 
 mod hit_rects;
+mod texts;
 
 impl App {
     /// The pin being dragged, once it has moved, and the pin or group it
@@ -107,7 +108,7 @@ impl App {
             .hits
             .iter()
             .filter(|h| clickable(scene, h))
-            .map(|h| json!({"label": h.label, "rect": rect(&h.rect)}))
+            .map(|h| json!({"label": h.label.text(), "message": h.label.message(), "rect": rect(&h.rect)}))
             .collect();
     }
 
@@ -243,7 +244,7 @@ fn clickable(scene: &scene::Scene, hit: &scene::Hit) -> bool {
     let r = &hit.rect;
     let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
     let covered = r.contains(x, y) && scene.hit(x, y).is_some_and(|top| top.target != hit.target);
-    !hit.label.is_empty() && !covered
+    !hit.label.text().is_empty() && !covered
 }
 
 #[cfg(test)]

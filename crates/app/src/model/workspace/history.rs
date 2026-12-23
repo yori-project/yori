@@ -68,7 +68,7 @@ impl Workspace {
         if let Err(why) = &result
             && why.starts_with("only an owner of ")
         {
-            self.say_short(why.clone(), "owners only".into());
+            self.say_short(why.clone(), "owners only");
             if let Some(p) = pane.and_then(|p| self.panes.get_mut(&p)) {
                 p.announce(why.clone(), false);
             }

@@ -3561,8 +3561,8 @@ applies to terminals started after it, and marks no running one. The
 no key by default) flips the focused pane's terminal, its label "Don't
 keep terminal" when it is kept; a refusal shows as any refused command
 does, in the daemon's words. Nothing else shows whether a terminal is
-kept, beyond a lost one's "lost (kept)". `settings.toml`, `keys.toml` and `themes/` live in
-`~/.config/yori/` (`$XDG_CONFIG_HOME` honoured), holding only what
+kept, beyond a lost one's "lost (kept)". `settings.toml`, `keys.toml`, `themes/` and
+`languages/` live in `~/.config/yori/` (`$XDG_CONFIG_HOME` honoured), holding only what
 differs from the defaults; the settings tab (⌘,) and edits by hand both
 apply at once, and a bad value is reported with its line while the rest
 applies.
@@ -3989,6 +3989,31 @@ that pane the focus. A Control-click on macOS is a right click.
   and `selected`). The input event `{"type": "echo", "action":
   "finish"}` is the voice finishing, which a harness build's never does
   by itself.
+
+### Languages
+
+The app's words come from language packs, one TOML file per language
+(`crates/app/languages/README.md` has the form). `language = "ja"` in
+`settings.toml` chooses one by its tag; English is the default, and the
+settings tab doesn't list it yet. A file in `languages/` in the config
+folder, named after its language's tag (`ja.toml`, `pt-BR.toml`), changes a
+language's texts or adds a language, and applies again as it is edited, in
+every window, with no restart.
+
+- Each text comes from the first that has it: the person's file for the
+  language, the pack built in, the person's `en.toml`, the English built in.
+- A text that can't be used is reported with its line and the next in that
+  order shows: one Yori doesn't have, one whose values differ from the
+  English, one with characters that draw nothing. A file that stops being
+  TOML keeps what it said until it reads again. At most 20 problems are said
+  of a file, then "and N more".
+- A language no pack has is a problem on its line in `settings.toml`, and
+  the app is in English until a file for it appears.
+- At most 64 files are read, 1 MiB each.
+
+Only the sidebar footer's words are in packs so far; the rest are in English
+in every language. The automation socket's errors and the log are always in
+English.
 
 ### Jump anywhere, settings and themes in part 1
 
@@ -4556,10 +4581,12 @@ update (above), and, quietly, what went wrong, never a bar: the last refused
 command, until the next one runs (one saying a machine can't be reached
 now, "lab isn't answering", only until that machine's state changes,
 however the window came to say it); otherwise what's wrong in
-the person's files (a bad line in `settings.toml` or `keys.toml`, a
+the person's files (a bad line in `settings.toml`, `keys.toml` or a
+language file, a
 `layout.json` it can't read), the one problem or how many there are, until
 they're fixed; otherwise, once a newer build has been installed over the one
 running, "quit and reopen Yori to use the new build", until it's quit.
+What is cut to fit is whole in a tooltip.
 `state`'s `problems` lists them all, `footer` says what the footer shows,
 and `new_build` whether a newer build is installed.
 
@@ -4899,7 +4926,8 @@ once; one more is told so and closed. A second app with the same
 `YORI_APP_HOME` finds the socket answering and exits ("Yori is already
 running"); a socket nothing answers on is replaced.
 
-- `{"cmd": "state"}`: the window (size, scale, focus, the sidebar's
+- `{"cmd": "state"}`: the `language` (`chosen`, `name`, and `own_file`:
+  whether a file of the person's changes it), the window (size, scale, focus, the sidebar's
   width, and `buttons`: where macOS draws its window buttons over it, as
   measured, null elsewhere), the daemon (connecting, connected, or why
   it's unavailable), the sidebar (this machine; each session's id, name,
@@ -4985,6 +5013,11 @@ running"); a socket nothing answers on is replaced.
   (its id), `machine_name`, `port`, `local`, `listening`, `text`
   (`3000 → localhost:3001`)) and `said` (what each card said last of a
   forward: `machine`, `machine_name`, `text`, `refused`).
+  `{"cmd": "state", "texts": true}` adds, in a harness build only,
+  `texts`: every text drawn, with its words, where they came `from`
+  (`message` with its name and values, `theirs`, `as_sent` or `unmoved`),
+  its rectangle, whether it was `cut` and whether a `tooltip` has the rest.
+  Each of `buttons` has the name of its `message`, the same in every language.
   `{"cmd": "state", "styles": true}` adds each pane's drawn rows as runs
   of one style (text, cells, colours, attributes, underline and its
   colour).

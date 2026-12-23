@@ -148,7 +148,7 @@ pub(super) fn agent_row(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut F
     } else if unreachable {
         let word = "unreachable";
         let sw = fonts.measure(Face::Ui, small, word);
-        text(s, end - sw, baseline(fonts, Face::Ui, small, row.y, rows::ROW), Face::Ui, small, ui.label, word.into());
+        text(s, end - sw, baseline(fonts, Face::Ui, small, row.y, rows::ROW), Face::Ui, small, ui.label, word);
         end -= sw + 8.0;
     }
     let x = icon.right() + 8.0;

@@ -42,7 +42,7 @@ fn text(
         size,
         spacing: 0.0,
         colour,
-        text: t,
+        text: t.into(),
     });
 }
 

@@ -181,6 +181,7 @@ fn an_agents_sounds_are_names_or_off_and_repeat_until_seen_by_default() {
 #[test]
 fn every_setting_reads_back_from_its_value() {
     let s = Settings {
+        language: crate::language::Tag::parse("ja").unwrap(),
         theme: ThemeChoice::Named("mine".into()),
         terminal_font: "Iosevka".into(),
         terminal_font_size: 15.5,
@@ -382,6 +383,15 @@ fn every_setting_takes_writes_keeps_and_refuses_in_its_own_words() {
         ),
         ("notify", "\"all\"", "\"all\"", "\"some\"", "`notify` should be \"mine\", \"all\" or \"off\"", quoted("mine")),
     ];
+    let language = (
+        "language",
+        "\"ja\"",
+        "\"ja\"",
+        "\"x\"",
+        "`language` should be a language's tag, such as \"en\" or \"ja\"",
+        quoted("en"),
+    );
+    let cases: Vec<_> = std::iter::once(language).chain(cases).collect();
     let keys: Vec<&str> = cases.iter().map(|case| case.0).collect();
     assert_eq!(keys, KEYS, "every setting, in the settings tab's order");
     for (key, good, written, bad, why, default) in cases {

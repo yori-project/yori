@@ -7,6 +7,8 @@ use super::row_look;
 use super::scene::{Look, Scene, Target, baseline, cog};
 use super::sidebar::{plus, text, text_size};
 use super::text::{Face, Fonts};
+use crate::language::messages::footer as messages;
+use crate::language::{Message, Said, Shown, Theirs};
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
 use crate::model::machines::version_short;
@@ -31,11 +33,14 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts,
     s.boxed(area, ui.selected.with_alpha(0.4), ui.button_border, 1.0, row_look::RADIUS + 2.0);
     let row = area.inset(PADDING, PADDING, PADDING, PADDING);
     let gear = Rect::new(row.right() - BUTTON, row.y + (row.h - BUTTON) / 2.0, BUTTON, BUTTON);
-    let settings_label = w.keymap.label(Command::Settings).unwrap_or_default();
-    button(s, look, gear, Target::Settings, format!("Settings {settings_label}"));
+    let settings_label = match w.keymap.label(Command::Settings) {
+        Some(keys) => messages::settings(Theirs::keys(keys)),
+        None => messages::settings_no_keys(),
+    };
+    button(s, look, gear, Target::Settings, settings_label);
     cog(s, gear.x + BUTTON / 2.0, gear.y + BUTTON / 2.0, 15.0, ui.label);
     let add = Rect::new(gear.x - 2.0 - BUTTON, gear.y, BUTTON, BUTTON);
-    button(s, look, add, Target::AddMachine, "Add a machine".into());
+    button(s, look, add, Target::AddMachine, messages::add_machine());
     plus(s, add.x + BUTTON / 2.0, add.y + BUTTON / 2.0, 15.0, ui.label);
     let beside = Rect::new(row.x, row.y, (add.x - 6.0 - row.x).max(0.0), row.h);
     let line = avatar(s, w, look, fonts, beside);
@@ -43,11 +48,11 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts,
 }
 
 /// A round icon button at `at`, filled while hovered.
-fn button(s: &mut Scene, look: &Look, at: Rect, target: Target, label: String) {
+fn button(s: &mut Scene, look: &Look, at: Rect, target: Target, label: Message) {
     if look.hover.as_ref() == Some(&target) {
         s.rect(at, look.theme.ui.selected, at.h / 2.0);
     }
-    s.hit_area(at, target, label);
+    s.hit_area(at, target, look.languages.show(&label.into()));
 }
 
 /// This machine's avatar in the accent, its initials in it, at `row`'s
@@ -63,7 +68,15 @@ fn avatar(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, row: Rec
     let initials = presence::two_initials(&name);
     let iw = fonts.measure(Face::UiSemibold, small, &initials);
     let ib = baseline(fonts, Face::UiSemibold, small, avatar.y, avatar.h);
-    text(s, (avatar.x + (AVATAR - iw) / 2.0).round(), ib, Face::UiSemibold, small, ui.text_on_accent, initials);
+    text(
+        s,
+        (avatar.x + (AVATAR - iw) / 2.0).round(),
+        ib,
+        Face::UiSemibold,
+        small,
+        ui.text_on_accent,
+        look.languages.show(&Theirs::initials(initials).into()),
+    );
     Rect::new(x, row.y, room, row.h)
 }
 
@@ -84,15 +97,29 @@ fn status(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, beside: 
     let room = (line.right() - x).max(0.0);
     let (words, colour) = match (w.footer(), &w.daemon) {
         (Some(note), _) => {
-            let fitted = super::panebar::fit_keeping_action(fonts, Face::Ui, small, &note, w.footer_short(), room);
+            let note = look.languages.show(&note);
+            let short = w.footer_short().map(|short| look.languages.show(short));
+            let short = short.as_ref().map(Shown::text);
+            let fitted = super::panebar::fit_keeping_action(fonts, Face::Ui, small, note.text(), short, room);
             s.footer = Some(fitted.clone());
-            (fitted, ui.label)
+            let shown = note.clone().cut_to(fitted);
+            if shown.is_cut() {
+                s.hit_area(Rect::new(x, line.y, room, line.h), Target::FooterNote, note);
+            }
+            (shown, ui.label)
         }
         (None, Daemon::Connected) => return version(s, look, fonts, Rect::new(x, line.y, room, line.h)),
-        (None, Daemon::Connecting) => (fonts.fit(Face::Ui, small, "connecting to the daemon…", room), ui.label),
-        (None, Daemon::Unavailable(_)) => (fonts.fit(Face::Ui, small, "daemon unavailable", room), ui.needs_you_text),
+        (None, Daemon::Connecting) => (fitted(look, fonts, messages::connecting(), room), ui.label),
+        (None, Daemon::Unavailable(_)) => (fitted(look, fonts, messages::unavailable(), room), ui.needs_you_text),
     };
     text(s, x, baseline(fonts, Face::Ui, small, line.y, line.h), Face::Ui, small, colour, words);
+}
+
+/// `said` in the status's size, cut to fit `room`.
+fn fitted(look: &Look, fonts: &mut Fonts, said: impl Into<Said>, room: f32) -> Shown {
+    let shown = look.languages.show(&said.into());
+    let cut = fonts.fit(Face::Ui, status_size(look), shown.text(), room);
+    shown.cut_to(cut)
 }
 
 /// "Yori v0.4.24" in `line`: the name in the text's colour, the version
@@ -101,7 +128,8 @@ fn version(s: &mut Scene, look: &Look, fonts: &mut Fonts, line: Rect) {
     let ui = &look.theme.ui;
     let size = text_size(look);
     let small = size * 11.0 / 13.0;
-    let name_w = fonts.measure(Face::UiSemibold, size, "Yori");
+    let name = Theirs::app_name().into();
+    let name_w = fonts.measure(Face::UiSemibold, size, look.languages.show(&name).text());
     text(
         s,
         line.x,
@@ -109,10 +137,11 @@ fn version(s: &mut Scene, look: &Look, fonts: &mut Fonts, line: Rect) {
         Face::UiSemibold,
         size,
         ui.text,
-        "Yori".into(),
+        look.languages.show(&name),
     );
     let room = (line.w - name_w - 6.0).max(0.0);
-    let words = fonts.fit(Face::Ui, small, &version_short(yori_version::Version::parse(app_version()).release), room);
+    let release = Theirs::release(version_short(yori_version::Version::parse(app_version()).release));
+    let words = fitted(look, fonts, release, room);
     let x = line.x + name_w + 6.0;
     text(s, x, baseline(fonts, Face::Ui, size, line.y, line.h), Face::Ui, small, ui.label, words);
 }

@@ -48,7 +48,7 @@ pub struct Drawn {
 
 /// `text` at `x` on `baseline`, in `face` at `size`, `spacing` after each glyph.
 fn text(s: &mut Scene, (x, baseline): (f32, f32), (face, size, spacing): (Face, f32, f32), colour: Rgba, text: String) {
-    s.items.push(Item::Text { x, baseline, face, size, spacing, colour, text });
+    s.items.push(Item::Text { x, baseline, face, size, spacing, colour, text: text.into() });
 }
 
 /// The width of `t` in `face` at `size`, `spacing` added after each character.

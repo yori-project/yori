@@ -2,6 +2,7 @@
 //! a glyph, a program's mark, a line, a triangle or a clip. Its own module
 //! as the list `gpu` turns into pixels.
 
+use crate::language::Shown;
 use crate::model::layout::Rect;
 use crate::model::theme::Rgba;
 use crate::ui::text::{Face, FontId};
@@ -37,7 +38,7 @@ pub enum Item {
         /// Its colour.
         colour: Rgba,
         /// The text.
-        text: String,
+        text: Shown,
     },
     /// One glyph, placed by the terminal on its cell.
     Glyph {

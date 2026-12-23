@@ -66,7 +66,7 @@ pub(super) fn segments(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, 
         let tw = fonts.measure(face, size, &words);
         let y = baseline(fonts, face, size, r.y, r.h);
         let x = (r.x + (r.w - tw) / 2.0).round();
-        s.items.push(Item::Text { x, baseline: y, face, size, spacing: 0.0, colour, text: words });
+        s.items.push(Item::Text { x, baseline: y, face, size, spacing: 0.0, colour, text: words.into() });
         if enabled && !option.chosen {
             s.hit_area(r, target, option.name);
         }
@@ -95,7 +95,7 @@ pub(super) fn code(s: &mut Scene, fonts: &mut Fonts, look: &Look, at: Rect, code
             size,
             spacing: 0.0,
             colour: ui.text,
-            text: part.to_string(),
+            text: part.to_string().into(),
         });
         x = r.right() + PART_GAP;
     }

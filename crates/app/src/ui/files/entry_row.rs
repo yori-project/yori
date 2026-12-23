@@ -60,7 +60,7 @@ pub(super) fn entry_row(c: &mut Canvas, w: &Workspace, row: Rect, e: &EntryRow) 
     let kind = if e.folder { "Folder" } else { "File" };
     // The row under its buttons, so they're on top.
     let at = c.s.hits.len() - count;
-    c.s.hits.insert(at, Hit { rect: r, target, label: format!("{kind} {} on {on}", e.name) });
+    c.s.hits.insert(at, Hit { rect: r, target, label: format!("{kind} {} on {on}", e.name).into() });
 }
 
 /// Its hover buttons, right to left: Copy path, and for a folder New

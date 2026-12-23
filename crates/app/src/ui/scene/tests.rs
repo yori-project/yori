@@ -32,6 +32,7 @@ fn jump_anywhere_ends_the_strip_and_the_sidebar_starts_level_with_the_panes() {
         let mut w = workspace(sidebar);
         w.set_geometry(geometry(&w, &theme, (8.0, 20.0)));
         let look = Look {
+            languages: &crate::language::Languages::default(),
             theme: &theme,
             mono_size: 13.0,
             ui_size: 13.0,
@@ -111,13 +112,14 @@ fn a_question_asked_in_a_view_is_drawn_at_its_foot() {
     let yes = s.hits.iter().find(|h| h.target == Target::PromptYes).expect("its confirm button");
     let (_, view) = w.pane_rects().into_iter().find(|(id, _)| *id == pane).unwrap();
     assert!(view.contains(yes.rect.x, yes.rect.y), "in the view: {:?} in {view:?}", yes.rect);
-    assert_eq!(yes.label, "Discard changes");
+    assert_eq!(yes.label, "Discard changes".into());
 }
 
 fn scene(w: &Workspace) -> Scene {
     let theme = Theme::dark();
     let terminals = super::super::terminal::Terminals::default();
     let look = Look {
+        languages: &crate::language::Languages::default(),
         theme: &theme,
         mono_size: 13.0,
         ui_size: 13.0,

@@ -7,6 +7,7 @@
 use super::Problem;
 use super::theme_choice::ThemeChoice;
 use super::ui_font::UiFont;
+use crate::language::Tag;
 
 mod by_key;
 mod choices;
@@ -19,6 +20,8 @@ pub use edit::edit;
 /// The app's settings.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
+    /// The language the app is in.
+    pub language: Tag,
     /// The theme.
     pub theme: ThemeChoice,
     /// The terminal font's family.
@@ -79,6 +82,7 @@ pub const FINISHED_SOUND: &str = if cfg!(target_os = "macos") { "Glass" } else {
 impl Default for Settings {
     fn default() -> Settings {
         Settings {
+            language: Tag::english(),
             theme: ThemeChoice::Dark,
             terminal_font: "JetBrains Mono".into(),
             terminal_font_size: 13.0,
@@ -105,6 +109,7 @@ impl Default for Settings {
 
 /// Every setting part 1 has, in the settings tab's order.
 pub const KEYS: &[&str] = &[
+    "language",
     "theme",
     "terminal_font",
     "terminal_font_size",

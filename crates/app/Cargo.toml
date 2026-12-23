@@ -38,6 +38,11 @@ distributed-panels = ["panels", "dep:sha2"]
 name = "yori-app-install"
 path = "src/bin/yori-app-install.rs"
 
+# What `just languages` runs; never installed.
+[[bin]]
+name = "yori-app-languages"
+path = "src/bin/yori-app-languages.rs"
+
 [dependencies]
 yori-client.workspace = true
 yori-proto.workspace = true
@@ -70,6 +75,11 @@ harfrust = "=0.15.0"
 swash = "=0.2.10"
 fontdb = "=0.24.0"
 png = "=0.18.1"
+# Unicode's plural rules and language tags, for the language packs.
+icu_plurals = "=2.4.0"
+icu_locale_core = "=2.4.0"
+# Lets the rules be read from more than one thread.
+icu_provider = { version = "=2.4.0", features = ["sync"] }
 pollster = "=1.0.1"
 
 # Official program marks (D24): SVG files rasterised by resvg
@@ -205,6 +215,8 @@ windows-sys = { version = "=0.61.2", features = [
 ] }
 
 [build-dependencies]
+# Reads the English language pack.
+toml = "1"
 sha2 = { version = "0.11", optional = true }
 # The version the app says, stamped by its build script.
 yori-version.workspace = true

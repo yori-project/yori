@@ -15,6 +15,7 @@ mod target;
 
 use super::chrome;
 use super::text::{Face, Fonts};
+use crate::language::{Languages, Shown};
 use crate::model::keymap::Platform;
 use crate::model::layout::{PaneId, Rect, TabId};
 use crate::model::theme::{Rgba, Theme};
@@ -50,7 +51,7 @@ pub struct Hit {
     /// What it is.
     pub target: Target,
     /// Its name, for a tooltip and screen readers; empty for none.
-    pub label: String,
+    pub label: Shown,
 }
 
 /// One frame.
@@ -165,7 +166,7 @@ impl Scene {
         self.items.push(Item::Triangle { points, colour });
     }
 
-    pub(super) fn hit_area(&mut self, rect: Rect, target: Target, label: impl Into<String>) {
+    pub(super) fn hit_area(&mut self, rect: Rect, target: Target, label: impl Into<Shown>) {
         self.hits.push(Hit { rect, target, label: label.into() });
     }
 }
@@ -224,6 +225,8 @@ pub fn geometry(w: &Workspace, theme: &Theme, cell: (f32, f32)) -> Geometry {
 
 /// Everything the scene needs besides the model.
 pub struct Look<'a> {
+    /// The language the app is in, and what makes its messages into words.
+    pub languages: &'a Languages,
     /// The theme.
     pub theme: &'a Theme,
     /// The terminal font size.

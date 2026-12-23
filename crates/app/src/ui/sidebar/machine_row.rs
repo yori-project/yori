@@ -138,7 +138,7 @@ fn remove_button(c: &mut Canvas, m: &MachineView, row: Rect) -> Rect {
         c.s.rect(b, ui.selected, 5.0);
     }
     let by = baseline(c.fonts, Face::UiMedium, small, b.y, b.h);
-    text(c.s, b.x + 6.0, by, Face::UiMedium, small, ui.needs_you_text, label.into());
+    text(c.s, b.x + 6.0, by, Face::UiMedium, small, ui.needs_you_text, label);
     c.s.hit_area(b, hit, format!("Remove {}…", m.name));
     b
 }
@@ -158,11 +158,11 @@ fn update_button(c: &mut Canvas, w: &Workspace, m: &MachineView, (row, button): 
     let hit = Target::MachineUpdate(m.id.clone());
     let by = baseline(c.fonts, Face::UiMedium, small, b.y, b.h);
     if updating {
-        text(c.s, b.x + 6.0, by, Face::UiMedium, small, ui.label, label.into());
+        text(c.s, b.x + 6.0, by, Face::UiMedium, small, ui.label, label);
     } else {
         let fill = if c.look.hover.as_ref() == Some(&hit) { ui.selected } else { ui.accent.with_alpha(0.12) };
         c.s.rect(b, fill, 5.0);
-        text(c.s, b.x + 6.0, by, Face::UiMedium, small, ui.accent, label.into());
+        text(c.s, b.x + 6.0, by, Face::UiMedium, small, ui.accent, label);
         c.s.hit_area(b, hit, format!("Update {} to match this app", m.name));
     }
     b

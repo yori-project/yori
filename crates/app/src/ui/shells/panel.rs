@@ -218,7 +218,7 @@ fn draw_log_body(c: &mut Canvas, view: LogView, k: f32) -> (f32, f32) {
             size: mono_size,
             spacing: 0.0,
             colour,
-            text: fitted,
+            text: fitted.into(),
         });
     }
     (most, view.body.h)

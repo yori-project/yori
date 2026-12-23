@@ -1,0 +1,217 @@
+//! The languages in use: which pack each text comes from, and making what
+//! the app says into words.
+
+use super::Spec;
+use super::messages::TEXTS;
+use super::pack::{Fault, FontRegion, Form, Pack, Piece, Text};
+use super::plural::Plurals;
+use super::said::{Message, Said, Value};
+use super::shown::{Origin, Shown};
+use super::tag::Tag;
+use std::collections::BTreeSet;
+use std::sync::{Arc, LazyLock};
+
+/// The packs built into the app, by tag.
+pub(super) const SHIPPED: &[(&str, &str)] = &[("en", include_str!("../../languages/en.toml"))];
+
+/// The English built in, which has every text.
+static ENGLISH: LazyLock<Arc<Layer>> = LazyLock::new(|| {
+    let pack = shipped(&Tag::english()).expect("English is built in");
+    let (layer, faults) = Layer::new(&Tag::english(), &pack);
+    assert!(faults.is_empty() && layer.texts.iter().all(Option::is_some), "the build read it: {faults:?}");
+    Arc::new(layer)
+});
+
+/// A pack of the person's own, from the config folder.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OwnPack {
+    /// Its language: its file's name.
+    pub tag: Tag,
+    /// What the file says.
+    pub pack: Arc<Pack>,
+}
+
+/// The language chosen, and what each text falls back to.
+#[derive(Debug, Clone)]
+pub struct Languages {
+    chosen: Tag,
+    name: String,
+    font_region: FontRegion,
+    own_file: bool,
+    /// Where each text is looked for, first to last: English is the last.
+    layers: Vec<Arc<Layer>>,
+}
+
+/// One pack's usable texts, by their place in [`TEXTS`].
+#[derive(Debug)]
+struct Layer {
+    plurals: Plurals,
+    texts: Vec<Option<Text>>,
+}
+
+impl Default for Languages {
+    /// English as it is built in.
+    fn default() -> Languages {
+        Languages::choose(&Tag::english(), &[]).expect("English is built in")
+    }
+}
+
+impl Languages {
+    /// `chosen`, from the person's packs, then those built in, then English;
+    /// `None` when neither has it.
+    pub fn choose(chosen: &Tag, own: &[OwnPack]) -> Option<Languages> {
+        let own_of = |tag: &Tag| own.iter().find(|own| own.tag == *tag).map(|own| own.pack.clone());
+        let mine = own_of(chosen);
+        let packs: Vec<Arc<Pack>> = mine.clone().into_iter().chain(shipped(chosen)).collect();
+        let first = packs.first()?;
+        let name = packs.iter().find_map(|pack| pack.name.clone()).unwrap_or_else(|| chosen.to_string());
+        let font_region = packs.iter().find_map(|pack| pack.font_region).unwrap_or(FontRegion::None);
+        let mut layers = vec![Arc::new(Layer::new(chosen, first).0)];
+        if *chosen != Tag::english() {
+            layers.extend(packs.get(1).map(|pack| Arc::new(Layer::new(chosen, pack).0)));
+            layers.extend(own_of(&Tag::english()).map(|pack| Arc::new(Layer::new(&Tag::english(), &pack).0)));
+        }
+        layers.push(ENGLISH.clone());
+        Some(Languages { chosen: chosen.clone(), name, font_region, own_file: mine.is_some(), layers })
+    }
+
+    /// The language chosen.
+    pub fn chosen(&self) -> &Tag {
+        &self.chosen
+    }
+
+    /// Its name in itself.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Whose forms of shared Chinese characters it is written with.
+    pub fn font_region(&self) -> FontRegion {
+        self.font_region
+    }
+
+    /// Whether a file of the person's own changes it.
+    pub fn own_file(&self) -> bool {
+        self.own_file
+    }
+
+    /// `said` in the language chosen.
+    pub fn show(&self, said: &Said) -> Shown {
+        show(&self.layers, said)
+    }
+
+    /// `said` in the English built in: for the log and the automation socket,
+    /// which are in English whatever the app is in.
+    pub fn english(said: &Said) -> String {
+        show(std::slice::from_ref(&*ENGLISH), said).text().to_string()
+    }
+}
+
+/// The pack built in for `tag`.
+fn shipped(tag: &Tag) -> Option<Arc<Pack>> {
+    #[cfg(any(test, feature = "harness"))]
+    if tag.to_string() == super::test_language::TAG {
+        return Some(Arc::new(super::test_language::pack(&*shipped(&Tag::english())?)));
+    }
+    let name = tag.to_string();
+    let (_, text) = SHIPPED.iter().find(|(shipped, _)| *shipped == name)?;
+    Some(Arc::new(super::read(text).expect("a pack built in is TOML: its test read it")))
+}
+
+/// Every fault in `pack`, a file for `tag`: those found reading it, texts
+/// English doesn't have and texts that can't stand for the English.
+pub(crate) fn faults(tag: &Tag, pack: &Pack) -> Vec<Fault> {
+    let mut faults = pack.faults.clone();
+    faults.extend(Layer::new(tag, pack).1);
+    faults.sort_by_key(|fault| fault.at);
+    faults
+}
+
+impl Layer {
+    fn new(tag: &Tag, pack: &Pack) -> (Layer, Vec<Fault>) {
+        let plurals = Plurals::of(tag);
+        let mut texts: Vec<Option<Text>> = TEXTS.iter().map(|_| None).collect();
+        let mut faults = Vec::new();
+        for (name, text) in &pack.texts {
+            let usable = match TEXTS.binary_search_by(|spec| spec.name.cmp(name.as_str())) {
+                Ok(at) => usable(text, &TEXTS[at], &plurals).map(|()| texts[at] = Some(text.clone())),
+                Err(_) => Err("isn't a text of Yori's".to_string()),
+            };
+            faults.extend(usable.err().map(|why| Fault { at: text.at, what: format!("`{name}` {why}") }));
+        }
+        (Layer { plurals, texts }, faults)
+    }
+}
+
+/// Whether `text` can stand for the English `spec` describes: it has the same
+/// values. Only a count may be left out, and only where the form says how
+/// many by itself.
+fn usable(text: &Text, spec: &Spec, plurals: &Plurals) -> Result<(), String> {
+    let wanted: BTreeSet<&str> = spec.values.iter().copied().collect();
+    if text.forms.len() > 1 && !wanted.contains("count") {
+        return Err("has forms, but no `{count}` to choose one by".into());
+    }
+    for (form, pieces) in &text.forms {
+        let has = Text::values(pieces);
+        if let Some(unknown) = has.difference(&wanted).next() {
+            return Err(format!("has `{{{unknown}}}`, which the English doesn't"));
+        }
+        let missing = wanted.difference(&has).find(|name| **name != "count" || !plurals.is_one_number(*form));
+        if let Some(missing) = missing {
+            return Err(format!("leaves out `{{{missing}}}`"));
+        }
+    }
+    Ok(())
+}
+
+fn show(layers: &[Arc<Layer>], said: &Said) -> Shown {
+    match said {
+        Said::Message(message) => show_message(layers, message),
+        Said::Theirs(theirs) => Shown::new(theirs.0.clone(), Origin::Theirs),
+        Said::AsSent(words) => Shown::new(words.clone(), Origin::AsSent),
+        Said::Unmoved(words) => Shown::new(words.clone(), Origin::Unmoved),
+    }
+}
+
+fn show_message(layers: &[Arc<Layer>], message: &Message) -> Shown {
+    let spec = &TEXTS[message.text];
+    let (layer, text) = layers
+        .iter()
+        .find_map(|layer| Some((layer, layer.texts[message.text].as_ref()?)))
+        .expect("English has every text");
+    let mut words = String::new();
+    let mut values = Vec::new();
+    for piece in form(text, layer, message) {
+        let name = match piece {
+            Piece::Words(own) => {
+                words.push_str(own);
+                continue;
+            }
+            Piece::Value { name, .. } => name,
+        };
+        let at = spec.values.iter().position(|value| value == name).expect("a usable text's values are English's");
+        match &message.values[at] {
+            Value::Count(count) => words.push_str(&count.to_string()),
+            Value::Said(said) => {
+                let shown = show(layers, said);
+                let start = words.len();
+                words.push_str(shown.text());
+                values.push((start..words.len(), shown.origin().clone()));
+            }
+        }
+    }
+    Shown::new(words, Origin::Message { name: spec.name, values })
+}
+
+/// The form of `text` that `message`'s count takes.
+fn form<'t>(text: &'t Text, layer: &Layer, message: &Message) -> &'t [Piece] {
+    let count = message.values.iter().find_map(|value| match value {
+        Value::Count(count) => Some(*count),
+        Value::Said(_) => None,
+    });
+    let form = count.map_or(Form::Other, |count| layer.plurals.form(count));
+    text.forms.get(&form).unwrap_or(&text.forms[&Form::Other])
+}
+
+#[cfg(test)]
+mod tests;

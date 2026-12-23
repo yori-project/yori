@@ -43,7 +43,7 @@ pub(in super::super) fn icon(
         size: small,
         spacing: 0.0,
         colour,
-        text: count,
+        text: count.into(),
     });
     s.hit_area(b, target, format!("Worktrees on {}", machine.name));
     b

@@ -148,7 +148,7 @@ pub(super) fn words(choices: &[(&str, &str)]) -> Vec<(String, String, Choice)> {
 pub(super) fn text(s: &mut Scene, fonts: &Fonts, at: Rect, style: Style, t: String) {
     let Style { face, size, colour } = style;
     let baseline = baseline(fonts, face, size, at.y, at.h);
-    s.items.push(Item::Text { x: at.x, baseline, face, size, spacing: 0.0, colour, text: t });
+    s.items.push(Item::Text { x: at.x, baseline, face, size, spacing: 0.0, colour, text: t.into() });
 }
 
 /// The track under a control's pills and buttons.

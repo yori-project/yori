@@ -3,7 +3,7 @@ mod win;
 #[cfg(windows)]
 pub use win::{Waker, Watcher};
 
-use super::{Loaded, SETTLE};
+use super::{FOLDERS, Loaded, SETTLE};
 #[cfg(unix)]
 use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd};
 #[cfg(unix)]
@@ -74,7 +74,7 @@ fn drain(fd: RawFd) {
     while unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) } > 0 {}
 }
 
-/// Watches the config folder and its `themes/`.
+/// Watches the config folder and its folders ([`FOLDERS`]).
 #[cfg(unix)]
 pub struct Watcher {
     wake_r: OwnedFd,
@@ -145,11 +145,11 @@ use macos::Os;
 #[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
 use other::Os;
 
-/// inotify on the folder and `themes/`: entries written, created,
+/// inotify on the folder and its folders: entries written, created,
 /// moved and removed (an editor's save, or ours, is one of those).
 #[cfg(target_os = "linux")]
 mod linux {
-    use super::{Event, drain};
+    use super::{Event, FOLDERS, drain};
     use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd};
     use std::path::Path;
 
@@ -174,8 +174,7 @@ mod linux {
             // SAFETY: a fresh fd, ours alone.
             let fd = (fd >= 0).then(|| unsafe { OwnedFd::from_raw_fd(fd) });
             let mut os = Os { fd };
-            os.add(config);
-            os.add(&config.join("themes"));
+            os.add_all(config);
             os
         }
 
@@ -189,10 +188,16 @@ mod linux {
             unsafe { libc::inotify_add_watch(fd.as_raw_fd(), path.as_ptr(), MASK) };
         }
 
-        pub fn watch_files(&mut self, config: &Path, _: &super::Loaded) {
-            // `themes/` may have been made or made again since.
+        fn add_all(&mut self, config: &Path) {
             self.add(config);
-            self.add(&config.join("themes"));
+            for folder in FOLDERS {
+                self.add(&config.join(folder));
+            }
+        }
+
+        pub fn watch_files(&mut self, config: &Path, _: &super::Loaded) {
+            // A folder may have been made or made again since.
+            self.add_all(config);
         }
 
         pub fn wait(&mut self, wake: RawFd, timeout: Option<std::time::Duration>) -> Event {
@@ -216,12 +221,12 @@ mod linux {
     }
 }
 
-/// kqueue on the folder, `themes/` and each file read: a folder says
+/// kqueue on the folder, its folders and each file in them: a folder says
 /// when its entries change (an editor's or our save, renaming over),
 /// a file when it's written in place.
 #[cfg(target_os = "macos")]
 mod macos {
-    use super::{Event, Loaded};
+    use super::{Event, FOLDERS, Loaded};
     use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd};
     use std::path::{Path, PathBuf};
 
@@ -238,7 +243,7 @@ mod macos {
             // SAFETY: a fresh fd, ours alone.
             let kq = (kq >= 0).then(|| unsafe { OwnedFd::from_raw_fd(kq) });
             let mut os = Os { kq, watched: Vec::new(), wake: None };
-            os.rewatch(&[config.to_path_buf(), config.join("themes")]);
+            os.rewatch(&folders(config));
             os
         }
 
@@ -270,13 +275,10 @@ mod macos {
         }
 
         pub fn watch_files(&mut self, config: &Path, loaded: &Loaded) {
-            let mut paths = vec![
-                config.to_path_buf(),
-                config.join("themes"),
-                config.join("settings.toml"),
-                config.join("keys.toml"),
-            ];
+            let mut paths = folders(config);
+            paths.extend([config.join("settings.toml"), config.join("keys.toml")]);
             paths.extend(loaded.themes.iter().map(|t| config.join("themes").join(format!("{}.toml", t.id))));
+            paths.extend(loaded.language_files.iter().map(|file| file.path.clone()));
             self.rewatch(&paths);
         }
 
@@ -322,6 +324,10 @@ mod macos {
             }
             Event::Changed
         }
+    }
+
+    fn folders(config: &Path) -> Vec<PathBuf> {
+        std::iter::once(config.to_path_buf()).chain(FOLDERS.map(|folder| config.join(folder))).collect()
     }
 
     fn wait_pipe(wake: RawFd, timeout: Option<std::time::Duration>) -> Event {

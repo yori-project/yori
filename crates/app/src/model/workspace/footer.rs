@@ -4,19 +4,21 @@
 //! saying a refusal there.
 
 use super::{Daemon, Workspace};
+use crate::language::Said;
+use crate::language::messages::footer;
 
 impl Workspace {
     /// What the sidebar's footer says beside the settings button, quietly
     /// (never a bar): the last refused command, until the next one runs;
     /// else what's wrong in the person's files, until it's fixed; else
     /// that a newer build is installed; else that it's connecting.
-    pub fn footer(&self) -> Option<String> {
+    pub fn footer(&self) -> Option<Said> {
         match (&self.win().message, self.problems.as_slice(), &self.daemon) {
             (Some(m), _, _) => Some(m.clone()),
-            (None, [one], _) => Some(one.clone()),
-            (None, [_, ..], _) => Some(format!("{} problems in your settings files", self.problems.len())),
-            _ if self.new_build => Some(crate::install::NEW_BUILD.to_string()),
-            (None, [], Daemon::Connecting) => Some("connecting to the daemon…".to_string()),
+            (None, [one], _) => Some(one.clone().into()),
+            (None, [_, ..], _) => Some(footer::problems(self.problems.len() as u64).into()),
+            _ if self.new_build => Some(footer::new_build().into()),
+            (None, [], Daemon::Connecting) => Some(footer::connecting().into()),
             _ => None,
         }
     }
@@ -26,7 +28,8 @@ impl Workspace {
     /// until that machine's state changes. The window says every refusal
     /// [`Workspace::run`] gave it again through here, so this must keep
     /// what `run` found.
-    pub fn say(&mut self, why: String) {
+    pub fn say(&mut self, why: impl Into<Said>) {
+        let why = why.into();
         self.version += 1;
         self.win_mut().message_about = self.refusal_about(&why);
         self.win_mut().message = Some(why);
@@ -34,7 +37,8 @@ impl Workspace {
 
     /// Say `why` in the footer of window `window` (where something asked
     /// from it was answered), in front or not.
-    pub fn say_in(&mut self, window: super::super::layout::WindowId, why: String) {
+    pub fn say_in(&mut self, window: super::super::layout::WindowId, why: impl Into<Said>) {
+        let why = why.into();
         self.version += 1;
         let about = self.refusal_about(&why);
         self.change_view(window, |v| {
@@ -45,14 +49,15 @@ impl Workspace {
 
     /// Say `full` in the footer, or `short` where it doesn't fit: what it names
     /// (a pane) is in both.
-    pub fn say_short(&mut self, full: String, short: String) {
+    pub fn say_short(&mut self, full: impl Into<Said>, short: impl Into<Said>) {
+        let (full, short) = (full.into(), short.into());
         self.win_mut().message_short = Some((full.clone(), short));
         self.say(full);
     }
 
     /// The footer's message said shorter, while it is the one shown.
-    pub fn footer_short(&self) -> Option<&str> {
+    pub fn footer_short(&self) -> Option<&Said> {
         let (full, short) = self.win().message_short.as_ref()?;
-        (self.footer().as_deref() == Some(full.as_str())).then_some(short.as_str())
+        (self.footer().as_ref() == Some(full)).then_some(short)
     }
 }

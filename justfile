@@ -75,6 +75,11 @@ scenario +args: rustup
 install *flags: rustup
     YORI_APPS_DIR="{{ apps_dir }}" scripts/install.sh {{ flags }} "{{ install_dir }}"
 
+# Say which texts each language pack lacks, and what in it can't be used.
+languages: rustup
+    cargo build --locked --workspace --bin yori-app-languages
+    "${CARGO_TARGET_DIR:-target}/debug/yori-app-languages"
+
 # Prepare a clean checkout with published Yori versions, leaving the diff for review.
 prepare-release version packages="": rustup
     cargo build --locked --workspace --bin yori-release-prep

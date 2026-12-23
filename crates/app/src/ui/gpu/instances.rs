@@ -71,7 +71,7 @@ impl Gpu {
                     });
                 }
                 Item::Text { x, baseline, face, size, spacing, colour, text } => {
-                    let shaped = fonts.shape(*face, *size, *spacing, text);
+                    let shaped = fonts.shape(*face, *size, *spacing, text.text());
                     let (bx, by) = (px(*x, offset.0), px(*baseline, offset.1).round());
                     // Each glyph in its own font: a fallback's for a character the face lacks.
                     for g in &shaped.glyphs {

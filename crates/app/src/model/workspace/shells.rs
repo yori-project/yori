@@ -286,7 +286,7 @@ impl Workspace {
     pub(super) fn shells_without_room(&mut self) {
         if self.win().shells.is_some() {
             self.win_mut().shells = None;
-            self.say_short(NO_ROOM.0.into(), NO_ROOM.1.into());
+            self.say_short(NO_ROOM.0, NO_ROOM.1);
         }
     }
 

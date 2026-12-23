@@ -66,6 +66,7 @@ macro_rules! chrome {
             | Target::UpdateAll
             | Target::UpdatePill
             | Target::NotUpdated
+            | Target::FooterNote
             | Target::AddMachine
             | Target::ToggleSidebar
             | Target::RailAgents
@@ -135,6 +136,7 @@ impl App {
             | Target::UpdateAll
             | Target::UpdatePill
             | Target::NotUpdated
+            | Target::FooterNote
             | Target::AddMachine
             | Target::ToggleSidebar
             | Target::RailAgents

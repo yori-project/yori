@@ -55,7 +55,7 @@ pub(super) fn footer_pill(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut
     s.rect(r, fill, HEIGHT / 2.0);
     let b = baseline(fonts, Face::UiSemibold, size, r.y, r.h);
     let (x, face) = (r.x + PAD, Face::UiSemibold);
-    s.items.push(Item::Text { x, baseline: b, face, size, spacing: 0.0, colour, text: words.clone() });
+    s.items.push(Item::Text { x, baseline: b, face, size, spacing: 0.0, colour, text: words.clone().into() });
     s.hit_area(r, Target::UpdatePill, pill.tooltip());
     s.update_pill.pill = Some((r, words));
     match pill.beside() {
@@ -77,7 +77,7 @@ fn link_beside(s: &mut Scene, look: &Look, fonts: &mut Fonts, words: &str, room:
     let hovered = look.hover == Some(Target::NotUpdated);
     let colour = if hovered { over(ui.text.with_alpha(0.3), ui.accent) } else { ui.accent };
     let b = baseline(fonts, Face::Ui, size, link.y, link.h);
-    s.items.push(Item::Text { x: link.x, baseline: b, face: Face::Ui, size, spacing: 0.0, colour, text: words });
+    s.items.push(Item::Text { x: link.x, baseline: b, face: Face::Ui, size, spacing: 0.0, colour, text: words.into() });
     s.hit_area(link, Target::NotUpdated, BESIDE_TOOLTIP);
     s.update_pill.beside = Some(link);
     link.right()

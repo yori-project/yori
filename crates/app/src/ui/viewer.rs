@@ -316,7 +316,7 @@ fn text_line(s: &mut Scene, look: &Look, fonts: &mut Fonts, v: &Viewer, at: &Lin
             size: mono,
             spacing,
             colour,
-            text: piece.to_string(),
+            text: piece.to_string().into(),
         });
         col += piece.chars().count();
     };
@@ -368,5 +368,5 @@ fn selection_marks(s: &mut Scene, look: &Look, v: &Viewer, at: &LineAt, line: &s
 }
 
 fn text(s: &mut Scene, x: f32, baseline: f32, face: Face, size: f32, colour: crate::model::theme::Rgba, text: String) {
-    s.items.push(Item::Text { x, baseline, face, size, spacing: 0.0, colour, text });
+    s.items.push(Item::Text { x, baseline, face, size, spacing: 0.0, colour, text: text.into() });
 }

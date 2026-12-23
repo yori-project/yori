@@ -100,7 +100,7 @@ fn heading(c: &mut Canvas, card: Card, l: List, at: Rect, first: bool) -> (f32, 
         size: z.label,
         spacing: 0.8,
         colour: c.ui().label,
-        text: title,
+        text: title.into(),
     });
     let icon = Rect::new(at.right() - BUTTON, at.y + pad + 7.0 - BUTTON / 2.0, BUTTON, BUTTON);
     (at.y + pad + 14.0 + 4.0, icon)

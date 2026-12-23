@@ -1,0 +1,17 @@
+# Yori's own words, in English: every text the app shows is here, and every
+# other language pack has these or falls back to them. `just languages` lists
+# what the other packs lack.
+#
+# `{count}` is a number and any other `{word}` a value put in as it is;
+# `{{` and `}}` are the braces themselves.
+name = "English"
+font_region = "none"
+
+[footer]
+add_machine = "Add a machine"
+connecting = "connecting to the daemon…"
+new_build = "quit and reopen Yori to use the new build"
+problems = { one = "{count} problem in your settings files", other = "{count} problems in your settings files" }
+settings = "Settings {keys}"
+settings_no_keys = "Settings"
+unavailable = "daemon unavailable"

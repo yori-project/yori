@@ -1,5 +1,5 @@
-//! The config folder: `settings.toml`, `keys.toml` and
-//! `themes/`, read, watched and written on a thread of its own, so the
+//! The config folder: `settings.toml`, `keys.toml`, `themes/` and
+//! `languages/`, read, watched and written on a thread of its own, so the
 //! window never waits on the disk.
 //!
 //! - **Reading** is bounded: each file at most [`MAX_FILE`], at most
@@ -19,6 +19,7 @@
 //!   file it points at), so the file is always whole. The window hears
 //!   "saved" only after that.
 
+use crate::language::Languages;
 use crate::model::Problem;
 use crate::model::keymap::{Keymap, Platform};
 use crate::model::settings::{self, Settings};
@@ -26,7 +27,7 @@ use crate::model::{theme::Theme, theme_choice::ThemeChoice};
 use crate::paths::Paths;
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 /// The largest config file read (a settings file is a few hundred bytes).
@@ -37,6 +38,8 @@ pub const MAX_THEMES: usize = 64;
 pub const MAX_THEME_NAME: usize = 64;
 /// How long changes must stop before the folder is read again.
 pub const SETTLE: Duration = Duration::from_millis(40);
+/// The folders in the config folder that hold files of the person's.
+const FOLDERS: [&str; 2] = ["themes", languages::FOLDER];
 /// The most writes waiting for the thread.
 const QUEUE: usize = 16;
 
@@ -60,8 +63,28 @@ pub struct Loaded {
     pub keymap: Keymap,
     /// The person's themes, by file name.
     pub themes: Vec<UserTheme>,
+    /// The person's language files.
+    pub language_files: Vec<LanguageFile>,
+    /// The language the settings choose.
+    pub languages: Arc<Languages>,
     /// What's wrong in the files, each with its file and line.
     pub problems: Vec<String>,
+}
+
+/// What applied before a read: what a file that can't be read now keeps.
+#[derive(Debug, Clone, Default)]
+pub struct Last {
+    /// The settings.
+    pub settings: Settings,
+    /// The language files.
+    pub language_files: Vec<LanguageFile>,
+}
+
+impl Loaded {
+    /// What the next read keeps of this one.
+    pub fn last(&self) -> Last {
+        Last { settings: self.settings.clone(), language_files: self.language_files.clone() }
+    }
 }
 
 /// What the thread tells the window.
@@ -93,18 +116,19 @@ pub struct Config {
 }
 
 /// Read the folder now (at launch, before the window opens), over `last`.
-pub fn load(paths: &Paths, platform: Platform, last: &Settings) -> Loaded {
+pub fn load(paths: &Paths, platform: Platform, last: &Last) -> Loaded {
     let mut problems = Vec::new();
-    let settings = match read(&paths.config.join("settings.toml")) {
+    let settings_text = read(&paths.config.join("settings.toml"));
+    let settings = match &settings_text {
         Ok(Some(text)) => {
-            let (settings, p, _) = Settings::parse_over(&text, last);
+            let (settings, p, _) = Settings::parse_over(text, &last.settings);
             problems.extend(p.into_iter().map(|p| format!("settings.toml {p}")));
             settings
         }
         Ok(None) => Settings::default(),
         Err(why) => {
             problems.push(format!("settings.toml: {why}"));
-            last.clone()
+            last.settings.clone()
         }
     };
     let mut keymap = Keymap::defaults(platform);
@@ -114,7 +138,10 @@ pub fn load(paths: &Paths, platform: Platform, last: &Settings) -> Loaded {
         Err(why) => problems.push(format!("keys.toml: {why}")),
     }
     let themes = themes(&paths.config.join("themes"), &mut problems);
-    Loaded { settings, keymap, themes, problems }
+    let language_files = languages::files(&paths.config.join(languages::FOLDER), &last.language_files, &mut problems);
+    let settings_text = settings_text.ok().flatten();
+    let languages = languages::choose(&settings.language, &language_files, settings_text.as_deref(), &mut problems);
+    Loaded { settings, keymap, themes, language_files, languages: Arc::new(languages), problems }
 }
 
 /// The theme files of `dir`, by name, at most [`MAX_THEMES`].
@@ -229,19 +256,21 @@ impl Config {
     pub fn start(
         paths: Paths,
         platform: Platform,
-        last: Settings,
+        last: Last,
         notify: impl Fn(Notice) + Send + 'static,
     ) -> std::io::Result<Config> {
         // The folders exist, so they can be watched (and written to later).
-        let _ = std::fs::create_dir_all(paths.config.join("themes"));
+        for folder in FOLDERS {
+            let _ = std::fs::create_dir_all(paths.config.join(folder));
+        }
         let (requests, rx) = mpsc::sync_channel(QUEUE);
         let mut watcher = watch::Watcher::new(&paths.config)?;
         let waker = watcher.waker();
         let thread = std::thread::Builder::new().name("yori-app-config".into()).spawn(move || {
             let mut last = last;
-            let reload = |last: &mut Settings, watcher: &mut watch::Watcher| {
+            let reload = |last: &mut Last, watcher: &mut watch::Watcher| {
                 let loaded = load(&paths, platform, last);
-                *last = loaded.settings.clone();
+                *last = loaded.last();
                 watcher.watch_files(&paths.config, &loaded);
                 notify(Notice::Loaded(Box::new(loaded)));
             };
@@ -320,7 +349,10 @@ fn set(path: &Path, key: &str, value: &toml::Value) -> Result<(), String> {
     write_atomic(path, new.as_bytes()).map_err(|e| format!("writing settings.toml: {e}"))
 }
 
+pub use languages::LanguageFile;
 pub use watch::Waker;
+
+mod languages;
 
 /// The OS's file notifications, and a way to wake the thread.
 mod watch;

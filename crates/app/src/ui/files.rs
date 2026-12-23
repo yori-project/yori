@@ -44,7 +44,7 @@ pub struct Editing<'a> {
 }
 
 fn text(s: &mut Scene, x: f32, baseline: f32, face: Face, size: f32, colour: Rgba, text: String) {
-    s.items.push(Item::Text { x, baseline, face, size, spacing: 0.0, colour, text });
+    s.items.push(Item::Text { x, baseline, face, size, spacing: 0.0, colour, text: text.into() });
 }
 
 /// One files row of the sidebar, in `row`.

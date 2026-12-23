@@ -41,6 +41,8 @@ mod install;
 #[cfg(all(unix, not(target_os = "macos")))]
 #[path = "support/keyboard.rs"]
 mod keyboard;
+#[path = "smoke/languages.rs"]
+mod languages;
 #[path = "smoke/m6.rs"]
 mod m6;
 #[cfg(all(unix, not(target_os = "macos")))]

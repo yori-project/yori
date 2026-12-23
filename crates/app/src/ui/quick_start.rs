@@ -173,6 +173,7 @@ mod tests {
         let terminals = Terminals::default();
         let mut fonts = Fonts::bundled();
         let look = Look {
+            languages: &crate::language::Languages::default(),
             theme: &theme,
             mono_size: 13.0,
             ui_size: 13.0,

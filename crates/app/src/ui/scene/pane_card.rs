@@ -49,7 +49,7 @@ pub(super) fn empty(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts
         size: look.ui_size,
         spacing: 0.0,
         colour: ui.muted,
-        text: fitted,
+        text: fitted.into(),
     });
 }
 
@@ -72,7 +72,7 @@ fn empty_remote_only(s: &mut Scene, look: &Look, fonts: &mut Fonts, card: Rect) 
         size: look.ui_size * 15.0 / 13.0,
         spacing: 0.0,
         colour: ui.text,
-        text: title,
+        text: title.into(),
     });
     let sw = fonts.measure(Face::Ui, look.ui_size, &sub);
     s.items.push(Item::Text {
@@ -82,7 +82,7 @@ fn empty_remote_only(s: &mut Scene, look: &Look, fonts: &mut Fonts, card: Rect) 
         size: look.ui_size,
         spacing: 0.0,
         colour: ui.muted,
-        text: sub,
+        text: sub.into(),
     });
     let label = "+ Add a machine";
     let bw = fonts.measure(Face::UiMedium, look.ui_size, label) + 28.0;
@@ -174,7 +174,7 @@ fn marked(s: &mut Scene, fonts: &mut Fonts, look: &Look, text: String, fill: Rec
         size: look.mono_size,
         spacing: 0.0,
         colour: ui.text,
-        text,
+        text: text.into(),
     });
     s.rect(Rect::new(fill.x, fill.bottom() - 2.0, fill.w, 1.0), ui.text, 0.0);
 }

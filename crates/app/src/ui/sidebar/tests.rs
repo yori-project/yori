@@ -35,6 +35,7 @@ fn drawn(w: &mut Workspace, hover: Option<Target>) -> Scene {
     let terminals = Terminals::default();
     w.set_geometry(geometry(w, &theme, (8.0, 20.0)));
     let look = Look {
+        languages: &crate::language::Languages::default(),
         theme: &theme,
         mono_size: 13.0,
         ui_size: 13.0,
@@ -65,7 +66,7 @@ fn an_offline_machines_row_draws_its_name_whole_at_the_default_and_least_sidebar
             let tip = s.hits.iter().find(|h| h.target == Target::Machine(id.clone())).unwrap().label.clone();
             // What the row has no room to say, its tooltip does.
             if row.words.is_empty() || row.words == "offline" {
-                assert!(tip.starts_with("offline · seen 3 min ago"), "{width} px: {tip:?}");
+                assert!(tip.text().starts_with("offline · seen 3 min ago"), "{width} px: {tip:?}");
             } else {
                 assert!(row.words.starts_with("offline · "), "{width} px: {row:?}");
             }

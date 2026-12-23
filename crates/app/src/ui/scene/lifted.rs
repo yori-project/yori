@@ -76,6 +76,6 @@ fn chip(
         size: base,
         spacing: 0.0,
         colour: ui.text,
-        text: title,
+        text: title.into(),
     });
 }

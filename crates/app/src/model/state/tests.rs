@@ -34,6 +34,7 @@ fn keys<'a>(v: &'a Value, expected: &[&'a str]) -> (Vec<&'a str>, Vec<&'a str>) 
 }
 
 const TOP_LEVEL_KEYS: &[&str] = &[
+    "language",
     "windows",
     "limits",
     "window",

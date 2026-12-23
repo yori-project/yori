@@ -93,7 +93,9 @@ fn a_switch_with_changed_files_asks_first_and_one_without_runs_at_once() {
     let local = w.machines.local_id().clone();
     let job = jobs[0].clone();
     w.on_git_done(None, &local, job, Err("error: Your local changes would be overwritten by checkout".into()));
-    assert!(w.win().message.as_deref().is_some_and(|m| m.contains("overwritten")));
+    assert!(
+        w.win().message.as_ref().map(|said| said.in_english()).as_deref().is_some_and(|m| m.contains("overwritten"))
+    );
     assert!(w.take_effects().iter().any(|e| matches!(e, Effect::GitRead { .. })));
     // Nothing changed: no question.
     let (mut w, _) = read_pane(&[]);

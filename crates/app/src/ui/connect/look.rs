@@ -47,7 +47,7 @@ pub(super) fn code(s: &mut Scene, fonts: &mut Fonts, ui: &UiColours, area: Rect,
             size,
             spacing: 0.0,
             colour: ui.text,
-            text: t,
+            text: t.into(),
         });
         x += w + if i + 1 == half { DIGIT_GAP.1 } else { DIGIT_GAP.0 };
     }

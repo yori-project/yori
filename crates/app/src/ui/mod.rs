@@ -108,6 +108,7 @@ pub mod worktrees;
 use crate::automation;
 use crate::bridge::Bridge;
 use crate::config::{Config, UserTheme};
+use crate::language::Languages;
 use crate::model::commands::Command;
 use crate::model::jump::Target as JumpTarget;
 use crate::model::keymap::Platform;
@@ -154,6 +155,8 @@ pub struct App {
     workspace: Workspace,
     theme: Theme,
     settings: Settings,
+    /// The language chosen, and what makes messages into words.
+    languages: Arc<Languages>,
     fonts: Fonts,
     cell: (f32, f32),
     platform: Platform,

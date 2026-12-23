@@ -19,6 +19,7 @@ mod terminal_row;
 use super::scene::{Item, Look, Scene, Target, baseline};
 use super::sidebar_card;
 use super::text::{Face, Fonts};
+use crate::language::Shown;
 use crate::model::layout::Rect;
 use crate::model::sidebar::{self as rows, Row};
 use crate::model::sidebar_top;
@@ -38,8 +39,8 @@ pub const RAIL: f32 = 44.0;
 
 /// Below this, dragging the sidebar's edge snaps it to the rail.
 pub const SNAP_TO_RAIL: f32 = 160.0;
-pub(super) fn text(s: &mut Scene, x: f32, baseline: f32, face: Face, size: f32, colour: Rgba, text: String) {
-    s.items.push(Item::Text { x, baseline, face, size, spacing: 0.0, colour, text });
+pub(super) fn text(s: &mut Scene, x: f32, baseline: f32, face: Face, size: f32, colour: Rgba, text: impl Into<Shown>) {
+    s.items.push(Item::Text { x, baseline, face, size, spacing: 0.0, colour, text: text.into() });
 }
 
 /// The full sidebar.
@@ -205,7 +206,7 @@ fn draw_row(
                         s.boxed(Rect::new(cx - 3.5, cy - 3.5, 7.0, 7.0), Rgba::default(), colour, st, 1.5);
                     }
                 }
-                text(s, x + 6.0 + 16.0, b, Face::UiMedium, tiny, colour, rows::heading(*group).into());
+                text(s, x + 6.0 + 16.0, b, Face::UiMedium, tiny, colour, rows::heading(*group));
             }
             Row::More { .. } | Row::KeptUnseen { .. } => {
                 let b = baseline(fonts, Face::Ui, small, y, p.h);

@@ -20,6 +20,7 @@ pub mod automation;
 pub mod bridge;
 pub mod config;
 pub mod install;
+pub mod language;
 mod leaving;
 pub mod library_warnings;
 pub mod model;

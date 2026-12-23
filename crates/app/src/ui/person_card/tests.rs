@@ -121,6 +121,7 @@ fn drawn(w: &mut Workspace) -> Scene {
     let terminals = Terminals::default();
     w.set_geometry(geometry(w, &theme, (8.0, 20.0)));
     let look = Look {
+        languages: &crate::language::Languages::default(),
         theme: &theme,
         mono_size: 13.0,
         ui_size: 13.0,
@@ -151,7 +152,7 @@ fn says(s: &Scene, words: &str) -> bool {
     let card = s.hits.iter().find(|h| h.target == Target::PersonCard(Hit::Card)).expect("the card drawn").rect;
     s.items.iter().any(|i| {
         matches!(i, crate::ui::scene::Item::Text { x, baseline, text, .. }
-            if text.contains(words) && card.contains(*x, *baseline))
+            if text.text().contains(words) && card.contains(*x, *baseline))
     })
 }
 

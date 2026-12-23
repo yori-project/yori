@@ -85,7 +85,7 @@ impl Workspace {
     pub(super) fn chat_without_room(&mut self) {
         if let Some((key, _)) = self.chat_shown() {
             self.win_mut().chat.close(&key);
-            self.say_short(NO_ROOM.0.into(), NO_ROOM.1.into());
+            self.say_short(NO_ROOM.0, NO_ROOM.1);
         }
     }
 

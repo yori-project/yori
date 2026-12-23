@@ -185,7 +185,7 @@ fn fit_pieces(fonts: &mut Fonts, look: &Look, bar: &Bar, room: f32, extra: f32) 
 }
 
 fn text(s: &mut Scene, x: f32, baseline: f32, face: Face, size: f32, colour: Rgba, text: String) {
-    s.items.push(Item::Text { x, baseline, face, size, spacing: 0.0, colour, text });
+    s.items.push(Item::Text { x, baseline, face, size, spacing: 0.0, colour, text: text.into() });
 }
 
 /// The bell's mark and "cropped" as small pills, from `right` leftwards:

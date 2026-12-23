@@ -189,13 +189,16 @@ impl Workspace {
         if !dropped.is_empty() {
             dropped.dedup();
             let n = dropped.len();
-            self.win_mut().message = Some(format!(
-                "{n} tab{} kept here before {} dropped: {} already {} tabs on this machine",
-                if n == 1 { "" } else { "s" },
-                if n == 1 { "was" } else { "were" },
-                dropped.join(", "),
-                if n == 1 { "has its own" } else { "have their own" },
-            ));
+            self.win_mut().message = Some(
+                format!(
+                    "{n} tab{} kept here before {} dropped: {} already {} tabs on this machine",
+                    if n == 1 { "" } else { "s" },
+                    if n == 1 { "was" } else { "were" },
+                    dropped.join(", "),
+                    if n == 1 { "has its own" } else { "have their own" },
+                )
+                .into(),
+            );
         }
         self.layout_changed = true;
     }

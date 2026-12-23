@@ -175,7 +175,7 @@ impl Workspace {
             Some((p, v)) => {
                 let ok = result.is_ok();
                 if let (Err(why), Some(w)) = (&result, self.windows.get_mut(&self.layout.current())) {
-                    w.message = Some(why.clone());
+                    w.message = Some(why.clone().into());
                 }
                 let jobs = v.on_written(result);
                 self.push_jobs(Some(p), machine, jobs);

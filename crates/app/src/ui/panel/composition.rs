@@ -1,5 +1,6 @@
 //! Bind input to its producer and edit revision without retaining text.
 use super::*;
+use crate::language::Said;
 use crate::ui::ime::Source;
 
 const UNSENT: &str = "Input not sent. Start and confirm a new composition.";
@@ -99,7 +100,7 @@ impl Composition {
 impl App {
     pub(in crate::ui) fn dismiss_input_warning(&mut self) {
         self.ui_mut().panel_composition.warning = None;
-        if self.workspace.win().message.as_deref() == Some(UNSENT) {
+        if self.workspace.win().message == Some(UNSENT.into()) {
             self.workspace.win_mut().message = None;
             self.workspace.version += 1;
             self.redraw();
@@ -128,7 +129,7 @@ impl App {
         {
             if discard {
                 inputs.warning = Some(source);
-                self.workspace.say(UNSENT.into());
+                self.workspace.say(UNSENT);
             } else if inputs.warning == Some(source) {
                 inputs.warning = None;
                 self.dismiss_input_warning();
@@ -148,8 +149,8 @@ impl App {
     }
 }
 
-pub(in crate::ui) fn warning(s: &mut Scene, look: &Look, fonts: &mut Fonts, message: Option<&str>) {
-    if message != Some(UNSENT) {
+pub(in crate::ui) fn warning(s: &mut Scene, look: &Look, fonts: &mut Fonts, message: Option<&Said>) {
+    if message != Some(&UNSENT.into()) {
         return;
     }
     let mut c = Canvas { s, look, fonts };

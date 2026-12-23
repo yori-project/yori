@@ -4,6 +4,7 @@
 
 use super::scene::{Item, Look, Scene, baseline};
 use super::text::{Face, Fonts};
+use crate::language::Shown;
 use crate::model::layout::Rect;
 use crate::model::theme::{Rgba, UiColours};
 
@@ -37,9 +38,9 @@ impl<'a> Canvas<'a, '_> {
 
     /// `text` from the left edge of `row`, centred in its height: where
     /// it ends.
-    pub fn text(&mut self, row: Rect, set: Type, text: impl Into<String>) -> f32 {
+    pub fn text(&mut self, row: Rect, set: Type, text: impl Into<Shown>) -> f32 {
         let text = text.into();
-        let end = row.x + self.measure(set, &text);
+        let end = row.x + self.measure(set, text.text());
         self.s.items.push(Item::Text {
             x: row.x,
             baseline: baseline(self.fonts, set.face, set.size, row.y, row.h),

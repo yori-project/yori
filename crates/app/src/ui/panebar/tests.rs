@@ -19,6 +19,7 @@ fn draw_scene(w: &mut Workspace, width: f32) -> Scene {
     w.set_window((width, 640.0), None);
     w.set_geometry(geometry(w, &theme, (8.0, 20.0)));
     let look = Look {
+        languages: &crate::language::Languages::default(),
         theme: &theme,
         mono_size: 13.0,
         ui_size: 13.0,
@@ -73,7 +74,7 @@ fn a_plain_shells_long_title_shortens_while_keeping_chips_branch_and_buttons() {
         .items
         .iter()
         .filter_map(|i| match i {
-            Item::Text { text, .. } => Some(text.as_str()),
+            Item::Text { text, .. } => Some(text.text()),
             _ => None,
         })
         .collect();

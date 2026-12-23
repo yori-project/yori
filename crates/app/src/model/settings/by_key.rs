@@ -2,6 +2,7 @@
 //! value, kept from other settings, and written as `settings.toml` writes it.
 
 use super::{AgentRepeat, CursorStyle, LocalEcho, Notify, OptionAsAlt, Settings, TERMINAL_FONT_SIZES, UI_FONT_SIZES};
+use crate::language::Tag;
 use crate::model::theme_choice::ThemeChoice;
 use crate::model::ui_font::UiFont;
 use toml::Value;
@@ -45,6 +46,12 @@ fn setting(key: &str) -> Option<&'static Setting> {
 
 /// Every setting.
 const SETTINGS: &[Setting] = &[
+    Setting {
+        key: "language",
+        set: |s, _, v| language(v).map(|tag| s.language = tag),
+        keep: |s, o| s.language = o.language.clone(),
+        value: |s| Some(Value::String(s.language.to_string())),
+    },
     Setting {
         key: "theme",
         set: |s, _, v| theme_choice(v).map(|theme| s.theme = theme),
@@ -168,6 +175,14 @@ const SETTINGS: &[Setting] = &[
         value: |s| Some(Value::String(s.notify.as_str().into())),
     },
 ];
+
+/// A language's tag. Which languages there are is the packs' to say.
+fn language(value: &Value) -> Result<Tag, String> {
+    value
+        .as_str()
+        .and_then(Tag::parse)
+        .ok_or_else(|| "`language` should be a language's tag, such as \"en\" or \"ja\"".into())
+}
 
 /// A theme: `dark`, `light`, `system` or a theme's name.
 fn theme_choice(value: &Value) -> Result<ThemeChoice, String> {

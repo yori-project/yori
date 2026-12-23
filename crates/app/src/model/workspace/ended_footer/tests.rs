@@ -46,7 +46,7 @@ fn a_watchers_pane_that_goes_says_who_ended_its_terminal_and_is_never_offered_ba
     let api = session(&w);
     ended_and_closed_there(&mut w, &t, Some(kai()));
     assert!(w.layout.tab_of(a).is_none() && !w.panes.contains_key(&a), "its pane goes");
-    assert_eq!(w.footer(), Some(format!("kai ended `sh` in {api}")));
+    assert_eq!(w.footer(), Some(format!("kai ended `sh` in {api}").into()));
     // This Owner's device gives no layout back to the ended terminal.
     let effects = w.take_effects();
     assert!(!effects.iter().any(|e| matches!(e, Effect::Arrange { .. })), "{effects:?}");
@@ -59,7 +59,7 @@ fn one_of_your_own_devices_is_named_as_yours_and_this_one_not_at_all() {
     checks_ends(&mut w);
     let api = session(&w);
     ended_and_closed_there(&mut w, &t, Some(person("laptop", true, false)));
-    assert_eq!(w.footer(), Some(format!("your laptop ended `sh` in {api}")));
+    assert_eq!(w.footer(), Some(format!("your laptop ended `sh` in {api}").into()));
 
     let (mut w, _, t) = one_watched();
     checks_ends(&mut w);
@@ -83,7 +83,7 @@ fn a_removal_told_before_the_list_without_it_says_who_had_ended_it() {
     // Its session's last terminal: the session goes from the list with it.
     Workspace::on_sessions(&mut w, Vec::new());
     assert!(!w.panes.contains_key(&a));
-    assert_eq!(w.footer(), Some(format!("kai ended `sh` in {api}")));
+    assert_eq!(w.footer(), Some(format!("kai ended `sh` in {api}").into()));
 }
 
 #[test]
@@ -105,7 +105,7 @@ fn a_removal_told_with_a_list_still_listing_its_terminal_is_said_with_the_list_w
     assert!(w.panes.contains_key(&a));
     Workspace::on_sessions(&mut w, Vec::new());
     assert!(!w.panes.contains_key(&a));
-    assert_eq!(w.footer(), Some(format!("kai ended `sh` in {api}")));
+    assert_eq!(w.footer(), Some(format!("kai ended `sh` in {api}").into()));
 }
 
 #[test]
@@ -122,7 +122,7 @@ fn a_terminal_gone_untold_after_it_was_listed_ended_says_who_that_list_said() {
     // Its removal never told (the list read afresh).
     Workspace::on_sessions(&mut w, Vec::new());
     assert!(!w.panes.contains_key(&a));
-    assert_eq!(w.footer(), Some(format!("kai ended `sh` in {api}")));
+    assert_eq!(w.footer(), Some(format!("kai ended `sh` in {api}").into()));
 }
 
 #[test]
@@ -130,7 +130,7 @@ fn a_daemon_that_doesnt_say_who_ended_it_has_it_said_to_have_ended() {
     let (mut w, _, t) = one_watched();
     let api = session(&w);
     ended_and_closed_there(&mut w, &t, None);
-    assert_eq!(w.footer(), Some(format!("`sh` in {api} ended")));
+    assert_eq!(w.footer(), Some(format!("`sh` in {api} ended").into()));
     // From one that says: it ended by itself, and its pane showed it.
     let (mut w, _, t) = one_watched();
     checks_ends(&mut w);
@@ -152,7 +152,7 @@ fn a_pane_gone_before_its_terminal_is_listed_ended_says_who_once_it_is() {
     assert!(!w.panes.contains_key(&a), "its pane goes");
     assert_eq!(w.footer(), None);
     ended_and_closed_there(&mut w, &t, Some(kai()));
-    assert_eq!(w.footer(), Some(format!("kai ended `sh` in {api}")));
+    assert_eq!(w.footer(), Some(format!("kai ended `sh` in {api}").into()));
 }
 
 #[test]

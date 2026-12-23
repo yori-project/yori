@@ -273,7 +273,7 @@ impl<'a, 'l> TabStrip<'a, 'l> {
             size: self.small,
             spacing: 0.0,
             colour,
-            text: text.clone(),
+            text: text.clone().into(),
         });
         self.s.labels.push((g.tabs[0], rect, text));
         if let Some(hit) = clip(rect, laid.view) {

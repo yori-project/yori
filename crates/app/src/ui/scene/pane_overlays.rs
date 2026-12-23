@@ -69,7 +69,7 @@ pub(super) fn note_card(
             size,
             spacing: 0.0,
             colour,
-            text: line.clone(),
+            text: line.clone().into(),
         });
     }
     lines
@@ -111,7 +111,7 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
         size: base,
         spacing: 0.0,
         colour: ui.text,
-        text: fonts.fit(Face::UiSemibold, base, &name, room),
+        text: fonts.fit(Face::UiSemibold, base, &name, room).into(),
     });
     let rest = fonts.fit(Face::Ui, base, " asks to drive", (room - nw).max(0.0));
     s.items.push(Item::Text {
@@ -121,7 +121,7 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
         size: base,
         spacing: 0.0,
         colour: ui.text,
-        text: rest,
+        text: rest.into(),
     });
     if let Some(f) = first.fingerprint {
         let ends = f.short();
@@ -133,7 +133,7 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
             size: small,
             spacing: 0.0,
             colour: ui.label,
-            text: if ew <= room { ends } else { String::new() },
+            text: if ew <= room { ends.into() } else { String::new().into() },
         });
     }
     y += 28.0 + 12.0;
@@ -147,7 +147,7 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
             size: small,
             spacing: 0.0,
             colour: ui.muted,
-            text: fonts.fit(Face::Ui, small, &more, card.w - 2.0 * pad),
+            text: fonts.fit(Face::Ui, small, &more, card.w - 2.0 * pad).into(),
         });
         s.hit_area(Rect::new(card.x + pad, y - 6.0, card.w - 2.0 * pad, 18.0), Target::Pane(pane.id), names.join(", "));
         y += 18.0;
@@ -176,7 +176,7 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
             size: base,
             spacing: 0.0,
             colour,
-            text: fonts.fit(face, base, label, r.w),
+            text: fonts.fit(face, base, label, r.w).into(),
         });
     }
     let key = w.keymap.label(crate::model::commands::Command::HandOver).unwrap_or_default();
@@ -197,7 +197,7 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
         size: small,
         spacing: 0.0,
         colour: ui.muted,
-        text: fonts.fit(Face::Ui, small, hint.trim_start(), card.w - 2.0 * pad),
+        text: fonts.fit(Face::Ui, small, hint.trim_start(), card.w - 2.0 * pad).into(),
     });
 }
 
@@ -217,7 +217,7 @@ fn ask_avatar(s: &mut Scene, look: &Look, fonts: &mut Fonts, a: &Avatar, at: (f3
         size,
         spacing: 0.0,
         colour: theme.initials(a.colour),
-        text: a.initials.clone(),
+        text: a.initials.clone().into(),
     });
     c
 }
@@ -244,7 +244,7 @@ pub(super) fn prompt_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: 
         size: base,
         spacing: 0.0,
         colour: ui.text,
-        text: fitted,
+        text: fitted.into(),
     });
     let small = base * 12.0 / 13.0;
     let mut x = card.right() - 12.0;
@@ -261,7 +261,7 @@ pub(super) fn prompt_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: 
             size: small,
             spacing: 0.0,
             colour,
-            text: label.to_string(),
+            text: label.to_string().into(),
         });
         let name = label.to_string();
         s.hit_area(b, target, name);
@@ -276,7 +276,7 @@ pub(super) fn prompt_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: 
             size: small,
             spacing: 0.0,
             colour: ui.muted,
-            text: fitted,
+            text: fitted.into(),
         });
     }
 }

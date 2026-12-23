@@ -15,7 +15,6 @@ use crate::bridge::Bridge;
 use crate::config::{self, Config};
 use crate::model::keymap::Platform;
 use crate::model::persist;
-use crate::model::settings::Settings;
 use crate::model::workspace::{AgentSounds, Workspace};
 use crate::paths::Paths;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -31,7 +30,7 @@ pub fn run() -> Result<(), String> {
     let platform = Platform::current();
     // The config folder, read once before the window opens; from then on
     // its own thread watches it (`config.rs`).
-    let loaded = config::load(&paths, platform, &Settings::default());
+    let loaded = config::load(&paths, platform, &config::Last::default());
     let settings = loaded.settings.clone();
     let (theme, theme_problems) = chosen_theme::resolve(&settings.theme, None, &loaded.themes);
     for p in loaded.problems.iter().chain(&theme_problems) {
@@ -106,7 +105,7 @@ pub fn run() -> Result<(), String> {
         send(&fonts_ready, UserEvent::Fonts);
     });
     let heard = proxy.clone();
-    let config = Config::start(paths.clone(), platform, settings.clone(), move |notice| {
+    let config = Config::start(paths.clone(), platform, loaded.last(), move |notice| {
         send(&heard, UserEvent::Config(notice));
     })
     .map_err(|e| format!("watching {}: {e}", paths.config.display()))?;
@@ -134,6 +133,7 @@ pub fn run() -> Result<(), String> {
         workspace,
         theme,
         settings,
+        languages: loaded.languages.clone(),
         fonts,
         cell,
         platform,

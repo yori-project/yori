@@ -18,6 +18,7 @@ mod ui_facts;
 mod windows;
 
 use super::workspace::{Daemon, Workspace};
+use crate::language::{Languages, Said};
 use agent_rows::{agents, agents_view};
 use avatar::avatar_json;
 use desktop::{echo_json, notifications_json, sounds_json};
@@ -35,9 +36,15 @@ use tab_views::{changes_json, history_json, viewer};
 pub use ui_facts::UiFacts;
 use windows::{perf_json, window_json, windows_json};
 
+/// The language the app is in, and whether a file of the person's changes it.
+fn language_json(languages: &Languages) -> Value {
+    json!({"chosen": languages.chosen().to_string(), "name": languages.name(), "own_file": languages.own_file()})
+}
+
 /// The whole `state` reply.
 pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
     let groups = w.groups();
+    let words = |said: &Said| ui.languages.show(said).text().to_string();
     json!({
         // Every window, in the order they were opened; `window`
         // is the one the request acted in.
@@ -56,8 +63,9 @@ pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
         "focus": w.layout.focused().map(|p| p.to_string()),
         "zoomed": w.zoomed_pane().map(|p| p.to_string()),
         "prompt": w.win().prompt.as_ref().map(prompt_json),
-        "message": w.win().message,
-        "footer": w.footer(),
+        "language": language_json(&ui.languages),
+        "message": w.win().message.as_ref().map(words),
+        "footer": w.footer().as_ref().map(words),
         "new_build": w.new_build,
         // The sidebar's update pill, and reopens asked for.
         "update_pill": w.update_pill_json(),

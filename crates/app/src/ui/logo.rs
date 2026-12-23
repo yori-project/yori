@@ -31,7 +31,7 @@ pub(super) fn sidebar(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fon
     let mark = Rect::new(left + row_look::INSET, top, MARK, MARK);
     letter_mark(s, look, fonts, mark, size);
     let b = baseline(fonts, Face::UiSemibold, size, mark.y - 2.0, MARK);
-    text(s, mark.right() + 10.0, b, Face::UiSemibold, size, ui.text, "yori".into());
+    text(s, mark.right() + 10.0, b, Face::UiSemibold, size, ui.text, "yori");
     // At the card's top, level with the window's buttons and the tab
     // strip when the chrome floats; else level with the logo.
     let middle = super::chrome::window_buttons_place(look.theme).map_or(top + MARK / 2.0, |(_, middle)| middle);
@@ -65,7 +65,7 @@ fn letter_mark(s: &mut Scene, look: &Look, fonts: &mut Fonts, mark: Rect, size: 
     s.rect(mark, ui.accent, (mark.w * 0.28).round());
     let yw = fonts.measure(Face::UiSemibold, size, "y");
     let b = baseline(fonts, Face::UiSemibold, size, mark.y - mark.h / 16.0, mark.h);
-    text(s, (mark.x + (mark.w - yw) / 2.0).round(), b, Face::UiSemibold, size, ui.text_on_accent, "y".into());
+    text(s, (mark.x + (mark.w - yw) / 2.0).round(), b, Face::UiSemibold, size, ui.text_on_accent, "y");
 }
 
 /// A sidebar's panel, as macOS draws "toggle the sidebar": a rounded

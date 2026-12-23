@@ -77,6 +77,7 @@ mod tests {
         let terminals = Terminals::default();
         w.set_geometry(geometry(w, &theme, (8.0, 20.0)));
         let look = Look {
+            languages: &crate::language::Languages::default(),
             theme: &theme,
             mono_size: 13.0,
             ui_size: 13.0,
@@ -97,7 +98,7 @@ mod tests {
         s.items
             .iter()
             .filter_map(|i| match i {
-                Item::Text { text, colour, .. } if text == words => Some(*colour),
+                Item::Text { text, colour, .. } if text.text() == words => Some(*colour),
                 _ => None,
             })
             .collect()

@@ -399,11 +399,11 @@ fn what_is_open_over_a_window_stays_in_it_whichever_window_is_acted_in() {
     // refusal said there is in its footer alone.
     w.enter(second);
     w.run(Command::CloseWindow, &[]).unwrap();
-    w.say("refused here".into());
+    w.say("refused here");
     w.enter(first);
     assert!(w.win().prompt.is_none(), "not over the first");
-    assert_ne!(w.footer().as_deref(), Some("refused here"));
+    assert_ne!(w.footer().map(|said| said.in_english()).as_deref(), Some("refused here"));
     w.enter(second);
     assert!(w.win().prompt.is_some());
-    assert_eq!(w.footer().as_deref(), Some("refused here"));
+    assert_eq!(w.footer().map(|said| said.in_english()).as_deref(), Some("refused here"));
 }

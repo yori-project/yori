@@ -141,7 +141,7 @@ fn spaced(c: &mut Canvas, row: Rect, set: Type, text: &str, spacing: f32) {
         size: set.size,
         spacing,
         colour: set.colour,
-        text: text.to_string(),
+        text: text.to_string().into(),
     });
 }
 

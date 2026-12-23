@@ -5,6 +5,8 @@ use super::super::commands::{Command, CommandGroup};
 use super::super::layout::{PaneId, Rect};
 use super::super::machines::MachineId;
 use super::{Daemon, Workspace};
+use crate::language::Said;
+use crate::model::machines::MachineView;
 
 use std::path::PathBuf;
 
@@ -24,9 +26,9 @@ impl Workspace {
         let result = self.command(command, args);
         match &result {
             Ok(()) => self.win_mut().message = None,
-            Err(why) => self.win_mut().message = Some(why.clone()),
+            Err(why) => self.win_mut().message = Some(why.clone().into()),
         }
-        self.win_mut().message_about = result.as_ref().err().and_then(|why| self.refusal_about(why));
+        self.win_mut().message_about = result.as_ref().err().and_then(|why| self.refusal_about(&why.clone().into()));
         result
     }
 
@@ -34,8 +36,9 @@ impl Workspace {
     /// reached now ("lab isn't answering"): such a refusal goes from the
     /// footer once that machine's state changes, never left
     /// behind.
-    pub(super) fn refusal_about(&self, why: &str) -> Option<MachineId> {
-        self.machines.list.iter().find(|m| m.reach.refusal(&m.name).as_deref() == Some(why)).map(|m| m.id.clone())
+    pub(super) fn refusal_about(&self, why: &Said) -> Option<MachineId> {
+        let about = |m: &&MachineView| m.reach.refusal(&m.name).map(Said::from).as_ref() == Some(why);
+        self.machines.list.iter().find(about).map(|m| m.id.clone())
     }
 
     /// What `command` does (`Workspace::run` says its refusal): its

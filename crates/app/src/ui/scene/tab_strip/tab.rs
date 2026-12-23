@@ -153,7 +153,7 @@ impl TabStrip<'_, '_> {
             size: tiny,
             spacing: 0.0,
             colour: theme.initials(member),
-            text: initials.to_string(),
+            text: initials.to_string().into(),
         });
     }
 
@@ -189,7 +189,7 @@ impl TabStrip<'_, '_> {
             size: self.base,
             spacing: 0.0,
             colour: ink.colour,
-            text: fitted,
+            text: fitted.into(),
         });
         // Its x, 16 px, 5 px from the end: closes the tab as ⌘W
         // closes each of its panes.
