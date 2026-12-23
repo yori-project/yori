@@ -134,7 +134,7 @@ impl Workspace {
     /// launch, and reached (an edit is never queued).
     pub(in super::super) fn reachable(&self, machine: &MachineId) -> Result<(), Said> {
         if let Some(why) = self.refused_on(machine) {
-            return Err(why.into());
+            return Err(why);
         }
         match self.machines.get(machine) {
             Some(m) if m.listed => Ok(()),

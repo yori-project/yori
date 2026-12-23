@@ -12,6 +12,7 @@ mod switcher;
 mod view_input;
 
 use super::{Effect, Workspace};
+use crate::language::Languages;
 use crate::language::Said;
 use crate::model::changes::{GitJob, View};
 use crate::model::layout::{Node, PaneId, Tab, TabId};
@@ -138,7 +139,7 @@ impl Workspace {
             return Ok(());
         }
         if let Some(why) = self.refused_on(&machine) {
-            return Err(why.into());
+            return Err(why);
         }
         let root = self.git.status(&machine, &folder).map(|s| s.root.clone());
         let open = self.changes.iter().find(|(_, v)| {
@@ -188,7 +189,7 @@ impl Workspace {
             let Some(machine) = self.changes.get(&pane).map(|v| v.machine.clone()) else { continue };
             let unreachable = self.refused_on(&machine);
             let Some(v) = self.changes.get_mut(&pane) else { continue };
-            v.unreachable = unreachable;
+            v.unreachable = unreachable.as_ref().map(Languages::english);
             let was = std::mem::replace(&mut v.shown, now);
             if now && !was {
                 self.read_view(pane);

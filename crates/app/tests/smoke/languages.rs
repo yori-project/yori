@@ -1,6 +1,7 @@
 //! The smoke checks of the app's languages: `languages`, a person's own pack
-//! read as they edit it, and `test_language`, in which every word the
-//! footer draws must come from a pack.
+//! read as they edit it, and three in the language made for tests, in which
+//! every word drawn must come from a pack: `test_language` (the footer),
+//! `test_language_settings` and `test_language_jump`.
 
 use super::*;
 
@@ -75,6 +76,94 @@ fn test_language() {
     assert_words_from_packs(&texts, &planted);
 }
 
+/// The settings tab's own sections, in the same language.
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn test_language_settings() {
+    let app = Smoke::with_settings("test_language_settings", Some("language = \"qps-Ploc\"\n"), (1280.0, 900.0), &[]);
+    app.until_ready();
+    app.run("settings.open");
+    let s = app.until("the settings tab and the daemon's version", |s| {
+        s["settings"]["tab"].is_string()
+            && s["focus"] == s["settings"]["tab"]
+            && s["settings"]["machines"]["this"]["version"]["shown"].is_string()
+    });
+    let file = s["settings"]["file"].as_str().unwrap().to_string();
+    let values = &s["settings"]["values"];
+    let size = |key: &str| values[key].as_f64().expect("a size").to_string();
+    let (terminal_size, ui_size) = (size("terminal_font_size"), size("ui_font_size"));
+    let mut planted = vec![file.as_str(), &terminal_size, &ui_size, "Yori"];
+    let machines = &s["settings"]["machines"];
+    planted.extend(
+        [&machines["app"]["shown"], &machines["this"]["version"]["shown"]].map(|v| v.as_str().expect("a version")),
+    );
+    let names = ["terminal_font", "bell_sound", "needs_you_sound", "finished_sound"];
+    planted.extend(names.iter().filter_map(|key| values[*key].as_str()));
+    planted.extend(yori_app::model::ui_font::UiFont::ALL.iter().map(|font| font.name()));
+    planted.extend(s["settings"]["themes"].as_array().unwrap().iter().filter_map(|theme| theme["name"].as_str()));
+    for (n, section) in ["general", "appearance", "terminal", "agents"].into_iter().enumerate() {
+        let s = app.state();
+        let sections: Vec<&Value> =
+            s["buttons"].as_array().unwrap().iter().filter(|b| b["message"] == "settings.section").collect();
+        app.click_rect(&sections[n]["rect"]);
+        app.until("the section", |s| s["settings"]["section"] == section);
+        let (left, ..) = rect(&sections[0]["rect"]);
+        assert_words_from_packs(&page_texts(&app, left), &planted);
+    }
+}
+
+/// Jump anywhere's commands, in the same language: found by their ids, as by
+/// their English.
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn test_language_jump() {
+    let app = Smoke::with_settings("test_language_jump", Some("language = \"qps-Ploc\"\n"), (1280.0, 900.0), &[]);
+    app.until_ready();
+    app.key("cmd-k");
+    app.until("Jump anywhere open", |s| s["jump"].is_object());
+    let hint = all_texts(&app).into_iter().find(|text| text["message"] == "jump.hint");
+    assert!(hint.is_some_and(|hint| hint["text"].as_str().unwrap().starts_with('⟦')), "the field's hint");
+    for query in ["pane.split", "Split right"] {
+        app.key("cmd-k");
+        app.until("Jump anywhere closed", |s| s["jump"].is_null());
+        app.key("cmd-k");
+        app.type_text(query);
+        let s = app.until("the command found", |s| {
+            s["jump"]["query"] == query && jump_items(s).iter().any(|i| i["id"] == "pane.split-right")
+        });
+        let items = jump_items(&s);
+        let rows: Vec<&Value> =
+            items.iter().copied().filter(|i| i["kind"] == "command" && i["rect"].is_object()).collect();
+        let planted: Vec<&str> = rows.iter().filter_map(|i| i["key"].as_str()).collect();
+        let texts: Vec<Value> = all_texts(&app).into_iter().filter(|t| rows.iter().any(|r| overlap(t, r))).collect();
+        assert!(texts.iter().any(|t| t["from"] == "message"), "a command drawn: {texts:?}");
+        for text in &texts {
+            assert_from_packs(text, &planted);
+        }
+    }
+}
+
+/// Every text drawn, once the frames asked for are.
+fn all_texts(app: &Smoke) -> Vec<Value> {
+    app.until_drawn();
+    let s = app.ask(json!({"cmd": "state", "texts": true}));
+    s["texts"].as_array().expect("a harness build lists its texts").clone()
+}
+
+/// The settings page's texts: from its title down, right of `left`.
+fn page_texts(app: &Smoke, left: f64) -> Vec<Value> {
+    let texts = all_texts(app);
+    let title = texts.iter().rfind(|text| text["message"] == "settings.title").expect("the page's title");
+    let (_, top, _, _) = rect(&title["rect"]);
+    let on_page = |text: &&Value| {
+        let (x, y, _, _) = rect(&text["rect"]);
+        x >= left && y >= top
+    };
+    let page: Vec<Value> = texts.iter().filter(on_page).cloned().collect();
+    assert!(page.len() >= 10, "a page of words: {page:?}");
+    page
+}
+
 /// Every text drawn level with the settings button and left of it: the
 /// footer's.
 fn footer_texts(app: &Smoke) -> Vec<Value> {
@@ -106,17 +195,22 @@ fn parts(text: &Value) -> Vec<&Value> {
 /// the same in every language.
 fn assert_words_from_packs(texts: &[Value], planted: &[&str]) {
     for text in texts {
-        for part in parts(text) {
-            assert_ne!(part["from"], "unmoved", "English still in the code: {text}");
-            let words = part["text"].as_str().unwrap();
-            assert!(part["from"] != "theirs" || planted.contains(&words), "nobody's words: {part}");
-        }
+        assert_from_packs(text, planted);
         assert!(text["cut"] == false || text["tooltip"] == true, "cut, and nothing says the rest: {text}");
     }
     for (n, one) in texts.iter().enumerate() {
         for other in &texts[n + 1..] {
             assert!(!overlap(one, other), "{one} is drawn over {other}");
         }
+    }
+}
+
+/// `text` and what is in it is a pack's, or one of `planted`.
+fn assert_from_packs(text: &Value, planted: &[&str]) {
+    for part in parts(text) {
+        assert_ne!(part["from"], "unmoved", "English still in the code: {text}");
+        let words = part["text"].as_str().unwrap();
+        assert!(part["from"] != "theirs" || planted.contains(&words), "nobody's words: {part}");
     }
 }
 

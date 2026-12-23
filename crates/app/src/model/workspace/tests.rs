@@ -1042,7 +1042,7 @@ fn tabs_are_selected_by_number_and_refused_past_the_end() {
     started(&mut w);
     w.run(Command::SelectTab(1), &[]).unwrap();
     assert_eq!(w.layout.active_index(), Some(0));
-    assert_eq!(w.run(Command::SelectTab(9), &[]).unwrap_err(), "there's no tab 9".into());
+    assert_eq!(w.run(Command::SelectTab(9), &[]).unwrap_err().in_english(), "there's no tab 9");
     assert_eq!(w.layout.active_index(), Some(0));
     w.run(Command::NextTab, &[]).unwrap();
     assert_eq!(w.layout.active_index(), Some(1));
@@ -1663,7 +1663,7 @@ fn the_launch_cache_shows_tabs_dimmed_and_read_only_until_the_machine_answers_th
     assert!(groups.iter().all(|g| g.dimmed && g.dulled), "{groups:?}");
     assert!(w.panes.values().all(|p| p.status == Status::Waiting("connecting to the daemon…".into())));
     assert!(w.take_effects().is_empty(), "nothing attaches before its machine answers");
-    assert_eq!(w.run(Command::SplitRight, &[]).unwrap_err(), "not connected to the daemon".into());
+    assert_eq!(w.run(Command::SplitRight, &[]).unwrap_err().in_english(), "not connected to the daemon");
     // It answers: replaced whole by what it says (`gone` has gone).
     w.on_this_machine(here.clone(), "box".into());
     w.on_connected();

@@ -40,7 +40,7 @@ impl Workspace {
     /// answering.
     pub(super) fn edit_pins(&mut self, machine: &MachineId, edit: PinEdit) -> Result<(), Said> {
         if let Some(why) = self.refused_on(machine) {
-            return Err(why.into());
+            return Err(why);
         }
         if let Some(why) = self.machines.get(machine).and_then(|m| m.pins.as_ref()).and_then(|p| p.read_only.clone()) {
             return Err(why.into());

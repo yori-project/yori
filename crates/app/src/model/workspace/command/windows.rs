@@ -5,7 +5,8 @@ use super::super::super::jump::Jump;
 use super::super::super::layout::{TabId, WindowId};
 use super::super::super::run::Run;
 use super::super::Workspace;
-use crate::language::Said;
+use crate::language::messages::refusals;
+use crate::language::{Said, Theirs};
 
 impl Workspace {
     /// The app's windows and the views it opens: Jump anywhere, Settings,
@@ -34,8 +35,8 @@ impl Workspace {
                 Ok(())
             }
             // The window runs it: it writes `settings.toml`.
-            Command::SwitchTheme => Err("switching theme needs the window".into()),
-            Command::FavouriteAgent => Err("choosing the favourite agent needs the window".into()),
+            Command::SwitchTheme => Err(refusals::theme_needs_window().into()),
+            Command::FavouriteAgent => Err(refusals::favourite_needs_window().into()),
             Command::NewTab => self.new_tab_in_session(Run::Shell),
             Command::NewSession => self.new_session(Run::Shell),
             other => self.window_nav_command(other, args),
@@ -46,12 +47,12 @@ impl Workspace {
     /// extension: beside the panes if it is running, else its review.
     fn open_extensions(&mut self, args: &[String]) -> Result<(), Said> {
         if !crate::panel::SUPPORTED {
-            return Err("Extensions is unavailable in this build".into());
+            return Err(refusals::no_extensions().into());
         }
         let wanted = match args {
             [] => None,
             [repository] => Some(repository),
-            _ => return Err("open which extension? `extensions.open` takes one repository".into()),
+            _ => return Err(refusals::open_which_extension().into()),
         };
         if wanted.is_some_and(|repository| self.win().panel.runs(repository)) {
             return self.show_extension();
@@ -84,27 +85,24 @@ impl Workspace {
         match command {
             Command::NewWindow => self.new_window().map(drop),
             Command::CloseWindow => {
-                let window = args.first().map(|w| WindowId::parse(w).ok_or("there's no such window")).transpose()?;
+                let window = args.first().map(|w| WindowId::parse(w).ok_or(refusals::no_such_window())).transpose()?;
                 self.close_window(window)
             }
             Command::NextWindow => self.step_window(1).map(drop),
             Command::PreviousWindow => self.step_window(-1).map(drop),
             Command::FocusWindow => {
-                let w = args
-                    .first()
-                    .and_then(|w| WindowId::parse(w))
-                    .ok_or("go to which window? `window.focus` needs one (`w2`)")?;
+                let w = args.first().and_then(|w| WindowId::parse(w)).ok_or(refusals::focus_which_window())?;
                 self.focus_window(w)
             }
             Command::TabToNewWindow => {
-                let tab = args.first().map(|t| TabId::parse(t).ok_or("there's no such tab")).transpose()?;
+                let tab = args.first().map(|t| TabId::parse(t).ok_or(refusals::no_such_tab())).transpose()?;
                 self.tab_to_new_window(tab).map(drop)
             }
             Command::TabToWindow => {
-                let window = args.first().and_then(|w| WindowId::parse(w)).ok_or("move it to which window? (`w2`)")?;
+                let window = args.first().and_then(|w| WindowId::parse(w)).ok_or(refusals::move_to_which_window())?;
                 let tab = match args.get(1) {
-                    Some(t) => TabId::parse(t).ok_or("there's no such tab")?,
-                    None => self.layout.active().map(|t| t.id).ok_or("there's no tab to move")?,
+                    Some(t) => TabId::parse(t).ok_or(refusals::no_such_tab())?,
+                    None => self.layout.active().map(|t| t.id).ok_or(refusals::no_tab_to_move())?,
                 };
                 self.move_tab_to(tab, window)
             }
@@ -118,7 +116,7 @@ impl Workspace {
             Command::NewTabMenu => self.toggle_new_tab_menu(),
             Command::StartAgent => match args {
                 [id] => self.start_agent(id),
-                _ => Err("say which agent: agent.start <its catalog id>".into()),
+                _ => Err(refusals::start_which_agent().into()),
             },
             Command::SelectTab(n) => {
                 if self.layout.show_index(usize::from(n.saturating_sub(1))) {
@@ -126,7 +124,7 @@ impl Workspace {
                     self.layout_changed = true;
                     Ok(())
                 } else {
-                    Err(format!("there's no tab {n}").into())
+                    Err(refusals::no_tab_numbered(Theirs::number(n)).into())
                 }
             }
             Command::NextTab | Command::PreviousTab => {
@@ -148,7 +146,7 @@ impl Workspace {
                     let machine = self.machines.find(machine)?.id.clone();
                     self.open_session(id, Some(&machine))
                 }
-                [] => Err("which session? `session.open` needs its id (and its machine, if not this one)".into()),
+                [] => Err(refusals::open_which_session().into()),
             },
             other => unreachable!("`{}` is another group's", other.id()),
         }

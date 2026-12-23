@@ -96,7 +96,7 @@ impl Workspace {
     /// A folder of `machine`'s tree (from home) expanded or collapsed.
     fn toggle_folder(&mut self, id: &MachineId, path: &str) -> Result<(), Said> {
         if let Some(why) = self.refused_on(id) {
-            return Err(why.into());
+            return Err(why);
         }
         // Home itself is the folders button.
         if path.is_empty() {

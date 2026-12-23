@@ -50,7 +50,7 @@ impl Workspace {
     /// mark says (the answer says what it shows).
     fn open_pin_files(&mut self, machine: &MachineId, pin: PinId) -> Result<(), Said> {
         if let Some(why) = self.refused_on(machine) {
-            return Err(why.into());
+            return Err(why);
         }
         let folder = self.kept_pin_folder(machine, pin)?;
         let ask = self.files.toggle_pin(machine, pin, &folder);
@@ -81,7 +81,7 @@ impl Workspace {
             return Err(format!("{path} isn't in {}", f::pin_name(Path::new(folder))).into());
         }
         if let Some(why) = self.refused_on(machine) {
-            return Err(why.into());
+            return Err(why);
         }
         let ask = self.files.toggle(machine, Top::Pin(pin), &full.display().to_string());
         self.ask(ask);

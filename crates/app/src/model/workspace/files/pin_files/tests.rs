@@ -3,6 +3,7 @@
 
 use super::super::super::tests::{T, with_machines};
 use super::*;
+use crate::language::InEnglish as _;
 use crate::model::commands::Command;
 use crate::model::files::{Asker, Listed, Top};
 use crate::model::jump::Target as JumpTarget;
@@ -227,7 +228,7 @@ fn this_machines_open_pins_read_again_when_its_client_connects_again() {
     // The daemon restarts: lost. Closing still works; opening says why.
     w.on_local_connection(Connection::Lost);
     w.toggle_pin_files(&local, api).unwrap();
-    assert_eq!(w.toggle_pin_files(&local, api), Err("not connected to the daemon".into()));
+    assert_eq!(w.toggle_pin_files(&local, api).in_english(), Err("not connected to the daemon".into()));
     w.on_local_connection(Connection::Serving { nth: 2 });
     assert!(listings(&mut w).is_empty(), "closed: nothing to read");
     w.toggle_pin_files(&local, api).unwrap();

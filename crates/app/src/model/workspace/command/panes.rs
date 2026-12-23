@@ -6,6 +6,7 @@ use super::super::Workspace;
 use super::super::private::PrivateSlot;
 use super::super::tabs::TabSlot;
 use crate::language::Said;
+use crate::language::messages::refusals;
 
 impl Workspace {
     /// The focused pane: splitting, moving and closing it, who drives it,
@@ -20,7 +21,7 @@ impl Workspace {
             }
             Command::ClosePane => match self.layout.focused() {
                 Some(pane) => self.close_pane(pane),
-                None => Err("there's no pane to close".into()),
+                None => Err(refusals::no_pane_to_close().into()),
             },
             Command::EndTerminal => self.ask_to_end(),
             Command::KeepTerminal => self.toggle_keep(),
@@ -39,11 +40,13 @@ impl Workspace {
             // `pane.to-tab [pane] [before tab]`.
             Command::PaneToTab => {
                 let pane = match args.first() {
-                    Some(p) => PaneId::parse(p).filter(|p| self.panes.contains_key(p)).ok_or("there's no such pane")?,
-                    None => self.layout.focused().ok_or("there's no pane to move")?,
+                    Some(p) => {
+                        PaneId::parse(p).filter(|p| self.panes.contains_key(p)).ok_or(refusals::no_such_pane())?
+                    }
+                    None => self.layout.focused().ok_or(refusals::no_pane_to_move())?,
                 };
                 let at = match args.get(1) {
-                    Some(t) => TabSlot::Before(TabId::parse(t).ok_or("there's no such tab")?),
+                    Some(t) => TabSlot::Before(TabId::parse(t).ok_or(refusals::no_such_tab())?),
                     None => TabSlot::AfterItsTab,
                 };
                 self.pane_to_tab(pane, at).map(|_| ())
@@ -52,8 +55,10 @@ impl Workspace {
             // machine, whose answer (or refusal) comes later.
             Command::PaneToPrivate => {
                 let pane = match args.first() {
-                    Some(p) => PaneId::parse(p).filter(|p| self.panes.contains_key(p)).ok_or("there's no such pane")?,
-                    None => self.layout.focused().ok_or("there's no pane to move")?,
+                    Some(p) => {
+                        PaneId::parse(p).filter(|p| self.panes.contains_key(p)).ok_or(refusals::no_such_pane())?
+                    }
+                    None => self.layout.focused().ok_or(refusals::no_pane_to_move())?,
                 };
                 self.move_to_private(pane, PrivateSlot::AfterItsGroup)
             }
@@ -71,10 +76,8 @@ impl Workspace {
             Command::LineEnd => self.send_keys(b"\x05"),
             Command::DeleteToLineStart => self.send_keys(b"\x15"),
             Command::SendText => match args.join(" ") {
-                text if text.is_empty() => Err("send what? `input.send` needs the text".into()),
-                text if text.len() > super::super::super::keymap::MAX_SEND => {
-                    Err("that's too much to send as typed: paste it".into())
-                }
+                text if text.is_empty() => Err(refusals::send_what().into()),
+                text if text.len() > super::super::super::keymap::MAX_SEND => Err(refusals::too_much_to_send().into()),
                 text => self.send_keys(text.as_bytes()),
             },
             Command::PreviousPrompt
@@ -86,7 +89,7 @@ impl Workspace {
             | Command::ScrollTop
             | Command::ScrollBottom => self.scroll_view(command),
             // The window runs these itself: they need the clipboard.
-            Command::Copy | Command::Paste => Err("copy and paste need the window's clipboard".into()),
+            Command::Copy | Command::Paste => Err(refusals::clipboard_needs_window().into()),
             other => unreachable!("`{}` is another group's", other.id()),
         }
     }

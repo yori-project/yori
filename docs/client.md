@@ -4045,7 +4045,9 @@ on a keycap, the selected one lime as the sidebar's current row.
   filters by subsequence, spaces and case aside, with a score of our
   own: the start of the name, then the starts of its words and runs of
   letters, then what was picked most recently (this run only), then the
-  list's own order; the letters that matched are drawn brighter. With
+  list's own order; the letters that matched are drawn brighter. In a
+  language other than English, a command is also found by its English
+  title and by its id (`pane.split-right`), whatever is drawn. With
   nothing typed, what was used last comes first. ↑ and ↓ move (wrapping),
   Enter or a click picks, Escape, ⌘K again or a click outside closes.
   Keys never reach a program while it's open, nor does the pointer

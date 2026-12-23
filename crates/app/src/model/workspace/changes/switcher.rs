@@ -29,7 +29,7 @@ impl Workspace {
         }
         let (from, machine, folder) = self.focused_repository()?;
         if let Some(why) = self.refused_on(&machine) {
-            return Err(why.into());
+            return Err(why);
         }
         if !self.changes.contains_key(&from) && self.git.status(&machine, &folder).is_none() {
             return Err("this folder isn't in a repository".into());

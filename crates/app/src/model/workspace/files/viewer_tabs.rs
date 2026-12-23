@@ -38,7 +38,7 @@ impl Workspace {
     /// end; the 33rd closes the least recently shown.
     pub fn open_file(&mut self, machine: &MachineId, path: &str) -> Result<(), Said> {
         if let Some(why) = self.refused_on(machine) {
-            return Err(why.into());
+            return Err(why);
         }
         if path.is_empty() {
             return Err("that is a folder: expand it in the sidebar".into());

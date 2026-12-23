@@ -24,7 +24,7 @@ impl Workspace {
             && !self.sessions_of(m).iter().any(|s| s.id.as_str() == id)
             && let Some(why) = self.refused_on(m)
         {
-            return Err(why.into());
+            return Err(why);
         }
         let (machine, session) = self.find_session(id, machine)?;
         let place = Place::new(machine, session.id.clone());

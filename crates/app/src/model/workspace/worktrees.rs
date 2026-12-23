@@ -37,7 +37,7 @@ impl Workspace {
         if m.is_shared() {
             return Some(format!("only an owner of {} lists its worktrees", m.name));
         }
-        self.refused_on(machine)
+        self.refused_on(machine).as_ref().map(Languages::english)
     }
 
     /// How many linked worktrees the icon on `machine`'s sidebar row

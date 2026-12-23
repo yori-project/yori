@@ -5,6 +5,7 @@
 use super::{App, Field, FieldFor, share};
 use crate::language::Languages;
 use crate::language::Said;
+use crate::language::messages::refusals;
 use crate::language::messages::settings;
 use crate::model::commands::Command;
 use crate::model::layout::PaneId;
@@ -20,7 +21,7 @@ impl App {
                     self.ui_mut().field = Some(Field { what: FieldFor::Find(pane), text });
                     Ok(())
                 }
-                None => Err("no file is shown: find works in a viewer tab".into()),
+                None => Err(refusals::no_file_shown().into()),
             },
             // Closing the last window quits, as its close
             // button does: nothing ends and every window is saved.

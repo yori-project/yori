@@ -3,7 +3,8 @@
 use super::super::super::commands::Command;
 use super::super::super::connect::Asked as RunAsked;
 use super::super::Workspace;
-use crate::language::Said;
+use crate::language::messages::refusals;
+use crate::language::{Said, Theirs};
 
 impl Workspace {
     /// The machines: their star, row, address, name, updates, forwards and
@@ -77,7 +78,7 @@ impl Workspace {
     /// `session.leave <machine> <session>`.
     fn leave_shared_command(&mut self, args: &[String]) -> Result<(), Said> {
         let [machine, session, ..] = args else {
-            return Err("which session? `session.leave` needs its machine and the session's id".into());
+            return Err(refusals::leave_which_session().into());
         };
         let id = self.machines.find(machine)?.id.clone();
         self.ask_to_leave(&id, session)
@@ -119,7 +120,7 @@ impl Workspace {
     /// `connect.open-pairing`: refuse cleanly in remote-only mode.
     fn open_pairing_command(&mut self) -> Result<(), Said> {
         if self.machines.remote_only {
-            return Err("this device runs in remote-only mode: pair from here to your Linux server".into());
+            return Err(refusals::pair_from_here().into());
         }
         let effects = self.connect.open_window()?;
         self.open_connect();
@@ -130,7 +131,7 @@ impl Workspace {
     /// `connect.pair <machine>`.
     fn pair_nearby_command(&mut self, args: &[String]) -> Result<(), Said> {
         let Some(who) = args.first() else {
-            return Err("which machine? `connect.pair` needs its name".into());
+            return Err(refusals::which_machine(Theirs::code("connect.pair")).into());
         };
         let effects = self.connect.pair(who)?;
         self.connect_effects(effects);
@@ -140,7 +141,7 @@ impl Workspace {
     /// `connect.install <address> [name]`.
     fn install_machine_command(&mut self, args: &[String]) -> Result<(), Said> {
         let [address, rest @ ..] = args else {
-            return Err("where? `connect.install` needs the SSH address (and a name, if you like)".into());
+            return Err(refusals::install_where().into());
         };
         self.install(address, rest.first().map(String::as_str))
     }
@@ -148,7 +149,7 @@ impl Workspace {
     /// `connect.add-key <key> <address> [name]`.
     fn add_machine_by_key_command(&mut self, args: &[String]) -> Result<(), Said> {
         let [key, address, rest @ ..] = args else {
-            return Err("which machine? `connect.add-key` needs its key and its address (and a name)".into());
+            return Err(refusals::add_which_key().into());
         };
         use super::super::super::connect::{FieldId, Page};
         self.connect.page = Page::Advanced;
@@ -166,6 +167,6 @@ fn parse_yes_no(args: &[String], command: &str) -> Result<bool, Said> {
     match args.first().map(String::as_str) {
         Some("yes") => Ok(true),
         Some("no") => Ok(false),
-        _ => Err(format!("what answer? `{command}` needs `yes` or `no`").into()),
+        _ => Err(refusals::yes_or_no(Theirs::code(command)).into()),
     }
 }
