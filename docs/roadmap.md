@@ -103,6 +103,14 @@ Native Windows `yori-app.exe` connecting directly to Linux servers using
   `x86_64-pc-windows-msvc` build, icon/subsystem metadata, and
   `Yori-windows-x86_64.zip` in `.github/workflows/release.yml`.
 
+### M9f: Anonymous usage counts ([gate](gates/M9f.md), locked 2026-12-23)
+
+- **T9f.1 The daily report**: the setting, and one report on each
+  day of use with random usage IDs and sessions for each owned machine.
+  Needs each machine's usage ID from its daemon.
+- **T9f.2 The counter service**: matches reports by usage ID, keeps
+  them 90 days and the totals for good.
+
 ## M10: Extensibility (last, D15)
 
 Apart from the M10f experiment, people add their own at the end:

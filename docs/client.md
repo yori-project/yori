@@ -3525,7 +3525,7 @@ reads (`reads`), its `help` and whether it `warns`, the window's
 App settings live in `settings.toml`: theme (light, dark, or system), font
 and size, UI zoom, Option-as-Alt (macOS), notification sounds, local echo
 (remote, always, off), minimum contrast, clipboard writes by programs,
-usage reporting (off by default).
+usage reporting (on by default, D35; not built yet).
 
 Part 1 builds the theme, terminal font and size, UI font
 size, Option-as-Alt (`off`, `left`, `right` or `both`; default `off`),
