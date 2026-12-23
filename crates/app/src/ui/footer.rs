@@ -3,6 +3,7 @@
 //! update pill while it shows, what went wrong last, or that the daemon
 //! isn't connected), else the app's version, and at the right "Add a machine" (its plus) and the settings gear.
 
+use super::canvas::Canvas;
 use super::row_look;
 use super::scene::{Look, Scene, Target, baseline, cog};
 use super::sidebar::{plus, text, text_size};
@@ -101,7 +102,7 @@ fn status(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, beside: 
         (None, Daemon::Connecting) => (messages::connecting().into(), ui.label),
         (None, Daemon::Unavailable(_)) => (messages::unavailable().into(), ui.needs_you_text),
     };
-    let words = fitted(s, look, fonts, &said, w.footer_short(), Rect::new(x, line.y, room, line.h));
+    let words = fitted(&mut Canvas { s, look, fonts }, &said, w.footer_short(), Rect::new(x, line.y, room, line.h));
     if w.footer().is_some() {
         s.footer = Some(words.text().to_string());
     }
@@ -110,16 +111,23 @@ fn status(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, beside: 
 
 /// `said` in the status's size, or `short` or either cut where it doesn't fit
 /// in `at`: then a tooltip there has it whole.
-fn fitted(s: &mut Scene, look: &Look, fonts: &mut Fonts, said: &Said, short: Option<&Said>, at: Rect) -> Shown {
+fn fitted(c: &mut Canvas, said: &Said, short: Option<&Said>, at: Rect) -> Shown {
+    let look = c.look;
     let whole = look.languages.show(said);
     let short = short.map(|short| look.languages.show(short));
     let size = status_size(look);
-    let fit =
-        super::panebar::fit_keeping_action(fonts, Face::Ui, size, whole.text(), short.as_ref().map(Shown::text), at.w);
+    let fit = super::panebar::fit_keeping_action(
+        c.fonts,
+        Face::Ui,
+        size,
+        whole.text(),
+        short.as_ref().map(Shown::text),
+        at.w,
+    );
     if fit == whole.text() {
         return whole;
     }
-    s.hit_area(at, Target::FooterNote, whole.clone());
+    c.s.hit_area(at, Target::FooterNote, whole.clone());
     short.unwrap_or(whole).cut_to(fit)
 }
 
@@ -143,7 +151,7 @@ fn version(s: &mut Scene, look: &Look, fonts: &mut Fonts, line: Rect) {
     let room = (line.w - name_w - 6.0).max(0.0);
     let release = Theirs::release(version_short(yori_version::Version::parse(app_version()).release));
     let x = line.x + name_w + 6.0;
-    let words = fitted(s, look, fonts, &release.into(), None, Rect::new(x, line.y, room, line.h));
+    let words = fitted(&mut Canvas { s, look, fonts }, &release.into(), None, Rect::new(x, line.y, room, line.h));
     text(s, x, baseline(fonts, Face::Ui, size, line.y, line.h), Face::Ui, small, ui.label, words);
 }
 
