@@ -6,7 +6,7 @@ use super::card::{Card, Ctx, Row};
 use super::controls::{self, CONTROL, Choices, Extent, Place, Shows, Size, Wrap, text, words};
 use super::{Choice, Form};
 use crate::model::layout::Rect;
-use crate::model::settings::{TERMINAL_FONT_SIZES, UI_FONT_SIZES, UsageReports};
+use crate::model::settings::{TERMINAL_FONT_SIZES, UI_FONT_SIZES};
 use crate::model::settings_width::SettingsWidth;
 use crate::model::theme::Rgba;
 use crate::model::ui_font::UiFont;
@@ -77,7 +77,7 @@ fn usage_row(c: &mut Ctx, card: &mut Card) {
     let extent = controls::button_and_switch_extent(pill_width(c, &policy));
     let at = card.row(c, row("Anonymous usage reports", help, "usage_reports"), extent);
     pill_button(c, controls::beside_switch(at), policy);
-    controls::switch(c.s, c.page.look, at, c.page.form.settings.usage_reports == UsageReports::On);
+    controls::switch(c.s, c.page.look, at, c.page.form.settings.usage_reports.shown_on());
 }
 
 /// Yori: this app's version as its words, and "Update all": this machine

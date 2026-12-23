@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub enum Woke {
     /// Something in the folder changed (and has settled).
     Changed,
-    /// The window asked for something.
+    /// The window asked for something, or the time given is up.
     Asked,
     /// The app is quitting.
     Stop,
@@ -101,8 +101,8 @@ impl Watcher {
         self.os.watch_files(config, loaded);
     }
 
-    /// Sleep until the folder changes or the window asks.
-    pub fn wait(&mut self) -> Woke {
+    /// Sleep until the folder changes or the window asks, or it is `until`.
+    pub fn wait(&mut self, until: Option<std::time::Instant>) -> Woke {
         let mut changed: Option<std::time::Instant> = None;
         loop {
             if self.waker.stop.load(Ordering::SeqCst) {
@@ -113,7 +113,8 @@ impl Watcher {
             if changed.is_some_and(|at| at.elapsed() > 10 * SETTLE) {
                 return Woke::Changed;
             }
-            let timeout = changed.map(|_| SETTLE);
+            let left = until.map(|at| at.saturating_duration_since(std::time::Instant::now()));
+            let timeout = changed.map(|_| SETTLE).or(left);
             match self.os.wait(self.wake_r.as_raw_fd(), timeout) {
                 Event::Changed => {
                     changed.get_or_insert_with(std::time::Instant::now);

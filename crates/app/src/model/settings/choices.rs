@@ -136,6 +136,9 @@ impl Notify {
 pub enum UsageReports {
     /// They are sent.
     On,
+    /// `settings.toml` says nothing of them, which is on, but none is sent
+    /// until a later read of the file agrees.
+    LeftOut,
     /// None is sent and nothing is kept for them.
     Off,
     /// `settings.toml` can't say (a value that is neither, a file that can't
@@ -149,12 +152,17 @@ impl UsageReports {
         if on { UsageReports::On } else { UsageReports::Off }
     }
 
-    /// As `settings.toml` says it; `None` while unknown.
+    /// Whether the settings tab shows them on: what the file comes to.
+    pub fn shown_on(self) -> bool {
+        matches!(self, UsageReports::On | UsageReports::LeftOut)
+    }
+
+    /// As `settings.toml` says it; `None` where it doesn't.
     pub(super) fn as_bool(self) -> Option<bool> {
         match self {
             UsageReports::On => Some(true),
             UsageReports::Off => Some(false),
-            UsageReports::Unknown => None,
+            UsageReports::LeftOut | UsageReports::Unknown => None,
         }
     }
 }

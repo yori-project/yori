@@ -24,10 +24,11 @@ use crate::model::keymap::{Keymap, Platform};
 use crate::model::settings::{self, Settings};
 use crate::model::{theme::Theme, theme_choice::ThemeChoice};
 use crate::paths::Paths;
+use confirming::{CONFIRM_AFTER, Confirming};
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The largest config file read (a settings file is a few hundred bytes).
 pub const MAX_FILE: u64 = 1 << 20;
@@ -243,49 +244,26 @@ impl Config {
         last: Settings,
         notify: impl Fn(Notice) + Send + 'static,
     ) -> std::io::Result<Config> {
+        Config::confirming_after(CONFIRM_AFTER, paths, platform, last, notify)
+    }
+
+    /// [`Config::start`], with the time until what `settings.toml` leaves
+    /// out of usage reports is confirmed.
+    fn confirming_after(
+        confirm_after: Duration,
+        paths: Paths,
+        platform: Platform,
+        last: Settings,
+        notify: impl Fn(Notice) + Send + 'static,
+    ) -> std::io::Result<Config> {
         // The folders exist, so they can be watched (and written to later).
         let _ = std::fs::create_dir_all(paths.config.join("themes"));
         let (requests, rx) = mpsc::sync_channel(QUEUE);
-        let mut watcher = watch::Watcher::new(&paths.config)?;
+        let watcher = watch::Watcher::new(&paths.config)?;
         let waker = watcher.waker();
         let thread = std::thread::Builder::new().name("yori-app-config".into()).spawn(move || {
-            let mut last = last;
-            let reload = |last: &mut Settings, watcher: &mut watch::Watcher| {
-                let loaded = load(&paths, platform, last);
-                *last = loaded.settings.clone();
-                watcher.watch_files(&paths.config, &loaded);
-                notify(Notice::Loaded(Box::new(loaded)));
-            };
-            // Once at the start: the files to watch (kqueue watches each
-            // file), and anything changed since the launch read them.
-            reload(&mut last, &mut watcher);
-            loop {
-                match watcher.wait() {
-                    watch::Woke::Changed => reload(&mut last, &mut watcher),
-                    watch::Woke::Asked => {}
-                    watch::Woke::Stop => return,
-                }
-                let mut reloaded = false;
-                loop {
-                    match rx.try_recv() {
-                        Ok(Request::Set { id, key, value }) => {
-                            let saved = set(&paths.config.join("settings.toml"), &key, &value);
-                            if saved.is_ok() {
-                                reload(&mut last, &mut watcher);
-                                reloaded = true;
-                            }
-                            notify(Notice::Saved { id, result: saved });
-                        }
-                        Ok(Request::Reload) if !reloaded => {
-                            reload(&mut last, &mut watcher);
-                            reloaded = true;
-                        }
-                        Ok(Request::Reload) => {}
-                        Err(mpsc::TryRecvError::Empty) => break,
-                        Err(mpsc::TryRecvError::Disconnected) => return,
-                    }
-                }
-            }
+            let confirming = Confirming::new(confirm_after);
+            Follower { paths, platform, last, watcher, confirming, notify }.run(&rx);
         })?;
         Ok(Config { requests, next: std::cell::Cell::new(1), waker, thread: Some(thread) })
     }
@@ -320,6 +298,72 @@ impl Drop for Config {
     }
 }
 
+/// The config thread's own.
+struct Follower<N> {
+    paths: Paths,
+    platform: Platform,
+    /// The settings as last read.
+    last: Settings,
+    watcher: watch::Watcher,
+    confirming: Confirming,
+    notify: N,
+}
+
+impl<N: Fn(Notice)> Follower<N> {
+    /// Read the folder whenever it changes and do what is asked, until the
+    /// app quits.
+    fn run(mut self, requests: &mpsc::Receiver<Request>) {
+        // Once at the start: the files to watch (kqueue watches each
+        // file), and anything changed since the launch read them.
+        self.reload();
+        loop {
+            let again_at = self.confirming.read_again_at();
+            match self.watcher.wait(again_at) {
+                watch::Woke::Changed => self.reload(),
+                watch::Woke::Asked if again_at.is_some_and(|at| at <= Instant::now()) => self.reload(),
+                watch::Woke::Asked => {}
+                watch::Woke::Stop => return,
+            }
+            if self.answer(requests).is_err() {
+                return;
+            }
+        }
+    }
+
+    /// Do everything asked so far; an error once nothing more can be.
+    fn answer(&mut self, requests: &mpsc::Receiver<Request>) -> Result<(), mpsc::TryRecvError> {
+        let mut reloaded = false;
+        loop {
+            match requests.try_recv() {
+                Ok(Request::Set { id, key, value }) => {
+                    let saved = set(&self.paths.config.join("settings.toml"), &key, &value);
+                    if saved.is_ok() {
+                        self.reload();
+                        reloaded = true;
+                    }
+                    (self.notify)(Notice::Saved { id, result: saved });
+                }
+                Ok(Request::Reload) if !reloaded => {
+                    self.reload();
+                    reloaded = true;
+                }
+                Ok(Request::Reload) => {}
+                Err(mpsc::TryRecvError::Empty) => return Ok(()),
+                Err(gone @ mpsc::TryRecvError::Disconnected) => return Err(gone),
+            }
+        }
+    }
+
+    fn reload(&mut self) {
+        let mut loaded = load(&self.paths, self.platform, &self.last);
+        let usage_reports = &mut loaded.settings.usage_reports;
+        *usage_reports = self.confirming.applies(*usage_reports, Instant::now());
+        self.last = loaded.settings.clone();
+        self.watcher.watch_files(&self.paths.config, &loaded);
+        (self.notify)(Notice::Loaded(Box::new(loaded)));
+    }
+}
+
 /// Write `key = value` into the settings file at `path`, as an edit of
 /// its text read now.
 fn set(path: &Path, key: &str, value: &toml::Value) -> Result<(), String> {
@@ -332,6 +376,8 @@ fn set(path: &Path, key: &str, value: &toml::Value) -> Result<(), String> {
 }
 
 pub use watch::Waker;
+
+mod confirming;
 
 /// The OS's file notifications, and a way to wake the thread.
 mod watch;

@@ -382,7 +382,7 @@ fn every_setting_takes_writes_keeps_and_refuses_in_its_own_words() {
             quoted("until_seen"),
         ),
         ("notify", "\"all\"", "\"all\"", "\"some\"", "`notify` should be \"mine\", \"all\" or \"off\"", quoted("mine")),
-        ("usage_reports", "false", "false", "1", "`usage_reports` should be true or false", Some("true".into())),
+        ("usage_reports", "false", "false", "1", "`usage_reports` should be true or false", None),
     ];
     let keys: Vec<&str> = cases.iter().map(|case| case.0).collect();
     assert_eq!(keys, KEYS, "every setting, in the settings tab's order");
@@ -440,7 +440,8 @@ fn usage_reports_are_unknown_whenever_the_file_cant_say() {
         Settings::parse_over(text, &last).0.usage_reports
     };
     for last in [UsageReports::On, UsageReports::Off, UsageReports::Unknown] {
-        assert_eq!(of("", last), UsageReports::On, "left out");
+        assert_eq!(of("", last), UsageReports::LeftOut);
+        assert_eq!(of("theme = \"dark\"\n", last), UsageReports::LeftOut, "cut short at a line's end");
         assert_eq!(of("usage_reports = true", last), UsageReports::On);
         assert_eq!(of("usage_reports = false", last), UsageReports::Off);
         for unreadable in ["usage_reports = \"false\"", "usage_reports = 0", "usage_reports = fal", "theme = \"da"] {
@@ -449,4 +450,10 @@ fn usage_reports_are_unknown_whenever_the_file_cant_say() {
     }
     let unknown = Settings { usage_reports: UsageReports::Unknown, ..Settings::default() };
     assert_eq!(unknown.to_json()["usage_reports"], serde_json::Value::Null);
+    // Turned on, the file says so: what it leaves out isn't on at once.
+    let on = edit("usage_reports = false\n", "usage_reports", &toml::Value::Boolean(true)).unwrap();
+    assert_eq!(on, "usage_reports = true\n");
+    let shown =
+        [UsageReports::On, UsageReports::LeftOut, UsageReports::Off, UsageReports::Unknown].map(|r| r.shown_on());
+    assert_eq!(shown, [true, true, false, false]);
 }

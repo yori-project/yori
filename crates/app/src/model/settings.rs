@@ -101,7 +101,7 @@ impl Default for Settings {
             echo_voice: None,
             agent_sound_repeat: AgentRepeat::UntilSeen,
             notify: Notify::Mine,
-            usage_reports: UsageReports::On,
+            usage_reports: UsageReports::LeftOut,
         }
     }
 }

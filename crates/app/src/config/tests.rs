@@ -176,7 +176,7 @@ fn a_link_to_a_file_that_isnt_there_leaves_usage_reports_unknown() {
     let config = dir.join("config");
     let paths = Paths { yori_home: dir.clone(), app_home: dir.clone(), config: config.clone(), home: None };
     let usage_reports = || load(&paths, Platform::Mac, &Settings::default()).settings.usage_reports;
-    assert_eq!(usage_reports(), UsageReports::On, "no file was ever written");
+    assert_eq!(usage_reports(), UsageReports::LeftOut, "no file was ever written");
     std::fs::create_dir_all(&config).unwrap();
     std::os::unix::fs::symlink(dir.join("dotfiles/settings.toml"), config.join("settings.toml")).unwrap();
     assert_eq!(usage_reports(), UsageReports::Unknown, "the file is a link to nothing");
@@ -186,5 +186,43 @@ fn a_link_to_a_file_that_isnt_there_leaves_usage_reports_unknown() {
     std::fs::remove_dir_all(&config).unwrap();
     std::os::unix::fs::symlink(dir.join("not mounted"), &config).unwrap();
     assert_eq!(usage_reports(), UsageReports::Unknown, "the folder is a link to nothing");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// What the thread says of usage reports, each read in turn.
+fn heard_usage_reports(rx: &mpsc::Receiver<Notice>) -> UsageReports {
+    match rx.recv_timeout(Duration::from_secs(5)).expect("a read in time") {
+        Notice::Loaded(loaded) => loaded.settings.usage_reports,
+        Notice::Saved { .. } => panic!("nothing was saved"),
+    }
+}
+
+#[test]
+fn usage_reports_left_out_are_on_once_the_thread_has_read_that_again() {
+    let dir = scratch("confirm");
+    let paths = Paths { yori_home: dir.clone(), app_home: dir.clone(), config: dir.clone(), home: None };
+    let (tx, rx) = mpsc::channel();
+    let start = Instant::now();
+    let after = Duration::from_millis(600);
+    let config = Config::confirming_after(after, paths, Platform::Mac, Settings::default(), move |n| {
+        let _ = tx.send(n);
+    })
+    .unwrap();
+    // A new person, with no file: on by itself, nothing changed or asked.
+    assert_eq!(heard_usage_reports(&rx), UsageReports::LeftOut);
+    config.reload();
+    assert_eq!(heard_usage_reports(&rx), UsageReports::LeftOut, "the window's own read is no sooner");
+    assert_eq!(heard_usage_reports(&rx), UsageReports::On);
+    assert!(start.elapsed() >= after);
+    // Off, and the file then gone for less than that: never on.
+    std::fs::write(dir.join("new"), "usage_reports = false\n").unwrap();
+    std::fs::rename(dir.join("new"), dir.join("settings.toml")).unwrap();
+    while heard_usage_reports(&rx) != UsageReports::Off {}
+    std::fs::rename(dir.join("settings.toml"), dir.join("aside")).unwrap();
+    while heard_usage_reports(&rx) != UsageReports::LeftOut {}
+    std::fs::rename(dir.join("aside"), dir.join("settings.toml")).unwrap();
+    assert_eq!(heard_usage_reports(&rx), UsageReports::Off);
+    assert!(rx.recv_timeout(2 * after).is_err(), "nothing is left to confirm");
+    drop(config);
     let _ = std::fs::remove_dir_all(&dir);
 }
