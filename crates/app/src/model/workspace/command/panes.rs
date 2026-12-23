@@ -5,8 +5,8 @@ use super::super::super::layout::{Axis, PaneId, TabId};
 use super::super::Workspace;
 use super::super::private::PrivateSlot;
 use super::super::tabs::TabSlot;
-use crate::language::Said;
 use crate::language::messages::refusals;
+use crate::language::{Said, Theirs};
 
 impl Workspace {
     /// The focused pane: splitting, moving and closing it, who drives it,
@@ -21,7 +21,7 @@ impl Workspace {
             }
             Command::ClosePane => match self.layout.focused() {
                 Some(pane) => self.close_pane(pane),
-                None => Err(refusals::no_pane_to_close().into()),
+                None => Err(refusals::no_pane().into()),
             },
             Command::EndTerminal => self.ask_to_end(),
             Command::KeepTerminal => self.toggle_keep(),
@@ -43,7 +43,7 @@ impl Workspace {
                     Some(p) => {
                         PaneId::parse(p).filter(|p| self.panes.contains_key(p)).ok_or(refusals::no_such_pane())?
                     }
-                    None => self.layout.focused().ok_or(refusals::no_pane_to_move())?,
+                    None => self.layout.focused().ok_or(refusals::no_pane())?,
                 };
                 let at = match args.get(1) {
                     Some(t) => TabSlot::Before(TabId::parse(t).ok_or(refusals::no_such_tab())?),
@@ -58,7 +58,7 @@ impl Workspace {
                     Some(p) => {
                         PaneId::parse(p).filter(|p| self.panes.contains_key(p)).ok_or(refusals::no_such_pane())?
                     }
-                    None => self.layout.focused().ok_or(refusals::no_pane_to_move())?,
+                    None => self.layout.focused().ok_or(refusals::no_pane())?,
                 };
                 self.move_to_private(pane, PrivateSlot::AfterItsGroup)
             }
@@ -76,7 +76,7 @@ impl Workspace {
             Command::LineEnd => self.send_keys(b"\x05"),
             Command::DeleteToLineStart => self.send_keys(b"\x15"),
             Command::SendText => match args.join(" ") {
-                text if text.is_empty() => Err(refusals::send_what().into()),
+                text if text.is_empty() => Err(refusals::usage(Theirs::code("input.send <text>")).into()),
                 text if text.len() > super::super::super::keymap::MAX_SEND => Err(refusals::too_much_to_send().into()),
                 text => self.send_keys(text.as_bytes()),
             },
@@ -89,7 +89,7 @@ impl Workspace {
             | Command::ScrollTop
             | Command::ScrollBottom => self.scroll_view(command),
             // The window runs these itself: they need the clipboard.
-            Command::Copy | Command::Paste => Err(refusals::clipboard_needs_window().into()),
+            Command::Copy | Command::Paste => Err(refusals::needs_window().into()),
             other => unreachable!("`{}` is another group's", other.id()),
         }
     }

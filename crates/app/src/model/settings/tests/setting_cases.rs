@@ -53,8 +53,8 @@ pub(super) const CASES: &[Case] = &[
         "`terminal_font` should be a font's name",
         Text("JetBrains Mono"),
     ),
-    ("terminal_font_size", "14.5", "14.5", "73", "`terminal_font_size` should be a size from 6 to 72", Bare("13")),
-    ("ui_font_size", "15", "15", "8.5", "`ui_font_size` should be a size from 9 to 24", Bare("13")),
+    ("terminal_font_size", "14.5", "14.5", "73", "`terminal_font_size` should be a number from 6 to 72", Bare("13")),
+    ("ui_font_size", "15", "15", "8.5", "`ui_font_size` should be a number from 9 to 24", Bare("13")),
     (
         "ui_font",
         "\"ibm-plex-sans\"",
@@ -95,7 +95,7 @@ pub(super) const CASES: &[Case] = &[
         "\"vs-code\"",
         "\"vs-code\"",
         "\"VS Code\"",
-        "`editor` should be the id of an editor in the agent catalog: lower-case letters, digits and dashes",
+        "`editor` should be an id from the agent catalog: lower-case letters, digits and dashes",
         Unwritten,
     ),
     (
@@ -103,7 +103,7 @@ pub(super) const CASES: &[Case] = &[
         "\"claude\"",
         "\"claude\"",
         "\"Claude\"",
-        "`agent` should be the id of an agent in the agent catalog: lower-case letters, digits and dashes",
+        "`agent` should be an id from the agent catalog: lower-case letters, digits and dashes",
         Unwritten,
     ),
     ("sounds", "false", "false", "\"off\"", "`sounds` should be true or false", Bare("true")),

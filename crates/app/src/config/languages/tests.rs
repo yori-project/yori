@@ -1,6 +1,6 @@
 use super::*;
 use crate::config::{Config, Last, Loaded, Notice, Paths, load};
-use crate::language::messages::footer;
+use crate::language::messages::{commands, footer};
 use crate::model::keymap::Platform;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -53,7 +53,7 @@ fn a_file_alone_adds_a_language_and_what_it_leaves_out_is_english() {
     assert_eq!(in_english(&loaded.problems), [""; 0]);
     assert_eq!((loaded.languages.name(), loaded.languages.own_file()), ("Français", true));
     assert_eq!(connecting(&loaded), "connexion…");
-    assert_eq!(loaded.languages.show(&footer::add_machine().into()).text(), "Add a machine");
+    assert_eq!(loaded.languages.show(&commands::connect_machine().into()).text(), "Add a machine");
 }
 
 #[test]

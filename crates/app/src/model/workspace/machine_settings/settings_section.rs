@@ -1,7 +1,7 @@
 //! The settings sections available in this build, kept for this run.
 
 use crate::language::Message;
-use crate::language::messages::settings;
+use crate::language::messages::{commands, settings};
 
 /// Which part of the settings tab is shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -49,7 +49,7 @@ impl Section {
             Section::Terminal => settings::section_terminal(),
             Section::Agents => settings::section_agents(),
             Section::Machines => settings::section_machines(),
-            Section::Extensions => settings::section_extensions(),
+            Section::Extensions => commands::extensions(),
         }
     }
 

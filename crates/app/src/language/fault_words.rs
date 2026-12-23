@@ -2,7 +2,7 @@
 //! packs too, before there are messages, so the words are kept apart from
 //! the reading.
 
-use super::messages::pack as says;
+use super::messages::config as says;
 use super::pack::{Fault, MAX_NAME, MAX_TEXT, Wrong, WrongForms, WrongValues, readable};
 use super::{Message, Said, Theirs};
 
@@ -14,7 +14,9 @@ impl Fault {
             Wrong::NotText => says::not_text(key),
             Wrong::NotInArea => says::not_in_area(key),
             Wrong::NameLength => says::name_length(key, Theirs::number(MAX_NAME)),
-            Wrong::FontRegion => says::font_region_is(key),
+            Wrong::FontRegion => {
+                says::one_of(key, Theirs::code("\"JP\", \"KR\", \"SC\", \"TC\", \"HK\""), Theirs::code("\"none\""))
+            }
             Wrong::Unseen(c) => says::unseen(key, Theirs::code(format!("U+{:04X}", u32::from(*c)))),
             Wrong::Empty => says::empty(key),
             Wrong::TooLong => says::too_long(key, Theirs::number(MAX_TEXT)),
@@ -28,7 +30,7 @@ impl Fault {
 
 fn forms_said(key: Theirs, wrong: &WrongForms) -> Message {
     match wrong {
-        WrongForms::NotText(form) => says::form_not_text(key, quoted(form)),
+        WrongForms::NotText(form) => says::not_text(quoted(form)),
         WrongForms::NoOther => says::no_other_form(key),
         WrongForms::NoSuch(form) => says::no_such_form(key, quoted(form)),
         WrongForms::WithoutCount => says::forms_without_count(key),

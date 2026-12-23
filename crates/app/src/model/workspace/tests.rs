@@ -896,7 +896,7 @@ fn the_line_keys_and_text_of_your_own_go_as_keys_do() {
         inputs(&w.take_effects(), a),
         vec![b"\x01".to_vec(), b"\x05".to_vec(), b"\x15".to_vec(), b"git status\r".to_vec()]
     );
-    assert!(w.run(Command::SendText, &[]).unwrap_err().in_english().contains("needs the text"));
+    assert!(w.run(Command::SendText, &[]).unwrap_err().in_english().contains("input.send <text>"));
     // Someone else drives: nothing is sent, and the pane says so (D26).
     w.panes.get_mut(&a).unwrap().presence.driver = Some(super::super::pane::driver_for_tests("kai", false, None));
     w.run(Command::LineStart, &[]).unwrap();

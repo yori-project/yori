@@ -66,7 +66,7 @@ impl Chrome {
                 self.radius = number_upto(v, MAX_RADIUS)
                     .ok_or_else(|| config::number_is(Theirs::code(k), Theirs::number(0), Theirs::number(MAX_RADIUS)))?
             }
-            _ => return Err(config::no_chrome_setting(Theirs::code(k)).into()),
+            _ => return Err(config::no_setting(Theirs::code(k)).into()),
         }
         Ok(())
     }
@@ -74,7 +74,7 @@ impl Chrome {
     /// `[chrome.sidebar]` or `[chrome.strip]`, and what in it couldn't apply.
     fn card_colours(&mut self, k: &str, v: &toml::Value, text: &str) -> Vec<Problem> {
         let Some(colours) = v.as_table() else {
-            return vec![Problem::at(text, k, config::colours_are(Theirs::code(k)))];
+            return vec![Problem::at(text, k, config::table_is(Theirs::code(k)))];
         };
         let into = if k == "sidebar" { &mut self.sidebar } else { &mut self.strip };
         let mut problems = Vec::new();
@@ -93,7 +93,7 @@ impl Theme {
     /// A table `apply` doesn't take itself: `[chrome]`, or no such setting.
     pub(super) fn apply_rest(&mut self, key: &str, value: &toml::Value, text: &str) -> Vec<Problem> {
         let Some(table) = value.as_table().filter(|_| key == "chrome") else {
-            return vec![Problem::at(text, key, config::no_theme_setting(Theirs::code(key)))];
+            return vec![Problem::at(text, key, config::no_setting(Theirs::code(key)))];
         };
         let (chrome, refused) = Chrome::apply(self.chrome.take(), self.ui.window, table, text);
         self.chrome = Some(chrome);
@@ -122,7 +122,7 @@ fn region(into: &mut Vec<(String, Rgba)>, colours: &toml::Table, text: &str, pro
                 into.push((k.clone(), colour));
             }
             (true, None) => problems.push(Problem::at(text, k, config::colour_is(Theirs::code(k)))),
-            (false, _) => problems.push(Problem::at(text, k, config::no_colour(Theirs::code(k)))),
+            (false, _) => problems.push(Problem::at(text, k, config::no_setting(Theirs::code(k)))),
         }
     }
 }

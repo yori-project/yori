@@ -245,7 +245,7 @@ impl App {
         if let ThemeChoice::Named(name) = &choice
             && !self.user_themes.iter().any(|t| &t.id == name)
         {
-            return Err(says::no_theme_file(Theirs::typed(name)).into());
+            return Err(says::no_theme(Theirs::typed(name)).into());
         }
         self.save_setting("theme", toml::Value::String(choice.id()))
     }

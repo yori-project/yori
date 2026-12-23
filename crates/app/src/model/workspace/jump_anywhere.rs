@@ -7,6 +7,7 @@ use super::super::layout::WindowId;
 use super::super::machines::{MachineId, MachineView, SessionView};
 use super::Workspace;
 use crate::language::messages::jump as says;
+use crate::language::messages::words::joined;
 use crate::language::{Message, Said, Theirs};
 
 impl Workspace {
@@ -60,8 +61,8 @@ impl Workspace {
         let local = self.machines.local_id();
         let now = std::time::SystemTime::now();
         let detail = |m: &MachineView| match &m.id == local {
-            true => says::this_machine(Theirs::name(&m.name), m.words(now)),
-            false => says::machine(m.words(now)),
+            true => joined(says::machine(), joined(Theirs::name(&m.name), m.words(now))),
+            false => joined(says::machine(), m.words(now)),
         };
         let item = |m: &MachineView| Item {
             target: Target::Machine(m.id.as_str().into()),
@@ -86,9 +87,8 @@ impl Workspace {
                 let folder = p.folder.display().to_string();
                 items.push(Item {
                     target: Target::Pin { machine: m.id.as_str().into(), pin: p.id },
-                    title: says::pin_on(Theirs::name(super::super::files::pin_name(&p.folder)), Theirs::name(&m.name))
-                        .into(),
-                    detail: Some(says::pin(Theirs::path(self.short_folder(&m.id, &folder))).into()),
+                    title: joined(Theirs::name(super::super::files::pin_name(&p.folder)), Theirs::name(&m.name)).into(),
+                    detail: Some(joined(says::pin(), Theirs::path(self.short_folder(&m.id, &folder))).into()),
                     key: None,
                 });
             }
@@ -103,8 +103,8 @@ impl Workspace {
             target: Target::SshAddress(m.id.as_str().into()),
             title: says::ssh_address(Theirs::name(&m.name)).into(),
             detail: Some(match &m.ssh {
-                Some(ssh) => says::ssh(Theirs::address(ssh)).into(),
-                None => says::no_ssh().into(),
+                Some(ssh) => joined(says::machine(), says::ssh(Theirs::address(ssh))).into(),
+                None => joined(says::machine(), says::no_ssh()).into(),
             }),
             key: None,
         };
@@ -145,11 +145,11 @@ impl Workspace {
             for (i, tab) in self.layout.tabs_in(*window).iter().enumerate() {
                 let number = Theirs::number(i + 1);
                 let mut detail = match self.place_of_tab(tab.id).map(|p| self.label(p)) {
-                    Some(label) if !label.is_empty() => says::tab_in(number, label),
+                    Some(label) if !label.is_empty() => joined(says::tab(number), label),
                     _ => says::tab(number),
                 };
                 if *window != here {
-                    detail = says::other_window(detail);
+                    detail = joined(detail, says::other_window());
                 }
                 items.push(Item {
                     target: Target::Tab(tab.id),
@@ -298,8 +298,11 @@ impl Workspace {
 /// A session's row, on its machine (`on`, none for this one).
 fn session_item(m: &MachineView, s: &SessionView, on: Option<Theirs>) -> Item {
     let state = super::super::state::session_state(&s.terminals);
-    let session = on.map_or_else(says::session, says::session_on);
-    let detail = if state == "running" { session } else { says::session_state(session, state) };
+    let session = match on {
+        Some(machine) => joined(says::session(), machine),
+        None => says::session(),
+    };
+    let detail = if state == "running" { session } else { joined(session, state) };
     Item {
         target: Target::Session { machine: m.id.as_str().into(), session: s.id.as_str().into() },
         title: Theirs::name(&s.name).into(),
@@ -319,7 +322,7 @@ fn terminal_item(m: &MachineView, s: &SessionView, t: &yori_client::Terminal, on
         },
         title: Theirs::name(&t.name).into(),
         detail: Some(match on {
-            Some(machine) => says::in_session_on(session, machine).into(),
+            Some(machine) => joined(says::in_session(session), machine).into(),
             None => says::in_session(session).into(),
         }),
         key: None,

@@ -46,7 +46,7 @@ impl Theme {
         for (k, v) in t {
             match self.ui.slot(k) {
                 Some(slot) => problems.extend(set_colour(slot, v, text, k)),
-                None => problems.push(Problem::at(text, k, config::no_colour(Theirs::code(k)))),
+                None => problems.push(Problem::at(text, k, config::no_setting(Theirs::code(k)))),
             }
         }
         problems
@@ -64,7 +64,7 @@ impl Theme {
                     k,
                     config::number_is(Theirs::code(k), Theirs::number(lo), Theirs::number(hi)),
                 )),
-                (None, _) => problems.push(Problem::at(text, k, config::no_metric(Theirs::code(k)))),
+                (None, _) => problems.push(Problem::at(text, k, config::no_setting(Theirs::code(k)))),
             }
         }
         problems
@@ -77,7 +77,7 @@ impl Theme {
             match (k.as_str(), self.look.slot(k)) {
                 (_, Some(slot)) => problems.extend(set_colour(slot, v, text, k)),
                 ("palette", None) => problems.extend(self.look.set_palette(v, text, k)),
-                _ => problems.push(Problem::at(text, k, config::no_look(Theirs::code(k)))),
+                _ => problems.push(Problem::at(text, k, config::no_setting(Theirs::code(k)))),
             }
         }
         problems
@@ -89,7 +89,7 @@ impl Theme {
         for (k, v) in t {
             match Role::ALL.iter().position(|r| r.key() == k) {
                 Some(i) => problems.extend(set_colour(&mut self.syntax[i], v, text, k)),
-                None => problems.push(Problem::at(text, k, config::no_syntax_colour(Theirs::code(k)))),
+                None => problems.push(Problem::at(text, k, config::no_setting(Theirs::code(k)))),
             }
         }
         problems
@@ -106,7 +106,7 @@ impl Theme {
                 ("colours" | "dulled" | "text", None) => {
                     problems.push(Problem::at(text, k, config::members_are(Theirs::code(k), Theirs::number(n))))
                 }
-                _ => problems.push(Problem::at(text, k, config::no_member_setting(Theirs::code(k)))),
+                _ => problems.push(Problem::at(text, k, config::no_setting(Theirs::code(k)))),
             }
         }
         problems

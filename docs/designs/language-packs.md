@@ -53,7 +53,10 @@ problems = { one = "{count} problem in your settings files", other = "{count} pr
 
 - `name` is the language's name in itself. Without one, its tag shows.
 - `font_region` is `JP`, `KR`, `SC`, `TC`, `HK` or `none`; T5t.3 uses it.
-- Each table is an area, each key in it a text. `{{` and `}}` are the
+- Each table is an area, each key in it a text. One text serves every place
+  that says the same thing in the same sense (`choice_off`, `no_setting`);
+  `words` holds what joins others (`joined`: "A · B"). A second text for the
+  same English is for words a translation must tell apart. `{{` and `}}` are the
   braces themselves.
 - `{count}` is a number, and `{name}`, or any other word, is what someone
   wrote. Where a value is another message, `en.toml` says so

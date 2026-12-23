@@ -35,7 +35,7 @@ pub(super) fn files(dir: &Path, last: &[LanguageFile], problems: &mut Vec<Said>)
         .collect();
     names.sort();
     if names.len() > MAX_FILES {
-        problems.push(says::too_many_languages(Theirs::number(MAX_FILES)).into());
+        problems.push(says::of_file(shown_path(""), says::too_many_files(Theirs::number(MAX_FILES))).into());
         names.truncate(MAX_FILES);
     }
     names

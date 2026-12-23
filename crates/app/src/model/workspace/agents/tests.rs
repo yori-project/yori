@@ -146,7 +146,7 @@ fn a_pin_offers_the_favourite_agent_where_its_installed_else_the_most_used() {
     assert_eq!(w.favourite_agent_value("yori-fake-agent-c").as_deref(), Ok("yori-fake-agent-c"));
     assert_eq!(w.favourite_agent_value("most-used").as_deref(), Ok(""));
     assert!(w.favourite_agent_value("yori-fake-editor").is_err());
-    assert!(w.favourite_agent_value("nope").unwrap_err().in_english().contains("agent.favourite"));
+    assert!(w.favourite_agent_value("nope").unwrap_err().in_english().contains("no agent called `nope`"));
     assert!(Command::FavouriteAgent.needs_argument());
     assert_eq!(Command::from_id("agent.favourite"), Some(Command::FavouriteAgent));
 }

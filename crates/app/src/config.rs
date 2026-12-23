@@ -157,7 +157,7 @@ fn themes(dir: &Path, problems: &mut Vec<Said>) -> Vec<UserTheme> {
         .collect();
     names.sort();
     if names.len() > MAX_THEMES {
-        problems.push(says::too_many_themes(Theirs::number(MAX_THEMES)).into());
+        problems.push(says::of_file(Theirs::path("themes/"), says::too_many_files(Theirs::number(MAX_THEMES))).into());
         names.truncate(MAX_THEMES);
     }
     let mut out = Vec::new();
@@ -217,7 +217,7 @@ fn read(path: &Path) -> Result<Option<String>, Said> {
     if bytes.len() as u64 > MAX_FILE {
         return Err(says::too_big(Theirs::number(MAX_FILE >> 10)).into());
     }
-    String::from_utf8(bytes).map(Some).map_err(|_| says::not_text().into())
+    String::from_utf8(bytes).map(Some).map_err(|_| says::not_utf8().into())
 }
 
 /// Write `bytes` to `path` whole or not at all: to a new file beside it,

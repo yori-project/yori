@@ -4,9 +4,8 @@
 
 use super::{App, Field, FieldFor, share};
 use crate::language::Languages;
-use crate::language::Said;
 use crate::language::messages::refusals;
-use crate::language::messages::settings;
+use crate::language::{Said, Theirs};
 use crate::model::commands::Command;
 use crate::model::layout::PaneId;
 use std::time::Instant;
@@ -37,7 +36,7 @@ impl App {
             Command::Paste => self.paste().map_err(Said::from),
             Command::SwitchTheme => match args.first() {
                 Some(id) => self.switch_theme(id).map(|_| ()),
-                None => Err(settings::which_theme().into()),
+                None => Err(refusals::usage(Theirs::code("theme.switch dark|light|system|<name>")).into()),
             },
             // Written to `settings.toml`, and applied once it is.
             Command::FavouriteAgent => match args {
@@ -45,7 +44,7 @@ impl App {
                     .workspace
                     .favourite_agent_value(arg)
                     .and_then(|id| self.save_setting("agent", toml::Value::String(id)).map(|_| ())),
-                _ => Err(settings::which_agent().into()),
+                _ => Err(refusals::usage(Theirs::code("agent.favourite <catalog id>|most-used")).into()),
             },
             _ => self.workspace.run(command, args),
         };

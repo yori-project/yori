@@ -22,9 +22,7 @@ pub(super) fn resolve(choice: &ThemeChoice, system_dark: Option<bool>, theirs: &
             }),
             None => (
                 Theme::dark(),
-                vec![
-                    config::of_file(Theirs::path("settings.toml"), settings::no_theme_file(Theirs::code(name))).into(),
-                ],
+                vec![config::of_file(Theirs::path("settings.toml"), settings::no_theme(Theirs::code(name))).into()],
             ),
         },
     }

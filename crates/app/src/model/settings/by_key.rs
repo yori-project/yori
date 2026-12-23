@@ -200,7 +200,7 @@ fn size(key: &str, value: &Value, (lo, hi): (f32, f32)) -> Result<f32, Said> {
     let number = value.as_integer().map(|n| n as f64).or_else(|| value.as_float());
     match number.filter(|n| (f64::from(lo)..=f64::from(hi)).contains(n)) {
         Some(n) => Ok(n as f32),
-        None => Err(config::size_is(Theirs::code(key), Theirs::number(lo), Theirs::number(hi)).into()),
+        None => Err(config::number_is(Theirs::code(key), Theirs::number(lo), Theirs::number(hi)).into()),
     }
 }
 
@@ -230,7 +230,7 @@ fn on_or_off(key: &str, value: &Value) -> Result<bool, Said> {
 fn editor_id(value: &Value) -> Result<String, Said> {
     match value.as_str() {
         Some(id) if is_id(id) => Ok(id.to_string()),
-        _ => Err(config::editor_is().into()),
+        _ => Err(config::catalog_id_is(Theirs::code("editor")).into()),
     }
 }
 
@@ -240,7 +240,7 @@ fn agent_id(value: &Value) -> Result<Option<String>, Said> {
     match value.as_str() {
         Some("") => Ok(None),
         Some(id) if is_id(id) => Ok(Some(id.to_string())),
-        _ => Err(config::agent_is().into()),
+        _ => Err(config::catalog_id_is(Theirs::code("agent")).into()),
     }
 }
 

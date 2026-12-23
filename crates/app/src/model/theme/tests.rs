@@ -147,7 +147,7 @@ fn a_themes_name_and_ui_colours_are_read_or_refused_in_their_own_words() {
     let (theme, none) = Theme::from_file(&format!("name = \"Mine\"\n[ui]\naccent = {COLOUR}\n"));
     assert_eq!((theme.name.as_str(), theme.ui.accent, none), ("Mine", READ, vec![]));
     assert_eq!(problems_of("[ui]\naccent = \"blue\"\n"), ["`accent` should be a colour like \"#1A1E25\""]);
-    assert_eq!(problems_of("[ui]\nsparkle = \"#000000\"\n"), ["no theme colour called `sparkle`"]);
+    assert_eq!(problems_of("[ui]\nsparkle = \"#000000\"\n"), ["no setting called `sparkle`"]);
 }
 
 #[test]
@@ -178,7 +178,7 @@ fn every_pane_metric_takes_its_range_and_refuses_in_its_own_words() {
             assert_eq!(problems_of(&format!("[pane]\n{key} = {bad}\n")), std::slice::from_ref(&why), "{key} = {bad}");
         }
     }
-    assert_eq!(problems_of("[pane]\nmargin = 1\n"), ["no pane metric called `margin`"]);
+    assert_eq!(problems_of("[pane]\nmargin = 1\n"), ["no setting called `margin`"]);
 }
 
 #[test]
@@ -204,7 +204,7 @@ fn every_look_key_takes_its_colours_and_refuses_in_its_own_words() {
     for bad in ["[\"#123456\"]", "\"#123456\"", "[\"#123456\", 1]"] {
         assert_eq!(problems_of(&format!("[look]\npalette = {bad}\n")), ["`palette` should be 16 (or 256) colours"]);
     }
-    assert_eq!(problems_of("[look]\nbold = \"#000000\"\n"), ["no look setting called `bold`"]);
+    assert_eq!(problems_of("[look]\nbold = \"#000000\"\n"), ["no setting called `bold`"]);
 }
 
 #[test]
@@ -215,7 +215,7 @@ fn every_syntax_colour_is_read_or_refused_in_its_own_words() {
         let why = format!("`{key}` should be a colour like \"#1A1E25\"");
         assert_eq!(problems_of(&format!("[syntax]\n{key} = \"red\"\n")), [why], "{key}");
     }
-    assert_eq!(problems_of("[syntax]\nsparkle = \"#000000\"\n"), ["no syntax colour called `sparkle`"]);
+    assert_eq!(problems_of("[syntax]\nsparkle = \"#000000\"\n"), ["no setting called `sparkle`"]);
 }
 
 #[test]
@@ -234,7 +234,7 @@ fn every_member_list_takes_eight_colours_and_refuses_in_its_own_words() {
         let why = format!("`{key}` should be 8 colours");
         assert_eq!(problems_of(&format!("[members]\n{key} = [{COLOUR}]\n")), [why], "{key}");
     }
-    assert_eq!(problems_of(&format!("[members]\nglow = [{eight}]\n")), ["no member setting called `glow`"]);
+    assert_eq!(problems_of(&format!("[members]\nglow = [{eight}]\n")), ["no setting called `glow`"]);
 }
 
 #[test]

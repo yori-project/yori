@@ -62,7 +62,7 @@ impl Workspace {
     pub(super) fn machine_arg(&self, args: &[String], command: &str) -> Result<MachineId, Said> {
         match args.first() {
             Some(who) => Ok(self.machines.find(who)?.id.clone()),
-            None => Err(refusals::which_machine(Theirs::code(command)).into()),
+            None => Err(refusals::usage(Theirs::code(format!("{command} <machine>"))).into()),
         }
     }
 
@@ -92,7 +92,7 @@ impl Workspace {
     }
 
     pub(super) fn step_pane(&mut self, step: isize) -> Result<(), Said> {
-        let Some(focused) = self.layout.focused() else { return Err(refusals::no_pane_to_move_from().into()) };
+        let Some(focused) = self.layout.focused() else { return Err(refusals::no_pane().into()) };
         let order = super::super::layout::reading_order(&self.pane_rects_any());
         let Some(i) = order.iter().position(|p| *p == focused) else { return Ok(()) };
         let next = order[(i as isize + step).rem_euclid(order.len() as isize) as usize];

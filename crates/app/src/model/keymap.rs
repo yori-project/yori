@@ -93,12 +93,12 @@ impl Keymap {
     /// Apply one section of `text`, `[app]` or `[attach]`: what it couldn't.
     fn apply_section(&mut self, text: &str, section: &str, value: &toml::Value) -> Vec<Problem> {
         let Some(entries) = value.as_table() else {
-            return vec![Problem::at(text, section, config::section_is(Theirs::code(section)))];
+            return vec![Problem::at(text, section, config::table_is(Theirs::code(section)))];
         };
         match section {
             "app" => self.bind_all(text, entries),
             "attach" => self.apply_attach(text, entries),
-            _ => vec![Problem::at(text, section, config::no_section(Theirs::code(section)))],
+            _ => vec![Problem::at(text, section, config::no_setting(Theirs::code(section)))],
         }
     }
 
@@ -120,7 +120,7 @@ impl Keymap {
             match (key.as_str(), value.as_str()) {
                 ("prefix", Some(v)) if is_attach_prefix(v) => self.attach_prefix = Some(v.to_string()),
                 ("prefix", _) => problems.push(Problem::at(text, key, config::prefix_is())),
-                _ => problems.push(Problem::at(text, key, config::no_attach_setting(Theirs::code(key)))),
+                _ => problems.push(Problem::at(text, key, config::no_setting(Theirs::code(key)))),
             }
         }
         problems
@@ -195,7 +195,7 @@ fn sent_text<'a>(key: &str, table: &'a toml::Table) -> Result<&'a str, Said> {
         (Some(text), 1) if text.len() > MAX_SEND => Err(config::sends_too_much(Theirs::code(key)).into()),
         (Some(text), 1) if !text.is_empty() => Ok(text),
         (Some(_), 1) => Err(config::sends_nothing(Theirs::code(key)).into()),
-        _ => Err(config::send_is(Theirs::code(key)).into()),
+        _ => Err(config::key_is(Theirs::code(key)).into()),
     }
 }
 

@@ -8,7 +8,7 @@ use super::row_look;
 use super::scene::{Look, Scene, Target, baseline, cog};
 use super::sidebar::{plus, text, text_size};
 use super::text::{Face, Fonts};
-use crate::language::messages::footer as messages;
+use crate::language::messages::{commands, footer as messages};
 use crate::language::{Message, Said, Shown, Theirs};
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
@@ -36,12 +36,12 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts,
     let gear = Rect::new(row.right() - BUTTON, row.y + (row.h - BUTTON) / 2.0, BUTTON, BUTTON);
     let settings_label = match w.keymap.label(Command::Settings) {
         Some(keys) => messages::settings(Theirs::keys(keys)),
-        None => messages::settings_no_keys(),
+        None => commands::settings(),
     };
     button(s, look, gear, Target::Settings, settings_label);
     cog(s, gear.x + BUTTON / 2.0, gear.y + BUTTON / 2.0, 15.0, ui.label);
     let add = Rect::new(gear.x - 2.0 - BUTTON, gear.y, BUTTON, BUTTON);
-    button(s, look, add, Target::AddMachine, messages::add_machine());
+    button(s, look, add, Target::AddMachine, commands::connect_machine());
     plus(s, add.x + BUTTON / 2.0, add.y + BUTTON / 2.0, 15.0, ui.label);
     let beside = Rect::new(row.x, row.y, (add.x - 6.0 - row.x).max(0.0), row.h);
     let line = avatar(s, w, look, fonts, beside);

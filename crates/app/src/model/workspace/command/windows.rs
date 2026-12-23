@@ -35,8 +35,8 @@ impl Workspace {
                 Ok(())
             }
             // The window runs it: it writes `settings.toml`.
-            Command::SwitchTheme => Err(refusals::theme_needs_window().into()),
-            Command::FavouriteAgent => Err(refusals::favourite_needs_window().into()),
+            Command::SwitchTheme => Err(refusals::needs_window().into()),
+            Command::FavouriteAgent => Err(refusals::needs_window().into()),
             Command::NewTab => self.new_tab_in_session(Run::Shell),
             Command::NewSession => self.new_session(Run::Shell),
             other => self.window_nav_command(other, args),
@@ -52,7 +52,7 @@ impl Workspace {
         let wanted = match args {
             [] => None,
             [repository] => Some(repository),
-            _ => return Err(refusals::open_which_extension().into()),
+            _ => return Err(refusals::usage(Theirs::code("extensions.open [repository]")).into()),
         };
         if wanted.is_some_and(|repository| self.win().panel.runs(repository)) {
             return self.show_extension();
@@ -91,7 +91,10 @@ impl Workspace {
             Command::NextWindow => self.step_window(1).map(drop),
             Command::PreviousWindow => self.step_window(-1).map(drop),
             Command::FocusWindow => {
-                let w = args.first().and_then(|w| WindowId::parse(w)).ok_or(refusals::focus_which_window())?;
+                let w = args
+                    .first()
+                    .and_then(|w| WindowId::parse(w))
+                    .ok_or(refusals::usage(Theirs::code("window.focus <window>")))?;
                 self.focus_window(w)
             }
             Command::TabToNewWindow => {
@@ -99,10 +102,13 @@ impl Workspace {
                 self.tab_to_new_window(tab).map(drop)
             }
             Command::TabToWindow => {
-                let window = args.first().and_then(|w| WindowId::parse(w)).ok_or(refusals::move_to_which_window())?;
+                let window = args
+                    .first()
+                    .and_then(|w| WindowId::parse(w))
+                    .ok_or(refusals::usage(Theirs::code("tab.to-window <window> [tab]")))?;
                 let tab = match args.get(1) {
                     Some(t) => TabId::parse(t).ok_or(refusals::no_such_tab())?,
-                    None => self.layout.active().map(|t| t.id).ok_or(refusals::no_tab_to_move())?,
+                    None => self.layout.active().map(|t| t.id).ok_or(refusals::no_tab())?,
                 };
                 self.move_tab_to(tab, window)
             }
@@ -116,7 +122,7 @@ impl Workspace {
             Command::NewTabMenu => self.toggle_new_tab_menu(),
             Command::StartAgent => match args {
                 [id] => self.start_agent(id),
-                _ => Err(refusals::start_which_agent().into()),
+                _ => Err(refusals::usage(Theirs::code("agent.start <catalog id>")).into()),
             },
             Command::SelectTab(n) => {
                 if self.layout.show_index(usize::from(n.saturating_sub(1))) {
@@ -146,7 +152,7 @@ impl Workspace {
                     let machine = self.machines.find(machine)?.id.clone();
                     self.open_session(id, Some(&machine))
                 }
-                [] => Err(refusals::open_which_session().into()),
+                [] => Err(refusals::usage(Theirs::code("session.open <session> [machine]")).into()),
             },
             other => unreachable!("`{}` is another group's", other.id()),
         }

@@ -78,7 +78,7 @@ impl Workspace {
     /// `session.leave <machine> <session>`.
     fn leave_shared_command(&mut self, args: &[String]) -> Result<(), Said> {
         let [machine, session, ..] = args else {
-            return Err(refusals::leave_which_session().into());
+            return Err(refusals::usage(Theirs::code("session.leave <machine> <session>")).into());
         };
         let id = self.machines.find(machine)?.id.clone();
         self.ask_to_leave(&id, session)
@@ -131,7 +131,7 @@ impl Workspace {
     /// `connect.pair <machine>`.
     fn pair_nearby_command(&mut self, args: &[String]) -> Result<(), Said> {
         let Some(who) = args.first() else {
-            return Err(refusals::which_machine(Theirs::code("connect.pair")).into());
+            return Err(refusals::usage(Theirs::code("connect.pair <machine>")).into());
         };
         let effects = self.connect.pair(who)?;
         self.connect_effects(effects);
@@ -141,7 +141,7 @@ impl Workspace {
     /// `connect.install <address> [name]`.
     fn install_machine_command(&mut self, args: &[String]) -> Result<(), Said> {
         let [address, rest @ ..] = args else {
-            return Err(refusals::install_where().into());
+            return Err(refusals::usage(Theirs::code("connect.install <address> [name]")).into());
         };
         self.install(address, rest.first().map(String::as_str))
     }
@@ -149,7 +149,7 @@ impl Workspace {
     /// `connect.add-key <key> <address> [name]`.
     fn add_machine_by_key_command(&mut self, args: &[String]) -> Result<(), Said> {
         let [key, address, rest @ ..] = args else {
-            return Err(refusals::add_which_key().into());
+            return Err(refusals::usage(Theirs::code("connect.add-key <key> <address> [name]")).into());
         };
         use super::super::super::connect::{FieldId, Page};
         self.connect.page = Page::Advanced;
@@ -167,6 +167,6 @@ fn parse_yes_no(args: &[String], command: &str) -> Result<bool, Said> {
     match args.first().map(String::as_str) {
         Some("yes") => Ok(true),
         Some("no") => Ok(false),
-        _ => Err(refusals::yes_or_no(Theirs::code(command)).into()),
+        _ => Err(refusals::usage(Theirs::code(format!("{command} yes|no"))).into()),
     }
 }

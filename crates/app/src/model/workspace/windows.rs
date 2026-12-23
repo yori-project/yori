@@ -125,7 +125,7 @@ impl Workspace {
     /// (where the platform places windows) rather than down and right of
     /// the one it came from: a tab dragged out lands under the pointer.
     pub fn tab_to_new_window_at(&mut self, tab: Option<TabId>, position: Option<(i32, i32)>) -> Result<WindowId, Said> {
-        let tab = tab.or(self.layout.active().map(|t| t.id)).ok_or(refusals::no_tab_to_move())?;
+        let tab = tab.or(self.layout.active().map(|t| t.id)).ok_or(refusals::no_tab())?;
         let from = self.layout.window_of(tab).ok_or(refusals::tab_closed())?;
         if self.layout.tabs_in(from).len() < 2 {
             return Err(refusals::only_tab().into());

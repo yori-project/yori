@@ -232,10 +232,10 @@ impl Workspace {
         let set = self.dropdown_set(row);
         match row {
             DropdownRow::Voice => {
-                Choices::new(("system", settings::voice_system()), Listed::Voices(self.echo.voices()), set)
+                Choices::new(("system", settings::choice_system()), Listed::Voices(self.echo.voices()), set)
             }
             DropdownRow::Sound(_) => {
-                Choices::new(("off", settings::sound_off()), Listed::Sounds(&self.sounds.choices.system), set)
+                Choices::new(("off", settings::choice_off()), Listed::Sounds(&self.sounds.choices.system), set)
             }
         }
     }

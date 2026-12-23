@@ -58,7 +58,7 @@ fn a_text_comes_from_the_persons_pack_then_their_english_then_ours() {
     let japanese = Languages::choose(&tag("ja"), &packs).unwrap();
     assert_eq!(words(&japanese, messages::footer::connecting()), "接続中");
     assert_eq!(words(&japanese, messages::footer::unavailable()), "no daemon");
-    assert_eq!(words(&japanese, messages::footer::add_machine()), "Add a machine");
+    assert_eq!(words(&japanese, messages::commands::connect_machine()), "Add a machine");
     let english = Languages::choose(&Tag::english(), &packs).unwrap();
     assert_eq!(words(&english, messages::footer::connecting()), "hang on");
     assert_eq!(Languages::english(&messages::footer::connecting().into()), "connecting to the daemon…");
@@ -100,7 +100,7 @@ fn a_count_is_left_out_only_where_the_form_is_one_number() {
 #[test]
 fn the_test_language_marks_every_text_and_makes_it_longer() {
     let test = Languages::choose(&tag("qps-Ploc"), &[]).unwrap();
-    assert_eq!(words(&test, messages::footer::add_machine()), "⟦Ådd à màchïné······⟧");
+    assert_eq!(words(&test, messages::commands::connect_machine()), "⟦Ådd à màchïné······⟧");
     assert_eq!(words(&test, messages::footer::settings(Theirs::keys("⌘,"))), "⟦Séttïngs ⌘,····⟧");
 }
 
@@ -122,7 +122,7 @@ fn a_pack_kept_holds_only_texts_yori_has() {
 /// Whoever mends a file reads why in the language they are in.
 #[test]
 fn what_is_wrong_in_a_file_is_said_in_the_language_chosen() {
-    let japanese = own("ja", r#"pack.empty = "`{key}`が空です""#);
+    let japanese = own("ja", r#"config.empty = "`{key}`が空です""#);
     let japanese = Languages::choose(&tag("ja"), &[japanese]).unwrap();
     let file = read(r#"footer.connecting = """#).unwrap();
     let said: Vec<String> =

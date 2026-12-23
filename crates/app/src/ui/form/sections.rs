@@ -5,7 +5,7 @@
 use super::card::{Card, Ctx, Row};
 use super::controls::{self, CONTROL, Choices, Extent, Place, Shows, Size, Wrap, text, words};
 use super::{Choice, Form};
-use crate::language::messages::settings;
+use crate::language::messages::{commands, settings};
 use crate::language::{Message, Said, Shown, Theirs};
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
@@ -142,7 +142,7 @@ fn appearance(c: &mut Ctx, card: &mut Card) {
     let mut options = words([
         ("dark", settings::theme_dark()),
         ("light", settings::theme_light()),
-        ("system", settings::theme_system()),
+        ("system", settings::choice_system()),
     ]);
     let theirs = c.page.form.themes.iter().filter(|(id, _)| id != "dark" && id != "light");
     options.extend(theirs.map(|(id, name)| (Theirs::name(name).into(), word(id))));
@@ -192,7 +192,7 @@ fn terminal(c: &mut Ctx, card: &mut Card) {
     controls::switch(c.s, c.page.look, at, settings.cursor_blink);
     let help = settings::option_as_alt_help();
     let options = words([
-        ("off", settings::option_off()),
+        ("off", settings::choice_off()),
         ("left", settings::option_left()),
         ("right", settings::option_right()),
         ("both", settings::option_both()),
@@ -208,7 +208,7 @@ fn terminal(c: &mut Ctx, card: &mut Card) {
     let options = words([
         ("remote", settings::echo_remote()),
         ("always", settings::echo_always()),
-        ("off", settings::echo_off()),
+        ("off", settings::choice_off()),
     ]);
     let chosen = word(settings.local_echo.as_str());
     choose(c, card, row(settings::local_echo(), help, "local_echo"), Choices { options: &options, chosen: &chosen });
@@ -240,10 +240,10 @@ fn agents(c: &mut Ctx, card: &mut Card) {
     let mut options = vec![(settings::most_used().into(), word(""))];
     options.extend(form.agents.iter().map(|(id, name)| (Theirs::name(name).into(), word(id))));
     let chosen = word(settings.agent.as_deref().unwrap_or(""));
-    wrapped(c, card, row(settings::favourite_agent(), help, "agent"), Choices { options: &options, chosen: &chosen });
+    wrapped(c, card, row(commands::favourite_agent(), help, "agent"), Choices { options: &options, chosen: &chosen });
     let help = settings::notifications_help();
     let options =
-        words([("mine", settings::notify_mine()), ("all", settings::notify_all()), ("off", settings::notify_off())]);
+        words([("mine", settings::notify_mine()), ("all", settings::notify_all()), ("off", settings::choice_off())]);
     let chosen = word(settings.notify.as_str());
     choose(c, card, row(settings::notifications(), help, "notify"), Choices { options: &options, chosen: &chosen });
     let help = settings::sounds_help();
