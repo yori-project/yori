@@ -96,10 +96,11 @@ impl Pen<'_, '_, '_> {
         self.button_hit(button);
         let n = Section::ALL.len() as f32;
         let height = 2.0 * MENU_PAD + n * MENU_ROW + (n - 1.0) * ROW_GAP;
-        let card = Rect::new(button.x, button.bottom() + MENU_GAP, button.w, height);
+        let top = (button.bottom() + MENU_GAP).min(wh - height - MENU_PAD).max(0.);
+        let card = Rect::new(button.x, top, button.w, height);
         menu_look::card(self.s, &self.look.theme.ui, card);
         self.s.hit_area(card, Target::SettingsMenu(SectionMenuHit::Card), "");
-        for (i, section) in Section::ALL.into_iter().enumerate() {
+        for (i, section) in Section::ALL.iter().copied().enumerate() {
             let y = card.y + MENU_PAD + i as f32 * (MENU_ROW + ROW_GAP);
             let row = Rect::new(card.x + MENU_PAD, y, card.w - 2.0 * MENU_PAD, MENU_ROW);
             self.row(row, section, section == active);

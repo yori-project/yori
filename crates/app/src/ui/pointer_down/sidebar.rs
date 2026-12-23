@@ -75,11 +75,9 @@ impl App {
             // Buttons that run a command: Add machine, the sidebar's toggle,
             // and the rail's Agents and the agents section's heading, which
             // open the Agents view.
-            Target::Extensions
-            | Target::AddMachine
-            | Target::ToggleSidebar
-            | Target::RailAgents
-            | Target::AgentsHeading => drop(self.run_command(target_command::of(&target), &[])),
+            Target::AddMachine | Target::ToggleSidebar | Target::RailAgents | Target::AgentsHeading => {
+                drop(self.run_command(target_command::of(&target), &[]))
+            }
             Target::RailMachine(id) => self.workspace.reveal_machine(&id),
             Target::RailShared => self.workspace.reveal_section("Shared"),
             _ => unreachable!("only the targets `press` routes to `press_sidebar_button` reach it"),

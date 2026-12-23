@@ -120,6 +120,8 @@ pub struct Scene {
     /// How far the settings tab's App section really scrolled, when it
     /// was drawn.
     pub app_settings: Option<super::form::AppScroll>,
+    /// Catalogue keyboard order and the scroll offset that reveals each control.
+    pub(super) extension_controls: Vec<(crate::panel::Hit, f32)>,
     /// The settings tab's rows, as drawn (`state`'s `settings.rows`).
     pub settings_rows: Vec<super::form::RowDrawn>,
     /// Each machine's sidebar row, as drawn (`state`'s
@@ -201,7 +203,7 @@ pub fn geometry(w: &Workspace, theme: &Theme, cell: (f32, f32)) -> Geometry {
     let (band, under) = chrome::strip_band(theme);
     let top = band + under;
     let area = Rect::new(content.x, content.y + top, content.w, (content.h - top).max(0.0));
-    let area = if w.win().panel.visible { super::panel::beside(area) } else { area };
+    let area = if w.win().panel.side_visible() { super::panel::beside(area) } else { area };
     let (pane_area, chat) = super::chat::place(w, theme, area);
     let (pane_area, shells) = if chat.is_some() { (pane_area, None) } else { super::shells::place(w, theme, area) };
     Geometry {

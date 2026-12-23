@@ -10,11 +10,17 @@ runner.
 
 ## Extensions
 
-Open **Extensions** in Jump anywhere or use the grid beside Add a machine
-in the sidebar footer. Search names, descriptions, publishers or GitHub
-repositories. Use Tab and Shift+Tab or arrows, Enter and Escape.
-Opening this page preserves an active panel. Switching requires explicit
-confirmation when unsaved edits could be lost.
+Choose **Settings → Extensions** beside Machines. In narrow windows
+use the section menu. **Extensions** in Jump anywhere and
+`extensions.open` take you to the same section. Search by name,
+description, publisher or GitHub repository. Use Tab and Shift+Tab or
+arrows to move, Enter to select and Escape to go back. At the list,
+Escape closes Settings.
+
+Browsing preserves an active panel. Leaving the section clears the
+search and restores the panel's previous visibility. Starting a release
+review closes Settings and opens the private panel. Replacing a running
+extension still requires confirmation.
 
 - **Discover** shows the current authenticated catalog. Select a result
   to see release notes, inert README content, permission requests and

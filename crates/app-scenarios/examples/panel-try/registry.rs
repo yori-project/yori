@@ -27,7 +27,7 @@ fn discover(app: &AppSocket, root: &Path, out: &Path) -> Result<()> {
     catalog(root, "unlisted")?;
     click(app, "Review release")?;
     wait(app, "Install anyway")?;
-    click(app, "Extensions")?;
+    app.run("extensions.open", &[])?;
     wait(app, "Discover")?;
     load(root, "listed")?;
     fs::write(root.join("app/test-catalog.json"), b"[]")?;
@@ -57,7 +57,7 @@ fn approved_install(app: &AppSocket, root: &Path, out: &Path) -> Result<()> {
     load(root, "approved")?;
     click(app, "Refresh")?;
     wait(app, "Notebook")?;
-    click(app, "Close")?;
+    app.run("pane.close", &[])?;
     click(app, "Install anyway")?;
     wait(app, "Back to installation")?;
     ensure!(app.state()?["panel"].is_null());
@@ -72,7 +72,7 @@ fn approved_install(app: &AppSocket, root: &Path, out: &Path) -> Result<()> {
     click(app, "Hide")?;
     app.run("extensions.open", &[])?;
     wait(app, "Discover")?;
-    click(app, "Close")?;
+    app.run("pane.close", &[])?;
     ensure!(app.state()?["panel"].is_null());
     app.run("panel.open", &[])?;
     ensure!(title(app)? == "Private draft");
@@ -146,7 +146,13 @@ pub(crate) fn restart(app: &AppSocket, pid: u32, root: &Path) -> Result<()> {
     app.input(json!([{"type":"window","action":"resize","width":640,"height":400}]))?;
     app.run("extensions.open", &[])?;
     click(app, "Installed")?;
-    click(app, "Notebook")?;
+    wait(app, "Notebook")?;
+    // Backward navigation wraps to the last control, scrolling the card into view.
+    app.key("Up")?;
+    let scrolled = wait(app, "Notebook")?;
+    let card = state::button(&scrolled, "Notebook").context("missing installed release")?;
+    ensure!(card["rect"]["height"].as_f64().unwrap_or_default() > 0.);
+    app.click(&card["rect"])?;
     wait(app, "Blocked release")?;
     let labels = app.state()?;
     ensure!(!state::labels(&labels).iter().any(|l| matches!(*l, "Review & open" | "Open anyway" | "Review update")));

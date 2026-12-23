@@ -1,6 +1,4 @@
-//! The settings tab's sections (as regrouped): the app's settings in
-//! four, by what they're about, then the machines this home dials. Kept
-//! for this run.
+//! The settings sections available in this build, kept for this run.
 
 /// Which part of the settings tab is shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -16,12 +14,17 @@ pub enum Section {
     Agents,
     /// The machines this home dials.
     Machines,
+    /// Discover and manage private extensions.
+    Extensions,
 }
 
 impl Section {
     /// Every one, in the settings tab's order.
-    pub const ALL: [Section; 5] =
-        [Section::General, Section::Appearance, Section::Terminal, Section::Agents, Section::Machines];
+    pub const ALL: &'static [Section] = {
+        use Section::*;
+        let sections: &[Section] = &[General, Appearance, Terminal, Agents, Machines, Extensions];
+        if crate::panel::SUPPORTED { sections } else { sections.split_at(sections.len() - 1).0 }
+    };
 
     /// As `state` says it.
     pub fn as_str(self) -> &'static str {
@@ -31,6 +34,7 @@ impl Section {
             Section::Terminal => "terminal",
             Section::Agents => "agents",
             Section::Machines => "machines",
+            Section::Extensions => "extensions",
         }
     }
 
@@ -42,6 +46,7 @@ impl Section {
             Section::Terminal => "Terminal",
             Section::Agents => "Agents & sounds",
             Section::Machines => "Machines",
+            Section::Extensions => "Extensions",
         }
     }
 
@@ -54,6 +59,7 @@ impl Section {
             Section::Terminal => SectionIcon::Terminal,
             Section::Agents => SectionIcon::Note,
             Section::Machines => SectionIcon::Screen,
+            Section::Extensions => SectionIcon::Grid,
         }
     }
 
@@ -65,6 +71,7 @@ impl Section {
             Section::Terminal => "How terminals look and take your keys.",
             Section::Agents => "Which agent a pin starts, and how agents get your attention.",
             Section::Machines => "This machine, and the machines this home dials.",
+            Section::Extensions => "Discover, install and manage private extensions.",
         }
     }
 }
@@ -82,6 +89,8 @@ pub enum SectionIcon {
     Note,
     /// `▭`: a rectangle wider than it is tall.
     Screen,
+    /// Four tiles.
+    Grid,
 }
 
 impl super::super::Workspace {
@@ -98,16 +107,17 @@ mod tests {
 
     #[test]
     fn each_section_has_the_boards_glyph_and_no_two_share_one() {
-        let icons: Vec<(Section, SectionIcon)> = Section::ALL.into_iter().map(|s| (s, s.icon())).collect();
-        assert_eq!(
-            icons,
-            [
-                (Section::General, SectionIcon::Rings),
-                (Section::Appearance, SectionIcon::HalfDisc),
-                (Section::Terminal, SectionIcon::Terminal),
-                (Section::Agents, SectionIcon::Note),
-                (Section::Machines, SectionIcon::Screen),
-            ]
-        );
+        let icons: Vec<(Section, SectionIcon)> = Section::ALL.iter().copied().map(|s| (s, s.icon())).collect();
+        let mut expected = vec![
+            (Section::General, SectionIcon::Rings),
+            (Section::Appearance, SectionIcon::HalfDisc),
+            (Section::Terminal, SectionIcon::Terminal),
+            (Section::Agents, SectionIcon::Note),
+            (Section::Machines, SectionIcon::Screen),
+        ];
+        if crate::panel::SUPPORTED {
+            expected.push((Section::Extensions, SectionIcon::Grid));
+        }
+        assert_eq!(icons, expected);
     }
 }

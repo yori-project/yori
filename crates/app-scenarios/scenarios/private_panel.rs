@@ -2,31 +2,63 @@
 
 use crate::prelude::*;
 
+mod extensions;
+
 /// S-090: a private panel installed from the official GitHub URL keeps a draft across machines and moves its card privately.
 #[scenario(id = "S-090", tags = ["app", "cli", "network"])]
 async fn a_private_panel_keeps_its_draft_across_machines(w: &mut World) -> Result<()> {
+    let Cast { alice, kai, shared, here } = open_sessions(w).await?;
+    enter_project(&alice, &here).await?;
+    extensions::check_section(&alice).await?;
+    install_and_edit(&alice).await?;
+    switch_with_draft(&alice, &kai, &shared).await?;
+    cancel_and_recover(&alice, &kai, &shared).await?;
+    check_transfers(&alice, &kai, &shared, &here).await
+}
+
+struct Cast {
+    alice: Person,
+    kai: Person,
+    shared: Terminal,
+    here: Terminal,
+}
+
+async fn open_sessions(w: &mut World) -> Result<Cast> {
     let laptop = w.machine("laptop").await?;
     let studio = w.machine("studio").await?;
     let guest = w.machine("guest").await?;
     w.pairs(&laptop, &studio).await?;
-    let owner = w.person("alice").cli().owner_on(&studio).await?;
-    let shared = owner.start(&studio, "work", Program::Cat).await?;
-    let invite = owner.invites(&shared, Role::Viewer).await?;
-    let viewer = w.person("kai").cli().on(&guest).joins_with(&invite, &shared).await?;
-    viewer.detach(&shared).await?;
-    let kai = w.person("kai").on(&guest).app().await?;
-    kai.opens_app().await?;
-    kai.sees_machine(&studio, MachineState::Direct).await?;
-    kai.opens_session(&shared).await?;
+    let (kai, shared) = open_shared_session(w, &studio, &guest).await?;
+    let (alice, here) = open_local_shell(w, &laptop, &studio).await?;
+    Ok(Cast { alice, kai, shared, here })
+}
 
-    let local = w.person("lou").cli().owner_on(&laptop).await?;
-    let here = local.start(&laptop, "here", Program::Shell).await?;
-    let alice = w.person("alice").on(&laptop).app().await?;
+async fn open_shared_session(w: &mut World, studio: &Machine, guest: &Machine) -> Result<(Person, Terminal)> {
+    let owner = w.person("alice").cli().owner_on(studio).await?;
+    let shared = owner.start(studio, "work", Program::Cat).await?;
+    let invite = owner.invites(&shared, Role::Viewer).await?;
+    let viewer = w.person("kai").cli().on(guest).joins_with(&invite, &shared).await?;
+    viewer.detach(&shared).await?;
+    let kai = w.person("kai").on(guest).app().await?;
+    kai.opens_app().await?;
+    kai.sees_machine(studio, MachineState::Direct).await?;
+    kai.opens_session(&shared).await?;
+    Ok((kai, shared))
+}
+
+async fn open_local_shell(w: &mut World, laptop: &Machine, studio: &Machine) -> Result<(Person, Terminal)> {
+    let local = w.person("lou").cli().owner_on(laptop).await?;
+    let here = local.start(laptop, "here", Program::Shell).await?;
+    let alice = w.person("alice").on(laptop).app().await?;
     alice.opens_app().await?;
-    alice.sees_machine(&studio, MachineState::Direct).await?;
+    alice.sees_machine(studio, MachineState::Direct).await?;
     alice.opens_session(&here).await?;
     alice.goes_to_the_pane_of(&here).await?;
-    alice.types(&here, "mkdir -p panel-orchard && cd panel-orchard\r").await?;
+    Ok((alice, here))
+}
+
+async fn enter_project(alice: &Person, here: &Terminal) -> Result<()> {
+    alice.types(here, "mkdir -p panel-orchard && cd panel-orchard\r").await?;
     alice
         .sees_that("the focused shell has entered the controlled project", |s| {
             s["panes"].as_array().is_some_and(|panes| {
@@ -36,20 +68,27 @@ async fn a_private_panel_keeps_its_draft_across_machines(w: &mut World) -> Resul
             })
         })
         .await?;
-    alice.focuses_window(true).await?;
-    install_and_edit(&alice).await?;
-    switch_with_draft(&alice, &kai, &shared).await?;
-    cancel_and_recover(&alice, &kai, &shared).await?;
-    check_transfers(&alice, &kai, &shared, &here).await
+    alice.focuses_window(true).await
 }
 
 async fn switch_with_draft(alice: &Person, kai: &Person, shared: &Terminal) -> Result<()> {
+    extensions::browse_with_draft(alice).await?;
+    cancel_on_blur(alice).await?;
+    cancel_on_switch(alice, kai, shared).await?;
+    resume_draft(alice).await?;
+    move_cards_privately(alice, kai).await
+}
+
+async fn cancel_on_blur(alice: &Person) -> Result<()> {
     alice.clicks("Access").await?;
     alice.clicks("Share project name").await?;
     alice.sees_button("Confirm send").await?;
     alice.focuses_window(false).await?;
     alice.focuses_window(true).await?;
-    alice.sees_that("blur cancels confirmation", |s| !s.to_string().contains("Confirm send")).await?;
+    alice.sees_that("blur cancels confirmation", |s| !s.to_string().contains("Confirm send")).await
+}
+
+async fn cancel_on_switch(alice: &Person, kai: &Person, shared: &Terminal) -> Result<()> {
     alice.clicks("Share project name").await?;
     alice.sees_button("Confirm send").await?;
     let pending = alice.remembers_button("Confirm send").await?;
@@ -60,10 +99,22 @@ async fn switch_with_draft(alice: &Person, kai: &Person, shared: &Terminal) -> R
             !s.to_string().contains("Confirm send") && s["panel"]["turn"] == 1
         })
         .await?;
+    check_stale_confirmation(alice, kai, shared, &pending).await
+}
+
+async fn check_stale_confirmation(
+    alice: &Person,
+    kai: &Person,
+    shared: &Terminal,
+    pending: &serde_json::Value,
+) -> Result<()> {
     alice.types(shared, "ready-42\r").await?;
     kai.sees(shared, "ready-42").await?;
-    alice.clicks_previous_position(&pending).await?;
-    alice.sees_that("ignores the stale click", |s| s["panel"]["turn"] == 1 && s["panel"]["access"] == true).await?;
+    alice.clicks_previous_position(pending).await?;
+    alice.sees_that("ignores the stale click", |s| s["panel"]["turn"] == 1 && s["panel"]["access"] == true).await
+}
+
+async fn resume_draft(alice: &Person) -> Result<()> {
     alice.clicks("Back").await?;
     alice
         .sees_that("sees the unsaved draft", |s| {
@@ -72,15 +123,17 @@ async fn switch_with_draft(alice: &Person, kai: &Person, shared: &Terminal) -> R
         })
         .await?;
     compose_after_terminal_clear(alice).await?;
-    alice.commits_text(" by moonlight").await?;
+    alice.commits_text(" by moonlight").await
+}
+
+async fn move_cards_privately(alice: &Person, kai: &Person) -> Result<()> {
     alice.clicks("Move to Done").await?;
     alice.sees_button("Done · Sketch the garden by moonlight").await?;
     second_note(alice).await?;
     kai.sees_that("sees only the shared terminal during editing", private).await?;
     shot(kai, "viewer").await?;
     alice.clicks("Move to Ideas").await?;
-    alice.sees_button("Ideas · Sketch the garden by moonlight").await?;
-    Ok(())
+    alice.sees_button("Ideas · Sketch the garden by moonlight").await
 }
 
 async fn compose_after_terminal_clear(alice: &Person) -> Result<()> {

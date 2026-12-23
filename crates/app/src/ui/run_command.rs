@@ -25,10 +25,6 @@ impl App {
                 self.quit_asked = true;
                 Ok(())
             }
-            Command::Extensions if args.is_empty() && crate::panel::SUPPORTED => {
-                self.open_extensions();
-                Ok(())
-            }
             Command::Copy => self.copy(),
             Command::Paste => self.paste(),
             Command::SwitchTheme => match args.first() {

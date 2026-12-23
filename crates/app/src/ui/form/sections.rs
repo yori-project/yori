@@ -33,7 +33,8 @@ pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, page: Page, column: Rect) -
         Section::General => general(&mut c, &mut card),
         Section::Appearance => appearance(&mut c, &mut card),
         Section::Terminal => terminal(&mut c, &mut card),
-        Section::Agents | Section::Machines => agents(&mut c, &mut card),
+        Section::Agents => agents(&mut c, &mut card),
+        Section::Machines | Section::Extensions => unreachable!("drawn by the section itself"),
     }
     card.end(s, page)
 }

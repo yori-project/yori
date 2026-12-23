@@ -156,6 +156,7 @@ impl App {
                     if let Err(why) = self.input_event(event) {
                         return automation::error(&why);
                     }
+                    self.sync_extensions();
                     self.update_cursor();
                 }
                 json!({"ok": true})

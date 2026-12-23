@@ -123,6 +123,7 @@ impl App {
         let said = self.asks != before;
         self.workspace.close_hidden_dropdowns();
         self.sync_windows(event_loop);
+        self.sync_extensions();
         if said {
             self.asks_noted = self.asks;
         } else if self.asks != before {

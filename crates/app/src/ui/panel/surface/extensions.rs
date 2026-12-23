@@ -5,24 +5,40 @@ use crate::panel::{
     package::Approval,
 };
 mod details;
-pub(super) fn draw(c: &mut Canvas, p: &Panel) {
-    let (w, h) = c.s.size;
-    c.s.cursor = None;
-    let page = Rect::new(0., 38., w, h - 38.);
-    c.s.rect(page, c.ui().dialog, 0.);
-    c.s.hit_area(page, Target::Panel(p.generation, Hit::Background), "");
-    let width = (w - 40.).min(1020.);
-    let row = Rect::new((w - width) / 2., if h < 540. { 48. } else { 78. }, width, 34.);
+/// Leave space for the report form and a full row of release actions.
+pub(in crate::ui) fn height(column: Rect) -> f32 {
+    column.h.max(370.)
+}
+
+pub(in crate::ui) fn draw(c: &mut Canvas, p: &Panel, area: Rect, view: Rect) {
+    let start = c.s.hits.len();
+    content(c, p, area);
+    // Use the full control rectangles before Settings clips them for pointer input.
+    for control in &c.s.hits[start..] {
+        if let Target::Panel(_, hit @ (Hit::Browse(_) | Hit::Edit(Field::Search))) = control.target {
+            let rect = control.rect;
+            let shift = (rect.bottom() - view.bottom()).max(0.) + (rect.y - view.y).min(0.);
+            let offset = (view.y - area.y + shift).clamp(0., area.h - view.h);
+            c.s.extension_controls.push((hit, offset));
+        }
+    }
+}
+
+fn content(c: &mut Canvas, p: &Panel, area: Rect) {
+    let row = Rect { h: 34., ..area };
     let b = &p.browser;
     if b.loading.is_some() {
         title(c, row, "Loading extensions…");
-        nav(c, p, right(row, 100.), Nav::Exit, "Close");
     } else if let Some(intent) = b.confirm {
         confirm(c, p, row, intent)
     } else if let Some(entry) = b.selected() {
-        if let Some(category) = b.report { report(c, p, row, entry, category) } else { details::draw(c, p, row, entry) }
+        if let Some(category) = b.report {
+            report(c, p, row, entry, category)
+        } else {
+            details::draw(c, p, area, entry)
+        }
     } else {
-        list(c, p, row)
+        list(c, p, area)
     }
 }
 fn title(c: &mut Canvas, r: Rect, text: &str) {
@@ -45,22 +61,17 @@ fn nav(c: &mut Canvas, p: &Panel, r: Rect, action: Nav, label: &str) {
     let active = matches!(action,Nav::Tab(t) if t==p.browser.tab)
         || matches!(action,Nav::Report(t) if Some(t)==p.browser.report);
     let hover = c.look.hover.as_ref() == Some(&target);
-    let fill = if primary {
-        ui.accent
-    } else if active || hover {
-        ui.selected
-    } else {
-        ui.pane
-    };
-    let colour = if primary {
-        ui.text_on_accent
+    let (fill, colour, border) = if primary {
+        (ui.accent, ui.text_on_accent, ui.accent)
     } else if active {
-        ui.accent
+        (ui.selected, ui.accent, ui.selected)
+    } else if hover {
+        (ui.selected, ui.text, ui.selected)
     } else {
-        ui.text
+        (ui.pane, ui.text, ui.button_border)
     };
-    let outline = if p.browser.focus == Some(hit) { ui.focus } else { fill };
-    c.s.boxed(r, fill, outline, 2., 7.);
+    let outline = if p.browser.focus == Some(hit) { ui.focus } else { border };
+    c.s.boxed(r, fill, outline, 1., 7.);
     c.fitted(
         Rect { x: r.x + 10., w: r.w - 20., ..r },
         Type { face: Face::UiMedium, size: c.look.ui_size, colour },
@@ -68,19 +79,10 @@ fn nav(c: &mut Canvas, p: &Panel, r: Rect, action: Nav, label: &str) {
     );
     c.s.hit_area(r, target, label);
 }
-fn list(c: &mut Canvas, p: &Panel, row: Rect) {
+fn list(c: &mut Canvas, p: &Panel, area: Rect) {
     let b = &p.browser;
-    title(c, row, "Extensions");
-    nav(c, p, right(row, 80.), Nav::Exit, "Close");
-    nav(c, p, Rect { x: row.right() - 178., w: 90., ..row }, Nav::Refresh, "Refresh");
-    let menu = below(row, 46.);
-    let mut x = row.x;
-    for (tab, name) in [(Tab::Discover, "Discover"), (Tab::Installed, "Installed"), (Tab::Updates, "Updates")] {
-        nav(c, p, Rect { x, w: 102., ..menu }, Nav::Tab(tab), name);
-        x += 110.;
-    }
-    nav(c, p, right(menu, 150.), Nav::Begin(Intent::Url), "Install from URL");
-    let field = below(menu, 46.);
+    let row = Rect { h: 34., ..area };
+    let field = toolbar(c, p, row);
     let space = if b.query.is_empty() { 0. } else { 128. };
     editor(c, p, Rect { w: field.w - space, ..field }, Field::Search, ("Search extensions", &b.query, false));
     if space > 0. {
@@ -90,8 +92,8 @@ fn list(c: &mut Canvas, p: &Panel, row: Rect) {
     line(c, status, b.catalog.status);
     let top = below(status, 40.);
     let count = b.rows().count();
-    let height = if c.s.size.1 < 530. { 94. } else { 118. };
-    let size = (((c.s.size.1 - top.y - 50.) / height) as usize).max(1);
+    let height = if area.h < 450. { 94. } else { 118. };
+    let size = (((area.bottom() - top.y - 50.) / height) as usize).max(1);
     let page = b.page.min(count.saturating_sub(1) / size);
     let start = page * size;
     if count == 0 {
@@ -102,9 +104,21 @@ fn list(c: &mut Canvas, p: &Panel, row: Rect) {
         card(c, p, rect, i, item)
     }
     if count > size {
-        pager(c, p, Rect { y: c.s.size.1 - 44., ..row }, page, count.div_ceil(size));
+        pager(c, p, Rect { y: area.bottom() - 44., ..row }, page, count.div_ceil(size));
     }
 }
+fn toolbar(c: &mut Canvas, p: &Panel, row: Rect) -> Rect {
+    let mut x = row.x;
+    for (tab, name) in [(Tab::Discover, "Discover"), (Tab::Installed, "Installed"), (Tab::Updates, "Updates")] {
+        nav(c, p, Rect { x, w: 102., ..row }, Nav::Tab(tab), name);
+        x += 110.;
+    }
+    let actions = if x + 248. <= row.right() { row } else { below(row, 46.) };
+    nav(c, p, Rect { x: actions.right() - 248., w: 90., ..actions }, Nav::Refresh, "Refresh");
+    nav(c, p, right(actions, 150.), Nav::Begin(Intent::Url), "Install from URL");
+    below(actions, 46.)
+}
+
 fn empty(p: &Panel) -> &'static str {
     if p.browser.tab != Tab::Installed && !p.browser.catalog.available {
         return "Refresh to load a verified catalog.";
@@ -137,15 +151,16 @@ fn card(c: &mut Canvas, p: &Panel, r: Rect, i: usize, entry: &Entry) {
     } else {
         ui.dialog_border
     };
-    c.s.boxed(r, ui.pane, edge, 1., 10.);
-    let row = Rect::new(r.x + 18., r.y + (r.h - 76.) / 2., r.w - 36., 24.);
+    c.s.boxed(r, ui.dialog, edge, 1., 10.);
+    let row = Rect::new(r.x + 14., r.y + (r.h - 76.) / 2., r.w - 28., 24.);
+    let badge_width = (row.w * 0.6).min(230.);
     let m = &entry.package;
     c.fitted(
-        Rect { w: row.w - 240., ..row },
+        Rect { w: row.w - badge_width - 8., ..row },
         Type { face: Face::UiSemibold, size: c.look.ui_size + 4., colour: ui.text },
         &m.name,
     );
-    badge(c, right(row, 230.), entry);
+    badge(c, right(row, badge_width), entry);
     line(c, below(row, 26.), entry.description());
     line(c, below(row, 51.), &format!("{}   ·   {}   ·   {}", entry.publisher(), m.version, m.repository));
     c.s.hit_area(r, target, &m.name);
@@ -157,7 +172,7 @@ fn badge(c: &mut Canvas, r: Rect, e: &Entry) {
         Approval::Unlisted | Approval::Offline(false) => "Unapproved",
         other => other.label(),
     };
-    let label = format!("{}   ·   {status}", e.provenance());
+    let label = if r.w < 184. { status.to_owned() } else { format!("{}   ·   {status}", e.provenance()) };
     let colour = if e.package.approval.permitted() { c.ui().accent } else { c.ui().needs_you_text };
     c.fitted(r, Type { face: Face::UiMedium, size: c.look.ui_size, colour }, &label);
 }

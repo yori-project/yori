@@ -1,8 +1,7 @@
 //! The sidebar's footer, in a rounded box: this machine's avatar (the
 //! person's, once there are accounts), beside it what needs saying (the
 //! update pill while it shows, what went wrong last, or that the daemon
-//! isn't connected), else the app's version, and at the right Extensions
-//! when enabled, "Add a machine" (its plus) and the settings gear.
+//! isn't connected), else the app's version, and at the right "Add a machine" (its plus) and the settings gear.
 
 use super::row_look;
 use super::scene::{Look, Scene, Target, baseline, cog};
@@ -38,17 +37,7 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts,
     let add = Rect::new(gear.x - 2.0 - BUTTON, gear.y, BUTTON, BUTTON);
     button(s, look, add, Target::AddMachine, "Add a machine".into());
     plus(s, add.x + BUTTON / 2.0, add.y + BUTTON / 2.0, 15.0, ui.label);
-    let left = if crate::panel::SUPPORTED {
-        let rect = Rect::new(add.x - BUTTON - 2., gear.y, BUTTON, BUTTON);
-        button(s, look, rect, Target::Extensions, "Extensions".into());
-        for (dx, dy) in [(7., 7.), (16., 7.), (7., 16.), (16., 16.)] {
-            s.rect(Rect::new(rect.x + dx, rect.y + dy, 7., 7.), ui.label, 2.);
-        }
-        rect.x
-    } else {
-        add.x
-    };
-    let beside = Rect::new(row.x, row.y, (left - 6.0 - row.x).max(0.0), row.h);
+    let beside = Rect::new(row.x, row.y, (add.x - 6.0 - row.x).max(0.0), row.h);
     let line = avatar(s, w, look, fonts, beside);
     status(s, w, look, fonts, line);
 }
@@ -66,13 +55,6 @@ fn button(s: &mut Scene, look: &Look, at: Rect, target: Target, label: String) {
 fn avatar(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, row: Rect) -> Rect {
     let x = row.x + AVATAR + 10.0;
     let room = (row.right() - x).max(0.0);
-    // The extra Extensions button must not crowd out a compact refusal.
-    if crate::panel::SUPPORTED
-        && let Some(short) = w.footer_short()
-        && (w.update_pill().is_some() || fonts.measure(Face::Ui, status_size(look), short) > room)
-    {
-        return row;
-    }
     let ui = &look.theme.ui;
     let small = status_size(look).round();
     let name = w.machines.get(w.machines.local_id()).map_or_else(|| "This machine".to_string(), |m| m.name.clone());

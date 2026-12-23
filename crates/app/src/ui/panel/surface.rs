@@ -1,7 +1,7 @@
 use super::*;
 use crate::panel::protocol::Component;
 mod controls;
-mod extensions;
+pub(in crate::ui) mod extensions;
 mod permissions;
 fn button(c: &mut Canvas, rect: Rect, hit: Hit, label: &str, panel: &Panel) {
     let ui = c.ui();
@@ -64,16 +64,12 @@ fn storage_hint(panel: &Panel) -> &'static str {
     }
 }
 pub(in crate::ui) fn draw(s: &mut Scene, panel: &Panel, look: &Look, fonts: &mut Fonts) {
-    if !panel.visible {
+    if !panel.side_visible() {
         return;
     }
     let mut c = Canvas { s, look, fonts };
     let ui = c.ui();
     let (w, h) = c.s.size;
-    if panel.browser.open {
-        extensions::draw(&mut c, panel);
-        return;
-    }
     let width = WIDTH.min(w);
     let card = Rect::new(w - width, 54.0, width - 10.0, h - 64.0);
     if panel.focused() {
