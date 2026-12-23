@@ -2,6 +2,7 @@
 //! watchdog guards, and the wait until its socket answers and it has done
 //! launching on its machine.
 
+use super::files::FIRST_SETTINGS;
 use super::{App, POLL, TEST_CATALOG};
 use crate::app_binary::app_binary;
 use crate::display::{self, Display, signal_group};
@@ -70,8 +71,7 @@ impl App {
         // The test catalog: the shipped one, and the stand-ins;
         // its editor is the stand-in (never a real editor).
         std::fs::write(dir.join("catalog.toml"), TEST_CATALOG).context("writing the app's test catalog")?;
-        std::fs::write(dir.join("config").join("settings.toml"), "editor = \"yori-fake-editor\"\n")
-            .context("writing the app's settings")?;
+        std::fs::write(dir.join("config/settings.toml"), FIRST_SETTINGS).context("writing the app's settings")?;
         // A layout with no tabs, which opens as a first launch does, its
         // window in a place of its own on the display.
         let (x, y) = display::place(slot);
@@ -93,6 +93,7 @@ impl App {
             socket,
             display,
             tracker,
+            environment: Mutex::default(),
             child: Mutex::new(None),
             last: Mutex::new(None),
             kept: Mutex::new(AppRecord::default()),
@@ -105,7 +106,10 @@ impl App {
         if self.is_open() {
             bail!("{}'s app is already open", self.person);
         }
-        if !self.machine.is_up() {
+        // With no daemon of its own machine there is none to reach first, nor
+        // a first tab to come.
+        let remote_only = self.environment.lock().unwrap().contains_key("YORI_REMOTE_ONLY");
+        if !remote_only && !self.machine.is_up() {
             bail!("{}'s daemon isn't running, so {} can't open the app there", self.machine.name(), self.person);
         }
         let bin = app_binary().await?;
@@ -144,6 +148,7 @@ impl App {
             .env("YORI_TEST_APP_RELEASE", compared_as)
             // Every `yori` it starts fetches releases from the run's host.
             .envs(self.machine.releases_env())
+            .envs(&*self.environment.lock().unwrap())
             .envs(self.display.env().iter().map(|(k, v)| (k, v)))
             .current_dir(dir)
             .stdin(Stdio::null())
@@ -159,10 +164,22 @@ impl App {
         }
         *self.child.lock().unwrap() = Some(child);
         let started = Instant::now();
-        loop {
-            if self.socket.answers() {
-                break;
-            }
+        self.socket_answers(started).await?;
+        let left = OPENS_WITHIN.saturating_sub(started.elapsed()).max(Duration::from_secs(1));
+        self.until(left, |s| (s["daemon"]["state"] == "connected").then_some(()))
+            .await
+            .map_err(|seen| anyhow!("{}'s app didn't reach {}'s daemon: {seen}", self.person, self.machine.name()))?;
+        let left = OPENS_WITHIN.saturating_sub(started.elapsed()).max(Duration::from_secs(1));
+        self.until(left, |s| (remote_only || launched(s)).then_some(())).await.map_err(|seen| {
+            anyhow!("{}'s app didn't list the sessions of its tabs on {}: {seen}", self.person, self.machine.name())
+        })
+    }
+}
+
+impl App {
+    /// Wait until its socket answers, the app being started at `started`.
+    async fn socket_answers(&self, started: Instant) -> Result<()> {
+        while !self.socket.answers() {
             if !self.is_open() {
                 bail!("{}'s app ended before its socket answered; it said:\n{}", self.person, self.log_tail());
             }
@@ -176,14 +193,7 @@ impl App {
             }
             tokio::time::sleep(POLL).await;
         }
-        let left = OPENS_WITHIN.saturating_sub(started.elapsed()).max(Duration::from_secs(1));
-        self.until(left, |s| (s["daemon"]["state"] == "connected").then_some(()))
-            .await
-            .map_err(|seen| anyhow!("{}'s app didn't reach {}'s daemon: {seen}", self.person, self.machine.name()))?;
-        let left = OPENS_WITHIN.saturating_sub(started.elapsed()).max(Duration::from_secs(1));
-        self.until(left, |s| launched(s).then_some(())).await.map_err(|seen| {
-            anyhow!("{}'s app didn't list the sessions of its tabs on {}: {seen}", self.person, self.machine.name())
-        })
+        Ok(())
     }
 }
 

@@ -26,12 +26,14 @@
 //! checks do.
 
 mod evidence;
+mod files;
 mod launch;
 mod stopping;
 
 use crate::display::Display;
 use anyhow::{Context as _, Result, anyhow};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::Child;
 use std::sync::{Arc, Mutex};
@@ -83,6 +85,8 @@ pub(crate) struct App {
     socket: AppSocket,
     display: Arc<Display>,
     tracker: Tracker,
+    /// What it is started with beside every other app's environment.
+    environment: Mutex<BTreeMap<&'static str, String>>,
     /// The running app, if it is open.
     child: Mutex<Option<Child>>,
     /// The last `state` it gave a wait.

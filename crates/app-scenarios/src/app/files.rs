@@ -1,0 +1,50 @@
+//! The files an app keeps and reads, as a person or their tools change
+//! them, and what an app is started with beside every other's.
+
+use super::App;
+use anyhow::{Context as _, Result, bail};
+use serde_json::Value;
+
+/// What every app's `settings.toml` starts with: the stand-in editor,
+/// never a real one.
+pub(super) const FIRST_SETTINGS: &str = "editor = \"yori-fake-editor\"\n";
+
+impl App {
+    /// Start it with `name` set to `value` in its environment, from its
+    /// next start on.
+    pub fn is_started_with(&self, name: &'static str, value: &str) -> Result<()> {
+        if self.is_open() {
+            bail!("{}'s app is open already", self.person);
+        }
+        self.environment.lock().unwrap().insert(name, value.to_string());
+        Ok(())
+    }
+
+    /// Write `settings.toml` afresh, with `more` after what it starts with.
+    pub fn writes_settings(&self, more: &str) -> Result<()> {
+        let file = self.dir.join("config/settings.toml");
+        // A link there is replaced, not written through.
+        let _ = std::fs::remove_file(&file);
+        std::fs::write(&file, format!("{FIRST_SETTINGS}{more}")).context("writing the app's settings")
+    }
+
+    /// Make `settings.toml` a link to a file that isn't there.
+    pub fn links_settings_to_nothing(&self) -> Result<()> {
+        let file = self.dir.join("config/settings.toml");
+        std::fs::remove_file(&file).context("removing the app's settings")?;
+        std::os::unix::fs::symlink(self.dir.join("not-mounted/settings.toml"), &file).context("linking the settings")
+    }
+
+    /// What its `usage.json` holds.
+    pub fn usage(&self) -> Result<Value> {
+        let text = std::fs::read(self.dir.join("app/usage.json")).context("reading usage.json")?;
+        serde_json::from_slice(&text).context("usage.json")
+    }
+
+    /// The names of `usage.json` and of anything written for it.
+    pub fn usage_files(&self) -> Result<Vec<String>> {
+        let entries = std::fs::read_dir(self.dir.join("app")).context("the app's own folder")?;
+        let names = entries.filter_map(|entry| Some(entry.ok()?.file_name().to_string_lossy().into_owned()));
+        Ok(names.filter(|name| name.contains("usage")).collect())
+    }
+}

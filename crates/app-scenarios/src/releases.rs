@@ -48,6 +48,20 @@ pub(crate) fn serve_the_runs_releases(
     Ok(())
 }
 
+/// A release whose daemon has no usage ID to tell.
+const BEFORE_USAGE_IDS: &str = "0.1.27";
+
+/// `yori` as it was before daemons had usage IDs, fetched and checked: an
+/// older daemon for a machine to run (`MachineBuilder::running`).
+pub async fn release_before_usage_ids() -> anyhow::Result<PathBuf> {
+    let fetched = tokio::task::spawn_blocking(|| {
+        daemon_release().fetched(&Which::Version(BEFORE_USAGE_IDS.into()), vec![this_systems_build()?])
+    });
+    let file = this_systems_build()?;
+    let path = fetched.await??.file(&file).map(Path::to_path_buf);
+    path.ok_or_else(|| anyhow::anyhow!("the fetcher kept no {file}"))
+}
+
 /// Whether running `yori` (the one `YORI_BIN` names, which a runner
 /// started without it fetches as a release) is a local build: then its
 /// `yori connect` sends a server only its servers folder's build, which
