@@ -2419,7 +2419,7 @@ The app renders the guest’s controls even with no daemon or panes.
 | Echo: read the selection aloud; with nothing selected, stop the voice (`echo.selection`) | ⌘E | none (no voice there) |
 | Stop the voice, while it reads | Esc | none |
 | Start / end of the line: Ctrl+A / Ctrl+E to the program | ⌘← / ⌘→ | none (Home, End; bind in `keys.toml`) |
-| Delete to the start of the line: Ctrl+U to the program | ⌘⌫ | none (Ctrl+U) |
+| Delete to start of line: Ctrl+U to the program | ⌘⌫ | none (Ctrl+U) |
 | Scroll the view to the previous / next prompt the shell marked (OSC 133) | ⌘↑ / ⌘↓ | Ctrl+Shift+Alt+Up / Ctrl+Shift+Alt+Down |
 | Scroll the view up / down a line | ⌘⇧↑ / ⌘⇧↓ | none (the wheel; bind in `keys.toml`) |
 | Scroll the view up / down a page | ⌘PageUp / ⌘PageDown (fn⌘↑ / fn⌘↓) | Ctrl+Shift+PageUp / Ctrl+Shift+PageDown |
@@ -3552,7 +3552,7 @@ Then `notify` (`"mine"`, the default, `"all"` or `"off"`; the settings
 tab's "Notifications" row, after the agents' sounds; "Notifications",
 below). Then `keep_terminals` (`true`, the default, or
 `false`; the settings tab's "Keep terminals" row, after "Local echo": a
-switch, and under it "Comes back as a shell after a reboot. Closing it still ends it."). Every
+switch, and under it "They come back as shells after a reboot. Closing one still ends it."). Every
 terminal the app starts (a new tab, a new session, a split, a pin's or
 agent quick action's start) is started with `keep` set to it, `false`
 too, so the setting wins over its machine's `keep_by_default`; a change
@@ -4342,7 +4342,7 @@ on a keycap, the selected one lime as the sidebar's current row.
     match this app"), "Updating…" while it is. **Settings → General** starts
     with **Yori**: "This app is 0.2.0 (a1b2c3d). Update all updates this
     machine, then every server." (or, when this machine's daemon runs
-    another version, "… reopen Yori to match.") and **Update all**: this
+    another version, "… Reopen Yori to match.") and **Update all**: this
     machine's `yori update` to the latest release (asked of its daemon, as
     above), then, once that ended well, every machine this home owns that
     can be updated and is reached now (an offline one is left out, though
