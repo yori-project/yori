@@ -3,7 +3,7 @@
 //! shared pane's ring.
 
 use super::{Drawing, GAP, PILL, PILL_PAD, pill_fill, text};
-use crate::language::{Shown, Theirs};
+use crate::language::{Languages, Shown, Theirs};
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
 use crate::model::pane::{DriveAction, Offer, Remark};
@@ -115,7 +115,7 @@ pub(super) fn driver(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, right: f32) 
     let room = (right - least - pill_width(0.0, action_w)).max(0.0);
     let short = driver.beside_button_short().map(|short| look.languages.show(&short));
     let words = fit_keeping_end(fonts, (Face::Ui, size), look.languages.show(&driver.beside_button()), short, room);
-    s.bar_words.push((d.pane, drawn_words(look, &words, driver)));
+    s.bar_words.push((d.pane, drawn_words(look.languages, &words, driver)));
     let pill = d.pill(0.0, pill_width(fonts.measure(Face::Ui, size, words.text()), action_w));
     let pill = Rect::new(right - pill.w, pill.y, pill.w, pill.h);
     let ui = d.ui();
@@ -146,12 +146,12 @@ fn action_label(look: &Look, offer: &Offer) -> Shown {
     look.languages.show(&offer.action.word()).capitalised()
 }
 
-/// What the pill says, for `state`: `words` as fitted, then its action.
-fn drawn_words(look: &Look, words: &Shown, driver: &Remark) -> String {
-    match &driver.offer {
-        Some(offer) => format!("{} · {}", words.text(), look.languages.show(&offer.action.word()).text()),
-        None => words.text().to_string(),
-    }
+/// What the pill says, for `state`: `words` as fitted, which end in the
+/// action's keys where it says them, then the action.
+fn drawn_words(languages: &Languages, words: &Shown, driver: &Remark) -> String {
+    let Some(offer) = &driver.offer else { return words.text().to_string() };
+    let gap = if offer.keys.is_some() { " " } else { " · " };
+    format!("{}{gap}{}", words.text(), languages.show(&offer.action.word()).text())
 }
 
 /// The driver's action ("Ask", "Take" and the rest) as a small solid button
@@ -190,4 +190,20 @@ pub(super) fn ring(s: &mut Scene, look: &Look, bar: &Bar, rect: Rect) {
     };
     let inside = Rect::new(rect.x + 1.0, rect.y + 1.0, rect.w - 2.0, rect.h - 2.0);
     s.boxed(inside, Rgba::default(), ring, 2.0, (theme.pane.radius - 1.0).max(0.0));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::language::messages::panes;
+
+    #[test]
+    fn what_the_pill_says_has_the_keys_once_beside_their_action() {
+        let languages = Languages::default();
+        let drawn = |driver: &Remark| drawn_words(&languages, &languages.show(&driver.beside_button()), driver);
+        let mut driver = Remark::offering(panes::drives(Theirs::name("mia")), DriveAction::Take);
+        assert_eq!(drawn(&driver), "mia drives · take");
+        driver.offer = Some(Offer { action: DriveAction::Take, keys: Some(Theirs::keys("⌘J")) });
+        assert_eq!(drawn(&driver), "mia drives · ⌘J take");
+    }
 }

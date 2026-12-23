@@ -17,6 +17,7 @@ mod session_row;
 mod terminal_row;
 
 use super::scene::{Item, Look, Scene, Target, baseline};
+use super::section_label::{self, Label};
 use super::sidebar_card;
 use super::text::{Face, Fonts};
 use crate::language::Shown;
@@ -24,7 +25,6 @@ use crate::language::messages::sidebar;
 use crate::language::{Said, Theirs};
 use crate::model::layout::Rect;
 use crate::model::machines::MachineView;
-use crate::model::sidebar::Section;
 use crate::model::sidebar::{self as rows, Row};
 use crate::model::sidebar_top;
 use crate::model::theme::Rgba;
@@ -146,29 +146,14 @@ fn draw_row(
     {
         match &p.row {
             Row::Section(section) => {
-                let opens = (*section == Section::Agents).then_some(Target::AgentsHeading);
-                super::section_label::draw(
-                    s,
-                    look,
-                    fonts,
-                    section.label(),
-                    opens,
-                    Rect::new(left, y, right - left, p.h),
-                )
+                section_label::draw(s, look, fonts, Label::of(*section), Rect::new(left, y, right - left, p.h))
             }
             Row::Machine(id) => {
                 if let Some(m) = w.machines.get(id) {
                     machine_row(s, w, look, fonts, m, row, now);
                 }
             }
-            Row::SessionsLabel(_) => super::section_label::draw(
-                s,
-                look,
-                fonts,
-                sidebar::sessions().into(),
-                None,
-                Rect::new(x, y, right - x, p.h),
-            ),
+            Row::SessionsLabel(_) => section_label::draw(s, look, fonts, Label::sessions(), row),
             Row::Session { machine, session, pin } => {
                 if let Some(m) = w.machines.get(machine)
                     && let Some(sess) = m.sessions.iter().find(|x| &x.id == session)

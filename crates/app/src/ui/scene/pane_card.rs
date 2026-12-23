@@ -6,12 +6,13 @@ use super::item::Item;
 use super::pane_overlays::{ask_card, note_card, prompt_card};
 use super::target::Target;
 use super::{Frame, Look, Scene, baseline, over, size};
-use crate::language::messages::{footer, panes};
+use crate::language::messages::{commands, footer, panes};
 use crate::language::{Said, Shown, Theirs};
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
 use crate::model::pane::Pane;
 use crate::model::workspace::{Daemon, Geometry, Workspace};
+use crate::ui::sidebar::plus;
 use crate::ui::text::{Face, Fonts};
 
 pub(super) fn empty(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, g: &Geometry) {
@@ -51,6 +52,9 @@ fn no_tab_words(w: &Workspace, look: &Look) -> Shown {
     }
 }
 
+/// The "Add a machine" button's plus, and the space after it.
+const PLUS: f32 = 16.0;
+
 /// Welcome prompt shown in remote-only mode before any Linux server is paired.
 fn empty_remote_only(s: &mut Scene, look: &Look, fonts: &mut Fonts, card: Rect) {
     let ui = &look.theme.ui;
@@ -78,22 +82,23 @@ fn empty_remote_only(s: &mut Scene, look: &Look, fonts: &mut Fonts, card: Rect) 
         colour: ui.muted,
         text: sub,
     });
-    let label = "+ Add a machine";
-    let bw = fonts.measure(Face::UiMedium, look.ui_size, label) + 28.0;
+    let label = look.show(commands::connect_machine());
+    let bw = fonts.measure(Face::UiMedium, look.ui_size, label.text()) + 28.0 + PLUS;
     let btn = Rect::new((card.x + (card.w - bw) / 2.0).round(), mid_y + 14.0, bw, 32.0);
     let hovered = look.hover.as_ref() == Some(&Target::AddMachine);
     let fill = if hovered { ui.accent.with_alpha(0.9) } else { ui.accent };
     s.rect(btn, fill, 8.0);
     s.items.push(Item::Text {
-        x: btn.x + 14.0,
+        x: btn.x + 14.0 + PLUS,
         baseline: baseline(fonts, Face::UiMedium, look.ui_size, btn.y, btn.h),
         face: Face::UiMedium,
         size: look.ui_size,
         spacing: 0.0,
         colour: ui.text_on_accent,
-        text: label.into(),
+        text: label.clone(),
     });
-    s.hit_area(btn, Target::AddMachine, "Add a machine");
+    plus(s, btn.x + 14.0 + 5.0, btn.y + btn.h / 2.0, 15.0, ui.text_on_accent);
+    s.hit_area(btn, Target::AddMachine, label);
 }
 
 /// Where a pane's card goes, and whether its pane is focused.

@@ -224,7 +224,7 @@ impl Pane {
     fn error_heard(&mut self, why: String) {
         if self.status == Status::Reconnecting {
             // Refused while attaching again: nothing more comes.
-            self.status = Status::Failed(panes::attach_again_failed(Theirs::error(why)).into());
+            self.status = Status::Failed(panes::attach_again_failed(Said::AsSent(why)).into());
             return;
         }
         self.error = Some(InputError::of(why, self.machine_note.is_some()));

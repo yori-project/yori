@@ -1413,6 +1413,8 @@ fn jump_anywhere_lists_sessions_their_terminals_tabs_commands_and_themes() {
     let split = items.iter().find(|i| i.target == Target::Command(Command::SplitRight)).unwrap();
     assert_eq!(split.key.as_deref(), Some("⌘D"));
     assert!(kinds.contains(&("theme", "light".to_string())) && kinds.contains(&("theme", "system".to_string())));
+    let theme = items.iter().find(|i| i.target == Target::Theme("system".into())).unwrap();
+    assert_eq!(theme.in_english().1, "theme");
     // ⌘K again closes it.
     assert!(w.win().jump.is_some());
     w.run(Command::Jump, &[]).unwrap();

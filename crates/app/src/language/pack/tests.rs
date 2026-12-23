@@ -26,6 +26,7 @@ fn each_fault_says_what_is_wrong() {
         ("a.b = \"x}\"", "`a.b` has a brace on its own: write `{{` or `}}` for one"),
         ("a.b = \"{X y}\"", "`a.b` has `{X y}`: a value's name is lower-case letters, digits and underscores"),
         ("a.b = { one = \"x\" }", "`a.b` needs a form for `other`"),
+        ("a.b = { one = 1, other = \"x\" }", "`a.b.one` should be text in quotes"),
         ("a.b = { lots = \"x\" }", "`a.b` has a form `lots`: forms are zero, one, two, few, many and other"),
         ("a.b = \"x\\ny\"", "`a.b` holds a character that can't be seen (U+000A)"),
         ("a.b = \"x\\u202Ey\"", "`a.b` holds a character that can't be seen (U+202E)"),

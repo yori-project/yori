@@ -21,16 +21,17 @@ impl Fault {
             Wrong::Empty => says::empty(key),
             Wrong::TooLong => says::too_long(key, Theirs::number(MAX_TEXT)),
             Wrong::NotATextOfOurs => says::not_ours(key),
-            Wrong::Forms(wrong) => forms_said(key, wrong),
+            Wrong::Forms(wrong) => forms_said(&self.key, wrong),
             Wrong::Values(wrong) => values_said(key, wrong),
         };
         message.into()
     }
 }
 
-fn forms_said(key: Theirs, wrong: &WrongForms) -> Message {
+fn forms_said(text: &str, wrong: &WrongForms) -> Message {
+    let key = quoted(text);
     match wrong {
-        WrongForms::NotText(form) => says::not_text(quoted(form)),
+        WrongForms::NotText(form) => says::not_text(quoted(&format!("{text}.{form}"))),
         WrongForms::NoOther => says::no_other_form(key),
         WrongForms::NoSuch(form) => says::no_such_form(key, quoted(form)),
         WrongForms::WithoutCount => says::forms_without_count(key),

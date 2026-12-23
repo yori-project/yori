@@ -198,7 +198,7 @@ impl Workspace {
         let axis = if axis == Axis::Down { SAxis::Down } else { SAxis::Right };
         self.push_op(place.clone(), Op::Split { pane: sp, axis, split, new, terminal: None });
         let Some(app) = self.strip.pane_ids.get(&(place.clone(), new)).copied() else {
-            return Err(refusals::tab_not_drawn().into());
+            return Err(refusals::pane_not_drawn().into());
         };
         self.layout.focus(app);
         self.relayout();
@@ -251,7 +251,7 @@ impl Workspace {
             Err(why) => {
                 self.strip.pending[i].failed = true;
                 if let Some(p) = self.panes.get_mut(&pane) {
-                    p.status = Status::Failed(panes::start_failed(Theirs::error(&why)).into());
+                    p.status = Status::Failed(panes::start_failed(Said::AsSent(why.clone())).into());
                 }
                 self.send_ops();
                 // An SSH run's terminal that never started: its card says so.

@@ -74,12 +74,12 @@ impl Pill {
                 let latest = || machines::the_latest_release().into();
                 let to: Said = version.as_ref().map_or_else(latest, |version| Theirs::release(version).into());
                 match listed(servers) {
-                    Some(servers) => machines::then(machines::updates_this_to(to), servers),
+                    Some(servers) => machines::updates_this_and(to, servers),
                     None => machines::updates_this_to(to),
                 }
             }
             Pill::Updating { of: 1, .. } => machines::updating_this(),
-            Pill::Updating { of, .. } => machines::then(machines::updating_this(), machines::servers(*of as u64 - 1)),
+            Pill::Updating { of, .. } => machines::updating_this_and(machines::servers(*of as u64 - 1)),
             Pill::Reopen { .. } => machines::reopens(),
             Pill::Failed => machines::failed_see_settings(),
         }

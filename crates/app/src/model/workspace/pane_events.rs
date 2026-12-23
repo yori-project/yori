@@ -17,7 +17,7 @@ impl Workspace {
         if let Some(p) = self.panes.get_mut(&pane)
             && !self.forgotten.contains_key(&p.machine)
         {
-            p.status = Status::Failed(panes::attach_failed(Theirs::error(why)).into());
+            p.status = Status::Failed(panes::attach_failed(Said::AsSent(why)).into());
         }
     }
 

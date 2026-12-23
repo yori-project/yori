@@ -68,10 +68,9 @@ pub fn draw(s: &mut Scene, w: &Workspace, menu: &NewTabMenu, look: &Look, fonts:
     menu_look::card(s, ui, card);
     s.hit_area(card, Target::NewTabCard, "");
 
-    let machine = w.machines.get(&menu.machine).map(|m| m.name.clone()).unwrap_or_default();
+    let machine = Theirs::name(w.machines.get(&menu.machine).map(|m| m.name.as_str()).unwrap_or_default());
     let inner = card.x + PAD;
     let room = WIDTH - 2.0 * PAD;
-    let machine = Theirs::name(machine);
     let words = look.show(sidebar::new_tab_on(machine.clone())).to_uppercase();
     let spaced = room - 16.0 - 0.8 * words.text().chars().count() as f32;
     let header = fonts.fit_shown(Face::UiSemibold, small, words, spaced);

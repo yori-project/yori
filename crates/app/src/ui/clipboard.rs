@@ -32,6 +32,7 @@ fn too_big() -> Said {
 }
 
 /// What is said when the system has no clipboard to reach, as `why` has it.
+#[cfg(not(any(target_os = "macos", windows)))]
 fn no_clipboard(why: impl std::fmt::Display) -> Said {
     refusals::no_clipboard(Theirs::error(why)).into()
 }
@@ -210,7 +211,7 @@ impl Backend {
         if pasteboard.setString_forType(&NSString::from_str(text), kind) {
             Ok(())
         } else {
-            Err(refusals::copying(Theirs::error("NSPasteboard")).into())
+            Err(refusals::clipboard_refused().into())
         }
     }
 

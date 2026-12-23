@@ -6,7 +6,7 @@ use super::item::Item;
 use super::target::Target;
 use super::{Look, Scene, baseline, over};
 use crate::language::messages::{panes, words};
-use crate::language::{Said, Shown, Theirs};
+use crate::language::{Languages, Said, Shown, Theirs};
 use crate::model::commands::Command;
 use crate::model::keymap::with_keys;
 use crate::model::layout::Rect;
@@ -26,7 +26,7 @@ pub(super) fn note_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: Re
     let ui = &look.theme.ui;
     let size = look.ui_size * 12.0 / 13.0;
     let room = (inner.w - 16.0 - 24.0).max(0.0);
-    let lines = note_lines(fonts, look, &note.says, size, room);
+    let lines = note_lines(fonts, look.languages, &note.says, size, room);
     let tw = lines.iter().map(|l| fonts.measure(Face::Ui, size, l.text())).fold(0.0, f32::max);
     let line_h = 18.0;
     let h = 12.0 + line_h * lines.len() as f32;
@@ -51,25 +51,23 @@ pub(super) fn note_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: Re
 /// What a note saying `says` has on its lines, `room` wide: all of it on one,
 /// else said shorter, else its words on one line and its action whole on the
 /// next, or, with no action, at most two lines of the words.
-fn note_lines(fonts: &mut Fonts, look: &Look, says: &Remark, size: f32, room: f32) -> Vec<Shown> {
-    let whole = look.languages.show(&says.whole());
-    let short = says.whole_short().map(|short| look.languages.show(&short));
+fn note_lines(fonts: &mut Fonts, languages: &Languages, says: &Remark, size: f32, room: f32) -> Vec<Shown> {
+    let whole = languages.show(&says.whole());
+    let short = says.whole_short().map(|short| languages.show(&short));
     for line in std::iter::once(&whole).chain(&short) {
         if fonts.measure(Face::Ui, size, line.text()) <= room {
             return vec![line.clone()];
         }
     }
     if let Some(offer) = &says.offer {
-        let words = look.languages.show(says.short.as_ref().unwrap_or(&says.words));
-        let action = look.languages.show(&offer.words());
+        let words = languages.show(says.short.as_ref().unwrap_or(&says.words));
+        let action = languages.show(&offer.words());
         return vec![fonts.fit_shown(Face::Ui, size, words, room), fonts.fit_shown(Face::Ui, size, action, room)];
     }
     let wrapped = wrap_shown(fonts, Face::Ui, size, &whole, room);
     let rest = wrapped.iter().skip(1).map(Shown::text).collect::<Vec<_>>().join(" ");
-    let mut lines: Vec<Shown> = wrapped.into_iter().take(1).collect();
-    if !rest.is_empty() {
-        lines.push(whole.cut_to(rest));
-    }
+    let first = wrapped.first().map(|line| line.text().to_string());
+    let lines = whole.split(first.into_iter().chain((!rest.is_empty()).then_some(rest)).collect());
     lines.into_iter().map(|line| fonts.fit_shown(Face::Ui, size, line, room)).collect()
 }
 
@@ -287,5 +285,21 @@ pub(super) fn prompt_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: 
             colour: ui.muted,
             text: fitted,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_note_on_two_lines_is_cut_only_where_words_are_missing() {
+        let (languages, mut fonts) = (Languages::default(), Fonts::bundled());
+        let says = Remark::plain(panes::detached());
+        let mut lines = |room| note_lines(&mut fonts, &languages, &says, 13.0, room);
+        let whole = lines(150.0);
+        assert_eq!(whole.iter().map(Shown::text).collect::<Vec<_>>().join(" "), "detached: its terminal keeps running");
+        assert_eq!(whole.iter().map(Shown::is_cut).collect::<Vec<_>>(), [false, false]);
+        assert!(lines(60.0)[1].is_cut());
     }
 }

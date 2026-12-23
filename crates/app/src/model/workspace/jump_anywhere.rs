@@ -7,7 +7,6 @@ use super::super::layout::WindowId;
 use super::super::machines::{MachineId, MachineView, SessionView};
 use super::Workspace;
 use crate::language::messages::jump as says;
-use crate::language::messages::settings;
 use crate::language::messages::words::joined;
 use crate::language::{Message, Said, Theirs};
 use crate::model::sidebar;
@@ -237,7 +236,7 @@ impl Workspace {
         let item = |id: &str, title: Message| Item {
             target: Target::Theme(id.into()),
             title: title.into(),
-            detail: Some(settings::theme().into()),
+            detail: Some(says::theme().into()),
             key: None,
         };
         let mut items: Vec<Item> =
