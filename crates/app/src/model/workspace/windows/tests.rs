@@ -402,8 +402,8 @@ fn what_is_open_over_a_window_stays_in_it_whichever_window_is_acted_in() {
     w.say("refused here");
     w.enter(first);
     assert!(w.win().prompt.is_none(), "not over the first");
-    assert_ne!(w.footer().map(|said| said.in_english()).as_deref(), Some("refused here"));
+    assert_ne!(w.footer_says().as_deref(), Some("refused here"));
     w.enter(second);
     assert!(w.win().prompt.is_some());
-    assert_eq!(w.footer().map(|said| said.in_english()).as_deref(), Some("refused here"));
+    assert_eq!(w.footer_says().as_deref(), Some("refused here"));
 }

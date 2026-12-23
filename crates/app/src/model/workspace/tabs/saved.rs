@@ -186,21 +186,26 @@ impl Workspace {
         if let Some(s) = shown {
             self.strip.selected = Some(s);
         }
-        if !dropped.is_empty() {
-            dropped.dedup();
-            let n = dropped.len();
-            self.win_mut().message = Some(
-                format!(
-                    "{n} tab{} kept here before {} dropped: {} already {} tabs on this machine",
-                    if n == 1 { "" } else { "s" },
-                    if n == 1 { "was" } else { "were" },
-                    dropped.join(", "),
-                    if n == 1 { "has its own" } else { "have their own" },
-                )
-                .into(),
-            );
-        }
+        self.say_dropped(dropped);
         self.layout_changed = true;
+    }
+
+    /// Say which sessions had tabs of their own, so the tabs kept here for
+    /// them were dropped.
+    fn say_dropped(&mut self, mut sessions: Vec<String>) {
+        if sessions.is_empty() {
+            return;
+        }
+        sessions.dedup();
+        let n = sessions.len();
+        let why = format!(
+            "{n} tab{} kept here before {} dropped: {} already {} tabs on this machine",
+            if n == 1 { "" } else { "s" },
+            if n == 1 { "was" } else { "were" },
+            sessions.join(", "),
+            if n == 1 { "has its own" } else { "have their own" },
+        );
+        self.win_mut().message = Some(why.into());
     }
 
     /// A part 1 tree as `session`'s structure: panes of its terminals

@@ -109,13 +109,7 @@ pub fn run() -> Result<(), String> {
         send(&heard, UserEvent::Config(notice));
     })
     .map_err(|e| format!("watching {}: {e}", paths.config.display()))?;
-    let settings_file = {
-        let file = paths.config.join("settings.toml").display().to_string();
-        match paths.home.as_ref().map(|h| h.display().to_string()).filter(|h| !h.is_empty()) {
-            Some(home) if file.starts_with(&format!("{home}/")) => format!("~{}", &file[home.len()..]),
-            _ => file,
-        }
-    };
+    let settings_file = settings_file_shown(&paths);
     let notify = proxy.clone();
     // The `yori` its launcher names, read once; that variable and YORI_BIN
     // are kept from the daemon and so from every terminal.
@@ -231,6 +225,15 @@ pub fn run() -> Result<(), String> {
     event_loop.set_control_flow(ControlFlow::Wait);
     let result = event_loop.run_app(&mut app);
     shutdown(app, result)
+}
+
+/// `settings.toml`'s place as the settings tab says it, `~` for the home folder.
+fn settings_file_shown(paths: &Paths) -> String {
+    let file = paths.config.join("settings.toml").display().to_string();
+    match paths.home.as_ref().map(|h| h.display().to_string()).filter(|h| !h.is_empty()) {
+        Some(home) if file.starts_with(&format!("{home}/")) => format!("~{}", &file[home.len()..]),
+        _ => file,
+    }
 }
 
 fn shutdown(mut app: App, result: Result<(), winit::error::EventLoopError>) -> Result<(), String> {

@@ -26,6 +26,7 @@ use crate::model::settings::{self, Settings};
 use crate::model::{theme::Theme, theme_choice::ThemeChoice};
 use crate::paths::Paths;
 use std::io::{Read as _, Write as _};
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
@@ -264,44 +265,21 @@ impl Config {
             let _ = std::fs::create_dir_all(paths.config.join(folder));
         }
         let (requests, rx) = mpsc::sync_channel(QUEUE);
-        let mut watcher = watch::Watcher::new(&paths.config)?;
+        let watcher = watch::Watcher::new(&paths.config)?;
         let waker = watcher.waker();
         let thread = std::thread::Builder::new().name("yori-app-config".into()).spawn(move || {
-            let mut last = last;
-            let reload = |last: &mut Last, watcher: &mut watch::Watcher| {
-                let loaded = load(&paths, platform, last);
-                *last = loaded.last();
-                watcher.watch_files(&paths.config, &loaded);
-                notify(Notice::Loaded(Box::new(loaded)));
-            };
+            let mut reader = Reader { paths, platform, last, watcher, notify };
             // Once at the start: the files to watch (kqueue watches each
             // file), and anything changed since the launch read them.
-            reload(&mut last, &mut watcher);
+            reader.reload();
             loop {
-                match watcher.wait() {
-                    watch::Woke::Changed => reload(&mut last, &mut watcher),
+                match reader.watcher.wait() {
+                    watch::Woke::Changed => reader.reload(),
                     watch::Woke::Asked => {}
                     watch::Woke::Stop => return,
                 }
-                let mut reloaded = false;
-                loop {
-                    match rx.try_recv() {
-                        Ok(Request::Set { id, key, value }) => {
-                            let saved = set(&paths.config.join("settings.toml"), &key, &value);
-                            if saved.is_ok() {
-                                reload(&mut last, &mut watcher);
-                                reloaded = true;
-                            }
-                            notify(Notice::Saved { id, result: saved });
-                        }
-                        Ok(Request::Reload) if !reloaded => {
-                            reload(&mut last, &mut watcher);
-                            reloaded = true;
-                        }
-                        Ok(Request::Reload) => {}
-                        Err(mpsc::TryRecvError::Empty) => break,
-                        Err(mpsc::TryRecvError::Disconnected) => return,
-                    }
+                if reader.answer(&rx).is_break() {
+                    return;
                 }
             }
         })?;
@@ -325,6 +303,50 @@ impl Config {
     pub fn reload(&self) {
         if self.requests.try_send(Request::Reload).is_ok() {
             self.waker.wake();
+        }
+    }
+}
+
+/// What the thread works with.
+struct Reader<N> {
+    paths: Paths,
+    platform: Platform,
+    last: Last,
+    watcher: watch::Watcher,
+    notify: N,
+}
+
+impl<N: Fn(Notice)> Reader<N> {
+    /// Read the folder again and tell the window.
+    fn reload(&mut self) {
+        let loaded = load(&self.paths, self.platform, &self.last);
+        self.last = loaded.last();
+        self.watcher.watch_files(&self.paths.config, &loaded);
+        (self.notify)(Notice::Loaded(Box::new(loaded)));
+    }
+
+    /// Do everything the window has asked for, reading again at most once
+    /// for however many times it asked to. Breaks once the window is gone.
+    fn answer(&mut self, requests: &mpsc::Receiver<Request>) -> ControlFlow<()> {
+        let mut reloaded = false;
+        loop {
+            match requests.try_recv() {
+                Ok(Request::Set { id, key, value }) => {
+                    let saved = set(&self.paths.config.join("settings.toml"), &key, &value);
+                    if saved.is_ok() {
+                        self.reload();
+                        reloaded = true;
+                    }
+                    (self.notify)(Notice::Saved { id, result: saved });
+                }
+                Ok(Request::Reload) if !reloaded => {
+                    self.reload();
+                    reloaded = true;
+                }
+                Ok(Request::Reload) => {}
+                Err(mpsc::TryRecvError::Empty) => return ControlFlow::Continue(()),
+                Err(mpsc::TryRecvError::Disconnected) => return ControlFlow::Break(()),
+            }
         }
     }
 }

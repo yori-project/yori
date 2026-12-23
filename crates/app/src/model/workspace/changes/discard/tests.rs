@@ -234,7 +234,7 @@ fn a_hunks_discard_answered_while_a_change_runs_is_refused_saying_why() {
     w.answer(true);
     assert!(discards(&git_jobs(&mut w)).is_empty(), "not queued");
     assert_eq!(
-        w.win().message.as_ref().map(|said| said.in_english()).as_deref(),
+        w.message_says().as_deref(),
         Some("git is still making the last change: discard the next hunk once it shows")
     );
 }

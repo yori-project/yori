@@ -47,7 +47,7 @@ fn a_chip_on_another_machines_pane_opens_the_browser_at_its_forward() {
     let why = "port 3000 is taken here: in use";
     opened(&mut w, &build, 3000, Asker::Chip(pane), forwarded(3000, 3001, Some(why)));
     assert_eq!(browsed(&w.take_effects()), ["http://localhost:3001"]);
-    assert_eq!(w.footer().map(|said| said.in_english()).as_deref(), Some(why));
+    assert_eq!(w.footer_says().as_deref(), Some(why));
 
     // Refused: the daemon's words on the pane's bar, and no page.
     opened(&mut w, &build, 4000, Asker::Chip(pane), Err("nothing listens on build:4000".into()));
@@ -161,7 +161,7 @@ fn the_forward_commands_ask_by_machine_and_port() {
         asker: Asker::Command,
         result: Err("build:3000 isn't forwarded".into()),
     });
-    assert_eq!(w.footer().map(|said| said.in_english()).as_deref(), Some("build:3000 isn't forwarded"));
+    assert_eq!(w.footer_says().as_deref(), Some("build:3000 isn't forwarded"));
     assert_eq!(
         w.run(Command::ForwardStop, &["build".into()]),
         Err("which forward? `forward.stop` needs its machine and port".into())

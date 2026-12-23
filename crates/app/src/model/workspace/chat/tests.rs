@@ -190,7 +190,7 @@ fn opening_the_panel_in_a_window_too_narrow_for_it_says_why_in_the_footer() {
     too_narrow(&mut w);
     assert!(w.chat_shown().is_none());
     let said = "make the window wider to chat: there's no room for the chat beside the panes";
-    assert_eq!(w.win().message.as_ref().map(|said| said.in_english()).as_deref(), Some(said));
+    assert_eq!(w.message_says().as_deref(), Some(said));
     let short = w.win().message_short.as_ref().map(|(_, short)| short.in_english());
     assert_eq!(short.as_deref(), Some("too narrow to chat"), "where the footer has no room for it all");
 }

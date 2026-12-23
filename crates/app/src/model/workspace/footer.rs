@@ -61,3 +61,16 @@ impl Workspace {
         (self.footer().as_ref() == Some(full)).then_some(short)
     }
 }
+
+#[cfg(test)]
+impl Workspace {
+    /// The footer's words in English.
+    pub fn footer_says(&self) -> Option<String> {
+        self.footer().map(|said| said.in_english())
+    }
+
+    /// The last message's words in English.
+    pub fn message_says(&self) -> Option<String> {
+        self.win().message.as_ref().map(Said::in_english)
+    }
+}

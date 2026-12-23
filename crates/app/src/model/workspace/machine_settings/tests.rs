@@ -143,10 +143,7 @@ fn only_an_ssh_address_sent_from_a_card_is_answered_on_it() {
     assert!(!w.on_card_ssh_set(&build, &at("alice@build"), &Ok(())));
     assert_eq!(w.machine_settings.cards[&build].ssh, None);
     w.on_ssh_set(&build, at("x"), Err("no machine is called \"build\"".into()));
-    assert_eq!(
-        w.win().message.as_ref().map(|said| said.in_english()).as_deref(),
-        Some("no machine is called \"build\"")
-    );
+    assert_eq!(w.message_says().as_deref(), Some("no machine is called \"build\""));
     // Sent from the card: answered on it, once.
     w.type_in_card(&build, CardField::Ssh).unwrap();
     w.card_key(None, "alice@build");

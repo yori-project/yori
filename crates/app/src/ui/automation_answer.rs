@@ -86,58 +86,7 @@ impl App {
 
     fn answer(&mut self, body: &Value, event_loop: &ActiveEventLoop) -> Value {
         match body["cmd"].as_str() {
-            Some("state") => {
-                let mut s = state::state(&self.workspace, &self.facts());
-                s["ok"] = json!(true);
-                s["fonts"] = json!({
-                    "ui": self.fonts.family(text::Face::Ui),
-                    "mono": self.fonts.family(text::Face::Mono),
-                    "fallbacks": self.fonts.fallbacks(),
-                    "uncovered": self.fonts.uncovered.iter().map(|c| c.to_string()).collect::<Vec<_>>(),
-                });
-                s["cell"] = json!({"width": self.cell.0, "height": self.cell.1});
-                let now = Instant::now();
-                s["window"]["cursor_blink"] = json!({"blinking": self.blink_wanted(now), "on": self.blink_on(now)});
-                s["adapter"] = json!(self.gpu.as_ref().map(|g| g.adapter_name()));
-                s["problems"] = json!(self.workspace.problems);
-                s["window"]["option_as_alt"] = json!(self.told_option_as_alt.map(OptionAsAlt::as_str));
-                s["settings"]["values"] = self.settings.to_json();
-                s["settings"]["file"] = json!(self.paths.config.join("settings.toml"));
-                s["settings"]["status"] = json!(self.settings_status);
-                s["settings"]["saving"] = json!(self.saving > 0);
-                s["settings"]["editing"] = json!(self.font_field);
-                s["settings"]["themes"] =
-                    self.workspace.themes.iter().map(|(id, name)| json!({"id": id, "name": name})).collect();
-                let mut theme = self.theme.to_json();
-                theme["choice"] = json!(self.settings.theme.id());
-                theme["system"] = json!(self.system_dark.map(|d| if d { "dark" } else { "light" }));
-                s["theme"] = theme;
-                let styles = body["styles"] == true;
-                if let Some(panes) = s["panes"].as_array_mut() {
-                    for p in panes.iter_mut() {
-                        let Some(pane) =
-                            p["id"].as_str().and_then(PaneId::parse).and_then(|id| self.workspace.panes.get(&id))
-                        else {
-                            continue;
-                        };
-                        let (fonts, missing) = self.terminals.fonts_of(pane);
-                        let mut families: Vec<&str> = fonts.iter().map(|f| self.fonts.family_of(*f)).collect();
-                        families.sort_unstable();
-                        families.dedup();
-                        p["drawn"]["fonts"] = json!(families);
-                        p["drawn"]["missing"] = json!(missing);
-                        if styles {
-                            p["drawn"]["runs"] = state::styled_rows(pane);
-                        }
-                    }
-                }
-                self.add_rects(&mut s);
-                if cfg!(feature = "harness") && body["texts"] == true {
-                    s["texts"] = self.texts_drawn();
-                }
-                s["sidebar"]["pin_drag"] = self.pin_drag();
-                s
-            }
+            Some("state") => self.state_answer(body),
             Some("do") => {
                 let Some(id) = body["command"].as_str() else { return automation::error("`do` needs `command`") };
                 let Some(command) = Command::from_id(id) else {
@@ -170,6 +119,64 @@ impl App {
                 json!({"ok": true})
             }
             other => automation::error(&format!("no request called {other:?}")),
+        }
+    }
+
+    /// The reply to `state`.
+    fn state_answer(&mut self, body: &Value) -> Value {
+        let mut s = state::state(&self.workspace, &self.facts());
+        s["ok"] = json!(true);
+        s["fonts"] = json!({
+            "ui": self.fonts.family(text::Face::Ui),
+            "mono": self.fonts.family(text::Face::Mono),
+            "fallbacks": self.fonts.fallbacks(),
+            "uncovered": self.fonts.uncovered.iter().map(|c| c.to_string()).collect::<Vec<_>>(),
+        });
+        s["cell"] = json!({"width": self.cell.0, "height": self.cell.1});
+        let now = Instant::now();
+        s["window"]["cursor_blink"] = json!({"blinking": self.blink_wanted(now), "on": self.blink_on(now)});
+        s["adapter"] = json!(self.gpu.as_ref().map(|g| g.adapter_name()));
+        s["problems"] = json!(self.workspace.problems);
+        s["window"]["option_as_alt"] = json!(self.told_option_as_alt.map(OptionAsAlt::as_str));
+        s["settings"]["values"] = self.settings.to_json();
+        s["settings"]["file"] = json!(self.paths.config.join("settings.toml"));
+        s["settings"]["status"] = json!(self.settings_status);
+        s["settings"]["saving"] = json!(self.saving > 0);
+        s["settings"]["editing"] = json!(self.font_field);
+        s["settings"]["themes"] =
+            self.workspace.themes.iter().map(|(id, name)| json!({"id": id, "name": name})).collect();
+        let mut theme = self.theme.to_json();
+        theme["choice"] = json!(self.settings.theme.id());
+        theme["system"] = json!(self.system_dark.map(|d| if d { "dark" } else { "light" }));
+        s["theme"] = theme;
+        self.add_pane_fonts(&mut s, body["styles"] == true);
+        self.add_rects(&mut s);
+        if cfg!(feature = "harness") && body["texts"] == true {
+            s["texts"] = self.texts_drawn();
+        }
+        s["sidebar"]["pin_drag"] = self.pin_drag();
+        s
+    }
+
+    /// Each pane's fonts as drawn, what they lack and, with `styles`, its
+    /// rows' runs of one style.
+    fn add_pane_fonts(&self, s: &mut Value, styles: bool) {
+        if let Some(panes) = s["panes"].as_array_mut() {
+            for p in panes.iter_mut() {
+                let Some(pane) = p["id"].as_str().and_then(PaneId::parse).and_then(|id| self.workspace.panes.get(&id))
+                else {
+                    continue;
+                };
+                let (fonts, missing) = self.terminals.fonts_of(pane);
+                let mut families: Vec<&str> = fonts.iter().map(|f| self.fonts.family_of(*f)).collect();
+                families.sort_unstable();
+                families.dedup();
+                p["drawn"]["fonts"] = json!(families);
+                p["drawn"]["missing"] = json!(missing);
+                if styles {
+                    p["drawn"]["runs"] = state::styled_rows(pane);
+                }
+            }
         }
     }
 
