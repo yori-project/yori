@@ -148,11 +148,20 @@ create_dmg() {
   mkdir -p "$(dirname "$dest")"
   rm -f "$dest"
 
+  # Automatic sizing can leave too little room for filesystem metadata.
+  # Use apparent size so compressed or cloned source files count in full.
+  local payload_kib capacity_kib
+  local metadata_kib=$((32 * 1024))
+  payload_kib="$(du -Aks "$stage" | cut -f1)"
+  [[ "$payload_kib" =~ ^[1-9][0-9]*$ ]] || { echo "::error::invalid bundle size" >&2; return 1; }
+  capacity_kib=$((payload_kib + metadata_kib))
+
   # macOS runners occasionally hit a transient "Resource busy" from Spotlight
   # indexing the freshly mounted image; retry a few times before failing.
   local attempt
   for attempt in 1 2 3; do
-    if hdiutil create -volname "Yori" -srcfolder "$stage" -ov -format UDZO -imagekey zlib-level=9 "$dest"; then
+    if hdiutil create -size "${capacity_kib}k" -volname "Yori" -srcfolder "$stage" \
+      -ov -format UDZO -imagekey zlib-level=9 "$dest"; then
       return 0
     fi
     if [ "$attempt" -lt 3 ]; then

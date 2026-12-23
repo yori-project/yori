@@ -55,3 +55,17 @@ Linux sandbox dependencies and licence notices. The revised design
 addresses all three. Compare a pinned Git digest even in shallow
 checkouts. Verify architecture-specific metadata, upgrades, builds on
 two Linux hosts and rejection of stale sources and blocked isolation.
+
+## Disk image capacity
+
+All three attempts at packing the candidate ran out of space inside
+the image. The same staged files fit with explicit capacity. Measure
+the staged folder's apparent size in KiB after signing, without following
+the Applications link. Add 32 MiB for filesystem metadata and allocation
+rounding. Pass that capacity to the existing compressed image command.
+Measurement, creation and verification failures still stop the build.
+No change to signing, privileges, contents, approvals or publication.
+Test the actual candidate and check the mounted image read-only.
+
+Independent review accepted the sizing rule with explicit KiB units,
+validation and a read-only mount check outside the protected job.
