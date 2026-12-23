@@ -43,7 +43,7 @@ crates.
 - **T5t.1 Messages and the English pack**: the language pack format, the
   `language` setting, and a check that finds text no pack holds.
 - **T5t.2 Every text from the pack**: the app's words move out of the code,
-  one area at a time, with the English unchanged.
+  one area at a time, and the English is tightened as it goes.
 - **T5t.3 Japanese text**: font choice by language, line breaking, and
   widths measured rather than counted.
 - **T5t.4 The Japanese pack**: glossary, translation and a second pass

@@ -81,9 +81,9 @@ For each text, the first of these that has it and can use it:
 3. the person's `en.toml`;
 4. the shipped English, which has every text.
 
-A text can't be used when it names a value English doesn't have. Whether it
-can when it leaves one out is question 1 below; that rule waits for its
-answer.
+A text can't be used when it names a value English doesn't have. Nor can it
+when it leaves one out, except a count, in a form that stands for exactly one
+number.
 
 ### In code
 
@@ -229,7 +229,8 @@ Not covered: the network and machines handing over play no part here.
    worse than one in English. The count alone may be left out, and only in a
    form that stands for exactly one number: English `one` ("a terminal"),
    never Japanese `other`, which stands for all of them, nor Russian `one`,
-   which is also 21. *Alternative:* use it, and only report it.
+   which is also 21. *Alternative:* use it, and only report it. **Owner:** as recommended
+   (2026-12-23).
 
 ## Review
 

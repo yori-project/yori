@@ -18,7 +18,7 @@ its script needs one. A text a pack lacks shows in English.
 - **T5t.1 Messages and the English pack.** The pack format, the `language`
   setting, and a check that finds text no pack holds.
 - **T5t.2 Every text from the pack.** The app's own words move out of the
-  code, one area at a time, with the English unchanged.
+  code, one area at a time, and the English is tightened as it goes (Q13).
 - **T5t.3 Japanese text.** Font choice by language, line breaking, and
   widths measured rather than counted.
 - **T5t.4 The Japanese pack.** Its glossary, the translation and a second
@@ -289,8 +289,11 @@ Raised by the owner, 2026-12-23.
 
 ### Q13. In what order does it land?
 
-- **Proposal:** T5t.1 first. Then T5t.2 as one pull request per area, each
-  leaving the English word for word as it was: settings and commands;
+- **Proposal:** T5t.1 first. Then T5t.2 as one pull request per area, each in
+  two steps: the words move exactly as they are, then a commit of its own
+  tightens the English (shorter, plainer, one way to say one thing), with a
+  before-and-after list for the owner. Trust, pairing, sharing and removal
+  texts still say everything they said. The areas: settings and commands;
   sidebar, tabs and pane bar; sharing, presence and chat; machines and
   pairing; files, changes and git; worktrees, history and agents;
   extensions, notices and notifications. T5t.3 runs beside it. The language
@@ -323,7 +326,7 @@ The stage is done when all of these hold:
 - [ ] Each task's design in `docs/designs/` reviewed before it was built
 - [ ] Scenarios: S-190 to S-195 pass (`--json` report attached)
 - [ ] Every scenario and smoke check from before passes in English, its
-      expected words unchanged
+      expected words changed only where the owner's list changes them
 - [ ] The second pass's report on the Japanese pack (Q9)
 - [ ] Docs updated: `client.md`, `product.md` (language pack, message),
       `app-requirements.md`, `decisions.md`, `THIRD_PARTY_NOTICES.md`, and
@@ -340,9 +343,11 @@ looks like"); what was built while waiting goes in its own column.
 
 | # | Question | Options and recommendation | Built meanwhile | Raised by / date | Owner's answer |
 |---|---|---|---|---|---|
-| 1 | Is a translation used when it leaves out a value English has, such as the name in "Remove {name}?"? | A) No: English shows and the line is reported. Only a count may be left out, and only in a form that stands for exactly one number (English `one`, never Japanese `other`). B) Yes, and only report it. **A**: a removal that doesn't say what it removes is worse than one in English. | Nothing | T5t.1's design / 2026-12-23 | |
+| 1 | Is a translation used when it leaves out a value English has, such as the name in "Remove {name}?"? | A) No: English shows and the line is reported. Only a count may be left out, and only in a form that stands for exactly one number (English `one`, never Japanese `other`). B) Yes, and only report it. **A**: a removal that doesn't say what it removes is worse than one in English. | Nothing | T5t.1's design / 2026-12-23 | **A** (2026-12-23) |
 
 ## Changes to locked answers
 
 | Q | Was | Now | Date | Why |
 |---|---|---|---|---|
+| Q13 | The English moves word for word | It moves word for word, then is tightened in a commit of its own | 2026-12-23 | The owner: streamlining some of the text helps as well |
+| Q13 | Each area merges to `main` | Everything gathers on `feature/m5t-languages`, brought up to date with `main` as it goes, and merges when it is ready to release | 2026-12-23 | The owner wants it on its own branch until then |
