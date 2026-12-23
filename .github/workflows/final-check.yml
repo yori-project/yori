@@ -50,6 +50,12 @@ jobs:
         run: |
           rustup toolchain install --no-self-update
           brew install just cargo-nextest cargo-deny
+      - name: Check extension runtime licences
+        if: matrix.group == 'source'
+        run: |
+          for package in portable probe; do
+            (cd "crates/app/panels/$package" && cargo deny --config ../../../../deny.toml check licenses)
+          done
       - name: native cache version
         id: keys
         run: echo "vt=$(awk '$0 == "name = \"yori-vt\"" { getline; print $3 }' Cargo.lock | tr -d '"')" >> "$GITHUB_OUTPUT"

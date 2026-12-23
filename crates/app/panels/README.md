@@ -8,20 +8,19 @@ No approval grants access.
 
 ## Activation
 
-Standalone app builds require the explicit `panels` development feature
-on supported targets. Workspace builds unify the scenario harness and
-must never ship. Verify absence with `just panels-disabled` on Linux.
-On Apple silicon build the standalone package both without features and
-with `--features panels`, then test both on a real Mac. Default activation
-requires a reviewed feature change after provisioning, successful native
-sandbox denial, Keychain, signing, notarisation and owner acceptance.
+The [desktop workflow](../../../docs/engineering/releases.md#extensions)
+uses `distributed-panels` on Apple silicon and x86-64 Linux. It checks
+the [public inputs](distribution/README.md) and the finished executable.
+The harness cannot be combined with distribution. Standalone development
+builds use `panels` to opt in. Verify absence in a plain build with
+`just panels-disabled` on Linux.
 
 ## Provisioning a distribution build
 
 Follow the [Notebook staging guide](../../../docs/designs/panel-staging.md)
 to prepare the signed assets and separate public trust inputs for review.
 
-The two JSON inputs remain null for development. The [probe](probe/README.md) has a separate app-owned build. Under a
+The two development JSON inputs remain null by default. Distribution ignores both. The [probe](probe/README.md) has a separate app-owned build. Under a
 separately authorised distribution process, provide **only** the public
 Ed25519 approval key as 32 JSON byte values in `approval-key.json`.
 Provide `probe.json` with `team` (10 uppercase letters or digits),

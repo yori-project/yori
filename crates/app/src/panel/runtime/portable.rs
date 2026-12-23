@@ -57,7 +57,8 @@ pub(super) fn connect(mut endpoint: Endpoint, frame: &[u8]) -> Result<Endpoint> 
 #[cfg(target_os = "linux")]
 pub(super) fn launch(frame: &[u8]) -> Result<Endpoint> {
     let runner = super::runner::verified()?;
-    let host = Endpoint::launch(runner, super::BWRAP).map_err(|_| "Cannot isolate portable runner")?;
+    let host = Endpoint::launch(runner, super::BWRAP)
+        .map_err(|_| "Cannot start the extension. Bubblewrap is missing or isolation is blocked.")?;
     connect(host, frame)
 }
 

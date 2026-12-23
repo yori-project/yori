@@ -2,11 +2,11 @@
 
 [M10f](gates/M10f.md) · [API 4 design](designs/panel-approval.md) · [Mac design and threat model](designs/mac-panel.md)
 
-**Development only.** Standalone default app builds hide panels and
-Extensions. The following steps require a supported development build
-with the explicit `panels` feature or the isolated harness.
-[Portable panels](portable-panel.md) also need a build with an embedded
-runner.
+The 0.1.28 desktop candidate includes Extensions on Apple silicon
+Macs and x86-64 Linux. Linux requires Bubblewrap and support for user
+namespaces. If isolation is blocked, the extension stays closed.
+Windows, ARM Linux and plain Cargo builds keep Extensions hidden.
+No extension is installed automatically.
 
 ## Extensions
 

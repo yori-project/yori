@@ -69,13 +69,22 @@ jobs:
       # Cargo rebuilds only the crates whose sources changed.
       - name: unchanged sources keep their times
         run: python3 -I scripts/ci-mtimes.py restore target/source-stamps.tsv
+      - name: Match the signed extension sources and build settings
+        run: |
+          set -euo pipefail
+          digest=$(git ls-tree HEAD -- rust-toolchain.toml .cargo scripts/rustc-wrapper.sh crates/app/panels/{portable,probe} | shasum -a 256)
+          if [[ ${digest%% *} != 1172e3887e221bb9555dc5e407ccd699bc132d6e1776588375edc2918f7b6399 ]]; then
+            echo "::error::Review and sign the changed extension runtime before building the desktop"
+            exit 1
+          fi
       # The app and its installer: `yori update` unzips the two and runs
       # the installer, which builds Yori.app for that Mac.
       - if: github.ref_type == 'tag' || github.event.inputs.verify_public == 'true'
         uses: ./.github/actions/joint-inputs
       - name: the app
         run: |
-          cargo build --release --locked -p yori-app
+          cargo build --release --locked -p yori-app --features distributed-panels
+          cargo run --locked --release -p yori-release-prep --example check-desktop -- target/release/yori-app
           mkdir -p out app
           cp target/release/yori-app target/release/yori-app-install app/
           ditto -c -k app out/Yori-macos-aarch64.zip
@@ -159,11 +168,23 @@ jobs:
             cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}-
       - name: unchanged sources keep their times
         run: python3 -I scripts/ci-mtimes.py restore target/source-stamps.tsv
+      - name: Build the locked extension runner before Cargo goes offline
+        if: matrix.arch == 'x86_64'
+        working-directory: crates/app/panels/portable
+        run: |
+          rustup target add x86_64-unknown-linux-musl
+          export RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+          cargo build --locked --release --target x86_64-unknown-linux-musl
       - if: github.ref_type == 'tag' || github.event.inputs.verify_public == 'true'
         uses: ./.github/actions/joint-inputs
       - name: the app
         run: |
-          cargo build --release --locked -p yori-app
+          if [[ "${{ matrix.arch }}" == x86_64 ]]; then
+            cargo build --release --locked -p yori-app --features distributed-panels
+          else
+            cargo build --release --locked -p yori-app
+          fi
+          cargo run --locked --release -p yori-release-prep --example check-desktop -- target/release/yori-app
           mkdir -p out
           cp target/release/yori-app target/release/yori-app-install out/
           said="$(out/yori-app --version)"
@@ -272,6 +293,7 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           cargo build --release --locked --bin yori-app
+          cargo run --locked --release -p yori-release-prep --example check-desktop -- target/release/yori-app.exe
           $said = (& .\target\release\yori-app.exe --version | Out-String).Trim()
           Write-Host $said
           if ($env:YORI_RELEASE) {

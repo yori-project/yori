@@ -180,3 +180,23 @@ in a temporary checkout and checks the resulting lock with `cargo fetch
 --locked`. If any required package is unavailable or dependencies have
 changed, resolve and review that change separately. No commits, tags,
 publication or changes to running installations are automatic.
+
+## Extensions
+
+Use the standalone app package. On Apple silicon and x86-64 Linux run
+`cargo build --release --locked -p yori-app --features distributed-panels`.
+On Linux first install the Rust target `x86_64-unknown-linux-musl` and
+run this in `crates/app/panels/portable` before Cargo goes offline.
+
+```sh
+export RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+cargo build --locked --release --target x86_64-unknown-linux-musl
+```
+
+Keep the flags local to the runner build. The Debian and RPM x86-64
+packages require Bubblewrap. On Windows and ARM Linux omit the feature.
+Check each native executable before packaging with
+`cargo run --release --locked -p yori-release-prep --example check-desktop -- PATH`.
+Test `--third-party-notices` on the two supported builds. Check the
+[independent inputs](../../crates/app/panels/distribution/README.md)
+before approving a new runtime. A catalogue update needs no rebuild.

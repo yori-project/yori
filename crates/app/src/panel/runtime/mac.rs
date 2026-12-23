@@ -47,6 +47,13 @@ fn probe(package: &Package) -> Result<trust::Distribution> {
         });
     }
     let _ = package;
+    #[cfg(feature = "distributed-panels")]
+    return Ok(trust::Distribution {
+        team: "SG3UWWGPGQ".into(),
+        probe_digest: env!("YORI_PROBE_DIGEST").into(),
+        probe: include_bytes!(concat!(env!("OUT_DIR"), "/probe")).to_vec(),
+    });
+    #[cfg(not(feature = "distributed-panels"))]
     serde_json::from_str(include_str!("../../../panels/probe.json")).map_err(|_| "No provisioned Mac sandbox probe")
 }
 impl<'a> Installed<'a> {

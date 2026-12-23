@@ -5,7 +5,8 @@
 A portable panel is one Wasm module that runs on Mac and Linux. Its
 author signs the release with their own key and needs no Apple account.
 The app interprets it with its own runner, inside the same sandbox,
-watchdog and permissions as every panel. Default builds have no panels.
+watchdog and permissions as every panel. See the [desktop build guide](engineering/releases.md#extensions)
+for supported packages. Plain Cargo builds have no panels.
 
 To publish or review one, follow the plugin catalogue's
 [portable guide](https://github.com/yori-project/plugins/blob/main/docs/portable.md).
