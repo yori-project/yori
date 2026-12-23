@@ -295,7 +295,8 @@ jobs:
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          cargo build --release --locked --bin yori-app
+          # `-p`: a build of the whole workspace turns on the test hooks.
+          cargo build --release --locked -p yori-app
           cargo run --locked --release -p yori-release-prep --example check-desktop -- target/release/yori-app.exe
           $said = (& .\target\release\yori-app.exe --version | Out-String).Trim()
           Write-Host $said

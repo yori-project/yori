@@ -3,6 +3,7 @@
 use anyhow::{Context, Result, ensure};
 use std::{env, fs, path::Path};
 
+mod test_hooks;
 mod usage_reports;
 
 const MAC: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
@@ -19,6 +20,7 @@ fn main() -> Result<()> {
     if LINUX {
         check(&app, &root.join("portable/target/x86_64-unknown-linux-musl/release/panel-runner"), true)?;
     }
+    test_hooks::check_without(&app)?;
     check_usage_reports(&app)
 }
 

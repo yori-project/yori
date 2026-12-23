@@ -24,10 +24,11 @@ path = "src/main.rs"
 # the release it is tested with (`YORI_TEST_APP_RELEASE`). Every build that
 # tests use has it (`yori-app-scenarios`'s dependency, the dev-dependency below,
 # the harness's own `cargo build
-# --workspace --bin yori-app --features yori-app/harness`); `just install` builds `-p yori-app`
-# alone, so the shipped app never has it, and `just check` checks that
-# build on its own and that the shipped line turns it on nowhere
-# (`shipped-without-harness`).
+# --workspace --bin yori-app --features yori-app/harness`), and so has any build
+# of the whole workspace, `cargo build --bin yori-app` among them. The app
+# people run is built with `-p yori-app`, which leaves it out; `just check`
+# lints that build on its own, and the release's `check-desktop` refuses
+# an app that has it.
 harness = ["panels"]
 panels = []
 distributed-panels = ["panels", "dep:sha2"]
