@@ -145,6 +145,11 @@ impl Paths {
         self.app_home.join("app.sock")
     }
 
+    /// The usage report's file.
+    pub fn usage(&self) -> PathBuf {
+        self.app_home.join("usage.json")
+    }
+
     /// The saved layout.
     pub fn layout(&self) -> PathBuf {
         self.app_home.join("layout.json")

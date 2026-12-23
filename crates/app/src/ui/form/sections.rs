@@ -6,7 +6,7 @@ use super::card::{Card, Ctx, Row};
 use super::controls::{self, CONTROL, Choices, Extent, Place, Shows, Size, Wrap, text, words};
 use super::{Choice, Form};
 use crate::model::layout::Rect;
-use crate::model::settings::{TERMINAL_FONT_SIZES, UI_FONT_SIZES};
+use crate::model::settings::{TERMINAL_FONT_SIZES, UI_FONT_SIZES, UsageReports};
 use crate::model::settings_width::SettingsWidth;
 use crate::model::theme::Rgba;
 use crate::model::ui_font::UiFont;
@@ -50,7 +50,7 @@ fn word(w: &str) -> Choice {
 }
 
 /// This app's version and Update all,
-/// then what stays when a terminal is closed.
+/// then what stays when a terminal is closed, and what is reported.
 fn general(c: &mut Ctx, card: &mut Card) {
     yori_row(c, card);
     let settings = c.page.form.settings;
@@ -60,6 +60,24 @@ fn general(c: &mut Ctx, card: &mut Card) {
     let help = "To your clipboard (OSC 52). They can never read it.";
     let at = card.row(c, row("Programs may copy", help, "clipboard_writes"), controls::switch_extent());
     controls::switch(c.s, c.page.look, at, settings.clipboard_writes);
+    usage_row(c, card);
+}
+
+/// Anonymous usage reports: exactly what one holds as its words, the
+/// privacy policy and the switch as its controls. It shows off while the
+/// setting can't be read, as none is sent then.
+fn usage_row(c: &mut Ctx, card: &mut Card) {
+    let help = "Once on each day you use Yori: a random ID for this app, one for each machine you own, and how many \
+                sessions each has. Nothing else.";
+    let policy = Button {
+        label: "Privacy policy",
+        target: Target::PrivacyPolicy,
+        tip: "What is sent, why, and how long it's kept",
+    };
+    let extent = controls::button_and_switch_extent(pill_width(c, &policy));
+    let at = card.row(c, row("Anonymous usage reports", help, "usage_reports"), extent);
+    pill_button(c, controls::beside_switch(at), policy);
+    controls::switch(c.s, c.page.look, at, c.page.form.settings.usage_reports == UsageReports::On);
 }
 
 /// Yori: this app's version as its words, and "Update all": this machine

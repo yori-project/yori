@@ -100,6 +100,7 @@ notices! {
     GitChecked { .. } => "notice: whether a machine has git", Feature;
     GitRead { .. } => "notice: a git read's answer", Window;
     ShellRead { .. } => "notice: a shell log read", Window;
+    UsageId { .. } => "notice: a machine's usage id", Window;
 }
 
 /// Which pane event this is, in a few words, as [`Notice::kind`] says.

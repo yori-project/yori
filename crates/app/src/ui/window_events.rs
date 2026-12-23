@@ -5,7 +5,6 @@
 use super::ime::{ImeEvent, Source};
 use super::user_event::UserEvent;
 use super::{App, input, platform};
-use crate::config;
 use crate::model::keymap::Platform;
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, Ime, MouseButton, WindowEvent};
@@ -49,19 +48,11 @@ impl ApplicationHandler<UserEvent> for App {
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
         // The settings, the fonts, a notification clicked: every window
         // shows what they change. Notices redraw what they change themselves.
-        let everywhere = !matches!(event, UserEvent::Wake | UserEvent::Paste { .. } | UserEvent::Automation(_));
-        let why = match &event {
-            UserEvent::Wake => "a notice",
-            UserEvent::Panel(..) => "a panel reply",
-            UserEvent::Extensions(_) => "the installed extensions",
-            UserEvent::Fonts => "the installed fonts read",
-            UserEvent::Automation(_) => "automation",
-            UserEvent::Paste { .. } => "a paste",
-            UserEvent::Config(_) => "the settings",
-            UserEvent::Mono(_) => "the terminal font found",
-            UserEvent::Notification(_) => "a notification",
-        };
-        self.turn(event_loop, why, |app| {
+        let everywhere = !matches!(
+            event,
+            UserEvent::Wake | UserEvent::Paste { .. } | UserEvent::Automation(_) | UserEvent::GatherUsage(_)
+        );
+        self.turn(event_loop, event.reason(), |app| {
             app.user_event_in(event_loop, event);
             if everywhere {
                 app.redraw_all();
@@ -125,10 +116,10 @@ impl App {
                 self.noting(&why, |app| app.automation(request, event_loop));
             }
             UserEvent::Paste { to, text } => self.pasted(to, text),
-            UserEvent::Config(config::Notice::Loaded(loaded)) => self.apply_config(*loaded),
-            UserEvent::Config(config::Notice::Saved { id, result }) => self.saved(id, result),
+            UserEvent::Config(notice) => self.heard_config(notice),
             UserEvent::Mono(faces) => self.mono_loaded(faces),
             UserEvent::Notification(heard) => self.heard_notification(heard),
+            UserEvent::GatherUsage(round) => self.reporting.gather(round),
         }
     }
 

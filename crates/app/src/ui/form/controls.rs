@@ -23,6 +23,8 @@ const PILL_PAD: f32 = 12.0;
 const FIELD: f32 = 220.0;
 /// A switch.
 const SWITCH: (f32, f32) = (42.0, 24.0);
+/// Between a switch and a button beside it.
+const BESIDE_SWITCH: f32 = 12.0;
 /// Between the lines of a choice that wraps.
 const LINE_GAP: f32 = 6.0;
 
@@ -55,6 +57,16 @@ impl Extent {
 /// A switch's size.
 pub(super) fn switch_extent() -> Extent {
     Extent::wide(SWITCH.0)
+}
+
+/// A button `button` wide and a switch at its right, on one line.
+pub(super) fn button_and_switch_extent(button: f32) -> Extent {
+    Extent::wide(button + BESIDE_SWITCH + SWITCH.0)
+}
+
+/// Where the button beside the switch at `at` goes.
+pub(super) fn beside_switch(at: Place) -> Place {
+    Place { right: at.right - SWITCH.0 - BESIDE_SWITCH, ..at }
 }
 
 /// A stepper's size.

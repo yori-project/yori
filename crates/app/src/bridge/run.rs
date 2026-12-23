@@ -288,7 +288,8 @@ impl Carrier {
             | Effect::Look { .. }
             | Effect::GitRead { .. }
             | Effect::Git { .. }
-            | Effect::Arrange { .. }) => self.asking_effect(e),
+            | Effect::Arrange { .. }
+            | Effect::UsageId { .. }) => self.asking_effect(e),
             Effect::Forwards(effect) => forwards::run(effect, here, &self.notify, &mut self.tasks),
             Effect::Browse { .. } => {
                 unreachable!("the window opens a page itself: no `Browse` reaches the client thread")

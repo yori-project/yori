@@ -63,6 +63,10 @@ impl App {
             Notice::ShellRead { machine, terminal, result } => {
                 self.workspace.on_shell_read(&machine, &terminal, result)
             }
+            Notice::UsageId { machine, id } => {
+                self.reporting.answered(&machine, id);
+                false
+            }
             Notice::Sessions(list) => {
                 self.workspace.on_sessions(list);
                 self.check_build();

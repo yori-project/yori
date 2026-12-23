@@ -15,7 +15,7 @@ yori-proto = { version = "0.1.19" }
 yori-release = { version = "0.1.19" }
 yori-install-folders = { version = "0.1.19" }
 yori-vt = { version = "0.1.19" }
-yori-client = { version = "0.1.19" }
+yori-client = { version = "0.1.29" }
 yori-automation = { path = "crates/automation" }
 yori-app = { path = "crates/app" }
 yori-scenario = { version = "0.1.19" }

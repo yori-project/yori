@@ -171,6 +171,7 @@ impl App {
             t @ (Target::Setting(..)
             | Target::FontField
             | Target::SettingsPage
+            | Target::PrivacyPolicy
             | Target::SettingsSection(_)
             | Target::DropdownButton(_)) => self.press_settings(t),
             t @ (Target::CardField(..)

@@ -8,7 +8,7 @@ use super::text::Fonts;
 use super::user_event::UserEvent;
 use super::{
     App, chosen_theme, echo, input, link_opener, notify, platform, reopen, scene, sound, system_sounds, terminal, text,
-    windows,
+    usage, windows,
 };
 use crate::automation;
 use crate::bridge::Bridge;
@@ -110,13 +110,7 @@ pub fn run() -> Result<(), String> {
         send(&heard, UserEvent::Config(notice));
     })
     .map_err(|e| format!("watching {}: {e}", paths.config.display()))?;
-    let settings_file = {
-        let file = paths.config.join("settings.toml").display().to_string();
-        match paths.home.as_ref().map(|h| h.display().to_string()).filter(|h| !h.is_empty()) {
-            Some(home) if file.starts_with(&format!("{home}/")) => format!("~{}", &file[home.len()..]),
-            _ => file,
-        }
-    };
+    let settings_file = settings_file_shown(&paths);
     let notify = proxy.clone();
     // The `yori` its launcher names, read once; that variable and YORI_BIN
     // are kept from the daemon and so from every terminal.
@@ -126,6 +120,7 @@ pub fn run() -> Result<(), String> {
     })
     .map_err(|e| format!("starting the client thread: {e}"))?;
     let notifier = notifier_to(proxy.clone());
+    let reporting = usage::Reporting::start(proxy.clone(), &paths, &settings);
     // The cursor stops blinking this long after the last output or input:
     // `blink_for` in the timer table (30 s).
     let blink_for = yori_proto::timers::get().blink_for;
@@ -205,6 +200,7 @@ pub fn run() -> Result<(), String> {
         blink_for,
         exe: crate::install::Exe::current(),
         config,
+        reporting,
         user_themes: Vec::new(),
         system_dark: None,
         told_option_as_alt: None,
@@ -246,6 +242,16 @@ fn shutdown(mut app: App, result: Result<(), winit::error::EventLoopError>) -> R
     workers.finish();
     result.map_err(|e| format!("the window's event loop: {e}"))?;
     reopen.start_if_asked()
+}
+
+/// `settings.toml`'s place, as the settings tab says it: from `~` in the
+/// person's home folder.
+fn settings_file_shown(paths: &Paths) -> String {
+    let file = paths.config.join("settings.toml").display().to_string();
+    match paths.home.as_ref().map(|h| h.display().to_string()).filter(|h| !h.is_empty()) {
+        Some(home) if file.starts_with(&format!("{home}/")) => format!("~{}", &file[home.len()..]),
+        _ => file,
+    }
 }
 
 /// Only an app a test started (`YORI_TEST_STARTED`) lets a test hold its

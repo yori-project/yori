@@ -62,6 +62,7 @@ mod terminal_find;
 mod titles;
 mod update_all;
 mod update_pill;
+pub mod usage;
 mod windows;
 mod workers;
 mod worktrees;

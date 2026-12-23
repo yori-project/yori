@@ -20,6 +20,15 @@ pub(super) fn font_missing(family: &str) -> String {
 }
 
 impl App {
+    /// What the config folder's thread says: it was read again, or a
+    /// change was written to it.
+    pub(super) fn heard_config(&mut self, notice: config::Notice) {
+        match notice {
+            config::Notice::Loaded(loaded) => self.apply_config(*loaded),
+            config::Notice::Saved { id, result } => self.saved(id, result),
+        }
+    }
+
     /// The config folder was read again: apply what it says.
     pub(super) fn apply_config(&mut self, loaded: config::Loaded) {
         self.config_problems = loaded.problems;
@@ -46,6 +55,7 @@ impl App {
         self.workspace.echo.voice = self.settings.echo_voice.clone();
         self.workspace.agent_sounds = AgentSounds::from(&self.settings);
         self.workspace.sounds.choices.follow(&self.settings);
+        self.reporting.follow(&self.settings);
         if old.notify != self.settings.notify {
             self.workspace.set_notify(self.settings.notify);
         }

@@ -95,8 +95,8 @@ impl App {
         if press.action != KeyAction::Release {
             self.modifiers.pressed(press.code);
         }
-        if press.action == KeyAction::Press && !press.dead && !press.text.is_empty() {
-            self.dismiss_input_warning();
+        if press.action == KeyAction::Press {
+            self.key_went_down(&press);
         }
         if self.overlay_took_key(&press) || self.field_took_key(&press) || self.view_took_key(&press) {
             return;
@@ -115,6 +115,15 @@ impl App {
         }
         if !self.command_took_key(&press) {
             self.unbound_key(&press, at);
+        }
+    }
+
+    /// `press`, new and not a repeat, whoever takes it: the app is in use,
+    /// and text typed answers a warning about input.
+    fn key_went_down(&mut self, press: &KeyPress) {
+        self.reporting.note_use();
+        if !press.dead && !press.text.is_empty() {
+            self.dismiss_input_warning();
         }
     }
 

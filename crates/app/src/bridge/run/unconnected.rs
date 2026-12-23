@@ -94,6 +94,7 @@ fn machine_refusal(effect: Effect, why: String) -> Option<Notice> {
         Effect::SetHomeRelay { machine, relay } => Some(Notice::HomeRelaySet { machine, relay, result: Err(why) }),
         Effect::NameMachine { machine, name } => Some(Notice::Named { machine, name, result: Err(why) }),
         Effect::Forget { machine, .. } => Some(Notice::NotForgotten { machine, why }),
+        Effect::UsageId { machine } => Some(Notice::UsageId { machine, id: None }),
         Effect::Worktrees(asked) => Some(Notice::Worktrees(asked.unanswered(why))),
         Effect::Forwards(asked) => Some(Notice::Forwards(asked.unanswered(why))),
         _ => None,

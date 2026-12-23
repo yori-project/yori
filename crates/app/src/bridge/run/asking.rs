@@ -33,14 +33,36 @@ impl Carrier {
             }
             Effect::ListFolder { machine, path, asker } => self.list_folder(machine, path, asker),
             Effect::EditPins { machine, op, edit } => self.edit_pins(machine, op, edit),
-            Effect::GitCheck { machine } => self.git_check(machine),
+            e @ (Effect::GitCheck { .. } | Effect::GitRead { .. } | Effect::Git { .. }) => self.git_effect(e),
             Effect::Open { argv } => self.open(argv),
             Effect::Look { machine, exec } => self.look(machine, exec),
-            Effect::GitRead { machine, folder } => self.git_read(machine, folder),
-            Effect::Git { pane, machine, job } => self.git(pane, machine, job),
             Effect::Arrange { machine, op, session, edit } => self.arrange(machine, op, session, edit),
+            Effect::UsageId { machine } => self.usage_id(machine),
             _ => unreachable!("only the effects `carry_out_connected` routes to `asking_effect` reach it"),
         }
+    }
+
+    /// Whether a machine has git, a read of a folder there, or a job.
+    fn git_effect(&mut self, effect: Effect) {
+        match effect {
+            Effect::GitCheck { machine } => self.git_check(machine),
+            Effect::GitRead { machine, folder } => self.git_read(machine, folder),
+            Effect::Git { pane, machine, job } => self.git(pane, machine, job),
+            _ => unreachable!("only git's effects reach `git_effect`"),
+        }
+    }
+
+    /// A machine's usage ID, or none where its daemon can't tell one (it is
+    /// older than usage IDs, or no longer connected).
+    fn usage_id(&mut self, machine: MachineId) {
+        let (c, notify) = (self.clients.of(&machine), self.notify.clone());
+        self.tasks.push(tokio::spawn(async move {
+            let id = match c {
+                Some(c) => c.usage_id().await.ok().flatten(),
+                None => None,
+            };
+            notify.send(Notice::UsageId { machine, id }).await;
+        }));
     }
 
     fn viewer_file_effect(&mut self, effect: Effect) {
