@@ -10,6 +10,7 @@
 # The app's rules, which its `check` runs.
 app-rules: app-reaches-its-allowlist app-scenario-end-apart (ships-without-harness "yori-app")
     cargo clippy --locked -p yori-app -- -D warnings
+    if [[ "{{os()}}-{{arch()}}" == macos-aarch64 ]]; then cargo clippy --locked -p yori-app --features distributed-panels -- -D warnings; fi
 
 # Fail, naming what was found, unless the app reaches exactly its own
 # crates, those `yori-client` needs and `yori-install-folders` (the rule

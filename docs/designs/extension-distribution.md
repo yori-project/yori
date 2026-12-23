@@ -1,6 +1,6 @@
 # T10f.16 · Distribute Extensions
 
-[Desktop gate](../gates/M10f-desktop.md) · Reviewed · 23 December 2026
+[Desktop gate](../gates/M10f-desktop.md) · Built · 23 December 2026
 
 ## Promises
 
@@ -69,3 +69,18 @@ Test the actual candidate and check the mounted image read-only.
 
 Independent review accepted the sizing rule with explicit KiB units,
 validation and a read-only mount check outside the protected job.
+
+## Verification
+
+The independent implementation review found no code blockers. Include
+the standalone distribution feature in the Apple silicon lint pass.
+The [branch rehearsal](https://github.com/yori-project/yori/actions/runs/51260037641)
+verified all four desktop targets and the previous public release.
+The Linux runner reproduced the pinned digest on both builders.
+With the staged 0.1.28 crates the Mac and Linux standalone apps installed
+Notebook from the live catalogue in scratch homes. The Mac launch
+started with no grants. Linux saved a synthetic note with only storage
+enabled. The Mac image mounted read-only and passed signature, bundle,
+version and embedded file checks after sizing. Test upgrades from 0.1.27
+installed Bubblewrap on Ubuntu 26.04 and Fedora 44. These local builds
+used no production signing credentials.
