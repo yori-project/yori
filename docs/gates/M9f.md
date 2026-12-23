@@ -37,8 +37,8 @@ D13 said usage reporting is off until the user turns it on.
   switch: totals much closer to the truth, but it reverses D13. B) Off,
   with only a Settings switch: almost nobody would find it.
 - **Owner's answer:** A, on by default with a setting to turn it off
-  (2026-12-23). D35 replaces D13. No notice: the README and the website
-  say what is sent and how to turn it off, and so does the setting itself.
+  (2026-12-23). D35 replaces D13. No notice: the README says what is sent
+  and how to turn it off, and so does the setting itself.
   A setting that can't be read counts as off.
 - **Proven by:** S-183
 
@@ -120,9 +120,8 @@ The stage is done when all of these hold:
 - [ ] Test and development builds never report to the real service
 - [ ] Docs updated: product.md's glossary, client.md, scenarios.md
 - [ ] A privacy policy says what is sent, why, how long it is kept and how
-      to turn it off. It is linked from the README, the website and the
-      setting, and published with the first release that can report, not
-      after it
+      to turn it off. It is linked from the README and the setting, and
+      published with the first release that can report, not after it
 - [ ] A machine reported by two installs is counted once
 - [ ] Owner demo: a report leaves a scratch app and the totals change
 
@@ -136,3 +135,4 @@ The stage is done when all of these hold:
 
 | Q | Was | Now | Date | Why |
 |---|---|---|---|---|
+| Q1 | The README and the website say what is sent | The README and the setting do | 2026-12-23 | The owner doesn't want it on the website |

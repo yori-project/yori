@@ -326,7 +326,7 @@ their number of sessions, under random IDs made only for this and never
 linked to a name, address or key ([M9f](gates/M9f.md)). Why: so few people
 turn reporting on that the counts would say little. Consequences: a setting
 says what is sent and turns it off at any time; a privacy policy linked
-from the README and the website describes it; the reports go
+from the README and the setting describes it; the reports go
 to Yori's own private collector.
 
 **D11 · local runtime comparison, 22 December 2026.** Under

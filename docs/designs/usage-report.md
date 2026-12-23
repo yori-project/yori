@@ -125,10 +125,9 @@ Sending and files sit behind it.
 
 `docs/PRIVACY.md` in this repository, written with this task: what is sent,
 why, what is stored and for how long (the time a report arrived included),
-who can read it, and how to turn it off. The setting's row, the README and
-the website link to it. The release check refuses a build that has a
-collector address while that file or the README's link is missing. The
-website's link is published with the release, and is on its checklist.
+who can read it, and how to turn it off. The setting's row and the README
+link to it. The release check refuses a build that has a collector address
+while that file or the README's link is missing.
 
 ## How it fails
 
