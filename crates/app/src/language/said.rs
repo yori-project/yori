@@ -118,6 +118,16 @@ impl Theirs {
         Theirs(number.to_string())
     }
 
+    /// What stands in a file or on a command line: a key, a value, a word.
+    pub fn code(code: impl Into<String>) -> Theirs {
+        Theirs(code.into())
+    }
+
+    /// What the system or a library said went wrong, in its own words.
+    pub fn error(why: impl ToString) -> Theirs {
+        Theirs(why.to_string())
+    }
+
     /// Where a folder or a file is.
     pub fn path(path: impl Into<String>) -> Theirs {
         Theirs(path.into())

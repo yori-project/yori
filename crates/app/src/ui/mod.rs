@@ -108,6 +108,7 @@ pub mod worktrees;
 use crate::automation;
 use crate::bridge::Bridge;
 use crate::config::{Config, UserTheme};
+use crate::language::Said;
 use crate::model::commands::Command;
 use crate::model::jump::Target as JumpTarget;
 use crate::model::keymap::Platform;
@@ -290,7 +291,7 @@ pub struct App {
     told_option_as_alt: Option<OptionAsAlt>,
     /// Changes being written to `settings.toml`, and how the last one went.
     saving: u32,
-    settings_status: Option<String>,
+    settings_status: Option<form::SaveOutcome>,
     /// The terminal font being typed into the settings form.
     font_field: Option<String>,
     /// A theme Jump anywhere picked, and its write's id, not done yet.
@@ -299,10 +300,10 @@ pub struct App {
     mono_loading: bool,
     /// What's wrong: at launch (`layout.json`), in the config files, with
     /// the theme, and with the terminal font.
-    launch_problems: Vec<String>,
-    config_problems: Vec<String>,
-    theme_problems: Vec<String>,
-    font_problem: Option<String>,
+    launch_problems: Vec<Said>,
+    config_problems: Vec<Said>,
+    theme_problems: Vec<Said>,
+    font_problem: Option<Said>,
     /// `settings.toml`'s place, as the settings tab says it.
     settings_file: String,
     _automation: automation::Server,

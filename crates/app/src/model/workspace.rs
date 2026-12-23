@@ -78,7 +78,7 @@ use super::run::Run;
 use super::settings::LocalEcho;
 pub use super::structure::Side;
 use super::structure::{self as st, Op, SNode, STab};
-use crate::language::Languages;
+use crate::language::{Languages, Said};
 pub use agents::{MenuItem, NewTabMenu};
 pub use agents_view::AgentsView;
 pub use bell::{AgentSounds, Sounds};
@@ -175,7 +175,7 @@ pub struct Workspace {
     pub home: Option<PathBuf>,
     /// What's wrong in the files the person edits (`settings.toml`,
     /// `keys.toml`, a theme, `layout.json`), shown until they're fixed.
-    pub problems: Vec<String>,
+    pub problems: Vec<Said>,
     /// Where typing is drawn before its echo (`local_echo`).
     pub local_echo: LocalEcho,
     /// Whether the terminals this app starts are kept (`keep_terminals`): sent

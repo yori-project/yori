@@ -13,6 +13,7 @@ use super::{
 use crate::automation;
 use crate::bridge::Bridge;
 use crate::config::{self, Config};
+use crate::language::Languages;
 use crate::model::keymap::Platform;
 use crate::model::persist;
 use crate::model::workspace::{AgentSounds, Workspace};
@@ -34,7 +35,7 @@ pub fn run() -> Result<(), String> {
     let settings = loaded.settings.clone();
     let (theme, theme_problems) = chosen_theme::resolve(&settings.theme, None, &loaded.themes);
     for p in loaded.problems.iter().chain(&theme_problems) {
-        eprintln!("yori-app: {p}");
+        eprintln!("yori-app: {}", Languages::english(p));
     }
     let mut fonts = Fonts::load(&settings.terminal_font)?;
     let font_problem = (!fonts.family(text::Face::Mono).eq_ignore_ascii_case(&settings.terminal_font))
@@ -44,7 +45,7 @@ pub fn run() -> Result<(), String> {
     let mut launch_problems = Vec::new();
     if let Some(why) = store.problem() {
         eprintln!("yori-app: {why}");
-        launch_problems.push(why.to_string());
+        launch_problems.push(why.to_string().into());
     }
     let saver = persist::Saver::start(store).map_err(|e| format!("starting the layout's saver: {e}"))?;
     let mut workspace = Workspace::new(loaded.keymap.clone(), saved, platform::machine_name(), paths.home.clone());
@@ -68,7 +69,7 @@ pub fn run() -> Result<(), String> {
     let (catalog, problems) = crate::model::catalog::Catalog::load(test_catalog.as_deref());
     for why in problems {
         eprintln!("yori-app: the test catalog: {why}");
-        launch_problems.push(format!("the test catalog: {why}"));
+        launch_problems.push(format!("the test catalog: {why}").into());
     }
     workspace.catalog = catalog;
     // The release a harness build is tested with, compared with its
@@ -83,7 +84,7 @@ pub fn run() -> Result<(), String> {
     let (_, problems) = workspace.own_icons.apply(&mut workspace.catalog);
     for why in problems {
         eprintln!("yori-app: your own icons: {why}");
-        launch_problems.push(format!("your own icons: {why}"));
+        launch_problems.push(format!("your own icons: {why}").into());
     }
     // What each machine last said, shown dimmed until it answers.
     let machines = crate::model::cache::folder(&paths.app_home);

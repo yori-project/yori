@@ -1,6 +1,8 @@
 //! Changing one setting as an edit of the person's own `settings.toml` text.
 
 use super::Settings;
+use crate::language::Theirs;
+use crate::language::messages::config;
 use crate::model::Problem;
 
 /// `text` (the person's `settings.toml`) with `key` set to `value`: its
@@ -19,8 +21,7 @@ pub fn edit(text: &str, key: &str, value: &toml::Value) -> Result<String, Proble
     let (out, at) = edited(text, key, value, is_default);
     // Only `key` changed, or the edit is refused (a value over several
     // lines, say, which a line can't replace).
-    let refused =
-        || Problem { line: at.map(|i| i + 1), message: format!("couldn't change `{key}` in place: change it by hand") };
+    let refused = || Problem { line: at.map(|i| i + 1), message: config::not_in_place(Theirs::code(key)).into() };
     let after: toml::Table = out.parse().map_err(|_| refused())?;
     let mut expected = before;
     if is_default {

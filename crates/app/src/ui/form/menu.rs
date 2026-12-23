@@ -10,6 +10,7 @@
 
 use super::controls::{Style, text};
 use super::section_icon;
+use crate::language::messages::settings;
 use crate::model::layout::Rect;
 use crate::model::theme::{Rgba, UiColours};
 use crate::model::workspace::{Section, SectionMenu, SectionMenuHit, Workspace};
@@ -74,7 +75,7 @@ impl Pen<'_, '_, '_> {
         let style = Style { face: Face::UiSemibold, size: self.look.ui_size, colour: ui.text };
         section_icon::draw(self.s, self.w.settings_section.icon(), button.x + GLYPH_IN, button, ui.muted);
         let room = (button.w - GLYPH_IN - section_icon::NAME_IN - 2.0 * CHEVRON_IN).max(0.0);
-        let words = self.fonts.fit(style.face, style.size, name, room);
+        let words = self.fonts.fit_shown(style.face, style.size, self.look.show(name), room);
         let at = Rect::new(button.x + GLYPH_IN + section_icon::NAME_IN, button.y, 0.0, button.h);
         text(self.s, self.fonts, at, style, words);
         chevron(self.s, ui, (button.right() - CHEVRON_IN, button.y + button.h / 2.0), open);
@@ -83,7 +84,7 @@ impl Pen<'_, '_, '_> {
 
     /// The button's place to click, named for the section it shows.
     fn button_hit(&mut self, button: Rect) {
-        let label = format!("Settings section: {}", self.w.settings_section.name());
+        let label = self.look.show(settings::section_button(self.w.settings_section.name()));
         self.s.hit_area(button, Target::SettingsMenu(SectionMenuHit::Button), label);
     }
 
@@ -127,11 +128,11 @@ impl Pen<'_, '_, '_> {
         section_icon::draw(self.s, section.icon(), row.x + GLYPH_IN, row, glyph);
         let style = Style { face: Face::UiMedium, size: self.look.ui_size, colour };
         let at = Rect::new(row.x + GLYPH_IN + section_icon::NAME_IN, row.y, 0.0, row.h);
-        text(self.s, self.fonts, at, style, section.name().into());
+        text(self.s, self.fonts, at, style, self.look.show(section.name()));
         if shown {
             tick(self.s, (row.right() - TICK_IN, row.y + row.h / 2.0), colour);
         }
-        self.s.hit_area(row, target, format!("Settings: {}", section.name()));
+        self.s.hit_area(row, target, self.look.show(settings::section(section.name())));
     }
 }
 

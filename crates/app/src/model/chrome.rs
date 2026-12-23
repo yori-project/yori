@@ -5,6 +5,8 @@
 
 use super::Problem;
 use super::theme::{Rgba, Theme, UI_KEYS};
+use crate::language::messages::config;
+use crate::language::{Said, Theirs};
 
 /// How far the sidebar's and the tab strip's cards sit from the window's
 /// edge, how round they are, the desk behind them, and the UI colours
@@ -53,23 +55,18 @@ impl Chrome {
     }
 
     /// One of the table's own settings, or why it can't apply.
-    fn set(&mut self, k: &str, v: &toml::Value) -> Result<(), String> {
+    fn set(&mut self, k: &str, v: &toml::Value) -> Result<(), Said> {
         match k {
-            "desk" => {
-                self.desk = v
-                    .as_str()
-                    .and_then(Rgba::parse)
-                    .ok_or_else(|| format!("`{k}` should be a colour like \"#1A1E25\""))?
-            }
+            "desk" => self.desk = v.as_str().and_then(Rgba::parse).ok_or_else(|| config::colour_is(Theirs::code(k)))?,
             "inset" => {
-                self.inset =
-                    number_upto(v, MAX_INSET).ok_or(format!("`inset` should be a number from 0 to {MAX_INSET}"))?
+                self.inset = number_upto(v, MAX_INSET)
+                    .ok_or_else(|| config::number_is(Theirs::code(k), Theirs::number(0), Theirs::number(MAX_INSET)))?
             }
             "radius" => {
-                self.radius =
-                    number_upto(v, MAX_RADIUS).ok_or(format!("`radius` should be a number from 0 to {MAX_RADIUS}"))?
+                self.radius = number_upto(v, MAX_RADIUS)
+                    .ok_or_else(|| config::number_is(Theirs::code(k), Theirs::number(0), Theirs::number(MAX_RADIUS)))?
             }
-            _ => return Err(format!("no chrome setting called `{k}`")),
+            _ => return Err(config::no_chrome_setting(Theirs::code(k)).into()),
         }
         Ok(())
     }
@@ -77,7 +74,7 @@ impl Chrome {
     /// `[chrome.sidebar]` or `[chrome.strip]`, and what in it couldn't apply.
     fn card_colours(&mut self, k: &str, v: &toml::Value, text: &str) -> Vec<Problem> {
         let Some(colours) = v.as_table() else {
-            return vec![Problem::at(text, k, format!("`{k}` should be a table of UI colours"))];
+            return vec![Problem::at(text, k, config::colours_are(Theirs::code(k)))];
         };
         let into = if k == "sidebar" { &mut self.sidebar } else { &mut self.strip };
         let mut problems = Vec::new();
@@ -96,7 +93,7 @@ impl Theme {
     /// A table `apply` doesn't take itself: `[chrome]`, or no such setting.
     pub(super) fn apply_rest(&mut self, key: &str, value: &toml::Value, text: &str) -> Vec<Problem> {
         let Some(table) = value.as_table().filter(|_| key == "chrome") else {
-            return vec![Problem::at(text, key, format!("no theme setting called `{key}`"))];
+            return vec![Problem::at(text, key, config::no_theme_setting(Theirs::code(key)))];
         };
         let (chrome, refused) = Chrome::apply(self.chrome.take(), self.ui.window, table, text);
         self.chrome = Some(chrome);
@@ -124,8 +121,8 @@ fn region(into: &mut Vec<(String, Rgba)>, colours: &toml::Table, text: &str, pro
                 into.retain(|(key, _)| key != k);
                 into.push((k.clone(), colour));
             }
-            (true, None) => problems.push(Problem::at(text, k, format!("`{k}` should be a colour like \"#1A1E25\""))),
-            (false, _) => problems.push(Problem::at(text, k, format!("no theme colour called `{k}`"))),
+            (true, None) => problems.push(Problem::at(text, k, config::colour_is(Theirs::code(k)))),
+            (false, _) => problems.push(Problem::at(text, k, config::no_colour(Theirs::code(k)))),
         }
     }
 }

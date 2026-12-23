@@ -9,6 +9,8 @@
 
 use super::super::settings::Settings;
 use super::Workspace;
+use crate::language::messages::settings;
+use crate::language::{Message, Said, Theirs};
 use serde_json::{Value, json};
 
 /// How many rows a drop-down list shows at once; the rest scroll.
@@ -39,11 +41,11 @@ impl SoundRow {
     }
 
     /// Its name in the settings tab.
-    pub fn name(self) -> &'static str {
+    pub fn name(self) -> Message {
         match self {
-            SoundRow::Bell => "Bell sound",
-            SoundRow::NeedsYou => "Needs you sound",
-            SoundRow::Finished => "Finished sound",
+            SoundRow::Bell => settings::bell_sound(),
+            SoundRow::NeedsYou => settings::needs_you_sound(),
+            SoundRow::Finished => settings::finished_sound(),
         }
     }
 }
@@ -68,9 +70,9 @@ impl DropdownRow {
 
     /// Its name in the settings tab: its button says "<name>: <shown>",
     /// and each of its list's rows "<name> option: <choice>".
-    pub fn name(self) -> &'static str {
+    pub fn name(self) -> Message {
         match self {
-            DropdownRow::Voice => "Echo voice",
+            DropdownRow::Voice => settings::voice(),
             DropdownRow::Sound(row) => row.name(),
         }
     }
@@ -123,7 +125,7 @@ impl SoundChoices {
 /// its own name if it is none of those, so a value set by hand, or no
 /// longer installed, still shows and stays picked.
 pub struct Choices<'a> {
-    first: (&'static str, &'static str),
+    first: (&'static str, Message),
     listed: Listed<'a>,
     /// The value set, when it is none of the others.
     extra: Option<&'a str>,
@@ -145,10 +147,10 @@ impl<'a> Listed<'a> {
         }
     }
 
-    fn get(&self, index: usize) -> Option<(&'a str, &'a str)> {
+    fn get(&self, index: usize) -> Option<(&'a str, Theirs)> {
         match self {
-            Listed::Voices(voices) => voices.get(index).map(|(id, name)| (id.as_str(), name.as_str())),
-            Listed::Sounds(sounds) => sounds.get(index).map(|name| (name.as_str(), name.as_str())),
+            Listed::Voices(voices) => voices.get(index).map(|(id, name)| (id.as_str(), Theirs::name(name))),
+            Listed::Sounds(sounds) => sounds.get(index).map(|name| (name.as_str(), Theirs::name(name))),
         }
     }
 
@@ -162,7 +164,7 @@ impl<'a> Listed<'a> {
 
 impl<'a> Choices<'a> {
     /// `first`, then `listed`, then `set` if it is none of those.
-    fn new(first: (&'static str, &'static str), listed: Listed<'a>, set: &'a str) -> Choices<'a> {
+    fn new(first: (&'static str, Message), listed: Listed<'a>, set: &'a str) -> Choices<'a> {
         let known = set == first.0 || listed.position(set).is_some();
         Choices { first, listed, extra: (!known).then_some(set) }
     }
@@ -173,12 +175,12 @@ impl<'a> Choices<'a> {
     }
 
     /// Choice `index`, `(value, name)`.
-    pub fn get(&self, index: usize) -> Option<(&'a str, &'a str)> {
+    pub fn get(&self, index: usize) -> Option<(&'a str, Said)> {
         let listed = self.listed.len();
         match index {
-            0 => Some(self.first),
-            i if i <= listed => self.listed.get(i - 1),
-            i if i == listed + 1 => self.extra.map(|value| (value, value)),
+            0 => Some((self.first.0, self.first.1.clone().into())),
+            i if i <= listed => self.listed.get(i - 1).map(|(value, name)| (value, name.into())),
+            i if i == listed + 1 => self.extra.map(|value| (value, Theirs::name(value).into())),
             _ => None,
         }
     }
@@ -195,7 +197,7 @@ impl<'a> Choices<'a> {
     }
 
     /// Every choice, in order.
-    pub fn iter(&self) -> impl Iterator<Item = (&'a str, &'a str)> + '_ {
+    pub fn iter(&self) -> impl Iterator<Item = (&'a str, Said)> + '_ {
         (0..self.count()).filter_map(|i| self.get(i))
     }
 }
@@ -229,8 +231,12 @@ impl Workspace {
     pub fn dropdown_choices(&self, row: DropdownRow) -> Choices<'_> {
         let set = self.dropdown_set(row);
         match row {
-            DropdownRow::Voice => Choices::new(("system", "System"), Listed::Voices(self.echo.voices()), set),
-            DropdownRow::Sound(_) => Choices::new(("off", "Off"), Listed::Sounds(&self.sounds.choices.system), set),
+            DropdownRow::Voice => {
+                Choices::new(("system", settings::voice_system()), Listed::Voices(self.echo.voices()), set)
+            }
+            DropdownRow::Sound(_) => {
+                Choices::new(("off", settings::sound_off()), Listed::Sounds(&self.sounds.choices.system), set)
+            }
         }
     }
 
@@ -244,9 +250,9 @@ impl Workspace {
     }
 
     /// The name of the value `row` has set, as its button says it.
-    pub fn dropdown_shows(&self, row: DropdownRow) -> &str {
+    pub fn dropdown_shows(&self, row: DropdownRow) -> Said {
         let (set, choices) = (self.dropdown_set(row), self.dropdown_choices(row));
-        choices.position(set).and_then(|i| choices.get(i)).map_or(set, |(_, name)| name)
+        choices.position(set).and_then(|i| choices.get(i)).map_or_else(|| Theirs::name(set).into(), |(_, name)| name)
     }
 
     /// `row`'s button clicked: its list opens on the value set (the first
@@ -315,7 +321,7 @@ impl Workspace {
         let choices = self.dropdown_choices(list.row);
         json!({
             "row": list.row.key(),
-            "items": choices.iter().map(|(_, name)| name).collect::<Vec<_>>(),
+            "items": choices.iter().map(|(_, name)| self.languages.show(&name).text().to_string()).collect::<Vec<_>>(),
             "selected": list.selected,
             "top": list.top,
             "rows": choices.count().min(DROPDOWN_ROWS),

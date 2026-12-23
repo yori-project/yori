@@ -19,7 +19,8 @@
 //!   file it points at), so the file is always whole. The window hears
 //!   "saved" only after that.
 
-use crate::language::Languages;
+use crate::language::messages::config as says;
+use crate::language::{Languages, Said, Theirs};
 use crate::model::Problem;
 use crate::model::keymap::{Keymap, Platform};
 use crate::model::settings::{self, Settings};
@@ -69,7 +70,7 @@ pub struct Loaded {
     /// The language the settings choose.
     pub languages: Arc<Languages>,
     /// What's wrong in the files, each with its file and line.
-    pub problems: Vec<String>,
+    pub problems: Vec<Said>,
 }
 
 /// What applied before a read: what a file that can't be read now keeps.
@@ -98,7 +99,7 @@ pub enum Notice {
         /// Which write.
         id: u64,
         /// How it went.
-        result: Result<(), String>,
+        result: Result<(), Said>,
     },
 }
 
@@ -123,20 +124,20 @@ pub fn load(paths: &Paths, platform: Platform, last: &Last) -> Loaded {
     let settings = match &settings_text {
         Ok(Some(text)) => {
             let (settings, p, _) = Settings::parse_over(text, &last.settings);
-            problems.extend(p.into_iter().map(|p| format!("settings.toml {p}")));
+            problems.extend(p.into_iter().map(|p| p.of("settings.toml")));
             settings
         }
         Ok(None) => Settings::default(),
         Err(why) => {
-            problems.push(format!("settings.toml: {why}"));
+            problems.push(says::of_file(Theirs::path("settings.toml"), why.clone()).into());
             last.settings.clone()
         }
     };
     let mut keymap = Keymap::defaults(platform);
     match read(&paths.config.join("keys.toml")) {
-        Ok(Some(text)) => problems.extend(keymap.apply(&text).into_iter().map(|p| format!("keys.toml {p}"))),
+        Ok(Some(text)) => problems.extend(keymap.apply(&text).into_iter().map(|p| p.of("keys.toml"))),
         Ok(None) => {}
-        Err(why) => problems.push(format!("keys.toml: {why}")),
+        Err(why) => problems.push(says::of_file(Theirs::path("keys.toml"), why).into()),
     }
     let themes = themes(&paths.config.join("themes"), &mut problems);
     let language_files = languages::files(&paths.config.join(languages::FOLDER), &last.language_files, &mut problems);
@@ -146,7 +147,7 @@ pub fn load(paths: &Paths, platform: Platform, last: &Last) -> Loaded {
 }
 
 /// The theme files of `dir`, by name, at most [`MAX_THEMES`].
-fn themes(dir: &Path, problems: &mut Vec<String>) -> Vec<UserTheme> {
+fn themes(dir: &Path, problems: &mut Vec<Said>) -> Vec<UserTheme> {
     let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut names: Vec<String> = entries
         .filter_map(|e| e.ok())
@@ -156,7 +157,7 @@ fn themes(dir: &Path, problems: &mut Vec<String>) -> Vec<UserTheme> {
         .collect();
     names.sort();
     if names.len() > MAX_THEMES {
-        problems.push(format!("themes/: only the first {MAX_THEMES} themes are read"));
+        problems.push(says::too_many_themes(Theirs::number(MAX_THEMES)).into());
         names.truncate(MAX_THEMES);
     }
     let mut out = Vec::new();
@@ -165,7 +166,9 @@ fn themes(dir: &Path, problems: &mut Vec<String>) -> Vec<UserTheme> {
         if matches!(id.as_str(), "dark" | "light" | "system")
             || ThemeChoice::parse(&id) != Some(ThemeChoice::Named(id.clone()))
         {
-            problems.push(format!("themes/{name}: `{id}` is one of Yori's own names; rename the file"));
+            problems.push(
+                says::of_file(Theirs::path(format!("themes/{name}")), says::theme_name_taken(Theirs::name(id))).into(),
+            );
             continue;
         }
         match read(&dir.join(&name)) {
@@ -179,7 +182,7 @@ fn themes(dir: &Path, problems: &mut Vec<String>) -> Vec<UserTheme> {
                 out.push(UserTheme { id, theme, problems: p });
             }
             Ok(None) => {}
-            Err(why) => problems.push(format!("themes/{name}: {why}")),
+            Err(why) => problems.push(says::of_file(Theirs::path(format!("themes/{name}")), why).into()),
         }
     }
     out
@@ -190,7 +193,7 @@ fn themes(dir: &Path, problems: &mut Vec<String>) -> Vec<UserTheme> {
 /// can't be read, is over [`MAX_FILE`] or isn't UTF-8. Never blocks: it
 /// opens without waiting, and refuses anything but a regular file before
 /// reading a byte.
-fn read(path: &Path) -> Result<Option<String>, String> {
+fn read(path: &Path) -> Result<Option<String>, Said> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
@@ -201,20 +204,20 @@ fn read(path: &Path) -> Result<Option<String>, String> {
     let file = match options.open(path) {
         Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(format!("can't read it: {e}")),
+        Err(e) => return Err(says::cant_read(Theirs::error(e)).into()),
     };
     // Of what was opened, so nothing can swap it for a FIFO in between.
     match file.metadata() {
         Ok(m) if m.is_file() => {}
-        Ok(_) => return Err("it isn't a regular file, so it isn't read".into()),
-        Err(e) => return Err(format!("can't read it: {e}")),
+        Ok(_) => return Err(says::not_a_file().into()),
+        Err(e) => return Err(says::cant_read(Theirs::error(e)).into()),
     }
     let mut bytes = Vec::new();
-    file.take(MAX_FILE + 1).read_to_end(&mut bytes).map_err(|e| format!("can't read it: {e}"))?;
+    file.take(MAX_FILE + 1).read_to_end(&mut bytes).map_err(|e| says::cant_read(Theirs::error(e)))?;
     if bytes.len() as u64 > MAX_FILE {
-        return Err(format!("it's over {} KiB, so it isn't read", MAX_FILE >> 10));
+        return Err(says::too_big(Theirs::number(MAX_FILE >> 10)).into());
     }
-    String::from_utf8(bytes).map(Some).map_err(|_| "it isn't UTF-8 text".into())
+    String::from_utf8(bytes).map(Some).map_err(|_| says::not_text().into())
 }
 
 /// Write `bytes` to `path` whole or not at all: to a new file beside it,
@@ -289,11 +292,9 @@ impl Config {
     /// Write `key = value` into `settings.toml`; [`Notice::Saved`] with
     /// the id returned says how it went. Refused at once only when too many
     /// writes are waiting.
-    pub fn set(&self, key: &str, value: toml::Value) -> Result<u64, String> {
+    pub fn set(&self, key: &str, value: toml::Value) -> Result<u64, Said> {
         let id = self.next.get();
-        self.requests
-            .try_send(Request::Set { id, key: key.into(), value })
-            .map_err(|_| "too many changes are waiting to be saved".to_string())?;
+        self.requests.try_send(Request::Set { id, key: key.into(), value }).map_err(|_| says::too_many_changes())?;
         self.next.set(id + 1);
         self.waker.wake();
         Ok(id)
@@ -362,13 +363,14 @@ impl Drop for Config {
 
 /// Write `key = value` into the settings file at `path`, as an edit of
 /// its text read now.
-fn set(path: &Path, key: &str, value: &toml::Value) -> Result<(), String> {
-    let text = read(path).map_err(|why| format!("settings.toml: {why}"))?.unwrap_or_default();
-    let new = settings::edit(&text, key, value).map_err(|p| format!("settings.toml {p}; fix it by hand first"))?;
+fn set(path: &Path, key: &str, value: &toml::Value) -> Result<(), Said> {
+    let text = read(path).map_err(|why| says::of_file(Theirs::path("settings.toml"), why))?.unwrap_or_default();
+    let new = settings::edit(&text, key, value).map_err(|p| says::fix_first(p.of("settings.toml")))?;
     if new == text && path.exists() {
         return Ok(());
     }
-    write_atomic(path, new.as_bytes()).map_err(|e| format!("writing settings.toml: {e}"))
+    write_atomic(path, new.as_bytes())
+        .map_err(|e| says::cant_write(Theirs::path("settings.toml"), Theirs::error(e)).into())
 }
 
 pub use languages::LanguageFile;

@@ -2,6 +2,8 @@
 //! bundled with the app (THIRD_PARTY_NOTICES.md). Terminals have their
 //! own font, `terminal_font`.
 
+use crate::language::{Said, messages};
+
 /// A bundled interface font.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum UiFont {
@@ -38,8 +40,8 @@ impl UiFont {
     }
 
     /// `settings.toml`'s `ui_font`, or what's wrong with it.
-    pub fn from_setting(text: Option<&str>) -> Result<UiFont, String> {
-        text.and_then(UiFont::parse).ok_or_else(|| "`ui_font` should be \"manrope\" or \"ibm-plex-sans\"".into())
+    pub fn from_setting(text: Option<&str>) -> Result<UiFont, Said> {
+        text.and_then(UiFont::parse).ok_or_else(|| messages::config::ui_font_is().into())
     }
 }
 

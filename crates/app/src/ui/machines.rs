@@ -15,6 +15,7 @@ mod version;
 
 use super::scene::{Item, Look, Scene, Target, baseline, over};
 use super::text::{Face, Fonts};
+use crate::language::Shown;
 use crate::model::layout::Rect;
 use crate::model::machines::Reach;
 use crate::model::settings_width::{CARD_GAP, machine_card_columns};
@@ -67,6 +68,11 @@ fn text(s: &mut Scene, fonts: &Fonts, face: Face, size: f32, x: f32, y: f32, h: 
         colour,
         text: t.into(),
     });
+}
+
+/// [`wrap`], keeping where the words came from.
+pub(crate) fn wrap_shown(fonts: &mut Fonts, face: Face, size: f32, words: &Shown, width: f32) -> Vec<Shown> {
+    words.split(wrap(fonts, face, size, words.text(), width))
 }
 
 /// `t` broken into lines at most `width` wide, at spaces.

@@ -45,9 +45,9 @@ fn overrides_rebind_unbind_and_refuse_with_the_line() {
     assert_eq!(map.command(&Chord::parse("ctrl-a", Platform::Mac).unwrap()), None);
     let lines: Vec<Option<usize>> = problems.iter().map(|p| p.line).collect();
     assert_eq!(lines, vec![Some(4), Some(5), Some(6), Some(7)], "{problems:?}");
-    assert!(problems[0].message.contains("doesn't use cmd"), "{problems:?}");
-    assert!(problems[1].message.contains("no command called `no.such`"), "{problems:?}");
-    assert!(problems[2].message.contains("can't read the key"), "{problems:?}");
+    assert!(problems[0].message.in_english().contains("doesn't use cmd"), "{problems:?}");
+    assert!(problems[1].message.in_english().contains("no command called `no.such`"), "{problems:?}");
+    assert!(problems[2].message.in_english().contains("can't read the key"), "{problems:?}");
     assert_eq!(map.attach_prefix.as_deref(), Some("ctrl-a"));
     // The rest still applies: cmd-d is untouched.
     assert_eq!(map.command(&Chord::parse("cmd-d", Platform::Mac).unwrap()), Some(Command::SplitRight));
@@ -81,7 +81,7 @@ fn a_key_sends_text_of_your_own_and_a_bad_one_is_refused() {
     assert_eq!(map.args(&Chord::parse("cmd-left", Platform::Mac).unwrap()), vec!["\u{1}".to_string()]);
     let lines: Vec<Option<usize>> = problems.iter().map(|p| p.line).collect();
     assert_eq!(lines, vec![Some(3), Some(4)], "{problems:?}");
-    assert!(problems[0].message.contains("sends nothing"), "{problems:?}");
+    assert!(problems[0].message.in_english().contains("sends nothing"), "{problems:?}");
     // A command over it again takes its text away; so does unbinding.
     map.apply("[app]\n\"cmd-shift-g\" = \"jump\"\n\"cmd-left\" = \"\"\n");
     assert_eq!(map.command(&g), Some(Command::Jump));
@@ -92,7 +92,7 @@ fn a_key_sends_text_of_your_own_and_a_bad_one_is_refused() {
     // Too much to send as typed is refused as the file is read.
     let big = format!("[app]\n\"cmd-shift-h\" = {{ send = \"{}\" }}\n", "x".repeat(MAX_SEND + 1));
     let problems = map.apply(&big);
-    assert!(problems.len() == 1 && problems[0].message.contains("64 KiB"), "{problems:?}");
+    assert!(problems.len() == 1 && problems[0].message.in_english().contains("64 KiB"), "{problems:?}");
     assert_eq!(map.command(&Chord::parse("cmd-shift-h", Platform::Mac).unwrap()), None);
 }
 

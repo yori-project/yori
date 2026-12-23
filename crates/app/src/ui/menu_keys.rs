@@ -112,7 +112,7 @@ impl App {
         match self.switch_theme(&id) {
             Ok(write) => self.theme_pick = Some((write, target)),
             Err(why) => {
-                jump.message = Some(why.clone().into());
+                jump.message = Some(why.clone());
                 self.workspace.say(why);
             }
         }

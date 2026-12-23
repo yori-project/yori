@@ -72,7 +72,8 @@ pub mod viewer;
 pub mod workspace;
 pub mod worktrees;
 
-use std::fmt;
+use crate::language::messages::config;
+use crate::language::{self, Said, Theirs};
 
 /// Something wrong in a file the user edits (`settings.toml`, `keys.toml`,
 /// a theme), with the line it's on when known. The rest of the file still
@@ -82,27 +83,27 @@ pub struct Problem {
     /// 1-based.
     pub line: Option<usize>,
     /// What's wrong, in plain words.
-    pub message: String,
+    pub message: Said,
 }
 
 impl Problem {
     /// `message`, at the line where `key` is set in `text`.
-    pub fn at(text: &str, key: &str, message: String) -> Problem {
-        Problem { line: line_of(text, key), message }
+    pub fn at(text: &str, key: &str, message: impl Into<Said>) -> Problem {
+        Problem { line: line_of(text, key), message: message.into() }
     }
 
     /// A file that isn't TOML at all.
     pub fn from_toml(text: &str, error: &toml::de::Error) -> Problem {
         let line = error.span().map(|span| text[..span.start.min(text.len())].matches('\n').count() + 1);
-        Problem { line, message: error.message().trim().to_string() }
+        Problem { line, message: Theirs::error(language::readable(error.message().trim())).into() }
     }
-}
 
-impl fmt::Display for Problem {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    /// It as said of `file`.
+    pub fn of(self, file: impl Into<String>) -> Said {
+        let file = Theirs::path(file);
         match self.line {
-            Some(line) => write!(f, "line {line}: {}", self.message),
-            None => f.write_str(&self.message),
+            Some(line) => config::at_line(file, Theirs::number(line), self.message).into(),
+            None => config::of_file(file, self.message).into(),
         }
     }
 }

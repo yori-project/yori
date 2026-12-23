@@ -131,7 +131,7 @@ fn colours_read_and_write_back() {
 
 /// The words of each problem `text` has, applied over Yori Dark.
 fn problems_of(text: &str) -> Vec<String> {
-    Theme::from_file(text).1.into_iter().map(|p| p.message).collect()
+    Theme::from_file(text).1.into_iter().map(|p| p.message.in_english()).collect()
 }
 
 /// Every key of every table a theme file has but `[ui]` (its keys are
@@ -227,7 +227,8 @@ fn every_theme_key_takes_its_values_and_refuses_in_its_own_words() {
     {
         let table: toml::Table = text.parse().expect("TOML");
         let (key, value) = table.iter().next().expect("a key");
-        let rest: Vec<String> = Theme::dark().apply_rest(key, value, text).into_iter().map(|p| p.message).collect();
+        let rest: Vec<String> =
+            Theme::dark().apply_rest(key, value, text).into_iter().map(|p| p.message.in_english()).collect();
         assert_eq!(problems_of(text), rest, "{text}");
     }
 }

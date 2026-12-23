@@ -47,7 +47,7 @@ impl App {
             form: self.workspace.settings_tab.map(|_| form::Form {
                 settings: &self.settings,
                 themes: &self.workspace.themes,
-                status: self.settings_status.as_deref(),
+                status: self.settings_status.as_ref(),
                 saving: self.saving > 0,
                 editing: self.font_field.as_deref(),
                 file: &self.settings_file,

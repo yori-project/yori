@@ -136,11 +136,15 @@ impl App {
         let now = Instant::now();
         s["window"]["cursor_blink"] = json!({"blinking": self.blink_wanted(now), "on": self.blink_on(now)});
         s["adapter"] = json!(self.gpu.as_ref().map(|g| g.adapter_name()));
-        s["problems"] = json!(self.workspace.problems);
+        s["problems"] =
+            self.workspace.problems.iter().map(|why| self.workspace.languages.show(why).text().to_string()).collect();
         s["window"]["option_as_alt"] = json!(self.told_option_as_alt.map(OptionAsAlt::as_str));
         s["settings"]["values"] = self.settings.to_json();
         s["settings"]["file"] = json!(self.paths.config.join("settings.toml"));
-        s["settings"]["status"] = json!(self.settings_status);
+        s["settings"]["status"] = json!(self.settings_status.as_ref().map(|how| match how {
+            super::form::SaveOutcome::Saved => "saved".to_string(),
+            super::form::SaveOutcome::NotSaved(why) => self.workspace.languages.show(why).text().to_string(),
+        }));
         s["settings"]["saving"] = json!(self.saving > 0);
         s["settings"]["editing"] = json!(self.font_field);
         s["settings"]["themes"] =

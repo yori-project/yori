@@ -9,6 +9,7 @@ use super::menu_look::{self, Lit};
 use super::panemenu::{EDGE, PAD};
 use super::scene::{Item, Look, Scene, Target, baseline};
 use super::text::{Face, Fonts};
+use crate::language::messages::settings;
 use crate::model::layout::Rect;
 use crate::model::workspace::{Choices, DROPDOWN_ROWS, Dropdown, Workspace};
 
@@ -75,7 +76,7 @@ fn rows(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, at: &Rows)
             (false, true) => (Face::Ui, ui.text),
             (false, false) => (Face::Ui, ui.secondary),
         };
-        let label = fonts.fit(face, size, name, (row.w - 20.0).max(0.0));
+        let label = fonts.fit_shown(face, size, look.languages.show(&name), (row.w - 20.0).max(0.0));
         s.items.push(Item::Text {
             x: row.x + 10.0,
             baseline: baseline(fonts, face, size, row.y, ROW),
@@ -83,9 +84,9 @@ fn rows(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, at: &Rows)
             size,
             spacing: 0.0,
             colour,
-            text: label.into(),
+            text: label,
         });
-        s.hit_area(row, target, format!("{} option: {name}", list.row.name()));
+        s.hit_area(row, target, look.show(settings::option(list.row.name(), name)));
     }
 }
 

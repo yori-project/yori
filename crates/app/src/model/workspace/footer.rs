@@ -15,7 +15,7 @@ impl Workspace {
     pub fn footer(&self) -> Option<Said> {
         match (&self.win().message, self.problems.as_slice(), &self.daemon) {
             (Some(m), _, _) => Some(m.clone()),
-            (None, [one], _) => Some(one.clone().into()),
+            (None, [one], _) => Some(one.clone()),
             (None, [_, ..], _) => Some(footer::problems(self.problems.len() as u64).into()),
             _ if self.new_build => Some(footer::new_build().into()),
             (None, [], Daemon::Connecting) => Some(footer::connecting().into()),

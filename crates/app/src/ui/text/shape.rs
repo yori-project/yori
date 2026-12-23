@@ -5,6 +5,7 @@
 use super::emoji::{emoji_by_default, is_emoji};
 use super::glyphs::{Mask, RunGlyph, Shaped, TextGlyph};
 use super::{Face, FontId, Fonts};
+use crate::language::Shown;
 use std::sync::Arc;
 
 impl Fonts {
@@ -161,6 +162,12 @@ impl Fonts {
             return String::new();
         }
         chars[..lo].iter().collect::<String>().trim_end().to_string() + "…"
+    }
+
+    /// [`fit`](Fonts::fit), keeping where the words came from.
+    pub fn fit_shown(&mut self, face: Face, size: f32, words: Shown, max: f32) -> Shown {
+        let cut = self.fit(face, size, words.text(), max);
+        words.cut_to(cut)
     }
 
     /// `text`'s end, as much as fits `max` pixels after an ellipsis when

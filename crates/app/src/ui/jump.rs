@@ -137,7 +137,7 @@ fn field(s: &mut Scene, look: &Look, fonts: &mut Fonts, jump: &Jump, at: Rect) {
     let esc = menu_look::keycap(s, look, fonts, Rect::new(at.right() - 12.0, at.y + at.h / 2.0, 0.0, 0.0), "esc");
     let room = esc - 12.0 - x;
     if jump.query.is_empty() && jump.marked.is_none() {
-        let hint = fitted(fonts, Face::Ui, size, look.show(says::hint()), room - 4.0);
+        let hint = fonts.fit_shown(Face::Ui, size, look.show(says::hint()), room - 4.0);
         text(s, fonts, Face::Ui, size, x + 4.0, at.y, at.h, ui.label, hint);
         caret(s, look, x, at.y, at.h);
         return;
@@ -188,7 +188,7 @@ fn result(s: &mut Scene, look: &Look, fonts: &mut Fonts, jump: &Jump, at: Result
         }
     };
     let x = chip.right() + 12.0;
-    let words = fitted(fonts, Face::UiMedium, base, item.title.clone(), (rx - 16.0 - x).max(0.0));
+    let words = fonts.fit_shown(Face::UiMedium, base, item.title.clone(), (rx - 16.0 - x).max(0.0));
     let title = Title { words: &words, matched: &jump.results[i].matched, x, row, size: base, lit, dim };
     lit_title(s, fonts, &title);
     s.hit_area(row, Target::JumpItem(i), item.title.clone());
@@ -265,7 +265,7 @@ fn footer(s: &mut Scene, look: &Look, fonts: &mut Fonts, jump: &Jump, at: Rect) 
     let cw = fonts.measure(Face::Ui, small, count.text());
     text(s, fonts, Face::Ui, small, at.right() - cw, at.y, at.h, ui.label, count);
     if let Some(why) = &jump.message {
-        let note = fitted(fonts, Face::Ui, small, look.languages.show(why), at.w - cw - 12.0);
+        let note = fonts.fit_shown(Face::Ui, small, look.languages.show(why), at.w - cw - 12.0);
         text(s, fonts, Face::Ui, small, at.x, at.y, at.h, ui.needs_you_text, note);
         return;
     }
@@ -300,12 +300,6 @@ fn tail(fonts: &mut Fonts, size: f32, text: &str, max: f32) -> String {
         if fonts.measure(Face::Ui, size, &candidate) <= max { hi = mid } else { lo = mid + 1 }
     }
     std::iter::once('…').chain(chars[lo..].iter().copied()).collect()
-}
-
-/// `words` cut to `room`.
-fn fitted(fonts: &mut Fonts, face: Face, size: f32, words: Shown, room: f32) -> Shown {
-    let cut = fonts.fit(face, size, words.text(), room);
-    words.cut_to(cut)
 }
 
 /// Jump anywhere's button: where, the key that opens it, and whether

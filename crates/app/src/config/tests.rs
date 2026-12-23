@@ -31,7 +31,7 @@ fn a_write_replaces_the_file_whole_and_keeps_a_link_and_its_permissions() {
 fn a_file_that_isnt_toml_is_never_written_over() {
     let dir = scratch("broken");
     std::fs::write(dir.join("settings.toml"), "theme = \"li").unwrap();
-    let err = set(&dir.join("settings.toml"), "theme", &toml::Value::String("dark".into())).unwrap_err();
+    let err = set(&dir.join("settings.toml"), "theme", &toml::Value::String("dark".into())).unwrap_err().in_english();
     assert!(err.starts_with("settings.toml line 1:"), "{err}");
     assert_eq!(std::fs::read_to_string(dir.join("settings.toml")).unwrap(), "theme = \"li");
     let _ = std::fs::remove_dir_all(&dir);
@@ -45,7 +45,7 @@ fn reading_is_bounded_and_a_broken_file_keeps_what_applied() {
     let last = Settings { ui_font_size: 15.0, ..Settings::default() };
     let loaded = load(&paths, Platform::Mac, &Last { settings: last.clone(), ..Last::default() });
     assert_eq!(loaded.settings, last);
-    assert!(loaded.problems[0].contains("isn't read"), "{:?}", loaded.problems);
+    assert!(loaded.problems[0].in_english().contains("isn't read"), "{:?}", loaded.problems);
     // Themes: listed by file, Yori's own names refused.
     std::fs::create_dir_all(dir.join("themes")).unwrap();
     std::fs::write(dir.join("themes/mine.toml"), "name = \"Mine\"\n").unwrap();
@@ -60,7 +60,7 @@ fn reading_is_bounded_and_a_broken_file_keeps_what_applied() {
     let loaded = load(&paths, Platform::Mac, &Last { settings: last.clone(), ..Last::default() });
     let long = loaded.themes.iter().find(|t| t.id == "long").unwrap();
     assert_eq!(long.theme.name, "a".repeat(MAX_THEME_NAME), "cut, and no line break");
-    assert!(loaded.problems.iter().any(|p| p.starts_with("themes/dark.toml")), "{:?}", loaded.problems);
+    assert!(loaded.problems.iter().any(|p| p.in_english().starts_with("themes/dark.toml")), "{:?}", loaded.problems);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -107,7 +107,10 @@ fn a_fifo_a_folder_or_a_device_is_never_waited_on_or_read() {
         let loaded = within(move || load(&p, Platform::Mac, &l));
         let file = name.trim_start_matches("themes/");
         assert!(
-            loaded.problems.iter().any(|p| p.contains(file) && p.contains("isn't a regular file")),
+            loaded
+                .problems
+                .iter()
+                .any(|p| p.in_english().contains(file) && p.in_english().contains("isn't a regular file")),
             "{name} ({kind}): {:?}",
             loaded.problems
         );

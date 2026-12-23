@@ -151,15 +151,24 @@ fn the_voice_list_opens_on_the_voice_set_scrolls_and_picks() {
     let voices: Vec<(String, String)> = (0..25).map(|i| (format!("v.{i}"), format!("Voice {i}"))).collect();
     w.echo.set_voices(voices);
     // The system's voice by default; one set in the file and not listed is one more.
-    assert_eq!(w.dropdown_shows(voice), "System");
+    assert_eq!(w.dropdown_shows(voice).in_english(), "System");
     assert_eq!(w.dropdown_choices(voice).count(), 26);
-    assert_eq!(w.dropdown_choices(voice).get(0), Some(("system", "System")));
+    assert_eq!(
+        w.dropdown_choices(voice).get(0).map(|(id, name)| (id, name.in_english())),
+        Some(("system", "System".to_string()))
+    );
     w.echo.voice = Some("v.gone".into());
-    assert_eq!(w.dropdown_choices(voice).get(26), Some(("v.gone", "v.gone")));
-    assert_eq!(w.dropdown_shows(voice), "v.gone");
+    assert_eq!(
+        w.dropdown_choices(voice).get(26).map(|(id, name)| (id, name.in_english())),
+        Some(("v.gone", "v.gone".to_string()))
+    );
+    assert_eq!(w.dropdown_shows(voice).in_english(), "v.gone");
     w.echo.voice = Some("v.19".into());
-    assert_eq!(w.dropdown_shows(voice), "Voice 19");
-    assert_eq!(w.dropdown_choices(voice).get(20), Some(("v.19", "Voice 19")));
+    assert_eq!(w.dropdown_shows(voice).in_english(), "Voice 19");
+    assert_eq!(
+        w.dropdown_choices(voice).get(20).map(|(id, name)| (id, name.in_english())),
+        Some(("v.19", "Voice 19".to_string()))
+    );
     assert_eq!(w.dropdown_choices(voice).count(), 26, "the voice set is listed once");
 
     // It opens on the voice set, scrolled so that shows.

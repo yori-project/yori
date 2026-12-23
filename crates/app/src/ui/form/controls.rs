@@ -7,6 +7,8 @@
 //! font's field have their own targets).
 
 use super::Choice;
+use crate::language::messages::settings;
+use crate::language::{Message, Said, Shown, Theirs};
 use crate::model::layout::Rect;
 use crate::model::theme::{Rgba, UiColours};
 use crate::model::workspace::DropdownRow;
@@ -29,12 +31,12 @@ const LINE_GAP: f32 = 6.0;
 /// A control's place: right-aligned at `right`, `y` its top, what it
 /// sets (`key`) and its name, as a hit's label says it; `under` its row's
 /// words, where its lines line up at their left.
-#[derive(Clone, Copy)]
-pub(super) struct Place<'a> {
+#[derive(Clone)]
+pub(super) struct Place {
     pub right: f32,
     pub y: f32,
     pub key: &'static str,
-    pub name: &'a str,
+    pub name: Said,
     pub under: bool,
 }
 
@@ -68,19 +70,14 @@ pub(super) fn field_extent() -> Extent {
 }
 
 /// A choice's size on one line.
-pub(super) fn segments_extent(look: &Look, fonts: &mut Fonts, options: &[(String, String, Choice)]) -> Extent {
+pub(super) fn segments_extent(look: &Look, fonts: &mut Fonts, options: &[(Said, Choice)]) -> Extent {
     let widths = pill_widths(look, fonts, options);
     Extent::wide(widths.iter().sum::<f32>() + 2.0 * TRACK_PAD)
 }
 
 /// A choice's size over as many lines as it needs, each at most `room`
 /// wide: its widest line, and its lines' height.
-pub(super) fn wrapped_extent(
-    look: &Look,
-    fonts: &mut Fonts,
-    options: &[(String, String, Choice)],
-    room: f32,
-) -> Extent {
+pub(super) fn wrapped_extent(look: &Look, fonts: &mut Fonts, options: &[(Said, Choice)], room: f32) -> Extent {
     let widths = pill_widths(look, fonts, options);
     let lines = line_widths(&widths, room);
     let n = lines.len().max(1) as f32;
@@ -88,8 +85,8 @@ pub(super) fn wrapped_extent(
 }
 
 /// Each of `options`' pills' widths.
-fn pill_widths(look: &Look, fonts: &mut Fonts, options: &[(String, String, Choice)]) -> Vec<f32> {
-    options.iter().map(|(_, label, _)| pill_width(fonts, word_size(look), label)).collect()
+fn pill_widths(look: &Look, fonts: &mut Fonts, options: &[(Said, Choice)]) -> Vec<f32> {
+    options.iter().map(|(label, _)| pill_width(fonts, word_size(look), &look.languages.show(label))).collect()
 }
 
 /// Each line's width, its track's padding in, as [`lines`] breaks them.
@@ -105,10 +102,10 @@ fn line_widths(widths: &[f32], room: f32) -> Vec<f32> {
         .collect()
 }
 
-/// A choice's words, each `(value, label, choice)`, and the one chosen.
+/// A choice's words, each with what it sets, and the one chosen.
 #[derive(Clone, Copy)]
 pub(super) struct Choices<'a> {
-    pub options: &'a [(String, String, Choice)],
+    pub options: &'a [(Said, Choice)],
     pub chosen: &'a Choice,
 }
 
@@ -124,7 +121,7 @@ pub(super) struct Size {
 /// typed into, or its list shown.
 #[derive(Clone, Copy)]
 pub(super) struct Shows<'a> {
-    pub words: &'a str,
+    pub words: &'a Said,
     pub open: bool,
 }
 
@@ -137,15 +134,12 @@ pub(super) struct Style {
 }
 
 /// Segments that each set a word: its value and its label.
-pub(super) fn words(choices: &[(&str, &str)]) -> Vec<(String, String, Choice)> {
-    choices
-        .iter()
-        .map(|(value, label)| (value.to_string(), label.to_string(), Choice::Word(value.to_string())))
-        .collect()
+pub(super) fn words<const N: usize>(choices: [(&str, Message); N]) -> Vec<(Said, Choice)> {
+    choices.into_iter().map(|(value, label)| (label.into(), Choice::Word(value.to_string()))).collect()
 }
 
 /// `t` in `style`, from `at`'s left, centred in its height.
-pub(super) fn text(s: &mut Scene, fonts: &Fonts, at: Rect, style: Style, t: String) {
+pub(super) fn text(s: &mut Scene, fonts: &Fonts, at: Rect, style: Style, t: impl Into<Shown>) {
     let Style { face, size, colour } = style;
     let baseline = baseline(fonts, face, size, at.y, at.h);
     s.items.push(Item::Text { x: at.x, baseline, face, size, spacing: 0.0, colour, text: t.into() });
@@ -170,20 +164,20 @@ pub(super) fn segments(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Place,
     let group = Rect::new(at.right - total, at.y, total, CONTROL);
     s.rect(group, track(ui), CONTROL / 2.0);
     let mut x = group.x + TRACK_PAD;
-    for ((_, label, choice), w) in choices.options.iter().zip(widths) {
+    for ((label, choice), w) in choices.options.iter().zip(widths) {
         let b = Rect::new(x, at.y + TRACK_PAD, w, CONTROL - 2.0 * TRACK_PAD);
         let target = Target::Setting(at.key, choice.clone());
         let hovered = look.hover.as_ref() == Some(&target);
-        pill(s, look, fonts, b, Pill { label, on: choice == choices.chosen, hovered });
-        s.hit_area(b, target, format!("{}: {label}", at.name));
+        pill(s, look, fonts, b, Pill { label: look.languages.show(label), on: choice == choices.chosen, hovered });
+        s.hit_area(b, target, look.show(settings::control(at.name.clone(), label.clone())));
         x += w;
     }
     group.x
 }
 
 /// A pill's word, and whether it is chosen and the pointer is over it.
-struct Pill<'a> {
-    label: &'a str,
+struct Pill {
+    label: Shown,
     on: bool,
     hovered: bool,
 }
@@ -199,13 +193,13 @@ fn pill(s: &mut Scene, look: &Look, fonts: &mut Fonts, b: Rect, p: Pill) {
     }
     let (face, colour) = if p.on { (Face::UiSemibold, ui.text) } else { (Face::UiMedium, ui.muted) };
     let style = Style { face, size: word_size(look), colour };
-    text(s, fonts, Rect::new(b.x + PILL_PAD, b.y, b.w, b.h), style, p.label.to_string());
+    text(s, fonts, Rect::new(b.x + PILL_PAD, b.y, b.w, b.h), style, p.label);
 }
 
 /// A pill's width: its word, semibold (as chosen, so choosing one doesn't
 /// move the others), and its padding.
-fn pill_width(fonts: &mut Fonts, size: f32, label: &str) -> f32 {
-    fonts.measure(Face::UiSemibold, size, label) + 2.0 * PILL_PAD
+fn pill_width(fonts: &mut Fonts, size: f32, label: &Shown) -> f32 {
+    fonts.measure(Face::UiSemibold, size, label.text()) + 2.0 * PILL_PAD
 }
 
 /// [`segments`] over as many lines as they need, each at most `room`
@@ -219,7 +213,7 @@ pub(super) fn wrapped_segments(s: &mut Scene, look: &Look, fonts: &mut Fonts, at
         let line = Choices { options: &wrap.choices.options[start..start + n], ..wrap.choices };
         // Under the row's words, the lines start where the widest does.
         let right = if at.under { at.right - widest + line_w } else { at.right };
-        segments(s, look, fonts, Place { y, right, ..at }, line);
+        segments(s, look, fonts, Place { y, right, ..at.clone() }, line);
         start += n;
         y += CONTROL + LINE_GAP;
     }
@@ -266,7 +260,8 @@ pub(super) fn switch(s: &mut Scene, look: &Look, at: Place, on: bool) {
     let knob = h - 6.0;
     let x = if on { r.right() - 3.0 - knob } else { r.x + 3.0 };
     s.rect(Rect::new(x, r.y + 3.0, knob, knob), if on { ui.text_on_accent } else { ui.label }, knob / 2.0);
-    s.hit_area(r, target, format!("{}: {}", at.name, if on { "on" } else { "off" }));
+    let says = if on { settings::on() } else { settings::off() };
+    s.hit_area(r, target, look.show(settings::control(at.name, says)));
 }
 
 /// A size with round buttons to make it smaller and larger, on a track.
@@ -277,8 +272,8 @@ pub(super) fn stepper(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Place, 
     let group = Rect::new(at.right - width, at.y, width, CONTROL);
     s.rect(group, track(ui), CONTROL / 2.0);
     for (x, step, label, room) in [
-        (group.x + TRACK_PAD, -1.0, "smaller", size.value > size.least),
-        (group.right() - TRACK_PAD - button, 1.0, "larger", size.value < size.most),
+        (group.x + TRACK_PAD, -1.0, settings::smaller(), size.value > size.least),
+        (group.right() - TRACK_PAD - button, 1.0, settings::larger(), size.value < size.most),
     ] {
         let rect = Rect::new(x, at.y + TRACK_PAD, button, button);
         let target = Target::Setting(at.key, Choice::Step(step));
@@ -291,11 +286,12 @@ pub(super) fn stepper(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Place, 
         if step > 0.0 {
             s.line((cx, cy - 4.5), (cx, cy + 4.5), 1.4, colour);
         }
-        s.hit_area(rect, target, format!("{}: {label}", at.name));
+        s.hit_area(rect, target, look.show(settings::control(at.name.clone(), label)));
     }
     let shown = if size.value.fract() == 0.0 { format!("{:.0}", size.value) } else { format!("{:.1}", size.value) };
     let style = Style { face: Face::UiSemibold, size: word_size(look), colour: ui.text };
     let w = fonts.measure(style.face, style.size, &shown);
+    let shown = look.show(Theirs::number(shown));
     text(s, fonts, Rect::new(group.x + (group.w - w) / 2.0, at.y, w, CONTROL), style, shown);
 }
 
@@ -322,13 +318,13 @@ pub(super) fn dropdown(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Place,
     let hovered = look.hover.as_ref() == Some(&target);
     s.rect(button, if shows.open || hovered { ui.selected } else { track(ui) }, 10.0);
     let style = Style { face: Face::UiMedium, size: word_size(look), colour: ui.text };
-    let label = fonts.fit(style.face, style.size, shows.words, FIELD - 12.0 - 28.0);
+    let label = fonts.fit_shown(style.face, style.size, look.languages.show(shows.words), FIELD - 12.0 - 28.0);
     text(s, fonts, Rect::new(button.x + 12.0, button.y, button.w, button.h), style, label);
     let (cx, cy) = (button.right() - 16.0, button.y + CONTROL / 2.0);
     s.line((cx - 4.0, cy - 2.0), (cx, cy + 2.0), crate::ui::files::STROKE, ui.label);
     s.line((cx, cy + 2.0), (cx + 4.0, cy - 2.0), crate::ui::files::STROKE, ui.label);
     s.dropdown_buttons.push((row, button));
-    s.hit_area(button, target, format!("{}: {}", at.name, shows.words));
+    s.hit_area(button, target, look.show(settings::control(at.name, shows.words.clone())));
 }
 
 /// A text field showing `shows.words`, typed into once clicked (open: its
@@ -338,13 +334,13 @@ pub(super) fn field(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Place, sh
     let field = Rect::new(at.right - FIELD, at.y, FIELD, CONTROL);
     s.boxed(field, ui.field, if shows.open { ui.accent } else { ui.dialog_border }, 1.0, 10.0);
     let style = Style { face: Face::Mono, size: word_size(look), colour: ui.text };
-    let shown = fonts.fit(style.face, style.size, shows.words, field.w - 24.0);
-    let sw = fonts.measure(style.face, style.size, &shown);
+    let shown = fonts.fit_shown(style.face, style.size, look.languages.show(shows.words), field.w - 24.0);
+    let sw = fonts.measure(style.face, style.size, shown.text());
     text(s, fonts, Rect::new(field.x + 12.0, at.y, sw, CONTROL), style, shown);
     if shows.open && look.focused {
         s.rect(Rect::new((field.x + 13.0 + sw).round(), at.y + 8.0, 1.5, CONTROL - 16.0), ui.accent, 0.0);
     }
-    s.hit_area(field, Target::FontField, at.name.to_string());
+    s.hit_area(field, Target::FontField, look.show(at.name));
 }
 
 #[cfg(test)]

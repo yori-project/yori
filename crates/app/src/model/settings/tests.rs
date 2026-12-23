@@ -2,6 +2,7 @@
 
 use super::edit::comment_of;
 use super::*;
+use crate::language::InEnglish as _;
 use setting_cases::CASES;
 
 mod setting_cases;
@@ -20,7 +21,7 @@ fn a_bad_value_is_reported_with_its_line_and_the_rest_applies() {
     assert_eq!(s.theme, ThemeChoice::Named("solar".into()));
     let lines: Vec<Option<usize>> = problems.iter().map(|p| p.line).collect();
     assert_eq!(lines, vec![Some(2), Some(4)], "{problems:?}");
-    assert_eq!(problems[1].to_string(), "line 4: no setting called `what`");
+    assert_eq!(problems[1].clone().of("settings.toml").in_english(), "settings.toml line 4: no setting called `what`");
 }
 
 #[test]
@@ -132,7 +133,7 @@ fn notifications_are_for_your_agents_by_default_and_may_be_all_or_off() {
     for bad in ["\"always\"", "true", "\"\""] {
         let (s, problems) = Settings::parse(&format!("notify = {bad}\n"));
         assert_eq!(s.notify, Notify::Mine, "{bad}");
-        assert!(problems[0].message.contains("`notify` should be"), "{problems:?}");
+        assert!(problems[0].message.in_english().contains("`notify` should be"), "{problems:?}");
     }
     let v = |s: &str| toml::Value::String(s.into());
     let out = edit("theme = \"light\"\n", "notify", &v("off")).unwrap();
@@ -223,7 +224,7 @@ fn terminals_are_kept_unless_the_setting_says_not() {
     assert_eq!((s.keep_terminals, problems.len()), (false, 0));
     let (s, problems) = Settings::parse("keep_terminals = \"no\"\n");
     assert!(s.keep_terminals, "a bad value keeps the default");
-    assert!(problems[0].message.contains("true or false"), "{problems:?}");
+    assert!(problems[0].message.in_english().contains("true or false"), "{problems:?}");
 }
 
 #[test]
@@ -234,7 +235,7 @@ fn the_favourite_agent_is_a_catalog_id_and_the_most_used_has_no_line() {
     assert_eq!((s.agent, problems.len()), (None, 0), "empty: the most used");
     let (s, problems) = Settings::parse("agent = \"Claude Code\"\n");
     assert_eq!(s.agent, None);
-    assert!(problems[0].message.contains("agent catalog"), "{problems:?}");
+    assert!(problems[0].message.in_english().contains("agent catalog"), "{problems:?}");
     assert_eq!(Settings::default().value("agent"), None);
     assert_eq!(Settings::default().to_json()["agent"], serde_json::Value::Null);
     // Chosen in the form, then "Most used": the line comes and goes.
@@ -268,11 +269,11 @@ fn every_setting_takes_writes_keeps_and_refuses_in_its_own_words() {
         kept.keep(key, &set);
         assert_eq!(kept, set, "{key} is kept, and only it");
         let mut refused = Settings::default();
-        assert_eq!(refused.set(key, &toml_value(bad)), Err(why.to_string()), "{key} = {bad}");
+        assert_eq!(refused.set(key, &toml_value(bad)).in_english(), Err(why.to_string()), "{key} = {bad}");
         assert_eq!(refused, defaults, "{key} = {bad} changes nothing");
     }
     let mut unknown = Settings::default();
-    assert_eq!(unknown.set("what", &toml_value("1")), Err("no setting called `what`".to_string()));
+    assert_eq!(unknown.set("what", &toml_value("1")).in_english(), Err("no setting called `what`".to_string()));
     unknown.keep("what", &Settings { cursor_blink: false, ..Settings::default() });
     assert_eq!((unknown.value("what"), unknown), (None, Settings::default()));
 }

@@ -2,6 +2,8 @@
 //! words for what can't apply.
 
 use super::{Look, PaneMetrics, Rgba, Theme};
+use crate::language::Theirs;
+use crate::language::messages::config;
 use crate::model::Problem;
 use crate::model::highlight::Role;
 use crate::model::presence::COLOURS;
@@ -44,7 +46,7 @@ impl Theme {
         for (k, v) in t {
             match self.ui.slot(k) {
                 Some(slot) => problems.extend(set_colour(slot, v, text, k)),
-                None => problems.push(Problem::at(text, k, format!("no theme colour called `{k}`"))),
+                None => problems.push(Problem::at(text, k, config::no_colour(Theirs::code(k)))),
             }
         }
         problems
@@ -57,10 +59,12 @@ impl Theme {
             let n = v.as_integer().map(|n| n as f64).or_else(|| v.as_float());
             match (self.pane.slot(k), n) {
                 (Some((slot, lo, hi)), Some(n)) if (lo..=hi).contains(&(n as f32)) => *slot = n as f32,
-                (Some((_, lo, hi)), _) => {
-                    problems.push(Problem::at(text, k, format!("`{k}` should be a number from {lo} to {hi}")))
-                }
-                (None, _) => problems.push(Problem::at(text, k, format!("no pane metric called `{k}`"))),
+                (Some((_, lo, hi)), _) => problems.push(Problem::at(
+                    text,
+                    k,
+                    config::number_is(Theirs::code(k), Theirs::number(lo), Theirs::number(hi)),
+                )),
+                (None, _) => problems.push(Problem::at(text, k, config::no_metric(Theirs::code(k)))),
             }
         }
         problems
@@ -73,7 +77,7 @@ impl Theme {
             match (k.as_str(), self.look.slot(k)) {
                 (_, Some(slot)) => problems.extend(set_colour(slot, v, text, k)),
                 ("palette", None) => problems.extend(self.look.set_palette(v, text, k)),
-                _ => problems.push(Problem::at(text, k, format!("no look setting called `{k}`"))),
+                _ => problems.push(Problem::at(text, k, config::no_look(Theirs::code(k)))),
             }
         }
         problems
@@ -85,7 +89,7 @@ impl Theme {
         for (k, v) in t {
             match Role::ALL.iter().position(|r| r.key() == k) {
                 Some(i) => problems.extend(set_colour(&mut self.syntax[i], v, text, k)),
-                None => problems.push(Problem::at(text, k, format!("no syntax colour called `{k}`"))),
+                None => problems.push(Problem::at(text, k, config::no_syntax_colour(Theirs::code(k)))),
             }
         }
         problems
@@ -100,9 +104,9 @@ impl Theme {
             match (k.as_str(), colours) {
                 ("colours" | "dulled" | "text", Some(colours)) => self.set_members(k, colours),
                 ("colours" | "dulled" | "text", None) => {
-                    problems.push(Problem::at(text, k, format!("`{k}` should be {n} colours")))
+                    problems.push(Problem::at(text, k, config::members_are(Theirs::code(k), Theirs::number(n))))
                 }
-                _ => problems.push(Problem::at(text, k, format!("no member setting called `{k}`"))),
+                _ => problems.push(Problem::at(text, k, config::no_member_setting(Theirs::code(k)))),
             }
         }
         problems
@@ -154,7 +158,7 @@ impl Look {
                 self.palette = c;
                 None
             }
-            _ => Some(Problem::at(text, k, "`palette` should be 16 (or 256) colours".into())),
+            _ => Some(Problem::at(text, k, config::palette_is())),
         }
     }
 }
@@ -166,7 +170,7 @@ fn set_colour(slot: &mut Rgba, v: &toml::Value, text: &str, k: &str) -> Option<P
             *slot = colour;
             None
         }
-        None => Some(Problem::at(text, k, format!("`{k}` should be a colour like \"#1A1E25\""))),
+        None => Some(Problem::at(text, k, config::colour_is(Theirs::code(k)))),
     }
 }
 
