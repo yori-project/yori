@@ -11,6 +11,7 @@ mod viewer_tabs;
 
 use super::super::files::{self as f, Ask, Asker, Purpose, Refusal, Top};
 use super::*;
+use crate::language::Said;
 use std::path::Path;
 pub(super) use viewer_tabs::give_read;
 use yori_client::files::{Listing, Stamp};
@@ -62,10 +63,10 @@ impl Workspace {
 
     /// The machine `who` names, if this home is an Owner of it: only
     /// an Owner browses a machine's files; the daemon refuses anyone else.
-    pub(super) fn owned_machine(&self, who: &str, what: &str) -> Result<MachineId, String> {
+    pub(super) fn owned_machine(&self, who: &str, what: &str) -> Result<MachineId, Said> {
         let m = self.machines.find(who)?;
         if m.is_shared() {
-            return Err(format!("only an owner of {} {what} its files", m.name));
+            return Err(format!("only an owner of {} {what} its files", m.name).into());
         }
         Ok(m.id.clone())
     }

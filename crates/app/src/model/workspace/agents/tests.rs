@@ -107,7 +107,7 @@ fn a_pin_offers_the_most_used_installed_agent_and_the_editor_installed_here() {
     assert_eq!(w.pin_editor(&local).map(|(e, _)| e.id.as_str()), Some("yori-fake-editor-b"));
     w.editor = Some("not-an-editor".into());
     assert!(w.pin_editor(&local).is_none());
-    let why = w.open_in_editor(&local, vec!["/x".into()]).unwrap_err();
+    let why = w.open_in_editor(&local, vec!["/x".into()]).unwrap_err().in_english();
     assert!(why.contains("isn't an editor in the catalog"), "{why}");
 }
 
@@ -146,7 +146,7 @@ fn a_pin_offers_the_favourite_agent_where_its_installed_else_the_most_used() {
     assert_eq!(w.favourite_agent_value("yori-fake-agent-c").as_deref(), Ok("yori-fake-agent-c"));
     assert_eq!(w.favourite_agent_value("most-used").as_deref(), Ok(""));
     assert!(w.favourite_agent_value("yori-fake-editor").is_err());
-    assert!(w.favourite_agent_value("nope").unwrap_err().contains("agent.favourite"));
+    assert!(w.favourite_agent_value("nope").unwrap_err().in_english().contains("agent.favourite"));
     assert!(Command::FavouriteAgent.needs_argument());
     assert_eq!(Command::from_id("agent.favourite"), Some(Command::FavouriteAgent));
 }
@@ -301,7 +301,9 @@ fn the_new_tab_menu_lists_a_terminal_then_the_installed_agents_and_starts_the_on
     w.run(Command::NewTabMenu, &[]).unwrap();
     w.run(Command::NewTabMenu, &[]).unwrap();
     assert!(w.win().new_tab_menu.is_none());
-    let err = w.run(Command::StartAgent, &["yori-fake-agent-b".into()]).unwrap_err();
+    let err = w.run(Command::StartAgent, &["yori-fake-agent-b".into()]).unwrap_err().in_english();
     assert!(err.contains("yori-fake-agent-b isn't installed on"), "{err}");
-    assert!(w.run(Command::StartAgent, &["yori-fake-editor".into()]).unwrap_err().contains("has no agent"));
+    assert!(
+        w.run(Command::StartAgent, &["yori-fake-editor".into()]).unwrap_err().in_english().contains("has no agent")
+    );
 }

@@ -18,6 +18,7 @@ mod window_state;
 
 use super::super::layout::{MAX_WINDOWS, WindowId};
 use super::*;
+use crate::language::Said;
 pub use window_state::WindowState;
 
 /// How far a new window opens down and right of the one it came from,
@@ -86,9 +87,9 @@ impl Workspace {
     /// A new window, its own copied from the current one (its size, its
     /// sidebar), not focused yet; the current window stays current. `None`
     /// past the bound.
-    fn open_view(&mut self) -> Result<WindowId, String> {
+    fn open_view(&mut self) -> Result<WindowId, Said> {
         let Some(id) = self.layout.new_window() else {
-            return Err(format!("at most {MAX_WINDOWS} windows are open"));
+            return Err(format!("at most {MAX_WINDOWS} windows are open").into());
         };
         let state = WindowState::opened_from(self.win());
         self.windows.insert(id, state);
@@ -97,7 +98,7 @@ impl Workspace {
 
     /// ⌘N: a new window with a new session in
     /// it, which takes the focus.
-    pub fn new_window(&mut self) -> Result<WindowId, String> {
+    pub fn new_window(&mut self) -> Result<WindowId, Said> {
         // Refused as a new session is, before any window opens.
         self.machines.starred_now()?;
         let from = self.layout.current();
@@ -115,18 +116,14 @@ impl Workspace {
 
     /// `tab.to-new-window`: tab `tab` (else the one shown) in a new
     /// window of its own, which takes the focus.
-    pub fn tab_to_new_window(&mut self, tab: Option<TabId>) -> Result<WindowId, String> {
+    pub fn tab_to_new_window(&mut self, tab: Option<TabId>) -> Result<WindowId, Said> {
         self.tab_to_new_window_at(tab, None)
     }
 
     /// As [`Workspace::tab_to_new_window`], the new window at `position`
     /// (where the platform places windows) rather than down and right of
     /// the one it came from: a tab dragged out lands under the pointer.
-    pub fn tab_to_new_window_at(
-        &mut self,
-        tab: Option<TabId>,
-        position: Option<(i32, i32)>,
-    ) -> Result<WindowId, String> {
+    pub fn tab_to_new_window_at(&mut self, tab: Option<TabId>, position: Option<(i32, i32)>) -> Result<WindowId, Said> {
         let tab = tab.or(self.layout.active().map(|t| t.id)).ok_or("there's no tab to move")?;
         let from = self.layout.window_of(tab).ok_or("that tab has closed")?;
         if self.layout.tabs_in(from).len() < 2 {
@@ -145,7 +142,7 @@ impl Workspace {
     /// and that window comes forward. Never refused for its session: which
     /// window holds a tab is this device's own. The window it left closes
     /// if that was its last tab.
-    pub fn move_tab_to(&mut self, tab: TabId, to: WindowId) -> Result<(), String> {
+    pub fn move_tab_to(&mut self, tab: TabId, to: WindowId) -> Result<(), Said> {
         let from = self.layout.window_of(tab).ok_or("that tab has closed")?;
         if !self.layout.windows().contains(&to) {
             return Err("there's no such window".into());
@@ -170,7 +167,7 @@ impl Workspace {
     /// current one) with its tabs, as ⌘W closes each pane; asked first when
     /// any terminal would end ("Close 4 tabs? 3 terminals end."). The last
     /// window isn't closed here: closing it quits, the app's to do.
-    pub fn close_window(&mut self, window: Option<WindowId>) -> Result<(), String> {
+    pub fn close_window(&mut self, window: Option<WindowId>) -> Result<(), Said> {
         let window = window.unwrap_or(self.layout.current());
         if !self.layout.windows().contains(&window) {
             return Err("there's no such window".into());
@@ -201,7 +198,7 @@ impl Workspace {
     }
 
     /// Close window `window` and its tabs now, nothing asked.
-    pub(super) fn close_window_now(&mut self, window: WindowId) -> Result<(), String> {
+    pub(super) fn close_window_now(&mut self, window: WindowId) -> Result<(), Said> {
         let back = self.layout.current();
         self.enter(window);
         // Never asking, and never ending a terminal someone else is on.
@@ -246,7 +243,7 @@ impl Workspace {
     /// `window.next` and `window.previous`: the window after the
     /// current one (`step` 1) or before it (`step` -1), in the order they
     /// were opened, comes forward.
-    pub fn step_window(&mut self, step: isize) -> Result<WindowId, String> {
+    pub fn step_window(&mut self, step: isize) -> Result<WindowId, Said> {
         let windows = self.layout.windows().to_vec();
         if windows.len() < 2 {
             return Err("there's no other window".into());
@@ -259,7 +256,7 @@ impl Workspace {
     }
 
     /// `window.focus <window>`: window `window` comes forward.
-    pub fn focus_window(&mut self, window: WindowId) -> Result<(), String> {
+    pub fn focus_window(&mut self, window: WindowId) -> Result<(), Said> {
         if !self.enter(window) {
             return Err("there's no such window".into());
         }

@@ -13,6 +13,7 @@ use super::super::shells::{
 use super::end_question::onlooker::Onlooker;
 use super::ending::{EndFor, ShellTarget};
 use super::{Effect, Workspace};
+use crate::language::Said;
 use crate::model::machines::SessionView;
 use std::time::Instant;
 use yori_client::orchestrate::ScreenText;
@@ -109,7 +110,7 @@ impl Workspace {
     }
 
     /// Handles a click inside the open shells side panel.
-    pub fn shells_click(&mut self, hit: Hit) -> Result<(), String> {
+    pub fn shells_click(&mut self, hit: Hit) -> Result<(), Said> {
         let Some(panel) = self.shells_shown() else { return Ok(()) };
         match hit {
             Hit::Button(pane) => self.shells_button_click(pane),
@@ -160,7 +161,7 @@ impl Workspace {
         self.version += 1;
     }
 
-    fn open_shell(&mut self, panel: ShellPanel) -> Result<(), String> {
+    fn open_shell(&mut self, panel: ShellPanel) -> Result<(), Said> {
         let View::Log(terminal) = panel.view else { return Ok(()) };
         let saved = self.win_mut().shells.take();
         self.relayout();

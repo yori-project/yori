@@ -5,12 +5,13 @@ use super::super::super::jump::Jump;
 use super::super::super::layout::{TabId, WindowId};
 use super::super::super::run::Run;
 use super::super::Workspace;
+use crate::language::Said;
 
 impl Workspace {
     /// The app's windows and the views it opens: Jump anywhere, Settings,
     /// the Agents view, new tabs and sessions, and moving tabs between
     /// windows.
-    pub(super) fn window_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    pub(super) fn window_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         match command {
             Command::Jump => {
                 if self.win_mut().jump.take().is_none() {
@@ -43,7 +44,7 @@ impl Workspace {
 
     /// The section, or with an installed extension's repository, that
     /// extension: beside the panes if it is running, else its review.
-    fn open_extensions(&mut self, args: &[String]) -> Result<(), String> {
+    fn open_extensions(&mut self, args: &[String]) -> Result<(), Said> {
         if !crate::panel::SUPPORTED {
             return Err("Extensions is unavailable in this build".into());
         }
@@ -63,7 +64,7 @@ impl Workspace {
         Ok(())
     }
 
-    fn show_extension(&mut self) -> Result<(), String> {
+    fn show_extension(&mut self) -> Result<(), Said> {
         let panel = &mut self.win_mut().panel;
         let browsing = panel.browser.open;
         if browsing {
@@ -73,13 +74,13 @@ impl Workspace {
         if browsing { self.close_settings_page() } else { Ok(()) }
     }
 
-    pub(crate) fn close_settings_page(&mut self) -> Result<(), String> {
+    pub(crate) fn close_settings_page(&mut self) -> Result<(), Said> {
         let Some(pane) = self.settings_tab else { return Ok(()) };
         self.close_pane(pane)
     }
 
     /// Window creation, closing, switching, and moving tabs between windows.
-    fn window_nav_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    fn window_nav_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         match command {
             Command::NewWindow => self.new_window().map(drop),
             Command::CloseWindow => {
@@ -112,7 +113,7 @@ impl Workspace {
     }
 
     /// Which tab and session is shown, the new-tab menu and the sidebar.
-    pub(super) fn tab_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    pub(super) fn tab_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         match command {
             Command::NewTabMenu => self.toggle_new_tab_menu(),
             Command::StartAgent => match args {
@@ -125,7 +126,7 @@ impl Workspace {
                     self.layout_changed = true;
                     Ok(())
                 } else {
-                    Err(format!("there's no tab {n}"))
+                    Err(format!("there's no tab {n}").into())
                 }
             }
             Command::NextTab | Command::PreviousTab => {

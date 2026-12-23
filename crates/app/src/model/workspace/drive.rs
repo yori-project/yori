@@ -11,11 +11,12 @@
 use super::super::layout::PaneId;
 use super::super::pane::Pane;
 use super::{Effect, Workspace};
+use crate::language::Said;
 use yori_client::{Member, Role};
 
 impl Workspace {
     /// The focused pane, if its terminal runs, or why not.
-    fn drivable_pane(&self) -> Result<&Pane, String> {
+    fn drivable_pane(&self) -> Result<&Pane, Said> {
         let Some(pane) = self.layout.focused().and_then(|p| self.panes.get(&p)) else {
             return Err("there's no terminal to drive".into());
         };
@@ -31,7 +32,7 @@ impl Workspace {
     /// and an Editor asks (taking what nobody drives). A Viewer is refused
     /// here, in the daemon's own words;
     /// the daemon refuses it anyway.
-    pub(super) fn take_or_hand_back(&mut self) -> Result<(), String> {
+    pub(super) fn take_or_hand_back(&mut self) -> Result<(), Said> {
         let pane = self.drivable_pane()?;
         let id = pane.id;
         if pane.is_driving() {
@@ -52,7 +53,7 @@ impl Workspace {
 
     /// `drive.ask`: ask, never take, for an Owner who'd
     /// rather; an Editor's ⌘J does the same.
-    pub(super) fn ask_to_drive(&mut self) -> Result<(), String> {
+    pub(super) fn ask_to_drive(&mut self) -> Result<(), Said> {
         let pane = self.drivable_pane()?;
         if pane.is_driving() {
             return Err("you drive this already".into());
@@ -74,7 +75,7 @@ impl Workspace {
     /// named, to the first who asks. Only on the focused pane: nothing
     /// falls back to another (product.md, "Unknown input never falls back
     /// to the current thing").
-    pub(super) fn hand_over(&mut self, who: Option<&str>) -> Result<(), String> {
+    pub(super) fn hand_over(&mut self, who: Option<&str>) -> Result<(), Said> {
         let pane = self.drivable_pane()?;
         if !pane.is_driving() {
             return Err("you don't drive this pane".into());
@@ -90,7 +91,7 @@ impl Workspace {
 
     /// The card's "Not now" and `drive.not-now [person]`:
     /// turn down `who`'s ask, else the first's.
-    pub(super) fn not_now(&mut self, who: Option<&str>) -> Result<(), String> {
+    pub(super) fn not_now(&mut self, who: Option<&str>) -> Result<(), Said> {
         let pane = self.drivable_pane()?;
         if !pane.is_driving() {
             return Err("you don't drive this pane".into());
@@ -110,7 +111,7 @@ impl Workspace {
 
     /// Who watches `pane`'s terminal and may drive, called `who` (a name,
     /// then the fingerprint's ends where two share it): never you.
-    fn person_watching(&self, pane: &Pane, who: &str) -> Result<Member, String> {
+    fn person_watching(&self, pane: &Pane, who: &str) -> Result<Member, Said> {
         let candidates = self.may_be_handed(pane);
         let (name, ends) = match who.rsplit_once(' ') {
             Some((name, ends)) if ends.contains('…') => (name, Some(ends)),
@@ -123,10 +124,10 @@ impl Workspace {
         match named.as_slice() {
             [one] => Ok((*one).clone()),
             [] if pane.presence.watchers.iter().any(|m| m.name == name && m.role == Role::Viewer) => {
-                Err(format!("{name} is a viewer"))
+                Err(format!("{name} is a viewer").into())
             }
-            [] => Err(format!("nobody called {name} watches this pane and may drive")),
-            _ => Err(format!("several people called {name} watch this pane: add their fingerprint's ends")),
+            [] => Err(format!("nobody called {name} watches this pane and may drive").into()),
+            _ => Err(format!("several people called {name} watch this pane: add their fingerprint's ends").into()),
         }
     }
 

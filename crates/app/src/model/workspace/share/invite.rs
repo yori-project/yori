@@ -6,6 +6,7 @@ use super::super::super::layout::WindowId;
 use super::super::super::machines::{Kind, MachineId};
 use super::super::super::share::{self, Copied, Invitation, Question, Share, ShareEffect, Works};
 use super::super::{Effect, Workspace};
+use crate::language::Said;
 use yori_client::{InviteEnd, InviteEvent, Role, SessionId};
 
 impl Workspace {
@@ -48,9 +49,9 @@ impl Workspace {
 
     /// "Make key code": an invite with the choices made, waited on
     /// from then on while the app runs.
-    pub fn share_make(&mut self) -> Result<(), String> {
+    pub fn share_make(&mut self) -> Result<(), Said> {
         if let Some(why) = self.share_unreachable().or_else(|| self.share_no_relay()) {
-            return Err(why);
+            return Err(why.into());
         }
         match self.win().share.as_ref() {
             Some(share) if share.code.is_none() && share.making.is_none() => {}

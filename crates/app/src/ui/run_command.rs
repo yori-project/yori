@@ -3,12 +3,14 @@
 //! carrying out what the model can't on its own.
 
 use super::{App, Field, FieldFor, share};
+use crate::language::Languages;
+use crate::language::Said;
 use crate::model::commands::Command;
 use crate::model::layout::PaneId;
 use std::time::Instant;
 
 impl App {
-    pub(super) fn run_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    pub(super) fn run_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         let result = match command {
             // With no text, ⌘F opens the viewer's find field.
             Command::ViewerFind if args.is_empty() => match self.workspace.shown_viewer() {
@@ -29,10 +31,10 @@ impl App {
                 self.read_installed_extensions();
                 self.workspace.run(command, args)
             }
-            Command::Copy => self.copy(),
-            Command::Paste => self.paste(),
+            Command::Copy => self.copy().map_err(Said::from),
+            Command::Paste => self.paste().map_err(Said::from),
             Command::SwitchTheme => match args.first() {
-                Some(id) => self.switch_theme(id).map(|_| ()),
+                Some(id) => self.switch_theme(id).map(|_| ()).map_err(Said::from),
                 None => Err("which theme? `theme.switch` needs `dark`, `light`, `system` or a theme's name".into()),
             },
             // Written to `settings.toml`, and applied once it is.
@@ -40,7 +42,7 @@ impl App {
                 [arg] => self
                     .workspace
                     .favourite_agent_value(arg)
-                    .and_then(|id| self.save_setting("agent", toml::Value::String(id)).map(|_| ())),
+                    .and_then(|id| Ok(self.save_setting("agent", toml::Value::String(id)).map(|_| ())?)),
                 _ => Err("say which agent: agent.favourite <its catalog id | most-used>".into()),
             },
             _ => self.workspace.run(command, args),
@@ -93,7 +95,7 @@ impl App {
                 if let Err(why) = w.share_make()
                     && let Some(s) = w.win_mut().share.as_mut()
                 {
-                    s.said = Some(why);
+                    s.said = Some(Languages::english(&why));
                 }
             }
             Hit::Copy(what) => {

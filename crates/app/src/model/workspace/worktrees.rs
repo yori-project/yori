@@ -19,6 +19,8 @@ use super::super::worktrees::WorktreesEffect;
 use super::super::worktrees::view::View;
 use super::tabs::{Group, MAX_TABS};
 use super::{Daemon, Effect, Workspace};
+use crate::language::Languages;
+use crate::language::Said;
 use crate::model::commands::Command;
 use std::path::PathBuf;
 
@@ -51,9 +53,9 @@ impl Workspace {
 
     /// Ask `machine` for its worktrees, unless an ask is under way (it is
     /// then followed by another). Why it wasn't asked, if it couldn't be.
-    pub(super) fn ask_worktrees(&mut self, machine: &MachineId) -> Result<(), String> {
+    pub(super) fn ask_worktrees(&mut self, machine: &MachineId) -> Result<(), Said> {
         if let Some(why) = self.worktrees_refused(machine) {
-            return Err(why);
+            return Err(why.into());
         }
         if self.worktrees.listings.entry(machine.clone()).or_default().want_read() {
             self.effects.push(Effect::Worktrees(WorktreesEffect::List { machine: machine.clone() }));
@@ -66,7 +68,7 @@ impl Workspace {
     fn read_worktrees_tab(&mut self, pane: PaneId) {
         let Some(machine) = self.worktrees.views.get(&pane).map(|v| v.machine.clone()) else { return };
         if let Err(why) = self.ask_worktrees(&machine) {
-            self.worktrees.listings.entry(machine).or_default().problem = Some(why);
+            self.worktrees.listings.entry(machine).or_default().problem = Some(Languages::english(&why));
             return;
         }
         self.read_detail_again(pane);
@@ -143,9 +145,9 @@ impl Workspace {
 
     /// Open `machine`'s worktrees tab, or go to the one open (one per
     /// machine), and ask for its list.
-    pub fn open_worktrees(&mut self, machine: &MachineId) -> Result<(), String> {
+    pub fn open_worktrees(&mut self, machine: &MachineId) -> Result<(), Said> {
         if let Some(why) = self.worktrees_refused(machine) {
-            return Err(why);
+            return Err(why.into());
         }
         let open = self.worktrees.views.iter().find(|(_, v)| &v.machine == machine).map(|(p, _)| *p);
         if let Some(pane) = open {
@@ -155,7 +157,7 @@ impl Workspace {
             return Ok(());
         }
         if self.layout.tabs().len() + self.strip.unshown >= MAX_TABS {
-            return Err(format!("at most {MAX_TABS} tabs are open on this device: close some first"));
+            return Err(format!("at most {MAX_TABS} tabs are open on this device: close some first").into());
         }
         let name = self.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default();
         let pane = self.layout.new_pane_id();
@@ -221,7 +223,7 @@ impl Workspace {
     /// `worktrees.clean-up [path]` (the worktree at that path in the tab
     /// the commands act on, else the selected one: its dialog, which asks
     /// first).
-    pub(super) fn worktrees_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    pub(super) fn worktrees_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         if command == Command::OpenWorktrees {
             let machine = match args.first() {
                 Some(who) => self.machines.find(who)?.id.clone(),

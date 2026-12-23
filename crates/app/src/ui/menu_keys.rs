@@ -4,6 +4,8 @@
 
 use super::input::KeyPress;
 use super::{App, form};
+use crate::language::Languages;
+use crate::language::Said;
 use crate::model::commands::Command;
 use crate::model::jump::Target as JumpTarget;
 use crate::model::keymap::Platform;
@@ -74,7 +76,7 @@ impl App {
             Ok(()) => self.workspace.used(target),
             Err(why) => {
                 let mut jump = jump;
-                jump.message = Some(why.clone());
+                jump.message = Some(Languages::english(&why));
                 self.workspace.win_mut().jump = Some(jump);
                 self.workspace.say(why);
             }
@@ -84,7 +86,7 @@ impl App {
 
     /// Go where Jump anywhere's `target` leads, or run what it runs; a
     /// theme is [`App::pick_theme`]'s.
-    fn go_to(&mut self, target: &JumpTarget) -> Result<(), String> {
+    fn go_to(&mut self, target: &JumpTarget) -> Result<(), Said> {
         use crate::model::machines::MachineId;
         if let Some((command, args)) = target.as_command() {
             return self.workspace.run(command, &args);

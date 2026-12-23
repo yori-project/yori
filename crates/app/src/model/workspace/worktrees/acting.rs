@@ -4,6 +4,8 @@
 //! said to have gone until a list shows it gone.
 
 use super::super::{Effect, Workspace};
+use crate::language::Languages;
+use crate::language::Said;
 use crate::model::history::capitalised;
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
@@ -53,7 +55,7 @@ impl Workspace {
     /// What removing the worktree at `path` of `machine` would lose, from
     /// its list as last read, the terminals working there named. A main
     /// checkout is never offered.
-    fn would_lose(&self, machine: &MachineId, path: &Path) -> Result<WouldLose, String> {
+    fn would_lose(&self, machine: &MachineId, path: &Path) -> Result<WouldLose, Said> {
         let name = self.machines.get(machine).map(|m| m.name.as_str()).unwrap_or_default();
         let listing = self.worktrees.listings.get(machine);
         let (_, worktree) = listing
@@ -69,17 +71,17 @@ impl Workspace {
     /// asked for from here has come. Not
     /// while another worktree's removal is under way in the tab: its
     /// answer is still to be said.
-    pub(super) fn open_clean_up(&mut self, pane: PaneId, path: &Path) -> Result<(), String> {
+    pub(super) fn open_clean_up(&mut self, pane: PaneId, path: &Path) -> Result<(), Said> {
         let view = self.worktrees.views.get(&pane).ok_or("that worktrees tab has closed")?;
         let machine = view.machine.clone();
         if view.batch.review.is_some() {
             return Err("Finish reviewing the selected worktrees first".into());
         }
         if let Some(removing) = view.clean_up.as_ref().filter(|d| d.is_removing()) {
-            return Err(format!("{} is still being removed: wait for it", removing.lose.name));
+            return Err(format!("{} is still being removed: wait for it", removing.lose.name).into());
         }
         if let Some(why) = self.worktrees_refused(&machine) {
-            return Err(why);
+            return Err(why.into());
         }
         let lose = self.would_lose(&machine, path)?;
         let fresh_from = self.worktrees.listings.get(&machine).map_or(1, |l| l.fresh_from());
@@ -192,7 +194,7 @@ impl Workspace {
         if let Err(why) = self.ask_worktrees(machine)
             && let Some(dialog) = self.worktrees.views.get_mut(&pane).and_then(|v| v.clean_up.as_mut())
         {
-            return dialog.unlisted(&why);
+            return dialog.unlisted(&Languages::english(&why));
         }
         let Tabs { listings, views, .. } = &mut self.worktrees;
         if let (Some(listing), Some(view)) = (listings.get(machine), views.get_mut(&pane)) {
@@ -291,7 +293,7 @@ impl Workspace {
 
     /// ↑ and ↓ move the selection a worktree, the page keys scroll the
     /// list; any other key does nothing.
-    fn move_in_worktrees(&mut self, pane: PaneId, key: &str) -> Result<(), String> {
+    fn move_in_worktrees(&mut self, pane: PaneId, key: &str) -> Result<(), Said> {
         let step = match key {
             "down" => 1,
             "up" => -1,

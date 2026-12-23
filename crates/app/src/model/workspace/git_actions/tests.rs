@@ -1,6 +1,7 @@
 use super::super::tests::{T, connected_one, live};
 use super::super::{Effect, StartTerminal};
 use super::*;
+use crate::language::InEnglish;
 use crate::model::changes::{GitDone, GitJob, Hit as ViewHit};
 use crate::model::commands::Command;
 use crate::model::git_menu::tests::{tracking, view};
@@ -51,7 +52,7 @@ pub(crate) fn done(w: &mut T, pane: PaneId, action: Action, result: Result<&str,
 
 fn run(w: &mut T, command: GitCommand, args: &[&str]) -> Result<(), String> {
     let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
-    w.run(Command::GitMenu(command), &args)
+    w.run(Command::GitMenu(command), &args).in_english()
 }
 
 fn with_stashes(mut read: Changes, n: u32) -> Changes {

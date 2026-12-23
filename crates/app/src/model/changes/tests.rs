@@ -171,7 +171,7 @@ fn changes_run_one_at_a_time_in_order_and_each_is_followed_by_a_read() {
     let jobs = v.on_written(Ok("3f2a9c1".into()));
     assert!(jobs.is_empty(), "a read already runs: it follows");
     assert!(v.again);
-    assert_eq!(v.said, Some(Said { ok: true, text: "Committed 3f2a9c1".into() }));
+    assert_eq!(v.said, Some(WriteLine { ok: true, text: "Committed 3f2a9c1".into() }));
     assert!(v.message.is_empty());
     // A refusal is said in git's words.
     v.queue(Write::Commit("x".into())).unwrap();

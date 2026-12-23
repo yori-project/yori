@@ -6,6 +6,7 @@ use super::super::jump::{self, Forwarding, Item, Target};
 use super::super::layout::WindowId;
 use super::super::machines::{MachineId, MachineView, SessionView};
 use super::Workspace;
+use crate::language::Said;
 
 impl Workspace {
     /// What Jump anywhere lists, in its own order: each machine's sessions
@@ -261,7 +262,7 @@ impl Workspace {
 
     /// Go to the pane showing `terminal`, or open its session and go
     /// to the pane it got.
-    pub fn open_terminal(&mut self, machine: &str, session: &str, terminal: &str) -> Result<(), String> {
+    pub fn open_terminal(&mut self, machine: &str, session: &str, terminal: &str) -> Result<(), Said> {
         let machine = MachineId::new(machine);
         let shows = |w: &Workspace| {
             w.panes
@@ -282,7 +283,7 @@ impl Workspace {
                 self.layout_changed = true;
                 Ok(())
             }
-            None => Err(format!("no terminal called `{terminal}` is running")),
+            None => Err(format!("no terminal called `{terminal}` is running").into()),
         }
     }
 }

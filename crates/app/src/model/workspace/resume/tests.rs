@@ -6,6 +6,7 @@
 
 use super::super::tests::{T, connected, started};
 use super::super::{Effect, Workspace};
+use crate::language::InEnglish;
 use crate::model::catalog::{Catalog, Installed, parse};
 use crate::model::commands::Command;
 use crate::model::history::{HistoryEffect, HistoryNotice};
@@ -138,7 +139,7 @@ fn resume_is_offered_while_nothing_runs_the_conversation_and_dimmed_while_the_ag
     let tab = history_of(&mut w, pane);
     let Some(Resume::Dimmed { why, .. }) = offered(&w, tab).remove(1) else { panic!() };
     assert_eq!(why, "yori-fake-agent isn't installed on box");
-    assert_eq!(w.history_resume(tab, 1), Err(why));
+    assert_eq!(w.history_resume(tab, 1).in_english(), Err(why));
     assert!(w.take_effects().is_empty(), "nothing started");
 }
 

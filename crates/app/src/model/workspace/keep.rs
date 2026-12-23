@@ -6,6 +6,7 @@ use super::super::machines::MachineId;
 use super::super::pane::Status;
 use super::Workspace;
 use super::effect::Effect;
+use crate::language::Said;
 use yori_client::TerminalId;
 
 impl Workspace {
@@ -40,7 +41,7 @@ impl Workspace {
 
     /// `terminal.keep`: the focused pane's terminal kept, or
     /// no longer; the daemon decides who may.
-    pub(super) fn toggle_keep(&mut self) -> Result<(), String> {
+    pub(super) fn toggle_keep(&mut self) -> Result<(), Said> {
         let (machine, terminal, kept) = self.keep_check()?;
         self.effects.push(Effect::KeepTerminal { machine, terminal, keep: !kept });
         Ok(())
@@ -48,7 +49,7 @@ impl Workspace {
 
     /// The focused pane's terminal, its machine and whether it is kept, or
     /// why there's nothing to keep there.
-    pub(in super::super) fn keep_check(&self) -> Result<(MachineId, TerminalId, bool), String> {
+    pub(in super::super) fn keep_check(&self) -> Result<(MachineId, TerminalId, bool), Said> {
         let Some(pane) = self.layout.focused().and_then(|p| self.panes.get(&p)) else {
             return Err("there's no terminal to keep".into());
         };

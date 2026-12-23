@@ -4,6 +4,7 @@
 
 use super::plan::said_line;
 use super::{BUTTON, FIELD, LABEL, LINE, ROW, WIDE, button, field, text, wrap};
+use crate::language::Languages;
 use crate::model::layout::Rect;
 use crate::model::machines::{FilesShown, MachineView};
 use crate::model::theme::Rgba;
@@ -96,7 +97,7 @@ fn under_version(
     if let Err(why) = w.can_update(m)
         && card.update.is_none()
     {
-        lines.push((format!("{}.", capital(&why)), ui.label, false));
+        lines.push((format!("{}.", capital(&Languages::english(&why))), ui.label, false));
     }
     lines.extend(said_line(&card.update, look));
     if typing {

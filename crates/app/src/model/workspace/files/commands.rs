@@ -4,17 +4,18 @@
 use super::super::super::files as f;
 use super::super::{Command, Workspace};
 use super::tree_path;
+use crate::language::Said;
 use crate::model::machines::MachineId;
 use yori_client::{PinEdit, PinId, PinItem};
 
 /// The `i`th argument of `command`, or what it needs.
-fn arg(command: Command, args: &[String], i: usize, what: &str) -> Result<String, String> {
-    args.get(i).cloned().ok_or_else(|| format!("`{}` needs {what}", command.id()))
+fn arg(command: Command, args: &[String], i: usize, what: &str) -> Result<String, Said> {
+    args.get(i).cloned().ok_or_else(|| format!("`{}` needs {what}", command.id()).into())
 }
 
 impl Workspace {
     /// The folder tree's commands.
-    pub(in super::super) fn folder_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    pub(in super::super) fn folder_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         let arg = |i: usize, what: &str| arg(command, args, i, what);
         match command {
             Command::ToggleFolders => {
@@ -51,7 +52,7 @@ impl Workspace {
 
     /// `folder.new-terminal <machine> <folder>`: a terminal tab there,
     /// once where that folder is is known.
-    fn new_terminal_in_command(&mut self, args: &[String]) -> Result<(), String> {
+    fn new_terminal_in_command(&mut self, args: &[String]) -> Result<(), Said> {
         let arg = |i: usize, what: &str| arg(Command::NewTerminalIn, args, i, what);
         let id = self.owned_machine(&arg(0, "a machine")?, "browses")?;
         let full = self.full_path(&id, &tree_path(&arg(1, "a folder")?));
@@ -64,7 +65,7 @@ impl Workspace {
     /// `folder.toggle <machine> [path] [pin]`: a folder of the machine's
     /// folder tree, or, given a pin (by its folder or name), of that
     /// pin's tree.
-    fn toggle_folder_command(&mut self, args: &[String]) -> Result<(), String> {
+    fn toggle_folder_command(&mut self, args: &[String]) -> Result<(), Said> {
         let id = self.owned_machine(&arg(Command::ToggleFolder, args, 0, "a machine")?, "browses")?;
         let path = tree_path(args.get(1).map(String::as_str).unwrap_or(""));
         match args.get(2) {
@@ -93,9 +94,9 @@ impl Workspace {
     }
 
     /// A folder of `machine`'s tree (from home) expanded or collapsed.
-    fn toggle_folder(&mut self, id: &MachineId, path: &str) -> Result<(), String> {
+    fn toggle_folder(&mut self, id: &MachineId, path: &str) -> Result<(), Said> {
         if let Some(why) = self.refused_on(id) {
-            return Err(why);
+            return Err(why.into());
         }
         // Home itself is the folders button.
         if path.is_empty() {
@@ -114,7 +115,7 @@ impl Workspace {
     }
 
     /// The pins' commands.
-    pub(in super::super) fn pin_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    pub(in super::super) fn pin_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         let arg = |i: usize, what: &str| arg(command, args, i, what);
         let id = self.owned_machine(&arg(0, "a machine")?, "pins")?;
         match command {
@@ -137,7 +138,7 @@ impl Workspace {
     }
 
     /// A pin's command that acts on that pin alone.
-    fn one_pin_command(&mut self, command: Command, id: &MachineId, pin: PinId) -> Result<(), String> {
+    fn one_pin_command(&mut self, command: Command, id: &MachineId, pin: PinId) -> Result<(), Said> {
         match command {
             Command::Unpin => self.edit_pins(id, PinEdit::Unpin(PinItem::Pin(pin))),
             Command::OpenPin => self.open_pin(id, pin),
@@ -149,7 +150,7 @@ impl Workspace {
 
     /// `pin.rename-group`: the group `pin` is in renamed to the words
     /// `name`.
-    fn rename_group_command(&mut self, id: &MachineId, pin: PinId, name: &[String]) -> Result<(), String> {
+    fn rename_group_command(&mut self, id: &MachineId, pin: PinId, name: &[String]) -> Result<(), Said> {
         let name = name.join(" ");
         if name.is_empty() {
             return Err("`pin.rename-group` needs the group's new name".into());
@@ -162,7 +163,7 @@ impl Workspace {
     }
 
     /// The viewer's commands.
-    pub(in super::super) fn viewer_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    pub(in super::super) fn viewer_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         let (pane, machine) = self.shown_viewer().map(|(p, v)| (p, v.machine.clone())).ok_or("no file is shown")?;
         match command {
             Command::ViewerFind => self.viewer_find_command(pane, args),
@@ -188,9 +189,9 @@ impl Workspace {
         }
     }
 
-    fn viewer_reload_command(&mut self, pane: crate::model::layout::PaneId, machine: &MachineId) -> Result<(), String> {
+    fn viewer_reload_command(&mut self, pane: crate::model::layout::PaneId, machine: &MachineId) -> Result<(), Said> {
         if let Some(why) = self.removed(machine) {
-            return Err(why);
+            return Err(why.into());
         }
         let state = self.viewers.get(&pane).map(|v| (v.is_dirty(), v.conflict.is_some()));
         match state {

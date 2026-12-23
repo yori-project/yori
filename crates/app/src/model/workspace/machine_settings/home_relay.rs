@@ -4,7 +4,8 @@
 
 use super::super::{Effect, Workspace};
 use super::card_fields::Applied;
-use super::{CardField, Said};
+use super::{CardField, CardLine};
+use crate::language::Said;
 use crate::model::machines::{Kind, MachineId, MachineView};
 use yori_client::{HomeRelay, NoRelay};
 
@@ -25,12 +26,12 @@ impl Workspace {
     }
 
     /// Whether `m`'s `network.relay` setting can be edited from here, or why not.
-    pub fn can_edit_home_relay(&self, m: &MachineView) -> Result<(), String> {
+    pub fn can_edit_home_relay(&self, m: &MachineView) -> Result<(), Said> {
         if m.is_shared() {
-            return Err(format!("only an owner of {} can change its relay", m.name));
+            return Err(format!("only an owner of {} can change its relay", m.name).into());
         }
         if m.kind != Kind::Local && !m.reach.answers() {
-            return Err(format!("{} is offline: connect to change its relay", m.name));
+            return Err(format!("{} is offline: connect to change its relay", m.name).into());
         }
         Ok(())
     }
@@ -58,7 +59,7 @@ impl Workspace {
 
     /// Apply what was typed in `machine`'s relay field: empty resets to
     /// default (if custom), non-empty sets that relay or `"off"`.
-    pub(super) fn apply_home_relay(&mut self, machine: &MachineId, typed: String) -> Result<Applied, String> {
+    pub(super) fn apply_home_relay(&mut self, machine: &MachineId, typed: String) -> Result<Applied, Said> {
         let m = self.machines.get(machine).ok_or("that machine is no longer dialed")?;
         self.can_edit_home_relay(m)?;
         let relay = (!typed.is_empty()).then_some(typed);
@@ -71,7 +72,7 @@ impl Workspace {
 
     /// "Reset to default" beside a machine's relay field: removes
     /// `network.relay` from `config.toml` and resumes Yori's hosted relays.
-    pub fn reset_home_relay(&mut self, machine: &MachineId) -> Result<(), String> {
+    pub fn reset_home_relay(&mut self, machine: &MachineId) -> Result<(), Said> {
         self.uncopy();
         let m = self.machines.get(machine).ok_or("that machine is no longer dialed")?;
         self.can_edit_home_relay(m)?;
@@ -104,13 +105,14 @@ impl Workspace {
         card.home_relay_sending = false;
         match result {
             Ok(()) => {
-                card.home_relay = if relay.is_some() { Said::done("Saved") } else { Said::done("Reset to default") };
+                card.home_relay =
+                    if relay.is_some() { CardLine::done("Saved") } else { CardLine::done("Reset to default") };
                 if from_field {
                     self.machine_settings.typing = None;
                 }
             }
             Err(why) => {
-                card.home_relay = Said::refused(why);
+                card.home_relay = CardLine::refused(why);
                 if from_field && let Some(t) = self.machine_settings.typing.as_mut() {
                     t.saving = false;
                 }
@@ -149,8 +151,8 @@ mod tests {
         w.take_effects();
 
         // Shared machines and offline owned machines cannot have their relay edited.
-        assert!(w.type_in_card(&kai, CardField::RelayAddress).unwrap_err().contains("only an owner"));
-        assert!(w.type_in_card(&build, CardField::RelayAddress).unwrap_err().contains("offline"));
+        assert!(w.type_in_card(&kai, CardField::RelayAddress).unwrap_err().in_english().contains("only an owner"));
+        assert!(w.type_in_card(&build, CardField::RelayAddress).unwrap_err().in_english().contains("offline"));
 
         // Local starts on Yori's default hosted relay: clicking starts empty so the
         // user can type a custom address immediately, and Enter on empty is a no-op.
@@ -184,7 +186,7 @@ mod tests {
         w.take_effects();
         w.on_home_relay_set(&local, Some("relay.example.org:8443".into()), Ok(()));
         assert!(w.machine_settings.typing.is_none());
-        assert_eq!(w.machine_settings.cards[&local].home_relay, Said::done("Saved"));
+        assert_eq!(w.machine_settings.cards[&local].home_relay, CardLine::done("Saved"));
         w.on_home_relay(
             &local,
             Some(Ok(HomeRelay {
@@ -199,7 +201,7 @@ mod tests {
         w.reset_home_relay(&local).unwrap();
         assert_eq!(w.take_effects(), [Effect::SetHomeRelay { machine: local.clone(), relay: None }]);
         w.on_home_relay_set(&local, None, Ok(()));
-        assert_eq!(w.machine_settings.cards[&local].home_relay, Said::done("Reset to default"));
+        assert_eq!(w.machine_settings.cards[&local].home_relay, CardLine::done("Reset to default"));
 
         // Owned remote machine while online supports edit and reset too.
         w.machines.get_mut(&build).unwrap().reach = Reach::online(std::time::Duration::from_millis(4));

@@ -6,12 +6,14 @@ use super::super::super::machines::Place;
 use super::super::super::structure::{self as st, Op};
 use super::super::{MIN_COLS, MIN_ROWS, Workspace};
 use super::{TabSlot, is_provisional};
+use crate::language::Languages;
+use crate::language::Said;
 use yori_client::{Ratio, TabId as STabId};
 
 impl Workspace {
     /// Drag tab `from` onto tab `onto`: moved within its group; a
     /// tab never goes into another session's group.
-    pub fn move_tab(&mut self, from: TabId, onto: TabId) -> Result<(), String> {
+    pub fn move_tab(&mut self, from: TabId, onto: TabId) -> Result<(), Said> {
         let (Some((place, tab)), Some((there, target))) =
             (self.strip.tab_keys.get(&from).cloned(), self.strip.tab_keys.get(&onto).cloned())
         else {
@@ -46,7 +48,7 @@ impl Workspace {
 
     /// Move tab `tab` before `before` in its group (`None`: to its group's
     /// end), where a drag let it go.
-    pub fn place_tab(&mut self, tab: TabId, before: Option<TabId>) -> Result<(), String> {
+    pub fn place_tab(&mut self, tab: TabId, before: Option<TabId>) -> Result<(), Said> {
         let Some((place, stab)) = self.strip.tab_keys.get(&tab).cloned() else {
             return Err("only a session's tabs are moved".into());
         };
@@ -72,9 +74,9 @@ impl Workspace {
 
     /// Say `why` on pane `pane`'s bar for a while, as a refused edit does, else
     /// in the footer.
-    pub fn say_on(&mut self, pane: PaneId, why: String) {
+    pub fn say_on(&mut self, pane: PaneId, why: Said) {
         match self.panes.get_mut(&pane) {
-            Some(p) => p.refused = Some((why, std::time::Instant::now())),
+            Some(p) => p.refused = Some((Languages::english(&why), std::time::Instant::now())),
             None => self.say(why),
         }
     }
@@ -89,7 +91,7 @@ impl Workspace {
     /// Whether pane `pane` may leave its place, by a drag or `pane.to-tab`,
     /// or why not: a solo session's pane only, its
     /// layout this device's own.
-    pub fn movable(&self, pane: PaneId) -> Result<(), String> {
+    pub fn movable(&self, pane: PaneId) -> Result<(), Said> {
         let Some(place) = self.place_of_pane(pane).cloned() else {
             return Err("only a session's panes move".into());
         };
@@ -97,7 +99,7 @@ impl Workspace {
             return Err("its session is still starting".into());
         }
         if self.machine_keeps(&place) {
-            return Err(self.stays_put(&place));
+            return Err(self.stays_put(&place).into());
         }
         Ok(())
     }
@@ -115,7 +117,7 @@ impl Workspace {
     /// Pane `pane` out of its split into a tab of its own: this device's own
     /// edit, nothing sent, the pane keeping its id, its terminal and its
     /// screen. Selected, its pane focused.
-    pub fn pane_to_tab(&mut self, pane: PaneId, at: TabSlot) -> Result<TabId, String> {
+    pub fn pane_to_tab(&mut self, pane: PaneId, at: TabSlot) -> Result<TabId, Said> {
         self.movable(pane)?;
         let Some((place, sp)) = self.strip.pane_keys.get(&pane).cloned() else {
             return Err("only a session's panes move".into());
@@ -153,7 +155,7 @@ impl Workspace {
     /// Pane `pane` dropped onto pane `onto` of its tab: beside it on `side`, or
     /// the two swapped. This device's own, as [`Workspace::pane_to_tab`]; focus
     /// stays with the moved pane.
-    pub fn move_pane(&mut self, pane: PaneId, onto: PaneId, side: st::Side) -> Result<(), String> {
+    pub fn move_pane(&mut self, pane: PaneId, onto: PaneId, side: st::Side) -> Result<(), Said> {
         self.movable(pane)?;
         let (Some((place, sp)), Some((there, so))) =
             (self.strip.pane_keys.get(&pane).cloned(), self.strip.pane_keys.get(&onto).cloned())
@@ -174,7 +176,8 @@ impl Workspace {
             if !self.fits(&trial) {
                 return Err(format!(
                     "no room there: a pane can't be smaller than {MIN_COLS} columns by {MIN_ROWS} rows"
-                ));
+                )
+                .into());
             }
         }
         if self.win().zoomed == Some(pane) {
@@ -236,7 +239,7 @@ impl Workspace {
 
     /// The next group's first tab (`step` 1) or the previous one's
     /// (`step` -1), wrapping (`tab.next-session`).
-    pub(in super::super) fn step_group(&mut self, step: isize) -> Result<(), String> {
+    pub(in super::super) fn step_group(&mut self, step: isize) -> Result<(), Said> {
         let groups = self.groups();
         let shown = self.layout.active().map(|t| t.id);
         let Some(i) = groups.iter().position(|g| shown.is_some_and(|s| g.tabs.contains(&s))) else {

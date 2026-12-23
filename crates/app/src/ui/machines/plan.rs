@@ -7,14 +7,14 @@ use super::version::{VersionPlan, version_plan};
 use super::{BUTTON, CHIP, FIELD, LABEL, LINE, PAD, ROW, WIDE, wrap};
 use crate::model::machines::MachineView;
 use crate::model::theme::Rgba;
-use crate::model::workspace::{CardField, CardState, Foot, Question, Said, Typing, Workspace, foot};
+use crate::model::workspace::{CardField, CardLine, CardState, Foot, Question, Typing, Workspace, foot};
 use crate::ui::scene::Look;
 use crate::ui::text::{Face, Fonts};
 
 /// What a card's foot holds: its question's lines, or its buttons.
 pub(super) enum FootPlan {
     /// The buttons it offers, and how the last try went.
-    Buttons(Foot, Option<Said>, bool),
+    Buttons(Foot, Option<CardLine>, bool),
     /// The question, its lines.
     Asking(Question, Vec<String>),
 }
@@ -44,10 +44,11 @@ pub(super) struct Plan<'a> {
     pub(super) height: f32,
 }
 
-pub(super) fn said_line(said: &Option<Said>, look: &Look) -> Option<(String, Rgba, bool)> {
+pub(super) fn said_line(said: &Option<CardLine>, look: &Look) -> Option<(String, Rgba, bool)> {
     let ui = &look.theme.ui;
     said.as_ref().map(|s| {
-        if s.refused { (s.text.clone(), ui.needs_you_text, false) } else { (s.text.clone(), ui.running, true) }
+        let words = look.languages.show(&s.text).text().to_string();
+        if s.refused { (words, ui.needs_you_text, false) } else { (words, ui.running, true) }
     })
 }
 

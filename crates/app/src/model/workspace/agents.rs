@@ -3,6 +3,7 @@
 //! new-tab menu that starts one.
 
 use super::{Effect, Workspace};
+use crate::language::Said;
 use crate::model::catalog::conversation::{self, Form};
 use crate::model::catalog::{self, Entry, Kind};
 use crate::model::machines::{Kind as MachineKind, MachineId};
@@ -204,7 +205,7 @@ impl Workspace {
     }
 
     /// Open the new-tab menu, or close it.
-    pub(super) fn toggle_new_tab_menu(&mut self) -> Result<(), String> {
+    pub(super) fn toggle_new_tab_menu(&mut self) -> Result<(), Said> {
         if self.win_mut().new_tab_menu.take().is_some() {
             return Ok(());
         }
@@ -230,7 +231,7 @@ impl Workspace {
     /// Pick the menu's item `index` (its selection when `None`): a new
     /// terminal tab, or that agent in a new tab. The menu closes either
     /// way; a refusal is said.
-    pub fn new_tab_menu_pick(&mut self, index: Option<usize>) -> Result<(), String> {
+    pub fn new_tab_menu_pick(&mut self, index: Option<usize>) -> Result<(), Said> {
         let Some(menu) = self.win_mut().new_tab_menu.take() else { return Ok(()) };
         let items = self.new_tab_items(&menu.machine);
         let Some(item) = items.get(index.unwrap_or(menu.selected)).cloned() else {
@@ -243,7 +244,7 @@ impl Workspace {
             MenuItem::Agent(e) => {
                 let result = self.start_agent(&e.id);
                 if let Err(why) = &result {
-                    self.win_mut().message = Some(why.clone().into());
+                    self.win_mut().message = Some(why.clone());
                 }
                 result
             }
@@ -254,9 +255,9 @@ impl Workspace {
     /// folder (a new session on the starred machine when no pane is
     /// focused), through that machine's login shell. Refused, saying why,
     /// when the catalog has no such agent or it isn't installed there.
-    pub(super) fn start_agent(&mut self, id: &str) -> Result<(), String> {
+    pub(super) fn start_agent(&mut self, id: &str) -> Result<(), Said> {
         let Some(entry) = self.catalog.get(id).filter(|e| e.kind == Kind::Agent).cloned() else {
-            return Err(format!("the catalog has no agent {id:?}"));
+            return Err(format!("the catalog has no agent {id:?}").into());
         };
         let Some(machine) = self.new_tab_machine() else { return Err("there's no machine to start it on".into()) };
         let run = self.agent_run(&entry, &machine)?;
@@ -269,12 +270,12 @@ impl Workspace {
     /// a new conversation, under a new id, when the entry can take one; else
     /// its `start`, as ever. Refused, saying why, while it isn't known to
     /// be installed there.
-    pub(super) fn agent_run(&self, entry: &Entry, machine: &MachineId) -> Result<Run, String> {
+    pub(super) fn agent_run(&self, entry: &Entry, machine: &MachineId) -> Result<Run, Said> {
         let name = self.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default();
         let Some(installed) = self.installs.of(machine) else {
-            return Err(format!("which agents {name} has isn't known yet"));
+            return Err(format!("which agents {name} has isn't known yet").into());
         };
-        let not_installed = || format!("{} isn't installed on {name}", entry.name);
+        let not_installed = || Said::from(format!("{} isn't installed on {name}", entry.name));
         if entry.conversation.is_none() {
             return catalog::start_argv(entry, installed, None).map(Run::Command).ok_or_else(not_installed);
         }
@@ -283,11 +284,11 @@ impl Workspace {
     }
 
     /// A pin's second quick action: its favourite or most-used agent.
-    pub fn start_pin_agent(&mut self, machine: &MachineId, pin: yori_client::PinId) -> Result<(), String> {
+    pub fn start_pin_agent(&mut self, machine: &MachineId, pin: yori_client::PinId) -> Result<(), Said> {
         let folder = self.pin_folder(machine, pin)?;
         let name = self.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default();
         let Some(entry) = self.pin_agent(machine).cloned() else {
-            return Err(format!("no agent from the catalog is installed on {name}"));
+            return Err(format!("no agent from the catalog is installed on {name}").into());
         };
         let run = self.agent_run(&entry, machine)?;
         self.new_tab_running_in(machine, &folder, run)?;
@@ -297,13 +298,13 @@ impl Workspace {
 
     /// A pin's third quick action: its folder in the editor (on
     /// another machine over SSH, or the card asking for its address).
-    pub fn open_pin_in_editor(&mut self, machine: &MachineId, pin: yori_client::PinId) -> Result<(), String> {
+    pub fn open_pin_in_editor(&mut self, machine: &MachineId, pin: yori_client::PinId) -> Result<(), Said> {
         let folder = self.pin_folder(machine, pin)?;
         self.open_in_editor(machine, vec![folder])
     }
 
     /// A group's editor action: each of its pins (at most 8) in the editor.
-    pub fn open_group_in_editor(&mut self, machine: &MachineId, group: yori_client::GroupId) -> Result<(), String> {
+    pub fn open_group_in_editor(&mut self, machine: &MachineId, group: yori_client::GroupId) -> Result<(), Said> {
         let pins: Vec<yori_client::PinId> = self
             .shown_pins(machine)
             .iter()
@@ -367,13 +368,16 @@ impl Workspace {
 
     /// The `agent` setting's value for `agent.favourite <arg>`: a catalog
     /// agent's id, or `""` (the most used) for `most-used`.
-    pub fn favourite_agent_value(&self, arg: &str) -> Result<String, String> {
+    pub fn favourite_agent_value(&self, arg: &str) -> Result<String, Said> {
         if arg == "most-used" {
             return Ok(String::new());
         }
         match self.catalog.get(arg) {
             Some(e) if e.kind == Kind::Agent => Ok(e.id.clone()),
-            _ => Err(format!("no agent called `{arg}` in the catalog: agent.favourite <its catalog id | most-used>")),
+            _ => {
+                Err(format!("no agent called `{arg}` in the catalog: agent.favourite <its catalog id | most-used>")
+                    .into())
+            }
         }
     }
 

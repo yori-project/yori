@@ -3,7 +3,8 @@
 
 use super::super::Workspace;
 use super::update::{app_version, version_shown};
-use super::{CardState, Foot, RelayNote, Said, foot, gives, grouped, relay_row};
+use super::{CardLine, CardState, Foot, RelayNote, foot, gives, grouped, relay_row};
+use crate::language::Languages;
 use crate::model::machines::{FilesShown, MachineView};
 use yori_client::Build;
 
@@ -31,7 +32,7 @@ impl Workspace {
                 "compared_as": self.compared_as(),
                 "shown": version_shown(app_version()),
                 "updating": self.updating_this_machine_for_all(),
-                "said": self.machine_settings.all_said.as_ref().map(|s| json!({"text": s.text, "refused": s.refused})),
+                "said": self.machine_settings.all_said.as_ref().map(|s| json!({"text": Languages::english(&s.text), "refused": s.refused})),
             },
             "this": {
                 "name": local.name,
@@ -50,7 +51,9 @@ impl Workspace {
 
     fn card_json(&self, m: &MachineView, now: std::time::SystemTime) -> serde_json::Value {
         use serde_json::json;
-        let said = |s: &Option<Said>| s.as_ref().map(|s| json!({"text": s.text, "refused": s.refused}));
+        let said = |s: &Option<CardLine>| {
+            s.as_ref().map(|s| json!({"text": Languages::english(&s.text), "refused": s.refused}))
+        };
         let card = self.machine_settings.cards.get(&m.id).cloned().unwrap_or_default();
         let offers: Vec<&str> = match foot(m) {
             Foot::Remove => vec!["remove"],
@@ -102,9 +105,9 @@ impl Workspace {
             "shown": m.build().map(Build::shown),
             "compared": compared.as_str(),
             "offers": offers,
-            "why_not": self.can_update(m).err(),
+            "why_not": self.can_update(m).err().map(|why| Languages::english(&why)),
             "updating": card.updating.is_some(),
-            "said": card.update.as_ref().map(|s| json!({"text": s.text, "refused": s.refused})),
+            "said": card.update.as_ref().map(|s| json!({"text": Languages::english(&s.text), "refused": s.refused})),
             "files_not_read": files_json(m, now),
         })
     }
@@ -129,7 +132,7 @@ fn relay_json(m: &MachineView, card: &CardState) -> serde_json::Value {
     let row = relay_row(m);
     let note = match &card.relay {
         Some(RelayNote::Asking) => json!({"asking": true}),
-        Some(RelayNote::Said(said)) => json!({"text": said.text, "refused": said.refused}),
+        Some(RelayNote::Said(said)) => json!({"text": Languages::english(&said.text), "refused": said.refused}),
         None => serde_json::Value::Null,
     };
     json!({
@@ -143,7 +146,7 @@ fn relay_json(m: &MachineView, card: &CardState) -> serde_json::Value {
 /// A card's configured home relay (`network.relay`), as drawn.
 fn home_relay_json(m: &MachineView, card: &CardState) -> serde_json::Value {
     use serde_json::json;
-    let said = card.home_relay.as_ref().map(|s| json!({"text": s.text, "refused": s.refused}));
+    let said = card.home_relay.as_ref().map(|s| json!({"text": Languages::english(&s.text), "refused": s.refused}));
     let (value, custom) = match &m.home_relay {
         Some(Ok(home)) => (Some(home.relay.as_str()), home.custom),
         Some(Err(yori_client::NoRelay::Off)) => (Some("off"), true),

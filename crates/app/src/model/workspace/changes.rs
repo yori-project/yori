@@ -12,6 +12,7 @@ mod switcher;
 mod view_input;
 
 use super::{Effect, Workspace};
+use crate::language::Said;
 use crate::model::changes::{GitJob, View};
 use crate::model::layout::{Node, PaneId, Tab, TabId};
 use crate::model::machines::{MachineId, Place};
@@ -91,7 +92,7 @@ impl Workspace {
         self.changes.iter().next_back().map(|(p, v)| (*p, v))
     }
 
-    pub(super) fn view_pane(&self) -> Result<PaneId, String> {
+    pub(super) fn view_pane(&self) -> Result<PaneId, Said> {
         self.changes_view()
             .map(|(p, _)| p)
             .ok_or_else(|| "there's no changes view open: `changes.open` opens one".into())
@@ -114,7 +115,7 @@ impl Workspace {
 
     /// The machine and folder of the focused pane's terminal, where git
     /// may run: an Owner's machine only.
-    fn focused_repository(&self) -> Result<(PaneId, MachineId, PathBuf), String> {
+    fn focused_repository(&self) -> Result<(PaneId, MachineId, PathBuf), Said> {
         let id = self.layout.focused().ok_or("there's no pane focused")?;
         if let Some(v) = self.changes.get(&id) {
             return Ok((id, v.machine.clone(), v.root().cloned().unwrap_or_else(|| v.folder.clone())));
@@ -122,7 +123,7 @@ impl Workspace {
         let pane = self.panes.get(&id).ok_or("this pane shows no terminal's folder")?;
         let m = self.machines.get(&pane.machine).ok_or("that machine is no longer dialed")?;
         if m.is_shared() {
-            return Err(format!("only an owner of {} can see its git", m.name));
+            return Err(format!("only an owner of {} can see its git", m.name).into());
         }
         let folder = pane.folder.as_ref().map(PathBuf::from).filter(|f| f.is_absolute());
         let folder = folder.ok_or("this pane's folder isn't known yet")?;
@@ -131,13 +132,13 @@ impl Workspace {
 
     /// Open the changes view of the focused pane's repository, or go to
     /// the one open (from the pane bar's diff).
-    pub fn open_changes(&mut self) -> Result<(), String> {
+    pub fn open_changes(&mut self) -> Result<(), Said> {
         let (from, machine, folder) = self.focused_repository()?;
         if self.changes.contains_key(&from) {
             return Ok(());
         }
         if let Some(why) = self.refused_on(&machine) {
-            return Err(why);
+            return Err(why.into());
         }
         let root = self.git.status(&machine, &folder).map(|s| s.root.clone());
         let open = self.changes.iter().find(|(_, v)| {

@@ -4,6 +4,7 @@
 //! to `git_actions`, which asks git.
 
 use super::Workspace;
+use crate::language::Said;
 use crate::model::changes::{GitDone, GitJob};
 use crate::model::git_actions::Over;
 use crate::model::git_menu::navigation::{GitMenu, Pressed};
@@ -25,7 +26,7 @@ impl Workspace {
     }
 
     /// Open the git menu of `pane`'s changes view, under its "⋯" button.
-    pub fn open_git_menu(&mut self, pane: PaneId) -> Result<(), String> {
+    pub fn open_git_menu(&mut self, pane: PaneId) -> Result<(), Said> {
         self.focus(pane);
         let view = self.changes.get_mut(&pane).ok_or("that changes view has closed")?;
         view.editing = false;
@@ -186,7 +187,7 @@ impl Workspace {
             Some("escape") => self.changes.get_mut(&pane).map_or((), |v| v.actions.field = None),
             Some("enter") => {
                 let action = field.action();
-                let queued = action.and_then(|action| self.queue_action(pane, action));
+                let queued = action.map_err(Said::from).and_then(|action| self.queue_action(pane, action));
                 match queued {
                     Ok(()) => self.changes.get_mut(&pane).map_or((), |v| v.actions.field = None),
                     Err(why) => self.refuse_action(pane, why),

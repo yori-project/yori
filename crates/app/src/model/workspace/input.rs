@@ -5,6 +5,7 @@ use super::super::commands::Command;
 use super::super::layout::{Axis, PaneId, TabId};
 use super::super::predict::Key;
 use super::{SIDEBAR_MAX, SIDEBAR_MIN, Workspace};
+use crate::language::Said;
 
 impl Workspace {
     /// Focus `pane` (it was clicked).
@@ -24,9 +25,9 @@ impl Workspace {
 
     /// Show tab `tab`, picked by id from a list that may be older than it
     /// (Jump anywhere); refused once it has closed.
-    pub fn show_tab_if_open(&mut self, tab: TabId) -> Result<(), String> {
+    pub fn show_tab_if_open(&mut self, tab: TabId) -> Result<(), Said> {
         if self.layout.tab(tab).is_none() {
-            return Err("that tab has closed".to_string());
+            return Err("that tab has closed".into());
         }
         self.show_tab(tab);
         Ok(())
@@ -106,13 +107,13 @@ impl Workspace {
     }
 
     /// Select the focused pane's screen and its scrollback (⌘A).
-    pub(super) fn select_all(&mut self) -> Result<(), String> {
+    pub(super) fn select_all(&mut self) -> Result<(), Said> {
         if let Some(v) = self.layout.focused().and_then(|p| self.viewers.get_mut(&p)) {
             v.select_all();
             return Ok(());
         }
         let pane = self.layout.focused().and_then(|p| self.panes.get_mut(&p)).ok_or("there's no pane to select in")?;
-        pane.screen.select_all().map(|_| ()).map_err(|e| format!("selecting: {e}"))
+        pane.screen.select_all().map(|_| ()).map_err(|e| format!("selecting: {e}").into())
     }
 
     /// Whether an overlay over the window is open that takes no typed
@@ -132,7 +133,7 @@ impl Workspace {
     /// A line key, or text of your own, for the focused pane's program,
     /// sent as a key is: while it drives, or as the first key when nobody
     /// does (D26); into a pane someone else drives it goes nowhere, said.
-    pub(super) fn send_keys(&mut self, bytes: &[u8]) -> Result<(), String> {
+    pub(super) fn send_keys(&mut self, bytes: &[u8]) -> Result<(), Said> {
         if !self.terminal_focused() {
             return Err("there's no terminal to send that to".into());
         }
@@ -142,7 +143,7 @@ impl Workspace {
 
     /// A scroll command on the focused pane's own view, or a
     /// viewer's: nothing reaches a program, so it works while watching.
-    pub(super) fn scroll_view(&mut self, command: Command) -> Result<(), String> {
+    pub(super) fn scroll_view(&mut self, command: Command) -> Result<(), Said> {
         use yori_vt::Scroll;
         let pane = self.layout.focused().ok_or("there's no pane to scroll")?;
         if let Some(v) = self.viewers.get_mut(&pane) {

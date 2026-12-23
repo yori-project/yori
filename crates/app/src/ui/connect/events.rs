@@ -3,6 +3,7 @@
 //! of the card, apart from drawing it.
 
 use super::Hit;
+use crate::language::{Languages, Said};
 use crate::model::commands::Command;
 use crate::model::connect::{Asked, FieldId, Page};
 use crate::model::keymap::Platform;
@@ -32,9 +33,9 @@ impl App {
                 let address = w.connect.field(FieldId::Address).to_string();
                 w.install(&address, None)
             }
-            Hit::Suggest(host) => w.connect.suggest(&host),
+            Hit::Suggest(host) => w.connect.suggest(&host).map_err(Said::from),
             Hit::LookAgain => self.run_command(Command::LookNearby, &[]),
-            Hit::Copy(line) => self.copy_connect_line(line),
+            Hit::Copy(line) => self.copy_connect_line(line).map_err(Said::from),
             Hit::Answer(yes) => self.run_command(Command::AnswerPairing, &[yes_no(yes)]),
             Hit::OpenWindow => self.run_command(Command::OpenPairing, &[]),
             Hit::ToPaste => w.connect_to_paste(),
@@ -49,7 +50,7 @@ impl App {
                     w.effects.extend(effects.into_iter().map(crate::model::workspace::Effect::Connect));
                     Ok(())
                 }
-                Err(why) => Err(why),
+                Err(why) => Err(why.into()),
             },
             Hit::Run(asked, yes) => {
                 let command = if asked == Asked::GoOn { Command::GoOn } else { Command::Linger };
@@ -59,13 +60,13 @@ impl App {
             Hit::TryAgain => w.try_again(),
             Hit::SendPassword => w.send_password(),
             Hit::CancelRun => w.cancel_run(),
-            Hit::LaunchBootstrap => self.launch_bootstrap(),
+            Hit::LaunchBootstrap => self.launch_bootstrap().map_err(Said::from),
         };
         // A refusal is said in the card (and the footer, by a command).
         if let Err(why) = result
             && self.workspace.connect_here()
         {
-            self.workspace.connect.refused = Some(why);
+            self.workspace.connect.refused = Some(Languages::english(&why));
         }
     }
 

@@ -29,7 +29,8 @@ pub(super) fn draw(c: &mut Canvas, card: Card, foot: Rect) {
     if let Some(said) = &card.view.said {
         let ui = c.ui();
         let colour = if said.ok { ui.running } else { ui.needs_you_text };
-        let t = c.fonts.fit(Face::Ui, z.small, &said.text, inner.w);
+        let shown = c.look.languages.show(&said.text);
+        let t = c.fonts.fit(Face::Ui, z.small, shown.text(), inner.w);
         text(c.s, c.fonts, Face::Ui, z.small, inner.x, y, 18.0, colour, t);
     }
 }

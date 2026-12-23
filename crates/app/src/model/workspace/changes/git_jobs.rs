@@ -2,6 +2,7 @@
 //! git said when one is done.
 
 use super::super::Workspace;
+use crate::language::Said;
 use crate::model::changes::{DiffLayout, GitDone, GitJob, Queued, View, discard_said, listed_said};
 use crate::model::commands::Git;
 use crate::model::layout::PaneId;
@@ -11,7 +12,7 @@ use yori_client::git::{Compare, Write};
 
 impl Workspace {
     /// What a git command does.
-    pub(in super::super) fn git_command(&mut self, g: Git, args: &[String]) -> Result<(), String> {
+    pub(in super::super) fn git_command(&mut self, g: Git, args: &[String]) -> Result<(), Said> {
         match g {
             Git::OpenChanges => self.open_changes(),
             Git::SwitchBranch => match args.first() {
@@ -52,7 +53,7 @@ impl Workspace {
             Git::NextFile | Git::PreviousFile => {
                 let pane = self.view_pane()?;
                 let v = self.changes.get_mut(&pane).expect("found above");
-                v.step_file(if g == Git::NextFile { 1 } else { -1 })
+                Ok(v.step_file(if g == Git::NextFile { 1 } else { -1 })?)
             }
             Git::NextHunk | Git::PreviousHunk => {
                 let pane = self.view_pane()?;
@@ -96,10 +97,10 @@ impl Workspace {
         self.read_view(pane);
     }
 
-    pub(in super::super) fn queue_write(&mut self, pane: PaneId, write: impl Into<Queued>) -> Result<(), String> {
+    pub(in super::super) fn queue_write(&mut self, pane: PaneId, write: impl Into<Queued>) -> Result<(), Said> {
         let machine = self.changes.get(&pane).ok_or("that changes view has closed")?.machine.clone();
         if let Some(why) = self.removed(&machine) {
-            return Err(why);
+            return Err(why.into());
         }
         let v = self.changes.get_mut(&pane).ok_or("that changes view has closed")?;
         let job = v.queue(write)?;

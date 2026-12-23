@@ -10,6 +10,7 @@ use super::super::effect::Effect;
 use super::super::prompt::{Asked, Prompt, ViewerAsked};
 use super::super::tabs::MAX_TABS;
 use super::{Read, WriteError, WrittenFile};
+use crate::language::Said;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -35,9 +36,9 @@ impl Workspace {
     /// goes in the focused pane's session's group if that session is on
     /// the file's machine, else under "files · machine" at the strip's
     /// end; the 33rd closes the least recently shown.
-    pub fn open_file(&mut self, machine: &MachineId, path: &str) -> Result<(), String> {
+    pub fn open_file(&mut self, machine: &MachineId, path: &str) -> Result<(), Said> {
         if let Some(why) = self.refused_on(machine) {
-            return Err(why);
+            return Err(why.into());
         }
         if path.is_empty() {
             return Err("that is a folder: expand it in the sidebar".into());
@@ -53,7 +54,7 @@ impl Workspace {
         }
         let open = self.layout.tabs().len() + self.strip.unshown;
         if open >= MAX_TABS {
-            return Err(format!("at most {MAX_TABS} tabs are open on this device: close some first"));
+            return Err(format!("at most {MAX_TABS} tabs are open on this device: close some first").into());
         }
         if self.viewers.len() >= MAX_VIEWERS
             && let Some(oldest) =
@@ -150,11 +151,11 @@ impl Workspace {
 
     /// Save viewer `pane`'s buffer to its machine's daemon (`force` skips the
     /// stamp check to overwrite a file changed on disk).
-    pub fn save_viewer(&mut self, pane: PaneId, force: bool) -> Result<(), String> {
+    pub fn save_viewer(&mut self, pane: PaneId, force: bool) -> Result<(), Said> {
         let Some(v) = self.viewers.get(&pane) else { return Err("no file is shown".into()) };
         let machine = v.machine.clone();
         if let Some(why) = self.removed(&machine) {
-            return Err(why);
+            return Err(why.into());
         }
         let Some(v) = self.viewers.get_mut(&pane) else { return Err("no file is shown".into()) };
         if v.saving {
@@ -165,7 +166,7 @@ impl Workspace {
         };
         let bytes = ed.to_bytes();
         if bytes.len() as u64 > yori_client::files::MAX_WRITE {
-            return Err(format!("file is too big to save (over {} MiB)", yori_client::files::MAX_WRITE >> 20));
+            return Err(format!("file is too big to save (over {} MiB)", yori_client::files::MAX_WRITE >> 20).into());
         }
         let generation = ed.generation();
         let path = v.file.as_ref().and_then(|p| p.to_str()).unwrap_or(&v.path).to_string();

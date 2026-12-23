@@ -85,9 +85,9 @@ fn a_pins_click_shows_its_files_under_its_sessions_and_a_second_hides_them_openi
     assert!(w.files.trees[&build].is_expanded(Top::Pin(ci), "/home/b/code/ci/src"));
     assert_eq!(listings(&mut w), [("code/ci/src".to_string(), Asker::Sidebar)]);
     let outside = w.run(Command::ToggleFolder, &args(&["build", "/srv/x", "ci"])).unwrap_err();
-    assert_eq!(outside, "/srv/x isn't in ci");
+    assert_eq!(outside, "/srv/x isn't in ci".into());
     let closed = w.run(Command::ToggleFolder, &args(&["build", "/srv/out/a", "out"])).unwrap_err();
-    assert_eq!(closed, "out's files aren't shown");
+    assert_eq!(closed, "out's files aren't shown".into());
     // `pin.files` does what the click does: hidden, its folders forgotten.
     w.run(Command::PinFiles, &args(&["build", "ci"])).unwrap();
     assert!(!is_open(&w, &build, ci));
@@ -113,7 +113,8 @@ fn a_closed_pin_isnt_opened_while_its_machine_cant_list_it_or_it_is_still_being_
     w.run(Command::Pin, &["build".into(), "web".into()]).unwrap();
     let web = crate::model::files::all_pins(&w.shown_pins(&fresh))[0].0.id;
     assert_eq!(w.toggle_pin_files(&fresh, web), Err("web is still being pinned".into()));
-    let relative = w.run(Command::ToggleFolder, &["build".into(), "web/src".into(), "web".into()]).unwrap_err();
+    let relative =
+        w.run(Command::ToggleFolder, &["build".into(), "web/src".into(), "web".into()]).unwrap_err().in_english();
     assert!(relative.contains("isn't known yet"), "{relative}");
 }
 

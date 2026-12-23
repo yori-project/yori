@@ -3,6 +3,7 @@
 
 use super::super::workspace::Workspace;
 use super::UiFacts;
+use crate::language::Languages;
 use serde_json::{Value, json};
 
 /// The session history tab shown (scenarios.md, "App
@@ -84,7 +85,7 @@ pub(super) fn changes_json(w: &Workspace) -> Value {
         "editing": v.editing,
         "reading": v.reading,
         "busy": v.busy(),
-        "said": v.said.as_ref().map(|s| json!({"ok": s.ok, "text": s.text})),
+        "said": v.said.as_ref().map(|s| json!({"ok": s.ok, "text": Languages::english(&s.text)})),
         "problem": v.problem,
         "no_git": v.no_git,
         "cut": v.read.as_ref().is_some_and(|r| r.cut()),

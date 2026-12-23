@@ -155,7 +155,7 @@ fn a_machine_with_no_relay_yet_makes_no_code_for_anywhere_and_says_why() {
     assert!(line.starts_with("build has no relay yet: Yori's hosted relay has no name yet"), "{line}");
     assert!(line.ends_with("no code for anywhere can be made."), "{line}");
     let refused = w.share_make().unwrap_err();
-    assert_eq!(refused, line);
+    assert_eq!(refused, line.into());
     assert!(shares(w.take_effects()).is_empty(), "nothing asked");
     // Its networks still make one.
     w.share_choose_from(JoinFrom::Networks);

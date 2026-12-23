@@ -4,6 +4,7 @@
 
 use super::super::Workspace;
 use super::super::prompt::{Asked, Prompt};
+use crate::language::Said;
 use crate::model::changes::{List, discard_label, discard_question};
 use crate::model::layout::PaneId;
 use yori_client::git::Discard;
@@ -11,7 +12,7 @@ use yori_client::git::Discard;
 impl Workspace {
     /// `changes.discard-file [path]`: `path`, else the file shown, which
     /// must be in Not staged.
-    pub(super) fn discard_file_command(&mut self, args: &[String]) -> Result<(), String> {
+    pub(super) fn discard_file_command(&mut self, args: &[String]) -> Result<(), Said> {
         let pane = self.view_pane()?;
         let view = &self.changes[&pane];
         let discard = match args.first() {
@@ -23,7 +24,7 @@ impl Workspace {
 
     /// `changes.discard-hunk [path n]`: that hunk (from 1), else the one the
     /// keys are on in the file shown.
-    pub(super) fn discard_hunk_command(&mut self, args: &[String]) -> Result<(), String> {
+    pub(super) fn discard_hunk_command(&mut self, args: &[String]) -> Result<(), Said> {
         let pane = self.view_pane()?;
         let (path, index) = self.named_hunk(pane, List::Unstaged, args)?;
         let discard = self.changes[&pane].hunk_discard(&path, index)?;
@@ -31,13 +32,13 @@ impl Workspace {
     }
 
     /// Discard `path`'s not-staged changes in `pane`'s view, asking first.
-    pub(super) fn ask_discard_file(&mut self, pane: PaneId, path: &str) -> Result<(), String> {
+    pub(super) fn ask_discard_file(&mut self, pane: PaneId, path: &str) -> Result<(), Said> {
         let discard = self.changes.get(&pane).ok_or("that changes view has closed")?.file_discard(path)?;
         self.ask_discard(pane, discard)
     }
 
     /// Ask `discard`'s question over `pane`; Restore file is queued at once.
-    pub(super) fn ask_discard(&mut self, pane: PaneId, discard: Discard) -> Result<(), String> {
+    pub(super) fn ask_discard(&mut self, pane: PaneId, discard: Discard) -> Result<(), Said> {
         let Some(text) = discard_question(&discard) else { return self.queue_write(pane, discard) };
         let confirm = discard_label(discard.kind()).into();
         self.win_mut().prompt =
@@ -49,8 +50,10 @@ impl Workspace {
     /// read, its file checked again when it runs; a hunk's waits for no
     /// change, as when it was asked, else the window says why.
     pub(in super::super) fn run_discard(&mut self, pane: PaneId, discard: Discard) {
-        let ready = self.changes.get(&pane).ok_or("that changes view has closed".to_string());
-        let queued = ready.and_then(|v| v.discard_ready(&discard)).and_then(|()| self.queue_write(pane, discard));
+        let ready = self.changes.get(&pane).ok_or(Said::from("that changes view has closed"));
+        let queued = ready
+            .and_then(|v| v.discard_ready(&discard).map_err(Said::from))
+            .and_then(|()| self.queue_write(pane, discard));
         if let Err(why) = queued {
             self.say(why);
         }

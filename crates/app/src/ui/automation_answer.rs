@@ -4,6 +4,7 @@
 
 use super::{App, text};
 use crate::automation::{self, Request};
+use crate::language::Languages;
 use crate::model::commands::Command;
 use crate::model::layout::PaneId;
 use crate::model::settings::OptionAsAlt;
@@ -98,7 +99,7 @@ impl App {
                     .unwrap_or_default();
                 match self.run_command(command, &args) {
                     Ok(()) => json!({"ok": true}),
-                    Err(why) => automation::error(&why),
+                    Err(why) => automation::error(&Languages::english(&why)),
                 }
             }
             Some("input") => {
@@ -194,7 +195,7 @@ impl App {
         };
         Some(match done {
             Ok(()) => json!({"ok": true}),
-            Err(why) => automation::error(&why),
+            Err(why) => automation::error(&Languages::english(&why)),
         })
     }
 

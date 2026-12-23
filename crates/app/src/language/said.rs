@@ -48,6 +48,20 @@ impl Said {
     }
 }
 
+/// A result whose refusal a test compares in the shipped English.
+#[cfg(test)]
+pub trait InEnglish<T> {
+    /// The same result, its refusal in words.
+    fn in_english(self) -> Result<T, String>;
+}
+
+#[cfg(test)]
+impl<T> InEnglish<T> for Result<T, Said> {
+    fn in_english(self) -> Result<T, String> {
+        self.map_err(|why| why.in_english())
+    }
+}
+
 impl From<Message> for Said {
     fn from(message: Message) -> Said {
         Said::Message(message)

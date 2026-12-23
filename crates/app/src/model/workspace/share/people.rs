@@ -3,13 +3,14 @@
 
 use super::super::super::share::{self, Asker, ShareEffect};
 use super::super::{Effect, Workspace};
+use crate::language::Said;
 use std::time::SystemTime;
 use yori_client::{Fingerprint, Role};
 
 impl Workspace {
     /// A member's role chosen in their row: the daemon changes it,
     /// and every connection of theirs takes it at once.
-    pub fn share_set_role(&mut self, who: Fingerprint, role: Role) -> Result<(), String> {
+    pub fn share_set_role(&mut self, who: Fingerprint, role: Role) -> Result<(), Said> {
         let Some(share) = &self.win().share else { return Ok(()) };
         let current = self.access_of(&share.machine).and_then(|a| a.role_in(&who, &share.session));
         if share.is_busy(&who) || current == Some(role) {

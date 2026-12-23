@@ -1,6 +1,8 @@
 //! Dispatch one non-forced removal at a time between two shared lists.
 
 use super::super::{Effect, Workspace};
+use crate::language::Languages;
+use crate::language::Said;
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
 use crate::model::worktrees::batch::{Action, Individual, Phase};
@@ -8,7 +10,7 @@ use crate::model::worktrees::{Hit, Tabs, WorktreesEffect};
 use std::path::Path;
 
 impl Workspace {
-    pub(super) fn batch_click(&mut self, pane: PaneId, action: Action) -> Result<(), String> {
+    pub(super) fn batch_click(&mut self, pane: PaneId, action: Action) -> Result<(), Said> {
         let Tabs { views, listings, .. } = &mut self.worktrees;
         let Some(view) = views.get_mut(&pane) else { return Ok(()) };
         if view.clean_up.is_some() {
@@ -45,10 +47,10 @@ impl Workspace {
         Ok(())
     }
 
-    fn open_individual(&mut self, pane: PaneId, next: Individual) -> Result<(), String> {
+    fn open_individual(&mut self, pane: PaneId, next: Individual) -> Result<(), Said> {
         let Some(view) = self.worktrees.views.get(&pane) else { return Ok(()) };
         if let Some(why) = self.worktrees_refused(&view.machine) {
-            return Err(why);
+            return Err(why.into());
         }
         let Some(listing) = self.worktrees.listings.get(&view.machine) else { return Ok(()) };
         if view.batch.next_individual(listing).as_ref() != Some(&next) {
@@ -121,7 +123,7 @@ impl Workspace {
         } else if let Err(why) = self.ask_worktrees(&machine)
             && let Some(review) = self.worktrees.views.get_mut(&pane).and_then(|v| v.batch.review.as_mut())
         {
-            review.unverified(&why);
+            review.unverified(&Languages::english(&why));
         }
     }
 }

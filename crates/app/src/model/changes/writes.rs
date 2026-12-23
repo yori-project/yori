@@ -2,6 +2,7 @@
 
 use super::queued::Queued;
 use super::{GitJob, List, View};
+use crate::language::Said;
 use yori_client::git::Write;
 use yori_client::git::diff::{self, Change, Direction, FileDiff};
 
@@ -10,11 +11,11 @@ pub(super) const MAX_WRITES: usize = 16;
 
 /// The last thing a change said, for the view's own line.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Said {
+pub struct WriteLine {
     /// It worked.
     pub ok: bool,
     /// What happened, or git's reason.
-    pub text: String,
+    pub text: Said,
 }
 impl View {
     /// A change is waiting or running.
@@ -49,7 +50,7 @@ impl View {
         if let Some(Queued::Write(Write::Action(action))) = &done {
             super::super::git_actions::on_done(self, action, &result);
         }
-        self.said = self.said_of(done.as_ref(), &result).filter(|s| !(s.ok && s.text.is_empty()));
+        self.said = self.said_of(done.as_ref(), &result);
         let mut jobs = Vec::new();
         if let (Some(next), Some(root)) = (self.writes.pop_front(), self.root().cloned()) {
             self.writing = Some(next.clone());
@@ -62,22 +63,27 @@ impl View {
     /// What the view's own line says once `done` came back with `result`:
     /// a commit's id (its message cleared), a switch's branch, a list's
     /// passed-over files, git's reason.
-    fn said_of(&mut self, done: Option<&Queued>, result: &Result<String, String>) -> Option<Said> {
+    fn said_of(&mut self, done: Option<&Queued>, result: &Result<String, String>) -> Option<WriteLine> {
         Some(match (done, result) {
             // Its outcome is said under the header, with Run in a terminal.
             (Some(Queued::Write(Write::Action(_))), _) => return None,
             (Some(Queued::Write(Write::Commit(_))), Ok(id)) => {
                 self.message.clear();
                 self.editing = false;
-                Said { ok: true, text: if id.is_empty() { "Committed".into() } else { format!("Committed {id}") } }
+                WriteLine {
+                    ok: true,
+                    text: if id.is_empty() { "Committed".into() } else { format!("Committed {id}").into() },
+                }
             }
             (Some(Queued::Write(Write::Switch { branch, .. })), Ok(_)) => {
-                Said { ok: true, text: format!("Switched to {branch}") }
+                WriteLine { ok: true, text: format!("Switched to {branch}").into() }
             }
             // Files passed over were not staged as asked.
-            (Some(Queued::List(..)), Ok(words)) => Said { ok: words.is_empty(), text: words.clone() },
+            (Some(Queued::List(..)), Ok(words)) if !words.is_empty() => {
+                WriteLine { ok: false, text: words.clone().into() }
+            }
             (_, Ok(_)) => return None,
-            (_, Err(why)) => Said { ok: false, text: why.clone() },
+            (_, Err(why)) => WriteLine { ok: false, text: why.clone().into() },
         })
     }
 

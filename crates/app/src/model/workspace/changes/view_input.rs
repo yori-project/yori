@@ -1,6 +1,7 @@
 //! Clicks, keys and scrolling in a changes view, its message field included.
 
 use super::super::Workspace;
+use crate::language::Said;
 use crate::model::changes::{DiffLayout, Hit, List, Row, View};
 use crate::model::commands::Git;
 use crate::model::layout::PaneId;
@@ -16,11 +17,11 @@ impl Workspace {
         if let Err(why) = result
             && let Some(v) = self.changes.get_mut(&pane)
         {
-            v.said = Some(crate::model::changes::Said { ok: false, text: why });
+            v.said = Some(crate::model::changes::WriteLine { ok: false, text: why });
         }
     }
 
-    fn click(&mut self, pane: PaneId, hit: Hit) -> Result<(), String> {
+    fn click(&mut self, pane: PaneId, hit: Hit) -> Result<(), Said> {
         if !matches!(hit, Hit::Message)
             && let Some(v) = self.changes.get_mut(&pane)
         {
@@ -32,7 +33,7 @@ impl Workspace {
                 self.set_compare(pane, c);
                 Ok(())
             }
-            Hit::File(list, path) => self.changes.get_mut(&pane).ok_or("closed")?.select(list, &path),
+            Hit::File(list, path) => Ok(self.changes.get_mut(&pane).ok_or("closed")?.select(list, &path)?),
             Hit::Check(list, path) => {
                 let write = self.changes[&pane].file_write(list, &path)?;
                 self.queue_write(pane, write)
@@ -80,7 +81,7 @@ impl Workspace {
     /// A click on one of the view's icons: Stage all, Unstage all, a row's
     /// Discard, a hunk's Discard hunk (which the keys then act on); on the
     /// rest of the view (its diff, its list, a hunk) it does nothing.
-    fn icon_click(&mut self, pane: PaneId, hit: Hit) -> Result<(), String> {
+    fn icon_click(&mut self, pane: PaneId, hit: Hit) -> Result<(), Said> {
         match hit {
             Hit::StageAll => self.stage_all(pane, List::Unstaged),
             Hit::UnstageAll => self.stage_all(pane, List::Staged),

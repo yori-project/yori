@@ -5,10 +5,11 @@
 use super::super::super::chat::panel::{Hit, Shows, View};
 use super::super::super::chat::{Asking, ChatEffect, ChatKey};
 use super::super::{Effect, Workspace};
+use crate::language::Said;
 
 impl Workspace {
     /// A click on `hit` in the panel shown.
-    pub fn chat_click(&mut self, hit: Hit) -> Result<(), String> {
+    pub fn chat_click(&mut self, hit: Hit) -> Result<(), Said> {
         let Some((key, panel)) = self.chat_shown() else { return Ok(()) };
         self.version += 1;
         match hit {

@@ -12,6 +12,7 @@ use super::super::effect::Effect;
 use super::super::end_question::onlooker::Onlooker;
 use super::super::ending::{EndAsked, OnRefusal};
 use super::{Closing, Pending};
+use crate::language::Said;
 use yori_client::{Role, TerminalState};
 
 /// How a close treats a terminal someone else is on.
@@ -56,7 +57,7 @@ impl Workspace {
     /// Close tab `tab` (a hovered tab's x): each of its panes as ⌘W closes
     /// it, but asked once for the whole tab when someone else is on any of
     /// its terminals.
-    pub fn close_tab(&mut self, tab: TabId) -> Result<(), String> {
+    pub fn close_tab(&mut self, tab: TabId) -> Result<(), Said> {
         let Some(panes) = self.layout.tab(tab).map(|t| t.root.panes()) else {
             return Err("that tab has closed".into());
         };
@@ -74,7 +75,7 @@ impl Workspace {
     }
 
     /// Close each of `panes` still open, as `how` says.
-    pub(in super::super) fn close_panes(&mut self, panes: &[PaneId], how: &CloseAs) -> Result<(), String> {
+    pub(in super::super) fn close_panes(&mut self, panes: &[PaneId], how: &CloseAs) -> Result<(), Said> {
         for pane in panes {
             if self.layout.tab_of(*pane).is_some() {
                 self.close_pane_as(*pane, how.clone())?;
@@ -86,12 +87,12 @@ impl Workspace {
     /// Close `pane` (⌘W): the last pane anyone has on its terminal ends it
     /// (see [`Self::closing`]), asked first when someone else is on it. A
     /// Viewer's last tab of a session only goes from this strip.
-    pub fn close_pane(&mut self, pane: PaneId) -> Result<(), String> {
+    pub fn close_pane(&mut self, pane: PaneId) -> Result<(), Said> {
         self.close_pane_as(pane, CloseAs::Asking)
     }
 
     /// Close `pane` as `how` says.
-    pub(in super::super) fn close_pane_as(&mut self, pane: PaneId, how: CloseAs) -> Result<(), String> {
+    pub(in super::super) fn close_pane_as(&mut self, pane: PaneId, how: CloseAs) -> Result<(), Said> {
         if self.win().prompt.as_ref().is_some_and(|p| p.pane == Some(pane)) {
             self.win_mut().prompt = None;
         }
@@ -203,8 +204,8 @@ impl Workspace {
         &mut self,
         pane: PaneId,
         place: super::super::super::machines::Place,
-        why: String,
-    ) -> Result<(), String> {
+        why: Said,
+    ) -> Result<(), Said> {
         if self.strip.viewing.remove(&place) {
             self.rebuild();
             self.layout_changed = true;

@@ -19,6 +19,7 @@ mod state_json;
 mod update;
 
 use super::{Effect, Workspace};
+use crate::language::Said;
 use crate::model::machines::{Kind, MachineId, MachineView, Reach};
 pub use question::{CHATS_DELETED, Question};
 pub use relay::{RelayNote, RelayRow, Switch, relay_row};
@@ -88,20 +89,20 @@ pub struct Typing {
 
 /// What a card says under one of its parts: how a change went.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Said {
+pub struct CardLine {
     /// The words: "Renamed", or the daemon's for why not.
-    pub text: String,
+    pub text: Said,
     /// It was refused (drawn in the needs-you colour).
     pub refused: bool,
 }
 
-impl Said {
-    pub(super) fn done(text: &str) -> Option<Said> {
-        Some(Said { text: text.into(), refused: false })
+impl CardLine {
+    pub(super) fn done(text: impl Into<Said>) -> Option<CardLine> {
+        Some(CardLine { text: text.into(), refused: false })
     }
 
-    pub(super) fn refused(text: String) -> Option<Said> {
-        Some(Said { text, refused: true })
+    pub(super) fn refused(text: impl Into<Said>) -> Option<CardLine> {
+        Some(CardLine { text: text.into(), refused: true })
     }
 }
 
@@ -120,12 +121,12 @@ pub enum Foot {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CardState {
     /// How the last rename went.
-    pub name: Option<Said>,
+    pub name: Option<CardLine>,
     /// How the last change to its SSH address went.
-    pub ssh: Option<Said>,
+    pub ssh: Option<CardLine>,
     /// How the last removal or leaving went (only when refused: done, the
     /// card goes).
-    pub foot: Option<Said>,
+    pub foot: Option<CardLine>,
     /// The question its foot asks, while it does.
     pub asking: Option<Question>,
     /// Removing or leaving was sent, not answered yet.
@@ -136,17 +137,17 @@ pub struct CardState {
     /// hasn't answered yet: only its answer is said here.
     pub ssh_sending: bool,
     /// How the last update went, or that one runs.
-    pub update: Option<Said>,
+    pub update: Option<CardLine>,
     /// An update under way, until it ends.
     pub updating: Option<Updating>,
     /// Its relay asked to turn, or how that went.
     pub relay: Option<RelayNote>,
     /// How the last change to its home relay address went.
-    pub home_relay: Option<Said>,
+    pub home_relay: Option<CardLine>,
     /// A home relay change (save or reset) sent and awaiting the daemon's reply.
     pub home_relay_sending: bool,
     /// How the last forward opened or stopped from the card went.
-    pub forward: Option<Said>,
+    pub forward: Option<CardLine>,
 }
 
 /// The Machines section's state, kept while the window lives.
@@ -172,7 +173,7 @@ pub struct MachineSettings {
     /// build's only ([`update::test_app_release`]).
     pub compared_as: Option<String>,
     /// How "Update all" went, or that it runs.
-    pub all_said: Option<Said>,
+    pub all_said: Option<CardLine>,
     /// The machine whose relay can't be turned off from here (only its
     /// relay reaches it), while the warning that says so is open.
     pub relay_warning: Option<MachineId>,

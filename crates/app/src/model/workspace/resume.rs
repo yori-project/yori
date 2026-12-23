@@ -13,6 +13,7 @@ use super::super::machines::{MachineId, Place};
 use super::super::resume::{Resume, resumable};
 use super::super::run::Run;
 use super::Workspace;
+use crate::language::Said;
 use yori_client::Happened;
 
 /// What Resume on an entry offers.
@@ -44,7 +45,7 @@ impl Workspace {
     /// Resume, clicked on entry `number` of the history tab in `pane`.
     /// Refused, saying why, where the entry offers none or it is dimmed,
     /// and while a Resume from the tab is starting: one at a time.
-    pub fn history_resume(&mut self, pane: PaneId, number: u64) -> Result<(), String> {
+    pub fn history_resume(&mut self, pane: PaneId, number: u64) -> Result<(), Said> {
         if self.resume_starting(pane) {
             return Err("a resume from this history is starting".into());
         }
@@ -55,7 +56,7 @@ impl Workspace {
         let folder = Some(folder.clone());
         let run = match self.resume_offer(&machine, &what) {
             Some(Offer::Runs { run, .. }) => run,
-            Some(Offer::Dimmed { why, .. }) => return Err(why),
+            Some(Offer::Dimmed { why, .. }) => return Err(why.into()),
             None => return Err("that conversation is running".into()),
         };
         let runs = self.machines.get(&machine).is_some_and(|m| m.sessions.iter().any(|s| s.id == session));

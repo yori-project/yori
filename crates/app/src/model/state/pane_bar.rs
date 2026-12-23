@@ -59,7 +59,7 @@ pub(super) fn bar_json(w: &Workspace, ui: &UiFacts, pane: &Pane) -> Value {
         "to_tab": bar.to_tab,
         "movable": match &bar.movable {
             Ok(()) => json!(true),
-            Err(why) => json!(why),
+            Err(why) => json!(ui.languages.show(why).text()),
         },
         // Whether its bar, dragged onto a strip, takes its terminal to a
         // private session: a session's Owner's only.

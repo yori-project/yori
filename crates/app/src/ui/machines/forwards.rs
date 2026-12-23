@@ -50,7 +50,8 @@ pub(super) fn plan(w: &Workspace, look: &Look, fonts: &mut Fonts, m: &MachineVie
     let typing = w.machine_settings.typing.as_ref().filter(|t| t.machine == m.id && t.field == CardField::Forward);
     let size = look.ui_size * 12.0 / 13.0;
     let said = w.machine_settings.cards.get(&m.id).and_then(|c| c.forward.as_ref());
-    let note = said.map(|s| wrap(fonts, Face::Ui, size, &s.text, inner)).unwrap_or_default();
+    let note =
+        said.map(|s| wrap(fonts, Face::Ui, size, look.languages.show(&s.text).text(), inner)).unwrap_or_default();
     let section = Section {
         machine: m.id.clone(),
         name: m.name.clone(),

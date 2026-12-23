@@ -91,9 +91,9 @@ pub use files::{Read, WriteError, WrittenFile, tree_path};
 pub use geometry::Geometry;
 pub use history::history_colour;
 pub use machine_settings::{
-    CardField, CardState, Compared, Foot, MachineSettings, Question, RelayNote, RelayRow, Said, Section, SectionIcon,
-    Switch, TEST_APP_RELEASE, Typing, Update, app_version, foot, gives, grouped, relay_row, test_app_release,
-    version_problem, version_shown,
+    CardField, CardLine, CardState, Compared, Foot, MachineSettings, Question, RelayNote, RelayRow, Section,
+    SectionIcon, Switch, TEST_APP_RELEASE, Typing, Update, app_version, foot, gives, grouped, relay_row,
+    test_app_release, version_problem, version_shown,
 };
 pub use notify::{About as NoteAbout, Kind as NoteKind, Note, Notifications, Op as NoteOp};
 pub use pane_menu::{PaneMenu, PaneMenuAction, PaneMenuItem, PaneMenuRows};

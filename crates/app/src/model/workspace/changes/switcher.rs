@@ -3,6 +3,7 @@
 
 use super::super::{Asked, Prompt, Workspace};
 use super::Switch;
+use crate::language::Said;
 use crate::model::changes::GitJob;
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
@@ -22,13 +23,13 @@ pub(super) fn capitalised(text: &str) -> String {
 impl Workspace {
     /// Open the branch switcher for the repository of `pane` (a terminal's,
     /// from its bar's branch, or a changes view's), or the focused pane.
-    pub fn open_switcher(&mut self, pane: Option<PaneId>) -> Result<(), String> {
+    pub fn open_switcher(&mut self, pane: Option<PaneId>) -> Result<(), Said> {
         if let Some(p) = pane {
             self.focus(p);
         }
         let (from, machine, folder) = self.focused_repository()?;
         if let Some(why) = self.refused_on(&machine) {
-            return Err(why);
+            return Err(why.into());
         }
         if !self.changes.contains_key(&from) && self.git.status(&machine, &folder).is_none() {
             return Err("this folder isn't in a repository".into());
@@ -40,7 +41,7 @@ impl Workspace {
     }
 
     /// Switch to what the switcher has picked (Enter, or a click on its row).
-    pub fn switcher_pick(&mut self, row: Option<usize>) -> Result<(), String> {
+    pub fn switcher_pick(&mut self, row: Option<usize>) -> Result<(), Said> {
         let Some(s) = self.win_mut().switcher.as_mut() else { return Ok(()) };
         if let Some(r) = row {
             s.selected = r;
@@ -67,9 +68,9 @@ impl Workspace {
         folder: &Path,
         branch: &str,
         create: bool,
-    ) -> Result<(), String> {
+    ) -> Result<(), Said> {
         if let Some(why) = yori_client::git::changes::bad_branch_name(branch) {
-            return Err(why);
+            return Err(why.into());
         }
         let view = self.changes.get(&from);
         let status = match view {
@@ -78,7 +79,7 @@ impl Workspace {
         };
         let Some(status) = status else { return Err("the repository hasn't been read yet: try again".into()) };
         if status.branch.as_deref() == Some(branch) && !create {
-            return Err(format!("{branch} is checked out already"));
+            return Err(format!("{branch} is checked out already").into());
         }
         let root = status.root.clone();
         let changed = status.files.iter().filter(|f| f.kind != FileKind::New).count();

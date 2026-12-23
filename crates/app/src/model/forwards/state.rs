@@ -3,6 +3,7 @@
 //! them, and what each machine's card last said of one.
 
 use super::forward_text;
+use crate::language::Languages;
 use crate::model::machines::MachineId;
 use crate::model::workspace::Workspace;
 use serde_json::{Value, json};
@@ -35,7 +36,7 @@ pub fn forwards_json(w: &Workspace) -> Value {
         .filter_map(|(machine, card)| {
             let said = card.forward.as_ref()?;
             let name = w.machines.get(machine).map(|m| m.name.as_str());
-            Some(json!({"machine": machine.as_str(), "machine_name": name, "text": said.text, "refused": said.refused}))
+            Some(json!({"machine": machine.as_str(), "machine_name": name, "text": Languages::english(&said.text), "refused": said.refused}))
         })
         .collect();
     json!({"told": forwards.told.is_some(), "list": list, "said": said})

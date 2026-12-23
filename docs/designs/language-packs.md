@@ -130,10 +130,13 @@ it, so this is work, not a free change.
 - **T5t.1** changes `Item::Text`, `Hit.label` and `Canvas` to `Shown`, and
   the footer's stored message to `Said`. Text from elsewhere is wrapped as
   `Unmoved` at those few types, not at each caller.
-- **Each T5t.2 area** changes its own model's fields and its `Result<_,
-  String>` to `Said`. Where it calls an area not yet moved, `?` wraps the
-  error as `Unmoved`; where one not yet moved calls it, that caller moves
-  too.
+- **Before the first area**, every refusal of the workspace's commands and
+  of `run_command` becomes a `Said`, its words unchanged. An area then moves
+  its own sentences and changes no caller in another.
+- **Each T5t.2 area** changes its own model's fields to `Said`. A field not
+  yet moved takes a refusal through `Languages::english`, which the area
+  that owns the field takes out: none is left beyond the socket, the logs
+  and the OS's own errors once the last area has moved.
 - **The places that decide by words** become values in their area's pull
   request. Beyond the gate's five: the Share dialog's line colours
   (`ui/share.rs`), the pane bar keeping what follows the last " · "

@@ -74,9 +74,9 @@ fn a_new_terminal_past_the_channels_held_starts_nothing_and_says_why_in_the_apps
     assert_eq!(starts(&w.take_effects()), 1);
     let machine = w.machines.local_id().clone();
     assert_eq!(w.channels_held(&machine), CHANNELS, "the last channel went to the starting terminal");
-    assert_eq!(w.run(Command::SplitRight, &[]).unwrap_err(), REFUSED);
-    assert_eq!(w.run(Command::NewTab, &[]).unwrap_err(), REFUSED);
-    assert_eq!(w.run(Command::NewSession, &[]).unwrap_err(), REFUSED);
+    assert_eq!(w.run(Command::SplitRight, &[]).unwrap_err(), REFUSED.into());
+    assert_eq!(w.run(Command::NewTab, &[]).unwrap_err(), REFUSED.into());
+    assert_eq!(w.run(Command::NewSession, &[]).unwrap_err(), REFUSED.into());
     assert_eq!(starts(&w.take_effects()), 0, "nothing is started");
 }
 

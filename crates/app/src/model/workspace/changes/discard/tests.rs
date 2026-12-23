@@ -142,7 +142,7 @@ fn a_discard_refused_as_changed_names_the_file_and_reads_again() {
     let local = w.machines.local_id().clone();
     w.on_git_done(Some(view), &local, job, Ok(GitDone::Discarded(Err(NotDiscarded::Changed))));
     let said = w.changes[&view].said.clone().unwrap();
-    assert_eq!((said.ok, said.text.as_str()), (false, "two.txt changed since it was read: read again"));
+    assert_eq!((said.ok, said.text.in_english().as_str()), (false, "two.txt changed since it was read: read again"));
     assert!(git_jobs(&mut w).iter().any(|j| matches!(j, GitJob::Changes { .. })), "read again");
 }
 
@@ -155,7 +155,7 @@ fn discard_hunk_by_command_asks_about_that_hunk() {
     assert_eq!(discards(&git_jobs(&mut w)), [("two.txt".to_string(), DiscardKind::Hunk)]);
     assert_eq!(
         w.run(Command::Git(Git::DiscardHunk), &["two.txt".into(), "3".into()]).unwrap_err(),
-        "git is still making the last change: discard the next hunk once it shows"
+        "git is still making the last change: discard the next hunk once it shows".into()
     );
 }
 
@@ -176,14 +176,14 @@ fn stage_all_clicked_while_a_change_runs_waits_its_turn_then_says_what_was_gone(
         (ListOf::Stage, &["two.txt", "fresh.txt", "doomed.txt"].map(String::from)[..])
     );
     w.on_git_done(Some(view), &local, list, Ok(GitDone::Listed(Listed { gone: 1, unnamed: 0 })));
-    assert_eq!(w.changes[&view].said.clone().unwrap().text, "1 listed file was gone: read again");
+    assert_eq!(w.changes[&view].said.clone().unwrap().text, "1 listed file was gone: read again".into());
 }
 
 #[test]
 fn the_git_menus_discard_row_needs_a_file_shown_in_not_staged() {
     let (mut w, view) = view();
     w.changes.get_mut(&view).unwrap().selected = Some((List::Staged, "a.txt".into()));
-    assert_eq!(w.run(Command::Git(Git::DiscardFile), &[]).unwrap_err(), "select a file in Not staged first");
+    assert_eq!(w.run(Command::Git(Git::DiscardFile), &[]).unwrap_err(), "select a file in Not staged first".into());
     w.changes.get_mut(&view).unwrap().selected = Some((List::Unstaged, "two.txt".into()));
     w.run(Command::Git(Git::DiscardFile), &[]).unwrap();
     assert_eq!(w.win().prompt.clone().unwrap().confirm, "Discard changes");
@@ -254,7 +254,7 @@ fn the_view_dims_its_icons_and_rows_with_why_the_machine_cant_be_reached_before_
     // Reach first, before "select a file", for the row and the bare command.
     w.changes.get_mut(&view).unwrap().selected = Some((List::Staged, "a.txt".into()));
     assert_eq!(changes_rows(&w)[2].1, why);
-    assert_eq!(w.run(Command::Git(Git::DiscardFile), &[]).unwrap_err(), why);
+    assert_eq!(w.run(Command::Git(Git::DiscardFile), &[]).unwrap_err(), why.into());
 }
 
 #[test]

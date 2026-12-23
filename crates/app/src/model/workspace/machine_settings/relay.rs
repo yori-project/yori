@@ -8,7 +8,8 @@
 //! works out whether the relay may go off: `relay_only` is the daemon's.
 
 use super::super::{Effect, Workspace};
-use super::Said;
+use super::CardLine;
+use crate::language::Said;
 use crate::model::machines::{MachineId, MachineView};
 use crate::model::no_relay::no_relay;
 
@@ -43,7 +44,7 @@ pub enum RelayNote {
     /// Asked, not answered yet.
     Asking,
     /// Done, or refused, in words.
-    Said(Said),
+    Said(CardLine),
 }
 
 /// The words for each machine.
@@ -103,7 +104,7 @@ impl Workspace {
     /// A click on `machine`'s switch: the relay turned the other way,
     /// through its client, or for a machine only its relay reaches, the
     /// warning. Nothing for a switch that is off or a card asking already.
-    pub fn press_relay(&mut self, machine: &MachineId) -> Result<(), String> {
+    pub fn press_relay(&mut self, machine: &MachineId) -> Result<(), Said> {
         let m = self.machines.get(machine).ok_or("that machine is no longer dialed")?;
         let row = relay_row(m);
         let Some(switch) = row.switch.filter(|s| s.enabled) else { return Ok(()) };
@@ -129,9 +130,9 @@ impl Workspace {
     /// listing, which every client hears, moves its switch.
     pub fn on_relay_set(&mut self, machine: &MachineId, on: bool, result: Result<(), String>) {
         let note = match (result, self.machines.get(machine)) {
-            (Ok(()), Some(m)) => Said::done(&done(m, on)),
+            (Ok(()), Some(m)) => CardLine::done(done(m, on)),
             (Ok(()), None) => None,
-            (Err(why), _) => Said::refused(why),
+            (Err(why), _) => CardLine::refused(why),
         };
         self.machine_settings.card(machine).relay = note.map(RelayNote::Said);
     }

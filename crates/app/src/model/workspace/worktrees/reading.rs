@@ -6,6 +6,7 @@
 
 use super::super::files::{Read, give_read};
 use super::super::{Effect, Workspace};
+use crate::language::Said;
 use crate::model::changes::{GitDone, GitJob, Hit as DiffHit};
 use crate::model::files::{Asker, Refusal};
 use crate::model::layout::PaneId;
@@ -36,7 +37,7 @@ impl Workspace {
     /// Show the files of the worktree at `path` in tab `pane`: its
     /// tree from its own folder, and its changes since what its daemon
     /// compared it with.
-    pub(super) fn show_worktree(&mut self, pane: PaneId, path: &Path) -> Result<(), String> {
+    pub(super) fn show_worktree(&mut self, pane: PaneId, path: &Path) -> Result<(), Said> {
         let view = self.worktrees.views.get(&pane).ok_or("that worktrees tab has closed")?;
         let machine = view.machine.clone();
         let listing = self.worktrees.listings.get(&machine);

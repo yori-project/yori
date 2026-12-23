@@ -3,6 +3,7 @@
 //! between the two.
 use super::super::tests::{T, connected, listed_again, started_as, structured};
 use super::*;
+use crate::language::InEnglish;
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
 use crate::model::persist::Saved;
@@ -196,7 +197,7 @@ fn a_pane_to_a_tab_of_its_own_in_a_solo_session_keeps_its_pane_and_terminal_and_
     assert_eq!(w.layout.focused(), Some(two), "the new tab is shown, its pane focused");
     assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Detach { .. })));
     // Now its tab's only pane: nothing to leave, and no button.
-    assert_eq!(w.pane_to_tab(two, TabSlot::End), Err("it's its tab's only pane".to_string()));
+    assert_eq!(w.pane_to_tab(two, TabSlot::End).in_english(), Err("it's its tab's only pane".to_string()));
     let bar = crate::model::panebar::bar(&w, &w.panes[&two]);
     assert!(!bar.to_tab && !bar.zoomable);
     // Kept as this device's own, so the next launch has it.
@@ -234,7 +235,7 @@ fn a_pane_dropped_on_another_of_its_tab_goes_beside_it_or_swaps_this_devices_own
     // Onto a pane of another tab: not a move this makes.
     w.pane_to_tab(three, TabSlot::End).unwrap();
     let why = w.move_pane(one, three, Side::Right).unwrap_err();
-    assert_eq!(why, "a pane moves within its tab, or out to a tab of its own");
+    assert_eq!(why, "a pane moves within its tab, or out to a tab of its own".into());
 }
 
 #[test]
@@ -249,15 +250,15 @@ fn a_shared_sessions_panes_stay_in_their_tabs_saying_why_and_keep_the_zoom_butto
     w.take_effects();
     let two = pane_of(&w, "api-2");
     let why = "api is shared: its panes stay in their tabs".to_string();
-    assert_eq!(w.movable(two), Err(why.clone()));
-    assert_eq!(w.pane_to_tab(two, TabSlot::AfterItsTab).map(|_| ()), Err(why.clone()));
+    assert_eq!(w.movable(two).in_english(), Err(why.clone()));
+    assert_eq!(w.pane_to_tab(two, TabSlot::AfterItsTab).map(|_| ()).in_english(), Err(why.clone()));
     let one = pane_of(&w, "api-1");
-    assert_eq!(w.move_pane(two, one, Side::Swap), Err(why.clone()));
-    assert_eq!(w.run(Command::PaneToTab, &[]), Err(why.clone()));
+    assert_eq!(w.move_pane(two, one, Side::Swap).in_english(), Err(why.clone()));
+    assert_eq!(w.run(Command::PaneToTab, &[]).in_english(), Err(why.clone()));
     sends_nothing(&raw(&mut w));
     let bar = crate::model::panebar::bar(&w, &w.panes[&two]);
     assert!(bar.zoomable && !bar.to_tab, "zoom stays where panes can't move: {bar:?}");
-    assert_eq!(bar.movable, Err(why));
+    assert_eq!(bar.movable.in_english(), Err(why));
 }
 
 /// `api` shared, as its machine lists it to someone with `role` there:
@@ -362,9 +363,12 @@ fn an_owner_takes_a_shared_sessions_pane_private_and_it_lands_in_a_tab_of_its_ow
     // A tab's only pane never goes private:
     // neither lifted for it nor asked of its machine.
     for alone in [pane_of(&w, "api-1"), pane_of(&w, "api-3")] {
-        assert_eq!(w.lifts(alone), Err("api is shared: its panes stay in their tabs".to_string()));
+        assert_eq!(w.lifts(alone).in_english(), Err("api is shared: its panes stay in their tabs".to_string()));
         assert!(!crate::model::panebar::bar(&w, &w.panes[&alone]).private);
-        assert_eq!(w.run(Command::PaneToPrivate, &[alone.to_string()]), Err("it's its tab's only pane".to_string()));
+        assert_eq!(
+            w.run(Command::PaneToPrivate, &[alone.to_string()]).in_english(),
+            Err("it's its tab's only pane".to_string())
+        );
     }
     assert!(!raw(&mut w).iter().any(|e| matches!(e, Effect::MovePrivate { .. })));
 }
@@ -398,7 +402,7 @@ fn only_an_owners_pane_lifts_to_go_private_and_a_refusal_is_said_on_its_bar_in_t
     let two = pane_of(&w, "api-2");
     // An editor's pane stays, its bar saying why; the command still asks:
     // its machine decides.
-    assert_eq!(w.lifts(two), Err("api is shared: its panes stay in their tabs".to_string()));
+    assert_eq!(w.lifts(two).in_english(), Err("api is shared: its panes stay in their tabs".to_string()));
     assert!(!w.pane_lifts(two) && !crate::model::panebar::bar(&w, &w.panes[&two]).private);
     w.run(Command::PaneToPrivate, &[two.to_string()]).unwrap();
     let effects = raw(&mut w);

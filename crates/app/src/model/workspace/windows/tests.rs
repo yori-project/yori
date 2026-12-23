@@ -1,5 +1,6 @@
 use super::super::tests::{T, connected, started_as, structured};
 use super::*;
+use crate::language::InEnglish;
 use crate::model::commands::Command;
 use yori_client::{Session, Started};
 
@@ -58,7 +59,7 @@ fn a_tab_moves_between_windows_and_a_window_left_with_none_closes() {
     assert_eq!(w.layout.window_tabs().len(), 1);
     assert_eq!(w.layout.active().map(|t| t.id), Some(tab), "shown there");
     // A window's only tab doesn't move to a new window: it would be the same.
-    assert_eq!(w.tab_to_new_window(None), Err("it's this window's only tab".to_string()));
+    assert_eq!(w.tab_to_new_window(None).in_english(), Err("it's this window's only tab".to_string()));
     // Moved back, the second window has none left and closes.
     w.move_tab_to(tab, first).unwrap();
     assert_eq!(w.layout.windows(), [first]);
@@ -199,7 +200,7 @@ fn at_most_eight_windows_are_open() {
         started_as(&mut w, Some(false));
     }
     assert_eq!(w.layout.windows().len(), MAX_WINDOWS);
-    assert_eq!(w.new_window(), Err("at most 8 windows are open".to_string()));
+    assert_eq!(w.new_window().in_english(), Err("at most 8 windows are open".to_string()));
     assert_eq!(w.layout.windows().len(), MAX_WINDOWS, "nothing opened");
 }
 

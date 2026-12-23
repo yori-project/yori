@@ -73,7 +73,7 @@ fn another_machines_folder_opens_in_this_machines_editor_over_ssh_by_its_address
     w.catalog = Catalog::of(entries).0;
     w.editor = Some("yori-fake-editor-b".into());
     assert_eq!(w.pin_editor(&build).map(|(_, s)| s), Some(CantTakePort));
-    let why = w.open_in_editor(&build, vec!["/src".into()]).unwrap_err();
+    let why = w.open_in_editor(&build, vec!["/src".into()]).unwrap_err().in_english();
     assert_eq!(why, "yori-fake-editor-b can't take a port: give build a Host in ~/.ssh/config and use that");
     assert_eq!(CantTakePort.suffix("yori-fake-editor-b", "build"), format!(": {why}"), "the tooltip says the same");
     assert!(w.take_effects().is_empty());
@@ -116,7 +116,7 @@ fn with_no_address_the_editor_asks_for_one_then_opens_what_was_asked() {
     assert_eq!(w.take_effects(), [Effect::Connect(crate::model::connect::ConnectEffect::Prepare)]);
     // Refused here as the daemon would: nothing is sent.
     w.ssh_card_type("-oProxyCommand=sh");
-    let refused = w.ssh_card_save().unwrap_err();
+    let refused = w.ssh_card_save().unwrap_err().in_english();
     assert!(refused.contains("can't start with a dash"), "{refused}");
     assert!(!refused.contains('`'), "UI text carries no Markdown backticks: {refused}");
     assert!(w.win().ssh_card.as_ref().unwrap().error.is_some());
@@ -160,7 +160,7 @@ fn set_ssh_card_validates_suggestions_ports_and_targets() {
     w.take_effects();
     w.ssh_card_key(None, &"h".repeat(300));
     assert_eq!(w.win().ssh_card.as_ref().unwrap().text.len(), "alice@build".len() + 300);
-    assert!(w.ssh_card_save().unwrap_err().contains("at most 255 bytes"));
+    assert!(w.ssh_card_save().unwrap_err().in_english().contains("at most 255 bytes"));
     assert!(w.take_effects().is_empty());
     w.win_mut().ssh_card = None;
     // From Jump anywhere, to change it: its address in the field; a
@@ -191,7 +191,7 @@ fn set_ssh_card_validates_suggestions_ports_and_targets() {
     w.win_mut().ssh_card = None;
     // This machine needs none; an unknown one is refused.
     let local = w.machines.local_id().as_str().to_string();
-    assert!(w.run(Command::SetSsh, &[local]).unwrap_err().contains("open here"));
+    assert!(w.run(Command::SetSsh, &[local]).unwrap_err().in_english().contains("open here"));
     assert!(w.run(Command::SetSsh, &["nowhere".into()]).is_err());
     assert!(w.run(Command::SetSsh, &[]).is_err());
 }

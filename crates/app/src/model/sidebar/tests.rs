@@ -250,7 +250,7 @@ fn a_machines_folders_show_its_pins_groups_and_tree_and_only_an_owners() {
     assert!(matches!(w.files.trees[&build].listings.get(""), Some(Listed::Done(_))));
     // A machine that only shares sessions has no folders.
     let refused = w.run(crate::model::commands::Command::ToggleFolders, &["kai-box".into()]);
-    assert!(refused.unwrap_err().contains("only an owner of kai-box"));
+    assert!(refused.unwrap_err().in_english().contains("only an owner of kai-box"));
     assert_eq!(thousands(10_000), "10 000");
 }
 

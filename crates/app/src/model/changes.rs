@@ -44,7 +44,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
-pub use writes::Said;
+pub use writes::WriteLine;
 use yori_client::git::diff::FileDiff;
 use yori_client::git::{Changes, ChangesRead, Compare};
 
@@ -178,7 +178,7 @@ pub struct View {
     /// The change running.
     pub writing: Option<Queued>,
     /// What the last change said.
-    pub said: Option<Said>,
+    pub said: Option<WriteLine>,
     /// Changes done so far, for [`View::hunk_write`]: a hunk's patch is
     /// checked against blob ids, which only a read after the last change has.
     pub written: u64,

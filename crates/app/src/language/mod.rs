@@ -20,6 +20,8 @@ pub(crate) use languages::{faults, known};
 pub(crate) use pack::readable;
 pub use pack::{Fault, FontRegion, Pack, read};
 pub use report::{Report, reports};
+#[cfg(test)]
+pub use said::InEnglish;
 pub use said::{Message, Said, Theirs};
 pub use shown::{Origin, Shown};
 pub use tag::Tag;

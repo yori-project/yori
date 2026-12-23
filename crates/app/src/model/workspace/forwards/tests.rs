@@ -103,8 +103,8 @@ fn the_card_takes_a_port_by_number_and_says_what_came_of_it() {
     w.type_card_text("30a");
     assert!(w.apply_card_field().is_err());
     assert_eq!(
-        w.machine_settings.cards[&build].forward.as_ref().map(|s| (s.text.as_str(), s.refused)),
-        Some(("\"30a\" isn't a port: a port is a number from 1 to 65535", true))
+        w.machine_settings.cards[&build].forward.as_ref().map(|s| (s.text.in_english(), s.refused)),
+        Some(("\"30a\" isn't a port: a port is a number from 1 to 65535".to_string(), true))
     );
     assert!(opens(&w.take_effects()).is_empty());
 
@@ -120,7 +120,7 @@ fn the_card_takes_a_port_by_number_and_says_what_came_of_it() {
     let typing = w.machine_settings.typing.clone().unwrap();
     assert_eq!((typing.text.as_str(), typing.saving), ("3000", false));
     let said = w.machine_settings.cards[&build].forward.clone().unwrap();
-    assert_eq!((said.text.as_str(), said.refused), ("nothing listens on build:3000", true));
+    assert_eq!((said.text.in_english().as_str(), said.refused), ("nothing listens on build:3000", true));
     // Sent again and forwarded: the field gives the keyboard back, the
     // card says where, and no page opens.
     w.apply_card_field().unwrap();
@@ -128,7 +128,7 @@ fn the_card_takes_a_port_by_number_and_says_what_came_of_it() {
     opened(&mut w, &build, 3000, Asker::Card, forwarded(3000, 3001, None));
     assert_eq!(w.machine_settings.typing, None);
     let said = w.machine_settings.cards[&build].forward.clone().unwrap();
-    assert_eq!((said.text.as_str(), said.refused), ("Forwarded 3000 to localhost:3001", false));
+    assert_eq!((said.text.in_english().as_str(), said.refused), ("Forwarded 3000 to localhost:3001", false));
     assert!(browsed(&w.take_effects()).is_empty());
 
     // This machine's own ports need none, and a machine that only

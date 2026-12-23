@@ -5,11 +5,12 @@ use super::super::super::layout::{Axis, PaneId, TabId};
 use super::super::Workspace;
 use super::super::private::PrivateSlot;
 use super::super::tabs::TabSlot;
+use crate::language::Said;
 
 impl Workspace {
     /// The focused pane: splitting, moving and closing it, who drives it,
     /// sharing, its chat, history and git, and finding in it.
-    pub(super) fn pane_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    pub(super) fn pane_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         match command {
             Command::SplitRight => self.split(Axis::Right),
             Command::SplitDown => self.split(Axis::Down),
@@ -63,7 +64,7 @@ impl Workspace {
     }
 
     /// What is typed into the focused terminal, and its scrolling.
-    pub(super) fn typing_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    pub(super) fn typing_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         match command {
             Command::SelectAll => self.select_all(),
             Command::LineStart => self.send_keys(b"\x01"),

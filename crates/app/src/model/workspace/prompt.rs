@@ -9,6 +9,7 @@ use super::Workspace;
 use super::changes;
 use super::effect::Effect;
 use super::machine_settings::{CHATS_DELETED, Foot, Question, foot};
+use crate::language::Said;
 use crate::model::machines::SessionView;
 use yori_client::SessionId;
 
@@ -76,7 +77,7 @@ pub enum ViewerAsked {
 }
 
 impl Workspace {
-    pub(super) fn ask_to_end(&mut self) -> Result<(), String> {
+    pub(super) fn ask_to_end(&mut self) -> Result<(), Said> {
         let Some(pane) = self.layout.focused().and_then(|p| self.panes.get(&p)) else {
             return Err("there's no terminal to end".into());
         };
@@ -98,7 +99,7 @@ impl Workspace {
     /// this home is left, not removed (`session.leave`, or its card's
     /// "Leave…"), unless it isn't connected: then this home can only stop
     /// reaching it, its access there staying.
-    pub(super) fn ask_to_remove(&mut self, id: &MachineId) -> Result<(), String> {
+    pub(super) fn ask_to_remove(&mut self, id: &MachineId) -> Result<(), Said> {
         let m = self.machines.get(id).ok_or("that machine is no longer dialed")?;
         if id == self.machines.local_id() {
             return Err("this machine can't be removed".into());
@@ -123,7 +124,8 @@ impl Workspace {
                 return Err(format!(
                     "{name} shares sessions with you: leave them (`session.leave`, or Leave… on its card in \
                      Settings: Machines) rather than remove it while it's connected"
-                ));
+                )
+                .into());
             }
         };
         self.win_mut().prompt = Some(Prompt {
@@ -138,11 +140,11 @@ impl Workspace {
 
     /// "Leave" on a session shared with this home: leaves it, and
     /// forgets its machine if it gives this home nothing else, saying so first.
-    pub(super) fn ask_to_leave(&mut self, id: &MachineId, session: &str) -> Result<(), String> {
+    pub(super) fn ask_to_leave(&mut self, id: &MachineId, session: &str) -> Result<(), Said> {
         let m = self.machines.get(id).ok_or("that machine is no longer dialed")?;
         let rows = m.shared_sessions();
         let Some(row) = rows.iter().find(|r| r.session.as_str() == session) else {
-            return Err(format!("{} shares no session `{session}` with you", m.name));
+            return Err(format!("{} shares no session `{session}` with you", m.name).into());
         };
         let forget = rows.len() == 1;
         let then = if forget {
@@ -220,14 +222,10 @@ impl Workspace {
     /// The session `id` on `machine`, or, with no machine named, on this
     /// machine, else on the one machine that lists it (an id on several is
     /// refused, never picked).
-    pub(super) fn find_session(
-        &self,
-        id: &str,
-        machine: Option<&MachineId>,
-    ) -> Result<(MachineId, SessionView), String> {
+    pub(super) fn find_session(&self, id: &str, machine: Option<&MachineId>) -> Result<(MachineId, SessionView), Said> {
         let on = |m: &MachineId| self.sessions_of(m).iter().find(|s| s.id.as_str() == id).cloned();
         if let Some(m) = machine {
-            return on(m).map(|s| (m.clone(), s)).ok_or_else(|| format!("no session called `{id}`"));
+            return on(m).map(|s| (m.clone(), s)).ok_or_else(|| format!("no session called `{id}`").into());
         }
         let local = self.machines.local_id().clone();
         if let Some(s) = on(&local) {
@@ -236,9 +234,11 @@ impl Workspace {
         let found: Vec<(MachineId, SessionView)> =
             self.machines.list.iter().filter_map(|m| on(&m.id).map(|s| (m.id.clone(), s))).collect();
         match found.len() {
-            0 => Err(format!("no session called `{id}`")),
+            0 => Err(format!("no session called `{id}`").into()),
             1 => Ok(found.into_iter().next().expect("one")),
-            _ => Err(format!("several machines have a session `{id}`: say which (`session.open {id} <machine>`)")),
+            _ => {
+                Err(format!("several machines have a session `{id}`: say which (`session.open {id} <machine>`)").into())
+            }
         }
     }
 }

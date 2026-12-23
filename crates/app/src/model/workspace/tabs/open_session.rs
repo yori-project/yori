@@ -5,6 +5,7 @@ use super::super::super::layout::{Axis, Node, PaneId};
 use super::super::super::machines::{MachineId, Place};
 use super::super::super::structure::{self as st, Op, SNode, STab};
 use super::super::Workspace;
+use crate::language::Said;
 use crate::model::machines::SessionView;
 use yori_client::{Axis as SAxis, PaneId as SPaneId, Role, TabId as STabId, TerminalId, TerminalState};
 
@@ -12,10 +13,10 @@ impl Workspace {
     /// Go to the tab showing `session`, or open its terminals in a tab of
     /// its own, side by side (a session with no structure gets one
     /// tab the first time it's opened).
-    pub(in super::super) fn open_session(&mut self, id: &str, machine: Option<&MachineId>) -> Result<(), String> {
+    pub(in super::super) fn open_session(&mut self, id: &str, machine: Option<&MachineId>) -> Result<(), Said> {
         // A machine forgotten: nothing of it is opened.
         if let Some(why) = machine.and_then(|m| self.removed(m)) {
-            return Err(why);
+            return Err(why.into());
         }
         // A machine not reached yet (a shared row clicked before it has
         // listed) says why, rather than that it has no such session.
@@ -23,7 +24,7 @@ impl Workspace {
             && !self.sessions_of(m).iter().any(|s| s.id.as_str() == id)
             && let Some(why) = self.refused_on(m)
         {
-            return Err(why);
+            return Err(why.into());
         }
         let (machine, session) = self.find_session(id, machine)?;
         let place = Place::new(machine, session.id.clone());
@@ -59,7 +60,7 @@ impl Workspace {
         }
         self.editable(&place)?;
         let Some(tab) = self.side_by_side(&session) else {
-            return Err(format!("{} has no terminals to open", session.name));
+            return Err(format!("{} has no terminals to open", session.name).into());
         };
         let first_pane = tab.root.panes()[0].0;
         let (tab, root) = (tab.id, tab.root);
@@ -78,7 +79,7 @@ impl Workspace {
         machine: &MachineId,
         session: &str,
         terminal: &str,
-    ) -> Result<(), String> {
+    ) -> Result<(), Said> {
         let (machine, session) = self.find_session(session, Some(machine))?;
         let Some(found) = session
             .terminals

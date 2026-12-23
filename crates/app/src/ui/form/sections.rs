@@ -88,7 +88,7 @@ fn version_line(w: &Workspace, look: &Look) -> (String, Rgba) {
             (false, true) => ui.label,
             (false, false) => ui.running,
         };
-        return (said.text.clone(), colour);
+        return (look.languages.show(&said.text).text().to_string(), colour);
     }
     let runs = w.machines.local().build().filter(|_| w.compared(w.machines.local()) != Compared::Same);
     match runs {

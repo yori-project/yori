@@ -68,7 +68,7 @@ pub(super) fn plan(look: &Look, fonts: &mut Fonts, m: &MachineView, card: &CardS
         Some(RelayNote::Asking) => (vec![format!("Asking {}…", m.name)], NoteColour::Quiet),
         Some(RelayNote::Said(said)) => {
             let colour = if said.refused { NoteColour::Refused } else { NoteColour::Quiet };
-            (wrap(fonts, Face::Ui, size, &said.text, inner), colour)
+            (wrap(fonts, Face::Ui, size, look.languages.show(&said.text).text(), inner), colour)
         }
         None => (Vec::new(), NoteColour::Quiet),
     };

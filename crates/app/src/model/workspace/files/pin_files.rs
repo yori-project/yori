@@ -6,6 +6,7 @@
 
 use super::super::super::files::{self as f, Refusal, Top};
 use super::super::Workspace;
+use crate::language::Said;
 use crate::model::machines::MachineId;
 use std::path::{Path, PathBuf};
 use yori_client::PinId;
@@ -15,7 +16,7 @@ impl Workspace {
     /// A pin's click, or `pin.files`: its files shown under it, or hidden
     /// once shown. Hiding needs nothing of its machine; showing is refused
     /// while its machine can't be listed or the pin is still being pinned.
-    pub fn toggle_pin_files(&mut self, machine: &MachineId, pin: PinId) -> Result<(), String> {
+    pub fn toggle_pin_files(&mut self, machine: &MachineId, pin: PinId) -> Result<(), Said> {
         self.pin_drawn(machine, pin)?;
         if self.files.trees.get(machine).is_some_and(|t| t.is_open(pin)) {
             self.files.tree(machine).close_pin(pin);
@@ -27,7 +28,7 @@ impl Workspace {
     /// Jump anywhere's pick of a pin: its files shown (never hidden), then
     /// the pin shown in the sidebar, at the top of its rows. A pick that
     /// can't show them changes nothing.
-    pub fn pick_pin(&mut self, machine: &MachineId, pin: PinId) -> Result<(), String> {
+    pub fn pick_pin(&mut self, machine: &MachineId, pin: PinId) -> Result<(), Said> {
         self.pin_drawn(machine, pin)?;
         if !self.files.trees.get(machine).is_some_and(|t| t.is_open(pin)) {
             self.open_pin_files(machine, pin)?;
@@ -37,7 +38,7 @@ impl Workspace {
     }
 
     /// Whether `machine` draws pin `pin`.
-    fn pin_drawn(&self, machine: &MachineId, pin: PinId) -> Result<(), String> {
+    fn pin_drawn(&self, machine: &MachineId, pin: PinId) -> Result<(), Said> {
         let shown = self.shown_pins(machine);
         match f::all_pins(&shown).iter().any(|(p, _)| p.id == pin) {
             true => Ok(()),
@@ -47,9 +48,9 @@ impl Workspace {
 
     /// Show a closed pin's files: its folder listed, whatever its "missing"
     /// mark says (the answer says what it shows).
-    fn open_pin_files(&mut self, machine: &MachineId, pin: PinId) -> Result<(), String> {
+    fn open_pin_files(&mut self, machine: &MachineId, pin: PinId) -> Result<(), Said> {
         if let Some(why) = self.refused_on(machine) {
-            return Err(why);
+            return Err(why.into());
         }
         let folder = self.kept_pin_folder(machine, pin)?;
         let ask = self.files.toggle_pin(machine, pin, &folder);
@@ -61,7 +62,7 @@ impl Workspace {
     /// home) expanded or collapsed there; the pin's own folder shows or
     /// hides the tree, as the pin's click. Else the pin must be open and
     /// the path in its folder.
-    pub fn toggle_pin_folder(&mut self, machine: &MachineId, pin: PinId, path: &str) -> Result<(), String> {
+    pub fn toggle_pin_folder(&mut self, machine: &MachineId, pin: PinId, path: &str) -> Result<(), Said> {
         self.pin_drawn(machine, pin)?;
         let full = self.full_path(machine, path);
         if full.is_relative() {
@@ -74,13 +75,13 @@ impl Workspace {
         let tree = self.files.trees.get(machine);
         let Some((_, folder)) = tree.and_then(|t| t.open_pins().find(|(p, _)| *p == pin)) else {
             let name = self.kept_pin_folder(machine, pin).map(|f| f::pin_name(&f))?;
-            return Err(format!("{name}'s files aren't shown"));
+            return Err(format!("{name}'s files aren't shown").into());
         };
         if !full.starts_with(folder) {
-            return Err(format!("{path} isn't in {}", f::pin_name(Path::new(folder))));
+            return Err(format!("{path} isn't in {}", f::pin_name(Path::new(folder))).into());
         }
         if let Some(why) = self.refused_on(machine) {
-            return Err(why);
+            return Err(why.into());
         }
         let ask = self.files.toggle(machine, Top::Pin(pin), &full.display().to_string());
         self.ask(ask);

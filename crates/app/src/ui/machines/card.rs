@@ -9,7 +9,7 @@ use super::{BUTTON, CHIP, FIELD, Ink, LABEL, LINE, NAME_FIELD, PAD, ROW, SSH_FIE
 use crate::model::layout::Rect;
 use crate::model::machines::Reach;
 use crate::model::theme::Rgba;
-use crate::model::workspace::{CardField, Foot, Question, Said, Typing, Workspace, gives, grouped};
+use crate::model::workspace::{CardField, CardLine, Foot, Question, Typing, Workspace, gives, grouped};
 use crate::ui::scene::{Look, Scene, Target, over};
 use crate::ui::text::{Face, Fonts};
 use std::time::SystemTime;
@@ -291,14 +291,17 @@ impl<'a> Pen<'a, '_> {
 
     /// The foot's buttons at the right (none while removing), and how the
     /// last try went, or "Removing…", at the left.
-    fn foot_buttons(&mut self, y: f32, offers: Foot, said: Option<&Said>, removing: bool) {
+    fn foot_buttons(&mut self, y: f32, offers: Foot, said: Option<&CardLine>, removing: bool) {
         let ui = &self.look.theme.ui;
         self.s.rect(Rect::new(self.left, y, self.right - self.left, 1.0), ui.divider, 0.0);
         let y = y + 1.0 + 12.0;
         let end = if removing { self.right } else { self.asks(y, offers) };
         let note = match (said, removing) {
             (_, true) => Some(("Removing…".to_string(), ui.label)),
-            (Some(said), false) => Some((said.text.clone(), if said.refused { ui.needs_you_text } else { ui.label })),
+            (Some(said), false) => Some((
+                self.look.languages.show(&said.text).text().to_string(),
+                if said.refused { ui.needs_you_text } else { ui.label },
+            )),
             (None, false) => None,
         };
         let Some((note, colour)) = note else { return };

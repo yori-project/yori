@@ -2,7 +2,8 @@
 //! asked on the card itself, and its answer.
 
 use super::super::{Effect, Workspace};
-use super::{Foot, Said, foot};
+use super::{CardLine, Foot, foot};
+use crate::language::Said;
 use crate::model::machines::{MachineId, MachineView};
 use yori_client::SessionId;
 
@@ -55,22 +56,22 @@ impl Workspace {
     /// "Remove…", "Leave…" or "Remove anyway…" on a card: its foot
     /// asks first. Leaving a machine that isn't connected is refused at
     /// once, saying why: it has to answer.
-    pub fn ask_on_card(&mut self, machine: &MachineId, question: Question) -> Result<(), String> {
+    pub fn ask_on_card(&mut self, machine: &MachineId, question: Question) -> Result<(), Said> {
         self.uncopy();
         let m = self.machines.get(machine).ok_or("that machine is no longer dialed")?;
         if machine == self.machines.local_id() {
             return Err("this machine can't be removed".into());
         }
         if !offers(m, question) {
-            return Err(format!("{} offers no {} here", m.name, question.as_str()));
+            return Err(format!("{} offers no {} here", m.name, question.as_str()).into());
         }
         if question == Question::Leave && !m.reach.answers() {
             let why = format!(
                 "couldn't leave: {} isn't connected now, and leaving gives up your access there, which it has to do",
                 m.name
             );
-            self.machine_settings.card(machine).foot = Said::refused(why.clone());
-            return Err(why);
+            self.machine_settings.card(machine).foot = CardLine::refused(why.clone());
+            return Err(why.into());
         }
         // One question at a time, and no field typed in meanwhile.
         for card in self.machine_settings.cards.values_mut() {
@@ -133,7 +134,7 @@ impl Workspace {
     /// the sidebar's "Remove…" closes them, then it is left (every session
     /// it shares, for Leave) and forgotten. The card goes once the daemon
     /// says it no longer dials it.
-    pub fn confirm_card_question(&mut self) -> Result<(), String> {
+    pub fn confirm_card_question(&mut self) -> Result<(), Said> {
         let Some((machine, question)) = self.machine_settings.asking().map(|(m, q)| (m.clone(), q)) else {
             return Ok(());
         };
@@ -145,8 +146,8 @@ impl Workspace {
             let why = format!("{} changed meanwhile: ask again", m.name);
             let card = self.machine_settings.card(&machine);
             card.asking = None;
-            card.foot = Said::refused(why.clone());
-            return Err(why);
+            card.foot = CardLine::refused(why.clone());
+            return Err(why.into());
         }
         let leave: Vec<SessionId> = match question {
             Question::Leave => m.shared_sessions().into_iter().map(|r| r.session).collect(),
@@ -159,8 +160,8 @@ impl Workspace {
             );
             let card = self.machine_settings.card(&machine);
             card.asking = None;
-            card.foot = Said::refused(why.clone());
-            return Err(why);
+            card.foot = CardLine::refused(why.clone());
+            return Err(why.into());
         }
         let card = self.machine_settings.card(&machine);
         card.asking = None;
@@ -178,7 +179,7 @@ impl Workspace {
         match self.machine_settings.cards.get_mut(machine).filter(|c| c.removing) {
             Some(card) => {
                 card.removing = false;
-                card.foot = Said::refused(why.clone());
+                card.foot = CardLine::refused(why.clone());
                 if !self.settings_shown() {
                     self.say(why);
                 }

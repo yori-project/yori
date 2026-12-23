@@ -31,6 +31,7 @@
 
 use super::tabs::{Own, is_provisional};
 use super::*;
+use crate::language::Said;
 use yori_client::{PaneId as SPaneId, Role, TabId as STabId};
 
 /// The most private moves waiting for their machines at once: one asked
@@ -93,7 +94,7 @@ impl Workspace {
     /// guessed), to go private, and only out of a split (a tab's only pane
     /// never goes private); for anyone else it stays,
     /// the bar saying why.
-    pub fn lifts(&self, pane: PaneId) -> Result<Lift, String> {
+    pub fn lifts(&self, pane: PaneId) -> Result<Lift, Said> {
         let stays = match self.movable(pane) {
             Ok(()) => return Ok(Lift::Own),
             Err(why) => why,
@@ -125,7 +126,7 @@ impl Workspace {
     /// nothing is decided here: the daemon answers
     /// ([`Workspace::on_moved_private`]), and the pane stays as it is
     /// until its machine lists the terminal in its new session.
-    pub fn move_to_private(&mut self, pane: PaneId, slot: PrivateSlot) -> Result<(), String> {
+    pub fn move_to_private(&mut self, pane: PaneId, slot: PrivateSlot) -> Result<(), Said> {
         let Some(place) = self.place_of_pane(pane).cloned() else {
             return Err("only a session's panes move".into());
         };
@@ -185,7 +186,7 @@ impl Workspace {
             Err(why) => {
                 let asked = self.strip.going_private.remove(i);
                 self.version += 1;
-                self.say_on(asked.pane, why);
+                self.say_on(asked.pane, why.into());
             }
         }
     }

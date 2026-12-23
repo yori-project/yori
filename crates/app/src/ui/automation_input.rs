@@ -4,6 +4,7 @@
 
 use super::ime::{ImeEvent, Source};
 use super::{App, input};
+use crate::language::Languages;
 use serde_json::Value;
 
 impl App {
@@ -74,7 +75,7 @@ impl App {
                 // notifications, by its number in `state`.
                 let id = event["id"].as_u64().ok_or("a notification event needs `id`")?;
                 match event["action"].as_str() {
-                    Some("click") => self.notification_clicked(id, None),
+                    Some("click") => self.notification_clicked(id, None).map_err(|why| Languages::english(&why)),
                     _ => Err("a notification event's `action` is `click`".into()),
                 }
             }

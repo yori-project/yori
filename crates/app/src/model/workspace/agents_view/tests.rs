@@ -82,7 +82,7 @@ fn the_agents_view_opens_once_isnt_split_or_kept_and_closes_like_a_pane() {
     assert!(w.agents_view_shown());
     assert_eq!(w.layout.tabs().len(), 2);
     assert_eq!(w.tab_title(w.layout.active().unwrap().id), "Agents");
-    assert!(w.run(Command::SplitRight, &[]).unwrap_err().contains("can't be split"));
+    assert!(w.run(Command::SplitRight, &[]).unwrap_err().in_english().contains("can't be split"));
     assert_eq!((w.saved().groups.len(), w.saved().selected), (1, None), "not kept in layout.json");
     // In no session's group: the window's own, at the strip's end.
     assert!(w.groups().last().is_some_and(|g| g.place.is_none() && g.label.is_empty()), "after every group");

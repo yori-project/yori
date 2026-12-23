@@ -3,6 +3,7 @@
 //! preferred agent.
 
 use super::Workspace;
+use crate::language::Said;
 use crate::model::agent_picker::AgentPicker;
 use crate::model::catalog::Entry;
 use crate::model::machines::MachineId;
@@ -112,7 +113,7 @@ impl Workspace {
     /// This machine's first pin (or a new session in home if unpinned), closes
     /// the guide, and returns the agent id for the window to persist to
     /// `settings.toml`.
-    pub fn finish_quick_start_agent(&mut self) -> Result<String, String> {
+    pub fn finish_quick_start_agent(&mut self) -> Result<String, Said> {
         let local = self.machines.local_id().clone();
         let Some(entry) = self.quick_start_selected_agent().cloned() else {
             return Err("no agent from the catalog is installed on this machine".into());
@@ -173,7 +174,7 @@ impl Workspace {
     }
 
     /// Open the preferred agent picker for `pin` on `machine`.
-    pub fn open_agent_picker(&mut self, machine: &MachineId, pin: PinId) -> Result<(), String> {
+    pub fn open_agent_picker(&mut self, machine: &MachineId, pin: PinId) -> Result<(), Said> {
         let folder = self.pin_folder(machine, pin)?;
         let pin_name = crate::model::files::pin_name(&folder);
         let machine_name = self.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default();
@@ -203,7 +204,7 @@ impl Workspace {
     /// favourite agent, marks `preferred_agent_asked`, closes the picker,
     /// starts it in the pin's folder, and returns the agent id to persist to
     /// `settings.toml`.
-    pub fn pick_preferred_agent(&mut self, index: Option<usize>) -> Result<String, String> {
+    pub fn pick_preferred_agent(&mut self, index: Option<usize>) -> Result<String, Said> {
         let Some(picker) = self.win_mut().agent_picker.take() else {
             return Err("the agent picker isn't open".into());
         };
@@ -223,7 +224,7 @@ impl Workspace {
 
     /// Dismiss the preferred agent picker by opting into automatic most-used
     /// selection, and start the most-used agent in that pin's folder.
-    pub fn pick_most_used_agent(&mut self) -> Result<(), String> {
+    pub fn pick_most_used_agent(&mut self) -> Result<(), Said> {
         let Some(picker) = self.win_mut().agent_picker.take() else {
             return Err("the agent picker isn't open".into());
         };

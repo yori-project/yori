@@ -23,6 +23,7 @@ use super::super::chat::{ChatEffect, ChatKey, Watch};
 use super::super::commands::Command;
 use super::super::machines::MachineId;
 use super::{Effect, Workspace};
+use crate::language::Said;
 use yori_client::{Role, SessionId};
 
 /// What the footer says when the window has no room for the chat panel,
@@ -48,7 +49,7 @@ impl Workspace {
 
     /// `chat.toggle`, `chat.expand` and `chat.collapse`, for the focused
     /// pane's session.
-    pub fn chat_command(&mut self, command: Command) -> Result<(), String> {
+    pub fn chat_command(&mut self, command: Command) -> Result<(), Said> {
         let key = self.chat_key_here().ok_or("there's no session here to chat in: focus one of its panes")?;
         let panel = self.win().chat.get(&key).copied();
         match command {
@@ -61,7 +62,7 @@ impl Workspace {
                 self.show_chat(&key, if expanded { Shows::Open } else { Shows::Expanded });
             }
             Command::CollapseChat => self.win_mut().chat.close(&key),
-            _ => return Err(format!("`{}` isn't a chat command", command.id())),
+            _ => return Err(format!("`{}` isn't a chat command", command.id()).into()),
         }
         self.relayout();
         Ok(())
@@ -91,7 +92,7 @@ impl Workspace {
 
     /// Go to session `session` on `machine` and show its chat panel open
     /// (its unread count in the sidebar, a notification's click).
-    pub fn chat_go(&mut self, machine: &MachineId, session: &SessionId) -> Result<(), String> {
+    pub fn chat_go(&mut self, machine: &MachineId, session: &SessionId) -> Result<(), Said> {
         self.open_session(session.as_str(), Some(machine))?;
         let key = ChatKey { machine: machine.clone(), session: session.clone() };
         self.show_chat(&key, Shows::Open);

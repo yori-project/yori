@@ -3,11 +3,12 @@
 use super::super::super::commands::Command;
 use super::super::super::connect::Asked as RunAsked;
 use super::super::Workspace;
+use crate::language::Said;
 
 impl Workspace {
     /// The machines: their star, row, address, name, updates, forwards and
     /// removal, and leaving a shared session.
-    pub(super) fn machine_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    pub(super) fn machine_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         match command {
             Command::StarMachine
             | Command::CollapseMachine
@@ -26,7 +27,7 @@ impl Workspace {
     }
 
     /// A machine's sidebar row, SSH address, name, removal or settings card.
-    fn machine_row_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    fn machine_row_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         match command {
             Command::SetSsh => self.set_ssh_command(args),
             Command::StarMachine => self.star_machine_command(args),
@@ -45,7 +46,7 @@ impl Workspace {
     }
 
     /// `machine.star <machine>`.
-    fn star_machine_command(&mut self, args: &[String]) -> Result<(), String> {
+    fn star_machine_command(&mut self, args: &[String]) -> Result<(), Said> {
         let id = self.machine_arg(args, "machine.star")?;
         self.machines.set_star(&id);
         self.layout_changed = true;
@@ -53,7 +54,7 @@ impl Workspace {
     }
 
     /// `machine.collapse <machine>`: collapsed, or expanded again.
-    fn collapse_machine_command(&mut self, args: &[String]) -> Result<(), String> {
+    fn collapse_machine_command(&mut self, args: &[String]) -> Result<(), Said> {
         let id = self.machine_arg(args, "machine.collapse")?;
         if !self.machines.collapsed.remove(&id) {
             self.machines.collapsed.insert(id);
@@ -64,7 +65,7 @@ impl Workspace {
     }
 
     /// Updating one machine, every machine, or matching this one.
-    fn machine_update_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    fn machine_update_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         match command {
             Command::UpdateMachine => self.update_command(args, false),
             Command::UpdateAll => self.update_all(),
@@ -74,7 +75,7 @@ impl Workspace {
     }
 
     /// `session.leave <machine> <session>`.
-    fn leave_shared_command(&mut self, args: &[String]) -> Result<(), String> {
+    fn leave_shared_command(&mut self, args: &[String]) -> Result<(), Said> {
         let [machine, session, ..] = args else {
             return Err("which session? `session.leave` needs its machine and the session's id".into());
         };
@@ -83,14 +84,14 @@ impl Workspace {
     }
 
     /// Answering an SSH install's go-ahead or linger prompt (`yes` or `no`).
-    fn install_answer_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    fn install_answer_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         let asked = if command == Command::GoOn { RunAsked::GoOn } else { RunAsked::Linger };
         let yes = parse_yes_no(args, asked.command())?;
         self.answer_run(asked, yes)
     }
 
     /// Connecting a machine: pairing, installing, or adding one by its key.
-    pub(super) fn connect_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    pub(super) fn connect_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         match command {
             Command::ConnectMachine => {
                 self.open_connect();
@@ -116,7 +117,7 @@ impl Workspace {
     }
 
     /// `connect.open-pairing`: refuse cleanly in remote-only mode.
-    fn open_pairing_command(&mut self) -> Result<(), String> {
+    fn open_pairing_command(&mut self) -> Result<(), Said> {
         if self.machines.remote_only {
             return Err("this device runs in remote-only mode: pair from here to your Linux server".into());
         }
@@ -127,7 +128,7 @@ impl Workspace {
     }
 
     /// `connect.pair <machine>`.
-    fn pair_nearby_command(&mut self, args: &[String]) -> Result<(), String> {
+    fn pair_nearby_command(&mut self, args: &[String]) -> Result<(), Said> {
         let Some(who) = args.first() else {
             return Err("which machine? `connect.pair` needs its name".into());
         };
@@ -137,7 +138,7 @@ impl Workspace {
     }
 
     /// `connect.install <address> [name]`.
-    fn install_machine_command(&mut self, args: &[String]) -> Result<(), String> {
+    fn install_machine_command(&mut self, args: &[String]) -> Result<(), Said> {
         let [address, rest @ ..] = args else {
             return Err("where? `connect.install` needs the SSH address (and a name, if you like)".into());
         };
@@ -145,7 +146,7 @@ impl Workspace {
     }
 
     /// `connect.add-key <key> <address> [name]`.
-    fn add_machine_by_key_command(&mut self, args: &[String]) -> Result<(), String> {
+    fn add_machine_by_key_command(&mut self, args: &[String]) -> Result<(), Said> {
         let [key, address, rest @ ..] = args else {
             return Err("which machine? `connect.add-key` needs its key and its address (and a name)".into());
         };
@@ -161,10 +162,10 @@ impl Workspace {
 }
 
 /// Parse `yes` or `no` as the first argument of `command`.
-fn parse_yes_no(args: &[String], command: &str) -> Result<bool, String> {
+fn parse_yes_no(args: &[String], command: &str) -> Result<bool, Said> {
     match args.first().map(String::as_str) {
         Some("yes") => Ok(true),
         Some("no") => Ok(false),
-        _ => Err(format!("what answer? `{command}` needs `yes` or `no`")),
+        _ => Err(format!("what answer? `{command}` needs `yes` or `no`").into()),
     }
 }

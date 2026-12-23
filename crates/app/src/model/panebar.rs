@@ -11,6 +11,7 @@ use super::machines::Reach;
 use super::pane::{Pane, Status};
 use super::presence::{self, Avatar};
 use super::workspace::Workspace;
+use crate::language::Said;
 use std::path::Path;
 use yori_client::git::Status as GitStatus;
 
@@ -190,7 +191,7 @@ pub struct Bar {
     pub to_tab: bool,
     /// The pane lifts when its bar is dragged, or why
     /// not: a shared session's panes stay in their tabs.
-    pub movable: Result<(), String>,
+    pub movable: Result<(), Said>,
     /// Dragged onto a strip by its bar, its terminal goes to a private
     /// session: a shared session's pane, for an Owner.
     pub private: bool,

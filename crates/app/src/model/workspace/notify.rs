@@ -33,6 +33,7 @@ mod notifications;
 mod program_notes;
 
 use super::Workspace;
+use crate::language::Said;
 use crate::model::agent_list::{self, Listed};
 use crate::model::machines::MachineId;
 use crate::model::settings::Notify;
@@ -327,7 +328,7 @@ impl Workspace {
     /// focused, its tab opened where this window has none; a terminal no
     /// longer listed opens the Agents view. The window comes forward (the
     /// window's to do). The OS took it away itself.
-    pub fn notification_clicked(&mut self, id: u64) -> Result<(), String> {
+    pub fn notification_clicked(&mut self, id: u64) -> Result<(), Said> {
         if let Some(key) = self.notifications.chats.iter().find(|(_, n)| n.id == id).map(|(k, _)| k.clone()) {
             self.notifications.chats.remove(&key);
             self.notifications.clicked += 1;
@@ -336,7 +337,7 @@ impl Workspace {
         let shown = self.notifications.showing.iter().find(|(_, n)| n.id == id).map(|(k, _)| k.clone());
         // One withdrawn as it was clicked: the click still goes.
         let Some(key) = shown.clone().or_else(|| self.notifications.recent.remove(&id)) else {
-            return Err(format!("no notification {id} is shown"));
+            return Err(format!("no notification {id} is shown").into());
         };
         if shown.is_some() {
             self.notifications.showing.remove(&key);

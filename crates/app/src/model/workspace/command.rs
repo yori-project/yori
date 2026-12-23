@@ -18,7 +18,7 @@ impl Workspace {
     /// Run `command`, with `args` where it takes one. A command that can't
     /// run says why and changes nothing (product.md: unknown input never
     /// falls back to "the current thing").
-    pub fn run(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    pub fn run(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         self.version += 1;
         if self.win().prompt.is_some() {
             return Err("answer the question first".into());
@@ -26,9 +26,9 @@ impl Workspace {
         let result = self.command(command, args);
         match &result {
             Ok(()) => self.win_mut().message = None,
-            Err(why) => self.win_mut().message = Some(why.clone().into()),
+            Err(why) => self.win_mut().message = Some(why.clone()),
         }
-        self.win_mut().message_about = result.as_ref().err().and_then(|why| self.refusal_about(&why.clone().into()));
+        self.win_mut().message_about = result.as_ref().err().and_then(|why| self.refusal_about(why));
         result
     }
 
@@ -43,7 +43,7 @@ impl Workspace {
 
     /// What `command` does (`Workspace::run` says its refusal): its
     /// group's handler runs it.
-    fn command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    fn command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         match command.group() {
             CommandGroup::Window => self.window_command(command, args),
             CommandGroup::Tab => self.tab_command(command, args),
@@ -58,10 +58,10 @@ impl Workspace {
     }
 
     /// The machine a command's first argument names.
-    pub(super) fn machine_arg(&self, args: &[String], command: &str) -> Result<MachineId, String> {
+    pub(super) fn machine_arg(&self, args: &[String], command: &str) -> Result<MachineId, Said> {
         match args.first() {
             Some(who) => Ok(self.machines.find(who)?.id.clone()),
-            None => Err(format!("which machine? `{command}` needs its name")),
+            None => Err(format!("which machine? `{command}` needs its name").into()),
         }
     }
 
@@ -92,7 +92,7 @@ impl Workspace {
         pane.folder.as_ref().map(PathBuf::from).filter(|f| f.is_absolute()).or(home)
     }
 
-    pub(super) fn step_pane(&mut self, step: isize) -> Result<(), String> {
+    pub(super) fn step_pane(&mut self, step: isize) -> Result<(), Said> {
         let Some(focused) = self.layout.focused() else { return Err("there's no pane to move from".into()) };
         let order = super::super::layout::reading_order(&self.pane_rects_any());
         let Some(i) = order.iter().position(|p| *p == focused) else { return Ok(()) };

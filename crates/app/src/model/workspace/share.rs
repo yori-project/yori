@@ -17,6 +17,8 @@ use super::super::layout::WindowId;
 use super::super::machines::{Kind, MachineId, Unreachable};
 use super::super::share::{self, Asker, Changed, Invitation, Removing, Share, ShareEffect, ShareNotice, Works};
 use super::{Effect, Workspace};
+use crate::language::Languages;
+use crate::language::Said;
 use std::time::{Instant, SystemTime};
 use yori_client::SessionId;
 
@@ -24,7 +26,7 @@ impl Workspace {
     /// `session.share` (⌘S, the pane bar's invite button): the Share dialog
     /// of the focused pane's session, for an Owner of its machine only;
     /// anyone else is told so in the footer without asking.
-    pub(super) fn share_focused(&mut self) -> Result<(), String> {
+    pub(super) fn share_focused(&mut self) -> Result<(), Said> {
         let pane = self.layout.focused().and_then(|p| self.panes.get(&p)).ok_or("there's no session to share here")?;
         let session = pane.session.clone().ok_or("this pane's terminal has no session to share")?;
         let (machine, id) = (pane.machine.clone(), pane.id);
@@ -34,7 +36,7 @@ impl Workspace {
         if let Err(why) = &result {
             self.say_short(why.clone(), "owners only");
             if let Some(p) = self.panes.get_mut(&id) {
-                p.announce(why.clone(), false);
+                p.announce(Languages::english(why), false);
             }
         }
         result
@@ -42,10 +44,10 @@ impl Workspace {
 
     /// The dialog of `session` on `machine` (a pane's bar, or a join to ask
     /// about): refused, saying why, where this home isn't an Owner there.
-    pub fn open_share(&mut self, machine: &MachineId, session: &SessionId) -> Result<(), String> {
+    pub fn open_share(&mut self, machine: &MachineId, session: &SessionId) -> Result<(), Said> {
         let m = self.machines.get(machine).ok_or("that machine isn't known here")?;
         if matches!(m.kind, Kind::Shared(_)) {
-            return Err(format!("only an owner of {} shares its sessions", m.name));
+            return Err(format!("only an owner of {} shares its sessions", m.name).into());
         }
         let machine_name = m.name.clone();
         if self.win().share.as_ref().is_some_and(|s| &s.machine == machine && &s.session == session) {

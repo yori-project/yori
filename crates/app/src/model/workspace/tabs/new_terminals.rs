@@ -9,6 +9,7 @@ use super::super::super::structure::{Op, SNode, STab};
 use super::super::effect::Effect;
 use super::super::{MIN_COLS, MIN_ROWS, Workspace};
 use super::{MAX_TABS, PROVISIONAL, is_provisional};
+use crate::language::Said;
 use std::path::PathBuf;
 use yori_client::{Axis as SAxis, PaneId as SPaneId, SessionId, StartTerminal, Started, TabId as STabId};
 
@@ -21,10 +22,10 @@ impl Workspace {
         Some((place, sp, tab))
     }
 
-    pub(super) fn room_for_a_tab(&self) -> Result<(), String> {
+    pub(super) fn room_for_a_tab(&self) -> Result<(), Said> {
         let open = self.layout.tabs().len() + self.strip.unshown;
         if open >= MAX_TABS {
-            return Err(format!("at most {MAX_TABS} tabs are open on this device: close some first"));
+            return Err(format!("at most {MAX_TABS} tabs are open on this device: close some first").into());
         }
         Ok(())
     }
@@ -40,7 +41,7 @@ impl Workspace {
     /// its home folder; a starred machine that isn't
     /// answering starts nothing and says so, never falling back to another.
     /// Its terminal runs `run` (an agent from the new-tab menu).
-    pub(in super::super) fn new_session(&mut self, run: Run) -> Result<(), String> {
+    pub(in super::super) fn new_session(&mut self, run: Run) -> Result<(), Said> {
         let machine = self.machines.starred_now()?.id.clone();
         self.new_session_on(machine, run).map(drop)
     }
@@ -48,7 +49,7 @@ impl Workspace {
     /// A new session on `machine`, in a new tab, its terminal running
     /// `run` in its home folder: the new tab's pane. This machine's home
     /// folder is known here; another's is its daemon's to choose (its home).
-    pub(in super::super) fn new_session_on(&mut self, machine: MachineId, run: Run) -> Result<PaneId, String> {
+    pub(in super::super) fn new_session_on(&mut self, machine: MachineId, run: Run) -> Result<PaneId, Said> {
         let folder = if &machine == self.machines.local_id() { self.home.clone() } else { None };
         self.new_session_in(machine, folder, run)
     }
@@ -61,7 +62,7 @@ impl Workspace {
         machine: MachineId,
         folder: Option<PathBuf>,
         run: Run,
-    ) -> Result<PaneId, String> {
+    ) -> Result<PaneId, Said> {
         self.start_session(machine, folder, run, true)
     }
 
@@ -74,7 +75,7 @@ impl Workspace {
         folder: Option<PathBuf>,
         run: Run,
         show: bool,
-    ) -> Result<PaneId, String> {
+    ) -> Result<PaneId, Said> {
         self.reachable(&machine)?;
         self.room_for_a_terminal(&machine)?;
         self.room_for_a_tab()?;
@@ -96,7 +97,7 @@ impl Workspace {
 
     /// ⌘T: a new tab in the focused pane's session, after the tab shown,
     /// running `run`.
-    pub(in super::super) fn new_tab_in_session(&mut self, run: Run) -> Result<(), String> {
+    pub(in super::super) fn new_tab_in_session(&mut self, run: Run) -> Result<(), Said> {
         let Some((place, _, shown)) = self.focused_key() else { return self.new_session(run) };
         let folder = self.focused_folder();
         self.new_tab_after(place, folder, Some(shown), run).map(drop)
@@ -110,7 +111,7 @@ impl Workspace {
         place: Place,
         folder: Option<PathBuf>,
         run: Run,
-    ) -> Result<PaneId, String> {
+    ) -> Result<PaneId, Said> {
         self.reachable(&place.machine)?;
         self.new_tab_after(place, folder, None, run)
     }
@@ -123,7 +124,7 @@ impl Workspace {
         folder: Option<PathBuf>,
         shown: Option<STabId>,
         run: Run,
-    ) -> Result<PaneId, String> {
+    ) -> Result<PaneId, Said> {
         self.editable(&place)?;
         // Its new terminal starts on its machine, solo session or not.
         self.reachable(&place.machine)?;
@@ -157,7 +158,7 @@ impl Workspace {
     /// Whether the focused pane may be split along `axis`, and where it
     /// is in its session's structure: the refusal `split` would give,
     /// with nothing changed (the pane menu dims a split by it).
-    pub(in super::super) fn split_check(&self, axis: Axis) -> Result<(Place, SPaneId), String> {
+    pub(in super::super) fn split_check(&self, axis: Axis) -> Result<(Place, SPaneId), Said> {
         let Some(focused) = self.layout.focused() else { return Err("there's no pane to split".into()) };
         if self.settings_tab == Some(focused) {
             return Err("the settings tab can't be split".into());
@@ -179,14 +180,15 @@ impl Workspace {
             if !self.fits(&root) {
                 return Err(format!(
                     "no room to split: a pane can't be smaller than {MIN_COLS} columns by {MIN_ROWS} rows"
-                ));
+                )
+                .into());
             }
         }
         Ok((place, sp))
     }
 
     /// ⌘D and ⌘⇧D: a new terminal beside the focused pane, in its session.
-    pub(in super::super) fn split(&mut self, axis: Axis) -> Result<(), String> {
+    pub(in super::super) fn split(&mut self, axis: Axis) -> Result<(), Said> {
         let (place, sp) = self.split_check(axis)?;
         let folder = self.focused_folder();
         let (split, new) = (yori_client::SplitId::fresh(), SPaneId::fresh());

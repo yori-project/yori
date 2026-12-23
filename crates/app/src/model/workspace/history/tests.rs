@@ -1,5 +1,6 @@
 use super::super::tests::{T, connected_one, terminal, with_machines};
 use super::*;
+use crate::language::InEnglish;
 use crate::model::commands::Command;
 use crate::model::history::PAGE;
 use crate::model::machines::Reach;
@@ -148,7 +149,7 @@ fn a_member_is_not_offered_the_history_and_is_told_why_without_asking() {
         |w: &T| w.jump_items().iter().any(|i| i.target == crate::model::jump::Target::Command(Command::SessionHistory));
     assert!(!offered(&w), "not offered for kai-box's session");
     let why = "only an owner of kai-box reads its sessions' history".to_string();
-    assert_eq!(w.run(Command::SessionHistory, &[]), Err(why.clone()));
+    assert_eq!(w.run(Command::SessionHistory, &[]).in_english(), Err(why.clone()));
     assert!(w.history.is_empty() && w.take_effects().is_empty(), "nothing is asked of kai-box");
     let pane = w.layout.focused().unwrap();
     assert_eq!(w.panes[&pane].announcement().map(|a| a.text.as_str()), Some(why.as_str()), "said whole in the pane");

@@ -1,6 +1,6 @@
 //! Folded unchanged lines opened: the blobs read for them.
 
-use super::{GitJob, Said, View};
+use super::{GitJob, View, WriteLine};
 
 /// The most blobs kept for folded lines, per view.
 const MAX_BLOBS: usize = 8;
@@ -30,7 +30,10 @@ impl View {
                 self.blobs.insert(id.to_string(), (text.lines().map(str::to_string).collect(), cut));
                 self.version += 1;
             }
-            Err(why) => self.said = Some(Said { ok: false, text: format!("couldn't read the unchanged lines: {why}") }),
+            Err(why) => {
+                self.said =
+                    Some(WriteLine { ok: false, text: format!("couldn't read the unchanged lines: {why}").into() })
+            }
         }
     }
 }

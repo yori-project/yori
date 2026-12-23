@@ -2,6 +2,7 @@
 //! focused pane, and which place find's keys go to.
 
 use super::Workspace;
+use crate::language::Said;
 use crate::model::commands::Command;
 use crate::model::find_keys::{FindPlace, find_command};
 use crate::model::layout::PaneId;
@@ -12,7 +13,7 @@ impl Workspace {
     /// `terminal.find [text]` (open, its words selected; with text, find
     /// that), `terminal.find-next` and `terminal.find-previous`, on the
     /// focused terminal pane.
-    pub(super) fn terminal_find_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    pub(super) fn terminal_find_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         let pane = self.layout.focused().and_then(|p| self.panes.get_mut(&p));
         let pane = pane.ok_or("no terminal pane is focused: find works in one")?;
         let now = Instant::now();
@@ -31,7 +32,7 @@ impl Workspace {
                 pane.step_find(if command == Command::TerminalFindNext { 1 } else { -1 });
                 Ok(())
             }
-            _ => Err(format!("`{}` isn't a find command", command.id())),
+            _ => Err(format!("`{}` isn't a find command", command.id()).into()),
         }
     }
 

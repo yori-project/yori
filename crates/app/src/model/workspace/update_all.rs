@@ -16,7 +16,9 @@
 //! on the new build.
 
 use super::Workspace;
-use super::machine_settings::{Said, Update};
+use super::machine_settings::{CardLine, Update};
+use crate::language::Languages;
+use crate::language::Said;
 use crate::model::machines::{MachineId, MachineView};
 
 /// How one machine's update goes in a run.
@@ -101,12 +103,12 @@ impl UpdateRun {
 impl Workspace {
     /// Start "Update all". Refused while a run isn't over, or while this
     /// machine is being updated from its card.
-    pub fn update_all(&mut self) -> Result<(), String> {
+    pub fn update_all(&mut self) -> Result<(), Said> {
         if self.machines.remote_only {
             let why =
                 "this device runs in remote-only mode: update each Linux server from Settings → Machines".to_string();
-            self.machine_settings.all_said = Said::refused(why.clone());
-            return Err(why);
+            self.machine_settings.all_said = CardLine::refused(why.clone());
+            return Err(why.into());
         }
         let local = self.machines.local_id().clone();
         let running = self.machine_settings.run.as_ref().is_some_and(|run| !run.over());
@@ -116,18 +118,18 @@ impl Workspace {
             } else {
                 "the last Update all is still updating its servers".to_string()
             };
-            self.machine_settings.all_said = Said::refused(why.clone());
-            return Err(why);
+            self.machine_settings.all_said = CardLine::refused(why.clone());
+            return Err(why.into());
         }
         let mut run = UpdateRun { this: Tried::Updating, servers: Vec::new(), left_out: Vec::new(), reopen_due: false };
         for m in self.machines.owned().filter(|m| m.id != local) {
             match self.can_update_now(m) {
                 Ok(()) => run.servers.push((m.id.clone(), Tried::Waiting)),
-                Err(why) => run.left_out.push((m.id.clone(), why)),
+                Err(why) => run.left_out.push((m.id.clone(), Languages::english(&why))),
             }
         }
         if let Err(why) = self.update_machine(&local, Update::To(None)) {
-            self.machine_settings.all_said = Said::refused(why.clone());
+            self.machine_settings.all_said = CardLine::refused(why.clone());
             return Err(why);
         }
         let text = match run.servers.len() {
@@ -135,16 +137,16 @@ impl Workspace {
             1 => "Updating this machine, then 1 server…".to_string(),
             n => format!("Updating this machine, then {n} servers…"),
         };
-        self.machine_settings.all_said = Some(Said { text, refused: false });
+        self.machine_settings.all_said = Some(CardLine { text: text.into(), refused: false });
         self.machine_settings.run = Some(run);
         Ok(())
     }
 
     /// Why "Update all" and the update pill leave `m` out, if they do: it
     /// can't be updated from here (`can_update`), or it isn't reached now.
-    pub fn can_update_now(&self, m: &MachineView) -> Result<(), String> {
+    pub fn can_update_now(&self, m: &MachineView) -> Result<(), Said> {
         self.can_update(m)?;
-        m.reach.refusal(&m.name).map_or(Ok(()), Err)
+        m.reach.refusal(&m.name).map_or(Ok(()), |why| Err(why.into()))
     }
 
     /// Whether "Update all" is updating this machine now: the App section
@@ -184,12 +186,12 @@ impl Workspace {
     /// This machine's own update ended: failed, the servers are left as
     /// they are; done, they follow it to the release it runs now. What
     /// the App section says of it.
-    fn this_machine_ended(&mut self, run: &mut UpdateRun, ended: &Result<Option<String>, String>) -> Option<Said> {
+    fn this_machine_ended(&mut self, run: &mut UpdateRun, ended: &Result<Option<String>, String>) -> Option<CardLine> {
         run.this = Tried::of(ended);
         match ended {
-            Err(why) => {
-                Said::refused(format!("This machine's update didn't finish ({why}); the servers were left as they are"))
-            }
+            Err(why) => CardLine::refused(format!(
+                "This machine's update didn't finish ({why}); the servers were left as they are"
+            )),
             Ok(v) => {
                 let to = v.as_deref().map(yori_version::Version::parse).filter(|v| v.released);
                 self.servers_follow(run, to.map(|v| v.release.to_string()))
@@ -199,14 +201,14 @@ impl Workspace {
 
     /// This machine updated: each server follows it now, to the release
     /// it runs (`to`), else to match this app.
-    fn servers_follow(&mut self, run: &mut UpdateRun, to: Option<String>) -> Option<Said> {
+    fn servers_follow(&mut self, run: &mut UpdateRun, to: Option<String>) -> Option<CardLine> {
         let mut started = 0;
         let mut refused = Vec::new();
         for (server, tried) in &mut run.servers {
             let update = to.clone().map_or(Update::Match, |v| Update::To(Some(v)));
             *tried = match self.start_server(server, update) {
                 Ok(()) => Tried::Updating,
-                Err(why) => Tried::NotUpdated(why),
+                Err(why) => Tried::NotUpdated(Languages::english(&why)),
             };
             match tried {
                 Tried::NotUpdated(why) => refused.push(why.clone()),
@@ -214,10 +216,10 @@ impl Workspace {
             }
         }
         match (started, refused.first()) {
-            (_, Some(why)) => Said::refused(format!("This machine updated; a server couldn't start: {why}")),
-            (0, None) if run.left_out.is_empty() => Said::done("Updated: reopen Yori to use the new app"),
+            (_, Some(why)) => CardLine::refused(format!("This machine updated; a server couldn't start: {why}")),
+            (0, None) if run.left_out.is_empty() => CardLine::done("Updated: reopen Yori to use the new app"),
             (0, None) => self.said_of(run),
-            (n, None) => Said::done(&format!(
+            (n, None) => CardLine::done(format!(
                 "This machine updated; {n} server{} updating, each in its tab. Reopen Yori to use the new app",
                 if n == 1 { "" } else { "s" }
             )),
@@ -226,7 +228,7 @@ impl Workspace {
 
     /// Start `server`'s update, if it can still be updated now: it may
     /// have gone offline while this machine updated.
-    fn start_server(&mut self, server: &MachineId, update: Update) -> Result<(), String> {
+    fn start_server(&mut self, server: &MachineId, update: Update) -> Result<(), Said> {
         let m = self.machines.get(server).ok_or("that machine is no longer dialed")?;
         self.can_update_now(m)?;
         self.update_machine(server, update)
@@ -234,10 +236,10 @@ impl Workspace {
 
     /// How a run that updated this machine went, once every server has
     /// been tried: with why for each machine that wasn't updated.
-    fn said_of(&self, run: &UpdateRun) -> Option<Said> {
+    fn said_of(&self, run: &UpdateRun) -> Option<CardLine> {
         let not = run.not_updated();
         if not.is_empty() {
-            return Said::done("Updated this machine and every server: reopen Yori to use the new app");
+            return CardLine::done("Updated this machine and every server: reopen Yori to use the new app");
         }
         let whys: Vec<String> = not
             .iter()
@@ -247,7 +249,7 @@ impl Workspace {
                 if why.starts_with(name) { why.to_string() } else { format!("{name}: {why}") }
             })
             .collect();
-        Said::refused(format!(
+        CardLine::refused(format!(
             "This machine updated; {} not updated: {}. Reopen Yori to use the new app",
             not.len(),
             whys.join("; ")
@@ -308,7 +310,7 @@ mod tests {
         assert!(no_server_tried(&mut w));
         assert!(w.machine_settings.run.clone().unwrap().over());
         let said = w.machine_settings.all_said.clone().unwrap();
-        assert!(said.refused && said.text.contains("1 not updated: build is offline"), "{said:?}");
+        assert!(said.refused && said.text.in_english().contains("1 not updated: build is offline"), "{said:?}");
     }
 
     #[test]

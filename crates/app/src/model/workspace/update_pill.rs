@@ -325,7 +325,7 @@ mod tests {
         assert_eq!((pill.words().as_str(), pill.beside()), ("Reopen Yori", None));
         assert_eq!(w.press_update_pill(), Pressed::Reopen);
         let said = w.machine_settings.all_said.clone().unwrap();
-        assert!(!said.refused && said.text.contains("every server"), "{said:?}");
+        assert!(!said.refused && said.text.in_english().contains("every server"), "{said:?}");
         // An update from a card afterwards changes nothing of it.
         w.update_machine(&build, super::super::Update::To(None)).unwrap();
         w.on_updated(&build, Err("no such release".into()));
@@ -351,7 +351,7 @@ mod tests {
         let said = w.machine_settings.all_said.clone().unwrap();
         assert!(said.refused, "{said:?}");
         for why in ["studio isn't reached now", "build: no such release"] {
-            assert!(said.text.contains(why), "{said:?}");
+            assert!(said.text.in_english().contains(why), "{said:?}");
         }
         // The words beside it show Settings → General.
         w.show_how_updates_went();
@@ -370,7 +370,15 @@ mod tests {
         assert_eq!((pill.words().as_str(), pill.as_str()), ("Update failed", "failed"));
         assert_eq!(w.press_update_pill(), Pressed::Handled);
         assert_eq!((w.settings_shown(), w.settings_section), (true, Section::General));
-        assert!(w.machine_settings.all_said.clone().unwrap().text.contains("isn't signed by Yori's release key"));
+        assert!(
+            w.machine_settings
+                .all_said
+                .clone()
+                .unwrap()
+                .text
+                .in_english()
+                .contains("isn't signed by Yori's release key")
+        );
         assert_eq!(w.update_pill().unwrap().words(), "Update 0.4.18");
     }
 

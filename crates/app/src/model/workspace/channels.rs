@@ -8,6 +8,7 @@ use super::super::chat::Watch;
 use super::super::machines::MachineId;
 use super::Workspace;
 use super::tabs::MAX_ATTACHED;
+use crate::language::Said;
 
 /// The channels one connection has (the protocol's).
 const CHANNELS: usize = yori_proto::MAX_CHANNELS as usize;
@@ -16,8 +17,8 @@ impl Workspace {
     /// Whether a new terminal may start on `machine`: its attach would be
     /// refused otherwise ([`Workspace::attach_refused`]), so none starts
     /// that its pane couldn't then show.
-    pub(super) fn room_for_a_terminal(&self, machine: &MachineId) -> Result<(), String> {
-        self.attach_refused(machine).map_or(Ok(()), Err)
+    pub(super) fn room_for_a_terminal(&self, machine: &MachineId) -> Result<(), Said> {
+        self.attach_refused(machine).map_or(Ok(()), |why| Err(why.into()))
     }
 
     /// Why one more terminal can't attach on `machine` now, in the app's

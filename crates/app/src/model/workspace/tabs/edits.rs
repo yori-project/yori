@@ -6,12 +6,13 @@ use super::super::super::structure::{self as st, Op};
 use super::super::Workspace;
 use super::super::effect::Effect;
 use super::{PROVISIONAL, Pending, is_provisional};
+use crate::language::Said;
 use std::collections::BTreeSet;
 use yori_client::{Role, TerminalId};
 
 impl Workspace {
     /// Whether this app may change `place`'s structure now, or why not.
-    pub fn editable(&self, place: &Place) -> Result<(), String> {
+    pub fn editable(&self, place: &Place) -> Result<(), Said> {
         if is_provisional(place) {
             return Err("its session is still starting".into());
         }
@@ -22,11 +23,11 @@ impl Workspace {
         }
         self.reachable(&place.machine)?;
         if let Some(why) = self.place_session(place).and_then(|s| s.structure.read_only.clone()) {
-            return Err(why);
+            return Err(why.into());
         }
         if self.role(place) == Role::Viewer {
             let name = self.place_name(place).unwrap_or("this session");
-            return Err(format!("only owners and editors change {name}'s layout"));
+            return Err(format!("only owners and editors change {name}'s layout").into());
         }
         Ok(())
     }

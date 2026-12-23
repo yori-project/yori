@@ -4,6 +4,7 @@
 //! its tab, this device's own.
 
 use super::{Effect, Workspace};
+use crate::language::Said;
 use crate::model::git::{Ask, QUIET, Why};
 use crate::model::layout::{PaneId, Rect};
 use crate::model::machines::MachineId;
@@ -29,7 +30,7 @@ impl Workspace {
     /// Zoom the focused pane, or zoom it back (`pane.zoom`, the corner
     /// arrows): this device's own, never in the structure, and the
     /// terminal follows only if this pane drives it.
-    pub fn toggle_zoom(&mut self, pane: Option<PaneId>) -> Result<(), String> {
+    pub fn toggle_zoom(&mut self, pane: Option<PaneId>) -> Result<(), Said> {
         let pane = match pane.or(self.layout.focused()) {
             Some(p) if self.panes.contains_key(&p) => p,
             _ => return Err("there's no pane to zoom".into()),

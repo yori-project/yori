@@ -4,6 +4,7 @@
 
 use super::super::super::machines::{MachineId, MachineView, Place, Reach};
 use super::super::{Daemon, Workspace};
+use crate::language::Said;
 use std::collections::BTreeSet;
 use yori_client::SessionId;
 
@@ -131,16 +132,16 @@ impl Workspace {
 
     /// Whether `machine` answers edits now, or why not: listed since
     /// launch, and reached (an edit is never queued).
-    pub(in super::super) fn reachable(&self, machine: &MachineId) -> Result<(), String> {
+    pub(in super::super) fn reachable(&self, machine: &MachineId) -> Result<(), Said> {
         if let Some(why) = self.refused_on(machine) {
-            return Err(why);
+            return Err(why.into());
         }
         match self.machines.get(machine) {
             Some(m) if m.listed => Ok(()),
             Some(m) if m.kind == super::super::super::machines::Kind::Local => {
                 Err("not connected to the daemon".into())
             }
-            Some(m) => Err(format!("{} isn't connected yet", m.name)),
+            Some(m) => Err(format!("{} isn't connected yet", m.name).into()),
             None => Err("that machine is no longer dialed".into()),
         }
     }
