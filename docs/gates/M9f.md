@@ -130,6 +130,7 @@ The stage is done when all of these hold:
 
 | # | Question | Options and recommendation | Built meanwhile | Raised by / date | Owner's answer |
 |---|---|---|---|---|---|
+| T9f.2-1 | May the public repository `yori-usage` and a new cloud project for the collector be created? | A project of its own, on the existing billing account with a budget alert (recommended): the relays' deployer can't read reports. Or the relays' project: one fewer to run. | Nothing | T9f.2's design / 2026-12-23 | Yes to both, as recommended (2026-12-23). |
 
 ## Changes to locked answers
 
