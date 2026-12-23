@@ -15,6 +15,7 @@
 use super::commands::Command;
 use super::jump_order::group;
 use super::layout::TabId;
+use crate::language::{Languages, Said, Shown};
 
 mod score;
 
@@ -171,15 +172,37 @@ impl Target {
 }
 
 /// One thing Jump anywhere can list.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {
     /// What picking it does.
     pub target: Target,
     /// Its name, which is what's searched.
-    pub title: String,
+    pub title: Said,
     /// More about it, quietly: "tab 2", the session a terminal is in.
-    pub detail: String,
+    pub detail: Option<Said>,
     /// The key that runs it, for a command that has one.
+    pub key: Option<String>,
+}
+
+#[cfg(test)]
+impl Item {
+    /// Its title and its detail in the shipped English, for a test to
+    /// compare.
+    pub fn in_english(&self) -> (String, String) {
+        (self.title.in_english(), self.detail.as_ref().map(Said::in_english).unwrap_or_default())
+    }
+}
+
+/// An [`Item`] in the words of the language shown.
+#[derive(Debug, Clone)]
+pub struct Listed {
+    /// What picking it does.
+    pub target: Target,
+    /// Its name.
+    pub title: Shown,
+    /// More about it.
+    pub detail: Option<Shown>,
+    /// The key that runs it.
     pub key: Option<String>,
 }
 
@@ -190,15 +213,49 @@ pub struct Found {
     pub item: usize,
     /// Higher is better.
     pub score: i64,
-    /// The matched characters' places in the title.
+    /// The matched characters' places in the title: none where its English
+    /// or its command's id matched instead.
     pub matched: Vec<usize>,
 }
 
-/// An item ready to search: its title folded to lower case once.
+/// An item ready to search.
 #[derive(Debug, Clone)]
 struct Candidate {
-    item: Item,
+    item: Listed,
+    /// Its title, folded to lower case once.
     folded: Vec<char>,
+    /// What else finds it where its title isn't the English one: that, and
+    /// its command's id. So a command is found without changing the input
+    /// method.
+    also: Vec<Vec<char>>,
+}
+
+impl Candidate {
+    fn new(item: Item, languages: &Languages) -> Candidate {
+        let title = languages.show(&item.title);
+        let english = Languages::english(&item.title);
+        let mut also = Vec::new();
+        if english != title.text() {
+            also.push(fold(&english));
+            if let Target::Command(command) = item.target {
+                also.push(fold(&command.id()));
+            }
+        }
+        let detail = item.detail.map(|detail| languages.show(&detail));
+        let folded = fold(title.text());
+        Candidate { item: Listed { target: item.target, title, detail, key: item.key }, folded, also }
+    }
+
+    /// How well `query` finds it, and where in its title it matched.
+    fn score(&self, query: &[char], work: &mut Work) -> Option<(i64, Vec<usize>)> {
+        let title = score(query, &self.folded, work);
+        let elsewhere = self.also.iter().filter_map(|words| score(query, words, work)).map(|(score, _)| score).max();
+        match (title, elsewhere) {
+            (Some((title, _)), Some(other)) if other > title => Some((other, Vec::new())),
+            (None, Some(other)) => Some((other, Vec::new())),
+            (title, _) => title,
+        }
+    }
 }
 
 /// Jump anywhere while it's open.
@@ -216,15 +273,15 @@ pub struct Jump {
     /// The result picked by Enter.
     pub selected: usize,
     /// Why the last pick didn't run, until the query changes.
-    pub message: Option<String>,
+    pub message: Option<Said>,
     /// What the last search did (counted only in tests).
     work: Work,
 }
 
 impl Jump {
-    /// Open on `items` (in the list's own order), with `recent` (most
-    /// recent first) ranking first while nothing is typed.
-    pub fn new(items: Vec<Item>, recent: &[Target]) -> Jump {
+    /// Open on `items` (in the list's own order) in `languages`' words, with
+    /// `recent` (most recent first) ranking first while nothing is typed.
+    pub fn new(items: Vec<Item>, recent: &[Target], languages: &Languages) -> Jump {
         let mut jump = Jump {
             query: String::new(),
             marked: None,
@@ -235,7 +292,7 @@ impl Jump {
             message: None,
             work: Work::default(),
         };
-        jump.set_items(items, recent);
+        jump.set_items(items, recent, languages);
         jump
     }
 
@@ -243,7 +300,7 @@ impl Jump {
     /// was listed stays where it was, and what's new comes after it, so
     /// nothing moves under the pointer; the selection stays on the same
     /// thing where it's still there, and a refusal's message stays.
-    pub fn set_items(&mut self, items: Vec<Item>, recent: &[Target]) {
+    pub fn set_items(&mut self, items: Vec<Item>, recent: &[Target], languages: &Languages) {
         let kept = self.selected_item().map(|i| i.target.clone());
         let shown: Vec<Target> =
             (0..self.results.len()).filter_map(|i| self.result(i)).map(|i| i.target.clone()).collect();
@@ -255,13 +312,7 @@ impl Jump {
             // A stable sort: new items keep their own order, after the rest.
             items.sort_by_key(|(at, _)| *at);
         }
-        self.candidates = items
-            .into_iter()
-            .map(|(_, item)| {
-                let folded = fold(&item.title);
-                Candidate { item, folded }
-            })
-            .collect();
+        self.candidates = items.into_iter().map(|(_, item)| Candidate::new(item, languages)).collect();
         let message = self.message.take();
         self.search(recent);
         self.message = message;
@@ -279,12 +330,12 @@ impl Jump {
     }
 
     /// The item at `i` of the results.
-    pub fn result(&self, i: usize) -> Option<&Item> {
+    pub fn result(&self, i: usize) -> Option<&Listed> {
         self.results.get(i).map(|f| &self.candidates[f.item].item)
     }
 
     /// The item Enter picks.
-    pub fn selected_item(&self) -> Option<&Item> {
+    pub fn selected_item(&self) -> Option<&Listed> {
         self.result(self.selected)
     }
 
@@ -326,7 +377,7 @@ impl Jump {
             .iter()
             .enumerate()
             .filter_map(|(i, c)| {
-                let (score, matched) = score(&query, &c.folded, &mut work)?;
+                let (score, matched) = c.score(&query, &mut work)?;
                 Some((Found { item: i, score, matched }, rank(&c.item.target)))
             })
             .collect();

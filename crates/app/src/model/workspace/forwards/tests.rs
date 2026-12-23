@@ -193,14 +193,14 @@ fn the_forwards_told_are_listed_and_jump_anywhere_offers_them() {
     w.on_forwards(ForwardsNotice::Told(Some(vec![forward(3000, 3001)])));
     assert_eq!(w.machines.forwards.list(), [forward(3000, 3001)]);
     let items = w.jump_items();
-    let forwards: Vec<(&Target, &str)> = items
+    let forwards: Vec<(&Target, String)> = items
         .iter()
         .filter(|i| matches!(i.target, Target::Forward(_)))
-        .map(|i| (&i.target, i.title.as_str()))
+        .map(|i| (&i.target, i.title.in_english()))
         .collect();
     let stop = Target::Forward(Forwarding::Stop { machine: build.as_str().into(), port: 3000 });
     let open = Target::Forward(Forwarding::Open { machine: build.as_str().into() });
-    assert_eq!(forwards, [(&open, "Forward a port of build…"), (&stop, "Stop forwarding build:3000")]);
+    assert_eq!(forwards, [(&open, "Forward a port of build…".into()), (&stop, "Stop forwarding build:3000".into())]);
     assert!(!items.iter().any(|i| i.target == Target::Forward(Forwarding::Open { machine: kai.as_str().into() })));
     assert_eq!(stop.as_command(), Some((Command::ForwardStop, vec![build.as_str().to_string(), "3000".into()])));
 
@@ -270,7 +270,8 @@ fn past_two_ports_more_opens_a_menu_of_the_rest_each_opening_as_its_chip() {
 /// them), the pane's chips and Jump anywhere's Stop items.
 fn shown(w: &Workspace, build: &MachineId, pane: PaneId) -> (Vec<String>, Vec<String>, Vec<String>) {
     let card = w.machines.forwards.of_machine(build).map(crate::model::forwards::forward_text).collect();
-    let stops = w.jump_items().into_iter().map(|i| i.title).filter(|t| t.starts_with("Stop forwarding")).collect();
+    let stops =
+        w.jump_items().into_iter().map(|i| i.title.in_english()).filter(|t| t.starts_with("Stop forwarding")).collect();
     (card, chips(w, pane), stops)
 }
 
@@ -307,7 +308,7 @@ fn open_jump_anywhere_refreshes_when_forwards_told_changes() {
     w.win_mut().jump.as_mut().unwrap().type_text("Stop forwarding", &recent);
     let results = |w: &Workspace| -> Vec<String> {
         let j = w.win().jump.as_ref().unwrap();
-        (0..j.results.len()).filter_map(|i| j.result(i)).map(|item| item.title.clone()).collect()
+        (0..j.results.len()).filter_map(|i| j.result(i)).map(|item| item.title.text().to_string()).collect()
     };
     assert!(results(&w).is_empty());
 

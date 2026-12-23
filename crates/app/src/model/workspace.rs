@@ -78,6 +78,7 @@ use super::run::Run;
 use super::settings::LocalEcho;
 pub use super::structure::Side;
 use super::structure::{self as st, Op, SNode, STab};
+use crate::language::Languages;
 pub use agents::{MenuItem, NewTabMenu};
 pub use agents_view::AgentsView;
 pub use bell::{AgentSounds, Sounds};
@@ -106,6 +107,7 @@ pub use sidebar_fit::ShownSidebar;
 pub use ssh::{EditorState, SshCard};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
+use std::sync::Arc;
 pub use tabs::{Group, MAX_ATTACHED, MAX_TABS, TabSlot};
 pub use update_pill::{BESIDE_TOOLTIP, Pill, Pressed};
 pub use windows::{CASCADE, WindowState};
@@ -231,6 +233,8 @@ pub struct Workspace {
     /// The settings tab's pane, while it's open: a pane of the
     /// layout with no terminal, which shows the settings form.
     pub settings_tab: Option<PaneId>,
+    /// The languages in use, which make what the app says into words.
+    pub languages: Arc<Languages>,
     /// The themes there are, `(id, name)`: Yori Dark and Light, then the
     /// person's, for Jump anywhere and the settings tab.
     pub themes: Vec<(String, String)>,

@@ -166,12 +166,12 @@ fn installed_extensions_are_found_by_name_and_open_where_they_can_run() {
         return;
     }
     let mut w = connected(None, vec![]);
-    let titles = |w: &Workspace| w.jump_items().into_iter().map(|item| item.title).collect::<Vec<_>>();
+    let titles = |w: &Workspace| w.jump_items().into_iter().map(|item| item.title.in_english()).collect::<Vec<_>>();
     assert!(!titles(&w).contains(&"Private panel".to_string()));
     w.win_mut().panel.run_sample();
     let package = w.win().panel.package().unwrap().clone();
     w.extensions = vec![crate::panel::Extension { name: package.name.clone(), repository: package.repository.clone() }];
-    let item = w.jump_items().into_iter().find(|item| item.title == package.name).expect("listed by name");
+    let item = w.jump_items().into_iter().find(|item| item.title.in_english() == package.name).expect("listed by name");
     let (command, args) = item.target.as_command().unwrap();
 
     w.win_mut().panel.visible = false;

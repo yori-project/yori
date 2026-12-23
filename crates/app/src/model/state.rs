@@ -44,7 +44,7 @@ fn language_json(languages: &Languages) -> Value {
 /// The whole `state` reply.
 pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
     let groups = w.groups();
-    let words = |said: &Said| ui.languages.show(said).text().to_string();
+    let words = |said: &Said| w.languages.show(said).text().to_string();
     json!({
         // Every window, in the order they were opened; `window`
         // is the one the request acted in.
@@ -63,7 +63,7 @@ pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
         "focus": w.layout.focused().map(|p| p.to_string()),
         "zoomed": w.zoomed_pane().map(|p| p.to_string()),
         "prompt": w.win().prompt.as_ref().map(prompt_json),
-        "language": language_json(&ui.languages),
+        "language": language_json(&w.languages),
         "message": w.win().message.as_ref().map(words),
         "footer": w.footer().as_ref().map(words),
         "new_build": w.new_build,

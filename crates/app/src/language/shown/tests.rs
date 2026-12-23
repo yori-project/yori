@@ -34,3 +34,10 @@ fn a_wrapped_text_keeps_the_values_of_each_line() {
     assert_eq!(lines.iter().map(values).collect::<Vec<_>>(), [["api"], ["lab"]]);
     assert!(lines.iter().all(|line| !line.is_cut()));
 }
+
+#[test]
+fn a_text_in_capitals_keeps_its_values_where_they_moved_to() {
+    let origin = Origin::Message { name: "test.on", values: vec![(7..13, Origin::Theirs), (17..20, Origin::Theirs)] };
+    let shown = Shown::new("ß tab straß on lab".into(), origin).to_uppercase();
+    assert_eq!((shown.text(), values(&shown)), ("SS TAB STRASS ON LAB", vec!["STRASS", "LAB"]));
+}

@@ -55,7 +55,7 @@ fn jump_command_reopens_quick_start_without_rearming_first_launch() {
     w.win_mut().sidebar_visible = false;
     w.machines.collapsed.insert(local.clone());
 
-    assert!(w.jump_items().iter().any(|i| i.title == "Quick start"));
+    assert!(w.jump_items().iter().any(|i| i.title.in_english() == "Quick start"));
     w.run(Command::QuickStart, &[]).unwrap();
     assert!(w.win().sidebar_visible);
     assert!(!w.machines.collapsed.contains(&local));

@@ -107,6 +107,38 @@ impl Theirs {
         Theirs("Yori".into())
     }
 
+    /// A name: a session's, a terminal's, a machine's, a person's, an
+    /// extension's, a theme's or a font's.
+    pub fn name(name: impl Into<String>) -> Theirs {
+        Theirs(name.into())
+    }
+
+    /// A number that isn't how many: a tab's place, a port, a size.
+    pub fn number(number: impl ToString) -> Theirs {
+        Theirs(number.to_string())
+    }
+
+    /// Where a folder or a file is.
+    pub fn path(path: impl Into<String>) -> Theirs {
+        Theirs(path.into())
+    }
+
+    /// A machine's address.
+    pub fn address(address: impl ToString) -> Theirs {
+        Theirs(address.to_string())
+    }
+
+    /// The id of a command, a window or a terminal, as `keys.toml` and the
+    /// socket write it.
+    pub fn id(id: impl Into<String>) -> Theirs {
+        Theirs(id.into())
+    }
+
+    /// What the person is typing.
+    pub fn typed(words: impl Into<String>) -> Theirs {
+        Theirs(words.into())
+    }
+
     /// A release's number (`v0.4.24`).
     pub fn release(version: impl Into<String>) -> Theirs {
         Theirs(version.into())

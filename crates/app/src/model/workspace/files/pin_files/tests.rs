@@ -172,7 +172,8 @@ fn jump_anywhere_lists_each_pin_and_its_pick_opens_and_shows_it_at_the_top() {
     let items = w.jump_items();
     let said = |pin: PinId| {
         let item = items.iter().find(|i| matches!(&i.target, JumpTarget::Pin { pin: p, .. } if *p == pin)).unwrap();
-        (item.title.clone(), item.detail.clone(), item.target.kind())
+        let (title, detail) = item.in_english();
+        (title, detail, item.target.kind())
     };
     assert_eq!(said(ci), ("ci · build".to_string(), "pin · ~/code/ci".to_string(), "pin"));
     assert_eq!(said(out), ("out · build".to_string(), "pin · /srv/out".to_string(), "pin"));

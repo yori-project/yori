@@ -8,21 +8,22 @@
 //! compile.
 
 use super::{Command, CommandGroup, Git};
+use crate::language::{Said, Theirs, messages};
 use crate::model::git_commands::GitCommand;
 
 /// [`Command::all`], [`Command::id`], [`Command::title`] and
-/// [`Command::group`] from a row per command (`Variant => "id", "Title",
-/// Group;`), in Jump anywhere's order: those before "Show tab 1" to "Show
+/// [`Command::group`] from a row per command (`Variant => "id", title,
+/// Group;`, the title a text of the packs' `commands`), in Jump anywhere's order: those before "Show tab 1" to "Show
 /// tab 9", those after them, the changes view's and the branch switcher's
 /// ([`Git`], every one the pane's, so their rows name no group), then,
 /// after the git menu's ([`GitCommand`], which says its own), the last
 /// ones.
 macro_rules! commands {
     (
-        before_tabs { $($before:ident => $before_id:literal, $before_title:literal, $before_group:ident;)* }
-        after_tabs { $($after:ident => $after_id:literal, $after_title:literal, $after_group:ident;)* }
-        git { $($git:ident => $git_id:literal, $git_title:literal;)* }
-        last { $($last:ident => $last_id:literal, $last_title:literal, $last_group:ident;)* }
+        before_tabs { $($before:ident => $before_id:literal, $before_title:ident, $before_group:ident;)* }
+        after_tabs { $($after:ident => $after_id:literal, $after_title:ident, $after_group:ident;)* }
+        git { $($git:ident => $git_id:literal, $git_title:ident;)* }
+        last { $($last:ident => $last_id:literal, $last_title:ident, $last_group:ident;)* }
     ) => {
         impl Command {
             /// Every command, in the order Jump anywhere lists them.
@@ -50,14 +51,14 @@ macro_rules! commands {
             }
 
             /// What Jump anywhere shows for it.
-            pub fn title(self) -> String {
+            pub fn title(self) -> Said {
                 match self {
-                    $(Command::$before => $before_title.into(),)*
-                    Command::SelectTab(n) => format!("Show tab {n}"),
-                    $(Command::$after => $after_title.into(),)*
-                    $(Command::Git(Git::$git) => $git_title.into(),)*
-                    Command::GitMenu(g) => g.title().into(),
-                    $(Command::$last => $last_title.into(),)*
+                    $(Command::$before => messages::commands::$before_title().into(),)*
+                    Command::SelectTab(n) => messages::commands::select_tab(Theirs::number(n)).into(),
+                    $(Command::$after => messages::commands::$after_title().into(),)*
+                    $(Command::Git(Git::$git) => messages::commands::$git_title().into(),)*
+                    Command::GitMenu(g) => g.title(),
+                    $(Command::$last => messages::commands::$last_title().into(),)*
                 }
             }
 
@@ -84,135 +85,135 @@ impl Command {
 
 commands! {
     before_tabs {
-        Jump => "jump", "Jump anywhere", Window;
-        NewTab => "tab.new", "New tab", Window;
-        NewTabMenu => "tab.new-menu", "New tab: a terminal or an agent", Tab;
-        NewSession => "session.new", "New session", Window;
-        NewWindow => "window.new", "New window", Window;
-        CloseWindow => "window.close", "Close window", Window;
-        NextWindow => "window.next", "Next window", Window;
-        PreviousWindow => "window.previous", "Previous window", Window;
-        FocusWindow => "window.focus", "Go to window", Window;
-        TabToNewWindow => "tab.to-new-window", "Move tab to new window", Window;
-        TabToWindow => "tab.to-window", "Move tab to window", Window;
-        SplitRight => "pane.split-right", "Split right", Pane;
-        SplitDown => "pane.split-down", "Split down", Pane;
-        NextPane => "pane.next", "Next pane", Pane;
-        PreviousPane => "pane.previous", "Previous pane", Pane;
-        ClosePane => "pane.close", "Close pane", Pane;
-        ZoomPane => "pane.zoom", "Zoom pane", Pane;
-        PaneToTab => "pane.to-tab", "Move pane to a tab of its own", Pane;
-        PaneToPrivate => "pane.to-private", "Move pane to a private session", Pane;
-        EndTerminal => "terminal.end", "End terminal", Pane;
+        Jump => "jump", jump, Window;
+        NewTab => "tab.new", new_tab, Window;
+        NewTabMenu => "tab.new-menu", new_tab_menu, Tab;
+        NewSession => "session.new", new_session, Window;
+        NewWindow => "window.new", new_window, Window;
+        CloseWindow => "window.close", close_window, Window;
+        NextWindow => "window.next", next_window, Window;
+        PreviousWindow => "window.previous", previous_window, Window;
+        FocusWindow => "window.focus", focus_window, Window;
+        TabToNewWindow => "tab.to-new-window", tab_to_new_window, Window;
+        TabToWindow => "tab.to-window", tab_to_window, Window;
+        SplitRight => "pane.split-right", split_right, Pane;
+        SplitDown => "pane.split-down", split_down, Pane;
+        NextPane => "pane.next", next_pane, Pane;
+        PreviousPane => "pane.previous", previous_pane, Pane;
+        ClosePane => "pane.close", close_pane, Pane;
+        ZoomPane => "pane.zoom", zoom_pane, Pane;
+        PaneToTab => "pane.to-tab", pane_to_tab, Pane;
+        PaneToPrivate => "pane.to-private", pane_to_private, Pane;
+        EndTerminal => "terminal.end", end_terminal, Pane;
         // "Don't keep terminal" in Jump anywhere when the focused one
         // is kept (`Workspace::command_title`).
-        KeepTerminal => "terminal.keep", "Keep terminal", Pane;
-        TakeOrHandBack => "drive.take-or-hand-back", "Drive: take, ask, or hand back", Pane;
-        Ask => "drive.ask", "Ask to drive", Pane;
-        HandOver => "drive.hand-over", "Hand over to the asker", Pane;
-        NotNow => "drive.not-now", "Not now: turn down an ask", Pane;
-        Share => "session.share", "Share session", Pane;
-        SessionHistory => "session.history", "Session history", Pane;
-        Chat => "chat.toggle", "Chat", Pane;
-        ExpandChat => "chat.expand", "Expand chat", Pane;
-        CollapseChat => "chat.collapse", "Collapse chat", Pane;
-        NextTab => "tab.next", "Next tab", Tab;
-        PreviousTab => "tab.previous", "Previous tab", Tab;
-        NextSession => "tab.next-session", "Next session's tabs", Tab;
-        PreviousSession => "tab.previous-session", "Previous session's tabs", Tab;
+        KeepTerminal => "terminal.keep", keep_terminal, Pane;
+        TakeOrHandBack => "drive.take-or-hand-back", take_or_hand_back, Pane;
+        Ask => "drive.ask", ask, Pane;
+        HandOver => "drive.hand-over", hand_over, Pane;
+        NotNow => "drive.not-now", not_now, Pane;
+        Share => "session.share", share, Pane;
+        SessionHistory => "session.history", session_history, Pane;
+        Chat => "chat.toggle", chat, Pane;
+        ExpandChat => "chat.expand", expand_chat, Pane;
+        CollapseChat => "chat.collapse", collapse_chat, Pane;
+        NextTab => "tab.next", next_tab, Tab;
+        PreviousTab => "tab.previous", previous_tab, Tab;
+        NextSession => "tab.next-session", next_session, Tab;
+        PreviousSession => "tab.previous-session", previous_session, Tab;
     }
     after_tabs {
-        Copy => "edit.copy", "Copy", Typing;
-        Paste => "edit.paste", "Paste", Typing;
-        SelectAll => "edit.select-all", "Select all", Typing;
-        EchoSelection => "echo.selection", "Echo the selection", Pane;
-        LineStart => "input.line-start", "Go to the start of the line", Typing;
-        LineEnd => "input.line-end", "Go to the end of the line", Typing;
-        DeleteToLineStart => "input.delete-to-line-start", "Delete to the start of the line", Typing;
-        SendText => "input.send", "Send text", Typing;
-        PreviousPrompt => "scroll.previous-prompt", "Scroll to the previous prompt", Typing;
-        NextPrompt => "scroll.next-prompt", "Scroll to the next prompt", Typing;
-        ScrollPageUp => "scroll.page-up", "Scroll up a page", Typing;
-        ScrollPageDown => "scroll.page-down", "Scroll down a page", Typing;
-        ScrollLineUp => "scroll.line-up", "Scroll up a line", Typing;
-        ScrollLineDown => "scroll.line-down", "Scroll down a line", Typing;
-        ScrollTop => "scroll.top", "Scroll to the top", Typing;
-        ScrollBottom => "scroll.bottom", "Scroll to the bottom", Typing;
-        ToggleSidebar => "sidebar.toggle", "Collapse or open the sidebar", Tab;
-        StarMachine => "machine.star", "Star a machine", Machine;
-        CollapseMachine => "machine.collapse", "Collapse or expand a machine", Machine;
-        SetSsh => "machine.set-ssh", "SSH address for a machine", Machine;
-        RemoveMachine => "machine.remove", "Remove a machine", Machine;
-        RenameMachine => "machine.rename", "Rename a machine", Machine;
-        UpdateMachine => "machine.update", "Update a machine", Machine;
-        UpdateAll => "machine.update-all", "Update this machine and every server", Machine;
-        MatchMachine => "machine.match", "Update a machine to match this one", Machine;
-        LeaveShared => "session.leave", "Leave a shared session", Machine;
-        ConnectMachine => "machine.connect", "Add a machine", Connect;
-        OpenPairing => "pairing.open", "Let another device add this one", Connect;
-        PairNearby => "connect.pair", "Add a machine nearby", Connect;
-        AnswerPairing => "connect.answer", "Answer the pairing's code", Connect;
-        LookNearby => "connect.look-again", "Look again for machines nearby", Connect;
-        InstallMachine => "connect.install", "Install and connect a server", Connect;
-        GoOn => "connect.go-on", "Answer an install's go-ahead", Machine;
-        Linger => "connect.linger", "Answer whether its terminals keep running", Machine;
-        AddMachineByKey => "connect.add-key", "Add a machine by its key", Connect;
-        Settings => "settings.open", "Settings", Window;
-        SettingsMachines => "settings.machines", "Settings: Machines", Machine;
-        AgentsView => "agents.view", "Agents view", Window;
-        SwitchTheme => "theme.switch", "Switch theme", Window;
-        OpenSession => "session.open", "Open session", Tab;
-        StartAgent => "agent.start", "Start an agent", Tab;
-        FavouriteAgent => "agent.favourite", "Favourite agent", Window;
-        ToggleFolders => "machine.folders", "Show or hide a machine's folders", Folder;
-        ToggleFolder => "folder.toggle", "Expand or collapse a folder", Folder;
-        ToggleHidden => "folder.hidden", "Show or hide hidden files", Folder;
-        RefreshFolders => "folder.refresh", "Refresh folders", Folder;
-        OpenFile => "file.open", "Open file", Folder;
-        CopyPath => "file.copy-path", "Copy path", Folder;
-        NewTerminalIn => "folder.new-terminal", "New terminal tab in a folder", Folder;
-        Pin => "pin.add", "Pin a folder", Pin;
-        Unpin => "pin.remove", "Unpin", Pin;
-        OpenPin => "pin.open", "New terminal tab in a pin", Pin;
-        PinFiles => "pin.files", "Show or hide a pin's files", Pin;
-        GroupPin => "pin.group", "Group a pin with another", Pin;
-        UngroupPin => "pin.ungroup", "Take a pin out of its group", Pin;
-        RenameGroup => "pin.rename-group", "Rename a group", Pin;
-        ViewerFind => "viewer.find", "Find in file", Viewer;
-        ViewerFindNext => "viewer.find-next", "Find next", Viewer;
-        ViewerReload => "viewer.reload", "Reload file", Viewer;
-        ViewerSave => "viewer.save", "Save file", Viewer;
-        ViewerOverwrite => "viewer.overwrite", "Overwrite file on disk", Viewer;
-        TerminalFind => "terminal.find", "Find in terminal", Pane;
-        TerminalFindNext => "terminal.find-next", "Find next in terminal", Pane;
-        TerminalFindPrevious => "terminal.find-previous", "Find previous in terminal", Pane;
+        Copy => "edit.copy", copy, Typing;
+        Paste => "edit.paste", paste, Typing;
+        SelectAll => "edit.select-all", select_all, Typing;
+        EchoSelection => "echo.selection", echo_selection, Pane;
+        LineStart => "input.line-start", line_start, Typing;
+        LineEnd => "input.line-end", line_end, Typing;
+        DeleteToLineStart => "input.delete-to-line-start", delete_to_line_start, Typing;
+        SendText => "input.send", send_text, Typing;
+        PreviousPrompt => "scroll.previous-prompt", previous_prompt, Typing;
+        NextPrompt => "scroll.next-prompt", next_prompt, Typing;
+        ScrollPageUp => "scroll.page-up", scroll_page_up, Typing;
+        ScrollPageDown => "scroll.page-down", scroll_page_down, Typing;
+        ScrollLineUp => "scroll.line-up", scroll_line_up, Typing;
+        ScrollLineDown => "scroll.line-down", scroll_line_down, Typing;
+        ScrollTop => "scroll.top", scroll_top, Typing;
+        ScrollBottom => "scroll.bottom", scroll_bottom, Typing;
+        ToggleSidebar => "sidebar.toggle", toggle_sidebar, Tab;
+        StarMachine => "machine.star", star_machine, Machine;
+        CollapseMachine => "machine.collapse", collapse_machine, Machine;
+        SetSsh => "machine.set-ssh", set_ssh, Machine;
+        RemoveMachine => "machine.remove", remove_machine, Machine;
+        RenameMachine => "machine.rename", rename_machine, Machine;
+        UpdateMachine => "machine.update", update_machine, Machine;
+        UpdateAll => "machine.update-all", update_all, Machine;
+        MatchMachine => "machine.match", match_machine, Machine;
+        LeaveShared => "session.leave", leave_shared, Machine;
+        ConnectMachine => "machine.connect", connect_machine, Connect;
+        OpenPairing => "pairing.open", open_pairing, Connect;
+        PairNearby => "connect.pair", pair_nearby, Connect;
+        AnswerPairing => "connect.answer", answer_pairing, Connect;
+        LookNearby => "connect.look-again", look_nearby, Connect;
+        InstallMachine => "connect.install", install_machine, Connect;
+        GoOn => "connect.go-on", go_on, Machine;
+        Linger => "connect.linger", linger, Machine;
+        AddMachineByKey => "connect.add-key", add_machine_by_key, Connect;
+        Settings => "settings.open", settings, Window;
+        SettingsMachines => "settings.machines", settings_machines, Machine;
+        AgentsView => "agents.view", agents_view, Window;
+        SwitchTheme => "theme.switch", switch_theme, Window;
+        OpenSession => "session.open", open_session, Tab;
+        StartAgent => "agent.start", start_agent, Tab;
+        FavouriteAgent => "agent.favourite", favourite_agent, Window;
+        ToggleFolders => "machine.folders", toggle_folders, Folder;
+        ToggleFolder => "folder.toggle", toggle_folder, Folder;
+        ToggleHidden => "folder.hidden", toggle_hidden, Folder;
+        RefreshFolders => "folder.refresh", refresh_folders, Folder;
+        OpenFile => "file.open", open_file, Folder;
+        CopyPath => "file.copy-path", copy_path, Folder;
+        NewTerminalIn => "folder.new-terminal", new_terminal_in, Folder;
+        Pin => "pin.add", pin, Pin;
+        Unpin => "pin.remove", unpin, Pin;
+        OpenPin => "pin.open", open_pin, Pin;
+        PinFiles => "pin.files", pin_files, Pin;
+        GroupPin => "pin.group", group_pin, Pin;
+        UngroupPin => "pin.ungroup", ungroup_pin, Pin;
+        RenameGroup => "pin.rename-group", rename_group, Pin;
+        ViewerFind => "viewer.find", viewer_find, Viewer;
+        ViewerFindNext => "viewer.find-next", viewer_find_next, Viewer;
+        ViewerReload => "viewer.reload", viewer_reload, Viewer;
+        ViewerSave => "viewer.save", viewer_save, Viewer;
+        ViewerOverwrite => "viewer.overwrite", viewer_overwrite, Viewer;
+        TerminalFind => "terminal.find", terminal_find, Pane;
+        TerminalFindNext => "terminal.find-next", terminal_find_next, Pane;
+        TerminalFindPrevious => "terminal.find-previous", terminal_find_previous, Pane;
     }
     git {
-        OpenChanges => "changes.open", "Show changes";
-        SwitchBranch => "git.switch-branch", "Switch branch";
-        CreateBranch => "git.create-branch", "Create branch";
-        StageHunk => "changes.stage-hunk", "Stage hunk";
-        UnstageHunk => "changes.unstage-hunk", "Unstage hunk";
-        StageFile => "changes.stage-file", "Stage file";
-        UnstageFile => "changes.unstage-file", "Unstage file";
-        StageAll => "changes.stage-all", "Stage all";
-        UnstageAll => "changes.unstage-all", "Unstage all";
-        DiscardFile => "changes.discard-file", "Discard a file's changes";
-        DiscardHunk => "changes.discard-hunk", "Discard hunk";
-        Commit => "changes.commit", "Commit staged files";
-        NextFile => "changes.next-file", "Next changed file";
-        PreviousFile => "changes.previous-file", "Previous changed file";
-        NextHunk => "changes.next-hunk", "Next hunk";
-        PreviousHunk => "changes.previous-hunk", "Previous hunk";
-        ToggleLayout => "changes.layout", "Diff unified or side by side";
-        ToggleCompare => "changes.compare", "Changes uncommitted or branch vs main";
+        OpenChanges => "changes.open", open_changes;
+        SwitchBranch => "git.switch-branch", switch_branch;
+        CreateBranch => "git.create-branch", create_branch;
+        StageHunk => "changes.stage-hunk", stage_hunk;
+        UnstageHunk => "changes.unstage-hunk", unstage_hunk;
+        StageFile => "changes.stage-file", stage_file;
+        UnstageFile => "changes.unstage-file", unstage_file;
+        StageAll => "changes.stage-all", stage_all;
+        UnstageAll => "changes.unstage-all", unstage_all;
+        DiscardFile => "changes.discard-file", discard_file;
+        DiscardHunk => "changes.discard-hunk", discard_hunk;
+        Commit => "changes.commit", commit;
+        NextFile => "changes.next-file", next_file;
+        PreviousFile => "changes.previous-file", previous_file;
+        NextHunk => "changes.next-hunk", next_hunk;
+        PreviousHunk => "changes.previous-hunk", previous_hunk;
+        ToggleLayout => "changes.layout", toggle_layout;
+        ToggleCompare => "changes.compare", toggle_compare;
     }
     last {
-        OpenWorktrees => "worktrees.open", "Show worktrees", Pane;
-        CleanUpWorktree => "worktrees.clean-up", "Clean up worktree", Pane;
-        ForwardOpen => "forward.open", "Forward a port of a machine", Machine;
-        ForwardStop => "forward.stop", "Stop forwarding a port", Machine;
-        QuickStart => "quick-start.open", "Quick start", Window;
-        Extensions => "extensions.open", "Extensions", Window;
+        OpenWorktrees => "worktrees.open", open_worktrees, Pane;
+        CleanUpWorktree => "worktrees.clean-up", clean_up_worktree, Pane;
+        ForwardOpen => "forward.open", forward_open, Machine;
+        ForwardStop => "forward.stop", forward_stop, Machine;
+        QuickStart => "quick-start.open", quick_start, Window;
+        Extensions => "extensions.open", extensions, Window;
     }
 }

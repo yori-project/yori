@@ -211,5 +211,5 @@ fn an_address_set_elsewhere_reaches_the_button_with_the_machines_list() {
     w.run(Command::Jump, &[]).unwrap();
     let items = w.jump_items();
     let item = items.iter().find(|i| matches!(&i.target, Target::SshAddress(m) if m == build.as_str())).unwrap();
-    assert_eq!((item.title.as_str(), item.detail.as_str()), ("SSH address for build…", "machine · ssh ci-box"));
+    assert_eq!(item.in_english(), ("SSH address for build…".into(), "machine · ssh ci-box".into()));
 }

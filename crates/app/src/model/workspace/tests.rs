@@ -340,7 +340,7 @@ fn keep_terminal_flips_what_its_machine_lists() {
         w.jump_items()
             .into_iter()
             .find(|i| i.target == super::super::jump::Target::Command(Command::KeepTerminal))
-            .map(|i| i.title)
+            .map(|i| i.title.in_english())
             .unwrap()
     };
     assert_eq!(title(&w), "Keep terminal");
@@ -1396,7 +1396,7 @@ fn jump_anywhere_lists_sessions_their_terminals_tabs_commands_and_themes() {
             ("session", "solo".to_string()),
         ]
     );
-    assert_eq!(items[3].detail, "session · exited");
+    assert_eq!(items[3].in_english().1, "session · exited");
     assert!(kinds.contains(&("tab", w.layout.tabs()[0].id.to_string())));
     assert!(!kinds.iter().any(|(_, id)| id == "jump" || id == "session.open" || id == "theme.switch"));
     let split = items.iter().find(|i| i.target == Target::Command(Command::SplitRight)).unwrap();
@@ -1643,7 +1643,10 @@ fn groups_are_in_this_devices_order_labelled_and_tabs_move_only_within_their_own
     // Its tabs keep it connected, past the 32 clients too.
     assert!(w.tabbed.contains(&build));
     let items = w.jump_items();
-    assert!(items.iter().any(|i| i.title == "deploy" && i.detail.ends_with("deploy · build")), "{items:?}");
+    assert!(
+        items.iter().any(|i| i.title.in_english() == "deploy" && i.in_english().1.ends_with("deploy · build")),
+        "{items:?}"
+    );
 }
 
 #[test]
@@ -1850,8 +1853,8 @@ fn a_machine_reached_before_the_app_opened_says_when_in_its_row_and_jump_anywher
     let now = std::time::SystemTime::now();
     assert_eq!(w.machines.get(&build).unwrap().meta(now), "offline · seen 2 days ago");
     assert_eq!(w.machines.get(&kai).unwrap().meta(now), "offline", "never reached");
-    let item = w.jump_items().into_iter().find(|i| i.title == "build").expect("build in Jump anywhere");
-    assert_eq!(item.detail, "machine · offline · seen 2 days ago");
+    let item = w.jump_items().into_iter().find(|i| i.title.in_english() == "build").expect("build in Jump anywhere");
+    assert_eq!(item.in_english().1, "machine · offline · seen 2 days ago");
 }
 
 #[test]

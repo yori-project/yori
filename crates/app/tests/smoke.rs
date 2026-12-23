@@ -6254,15 +6254,16 @@ fn jump_search_time() {
             let id = format!("session-{i}-{}", "x".repeat(300));
             Item {
                 target: Target::Session { machine: "m".into(), session: id.clone() },
-                title: id,
-                detail: "session".into(),
+                title: id.into(),
+                detail: Some("session".into()),
                 key: None,
             }
         })
         .collect();
     let mut searches = Vec::new();
     let started = Instant::now();
-    let mut jump = Jump::new(names, &[]);
+    let languages = yori_app::language::Languages::default();
+    let mut jump = Jump::new(names, &[], &languages);
     searches.push(started.elapsed());
     for c in "session-9999".chars() {
         let at = Instant::now();

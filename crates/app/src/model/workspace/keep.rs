@@ -6,7 +6,7 @@ use super::super::machines::MachineId;
 use super::super::pane::Status;
 use super::Workspace;
 use super::effect::Effect;
-use crate::language::Said;
+use crate::language::{Said, messages};
 use yori_client::TerminalId;
 
 impl Workspace {
@@ -30,10 +30,10 @@ impl Workspace {
 
     /// What Jump anywhere calls `command`: "Keep terminal" says what it
     /// will do.
-    pub(super) fn command_title(&self, command: Command) -> String {
+    pub(super) fn command_title(&self, command: Command) -> Said {
         match command {
             Command::KeepTerminal if self.focused_keep().is_some_and(|(_, _, kept)| kept) => {
-                "Don't keep terminal".into()
+                messages::commands::dont_keep_terminal().into()
             }
             _ => command.title(),
         }

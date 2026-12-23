@@ -5,6 +5,7 @@
 
 use super::scene::{Item, Look, Scene, baseline, over};
 use super::text::{Face, Fonts};
+use crate::language::{Shown, Theirs};
 use crate::model::layout::Rect;
 use crate::model::theme::UiColours;
 
@@ -61,18 +62,18 @@ pub(super) fn keycap(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, wo
     let r = Rect::new(at.x - w, at.y - KEYCAP / 2.0, w, KEYCAP);
     s.rect(r, over(ui.text.with_alpha(0.1), ui.dialog), 6.0);
     let b = baseline(fonts, Face::Mono, size, r.y, r.h);
-    let (face, colour, text) = (Face::Mono, ui.muted, words.to_string());
-    s.items.push(Item::Text { x: r.x + 6.0, baseline: b, face, size, spacing: 0.0, colour, text: text.into() });
+    let (face, colour, text) = (Face::Mono, ui.muted, look.show(Theirs::keys(words)));
+    s.items.push(Item::Text { x: r.x + 6.0, baseline: b, face, size, spacing: 0.0, colour, text });
     r.x
 }
 
 /// `words` in small spaced capitals from `at`'s left, centred in its
 /// height: how wide they are.
-pub(super) fn label(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, words: &str) -> f32 {
+pub(super) fn label(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, words: impl Into<Shown>) -> f32 {
     let size = look.ui_size * 11.0 / 13.0;
     let b = baseline(fonts, Face::UiSemibold, size, at.y, at.h);
-    let (face, colour, text) = (Face::UiSemibold, look.theme.ui.label, words.to_uppercase());
-    let width = fonts.measure(face, size, &text) + LETTER_SPACING * text.chars().count() as f32;
-    s.items.push(Item::Text { x: at.x, baseline: b, face, size, spacing: LETTER_SPACING, colour, text: text.into() });
+    let (face, colour, text) = (Face::UiSemibold, look.theme.ui.label, words.into().to_uppercase());
+    let width = fonts.measure(face, size, text.text()) + LETTER_SPACING * text.text().chars().count() as f32;
+    s.items.push(Item::Text { x: at.x, baseline: b, face, size, spacing: LETTER_SPACING, colour, text });
     width
 }

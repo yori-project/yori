@@ -29,7 +29,7 @@ impl App {
             vec![("dark".into(), Theme::dark().name), ("light".into(), Theme::light().name)];
         themes.extend(self.user_themes.iter().map(|t| (t.id.clone(), t.theme.name.clone())));
         self.workspace.themes = themes;
-        self.languages = loaded.languages;
+        self.workspace.languages = loaded.languages;
         // Window titles, which only follow the model's version, say it too.
         self.workspace.version += 1;
         let old = std::mem::replace(&mut self.settings, loaded.settings);
@@ -198,7 +198,7 @@ impl App {
                 }
                 Some(why) => {
                     if let Some(jump) = self.workspace.win_mut().jump.as_mut() {
-                        jump.message = Some(why);
+                        jump.message = Some(why.into());
                     }
                 }
             }

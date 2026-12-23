@@ -102,7 +102,7 @@ fn shown(d: &Drawing) -> Vec<Button> {
         lit: false,
     }];
     if d.shows(Piece::Zoom) && d.bar.to_tab {
-        let name = named(Command::PaneToTab, &Command::PaneToTab.title());
+        let name = named(Command::PaneToTab, d.look.show(Command::PaneToTab.title()).text());
         buttons.push(Button { target: Target::ToTab(pane), icon: to_tab_icon, name, lit: false });
     } else if d.shows(Piece::Zoom) {
         let words = if d.bar.zoomed { "Zoom back" } else { "Zoom" };

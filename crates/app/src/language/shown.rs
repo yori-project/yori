@@ -75,6 +75,14 @@ impl Shown {
         Shown { text, origin, cut: true }
     }
 
+    /// The same in capitals.
+    pub fn to_uppercase(&self) -> Shown {
+        let capitals = |words: &str| words.to_uppercase();
+        let mut origin = self.origin.clone();
+        origin.moved(&self.text, &capitals);
+        Shown { text: capitals(&self.text), origin, cut: self.cut }
+    }
+
     /// The same in `lines`, the words as wrapped, in their order.
     pub fn split(&self, lines: Vec<String>) -> Vec<Shown> {
         let mut from = 0;
@@ -98,6 +106,17 @@ fn shared(one: impl Iterator<Item = char>, other: impl Iterator<Item = char>) ->
 }
 
 impl Origin {
+    /// The values' places once `change` has been made to `words`, which they
+    /// are places in, piece by piece.
+    fn moved(&mut self, words: &str, change: &impl Fn(&str) -> String) {
+        let Origin::Message { values, .. } = self else { return };
+        for (at, value) in values {
+            value.moved(&words[at.clone()], change);
+            let start = change(&words[..at.start]).len();
+            *at = start..start + change(&words[at.clone()]).len();
+        }
+    }
+
     /// Where the words in `part` of these came from.
     fn within(&self, part: &Range<usize>) -> Origin {
         match self {

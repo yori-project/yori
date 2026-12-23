@@ -1,13 +1,8 @@
 //! What only the UI knows, which `state` says alongside the model.
 
-use crate::language::Languages;
-use std::sync::Arc;
-
 /// What only the UI knows: the window's focus and scale, and frame numbers.
 #[derive(Debug, Clone, Default)]
 pub struct UiFacts {
-    /// The languages in use, which make messages into words.
-    pub languages: Arc<Languages>,
     /// The window has the keyboard focus.
     pub focused: bool,
     /// Device pixels per logical pixel.

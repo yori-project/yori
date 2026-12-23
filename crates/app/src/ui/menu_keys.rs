@@ -4,7 +4,6 @@
 
 use super::input::KeyPress;
 use super::{App, form};
-use crate::language::Languages;
 use crate::language::Said;
 use crate::model::commands::Command;
 use crate::model::jump::Target as JumpTarget;
@@ -76,7 +75,7 @@ impl App {
             Ok(()) => self.workspace.used(target),
             Err(why) => {
                 let mut jump = jump;
-                jump.message = Some(Languages::english(&why));
+                jump.message = Some(why.clone());
                 self.workspace.win_mut().jump = Some(jump);
                 self.workspace.say(why);
             }
@@ -113,7 +112,7 @@ impl App {
         match self.switch_theme(&id) {
             Ok(write) => self.theme_pick = Some((write, target)),
             Err(why) => {
-                jump.message = Some(why.clone());
+                jump.message = Some(why.clone().into());
                 self.workspace.say(why);
             }
         }

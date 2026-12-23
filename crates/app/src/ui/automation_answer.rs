@@ -26,7 +26,6 @@ impl App {
         let predicted_at = |q: f64| predicted[((predicted.len() - 1) as f64 * q).round() as usize];
         let atlas = self.gpu.as_ref().map(|g| g.atlas_stats()).unwrap_or_default();
         UiFacts {
-            languages: self.languages.clone(),
             focused: self.ui().focused,
             scale: self.ui().scale,
             frames: self.frames,

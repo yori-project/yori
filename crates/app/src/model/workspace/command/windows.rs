@@ -16,7 +16,7 @@ impl Workspace {
             Command::Jump => {
                 if self.win_mut().jump.take().is_none() {
                     self.win_mut().person_card = None;
-                    self.win_mut().jump = Some(Jump::new(self.jump_items(), &self.recent));
+                    self.win_mut().jump = Some(Jump::new(self.jump_items(), &self.recent, &self.languages));
                 }
                 Ok(())
             }

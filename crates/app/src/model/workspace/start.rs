@@ -21,6 +21,7 @@ use super::windows::WindowState;
 use super::{Daemon, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, Workspace};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
+use std::sync::Arc;
 use yori_client::{SessionId, TerminalId, TerminalState};
 
 impl Workspace {
@@ -73,6 +74,7 @@ impl Workspace {
             recent: Vec::new(),
             extensions: Vec::new(),
             settings_tab: None,
+            languages: Arc::default(),
             themes: vec![("dark".into(), "Yori Dark".into()), ("light".into(), "Yori Light".into())],
             files: super::super::files::Files::default(),
             viewers: BTreeMap::new(),

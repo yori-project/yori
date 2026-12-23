@@ -49,6 +49,7 @@ pub fn run() -> Result<(), String> {
     let saver = persist::Saver::start(store).map_err(|e| format!("starting the layout's saver: {e}"))?;
     let mut workspace = Workspace::new(loaded.keymap.clone(), saved, platform::machine_name(), paths.home.clone());
     note_test_started(&mut workspace);
+    workspace.languages = loaded.languages.clone();
     workspace.local_echo = settings.local_echo;
     workspace.keep_terminals = settings.keep_terminals;
     workspace.editor = settings.editor.clone();
@@ -127,7 +128,6 @@ pub fn run() -> Result<(), String> {
         workspace,
         theme,
         settings,
-        languages: loaded.languages.clone(),
         fonts,
         cell,
         platform,

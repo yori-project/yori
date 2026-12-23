@@ -5,6 +5,7 @@
 //! a query, the best match, then the one used last, then the list's order.
 
 use super::jump::{Found, Target};
+use crate::language::{Message, messages};
 
 /// The groups the results are shown in, in their order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -17,10 +18,10 @@ pub enum Group {
 
 impl Group {
     /// Its label over its results.
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> Message {
         match self {
-            Group::Places => "Sessions and tabs",
-            Group::Actions => "Commands",
+            Group::Places => messages::jump::places(),
+            Group::Actions => messages::jump::actions(),
         }
     }
 }

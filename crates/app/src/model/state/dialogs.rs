@@ -3,6 +3,7 @@
 
 use super::super::workspace::Workspace;
 use super::UiFacts;
+use crate::language::Shown;
 use serde_json::{Value, json};
 
 /// The new-tab menu, while it's open: its machine, its items as their buttons
@@ -116,8 +117,8 @@ pub(super) fn jump(w: &Workspace) -> Value {
             Some(json!({
                 "kind": item.target.kind(),
                 "id": item.target.id(),
-                "title": item.title,
-                "detail": item.detail,
+                "title": item.title.text(),
+                "detail": item.detail.as_ref().map_or("", Shown::text),
                 "key": item.key,
                 "matched": j.results[i].matched,
             }))
@@ -128,7 +129,7 @@ pub(super) fn jump(w: &Workspace) -> Value {
         "marked": j.marked,
         "selected": j.selected,
         "count": j.count,
-        "message": j.message,
+        "message": j.message.as_ref().map(|why| w.languages.show(why).text().to_string()),
         "items": items,
     })
 }

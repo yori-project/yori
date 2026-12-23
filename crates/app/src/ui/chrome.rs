@@ -6,6 +6,7 @@
 
 use super::scene::{Item, Look, Scene, size};
 use super::text::Fonts;
+use crate::language::{Said, Shown};
 use crate::model::layout::{Rect, TabId};
 use crate::model::machines::Place;
 use crate::model::strip_names::{Named, strip_names};
@@ -145,6 +146,11 @@ impl super::App {
 }
 
 impl<'a> Look<'a> {
+    /// `said` in the language chosen, to draw.
+    pub(super) fn show(&self, said: impl Into<Said>) -> Shown {
+        self.languages.show(&said.into())
+    }
+
     /// This look in `theme`, for a floating card (the sidebar, the tab
     /// strip) drawn in colours of its own; the settings form and the find
     /// field stay with the panes.

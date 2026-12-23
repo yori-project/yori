@@ -3,6 +3,8 @@
 //! opens that repository's changes view and runs there, so its outcome
 //! and "Run in a terminal" have a place.
 
+use crate::language::Said;
+
 /// One command of the git menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GitCommand {
@@ -40,24 +42,24 @@ pub enum GitCommand {
     Menu,
 }
 
-/// Each command's id and what Jump anywhere calls it, in the enum's order.
-const NAMES: [(&str, &str); 16] = [
-    ("git.pull", "Git: pull"),
-    ("git.push", "Git: push"),
-    ("git.publish", "Git: publish branch"),
-    ("git.fetch", "Git: fetch"),
-    ("git.sync", "Git: sync (pull, then push)"),
-    ("git.stash", "Git: stash"),
-    ("git.stash-all", "Git: stash including new files"),
-    ("git.stash-apply", "Git: apply stash"),
-    ("git.stash-pop", "Git: pop stash"),
-    ("git.stash-drop", "Git: drop stash"),
-    ("git.rename-branch", "Git: rename branch"),
-    ("git.delete-branch", "Git: delete branch"),
-    ("git.merge", "Git: merge into current branch"),
-    ("changes.amend", "Amend last commit"),
-    ("changes.undo-commit", "Undo last commit"),
-    ("changes.menu", "Git menu"),
+/// Each command's id, in the enum's order.
+const IDS: [&str; 16] = [
+    "git.pull",
+    "git.push",
+    "git.publish",
+    "git.fetch",
+    "git.sync",
+    "git.stash",
+    "git.stash-all",
+    "git.stash-apply",
+    "git.stash-pop",
+    "git.stash-drop",
+    "git.rename-branch",
+    "git.delete-branch",
+    "git.merge",
+    "changes.amend",
+    "changes.undo-commit",
+    "changes.menu",
 ];
 
 impl GitCommand {
@@ -83,12 +85,31 @@ impl GitCommand {
 
     /// Its id, which never changes once shipped.
     pub fn id(self) -> &'static str {
-        NAMES[self as usize].0
+        IDS[self as usize]
     }
 
     /// What Jump anywhere calls it.
-    pub fn title(self) -> &'static str {
-        NAMES[self as usize].1
+    pub fn title(self) -> Said {
+        use crate::language::messages::commands;
+        let title = match self {
+            GitCommand::Pull => commands::git_pull(),
+            GitCommand::Push => commands::git_push(),
+            GitCommand::Publish => commands::git_publish(),
+            GitCommand::Fetch => commands::git_fetch(),
+            GitCommand::Sync => commands::git_sync(),
+            GitCommand::Stash => commands::git_stash(),
+            GitCommand::StashAll => commands::git_stash_all(),
+            GitCommand::StashApply => commands::git_stash_apply(),
+            GitCommand::StashPop => commands::git_stash_pop(),
+            GitCommand::StashDrop => commands::git_stash_drop(),
+            GitCommand::RenameBranch => commands::git_rename_branch(),
+            GitCommand::DeleteBranch => commands::git_delete_branch(),
+            GitCommand::Merge => commands::git_merge(),
+            GitCommand::Amend => commands::git_amend(),
+            GitCommand::UndoCommit => commands::git_undo_commit(),
+            GitCommand::Menu => commands::git_menu(),
+        };
+        title.into()
     }
 
     /// Whether it needs an argument (so a key can't run it alone).
@@ -113,7 +134,7 @@ mod tests {
         for (i, c) in GitCommand::ALL.iter().enumerate() {
             assert_eq!(*c as usize, i, "{c:?}");
         }
-        assert_eq!((GitCommand::Pull.id(), GitCommand::Pull.title()), ("git.pull", "Git: pull"));
+        assert_eq!((GitCommand::Pull.id(), GitCommand::Pull.title().in_english().as_str()), ("git.pull", "Git: pull"));
         assert_eq!(GitCommand::Sync.id(), "git.sync");
         assert_eq!(GitCommand::StashDrop.id(), "git.stash-drop");
         assert_eq!(GitCommand::Merge.id(), "git.merge");
