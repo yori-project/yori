@@ -65,13 +65,7 @@ pub(super) fn strip_band(theme: &Theme) -> (f32, f32) {
 /// which then sit on the desk beside it rather than in a card.
 pub(super) fn strip_band_rect(w: &Workspace, theme: &Theme, g: &Geometry) -> Rect {
     let (band_h, under) = strip_band(theme);
-    // Over the panes and whichever side panel sits beside them (chat or shells).
-    let right = match (g.chat, g.shells) {
-        (Some(crate::model::chat::panel::PanelPlace::Beside(chat, _)), _) => chat.right(),
-        (_, Some(crate::model::shells::PanelPlace::Beside(shells))) => shells.right(),
-        _ => g.pane_area.right(),
-    };
-    let band = Rect::new(g.pane_area.x, g.pane_area.y - under - band_h, right - g.pane_area.x, band_h);
+    let band = Rect::new(g.pane_area.x, g.pane_area.y - under - band_h, g.strip_right - g.pane_area.x, band_h);
     let beside_buttons = match (&theme.chrome, w.win().window_buttons) {
         (Some(c), Some(b)) if w.sidebar_shown() == ShownSidebar::Rail => b.right() + c.inset,
         _ => return band,

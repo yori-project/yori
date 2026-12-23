@@ -173,3 +173,17 @@ fn colours_over_colours_mix_as_css_does() {
     let pane = Rgba::rgb(0x11, 0x14, 0x19);
     assert_eq!(over(focus, pane), Rgba::rgb(0x3E, 0x32, 0x20));
 }
+
+#[test]
+fn an_open_extension_beside_the_panes_leaves_jump_anywhere_at_the_right_edge() {
+    let mut w = workspace(true);
+    let drawn = |w: &mut Workspace| {
+        w.set_geometry(geometry(w, &Theme::dark(), (8.0, 20.0)));
+        (w.win().geometry.unwrap().pane_area.w, scene(w).jump.unwrap().0)
+    };
+    let (panes, jump) = drawn(&mut w);
+    w.win_mut().panel.open();
+    let (beside, moved) = drawn(&mut w);
+    assert!(beside < panes, "the panes make room");
+    assert_eq!(moved, jump);
+}
