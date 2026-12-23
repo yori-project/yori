@@ -1105,12 +1105,21 @@ impl Smoke {
     /// meanwhile (`perf.machine_changes`: its state, or a round trip that
     /// really moved, which a busy machine's scheduling does on loopback). Each
     /// change draws a frame; nothing else may: the window had settled, and
-    /// nothing else happened.
+    /// nothing else happened. A frame drawn only because the window was
+    /// uncovered isn't counted: checks share a display, and another's window
+    /// over this one is not this app's doing.
     fn drawn_since(&self, settled: &Value, quiet: Duration, what: &str) -> (u64, u64) {
         std::thread::sleep(quiet);
         let s = self.state();
         let count = |s: &Value, k: &str| s["perf"][k].as_u64().unwrap();
-        let drawn = count(&s, "frames") - count(settled, "frames");
+        let before = count(settled, "frames");
+        let uncovered = s["perf"]["frame_causes"].as_array().unwrap().iter().filter(|drawn| {
+            let why = drawn["why"].as_array().unwrap();
+            // One nothing is said to have asked for counts.
+            let only_uncovered = !why.is_empty() && why.iter().all(|why| why == "the window shown again");
+            only_uncovered && drawn["frame"].as_u64().unwrap() > before
+        });
+        let drawn = count(&s, "frames") - before - uncovered.count() as u64;
         let changes = count(&s, "machine_changes") - count(settled, "machine_changes");
         assert!(
             drawn <= changes,
