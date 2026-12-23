@@ -4,6 +4,7 @@
 use super::App;
 use anyhow::{Context as _, Result, bail};
 use serde_json::Value;
+use std::os::unix::fs::PermissionsExt as _;
 
 /// What every app's `settings.toml` starts with: the stand-in editor,
 /// never a real one.
@@ -28,10 +29,22 @@ impl App {
         std::fs::write(&file, format!("{FIRST_SETTINGS}{more}")).context("writing the app's settings")
     }
 
+    /// Take `settings.toml` away.
+    pub fn removes_settings(&self) -> Result<()> {
+        std::fs::remove_file(self.dir.join("config/settings.toml")).context("removing the app's settings")
+    }
+
+    /// Let nothing be saved in the settings' folder, or `can` again.
+    pub fn settings_can_be_saved(&self, can: bool) -> Result<()> {
+        let mode = if can { 0o700 } else { 0o500 };
+        std::fs::set_permissions(self.dir.join("config"), std::fs::Permissions::from_mode(mode))
+            .context("the settings' folder")
+    }
+
     /// Make `settings.toml` a link to a file that isn't there.
     pub fn links_settings_to_nothing(&self) -> Result<()> {
         let file = self.dir.join("config/settings.toml");
-        std::fs::remove_file(&file).context("removing the app's settings")?;
+        self.removes_settings()?;
         std::os::unix::fs::symlink(self.dir.join("not-mounted/settings.toml"), &file).context("linking the settings")
     }
 

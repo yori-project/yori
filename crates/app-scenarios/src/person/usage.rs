@@ -4,7 +4,7 @@
 //! keeps (`usage.json`).
 
 use crate::app::App;
-use crate::person::at_app::TheirApp as _;
+use crate::person::at_app::{AppExpecting as _, TheirApp as _};
 use crate::usage_collector::{Request, UsageCollector};
 use anyhow::{Context as _, Result, anyhow, bail};
 use serde_json::{Value, json};
@@ -15,13 +15,19 @@ use yori_scenario::{CHECK_TIMEOUT, Expect, Person, poll};
 /// one takes from a click with every machine reached.
 const NO_REPORT_WITHIN: Duration = Duration::from_secs(2);
 
+/// How long reports nobody has said anything of take to be on: 10 s, until
+/// the app has read again that `settings.toml` leaves them out.
+const ON_BY_DEFAULT_WITHIN: Duration = CHECK_TIMEOUT.saturating_add(Duration::from_secs(10));
+
 /// What their `settings.toml` says of usage reports.
 #[derive(Debug, Clone, Copy)]
 pub enum UsageSetting {
-    /// Nothing: they are on.
-    LeftOut,
+    /// `usage_reports = true`.
+    On,
     /// `usage_reports = false`.
     Off,
+    /// The file isn't there, as for a moment while it is replaced.
+    Missing,
     /// A value that is neither on nor off.
     NotASwitch,
     /// The file is cut short, half saved: it isn't TOML.
@@ -34,8 +40,9 @@ impl UsageSetting {
     /// Leave `app`'s `settings.toml` so.
     fn is_left_in(self, app: &App) -> Result<()> {
         match self {
-            UsageSetting::LeftOut => app.writes_settings(""),
+            UsageSetting::On => app.writes_settings("usage_reports = true\n"),
             UsageSetting::Off => app.writes_settings("usage_reports = false\n"),
+            UsageSetting::Missing => app.removes_settings(),
             UsageSetting::NotASwitch => app.writes_settings("usage_reports = \"no\"\n"),
             UsageSetting::HalfSaved => app.writes_settings("usage_reports = fal"),
             UsageSetting::DanglingLink => app.links_settings_to_nothing(),
@@ -45,9 +52,11 @@ impl UsageSetting {
     /// As `state` has the setting once the app has read it.
     fn read_as(self) -> Value {
         match self {
-            UsageSetting::LeftOut => json!(true),
+            UsageSetting::On => json!(true),
             UsageSetting::Off => json!(false),
-            UsageSetting::NotASwitch | UsageSetting::HalfSaved | UsageSetting::DanglingLink => Value::Null,
+            UsageSetting::Missing | UsageSetting::NotASwitch | UsageSetting::HalfSaved | UsageSetting::DanglingLink => {
+                Value::Null
+            }
         }
     }
 }
@@ -68,6 +77,12 @@ pub trait UsageSteps {
     /// tool leaves it; the step returns once the app, if it is open, has
     /// read it.
     fn leaves_the_usage_setting(&self, setting: UsageSetting) -> impl Future<Output = Result<()>> + Send;
+
+    /// Their app can't save its settings, or `can` again.
+    fn has_settings_that_save(&self, can: bool) -> impl Future<Output = Result<()>> + Send;
+
+    /// Reports are on in their app, though nothing in `settings.toml` says so.
+    fn sees_reports_on_by_default(&self) -> Expect<'_>;
 
     /// `collector` has got `n` reports in all: the last.
     fn sees_reports<'a>(&'a self, collector: &'a UsageCollector, n: usize) -> Expect<'a, Request>;
@@ -109,6 +124,19 @@ impl UsageSteps for Person {
                 .map_err(|seen| anyhow!("the app didn't read the setting\n{seen}"))
         })
         .await
+    }
+
+    async fn has_settings_that_save(&self, can: bool) -> Result<()> {
+        let app = self.app()?;
+        let what = if can { "can save settings again" } else { "can't save settings" };
+        self.step(what.to_string(), async { app.settings_can_be_saved(can) }).await
+    }
+
+    fn sees_reports_on_by_default(&self) -> Expect<'_> {
+        self.app_expect("sees usage reports on, left out of settings.toml".to_string(), |s| {
+            (s["settings"]["values"]["usage_reports"] == true).then_some(())
+        })
+        .within(ON_BY_DEFAULT_WITHIN)
     }
 
     fn sees_reports<'a>(&'a self, collector: &'a UsageCollector, n: usize) -> Expect<'a, Request> {

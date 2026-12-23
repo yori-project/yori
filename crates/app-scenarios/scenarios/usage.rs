@@ -20,29 +20,68 @@ async fn nothing_is_kept_or_sent(person: &Person, collector: &UsageCollector) ->
 }
 
 /// S-183: nothing is reported once usage reports are turned off, or while the setting can't be read.
-// Alice's app reports to the run's stand-in collector. She uses it, and
-// while her first report waits for its answer she opens Settings, follows
-// the link to the privacy policy and turns reports off: the usage ID goes,
-// and the answer doesn't bring it back. On again, she is a new install.
-// She turns them off in the file, and then in the file while the app is
-// closed: each time the ID goes and nothing is sent. With the day still
-// unreported (the collector refuses it), a value that is no switch, a
-// half-saved file and a link to a file that isn't there each send nothing
-// and keep the ID: once the file reads again, the report comes from the
-// same install.
+// Alice's app reports to the run's stand-in collector. Nothing in her
+// settings.toml says so, and reports are on once that is read twice. Her
+// first press of the day turns them off in Settings, which can't be saved,
+// and her next does it again, saved: nothing is ever sent. On again, she uses the app, and while that report waits for its answer
+// she follows the link to the privacy policy and turns reports off: the
+// usage ID goes, and the answer doesn't bring it back. On again, she is a
+// new install. She turns them off in the file, which then goes missing for
+// a moment, and then in the file while the app is closed: each time the ID
+// goes and nothing is sent. With the day still unreported (the collector
+// refuses it), a value that is no switch, a half-saved file and a link to a
+// file that isn't there each send nothing and keep the ID: once the file
+// reads again, the report comes from the same install.
 #[scenario(id = "S-183", tags = ["app"])]
 async fn nothing_is_reported_once_turned_off_or_while_the_setting_cant_be_read(w: &mut World) -> Result<()> {
-    let laptop = w.machine("laptop").await?;
     let collector = UsageCollector::starts().await?;
-    let alice = w.person("alice").on(&laptop).app().await?;
-    alice.reports_usage_to(&collector)?;
-    alice.opens_app().await?;
-
+    let alice = a_new_person_reporting_to(w, &collector).await?;
+    turned_off_by_the_days_first_press(&alice, &collector).await?;
     let first = turned_off_in_settings_mid_send(&alice, &collector).await?;
     turned_on_again_is_a_new_install(&alice, &collector, &first).await?;
     turned_off_in_the_file(&alice, &collector).await?;
     turned_off_while_the_app_is_closed(&alice, &collector).await?;
     each_unreadable_setting_keeps_the_install(&alice, &collector).await
+}
+
+/// Alice, her app open for the first time, on her laptop.
+async fn a_new_person_reporting_to(w: &mut World, collector: &UsageCollector) -> Result<Person> {
+    let laptop = w.machine("laptop").await?;
+    let alice = w.person("alice").on(&laptop).app().await?;
+    alice.reports_usage_to(collector)?;
+    alice.opens_app().await?;
+    Ok(alice)
+}
+
+/// Reports are on by themselves; then Alice's first press of the day is the
+/// one that turns them off, and nothing is ever sent: neither when it can't
+/// be saved, nor when it is. She turns them on again.
+async fn turned_off_by_the_days_first_press(alice: &Person, collector: &UsageCollector) -> Result<()> {
+    alice.sees_reports_on_by_default().await?;
+    alice.does("settings.open", &[]).await?;
+    turned_off_but_not_saved(alice, collector).await?;
+    alice.clicks("Anonymous usage reports: on").await?;
+    alice.sees_button("Anonymous usage reports: off").await?;
+    nothing_is_kept_or_sent(alice, collector).await?;
+    anyhow::ensure!(collector.requests().is_empty(), "the press that turned reports off was reported");
+    alice.clicks("Anonymous usage reports: off").await?;
+    alice.sees_button("Anonymous usage reports: on").await?;
+    Ok(())
+}
+
+/// Alice turns reports off in Settings, which can't be saved: they are off
+/// all the same, though the switch shows what the file says.
+async fn turned_off_but_not_saved(alice: &Person, collector: &UsageCollector) -> Result<()> {
+    alice.has_settings_that_save(false).await?;
+    alice.clicks("Anonymous usage reports: on").await?;
+    alice
+        .sees_that("is told it couldn't be saved", |s| {
+            s["settings"]["status"].as_str().is_some_and(|status| status.starts_with("couldn't save"))
+        })
+        .await?;
+    nothing_is_kept_or_sent(alice, collector).await?;
+    alice.sees_button("Anonymous usage reports: on").await?;
+    alice.has_settings_that_save(true).await
 }
 
 /// Alice turns reports off in Settings, whose row leads to the privacy
@@ -81,8 +120,13 @@ async fn turned_on_again_is_a_new_install(alice: &Person, collector: &UsageColle
     Ok(())
 }
 
-/// Reports are turned off in `settings.toml`, the app open.
+/// Reports are turned off in `settings.toml`, the app open; the file then
+/// missing for a moment, as while it is synced, doesn't turn them on.
 async fn turned_off_in_the_file(alice: &Person, collector: &UsageCollector) -> Result<()> {
+    alice.leaves_the_usage_setting(UsageSetting::Off).await?;
+    nothing_is_kept_or_sent(alice, collector).await?;
+    alice.leaves_the_usage_setting(UsageSetting::Missing).await?;
+    nothing_is_kept_or_sent(alice, collector).await?;
     alice.leaves_the_usage_setting(UsageSetting::Off).await?;
     nothing_is_kept_or_sent(alice, collector).await
 }
@@ -90,7 +134,7 @@ async fn turned_off_in_the_file(alice: &Person, collector: &UsageCollector) -> R
 /// Reports, on again and one sent, are turned off in `settings.toml` while
 /// the app is closed.
 async fn turned_off_while_the_app_is_closed(alice: &Person, collector: &UsageCollector) -> Result<()> {
-    alice.leaves_the_usage_setting(UsageSetting::LeftOut).await?;
+    alice.leaves_the_usage_setting(UsageSetting::On).await?;
     a_use_is_reported(alice, collector).await?;
     alice.sees_usage_kept(true).await?;
     alice.quits_app().await?;
@@ -103,7 +147,7 @@ async fn turned_off_while_the_app_is_closed(alice: &Person, collector: &UsageCol
 /// nothing and keeps the install; every report of the story is counted.
 async fn each_unreadable_setting_keeps_the_install(alice: &Person, collector: &UsageCollector) -> Result<()> {
     collector.answers(Answer::Refused);
-    alice.leaves_the_usage_setting(UsageSetting::LeftOut).await?;
+    alice.leaves_the_usage_setting(UsageSetting::On).await?;
     let refused = a_use_is_reported(alice, collector).await?;
     for unreadable in [UsageSetting::NotASwitch, UsageSetting::HalfSaved, UsageSetting::DanglingLink] {
         an_unreadable_setting_keeps_the_install(alice, collector, unreadable, &refused).await?;
@@ -125,7 +169,7 @@ async fn an_unreadable_setting_keeps_the_install(
     alice.uses_the_app_unreported(collector).await?;
     let kept = alice.sees_usage_kept(false).await?;
     anyhow::ensure!(kept["install"] == *install, "{unreadable:?} made a new install");
-    alice.leaves_the_usage_setting(UsageSetting::LeftOut).await?;
+    alice.leaves_the_usage_setting(UsageSetting::On).await?;
     let again = a_use_is_reported(alice, collector).await?;
     anyhow::ensure!(again.report["install"] == *install, "{unreadable:?} made a new install");
     Ok(())
@@ -207,6 +251,7 @@ async fn an_untouched_app_reports_nothing(
 ) -> Result<Person> {
     let alice = w.person("alice").on(&machines.laptop).app().await?;
     alice.reports_usage_to(collector)?;
+    alice.leaves_the_usage_setting(UsageSetting::On).await?;
     alice.opens_app().await?;
     for machine in [&machines.studio, &machines.old, &machines.kai_box] {
         alice.sees_machine(machine, MachineState::Direct).await?;
@@ -265,6 +310,7 @@ async fn bobs_app_runs_without_a_daemon(w: &mut World, studio: &Machine, collect
     let bob = w.person("bob").on(&desk).app().await?;
     bob.reports_usage_to(collector)?;
     bob.runs_without_a_daemon()?;
+    bob.leaves_the_usage_setting(UsageSetting::On).await?;
     bob.opens_app().await?;
     bob.sees_machine(studio, MachineState::Direct).await?;
     Ok(bob)
