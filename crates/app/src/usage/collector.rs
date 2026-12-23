@@ -41,11 +41,12 @@ impl Collector {
         (here && url.scheme() == "http").then(|| Collector { address: address.leak(), scheme: https::Scheme::PlainToo })
     }
 
-    /// Send `report`: whether the collector took it. Only the answer's
-    /// status is read.
-    pub fn send(self, report: &Report) -> bool {
+    /// Send `report`, unless `allowed` says no by the time all is ready to
+    /// connect: whether the collector took it. Only the answer's status is
+    /// read.
+    pub fn send(self, report: &Report, allowed: impl Fn() -> bool + Send + Sync + 'static) -> bool {
         let Ok(body) = serde_json::to_vec(report) else { return false };
-        https::client(self.scheme)
+        https::client_while(self.scheme, allowed)
             .post(self.address)
             .header("User-Agent", "yori")
             .content_type("application/json")

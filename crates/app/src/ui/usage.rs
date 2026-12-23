@@ -50,10 +50,26 @@ impl Reporting {
     /// The settings are `settings`: a gathering under way ends with the
     /// consent it was for.
     pub fn follow(&mut self, settings: &Settings) {
-        self.usage.set_consent(settings.usage_reports);
+        self.usage.follow(settings.usage_reports);
         if !self.usage.is_on() {
             self.gathering = None;
         }
+    }
+
+    /// The person turned reports off: from now, before that is saved.
+    pub fn turn_off(&mut self) {
+        self.usage.turn_off();
+        self.gathering = None;
+    }
+
+    /// Turning reports off is being saved, by write `id`.
+    pub fn turning_off_by(&mut self, id: u64) {
+        self.usage.turning_off_by(id);
+    }
+
+    /// Write `id` of a setting is done, or failed.
+    pub fn written(&mut self, id: u64) {
+        self.usage.written(id);
     }
 
     /// Machine `machine` answered for its usage ID.

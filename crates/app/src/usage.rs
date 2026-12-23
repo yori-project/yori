@@ -9,6 +9,7 @@
 //! app is used and gathers the machines when asked to.
 
 mod collector;
+mod consent;
 mod reporter;
 mod saved;
 mod sent_report;
@@ -18,6 +19,7 @@ mod worker;
 use crate::model::settings::UsageReports;
 use crate::model::workspace::usage::Gathered;
 use collector::Collector;
+use consent::SharedConsent;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use utc_day::UtcDay;
@@ -27,7 +29,10 @@ use worker::{Heard, Worker};
 pub struct Usage {
     /// Its thread; `None` where it couldn't start: nothing is ever sent.
     worker: Option<mpsc::Sender<Heard>>,
-    consent: UsageReports,
+    consent: SharedConsent,
+    /// The write that turns reports off, until it is done or has failed: the
+    /// file as it was before doesn't turn them on again.
+    turning_off: Option<u64>,
     /// Whether this build has a collector to report to.
     reports: bool,
     /// The day the thread was last told the app is used.
@@ -49,18 +54,40 @@ impl Usage {
     ) -> Usage {
         let reports = collector.is_some();
         let (tell, heard) = mpsc::channel();
-        let worker = Worker::new(collector, file, tell.clone(), Box::new(gather));
+        let consent = SharedConsent::new(consent);
+        let worker = Worker::new(collector, file, consent.clone(), tell.clone(), Box::new(gather));
         let started = std::thread::Builder::new().name("yori-app-usage".into()).spawn(move || worker.run(&heard));
-        let usage = Usage { worker: started.is_ok().then_some(tell), consent, reports, used: None };
-        usage.tell(Heard::Consent(consent));
+        let worker = started.is_ok().then_some(tell);
+        let usage = Usage { worker, consent, turning_off: None, reports, used: None };
+        usage.tell(Heard::Consent(usage.consent.now()));
         usage
     }
 
-    /// The setting as it now is. While it is off nothing is kept, and a
-    /// wait or a send under way comes to nothing.
-    pub fn set_consent(&mut self, consent: UsageReports) {
-        if self.consent != consent {
-            self.consent = consent;
+    /// The setting as the file now has it. While it is off nothing is kept,
+    /// and a wait or a send under way comes to nothing.
+    pub fn follow(&mut self, setting: UsageReports) {
+        if self.turning_off.is_none() || setting == UsageReports::Off {
+            self.set_consent(setting);
+        }
+    }
+
+    /// The person turned reports off: from now, saved or not.
+    pub fn turn_off(&mut self) {
+        self.set_consent(UsageReports::Off);
+    }
+
+    /// Turning reports off is being saved, by write `id`.
+    pub fn turning_off_by(&mut self, id: u64) {
+        self.turning_off = Some(id);
+    }
+
+    /// Write `id` is done, or failed.
+    pub fn written(&mut self, id: u64) {
+        self.turning_off.take_if(|turning_off| *turning_off == id);
+    }
+
+    fn set_consent(&mut self, setting: UsageReports) {
+        if let Some(consent) = self.consent.change(setting) {
             self.used = None;
             self.tell(Heard::Consent(consent));
         }
@@ -68,7 +95,7 @@ impl Usage {
 
     /// Whether machines may be gathered for a report.
     pub fn is_on(&self) -> bool {
-        self.reports && self.consent == UsageReports::On
+        self.reports && self.consent.now().setting == UsageReports::On
     }
 
     /// The person pressed a key or clicked: the first of a UTC day makes a

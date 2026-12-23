@@ -183,7 +183,7 @@ fn off_sends_nothing_and_deletes_the_file_at_the_start_too() {
     scene.is_used();
     scene.gets_a_report().answer("204 No Content");
     until("written as reported", || !saved(&scene.file())["reported"].is_null());
-    scene.usage.set_consent(UsageReports::Off);
+    scene.usage.follow(UsageReports::Off);
     until("deleted", || !scene.file().exists());
     scene.is_used_with_nothing_due();
     std::fs::write(scene.file(), "{}").unwrap();
@@ -199,13 +199,13 @@ fn an_unknown_setting_sends_nothing_and_keeps_the_id() {
     let report = scene.gets_a_report();
     let install = report.body["install"].clone();
     report.answer("503 Service Unavailable");
-    scene.usage.set_consent(UsageReports::Unknown);
+    scene.usage.follow(UsageReports::Unknown);
     scene.is_used_with_nothing_due();
     scene.starts_again(UsageReports::Unknown);
     scene.is_used_with_nothing_due();
     assert_eq!(saved(&scene.file())["install"], install);
     // Known again, it is the same install.
-    scene.usage.set_consent(UsageReports::On);
+    scene.usage.follow(UsageReports::On);
     scene.is_used();
     assert_eq!(scene.gets_a_report().body["install"], install);
 }
@@ -216,13 +216,13 @@ fn turning_off_while_a_send_is_under_way_leaves_no_file() {
     scene.is_used();
     let report = scene.gets_a_report();
     let install = report.body["install"].clone();
-    scene.usage.set_consent(UsageReports::Off);
+    scene.usage.follow(UsageReports::Off);
     until("deleted", || !scene.file().exists());
     report.answer("204 No Content");
     std::thread::sleep(NEVER);
     assert!(!scene.file().exists(), "the answer brought it back");
     // On again: a new install, due today though the old one was taken.
-    scene.usage.set_consent(UsageReports::On);
+    scene.usage.follow(UsageReports::On);
     scene.is_used();
     assert_ne!(scene.gets_a_report().body["install"], install);
 }
@@ -243,4 +243,24 @@ fn a_build_with_no_collector_never_asks_makes_an_id_or_sends() {
     scene.asked = asked;
     scene.is_used_with_nothing_due();
     assert!(!scene.usage.is_on() && !scene.file().exists());
+}
+
+#[test]
+fn turned_off_by_the_person_it_stays_off_until_the_file_is_read_after_that_write() {
+    let mut scene = Scene::new("turned-off", UsageReports::On);
+    // The press that turns them off, the day's first, and only then use.
+    scene.usage.turn_off();
+    scene.usage.turning_off_by(7);
+    scene.is_used_with_nothing_due();
+    // The file as it was, read before the write; and another write done.
+    scene.usage.follow(UsageReports::On);
+    scene.usage.written(6);
+    scene.usage.follow(UsageReports::On);
+    scene.is_used_with_nothing_due();
+    // It couldn't be saved: still off, until the file is read again.
+    scene.usage.written(7);
+    scene.is_used_with_nothing_due();
+    scene.usage.follow(UsageReports::On);
+    scene.is_used();
+    scene.gets_a_report();
 }

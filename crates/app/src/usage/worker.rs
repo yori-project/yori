@@ -3,6 +3,7 @@
 //! [`Reporter`]'s to say.
 
 use super::collector::Collector;
+use super::consent::{Consent, SharedConsent};
 use super::reporter::Reporter;
 use super::saved::{Saved, UsageFile};
 use super::sent_report::Report;
@@ -16,8 +17,8 @@ use std::time::Instant;
 /// What the thread is told.
 #[derive(Debug)]
 pub(super) enum Heard {
-    /// The setting, as it now is.
-    Consent(UsageReports),
+    /// The setting changed, or is told for the first time.
+    Consent(Consent),
     /// The app was used on this day.
     Used(UtcDay),
     /// The machines it asked for.
@@ -40,6 +41,10 @@ pub(super) struct Worker {
     collector: Option<Collector>,
     file: UsageFile,
     reporter: Reporter,
+    /// The consent as it is now, whatever is still to be heard.
+    shared: SharedConsent,
+    /// The consent last heard of, which what is under way began with.
+    given: Consent,
     /// Its own inbox, for the sends' answers.
     answers: mpsc::Sender<Heard>,
     /// Asks the window for the machines, for a round.
@@ -50,10 +55,12 @@ impl Worker {
     pub fn new(
         collector: Option<Collector>,
         file: PathBuf,
+        shared: SharedConsent,
         answers: mpsc::Sender<Heard>,
         gather: Box<dyn Fn(u64) + Send>,
     ) -> Worker {
-        Worker { collector, file: UsageFile::at(file), reporter: Reporter::new(), answers, gather }
+        let given = shared.now();
+        Worker { collector, file: UsageFile::at(file), reporter: Reporter::new(), shared, given, answers, gather }
     }
 
     /// Take in what is heard until the app quits, a failed report's retry
@@ -78,8 +85,9 @@ impl Worker {
     fn hear(&mut self, heard: Heard) {
         match heard {
             Heard::Consent(consent) => {
-                self.reporter.set_consent(consent);
-                if consent == UsageReports::Off {
+                self.given = consent;
+                self.reporter.set_consent(consent.setting);
+                if consent.setting == UsageReports::Off {
                     self.file.delete();
                 }
             }
@@ -110,7 +118,8 @@ impl Worker {
     /// Send the report of the machines gathered, if it is still due.
     fn report(&mut self, gathered: &Gathered) {
         let Some(collector) = self.collector else { return };
-        if !self.reporter.gathered(gathered.round, UtcDay::today()) {
+        // Withdrawn already: hearing so, next, ends it.
+        if !self.shared.still_allows(self.given) || !self.reporter.gathered(gathered.round, UtcDay::today()) {
             return;
         }
         // An install that can't be kept is never reported: it would be
@@ -135,8 +144,9 @@ impl Worker {
     fn send(&mut self, collector: Collector, gathered: &Gathered, saved: &Saved) {
         let report = Report::of(saved, &gathered.machines);
         let (round, install, answers) = (gathered.round, saved.install().to_string(), self.answers.clone());
+        let (shared, given) = (self.shared.clone(), self.given);
         let started = std::thread::Builder::new().name("yori-app-usage-send".into()).spawn(move || {
-            let accepted = collector.send(&report);
+            let accepted = collector.send(&report, move || shared.still_allows(given));
             // Nobody to tell once the app is quitting.
             let _ = answers.send(Heard::Sent { round, install, accepted });
         });
@@ -145,3 +155,6 @@ impl Worker {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

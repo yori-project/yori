@@ -174,9 +174,16 @@ impl App {
         }
         self.settings_status = None;
         self.redraw();
+        let turns_reports_off = key == "usage_reports" && value.as_bool() == Some(false);
+        if turns_reports_off {
+            self.reporting.turn_off();
+        }
         match self.config.set(key, value) {
             Ok(id) => {
                 self.saving += 1;
+                if turns_reports_off {
+                    self.reporting.turning_off_by(id);
+                }
                 Ok(id)
             }
             Err(why) => {
@@ -188,6 +195,7 @@ impl App {
 
     pub(super) fn saved(&mut self, id: u64, result: Result<(), String>) {
         self.saving = self.saving.saturating_sub(1);
+        self.reporting.written(id);
         let failed = result.as_ref().err().map(|why| format!("couldn't save: {why}"));
         self.settings_status = Some(failed.clone().unwrap_or_else(|| "saved".into()));
         // A failure says so wherever the person is: the sidebar's footer
