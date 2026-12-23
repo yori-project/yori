@@ -21,6 +21,7 @@ fn each_fault_says_what_is_wrong() {
         ("name = \" \"", "`name` should be 1 to 64 characters"),
         ("font_region = \"XX\"", "`font_region` should be \"JP\", \"KR\", \"SC\", \"TC\", \"HK\" or \"none\""),
         ("a.b = \"\"", "`a.b` is empty"),
+        ("a.b = \"\\u200D \\u200C\"", "`a.b` is empty"),
         ("a.b = \"{x\"", "`a.b` has a brace on its own: write `{{` or `}}` for one"),
         ("a.b = \"x}\"", "`a.b` has a brace on its own: write `{{` or `}}` for one"),
         ("a.b = \"{X y}\"", "`a.b` has `{X y}`: a value's name is lower-case letters, digits and underscores"),

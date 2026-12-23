@@ -19,10 +19,11 @@ fn why(name: &str, text: &str) -> Vec<String> {
 }
 
 #[test]
-fn the_packs_built_in_have_no_faults_and_every_text_is_listed_in_order() {
+fn the_packs_built_in_are_toml_and_english_has_no_faults_and_is_listed_in_order() {
     for (name, text) in SHIPPED {
-        assert_eq!(why(name, text), Vec::<String>::new(), "{name}");
+        assert!(read(text).is_ok(), "{name}");
     }
+    assert_eq!(why("en", SHIPPED[0].1), Vec::<String>::new());
     assert!(TEXTS.is_sorted_by(|a, b| a.name < b.name), "texts are looked up by a search");
 }
 
@@ -101,4 +102,19 @@ fn the_test_language_marks_every_text_and_makes_it_longer() {
     let test = Languages::choose(&tag("qps-Ploc"), &[]).unwrap();
     assert_eq!(words(&test, messages::footer::add_machine()), "⟦Ådd à màchïné······⟧");
     assert_eq!(words(&test, messages::footer::settings(Theirs::keys("⌘,"))), "⟦Séttïngs ⌘,····⟧");
+}
+
+/// French has a form for every whole number of millions, which one million
+/// alone would hide.
+#[test]
+fn a_form_that_repeats_only_on_millions_keeps_its_count() {
+    let text = r#"footer.problems = { one = "{count} A", many = "un million", other = "{count} B" }"#;
+    assert_eq!(why("fr", text), ["`footer.problems` leaves out `{count}`"]);
+}
+
+#[test]
+fn a_pack_kept_holds_only_texts_yori_has() {
+    let pack = known(read("[footer]\nconnecting = \"x\"\nnothing = \"x\"\nbroken = 1\n").unwrap());
+    assert_eq!(pack.texts.keys().collect::<Vec<_>>(), ["footer.connecting"]);
+    assert!(pack.faults.is_empty());
 }

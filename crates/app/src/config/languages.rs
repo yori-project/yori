@@ -41,6 +41,10 @@ pub(super) fn files(dir: &Path, last: &[LanguageFile], problems: &mut Vec<String
         .into_iter()
         .map(|name| {
             let path = dir.join(&name);
+            if !path.exists() {
+                problems.push(language::readable(&format!("{FOLDER}/{name}: it is a link to a file that isn't there")));
+                return LanguageFile { path, own: None };
+            }
             let own = own_pack(&name, &path, problems)
                 .or_else(|| last.iter().find(|file| file.path == path).and_then(|file| file.own.clone()));
             LanguageFile { path, own }
@@ -50,8 +54,8 @@ pub(super) fn files(dir: &Path, last: &[LanguageFile], problems: &mut Vec<String
 
 /// The file `name`, read; what's wrong in it goes to `problems`.
 fn own_pack(name: &str, path: &Path, problems: &mut Vec<String>) -> Option<OwnPack> {
-    let mut say = |why: String| problems.push(format!("{FOLDER}/{name}{why}"));
-    let Some(tag) = Tag::parse(name.trim_end_matches(".toml")) else {
+    let mut say = |why: String| problems.push(language::readable(&format!("{FOLDER}/{name}{why}")));
+    let Some(tag) = name.strip_suffix(".toml").and_then(Tag::parse) else {
         say(": name it after its language's tag, such as ja.toml or pt-BR.toml".into());
         return None;
     };
@@ -76,7 +80,7 @@ fn own_pack(name: &str, path: &Path, problems: &mut Vec<String>) -> Option<OwnPa
     if faults.len() > MAX_PROBLEMS {
         say(format!(": and {} more", faults.len() - MAX_PROBLEMS));
     }
-    Some(OwnPack { tag, pack: Arc::new(pack) })
+    Some(OwnPack { tag, pack: Arc::new(language::known(pack)) })
 }
 
 /// The language `chosen`, or English when no pack has it, which is said with

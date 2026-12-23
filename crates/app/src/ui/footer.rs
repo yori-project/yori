@@ -95,31 +95,32 @@ fn status(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, beside: 
     let pill_end = super::update_pill::footer_pill(s, w, look, fonts, line);
     let x = if w.update_pill().is_some() { pill_end + 6.0 } else { line.x };
     let room = (line.right() - x).max(0.0);
-    let (words, colour) = match (w.footer(), &w.daemon) {
-        (Some(note), _) => {
-            let note = look.languages.show(&note);
-            let short = w.footer_short().map(|short| look.languages.show(short));
-            let short = short.as_ref().map(Shown::text);
-            let fitted = super::panebar::fit_keeping_action(fonts, Face::Ui, small, note.text(), short, room);
-            s.footer = Some(fitted.clone());
-            let shown = note.clone().cut_to(fitted);
-            if shown.is_cut() {
-                s.hit_area(Rect::new(x, line.y, room, line.h), Target::FooterNote, note);
-            }
-            (shown, ui.label)
-        }
+    let (said, colour) = match (w.footer(), &w.daemon) {
+        (Some(note), _) => (note, ui.label),
         (None, Daemon::Connected) => return version(s, look, fonts, Rect::new(x, line.y, room, line.h)),
-        (None, Daemon::Connecting) => (fitted(look, fonts, messages::connecting(), room), ui.label),
-        (None, Daemon::Unavailable(_)) => (fitted(look, fonts, messages::unavailable(), room), ui.needs_you_text),
+        (None, Daemon::Connecting) => (messages::connecting().into(), ui.label),
+        (None, Daemon::Unavailable(_)) => (messages::unavailable().into(), ui.needs_you_text),
     };
+    let words = fitted(s, look, fonts, &said, w.footer_short(), Rect::new(x, line.y, room, line.h));
+    if w.footer().is_some() {
+        s.footer = Some(words.text().to_string());
+    }
     text(s, x, baseline(fonts, Face::Ui, small, line.y, line.h), Face::Ui, small, colour, words);
 }
 
-/// `said` in the status's size, cut to fit `room`.
-fn fitted(look: &Look, fonts: &mut Fonts, said: impl Into<Said>, room: f32) -> Shown {
-    let shown = look.languages.show(&said.into());
-    let cut = fonts.fit(Face::Ui, status_size(look), shown.text(), room);
-    shown.cut_to(cut)
+/// `said` in the status's size, or `short` or either cut where it doesn't fit
+/// in `at`: then a tooltip there has it whole.
+fn fitted(s: &mut Scene, look: &Look, fonts: &mut Fonts, said: &Said, short: Option<&Said>, at: Rect) -> Shown {
+    let whole = look.languages.show(said);
+    let short = short.map(|short| look.languages.show(short));
+    let size = status_size(look);
+    let fit =
+        super::panebar::fit_keeping_action(fonts, Face::Ui, size, whole.text(), short.as_ref().map(Shown::text), at.w);
+    if fit == whole.text() {
+        return whole;
+    }
+    s.hit_area(at, Target::FooterNote, whole.clone());
+    short.unwrap_or(whole).cut_to(fit)
 }
 
 /// "Yori v0.4.24" in `line`: the name in the text's colour, the version
@@ -141,7 +142,10 @@ fn version(s: &mut Scene, look: &Look, fonts: &mut Fonts, line: Rect) {
     );
     let room = (line.w - name_w - 6.0).max(0.0);
     let release = Theirs::release(version_short(yori_version::Version::parse(app_version()).release));
-    let words = fitted(look, fonts, release, room);
     let x = line.x + name_w + 6.0;
+    let words = fitted(s, look, fonts, &release.into(), None, Rect::new(x, line.y, room, line.h));
     text(s, x, baseline(fonts, Face::Ui, size, line.y, line.h), Face::Ui, small, ui.label, words);
 }
+
+#[cfg(test)]
+mod tests;

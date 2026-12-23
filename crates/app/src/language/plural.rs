@@ -28,9 +28,10 @@ impl Plurals {
     }
 
     /// Whether `form` stands for one number alone, so a text in it says how
-    /// many without the number. The rules go by a number's last two digits
-    /// and by whole millions, so these numbers show every form that repeats.
+    /// many without the number. The rules go by a number's last two digits,
+    /// by whole thousands and by whole millions, so these numbers show every
+    /// form that repeats.
     pub(super) fn is_one_number(&self, form: Form) -> bool {
-        (0..=200).chain([1_000, 1_000_000]).filter(|count| self.form(*count) == form).count() == 1
+        (0..=200).chain([1_000, 2_000, 1_000_000, 2_000_000]).filter(|count| self.form(*count) == form).count() == 1
     }
 }

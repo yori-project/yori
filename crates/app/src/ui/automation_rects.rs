@@ -235,7 +235,7 @@ fn person_rects(scene: &scene::Scene, s: &mut Value) {
     }
 }
 
-/// Whether `hit` is a button a test may click: it has a name, and a
+/// Whether `hit` is a button a test may click: it does something, has a name, and a
 /// click at its centre, where a test clicks, doesn't land on something
 /// drawn over it (an open menu's rows over the view's own buttons of the
 /// same name), which a person couldn't click there either. One out of
@@ -244,7 +244,7 @@ fn clickable(scene: &scene::Scene, hit: &scene::Hit) -> bool {
     let r = &hit.rect;
     let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
     let covered = r.contains(x, y) && scene.hit(x, y).is_some_and(|top| top.target != hit.target);
-    !hit.label.text().is_empty() && !covered
+    !hit.label.text().is_empty() && !covered && hit.target != scene::Target::FooterNote
 }
 
 #[cfg(test)]

@@ -127,15 +127,28 @@ pub(crate) fn faults(tag: &Tag, pack: &Pack) -> Vec<Fault> {
     faults
 }
 
+/// `pack` with only what can come of use: the texts Yori has, and no faults,
+/// which are said once.
+pub(crate) fn known(mut pack: Pack) -> Pack {
+    pack.texts.retain(|name, _| place(name).is_some());
+    pack.faults = Vec::new();
+    pack
+}
+
+/// The place in [`TEXTS`] of the text called `name`.
+fn place(name: &str) -> Option<usize> {
+    TEXTS.binary_search_by(|spec| spec.name.cmp(name)).ok()
+}
+
 impl Layer {
     fn new(tag: &Tag, pack: &Pack) -> (Layer, Vec<Fault>) {
         let plurals = Plurals::of(tag);
         let mut texts: Vec<Option<Text>> = TEXTS.iter().map(|_| None).collect();
         let mut faults = Vec::new();
         for (name, text) in &pack.texts {
-            let usable = match TEXTS.binary_search_by(|spec| spec.name.cmp(name.as_str())) {
-                Ok(at) => usable(text, &TEXTS[at], &plurals).map(|()| texts[at] = Some(text.clone())),
-                Err(_) => Err("isn't a text of Yori's".to_string()),
+            let usable = match place(name) {
+                Some(at) => usable(text, &TEXTS[at], &plurals).map(|()| texts[at] = Some(text.clone())),
+                None => Err("isn't a text of Yori's".to_string()),
             };
             faults.extend(usable.err().map(|why| Fault { at: text.at, what: format!("`{name}` {why}") }));
         }

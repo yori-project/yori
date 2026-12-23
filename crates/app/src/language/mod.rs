@@ -15,8 +15,9 @@ mod tag;
 #[cfg(any(test, feature = "harness"))]
 mod test_language;
 
-pub(crate) use languages::faults;
 pub use languages::{Languages, OwnPack};
+pub(crate) use languages::{faults, known};
+pub(crate) use pack::readable;
 pub use pack::{Fault, FontRegion, Pack, read};
 pub use report::{Report, reports};
 pub use said::{Message, Said, Theirs};

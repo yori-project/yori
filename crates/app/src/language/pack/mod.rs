@@ -116,7 +116,7 @@ pub fn read(text: &str) -> Result<Pack, toml::de::Error> {
 fn language_name(name: &str) -> Result<String, String> {
     check_characters(name)?;
     let trimmed = name.trim();
-    if trimmed.is_empty() || trimmed.chars().count() > MAX_NAME {
+    if is_blank(trimmed) || trimmed.chars().count() > MAX_NAME {
         return Err(format!("`name` should be 1 to {MAX_NAME} characters"));
     }
     Ok(trimmed.to_string())
@@ -183,7 +183,7 @@ fn form(name: &str) -> Result<Form, String> {
 /// `text` cut into its words and its values' places.
 fn pieces(text: &str) -> Result<Vec<Piece>, String> {
     check_characters(text)?;
-    if text.trim().is_empty() {
+    if is_blank(text) {
         return Err("is empty".into());
     }
     if text.chars().count() > MAX_TEXT {
@@ -227,6 +227,25 @@ fn value(inside: &str) -> Result<Piece, String> {
         return Err(format!("has `{{{inside}}}`: a value's name is lower-case letters, digits and underscores"));
     }
     Ok(Piece::Value { name: name.to_string(), message })
+}
+
+/// Whether `text` draws nothing: the joiners only join what is around them.
+fn is_blank(text: &str) -> bool {
+    text.chars().all(|c| c.is_whitespace() || matches!(c, '\u{200C}' | '\u{200D}'))
+}
+
+/// The most of a problem said, in characters.
+const MAX_PROBLEM: usize = 200;
+
+/// `problem`, which may quote a file, fit to show: not too long, and nothing
+/// unseen in it.
+pub fn readable(problem: &str) -> String {
+    let seen = |c: char| if c.is_control() || draws_nothing(c) { char::REPLACEMENT_CHARACTER } else { c };
+    let mut said: String = problem.chars().take(MAX_PROBLEM).map(seen).collect();
+    if problem.chars().nth(MAX_PROBLEM).is_some() {
+        said.push('…');
+    }
+    said
 }
 
 /// Refuse characters that draw nothing or turn the text around them: a pack

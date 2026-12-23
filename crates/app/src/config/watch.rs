@@ -3,7 +3,9 @@ mod win;
 #[cfg(windows)]
 pub use win::{Waker, Watcher};
 
-use super::{FOLDERS, Loaded, SETTLE};
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+use super::FOLDERS;
+use super::{Loaded, SETTLE};
 #[cfg(unix)]
 use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd};
 #[cfg(unix)]

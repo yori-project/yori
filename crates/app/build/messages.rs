@@ -5,7 +5,8 @@
 #[allow(dead_code, unreachable_pub, reason = "the app's own module, of which the build needs only the reading")]
 mod pack;
 
-use pack::{Pack, Piece};
+use pack::{Form, Pack, Piece, Text};
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -18,13 +19,27 @@ pub fn generate(out: &Path) {
     let text = std::fs::read_to_string(ENGLISH).unwrap_or_else(|why| panic!("can't read {ENGLISH}: {why}"));
     let pack = pack::read(&text).unwrap_or_else(|why| panic!("{ENGLISH}: {why}"));
     if let Some(fault) = pack.faults.first() {
-        panic!("{ENGLISH} line {}: {}", line(&text, fault.at), fault.what);
+        panic!("{ENGLISH} line {}: {}", fault.line(&text), fault.what);
+    }
+    if let Some((name, value, at)) = left_out(&pack) {
+        let line = pack::Fault { at, what: String::new() }.line(&text);
+        panic!("{ENGLISH} line {line}: a form of `{name}` leaves out `{{{value}}}`");
     }
     std::fs::write(out.join("messages.rs"), code(&pack)).expect("write the messages' code");
 }
 
-fn line(text: &str, at: usize) -> usize {
-    text[..at].matches('\n').count() + 1
+/// A text with a form that leaves out a value its others have, that value and
+/// where the text is. `one` is one thing in English, so it may leave out the
+/// count.
+fn left_out(pack: &Pack) -> Option<(&str, &str, usize)> {
+    pack.texts.iter().find_map(|(name, text)| {
+        let all: BTreeSet<&str> = text.forms.values().flat_map(|form| Text::values(form)).collect();
+        let missing = text.forms.iter().find_map(|(form, pieces)| {
+            let has = Text::values(pieces);
+            all.iter().copied().find(|value| !has.contains(value) && !(*value == "count" && *form == Form::One))
+        });
+        missing.map(|value| (name.as_str(), value, text.at))
+    })
 }
 
 /// What a value holds.
@@ -102,8 +117,8 @@ fn function(at: usize, key: &str, values: &[Value], english: &str) -> String {
 }
 
 /// A text as its function's documentation says it.
-fn english(text: &pack::Text) -> String {
-    let words: String = text.forms[&pack::Form::Other]
+fn english(text: &Text) -> String {
+    let words: String = text.forms[&Form::Other]
         .iter()
         .map(|piece| match piece {
             Piece::Words(words) => words.clone(),

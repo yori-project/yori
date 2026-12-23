@@ -56,17 +56,67 @@ impl Shown {
         self.cut
     }
 
-    /// The same, shortened to `text` to fit where it is drawn. What is left
-    /// of each value is no longer known, so none is kept.
+    /// The same, shortened to `text` to fit where it is drawn. The values
+    /// keep what is left of them at its start and its end.
     pub fn cut_to(self, text: String) -> Shown {
         if text == self.text {
             return self;
         }
-        let origin = match self.origin {
-            Origin::Message { name, .. } => Origin::Message { name, values: Vec::new() },
-            other => other,
-        };
+        let start = shared(self.text.chars(), text.chars());
+        let end = shared(self.text[start..].chars().rev(), text[start..].chars().rev());
+        let mut origin = self.origin.within(&(0..start));
+        if let Origin::Message { values, .. } = &mut origin {
+            let from = self.text.len() - end;
+            for (at, value) in self.origin.values_within(&(from..self.text.len())) {
+                let to = text.len() - end;
+                values.push((at.start + to..at.end + to, value));
+            }
+        }
         Shown { text, origin, cut: true }
+    }
+
+    /// The same in `lines`, the words as wrapped, in their order.
+    pub fn split(&self, lines: Vec<String>) -> Vec<Shown> {
+        let mut from = 0;
+        lines
+            .into_iter()
+            .map(|line| match self.text[from..].find(&line) {
+                Some(at) => {
+                    let part = from + at..from + at + line.len();
+                    from = part.end;
+                    Shown { text: line, origin: self.origin.within(&part), cut: self.cut }
+                }
+                None => self.clone().cut_to(line),
+            })
+            .collect()
+    }
+}
+
+/// How many bytes `one` and `other` start with alike.
+fn shared(one: impl Iterator<Item = char>, other: impl Iterator<Item = char>) -> usize {
+    one.zip(other).take_while(|(a, b)| a == b).map(|(a, _)| a.len_utf8()).sum()
+}
+
+impl Origin {
+    /// Where the words in `part` of these came from.
+    fn within(&self, part: &Range<usize>) -> Origin {
+        match self {
+            Origin::Message { name, .. } => Origin::Message { name, values: self.values_within(part) },
+            other => other.clone(),
+        }
+    }
+
+    /// What `part` holds of each value, placed from its start.
+    fn values_within(&self, part: &Range<usize>) -> Vec<(Range<usize>, Origin)> {
+        let Origin::Message { values, .. } = self else { return Vec::new() };
+        values
+            .iter()
+            .filter_map(|(at, value)| {
+                let kept = at.start.max(part.start)..at.end.min(part.end);
+                let inside = value.within(&(kept.start.checked_sub(at.start)?..kept.end.checked_sub(at.start)?));
+                (!kept.is_empty()).then(|| (kept.start - part.start..kept.end - part.start, inside))
+            })
+            .collect()
     }
 }
 
@@ -87,3 +137,6 @@ impl From<&str> for Shown {
         Shown::from(words.to_string())
     }
 }
+
+#[cfg(test)]
+mod tests;

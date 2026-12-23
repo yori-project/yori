@@ -80,11 +80,13 @@ fn a_file_with_many_mistakes_says_the_first_of_them_by_line_and_how_many_more() 
     let mistakes: String = (0..MAX_PROBLEMS + 5).map(|n| format!("nothing_{n:02} = \"x\"\n")).collect();
     folder.write("languages/fr.toml", &format!("name = \"Français\"\n[footer]\n{mistakes}"));
     folder.write("languages/not a tag.toml", "");
+    folder.write("languages/ja.toml.toml", "");
     let problems = folder.load(&Last::default()).problems;
-    assert_eq!(problems.len(), MAX_PROBLEMS + 2, "{problems:?}");
+    assert_eq!(problems.len(), MAX_PROBLEMS + 3, "{problems:?}");
     assert!(problems[0].starts_with("languages/fr.toml line 3:"), "{problems:?}");
     assert_eq!(problems[MAX_PROBLEMS], "languages/fr.toml: and 5 more");
-    assert!(problems[MAX_PROBLEMS + 1].starts_with("languages/not a tag.toml: name it"), "{problems:?}");
+    assert!(problems[MAX_PROBLEMS + 1].starts_with("languages/ja.toml.toml: name it"), "{problems:?}");
+    assert!(problems[MAX_PROBLEMS + 2].starts_with("languages/not a tag.toml: name it"), "{problems:?}");
 }
 
 #[test]
@@ -116,6 +118,32 @@ fn a_file_added_changed_broken_repaired_and_removed_is_heard() {
     std::fs::remove_file(folder.0.join("languages/fr.toml")).unwrap();
     until("removed", &says("connecting to the daemon…"));
     drop(config);
+}
+
+/// A problem may be all the footer says, so a name out of a file is cut and
+/// can't turn the text around it.
+#[test]
+fn a_problem_is_never_longer_than_a_line_or_two_and_hides_nothing() {
+    let folder = Folder::new("hostile");
+    let name = "x".repeat(900_000);
+    folder.write("languages/fr.toml", &format!("[footer]\n\"{name}\" = \"x\"\n\"a\\u202Eb\" = \"x\"\n"));
+    let problems = folder.load(&Last::default()).problems;
+    assert_eq!(problems.len(), 2, "{} problems", problems.len());
+    assert!(problems.iter().all(|p| p.chars().count() <= 201 && !p.contains('\u{202E}')));
+}
+
+#[test]
+fn a_link_to_nothing_is_said_and_its_old_words_go() {
+    let folder = Folder::new("link");
+    folder.write("settings.toml", "language = \"fr\"\n");
+    folder.write("mine.toml", "[footer]\nconnecting = \"connexion…\"\n");
+    std::os::unix::fs::symlink(folder.0.join("mine.toml"), folder.0.join("languages/fr.toml")).unwrap();
+    let first = folder.load(&Last::default());
+    assert_eq!(connecting(&first), "connexion…");
+    std::fs::remove_file(folder.0.join("mine.toml")).unwrap();
+    let loaded = folder.load(&first.last());
+    assert_eq!(loaded.problems.len(), 2, "the link, and the language now missing: {:?}", loaded.problems);
+    assert_eq!(connecting(&loaded), "connecting to the daemon…");
 }
 
 /// The thread that reads also writes settings, so a file as large as is read

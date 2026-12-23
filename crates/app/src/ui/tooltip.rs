@@ -1,9 +1,17 @@
 //! Tooltips: the label of what the pointer is over, drawn in a small box
 //! beside it, for the things whose own drawing doesn't say it.
 
+use super::canvas::{Canvas, Type};
 use super::scene::{Item, Look, Scene, Target, baseline};
 use super::text::{Face, Fonts};
 use crate::model::layout::Rect;
+
+/// Between a tooltip and the window's edge.
+const MARGIN: f32 = 4.0;
+/// Between a tooltip's side and its words.
+const PADDING: f32 = 8.0;
+/// The height of one of its lines.
+const LINE: f32 = 24.0;
 
 /// Whether hovering `target` shows its label as a tooltip: every
 /// icon-only button (client.md, "Icons"), and the rows whose text the
@@ -73,8 +81,10 @@ fn shells_has_tooltip(hit: crate::model::shells::Hit) -> bool {
 /// Whether hovering `at` shows a tooltip that has all of `cut`, words drawn
 /// there and cut short.
 pub(super) fn completes(s: &Scene, at: (f32, f32), cut: &str) -> bool {
-    s.hit(at.0, at.1)
-        .is_some_and(|hit| has_tooltip(&hit.target) && hit.label.text().contains(cut.trim_end_matches('…')))
+    s.hit(at.0, at.1).is_some_and(|hit| {
+        hit.target == Target::FooterNote
+            || has_tooltip(&hit.target) && hit.label.text().contains(cut.trim_end_matches('…'))
+    })
 }
 
 /// Draw the tooltip of what the pointer is over, if it has one: under it,
@@ -90,23 +100,29 @@ pub(super) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts) {
     }
     let ui = &look.theme.ui;
     let size = look.ui_size * 12.0 / 13.0;
-    let tw = fonts.measure(Face::Ui, size, hit.label.text());
-    let (w, h) = (tw + 16.0, 24.0);
+    let set = Type { face: Face::Ui, size, colour: ui.text };
+    let mut c = Canvas { s, look, fonts };
+    let most = (c.s.size.0 - 2.0 * (MARGIN + PADDING)).max(0.0);
+    let wrapped = c.wrap(set, hit.label.text(), most);
+    let lines = hit.label.split(wrapped);
+    let widest = lines.iter().map(|line| c.measure(set, line.text())).fold(0.0, f32::max);
+    let (w, h) = (widest + 2.0 * PADDING, LINE * lines.len() as f32);
     let mut x = (hit.rect.x + hit.rect.w / 2.0 - w / 2.0).round();
-    x = x.clamp(4.0, (s.size.0 - w - 4.0).max(4.0));
+    x = x.clamp(MARGIN, (s.size.0 - w - MARGIN).max(MARGIN));
     let mut y = hit.rect.bottom() + 6.0;
-    if y + h > s.size.1 - 4.0 {
+    if y + h > s.size.1 - MARGIN {
         y = hit.rect.y - 6.0 - h;
     }
-    let tip = Rect::new(x, y, w, h);
-    s.boxed(tip, ui.selected, ui.button_border, 1.0, 5.0);
-    s.items.push(Item::Text {
-        x: x + 8.0,
-        baseline: baseline(fonts, Face::Ui, size, y, h),
-        face: Face::Ui,
-        size,
-        spacing: 0.0,
-        colour: ui.text,
-        text: hit.label,
-    });
+    s.boxed(Rect::new(x, y, w, h), ui.selected, ui.button_border, 1.0, 5.0);
+    for (n, text) in lines.into_iter().enumerate() {
+        s.items.push(Item::Text {
+            x: x + PADDING,
+            baseline: baseline(fonts, Face::Ui, size, y + LINE * n as f32, LINE),
+            face: Face::Ui,
+            size,
+            spacing: 0.0,
+            colour: ui.text,
+            text,
+        });
+    }
 }

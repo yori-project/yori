@@ -88,7 +88,8 @@ number.
 ### In code
 
 - `crates/app/src/language/` holds it: `tag`, `pack` (reading a file),
-  `message`, `plural` and `languages` (the order above). It knows nothing
+  `said`, `shown`, `plural`, `languages` (the order above) and `report`
+  (what `just languages` prints). It knows nothing
   of windows, and reads no file: `config.rs` does, as for themes.
 - **`Message`** is a text's number and its values. A value is a count,
   someone's words, or another message.

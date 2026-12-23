@@ -25,9 +25,27 @@ fn languages() {
     app.edit_settings(&format!("language = \"ja\"\n{TWO_PROBLEMS}"));
     let s = app.until("the footer in Japanese", |s| s["footer"] == "設定ファイルに問題が2件あります");
     assert_eq!(s["language"], json!({"chosen": "ja", "name": "日本語", "own_file": true}));
+    app.run("window.new");
+    app.until("a second window", |s| s["windows"].as_array().is_some_and(|all| all.len() == 2));
+    let windows: Vec<Value> = app.state()["windows"].as_array().unwrap().iter().map(|w| w["id"].clone()).collect();
+    let drawn_in_both = |words: &str| {
+        for window in &windows {
+            wait_until(WAIT, "the words in each window", || {
+                let s = app.ask(json!({"cmd": "state", "window": window, "texts": true}));
+                let texts = s["texts"].as_array().unwrap();
+                let drawn = |text: &Value| {
+                    text["message"] == "footer.problems"
+                        && words.starts_with(text["text"].as_str().unwrap().trim_end_matches('…'))
+                };
+                if texts.iter().any(drawn) { Ok(()) } else { Err(Seen(format!("{texts:?}"))) }
+            });
+        }
+    };
+    drawn_in_both("設定ファイルに問題が2件あります");
 
     write_japanese(&app, &JAPANESE.replace("問題が", "誤りが"));
     app.until("the words as edited", |s| s["footer"] == "設定ファイルに誤りが2件あります");
+    drawn_in_both("設定ファイルに誤りが2件あります");
     write_japanese(&app, "name = \"日本");
     let s = app.until("a third problem", |s| problems(s).len() == 3);
     assert_eq!(s["footer"], "設定ファイルに誤りが3件あります", "what the file said stays");
@@ -46,12 +64,15 @@ fn languages() {
 fn test_language() {
     let app = Smoke::with_settings("test_language", Some("language = \"qps-Ploc\"\n"), (960.0, 640.0), &[]);
     app.until_ready();
-    assert_words_from_packs(&footer_texts(&app));
+    let s = app.state();
+    let name = s["sidebar"]["machine"]["name"].as_str().expect("this machine's name").to_string();
+    let planted = [&yori_app::model::presence::two_initials(&name), "Yori", &format!("v{}", env!("CARGO_PKG_VERSION"))];
+    assert_words_from_packs(&footer_texts(&app), &planted);
     app.edit_settings(&format!("language = \"qps-Ploc\"\n{TWO_PROBLEMS}"));
     app.until("the problems", |s| s["footer"].as_str().is_some_and(|f| f.starts_with('⟦')));
     let texts = footer_texts(&app);
     assert!(texts.iter().any(|text| text["message"] == "footer.problems"), "{texts:?}");
-    assert_words_from_packs(&texts);
+    assert_words_from_packs(&texts, &planted);
 }
 
 /// Every text drawn level with the settings button and left of it: the
@@ -75,13 +96,20 @@ fn footer_texts(app: &Smoke) -> Vec<Value> {
     footer
 }
 
-fn assert_words_from_packs(texts: &[Value]) {
+/// `text` and, all the way down, the values put into it.
+fn parts(text: &Value) -> Vec<&Value> {
+    let values = text["values"].as_array().into_iter().flatten().flat_map(parts);
+    std::iter::once(text).chain(values).collect()
+}
+
+/// Every word of `texts` is a pack's, or one of `planted`: names and numbers
+/// the same in every language.
+fn assert_words_from_packs(texts: &[Value], planted: &[&str]) {
     for text in texts {
-        assert_ne!(text["from"], "unmoved", "English still in the code: {text}");
-        if text["from"] == "theirs" {
-            let words = text["text"].as_str().unwrap();
-            let initials = words.chars().count() <= 2;
-            assert!(initials || words == "Yori" || words.starts_with('v'), "not a name or a release: {text}");
+        for part in parts(text) {
+            assert_ne!(part["from"], "unmoved", "English still in the code: {text}");
+            let words = part["text"].as_str().unwrap();
+            assert!(part["from"] != "theirs" || planted.contains(&words), "nobody's words: {part}");
         }
         assert!(text["cut"] == false || text["tooltip"] == true, "cut, and nothing says the rest: {text}");
     }
