@@ -3563,7 +3563,7 @@ keep terminal" when it is kept; a refusal shows as any refused command
 does, in the daemon's words. Nothing else shows whether a terminal is
 kept, beyond a lost one's "lost (kept)". `settings.toml`, `keys.toml` and `themes/` live in
 `~/.config/yori/` (`$XDG_CONFIG_HOME` honoured), holding only what
-differs from the defaults; the settings tab (⌘,) and edits by hand both
+differs from the defaults (and `usage_reports` once it was switched); the settings tab (⌘,) and edits by hand both
 apply at once, and a bad value is reported with its line while the rest
 applies.
 
@@ -3579,14 +3579,21 @@ design](designs/usage-report.md)).
   Unlike every other setting it doesn't keep what applied before when it
   can't be read (a value that is neither, a file that isn't TOML or can't be
   read, a link to nothing): it is then unknown, nothing is sent, the switch
-  shows off, and the usage ID is kept.
-- **Use** is a key press, a click or text from an input method in any window.
-  Being open isn't.
+  shows off, and the usage ID is kept. Left out (no file, or no such line) it
+  shows on, but nothing is sent until a second read, 10 s or more after the
+  first, agrees (`config/confirming.rs`): the file may be missing only while
+  it is saved or synced. The switch writes `true` or `false`, never takes the
+  line out. Turned off there, reports are off from the press, before it is
+  saved.
+- **Use** is a key press, a click or text from an input method in any window,
+  from the window system, counted once it has done its work. Being open
+  isn't, nor is the automation socket's input (but in a `harness` build).
 - **What it holds**: the app's usage ID, and each machine the person owns
   with its own usage ID and session count. This machine is among them only
-  while it runs a daemon. The first use of the day asks the connected
-  machines for their IDs and waits up to a minute for those still being
-  dialed. One not reached is reported without sessions, under the ID it last
+  while it runs a daemon that isn't unavailable. The first use of the day
+  waits for the list of machines, however long the daemon takes to connect,
+  then asks the connected ones for their IDs and waits up to a minute for
+  those still being dialed. One not reached is reported without sessions, under the ID it last
   told.
 - **When it fails** it is tried again after 15 minutes, then every hour of
   that day, and never shown.

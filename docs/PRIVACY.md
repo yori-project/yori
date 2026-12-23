@@ -14,19 +14,25 @@ write this in the app's `settings.toml` (Settings shows where it is):
 usage_reports = false
 ```
 
-From then on the app sends no report, doesn't contact the service that takes
+The switch counts at once, and the file as soon as the app has read it. From
+then on the app starts no report, doesn't contact the service that takes
 them, and deletes the ID it reported under. If you turn reports on again it
-makes a new one. A report already on its way when you turn them off can't be
+makes a new one. A report already being sent when you turn them off can't be
 called back.
 
 If the app can't tell what you chose, because the file can't be read or the
-value is neither `true` nor `false`, it sends nothing.
+value is neither `true` nor `false`, it sends nothing. If the file is missing
+or says nothing about reports, they are on, but only once the app has found
+that twice, at least ten seconds apart: a file that is being saved or synced
+can be missing for a moment.
 
 ## What is sent
 
-A report goes out after your first key press or click in the app on a day,
-counted in UTC. An app that is open but not used sends nothing. This is a
-whole report:
+A report goes out after you press a key or click in the app, once on each day,
+counted in UTC. If it can't be delivered, the app tries again later that day.
+An app that is open but not used sends nothing, and neither does one that
+only a program controls, through Yori's automation socket. This is a whole
+report:
 
 ```json
 {
@@ -41,7 +47,8 @@ whole report:
 
 - **`install`**: a random ID for this copy of the app.
 - **`machines`**: one entry for each machine you own, at most 256. A machine
-  someone else shares with you isn't in it.
+  someone else shares with you isn't in it, nor is this computer while
+  Yori's background service isn't available on it.
   - **`id`**: a random ID for that machine, left out when the app doesn't
     know one.
   - **`sessions`**: how many sessions it has, left out when the app couldn't
