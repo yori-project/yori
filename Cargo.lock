@@ -5266,7 +5266,7 @@ dependencies = [
 
 [[package]]
 name = "yori-app"
-version = "0.1.28"
+version = "0.1.29"
 dependencies = [
  "base64",
  "block2 0.6.2",
@@ -5345,7 +5345,7 @@ dependencies = [
 
 [[package]]
 name = "yori-app-scenarios"
-version = "0.1.28"
+version = "0.1.29"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -5363,7 +5363,7 @@ dependencies = [
 
 [[package]]
 name = "yori-automation"
-version = "0.1.28"
+version = "0.1.29"
 dependencies = [
  "serde_json",
 ]
@@ -5532,7 +5532,7 @@ dependencies = [
 
 [[package]]
 name = "yori-release-prep"
-version = "0.1.28"
+version = "0.1.29"
 dependencies = [
  "anyhow",
  "semver",
