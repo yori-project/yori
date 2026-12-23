@@ -6,6 +6,8 @@ use super::item::Item;
 use super::pane_overlays::{ask_card, note_card, prompt_card};
 use super::target::Target;
 use super::{Frame, Look, Scene, baseline, over, size};
+use crate::language::messages::{footer, panes};
+use crate::language::{Said, Shown, Theirs};
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
 use crate::model::pane::Pane;
@@ -22,26 +24,8 @@ pub(super) fn empty(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts
         empty_remote_only(s, look, fonts, card);
         return;
     }
-    let text = match &w.daemon {
-        Daemon::Connecting => {
-            if w.machines.remote_only {
-                "Opening Yori home…".to_string()
-            } else {
-                "Connecting to the daemon…".to_string()
-            }
-        }
-        Daemon::Unavailable(why) => why.clone(),
-        Daemon::Connected => {
-            let key = w.keymap.label(Command::NewTab).unwrap_or_default();
-            if w.machines.remote_only {
-                format!("No tabs open. Pick a Linux server in the sidebar or press {key}.")
-            } else {
-                format!("No tabs open. {key} opens a new terminal.")
-            }
-        }
-    };
-    let fitted = fonts.fit(Face::Ui, look.ui_size, &text, card.w - 40.0);
-    let tw = fonts.measure(Face::Ui, look.ui_size, &fitted);
+    let fitted = fonts.fit_shown(Face::Ui, look.ui_size, no_tab_words(w, look), card.w - 40.0);
+    let tw = fonts.measure(Face::Ui, look.ui_size, fitted.text());
     s.items.push(Item::Text {
         x: (card.x + (card.w - tw) / 2.0).round(),
         baseline: baseline(fonts, Face::Ui, look.ui_size, card.y, card.h),
@@ -49,22 +33,32 @@ pub(super) fn empty(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts
         size: look.ui_size,
         spacing: 0.0,
         colour: ui.muted,
-        text: fitted.into(),
+        text: fitted,
     });
+}
+
+/// What the window says while no tab is open.
+fn no_tab_words(w: &Workspace, look: &Look) -> Shown {
+    match &w.daemon {
+        Daemon::Connecting if w.machines.remote_only => look.show(panes::opening_home()),
+        Daemon::Connecting => look.show(footer::connecting()).capitalised(),
+        Daemon::Unavailable(why) => look.show(Said::AsSent(why.clone())),
+        Daemon::Connected => look.show(match w.keymap.label(Command::NewTab).map(Theirs::keys) {
+            Some(keys) if w.machines.remote_only => panes::no_tabs_remote(keys),
+            Some(keys) => panes::no_tabs_keys(keys),
+            None => panes::no_tabs(),
+        }),
+    }
 }
 
 /// Welcome prompt shown in remote-only mode before any Linux server is paired.
 fn empty_remote_only(s: &mut Scene, look: &Look, fonts: &mut Fonts, card: Rect) {
     let ui = &look.theme.ui;
-    let title = fonts.fit(Face::UiSemibold, look.ui_size * 15.0 / 13.0, "Connect to a Linux server", card.w - 48.0);
-    let sub = fonts.fit(
-        Face::Ui,
-        look.ui_size,
-        "Pair a nearby Linux server, paste a y1: code, or add one over SSH.",
-        card.w - 48.0,
-    );
+    let title = look.show(panes::connect_to_server());
+    let title = fonts.fit_shown(Face::UiSemibold, look.ui_size * 15.0 / 13.0, title, card.w - 48.0);
+    let sub = fonts.fit_shown(Face::Ui, look.ui_size, look.show(panes::connect_help()), card.w - 48.0);
     let mid_y = (card.y + card.h / 2.0).round();
-    let tw = fonts.measure(Face::UiSemibold, look.ui_size * 15.0 / 13.0, &title);
+    let tw = fonts.measure(Face::UiSemibold, look.ui_size * 15.0 / 13.0, title.text());
     s.items.push(Item::Text {
         x: (card.x + (card.w - tw) / 2.0).round(),
         baseline: baseline(fonts, Face::UiSemibold, look.ui_size * 15.0 / 13.0, mid_y - 46.0, 24.0),
@@ -72,9 +66,9 @@ fn empty_remote_only(s: &mut Scene, look: &Look, fonts: &mut Fonts, card: Rect) 
         size: look.ui_size * 15.0 / 13.0,
         spacing: 0.0,
         colour: ui.text,
-        text: title.into(),
+        text: title,
     });
-    let sw = fonts.measure(Face::Ui, look.ui_size, &sub);
+    let sw = fonts.measure(Face::Ui, look.ui_size, sub.text());
     s.items.push(Item::Text {
         x: (card.x + (card.w - sw) / 2.0).round(),
         baseline: baseline(fonts, Face::Ui, look.ui_size, mid_y - 18.0, 20.0),
@@ -82,7 +76,7 @@ fn empty_remote_only(s: &mut Scene, look: &Look, fonts: &mut Fonts, card: Rect) 
         size: look.ui_size,
         spacing: 0.0,
         colour: ui.muted,
-        text: sub.into(),
+        text: sub,
     });
     let label = "+ Add a machine";
     let bw = fonts.measure(Face::UiMedium, look.ui_size, label) + 28.0;

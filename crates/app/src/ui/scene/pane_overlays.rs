@@ -5,8 +5,12 @@
 use super::item::Item;
 use super::target::Target;
 use super::{Look, Scene, baseline, over};
-use crate::language::{Said, Shown, messages};
+use crate::language::messages::{panes, words};
+use crate::language::{Said, Shown, Theirs};
+use crate::model::commands::Command;
+use crate::model::keymap::with_keys;
 use crate::model::layout::Rect;
+use crate::model::pane::called;
 use crate::model::pane::{Announced, Pane, Remark};
 use crate::model::person_card::Place;
 use crate::model::presence::Avatar;
@@ -93,30 +97,11 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
     let asker = crate::model::panebar::asker(w, pane);
     let avatar = asker.as_ref().map(|a| ask_avatar(s, look, fonts, a, (card.x + pad, y)));
     // "kai asks to drive", the name told apart by its fingerprint's ends.
-    let name = if first.name.is_empty() { "someone".to_string() } else { first.name.clone() };
     let x = card.x + pad + 28.0 + 10.0;
     let room = (card.right() - pad - x).max(0.0);
-    let nw = fonts.measure(Face::UiSemibold, base, &name).min(room);
     let line = baseline(fonts, Face::Ui, base, y, 28.0);
-    s.items.push(Item::Text {
-        x,
-        baseline: line,
-        face: Face::UiSemibold,
-        size: base,
-        spacing: 0.0,
-        colour: ui.text,
-        text: fonts.fit(Face::UiSemibold, base, &name, room).into(),
-    });
-    let rest = fonts.fit(Face::Ui, base, " asks to drive", (room - nw).max(0.0));
-    s.items.push(Item::Text {
-        x: x + nw,
-        baseline: line,
-        face: Face::Ui,
-        size: base,
-        spacing: 0.0,
-        colour: ui.text,
-        text: rest.into(),
-    });
+    let asks = look.show(panes::asks_line(called(Some(&first.name))));
+    draw_with_name(s, fonts, asks, (x, line, room), (base, ui.text));
     if let Some(f) = first.fingerprint {
         let ends = f.short();
         let ew = fonts.measure(Face::Ui, small, &ends);
@@ -127,13 +112,14 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
             size: small,
             spacing: 0.0,
             colour: ui.label,
-            text: if ew <= room { ends.into() } else { String::new().into() },
+            text: if ew <= room { look.show(Theirs::id(ends)) } else { Shown::from("") },
         });
     }
     y += 28.0 + 12.0;
     if others > 0 {
-        let names: Vec<String> = askers[1..].iter().map(|m| m.name.clone()).collect();
-        let more = if others == 1 { "and 1 other".to_string() } else { format!("and {others} others") };
+        let names = askers[1..].iter().map(|m| called(Some(&m.name)));
+        let names = names.reduce(|said, next| words::listed(said, next).into());
+        let more = look.show(panes::others(others as u64));
         s.items.push(Item::Text {
             x: card.x + pad,
             baseline: baseline(fonts, Face::Ui, small, y - 6.0, 18.0),
@@ -141,9 +127,13 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
             size: small,
             spacing: 0.0,
             colour: ui.muted,
-            text: fonts.fit(Face::Ui, small, &more, card.w - 2.0 * pad).into(),
+            text: fonts.fit_shown(Face::Ui, small, more, card.w - 2.0 * pad),
         });
-        s.hit_area(Rect::new(card.x + pad, y - 6.0, card.w - 2.0 * pad, 18.0), Target::Pane(pane.id), names.join(", "));
+        s.hit_area(
+            Rect::new(card.x + pad, y - 6.0, card.w - 2.0 * pad, 18.0),
+            Target::Pane(pane.id),
+            names.map_or_else(|| Shown::from(""), |names| look.show(names)),
+        );
         y += 18.0;
     }
     // "Hand over" (the accent) and "Not now", side by side.
@@ -159,10 +149,12 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
     s.rect(over, fill, 8.0);
     let nfill = if hover(&Target::NotNow(pane.id)) { ui.selected } else { Rgba::default() };
     s.boxed(not_now, nfill, ui.dialog_border, 1.0, 8.0);
-    for (r, label, colour, face) in
-        [(over, "Hand over", ui.text_on_accent, Face::UiSemibold), (not_now, "Not now", ui.text, Face::Ui)]
-    {
-        let lw = fonts.measure(face, base, label).min(r.w);
+    let hand_over = Command::HandOver.title();
+    for (r, label, colour, face) in [
+        (over, look.languages.show(&hand_over), ui.text_on_accent, Face::UiSemibold),
+        (not_now, look.show(panes::not_now()), ui.text, Face::Ui),
+    ] {
+        let lw = fonts.measure(face, base, label.text()).min(r.w);
         s.items.push(Item::Text {
             x: (r.x + (r.w - lw) / 2.0).round(),
             baseline: baseline(fonts, face, base, r.y, r.h),
@@ -170,12 +162,12 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
             size: base,
             spacing: 0.0,
             colour,
-            text: fonts.fit(face, base, label, r.w).into(),
+            text: fonts.fit_shown(face, base, label, r.w),
         });
     }
-    let key = w.keymap.label(crate::model::commands::Command::HandOver).unwrap_or_default();
-    s.hit_area(over, Target::HandOver(pane.id), format!("Hand over {key}").trim_end().to_string());
-    s.hit_area(not_now, Target::NotNow(pane.id), "Not now");
+    let keys = w.keymap.label(Command::HandOver);
+    s.hit_area(over, Target::HandOver(pane.id), look.show(with_keys(hand_over, keys.clone())));
+    s.hit_area(not_now, Target::NotNow(pane.id), look.show(panes::not_now()));
     // The asker's card, over the card's own.
     if let (Some(a), Some(c)) = (&asker, avatar)
         && let Some(key) = a.key
@@ -183,7 +175,8 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
         s.hit_area(c, Target::Person(Place::Asker { pane: pane.id, key }), look.show(a.tooltip()));
     }
     y += 36.0 + 12.0;
-    let hint = format!("{key} hands over from the keyboard");
+    let Some(keys) = keys else { return };
+    let hint = look.show(panes::hands_over(Theirs::keys(keys)));
     s.items.push(Item::Text {
         x: card.x + pad,
         baseline: baseline(fonts, Face::Ui, small, y - 4.0, 16.0),
@@ -191,8 +184,29 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
         size: small,
         spacing: 0.0,
         colour: ui.muted,
-        text: fonts.fit(Face::Ui, small, hint.trim_start(), card.w - 2.0 * pad).into(),
+        text: fonts.fit_shown(Face::Ui, small, hint, card.w - 2.0 * pad),
     });
+}
+
+/// `words`, which name someone, in one line from `x` on `baseline`, cut to
+/// `room`: the name heavier than the rest, wherever the language puts it.
+fn draw_with_name(
+    s: &mut Scene,
+    fonts: &mut Fonts,
+    words: Shown,
+    (x, baseline, room): (f32, f32, f32),
+    (size, colour): (f32, Rgba),
+) {
+    let whole = words.text();
+    let name = words.first_value().unwrap_or(0..0);
+    let parts = [0..name.start, name.clone(), name.end..whole.len()].map(|part| whole[part].to_string());
+    let (mut x, end) = (x, x + room);
+    for (part, face) in words.split(parts.into()).into_iter().zip([Face::Ui, Face::UiSemibold, Face::Ui]) {
+        let text = fonts.fit_shown(face, size, part, (end - x).max(0.0));
+        let width = fonts.measure(face, size, text.text());
+        s.items.push(Item::Text { x, baseline, face, size, spacing: 0.0, colour, text });
+        x += width;
+    }
 }
 
 /// The asker's avatar on the driver's card, 28 px, in their colour, with
@@ -211,7 +225,7 @@ fn ask_avatar(s: &mut Scene, look: &Look, fonts: &mut Fonts, a: &Avatar, at: (f3
         size,
         spacing: 0.0,
         colour: theme.initials(a.colour),
-        text: a.initials.clone().into(),
+        text: look.show(Theirs::initials(&a.initials)),
     });
     c
 }
@@ -243,10 +257,9 @@ pub(super) fn prompt_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: 
     let small = base * 12.0 / 13.0;
     let mut x = card.right() - 12.0;
     let yes = if prompt.dimmed.is_some() { ui.muted } else { ui.needs_you_text };
-    for (label, target, colour) in [
-        (show(&prompt.confirm), Target::PromptYes, yes),
-        (look.show(messages::words::cancel()), Target::PromptNo, ui.muted),
-    ] {
+    for (label, target, colour) in
+        [(show(&prompt.confirm), Target::PromptYes, yes), (look.show(words::cancel()), Target::PromptNo, ui.muted)]
+    {
         let tw = fonts.measure(Face::UiMedium, small, label.text());
         let b = Rect::new(x - tw - 20.0, card.bottom() - 10.0 - 26.0, tw + 20.0, 26.0);
         let hovered = look.hover.as_ref() == Some(&target);

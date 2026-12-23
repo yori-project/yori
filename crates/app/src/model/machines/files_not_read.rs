@@ -63,7 +63,7 @@ mod tests {
             Some(std::time::UNIX_EPOCH),
             std::time::UNIX_EPOCH + std::time::Duration::from_secs(180),
         );
-        assert_eq!(as_last_seen(seen), "As last seen 3 min ago:");
+        assert_eq!(as_last_seen(seen.map(|seen| seen.in_english())), "As last seen 3 min ago:");
         assert_eq!(as_last_seen(None), "As last seen:");
     }
 

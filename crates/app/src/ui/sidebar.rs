@@ -20,7 +20,11 @@ use super::scene::{Item, Look, Scene, Target, baseline};
 use super::sidebar_card;
 use super::text::{Face, Fonts};
 use crate::language::Shown;
+use crate::language::messages::sidebar;
+use crate::language::{Said, Theirs};
 use crate::model::layout::Rect;
+use crate::model::machines::MachineView;
+use crate::model::sidebar::Section;
 use crate::model::sidebar::{self as rows, Row};
 use crate::model::sidebar_top;
 use crate::model::theme::Rgba;
@@ -141,17 +145,30 @@ fn draw_row(
     let row = Rect::new(x, y, right - x, p.h);
     {
         match &p.row {
-            Row::Section(label) => {
-                super::section_label::draw(s, look, fonts, label, Rect::new(left, y, right - left, p.h))
+            Row::Section(section) => {
+                let opens = (*section == Section::Agents).then_some(Target::AgentsHeading);
+                super::section_label::draw(
+                    s,
+                    look,
+                    fonts,
+                    section.label(),
+                    opens,
+                    Rect::new(left, y, right - left, p.h),
+                )
             }
             Row::Machine(id) => {
                 if let Some(m) = w.machines.get(id) {
                     machine_row(s, w, look, fonts, m, row, now);
                 }
             }
-            Row::SessionsLabel(_) => {
-                super::section_label::draw(s, look, fonts, "Sessions", Rect::new(x, y, right - x, p.h))
-            }
+            Row::SessionsLabel(_) => super::section_label::draw(
+                s,
+                look,
+                fonts,
+                sidebar::sessions().into(),
+                None,
+                Rect::new(x, y, right - x, p.h),
+            ),
             Row::Session { machine, session, pin } => {
                 if let Some(m) = w.machines.get(machine)
                     && let Some(sess) = m.sessions.iter().find(|x| &x.id == session)
@@ -206,11 +223,13 @@ fn draw_row(
                         s.boxed(Rect::new(cx - 3.5, cy - 3.5, 7.0, 7.0), Rgba::default(), colour, st, 1.5);
                     }
                 }
-                text(s, x + 6.0 + 16.0, b, Face::UiMedium, tiny, colour, rows::heading(*group));
+                text(s, x + 6.0 + 16.0, b, Face::UiMedium, tiny, colour, look.show(rows::heading(*group)));
             }
             Row::More { .. } | Row::KeptUnseen { .. } => {
                 let b = baseline(fonts, Face::Ui, small, y, p.h);
-                text(s, x + 6.0, b, Face::Ui, small, ui.label, p.row.note().unwrap_or_default());
+                if let Some(note) = p.row.note() {
+                    text(s, x + 6.0, b, Face::Ui, small, ui.label, look.show(note));
+                }
             }
             Row::Shared { machine, session } => {
                 if let Some(m) = w.machines.get(machine) {
@@ -221,6 +240,14 @@ fn draw_row(
             files => super::files::row(s, w, look, fonts, files, row, &look.files),
         }
     }
+}
+
+/// What pointing at `what`'s row on `m` says a click does.
+fn go_to(w: &Workspace, m: &MachineView, what: impl Into<Said>) -> Said {
+    if &m.id == w.machines.local_id() {
+        return sidebar::go_to(what).into();
+    }
+    sidebar::go_to_on(what, Theirs::name(&m.name)).into()
 }
 
 /// The sidebar's text: the app's own size.

@@ -76,7 +76,7 @@ pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, d: &Drawing) -> f32 {
     }
     if let Some((chat, w)) = d.chat {
         let at = Rect::new(x - w, track.y + TRACK_PAD, w, BUTTON);
-        chat_button::draw(s, fonts, d.look, at, (d.pane, chat, d.named(Command::Chat, panes::chat())));
+        chat_button::draw(s, fonts, d.look, at, (d.pane, chat, d.named(Command::Chat, Command::Chat.title())));
         x = at.x;
     }
     if let Some((shells, w)) = d.shells {

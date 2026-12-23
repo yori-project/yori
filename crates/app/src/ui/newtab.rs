@@ -10,6 +10,8 @@
 use super::menu_look::{self, Lit};
 use super::scene::{Item, Look, Scene, Target, baseline};
 use super::text::{Face, Fonts};
+use crate::language::messages::sidebar;
+use crate::language::{Shown, Theirs};
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
 use crate::model::workspace::{MenuItem, NewTabMenu, Workspace};
@@ -33,7 +35,7 @@ fn text(
     y: f32,
     h: f32,
     colour: crate::model::theme::Rgba,
-    t: String,
+    t: Shown,
 ) {
     s.items.push(Item::Text {
         x,
@@ -42,7 +44,7 @@ fn text(
         size,
         spacing: 0.0,
         colour,
-        text: t.into(),
+        text: t,
     });
 }
 
@@ -69,9 +71,11 @@ pub fn draw(s: &mut Scene, w: &Workspace, menu: &NewTabMenu, look: &Look, fonts:
     let machine = w.machines.get(&menu.machine).map(|m| m.name.clone()).unwrap_or_default();
     let inner = card.x + PAD;
     let room = WIDTH - 2.0 * PAD;
-    let words = format!("New tab on {machine}").to_uppercase();
-    let header = fonts.fit(Face::UiSemibold, small, &words, room - 16.0 - 0.8 * words.chars().count() as f32);
-    menu_look::label(s, look, fonts, Rect::new(inner + 8.0, card.y + PAD, 0.0, HEADER), &header);
+    let machine = Theirs::name(machine);
+    let words = look.show(sidebar::new_tab_on(machine.clone())).to_uppercase();
+    let spaced = room - 16.0 - 0.8 * words.text().chars().count() as f32;
+    let header = fonts.fit_shown(Face::UiSemibold, small, words, spaced);
+    menu_look::label(s, look, fonts, Rect::new(inner + 8.0, card.y + PAD, 0.0, HEADER), header);
 
     let mut y = card.y + PAD + HEADER;
     for (i, item) in items.iter().enumerate() {
@@ -83,12 +87,15 @@ pub fn draw(s: &mut Scene, w: &Workspace, menu: &NewTabMenu, look: &Look, fonts:
         let (name, key) = match item {
             MenuItem::Terminal => {
                 super::panebar::icons::terminal_icon(s, icon.x + 8.0, icon.y + 8.0, 15.0, ui.label);
-                ("Terminal".to_string(), w.keymap.label(Command::NewTab).unwrap_or_default())
+                (look.show(sidebar::terminal()), w.keymap.label(Command::NewTab).unwrap_or_default())
             }
             MenuItem::Agent(e) => {
                 super::scene::mark(s, fonts, look, &e.mark, icon);
                 // Numbered 1–9; past the ninth, picked by the arrows only.
-                (e.name.clone(), if i <= crate::model::catalog::NUMBERED { i.to_string() } else { String::new() })
+                (
+                    look.show(Theirs::name(&e.name)),
+                    if i <= crate::model::catalog::NUMBERED { i.to_string() } else { String::new() },
+                )
             }
         };
         let kx = if key.is_empty() {
@@ -97,18 +104,14 @@ pub fn draw(s: &mut Scene, w: &Workspace, menu: &NewTabMenu, look: &Look, fonts:
             menu_look::keycap(s, look, fonts, Rect::new(row.right() - 7.0, row.y + ROW / 2.0, 0.0, 0.0), &key)
         };
         let colour = if i == menu.selected || hovered { ui.text } else { ui.secondary };
-        let name = fonts.fit(Face::UiMedium, base, &name, (kx - 8.0 - icon.right() - 10.0).max(0.0));
+        let name = fonts.fit_shown(Face::UiMedium, base, name, (kx - 8.0 - icon.right() - 10.0).max(0.0));
         text(s, fonts, Face::UiMedium, base, icon.right() + 10.0, row.y, ROW, colour, name);
-        s.hit_area(row, target, item.label());
+        s.hit_area(row, target, look.show(item.label()));
         y += ROW;
     }
     if note {
-        let words = if looking {
-            format!("looking for agents on {machine}…")
-        } else {
-            format!("no agents found on {machine}")
-        };
-        let words = fonts.fit(Face::Ui, small, &words, room - 12.0);
+        let words = if looking { sidebar::looking_for_agents(machine) } else { sidebar::no_agents_found(machine) };
+        let words = fonts.fit_shown(Face::Ui, small, look.show(words), room - 12.0);
         text(s, fonts, Face::Ui, small, inner + 6.0, y, ROW, ui.label, words);
     }
 }

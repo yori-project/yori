@@ -1,6 +1,7 @@
 //! The smoke checks of the app's languages: `languages`, a person's own pack
-//! read as they edit it, and three in the language made for tests, in which
+//! read as they edit it, and those in the language made for tests, in which
 //! every word drawn must come from a pack: `test_language` (the footer),
+//! `test_language_window` (the sidebar, tabs and pane bars),
 //! `test_language_settings` and `test_language_jump`.
 
 use super::*;
@@ -74,6 +75,51 @@ fn test_language() {
     let texts = footer_texts(&app);
     assert!(texts.iter().any(|text| text["message"] == "footer.problems"), "{texts:?}");
     assert_words_from_packs(&texts, &planted);
+}
+
+/// The sidebar, the tabs and the panes' bars and notes, in the same language,
+/// with what a hover says of each.
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn test_language_window() {
+    let app = Smoke::with_settings("test_language_window", Some("language = \"qps-Ploc\"\n"), (1280.0, 900.0), &[]);
+    app.until_ready();
+    app.run("pane.split-right");
+    app.until("two shells at their prompts", |s| {
+        let shown = shown(s);
+        shown.len() == 2 && shown.iter().all(|p| p["rows"][0].as_str().is_some_and(|row| row.starts_with('$')))
+    });
+    app.type_text("exit 3");
+    app.key("enter");
+    let exited = |p: &&Value| p["note"].as_str().is_some_and(|note| note.contains('3'));
+    app.until("the exit said", |s| s["panes"].as_array().is_some_and(|all| all.iter().any(|p| exited(&p))));
+    app.run("tab.new");
+    let s = app.until("a second tab", |s| s["tabs"].as_array().is_some_and(|all| all.len() == 2));
+    let planted = names_in(&s);
+    let planted: Vec<&str> = planted.iter().map(String::as_str).collect();
+    assert_words_from_packs(&all_texts(&app), &planted);
+    app.run("tab.select-1");
+    let texts = all_texts(&app);
+    assert!(texts.iter().any(|text| text["message"] == "panes.exited_with"), "{texts:?}");
+    assert_words_from_packs(&texts, &planted);
+    app.run("sidebar.toggle");
+    assert_words_from_packs(&all_texts(&app), &planted);
+}
+
+/// The names in `state` drawn as they are in every language: the machine's,
+/// its sessions', its programs' and folders', and the keys of Jump anywhere.
+fn names_in(state: &Value) -> Vec<String> {
+    let machine = state["sidebar"]["machine"]["name"].as_str().expect("this machine's name");
+    let mut names = vec![machine.to_string(), yori_app::model::presence::two_initials(machine)];
+    names.extend(["yori", "y", "Yori", "sh", "~", "3", "Ctrl+Shift+K"].map(str::to_string));
+    names.push(format!("v{}", env!("CARGO_PKG_VERSION")));
+    let named = |from: &Value, keys: &[&str]| -> Vec<String> {
+        let all = from.as_array().expect("a list").iter();
+        all.flat_map(|one| keys.iter().filter_map(|key| one[*key].as_str().map(str::to_string))).collect()
+    };
+    names.extend(named(&state["sidebar"]["sessions"], &["name"]));
+    names.extend(named(&state["panes"], &["title", "folder_short"]));
+    names
 }
 
 /// The settings tab's own sections, in the same language.
@@ -154,7 +200,9 @@ fn all_texts(app: &Smoke) -> Vec<Value> {
 /// The settings page's texts: from its title down, right of `left`.
 fn page_texts(app: &Smoke, left: f64) -> Vec<Value> {
     let texts = all_texts(app);
-    let title = texts.iter().rfind(|text| text["message"] == "settings.title").expect("the page's title");
+    let titles = texts.iter().filter(|text| text["message"] == "commands.settings");
+    let top_of = |text: &&Value| rect(&text["rect"]).1;
+    let title = titles.max_by(|one, other| top_of(one).total_cmp(&top_of(other))).expect("the page's title");
     let (_, top, _, _) = rect(&title["rect"]);
     let on_page = |text: &&Value| {
         let (x, y, _, _) = rect(&text["rect"]);

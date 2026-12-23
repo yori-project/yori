@@ -104,7 +104,7 @@ impl Pen<'_> {
         s.rect(Rect::new(self.left, y, self.right - self.left, 1.0), ui.divider, 0.0);
         let y = y + 1.0 + ABOVE;
         let size = look.ui_size * 14.0 / 13.0;
-        text(s, fonts, Face::UiSemibold, size, self.left, y, TITLE, ui.text, "Forwards".into());
+        text(s, fonts, Face::UiSemibold, size, self.left, y, TITLE, ui.text, "Forwards");
         if self.section.typing.is_none() {
             let target = Target::Forwards(Hit::ForwardAPort(self.section.machine.clone()));
             let name = format!("Forward a port of {}…", self.section.name);
@@ -123,7 +123,7 @@ impl Pen<'_> {
         let name = format!("Port of {} to forward", self.section.name);
         field(s, look, fonts, r, Face::Mono, typed, "port", true, target, name);
         if *asked {
-            text(s, fonts, Face::Ui, small, r.right() + 10.0, y, FIELD, look.theme.ui.label, "Forwarding…".into());
+            text(s, fonts, Face::Ui, small, r.right() + 10.0, y, FIELD, look.theme.ui.label, "Forwarding…");
         }
         y + FIELD + BELOW
     }

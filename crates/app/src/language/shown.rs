@@ -83,6 +83,12 @@ impl Shown {
         (first.end <= last.start).then_some(first.end..last.start)
     }
 
+    /// Where the first value in them stands, if they are a message with one.
+    pub fn first_value(&self) -> Option<Range<usize>> {
+        let Origin::Message { values, .. } = &self.origin else { return None };
+        values.iter().map(|(at, _)| at.clone()).min_by_key(|at| at.start)
+    }
+
     /// The same with a capital first letter, as a button says it.
     pub fn capitalised(&self) -> Shown {
         let mut letters = self.text.chars();

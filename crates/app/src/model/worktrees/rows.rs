@@ -6,6 +6,7 @@
 //! one it couldn't compare is never "nothing to lose", and one it hasn't
 //! measured yet says so in place of a size (D27).
 
+use crate::language::Languages;
 use crate::model::machines::seen_short;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -78,7 +79,7 @@ impl Age {
     /// answered, against that machine's clock and never this device's,
     /// and the time gone by here since.
     pub fn of(at: u64, list: &Worktrees, since: Duration) -> Age {
-        Age { short: seen_short(list.age(at) + since), exact: Local::of(at).stamp() }
+        Age { short: Languages::english(&seen_short(list.age(at) + since)), exact: Local::of(at).stamp() }
     }
 }
 
@@ -258,7 +259,7 @@ pub fn heading_words(worktrees: usize, size: DiskSize) -> String {
 pub fn summary(list: &Worktrees, since: Duration) -> String {
     let linked = list.repositories.iter().map(|r| r.worktrees.len()).sum();
     let count = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
-    let searched = match seen_short(list.age(list.searched_at) + since).as_str() {
+    let searched = match Languages::english(&seen_short(list.age(list.searched_at) + since)).as_str() {
         "now" => "searched just now".to_string(),
         age => format!("searched {age}"),
     };

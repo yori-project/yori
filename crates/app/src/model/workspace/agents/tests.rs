@@ -285,7 +285,10 @@ fn the_new_tab_menu_lists_a_terminal_then_the_installed_agents_and_starts_the_on
     assert_eq!(w.new_tab_items(&machine), [MenuItem::Terminal], "nothing known yet: only a terminal");
     found(&mut w);
     let items = w.new_tab_items(&machine);
-    assert_eq!(items.iter().map(MenuItem::label).collect::<Vec<_>>(), ["New terminal tab", "Agent yori-fake-agent"]);
+    assert_eq!(
+        items.iter().map(|item| item.label().in_english()).collect::<Vec<_>>(),
+        ["New terminal tab", "Agent yori-fake-agent"]
+    );
     w.new_tab_menu_step(1);
     w.take_effects();
     w.new_tab_menu_pick(None).unwrap();

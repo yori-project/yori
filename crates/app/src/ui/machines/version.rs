@@ -146,7 +146,7 @@ pub(super) fn draw_version(
     let narrow = right - left < WIDE;
     let value_x = if narrow { left } else { left + LABEL };
     let mut y = y;
-    text(s, fonts, Face::Ui, small, left, y, if narrow { LINE } else { ROW }, ui.label, "Yori".into());
+    text(s, fonts, Face::Ui, small, left, y, if narrow { LINE } else { ROW }, ui.label, "Yori");
     if narrow {
         y += LINE;
     }

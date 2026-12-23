@@ -4,9 +4,10 @@
 
 use super::super::machines::MachineView;
 use super::super::presence::{DRAWN, others_in, owner_of};
-use super::super::sidebar::{session_meta, shared_meta};
+use super::super::sidebar::{session_meta, session_state, shared_meta};
 use super::super::workspace::Workspace;
 use super::{UiFacts, agents, avatar_json, terminal};
+use crate::language::Said;
 use crate::model::machines::SessionView;
 use serde_json::{Value, json};
 use std::time::SystemTime;
@@ -26,7 +27,7 @@ pub(super) fn sidebar_json(w: &Workspace, ui: &UiFacts) -> Value {
         "machine": {"name": w.machines.local().name, "state": "local"},
         "machines": machines_json(w, now),
         // The note above the footer while direct paths are off.
-        "note": super::super::sidebar_note::note(w),
+        "note": in_words(w, super::super::sidebar_note::note(w)),
         "sessions": sessions_json(w, ui),
         "shared": shared_json(w, ui, now),
         "agents": agents(w),
@@ -59,6 +60,7 @@ fn session_json(w: &Workspace, ui: &UiFacts, m: &MachineView, s: &SessionView) -
     let members = others_in(s, &m.id, w.machines.local_id());
     // Its row's look: its agent's mark and title.
     let look = super::super::sidebar::session_look(w, m, s);
+    let say = |said| in_words(w, said);
     json!({
         "mark": look.agent.as_ref().map(|(id, _)| id.clone()),
         "more_agents": look.more,
@@ -66,8 +68,8 @@ fn session_json(w: &Workspace, ui: &UiFacts, m: &MachineView, s: &SessionView) -
         "id": s.id.as_str(),
         "name": s.name,
         "machine": m.id.as_str(),
-        "state": session_state(&s.terminals),
-        "meta": session_meta(m, s),
+        "state": terminal_state(&session_state(&s.terminals)),
+        "meta": say(session_meta(m, s).map(|meta| meta.whole())).unwrap_or_default(),
         "dimmed": m.reach.dimmed(),
         "open": w.panes.values().any(|p| p.machine == m.id && p.session.as_ref() == Some(&s.id)),
         // Everyone else in it, in their colours, three then "+N".
@@ -100,7 +102,7 @@ fn shared_json(w: &Workspace, ui: &UiFacts, now: SystemTime) -> Vec<Value> {
                 row["machine_name"] = json!(m.name);
                 row["label"] = json!(format!("{} · {}", m.name, r.name));
                 row["role"] = json!(r.role.map(|r| format!("{r:?}").to_lowercase()));
-                row["meta"] = json!(shared_meta(m, r.role, now));
+                row["meta"] = json!(in_words(w, shared_meta(m, r.role, now)).unwrap_or_default());
                 row
             })
         })
@@ -113,8 +115,14 @@ fn machines_json(w: &Workspace, now: SystemTime) -> Vec<Value> {
     w.machines.list.iter().map(|m| machine_json(w, m, m.id == starred, now)).collect()
 }
 
+/// `said` in the language shown, if anything is.
+fn in_words(w: &Workspace, said: Option<Said>) -> Option<String> {
+    said.map(|said| w.languages.show(&said).text().to_string())
+}
+
 /// One machine's row.
 fn machine_json(w: &Workspace, m: &MachineView, starred: bool, now: SystemTime) -> Value {
+    let say = |said| in_words(w, said);
     json!({
         "id": m.id.as_str(),
         "name": m.name,
@@ -124,14 +132,14 @@ fn machine_json(w: &Workspace, m: &MachineView, starred: bool, now: SystemTime) 
             super::super::machines::Kind::Shared(_) => "shared",
         },
         "state": m.reach.word(),
-        "detail": m.detail(now),
+        "detail": say(m.detail(now)),
         // Its row's tooltip, its path's words first.
-        "tooltip": m.tooltip(w.machines.direct_paths),
-        "meta": m.meta(now),
+        "tooltip": say(m.tooltip(w.machines.direct_paths)).unwrap_or_default(),
+        "meta": say(m.meta(now)).unwrap_or_default(),
         // What its row says while hovered: an age in short.
-        "meta_short": m.meta_short(now),
+        "meta_short": say(m.meta_short(now)).unwrap_or_default(),
         // What its row says: "This machine" for this one.
-        "label": m.label(),
+        "label": say(Some(m.label())),
         "this": m.kind == super::super::machines::Kind::Local,
         "starred": starred,
         "collapsed": w.machines.is_collapsed(&m.id),
@@ -141,7 +149,7 @@ fn machine_json(w: &Workspace, m: &MachineView, starred: bool, now: SystemTime) 
         "ssh_port": m.ssh.as_ref().and_then(|s| s.port),
         "sessions": m.sessions.len(),
         // What its row under it says it keeps unseen; null: nothing.
-        "kept_unseen": super::super::machines::KeptUnseen::of(m).words(),
+        "kept_unseen": say(super::super::machines::KeptUnseen::of(m).words()),
         "folders": w.folders_shown(&m.id),
         // The count beside its row's worktrees icon; null: no icon.
         "worktrees": w.worktrees_count(&m.id),
@@ -227,24 +235,5 @@ pub fn terminal_state(state: &TerminalState) -> &'static str {
         TerminalState::Unreachable => "unreachable",
         TerminalState::Lost => "lost",
         TerminalState::LostKept => "lost (kept)",
-    }
-}
-
-/// A session's state dot: the most telling of its terminals'.
-pub fn session_state(terminals: &[yori_client::Terminal]) -> &'static str {
-    let states: Vec<TerminalState> = terminals.iter().map(|t| t.state.clone()).collect();
-    if states.contains(&TerminalState::Unreachable) {
-        "unreachable"
-    } else if states.contains(&TerminalState::Running) {
-        "running"
-    } else if states.iter().any(|s| matches!(s, TerminalState::Exited { .. })) {
-        "exited"
-    } else if states.contains(&TerminalState::Lost) {
-        "lost"
-    } else if states.contains(&TerminalState::LostKept) {
-        // It comes back as a shell when the daemon next starts.
-        "lost (kept)"
-    } else {
-        "running"
     }
 }

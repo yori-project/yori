@@ -8,7 +8,7 @@ use super::text;
 use crate::model::layout::Rect;
 use crate::model::sidebar_note::{GAP, INSET_X, LINE, PAD_Y, note};
 use crate::model::workspace::Workspace;
-use crate::ui::machines::wrap;
+use crate::ui::machines::wrap_shown;
 use crate::ui::scene::{Look, Scene, baseline};
 use crate::ui::text::{Face, Fonts};
 
@@ -19,7 +19,7 @@ pub(in crate::ui) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut
     let ui = &look.theme.ui;
     let (left, right, footer_top) = (footer.x, footer.right(), footer.y);
     let size = look.ui_size * 12.0 / 13.0;
-    let lines = wrap(fonts, Face::Ui, size, words, (right - left - INSET_X).max(0.0));
+    let lines = wrap_shown(fonts, Face::Ui, size, &look.show(words), (right - left - INSET_X).max(0.0));
     let h = PAD_Y + lines.len() as f32 * LINE;
     let note = Rect::new(left, footer_top - GAP - h, right - left, h);
     s.boxed(note, Default::default(), ui.button_border, 1.0, 12.0);

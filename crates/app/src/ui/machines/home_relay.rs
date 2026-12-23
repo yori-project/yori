@@ -167,7 +167,7 @@ pub(super) fn draw_home_relay(
     let small = ink.look.ui_size * 12.0 / 13.0;
     let narrow = right - left < WIDE;
     let value_x = if narrow { left } else { left + LABEL };
-    text(ink.s, ink.fonts, Face::Ui, small, left, y, if narrow { LINE } else { ROW }, ui.label, "Relay".into());
+    text(ink.s, ink.fonts, Face::Ui, small, left, y, if narrow { LINE } else { ROW }, ui.label, "Relay");
     if narrow {
         y += LINE;
     }

@@ -1862,8 +1862,8 @@ fn a_machine_reached_before_the_app_opened_says_when_in_its_row_and_jump_anywher
     assert!(w.on_machine_reach(&build, offline()));
     w.on_machine_reach(&kai, offline());
     let now = std::time::SystemTime::now();
-    assert_eq!(w.machines.get(&build).unwrap().meta(now), "offline · seen 2 days ago");
-    assert_eq!(w.machines.get(&kai).unwrap().meta(now), "offline", "never reached");
+    assert_eq!(w.machines.get(&build).unwrap().meta(now).in_english().unwrap_or_default(), "offline · seen 2 days ago");
+    assert_eq!(w.machines.get(&kai).unwrap().meta(now).in_english().unwrap_or_default(), "offline", "never reached");
     let item = w.jump_items().into_iter().find(|i| i.title.in_english() == "build").expect("build in Jump anywhere");
     assert_eq!(item.in_english().1, "machine · offline · seen 2 days ago");
 }
@@ -2539,7 +2539,7 @@ fn a_far_machine_predicts_before_its_client_has_kept_a_round_trip() {
     let (mut w, build, pane) = far_shell(300);
     w.machines.get_mut(&build).unwrap().live_rtt = Some(std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)));
     let now = std::time::SystemTime::now();
-    assert_eq!(w.machines.get(&build).unwrap().words(now), "direct · 192.0.2.7 · 300 ms");
+    assert_eq!(w.machines.get(&build).unwrap().words(now).in_english(), "direct · 192.0.2.7 · 300 ms");
     types_echoed(&mut w, pane, "echo");
     type_text(&mut w, " hi");
     assert_eq!(w.panes[&pane].predict.text().as_deref(), Some(" hi"));
@@ -2976,7 +2976,11 @@ fn a_machine_no_longer_kept_stays_not_checked_and_one_that_refused_is_dialed_aga
     assert!(
         !rows.iter().any(|r| matches!(&r.row, super::super::sidebar::Row::Shared { machine, .. } if *machine == kai))
     );
-    assert!(!rows.iter().any(|r| matches!(&r.row, super::super::sidebar::Row::Section(s) if s.starts_with("Shared"))));
+    assert!(
+        !rows
+            .iter()
+            .any(|r| matches!(&r.row, super::super::sidebar::Row::Section(super::super::sidebar::Section::Shared)))
+    );
     // Not kept any more (collapsed past the limit, say): what its old
     // task says changes nothing.
     w.kept.retain(|m| *m != build);
@@ -2998,7 +3002,11 @@ fn a_message_said_directly_is_about_no_machine_and_the_round_trip_drawn_is_the_l
     w.machines.get_mut(&build).unwrap().live_rtt = Some(rtt.clone());
     rtt.store(3_400, std::sync::atomic::Ordering::Relaxed);
     let now = std::time::SystemTime::now();
-    assert_eq!(w.machines.get(&build).unwrap().words(now), "direct · 192.0.2.7 · 3 ms", "the latest, when drawn");
+    assert_eq!(
+        w.machines.get(&build).unwrap().words(now).in_english(),
+        "direct · 192.0.2.7 · 3 ms",
+        "the latest, when drawn"
+    );
 }
 
 // ---- files ----

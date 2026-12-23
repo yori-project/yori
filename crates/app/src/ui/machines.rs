@@ -58,7 +58,17 @@ pub(super) struct Ink<'a> {
 }
 
 #[allow(clippy::too_many_arguments)] // one run of text: where, in what, and what
-fn text(s: &mut Scene, fonts: &Fonts, face: Face, size: f32, x: f32, y: f32, h: f32, colour: Rgba, t: String) {
+fn text(
+    s: &mut Scene,
+    fonts: &Fonts,
+    face: Face,
+    size: f32,
+    x: f32,
+    y: f32,
+    h: f32,
+    colour: Rgba,
+    t: impl Into<Shown>,
+) {
     s.items.push(Item::Text {
         x,
         baseline: baseline(fonts, face, size, y, h),
@@ -205,17 +215,17 @@ fn this_machine(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, x:
     let right = x + width - PAD;
     let mut y = y + PAD;
     let heading = if w.machines.remote_only { "This device" } else { "This machine" };
-    text(s, fonts, Face::UiMedium, small, left, y, LINE, ui.label, heading.into());
+    text(s, fonts, Face::UiMedium, small, left, y, LINE, ui.label, heading);
     y += LINE;
     super::sidebar::state_dot(s, look, left + 3.5, y + 13.0, &Reach::Local);
     let name = fonts.fit(Face::UiSemibold, base * 15.0 / 13.0, &m.name, (inner - 96.0).max(0.0));
     text(s, fonts, Face::UiSemibold, base * 15.0 / 13.0, left + 16.0, y, 26.0, ui.text, name);
     let words = if w.machines.remote_only { "remote-only" } else { "local" };
     let ww = fonts.measure(Face::Ui, small, words);
-    text(s, fonts, Face::Ui, small, right - ww, y, 26.0, ui.label, words.into());
+    text(s, fonts, Face::Ui, small, right - ww, y, 26.0, ui.label, words);
     y += 26.0 + 8.0;
     let value_x = if narrow { left } else { left + LABEL };
-    text(s, fonts, Face::Ui, small, left, y, if narrow { LINE } else { ROW }, ui.label, "Fingerprint".into());
+    text(s, fonts, Face::Ui, small, left, y, if narrow { LINE } else { ROW }, ui.label, "Fingerprint");
     if narrow {
         y += LINE;
     }
@@ -234,7 +244,7 @@ fn this_machine(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, x:
     text(s, fonts, Face::Mono, small, value_x, y, ROW, ui.text, fp);
     if w.machine_settings.cards.get(&m.id).is_some_and(|c| c.copied) {
         let cw = fonts.measure(Face::Ui, small, "Copied");
-        text(s, fonts, Face::Ui, small, copy.x - cw - 8.0, y, ROW, ui.running, "Copied".into());
+        text(s, fonts, Face::Ui, small, copy.x - cw - 8.0, y, ROW, ui.running, "Copied");
     }
     y += ROW + 4.0;
     this_machine_footer(Ink { s, w, look, fonts }, left, right, y);
@@ -248,12 +258,12 @@ fn this_machine_footer(ink: Ink, left: f32, right: f32, mut y: f32) {
     let ui = &look.theme.ui;
     let small = look.ui_size * 12.0 / 13.0;
     if w.machines.remote_only {
-        text(s, fonts, Face::Ui, small, left, y, LINE, ui.muted, "Connects directly to paired Linux servers.".into());
+        text(s, fonts, Face::Ui, small, left, y, LINE, ui.muted, "Connects directly to paired Linux servers.");
         return;
     }
     // "Other machines call it this. Set `name` in `config.toml` to change
     // it.", the setting and the file in the terminal's face.
-    text(s, fonts, Face::Ui, small, left, y, LINE, ui.muted, "Other machines call it this.".into());
+    text(s, fonts, Face::Ui, small, left, y, LINE, ui.muted, "Other machines call it this.");
     y += LINE;
     let mono = small * 0.95;
     let mut lx = left;
@@ -266,7 +276,7 @@ fn this_machine_footer(ink: Ink, left: f32, right: f32, mut y: f32) {
     ] {
         let size = if face == Face::Mono { mono } else { small };
         let colour = if face == Face::Mono { ui.secondary } else { ui.muted };
-        text(s, fonts, face, size, lx, y, LINE, colour, t.into());
+        text(s, fonts, face, size, lx, y, LINE, colour, t);
         lx += fonts.measure(face, size, t);
     }
     y += LINE + 10.0;

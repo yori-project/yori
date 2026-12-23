@@ -7,8 +7,10 @@ use super::super::layout::WindowId;
 use super::super::machines::{MachineId, MachineView, SessionView};
 use super::Workspace;
 use crate::language::messages::jump as says;
+use crate::language::messages::settings;
 use crate::language::messages::words::joined;
 use crate::language::{Message, Said, Theirs};
+use crate::model::sidebar;
 
 impl Workspace {
     /// What Jump anywhere lists, in its own order: each machine's sessions
@@ -66,7 +68,7 @@ impl Workspace {
         };
         let item = |m: &MachineView| Item {
             target: Target::Machine(m.id.as_str().into()),
-            title: m.label().into(),
+            title: m.label(),
             detail: Some(detail(m).into()),
             key: None,
         };
@@ -235,7 +237,7 @@ impl Workspace {
         let item = |id: &str, title: Message| Item {
             target: Target::Theme(id.into()),
             title: title.into(),
-            detail: Some(says::theme().into()),
+            detail: Some(settings::theme().into()),
             key: None,
         };
         let mut items: Vec<Item> =
@@ -299,12 +301,15 @@ impl Workspace {
 
 /// A session's row, on its machine (`on`, none for this one).
 fn session_item(m: &MachineView, s: &SessionView, on: Option<Theirs>) -> Item {
-    let state = super::super::state::session_state(&s.terminals);
+    let state = sidebar::state_words(&sidebar::session_state(&s.terminals));
     let session = match on {
         Some(machine) => joined(says::session(), machine),
         None => says::session(),
     };
-    let detail = if state == "running" { session } else { joined(session, state) };
+    let detail = match state {
+        Some(state) => joined(session, state),
+        None => session,
+    };
     Item {
         target: Target::Session { machine: m.id.as_str().into(), session: s.id.as_str().into() },
         title: Theirs::name(&s.name).into(),

@@ -254,7 +254,7 @@ impl Group {
     /// as the agents section has it, or the machine's name.
     pub fn title(&self) -> String {
         match &self.heading {
-            Heading::State(s) => super::sidebar::heading(*s).to_string(),
+            Heading::State(s) => s.label().to_string(),
             Heading::Machine(_, name) => name.clone(),
         }
     }

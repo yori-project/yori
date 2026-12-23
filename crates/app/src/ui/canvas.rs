@@ -59,6 +59,12 @@ impl<'a> Canvas<'a, '_> {
         self.text(row, set, shown)
     }
 
+    /// As [`Canvas::fitted`], for words that keep where they came from.
+    pub fn fitted_shown(&mut self, row: Rect, set: Type, words: Shown) -> f32 {
+        let shown = self.fonts.fit_shown(set.face, set.size, words, row.w.max(0.0));
+        self.text(row, set, shown)
+    }
+
     /// How wide `text` is, set in `set`.
     pub fn measure(&mut self, set: Type, text: &str) -> f32 {
         self.fonts.measure(set.face, set.size, text)

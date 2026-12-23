@@ -1,6 +1,6 @@
 //! How a machine is reached, and how its state and when it was last seen are said.
 
-use crate::language::messages::refusals;
+use crate::language::messages::{machines, refusals, words};
 use crate::language::{Said, Theirs};
 use std::time::{Duration, SystemTime};
 
@@ -67,11 +67,11 @@ impl Reach {
 
     /// The part after the state's word, for `state`'s `detail`: the round
     /// trip, since when it's offline (if it is known), or why it refused.
-    pub fn detail(&self, now: SystemTime) -> Option<String> {
+    pub fn detail(&self, now: SystemTime) -> Option<Said> {
         match self {
-            Reach::Online { rtt, .. } => Some(round_trip(*rtt)),
+            Reach::Online { rtt, .. } => Some(round_trip(*rtt).into()),
             Reach::Offline { last_seen, .. } => seen(*last_seen, now),
-            Reach::NotTrusted { why } => Some(why.clone()),
+            Reach::NotTrusted { why } => Some(Said::AsSent(why.clone())),
             _ => None,
         }
     }
@@ -79,17 +79,18 @@ impl Reach {
     /// The row's meta text: nothing while it answers (its
     /// dot says so; its path, "direct · LAN · 18 ms", is in its tooltip), else what needs
     /// you: "connecting…", "not answering", "offline · seen 3 min ago".
-    pub fn meta(&self, now: SystemTime) -> String {
-        if self.answers() { String::new() } else { self.words(now) }
+    pub fn meta(&self, now: SystemTime) -> Option<Said> {
+        (!self.answers()).then(|| self.words(now))
     }
 
     /// The row's meta text while the row is hovered, its buttons and star
     /// drawn beside it: an age in short ("offline · 2d ago", [`seen_short`]), so the
     /// machine's name keeps its room; anything else as [`Reach::meta`].
-    pub fn meta_short(&self, now: SystemTime) -> String {
+    pub fn meta_short(&self, now: SystemTime) -> Option<Said> {
         match self {
             Reach::Offline { last_seen: Some(at), .. } => {
-                format!("offline · {}", seen_short(now.duration_since(*at).unwrap_or_default()))
+                let age = now.duration_since(*at).unwrap_or_default();
+                Some(words::joined(machines::offline(), seen_short(age)).into())
             }
             _ => self.meta(now),
         }
@@ -98,18 +99,18 @@ impl Reach {
     /// Its state in words, whatever it is: "local", "direct ·
     /// LAN · 18 ms", "through relay.example.org · 140 ms", "not answering",
     /// "offline · seen 3 min ago": Jump anywhere's and a card's.
-    pub fn words(&self, now: SystemTime) -> String {
+    pub fn words(&self, now: SystemTime) -> Said {
         match self {
-            Reach::Local => "local".into(),
-            Reach::Connecting => "connecting…".into(),
+            Reach::Local => machines::local().into(),
+            Reach::Connecting => machines::connecting().into(),
             Reach::Online { rtt, path } => crate::model::machine_path::words(path, *rtt),
-            Reach::NotAnswering => "not answering".into(),
+            Reach::NotAnswering => machines::not_answering().into(),
             Reach::Offline { last_seen, .. } => match seen(*last_seen, now) {
-                Some(seen) => format!("offline · {seen}"),
-                None => "offline".into(),
+                Some(seen) => words::joined(machines::offline(), seen).into(),
+                None => machines::offline().into(),
             },
-            Reach::NotTrusted { .. } => "doesn't trust this machine".into(),
-            Reach::NotChecked => "not checked".into(),
+            Reach::NotTrusted { .. } => machines::doesnt_trust().into(),
+            Reach::NotChecked => machines::not_checked().into(),
         }
     }
 
@@ -148,35 +149,43 @@ impl Reach {
 }
 
 /// "18 ms", rounded to 1 ms; under 1 ms "<1 ms".
-pub fn round_trip(rtt: Duration) -> String {
+pub fn round_trip(rtt: Duration) -> Theirs {
     if rtt < Duration::from_millis(1) {
-        "<1 ms".into()
+        Theirs::number("<1 ms")
     } else {
-        format!("{} ms", (rtt.as_secs_f64() * 1000.0).round() as u64)
+        Theirs::number(format!("{} ms", (rtt.as_secs_f64() * 1000.0).round() as u64))
     }
 }
 
 /// "seen 3 min ago" ("seen just now" under a minute, then hours and
-/// days: [`yori_client::seen_words`], as `yori machines` says it), or
+/// days: as `yori machines` says it, [`yori_client::seen_words`]), or
 /// nothing when no client of this home is known to have reached it. When
 /// it was last reached is kept by this home's daemon
 /// ([`MachineView::last_seen`](super::MachineView::last_seen)) and by this run's client of the machine, the
 /// later of the two said, so a machine reached yesterday says so after the app
 /// is opened again. "never seen" is never said.
-pub fn seen(last_seen: Option<SystemTime>, now: SystemTime) -> Option<String> {
-    Some(yori_client::seen_words(now.duration_since(last_seen?).unwrap_or_default()))
+pub fn seen(last_seen: Option<SystemTime>, now: SystemTime) -> Option<Said> {
+    let age = now.duration_since(last_seen?).unwrap_or_default().as_secs();
+    let ago = match age {
+        0..60 => words::just_now(),
+        60..3600 => words::minutes_ago(age / 60),
+        3600..86_400 => words::hours_ago(age / 3600),
+        _ => words::days_ago(age / 86_400),
+    };
+    Some(machines::seen(ago).into())
 }
 
 /// When it was last reached, in short, for a hovered row ([`Reach::meta_short`]):
 /// "now" under a minute ("just now" doesn't leave an 8-letter name its
 /// room in the 262 px sidebar), then "3m ago", "5h ago", "2d ago", changing
 /// when [`seen`]'s words do ([`yori_client::seen_changes`]).
-pub fn seen_short(age: Duration) -> String {
+pub fn seen_short(age: Duration) -> Said {
     let age = age.as_secs();
     match age {
-        0..60 => "now".into(),
-        60..3600 => format!("{}m ago", age / 60),
-        3600..86_400 => format!("{}h ago", age / 3600),
-        _ => format!("{}d ago", age / 86_400),
+        0..60 => words::now(),
+        60..3600 => words::m_ago(age / 60),
+        3600..86_400 => words::h_ago(age / 3600),
+        _ => words::d_ago(age / 86_400),
     }
+    .into()
 }

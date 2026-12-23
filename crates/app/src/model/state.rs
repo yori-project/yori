@@ -30,7 +30,7 @@ use panes::panes_json;
 use person_card::person_card_json;
 use serde_json::{Value, json};
 use sidebar_rows::sidebar_json;
-pub use sidebar_rows::{session_state, terminal_state};
+pub use sidebar_rows::terminal_state;
 use strip::{strip_json, tabs_json};
 pub use styled_rows::styled_rows;
 use tab_views::{changes_json, history_json, viewer};

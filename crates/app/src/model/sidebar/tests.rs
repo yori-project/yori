@@ -104,16 +104,16 @@ fn workspace() -> Workspace {
 fn kinds(rows: &[Placed]) -> Vec<String> {
     rows.iter()
         .map(|p| match &p.row {
-            Row::Section(s) => s.clone(),
+            Row::Section(s) => s.label().in_english(),
             Row::Machine(m) => format!("machine {}", &m.as_str()[..2]),
             Row::SessionsLabel(_) => "Sessions".into(),
             Row::Session { session, pin: None, .. } => format!("session {session}"),
             Row::Session { session, pin: Some(_), .. } => format!("    session {session}"),
             Row::Terminal { terminal, pin: None, .. } => format!("term {terminal}"),
             Row::Terminal { terminal, pin: Some(_), .. } => format!("    term {terminal}"),
-            Row::AgentGroup(g) => heading(*g).to_string(),
+            Row::AgentGroup(g) => heading(*g).in_english(),
             Row::More { hidden, .. } => format!("{hidden} more"),
-            Row::KeptUnseen { .. } => p.row.note().unwrap(),
+            Row::KeptUnseen { .. } => p.row.note().unwrap().in_english(),
             Row::Shared { session, .. } => format!("shared {session}"),
             Row::Agent(a) => format!("agent {} {}", a.program.as_deref().unwrap_or("-"), a.place()),
             Row::Pin { folder, group, .. } => {
@@ -356,10 +356,10 @@ fn a_session_row_shows_its_agents_mark_and_title() {
     assert_eq!(look.agent.as_ref().map(|(id, _)| id.as_str()), Some("yori-fake-agent"));
     assert_eq!(look.more, 1);
     assert_eq!(look.subtitle.as_deref(), Some("Fixing the login bug"));
-    assert!(!session_two_lines(&w, m, &m.sessions[0]), "its title on its one line");
+    assert_eq!(session_meta(m, &m.sessions[0]), None, "its title on its one line");
     let plain = session_look(&w, m, &m.sessions[1]);
     assert_eq!(plain, SessionLook { agent: None, more: 0, subtitle: None }, "a shell: `>_`, one line");
-    assert!(!session_two_lines(&w, m, &m.sessions[1]));
+    assert_eq!(session_meta(m, &m.sessions[1]), None);
     // A title's leading spinner and `✳` are dropped.
     s.terminals[0].title = Some("✳ Fixing the login bug".into());
     w.on_machine_sessions(&build, vec![s.clone()]);
@@ -430,9 +430,9 @@ fn agents_are_grouped_working_idle_done_by_their_titles_spinner() {
     assert!(title_working(Some("⠂ Fixing the login bug")) && title_working(Some("◐ build")));
     assert!(!title_working(Some("✳ Fixing the login bug")) && !title_working(Some("cargo run")));
     assert!(!title_working(None));
-    assert_eq!(working_for(std::time::Duration::from_secs(133)), "2m 13s");
-    assert_eq!(working_for(std::time::Duration::from_secs(9)), "9s");
-    assert_eq!(working_for(std::time::Duration::from_secs(3900)), "1h 5m");
+    assert_eq!(working_for(std::time::Duration::from_secs(133)).in_english(), "2m 13s");
+    assert_eq!(working_for(std::time::Duration::from_secs(9)).in_english(), "9s");
+    assert_eq!(working_for(std::time::Duration::from_secs(3900)).in_english(), "1h 5m");
     let mut w = workspace();
     let build = MachineId::of(&fingerprint(3));
     let mut busy = session("busy", &[("agent-a", TerminalState::Running)]);
@@ -595,4 +595,21 @@ fn a_collapsed_machine_hides_its_sessions_and_a_long_list_ends_with_how_many_mor
         MAX_SESSION_ROWS
     );
     assert!(kinds(&rows).contains(&"3 more".to_string()));
+}
+
+#[test]
+fn a_session_not_running_says_its_most_telling_state_and_a_kept_one_when_it_comes_back() {
+    let w = workspace();
+    let m = w.machines.get(&MachineId::of(&fingerprint(3))).unwrap();
+    let says = |states: &[TerminalState]| {
+        let terminals: Vec<_> = states.iter().map(|state| ("t/1", state.clone())).collect();
+        let listed = SessionView::from(session("s", &terminals));
+        session_meta(m, &listed).map(|meta| (meta.whole().in_english(), meta.under.is_some()))
+    };
+    let (exited, lost) = (TerminalState::Exited { code: Some(0), ended_by: None }, TerminalState::Lost);
+    assert_eq!(says(&[TerminalState::Running, exited.clone()]), None, "one still runs");
+    assert_eq!(says(&[TerminalState::Running, TerminalState::Unreachable]), Some(("unreachable".into(), false)));
+    assert_eq!(says(&[lost, exited]), Some(("exited".into(), false)));
+    let kept = "lost (kept): comes back when build next starts";
+    assert_eq!(says(&[TerminalState::LostKept]), Some((kept.into(), true)), "on a second line");
 }

@@ -17,6 +17,7 @@ mod sections;
 
 use super::scene::{Item, Look, Scene, Target};
 use super::text::{Face, Fonts};
+use crate::language::messages::commands;
 use crate::language::messages::settings;
 use crate::language::{Said, Shown, Theirs};
 use crate::model::layout::Rect;
@@ -179,7 +180,7 @@ fn header(s: &mut Scene, form: &Form, look: &Look, fonts: &mut Fonts, inner: Rec
         fonts,
         Rect::new(inner.x, inner.y, 0.0, 30.0),
         Style { face: Face::UiSemibold, size: title, colour: ui.text },
-        look.show(settings::title()),
+        look.show(commands::settings()),
     );
     let (status, colour) = match (form.saving, form.status) {
         (true, _) => (Some(settings::saving().into()), ui.label),

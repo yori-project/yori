@@ -4,8 +4,12 @@
 
 use super::icons::{agents_icon, device, machine_icon, plus, star, state_colour};
 use super::{RAIL, text, text_size};
+use crate::language::Theirs;
+use crate::language::messages::{sidebar, words};
 use crate::model::commands::Command;
+use crate::model::keymap::with_keys;
 use crate::model::layout::Rect;
+use crate::model::sidebar::Section;
 use crate::model::sidebar::{self as rows};
 use crate::model::sidebar_top;
 use crate::model::theme::Rgba;
@@ -57,27 +61,20 @@ pub(crate) fn rail(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
         if w.machines.starred().id == m.id {
             star(s, cx + 7.0, r.y - 1.0, 9.0, true, ui.focus.with_alpha(1.0));
         }
-        let two: String =
-            if local { String::new() } else { m.name.chars().filter(|c| c.is_alphanumeric()).take(2).collect() };
-        let tw = fonts.measure(Face::UiSemibold, small, &two);
-        let colour = if m.reach.dimmed() { ui.label } else { ui.secondary };
-        text(
-            s,
-            (cx - tw / 2.0).round(),
-            baseline(fonts, Face::UiSemibold, small, r.y + 14.0, 16.0),
-            Face::UiSemibold,
-            small,
-            colour,
-            two,
-        );
-        s.hit_area(r, target, m.rail_tooltip(w.machines.direct_paths));
+        if !local {
+            let two: String = m.name.chars().filter(|c| c.is_alphanumeric()).take(2).collect();
+            let x = (cx - fonts.measure(Face::UiSemibold, small, &two) / 2.0).round();
+            let colour = if m.reach.dimmed() { ui.label } else { ui.secondary };
+            let b = baseline(fonts, Face::UiSemibold, small, r.y + 14.0, 16.0);
+            text(s, x, b, Face::UiSemibold, small, colour, look.show(Theirs::initials(two)));
+        }
+        s.hit_area(r, target, look.show(m.rail_tooltip(w.machines.direct_paths)));
         y += item;
     }
     let mut y = machines_end + 4.0;
-    for (n, target, label) in [
-        (shared, Target::RailShared, format!("Shared with you · {shared}")),
-        (agents, Target::RailAgents, format!("Agents · {agents}")),
-    ] {
+    for (n, target, section) in
+        [(shared, Target::RailShared, Section::Shared), (agents, Target::RailAgents, Section::Agents)]
+    {
         if n == 0 {
             continue;
         }
@@ -88,8 +85,8 @@ pub(crate) fn rail(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
         } else {
             agents_icon(s, cx - 7.0, r.y + 2.0, 14.0, ui.label);
         }
-        let count = n.to_string();
-        let cw = fonts.measure(Face::Ui, small, &count);
+        let count = look.show(Theirs::number(n));
+        let cw = fonts.measure(Face::Ui, small, count.text());
         let red = target == Target::RailAgents && needing > 0;
         text(
             s,
@@ -100,21 +97,22 @@ pub(crate) fn rail(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
             if red { ui.needs_you_text } else { ui.label },
             count,
         );
-        let label = if red { format!("{label}, {needing} need you") } else { label };
-        s.hit_area(r, target, label);
+        let label = words::joined(section.label(), Theirs::number(n));
+        let label = if red { words::listed(label, sidebar::need_you(needing as u64)) } else { label };
+        s.hit_area(r, target, look.show(label));
         y += item;
     }
     // The foot: "+ Add machine" over settings.
     let add = Rect::new(shift + 4.0, foot - item, RAIL - 8.0, RAIL_CHIP);
     rail_chip(s, look, add, look.hover == Some(Target::AddMachine));
     plus(s, cx, add.y + RAIL_CHIP / 2.0, 15.0, ui.label);
-    s.hit_area(add, Target::AddMachine, "Add a machine");
+    s.hit_area(add, Target::AddMachine, look.show(Command::ConnectMachine.title()));
     let gear = Rect::new(shift + 4.0, foot, RAIL - 8.0, RAIL_CHIP);
     rail_chip(s, look, gear, look.hover == Some(Target::Settings));
     cog(s, cx, gear.y + RAIL_CHIP / 2.0, 15.0, ui.label);
     crate::ui::update_pill::rail_dot(s, w, look, gear);
-    let settings_label = w.keymap.label(Command::Settings).unwrap_or_default();
-    s.hit_area(gear, Target::Settings, format!("Settings {settings_label}"));
+    let settings = with_keys(Command::Settings.title(), w.keymap.label(Command::Settings));
+    s.hit_area(gear, Target::Settings, look.show(settings));
 }
 
 /// A rail icon's chip: as wide as the rail's 4 px in from each side, and

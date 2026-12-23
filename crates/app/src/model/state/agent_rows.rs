@@ -32,7 +32,7 @@ fn agent(a: &super::super::agent_list::Listed) -> Value {
         // Its group: "needs you", "finished", "working",
         // "idle", "exited"; how long it has been in it, in seconds, where
         // that is known; and what it needs.
-        "group": super::super::sidebar::heading(a.state).to_lowercase(),
+        "group": a.state.label().to_lowercase(),
         "held_secs": a.held.map(|h| h.as_secs()),
         "needs": a.needs.map(|n| format!("{n:?}").to_lowercase()),
         "reports": a.reports,
@@ -56,9 +56,7 @@ pub(super) fn agents_view(w: &Workspace) -> Value {
         .iter()
         .map(|g| {
             let (group, machine) = match &g.heading {
-                super::super::agents_view::Heading::State(state) => {
-                    (super::super::sidebar::heading(*state).to_lowercase(), Value::Null)
-                }
+                super::super::agents_view::Heading::State(state) => (state.label().to_lowercase(), Value::Null),
                 super::super::agents_view::Heading::Machine(m, _) => ("machine".to_string(), json!(m.as_str())),
             };
             let rows: Vec<Value> = g

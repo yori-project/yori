@@ -109,7 +109,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 pub use tabs::{Group, MAX_ATTACHED, MAX_TABS, TabSlot};
-pub use update_pill::{BESIDE_TOOLTIP, Pill, Pressed};
+pub use update_pill::{Pill, Pressed};
 pub use windows::{CASCADE, WindowState};
 use yori_client::{Ratio, SessionId, Size, TerminalId, TerminalState};
 // The tests of `git_actions` and `tabs::start_tests` take these from here.

@@ -20,10 +20,10 @@ mod row;
 mod row_words;
 
 pub use agents_panel::{AGENTS_SHARE, Split, agent_rows, agents, split};
-pub use row::Row;
+pub use row::{Row, Section};
 pub use row_words::{
-    SessionLook, address, clean_title, heading, is_spinner, machine_two_lines, session_look, session_meta,
-    session_two_lines, shared_meta, terminal_line, terminal_meta, thousands, title_working, working_for,
+    Meta, SessionLook, address, clean_title, heading, is_spinner, machine_two_lines, session_look, session_meta,
+    session_state, shared_meta, state_words, terminal_line, terminal_meta, thousands, title_working, working_for,
 };
 
 /// A terminal of a session, as the sidebar lists it.
@@ -150,7 +150,7 @@ pub fn rows(w: &Workspace) -> (Vec<Placed>, f32) {
     let shared_rows: usize = shared.iter().map(|m| m.shared_sessions().len()).sum();
     if shared_rows > 0 {
         y += SECTION_GAP - ROW_GAP;
-        push(&mut out, &mut y, Row::Section("Shared with you".into()), LABEL, false, 0.0);
+        push(&mut out, &mut y, Row::Section(Section::Shared), LABEL, false, 0.0);
         for m in shared {
             for r in m.shared_sessions() {
                 let row = Row::Shared { machine: m.id.clone(), session: r.session };

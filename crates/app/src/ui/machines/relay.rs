@@ -54,7 +54,7 @@ pub(super) fn draw_path_line(s: &mut Scene, look: &Look, fonts: &mut Fonts, m: &
     let place = centred(x, y + LINE / 2.0, 20.0);
     path_mark(s, look, Mark::of(&path), place);
     let words = m.words(std::time::SystemTime::now());
-    text(s, fonts, Face::Ui, look.ui_size, x + place.w + 8.0, y, LINE, look.theme.ui.secondary, words);
+    text(s, fonts, Face::Ui, look.ui_size, x + place.w + 8.0, y, LINE, look.theme.ui.secondary, look.show(words));
     y + LINE
 }
 
@@ -97,7 +97,7 @@ pub(super) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts, p: &RelayPlan,
     s.rect(Rect::new(left, y, right - left, 1.0), ui.divider, 0.0);
     y += 1.0 + ABOVE;
     let title = look.ui_size * 14.0 / 13.0;
-    text(s, fonts, Face::UiSemibold, title, left, y, TITLE, ui.text, "Reach from anywhere".into());
+    text(s, fonts, Face::UiSemibold, title, left, y, TITLE, ui.text, "Reach from anywhere");
     if let Some(switch) = &p.row.switch {
         let at = Rect::new(right - SWITCH.0, y + 2.0, SWITCH.0, SWITCH.1);
         draw_switch(s, look, at, switch.on, switch.enabled);

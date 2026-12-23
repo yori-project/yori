@@ -4,6 +4,7 @@
 
 use super::{Effect, Workspace};
 use crate::language::messages::refusals;
+use crate::language::messages::sidebar;
 use crate::language::{Said, Theirs};
 use crate::model::catalog::conversation::{self, Form};
 use crate::model::catalog::{self, Entry, Kind};
@@ -34,11 +35,12 @@ pub enum MenuItem {
 
 impl MenuItem {
     /// As its button is labelled (`state`'s `buttons`).
-    pub fn label(&self) -> String {
+    pub fn label(&self) -> Said {
         match self {
-            MenuItem::Terminal => "New terminal tab".into(),
-            MenuItem::Agent(e) => format!("Agent {}", e.name),
+            MenuItem::Terminal => sidebar::new_terminal_tab(),
+            MenuItem::Agent(e) => sidebar::agent(Theirs::name(&e.name)),
         }
+        .into()
     }
 }
 

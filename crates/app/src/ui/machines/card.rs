@@ -6,6 +6,7 @@ use super::home_relay::draw_home_relay;
 use super::plan::{FootPlan, Plan};
 use super::version::draw_version;
 use super::{BUTTON, CHIP, FIELD, Ink, LABEL, LINE, NAME_FIELD, PAD, ROW, SSH_FIELD, button, field, text};
+use crate::language::Shown;
 use crate::model::layout::Rect;
 use crate::model::machines::Reach;
 use crate::model::theme::Rgba;
@@ -77,13 +78,13 @@ impl<'a> Pen<'a, '_> {
     fn name_row(&mut self, y: f32, field_x: f32) -> f32 {
         let m = self.p.m;
         crate::ui::sidebar::state_dot(self.s, self.look, self.left + 3.5, y + FIELD / 2.0, &m.shown_reach());
-        let words = m.meta(SystemTime::now());
+        let words = m.meta(SystemTime::now()).map_or_else(|| Shown::from(""), |words| self.look.show(words));
         let starred = self.w.machines.starred().id == m.id;
         let star_room = if starred { 22.0 } else { 0.0 };
         let (field_w, words_w) = if self.p.narrow {
             ((self.right - field_x - star_room).max(0.0), 0.0)
         } else {
-            let words_w = self.fonts.measure(Face::Ui, self.small, &words).min((self.right - self.left) * 0.4);
+            let words_w = self.fonts.measure(Face::Ui, self.small, words.text()).min((self.right - self.left) * 0.4);
             ((self.right - field_x - star_room - words_w - 16.0).clamp(0.0, NAME_FIELD), words_w)
         };
         let name_field = Rect::new(field_x, y, field_w, FIELD);
@@ -91,7 +92,7 @@ impl<'a> Pen<'a, '_> {
         if starred {
             self.star(name_field);
         }
-        self.state_words(y, &words, words_w, field_x)
+        self.state_words(y, words, words_w, field_x)
     }
 
     /// The name field, with what's typed in it while it is.
@@ -114,17 +115,17 @@ impl<'a> Pen<'a, '_> {
 
     /// The state in words: under the name field narrow, at the card's
     /// right beside it wide. Where the name's row ends.
-    fn state_words(&mut self, y: f32, words: &str, words_w: f32, field_x: f32) -> f32 {
+    fn state_words(&mut self, y: f32, words: Shown, words_w: f32, field_x: f32) -> f32 {
         let ui = &self.look.theme.ui;
         let colour = if matches!(self.p.m.reach, Reach::NotTrusted { .. }) { ui.needs_you_text } else { ui.label };
         if self.p.narrow {
             let y = y + FIELD;
-            let fitted = self.fonts.fit(Face::Ui, self.small, words, self.right - self.left - 16.0);
+            let fitted = self.fonts.fit_shown(Face::Ui, self.small, words, self.right - self.left - 16.0);
             text(self.s, self.fonts, Face::Ui, self.small, field_x, y, LINE, colour, fitted);
             return y + LINE + 4.0;
         }
-        let fitted = self.fonts.fit(Face::Ui, self.small, words, words_w);
-        let fw = self.fonts.measure(Face::Ui, self.small, &fitted);
+        let fitted = self.fonts.fit_shown(Face::Ui, self.small, words, words_w);
+        let fw = self.fonts.measure(Face::Ui, self.small, fitted.text());
         text(self.s, self.fonts, Face::Ui, self.small, self.right - fw, y, FIELD, colour, fitted);
         y + FIELD + 4.0
     }
@@ -170,7 +171,7 @@ impl<'a> Pen<'a, '_> {
         text(self.s, self.fonts, Face::Mono, self.small, self.value_x, vy, ROW, ui.text, fp);
         if self.p.card.copied {
             let cw = self.fonts.measure(Face::Ui, self.small, "Copied");
-            text(self.s, self.fonts, Face::Ui, self.small, copy.x - cw - 8.0, vy, ROW, ui.running, "Copied".into());
+            text(self.s, self.fonts, Face::Ui, self.small, copy.x - cw - 8.0, vy, ROW, ui.running, "Copied");
         }
         vy + ROW
     }
@@ -181,7 +182,7 @@ impl<'a> Pen<'a, '_> {
         let vy = self.label(y, "Addresses");
         let lines = (addresses.len().max(1) as f32) * LINE + 6.0;
         if addresses.is_empty() {
-            text(self.s, self.fonts, Face::Ui, self.small, self.value_x, vy + 3.0, LINE, ui.label, "none".into());
+            text(self.s, self.fonts, Face::Ui, self.small, self.value_x, vy + 3.0, LINE, ui.label, "none");
         }
         for (i, a) in addresses.iter().enumerate() {
             let a = self.fonts.fit(Face::Mono, self.small, a, self.right - self.value_x);
@@ -256,7 +257,7 @@ impl<'a> Pen<'a, '_> {
         let lw = self.fonts.measure(Face::Ui, self.small, lead);
         let mut cx = self.value_x;
         if self.right - self.value_x - lw > 80.0 {
-            text(self.s, self.fonts, Face::Ui, self.small, cx, y, CHIP, ui.label, lead.into());
+            text(self.s, self.fonts, Face::Ui, self.small, cx, y, CHIP, ui.label, lead);
             cx += lw + 8.0;
         }
         for host in w.ssh_suggestions() {

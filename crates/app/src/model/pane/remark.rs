@@ -1,7 +1,7 @@
 //! What a pane says of who drives it, and what may be done about it: its
 //! bar's words and its notes.
 
-use crate::language::messages::{panes, words};
+use crate::language::messages::{commands, panes, words};
 use crate::language::{Said, Theirs};
 
 /// What this pane's person may do about who drives, as ⌘J does it.
@@ -42,7 +42,7 @@ impl DriveAction {
     /// What its button's tooltip calls it.
     pub fn name(self) -> Said {
         match self {
-            DriveAction::Ask => panes::ask_to_drive(),
+            DriveAction::Ask => commands::ask(),
             DriveAction::Take => panes::take_control(),
             DriveAction::Cancel => panes::cancel_request(),
             DriveAction::HandBack => panes::hand_back_control(),

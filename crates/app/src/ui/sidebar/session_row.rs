@@ -5,6 +5,8 @@
 use super::icons::{avatar, row_icon};
 use super::row_people::{RowLook, RowPeople, push_hits};
 use super::{text, text_size};
+use crate::language::messages::{sidebar, words};
+use crate::language::{Said, Theirs};
 use crate::model::layout::Rect;
 use crate::model::machines::MachineView;
 use crate::model::person_card::{Place, SidebarRow};
@@ -16,7 +18,7 @@ use crate::ui::row_look;
 use crate::ui::scene::{Look, Scene, Target, baseline};
 use crate::ui::text::{Face, Fonts};
 use std::time::SystemTime;
-use yori_client::PinId;
+use yori_client::{PinId, TerminalState};
 
 /// One session's row: dot, name, and the others in it as avatars
 /// in their colours, three then "+N", or its state in words
@@ -51,73 +53,64 @@ pub(super) fn session_row(
     // Its agent's mark (none: `>_`) where the dot was, full strength while
     // it runs, dimmed once it doesn't, as tall as its text, 6 px in; its text
     // 26 px in, under its pin's.
-    let state = crate::model::state::session_state(&session.terminals);
-    let running = state == "running" && alpha == 1.0;
+    let running = rows::session_state(&session.terminals) == TerminalState::Running && alpha == 1.0;
     let look_of = rows::session_look(w, m, session);
     let b = baseline(fonts, Face::Ui, base, row.y, rows::ROW);
     // A shell's `>_` dulled, so the name leads.
     let colour = if running { ui.label } else { ui.label.with_alpha(alpha * 0.7) };
     row_icon(s, fonts, look, look_of.agent.as_ref().map(|(_, m)| m), running, row.x + 6.0, b, base, colour);
     let meta = rows::session_meta(m, session);
+    let whole = meta.as_ref().map(|meta| meta.whole());
     let copy = SidebarRow { terminal: None, pin };
-    let people = if meta.is_empty() { RowPeople::of(w, m, session, copy) } else { RowPeople::none(m, session, copy) };
-    let two_lines = rows::session_two_lines(w, m, session);
+    let people = if meta.is_none() { RowPeople::of(w, m, session, copy) } else { RowPeople::none(m, session, copy) };
     // Two lines: "lost (kept)" where the words go, and the rest ("comes
     // back when lab next starts") under the name, from under the dot.
-    let (meta, more) = match meta.split_once(": ") {
-        Some((first, rest)) if two_lines => (first.to_string(), Some(rest.to_string())),
-        _ => (meta, None),
-    };
-    let right_w = if !meta.is_empty() {
-        fonts.measure(Face::Ui, small, &meta).min(row.w * 0.6) + 8.0
-    } else {
-        people.width(fonts, small)
+    let (meta, more) = meta.map_or((None, None), |meta| (Some(look.show(meta.state)), meta.under));
+    let right_w = match &meta {
+        Some(meta) => fonts.measure(Face::Ui, small, meta.text()).min(row.w * 0.6) + 8.0,
+        None => people.width(fonts, small),
     };
     // More agents than the one whose mark is shown: "+1" after the name.
-    let extra = (look_of.more > 0).then(|| format!("+{}", look_of.more));
-    let extra_w = extra.as_ref().map_or(0.0, |e| fonts.measure(Face::Ui, small, e) + 6.0);
+    let extra = (look_of.more > 0).then(|| look.show(Theirs::number(format!("+{}", look_of.more))));
+    let extra_w = extra.as_ref().map_or(0.0, |e| fonts.measure(Face::Ui, small, e.text()) + 6.0);
     let name_x = row.x + 26.0;
     // One line: "yori · its agent's title", cut where it
     // must; under a pin just the title, the pin saying where.
-    let line = match &look_of.subtitle {
-        Some(title) if under_pin => title.clone(),
-        Some(title) => format!("{} · {title}", session.name),
-        None => session.name.clone(),
+    let of = Theirs::name(&session.name);
+    let line: Said = match &look_of.subtitle {
+        Some(title) if under_pin => Theirs::name(title).into(),
+        Some(title) => words::joined(of.clone(), Theirs::name(title)).into(),
+        None => of.clone().into(),
     };
-    let name = fonts.fit(Face::Ui, base, &line, (row.right() - 6.0 - name_x - right_w - extra_w).max(0.0));
+    let name =
+        fonts.fit_shown(Face::Ui, base, look.show(line), (row.right() - 6.0 - name_x - right_w - extra_w).max(0.0));
     let colour = if selected { ui.text } else { ui.secondary };
-    let name_w = fonts.measure(Face::Ui, base, &name);
+    let name_w = fonts.measure(Face::Ui, base, name.text());
     text(s, name_x, b, Face::Ui, base, colour.with_alpha(alpha), name);
     if let Some(extra) = extra {
         let b = baseline(fonts, Face::Ui, small, row.y, rows::ROW);
         text(s, name_x + name_w + 6.0, b, Face::Ui, small, ui.label.with_alpha(alpha), extra);
     }
-    if let Some(more) = &more {
+    if let Some(more) = more {
         let x = name_x;
-        let more = fonts.fit(Face::Ui, small, more, (row.right() - 6.0 - x).max(0.0));
+        let more = fonts.fit_shown(Face::Ui, small, look.show(more), (row.right() - 6.0 - x).max(0.0));
         let b = baseline(fonts, Face::Ui, small, row.y + rows::ROW - 4.0, 16.0);
         text(s, x, b, Face::Ui, small, ui.label.with_alpha(alpha), more);
     }
-    if !meta.is_empty() {
-        let meta = fonts.fit(Face::Ui, small, &meta, right_w - 8.0);
-        let mw = fonts.measure(Face::Ui, small, &meta);
+    if let Some(meta) = meta {
+        let meta = fonts.fit_shown(Face::Ui, small, meta, right_w - 8.0);
+        let mw = fonts.measure(Face::Ui, small, meta.text());
         let b = baseline(fonts, Face::Ui, small, row.y, rows::ROW);
         text(s, row.right() - 6.0 - mw, b, Face::Ui, small, ui.label.with_alpha(alpha), meta);
     }
     // In their colours, ringed in the row's (the board's).
     let at = RowLook { row, ring: ui.window, label: ui.label, alpha, small };
     let hits = people.draw(s, look, fonts, &at);
-    let mut label = if &m.id == w.machines.local_id() {
-        format!("Go to {}", session.name)
-    } else {
-        format!("Go to {} on {}", session.name, m.name)
-    };
-    // Its words whole in its tooltip too.
-    let words = rows::session_meta(m, session);
-    if !words.is_empty() {
-        label.push_str(&format!(" · {words}"));
+    let mut label = super::go_to(w, m, of);
+    if let Some(whole) = whole {
+        label = words::joined(label, whole).into();
     }
-    s.hit_area(row, target, label);
+    s.hit_area(row, target, look.show(label));
     push_hits(s, look, hits);
 }
 
@@ -165,46 +158,45 @@ pub(super) fn shared_row(
             let lw = fonts.measure(Face::UiSemibold, tiny, &letter);
             let b = baseline(fonts, Face::UiSemibold, tiny, place.y, 16.0);
             let colour = ui.secondary.with_alpha(alpha);
-            text(s, (place.x + (16.0 - lw) / 2.0).round(), b, Face::UiSemibold, tiny, colour, letter);
+            text(
+                s,
+                (place.x + (16.0 - lw) / 2.0).round(),
+                b,
+                Face::UiSemibold,
+                tiny,
+                colour,
+                look.show(Theirs::initials(letter)),
+            );
         }
     }
     let avatar = place;
     let mut end = row.right() - 6.0;
     if hovered {
-        let label = "Leave…";
-        let tw = fonts.measure(Face::UiMedium, small, label);
+        let label = look.show(sidebar::leave());
+        let tw = fonts.measure(Face::UiMedium, small, label.text());
         let bt = Rect::new(end - tw - 12.0, row.y + (rows::ROW - 22.0) / 2.0, tw + 12.0, 22.0);
         if look.hover.as_ref() == Some(&leave) {
             s.rect(bt, ui.selected, 5.0);
         }
         let by = baseline(fonts, Face::UiMedium, small, bt.y, bt.h);
         text(s, bt.x + 6.0, by, Face::UiMedium, small, ui.muted, label);
-        s.hit_area(bt, leave, format!("Leave {} on {}…", r.name, m.name));
+        s.hit_area(bt, leave, look.show(sidebar::leave_session(Theirs::name(&r.name), Theirs::name(&m.name))));
         end = bt.x - 6.0;
-    } else {
-        let meta = rows::shared_meta(m, r.role, now);
-        let meta = fonts.fit(Face::Ui, small, &meta, row.w * 0.55);
-        let mw = fonts.measure(Face::Ui, small, &meta);
-        text(
-            s,
-            end - mw,
-            baseline(fonts, Face::Ui, small, row.y, rows::ROW),
-            Face::Ui,
-            small,
-            ui.label.with_alpha(alpha),
-            meta,
-        );
+    } else if let Some(meta) = rows::shared_meta(m, r.role, now) {
+        let meta = fonts.fit_shown(Face::Ui, small, look.show(meta), row.w * 0.55);
+        let mw = fonts.measure(Face::Ui, small, meta.text());
+        let b = baseline(fonts, Face::Ui, small, row.y, rows::ROW);
+        text(s, end - mw, b, Face::Ui, small, ui.label.with_alpha(alpha), meta);
         end -= mw + 8.0;
     }
     let x = avatar.right() + 8.0;
-    let name = fonts.fit(Face::Ui, base, &format!("{} · {}", m.name, r.name), (end - x).max(0.0));
+    let says = words::joined(Theirs::name(&m.name), Theirs::name(&r.name));
+    let name = fonts.fit_shown(Face::Ui, base, look.show(says), (end - x).max(0.0));
     let colour = if selected { ui.text } else { ui.secondary };
     text(s, x, baseline(fonts, Face::Ui, base, row.y, rows::ROW), Face::Ui, base, colour.with_alpha(alpha), name);
     // The row under the button, so the button is on top.
-    s.hits.insert(
-        s.hits.len() - usize::from(hovered),
-        crate::ui::scene::Hit { rect: row, target, label: format!("Go to {} on {}", r.name, m.name).into() },
-    );
+    let label = look.show(sidebar::go_to_on(Theirs::name(&r.name), Theirs::name(&m.name)));
+    s.hits.insert(s.hits.len() - usize::from(hovered), crate::ui::scene::Hit { rect: row, target, label });
     // Its owner's card, over the row.
     if let Some(owner) = owner {
         let of = Place::SharedOwner { machine: m.id.clone(), session: session.clone() };

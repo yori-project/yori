@@ -64,7 +64,7 @@ impl Workspace {
             "id": m.id.as_str(),
             "name": m.name,
             "state": m.shown_reach().word(),
-            "meta": m.meta(now),
+            "meta": m.meta(now).map(|said| self.languages.show(&said).text().to_string()).unwrap_or_default(),
             "starred": self.machines.starred().id == m.id,
             "fingerprint": grouped(&m.id),
             "addresses": m.addresses,
@@ -81,7 +81,7 @@ impl Workspace {
             "removing": card.removing,
             "copied": card.copied,
             "version": self.version_json(m, &card, now),
-            "path": m.words(now),
+            "path": self.languages.show(&m.words(now)).text(),
             "home_relay": home_relay_json(m, &card),
             "relay": relay_json(m, &card),
         })

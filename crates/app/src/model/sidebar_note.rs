@@ -1,11 +1,12 @@
 //! The sidebar's quiet note above its footer (the
 //! `PathOnCard` board): shown while this machine's daemon says direct
 //! paths are off, because its networks can't be read. Its words are
-//! [`super::machine_path::UNREADABLE_NOTE`]; this says whether it shows
+//! the pack's (`machines.networks_unreadable`); this says whether it shows
 //! and how much room the rows leave it.
 
-use super::machine_path::UNREADABLE_NOTE;
 use super::workspace::Workspace;
+use crate::language::Said;
+use crate::language::messages::machines;
 use yori_client::DirectPaths;
 
 /// A line of the note's 12 px text.
@@ -28,10 +29,10 @@ const SIZE: f32 = 12.0;
 const CHARACTER: f32 = 0.5;
 
 /// The note's words, while it shows.
-pub fn note(w: &Workspace) -> Option<&'static str> {
+pub fn note(w: &Workspace) -> Option<Said> {
     match w.machines.direct_paths {
         DirectPaths::On => None,
-        DirectPaths::OffNetworksUnreadable => Some(UNREADABLE_NOTE),
+        DirectPaths::OffNetworksUnreadable => Some(machines::networks_unreadable().into()),
     }
 }
 
@@ -42,7 +43,7 @@ pub fn note(w: &Workspace) -> Option<&'static str> {
 pub fn room(w: &Workspace, width: f32) -> f32 {
     let Some(words) = note(w) else { return 0.0 };
     let per_line = ((width - INSET_X) / (SIZE * CHARACTER)).max(1.0) as usize;
-    let lines = wrapped_lines(words, per_line) + 1;
+    let lines = wrapped_lines(w.languages.show(&words).text(), per_line) + 1;
     PAD_Y + lines as f32 * LINE + GAP
 }
 

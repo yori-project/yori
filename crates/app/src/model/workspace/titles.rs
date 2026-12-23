@@ -5,7 +5,7 @@ use super::super::layout::{PaneId, TabId};
 use super::super::machines::MachineId;
 use super::super::strip;
 use super::Workspace;
-use crate::language::messages::{panes, settings};
+use crate::language::messages::{commands, panes};
 use crate::language::{Said, Theirs};
 use yori_client::SessionId;
 
@@ -28,7 +28,7 @@ impl Workspace {
         let theirs = |name: &str| Theirs::name(strip::tab_title(name)).into();
         let Some(t) = self.layout.tab(tab) else { return panes::terminal().into() };
         if self.settings_tab == Some(t.focus) {
-            return settings::title().into();
+            return commands::settings().into();
         }
         if self.is_agents_view(t.focus) {
             return panes::agents().into();

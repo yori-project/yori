@@ -2,6 +2,7 @@
 //! and rail, and the Agents view it opens.
 
 use crate::model::commands::Command;
+use crate::model::sidebar::Section;
 use crate::ui::drag::Drag;
 use crate::ui::scene::Target;
 use crate::ui::{App, target_command};
@@ -80,7 +81,7 @@ impl App {
                 drop(self.run_command(target_command::of(&target), &[]))
             }
             Target::RailMachine(id) => self.workspace.reveal_machine(&id),
-            Target::RailShared => self.workspace.reveal_section("Shared"),
+            Target::RailShared => self.workspace.reveal_section(Section::Shared),
             _ => unreachable!("only the targets `press` routes to `press_sidebar_button` reach it"),
         }
     }

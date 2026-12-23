@@ -6,7 +6,7 @@
 //! chips opens it with the ports not drawn instead, one row each.
 
 use super::Workspace;
-use crate::language::messages::panes;
+use crate::language::messages::{commands, panes};
 use crate::language::{Said, Theirs};
 use crate::model::commands::Command;
 use crate::model::layout::{Axis, PaneId, WindowId};
@@ -47,10 +47,10 @@ impl PaneMenuAction {
             PaneMenuAction::CopyLink => panes::copy_link(),
             PaneMenuAction::Echo => panes::echo(),
             PaneMenuAction::StopEcho => panes::stop_echo(),
-            PaneMenuAction::SplitRight => panes::split_right(),
-            PaneMenuAction::SplitDown => panes::split_down(),
-            PaneMenuAction::Keep => panes::keep(),
-            PaneMenuAction::DontKeep => panes::dont_keep(),
+            PaneMenuAction::SplitRight => return Command::SplitRight.title(),
+            PaneMenuAction::SplitDown => return Command::SplitDown.title(),
+            PaneMenuAction::Keep => return Command::KeepTerminal.title(),
+            PaneMenuAction::DontKeep => commands::dont_keep_terminal(),
         };
         label.into()
     }

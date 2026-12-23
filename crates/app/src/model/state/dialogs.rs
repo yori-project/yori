@@ -14,7 +14,7 @@ pub(super) fn new_tab_menu(w: &Workspace) -> Value {
     let items = w.new_tab_items(&menu.machine);
     json!({
         "machine": menu.machine.as_str(),
-        "items": items.iter().map(|i| i.label()).collect::<Vec<_>>(),
+        "items": items.iter().map(|i| w.languages.show(&i.label()).text().to_string()).collect::<Vec<_>>(),
         "selected": menu.selected,
         "looking": w.installs.looking(&menu.machine),
     })

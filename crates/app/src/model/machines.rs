@@ -39,8 +39,6 @@ pub use unreachable::Unreachable;
 /// then those expanded in the sidebar, in its order. Machines past the
 /// 32nd start collapsed.
 pub const KEPT: usize = 32;
-/// What the row of the machine the app runs on says.
-pub const THIS_MACHINE: &str = "This machine";
 /// The most machines drawn: the trust store's.
 pub const MAX_MACHINES: usize = 1024;
 /// The most session rows drawn under one machine, then "N more".
