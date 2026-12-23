@@ -1,6 +1,7 @@
 //! What a usage report holds of the machines a person owns, gathered when
-//! one is due: each machine reached now is asked its usage ID, and those
-//! still being dialed are waited for, a minute at most. Its own module as
+//! one is due: once the list of machines is read, each one reached is asked
+//! its usage ID, and those still being dialed are waited for, a minute at
+//! most. Its own module as
 //! the one place that decides which machines a report counts.
 
 use super::{Daemon, Effect, Workspace};
@@ -33,8 +34,8 @@ pub struct Gathered {
     pub round: u64,
     /// The machines, in the sidebar's order.
     pub machines: Vec<OwnedMachine>,
-    /// Whether these are all there are: this machine's daemon has listed
-    /// the machines it dials.
+    /// Whether these are all there are: this machine is left out while its
+    /// daemon is unavailable.
     pub complete: bool,
 }
 
@@ -42,7 +43,8 @@ pub struct Gathered {
 #[derive(Debug, Clone)]
 pub struct Gathering {
     round: u64,
-    until: Instant,
+    /// When it stops waiting for them, once their list is read.
+    until: Option<Instant>,
     /// The machines asked for their usage ID, with the answer once it comes.
     asked: BTreeMap<MachineId, Option<Answer>>,
 }
@@ -62,13 +64,14 @@ enum Standing {
 }
 
 impl Gathering {
-    /// Gather the machines for report round `round`, from now.
-    pub fn new(round: u64, now: Instant) -> Gathering {
-        Gathering { round, until: now + GATHER_WITHIN, asked: BTreeMap::new() }
+    /// Gather the machines for report round `round`.
+    pub fn new(round: u64) -> Gathering {
+        Gathering { round, until: None, asked: BTreeMap::new() }
     }
 
-    /// When it stops waiting.
-    pub fn until(&self) -> Instant {
+    /// When it stops waiting; `None` until the list of machines is read,
+    /// which takes a daemon to connect.
+    pub fn until(&self) -> Option<Instant> {
         self.until
     }
 
@@ -80,30 +83,33 @@ impl Gathering {
     }
 
     /// Ask the machines of `w` reached since for their usage IDs: every
-    /// machine it owns, once each has answered or the time is up.
+    /// machine it owns, once each has answered or the time is up. None
+    /// before their list is read: a report without it would use up the day.
     pub fn turn(&mut self, w: &mut Workspace, now: Instant) -> Option<Gathered> {
-        let reached = w.machines.visible_owned().filter(|m| w.standing(m) == Standing::Reached);
+        if !w.machines.listed {
+            return None;
+        }
+        let until = *self.until.get_or_insert(now + GATHER_WITHIN);
+        let reached = w.machines_counted().filter(|m| w.standing(m) == Standing::Reached);
         let unasked: Vec<MachineId> = reached.map(|m| m.id.clone()).filter(|id| !self.asked.contains_key(id)).collect();
         for machine in unasked {
             self.asked.insert(machine.clone(), None);
             w.effects.push(Effect::UsageId { machine });
         }
-        if now < self.until && self.awaits(w) {
+        if now < until && self.awaits(w) {
             return None;
         }
-        let machines = w.machines.visible_owned().map(|m| self.counted(w, m)).collect();
-        Some(Gathered { round: self.round, machines, complete: w.machines.listed })
+        let machines = w.machines_counted().map(|m| self.counted(w, m)).collect();
+        Some(Gathered { round: self.round, machines, complete: !w.this_machine_is_left_out() })
     }
 
     /// Whether an answer may still come.
     fn awaits(&self, w: &Workspace) -> bool {
-        let list_awaited = !w.machines.listed && !matches!(w.daemon, Daemon::Unavailable(_));
-        list_awaited
-            || w.machines.visible_owned().any(|m| match w.standing(m) {
-                Standing::Reached => matches!(self.asked.get(&m.id), Some(None)),
-                Standing::Pending => true,
-                Standing::NotReached => false,
-            })
+        w.machines_counted().any(|m| match w.standing(m) {
+            Standing::Reached => matches!(self.asked.get(&m.id), Some(None)),
+            Standing::Pending => true,
+            Standing::NotReached => false,
+        })
     }
 
     fn counted(&self, w: &Workspace, machine: &MachineView) -> OwnedMachine {
@@ -117,6 +123,17 @@ impl Gathering {
 }
 
 impl Workspace {
+    /// The machines a report counts: those the person owns, this one only
+    /// while it runs a daemon.
+    fn machines_counted(&self) -> impl Iterator<Item = &MachineView> {
+        let left_out = self.this_machine_is_left_out();
+        self.machines.visible_owned().filter(move |m| !(left_out && m.kind == Kind::Local))
+    }
+
+    fn this_machine_is_left_out(&self) -> bool {
+        !self.machines.remote_only && matches!(self.daemon, Daemon::Unavailable(_))
+    }
+
     /// Whether `machine` can say what a report counts, as it is now.
     fn standing(&self, machine: &MachineView) -> Standing {
         let connected = match (&self.daemon, &machine.reach) {

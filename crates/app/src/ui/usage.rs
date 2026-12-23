@@ -44,7 +44,7 @@ impl Reporting {
     /// The machines are needed for `round`: nothing is asked of any once
     /// the setting is off.
     pub fn gather(&mut self, round: u64) {
-        self.gathering = self.usage.is_on().then(|| Gathering::new(round, Instant::now()));
+        self.gathering = self.usage.is_on().then(|| Gathering::new(round));
     }
 
     /// The settings are `settings`: a gathering under way ends with the
@@ -73,7 +73,7 @@ impl App {
             self.reporting.usage.machines_gathered(gathered);
             self.reporting.gathering = None;
         }
-        self.reporting.gathering.as_ref().map(Gathering::until)
+        self.reporting.gathering.as_ref().and_then(Gathering::until)
     }
 
     /// The privacy policy, in the browser.
