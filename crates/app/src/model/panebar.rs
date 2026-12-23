@@ -181,7 +181,7 @@ pub struct Bar {
     /// The zoom button is drawn: the pane's tab has more than one pane in
     /// a session whose panes stay put (a shared one), or it is zoomed.
     pub zoomable: bool,
-    /// The "Move pane to a tab of its own" button is drawn in the zoom
+    /// The "Move pane to a new tab" button is drawn in the zoom
     /// button's place: a pane of a solo session's split, not zoomed.
     pub to_tab: bool,
     /// The pane lifts when its bar is dragged, or why

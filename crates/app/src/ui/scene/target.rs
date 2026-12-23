@@ -169,7 +169,7 @@ pub enum Target {
     Zoom(PaneId),
     /// Something in a pane's find field.
     Find(PaneId, crate::ui::terminal::find::FindHit),
-    /// A pane's "Move pane to a tab of its own" button, in the zoom
+    /// A pane's "Move pane to a new tab" button, in the zoom
     /// button's place in a solo session's split.
     ToTab(PaneId),
     /// A person's avatar, or a "+N", where it is drawn: its tooltip says

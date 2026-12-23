@@ -963,7 +963,7 @@ its id, its terminal, its attachment, its screen and its scroll.
   - **Anywhere else**, it goes back. Escape, or the window losing the
     focus, puts it back.
 - **A tab of one pane**: its bar drags its tab, as dragging the tab does.
-- **`pane.to-tab [pane] [before tab]`**, "Move pane to a tab of its own"
+- **`pane.to-tab [pane] [before tab]`**, "Move pane to a new tab"
   in Jump anywhere, rebindable, with no default key, and the bar's button:
   the pane becomes a new tab right after its tab (or before the tab
   named). In a tab of one pane it's refused: "it's its tab's only pane".
@@ -1614,8 +1614,7 @@ Buttons: a pane bar's `Chat ⌘⇧C` (`Chat Ctrl+Shift+Alt+C` on Linux),
 `Expand chat`, `Back beside the panes`, `Collapse chat`, `People and devices`,
 `Back to the chat`, `Message`, `Send`, `Accept`, `Add to chat`, `Not
 now`, `Add`, `Drop this chat`, a link's `Open https://…` (it opens
-counted in `links`, as a terminal's), and a row's `1 unread in the chat:
-open it`.
+counted in `links`, as a terminal's), and a row's `1 unread in the chat`.
 
 When a chat replaces items a later Yori kept in this home's chat files
 (`ChatEvent::Replaced`), the chat says so in one line under its entries
@@ -1918,7 +1917,7 @@ an owner of kai-box reads its files", and the daemon refuses anyway.
   first click on a pin's agent button opens the **preferred agent picker**
   (tooltip "Choose preferred agent for <folder> on <machine>") so you can
   pick your preferred agent (saved to `settings.toml` as `agent` and
-  started immediately) or choose "Use most-used"; subsequent clicks
+  started immediately) or choose "Use the most used"; subsequent clicks
   quick-start right away. The new-tab menu lists every installed
   agent either way.
   The most-used agent is the catalog agent started most often on
@@ -2403,7 +2402,7 @@ The app renders the guest’s controls even with no daemon or panes.
 | Previous / next session's tabs (provisional) | ⌘⌥[ / ⌘⌥] | Ctrl+Shift+Alt+PageUp / Ctrl+Shift+Alt+PageDown |
 | Close pane | ⌘W | Ctrl+Shift+W |
 | Zoom pane, or zoom it back (provisional) | ⌘⇧↩ | Ctrl+Shift+Alt+Enter |
-| Move pane to a tab of its own (`pane.to-tab`; Jump anywhere, rebindable) | none | none |
+| Move pane to a new tab (`pane.to-tab`; Jump anywhere, rebindable) | none | none |
 | Move pane to a private session (`pane.to-private`; Jump anywhere, rebindable) | none | none |
 | Select tab 1–9 | ⌘1–9 | Ctrl+Shift+1–9 |
 | Drive: take, ask, or hand back | ⌘J | Ctrl+Shift+J |
@@ -3131,7 +3130,7 @@ open that app here"**. Add an icon to this table before using it.
 | Person with a plus | pane bar | Invite people to this session | "Invite people ⌘S" |
 | Box split down the middle | pane bar | Split this pane | "Split ⌘D" |
 | Corner arrows | pane bar, only in a tab of more than one pane or zoomed, and in a solo session's split only zoomed | Zoom this pane, or zoom it back | "Zoom ⌘⇧↩" / "Zoom back ⌘⇧↩" |
-| A tab over a pane, an arrow rising out of it | pane bar, in zoom's place on a solo session's split | Move this pane to a tab of its own, right after its tab | "Move pane to a tab of its own" |
+| A tab over a pane, an arrow rising out of it | pane bar, in zoom's place on a solo session's split | Move this pane to a tab of its own, right after its tab | "Move pane to a new tab" |
 | Cross | pane bar | Close this pane | "Close pane ⌘W" |
 | Cross, small (7 px, 1.5 px strokes) | a hovered tab, at its end | Close this tab: each of its panes as ⌘W | "Close tab api ⌘W" (the key only for a tab of one pane) |
 | Branch: two commits and a branch | pane bar, before the branch; the changes view's branch and its commit field | The branch (with the bar's chevron: a list to switch it from): not a button by itself | none (the branch is "Switch branch from main") |

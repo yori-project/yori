@@ -43,7 +43,7 @@ const BEFORE_GIT_MENU: &[(&str, &str)] = &[
     ("pane.previous", "Previous pane"),
     ("pane.close", "Close pane"),
     ("pane.zoom", "Zoom pane"),
-    ("pane.to-tab", "Move pane to a tab of its own"),
+    ("pane.to-tab", "Move pane to a new tab"),
     ("pane.to-private", "Move pane to a private session"),
     ("terminal.end", "End terminal"),
     ("terminal.keep", "Keep terminal"),

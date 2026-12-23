@@ -224,10 +224,9 @@ Not covered: the network and machines handing over play no part here.
   heard, on inotify and kqueue.
 - Smoke: with a person's `ja.toml` for the footer, two problems in the
   settings files show their count in Japanese; removing the line brings
-  English back, with no restart; the footer, the settings
-  tab and Jump anywhere's commands pass the check in `qps-Ploc`.
-  That a window's title follows the language is checked with the area that
-  moves the titles: no title is a message yet.
+  English back, with no restart, a window's title with it; the footer, the
+  sidebar, the tabs, the pane bars, the settings tab and Jump anywhere's
+  commands pass the check in `qps-Ploc`.
 
 - S-190 to S-195 come with the tasks that finish what they show.
 

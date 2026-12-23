@@ -3037,7 +3037,7 @@ fn panes_to_tabs(app: &Smoke) {
         assert_eq!(p["bar"]["movable"], true);
     }
     let labels = yori_automation::state::labels(&s);
-    assert!(labels.contains(&"Move pane to a tab of its own"), "{labels:?}");
+    assert!(labels.contains(&"Move pane to a new tab"), "{labels:?}");
     let at = |s: &Value, id: &str| rect(&pane(s, id).unwrap()["rect"]);
     // The right pane by its bar's title, onto the left pane's left edge.
     let (r, l) = (at(&s, &right), at(&s, &left));
@@ -3122,7 +3122,7 @@ fn panes_to_tabs(app: &Smoke) {
     app.run("tab.previous");
     app.run("pane.split-right");
     app.until("split once more", |s| shown(s).len() == 2 && shown(s).iter().all(|p| p["state"] == "running"));
-    app.click("Move pane to a tab of its own");
+    app.click("Move pane to a new tab");
     app.until("its pane in a tab of its own", |s| s["tabs"].as_array().unwrap().len() == tabs + 2);
     let r = app.try_run("pane.to-tab", &[]);
     assert_eq!(r["ok"], false, "a tab's only pane has nothing to leave: {r}");

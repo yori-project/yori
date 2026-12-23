@@ -54,7 +54,13 @@ fn languages() {
     write_japanese(&app, JAPANESE);
     app.until("the file repaired in place", |s| s["footer"] == "設定ファイルに問題が2件あります");
 
+    app.run("settings.open");
+    write_japanese(&app, &format!("{JAPANESE}\n[commands]\nsettings = \"設定\"\n"));
+    let titled = |s: &Value, title: &str| s["windows"].as_array().unwrap().iter().any(|w| w["title"] == title);
+    app.until("a window titled in Japanese", |s| titled(s, "設定"));
+
     app.edit_settings(TWO_PROBLEMS);
+    app.until("the window titled in English", |s| titled(s, "Settings"));
     let s = app.until("English again", |s| s["footer"] == "2 problems in your settings files");
     assert_eq!(s["language"]["chosen"], "en");
 }
