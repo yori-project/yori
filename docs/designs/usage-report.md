@@ -1,6 +1,6 @@
 # Design T9f.1: the daily report
 
-Gate: [M9f](../gates/M9f.md) · Status: **Reviewed** (2026-12-23)
+Gate: [M9f](../gates/M9f.md) · Status: **Built** (2026-12-23)
 
 On each UTC day the app is used, it sends one small anonymous report to
 Yori's collector ([its design](usage-collector.md)), unless turned off.

@@ -3525,7 +3525,7 @@ reads (`reads`), its `help` and whether it `warns`, the window's
 App settings live in `settings.toml`: theme (light, dark, or system), font
 and size, UI zoom, Option-as-Alt (macOS), notification sounds, local echo
 (remote, always, off), minimum contrast, clipboard writes by programs,
-usage reporting (on by default, D35; not built yet).
+anonymous usage reports (on by default, D35; "Usage reports").
 
 Part 1 builds the theme, terminal font and size, UI font
 size, Option-as-Alt (`off`, `left`, `right` or `both`; default `off`),
@@ -3566,6 +3566,36 @@ kept, beyond a lost one's "lost (kept)". `settings.toml`, `keys.toml` and `theme
 differs from the defaults; the settings tab (⌘,) and edits by hand both
 apply at once, and a bad value is reported with its line while the rest
 applies.
+
+### Usage reports
+
+Status: **Built** (M9f). On each UTC day the app is used it sends one
+anonymous report ([the privacy policy](PRIVACY.md), [its
+design](designs/usage-report.md)).
+
+- **The setting**: `usage_reports` in `settings.toml`, `true` by default;
+  General's last row, "Anonymous usage reports", says what is sent, with a
+  "Privacy policy" button that opens the policy in the browser and a switch.
+  Unlike every other setting it doesn't keep what applied before when it
+  can't be read (a value that is neither, a file that isn't TOML or can't be
+  read, a link to nothing): it is then unknown, nothing is sent, the switch
+  shows off, and the usage ID is kept.
+- **Use** is a key press, a click or text from an input method in any window.
+  Being open isn't.
+- **What it holds**: the app's usage ID, and each machine the person owns
+  with its own usage ID and session count. This machine is among them only
+  while it runs a daemon. The first use of the day asks the connected
+  machines for their IDs and waits up to a minute for those still being
+  dialed. One not reached is reported without sessions, under the ID it last
+  told.
+- **When it fails** it is tried again after 15 minutes, then every hour of
+  that day, and never shown.
+- **`usage.json`** in `YORI_APP_HOME` (0600) keeps the app's usage ID, the
+  machines' and the day last reported. Turning reports off deletes it.
+- **Where to**: the address is built into a version tag's builds alone. Any
+  other build has none and never reports. A `harness` build reads
+  `YORI_USAGE_COLLECTOR` when it starts and takes only an `http` address on
+  this machine.
 
 ### The bell's sound and mark
 

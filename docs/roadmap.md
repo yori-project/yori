@@ -105,7 +105,7 @@ Native Windows `yori-app.exe` connecting directly to Linux servers using
 
 ### M9f: Anonymous usage counts ([gate](gates/M9f.md), locked 2026-12-23)
 
-- **T9f.1 The daily report**: the setting, and one report on each
+- **T9f.1 The daily report** (built): the setting, and one report on each
   day of use with random usage IDs and sessions for each owned machine.
   Needs each machine's usage ID from its daemon.
 - **T9f.2 The counter service**: matches reports by usage ID, keeps
