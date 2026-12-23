@@ -104,11 +104,12 @@ pub fn deb_control(version: &str, arch: LinuxArch, installed_kib: u64, min_glibc
          Installed-Size: {installed_kib}\n\
          Maintainer: {MAINTAINER}\n\
          Homepage: {HOMEPAGE}\n\
-         Depends: libc6 (>= {min_glibc}), libgcc-s1, libvulkan1, libxkbcommon0\n\
+         Depends: libc6 (>= {min_glibc}), libgcc-s1, libvulkan1, libxkbcommon0{sandbox}\n\
          Recommends: libwayland-client0, libx11-6, mesa-vulkan-drivers, fonts-noto-color-emoji\n\
          Description: {SUMMARY}\n\
          {body}\n",
         arch = arch.deb_name(),
+        sandbox = if arch == LinuxArch::X86_64 { ", bubblewrap" } else { "" },
     ))
 }
 
@@ -135,6 +136,9 @@ pub fn rpm_spec(version: &str, stage_root: &Path, license_dir: &Path) -> io::Res
          AutoReqProv:    no\n\
          Requires:       libvulkan.so.1()(64bit)\n\
          Requires:       libxkbcommon.so.0()(64bit)\n\
+         %ifarch x86_64\n\
+         Requires:       bubblewrap\n\
+         %endif\n\
          Recommends:     libwayland-client.so.0()(64bit)\n\
          Recommends:     libX11.so.6()(64bit)\n\
          \n\
@@ -254,10 +258,12 @@ mod tests {
             "Version: 0.1.15",
             "Architecture: amd64",
             "Installed-Size: 42000",
-            "Depends: libc6 (>= 2.39), libgcc-s1, libvulkan1, libxkbcommon0",
+            "Depends: libc6 (>= 2.39), libgcc-s1, libvulkan1, libxkbcommon0, bubblewrap",
         ] {
             assert!(control.lines().any(|l| l == line), "{line} missing in:\n{control}");
         }
+        let arm = deb_control("0.1.15", LinuxArch::Aarch64, 42000, "2.39").unwrap();
+        assert!(!arm.contains("bubblewrap"));
         assert!(deb_control("0.1.15\nBad: 1", LinuxArch::X86_64, 1, "2.39").is_err());
 
         let spec = rpm_spec("0.1.15", Path::new("/tmp/stage"), Path::new("/tmp/repo")).unwrap();
@@ -273,6 +279,7 @@ mod tests {
         ] {
             assert!(spec.lines().any(|l| l == line), "{line} missing in:\n{spec}");
         }
+        assert!(spec.contains("%ifarch x86_64\nRequires:       bubblewrap\n%endif"));
         assert!(!spec.contains("BuildArch:"), "BuildArch breaks cross-arch rpmbuild --target:\n{spec}");
         assert!(rpm_spec("0.1.15", Path::new("/tmp/%bad"), Path::new("/tmp/repo")).is_err());
     }

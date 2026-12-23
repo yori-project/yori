@@ -121,3 +121,12 @@ The licence, as each carries it:
     DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
     FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
     OTHER DEALINGS IN THE FONT SOFTWARE.
+
+## Extensions on Apple silicon and x86-64 Linux
+
+The embedded portable runner uses wasmi, wasmi_collections, wasmi_core,
+wasmi_ir, wasmparser and bitflags under Apache-2.0. The Mac isolation
+probe uses libc under Apache-2.0. The runner also includes libm and spin
+under MIT. The app prints the notices and licence texts with
+`yori-app --third-party-notices`. The independent package locks in
+`crates/app/panels` identify the exact versions.

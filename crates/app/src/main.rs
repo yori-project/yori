@@ -10,7 +10,20 @@ fn main() {
     if let Some(status) = yori_app::panel_supervisor() {
         std::process::exit(status);
     }
-    if std::env::args_os().nth(1).is_some_and(|a| a == "--version") {
+    let option = std::env::args_os().nth(1);
+    #[cfg(feature = "distributed-panels")]
+    if option.as_deref() == Some(std::ffi::OsStr::new("--third-party-notices")) {
+        println!(
+            "{}",
+            concat!(
+                include_str!("../../../THIRD_PARTY_NOTICES.md"),
+                include_str!("../../../LICENSE-APACHE"),
+                include_str!("../panels/distribution/LICENSES.txt"),
+            )
+        );
+        return;
+    }
+    if option.is_some_and(|a| a == "--version") {
         attach_parent_console();
         println!("yori-app {}", yori_version::Version::parse(yori_version::stamped!()).shown());
         return;

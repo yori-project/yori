@@ -16,7 +16,7 @@
 
 A distribution feature includes panels. Its build script rejects harness
 features, unsupported targets and developer overrides. Keep the public
-authority as a typed 32-byte constant. Keep the two signed Mac files from
+authority as a pinned 32-byte JSON array. Keep the two signed Mac files from
 the reviewed signing run in the source tree as non-executable inputs.
 Rebuild the Linux runner from locked source for musl with remapped Cargo
 paths before joint inputs switch Cargo offline. No new client, guest or

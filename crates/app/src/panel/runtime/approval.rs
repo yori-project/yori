@@ -34,7 +34,11 @@ fn authority() -> Option<Authority> {
         }
         return serde_json::from_str(include_str!("../../../tests/fixtures/root.json")).ok();
     }
-    let key: Option<[u8; 32]> = serde_json::from_str(include_str!("../../../panels/approval-key.json")).ok()?;
+    #[cfg(feature = "distributed-panels")]
+    let encoded = include_str!(concat!(env!("OUT_DIR"), "/authority"));
+    #[cfg(not(feature = "distributed-panels"))]
+    let encoded = include_str!("../../../panels/approval-key.json");
+    let key: Option<[u8; 32]> = serde_json::from_str(encoded).ok()?;
     Some(Authority { key: key?, now: SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs() })
 }
 
