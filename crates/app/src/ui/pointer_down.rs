@@ -29,7 +29,6 @@ impl App {
     /// `button` going down where the pointer is, `shift` held or not: an
     /// open card takes it first, then a pane, then what it is on.
     pub(super) fn pointer_down(&mut self, button: yori_vt::MouseButton, shift: bool) {
-        self.reporting.note_use();
         let (x, y) = self.ui().pointer;
         let Some(target) = self.ui().scene.hit(x, y).map(|h| h.target.clone()) else {
             self.forget_panel_input();

@@ -31,12 +31,13 @@ impl App {
         self.active();
         // What an input method composes is typed with key presses it keeps
         // from the window; an empty composition may be the system's own.
-        if !matches!(&event, ImeEvent::Preedit(text) if text.is_empty()) {
-            self.reporting.note_use();
-        }
+        let typed = !matches!(&event, ImeEvent::Preedit(text) if text.is_empty());
         self.redraw();
         if !self.panel_ime(source, &event) {
             self.ime_outside_panel(event, at);
+        }
+        if typed {
+            self.note_use(source);
         }
     }
 

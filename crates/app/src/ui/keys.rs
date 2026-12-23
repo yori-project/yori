@@ -118,10 +118,9 @@ impl App {
         }
     }
 
-    /// `press`, new and not a repeat, whoever takes it: the app is in use,
-    /// and text typed answers a warning about input.
+    /// `press`, new and not a repeat, whoever takes it: text typed answers a
+    /// warning about input.
     fn key_went_down(&mut self, press: &KeyPress) {
-        self.reporting.note_use();
         if !press.dead && !press.text.is_empty() {
             self.dismiss_input_warning();
         }

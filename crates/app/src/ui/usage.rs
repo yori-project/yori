@@ -5,6 +5,8 @@
 
 use super::App;
 use super::event_loop::send;
+use super::ime::Source;
+use super::input::KeyPress;
 use super::user_event::UserEvent;
 use crate::model::machines::MachineId;
 use crate::model::settings::Settings;
@@ -15,6 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use winit::event_loop::EventLoopProxy;
 use yori_client::UsageId;
+use yori_vt::KeyAction;
 
 /// What is sent, why, for how long it is kept and how to turn it off.
 const PRIVACY_POLICY: &str = "https://github.com/yori-project/yori/blob/main/docs/PRIVACY.md";
@@ -34,11 +37,6 @@ impl Reporting {
             send(&proxy, UserEvent::GatherUsage(round));
         });
         Reporting { usage, gathering: None }
-    }
-
-    /// The person pressed a key or clicked.
-    pub fn note_use(&mut self) {
-        self.usage.note_use();
     }
 
     /// The machines are needed for `round`: nothing is asked of any once
@@ -80,7 +78,39 @@ impl Reporting {
     }
 }
 
+impl Source {
+    /// Whether input from here is the person using the app. The automation
+    /// socket's is a program's, but for a harness build, whose people have
+    /// no other hands.
+    fn is_a_person(self, harness: bool) -> bool {
+        self == Source::Native || harness
+    }
+}
+
 impl App {
+    /// The app was used through `source`. Said once what was pressed has
+    /// done its work: a press that turns reports off is never reported.
+    pub(super) fn note_use(&mut self, source: Source) {
+        if source.is_a_person(cfg!(feature = "harness")) {
+            self.reporting.usage.note_use();
+        }
+    }
+
+    /// `press` from `source`: a new one, not a repeat, is use.
+    pub(super) fn key_from(&mut self, source: Source, press: KeyPress) {
+        let new = press.action == KeyAction::Press;
+        self.key(press);
+        if new {
+            self.note_use(source);
+        }
+    }
+
+    /// `button` going down, from `source`: always use.
+    pub(super) fn pointer_down_from(&mut self, source: Source, button: yori_vt::MouseButton, shift: bool) {
+        self.pointer_down(button, shift);
+        self.note_use(source);
+    }
+
     /// The gathering under way, brought up to date: when it next needs to
     /// be, by the clock.
     pub(super) fn usage_turn(&mut self, now: Instant) -> Option<Instant> {
@@ -95,5 +125,17 @@ impl App {
     /// The privacy policy, in the browser.
     pub(super) fn open_privacy_policy(&mut self) {
         self.links.open(PRIVACY_POLICY);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_program_at_the_automation_socket_isnt_a_person_but_in_the_harness() {
+        assert!(Source::Native.is_a_person(false));
+        assert!(!Source::Automation.is_a_person(false));
+        assert!(Source::Automation.is_a_person(true));
     }
 }

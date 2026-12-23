@@ -227,7 +227,7 @@ impl App {
                     self.modifiers.locks = locks.now();
                 }
                 let press = input::from_winit(&event, self.modifiers.mods());
-                self.key(press);
+                self.key_from(Source::Native, press);
             }
             WindowEvent::Ime(ime) => self.ime_event(ime),
             WindowEvent::CursorMoved { position, .. } => {
@@ -256,7 +256,7 @@ impl App {
                     other => other,
                 };
                 match state {
-                    ElementState::Pressed => self.pointer_down(button, self.modifiers.held.shift),
+                    ElementState::Pressed => self.pointer_down_from(Source::Native, button, self.modifiers.held.shift),
                     ElementState::Released => self.pointer_up(button),
                 }
             }
