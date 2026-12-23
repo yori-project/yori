@@ -131,6 +131,14 @@ impl Icon {
         &self.0.name
     }
 
+    /// How wide and tall the file draws it, in its own pixels.
+    pub fn size(&self) -> (f32, f32) {
+        match &self.0.source {
+            Source::Svg(s) => s.size(),
+            Source::Png(p) => p.size(),
+        }
+    }
+
     /// The mark `width` × `height` device pixels, as straight (not
     /// premultiplied) RGBA: scaled to fit, keeping its shape, and centred.
     /// Dulled as the pane bar draws marks when `dulled`

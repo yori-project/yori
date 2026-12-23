@@ -49,8 +49,38 @@ fn discover(app: &AppSocket, root: &Path, out: &Path) -> Result<()> {
     app.key("Enter")?;
     wait(app, "Review release")?;
     app.shot(&out.join("details.png"), None)?;
+    enlarge(app, out)?;
+    read_to_the_end(app, out)?;
     app.key("Escape")?;
     wait(app, "Notebook")?;
+    Ok(())
+}
+/// The small screenshot opens large, and Escape goes back to the page.
+fn enlarge(app: &AppSocket, out: &Path) -> Result<()> {
+    click(app, "Screenshot 1 of 1")?;
+    wait(app, "Close screenshot")?;
+    app.shot(&out.join("screenshot.png"), None)?;
+    app.key("Escape")?;
+    let page = wait(app, "Review release")?;
+    ensure!(!state::labels(&page).contains(&"Close screenshot"));
+    Ok(())
+}
+/// The page scrolls through its README, and a large screenshot leaves it where it was.
+fn read_to_the_end(app: &AppSocket, out: &Path) -> Result<()> {
+    let scrolled = || -> Result<f64> { app.state()?["settings"]["scroll"].as_f64().context("no scroll offset") };
+    ensure!(scrolled()? == 0.);
+    app.key("Down")?;
+    let down = scrolled()?;
+    ensure!(down > 0.);
+    click(app, "Screenshot 1 of 1")?;
+    app.key("Down")?;
+    app.key("Escape")?;
+    ensure!(scrolled()? == down);
+    app.key("End")?;
+    ensure!(scrolled()? > down);
+    app.shot(&out.join("readme.png"), None)?;
+    app.key("Home")?;
+    ensure!(scrolled()? == 0.);
     Ok(())
 }
 fn approved_install(app: &AppSocket, root: &Path, out: &Path) -> Result<()> {

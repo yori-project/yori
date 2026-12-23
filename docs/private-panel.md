@@ -15,7 +15,8 @@ use the section menu. **Extensions** in Jump anywhere and
 `extensions.open` take you to the same section. Search by name,
 description, publisher or GitHub repository. Use Tab and Shift+Tab or
 arrows to move, Enter to select and Escape to go back. At the list,
-Escape closes Settings.
+Escape closes Settings. A line under the search field appears only when
+the catalog isn't current, and says why.
 
 Browsing preserves an active panel. Leaving the section clears the
 search and restores the panel's previous visibility. Starting a release
@@ -23,8 +24,12 @@ review closes Settings and opens the private panel. Replacing a running
 extension still requires confirmation.
 
 - **Discover** shows the current authenticated catalog. Select a result
-  to see release notes, inert README content, permission requests and
-  screenshots. Use Next and Previous on a small screen.
+  to open its page: its name with its source and review beside it, its
+  publisher, version and repository, then its screenshots, permission
+  requests, release notes and inert README. The page scrolls; Up, Down,
+  Page Up, Page Down, Home and End scroll it too. Choose a screenshot to
+  see it large: the arrows step through them, Escape or a click closes
+  it. **←** or Escape goes back to the list.
 - **Installed** offers review and reopening, removal with local private
   data retained, and **Check latest** for a direct GitHub update.
   **Updates** shows newer compatible listings. A replacement requires

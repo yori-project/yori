@@ -1,5 +1,5 @@
 use super::atlas::{GlyphKey, Placed, Slot};
-use super::instances::device_box;
+use super::instances::{device_box, raster_size};
 use super::*;
 use crate::model::layout::Rect;
 use crate::ui::text::FontId;
@@ -172,4 +172,12 @@ fn a_set_that_had_its_fresh_start_may_have_another_after_a_second() {
         starts += u64::from(retried(&mut p, Duration::from_millis(ms + 5)));
     }
     assert_eq!(starts, 0);
+}
+
+#[test]
+fn a_picture_past_its_share_of_the_atlas_is_rasterised_smaller_in_its_own_shape() {
+    assert_eq!(raster_size(1440, 900), (1440, 900));
+    assert_eq!(raster_size(2880, 1800), (1536, 960));
+    assert_eq!(raster_size(800, 2560), (400, 1280));
+    assert_eq!(raster_size(0, 0), (0, 0));
 }

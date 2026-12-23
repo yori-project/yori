@@ -20,6 +20,7 @@ mod automation_answer;
 mod automation_input;
 mod automation_pointer;
 mod automation_rects;
+mod back_button;
 pub mod boxdraw;
 mod canvas;
 pub mod changes;
