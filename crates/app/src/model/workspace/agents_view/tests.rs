@@ -81,11 +81,11 @@ fn the_agents_view_opens_once_isnt_split_or_kept_and_closes_like_a_pane() {
     let pane = w.agents_view.pane.unwrap();
     assert!(w.agents_view_shown());
     assert_eq!(w.layout.tabs().len(), 2);
-    assert_eq!(w.tab_title(w.layout.active().unwrap().id), "Agents");
+    assert_eq!(w.tab_title(w.layout.active().unwrap().id).in_english(), "Agents");
     assert!(w.run(Command::SplitRight, &[]).unwrap_err().in_english().contains("can't be split"));
     assert_eq!((w.saved().groups.len(), w.saved().selected), (1, None), "not kept in layout.json");
     // In no session's group: the window's own, at the strip's end.
-    assert!(w.groups().last().is_some_and(|g| g.place.is_none() && g.label.is_empty()), "after every group");
+    assert!(w.groups().last().is_some_and(|g| g.place.is_none() && g.label.is_none()), "after every group");
     // Nothing is looked at there: it isn't a terminal.
     assert_eq!(w.looked_at(), None);
     // Opened again: the same tab, selected.
@@ -96,7 +96,7 @@ fn the_agents_view_opens_once_isnt_split_or_kept_and_closes_like_a_pane() {
     assert!(w.agents_view_shown());
     // Beside settings: the Agents view, then settings, both after every group.
     w.run(Command::Settings, &[]).unwrap();
-    let tabs: Vec<String> = w.layout.tabs().iter().map(|t| w.tab_title(t.id)).collect();
+    let tabs: Vec<String> = w.layout.tabs().iter().map(|t| w.tab_title(t.id).in_english()).collect();
     assert_eq!(&tabs[1..], ["Agents", "Settings"]);
     w.run(Command::AgentsView, &[]).unwrap();
     // Closed like a pane (⌘W): nothing to leave or end.

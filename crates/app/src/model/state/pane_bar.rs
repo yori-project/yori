@@ -4,6 +4,7 @@ use super::super::pane::Pane;
 use super::super::panebar::ports::{self, PortChip};
 use super::super::workspace::Workspace;
 use super::{UiFacts, avatar_json};
+use crate::language::Said;
 use serde_json::{Value, json};
 
 /// What `pane`'s bar says (`panes[].bar`): `dropped`, what
@@ -11,6 +12,7 @@ use serde_json::{Value, json};
 /// empty here.
 pub(super) fn bar_json(w: &Workspace, ui: &UiFacts, pane: &Pane) -> Value {
     let bar = super::super::panebar::bar(w, pane);
+    let say = |said: &Said| w.languages.show(said).text().to_string();
     json!({
         "icon": match &bar.icon {
             super::super::panebar::Icon::Terminal => json!({"kind": "terminal"}),
@@ -22,8 +24,8 @@ pub(super) fn bar_json(w: &Workspace, ui: &UiFacts, pane: &Pane) -> Value {
                 "svg": mark.icon.as_ref().map(|s| s.name()),
             }),
         },
-        "title": bar.title,
-        "note": bar.note,
+        "title": say(&bar.title),
+        "note": bar.note.as_ref().map(say),
         "folder": bar.folder,
         "branch": bar.branch,
         "diff": bar.diff.map(|(added, removed)| json!({"added": added, "removed": removed, "text": bar.diff_text()})),
@@ -33,13 +35,13 @@ pub(super) fn bar_json(w: &Workspace, ui: &UiFacts, pane: &Pane) -> Value {
         // Its port chips, drawn or in "+N"'s menu, and "+N" itself.
         "ports": port_chips_json(&bar.ports),
         "more_ports": ports::more_text(&bar.ports),
-        "driver": bar.driver,
+        "driver": bar.driver.as_ref().map(|driver| say(&driver.whole())),
         // The link in it, and whether it says keys went nowhere.
-        "link": bar.link,
+        "link": bar.driver.as_ref().and_then(|driver| driver.offer.as_ref()).map(|offer| offer.action.as_str()),
         "needs_you": bar.needs_you,
         // Everyone watching it, you last, the first three drawn, then "+N".
         "members": bar.people.iter().enumerate().map(|(i, a)| {
-            let mut m = avatar_json(a, ui);
+            let mut m = avatar_json(w, a, ui);
             m["drawn"] = json!(i < super::super::panebar::MEMBERS_DRAWN);
             m
         }).collect::<Vec<_>>(),

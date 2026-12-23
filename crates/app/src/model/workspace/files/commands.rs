@@ -193,7 +193,7 @@ impl Workspace {
 
     fn viewer_reload_command(&mut self, pane: crate::model::layout::PaneId, machine: &MachineId) -> Result<(), Said> {
         if let Some(why) = self.removed(machine) {
-            return Err(why.into());
+            return Err(why);
         }
         let state = self.viewers.get(&pane).map(|v| (v.is_dirty(), v.conflict.is_some()));
         match state {

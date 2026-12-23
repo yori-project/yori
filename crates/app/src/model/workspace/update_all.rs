@@ -146,7 +146,7 @@ impl Workspace {
     /// can't be updated from here (`can_update`), or it isn't reached now.
     pub fn can_update_now(&self, m: &MachineView) -> Result<(), Said> {
         self.can_update(m)?;
-        m.reach.refusal(&m.name).map_or(Ok(()), |why| Err(why.into()))
+        m.reach.refusal(&m.name).map_or(Ok(()), Err)
     }
 
     /// Whether "Update all" is updating this machine now: the App section

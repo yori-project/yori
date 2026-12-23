@@ -38,7 +38,7 @@ impl Workspace {
     /// footer once that machine's state changes, never left
     /// behind.
     pub(super) fn refusal_about(&self, why: &Said) -> Option<MachineId> {
-        let about = |m: &&MachineView| m.reach.refusal(&m.name).map(Said::from).as_ref() == Some(why);
+        let about = |m: &&MachineView| m.reach.refusal(&m.name).as_ref() == Some(why);
         self.machines.list.iter().find(about).map(|m| m.id.clone())
     }
 
@@ -76,8 +76,8 @@ impl Workspace {
             return (self.daemon != Daemon::Connected || lost).then(|| refusals::not_connected().into());
         }
         match self.machines.get(machine) {
-            Some(m) => m.reach.refusal(&m.name).map(Said::from),
-            None => Some(self.removed(machine).map_or_else(|| refusals::no_longer_dialed().into(), Said::from)),
+            Some(m) => m.reach.refusal(&m.name),
+            None => Some(self.removed(machine).unwrap_or_else(|| refusals::no_longer_dialed().into())),
         }
     }
 

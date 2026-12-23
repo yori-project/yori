@@ -64,7 +64,7 @@ fn listed_again(w: &mut T, machine: &MachineId, list: Worktrees) {
 #[test]
 fn the_tab_opens_one_per_machine_named_for_it_and_asks_for_its_list() {
     let (mut w, local, pane) = opened();
-    assert_eq!(w.tab_title(w.worktrees.views[&pane].tab), "box · worktrees");
+    assert_eq!(w.tab_title(w.worktrees.views[&pane].tab).in_english(), "box · worktrees");
     assert_eq!(w.worktrees_rows(pane).len(), 3, "the repository, then its two worktrees");
     // Opened again: the same tab, asked again.
     w.run(Command::OpenWorktrees, &["box".into()]).unwrap();

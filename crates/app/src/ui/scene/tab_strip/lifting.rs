@@ -3,6 +3,7 @@
 //! and the gap the others make for it.
 
 use super::{Pieces, TabStrip, What};
+use crate::language::{Said, Shown};
 use crate::model::layout::TabId;
 use crate::model::strip;
 use crate::ui::scene::TAB_OPEN;
@@ -18,7 +19,7 @@ pub(super) struct Lift {
     /// The pointer's x.
     x: f32,
     /// A tab's id, title and place among its group's tabs; `None` for a pane.
-    tab: Option<(TabId, String, usize)>,
+    tab: Option<(TabId, Shown, usize)>,
 }
 
 /// Where what's lifted lands: what the strip says of a drop there, and the
@@ -37,21 +38,22 @@ impl TabStrip<'_, '_> {
     pub(super) fn natural_pieces(&mut self) -> (Pieces, Option<Lift>) {
         let mut pieces = Pieces::default();
         let mut lift: Option<Lift> = None;
-        for (gi, g) in self.groups.iter().enumerate() {
+        for gi in 0..self.groups.len() {
             if gi > 0 {
                 pieces.push(strip::Piece::Divider, What::Divider);
             }
-            if !g.label.is_empty() {
-                let (pad, name) = (if gi == 0 { 6.0 } else { 8.0 }, &self.names[gi]);
-                let short = strip::short_label(name);
-                let natural = self.fonts.measure(Face::Ui, self.small, name) + pad;
-                let short_width = self.fonts.measure(Face::Ui, self.small, &short) + pad;
-                pieces.push(strip::Piece::Label { natural, short: short_width }, What::Label(gi, name.clone(), short));
+            if let Some(name) = &self.names[gi] {
+                let pad = if gi == 0 { 6.0 } else { 8.0 };
+                let name = self.look.languages.show(name);
+                let short = name.clone().cut_to(strip::short_label(name.text()));
+                let natural = self.fonts.measure(Face::Ui, self.small, name.text()) + pad;
+                let short_width = self.fonts.measure(Face::Ui, self.small, short.text()) + pad;
+                pieces.push(strip::Piece::Label { natural, short: short_width }, What::Label(gi, name, short));
             }
-            for (ti, tab) in g.tabs.iter().enumerate() {
-                let title = self.fonts.fit(Face::Ui, self.base, strip::tab_title(&self.w.tab_title(*tab)), 200.0);
+            for (ti, tab) in self.groups[gi].tabs.clone().iter().enumerate() {
+                let title = self.title(self.w.tab_title(*tab));
                 let natural = if self.open(*tab) {
-                    TAB_OPEN + self.fonts.measure(Face::Ui, self.base, &title)
+                    TAB_OPEN + self.fonts.measure(Face::Ui, self.base, title.text())
                 } else {
                     strip::TAB_ICON
                 };
@@ -71,6 +73,11 @@ impl TabStrip<'_, '_> {
         (pieces, lift)
     }
 
+    /// `title` as a tab says it, cut to its most.
+    fn title(&mut self, title: Said) -> Shown {
+        self.fonts.fit_shown(Face::Ui, self.base, self.look.languages.show(&title), TITLE_MOST)
+    }
+
     /// Another window's tab over this strip: its session's group
     /// here makes way, as for a pane; with no group of it here it lands as
     /// its session's group does.
@@ -78,8 +85,8 @@ impl TabStrip<'_, '_> {
         let Some(StripDrag::Tab { tab, x, foreign: true, .. }) = self.look.dragging else { return None };
         let place = self.w.place_of_tab(tab)?;
         let gi = self.groups.iter().position(|g| g.place.as_ref() == Some(place))?;
-        let title = self.fonts.fit(Face::Ui, self.base, strip::tab_title(&self.w.tab_title(tab)), 200.0);
-        Some(Lift { group: gi, width: TAB_OPEN + self.fonts.measure(Face::Ui, self.base, &title), x, tab: None })
+        let title = self.title(self.w.tab_title(tab));
+        Some(Lift { group: gi, width: TAB_OPEN + self.fonts.measure(Face::Ui, self.base, title.text()), x, tab: None })
     }
 
     /// A pane lifted over the strip makes way in its session's group.
@@ -90,9 +97,13 @@ impl TabStrip<'_, '_> {
         }
         let place = self.w.place_of_pane(pane)?;
         let gi = self.groups.iter().position(|g| g.place.as_ref() == Some(place))?;
-        let title = self.w.panes.get(&pane).map(|p| p.shown_title()).unwrap_or_default();
-        let title = self.fonts.fit(Face::Ui, self.base, strip::tab_title(&title), 200.0);
-        Some(Lift { group: gi, width: TAB_OPEN + self.fonts.measure(Face::Ui, self.base, &title), x: at.0, tab: None })
+        let title = self.title(self.w.panes.get(&pane)?.shown_title());
+        Some(Lift {
+            group: gi,
+            width: TAB_OPEN + self.fonts.measure(Face::Ui, self.base, title.text()),
+            x: at.0,
+            tab: None,
+        })
     }
 
     /// The gap for `lift` where it lands, and the strip told what a drop
@@ -147,9 +158,9 @@ impl TabStrip<'_, '_> {
         let bounds = self.group_bounds(pieces, room);
         let nearest = bounds.iter().min_by(|a, b| (a.1 - at.0).abs().total_cmp(&(b.1 - at.0).abs())).copied();
         let Some((index, _, before)) = nearest else { return };
-        let title = self.w.panes.get(&pane).map(|p| p.shown_title()).unwrap_or_default();
-        let title = self.fonts.fit(Face::Ui, self.base, strip::tab_title(&title), 200.0);
-        let natural = TAB_OPEN + self.fonts.measure(Face::Ui, self.base, &title);
+        let Some(title) = self.w.panes.get(&pane).map(|p| p.shown_title()) else { return };
+        let title = self.title(title);
+        let natural = TAB_OPEN + self.fonts.measure(Face::Ui, self.base, title.text());
         self.s.strip_drop = Some(StripDrop::Group(before));
         // Its own group: a divider on the side another group is.
         if index > 0 {
@@ -209,6 +220,9 @@ impl TabStrip<'_, '_> {
         Some((left, width))
     }
 }
+
+/// The most of a title a tab shows, in pixels.
+const TITLE_MOST: f32 = 200.0;
 
 /// Group `gi`'s tabs, and its pieces label to last tab, by index.
 fn group_pieces(what: &[What], gi: usize) -> (Vec<usize>, Vec<usize>) {

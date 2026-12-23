@@ -6,8 +6,9 @@ use super::super::super::machines::Place;
 use super::super::super::structure::{self as st, Op};
 use super::super::{MIN_COLS, MIN_ROWS, Workspace};
 use super::{TabSlot, is_provisional};
-use crate::language::Languages;
 use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::refusals;
 use yori_client::{Ratio, TabId as STabId};
 
 impl Workspace {
@@ -17,10 +18,10 @@ impl Workspace {
         let (Some((place, tab)), Some((there, target))) =
             (self.strip.tab_keys.get(&from).cloned(), self.strip.tab_keys.get(&onto).cloned())
         else {
-            return Err("only a session's tabs are moved".into());
+            return Err(refusals::only_session_tabs().into());
         };
         if place != there {
-            return Err("a tab stays in its session's group".into());
+            return Err(refusals::stays_in_group().into());
         }
         if tab == target {
             return Ok(());
@@ -50,11 +51,11 @@ impl Workspace {
     /// end), where a drag let it go.
     pub fn place_tab(&mut self, tab: TabId, before: Option<TabId>) -> Result<(), Said> {
         let Some((place, stab)) = self.strip.tab_keys.get(&tab).cloned() else {
-            return Err("only a session's tabs are moved".into());
+            return Err(refusals::only_session_tabs().into());
         };
         let sbefore = match before.map(|b| self.strip.tab_keys.get(&b).cloned()) {
             Some(Some((there, b))) if there == place => Some(b),
-            Some(Some(_)) => return Err("a tab stays in its session's group".into()),
+            Some(Some(_)) => return Err(refusals::stays_in_group().into()),
             // A viewer's tab, after the session's own: to their end.
             Some(None) | None => None,
         };
@@ -76,16 +77,16 @@ impl Workspace {
     /// in the footer.
     pub fn say_on(&mut self, pane: PaneId, why: Said) {
         match self.panes.get_mut(&pane) {
-            Some(p) => p.refused = Some((Languages::english(&why), std::time::Instant::now())),
+            Some(p) => p.refused = Some((why, std::time::Instant::now())),
             None => self.say(why),
         }
     }
 
     /// Why `place`'s panes stay in their tabs: only a solo
     /// session's layout is this device's to change.
-    pub(in super::super) fn stays_put(&self, place: &Place) -> String {
+    pub(in super::super) fn stays_put(&self, place: &Place) -> Said {
         let name = self.place_name(place).unwrap_or("this session");
-        format!("{name} is shared: its panes stay in their tabs")
+        refusals::shared_panes_stay(Theirs::name(name)).into()
     }
 
     /// Whether pane `pane` may leave its place, by a drag or `pane.to-tab`,
@@ -93,13 +94,13 @@ impl Workspace {
     /// layout this device's own.
     pub fn movable(&self, pane: PaneId) -> Result<(), Said> {
         let Some(place) = self.place_of_pane(pane).cloned() else {
-            return Err("only a session's panes move".into());
+            return Err(refusals::only_session_panes().into());
         };
         if is_provisional(&place) {
-            return Err("its session is still starting".into());
+            return Err(refusals::still_starting().into());
         }
         if self.machine_keeps(&place) {
-            return Err(self.stays_put(&place).into());
+            return Err(self.stays_put(&place));
         }
         Ok(())
     }
@@ -120,13 +121,13 @@ impl Workspace {
     pub fn pane_to_tab(&mut self, pane: PaneId, at: TabSlot) -> Result<TabId, Said> {
         self.movable(pane)?;
         let Some((place, sp)) = self.strip.pane_keys.get(&pane).cloned() else {
-            return Err("only a session's panes move".into());
+            return Err(refusals::only_session_panes().into());
         };
-        let Some(tab) = self.layout.tab_of(pane).map(|t| t.id) else { return Err("that pane is gone".into()) };
+        let Some(tab) = self.layout.tab_of(pane).map(|t| t.id) else { return Err(refusals::pane_closed().into()) };
         if self.layout.tab(tab).is_some_and(|t| t.root.panes().len() < 2) {
-            return Err("it's its tab's only pane".into());
+            return Err(refusals::only_pane().into());
         }
-        let Some(stab) = self.tab_key(tab) else { return Err("only a session's panes move".into()) };
+        let Some(stab) = self.tab_key(tab) else { return Err(refusals::only_session_panes().into()) };
         let tabs = self.shown_tabs(&place);
         let before = match at {
             TabSlot::AfterItsTab => {
@@ -145,7 +146,7 @@ impl Workspace {
         let new = STabId::fresh();
         self.push_op(place.clone(), Op::ToTab { pane: sp, tab: new, before });
         let Some(app) = self.strip.tab_ids.get(&(place, new)).copied() else {
-            return Err("the new tab couldn't be drawn".into());
+            return Err(refusals::tab_not_drawn().into());
         };
         self.layout.focus(pane);
         self.relayout();
@@ -160,14 +161,14 @@ impl Workspace {
         let (Some((place, sp)), Some((there, so))) =
             (self.strip.pane_keys.get(&pane).cloned(), self.strip.pane_keys.get(&onto).cloned())
         else {
-            return Err("only a session's panes move".into());
+            return Err(refusals::only_session_panes().into());
         };
-        let Some(tab) = self.layout.tab_of(pane) else { return Err("that pane is gone".into()) };
+        let Some(tab) = self.layout.tab_of(pane) else { return Err(refusals::pane_closed().into()) };
         if pane == onto {
             return Ok(());
         }
         if place != there || !tab.root.contains(onto) {
-            return Err("a pane moves within its tab, or out to a tab of its own".into());
+            return Err(refusals::pane_moves_out().into());
         }
         if side != st::Side::Swap {
             let axis = if matches!(side, st::Side::Up | st::Side::Down) { Axis::Down } else { Axis::Right };
@@ -243,7 +244,7 @@ impl Workspace {
         let groups = self.groups();
         let shown = self.layout.active().map(|t| t.id);
         let Some(i) = groups.iter().position(|g| shown.is_some_and(|s| g.tabs.contains(&s))) else {
-            return Err("there's no tab to move from".into());
+            return Err(refusals::no_tab().into());
         };
         let next = &groups[(i as isize + step).rem_euclid(groups.len() as isize) as usize];
         self.layout.show(next.tabs[0]);

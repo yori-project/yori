@@ -198,7 +198,7 @@ fn while_a_resume_starts_its_tab_offers_none_and_a_second_click_sends_nothing() 
         panic!()
     };
     assert_eq!(offered(&w, tab)[1], Some(Resume::Starting { program: "yori-fake-agent".into() }));
-    assert_eq!(w.history_resume(tab, 1), Err("a resume from this history is starting".into()));
+    assert_eq!(w.history_resume(tab, 1).in_english(), Err("a resume from this history is starting".into()));
     assert!(w.take_effects().is_empty(), "no second start");
     // Answered: offered again (until the listing says it runs).
     let session = w.panes[&pane].session.clone().unwrap();

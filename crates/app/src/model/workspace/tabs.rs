@@ -35,6 +35,7 @@ mod saved;
 mod strip_view;
 
 use super::*;
+use crate::language::Said;
 use yori_client::{Axis as SAxis, PaneId as SPaneId, TabId as STabId};
 
 /// The most tabs open on this device.
@@ -184,7 +185,7 @@ pub struct Group {
     pub place: Option<Place>,
     /// Its label: the session's name, then the machine's after ` · `
     /// where it isn't this machine; empty for the window's own.
-    pub label: String,
+    pub label: Option<Said>,
     /// Its tabs, in order.
     pub tabs: Vec<TabId>,
     /// Shown from the launch cache: its machine hasn't answered since

@@ -118,7 +118,7 @@ pub(super) fn session_row(
         label.push_str(&format!(" · {words}"));
     }
     s.hit_area(row, target, label);
-    push_hits(s, hits);
+    push_hits(s, look, hits);
 }
 
 /// One row under "Shared with you": the machine's initial, "kai-box ·
@@ -208,6 +208,6 @@ pub(super) fn shared_row(
     // Its owner's card, over the row.
     if let Some(owner) = owner {
         let of = Place::SharedOwner { machine: m.id.clone(), session: session.clone() };
-        s.hit_area(avatar, Target::Person(of), owner.tooltip());
+        s.hit_area(avatar, Target::Person(of), look.show(owner.tooltip()));
     }
 }

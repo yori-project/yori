@@ -9,19 +9,20 @@
 //! nobody driving, the first key takes it and is sent (D26).
 
 use super::super::layout::PaneId;
-use super::super::pane::Pane;
+use super::super::pane::{DriveAction, Offer, Pane, Remark, called};
 use super::{Effect, Workspace};
-use crate::language::Said;
+use crate::language::messages::{panes, refusals};
+use crate::language::{Said, Theirs};
 use yori_client::{Member, Role};
 
 impl Workspace {
     /// The focused pane, if its terminal runs, or why not.
     fn drivable_pane(&self) -> Result<&Pane, Said> {
         let Some(pane) = self.layout.focused().and_then(|p| self.panes.get(&p)) else {
-            return Err("there's no terminal to drive".into());
+            return Err(refusals::no_terminal().into());
         };
         if !pane.status.takes_keys() {
-            return Err("this pane's terminal isn't running".into());
+            return Err(refusals::not_running().into());
         }
         Ok(pane)
     }
@@ -40,7 +41,7 @@ impl Workspace {
             return Ok(());
         }
         if self.watches_only(pane) {
-            return Err("viewers can't drive".into());
+            return Err(refusals::cant_drive().into());
         }
         if pane.is_asking() {
             self.effects.push(Effect::CancelAsk { pane: id });
@@ -56,13 +57,13 @@ impl Workspace {
     pub(super) fn ask_to_drive(&mut self) -> Result<(), Said> {
         let pane = self.drivable_pane()?;
         if pane.is_driving() {
-            return Err("you drive this already".into());
+            return Err(refusals::drive_already().into());
         }
         if self.watches_only(pane) {
-            return Err("viewers can't drive".into());
+            return Err(refusals::cant_drive().into());
         }
         if pane.is_asking() {
-            return Err("you're asking to drive this already".into());
+            return Err(refusals::asking_already().into());
         }
         let id = pane.id;
         self.effects.push(Effect::Ask { pane: id });
@@ -78,11 +79,11 @@ impl Workspace {
     pub(super) fn hand_over(&mut self, who: Option<&str>) -> Result<(), Said> {
         let pane = self.drivable_pane()?;
         if !pane.is_driving() {
-            return Err("you don't drive this pane".into());
+            return Err(refusals::you_dont_drive().into());
         }
         let to = match who {
             Some(who) => self.person_watching(pane, who)?.id,
-            None => pane.askers().first().map(|m| m.id).ok_or("nobody asks to drive this pane")?,
+            None => pane.askers().first().map(|m| m.id).ok_or_else(refusals::nobody_asks)?,
         };
         let id = pane.id;
         self.effects.push(Effect::Give { pane: id, to });
@@ -94,15 +95,19 @@ impl Workspace {
     pub(super) fn not_now(&mut self, who: Option<&str>) -> Result<(), Said> {
         let pane = self.drivable_pane()?;
         if !pane.is_driving() {
-            return Err("you don't drive this pane".into());
+            return Err(refusals::you_dont_drive().into());
         }
         let askers = pane.askers();
         let by = match who {
             Some(who) => {
                 let named = self.person_watching(pane, who)?;
-                askers.iter().find(|m| m.id == named.id).map(|m| m.id).ok_or(format!("{} isn't asking", named.name))?
+                askers
+                    .iter()
+                    .find(|m| m.id == named.id)
+                    .map(|m| m.id)
+                    .ok_or_else(|| refusals::not_asking(Theirs::name(&named.name)))?
             }
-            None => askers.first().map(|m| m.id).ok_or("nobody asks to drive this pane")?,
+            None => askers.first().map(|m| m.id).ok_or_else(refusals::nobody_asks)?,
         };
         let id = pane.id;
         self.effects.push(Effect::NotNow { pane: id, by });
@@ -124,10 +129,10 @@ impl Workspace {
         match named.as_slice() {
             [one] => Ok((*one).clone()),
             [] if pane.presence.watchers.iter().any(|m| m.name == name && m.role == Role::Viewer) => {
-                Err(format!("{name} is a viewer").into())
+                Err(refusals::is_viewer(Theirs::name(name)).into())
             }
-            [] => Err(format!("nobody called {name} watches this pane and may drive").into()),
-            _ => Err(format!("several people called {name} watch this pane: add their fingerprint's ends").into()),
+            [] => Err(refusals::nobody_called(Theirs::name(name)).into()),
+            _ => Err(refusals::several_called(Theirs::name(name)).into()),
         }
     }
 
@@ -202,9 +207,9 @@ impl Workspace {
         if !p.status.takes_keys() {
             return;
         }
-        let (note, short) = self.keys_go_nowhere(p);
+        let said = self.keys_go_nowhere(p);
         if let Some(p) = self.panes.get_mut(&pane) {
-            p.announce_short(note, short, true);
+            p.announce_lost_keys(said);
         }
     }
 
@@ -213,16 +218,16 @@ impl Workspace {
     /// Viewer's "you're watching: kai drives"), and the same said shorter where
     /// it doesn't fit, its action kept: "kai
     /// drives · ⌘J take".
-    pub fn keys_go_nowhere(&self, pane: &Pane) -> (String, String) {
-        let who = pane.presence.driver.as_ref().map(|d| if d.name.is_empty() { "someone" } else { d.name.as_str() });
-        let who = who.unwrap_or("someone");
-        let key = self.keymap.label(super::super::commands::Command::TakeOrHandBack).unwrap_or_default();
-        let link = match self.role_in_pane(pane) {
-            Some(Role::Viewer) => return (format!("you're watching: {who} drives"), format!("{who} drives")),
-            Some(Role::Editor) => "ask",
-            _ => "take",
+    pub fn keys_go_nowhere(&self, pane: &Pane) -> Remark {
+        let who = called(pane.presence.driver.as_ref().map(|d| d.name.as_str()));
+        let short = Some(panes::drives(who.clone()).into());
+        let action = match self.role_in_pane(pane) {
+            Some(Role::Viewer) => return Remark { words: panes::watching(who).into(), short, offer: None },
+            Some(Role::Editor) => DriveAction::Ask,
+            _ => DriveAction::Take,
         };
-        (format!("{who} drives: your keys go nowhere · {key} {link}"), format!("{who} drives · {key} {link}"))
+        let keys = self.keymap.label(super::super::commands::Command::TakeOrHandBack).map(Theirs::keys);
+        Remark { words: panes::keys_go_nowhere(who).into(), short, offer: Some(Offer { action, keys }) }
     }
 }
 

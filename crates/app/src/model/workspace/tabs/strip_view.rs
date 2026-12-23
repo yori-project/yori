@@ -6,6 +6,8 @@ use super::super::super::machines::{Place, Reach};
 use super::super::super::structure::{self as st, STab};
 use super::super::Workspace;
 use super::{Group, is_provisional, read_only_tab};
+use crate::language::messages::{panes, words};
+use crate::language::{Said, Theirs};
 use crate::model::machines::SessionView;
 use yori_client::TabId as STabId;
 
@@ -39,11 +41,13 @@ impl Workspace {
 
     /// A group's label: the session's name, and the machine's after
     /// ` · ` where it isn't this machine.
-    pub fn label(&self, place: &Place) -> String {
-        let name = self.place_name(place).unwrap_or_default();
+    pub fn label(&self, place: &Place) -> Said {
+        let name = Theirs::name(self.place_name(place).unwrap_or_default());
         match self.machine_view(&place.machine) {
-            Some(m) if m.kind != super::super::super::machines::Kind::Local => format!("{name} · {}", m.name),
-            _ => name.to_string(),
+            Some(m) if m.kind != super::super::super::machines::Kind::Local => {
+                words::joined(name, Theirs::name(&m.name)).into()
+            }
+            _ => name.into(),
         }
     }
 
@@ -91,12 +95,12 @@ impl Workspace {
                     let m = files.as_ref().and_then(|id| self.machine_view(id));
                     let label = match m {
                         Some(m) if m.kind != super::super::super::machines::Kind::Local => {
-                            format!("files · {}", m.name)
+                            words::joined(panes::files(), Theirs::name(&m.name))
                         }
-                        _ => "files".to_string(),
+                        _ => panes::files(),
                     };
                     out.push(Group {
-                        label,
+                        label: Some(label.into()),
                         dimmed: false,
                         dulled: files.as_ref().is_some_and(|id| self.dulled(id)),
                         starting: false,
@@ -109,7 +113,7 @@ impl Workspace {
                 _ => {
                     let machine = place.as_ref().and_then(|p| self.machine_view(&p.machine));
                     out.push(Group {
-                        label: place.as_ref().map(|p| self.label(p)).unwrap_or_default(),
+                        label: place.as_ref().map(|p| self.label(p)),
                         dimmed: machine.is_some_and(|m| !m.listed),
                         dulled: place.as_ref().is_some_and(|p| self.dulled(&p.machine)),
                         starting: place.as_ref().is_some_and(is_provisional),

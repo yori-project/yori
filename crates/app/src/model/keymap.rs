@@ -11,6 +11,7 @@
 use super::Problem;
 use super::commands::Command;
 use crate::language::messages::config;
+use crate::language::messages::words;
 use crate::language::{Said, Theirs};
 use std::collections::HashMap;
 
@@ -213,6 +214,14 @@ fn is_attach_prefix(v: &str) -> bool {
     let Some(rest) = v.strip_prefix("ctrl-") else { return false };
     let mut c = rest.chars();
     matches!((c.next(), c.next()), (Some(ch), None) if ch.is_ascii_lowercase() || "]\\^_@[".contains(ch))
+}
+
+/// `words`, then the keys that do the same, if any do: "Close pane ⌘W".
+pub fn with_keys(words: impl Into<Said>, keys: Option<String>) -> Said {
+    match keys {
+        Some(keys) => words::with_keys(words, Theirs::keys(keys)).into(),
+        None => words.into(),
+    }
 }
 
 #[cfg(test)]

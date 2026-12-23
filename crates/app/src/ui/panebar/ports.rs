@@ -3,6 +3,8 @@
 //! rest, whose menu opens them. Each opens its port in the browser.
 
 use super::{Drawing, GAP, PILL, PILL_PAD, pill_fill, text};
+use crate::language::messages::panes;
+use crate::language::{Shown, Theirs};
 use crate::model::forwards::Hit;
 use crate::model::panebar::ports::{drawn, more_text};
 use crate::model::panebar::{Bar, Piece};
@@ -22,14 +24,14 @@ pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32) -> f32
     }
     let machine = d.w.panes.get(&d.pane).and_then(|p| d.w.machines.get(&p.machine)).map_or("", |m| m.name.as_str());
     let chips = drawn(&d.bar.ports).iter().map(|c| Chip {
-        words: c.text(),
+        words: d.look.show(Theirs::number(c.text())),
         target: Target::Forwards(Hit::Port(d.pane, c.port)),
-        name: c.tooltip(machine),
+        name: d.look.show(c.tooltip(machine)),
     });
-    let more = more_text(&d.bar.ports).map(|words| Chip {
-        words,
+    let more = more_text(&d.bar.ports).map(|more| Chip {
+        words: d.look.show(Theirs::number(more)),
         target: Target::Forwards(Hit::MorePorts(d.pane)),
-        name: format!("More ports of {machine}"),
+        name: d.look.show(panes::more_ports(Theirs::name(machine))),
     });
     let mut x = x;
     for c in chips.chain(more) {
@@ -40,9 +42,9 @@ pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32) -> f32
 
 /// A chip: what it says, what a click on it does, and what it is called.
 struct Chip {
-    words: String,
+    words: Shown,
     target: Target,
-    name: String,
+    name: Shown,
 }
 
 /// `c` at `x`, brighter when hovered, dimmed as the branch is while its
@@ -50,7 +52,7 @@ struct Chip {
 fn chip(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32, c: Chip) -> f32 {
     let (ui, size) = (d.ui(), d.size());
     let hovered = d.hovered(&c.target);
-    let pill = d.pill(x, fonts.measure(Face::Ui, size, &c.words) + 2.0 * PILL_PAD);
+    let pill = d.pill(x, fonts.measure(Face::Ui, size, c.words.text()) + 2.0 * PILL_PAD);
     s.rect(pill, pill_fill(ui, hovered), PILL / 2.0);
     let y = baseline(fonts, Face::Ui, size, d.at.y, d.at.h);
     let colour = if hovered { ui.pane_bar_title } else { ui.secondary }.with_alpha(d.strength());

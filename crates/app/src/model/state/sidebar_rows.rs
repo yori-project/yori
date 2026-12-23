@@ -72,7 +72,7 @@ fn session_json(w: &Workspace, ui: &UiFacts, m: &MachineView, s: &SessionView) -
         "open": w.panes.values().any(|p| p.machine == m.id && p.session.as_ref() == Some(&s.id)),
         // Everyone else in it, in their colours, three then "+N".
         "members": members.iter().enumerate().map(|(i, a)| {
-            let mut m = avatar_json(a, ui);
+            let mut m = avatar_json(w, a, ui);
             m["drawn"] = json!(i < DRAWN);
             m
         }).collect::<Vec<_>>(),
@@ -96,7 +96,7 @@ fn shared_json(w: &Workspace, ui: &UiFacts, now: SystemTime) -> Vec<Value> {
                 };
                 // Its machine's owner, in their colour.
                 let listed = m.sessions.iter().find(|s| s.id == r.session);
-                row["owner"] = owner_of(&m.name, &m.id, listed).map(|a| avatar_json(&a, ui)).unwrap_or(Value::Null);
+                row["owner"] = owner_of(&m.name, &m.id, listed).map(|a| avatar_json(w, &a, ui)).unwrap_or(Value::Null);
                 row["machine_name"] = json!(m.name);
                 row["label"] = json!(format!("{} · {}", m.name, r.name));
                 row["role"] = json!(r.role.map(|r| format!("{r:?}").to_lowercase()));

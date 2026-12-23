@@ -8,6 +8,8 @@ use super::clean_up::{CleanUp, Stage};
 use super::detail::Detail;
 use super::listing::Listing;
 use super::rows::{CARD_GAP, Row};
+use crate::language::messages::{panes, words};
+use crate::language::{Said, Theirs};
 use crate::model::layout::TabId;
 use crate::model::machines::MachineId;
 use crate::model::viewer::Viewer;
@@ -62,8 +64,8 @@ impl View {
     }
 
     /// Its tab's title: "studio · worktrees".
-    pub fn title(&self) -> String {
-        format!("{} · worktrees", self.machine_name)
+    pub fn title(&self) -> Said {
+        words::joined(Theirs::name(&self.machine_name), panes::worktrees()).into()
     }
 
     /// The same rows drive drawing, navigation and automation.
@@ -227,7 +229,7 @@ mod tests {
     #[test]
     fn the_keys_move_between_worktrees_past_each_repositorys_heading() {
         let (mut v, listing) = studio();
-        assert_eq!(v.title(), "studio · worktrees");
+        assert_eq!(v.title().in_english(), "studio · worktrees");
         let mut seen = Vec::new();
         for step in [1, 1, 1, 1, -1, -5] {
             v.step(listing.rows(), step, 600.0);

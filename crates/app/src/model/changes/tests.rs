@@ -74,7 +74,7 @@ fn board() -> View {
 #[test]
 fn a_read_lists_staged_then_not_staged_and_shows_the_first_not_staged() {
     let v = board();
-    assert_eq!(v.title(), "api · changes");
+    assert_eq!(v.title().in_english(), "api · changes");
     assert_eq!(v.entries().len(), 4);
     assert_eq!(v.selected, Some((List::Unstaged, "src/session/store.rs".into())));
     assert_eq!(v.commit_label(), "Commit 1 staged file");

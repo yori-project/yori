@@ -58,7 +58,7 @@ pub(super) fn changes_json(w: &Workspace) -> Value {
         "pane": pane.to_string(),
         "machine": v.machine.as_str(),
         "root": v.root().map(|r| r.display().to_string()),
-        "title": v.title(),
+        "title": w.languages.show(&v.title()).text(),
         "shown": w.layout.active().is_some_and(|t| t.root.contains(pane)),
         "branch": status.and_then(|s| s.branch.clone()),
         "upstream": status.and_then(|s| s.upstream.clone()),

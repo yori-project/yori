@@ -32,7 +32,10 @@ impl Workspace {
     /// reached.
     pub(super) fn worktrees_refused(&self, machine: &MachineId) -> Option<String> {
         let Some(m) = self.machines.get(machine) else {
-            return Some(self.removed(machine).unwrap_or_else(|| "that machine is no longer dialed".into()));
+            return Some(
+                self.removed(machine)
+                    .map_or_else(|| "that machine is no longer dialed".into(), |why| Languages::english(&why)),
+            );
         };
         if m.is_shared() {
             return Some(format!("only an owner of {} lists its worktrees", m.name));
@@ -190,7 +193,7 @@ impl Workspace {
         let mut out: Vec<Group> = Vec::new();
         for tab in &group.tabs {
             match (view(tab), out.last_mut()) {
-                (Some(view), _) => out.push(Group { label: view.title(), tabs: vec![*tab], ..group.clone() }),
+                (Some(view), _) => out.push(Group { label: Some(view.title()), tabs: vec![*tab], ..group.clone() }),
                 (None, Some(last)) if view(&last.tabs[0]).is_none() => last.tabs.push(*tab),
                 (None, _) => out.push(Group { tabs: vec![*tab], ..group.clone() }),
             }

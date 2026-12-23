@@ -13,6 +13,7 @@ use super::super::end_question::onlooker::Onlooker;
 use super::super::ending::{EndAsked, OnRefusal};
 use super::{Closing, Pending};
 use crate::language::Said;
+use crate::language::messages::refusals;
 use yori_client::{Role, TerminalState};
 
 /// How a close treats a terminal someone else is on.
@@ -59,7 +60,7 @@ impl Workspace {
     /// its terminals.
     pub fn close_tab(&mut self, tab: TabId) -> Result<(), Said> {
         let Some(panes) = self.layout.tab(tab).map(|t| t.root.panes()) else {
-            return Err("that tab has closed".into());
+            return Err(refusals::tab_closed().into());
         };
         if self.ask_to_close_tab(tab, &panes) {
             return Ok(());
@@ -100,7 +101,7 @@ impl Workspace {
             return Ok(());
         }
         let Some((place, sp)) = self.strip.pane_keys.get(&pane).cloned() else {
-            return Err("that pane has closed".into());
+            return Err(refusals::pane_closed().into());
         };
         // Its machine was forgotten: it goes from this device only, nothing
         // sent, drawn as an edit that never goes.
@@ -133,7 +134,7 @@ impl Workspace {
         }
         // A pane hidden while its terminal's end is answered is closing already.
         let Some(tab) = self.layout.tab_of(pane).map(|t| t.id) else {
-            return Err("that pane is closing".into());
+            return Err(refusals::pane_closed().into());
         };
         self.close_editable((pane, tab), (place, sp), how);
         Ok(())

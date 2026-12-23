@@ -1,5 +1,6 @@
 use super::super::settings::CursorStyle;
 use super::*;
+use crate::language::InEnglish as _;
 use bytes::Bytes;
 use yori_client::Event;
 use yori_vt::{CursorShape, DefaultColors};
@@ -32,7 +33,7 @@ fn a_redraw_fills_a_fresh_screen_at_the_terminals_size() {
     pane.apply(Event::Output(Bytes::from_static(b"\x1b]2;make\x07 world")));
     assert_eq!(pane.screen.rows()[0], "hello world");
     // The title shown is the daemon's, from the listing (Workspace::on_sessions).
-    assert_eq!(pane.shown_title(), "terminal");
+    assert_eq!(pane.shown_title().in_english(), "terminal");
 }
 
 #[test]
@@ -73,7 +74,7 @@ fn a_refused_reattach_and_a_closed_attachment_say_so() {
     pane.apply(Event::Redraw(Bytes::from_static(b"x")));
     pane.apply(Event::Reconnecting);
     pane.apply(Event::Error("no terminal called pair/1".into()));
-    assert_eq!(pane.status.note().as_deref(), Some("couldn't attach again: no terminal called pair/1"));
+    assert_eq!(pane.status.note().in_english().as_deref(), Some("couldn't attach again: no terminal called pair/1"));
     assert!(!pane.status.takes_keys());
     let mut pane = Pane::new(PaneId(2), Size::new(20, 3));
     pane.apply(Event::Redraw(Bytes::from_static(b"x")));
@@ -84,7 +85,7 @@ fn a_refused_reattach_and_a_closed_attachment_say_so() {
     assert!(!pane.status.takes_keys());
     // Taken away by the daemon, it says why.
     pane.apply(Event::Detached(Some("your access to pair was removed".into())));
-    assert_eq!(pane.status.note().as_deref(), Some("detached: your access to pair was removed"));
+    assert_eq!(pane.status.note().in_english().as_deref(), Some("detached: your access to pair was removed"));
 }
 
 #[test]
@@ -93,15 +94,15 @@ fn a_full_queue_while_its_machine_isnt_answering_says_keys_not_sent() {
     let mut pane = Pane::new(PaneId(1), Size::new(20, 3));
     pane.apply(Event::Redraw(Bytes::from_static(b"x")));
     pane.machine_note = Some("build isn't answering".into());
-    assert_eq!(pane.note().as_deref(), Some("build isn't answering"));
+    assert_eq!(pane.note().in_english().as_deref(), Some("build isn't answering"));
     pane.apply(Event::Error(busy.clone()));
-    assert_eq!(pane.error.as_deref(), Some(KEYS_NOT_SENT));
-    assert_eq!(pane.note().as_deref(), Some(KEYS_NOT_SENT));
+    assert_eq!(pane.error, Some(InputError::KeysNotSent));
+    assert_eq!(pane.note().in_english().as_deref(), Some("not connected: keys not sent"));
     // Answering, a full queue is said as it is.
     let mut pane = Pane::new(PaneId(2), Size::new(20, 3));
     pane.apply(Event::Redraw(Bytes::from_static(b"x")));
     pane.apply(Event::Error(busy.clone()));
-    assert_eq!(pane.error, Some(busy));
+    assert_eq!(pane.error, Some(InputError::Said(Said::AsSent(busy))));
 }
 
 #[test]
@@ -109,7 +110,7 @@ fn exiting_keeps_the_last_screen_and_says_the_code() {
     let mut pane = Pane::new(PaneId(1), Size::new(20, 3));
     pane.apply(Event::Redraw(Bytes::from_static(b"last words")));
     pane.apply(Event::Exited(Some(3)));
-    assert_eq!(pane.status.note().as_deref(), Some("exited with code 3"));
+    assert_eq!(pane.status.note().in_english().as_deref(), Some("exited with code 3"));
     pane.frame.update(&mut pane.screen);
     assert_eq!(pane.drawn_rows()[0], "last words");
     assert!(!pane.status.takes_keys());
@@ -238,7 +239,7 @@ fn a_pane_bar_notes_how_its_terminal_is_unless_it_runs() {
         (Status::Waiting("build isn't answering".into()), Some("build isn't answering")),
     ];
     for (status, note) in cases {
-        assert_eq!(status.note().as_deref(), note, "{status:?}");
+        assert_eq!(status.note().in_english().as_deref(), note, "{status:?}");
     }
 }
 

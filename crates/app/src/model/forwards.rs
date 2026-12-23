@@ -156,12 +156,6 @@ pub fn port_number(typed: &str) -> Result<u16, String> {
         .ok_or_else(|| format!("{typed:?} isn't a port: a port is a number from 1 to 65535"))
 }
 
-/// What a port's chip, or its row in the ports menu, is called: `Open
-/// port 3000 of build`.
-pub fn open_port_words(port: u16, machine_name: &str) -> String {
-    format!("Open port {port} of {machine_name}")
-}
-
 /// The page of `port` on this device: `http://localhost:3000`.
 pub fn page_here(port: u16) -> String {
     format!("http://localhost:{port}")

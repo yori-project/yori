@@ -3,7 +3,10 @@
 //! it's open, and what a click on each does.
 
 use super::TabStrip;
+use crate::language::messages::panes;
+use crate::language::{Shown, Theirs};
 use crate::model::commands::Command;
+use crate::model::keymap::with_keys;
 use crate::model::layout::{Rect, TabId};
 use crate::model::theme::{Rgba, UiColours};
 use crate::ui::chrome;
@@ -18,7 +21,7 @@ pub(super) struct PlacedTab<'t> {
     /// Its group.
     pub(super) group: usize,
     pub(super) tab: TabId,
-    pub(super) title: &'t String,
+    pub(super) title: &'t Shown,
     pub(super) rect: Rect,
     /// Not scrolled out of the strip.
     pub(super) in_view: bool,
@@ -153,7 +156,7 @@ impl TabStrip<'_, '_> {
             size: tiny,
             spacing: 0.0,
             colour: theme.initials(member),
-            text: initials.to_string().into(),
+            text: self.look.show(Theirs::initials(initials)),
         });
     }
 
@@ -171,7 +174,7 @@ impl TabStrip<'_, '_> {
         // show the tab: its hit is over the tab's.
         if reading && let Some(hit) = clip(Rect::new(icon.x - 3.0, icon.y - 3.0, TAB_MARK + 6.0, TAB_MARK + 6.0), view)
         {
-            self.s.hit_area(hit, Target::StopEcho(tab), "Stop echo");
+            self.s.hit_area(hit, Target::StopEcho(tab), self.look.show(panes::stop_echo()));
         }
     }
 
@@ -181,7 +184,7 @@ impl TabStrip<'_, '_> {
         let (tab, title, rect) = (placed.tab, placed.title, placed.rect);
         // Half a pixel to spare: a title at its natural width fits whole.
         let left = 10.0 + TAB_MARK + 6.0;
-        let fitted = self.fonts.fit(Face::Ui, self.base, title, (rect.w - TAB_OPEN + 0.5).max(0.0));
+        let fitted = self.fonts.fit_shown(Face::Ui, self.base, title.clone(), (rect.w - TAB_OPEN + 0.5).max(0.0));
         self.s.items.push(Item::Text {
             x: rect.x + left,
             baseline: baseline(self.fonts, Face::Ui, self.base, rect.y, size::TAB),
@@ -189,7 +192,7 @@ impl TabStrip<'_, '_> {
             size: self.base,
             spacing: 0.0,
             colour: ink.colour,
-            text: fitted.into(),
+            text: fitted,
         });
         // Its x, 16 px, 5 px from the end: closes the tab as ⌘W
         // closes each of its panes.
@@ -204,9 +207,10 @@ impl TabStrip<'_, '_> {
         self.s.line((cx - d, cy - d), (cx + d, cy + d), crate::ui::files::STROKE, c);
         self.s.line((cx + d, cy - d), (cx - d, cy + d), crate::ui::files::STROKE, c);
         let panes = self.w.layout.tab(tab).map(|t| t.root.panes().len()).unwrap_or(1);
-        let key = if panes == 1 { self.w.keymap.label(Command::ClosePane).unwrap_or_default() } else { String::new() };
+        let keys = self.w.keymap.label(Command::ClosePane).filter(|_| panes == 1);
         if let Some(hit) = clip(close, view) {
-            self.s.hit_area(hit, target, format!("Close tab {title} {key}").trim_end().to_string());
+            let close = panes::close_tab(self.w.tab_title(tab));
+            self.s.hit_area(hit, target, self.look.show(with_keys(close, keys)));
         }
     }
 }

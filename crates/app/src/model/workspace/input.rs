@@ -6,6 +6,8 @@ use super::super::layout::{Axis, PaneId, TabId};
 use super::super::predict::Key;
 use super::{SIDEBAR_MAX, SIDEBAR_MIN, Workspace};
 use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::refusals;
 
 impl Workspace {
     /// Focus `pane` (it was clicked).
@@ -27,7 +29,7 @@ impl Workspace {
     /// (Jump anywhere); refused once it has closed.
     pub fn show_tab_if_open(&mut self, tab: TabId) -> Result<(), Said> {
         if self.layout.tab(tab).is_none() {
-            return Err("that tab has closed".into());
+            return Err(refusals::tab_closed().into());
         }
         self.show_tab(tab);
         Ok(())
@@ -112,8 +114,8 @@ impl Workspace {
             v.select_all();
             return Ok(());
         }
-        let pane = self.layout.focused().and_then(|p| self.panes.get_mut(&p)).ok_or("there's no pane to select in")?;
-        pane.screen.select_all().map(|_| ()).map_err(|e| format!("selecting: {e}").into())
+        let pane = self.layout.focused().and_then(|p| self.panes.get_mut(&p)).ok_or(refusals::no_pane())?;
+        pane.screen.select_all().map(|_| ()).map_err(|e| refusals::selecting(Theirs::error(e)).into())
     }
 
     /// Whether an overlay over the window is open that takes no typed
@@ -135,7 +137,7 @@ impl Workspace {
     /// does (D26); into a pane someone else drives it goes nowhere, said.
     pub(super) fn send_keys(&mut self, bytes: &[u8]) -> Result<(), Said> {
         if !self.terminal_focused() {
-            return Err("there's no terminal to send that to".into());
+            return Err(refusals::no_terminal().into());
         }
         self.type_bytes(bytes.to_vec());
         Ok(())
@@ -145,7 +147,7 @@ impl Workspace {
     /// viewer's: nothing reaches a program, so it works while watching.
     pub(super) fn scroll_view(&mut self, command: Command) -> Result<(), Said> {
         use yori_vt::Scroll;
-        let pane = self.layout.focused().ok_or("there's no pane to scroll")?;
+        let pane = self.layout.focused().ok_or(refusals::no_pane())?;
         if let Some(v) = self.viewers.get_mut(&pane) {
             let page = v.rows.max(2) as isize - 1;
             match command {
@@ -159,7 +161,7 @@ impl Workspace {
             }
             return Ok(());
         }
-        let p = self.panes.get_mut(&pane).ok_or("there's no terminal to scroll")?;
+        let p = self.panes.get_mut(&pane).ok_or(refusals::no_terminal())?;
         let page = p.cells.rows.max(2) as isize - 1;
         let to = match command {
             Command::PreviousPrompt => Scroll::Prompts(-1),

@@ -308,7 +308,12 @@ fn shells_panel_ends_running_helper_and_asks_when_watched() {
     // A refusal naming onlookers raises a confirmation prompt, and confirming retries naming them.
     let kai = Onlooker { name: "kai".into(), who: Who::Person, id: None };
     w.on_end_checked(ending, EndOutcome::Watched(vec![kai.clone()]));
-    assert!(w.win().prompt.as_ref().is_some_and(|p| p.text.contains("kai") && p.text.contains("dev-server")));
+    assert!(
+        w.win()
+            .prompt
+            .as_ref()
+            .is_some_and(|p| p.text.in_english().contains("kai") && p.text.in_english().contains("dev-server"))
+    );
     w.answer(true);
     let effects = w.take_effects();
     assert!(effects.iter().any(|e| matches!(
@@ -327,7 +332,12 @@ fn shells_panel_ends_running_helper_and_asks_when_watched() {
     let _ = w.take_effects();
     w.shells_click(Hit::EndRow(0)).unwrap();
     assert!(w.take_effects().is_empty(), "watched helper waits for confirmation");
-    assert!(w.win().prompt.as_ref().is_some_and(|p| p.text.contains("kai") && p.text.contains("worker")));
+    assert!(
+        w.win()
+            .prompt
+            .as_ref()
+            .is_some_and(|p| p.text.in_english().contains("kai") && p.text.in_english().contains("worker"))
+    );
     w.answer(true);
     let effects = w.take_effects();
     assert!(effects.iter().any(|e| matches!(

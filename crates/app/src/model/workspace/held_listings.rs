@@ -117,10 +117,10 @@ mod tests {
         let here = w.machines.local_id().as_str().to_string();
         w.hold_listing(&here).unwrap();
         watched_by(&mut w, &t, &[]);
-        assert_eq!(text(&w).as_deref(), Some("kai is watching: end it for everyone?"), "held aside");
+        assert_eq!(text(&w).in_english().as_deref(), Some("kai is watching: end it for everyone?"), "held aside");
         assert_eq!(w.local_sessions()[0].terminals[0].watchers, vec![kai()]);
         w.take_listing(&here).unwrap();
-        assert_eq!(text(&w).as_deref(), Some("Nobody else is watching now: end it?"));
+        assert_eq!(text(&w).in_english().as_deref(), Some("Nobody else is watching now: end it?"));
         // Taken, it is held no more; taking again says so.
         let again = listed_again(w.local_sessions());
         w.on_sessions(again);

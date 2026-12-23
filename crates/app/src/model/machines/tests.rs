@@ -1,6 +1,7 @@
 //! Tests of the machines the sidebar shows: their order, star, collapsing, which are kept, and how each is said.
 
 use super::*;
+use crate::language::InEnglish as _;
 use std::time::Duration;
 use yori_client::Fingerprint;
 
@@ -48,7 +49,7 @@ fn each_state_says_what_the_gate_says() {
     assert_eq!(offline(200).detail(now).as_deref(), Some("seen 3 min ago"));
     assert_eq!(Reach::NotTrusted { why: "no".into() }.meta(now), "doesn't trust this machine");
     assert_eq!(Reach::NotAnswering.word(), "not-answering");
-    assert_eq!(Reach::NotAnswering.refusal("build").as_deref(), Some("build isn't answering"));
+    assert_eq!(Reach::NotAnswering.refusal("build").in_english().as_deref(), Some("build isn't answering"));
     assert!(Reach::NotAnswering.dimmed() && !Reach::Connecting.dimmed() && !Reach::Local.dimmed());
     // "seen 3 min ago" turns 4 at the next whole minute, and only then.
     assert_eq!(offline(200).next_change(now), Some(now + Duration::from_secs(40)));

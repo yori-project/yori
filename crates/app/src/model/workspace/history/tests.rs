@@ -61,11 +61,12 @@ fn the_history_opens_as_a_tab_in_its_sessions_group_once_and_closing_it_stops_he
     let (mut w, pane, tab, ask) = opened();
     let t = w.layout.tab_of(tab).unwrap().id;
     let name = w.tab_title(w.layout.tab_of(pane).unwrap().id);
-    assert!(w.tab_title(t).ends_with(" · history"), "{}", w.tab_title(t));
+    let title = w.tab_title(t).in_english();
+    assert!(title.ends_with(" · history"), "{title}");
     let groups = w.groups();
     assert_eq!(groups.len(), 1, "in the pane's session's group: {groups:?}");
     assert_eq!(groups[0].tabs.len(), 2);
-    assert!(!name.is_empty());
+    assert!(!name.in_english().is_empty());
     // Never in the structure, nor `layout.json`.
     assert!(!serde_json::to_string(&w.saved()).unwrap().contains("history"), "{:?}", w.saved());
     // Opening it again goes to it.
@@ -152,7 +153,7 @@ fn a_member_is_not_offered_the_history_and_is_told_why_without_asking() {
     assert_eq!(w.run(Command::SessionHistory, &[]).in_english(), Err(why.clone()));
     assert!(w.history.is_empty() && w.take_effects().is_empty(), "nothing is asked of kai-box");
     let pane = w.layout.focused().unwrap();
-    assert_eq!(w.panes[&pane].announcement().map(|a| a.text.as_str()), Some(why.as_str()), "said whole in the pane");
+    assert_eq!(w.panes[&pane].announcement().map(|a| a.says.whole().in_english()), Some(why), "said whole in the pane");
     // An Owner of build is offered it.
     w.on_machine_reach(&build, Reach::online(std::time::Duration::from_millis(3)));
     w.on_machine_sessions(&build, vec![terminal("far", TerminalState::Running)]);

@@ -32,8 +32,8 @@ impl App {
                 self.read_installed_extensions();
                 self.workspace.run(command, args)
             }
-            Command::Copy => self.copy().map_err(Said::from),
-            Command::Paste => self.paste().map_err(Said::from),
+            Command::Copy => self.copy(),
+            Command::Paste => self.paste(),
             Command::SwitchTheme => match args.first() {
                 Some(id) => self.switch_theme(id).map(|_| ()),
                 None => Err(refusals::usage(Theirs::code("theme.switch dark|light|system|<name>")).into()),
@@ -109,7 +109,7 @@ impl App {
                     Ok(()) => self.workspace.share_copied(what),
                     Err(why) => {
                         if let Some(s) = self.workspace.win_mut().share.as_mut() {
-                            s.said = Some(format!("couldn't copy it: {why}"));
+                            s.said = Some(Languages::english(&why));
                         }
                     }
                 }

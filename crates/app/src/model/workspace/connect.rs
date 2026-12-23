@@ -9,6 +9,7 @@ use super::super::pane::Status;
 use super::super::run::Run;
 use super::Workspace;
 use super::effect::Effect;
+use crate::language::Languages;
 use crate::language::Said;
 use crate::model::no_relay::no_relay;
 use std::collections::BTreeSet;
@@ -287,7 +288,7 @@ impl Workspace {
         Some(match &pane.status {
             Status::Exited(Some(0)) => Installing::Done,
             Status::Exited(code) => Installing::Failed(*code, None),
-            Status::Failed(why) => Installing::Failed(None, Some(why.clone())),
+            Status::Failed(why) => Installing::Failed(None, Some(Languages::english(why))),
             Status::Lost | Status::LostKept | Status::EndedWhileClosed | Status::Detached(_) => {
                 Installing::Failed(None, Some("its terminal ended".into()))
             }

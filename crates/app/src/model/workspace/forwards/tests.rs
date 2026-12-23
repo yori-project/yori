@@ -1,5 +1,6 @@
 use super::super::tests::{connected_one, far_shell, with_machines};
 use super::*;
+use crate::language::InEnglish as _;
 use crate::model::forwards::tests::forward;
 use crate::model::jump::{Forwarding, Target};
 use crate::model::machines::tests_support::fingerprint;
@@ -52,7 +53,7 @@ fn a_chip_on_another_machines_pane_opens_the_browser_at_its_forward() {
     // Refused: the daemon's words on the pane's bar, and no page.
     opened(&mut w, &build, 4000, Asker::Chip(pane), Err("nothing listens on build:4000".into()));
     assert!(browsed(&w.take_effects()).is_empty());
-    assert_eq!(w.panes[&pane].note().as_deref(), Some("nothing listens on build:4000"));
+    assert_eq!(w.panes[&pane].note().in_english().as_deref(), Some("nothing listens on build:4000"));
 }
 
 #[test]
@@ -134,9 +135,15 @@ fn the_card_takes_a_port_by_number_and_says_what_came_of_it() {
     // This machine's own ports need none, and a machine that only
     // shares sessions has no forwards on its card.
     let local = w.machines.local_id().clone();
-    assert_eq!(w.forward_from_card(&local), Err("this machine's ports need no forward: they are here already".into()));
+    assert_eq!(
+        w.forward_from_card(&local).in_english(),
+        Err("this machine's ports need no forward: they are here already".into())
+    );
     let kai = MachineId::of(&fingerprint(4));
-    assert_eq!(w.forward_from_card(&kai), Err("kai-box only shares sessions: its card has no forwards".into()));
+    assert_eq!(
+        w.forward_from_card(&kai).in_english(),
+        Err("kai-box only shares sessions: its card has no forwards".into())
+    );
 }
 
 #[test]
@@ -163,11 +170,11 @@ fn the_forward_commands_ask_by_machine_and_port() {
     });
     assert_eq!(w.footer_says().as_deref(), Some("build:3000 isn't forwarded"));
     assert_eq!(
-        w.run(Command::ForwardStop, &["build".into()]),
+        w.run(Command::ForwardStop, &["build".into()]).in_english(),
         Err("which forward? `forward.stop` needs its machine and port".into())
     );
     assert_eq!(
-        w.run(Command::ForwardOpen, &["build".into(), "http".into()]),
+        w.run(Command::ForwardOpen, &["build".into(), "http".into()]).in_english(),
         Err("\"http\" isn't a port: a port is a number from 1 to 65535".into())
     );
 }
@@ -180,7 +187,7 @@ fn forward_open_with_no_port_refuses_a_card_with_no_forwards_before_settings_ope
         ("laptop", "this machine's ports need no forward: they are here already"),
         ("kai-box", "kai-box only shares sessions: its card has no forwards"),
     ] {
-        assert_eq!(w.run(Command::ForwardOpen, &[machine.into()]), Err(why.into()), "{machine}");
+        assert_eq!(w.run(Command::ForwardOpen, &[machine.into()]).in_english(), Err(why.into()), "{machine}");
         assert!(!w.settings_shown(), "{machine}: settings stay closed");
         assert_eq!(w.machine_settings.typing, None, "{machine}");
         assert_eq!(w.take_effects(), [], "{machine}: nothing asked");
@@ -208,7 +215,7 @@ fn the_forwards_told_are_listed_and_jump_anywhere_offers_them() {
     w.take_effects();
     w.open_forward_page(&build, 3000).unwrap();
     assert_eq!(browsed(&w.take_effects()), ["http://localhost:3001"]);
-    assert_eq!(w.open_forward_page(&build, 4000), Err("that forward has stopped".into()));
+    assert_eq!(w.open_forward_page(&build, 4000).in_english(), Err("that forward has stopped".into()));
 }
 
 /// Build's `far` listed again with its terminal listening on `ports`.
@@ -255,7 +262,7 @@ fn past_two_ports_more_opens_a_menu_of_the_rest_each_opening_as_its_chip() {
     assert_eq!(crate::model::panebar::ports::more_text(&bar.ports).as_deref(), Some("+2"));
     w.forwards_click(Hit::MorePorts(pane), (40.0, 30.0)).unwrap();
     let rows: Vec<(String, String)> =
-        w.pane_menu_items().iter().map(|i| (i.action.label().into_owned(), i.name.clone())).collect();
+        w.pane_menu_items().iter().map(|i| (i.action.label().in_english(), i.name.in_english())).collect();
     let row = |text: &str, name: &str| (text.to_string(), name.to_string());
     assert_eq!(rows, [row("5173 ↗", "Open port 5173 of build"), row("8080 ↗", "Open port 8080 of build")]);
     let picked = w.pane_menu_pick(Some(1)).unwrap();

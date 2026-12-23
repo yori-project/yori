@@ -3,8 +3,11 @@
 //! and what the pane bar says about it.
 
 mod announced;
+mod control_words;
 mod events;
 mod heard;
+mod input_error;
+mod remark;
 mod replies;
 mod screen_setup;
 mod size;
@@ -15,17 +18,19 @@ use super::machines::MachineId;
 use super::pane_find::PaneFind;
 use super::predict::Predictor;
 use super::render::Frame;
+use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::panes;
 pub use announced::{ANNOUNCED, Announced};
+pub use control_words::called;
 pub use heard::Heard;
+pub use input_error::InputError;
+pub use remark::{DriveAction, Offer, Remark};
 pub use replies::{REPLY_BURST, REPLY_RATE, ReplyBudget, split_answers};
 pub use screen_setup::ScreenSetup;
 pub use status::Status;
 use yori_client::{Member, Presence, SessionId, Size, TerminalId};
 use yori_vt::{Screen, Scroll};
-
-/// What a pane says once its machine, not answering, has been given as
-/// many keys as it takes (the client crate's `Error::KeysNotSent`).
-pub const KEYS_NOT_SENT: &str = "not connected: keys not sent";
 
 /// The most of a program's copy kept for Echo to read: well
 /// past what one echo speaks.
@@ -45,7 +50,7 @@ pub struct Pane {
     /// What its machine's state says in the pane bar while it isn't
     /// answering or is offline ("build isn't answering"),
     /// over what the pane's own status says.
-    pub machine_note: Option<String>,
+    pub machine_note: Option<Said>,
     /// Its terminal, once started (or as `layout.json` named it).
     pub terminal: Option<TerminalId>,
     /// The session its terminal belongs to, once known.
@@ -135,8 +140,8 @@ pub struct Pane {
     /// by itself and copies what it selected, so that is its selection.
     /// At most [`ECHO_COPY`] bytes of it.
     pub echo_copy: Option<String>,
-    /// The last thing the daemon refused, in its words.
-    pub error: Option<String>,
+    /// The last thing the daemon refused.
+    pub error: Option<InputError>,
     /// `error` is a refusal of one input only (`Event::InputRefused`):
     /// nothing stays refused, so it goes once keys are sent again.
     pub error_passes: bool,
@@ -149,7 +154,7 @@ pub struct Pane {
     pub replies_dropped: u64,
     /// Why an edit of its session's structure was refused and undone, and
     /// when: the pane bar says it briefly ([`REFUSAL_MARK`]).
-    pub refused: Option<(String, std::time::Instant)>,
+    pub refused: Option<(Said, std::time::Instant)>,
     /// Its attach has been asked for (once per pane).
     pub attach_sent: bool,
     /// What its keys are guessed to echo, drawn before the echo comes: never
@@ -256,17 +261,17 @@ impl Pane {
     }
 
     /// The refusal the pane bar says now, if one is recent.
-    pub fn refusal(&self) -> Option<&str> {
-        self.refused.as_ref().filter(|(_, at)| at.elapsed() < REFUSAL_MARK).map(|(why, _)| why.as_str())
+    pub fn refusal(&self) -> Option<&Said> {
+        self.refused.as_ref().filter(|(_, at)| at.elapsed() < REFUSAL_MARK).map(|(why, _)| why)
     }
 
     /// What the pane bar says besides the title, if anything: why an edit
     /// was refused, briefly; else its machine's state when
     /// it isn't answering (keys not sent, once past the bound), else its
     /// own status's note.
-    pub fn note(&self) -> Option<String> {
+    pub fn note(&self) -> Option<Said> {
         if let Some(why) = self.refusal() {
-            return Some(why.to_string());
+            return Some(why.clone());
         }
         let ended = matches!(
             self.status,
@@ -274,7 +279,7 @@ impl Pane {
         );
         match &self.machine_note {
             Some(_) if ended => self.status.note(),
-            Some(_) if self.error.as_deref() == Some(KEYS_NOT_SENT) => self.error.clone(),
+            Some(_) if self.error == Some(InputError::KeysNotSent) => Some(InputError::KeysNotSent.words()),
             Some(note) => Some(note.clone()),
             None => self.status.note(),
         }
@@ -304,7 +309,7 @@ impl Pane {
 
     /// The title the pane bar shows: the program's, else its command,
     /// else the terminal's name.
-    pub fn shown_title(&self) -> String {
+    pub fn shown_title(&self) -> Said {
         // Without the symbols an agent puts first (its spinner, `✳`):
         // everywhere a title is shown.
         self.title
@@ -314,7 +319,7 @@ impl Pane {
             .map(str::to_string)
             .or_else(|| self.command.clone())
             .or_else(|| self.name.clone())
-            .unwrap_or_else(|| "terminal".into())
+            .map_or_else(|| panes::terminal().into(), |title| Theirs::name(title).into())
     }
 
     /// What the program's queries got from this pane's screen since the

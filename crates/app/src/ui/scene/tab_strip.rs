@@ -10,6 +10,7 @@ use super::item::Item;
 use super::strip_drag::StripDrag;
 use super::target::Target;
 use super::{DIMMED, Look, Scene, baseline, clip, over, size};
+use crate::language::{Said, Shown};
 use crate::model::commands::Command;
 use crate::model::layout::{Rect, TabId};
 use crate::model::strip;
@@ -49,9 +50,9 @@ pub(super) fn tab_strip(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut F
 
 /// What each of the tab strip's pieces is.
 enum What {
-    Label(usize, String, String),
+    Label(usize, Shown, Shown),
     Divider,
-    Tab(usize, TabId, String),
+    Tab(usize, TabId, Shown),
     /// Where what's lifted would land.
     Gap,
 }
@@ -92,7 +93,7 @@ struct TabStrip<'a, 'l> {
     /// The tab shown in the window.
     shown: Option<TabId>,
     groups: Vec<Group>,
-    names: Vec<String>,
+    names: Vec<Option<Said>>,
     /// The tab under the pointer, while nothing is dragged.
     hovered_tab: Option<TabId>,
     /// The tab being dragged.
@@ -256,7 +257,7 @@ impl<'a, 'l> TabStrip<'a, 'l> {
     }
 
     /// Group `gi`'s label, `text`, at `rect`.
-    fn draw_label(&mut self, gi: usize, text: String, rect: Rect, laid: &Laid) {
+    fn draw_label(&mut self, gi: usize, text: Shown, rect: Rect, laid: &Laid) {
         let ui = &self.look.theme.ui;
         let g = &self.groups[gi];
         let left = if gi == 0 { 2.0 } else { 4.0 };
@@ -273,11 +274,12 @@ impl<'a, 'l> TabStrip<'a, 'l> {
             size: self.small,
             spacing: 0.0,
             colour,
-            text: text.clone().into(),
+            text: text.clone(),
         });
-        self.s.labels.push((g.tabs[0], rect, text));
-        if let Some(hit) = clip(rect, laid.view) {
-            self.s.hit_area(hit, Target::GroupLabel(g.tabs[0]), g.label.clone());
+        self.s.labels.push((g.tabs[0], rect, text.text().to_string()));
+        if let (Some(hit), Some(label)) = (clip(rect, laid.view), &g.label) {
+            let label = self.look.languages.show(label);
+            self.s.hit_area(hit, Target::GroupLabel(g.tabs[0]), label);
         }
     }
 }

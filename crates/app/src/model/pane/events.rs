@@ -1,6 +1,9 @@
 //! What a pane takes in: what its attachment heard, and what its screen heard.
 
-use super::{ECHO_COPY, Heard, KEYS_NOT_SENT, Pane, Status, blank, clamp};
+use super::control_words::called;
+use super::{ECHO_COPY, Heard, InputError, Pane, Status, blank, clamp};
+use crate::language::messages::panes;
+use crate::language::{Said, Theirs};
 use yori_client::{Event, Size};
 
 impl Pane {
@@ -184,7 +187,10 @@ impl Pane {
                 self.agent = None;
             }
             Event::Reconnecting => self.status = Status::Reconnecting,
-            Event::Detached(why) => self.status = Status::Detached(why),
+            // Its machine's reach may have said why first, in the app's own
+            // words: the attachment, ending after, only says it again.
+            Event::Detached(_) if matches!(self.status, Status::Detached(Some(_))) => {}
+            Event::Detached(why) => self.status = Status::Detached(why.map(Said::AsSent)),
             // `apply` passes only the terminal's status here.
             other => unreachable!("not the terminal's status: {other:?}"),
         }
@@ -198,13 +204,14 @@ impl Pane {
             // "Not now" still holds: the daemon's value, in the words its
             // refusal had.
             Event::NotNow { by, seconds } => {
-                self.error = Some(yori_client::not_now_words(&yori_client::called(Some(&by.name)), seconds));
+                let ask_again = panes::ask_again(called(Some(&by.name)), Theirs::number(seconds));
+                self.error = Some(InputError::Said(ask_again.into()));
                 self.error_passes = false;
             }
             // The refusal it ends goes: keys reach the program again.
             Event::InputTakenAgain(_) => self.error = None,
             Event::InputRefused(why) => {
-                self.error = Some(why);
+                self.error = Some(InputError::Said(Said::AsSent(why)));
                 self.error_passes = true;
             }
             Event::Error(why) => self.error_heard(why),
@@ -217,17 +224,10 @@ impl Pane {
     fn error_heard(&mut self, why: String) {
         if self.status == Status::Reconnecting {
             // Refused while attaching again: nothing more comes.
-            self.status = Status::Failed(format!("couldn't attach again: {why}"));
+            self.status = Status::Failed(panes::attach_again_failed(Theirs::error(why)).into());
             return;
         }
-        // Keys typed one at a time while the machine isn't answering
-        // fill the client's queue (`Error::Busy`) before its 64 KiB
-        // bound: to the person it is the same, keys not sent.
-        self.error = Some(if self.machine_note.is_some() && why == yori_client::Error::Busy.to_string() {
-            KEYS_NOT_SENT.to_string()
-        } else {
-            why
-        });
+        self.error = Some(InputError::of(why, self.machine_note.is_some()));
         self.error_passes = false;
     }
 

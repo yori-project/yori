@@ -285,7 +285,7 @@ impl Workspace {
                 Some(c) => format!("the update failed (exit {c}): its tab says why"),
                 None => "the update failed: its tab says why".into(),
             })),
-            Some(Status::Failed(why)) => Some(Err(format!("the update didn't start: {why}"))),
+            Some(Status::Failed(why)) => Some(Err(format!("the update didn't start: {}", Languages::english(why)))),
             Some(Status::Lost | Status::LostKept | Status::EndedWhileClosed | Status::Detached(_)) => {
                 Some(Err("its terminal ended".into()))
             }

@@ -7,6 +7,7 @@
 
 use super::layout::PaneId;
 use super::pane::Pane;
+use crate::language::InEnglish as _;
 use yori_client::fake::control_script::{self, as_the_asker, as_the_driver};
 use yori_client::fake::proto;
 use yori_client::{ControlHow, ControlMove, Event, Person, Role, Size};
@@ -29,7 +30,7 @@ async fn heard(steps: Vec<Vec<proto::ServerMsg>>) -> Heard {
         let announced = pane.announced.clone();
         pane.apply(event.clone());
         if control_script::is_control_news(event) && pane.announced != announced {
-            news.push(pane.announced.as_ref().map(|a| a.text.clone()).unwrap_or_default());
+            news.push(pane.announced.as_ref().map(|a| a.says.whole().in_english()).unwrap_or_default());
         }
         let names: Vec<String> = pane.askers().into_iter().map(|m| m.name.clone()).collect();
         if !names.is_empty() {
@@ -47,7 +48,7 @@ fn a_pane_without_an_address_names_its_terminal_this_terminal() {
     let mut pane = Pane::new(PaneId(1), Size::new(80, 24));
     let kai = Person { name: "kai".into(), fingerprint: None, is_you: false, is_this_device: false };
     pane.apply(Event::ControlMoved(ControlMove { from: Some(kai), to: None, how: ControlHow::Released }));
-    assert_eq!(pane.announced.map(|a| a.text).as_deref(), Some("nobody drives this terminal now"));
+    assert_eq!(pane.announced.map(|a| a.says.whole()).in_english().as_deref(), Some("nobody drives this terminal now"));
 }
 
 /// The driver's side: the same askers and news as `yori attach` says (its

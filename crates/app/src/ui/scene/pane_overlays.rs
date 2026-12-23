@@ -5,61 +5,30 @@
 use super::item::Item;
 use super::target::Target;
 use super::{Look, Scene, baseline, over};
+use crate::language::{Said, Shown, messages};
 use crate::model::layout::Rect;
-use crate::model::pane::Pane;
+use crate::model::pane::{Announced, Pane, Remark};
 use crate::model::person_card::Place;
 use crate::model::presence::Avatar;
 use crate::model::theme::Rgba;
 use crate::model::workspace::{Prompt, Workspace};
+use crate::ui::machines::wrap_shown;
 use crate::ui::text::{Face, Fonts};
 
-/// A note at the bottom of a pane's terminal: the card's
-/// style, no buttons, centred, at most the pane's width less 16 px. Where
-/// one line is too narrow it says `short` (the same, shorter, its action
-/// kept), else wraps to two lines, never cutting the action or the pane it
-/// names. The lines drawn.
-pub(super) fn note_card(
-    s: &mut Scene,
-    look: &Look,
-    fonts: &mut Fonts,
-    inner: Rect,
-    text: &str,
-    short: Option<&str>,
-    needs_you: bool,
-) -> Vec<String> {
+/// `note` at the bottom of a pane's terminal: the card's
+/// style, no buttons, centred, at most the pane's width less 16 px. The lines
+/// drawn.
+pub(super) fn note_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: Rect, note: &Announced) -> Vec<String> {
     let ui = &look.theme.ui;
     let size = look.ui_size * 12.0 / 13.0;
     let room = (inner.w - 16.0 - 24.0).max(0.0);
-    let fits = |fonts: &mut Fonts, t: &str| fonts.measure(Face::Ui, size, t) <= room;
-    let lines: Vec<String> = match short {
-        _ if fits(fonts, text) => vec![text.to_string()],
-        Some(short) if fits(fonts, short) => vec![short.to_string()],
-        _ => {
-            // Two lines: as many words as fit on the first, the rest on
-            // the second, its end (the action, the pane) kept whole.
-            let words: Vec<&str> = text.split(' ').collect();
-            let mut first = String::new();
-            let mut taken = 0;
-            for w in &words {
-                let tried = if first.is_empty() { w.to_string() } else { format!("{first} {w}") };
-                if !first.is_empty() && !fits(fonts, &tried) {
-                    break;
-                }
-                first = tried;
-                taken += 1;
-            }
-            let rest = words[taken.min(words.len())..].join(" ");
-            let first = fonts.fit(Face::Ui, size, &first, room);
-            let rest = crate::ui::panebar::fit_keeping_action(fonts, Face::Ui, size, &rest, None, room);
-            if rest.is_empty() { vec![first] } else { vec![first, rest] }
-        }
-    };
-    let tw = lines.iter().map(|l| fonts.measure(Face::Ui, size, l)).fold(0.0, f32::max);
+    let lines = note_lines(fonts, look, &note.says, size, room);
+    let tw = lines.iter().map(|l| fonts.measure(Face::Ui, size, l.text())).fold(0.0, f32::max);
     let line_h = 18.0;
     let h = 12.0 + line_h * lines.len() as f32;
     let card = Rect::new((inner.x + (inner.w - tw - 24.0) / 2.0).round(), inner.bottom() - 8.0 - h, tw + 24.0, h);
     let (border, colour) =
-        if needs_you { (ui.needs_you.with_alpha(0.45), ui.needs_you_text) } else { (ui.dialog_border, ui.text) };
+        if note.needs_you { (ui.needs_you.with_alpha(0.45), ui.needs_you_text) } else { (ui.dialog_border, ui.text) };
     s.boxed(card, ui.dialog, border, 1.0, 8.0);
     for (i, line) in lines.iter().enumerate() {
         s.items.push(Item::Text {
@@ -69,10 +38,35 @@ pub(super) fn note_card(
             size,
             spacing: 0.0,
             colour,
-            text: line.clone().into(),
+            text: line.clone(),
         });
     }
-    lines
+    lines.iter().map(|line| line.text().to_string()).collect()
+}
+
+/// What a note saying `says` has on its lines, `room` wide: all of it on one,
+/// else said shorter, else its words on one line and its action whole on the
+/// next, or, with no action, at most two lines of the words.
+fn note_lines(fonts: &mut Fonts, look: &Look, says: &Remark, size: f32, room: f32) -> Vec<Shown> {
+    let whole = look.languages.show(&says.whole());
+    let short = says.whole_short().map(|short| look.languages.show(&short));
+    for line in std::iter::once(&whole).chain(&short) {
+        if fonts.measure(Face::Ui, size, line.text()) <= room {
+            return vec![line.clone()];
+        }
+    }
+    if let Some(offer) = &says.offer {
+        let words = look.languages.show(says.short.as_ref().unwrap_or(&says.words));
+        let action = look.languages.show(&offer.words());
+        return vec![fonts.fit_shown(Face::Ui, size, words, room), fonts.fit_shown(Face::Ui, size, action, room)];
+    }
+    let wrapped = wrap_shown(fonts, Face::Ui, size, &whole, room);
+    let rest = wrapped.iter().skip(1).map(Shown::text).collect::<Vec<_>>().join(" ");
+    let mut lines: Vec<Shown> = wrapped.into_iter().take(1).collect();
+    if !rest.is_empty() {
+        lines.push(whole.cut_to(rest));
+    }
+    lines.into_iter().map(|line| fonts.fit_shown(Face::Ui, size, line, room)).collect()
 }
 
 /// The driver's card (the hand-off board's): at the bottom
@@ -186,7 +180,7 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
     if let (Some(a), Some(c)) = (&asker, avatar)
         && let Some(key) = a.key
     {
-        s.hit_area(c, Target::Person(Place::Asker { pane: pane.id, key }), a.tooltip());
+        s.hit_area(c, Target::Person(Place::Asker { pane: pane.id, key }), look.show(a.tooltip()));
     }
     y += 36.0 + 12.0;
     let hint = format!("{key} hands over from the keyboard");
@@ -230,13 +224,13 @@ fn over_colour(top: Rgba, below: Rgba) -> Rgba {
 /// The open question over `inner`: its line, then its confirm and Cancel;
 /// a dimmed confirm is drawn muted, why beside it.
 pub(super) fn prompt_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: Rect, prompt: &Prompt) {
-    let (text, confirm) = (prompt.text.as_str(), prompt.confirm.as_str());
+    let show = |said: &Said| look.languages.show(said);
     let ui = &look.theme.ui;
     let base = look.ui_size;
     let width = (inner.w - 16.0).clamp(0.0, 460.0);
     let card = Rect::new(inner.x + (inner.w - width) / 2.0, inner.bottom() - 84.0, width, 76.0);
     s.boxed(card, ui.selected, ui.button_border, 1.0, 7.0);
-    let fitted = fonts.fit(Face::Ui, base, text, card.w - 24.0);
+    let fitted = fonts.fit_shown(Face::Ui, base, show(&prompt.text), card.w - 24.0);
     s.items.push(Item::Text {
         x: card.x + 12.0,
         baseline: baseline(fonts, Face::Ui, base, card.y + 8.0, 22.0),
@@ -244,13 +238,16 @@ pub(super) fn prompt_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: 
         size: base,
         spacing: 0.0,
         colour: ui.text,
-        text: fitted.into(),
+        text: fitted,
     });
     let small = base * 12.0 / 13.0;
     let mut x = card.right() - 12.0;
     let yes = if prompt.dimmed.is_some() { ui.muted } else { ui.needs_you_text };
-    for (label, target, colour) in [(confirm, Target::PromptYes, yes), ("Cancel", Target::PromptNo, ui.muted)] {
-        let tw = fonts.measure(Face::UiMedium, small, label);
+    for (label, target, colour) in [
+        (show(&prompt.confirm), Target::PromptYes, yes),
+        (look.show(messages::words::cancel()), Target::PromptNo, ui.muted),
+    ] {
+        let tw = fonts.measure(Face::UiMedium, small, label.text());
         let b = Rect::new(x - tw - 20.0, card.bottom() - 10.0 - 26.0, tw + 20.0, 26.0);
         let hovered = look.hover.as_ref() == Some(&target);
         s.boxed(b, if hovered { ui.button_border } else { Rgba::default() }, ui.button_border, 1.0, 7.0);
@@ -261,14 +258,13 @@ pub(super) fn prompt_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: 
             size: small,
             spacing: 0.0,
             colour,
-            text: label.to_string().into(),
+            text: label.clone(),
         });
-        let name = label.to_string();
-        s.hit_area(b, target, name);
+        s.hit_area(b, target, label);
         x = b.x - 8.0;
     }
     if let Some(why) = &prompt.dimmed {
-        let fitted = fonts.fit(Face::Ui, small, why, (x - card.x - 12.0).max(0.0));
+        let fitted = fonts.fit_shown(Face::Ui, small, show(why), (x - card.x - 12.0).max(0.0));
         s.items.push(Item::Text {
             x: card.x + 12.0,
             baseline: baseline(fonts, Face::Ui, small, card.bottom() - 10.0 - 26.0, 26.0),
@@ -276,7 +272,7 @@ pub(super) fn prompt_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: 
             size: small,
             spacing: 0.0,
             colour: ui.muted,
-            text: fitted.into(),
+            text: fitted,
         });
     }
 }

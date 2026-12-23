@@ -32,6 +32,8 @@ mod writes;
 
 use super::layout::TabId;
 use super::machines::{MachineId, Place};
+use crate::language::messages::{panes, words as joining};
+use crate::language::{Said, Theirs};
 use binary::sizes_asked;
 pub use discard::{Offer, discard_said, label as discard_label, question as discard_question};
 pub use git_job::{GitDone, GitJob};
@@ -250,8 +252,8 @@ impl View {
     }
 
     /// Its tab's title: "api · changes".
-    pub fn title(&self) -> String {
-        format!("{} · changes", self.name)
+    pub fn title(&self) -> Said {
+        joining::joined(Theirs::name(&self.name), panes::changes()).into()
     }
 
     /// The repository's top folder, once read.

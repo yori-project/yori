@@ -10,6 +10,9 @@ use super::super::effect::Effect;
 use super::super::{MIN_COLS, MIN_ROWS, Workspace};
 use super::{MAX_TABS, PROVISIONAL, is_provisional};
 use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::panes;
+use crate::language::messages::refusals;
 use std::path::PathBuf;
 use yori_client::{Axis as SAxis, PaneId as SPaneId, SessionId, StartTerminal, Started, TabId as STabId};
 
@@ -25,7 +28,7 @@ impl Workspace {
     pub(super) fn room_for_a_tab(&self) -> Result<(), Said> {
         let open = self.layout.tabs().len() + self.strip.unshown;
         if open >= MAX_TABS {
-            return Err(format!("at most {MAX_TABS} tabs are open on this device: close some first").into());
+            return Err(refusals::too_many_tabs(Theirs::number(MAX_TABS)).into());
         }
         Ok(())
     }
@@ -86,7 +89,7 @@ impl Workspace {
             self.show_key(&place, tab);
         }
         let app = self.strip.pane_ids.get(&(place, pane)).copied();
-        let Some(app) = app else { return Err("the new tab couldn't be drawn".into()) };
+        let Some(app) = app else { return Err(refusals::tab_not_drawn().into()) };
         let size = self.panes[&app].cells;
         let (command, conversation) = run.into_parts();
         let keep = Some(self.keep_terminals);
@@ -137,7 +140,7 @@ impl Workspace {
         self.push_op(place.clone(), Op::AddTab { tab, pane, terminal: None, before });
         self.show_key(&place, tab);
         let Some(app) = self.strip.pane_ids.get(&(place.clone(), pane)).copied() else {
-            return Err("the new tab couldn't be drawn".into());
+            return Err(refusals::tab_not_drawn().into());
         };
         let size = self.panes[&app].cells;
         let (command, conversation) = run.into_parts();
@@ -159,17 +162,17 @@ impl Workspace {
     /// is in its session's structure: the refusal `split` would give,
     /// with nothing changed (the pane menu dims a split by it).
     pub(in super::super) fn split_check(&self, axis: Axis) -> Result<(Place, SPaneId), Said> {
-        let Some(focused) = self.layout.focused() else { return Err("there's no pane to split".into()) };
+        let Some(focused) = self.layout.focused() else { return Err(refusals::no_pane().into()) };
         if self.settings_tab == Some(focused) {
-            return Err("the settings tab can't be split".into());
+            return Err(refusals::cant_split().into());
         }
         if self.is_agents_view(focused) {
-            return Err("the Agents view can't be split".into());
+            return Err(refusals::cant_split().into());
         }
         if self.viewers.contains_key(&focused) {
-            return Err("a file's tab isn't split: open a terminal tab beside it".into());
+            return Err(refusals::cant_split().into());
         }
-        let Some((place, sp, _)) = self.focused_key() else { return Err("this pane can't be split".into()) };
+        let Some((place, sp, _)) = self.focused_key() else { return Err(refusals::cant_split().into()) };
         self.editable(&place)?;
         // Its new terminal starts on its machine, solo session or not.
         self.reachable(&place.machine)?;
@@ -195,7 +198,7 @@ impl Workspace {
         let axis = if axis == Axis::Down { SAxis::Down } else { SAxis::Right };
         self.push_op(place.clone(), Op::Split { pane: sp, axis, split, new, terminal: None });
         let Some(app) = self.strip.pane_ids.get(&(place.clone(), new)).copied() else {
-            return Err("the new pane couldn't be drawn".into());
+            return Err(refusals::tab_not_drawn().into());
         };
         self.layout.focus(app);
         self.relayout();
@@ -248,7 +251,7 @@ impl Workspace {
             Err(why) => {
                 self.strip.pending[i].failed = true;
                 if let Some(p) = self.panes.get_mut(&pane) {
-                    p.status = Status::Failed(format!("couldn't start a terminal: {why}"));
+                    p.status = Status::Failed(panes::start_failed(Theirs::error(&why)).into());
                 }
                 self.send_ops();
                 // An SSH run's terminal that never started: its card says so.

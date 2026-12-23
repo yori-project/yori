@@ -35,7 +35,7 @@ impl App {
             }
             Hit::Suggest(host) => w.connect.suggest(&host).map_err(Said::from),
             Hit::LookAgain => self.run_command(Command::LookNearby, &[]),
-            Hit::Copy(line) => self.copy_connect_line(line).map_err(Said::from),
+            Hit::Copy(line) => self.copy_connect_line(line),
             Hit::Answer(yes) => self.run_command(Command::AnswerPairing, &[yes_no(yes)]),
             Hit::OpenWindow => self.run_command(Command::OpenPairing, &[]),
             Hit::ToPaste => w.connect_to_paste(),
@@ -70,7 +70,7 @@ impl App {
         }
     }
 
-    fn copy_connect_line(&mut self, line: String) -> Result<(), String> {
+    fn copy_connect_line(&mut self, line: String) -> Result<(), Said> {
         let copied = self.clipboard.as_ref().map_err(|why| why.clone()).and_then(|c| c.write(&line));
         if copied.is_ok() {
             self.workspace.say(format!("Copied {line}"));

@@ -95,7 +95,7 @@ pub(super) fn terminal_row(
     let label =
         if &m.id == w.machines.local_id() { format!("Go to {line}") } else { format!("Go to {line} on {}", m.name) };
     s.hit_area(row, target, label);
-    push_hits(s, hits);
+    push_hits(s, look, hits);
 }
 
 /// A state's colour in the agents section and the Agents view: the needs-you

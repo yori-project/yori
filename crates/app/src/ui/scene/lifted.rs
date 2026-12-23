@@ -5,8 +5,8 @@ use super::icons::mark;
 use super::item::Item;
 use super::strip_drag::StripDrag;
 use super::{Look, Scene, TAB_MARK, baseline, over, size};
+use crate::language::Said;
 use crate::model::layout::{PaneId, Rect};
-use crate::model::strip;
 use crate::model::workspace::Workspace;
 use crate::ui::text::{Face, Fonts};
 
@@ -58,13 +58,13 @@ fn chip(
     look: &Look,
     fonts: &mut Fonts,
     at: (f32, f32),
-    title: &str,
+    title: &Said,
     icon: impl FnOnce(&mut Scene, &mut Fonts, f32, f32),
 ) {
     let ui = &look.theme.ui;
     let base = look.ui_size;
-    let title = fonts.fit(Face::Ui, base, strip::tab_title(title), 200.0);
-    let width = 10.0 + TAB_MARK + 6.0 + fonts.measure(Face::Ui, base, &title) + 10.0;
+    let title = fonts.fit_shown(Face::Ui, base, look.languages.show(title), 200.0);
+    let width = 10.0 + TAB_MARK + 6.0 + fonts.measure(Face::Ui, base, title.text()) + 10.0;
     let rect = Rect::new(at.0, at.1, width, size::TAB);
     s.lifted = Some(rect);
     s.boxed(rect, ui.selected, over(ui.focus.with_alpha(0.6), ui.window), 1.0, 7.0);
@@ -76,6 +76,6 @@ fn chip(
         size: base,
         spacing: 0.0,
         colour: ui.text,
-        text: title.into(),
+        text: title,
     });
 }

@@ -7,6 +7,8 @@ use super::super::Workspace;
 use super::super::effect::Effect;
 use super::{PROVISIONAL, Pending, is_provisional};
 use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::refusals;
 use std::collections::BTreeSet;
 use yori_client::{Role, TerminalId};
 
@@ -14,7 +16,7 @@ impl Workspace {
     /// Whether this app may change `place`'s structure now, or why not.
     pub fn editable(&self, place: &Place) -> Result<(), Said> {
         if is_provisional(place) {
-            return Err("its session is still starting".into());
+            return Err(refusals::still_starting().into());
         }
         // A solo session's tabs are this device's own: changed here at
         // once, whether its machine answers or not.
@@ -27,7 +29,7 @@ impl Workspace {
         }
         if self.role(place) == Role::Viewer {
             let name = self.place_name(place).unwrap_or("this session");
-            return Err(format!("only owners and editors change {name}'s layout").into());
+            return Err(refusals::viewer_cant_edit(Theirs::name(name)).into());
         }
         Ok(())
     }
@@ -196,7 +198,7 @@ impl Workspace {
             let gone =
                 matches!(done.op, Op::ClosePane(sp) if !self.strip.pane_ids.contains_key(&(done.place.clone(), sp)));
             if !(ends_a_terminal && gone) {
-                self.refused(&done, why);
+                self.refused(&done, Said::AsSent(why));
             }
         }
         self.send_ops();
@@ -205,7 +207,7 @@ impl Workspace {
 
     /// Say `why` `done` was refused, in the pane bar of the pane it was
     /// about (or its session's focused pane), else in the footer.
-    fn refused(&mut self, done: &Pending, why: String) {
+    fn refused(&mut self, done: &Pending, why: Said) {
         // Its session is gone (its last terminal ended, an SSH run's once
         // done): there's nothing left to change or say.
         let listed = self
@@ -227,7 +229,7 @@ impl Workspace {
         });
         match about.and_then(|p| self.panes.get_mut(&p)) {
             Some(p) => p.refused = Some((why, std::time::Instant::now())),
-            None => self.win_mut().message = Some(why.into()),
+            None => self.win_mut().message = Some(why),
         }
     }
 }

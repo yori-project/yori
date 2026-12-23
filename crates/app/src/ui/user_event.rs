@@ -23,7 +23,7 @@ pub enum UserEvent {
         /// Where it goes.
         to: PasteTo,
         /// What the clipboard held.
-        text: Result<String, String>,
+        text: Result<String, crate::language::Said>,
     },
     /// The fonts thread knows more of the installed fonts.
     Fonts,

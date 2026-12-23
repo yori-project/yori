@@ -153,8 +153,8 @@ fn a_stash_is_dropped_only_after_the_question_is_answered_yes() {
     let (mut w, view) = opened(with_stashes(read_of(tracking()), 2));
     run(&mut w, GitCommand::StashDrop, &["1"]).unwrap();
     let prompt = w.win().prompt.clone().expect("asked");
-    assert_eq!(prompt.text, "Drop stash@{1}? It can't be got back here.");
-    assert_eq!(prompt.confirm, "Drop stash");
+    assert_eq!(prompt.text.in_english(), "Drop stash@{1}? It can't be got back here.");
+    assert_eq!(prompt.confirm.in_english(), "Drop stash");
     assert!(actions_asked(&w.take_effects()).is_empty(), "nothing before the answer");
     w.answer(false);
     assert!(actions_asked(&w.take_effects()).is_empty());
@@ -222,7 +222,7 @@ fn a_new_action_takes_the_last_ones_outcome_away_and_a_conflict_stops_the_commit
     read.conflicts_mut().push(read_conflict("notes.txt"));
     let (mut w, _) = opened(read);
     let refused = w.run(Command::Git(Git::Commit), &["too soon".into()]);
-    assert_eq!(refused, Err("Resolve 1 conflict first".into()));
+    assert_eq!(refused.in_english(), Err("Resolve 1 conflict first".into()));
 }
 
 fn read_conflict(path: &str) -> yori_client::git::diff::FileDiff {

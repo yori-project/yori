@@ -115,8 +115,8 @@ fn delete_file_asks_first_cancel_changes_nothing_and_confirming_sends_what_was_r
     let (mut w, view) = view();
     w.changes_click(view, Hit::Discard("fresh.txt".into()));
     let prompt = w.win().prompt.clone().expect("asked");
-    assert_eq!(prompt.text, "Delete fresh.txt? It was never committed, so this can't be undone.");
-    assert_eq!(prompt.confirm, "Delete file");
+    assert_eq!(prompt.text.in_english(), "Delete fresh.txt? It was never committed, so this can't be undone.");
+    assert_eq!(prompt.confirm.in_english(), "Delete file");
     assert!(git_jobs(&mut w).is_empty(), "nothing runs while it asks");
     w.answer(false);
     assert!(w.win().prompt.is_none() && git_jobs(&mut w).is_empty());
@@ -150,7 +150,10 @@ fn a_discard_refused_as_changed_names_the_file_and_reads_again() {
 fn discard_hunk_by_command_asks_about_that_hunk() {
     let (mut w, _) = view();
     w.run(Command::Git(Git::DiscardHunk), &["two.txt".into(), "2".into()]).unwrap();
-    assert_eq!(w.win().prompt.clone().unwrap().text, "Discard this hunk of two.txt? This can't be undone.");
+    assert_eq!(
+        w.win().prompt.clone().unwrap().text.in_english(),
+        "Discard this hunk of two.txt? This can't be undone."
+    );
     w.answer(true);
     assert_eq!(discards(&git_jobs(&mut w)), [("two.txt".to_string(), DiscardKind::Hunk)]);
     assert_eq!(
@@ -186,7 +189,7 @@ fn the_git_menus_discard_row_needs_a_file_shown_in_not_staged() {
     assert_eq!(w.run(Command::Git(Git::DiscardFile), &[]).unwrap_err(), "select a file in Not staged first".into());
     w.changes.get_mut(&view).unwrap().selected = Some((List::Unstaged, "two.txt".into()));
     w.run(Command::Git(Git::DiscardFile), &[]).unwrap();
-    assert_eq!(w.win().prompt.clone().unwrap().confirm, "Discard changes");
+    assert_eq!(w.win().prompt.clone().unwrap().confirm.in_english(), "Discard changes");
 }
 
 /// The git menu's rows as the view's `state` gives them.

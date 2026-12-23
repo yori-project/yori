@@ -1,5 +1,7 @@
 //! How a machine is reached, and how its state and when it was last seen are said.
 
+use crate::language::messages::refusals;
+use crate::language::{Said, Theirs};
 use std::time::{Duration, SystemTime};
 
 /// How a machine is reached, as the app's client of it says.
@@ -123,15 +125,17 @@ impl Reach {
 
     /// Why nothing can be done there now, in words for the person, when
     /// it isn't answering: "build isn't answering".
-    pub fn refusal(&self, name: &str) -> Option<String> {
-        match self {
-            Reach::Local | Reach::Online { .. } => None,
-            Reach::Connecting => Some(format!("{name} isn't connected yet")),
-            Reach::NotAnswering => Some(format!("{name} isn't answering")),
-            Reach::Offline { .. } => Some(format!("{name} is offline")),
-            Reach::NotTrusted { .. } => Some(format!("{name} doesn't trust this machine")),
-            Reach::NotChecked => Some(format!("{name} isn't checked: expand it in the sidebar first")),
-        }
+    pub fn refusal(&self, name: &str) -> Option<Said> {
+        let name = Theirs::name(name);
+        let why = match self {
+            Reach::Local | Reach::Online { .. } => return None,
+            Reach::Connecting => refusals::not_connected_yet(name),
+            Reach::NotAnswering => refusals::not_answering(name),
+            Reach::Offline { .. } => refusals::offline(name),
+            Reach::NotTrusted { .. } => refusals::not_trusted(name),
+            Reach::NotChecked => refusals::not_checked(name),
+        };
+        Some(why.into())
     }
 
     /// When its meta text next changes by itself ("seen 3 min ago" turning

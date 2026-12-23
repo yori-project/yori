@@ -7,6 +7,7 @@ use super::super::super::machines::tests_support::fingerprint;
 use super::super::tests::{T, connected, listed_again, started};
 use super::super::{Asked, Effect, EndOutcome, Workspace};
 use super::onlooker::{Onlooker, Who};
+use crate::language::InEnglish as _;
 use yori_client::{Member, MemberId, Person, PersonId, Role, TerminalId, TerminalState, Watcher};
 
 /// A member of another person, as a daemon that checks ends lists them.
@@ -78,7 +79,7 @@ fn removes(effects: &[Effect]) -> Vec<TerminalId> {
 }
 
 fn text(w: &T) -> Option<String> {
-    w.win().prompt.as_ref().map(|p| p.text.clone())
+    w.win().prompt.as_ref().map(|p| p.text.in_english())
 }
 
 #[test]
@@ -87,8 +88,8 @@ fn closing_a_watched_pane_asks_naming_them_and_cancel_changes_nothing() {
     w.run(Command::ClosePane, &[]).unwrap();
     assert!(w.take_effects().is_empty(), "nothing is sent before the answer");
     let prompt = w.win().prompt.clone().unwrap();
-    assert_eq!(prompt.text, "kai is watching: end it for everyone?");
-    assert_eq!(prompt.confirm, "End for everyone");
+    assert_eq!(prompt.text.in_english(), "kai is watching: end it for everyone?");
+    assert_eq!(prompt.confirm.in_english(), "End for everyone");
     assert_eq!(prompt.pane, Some(a));
     assert!(matches!(prompt.action, Asked::EndWatched(_)));
     assert!(w.layout.tab_of(a).is_some(), "the pane stays while it asks");
@@ -150,7 +151,10 @@ fn a_failed_end_brings_the_pane_back_saying_why() {
     let (id, ..) = ends(&w.take_effects())[0].clone();
     w.on_end_checked(id, EndOutcome::Failed("studio isn't answering".into()));
     assert!(w.layout.tab_of(a).is_some());
-    assert_eq!(w.panes[&a].refused.as_ref().map(|(why, _)| why.as_str()), Some("studio isn't answering"));
+    assert_eq!(
+        w.panes[&a].refused.as_ref().map(|(why, _)| why.clone()).in_english().as_deref(),
+        Some("studio isn't answering")
+    );
     assert_eq!(w.win().prompt, None);
 }
 
@@ -168,7 +172,7 @@ fn an_end_done_whose_close_is_refused_removes_nothing_and_the_pane_comes_back() 
     let back = w.layout.all_panes();
     assert_eq!(back.len(), 1, "the pane is back");
     let why = w.panes[&back[0]].refused.as_ref().map(|(why, _)| why.clone());
-    assert_eq!(why.as_deref(), Some("that pane was moved on desktop"));
+    assert_eq!(why.in_english().as_deref(), Some("that pane was moved on desktop"));
     let _ = a;
 }
 
@@ -185,7 +189,10 @@ fn a_refusal_under_another_open_question_is_said_in_the_panes_bar() {
     let asked = text(&w);
     w.on_end_checked(id, EndOutcome::Watched(vec![named(&kai())]));
     assert_eq!(text(&w), asked, "the open question stays");
-    assert_eq!(w.panes[&a].refused.as_ref().map(|(why, _)| why.as_str()), Some("kai is watching"));
+    assert_eq!(
+        w.panes[&a].refused.as_ref().map(|(why, _)| why.clone()).in_english().as_deref(),
+        Some("kai is watching")
+    );
 }
 
 #[test]
@@ -196,7 +203,7 @@ fn the_question_follows_who_is_on_it_and_goes_with_its_terminal() {
     assert_eq!(text(&w).as_deref(), Some("kai and sam are watching: end it for everyone?"));
     watched_by(&mut w, &t, &[]);
     assert_eq!(text(&w).as_deref(), Some("Nobody else is watching now: end it?"));
-    assert_eq!(w.win().prompt.as_ref().unwrap().confirm, "End");
+    assert_eq!(w.win().prompt.as_ref().unwrap().confirm.in_english(), "End");
     // Confirming now names nobody.
     w.answer(true);
     assert_eq!(ends(&w.take_effects())[0].2, vec![]);
@@ -219,7 +226,7 @@ fn a_question_is_dimmed_while_its_machine_isnt_answering() {
     w.run(Command::ClosePane, &[]).unwrap();
     w.on_unavailable("the daemon stopped".into());
     let dimmed = w.win().prompt.as_ref().and_then(|p| p.dimmed.clone());
-    assert_eq!(dimmed.as_deref(), Some("not connected to the daemon"));
+    assert_eq!(dimmed.in_english().as_deref(), Some("not connected to the daemon"));
     w.answer(true);
     assert!(w.win().prompt.is_some(), "a dimmed confirm does nothing");
     assert!(ends(&w.take_effects()).is_empty());

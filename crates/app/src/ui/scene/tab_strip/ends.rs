@@ -3,7 +3,9 @@
 //! anywhere's box.
 
 use super::{JumpBox, Laid, TabStrip};
+use crate::language::messages::panes;
 use crate::model::commands::Command;
+use crate::model::keymap::with_keys;
 use crate::model::layout::Rect;
 use crate::model::strip;
 use crate::ui::chrome;
@@ -49,8 +51,8 @@ impl TabStrip<'_, '_> {
         self.s.line((cx, cy - 4.5), (cx, cy + 4.5), 1.3, ui.label);
         self.s.new_tab = Some(plus);
         chrome::strip_card(self.s, look, card_under, self.band, plus.right());
-        let key = self.w.keymap.label(Command::NewTabMenu).unwrap_or_default();
-        self.s.hit_area(plus, Target::NewTab, format!("New tab {key}"));
+        let keys = self.w.keymap.label(Command::NewTabMenu);
+        self.s.hit_area(plus, Target::NewTab, look.show(with_keys(panes::new_tab(), keys)));
         // The strip's empty end, past `+` to the window's edge and up to its
         // top, moves the window, but for Jump
         // anywhere's box, drawn over it at the strip's right end.

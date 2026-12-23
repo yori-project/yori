@@ -186,7 +186,7 @@ fn marked(s: &mut Scene, fonts: &mut Fonts, look: &Look, text: String, fill: Rec
 fn over_terminal(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &Pane, inner: Rect) {
     let look = f.look;
     if let Some(note) = pane.announcement() {
-        let lines = note_card(s, look, fonts, inner, &note.text, note.short.as_deref(), note.needs_you);
+        let lines = note_card(s, look, fonts, inner, note);
         s.notes.push((pane.id, lines));
     }
     if !pane.askers().is_empty() {

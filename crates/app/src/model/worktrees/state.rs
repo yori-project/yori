@@ -48,7 +48,7 @@ pub fn worktrees_json(w: &Workspace) -> Value {
         "pane": pane.to_string(),
         "machine": view.machine.as_str(),
         "machine_name": view.machine_name,
-        "title": view.title(),
+        "title": w.languages.show(&view.title()).text(),
         "shown": w.layout.active().is_some_and(|t| t.root.contains(pane)),
         "listed": listing.is_some_and(|l| l.list.is_some()),
         "reading": listing.is_some_and(|l| l.reading),

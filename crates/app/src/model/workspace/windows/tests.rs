@@ -13,7 +13,7 @@ fn app(sessions: Vec<Session>) -> T {
 }
 
 fn titles(w: &Workspace) -> Vec<String> {
-    w.layout.window_tabs().iter().map(|t| w.tab_title(t.id)).collect()
+    w.layout.window_tabs().iter().map(|t| w.tab_title(t.id).in_english()).collect()
 }
 
 #[test]
@@ -79,7 +79,7 @@ fn closing_a_window_closes_its_tabs_asking_first_when_a_terminal_would_end() {
     let before = terminals(&w);
     w.run(Command::CloseWindow, &[]).unwrap();
     let prompt = w.win().prompt.clone().expect("asked first");
-    assert_eq!(prompt.text, "Close 1 tab? 1 terminal ends.");
+    assert_eq!(prompt.text.in_english(), "Close 1 tab? 1 terminal ends.");
     assert_eq!(w.layout.windows(), [first, second], "nothing closed yet");
     w.answer(true);
     assert_eq!(w.layout.windows(), [first]);
@@ -218,7 +218,7 @@ fn a_tab_new_from_elsewhere_goes_to_the_window_holding_its_sessions_tabs() {
     let mut api = structured("api", &["api-1", "api-2"], &[]);
     api.shared = false;
     w.on_sessions(vec![api]);
-    let tabs_there: Vec<String> = w.layout.tabs_in(second).iter().map(|t| w.tab_title(t.id)).collect();
+    let tabs_there: Vec<String> = w.layout.tabs_in(second).iter().map(|t| w.tab_title(t.id).in_english()).collect();
     assert_eq!(tabs_there.len(), 2, "{tabs_there:?}; here: {:?}", titles(&w));
 }
 

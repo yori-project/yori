@@ -41,3 +41,22 @@ fn a_text_in_capitals_keeps_its_values_where_they_moved_to() {
     let shown = Shown::new("ß tab straß on lab".into(), origin).to_uppercase();
     assert_eq!((shown.text(), values(&shown)), ("SS TAB STRASS ON LAB", vec!["STRASS", "LAB"]));
 }
+
+#[test]
+fn a_cut_line_of_two_things_says_where_they_meet() {
+    let origin =
+        Origin::Message { name: "words.joined", values: vec![(0..10, Origin::Theirs), (14..18, Origin::Theirs)] };
+    let shown = Shown::new("kai drives · take".into(), origin);
+    let gap = shown.gap().expect("two things");
+    assert_eq!((&shown.text()[..gap.start], &shown.text()[gap.end..]), ("kai drives", "take"));
+    assert_eq!(remove().gap(), None, "another message's values aren't two things joined");
+}
+
+#[test]
+fn a_capital_first_letter_moves_no_value() {
+    let origin = Origin::Message { name: "test.take", values: vec![(5..8, Origin::Theirs)] };
+    let shown = Shown::new("take api".into(), origin).capitalised();
+    assert_eq!((shown.text(), values(&shown)), ("Take api", vec!["api"]));
+    // A letter whose capital is longer would move them: left as it is.
+    assert_eq!(Shown::from("ŉ").capitalised().text(), "ŉ");
+}

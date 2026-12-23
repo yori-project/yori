@@ -47,6 +47,7 @@ pub mod history;
 mod ime;
 pub mod input;
 pub mod jump;
+mod keep_end;
 mod keys;
 pub mod link_opener;
 mod links;
@@ -173,7 +174,7 @@ pub struct App {
     key_encoder: KeyEncoder,
     mouse_encoder: MouseEncoder,
     /// The system clipboard, or why there's none.
-    clipboard: Result<clipboard::Clipboard, String>,
+    clipboard: Result<clipboard::Clipboard, crate::language::Said>,
     /// The bell's sounds.
     sound: sound::Sound,
     /// Opens links, and keeps what was done with them.

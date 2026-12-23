@@ -48,17 +48,31 @@ impl Said {
     }
 }
 
-/// A result whose refusal a test compares in the shipped English.
+/// What holds a [`Said`], as a test compares it: in the shipped English.
 #[cfg(test)]
-pub trait InEnglish<T> {
-    /// The same result, its refusal in words.
-    fn in_english(self) -> Result<T, String>;
+pub trait InEnglish {
+    /// The same, its words in English.
+    type Words;
+
+    /// Its words in English, the rest as it is.
+    fn in_english(self) -> Self::Words;
 }
 
 #[cfg(test)]
-impl<T> InEnglish<T> for Result<T, Said> {
+impl<T> InEnglish for Result<T, Said> {
+    type Words = Result<T, String>;
+
     fn in_english(self) -> Result<T, String> {
         self.map_err(|why| why.in_english())
+    }
+}
+
+#[cfg(test)]
+impl InEnglish for Option<Said> {
+    type Words = Option<String>;
+
+    fn in_english(self) -> Option<String> {
+        self.map(|said| said.in_english())
     }
 }
 

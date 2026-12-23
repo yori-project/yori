@@ -4,6 +4,7 @@
 //! isn't connected), else the app's version, and at the right "Add a machine" (its plus) and the settings gear.
 
 use super::canvas::Canvas;
+use super::keep_end::fit_keeping_end;
 use super::row_look;
 use super::scene::{Look, Scene, Target, baseline, cog};
 use super::sidebar::{plus, text, text_size};
@@ -116,19 +117,11 @@ fn fitted(c: &mut Canvas, said: &Said, short: Option<&Said>, at: Rect) -> Shown 
     let whole = look.languages.show(said);
     let short = short.map(|short| look.languages.show(short));
     let size = status_size(look);
-    let fit = super::panebar::fit_keeping_action(
-        c.fonts,
-        Face::Ui,
-        size,
-        whole.text(),
-        short.as_ref().map(Shown::text),
-        at.w,
-    );
-    if fit == whole.text() {
-        return whole;
+    let fit = fit_keeping_end(c.fonts, (Face::Ui, size), whole.clone(), short, at.w);
+    if fit != whole {
+        c.s.hit_area(at, Target::FooterNote, whole);
     }
-    c.s.hit_area(at, Target::FooterNote, whole.clone());
-    short.unwrap_or(whole).cut_to(fit)
+    fit
 }
 
 /// "Yori v0.4.24" in `line`: the name in the text's colour, the version

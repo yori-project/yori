@@ -17,7 +17,6 @@ use super::super::layout::WindowId;
 use super::super::machines::{Kind, MachineId, Unreachable};
 use super::super::share::{self, Asker, Changed, Invitation, Removing, Share, ShareEffect, ShareNotice, Works};
 use super::{Effect, Workspace};
-use crate::language::Languages;
 use crate::language::Said;
 use std::time::{Instant, SystemTime};
 use yori_client::SessionId;
@@ -36,7 +35,7 @@ impl Workspace {
         if let Err(why) = &result {
             self.say_short(why.clone(), "owners only");
             if let Some(p) = self.panes.get_mut(&id) {
-                p.announce(Languages::english(why), false);
+                p.announce(why.clone());
             }
         }
         result

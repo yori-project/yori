@@ -102,7 +102,7 @@ fn a_closed_pin_isnt_opened_while_its_machine_cant_list_it_or_it_is_still_being_
     w.toggle_pin_files(&build, ci).unwrap();
     w.on_machine_reach(&build, Reach::NotAnswering);
     w.take_effects();
-    assert_eq!(w.toggle_pin_files(&build, out), Err("build isn't answering".into()));
+    assert_eq!(w.toggle_pin_files(&build, out).in_english(), Err("build isn't answering".into()));
     assert!(!is_open(&w, &build, out) && listings(&mut w).is_empty());
     // An open one keeps its place, and closes whatever the machine says.
     assert!(is_open(&w, &build, ci));
@@ -113,7 +113,7 @@ fn a_closed_pin_isnt_opened_while_its_machine_cant_list_it_or_it_is_still_being_
     w.on_machine_reach(&fresh, Reach::online(Duration::from_millis(2)));
     w.run(Command::Pin, &["build".into(), "web".into()]).unwrap();
     let web = crate::model::files::all_pins(&w.shown_pins(&fresh))[0].0.id;
-    assert_eq!(w.toggle_pin_files(&fresh, web), Err("web is still being pinned".into()));
+    assert_eq!(w.toggle_pin_files(&fresh, web).in_english(), Err("web is still being pinned".into()));
     let relative =
         w.run(Command::ToggleFolder, &["build".into(), "web/src".into(), "web".into()]).unwrap_err().in_english();
     assert!(relative.contains("isn't known yet"), "{relative}");
@@ -193,7 +193,7 @@ fn jump_anywhere_lists_each_pin_and_its_pick_opens_and_shows_it_at_the_top() {
     // A pick that can't open changes nothing.
     w.machines.collapsed.insert(build.clone());
     w.on_machine_reach(&build, Reach::NotAnswering);
-    assert_eq!(w.pick_pin(&build, out), Err("build isn't answering".into()));
+    assert_eq!(w.pick_pin(&build, out).in_english(), Err("build isn't answering".into()));
     assert!(!is_open(&w, &build, out) && w.machines.collapsed.contains(&build));
     assert_eq!(w.win().sidebar_anchor, None);
 }
@@ -349,8 +349,11 @@ fn a_stale_row_of_an_unpinned_pin_says_it_was_unpinned() {
     w.toggle_pin_files(&build, ci).unwrap();
     // Unpinned elsewhere; a row drawn before still names it.
     w.on_machine_pins(&build, pins(vec![pin(out, "/srv/out")]));
-    assert_eq!(w.toggle_pin_folder(&build, ci, "/home/b/code/ci/src"), Err("that pin was unpinned".into()));
-    assert_eq!(w.toggle_pin_files(&build, ci), Err("that pin was unpinned".into()));
+    assert_eq!(
+        w.toggle_pin_folder(&build, ci, "/home/b/code/ci/src").in_english(),
+        Err("that pin was unpinned".into())
+    );
+    assert_eq!(w.toggle_pin_files(&build, ci).in_english(), Err("that pin was unpinned".into()));
 }
 
 #[test]

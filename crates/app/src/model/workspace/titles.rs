@@ -3,7 +3,10 @@
 
 use super::super::layout::{PaneId, TabId};
 use super::super::machines::MachineId;
+use super::super::strip;
 use super::Workspace;
+use crate::language::messages::{panes, settings};
+use crate::language::{Said, Theirs};
 use yori_client::SessionId;
 
 impl Workspace {
@@ -14,31 +17,32 @@ impl Workspace {
 
     /// The title of the tab of `pane`, when it is a changes view, a
     /// session's history or a machine's worktrees.
-    fn view_title(&self, pane: PaneId) -> Option<String> {
+    fn view_title(&self, pane: PaneId) -> Option<Said> {
         let changes = self.changes.get(&pane).map(|v| v.title());
         let history = || self.history.get(&pane).map(|v| v.title(self.place_name(&v.place)));
         changes.or_else(history).or_else(|| self.worktrees.views.get(&pane).map(|v| v.title()))
     }
 
     /// A tab's title: its focused pane's title, else its session's name.
-    pub fn tab_title(&self, tab: TabId) -> String {
-        let Some(t) = self.layout.tab(tab) else { return String::new() };
+    pub fn tab_title(&self, tab: TabId) -> Said {
+        let theirs = |name: &str| Theirs::name(strip::tab_title(name)).into();
+        let Some(t) = self.layout.tab(tab) else { return panes::terminal().into() };
         if self.settings_tab == Some(t.focus) {
-            return "Settings".into();
+            return settings::title().into();
         }
         if self.is_agents_view(t.focus) {
-            return "Agents".into();
+            return panes::agents().into();
         }
         if let Some(v) = self.viewers.get(&t.focus) {
-            return v.name();
+            return theirs(&v.name());
         }
         if let Some(title) = self.view_title(t.focus) {
             return title;
         }
-        let Some(pane) = self.panes.get(&t.focus) else { return "terminal".into() };
+        let Some(pane) = self.panes.get(&t.focus) else { return panes::terminal().into() };
         // An SSH run's tab is named for what it does.
         if let Some(run) = self.connect.run.as_ref().filter(|r| r.pane == t.focus) {
-            return format!("Adding {}", run.dest);
+            return panes::adding(Theirs::address(&run.dest)).into();
         }
         if pane.title.as_ref().is_some_and(|t| !t.trim().is_empty()) {
             return pane.shown_title();
@@ -46,8 +50,7 @@ impl Workspace {
         self.place_of_tab(tab)
             .and_then(|p| self.place_name(p))
             .or_else(|| pane.session.as_ref().and_then(|s| self.session_name(&pane.machine, s)))
-            .map(str::to_string)
-            .unwrap_or_else(|| pane.shown_title())
+            .map_or_else(|| pane.shown_title(), theirs)
     }
 
     /// A folder of `machine` as the pane bar shows it, with that machine's

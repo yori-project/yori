@@ -9,6 +9,8 @@
 
 use super::layout::TabId;
 use super::machines::{MachineId, Place};
+use crate::language::messages::{panes, words as joining};
+use crate::language::{Said, Theirs};
 use std::collections::BTreeMap;
 use yori_client::history::words;
 use yori_client::{Fingerprint, Happened, HistoryEntry, HistoryNews, HistoryPage, Person, SessionId};
@@ -179,8 +181,8 @@ impl View {
     }
 
     /// Its tab's title: "api · history".
-    pub fn title(&self, name: Option<&str>) -> String {
-        format!("{} · history", name.unwrap_or(&self.session_name))
+    pub fn title(&self, name: Option<&str>) -> Said {
+        joining::joined(Theirs::name(name.unwrap_or(&self.session_name)), panes::history()).into()
     }
 
     /// A read is under way.

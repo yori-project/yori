@@ -18,6 +18,7 @@ mod ui_facts;
 mod windows;
 
 use super::workspace::{Daemon, Workspace};
+use crate::language::messages::words;
 use crate::language::{Languages, Said};
 use agent_rows::{agents, agents_view};
 use avatar::avatar_json;
@@ -62,7 +63,7 @@ pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
         "panes": panes_json(w, ui),
         "focus": w.layout.focused().map(|p| p.to_string()),
         "zoomed": w.zoomed_pane().map(|p| p.to_string()),
-        "prompt": w.win().prompt.as_ref().map(prompt_json),
+        "prompt": w.win().prompt.as_ref().map(|p| prompt_json(w, p)),
         "language": language_json(&w.languages),
         "message": w.win().message.as_ref().map(words),
         "footer": w.footer().as_ref().map(words),
@@ -161,17 +162,18 @@ mod tests;
 /// The open question: its words, buttons and pane, what kind it is
 /// (`end-watched` for one about ending a terminal someone else may be on)
 /// and why its confirm is dimmed, if it is.
-fn prompt_json(p: &crate::model::workspace::Prompt) -> Value {
+fn prompt_json(w: &Workspace, p: &crate::model::workspace::Prompt) -> Value {
     let kind = match p.action {
         crate::model::workspace::Asked::EndWatched(_) => "end-watched",
         _ => "other",
     };
+    let say = |said: &Said| w.languages.show(said).text().to_string();
     json!({
-        "text": p.text,
-        "confirm": p.confirm,
-        "cancel": "Cancel",
+        "text": say(&p.text),
+        "confirm": say(&p.confirm),
+        "cancel": say(&words::cancel().into()),
         "pane": p.pane.map(|p| p.to_string()),
         "kind": kind,
-        "dimmed": p.dimmed,
+        "dimmed": p.dimmed.as_ref().map(say),
     })
 }

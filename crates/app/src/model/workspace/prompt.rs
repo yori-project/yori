@@ -10,6 +10,8 @@ use super::changes;
 use super::effect::Effect;
 use super::machine_settings::{CHATS_DELETED, Foot, Question, foot};
 use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::refusals;
 use crate::model::machines::SessionView;
 use yori_client::SessionId;
 
@@ -17,12 +19,12 @@ use yori_client::SessionId;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Prompt {
     /// What will happen, in plain words.
-    pub text: String,
+    pub text: Said,
     /// The button that does it.
-    pub confirm: String,
+    pub confirm: Said,
     /// Why its confirm is dimmed and does nothing now ("studio isn't
     /// answering"), if it is.
-    pub dimmed: Option<String>,
+    pub dimmed: Option<Said>,
     /// What it does.
     pub action: Asked,
     /// The pane it's asked in; `None` for one asked from the sidebar,
@@ -79,14 +81,14 @@ pub enum ViewerAsked {
 impl Workspace {
     pub(super) fn ask_to_end(&mut self) -> Result<(), Said> {
         let Some(pane) = self.layout.focused().and_then(|p| self.panes.get(&p)) else {
-            return Err("there's no terminal to end".into());
+            return Err(refusals::no_terminal().into());
         };
         if pane.terminal.is_none() {
-            return Err("this pane has no terminal to end".into());
+            return Err(refusals::no_terminal().into());
         }
         match pane.status {
             Status::Live | Status::Unreachable | Status::Attaching | Status::Reconnecting => {}
-            _ => return Err("its program has already ended".into()),
+            _ => return Err(refusals::already_ended().into()),
         }
         let pane = pane.id;
         self.ask_to_end_in(pane);
@@ -100,9 +102,9 @@ impl Workspace {
     /// "Leave…"), unless it isn't connected: then this home can only stop
     /// reaching it, its access there staying.
     pub(super) fn ask_to_remove(&mut self, id: &MachineId) -> Result<(), Said> {
-        let m = self.machines.get(id).ok_or("that machine is no longer dialed")?;
+        let m = self.machines.get(id).ok_or(refusals::no_longer_dialed())?;
         if id == self.machines.local_id() {
-            return Err("this machine can't be removed".into());
+            return Err(refusals::not_this_machine().into());
         }
         let name = m.name.clone();
         let text = match foot(m) {
@@ -130,7 +132,7 @@ impl Workspace {
         };
         self.win_mut().prompt = Some(Prompt {
             dimmed: None,
-            text,
+            text: text.into(),
             confirm: "Remove".into(),
             action: Asked::Forget { machine: id.clone(), leave: None, forget: true },
             pane: None,
@@ -141,10 +143,10 @@ impl Workspace {
     /// "Leave" on a session shared with this home: leaves it, and
     /// forgets its machine if it gives this home nothing else, saying so first.
     pub(super) fn ask_to_leave(&mut self, id: &MachineId, session: &str) -> Result<(), Said> {
-        let m = self.machines.get(id).ok_or("that machine is no longer dialed")?;
+        let m = self.machines.get(id).ok_or(refusals::no_longer_dialed())?;
         let rows = m.shared_sessions();
         let Some(row) = rows.iter().find(|r| r.session.as_str() == session) else {
-            return Err(format!("{} shares no session `{session}` with you", m.name).into());
+            return Err(refusals::not_shared(Theirs::name(&m.name), Theirs::id(session)).into());
         };
         let forget = rows.len() == 1;
         let then = if forget {
@@ -157,7 +159,8 @@ impl Workspace {
             text: format!(
                 "Leave {} on {}? You stop watching it; joining again needs a new invite.{then}",
                 row.name, m.name
-            ),
+            )
+            .into(),
             confirm: "Leave".into(),
             action: Asked::Forget { machine: id.clone(), leave: Some(row.session.clone()), forget },
             pane: None,
@@ -225,7 +228,7 @@ impl Workspace {
     pub(super) fn find_session(&self, id: &str, machine: Option<&MachineId>) -> Result<(MachineId, SessionView), Said> {
         let on = |m: &MachineId| self.sessions_of(m).iter().find(|s| s.id.as_str() == id).cloned();
         if let Some(m) = machine {
-            return on(m).map(|s| (m.clone(), s)).ok_or_else(|| format!("no session called `{id}`").into());
+            return on(m).map(|s| (m.clone(), s)).ok_or_else(|| refusals::no_such_session(Theirs::id(id)).into());
         }
         let local = self.machines.local_id().clone();
         if let Some(s) = on(&local) {
@@ -234,11 +237,9 @@ impl Workspace {
         let found: Vec<(MachineId, SessionView)> =
             self.machines.list.iter().filter_map(|m| on(&m.id).map(|s| (m.id.clone(), s))).collect();
         match found.len() {
-            0 => Err(format!("no session called `{id}`").into()),
+            0 => Err(refusals::no_such_session(Theirs::id(id)).into()),
             1 => Ok(found.into_iter().next().expect("one")),
-            _ => {
-                Err(format!("several machines have a session `{id}`: say which (`session.open {id} <machine>`)").into())
-            }
+            _ => Err(refusals::which_sessions_machine(Theirs::id(id)).into()),
         }
     }
 }

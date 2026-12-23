@@ -266,7 +266,7 @@ impl Workspace {
     fn ask_drop(&mut self, pane: PaneId, n: u32) -> Result<(), Said> {
         self.win_mut().prompt = Some(Prompt {
             dimmed: None,
-            text: format!("Drop {}? It can't be got back here.", stash_name(n)),
+            text: format!("Drop {}? It can't be got back here.", stash_name(n)).into(),
             confirm: "Drop stash".into(),
             action: Asked::Git(pane, Action::Stash(Stash::Drop(n))),
             pane: None,

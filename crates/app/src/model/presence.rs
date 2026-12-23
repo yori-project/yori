@@ -14,6 +14,8 @@
 //! one. Who looks is a client's report: it decides nothing.
 
 use super::machines::MachineId;
+use crate::language::messages::{panes, words};
+use crate::language::{Said, Theirs};
 use crate::model::machines::SessionView;
 use std::collections::BTreeMap;
 use yori_client::{Fingerprint, Member, Role};
@@ -111,25 +113,28 @@ pub struct Avatar {
 impl Avatar {
     /// What its tooltip says: `kai · editor · 4f2c…a91e`, and
     /// `laptop (you) · owner · …` for you.
-    pub fn tooltip(&self) -> String {
-        let name = if self.you { format!("{} (you)", self.name) } else { self.name.clone() };
+    pub fn tooltip(&self) -> Said {
+        let name = Theirs::name(&self.name);
+        let name: Said = if self.you { panes::name_you(name).into() } else { name.into() };
         let role = match self.role {
-            Role::Viewer => "viewer",
-            Role::Editor => "editor",
-            Role::Owner => "owner",
+            Role::Viewer => panes::viewer(),
+            Role::Editor => panes::editor(),
+            Role::Owner => panes::owner(),
         };
+        let person = words::joined(name, role);
         match &self.key {
-            Some(key) => format!("{name} · {role} · {}", key.short()),
-            None => format!("{name} · {role}"),
+            Some(key) => words::joined(person, Theirs::id(key.short())).into(),
+            None => person.into(),
         }
     }
 }
 
 /// What a "+N"'s tooltip says of the people `past` the avatars drawn:
 /// "and mia, you".
-pub fn and_more(past: &[Avatar]) -> String {
-    let names: Vec<&str> = past.iter().map(|a| if a.you { "you" } else { a.name.as_str() }).collect();
-    format!("and {}", names.join(", "))
+pub fn and_more(past: &[Avatar]) -> Said {
+    let name = |a: &Avatar| if a.you { panes::you().into() } else { Theirs::name(&a.name).into() };
+    let names = past.iter().map(name).reduce(|names: Said, name| words::listed(names, name).into());
+    names.map_or_else(|| Theirs::name("").into(), |names| panes::and_more(names).into())
 }
 
 /// Who is in `session` on `machine`, by key, with the name its first
@@ -347,8 +352,8 @@ mod tests {
         assert_eq!(got[1].key, Some(fp(100)));
         assert_eq!(got[0].colour, colour_of(&fp(13), &session));
         assert!(got[2].you);
-        assert_eq!(got[0].tooltip(), "kai · editor · 0000…000d");
-        assert_eq!(got[2].tooltip(), "laptop (you) · owner · 0000…0007");
+        assert_eq!(got[0].tooltip().in_english(), "kai · editor · 0000…000d");
+        assert_eq!(got[2].tooltip().in_english(), "laptop (you) · owner · 0000…0007");
         // The colours are the session's: different people, different colours here.
         let distinct: std::collections::BTreeSet<usize> = got.iter().map(|a| a.colour).collect();
         assert_eq!(distinct.len(), 3, "{got:?}");

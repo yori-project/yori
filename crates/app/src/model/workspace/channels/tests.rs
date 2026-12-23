@@ -12,6 +12,7 @@ use super::super::super::share::Invitation;
 use super::super::Effect;
 use super::super::tests::{T, connected, started, terminal};
 use super::CHANNELS;
+use crate::language::InEnglish as _;
 use yori_client::{Invite, InviteId, Role, SessionId, TerminalState};
 
 const REFUSED: &str = "close some panes first: at most 256 channels are open to one machine (its terminals, chats, \
@@ -74,9 +75,9 @@ fn a_new_terminal_past_the_channels_held_starts_nothing_and_says_why_in_the_apps
     assert_eq!(starts(&w.take_effects()), 1);
     let machine = w.machines.local_id().clone();
     assert_eq!(w.channels_held(&machine), CHANNELS, "the last channel went to the starting terminal");
-    assert_eq!(w.run(Command::SplitRight, &[]).unwrap_err(), REFUSED.into());
-    assert_eq!(w.run(Command::NewTab, &[]).unwrap_err(), REFUSED.into());
-    assert_eq!(w.run(Command::NewSession, &[]).unwrap_err(), REFUSED.into());
+    assert_eq!(w.run(Command::SplitRight, &[]).unwrap_err().in_english(), REFUSED);
+    assert_eq!(w.run(Command::NewTab, &[]).unwrap_err().in_english(), REFUSED);
+    assert_eq!(w.run(Command::NewSession, &[]).unwrap_err().in_english(), REFUSED);
     assert_eq!(starts(&w.take_effects()), 0, "nothing is started");
 }
 
@@ -96,5 +97,6 @@ fn a_listed_terminal_opened_past_the_channels_held_is_not_attached_and_says_why(
     let effects = w.take_effects();
     assert!(!effects.iter().any(|e| matches!(e, Effect::Attach { .. })), "no attach is sent: {effects:?}");
     let api = w.panes.values().find(|p| p.session.as_ref().is_some_and(|s| s.as_str() == "api")).unwrap();
-    assert_eq!(api.status, Status::Failed(REFUSED.into()));
+    assert_eq!(api.status.as_str(), "failed");
+    assert_eq!(api.status.note().in_english().as_deref(), Some(REFUSED));
 }

@@ -103,7 +103,7 @@ fn a_session_started_here_and_not_listed_yet_is_this_devices_own_until_its_machi
     let mut listed = structured("new", &["t1"], &[]);
     listed.shared = true;
     lists(&mut w, vec![listed]);
-    assert_eq!(w.movable(pane), Err("new is shared: its panes stay in their tabs".into()));
+    assert_eq!(w.movable(pane).in_english(), Err("new is shared: its panes stay in their tabs".into()));
 }
 
 #[test]
@@ -234,8 +234,8 @@ fn a_pane_dropped_on_another_of_its_tab_goes_beside_it_or_swaps_this_devices_own
     assert!(at(two).bottom() <= at(one).y + 0.5 && (at(two).x - at(one).x).abs() < 0.5, "above it: {rects:?}");
     // Onto a pane of another tab: not a move this makes.
     w.pane_to_tab(three, TabSlot::End).unwrap();
-    let why = w.move_pane(one, three, Side::Right).unwrap_err();
-    assert_eq!(why, "a pane moves within its tab, or out to a tab of its own".into());
+    let why = w.move_pane(one, three, Side::Right).unwrap_err().in_english();
+    assert_eq!(why, "a pane moves within its tab, or out to a new tab");
 }
 
 #[test]
@@ -307,7 +307,7 @@ fn in_shared_api(role: Role) -> (T, Session) {
 }
 
 fn labels(w: &Workspace) -> Vec<String> {
-    w.groups().into_iter().map(|g| g.label).collect()
+    w.groups().into_iter().map(|g| g.label.in_english().unwrap_or_default()).collect()
 }
 
 #[test]
@@ -411,7 +411,7 @@ fn only_an_owners_pane_lifts_to_go_private_and_a_refusal_is_said_on_its_bar_in_t
     };
     let why = "only an owner of api can move api/2 to a private session";
     w.on_moved_private(*op, Err(why.into()));
-    assert_eq!(w.panes[&two].refusal(), Some(why));
+    assert_eq!(w.panes[&two].refusal().cloned().in_english().as_deref(), Some(why));
     assert_eq!(shown(&w, "api"), [vec!["api-1", "api-2"], vec!["api-3"]], "nothing changed");
     // Refused, it may be asked again.
     w.move_to_private(two, PrivateSlot::End).unwrap();
@@ -495,7 +495,7 @@ fn a_member_removed_keeps_the_shared_layout_as_it_was_until_told_why_sending_not
     assert_eq!(w.panes.keys().copied().collect::<BTreeSet<_>>(), panes, "the same panes");
     let pane = *panes.first().unwrap();
     w.on_pane_event(pane, Event::Detached(Some("you were removed from api".into())));
-    assert_eq!(w.panes[&pane].status.note().as_deref(), Some("detached: you were removed from api"));
+    assert_eq!(w.panes[&pane].status.note().in_english().as_deref(), Some("detached: you were removed from api"));
 }
 
 #[test]

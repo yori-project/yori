@@ -100,7 +100,7 @@ impl Workspace {
     pub(in super::super) fn queue_write(&mut self, pane: PaneId, write: impl Into<Queued>) -> Result<(), Said> {
         let machine = self.changes.get(&pane).ok_or("that changes view has closed")?.machine.clone();
         if let Some(why) = self.removed(&machine) {
-            return Err(why.into());
+            return Err(why);
         }
         let v = self.changes.get_mut(&pane).ok_or("that changes view has closed")?;
         let job = v.queue(write)?;

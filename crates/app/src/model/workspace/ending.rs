@@ -12,6 +12,7 @@ use super::super::structure::Op;
 use super::Workspace;
 use super::effect::Effect;
 use super::end_question::onlooker::Onlooker;
+use crate::language::Said;
 pub use state::EndOutcome;
 pub(super) use state::{EndFor, Ending, Endings, OnRefusal, Refused, Removing, ShellTarget};
 use yori_client::{SessionId, TerminalId};
@@ -154,7 +155,7 @@ impl Workspace {
             }
             EndOutcome::Failed(why) => {
                 self.drop_held(done.id);
-                self.say_in_bar(pane, why);
+                self.say_in_bar(pane, Said::AsSent(why));
             }
         }
     }
@@ -216,11 +217,8 @@ impl Workspace {
     }
 
     /// Say `why` in `pane`'s bar, as a refused edit's reason is said.
-    pub(super) fn say_in_bar(&mut self, pane: PaneId, why: String) {
-        match self.panes.get_mut(&pane) {
-            Some(p) => p.refused = Some((why, std::time::Instant::now())),
-            None => self.say(why),
-        }
+    pub(super) fn say_in_bar(&mut self, pane: PaneId, why: impl Into<Said>) {
+        self.say_on(pane, why.into());
     }
 
     /// Edit `op` kept or answered (`ok`): an ended terminal waiting for it

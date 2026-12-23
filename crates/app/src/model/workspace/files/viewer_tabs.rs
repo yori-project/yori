@@ -128,7 +128,7 @@ impl Workspace {
         let Some(v) = self.viewers.get(&pane) else { return };
         let name = v.name();
         self.win_mut().prompt = Some(Prompt {
-            text: format!("Close {name} and discard unsaved changes?"),
+            text: format!("Close {name} and discard unsaved changes?").into(),
             confirm: "Discard".into(),
             dimmed: None,
             action: Asked::Viewer(ViewerAsked::Close(pane)),
@@ -141,7 +141,7 @@ impl Workspace {
         let Some(v) = self.viewers.get(&pane) else { return };
         let name = v.name();
         self.win_mut().prompt = Some(Prompt {
-            text: format!("Reload {name} from disk and discard unsaved changes?"),
+            text: format!("Reload {name} from disk and discard unsaved changes?").into(),
             confirm: "Reload".into(),
             dimmed: None,
             action: Asked::Viewer(ViewerAsked::Reload(pane)),
@@ -155,7 +155,7 @@ impl Workspace {
         let Some(v) = self.viewers.get(&pane) else { return Err("no file is shown".into()) };
         let machine = v.machine.clone();
         if let Some(why) = self.removed(&machine) {
-            return Err(why.into());
+            return Err(why);
         }
         let Some(v) = self.viewers.get_mut(&pane) else { return Err("no file is shown".into()) };
         if v.saving {
@@ -189,7 +189,8 @@ impl Workspace {
                     self.win_mut().prompt = Some(Prompt {
                         text: format!(
                             "{name} changed on disk since you opened it. Overwrite with your changes, or cancel and reload?"
-                        ),
+                        )
+                        .into(),
                         confirm: "Overwrite".into(),
                         dimmed: None,
                         action: Asked::Viewer(ViewerAsked::Overwrite(pane)),

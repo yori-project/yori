@@ -75,6 +75,25 @@ impl Shown {
         Shown { text, origin, cut: true }
     }
 
+    /// What stands between two things said one after the other
+    /// ("kai asks · pair/2"), if these words are that.
+    pub fn gap(&self) -> Option<Range<usize>> {
+        let Origin::Message { name: "words.joined", values } = &self.origin else { return None };
+        let [(first, _), (last, _)] = values.as_slice() else { return None };
+        (first.end <= last.start).then_some(first.end..last.start)
+    }
+
+    /// The same with a capital first letter, as a button says it.
+    pub fn capitalised(&self) -> Shown {
+        let mut letters = self.text.chars();
+        let Some(first) = letters.next() else { return self.clone() };
+        let capital: String = first.to_uppercase().collect();
+        if capital.len() != first.len_utf8() {
+            return self.clone();
+        }
+        Shown { text: capital + letters.as_str(), ..self.clone() }
+    }
+
     /// The same in capitals.
     pub fn to_uppercase(&self) -> Shown {
         let capitals = |words: &str| words.to_uppercase();

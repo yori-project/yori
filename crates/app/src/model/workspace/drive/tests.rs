@@ -1,5 +1,6 @@
 use super::super::tests::{T, connected, started};
 use super::*;
+use crate::language::InEnglish as _;
 use crate::model::commands::Command;
 use yori_client::{AskEnd, ControlHow, ControlMove, Event, MemberId};
 
@@ -56,8 +57,8 @@ fn shared() -> (T, PaneId, Member, Member, Member) {
 #[test]
 fn cmd_y_hands_over_to_the_first_asker_and_says_why_not_with_nobody_asking() {
     let (mut w, pane, me, kai, mia) = shared();
-    assert_eq!(w.run(Command::HandOver, &[]), Err("nobody asks to drive this pane".into()));
-    assert_eq!(w.run(Command::NotNow, &[]), Err("nobody asks to drive this pane".into()));
+    assert_eq!(w.run(Command::HandOver, &[]).in_english(), Err("nobody asks to drive this pane".into()));
+    assert_eq!(w.run(Command::NotNow, &[]).in_english(), Err("nobody asks to drive this pane".into()));
     // Two ask: one card, kai's first, "and 1 other", in the order
     // the daemon keeps their asks.
     w.on_pane_event(pane, Event::ControlRequested(kai.clone()));
@@ -71,7 +72,7 @@ fn cmd_y_hands_over_to_the_first_asker_and_says_why_not_with_nobody_asking() {
     w.run(Command::NotNow, &["mia".into()]).unwrap();
     assert_eq!(control(&mut w), vec![Effect::NotNow { pane, by: mia.id }]);
     w.on_pane_event(pane, Event::Asking(vec![kai.clone()]));
-    assert_eq!(w.run(Command::NotNow, &["mia".into()]), Err("mia isn't asking".into()));
+    assert_eq!(w.run(Command::NotNow, &["mia".into()]).in_english(), Err("mia isn't asking".into()));
     // Handing over by name (Jump anywhere), to anyone who watches
     // and may drive; never yourself, never a viewer.
     w.run(Command::HandOver, &["mia".into()]).unwrap();
@@ -80,9 +81,9 @@ fn cmd_y_hands_over_to_the_first_asker_and_says_why_not_with_nobody_asking() {
     assert_eq!(names, ["kai", "mia"]);
     let vera = member(4, "vera", Role::Viewer, false);
     w.on_pane_event(pane, Event::Watchers(vec![me, kai, mia, vera]));
-    assert_eq!(w.run(Command::HandOver, &["vera".into()]), Err("vera is a viewer".into()));
+    assert_eq!(w.run(Command::HandOver, &["vera".into()]).in_english(), Err("vera is a viewer".into()));
     assert_eq!(
-        w.run(Command::HandOver, &["nobody".into()]),
+        w.run(Command::HandOver, &["nobody".into()]).in_english(),
         Err("nobody called nobody watches this pane and may drive".into())
     );
 }
@@ -101,7 +102,7 @@ fn moved(w: &mut T, pane: PaneId, from: Option<&Member>, to: Option<&Member>, ho
 }
 
 fn said(w: &T, pane: PaneId) -> Option<String> {
-    w.panes[&pane].announcement().map(|a| a.text.clone())
+    w.panes[&pane].announcement().map(|a| a.says.whole().in_english())
 }
 
 #[test]
@@ -153,9 +154,9 @@ fn cmd_j_takes_for_an_owner_cancels_while_asking_and_takes_announced() {
     w.run(Command::Ask, &[]).unwrap();
     assert_eq!(control(&mut w), vec![Effect::Ask { pane }]);
     w.on_pane_event(pane, Event::Asking(vec![me.clone()]));
-    assert_eq!(w.run(Command::Ask, &[]), Err("you're asking to drive this already".into()));
+    assert_eq!(w.run(Command::Ask, &[]).in_english(), Err("you're asking to drive this already".into()));
     let bar = crate::model::panebar::bar(&w, &w.panes[&pane]);
-    assert_eq!(bar.driver.as_deref(), Some("asked kai · cancel"));
+    assert_eq!(bar.driver.map(|driver| driver.whole()).in_english().as_deref(), Some("asked kai · cancel"));
     w.run(Command::TakeOrHandBack, &[]).unwrap();
     assert_eq!(control(&mut w), vec![Effect::CancelAsk { pane }]);
     // How it ends, in the board's words.
@@ -170,7 +171,10 @@ fn cmd_j_takes_for_an_owner_cancels_while_asking_and_takes_announced() {
     assert_eq!(said(&w, pane).as_deref(), Some("kai didn't answer"));
     // "Not now" still holding: the daemon's value, in its old words.
     w.on_pane_event(pane, Event::NotNow { by: person(&kai), seconds: 7 });
-    assert_eq!(w.panes[&pane].error.as_deref(), Some("kai said not now: ask again in 7 s"));
+    assert_eq!(
+        w.panes[&pane].error.as_ref().map(|why| why.words()).in_english().as_deref(),
+        Some("kai said not now: ask again in 7 s")
+    );
     // Nobody drives any more: said, and the bar says the first key takes it.
     moved(&mut w, pane, Some(&kai), None, ControlHow::Released);
     assert!(said(&w, pane).is_some_and(|t| t.starts_with("nobody drives ")));
@@ -190,8 +194,9 @@ fn keys_the_daemon_says_went_nowhere_are_said_and_a_driver_change_alone_never_is
     assert_eq!(said(&w, pane), None, "a driver change alone says nothing of these keys");
     w.on_pane_event(pane, Event::KeysGoNowhere { driver: Some(person(&kai)) });
     let a = w.panes[&pane].announcement().cloned().expect("said");
-    assert!(a.needs_you, "{}", a.text);
-    assert!(a.text.starts_with("kai drives: your keys go nowhere · "), "{}", a.text);
+    let says = a.says.whole().in_english();
+    assert!(a.needs_you, "{says}");
+    assert!(says.starts_with("kai drives: your keys go nowhere · "), "{says}");
     assert!(!w.panes[&pane].keys_went_nowhere);
 }
 
@@ -247,7 +252,7 @@ fn the_owners_window_on_the_machines_own_socket_is_you_not_another_person() {
     // Nobody to hand it to: never himself.
     assert!(w.may_be_handed(&w.panes[&pane]).is_empty());
     assert_eq!(
-        w.run(Command::HandOver, &["desktop".into()]),
+        w.run(Command::HandOver, &["desktop".into()]).in_english(),
         Err("nobody called desktop watches this pane and may drive".into())
     );
     // The lead moving to his other window is still him driving: no
@@ -262,7 +267,7 @@ fn the_owners_window_on_the_machines_own_socket_is_you_not_another_person() {
     let bar = crate::model::panebar::bar(&w, &w.panes[&pane]);
     let names: Vec<&str> = bar.people.iter().map(|a| a.name.as_str()).collect();
     assert_eq!(names.iter().filter(|n| **n != "me").collect::<Vec<_>>(), [&"kai"], "{names:?}");
-    assert_eq!(bar.driver.as_deref(), Some("you drive · hand back"));
+    assert_eq!(bar.driver.map(|driver| driver.whole()).in_english().as_deref(), Some("you drive · hand back"));
     let handed: Vec<String> = w.may_be_handed(&w.panes[&pane]).iter().map(|m| m.name.clone()).collect();
     assert_eq!(handed, ["kai"]);
 }

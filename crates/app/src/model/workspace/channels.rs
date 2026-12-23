@@ -9,6 +9,8 @@ use super::super::machines::MachineId;
 use super::Workspace;
 use super::tabs::MAX_ATTACHED;
 use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::refusals;
 
 /// The channels one connection has (the protocol's).
 const CHANNELS: usize = yori_proto::MAX_CHANNELS as usize;
@@ -18,19 +20,15 @@ impl Workspace {
     /// refused otherwise ([`Workspace::attach_refused`]), so none starts
     /// that its pane couldn't then show.
     pub(super) fn room_for_a_terminal(&self, machine: &MachineId) -> Result<(), Said> {
-        self.attach_refused(machine).map_or(Ok(()), |why| Err(why.into()))
+        self.attach_refused(machine).map_or(Ok(()), Err)
     }
 
     /// Why one more terminal can't attach on `machine` now, in the app's
     /// words: every channel there is held, or [`MAX_ATTACHED`] terminals
     /// are held in all. `None` when it can.
-    pub(super) fn attach_refused(&self, machine: &MachineId) -> Option<String> {
-        (self.channels_held(machine) >= CHANNELS || self.terminals_held(|_| true) >= MAX_ATTACHED).then(|| {
-            format!(
-                "close some panes first: at most {CHANNELS} channels are open to one machine (its terminals, chats, \
-                 invites and pairing), and {MAX_ATTACHED} terminals in all"
-            )
-        })
+    pub(super) fn attach_refused(&self, machine: &MachineId) -> Option<Said> {
+        (self.channels_held(machine) >= CHANNELS || self.terminals_held(|_| true) >= MAX_ATTACHED)
+            .then(|| refusals::too_many_channels(Theirs::number(CHANNELS), Theirs::number(MAX_ATTACHED)).into())
     }
 
     /// How many channels this app holds open on `machine` for longer than

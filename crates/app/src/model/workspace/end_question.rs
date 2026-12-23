@@ -14,6 +14,8 @@ use super::Workspace;
 use super::ending::ShellTarget;
 use super::prompt::{Asked, Prompt};
 use super::tabs::Closing;
+use crate::language::Languages;
+use crate::language::Said;
 use onlooker::Onlooker;
 use yori_client::TerminalId;
 
@@ -304,8 +306,8 @@ impl Workspace {
             Scope::Tab { .. } | Scope::Shell { .. } => None,
         };
         Prompt {
-            text: w.text,
-            confirm: w.confirm,
+            text: w.text.into(),
+            confirm: w.confirm.into(),
             dimmed: self.not_answering(&watched.machine),
             action: Asked::EndWatched(watched),
             pane,
@@ -313,7 +315,7 @@ impl Workspace {
     }
 
     /// Why `machine` can't end anything now, while it isn't answering.
-    fn not_answering(&self, machine: &MachineId) -> Option<String> {
+    fn not_answering(&self, machine: &MachineId) -> Option<Said> {
         if !self.dulled(machine) {
             return None;
         }
@@ -330,7 +332,7 @@ impl Workspace {
             .map(|s| s.name.clone())
             .or_else(|| p.name.clone())
             .unwrap_or_else(|| "this session".into());
-        (p.shown_title(), session)
+        (Languages::english(&p.shown_title()), session)
     }
 }
 

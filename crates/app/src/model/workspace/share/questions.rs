@@ -3,6 +3,8 @@
 
 use super::super::super::share::{Question, ShareEffect};
 use super::super::{Effect, Workspace};
+use crate::language::Theirs;
+use crate::language::messages::words;
 use std::time::Instant;
 
 impl Workspace {
@@ -68,7 +70,10 @@ impl Workspace {
             None => !self.overlay_busy(),
         };
         if !free {
-            self.say_short(format!("{} wants to join {session_name}", q.name), format!("{} · {session_name}", q.name));
+            self.say_short(
+                format!("{} wants to join {session_name}", q.name),
+                words::joined(Theirs::name(&q.name), Theirs::name(&session_name)),
+            );
             self.pending_questions.push(q);
             return;
         }

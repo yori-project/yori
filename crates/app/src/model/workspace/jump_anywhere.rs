@@ -145,15 +145,15 @@ impl Workspace {
             for (i, tab) in self.layout.tabs_in(*window).iter().enumerate() {
                 let number = Theirs::number(i + 1);
                 let mut detail = match self.place_of_tab(tab.id).map(|p| self.label(p)) {
-                    Some(label) if !label.is_empty() => joined(says::tab(number), label),
-                    _ => says::tab(number),
+                    Some(label) => joined(says::tab(number), label),
+                    None => says::tab(number),
                 };
                 if *window != here {
                     detail = joined(detail, says::other_window());
                 }
                 items.push(Item {
                     target: Target::Tab(tab.id),
-                    title: self.tab_title(tab.id).into(),
+                    title: self.tab_title(tab.id),
                     detail: Some(detail.into()),
                     key: None,
                 });
@@ -171,8 +171,10 @@ impl Workspace {
         let here = self.layout.current();
         let item = |window: &WindowId| Item {
             target: Target::ToWindow(window.to_string()),
-            title: says::move_tab_to(self.layout.active_in(*window).map(|t| self.tab_title(t.id)).unwrap_or_default())
-                .into(),
+            title: self
+                .layout
+                .active_in(*window)
+                .map_or_else(|| says::other_window().into(), |t| says::move_tab_to(self.tab_title(t.id)).into()),
             detail: Some(Theirs::id(window.to_string()).into()),
             key: None,
         };

@@ -18,7 +18,11 @@ mod tests;
 
 use super::scene::{Frame, Item, Look, Scene, Target, baseline, over};
 use super::text::{Face, Fonts};
+use crate::language::messages::{commands, panes};
+use crate::language::{Said, Shown, Theirs};
 use crate::model::chat::panel::Button as ChatButton;
+use crate::model::commands::Command;
+use crate::model::keymap::with_keys;
 use crate::model::layout::{PaneId, Rect};
 use crate::model::pane::{Pane, Status};
 use crate::model::panebar::{self, Bar, Fit, Icon, Piece, TITLE_LEAST, Widths};
@@ -99,6 +103,11 @@ struct Drawing<'a> {
 }
 
 impl Drawing<'_> {
+    /// `words` and the key `command` is bound to, as a button is named.
+    fn named(&self, command: Command, words: impl Into<Said>) -> Shown {
+        self.look.show(with_keys(words, self.w.keymap.label(command)))
+    }
+
     fn shows(&self, piece: Piece) -> bool {
         self.shown.contains(&piece)
     }
@@ -161,17 +170,18 @@ fn fit_pieces(fonts: &mut Fonts, look: &Look, bar: &Bar, room: f32, extra: f32) 
     let title_size = look.ui_size * TITLE_SIZE;
     let mut measure = |t: &str| fonts.measure(Face::Ui, size, t);
     let pill = |inner: f32| inner + 2.0 * PILL_PAD + GAP;
-    let driver_w = people::driver_width(&mut measure, bar).map(|w| w + GAP).unwrap_or(0.0);
+    let driver_w = people::driver_width(&mut measure, look, bar).map(|w| w + GAP).unwrap_or(0.0);
     let fixed = PAD.0 + PROGRAM + GAP + DOT + DOT_GAP + GAP + driver_w + actions::fixed_width(extra) + PAD.1;
-    let title = fonts.measure(TITLE_FACE, title_size, &bar.title);
-    let note = bar.note.as_ref().map(|n| fonts.measure(TITLE_FACE, title_size, n) + GAP).unwrap_or(0.0);
+    let title = fonts.measure(TITLE_FACE, title_size, look.languages.show(&bar.title).text());
+    let note = bar.note.as_ref().map(|n| fonts.measure(TITLE_FACE, title_size, look.languages.show(n).text()) + GAP);
+    let note = note.unwrap_or(0.0);
     let mut measure = |t: &str| fonts.measure(Face::Ui, size, t);
     let members = people::members_width(&mut measure, bar);
     let diff = bar.diff_text().map(|d| pill(fonts.measure(Face::Mono, mono, &d))).unwrap_or(0.0);
     let mut measure = |t: &str| fonts.measure(Face::Ui, size, t);
     let pieces = vec![
-        (Piece::Bell, if bar.bell { pill(MARK_DOT + 6.0 + measure("bell")) } else { 0.0 }),
-        (Piece::Cropped, bar.cropped.as_ref().map(|c| pill(measure(c))).unwrap_or(0.0)),
+        (Piece::Bell, if bar.bell { pill(MARK_DOT + 6.0 + measure(look.show(panes::bell()).text())) } else { 0.0 }),
+        (Piece::Cropped, bar.cropped.as_ref().map(|c| pill(measure(look.languages.show(c).text()))).unwrap_or(0.0)),
         (Piece::Folder, bar.folder.as_ref().map(|f| measure(f) + GAP).unwrap_or(0.0)),
         (Piece::Branch, bar.branch.as_ref().map(|b| pill(branch_width(measure(b)))).unwrap_or(0.0)),
         (Piece::Diff, diff),
@@ -184,7 +194,7 @@ fn fit_pieces(fonts: &mut Fonts, look: &Look, bar: &Bar, room: f32, extra: f32) 
     panebar::fit(&Widths { fixed, title, note, pieces }, room)
 }
 
-fn text(s: &mut Scene, x: f32, baseline: f32, face: Face, size: f32, colour: Rgba, text: String) {
+fn text(s: &mut Scene, x: f32, baseline: f32, face: Face, size: f32, colour: Rgba, text: impl Into<Shown>) {
     s.items.push(Item::Text { x, baseline, face, size, spacing: 0.0, colour, text: text.into() });
 }
 
@@ -196,12 +206,12 @@ fn marks(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, right: f32) -> f32 {
     let y = baseline(fonts, Face::Ui, size, d.at.y, d.at.h);
     let mut right = right;
     for (piece, words, dot) in [
-        (Piece::Bell, d.bar.bell.then(|| "bell".to_string()), Some(ui.accent)),
+        (Piece::Bell, d.bar.bell.then(|| panes::bell().into()), Some(ui.accent)),
         (Piece::Cropped, d.bar.cropped.clone(), None),
     ] {
-        let Some(words) = words.filter(|_| d.shows(piece)) else { continue };
+        let Some(words) = words.filter(|_| d.shows(piece)).map(|w: Said| d.look.show(w)) else { continue };
         let lead = if dot.is_some() { MARK_DOT + 6.0 } else { 0.0 };
-        let pill = d.pill(0.0, lead + fonts.measure(Face::Ui, size, &words) + 2.0 * PILL_PAD);
+        let pill = d.pill(0.0, lead + fonts.measure(Face::Ui, size, words.text()) + 2.0 * PILL_PAD);
         let pill = Rect::new(right - pill.w, pill.y, pill.w, pill.h);
         s.rect(pill, pill_fill(ui, false), PILL / 2.0);
         if let Some(dot) = dot {
@@ -225,9 +235,9 @@ fn title(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, pane: &Pane, room: f32) 
     x += DOT + DOT_GAP;
     let size = d.title_size();
     let y = baseline(fonts, TITLE_FACE, size, d.at.y, d.at.h);
-    let (title, note) = shorten(fonts, size, d.bar, room);
+    let (title, note) = shorten(fonts, d.look, d.bar, room);
     for words in std::iter::once(title).chain(note) {
-        let tw = fonts.measure(TITLE_FACE, size, &words);
+        let tw = fonts.measure(TITLE_FACE, size, words.text());
         text(s, x, y, TITLE_FACE, size, ui.pane_bar_title, words);
         x += tw + GAP;
     }
@@ -273,7 +283,7 @@ fn folder(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32) -> f32 {
     let size = d.size();
     let y = baseline(fonts, Face::Ui, size, d.at.y, d.at.h);
     let fw = fonts.measure(Face::Ui, size, folder);
-    text(s, x, y, Face::Ui, size, d.ui().pane_bar_text, folder.clone());
+    text(s, x, y, Face::Ui, size, d.ui().pane_bar_text, d.look.show(Theirs::path(folder)));
     x + fw + GAP
 }
 
@@ -292,9 +302,9 @@ fn branch(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32) -> f32 {
     let x = pill.x + PILL_PAD;
     super::changes::branch_icon(s, x + BRANCH_ICON / 2.0, mid, BRANCH_ICON, marks);
     let y = baseline(fonts, Face::UiMedium, size, d.at.y, d.at.h);
-    text(s, x + BRANCH_ICON + BRANCH_ICON_GAP, y, Face::UiMedium, size, words, branch.clone());
+    text(s, x + BRANCH_ICON + BRANCH_ICON_GAP, y, Face::UiMedium, size, words, d.look.show(Theirs::name(branch)));
     icons::down_chevron(s, pill.right() - PILL_PAD - CHEVRON / 2.0, mid, CHEVRON, marks);
-    s.hit_area(pill, target, format!("Switch branch from {branch}"));
+    s.hit_area(pill, target, d.look.show(panes::switch_branch(Theirs::name(branch))));
     pill.right() + GAP
 }
 
@@ -313,59 +323,31 @@ fn diff(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32) -> f32 {
     s.rect(pill, pill_fill(ui, d.hovered(&target)), PILL / 2.0);
     let y = baseline(fonts, Face::Mono, mono, d.at.y, d.at.h);
     let x = pill.x + PILL_PAD;
-    text(s, x, y, Face::Mono, mono, ui.bar_added.with_alpha(alpha), plus);
-    text(s, x + pw + space, y, Face::Mono, mono, ui.bar_removed.with_alpha(alpha), minus);
-    s.hit_area(pill, target, "Show changes");
+    text(s, x, y, Face::Mono, mono, ui.bar_added.with_alpha(alpha), d.look.show(Theirs::number(plus)));
+    text(s, x + pw + space, y, Face::Mono, mono, ui.bar_removed.with_alpha(alpha), d.look.show(Theirs::number(minus)));
+    s.hit_area(pill, target, d.look.show(commands::open_changes()));
     pill.right() + GAP
-}
-
-/// `full` in `room`: whole if it fits;
-/// else `short` (the same said shorter, its action kept) whole if it fits;
-/// else the words before its last ` · ` cut, and what follows them, the
-/// action or the pane it names, whole.
-pub(super) fn fit_keeping_action(
-    fonts: &mut Fonts,
-    face: Face,
-    size: f32,
-    full: &str,
-    short: Option<&str>,
-    room: f32,
-) -> String {
-    if fonts.measure(face, size, full) <= room {
-        return full.to_string();
-    }
-    let text = match short {
-        Some(short) if fonts.measure(face, size, short) <= room => return short.to_string(),
-        Some(short) => short,
-        None => full,
-    };
-    let Some((words, action)) = text.rsplit_once(" · ") else { return fonts.fit(face, size, text, room) };
-    let action = format!(" · {action}");
-    let aw = fonts.measure(face, size, &action);
-    if aw >= room {
-        return fonts.fit(face, size, action.trim_start_matches(" · "), room);
-    }
-    format!("{}{action}", fonts.fit(face, size, words, room - aw))
 }
 
 /// The title and the note in `room`: the title whole if both fit, else
 /// shortened first, to at least [`TITLE_LEAST`] characters, then the note.
-fn shorten(fonts: &mut Fonts, size: f32, bar: &Bar, room: f32) -> (String, Option<String>) {
-    let room = room.max(0.0);
-    let title_w = fonts.measure(TITLE_FACE, size, &bar.title);
-    let Some(note) = &bar.note else { return (fonts.fit(TITLE_FACE, size, &bar.title, room), None) };
-    let note_w = fonts.measure(TITLE_FACE, size, note) + GAP;
+fn shorten(fonts: &mut Fonts, look: &Look, bar: &Bar, room: f32) -> (Shown, Option<Shown>) {
+    let (room, size) = (room.max(0.0), look.ui_size * TITLE_SIZE);
+    let title = look.languages.show(&bar.title);
+    let title_w = fonts.measure(TITLE_FACE, size, title.text());
+    let Some(note) = &bar.note else { return (fonts.fit_shown(TITLE_FACE, size, title, room), None) };
+    let note = look.languages.show(note);
+    let note_w = fonts.measure(TITLE_FACE, size, note.text()) + GAP;
     if title_w + note_w <= room {
-        return (bar.title.clone(), Some(note.clone()));
+        return (title, Some(note));
     }
-    let least: String = bar.title.chars().take(TITLE_LEAST).collect();
-    let least_w =
-        if least.len() < bar.title.len() { fonts.measure(TITLE_FACE, size, &format!("{least}…")) } else { title_w };
-    let title_room = (room - note_w).max(least_w.min(room));
-    let title = fonts.fit(TITLE_FACE, size, &bar.title, title_room);
-    let used = fonts.measure(TITLE_FACE, size, &title) + GAP;
-    let note = fonts.fit(TITLE_FACE, size, note, (room - used).max(0.0));
-    (title, (!note.is_empty()).then_some(note))
+    let least: String = title.text().chars().take(TITLE_LEAST).collect();
+    let cut = least.len() < title.text().len();
+    let least_w = if cut { fonts.measure(TITLE_FACE, size, &format!("{least}…")) } else { title_w };
+    let title = fonts.fit_shown(TITLE_FACE, size, title, (room - note_w).max(least_w.min(room)));
+    let used = fonts.measure(TITLE_FACE, size, title.text()) + GAP;
+    let note = fonts.fit_shown(TITLE_FACE, size, note, (room - used).max(0.0));
+    (title, (!note.text().is_empty()).then_some(note))
 }
 
 /// The program's icon, 12 px, centred on `mid`.

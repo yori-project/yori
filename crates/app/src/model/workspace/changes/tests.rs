@@ -55,7 +55,7 @@ fn the_changes_view_opens_as_a_tab_in_its_session_s_group_and_is_read() {
     let view = w.layout.focused().unwrap();
     assert_ne!(view, pane);
     let tab = w.layout.tab_of(view).unwrap().id;
-    assert_eq!(w.tab_title(tab), "r · changes");
+    assert_eq!(w.tab_title(tab).in_english(), "r · changes");
     let groups = w.groups();
     assert_eq!(groups.len(), 1, "in the pane's session's group: {groups:?}");
     assert_eq!(groups[0].tabs.len(), 2);
@@ -81,8 +81,8 @@ fn a_switch_with_changed_files_asks_first_and_one_without_runs_at_once() {
     let (mut w, _) = read_pane(&[("notes.txt", FileKind::Changed), ("new.txt", FileKind::New)]);
     w.run(Command::Git(Git::SwitchBranch), &["feature".into()]).unwrap();
     let prompt = w.win().prompt.clone().expect("asked");
-    assert_eq!(prompt.text, "Switch to feature? 1 changed file and 1 new file come with you to feature.");
-    assert_eq!(prompt.confirm, "Switch branch");
+    assert_eq!(prompt.text.in_english(), "Switch to feature? 1 changed file and 1 new file come with you to feature.");
+    assert_eq!(prompt.confirm.in_english(), "Switch branch");
     assert!(git_jobs(&w.take_effects()).is_empty(), "nothing before the answer");
     w.answer(true);
     let jobs = git_jobs(&w.take_effects());
@@ -110,7 +110,7 @@ fn a_switch_with_changed_files_asks_first_and_one_without_runs_at_once() {
 fn the_switchs_question_reads_right_for_one_file_a_cut_read_and_other_terminals() {
     let question = |w: &mut super::super::tests::T| {
         w.run(Command::Git(Git::SwitchBranch), &["feature".into()]).unwrap();
-        w.win_mut().prompt.take().map(|p| p.text)
+        w.win_mut().prompt.take().map(|p| p.text.in_english())
     };
     let (mut w, _) = read_pane(&[("notes.txt", FileKind::Changed)]);
     assert_eq!(question(&mut w).unwrap(), "Switch to feature? 1 changed file comes with you to feature.");

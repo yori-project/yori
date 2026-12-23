@@ -72,7 +72,7 @@ impl Workspace {
         {
             self.say_short(why.clone(), "owners only");
             if let Some(p) = pane.and_then(|p| self.panes.get_mut(&p)) {
-                p.announce(Languages::english(why), false);
+                p.announce(why.clone());
             }
         }
         result
@@ -110,7 +110,7 @@ impl Workspace {
             return Err(format!("only an owner of {} reads its sessions' history", m.name).into());
         }
         if let Some(why) = self.removed(machine) {
-            return Err(why.into());
+            return Err(why);
         }
         let machine_name = m.name.clone();
         if let Some(pane) =
@@ -202,7 +202,7 @@ impl Workspace {
     pub fn history_earlier(&mut self, pane: PaneId) -> Result<(), Said> {
         let machine = self.history.get(&pane).ok_or("that history tab has closed")?.machine.clone();
         if let Some(why) = self.removed(&machine) {
-            return Err(why.into());
+            return Err(why);
         }
         let view = self.history.get_mut(&pane).ok_or("that history tab has closed")?;
         if let Some(read) = view.read_earlier(pane) {

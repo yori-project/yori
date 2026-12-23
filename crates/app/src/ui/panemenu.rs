@@ -12,6 +12,7 @@ use super::canvas::Canvas;
 use super::menu_look::{self, Lit};
 use super::scene::{Item, Look, Scene, Target, baseline};
 use super::text::{Face, Fonts};
+use crate::language::Shown;
 use crate::model::layout::Rect;
 use crate::model::workspace::{PaneMenu, PaneMenuItem, Workspace};
 
@@ -88,9 +89,10 @@ fn draw_row(c: &mut Canvas, row: Rect, item: &PaneMenuItem, index: usize, select
         menu_look::keycap(c.s, c.look, c.fonts, Rect::new(row.right() - 7.0, row.y + ROW / 2.0, 0.0, 0.0), &item.key)
     };
     icons::draw(c.s, &item.action, Rect::new(row.x + 10.0, row.y + (ROW - ICON) / 2.0, ICON, ICON), key);
-    let label = c.fonts.fit(Face::UiMedium, base, &item.action.label(), (kx - 8.0 - row.x - LABEL_X).max(0.0));
+    let label = c.look.languages.show(&item.action.label());
+    let label = c.fonts.fit_shown(Face::UiMedium, base, label, (kx - 8.0 - row.x - LABEL_X).max(0.0));
     text(c.s, c.fonts, Face::UiMedium, base, row.x + LABEL_X, row.y, if item.dimmed { key } else { name }, label);
-    c.s.hit_area(row, target, item.name.as_str());
+    c.s.hit_area(row, target, c.look.languages.show(&item.name));
 }
 
 /// One run of text in a row.
@@ -103,7 +105,7 @@ fn text(
     x: f32,
     y: f32,
     colour: crate::model::theme::Rgba,
-    t: String,
+    t: Shown,
 ) {
     s.items.push(Item::Text {
         x,
@@ -112,7 +114,7 @@ fn text(
         size,
         spacing: 0.0,
         colour,
-        text: t.into(),
+        text: t,
     });
 }
 

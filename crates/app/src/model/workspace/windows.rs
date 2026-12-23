@@ -18,6 +18,7 @@ mod window_state;
 
 use super::super::layout::{MAX_WINDOWS, WindowId};
 use super::*;
+use crate::language::messages::panes;
 use crate::language::messages::refusals;
 use crate::language::{Said, Theirs};
 pub use window_state::WindowState;
@@ -186,12 +187,11 @@ impl Workspace {
         if ending == 0 {
             return self.close_window_now(window);
         }
-        let tabs = if tabs.len() == 1 { "1 tab".to_string() } else { format!("{} tabs", tabs.len()) };
-        let end = if ending == 1 { "1 terminal ends".to_string() } else { format!("{ending} terminals end") };
+        let (tabs, terminals) = (panes::tabs(tabs.len() as u64), panes::terminals_end(ending as u64));
         self.win_mut().prompt = Some(Prompt {
             dimmed: None,
-            text: format!("Close {tabs}? {end}."),
-            confirm: "Close window".into(),
+            text: panes::close_question(tabs, terminals).into(),
+            confirm: Command::CloseWindow.title(),
             action: Asked::CloseWindow(window),
             pane: None,
         });

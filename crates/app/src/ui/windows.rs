@@ -295,7 +295,8 @@ impl App {
             .wins
             .keys()
             .map(|w| {
-                let t = self.workspace.layout.active_in(*w).map(|t| self.workspace.tab_title(t.id));
+                let t = self.workspace.layout.active_in(*w);
+                let t = t.map(|t| self.workspace.languages.show(&self.workspace.tab_title(t.id)).text().to_string());
                 (*w, t.filter(|t| !t.is_empty()).unwrap_or_else(|| "Yori".into()))
             })
             .collect();
