@@ -75,7 +75,7 @@ fn own_pack(name: &str, path: &Path, problems: &mut Vec<Said>) -> Option<OwnPack
             return None;
         }
     };
-    let faults = language::faults(&tag, &pack);
+    let faults = language::faults_in_own(&tag, &pack);
     for fault in faults.iter().take(MAX_PROBLEMS) {
         let line = Theirs::number(fault.line(&text));
         problems.push(says::at_line(file.clone(), line, fault.said()).into());

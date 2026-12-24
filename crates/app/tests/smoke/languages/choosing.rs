@@ -11,6 +11,33 @@ fn offered(s: &Value) -> Vec<String> {
         .collect()
 }
 
+/// A long name is cut in Settings and on the quick start, in the smallest
+/// window too, where its tag and whose file it is stay; the pointer over it
+/// shows it whole.
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn language_choosing_long_name() {
+    let app = Smoke::with_settings("language_choosing_long_name", None, (640.0, 400.0), &[]);
+    app.until_ready();
+    let name = "日本語 (ja) ".repeat(6);
+    std::fs::write(app.config.join("languages/fr.toml"), format!("name = \"{}\"\n", name.trim())).unwrap();
+    let whole = format!("{} (fr) · your file", name.trim());
+    let listed_cut = |app: &Smoke| {
+        let mut texts = all_texts(app);
+        texts.retain(|text| text["text"].as_str().is_some_and(|text| text.ends_with("… (fr) · your file")));
+        !texts.is_empty() && texts.iter().all(|text| text["tooltip"] == true)
+    };
+    app.run("settings.open");
+    app.until("the language", |s| offered(s).contains(&format!("Language: {whole}")));
+    app.until("its name cut in Settings", |_| listed_cut(&app));
+    app.keep_shot("settings");
+    app.run("pane.close");
+    app.run("quick-start.open");
+    app.until("the language on the card", |s| offered(s).contains(&whole));
+    app.until("its name cut on the card", |_| listed_cut(&app));
+    app.keep_shot("card");
+}
+
 /// Each language shows its tag, and that a file of the person's changes it, so
 /// a file calling itself by another's name doesn't pass for it. A click
 /// changes every word at once, in Settings as on the quick start's first card.

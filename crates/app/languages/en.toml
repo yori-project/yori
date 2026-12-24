@@ -466,6 +466,7 @@ value_name = "`{key}` has `{value}`: a value's name is lower-case letters, digit
 version = "version {number}"
 version_unknown = "its version is missing or unknown"
 voice_is = "`echo_voice` should be a system voice's identifier (\"com.apple.voice.compact.en-GB.Daniel\") or \"system\""
+yoris_own = "`{key}` can't be changed: it marks the languages your files change"
 
 [connect]
 add_address = "Add address"

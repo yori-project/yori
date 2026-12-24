@@ -465,6 +465,7 @@ value_name = "`{key}`に`{value}`があります。値の名前に使えるの�
 version = "バージョン{number}"
 version_unknown = "バージョンがないか、不明です"
 voice_is = "`echo_voice`にはシステム音声の識別子（\"com.apple.voice.compact.en-GB.Daniel\"など）か\"system\"を指定してください"
+yoris_own = "`{key}`は変更できません。自分のファイルで変えた言語を示すテキストです"
 
 [connect]
 add_address = "アドレスを追加"

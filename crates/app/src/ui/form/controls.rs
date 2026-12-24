@@ -17,6 +17,9 @@ use crate::ui::text::{Face, Fonts};
 
 /// A control's height.
 pub(super) const CONTROL: f32 = 34.0;
+/// The widest a pill's words are drawn: they fit a card in the smallest
+/// window.
+const MOST_WORDS: f32 = 270.0;
 /// Between a track's edge and the pills in it.
 const TRACK_PAD: f32 = 3.0;
 /// A pill's padding either side of its word.
@@ -98,7 +101,17 @@ pub(super) fn wrapped_extent(look: &Look, fonts: &mut Fonts, options: &[(Said, C
 
 /// Each of `options`' pills' widths.
 fn pill_widths(look: &Look, fonts: &mut Fonts, options: &[(Said, Choice)]) -> Vec<f32> {
-    options.iter().map(|(label, _)| pill_width(fonts, word_size(look), &look.languages.show(label))).collect()
+    let width = |(label, _): &(Said, Choice)| {
+        let words = pill_words(look, fonts, label);
+        pill_width(fonts, word_size(look), &words)
+    };
+    options.iter().map(width).collect()
+}
+
+/// `label` as its pill shows it: a name in it is cut before what is said of
+/// the name.
+fn pill_words(look: &Look, fonts: &mut Fonts, label: &Said) -> Shown {
+    fonts.fit_first_value(Face::UiSemibold, word_size(look), look.languages.show(label), MOST_WORDS)
 }
 
 /// Each line's width, its track's padding in, as [`lines`] breaks them.
@@ -180,7 +193,8 @@ pub(super) fn segments(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Place,
         let b = Rect::new(x, at.y + TRACK_PAD, w, CONTROL - 2.0 * TRACK_PAD);
         let target = Target::Setting(at.key, choice.clone());
         let hovered = look.hover.as_ref() == Some(&target);
-        pill(s, look, fonts, b, Pill { label: look.languages.show(label), on: choice == choices.chosen, hovered });
+        let words = pill_words(look, fonts, label);
+        pill(s, look, fonts, b, Pill { label: words, on: choice == choices.chosen, hovered });
         s.hit_area(b, target, look.show(settings::control(at.name.clone(), label.clone())));
         x += w;
     }

@@ -4043,12 +4043,13 @@ The app's words come from language packs, one TOML file per language
 (`crates/app/languages/README.md` has the form). English is the default,
 whatever the system's language, and Japanese is built in too. `language`
 in `settings.toml` chooses one by its tag (`"ja"`). Settings → General lists
-them first, after a globe, and so does the quick start's first card (the
-first six; Settings has them all): each by its own name with its tag beside
+them first, after a globe, and so does the quick start's first card (three
+lines of them, with the one chosen; Settings has them all): each by its own name with its tag beside
 it, `日本語 (ja)`, those built in before the person's own. One whose words a
 file of the person's changes says so (`日本語 (ja) · your file`): its own file,
 or an `en.toml` with a text the language lacks. So a file can't pass for a
-language Yori wrote. A file in `languages/` in the config
+language Yori wrote: no file changes how languages are listed, and a long
+name is cut before its tag and that mark, whole in a tooltip. A file in `languages/` in the config
 folder, named after its language's tag (`ja.toml`, `pt-BR.toml`), changes a
 language's texts or adds a language, and applies again as it is edited, in
 every window, with no restart.
@@ -4057,7 +4058,8 @@ every window, with no restart.
   language, the pack built in, the person's `en.toml`, the English built in.
 - A text that can't be used is reported with its line and the next in that
   order shows: one Yori doesn't have, one whose values differ from the
-  English, one with characters that draw nothing. A file that stops being
+  English, one with characters that draw nothing, or how languages are
+  listed. A file that stops being
   TOML keeps what it said until it reads again. At most 20 problems are said
   of a file, then "and N more".
 - A language no pack has is a problem on its line in `settings.toml`, and

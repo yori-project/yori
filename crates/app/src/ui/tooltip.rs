@@ -85,12 +85,27 @@ fn worktrees_has_tooltip(hit: &crate::model::worktrees::Hit) -> bool {
     matches!(hit, Hit::Branch(_) | Hit::Repository(_) | Hit::Made(_) | Hit::LastCommit(_))
 }
 
+/// Whether `target` is a choice whose words are cut when they are long: its
+/// tooltip shows only then.
+fn is_choice(target: &Target) -> bool {
+    use crate::model::quick_start::Hit;
+    matches!(target, Target::Setting(..) | Target::QuickStart(Hit::Language(_)))
+}
+
+/// Whether words drawn in `at` are cut.
+fn holds_cut_words(s: &Scene, at: Rect) -> bool {
+    s.items
+        .iter()
+        .any(|item| matches!(item, Item::Text { x, baseline, text, .. } if text.is_cut() && at.contains(*x, *baseline)))
+}
+
 /// Whether hovering `at` shows a tooltip that has all of `cut`, words drawn
 /// there and cut short.
 pub(super) fn completes(s: &Scene, at: (f32, f32), cut: &str) -> bool {
     s.hit(at.0, at.1).is_some_and(|hit| {
         hit.target == Target::FooterNote
-            || has_tooltip(&hit.target) && hit.label.text().contains(cut.trim_end_matches('…'))
+            || (has_tooltip(&hit.target) || is_choice(&hit.target))
+                && cut.split('…').all(|left| hit.label.text().contains(left))
     })
 }
 
@@ -98,11 +113,11 @@ pub(super) fn completes(s: &Scene, at: (f32, f32), cut: &str) -> bool {
 /// or over it at the window's foot, kept inside the window.
 pub(super) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts) {
     let Some(target) = &look.hover else { return };
-    let icon_only = has_tooltip(target)
+    let completes = has_tooltip(target)
         || matches!(target, Target::Session { .. })
             && s.hits.iter().any(|h| &h.target == target && h.label.text().contains(" · "));
     let Some(hit) = s.hits.iter().find(|h| &h.target == target).cloned() else { return };
-    if !icon_only || hit.label.text().is_empty() {
+    if !(completes || is_choice(target) && holds_cut_words(s, hit.rect)) || hit.label.text().is_empty() {
         return;
     }
     let ui = &look.theme.ui;

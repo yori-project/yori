@@ -160,9 +160,18 @@ it, so this is work, not a free change.
 `Languages` carries its **offers** (`language/offers.rs`): each language
 built in, in the order of `SHIPPED`, then those only the person has. An offer
 is its tag, its name in itself and whether a file of the person's changes its
-words, which its label says. That is so when the person has a file for it, or
-when their `en.toml` has a text the pack built in lacks, since it then shows
+words, which its label says. That is so when only the person has it, when
+their file for it says something otherwise than the pack built in, or when their `en.toml` has a text the pack built in lacks, since it then shows
 in that language. `state`'s `own_file` is the same fact for the one in use.
+
+The label must hold against the file it speaks of. Its two texts
+(`settings.language_named`, `settings.language_own`) come only from packs
+built in; a file that sets one otherwise than English is told on its line
+that it can't. A name may be 64 characters, so where the label is too wide
+the name is cut and its tag and mark stay; the tooltip then has all of it.
+
+The quick start's card keeps to three lines of languages, so that it fits the
+smallest window: the last ones leave first, never the one chosen.
 
 The settings row and the quick start's first card draw the offers and write
 `language`; neither keeps anything. The one chosen is lit even while it waits

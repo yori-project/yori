@@ -7,6 +7,8 @@ text; whatever another pack lacks shows in English and stops nothing.
 
 A person changes or adds a language without a build, with a file of the same
 form in `languages/` in their config folder (`docs/client.md`, "Languages").
+`settings.language_named` and `settings.language_own`, which list the
+languages and mark those a file changes, are only read from the packs here.
 
 ## The form
 

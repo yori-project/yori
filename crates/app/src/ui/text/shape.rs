@@ -182,6 +182,17 @@ impl Fonts {
         words.cut_to(cut)
     }
 
+    /// [`Fonts::fit_shown`], cutting what `words` put in first ahead of the
+    /// rest: a name gives way to what is said of it.
+    pub fn fit_first_value(&mut self, face: Face, size: f32, words: Shown, max: f32) -> Shown {
+        let Some(value) = words.values().first().cloned() else { return self.fit_shown(face, size, words, max) };
+        let text = words.text().to_string();
+        let (before, after) = (&text[..value.start], &text[value.end..]);
+        let cut = cut_to_fit(&text[value], |name| self.measure(face, size, &format!("{before}{name}{after}")) <= max);
+        let shorter = words.cut_to(format!("{before}{cut}{after}"));
+        self.fit_shown(face, size, shorter, max)
+    }
+
     /// `text`'s end, as much as fits `max` pixels after an ellipsis when
     /// cut (a field typed in shows where its caret is), and at least its
     /// last character: found by halving, as [`Fonts::fit`] does, so a long

@@ -21,6 +21,7 @@ impl Fault {
             Wrong::Empty => says::empty(key),
             Wrong::TooLong => says::too_long(key, Theirs::number(MAX_TEXT)),
             Wrong::NotATextOfOurs => says::not_ours(key),
+            Wrong::YorisOwn => says::yoris_own(key),
             Wrong::Forms(wrong) => forms_said(&self.key, wrong),
             Wrong::Values(wrong) => values_said(key, wrong),
         };

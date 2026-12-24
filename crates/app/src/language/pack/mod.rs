@@ -70,6 +70,8 @@ pub enum Wrong {
     TooLong,
     /// Not a text of Yori's.
     NotATextOfOurs,
+    /// One only a pack built in can say.
+    YorisOwn,
     /// Its forms.
     Forms(WrongForms),
     /// The values it puts in.
@@ -121,6 +123,13 @@ pub struct Text {
     pub at: usize,
     /// Its forms; always one for [`Form::Other`].
     pub forms: BTreeMap<Form, Vec<Piece>>,
+}
+
+impl Text {
+    /// Whether `other` has the same words, wherever each is in its file.
+    pub(super) fn says_as(&self, other: Option<&Text>) -> bool {
+        other.is_some_and(|other| self.forms == other.forms)
+    }
 }
 
 /// Unicode's plural categories.

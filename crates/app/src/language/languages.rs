@@ -33,6 +33,10 @@ static ENGLISH: LazyLock<Arc<Layer>> = LazyLock::new(|| {
     Arc::new(layer)
 });
 
+/// The texts a file of the person's can't change: how a language is listed,
+/// which says that a file of theirs changes its words.
+const YORIS_OWN: &[&str] = &["settings.language_named", "settings.language_own"];
+
 /// A pack of the person's own, from the config folder.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OwnPack {
@@ -76,13 +80,13 @@ impl Languages {
     /// `None` when neither has it.
     pub fn choose(chosen: &Tag, own: &[OwnPack]) -> Option<Languages> {
         let packs = packs_of(chosen, own);
-        let first = packs.first()?;
+        packs.first()?;
         let name = name_in(&packs, chosen);
         let font_region = packs.iter().find_map(|pack| pack.font_region).unwrap_or(FontRegion::None);
-        let mut layers = vec![Arc::new(Layer::new(chosen, first).0)];
+        let mut layers: Vec<_> = Layer::of_own(chosen, own).into_iter().map(Arc::new).collect();
         if *chosen != Tag::english() {
-            layers.extend(packs.get(1).map(|pack| Arc::new(Layer::new(chosen, pack).0)));
-            layers.extend(own_pack(&Tag::english(), own).map(|pack| Arc::new(Layer::new(&Tag::english(), &pack).0)));
+            layers.extend(shipped(chosen).map(|pack| Arc::new(Layer::new(chosen, &pack).0)));
+            layers.extend(Layer::of_own(&Tag::english(), own).map(Arc::new));
         }
         layers.push(ENGLISH.clone());
         Some(Languages {
@@ -168,11 +172,25 @@ pub(super) fn shipped(tag: &Tag) -> Option<Arc<Pack>> {
     PACKS.iter().find(|(shipped, _)| shipped == tag).map(|(_, pack)| pack.clone())
 }
 
-/// Every fault in `pack`, a file for `tag`: those found reading it, texts
+/// Every fault in `pack`, a pack for `tag`: those found reading it, texts
 /// English doesn't have and texts that can't stand for the English.
-pub(crate) fn faults(tag: &Tag, pack: &Pack) -> Vec<Fault> {
+pub(super) fn faults(tag: &Tag, pack: &Pack) -> Vec<Fault> {
     let mut faults = pack.faults.clone();
     faults.extend(Layer::new(tag, pack).1);
+    faults.sort_by_key(|fault| fault.at);
+    faults
+}
+
+/// [`faults`] in a file of the person's, and the texts in it that only a pack
+/// built in can say.
+pub(crate) fn faults_in_own(tag: &Tag, pack: &Pack) -> Vec<Fault> {
+    let mut faults = faults(tag, pack);
+    let layer = Layer::new(tag, pack).0;
+    faults.extend(YORIS_OWN.iter().filter_map(|name| {
+        let at = place(name)?;
+        let text = layer.texts[at].as_ref().filter(|text| !text.says_as(ENGLISH.texts[at].as_ref()))?;
+        Some(Fault { at: text.at, key: name.to_string(), wrong: Wrong::YorisOwn })
+    }));
     faults.sort_by_key(|fault| fault.at);
     faults
 }
@@ -203,6 +221,15 @@ impl Layer {
             faults.extend(usable.err().map(|wrong| Fault { at: text.at, key: name.clone(), wrong }));
         }
         (Layer { plurals, texts }, faults)
+    }
+
+    /// The person's pack for `tag`, without the texts it can't change.
+    pub(super) fn of_own(tag: &Tag, own: &[OwnPack]) -> Option<Layer> {
+        let mut layer = Layer::new(tag, own_pack(tag, own)?.as_ref()).0;
+        for at in YORIS_OWN.iter().filter_map(|name| place(name)) {
+            layer.texts[at] = None;
+        }
+        Some(layer)
     }
 }
 

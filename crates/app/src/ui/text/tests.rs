@@ -2,6 +2,8 @@ use super::fallback::Load;
 use super::index::{Kind, Lookup, Wanted};
 use super::shape::clusters;
 use super::*;
+use crate::language::messages::settings;
+use crate::language::{Languages, Theirs};
 
 /// Fonts whose only installed font is the bundled JetBrains Mono's
 /// regular face, written to a folder of its own (`name`): a fallback
@@ -83,6 +85,21 @@ fn a_fields_tail_is_its_end_that_fits_found_in_a_few_shapings() {
     assert!(fonts.measure(Face::Mono, 13.0, &one_more) > 200.0, "as much as fits");
     // Too narrow for any of it: its last character still.
     assert_eq!(fonts.fit_tail(Face::Mono, 13.0, "abc", 1.0), "…c");
+}
+
+/// However long a name is, what is said of it stays: a name can't push out
+/// that it is somebody's own.
+#[test]
+fn a_long_name_is_cut_before_what_is_said_of_it() {
+    let mut fonts = Fonts::bundled();
+    let listed = |name: &str| {
+        let label = settings::language_own(Theirs::name(name), Theirs::code("xx"));
+        Languages::default().show(&label.into())
+    };
+    let cut = fonts.fit_first_value(Face::Ui, 13.0, listed(&"French (fr) ".repeat(5)), 200.0);
+    assert!(cut.is_cut() && cut.text().starts_with("French") && cut.text().ends_with("… (xx) · your file"), "{cut:?}");
+    assert!(fonts.measure(Face::Ui, 13.0, cut.text()) <= 200.0);
+    assert!(!fonts.fit_first_value(Face::Ui, 13.0, listed("French"), 200.0).is_cut());
 }
 
 #[test]
