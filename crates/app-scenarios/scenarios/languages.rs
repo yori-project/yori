@@ -55,7 +55,7 @@ async fn jump_anywhere_finds_a_command_in_japanese_english_and_by_its_id(w: &mut
     Ok(())
 }
 
-/// S-200: a new language's file appears in Settings and shows as it is saved, a text it lacks in English and a bad line reported; one line in `ja.toml` changes that text alone.
+/// S-200: a new language's file, made and opened by "Edit language file", appears in Settings and shows as it is saved; a text it lacks is in English; a bad line is reported with its number and the rest applies; one line in `ja.toml` changes that text alone.
 // Alice makes an empty fr.toml and picks it in Settings. "Edit" fills it with
 // every text and opens it in her editor. She takes the "# " off two lines
 // and translates them: both show at once, and what she left is in English.
