@@ -20,6 +20,7 @@ pub use emoji::is_emoji;
 pub use fallback::LOOKUPS;
 pub use glyphs::{Mask, RunGlyph, Shaped, TextGlyph};
 pub use index::Index;
+pub use installed::Installed;
 pub use mono::MonoFaces;
 use mono::{query_mono, read_now};
 use reader::Reader;
@@ -49,6 +50,7 @@ mod emoji;
 mod fallback;
 mod glyphs;
 mod index;
+mod installed;
 mod mono;
 mod reader;
 mod region;
@@ -189,6 +191,14 @@ pub struct Fonts {
     pub uncovered: BTreeSet<char>,
 }
 
+/// Add face `index` of a font file to `fonts`.
+fn add(fonts: &mut Vec<Loaded>, data: Blob, index: u32, family: &str) -> Result<FontId, String> {
+    let loaded =
+        Loaded::new(data, index, family.to_string()).ok_or_else(|| format!("couldn't read the font {family}"))?;
+    fonts.push(loaded);
+    Ok(FontId(fonts.len() as u16 - 1))
+}
+
 impl Fonts {
     /// The bundled faces, with `mono` for terminals if it names another
     /// installed family (the setting), and the installed fonts for
@@ -207,16 +217,10 @@ impl Fonts {
     fn with(mono: &str, db: Option<fontdb::Database>) -> Result<Fonts, String> {
         let mut fonts = Vec::new();
         let mut files = HashMap::new();
-        let mut add = |data: Blob, index: u32, family: &str| -> Result<FontId, String> {
-            let loaded = Loaded::new(data, index, family.to_string())
-                .ok_or_else(|| format!("couldn't read the font {family}"))?;
-            fonts.push(loaded);
-            Ok(FontId(fonts.len() as u16 - 1))
-        };
         let mut uis = [[FontId(0); 3]; UiFont::ALL.len()];
         for (slots, font) in uis.iter_mut().zip(UiFont::ALL) {
             for (slot, data) in slots.iter_mut().zip(bundled::ui(font)) {
-                *slot = add(Arc::new(data), 0, font.name())?;
+                *slot = add(&mut fonts, Arc::new(data), 0, font.name())?;
             }
         }
         let ui = uis[0];
@@ -228,12 +232,12 @@ impl Fonts {
                 let db = db.as_ref().expect("chosen from the database");
                 for (slot, id) in mono_ids.iter_mut().zip(ids) {
                     let data = read_now(db, id, &mut files).ok_or_else(|| format!("couldn't read the font {mono}"))?;
-                    *slot = add(data.0, data.1, mono)?;
+                    *slot = add(&mut fonts, data.0, data.1, mono)?;
                 }
             }
             None => {
                 for (slot, data) in mono_ids.iter_mut().zip(bundled::MONO) {
-                    *slot = add(Arc::new(data), 0, BUNDLED_MONO)?;
+                    *slot = add(&mut fonts, Arc::new(data), 0, BUNDLED_MONO)?;
                 }
             }
         }

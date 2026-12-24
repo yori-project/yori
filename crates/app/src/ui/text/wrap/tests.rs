@@ -48,6 +48,12 @@ fn a_path_breaks_after_a_slash_and_an_option_stays_whole() {
 }
 
 #[test]
+fn a_name_shortened_in_its_middle_stays_whole() {
+    assert_eq!(lines("key 8eac…4a4f", 9), ["key", "8eac…4a4f"]);
+    assert_eq!(lines("待って…終わり", 8), ["待って…", "終わり"], "words may break after one");
+}
+
+#[test]
 fn a_line_feed_ends_a_line_and_an_empty_line_is_kept() {
     assert_eq!(lines("one\n\ntwo\n", 10), ["one", "", "two", ""]);
     assert_eq!(lines("", 10), [""]);

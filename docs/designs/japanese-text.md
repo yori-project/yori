@@ -22,7 +22,7 @@ task gives it what it asks and answers.
    screen is drawn again. Without one, `LC_ALL` or `LANG` decides, as before.
 5. On Linux, a language whose region has a font on offer is never shown
    without a font for it: the app keeps the language in use, asks, and
-   changes once the font is there. "Not now" puts the setting back.
+   changes once the font is there. "Cancel" puts the setting back.
 6. A font is downloaded only when the person says so, from Yori's own
    releases, and used only if its hash is the one built into the app.
 7. English breaks where it did, and also after a hyphen or a slash inside a
@@ -33,8 +33,8 @@ task gives it what it asks and answers.
 | What | Where | Written by | Bound, and when it's forgotten |
 |---|---|---|---|
 | The font region, and a generation | `Fonts`, memory | the window, from `Languages::font_region`, whenever the languages load | the generation rises when the region or the set of faces changes; the order of faces, the fonts found, the shaped text and the characters nobody has are cleared with it, and the index starts again. It is part of the terminals' `Metrics`, so their rows are shaped again |
-| A downloaded font | `<YORI_APP_HOME>/fonts/`, folder 0700, file 0600 | the download, by writing beside it and renaming | one file for a region; kept until the person deletes it |
-| What the download is doing | the model, memory: not needed, looking, asking, downloading with its share done, failed with why; and the number of the attempt | the model; a result of an older attempt is ignored | one; gone at quit |
+| A downloaded font | `<YORI_APP_HOME>/fonts/` | the download, by writing beside it and renaming | one file for a region; kept until the person deletes it |
+| What the download is doing | the model, memory: not needed, looking, asking (again, with why, after a failure), downloading with its share done; and the number of the attempt | the model; a result of an older attempt is ignored | one; gone at quit |
 
 The font on offer (name, address, size, SHA-256, licence) is a table in the
 code, one row for a region: `JP` only for now, the variable Noto Sans JP, one
@@ -55,7 +55,8 @@ a Japanese font. A region with no row is shown with whatever fallback finds.
 - Break points come from `icu_segmenter`, of the same family and version as the
   plural rules the app already has, in strict mode. Its data for scripts that
   need a dictionary (Thai, Khmer, Burmese, Lao) is left out: such text breaks
-  at spaces, as today. A break after a hyphen that starts a word is dropped.
+  at spaces, as today. A break after a hyphen that starts a word is dropped,
+  and one inside a name shortened in its middle (`8eac…4a4f`).
 - A piece wider than the line breaks between grapheme clusters.
 - The sidebar's note takes a height the model needs before anything is drawn,
   to scroll. The window wraps it before each frame's layout and tells
@@ -96,24 +97,25 @@ a Japanese font. A region with no row is shown with whatever fallback finds.
 Asked on Linux when a language whose region has a row is chosen, in Settings or
 by hand in `settings.toml`, or found chosen at launch:
 
-1. The installed faces are read again, and with the one in `fonts/` searched
-   for a face of the region's own, off the window's thread. Found: the
-   language is used at once. Until then the language in use stays, which at
-   launch is English.
-2. None: a question box in the front window, as the app asks other things:
-   "Japanese needs a font this system doesn't have. Download Noto Sans JP
-   (9.6 MB)?", with **Download** and **Not now**, both by key too.
-3. Download: a line in the footer says how far it is. The file is checked in
-   memory, written, given to the fonts from the same bytes, and the language
-   is used in every window at once.
-4. Not now, or a language chosen meanwhile: the download ends. Not now writes
-   the language in use back into `settings.toml`, so nothing asks again.
-5. Failed: the footer says why, and the question can be asked again by
-   choosing the language again or at the next launch.
+1. The installed faces are searched for one of the region's own, then the
+   file kept in `fonts/`. At launch this is done before the first frame, with
+   the faces read for it anyway, so nothing shows in English first; later the
+   faces are read again, off the window's thread, and the language in use
+   stays until there is an answer.
+2. None: a question in the front window, as the app asks other things:
+   "日本語 needs a font this system doesn't have. Download Noto Sans JP
+   (9.6 MB)?", with **Download** and **Cancel**, by key too. It never takes
+   another question's place, and comes when that one is answered.
+3. Download: the footer says how far it is. The file is checked in memory,
+   written, given to the fonts from the same bytes, and the language is used
+   in every window at once.
+4. Cancel: the setting goes back to the language in use, so nothing asks
+   again. Another language chosen meanwhile ends the download.
+5. Failed: the same question again, starting with why.
 
-While it waits, `settings.language` is the one chosen and `Languages` the one
-in use; `state` tells both (`language.chosen`, `language.in_use`) and what the
-download is doing (`language.font`).
+While it waits, `state` tells the language chosen and the one in use
+(`language.chosen`, `language.in_use`) and what the font is doing
+(`language.font`).
 
 **Fetching.** `https.rs` gets the rule the extensions already have, and they
 use it from there: one redirect, only to the host releases are served from.
@@ -127,9 +129,8 @@ in pieces to at most the table's size. The release is a prerelease of its own
   stays; trying again starts over.
 - **A wrong hash, or more bytes than the table says:** nothing is written, and
   it says the file isn't the one expected.
-- **Killed while downloading:** the part written has another name, with the
-  attempt's number, and is removed at the next download. **The disk is full:**
-  as offline, with why.
+- **Killed while downloading:** nothing is written before all of it is
+  checked. **The disk is full:** as offline, with why.
 - **Two windows:** one model, one question, one download. **Two apps** with one
   home are refused on Linux, the only system that downloads.
 - **A file in `fonts/` damaged later:** its bytes are checked before they are

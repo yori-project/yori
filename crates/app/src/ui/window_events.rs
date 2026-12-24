@@ -105,7 +105,7 @@ impl App {
                 self.workspace.extensions = installed;
                 self.workspace.refresh_jump();
             }
-            // More of the installed fonts is known: rows drawn with boxes for now again.
+            // More of the installed fonts is known: rows drawn without some for now again.
             UserEvent::Fonts => {
                 if self.provisional {
                     self.redraw();
@@ -118,6 +118,7 @@ impl App {
             UserEvent::Paste { to, text } => self.pasted(to, text),
             UserEvent::Config(notice) => self.heard_config(notice),
             UserEvent::Mono(faces) => self.mono_loaded(faces),
+            UserEvent::LanguageFont(attempt, heard) => self.heard_language_font(&attempt, heard),
             UserEvent::Notification(heard) => self.heard_notification(heard),
             UserEvent::GatherUsage(round) => self.reporting.gather(round),
         }

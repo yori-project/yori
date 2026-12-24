@@ -41,7 +41,7 @@ impl App {
             vec![("dark".into(), Theme::dark().name), ("light".into(), Theme::light().name)];
         themes.extend(self.user_themes.iter().map(|t| (t.id.clone(), t.theme.name.clone())));
         self.workspace.themes = themes;
-        self.workspace.languages = loaded.languages;
+        self.use_languages(loaded.languages);
         // Window titles, which only follow the model's version, say it too.
         self.workspace.version += 1;
         let old = std::mem::replace(&mut self.settings, loaded.settings);

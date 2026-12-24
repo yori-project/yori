@@ -55,6 +55,8 @@ pub enum Asked {
     Switch(changes::Switch),
     /// Run a git menu action that can't be undone (Drop).
     Git(PaneId, yori_client::git::action::Action),
+    /// Download the font the language chosen needs.
+    LanguageFont,
     /// Close this window and its tabs, terminals ending.
     CloseWindow(super::super::layout::WindowId),
     /// Discard a file's or a hunk's not-staged changes in a changes view.
@@ -150,6 +152,9 @@ impl Workspace {
     /// Answer the question asked: `yes` does it.
     pub fn answer(&mut self, yes: bool) {
         let Some(prompt) = self.win_mut().prompt.take() else { return };
+        if prompt.action == Asked::LanguageFont {
+            return self.answer_language_font(yes);
+        }
         if !yes {
             return;
         }
@@ -169,6 +174,8 @@ impl Workspace {
             Asked::Git(pane, action) => self.run_asked_action(pane, action),
             Asked::Discard { pane, discard } => self.run_discard(pane, discard),
             Asked::CloseWindow(window) => self.answer_close_window(window),
+            // Answered already, a no counting too.
+            Asked::LanguageFont => {}
             Asked::Viewer(action) => self.answer_viewer(action),
         }
     }

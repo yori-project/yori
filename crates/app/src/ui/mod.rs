@@ -49,6 +49,7 @@ pub mod input;
 pub mod jump;
 mod keep_end;
 mod keys;
+mod language_font;
 pub mod link_opener;
 mod links;
 pub mod locks;

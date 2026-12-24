@@ -34,6 +34,7 @@ mod history;
 mod input;
 mod jump_anywhere;
 mod keep;
+mod language_font;
 mod looking;
 mod machine_settings;
 mod notify;
@@ -92,6 +93,7 @@ pub use ending::EndOutcome;
 pub use files::{Read, WriteError, WrittenFile, tree_path};
 pub use geometry::Geometry;
 pub use history::history_colour;
+pub use language_font::{Attempt, LanguageFont, Step as LanguageFontStep};
 pub use machine_settings::{
     CardField, CardLine, CardState, Compared, Foot, MachineSettings, Question, RelayNote, RelayRow, Section,
     SectionIcon, Switch, TEST_APP_RELEASE, Typing, Update, app_version, foot, gives, grouped, relay_row,
@@ -236,6 +238,8 @@ pub struct Workspace {
     pub settings_tab: Option<PaneId>,
     /// The languages in use, which make what the app says into words.
     pub languages: Arc<Languages>,
+    /// The language chosen, while it waits for a font.
+    pub language_font: LanguageFont,
     /// The themes there are, `(id, name)`: Yori Dark and Light, then the
     /// person's, for Jump anywhere and the settings tab.
     pub themes: Vec<(String, String)>,
@@ -291,9 +295,8 @@ pub struct Workspace {
     agents_seen: HashMap<(MachineId, TerminalId), String>,
     /// Each terminal whose program reported a status of its own while it
     /// ran, by the name it reported (`app`, if any): one that ended so is
-    /// still listed as an agent, exited. Forgotten when
-    /// it runs on with no record (the program that reported went), or the
-    /// terminal is no longer listed. This app's, in memory.
+    /// still listed as an agent, exited. Forgotten when it runs on with no
+    /// record, or the terminal is no longer listed. This app's, in memory.
     reporters_seen: HashMap<(MachineId, TerminalId), String>,
     /// The app's voice: what it reads aloud.
     pub echo: Echo,
@@ -321,9 +324,8 @@ pub struct Workspace {
     /// Each terminal whose agent is known only from its title (a catalog
     /// agent with no status record) and rang the bell while not working,
     /// with when: it shows Needs you until its tab is viewed here or its
-    /// title shows a spinner again.
-    /// This app's alone, in memory, as the bell mark is: never sent to a
-    /// daemon or shared with another device.
+    /// title shows a spinner again. This app's alone, in memory, as the bell
+    /// mark is: never sent to a daemon or shared with another device.
     pub bell_asks: BTreeMap<(MachineId, yori_client::TerminalId), std::time::Instant>,
     /// Which part of the settings tab shows: kept for this run.
     pub settings_section: Section,

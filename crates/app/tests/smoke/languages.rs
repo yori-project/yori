@@ -11,6 +11,10 @@ mod agents;
 mod extensions;
 #[path = "languages/files.rs"]
 mod files;
+// Only Linux systems may lack a font for a language.
+#[cfg(target_os = "linux")]
+#[path = "languages/font.rs"]
+mod font;
 #[path = "languages/machines.rs"]
 mod machines;
 #[path = "languages/own_pack.rs"]

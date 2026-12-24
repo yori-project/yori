@@ -63,6 +63,8 @@ url.workspace = true
 base64 = "0.23"
 # The app's own HTTPS requests (`https.rs`): the usage report, and a
 # panel's download. The system's roots, and no crypto but `ring`.
+# The hash of what is downloaded.
+sha2 = "0.11"
 ureq = { version = "=3.5.2", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 rustls-native-certs = "0.8"
@@ -254,8 +256,7 @@ wayland-protocols-misc = { version = "=0.3.12", features = ["client"] }
 # And a virtual pointer, for the Linux input matrix's pointer cases.
 wayland-protocols-wlr = { version = "=0.3.12", features = ["client"] }
 
-# Host-only integrity and private panel storage.
+# Private panel storage.
 [target.'cfg(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64")))'.dependencies]
-sha2 = { version = "0.11" }
 ring = "0.17.14"
 zeroize = "1.9"

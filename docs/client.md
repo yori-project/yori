@@ -2777,8 +2777,9 @@ Status: **Built** (`crates/app/src/model/render.rs`,
   THIRD_PARTY_NOTICES.md); `terminal_font` may name another installed
   family. A character the terminal's face lacks comes from the installed
   fonts (fontdb): colour emoji faces first for emoji (a presentation
-  selector, a keycap, or a wide pictograph), then the CJK faces of the
-  locale's region (`LANG`), symbol and maths faces, monospace faces, the
+  selector, a keycap, or a wide pictograph), then the faces made
+  for the region of the app's language (else of the locale, `LANG`), other CJK
+  faces, symbol and maths faces, monospace faces, the
   common sans faces, and every other. The window's thread never reads
   font files to find out: the first time a character needs a fallback, a
   thread of its own works out every installed face's coverage from its
@@ -2788,15 +2789,17 @@ Status: **Built** (`crates/app/src/model/render.rs`,
   is answered with the box. The face found is read into memory on
   another thread of its own the first time it is needed (once a file,
   for a collection's faces), never on the window's; its characters draw
-  the box until it is read, and keep it if it can't be. The terminal
+  nothing until it is read, and come from the next face that has them if it
+  can't be. The terminal
   font chosen at start is read before the first frame. A
   character not answered yet (still being worked out, its face still
   being read, or past the
-  frame's 64) is drawn with the missing-glyph box for now and its row is
+  frame's 64) is left out for now and its row is
   shaped again on a later frame, so a flood of characters no font has
-  draws boxes at once and never stalls the window. What each character is
+  never stalls the window. What each character is
   drawn in is kept (up to 16,384, then forgotten at once); the bold or
-  italic face of the same family is used where it has the character; a
+  italic face of the same family is used where it has the character, and a
+  variable font is set to the weight asked for; a
   character no font has keeps the box (`state`'s `fonts.uncovered`).
   A character that only a colour emoji face has (`✅` with no selector)
   is drawn from that face rather than as the box.
@@ -4055,9 +4058,23 @@ every window, with no restart.
   the app is in English until a file for it appears.
 - At most 64 files are read, 1 MiB each.
 
-Only the sidebar footer's words are in packs so far; the rest are in English
-in every language. The automation socket's errors and the log are always in
-English.
+Everything the app itself says is in packs; what a daemon or git says is in
+English in every language. The automation socket's errors and the log are
+always in English.
+
+A line breaks where Unicode's rules (UAX #14) let it, in one place for the
+whole app (`ui/text/wrap.rs`): in Japanese between letters, but never before a
+closing mark; a word wider than its line goes over several.
+
+**A language written with characters that Chinese, Japanese and Korean share**
+names its region (`font_region`), and those characters are drawn from a font
+made for that region, in terminals too. On Linux, Japanese needs one to be
+used: with none installed the app stays in the language it is in and asks
+whether to download Noto Sans JP (9.6 MB) from Yori's releases. A no puts the
+setting back. The font is used only if its SHA-256 is the one built into the
+app, is kept in `YORI_APP_HOME/fonts/`, and the app then changes to Japanese
+with no restart. `state` has `language.chosen`, `language.in_use` and
+`language.font` (`looking`, `asking`, `downloading` or null).
 
 ### Jump anywhere, settings and themes in part 1
 

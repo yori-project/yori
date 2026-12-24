@@ -72,12 +72,20 @@ fn fill(text: &str, line: Range<usize>, fits: &mut impl FnMut(Range<usize>) -> b
 /// and so a path.
 fn breaks(text: &str) -> Vec<usize> {
     let segmenter = LineSegmenter::new_for_non_complex_scripts(LineBreakOptions::default());
-    let by_rule = segmenter.segment_str(text).filter(|at| *at > 0 && !opens_a_word(&text[..*at]));
+    let by_rule = segmenter.segment_str(text).filter(|at| *at > 0 && !within_a_name(text, *at));
     let after_spaces = text.match_indices(' ').map(|(at, _)| at + 1).filter(|at| !text[*at..].starts_with(' '));
     let mut breaks: Vec<usize> = by_rule.chain(after_spaces).collect();
     breaks.sort_unstable();
     breaks.dedup();
     breaks
+}
+
+/// `at` is inside a name that must stay whole: one shortened in its middle
+/// (`8eac…4a4f`), or an option.
+fn within_a_name(text: &str, at: usize) -> bool {
+    let (before, after) = text.split_at(at);
+    let shortened = before.ends_with('…') && after.starts_with(|c: char| c.is_ascii_alphanumeric());
+    shortened || opens_a_word(before)
 }
 
 /// `before` ends with the mark a word starts with, as `--json` and `/home`

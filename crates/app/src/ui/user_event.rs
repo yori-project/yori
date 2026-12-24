@@ -31,6 +31,8 @@ pub enum UserEvent {
     Config(config::Notice),
     /// The terminal font the settings name, found and read on a thread of its own.
     Mono(text::MonoFaces),
+    /// How finding or fetching the font a language needs goes.
+    LanguageFont(crate::model::workspace::Attempt, super::language_font::Heard),
     /// What the desktop said of an agent's notification.
     Notification(notify::Heard),
     /// A usage report is due: the machines are to be gathered for this round.
@@ -64,6 +66,7 @@ impl UserEvent {
             UserEvent::Paste { .. } => "a paste",
             UserEvent::Config(_) => "the settings",
             UserEvent::Mono(_) => "the terminal font found",
+            UserEvent::LanguageFont(..) => "the language's font",
             UserEvent::Notification(_) => "a notification",
             UserEvent::GatherUsage(_) => "a usage report due",
         }

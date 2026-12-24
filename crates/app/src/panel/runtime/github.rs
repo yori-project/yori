@@ -8,7 +8,6 @@ use ureq::http::Response;
 use ureq::{Agent, Body};
 
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
-const CDN: &str = "https://release-assets.githubusercontent.com/";
 type Download = Result<Response<Body>, Message>;
 
 pub(super) fn download(package: &Package) -> Result<Vec<u8>, Message> {
@@ -44,11 +43,7 @@ pub(super) fn get(url: &str, limit: u64, asset: bool) -> Result<Vec<u8>, Message
     let agent = client()?;
     let request =
         |url: &str| agent.get(url).header("User-Agent", "Yori-panel-host").call().map_err(|_| says::not_downloaded());
-    let mut response = request(url)?;
-    if asset && matches!(response.status().as_u16(), 302 | 307) {
-        let location = destination(&response)?;
-        response = request(location)?;
-    }
+    let response = if asset { https::release_asset(url, request, says::not_downloaded)? } else { request(url)? };
     read_response(response, limit)
 }
 fn read_response(mut response: Response<Body>, limit: u64) -> Result<Vec<u8>, Message> {
@@ -60,15 +55,6 @@ fn read_response(mut response: Response<Body>, limit: u64) -> Result<Vec<u8>, Me
     }
     response.body_mut().with_config().limit(limit).read_to_vec().map_err(|_| says::not_downloaded())
 }
-fn destination(response: &Response<Body>) -> Result<&str, Message> {
-    response
-        .headers()
-        .get("location")
-        .and_then(|v| v.to_str().ok())
-        .filter(|s| s.starts_with(CDN))
-        .ok_or_else(says::not_downloaded)
-}
-
 fn client() -> Result<Agent, Message> {
     if !crate::panel::SUPPORTED {
         return Err(says::not_here());
@@ -80,12 +66,9 @@ fn asset_url(package: &Package) -> String {
     format!("{}/releases/download/{}/{}", package.repository, package.version, package.asset)
 }
 
-fn fetch(package: &Package, mut get: impl FnMut(&str) -> Download) -> Result<Vec<u8>, Message> {
+fn fetch(package: &Package, get: impl FnMut(&str) -> Download) -> Result<Vec<u8>, Message> {
     let pin = package.digest.as_str();
-    let mut response = get(&asset_url(package))?;
-    if matches!(response.status().as_u16(), 302 | 307) {
-        response = get(destination(&response)?)?;
-    }
+    let mut response = https::release_asset(&asset_url(package), get, says::not_downloaded)?;
     if response.status() != 200 {
         return Err(says::not_downloaded());
     }
@@ -104,6 +87,8 @@ pub(super) fn verify(bytes: &[u8], pin: &str) -> Result<(), Message> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const CDN: &str = "https://release-assets.githubusercontent.com/";
 
     #[test]
     fn missing_latest_release_is_not_a_signature_failure() {

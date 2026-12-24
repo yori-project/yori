@@ -4,6 +4,7 @@
 //! the bounded work fallback does on the window's thread.
 
 use super::index::{Index, Lookup, Order, Wanted};
+use super::installed::Installed;
 use super::reader::Reader;
 use super::region::Region;
 use super::{FontId, Fonts, Loaded};
@@ -140,13 +141,25 @@ impl Fonts {
     }
 
     /// Draw the characters Chinese, Japanese and Korean share in `region`'s
-    /// forms from now on: what each character was drawn in, and the text
-    /// shaped with it, are forgotten when that changes.
+    /// forms from now on.
     pub fn set_region(&mut self, region: FontRegion) {
         if region == self.region {
             return;
         }
         self.region = region;
+        self.fallback_changed();
+    }
+
+    /// Fall back to `installed`'s faces from now on.
+    pub fn use_installed(&mut self, installed: Installed) {
+        self.db = Some(installed.db);
+        self.loaded.clear();
+        self.fallback_changed();
+    }
+
+    /// What each character was drawn in, and the text shaped with it, are
+    /// forgotten: it may be drawn in others now.
+    fn fallback_changed(&mut self) {
         self.index = None;
         self.fallback.clear();
         self.shaped.clear();

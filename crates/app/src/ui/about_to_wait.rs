@@ -14,6 +14,13 @@ const SAVE_EVERY: Duration = Duration::from_secs(1);
 const BACKLOG_RETRY: Duration = Duration::from_millis(5);
 
 impl App {
+    /// Sizes are sent after a frame: with none coming, send them now.
+    fn send_resizes_without_a_frame(&mut self) {
+        if !self.resizes.is_empty() && (self.ui().surface.is_none() || self.ui().occluded) {
+            self.send_resizes();
+        }
+    }
+
     pub(super) fn about_to_wait_in(&mut self, event_loop: &ActiveEventLoop) {
         self.reopen_once_updated();
         if std::mem::take(&mut self.quit_asked) {
@@ -42,12 +49,10 @@ impl App {
         let shells_due = self.workspace.shells_turn(Instant::now());
         let find_due = self.find_turn(Instant::now());
         let usage_due = self.usage_turn(Instant::now());
+        self.language_font_turn();
         self.hand_over_effects();
         self.show_notifications();
-        // No frame is coming to send them after: send them now.
-        if !self.resizes.is_empty() && (self.ui().surface.is_none() || self.ui().occluded) {
-            self.send_resizes();
-        }
+        self.send_resizes_without_a_frame();
         // What the client thread has no room for yet stays queued, in order;
         // try again shortly (a timer only while something is waiting).
         let flushed = self.bridge.flush();

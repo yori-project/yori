@@ -13,6 +13,9 @@ impl Workspace {
     /// else what's wrong in the person's files, until it's fixed; else
     /// that a newer build is installed; else that it's connecting.
     pub fn footer(&self) -> Option<Said> {
+        if let Some(downloading) = self.language_font.footer() {
+            return Some(downloading.into());
+        }
         match (&self.win().message, self.problems.as_slice(), &self.daemon) {
             (Some(m), _, _) => Some(m.clone()),
             (None, [one], _) => Some(one.clone()),

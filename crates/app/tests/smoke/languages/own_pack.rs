@@ -20,7 +20,10 @@ fn languages() {
     write_japanese(&app, JAPANESE);
     app.edit_settings(&format!("language = \"ja\"\n{TWO_PROBLEMS}"));
     let s = app.until("the footer in Japanese", |s| s["footer"] == "設定ファイルに問題が2件あります");
-    assert_eq!(s["language"], json!({"chosen": "ja", "name": "日本語", "own_file": true}));
+    assert_eq!(
+        s["language"],
+        json!({"chosen": "ja", "in_use": "ja", "name": "日本語", "own_file": true, "font": null})
+    );
     app.run("window.new");
     app.until("a second window", |s| s["windows"].as_array().is_some_and(|all| all.len() == 2));
     let windows: Vec<Value> = app.state()["windows"].as_array().unwrap().iter().map(|w| w["id"].clone()).collect();

@@ -17,9 +17,9 @@ mod terminal;
 mod ui_facts;
 mod windows;
 
-use super::workspace::{Daemon, Workspace};
+use super::workspace::{Daemon, LanguageFontStep, Workspace};
+use crate::language::Said;
 use crate::language::messages::words;
-use crate::language::{Languages, Said};
 use agent_rows::{agents, agents_view};
 use avatar::avatar_json;
 use desktop::{echo_json, notifications_json, sounds_json};
@@ -37,9 +37,23 @@ use tab_views::{changes_json, history_json, viewer};
 pub use ui_facts::UiFacts;
 use windows::{perf_json, window_json, windows_json};
 
-/// The language the app is in, and whether a file of the person's changes it.
-fn language_json(languages: &Languages) -> Value {
-    json!({"chosen": languages.chosen().to_string(), "name": languages.name(), "own_file": languages.own_file()})
+/// The language the app is in, whether a file of the person's changes it
+/// (`in_use`), the one chosen, and what a font it waits for is doing.
+fn language_json(w: &Workspace) -> Value {
+    let languages = &w.languages;
+    let chosen = w.language_font.languages().unwrap_or(languages);
+    let font = w.language_font.step().map(|step| match step {
+        LanguageFontStep::Looking => "looking",
+        LanguageFontStep::Asking { .. } | LanguageFontStep::Accepted | LanguageFontStep::Declined => "asking",
+        LanguageFontStep::Downloading { .. } => "downloading",
+    });
+    json!({
+        "chosen": chosen.chosen().to_string(),
+        "in_use": languages.chosen().to_string(),
+        "name": languages.name(),
+        "own_file": languages.own_file(),
+        "font": font,
+    })
 }
 
 /// The whole `state` reply.
@@ -64,7 +78,7 @@ pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
         "focus": w.layout.focused().map(|p| p.to_string()),
         "zoomed": w.zoomed_pane().map(|p| p.to_string()),
         "prompt": w.win().prompt.as_ref().map(|p| prompt_json(w, p)),
-        "language": language_json(&w.languages),
+        "language": language_json(w),
         "message": w.win().message.as_ref().map(words),
         "footer": w.footer().as_ref().map(words),
         "new_build": w.new_build,
