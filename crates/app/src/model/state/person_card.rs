@@ -3,6 +3,7 @@
 use super::super::person_card::{Controls, Open, Stage};
 use super::super::share::Removing;
 use super::super::workspace::Workspace;
+use crate::language::Said;
 use serde_json::{Value, json};
 
 /// `person_card`: null while nothing is open; `{"list": {"people": […]}}`
@@ -34,6 +35,7 @@ pub(super) fn person_card_json(w: &Workspace) -> Value {
 /// One person's card: whom, what it says, and its controls.
 fn card_json(w: &Workspace, card: &super::super::person_card::PersonCard) -> Value {
     let Some((drawn, shown)) = w.person_card_shown() else { return Value::Null };
+    let says = |said: &Said| w.languages.show(said).text().to_string();
     let controls = match &shown.controls {
         Controls::None => Value::Null,
         Controls::Member { role, dimmed } => json!({
@@ -42,12 +44,12 @@ fn card_json(w: &Workspace, card: &super::super::person_card::PersonCard) -> Val
             "asking": match &card.stage {
                 Stage::Asking(preview) => {
                     let removing = Removing { who: drawn.key.to_string(), preview: (**preview).clone() };
-                    Some(removing.text(&shown.session))
+                    Some(says(&removing.text(&shown.session).into()))
                 }
                 _ => None,
             },
             "removing": matches!(card.stage, Stage::Previewing { .. } | Stage::Removing { .. }),
-            "dimmed": dimmed,
+            "dimmed": dimmed.as_ref().map(says),
         }),
     };
     let machine_name = w.machines.get(&drawn.machine).map(|m| m.name.clone());
@@ -59,12 +61,12 @@ fn card_json(w: &Workspace, card: &super::super::person_card::PersonCard) -> Val
         "fingerprint": drawn.key.to_string().replace(' ', ""),
         "you": drawn.you,
         "owners": drawn.owners,
-        "name": shown.name,
+        "name": says(&shown.name),
         "initials": shown.initials,
         "colour": shown.colour,
-        "line": shown.line,
-        "key": shown.key,
+        "line": says(&shown.line),
+        "key": says(&shown.key),
         "controls": controls,
-        "said": card.said,
+        "said": card.said.as_ref().map(says),
     })
 }

@@ -40,6 +40,13 @@ pub enum Said {
     Unmoved(String),
 }
 
+impl Said {
+    /// Several things one after the other ("api/1, api/2"); `None` for none.
+    pub fn list(items: impl IntoIterator<Item = Said>) -> Option<Said> {
+        items.into_iter().reduce(|said, next| super::messages::words::listed(said, next).into())
+    }
+}
+
 #[cfg(test)]
 impl Said {
     /// Its words in the shipped English, for a test to compare.

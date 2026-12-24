@@ -3,7 +3,9 @@
 //! under them saying what the chosen place means.
 
 use super::hit::Hit;
-use super::{pieces, text, wrap};
+use super::{pieces, text, wrap_shown};
+use crate::language::Said;
+use crate::language::messages::sharing;
 use crate::model::layout::Rect;
 use crate::model::share::join_from::{PLACES, place_words};
 use crate::ui::menu_look;
@@ -21,7 +23,7 @@ pub(super) struct JoinFromChoice<'a> {
     /// The place chosen.
     pub from: JoinFrom,
     /// The line under it.
-    pub line: &'a str,
+    pub line: Option<Said>,
     /// Whether its segments take a click.
     pub enabled: bool,
 }
@@ -30,18 +32,19 @@ pub(super) struct JoinFromChoice<'a> {
 pub(super) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, choice: &JoinFromChoice) -> f32 {
     let small = look.ui_size * 12.0 / 13.0;
     let small_h = (small * 1.5).round();
-    menu_look::label(s, look, fonts, Rect::new(at.x, at.y, 0.0, small_h), "They join from");
-    let words = PLACES.map(|from| place_words(from, choice.machine));
-    let options = [0, 1].map(|i| pieces::Segment {
-        shown: &words[i],
-        name: &words[i],
-        hit: Hit::From(PLACES[i]),
-        chosen: choice.from == PLACES[i],
+    menu_look::label(s, look, fonts, Rect::new(at.x, at.y, 0.0, small_h), look.show(sharing::join_from()));
+    let options = PLACES.map(|from| pieces::Segment {
+        shown: place_words(from, choice.machine),
+        name: place_words(from, choice.machine),
+        hit: Hit::From(from),
+        chosen: choice.from == from,
     });
     let track = Rect::new(at.x, at.y + small_h + 6.0, at.w, 0.0);
     let mut y = track.y + pieces::segments(s, look, fonts, track, &pieces::Choice { options, enabled: choice.enabled });
     y += 8.0;
-    for l in wrap(fonts, Face::Ui, small, choice.line, at.w - 2.0 * LINE_INDENT) {
+    let line = choice.line.clone().map(|line| look.show(line));
+    let lines = line.map(|line| wrap_shown(fonts, Face::Ui, small, &line, at.w - 2.0 * LINE_INDENT));
+    for l in lines.unwrap_or_default() {
         text(s, fonts, Face::Ui, small, at.x + LINE_INDENT, y, small_h, look.theme.ui.muted, l);
         y += small_h;
     }

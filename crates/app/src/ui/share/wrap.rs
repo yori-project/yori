@@ -2,7 +2,13 @@
 //! than a line is broken where it must, never cut short. Its own module as
 //! the one rule every line of the Share dialog is laid out by.
 
+use crate::language::Shown;
 use crate::ui::text::{Face, Fonts};
+
+/// [`wrap`], keeping where the words came from.
+pub(crate) fn wrap_shown(fonts: &mut Fonts, face: Face, size: f32, words: &Shown, width: f32) -> Vec<Shown> {
+    words.split(wrap(fonts, face, size, words.text(), width))
+}
 
 /// `t` broken into lines at most `width` wide, at spaces; a word longer
 /// than a line is broken where it must, never cut short.

@@ -11,6 +11,7 @@ use super::Workspace;
 use super::effect::Effect;
 use crate::language::Languages;
 use crate::language::Said;
+use crate::language::messages::machines;
 use crate::model::no_relay::no_relay;
 use std::collections::BTreeSet;
 
@@ -51,7 +52,10 @@ impl Workspace {
     /// daemon says it has no relay.
     pub fn anywhere_unavailable(&self) -> Option<String> {
         let why = self.machines.this_relay.clone()?.err()?;
-        Some(format!("{}: a machine anywhere can't be added from here.", no_relay("This machine", why)))
+        Some(format!(
+            "{}: a machine anywhere can't be added from here.",
+            Languages::english(&no_relay(machines::this(), why).into())
+        ))
     }
 
     /// The paste step's Pair: this machine's daemon dials

@@ -21,21 +21,22 @@ pub(in crate::ui) mod shift;
 pub(in crate::ui) mod wrap;
 
 use super::menu_look;
+use crate::language::messages::{sharing, words};
+use crate::language::{Message, Said, Shown, Theirs};
 
 use super::scene::{Item, Look, Scene, Target, baseline, clip, over};
 use super::text::{Face, Fonts};
 use crate::model::layout::Rect;
 use crate::model::role_words;
-use crate::model::share::{self, Kind, Share, Works, join_from as words};
+use crate::model::share::{self, Kind, Share, Told, Works, join_from as places};
 use crate::model::theme::Rgba;
 use crate::model::workspace::Workspace;
-use button::{Style, button};
-pub use footer::HISTORY_LINK;
+use button::{Style, Words, button};
 use footer::footer_lines;
 pub use hit::Hit;
 use person::{row, row_height};
 use shift::shift;
-pub(super) use wrap::wrap;
+pub(super) use wrap::{wrap, wrap_shown};
 use yori_client::Role;
 
 /// The card's padding at its sides (the board's 24 px).
@@ -46,7 +47,17 @@ const AVATAR: f32 = 32.0;
 const BUTTON: f32 = 32.0;
 
 #[allow(clippy::too_many_arguments)] // one run of text: where, in what, and what
-fn text(s: &mut Scene, fonts: &Fonts, face: Face, size: f32, x: f32, y: f32, h: f32, colour: Rgba, t: String) {
+fn text(
+    s: &mut Scene,
+    fonts: &Fonts,
+    face: Face,
+    size: f32,
+    x: f32,
+    y: f32,
+    h: f32,
+    colour: Rgba,
+    t: impl Into<Shown>,
+) {
     s.items.push(Item::Text {
         x,
         baseline: baseline(fonts, face, size, y, h),
@@ -60,12 +71,9 @@ fn text(s: &mut Scene, fonts: &Fonts, face: Face, size: f32, x: f32, y: f32, h: 
 
 /// The dialog's title line: `studio · 2 terminals` (the board's
 /// "studio-mac · 2 panes · started 3h ago": the daemon says no start).
-fn about(w: &Workspace, share: &Share) -> String {
+fn about(w: &Workspace, share: &Share) -> Message {
     let n = w.sessions_of(&share.machine).iter().find(|s| s.id == share.session).map_or(0, |s| s.terminals.len());
-    let terminals = if n == 1 { "1 terminal".to_string() } else { format!("{n} terminals") };
-    let here =
-        if &share.machine == w.machines.local_id() { "this machine".to_string() } else { share.machine_name.clone() };
-    format!("{here} · {terminals}")
+    words::joined(share.where_said(&share.machine == w.machines.local_id()), sharing::terminals(n as u64))
 }
 
 /// Draw the dialog over everything, its hits on top.
@@ -92,14 +100,13 @@ pub fn draw(s: &mut Scene, w: &Workspace, share: &Share, look: &Look, fonts: &mu
 
     // The title, the line under it, and the close button.
     let title_w = inner - 44.0;
-    let title_lines =
-        wrap(fonts, Face::UiSemibold, base * 20.0 / 13.0, &format!("Share {}", share.session_name), title_w);
-    for l in title_lines {
+    let title = look.show(sharing::title(Theirs::name(&share.session_name)));
+    for l in wrap_shown(fonts, Face::UiSemibold, base * 20.0 / 13.0, &title, title_w) {
         text(&mut body, fonts, Face::UiSemibold, base * 20.0 / 13.0, x, y, 28.0, ui.text, l);
         y += 28.0;
     }
     y += 4.0;
-    for l in wrap(fonts, Face::Ui, base, &about(w, share), title_w) {
+    for l in wrap_shown(fonts, Face::Ui, base, &look.show(about(w, share)), title_w) {
         text(&mut body, fonts, Face::Ui, base, x, y, line_h, ui.muted, l);
         y += line_h;
     }
@@ -114,7 +121,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, share: &Share, look: &Look, fonts: &mu
     let (cx, cy, d) = (close.x + 18.0, close.y + 18.0, 6.0);
     body.line((cx - d, cy - d), (cx + d, cy + d), 1.8, colour);
     body.line((cx - d, cy + d), (cx + d, cy - d), 1.8, colour);
-    body.hit_area(close, target, "Close");
+    body.hit_area(close, target, look.show(sharing::close()));
     y += 16.0;
 
     let unreachable = w.share_unreachable();
@@ -125,7 +132,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, share: &Share, look: &Look, fonts: &mu
     let left_w = if side_by_side { (inner * 0.6).floor() } else { inner };
     let right_x = if side_by_side { x + left_w + 16.0 } else { x };
     let right_w = if side_by_side { inner - left_w - 16.0 } else { inner };
-    menu_look::label(&mut body, look, fonts, Rect::new(x, y, 0.0, small_h), "They can");
+    menu_look::label(&mut body, look, fonts, Rect::new(x, y, 0.0, small_h), look.show(sharing::they_can()));
     let they_can = [Role::Viewer, Role::Editor].map(|role| pieces::Segment {
         shown: role_words::they_can_short(role),
         name: role_words::they_can(role),
@@ -135,7 +142,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, share: &Share, look: &Look, fonts: &mu
     let at = Rect::new(x, y + small_h + 6.0, left_w, 0.0);
     let ly = at.y + pieces::segments(&mut body, look, fonts, at, &pieces::Choice { options: they_can, enabled });
     let ry = if side_by_side { y } else { ly + 12.0 };
-    menu_look::label(&mut body, look, fonts, Rect::new(right_x, ry, 0.0, small_h), "Invite works for");
+    menu_look::label(&mut body, look, fonts, Rect::new(right_x, ry, 0.0, small_h), look.show(sharing::works_for()));
     let works = [Works::TenMinutes, Works::OneHour].map(|works| pieces::Segment {
         shown: works.words(),
         name: works.words(),
@@ -149,7 +156,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, share: &Share, look: &Look, fonts: &mu
     let place = join_from::JoinFromChoice {
         machine: &share.machine_name,
         from: share.from,
-        line: &w.share_where_line().unwrap_or_default(),
+        line: w.share_where_line(),
         enabled,
     };
     y += join_from::draw(&mut body, look, fonts, Rect::new(x, y, inner, 0.0), &place) + 16.0;
@@ -162,17 +169,17 @@ pub fn draw(s: &mut Scene, w: &Workspace, share: &Share, look: &Look, fonts: &mu
     let mut panel_items = Scene { size: (sw, sh), ..Scene::default() };
     let accent_border = share.question.is_some();
     if let Some(q) = &share.question {
-        let asked = q.text(&share.session_name);
-        for l in wrap(fonts, Face::Ui, base, &asked, pin) {
+        let asked = look.show(q.text(&share.session_name));
+        for l in wrap_shown(fonts, Face::Ui, base, &asked, pin) {
             text(&mut panel_items, fonts, Face::Ui, base, x + pad, py, line_h, ui.text, l);
             py += line_h;
         }
         py += 6.0;
-        let digits = share::shown_digits(&q.digits);
+        let digits = look.show(Theirs::code(share::shown_digits(&q.digits)));
         text(&mut panel_items, fonts, Face::Mono, base * 26.0 / 13.0, x + pad, py, 38.0, ui.text, digits);
         py += 38.0 + 8.0;
-        let hint = "Let them in only if their screen shows these digits. Escape refuses.";
-        for l in wrap(fonts, Face::Ui, small, hint, pin) {
+        let hint = look.show(sharing::digits_help());
+        for l in wrap_shown(fonts, Face::Ui, small, &hint, pin) {
             text(&mut panel_items, fonts, Face::Ui, small, x + pad, py, small_h, ui.muted, l);
             py += small_h;
         }
@@ -182,8 +189,8 @@ pub fn draw(s: &mut Scene, w: &Workspace, share: &Share, look: &Look, fonts: &mu
         // one meant for what was under the pointer as it opened.
         let ready = q.answerable(std::time::Instant::now());
         let (yes, no) = if ready { (Style::Accent, Style::Plain) } else { (Style::Waiting, Style::PlainWaiting) };
-        let r = button(&mut panel_items, look, fonts, right, py, "Let in", Hit::LetIn, "Let in".into(), yes);
-        button(&mut panel_items, look, fonts, r.x - 8.0, py, "Refuse", Hit::Refuse, "Refuse".into(), no);
+        let r = button(&mut panel_items, look, fonts, (right, py), &Words::one(sharing::let_in()), Hit::LetIn, yes);
+        button(&mut panel_items, look, fonts, (r.x - 8.0, py), &Words::one(sharing::refuse()), Hit::Refuse, no);
         py += BUTTON;
     } else if let Some(i) = w.share_code() {
         let anywhere = i.invite.anywhere.is_some();
@@ -191,18 +198,19 @@ pub fn draw(s: &mut Scene, w: &Workspace, share: &Share, look: &Look, fonts: &mu
             code: &i.code,
             line: &i.line,
             copied: share.copied,
-            address_line: anywhere.then(|| words::address_line(&share.machine_name)),
-            works_line: words::works_line(anywhere, share.works, &share.machine_name),
+            address_line: anywhere.then(|| look.show(places::address_line(&share.machine_name))),
+            works_line: look.show(places::works_line(anywhere, share.works, &share.machine_name)),
         };
         py += code_panel::draw(&mut panel_items, look, fonts, Rect::new(x + pad, py, pin, 0.0), &code);
     } else {
         let (say, colour) = match &unreachable {
             Some(why) => (why.clone(), ui.needs_you_text),
-            None => ("Nothing is made until you ask. The key code then works once.".to_string(), ui.muted),
+            None => (sharing::nothing_made().into(), ui.muted),
         };
-        let bw = fonts.measure(Face::UiSemibold, base, "Make key code") + 32.0;
+        let make = look.show(sharing::make_code());
+        let bw = fonts.measure(Face::UiSemibold, base, make.text()) + 32.0;
         let room = (pin - bw - 16.0).max(120.0);
-        let lines = wrap(fonts, Face::Ui, small, &say, room);
+        let lines = wrap_shown(fonts, Face::Ui, small, &look.show(say), room);
         let lines_h = (lines.len() as f32 * small_h).max(BUTTON);
         let mut ly = py + (lines_h - lines.len() as f32 * small_h) / 2.0;
         for l in lines {
@@ -210,18 +218,10 @@ pub fn draw(s: &mut Scene, w: &Workspace, share: &Share, look: &Look, fonts: &mu
             ly += small_h;
         }
         let style = if share.making.is_some() || unreachable.is_some() { Style::Waiting } else { Style::Accent };
-        let label = if share.making.is_some() { "Making…" } else { "Make key code" };
-        button(
-            &mut panel_items,
-            look,
-            fonts,
-            x + pad + pin,
-            py + (lines_h - BUTTON) / 2.0,
-            label,
-            Hit::Make,
-            "Make key code".into(),
-            style,
-        );
+        let label = if share.making.is_some() { sharing::making() } else { sharing::make_code() };
+        let label = Words::named(label, sharing::make_code());
+        let at = (x + pad + pin, py + (lines_h - BUTTON) / 2.0);
+        button(&mut panel_items, look, fonts, at, &label, Hit::Make, style);
         py += lines_h;
     }
     py += pad;
@@ -239,7 +239,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, share: &Share, look: &Look, fonts: &mu
     y = panel.bottom() + 18.0;
 
     for (said, colour) in what_was_said(w, share, ui) {
-        for l in wrap(fonts, Face::Ui, base, said, inner) {
+        for l in wrap_shown(fonts, Face::Ui, base, &look.show(said.clone()), inner) {
             text(&mut body, fonts, Face::Ui, base, x, y, line_h, colour, l);
             y += line_h;
         }
@@ -247,68 +247,38 @@ pub fn draw(s: &mut Scene, w: &Workspace, share: &Share, look: &Look, fonts: &mu
     }
 
     // People with access.
-    menu_look::label(&mut body, look, fonts, Rect::new(x, y, 0.0, small_h), "People with access");
+    menu_look::label(&mut body, look, fonts, Rect::new(x, y, 0.0, small_h), look.show(sharing::people()));
     y += small_h + 8.0;
     let (people_top, under) = (y, body.items.len());
     let people = w.share_people();
     // The board's footer, its last words the link to the session's history.
-    let footer = footer_lines(fonts, small, inner);
+    let footer = footer_lines(look, fonts, small, inner);
     for p in &people {
         let removing = share.removing.as_ref().filter(|r| Some(r.preview.fingerprint) == p.key);
-        let h = row_height(fonts, look, p, removing.map(|r| r.text(&share.session_name)), inner);
-        row(
-            &mut body,
-            w,
-            share,
-            look,
-            fonts,
-            p,
-            removing.map(|r| r.text(&share.session_name)),
-            Rect::new(x, y, inner, h),
-        );
+        let asking = removing.map(|r| look.show(r.text(&share.session_name)));
+        let h = row_height(fonts, look, p, asking.as_ref(), inner);
+        row(&mut body, share, look, fonts, p, asking.as_ref(), Rect::new(x, y, inner, h));
         y += h;
     }
     pieces::soft_card(&mut body, ui, under, Rect::new(x - 12.0, people_top - 4.0, inner + 24.0, y - people_top + 8.0));
     y += 12.0;
     if w.access_of(&share.machine).is_none() {
         let say = match &unreachable {
-            Some(_) => format!("Who has access shows once {} answers.", share.machine_name),
-            None => "Reading who has access…".into(),
+            Some(_) => sharing::shows_once(Theirs::name(&share.machine_name)),
+            None => sharing::reading(),
         };
-        text(&mut body, fonts, Face::Ui, small, x, y, small_h, ui.label, say);
+        text(&mut body, fonts, Face::Ui, small, x, y, small_h, ui.label, look.show(say));
         y += small_h + 4.0;
     } else if people.iter().all(|p| p.kind == Kind::You) {
-        let say = "Nobody else has access yet: make a key code above to let someone in.";
-        for l in wrap(fonts, Face::Ui, small, say, inner) {
+        let say = look.show(sharing::nobody_else());
+        for l in wrap_shown(fonts, Face::Ui, small, &say, inner) {
             text(&mut body, fonts, Face::Ui, small, x, y, small_h, ui.label, l);
             y += small_h;
         }
         y += 4.0;
     }
     y += 8.0;
-    for l in footer {
-        let mut lx = x;
-        let links: Vec<bool> = l.iter().map(|(_, link)| *link).collect();
-        for (i, (word, link)) in l.into_iter().enumerate() {
-            let ww = fonts.measure(Face::Ui, small, &word);
-            if link {
-                let target = Target::Share(Hit::History);
-                let hovered = look.hover.as_ref() == Some(&target);
-                let colour = if hovered { ui.text } else { ui.secondary };
-                // Its space underlined too where the link goes on after it.
-                let on = links.get(i + 1) == Some(&true);
-                let sw = if on { ww } else { fonts.measure(Face::Ui, small, word.trim_end()) };
-                text(&mut body, fonts, Face::Ui, small, lx, y, small_h, colour, word.trim_end().to_string());
-                // Underlined, as a link is: the accent, the text's colour hovered.
-                body.rect(Rect::new(lx, y + small_h - 3.0, sw, 1.0), colour.with_alpha(0.6), 0.0);
-                body.hit_area(Rect::new(lx - 1.0, y - 3.0, sw + 2.0, small_h + 6.0), target, HISTORY_LINK);
-            } else {
-                text(&mut body, fonts, Face::Ui, small, lx, y, small_h, ui.muted, word);
-            }
-            lx += ww;
-        }
-        y += small_h;
-    }
+    y = footer::draw(&mut body, look, fonts, (x, y), (small, small_h), footer);
     y += 20.0;
 
     // The card is as tall as what it holds, or the room there is, and
@@ -349,11 +319,10 @@ pub fn draw(s: &mut Scene, w: &Workspace, share: &Share, look: &Look, fonts: &mu
 
 /// What happened last ("kai joined api"), or why something was refused, then
 /// what the machine noticed of joins with the key code: each with its colour.
-fn what_was_said<'a>(w: &'a Workspace, share: &'a Share, ui: &crate::model::theme::UiColours) -> Vec<(&'a str, Rgba)> {
-    let said = share.said.iter().map(|said| {
-        let refused =
-            !said.ends_with(&format!("joined {}", share.session_name)) && !said.contains(" was removed from ");
-        (said.as_str(), if refused { ui.needs_you_text } else { ui.secondary })
+fn what_was_said<'a>(w: &'a Workspace, share: &'a Share, ui: &crate::model::theme::UiColours) -> Vec<(&'a Said, Rgba)> {
+    let said = share.said.iter().map(|told| match told {
+        Told::Happened(said) => (said, ui.secondary),
+        Told::Refused(said) => (said, ui.needs_you_text),
     });
     said.chain(w.share_notice(share).map(|notice| (notice, ui.needs_you_text))).collect()
 }

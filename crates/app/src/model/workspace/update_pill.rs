@@ -123,7 +123,7 @@ fn listed(names: &[String]) -> Option<Said> {
         _ => (words::more((names.len() - NAMED) as u64).into(), &names[..NAMED]),
     };
     let named = rest.iter().map(|name| Said::from(Theirs::name(name)));
-    Some(match named.reduce(|said, next| words::listed(said, next).into()) {
+    Some(match Said::list(named) {
         Some(said) => words::and(said, last).into(),
         None => last,
     })

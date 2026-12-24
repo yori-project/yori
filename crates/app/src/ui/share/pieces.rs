@@ -4,6 +4,7 @@
 //! cards its key code panel and its people sit on.
 
 use super::Hit;
+use crate::language::{Message, Theirs};
 use crate::model::layout::Rect;
 use crate::model::theme::{Rgba, UiColours};
 use crate::ui::scene::{Item, Look, Scene, Target, baseline, over};
@@ -21,17 +22,17 @@ const CARD_RADIUS: f32 = 14.0;
 
 /// One segment: the words it shows, the name a click finds it by, what it
 /// does, and whether it is the one chosen.
-pub(super) struct Segment<'a> {
-    pub shown: &'a str,
-    pub name: &'a str,
+pub(super) struct Segment {
+    pub shown: Message,
+    pub name: Message,
     pub hit: Hit,
     pub chosen: bool,
 }
 
 /// A choice's two segments, and whether they take a click (not while a
 /// key code is made or a join is asked about).
-pub(super) struct Choice<'a> {
-    pub options: [Segment<'a>; 2],
+pub(super) struct Choice {
+    pub options: [Segment; 2],
     pub enabled: bool,
 }
 
@@ -62,13 +63,13 @@ pub(super) fn segments(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, 
         } else {
             ui.label
         };
-        let words = fonts.fit(face, size, option.shown, r.w - 16.0);
-        let tw = fonts.measure(face, size, &words);
+        let words = fonts.fit_shown(face, size, look.show(option.shown.clone()), r.w - 16.0);
+        let tw = fonts.measure(face, size, words.text());
         let y = baseline(fonts, face, size, r.y, r.h);
         let x = (r.x + (r.w - tw) / 2.0).round();
-        s.items.push(Item::Text { x, baseline: y, face, size, spacing: 0.0, colour, text: words.into() });
+        s.items.push(Item::Text { x, baseline: y, face, size, spacing: 0.0, colour, text: words });
         if enabled && !option.chosen {
-            s.hit_area(r, target, option.name);
+            s.hit_area(r, target, look.show(option.name.clone()));
         }
     }
     height
@@ -95,7 +96,7 @@ pub(super) fn code(s: &mut Scene, fonts: &mut Fonts, look: &Look, at: Rect, code
             size,
             spacing: 0.0,
             colour: ui.text,
-            text: part.to_string().into(),
+            text: look.show(Theirs::code(part)),
         });
         x = r.right() + PART_GAP;
     }

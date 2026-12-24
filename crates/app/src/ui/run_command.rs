@@ -3,11 +3,11 @@
 //! carrying out what the model can't on its own.
 
 use super::{App, Field, FieldFor, share};
-use crate::language::Languages;
 use crate::language::messages::refusals;
 use crate::language::{Said, Theirs};
 use crate::model::commands::Command;
 use crate::model::layout::PaneId;
+use crate::model::share::Told;
 use std::time::Instant;
 
 impl App {
@@ -96,7 +96,7 @@ impl App {
                 if let Err(why) = w.share_make()
                     && let Some(s) = w.win_mut().share.as_mut()
                 {
-                    s.said = Some(Languages::english(&why));
+                    s.said = Some(Told::Refused(why));
                 }
             }
             Hit::Copy(what) => {
@@ -109,7 +109,7 @@ impl App {
                     Ok(()) => self.workspace.share_copied(what),
                     Err(why) => {
                         if let Some(s) = self.workspace.win_mut().share.as_mut() {
-                            s.said = Some(Languages::english(&why));
+                            s.said = Some(Told::Refused(why));
                         }
                     }
                 }

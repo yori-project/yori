@@ -122,19 +122,20 @@ fn an_owner_sees_a_member_here_with_the_role_choice_once_access_is_read() {
     let api = listing(vec![kai.clone()], None);
     let access = access();
     let card = shown(&drawn(0x4f, "kai"), &facts(Some(&api), Some(&access), true));
-    assert_eq!(card.name, "kai");
-    assert_eq!(card.line, "editor · here · watching");
-    assert_eq!(card.key, format!("key {}", fp(0x4f).short()));
+    assert_eq!(card.name.in_english(), "kai");
+    assert_eq!(card.line.in_english(), "editor · here · watching");
+    assert_eq!(card.key.in_english(), format!("key {}", fp(0x4f).short()));
     assert_eq!((card.initials.as_str(), card.colour), ("K", 3), "as the avatar clicked draws them");
     assert_eq!(card.controls, Controls::Member { role: Role::Editor, dimmed: None });
     // Before the read: the listing's role, and no buttons yet.
     let unread = shown(&drawn(0x4f, "kai"), &facts(Some(&api), None, true));
-    assert_eq!(unread.line, "editor · here · watching");
+    assert_eq!(unread.line.in_english(), "editor · here · watching");
     assert_eq!(unread.controls, Controls::None);
     // The machine can't be asked: dimmed, with its words.
-    let far = Facts { unreachable: Some("studio isn't answering".into()), ..facts(Some(&api), Some(&access), true) };
+    let waits = Said::from("studio isn't answering");
+    let far = Facts { unreachable: Some(waits.clone()), ..facts(Some(&api), Some(&access), true) };
     let card = shown(&drawn(0x4f, "kai"), &far);
-    assert_eq!(card.controls, Controls::Member { role: Role::Editor, dimmed: Some("studio isn't answering".into()) });
+    assert_eq!(card.controls, Controls::Member { role: Role::Editor, dimmed: Some(waits.clone()) });
 }
 
 #[test]
@@ -144,12 +145,12 @@ fn here_is_the_share_dialogs_and_looking_at_it_only_from_the_pane_bar() {
     let access = access();
     let looking = [kai.clone()];
     let owner = |l| Facts { looking: &looking, ..facts(Some(l), Some(&access), true) };
-    assert_eq!(shown(&drawn(0x4f, "kai"), &owner(&driving)).line, "editor · here · driving api/1");
+    assert_eq!(shown(&drawn(0x4f, "kai"), &owner(&driving)).line.in_english(), "editor · here · driving api/1");
     let pane_bar = Drawn { looking_in: Some(crate::model::layout::PaneId(5)), ..drawn(0x4f, "kai") };
-    assert_eq!(shown(&pane_bar, &owner(&driving)).line, "editor · here · driving api/1 · looking at it");
+    assert_eq!(shown(&pane_bar, &owner(&driving)).line.in_english(), "editor · here · driving api/1 · looking at it");
     let away = listing(vec![], None);
-    assert_eq!(shown(&pane_bar, &facts(Some(&away), Some(&access), true)).line, "editor · not here");
-    assert_eq!(shown(&drawn(0x4f, "kai"), &facts(None, Some(&access), true)).line, "editor · not here");
+    assert_eq!(shown(&pane_bar, &facts(Some(&away), Some(&access), true)).line.in_english(), "editor · not here");
+    assert_eq!(shown(&drawn(0x4f, "kai"), &facts(None, Some(&access), true)).line.in_english(), "editor · not here");
 }
 
 #[test]
@@ -161,27 +162,33 @@ fn an_owners_device_the_machines_own_key_and_the_owners_as_one_are_owners_with_n
     // A paired device, drawn as itself: by who has access, and to a member
     // by the listing.
     let device = shown(&drawn(0x1a, "laptop"), &facts(Some(&api), Some(&access), true));
-    assert_eq!((device.name.as_str(), device.line.as_str()), ("laptop", "studio · owner · here · driving api/1"));
+    assert_eq!(
+        (device.name.in_english().as_str(), device.line.in_english().as_str()),
+        ("laptop", "studio · owner · here · driving api/1")
+    );
     assert_eq!(device.controls, Controls::None);
     let to_kai = shown(&drawn(0x1a, "laptop"), &facts(Some(&api), None, false));
-    assert_eq!(to_kai.line, "studio · owner · here · driving api/1");
+    assert_eq!(to_kai.line.in_english(), "studio · owner · here · driving api/1");
     // The machine's own key (its own socket) is an owner though no trusted
     // device has it, before and after the read.
     for read in [None, Some(&access)] {
         let socket = shown(&drawn(0x50, "bob"), &facts(Some(&api), read, true));
-        assert_eq!(socket.line, "studio · owner · here · watching", "{read:?}");
+        assert_eq!(socket.line.in_english(), "studio · owner · here · watching", "{read:?}");
         assert_eq!(socket.controls, Controls::None);
     }
     // The owners drawn as one person: the machine, here from any owner.
     let owners = Drawn { owners: true, ..drawn(0x50, "studio") };
     let card = shown(&owners, &facts(Some(&api), None, false));
-    assert_eq!((card.name.as_str(), card.line.as_str()), ("studio", "owner · here · driving api/1"));
+    assert_eq!(
+        (card.name.in_english().as_str(), card.line.in_english().as_str()),
+        ("studio", "owner · here · driving api/1")
+    );
     // Yours: "you", never buttons.
     let you = Drawn { you: true, ..owners };
-    assert_eq!(shown(&you, &facts(Some(&api), Some(&access), true)).name, "you");
+    assert_eq!(shown(&you, &facts(Some(&api), Some(&access), true)).name.in_english(), "you");
     let you = Drawn { you: true, ..drawn(0x4f, "kai") };
     let card = shown(&you, &facts(Some(&api), Some(&access), true));
-    assert_eq!((card.name.as_str(), card.controls), ("you", Controls::None));
+    assert_eq!((card.name.in_english().as_str(), card.controls), ("you", Controls::None));
 }
 
 #[test]
@@ -189,14 +196,14 @@ fn a_member_sees_roles_from_the_listing_then_the_chat_and_never_buttons() {
     let kai = member(2, "kai", Some(0x4f), Role::Editor);
     let api = listing(vec![kai], None);
     let card = shown(&drawn(0x4f, "kai"), &facts(Some(&api), None, false));
-    assert_eq!((card.line.as_str(), card.controls), ("editor · here · watching", Controls::None));
+    assert_eq!((card.line.in_english().as_str(), card.controls), ("editor · here · watching", Controls::None));
     // Mia isn't here: the chat gives her a role.
     let chat = Facts { chat_roles: vec![(fp(0x33), Role::Viewer)], ..facts(Some(&api), None, false) };
-    assert_eq!(shown(&drawn(0x33, "mia"), &chat).line, "viewer · not here");
+    assert_eq!(shown(&drawn(0x33, "mia"), &chat).line.in_english(), "viewer · not here");
     // A past chat sender no fact gives a role.
-    assert_eq!(shown(&drawn(0x77, "zoe"), &facts(Some(&api), None, false)).line, "no role in api now");
+    assert_eq!(shown(&drawn(0x77, "zoe"), &facts(Some(&api), None, false)).line.in_english(), "no role in api now");
     // An Owner's view of them before the read says no role word yet.
-    assert_eq!(shown(&drawn(0x77, "zoe"), &facts(Some(&api), None, true)).line, "not here");
+    assert_eq!(shown(&drawn(0x77, "zoe"), &facts(Some(&api), None, true)).line.in_english(), "not here");
 }
 
 #[test]
@@ -206,5 +213,5 @@ fn an_owner_sees_someone_without_a_role_here_has_no_access_and_no_buttons() {
     let mut gone = access();
     gone.trusted.members[0].sessions.clear();
     let card = shown(&drawn(0x4f, "kai"), &facts(Some(&api), Some(&gone), true));
-    assert_eq!((card.line.as_str(), card.controls), ("no access to api now", Controls::None));
+    assert_eq!((card.line.in_english().as_str(), card.controls), ("no access to api now", Controls::None));
 }

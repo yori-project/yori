@@ -116,7 +116,7 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
     y += 28.0 + 12.0;
     if others > 0 {
         let names = askers[1..].iter().map(|m| called(Some(&m.name)));
-        let names = names.reduce(|said, next| words::listed(said, next).into());
+        let names = Said::list(names);
         let more = look.show(panes::others(others as u64));
         s.items.push(Item::Text {
             x: card.x + pad,

@@ -3,7 +3,7 @@
 
 use super::super::workspace::Workspace;
 use super::UiFacts;
-use crate::language::Shown;
+use crate::language::{Said, Shown};
 use serde_json::{Value, json};
 
 /// The new-tab menu, while it's open: its machine, its items as their buttons
@@ -28,19 +28,23 @@ pub(super) fn new_tab_menu(w: &Workspace) -> Value {
 /// about, what it said last, and People with access.
 pub(super) fn share(w: &Workspace, ui: &UiFacts) -> Value {
     let Some(d) = &w.win().share else { return Value::Null };
+    let says = |said: &Said| w.languages.show(said).text().to_string();
     let colour = |i: usize| ui.members[i.min(super::super::presence::COLOURS - 1)].colour.to_hex();
     let people: Vec<Value> = w
         .share_people()
         .iter()
         .map(|p| {
-            let removing =
-                d.removing.as_ref().filter(|r| Some(r.preview.fingerprint) == p.key).map(|r| r.text(&d.session_name));
+            let removing = d
+                .removing
+                .as_ref()
+                .filter(|r| Some(r.preview.fingerprint) == p.key)
+                .map(|r| says(&r.text(&d.session_name).into()));
             json!({
                 "kind": p.kind.word(),
-                "name": p.name,
-                "role": super::super::role_words::role_word(p.role),
-                "doing": p.doing,
-                "sub": p.sub,
+                "name": says(&p.called()),
+                "role": super::super::role_words::role_name(p.role),
+                "doing": says(&p.doing),
+                "sub": says(&p.sub),
                 "fingerprint": p.key.map(|k| k.to_string().replace(' ', "")),
                 "colour": p.key.map(|_| colour(p.colour)),
                 "initials": p.initials,
@@ -56,10 +60,10 @@ pub(super) fn share(w: &Workspace, ui: &UiFacts) -> Value {
         "machine_name": d.machine_name,
         "session": d.session.as_str(),
         "session_name": d.session_name,
-        "they_can": super::super::role_words::role_word(d.role),
+        "they_can": super::super::role_words::role_name(d.role),
         "works_for": d.works.duration().as_secs(),
         "from": super::super::share::join_from::place_word(d.from),
-        "where_line": w.share_where_line(),
+        "where_line": w.share_where_line().as_ref().map(says),
         "making": d.making.is_some(),
         "code": code,
         "copied": d.copied == Some(super::super::share::Copied::Line),
@@ -68,11 +72,11 @@ pub(super) fn share(w: &Workspace, ui: &UiFacts) -> Value {
             "name": q.name,
             "fingerprint": q.fingerprint.to_string().replace(' ', ""),
             "digits": super::super::share::shown_digits(&q.digits),
-            "text": q.text(&d.session_name),
+            "text": says(&q.text(&d.session_name).into()),
             "answerable": q.answerable(std::time::Instant::now()),
         })),
-        "said": d.said,
-        "unreachable": w.share_unreachable(),
+        "said": d.said.as_ref().map(|told| says(told.words())),
+        "unreachable": w.share_unreachable().as_ref().map(says),
         "read": w.access_of(&d.machine).is_some(),
         "people": people,
         "waiting": w.pending_questions.iter().map(|q| json!({"name": q.name, "fingerprint": q.fingerprint.to_string().replace(' ', ""), "deferred": q.deferred})).collect::<Vec<_>>(),
@@ -85,7 +89,7 @@ fn share_code(i: &super::super::share::Invitation) -> Value {
     json!({
         "code": i.code,
         "line": i.line,
-        "role": super::super::role_words::role_word(i.invite.role),
+        "role": super::super::role_words::role_name(i.invite.role),
         "invite": i.invite.id.to_string(),
         "anywhere": i.invite.anywhere,
     })

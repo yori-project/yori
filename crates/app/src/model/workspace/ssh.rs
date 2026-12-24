@@ -11,6 +11,7 @@
 
 use super::{Effect, Workspace};
 use crate::language::Said;
+use crate::language::messages::refusals;
 use crate::model::catalog::{self, Entry, NoRemote};
 use crate::model::connect::ConnectEffect;
 use crate::model::machines::{Kind, MachineId};
@@ -151,7 +152,7 @@ impl Workspace {
         if machine == self.machines.local_id() {
             return Err("this machine's folders open here, with no SSH address".into());
         }
-        let m = self.machines.get(machine).ok_or("that machine isn't known here")?;
+        let m = self.machines.get(machine).ok_or_else(refusals::machine_unknown)?;
         let card = SshCard {
             machine: m.id.clone(),
             name: m.name.clone(),

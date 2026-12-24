@@ -38,7 +38,7 @@ fn a_sessions_row_and_its_terminals_rows_open_whom_they_draw_and_a_rows_card_goe
     // A terminal's row draws everyone in its session.
     w.open_person(on_api(&box_, Some("two"), key(2)));
     let (drawn, shown) = w.person_card_shown().expect("kai's card");
-    assert_eq!((drawn.key, shown.name.as_str()), (key(2), "kai"));
+    assert_eq!((drawn.key, shown.name.in_english().as_str()), (key(2), "kai"));
     // `two` ends; kai is still in api (the session's row still draws him),
     // but the row the card was opened from is gone, and so is the card.
     let mut sessions = api_watched();
@@ -58,7 +58,7 @@ fn the_owner_of_a_machine_sharing_a_session_opens_while_its_row_is_drawn() {
     w.open_person(Place::SharedOwner { machine: kai_box.clone(), session: SessionId::new("pair") });
     let (drawn, shown) = w.person_card_shown().expect("kai-box's owner");
     assert_eq!(
-        (drawn.key, drawn.owners, shown.name.as_str()),
+        (drawn.key, drawn.owners, shown.name.in_english().as_str()),
         (Fingerprint::parse(kai_box.as_str()).unwrap(), true, "kai-box")
     );
     // No longer shared: the row goes, and the card with it.
@@ -157,7 +157,7 @@ fn a_person_in_the_chats_people_opens_while_they_are_among_them() {
     w.open_person(Place::ChatPerson { chat: chat.clone(), key: key(9) });
     assert_eq!(w.win().person_card, None);
     w.open_person(Place::ChatPerson { chat: chat.clone(), key: kai });
-    assert_eq!(w.person_card_shown().expect("kai's card").1.name, "kai");
+    assert_eq!(w.person_card_shown().expect("kai's card").1.name.in_english(), "kai");
     let status = ChatStatus {
         standing: Standing::Inside,
         devices: vec![ME],

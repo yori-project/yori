@@ -7,6 +7,7 @@ mod people;
 use super::super::super::share::join_from::tests::ADDRESS;
 use super::super::super::share::{Copied, ShareEffect, ShareNotice};
 use super::super::tests::{T, shares, sharing_far};
+use crate::language::InEnglish as _;
 use crate::model::commands::Command;
 use crate::model::layout::WindowId;
 use crate::model::machines::{MachineId, tests_support};
@@ -59,7 +60,7 @@ fn they_join_from_the_machines_networks_until_anywhere_is_chosen_which_reads_its
     let (mut w, build) = dialog();
     assert_eq!(w.win().share.as_ref().unwrap().from, JoinFrom::Networks, "the default");
     assert_eq!(
-        w.share_where_line().as_deref(),
+        w.share_where_line().in_english().as_deref(),
         Some("For someone on a network build is on: their machine finds it there, or dials it by name.")
     );
     let (_, from) = make(&mut w);
@@ -69,10 +70,10 @@ fn they_join_from_the_machines_networks_until_anywhere_is_chosen_which_reads_its
     w.share_choose_from(JoinFrom::Anywhere);
     assert_eq!(shares(w.take_effects()), [ShareEffect::ReadRelay { machine: build.clone() }]);
     // Until its client says, the relay isn't named.
-    let line = w.share_where_line().unwrap();
+    let line = w.share_where_line().in_english().unwrap();
     assert!(line.starts_with("For someone on any network. build waits at its relay while the invite lives."), "{line}");
     w.on_share(ShareNotice::Relay { machine: build, address: Some(Ok(ADDRESS.into())) });
-    let line = w.share_where_line().unwrap();
+    let line = w.share_where_line().in_english().unwrap();
     assert!(line.contains("build waits at its relay, relay.example.org, while the invite lives."), "{line}");
     // Choosing it again changes nothing.
     w.share_choose_from(JoinFrom::Anywhere);
@@ -93,7 +94,7 @@ fn a_code_for_anywhere_is_joined_at_its_y1_address_and_copy_address_copies_it_al
     assert_eq!(w.share_copy_text(Copied::Line), Some(line));
     assert_eq!(w.share_copy_text(Copied::Address).as_deref(), Some(ADDRESS));
     // Its own address names the relay it waits at.
-    assert!(w.share_where_line().unwrap().contains("its relay, relay.example.org,"));
+    assert!(w.share_where_line().in_english().unwrap().contains("its relay, relay.example.org,"));
     w.share_copied(Copied::Address);
     assert_eq!(w.win().share.as_ref().unwrap().copied, Some(Copied::Address), "Copy says Copy still");
     w.share_copied(Copied::Line);
@@ -138,9 +139,9 @@ fn a_machine_that_uses_no_relay_refuses_a_code_for_anywhere_in_its_words() {
     let (ask, _) = make(&mut w);
     let machine = MachineId::of(&tests_support::fingerprint(3));
     let why = "build uses no relay (network.relay is \"off\" there)".to_string();
-    w.on_share(ShareNotice::Invited { ask, by: WindowId::FIRST, machine, result: Err(why.clone()) });
+    w.on_share(ShareNotice::Invited { ask, by: WindowId::FIRST, machine, result: Err(why.as_str().into()) });
     let d = w.win().share.as_ref().unwrap();
-    assert_eq!((d.making, d.code, d.said.as_deref()), (None, None, Some(why.as_str())));
+    assert_eq!((d.making, d.code, d.said.clone().in_english().as_deref()), (None, None, Some(why.as_str())));
     assert_eq!(d.from, JoinFrom::Anywhere, "the choice stands");
 }
 
@@ -151,11 +152,11 @@ fn a_machine_with_no_relay_yet_makes_no_code_for_anywhere_and_says_why() {
     w.share_choose_from(JoinFrom::Anywhere);
     w.take_effects();
     w.on_share(ShareNotice::Relay { machine: build, address: Some(Err(yori_client::NoRelay::Unnamed)) });
-    let line = w.share_where_line().unwrap();
+    let line = w.share_where_line().in_english().unwrap();
     assert!(line.starts_with("build has no relay yet: Yori's hosted relay has no name yet"), "{line}");
     assert!(line.ends_with("no code for anywhere can be made."), "{line}");
     let refused = w.share_make().unwrap_err();
-    assert_eq!(refused, line.into());
+    assert_eq!(refused.in_english(), line);
     assert!(shares(w.take_effects()).is_empty(), "nothing asked");
     // Its networks still make one.
     w.share_choose_from(JoinFrom::Networks);
@@ -173,8 +174,12 @@ fn a_notice_of_joins_is_shown_made_safe_and_never_hides_how_one_ended() {
     happened(&mut w, InviteEvent::NotLetIn { join, why: "the codes didn't match".into() });
     happened(&mut w, InviteEvent::Notice("a join ended \u{202e}before".into()));
     let share = w.win().share.as_ref().unwrap();
-    assert!(share.said.as_deref().is_some_and(|said| said.contains("the codes didn't match")), "{:?}", share.said);
-    let notice = w.share_notice(share).expect("the notice isn't shown");
+    assert!(
+        share.said.clone().in_english().is_some_and(|said| said.contains("the codes didn't match")),
+        "{:?}",
+        share.said
+    );
+    let notice = w.share_notice(share).expect("the notice isn't shown").in_english();
     assert!(notice.starts_with("a join ended ") && !notice.contains('\u{202e}'), "{notice:?}");
     happened(&mut w, InviteEvent::Ended(yori_client::InviteEnd::Failed));
     assert_eq!(w.share_notice(w.win().share.as_ref().unwrap()), None, "it goes with the invitation");

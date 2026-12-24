@@ -3,6 +3,8 @@
 //! both.
 
 use super::{BUTTON, pieces, text};
+use crate::language::messages::sharing;
+use crate::language::{Message, Theirs};
 use crate::model::layout::Rect;
 use crate::ui::scene::{Look, Scene, Target, over};
 use crate::ui::text::{Face, Fonts};
@@ -32,9 +34,10 @@ pub(in crate::ui) fn role_choice(
     let ui = &look.theme.ui;
     let base = look.ui_size;
     let (mut cr, under) = (right, s.items.len());
-    for (role, words) in [(Role::Viewer, "Watch only"), (Role::Editor, "Can drive")] {
+    for role in [Role::Viewer, Role::Editor] {
+        let words = look.show(half(role));
         let chosen = choice.chosen == role;
-        let ww = fonts.measure(Face::UiMedium, base, words) + 20.0;
+        let ww = fonts.measure(Face::UiMedium, base, words.text()) + 20.0;
         let rr = Rect::new(cr - ww, y, ww, BUTTON);
         let target = (choice.target)(role);
         let hovered = look.hover.as_ref() == Some(&target);
@@ -47,9 +50,9 @@ pub(in crate::ui) fn role_choice(
         };
         s.rect(rr, over(ui.text.with_alpha(lift), ui.field), BUTTON / 2.0);
         let colour = if chosen { ui.text } else { ui.secondary };
-        text(s, fonts, Face::UiMedium, base, rr.x + 10.0, rr.y, rr.h, colour, words.into());
+        text(s, fonts, Face::UiMedium, base, rr.x + 10.0, rr.y, rr.h, colour, words);
         if choice.live && !chosen {
-            s.hit_area(rr, target, format!("Role of {}: {words}", choice.name));
+            s.hit_area(rr, target, look.show(sharing::role_of(Theirs::name(choice.name), half(role))));
         }
         cr = rr.x - 4.0;
     }
@@ -60,5 +63,14 @@ pub(in crate::ui) fn role_choice(
 /// How wide a role choice is.
 pub(in crate::ui) fn role_choice_width(fonts: &mut Fonts, look: &Look) -> f32 {
     let base = look.ui_size;
-    fonts.measure(Face::UiMedium, base, "Can drive") + fonts.measure(Face::UiMedium, base, "Watch only") + 24.0
+    let mut width = |role| fonts.measure(Face::UiMedium, base, look.show(half(role)).text());
+    width(Role::Editor) + width(Role::Viewer) + 24.0
+}
+
+/// What the half for `role` says.
+fn half(role: Role) -> Message {
+    match role {
+        Role::Editor => sharing::can_drive(),
+        _ => sharing::watch_only(),
+    }
 }

@@ -9,7 +9,9 @@
 
 use super::super::{Effect, Workspace};
 use super::CardLine;
+use crate::language::Languages;
 use crate::language::Said;
+use crate::language::Theirs;
 use crate::model::machines::{MachineId, MachineView};
 use crate::model::no_relay::no_relay;
 
@@ -62,7 +64,10 @@ pub fn relay_row(m: &MachineView) -> RelayRow {
     let Some(relay) = m.relay_at() else {
         let label = format!("Reach {name} from anywhere (not available: {name} has no relay)");
         let help = match m.relay.as_ref().and_then(|told| told.as_ref().err()) {
-            Some(why) => format!("{}, so it’s dialed only at its addresses.", no_relay(name, *why)),
+            Some(why) => format!(
+                "{}, so it’s dialed only at its addresses.",
+                Languages::english(&no_relay(Theirs::name(name), *why).into())
+            ),
             None => format!("{name} has told this home of no relay, so it’s dialed only at its addresses."),
         };
         return RelayRow { switch: Some(Switch { on: false, enabled: false, label }), help, warns: false };

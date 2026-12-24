@@ -12,6 +12,7 @@ use super::super::machines::{Kind, MachineId, Place};
 use super::{Effect, Workspace};
 use crate::language::Languages;
 use crate::language::Said;
+use crate::language::messages::refusals;
 use yori_client::{Fingerprint, HistoryNews, SessionId};
 
 /// The member colour `face` is drawn in, from [`Workspace::history_colours`].
@@ -70,7 +71,7 @@ impl Workspace {
         if let Err(why) = &result
             && Languages::english(why).starts_with("only an owner of ")
         {
-            self.say_short(why.clone(), "owners only");
+            self.say_short(why.clone(), refusals::owners_only());
             if let Some(p) = pane.and_then(|p| self.panes.get_mut(&p)) {
                 p.announce(why.clone());
             }
@@ -105,7 +106,7 @@ impl Workspace {
     /// Open the history tab of `session` on `machine`, or go to the one
     /// open (one per session).
     pub fn open_history(&mut self, machine: &MachineId, session: &SessionId) -> Result<(), Said> {
-        let m = self.machines.get(machine).ok_or("that machine isn't known here")?;
+        let m = self.machines.get(machine).ok_or_else(refusals::machine_unknown)?;
         if matches!(m.kind, Kind::Shared(_)) {
             return Err(format!("only an owner of {} reads its sessions' history", m.name).into());
         }

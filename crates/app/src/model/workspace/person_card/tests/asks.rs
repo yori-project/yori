@@ -34,7 +34,7 @@ async fn remove_is_confirmed_only_while_the_machine_can_be_asked() {
     let Some(Controls::Member { dimmed: Some(why), .. }) = w.person_card_shown().map(|(_, s)| s.controls) else {
         panic!("dimmed");
     };
-    assert_eq!(why, "build isn't answering");
+    assert_eq!(why.in_english(), "build isn't answering");
     w.person_card_remove();
     assert!(shares(w.take_effects()).is_empty(), "nothing asked of a machine that can't be asked");
     assert!(matches!(stage(&w), Stage::Asking(_)), "still asked");

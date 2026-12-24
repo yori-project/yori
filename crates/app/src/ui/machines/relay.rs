@@ -5,9 +5,12 @@
 //! change came to; a machine only its relay reaches ringed in amber.
 
 use super::{LINE, text, wrap};
+use crate::language::Languages;
+use crate::language::messages::machines;
 use crate::model::layout::Rect;
 use crate::model::machine_path::Mark;
 use crate::model::machines::{MachineId, MachineView, Reach};
+use crate::model::no_relay::no_relay;
 use crate::model::theme::Rgba;
 use crate::model::workspace::{CardState, RelayNote, RelayRow, relay_row};
 use crate::ui::path_mark::{centred, path_mark};
@@ -152,6 +155,6 @@ pub(super) fn intro(w: &crate::model::workspace::Workspace, plans: &[super::plan
             "This machine is reached through {relay} (network.relay in its config.toml). Each machine below says \
              whether this home reaches it from anywhere."
         ),
-        Err(why) => format!("{}.", crate::model::no_relay::no_relay("This machine", *why)),
+        Err(why) => format!("{}.", Languages::english(&no_relay(machines::this(), *why).into())),
     })
 }

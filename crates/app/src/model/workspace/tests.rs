@@ -2111,7 +2111,7 @@ fn a_join_is_asked_about_in_its_dialog_opened_again_and_only_a_click_lets_them_i
     w.on_share(super::super::share::ShareNotice::Invitation { ask, event });
     let q = w.win().share.as_ref().and_then(|d| d.question.clone()).expect("asked");
     assert_eq!(
-        q.text("far"),
+        crate::language::Said::from(q.text("far")).in_english(),
         format!("kai ({}) wants to join far as a viewer. Does their screen show 482 · 913?", fp(7).short())
     );
     w.take_effects();
@@ -2132,7 +2132,7 @@ fn a_join_is_asked_about_in_its_dialog_opened_again_and_only_a_click_lets_them_i
     assert_eq!(shares(w.take_effects()), vec![ShareEffect::Confirm { ask, join, yes: true }]);
     let joined = yori_client::InviteEvent::Joined { join };
     w.on_share(super::super::share::ShareNotice::Invitation { ask, event: joined });
-    assert_eq!(w.win().share.as_ref().unwrap().said.as_deref(), Some("kai joined far"));
+    assert_eq!(w.win().share.as_ref().unwrap().said.clone().in_english().as_deref(), Some("kai joined far"));
 }
 
 /// The dialog of `far` with a code made, invitation `ask`; then kai
@@ -2170,7 +2170,7 @@ fn a_join_that_ended_is_asked_about_no_more_shown_or_waiting() {
     w.on_share(ShareNotice::Invitation { ask, event: gone });
     let d = w.win().share.as_ref().unwrap();
     assert!(d.question.is_none(), "no question about a join that ended");
-    assert!(d.said.as_deref().is_some_and(|t| t.starts_with("kai wasn't let in")), "{:?}", d.said);
+    assert!(d.said.clone().in_english().is_some_and(|t| t.starts_with("kai wasn't let in")), "{:?}", d.said);
     // Closed with the question up, then the join ends: nothing is asked on reopening.
     let event = yori_client::InviteEvent::JoinRequest {
         join: yori_client::JoinId::for_tests(6),

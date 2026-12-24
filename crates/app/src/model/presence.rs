@@ -17,6 +17,7 @@ use super::machines::MachineId;
 use crate::language::messages::{panes, words};
 use crate::language::{Said, Theirs};
 use crate::model::machines::SessionView;
+use crate::model::role_words::role_word;
 use std::collections::BTreeMap;
 use yori_client::{Fingerprint, Member, Role};
 
@@ -116,12 +117,7 @@ impl Avatar {
     pub fn tooltip(&self) -> Said {
         let name = Theirs::name(&self.name);
         let name: Said = if self.you { panes::name_you(name).into() } else { name.into() };
-        let role = match self.role {
-            Role::Viewer => panes::viewer(),
-            Role::Editor => panes::editor(),
-            Role::Owner => panes::owner(),
-        };
-        let person = words::joined(name, role);
+        let person = words::joined(name, role_word(self.role));
         match &self.key {
             Some(key) => words::joined(person, Theirs::id(key.short())).into(),
             None => person.into(),
@@ -133,8 +129,7 @@ impl Avatar {
 /// "and mia, you".
 pub fn and_more(past: &[Avatar]) -> Said {
     let name = |a: &Avatar| if a.you { panes::you().into() } else { Theirs::name(&a.name).into() };
-    let names = past.iter().map(name).reduce(|names: Said, name| words::listed(names, name).into());
-    names.map_or_else(|| Theirs::name("").into(), |names| panes::and_more(names).into())
+    panes::and_more(Said::list(past.iter().map(name)).expect("someone past those drawn")).into()
 }
 
 /// Who is in `session` on `machine`, by key, with the name its first

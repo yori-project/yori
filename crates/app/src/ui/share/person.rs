@@ -2,15 +2,16 @@
 //! and the controls for them. Its own module as the
 //! row measured and drawn once per person.
 
-use super::button::{Style, button};
+use super::button::{Style, Words, button};
 use super::hit::Hit;
 use super::role_choice::{RoleChoice, role_choice, role_choice_width};
-use super::wrap::wrap;
+use super::wrap::wrap_shown;
 use super::{AVATAR, BUTTON, text};
+use crate::language::messages::sharing;
+use crate::language::{Shown, Theirs};
 use crate::model::layout::Rect;
 use crate::model::share::{self, Kind, Share};
 use crate::model::theme::Rgba;
-use crate::model::workspace::Workspace;
 use crate::ui::scene::{Look, Scene, Target};
 use crate::ui::text::{Face, Fonts};
 
@@ -36,7 +37,7 @@ fn avatar(s: &mut Scene, look: &Look, fonts: &mut Fonts, p: &share::Person, plac
         place.y,
         place.h,
         initials,
-        p.initials.clone(),
+        look.show(Theirs::initials(&p.initials)),
     );
 }
 
@@ -45,7 +46,7 @@ pub(super) fn row_height(
     fonts: &mut Fonts,
     look: &Look,
     p: &share::Person,
-    removing: Option<String>,
+    removing: Option<&Shown>,
     inner: f32,
 ) -> f32 {
     let base = look.ui_size;
@@ -53,11 +54,11 @@ pub(super) fn row_height(
     let small = base * 12.0 / 13.0;
     let small_h = (small * 1.5).round();
     let text_w = (inner - AVATAR - 12.0 - controls_width(fonts, look, p)).max(80.0);
-    let name = wrap(fonts, Face::Ui, base, &p.name, text_w).len() as f32 * line_h;
-    let sub = wrap(fonts, Face::Ui, small, &p.sub, text_w).len() as f32 * small_h;
+    let name = wrap_shown(fonts, Face::Ui, base, &look.show(p.called()), text_w).len() as f32 * line_h;
+    let sub = wrap_shown(fonts, Face::Ui, small, &look.show(p.sub.clone()), text_w).len() as f32 * small_h;
     let mut h = (name + sub + 16.0).max(48.0);
     if let Some(t) = removing {
-        h += wrap(fonts, Face::Ui, base, &t, inner - AVATAR - 12.0).len() as f32 * line_h + 8.0 + BUTTON + 10.0;
+        h += wrap_shown(fonts, Face::Ui, base, t, inner - AVATAR - 12.0).len() as f32 * line_h + 8.0 + BUTTON + 10.0;
     }
     h
 }
@@ -65,10 +66,11 @@ pub(super) fn row_height(
 /// The width a row's controls take at its right.
 fn controls_width(fonts: &mut Fonts, look: &Look, p: &share::Person) -> f32 {
     let base = look.ui_size;
+    let mut width = |face, label| fonts.measure(face, base, look.show(label).text());
     match p.kind {
-        Kind::You | Kind::Owner => fonts.measure(Face::Ui, base, "Owner") + 12.0,
-        Kind::Member => role_choice_width(fonts, look) + fonts.measure(Face::UiMedium, base, "Remove") + 20.0 + 20.0,
-        Kind::Invite => fonts.measure(Face::UiMedium, base, "Revoke") + 32.0,
+        Kind::You | Kind::Owner => width(Face::Ui, sharing::owner()) + 12.0,
+        Kind::Member => width(Face::UiMedium, sharing::remove()) + 20.0 + 20.0 + role_choice_width(fonts, look),
+        Kind::Invite => width(Face::UiMedium, sharing::revoke()) + 32.0,
     }
 }
 
@@ -78,15 +80,13 @@ fn controls_width(fonts: &mut Fonts, look: &Look, p: &share::Person) -> f32 {
 #[allow(clippy::too_many_arguments)] // a row: where, whom, and what it asks
 pub(super) fn row(
     s: &mut Scene,
-    w: &Workspace,
     share: &Share,
     look: &Look,
     fonts: &mut Fonts,
     p: &share::Person,
-    removing: Option<String>,
+    removing: Option<&Shown>,
     r: Rect,
 ) {
-    let _ = w;
     let ui = &look.theme.ui;
     let base = look.ui_size;
     let line_h = (base * 1.5).round();
@@ -97,11 +97,11 @@ pub(super) fn row(
     let controls = controls_width(fonts, look, p);
     let text_w = (r.w - AVATAR - 12.0 - controls).max(80.0);
     let mut y = r.y + 8.0;
-    for l in wrap(fonts, Face::Ui, base, &p.name, text_w) {
+    for l in wrap_shown(fonts, Face::Ui, base, &look.show(p.called()), text_w) {
         text(s, fonts, Face::Ui, base, tx, y, line_h, ui.text, l);
         y += line_h;
     }
-    for l in wrap(fonts, Face::Ui, small, &p.sub, text_w) {
+    for l in wrap_shown(fonts, Face::Ui, small, &look.show(p.sub.clone()), text_w) {
         text(s, fonts, Face::Ui, small, tx, y, small_h, ui.muted, l);
         y += small_h;
     }
@@ -110,30 +110,22 @@ pub(super) fn row(
     let busy = p.key.is_some_and(|k| share.is_busy(&k));
     match p.kind {
         Kind::You | Kind::Owner => {
-            let ow = fonts.measure(Face::Ui, base, "Owner");
-            text(s, fonts, Face::Ui, base, right - ow, by, BUTTON, ui.muted, "Owner".into());
+            let owner = look.show(sharing::owner());
+            let ow = fonts.measure(Face::Ui, base, owner.text());
+            text(s, fonts, Face::Ui, base, right - ow, by, BUTTON, ui.muted, owner);
         }
         Kind::Invite => {
             if let Some(id) = p.invite {
-                button(
-                    s,
-                    look,
-                    fonts,
-                    right,
-                    by,
-                    "Revoke",
-                    Hit::Revoke(id),
-                    format!("Revoke key code {id}"),
-                    Style::Danger,
-                );
+                let words = Words::named(sharing::revoke(), sharing::revoke_code(Theirs::id(id.to_string())));
+                button(s, look, fonts, (right, by), &words, Hit::Revoke(id), Style::Danger);
             }
         }
         Kind::Member => {
             let Some(key) = p.key else { return };
             if removing.is_none() {
                 let style = if busy { Style::Waiting } else { Style::Danger };
-                let rm =
-                    button(s, look, fonts, right, by, "Remove", Hit::Remove(key), format!("Remove {}", p.name), style);
+                let words = Words::named(sharing::remove(), sharing::remove_who(Theirs::name(&p.name)));
+                let rm = button(s, look, fonts, (right, by), &words, Hit::Remove(key), style);
                 // The role choice: two halves, the chosen one filled (the
                 // board's "Can drive" / "Watch only").
                 let target = |role| Target::Share(Hit::MemberRole(key, role));
@@ -142,14 +134,16 @@ pub(super) fn row(
             }
             if let Some(t) = removing {
                 let mut y = r.y + 8.0 + (line_h + small_h).max(32.0) + 6.0;
-                for l in wrap(fonts, Face::Ui, base, &t, r.w - AVATAR - 12.0) {
+                for l in wrap_shown(fonts, Face::Ui, base, t, r.w - AVATAR - 12.0) {
                     text(s, fonts, Face::Ui, base, tx, y, line_h, ui.needs_you_text, l);
                     y += line_h;
                 }
                 y += 8.0;
-                let label = format!("Remove {} from {}", p.name, share.session_name);
-                let rm = button(s, look, fonts, right, y, &label, Hit::ConfirmRemove, label.clone(), Style::Danger);
-                button(s, look, fonts, rm.x - 8.0, y, "Keep", Hit::Keep, format!("Keep {}", p.name), Style::Plain);
+                let name = || Theirs::name(&p.name);
+                let words = Words::one(sharing::remove_from(name(), Theirs::name(&share.session_name)));
+                let rm = button(s, look, fonts, (right, y), &words, Hit::ConfirmRemove, Style::Danger);
+                let words = Words::named(sharing::keep(), sharing::keep_who(name()));
+                button(s, look, fonts, (rm.x - 8.0, y), &words, Hit::Keep, Style::Plain);
             }
         }
     }

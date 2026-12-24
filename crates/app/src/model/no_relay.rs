@@ -2,17 +2,17 @@
 //! (`yori_client::NoRelay`), said the one way wherever the app says it (a card,
 //! Share, Add a machine, Settings).
 
+use crate::language::messages::machines;
+use crate::language::{Message, Said, Theirs};
 use yori_client::NoRelay;
 
-/// Why `name` has no relay: "lab-pi uses no relay (network.relay is
+/// Why `machine` has no relay: "lab-pi uses no relay (network.relay is
 /// "off" there)", "lab-pi has no relay yet: …".
-pub fn no_relay(name: &str, why: NoRelay) -> String {
+pub fn no_relay(machine: impl Into<Said>, why: NoRelay) -> Message {
+    let setting = Theirs::code("network.relay");
     match why {
-        NoRelay::Off => format!("{name} uses no relay (network.relay is \"off\" there)"),
-        NoRelay::Unnamed => format!(
-            "{name} has no relay yet: Yori's hosted relay has no name yet, so network.relay has to be set in its \
-             config.toml"
-        ),
+        NoRelay::Off => machines::no_relay_off(machine, setting),
+        NoRelay::Unnamed => machines::no_relay_unnamed(machine, setting, Theirs::path("config.toml")),
     }
 }
 
@@ -22,7 +22,8 @@ mod tests {
 
     #[test]
     fn each_reason_is_said_as_its_daemon_told_it() {
-        assert_eq!(no_relay("lab-pi", NoRelay::Off), "lab-pi uses no relay (network.relay is \"off\" there)");
-        assert!(no_relay("lab-pi", NoRelay::Unnamed).starts_with("lab-pi has no relay yet: Yori's hosted relay"));
+        let says = |why| Said::from(no_relay(Theirs::name("lab-pi"), why)).in_english();
+        assert_eq!(says(NoRelay::Off), "lab-pi uses no relay (network.relay is \"off\" there)");
+        assert!(says(NoRelay::Unnamed).starts_with("lab-pi has no relay yet: Yori's hosted relay"));
     }
 }

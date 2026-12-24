@@ -11,6 +11,8 @@
 //! it, and nobody can join with its code until someone waits on it again.
 
 use super::{Notice, Notify};
+use crate::language::Said;
+use crate::language::messages::refusals;
 use crate::model::layout::WindowId;
 use crate::model::machines::MachineId;
 use crate::model::share::{Access, Asker, Changed, ShareEffect, ShareNotice};
@@ -59,7 +61,7 @@ impl Invitations {
         match effect {
             ShareEffect::Invite { ask, by, machine, session, role, expires, from } => {
                 let Some(c) = of(&machine) else {
-                    let result = Err(NOT_CONNECTED.to_string());
+                    let result = Err(refusals::machine_not_connected().into());
                     let notice = ShareNotice::Invited { ask, by, machine, result };
                     tasks.push(tokio::spawn(async move { send(&notify, notice).await }));
                     return;
@@ -91,7 +93,7 @@ impl Invitations {
                 tasks.push(tokio::spawn(async move {
                     let result = match c {
                         Some(c) => read_access(&c).await,
-                        None => Err(NOT_CONNECTED.to_string()),
+                        None => Err(refusals::machine_not_connected().into()),
                     };
                     send(&notify, ShareNotice::Read { machine, read, result }).await;
                 }));
@@ -132,9 +134,6 @@ impl Invitations {
     }
 }
 
-/// What the bridge says when a machine has no client connected.
-const NOT_CONNECTED: &str = "that machine isn't connected";
-
 /// A change asked of a machine: a member's role, an unused invite taken
 /// away, what a removal would end, a removal.
 enum Change {
@@ -152,30 +151,30 @@ fn asked(
     change: Change,
     notify: Notify,
 ) -> JoinHandle<()> {
-    let c = of(&machine).ok_or_else(|| NOT_CONNECTED.to_string());
+    let c = of(&machine).ok_or_else(|| refusals::machine_not_connected().into());
     tokio::spawn(ask_change(c, machine, change, notify))
 }
 
 /// `change` asked of the machine's client `c`, and its answer sent.
-async fn ask_change(c: Result<Arc<Client>, String>, machine: MachineId, change: Change, notify: Notify) {
+async fn ask_change(c: Result<Arc<Client>, Said>, machine: MachineId, change: Change, notify: Notify) {
     let notice = match change {
         Change::Role { who, session, role, by } => {
             let result = match &c {
-                Ok(c) => c.set_role(&hex(&who), &session, role).await.map_err(|e| e.to_string()),
+                Ok(c) => c.set_role(&hex(&who), &session, role).await.map_err(as_sent),
                 Err(why) => Err(why.clone()),
             };
             ShareNotice::Changed { machine, what: Changed::Role { who }, by, result }
         }
         Change::Revoke { invite, by } => {
             let result = match &c {
-                Ok(c) => c.revoke(&invite).await.map_err(|e| e.to_string()),
+                Ok(c) => c.revoke(&invite).await.map_err(as_sent),
                 Err(why) => Err(why.clone()),
             };
             ShareNotice::Revoked { machine, by, result }
         }
         Change::Preview { who, session, by } => {
             let result = match &c {
-                Ok(c) => c.untrust_preview(&hex(&who), Some(&session)).await.map_err(|e| e.to_string()),
+                Ok(c) => c.untrust_preview(&hex(&who), Some(&session)).await.map_err(as_sent),
                 Err(why) => Err(why.clone()),
             };
             ShareNotice::Previewed { machine, who, by, result }
@@ -187,7 +186,7 @@ async fn ask_change(c: Result<Arc<Client>, String>, machine: MachineId, change: 
                 sessions: preview.sessions.clone(),
             };
             let result = match &c {
-                Ok(c) => c.untrust(&preview).await.map(drop).map_err(|e| e.to_string()),
+                Ok(c) => c.untrust(&preview).await.map(drop).map_err(as_sent),
                 Err(why) => Err(why.clone()),
             };
             ShareNotice::Changed { machine, what, by, result }
@@ -199,6 +198,11 @@ async fn ask_change(c: Result<Arc<Client>, String>, machine: MachineId, change: 
 /// A fingerprint's 16 hex digits: names exactly that key to its machine.
 fn hex(f: &yori_client::Fingerprint) -> String {
     f.to_string().replace(' ', "")
+}
+
+/// Why the client crate or the daemon refused, in its own sentence.
+fn as_sent(why: impl std::fmt::Display) -> Said {
+    Said::AsSent(why.to_string())
 }
 
 async fn send(notify: &Notify, notice: ShareNotice) {
@@ -213,9 +217,9 @@ fn read_relay(c: Option<Arc<Client>>, machine: MachineId, notify: Notify) -> Joi
 }
 
 /// Who has access: the machine's trust store and its live invites.
-async fn read_access(c: &Client) -> Result<Access, String> {
-    let trusted = c.trust().await.map_err(|e| e.to_string())?;
-    let invites = c.invites().await.map_err(|e| e.to_string())?;
+async fn read_access(c: &Client) -> Result<Access, Said> {
+    let trusted = c.trust().await.map_err(as_sent)?;
+    let invites = c.invites().await.map_err(as_sent)?;
     Ok(Access { trusted, invites })
 }
 
@@ -242,7 +246,7 @@ async fn wait_on(
     let mut invitation = match c.invite(&session, role, expires, from).await {
         Ok(i) => i,
         Err(e) => {
-            send(&notify, ShareNotice::Invited { ask, by, machine, result: Err(e.to_string()) }).await;
+            send(&notify, ShareNotice::Invited { ask, by, machine, result: Err(as_sent(e)) }).await;
             return;
         }
     };
