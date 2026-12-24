@@ -81,7 +81,8 @@ users reported most often.
   turned off.
 - **One navigation structure.** The sidebar is the only navigation
   structure. Jump anywhere (⌘K) is the keyboard way to get anywhere;
-  it searches the same things the sidebar shows, nothing else.
+  it searches what the sidebar shows, the open tabs, the person's snippets
+  and the commands, nothing else.
 - **No global bars.** Nothing spans the top or bottom of the window. What
   would go there belongs in the sidebar or a pane bar.
 - **Panes don't vanish.** When a program exits, its pane shows that it

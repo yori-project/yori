@@ -38,6 +38,12 @@ crates.
 - **T5s.2 Worktree selection and order** Keep size order stable
   and let owners select any combination for review.
 
+## M5u — Snippets ([gate](gates/M5u.md), locked 2026-12-24)
+
+- **T5u.1 Snippets** ([design](designs/snippets.md)) Keep a command under a
+  name in `snippets.toml`, made from a pane's selection or in Settings, and
+  run it in the focused terminal by picking it in Jump anywhere.
+
 ## M8: Anywhere, and the cloud tier (optional for users)
 
 Reshaped by the owner on 2026-11-17. The base app keeps working with no
