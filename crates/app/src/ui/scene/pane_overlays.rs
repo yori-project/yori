@@ -233,25 +233,32 @@ fn over_colour(top: Rgba, below: Rgba) -> Rgba {
     over(top, below)
 }
 
-/// The open question over `inner`: its line, then its confirm and Cancel;
+/// A line of a question.
+const QUESTION_LINE: f32 = 20.0;
+
+/// The open question over `inner`: all of it, in as many lines as it takes
+/// (it is read before it is confirmed), then its confirm and Cancel;
 /// a dimmed confirm is drawn muted, why beside it.
 pub(super) fn prompt_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: Rect, prompt: &Prompt) {
     let show = |said: &Said| look.languages.show(said);
     let ui = &look.theme.ui;
     let base = look.ui_size;
     let width = (inner.w - 16.0).clamp(0.0, 460.0);
-    let card = Rect::new(inner.x + (inner.w - width) / 2.0, inner.bottom() - 84.0, width, 76.0);
+    let lines = wrap_shown(fonts, Face::Ui, base, &show(&prompt.text), width - 24.0);
+    let height = 56.0 + lines.len() as f32 * QUESTION_LINE;
+    let card = Rect::new(inner.x + (inner.w - width) / 2.0, inner.bottom() - 8.0 - height, width, height);
     s.boxed(card, ui.selected, ui.button_border, 1.0, 7.0);
-    let fitted = fonts.fit_shown(Face::Ui, base, show(&prompt.text), card.w - 24.0);
-    s.items.push(Item::Text {
-        x: card.x + 12.0,
-        baseline: baseline(fonts, Face::Ui, base, card.y + 8.0, 22.0),
-        face: Face::Ui,
-        size: base,
-        spacing: 0.0,
-        colour: ui.text,
-        text: fitted,
-    });
+    for (n, line) in lines.into_iter().enumerate() {
+        s.items.push(Item::Text {
+            x: card.x + 12.0,
+            baseline: baseline(fonts, Face::Ui, base, card.y + 9.0 + n as f32 * QUESTION_LINE, QUESTION_LINE),
+            face: Face::Ui,
+            size: base,
+            spacing: 0.0,
+            colour: ui.text,
+            text: line,
+        });
+    }
     let small = base * 12.0 / 13.0;
     let mut x = card.right() - 12.0;
     let yes = if prompt.dimmed.is_some() { ui.muted } else { ui.needs_you_text };

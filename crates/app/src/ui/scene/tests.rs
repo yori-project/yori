@@ -115,6 +115,25 @@ fn a_question_asked_in_a_view_is_drawn_at_its_foot() {
     assert_eq!(yes.label, "Discard changes".into());
 }
 
+#[test]
+fn a_question_longer_than_its_box_is_drawn_whole() {
+    use crate::model::machines::MachineId;
+    use crate::model::workspace::{Asked, Prompt};
+    let question = "Remove build? This home stops reaching it. Its sessions keep running there. \
+                    To use it again, pair or connect it again.";
+    let mut w = workspace(true);
+    w.set_geometry(geometry(&w, &Theme::dark(), (8.0, 20.0)));
+    let action = Asked::Forget { machine: MachineId::new("aaaa"), leave: None, forget: true };
+    let (text, confirm) = (question.into(), "Remove".into());
+    w.win_mut().prompt = Some(Prompt { text, confirm, dimmed: None, action, pane: None });
+    let s = scene(&w);
+    let drawn = s.items.iter().filter_map(|item| match item {
+        Item::Text { text, .. } if question.contains(text.text()) && text.text().contains(' ') => Some(text.text()),
+        _ => None,
+    });
+    assert_eq!(drawn.collect::<Vec<_>>().join(" "), question);
+}
+
 fn scene(w: &Workspace) -> Scene {
     let theme = Theme::dark();
     let terminals = super::super::terminal::Terminals::default();

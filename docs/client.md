@@ -154,7 +154,8 @@ the answers.
   words go to the tooltip. `state`'s `sidebar.machines[].drawn` has the
   name and words as drawn. Just "offline" for one no client of this home has reached
   since its daemon kept it. "doesn't trust this machine" with
-  "Remove…", which asks first and then forgets it (`machine.remove`; the
+  "Remove…", which asks first (a question is drawn whole, in as many lines
+  as it takes) and then forgets it (`machine.remove`; the
   sidebar offers it only for a machine that refuses this one, the
   settings tab's Machines section for every machine; its panes are detached, "detached:
   build doesn't trust this machine"), or "not checked". A machine being dialed again
@@ -4352,7 +4353,7 @@ on a keycap, the selected one lime as the sidebar's current row.
     else on a row under it): **Update to match this app** (a machine
     whose version isn't the app's; this machine only when the app is a
     release: `yori update <its version>`) and **Update to a version…**, which
-    turns into a field ("the latest" when empty; a version like `0.2.0`,
+    turns into a field ("the latest release" when empty; a version like `0.2.0`,
     a leading `v` allowed; anything else refused under it; Enter updates,
     Escape puts it back). Another machine must be this home's own ("… only
     shares sessions with this home: its owner updates it"). **An update
