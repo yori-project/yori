@@ -1,5 +1,6 @@
-//! The config folder: `settings.toml`, `keys.toml`, `themes/` and
-//! `languages/`, read, watched and written on a thread of its own, so the
+//! The config folder: `settings.toml`, `keys.toml`, `snippets.toml`,
+//! `themes/` and `languages/`, read, watched and written on a thread of its
+//! own, so the
 //! window never waits on the disk.
 //!
 //! - **Reading** is bounded: each file at most [`MAX_FILE`], at most
@@ -13,7 +14,8 @@
 //!   asks for a read when it gains focus, a backstop where the OS can't
 //!   say (a file reached through a link elsewhere).
 //! - **Writing** (the settings tab) edits the person's own text, read
-//!   afresh, changing only the one line ([`settings::edit`]); refuses a
+//!   afresh, changing only the one line ([`settings::edit`]) or snippet
+//!   ([`crate::model::snippets::apply`]); refuses a
 //!   file it can't read rather than write over it; and writes a new file
 //!   beside it, flushed, then renamed over it (through a link, to the
 //!   file it points at), so the file is always whole. The window hears
@@ -24,12 +26,13 @@ use crate::language::{Languages, Said, Theirs};
 use crate::model::Problem;
 use crate::model::keymap::{Keymap, Platform};
 use crate::model::settings::{self, Settings};
+use crate::model::snippets::{Change, Snippet};
 use crate::model::{theme::Theme, theme_choice::ThemeChoice};
 use crate::paths::Paths;
 use confirming::{CONFIRM_AFTER, Confirming};
+use files::{links_to_nothing, read};
 use follower::Follower;
-use std::io::{Read as _, Write as _};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
@@ -70,6 +73,8 @@ pub struct Loaded {
     pub language_files: Vec<LanguageFile>,
     /// The language the settings choose.
     pub languages: Arc<Languages>,
+    /// The snippets, in their file's order.
+    pub snippets: Vec<Snippet>,
     /// What's wrong in the files, each with its file and line.
     pub problems: Vec<Said>,
 }
@@ -81,12 +86,18 @@ pub struct Last {
     pub settings: Settings,
     /// The language files.
     pub language_files: Vec<LanguageFile>,
+    /// The snippets.
+    pub snippets: Vec<Snippet>,
 }
 
 impl Loaded {
     /// What the next read keeps of this one.
     pub fn last(&self) -> Last {
-        Last { settings: self.settings.clone(), language_files: self.language_files.clone() }
+        Last {
+            settings: self.settings.clone(),
+            language_files: self.language_files.clone(),
+            snippets: self.snippets.clone(),
+        }
     }
 }
 
@@ -102,9 +113,14 @@ pub enum Notice {
         /// How it went.
         result: Result<(), Said>,
     },
+    /// The change to the snippets asked of [`Config::change_snippets`]: done,
+    /// or why not (then nothing changed). After the [`Notice::Loaded`] that
+    /// shows it.
+    SnippetsChanged(Result<(), Said>),
 }
 
 enum Request {
+    Snippets(Change),
     Set { id: u64, key: String, value: toml::Value },
     Reload,
 }
@@ -144,11 +160,12 @@ pub fn load(paths: &Paths, platform: Platform, last: &Last) -> Loaded {
         Ok(None) => {}
         Err(why) => problems.push(says::of_file(Theirs::path("keys.toml"), why).into()),
     }
+    let snippets = snippets::load(&paths.config, &last.snippets, &mut problems);
     let themes = themes(&paths.config.join("themes"), &mut problems);
     let language_files = languages::files(&paths.config.join(languages::FOLDER), &last.language_files, &mut problems);
     let settings_text = settings_text.ok().flatten();
     let languages = languages::choose(&settings.language, &language_files, settings_text.as_deref(), &mut problems);
-    Loaded { settings, keymap, themes, language_files, languages: Arc::new(languages), problems }
+    Loaded { settings, keymap, themes, language_files, languages: Arc::new(languages), snippets, problems }
 }
 
 /// The theme files of `dir`, by name, at most [`MAX_THEMES`].
@@ -191,79 +208,6 @@ fn themes(dir: &Path, problems: &mut Vec<Said>) -> Vec<UserTheme> {
         }
     }
     out
-}
-
-/// A config file's text: `None` when there isn't one; an error when it
-/// isn't a regular file (a FIFO, a device, a folder: never waited on),
-/// can't be read, is over [`MAX_FILE`] or isn't UTF-8. Never blocks: it
-/// opens without waiting, and refuses anything but a regular file before
-/// reading a byte.
-fn read(path: &Path) -> Result<Option<String>, Said> {
-    let mut options = std::fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        options.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
-    }
-    let file = match options.open(path) {
-        Ok(f) => f,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(says::cant_read(Theirs::error(e)).into()),
-    };
-    // Of what was opened, so nothing can swap it for a FIFO in between.
-    match file.metadata() {
-        Ok(m) if m.is_file() => {}
-        Ok(_) => return Err(says::not_a_file().into()),
-        Err(e) => return Err(says::cant_read(Theirs::error(e)).into()),
-    }
-    let mut bytes = Vec::new();
-    file.take(MAX_FILE + 1).read_to_end(&mut bytes).map_err(|e| says::cant_read(Theirs::error(e)))?;
-    if bytes.len() as u64 > MAX_FILE {
-        return Err(says::too_big(Theirs::number(MAX_FILE >> 10)).into());
-    }
-    String::from_utf8(bytes).map(Some).map_err(|_| says::not_utf8().into())
-}
-
-/// Whether `path`, or a folder on the way to it, is a link to something
-/// that isn't there: a file that is missing only for now (a drive not
-/// mounted), not one never written.
-fn links_to_nothing(path: &Path) -> bool {
-    path.ancestors().any(|at| at.is_symlink() && !at.exists())
-}
-
-/// Write `bytes` to `path` whole or not at all: to a new file beside it,
-/// flushed to disk, then renamed over it. Through a link, the file it
-/// points at is replaced, so the link stays. A file already there keeps
-/// its permissions.
-pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let target = match std::fs::symlink_metadata(path) {
-        Ok(m) if m.file_type().is_symlink() => std::fs::canonicalize(path)?,
-        _ => path.to_path_buf(),
-    };
-    let dir = target.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
-    std::fs::create_dir_all(&dir)?;
-    let name = target.file_name().and_then(|n| n.to_str()).unwrap_or("settings.toml");
-    let temp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
-    let _ = std::fs::remove_file(&temp);
-    let written = (|| {
-        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&temp)?;
-        if let Ok(old) = std::fs::metadata(&target) {
-            file.set_permissions(old.permissions())?;
-        }
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        std::fs::rename(&temp, &target)
-    })();
-    if written.is_err() {
-        let _ = std::fs::remove_file(&temp);
-    }
-    written?;
-    // The rename itself, on disk too (best effort: not every system can).
-    if let Ok(d) = std::fs::File::open(&dir) {
-        let _ = d.sync_all();
-    }
-    Ok(())
 }
 
 impl Config {
@@ -312,6 +256,14 @@ impl Config {
         Ok(id)
     }
 
+    /// Make `change` in `snippets.toml`; [`Notice::SnippetsChanged`] says
+    /// how it went. Refused at once only when too many writes are waiting.
+    pub fn change_snippets(&self, change: Change) -> Result<(), Said> {
+        self.requests.try_send(Request::Snippets(change)).map_err(|_| says::too_many_changes())?;
+        self.waker.wake();
+        Ok(())
+    }
+
     /// Read the folder again (the window gained focus).
     pub fn reload(&self) {
         if self.requests.try_send(Request::Reload).is_ok() {
@@ -337,16 +289,19 @@ fn set(path: &Path, key: &str, value: &toml::Value) -> Result<(), Said> {
     if new == text && path.exists() {
         return Ok(());
     }
-    write_atomic(path, new.as_bytes())
+    write_atomic(path, new.as_bytes(), NewFile::Usual)
         .map_err(|e| says::cant_write(Theirs::path("settings.toml"), Theirs::error(e)).into())
 }
 
+pub(crate) use files::{NewFile, write_atomic};
 pub use languages::LanguageFile;
 pub use watch::Waker;
 
 mod confirming;
+mod files;
 mod follower;
 mod languages;
+mod snippets;
 
 /// The OS's file notifications, and a way to wake the thread.
 mod watch;

@@ -281,6 +281,10 @@ pub enum Command {
     ForwardOpen,
     /// Stop forwarding a machine's port: `<machine> <port>`.
     ForwardStop,
+    /// Run a snippet in the focused terminal, its Enter with it. Needs its id.
+    RunSnippet,
+    /// Make a snippet of the focused pane's selection, in Settings.
+    CreateSnippet,
     /// Open the interactive quick start guide in the current window.
     QuickStart,
     /// Search and manage extensions.
@@ -297,7 +301,8 @@ pub enum CommandGroup {
     Tab,
     /// The focused pane, and what it shows.
     Pane,
-    /// What is typed into the focused terminal, and its scrolling.
+    /// What is typed into the focused terminal, snippets among it, and its
+    /// scrolling.
     Typing,
     /// The machines.
     Machine,
@@ -314,9 +319,10 @@ pub enum CommandGroup {
 impl Command {
     /// Whether holding its key down runs it again with each repeat. A
     /// paste doesn't: a held ⌘V would queue the clipboard again and again;
-    /// nor does text of your own (a held key would run a command again).
+    /// nor does text of your own or a snippet (a held key would run a
+    /// command again).
     pub fn repeats(self) -> bool {
-        !matches!(self, Command::Paste | Command::SendText)
+        !matches!(self, Command::Paste | Command::SendText | Command::RunSnippet | Command::CreateSnippet)
     }
 
     /// Whether it is keys for the focused pane's program (a line key, a
@@ -368,6 +374,7 @@ impl Command {
                 | Command::GoOn
                 | Command::Linger
                 | Command::SendText
+                | Command::RunSnippet
                 | Command::Git(Git::CreateBranch)
                 | Command::ForwardOpen
                 | Command::ForwardStop

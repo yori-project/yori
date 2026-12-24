@@ -152,7 +152,7 @@ impl App {
         match target {
             Target::JumpItem(i) if button == yori_vt::MouseButton::Left => {
                 if let Some(jump) = self.workspace.win_mut().jump.as_mut() {
-                    jump.selected = *i;
+                    jump.selected = Some(*i);
                 }
                 self.jump_pick();
             }

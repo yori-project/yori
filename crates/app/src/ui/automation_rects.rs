@@ -186,6 +186,11 @@ impl App {
                 p["announced"]["drawn"] = json!(lines);
             }
         }
+        s["snippets"]["file"] = json!(self.paths.config.join(crate::model::snippets::FILE));
+        if let Some(form) = s["snippets"]["form"].as_object_mut() {
+            let rects = scene.snippet_fields.iter().map(|f| (f.field.as_str().to_string(), rect(&f.text)));
+            form.insert("rects".into(), Value::Object(rects.collect()));
+        }
         s["footer_drawn"] = json!(scene.footer);
         let row = |r: &form::RowDrawn| json!({"label": r.label, "help": r.help, "drawn": {"label": r.drawn_label, "help": r.drawn_help}});
         s["settings"]["rows"] = scene.settings_rows.iter().map(row).collect();

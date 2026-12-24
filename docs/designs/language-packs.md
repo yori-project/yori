@@ -257,7 +257,7 @@ Not covered: the network and machines handing over play no part here.
   sidebar, the tabs, the pane bars, the settings tab and Jump anywhere's
   commands pass the check in `qps-Ploc`.
 
-- S-190 to S-195 come with the tasks that finish what they show.
+- S-195 to S-200 come with the tasks that finish what they show.
 
 ## Questions for the owner
 

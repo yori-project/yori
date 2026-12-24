@@ -53,6 +53,7 @@ pub fn run() -> Result<(), String> {
     let mut workspace = Workspace::new(loaded.keymap.clone(), saved, platform::machine_name(), paths.home.clone());
     note_test_started(&mut workspace);
     super::language_font::start_in(loaded.languages.clone(), &mut workspace, &mut fonts, &paths.app_home);
+    workspace.snippets.list = loaded.snippets.clone();
     workspace.local_echo = settings.local_echo;
     workspace.keep_terminals = settings.keep_terminals;
     workspace.editor = settings.editor.clone();
@@ -101,27 +102,15 @@ pub fn run() -> Result<(), String> {
     platform::in_background(&mut event_loop, background);
     let event_loop = event_loop.build().map_err(|e| format!("no display: {e}"))?;
     let proxy = Arc::new(Mutex::new(event_loop.create_proxy()));
-    let deliver = proxy.clone();
-    let server = automation::serve(&paths.socket(), move |request| send(&deliver, UserEvent::Automation(request)))
-        .map_err(|e| e.to_string())?;
+    let server = start_automation(&paths, &proxy)?;
     let fonts_ready = proxy.clone();
     fonts.set_wake(move || {
         send(&fonts_ready, UserEvent::Fonts);
     });
-    let heard = proxy.clone();
-    let config = Config::start(paths.clone(), platform, loaded.last(), move |notice| {
-        send(&heard, UserEvent::Config(notice));
-    })
-    .map_err(|e| format!("watching {}: {e}", paths.config.display()))?;
-    let settings_file = settings_file_shown(&paths);
-    let notify = proxy.clone();
-    // The `yori` its launcher names, read once; that variable and YORI_BIN
-    // are kept from the daemon and so from every terminal.
-    let options = crate::paths::client_options(&paths.yori_home, std::env::vars_os(), crate::paths::app_dials());
-    let bridge = Bridge::start(options, move || {
-        send(&notify, UserEvent::Wake);
-    })
-    .map_err(|e| format!("starting the client thread: {e}"))?;
+    let config = start_config(&paths, platform, loaded.last(), &proxy)?;
+    let settings_file = config_file_shown(&paths, "settings.toml");
+    let snippets_file = config_file_shown(&paths, crate::model::snippets::FILE);
+    let bridge = start_bridge(&paths, &proxy)?;
     let notifier = notifier_to(proxy.clone());
     let reporting = usage::Reporting::start(proxy.clone(), &paths, &settings);
     // The cursor stops blinking this long after the last output or input:
@@ -217,11 +206,15 @@ pub fn run() -> Result<(), String> {
         theme_problems,
         font_problem,
         settings_file,
+        snippets_file,
+        snippet_press: None,
+        snippet_clicks: None,
         _automation: server,
         ui_current: workspace_current,
         wins: std::collections::BTreeMap::from([(workspace_current, windows::WinUi::default())]),
         winit_ids: HashMap::new(),
         quit_asked: false,
+        quit_menu: None,
         titled: None,
     };
     // Every pane's screen gets the theme's look, the cursor's default and
@@ -230,15 +223,6 @@ pub fn run() -> Result<(), String> {
     event_loop.set_control_flow(ControlFlow::Wait);
     let result = event_loop.run_app(&mut app);
     shutdown(app, result)
-}
-
-/// `settings.toml`'s place as the settings tab says it, `~` for the home folder.
-fn settings_file_shown(paths: &Paths) -> String {
-    let file = paths.config.join("settings.toml").display().to_string();
-    match paths.home.as_ref().map(|h| h.display().to_string()).filter(|h| !h.is_empty()) {
-        Some(home) if file.starts_with(&format!("{home}/")) => format!("~{}", &file[home.len()..]),
-        _ => file,
-    }
 }
 
 fn shutdown(mut app: App, result: Result<(), winit::error::EventLoopError>) -> Result<(), String> {
@@ -254,6 +238,16 @@ fn shutdown(mut app: App, result: Result<(), winit::error::EventLoopError>) -> R
     workers.finish();
     result.map_err(|e| format!("the window's event loop: {e}"))?;
     reopen.start_if_asked()
+}
+
+/// Where `name` is in the config folder, as the settings tab says it: from
+/// `~` in the person's home folder.
+fn config_file_shown(paths: &Paths, name: &str) -> String {
+    let file = paths.config.join(name).display().to_string();
+    match paths.home.as_ref().map(|h| h.display().to_string()).filter(|h| !h.is_empty()) {
+        Some(home) if file.starts_with(&format!("{home}/")) => format!("~{}", &file[home.len()..]),
+        _ => file,
+    }
 }
 
 /// Only an app a test started (`YORI_TEST_STARTED`) lets a test hold its
@@ -289,6 +283,39 @@ fn notifier_to(proxy: Arc<Mutex<EventLoopProxy<UserEvent>>>) -> notify::Notifier
     notify::Notifier::new(Arc::new(move |heard| {
         send(&proxy, UserEvent::Notification(heard));
     }))
+}
+
+fn start_automation(
+    paths: &Paths,
+    proxy: &Arc<Mutex<EventLoopProxy<UserEvent>>>,
+) -> Result<automation::Server, String> {
+    let deliver = proxy.clone();
+    automation::serve(&paths.socket(), move |request| send(&deliver, UserEvent::Automation(request)))
+        .map_err(|e| e.to_string())
+}
+
+fn start_config(
+    paths: &Paths,
+    platform: Platform,
+    last: config::Last,
+    proxy: &Arc<Mutex<EventLoopProxy<UserEvent>>>,
+) -> Result<Config, String> {
+    let heard = proxy.clone();
+    Config::start(paths.clone(), platform, last, move |notice| {
+        send(&heard, UserEvent::Config(notice));
+    })
+    .map_err(|e| format!("watching {}: {e}", paths.config.display()))
+}
+
+fn start_bridge(paths: &Paths, proxy: &Arc<Mutex<EventLoopProxy<UserEvent>>>) -> Result<Bridge, String> {
+    let notify = proxy.clone();
+    // The `yori` its launcher names, read once; that variable and YORI_BIN
+    // are kept from the daemon and so from every terminal.
+    let options = crate::paths::client_options(&paths.yori_home, std::env::vars_os(), crate::paths::app_dials());
+    Bridge::start(options, move || {
+        send(&notify, UserEvent::Wake);
+    })
+    .map_err(|e| format!("starting the client thread: {e}"))
 }
 
 pub(super) fn send(proxy: &Mutex<EventLoopProxy<UserEvent>>, event: UserEvent) -> bool {

@@ -1,7 +1,7 @@
 //! The settings sections available in this build, kept for this run.
 
 use crate::language::Message;
-use crate::language::messages::{commands, settings};
+use crate::language::messages::{commands, settings, snippets};
 
 /// Which part of the settings tab is shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -17,6 +17,8 @@ pub enum Section {
     Agents,
     /// The machines this home dials.
     Machines,
+    /// Commands kept under a name.
+    Snippets,
     /// Discover and manage private extensions.
     Extensions,
 }
@@ -25,7 +27,7 @@ impl Section {
     /// Every one, in the settings tab's order.
     pub const ALL: &'static [Section] = {
         use Section::*;
-        let sections: &[Section] = &[General, Appearance, Terminal, Agents, Machines, Extensions];
+        let sections: &[Section] = &[General, Appearance, Terminal, Agents, Machines, Snippets, Extensions];
         if crate::panel::SUPPORTED { sections } else { sections.split_at(sections.len() - 1).0 }
     };
 
@@ -37,6 +39,7 @@ impl Section {
             Section::Terminal => "terminal",
             Section::Agents => "agents",
             Section::Machines => "machines",
+            Section::Snippets => "snippets",
             Section::Extensions => "extensions",
         }
     }
@@ -49,6 +52,7 @@ impl Section {
             Section::Terminal => settings::section_terminal(),
             Section::Agents => settings::section_agents(),
             Section::Machines => settings::section_machines(),
+            Section::Snippets => snippets::title(),
             Section::Extensions => commands::extensions(),
         }
     }
@@ -62,6 +66,7 @@ impl Section {
             Section::Terminal => SectionIcon::Terminal,
             Section::Agents => SectionIcon::Note,
             Section::Machines => SectionIcon::Screen,
+            Section::Snippets => SectionIcon::Lines,
             Section::Extensions => SectionIcon::Grid,
         }
     }
@@ -74,6 +79,7 @@ impl Section {
             Section::Terminal => settings::about_terminal(),
             Section::Agents => settings::about_agents(),
             Section::Machines => settings::about_machines(),
+            Section::Snippets => snippets::about(),
             Section::Extensions => settings::about_extensions(),
         }
     }
@@ -92,6 +98,8 @@ pub enum SectionIcon {
     Note,
     /// `▭`: a rectangle wider than it is tall.
     Screen,
+    /// `≡`: three lines, the last the shortest.
+    Lines,
     /// Four tiles.
     Grid,
 }
@@ -117,6 +125,7 @@ mod tests {
             (Section::Terminal, SectionIcon::Terminal),
             (Section::Agents, SectionIcon::Note),
             (Section::Machines, SectionIcon::Screen),
+            (Section::Snippets, SectionIcon::Lines),
         ];
         if crate::panel::SUPPORTED {
             expected.push((Section::Extensions, SectionIcon::Grid));

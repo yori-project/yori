@@ -1,5 +1,7 @@
 use super::*;
 use crate::model::settings::UsageReports;
+use crate::model::snippets::{FILE, Text};
+use std::path::PathBuf;
 use std::time::Instant;
 
 fn scratch(name: &str) -> PathBuf {
@@ -44,9 +46,9 @@ fn reading_is_bounded_and_a_broken_file_keeps_what_applied() {
     let dir = scratch("read");
     let paths = Paths { yori_home: dir.clone(), app_home: dir.clone(), config: dir.clone(), home: None };
     std::fs::write(dir.join("settings.toml"), "x".repeat(MAX_FILE as usize + 10)).unwrap();
-    let last = Settings { ui_font_size: 15.0, ..Settings::default() };
-    let loaded = load(&paths, Platform::Mac, &Last { settings: last.clone(), ..Last::default() });
-    assert_eq!(loaded.settings, last.of_an_unread_file());
+    let last = Last { settings: Settings { ui_font_size: 15.0, ..Settings::default() }, ..Last::default() };
+    let loaded = load(&paths, Platform::Mac, &last);
+    assert_eq!(loaded.settings, last.settings.of_an_unread_file());
     assert_eq!(loaded.settings.ui_font_size, 15.0);
     assert!(loaded.problems[0].in_english().contains("isn't read"), "{:?}", loaded.problems);
     // Themes: listed by file, Yori's own names refused.
@@ -55,12 +57,12 @@ fn reading_is_bounded_and_a_broken_file_keeps_what_applied() {
     std::fs::write(dir.join("themes/plain.toml"), "[ui]\naccent = \"#5AA9FF\"\n").unwrap();
     std::fs::write(dir.join("themes/dark.toml"), "").unwrap();
     std::fs::remove_file(dir.join("settings.toml")).unwrap();
-    let loaded = load(&paths, Platform::Mac, &Last { settings: last.clone(), ..Last::default() });
+    let loaded = load(&paths, Platform::Mac, &last);
     assert_eq!(loaded.settings, Settings::default(), "no file: the defaults");
     let names: Vec<(&str, &str)> = loaded.themes.iter().map(|t| (t.id.as_str(), t.theme.name.as_str())).collect();
     assert_eq!(names, [("mine", "Mine"), ("plain", "plain")]);
     std::fs::write(dir.join("themes/long.toml"), format!("name = \"{}\\nX\"\n", "a".repeat(500))).unwrap();
-    let loaded = load(&paths, Platform::Mac, &Last { settings: last.clone(), ..Last::default() });
+    let loaded = load(&paths, Platform::Mac, &last);
     let long = loaded.themes.iter().find(|t| t.id == "long").unwrap();
     assert_eq!(long.theme.name, "a".repeat(MAX_THEME_NAME), "cut, and no line break");
     assert!(loaded.problems.iter().any(|p| p.in_english().starts_with("themes/dark.toml")), "{:?}", loaded.problems);
@@ -105,8 +107,8 @@ fn a_fifo_a_folder_or_a_device_is_never_waited_on_or_read() {
             _ => std::os::unix::fs::symlink("/dev/zero", &path).unwrap(),
         }
         let paths = Paths { yori_home: dir.clone(), app_home: dir.clone(), config: dir.clone(), home: None };
-        let last = Settings { ui_font_size: 15.0, ..Settings::default() };
-        let (p, l) = (paths.clone(), Last { settings: last.clone(), ..Last::default() });
+        let last = Last { settings: Settings { ui_font_size: 15.0, ..Settings::default() }, ..Last::default() };
+        let (p, l) = (paths.clone(), last.clone());
         let loaded = within(move || load(&p, Platform::Mac, &l));
         let file = name.trim_start_matches("themes/");
         assert!(
@@ -118,13 +120,12 @@ fn a_fifo_a_folder_or_a_device_is_never_waited_on_or_read() {
             loaded.problems
         );
         if name == "settings.toml" {
-            assert_eq!(loaded.settings, last.of_an_unread_file(), "{kind}: what applied stays");
+            assert_eq!(loaded.settings, last.settings.of_an_unread_file(), "{kind}: what applied stays");
         }
         assert!(loaded.themes.is_empty());
         // The thread reads it too, and stops when dropped: quitting never hangs.
         within(move || {
-            let config =
-                Config::start(paths, Platform::Mac, Last { settings: last, ..Last::default() }, |_| {}).unwrap();
+            let config = Config::start(paths, Platform::Mac, last, |_| {}).unwrap();
             let _ = config.set("theme", toml::Value::String("light".into()));
             drop(config);
         });
@@ -164,6 +165,7 @@ fn the_thread_hears_a_hand_edit_and_saves_a_change() {
                 result.unwrap();
                 saved.push(id);
             }
+            Notice::SnippetsChanged(_) => panic!("no snippet was changed"),
         }
     }
     assert_eq!(saved, [first, second]);
@@ -198,7 +200,7 @@ fn a_link_to_a_file_that_isnt_there_leaves_usage_reports_unknown() {
 fn heard_usage_reports(rx: &mpsc::Receiver<Notice>) -> UsageReports {
     match rx.recv_timeout(Duration::from_secs(5)).expect("a read in time") {
         Notice::Loaded(loaded) => loaded.settings.usage_reports,
-        Notice::Saved { .. } => panic!("nothing was saved"),
+        Notice::Saved { .. } | Notice::SnippetsChanged(_) => panic!("nothing was saved"),
     }
 }
 
@@ -228,6 +230,95 @@ fn usage_reports_left_out_are_on_once_the_thread_has_read_that_again() {
     std::fs::rename(dir.join("aside"), dir.join("settings.toml")).unwrap();
     assert_eq!(heard_usage_reports(&rx), UsageReports::Off);
     assert!(rx.recv_timeout(2 * after).is_err(), "nothing is left to confirm");
+    drop(config);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn paths_in(dir: &Path) -> Paths {
+    Paths { yori_home: dir.into(), app_home: dir.into(), config: dir.into(), home: None }
+}
+
+const ONE: &str = "[[snippet]]\nid = \"a\"\nname = \"One\"\ncommand = \"ls\"\n";
+
+#[test]
+fn snippets_that_cant_be_read_keep_the_last_ones_and_a_missing_file_is_none() {
+    let dir = scratch("snippets-read");
+    let paths = paths_in(&dir);
+    assert!(load(&paths, Platform::Mac, &Last::default()).snippets.is_empty());
+    std::fs::write(dir.join(FILE), ONE).unwrap();
+    let loaded = load(&paths, Platform::Mac, &Last::default());
+    assert_eq!((loaded.snippets.len(), loaded.problems.len()), (1, 0), "{:?}", loaded.problems);
+    let last = Last { snippets: loaded.snippets, ..Last::default() };
+    let kept = |says: &str| {
+        let loaded = load(&paths, Platform::Mac, &last);
+        assert_eq!(loaded.snippets, last.snippets, "{says}");
+        let [problem] = loaded.problems.as_slice() else { panic!("{:?}", loaded.problems) };
+        let problem = problem.in_english();
+        assert!(problem.starts_with(FILE) && problem.contains(says), "{problem}");
+        // Nothing is written over it either.
+        let why = snippets::change(&dir, &Change::Delete(last.snippets[0].clone())).unwrap_err().in_english();
+        assert!(why.starts_with(FILE), "{why}");
+    };
+    std::fs::write(dir.join(FILE), "[[snippet]").unwrap();
+    kept("line 1");
+    std::fs::write(dir.join(FILE), "#".repeat(MAX_FILE as usize + 1)).unwrap();
+    kept("isn't read");
+    std::fs::remove_file(dir.join(FILE)).unwrap();
+    std::os::unix::fs::symlink(dir.join("gone.toml"), dir.join(FILE)).unwrap();
+    kept("a link to a file that isn't there");
+    std::fs::remove_file(dir.join(FILE)).unwrap();
+    assert!(load(&paths, Platform::Mac, &last).snippets.is_empty(), "deleted: none, not the last ones");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_new_snippets_file_is_its_owners_only_and_one_there_keeps_its_permissions() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = scratch("snippets-mode");
+    let path = dir.join(FILE);
+    let mode = || std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+    snippets::change(&dir, &Change::Add(Text::new("One", "ls").unwrap())).unwrap();
+    assert_eq!(mode(), 0o600);
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+    snippets::change(&dir, &Change::Add(Text::new("Two", "ls").unwrap())).unwrap();
+    assert_eq!(mode(), 0o644);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_change_that_would_make_the_file_too_big_to_read_again_is_refused() {
+    let dir = scratch("snippets-big");
+    let nearly = format!("{ONE}#{}\n", "x".repeat(MAX_FILE as usize - ONE.len() - 10));
+    std::fs::write(dir.join(FILE), &nearly).unwrap();
+    let why = snippets::change(&dir, &Change::Add(Text::new("Two", "ls").unwrap())).unwrap_err().in_english();
+    assert!(why.contains("1024 KiB"), "{why}");
+    assert_eq!(std::fs::read_to_string(dir.join(FILE)).unwrap(), nearly);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_thread_shows_a_change_to_the_snippets_before_it_says_how_it_went() {
+    let dir = scratch("snippets-thread");
+    let (tx, rx) = mpsc::channel();
+    let config = Config::start(paths_in(&dir), Platform::Mac, Last::default(), move |n| drop(tx.send(n))).unwrap();
+    let mut seen = Vec::new();
+    let mut until_changed = || loop {
+        match rx.recv_timeout(Duration::from_secs(5)).expect("a notice in time") {
+            Notice::Loaded(loaded) => seen = loaded.snippets,
+            Notice::SnippetsChanged(result) => return (result, seen.clone()),
+            Notice::Saved { .. } => panic!("no setting was written"),
+        }
+    };
+    config.change_snippets(Change::Add(Text::new("One", "ls").unwrap())).unwrap();
+    let (result, snippets) = until_changed();
+    assert_eq!(result, Ok(()));
+    let [one] = snippets.as_slice() else { panic!("{snippets:?}") };
+    // Changed behind the app: refused, and what is there now shown.
+    std::fs::write(dir.join(FILE), ONE.replace("ls", "pwd")).unwrap();
+    config.change_snippets(Change::Delete(one.clone())).unwrap();
+    let (result, snippets) = until_changed();
+    assert!(result.unwrap_err().in_english().contains("changed"));
+    assert_eq!(snippets[0].command, "pwd");
     drop(config);
     let _ = std::fs::remove_dir_all(&dir);
 }

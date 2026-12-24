@@ -212,6 +212,7 @@ fn the_app_has_no_voice_off_the_mac() {
         [
             PaneMenuAction::Copy,
             PaneMenuAction::Paste,
+            PaneMenuAction::CreateSnippet,
             PaneMenuAction::SplitRight,
             PaneMenuAction::SplitDown,
             PaneMenuAction::Keep

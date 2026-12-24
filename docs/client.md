@@ -2419,6 +2419,8 @@ The app renders the guest’s controls even with no daemon or panes.
 | Copy the selection / paste / select all | ⌘C / ⌘V / ⌘A | Ctrl+Shift+C / Ctrl+Shift+V / Ctrl+Shift+A |
 | Echo: read the selection aloud; with nothing selected, stop the voice (`echo.selection`) | ⌘E | none (no voice there) |
 | Stop the voice, while it reads | Esc | none |
+| Create a snippet from the selection (`snippet.create`; the pane menu, Jump anywhere, rebindable) | none | none |
+| Run a snippet (picked in Jump anywhere; "Snippets") | none | none |
 | Start / end of the line: Ctrl+A / Ctrl+E to the program | ⌘← / ⌘→ | none (Home, End; bind in `keys.toml`) |
 | Delete to start of line: Ctrl+U to the program | ⌘⌫ | none (Ctrl+U) |
 | Scroll the view to the previous / next prompt the shell marked (OSC 133) | ⌘↑ / ⌘↓ | Ctrl+Shift+Alt+Up / Ctrl+Shift+Alt+Down |
@@ -2481,7 +2483,8 @@ keys (`\r` is Enter, `\u0003` Ctrl+C):
 A text key's text is at most 64 KiB (a longer one is refused when
 `keys.toml` is read), and holding the key sends it once.
 The same is `input.send <text>` through the automation socket's `do`; Jump
-anywhere doesn't list it, since it needs the text.
+anywhere doesn't list it, since it needs the text. A command kept under a
+name, pasted and submitted, is a snippet ("Snippets"), not a text key.
 
 ### Input in part 1
 
@@ -3156,6 +3159,9 @@ open that app here"**. Add an icon to this table before using it.
 | `›_`, the terminal icon | the settings' section list and narrow menu | Terminal: not a button by itself | none (the row has its name) |
 | `♪`, a note, its head filled | the settings' section list and narrow menu | Agents & sounds: not a button by itself | none (the row has its name) |
 | `▭`, a rectangle wider than it is tall | the settings' section list and narrow menu | Machines: not a button by itself | none (the row has its name) |
+| three lines of text, the last shorter | the settings' section list and narrow menu; a snippet's chip in Jump anywhere | Snippets: not a button by itself | none (the row has its name) |
+| three lines of text and a plus | the pane menu | "Create snippet" | none (the row has its name) |
+| a bin | a snippet's row in Settings | asks to delete the snippet | "Delete snippet Start the web server" |
 
 ## Program icons and the agent catalog [8, 18]
 
@@ -3564,8 +3570,9 @@ applies to terminals started after it, and marks no running one. The
 no key by default) flips the focused pane's terminal, its label "Don't
 keep terminal" when it is kept; a refusal shows as any refused command
 does, in the daemon's words. Nothing else shows whether a terminal is
-kept, beyond a lost one's "lost (kept)". `settings.toml`, `keys.toml`, `themes/` and
-`languages/` live in `~/.config/yori/` (`$XDG_CONFIG_HOME` honoured), holding only what
+kept, beyond a lost one's "lost (kept)". `settings.toml`, `keys.toml`,
+`snippets.toml` ("Snippets"), `themes/` and `languages/` live in
+`~/.config/yori/` (`$XDG_CONFIG_HOME` honoured), holding only what
 differs from the defaults (and `usage_reports` once it was switched); the settings tab (⌘,) and edits by hand both
 apply at once, and a bad value is reported with its line while the rest
 applies.
@@ -4007,12 +4014,12 @@ that pane the focus. A Control-click on macOS is a right click.
 - **Its rows**: on a link, "Copy link" first, with a divider under
   it, which puts the link's target on the clipboard, as written (a link
   to another machine's loopback too);
-  "Copy", "Paste"; "Echo" and, only while the voice
+  "Copy", "Paste", "Create snippet"; "Echo" and, only while the voice
   speaks, "Stop echo"; "Split right", "Split down"; "Keep terminal"
   ("Don't keep terminal" on a kept one). Each shows its key
   ("Stop echo": Esc) and runs its command on that pane. A row that
-  would do nothing is dimmed and can't be picked: "Copy" with nothing
-  selected, "Echo" with nothing selected and nothing the program has
+  would do nothing is dimmed and can't be picked: "Copy" and "Create
+  snippet" with nothing selected, "Echo" with nothing selected and nothing the program has
   copied, "Paste" where typing goes nowhere (a viewer, a
   terminal someone else drives), a split where `pane.split-…` would be
   refused (no room, a viewer, a session that can't be changed), "Keep
@@ -4091,7 +4098,7 @@ Status: **Built** (`crates/app/src/model/jump.rs`,
 `model/settings.rs`, `model/theme.rs`, `config.rs`, `ui/jump.rs`,
 `ui/form.rs`). Jump anywhere is drawn to the Jump anywhere
 board: the search field on a dark box with esc's keycap, the results
-under two labels, "Sessions and tabs" before "Commands"
+under three labels, "Sessions and tabs", "Snippets", then "Commands"
 (`model::jump_order`: each group keeps the order it had, the best match
 or the last used first), each with its kind's chip and a command's key
 on a keycap, the selected one lime as the sidebar's current row.
@@ -4100,7 +4107,8 @@ on a keycap, the selected one lime as the sidebar's current row.
   end, Tab strip above): a card over the window with a search
   field and up to nine rows at once: this machine's sessions (and a
   session's terminals when it has several, as the sidebar lists them),
-  the open tabs, every command that runs alone with its key, the
+  the open tabs, the person's snippets ("Snippets"), every command that
+  runs alone with its key, the
   themes ("Theme: Yori Light", "Theme: follow the system"), each pin of
   every machine this home owns ("ci · build", "pin · ~/code/ci", with a
   pushpin: picked, its files show, the full sidebar unfolds its machine
@@ -4132,7 +4140,9 @@ on a keycap, the selected one lime as the sidebar's current row.
   that can't run (Show tab 9 with two tabs) keeps the card open and says
   why in its footer, changing nothing. Bounded:
   at most 10,000 sessions and terminals searched, each name by its first
-  200 characters, a query of at most 200 characters, 50 results kept;
+  200 characters, a query of at most 200 characters, 50 results kept, of
+  which each label has room for 10 of its own, so many matching
+  sessions never hide a snippet or a command;
   each name scored once a keystroke, by one walk of its first 200
   characters, or at most three where it matches. While it's open, what's listed
   stays where it is when the session list changes, and what's new comes
@@ -4140,8 +4150,8 @@ on a keycap, the selected one lime as the sidebar's current row.
 - **The settings tab** (⌘, or the sidebar's gear): a tab of its
   own after the one shown (a gear in the strip). "Settings" and where the
   file is at its top; its sections at the left, the chosen one the
-  accent's pill: General, Appearance, Terminal, Agents & sounds and
-  Machines (as regrouped), each with its glyph before its
+  accent's pill: General, Appearance, Terminal, Agents & sounds,
+  Machines, Snippets and Extensions (as regrouped), each with its glyph before its
   name in an 18 px column, 10 px before the name (the `Settings` and
   `SettingsNarrow` boards; Icons, below): `◎`, `◐`, `›_`, `♪` and `▭`,
   in `label` (`text_on_accent` on the chosen one's pill), as the narrow
@@ -4522,6 +4532,76 @@ on a keycap, the selected one lime as the sidebar's current row.
   while a paste is being sent into the pane, mode 2048's size reports
   among them, wait until it has ended (its closing bracket first).
 
+### Snippets
+
+Status: **Built** (`crates/app/src/model/snippets.rs`,
+`model/workspace/snippets.rs`, `config/snippets.rs`, `ui/snippets.rs`;
+[design](designs/snippets.md)).
+
+A **snippet** is a command kept under a name and run by picking that name in
+Jump anywhere. They are this device's own, in `snippets.toml` in the config
+folder:
+
+```toml
+[[snippet]]
+id = "4f2c91d077aba91e"   # the app's; leave it out of one you write
+name = "Start the web server"
+command = "npm run dev"
+```
+
+**They are plain text.** Anyone who can read this user's files can read them,
+and so can a program this user runs. Don't keep a password or a key in one.
+The app makes the file readable by this user only (0600), and leaves the
+permissions of one already there.
+
+- **Running one.** Pick it in Jump anywhere, under "Snippets": its row has
+  the start of its command, and the one selected shows up to three lines of
+  it under the results. Enter, or a click, hands the whole command and one
+  Enter to the focused terminal, on whichever machine it is, and the card
+  closes. It goes as a paste does, so a program that asks for bracketed paste
+  takes it as one. With nobody driving, it takes the terminal, as a first key
+  does (D26).
+- **What is already typed on the line stays, and the command joins onto
+  it**: the app can't tell what is there. With `rm ` typed, a snippet `ls`
+  runs `rm ls`.
+- **It goes to whatever runs in the pane**, a shell or not. Where that is
+  known and isn't a shell, the footer names it: "run in Vim".
+- **Refused, with nothing sent**, the card staying open and its footer saying
+  why: someone else drives, or this person only watches; there is no
+  terminal, or it has ended; its machine isn't answering (it never runs
+  later, once the machine is back); a paste is still being sent; or it has
+  several lines, or a tab, and the program hasn't asked for bracketed paste,
+  so its lines would run one by one. Once it is handed over, a later refusal
+  by the daemon shows on the pane, as for typed keys; and one handed over in
+  the moment before the app knows its machine stopped answering waits as
+  typed keys do, and runs if that connection comes back.
+- **A held Enter runs nothing**: only a new press does. When the snippet
+  selected changes in the file while the card is open, nothing is selected
+  until the person moves or types.
+- **Making one.** Select the command in a terminal or a viewer and pick
+  "Create snippet" in the pane menu: Settings opens on Snippets with the
+  command filled in and Name waiting; saved, the keyboard goes back to that
+  pane. Or "New snippet" in Settings → Snippets, where a row opens the one it
+  shows and its bin asks to delete it.
+- **The form.** Name is one line; Enter or Tab goes on to Command. In
+  Command, Enter is a new line and Tab a tab, and Shift+Tab goes back.
+  ⌘Enter (Ctrl+Enter off the Mac) or "Save" saves, Escape or "Cancel" leaves.
+  Selecting, copying, pasting and undo are the file editor's, and an input
+  method composes in either field. Beside the rows where the section is at
+  least 732 px wide, else over them. With no form open, ↑ and ↓ move over
+  "New snippet" and the rows, Enter opens one and Delete asks to delete it.
+- **A draft is never dropped unasked**: another snippet, another section,
+  closing Settings or its window and quitting (including ⌘Q on the Mac) ask
+  "Discard …?" first, in the window that shows Settings.
+- **By hand.** An edit of the file shows at once, in Settings and in an open
+  Jump anywhere. A bad entry is reported with its line and costs only itself;
+  a file that can't be read keeps the snippets there were. An edit in the app
+  changes only that entry's own text: comments, other fields and line ends
+  stay. A save is refused, the draft kept, where the entry changed in the
+  file since the form opened, or the file can't be read.
+- **Bounds**: a name of 200 characters, one of a kind letter case aside; a
+  command of 65,523 bytes, so that it goes as one input; a file of 1 MiB.
+
 ## The app (part 1)
 
 Status: **Built**: the window, the sidebar,
@@ -4604,7 +4684,8 @@ device's own, never in a structure, never sent.
   with its tabs, as ⌘W closes each pane, ending the terminals nobody else
   is on; it asks first when any would end ("Close 4 tabs? 3 terminals
   end."), and closes at once when none would. Closing the last window
-  quits, as before: nothing ends, every window is saved. A window left
+  quits, as before: nothing ends, every window is saved. A snippet not
+  saved yet is asked about before either ("Snippets"). A window left
   with no tab (its last tab closed, closed elsewhere, or moved away) closes
   at once, unless it is the only one.
 - **Relaunching**: `layout.json` format 3 keeps every window, back to
@@ -4653,8 +4734,8 @@ update (above), and, quietly, what went wrong, never a bar: the last refused
 command, until the next one runs (one saying a machine can't be reached
 now, "lab isn't answering", only until that machine's state changes,
 however the window came to say it); otherwise what's wrong in
-the person's files (a bad line in `settings.toml`, `keys.toml` or a
-language file, a
+the person's files (a bad line in `settings.toml`, `keys.toml`,
+`snippets.toml` or a language file, a
 `layout.json` it can't read), the one problem or how many there are, until
 they're fixed; otherwise, once a newer build has been installed over the one
 running, "quit and reopen Yori to use the new build", until it's quit.
@@ -5035,6 +5116,12 @@ running"); a socket nothing answers on is replaced.
   field with the keyboard: machine, field, text, saving, elsewhere) and
   `scroll`; and `menu` and `rows`, the narrow tab's button and every
   row as drawn: "Jump anywhere, settings and themes in part 1"),
+  `snippets` (`items`, each `id`, `name` and `command`; `file`; `status`,
+  `saved`, `couldn't save: …` or null; `saving`; `selected`, the row the
+  arrow keys are on; and `form`, null while none is open: `editing` (the id
+  it changes, or null), `from` (the pane it was made from, or null), `name`,
+  `command`, `field` (`name` or `command`, which has the keys), `selection`,
+  `marked`, `changed`, `error` and `rects`, each field's text as drawn),
   `agents_view` (null while it isn't open:
   `tab`, `pane`, `shown`, `order` (`urgency` or `machine`), `mine_only`,
   `empty` (its words, or null), `groups` (each `group`: the state's word or
@@ -5116,7 +5203,8 @@ running"); a socket nothing answers on is replaced.
   `connect.install <ssh address> [name]` and `connect.add-key <key>
   <address> [name]` (Connect a machine); `agent.favourite <catalog
   id | most-used>` (written to `settings.toml` as `agent`,
-  applied once it is); `worktrees.open [machine]` and
+  applied once it is); `snippet.run <id>` and `snippet.create`
+  ("Snippets"); `worktrees.open [machine]` and
   `worktrees.clean-up [path]`; `forward.open <machine> [port]` (with a
   port, asks this device's daemon for the forward and opens no page; with
   only the machine, its card's port field, Settings → Machines opening
@@ -5155,7 +5243,8 @@ running"); a socket nothing answers on is replaced.
   "click", "id": 3}` (the person clicking the app's notification of that
   number in `state`'s `notifications`).
 - `{"cmd": "quit"}`: what closing the window does (the layout is saved;
-  every terminal keeps running).
+  every terminal keeps running); like it, it waits for the answer about a
+  snippet not saved yet.
 - `{"cmd": "hold-listing", "machine": "studio"}` and `{"cmd":
   "take-listing", "machine": "studio"}` (a machine by name or id), for
   tests only: hold keeps that machine's listings aside, the latest one

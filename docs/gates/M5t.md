@@ -87,7 +87,7 @@ that read as words. Treat the counts as upper bounds.
   meets the guide before they know there is a choice.
 - **Owner's answer:** English is the default; the rest as proposed
   (2026-12-23).
-- **Proven by:** S-190
+- **Proven by:** S-196
 
 ### Q2. What is a language pack?
 
@@ -116,7 +116,7 @@ that read as words. Treat the counts as upper bounds.
   have two translations ("Editor" the role and the program).
 - **Owner's answer:** Packs must be easy to add and edit through config files
   (2026-12-23). The format as proposed.
-- **Proven by:** the pack's unit tests; S-194
+- **Proven by:** the pack's unit tests; S-200
 
 ### Q3. How does the code say something?
 
@@ -131,7 +131,7 @@ that read as words. Treat the counts as upper bounds.
   stay in the old language. B) a global current language: the standards
   rule out mutable module-level state.
 - **Owner's answer:** As proposed (2026-12-23).
-- **Proven by:** S-190, and unit tests that compare messages, not words
+- **Proven by:** S-196, and unit tests that compare messages, not words
 
 ### Q4. What if a pack lacks a text?
 
@@ -144,7 +144,7 @@ that read as words. Treat the counts as upper bounds.
   never a mixed screen, but every new text waits for its translation.
 - **Owner's answer:** Fall back to English; a missing text must not fail a
   release (2026-12-23).
-- **Proven by:** S-194, and a unit test with a text missing
+- **Proven by:** S-200, and a unit test with a text missing
 
 ### Q5. How do we know nothing was missed?
 
@@ -155,7 +155,7 @@ that read as words. Treat the counts as upper bounds.
 - **Alternatives:** A) review by eye: it misses rare dialogs, and new
   English slips in later.
 - **Owner's answer:** As proposed (2026-12-23).
-- **Proven by:** S-191
+- **Proven by:** S-197
 
 ### Q6. How does a person add or edit a language?
 
@@ -175,7 +175,7 @@ that read as words. Treat the counts as upper bounds.
   word is reviewed, but a translator must build the app to see it.
 - **Owner's answer:** Yes, added and edited through config files
   (2026-12-23). The details as proposed.
-- **Proven by:** S-194
+- **Proven by:** S-200
 
 ### Q14. Are shipped packs built in, or downloaded?
 
@@ -191,7 +191,7 @@ Raised by the owner, 2026-12-23.
   language reaches people without an app release, but it needs hosting,
   signing, matching to each app version and an answer for being offline.
 - **Owner's answer:** As proposed (2026-12-23).
-- **Proven by:** S-190, with no network
+- **Proven by:** S-196, with no network
 
 ### Q7. What about the daemon's English sentences?
 
@@ -209,7 +209,7 @@ Raised by the owner, 2026-12-23.
   forbids it. C) the daemon
   translates: it would need each client's language, which D27 also forbids.
 - **Owner's answer:** As proposed (2026-12-23).
-- **Proven by:** S-193
+- **Proven by:** S-199
 
 ### Q8. Which font draws Japanese?
 
@@ -226,7 +226,7 @@ Raised by the owner, 2026-12-23.
   offline, but every Linux download grows by about 9 MB for a font few of
   them need. B) neither: some Linux systems show boxes.
 - **Owner's answer:** As proposed (2026-12-23).
-- **Proven by:** S-192 on Linux; a manual check on a Mac and on Windows
+- **Proven by:** S-198 on Linux; a manual check on a Mac and on Windows
 
 ### Q9. Who says the Japanese is good?
 
@@ -275,7 +275,7 @@ Raised by the owner, 2026-12-23.
 - **Alternatives:** A) break between any two characters: simpler, and reads
   as careless in Japanese.
 - **Owner's answer:** As proposed (2026-12-23).
-- **Proven by:** S-192
+- **Proven by:** S-198
 
 ### Q12. Does Jump anywhere still find English names?
 
@@ -312,11 +312,11 @@ writes it.
 
 | Id | Scenario |
 |---|---|
-| S-190 | A new home is in English under a Japanese system locale; picking 日本語 changes every open window at once, a notice already showing too, and it is still Japanese after a restart |
-| S-191 | Every view, menu, dialog and notification opened with the test pack shows no text outside a pack, and none cut off without a tooltip |
-| S-192 | On a Linux system with no Japanese font, picking Japanese offers the font and changes the language once it is there; offline it says why and stays in English; there are no missing-glyph boxes, kanji take Japanese forms, and no line starts with a closing mark |
-| S-193 | In Japanese, a refused save, a refused drive and a failed pairing each say why in Japanese; git's own words stay as git wrote them |
-| S-194 | A new language's file in `languages/` appears in Settings and shows as it is saved; one line in `ja.toml` changes that text alone; a text no pack has is in English; a bad line is reported with its number and the rest applies |
+| S-196 | A new home is in English under a Japanese system locale; picking 日本語 changes every open window at once, a notice already showing too, and it is still Japanese after a restart |
+| S-197 | Every view, menu, dialog and notification opened with the test pack shows no text outside a pack, and none cut off without a tooltip |
+| S-198 | On a Linux system with no Japanese font, picking Japanese offers the font and changes the language once it is there; offline it says why and stays in English; there are no missing-glyph boxes, kanji take Japanese forms, and no line starts with a closing mark |
+| S-199 | In Japanese, a refused save, a refused drive and a failed pairing each say why in Japanese; git's own words stay as git wrote them |
+| S-200 | A new language's file in `languages/` appears in Settings and shows as it is saved; one line in `ja.toml` changes that text alone; a text no pack has is in English; a bad line is reported with its number and the rest applies |
 | S-195 | In Japanese, Jump anywhere finds "Split right" by its Japanese title, by "split" and by its id |
 
 ## Acceptance
@@ -324,7 +324,7 @@ writes it.
 The stage is done when all of these hold:
 
 - [ ] Each task's design in `docs/designs/` reviewed before it was built
-- [ ] Scenarios: S-190 to S-195 pass (`--json` report attached)
+- [ ] Scenarios: S-195 to S-200 pass (`--json` report attached)
 - [ ] Every scenario and smoke check from before passes in English, its
       expected words changed only where the owner's list changes them
 - [ ] The second pass's report on the Japanese pack (Q9)

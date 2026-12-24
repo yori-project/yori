@@ -6,6 +6,7 @@
 use super::drag::Drag;
 use super::scene::{Look, Scene};
 use super::{App, Field, FieldFor, files, form, scene, terminal, viewer, windows};
+use crate::model::workspace::Section;
 use std::time::{Duration, Instant};
 
 /// The longest a program may hold the frame (synchronized output).
@@ -32,6 +33,11 @@ impl App {
         // This window's own, borrowed apart from the fonts the scene uses.
         static NONE: std::sync::OnceLock<windows::WinUi> = std::sync::OnceLock::new();
         let ui = self.wins.get(&self.ui_current).unwrap_or_else(|| NONE.get_or_init(windows::WinUi::default));
+        let snippets_status = self.workspace.snippets.said.as_ref().map(form::SaveOutcome::of);
+        let (file, status, saving) = match self.workspace.settings_section {
+            Section::Snippets => (&self.snippets_file, snippets_status.as_ref(), self.workspace.snippets.is_writing()),
+            _ => (&self.settings_file, self.settings_status.as_ref(), self.saving > 0),
+        };
         let look = Look {
             languages: &self.workspace.languages,
             theme: &self.theme,
@@ -48,10 +54,10 @@ impl App {
             form: self.workspace.settings_tab.map(|_| form::Form {
                 settings: &self.settings,
                 themes: &self.workspace.themes,
-                status: self.settings_status.as_ref(),
-                saving: self.saving > 0,
+                status,
+                saving,
                 editing: self.font_field.as_deref(),
-                file: &self.settings_file,
+                file,
                 problems: &self.workspace.problems,
                 agents: installed_agents(&self.workspace),
                 voices: self.workspace.echo.voices(),
@@ -90,6 +96,13 @@ impl App {
             self.workspace.settings_scroll = drawn.scroll;
             self.workspace.settings_page = drawn.view;
             self.workspace.settings_most = (drawn.total - drawn.view).max(0.0);
+        }
+        // The snippets' form, the fields' room for their text.
+        if let Some(draft) = &mut self.workspace.snippets.draft {
+            for drawn in &scene.snippet_fields {
+                draft.input_mut(drawn.field).drawn(drawn.room);
+                draft.reveal = false;
+            }
         }
         // The chat panel's list, held within what there is.
         if let Some((most, _)) = scene.chat_most {

@@ -46,7 +46,7 @@ impl App {
                     .and_then(|id| self.save_setting("agent", toml::Value::String(id)).map(|_| ())),
                 _ => Err(refusals::usage(Theirs::code("agent.favourite <catalog id>|most-used")).into()),
             },
-            _ => self.workspace.run(command, args),
+            _ => self.run_in_model(command, args),
         };
         if let Err(why) = &result {
             self.workspace.say(why.clone());
@@ -66,8 +66,14 @@ impl App {
     }
 
     fn finish_input_command(&mut self, command: Command) -> bool {
-        let is_input =
-            matches!(command, Command::LineStart | Command::LineEnd | Command::DeleteToLineStart | Command::SendText);
+        let is_input = matches!(
+            command,
+            Command::LineStart
+                | Command::LineEnd
+                | Command::DeleteToLineStart
+                | Command::SendText
+                | Command::RunSnippet
+        );
         if is_input && let Some(pane) = self.workspace.layout.focused() {
             self.sent_input(pane, Instant::now());
             return true;

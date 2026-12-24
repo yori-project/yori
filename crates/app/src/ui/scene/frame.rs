@@ -187,7 +187,7 @@ fn dialogs(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
         s.cursor = None;
     }
     if let Some(jump) = &w.win().jump {
-        super::super::jump::draw(s, jump, look, fonts);
+        super::super::jump::draw(s, jump, w.snippet_runs_in().as_deref(), look, fonts);
         s.cursor = None;
     }
 }

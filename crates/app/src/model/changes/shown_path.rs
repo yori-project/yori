@@ -13,7 +13,7 @@ pub fn shown_path(path: &str) -> String {
 
 /// One character as shown: itself, or its escape when it is a format
 /// character or a line or paragraph separator (which git leaves as it is).
-fn shown_char(c: char) -> String {
+pub fn shown_char(c: char) -> String {
     if is_format(c) || matches!(c, '\u{2028}' | '\u{2029}') { format!("\\u{{{:x}}}", c as u32) } else { c.to_string() }
 }
 

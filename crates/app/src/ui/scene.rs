@@ -125,6 +125,8 @@ pub struct Scene {
     pub(super) extension_controls: Vec<(crate::panel::Hit, f32)>,
     /// The settings tab's rows, as drawn (`state`'s `settings.rows`).
     pub settings_rows: Vec<super::form::RowDrawn>,
+    /// The fields of the snippets' form, as drawn.
+    pub(super) snippet_fields: Vec<super::snippets::FieldDrawn>,
     /// Each machine's sidebar row, as drawn (`state`'s
     /// `sidebar.machines[].drawn`).
     pub machine_rows: Vec<super::sidebar::MachineRowDrawn>,
@@ -152,6 +154,12 @@ impl Scene {
 
     pub(super) fn boxed(&mut self, rect: Rect, fill: Rgba, border: Rgba, border_width: f32, radius: f32) {
         self.items.push(Item::Rect { rect, fill, border, border_width, radius });
+    }
+
+    /// What the items drawn next are clipped to.
+    pub(super) fn clip_now(&self) -> Option<Rect> {
+        let last = self.items.iter().rev().find_map(|item| if let Item::Clip(to) = item { Some(*to) } else { None });
+        last.flatten()
     }
 
     pub(super) fn dot(&mut self, cx: f32, cy: f32, d: f32, colour: Rgba) {

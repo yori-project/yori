@@ -88,6 +88,7 @@ pub mod share;
 mod shells;
 pub mod sidebar;
 mod sidebar_card;
+mod snippets;
 pub mod sound;
 pub mod sshcard;
 mod strip_dragging;
@@ -310,6 +311,11 @@ pub struct App {
     font_problem: Option<Said>,
     /// `settings.toml`'s place, as the settings tab says it.
     settings_file: String,
+    /// `snippets.toml`'s, likewise.
+    snippets_file: String,
+    /// The last key pressed in the snippets' form, and the last clicks.
+    snippet_press: Option<snippets::PressedIn>,
+    snippet_clicks: Option<snippets::FieldClicks>,
     _automation: automation::Server,
     /// The window the app's own fields are (`windows.rs`).
     ui_current: crate::model::layout::WindowId,
@@ -317,8 +323,10 @@ pub struct App {
     wins: std::collections::BTreeMap<crate::model::layout::WindowId, windows::WinUi>,
     /// The model's window each OS window is.
     winit_ids: HashMap<winit::window::WindowId, crate::model::layout::WindowId>,
-    /// `window.close` in the last window: quit once the event is done.
+    /// `window.close` in the last window, or ⌘Q: quit once the event is done.
     quit_asked: bool,
+    /// Keeps the macOS Quit menu target alive.
+    quit_menu: Option<platform::QuitMenu>,
     /// The model's version the windows' titles were last set at.
     titled: Option<u64>,
 }

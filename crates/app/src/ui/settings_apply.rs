@@ -29,6 +29,10 @@ impl App {
         match notice {
             config::Notice::Loaded(loaded) => self.apply_config(*loaded),
             config::Notice::Saved { id, result } => self.saved(id, result),
+            config::Notice::SnippetsChanged(result) => {
+                self.workspace.on_snippets_changed(result);
+                self.redraw_all();
+            }
         }
     }
 
@@ -37,6 +41,7 @@ impl App {
         self.config_problems = loaded.problems;
         self.user_themes = loaded.themes;
         self.workspace.keymap = loaded.keymap;
+        self.workspace.snippets.list = loaded.snippets;
         let mut themes: Vec<(String, String)> =
             vec![("dark".into(), Theme::dark().name), ("light".into(), Theme::light().name)];
         themes.extend(self.user_themes.iter().map(|t| (t.id.clone(), t.theme.name.clone())));

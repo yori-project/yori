@@ -64,8 +64,12 @@ impl App {
     }
 
     /// A key in the settings tab's App section: arrows, Page Up and Down,
-    /// Home and End scroll it, as in a viewer.
+    /// Home and End scroll it, as in a viewer; over the snippets, some are
+    /// their rows'.
     pub(super) fn settings_key(&mut self, press: &KeyPress) {
+        if self.snippet_row_key(press) {
+            return;
+        }
         let line = self.cell.1.max(1.0) * 2.0;
         let page = (self.workspace.settings_page - line).max(line);
         let to = match press.chord_key() {

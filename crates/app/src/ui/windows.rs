@@ -340,9 +340,9 @@ impl App {
     /// The current window's OS window was closed by the person (its close
     /// button): the last one quits; another closes with its
     /// tabs, asking first when a terminal would end.
-    pub(super) fn close_requested(&mut self, event_loop: &ActiveEventLoop) {
+    pub(super) fn close_requested(&mut self) {
         if self.workspace.layout.windows().len() < 2 {
-            self.quit(event_loop);
+            self.quit_asked = true;
             return;
         }
         if let Err(why) = self.workspace.close_window(None) {

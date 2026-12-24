@@ -227,6 +227,8 @@ pub enum Target {
     SettingsSection(crate::model::workspace::Section),
     /// The narrow settings tab's section button, or its menu.
     SettingsMenu(crate::model::workspace::SectionMenuHit),
+    /// Something in the Snippets section.
+    Snippets(crate::ui::snippets::Hit),
     /// A Machines card's field: its name or its SSH address.
     CardField(crate::model::machines::MachineId, crate::model::workspace::CardField),
     /// One of `~/.ssh/config`'s hosts under a card's SSH address field.

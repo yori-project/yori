@@ -8,13 +8,29 @@ use crate::model::layout::PaneId;
 use crate::model::viewer::Editor;
 
 #[derive(Clone, Copy)]
-struct EditorMods {
+pub(super) struct EditorMods {
     mac: bool,
-    primary: bool,
+    /// ⌘ on the Mac, Ctrl elsewhere.
+    pub(super) primary: bool,
     word: bool,
-    shift: bool,
+    pub(super) shift: bool,
     alt: bool,
     cmd: bool,
+}
+
+impl EditorMods {
+    /// Those held with `press`, as `platform` uses them.
+    pub(super) fn of(press: &KeyPress, platform: Platform) -> EditorMods {
+        let mac = platform == Platform::Mac;
+        EditorMods {
+            mac,
+            primary: if mac { press.mods.super_.is_some() } else { press.mods.ctrl.is_some() },
+            word: if mac { press.mods.alt.is_some() } else { press.mods.ctrl.is_some() },
+            shift: press.mods.shift.is_some(),
+            alt: press.mods.alt.is_some(),
+            cmd: mac && press.mods.super_.is_some(),
+        }
+    }
 }
 
 impl App {
@@ -24,15 +40,7 @@ impl App {
         if !self.workspace.viewers.get(&pane).is_some_and(|v| v.is_editable()) {
             return false;
         }
-        let mac = self.platform == Platform::Mac;
-        let mods = EditorMods {
-            mac,
-            primary: if mac { press.mods.super_.is_some() } else { press.mods.ctrl.is_some() },
-            word: if mac { press.mods.alt.is_some() } else { press.mods.ctrl.is_some() },
-            shift: press.mods.shift.is_some(),
-            alt: press.mods.alt.is_some(),
-            cmd: mac && press.mods.super_.is_some(),
-        };
+        let mods = EditorMods::of(press, self.platform);
         let key = press.chord_key();
         if mods.primary && self.editor_shortcut(pane, key, mods) {
             return true;
@@ -171,7 +179,7 @@ impl App {
     }
 }
 
-fn apply_nav(e: &mut Editor, key: &str, page: isize, m: EditorMods) -> bool {
+pub(super) fn apply_nav(e: &mut Editor, key: &str, page: isize, m: EditorMods) -> bool {
     match key {
         "left" => move_horizontal(e, false, m),
         "right" => move_horizontal(e, true, m),
@@ -215,7 +223,7 @@ fn move_line_or_doc(e: &mut Editor, end: bool, m: EditorMods) {
     }
 }
 
-fn apply_delete(e: &mut Editor, forward: bool, m: EditorMods) {
+pub(super) fn apply_delete(e: &mut Editor, forward: bool, m: EditorMods) {
     match (forward, m.cmd, m.word) {
         (false, true, _) => e.backspace_line(),
         (false, false, true) => e.backspace_word(),

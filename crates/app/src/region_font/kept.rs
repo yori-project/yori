@@ -21,5 +21,5 @@ pub fn kept(app_home: &Path, offered: &Offered) -> Option<Vec<u8>> {
 
 /// Keep `font`, just fetched, for the next launch.
 pub fn keep(app_home: &Path, offered: &Offered, font: &[u8]) -> std::io::Result<()> {
-    crate::config::write_atomic(&place(app_home, offered), font)
+    crate::config::write_atomic(&place(app_home, offered), font, crate::config::NewFile::Usual)
 }

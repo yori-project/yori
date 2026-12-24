@@ -1,8 +1,8 @@
 //! The pane menu: a right click in a pane opens it at the
 //! pointer: "Copy link" first when the click is on a link, "Copy", "Paste",
-//! "Echo", "Stop echo" while the voice speaks, "Split right" and "Split down",
-//! then "Keep terminal" (or "Don't keep terminal" for a kept one), each dimmed
-//! where its command would do nothing. A pane bar's "+N" after its port
+//! "Create snippet", "Echo", "Stop echo" while the voice speaks, "Split
+//! right" and "Split down", then "Keep terminal" (or "Don't keep terminal"
+//! for a kept one), each dimmed where its command would do nothing. A pane bar's "+N" after its port
 //! chips opens it with the ports not drawn instead, one row each.
 
 use super::Workspace;
@@ -21,6 +21,8 @@ pub enum PaneMenuAction {
     Copy,
     /// `edit.paste`.
     Paste,
+    /// `snippet.create`.
+    CreateSnippet,
     /// `echo.selection`.
     Echo,
     /// Stop the voice: listed only while it speaks.
@@ -45,6 +47,7 @@ impl PaneMenuAction {
             PaneMenuAction::Paste => return Command::Paste.title(),
             PaneMenuAction::OpenPort(chip) => return Theirs::number(chip.text()).into(),
             PaneMenuAction::CopyLink => panes::copy_link(),
+            PaneMenuAction::CreateSnippet => return Command::CreateSnippet.title(),
             PaneMenuAction::Echo => panes::echo(),
             PaneMenuAction::StopEcho => panes::stop_echo(),
             PaneMenuAction::SplitRight => return Command::SplitRight.title(),
@@ -63,6 +66,7 @@ impl PaneMenuAction {
             PaneMenuAction::CopyLink | PaneMenuAction::OpenPort(_) => None,
             PaneMenuAction::Copy => Some(Command::Copy),
             PaneMenuAction::Paste => Some(Command::Paste),
+            PaneMenuAction::CreateSnippet => Some(Command::CreateSnippet),
             PaneMenuAction::Echo => Some(Command::EchoSelection),
             PaneMenuAction::StopEcho => None,
             PaneMenuAction::SplitRight => Some(Command::SplitRight),
@@ -211,6 +215,7 @@ impl Workspace {
             link.then(|| item(PaneMenuAction::CopyLink, false, false)).into_iter().collect();
         items.push(item(PaneMenuAction::Copy, !selection, link));
         items.push(item(PaneMenuAction::Paste, !typing, false));
+        items.push(item(PaneMenuAction::CreateSnippet, !selection, false));
         if self.echo_available() {
             items.push(item(PaneMenuAction::Echo, !echoes, true));
             if self.echo.echoing().is_some() {
@@ -315,6 +320,7 @@ mod tests {
             owned(&[
                 ("Copy", true),
                 ("Paste", false),
+                ("Create snippet", true),
                 ("Echo", true),
                 ("Split right", false),
                 ("Split down", false),
@@ -323,8 +329,8 @@ mod tests {
         );
         let items = w.pane_menu_items();
         assert_eq!(items[0].key, "⌘C");
-        assert_eq!(items[3].key, "⌘D");
-        assert!(items[2].divided && items[3].divided && !items[1].divided);
+        assert_eq!(items[4].key, "⌘D");
+        assert!(items[3].divided && items[4].divided && !items[1].divided && !items[2].divided);
 
         // A dimmed row isn't picked: the menu stays.
         assert_eq!(w.pane_menu_pick(Some(0)), None);
@@ -333,21 +339,22 @@ mod tests {
         w.pane_menu_step(1);
         assert_eq!(w.win().pane_menu.as_ref().unwrap().selected, Some(1));
         w.pane_menu_step(1);
-        assert_eq!(w.win().pane_menu.as_ref().unwrap().selected, Some(3));
+        assert_eq!(w.win().pane_menu.as_ref().unwrap().selected, Some(4));
         w.pane_menu_step(-1);
         w.pane_menu_step(-1);
-        assert_eq!(w.win().pane_menu.as_ref().unwrap().selected, Some(5), "wrapped to the last, Keep terminal");
+        assert_eq!(w.win().pane_menu.as_ref().unwrap().selected, Some(6), "wrapped to the last, Keep terminal");
 
         w.panes.get_mut(&pane).unwrap().screen.feed(b"some words");
         w.run(Command::SelectAll, &[]).unwrap();
         assert_eq!(rows(&w)[0], ("Copy".to_string(), false));
-        assert_eq!(w.pane_menu_pick(Some(2)), Some(PaneMenuAction::Echo));
+        assert_eq!(rows(&w)[2], ("Create snippet".to_string(), false));
+        assert_eq!(w.pane_menu_pick(Some(3)), Some(PaneMenuAction::Echo));
         assert!(w.win().pane_menu.is_none());
         w.run(Command::EchoSelection, &[]).unwrap();
         w.open_pane_menu(pane, (300.0, 200.0), None);
-        assert_eq!(rows(&w)[3], ("Stop echo".to_string(), false));
-        assert_eq!(w.pane_menu_items()[3].key, "Esc");
-        assert_eq!(w.pane_menu_pick(Some(3)), Some(PaneMenuAction::StopEcho));
+        assert_eq!(rows(&w)[4], ("Stop echo".to_string(), false));
+        assert_eq!(w.pane_menu_items()[4].key, "Esc");
+        assert_eq!(w.pane_menu_pick(Some(4)), Some(PaneMenuAction::StopEcho));
     }
 
     #[test]

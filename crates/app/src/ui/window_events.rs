@@ -28,6 +28,12 @@ impl ApplicationHandler<UserEvent> for App {
         // front one ends up current.
         let front = self.ui_current;
         platform::no_os_tabs(event_loop);
+        if self.quit_menu.is_none() {
+            let proxy = self.proxy.clone();
+            self.quit_menu = platform::intercept_quit(move || {
+                super::event_loop::send(&proxy, UserEvent::QuitAsked);
+            });
+        }
         if let Err(why) = self.create_surface(event_loop) {
             eprintln!("yori-app: {why}");
             event_loop.exit();
@@ -53,7 +59,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Wake | UserEvent::Paste { .. } | UserEvent::Automation(_) | UserEvent::GatherUsage(_)
         );
         self.turn(event_loop, event.reason(), |app| {
-            app.user_event_in(event_loop, event);
+            app.user_event_in(event);
             if everywhere {
                 app.redraw_all();
             }
@@ -79,7 +85,7 @@ impl ApplicationHandler<UserEvent> for App {
             _ => "a window event",
         };
         self.turn(event_loop, why, |app| {
-            app.window_event_in(event_loop, event);
+            app.window_event_in(event);
             // The pointer as a press, a move or a release left it: set only
             // when it changes.
             app.update_cursor();
@@ -97,7 +103,20 @@ impl ApplicationHandler<UserEvent> for App {
 }
 
 impl App {
-    fn user_event_in(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
+    fn user_event_in(&mut self, event: UserEvent) {
+        match event {
+            UserEvent::Automation(request) => {
+                let why = automation_reason(&request);
+                self.noting(&why, |app| app.automation(request));
+            }
+            UserEvent::Paste { to, text } => self.pasted(to, text),
+            UserEvent::Notification(heard) => self.heard_notification(heard),
+            UserEvent::QuitAsked => self.quit_asked = true,
+            other => self.worker_event(other),
+        }
+    }
+
+    fn worker_event(&mut self, event: UserEvent) {
         match event {
             UserEvent::Wake => self.take_notices(),
             UserEvent::Panel(window, reply) => self.panel_replied(window, reply),
@@ -106,21 +125,13 @@ impl App {
                 self.workspace.refresh_jump();
             }
             // More of the installed fonts is known: rows drawn without some for now again.
-            UserEvent::Fonts => {
-                if self.provisional {
-                    self.redraw();
-                }
-            }
-            UserEvent::Automation(request) => {
-                let why = automation_reason(&request);
-                self.noting(&why, |app| app.automation(request, event_loop));
-            }
-            UserEvent::Paste { to, text } => self.pasted(to, text),
+            UserEvent::Fonts if self.provisional => self.redraw(),
+            UserEvent::Fonts => {}
             UserEvent::Config(notice) => self.heard_config(notice),
             UserEvent::Mono(faces) => self.mono_loaded(faces),
             UserEvent::LanguageFont(attempt, heard) => self.heard_language_font(&attempt, heard),
-            UserEvent::Notification(heard) => self.heard_notification(heard),
             UserEvent::GatherUsage(round) => self.reporting.gather(round),
+            _ => unreachable!("handled in user_event_in"),
         }
     }
 
@@ -147,10 +158,10 @@ impl App {
         }
     }
 
-    fn window_event_in(&mut self, event_loop: &ActiveEventLoop, event: WindowEvent) {
+    fn window_event_in(&mut self, event: WindowEvent) {
         match event {
             // Its close button.
-            WindowEvent::CloseRequested => self.close_requested(event_loop),
+            WindowEvent::CloseRequested => self.close_requested(),
             WindowEvent::Resized(size) => self.resized(size),
             WindowEvent::Moved(position) => {
                 self.workspace.set_window(self.workspace.win().window, Some((position.x, position.y)));

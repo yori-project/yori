@@ -16,8 +16,8 @@ impl Workspace {
     /// as the sidebar lists them, those shared with you included (with
     /// their terminals, where a session has several), every machine (what
     /// the rail shows), every pin of the machines this home owns, each
-    /// other machine's SSH address and forwards, the open tabs, the
-    /// installed extensions, every command that runs alone, with its key,
+    /// other machine's SSH address and forwards, the open tabs, the snippets,
+    /// the installed extensions, every command that runs alone, with its key,
     /// and the themes.
     /// At most [`jump::MAX_CANDIDATES`] sessions, terminals and pins.
     pub fn jump_items(&self) -> Vec<Item> {
@@ -30,6 +30,7 @@ impl Workspace {
         items.extend(self.tab_items());
         items.extend(self.to_window_items());
         items.extend(self.hand_over_items());
+        items.extend(self.snippet_items());
         items.extend(self.extension_items());
         items.extend(self.command_items());
         items.extend(self.theme_items());

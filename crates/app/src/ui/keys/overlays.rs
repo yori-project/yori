@@ -62,14 +62,15 @@ impl App {
         true
     }
 
-    /// A question's keys: Enter answers yes, Escape no.
+    /// A question's keys: a new press of Enter answers yes, Escape no.
     fn prompt_key(&mut self, press: &KeyPress) {
         if press.action == KeyAction::Release {
             return;
         }
         self.redraw();
         match press.chord_key() {
-            Some("enter") => self.workspace.answer_enter(),
+            // Not the Enter still held from what asked.
+            Some("enter") if press.action == KeyAction::Press => self.workspace.answer_enter(),
             Some("escape") => self.workspace.answer(false),
             _ => {}
         }

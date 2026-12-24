@@ -68,6 +68,9 @@ impl App {
         }
         // Over its App section: that scrolls too.
         if over_settings {
+            if self.scroll_snippet_command(x, y, rows) {
+                return;
+            }
             // Held within what there is as it was drawn, so `state` never
             // says more than the next frame shows.
             let to = self.workspace.settings_scroll + rows as f32 * self.cell.1;

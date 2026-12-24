@@ -14,7 +14,9 @@ impl App {
     /// ⌘C: the focused pane's selection onto the clipboard, as plain
     /// text; nothing without a selection.
     pub(super) fn copy(&mut self) -> Result<(), Said> {
-        let Some(text) = self.workspace.selection_text() else { return Ok(()) };
+        let selected =
+            if self.workspace.snippet_form_shown() { self.form_selection() } else { self.workspace.selection_text() };
+        let Some(text) = selected else { return Ok(()) };
         self.clipboard.as_ref().map_err(|why| why.clone())?.write(&text)
     }
 
@@ -31,14 +33,14 @@ impl App {
         if self.workspace.git_field_open() {
             return self.paste_into_field();
         }
+        if let Some(to) = self.form_paste() {
+            return self.read_for_app(to);
+        }
         if let Some((pane, v)) = self.workspace.shown_viewer() {
             if !v.is_editable() {
                 return Err(refusals::read_only_file().into());
             }
-            if self.paste_reading {
-                return Err(refusals::still_pasting().into());
-            }
-            return self.read_clipboard(PasteTo::Viewer(pane));
+            return self.read_for_app(PasteTo::Viewer(pane));
         }
         let Some(pane) = self.workspace.layout.focused() else { return Err(refusals::no_pane().into()) };
         if !self.workspace.takes_typing(pane) {
@@ -56,19 +58,13 @@ impl App {
     /// ⌘V into the chat panel's composer: the whole clipboard, its line
     /// breaks kept.
     pub(super) fn paste_into_chat(&mut self) -> Result<(), Said> {
-        if self.paste_reading {
-            return Err(refusals::still_pasting().into());
-        }
-        self.read_clipboard(PasteTo::Chat)
+        self.read_for_app(PasteTo::Chat)
     }
 
     /// ⌘V into Jump anywhere's query or the settings form's field: the
     /// clipboard's first line.
     pub(super) fn paste_into_field(&mut self) -> Result<(), Said> {
-        if self.paste_reading {
-            return Err(refusals::still_pasting().into());
-        }
-        self.read_clipboard(PasteTo::Field)
+        self.read_for_app(PasteTo::Field)
     }
 
     fn panel_window_active(&self) -> bool {
@@ -88,6 +84,14 @@ impl App {
         }
     }
 
+    /// Read the clipboard for something of the app's own: one paste at a time.
+    fn read_for_app(&mut self, to: PasteTo) -> Result<(), Said> {
+        if self.paste_reading {
+            return Err(refusals::still_pasting().into());
+        }
+        self.read_clipboard(to)
+    }
+
     fn read_clipboard(&mut self, to: PasteTo) -> Result<(), Said> {
         let clipboard = self.clipboard.as_ref().map_err(|why| why.clone())?;
         let proxy = self.proxy.clone();
@@ -100,7 +104,7 @@ impl App {
 
     pub(super) fn pasted(&mut self, to: PasteTo, text: Result<String, Said>) {
         self.paste_reading = false;
-        let (pane, text) = match (to, text) {
+        match (to, text) {
             (PasteTo::Repository(window, revision), result) => {
                 let back = self.ui_current;
                 self.enter_window(window);
@@ -109,29 +113,24 @@ impl App {
                     self.redraw_in(window);
                 }
                 self.enter_window(back);
-                return;
             }
             (_, Err(why)) => {
                 self.workspace.say(why);
                 self.redraw();
-                return;
             }
-            (PasteTo::Pane(pane), Ok(text)) => (pane, text),
+            (PasteTo::Pane(pane), Ok(text)) => self.paste_into_pane(pane, &text),
             (PasteTo::Chat, Ok(text)) => {
                 self.workspace.chat_paste(&text);
                 self.redraw();
-                return;
             }
-            (PasteTo::Viewer(pane), Ok(text)) => {
-                self.paste_into_viewer(pane, &text);
-                return;
-            }
-            (PasteTo::Field, Ok(text)) => {
-                self.paste_into_open_field(&text);
-                return;
-            }
-        };
-        let Some(bytes) = self.workspace.panes.get(&pane).map(|p| p.screen.encode_paste(&text)) else { return };
+            (PasteTo::Viewer(pane), Ok(text)) => self.paste_into_viewer(pane, &text),
+            (PasteTo::Snippet { draft, field }, Ok(text)) => self.paste_into_snippet(draft, field, &text),
+            (PasteTo::Field, Ok(text)) => self.paste_into_open_field(&text),
+        }
+    }
+
+    fn paste_into_pane(&mut self, pane: crate::model::layout::PaneId, text: &str) {
+        let Some(bytes) = self.workspace.panes.get(&pane).map(|p| p.screen.encode_paste(text)) else { return };
         // In pieces: no one input bigger than the daemon passes on whole.
         if self.workspace.paste_to(pane, bytes) {
             self.sent_input(pane, Instant::now());

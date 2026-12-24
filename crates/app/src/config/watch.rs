@@ -279,7 +279,7 @@ mod macos {
 
         pub fn watch_files(&mut self, config: &Path, loaded: &Loaded) {
             let mut paths = folders(config);
-            paths.extend([config.join("settings.toml"), config.join("keys.toml")]);
+            paths.extend(["settings.toml", "keys.toml", crate::model::snippets::FILE].map(|file| config.join(file)));
             paths.extend(loaded.themes.iter().map(|t| config.join("themes").join(format!("{}.toml", t.id))));
             paths.extend(loaded.language_files.iter().map(|file| file.path.clone()));
             self.rewatch(&paths);

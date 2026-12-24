@@ -245,19 +245,26 @@ impl Workspace {
 
     /// `settings.machines`: the settings tab, on Machines.
     pub(super) fn open_machine_settings(&mut self) {
-        self.settings_section = Section::Machines;
         self.open_settings();
-        // The `yori` an update runs, found as Add a machine's.
-        self.effects.push(Effect::Connect(crate::model::connect::ConnectEffect::Prepare));
+        if self.settings_section == Section::Machines {
+            // The `yori` an update runs, found as Add a machine's.
+            self.effects.push(Effect::Connect(crate::model::connect::ConnectEffect::Prepare));
+        } else {
+            self.show_section(Section::Machines);
+        }
     }
 
-    /// One of the headings at the top of the settings tab picked.
+    /// One of the headings at the top of the settings tab picked. A snippet
+    /// being written there is asked about first.
     pub fn show_section(&mut self, section: Section) {
-        if self.settings_section != section {
+        if self.settings_section != section && !self.draft_holds(super::AfterDraft::Section(section)) {
+            self.snippets.said = None;
             self.settings_section = section;
-            self.machine_settings.typing = None;
             if section == Section::Machines {
+                // A field given the keys on the way here keeps them.
                 self.effects.push(Effect::Connect(crate::model::connect::ConnectEffect::Prepare));
+            } else {
+                self.machine_settings.typing = None;
             }
         }
     }
@@ -309,11 +316,13 @@ impl Workspace {
         }
     }
 
-    /// The settings tab closed (⌘W): a question asked on a card, and a
-    /// field being typed in, go with it.
+    /// The settings tab closed (⌘W): a question asked on a card, a field
+    /// being typed in and a snippet's form go with it.
     pub(super) fn settings_closed(&mut self) {
         self.cancel_card_question();
         self.machine_settings.typing = None;
+        self.snippets.draft = None;
+        self.snippets.said = None;
     }
 
     /// The section's scroll moved by `by` pixels (the wheel over it).

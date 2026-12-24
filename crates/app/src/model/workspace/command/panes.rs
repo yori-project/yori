@@ -88,6 +88,8 @@ impl Workspace {
             | Command::ScrollLineDown
             | Command::ScrollTop
             | Command::ScrollBottom => self.scroll_view(command),
+            Command::RunSnippet => self.run_snippet(args),
+            Command::CreateSnippet => self.create_snippet(),
             // The window runs these itself: they need the clipboard.
             Command::Copy | Command::Paste => Err(refusals::needs_window().into()),
             other => unreachable!("`{}` is another group's", other.id()),

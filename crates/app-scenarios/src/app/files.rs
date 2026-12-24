@@ -48,6 +48,22 @@ impl App {
         std::os::unix::fs::symlink(self.dir.join("not-mounted/settings.toml"), &file).context("linking the settings")
     }
 
+    /// Write `snippets.toml` in place, as an editor does.
+    pub fn writes_snippets(&self, text: &str) -> Result<()> {
+        std::fs::write(self.dir.join("config/snippets.toml"), text).context("writing the app's snippets")
+    }
+
+    /// What its `snippets.toml` holds.
+    pub fn snippets(&self) -> Result<String> {
+        std::fs::read_to_string(self.dir.join("config/snippets.toml")).context("reading the app's snippets")
+    }
+
+    /// Who may read and write its `snippets.toml`.
+    pub fn snippets_mode(&self) -> Result<u32> {
+        let file = std::fs::metadata(self.dir.join("config/snippets.toml")).context("the app's snippets")?;
+        Ok(file.permissions().mode() & 0o777)
+    }
+
     /// What its `usage.json` holds.
     pub fn usage(&self) -> Result<Value> {
         let text = std::fs::read(self.dir.join("app/usage.json")).context("reading usage.json")?;

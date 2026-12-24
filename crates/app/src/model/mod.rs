@@ -61,6 +61,7 @@ pub mod shells;
 pub mod sidebar;
 pub mod sidebar_note;
 pub mod sidebar_top;
+pub mod snippets;
 pub mod state;
 pub mod strip;
 pub mod strip_names;

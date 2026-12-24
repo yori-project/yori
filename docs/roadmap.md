@@ -53,6 +53,11 @@ crates.
   language or change a shipped one, with a guide.
 - **T5t.6 Refusals in the app's words**: the daemon's reasons as values,
   worded by the app. Its part needs a gate in the daemon's repository.
+## M5u — Snippets ([gate](gates/M5u.md), locked 2026-12-24)
+
+- **T5u.1 Snippets** ([design](designs/snippets.md)) Keep a command under a
+  name in `snippets.toml`, made from a pane's selection or in Settings, and
+  run it in the focused terminal by picking it in Jump anywhere.
 
 ## M8: Anywhere, and the cloud tier (optional for users)
 

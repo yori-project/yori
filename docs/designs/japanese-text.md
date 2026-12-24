@@ -149,7 +149,7 @@ the table's size.
   variable font's weights. 、 beside Latin text at its own size. A region
   changed with text on screen. The download's states, with a server that lies
   about the size, the hash, the redirect and the end, or goes silent.
-- S-192 on Linux, with no Japanese font seen and with a local server in place
+- S-198 on Linux, with no Japanese font seen and with a local server in place
   of the publisher (harness builds only).
 - By hand, once, on a Mac and on Windows: 直, 骨 and 刃 in Japanese forms.
 

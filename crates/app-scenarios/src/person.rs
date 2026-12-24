@@ -12,6 +12,7 @@ mod git_menu;
 mod languages;
 mod links;
 mod pointing;
+mod snippets;
 mod update_pill;
 mod usage;
 
@@ -28,5 +29,6 @@ pub use git_menu::GitMenuSteps;
 pub use languages::LanguageSteps;
 pub use links::LinkSteps;
 pub use pointing::PointingSteps;
+pub use snippets::SnippetSteps;
 pub use update_pill::UpdatePillSteps;
 pub use usage::{UsageSetting, UsageSteps};

@@ -46,7 +46,7 @@ impl App {
         let Some(jump) = self.workspace.win_mut().jump.as_mut() else { return };
         match press.chord_key() {
             Some("escape") => self.workspace.win_mut().jump = None,
-            Some("enter") => self.jump_pick(),
+            Some("enter") => self.jump_enter(press.action),
             Some("up") => jump.step(-1),
             Some("down") => jump.step(1),
             Some("backspace") => jump.backspace(&recent),
@@ -55,6 +55,15 @@ impl App {
                 jump.type_text(&press.text, &recent);
             }
             _ => {}
+        }
+    }
+
+    /// Enter in Jump anywhere. Only a new press runs something in a terminal:
+    /// not the Enter still held from what came before.
+    fn jump_enter(&mut self, action: KeyAction) {
+        let runs_snippet = self.workspace.win().jump.as_ref().is_some_and(|j| j.selected_snippet().is_some());
+        if !(runs_snippet && action == KeyAction::Repeat) {
+            self.jump_pick();
         }
     }
 
@@ -101,6 +110,7 @@ impl App {
             }
             JumpTarget::Pin { machine, pin } => self.workspace.pick_pin(&MachineId::new(machine.clone()), *pin),
             JumpTarget::Command(command) => self.run_command(*command, &[]),
+            JumpTarget::Snippet(id) => self.run_command(Command::RunSnippet, std::slice::from_ref(id)),
             _ => unreachable!("a command with arguments ran above, and a theme is `pick_theme`'s"),
         }
     }

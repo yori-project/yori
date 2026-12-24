@@ -14,6 +14,14 @@ pub(super) fn draw(s: &mut Scene, action: &PaneMenuAction, at: Rect, colour: Rgb
         PaneMenuAction::Echo | PaneMenuAction::StopEcho => voice(s, &g, action),
         PaneMenuAction::SplitRight | PaneMenuAction::SplitDown => split(s, &g, action),
         PaneMenuAction::Keep | PaneMenuAction::DontKeep => keep(s, &g, action),
+        // Lines of text, and a plus.
+        PaneMenuAction::CreateSnippet => {
+            g.line(s, [4.0, 6.0], [20.0, 6.0]);
+            g.line(s, [4.0, 12.0], [12.0, 12.0]);
+            g.line(s, [4.0, 18.0], [9.0, 18.0]);
+            g.line(s, [17.0, 12.0], [17.0, 20.0]);
+            g.line(s, [13.0, 16.0], [21.0, 16.0]);
+        }
         // An arrow up and out, as a port chip's `↗`.
         PaneMenuAction::OpenPort(_) => {
             g.line(s, [6.0, 18.0], [18.0, 6.0]);

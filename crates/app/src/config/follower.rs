@@ -2,7 +2,7 @@
 //! write what the window asks.
 
 use super::confirming::Confirming;
-use super::{Last, Notice, Request, load, set, watch};
+use super::{Last, Notice, Request, load, set, snippets, watch};
 use crate::model::keymap::Platform;
 use crate::paths::Paths;
 use std::ops::ControlFlow;
@@ -53,6 +53,12 @@ impl<N: Fn(Notice)> Follower<N> {
                         reloaded = true;
                     }
                     (self.notify)(Notice::Saved { id, result: saved });
+                }
+                Ok(Request::Snippets(change)) => {
+                    let changed = snippets::change(&self.paths.config, &change);
+                    self.reload();
+                    reloaded = true;
+                    (self.notify)(Notice::SnippetsChanged(changed));
                 }
                 Ok(Request::Reload) if !reloaded => {
                     self.reload();
