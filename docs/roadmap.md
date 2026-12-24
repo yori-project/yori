@@ -44,6 +44,27 @@ crates.
   name in `snippets.toml`, made from a pane's selection or in Settings, and
   run it in the focused terminal by picking it in Jump anywhere.
 
+## M5v — Customisable quick actions ([gate](gates/M5v.md), locked 2026-12-24)
+
+- **T5v.1 Quick action model, `actions.toml` and icon loader** Define reusable
+  quick actions once in `actions.toml` (snippets, agents, built-in panels,
+  installed extensions and built-in commands), pre-bundled snippet glyphs and
+  tints, and custom user SVG/PNG icons under `<config>/icons/actions/` using
+  `model::icon` bounds.
+- **T5v.2 Left-hand sidebar hover and Tabs `+` dropdown** Render Pin, Folder
+  and File hover buttons from resolved surface lists with an inline cap and
+  `···` overflow popover; add a grouped `QUICK ACTIONS` section, continuous
+  `1–9` keys, unavailable dimming and `Customise quick actions…` to the `+`
+  new-tab menu.
+- **T5v.3 Pane bar action track** Place custom quick actions left of a 1 px
+  hairline divider on the pane bar's action track, integrate into
+  `model::panebar::DROP_ORDER` with a single `⚡` narrow-pane overflow
+  trigger, active toggle state and D26 watching dimming.
+- **T5v.4 Settings → Quick actions and Jump anywhere** Add the Quick actions
+  section in Settings (surface switcher, live preview strip, reorder, inline
+  editor with snippet-only icon picker and automatic icons for agents, panels
+  and extensions) and expose user quick actions in Jump anywhere (`⌘K`).
+
 ## M8: Anywhere, and the cloud tier (optional for users)
 
 Reshaped by the owner on 2026-11-17. The base app keeps working with no

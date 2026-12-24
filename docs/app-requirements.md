@@ -29,7 +29,10 @@ the milestone that builds them.
    clicking it again hides them. (No "combine" action: removed by the owner,
    2026-11-03. Changed by the owner, 2026-12-11, gate M5q: a click opened a
    new terminal tab, now the hover's button, and a pin no longer shows how
-   many tabs are open in it: its sessions are listed under it.)
+   many tabs are open in it: its sessions are listed under it. Extended by
+   the owner, 2026-12-24, gate M5v: quick actions are customisable across
+   left-hand sidebar hover rows, pane bar action tracks and the tabs `+`
+   dropdown, with these three kept as the pin defaults.)
 8. **Real program icons.** When an agent or tool runs, its official icon
    appears in the pane bar, the tab, the agents section and the quick actions.
 9. **Splits and pane keys.** ⌘D splits; ⌘[ and ⌘] move between panes.
@@ -81,8 +84,8 @@ users reported most often.
   turned off.
 - **One navigation structure.** The sidebar is the only navigation
   structure. Jump anywhere (⌘K) is the keyboard way to get anywhere;
-  it searches what the sidebar shows, the open tabs, the person's snippets
-  and the commands, nothing else.
+  it searches what the sidebar shows, the open tabs, the person's snippets,
+  their quick actions and the commands, nothing else.
 - **No global bars.** Nothing spans the top or bottom of the window. What
   would go there belongs in the sidebar or a pane bar.
 - **Panes don't vanish.** When a program exits, its pane shows that it
