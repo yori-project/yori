@@ -181,8 +181,11 @@ impl App {
     }
 
     /// A composition left in the snippets' form once it hasn't the keys:
-    /// whether there was one.
+    /// whether there was one. Events in another window never touch it.
     fn clear_stale_snippet_marked(&mut self) -> bool {
+        if !self.workspace.has_settings(self.ui_current) {
+            return false;
+        }
         let shown = self.workspace.snippet_form_shown() && self.workspace.win().jump.is_none();
         !shown && self.workspace.snippets.draft.as_mut().is_some_and(crate::model::snippets::Draft::stop_composing)
     }

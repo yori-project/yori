@@ -31,7 +31,8 @@ impl Workspace {
     /// that wouldn't is let go.
     pub(in super::super) fn draft_holds(&mut self, next: Next) -> bool {
         if self.snippets.is_writing() {
-            self.snippets.waiting = Some(next);
+            let replaced = self.snippets.waiting.replace(next);
+            self.drop_next(replaced);
             return true;
         }
         if self.snippets.draft.as_ref().is_some_and(Draft::is_changed) {
@@ -55,7 +56,7 @@ impl Workspace {
     }
 
     /// Whether window `window` shows the settings tab.
-    pub(in super::super) fn has_settings(&self, window: WindowId) -> bool {
+    pub fn has_settings(&self, window: WindowId) -> bool {
         self.settings_tab.and_then(|pane| self.layout.window_of_pane(pane)) == Some(window)
     }
 

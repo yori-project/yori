@@ -237,6 +237,29 @@ fn a_quit_is_dropped_when_the_write_it_waited_for_fails() {
 }
 
 #[test]
+fn a_quit_waiting_on_a_write_is_dropped_if_another_action_replaces_it() {
+    let (mut w, _) = from_a_selection();
+    w.save_draft(false);
+    assert!(!w.may_quit());
+    w.show_section(Section::General);
+    assert_eq!(w.take_quit(), Some(false));
+    w.on_snippets_changed(Ok(()));
+    assert_eq!(w.settings_section, Section::General);
+    assert_eq!(w.take_quit(), None);
+}
+
+#[test]
+fn running_a_snippet_clears_a_passing_pane_error() {
+    let (mut w, pane) = at_a_shell();
+    let p = w.panes.get_mut(&pane).unwrap();
+    p.error = Some("input refused".into());
+    p.error_passes = true;
+    run(&mut w, "t").unwrap();
+    assert_eq!(w.panes[&pane].error, None);
+    assert!(!w.panes[&pane].error_passes);
+}
+
+#[test]
 fn delete_asks_and_its_row_stays_until_the_file_is_written() {
     let (mut w, _) = at_a_shell();
     w.ask_to_delete_snippet("t");

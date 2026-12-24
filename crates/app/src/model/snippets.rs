@@ -110,7 +110,12 @@ pub fn kept_command(command: &str) -> Result<String, String> {
 
 /// Refuse a `command` longer than one may be.
 fn fits(command: &str) -> Result<(), String> {
-    match command.len() {
+    fits_bytes(command.len())
+}
+
+/// Refuse `len` bytes if longer than a command may be.
+fn fits_bytes(len: usize) -> Result<(), String> {
+    match len {
         n if n > MAX_COMMAND => Err(format!("that's too long for a snippet: {n} bytes, and {MAX_COMMAND} is the most")),
         _ => Ok(()),
     }

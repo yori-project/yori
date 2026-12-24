@@ -215,6 +215,14 @@ fn what_is_typed_in_a_name_is_one_line_and_a_command_keeps_its_tabs_and_lines() 
     assert_eq!((text.name(), text.command()), ("Say it!", "\ta\nb"));
     assert!(draft.paste(Field::Command, &"x".repeat(MAX_COMMAND + 1)).unwrap_err().contains("too long"));
     assert_eq!(draft.text().unwrap().command(), "\ta\nb", "nothing of it went in");
+    // A second paste whose combined length exceeds the cap is refused, while replacing a full selection fits.
+    let half = "x".repeat(MAX_COMMAND / 2 + 10);
+    draft.focused().select_all();
+    draft.paste(Field::Command, &half).unwrap();
+    assert!(draft.paste(Field::Command, &half).unwrap_err().contains("too long"));
+    draft.focused().select_all();
+    draft.paste(Field::Command, &"z".repeat(MAX_COMMAND)).unwrap();
+    assert_eq!(draft.text().unwrap().command().len(), MAX_COMMAND);
 }
 
 #[test]

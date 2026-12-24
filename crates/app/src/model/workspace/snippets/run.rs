@@ -34,6 +34,9 @@ impl Workspace {
             // As a paste, it guesses nothing: the guesses before it close.
             p.predict.typed(Key::Other, &p.frame, true, now);
             p.scroll_to_bottom();
+            if std::mem::take(&mut p.error_passes) {
+                p.error = None;
+            }
         }
         self.effects.push(Effect::Input { pane, bytes });
         Ok(())

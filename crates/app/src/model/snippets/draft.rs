@@ -3,7 +3,7 @@
 //! saved.
 
 use super::input::Input;
-use super::{MAX_NAME, Snippet, Text, fits};
+use super::{MAX_NAME, Snippet, Text};
 use crate::model::layout::PaneId;
 use crate::model::viewer::Editor;
 
@@ -167,8 +167,11 @@ impl Draft {
                 self.name.editor.insert_text(&line);
             }
             Field::Command => {
-                fits(text)?;
-                self.command.editor.paste(text);
+                let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+                let selected = self.command.editor.selection_text().map_or(0, |s| s.len());
+                let total = self.command.editor.text().len().saturating_sub(selected).saturating_add(normalized.len());
+                super::fits_bytes(total)?;
+                self.command.editor.paste(&normalized);
             }
         }
         Ok(())
