@@ -12,7 +12,8 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, LazyLock};
 
 /// The packs built into the app, by tag.
-pub(super) const SHIPPED: &[(&str, &str)] = &[("en", include_str!("../../languages/en.toml"))];
+pub(super) const SHIPPED: &[(&str, &str)] =
+    &[("en", include_str!("../../languages/en.toml")), ("ja", include_str!("../../languages/ja.toml"))];
 
 /// The English built in, which has every text.
 static ENGLISH: LazyLock<Arc<Layer>> = LazyLock::new(|| {
