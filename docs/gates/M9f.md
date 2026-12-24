@@ -136,3 +136,4 @@ The stage is done when all of these hold:
 | Q | Was | Now | Date | Why |
 |---|---|---|---|---|
 | Q1 | The README and the website say what is sent | The README and the setting do | 2026-12-23 | The owner doesn't want it on the website |
+| Q3, Q5 | A report holds random IDs and session counts | It also says the system (macOS, Linux or Windows) and Yori release of the app and of each machine, from 0.1.31 ([design](../designs/usage-system.md)) | 2026-12-24 | The owner wants to see which systems and releases are in use |
