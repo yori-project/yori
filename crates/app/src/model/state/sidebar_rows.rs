@@ -219,7 +219,7 @@ fn files(w: &Workspace) -> Vec<Value> {
                 "depth": depth + 1, "rect": null,
             })),
             Row::EntryNote { machine, pin, folder, text, depth } => Some(json!({
-                "machine": machine.as_str(), "pin": pin_id(pin), "path": folder, "kind": "note", "note": text,
+                "machine": machine.as_str(), "pin": pin_id(pin), "path": folder, "kind": "note", "note": w.languages.show(text).text(),
                 "depth": depth + 1, "rect": null,
             })),
             _ => None,

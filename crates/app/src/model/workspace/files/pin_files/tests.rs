@@ -86,9 +86,9 @@ fn a_pins_click_shows_its_files_under_its_sessions_and_a_second_hides_them_openi
     assert!(w.files.trees[&build].is_expanded(Top::Pin(ci), "/home/b/code/ci/src"));
     assert_eq!(listings(&mut w), [("code/ci/src".to_string(), Asker::Sidebar)]);
     let outside = w.run(Command::ToggleFolder, &args(&["build", "/srv/x", "ci"])).unwrap_err();
-    assert_eq!(outside, "/srv/x isn't in ci".into());
+    assert_eq!(outside.in_english(), "/srv/x isn't in ci");
     let closed = w.run(Command::ToggleFolder, &args(&["build", "/srv/out/a", "out"])).unwrap_err();
-    assert_eq!(closed, "out's files aren't shown".into());
+    assert_eq!(closed.in_english(), "out's files aren't shown");
     // `pin.files` does what the click does: hidden, its folders forgotten.
     w.run(Command::PinFiles, &args(&["build", "ci"])).unwrap();
     assert!(!is_open(&w, &build, ci));

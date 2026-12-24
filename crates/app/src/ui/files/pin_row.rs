@@ -8,6 +8,8 @@ use super::super::canvas::Canvas;
 use super::super::scene::{Look, Scene, Target, baseline};
 use super::super::text::Face;
 use super::{Editing, code_icon, pin_icon, terminal_icon, text};
+use crate::language::Message;
+use crate::language::messages::files;
 use crate::language::messages::{machines, words};
 use crate::language::{Said, Theirs};
 use crate::model::catalog::{Entry as CatalogEntry, Kind};
@@ -72,9 +74,9 @@ pub(super) fn pin_row(c: &mut Canvas, w: &Workspace, row: Rect, p: &PinRow, e: &
     let shown = c.fonts.fit(Face::Ui, base, &name, (end - nx).max(0.0));
     let colour = if hovered { ui.text } else { ui.secondary };
     let b = baseline(c.fonts, Face::Ui, base, r.y, r.h);
-    text(c.s, nx, b, Face::Ui, base, colour.with_alpha(alpha), shown);
+    text(c.s, nx, b, Face::Ui, base, colour.with_alpha(alpha), c.look.show(Theirs::name(shown)));
     let on = w.machines.get(p.machine).map(|m| m.name.clone()).unwrap_or_default();
-    c.s.hit_area(r, t.row.clone(), row_tip(&name, &on, p.open));
+    c.s.hit_area(r, t.row.clone(), c.look.show(row_tip(&name, &on, p.open)));
     hits(
         c.s,
         w,
@@ -91,9 +93,9 @@ pub(super) fn pin_row(c: &mut Canvas, w: &Workspace, row: Rect, p: &PinRow, e: &
 }
 
 /// The row's tooltip: what its click does to its files now.
-fn row_tip(name: &str, on: &str, open: bool) -> String {
-    let does = if open { "hide" } else { "show" };
-    format!("Pin {name} on {on}: {does} its files")
+fn row_tip(name: &str, on: &str, open: bool) -> Message {
+    let (name, on) = (Theirs::name(name), Theirs::name(on));
+    if open { files::pin_hides(name, on) } else { files::pin_shows(name, on) }
 }
 
 /// What each part of a pin's row is, when clicked.
@@ -147,8 +149,8 @@ fn pushpin(c: &mut Canvas, r: Rect, t: &Targets, hovered: bool, alpha: f32) -> R
 fn missing(c: &mut Canvas, r: Rect) -> f32 {
     let small = super::super::sidebar::text_size(c.look) * 11.0 / 13.0;
     let end = r.right() - 4.0;
-    let meta = "missing".to_string();
-    let mw = c.fonts.measure(Face::Ui, small, &meta);
+    let meta = c.look.show(files::missing());
+    let mw = c.fonts.measure(Face::Ui, small, meta.text());
     let b = baseline(c.fonts, Face::Ui, small, r.y, r.h);
     text(c.s, end - 2.0 - mw, b, Face::Ui, small, c.ui().needs_you_text, meta);
     end - mw - 10.0
@@ -229,7 +231,11 @@ struct PinHits<'a, 'w> {
 /// pointer is there), drawn or not yet.
 fn hits(s: &mut Scene, w: &Workspace, h: PinHits<'_, '_>) {
     let (t, b, name, on) = (h.targets, h.buttons, h.name, h.on);
-    s.hit_area(b.terminal, t.terminal.clone(), format!("New terminal in {name} on {on}"));
+    s.hit_area(
+        b.terminal,
+        t.terminal.clone(),
+        h.look.show(files::new_terminal_in(Theirs::name(name), Theirs::name(on))),
+    );
     if let Some((rect, e)) = b.agent {
         s.hit_area(rect, t.agent.clone(), w.pin_agent_button_tip(h.machine, e, name, on));
     }
@@ -241,5 +247,5 @@ fn hits(s: &mut Scene, w: &Workspace, h: PinHits<'_, '_>) {
         };
         s.hit_area(*rect, t.editor.clone(), h.look.show(label));
     }
-    s.hit_area(h.unpin, t.unpin.clone(), format!("Unpin {name} on {on}"));
+    s.hit_area(h.unpin, t.unpin.clone(), h.look.show(files::unpin_on(Theirs::name(name), Theirs::name(on))));
 }

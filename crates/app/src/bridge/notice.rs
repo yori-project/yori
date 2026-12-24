@@ -176,7 +176,7 @@ pub enum Notice {
         /// The viewer's pane.
         pane: PaneId,
         /// What it gave.
-        result: Result<crate::model::workspace::Read, String>,
+        result: Result<crate::model::workspace::Read, Said>,
     },
     /// A viewer's file was written to its machine's daemon, or failed.
     Written {

@@ -7,6 +7,8 @@
 use super::super::super::files::{self as f, Refusal, Top};
 use super::super::Workspace;
 use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::refusals;
 use crate::model::machines::MachineId;
 use std::path::{Path, PathBuf};
 use yori_client::PinId;
@@ -42,7 +44,7 @@ impl Workspace {
         let shown = self.shown_pins(machine);
         match f::all_pins(&shown).iter().any(|(p, _)| p.id == pin) {
             true => Ok(()),
-            false => Err("that pin was unpinned".into()),
+            false => Err(refusals::unpinned().into()),
         }
     }
 
@@ -66,7 +68,7 @@ impl Workspace {
         self.pin_drawn(machine, pin)?;
         let full = self.full_path(machine, path);
         if full.is_relative() {
-            return Err("where that folder is isn't known yet: its machine's folders aren't listed".into());
+            return Err(refusals::folder_unknown().into());
         }
         // The pin's own folder: its tree shown or hidden, as its click.
         if self.kept_pin_folder(machine, pin).is_ok_and(|kept| kept == full) {
@@ -75,10 +77,10 @@ impl Workspace {
         let tree = self.files.trees.get(machine);
         let Some((_, folder)) = tree.and_then(|t| t.open_pins().find(|(p, _)| *p == pin)) else {
             let name = self.kept_pin_folder(machine, pin).map(|f| f::pin_name(&f))?;
-            return Err(format!("{name}'s files aren't shown").into());
+            return Err(refusals::pin_closed(Theirs::name(name)).into());
         };
         if !full.starts_with(folder) {
-            return Err(format!("{path} isn't in {}", f::pin_name(Path::new(folder))).into());
+            return Err(refusals::not_in_pin(Theirs::path(path), Theirs::name(f::pin_name(Path::new(folder)))).into());
         }
         if let Some(why) = self.refused_on(machine) {
             return Err(why);

@@ -13,6 +13,8 @@ use super::super::scene::Target;
 use super::super::text::Face;
 use super::super::viewer::{TextArea, file_text};
 use super::{HEAD, Tab};
+use crate::language::Said;
+use crate::language::messages::{files, words as says};
 use crate::model::changes::Hit as DiffHit;
 use crate::model::layout::Rect;
 use crate::model::theme::Rgba;
@@ -79,7 +81,8 @@ fn tree_row(tab: &mut Tab, entry: &TreeRow, row: Rect, selected: Option<&str>) {
     let (path, name, folder, expanded, depth) = match entry {
         TreeRow::Note { text, depth } => {
             let set = Type { face: Face::Ui, size: small, colour: ui.label };
-            return words(&mut tab.c, row, *depth, set, text);
+            let said = tab.c.look.show(text.clone());
+            return words(&mut tab.c, row, *depth, set, said);
         }
         TreeRow::More { .. } => return more(tab, row, entry),
         TreeRow::Entry { path, name, folder, expanded, depth, .. } => (path, name, *folder, *expanded, *depth),
@@ -105,12 +108,12 @@ fn more(tab: &mut Tab, row: Rect, entry: &TreeRow) {
     let ui = tab.c.ui();
     let hit = Hit::More(folder.clone());
     let colour = if tab.hovered(&hit) { ui.text } else { ui.label };
-    let said = format!("{hidden} more");
+    let said = tab.c.look.show(says::more(*hidden as u64));
     let set = Type { face: Face::Ui, size: Sizes::of(tab.c.look).small, colour };
-    words(&mut tab.c, row, *depth, set, &said);
+    words(&mut tab.c, row, *depth, set, said.clone());
     let shown = if folder.is_empty() { "the worktree" } else { folder };
     let target = tab.target(hit);
-    tab.c.s.hit_area(row, target, format!("Show {said} in {shown}"));
+    tab.c.s.hit_area(row, target, format!("Show {} in {shown}", said.text()));
 }
 
 /// A changed file's mark, or how many a folder holds, at the row's
@@ -172,11 +175,10 @@ fn as_text(tab: &mut Tab, w: &Workspace, detail: &Detail, card: Rect) {
     let z = Sizes::of(tab.c.look);
     let target = tab.target(Hit::Text);
     tab.c.s.hit_area(card, target, "");
-    let mut notes = viewer.doc().map(|d| d.notes()).unwrap_or_default();
-    notes.push(what.into());
-    notes.push("read-only".into());
-    let notes = notes.join(" · ");
-    let nw = tab.c.fonts.measure(Face::Ui, z.label, &notes);
+    let of_file = viewer.doc().map(|d| d.notes()).unwrap_or_default();
+    let state: Said = says::joined(what, files::read_only()).into();
+    let notes = tab.c.look.show(of_file.into_iter().rfold(state, |after, note| says::joined(note, after).into()));
+    let nw = tab.c.fonts.measure(Face::Ui, z.label, notes.text());
     let head = (card.y + 1.0, HEAD);
     tab.c.fitted(
         Rect::new(card.x + 12.0, head.0, card.w - 36.0 - nw, head.1),
@@ -186,7 +188,7 @@ fn as_text(tab: &mut Tab, w: &Workspace, detail: &Detail, card: Rect) {
     tab.c.text(
         Rect::new(card.right() - 12.0 - nw, head.0, 0.0, head.1),
         Type { face: Face::Ui, size: z.label, colour: ui.label },
-        &notes,
+        notes,
     );
     let inner = Rect::new(card.x + 8.0, card.y + HEAD + 8.0, card.w - 16.0, (card.h - HEAD - 14.0).max(0.0));
     let machine = w.machines.get(&viewer.machine).map(|m| m.name.as_str()).unwrap_or_default();

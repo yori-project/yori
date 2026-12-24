@@ -1,13 +1,19 @@
 //! The file viewer's tests.
 
 use super::*;
+use crate::language::Said;
 use yori_client::find::MAX_MATCHES;
+
+/// What the bar says of `doc`.
+fn notes(doc: &Doc) -> Vec<String> {
+    doc.notes().iter().map(Said::in_english).collect()
+}
 
 #[test]
 fn a_nul_in_the_first_8_kib_is_binary_and_nothing_is_drawn() {
     let doc = prepare(Path::new("logo.bin"), &[0, 159, 146, 150, 0, 1, 2], 2_300_000, false);
     assert!(doc.binary && doc.lines.is_empty());
-    assert_eq!(doc.notes(), ["binary file, 2.3 MB: not shown"]);
+    assert_eq!(notes(&doc), ["binary file, 2.3 MB: not shown"]);
     // Past the probe, a NUL is a control character, escaped.
     let mut late = vec![b'a'; BINARY_PROBE + 1];
     late.push(0);
@@ -21,9 +27,9 @@ fn a_big_file_is_cut_and_said_so_and_past_1_mib_is_plain() {
     let bytes = "fn x() {}\n".repeat(1000);
     let doc = prepare(Path::new("big.rs"), bytes.as_bytes(), 40_000_000, true);
     assert!(doc.cut && !doc.highlighted());
-    assert_eq!(doc.notes(), ["cut: the file is 40 MB", "not highlighted: over 1 MiB"]);
-    assert_eq!(size_words(812), "812 bytes");
-    assert_eq!(size_words(9_437_184), "9.4 MB");
+    assert_eq!(notes(&doc), ["cut: the file is 40 MB", "not highlighted: over 1 MiB"]);
+    assert_eq!(Said::from(size_words(812)).in_english(), "812 bytes");
+    assert_eq!(Said::from(size_words(9_437_184)).in_english(), "9.4 MB");
 }
 
 #[test]
@@ -35,7 +41,7 @@ fn encodings_are_read_as_q31_says() {
     let (text, enc) = decode(b"caf\xE9");
     assert_eq!((text.as_str(), enc), ("caf\u{FFFD}", Encoding::NotUtf8));
     let doc = prepare(Path::new("latin1.txt"), b"caf\xE9\n", 5, false);
-    assert_eq!(doc.notes(), ["not valid UTF-8"]);
+    assert_eq!(notes(&doc), ["not valid UTF-8"]);
     // UTF-16 with its byte-order mark isn't binary for its NULs.
     let doc = prepare(Path::new("u16.txt"), b"\xFF\xFEo\0k\0\n\0", 8, false);
     assert!(!doc.binary);

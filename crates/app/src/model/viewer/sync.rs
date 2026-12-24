@@ -3,6 +3,7 @@
 
 use super::super::highlight;
 use super::{Editor, HIGHLIGHT_MAX, INLINE_HIGHLIGHT_MAX, Shown, Viewer, shown_lines};
+use crate::language::Said;
 use std::path::{Path, PathBuf};
 use yori_client::files::Stamp;
 
@@ -64,7 +65,7 @@ impl Viewer {
                 } else {
                     doc.spans.clear();
                     doc.language = None;
-                    doc.plain_why = Some("not highlighted: over 1 MiB".into());
+                    doc.plain_why = Some(super::doc::too_big_to_highlight());
                     self.highlight_stale = false;
                 }
             }
@@ -106,7 +107,7 @@ impl Viewer {
     }
 
     /// Record that a save failed (`changed_on_disk` sets the conflict banner).
-    pub fn take_save_failure(&mut self, why: String, changed_on_disk: bool) {
+    pub fn take_save_failure(&mut self, why: Said, changed_on_disk: bool) {
         self.saving = false;
         self.save_gen = None;
         if changed_on_disk {

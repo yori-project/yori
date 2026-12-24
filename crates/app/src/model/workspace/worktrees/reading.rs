@@ -183,8 +183,8 @@ impl Workspace {
     pub(in super::super) fn on_worktree_text_read(
         &mut self,
         pane: PaneId,
-        result: Result<Read, String>,
-    ) -> Option<Result<Read, String>> {
+        result: Result<Read, Said>,
+    ) -> Option<Result<Read, Said>> {
         let Some(view) = self.worktrees.views.get_mut(&pane) else { return Some(result) };
         let machine = view.machine.clone();
         let next = view.on_text_read(|viewer| give_read(viewer, result));

@@ -77,16 +77,13 @@ fn refusal(effect: Effect, why: Said) -> Option<Notice> {
         Effect::MovePrivate { op, .. } => Some(Notice::MovedPrivate { op, result: Err(why) }),
         Effect::EditPins { op, .. } => Some(Notice::PinsEdited { op, result: Err(why) }),
         Effect::ListFolder { machine, path, asker } => {
-            Some(Notice::Listed { machine, path, asker, result: Err(Refusal::Other(Languages::english(&why))) })
+            Some(Notice::Listed { machine, path, asker, result: Err(Refusal::Other(why)) })
         }
-        Effect::ReadFile { pane, .. } => Some(Notice::Read { pane, result: Err(Languages::english(&why)) }),
+        Effect::ReadFile { pane, .. } => Some(Notice::Read { pane, result: Err(why) }),
         Effect::WriteFile { pane, generation, .. } => Some(Notice::Written {
             pane,
             generation,
-            result: Err(crate::model::workspace::WriteError {
-                message: Languages::english(&why),
-                changed_on_disk: false,
-            }),
+            result: Err(crate::model::workspace::WriteError { message: why, changed_on_disk: false }),
         }),
         other => machine_refusal(other, why),
     }

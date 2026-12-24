@@ -4,6 +4,7 @@
 //! each folder holding changes open, with their count. A file the diff
 //! says was deleted is drawn where it was, though no listing has it.
 
+use crate::language::Said;
 use crate::model::files::{Files, Purpose, Refusal, Top};
 use crate::model::folder_rows::{Shows, Walked, walk};
 use crate::model::machines::MachineId;
@@ -76,7 +77,7 @@ pub enum TreeRow {
     /// couldn't be listed, "empty".
     Note {
         /// The words.
-        text: String,
+        text: Said,
         /// How deep.
         depth: usize,
     },
@@ -263,7 +264,7 @@ mod tests {
                     };
                     format!("{path}{mark}{count}")
                 }
-                TreeRow::Note { text, .. } => format!("<{text}>"),
+                TreeRow::Note { text, .. } => format!("<{}>", text.in_english()),
                 TreeRow::More { hidden, .. } => format!("<{hidden} more>"),
             })
             .collect()

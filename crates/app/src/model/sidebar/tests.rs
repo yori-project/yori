@@ -122,7 +122,7 @@ fn kinds(rows: &[Placed]) -> Vec<String> {
             Row::Group { name, .. } => format!("group {name}"),
             Row::Entry { path, folder, .. } => format!("{} {path}", if *folder { "folder" } else { "file" }),
             Row::EntryMore { hidden, .. } => format!("{hidden} more files"),
-            Row::EntryNote { text, .. } => format!("note {text}"),
+            Row::EntryNote { text, .. } => format!("note {}", text.in_english()),
         })
         .collect()
 }

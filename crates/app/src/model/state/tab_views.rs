@@ -4,6 +4,7 @@
 use super::super::workspace::Workspace;
 use super::UiFacts;
 use crate::language::Languages;
+use crate::language::Said;
 use serde_json::{Value, json};
 
 /// The session history tab shown (scenarios.md, "App
@@ -156,6 +157,7 @@ fn files_json(v: &super::super::changes::View) -> Vec<Value> {
 pub(super) fn viewer(w: &Workspace) -> Value {
     use super::super::viewer::Shown;
     let Some((pane, v)) = w.shown_viewer() else { return Value::Null };
+    let says = |said: &Said| w.languages.show(said).text().to_string();
     let doc = match &v.shown {
         Shown::Doc(d) => Some(d.as_ref()),
         _ => None,
@@ -171,9 +173,9 @@ pub(super) fn viewer(w: &Workspace) -> Value {
         "saving": v.saving,
         "cursors": v.editor.as_ref().map_or(0, |e| e.cursor_count()),
         "cursor": v.editor.as_ref().map(|e| { let (l, c) = e.primary_visual(); [l, c] }),
-        "conflict": v.conflict,
+        "conflict": v.conflict.as_ref().map(says),
         "state": match &v.shown { Shown::Reading => "reading", Shown::Doc(_) => "shown", Shown::Failed(_) => "failed" },
-        "error": match &v.shown { Shown::Failed(why) => Some(why.clone()), _ => None },
+        "error": match &v.shown { Shown::Failed(why) => Some(says(why)), _ => None },
         "reading": v.reading,
         // How many reads of it have come back (a test waits for the next).
         "reads": v.reads,
@@ -186,7 +188,7 @@ pub(super) fn viewer(w: &Workspace) -> Value {
         "binary": doc.is_some_and(|d| d.binary),
         "cut": doc.is_some_and(|d| d.cut),
         "encoding": doc.map(|d| d.encoding.word()),
-        "notes": doc.map(|d| d.notes()).unwrap_or_default(),
+        "notes": doc.map(|d| d.notes().iter().map(says).collect::<Vec<_>>()).unwrap_or_default(),
         "stamp": v.stamp.map(|s| s.to_string()),
         "selection": v.selection_text(),
         "find": v.find.as_ref().map(|f| json!({"query": f.query, "matches": f.matches.len(), "current": f.current})),

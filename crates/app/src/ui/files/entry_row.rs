@@ -7,6 +7,8 @@ use super::super::canvas::Canvas;
 use super::super::scene::{Hit, Target};
 use super::tree_entry::{Entry, Lit, entry_x};
 use super::{copy_icon, pin_icon, terminal_icon};
+use crate::language::messages::files;
+use crate::language::{Message, Theirs};
 use crate::model::files::InTree;
 use crate::model::layout::Rect;
 use crate::model::sidebar::INDENT;
@@ -57,24 +59,25 @@ pub(super) fn entry_row(c: &mut Canvas, w: &Workspace, row: Rect, e: &EntryRow) 
     let name_end = if hovered { end } else { r.right() - 6.0 };
     let base = super::super::sidebar::text_size(c.look);
     entry.name(c, base, nx, name_end);
-    let kind = if e.folder { "Folder" } else { "File" };
+    let (name, machine) = (Theirs::name(e.name), Theirs::name(&on));
+    let label = if e.folder { files::folder_on(name, machine) } else { files::file_on(name, machine) };
     // The row under its buttons, so they're on top.
     let at = c.s.hits.len() - count;
-    c.s.hits.insert(at, Hit { rect: r, target, label: format!("{kind} {} on {on}", e.name).into() });
+    c.s.hits.insert(at, Hit { rect: r, target, label: c.look.show(label) });
 }
 
 /// Its hover buttons, right to left: Copy path, and for a folder New
 /// terminal tab here and Pin (Unpin, once pinned).
-fn buttons(w: &Workspace, e: &EntryRow, on: &str) -> Vec<(Target, String, Glyph)> {
-    let name = e.name;
+fn buttons(w: &Workspace, e: &EntryRow, on: &str) -> Vec<(Target, Message, Glyph)> {
+    let (name, machine) = (|| Theirs::name(e.name), || Theirs::name(on));
     let copy = Target::EntryCopy(e.at.clone());
-    let mut buttons = vec![(copy, format!("Copy path of {name} on {on}"), Glyph::Copy)];
+    let mut buttons = vec![(copy, files::copy_path_of(name(), machine()), Glyph::Copy)];
     if e.folder {
         let full = w.full_path(&e.at.machine, &e.at.path);
         let pinned = w.pin_of_folder(&e.at.machine, &full).is_some();
         let terminal = Target::EntryTerminal(e.at.clone());
-        buttons.push((terminal, format!("New terminal tab here: {name} on {on}"), Glyph::Terminal));
-        let label = if pinned { format!("Unpin {name} on {on}") } else { format!("Pin {name} on {on}") };
+        buttons.push((terminal, files::new_terminal_in(name(), machine()), Glyph::Terminal));
+        let label = if pinned { files::unpin_on(name(), machine()) } else { files::pin_on(name(), machine()) };
         buttons.push((Target::EntryPin(e.at.clone()), label, Glyph::Pin(pinned)));
     }
     buttons
@@ -82,7 +85,7 @@ fn buttons(w: &Workspace, e: &EntryRow, on: &str) -> Vec<(Target, String, Glyph)
 
 /// The buttons, drawn while the row is hovered, their click areas always:
 /// where the name must end.
-fn draw_buttons(c: &mut Canvas, r: Rect, buttons: Vec<(Target, String, Glyph)>, hovered: bool) -> f32 {
+fn draw_buttons(c: &mut Canvas, r: Rect, buttons: Vec<(Target, Message, Glyph)>, hovered: bool) -> f32 {
     let ui = c.ui();
     let mut end = r.right() - 4.0;
     for (t, label, glyph) in buttons {
@@ -97,7 +100,7 @@ fn draw_buttons(c: &mut Canvas, r: Rect, buttons: Vec<(Target, String, Glyph)>, 
                 Glyph::Pin(on) => pin_icon(c.s, b.x + 5.0, b.y + 5.0, 12.0, on, ui.muted),
             }
         }
-        c.s.hit_area(b, t, label);
+        c.s.hit_area(b, t, c.look.show(label));
         end = b.x - 2.0;
     }
     end

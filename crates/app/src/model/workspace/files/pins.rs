@@ -14,6 +14,9 @@ use crate::language::messages::refusals;
 use std::path::{Path, PathBuf};
 use yori_client::{GroupId, PinEdit, PinId, PinItem, Pinned, SessionId};
 
+/// The most characters in a group's name.
+const MAX_GROUP_NAME: usize = 64;
+
 impl Workspace {
     /// `machine`'s pins as drawn (its daemon's, this app's edits over them).
     pub fn shown_pins(&self, machine: &MachineId) -> Vec<Pinned> {
@@ -69,11 +72,11 @@ impl Workspace {
     /// show its folders so the new pin is in view.
     pub(super) fn pin(&mut self, machine: &MachineId, folder: &str) -> Result<(), Said> {
         if folder.is_empty() {
-            return Err("which folder? `pin.add` needs a folder (home is `~`, already all folders)".into());
+            return Err(refusals::usage(Theirs::code("pin.add <machine> <folder>")).into());
         }
         let full = self.full_path(machine, folder);
         if self.pin_of_folder(machine, &full).is_some() {
-            return Err(format!("{} is pinned already", f::pin_name(&full)).into());
+            return Err(refusals::pinned_already(Theirs::name(f::pin_name(&full))).into());
         }
         // Absolute once its daemon has said where its home is (a listing:
         // this app's own `HOME` may not be its daemon's); until then the
@@ -139,23 +142,23 @@ impl Workspace {
     pub fn ungroup(&mut self, machine: &MachineId, pin: PinId) -> Result<(), Said> {
         let shown = self.shown_pins(machine);
         if f::group_of(&shown, pin).is_none() {
-            return Err("that pin isn't in a group".into());
+            return Err(refusals::not_in_group().into());
         }
         self.edit_pins(machine, PinEdit::Ungroup { pin, before: None })
     }
 
-    /// Rename `group` (at most 64 characters, none of them a control
+    /// Rename `group` (at most [`MAX_GROUP_NAME`] characters, none of them a control
     /// character; the daemon checks too).
     pub fn rename_group(&mut self, machine: &MachineId, group: GroupId, name: &str) -> Result<(), Said> {
         let name = name.trim();
         if name.is_empty() {
-            return Err("a group needs a name".into());
+            return Err(refusals::group_needs_name().into());
         }
-        if name.chars().count() > 64 {
-            return Err("a group's name has at most 64 characters".into());
+        if name.chars().count() > MAX_GROUP_NAME {
+            return Err(refusals::group_name_long(Theirs::number(MAX_GROUP_NAME)).into());
         }
         if name.chars().any(char::is_control) {
-            return Err("a group's name can't hold control characters".into());
+            return Err(refusals::group_name_control().into());
         }
         self.edit_pins(machine, PinEdit::Rename { group, name: name.to_string() })
     }
@@ -183,7 +186,7 @@ impl Workspace {
     pub(in super::super) fn pin_folder(&self, machine: &MachineId, pin: PinId) -> Result<PathBuf, Said> {
         let folder = self.kept_pin_folder(machine, pin)?;
         if self.files.missing.contains(&(machine.clone(), folder.clone())) {
-            return Err(format!("{} is missing: it isn't there any more", folder.display()).into());
+            return Err(refusals::folder_missing(Theirs::path(folder.display().to_string())).into());
         }
         Ok(folder)
     }
@@ -193,7 +196,7 @@ impl Workspace {
     pub(crate) fn kept_pin_folder(&self, machine: &MachineId, pin: PinId) -> Result<PathBuf, Said> {
         let shown = self.shown_pins(machine);
         let Some((p, _)) = f::all_pins(&shown).into_iter().find(|(p, _)| p.id == pin) else {
-            return Err("that pin was unpinned".into());
+            return Err(refusals::unpinned().into());
         };
         let folder = p.folder.clone();
         // Sent as typed and not kept yet: where it is is its daemon's to say.
@@ -202,7 +205,7 @@ impl Workspace {
                 && matches!(&p.edit, PinEdit::Pin { pin: id, folder, .. } if *id == pin && folder.is_relative())
         });
         if folder.is_relative() || as_typed {
-            return Err(format!("{} is still being pinned", f::pin_name(&folder)).into());
+            return Err(refusals::being_pinned(Theirs::name(f::pin_name(&folder))).into());
         }
         Ok(folder)
     }
@@ -216,7 +219,7 @@ impl Workspace {
                 Pinned::Group(g) if g.id == group => Some(g.pins.iter().map(|p| p.id).take(8).collect()),
                 _ => None,
             })
-            .ok_or("that group was undone")?;
+            .ok_or_else(refusals::group_undone)?;
         for pin in pins {
             self.open_pin(machine, pin)?;
         }

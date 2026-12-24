@@ -14,7 +14,7 @@ fn text_asks(effects: &[Effect]) -> Vec<String> {
         .collect()
 }
 
-fn text_of(lines: &str) -> Result<crate::model::workspace::Read, String> {
+fn text_of(lines: &str) -> Result<crate::model::workspace::Read, crate::language::Said> {
     let path = Path::new("/any");
     let doc = crate::model::viewer::prepare(path, lines.as_bytes(), lines.len() as u64, false);
     Ok(crate::model::workspace::Read { file: path.into(), stamp: yori_client::files::test_stamp(1), doc: Some(doc) })

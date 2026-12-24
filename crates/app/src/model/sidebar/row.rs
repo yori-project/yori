@@ -151,7 +151,7 @@ pub enum Row {
         /// The folder.
         folder: String,
         /// The words.
-        text: String,
+        text: Said,
         /// How deep its rows are.
         depth: usize,
     },

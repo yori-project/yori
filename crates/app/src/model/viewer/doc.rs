@@ -3,6 +3,8 @@
 
 use super::super::highlight::{self, Role, Span};
 use super::{BINARY_PROBE, HIGHLIGHT_MAX, MAX_LINE_CHARS, TAB_WIDTH};
+use crate::language::messages::files;
+use crate::language::{Message, Said, Theirs};
 use std::path::Path;
 
 /// How a file's text was read.
@@ -58,7 +60,7 @@ pub struct Doc {
     pub language: Option<&'static str>,
     /// Why it isn't highlighted, when it is a language the viewer knows
     /// (`too big to highlight: over 1 MiB`).
-    pub plain_why: Option<String>,
+    pub plain_why: Option<Said>,
 }
 
 impl Doc {
@@ -75,47 +77,51 @@ impl Doc {
     /// What the viewer's bar says after the file's name, in order: binary
     /// and its size, cut and its size, not valid UTF-8, too big to
     /// highlight, long lines cut.
-    pub fn notes(&self) -> Vec<String> {
-        let mut out = Vec::new();
+    pub fn notes(&self) -> Vec<Said> {
+        let mut out: Vec<Said> = Vec::new();
         if self.binary {
-            out.push(format!("binary file, {}: not shown", size_words(self.size)));
+            out.push(files::binary(size_words(self.size)).into());
             return out;
         }
         if self.cut {
-            out.push(format!("cut: the file is {}", size_words(self.size)));
+            out.push(files::cut(size_words(self.size)).into());
         }
         if self.encoding == Encoding::NotUtf8 {
-            out.push("not valid UTF-8".into());
+            out.push(files::not_utf8().into());
         }
         if let Some(why) = &self.plain_why {
             out.push(why.clone());
         }
         if self.long_lines > 0 {
-            let s = if self.long_lines == 1 { "" } else { "s" };
-            out.push(format!("{} line{s} over {MAX_LINE_CHARS} characters cut", self.long_lines));
+            out.push(files::long_lines(self.long_lines as u64, Theirs::number(MAX_LINE_CHARS)).into());
         }
         out
     }
 }
 
+/// Why a file past [`HIGHLIGHT_MAX`] isn't highlighted.
+pub fn too_big_to_highlight() -> Said {
+    files::too_big_to_highlight(Theirs::number(HIGHLIGHT_MAX >> 20)).into()
+}
+
 /// A size in words: "2.3 MB", "40 MB", "812 bytes".
-pub fn size_words(bytes: u64) -> String {
+pub fn size_words(bytes: u64) -> Message {
     const KB: f64 = 1000.0;
     let b = bytes as f64;
     if bytes < 1000 {
-        let s = if bytes == 1 { "" } else { "s" };
-        format!("{bytes} byte{s}")
+        files::bytes(bytes)
     } else if b < KB * KB {
-        one_place(b / KB, "KB")
+        files::kilobytes(one_place(b / KB))
     } else if b < KB * KB * KB {
-        one_place(b / (KB * KB), "MB")
+        files::megabytes(one_place(b / (KB * KB)))
     } else {
-        one_place(b / (KB * KB * KB), "GB")
+        files::gigabytes(one_place(b / (KB * KB * KB)))
     }
 }
 
-fn one_place(n: f64, unit: &str) -> String {
-    if n >= 10.0 { format!("{} {unit}", n.round() as u64) } else { format!("{:.1} {unit}", n) }
+/// `n` with one decimal while it is below 10.
+fn one_place(n: f64) -> Theirs {
+    if n >= 10.0 { Theirs::number(n.round() as u64) } else { Theirs::number(format!("{n:.1}")) }
 }
 
 /// Make a file's bytes (`size` its whole size; `cut` if more weren't
@@ -157,7 +163,7 @@ pub fn prepare(path: &Path, bytes: &[u8], size: u64, cut: bool) -> Doc {
     };
     let Some(language) = highlight::language_of(path) else { return doc };
     if size > HIGHLIGHT_MAX {
-        doc.plain_why = Some("not highlighted: over 1 MiB".into());
+        doc.plain_why = Some(too_big_to_highlight());
         return doc;
     }
     // Highlighted from the lines as shown, so every span is a range of
@@ -167,7 +173,7 @@ pub fn prepare(path: &Path, bytes: &[u8], size: u64, cut: bool) -> Doc {
             doc.spans = spans;
             doc.language = Some(language.name());
         }
-        None => doc.plain_why = Some(format!("couldn't highlight it as {}", language.name())),
+        None => doc.plain_why = Some(files::cant_highlight(Theirs::name(language.name())).into()),
     }
     doc
 }

@@ -5,6 +5,8 @@
 //! the previous and next match, and close.
 
 use super::grid::Grid;
+use crate::language::messages::{commands, files};
+use crate::language::{Message, Theirs};
 use crate::model::layout::{PaneId, Rect};
 use crate::model::pane::Pane;
 use crate::model::theme::Rgba;
@@ -58,23 +60,24 @@ pub fn draw_field(s: &mut Scene, look: &Look, fonts: &mut Fonts, pane: &Pane, in
     let r = Rect::new(inner.right() - width, inner.y, width, find_box::HEIGHT);
     let at = |i: f32| Rect::new(r.right() - 4.0 - i * BUTTON, r.y + (r.h - BUTTON) / 2.0, BUTTON, BUTTON);
     let buttons = [
-        (at(5.0), FindHit::Case, "Match case"),
-        (at(4.0), FindHit::Regex, "Regex"),
-        (at(3.0), FindHit::Previous, "Previous match"),
-        (at(2.0), FindHit::Next, "Next match"),
-        (at(1.0), FindHit::Close, "Close find"),
+        (at(5.0), FindHit::Case, files::match_case()),
+        (at(4.0), FindHit::Regex, files::regex()),
+        (at(3.0), FindHit::Previous, files::previous_match()),
+        (at(2.0), FindHit::Next, files::next_match()),
+        (at(1.0), FindHit::Close, files::close_find()),
     ];
-    let said = field.found.said();
+    let said = field.found.said().map(|said| look.show(said));
+    let name = look.show(commands::terminal_find());
     let shown = FindBox {
         at: r,
         words: &query.text,
         selected: field.selected,
-        empty: "Find in terminal",
-        said: &said,
+        empty: name.clone(),
+        said,
         said_right: at(5.0).x - 6.0,
     };
     find_box::draw(s, look, fonts, &shown);
-    s.hit_area(r, Target::Find(pane.id, FindHit::Field), "Find in terminal");
+    s.hit_area(r, Target::Find(pane.id, FindHit::Field), name);
     let lit = |hit| match hit {
         FindHit::Case => query.case == Case::Matched,
         FindHit::Regex => query.syntax == Syntax::Regex,
@@ -90,7 +93,7 @@ pub fn draw_field(s: &mut Scene, look: &Look, fonts: &mut Fonts, pane: &Pane, in
 struct Button {
     rect: Rect,
     hit: FindHit,
-    name: &'static str,
+    name: Message,
     lit: bool,
 }
 
@@ -106,7 +109,7 @@ fn button(s: &mut Scene, look: &Look, fonts: &mut Fonts, pane: PaneId, b: Button
     }
     let colour = if b.lit || hovered { ui.text } else { ui.label };
     mark(s, look, fonts, &b, colour);
-    s.hit_area(b.rect, target, b.name);
+    s.hit_area(b.rect, target, look.show(b.name));
 }
 
 /// What button `b` shows, in `colour`, centred in it: "Aa", ".*", a
@@ -119,7 +122,15 @@ fn mark(s: &mut Scene, look: &Look, fonts: &mut Fonts, b: &Button, colour: Rgba)
             let size = look.ui_size * 11.0 / 13.0;
             let x = cx - fonts.measure(Face::Ui, size, text) / 2.0;
             let baseline = baseline(fonts, Face::Ui, size, b.rect.y, b.rect.h);
-            s.items.push(Item::Text { x, baseline, face: Face::Ui, size, spacing: 0.0, colour, text: text.into() });
+            s.items.push(Item::Text {
+                x,
+                baseline,
+                face: Face::Ui,
+                size,
+                spacing: 0.0,
+                colour,
+                text: look.show(Theirs::code(text)),
+            });
         }
         FindHit::Previous | FindHit::Next => {
             let (w, h) = (4.0, if b.hit == FindHit::Next { 2.5 } else { -2.5 });

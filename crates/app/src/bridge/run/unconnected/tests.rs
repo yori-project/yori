@@ -33,10 +33,10 @@ fn every_edit_listing_and_read_is_answered_with_why_and_nothing_else_is_told() {
     assert!(matches!(
         told(list),
         Some(Notice::Listed { machine, path, asker: Asker::Sidebar, result: Err(w) })
-            if machine == m() && path == "/src" && w == Refusal::Other(why().in_english())
+            if machine == m() && path == "/src" && w == Refusal::Other(why())
     ));
     let read = Effect::ReadFile { machine: m(), pane: PaneId(4), path: "/a".into(), known: None };
-    assert!(matches!(told(read), Some(Notice::Read { pane: PaneId(4), result: Err(w) }) if w == why().in_english()));
+    assert!(matches!(told(read), Some(Notice::Read { pane: PaneId(4), result: Err(w) }) if w == why()));
     let ssh = Effect::SetSsh { machine: m(), ssh: None };
     assert!(
         matches!(told(ssh), Some(Notice::SshSet { machine, ssh: None, result: Err(w) }) if machine == m() && w == why())

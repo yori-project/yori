@@ -50,7 +50,7 @@ fn pane_json(w: &Workspace, ui: &UiFacts, p: &Pane, place: &PanePlace) -> Value 
         joined([place_json(p, place), status_json(w, p), control_json(w, p), screen_json(w, p, place.terminal_rect)]);
     pane["bar"] = bar_json(w, ui, p);
     // Its find: null while its field is closed.
-    pane["find"] = p.find_state();
+    pane["find"] = p.find_state(&w.languages);
     // Its terminal's and session's names, as last listed (kept when
     // the session's row has gone).
     pane["name"] = json!(p.name);

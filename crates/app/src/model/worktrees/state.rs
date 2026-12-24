@@ -8,6 +8,7 @@ use super::detail::Detail;
 use super::rows::{Age, Line, Row, heading_words, size_words};
 use super::tree::TreeRow;
 use super::view::View;
+use crate::language::Said;
 use crate::model::changes::Row as DiffRow;
 use crate::model::viewer::Shown;
 use crate::model::workspace::Workspace;
@@ -140,7 +141,7 @@ fn line_json(w: &Workspace, view: &View, line: &Line) -> Value {
     })
 }
 
-fn tree_json(row: &TreeRow) -> Value {
+fn tree_json(w: &Workspace, row: &TreeRow) -> Value {
     match row {
         TreeRow::Entry { path, name, folder, expanded, depth, mark, changed } => json!({
             "path": path,
@@ -152,11 +153,12 @@ fn tree_json(row: &TreeRow) -> Value {
             "changed": changed,
         }),
         TreeRow::More { folder, hidden, depth } => json!({"more": hidden, "folder": folder, "depth": depth}),
-        TreeRow::Note { text, depth } => json!({"note": text, "depth": depth}),
+        TreeRow::Note { text, depth } => json!({"note": w.languages.show(text).text(), "depth": depth}),
     }
 }
 
 fn detail_json(w: &Workspace, detail: &Detail) -> Value {
+    let says = |said: &Said| w.languages.show(said).text().to_string();
     let changes = &detail.changes;
     let rows = changes.rows(w.diff_layout);
     let diff = changes.file().filter(|_| detail.text.is_none()).map(|(_, file)| {
@@ -176,9 +178,9 @@ fn detail_json(w: &Workspace, detail: &Detail) -> Value {
         json!({
             "path": path,
             "state": match &viewer.shown { Shown::Reading => "reading", Shown::Doc(_) => "shown", Shown::Failed(_) => "failed" },
-            "error": match &viewer.shown { Shown::Failed(why) => Some(why.clone()), _ => None },
+            "error": match &viewer.shown { Shown::Failed(why) => Some(says(why)), _ => None },
             "lines": viewer.doc().map(|d| d.lines.clone()),
-            "notes": viewer.doc().map(|d| d.notes()).unwrap_or_default(),
+            "notes": viewer.doc().map(|d| d.notes().iter().map(says).collect::<Vec<_>>()).unwrap_or_default(),
             "top": viewer.top,
         })
     });
@@ -192,7 +194,7 @@ fn detail_json(w: &Workspace, detail: &Detail) -> Value {
         // What its machine's daemon compared it with, which the diff starts from.
         "compared_with": compared_json(&changes.compare),
         "layout": w.diff_layout.word(),
-        "tree": detail.tree_rows().iter().map(tree_json).collect::<Vec<_>>(),
+        "tree": detail.tree_rows().iter().map(|row| tree_json(w, row)).collect::<Vec<_>>(),
         "file": detail.selected(),
         "diff": diff,
         "text": text,

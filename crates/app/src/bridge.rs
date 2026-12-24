@@ -58,8 +58,11 @@ mod shells;
 mod updates;
 mod worktrees;
 
+use crate::language::messages::files;
+use crate::language::{Said, Theirs};
 use crate::model::layout::PaneId;
 use crate::model::workspace::Effect;
+use answers::as_sent;
 use bytes::Bytes;
 pub use machines::reach_of;
 pub use notice::{Notice, NoticeGroup};
@@ -308,8 +311,8 @@ async fn read(
     client: &Client,
     path: String,
     known: Option<yori_client::files::Stamp>,
-) -> Result<crate::model::workspace::Read, String> {
-    let file = client.read_file(&path).await.map_err(|e| e.to_string())?;
+) -> Result<crate::model::workspace::Read, Said> {
+    let file = client.read_file(&path).await.map_err(as_sent)?;
     if known == Some(file.stamp) {
         return Ok(crate::model::workspace::Read { file: file.path, stamp: file.stamp, doc: None });
     }
@@ -318,7 +321,7 @@ async fn read(
         crate::model::workspace::Read { file: file.path, stamp: file.stamp, doc: Some(doc) }
     })
     .await
-    .map_err(|e| format!("making the file ready: {e}"))
+    .map_err(|e| files::unprepared(Theirs::error(e.to_string())).into())
 }
 
 /// Write `bytes` to `path` with `client`, returning the new stamp or a typed
@@ -335,9 +338,9 @@ async fn write_file(
         }
         Err(yori_client::Error::Refused(why)) => {
             let changed_on_disk = why.contains("changed since it was read");
-            Err(crate::model::workspace::WriteError { message: why, changed_on_disk })
+            Err(crate::model::workspace::WriteError { message: as_sent(why), changed_on_disk })
         }
-        Err(err) => Err(crate::model::workspace::WriteError { message: err.to_string(), changed_on_disk: false }),
+        Err(err) => Err(crate::model::workspace::WriteError { message: as_sent(err), changed_on_disk: false }),
     }
 }
 

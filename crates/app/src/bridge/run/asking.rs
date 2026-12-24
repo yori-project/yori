@@ -87,7 +87,7 @@ impl Carrier {
         self.tasks.push(tokio::spawn(async move {
             let result = match c {
                 Some(c) => c.list_folder(&path).await.map_err(listing_refused),
-                None => Err(Refusal::Other("that machine isn't connected".into())),
+                None => Err(Refusal::Other(refusals::machine_not_connected().into())),
             };
             notify.send(Notice::Listed { machine, path, asker, result }).await;
         }));
@@ -100,7 +100,7 @@ impl Carrier {
         self.tasks.push(tokio::spawn(async move {
             let result = match c {
                 Some(c) => read(&c, path, known).await,
-                None => Err("that machine isn't connected".to_string()),
+                None => unconnected(),
             };
             notify.send(Notice::Read { pane, result }).await;
         }));
@@ -114,7 +114,7 @@ impl Carrier {
             let result = match c {
                 Some(c) => write_file(&c, path, bytes, unchanged).await,
                 None => Err(crate::model::workspace::WriteError {
-                    message: "that machine isn't connected".into(),
+                    message: refusals::machine_not_connected().into(),
                     changed_on_disk: false,
                 }),
             };
@@ -255,8 +255,8 @@ impl Carrier {
 /// reason says so; its words are never read for it.
 fn listing_refused(e: yori_client::Error) -> Refusal {
     match e {
-        yori_client::Error::NotThere(_) => Refusal::NotThere(e.to_string()),
-        e => Refusal::Other(e.to_string()),
+        yori_client::Error::NotThere(_) => Refusal::NotThere(as_sent(e)),
+        e => Refusal::Other(as_sent(e)),
     }
 }
 
