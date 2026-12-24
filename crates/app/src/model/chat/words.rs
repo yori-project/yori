@@ -228,10 +228,8 @@ pub fn line(what: &Happened, who: Who) -> Option<(Words, Mark)> {
         Happened::Left { device, by } => (left(called(who(device)), by, who), Mark::Lock),
         Happened::Restarted { let_in_by } => (restarted(*let_in_by, who), Mark::None),
         Happened::LetInAgain { by } => (let_in_again(*by, who), Mark::None),
-        Happened::OlderChatsLetGo { count } => (says::older_let_go(u64::from(*count)), Mark::None),
-        Happened::NotPassedOn { sender, missing } => {
-            (says::not_passed_on(u64::from(*missing), called(who(sender))), Mark::Dots)
-        }
+        Happened::OlderChatsLetGo { count } => (says::older_let_go(*count), Mark::None),
+        Happened::NotPassedOn { sender, missing } => (says::not_passed_on(*missing, called(who(sender))), Mark::Dots),
     };
     let keys = devices(what).into_iter().filter_map(who).map(|of| of.fingerprint.short()).collect();
     Some((Words { keys, ..plain(said) }, mark))

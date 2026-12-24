@@ -145,7 +145,7 @@ fn marked_line(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, line: Sh
     };
     let mut x = at.x;
     let looks = [(Face::Ui, ui.muted), (Face::Mono, ui.secondary), (Face::Ui, ui.muted)];
-    let parts = line.split([before, Y1, after].map(String::from).to_vec());
+    let parts = line.split(vec![before.into(), Y1.into(), after.into()]);
     for ((face, colour), words) in looks.into_iter().zip(parts) {
         let width = fonts.measure(face, size, words.text());
         text(s, fonts, face, size, x, at.y, at.h, colour, words);
