@@ -13,6 +13,8 @@ use crate::ui::text::{Face, Fonts};
 /// A segment's height, and the track's padding around the segments.
 const SEGMENT: f32 = 30.0;
 const TRACK_PAD: f32 = 3.0;
+/// The least room beside a segment's words, both sides together.
+const SEGMENT_PAD: f32 = 16.0;
 /// A key code part's box: its height, padding and the gap between boxes.
 const PART: f32 = 46.0;
 const PART_PAD: f32 = 12.0;
@@ -44,10 +46,15 @@ pub(super) fn segments(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, 
     let height = SEGMENT + 2.0 * TRACK_PAD;
     let track = Rect::new(at.x, at.y, at.w, height);
     s.rect(track, ui.field, height / 2.0);
-    let each = (at.w - 2.0 * TRACK_PAD) / options.len().max(1) as f32;
     let size = look.ui_size;
-    for (i, option) in options.iter().enumerate() {
-        let r = Rect::new(track.x + TRACK_PAD + i as f32 * each, track.y + TRACK_PAD, each, SEGMENT);
+    let needed = options
+        .each_ref()
+        .map(|option| fonts.measure(face_of(option), size, look.show(option.shown.clone()).text()) + SEGMENT_PAD);
+    let widths = widths(needed, at.w - 2.0 * TRACK_PAD);
+    let mut x = track.x + TRACK_PAD;
+    for (option, width) in options.iter().zip(widths) {
+        let r = Rect::new(x, track.y + TRACK_PAD, width, SEGMENT);
+        x = r.right();
         let target = Target::Share(option.hit.clone());
         let hovered = enabled && look.hover.as_ref() == Some(&target);
         if option.chosen {
@@ -55,7 +62,7 @@ pub(super) fn segments(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, 
         } else if hovered {
             s.rect(r, over(ui.text.with_alpha(0.07), ui.field), SEGMENT / 2.0);
         }
-        let face = if option.chosen { Face::UiSemibold } else { Face::UiMedium };
+        let face = face_of(option);
         let colour = if option.chosen {
             ui.text
         } else if enabled {
@@ -63,7 +70,7 @@ pub(super) fn segments(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, 
         } else {
             ui.label
         };
-        let words = fonts.fit_shown(face, size, look.show(option.shown.clone()), r.w - 16.0);
+        let words = fonts.fit_shown(face, size, look.show(option.shown.clone()), r.w - SEGMENT_PAD);
         let tw = fonts.measure(face, size, words.text());
         let y = baseline(fonts, face, size, r.y, r.h);
         let x = (r.x + (r.w - tw) / 2.0).round();
@@ -73,6 +80,21 @@ pub(super) fn segments(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, 
         }
     }
     height
+}
+
+fn face_of(option: &Segment) -> Face {
+    if option.chosen { Face::UiSemibold } else { Face::UiMedium }
+}
+
+/// How wide each segment is in `room`: halves, unless one needs more than
+/// its half; then each has what it needs and an even share of what is left.
+fn widths(needed: [f32; 2], room: f32) -> [f32; 2] {
+    let half = room / 2.0;
+    if needed.iter().all(|width| *width <= half) {
+        return [half; 2];
+    }
+    let left = room - needed[0] - needed[1];
+    needed.map(|width| width + left / 2.0)
 }
 
 /// `code`'s parts (`otter-lamp-49-river`), each on a box, from `(x, y)`
@@ -116,4 +138,15 @@ pub(super) fn soft_card(s: &mut Scene, ui: &UiColours, under: usize, rect: Rect)
 pub(super) fn track(s: &mut Scene, ui: &UiColours, under: usize, rect: Rect) {
     let card = Item::Rect { rect, fill: ui.field, border: Rgba::default(), border_width: 0.0, radius: rect.h / 2.0 };
     s.items.insert(under.min(s.items.len()), card);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn segments_are_halves_unless_one_needs_more() {
+        assert_eq!(widths([80.0, 40.0], 200.0), [100.0, 100.0]);
+        assert_eq!(widths([120.0, 40.0], 200.0), [140.0, 60.0]);
+    }
 }

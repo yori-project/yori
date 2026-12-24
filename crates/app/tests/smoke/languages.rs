@@ -114,7 +114,7 @@ fn test_language_window() {
 }
 
 /// The names in `state` drawn as they are in every language: the machine's,
-/// its sessions', its programs' and folders', and the keys of Jump anywhere.
+/// its sessions', its programs' and folders', people's initials, and the keys of Jump anywhere.
 fn names_in(state: &Value) -> Vec<String> {
     let machine = state["sidebar"]["machine"]["name"].as_str().expect("this machine's name");
     let mut names = vec![machine.to_string(), yori_app::model::presence::two_initials(machine)];
@@ -126,6 +126,7 @@ fn names_in(state: &Value) -> Vec<String> {
     };
     names.extend(named(&state["sidebar"]["sessions"], &["name"]));
     names.extend(named(&state["panes"], &["title", "folder_short"]));
+    names.extend(values_of(state, &["initial"]));
     names
 }
 
@@ -216,13 +217,15 @@ fn test_language_sharing() {
     app.until("kai with access", |s| s["share"]["people"].as_array().is_some_and(|all| all.len() == 2));
     click_message(&app, "sharing.make_code");
     let s = app.until("a key code", |s| s["share"]["code"].is_object());
-    let planted = [names_in(&s), values_of(&s["share"], &["name", "line", "code"])].concat();
-    let planted = [planted, fingerprints_drawn(&s["share"])].concat();
+    let planted = [names_in(&s), values_of(&s["share"], &["name", "initials", "line"])].concat();
+    // A key code is drawn a word at a time.
+    let code = s["share"]["code"]["code"].as_str().unwrap().split('-').map(str::to_string).collect();
+    let planted = [planted, fingerprints_drawn(&s["share"]), code].concat();
     assert_words_from_packs(&texts_from(&app, "sharing.title"), &borrowed(&planted));
     app.key("escape");
 
     let avatar = |s: &Value| {
-        let people = s["panes"][0]["bar"]["people"].as_array().cloned().unwrap_or_default();
+        let people = s["panes"][0]["bar"]["members"].as_array().cloned().unwrap_or_default();
         people.into_iter().find(|one| one["name"] == "kai")
     };
     let s = app.until("kai on the pane's bar", |s| s["share"].is_null() && avatar(s).is_some());
@@ -240,6 +243,8 @@ fn test_language_sharing() {
     }
     app.key("escape");
 
+    let theirs = json!({"fingerprint": app.peers[kai].fingerprint});
+    let theirs = [vec!["kai".to_string()], fingerprints_drawn(&theirs)].concat();
     app.run("chat.toggle");
     app.until("in the chat this home opened", |s| s["chat"]["shown"]["can_write"] == true);
     app.type_text("hello");
@@ -248,13 +253,20 @@ fn test_language_sharing() {
         let rows = s["chat"]["shown"]["rows"].as_array().cloned().unwrap_or_default();
         rows.iter().any(|row| row["bubbles"][0]["text"] == "hello" && row["bubbles"][0]["note"].is_null())
     });
-    let keys = ["name", "session_name", "time", "text", "initials"];
-    let planted = [names_in(&s), values_of(&s["chat"], &keys), fingerprints_drawn(&s["chat"])].concat();
+    let planted = [planted_in_chat(&s), theirs.clone()].concat();
     assert_words_from_packs(&all_texts(&app), &borrowed(&planted));
     click_message(&app, "chat.people_and_devices");
     let s = app.until("its people", |s| s["chat"]["shown"]["view"] == "people");
-    let planted = [names_in(&s), values_of(&s["chat"], &keys), fingerprints_drawn(&s["chat"])].concat();
+    let planted = [planted_in_chat(&s), theirs.clone()].concat();
     assert_words_from_packs(&all_texts(&app), &borrowed(&planted));
+}
+
+/// The names, times, messages and keys the chat panel of `state` draws.
+fn planted_in_chat(state: &Value) -> Vec<String> {
+    let chat = &state["chat"];
+    let words = values_of(chat, &["name", "session_name", "time", "text", "initials"]);
+    let keys = ["↑", "↵", "⇧↵"].map(str::to_string).to_vec();
+    [names_in(state), words, fingerprints_drawn(chat), keys].concat()
 }
 
 /// Click the button whose label is the message `name`.
@@ -364,11 +376,18 @@ fn assert_from_packs(text: &Value, planted: &[&str]) {
     for part in parts(text) {
         assert_ne!(part["from"], "unmoved", "English still in the code: {text}");
         let words = part["text"].as_str().unwrap();
-        assert!(part["from"] != "theirs" || planted.contains(&words), "nobody's words: {part}");
+        // An empty field draws no words.
+        let known = words.is_empty() || planted.contains(&words);
+        assert!(part["from"] != "theirs" || known, "nobody's words: {part}");
     }
 }
 
+/// Whether they share more than the rounding of where they meet.
 fn overlap(one: &Value, other: &Value) -> bool {
+    const ROUNDING: f64 = 0.1;
     let (a, b) = (rect(&one["rect"]), rect(&other["rect"]));
-    a.0 < b.0 + b.2 && b.0 < a.0 + a.2 && a.1 < b.1 + b.3 && b.1 < a.1 + a.3
+    let shared = |from: f64, length: f64, other_from: f64, other_length: f64| {
+        (from + length).min(other_from + other_length) - from.max(other_from)
+    };
+    shared(a.0, a.2, b.0, b.2) > ROUNDING && shared(a.1, a.3, b.1, b.3) > ROUNDING
 }

@@ -108,6 +108,12 @@ impl Shown {
         Shown { text: capitals(&self.text), origin, cut: self.cut }
     }
 
+    /// The same without the space after them.
+    pub fn trim_end(&self) -> Shown {
+        let text = self.text.trim_end();
+        Shown { text: text.to_string(), origin: self.origin.within(&(0..text.len())), cut: self.cut }
+    }
+
     /// The same in `lines`, the words as wrapped, in their order.
     pub fn split(&self, lines: Vec<String>) -> Vec<Shown> {
         let mut from = 0;

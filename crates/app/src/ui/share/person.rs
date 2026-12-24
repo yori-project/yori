@@ -63,13 +63,18 @@ pub(super) fn row_height(
     h
 }
 
+/// The gap before each of a member's controls.
+const CONTROL_GAP: f32 = 12.0;
+
 /// The width a row's controls take at its right.
 fn controls_width(fonts: &mut Fonts, look: &Look, p: &share::Person) -> f32 {
     let base = look.ui_size;
     let mut width = |face, label| fonts.measure(face, base, look.show(label).text());
     match p.kind {
         Kind::You | Kind::Owner => width(Face::Ui, sharing::owner()) + 12.0,
-        Kind::Member => width(Face::UiMedium, sharing::remove()) + 20.0 + 20.0 + role_choice_width(fonts, look),
+        Kind::Member => {
+            width(Face::UiMedium, sharing::remove()) + 20.0 + 2.0 * CONTROL_GAP + role_choice_width(fonts, look)
+        }
         Kind::Invite => width(Face::UiMedium, sharing::revoke()) + 32.0,
     }
 }
@@ -131,7 +136,7 @@ pub(super) fn row(
                 let target = |role| Target::Share(Hit::MemberRole(key, role));
                 let choice =
                     RoleChoice { name: &Theirs::name(&p.name).into(), chosen: p.role, target: &target, live: !busy };
-                role_choice(s, look, fonts, (rm.x - 12.0, by), &choice);
+                role_choice(s, look, fonts, (rm.x - CONTROL_GAP, by), &choice);
             }
             if let Some(t) = removing {
                 let mut y = r.y + 8.0 + (line_h + small_h).max(32.0) + 6.0;

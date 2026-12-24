@@ -171,7 +171,7 @@ pub(super) fn draw(c: &mut Canvas, laid: &Laid, (x, y): (f32, f32), line_h: f32,
         let row_y = y + i as f32 * line_h;
         for (at, ty, text, _) in pieces {
             let row = Rect::new((start + at).round(), row_y, 0.0, line_h);
-            c.text(row, *ty, text.clone());
+            c.text(row, *ty, text.trim_end());
         }
     }
 }
