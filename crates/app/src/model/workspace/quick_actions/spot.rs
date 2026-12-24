@@ -3,6 +3,7 @@
 
 use super::super::Workspace;
 use crate::model::files::{InTree, pin_name};
+use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
 use crate::model::quick_actions::Surface;
 use std::path::{Path, PathBuf};
@@ -51,16 +52,19 @@ impl ActionRow {
 pub enum PressedAt {
     /// A sidebar row.
     Row(ActionRow),
+    /// A terminal pane's bar.
+    PaneBar(PaneId),
     /// The new-tab menu open for this machine.
     NewTabMenu(MachineId),
 }
 
 impl PressedAt {
-    /// The machine it is about.
-    pub fn machine(&self) -> &MachineId {
+    /// The machine it is about, if known without looking up the pane.
+    pub fn machine(&self) -> Option<&MachineId> {
         match self {
-            PressedAt::Row(row) => row.machine(),
-            PressedAt::NewTabMenu(machine) => machine,
+            PressedAt::Row(row) => Some(row.machine()),
+            PressedAt::PaneBar(_) => None,
+            PressedAt::NewTabMenu(machine) => Some(machine),
         }
     }
 }
@@ -97,21 +101,30 @@ pub(super) struct Spot {
     pub machine: MachineId,
     /// Its name.
     pub on: String,
-    /// The row; none for the new-tab menu, which has the focused pane.
+    /// The row; none for a pane bar or the new-tab menu.
     pub row: Option<RowSpot>,
+    /// The pane bar's pane, when pressed from a pane bar.
+    pub pane: Option<PaneId>,
 }
 
 impl Workspace {
-    /// What `at` gives a quick action; none for a pin that is gone.
+    /// What `at` gives a quick action; none for a pin or pane that is gone.
     pub(super) fn spot(&self, at: &PressedAt) -> Option<Spot> {
-        let row = match at {
-            PressedAt::Row(ActionRow::Pin { machine, pin }) => Some(self.pin_spot(machine, *pin)?),
-            PressedAt::Row(ActionRow::Entry { at, folder }) => Some(self.entry_spot(at, *folder)),
-            PressedAt::NewTabMenu(_) => None,
+        let (machine, row, pane) = match at {
+            PressedAt::Row(ActionRow::Pin { machine, pin }) => {
+                (machine.clone(), Some(self.pin_spot(machine, *pin)?), None)
+            }
+            PressedAt::Row(ActionRow::Entry { at, folder }) => {
+                (at.machine.clone(), Some(self.entry_spot(at, *folder)), None)
+            }
+            PressedAt::PaneBar(pane) => {
+                let p = self.panes.get(pane)?;
+                (p.machine.clone(), None, Some(*pane))
+            }
+            PressedAt::NewTabMenu(machine) => (machine.clone(), None, None),
         };
-        let machine = at.machine().clone();
         let on = self.machine_view(&machine).map(|m| m.name.clone()).unwrap_or_default();
-        Some(Spot { machine, on, row })
+        Some(Spot { machine, on, row, pane })
     }
 
     fn pin_spot(&self, machine: &MachineId, pin: PinId) -> Option<RowSpot> {

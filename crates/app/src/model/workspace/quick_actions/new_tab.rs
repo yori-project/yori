@@ -220,7 +220,7 @@ impl Workspace {
         self.win_mut().new_tab_menu = None;
         match row.kind {
             NewTabRowKind::QuickAction(b) => {
-                let res = self.run_quick_action(&b.placed, &PressedAt::NewTabMenu(menu.machine));
+                let res = self.run_quick_action(&b.placed, &PressedAt::NewTabMenu(menu.machine)).map(|_| ());
                 if let Err(why) = &res {
                     self.say(why.clone());
                 }

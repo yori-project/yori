@@ -6,27 +6,39 @@ use crate::model::files::InTree;
 use crate::model::layout::Rect;
 use crate::model::machines::MachineId;
 use crate::model::quick_actions::Placed;
-use crate::model::workspace::quick_actions::{ActionRow, PressedAt};
+use crate::model::workspace::quick_actions::{MoreAnchor, PressedAt, QuickOutcome};
 use crate::ui::drag::Drag;
 use crate::ui::scene::Target;
 use crate::ui::{App, Field, FieldFor};
+use std::time::Instant;
 
 impl App {
     /// A quick action button pressed: ignore the second press of a double-click
-    /// (M5v promise 8), run the action, and flush any copied path.
+    /// (M5v promise 8), run the action, and carry out any window follow-up.
     pub(super) fn press_quick_action(&mut self, placed: Placed, at: PressedAt, double: bool) {
         if double {
             return;
         }
-        if let Err(why) = self.workspace.run_quick_action(&placed, &at) {
-            self.workspace.say(why);
+        let res = self.workspace.run_quick_action(&placed, &at);
+        self.finish_quick_outcome(res);
+    }
+
+    /// Apply the window-side follow-up of a quick action run (clipboard flush,
+    /// sent-input timestamp, or pane-bar extension toggle-hide).
+    pub(in crate::ui) fn finish_quick_outcome(&mut self, res: Result<QuickOutcome, String>) {
+        match res {
+            Ok(QuickOutcome::Done) => {}
+            Ok(QuickOutcome::SentToPane(pane)) => self.sent_input(pane, Instant::now()),
+            Ok(QuickOutcome::HideExtension) => self.panel_action(crate::panel::Hit::Hide),
+            Err(why) => self.workspace.say(why),
         }
         self.flush_copy_out();
     }
 
-    /// A sidebar row's `···` overflow button pressed: toggle its popover.
-    pub(super) fn press_more_actions(&mut self, row: ActionRow, anchor: Rect) {
-        self.workspace.toggle_more_menu(row, anchor);
+    /// A sidebar row's `···` or narrow pane bar's `⚡` overflow button pressed:
+    /// toggle its popover.
+    pub(super) fn press_more_actions(&mut self, from: MoreAnchor, anchor: Rect) {
+        self.workspace.toggle_more_menu(from, anchor);
     }
 
     /// A machine's files and their entries.

@@ -9,9 +9,12 @@ use crate::model::chat::panel::Button as ChatButton;
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
 use crate::model::panebar::Piece;
+use crate::model::quick_actions::Glyph;
 use crate::model::shells::Button as ShellsButton;
 use crate::model::theme::Rgba;
+use crate::model::workspace::quick_actions::{MoreAnchor, PressedAt};
 use crate::ui::chat::button as chat_button;
+use crate::ui::quick_actions::{draw_action_look, draw_glyph};
 use crate::ui::scene::{Look, Scene, Target, over};
 use crate::ui::shells::button as shells_button;
 use crate::ui::text::Fonts;
@@ -22,6 +25,8 @@ pub(super) const BUTTON: f32 = 26.0;
 const TRACK_PAD: f32 = 2.0;
 /// An icon in its button.
 const ICON: f32 = 12.0;
+/// The 1 px divider between quick actions and the built-in buttons, plus breathing room.
+const DIVIDER: f32 = 9.0;
 
 type DrawIcon = fn(&mut Scene, f32, f32, f32, Rgba);
 
@@ -50,19 +55,63 @@ pub(super) fn shells_width(fonts: &mut Fonts, look: &Look, shells: &ShellsButton
     shells_button::width(fonts, look, shells, BUTTON)
 }
 
+/// How wide `count` inline quick actions plus their divider are on the track.
+pub(super) fn quick_inline_width(count: usize) -> f32 {
+    if count == 0 { 0.0 } else { count as f32 * BUTTON + DIVIDER }
+}
+
+/// How wide the single `⚡` overflow button plus its divider are on the track.
+pub(super) fn quick_menu_width(count: usize) -> f32 {
+    if count == 0 { 0.0 } else { BUTTON + DIVIDER }
+}
+
+#[derive(Clone, Copy)]
+enum QuickTrack {
+    None,
+    Inline,
+    Menu,
+}
+
+fn quick_track(d: &Drawing) -> QuickTrack {
+    if d.quick.is_empty() {
+        return QuickTrack::None;
+    }
+    if d.shows(Piece::QuickActionsInline) {
+        QuickTrack::Inline
+    } else if d.shows(Piece::QuickActionsMenu) {
+        QuickTrack::Menu
+    } else {
+        QuickTrack::None
+    }
+}
+
 /// Draw the track at the bar's right: where it starts.
 pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, d: &Drawing) -> f32 {
     let buttons = shown(d);
     let ui = d.ui();
     let chat_w = d.chat.map_or(0.0, |(_, w)| w);
     let shells_w = d.shells.map_or(0.0, |(_, w)| w);
-    let width = buttons.len() as f32 * BUTTON + chat_w + shells_w + 2.0 * TRACK_PAD;
+    let quick_mode = quick_track(d);
+    let quick_w = match quick_mode {
+        QuickTrack::Inline => quick_inline_width(d.quick.len()),
+        QuickTrack::Menu => quick_menu_width(d.quick.len()),
+        QuickTrack::None => 0.0,
+    };
+    let width = buttons.len() as f32 * BUTTON + chat_w + shells_w + quick_w + 2.0 * TRACK_PAD;
     let height = BUTTON + 2.0 * TRACK_PAD;
     let track = Rect::new(d.at.right() - PAD.1 - width, d.mid() - height / 2.0, width, height);
     s.rect(track, over(ui.text.with_alpha(0.035), ui.pane), height / 2.0);
-    let mut x = track.right() - TRACK_PAD;
+    let y = track.y + TRACK_PAD;
+    let x = draw_standard_buttons(s, d, buttons, track.right() - TRACK_PAD, y);
+    let x = draw_side_buttons(s, fonts, d, x, y);
+    draw_quick_section(s, fonts, d, quick_mode, x, y);
+    track.x
+}
+
+fn draw_standard_buttons(s: &mut Scene, d: &Drawing, buttons: Vec<Button>, mut x: f32, y: f32) -> f32 {
+    let ui = d.ui();
     for b in buttons {
-        let at = Rect::new(x - BUTTON, track.y + TRACK_PAD, BUTTON, BUTTON);
+        let at = Rect::new(x - BUTTON, y, BUTTON, BUTTON);
         let hovered = d.hovered(&b.target);
         if hovered {
             s.rect(at, over(ui.text.with_alpha(0.12), ui.pane), BUTTON / 2.0);
@@ -72,17 +121,82 @@ pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, d: &Drawing) -> f32 {
         s.hit_area(at, b.target, b.name);
         x = at.x;
     }
+    x
+}
+
+fn draw_side_buttons(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, mut x: f32, y: f32) -> f32 {
     if let Some((chat, w)) = d.chat {
-        let at = Rect::new(x - w, track.y + TRACK_PAD, w, BUTTON);
+        let at = Rect::new(x - w, y, w, BUTTON);
         chat_button::draw(s, fonts, d.look, at, (d.pane, chat, named(d, Command::Chat, "Chat")));
         x = at.x;
     }
     if let Some((shells, w)) = d.shells {
-        let at = Rect::new(x - w, track.y + TRACK_PAD, w, BUTTON);
+        let at = Rect::new(x - w, y, w, BUTTON);
         let mut canvas = crate::ui::canvas::Canvas { s, look: d.look, fonts };
         shells_button::draw(&mut canvas, at, d.pane, shells);
+        x = at.x;
     }
-    track.x
+    x
+}
+
+fn draw_quick_section(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, mode: QuickTrack, x: f32, y: f32) {
+    if matches!(mode, QuickTrack::None) {
+        return;
+    }
+    let div_x = (x - DIVIDER / 2.0).round();
+    s.rect(Rect::new(div_x, d.mid() - 7.0, 1.0, 14.0), d.ui().border, 0.0);
+    let right_x = x - DIVIDER;
+    match mode {
+        QuickTrack::Inline => draw_quick_inline(s, fonts, d, y, right_x),
+        QuickTrack::Menu => draw_quick_menu(s, d, Rect::new(right_x - BUTTON, y, BUTTON, BUTTON)),
+        QuickTrack::None => {}
+    }
+}
+
+/// Draw inline quick action buttons left-to-right ending at `right_x`.
+fn draw_quick_inline(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, y: f32, right_x: f32) {
+    let ui = d.ui();
+    let mut x = right_x - d.quick.len() as f32 * BUTTON;
+    let mut canvas = crate::ui::canvas::Canvas { s, look: d.look, fonts };
+    for button in d.quick {
+        let at = Rect::new(x, y, BUTTON, BUTTON);
+        let target = Target::QuickAction(button.placed.clone(), PressedAt::PaneBar(d.pane));
+        let dimmed = button.dimmed.is_some();
+        let hovered = !dimmed && d.hovered(&target);
+        if button.lit {
+            canvas.s.rect(at, ui.accent.with_alpha(0.16), BUTTON / 2.0);
+        } else if hovered {
+            canvas.s.rect(at, over(ui.text.with_alpha(0.12), ui.pane), BUTTON / 2.0);
+        }
+        let icon = Rect::new(at.x + (BUTTON - 15.0) / 2.0, at.y + (BUTTON - 15.0) / 2.0, 15.0, 15.0);
+        draw_action_look(&mut canvas, &button.look, icon, dimmed);
+        canvas.s.hit_area(at, target, button.tip.clone());
+        x += BUTTON;
+    }
+}
+
+/// Draw the single `⚡` overflow quick-actions button on a narrow pane bar.
+fn draw_quick_menu(s: &mut Scene, d: &Drawing, at: Rect) {
+    let ui = d.ui();
+    let anchor = MoreAnchor::Pane(d.pane);
+    let target = Target::MoreActions(anchor.clone(), at);
+    let open = d.w.win().quick_more.as_ref().is_some_and(|m| m.from == anchor);
+    let hovered = d.hovered(&target);
+    if open {
+        s.rect(at, ui.accent.with_alpha(0.16), BUTTON / 2.0);
+    } else if hovered {
+        s.rect(at, over(ui.text.with_alpha(0.12), ui.pane), BUTTON / 2.0);
+    }
+    let colour = if open {
+        ui.accent
+    } else if hovered {
+        ui.pane_bar_title
+    } else {
+        ui.pane_bar_action
+    };
+    let icon = Rect::new(at.x + (BUTTON - 13.0) / 2.0, at.y + (BUTTON - 13.0) / 2.0, 13.0, 13.0);
+    draw_glyph(s, Glyph::Bolt, icon, colour);
+    s.hit_area(at, target, format!("Quick actions ({})", d.quick.len()));
 }
 
 /// A button's name: its words and the key its command is bound to.

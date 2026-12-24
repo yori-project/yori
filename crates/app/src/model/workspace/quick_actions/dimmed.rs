@@ -4,9 +4,9 @@
 use super::super::Workspace;
 use super::spot::Spot;
 use crate::model::catalog::{Entry, Kind};
-use crate::model::layout::Axis;
+use crate::model::layout::{Axis, PaneId};
 use crate::model::machines::MachineId;
-use crate::model::quick_actions::{Agent, Builtin, Does, Panel, Surface};
+use crate::model::quick_actions::{Agent, Builtin, Does, Opens, Panel, Runs, Surface};
 use std::path::PathBuf;
 
 /// Why a quick action can't run where it is.
@@ -32,11 +32,11 @@ impl Workspace {
             return Some("works in a terminal's pane only".to_string().into());
         }
         match does {
-            Does::Snippet { id, .. } => match self.snippets.find(id) {
-                Some(_) => self.starts_nothing(spot).map(Dimmed::from),
+            Does::Snippet { id, runs, .. } => match self.snippets.find(id) {
+                Some(_) => self.snippet_refused(*runs, spot).map(Dimmed::from),
                 None => Some(format!("Snippet '{id}' not found").into()),
             },
-            Does::Agent { agent, .. } => self.starts_no_agent(agent, spot),
+            Does::Agent { agent, opens } => self.starts_no_agent(agent, *opens, spot),
             Does::Panel(panel) => self.panel_refused(*panel, spot).map(Dimmed::from),
             Does::Extension(_) => {
                 (!crate::panel::SUPPORTED).then(|| "Extensions is unavailable in this build".to_string().into())
@@ -45,34 +45,91 @@ impl Workspace {
         }
     }
 
-    /// Why no terminal can be opened at `spot`.
-    fn starts_nothing(&self, spot: &Spot) -> Option<String> {
-        if let Err(why) = self.reachable(&spot.machine) {
-            return Some(why);
-        }
-        match &spot.row {
-            Some(row) => row.folder.as_ref().err().cloned(),
-            None => self.takes_no_tab(),
+    fn snippet_refused(&self, runs: Runs, spot: &Spot) -> Option<String> {
+        match (runs, spot.pane) {
+            (Runs::Sent, Some(pane)) => self.send_refused(pane),
+            (Runs::In(opens), Some(pane)) => self.opens_refused(opens, pane, spot),
+            _ => self.starts_nothing(spot),
         }
     }
 
-    /// Why the focused pane's session takes no new tab from this app.
-    fn takes_no_tab(&self) -> Option<String> {
-        let place = self.layout.focused().and_then(|p| self.place_of_pane(p))?;
+    /// Why a send-to-pane snippet is dimmed on `pane` (M5v Q8): driving words
+    /// match Q8 ("kai drives — ask or take control to send").
+    fn send_refused(&self, pane_id: PaneId) -> Option<String> {
+        let Some(pane) = self.panes.get(&pane_id) else {
+            return Some("there's no terminal to run it in".into());
+        };
+        if !pane.status.takes_keys() {
+            return Some(pane.status.note().unwrap_or_else(|| "its terminal is still starting".into()));
+        }
+        if let Some(note) = &pane.machine_note {
+            return Some(note.clone());
+        }
+        if self.takes_typing(pane.id) {
+            return None;
+        }
+        if self.role_in_pane(pane) == Some(yori_client::Role::Viewer) || pane.presence.driver.is_none() {
+            return Some("viewers can't drive".into());
+        }
+        let driver = pane.presence.driver.as_ref().map(|d| if d.name.is_empty() { "someone" } else { d.name.as_str() });
+        Some(format!("{} drives — ask or take control to send", driver.unwrap_or("someone")))
+    }
+
+    fn opens_refused(&self, opens: Opens, pane: PaneId, spot: &Spot) -> Option<String> {
+        if let Err(why) = self.reachable(&spot.machine) {
+            return Some(why);
+        }
+        match opens {
+            Opens::NewTab => self.pane_takes_no_tab(pane),
+            Opens::SplitRight => self.pane_takes_no_tab(pane).or_else(|| self.pane_split_check(pane, Axis::Right)),
+            Opens::SplitDown => self.pane_takes_no_tab(pane).or_else(|| self.pane_split_check(pane, Axis::Down)),
+        }
+    }
+
+    fn pane_takes_no_tab(&self, pane: PaneId) -> Option<String> {
+        let place = self.place_of_pane(pane)?;
         if self.machine_keeps(place) && self.role(place) == yori_client::Role::Viewer {
             return Some("viewers can't change this session".into());
         }
         self.editable(place).err()
     }
 
-    fn starts_no_agent(&self, agent: &Agent, spot: &Spot) -> Option<Dimmed> {
+    fn pane_split_check(&self, pane: PaneId, axis: Axis) -> Option<String> {
+        if self.layout.focused() == Some(pane) {
+            return self.split_check(axis).err();
+        }
+        None
+    }
+
+    /// Why no terminal can be opened at `spot`.
+    fn starts_nothing(&self, spot: &Spot) -> Option<String> {
+        if let Err(why) = self.reachable(&spot.machine) {
+            return Some(why);
+        }
+        match (&spot.row, spot.pane) {
+            (Some(row), _) => row.folder.as_ref().err().cloned(),
+            (None, Some(pane)) => self.pane_takes_no_tab(pane),
+            (None, None) => self.takes_no_tab(),
+        }
+    }
+
+    /// Why the focused pane's session takes no new tab from this app.
+    fn takes_no_tab(&self) -> Option<String> {
+        let pane = self.layout.focused()?;
+        self.pane_takes_no_tab(pane)
+    }
+
+    fn starts_no_agent(&self, agent: &Agent, opens: Opens, spot: &Spot) -> Option<Dimmed> {
         if let Err(why) = self.reachable(&spot.machine) {
             return Some(why.into());
         }
         if let Err(dimmed) = self.agent_at(agent, &spot.machine) {
             return Some(dimmed);
         }
-        self.starts_nothing(spot).map(Dimmed::from)
+        match spot.pane {
+            Some(pane) => self.opens_refused(opens, pane, spot).map(Dimmed::from),
+            None => self.starts_nothing(spot).map(Dimmed::from),
+        }
     }
 
     /// The catalog's agent that `agent` is on `machine`, installed there.
@@ -112,17 +169,20 @@ impl Workspace {
 
     fn panel_refused(&self, panel: Panel, spot: &Spot) -> Option<String> {
         match panel {
-            Panel::Changes => match &spot.row {
-                Some(row) => self.refused_on(&spot.machine).or_else(|| row.folder.as_ref().err().cloned()),
-                None => self.changes_refused(),
+            Panel::Changes => match (&spot.row, spot.pane) {
+                (Some(row), _) => self.refused_on(&spot.machine).or_else(|| row.folder.as_ref().err().cloned()),
+                (None, Some(pane)) => self
+                    .refused_on(&spot.machine)
+                    .or_else(|| self.pane_folder(pane).is_none().then(|| "this pane's folder isn't known yet".into())),
+                (None, None) => self.changes_refused(),
             },
             Panel::Worktrees => self.worktrees_refused(&spot.machine),
             Panel::Folders => self.owned_machine(spot.machine.as_str(), "browses").err(),
-            Panel::History => match self.focused_session() {
+            Panel::History => match self.session_at(spot) {
                 Ok(key) => self.history_refused(&key.machine),
                 Err(why) => Some(why),
             },
-            Panel::Chat => self.focused_session().err(),
+            Panel::Chat => self.session_at(spot).err(),
             Panel::Agents | Panel::Settings => None,
         }
     }
@@ -133,9 +193,16 @@ impl Workspace {
             Builtin::OpenEditor => self.edited_at(spot).err().or_else(|| self.usable_editor(&spot.machine).err()),
             Builtin::CopyPath => self.path_at(spot).err(),
             Builtin::PinToggle => self.refused_on(&spot.machine).or_else(|| self.pinnable_at(spot).err()),
-            Builtin::SplitDown => self.takes_no_tab().or_else(|| self.split_check(Axis::Down).err()),
-            Builtin::KeepTerminal => self.keep_check().err(),
-            Builtin::Find => self.focused_terminal().is_none().then(|| "there's no terminal to find in".into()),
+            Builtin::SplitDown => match spot.pane {
+                Some(pane) => self.opens_refused(Opens::SplitDown, pane, spot),
+                None => self.takes_no_tab().or_else(|| self.split_check(Axis::Down).err()),
+            },
+            Builtin::KeepTerminal => match spot.pane {
+                Some(_) => self.reachable(&spot.machine).err(),
+                None => self.keep_check().err(),
+            },
+            Builtin::Find => (spot.pane.is_none() && self.focused_terminal().is_none())
+                .then(|| "there's no terminal to find in".into()),
         }
     }
 
@@ -165,11 +232,18 @@ impl Workspace {
         }
     }
 
-    /// The folder `spot` is about: the row's, else the focused pane's, else
-    /// this machine's home.
+    fn pane_folder(&self, pane: PaneId) -> Option<PathBuf> {
+        self.panes.get(&pane).and_then(|p| p.folder.as_deref().map(PathBuf::from))
+    }
+
+    /// The folder `spot` is about: the row's, else the pane's, else the
+    /// focused pane's, else this machine's home.
     fn folder_at(&self, spot: &Spot) -> Result<PathBuf, String> {
         if let Some(row) = &spot.row {
             return row.folder.clone();
+        }
+        if let Some(pane) = spot.pane {
+            return self.pane_folder(pane).ok_or_else(|| "this pane's folder isn't known yet".into());
         }
         let there = self.focused_terminal().is_some() || spot.machine == *self.machines.local_id();
         there.then(|| self.focused_folder()).flatten().ok_or_else(|| "this pane's folder isn't known yet".into())
@@ -180,8 +254,13 @@ impl Workspace {
         self.panes.get(&self.layout.focused()?)
     }
 
-    /// The focused pane's session.
-    pub(super) fn focused_session(&self) -> Result<crate::model::chat::ChatKey, String> {
+    /// The session `spot` is about: its pane's, else the focused pane's.
+    pub(super) fn session_at(&self, spot: &Spot) -> Result<crate::model::chat::ChatKey, String> {
+        if let Some(pane) = spot.pane {
+            let p = self.panes.get(&pane).ok_or("there's no terminal's session here: focus one of its panes")?;
+            let session = p.session.clone().ok_or("there's no terminal's session here: focus one of its panes")?;
+            return Ok(crate::model::chat::ChatKey { machine: p.machine.clone(), session });
+        }
         self.chat_key_here().ok_or_else(|| "there's no terminal's session here: focus one of its panes".into())
     }
 }

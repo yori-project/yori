@@ -157,9 +157,9 @@ pub(crate) fn draw_dots(s: &mut Scene, r: Rect, colour: Rgba) {
     }
 }
 
-/// Draw the open sidebar row `···` overflow popover anchored near `menu.anchor`.
+/// Draw the open `···` or `⚡` overflow popover anchored near `menu.anchor`.
 pub(crate) fn draw_more_menu(s: &mut Scene, w: &Workspace, menu: &MoreMenu, look: &Look, fonts: &mut Fonts) {
-    let rows = w.more_menu_rows(&menu.row);
+    let rows = w.more_menu_rows(&menu.from);
     if rows.is_empty() {
         return;
     }
@@ -168,8 +168,16 @@ pub(crate) fn draw_more_menu(s: &mut Scene, w: &Workspace, menu: &MoreMenu, look
     s.hit_area(Rect::new(0.0, 0.0, ww, wh), Target::MoreMenu(MoreHit::Outside), "");
     let has_footer = rows.iter().any(|r| matches!(r, MoreRow::Customise(_)));
     let height = PAD + rows.len() as f32 * MORE_ROW + if has_footer { DIVIDER } else { 0.0 } + PAD;
-    let x = (menu.anchor.right() + 6.0).min(ww - MORE_WIDTH - EDGE).max(EDGE);
-    let y = menu.anchor.y.min(wh - height - EDGE).max(EDGE);
+    let (x, y) = match menu.from {
+        crate::model::workspace::quick_actions::MoreAnchor::Row(_) => (
+            (menu.anchor.right() + 6.0).min(ww - MORE_WIDTH - EDGE).max(EDGE),
+            menu.anchor.y.min(wh - height - EDGE).max(EDGE),
+        ),
+        crate::model::workspace::quick_actions::MoreAnchor::Pane(_) => (
+            (menu.anchor.right() - MORE_WIDTH).min(ww - MORE_WIDTH - EDGE).max(EDGE),
+            (menu.anchor.bottom() + 6.0).min(wh - height - EDGE).max(EDGE),
+        ),
+    };
     let card = Rect::new(x.round(), y.round(), MORE_WIDTH, height);
     menu_look::card(s, ui, card);
     s.hit_area(card, Target::MoreMenu(MoreHit::Card), "");

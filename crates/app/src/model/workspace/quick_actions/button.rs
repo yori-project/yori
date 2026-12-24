@@ -8,7 +8,9 @@ use super::spot::{PressedAt, RowSpot, Spot};
 use crate::model::catalog::{Kind, Mark};
 use crate::model::icon::Icon;
 use crate::model::machines::MachineId;
-use crate::model::quick_actions::{Agent, Builtin, ChosenIcon, Does, Glyph, Opens, Panel, Placed, Surface, Tint};
+use crate::model::quick_actions::{
+    Agent, Builtin, ChosenIcon, Does, Glyph, Opens, Panel, Placed, REPOSITORIES, Runs, Surface, Tint,
+};
 use crate::model::snippets::shown_command;
 
 /// The most of a snippet's command a tooltip shows, in characters.
@@ -28,6 +30,9 @@ pub struct QuickButton {
     pub look: ActionLook,
     /// Why it can't run here.
     pub dimmed: Option<Dimmed>,
+    /// Whether this toggle target is currently open/active on this pane bar
+    /// (extension shown in this window, chat panel open, or folders shown).
+    pub lit: bool,
     /// What pressing it does.
     pub does: Does,
     /// The command it would run.
@@ -106,11 +111,35 @@ impl Workspace {
         };
         let tip = match (&dimmed, &command) {
             (Some(dimmed), _) => format!("{ready}: {}", dimmed.why),
-            (None, Some(command)) => format!("{ready}: {}{}", shortened(command), self.shell_note(&spot.machine)),
+            (None, Some(command)) => {
+                let shell = if matches!(does, Does::Snippet { runs: Runs::Sent, .. }) && spot.pane.is_some() {
+                    ""
+                } else {
+                    self.shell_note(&spot.machine)
+                };
+                format!("{ready}: {}{shell}", shortened(command))
+            }
             (None, None) => ready,
         };
         let look = self.look_of(&does, spot);
-        Some(QuickButton { placed: placed.clone(), name, tip, look, dimmed, does, command })
+        let lit = self.is_lit(&does, spot);
+        Some(QuickButton { placed: placed.clone(), name, tip, look, dimmed, lit, does, command })
+    }
+
+    /// Whether a pane bar toggle target is currently active in this window.
+    fn is_lit(&self, does: &Does, spot: &Spot) -> bool {
+        if spot.pane.is_none() {
+            return false;
+        }
+        match does {
+            Does::Extension(repo) => {
+                let panel = &self.win().panel;
+                panel.side_visible() && panel.runs(&format!("{REPOSITORIES}{repo}"))
+            }
+            Does::Panel(Panel::Chat) => self.session_at(spot).is_ok_and(|key| self.win().chat.get(&key).is_some()),
+            Does::Panel(Panel::Folders) => self.folders_shown(&spot.machine),
+            _ => false,
+        }
     }
 
     fn command_of(&self, does: &Does) -> Option<String> {

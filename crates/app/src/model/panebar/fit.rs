@@ -34,11 +34,24 @@ pub struct Fit {
 /// Fit the bar's pieces into `room`: a title wider than the room left for
 /// it shortens first, down to [`TITLE_LEAST_SHARE`] of `room` (never
 /// wider than the title itself), and only once it would be pushed below
-/// that share do pieces drop whole in [`DROP_ORDER`]. Whatever remains is
-/// `text`, in which the title and the note shorten.
+/// that share do pieces drop whole in [`DROP_ORDER`]. Dropping
+/// [`Piece::QuickActionsInline`] leaves [`Piece::QuickActionsMenu`] behind
+/// when the caller gave it a positive width, and that menu trigger can drop
+/// later in [`DROP_ORDER`]. Whatever remains is `text`, in which the title
+/// and the note shorten.
 pub fn fit(widths: &Widths, room: f32) -> Fit {
     let width_of = |p: Piece| widths.pieces.iter().find(|(q, _)| *q == p).map(|(_, w)| *w).unwrap_or(0.0);
-    let mut shown: Vec<Piece> = widths.pieces.iter().filter(|(_, w)| *w > 0.0).map(|(p, _)| *p).collect();
+    let (inline_w, menu_w) = (width_of(Piece::QuickActionsInline), width_of(Piece::QuickActionsMenu));
+    // Only fold inline quick actions into the `⚡` menu when the menu is
+    // actually narrower (2+ actions); a single button stays inline until the
+    // menu's own turn in `DROP_ORDER`.
+    let folds_to_menu = inline_w > menu_w && menu_w > 0.0;
+    let mut shown: Vec<Piece> = widths
+        .pieces
+        .iter()
+        .filter(|(p, w)| *w > 0.0 && !(inline_w > 0.0 && *p == Piece::QuickActionsMenu))
+        .map(|(p, _)| *p)
+        .collect();
     let mut dropped = Vec::new();
     let used = |shown: &[Piece]| widths.fixed + shown.iter().map(|p| width_of(*p)).sum::<f32>();
     let title_floor = widths.title.min(room.max(0.0) * TITLE_LEAST_SHARE);
@@ -46,10 +59,22 @@ pub fn fit(widths: &Widths, room: f32) -> Fit {
         if used(&shown) + title_floor + widths.note <= room {
             break;
         }
-        if let Some(i) = shown.iter().position(|p| *p == piece) {
+        let Some(target) = drop_target(piece, folds_to_menu, inline_w > 0.0, menu_w > 0.0) else { continue };
+        if let Some(i) = shown.iter().position(|p| *p == target) {
             shown.remove(i);
-            dropped.push(piece);
+            dropped.push(target);
+            if target == Piece::QuickActionsInline && folds_to_menu {
+                shown.push(Piece::QuickActionsMenu);
+            }
         }
     }
     Fit { text: (room - used(&shown)).max(0.0), shown, dropped }
+}
+
+fn drop_target(piece: Piece, folds_to_menu: bool, has_inline: bool, has_menu: bool) -> Option<Piece> {
+    match piece {
+        Piece::QuickActionsInline if !folds_to_menu && has_menu => None,
+        Piece::QuickActionsMenu if !folds_to_menu && has_inline => Some(Piece::QuickActionsInline),
+        other => Some(other),
+    }
 }

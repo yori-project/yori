@@ -113,9 +113,21 @@ impl App {
         if scene.person_card_lost {
             self.workspace.close_person_card();
         }
+        self.settle_more_menu(scene);
         // The Agents view's rows, held within what there is.
         if let Some(drawn) = &scene.agents {
             self.workspace.agents_view.scroll = drawn.scroll;
+        }
+    }
+
+    /// Close a quick-actions popover when its trigger is no longer drawn
+    /// (the row or pane went, or room returned for every action inline).
+    fn settle_more_menu(&mut self, scene: &Scene) {
+        let Some(anchor) = self.workspace.win().quick_more.as_ref().map(|m| &m.from) else { return };
+        let still_drawn =
+            scene.hits.iter().any(|h| matches!(&h.target, scene::Target::MoreActions(a, _) if a == anchor));
+        if !still_drawn {
+            self.workspace.close_more_menu();
         }
     }
 

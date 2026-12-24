@@ -11,7 +11,7 @@ use crate::model::files::InTree;
 use crate::model::layout::Rect;
 use crate::model::sidebar::INDENT;
 use crate::model::workspace::Workspace;
-use crate::model::workspace::quick_actions::ActionRow;
+use crate::model::workspace::quick_actions::{ActionRow, MoreAnchor};
 
 /// The entry a row draws.
 pub(in crate::ui) struct EntryRow<'a> {
@@ -36,7 +36,7 @@ pub(super) fn entry_row(c: &mut Canvas, w: &Workspace, row: Rect, e: &EntryRow) 
     let r = Rect::new(x, row.y, (row.right() - x).max(0.0), row.h);
     let action_row = ActionRow::Entry { at: e.at.clone(), folder: e.folder };
     let target = Target::Entry { at: e.at.clone(), folder: e.folder };
-    let more_open = w.win().quick_more.as_ref().is_some_and(|m| m.row == action_row);
+    let more_open = w.win().quick_more.as_ref().is_some_and(|m| m.from == MoreAnchor::Row(action_row.clone()));
     let placed = place_buttons(w, &action_row, r, e.name, &on);
     let hovered = more_open
         || c.look.hover.as_ref() == Some(&target)

@@ -82,3 +82,74 @@ fn a_plain_shells_long_title_shortens_while_keeping_chips_branch_and_buttons() {
     assert!(texts.contains(&"main"), "branch drawn: {texts:?}");
     assert!(texts.contains(&"+3"), "diff drawn: {texts:?}");
 }
+
+#[test]
+fn pane_bar_quick_actions_render_inline_when_wide_and_collapse_to_menu_when_narrow() {
+    use crate::model::quick_actions::{QuickActions, Surfaces, parse};
+    use crate::model::workspace::quick_actions::{MoreAnchor, PressedAt};
+    use crate::ui::scene::Target;
+
+    let (mut w, _build, pane) = far_shell(3);
+    let toml = r#"
+[[action]]
+id = "changes"
+label = "Changes"
+kind = "panel"
+panel = "changes"
+
+[[action]]
+id = "folders"
+label = "Folders"
+kind = "panel"
+panel = "folders"
+
+[[action]]
+id = "worktrees"
+label = "Worktrees"
+kind = "panel"
+panel = "worktrees"
+
+[[action]]
+id = "history"
+label = "History"
+kind = "panel"
+panel = "history"
+
+[surfaces]
+pane_bar = ["changes", "folders", "worktrees", "history"]
+"#;
+    let parsed = parse(toml, &Surfaces::default()).expect("valid actions.toml");
+    assert!(parsed.problems.is_empty(), "unexpected parse problems: {:?}", parsed.problems);
+    w.quick_actions.file = QuickActions { actions: parsed.actions, surfaces: parsed.surfaces };
+
+    // Wide bar: all four quick actions appear inline, no ⚡ overflow button.
+    let wide = draw_scene(&mut w, 960.0);
+    let inline_hits = wide
+        .hits
+        .iter()
+        .filter(|h| matches!(&h.target, Target::QuickAction(_, PressedAt::PaneBar(p)) if *p == pane))
+        .count();
+    let menu_hits = wide
+        .hits
+        .iter()
+        .filter(|h| matches!(&h.target, Target::MoreActions(MoreAnchor::Pane(p), _) if *p == pane))
+        .count();
+    assert_eq!(inline_hits, 4, "expected 4 inline quick actions on wide bar");
+    assert_eq!(menu_hits, 0, "expected no overflow button on wide bar");
+
+    // Narrow bar: inline actions fold into the single ⚡ menu button while keeping split.
+    let narrow = draw_scene(&mut w, 300.0);
+    let narrow_inline = narrow
+        .hits
+        .iter()
+        .filter(|h| matches!(&h.target, Target::QuickAction(_, PressedAt::PaneBar(p)) if *p == pane))
+        .count();
+    let narrow_menu: Vec<&str> = narrow
+        .hits
+        .iter()
+        .filter(|h| matches!(&h.target, Target::MoreActions(MoreAnchor::Pane(p), _) if *p == pane))
+        .map(|h| h.label.as_str())
+        .collect();
+    assert_eq!(narrow_inline, 0, "inline actions should fold on narrow bar");
+    assert_eq!(narrow_menu, ["Quick actions (4)"]);
+}

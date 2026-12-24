@@ -18,6 +18,7 @@ mod git_actions;
 mod links;
 mod private_panel;
 mod quick_actions;
+mod quick_actions_pane_bar;
 mod snippets;
 mod stage_all;
 mod tools;
@@ -119,7 +120,12 @@ fn later() -> Vec<&'static Scenario> {
         &snippets::A_SNIPPET_IS_FOUND_AMONG_MORE_MATCHING_PLACES_THAN_ARE_LISTED,
         &quick_actions::QUICK_ACTIONS_WRITTEN_BY_HAND_SHOW_AT_ONCE_AND_A_BAD_FILE_COSTS_NOTHING,
         &quick_actions::THE_SIDEBARS_ROWS_SHOW_THE_PERSONS_QUICK_ACTIONS,
+        &quick_actions_pane_bar::PANE_BAR_QUICK_ACTIONS_INLINE_LIT_AND_NARROW_COLLAPSE,
         &quick_actions::THE_NEW_TAB_MENU_LISTS_THE_PERSONS_QUICK_ACTIONS,
+        &quick_actions_pane_bar::PANE_BAR_SNIPPETS_SEND_OR_SPLIT_FOLLOWING_M5U_RULES,
+        &quick_actions_pane_bar::SHARED_PANE_WATCHING_DIMS_SEND_SNIPPETS_WHILE_PANELS_STAY_READY,
+        &quick_actions_pane_bar::UNAVAILABLE_TARGETS_DIM_OR_HIDE_BY_MACHINE_AND_MISSING_SNIPPET,
+        &quick_actions_pane_bar::EXTENSION_QUICK_ACTION_TOGGLES_APPROVED_AND_REVIEWS_UNAPPROVED,
         &usage::NOTHING_IS_REPORTED_ONCE_TURNED_OFF_OR_WHILE_THE_SETTING_CANT_BE_READ,
         &usage::A_DAY_OF_USE_SENDS_ONE_REPORT_OF_THE_MACHINES_A_PERSON_OWNS,
     ]

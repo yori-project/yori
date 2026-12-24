@@ -43,7 +43,7 @@ impl Workspace {
     }
 
     /// Why nothing can be run in `pane` now, whatever it is.
-    fn takes_no_snippet(&self, pane: &Pane) -> Option<String> {
+    pub(in super::super) fn takes_no_snippet(&self, pane: &Pane) -> Option<String> {
         if !pane.status.takes_keys() {
             return Some(pane.status.note().unwrap_or_else(|| "its terminal is still starting".into()));
         }

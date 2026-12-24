@@ -195,8 +195,8 @@ impl App {
         self.redraw();
         match target {
             Target::MoreMenu(MoreHit::Item(i)) if button == yori_vt::MouseButton::Left => {
-                let _ = self.workspace.more_menu_pick(Some(*i));
-                self.flush_copy_out();
+                let res = self.workspace.more_menu_pick(Some(*i));
+                self.finish_quick_outcome(res);
             }
             Target::MoreMenu(MoreHit::Item(_) | MoreHit::Card) => {}
             _ => self.workspace.close_more_menu(),

@@ -272,8 +272,8 @@ impl App {
             Some("up") => self.workspace.more_menu_step(-1),
             Some("down") => self.workspace.more_menu_step(1),
             Some("enter") if press.action == KeyAction::Press => {
-                let _ = self.workspace.more_menu_pick(None);
-                self.flush_copy_out();
+                let res = self.workspace.more_menu_pick(None);
+                self.finish_quick_outcome(res);
             }
             _ => {}
         }

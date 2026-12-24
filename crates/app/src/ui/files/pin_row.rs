@@ -14,7 +14,7 @@ use crate::model::layout::Rect;
 use crate::model::machines::MachineId;
 use crate::model::sidebar::CHILD;
 use crate::model::workspace::Workspace;
-use crate::model::workspace::quick_actions::{ActionRow, PressedAt, QuickButton, inline_cap, split_inline};
+use crate::model::workspace::quick_actions::{ActionRow, MoreAnchor, PressedAt, QuickButton, inline_cap, split_inline};
 use std::path::Path;
 use yori_client::{GroupId, PinId, PinItem};
 
@@ -44,7 +44,7 @@ pub(super) fn pin_row(c: &mut Canvas, w: &Workspace, row: Rect, p: &PinRow, e: &
     let action_row = ActionRow::Pin { machine: p.machine.clone(), pin: p.pin };
     let row_target = Target::Pin { machine: p.machine.clone(), pin: p.pin };
     let unpin_target = Target::PinUnpin { machine: p.machine.clone(), pin: p.pin };
-    let more_open = w.win().quick_more.as_ref().is_some_and(|m| m.row == action_row);
+    let more_open = w.win().quick_more.as_ref().is_some_and(|m| m.from == MoreAnchor::Row(action_row.clone()));
     let name = pin_name(p.folder);
     let on = w.machines.get(p.machine).map(|m| m.name.clone()).unwrap_or_default();
     let placed = place_buttons(w, &action_row, r, &name, &on);
@@ -131,7 +131,7 @@ pub(super) fn place_buttons(w: &Workspace, row: &ActionRow, rect: Rect, name: &s
     }
     if !overflow.is_empty() {
         let slot_rect = Rect::new(x, y, BUTTON, BUTTON);
-        let target = Target::MoreActions(row.clone(), slot_rect);
+        let target = Target::MoreActions(MoreAnchor::Row(row.clone()), slot_rect);
         let tip = format!("More quick actions for {name} on {on}");
         slots.push(PlacedSlot { rect: slot_rect, target, tip, button: None });
     }

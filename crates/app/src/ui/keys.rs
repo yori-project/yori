@@ -120,8 +120,9 @@ impl App {
     }
 
     /// `press`, new and not a repeat, whoever takes it: text typed answers a
-    /// warning about input.
+    /// warning about input, and any key press breaks a pending double-click.
     fn key_went_down(&mut self, press: &KeyPress) {
+        self.ui_mut().last_click = None;
         if !press.dead && !press.text.is_empty() {
             self.dismiss_input_warning();
         }

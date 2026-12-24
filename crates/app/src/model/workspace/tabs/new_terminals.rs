@@ -187,6 +187,12 @@ impl Workspace {
 
     /// ⌘D and ⌘⇧D: a new terminal beside the focused pane, in its session.
     pub(in super::super) fn split(&mut self, axis: Axis) -> Result<(), String> {
+        self.split_running(axis, Run::Shell)
+    }
+
+    /// A new terminal beside the focused pane running `run` (a plain shell, a
+    /// catalog agent, or a snippet command).
+    pub(in super::super) fn split_running(&mut self, axis: Axis, run: Run) -> Result<(), String> {
         let (place, sp) = self.split_check(axis)?;
         let folder = self.focused_folder();
         let (split, new) = (yori_client::SplitId::fresh(), SPaneId::fresh());
@@ -199,8 +205,8 @@ impl Workspace {
         self.relayout();
         let size = self.panes[&app].cells;
         let session = Some(place.session.clone());
-        let what =
-            StartTerminal { session, folder, command: None, size, keep: Some(self.keep_terminals), conversation: None };
+        let (command, conversation) = run.into_parts();
+        let what = StartTerminal { session, folder, command, size, keep: Some(self.keep_terminals), conversation };
         self.effects.push(Effect::Start { machine: place.machine.clone(), pane: app, what });
         Ok(())
     }

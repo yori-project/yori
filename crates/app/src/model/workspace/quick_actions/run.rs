@@ -5,28 +5,94 @@ use super::super::Workspace;
 use super::spot::{PressedAt, Spot};
 use crate::model::catalog;
 use crate::model::commands::Command;
+use crate::model::layout::{Axis, PaneId};
 use crate::model::machines::MachineId;
-use crate::model::quick_actions::{Agent, Builtin, Does, Panel, Placed, REPOSITORIES};
+use crate::model::quick_actions::{Agent, Builtin, Does, Opens, Panel, Placed, REPOSITORIES, Runs};
 use crate::model::run::Run;
 use std::path::PathBuf;
 use yori_client::{PinEdit, PinItem};
 
+/// Follow-up the window layer performs after [`Workspace::run_quick_action`]
+/// succeeds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuickOutcome {
+    /// Nothing extra for the window layer to do.
+    Done,
+    /// Bytes were sent into `pane` (window marks input timestamp / blink reset).
+    SentToPane(PaneId),
+    /// A pane-bar extension toggle requested hiding the running side panel.
+    HideExtension,
+}
+
 impl Workspace {
     /// Run `placed` as pressed at `at`. A path it copies is left in
     /// `copy_out` for the window.
-    pub fn run_quick_action(&mut self, placed: &Placed, at: &PressedAt) -> Result<(), String> {
+    pub fn run_quick_action(&mut self, placed: &Placed, at: &PressedAt) -> Result<QuickOutcome, String> {
         let gone = "that quick action isn't here any more";
         let spot = self.spot(at).ok_or(gone)?;
         let button = self.button_at(placed, &spot).ok_or(gone)?;
         if let Some(dimmed) = button.dimmed {
             return Err(dimmed.why);
         }
+        if let Some(pane) = spot.pane {
+            self.focus(pane);
+        }
         match button.does {
-            Does::Snippet { id, .. } => self.open_snippet_terminal(&id, &spot),
-            Does::Agent { agent, .. } => self.start_quick_agent(&agent, &spot),
-            Does::Panel(panel) => self.open_panel(panel, &spot),
-            Does::Extension(repository) => self.run(Command::Extensions, &[format!("{REPOSITORIES}{repository}")]),
-            Does::Builtin(builtin) => self.run_builtin(builtin, &spot),
+            Does::Snippet { id, runs, .. } => self.run_quick_snippet(&id, runs, &spot),
+            Does::Agent { agent, opens } => {
+                self.start_quick_agent(&agent, opens, &spot)?;
+                Ok(QuickOutcome::Done)
+            }
+            Does::Panel(panel) => {
+                self.open_panel(panel, &spot)?;
+                Ok(QuickOutcome::Done)
+            }
+            Does::Extension(repository) => self.run_quick_extension(&repository, &spot),
+            Does::Builtin(builtin) => {
+                self.run_builtin(builtin, &spot)?;
+                Ok(QuickOutcome::Done)
+            }
+        }
+    }
+
+    fn run_quick_snippet(&mut self, id: &str, runs: Runs, spot: &Spot) -> Result<QuickOutcome, String> {
+        match (runs, spot.pane) {
+            (Runs::Sent, Some(pane)) => {
+                self.run_snippet(&[id.to_string()])?;
+                Ok(QuickOutcome::SentToPane(pane))
+            }
+            (Runs::In(opens), Some(_)) => {
+                let run = self.snippet_run_on(id, &spot.machine)?;
+                self.open_in_pane(opens, run)?;
+                Ok(QuickOutcome::Done)
+            }
+            _ => {
+                let run = self.snippet_run_on(id, &spot.machine)?;
+                self.open_quick_terminal(spot, run)?;
+                Ok(QuickOutcome::Done)
+            }
+        }
+    }
+
+    fn run_quick_extension(&mut self, repository: &str, spot: &Spot) -> Result<QuickOutcome, String> {
+        let url = format!("{REPOSITORIES}{repository}");
+        // Pane-bar clicks toggle an already-open extension closed; sidebar, `+`
+        // menu and Jump anywhere always open/focus.
+        if spot.pane.is_some() {
+            let panel = &self.win().panel;
+            if panel.side_visible() && panel.runs(&url) {
+                return Ok(QuickOutcome::HideExtension);
+            }
+        }
+        self.run(Command::Extensions, &[url])?;
+        Ok(QuickOutcome::Done)
+    }
+
+    fn open_in_pane(&mut self, opens: Opens, run: Run) -> Result<(), String> {
+        match opens {
+            Opens::NewTab => self.new_tab_in_session(run),
+            Opens::SplitRight => self.split_running(Axis::Right, run),
+            Opens::SplitDown => self.split_running(Axis::Down, run),
         }
     }
 
@@ -39,11 +105,11 @@ impl Workspace {
         }
     }
 
-    /// Run snippet `id` in a terminal of its own at `spot`.
-    fn open_snippet_terminal(&mut self, id: &str, spot: &Spot) -> Result<(), String> {
+    /// Build the command argv to run snippet `id` in a new terminal on `machine`.
+    fn snippet_run_on(&mut self, id: &str, machine: &MachineId) -> Result<Run, String> {
         let command = self.snippets.find(id).ok_or_else(|| format!("Snippet '{id}' not found"))?.command.clone();
-        let shell = self.shell_on(&spot.machine)?;
-        self.open_quick_terminal(spot, Run::Command(catalog::command_argv(&shell, &command)))
+        let shell = self.shell_on(machine)?;
+        Ok(Run::Command(catalog::command_argv(&shell, &command)))
     }
 
     /// The login shell a command is given to on `machine`. On one of
@@ -63,7 +129,7 @@ impl Workspace {
 
     /// Start `agent` at `spot`. A row's favourite, the first time there are
     /// several to choose from, is asked about first.
-    fn start_quick_agent(&mut self, agent: &Agent, spot: &Spot) -> Result<(), String> {
+    fn start_quick_agent(&mut self, agent: &Agent, opens: Opens, spot: &Spot) -> Result<(), String> {
         if let (Agent::Favourite, Some(row)) = (agent, &spot.row)
             && self.needs_preferred_agent(&spot.machine)
         {
@@ -71,7 +137,11 @@ impl Workspace {
         }
         let entry = self.agent_at(agent, &spot.machine).map_err(|dimmed| dimmed.why)?.clone();
         let run = self.agent_run(&entry, &spot.machine)?;
-        self.open_quick_terminal(spot, run)?;
+        if spot.pane.is_some() {
+            self.open_in_pane(opens, run)?;
+        } else {
+            self.open_quick_terminal(spot, run)?;
+        }
         self.started_agent(&spot.machine, &entry.id);
         Ok(())
     }
@@ -83,7 +153,7 @@ impl Workspace {
             (Panel::Worktrees, _) => self.open_worktrees(&spot.machine),
             (Panel::Folders, _) => self.run(Command::ToggleFolders, &[spot.machine.to_string()]),
             (Panel::History, _) => {
-                let key = self.focused_session()?;
+                let key = self.session_at(spot)?;
                 self.open_history(&key.machine, &key.session)
             }
             (Panel::Chat, _) => self.run(Command::Chat, &[]),

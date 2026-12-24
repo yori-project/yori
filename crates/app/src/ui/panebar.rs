@@ -22,9 +22,11 @@ use crate::model::chat::panel::Button as ChatButton;
 use crate::model::layout::{PaneId, Rect};
 use crate::model::pane::{Pane, Status};
 use crate::model::panebar::{self, Bar, Fit, Icon, Piece, TITLE_LEAST, Widths};
+use crate::model::quick_actions::Surface;
 use crate::model::shells::Button as ShellsButton;
 use crate::model::theme::{Rgba, Theme, UiColours};
 use crate::model::workspace::Workspace;
+use crate::model::workspace::quick_actions::{PressedAt, QuickButton};
 
 /// The gap between pieces.
 const GAP: f32 = 8.0;
@@ -67,9 +69,10 @@ pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &Pane, rec
     let chat = chat.as_ref().map(|c| (c, actions::chat_width(fonts, look, c)));
     let shells = w.shells_button(pane);
     let shells = shells.as_ref().map(|sh| (sh, actions::shells_width(fonts, look, sh)));
+    let quick = w.quick_buttons(Surface::PaneBar, &PressedAt::PaneBar(pane.id));
     let extra = chat.map_or(0.0, |(_, w)| w) + shells.map_or(0.0, |(_, w)| w);
-    let fit = fit_pieces(fonts, look, &bar, at.w, extra);
-    let d = Drawing { w, look, bar: &bar, pane: pane.id, at, shown: &fit.shown, chat, shells };
+    let fit = fit_pieces(fonts, look, &bar, FitRoom { room: at.w, extra, quick_count: quick.len() });
+    let d = Drawing { w, look, bar: &bar, pane: pane.id, at, shown: &fit.shown, chat, shells, quick: &quick };
     let right = actions::draw(s, fonts, &d) - GAP;
     let right = people::members(s, fonts, &d, right);
     let right = marks(s, fonts, &d, right);
@@ -96,6 +99,8 @@ struct Drawing<'a> {
     chat: Option<(&'a ChatButton, f32)>,
     /// The pane's helper shells button and its width, if any helpers exist.
     shells: Option<(&'a ShellsButton, f32)>,
+    /// The pane's custom quick actions, resolved in display order.
+    quick: &'a [QuickButton],
 }
 
 impl Drawing<'_> {
@@ -153,9 +158,17 @@ fn branch_width(name: f32) -> f32 {
     BRANCH_ICON + BRANCH_ICON_GAP + name + CHEVRON_GAP + CHEVRON
 }
 
+/// The space and fixed track extras available to `fit_pieces`.
+struct FitRoom {
+    room: f32,
+    extra: f32,
+    quick_count: usize,
+}
+
 /// What fits in a bar `room` wide: each piece's width, its gap included,
 /// against what never drops (buttons of width `extra` among it).
-fn fit_pieces(fonts: &mut Fonts, look: &Look, bar: &Bar, room: f32, extra: f32) -> Fit {
+fn fit_pieces(fonts: &mut Fonts, look: &Look, bar: &Bar, space: FitRoom) -> Fit {
+    let FitRoom { room, extra, quick_count } = space;
     let size = look.ui_size * WORDS_SIZE;
     let mono = look.ui_size * COUNTS_SIZE;
     let title_size = look.ui_size * TITLE_SIZE;
@@ -175,9 +188,11 @@ fn fit_pieces(fonts: &mut Fonts, look: &Look, bar: &Bar, room: f32, extra: f32) 
         (Piece::Folder, bar.folder.as_ref().map(|f| measure(f) + GAP).unwrap_or(0.0)),
         (Piece::Branch, bar.branch.as_ref().map(|b| pill(branch_width(measure(b)))).unwrap_or(0.0)),
         (Piece::Diff, diff),
+        (Piece::QuickActionsInline, actions::quick_inline_width(quick_count)),
         (Piece::Members, members),
         (Piece::Ports, ports::width(&mut measure, bar)),
         (Piece::Invite, if bar.invite { actions::BUTTON } else { 0.0 }),
+        (Piece::QuickActionsMenu, actions::quick_menu_width(quick_count)),
         (Piece::Zoom, if bar.zoomable || bar.to_tab { actions::BUTTON } else { 0.0 }),
         (Piece::Split, actions::BUTTON),
     ];

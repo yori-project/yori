@@ -1,12 +1,14 @@
-//! A sidebar row's `···` overflow popover: holds the actions that didn't fit
-//! inline on the row, plus "Customise sidebar actions…". Selection is kept by
-//! identity across config reloads; if the selected action goes or changes what
-//! it runs, nothing stays selected until the person moves.
+//! Overflow quick-actions popover: serves both a sidebar row's `···` button
+//! (overflowed actions past the inline cap) and a narrow pane bar's `⚡`
+//! button (all pane-bar quick actions), plus "Customise…". Selection is kept
+//! by identity across config reloads; if the selected action goes or changes
+//! what it runs, nothing stays selected until the person moves.
 
 use super::super::Workspace;
 use super::button::QuickButton;
+use super::run::QuickOutcome;
 use super::spot::{ActionRow, PressedAt};
-use crate::model::layout::Rect;
+use crate::model::layout::{PaneId, Rect};
 use crate::model::quick_actions::Surface;
 
 /// Maximum inline quick-action buttons on a sidebar row at default width.
@@ -37,12 +39,39 @@ pub fn split_inline(buttons: Vec<QuickButton>, cap: usize) -> (Vec<QuickButton>,
     (inline, overflow)
 }
 
-/// One row of the open `···` popover.
+/// Where an overflow popover was opened from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MoreAnchor {
+    /// A sidebar row's `···` button.
+    Row(ActionRow),
+    /// A narrow pane bar's `⚡` button.
+    Pane(PaneId),
+}
+
+impl MoreAnchor {
+    /// Which surface its actions come from.
+    pub fn surface(&self) -> Surface {
+        match self {
+            MoreAnchor::Row(row) => row.surface(),
+            MoreAnchor::Pane(_) => Surface::PaneBar,
+        }
+    }
+
+    /// As a [`PressedAt`] for running an action.
+    pub fn pressed_at(&self) -> PressedAt {
+        match self {
+            MoreAnchor::Row(row) => PressedAt::Row(row.clone()),
+            MoreAnchor::Pane(pane) => PressedAt::PaneBar(*pane),
+        }
+    }
+}
+
+/// One row of the open overflow popover.
 #[derive(Debug, Clone, PartialEq)]
 pub enum MoreRow {
-    /// An overflowed quick action.
+    /// A quick action.
     Action(Box<QuickButton>),
-    /// "Customise sidebar actions…", opening Settings on that row's surface.
+    /// "Customise …", opening Settings on that surface.
     Customise(Surface),
 }
 
@@ -51,6 +80,7 @@ impl MoreRow {
     pub fn name(&self) -> &str {
         match self {
             MoreRow::Action(b) => &b.name,
+            MoreRow::Customise(Surface::PaneBar) => "Customise pane bar actions…",
             MoreRow::Customise(_) => "Customise sidebar actions…",
         }
     }
@@ -65,43 +95,47 @@ impl MoreRow {
     }
 }
 
-/// A sidebar row's open `···` popover.
+/// An open `···` or `⚡` quick-actions popover.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MoreMenu {
-    /// The row it was opened from.
-    pub row: ActionRow,
-    /// The `···` button's rect in logical window pixels (where the card
-    /// anchors).
+    /// The row or pane it was opened from.
+    pub from: MoreAnchor,
+    /// The trigger button's rect in logical window pixels.
     pub anchor: Rect,
     /// The highlighted row, kept by identity across reloads.
     pub selected: Option<MoreRow>,
 }
 
 impl Workspace {
-    /// The rows shown in `row`'s `···` popover now: the actions past the
-    /// inline cap, followed by "Customise sidebar actions…". Empty if the row
-    /// is gone or everything fits inline.
-    pub fn more_menu_rows(&self, row: &ActionRow) -> Vec<MoreRow> {
-        let surface = row.surface();
-        let all = self.quick_buttons(surface, &PressedAt::Row(row.clone()));
-        let sw = self.sidebar_shown().width().unwrap_or(self.win().sidebar_width);
-        let (_, overflow) = split_inline(all, inline_cap(sw));
-        if overflow.is_empty() {
+    /// The rows shown in `from`'s popover now, followed by "Customise…".
+    /// Empty if the row/pane is gone or nothing overflows.
+    pub fn more_menu_rows(&self, from: &MoreAnchor) -> Vec<MoreRow> {
+        let surface = from.surface();
+        let all = self.quick_buttons(surface, &from.pressed_at());
+        let listed = match from {
+            MoreAnchor::Row(_) => {
+                let sw = self.sidebar_shown().width().unwrap_or(self.win().sidebar_width);
+                let (_, overflow) = split_inline(all, inline_cap(sw));
+                overflow
+            }
+            MoreAnchor::Pane(_) => all,
+        };
+        if listed.is_empty() {
             return Vec::new();
         }
-        let mut rows: Vec<MoreRow> = overflow.into_iter().map(|b| MoreRow::Action(Box::new(b))).collect();
+        let mut rows: Vec<MoreRow> = listed.into_iter().map(|b| MoreRow::Action(Box::new(b))).collect();
         rows.push(MoreRow::Customise(surface));
         rows
     }
 
-    /// Open `row`'s `···` popover anchored at `anchor` (or close it if the
-    /// same row's popover is already open).
-    pub fn toggle_more_menu(&mut self, row: ActionRow, anchor: Rect) {
-        if self.win().quick_more.as_ref().is_some_and(|m| m.row == row) {
+    /// Open `from`'s popover anchored at `anchor` (or close it if the same
+    /// trigger is already open).
+    pub fn toggle_more_menu(&mut self, from: MoreAnchor, anchor: Rect) {
+        if self.win().quick_more.as_ref().is_some_and(|m| m.from == from) {
             self.win_mut().quick_more = None;
             return;
         }
-        let rows = self.more_menu_rows(&row);
+        let rows = self.more_menu_rows(&from);
         if rows.is_empty() {
             self.win_mut().quick_more = None;
             return;
@@ -110,20 +144,20 @@ impl Workspace {
         self.win_mut().pane_menu = None;
         self.win_mut().person_card = None;
         let selected = rows.into_iter().next();
-        self.win_mut().quick_more = Some(MoreMenu { row, anchor, selected });
+        self.win_mut().quick_more = Some(MoreMenu { from, anchor, selected });
     }
 
-    /// Close the open `···` popover, if any.
+    /// Close the open overflow popover, if any.
     pub fn close_more_menu(&mut self) {
         self.win_mut().quick_more = None;
     }
 
-    /// Re-check the open `···` popover after a reload or resize: close it if
-    /// its row is gone or everything fits inline; drop selection if the
-    /// selected item disappeared or changed what it would run.
+    /// Re-check the open popover after a reload or resize: close it if its
+    /// row/pane is gone or nothing overflows; drop selection if the selected
+    /// item disappeared or changed what it would run.
     pub fn settle_more_menu(&mut self) {
         let Some(menu) = self.win().quick_more.clone() else { return };
-        let rows = self.more_menu_rows(&menu.row);
+        let rows = self.more_menu_rows(&menu.from);
         if rows.is_empty() {
             self.win_mut().quick_more = None;
             return;
@@ -134,16 +168,16 @@ impl Workspace {
         }
     }
 
-    /// Index of the currently selected row in the open `···` popover.
+    /// Index of the currently selected row in the open popover.
     pub fn more_menu_selected_index(&self, rows: &[MoreRow]) -> Option<usize> {
         let sel = self.win().quick_more.as_ref()?.selected.as_ref()?;
         rows.iter().position(|r| r.same_as(sel))
     }
 
-    /// Move the `···` popover's selection by `by`, wrapping.
+    /// Move the popover's selection by `by`, wrapping.
     pub fn more_menu_step(&mut self, by: isize) {
-        let Some(row) = self.win().quick_more.as_ref().map(|m| m.row.clone()) else { return };
-        let rows = self.more_menu_rows(&row);
+        let Some(from) = self.win().quick_more.as_ref().map(|m| m.from.clone()) else { return };
+        let rows = self.more_menu_rows(&from);
         if rows.is_empty() {
             self.win_mut().quick_more = None;
             return;
@@ -158,21 +192,21 @@ impl Workspace {
         }
     }
 
-    /// Pick `index` (or the selected row when `None`) in the open `···`
-    /// popover. Dimmed items keep the popover open and say why.
-    pub fn more_menu_pick(&mut self, index: Option<usize>) -> Result<(), String> {
-        let Some(menu) = self.win().quick_more.clone() else { return Ok(()) };
-        let rows = self.more_menu_rows(&menu.row);
+    /// Pick `index` (or the selected row when `None`) in the open popover.
+    /// Dimmed items keep the popover open and say why.
+    pub fn more_menu_pick(&mut self, index: Option<usize>) -> Result<QuickOutcome, String> {
+        let Some(menu) = self.win().quick_more.clone() else { return Ok(QuickOutcome::Done) };
+        let rows = self.more_menu_rows(&menu.from);
         let picked = match index {
             Some(i) => rows.get(i).cloned(),
             None => self.more_menu_selected_index(&rows).and_then(|i| rows.get(i).cloned()),
         };
-        let Some(item) = picked else { return Ok(()) };
+        let Some(item) = picked else { return Ok(QuickOutcome::Done) };
         match item {
             MoreRow::Customise(surface) => {
                 self.win_mut().quick_more = None;
                 self.open_quick_actions_settings(surface);
-                Ok(())
+                Ok(QuickOutcome::Done)
             }
             MoreRow::Action(button) => {
                 if let Some(dimmed) = &button.dimmed {
@@ -180,7 +214,7 @@ impl Workspace {
                     return Err(dimmed.why.clone());
                 }
                 self.win_mut().quick_more = None;
-                let res = self.run_quick_action(&button.placed, &PressedAt::Row(menu.row));
+                let res = self.run_quick_action(&button.placed, &menu.from.pressed_at());
                 if let Err(why) = &res {
                     self.say(why.clone());
                 }
