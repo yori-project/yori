@@ -230,7 +230,7 @@ jobs:
       needs.packages.outputs.commit != '' &&
       needs.packages.outputs.commit == needs.check.outputs.commit
     needs: [check, macos, packages]
-    runs-on: macos-15
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-15' }}
     timeout-minutes: 40
     environment: release
     permissions:
