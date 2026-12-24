@@ -85,6 +85,8 @@ impl Workspace {
             .map(|((p, t), f)| ((if which(&p) { to(&p) } else { p }, t), f))
             .collect();
         s.own = std::mem::take(&mut s.own).into_iter().map(|(p, o)| (if which(&p) { to(&p) } else { p }, o)).collect();
+        s.confirmed =
+            std::mem::take(&mut s.confirmed).into_iter().map(|p| if which(&p) { to(&p) } else { p }).collect();
         if let Some((p, _)) = s.selected.as_mut()
             && which(p)
         {

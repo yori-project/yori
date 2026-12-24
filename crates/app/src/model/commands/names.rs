@@ -108,6 +108,7 @@ commands! {
         // "Don't keep terminal" in Jump anywhere when the focused one
         // is kept (`Workspace::command_title`).
         KeepTerminal => "terminal.keep", keep_terminal, Pane;
+        ForkConversation => "terminal.fork-conversation", fork_conversation, Pane;
         TakeOrHandBack => "drive.take-or-hand-back", take_or_hand_back, Pane;
         Ask => "drive.ask", ask, Pane;
         HandOver => "drive.hand-over", hand_over, Pane;

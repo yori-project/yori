@@ -20,11 +20,17 @@ impl Workspace {
     /// run says why and changes nothing (product.md: unknown input never
     /// falls back to "the current thing").
     pub fn run(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
+        self.run_checked(|w| w.command(command, args))
+    }
+
+    /// Commands and pane menu actions with a captured target respect the
+    /// same prompt and report their result in the same window.
+    pub(super) fn run_checked(&mut self, action: impl FnOnce(&mut Self) -> Result<(), Said>) -> Result<(), Said> {
         self.version += 1;
         if self.win().prompt.is_some() {
             return Err(refusals::answer_first().into());
         }
-        let result = self.command(command, args);
+        let result = action(self);
         match &result {
             Ok(()) => self.win_mut().message = None,
             Err(why) => self.win_mut().message = Some(why.clone()),

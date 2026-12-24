@@ -14,7 +14,7 @@ use crate::language::Theirs;
 use crate::language::messages::panes;
 use crate::language::messages::refusals;
 use std::path::PathBuf;
-use yori_client::{Axis as SAxis, PaneId as SPaneId, SessionId, StartTerminal, Started, TabId as STabId};
+use yori_client::{Axis as SAxis, PaneId as SPaneId, SessionId, StartTerminal, Started, TabId as STabId, TerminalId};
 
 impl Workspace {
     /// The focused pane's session and its id there, and the tab's.
@@ -79,8 +79,82 @@ impl Workspace {
         run: Run,
         show: bool,
     ) -> Result<PaneId, Said> {
-        self.reachable(&machine)?;
-        self.room_for_a_terminal(&machine)?;
+        let pane = self.provisional_tab(&machine, show)?;
+        let size = self.panes[&pane].cells;
+        let (command, conversation) = run.into_parts();
+        let keep = Some(self.keep_terminals);
+        let what = StartTerminal { session: None, folder, command, size, keep, conversation };
+        self.effects.push(Effect::Start { machine, pane, what });
+        Ok(pane)
+    }
+
+    /// The machine resolves the agent, saved conversation and folder at
+    /// launch. A title, command or session name cannot identify the source.
+    pub(in super::super) fn fork_source(&self, id: PaneId) -> Result<(MachineId, TerminalId), &'static str> {
+        // A closing pane can remain attached while its end is answered.
+        self.layout.tab_of(id).ok_or("that pane has closed")?;
+        let pane = self.panes.get(&id).ok_or("focus a terminal to fork its conversation")?;
+        let terminal = pane.terminal.as_ref().ok_or("this pane has no terminal yet")?;
+        let listed = self.listed(&pane.machine, terminal).ok_or("its machine hasn't listed it")?;
+        if pane.status != Status::Live || listed.state != yori_client::TerminalState::Running {
+            return Err("fork conversation needs a live terminal");
+        }
+        Ok((pane.machine.clone(), terminal.clone()))
+    }
+
+    /// Ask once, using the new pane's size even when the source is split.
+    pub(in super::super) fn fork_conversation(&mut self, machine: MachineId, terminal: TerminalId) -> Result<(), Said> {
+        let pane = self.provisional_tab(&machine, true)?;
+        let size = self.panes[&pane].cells;
+        let keep = self.keep_terminals;
+        self.effects.push(Effect::ForkConversation(super::confirmed::ForkRequest {
+            machine,
+            pane,
+            terminal,
+            size,
+            keep,
+        }));
+        Ok(())
+    }
+
+    /// A refused fork leaves no failed tab. The person may already have
+    /// closed it or switched windows while waiting.
+    pub fn on_fork_refused(&mut self, pane: PaneId, why: Said) {
+        let Some(window) = self.layout.window_of_pane(pane) else { return };
+        if !self.place_of_pane(pane).is_some_and(is_provisional) {
+            return;
+        }
+        let why = self.languages.show(&why).text().to_owned();
+        if let Err(reason) = self.close_pane(pane) {
+            let reason = self.languages.show(&reason).text().to_owned();
+            self.say_in(window, Said::AsSent(format!("couldn't fork conversation: {why}. {reason}")));
+            return;
+        }
+        let window = self.view_of(window).map_or_else(|| self.front_window(), |_| window);
+        self.say_in(window, Said::AsSent(format!("couldn't fork conversation: {why}")));
+    }
+
+    /// The request may have started a session. Leave the placeholder
+    /// unattached and warn even if the person already closed it.
+    pub fn on_fork_unknown(&mut self, pane: PaneId) {
+        let warning: Said = crate::language::messages::panes::fork_unknown().into();
+        let Some(window) = self.layout.window_of_pane(pane) else {
+            self.say(warning);
+            return;
+        };
+        if !self.place_of_pane(pane).is_some_and(is_provisional) {
+            return;
+        }
+        if let Some(p) = self.panes.get_mut(&pane) {
+            p.status = Status::ForkUnknown;
+        }
+        self.say_in(window, warning);
+    }
+
+    /// Reserve the new session's place before asking its machine to start it.
+    pub(in super::super) fn provisional_tab(&mut self, machine: &MachineId, show: bool) -> Result<PaneId, Said> {
+        self.reachable(machine)?;
+        self.room_for_a_terminal(machine)?;
         self.room_for_a_tab()?;
         let place = self.provisional(machine.clone());
         let (tab, pane) = (STabId::fresh(), SPaneId::fresh());
@@ -88,14 +162,7 @@ impl Workspace {
         if show {
             self.show_key(&place, tab);
         }
-        let app = self.strip.pane_ids.get(&(place, pane)).copied();
-        let Some(app) = app else { return Err(refusals::tab_not_drawn().into()) };
-        let size = self.panes[&app].cells;
-        let (command, conversation) = run.into_parts();
-        let keep = Some(self.keep_terminals);
-        let what = StartTerminal { session: None, folder, command, size, keep, conversation };
-        self.effects.push(Effect::Start { machine, pane: app, what });
-        Ok(app)
+        self.strip.pane_ids.get(&(place, pane)).copied().ok_or_else(|| refusals::tab_not_drawn().into())
     }
 
     /// ⌘T: a new tab in the focused pane's session, after the tab shown,
@@ -221,6 +288,7 @@ impl Workspace {
                     // The new session's own place from now on, in the strip's order
                     // once: listed by its daemon meanwhile, it may be there already.
                     let real = Place::new(place.machine.clone(), started.session.clone());
+                    self.confirmed_start(&real);
                     self.strip.pending.iter_mut().filter(|p| p.place == place).for_each(|p| p.place = real.clone());
                     self.strip.order.retain(|p| *p != real);
                     self.strip.order.iter_mut().filter(|p| **p == place).for_each(|p| *p = real.clone());

@@ -68,6 +68,7 @@ fn session_json(w: &Workspace, ui: &UiFacts, m: &MachineView, s: &SessionView) -
         "id": s.id.as_str(),
         "name": s.name,
         "machine": m.id.as_str(),
+        "shared": s.listed_role().map(|_| s.shared),
         "state": terminal_state(&session_state(&s.terminals)),
         "meta": say(session_meta(m, s).map(|meta| meta.whole())).unwrap_or_default(),
         "dimmed": m.reach.dimmed(),
@@ -93,7 +94,7 @@ fn shared_json(w: &Workspace, ui: &UiFacts, now: SystemTime) -> Vec<Value> {
                 let mut row = match m.sessions.iter().find(|s| s.id == r.session) {
                     Some(s) => session_json(w, ui, m, s),
                     None => json!({"id": r.session.as_str(), "name": r.name, "machine": m.id.as_str(),
-                                   "state": "unknown", "dimmed": true, "open": false, "members": [], "more": 0,
+                                   "state": "unknown", "shared": null, "dimmed": true, "open": false, "members": [], "more": 0,
                                    "terminals": []}),
                 };
                 // Its machine's owner, in their colour.

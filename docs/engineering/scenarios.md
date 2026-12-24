@@ -113,7 +113,7 @@ showed.
 | State, command or button | Status | Read by |
 |---|---|---|
 | `sidebar.machines[]`: `id` (stable: the machine's fingerprint), `name`, `kind` (`local`, `owner`, `shared`), `state` (one of `local`, `connecting`, `direct`, `not-answering`, `offline`, `not-trusted`, `not-checked`; `MachineState` has the first five and `not-trusted`, the ones a story waits for), `detail` (`18 ms`, `seen 3 min ago`: the later of this run's and this home's daemon's time; null for an offline machine no client of this home is known to have reached: never "never seen"), `meta` (as drawn at rest), `meta_short` (as drawn while its row is hovered: an age in short, `offline · 2d ago`), `starred`, `collapsed`, `addresses`, `sessions` (how many), `rect` (while its row is drawn), `rail_rect` (while the rail is) | **built** | `sees_machine(&m, MachineState::Direct)`, `clicks_machine`, the stories' own checks |
-| `sidebar.sessions[]` (every machine's, under "Machines"): as before, plus `machine` (a machine's `id`), `meta` (its state in words), `dimmed`, `members[]` (`name`, `initial`) | **built** | S-050 |
+| `sidebar.sessions[]` (every machine's, under "Machines"): as before, plus `machine` (a machine's `id`), `meta` (its state in words), `dimmed`, `members[]` (`name`, `initial`), `shared` (the listed boolean, null for a cached or unavailable fact; never inferred from members) | **built** | S-050, S-182 |
 | `sidebar.shared[]`: a session's fields, plus `machine_name`, `label` (`kai-box · pairing`), `role`, `meta` (`watch only · direct · 2 ms`) | **built** | S-054 |
 | `sidebar.rail`, `sidebar.scroll`; `panes[].machine`, `panes[].name`, `panes[].session_name` | **built** | the actor, the `rail` smoke check |
 | `sidebar.rows_top` (where the rows and the rail's icons start: level with the panes' top, or below macOS's window buttons), `window.buttons` (those buttons as measured, null off the Mac), `strip.jump` `{rect, compact}` (Jump anywhere's box at the strip's right end; `compact`, its magnifier alone) | 0.4.8 (the owner, 2026-11-12), **built** | the `strip_end` smoke check |
@@ -642,8 +642,7 @@ first. Cleanup results show one verified removal and about 5 MB freed.
 the dark and the light theme. Tagged `worktrees`, `app` (S-118 also
 `network`); milestone M5l.
 
-**S-131 notes.** In
-`scenarios/conversation.rs`, on one process machine, laptop, its app
+**S-131 notes.** In `scenarios/conversation.rs`, on one process machine, laptop, its app
 person alice and its owner bob at the protocol. The test catalog's
 stand-in agent has both forms (`--session-id {conversation}`, `--resume
 {conversation}`), and says the form and id it was started with ("fake
@@ -952,6 +951,7 @@ milestone M4.
 | S-162 | Open by number from the machine's card and Jump anywhere; stop ends its connections | app | M8f |
 | S-163 | ⌘-click on a link to the machine's loopback in its pane opens the machine's page | app | M8f |
 | S-164 | A forward opened in the app still serves its page after Reopen Yori | app | M8f |
+| S-182 | The actual Fork conversation menu starts native Codex and Claude stand-ins from exact saved IDs in new private tabs, in the same folder, while both originals stay responsive | app, protocol | M10c |
 | S-183 | Nothing is reported once usage reports are turned off, or while the setting can't be read | app | M9f |
 | S-184 | A day of use sends one report, holding exactly the machines a person owns, their sessions, and the system and release each and the app run | app | M9f |
 | S-185 | A command selected in a pane is named, saved, and run from Jump anywhere in the pane it came from, once | app | M5u |

@@ -273,12 +273,8 @@ impl Pane {
         if let Some(why) = self.refusal() {
             return Some(why.clone());
         }
-        let ended = matches!(
-            self.status,
-            Status::Exited(_) | Status::Lost | Status::LostKept | Status::Detached(_) | Status::EndedWhileClosed
-        );
         match &self.machine_note {
-            Some(_) if ended => self.status.note(),
+            Some(_) if self.status.persistent_state().is_some() => self.status.note(),
             Some(_) if self.error == Some(InputError::KeysNotSent) => Some(InputError::KeysNotSent.words()),
             Some(note) => Some(note.clone()),
             None => self.status.note(),

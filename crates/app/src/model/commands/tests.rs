@@ -47,6 +47,7 @@ const BEFORE_GIT_MENU: &[(&str, &str)] = &[
     ("pane.to-private", "Move pane to a private session"),
     ("terminal.end", "End terminal"),
     ("terminal.keep", "Keep terminal"),
+    ("terminal.fork-conversation", "Fork conversation"),
     ("drive.take-or-hand-back", "Drive: take, ask, or hand back"),
     ("drive.ask", "Ask to drive"),
     ("drive.hand-over", "Hand over to the asker"),

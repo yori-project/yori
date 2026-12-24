@@ -144,8 +144,8 @@ pub enum Target {
     NewTabOutside,
     /// The new-tab menu's card itself.
     NewTabCard,
-    /// A row of the pane menu, by its place in it.
-    PaneMenuItem(usize),
+    /// A pane action captured when drawn, or a positional port row.
+    PaneMenuItem(crate::model::workspace::PaneMenuSelection),
     /// Outside the pane menu: a click closes it.
     PaneMenuOutside,
     /// The pane menu's card itself.

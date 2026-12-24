@@ -17,6 +17,7 @@ mod forwards;
 mod git_actions;
 mod languages;
 mod links;
+mod native_fork;
 mod private_panel;
 mod snippets;
 mod stage_all;
@@ -93,6 +94,7 @@ fn later() -> Vec<&'static Scenario> {
         &worktree_sizes_app::THE_CARDS_SAY_THEIR_SIZES_ONCE_MEASURED_THE_BIGGEST_FIRST,
         &find::FIND_IN_A_TERMINAL_COUNTS_LIGHTS_AND_STEPS_TO_EVERY_MATCH,
         &conversation::AN_AGENTS_CONVERSATION_IS_RESUMED_FROM_THE_SESSION_HISTORY,
+        &native_fork::THE_FORK_MENU_STARTS_NATIVE_CHILDREN_AND_KEEPS_THE_SOURCES,
         &tools::RUNNING_TOOLS_SHOW_THEIR_PACKAGED_MARKS_IN_PANE_BAR_TABS_AND_SIDEBAR,
         &chat_kept::WHAT_IS_SAID_WHILE_A_CHAT_IS_CLOSED_WAITS_AND_AN_ENDED_SESSIONS_CHAT_GOES_30_DAYS_ON,
         &chat_writers::YORI_CHAT_READS_AND_SENDS_AND_FROM_A_TERMINAL_ONLY_ITS_OWN_USERS,

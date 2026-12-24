@@ -10,6 +10,21 @@ use crate::model::worktrees::{WorktreesEffect, WorktreesNotice};
 use yori_client::{SessionId, TerminalId};
 
 #[test]
+fn a_disconnected_fork_is_refused_for_the_provisional_pane() {
+    let fork = Effect::ForkConversation(crate::model::workspace::ForkRequest {
+        machine: MachineId::new("far"),
+        pane: PaneId(7),
+        terminal: TerminalId::new("source"),
+        size: yori_client::Size::new(80, 24),
+        keep: true,
+    });
+    let answer = refusal(fork, Said::AsSent("not connected".into()));
+    assert!(
+        matches!(answer, Some(Notice::ForkRefused { pane: PaneId(7), why }) if why.in_english() == "not connected")
+    );
+}
+
+#[test]
 fn every_edit_listing_and_read_is_answered_with_why_and_nothing_else_is_told() {
     let m = || MachineId::new("far");
     let why = || Said::AsSent("not connected".into());

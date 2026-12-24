@@ -187,7 +187,11 @@ impl App {
     fn pane_menu_takes(&mut self, target: &Target, button: yori_vt::MouseButton) {
         self.redraw();
         match target {
-            Target::PaneMenuItem(i) if button == yori_vt::MouseButton::Left => self.pane_menu_pick(Some(*i)),
+            Target::PaneMenuItem(selection) if button == yori_vt::MouseButton::Left => {
+                if let Some(index) = selection.index(&self.workspace.pane_menu_items()) {
+                    self.pane_menu_pick(Some(index));
+                }
+            }
             Target::PaneMenuItem(_) | Target::PaneMenuCard => {}
             _ => self.workspace.win_mut().pane_menu = None,
         }

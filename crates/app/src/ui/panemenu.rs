@@ -1,6 +1,5 @@
-//! The pane menu: from a right click in a pane, "Copy",
-//! "Paste", "Echo", "Stop echo" while the voice speaks, "Split
-//! right" and "Split down"; or a pane's ports not drawn on its bar. No board: it takes the new-tab menu's look
+//! The pane menu draws the actions for a right click in a pane or
+//! a pane's ports not drawn on its bar. It takes the new-tab menu's look
 //! (`newtab.rs`), the dialog's fill and border at radius 10, its
 //! rows the sidebar's (30 px, radius 7, the selected fill), each with
 //! its name and its key at the right; a dimmed row in the muted colour.
@@ -14,7 +13,7 @@ use super::scene::{Item, Look, Scene, Target, baseline};
 use super::text::{Face, Fonts};
 use crate::language::Shown;
 use crate::model::layout::Rect;
-use crate::model::workspace::{PaneMenu, PaneMenuItem, Workspace};
+use crate::model::workspace::{PaneMenu, PaneMenuItem, PaneMenuSelection, Workspace};
 
 /// The card's least width.
 pub const WIDTH: f32 = 236.0;
@@ -73,22 +72,23 @@ pub fn draw(s: &mut Scene, w: &Workspace, menu: &PaneMenu, look: &Look, fonts: &
     let room = card.w - 2.0 * PAD;
     let mut y = card.y + PAD;
     let mut canvas = Canvas { s, look, fonts };
+    let selected = menu.selected_index(&items);
     for (i, item) in items.iter().enumerate() {
         if item.divided {
             let mid = (y + DIVIDER / 2.0).round();
             canvas.s.rect(Rect::new(inner + 8.0, mid, room - 16.0, 1.0), ui.dialog_border, 0.0);
             y += DIVIDER;
         }
-        draw_row(&mut canvas, Rect::new(inner, y, room, ROW), item, i, menu.selected == Some(i));
+        draw_row(&mut canvas, Rect::new(inner, y, room, ROW), item, menu.selection(i, item), selected == Some(i));
         y += ROW;
     }
 }
 
 /// Draw one row of the pane menu.
-fn draw_row(c: &mut Canvas, row: Rect, item: &PaneMenuItem, index: usize, selected: bool) {
+fn draw_row(c: &mut Canvas, row: Rect, item: &PaneMenuItem, selection: PaneMenuSelection, selected: bool) {
     let ui = &c.look.theme.ui;
     let base = c.look.ui_size;
-    let target = Target::PaneMenuItem(index);
+    let target = Target::PaneMenuItem(selection);
     let hovered = !item.dimmed && c.look.hover.as_ref() == Some(&target);
     menu_look::row(c.s, ui, row, Lit::of(!item.dimmed && selected, hovered));
     let (name, key) = if item.dimmed {
@@ -189,5 +189,48 @@ mod tests {
         draw(&mut scene, &w, &menu, &look, &mut Fonts::bundled());
         assert!(scene.items.is_empty());
         assert!(scene.hits.is_empty());
+    }
+
+    #[test]
+    fn a_drawn_split_hit_does_not_become_fork_when_echo_finishes() {
+        use crate::model::keymap::Platform;
+        use crate::model::theme::Theme;
+        use crate::model::workspace::PaneMenuAction;
+        use crate::model::workspace::tests::connected_one;
+        use crate::ui::terminal::Terminals;
+
+        let (mut workspace, pane) = connected_one();
+        workspace.echo_preview(None);
+        workspace.open_pane_menu(pane, (40.0, 40.0), None);
+        let theme = Theme::dark();
+        let terminals = Terminals::default();
+        let look = Look {
+            languages: &crate::language::Languages::default(),
+            theme: &theme,
+            mono_size: 13.0,
+            ui_size: 13.0,
+            cell: (8.0, 20.0),
+            platform: Platform::Mac,
+            focused: true,
+            hover: None,
+            pointer: (-1.0, -1.0),
+            terminals: &terminals,
+            blink_on: true,
+            dragging: None,
+            form: None,
+            files: Default::default(),
+            find: None,
+            link: None,
+        };
+        let mut scene = Scene { size: (800.0, 600.0), ..Scene::default() };
+        let menu = workspace.win().pane_menu.as_ref().unwrap();
+        draw(&mut scene, &workspace, menu, &look, &mut Fonts::bundled());
+        let hit = scene.hits.iter().find(|hit| hit.label.text() == "Split down").unwrap();
+        let Target::PaneMenuItem(selection) = &hit.target else { panic!("expected a pane-menu hit") };
+        workspace.echo_finished();
+        let index = selection.index(&workspace.pane_menu_items()).unwrap();
+        assert_eq!(workspace.pane_menu_pick(Some(index)), Some(PaneMenuAction::SplitDown));
+        assert!(workspace.take_effects().is_empty());
+        assert_eq!(workspace.layout.tabs().len(), 1);
     }
 }

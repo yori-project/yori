@@ -23,6 +23,8 @@ pub enum Effect {
         /// What to start.
         what: StartTerminal,
     },
+    /// Start a private tab from the source terminal's saved conversation.
+    ForkConversation(super::tabs::ForkRequest),
     /// Attach `pane` to `terminal` on `machine` with a window of `size`.
     Attach {
         /// The terminal's machine.

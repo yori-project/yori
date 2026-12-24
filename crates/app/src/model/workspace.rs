@@ -103,7 +103,7 @@ pub use machine_settings::{
     test_app_release, version_problem, version_shown,
 };
 pub use notify::{About as NoteAbout, Kind as NoteKind, Note, Notifications, Op as NoteOp};
-pub use pane_menu::{PaneMenu, PaneMenuAction, PaneMenuItem, PaneMenuRows};
+pub use pane_menu::{PaneMenu, PaneMenuAction, PaneMenuItem, PaneMenuRows, PaneMenuSelection};
 use paste::Pasting;
 pub use paste::{PASTE_PIECE, PASTE_PIECES_A_TURN, paste_pieces};
 pub use private::{Lift, PrivateSlot};
@@ -116,7 +116,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 pub use system_open::SystemOpen;
-pub use tabs::{Group, MAX_ATTACHED, MAX_TABS, TabSlot};
+pub use tabs::{ForkRequest, Group, MAX_ATTACHED, MAX_TABS, TabSlot};
 pub use update_pill::{Pill, Pressed};
 pub use windows::{CASCADE, WindowState};
 use yori_client::{Ratio, SessionId, Size, TerminalId, TerminalState};

@@ -156,6 +156,8 @@ fn answer_notice(w: &mut Workspace, notice: Notice) -> bool {
         Notice::Arranged { op, result } => w.on_arranged(op, result),
         Notice::MovedPrivate { op, result } => w.on_moved_private(op, result),
         Notice::Started { pane, result } => w.on_started(pane, result),
+        Notice::ForkRefused { pane, why } => w.on_fork_refused(pane, why),
+        Notice::ForkUnknown { pane } => w.on_fork_unknown(pane),
         Notice::AttachFailed { pane, why } => w.on_attach_failed(pane, why),
         Notice::EndChecked { ending, outcome } => w.on_end_checked(ending, outcome),
         Notice::Kept(keep, result) => w.on_kept(keep, result),

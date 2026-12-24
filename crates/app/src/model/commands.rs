@@ -58,6 +58,8 @@ pub enum Command {
     /// Keep the focused pane's terminal, or no longer keep it: kept, it comes
     /// back as a shell after a reboot.
     KeepTerminal,
+    /// Fork the focused terminal's conversation in a new private tab.
+    ForkConversation,
     /// What the focused pane's bar offers: an Owner takes,
     /// an Editor asks (and, asking, cancels), the driver hands back to
     /// whoever drove before.
@@ -325,7 +327,14 @@ impl Command {
     /// nor does text of your own or a snippet (a held key would run a
     /// command again).
     pub fn repeats(self) -> bool {
-        !matches!(self, Command::Paste | Command::SendText | Command::RunSnippet | Command::CreateSnippet)
+        !matches!(
+            self,
+            Command::Paste
+                | Command::SendText
+                | Command::RunSnippet
+                | Command::CreateSnippet
+                | Command::ForkConversation
+        )
     }
 
     /// Whether it is keys for the focused pane's program (a line key, a

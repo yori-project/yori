@@ -244,6 +244,7 @@ impl Carrier {
     async fn carry_out_connected(&mut self, effect: Effect, here: &Arc<Client>) {
         match effect {
             e @ (Effect::Start { .. }
+            | Effect::ForkConversation(_)
             | Effect::EndChecked { .. }
             | Effect::ReadShell { .. }
             | Effect::MovePrivate { .. }

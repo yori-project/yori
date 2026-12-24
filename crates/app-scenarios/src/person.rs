@@ -17,6 +17,8 @@ mod snippets;
 mod update_pill;
 mod usage;
 
+pub(crate) use at_app::native_fork;
+
 pub use at_app::{
     AddOverSshSteps, AgentSteps, AppChatSteps, AppControlSteps, AppExpectations, AppFileSteps, AppPersonBuilder,
     AppSteps, AppTerminalSteps, AppTypingSteps, BellSteps, EndQuestionSteps, HistorySteps, MachineState, MachineSteps,

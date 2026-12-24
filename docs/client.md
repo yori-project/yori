@@ -4017,14 +4017,16 @@ that pane the focus. A Control-click on macOS is a right click.
   it, which puts the link's target on the clipboard, as written (a link
   to another machine's loopback too);
   "Copy", "Paste", "Create snippet"; "Echo" and, only while the voice
-  speaks, "Stop echo"; "Split right", "Split down"; "Keep terminal"
-  ("Don't keep terminal" on a kept one). Each shows its key
-  ("Stop echo": Esc) and runs its command on that pane. A row that
+  speaks, "Stop echo"; "Split right", "Split down",
+  [Fork conversation](app-agents.md#fork-conversation) in a terminal;
+  "Keep terminal" ("Don't keep terminal" on a kept one). Each shows its
+  key ("Stop echo": Esc) and runs its command on that pane. A row that
   would do nothing is dimmed and can't be picked: "Copy" and "Create
-  snippet" with nothing selected, "Echo" with nothing selected and nothing the program has
-  copied, "Paste" where typing goes nowhere (a viewer, a
-  terminal someone else drives), a split where `pane.split-…` would be
-  refused (no room, a viewer, a session that can't be changed), "Keep
+  snippet" with nothing selected, "Echo" with nothing selected and
+  nothing the program has copied, "Paste" where typing goes nowhere (a
+  viewer, a terminal someone else drives), a split where `pane.split-…`
+  would be refused (no room, a viewer, a session that can't be changed),
+  "Fork conversation" without a live terminal and its ID, "Keep
   terminal" where the terminal has ended or isn't listed yet.
 - **Its look**: the new-tab menu's, 220 px wide: the dialog's fill
   and border, radius 10, rows of 30 px with the selected fill, a hairline

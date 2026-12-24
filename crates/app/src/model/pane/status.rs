@@ -30,6 +30,8 @@ pub enum Status {
     EndedWhileClosed,
     /// Starting or attaching failed, and why.
     Failed(Said),
+    /// The app couldn't confirm a fork. Its terminal may be running.
+    ForkUnknown,
     /// Its machine hasn't answered since launch (shown from the launch
     /// cache) or isn't answering: it attaches once it does.
     /// What its pane bar says meanwhile.
@@ -45,23 +47,45 @@ impl Status {
             Status::Live => "running",
             Status::Reconnecting => "reconnecting",
             Status::Unreachable => "unreachable",
-            Status::Exited(_) => "exited",
-            Status::Lost => "lost",
-            Status::LostKept => "lost (kept)",
-            Status::Detached(_) => "detached",
-            Status::EndedWhileClosed => "ended",
             Status::Failed(_) => "failed",
             Status::Waiting(_) => "waiting",
+            // Every remaining state persists across a change of connection.
+            _ => self.persistent_state().expect("a persistent pane state"),
+        }
+    }
+
+    /// States whose notes take precedence over a machine going offline.
+    pub(super) fn persistent_state(&self) -> Option<&'static str> {
+        match self {
+            Status::Exited(_) => Some("exited"),
+            Status::Lost => Some("lost"),
+            Status::LostKept => Some("lost (kept)"),
+            Status::Detached(_) => Some("detached"),
+            Status::EndedWhileClosed => Some("ended"),
+            Status::ForkUnknown => Some("fork outcome unknown"),
+            Status::Starting
+            | Status::Attaching
+            | Status::Live
+            | Status::Reconnecting
+            | Status::Unreachable
+            | Status::Failed(_)
+            | Status::Waiting(_) => None,
         }
     }
 
     /// What the pane bar says, when it says more than the title.
     pub fn note(&self) -> Option<Said> {
+        match self {
+            Status::Starting | Status::Attaching | Status::Live => None,
+            Status::Failed(why) | Status::Waiting(why) => Some(why.clone()),
+            Status::Reconnecting => Some(panes::reconnecting().into()),
+            Status::Unreachable => Some(panes::unreachable().into()),
+            _ => self.persistent_note(),
+        }
+    }
+
+    fn persistent_note(&self) -> Option<Said> {
         let said = match self {
-            Status::Starting | Status::Attaching | Status::Live => return None,
-            Status::Failed(why) | Status::Waiting(why) => return Some(why.clone()),
-            Status::Reconnecting => panes::reconnecting(),
-            Status::Unreachable => panes::unreachable(),
             Status::Exited(Some(code)) => panes::exited_with(Theirs::number(code)),
             Status::Exited(None) => panes::exited(),
             Status::Lost => panes::lost(),
@@ -69,6 +93,8 @@ impl Status {
             Status::Detached(None) => panes::detached(),
             Status::Detached(Some(why)) => panes::detached_because(why.clone()),
             Status::EndedWhileClosed => panes::ended_while_closed(),
+            Status::ForkUnknown => panes::fork_unknown(),
+            _ => return None,
         };
         Some(said.into())
     }

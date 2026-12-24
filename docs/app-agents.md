@@ -71,6 +71,30 @@ more entries (the stand-in agent).
   terminal whose own program was the agent stays listed as exited; one
   where the shell came back leaves the list.
 
+## Fork conversation
+
+Choose **Fork conversation** in the terminal pane menu or Jump anywhere
+(`terminal.fork-conversation` in `keys.toml`, no default key or arguments).
+A machine owner can fork a live, owner-started Codex or Claude Code
+conversation in a private session. The original keeps running. The new
+private tab starts on the same machine in the same folder. Both programs
+can edit the same files. A turn in progress may be missing from the
+agent's saved history.
+
+The menu remembers the pane, machine and exact terminal you clicked.
+Changing focus leaves the target unchanged. If that terminal disappears
+or is replaced, the row dims. Jump anywhere uses the focused pane when
+you run the command. The app sends the terminal's stable ID, the new
+pane's size and `keep_terminals`. The daemon identifies the conversation
+and starts the native fork.
+
+A definite refusal closes the pending tab and shows the reason in the
+footer. With an older peer the client asks for an update before sending
+anything. If the answer is lost or the new terminal can't be confirmed,
+the tab explains that the outcome is unknown. A fork may already exist.
+Check that machine's sessions before trying again. Yori never retries
+automatically.
+
 ## What people see
 
 | Daemon state | UI word | Colour |

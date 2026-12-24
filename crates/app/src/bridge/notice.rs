@@ -213,6 +213,18 @@ pub enum Notice {
         /// What happened.
         result: Result<Started, Said>,
     },
+    /// The machine couldn't start a fork. Only its provisional tab goes.
+    ForkRefused {
+        /// The pane waiting for the new terminal.
+        pane: PaneId,
+        /// The refusal to show in its window.
+        why: Said,
+    },
+    /// A fork may have started, but there is no confirmed destination.
+    ForkUnknown {
+        /// The provisional pane, never the source.
+        pane: PaneId,
+    },
     /// Attaching a pane failed.
     AttachFailed {
         /// The pane.

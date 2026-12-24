@@ -13,6 +13,10 @@ pub(super) fn draw(s: &mut Scene, action: &PaneMenuAction, at: Rect, colour: Rgb
         PaneMenuAction::CopyLink | PaneMenuAction::Copy | PaneMenuAction::Paste => clipboard(s, &g, action),
         PaneMenuAction::Echo | PaneMenuAction::StopEcho => voice(s, &g, action),
         PaneMenuAction::SplitRight | PaneMenuAction::SplitDown => split(s, &g, action),
+        PaneMenuAction::ForkConversation => {
+            let (cx, cy) = g.p(12.0, 12.0);
+            crate::ui::changes::branch_icon(s, cx, cy, at.w, colour);
+        }
         PaneMenuAction::Keep | PaneMenuAction::DontKeep => keep(s, &g, action),
         // Lines of text, and a plus.
         PaneMenuAction::CreateSnippet => {

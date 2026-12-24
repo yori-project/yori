@@ -336,11 +336,11 @@ fn the_ports_menu_clamps_selection_when_ports_shrink_and_closes_when_none_overfl
     w.forwards_click(Hit::MorePorts(pane), (40.0, 30.0)).unwrap();
     // 4000, 5173, 8080 in menu; step up wraps to the last row (index 2).
     w.pane_menu_step(-1);
-    assert_eq!(w.win().pane_menu.as_ref().unwrap().selected, Some(2));
+    assert_eq!(w.win().pane_menu.as_ref().unwrap().selected_index(&w.pane_menu_items()), Some(2));
 
     // Drop one port: 4000 and 5173 stay; selection clamps to 1 so Enter picks 5173.
     far_listens_on(&mut w, &build, &[3000, 4000, 5173]);
-    assert_eq!(w.win().pane_menu.as_ref().unwrap().selected, Some(1));
+    assert_eq!(w.win().pane_menu.as_ref().unwrap().selected_index(&w.pane_menu_items()), Some(1));
     assert_eq!(
         w.pane_menu_pick(None),
         Some(PaneMenuAction::OpenPort(PortChip { port: 5173, local: None, program: None }))

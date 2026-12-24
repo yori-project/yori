@@ -81,6 +81,8 @@ notices! {
     Highlighted { .. } => "notice: a file highlighted", Files;
     PinsEdited { .. } => "notice: the pins edited", Files;
     Started { .. } => "notice: a terminal started", Answer;
+    ForkRefused { .. } => "notice: a conversation fork was refused", Answer;
+    ForkUnknown { .. } => "notice: a conversation fork's outcome is unknown", Answer;
     AttachFailed { .. } => "notice: an attach failed", Answer;
     EndChecked { .. } => "notice: an end was answered", Answer;
     ChecksEnds { .. } => "notice: whether a machine checks ends", Machine;

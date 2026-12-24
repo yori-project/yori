@@ -24,6 +24,8 @@
 //! of its group ([`Workspace::settle_homes`]).
 
 pub(super) mod closing;
+mod confirmed;
+pub use confirmed::ForkRequest;
 mod edits;
 mod homes;
 mod machine_state;
@@ -108,6 +110,8 @@ pub(super) struct KeptTabs {
 pub(super) struct Strip {
     /// This app's edits not yet answered, in the order they were made.
     pub pending: Vec<Pending>,
+    /// Exact destinations confirmed by start replies, not yet listed.
+    pub confirmed: BTreeSet<Place>,
     /// The last edit's number.
     pub next_op: u64,
     /// The groups in this device's order.

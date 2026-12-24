@@ -30,6 +30,7 @@ mod files;
 mod git;
 mod history;
 mod machines;
+pub(crate) mod native_fork;
 mod notifications;
 mod pane_menu;
 mod person_card;

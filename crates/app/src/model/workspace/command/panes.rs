@@ -23,8 +23,6 @@ impl Workspace {
                 Some(pane) => self.close_pane(pane),
                 None => Err(refusals::no_pane().into()),
             },
-            Command::EndTerminal => self.ask_to_end(),
-            Command::KeepTerminal => self.toggle_keep(),
             Command::TakeOrHandBack => self.take_or_hand_back(),
             Command::Ask => self.ask_to_drive(),
             Command::HandOver => self.hand_over(args.first().map(String::as_str)),
@@ -64,7 +62,25 @@ impl Workspace {
             }
             Command::Git(g) => self.git_command(g, args),
             Command::GitMenu(g) => self.git_menu_command(g, args),
-            other => unreachable!("`{}` is another group's", other.id()),
+            other => self.terminal_command(other, args),
+        }
+    }
+
+    /// Operations on the focused terminal. A fork never takes a caller's source.
+    fn terminal_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
+        match command {
+            Command::EndTerminal => self.ask_to_end(),
+            Command::KeepTerminal => self.toggle_keep(),
+            Command::ForkConversation if args.is_empty() => {
+                let pane = self
+                    .layout
+                    .focused()
+                    .ok_or_else(|| Said::AsSent("focus a terminal to fork its conversation".into()))?;
+                let (machine, terminal) = self.fork_source(pane).map_err(|why| Said::AsSent(why.into()))?;
+                self.fork_conversation(machine, terminal)
+            }
+            Command::ForkConversation => Err(Said::AsSent("fork conversation takes no arguments".into())),
+            other => unreachable!("`{}` isn't a terminal operation", other.id()),
         }
     }
 
