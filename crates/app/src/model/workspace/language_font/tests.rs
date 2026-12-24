@@ -66,3 +66,13 @@ fn what_an_older_attempt_finds_is_ignored() {
     font.done();
     assert!(!second.is_current());
 }
+
+#[test]
+fn a_refusal_shows_over_the_download_and_the_download_over_the_rest() {
+    let mut w = connected(None, vec![]);
+    w.problems = vec!["a problem".into()];
+    w.language_font.wait(Arc::default(), Step::Downloading { font: "Example Sans JP", percent: 45 });
+    assert_eq!(w.footer_says().as_deref(), Some("Downloading Example Sans JP: 45%"));
+    w.say("refused");
+    assert_eq!(w.footer_says().as_deref(), Some("refused"));
+}

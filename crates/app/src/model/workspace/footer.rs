@@ -10,18 +10,21 @@ use crate::language::messages::footer;
 impl Workspace {
     /// What the sidebar's footer says beside the settings button, quietly
     /// (never a bar): the last refused command, until the next one runs;
-    /// else what's wrong in the person's files, until it's fixed; else
-    /// that a newer build is installed; else that it's connecting.
+    /// else how far a language's font has come; else what's wrong in the
+    /// person's files, until it's fixed; else that a newer build is
+    /// installed; else that it's connecting.
     pub fn footer(&self) -> Option<Said> {
+        if let Some(message) = &self.win().message {
+            return Some(message.clone());
+        }
         if let Some(downloading) = self.language_font.footer() {
             return Some(downloading.into());
         }
-        match (&self.win().message, self.problems.as_slice(), &self.daemon) {
-            (Some(m), _, _) => Some(m.clone()),
-            (None, [one], _) => Some(one.clone()),
-            (None, [_, ..], _) => Some(footer::problems(self.problems.len() as u64).into()),
+        match (self.problems.as_slice(), &self.daemon) {
+            ([one], _) => Some(one.clone()),
+            ([_, ..], _) => Some(footer::problems(self.problems.len() as u64).into()),
             _ if self.new_build => Some(footer::new_build().into()),
-            (None, [], Daemon::Connecting) => Some(footer::connecting().into()),
+            ([], Daemon::Connecting) => Some(footer::connecting().into()),
             _ => None,
         }
     }

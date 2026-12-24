@@ -344,6 +344,18 @@ fn only_letters_with_capitals_are_spaced() {
     assert!((on_cells - 8.0 * 0.2).abs() < 0.01, "code keeps to its cells: {on_cells}");
 }
 
+#[test]
+fn a_heading_cut_back_to_its_capitals_still_fits() {
+    let mut fonts = Fonts::bundled();
+    let heading =
+        crate::language::Shown::from(crate::language::Theirs::name("NEW TAB ON A MACHINE WITH A LONG NAME 設定"));
+    for max in [80.0, 140.0, 200.0, 240.0] {
+        let cut = fonts.fit_spaced(Face::UiSemibold, (11.0, 0.8), heading.clone(), max);
+        let width = fonts.measure_spaced(Face::UiSemibold, 11.0, 0.8, cut.text());
+        assert!(cut.is_cut() && width <= max, "{} is {width} wide, not {max}", cut.text());
+    }
+}
+
 /// A variable font named "Yori Test Sans JP" whose default weight is Thin
 /// (its README says what is in it), and one like it named `other`.
 fn with_japanese(other: Option<&str>) -> Fonts {

@@ -164,32 +164,16 @@ impl Fonts {
     }
 
     /// [`Fonts::fit_shown`], for words drawn with `spacing` between their
-    /// letters.
+    /// letters. Each cut is measured as it would be drawn: one that leaves
+    /// only capitals is spaced though the whole isn't.
     pub fn fit_spaced(&mut self, face: Face, (size, spacing): (f32, f32), words: Shown, max: f32) -> Shown {
-        let spaces = self.measure_spaced(face, size, spacing, words.text()) - self.measure(face, size, words.text());
-        self.fit_shown(face, size, words, max - spaces)
+        let cut = cut_to_fit(words.text(), |text| self.measure_spaced(face, size, spacing, text) <= max);
+        words.cut_to(cut)
     }
 
     /// `text` cut to fit `max` pixels, with an ellipsis when cut.
     pub fn fit(&mut self, face: Face, size: f32, text: &str, max: f32) -> String {
-        if self.measure(face, size, text) <= max {
-            return text.to_string();
-        }
-        let chars: Vec<char> = text.chars().collect();
-        let (mut lo, mut hi) = (0, chars.len());
-        while lo < hi {
-            let mid = (lo + hi).div_ceil(2);
-            let candidate: String = chars[..mid].iter().collect::<String>() + "…";
-            if self.measure(face, size, &candidate) <= max {
-                lo = mid;
-            } else {
-                hi = mid - 1;
-            }
-        }
-        if lo == 0 {
-            return String::new();
-        }
-        chars[..lo].iter().collect::<String>().trim_end().to_string() + "…"
+        cut_to_fit(text, |text| self.measure(face, size, text) <= max)
     }
 
     /// [`fit`](Fonts::fit), keeping where the words came from.
@@ -252,6 +236,28 @@ impl Fonts {
             data: image.data,
         })
     }
+}
+
+/// `text`, or as much of its start as `fits` with an ellipsis after it.
+fn cut_to_fit(text: &str, mut fits: impl FnMut(&str) -> bool) -> String {
+    if fits(text) {
+        return text.to_string();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let (mut lo, mut hi) = (0, chars.len());
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        let candidate: String = chars[..mid].iter().collect::<String>() + "…";
+        if fits(&candidate) {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    if lo == 0 {
+        return String::new();
+    }
+    chars[..lo].iter().collect::<String>().trim_end().to_string() + "…"
 }
 
 /// `c` is a symbol: no letter, space, or mark of East Asian writing, whose
