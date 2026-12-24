@@ -139,7 +139,7 @@ impl Workspace {
                 })?,
                 (false, None) => return Err(refusals::no_ssh(Theirs::name(name)).into()),
             };
-            self.effects.push(Effect::Open { argv });
+            self.effects.push(Effect::Open { argv, path: folder });
             self.editor_opens += 1;
         }
         Ok(())

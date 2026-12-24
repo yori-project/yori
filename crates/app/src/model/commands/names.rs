@@ -162,6 +162,7 @@ commands! {
         SettingsMachines => "settings.machines", settings_machines, Machine;
         AgentsView => "agents.view", agents_view, Window;
         SwitchTheme => "theme.switch", switch_theme, Window;
+        EditLanguageFile => "language.edit", edit_language_file, Window;
         OpenSession => "session.open", open_session, Tab;
         StartAgent => "agent.start", start_agent, Tab;
         FavouriteAgent => "agent.favourite", favourite_agent, Window;

@@ -26,7 +26,7 @@ static PACKS: LazyLock<Vec<(Tag, Arc<Pack>)>> = LazyLock::new(|| {
 });
 
 /// The English built in, which has every text.
-static ENGLISH: LazyLock<Arc<Layer>> = LazyLock::new(|| {
+pub(super) static ENGLISH: LazyLock<Arc<Layer>> = LazyLock::new(|| {
     let pack = shipped(&Tag::english()).expect("English is built in");
     let (layer, faults) = Layer::new(&Tag::english(), &pack);
     assert!(faults.is_empty() && layer.texts.iter().all(Option::is_some), "the build read it: {faults:?}");
@@ -36,6 +36,11 @@ static ENGLISH: LazyLock<Arc<Layer>> = LazyLock::new(|| {
 /// The texts a file of the person's can't change: how a language is listed,
 /// which says that a file of theirs changes its words.
 const YORIS_OWN: &[&str] = &["settings.language_named", "settings.language_own"];
+
+/// Whether the text called `name` is one a file of the person's can't change.
+pub(super) fn yoris_own(name: &str) -> bool {
+    YORIS_OWN.contains(&name)
+}
 
 /// A pack of the person's own, from the config folder.
 #[derive(Debug, Clone, PartialEq)]

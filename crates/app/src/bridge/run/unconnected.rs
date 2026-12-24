@@ -41,6 +41,11 @@ impl Carrier {
             self.highlight_file(pane, path, lines, generation);
             return;
         }
+        // An editor opens on this machine, and asks nothing of the daemon.
+        if let Effect::Open { argv, path } = effect {
+            self.open(argv, path);
+            return;
+        }
         self.refuse_unconnected(effect);
     }
 

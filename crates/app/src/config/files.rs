@@ -74,31 +74,85 @@ pub(super) fn links_to_nothing(path: &Path) -> bool {
 /// points at is replaced, so the link stays. A file already there keeps
 /// its permissions; a new one gets `new`'s.
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8], new: NewFile) -> std::io::Result<()> {
-    let target = match std::fs::symlink_metadata(path) {
-        Ok(m) if m.file_type().is_symlink() => std::fs::canonicalize(path)?,
-        _ => path.to_path_buf(),
-    };
-    let dir = target.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
-    std::fs::create_dir_all(&dir)?;
+    let target = led_to(path)?;
+    let temp = write_beside(&target, bytes, new)?;
+    put_in_place(&temp, &target)
+}
+
+/// Whether `path` is a file with nothing in it, or isn't there: words can be
+/// put there without losing any. An error where it is no regular file, or a
+/// link to nothing.
+pub(super) fn holds_nothing(path: &Path) -> Result<bool, Said> {
+    match std::fs::metadata(path) {
+        Ok(there) if there.is_file() => Ok(there.len() == 0),
+        Ok(_) => Err(says::not_a_file().into()),
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(says::cant_read(Theirs::error(e)).into()),
+        Err(_) if links_to_nothing(path) => Err(says::link_to_nothing().into()),
+        Err(_) => Ok(true),
+    }
+}
+
+/// Write `bytes` to `path` whole or not at all, unless words have come to be
+/// there: those stay. Where `path` was empty, or its file system has no hard
+/// links, words saved there between the last look and the rename are lost.
+pub(super) fn write_where_nothing_is(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let target = led_to(path)?;
+    let temp = write_beside(&target, bytes, NewFile::Usual)?;
+    // A hard link fails where the name is taken; a rename would replace it.
+    if std::fs::hard_link(&temp, &target).is_err() && holds_nothing(&target).unwrap_or(false) {
+        return put_in_place(&temp, &target);
+    }
+    std::fs::remove_file(&temp)?;
+    sync_folder_of(&target);
+    Ok(())
+}
+
+/// The file `path` stands for: what it points at, for a link.
+fn led_to(path: &Path) -> std::io::Result<PathBuf> {
+    match std::fs::symlink_metadata(path) {
+        Ok(m) if m.file_type().is_symlink() => std::fs::canonicalize(path),
+        _ => Ok(path.to_path_buf()),
+    }
+}
+
+/// `bytes` in a new file beside `target`, on disk, with its permissions if it
+/// is there and `new`'s if not. Its folder is made if need be.
+fn write_beside(target: &Path, bytes: &[u8], new: NewFile) -> std::io::Result<PathBuf> {
+    let dir = target.parent().unwrap_or_else(|| Path::new("."));
+    std::fs::create_dir_all(dir)?;
     let name = target.file_name().and_then(|n| n.to_str()).unwrap_or("settings.toml");
     let temp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
     let _ = std::fs::remove_file(&temp);
-    let written = (|| {
+    let write = || {
         let mut file = new.options().open(&temp)?;
-        if let Ok(old) = std::fs::metadata(&target) {
+        if let Ok(old) = std::fs::metadata(target) {
             file.set_permissions(old.permissions())?;
         }
         file.write_all(bytes)?;
-        file.sync_all()?;
-        std::fs::rename(&temp, &target)
-    })();
-    if written.is_err() {
-        let _ = std::fs::remove_file(&temp);
+        file.sync_all()
+    };
+    match write() {
+        Ok(()) => Ok(temp),
+        Err(e) => {
+            let _ = std::fs::remove_file(&temp);
+            Err(e)
+        }
     }
-    written?;
-    // The rename itself, on disk too (best effort: not every system can).
-    if let Ok(d) = std::fs::File::open(&dir) {
-        let _ = d.sync_all();
+}
+
+/// Rename `temp` over `target`.
+fn put_in_place(temp: &Path, target: &Path) -> std::io::Result<()> {
+    if let Err(e) = std::fs::rename(temp, target) {
+        let _ = std::fs::remove_file(temp);
+        return Err(e);
     }
+    sync_folder_of(target);
     Ok(())
+}
+
+/// The name of `file` on disk too (best effort: not every system can).
+fn sync_folder_of(file: &Path) {
+    if let Some(Ok(folder)) = file.parent().map(std::fs::File::open) {
+        let _ = folder.sync_all();
+    }
 }

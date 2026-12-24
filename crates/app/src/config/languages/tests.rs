@@ -174,3 +174,72 @@ fn the_largest_file_is_read_in_good_time() {
     assert_eq!(loaded.problems.len(), MAX_PROBLEMS + 1);
     assert!(took < Duration::from_secs(5), "{took:?}");
 }
+
+fn japanese() -> Tag {
+    Tag::parse("ja").unwrap()
+}
+
+#[test]
+fn a_file_to_edit_is_made_where_there_is_none_or_nothing_is_in_it() {
+    let folder = Folder::new("made");
+    for empty in [false, true] {
+        if empty {
+            folder.write("languages/ja.toml", "");
+        }
+        let path = file_to_edit(&folder.0, &japanese()).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), language::file_to_edit(&japanese()));
+        let loaded = folder.load(&Last::default());
+        assert_eq!(in_english(&loaded.problems), [""; 0]);
+        assert_eq!(std::fs::read_dir(folder.0.join(FOLDER)).unwrap().count(), 1, "nothing left beside it");
+    }
+}
+
+#[test]
+fn a_file_with_anything_in_it_is_never_written_to() {
+    let folder = Folder::new("kept");
+    let over = "#".repeat(super::super::MAX_FILE as usize + 1);
+    for text in ["\n", "not toml", &over] {
+        folder.write("languages/ja.toml", text);
+        let path = file_to_edit(&folder.0, &japanese()).unwrap();
+        assert!(std::fs::read_to_string(path).unwrap() == text, "{} bytes kept", text.len());
+    }
+    // One that comes between the look and the write is kept too.
+    let path = folder.0.join("languages/fr.toml");
+    std::fs::write(&path, "name = \"Français\"\n").unwrap();
+    write_where_nothing_is(&path, b"made").unwrap();
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "name = \"Français\"\n");
+    assert_eq!(std::fs::read_dir(folder.0.join(FOLDER)).unwrap().count(), 2, "nothing left beside them");
+}
+
+#[cfg(unix)]
+#[test]
+fn what_isnt_a_file_to_write_is_refused_and_left() {
+    let folder = Folder::new("refused");
+    let path = folder.0.join("languages/ja.toml");
+    let why = |says: &str| {
+        let why = file_to_edit(&folder.0, &japanese()).unwrap_err().in_english();
+        assert!(why.starts_with("languages/ja.toml: ") && why.contains(says), "{why}");
+    };
+    std::fs::create_dir(&path).unwrap();
+    why("isn't a regular file");
+    std::fs::remove_dir(&path).unwrap();
+    std::os::unix::fs::symlink(folder.0.join("gone.toml"), &path).unwrap();
+    why("a link to a file that isn't there");
+}
+
+#[test]
+fn the_thread_reads_the_file_it_made_before_it_says_where() {
+    let folder = Folder::new("asked");
+    let (tx, rx) = mpsc::channel();
+    let config = Config::start(folder.paths(), Platform::Mac, Last::default(), move |n| drop(tx.send(n))).unwrap();
+    config.language_file(Tag::parse("fr").unwrap()).unwrap();
+    let mut listed = false;
+    loop {
+        match rx.recv_timeout(Duration::from_secs(5)).expect("an answer in time") {
+            Notice::Loaded(loaded) => listed = loaded.language_files.iter().any(|file| file.path.ends_with("fr.toml")),
+            Notice::LanguageFile(file) => break assert_eq!(file, Ok(folder.0.join("languages/fr.toml"))),
+            _ => panic!("nothing else was asked"),
+        }
+    }
+    assert!(listed, "read first");
+}

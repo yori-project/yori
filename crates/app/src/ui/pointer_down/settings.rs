@@ -1,6 +1,7 @@
 //! A press on the settings tab: its rows and sections, and a machine's
 //! card in its Machines section.
 
+use crate::model::commands::Command;
 use crate::ui::App;
 use crate::ui::scene::Target;
 
@@ -10,9 +11,7 @@ impl App {
         match target {
             Target::Setting(key, choice) => self.choose(key, choice),
             Target::FontField => {
-                if self.font_field.is_none() {
-                    self.font_field = Some(self.settings.terminal_font.clone());
-                }
+                self.font_field.get_or_insert_with(|| self.settings.terminal_font.clone());
             }
             Target::SettingsPage => {
                 if let Some(pane) = self.workspace.settings_tab {
@@ -20,6 +19,10 @@ impl App {
                 }
             }
             Target::PrivacyPolicy => self.open_privacy_policy(),
+            // A refusal is said in the footer.
+            Target::EditLanguageFile => {
+                let _ = self.run_command(Command::EditLanguageFile, &[]);
+            }
             // The Machines section: a refusal is said on the card.
             Target::SettingsSection(section) => {
                 self.font_field = None;

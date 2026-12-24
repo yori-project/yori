@@ -7,14 +7,15 @@ use super::Carrier;
 use crate::bridge::answers::{as_sent, unconnected};
 use crate::bridge::notice::Notice;
 use crate::bridge::{GIT_WAIT, open_apart, read, run_git, write_file};
-use crate::language::Theirs;
 use crate::language::messages::refusals;
+use crate::language::{Message, Theirs};
 use crate::model::changes::GitJob;
 use crate::model::files::{Asker, Refusal};
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
 use crate::model::workspace::Effect;
 use std::path::PathBuf;
+use std::time::Duration;
 use yori_client::{Arrange, Exec, PinEdit, SessionId, UsageFacts};
 
 /// Parameters for saving an edited viewer file to its machine's daemon.
@@ -27,6 +28,10 @@ struct WriteRequest {
     generation: u64,
 }
 
+/// How soon a program that can't open what it was given ends: one that ends
+/// later was in use.
+const GIVES_UP_WITHIN: Duration = Duration::from_secs(10);
+
 impl Carrier {
     /// A read or an edit asked of a machine, or an editor opened.
     pub(super) fn asking_effect(&mut self, effect: Effect) {
@@ -37,7 +42,7 @@ impl Carrier {
             Effect::ListFolder { machine, path, asker } => self.list_folder(machine, path, asker),
             Effect::EditPins { machine, op, edit } => self.edit_pins(machine, op, edit),
             e @ (Effect::GitCheck { .. } | Effect::GitRead { .. } | Effect::Git { .. }) => self.git_effect(e),
-            Effect::Open { argv } => self.open(argv),
+            Effect::Open { argv, path } => self.open(argv, path),
             Effect::Look { machine, exec } => self.look(machine, exec),
             Effect::Arrange { machine, op, session, edit } => self.arrange(machine, op, session, edit),
             Effect::UsageFacts { machine } => self.usage_facts(machine),
@@ -173,11 +178,11 @@ impl Carrier {
     /// An editor opening a pin's folder, on this machine:
     /// apart from the app (its own process group, no input or
     /// output), reaped on a thread of its own.
-    fn open(&mut self, argv: Vec<String>) {
+    pub(super) fn open(&mut self, argv: Vec<String>, path: String) {
         let notify = self.notify.clone();
         self.tasks.push(tokio::spawn(async move {
-            if let Err(why) = open_apart(&argv) {
-                notify.send(Notice::NotOpened(refusals::editor_not_opened(Theirs::error(why)).into())).await;
+            if let Some(why) = why_not_opened(&argv, path).await {
+                notify.send(Notice::NotOpened(why.into())).await;
             }
         }));
     }
@@ -257,6 +262,20 @@ fn listing_refused(e: yori_client::Error) -> Refusal {
     match e {
         yori_client::Error::NotThere(_) => Refusal::NotThere(as_sent(e)),
         e => Refusal::Other(as_sent(e)),
+    }
+}
+
+/// Start `argv`, an editor opening `path`: why it didn't, once that is known.
+async fn why_not_opened(argv: &[String], path: String) -> Option<Message> {
+    let ended = match open_apart(argv) {
+        Ok(ended) => ended,
+        Err(why) => return Some(refusals::editor_not_opened(Theirs::error(why))),
+    };
+    // Started through a login shell, a program that isn't there any more only
+    // shows in how that ends.
+    match tokio::time::timeout(GIVES_UP_WITHIN, ended).await {
+        Ok(Ok(status)) if !status.success() => Some(refusals::editor_gave_up(Theirs::path(path))),
+        _ => None,
     }
 }
 

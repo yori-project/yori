@@ -392,4 +392,4 @@ impl Workspace {
 #[cfg(test)]
 mod editor_tests;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

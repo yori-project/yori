@@ -34,18 +34,9 @@ impl App {
             }
             Command::Copy => self.copy(),
             Command::Paste => self.paste(),
-            Command::SwitchTheme => match args.first() {
-                Some(id) => self.switch_theme(id).map(|_| ()),
-                None => Err(refusals::usage(Theirs::code("theme.switch dark|light|system|<name>")).into()),
-            },
-            // Written to `settings.toml`, and applied once it is.
-            Command::FavouriteAgent => match args {
-                [arg] => self
-                    .workspace
-                    .favourite_agent_value(arg)
-                    .and_then(|id| self.save_setting("agent", toml::Value::String(id)).map(|_| ())),
-                _ => Err(refusals::usage(Theirs::code("agent.favourite <catalog id>|most-used")).into()),
-            },
+            Command::SwitchTheme | Command::FavouriteAgent | Command::EditLanguageFile => {
+                self.run_in_config(command, args)
+            }
             _ => self.run_in_model(command, args),
         };
         if let Err(why) = &result {
@@ -63,6 +54,26 @@ impl App {
         }
         self.redraw();
         result
+    }
+
+    /// A command that writes in the config folder.
+    fn run_in_config(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
+        match command {
+            Command::SwitchTheme => match args.first() {
+                Some(id) => self.switch_theme(id).map(|_| ()),
+                None => Err(refusals::usage(Theirs::code("theme.switch dark|light|system|<name>")).into()),
+            },
+            // Written to `settings.toml`, and applied once it is.
+            Command::FavouriteAgent => match args {
+                [arg] => self
+                    .workspace
+                    .favourite_agent_value(arg)
+                    .and_then(|id| self.save_setting("agent", toml::Value::String(id)).map(|_| ())),
+                _ => Err(refusals::usage(Theirs::code("agent.favourite <catalog id>|most-used")).into()),
+            },
+            Command::EditLanguageFile => self.config.language_file(self.settings.language.clone()),
+            _ => unreachable!("only the commands `run_command` routes to `run_in_config` reach it"),
+        }
     }
 
     fn finish_input_command(&mut self, command: Command) -> bool {

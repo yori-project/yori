@@ -1,6 +1,7 @@
 //! The person's language packs, `languages/<tag>.toml` in the config
 //! folder: each file read and kept, and the language chosen from them.
 
+use super::files::{holds_nothing, write_where_nothing_is};
 use super::read;
 use crate::language::messages::config as says;
 use crate::language::{self, Languages, OwnPack, Said, Tag, Theirs};
@@ -84,6 +85,18 @@ fn own_pack(name: &str, path: &Path, problems: &mut Vec<Said>) -> Option<OwnPack
         problems.push(says::of_file(file, says::more_problems((faults.len() - MAX_PROBLEMS) as u64)).into());
     }
     Some(OwnPack { tag, pack: Arc::new(language::known(pack)) })
+}
+
+/// Where the file for `tag` is in the folder `config`, made to be edited
+/// where there is none, or nothing is in it.
+pub(super) fn file_to_edit(config: &Path, tag: &Tag) -> Result<PathBuf, Said> {
+    let name = format!("{tag}.toml");
+    let path = config.join(FOLDER).join(&name);
+    if holds_nothing(&path).map_err(|why| says::of_file(shown_path(&name), why))? {
+        write_where_nothing_is(&path, language::file_to_edit(tag).as_bytes())
+            .map_err(|e| says::cant_write(shown_path(&name), Theirs::error(e)))?;
+    }
+    Ok(path)
 }
 
 /// The file `name` as a problem names it.

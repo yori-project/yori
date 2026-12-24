@@ -165,7 +165,7 @@ fn the_thread_hears_a_hand_edit_and_saves_a_change() {
                 result.unwrap();
                 saved.push(id);
             }
-            Notice::SnippetsChanged(_) => panic!("no snippet was changed"),
+            Notice::SnippetsChanged(_) | Notice::LanguageFile(_) => panic!("nothing else was asked"),
         }
     }
     assert_eq!(saved, [first, second]);
@@ -200,7 +200,7 @@ fn a_link_to_a_file_that_isnt_there_leaves_usage_reports_unknown() {
 fn heard_usage_reports(rx: &mpsc::Receiver<Notice>) -> UsageReports {
     match rx.recv_timeout(Duration::from_secs(5)).expect("a read in time") {
         Notice::Loaded(loaded) => loaded.settings.usage_reports,
-        Notice::Saved { .. } | Notice::SnippetsChanged(_) => panic!("nothing was saved"),
+        Notice::Saved { .. } | Notice::SnippetsChanged(_) | Notice::LanguageFile(_) => panic!("nothing was asked"),
     }
 }
 
@@ -306,7 +306,7 @@ fn the_thread_shows_a_change_to_the_snippets_before_it_says_how_it_went() {
         match rx.recv_timeout(Duration::from_secs(5)).expect("a notice in time") {
             Notice::Loaded(loaded) => seen = loaded.snippets,
             Notice::SnippetsChanged(result) => return (result, seen.clone()),
-            Notice::Saved { .. } => panic!("no setting was written"),
+            Notice::Saved { .. } | Notice::LanguageFile(_) => panic!("nothing else was asked"),
         }
     };
     config.change_snippets(Change::Add(Text::new("One", "ls").unwrap())).unwrap();

@@ -34,9 +34,10 @@ impl Workspace {
                 self.open_quick_start();
                 Ok(())
             }
-            // The window runs it: it writes `settings.toml`.
-            Command::SwitchTheme => Err(refusals::needs_window().into()),
-            Command::FavouriteAgent => Err(refusals::needs_window().into()),
+            // The window runs them: they write in the config folder.
+            Command::SwitchTheme | Command::FavouriteAgent | Command::EditLanguageFile => {
+                Err(refusals::needs_window().into())
+            }
             Command::NewTab => self.new_tab_in_session(Run::Shell),
             Command::NewSession => self.new_session(Run::Shell),
             other => self.window_nav_command(other, args),

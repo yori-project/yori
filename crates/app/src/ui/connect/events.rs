@@ -82,9 +82,9 @@ impl App {
 
     fn launch_bootstrap(&self) -> Result<(), Said> {
         match self.workspace.connect.bootstrap.as_ref().map(|b| b.launch_argv()) {
-            Some(argv) => {
-                crate::bridge::open_apart(&argv).map_err(|e| connect::terminal_not_opened(Theirs::error(e)).into())
-            }
+            Some(argv) => crate::bridge::open_apart(&argv)
+                .map(drop)
+                .map_err(|e| connect::terminal_not_opened(Theirs::error(e)).into()),
             None => Err(connect::bootstrap_not_open().into()),
         }
     }

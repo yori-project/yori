@@ -7,6 +7,8 @@
 mod agents;
 #[path = "languages/choosing.rs"]
 mod choosing;
+#[path = "languages/edit_file.rs"]
+mod edit_file;
 // The signed catalogs made for tests are for Linux.
 #[cfg(target_os = "linux")]
 #[path = "languages/extensions.rs"]

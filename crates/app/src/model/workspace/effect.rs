@@ -333,10 +333,13 @@ pub enum Effect {
         exec: yori_client::Exec,
     },
     /// Run `argv` on this machine, apart from the app (an editor opening a
-    /// pin's folder): nothing comes back but why it couldn't start.
+    /// pin's folder, or a language file): nothing comes back but that it
+    /// couldn't start or soon gave up.
     Open {
         /// The program and its arguments.
         argv: Vec<String>,
+        /// What it opens.
+        path: String,
     },
     /// Give `machine` the SSH address `ssh`, or take it away, through this
     /// machine's daemon: the answer comes to [`Workspace::on_ssh_set`].

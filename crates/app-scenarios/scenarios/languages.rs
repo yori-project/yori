@@ -54,3 +54,64 @@ async fn jump_anywhere_finds_a_command_in_japanese_english_and_by_its_id(w: &mut
     }
     Ok(())
 }
+
+/// S-200: a new language's file appears in Settings and shows as it is saved, a text it lacks in English and a bad line reported; one line in `ja.toml` changes that text alone.
+// Alice makes an empty fr.toml and picks it in Settings. "Edit" fills it with
+// every text and opens it in her editor. She takes the "# " off two lines
+// and translates them: both show at once, and what she left is in English.
+// A line Yori can't use is reported with its number, and the rest stays.
+// Then one line in ja.toml, under Japanese, changes that text and no other.
+#[scenario(id = "S-200", tags = ["app"])]
+async fn a_language_is_added_and_edited_from_settings(w: &mut World) -> Result<()> {
+    let laptop = w.machine("laptop").await?;
+    let alice = w.person("alice").on(&laptop).app().await?;
+    alice.opens_app().await?;
+    alice.does("settings.open", &[]).await?;
+    alice.saves_language_file("fr", "").await?;
+    alice.sees_button("Language: fr (fr)").await?;
+    alice.clicks("Language: fr (fr)").await?;
+    alice.sees_that("sees the language chosen", |s| s["language"]["chosen"] == "fr").await?;
+    alice.sees_button("Edit language file").await?;
+    alice.clicks("Edit language file").await?;
+    let made = alice.sees_language_file_open("fr").await?;
+
+    let translated = made.replacen("# name = \"fr\"", "name = \"Français\"", 1).replacen(
+        "# settings = \"Settings\"",
+        "settings = \"Réglages\"",
+        1,
+    );
+    alice.saves_language_file("fr", &translated).await?;
+    alice.sees_button("Language: Français (fr) · your file").await?;
+    alice.sees_that("sees Settings titled in French", |s| titled(s, "Réglages")).await?;
+    alice.sees_button("Edit language file").await?;
+    alice.sees_that("sees no problem", |s| s["problems"].as_array().is_some_and(Vec::is_empty)).await?;
+
+    let bad = translated.replacen("# jump = \"Jump anywhere\"", "jump = \"Aller {partout}\"", 1);
+    let line = bad.lines().position(|line| line.starts_with("jump = ")).expect("the bad line") + 1;
+    alice.saves_language_file("fr", &bad).await?;
+    alice
+        .sees_that("sees the bad line reported", move |s| {
+            s["problems"].as_array().is_some_and(|all| {
+                all.len() == 1
+                    && all[0].as_str().is_some_and(|why| {
+                        why.starts_with("languages/fr.toml") && why.contains(&format!("line {line}"))
+                    })
+            })
+        })
+        .await?;
+    alice.sees_that("sees the rest still in French", |s| titled(s, "Réglages")).await?;
+
+    alice.saves_language_file("fr", &translated).await?;
+    alice.clicks("Language: 日本語 (ja)").await?;
+    alice.sees_that("sees Settings titled in Japanese", |s| titled(s, "設定")).await?;
+    alice.sees_button("言語ファイルを編集").await?;
+    alice.saves_language_file("ja", "[commands]\nsettings = \"せってい\"\n").await?;
+    alice.sees_that("sees that text changed", |s| titled(s, "せってい")).await?;
+    alice.sees_button("言語ファイルを編集").await?;
+    Ok(())
+}
+
+/// Whether the window's title is `title`.
+fn titled(s: &serde_json::Value, title: &str) -> bool {
+    s["windows"][0]["title"] == title
+}

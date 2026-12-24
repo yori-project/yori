@@ -16,6 +16,7 @@ them in the same change when behaviour changes.
 | [architecture.md](architecture.md) | Before touching more than one crate, or adding one |
 | [worktree-cleanup.md](worktree-cleanup.md) | Selecting and cleaning up worktrees together |
 | [client.md](client.md) | The app itself: UI, keys, rendering, presence, the automation socket |
+| [languages.md](languages.md) | Changing the app's words or adding a language: the guide for whoever translates |
 | [app-agents.md](app-agents.md) | The agent catalog, and what people see of their agents in the app |
 | [open-questions.md](open-questions.md) | Preparing a gate: the app's unanswered questions |
 | [roadmap.md](roadmap.md) | Picking up work: what the app still has to build |

@@ -27,11 +27,21 @@ impl Plurals {
         }
     }
 
+    /// Whether some number takes `form`.
+    pub(super) fn has(&self, form: Form) -> bool {
+        self.numbers_of(form).next().is_some()
+    }
+
     /// Whether `form` stands for one number alone, so a text in it says how
-    /// many without the number. The rules go by a number's last two digits,
-    /// by whole thousands and by whole millions, so these numbers show every
-    /// form that repeats.
+    /// many without the number.
     pub(super) fn is_one_number(&self, form: Form) -> bool {
-        (0..=200).chain([1_000, 2_000, 1_000_000, 2_000_000]).filter(|count| self.form(*count) == form).count() == 1
+        self.numbers_of(form).count() == 1
+    }
+
+    /// Numbers that take `form`. The rules go by a number's last two digits,
+    /// by whole thousands and by whole millions, so among these are some of
+    /// every form, and more than one of every form that repeats.
+    fn numbers_of(&self, form: Form) -> impl Iterator<Item = u64> {
+        (0..=200).chain([1_000, 2_000, 1_000_000, 2_000_000]).filter(move |count| self.form(*count) == form)
     }
 }

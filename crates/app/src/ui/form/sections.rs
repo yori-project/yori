@@ -58,6 +58,7 @@ fn word(w: &str) -> Choice {
 /// this app's version and Update all, then what stays when a terminal is closed, and what is reported.
 fn general(c: &mut Ctx, card: &mut Card) {
     language_row(c, card);
+    language_file_row(c, card);
     yori_row(c, card);
     let settings = c.page.form.settings;
     let help = settings::keep_terminals_help();
@@ -78,6 +79,19 @@ fn language_row(c: &mut Ctx, card: &mut Card) {
     let chosen = word(&w.language_chosen().to_string());
     let language = Row { icon: Some(globe), ..row(settings::language(), settings::language_help(), "language") };
     wrapped(c, card, language, Choices { options: &options, chosen: &chosen });
+}
+
+/// The file that changes the chosen language's words, opened to be edited.
+fn language_file_row(c: &mut Ctx, card: &mut Card) {
+    let look = c.page.look;
+    let edit = Button {
+        label: look.show(settings::edit()),
+        target: Target::EditLanguageFile,
+        tip: look.show(Command::EditLanguageFile.title()),
+    };
+    let extent = Extent::wide(pill_width(c, &edit));
+    let at = card.row(c, row(settings::language_file(), settings::language_file_help(), ""), extent);
+    pill_button(c, at, edit);
 }
 
 /// Anonymous usage reports: exactly what one holds as its words, the

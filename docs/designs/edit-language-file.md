@@ -32,8 +32,7 @@ guide for whoever translates, and S-200.
 
 ## State
 
-Nothing new is kept but whether an answer is awaited, in memory. The file is the person's from the moment it is made:
-Yori doesn't update it, and only ever reads it again.
+Nothing new is kept. The file is the person's from the moment it is made: Yori doesn't update it, and only ever reads it again.
 
 ### The file made
 
@@ -86,7 +85,7 @@ reported only once it is no longer a comment.
 
 | What happens | What follows |
 |---|---|
-| `language.edit` | The tag `language` holds in `settings.toml` is asked for, even while it waits for its font or no pack has it. While an answer is awaited, asking again does nothing. |
+| `language.edit` | The tag `language` holds in `settings.toml` is asked for, even while it waits for its font or no pack has it. Asked twice, it opens twice. |
 | The config thread is asked | A regular file with anything in it, one too large or not UTF-8 included, so that it can be put right: its path. None, or an empty one: the text is written whole to a new file beside it and flushed (**on disk**), then put in place as below; the folder is read again. |
 | Putting it in place | With no file there, a hard link gives the new file its name, which fails if one has come meanwhile: that one is opened. With an empty one, or on a file system with no hard links, it is looked at once more and the new file renamed over it. |
 | The path arrives | What opens it, below, is started apart from the app. |
@@ -99,15 +98,15 @@ What opens it, the first that holds:
 | `editor` is set, and is an editor installed here | It, by its own command, as a pin's folder opens on this machine |
 | `editor` is set to anything else, or what is installed isn't known yet | Nothing: the same words as for a pin, and where the file is |
 | `editor` isn't set, and the catalog's first editor is known to be installed | That one |
-| Otherwise | The system's own way to open a text file (question 1): `open -t` on macOS, `xdg-open` on other Unix systems, Notepad on Windows |
+| Otherwise | Until question 1 is answered, nothing: that no editor Yori knows is installed here, and where the file is. With A, the system's own way to open a text file (question 1): `open -t` on macOS, `xdg-open` on other Unix systems, Notepad on Windows |
 
 `Effect::Open` is carried out on the client's thread, which today drops it
 while the daemon isn't connected. It asks nothing of a daemon, so it is
 carried out there too, for a pin's folder as well. Its program is waited for
 on the thread that already reaps it: a failed exit within 10 seconds is told,
-with the program and the path.
+with the path.
 
-A harness build never starts the system's opener: it goes through the
+With A, a harness build never starts the system's opener: it goes through the
 stand-in that links use, or is only counted.
 
 **Adding a language** needs nothing more: the person makes an empty

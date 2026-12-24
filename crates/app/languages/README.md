@@ -6,30 +6,13 @@ text; whatever another pack lacks shows in English and stops nothing.
 `just languages` lists what each pack lacks and what can't be used in it.
 
 A person changes or adds a language without a build, with a file of the same
-form in `languages/` in their config folder (`docs/client.md`, "Languages").
+form in `languages/` in their config folder; "Edit language file" makes it
+(`docs/client.md`, "Languages").
 `settings.language_named` and `settings.language_own`, which list the
 languages and mark those a file changes, are only read from the packs here.
 
-## The form
-
-```toml
-name = "English"
-font_region = "none"
-
-[footer]
-settings = "Settings {keys}"
-problems = { one = "{count} problem", other = "{count} problems" }
-```
-
-- `name` is the language's name in itself. `font_region` says whose forms of
-  shared Chinese characters it is written with: `JP`, `KR`, `SC`, `TC`, `HK`
-  or `none`.
-- `{word}` is a value put in as it is, wherever the sentence needs it. A
-  translation has the same ones as the English. `{{` and `}}` are braces.
-- A text with a `{count}` may have a form for each way the language counts
-  (`zero`, `one`, `two`, `few`, `many`, `other`); `other` stands for any
-  left out. The number itself may be left out only in a form that means
-  exactly one number ("a problem" for the English `one`).
+The form of a file, values and counts included, is in
+[the guide for whoever translates](../../../docs/languages.md).
 
 ## How to add a text
 

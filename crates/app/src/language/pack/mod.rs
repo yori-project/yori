@@ -40,6 +40,25 @@ pub enum FontRegion {
     HongKong,
 }
 
+impl FontRegion {
+    const ALL: [FontRegion; 6] = {
+        use FontRegion::*;
+        [None, Japan, Korea, SimplifiedChinese, Taiwan, HongKong]
+    };
+
+    /// As a pack writes it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FontRegion::None => "none",
+            FontRegion::Japan => "JP",
+            FontRegion::Korea => "KR",
+            FontRegion::SimplifiedChinese => "SC",
+            FontRegion::Taiwan => "TC",
+            FontRegion::HongKong => "HK",
+        }
+    }
+}
+
 /// Something in a file that can't be used.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fault {
@@ -126,9 +145,20 @@ pub struct Text {
 }
 
 impl Text {
-    /// Whether `other` has the same words, wherever each is in its file.
+    /// Whether `other` has the same words, wherever each is in its file, and
+    /// whether or not it declares which values are messages: only the English
+    /// built in does.
     pub(super) fn says_as(&self, other: Option<&Text>) -> bool {
-        other.is_some_and(|other| self.forms == other.forms)
+        other.is_some_and(|other| self.said().eq(other.said()))
+    }
+
+    /// Each form's words and values, by whether each is a value.
+    fn said(&self) -> impl Iterator<Item = (Form, bool, &str)> {
+        let pieces = self.forms.iter().flat_map(|(form, pieces)| pieces.iter().map(move |piece| (*form, piece)));
+        pieces.map(|(form, piece)| match piece {
+            Piece::Words(words) => (form, false, words.as_str()),
+            Piece::Value { name, .. } => (form, true, name.as_str()),
+        })
     }
 }
 
@@ -142,6 +172,22 @@ pub enum Form {
     Few,
     Many,
     Other,
+}
+
+impl Form {
+    const ALL: [Form; 6] = [Form::Zero, Form::One, Form::Two, Form::Few, Form::Many, Form::Other];
+
+    /// As a pack writes it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Form::Zero => "zero",
+            Form::One => "one",
+            Form::Two => "two",
+            Form::Few => "few",
+            Form::Many => "many",
+            Form::Other => "other",
+        }
+    }
 }
 
 /// A piece of a text.
@@ -190,15 +236,7 @@ fn language_name(name: &str) -> Result<String, Wrong> {
 }
 
 fn font_region(region: &str) -> Result<FontRegion, Wrong> {
-    Ok(match region {
-        "none" => FontRegion::None,
-        "JP" => FontRegion::Japan,
-        "KR" => FontRegion::Korea,
-        "SC" => FontRegion::SimplifiedChinese,
-        "TC" => FontRegion::Taiwan,
-        "HK" => FontRegion::HongKong,
-        _ => return Err(Wrong::FontRegion),
-    })
+    FontRegion::ALL.into_iter().find(|known| known.as_str() == region).ok_or(Wrong::FontRegion)
 }
 
 fn read_area(area: &str, texts: &DeTable<'_>, pack: &mut Pack) {
@@ -236,15 +274,8 @@ fn forms(value: &Spanned<DeValue<'_>>) -> Result<BTreeMap<Form, Vec<Piece>>, Wro
 }
 
 fn form(name: &str) -> Result<Form, Wrong> {
-    Ok(match name {
-        "zero" => Form::Zero,
-        "one" => Form::One,
-        "two" => Form::Two,
-        "few" => Form::Few,
-        "many" => Form::Many,
-        "other" => Form::Other,
-        _ => return Err(Wrong::Forms(WrongForms::NoSuch(name.to_string()))),
-    })
+    let known = Form::ALL.into_iter().find(|form| form.as_str() == name);
+    known.ok_or_else(|| Wrong::Forms(WrongForms::NoSuch(name.to_string())))
 }
 
 /// `text` cut into its words and its values' places.

@@ -33,6 +33,10 @@ impl App {
                 self.workspace.on_snippets_changed(result);
                 self.redraw_all();
             }
+            config::Notice::LanguageFile(file) => {
+                self.workspace.open_language_file(file);
+                self.redraw_all();
+            }
         }
     }
 

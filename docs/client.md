@@ -4047,7 +4047,7 @@ that pane the focus. A Control-click on macOS is a right click.
 ### Languages
 
 The app's words come from language packs, one TOML file per language
-(`crates/app/languages/README.md` has the form). English is the default,
+([languages.md](languages.md) has the form). English is the default,
 whatever the system's language, and Japanese is built in too. `language`
 in `settings.toml` chooses one by its tag (`"ja"`). Settings → General lists
 them first, after a globe, and so does the quick start's first card (three
@@ -4072,6 +4072,15 @@ every window, with no restart.
 - A language no pack has is a problem on its line in `settings.toml`, and
   the app is in English until a file for it appears.
 - At most 64 files are read, 1 MiB each.
+
+**"Edit language file"** (`language.edit`; the Edit button under the language
+in Settings) opens the file of the language `settings.toml` names. With none,
+or an empty one, it is made first: every text as Yori has it, its English
+beside it, all in comments, so it changes nothing until a line is taken out
+of them. A file with anything in it is never written to. It opens in the
+`editor` set, else the catalog's first if that is installed; with neither, or
+if the editor can't start or gives up within 10 seconds, the footer says so
+and where the file is. None of it needs the daemon.
 
 Everything the app itself says is in packs; what a daemon or git says is in
 English in every language. The automation socket's errors and the log are
@@ -4181,7 +4190,7 @@ on a keycap, the selected one lime as the sidebar's current row.
   (`settings.machines`) opens it on Machines (below). Each of the others
   is a card of rows, a setting's name and what it does at the left and
   its control at the right (pills on a track, a switch, round − and +,
-  a field, a drop-down): General has the language ("Languages", above), Yori's version and Update all, Keep
+  a field, a drop-down): General has the language and its file ("Languages", above), Yori's version and Update all, Keep
   terminals and Programs may copy; Appearance the theme (Dark, Light,
   System, then the person's themes), the interface font and its size;
   Terminal the terminal font (a field: click, type, Enter applies), its
@@ -5189,7 +5198,7 @@ running"); a socket nothing answers on is replaced.
   `sidebar.toggle`, `settings.open`,
   `session.open <session id> [machine]` and `theme.switch <dark | light | system |
   a theme's file name>` (written to `settings.toml`, applied once
-  it is); `machine.star <machine>`, `machine.collapse <machine>`,
+  it is); `language.edit` ("Languages"); `machine.star <machine>`, `machine.collapse <machine>`,
   `machine.remove <machine>` (asks first; any machine: one that refuses
   this home with the sidebar's question, a connected one that only shares sessions refused saying to leave it, one
   that only shares sessions and isn't connected with the card's "Stop

@@ -1851,7 +1851,7 @@ fn many() {
 
 /// The test catalog of the `editor` check: the stand-in editor, whose
 /// remote form, as the shipped editor's, takes no port.
-const EDITOR_CATALOG: &str = r##"[[program]]
+pub(super) const EDITOR_CATALOG: &str = r##"[[program]]
 id = "yori-fake-editor"
 name = "yori-fake-editor"
 kind = "editor"

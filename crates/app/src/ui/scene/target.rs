@@ -49,6 +49,8 @@ pub enum Target {
     UpdateAll,
     /// The privacy policy, on the settings tab's usage reports row.
     PrivacyPolicy,
+    /// "Edit" on the settings tab's language file row.
+    EditLanguageFile,
     /// The sidebar footer's update pill.
     UpdatePill,
     /// "1 not updated" beside it: why, in Settings → App.

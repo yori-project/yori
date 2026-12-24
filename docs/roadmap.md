@@ -49,7 +49,8 @@ crates.
   measured rather than counted.
 - **T5t.4 The Japanese pack**: glossary, translation and a second pass
   that checks its meaning.
-- **T5t.5 Adding and editing languages**: files in the config folder add a
+- **T5t.5 Adding and editing languages**
+  ([design](designs/edit-language-file.md)): files in the config folder add a
   language or change a shipped one, with a guide.
 - **T5t.6 Refusals in the app's words**: the daemon's reasons as values,
   worded by the app. Its part needs a gate in the daemon's repository.

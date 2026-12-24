@@ -174,6 +174,7 @@ impl App {
             | Target::FontField
             | Target::SettingsPage
             | Target::PrivacyPolicy
+            | Target::EditLanguageFile
             | Target::SettingsSection(_)
             | Target::Snippets(_)
             | Target::DropdownButton(_)) => self.press_settings(t, at),

@@ -151,6 +151,9 @@ pub enum Command {
     /// Switch theme: needs `dark`, `light`, `system` or a theme
     /// file's name; Jump anywhere lists one for each.
     SwitchTheme,
+    /// Open the file that changes the chosen language's words, made if there
+    /// is none.
+    EditLanguageFile,
     /// Go to a session's tab, or open its terminals in a new tab.
     /// Needs the session's id.
     OpenSession,

@@ -6,6 +6,7 @@
 //! for the words.
 
 mod fault_words;
+mod file_to_edit;
 mod languages;
 mod offers;
 mod pack;
@@ -17,6 +18,7 @@ mod tag;
 #[cfg(any(test, feature = "harness"))]
 mod test_language;
 
+pub use file_to_edit::file_to_edit;
 pub use languages::{Languages, OwnPack};
 pub(crate) use languages::{faults_in_own, known};
 pub use offers::Offer;

@@ -50,6 +50,7 @@ mod history;
 mod listing_news;
 mod machines;
 mod notice;
+mod open_apart;
 #[cfg(test)]
 mod played_daemon;
 mod run;
@@ -67,6 +68,7 @@ use answers::as_sent;
 use bytes::Bytes;
 pub use machines::reach_of;
 pub use notice::{Notice, NoticeGroup};
+pub(crate) use open_apart::open_apart;
 use run::run;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
@@ -273,36 +275,6 @@ impl Drop for Bridge {
             let _ = thread.join();
         }
     }
-}
-
-/// Start `argv` on this machine apart from the app (an
-/// editor opening a folder; a link's opener): no input or
-/// output, a process group of its own so the app's signals never reach it,
-/// reaped by a thread of its own so it never lingers as a zombie. Fails if
-/// it couldn't be started.
-pub(crate) fn open_apart(argv: &[String]) -> std::io::Result<()> {
-    let (program, args) = argv.split_first().ok_or_else(|| std::io::Error::other("nothing to run"))?;
-    let mut cmd = std::process::Command::new(program);
-    cmd.args(args)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt as _;
-        cmd.process_group(0);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt as _;
-        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-        cmd.creation_flags(CREATE_NEW_PROCESS_GROUP);
-    }
-    let mut child = cmd.spawn()?;
-    std::thread::Builder::new().name("opened".into()).spawn(move || {
-        let _ = child.wait();
-    })?;
-    Ok(())
 }
 
 /// Read `path` with `client` for a viewer, and make it ready to draw (on

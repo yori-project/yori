@@ -22,7 +22,7 @@
 //!   "saved" only after that.
 
 use crate::language::messages::config as says;
-use crate::language::{Languages, Said, Theirs};
+use crate::language::{Languages, Said, Tag, Theirs};
 use crate::model::Problem;
 use crate::model::keymap::{Keymap, Platform};
 use crate::model::settings::{self, Settings};
@@ -32,7 +32,7 @@ use crate::paths::Paths;
 use confirming::{CONFIRM_AFTER, Confirming};
 use files::{links_to_nothing, read};
 use follower::Follower;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
@@ -117,10 +117,14 @@ pub enum Notice {
     /// or why not (then nothing changed). After the [`Notice::Loaded`] that
     /// shows it.
     SnippetsChanged(Result<(), Said>),
+    /// The file asked for with [`Config::language_file`]: where it is, or why
+    /// it couldn't be made. After the [`Notice::Loaded`] that has read it.
+    LanguageFile(Result<PathBuf, Said>),
 }
 
 enum Request {
     Snippets(Change),
+    LanguageFile(Tag),
     Set { id: u64, key: String, value: toml::Value },
     Reload,
 }
@@ -260,6 +264,15 @@ impl Config {
     /// how it went. Refused at once only when too many writes are waiting.
     pub fn change_snippets(&self, change: Change) -> Result<(), Said> {
         self.requests.try_send(Request::Snippets(change)).map_err(|_| says::too_many_changes())?;
+        self.waker.wake();
+        Ok(())
+    }
+
+    /// Have a file for `tag` in `languages/` to edit, made if there is none;
+    /// [`Notice::LanguageFile`] says where. Refused at once only when too many
+    /// writes are waiting.
+    pub fn language_file(&self, tag: Tag) -> Result<(), Said> {
+        self.requests.try_send(Request::LanguageFile(tag)).map_err(|_| says::too_many_changes())?;
         self.waker.wake();
         Ok(())
     }

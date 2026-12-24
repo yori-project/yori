@@ -2,7 +2,7 @@
 //! write what the window asks.
 
 use super::confirming::Confirming;
-use super::{Last, Notice, Request, load, set, snippets, watch};
+use super::{Last, Notice, Request, languages, load, set, snippets, watch};
 use crate::model::keymap::Platform;
 use crate::paths::Paths;
 use std::ops::ControlFlow;
@@ -59,6 +59,12 @@ impl<N: Fn(Notice)> Follower<N> {
                     self.reload();
                     reloaded = true;
                     (self.notify)(Notice::SnippetsChanged(changed));
+                }
+                Ok(Request::LanguageFile(tag)) => {
+                    let file = languages::file_to_edit(&self.paths.config, &tag);
+                    self.reload();
+                    reloaded = true;
+                    (self.notify)(Notice::LanguageFile(file));
                 }
                 Ok(Request::Reload) if !reloaded => {
                     self.reload();

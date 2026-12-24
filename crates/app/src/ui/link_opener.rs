@@ -96,7 +96,9 @@ impl LinkOpener {
 
 /// Open `target` with `program`, apart from the app.
 fn open_with(program: String, target: &str) -> Result<(), String> {
-    crate::bridge::open_apart(&[program, target.to_string()]).map_err(|e| format!("couldn't open the link: {e}"))
+    crate::bridge::open_apart(&[program, target.to_string()])
+        .map(drop)
+        .map_err(|e| format!("couldn't open the link: {e}"))
 }
 
 #[cfg(unix)]

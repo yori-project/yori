@@ -57,14 +57,20 @@ fn another_machines_folder_opens_in_this_machines_editor_over_ssh_by_its_address
     assert_eq!(
         w.take_effects(),
         [
-            Effect::Open { argv: argv(&["--remote", "alice@build", "/home/alice/ci"]) },
-            Effect::Open { argv: argv(&["--remote", "alice@build", "/home/alice/web app"]) },
+            Effect::Open { argv: argv(&["--remote", "alice@build", "/home/alice/ci"]), path: "/home/alice/ci".into() },
+            Effect::Open {
+                argv: argv(&["--remote", "alice@build", "/home/alice/web app"]),
+                path: "/home/alice/web app".into()
+            },
         ]
     );
     // With a port, the stand-in's form takes it in its own argument.
     let build = with_build(&mut w, Some(at("alice@build", Some(2222))));
     w.open_in_editor(&build, vec!["/src".into()]).unwrap();
-    assert_eq!(w.take_effects(), [Effect::Open { argv: argv(&["--remote", "alice@build", "--port=2222", "/src"]) }]);
+    assert_eq!(
+        w.take_effects(),
+        [Effect::Open { argv: argv(&["--remote", "alice@build", "--port=2222", "/src"]), path: "/src".into() }]
+    );
     // An editor whose form has no `{port}`: drawn disabled, saying why,
     // and nothing runs.
     let mut b = w.catalog.get("yori-fake-editor-b").unwrap().clone();
@@ -148,7 +154,7 @@ fn with_no_address_the_editor_asks_for_one_then_opens_what_was_asked() {
     assert_eq!(w.machines.get(&build).unwrap().ssh, ssh);
     let opened = w.take_effects();
     assert!(
-        matches!(&opened[..], [Effect::Open { argv }] if argv.ends_with(&["--remote".into(), "alice@build".into(), "/home/alice/ci".into()])),
+        matches!(&opened[..], [Effect::Open { argv, .. }] if argv.ends_with(&["--remote".into(), "alice@build".into(), "/home/alice/ci".into()])),
         "{opened:?}"
     );
 }

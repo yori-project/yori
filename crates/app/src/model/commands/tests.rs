@@ -108,6 +108,7 @@ const BEFORE_GIT_MENU: &[(&str, &str)] = &[
     ("settings.machines", "Settings: Machines"),
     ("agents.view", "Agents view"),
     ("theme.switch", "Switch theme"),
+    ("language.edit", "Edit language file"),
     ("session.open", "Open session"),
     ("agent.start", "Start an agent"),
     ("agent.favourite", "Favourite agent"),

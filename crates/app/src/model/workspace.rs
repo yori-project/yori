@@ -34,6 +34,7 @@ mod history;
 mod input;
 mod jump_anywhere;
 mod keep;
+mod language_file;
 mod language_font;
 mod looking;
 mod machine_settings;

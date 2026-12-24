@@ -55,7 +55,7 @@ mark = { letters = "F", background = "#5AA9FF", foreground = "#0B1A2B" }
 "##;
 
 /// The stand-ins as the whole catalog.
-pub(super) fn with_stand_in(w: &mut Workspace) {
+pub(in super::super) fn with_stand_in(w: &mut Workspace) {
     w.catalog = Catalog::of(parse(STAND_IN).unwrap()).0;
 }
 
@@ -96,7 +96,8 @@ fn a_pin_offers_the_most_used_installed_agent_and_the_editor_installed_here() {
         [Effect::Open {
             argv: ["/bin/sh", "-l", "-c", "exec \"$@\"", "sh", "/b/yori-fake-editor", "/src/api"]
                 .map(String::from)
-                .to_vec()
+                .to_vec(),
+            path: "/src/api".into(),
         }]
     );
     // A machine this home doesn't dial: no button.
