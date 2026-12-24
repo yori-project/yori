@@ -62,6 +62,49 @@ pub async fn release_before_usage_ids() -> anyhow::Result<PathBuf> {
     path.ok_or_else(|| anyhow::anyhow!("the fetcher kept no {file}"))
 }
 
+/// The last release whose daemon doesn't tell its system.
+const LAST_WITHOUT_A_SYSTEM: [u32; 3] = [0, 1, 30];
+
+/// What the app or a daemon says it runs, for a usage report.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UsageFactsTold {
+    /// Its system's word, `linux`; `None` from an older daemon.
+    pub system: Option<&'static str>,
+    /// Its release, `0.1.31`; `None` for a local build.
+    pub release: Option<String>,
+}
+
+impl UsageFactsTold {
+    /// What the daemon of the `yori` at `bin` tells. A local build is taken
+    /// to be as new as the app it is tested with.
+    pub async fn by(bin: &Path) -> anyhow::Result<UsageFactsTold> {
+        let bin = bin.to_path_buf();
+        let version = tokio::task::spawn_blocking(move || version_of(&bin)).await??;
+        UsageFactsTold::by_version(&version)
+    }
+
+    /// What an app of `version` says of itself: always its system, as it is
+    /// the app under test.
+    pub(crate) fn of_the_app(version: &str) -> UsageFactsTold {
+        let build = yori_version::Version::parse(version);
+        let release = build.released.then(|| build.release.to_string());
+        UsageFactsTold { system: Some(std::env::consts::OS), release }
+    }
+
+    fn by_version(version: &str) -> anyhow::Result<UsageFactsTold> {
+        let build = yori_version::Version::parse(version);
+        if !build.released {
+            return Ok(UsageFactsTold { system: Some(std::env::consts::OS), release: None });
+        }
+        let numbers = build.release.split('.').map(str::parse).collect::<Result<Vec<u32>, _>>()?;
+        let tells_its_system = numbers.as_slice() > LAST_WITHOUT_A_SYSTEM.as_slice();
+        Ok(UsageFactsTold {
+            system: tells_its_system.then_some(std::env::consts::OS),
+            release: Some(build.release.to_string()),
+        })
+    }
+}
+
 /// Whether running `yori` (the one `YORI_BIN` names, which a runner
 /// started without it fetches as a release) is a local build: then its
 /// `yori connect` sends a server only its servers folder's build, which
@@ -97,4 +140,24 @@ fn installs_the_latest_release(scenario: &Scenario) -> bool {
 /// This system's build of a release, or why no release runs here.
 fn this_systems_build() -> anyhow::Result<String> {
     (daemon_release().file)().map_err(|why| anyhow::anyhow!("no release runs here: {why}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_daemon_tells_its_system_since_0_1_31_and_its_release_unless_it_is_a_local_build() {
+        let told = |version: &str| UsageFactsTold::by_version(version).unwrap();
+        let system = Some(std::env::consts::OS);
+        for (version, system, release) in [
+            ("0.1.27+a1b2c3d", None, Some("0.1.27")),
+            ("0.1.30+a1b2c3d", None, Some("0.1.30")),
+            ("0.1.31+a1b2c3d", system, Some("0.1.31")),
+            ("0.2.0+a1b2c3d", system, Some("0.2.0")),
+            ("0.1.30+a1b2c3d.local", system, None),
+        ] {
+            assert_eq!(told(version), UsageFactsTold { system, release: release.map(str::to_string) }, "{version}");
+        }
+    }
 }

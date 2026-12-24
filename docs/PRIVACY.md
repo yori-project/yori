@@ -37,8 +37,10 @@ report:
 ```json
 {
   "install": "9f2c0000000000000000000000000001",
+  "system": "macos",
+  "version": "0.1.31",
   "machines": [
-    { "id": "41ab0000000000000000000000000001", "sessions": 3 },
+    { "id": "41ab0000000000000000000000000001", "sessions": 3, "system": "linux", "version": "0.1.31" },
     { "id": "c07d0000000000000000000000000001" },
     { "sessions": 12 }
   ]
@@ -46,6 +48,9 @@ report:
 ```
 
 - **`install`**: a random ID for this copy of the app.
+- **`system`**: which system the app runs on: `macos`, `linux` or `windows`.
+- **`version`**: which release of Yori the app is, left out when it isn't a
+  published one.
 - **`machines`**: one entry for each machine you own, at most 256. A machine
   someone else shares with you isn't in it, nor is this computer while
   Yori's background service isn't available on it.
@@ -53,21 +58,28 @@ report:
     know one.
   - **`sessions`**: how many sessions it has, left out when the app couldn't
     reach it.
+  - **`system`** and **`version`**: the same two things about that machine.
+    Each is left out when the app couldn't reach the machine or doesn't know
+    it, and the version when that machine doesn't run a published release.
+
+`system` and `version` are sent from Yori 0.1.31 on. Releases before it send
+neither, for the app or for any machine.
 
 The IDs are random numbers made only for this. They aren't made from, and
 the report doesn't hold, your name, your machines' names, addresses or keys,
-or anything typed, run or shown in a terminal. It doesn't say which version
-of Yori or which system you have either.
+or anything typed, run or shown in a terminal. The system is only ever one
+of those three words: never its version, which Linux distribution it is, or
+what model of computer you have.
 
 The report is sent over HTTPS. As with any web request, the service sees the
 network address it comes from: see below for what happens to it.
 
 ## Why
 
-To know roughly how many people use Yori, how many machines they have and
-how many sessions run on each. The machine IDs are there so that a machine
-you use from two computers counts once. The results are estimates: anyone
-can send a false report.
+To know roughly how many people use Yori, how many machines they have, how
+many sessions run on each, and which systems and releases of Yori are in use.
+The machine IDs are there so that a machine you use from two computers counts
+once. The results are estimates: anyone can send a false report.
 
 ## What is kept, where, and for how long
 
@@ -77,7 +89,8 @@ The reports are stored in Google Cloud, in London.
   within a day of that. With each one the service stores its day, when it is
   to be deleted, and the time it was written.
 - **Totals** for each day, week and month, such as how many copies of the app
-  were in use, are kept for good. They hold counts and no IDs.
+  were in use and how many ran each system and release, are kept for good.
+  They hold counts and no IDs.
 - **Your network address** is never stored or logged. The service holds it in
   memory only, to limit how many reports one sender can make, for up to about
   an hour, or until the next report after that.

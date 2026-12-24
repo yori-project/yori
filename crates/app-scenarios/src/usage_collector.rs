@@ -12,7 +12,7 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 /// Where reports are posted.
-const PATH: &str = "/v1/report";
+const PATH: &str = "/v2/report";
 
 /// How the collector answers a report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

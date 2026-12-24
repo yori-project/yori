@@ -2,12 +2,14 @@
 //! collector on this machine.
 
 use super::*;
-use crate::model::workspace::usage::OwnedMachine;
+use crate::model::workspace::app_version;
+use crate::model::workspace::usage::{OwnedMachine, ReachedMachine};
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::time::{Duration, Instant};
-use yori_client::UsageId;
+use yori_client::{System, UsageId};
+use yori_version::Version;
 
 /// Longer than anything here takes.
 const SOON: Duration = Duration::from_secs(20);
@@ -61,7 +63,8 @@ impl Scene {
         self.usage.note_use();
         let round = self.asked.recv_timeout(SOON).expect("a report is due");
         let told = Some(UsageId([5; UsageId::BYTES]));
-        let machines = vec![OwnedMachine { key: "local".into(), told, sessions: Some(2) }];
+        let reached = Some(ReachedMachine { sessions: 2, system: Some(System::Linux), release: Some("0.1.31".into()) });
+        let machines = vec![OwnedMachine { key: "local".into(), told, reached }];
         self.usage.machines_gathered(Gathered { round, machines, complete: true });
     }
 
@@ -101,7 +104,7 @@ impl Drop for Scene {
 
 fn start(home: &Path, consent: UsageReports, collector: &TcpListener) -> (Usage, mpsc::Receiver<u64>) {
     let (ask, asked) = mpsc::channel();
-    let address = format!("http://{}/v1/report", collector.local_addr().unwrap());
+    let address = format!("http://{}/v2/report", collector.local_addr().unwrap());
     let collector = Collector::stand_in(address);
     assert!(collector.is_some());
     (Usage::reporting_to(collector, home.join("usage.json"), consent, asking(ask)), asked)
@@ -147,11 +150,17 @@ fn a_day_of_use_sends_one_report_and_a_restart_sends_none() {
     assert!(!scene.file().exists(), "open but unused, it has no ID");
     scene.is_used();
     let report = scene.gets_a_report();
-    assert!(report.head.starts_with("post /v1/report http/1.1\r\n"), "{}", report.head);
+    assert!(report.head.starts_with("post /v2/report http/1.1\r\n"), "{}", report.head);
     assert!(report.head.contains("\r\nuser-agent: yori\r\n"), "{}", report.head);
     let install = saved(&scene.file())["install"].clone();
-    let machines = serde_json::json!([{ "id": "05".repeat(16), "sessions": 2 }]);
-    assert_eq!(report.body, serde_json::json!({ "install": install, "machines": machines }));
+    let machine = serde_json::json!({ "id": "05".repeat(16), "sessions": 2, "system": "linux", "version": "0.1.31" });
+    let system = std::env::consts::OS;
+    let mut expected = serde_json::json!({ "install": install, "system": system, "machines": [machine] });
+    let app = Version::parse(app_version());
+    if app.released {
+        expected["version"] = app.release.into();
+    }
+    assert_eq!(report.body, expected);
     assert!(saved(&scene.file())["reported"].is_null(), "not before it is taken");
     report.answer("204 No Content");
     until("written as reported", || !saved(&scene.file())["reported"].is_null());

@@ -3571,7 +3571,8 @@ applies.
 
 Status: **Built** (M9f). On each UTC day the app is used it sends one
 anonymous report ([the privacy policy](PRIVACY.md), [its
-design](designs/usage-report.md)).
+design](designs/usage-report.md), [systems and
+releases](designs/usage-system.md)).
 
 - **The setting**: `usage_reports` in `settings.toml`, `true` by default;
   General's last row, "Anonymous usage reports", says what is sent, with a
@@ -3595,11 +3596,17 @@ design](designs/usage-report.md)).
   then asks the connected ones for their IDs and waits up to a minute for
   those still being dialed. One not reached is reported without sessions, under the ID it last
   told.
+- **Systems and releases**: the app's own system and release, and those of
+  each machine reached: the system its daemon tells with its usage ID, and
+  the release it said on this connection, never the last one known. The
+  system is `macos`, `linux` or `windows`. A build that isn't a release says
+  no version, and one that isn't three numbers of at most five digits is left
+  out. What isn't known is left out.
 - **When it fails** it is tried again after 15 minutes, then every hour of
   that day, and never shown.
 - **`usage.json`** in `YORI_APP_HOME` (0600) keeps the app's usage ID, the
   machines' and the day last reported. Turning reports off deletes it.
-- **Where to**: the address is built into a version tag's builds alone. Any
+- **Where to**: the collector's `/v2/report`. The address is built into a version tag's builds alone. Any
   other build has none and never reports. A `harness` build reads
   `YORI_USAGE_COLLECTOR` when it starts and takes only an `http` address on
   this machine.

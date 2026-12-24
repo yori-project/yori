@@ -16,7 +16,7 @@ use crate::usage::Usage;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use winit::event_loop::EventLoopProxy;
-use yori_client::UsageId;
+use yori_client::UsageFacts;
 use yori_vt::KeyAction;
 
 /// What is sent, why, for how long it is kept and how to turn it off.
@@ -70,10 +70,10 @@ impl Reporting {
         self.usage.written(id);
     }
 
-    /// Machine `machine` answered for its usage ID.
-    pub fn answered(&mut self, machine: &MachineId, id: Option<UsageId>) {
+    /// Machine `machine` answered with `facts`.
+    pub fn answered(&mut self, machine: &MachineId, facts: UsageFacts) {
         if let Some(gathering) = &mut self.gathering {
-            gathering.answered(machine, id);
+            gathering.answered(machine, facts);
         }
     }
 }

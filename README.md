@@ -58,7 +58,7 @@ Every release is published with SHA-256 checksums signed by Yori's minisign rele
 
 ## Privacy
 
-On each day you use it, the released app sends one anonymous report: a random ID for the app, one for each machine you own, and how many sessions each has. Turn it off in **Settings → General → Anonymous usage reports**. The [privacy policy](docs/PRIVACY.md) says what is sent, why, and how long it is kept.
+On each day you use it, the released app sends one anonymous report: a random ID for the app, one for each machine you own, how many sessions each has and, from 0.1.31, which system (macOS, Linux or Windows) and Yori version the app and each machine run. Turn it off in **Settings → General → Anonymous usage reports**. The [privacy policy](docs/PRIVACY.md) says what is sent, why, and how long it is kept.
 
 ## Running from Source
 

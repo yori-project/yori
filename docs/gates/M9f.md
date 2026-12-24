@@ -15,8 +15,10 @@ anyone is.
 
 - T9f.1 The app's daily report, its consent and its setting.
 - T9f.2 The counter service that turns reports into totals.
-- The daemon's part, a random usage ID for each machine, is asked of its
-  repository and has its own gate there.
+- T9f.4 The system and Yori release of the app and of each machine, in the
+  report and the totals.
+- The daemon's part, a random usage ID for each machine and its system, is
+  asked of its repository and has its own gate there.
 
 ## Explicitly out
 

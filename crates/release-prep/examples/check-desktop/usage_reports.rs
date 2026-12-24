@@ -5,7 +5,7 @@ use anyhow::{Context, Result, ensure};
 
 /// Where every collector takes reports, so the end of any address a build
 /// could hold.
-const REPORT_PATH: &str = "/v1/report";
+const REPORT_PATH: &str = "/v2/report";
 
 /// Where the repository has the privacy policy.
 pub const POLICY: &str = "docs/PRIVACY.md";
@@ -38,7 +38,7 @@ fn holds(app: &[u8], text: &str) -> bool {
 mod tests {
     use super::*;
 
-    const ADDRESS: &str = "https://collector.example/v1/report";
+    const ADDRESS: &str = "https://collector.example/v2/report";
     const POLICY_TEXT: Option<&str> = Some("# Privacy");
     const LINKED: &str = "See the [privacy policy](docs/PRIVACY.md).";
 
@@ -49,7 +49,7 @@ mod tests {
     #[test]
     fn a_build_made_with_no_address_holds_none() {
         check_without_a_collector(b"\x7fELF code").unwrap();
-        for address in [ADDRESS, "http://127.0.0.1:4000/v1/report"] {
+        for address in [ADDRESS, "http://127.0.0.1:4000/v2/report"] {
             assert!(check_without_a_collector(&built_with(address)).is_err(), "{address}");
         }
     }
@@ -57,14 +57,16 @@ mod tests {
     #[test]
     fn a_release_holds_the_address_it_was_built_with() {
         check_reporting_to(ADDRESS, &built_with(ADDRESS), POLICY_TEXT, LINKED).unwrap();
-        for app in [b"\x7fELF code".to_vec(), built_with("https://other.example/v1/report")] {
+        for app in [b"\x7fELF code".to_vec(), built_with("https://other.example/v2/report")] {
             assert!(check_reporting_to(ADDRESS, &app, POLICY_TEXT, LINKED).is_err());
         }
     }
 
     #[test]
     fn a_release_reports_only_over_https_to_the_report_path() {
-        for address in ["http://collector.example/v1/report", "https://collector.example/"] {
+        for address in
+            ["http://collector.example/v2/report", "https://collector.example/v1/report", "https://collector.example/"]
+        {
             assert!(check_reporting_to(address, &built_with(address), POLICY_TEXT, LINKED).is_err(), "{address}");
         }
     }

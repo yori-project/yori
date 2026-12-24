@@ -7,6 +7,7 @@ use crate::bridge::connect;
 use crate::bridge::notice::Notice;
 use crate::model::files::Refusal;
 use crate::model::workspace::Effect;
+use yori_client::UsageFacts;
 
 impl Carrier {
     /// `effect` with no client of this machine's daemon.
@@ -94,7 +95,7 @@ fn machine_refusal(effect: Effect, why: String) -> Option<Notice> {
         Effect::SetHomeRelay { machine, relay } => Some(Notice::HomeRelaySet { machine, relay, result: Err(why) }),
         Effect::NameMachine { machine, name } => Some(Notice::Named { machine, name, result: Err(why) }),
         Effect::Forget { machine, .. } => Some(Notice::NotForgotten { machine, why }),
-        Effect::UsageId { machine } => Some(Notice::UsageId { machine, id: None }),
+        Effect::UsageFacts { machine } => Some(Notice::UsageFacts { machine, facts: UsageFacts::default() }),
         Effect::Worktrees(asked) => Some(Notice::Worktrees(asked.unanswered(why))),
         Effect::Forwards(asked) => Some(Notice::Forwards(asked.unanswered(why))),
         _ => None,

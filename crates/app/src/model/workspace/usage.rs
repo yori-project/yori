@@ -1,14 +1,14 @@
 //! What a usage report holds of the machines a person owns, gathered when
 //! one is due: once the list of machines is read, each one reached is asked
-//! its usage ID, and those still being dialed are waited for, a minute at
-//! most. Its own module as
-//! the one place that decides which machines a report counts.
+//! its usage ID and its system, and those still being dialed are waited for,
+//! a minute at most. Its own module as the one place that decides which
+//! machines a report counts.
 
 use super::{Daemon, Effect, Workspace};
 use crate::model::machines::{Kind, MachineId, MachineView, Reach};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
-use yori_client::{Connection, UsageId};
+use yori_client::{Build, Connection, Made, System, UsageFacts, UsageId};
 
 /// The longest a report waits for machines to answer.
 pub const GATHER_WITHIN: Duration = Duration::from_secs(60);
@@ -23,8 +23,20 @@ pub struct OwnedMachine {
     pub key: String,
     /// The usage ID its daemon told just now, if it did.
     pub told: Option<UsageId>,
-    /// How many sessions it lists; `None` when it isn't reached.
-    pub sessions: Option<usize>,
+    /// What it is now; `None` when it isn't reached.
+    pub reached: Option<ReachedMachine>,
+}
+
+/// What a report says of a machine only while it is reached.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReachedMachine {
+    /// How many sessions it lists.
+    pub sessions: usize,
+    /// The system its daemon was built for, if it said.
+    pub system: Option<System>,
+    /// The release its daemon is, as it said on this connection; `None`
+    /// where it didn't, or is a build of its own.
+    pub release: Option<String>,
 }
 
 /// Every machine the person owns, gathered for a report.
@@ -45,12 +57,9 @@ pub struct Gathering {
     round: u64,
     /// When it stops waiting for them, once their list is read.
     until: Option<Instant>,
-    /// The machines asked for their usage ID, with the answer once it comes.
-    asked: BTreeMap<MachineId, Option<Answer>>,
+    /// The machines asked, with the answer once it comes.
+    asked: BTreeMap<MachineId, Option<UsageFacts>>,
 }
-
-/// A machine's answer: its usage ID, or none where it has none to tell.
-type Answer = Option<UsageId>;
 
 /// Whether a machine can say what a report counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,14 +84,14 @@ impl Gathering {
         self.until
     }
 
-    /// Machine `machine` answered for its usage ID.
-    pub fn answered(&mut self, machine: &MachineId, answer: Answer) {
+    /// Machine `machine` answered with `facts`.
+    pub fn answered(&mut self, machine: &MachineId, facts: UsageFacts) {
         if let Some(asked) = self.asked.get_mut(machine) {
-            *asked = Some(answer);
+            *asked = Some(facts);
         }
     }
 
-    /// Ask the machines of `w` reached since for their usage IDs: every
+    /// Ask the machines of `w` reached since for their usage facts: every
     /// machine it owns, once each has answered or the time is up. None
     /// before their list is read: a report without it would use up the day.
     pub fn turn(&mut self, w: &mut Workspace, now: Instant) -> Option<Gathered> {
@@ -94,7 +103,7 @@ impl Gathering {
         let unasked: Vec<MachineId> = reached.map(|m| m.id.clone()).filter(|id| !self.asked.contains_key(id)).collect();
         for machine in unasked {
             self.asked.insert(machine.clone(), None);
-            w.effects.push(Effect::UsageId { machine });
+            w.effects.push(Effect::UsageFacts { machine });
         }
         if now < until && self.awaits(w) {
             return None;
@@ -114,12 +123,19 @@ impl Gathering {
 
     fn counted(&self, w: &Workspace, machine: &MachineView) -> OwnedMachine {
         let key = if machine.kind == Kind::Local { THIS_MACHINE } else { machine.id.as_str() };
-        OwnedMachine {
-            key: key.to_string(),
-            told: self.asked.get(&machine.id).copied().flatten().flatten(),
-            sessions: (w.standing(machine) == Standing::Reached).then_some(machine.sessions.len()),
-        }
+        let facts = self.asked.get(&machine.id).copied().flatten().unwrap_or_default();
+        let reached = (w.standing(machine) == Standing::Reached).then(|| ReachedMachine {
+            sessions: machine.sessions.len(),
+            system: facts.system,
+            release: machine.build_told.now().and_then(release_of),
+        });
+        OwnedMachine { key: key.to_string(), told: facts.usage_id, reached }
     }
+}
+
+/// The release `build` is, unless it is a build of its own.
+fn release_of(build: &Build) -> Option<String> {
+    matches!(build.made, Made::Released { .. }).then(|| build.release.clone())
 }
 
 impl Workspace {

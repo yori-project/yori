@@ -328,11 +328,11 @@ pub enum Notice {
         /// The read screen text, or why reading failed.
         result: Result<yori_client::orchestrate::ScreenText, String>,
     },
-    /// A machine's usage ID, or none where it has none to tell.
-    UsageId {
+    /// What a machine's daemon says of it for a usage report.
+    UsageFacts {
         /// The machine.
         machine: MachineId,
-        /// Its usage ID.
-        id: Option<yori_client::UsageId>,
+        /// Its usage ID and its system, each none where it has none to tell.
+        facts: yori_client::UsageFacts,
     },
 }

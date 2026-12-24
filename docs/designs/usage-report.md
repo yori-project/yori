@@ -49,13 +49,15 @@ counts as a new one.
 
 ## Messages
 
-`POST /v1/report` over HTTPS, JSON:
+`POST /v2/report` over HTTPS, JSON:
 
 ```json
 {
   "install": "9f2c…32 hex digits",
+  "system": "macos",
+  "version": "0.1.31",
   "machines": [
-    { "id": "41ab…32 hex digits", "sessions": 3 },
+    { "id": "41ab…32 hex digits", "sessions": 3, "system": "linux", "version": "0.1.31" },
     { "id": "c07d…32 hex digits" },
     { "sessions": 12 }
   ]
@@ -70,7 +72,10 @@ counts as a new one.
   one (too old, or never reached).
 - `sessions` counts every session the machine lists.
 - At most 256 machines are sent.
-- The app sends no version, OS or date. The collector uses its own clock.
+- `system` and `version`, the app's and each machine's:
+  [usage-system.md](usage-system.md) says what they hold and when they are
+  left out. Releases before 0.1.31 send neither, to `/v1/report`.
+- The app sends no date. The collector uses its own clock.
 - The `User-Agent` is `yori`, with no version.
 
 `204` means accepted. Anything else is a failure. Redirects aren't

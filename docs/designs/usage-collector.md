@@ -23,7 +23,8 @@ A small private service that takes the app's daily reports
 
 One Rust program in a repository of its own, `yori-usage`, with two parts:
 
-- **`collect`**: the web service. `POST /v1/report` is its only route.
+- **`collect`**: the web service. `POST /v2/report` is its only route, beside
+  `POST /v1/report` for the releases before 0.1.31.
 - **`totals`**: a job, started once a day by the host's scheduler or by the
   owner. It has no public address. It computes the totals of finished days, stores them and prints them.
 
@@ -38,7 +39,7 @@ takes an app release, and older releases then stop being counted.
 
 | What | Where | Written | Forgotten | Bound |
 |---|---|---|---|---|
-| A record: day, install ID, machine IDs, session counts, and the time it expires | Firestore `reports/<day>-<install>` | when a report is accepted | 90 days after its day, by Firestore's expiry | one per install and day |
+| A record: day, install ID, machine IDs, session counts, the install's and its machines' systems and releases, and the time it expires | Firestore `reports/<day>-<install>` | when a report is accepted | 90 days after its day, by Firestore's expiry | one per install and day |
 | Totals of a day, a week (Monday to Sunday) and a month | Firestore `totals/<period>` | by `totals`, once the period has ended | never | about 430 a year |
 | Each address's recent reports, for the rate limit | memory, one instance; IPv6 addresses by their /64 | on each request | after an hour, or a restart | 100,000 addresses, the oldest dropped |
 
@@ -56,6 +57,8 @@ For each period:
   (0, 1, 2, 3 to 5, 6 to 10, 11 to 20, more) and a median. A machine's
   sessions are its highest count in the period; one never reached is left
   out.
+- **Systems and releases**: how many installs and machines ran each, as
+  [usage-system.md](usage-system.md) counts them.
 - **Came back**: of the installs in the period before, how many are in this
   one.
 
@@ -65,13 +68,14 @@ records are still there: expired ones stay readable until deleted.
 
 ## Messages
 
-`POST /v1/report`, as the app's design says. Accepted: `204`. Refused,
+`POST /v2/report`, as the app's design says, and `POST /v1/report`, the same
+without a `system` or `version` anywhere. Accepted: `204`. Refused,
 storing nothing: `400` for a body that isn't exactly that shape (an unknown
 field too), `413` over 32 KiB, `429` over 300 reports an hour from one
 address. The address is the one Google's front end adds to
 `X-Forwarded-For`, never one the sender wrote there; which entry that is
 must be confirmed with a forged header before anything relies on it. A session count is a whole number up to 100,000, and at most 256
-machines are taken. New fields come with a `/v2`, never quietly.
+machines are taken. New fields come with a new route, as `/v2` did, never quietly.
 
 ## How it fails
 
@@ -90,7 +94,7 @@ machines are taken. New fields come with a `/v2`, never quietly.
   An exclusion on the project's log sink drops them, and the deployment is
   checked by sending a report and searching the logs and
   traces for the sender's address.
-- **Someone reads the store:** they see random IDs and counts. Someone who
+- **Someone reads the store:** they see random IDs, counts, systems and releases. Someone who
   also has a machine's home or an app's home could match its ID.
 
 ## Tests

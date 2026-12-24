@@ -384,9 +384,9 @@ pub enum Effect {
         /// Number of scrollback lines requested.
         history: u32,
     },
-    /// Ask `machine`'s daemon its usage ID: the answer comes as
-    /// `Notice::UsageId`.
-    UsageId {
+    /// Ask `machine`'s daemon its usage ID and its system: the answer comes
+    /// as `Notice::UsageFacts`.
+    UsageFacts {
         /// The machine.
         machine: MachineId,
     },

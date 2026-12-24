@@ -110,6 +110,10 @@ Native Windows `yori-app.exe` connecting directly to Linux servers using
   Needs each machine's usage ID from its daemon.
 - **T9f.2 The counter service**: matches reports by usage ID, keeps
   them 90 days and the totals for good.
+- **T9f.4 Systems and releases** ([design](designs/usage-system.md)): the
+  report also says the system and Yori release of the app and of each machine
+  reached, sent to the collector's `/v2/report`, and the totals count them.
+  Needs each machine's system from its daemon.
 
 ## M10: Extensibility (last, D15)
 

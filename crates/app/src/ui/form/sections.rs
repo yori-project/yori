@@ -67,8 +67,9 @@ fn general(c: &mut Ctx, card: &mut Card) {
 /// privacy policy and the switch as its controls. It shows off while the
 /// setting can't be read, as none is sent then.
 fn usage_row(c: &mut Ctx, card: &mut Card) {
-    let help = "Once on each day you use Yori: a random ID for this app, one for each machine you own, and how many \
-                sessions each has. Nothing else.";
+    let help = "Once on each day you use Yori: a random ID for this app, one for each machine you own, how many \
+                sessions each machine has, and which system (macOS, Linux or Windows) and Yori version the app and \
+                each machine run. Nothing else.";
     let policy = Button {
         label: "Privacy policy",
         target: Target::PrivacyPolicy,

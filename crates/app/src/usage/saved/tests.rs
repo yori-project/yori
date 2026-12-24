@@ -31,7 +31,7 @@ impl Drop for Scratch {
 }
 
 fn told(key: &str, n: u8) -> OwnedMachine {
-    OwnedMachine { key: key.into(), told: Some(UsageId([n; ID_BYTES])), sessions: None }
+    OwnedMachine { key: key.into(), told: Some(UsageId([n; ID_BYTES])), reached: None }
 }
 
 #[test]

@@ -9,10 +9,12 @@ use super::saved::{Saved, UsageFile};
 use super::sent_report::Report;
 use super::utc_day::UtcDay;
 use crate::model::settings::UsageReports;
+use crate::model::workspace::app_version;
 use crate::model::workspace::usage::Gathered;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Instant;
+use yori_version::Version;
 
 /// What the thread is told.
 #[derive(Debug)]
@@ -142,7 +144,7 @@ impl Worker {
     }
 
     fn send(&mut self, collector: Collector, gathered: &Gathered, saved: &Saved) {
-        let report = Report::of(saved, &gathered.machines);
+        let report = Report::of(saved, Version::parse(app_version()), &gathered.machines);
         let (round, install, answers) = (gathered.round, saved.install().to_string(), self.answers.clone());
         let (shared, given) = (self.shared.clone(), self.given);
         let started = std::thread::Builder::new().name("yori-app-usage-send".into()).spawn(move || {

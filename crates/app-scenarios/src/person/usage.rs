@@ -5,6 +5,7 @@
 
 use crate::app::App;
 use crate::person::at_app::{AppExpecting as _, TheirApp as _};
+use crate::releases::UsageFactsTold;
 use crate::usage_collector::{Request, UsageCollector};
 use anyhow::{Context as _, Result, anyhow, bail};
 use serde_json::{Value, json};
@@ -84,6 +85,10 @@ pub trait UsageSteps {
     /// Reports are on in their app, though nothing in `settings.toml` says so.
     fn sees_reports_on_by_default(&self) -> Expect<'_>;
 
+    /// What their app, open now, is to say of itself in a report: by its own
+    /// version, not the release it is given to compare its machines with.
+    fn usage_facts_of_the_app(&self) -> impl Future<Output = Result<UsageFactsTold>> + Send;
+
     /// `collector` has got `n` reports in all: the last.
     fn sees_reports<'a>(&'a self, collector: &'a UsageCollector, n: usize) -> Expect<'a, Request>;
 
@@ -137,6 +142,12 @@ impl UsageSteps for Person {
             (s["settings"]["values"]["usage_reports"] == true).then_some(())
         })
         .within(ON_BY_DEFAULT_WITHIN)
+    }
+
+    async fn usage_facts_of_the_app(&self) -> Result<UsageFactsTold> {
+        let state = self.app()?.state().await?;
+        let version = state["settings"]["machines"]["app"]["version"].as_str().context("the app says no version")?;
+        Ok(UsageFactsTold::of_the_app(version))
     }
 
     fn sees_reports<'a>(&'a self, collector: &'a UsageCollector, n: usize) -> Expect<'a, Request> {

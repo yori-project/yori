@@ -1,7 +1,7 @@
 //! The anonymous daily usage report (`docs/designs/usage-report.md`): on
-//! each UTC day the app is used, one small report of how many machines the
-//! person owns and how many sessions each has, under random IDs, unless
-//! turned off.
+//! each UTC day the app is used, one small report of the machines the person
+//! owns, how many sessions each has, and the system and release of Yori the
+//! app and each run, under random IDs, unless turned off.
 //!
 //! A thread of its own keeps `usage.json`, the waits and the answers, and
 //! each send is on another, so the window never waits on the disk or the

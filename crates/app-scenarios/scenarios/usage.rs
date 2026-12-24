@@ -26,8 +26,9 @@ async fn nothing_is_kept_or_sent(person: &Person, collector: &UsageCollector) ->
 // and her next does it again, saved: nothing is ever sent. On again, she uses the app, and while that report waits for its answer
 // she follows the link to the privacy policy and turns reports off: the
 // usage ID goes, and the answer doesn't bring it back. On again, she is a
-// new install. She turns them off in the file, which then goes missing for
-// a moment, and then in the file while the app is closed: each time the ID
+// new install, whose report says which system and release of Yori her app and
+// her laptop run, and nothing else. She turns them off in the file, which
+// then goes missing for a moment, and then in the file while the app is closed: each time the ID
 // goes and nothing is sent. With the day still unreported (the collector
 // refuses it), a value that is no switch, a half-saved file and a link to a
 // file that isn't there each send nothing and keep the ID: once the file
@@ -116,8 +117,16 @@ async fn turned_on_again_is_a_new_install(alice: &Person, collector: &UsageColle
     alice.sees_button("Anonymous usage reports: on").await?;
     let second = a_use_is_reported(alice, collector).await?;
     anyhow::ensure!(first.report["install"] != second.report["install"], "the ID turned off came back");
-    alice.sees_usage_kept(true).await?;
-    Ok(())
+    is_the_report_of_her_laptop_alone(alice, &second).await
+}
+
+/// Whether `sent` is Alice's report of her app and her laptop, and nothing
+/// else.
+async fn is_the_report_of_her_laptop_alone(alice: &Person, sent: &Request) -> Result<()> {
+    let kept = alice.sees_usage_kept(true).await?;
+    let runs = UsageFactsTold::by(&yori_scenario::yori_binary().await?).await?;
+    let laptop = reached(Some(&id_with(&sent.report, 1)?), 1, &runs);
+    is_the_report_of(sent, &kept["install"], &alice.usage_facts_of_the_app().await?, &[laptop])
 }
 
 /// Reports are turned off in `settings.toml`, the app open; the file then
@@ -175,7 +184,7 @@ async fn an_unreadable_setting_keeps_the_install(
     Ok(())
 }
 
-/// S-184: a day of use sends one report, holding exactly the machines a person owns and their sessions.
+/// S-184: a day of use sends one report, holding exactly the machines a person owns, their sessions, and the system and release each and the app run.
 // Alice's laptop owns studio (two sessions), old, whose daemon is a
 // release from before usage IDs (one session), and away, whose daemon is
 // down; kai-box only shares a session with her. Her app, open and
@@ -184,15 +193,17 @@ async fn an_unreadable_setting_keeps_the_install(
 // sessions, nothing of kai-box, and nothing else in it. More use that day
 // sends nothing, nor does the app opened again. Bob's app runs with no
 // daemon of its own, as on Windows: it reports studio, under the ID
-// Alice's reported, and not the machine it is on.
+// Alice's reported, and not the machine it is on. Each app says its own
+// system and release, and each machine reached what its daemon tells: old,
+// from before daemons told their system, its release alone.
 #[scenario(id = "S-184", tags = ["app", "network"])]
 async fn a_day_of_use_sends_one_report_of_the_machines_a_person_owns(w: &mut World) -> Result<()> {
     let machines = AlicesMachines::set_up(w).await?;
     let collector = UsageCollector::starts().await?;
     let alice = an_untouched_app_reports_nothing(w, &machines, &collector).await?;
-    let studios_id = the_first_use_reports_each_owned_machine(&alice, &collector).await?;
+    let studios_id = the_first_use_reports_each_owned_machine(&alice, &machines, &collector).await?;
     more_use_that_day_reports_nothing(&alice, &collector).await?;
-    with_no_daemon_only_owned_machines_are_reported(w, &machines.studio, &studios_id, &collector).await
+    with_no_daemon_only_owned_machines_are_reported(w, &machines, &studios_id, &collector).await
 }
 
 /// The machines of S-184: Alice's laptop, those it owns, and kai-box,
@@ -203,22 +214,32 @@ struct AlicesMachines {
     old: Machine,
     away: Machine,
     kai_box: Machine,
+    /// What each machine's daemon tells of itself, but old's.
+    runs: UsageFactsTold,
+    old_runs: UsageFactsTold,
 }
 
 impl AlicesMachines {
     async fn set_up(w: &mut World) -> Result<AlicesMachines> {
+        let machines = AlicesMachines::start(w).await?;
+        machines.are_paired_and_running(w).await?;
+        machines.kai_shares_a_session(w).await?;
+        machines.away.daemon_crashes().await?;
+        Ok(machines)
+    }
+
+    /// Each with its daemon, old's from before usage IDs, and nothing on it.
+    async fn start(w: &mut World) -> Result<AlicesMachines> {
         let before_ids = release_before_usage_ids().await?;
-        let machines = AlicesMachines {
+        Ok(AlicesMachines {
             laptop: w.machine("laptop").await?,
             studio: w.machine("studio").await?,
             old: w.machine("old").running(&before_ids).await?,
             away: w.machine("away").await?,
             kai_box: w.machine("kai-box").await?,
-        };
-        machines.are_paired_and_running(w).await?;
-        machines.kai_shares_a_session(w).await?;
-        machines.away.daemon_crashes().await?;
-        Ok(machines)
+            runs: UsageFactsTold::by(&yori_scenario::yori_binary().await?).await?,
+            old_runs: UsageFactsTold::by(&before_ids).await?,
+        })
     }
 
     /// The laptop owns studio, with two sessions, old, with one, and away.
@@ -265,16 +286,18 @@ async fn an_untouched_app_reports_nothing(
 
 /// Alice's first use sends one report, of exactly the machines she owns:
 /// gives the ID studio is reported under.
-async fn the_first_use_reports_each_owned_machine(alice: &Person, collector: &UsageCollector) -> Result<Value> {
+async fn the_first_use_reports_each_owned_machine(
+    alice: &Person,
+    machines: &AlicesMachines,
+    collector: &UsageCollector,
+) -> Result<Value> {
     let sent = a_use_is_reported(alice, collector).await?;
-    anyhow::ensure!(sent.head.starts_with("post /v1/report http/1.1\r\n"), "{}", sent.head);
-    anyhow::ensure!(sent.head.contains("\r\nuser-agent: yori\r\n"), "{}", sent.head);
     let kept = alice.sees_usage_kept(true).await?;
     let studios_id = id_with(&sent.report, 2)?;
-    let laptop = json!({ "id": id_with(&sent.report, 1)?, "sessions": 1 });
-    let studio = json!({ "id": studios_id, "sessions": 2 });
-    let (old, away) = (json!({ "sessions": 1 }), json!({}));
-    is_the_report_of(&sent.report, &kept["install"], &[laptop, studio, old, away])?;
+    let laptop = reached(Some(&id_with(&sent.report, 1)?), 1, &machines.runs);
+    let studio = reached(Some(&studios_id), 2, &machines.runs);
+    let (old, away) = (reached(None, 1, &machines.old_runs), json!({}));
+    is_the_report_of(&sent, &kept["install"], &alice.usage_facts_of_the_app().await?, &[laptop, studio, old, away])?;
     Ok(studios_id)
 }
 
@@ -286,17 +309,18 @@ async fn more_use_that_day_reports_nothing(alice: &Person, collector: &UsageColl
 }
 
 /// Bob's first use, with no daemon at his desk, sends one report: of
-/// `studio`, under the ID Alice's had, and not of the desk.
+/// studio, under the ID Alice's had, and not of the desk.
 async fn with_no_daemon_only_owned_machines_are_reported(
     w: &mut World,
-    studio: &Machine,
+    machines: &AlicesMachines,
     studios_id: &Value,
     collector: &UsageCollector,
 ) -> Result<()> {
-    let bob = bobs_app_runs_without_a_daemon(w, studio, collector).await?;
+    let bob = bobs_app_runs_without_a_daemon(w, &machines.studio, collector).await?;
     let sent = a_use_is_reported(&bob, collector).await?;
     let kept = bob.sees_usage_kept(true).await?;
-    is_the_report_of(&sent.report, &kept["install"], &[json!({ "id": studios_id, "sessions": 2 })])?;
+    let studio = reached(Some(studios_id), 2, &machines.runs);
+    is_the_report_of(&sent, &kept["install"], &bob.usage_facts_of_the_app().await?, &[studio])?;
     bob.sees_reports(collector, 2).await?;
     Ok(())
 }
@@ -316,18 +340,41 @@ async fn bobs_app_runs_without_a_daemon(w: &mut World, studio: &Machine, collect
     Ok(bob)
 }
 
-/// Whether `report` is `install`'s with exactly `machines`, in any order,
-/// and nothing else.
-fn is_the_report_of(report: &Value, install: &Value, machines: &[Value]) -> Result<()> {
-    let sorted = |machines: &[Value]| {
-        let mut texts: Vec<String> = machines.iter().map(Value::to_string).collect();
-        texts.sort();
-        texts
+/// A machine reached, as a report has it: one that told `id`, if any, with
+/// `sessions` and what its daemon `runs`.
+fn reached(id: Option<&Value>, sessions: u64, runs: &UsageFactsTold) -> Value {
+    let mut machine = json!({ "sessions": sessions });
+    if let Some(id) = id {
+        machine["id"] = id.clone();
+    }
+    running(machine, runs)
+}
+
+/// `entry` with the system and the release of what it `runs`, where told.
+fn running(mut entry: Value, runs: &UsageFactsTold) -> Value {
+    if let Some(system) = runs.system {
+        entry["system"] = system.into();
+    }
+    if let Some(release) = &runs.release {
+        entry["version"] = release.as_str().into();
+    }
+    entry
+}
+
+/// Whether `sent` is `install`'s report, posted where reports go, of what its
+/// app `runs` and exactly `machines`, in any order, and nothing else.
+fn is_the_report_of(sent: &Request, install: &Value, runs: &UsageFactsTold, machines: &[Value]) -> Result<()> {
+    anyhow::ensure!(sent.head.starts_with("post /v2/report http/1.1\r\n"), "{}", sent.head);
+    anyhow::ensure!(sent.head.contains("\r\nuser-agent: yori\r\n"), "{}", sent.head);
+    let in_order = |machines: &[Value]| {
+        let mut machines = machines.to_vec();
+        machines.sort_by_key(Value::to_string);
+        machines
     };
-    let listed = report["machines"].as_array().map(|listed| sorted(listed));
-    let fields = report.as_object().map(serde_json::Map::len);
-    let exact = report["install"] == *install && fields == Some(2) && listed == Some(sorted(machines));
-    anyhow::ensure!(exact, "{report} isn't {install}'s report of {machines:?}");
+    let expected = running(json!({ "install": install, "machines": in_order(machines) }), runs);
+    let mut report = sent.report.clone();
+    report["machines"] = in_order(report["machines"].as_array().context("no machines")?).into();
+    anyhow::ensure!(report == expected, "the report is {report}, not {expected}");
     Ok(())
 }
 

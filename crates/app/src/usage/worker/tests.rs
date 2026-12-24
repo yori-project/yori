@@ -2,7 +2,7 @@
 //! so: the window's word counts from the moment it is given.
 
 use super::*;
-use crate::model::workspace::usage::OwnedMachine;
+use crate::model::workspace::usage::{OwnedMachine, ReachedMachine};
 use std::net::TcpListener;
 use std::time::Duration;
 
@@ -25,7 +25,7 @@ impl Scene {
         std::fs::create_dir_all(&home).unwrap();
         let collector = TcpListener::bind("127.0.0.1:0").unwrap();
         collector.set_nonblocking(true).unwrap();
-        let address = format!("http://{}/v1/report", collector.local_addr().unwrap());
+        let address = format!("http://{}/v2/report", collector.local_addr().unwrap());
         let shared = SharedConsent::new(UsageReports::On);
         let (answers, _) = mpsc::channel();
         let file = home.join("usage.json");
@@ -37,7 +37,8 @@ impl Scene {
 
     /// The machines asked for are given: what is left to do is to send.
     fn machines_come(&mut self) {
-        let machines = vec![OwnedMachine { key: "local".into(), told: None, sessions: Some(1) }];
+        let reached = Some(ReachedMachine { sessions: 1, ..ReachedMachine::default() });
+        let machines = vec![OwnedMachine { key: "local".into(), told: None, reached }];
         // The report under way began the second round: the first is the setting's.
         self.worker.hear(Heard::Gathered(Gathered { round: 2, machines, complete: true }));
     }

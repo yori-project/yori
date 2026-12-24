@@ -19,7 +19,7 @@ env:
   YORI_COMMIT: ${{ github.sha }}
   # Where the app's usage reports go (docs/PRIVACY.md). Set only for a
   # version tag: any other build has no address in it and sends none.
-  YORI_USAGE_COLLECTOR: ${{ startsWith(github.ref, 'refs/tags/v') && 'https://collect-t4qxd6liia-nw.a.run.app/v1/report' || '' }}
+  YORI_USAGE_COLLECTOR: ${{ startsWith(github.ref, 'refs/tags/v') && 'https://collect-t4qxd6liia-nw.a.run.app/v2/report' || '' }}
 
 jobs:
   macos:

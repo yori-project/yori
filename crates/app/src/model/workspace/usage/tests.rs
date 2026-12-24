@@ -3,20 +3,30 @@
 
 use super::super::tests::{T, dialed, kai_gives, terminal, with_machines};
 use super::*;
+use crate::model::machines::tests_support::build as build_of;
+use std::time::SystemTime;
 use yori_client::{Gives, TerminalState};
 
 const ID: UsageId = UsageId([7; UsageId::BYTES]);
 
+/// A machine with `sessions` if it is reached, whose daemon said neither its
+/// system nor its build.
 fn machine(key: &str, told: Option<UsageId>, sessions: Option<usize>) -> OwnedMachine {
-    OwnedMachine { key: key.into(), told, sessions }
+    let reached = sessions.map(|sessions| ReachedMachine { sessions, ..ReachedMachine::default() });
+    OwnedMachine { key: key.into(), told, reached }
 }
 
-/// The machines asked their usage ID in this turn, and what it gathered.
+/// The answer of a daemon from before 0.1.31, which says no system.
+fn only(usage_id: Option<UsageId>) -> UsageFacts {
+    UsageFacts { usage_id, system: None }
+}
+
+/// The machines asked their usage facts in this turn, and what it gathered.
 fn turn(w: &mut T, gathering: &mut Gathering, now: Instant) -> (Vec<MachineId>, Option<Gathered>) {
     w.take_effects();
     let gathered = gathering.turn(w, now);
     let asked = w.take_effects().into_iter().filter_map(|effect| match effect {
-        Effect::UsageId { machine } => Some(machine),
+        Effect::UsageFacts { machine } => Some(machine),
         _ => None,
     });
     (asked.collect(), gathered)
@@ -39,13 +49,13 @@ fn each_owned_machine_reached_is_asked_and_a_shared_one_never() {
     w.on_machine_sessions(&kai, vec![terminal("pair", TerminalState::Running)]);
     let mut g = Gathering::new(4);
     assert_eq!(turn(&mut w, &mut g, now), (vec![this.clone()], None), "build is still being dialed");
-    g.answered(&this, Some(ID));
+    g.answered(&this, only(Some(ID)));
     assert_eq!(turn(&mut w, &mut g, now), (vec![], None));
     reached(&mut w, &build);
     assert_eq!(turn(&mut w, &mut g, now), (vec![], None), "its sessions aren't listed yet");
     w.on_machine_sessions(&build, vec![terminal("a", TerminalState::Running), terminal("b", TerminalState::Running)]);
     assert_eq!(turn(&mut w, &mut g, now), (vec![build.clone()], None));
-    g.answered(&build, None);
+    g.answered(&build, only(None));
     let machines = vec![machine("local", Some(ID), Some(0)), machine(build.as_str(), None, Some(2))];
     assert_eq!(turn(&mut w, &mut g, now).1, Some(Gathered { round: 4, machines, complete: true }));
 }
@@ -58,7 +68,7 @@ fn a_machine_that_cant_be_reached_is_counted_at_once_without_its_sessions() {
     w.on_machine_reach(&build, offline());
     let mut g = Gathering::new(1);
     turn(&mut w, &mut g, now);
-    g.answered(&this, Some(ID));
+    g.answered(&this, only(Some(ID)));
     let gathered = turn(&mut w, &mut g, now).1.expect("nothing left to wait for");
     assert_eq!(gathered.machines[1], machine(build.as_str(), None, None));
 }
@@ -95,7 +105,7 @@ fn nothing_is_gathered_before_the_list_of_machines_is_read_however_long_that_tak
     w.on_machine_reach(&build, offline());
     assert_eq!(turn(&mut w, &mut g, now), (vec![this.clone()], None));
     assert_eq!(g.until(), Some(now + GATHER_WITHIN));
-    g.answered(&this, Some(ID));
+    g.answered(&this, only(Some(ID)));
     let gathered = turn(&mut w, &mut g, now).1.unwrap();
     assert_eq!(gathered.machines, [machine("local", Some(ID), Some(0)), machine(build.as_str(), None, None)]);
 }
@@ -124,4 +134,54 @@ fn an_app_with_no_daemon_of_its_own_counts_only_the_machines_it_owns() {
     let (asked, gathered) = turn(&mut w, &mut g, now);
     assert_eq!(asked, []);
     assert_eq!(gathered.unwrap().machines, [machine(build.as_str(), None, None)]);
+}
+
+/// What a report due now says of `build`, reached and answering `facts`,
+/// where this machine told nothing.
+fn told_of(w: &mut T, build: &MachineId, facts: UsageFacts) -> OwnedMachine {
+    let this = w.machines.local_id().clone();
+    let now = Instant::now();
+    let mut g = Gathering::new(1);
+    turn(w, &mut g, now);
+    g.answered(&this, UsageFacts::default());
+    g.answered(build, facts);
+    turn(w, &mut g, now).1.expect("each has answered").machines.remove(1)
+}
+
+#[test]
+fn a_reached_machine_is_told_by_its_system_and_the_release_it_says_now() {
+    let (mut w, build, _) = with_machines();
+    reached(&mut w, &build);
+    w.on_machine_sessions(&build, vec![]);
+    let linux = UsageFacts { usage_id: Some(ID), system: Some(System::Linux) };
+    let of = |system, release: Option<&str>| {
+        let reached = Some(ReachedMachine { sessions: 0, system, release: release.map(str::to_string) });
+        OwnedMachine { key: build.as_str().into(), told: Some(ID), reached }
+    };
+    assert_eq!(told_of(&mut w, &build, linux), of(Some(System::Linux), None), "its build isn't told yet");
+    for (version, release) in [("0.1.31+a1b2c3d", Some("0.1.31")), ("0.1.31+a1b2c3d.local", None), ("0.1.31", None)] {
+        w.on_build(&build, Some(build_of(version)), SystemTime::now());
+        assert_eq!(told_of(&mut w, &build, linux), of(Some(System::Linux), release), "{version}");
+    }
+    // An older daemon says its release and no system.
+    w.on_build(&build, Some(build_of("0.1.30+a1b2c3d")), SystemTime::now());
+    assert_eq!(told_of(&mut w, &build, only(Some(ID))), of(None, Some("0.1.30")));
+    // Connected again, it hasn't said its build: the last one isn't its now.
+    w.on_build(&build, None, SystemTime::now());
+    assert_eq!(told_of(&mut w, &build, linux), of(Some(System::Linux), None));
+}
+
+#[test]
+fn a_machine_lost_after_it_answered_keeps_its_id_and_says_neither_system_nor_release() {
+    let (mut w, build, _) = with_machines();
+    reached(&mut w, &build);
+    w.on_machine_sessions(&build, vec![]);
+    w.on_build(&build, Some(build_of("0.1.31+a1b2c3d")), SystemTime::now());
+    let mut g = Gathering::new(1);
+    let now = Instant::now();
+    turn(&mut w, &mut g, now);
+    g.answered(&build, UsageFacts { usage_id: Some(ID), system: Some(System::Linux) });
+    w.on_machine_reach(&build, offline());
+    let gathered = turn(&mut w, &mut g, now + GATHER_WITHIN).1.expect("its time is up");
+    assert_eq!(gathered.machines[1], machine(build.as_str(), Some(ID), None));
 }

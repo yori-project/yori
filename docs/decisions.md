@@ -321,8 +321,9 @@ the interface as a setting and for the outline of the app's icon;
 unchanged.
 
 **D35. Usage reporting is anonymous, and on until turned off** (owner decision, 2026-12-23).
-Supersedes D13. The app reports active use, the machines a person owns and
-their number of sessions, under random IDs made only for this and never
+Supersedes D13. The app reports active use, the machines a person owns,
+their number of sessions and, from 0.1.31, the system (macOS, Linux or
+Windows) and Yori release of the app and of each machine, under random IDs made only for this and never
 linked to a name, address or key ([M9f](gates/M9f.md)). Why: so few people
 turn reporting on that the counts would say little. Consequences: a setting
 says what is sent and turns it off at any time; a privacy policy linked
