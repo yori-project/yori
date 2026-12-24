@@ -164,8 +164,8 @@ async fn branch_and_changes_on_another_machine(w: &mut World) -> Result<()> {
     // She switches branch from the pane bar, told first her changed files come with her.
     alice.switches_branch(&t, "feature").await?;
     alice
-        .sees_that("is told her two changed files come with her", |s| {
-            s["prompt"]["text"].as_str().is_some_and(|p| p.contains("2 uncommitted files come with you"))
+        .sees_that("is told her three uncommitted files come with her", |s| {
+            s["prompt"]["text"].as_str().is_some_and(|p| p.contains("3 uncommitted files come with you"))
         })
         .await?;
     alice.clicks("Switch branch").await?;
