@@ -80,7 +80,11 @@ async fn starts_a_french_file(alice: &Person) -> Result<String> {
     alice.sees_button("Language: fr (fr)").await?;
     alice.clicks("Language: fr (fr)").await?;
     alice.sees_that("sees the language chosen", |s| s["language"]["chosen"] == "fr").await?;
-    alice.sees_button("Edit language file").await?;
+    let found = |s: &serde_json::Value| {
+        let installed = s["sidebar"]["machines"][0]["installed"].as_array();
+        installed.is_some_and(|all| all.iter().any(|program| program == "yori-fake-editor"))
+    };
+    alice.sees_that("sees her editor found", found).await?;
     alice.clicks("Edit language file").await?;
     alice.sees_language_file_open("fr").await
 }

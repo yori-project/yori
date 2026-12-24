@@ -1931,7 +1931,9 @@ an owner of kai-box can use its files", and the daemon refuses anyway.
   the pin's New terminal tab here would use. The editor is the `editor` setting's
   (`settings.toml`, a catalog editor's id; unset, the catalog's first
   editor), installed on this machine, where it always runs: apart from
-  the app (its own process group), through the login shell. A pin of this
+  the app (its own process group), through the login shell, with or without
+  a daemon connected; one that can't start, or fails within 10 seconds, is
+  said in the footer with the folder. A pin of this
   machine opens with the editor's own command. A pin of **another
   machine** (one this home is an Owner of) opens with
   the editor's `remote` form from the catalog, that machine's **SSH
@@ -4080,7 +4082,9 @@ beside it, all in comments, so it changes nothing until a line is taken out
 of them. A file with anything in it is never written to. It opens in the
 `editor` set, else the catalog's first if that is installed; with neither, or
 if the editor can't start or gives up within 10 seconds, the footer says so
-and where the file is. None of it needs the daemon.
+and where the file is. The daemon is needed only to have looked once, since
+the app started, at which editors are installed; until it has, the footer
+says that isn't known yet, and where the file is.
 
 Everything the app itself says is in packs; what a daemon or git says is in
 English in every language. The automation socket's errors and the log are

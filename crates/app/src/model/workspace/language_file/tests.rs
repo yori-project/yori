@@ -54,10 +54,26 @@ fn an_editor_chosen_that_cant_open_it_is_said_with_where_the_file_is() {
 
 #[test]
 fn with_no_editor_known_here_the_file_is_still_said() {
-    for programs in [None, Some(&[][..])] {
+    for (programs, why) in
+        [(None, "which editors are installed isn't known yet"), (Some(&[][..]), "no editor Yori knows")]
+    {
         let said = opens(&mut with_installed(programs)).unwrap_err();
-        assert!(said.starts_with("no editor") && said.contains(FILE), "{said}");
+        assert!(said.starts_with(why) && said.contains(FILE), "{said}");
     }
+    // Nor is the one chosen said to be missing before anything was looked at.
+    let mut w = with_installed(None);
+    w.editor = Some("yori-fake-editor".into());
+    assert!(opens(&mut w).unwrap_err().starts_with("which editors are installed isn't known yet"));
+}
+
+#[test]
+fn once_it_opens_an_earlier_refusal_is_gone() {
+    let mut w = with_installed(Some(&["yori-fake-editor"]));
+    w.editor = Some("yori-fake-editor-b".into());
+    opens(&mut w).unwrap_err();
+    w.editor = None;
+    opens(&mut w).unwrap();
+    assert!(w.win().message.is_none());
 }
 
 #[test]

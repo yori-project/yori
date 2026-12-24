@@ -19,7 +19,8 @@
 //!   file it can't read rather than write over it; and writes a new file
 //!   beside it, flushed, then renamed over it (through a link, to the
 //!   file it points at), so the file is always whole. The window hears
-//!   "saved" only after that.
+//!   "saved" only after that. A language file is only ever made, whole,
+//!   where there is none or an empty one ([`files::write_where_nothing_is`]).
 
 use crate::language::messages::config as says;
 use crate::language::{Languages, Said, Tag, Theirs};

@@ -107,14 +107,7 @@ impl Workspace {
         let local = self.machines.local_id().clone();
         let name = self.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default();
         let Some((entry, state)) = self.pin_editor(machine).map(|(e, s)| (e.clone(), s)) else {
-            return Err(match (self.editor_entry(), &self.editor) {
-                (Some(e), _) if !self.installs.of(&local).is_some_and(|i| i.has(e)) => {
-                    refusals::not_installed(Theirs::name(&e.name)).into()
-                }
-                (Some(e), _) => refusals::cant_open_there(Theirs::name(&e.name)).into(),
-                (None, Some(id)) => refusals::not_an_editor(Theirs::id(id)).into(),
-                (None, None) => refusals::no_editor().into(),
-            });
+            return Err(self.why_no_editor());
         };
         match state {
             EditorState::NeedsAddress => return self.open_ssh_card(machine, folders),
@@ -143,6 +136,21 @@ impl Workspace {
             self.editor_opens += 1;
         }
         Ok(())
+    }
+
+    /// Why [`Workspace::pin_editor`] has none to open a folder with.
+    fn why_no_editor(&self) -> Said {
+        let Some(entry) = self.editor_entry() else {
+            return match &self.editor {
+                Some(id) => refusals::not_an_editor(Theirs::id(id)).into(),
+                None => refusals::no_editor().into(),
+            };
+        };
+        match self.installs.of(self.machines.local_id()) {
+            None => refusals::editors_unknown().into(),
+            Some(installed) if installed.has(entry) => refusals::cant_open_there(Theirs::name(&entry.name)).into(),
+            Some(_) => refusals::not_installed(Theirs::name(&entry.name)).into(),
+        }
     }
 
     /// Open the SSH address card for `machine`: its field holds the

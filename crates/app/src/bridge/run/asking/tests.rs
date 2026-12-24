@@ -20,7 +20,7 @@ async fn an_editor_that_opens_says_nothing_and_one_that_isnt_there_says_why() {
     assert_eq!(opens("true").await, None);
     assert_eq!(opens("false").await.as_deref(), Some("the editor couldn't open /src"));
     let missing = opens("/nowhere/yori-no-editor").await;
-    assert!(missing.is_some_and(|why| why.starts_with("couldn't open the editor: ")));
+    assert!(missing.is_some_and(|why| why.starts_with("couldn't open /src in the editor: ")));
 }
 
 #[cfg(unix)]

@@ -52,8 +52,8 @@ Take the `# ` off `name` first and give the language's name in itself
   problems = { one = "{count} problem", other = "{count} problems" }
   ```
 
-  The forms are `zero`, `one`, `two`, `few`, `many` and `other`; `other`
-  stands for any you leave out. A language that counts one way needs no
+  The forms are `zero`, `one`, `two`, `few`, `many` and `other`. Always give
+  `other`: it stands for any you leave out. A language that counts one way needs no
   forms: a plain text with its `{count}`. The number itself may be left out
   only in a form that means exactly one number, as `one` does in English
   ("a problem").

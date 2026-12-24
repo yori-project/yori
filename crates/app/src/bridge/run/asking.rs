@@ -269,7 +269,7 @@ fn listing_refused(e: yori_client::Error) -> Refusal {
 async fn why_not_opened(argv: &[String], path: String) -> Option<Message> {
     let ended = match open_apart(argv) {
         Ok(ended) => ended,
-        Err(why) => return Some(refusals::editor_not_opened(Theirs::error(why))),
+        Err(why) => return Some(refusals::editor_not_opened(Theirs::path(path), Theirs::error(why))),
     };
     // Started through a login shell, a program that isn't there any more only
     // shows in how that ends.

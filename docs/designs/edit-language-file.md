@@ -28,7 +28,9 @@ guide for whoever translates, and S-200.
    up within 10 seconds, the person is told why, and where the file is if it
    was made. A program that starts and then shows nothing can't be told apart
    from one that works.
-6. None of it needs the daemon.
+6. None of it needs the daemon to be connected. Which editors are installed is
+   known from a look the daemon carried out since the app started; until then
+   the person is told that isn't known yet, and where the file is.
 
 ## State
 
@@ -96,8 +98,8 @@ What opens it, the first that holds:
 | When | What |
 |---|---|
 | `editor` is set, and is an editor installed here | It, by its own command, as a pin's folder opens on this machine |
-| `editor` is set to anything else, or what is installed isn't known yet | Nothing: the same words as for a pin, and where the file is |
-| `editor` isn't set, and the catalog's first editor is known to be installed | That one |
+| `editor` is set to anything else, or what is installed isn't known yet | Nothing: the same words as for a pin ("which editors are installed isn't known yet" for the second), and where the file is |
+| `editor` isn't set, and the catalog's first editor is installed | That one |
 | Otherwise | Until question 1 is answered, nothing: that no editor Yori knows is installed here, and where the file is. With A, the system's own way to open a text file (question 1): `open -t` on macOS, `xdg-open` on other Unix systems, Notepad on Windows |
 
 `Effect::Open` is carried out on the client's thread, which today drops it
@@ -185,3 +187,10 @@ All seven smaller ones were taken: the tag comes from the setting; what opens
 the file is one table; one way to put the file in place, its gap said; Windows;
 the harness never starts a real program; and a file Yori can't read still
 opens. So were four nits.
+
+2026-12-24, the code, by an independent reviewer against this design: nothing
+must be fixed, and no words can be lost beyond the gap in promise 3. All seven
+findings were taken: a failed start names the file, an earlier refusal goes
+once the file opens, editors not looked for yet aren't said to be missing,
+S-200 waits for its editor, the guide says `other` is required, a folder that
+can't be written has its test, and three stale passages.

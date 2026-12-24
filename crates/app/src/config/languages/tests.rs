@@ -225,6 +225,14 @@ fn what_isnt_a_file_to_write_is_refused_and_left() {
     std::fs::remove_dir(&path).unwrap();
     std::os::unix::fs::symlink(folder.0.join("gone.toml"), &path).unwrap();
     why("a link to a file that isn't there");
+    std::fs::remove_file(&path).unwrap();
+    use std::os::unix::fs::PermissionsExt as _;
+    let may = |mode| std::fs::set_permissions(folder.0.join(FOLDER), std::fs::Permissions::from_mode(mode)).unwrap();
+    may(0o500);
+    let refused = file_to_edit(&folder.0, &japanese());
+    may(0o700);
+    assert!(refused.unwrap_err().in_english().contains("languages/ja.toml"));
+    assert!(!path.exists());
 }
 
 #[test]

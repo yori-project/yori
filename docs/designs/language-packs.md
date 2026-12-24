@@ -198,8 +198,9 @@ are unchanged.
 | A message is on screen as the language changes | It is a `Message`, so the next frame has the new words. Notifications already handed to the system stay. |
 
 Measured text is cached by its words, so new words are measured afresh.
-The app creates `languages/` at launch, as it does `themes/`, and writes
-nothing else new.
+The app creates `languages/` at launch, as it does `themes/`. The one
+file it makes there is the one "Edit language file" asks for
+([edit-language-file.md](edit-language-file.md)).
 
 ## How it fails
 
