@@ -16,8 +16,8 @@ on:
       - scripts/ci-mtimes.py
       - .github/workflows/release.yml
       - .github/workflows/desktop-builds.yml
+      - .github/workflows/macos.yml
       - .github/workflows/linux-packages.yml
-      - .github/workflows/final-check.yml
       - .github/workflows/joint-builds.yml
       - .github/workflows/daemon-inputs.yml
       - .github/actions/**
@@ -44,45 +44,59 @@ jobs:
     if: github.ref_type == 'branch' && inputs.verify_public
     uses: ./.github/workflows/verify-release.yml
 
+  # `build`: whether this run builds. `warm`: whether main's caches need
+  # building again once this release is out.
   plan:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      build: ${{ steps.warm.outputs.skip != 'true' }}
+      build: ${{ steps.caches.outputs.build }}
+      warm: ${{ steps.caches.outputs.warm }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Skip duplicate warming on Yori version bumps
-        id: warm
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      # A push that changes the version is a release: its tag's run builds
+      # the same commit, and the two would compete for machines. That run
+      # warms main's caches at its end instead.
+      - name: What to build, and whether the caches are stale
+        id: caches
         env:
           BEFORE: ${{ github.event.before }}
         shell: bash
         run: |
-          git cat-file -e "$BEFORE:Cargo.lock" 2>/dev/null || exit 0
-          git diff --quiet "$BEFORE" HEAD -- .github/workflows .cargo rust-toolchain.toml scripts || exit 0
-          # Keep dependency edges and all third-party pins in the comparison.
-          git show "$BEFORE:Cargo.lock" > "$RUNNER_TEMP/previous.lock"
-          for lock in "$RUNNER_TEMP/previous.lock" Cargo.lock; do
-            sed -E '/^name = "yori(-[^"]*)?"$/,/^$/ { /^(version|checksum) = /d; }' "$lock" > "$lock.inputs"
-          done
-          if cmp -s "$RUNNER_TEMP/previous.lock.inputs" Cargo.lock.inputs; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          fi
-
-  final-check:
-    needs: plan
-    if: needs.plan.outputs.build == 'true'
-    uses: ./.github/workflows/final-check.yml
+          stale=true
+          same_inputs() {
+            git cat-file -e "$1:Cargo.lock" 2>/dev/null || return 1
+            git diff --quiet "$1" HEAD -- .github/workflows .cargo rust-toolchain.toml scripts || return 1
+            # Keep dependency edges and all third-party pins in the comparison.
+            for commit in "$1" HEAD; do
+              git show "$commit:Cargo.lock" |
+                sed -E '/^name = "yori(-[^"]*)?"$/,/^$/ { /^(version|checksum) = /d; }' > "$RUNNER_TEMP/$commit.inputs"
+            done
+            cmp -s "$RUNNER_TEMP/$1.inputs" "$RUNNER_TEMP/HEAD.inputs"
+          }
+          version() { git show "$1:Cargo.toml" | sed -n '/^\[workspace.package\]/,/^\[/ s/^version = //p'; }
+          is_release() {
+            git cat-file -e "$BEFORE:Cargo.toml" 2>/dev/null && [[ "$(version "$BEFORE")" != "$(version HEAD)" ]]
+          }
+          case "$GITHUB_EVENT_NAME/$GITHUB_REF_TYPE" in
+            push/tag)
+              previous="$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD^)"
+              if same_inputs "$previous"; then stale=false; fi
+              echo "build=true" >> "$GITHUB_OUTPUT"
+              echo "warm=$stale" >> "$GITHUB_OUTPUT" ;;
+            push/branch)
+              if same_inputs "$BEFORE" || is_release; then stale=false; fi
+              echo "build=$stale" >> "$GITHUB_OUTPUT" ;;
+            *) echo "build=true" >> "$GITHUB_OUTPUT" ;;
+          esac
 
   macos:
     needs: plan
     if: needs.plan.outputs.build == 'true'
-    uses: ./.github/workflows/desktop-builds.yml
-    with: {platform: macos}
+    uses: ./.github/workflows/macos.yml
 
   linux:
     needs: plan
@@ -110,36 +124,6 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [linux, daemon]
     uses: ./.github/workflows/linux-packages.yml
-
-  # The installer runs without access to either signing identity.
-  bundle:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [macos, daemon]
-    runs-on: macos-15
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: macos
-          path: dist/macos
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: daemon-macos
-          path: dist/daemon
-      - name: stage the portable bundle
-        run: |
-          ditto -x -k dist/macos/Yori-macos-aarch64.zip dist/app
-          chmod +x dist/app/yori-app dist/app/yori-app-install
-          dist/app/yori-app-install bundle dist/app/yori-app dist/daemon/yori-macos-aarch64 stage
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: bundle
-          path: stage/Yori.app/Contents/
-          if-no-files-found: error
-          retention-days: 1
-          overwrite: true
 
   # Only a write token can read the unpublished draft. Never run it here.
   collect:
@@ -245,7 +229,7 @@ jobs:
       startsWith(github.ref, 'refs/tags/v') &&
       needs.packages.outputs.commit != '' &&
       needs.packages.outputs.commit == needs.check.outputs.commit
-    needs: [check, bundle, final-check, packages]
+    needs: [check, macos, packages]
     runs-on: macos-15
     timeout-minutes: 40
     environment: release
@@ -348,3 +332,17 @@ jobs:
     secrets:
       manifest: ${{ needs.sign.outputs.manifest }}
       signature: ${{ needs.sign.outputs.signature }}
+
+  # Nothing waits for this, and the release no longer needs a machine.
+  warm:
+    needs: [plan, verify]
+    if: startsWith(github.ref, 'refs/tags/v') && needs.plan.outputs.warm == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: warm main's caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run release.yml -R "$GITHUB_REPOSITORY" --ref main

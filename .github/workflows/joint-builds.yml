@@ -92,7 +92,7 @@ jobs:
 
   published:
     needs: stage
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 65
     outputs:
       commit: ${{ steps.confirm.outputs.commit }}
@@ -109,7 +109,9 @@ jobs:
         run: |
           mkdir "$CARGO_HOME"
           rustup toolchain install --no-self-update
-          brew install just cargo-deny
+          brew=/home/linuxbrew/.linuxbrew/bin
+          "$brew/brew" install just cargo-deny
+          echo "$brew" >> "$GITHUB_PATH"
       - name: Require successful daemon publication for this tag and commit
         env:
           GH_TOKEN: ${{ github.token }}
