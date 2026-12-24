@@ -50,6 +50,13 @@ pub enum PasteTo {
     Chat,
     /// An editable file viewer tab, multi-cursor aware.
     Viewer(PaneId),
+    /// This field of the snippets' form, while it is this draft's.
+    Snippet {
+        /// The draft's number.
+        draft: u64,
+        /// The field that had the keys.
+        field: crate::model::snippets::Field,
+    },
 }
 
 impl UserEvent {

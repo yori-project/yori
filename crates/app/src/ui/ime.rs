@@ -81,17 +81,15 @@ impl App {
 
     fn ime_to_field_or_pane(&mut self, event: ImeEvent, at: Instant) {
         if let Some(field) = self.ui_mut().field.as_mut() {
-            if let ImeEvent::Commit(text) = event {
-                let room = 128usize.saturating_sub(field.text.chars().count());
-                field.text.extend(text.chars().filter(|c| !c.is_control()).take(room));
-            }
+            commit_into(&mut field.text, event);
+            return;
+        }
+        if self.workspace.snippet_form_shown() {
+            self.ime_into_snippet(event);
             return;
         }
         if let (Some(field), true) = (self.font_field.as_mut(), self.workspace.settings_shown()) {
-            if let ImeEvent::Commit(text) = event {
-                let room = 128usize.saturating_sub(field.chars().count());
-                field.extend(text.chars().filter(|c| !c.is_control()).take(room));
-            }
+            commit_into(field, event);
             return;
         }
         if self.workspace.machine_settings.typing.is_some() && self.workspace.settings_shown() {
@@ -131,6 +129,7 @@ impl App {
         self.workspace.win().panel.focused()
             || self.workspace.win().jump.is_some()
             || self.ui().field.is_some()
+            || self.workspace.snippet_form_shown()
             || (self.font_field.is_some() && self.workspace.settings_shown())
             || (self.workspace.machine_settings.typing.is_some() && self.workspace.settings_shown())
             || self.connect_field_open()
@@ -148,7 +147,8 @@ impl App {
             focused.and_then(|p| self.workspace.panes.get(&p)).is_some_and(|p| p.is_driving() && p.status.takes_keys());
         let edits_file = self.focused_edits_file(focused);
         let wanted = field || drives || edits_file;
-        let mut stale = self.clear_stale_viewer_marked(focused, edits_file && !field);
+        let mut stale =
+            self.clear_stale_viewer_marked(focused, edits_file && !field) | self.clear_stale_snippet_marked();
         for (id, p) in self.workspace.panes.iter_mut() {
             if p.marked.is_some() && (Some(*id) != focused || !drives || field) {
                 p.marked = None;
@@ -167,6 +167,24 @@ impl App {
             self.ui_mut().ime_area = None;
             self.redraw();
         }
+    }
+
+    /// Have the input method forget what it composes: the field it was for
+    /// has given the keys up to another.
+    pub(super) fn reset_ime(&mut self) {
+        let Some(s) = &self.ui().surface else { return };
+        if self.ui().ime_allowed == Some(true) {
+            s.window.set_ime_allowed(false);
+            s.window.set_ime_allowed(true);
+            self.ui_mut().ime_area = None;
+        }
+    }
+
+    /// A composition left in the snippets' form once it hasn't the keys:
+    /// whether there was one.
+    fn clear_stale_snippet_marked(&mut self) -> bool {
+        let shown = self.workspace.snippet_form_shown() && self.workspace.win().jump.is_none();
+        !shown && self.workspace.snippets.draft.as_mut().is_some_and(crate::model::snippets::Draft::stop_composing)
     }
 
     fn ime_into_viewer(&mut self, pane: crate::model::layout::PaneId, event: &ImeEvent) -> bool {
@@ -208,5 +226,15 @@ impl App {
             }
         }
         stale
+    }
+}
+
+/// What an input method commits, at the end of `field`: a field of one short
+/// line.
+fn commit_into(field: &mut String, event: ImeEvent) {
+    const MOST: usize = 128;
+    if let ImeEvent::Commit(text) = event {
+        let room = MOST.saturating_sub(field.chars().count());
+        field.extend(text.chars().filter(|c| !c.is_control()).take(room));
     }
 }

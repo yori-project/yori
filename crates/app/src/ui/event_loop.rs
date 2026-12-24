@@ -15,7 +15,6 @@ use crate::bridge::Bridge;
 use crate::config::{self, Config};
 use crate::model::keymap::Platform;
 use crate::model::persist;
-use crate::model::settings::Settings;
 use crate::model::workspace::{AgentSounds, Workspace};
 use crate::paths::Paths;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -31,7 +30,7 @@ pub fn run() -> Result<(), String> {
     let platform = Platform::current();
     // The config folder, read once before the window opens; from then on
     // its own thread watches it (`config.rs`).
-    let loaded = config::load(&paths, platform, &Settings::default());
+    let loaded = config::load(&paths, platform, &config::Last::default());
     let settings = loaded.settings.clone();
     let (theme, theme_problems) = chosen_theme::resolve(&settings.theme, None, &loaded.themes);
     for p in loaded.problems.iter().chain(&theme_problems) {
@@ -50,6 +49,7 @@ pub fn run() -> Result<(), String> {
     let saver = persist::Saver::start(store).map_err(|e| format!("starting the layout's saver: {e}"))?;
     let mut workspace = Workspace::new(loaded.keymap.clone(), saved, platform::machine_name(), paths.home.clone());
     note_test_started(&mut workspace);
+    workspace.snippets.list = loaded.snippets.clone();
     workspace.local_echo = settings.local_echo;
     workspace.keep_terminals = settings.keep_terminals;
     workspace.editor = settings.editor.clone();
@@ -106,11 +106,13 @@ pub fn run() -> Result<(), String> {
         send(&fonts_ready, UserEvent::Fonts);
     });
     let heard = proxy.clone();
-    let config = Config::start(paths.clone(), platform, settings.clone(), move |notice| {
+    let last = config::Last { settings: settings.clone(), snippets: loaded.snippets.clone() };
+    let config = Config::start(paths.clone(), platform, last, move |notice| {
         send(&heard, UserEvent::Config(notice));
     })
     .map_err(|e| format!("watching {}: {e}", paths.config.display()))?;
-    let settings_file = settings_file_shown(&paths);
+    let settings_file = config_file_shown(&paths, "settings.toml");
+    let snippets_file = config_file_shown(&paths, crate::model::snippets::FILE);
     let notify = proxy.clone();
     // The `yori` its launcher names, read once; that variable and YORI_BIN
     // are kept from the daemon and so from every terminal.
@@ -214,6 +216,9 @@ pub fn run() -> Result<(), String> {
         theme_problems,
         font_problem,
         settings_file,
+        snippets_file,
+        snippet_press: None,
+        snippet_clicks: None,
         _automation: server,
         ui_current: workspace_current,
         wins: std::collections::BTreeMap::from([(workspace_current, windows::WinUi::default())]),
@@ -244,10 +249,10 @@ fn shutdown(mut app: App, result: Result<(), winit::error::EventLoopError>) -> R
     reopen.start_if_asked()
 }
 
-/// `settings.toml`'s place, as the settings tab says it: from `~` in the
-/// person's home folder.
-fn settings_file_shown(paths: &Paths) -> String {
-    let file = paths.config.join("settings.toml").display().to_string();
+/// Where `name` is in the config folder, as the settings tab says it: from
+/// `~` in the person's home folder.
+fn config_file_shown(paths: &Paths, name: &str) -> String {
+    let file = paths.config.join(name).display().to_string();
     match paths.home.as_ref().map(|h| h.display().to_string()).filter(|h| !h.is_empty()) {
         Some(home) if file.starts_with(&format!("{home}/")) => format!("~{}", &file[home.len()..]),
         _ => file,

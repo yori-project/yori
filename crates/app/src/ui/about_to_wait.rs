@@ -16,9 +16,7 @@ const BACKLOG_RETRY: Duration = Duration::from_millis(5);
 impl App {
     pub(super) fn about_to_wait_in(&mut self, event_loop: &ActiveEventLoop) {
         self.reopen_once_updated();
-        if std::mem::take(&mut self.quit_asked) {
-            self.quit(event_loop);
-        }
+        self.quit_if_asked(event_loop);
         if self.quitting {
             return;
         }
@@ -195,6 +193,21 @@ impl App {
             Some(t) => ControlFlow::WaitUntil(t),
             None => ControlFlow::Wait,
         });
+    }
+
+    /// Quit, if that was asked for and no snippet being written holds it, or
+    /// if one did and has let it go.
+    fn quit_if_asked(&mut self, event_loop: &ActiveEventLoop) {
+        let asked = std::mem::take(&mut self.quit_asked);
+        let now = asked && self.workspace.may_quit();
+        match self.workspace.take_quit() {
+            Some(false) => self.reopen.forget(),
+            held if now || held == Some(true) => self.quit(event_loop),
+            _ => {}
+        }
+        if asked {
+            self.redraw_all();
+        }
     }
 
     /// When a row of the Agents view next says another "2m", while the view

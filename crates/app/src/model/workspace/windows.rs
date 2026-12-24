@@ -178,6 +178,9 @@ impl Workspace {
         if self.layout.windows().len() < 2 {
             return Err("it's the only window: quit to close it".into());
         }
+        if self.has_settings(window) && self.draft_holds(super::AfterDraft::CloseWindow(window)) {
+            return Ok(());
+        }
         let tabs: Vec<TabId> = self.layout.tabs_in(window).iter().map(|t| t.id).collect();
         let ending = tabs
             .iter()

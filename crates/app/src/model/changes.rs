@@ -39,6 +39,7 @@ pub use hit::Hit;
 pub use queued::Queued;
 use rows::RowsKey;
 pub use rows::{Cell, Row, Span};
+pub use shown_path::shown_char;
 pub use stage_all::{AllButton, listed_said};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, VecDeque};

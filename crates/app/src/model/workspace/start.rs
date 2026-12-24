@@ -54,6 +54,7 @@ impl Workspace {
             keep_terminals: true,
             new_build: false,
             keymap,
+            snippets: Default::default(),
             effects: Vec::new(),
             windows: BTreeMap::from([(super::super::layout::WindowId::FIRST, first_window)]),
             raise: None,

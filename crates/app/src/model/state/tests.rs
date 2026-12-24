@@ -69,6 +69,7 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "quick_start",
     "agent_picker",
     "settings",
+    "snippets",
     "agents_view",
     "connect",
     "connect_anywhere_unavailable",

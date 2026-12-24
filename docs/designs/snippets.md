@@ -1,6 +1,6 @@
 # Design T5u.1: Snippets
 
-Gate: [M5u](../gates/M5u.md) · Status: **Reviewed**
+Gate: [M5u](../gates/M5u.md) · Status: **Built** (2026-12-24)
 
 A snippet is a command kept under a name on this device, and run in the
 focused terminal by picking that name in Jump anywhere. The app does all of

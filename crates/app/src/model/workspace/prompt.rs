@@ -60,6 +60,10 @@ pub enum Asked {
         /// What, as its read offered it.
         discard: yori_client::git::Discard,
     },
+    /// Let the snippet being written go, then go on with what would leave it.
+    DiscardDraft(super::AfterDraft),
+    /// Delete a snippet, as it was when asked.
+    DeleteSnippet(crate::model::snippets::Snippet),
     /// Confirm a destructive or conflict action on an edited viewer tab.
     Viewer(ViewerAsked),
 }
@@ -167,6 +171,9 @@ impl Workspace {
     pub fn answer(&mut self, yes: bool) {
         let Some(prompt) = self.win_mut().prompt.take() else { return };
         if !yes {
+            if let Asked::DiscardDraft(next) = prompt.action {
+                self.answer_draft(next, false);
+            }
             return;
         }
         // A dimmed confirm does nothing: the question stays.
@@ -185,6 +192,8 @@ impl Workspace {
             Asked::Git(pane, action) => self.run_asked_action(pane, action),
             Asked::Discard { pane, discard } => self.run_discard(pane, discard),
             Asked::CloseWindow(window) => self.answer_close_window(window),
+            Asked::DiscardDraft(next) => self.answer_draft(next, true),
+            Asked::DeleteSnippet(snippet) => self.delete_snippet(snippet),
             Asked::Viewer(action) => self.answer_viewer(action),
         }
     }
@@ -200,6 +209,10 @@ impl Workspace {
     }
 
     fn answer_close_window(&mut self, window: super::super::layout::WindowId) {
+        // A snippet begun from another window since this was asked.
+        if self.has_settings(window) && self.draft_holds(super::AfterDraft::CloseWindow(window)) {
+            return;
+        }
         if let Err(why) = self.close_window_now(window) {
             self.say(why);
         }

@@ -276,6 +276,7 @@ mod macos {
                 config.join("themes"),
                 config.join("settings.toml"),
                 config.join("keys.toml"),
+                config.join(crate::model::snippets::FILE),
             ];
             paths.extend(loaded.themes.iter().map(|t| config.join("themes").join(format!("{}.toml", t.id))));
             self.rewatch(&paths);

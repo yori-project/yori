@@ -1,0 +1,212 @@
+//! Settings' Snippets section: "New snippet", a row for each snippet with
+//! its command, and the form of the one being written (`form`), beside the
+//! rows where there is room and over them where there isn't. Its keys are
+//! `keys`', its pointer `pointer`'s.
+
+mod field;
+mod form;
+mod keys;
+mod pointer;
+mod running;
+
+use super::canvas::{Canvas, Type};
+use super::scene::{Target, over};
+use super::text::Face;
+use crate::model::layout::Rect;
+use crate::model::snippets::{Extent, Field, Snippet, shown_command};
+use crate::model::theme::Rgba;
+use crate::model::workspace::Workspace;
+
+/// Between the rows and the form, beside or over one another.
+const GAP: f32 = 12.0;
+/// The least either is wide beside the other.
+const BESIDE_LEAST: f32 = 360.0;
+/// A snippet's row, and the padding inside a card.
+const ROW: f32 = 52.0;
+const PAD: f32 = 16.0;
+/// A button's height, and a line of small words'.
+const BUTTON: f32 = 34.0;
+const LINE: f32 = 18.0;
+/// A card's corners, and a row's.
+const CARD_RADIUS: f32 = 14.0;
+const ROW_RADIUS: f32 = 10.0;
+
+/// Where a click in the section landed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Hit {
+    /// "New snippet".
+    New,
+    /// A snippet's row, by its handle: opens it.
+    Row(String),
+    /// A snippet's bin: asks to delete it.
+    Delete(String),
+    /// A field of the form.
+    Field(Field),
+    /// The form's "Save".
+    Save,
+    /// The form's "Cancel".
+    Cancel,
+}
+
+pub(super) use keys::PressedIn;
+pub(super) use pointer::FieldClicks;
+
+/// A field of the form as drawn: where its text is, and how much shows.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FieldDrawn {
+    /// Which.
+    pub field: Field,
+    /// Where its text goes.
+    pub text: Rect,
+    /// The lines and columns there is room for.
+    pub room: Extent,
+}
+
+/// The section from `column`'s top: where it ends.
+pub(super) fn draw(c: &mut Canvas, w: &Workspace, column: Rect) -> f32 {
+    let Some(draft) = &w.snippets.draft else { return rows(c, w, column) };
+    let keys = match (w.snippets.is_writing(), w.snippets_shown()) {
+        (true, _) => form::Keys::Saving,
+        (false, true) => form::Keys::Typing,
+        (false, false) => form::Keys::Elsewhere,
+    };
+    if column.w >= 2.0 * BESIDE_LEAST + GAP {
+        let half = (column.w - GAP) / 2.0;
+        let left = rows(c, w, Rect { w: half, ..column });
+        let right = form::draw(c, draft, keys, Rect { x: column.x + half + GAP, w: half, ..column });
+        return left.max(right);
+    }
+    let y = form::draw(c, draft, keys, column) + GAP;
+    rows(c, w, Rect { y, ..column })
+}
+
+/// Whether the arrow keys move over the rows.
+fn rows_keyed(w: &Workspace) -> bool {
+    w.snippets_shown() && w.snippets.draft.is_none()
+}
+
+/// "New snippet", then the snippets in a card, then where they are kept.
+fn rows(c: &mut Canvas, w: &Workspace, column: Rect) -> f32 {
+    let on_new = rows_keyed(w) && w.snippets.row.is_none();
+    let button = Button { label: "New snippet", hit: Hit::New, tip: "New snippet", strong: false, ringed: on_new };
+    let mut y = column.y + place_button(c, button, column.x, column.y).h + GAP;
+    let list = &w.snippets.list;
+    if list.is_empty() {
+        let words = "No snippets yet. Select a command in a terminal and choose Create snippet from its menu, or make \
+                     one here.";
+        y = wrapped(c, words, Rect { y, ..column }) + GAP;
+    } else {
+        let card = Rect::new(column.x, y, column.w, list.len() as f32 * ROW + 2.0 * (PAD / 2.0));
+        c.s.rect(card, over(c.ui().text.with_alpha(0.035), c.ui().pane), CARD_RADIUS);
+        for (i, snippet) in list.iter().enumerate() {
+            let at = Rect::new(card.x + PAD / 2.0, card.y + PAD / 2.0 + i as f32 * ROW, card.w - PAD, ROW);
+            row(c, w, snippet, at);
+        }
+        y = card.bottom() + GAP;
+    }
+    let words = "Kept on this device as plain text, which anyone who can read your files can read: don't put passwords or \
+                 keys in them.";
+    wrapped(c, words, Rect { y, ..column })
+}
+
+/// A snippet's row: its name over its command's first line, and its bin.
+fn row(c: &mut Canvas, w: &Workspace, snippet: &Snippet, at: Rect) {
+    let ui = c.ui();
+    let target = Target::Snippets(Hit::Row(snippet.handle.clone()));
+    let editing = w.snippets.draft.as_ref().and_then(|d| d.editing()).is_some_and(|s| s.handle == snippet.handle);
+    let keyed = rows_keyed(w) && w.snippets.row.as_ref() == Some(&snippet.handle);
+    let lift = if editing || keyed { 0.1 } else { 0.06 };
+    if editing || keyed || c.look.hover.as_ref() == Some(&target) {
+        c.s.rect(at, over(ui.text.with_alpha(lift), ui.pane), ROW_RADIUS);
+    }
+    let bin = Rect::new(at.right() - 6.0 - 30.0, at.y + (at.h - 30.0) / 2.0, 30.0, 30.0);
+    let words = Rect::new(at.x + 10.0, at.y + 7.0, bin.x - at.x - 20.0, 20.0);
+    let named = Type { face: Face::UiSemibold, size: c.look.ui_size, colour: ui.text };
+    c.fitted(words, named, &snippet.name);
+    let quiet = Type { face: Face::Mono, size: c.look.ui_size * 12.0 / 13.0, colour: ui.label };
+    let line = one_line(c, quiet, &snippet.command, words.w);
+    c.text(Rect { y: words.y + 19.0, h: LINE, ..words }, quiet, line);
+    c.s.hit_area(at, target, format!("Edit snippet {}", snippet.name));
+    let target = Target::Snippets(Hit::Delete(snippet.handle.clone()));
+    let lit = c.look.hover.as_ref() == Some(&target);
+    bin_icon(c, bin, if lit { ui.text } else { ui.label });
+    c.s.hit_area(bin, target, format!("Delete snippet {}", snippet.name));
+}
+
+/// `command`'s first line in `width`, "+2 lines" kept whole after it where
+/// there are more.
+pub(super) fn one_line(c: &mut Canvas, set: Type, command: &str, width: f32) -> String {
+    let (lines, more) = shown_command(command, 1);
+    let first = lines.first().map_or("", String::as_str);
+    if more == 0 {
+        return c.fit(set, first, width);
+    }
+    let more = format!("  {}", more_lines(more));
+    let room = (width - c.measure(set, &more)).max(0.0);
+    format!("{}{more}", c.fit(set, first, room))
+}
+
+/// How many more lines there are, in words.
+pub(super) fn more_lines(n: usize) -> String {
+    if n == 1 { "+1 line".into() } else { format!("+{n} lines") }
+}
+
+/// A bin: a lid, and a can under it.
+fn bin_icon(c: &mut Canvas, at: Rect, colour: Rgba) {
+    let (x, y) = (at.x + at.w / 2.0, at.y + at.h / 2.0);
+    let mut line = |from: (f32, f32), to: (f32, f32)| {
+        c.s.line((x + from.0, y + from.1), (x + to.0, y + to.1), 1.3, colour);
+    };
+    line((-6.0, -4.0), (6.0, -4.0));
+    line((-2.0, -6.0), (2.0, -6.0));
+    line((-4.5, -4.0), (-3.5, 6.0));
+    line((4.5, -4.0), (3.5, 6.0));
+    line((-3.5, 6.0), (3.5, 6.0));
+}
+
+/// Small quiet `words` over as many lines as `at`'s width needs: where they
+/// end.
+fn wrapped(c: &mut Canvas, words: &str, at: Rect) -> f32 {
+    let set = Type { face: Face::Ui, size: c.look.ui_size * 12.0 / 13.0, colour: c.ui().label };
+    paragraph(c, set, words, at)
+}
+
+/// `words` in `set` over as many lines as `at`'s width needs: where they end.
+fn paragraph(c: &mut Canvas, set: Type, words: &str, at: Rect) -> f32 {
+    let mut y = at.y;
+    for line in c.wrap(set, words, at.w) {
+        c.text(Rect { y, h: LINE, ..at }, set, line);
+        y += LINE;
+    }
+    y
+}
+
+/// A pill button.
+struct Button<'a> {
+    label: &'a str,
+    hit: Hit,
+    tip: &'a str,
+    /// In the accent's colour: what the form is for.
+    strong: bool,
+    /// Whether the arrow keys are on it.
+    ringed: bool,
+}
+
+/// `button` with its left top at `(x, y)`: where it went.
+fn place_button(c: &mut Canvas, button: Button, x: f32, y: f32) -> Rect {
+    let ui = c.ui();
+    let colour = if button.strong { ui.text_on_accent } else { ui.text };
+    let set = Type { face: Face::UiSemibold, size: c.look.ui_size * 12.5 / 13.0, colour };
+    let at = Rect::new(x, y, c.measure(set, button.label) + 28.0, BUTTON);
+    let target = Target::Snippets(button.hit);
+    let fill = match (button.strong, c.look.hover.as_ref() == Some(&target)) {
+        (true, _) => ui.accent,
+        (false, true) => ui.selected,
+        (false, false) => over(ui.text.with_alpha(0.1), ui.pane),
+    };
+    let edge = if button.ringed && c.look.focused { ui.accent } else { fill };
+    c.s.boxed(at, fill, edge, 1.0, at.h / 2.0);
+    c.text(Rect { x: at.x + 14.0, ..at }, set, button.label);
+    c.s.hit_area(at, target, button.tip);
+    at
+}

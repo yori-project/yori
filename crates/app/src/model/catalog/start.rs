@@ -7,6 +7,12 @@ use std::path::Path;
 pub(super) const POSIX_SHELLS: &[&str] =
     &["sh", "bash", "dash", "zsh", "ksh", "ksh93", "mksh", "oksh", "loksh", "ash", "yash", "posh"];
 
+/// Whether the program called `name` is a shell.
+pub fn is_shell(name: &str) -> bool {
+    let name = name.trim_start_matches('-');
+    POSIX_SHELLS.contains(&name) || matches!(name, "fish" | "nu" | "pwsh" | "csh" | "tcsh" | "elvish" | "xonsh")
+}
+
 /// `entry`'s argv on a machine where `installed` was found, `{folder}`
 /// replaced by `folder`, run through that machine's login shell so its
 /// `PATH` applies (as detection's look did): `$SHELL -l -c 'exec "$@"'

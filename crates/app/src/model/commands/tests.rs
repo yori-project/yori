@@ -159,6 +159,8 @@ const AFTER_GIT_MENU: &[(&str, &str)] = &[
     ("worktrees.clean-up", "Clean up worktree"),
     ("forward.open", "Forward a port of a machine"),
     ("forward.stop", "Stop forwarding a port"),
+    ("snippet.run", "Run a snippet"),
+    ("snippet.create", "Create snippet"),
     ("quick-start.open", "Quick start"),
 ];
 const PANEL_COMMANDS: &[(&str, &str)] = &[("extensions.open", "Extensions")];

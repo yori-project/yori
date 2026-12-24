@@ -55,6 +55,7 @@ mod settings_tab;
 mod share;
 mod shells;
 mod sidebar_fit;
+mod snippets;
 mod ssh;
 mod start;
 mod tabs;
@@ -104,6 +105,7 @@ pub use private::{Lift, PrivateSlot};
 pub use prompt::{Asked, Prompt};
 pub use section_menu::{SectionMenu, SectionMenuHit};
 pub use sidebar_fit::ShownSidebar;
+pub use snippets::{Next as AfterDraft, Snippets};
 pub use ssh::{EditorState, SshCard};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -185,6 +187,8 @@ pub struct Workspace {
     pub new_build: bool,
     /// The keys.
     pub keymap: Keymap,
+    /// The snippets, and the one being written in Settings.
+    pub snippets: Snippets,
     /// What the client should do next.
     pub effects: Vec<Effect>,
     /// Each window's own: `windows.rs`.

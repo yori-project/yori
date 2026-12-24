@@ -212,6 +212,8 @@ commands! {
         CleanUpWorktree => "worktrees.clean-up", "Clean up worktree", Pane;
         ForwardOpen => "forward.open", "Forward a port of a machine", Machine;
         ForwardStop => "forward.stop", "Stop forwarding a port", Machine;
+        RunSnippet => "snippet.run", "Run a snippet", Typing;
+        CreateSnippet => "snippet.create", "Create snippet", Typing;
         QuickStart => "quick-start.open", "Quick start", Window;
         Extensions => "extensions.open", "Extensions", Window;
     }

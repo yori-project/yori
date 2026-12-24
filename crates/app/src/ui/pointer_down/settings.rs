@@ -6,7 +6,7 @@ use crate::ui::scene::Target;
 
 impl App {
     /// The settings tab's page, sections and rows.
-    pub(super) fn press_settings(&mut self, target: Target) {
+    pub(super) fn press_settings(&mut self, target: Target, at: (f32, f32)) {
         match target {
             Target::Setting(key, choice) => self.choose(key, choice),
             Target::FontField => {
@@ -25,6 +25,7 @@ impl App {
                 self.font_field = None;
                 self.workspace.show_section(section);
             }
+            Target::Snippets(hit) => self.press_snippets(hit, at),
             // A settings row's drop-down button: its list opens.
             Target::DropdownButton(row) => self.workspace.toggle_dropdown(row),
             _ => unreachable!("only the targets `press` routes to `press_settings` reach it"),

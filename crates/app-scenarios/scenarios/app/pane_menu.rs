@@ -43,11 +43,25 @@ async fn the_selection_is_echoed_and_a_right_click_opens_the_pane_menu(w: &mut W
     // The pane menu, nothing selected; Escape closes it.
     alice.right_clicks_the_pane_of(&work, false).await?;
     if voice {
-        let rows =
-            [("Copy", true), ("Paste", false), ("Echo", true), ("Split right", false), ("Split down", false), KEEP];
+        let rows = [
+            ("Copy", true),
+            ("Paste", false),
+            ("Create snippet", true),
+            ("Echo", true),
+            ("Split right", false),
+            ("Split down", false),
+            KEEP,
+        ];
         alice.sees_pane_menu(&work, &rows).await?;
     } else {
-        let rows = [("Copy", true), ("Paste", false), ("Split right", false), ("Split down", false), KEEP];
+        let rows = [
+            ("Copy", true),
+            ("Paste", false),
+            ("Create snippet", true),
+            ("Split right", false),
+            ("Split down", false),
+            KEEP,
+        ];
         alice.sees_pane_menu(&work, &rows).await?;
     }
     alice.presses("escape").await?;
@@ -118,8 +132,15 @@ async fn the_selection_is_echoed_and_a_right_click_opens_the_pane_menu(w: &mut W
         // From the menu: "Echo", then "Stop echo", there only
         // while it speaks.
         alice.right_clicks_the_pane_of(&work, false).await?;
-        let rows =
-            [("Copy", false), ("Paste", false), ("Echo", false), ("Split right", false), ("Split down", false), KEEP];
+        let rows = [
+            ("Copy", false),
+            ("Paste", false),
+            ("Create snippet", false),
+            ("Echo", false),
+            ("Split right", false),
+            ("Split down", false),
+            KEEP,
+        ];
         alice.sees_pane_menu(&work, &rows).await?;
         alice.picks_from_the_pane_menu("Echo").await?;
         alice.sees_no_pane_menu().await?;
@@ -128,6 +149,7 @@ async fn the_selection_is_echoed_and_a_right_click_opens_the_pane_menu(w: &mut W
         let rows = [
             ("Copy", false),
             ("Paste", false),
+            ("Create snippet", false),
             ("Echo", false),
             ("Stop echo", false),
             ("Split right", false),
@@ -192,6 +214,14 @@ async fn the_selection_is_echoed_and_a_right_click_opens_the_pane_menu(w: &mut W
         alice.the_voice_finishes().await?;
         alice.sees_echo(None, 8).await?;
         alice.right_clicks_the_pane_of(&right, false).await?;
+        // What a program copied isn't a selection to make a snippet of.
+        alice
+            .sees_that("sees Create snippet dimmed", |s| {
+                s["pane_menu"]["items"]
+                    .as_array()
+                    .is_some_and(|items| items.iter().any(|i| i["label"] == "Create snippet" && i["dimmed"] == true))
+            })
+            .await?;
         alice.picks_from_the_pane_menu("Echo").await?;
         alice.sees_echo(Some("copied words"), 9).await?;
         // Something else copied while it reads is read in its place.

@@ -80,6 +80,9 @@ stty raw -echo; head -c 8 | od -An -c; stty sane
 | 27 | The keypad and Num Lock | `printf '\033='; stty raw -echo; head -c 2 \| od -An -c; stty sane`, keypad 1 then + (a Mac has no Num Lock) | the same with Num Lock on; again with Num Lock off and keypad 1 (`head -c 3`) | Num Lock on (and the Mac): `1 +`; off: `033 [ F` | `lock_keys`; X11 and Wayland real locks |
 | 28 | Ctrl with a non-ASCII letter | German: Ctrl+Ä (`head -c 2`) | `de`: Ctrl+ä, then Ctrl+ü | `ä`, `ü` (not `033 [ 2 2 8 ; 5 u`, not ESC) | `lock_keys` (`input`) |
 | 29 | Super keys | ⌘ with keypad 1, and with F13 if the keyboard has it: nothing reaches the program | Super+B, then Super+Ctrl+Shift+D (where the desktop doesn't take them) | nothing read; no split | `lock_keys` (`input`) |
+| 30 | Composing in a snippet's form | Settings → Snippets → New snippet; Japanese: `nihonn`, Space, Return, in Name and again in Command | Mozc: same, Enter | `日本` in each field, the marked text drawn at its caret; the Enter that commits doesn't leave Name or add a line in Command | `snippet_form` (`input`) |
+| 31 | Pasting into a snippet's form | copy two lines in another app; ⌘V in Command, then in Name | Ctrl+Shift+V | Command has both lines, Name the first only; nothing reaches a terminal | `snippet_form_paste` |
+| 32 | The snippet form's own keys | Tab and Shift+Tab between the fields, Tab in Command, then ⌘Return | the same, then Ctrl+Enter | Tab in Command types a tab; the last saves and adds no line | `snippet_form` (`input`) |
 
 ## Running the Linux half headlessly
 
@@ -124,3 +127,4 @@ Copy this into the pull request and fill in the macOS column. Linux, run
 | 21 with `clipboard_writes = false` | | pass | pass |
 | 25 | | not run (added after the 2026-11-05 run; `alternate_scroll` passes on both) | not run (the same) |
 | 26–29 | | not run by hand (added after the 2026-11-05 run; `lock_keys` passes on both, with real locks) | not run by hand (the same) |
+| 30–32 | | not run by hand (added after the 2026-11-05 run; `snippet_form` and `snippet_form_paste` pass) | not run by hand (the same) |

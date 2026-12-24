@@ -11,6 +11,7 @@ mod forwards;
 mod git_menu;
 mod links;
 mod pointing;
+mod snippets;
 mod update_pill;
 mod usage;
 
@@ -26,5 +27,6 @@ pub use forwards::{ForwardSteps, WebServerInPane};
 pub use git_menu::GitMenuSteps;
 pub use links::LinkSteps;
 pub use pointing::PointingSteps;
+pub use snippets::SnippetSteps;
 pub use update_pill::UpdatePillSteps;
 pub use usage::{UsageSetting, UsageSteps};

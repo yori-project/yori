@@ -194,11 +194,11 @@ it again.
 
 ## Acceptance
 
-- [ ] Independent design review before implementation
-- [ ] S-185 to S-194 and S-102 pass with JSON report
-- [ ] The `snippet_bytes`, `snippet_form` and `snippet_form_paste` smoke
+- [x] Independent design review before implementation
+- [x] S-185 to S-194 and S-102 pass with JSON report
+- [x] The `snippet_bytes`, `snippet_form` and `snippet_form_paste` smoke
   checks pass
-- [ ] Snippet docs updated
+- [x] Snippet docs updated
 - [ ] Owner demo: a command selected in a pane, saved and run again from
   Jump anywhere
 

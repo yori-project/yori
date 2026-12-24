@@ -1,7 +1,7 @@
 //! Jump anywhere (⌘K): one list of what the sidebar
 //! shows (this machine's sessions, and their terminals where a session
-//! has several), the open tabs, every command with its key, and the
-//! themes, searched by name.
+//! has several), the open tabs, the snippets, every command with its key,
+//! and the themes, searched by name.
 //!
 //! Matching is by subsequence, with a score of our own: a match at the
 //! start of the name, then matches at the starts of its words and in
@@ -10,7 +10,8 @@
 //! however many sessions there are: at most [`MAX_CANDIDATES`] sessions
 //! and terminals are searched, each name by its first [`MAX_TITLE`]
 //! characters, the query is at most [`MAX_QUERY`] characters, and at most
-//! [`SHOWN`] results are kept.
+//! [`SHOWN`] results are kept, some of each group
+//! ([`super::jump_order::keep`]).
 
 use super::commands::Command;
 use super::jump_order::group;
@@ -76,6 +77,8 @@ pub enum Target {
     Forward(Forwarding),
     /// Open the installed extension from this repository (`extensions.open`).
     Extension(String),
+    /// Run the snippet known by this in the focused terminal (`snippet.run`).
+    Snippet(String),
 }
 
 /// What a Jump anywhere item does with a machine's ports.
@@ -130,6 +133,7 @@ impl Target {
             Target::ToWindow(_) => "to-window",
             Target::Forward(_) => "forward",
             Target::Extension(_) => "extension",
+            Target::Snippet(_) => "snippet",
         }
     }
 
@@ -148,6 +152,7 @@ impl Target {
             Target::ToWindow(w) => w.clone(),
             Target::Forward(f) => f.id(),
             Target::Extension(repository) => repository.clone(),
+            Target::Snippet(handle) => handle.clone(),
         }
     }
 
@@ -177,7 +182,8 @@ pub struct Item {
     pub target: Target,
     /// Its name, which is what's searched.
     pub title: String,
-    /// More about it, quietly: "tab 2", the session a terminal is in.
+    /// More about it, quietly: "tab 2", the session a terminal is in; a
+    /// snippet's whole command.
     pub detail: String,
     /// The key that runs it, for a command that has one.
     pub key: Option<String>,
@@ -213,8 +219,9 @@ pub struct Jump {
     pub results: Vec<Found>,
     /// How many items match in all.
     pub count: usize,
-    /// The result picked by Enter.
-    pub selected: usize,
+    /// The result picked by Enter: none once the snippet that was has gone
+    /// or says something else, until the person moves or types.
+    pub selected: Option<usize>,
     /// Why the last pick didn't run, until the query changes.
     pub message: Option<String>,
     /// What the last search did (counted only in tests).
@@ -231,7 +238,7 @@ impl Jump {
             candidates: Vec::new(),
             results: Vec::new(),
             count: 0,
-            selected: 0,
+            selected: Some(0),
             message: None,
             work: Work::default(),
         };
@@ -242,9 +249,12 @@ impl Jump {
     /// The list changed (a session came or went): search it again. What
     /// was listed stays where it was, and what's new comes after it, so
     /// nothing moves under the pointer; the selection stays on the same
-    /// thing where it's still there, and a refusal's message stays.
+    /// thing where it's still there, and a refusal's message stays. A
+    /// snippet's goes unless it says what it did: Enter never runs what
+    /// took its place.
     pub fn set_items(&mut self, items: Vec<Item>, recent: &[Target]) {
-        let kept = self.selected_item().map(|i| i.target.clone());
+        let kept = self.selected_item().cloned();
+        let none_was = self.selected.is_none() && !self.results.is_empty();
         let shown: Vec<Target> =
             (0..self.results.len()).filter_map(|i| self.result(i)).map(|i| i.target.clone()).collect();
         let before: std::collections::HashMap<Target, usize> =
@@ -271,11 +281,16 @@ impl Jump {
             results.sort_by_key(|f| place(f).unwrap_or(usize::MAX));
             self.results = results;
         }
-        if let Some(kept) = kept
-            && let Some(at) = self.results.iter().position(|f| self.candidates[f.item].item.target == kept)
-        {
-            self.selected = at;
-        }
+        let Some(kept) = kept else {
+            self.selected = self.selected.filter(|_| !none_was);
+            return;
+        };
+        let at = self.results.iter().position(|f| self.candidates[f.item].item.target == kept.target);
+        self.selected = match (at, matches!(kept.target, Target::Snippet(_))) {
+            (Some(at), true) => Some(at).filter(|at| self.result(*at) == Some(&kept)),
+            (None, true) => None,
+            (at, false) => at.or(self.selected),
+        };
     }
 
     /// The item at `i` of the results.
@@ -285,7 +300,13 @@ impl Jump {
 
     /// The item Enter picks.
     pub fn selected_item(&self) -> Option<&Item> {
-        self.result(self.selected)
+        self.result(self.selected?)
+    }
+
+    /// The whole command of the snippet Enter runs, if it is one.
+    pub fn selected_snippet(&self) -> Option<&str> {
+        let item = self.selected_item()?;
+        matches!(item.target, Target::Snippet(_)).then_some(item.detail.as_str())
     }
 
     /// Type `text` at the end of the query (at most [`MAX_QUERY`]
@@ -307,17 +328,19 @@ impl Jump {
         }
     }
 
-    /// Move the selection by `step`, wrapping.
+    /// Move the selection by `step`, wrapping: from none, to the first or
+    /// the last.
     pub fn step(&mut self, step: isize) {
         let n = self.results.len() as isize;
         if n > 0 {
-            self.selected = (self.selected as isize + step).rem_euclid(n) as usize;
+            let from = self.selected.map_or(if step > 0 { -1 } else { 0 }, |at| at as isize);
+            self.selected = Some((from + step).rem_euclid(n) as usize);
         }
     }
 
     fn search(&mut self, recent: &[Target]) {
         self.message = None;
-        self.selected = 0;
+        self.selected = Some(0);
         let query: Vec<char> = fold(&self.query).into_iter().filter(|c| !c.is_whitespace()).collect();
         let rank = |t: &Target| recent.iter().position(|r| r == t).unwrap_or(usize::MAX);
         let mut work = Work::default();
@@ -333,8 +356,9 @@ impl Jump {
         self.work = work;
         self.count = found.len();
         let candidates = &self.candidates;
-        super::jump_order::sort(&mut found, !query.is_empty(), |f| group(&candidates[f.item].item.target));
-        found.truncate(SHOWN);
+        let group_of = |f: &Found| group(&candidates[f.item].item.target);
+        super::jump_order::sort(&mut found, !query.is_empty(), group_of);
+        super::jump_order::keep(&mut found, SHOWN, group_of);
         self.results = found.into_iter().map(|(f, _)| f).collect();
     }
 }

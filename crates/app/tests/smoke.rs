@@ -57,6 +57,8 @@ mod pointer;
 mod relay;
 #[path = "smoke/settings_machines.rs"]
 mod settings_machines;
+#[path = "smoke/snippets.rs"]
+mod snippets;
 #[path = "smoke/strip_drag.rs"]
 mod strip_drag;
 #[path = "smoke/strip_end.rs"]

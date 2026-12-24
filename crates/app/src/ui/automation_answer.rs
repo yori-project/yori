@@ -10,7 +10,6 @@ use crate::model::settings::OptionAsAlt;
 use crate::model::state::{self, UiFacts};
 use serde_json::{Value, json};
 use std::time::Instant;
-use winit::event_loop::ActiveEventLoop;
 
 impl App {
     fn facts(&self) -> UiFacts {
@@ -58,7 +57,7 @@ impl App {
         }
     }
 
-    pub(super) fn automation(&mut self, request: Request, event_loop: &ActiveEventLoop) {
+    pub(super) fn automation(&mut self, request: Request) {
         // In the window it names, else the focused one, else the one acted
         // in last.
         if let Err(why) = self.automation_window(&request.body["window"]) {
@@ -79,11 +78,11 @@ impl App {
             let _ = request.reply.send(reply);
             return;
         }
-        let reply = self.answer(&request.body, event_loop);
+        let reply = self.answer(&request.body);
         let _ = request.reply.send(reply);
     }
 
-    fn answer(&mut self, body: &Value, event_loop: &ActiveEventLoop) -> Value {
+    fn answer(&mut self, body: &Value) -> Value {
         match body["cmd"].as_str() {
             Some("state") => {
                 let mut s = state::state(&self.workspace, &self.facts());
@@ -162,7 +161,7 @@ impl App {
                 json!({"ok": true})
             }
             Some("quit") => {
-                self.quit(event_loop);
+                self.quit_asked = true;
                 json!({"ok": true})
             }
             other => automation::error(&format!("no request called {other:?}")),

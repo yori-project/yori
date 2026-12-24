@@ -23,6 +23,11 @@ pub(super) fn draw(s: &mut Scene, icon: SectionIcon, x: f32, row: Rect, colour: 
         SectionIcon::Terminal => crate::ui::files::terminal_icon(s, at.x, at.y, SIZE, colour),
         SectionIcon::Note => scene::note(s, at.x, at.y, SIZE, colour),
         SectionIcon::Screen => scene::screen(s, at.x, at.y, SIZE, colour),
+        SectionIcon::Lines => {
+            for (y, length) in [(2.5, 15.0), (7.5, 15.0), (12.5, 9.0)] {
+                s.line((at.x, at.y + y), (at.x + length, at.y + y), 1.6, colour);
+            }
+        }
         SectionIcon::Grid => {
             for (x, y) in [(0., 0.), (9., 0.), (0., 9.), (9., 9.)] {
                 s.rect(Rect::new(at.x + x, at.y + y, 6., 6.), colour, 1.5);

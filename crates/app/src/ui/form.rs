@@ -30,13 +30,14 @@ pub struct Form<'a> {
     pub settings: &'a Settings,
     /// The themes there are, `(id, name)`.
     pub themes: &'a [(String, String)],
-    /// "saved", or why the last change couldn't be; `None` while one is being written.
+    /// "saved", or why the last change to `file` couldn't be; `None` while one
+    /// is being written.
     pub status: Option<&'a str>,
     /// A change is being written.
     pub saving: bool,
     /// The terminal font being typed, while the field has the keyboard.
     pub editing: Option<&'a str>,
-    /// Where the settings live, as the person would write it.
+    /// The file the section shown is kept in, as the person would write it.
     pub file: &'a str,
     /// What's wrong in the person's files.
     pub problems: &'a [String],
@@ -75,6 +76,8 @@ const CONTENT_MOST: f32 = 780.0;
 const LINE: f32 = 18.0;
 /// Between what a section holds and its card.
 const ABOUT_GAP: f32 = 14.0;
+/// What shows above and under a caret scrolled into view.
+const REVEALED: f32 = 40.0;
 
 /// How far the settings tab's section is scrolled, as drawn: held within
 /// what there is (`view` of `total` logical pixels).
@@ -266,17 +269,37 @@ fn about(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, at: Rect)
     lines(s, fonts, at, style, w.settings_section.about())
 }
 
+/// The chosen section's rows in `column`, from its top: where they end.
+fn section_rows(s: &mut Scene, fonts: &mut Fonts, page: sections::Page, column: Rect) -> f32 {
+    if page.w.settings_section == Section::Snippets {
+        let mut canvas = super::canvas::Canvas { s, look: page.look, fonts };
+        return super::snippets::draw(&mut canvas, page.w, column);
+    }
+    sections::draw(s, fonts, page, column)
+}
+
 /// The chosen section's rows, scrolled in `view`: their height measured
 /// first (drawn where nothing shows), the offset held within what there
 /// is, only what's in view clickable. `column` is where they go.
 fn rows(s: &mut Scene, fonts: &mut Fonts, page: sections::Page, view: Rect, column: Rect) {
-    let total = if page.w.settings_section == Section::Extensions {
-        let mut canvas = super::canvas::Canvas { s: &mut Scene::default(), look: page.look, fonts };
-        super::panel::extensions::height(&mut canvas, &page.w.win().panel, column, view)
-    } else {
-        sections::draw(&mut Scene::default(), fonts, page, column) - column.y + 16.0
+    let mut measured = Scene::default();
+    let total = match page.w.settings_section {
+        Section::Extensions => {
+            let mut canvas = super::canvas::Canvas { s: &mut measured, look: page.look, fonts };
+            super::panel::extensions::height(&mut canvas, &page.w.win().panel, column, view)
+        }
+        _ => section_rows(&mut measured, fonts, page, column) - column.y + 16.0,
     };
-    let scroll = page.w.settings_scroll.min((total - view.h).max(0.0)).max(0.0);
+    let reveal = page.w.snippets.draft.as_ref().filter(|d| d.reveal).and(measured.cursor);
+    let wanted = match reveal {
+        // The caret, with what is just above and under it.
+        Some(caret) => {
+            let (top, bottom) = (caret.y - column.y - REVEALED, caret.bottom() - column.y + REVEALED);
+            page.w.settings_scroll.max(bottom - view.h).min(top)
+        }
+        None => page.w.settings_scroll,
+    };
+    let scroll = wanted.min((total - view.h).max(0.0)).max(0.0);
     s.app_settings = Some(AppScroll { scroll, view: view.h, total });
     s.items.push(Item::Clip(Some(view)));
     let hits_from = s.hits.len();
@@ -285,7 +308,7 @@ fn rows(s: &mut Scene, fonts: &mut Fonts, page: sections::Page, view: Rect, colu
         let mut canvas = super::canvas::Canvas { s, look: page.look, fonts };
         super::panel::extensions::draw(&mut canvas, &page.w.win().panel, content, view);
     } else {
-        sections::draw(s, fonts, page, content);
+        section_rows(s, fonts, page, content);
     }
     s.items.push(Item::Clip(None));
     for hit in &mut s.hits[hits_from..] {

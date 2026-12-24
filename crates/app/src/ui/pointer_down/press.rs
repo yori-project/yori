@@ -173,7 +173,8 @@ impl App {
             | Target::SettingsPage
             | Target::PrivacyPolicy
             | Target::SettingsSection(_)
-            | Target::DropdownButton(_)) => self.press_settings(t),
+            | Target::Snippets(_)
+            | Target::DropdownButton(_)) => self.press_settings(t, at),
             t @ (Target::CardField(..)
             | Target::CardSuggest(_)
             | Target::CardCopy(_)

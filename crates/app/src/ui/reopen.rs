@@ -53,6 +53,11 @@ impl Reopen {
         self.pending
     }
 
+    /// The quit it was to follow was refused: the next one is a plain quit.
+    pub fn forget(&mut self) {
+        self.pending = false;
+    }
+
     /// Start the installed app, if the app quit to be reopened. Why it
     /// couldn't be, if it couldn't.
     pub fn start_if_asked(&self) -> Result<(), String> {

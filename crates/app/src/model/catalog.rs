@@ -42,7 +42,7 @@ pub use parse::{AgentSettings, Instructions, agent_instructions, agent_settings,
 pub use installs::Installs;
 pub use look::{Installed, look_exec, parse_look};
 pub use mark::{Mark, dull};
-pub use start::{NoRemote, remote_argv, start_argv};
+pub use start::{NoRemote, is_shell, remote_argv, start_argv};
 
 use serde::Deserialize;
 use std::path::Path;

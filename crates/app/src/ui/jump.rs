@@ -5,6 +5,9 @@
 //! brightened and each command's key on a keycap, the selected one lime;
 //! and a footer that says how to move, or why a pick didn't run.
 
+mod snippet;
+
+use super::canvas::Canvas;
 use super::menu_look;
 use super::scene::{Item, Look, Scene, Target, baseline, magnifier, over};
 use super::text::{Face, Fonts};
@@ -30,7 +33,7 @@ const CHIP: f32 = 28.0;
 
 /// The first result shown, so that `selected` is in view.
 pub fn first_shown(jump: &Jump) -> usize {
-    jump.selected.saturating_sub(VISIBLE - 1).min(jump.results.len().saturating_sub(VISIBLE))
+    jump.selected.unwrap_or(0).saturating_sub(VISIBLE - 1).min(jump.results.len().saturating_sub(VISIBLE))
 }
 
 #[allow(clippy::too_many_arguments)] // one run of text: where, in what, and what
@@ -57,8 +60,9 @@ fn text(
 }
 
 /// Draw `jump` over everything (a scrim, then the card), with its hits on
-/// top: a click on a result picks it, a click outside closes it.
-pub fn draw(s: &mut Scene, jump: &Jump, look: &Look, fonts: &mut Fonts) {
+/// top: a click on a result picks it, a click outside closes it. `runs_in` is
+/// the program a snippet would run in, where it isn't a shell.
+pub fn draw(s: &mut Scene, jump: &Jump, runs_in: Option<&str>, look: &Look, fonts: &mut Fonts) {
     let ui = &look.theme.ui;
     let (w, h) = s.size;
     s.rect(Rect::new(0.0, 0.0, w, h), ui.window.with_alpha(0.55), 0.0);
@@ -66,7 +70,8 @@ pub fn draw(s: &mut Scene, jump: &Jump, look: &Look, fonts: &mut Fonts) {
     let width = (w - 48.0).clamp(240.0, 640.0);
     let rows = shown(jump);
     let list = if rows.is_empty() { ROW } else { rows.iter().map(|r| r.height()).sum() };
-    let height = INSET + FIELD + 6.0 + list + 6.0 + 1.0 + FOOTER;
+    let preview = snippet::preview_height(jump);
+    let height = INSET + FIELD + 6.0 + list + preview + 6.0 + 1.0 + FOOTER;
     let card = Rect::new(((w - width) / 2.0).round(), (h * 0.12).clamp(16.0, 96.0).round(), width, height);
     s.rect(card, ui.dialog, RADIUS);
     s.hit_area(card, Target::JumpCard, "");
@@ -91,9 +96,18 @@ pub fn draw(s: &mut Scene, jump: &Jump, look: &Look, fonts: &mut Fonts) {
         result(s, look, fonts, jump, at);
         y += ROW;
     }
+    let under = Rect::new(card.x + INSET, card.bottom() - FOOTER - 7.0 - preview, card.w - 2.0 * INSET, preview);
+    snippet::preview(&mut Canvas { s, look, fonts }, jump, under);
     let y = card.bottom() - FOOTER - 1.0;
     s.rect(Rect::new(card.x + INSET + 4.0, y, card.w - 2.0 * INSET - 8.0, 1.0), ui.divider, 0.0);
-    footer(s, look, fonts, jump, Rect::new(card.x + INSET + 10.0, y + 1.0, card.w - 2.0 * INSET - 20.0, FOOTER));
+    let does = snippet::enter_does(jump, runs_in);
+    footer(
+        s,
+        look,
+        fonts,
+        Says { jump, does: &does },
+        Rect::new(card.x + INSET + 10.0, y + 1.0, card.w - 2.0 * INSET - 20.0, FOOTER),
+    );
 }
 
 /// One result shown, with its group's label before it where its group
@@ -135,7 +149,7 @@ fn field(s: &mut Scene, look: &Look, fonts: &mut Fonts, jump: &Jump, at: Rect) {
     let esc = menu_look::keycap(s, look, fonts, Rect::new(at.right() - 12.0, at.y + at.h / 2.0, 0.0, 0.0), "esc");
     let room = esc - 12.0 - x;
     if jump.query.is_empty() && jump.marked.is_none() {
-        let hint = fonts.fit(Face::Ui, size, "Jump to a session, tab or command", room - 4.0);
+        let hint = fonts.fit(Face::Ui, size, "Jump to a session, tab, snippet or command", room - 4.0);
         text(s, fonts, Face::Ui, size, x + 4.0, at.y, at.h, ui.label, hint);
         caret(s, look, x, at.y, at.h);
         return;
@@ -163,7 +177,7 @@ fn result(s: &mut Scene, look: &Look, fonts: &mut Fonts, jump: &Jump, at: Result
     let Some(item) = jump.result(i) else { return };
     let ui = &look.theme.ui;
     let base = look.ui_size;
-    let selected = i == jump.selected;
+    let selected = jump.selected == Some(i);
     let hovered = look.hover == Some(Target::JumpItem(i));
     if selected {
         s.rect(row, ui.accent, 12.0);
@@ -177,6 +191,10 @@ fn result(s: &mut Scene, look: &Look, fonts: &mut Fonts, jump: &Jump, at: Result
     let small = base * 12.0 / 13.0;
     let rx = match &item.key {
         Some(key) => menu_look::keycap(s, look, fonts, Rect::new(row.right() - 10.0, row.y + ROW / 2.0, 0.0, 0.0), key),
+        None if matches!(item.target, JumpTarget::Snippet(_)) => {
+            let colour = if selected { ui.text_on_accent.with_alpha(0.7) } else { ui.label };
+            snippet::detail(&mut Canvas { s, look, fonts }, &item.detail, row, colour)
+        }
         None => {
             let rw = fonts.measure(Face::Ui, small, &item.detail);
             let colour = if selected { ui.text_on_accent.with_alpha(0.7) } else { ui.label };
@@ -233,7 +251,8 @@ fn lit_title(s: &mut Scene, fonts: &mut Fonts, title: &Title) {
 }
 
 /// The chip before a result: a terminal for a tab, session or terminal, a
-/// server for a machine, a pushpin for a pin, a chevron for anything run.
+/// server for a machine, a pushpin for a pin, lines of text for a snippet, a
+/// chevron for anything else run.
 fn kind_chip(s: &mut Scene, ui: &UiColours, target: &JumpTarget, chip: Rect, selected: bool) {
     let (fill, colour) = if selected {
         (ui.text_on_accent.with_alpha(0.12), ui.text_on_accent)
@@ -248,6 +267,11 @@ fn kind_chip(s: &mut Scene, ui: &UiColours, target: &JumpTarget, chip: Rect, sel
         JumpTarget::Tab(_) | JumpTarget::Session { .. } | JumpTarget::Terminal { .. } => {
             super::panebar::icons::terminal_icon(s, cx, cy, 12.0, colour);
         }
+        JumpTarget::Snippet(_) => {
+            for (y, length) in [(-4.0, 11.0), (0.0, 11.0), (4.0, 6.0)] {
+                s.line((cx - 5.5, cy + y), (cx - 5.5 + length, cy + y), 1.5, colour);
+            }
+        }
         _ => {
             s.line((cx - 2.0, cy - 4.0), (cx + 2.0, cy), 1.5, colour);
             s.line((cx + 2.0, cy), (cx - 2.0, cy + 4.0), 1.5, colour);
@@ -255,9 +279,17 @@ fn kind_chip(s: &mut Scene, ui: &UiColours, target: &JumpTarget, chip: Rect, sel
     }
 }
 
+/// What the footer says: of `jump`, and what Enter does.
+#[derive(Clone, Copy)]
+struct Says<'a> {
+    jump: &'a Jump,
+    does: &'a str,
+}
+
 /// The footer in `at`: why the last pick didn't run, or how to move (each
 /// key on a keycap); how many results at its right.
-fn footer(s: &mut Scene, look: &Look, fonts: &mut Fonts, jump: &Jump, at: Rect) {
+fn footer(s: &mut Scene, look: &Look, fonts: &mut Fonts, says: Says, at: Rect) {
+    let Says { jump, does } = says;
     let ui = &look.theme.ui;
     let small = look.ui_size * 11.5 / 13.0;
     let count = match jump.count {
@@ -272,7 +304,7 @@ fn footer(s: &mut Scene, look: &Look, fonts: &mut Fonts, jump: &Jump, at: Rect) 
         return;
     }
     let mut x = at.x;
-    for (key, what) in [("↑↓", "move"), ("↵", "open")] {
+    for (key, what) in [("↑↓", "move"), ("↵", does)] {
         let kw = fonts.measure(Face::Mono, look.ui_size * 11.0 / 13.0, key) + 12.0;
         x = menu_look::keycap(s, look, fonts, Rect::new(x + kw, at.y + at.h / 2.0, 0.0, 0.0), key) + kw + 6.0;
         let ww = fonts.measure(Face::Ui, small, what);

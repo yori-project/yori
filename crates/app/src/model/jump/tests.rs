@@ -70,12 +70,12 @@ fn with_nothing_typed_places_come_first_each_group_what_was_used_last_first_then
 fn the_selection_moves_and_wraps_and_resets_when_the_query_changes() {
     let mut j = Jump::new(commands(), &[]);
     j.step(-1);
-    assert_eq!(j.selected, j.results.len() - 1);
+    assert_eq!(j.selected, Some(j.results.len() - 1));
     j.step(1);
-    assert_eq!(j.selected, 0);
+    assert_eq!(j.selected, Some(0));
     j.step(3);
     j.type_text("s", &[]);
-    assert_eq!(j.selected, 0);
+    assert_eq!(j.selected, Some(0));
     j.message = Some("refused".into());
     j.type_text("p", &[]);
     assert_eq!(j.message, None, "a new query forgets why the last pick didn't run");
@@ -156,5 +156,29 @@ fn the_selection_stays_on_the_same_thing_when_the_list_changes() {
     assert_eq!(ids(&j), ["api-2", "api"]);
     assert_eq!(j.message.as_deref(), Some("refused"), "a list refresh keeps the message");
     j.set_items(vec![session("a")], &[]);
-    assert_eq!(j.selected, 0);
+    assert_eq!(j.selected, Some(0));
+}
+
+fn snippet(handle: &str, name: &str, command: &str) -> Item {
+    Item { target: Target::Snippet(handle.into()), title: name.into(), detail: command.into(), key: None }
+}
+
+#[test]
+fn a_selected_snippet_that_changes_or_goes_leaves_nothing_selected() {
+    let listed = |command: &str| vec![snippet("a", "A", command), session("b")];
+    let mut j = Jump::new(listed("ls"), &[]);
+    let at = |j: &Jump| j.selected_item().map(|i| i.target.id());
+    let first = (0..2).find(|i| j.result(*i).unwrap().target.id() == "a").unwrap();
+    j.selected = Some(first);
+    j.set_items(listed("ls"), &[]);
+    assert_eq!((at(&j).as_deref(), j.selected_snippet()), (Some("a"), Some("ls")), "as it was");
+    j.set_items(listed("rm -r build"), &[]);
+    assert_eq!(at(&j), None, "Enter never runs what took its place");
+    j.set_items(listed("rm -r build"), &[]);
+    assert_eq!(at(&j), None, "nor after another read");
+    j.step(1);
+    assert!(at(&j).is_some(), "until the person moves");
+    j.selected = Some(first);
+    j.set_items(vec![session("b")], &[]);
+    assert_eq!(at(&j), None, "gone");
 }

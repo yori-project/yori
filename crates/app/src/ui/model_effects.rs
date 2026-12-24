@@ -40,6 +40,12 @@ impl App {
                 other => self.bridge.send(other),
             }
         }
+        // A change to the snippets goes to the config folder's thread.
+        if let Some(change) = self.workspace.snippets.take_change()
+            && let Err(why) = self.config.change_snippets(change)
+        {
+            self.workspace.on_snippets_changed(Err(why));
+        }
     }
 
     /// Play the app's sounds (a settings row's preview):

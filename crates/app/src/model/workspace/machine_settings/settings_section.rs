@@ -14,6 +14,8 @@ pub enum Section {
     Agents,
     /// The machines this home dials.
     Machines,
+    /// Commands kept under a name.
+    Snippets,
     /// Discover and manage private extensions.
     Extensions,
 }
@@ -22,7 +24,7 @@ impl Section {
     /// Every one, in the settings tab's order.
     pub const ALL: &'static [Section] = {
         use Section::*;
-        let sections: &[Section] = &[General, Appearance, Terminal, Agents, Machines, Extensions];
+        let sections: &[Section] = &[General, Appearance, Terminal, Agents, Machines, Snippets, Extensions];
         if crate::panel::SUPPORTED { sections } else { sections.split_at(sections.len() - 1).0 }
     };
 
@@ -34,6 +36,7 @@ impl Section {
             Section::Terminal => "terminal",
             Section::Agents => "agents",
             Section::Machines => "machines",
+            Section::Snippets => "snippets",
             Section::Extensions => "extensions",
         }
     }
@@ -46,6 +49,7 @@ impl Section {
             Section::Terminal => "Terminal",
             Section::Agents => "Agents & sounds",
             Section::Machines => "Machines",
+            Section::Snippets => "Snippets",
             Section::Extensions => "Extensions",
         }
     }
@@ -59,6 +63,7 @@ impl Section {
             Section::Terminal => SectionIcon::Terminal,
             Section::Agents => SectionIcon::Note,
             Section::Machines => SectionIcon::Screen,
+            Section::Snippets => SectionIcon::Lines,
             Section::Extensions => SectionIcon::Grid,
         }
     }
@@ -71,6 +76,7 @@ impl Section {
             Section::Terminal => "How terminals look and take your keys.",
             Section::Agents => "Which agent a pin starts, and how agents get your attention.",
             Section::Machines => "This machine, and the machines this home dials.",
+            Section::Snippets => "Commands kept under a name, to run from Jump anywhere in the terminal you are in.",
             Section::Extensions => "Discover, install and manage private extensions.",
         }
     }
@@ -89,6 +95,8 @@ pub enum SectionIcon {
     Note,
     /// `▭`: a rectangle wider than it is tall.
     Screen,
+    /// `≡`: three lines, the last the shortest.
+    Lines,
     /// Four tiles.
     Grid,
 }
@@ -114,6 +122,7 @@ mod tests {
             (Section::Terminal, SectionIcon::Terminal),
             (Section::Agents, SectionIcon::Note),
             (Section::Machines, SectionIcon::Screen),
+            (Section::Snippets, SectionIcon::Lines),
         ];
         if crate::panel::SUPPORTED {
             expected.push((Section::Extensions, SectionIcon::Grid));

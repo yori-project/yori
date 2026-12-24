@@ -2,7 +2,7 @@
 //! what it is over or doing says it.
 
 use super::scene::Target;
-use super::{App, Drag, connect, share};
+use super::{App, Drag, connect, share, snippets};
 use crate::model::layout::Axis;
 use crate::model::workspace::SectionMenuHit;
 use winit::window::CursorIcon;
@@ -87,9 +87,12 @@ fn hover_cursor(hover: Option<&Target>) -> CursorIcon {
             | Some(Target::AgentPicker(
                 crate::model::agent_picker::Hit::Outside | crate::model::agent_picker::Hit::Card,
             )) => CursorIcon::Default,
-            Some(Target::FontField | Target::CardField(..) | Target::Connect(connect::Hit::Field(_))) => {
-                CursorIcon::Text
-            }
+            Some(
+                Target::FontField
+                | Target::CardField(..)
+                | Target::Connect(connect::Hit::Field(_))
+                | Target::Snippets(snippets::Hit::Field(_)),
+            ) => CursorIcon::Text,
             Some(_) => CursorIcon::Pointer,
             None => CursorIcon::Default,
         },

@@ -53,7 +53,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Wake | UserEvent::Paste { .. } | UserEvent::Automation(_) | UserEvent::GatherUsage(_)
         );
         self.turn(event_loop, event.reason(), |app| {
-            app.user_event_in(event_loop, event);
+            app.user_event_in(event);
             if everywhere {
                 app.redraw_all();
             }
@@ -79,7 +79,7 @@ impl ApplicationHandler<UserEvent> for App {
             _ => "a window event",
         };
         self.turn(event_loop, why, |app| {
-            app.window_event_in(event_loop, event);
+            app.window_event_in(event);
             // The pointer as a press, a move or a release left it: set only
             // when it changes.
             app.update_cursor();
@@ -97,7 +97,7 @@ impl ApplicationHandler<UserEvent> for App {
 }
 
 impl App {
-    fn user_event_in(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
+    fn user_event_in(&mut self, event: UserEvent) {
         match event {
             UserEvent::Wake => self.take_notices(),
             UserEvent::Panel(window, reply) => self.panel_replied(window, reply),
@@ -113,7 +113,7 @@ impl App {
             }
             UserEvent::Automation(request) => {
                 let why = automation_reason(&request);
-                self.noting(&why, |app| app.automation(request, event_loop));
+                self.noting(&why, |app| app.automation(request));
             }
             UserEvent::Paste { to, text } => self.pasted(to, text),
             UserEvent::Config(notice) => self.heard_config(notice),
@@ -146,10 +146,10 @@ impl App {
         }
     }
 
-    fn window_event_in(&mut self, event_loop: &ActiveEventLoop, event: WindowEvent) {
+    fn window_event_in(&mut self, event: WindowEvent) {
         match event {
             // Its close button.
-            WindowEvent::CloseRequested => self.close_requested(event_loop),
+            WindowEvent::CloseRequested => self.close_requested(),
             WindowEvent::Resized(size) => self.resized(size),
             WindowEvent::Moved(position) => {
                 self.workspace.set_window(self.workspace.win().window, Some((position.x, position.y)));

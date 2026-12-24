@@ -86,6 +86,7 @@ pub mod share;
 mod shells;
 pub mod sidebar;
 mod sidebar_card;
+mod snippets;
 pub mod sound;
 pub mod sshcard;
 mod strip_dragging;
@@ -307,6 +308,11 @@ pub struct App {
     font_problem: Option<String>,
     /// `settings.toml`'s place, as the settings tab says it.
     settings_file: String,
+    /// `snippets.toml`'s, likewise.
+    snippets_file: String,
+    /// The last key pressed in the snippets' form, and the last clicks.
+    snippet_press: Option<snippets::PressedIn>,
+    snippet_clicks: Option<snippets::FieldClicks>,
     _automation: automation::Server,
     /// The window the app's own fields are (`windows.rs`).
     ui_current: crate::model::layout::WindowId,

@@ -63,6 +63,9 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 rustls-native-certs = "0.8"
 tokio.workspace = true
 toml = "1"
+# `snippets.toml` changed one entry at a time: the parser that says where
+# each value is in the text.
+toml_edit = { version = "0.25", default-features = false, features = ["parse", "display"] }
 # The libraries' warnings (the client crate's, which it says through
 # `tracing`) in the app's log, stderr (`library_warnings.rs`).
 tracing = { version = "0.1", default-features = false, features = ["std"] }

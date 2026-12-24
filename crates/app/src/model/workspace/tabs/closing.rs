@@ -7,10 +7,10 @@ use super::super::super::machines::{Place, SessionView};
 use super::super::super::pane::Status;
 use super::super::super::shells::has_reachable_parent;
 use super::super::super::structure::Op;
-use super::super::Workspace;
 use super::super::effect::Effect;
 use super::super::end_question::onlooker::Onlooker;
 use super::super::ending::{EndAsked, OnRefusal};
+use super::super::{AfterDraft, Workspace};
 use super::{Closing, Pending};
 use yori_client::{Role, TerminalState};
 
@@ -61,6 +61,9 @@ impl Workspace {
             return Err("that tab has closed".into());
         };
         if self.ask_to_close_tab(tab, &panes) {
+            return Ok(());
+        }
+        if self.settings_tab.is_some_and(|s| panes.contains(&s)) && self.draft_holds(AfterDraft::CloseSettings) {
             return Ok(());
         }
         if let Some(dirty_pane) = panes.iter().copied().find(|p| self.viewers.get(p).is_some_and(|v| v.is_dirty())) {
@@ -175,6 +178,9 @@ impl Workspace {
     /// viewer, a view tab) closes here alone: whether `pane` was one.
     fn close_own_view(&mut self, pane: PaneId, ask: bool) -> bool {
         if self.settings_tab == Some(pane) {
+            if ask && self.draft_holds(AfterDraft::CloseSettings) {
+                return true;
+            }
             self.settings_tab = None;
             self.strip.settings = None;
             self.settings_closed();

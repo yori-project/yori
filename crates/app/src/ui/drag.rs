@@ -45,6 +45,8 @@ pub(super) enum Drag {
     PinGroup(crate::model::machines::MachineId, yori_client::GroupId, (f32, f32), bool),
     /// Selecting in a viewer from a line and character.
     ViewerSelect(PaneId, (usize, usize)),
+    /// Selecting in a field of the snippets' form.
+    SnippetSelect(crate::model::snippets::Field),
     /// A link held in a pane: it opens when let go on it.
     Link(PaneId, String),
     /// A link held in a chat message:
