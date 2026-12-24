@@ -334,7 +334,7 @@ fn narrow(app: &mut Smoke) {
     app.key("home");
     app.until("the keys on General", |s| menu(s).3 == ["general"]);
     app.key("enter");
-    until_whole(app, "general", "Yori");
+    until_whole(app, "general", "Language");
     let s = app.until("closed, the button with the keys", |s| menu(s).0 && !menu(s).1);
     assert_eq!(menu(&s).2, ["general"]);
     shot(app, "light-narrow-general");

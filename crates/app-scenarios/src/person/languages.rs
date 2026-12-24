@@ -2,10 +2,10 @@
 //! what every window of it says.
 
 use crate::person::at_app::TheirApp as _;
-use anyhow::{Result, anyhow};
+use anyhow::{anyhow, Result};
 use serde_json::json;
 use yori_automation::state;
-use yori_scenario::{CHECK_TIMEOUT, Person, poll};
+use yori_scenario::{poll, Person, CHECK_TIMEOUT};
 
 /// An app person and the app's language.
 pub trait LanguageSteps {
@@ -13,9 +13,9 @@ pub trait LanguageSteps {
     /// (`ja_JP.UTF-8`).
     fn has_a_system_in(&self, locale: &str) -> Result<()>;
 
-    /// Their `settings.toml` holds a line Yori doesn't know, which every
-    /// window's footer goes on saying.
-    fn leaves_a_mistake_in_the_settings(&self) -> impl Future<Output = Result<()>> + Send;
+    /// Their `settings.toml` holds two lines Yori doesn't know, which the
+    /// footer goes on saying.
+    fn leaves_two_mistakes_in_the_settings(&self) -> impl Future<Output = Result<()>> + Send;
 
     /// They type `text` into Jump anywhere, open.
     fn types_in_jump(&self, text: &str) -> impl Future<Output = Result<()>> + Send;
@@ -32,10 +32,10 @@ impl LanguageSteps for Person {
         app.is_started_with("LC_ALL", locale)
     }
 
-    async fn leaves_a_mistake_in_the_settings(&self) -> Result<()> {
+    async fn leaves_two_mistakes_in_the_settings(&self) -> Result<()> {
         let app = self.app()?;
-        self.step("leaves a mistake in settings.toml".to_string(), async {
-            app.writes_settings("no_such_setting = 1\n")?;
+        self.step("leaves two mistakes in settings.toml".to_string(), async {
+            app.writes_settings("no_such_setting = 1\nnor_this = 1\n")?;
             app.until(CHECK_TIMEOUT, |s| s["footer"].is_string().then_some(()))
                 .await
                 .map_err(|seen| anyhow!("the footer didn't say so\n{seen}"))
