@@ -1,5 +1,5 @@
 use super::fallback::Load;
-use super::index::Lookup;
+use super::index::{Kind, Lookup, Wanted};
 use super::shape::clusters;
 use super::*;
 
@@ -100,11 +100,13 @@ fn ui_text_with_a_character_no_font_has_keeps_the_box_and_says_so() {
 #[test]
 fn ui_text_waiting_on_the_fonts_thread_is_shaped_again_not_kept() {
     let (mut fonts, dir) = with_installed_mono("ui-waiting");
-    // No lookups left this frame: the box for now, and not kept.
+    // No lookups left this frame: nothing drawn for now but its room, and
+    // not kept.
     fonts.lookups = 0;
     let first = fonts.shape(Face::Ui, 13.0, 0.0, "⌘K");
     assert!(first.provisional);
-    assert_eq!(first.glyphs[0].id, 0);
+    assert_eq!(first.glyphs.len(), 1, "K alone, not the box");
+    assert!(first.glyphs[0].x > 0.0);
     let shaped = settled(&mut fonts, Face::Ui, "⌘K");
     assert_ne!(shaped.glyphs[0].id, 0);
     assert!(fonts.uncovered.is_empty(), "{:?}", fonts.uncovered);
@@ -145,15 +147,15 @@ fn a_character_only_an_emoji_face_has_is_drawn_from_it_not_as_the_box() {
     let (emoji_face, text_face) = (ids[0], ids[1]);
     let index = Index::run(None, move |index, _| {
         let mut scanned = index.scanned.lock().unwrap();
-        scanned.push((emoji_face, true, vec![(0x2605, 0x2605), (0x2705, 0x2705)]));
-        scanned.push((text_face, false, vec![(0x2605, 0x2605)]));
+        scanned.push((emoji_face, Kind::Emoji, vec![(0x2605, 0x2605), (0x2705, 0x2705)]));
+        scanned.push((text_face, Kind::Other, vec![(0x2605, 0x2605)]));
     });
     let started = std::time::Instant::now();
     while !index.done.load(std::sync::atomic::Ordering::SeqCst) {
         assert!(started.elapsed() < std::time::Duration::from_secs(10), "the index never finished");
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
-    let face = |c: char, emoji: bool| match index.find(c, emoji) {
+    let face = |c: char, emoji: bool| match index.find(Wanted { c, emoji, terminal: false }, |_| true) {
         Lookup::Found(id) => Some(id),
         _ => None,
     };
@@ -209,8 +211,8 @@ fn ligatures_are_off() {
 fn a_character_the_bundled_font_lacks_and_no_font_has_is_reported() {
     let mut fonts = Fonts::bundled();
     let mono = fonts.mono(false, false);
-    assert_eq!(fonts.font_for(mono, 'a', false), mono);
-    assert_eq!(fonts.font_for(mono, '日', false), mono, "no installed fonts here: the box");
+    assert_eq!(fonts.font_for(mono, 'a', false), Some(mono));
+    assert_eq!(fonts.font_for(mono, '日', false), Some(mono), "no installed fonts here: the box");
     assert!(fonts.uncovered.contains(&'日'));
 }
 
@@ -266,7 +268,7 @@ fn a_fonts_thread_that_panics_still_finishes_the_index_and_wakes_the_window() {
         assert!(started.elapsed() < std::time::Duration::from_secs(10), "the window was never woken");
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
-    assert!(matches!(index.find('日', false), Lookup::Missing));
+    assert!(matches!(index.find(Wanted { c: '日', emoji: false, terminal: false }, |_| true), Lookup::Missing));
 }
 
 #[test]
@@ -337,4 +339,89 @@ fn only_letters_with_capitals_are_spaced() {
     assert!((extra("TODAY 3") - 6.0 * 0.8).abs() < 0.01);
     assert_eq!(extra("設定"), 0.0);
     assert_eq!(extra("YORI の設定"), 0.0);
+}
+
+/// A variable font named "Yori Test Sans JP" whose default weight is Thin
+/// (its README says what is in it), and one like it named `other`.
+fn with_japanese(other: Option<&str>) -> Fonts {
+    let japanese = include_bytes!("../../../tests/fixtures/fonts/variable-japanese.ttf");
+    let mut db = fontdb::Database::new();
+    db.load_font_data(japanese.to_vec());
+    if let Some(other) = other {
+        db.load_font_data(renamed(japanese, "Yori Test Sans JP", other));
+    }
+    Fonts::with(BUNDLED_MONO, Some(db)).unwrap()
+}
+
+/// `font` with its family `from` named `to`, as long.
+fn renamed(font: &[u8], from: &str, to: &str) -> Vec<u8> {
+    assert_eq!(from.len(), to.len());
+    let stored = |name: &str| name.encode_utf16().flat_map(u16::to_be_bytes).collect::<Vec<u8>>();
+    let (from, to) = (stored(from), stored(to));
+    let mut font = font.to_vec();
+    for at in 0..font.len() - from.len() {
+        if font[at..].starts_with(&from) {
+            font[at..at + to.len()].copy_from_slice(&to);
+        }
+    }
+    font
+}
+
+#[test]
+fn a_variable_font_is_drawn_and_measured_at_the_faces_weight() {
+    let mut fonts = with_japanese(None);
+    let mut stem = |face: Face| {
+        let glyph = settled(&mut fonts, face, "直").glyphs[0];
+        fonts.rasterise(glyph.font, glyph.id, 100.0).unwrap().width
+    };
+    // 40 units at 100 and 440 at 900: 190, 240 and 290 of a thousand.
+    assert_eq!([stem(Face::Ui), stem(Face::UiMedium), stem(Face::UiSemibold)], [20, 24, 30]);
+    assert_eq!(settled(&mut fonts, Face::Ui, "直骨").width, 26.0);
+}
+
+#[test]
+fn japanese_marks_beside_latin_letters_keep_their_size() {
+    let mut fonts = with_japanese(None);
+    let mut scale = |text: &str| settled(&mut fonts, Face::Ui, text).glyphs.iter().map(|g| g.scale).fold(1.0, f32::max);
+    assert_eq!(scale("Yori、Yori"), 1.0);
+    assert_eq!(scale("直、骨"), 1.0);
+}
+
+#[test]
+fn another_region_draws_what_was_drawn_before_in_its_own_forms() {
+    let mut fonts = with_japanese(Some("Yori CJK  Sans ZZ"));
+    fonts.set_region(FontRegion::Japan);
+    let family = |fonts: &mut Fonts| {
+        let font = settled(fonts, Face::Ui, "直").glyphs[0].font;
+        fonts.family_of(font).to_string()
+    };
+    assert_eq!(family(&mut fonts), "Yori Test Sans JP");
+    let before = fonts.generation();
+    fonts.set_region(FontRegion::Japan);
+    assert_eq!(fonts.generation(), before, "the same region: nothing to shape again");
+    fonts.set_region(FontRegion::Korea);
+    assert_ne!(fonts.generation(), before);
+    assert_eq!(family(&mut fonts), "Yori CJK  Sans ZZ", "no font of the region's own: the CJK ones first");
+}
+
+#[test]
+fn the_next_font_is_tried_where_ones_file_cant_be_read() {
+    let mut fonts = with_japanese(Some("Yori CJK  Sans ZZ"));
+    let japanese = |face: &&fontdb::FaceInfo| face.families[0].0 == "Yori Test Sans JP";
+    let lost = fonts.db.as_ref().unwrap().faces().find(japanese).unwrap().id;
+    fonts.loaded.insert(lost, None);
+    let font = settled(&mut fonts, Face::Ui, "直").glyphs[0].font;
+    assert_eq!(fonts.family_of(font), "Yori CJK  Sans ZZ");
+}
+
+#[test]
+fn a_font_named_for_the_region_without_its_letters_comes_last() {
+    let mut db = fontdb::Database::new();
+    let japanese = include_bytes!("../../../tests/fixtures/fonts/variable-japanese.ttf");
+    db.load_font_data(renamed(japanese, "Yori Test Sans JP", "Yori Test Sans KR"));
+    db.load_font_data(japanese.to_vec());
+    let mut fonts = Fonts::with(BUNDLED_MONO, Some(db)).unwrap();
+    fonts.set_region(FontRegion::Korea);
+    let font = settled(&mut fonts, Face::Ui, "直").glyphs[0].font;
+    assert_eq!(fonts.family_of(font), "Yori Test Sans JP");
 }

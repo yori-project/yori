@@ -6,13 +6,15 @@
 //! 600) for the UI. Another installed monospace font
 //! can be chosen for terminals (`terminal_font`). A character the
 //! terminal's font lacks comes from the installed fonts: the first that
-//! has it, colour emoji fonts first for emoji, then CJK and symbol fonts,
-//! then every other (each looked at once, its answer kept). UI text (the
+//! has it, colour emoji fonts first for emoji, then those made for the
+//! region the language is written in, symbol fonts and every other (each
+//! looked at once, its answer kept). UI text (the
 //! sidebar, the strip, menus, hints) falls back the same way, character
 //! by character: a symbol IBM Plex Sans lacks (`⌘`, `✳`) is drawn from
 //! the first installed font that has it. Ligatures are off: each cell is
 //! one character, as the program meant.
 
+use crate::language::FontRegion;
 use crate::model::ui_font::UiFont;
 pub use emoji::is_emoji;
 pub use fallback::LOOKUPS;
@@ -49,11 +51,15 @@ mod glyphs;
 mod index;
 mod mono;
 mod reader;
+mod region;
 mod shape;
 pub(crate) mod wrap;
 
 /// The family the bundled terminal font has.
 pub const BUNDLED_MONO: &str = "JetBrains Mono";
+
+/// A variable font's weight axis.
+const WEIGHT: swash::Tag = swash::tag_from_bytes(b"wght");
 
 type Blob = Arc<dyn AsRef<[u8]> + Send + Sync>;
 
@@ -63,6 +69,9 @@ struct Loaded {
     offset: u32,
     key: swash::CacheKey,
     shaper: harfrust::Font,
+    /// Where it stands on each of its axes, for a variable font set to a
+    /// weight: none for any other.
+    coords: Vec<swash::NormalizedCoord>,
     upem: f32,
     ascent: f32,
     descent: f32,
@@ -91,6 +100,7 @@ impl Loaded {
             offset,
             key,
             shaper,
+            coords: Vec::new(),
             upem: metrics.units_per_em.max(1) as f32,
             ascent: metrics.ascent,
             descent: metrics.descent,
@@ -101,6 +111,17 @@ impl Loaded {
             family,
             colour,
         })
+    }
+
+    /// The same font set to `weight`, as near as its axis goes: `None` for a
+    /// font whose weight is fixed.
+    fn at_weight(&self, weight: u16) -> Option<Loaded> {
+        let axis = self.font().variations().find_by_tag(WEIGHT)?;
+        let weight = f32::from(weight).clamp(axis.min_value(), axis.max_value());
+        let mut set = Loaded::new(self.data.clone(), self.index, self.family.clone())?;
+        set.coords = self.font().variations().normalized_coords([(WEIGHT, weight)]).collect();
+        set.shaper = self.shaper.instance_builder().variations([("wght", weight)]).build();
+        Some(set)
     }
 
     fn font(&self) -> swash::FontRef<'_> {
@@ -142,6 +163,13 @@ pub struct Fonts {
     lookups: usize,
     deferred: u64,
     loaded: HashMap<fontdb::ID, Option<FontId>>,
+    /// Variable fallback fonts set to a weight, each a font of its own (any
+    /// other font is itself at every weight).
+    weights: HashMap<(FontId, u16), FontId>,
+    /// Whose forms shared characters are drawn in: none for the locale's.
+    region: FontRegion,
+    /// Raised when the fonts characters are drawn in may be others.
+    generation: u64,
     /// Installed font files read so far (`None`: unreadable), shared by a
     /// collection's faces.
     files: HashMap<PathBuf, Option<Blob>>,
@@ -223,6 +251,9 @@ impl Fonts {
             lookups: LOOKUPS,
             deferred: 0,
             loaded: HashMap::new(),
+            weights: HashMap::new(),
+            region: FontRegion::None,
+            generation: 0,
             files,
             reading: HashSet::new(),
             reader: None,
@@ -322,8 +353,8 @@ impl Fonts {
         }
     }
 
-    /// Characters drawn with the box for now (to be looked up again on a
-    /// later frame), since the app started.
+    /// Characters left out for now (to be looked up again on a later frame),
+    /// since the app started.
     pub fn deferred(&self) -> u64 {
         self.deferred
     }
@@ -337,7 +368,7 @@ impl Fonts {
     }
 
     /// Wake the window when more of the installed fonts' coverage is
-    /// known, so rows drawn with boxes for now are drawn again.
+    /// known, so rows drawn without a character for now are drawn again.
     pub fn set_wake(&mut self, wake: impl Fn() + Send + Sync + 'static) {
         self.wake = Some(Arc::new(wake));
     }

@@ -88,6 +88,8 @@ pub struct Metrics {
     pub cell: (f32, f32),
     /// The font size.
     pub size: f32,
+    /// The fonts' ([`Fonts::generation`]).
+    pub fonts: u64,
 }
 
 /// A pane's rows with its predicted cells put in, shaped.
@@ -166,7 +168,7 @@ pub struct Prepared {
     pub changed: bool,
     /// Panes whose program holds the frame (synchronized output), and since when.
     pub holds: Vec<std::time::Instant>,
-    /// A row was drawn with a missing-glyph box for now (its font not found
+    /// A row was drawn without a character for now (its font not found
     /// yet): draw again soon, when it is.
     pub provisional: bool,
 }
@@ -177,10 +179,12 @@ impl Terminals {
     /// they keep feeding their screens and draw nothing.
     pub fn prepare(&mut self, w: &mut Workspace, fonts: &mut Fonts, metrics: Metrics) -> Prepared {
         if self.metrics != Some(metrics) {
-            // A new font size or cell: every row is shaped again.
+            // A new font size or cell, or characters drawn in other fonts:
+            // every row is shaped again.
             for cache in self.rows.values_mut() {
                 cache.clear();
             }
+            self.predicted.clear();
             self.metrics = Some(metrics);
         }
         let shown: Vec<PaneId> = w.pane_rects().into_iter().map(|(p, _)| p).collect();

@@ -107,7 +107,8 @@ pub(super) fn shape(row: &RowView, fonts: &mut Fonts, m: Metrics) -> ShapedRow {
             continue;
         }
         let primary = fonts.mono(style.bold, style.italic);
-        let font = fonts.font_for(primary, first, is_emoji(text, cells > 1));
+        // Not known yet: the row is shaped again when it is.
+        let Some(font) = fonts.font_for(primary, first, is_emoji(text, cells > 1)) else { continue };
         if run.as_ref().is_some_and(|r| r.font != font)
             && let Some(done) = run.take()
         {

@@ -6,6 +6,7 @@ use super::emoji::{emoji_by_default, is_emoji};
 use super::glyphs::{Mask, RunGlyph, Shaped, TextGlyph};
 use super::{Face, FontId, Fonts};
 use crate::language::Shown;
+use crate::model::columns::columns;
 use std::sync::Arc;
 
 impl Fonts {
@@ -24,23 +25,18 @@ impl Fonts {
         }
         let spacing = if text.chars().all(has_a_case) { spacing } else { 0.0 };
         let deferred = self.deferred;
-        let mut runs: Vec<(FontId, std::ops::Range<usize>)> = Vec::new();
-        for cluster in clusters(text) {
-            let piece = &text[cluster.clone()];
-            let Some(first) = piece.chars().next() else { continue };
-            let font = self.font_for(primary, first, is_emoji(piece, emoji_by_default(first)));
-            match runs.last_mut() {
-                Some((f, range)) if *f == font => range.end = cluster.end,
-                _ => runs.push((font, cluster)),
-            }
-        }
         let mut shaped = Shaped::default();
         let mut x = 0.0;
-        for (font, range) in runs {
+        for (font, range) in self.runs(primary, text) {
             let piece = &text[range];
+            let Some(font) = font else {
+                // Room for it, so little moves when it is drawn.
+                x += columns(piece) as f32 * size / 2.0 + spacing;
+                continue;
+            };
             // A symbol from a fallback font (`⌘`, `⇧`, `↩`) is drawn as tall
             // as this face's capitals, not at its own font's proportions.
-            let k = if font != primary && piece.chars().all(|c| !c.is_alphanumeric() && !c.is_whitespace()) {
+            let k = if font != primary && piece.chars().all(is_symbol) {
                 self.symbol_scale(primary, font, piece)
             } else {
                 1.0
@@ -62,6 +58,22 @@ impl Fonts {
         shaped
     }
 
+    /// `text` in runs of one font each: `None` for characters whose font
+    /// isn't known yet.
+    fn runs(&mut self, primary: FontId, text: &str) -> Vec<(Option<FontId>, std::ops::Range<usize>)> {
+        let mut runs: Vec<(Option<FontId>, std::ops::Range<usize>)> = Vec::new();
+        for cluster in clusters(text) {
+            let piece = &text[cluster.clone()];
+            let Some(first) = piece.chars().next() else { continue };
+            let font = self.font_for(primary, first, is_emoji(piece, emoji_by_default(first)));
+            match runs.last_mut() {
+                Some((f, range)) if *f == font => range.end = cluster.end,
+                _ => runs.push((font, cluster)),
+            }
+        }
+        runs
+    }
+
     /// How much to enlarge `piece`, symbols drawn from `font` in place of
     /// `primary`, so its tallest glyph's ink is as tall as `primary`'s
     /// capitals: between 1 (never smaller) and 1.6. Colour (emoji) fonts
@@ -81,7 +93,7 @@ impl Fonts {
                 None => {
                     let f = &self.fonts[usize::from(font.0)];
                     let fr = swash::FontRef { data: (*f.data).as_ref(), offset: f.offset, key: f.key };
-                    let mut scaler = self.scaler.builder(fr).size(64.0).build();
+                    let mut scaler = self.scaler.builder(fr).size(64.0).normalized_coords(&f.coords).build();
                     let ink = scaler
                         .scale_outline(id)
                         .map(|o| {
@@ -220,7 +232,7 @@ impl Fonts {
         let f = &self.fonts[usize::from(font.0)];
         let fr = swash::FontRef { data: (*f.data).as_ref(), offset: f.offset, key: f.key };
         let _ = f.index;
-        let mut scaler = self.scaler.builder(fr).size(size).hint(true).build();
+        let mut scaler = self.scaler.builder(fr).size(size).hint(true).normalized_coords(&f.coords).build();
         let image = swash::scale::Render::new(&[
             swash::scale::Source::ColorOutline(0),
             swash::scale::Source::ColorBitmap(swash::scale::StrikeWith::BestFit),
@@ -238,6 +250,13 @@ impl Fonts {
             data: image.data,
         })
     }
+}
+
+/// `c` is a symbol: no letter, space, or mark of East Asian writing, whose
+/// size is part of how it is written.
+fn is_symbol(c: char) -> bool {
+    let east_asian = matches!(c as u32, 0x3000..=0x30FF | 0xFE30..=0xFE4F | 0xFF00..=0xFFEF);
+    !c.is_alphanumeric() && !c.is_whitespace() && !east_asian
 }
 
 /// `c` is no letter, or one with a capital.

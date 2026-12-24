@@ -68,7 +68,8 @@ a Japanese font. A region with no row is shown with whatever fallback finds.
 
 ## Choosing a font
 
-- A face is a region's own when its family name ends with the region ("Noto
+- A face is a region's own when it is one the systems ship for that region's
+  interfaces, when its family name ends with the region ("Noto
   Sans CJK JP"), or when the font has a family name in that region's language
   ("游ゴシック") and none in another region's; and it has あ, ア, 直 and 骨 (each
   region has such a short list). This is read from the font on the index's

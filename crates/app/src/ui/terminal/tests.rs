@@ -9,7 +9,7 @@ fn frame(bytes: &[u8]) -> Frame {
     f
 }
 
-const M: Metrics = Metrics { cell: (8.0, 20.0), size: 13.0 };
+const M: Metrics = Metrics { cell: (8.0, 20.0), size: 13.0, fonts: 0 };
 
 #[test]
 fn every_glyph_sits_on_its_cell() {

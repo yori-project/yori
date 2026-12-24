@@ -119,7 +119,12 @@ impl App {
                 p.screen.end_render_hold();
             }
         }
-        let metrics = terminal::Metrics { cell: self.cell, size: self.settings.terminal_font_size };
+        self.fonts.set_region(self.workspace.languages.font_region());
+        let metrics = terminal::Metrics {
+            cell: self.cell,
+            size: self.settings.terminal_font_size,
+            fonts: self.fonts.generation(),
+        };
         let prepared = self.terminals.prepare(&mut self.workspace, &mut self.fonts, metrics);
         self.hold_due = prepared.holds.into_iter().min().map(|since| since + HOLD_LIMIT);
         self.provisional = prepared.provisional;
