@@ -149,6 +149,7 @@ and a user-added agent. *Done when* all five pass.
 - **T10a.1** Run independent release work in parallel and reuse build inputs.
 - **T10a.2** Prepare desktop versions and verify the signed draft.
 - **T10a.3** Start joint builds together and verify published crate identity before signing.
+- **T10a.4** Use one Mac before signing, and warm caches after a release instead of during it.
 
 ## M10f — Private panels in the Mac app ([gate](gates/M10f.md))
 

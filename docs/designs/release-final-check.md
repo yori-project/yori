@@ -1,6 +1,7 @@
 # Design T10a.2 — Final desktop checks in parallel
 
-[M10a Q3](../gates/M10a.md) · Reviewed 2026-12-19
+[M10a Q3](../gates/M10a.md) · Reviewed 2026-12-19 · The checks share one
+macOS job since [T10a.4](fewer-macs.md)
 
 ## Promises
 

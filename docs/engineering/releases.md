@@ -35,10 +35,13 @@ other build).
    In parallel, `daemon` waits up to an hour for all three binaries in
    an unsigned draft, records their SHA-256s and passes them to packaging.
    It checks every five seconds for ten minutes and every 30 seconds after that.
-   Two read-only `final-check` jobs split app rules, lint and doctests
-   from tests using the latest signed daemon. A separate read-only job
-   runs the dependency policy check against the published lock, completing
-   `just check` on the same desktop commit.
+   Hosted Macs are scarce, and each job waits for one of its own, so one
+   read-only job (`macos.yml`) does everything that needs a Mac before
+   signing: the build, then the app rules, lint, doctests and tests using
+   the latest signed daemon, then the bundle. Only its build step has the
+   release's name and the address usage reports go to. A separate
+   read-only Linux job runs the dependency policy check against the
+   published lock, completing `just check` on the same desktop commit.
 
    For overlapping releases, `packages` rebuilds the registry archives
    at the daemon tag and verifies each SHA-256 against the desktop lock.
@@ -50,9 +53,9 @@ other build).
    ready. Two read-only jobs use the x86_64 installer to stage the matching
    daemon and app without executing the daemon. Each returns one Debian
    package and one RPM for its architecture. Install RPM tools only if missing.
-4. **The read-only bundle job** needs only the macOS build and daemon files.
-   It runs `yori-app-install bundle` without Apple credentials or a release
-   key and hands off four files. Neither packaging path waits for Windows.
+4. **The bundle** is made at the end of the macOS job, from its own build
+   and the daemon files. It runs `yori-app-install bundle` without Apple
+   credentials or a release key and hands off four files.
 5. **The independent check** follows both Linux packaging jobs and both
    ZIP builds. Only a write token can read the draft. The `collect` job
    checks it is still unsigned and private, uploads the six desktop files,
@@ -61,7 +64,7 @@ other build).
    runner to check the nine inputs, record their SHA-256s, match the
    daemon commit to its tag and verify the Linux daemon's version.
 6. **One desktop approval** unlocks `sign` on macOS only after the draft
-   check, bundle, final checks and publication check pass. The daemon's
+   check, the macOS job and the publication check pass. The daemon's
    tag push must have succeeded for the exact draft commit, including
    both draft and crates jobs. A fresh runner fetches the reviewed lock
    from crates.io and compares the resolved packages, features and edges
@@ -107,7 +110,10 @@ let the first subsequent rebuild save a refreshed Cargo cache even on
 the same commit. A tag can restore caches saved on
 `main` or by that tag. Changes to these inputs or the workflows on
 `main` warm those caches. Changes confined to Yori versions
-and checksums among those inputs skip the duplicate main build. Tags
+and checksums among those inputs skip the main build. So does a push that
+changes the version, because its tag builds the same commit: if the
+inputs changed since the previous release, the tag's run starts the main
+build at its end, when it no longer needs a machine. Tags
 always build and `workflow_dispatch` does it by hand (`gh workflow run
 release.yml --ref main`). This repository's own crates are kept too: each
 run records every tracked file's SHA-256 and time beside its build
@@ -116,9 +122,10 @@ file whose content is the same (`restore`), so only crates whose sources
 changed are rebuilt.
 
 Windows installs the pinned Rust toolchain during cache restore. A failed
-or incomplete installation stops the build. Each check group has a separate
-debug dependency cache for the same platform, toolchain and lockfile, with
-fallback on version changes. It rebuilds Yori and runs the tests each time.
+or incomplete installation stops the build. The final checks have a debug
+dependency cache of their own for the same platform, toolchain and
+lockfile, with fallback on version changes. They rebuild Yori and run the
+tests each time.
 
 ## Once: the environment
 
