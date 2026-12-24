@@ -8,13 +8,14 @@ use super::super::canvas::Type;
 use super::super::changes::sizes::Sizes;
 use super::super::changes::{DiffAt, diff};
 use super::super::files::tree_entry::{Entry, Lit, entry_x, words};
+use super::super::machines::wrap_shown;
 use super::super::scene::Item;
 use super::super::scene::Target;
 use super::super::text::Face;
 use super::super::viewer::{TextArea, file_text};
 use super::{HEAD, Tab};
-use crate::language::Said;
-use crate::language::messages::{files, words as says};
+use crate::language::messages::{changes, files, words as says, worktrees};
+use crate::language::{Said, Theirs};
 use crate::model::changes::Hit as DiffHit;
 use crate::model::layout::Rect;
 use crate::model::theme::Rgba;
@@ -25,6 +26,8 @@ use crate::model::worktrees::detail::Detail;
 use crate::model::worktrees::rows::folder_name;
 use crate::model::worktrees::tree::{FileMark, TreeRow};
 
+/// A line of why there is no diff.
+const LINE: f32 = 20.0;
 /// A row of the tree.
 const ROW: f32 = 24.0;
 
@@ -35,27 +38,24 @@ pub(super) fn tree(tab: &mut Tab, detail: &Detail, card: Rect) {
     let target = tab.target(Hit::Tree);
     tab.c.s.hit_area(card, target, "");
     let marks = detail.marks();
-    let name = folder_name(detail.path());
-    let changed = match marks.len() {
-        1 => "1 changed".to_string(),
-        n => format!("{n} changed"),
-    };
-    let cw = tab.c.fonts.measure(Face::Ui, z.label, &changed);
+    let name = tab.c.look.show(Theirs::name(folder_name(detail.path())));
+    let changed = tab.c.look.show(worktrees::changed(marks.len() as u64));
+    let cw = tab.c.fonts.measure(Face::Ui, z.label, changed.text());
     let head = (card.y + 1.0, HEAD);
-    tab.c.fitted(
+    tab.c.fitted_shown(
         Rect::new(card.x + 12.0, head.0, card.w - 36.0 - cw, head.1),
         Type { face: Face::UiMedium, size: z.base, colour: ui.text },
-        &name,
+        name,
     );
     tab.c.text(
         Rect::new(card.right() - 12.0 - cw, head.0, 0.0, head.1),
         Type { face: Face::Ui, size: z.label, colour: ui.label },
-        &changed,
+        changed,
     );
     let body = Rect::new(card.x + 6.0, card.y + HEAD + 6.0, card.w - 12.0, (card.h - HEAD - 10.0).max(0.0));
     if detail.gone {
-        let words = "its folder is gone";
-        tab.c.fitted(
+        let words = tab.c.look.show(worktrees::its_folder_gone());
+        tab.c.fitted_shown(
             Rect::new(body.x + 6.0, body.y, body.w - 12.0, ROW),
             Type { face: Face::Ui, size: z.small, colour: ui.label },
             words,
@@ -98,8 +98,10 @@ fn tree_row(tab: &mut Tab, entry: &TreeRow, row: Rect, selected: Option<&str>) {
     let right = tree_mark(tab, entry, row);
     let base = Sizes::of(tab.c.look).base;
     drawn.name(&mut tab.c, base, x, right - 6.0);
+    let at = Theirs::path(path);
+    let name = tab.c.look.show(if folder { worktrees::folder(at) } else { worktrees::file(at) });
     let target = tab.target(hit);
-    tab.c.s.hit_area(row, target, format!("{} {path}", if folder { "Folder" } else { "File" }));
+    tab.c.s.hit_area(row, target, name);
 }
 
 /// "N more" after a folder's first rows: a click shows them all.
@@ -108,12 +110,17 @@ fn more(tab: &mut Tab, row: Rect, entry: &TreeRow) {
     let ui = tab.c.ui();
     let hit = Hit::More(folder.clone());
     let colour = if tab.hovered(&hit) { ui.text } else { ui.label };
-    let said = tab.c.look.show(says::more(*hidden as u64));
+    let hidden = *hidden as u64;
+    let said = tab.c.look.show(says::more(hidden));
     let set = Type { face: Face::Ui, size: Sizes::of(tab.c.look).small, colour };
-    words(&mut tab.c, row, *depth, set, said.clone());
-    let shown = if folder.is_empty() { "the worktree" } else { folder };
+    words(&mut tab.c, row, *depth, set, said);
+    let shown = match folder.is_empty() {
+        true => worktrees::show_more_at_top(hidden),
+        false => worktrees::show_more(hidden, Theirs::path(folder)),
+    };
+    let shown = tab.c.look.show(shown);
     let target = tab.target(hit);
-    tab.c.s.hit_area(row, target, format!("Show {} in {shown}", said.text()));
+    tab.c.s.hit_area(row, target, shown);
 }
 
 /// A changed file's mark, or how many a folder holds, at the row's
@@ -121,13 +128,14 @@ fn more(tab: &mut Tab, row: Rect, entry: &TreeRow) {
 fn tree_mark(tab: &mut Tab, entry: &TreeRow, row: Rect) -> f32 {
     let ui = tab.c.ui();
     let z = Sizes::of(tab.c.look);
-    let (words, colour): (String, Rgba) = match entry {
-        TreeRow::Entry { mark: Some(mark), .. } => (mark.letter().to_string(), mark_colour(tab, *mark)),
-        TreeRow::Entry { folder: true, changed, .. } if *changed > 0 => (changed.to_string(), ui.label),
+    let (words, colour): (Theirs, Rgba) = match entry {
+        TreeRow::Entry { mark: Some(mark), .. } => (Theirs::code(mark.letter()), mark_colour(tab, *mark)),
+        TreeRow::Entry { folder: true, changed, .. } if *changed > 0 => (Theirs::number(changed), ui.label),
         _ => return row.right() - 6.0,
     };
-    let x = row.right() - 8.0 - tab.c.fonts.measure(Face::Mono, z.mono_small, &words);
-    tab.c.text(Rect::new(x, row.y, 0.0, row.h), Type { face: Face::Mono, size: z.mono_small, colour }, &words);
+    let words = tab.c.look.show(words);
+    let x = row.right() - 8.0 - tab.c.fonts.measure(Face::Mono, z.mono_small, words.text());
+    tab.c.text(Rect::new(x, row.y, 0.0, row.h), Type { face: Face::Mono, size: z.mono_small, colour }, words);
     x
 }
 
@@ -149,13 +157,17 @@ pub(super) fn file(tab: &mut Tab, w: &Workspace, detail: &Detail, card: Rect) {
         return as_text(tab, w, detail, card);
     }
     let no_diff = match (&detail.unreadable, detail.gone) {
-        (_, true) => Some("Its folder is gone: git still keeps its record, which Clean up removes.".to_string()),
-        (Some(why), false) => Some(format!("Git couldn't read it, so there is no diff to show: {why}")),
+        (_, true) => Some(worktrees::gone_kept()),
+        (Some(why), false) => Some(worktrees::no_diff(why.clone())),
         (None, false) => None,
     };
     if let Some(words) = no_diff {
         let set = Type { face: Face::Ui, size: Sizes::of(tab.c.look).small, colour: tab.c.ui().muted };
-        tab.c.fitted(Rect::new(card.x + 14.0, card.y + 1.0, card.w - 28.0, HEAD), set, &words);
+        let words = tab.c.look.show(words);
+        let lines = wrap_shown(tab.c.fonts, set.face, set.size, &words, card.w - 28.0);
+        for (i, line) in lines.into_iter().enumerate() {
+            tab.c.text(Rect::new(card.x + 14.0, card.y + 1.0 + i as f32 * LINE, 0.0, HEAD), set, line);
+        }
         return;
     }
     let pane = tab.pane;
@@ -170,7 +182,7 @@ pub(super) fn file(tab: &mut Tab, w: &Workspace, detail: &Detail, card: Rect) {
 fn as_text(tab: &mut Tab, w: &Workspace, detail: &Detail, card: Rect) {
     let Some((path, viewer)) = &detail.text else { return };
     // A new file the changes' read listed by name only is shown whole.
-    let what = if detail.marks().contains_key(path) { "new" } else { "unchanged" };
+    let what = if detail.marks().contains_key(path) { changes::new() } else { worktrees::unchanged() };
     let ui = tab.c.ui();
     let z = Sizes::of(tab.c.look);
     let target = tab.target(Hit::Text);
@@ -180,10 +192,11 @@ fn as_text(tab: &mut Tab, w: &Workspace, detail: &Detail, card: Rect) {
     let notes = tab.c.look.show(of_file.into_iter().rfold(state, |after, note| says::joined(note, after).into()));
     let nw = tab.c.fonts.measure(Face::Ui, z.label, notes.text());
     let head = (card.y + 1.0, HEAD);
-    tab.c.fitted(
+    let named = tab.c.look.show(Theirs::path(path));
+    tab.c.fitted_shown(
         Rect::new(card.x + 12.0, head.0, card.w - 36.0 - nw, head.1),
         Type { face: Face::Mono, size: z.small, colour: ui.text },
-        path,
+        named,
     );
     tab.c.text(
         Rect::new(card.right() - 12.0 - nw, head.0, 0.0, head.1),

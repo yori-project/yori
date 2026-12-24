@@ -26,7 +26,7 @@ pub struct Detail {
     pub gone: bool,
     /// Why git couldn't read it, in git's words, as its list says: its
     /// daemon compared it with nothing, so no diff is read.
-    pub unreadable: Option<String>,
+    pub unreadable: Option<Said>,
     /// Its changes since what its daemon compared it with, and the diff
     /// shown.
     pub changes: Changes,
@@ -69,7 +69,7 @@ impl Detail {
     /// to be read again.
     pub fn follow(&mut self, worktree: &Worktree) -> bool {
         self.unreadable = match &worktree.state {
-            State::Unreadable { reason } => Some(reason.clone()),
+            State::Unreadable { reason } => Some(Said::AsSent(reason.clone())),
             State::Read(_) => None,
         };
         let Some(facts) = worktree.facts() else { return false };

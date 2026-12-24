@@ -20,6 +20,7 @@ use yori_client::worktrees::ComparedWith;
 /// focused one, else the one opened last), or null.
 pub fn worktrees_json(w: &Workspace) -> Value {
     let Some((pane, view)) = w.worktrees_view() else { return Value::Null };
+    let says = |said| words(w, said);
     let listing = w.worktrees.listings.get(&view.machine);
     let shown = view.detail.as_ref().map(|d| d.path());
     let rows: Vec<Value> = w
@@ -33,7 +34,7 @@ pub fn worktrees_json(w: &Workspace) -> Value {
                 "bare": bare,
                 "worktrees": worktrees,
                 "size": size.bytes(),
-                "words": heading_words(*worktrees, *size),
+                "words": words(w, heading_words(*worktrees, *size)),
             }),
             Row::Worktree(line) => {
                 let mut row = line_json(w, view, line);
@@ -49,7 +50,7 @@ pub fn worktrees_json(w: &Workspace) -> Value {
         "pane": pane.to_string(),
         "machine": view.machine.as_str(),
         "machine_name": view.machine_name,
-        "title": w.languages.show(&view.title()).text(),
+        "title": says(view.title()),
         "shown": w.layout.active().is_some_and(|t| t.root.contains(pane)),
         "listed": listing.is_some_and(|l| l.list.is_some()),
         "reading": listing.is_some_and(|l| l.reading),
@@ -57,21 +58,26 @@ pub fn worktrees_json(w: &Workspace) -> Value {
         "reads": listing.map_or(0, |l| l.reads),
         // How many lists came again by themselves, with sizes measured since.
         "measured": listing.map_or(0, |l| l.measured),
-        "problem": listing.and_then(|l| l.problem.clone()),
+        "problem": listing.and_then(|l| l.problem.clone()).map(says),
         "searched_at": listing.and_then(|l| l.list.as_ref()).map(|l| l.searched_at),
         "cut": listing.and_then(|l| l.list.as_ref()).is_some_and(|l| l.cut),
-        "said": view.said,
+        "said": view.said.clone().map(says),
         "selected": view.selected.as_ref().map(|p| p.display().to_string()),
         "rows": rows,
         "detail": view.detail.as_ref().map(|d| detail_json(w, d)),
         "ready_only": view.batch.ready_only,
         "checked":view.batch.checked.len(),
-        "batch":view.batch.review.as_ref().map(batch_json),
-        "dialog": view.clean_up.as_ref().map(dialog_json),
+        "batch":view.batch.review.as_ref().map(|review| batch_json(w, review)),
+        "dialog": view.clean_up.as_ref().map(|dialog| dialog_json(w, dialog)),
     })
 }
 
-fn batch_json(review: &Review) -> Value {
+/// `said` in the language shown.
+fn words(w: &Workspace, said: impl Into<Said>) -> String {
+    w.languages.show(&said.into()).text().to_string()
+}
+
+fn batch_json(w: &Workspace, review: &Review) -> Value {
     let phase = match review.phase {
         Phase::Checking(_) => "checking",
         Phase::Review => "review",
@@ -84,18 +90,18 @@ fn batch_json(review: &Review) -> Value {
         .iter()
         .map(|item| {
             json!({
-                "path":item.path.display().to_string(),"head":item.head(),"status":item.status(),
+                "path":item.path.display().to_string(),"head":words(w, item.head()),"status":words(w, item.status()),
             })
         })
         .collect();
     json!({
         "phase":phase, "items":items, "removed":review.removed(), "delete_branches":review.delete_branches,
-        "result": (review.phase == Phase::Done).then(|| review.result()),
+        "result": (review.phase == Phase::Done).then(|| words(w, review.result())),
     })
 }
 
-fn age(age: Option<Age>) -> Value {
-    age.map_or(Value::Null, |a| json!({"short": a.short, "exact": a.exact}))
+fn age(w: &Workspace, age: Option<Age>) -> Value {
+    age.map_or(Value::Null, |a| json!({"short": words(w, a.short), "exact": a.exact}))
 }
 
 fn compared_json(compare: &Compare) -> Value {
@@ -111,17 +117,18 @@ fn compared_json(compare: &Compare) -> Value {
 
 /// A worktree's row, its terminals named as drawn.
 fn line_json(w: &Workspace, view: &View, line: &Line) -> Value {
-    let terminals: Vec<String> = line.terminals.iter().map(|id| w.terminal_place(&view.machine, id)).collect();
+    let terminals: Vec<String> =
+        line.terminals.iter().map(|id| words(w, w.terminal_place(&view.machine, id))).collect();
     let now = std::time::Instant::now();
     let seen = |at: u64| w.worktrees.listings.get(&view.machine).and_then(|l| l.age(at, now));
     json!({
         "kind": "worktree",
         "path": line.path.display().to_string(),
         "name": line.name,
-        "head": line.head,
-        "marks": line.marks.iter().map(|m| m.words()).collect::<Vec<_>>(),
-        "made": age(line.made.and_then(seen)),
-        "last_commit": age(line.last_commit.and_then(seen)),
+        "head": words(w, line.head.clone()),
+        "marks": line.marks.iter().map(|m| words(w, m.words())).collect::<Vec<_>>(),
+        "made": age(w, line.made.and_then(seen)),
+        "last_commit": age(w, line.last_commit.and_then(seen)),
         "against": line.against.as_ref().map(|a| json!({
             "base": a.base,
             "ahead": a.counts.ahead,
@@ -131,12 +138,12 @@ fn line_json(w: &Workspace, view: &View, line: &Line) -> Value {
             "deletions": a.counts.deletions,
         })),
         "uncommitted": line.uncommitted,
-        "unreadable": line.unreadable,
+        "unreadable": line.unreadable.clone().map(|why| words(w, why)),
         "terminals": terminals,
         // Its size on disk in bytes (null: not measured yet, or it couldn't
         // be), and as its card says it.
         "size": line.size.bytes(),
-        "size_words": size_words(line.size),
+        "size_words": words(w, size_words(line.size)),
         "merged": line.is_merged(),
     })
 }
@@ -158,7 +165,7 @@ fn tree_json(w: &Workspace, row: &TreeRow) -> Value {
 }
 
 fn detail_json(w: &Workspace, detail: &Detail) -> Value {
-    let says = |said: &Said| w.languages.show(said).text().to_string();
+    let says = |said: &Said| words(w, said.clone());
     let changes = &detail.changes;
     let rows = changes.rows(w.diff_layout);
     let diff = changes.file().filter(|_| detail.text.is_none()).map(|(_, file)| {
@@ -187,7 +194,7 @@ fn detail_json(w: &Workspace, detail: &Detail) -> Value {
     json!({
         "path": detail.path().display().to_string(),
         "gone": detail.gone,
-        "unreadable": detail.unreadable,
+        "unreadable": detail.unreadable.as_ref().map(says),
         "reading": changes.reading,
         "read": changes.read.is_some(),
         "problem": changes.problem.as_ref().map(says),
@@ -214,17 +221,18 @@ fn row_lines(row: &DiffRow) -> Vec<String> {
     }
 }
 
-fn dialog_json(dialog: &CleanUp) -> Value {
+fn dialog_json(w: &Workspace, dialog: &CleanUp) -> Value {
+    let says = |said: Said| words(w, said);
     json!({
         "path": dialog.lose.path.display().to_string(),
         "name": dialog.lose.name,
-        "question": dialog.question(),
-        "lines": dialog.lose.lines,
+        "question": words(w, dialog.question()),
+        "lines": dialog.lose.lines.iter().cloned().map(says).collect::<Vec<_>>(),
         "branch": dialog.lose.branch,
         "delete_branch": dialog.delete_branch(),
-        "button": dialog.button().label(),
+        "button": words(w, dialog.button().label()),
         "default": if dialog.remove_is_default() { "remove" } else { "cancel" },
-        "said": dialog.said(),
+        "said": dialog.said().cloned().map(says),
         "removing": dialog.is_removing(),
         // Whether its first button takes a press now: not while it checks
         // or removes, nor for a double-click's time after Remove anyway shows.

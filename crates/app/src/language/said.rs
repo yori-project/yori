@@ -101,6 +101,24 @@ impl InEnglish for Option<Said> {
 }
 
 #[cfg(test)]
+impl InEnglish for Option<&Said> {
+    type Words = Option<String>;
+
+    fn in_english(self) -> Option<String> {
+        self.map(Said::in_english)
+    }
+}
+
+#[cfg(test)]
+impl InEnglish for &Vec<Said> {
+    type Words = Vec<String>;
+
+    fn in_english(self) -> Vec<String> {
+        self.iter().map(Said::in_english).collect()
+    }
+}
+
+#[cfg(test)]
 impl InEnglish for Option<Message> {
     type Words = Option<String>;
 

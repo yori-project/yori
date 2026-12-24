@@ -5,7 +5,7 @@
 
 use super::pieces::{Ink, Style, button, button_w, centred, para, text};
 use super::{BUTTON, Hit, look};
-use crate::language::messages::connect;
+use crate::language::messages::{connect, words};
 use crate::language::{Message, Said, Theirs};
 use crate::model::connect::anywhere::PAIR_ANYWHERE_COMMAND;
 use crate::model::connect::{PairKind, Pairing, Stage};
@@ -126,7 +126,7 @@ fn done(s: &mut Scene, ink: &Ink, fonts: &mut Fonts, at: Rect, (name, relay): (&
         ui.muted,
         &ink.show(connect::reached(Theirs::address(relay))),
     ) + 16.0;
-    let done = ink.show(connect::done());
+    let done = ink.show(words::done());
     let bw = button_w(fonts, ink, &done);
     button(s, ink, fonts, at.x + at.w - bw, y, &done, &done, Hit::Done, true);
     y + BUTTON

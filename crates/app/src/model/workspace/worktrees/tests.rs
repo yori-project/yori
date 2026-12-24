@@ -4,6 +4,7 @@ mod files;
 
 use super::super::tests::{T, connected, terminal, with_machines};
 use super::*;
+use crate::language::InEnglish as _;
 use crate::model::changes::GitJob;
 use crate::model::machines::Reach;
 use crate::model::worktrees::clean_up::{Button, CleanUp, Stage};
@@ -186,7 +187,7 @@ fn a_member_of_a_shared_session_sees_no_icon_and_is_told_why_without_asking() {
     assert_eq!(w.worktrees_count(&build), Some(2));
     w.take_effects();
     let refused = w.run(Command::OpenWorktrees, &["kai-box".into()]);
-    assert_eq!(refused, Err("only an owner of kai-box lists its worktrees".into()));
+    assert_eq!(refused.in_english(), Err("only an owner of kai-box lists its worktrees".into()));
     assert!(w.worktrees.views.is_empty() && asks(&w.take_effects()).is_empty());
 }
 
@@ -267,6 +268,6 @@ fn a_machine_forgotten_says_so_in_its_open_tab() {
         asked.iter().all(|a| !matches!(a, WorktreesEffect::List { machine } if *machine == build)),
         "nothing is asked of a machine this home forgot: {asked:?}"
     );
-    assert_eq!(dialog(&w, pane).said(), Some("build was removed"));
+    assert_eq!(dialog(&w, pane).said().in_english().as_deref(), Some("build was removed"));
     assert_eq!(w.worktrees_count(&build), None);
 }

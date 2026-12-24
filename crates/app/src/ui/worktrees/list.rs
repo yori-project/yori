@@ -9,8 +9,12 @@ use super::super::files::folder_icon;
 use super::super::scene::Item;
 use super::super::text::Face;
 use super::{Tab, card};
+use crate::language::messages::worktrees;
+use crate::language::{Said, Theirs};
 use crate::model::layout::Rect;
+use crate::model::theme::Rgba;
 use crate::model::workspace::Workspace;
+use crate::model::worktrees::Hit;
 use crate::model::worktrees::rows::{CARD, REPOSITORY, Row, heading_words};
 use crate::model::worktrees::view::View;
 use std::time::Instant;
@@ -40,23 +44,24 @@ pub(super) fn heading(tab: &mut Tab, w: &Workspace, view: &View, area: Rect) {
     let z = Sizes::of(tab.c.look);
     let listing = w.worktrees.listings.get(&view.machine);
     let summary = listing.and_then(|l| l.summary(Instant::now()));
-    let (words, colour) = match (&view.said, listing.and_then(|l| l.problem.as_ref()), summary) {
+    let machine = || Theirs::name(&view.machine_name);
+    let (words, colour): (Said, Rgba) = match (&view.said, listing.and_then(|l| l.problem.as_ref()), summary) {
         (Some(said), _, _) => (said.clone(), ui.running),
-        (None, Some(problem), _) => (format!("couldn't list the worktrees: {problem}"), ui.needs_you_text),
-        (None, None, Some(summary)) => (summary, ui.muted),
-        (None, None, None) => (format!("listing the worktrees on {}…", view.machine_name), ui.label),
+        (None, Some(problem), _) => (worktrees::cant_list(problem.clone()).into(), ui.needs_you_text),
+        (None, None, Some(summary)) => (summary.into(), ui.muted),
+        (None, None, None) => (worktrees::listing(machine()).into(), ui.label),
     };
-    let title = format!("Worktrees on {}", view.machine_name);
+    let (title, words) = (tab.c.look.show(worktrees::on_machine(machine())), tab.c.look.show(words));
     let title_size = (tab.c.look.ui_size * 20.0 / 13.0).round();
-    tab.c.fitted(
+    tab.c.fitted_shown(
         Rect::new(area.x, area.y + TITLE_TOP, area.w, TITLE),
         Type { face: Face::UiSemibold, size: title_size, colour: ui.text },
-        &title,
+        title,
     );
-    tab.c.fitted(
+    tab.c.fitted_shown(
         Rect::new(area.x, area.y + TITLE_TOP + TITLE, area.w, SUMMARY),
         Type { face: Face::Ui, size: z.small, colour },
-        &words,
+        words,
     );
 }
 
@@ -69,31 +74,36 @@ const SUMMARY: f32 = 20.0;
 /// A repository's heading (its name, "bare", its path, and at the right
 /// how many worktrees it has and the disk they use).
 fn repository(tab: &mut Tab, heading: &Row, row: Rect) {
-    let Row::Repository { path, name, bare, worktrees, size } = heading else { return };
+    let Row::Repository { path, name, bare, worktrees: linked, size } = heading else { return };
     let ui = tab.c.ui();
     let z = Sizes::of(tab.c.look);
     folder_icon(tab.c.s, row.x + 6.0, row.y + (row.h - 12.0) / 2.0, 12.0, ui.label);
     let line = (row.y, row.h);
     let small = Type { face: Face::Ui, size: z.small, colour: ui.muted };
-    let total = heading_words(*worktrees, *size);
-    let total_x = row.right() - 6.0 - tab.c.measure(small, &total);
+    let total = tab.c.look.show(heading_words(*linked, *size));
+    let total_x = row.right() - 6.0 - tab.c.measure(small, total.text());
     tab.c.text(Rect::new(total_x, line.0, 0.0, line.1), small, total);
-    let mut x = tab.c.fitted(
+    let named = tab.c.look.show(Theirs::name(name));
+    let mut x = tab.c.fitted_shown(
         Rect::new(row.x + 26.0, line.0, (total_x - row.x - 26.0) * 0.6, line.1),
         Type { face: Face::UiSemibold, size: z.base, colour: ui.text },
-        name,
+        named,
     );
     if *bare {
+        let bare = tab.c.look.show(worktrees::bare());
         x = tab.c.text(
             Rect::new(x + 8.0, line.0, 0.0, line.1),
             Type { face: Face::Ui, size: z.label, colour: ui.label },
-            "bare",
+            bare,
         );
     }
-    let path = path.display().to_string();
-    tab.c.fitted(
-        Rect::new(x + 10.0, line.0, total_x - x - 22.0, line.1),
-        Type { face: Face::Mono, size: z.mono_small, colour: ui.label },
-        &path,
-    );
+    let whole = tab.c.look.show(Theirs::path(path.display().to_string()));
+    let room = Rect::new(x + 10.0, line.0, (total_x - x - 22.0).max(0.0), line.1);
+    let set = Type { face: Face::Mono, size: z.mono_small, colour: ui.label };
+    let shown = tab.c.fonts.fit_shown(set.face, set.size, whole.clone(), room.w);
+    if shown.is_cut() {
+        let target = tab.target(Hit::Repository(path.clone()));
+        tab.c.s.hit_area(room, target, whole);
+    }
+    tab.c.text(room, set, shown);
 }

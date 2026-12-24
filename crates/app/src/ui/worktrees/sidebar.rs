@@ -6,6 +6,8 @@
 use super::super::changes::branch_icon;
 use super::super::scene::{Item, Look, Scene, Target, baseline};
 use super::super::text::{Face, Fonts};
+use crate::language::Theirs;
+use crate::language::messages::worktrees;
 use crate::model::layout::Rect;
 use crate::model::machines::MachineView;
 
@@ -43,8 +45,8 @@ pub(in super::super) fn icon(
         size: small,
         spacing: 0.0,
         colour,
-        text: count.into(),
+        text: look.show(Theirs::number(count)),
     });
-    s.hit_area(b, target, format!("Worktrees on {}", machine.name));
+    s.hit_area(b, target, look.show(worktrees::on_machine(Theirs::name(&machine.name))));
     b
 }

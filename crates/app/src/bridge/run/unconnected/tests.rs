@@ -54,7 +54,7 @@ fn every_edit_listing_and_read_is_answered_with_why_and_nothing_else_is_told() {
     let worktrees = Effect::Worktrees(WorktreesEffect::List { machine: m() });
     assert!(matches!(
         told(worktrees),
-        Some(Notice::Worktrees(WorktreesNotice::Listed { machine, result: Err(w) })) if machine == m() && w == why().in_english()
+        Some(Notice::Worktrees(WorktreesNotice::Listed { machine, result: Err(w) })) if machine == m() && w == why()
     ));
     for unanswered in [Effect::Refresh, Effect::GitCheck { machine: m() }] {
         assert!(told(unanswered).is_none());

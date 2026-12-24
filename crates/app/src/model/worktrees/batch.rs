@@ -1,13 +1,20 @@
 //! Bulk cleanup belongs to one tab. A fresh list can narrow the review,
 //! never add worktrees or turn a refusal into a forced removal.
 
+mod item;
+
+pub(crate) use item::Item;
+use item::{Outcome, measured_sizes, total};
+
 use super::NotRemoved;
-use super::candidate::{Candidate, Eligibility, Identity};
+use super::candidate::{Candidate, Identity};
 use super::listing::Listing;
-use super::rows::head_words;
+use super::rows::disk_size;
+use crate::language::messages::{words, worktrees};
+use crate::language::{Message, Said, Theirs};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use yori_client::worktrees::{BranchOutcome, Head, Removal, Removed, disk_size};
+use yori_client::worktrees::{Head, Removal, Removed};
 
 /// Actions specific to selecting and reviewing multiple worktrees.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,7 +71,7 @@ impl Batch {
             .extend(listing.candidates.iter().filter(|(_, item)| item.ready()).map(|(p, c)| (p.clone(), c.clone())));
     }
 
-    pub(crate) fn total(&self) -> String {
+    pub(crate) fn total(&self) -> Message {
         total(self.checked.values())
     }
 
@@ -125,23 +132,6 @@ impl Batch {
     }
 }
 
-fn total<'a>(items: impl Iterator<Item = &'a Candidate>) -> String {
-    let (bytes, unknown) = measured_sizes(items);
-    if unknown == 0 { disk_size(bytes) } else { format!("{} + {unknown} unknown", disk_size(bytes)) }
-}
-
-fn measured_sizes<'a>(items: impl Iterator<Item = &'a Candidate>) -> (u64, usize) {
-    let mut bytes = 0u64;
-    let mut unknown = 0;
-    for item in items {
-        match item.size.bytes() {
-            Some(n) => bytes = bytes.saturating_add(n),
-            None => unknown += 1,
-        }
-    }
-    (bytes, unknown)
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Phase {
     Checking(u64),
@@ -157,75 +147,6 @@ pub(crate) struct Review {
     pub(crate) phase: Phase,
     pub(crate) delete_branches: bool,
     pub(crate) scroll: usize,
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct Item {
-    pub(crate) path: PathBuf,
-    candidate: Candidate,
-    state: Outcome,
-}
-
-#[derive(Clone, Debug)]
-enum Outcome {
-    Pending,
-    Individual,
-    Removing,
-    Verify(Removed),
-    Removed(String),
-    Problem(String),
-}
-
-impl Item {
-    fn recheck(&mut self, listing: &Listing) -> bool {
-        if !matches!(self.state, Outcome::Pending) {
-            return false;
-        }
-        self.state = if !self.candidate.refresh(listing.candidates.get(&self.path)) {
-            Outcome::Problem("Skipped · folder changed or missing".into())
-        } else {
-            match self.candidate.identity.eligibility {
-                Eligibility::Ready => return true,
-                Eligibility::Individual => Outcome::Individual,
-                Eligibility::Skip(reason) => Outcome::Problem(format!("Skipped · {reason}")),
-            }
-        };
-        false
-    }
-
-    pub(crate) fn head(&self) -> String {
-        head_words(&self.candidate.identity.head)
-    }
-
-    pub(crate) fn problem(&self) -> bool {
-        matches!(self.state, Outcome::Individual | Outcome::Problem(_))
-    }
-
-    pub(crate) fn status(&self) -> String {
-        match &self.state {
-            Outcome::Pending => super::rows::size_words(self.candidate.size),
-            Outcome::Individual => "Review individually".into(),
-            Outcome::Removing => "Removing…".into(),
-            Outcome::Verify(_) => "Verifying…".into(),
-            Outcome::Removed(words) | Outcome::Problem(words) => words.clone(),
-        }
-    }
-
-    fn verify(&mut self, listing: &Listing) {
-        let Outcome::Verify(removed) = &self.state else { return };
-        let later = listing.list.as_ref().is_some_and(|list| !list.cut && list.is_after(removed));
-        self.state = if !later {
-            Outcome::Problem("Could not verify removal".into())
-        } else if listing.find(&self.path).is_some() {
-            Outcome::Problem("Still listed".into())
-        } else {
-            Outcome::Removed(match &removed.branch {
-                BranchOutcome::NotAsked => "Removed".into(),
-                BranchOutcome::Deleted { branch } => format!("Removed · deleted {branch}"),
-                BranchOutcome::Kept { branch, reason } => format!("Removed · kept {branch} ({reason})"),
-            })
-        }
-    }
 }
 
 impl Review {
@@ -251,18 +172,17 @@ impl Review {
         self.items.iter().filter(|item| matches!(item.state, Outcome::Individual))
     }
 
-    pub(crate) fn summary(&self) -> String {
-        let ready = self.pending();
+    pub(crate) fn summary(&self) -> Message {
         let individual = self.individuals().count();
-        let skipped = self.items.len() - ready - individual;
-        let mut words = format!("{} ready", self.total());
+        let skipped = self.items.len() - self.pending() - individual;
+        let mut summary = worktrees::ready_size(self.total());
         if individual > 0 {
-            words.push_str(&format!(" · {individual} to review individually"));
+            summary = words::joined(summary, worktrees::to_review(individual as u64));
         }
         if skipped > 0 {
-            words.push_str(&format!(" · {skipped} skipped"));
+            summary = words::joined(summary, worktrees::skipped_count(skipped as u64));
         }
-        words
+        summary
     }
 
     pub(crate) fn pending(&self) -> usize {
@@ -273,7 +193,7 @@ impl Review {
         self.items.iter().filter(|i| matches!(i.state, Outcome::Pending))
     }
 
-    pub(crate) fn total(&self) -> String {
+    pub(crate) fn total(&self) -> Message {
         total(self.pending_items().map(|i| &i.candidate))
     }
 
@@ -289,22 +209,18 @@ impl Review {
         self.items.iter().filter(|item| matches!(item.state, Outcome::Removed(_))).map(|item| &item.candidate)
     }
 
-    pub(crate) fn result(&self) -> String {
+    pub(crate) fn result(&self) -> Message {
         let removed = self.removed();
-        let count = format!("{removed} of {} removed", self.items.len());
+        let count = worktrees::removed_of(Theirs::number(removed), Theirs::number(self.items.len()));
         if removed == 0 {
             return count;
         }
         let (bytes, unknown) = measured_sizes(self.removed_candidates());
-        if unknown == removed {
-            return format!("{count} · size unknown");
+        if unknown == removed as u64 {
+            return words::joined(count, worktrees::size_unknown());
         }
-        let estimate = format!("{count} · about {} freed", disk_size(bytes));
-        match unknown {
-            0 => estimate,
-            1 => format!("{estimate} · 1 size unknown"),
-            n => format!("{estimate} · {n} sizes unknown"),
-        }
+        let estimate = words::joined(count, worktrees::freed(disk_size(bytes)));
+        if unknown == 0 { estimate } else { words::joined(estimate, worktrees::sizes_unknown(unknown)) }
     }
 
     pub(crate) fn busy(&self) -> bool {
@@ -345,19 +261,19 @@ impl Review {
         }
     }
 
-    fn stop_pending(&mut self, why: &str) {
+    fn stop_pending(&mut self, why: &Said) {
         for item in &mut self.items {
             if matches!(item.state, Outcome::Pending) {
-                item.state = Outcome::Problem(format!("Skipped · {why}"));
+                item.state = Outcome::Problem(worktrees::skipped(why.clone()).into());
             }
         }
     }
 
-    pub(crate) fn unverified(&mut self, why: &str) {
+    pub(crate) fn unverified(&mut self, why: &Said) {
         self.stop_pending(why);
         for item in &mut self.items {
             if matches!(item.state, Outcome::Verify(_)) {
-                item.state = Outcome::Problem(format!("Unverified · {why}"));
+                item.state = Outcome::Problem(worktrees::unverified(why.clone()).into());
             }
         }
         self.phase = Phase::Done;
@@ -367,10 +283,10 @@ impl Review {
         let Phase::Removing(index) = self.phase else { return };
         self.items[index].state = match result {
             Ok(removed) => Outcome::Verify(removed),
-            Err(NotRemoved::Refused(why)) => Outcome::Problem(format!("Refused · {why}")),
+            Err(NotRemoved::Refused(why)) => Outcome::Problem(worktrees::refused(why).into()),
             Err(NotRemoved::Unanswered(why)) => {
-                self.stop_pending("connection interrupted");
-                Outcome::Problem(format!("Unconfirmed · {why}"))
+                self.stop_pending(&worktrees::interrupted().into());
+                Outcome::Problem(worktrees::unconfirmed(why).into())
             }
         };
     }

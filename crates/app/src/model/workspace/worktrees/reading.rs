@@ -7,6 +7,7 @@
 use super::super::files::{Read, give_read};
 use super::super::{Effect, Workspace};
 use crate::language::Said;
+use crate::language::messages::refusals;
 use crate::model::changes::{GitDone, GitJob, Hit as DiffHit};
 use crate::model::files::{Asker, Refusal};
 use crate::model::layout::PaneId;
@@ -38,13 +39,13 @@ impl Workspace {
     /// tree from its own folder, and its changes since what its daemon
     /// compared it with.
     pub(super) fn show_worktree(&mut self, pane: PaneId, path: &Path) -> Result<(), Said> {
-        let view = self.worktrees.views.get(&pane).ok_or("that worktrees tab has closed")?;
+        let view = self.worktrees.views.get(&pane).ok_or_else(refusals::worktrees_closed)?;
         let machine = view.machine.clone();
         let listing = self.worktrees.listings.get(&machine);
-        let (_, worktree) = listing.and_then(|l| l.find(path)).ok_or("that worktree is no longer listed")?;
+        let (_, worktree) = listing.and_then(|l| l.find(path)).ok_or_else(refusals::worktree_unlisted)?;
         let (mut detail, folders) = Detail::new(&machine, &view.machine_name, worktree, view.tab);
         let read = detail.want_changes();
-        let view = self.worktrees.views.get_mut(&pane).ok_or("that worktrees tab has closed")?;
+        let view = self.worktrees.views.get_mut(&pane).ok_or_else(refusals::worktrees_closed)?;
         view.selected = Some(path.to_path_buf());
         view.detail = Some(detail);
         self.list_for_tree(pane, &machine, folders);

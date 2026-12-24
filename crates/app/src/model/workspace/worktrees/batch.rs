@@ -1,8 +1,8 @@
 //! Dispatch one non-forced removal at a time between two shared lists.
 
 use super::super::{Effect, Workspace};
-use crate::language::Languages;
 use crate::language::Said;
+use crate::language::messages::{refusals, worktrees};
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
 use crate::model::worktrees::batch::{Action, Individual, Phase};
@@ -50,11 +50,11 @@ impl Workspace {
     fn open_individual(&mut self, pane: PaneId, next: Individual) -> Result<(), Said> {
         let Some(view) = self.worktrees.views.get(&pane) else { return Ok(()) };
         if let Some(why) = self.worktrees_refused(&view.machine) {
-            return Err(why.into());
+            return Err(why);
         }
         let Some(listing) = self.worktrees.listings.get(&view.machine) else { return Ok(()) };
         if view.batch.next_individual(listing).as_ref() != Some(&next) {
-            return Err("Selection changed. Check the list again.".into());
+            return Err(refusals::selection_changed().into());
         }
         let Some(view) = self.worktrees.views.get_mut(&pane) else { return Ok(()) };
         view.batch.close_review();
@@ -114,7 +114,7 @@ impl Workspace {
         let refused = self.worktrees_refused(&machine);
         let Tabs { views, listings, .. } = &mut self.worktrees;
         let Some(review) = views.get_mut(&pane).and_then(|v| v.batch.review.as_mut()) else { return };
-        let Some(listing) = listings.get(&machine) else { return review.unverified("List unavailable") };
+        let Some(listing) = listings.get(&machine) else { return review.unverified(&worktrees::no_list().into()) };
         if let Some(why) = refused.or_else(|| listing.problem.clone()) {
             return review.unverified(&why);
         }
@@ -123,7 +123,7 @@ impl Workspace {
         } else if let Err(why) = self.ask_worktrees(&machine)
             && let Some(review) = self.worktrees.views.get_mut(&pane).and_then(|v| v.batch.review.as_mut())
         {
-            review.unverified(&Languages::english(&why));
+            review.unverified(&why);
         }
     }
 }

@@ -5,8 +5,8 @@
 use super::Carrier;
 use crate::bridge::connect;
 use crate::bridge::notice::Notice;
+use crate::language::Said;
 use crate::language::messages::refusals;
-use crate::language::{Languages, Said};
 use crate::model::files::Refusal;
 use crate::model::workspace::Effect;
 use yori_client::UsageFacts;
@@ -98,7 +98,7 @@ fn machine_refusal(effect: Effect, why: Said) -> Option<Notice> {
         Effect::NameMachine { machine, name } => Some(Notice::Named { machine, name, result: Err(why) }),
         Effect::Forget { machine, .. } => Some(Notice::NotForgotten { machine, why }),
         Effect::UsageFacts { machine } => Some(Notice::UsageFacts { machine, facts: UsageFacts::default() }),
-        Effect::Worktrees(asked) => Some(Notice::Worktrees(asked.unanswered(Languages::english(&why)))),
+        Effect::Worktrees(asked) => Some(Notice::Worktrees(asked.unanswered(why))),
         Effect::Forwards(asked) => Some(Notice::Forwards(asked.unanswered(why))),
         _ => None,
     }

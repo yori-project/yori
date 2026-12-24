@@ -4,9 +4,8 @@
 //! said to have gone until a list shows it gone.
 
 use super::super::{Effect, Workspace};
-use crate::language::Languages;
-use crate::language::Said;
-use crate::language::Theirs;
+use crate::language::messages::{refusals, words};
+use crate::language::{Said, Theirs};
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
 use crate::model::workspace::workers::Worker;
@@ -26,13 +25,11 @@ impl Workspace {
     /// Where the terminal `id` of `machine` works, as the branch switcher
     /// names it ("web · studio"); one its machine hasn't listed here yet
     /// by its id.
-    pub fn terminal_place(&self, machine: &MachineId, id: &TerminalId) -> String {
+    pub fn terminal_place(&self, machine: &MachineId, id: &TerminalId) -> Said {
         let session = self.sessions_of(machine).iter().find(|s| s.terminals.iter().any(|t| &t.id == id));
         let name = self.machines.get(machine).map(|m| m.name.as_str()).unwrap_or_default();
-        match session {
-            Some(session) => format!("{} · {name}", session.name),
-            None => format!("{id} · {name}"),
-        }
+        let place = session.map_or_else(|| Theirs::id(id.to_string()), |session| Theirs::name(&session.name));
+        words::joined(place, Theirs::name(name)).into()
     }
 
     /// The terminal `id` working in a worktree of `machine`, named in Clean
@@ -41,7 +38,7 @@ impl Workspace {
         let listed = self.sessions_of(machine).iter().flat_map(|s| s.terminals.iter().map(move |t| (s, t)));
         match listed.into_iter().find(|(_, t)| &t.id == id) {
             Some((session, terminal)) => self.worker_in(machine, session, terminal),
-            None => Worker { agent: false, place: Theirs::name(self.terminal_place(machine, id)).into() },
+            None => Worker { agent: false, place: self.terminal_place(machine, id) },
         }
     }
 
@@ -61,9 +58,9 @@ impl Workspace {
         let listing = self.worktrees.listings.get(machine);
         let (_, worktree) = listing
             .and_then(|l| l.find(path))
-            .ok_or_else(|| format!("{} isn't a worktree {name} lists", path.display()))?;
+            .ok_or_else(|| refusals::not_a_worktree(Theirs::path(path.display().to_string()), Theirs::name(name)))?;
         let workers: Vec<Worker> = worktree.terminals.iter().map(|id| self.worker_named(machine, id)).collect();
-        Ok(WouldLose::of(worktree, Worker::all_here(&workers).as_ref().map(Languages::english)))
+        Ok(WouldLose::of(worktree, Worker::all_here(&workers)))
     }
 
     /// Open Clean up's dialog in tab `pane` for the worktree at `path`,
@@ -73,21 +70,21 @@ impl Workspace {
     /// while another worktree's removal is under way in the tab: its
     /// answer is still to be said.
     pub(super) fn open_clean_up(&mut self, pane: PaneId, path: &Path) -> Result<(), Said> {
-        let view = self.worktrees.views.get(&pane).ok_or("that worktrees tab has closed")?;
+        let view = self.worktrees.views.get(&pane).ok_or_else(refusals::worktrees_closed)?;
         let machine = view.machine.clone();
         if view.batch.review.is_some() {
-            return Err("Finish reviewing the selected worktrees first".into());
+            return Err(refusals::finish_review().into());
         }
         if let Some(removing) = view.clean_up.as_ref().filter(|d| d.is_removing()) {
-            return Err(format!("{} is still being removed: wait for it", removing.lose.name).into());
+            return Err(refusals::still_removing(Theirs::name(&removing.lose.name)).into());
         }
         if let Some(why) = self.worktrees_refused(&machine) {
-            return Err(why.into());
+            return Err(why);
         }
         let lose = self.would_lose(&machine, path)?;
         let fresh_from = self.worktrees.listings.get(&machine).map_or(1, |l| l.fresh_from());
         self.ask_worktrees(&machine)?;
-        let view = self.worktrees.views.get_mut(&pane).ok_or("that worktrees tab has closed")?;
+        let view = self.worktrees.views.get_mut(&pane).ok_or_else(refusals::worktrees_closed)?;
         view.selected = Some(path.to_path_buf());
         view.clean_up = Some(CleanUp::open(lose, fresh_from));
         view.said = None;
@@ -140,7 +137,7 @@ impl Workspace {
 
     /// `machine`'s list came, or why not: each of its tabs takes it, an
     /// open dialog saying again from it what would go.
-    fn on_worktrees_listed(&mut self, machine: MachineId, result: Result<Worktrees, String>) {
+    fn on_worktrees_listed(&mut self, machine: MachineId, result: Result<Worktrees, Said>) {
         let listed = result.is_ok();
         let again = self.worktrees.listings.entry(machine.clone()).or_default().on_read(result, Instant::now());
         // What each open dialog would lose now, said before the tabs are changed.
@@ -195,7 +192,7 @@ impl Workspace {
         if let Err(why) = self.ask_worktrees(machine)
             && let Some(dialog) = self.worktrees.views.get_mut(&pane).and_then(|v| v.clean_up.as_mut())
         {
-            return dialog.unlisted(&Languages::english(&why));
+            return dialog.unlisted(why);
         }
         let Tabs { listings, views, .. } = &mut self.worktrees;
         if let (Some(listing), Some(view)) = (listings.get(machine), views.get_mut(&pane)) {
@@ -211,7 +208,7 @@ impl Workspace {
         let result = match hit {
             Hit::Batch(action) => self.batch_click(pane, action),
             _ if self.reviewing(pane) => return,
-            Hit::Row(path) => self.show_worktree(pane, &path),
+            Hit::Row(path) | Hit::Branch(path) => self.show_worktree(pane, &path),
             Hit::CleanUp(path) => self.open_clean_up(pane, &path),
             within => {
                 self.click_within(pane, within);
@@ -237,7 +234,8 @@ impl Workspace {
             Hit::Cancel => self.cancel_clean_up(pane),
             Hit::DeleteBranch => self.toggle_delete_branch(pane),
             Hit::Diff(hit) => self.worktree_diff_click(pane, hit),
-            Hit::Batch(_) | Hit::Row(_) | Hit::CleanUp(_) | Hit::List | Hit::Tree | Hit::Text | Hit::Dialog => {}
+            Hit::Batch(_) | Hit::Row(_) | Hit::Branch(_) | Hit::Repository(_) | Hit::CleanUp(_) => {}
+            Hit::List | Hit::Tree | Hit::Text | Hit::Dialog => {}
         }
     }
 

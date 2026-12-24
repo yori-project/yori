@@ -1,5 +1,6 @@
 use super::super::listing::tests::{BASE, worktree};
 use super::*;
+use crate::language::InEnglish as _;
 use yori_client::worktrees::{AgainstDefault, Facts, State};
 
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
@@ -16,7 +17,7 @@ fn with(ahead: u32, uncommitted: u32) -> Worktree {
 }
 
 /// The dialog for `worktree` as it opens.
-fn open(worktree: &Worktree, workers: Option<String>) -> CleanUp {
+fn open(worktree: &Worktree, workers: Option<Said>) -> CleanUp {
     CleanUp::open(WouldLose::of(worktree, workers), 0)
 }
 
@@ -35,11 +36,11 @@ fn refused(d: &mut CleanUp, why: &str, at: Instant) {
 
 #[test]
 fn it_says_what_would_go_and_remove_is_the_default_only_with_nothing_to_lose() {
-    let workers = Some("A terminal in web · studio works here.".to_string());
+    let workers = Some("A terminal in web · studio works here.".into());
     let d = open(&with(3, 11), workers);
-    assert_eq!(d.question(), "Remove yori-links?");
+    assert_eq!(d.question().in_english(), "Remove yori-links?");
     assert_eq!(
-        d.lose.lines,
+        d.lose.lines.in_english(),
         [
             "11 uncommitted changes would be lost",
             "3 commits aren't on main: the branch keeps them",
@@ -63,7 +64,10 @@ fn nothing_is_removed_until_a_list_has_said_what_would_go_and_each_list_says_it_
     // and the branch's box are the list's, not what was kept.
     d.say_again(WouldLose::of(&with(1, 2), None));
     d.checked(now, DOUBLE_CLICK);
-    assert_eq!(d.lose.lines, ["2 uncommitted changes would be lost", "1 commit isn't on main: the branch keeps them"]);
+    assert_eq!(
+        d.lose.lines.in_english(),
+        ["2 uncommitted changes would be lost", "1 commit isn't on main: the branch keeps it"]
+    );
     assert_eq!((d.button(), d.remove_is_default(), d.delete_branch()), (Button::Remove, false, false));
     // A later list, the dialog still open: said again; a box the
     // person set stays as they set it.
@@ -79,12 +83,15 @@ fn what_cant_be_known_is_said_and_never_reads_as_nothing_to_lose() {
     let mut unread = with(0, 0);
     unread.state = State::Unreadable { reason: "index file corrupt".into() };
     let d = dialog(&unread);
-    assert_eq!(d.lose.lines, ["Git couldn't read it: what removing it would lose isn't known"]);
+    assert_eq!(d.lose.lines.in_english(), ["Git couldn't read it: what removing it would lose isn't known"]);
     assert!(!d.remove_is_default() && !d.delete_branch());
     let mut alone = with(0, 0);
     alone.state = State::Read(Facts { last_commit_at: None, compared_with: ComparedWith::Head, uncommitted: 0 });
     let d = dialog(&alone);
-    assert_eq!(d.lose.lines, ["It couldn't be compared with a default branch: its commits may be on no other"]);
+    assert_eq!(
+        d.lose.lines.in_english(),
+        ["It couldn't be compared with a default branch: its commits may be on no other"]
+    );
     assert!(!d.remove_is_default());
 }
 
@@ -99,7 +106,7 @@ fn force_goes_only_with_a_separate_click_after_a_refusal_and_the_list_after_it()
     // asked for after it has said again what would go.
     d.on_answer(Err(NotRemoved::Refused("'/h/yori-links' contains modified or untracked files".into())), 0);
     assert_eq!((d.button(), d.press(now)), (Button::Checking, None));
-    assert_eq!(d.said(), Some("'/h/yori-links' contains modified or untracked files"));
+    assert_eq!(d.said().in_english().as_deref(), Some("'/h/yori-links' contains modified or untracked files"));
     d.checked(now, DOUBLE_CLICK);
     assert_eq!(d.button(), Button::RemoveAnyway);
     assert!(!d.remove_is_default(), "Remove anyway is never the default");
@@ -109,7 +116,10 @@ fn force_goes_only_with_a_separate_click_after_a_refusal_and_the_list_after_it()
     assert_eq!(d.press(now + DOUBLE_CLICK), Some(Removal { force: true, delete_branch: false }));
     // A lock still refuses: the dialog stays, saying so.
     refused(&mut d, "cannot remove a locked working tree", now);
-    assert_eq!((d.button(), d.said()), (Button::RemoveAnyway, Some("cannot remove a locked working tree")));
+    assert_eq!(
+        (d.button(), d.said().in_english().as_deref()),
+        (Button::RemoveAnyway, Some("cannot remove a locked working tree"))
+    );
 }
 
 #[test]
@@ -118,22 +128,22 @@ fn a_machine_that_never_answered_offers_no_force() {
     let mut d = dialog(&with(0, 0));
     d.press(now);
     d.on_answer(Err(NotRemoved::Unanswered("that machine isn't connected".into())), 0);
-    assert_eq!((d.button(), d.said()), (Button::Remove, Some("that machine isn't connected")));
+    assert_eq!((d.button(), d.said().in_english().as_deref()), (Button::Remove, Some("that machine isn't connected")));
     assert_eq!(d.press(now), Some(Removal { force: false, delete_branch: true }));
 }
 
 #[test]
 fn what_happened_is_worded_from_the_machines_answer() {
     let d = dialog(&with(0, 0));
-    assert_eq!(d.done_words(&BranchOutcome::NotAsked), "Removed yori-links.");
+    assert_eq!(d.done_words(&BranchOutcome::NotAsked).in_english(), "Removed yori-links.");
     let deleted = BranchOutcome::Deleted { branch: "feat/links".into() };
-    assert_eq!(d.done_words(&deleted), "Removed yori-links. Deleted branch feat/links.");
+    assert_eq!(d.done_words(&deleted).in_english(), "Removed yori-links. Deleted branch feat/links.");
     let kept = BranchOutcome::Kept {
         branch: "feat/links".into(),
         reason: "the branch 'feat/links' is not fully merged".into(),
     };
     assert_eq!(
-        d.done_words(&kept),
+        d.done_words(&kept).in_english(),
         "Removed yori-links. Kept feat/links: the branch 'feat/links' is not fully merged."
     );
 }
@@ -144,7 +154,7 @@ fn a_detached_worktree_has_no_branch_to_delete() {
     detached.head = Head::Detached("3f2a9c1d5e".into());
     let mut d = dialog(&detached);
     assert_eq!(d.lose.branch, None);
-    assert_eq!(d.lose.lines, ["2 commits aren't on main: no branch keeps them (detached at 3f2a9c1)"]);
+    assert_eq!(d.lose.lines.in_english(), ["2 commits aren't on main: no branch keeps them (detached at 3f2a9c1)"]);
     d.toggle_branch();
     assert!(!d.delete_branch(), "no box to tick");
     assert_eq!(d.press(Instant::now()), Some(Removal { force: false, delete_branch: false }));

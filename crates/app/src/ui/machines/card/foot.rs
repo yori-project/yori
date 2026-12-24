@@ -29,7 +29,7 @@ impl Pen<'_, '_> {
         let y = y + 1.0 + 12.0;
         let end = if removing { self.right } else { self.asks(y, offers) };
         let note = match (said, removing) {
-            (_, true) => Some((self.look.show(machines::removing()), ui.label)),
+            (_, true) => Some((self.look.show(words::removing()), ui.label)),
             (Some(said), false) => {
                 Some((self.look.show(said.text.clone()), if said.refused { ui.needs_you_text } else { ui.label }))
             }

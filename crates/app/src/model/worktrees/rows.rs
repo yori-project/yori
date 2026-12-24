@@ -6,16 +6,15 @@
 //! one it couldn't compare is never "nothing to lose", and one it hasn't
 //! measured yet says so in place of a size (D27).
 
-use crate::language::Languages;
+use crate::language::messages::{changes, files, words, worktrees};
+use crate::language::{Message, Said, Theirs};
 use crate::model::machines::seen_short;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 use yori_client::TerminalId;
 use yori_client::history::words::Local;
-use yori_client::worktrees::{
-    AgainstDefault, ComparedWith, DiskSize, Head, Repository, State, Worktree, Worktrees, disk_size,
-};
+use yori_client::worktrees::{AgainstDefault, ComparedWith, DiskSize, Head, Repository, State, Worktree, Worktrees};
 
 /// How many letters of a detached commit's id are shown.
 const SHORT_ID: usize = 7;
@@ -33,12 +32,26 @@ pub const CARD_GAP: f32 = 4.0;
 /// A size on disk in words: "104 MB", "19.2 GB"; "measuring…" while its
 /// daemon measures it; "size unknown" once the daemon has said it
 /// couldn't.
-pub fn size_words(size: DiskSize) -> String {
+pub fn size_words(size: DiskSize) -> Message {
     match size {
         DiskSize::Known(bytes) => disk_size(bytes),
-        DiskSize::Measuring => "measuring…".into(),
-        DiskSize::Unknown => "size unknown".into(),
+        DiskSize::Measuring => worktrees::measuring(),
+        DiskSize::Unknown => worktrees::size_unknown(),
     }
+}
+
+/// `bytes` on disk: whole megabytes under a gigabyte ("104 MB"), one
+/// decimal from a gigabyte ("19.2 GB"), in powers of 1000, rounded to the
+/// nearest.
+pub(super) fn disk_size(bytes: u64) -> Message {
+    const MB: u64 = 1_000_000;
+    const TENTH_OF_A_GB: u64 = 100 * MB;
+    let megabytes = bytes.saturating_add(MB / 2) / MB;
+    if megabytes < 1000 {
+        return files::megabytes(Theirs::number(megabytes));
+    }
+    let tenths = bytes.saturating_add(TENTH_OF_A_GB / 2) / TENTH_OF_A_GB;
+    files::gigabytes(Theirs::number(format!("{}.{}", tenths / 10, tenths % 10)))
 }
 
 /// A mark on a worktree's card.
@@ -54,11 +67,11 @@ pub enum Mark {
 
 impl Mark {
     /// The mark's words.
-    pub fn words(self) -> &'static str {
+    pub fn words(self) -> Message {
         match self {
-            Mark::Locked => "locked",
-            Mark::FolderGone => "folder gone",
-            Mark::NothingToLose => "nothing to lose",
+            Mark::Locked => worktrees::locked(),
+            Mark::FolderGone => worktrees::folder_gone(),
+            Mark::NothingToLose => worktrees::nothing_to_lose(),
         }
     }
 }
@@ -68,7 +81,7 @@ impl Mark {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Age {
     /// "2d ago".
-    pub short: String,
+    pub short: Said,
     /// "2026-11-14 10:02:07".
     pub exact: String,
 }
@@ -79,7 +92,7 @@ impl Age {
     /// answered, against that machine's clock and never this device's,
     /// and the time gone by here since.
     pub fn of(at: u64, list: &Worktrees, since: Duration) -> Age {
-        Age { short: Languages::english(&seen_short(list.age(at) + since)), exact: Local::of(at).stamp() }
+        Age { short: seen_short(list.age(at) + since), exact: Local::of(at).stamp() }
     }
 }
 
@@ -91,7 +104,7 @@ pub struct Line {
     /// Its folder's name.
     pub name: String,
     /// Its branch, or "detached at 3f2a9c1".
-    pub head: String,
+    pub head: Said,
     /// Its marks, in the order drawn.
     pub marks: Vec<Mark>,
     /// When git made it, where known, in milliseconds since 1970 on its
@@ -105,7 +118,7 @@ pub struct Line {
     /// How many changes aren't committed; `None` when it couldn't be read.
     pub uncommitted: Option<u32>,
     /// Why git couldn't read it, in git's words.
-    pub unreadable: Option<String>,
+    pub unreadable: Option<Said>,
     /// The terminals working there, as the daemon said: each is named
     /// where it is drawn, as the branch switcher names its place ("web ·
     /// studio").
@@ -133,16 +146,13 @@ pub struct Against {
 
 impl Against {
     /// "in 6 files", "in 1 file".
-    pub fn files(&self) -> String {
-        match self.counts.files_changed {
-            1 => "in 1 file".into(),
-            n => format!("in {n} files"),
-        }
+    pub fn files(&self) -> Message {
+        worktrees::in_files(self.counts.files_changed.into())
     }
 
     /// "1 ahead".
-    pub fn ahead(&self) -> String {
-        format!("{} ahead", self.counts.ahead)
+    pub fn ahead(&self) -> Message {
+        worktrees::ahead(self.counts.ahead.into())
     }
 }
 
@@ -248,27 +258,20 @@ fn heading(repository: &Repository, worktrees: &[&Worktree], bytes: u64) -> Row 
 
 /// What a repository's heading says at its right: "2 worktrees · 19.3
 /// GB", "1 worktree · measuring…".
-pub fn heading_words(worktrees: usize, size: DiskSize) -> String {
-    let count = if worktrees == 1 { "1 worktree".to_string() } else { format!("{worktrees} worktrees") };
-    format!("{count} · {}", size_words(size))
+pub fn heading_words(linked: usize, size: DiskSize) -> Message {
+    words::joined(worktrees::count(linked as u64), size_words(size))
 }
 
 /// What the list's heading says of `list`, `since` after it came: "3
 /// linked worktrees in 2 repositories · searched 3m ago" (an age as a
 /// row's, [`Age::of`]), and that the search stopped at one of its bounds.
-pub fn summary(list: &Worktrees, since: Duration) -> String {
-    let linked = list.repositories.iter().map(|r| r.worktrees.len()).sum();
-    let count = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
-    let searched = match Languages::english(&seen_short(list.age(list.searched_at) + since)).as_str() {
-        "now" => "searched just now".to_string(),
-        age => format!("searched {age}"),
-    };
-    let cut = if list.cut { " · the search was cut short: there may be more" } else { "" };
-    format!(
-        "{} in {} · {searched}{cut}",
-        count(linked, "linked worktree", "linked worktrees"),
-        count(list.repositories.len(), "repository", "repositories")
-    )
+pub fn summary(list: &Worktrees, since: Duration) -> Message {
+    let linked = list.repositories.iter().map(|r| r.worktrees.len() as u64).sum();
+    let age = list.age(list.searched_at) + since;
+    let searched = if age < Duration::from_secs(60) { words::just_now().into() } else { seen_short(age) };
+    let repositories = list.repositories.len() as u64;
+    let summary = worktrees::summary(worktrees::linked(linked), worktrees::repositories(repositories), searched);
+    if list.cut { words::joined(summary, worktrees::cut()) } else { summary }
 }
 
 /// A folder's name, as a row and the dialog say it.
@@ -293,7 +296,7 @@ fn line(w: &Worktree) -> Line {
         against,
         uncommitted: facts.map(|f| f.uncommitted),
         unreadable: match &w.state {
-            State::Unreadable { reason } => Some(reason.clone()),
+            State::Unreadable { reason } => Some(Said::AsSent(reason.clone())),
             State::Read(_) => None,
         },
         terminals: w.terminals.clone(),
@@ -302,10 +305,10 @@ fn line(w: &Worktree) -> Line {
 }
 
 /// A worktree's branch, or "detached at 3f2a9c1".
-pub fn head_words(head: &Head) -> String {
+pub fn head_words(head: &Head) -> Said {
     match head {
-        Head::Branch(branch) => branch.clone(),
-        Head::Detached(commit) => format!("detached at {}", &commit[..commit.len().min(SHORT_ID)]),
+        Head::Branch(branch) => Theirs::name(branch).into(),
+        Head::Detached(commit) => changes::detached_at(Theirs::id(&commit[..commit.len().min(SHORT_ID)])).into(),
     }
 }
 

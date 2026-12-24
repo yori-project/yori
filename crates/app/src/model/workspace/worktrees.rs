@@ -19,8 +19,8 @@ use super::super::worktrees::WorktreesEffect;
 use super::super::worktrees::view::View;
 use super::tabs::{Group, MAX_TABS};
 use super::{Daemon, Effect, Workspace};
-use crate::language::Languages;
-use crate::language::Said;
+use crate::language::messages::refusals;
+use crate::language::{Said, Theirs};
 use crate::model::commands::Command;
 use std::path::PathBuf;
 
@@ -30,17 +30,14 @@ impl Workspace {
     /// Why `machine`'s worktrees can't be asked for now, if they can't:
     /// it isn't this home's (only a machine you own), or it can't be
     /// reached.
-    pub(super) fn worktrees_refused(&self, machine: &MachineId) -> Option<String> {
+    pub(super) fn worktrees_refused(&self, machine: &MachineId) -> Option<Said> {
         let Some(m) = self.machines.get(machine) else {
-            return Some(
-                self.removed(machine)
-                    .map_or_else(|| "that machine is no longer dialed".into(), |why| Languages::english(&why)),
-            );
+            return Some(self.removed(machine).unwrap_or_else(|| refusals::no_longer_dialed().into()));
         };
         if m.is_shared() {
-            return Some(format!("only an owner of {} lists its worktrees", m.name));
+            return Some(refusals::only_owner_worktrees(Theirs::name(&m.name)).into());
         }
-        self.refused_on(machine).as_ref().map(Languages::english)
+        self.refused_on(machine)
     }
 
     /// How many linked worktrees the icon on `machine`'s sidebar row
@@ -58,7 +55,7 @@ impl Workspace {
     /// then followed by another). Why it wasn't asked, if it couldn't be.
     pub(super) fn ask_worktrees(&mut self, machine: &MachineId) -> Result<(), Said> {
         if let Some(why) = self.worktrees_refused(machine) {
-            return Err(why.into());
+            return Err(why);
         }
         if self.worktrees.listings.entry(machine.clone()).or_default().want_read() {
             self.effects.push(Effect::Worktrees(WorktreesEffect::List { machine: machine.clone() }));
@@ -71,7 +68,7 @@ impl Workspace {
     fn read_worktrees_tab(&mut self, pane: PaneId) {
         let Some(machine) = self.worktrees.views.get(&pane).map(|v| v.machine.clone()) else { return };
         if let Err(why) = self.ask_worktrees(&machine) {
-            self.worktrees.listings.entry(machine).or_default().problem = Some(Languages::english(&why));
+            self.worktrees.listings.entry(machine).or_default().problem = Some(why);
             return;
         }
         self.read_detail_again(pane);
@@ -150,7 +147,7 @@ impl Workspace {
     /// machine), and ask for its list.
     pub fn open_worktrees(&mut self, machine: &MachineId) -> Result<(), Said> {
         if let Some(why) = self.worktrees_refused(machine) {
-            return Err(why.into());
+            return Err(why);
         }
         let open = self.worktrees.views.iter().find(|(_, v)| &v.machine == machine).map(|(p, _)| *p);
         if let Some(pane) = open {
@@ -160,7 +157,7 @@ impl Workspace {
             return Ok(());
         }
         if self.layout.tabs().len() + self.strip.unshown >= MAX_TABS {
-            return Err(format!("at most {MAX_TABS} tabs are open on this device: close some first").into());
+            return Err(refusals::too_many_tabs(Theirs::number(MAX_TABS)).into());
         }
         let name = self.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default();
         let pane = self.layout.new_pane_id();
@@ -234,10 +231,10 @@ impl Workspace {
             };
             return self.open_worktrees(&machine);
         }
-        let (pane, view) = self.worktrees_view().ok_or("there's no worktrees tab open: `worktrees.open` opens one")?;
+        let (pane, view) = self.worktrees_view().ok_or_else(refusals::no_worktrees_tab)?;
         let path = match args.first() {
             Some(path) => PathBuf::from(path),
-            None => view.selected.clone().ok_or("which worktree? select one, or give its path")?,
+            None => view.selected.clone().ok_or_else(refusals::which_worktree)?,
         };
         self.open_clean_up(pane, &path)
     }

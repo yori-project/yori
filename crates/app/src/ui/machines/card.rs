@@ -8,7 +8,7 @@ use super::home_relay::draw_home_relay;
 use super::plan::{Line, Plan};
 use super::version::draw_version;
 use super::{CHIP, FIELD, Ink, LABEL, LINE, NAME_FIELD, PAD, ROW, SSH_FIELD, button, field, text};
-use crate::language::messages::{commands, machines, sharing};
+use crate::language::messages::{commands, machines, sharing, words};
 use crate::language::{Message, Shown, Theirs};
 use crate::model::layout::Rect;
 use crate::model::machines::Reach;
@@ -250,7 +250,7 @@ impl<'a> Pen<'a, '_> {
         let port = m.ssh.as_ref().and_then(|s| s.port).map(|p| self.look.show(machines::ssh_port(Theirs::number(p))));
         let port_w = port.as_ref().map_or(0.0, |p| self.fonts.measure(Face::Ui, self.small, p.text()) + 10.0);
         let clears = m.ssh.is_some() && typing.is_none();
-        let clear = self.look.show(machines::clear());
+        let clear = self.look.show(words::clear());
         let clear_w =
             if clears { self.fonts.measure(Face::UiMedium, self.small, clear.text()) + 20.0 + 10.0 } else { 0.0 };
         let field_w = (self.right - self.value_x - port_w - clear_w).clamp(0.0, SSH_FIELD);
@@ -274,7 +274,7 @@ impl<'a> Pen<'a, '_> {
         let m = self.p.m;
         let (target, name) =
             (Target::CardClear(m.id.clone()), self.look.show(machines::clear_ssh(Theirs::name(&m.name))));
-        let label = self.look.show(machines::clear());
+        let label = self.look.show(words::clear());
         button(self.s, self.look, self.fonts, after + clear_w - 10.0, field.y + 2.0, label, target, name, false);
     }
 

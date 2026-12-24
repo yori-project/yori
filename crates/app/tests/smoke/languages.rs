@@ -1,15 +1,14 @@
 //! The smoke checks of the app's languages: `languages`, a person's own pack
 //! read as they edit it, and those in the language made for tests, in which
-//! every word drawn must come from a pack: `test_language` (the footer),
-//! `test_language_window` (the sidebar, tabs and pane bars),
-//! `test_language_settings`, `test_language_jump`,
-//! `test_language_sharing` (the Share dialog, a person's card and the chat),
-//! and those of `languages/`.
+//! every word drawn must come from a pack: here the window's own parts, in
+//! `languages/` a tab's each.
 
 #[path = "languages/files.rs"]
 mod files;
 #[path = "languages/machines.rs"]
 mod machines;
+#[path = "languages/worktrees.rs"]
+mod worktrees;
 
 use super::*;
 

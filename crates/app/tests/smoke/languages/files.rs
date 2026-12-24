@@ -7,13 +7,13 @@
 use super::*;
 use crate::part2::strs;
 
-const SETTINGS: Option<&str> = Some("language = \"qps-Ploc\"\ncursor_blink = false\n");
+pub(super) const SETTINGS: Option<&str> = Some("language = \"qps-Ploc\"\ncursor_blink = false\n");
 
 /// What the views draw as it is in every language: the keys and signs of
-/// their buttons, git's own words, and the folders, files and branches made
-/// here where they are drawn beside others.
-const AS_WRITTEN: [&str; 9] =
-    ["Aa", ".*", "git", "HEAD", "main", "topic", "feature", "~/notes", "old.txt → renamed.txt"];
+/// their buttons, a changed file's mark, git's own words, and the folders,
+/// files and branches made here where they are drawn beside others.
+const AS_WRITTEN: [&str; 10] =
+    ["Aa", ".*", "M", "git", "HEAD", "main", "topic", "feature", "~/notes", "old.txt → renamed.txt"];
 
 #[test]
 #[ignore = "needs a display server: just app-smoke"]
@@ -140,13 +140,13 @@ fn assert_branches(app: &Smoke) {
 }
 
 /// Every word drawn is a pack's, or a name, path or line of the files shown.
-fn assert_files(app: &Smoke) {
+pub(super) fn assert_files(app: &Smoke) {
     assert_theirs_known(app, &all_texts(app));
 }
 
 /// As [`assert_files`], for what a menu or a question draws over the rest,
 /// from its message `first` on.
-fn assert_over(app: &Smoke, first: &str) {
+pub(super) fn assert_over(app: &Smoke, first: &str) {
     assert_theirs_known(app, &texts_from(app, first));
 }
 
@@ -154,22 +154,29 @@ fn assert_theirs_known(app: &Smoke, texts: &[Value]) {
     let state = app.state();
     let lines = lines_of(&state);
     let mut planted = planted_on(&state);
-    // Line numbers, how many lines changed and where a hunk starts; and a
-    // line's coloured runs, or as much of it as fits.
+    // Commits, line numbers, how many lines changed and where a hunk starts; and a
+    // line's coloured runs, or as much of it or of a path as fits.
     let known = |words: &&str| {
-        let start = words.trim_end_matches('…');
-        !words.contains(char::is_alphabetic) || lines.iter().any(|line| line.contains(start))
+        let start = words.trim_matches('…').trim_start_matches(['+', '-', ' ']);
+        let commit = words.len() == 7 && words.chars().all(|c| c.is_ascii_hexdigit());
+        commit || !words.contains(char::is_alphabetic) || lines.iter().any(|line| line.contains(start))
     };
     let drawn = texts.iter().flat_map(parts).filter(|part| part["from"] == "theirs");
     planted.extend(drawn.filter_map(|part| part["text"].as_str()).filter(known).map(str::to_string));
     assert_words_from_packs(texts, &borrowed(&planted));
 }
 
-/// The lines of the file in the viewer, and a picker's.
+/// The lines of the file in the viewer, a picker's, and those and the paths
+/// of a worktrees tab.
 fn lines_of(state: &Value) -> Vec<String> {
     let mut lines = values_of(&state["changes"]["picker"], &["label"]);
     if state["viewer"].is_object() {
         lines.extend(strs(&state["viewer"]["rows"]).into_iter().map(str::to_string));
+    }
+    let worktrees = &state["worktrees"];
+    lines.extend(values_of(worktrees, &["path"]));
+    for shown in [&worktrees["detail"]["diff"], &worktrees["detail"]["text"]] {
+        lines.extend(shown["lines"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string));
     }
     lines
 }
@@ -178,7 +185,7 @@ fn planted_on(state: &Value) -> Vec<String> {
     let mut planted = names_in(state);
     planted.extend(AS_WRITTEN.map(str::to_string));
     let named = ["name", "path", "folder", "file", "branch", "base", "from", "filter", "subject", "value", "language"];
-    for part in ["sidebar", "changes", "switcher", "viewer", "tabs", "panes"] {
+    for part in ["sidebar", "changes", "switcher", "viewer", "worktrees", "tabs", "panes"] {
         planted.extend(values_of(&state[part], &named));
     }
     // A diff's lines, behind the sign of what was done to each.

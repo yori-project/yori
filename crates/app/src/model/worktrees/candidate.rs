@@ -1,5 +1,7 @@
 //! Bind a check to the worktree as last seen. Size updates alone are harmless.
 
+use crate::language::Message;
+use crate::language::messages::worktrees;
 use std::path::{Path, PathBuf};
 use yori_client::worktrees::{DiskSize, Facts, Head, Worktree};
 
@@ -22,7 +24,27 @@ pub(super) struct Identity {
 pub(super) enum Eligibility {
     Ready,
     Individual,
-    Skip(&'static str),
+    Skip(Skipped),
+}
+
+/// Why a worktree is left out of a clean up of several.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Skipped {
+    FolderGone,
+    Locked,
+    ActiveTerminal,
+    Unreadable,
+}
+
+impl Skipped {
+    pub(super) fn why(self) -> Message {
+        match self {
+            Skipped::FolderGone => worktrees::folder_gone(),
+            Skipped::Locked => worktrees::locked(),
+            Skipped::ActiveTerminal => worktrees::active_terminal(),
+            Skipped::Unreadable => worktrees::unread(),
+        }
+    }
 }
 
 impl Candidate {
@@ -57,16 +79,16 @@ impl Candidate {
 
 fn eligibility(tree: &Worktree) -> Eligibility {
     if tree.gone {
-        return Eligibility::Skip("folder missing");
+        return Eligibility::Skip(Skipped::FolderGone);
     }
     if tree.locked {
-        return Eligibility::Skip("locked");
+        return Eligibility::Skip(Skipped::Locked);
     }
     if !tree.terminals.is_empty() {
-        return Eligibility::Skip("active terminal");
+        return Eligibility::Skip(Skipped::ActiveTerminal);
     }
     if tree.facts().is_none() {
-        return Eligibility::Skip("Git could not read this folder");
+        return Eligibility::Skip(Skipped::Unreadable);
     }
     if tree.has_nothing_to_lose() { Eligibility::Ready } else { Eligibility::Individual }
 }

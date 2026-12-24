@@ -2,6 +2,7 @@
 //! for it.
 
 use super::*;
+use crate::language::InEnglish as _;
 
 /// Tab `pane`'s `Read` effects, as the files asked for.
 fn text_asks(effects: &[Effect]) -> Vec<String> {
@@ -180,5 +181,5 @@ fn the_diff_starts_from_what_the_daemon_compared_the_worktree_with_and_follows_e
     unreadable.repositories[0].worktrees[1].state = State::Unreadable { reason: "index file corrupt".into() };
     listed_again(&mut w, &local, unreadable);
     let detail = w.worktrees.views[&pane].detail.clone().unwrap();
-    assert_eq!(detail.unreadable.as_deref(), Some("index file corrupt"));
+    assert_eq!(detail.unreadable.as_ref().in_english().as_deref(), Some("index file corrupt"));
 }

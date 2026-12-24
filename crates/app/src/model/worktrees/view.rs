@@ -8,7 +8,7 @@ use super::clean_up::{CleanUp, Stage};
 use super::detail::Detail;
 use super::listing::Listing;
 use super::rows::{CARD_GAP, Row};
-use crate::language::messages::{panes, words};
+use crate::language::messages::{panes, words, worktrees};
 use crate::language::{Said, Theirs};
 use crate::model::layout::TabId;
 use crate::model::machines::MachineId;
@@ -36,7 +36,7 @@ pub struct View {
     /// Clean up's dialog, while open.
     pub clean_up: Option<CleanUp>,
     /// What the last removal did, said once a list showed it gone.
-    pub said: Option<String>,
+    pub said: Option<Said>,
     /// The file whose text is being read, as its machine was asked: one
     /// read at a time for the tab, whichever worktree shows, so an answer
     /// is never taken for another file's or another worktree's.
@@ -141,7 +141,7 @@ impl View {
             return;
         }
         match &listing.problem {
-            Some(why) => dialog.unlisted(why),
+            Some(why) => dialog.unlisted(why.clone()),
             None => dialog.checked(now, yori_proto::timers::get().double_click),
         }
     }
@@ -156,15 +156,17 @@ impl View {
         let Stage::Removed(removed) = &dialog.stage else { return };
         match listing.list.as_ref().filter(|list| list.is_after(removed)) {
             Some(_) if listing.find(&dialog.lose.path).is_some() => {
-                dialog.stage = Stage::Failed(format!("{} still lists {}", self.machine_name, dialog.lose.name));
+                dialog.stage = Stage::Failed(
+                    worktrees::still_lists(Theirs::name(&self.machine_name), Theirs::name(&dialog.lose.name)).into(),
+                );
             }
             Some(_) => {
-                self.said = Some(dialog.done_words(&removed.branch));
+                self.said = Some(dialog.done_words(&removed.branch).into());
                 self.clean_up = None;
             }
             None => {
                 if let Some(why) = listing.problem.as_ref().filter(|_| !listing.reading) {
-                    dialog.unlisted(why);
+                    dialog.unlisted(why.clone());
                 }
             }
         }
@@ -213,6 +215,7 @@ mod tests {
     use super::super::clean_up::WouldLose;
     use super::super::listing::tests::{listed, listed_at, repository, worktree};
     use super::*;
+    use crate::language::InEnglish as _;
     use yori_client::worktrees::{BranchOutcome, Generation, Removed};
 
     fn studio() -> (View, Listing) {
@@ -309,7 +312,7 @@ mod tests {
         listing.on_read(Err("the machine didn't answer".into()), Instant::now());
         v.on_listed(&listing, now);
         assert_eq!(v.said, None);
-        let failed = v.clean_up.as_ref().unwrap().said().unwrap().to_string();
+        let failed = v.clean_up.as_ref().unwrap().said().unwrap().in_english();
         assert_eq!(failed, "couldn't list the worktrees again: the machine didn't answer");
         // A list read after the removal that still has it: nothing is
         // claimed either.
@@ -317,13 +320,16 @@ mod tests {
         removed(&mut v, &listing, BranchOutcome::NotAsked, 5);
         list_again(&mut listing, api_at(6, true));
         v.on_listed(&listing, now);
-        assert_eq!((v.said.clone(), v.clean_up.as_ref().unwrap().said()), (None, Some("studio still lists fix")));
+        assert_eq!(
+            (v.said.clone(), v.clean_up.as_ref().unwrap().said().in_english().as_deref()),
+            (None, Some("studio still lists fix"))
+        );
         // Gone from a list read after it: said, the dialog closed, the
         // row let go of.
         removed(&mut v, &listing, BranchOutcome::Deleted { branch: "fix".into() }, 7);
         list_again(&mut listing, api_at(8, false));
         v.on_listed(&listing, now);
-        assert_eq!(v.said.as_deref(), Some("Removed fix. Deleted branch fix."));
+        assert_eq!(v.said.as_ref().in_english().as_deref(), Some("Removed fix. Deleted branch fix."));
         assert!(v.clean_up.is_none() && v.selected.is_none());
     }
 
@@ -352,6 +358,9 @@ mod tests {
         v.on_listed(&listing, now);
         let dialog = v.clean_up.as_ref().unwrap();
         assert_eq!(dialog.button(), crate::model::worktrees::clean_up::Button::Remove);
-        assert_eq!(dialog.said(), Some("couldn't list the worktrees again: the machine didn't answer"));
+        assert_eq!(
+            dialog.said().in_english().as_deref(),
+            Some("couldn't list the worktrees again: the machine didn't answer")
+        );
     }
 }

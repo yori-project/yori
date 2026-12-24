@@ -6,7 +6,7 @@ use super::{CardLine, Foot, foot};
 use crate::language::Message;
 use crate::language::Said;
 use crate::language::Theirs;
-use crate::language::messages::{machines, refusals, sharing};
+use crate::language::messages::{machines, refusals, words};
 use crate::model::machines::{MachineId, MachineView};
 use yori_client::SessionId;
 
@@ -36,7 +36,7 @@ impl Question {
     /// The button that does it.
     pub fn confirm(self) -> Message {
         match self {
-            Question::Remove | Question::RemoveAnyway => sharing::remove(),
+            Question::Remove | Question::RemoveAnyway => words::remove(),
             Question::Leave => machines::leave(),
         }
     }

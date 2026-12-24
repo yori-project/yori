@@ -4,7 +4,9 @@
 //! never), reads every fact itself and words its own refusals (D27):
 //! nothing is guessed here.
 
+use super::answers::as_sent;
 use super::{Notice, Notify};
+use crate::language::messages::refusals;
 use crate::model::machines::MachineId;
 use crate::model::worktrees::{NotRemoved, WorktreesEffect, WorktreesNotice};
 use std::collections::HashMap;
@@ -32,7 +34,7 @@ impl Refreshes {
             WorktreesEffect::List { machine } | WorktreesEffect::Remove { machine, .. } => machine,
         };
         let Some(client) = of(machine) else {
-            let unanswered = effect.unanswered("that machine isn't connected".to_string());
+            let unanswered = effect.unanswered(refusals::machine_not_connected().into());
             return tokio::spawn(async move { notify.send(Notice::Worktrees(unanswered)).await });
         };
         match effect {
@@ -69,7 +71,7 @@ impl Reader {
         let (_client, listed) = match first {
             Ok(answer) => answer,
             Err(e) => {
-                let result = Err(e.to_string());
+                let result = Err(as_sent(e));
                 notify.send(Notice::Worktrees(WorktreesNotice::Listed { machine, result })).await;
                 return;
             }
@@ -112,8 +114,8 @@ async fn read(mut options: Options, remote: Option<MachineId>) -> Result<(Client
 /// gave none to go on (never asked, never heard back).
 fn not_removed(error: Error) -> NotRemoved {
     match error {
-        Error::Refused(why) => NotRemoved::Refused(why),
-        other => NotRemoved::Unanswered(other.to_string()),
+        Error::Refused(why) => NotRemoved::Refused(as_sent(why)),
+        other => NotRemoved::Unanswered(as_sent(other)),
     }
 }
 
@@ -126,7 +128,7 @@ mod tests {
         let said = |error| not_removed(error);
         assert_eq!(
             said(Error::Refused("contains modified files".into())),
-            NotRemoved::Refused("contains modified files".into())
+            NotRemoved::Refused(as_sent("contains modified files"))
         );
         // Never asked (a path the wire can't carry), or never heard back.
         for unasked in [Error::NotAnswered("not a path".into()), Error::Disconnected, Error::Closed] {

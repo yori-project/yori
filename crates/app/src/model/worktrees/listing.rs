@@ -6,6 +6,7 @@
 
 use super::candidate::Candidate;
 use super::rows::{Age, Row, matching_rows, rows, summary};
+use crate::language::{Message, Said};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::path::PathBuf;
@@ -33,7 +34,7 @@ pub struct Listing {
     /// Another was wanted meanwhile.
     again: bool,
     /// Why the last ask failed; what was listed before stays.
-    pub problem: Option<String>,
+    pub problem: Option<Said>,
     /// The rows of `list`, built when it came.
     rows: Vec<Row>,
     ready_rows: Vec<Row>,
@@ -76,7 +77,7 @@ impl Listing {
 
     /// An ask was answered, at `now`. Whether to ask again, for one
     /// wanted meanwhile.
-    pub fn on_read(&mut self, result: Result<Worktrees, String>, now: Instant) -> bool {
+    pub fn on_read(&mut self, result: Result<Worktrees, Said>, now: Instant) -> bool {
         self.reading = false;
         self.reads += 1;
         match result {
@@ -148,7 +149,7 @@ impl Listing {
     }
 
     /// What the list's heading says at `now`, once a list has come.
-    pub fn summary(&self, now: Instant) -> Option<String> {
+    pub fn summary(&self, now: Instant) -> Option<Message> {
         let (list, came) = (self.list.as_ref()?, self.came?);
         Some(summary(list, now.saturating_duration_since(came)))
     }
@@ -187,6 +188,7 @@ impl Listing {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::language::InEnglish as _;
     use std::path::PathBuf;
     use yori_client::worktrees::{AgainstDefault, ComparedWith, DiskSize, Facts, Generation, Head, State};
 
@@ -238,7 +240,7 @@ pub(crate) mod tests {
         assert!(l.reading);
         assert!(!l.on_read(Err("the machine didn't answer".into()), Instant::now()));
         assert!(!l.reading && l.list.is_some(), "what was listed stays");
-        assert_eq!(l.problem.as_deref(), Some("the machine didn't answer"));
+        assert_eq!(l.problem.as_ref().in_english().as_deref(), Some("the machine didn't answer"));
         // Fresh: an answer to an ask made no earlier than it was wanted.
         let from = l.fresh_from();
         assert!(!l.is_fresh(from) && l.want_read());
@@ -269,7 +271,7 @@ pub(crate) mod tests {
         let api = |trees: Vec<Worktree>| vec![repository("/h/api", trees)];
         let sizes = |l: &Listing| {
             let lines = l.rows().iter().filter_map(Row::line);
-            lines.map(|line| (line.name.clone(), line.head.clone(), line.size)).collect::<Vec<_>>()
+            lines.map(|line| (line.name.clone(), line.head.in_english(), line.size)).collect::<Vec<_>>()
         };
         let mut l = Listing::default();
         l.want_read();
@@ -288,8 +290,8 @@ pub(crate) mod tests {
         // Only the held list can supply its final measurements.
         let of_the_held = vec![sized("/h/typo", "made-again", Unknown), sized("/h/links", "links", Known(7))];
         l.on_measured(listed_at(2, api(of_the_held)), Instant::now());
-        let settled = [("links".into(), "links".into(), Known(7)), ("typo".into(), "made-again".into(), Unknown)];
-        assert_eq!(sizes(&l), settled);
+        let settled = [("links", "links", Known(7)), ("typo", "made-again", Unknown)];
+        assert_eq!(sizes(&l), settled.map(|(name, head, size)| (name.into(), head.into(), size)));
         assert_eq!((l.measured, l.reads, l.reading), (1, reads, false), "it answers no ask");
         // With no list held, there is nothing to take it for.
         let mut empty = Listing::default();
@@ -312,13 +314,13 @@ pub(crate) mod tests {
         l.want_read();
         l.on_read(Ok(list), came);
         let short = |l: &Listing, later: u64| l.age(8 * HOUR, came + Duration::from_millis(later)).unwrap().short;
-        assert_eq!(short(&l, 0), "2h ago");
-        assert_eq!(short(&l, HOUR), "3h ago", "an hour on, with no new list");
-        assert!(l.summary(came).unwrap().ends_with("searched 3m ago"));
-        assert!(l.summary(came + Duration::from_secs(120)).unwrap().ends_with("searched 5m ago"));
+        assert_eq!(short(&l, 0).in_english(), "2h ago");
+        assert_eq!(short(&l, HOUR).in_english(), "3h ago", "an hour on, with no new list");
+        assert!(l.summary(came).unwrap().in_english().ends_with("searched 3m ago"));
+        assert!(l.summary(came + Duration::from_secs(120)).unwrap().in_english().ends_with("searched 5m ago"));
         // An ask that failed keeps the list and when it came.
         l.want_read();
         l.on_read(Err("the machine didn't answer".into()), came + Duration::from_millis(HOUR));
-        assert_eq!(short(&l, HOUR), "3h ago");
+        assert_eq!(short(&l, HOUR).in_english(), "3h ago");
     }
 }

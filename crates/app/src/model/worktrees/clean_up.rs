@@ -12,6 +12,8 @@
 
 use super::NotRemoved;
 use super::rows::{folder_name, head_words};
+use crate::language::messages::{words, worktrees};
+use crate::language::{Message, Said, Theirs};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use yori_client::worktrees::{BranchOutcome, ComparedWith, Head, Removal, Removed, Worktree};
@@ -24,7 +26,7 @@ pub enum Stage {
     /// Remove anyway is offered. Nothing can be removed meanwhile.
     Checking {
         /// What the machine answered the removal just asked, if it refused.
-        refused: Option<String>,
+        refused: Option<Said>,
         /// The list it waits for is one asked for no earlier than this
         /// ([`super::listing::Listing::fresh_from`]).
         fresh_from: u64,
@@ -39,7 +41,7 @@ pub enum Stage {
     /// The machine answered no: Remove anyway is offered.
     Refused {
         /// Its words.
-        why: String,
+        why: Said,
         /// When Remove anyway starts taking a press: a double-click's
         /// time after it was shown, so the second press of a double-click
         /// on Remove, landing where Remove anyway now is, never forces.
@@ -47,7 +49,7 @@ pub enum Stage {
     },
     /// The machine couldn't be asked, or the list after the removal
     /// couldn't be read, and why: nothing more is known.
-    Failed(String),
+    Failed(Said),
     /// Removed, as the machine answered (what became of its branch, and
     /// where the removal comes among its daemon's lists): nothing is said
     /// until a list read after it shows the worktree gone.
@@ -65,7 +67,7 @@ pub struct WouldLose {
     /// Its branch, if it is on one: what the checkbox names.
     pub branch: Option<String>,
     /// What would go, each a line.
-    pub lines: Vec<String>,
+    pub lines: Vec<Said>,
     /// The worktree has nothing to lose: Remove is the default button, and its
     /// branch's box starts ticked.
     pub nothing_to_lose: bool,
@@ -75,7 +77,7 @@ impl WouldLose {
     /// What removing `worktree` would lose, the terminals
     /// the daemon says work there named by `workers` ("A terminal in web ·
     /// studio works here.").
-    pub fn of(worktree: &Worktree, workers: Option<String>) -> WouldLose {
+    pub fn of(worktree: &Worktree, workers: Option<Said>) -> WouldLose {
         let mut lines = would_lose(worktree);
         lines.extend(workers);
         WouldLose {
@@ -118,12 +120,12 @@ pub enum Button {
 
 impl Button {
     /// Its words.
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> Message {
         match self {
-            Button::Remove => "Remove",
-            Button::RemoveAnyway => "Remove anyway",
-            Button::Removing => "Removing…",
-            Button::Checking => "Checking…",
+            Button::Remove => words::remove(),
+            Button::RemoveAnyway => worktrees::remove_anyway(),
+            Button::Removing => words::removing(),
+            Button::Checking => worktrees::checking(),
         }
     }
 }
@@ -170,8 +172,8 @@ impl CleanUp {
 
     /// The list the dialog waits for couldn't be had, and `why`: it says
     /// so, and offers no force.
-    pub fn unlisted(&mut self, why: &str) {
-        self.stage = Stage::Failed(format!("couldn't list the worktrees again: {why}"));
+    pub fn unlisted(&mut self, why: Said) {
+        self.stage = Stage::Failed(worktrees::cant_list_again(why).into());
     }
 
     /// Tick or untick "Also delete branch … if merged".
@@ -182,8 +184,8 @@ impl CleanUp {
     }
 
     /// "Remove yori-links?".
-    pub fn question(&self) -> String {
-        format!("Remove {}?", self.lose.name)
+    pub fn question(&self) -> Message {
+        worktrees::remove_question(Theirs::name(&self.lose.name))
     }
 
     /// The first button as it stands.
@@ -218,7 +220,7 @@ impl CleanUp {
     }
 
     /// What the machine said, to show in the dialog.
-    pub fn said(&self) -> Option<&str> {
+    pub fn said(&self) -> Option<&Said> {
         match &self.stage {
             Stage::Refused { why, .. } | Stage::Failed(why) | Stage::Checking { refused: Some(why), .. } => Some(why),
             _ => None,
@@ -251,40 +253,35 @@ impl CleanUp {
 
     /// "Removed yori-links. Deleted branch feat/links.", once a list shows
     /// it gone.
-    pub fn done_words(&self, outcome: &BranchOutcome) -> String {
-        let removed = format!("Removed {}.", self.lose.name);
+    pub fn done_words(&self, outcome: &BranchOutcome) -> Message {
+        let removed = Theirs::name(&self.lose.name);
         match outcome {
-            BranchOutcome::NotAsked => removed,
-            BranchOutcome::Deleted { branch } => format!("{removed} Deleted branch {branch}."),
-            BranchOutcome::Kept { branch, reason } => format!("{removed} Kept {branch}: {reason}."),
+            BranchOutcome::NotAsked => worktrees::done(removed),
+            BranchOutcome::Deleted { branch } => worktrees::done_deleted(removed, Theirs::name(branch)),
+            BranchOutcome::Kept { branch, reason } => {
+                worktrees::done_kept(removed, Theirs::name(branch), Said::AsSent(reason.clone()))
+            }
         }
     }
 }
 
 /// What removing `worktree` would lose, from the daemon's facts.
-fn would_lose(worktree: &Worktree) -> Vec<String> {
-    let Some(facts) = worktree.facts() else {
-        return vec!["Git couldn't read it: what removing it would lose isn't known".into()];
-    };
-    let mut lines = Vec::new();
-    match facts.uncommitted {
-        0 => {}
-        1 => lines.push("1 uncommitted change would be lost".into()),
-        n => lines.push(format!("{n} uncommitted changes would be lost")),
+fn would_lose(worktree: &Worktree) -> Vec<Said> {
+    let Some(facts) = worktree.facts() else { return vec![worktrees::would_lose_unknown().into()] };
+    let mut lines: Vec<Said> = Vec::new();
+    if facts.uncommitted > 0 {
+        lines.push(worktrees::would_lose_changes(facts.uncommitted.into()).into());
     }
-    let kept = match &worktree.head {
-        Head::Branch(_) => "the branch keeps them".to_string(),
-        Head::Detached(_) => format!("no branch keeps them ({})", head_words(&worktree.head)),
-    };
     match &facts.compared_with {
-        ComparedWith::MergeBase { branch, counts, .. } => match counts.ahead {
-            0 => {}
-            1 => lines.push(format!("1 commit isn't on {branch}: {kept}")),
-            ahead => lines.push(format!("{ahead} commits aren't on {branch}: {kept}")),
-        },
-        ComparedWith::Head | ComparedWith::Nothing => {
-            lines.push("It couldn't be compared with a default branch: its commits may be on no other".into());
+        ComparedWith::MergeBase { counts, .. } if counts.ahead == 0 => {}
+        ComparedWith::MergeBase { branch, counts, .. } => {
+            let (ahead, base) = (counts.ahead.into(), Theirs::name(branch));
+            lines.push(match &worktree.head {
+                Head::Branch(_) => worktrees::commits_kept(ahead, base).into(),
+                Head::Detached(_) => worktrees::commits_unkept(ahead, base, head_words(&worktree.head)).into(),
+            });
         }
+        ComparedWith::Head | ComparedWith::Nothing => lines.push(worktrees::not_compared().into()),
     }
     lines
 }
