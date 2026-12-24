@@ -85,10 +85,18 @@ pub(super) fn slots(view: &View, lines: &[Line]) -> Vec<Slot> {
     out
 }
 
-/// `slot` laid out for a list `width` wide whose entries' words start
-/// `words_x` in.
-pub(super) fn block(fonts: &mut Fonts, look: &Look, slot: &Slot, lines: &[Line], width: f32, words_x: f32) -> Block {
+/// The entries a list shows, how wide it is and how far in their words
+/// start.
+pub(super) struct Listed<'a> {
+    pub(super) lines: &'a [Line],
+    pub(super) width: f32,
+    pub(super) words_x: f32,
+}
+
+/// `slot` laid out for `list`.
+pub(super) fn block(fonts: &mut Fonts, look: &Look, slot: &Slot, list: &Listed) -> Block {
     let z = Sizes::of(look);
+    let Listed { lines, width, words_x } = *list;
     let room = (width - words_x - KIND_ROOM).max(60.0);
     match slot {
         Slot::Row(Row::Day(day)) => Block::Day(look.show(day.clone()).to_uppercase()),

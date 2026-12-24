@@ -12,7 +12,8 @@
 mod layout;
 mod resume;
 
-use self::layout::{Block, Sizes, Slot, block, slots, text_x};
+use self::layout::{Block, Listed, Sizes, Slot, block, slots, text_x};
+use super::canvas::{Canvas, Type};
 use super::scene::{Item, Look, Scene, Target, baseline, clip};
 use super::text::{Face, Fonts};
 use crate::language::messages::{history, words};
@@ -91,7 +92,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, id: Pa
     s.boxed(rect, ui.pane, border, 1.0, look.theme.pane.radius);
     let inner = centred(rect.inset(PAD, PAD, 0.0, PAD));
 
-    let top = heading(s, w, look, fonts, (view, inner));
+    let top = heading(&mut Canvas { s, look, fonts }, w, view, inner);
     let list = Rect::new(rect.x + 1.0, top + 1.0, rect.w - 2.0, (rect.bottom() - top - 2.0).max(0.0));
     s.hit_area(list, Target::History(id, Hit::List), "");
     let lines = w.history_lines(id);
@@ -99,12 +100,12 @@ pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, id: Pa
     let x = inner.x + CARD_PAD;
     let all = slots(view, &lines);
     let words_x = text_x(fonts, &z, x);
-    let indent = words_x - x;
+    let listed = Listed { lines: &lines, width: inner.w - 2.0 * CARD_PAD, words_x: words_x - x };
     // The furthest it scrolls: the first block from which the rest fit.
     let mut most = all.len().saturating_sub(1);
     let mut rest = 0.0;
     for (i, slot) in all.iter().enumerate().rev() {
-        rest += block(fonts, look, slot, &lines, inner.w - 2.0 * CARD_PAD, indent).height(&z);
+        rest += block(fonts, look, slot, &listed).height(&z);
         if rest > list.h - 8.0 {
             break;
         }
@@ -119,7 +120,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, id: Pa
         if y > list.bottom() {
             break;
         }
-        let b = block(fonts, look, slot, &lines, inner.w - 2.0 * CARD_PAD, indent);
+        let b = block(fonts, look, slot, &listed);
         let h = b.height(&z);
         match &b {
             Block::Day(day) => {
@@ -188,19 +189,20 @@ pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, id: Pa
 
 /// The session's name, then its machine's, from the top of `inner`: where
 /// the list may start.
-fn heading(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, (view, inner): (&View, Rect)) -> f32 {
-    let (ui, z) = (&look.theme.ui, Sizes::of(look));
+fn heading(c: &mut Canvas, w: &Workspace, view: &View, inner: Rect) -> f32 {
+    let (ui, z) = (c.ui(), Sizes::of(c.look));
     let name = w.place_name(&view.place).unwrap_or(&view.session_name).to_string();
-    let title = look.show(history::title(Theirs::name(name)));
-    let title = fonts.fit_shown(Face::UiSemibold, z.base * 20.0 / 13.0, title, inner.w);
-    text(s, fonts, Face::UiSemibold, z.base * 20.0 / 13.0, inner.x, inner.y, 30.0, ui.text, title);
+    let title = c.look.show(history::title(Theirs::name(name)));
+    let title_set = Type { face: Face::UiSemibold, size: z.base * 20.0 / 13.0, colour: ui.text };
+    c.fitted_shown(Rect::new(inner.x, inner.y, inner.w, 30.0), title_set, title);
     let here: Said = if &view.machine == w.machines.local_id() {
         words::this_machine().into()
     } else {
         Theirs::name(&view.machine_name).into()
     };
-    let sub = fonts.fit_shown(Face::Ui, z.small, look.show(history::machine_line(here)), inner.w);
-    text(s, fonts, Face::Ui, z.small, inner.x, inner.y + 30.0, z.small_h, ui.label, sub);
+    let line = c.look.show(history::machine_line(here));
+    let line_set = Type { face: Face::Ui, size: z.small, colour: ui.label };
+    c.fitted_shown(Rect::new(inner.x, inner.y + 30.0, inner.w, z.small_h), line_set, line);
     inner.y + 30.0 + z.small_h + 8.0
 }
 
