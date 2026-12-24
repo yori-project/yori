@@ -28,14 +28,18 @@ pub enum Loaded {
 
 /// Read `path`.
 pub fn load(path: &Path) -> Loaded {
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Loaded::Nothing,
-        Err(e) => return Loaded::Kept(config::layout_not_read(shown(path), Theirs::error(e))),
-    };
+    match std::fs::read_to_string(path) {
+        Ok(text) => read(path, &text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Loaded::Nothing,
+        Err(e) => Loaded::Kept(config::layout_not_read(shown(path), Theirs::error(e))),
+    }
+}
+
+/// The layout in `text`, which `path` holds.
+fn read(path: &Path, text: &str) -> Loaded {
     let malformed = |why: String| Loaded::Kept(config::layout_malformed(shown(path), Theirs::error(why)));
     let newer = |by: String| Loaded::Kept(config::layout_newer(shown(path), Theirs::code(by)));
-    let value: serde_json::Value = match serde_json::from_str(&text) {
+    let value: serde_json::Value = match serde_json::from_str(text) {
         Ok(v) => v,
         Err(e) => return malformed(e.to_string()),
     };
@@ -44,7 +48,7 @@ pub fn load(path: &Path) -> Loaded {
         Some(v) if v > u64::from(VERSION) => return newer(format!("version {v}")),
         _ => return malformed(format!("version {}", value["version"])),
     }
-    match read_json::<Saved>(&text, KNOWS) {
+    match read_json::<Saved>(text, KNOWS) {
         Ok(saved) => Loaded::Saved(understood(without_others_tabs(saved), &value)),
         Err(NotRead::NeedsFeatures(needs)) => newer(needs.lacking.join(", ")),
         Err(NotRead::Malformed(e)) => malformed(e.to_string()),
