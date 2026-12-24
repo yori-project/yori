@@ -1587,8 +1587,9 @@ its person hasn't read are the status's.
   chat was up to date, in a chat not seen, shows one titled "kai in api"
   over its first line and "on studio" (`kind` `chat`), under the
   `notify` setting (none when it's off); the session's next replaces it;
-  it is withdrawn once its chat is seen or its count is 0 (read on any of
-  the person's devices).
+  it is withdrawn once its chat is seen or its count falls to 0 (read on
+  any of the person's devices). A count still at 0 withdraws nothing: the
+  machine tells a message first, and its count after.
 - **How it fails**: a machine not reached opens no chat ("that machine
   isn't connected: the chat opens once it is") and the chat opens when it
   is; a watch that ends without saying why, or whose machine is reached

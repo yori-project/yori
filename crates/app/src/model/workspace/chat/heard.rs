@@ -15,8 +15,12 @@ impl Workspace {
         match notice {
             ChatNotice::Event { key, event } => {
                 let Some(chat) = self.chats.get_mut(&key) else { return };
+                let unread = chat.unread();
                 let new = chat.heard(event);
                 chat.settle_dismissed();
+                if unread > 0 && chat.unread() == 0 {
+                    self.notifications.withdraw_chat(&(key.machine.clone(), key.session.clone()));
+                }
                 if let Some(entry) = new {
                     self.chat_note(&key, &entry);
                 }

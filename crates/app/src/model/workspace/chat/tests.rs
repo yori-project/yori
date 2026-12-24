@@ -240,6 +240,19 @@ fn a_message_out_of_view_notifies_and_reading_it_anywhere_withdraws_it() {
 }
 
 #[test]
+fn a_message_heard_before_its_count_keeps_its_notification() {
+    let (mut w, _, key) = opened();
+    w.run(Command::CollapseChat, &[]).unwrap();
+    tell(&mut w, &key, ChatEvent::Status(status(0)));
+    tell(&mut w, &key, said_by_kai(3));
+    w.take_effects();
+    assert_eq!(w.notifications.showing().count(), 1, "the count still says what it was before the message");
+    tell(&mut w, &key, ChatEvent::Status(status(1)));
+    w.take_effects();
+    assert_eq!(w.notifications.showing().count(), 1);
+}
+
+#[test]
 fn nothing_notifies_while_seen_or_with_notifications_off() {
     let (mut w, _, key) = opened();
     tell(&mut w, &key, said_by_kai(3));
