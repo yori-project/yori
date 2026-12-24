@@ -4538,9 +4538,8 @@ permissions of one already there.
   least 732 px wide, else over them. With no form open, ↑ and ↓ move over
   "New snippet" and the rows, Enter opens one and Delete asks to delete it.
 - **A draft is never dropped unasked**: another snippet, another section,
-  closing Settings or its window and quitting ask "Discard …?" first, in the
-  window that shows Settings. Not covered: on the Mac, the menu's Quit (⌘Q)
-  ends the app without asking.
+  closing Settings or its window and quitting (including ⌘Q on the Mac) ask
+  "Discard …?" first, in the window that shows Settings.
 - **By hand.** An edit of the file shows at once, in Settings and in an open
   Jump anywhere. A bad entry is reported with its line and costs only itself;
   a file that can't be read keeps the snippets there were. An edit in the app

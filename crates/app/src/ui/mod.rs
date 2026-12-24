@@ -320,8 +320,10 @@ pub struct App {
     wins: std::collections::BTreeMap<crate::model::layout::WindowId, windows::WinUi>,
     /// The model's window each OS window is.
     winit_ids: HashMap<winit::window::WindowId, crate::model::layout::WindowId>,
-    /// `window.close` in the last window: quit once the event is done.
+    /// `window.close` in the last window, or ⌘Q: quit once the event is done.
     quit_asked: bool,
+    /// Keeps the macOS Quit menu target alive.
+    quit_menu: Option<platform::QuitMenu>,
     /// The model's version the windows' titles were last set at.
     titled: Option<u64>,
 }

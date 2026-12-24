@@ -234,16 +234,18 @@ while a clipboard is being read, and while an input method is composing.
   survive this one's edits.
 - **The daemon hands over**: the pane is reconnecting; refused.
 
-Not covered: a session end or a kill of the app doesn't ask about a draft,
-nor does the macOS menu's Quit (⌘Q), which ends the app without telling it
-(gate, "Open during build" 3).
+Not covered: an OS session end or a kill of the app doesn't ask about a draft.
+On macOS, the Quit menu item (⌘Q) is redirected to `UserEvent::QuitAsked` so
+it goes through the same check as closing the last window.
 Commands are plain text in the file and in the automation socket's `state`,
 both readable by this user only; the section says not to keep secrets there.
 
 ## Questions for the owner
 
-In the gate's "Open during build": a tab without bracketed paste (1), the
-moment after the machine check (2), and ⌘Q on macOS (3).
+Resolved in the gate's "Open during build" (2026-12-24): a tab without
+bracketed paste is refused (1), the moment after the machine check is
+accepted (2), and ⌘Q on macOS redirects the Quit menu item through the same
+quit check (3).
 
 ## Review
 
@@ -252,7 +254,9 @@ written: not ready to build. What it found, and what was done:
 
 1. "Never later" was contradicted by an input waiting in the connection. The
    promise is narrowed to what the app can know; the rest is asked.
-2. ⌘Q on macOS never asks about a draft. Not fixed: asked.
+2. ⌘Q on macOS never asks about a draft. Redirected the Quit menu item to
+   `UserEvent::QuitAsked` (`ui/platform/quit.rs`) so it goes through
+   `quit_if_asked`.
 3. Leaving, quitting or typing during a write was undefined, and a quit could
    lose a queued write. Held until the answer; the focus return is dropped
    by a key.

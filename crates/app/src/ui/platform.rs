@@ -7,6 +7,10 @@
 //! of its own (we build it without them); the compositor or window
 //! manager may add its own frame.
 
+mod quit;
+
+pub use quit::{QuitMenu, intercept_quit};
+
 use super::input::{Modifier, ModifierState};
 use crate::model::layout::Rect;
 use crate::model::settings::OptionAsAlt;

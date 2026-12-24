@@ -98,29 +98,16 @@ pub fn run() -> Result<(), String> {
     platform::in_background(&mut event_loop, background);
     let event_loop = event_loop.build().map_err(|e| format!("no display: {e}"))?;
     let proxy = Arc::new(Mutex::new(event_loop.create_proxy()));
-    let deliver = proxy.clone();
-    let server = automation::serve(&paths.socket(), move |request| send(&deliver, UserEvent::Automation(request)))
-        .map_err(|e| e.to_string())?;
+    let server = start_automation(&paths, &proxy)?;
     let fonts_ready = proxy.clone();
     fonts.set_wake(move || {
         send(&fonts_ready, UserEvent::Fonts);
     });
-    let heard = proxy.clone();
     let last = config::Last { settings: settings.clone(), snippets: loaded.snippets.clone() };
-    let config = Config::start(paths.clone(), platform, last, move |notice| {
-        send(&heard, UserEvent::Config(notice));
-    })
-    .map_err(|e| format!("watching {}: {e}", paths.config.display()))?;
+    let config = start_config(&paths, platform, last, &proxy)?;
     let settings_file = config_file_shown(&paths, "settings.toml");
     let snippets_file = config_file_shown(&paths, crate::model::snippets::FILE);
-    let notify = proxy.clone();
-    // The `yori` its launcher names, read once; that variable and YORI_BIN
-    // are kept from the daemon and so from every terminal.
-    let options = crate::paths::client_options(&paths.yori_home, std::env::vars_os(), crate::paths::app_dials());
-    let bridge = Bridge::start(options, move || {
-        send(&notify, UserEvent::Wake);
-    })
-    .map_err(|e| format!("starting the client thread: {e}"))?;
+    let bridge = start_bridge(&paths, &proxy)?;
     let notifier = notifier_to(proxy.clone());
     let reporting = usage::Reporting::start(proxy.clone(), &paths, &settings);
     // The cursor stops blinking this long after the last output or input:
@@ -224,6 +211,7 @@ pub fn run() -> Result<(), String> {
         wins: std::collections::BTreeMap::from([(workspace_current, windows::WinUi::default())]),
         winit_ids: HashMap::new(),
         quit_asked: false,
+        quit_menu: None,
         titled: None,
     };
     // Every pane's screen gets the theme's look, the cursor's default and
@@ -292,6 +280,39 @@ fn notifier_to(proxy: Arc<Mutex<EventLoopProxy<UserEvent>>>) -> notify::Notifier
     notify::Notifier::new(Arc::new(move |heard| {
         send(&proxy, UserEvent::Notification(heard));
     }))
+}
+
+fn start_automation(
+    paths: &Paths,
+    proxy: &Arc<Mutex<EventLoopProxy<UserEvent>>>,
+) -> Result<automation::Server, String> {
+    let deliver = proxy.clone();
+    automation::serve(&paths.socket(), move |request| send(&deliver, UserEvent::Automation(request)))
+        .map_err(|e| e.to_string())
+}
+
+fn start_config(
+    paths: &Paths,
+    platform: Platform,
+    last: config::Last,
+    proxy: &Arc<Mutex<EventLoopProxy<UserEvent>>>,
+) -> Result<Config, String> {
+    let heard = proxy.clone();
+    Config::start(paths.clone(), platform, last, move |notice| {
+        send(&heard, UserEvent::Config(notice));
+    })
+    .map_err(|e| format!("watching {}: {e}", paths.config.display()))
+}
+
+fn start_bridge(paths: &Paths, proxy: &Arc<Mutex<EventLoopProxy<UserEvent>>>) -> Result<Bridge, String> {
+    let notify = proxy.clone();
+    // The `yori` its launcher names, read once; that variable and YORI_BIN
+    // are kept from the daemon and so from every terminal.
+    let options = crate::paths::client_options(&paths.yori_home, std::env::vars_os(), crate::paths::app_dials());
+    Bridge::start(options, move || {
+        send(&notify, UserEvent::Wake);
+    })
+    .map_err(|e| format!("starting the client thread: {e}"))
 }
 
 pub(super) fn send(proxy: &Mutex<EventLoopProxy<UserEvent>>, event: UserEvent) -> bool {

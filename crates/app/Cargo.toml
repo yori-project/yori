@@ -157,6 +157,9 @@ objc2-app-kit = { version = "=0.3.2", default-features = false, features = [
     "NSWindow",
     # The bell's sound by name (`ui/sound.rs`).
     "NSSound",
+    # Redirecting the Quit menu item (⌘Q) through the app's quit check (`ui/platform/quit.rs`).
+    "NSMenu",
+    "NSMenuItem",
     # Where the window's own buttons sit, for the sidebar to keep clear
     # of them (`ui/platform.rs`).
     "NSWindow",

@@ -28,6 +28,12 @@ impl ApplicationHandler<UserEvent> for App {
         // front one ends up current.
         let front = self.ui_current;
         platform::no_os_tabs(event_loop);
+        if self.quit_menu.is_none() {
+            let proxy = self.proxy.clone();
+            self.quit_menu = platform::intercept_quit(move || {
+                super::event_loop::send(&proxy, UserEvent::QuitAsked);
+            });
+        }
         if let Err(why) = self.create_surface(event_loop) {
             eprintln!("yori-app: {why}");
             event_loop.exit();
@@ -99,6 +105,19 @@ impl ApplicationHandler<UserEvent> for App {
 impl App {
     fn user_event_in(&mut self, event: UserEvent) {
         match event {
+            UserEvent::Automation(request) => {
+                let why = automation_reason(&request);
+                self.noting(&why, |app| app.automation(request));
+            }
+            UserEvent::Paste { to, text } => self.pasted(to, text),
+            UserEvent::Notification(heard) => self.heard_notification(heard),
+            UserEvent::QuitAsked => self.quit_asked = true,
+            other => self.worker_event(other),
+        }
+    }
+
+    fn worker_event(&mut self, event: UserEvent) {
+        match event {
             UserEvent::Wake => self.take_notices(),
             UserEvent::Panel(window, reply) => self.panel_replied(window, reply),
             UserEvent::Extensions(installed) => {
@@ -106,20 +125,12 @@ impl App {
                 self.workspace.refresh_jump();
             }
             // More of the installed fonts is known: rows drawn with boxes for now again.
-            UserEvent::Fonts => {
-                if self.provisional {
-                    self.redraw();
-                }
-            }
-            UserEvent::Automation(request) => {
-                let why = automation_reason(&request);
-                self.noting(&why, |app| app.automation(request));
-            }
-            UserEvent::Paste { to, text } => self.pasted(to, text),
+            UserEvent::Fonts if self.provisional => self.redraw(),
+            UserEvent::Fonts => {}
             UserEvent::Config(notice) => self.heard_config(notice),
             UserEvent::Mono(faces) => self.mono_loaded(faces),
-            UserEvent::Notification(heard) => self.heard_notification(heard),
             UserEvent::GatherUsage(round) => self.reporting.gather(round),
+            _ => unreachable!("handled in user_event_in"),
         }
     }
 

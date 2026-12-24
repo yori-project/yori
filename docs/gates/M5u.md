@@ -206,9 +206,9 @@ it again.
 
 | # | Question | Options and recommendation | Built meanwhile | Raised by / date | Owner's answer |
 |---|---|---|---|---|---|
-| 1 | What about one line with a tab in it, where the program hasn't asked for bracketed paste? | Refuse it as several lines are (Q7), since a shell would complete at the tab and run something else, or send it. Refusing is recommended. | Refused, saying why | App / 2026-12-24 | Pending |
-| 2 | A machine can stop answering just after the check that it answers. The input then waits in the connection, as typed keys do, and runs if that connection comes back. May it? | Accept it for the moment before the app can know (recommended: nothing tells the app sooner, and taking an input back would need the client crate), or ask for a way to withdraw an input | Accepted; refused as soon as the app knows | Design review / 2026-12-24 | Pending |
-| 3 | On macOS the menu's Quit (⌘Q) ends the app without telling it, so a changed draft goes unasked, against Q16. Everything else that quits asks. | Take over that menu item in a change of its own, tested on a Mac (recommended), or accept the gap | Not covered; said in the docs | Design review / 2026-12-24 | Pending |
+| 1 | What about one line with a tab in it, where the program hasn't asked for bracketed paste? | Refuse it as several lines are (Q7), since a shell would complete at the tab and run something else, or send it. Refusing is recommended. | Refused, saying why | App / 2026-12-24 | Approved as proposed (2026-12-24) |
+| 2 | A machine can stop answering just after the check that it answers. The input then waits in the connection, as typed keys do, and runs if that connection comes back. May it? | Accept it for the moment before the app can know (recommended: nothing tells the app sooner, and taking an input back would need the client crate), or ask for a way to withdraw an input | Accepted; refused as soon as the app knows | Design review / 2026-12-24 | Approved as proposed (2026-12-24) |
+| 3 | On macOS the menu's Quit (⌘Q) ends the app without telling it, so a changed draft goes unasked, against Q16. Everything else that quits asks. | Take over that menu item so ⌘Q goes through the same quit check (recommended), or accept the gap | Redirected the Quit menu item to `UserEvent::QuitAsked` | Design review / 2026-12-24 | Approved: fix before release (2026-12-24) |
 
 ## Changes to locked answers
 

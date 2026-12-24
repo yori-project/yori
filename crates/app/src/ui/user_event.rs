@@ -35,6 +35,8 @@ pub enum UserEvent {
     Notification(notify::Heard),
     /// A usage report is due: the machines are to be gathered for this round.
     GatherUsage(u64),
+    /// The OS's Quit menu item (⌘Q on macOS) was chosen.
+    QuitAsked,
 }
 
 /// Where a paste goes.
@@ -62,17 +64,29 @@ pub enum PasteTo {
 impl UserEvent {
     /// What it is, in a few words, for what asked for a frame.
     pub(super) fn reason(&self) -> &'static str {
+        if let Some(why) = self.worker_reason() {
+            return why;
+        }
         match self {
+            UserEvent::Automation(_) => "automation",
+            UserEvent::Paste { .. } => "a paste",
+            UserEvent::Notification(_) => "a notification",
+            UserEvent::QuitAsked => "quit asked",
+            _ => unreachable!("handled in worker_reason"),
+        }
+    }
+
+    /// Background-thread events' reasons.
+    fn worker_reason(&self) -> Option<&'static str> {
+        Some(match self {
             UserEvent::Wake => "a notice",
             UserEvent::Panel(..) => "a panel reply",
             UserEvent::Extensions(_) => "the installed extensions",
             UserEvent::Fonts => "the installed fonts read",
-            UserEvent::Automation(_) => "automation",
-            UserEvent::Paste { .. } => "a paste",
             UserEvent::Config(_) => "the settings",
             UserEvent::Mono(_) => "the terminal font found",
-            UserEvent::Notification(_) => "a notification",
             UserEvent::GatherUsage(_) => "a usage report due",
-        }
+            _ => return None,
+        })
     }
 }
