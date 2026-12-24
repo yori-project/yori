@@ -1,6 +1,6 @@
 # Design T9f.4: systems and versions in the usage report
 
-Gate: [M9f](../gates/M9f.md) · Status: **Reviewed** (2026-12-24)
+Gate: [M9f](../gates/M9f.md) · Status: **Built** (2026-12-24)
 
 The daily report also says which system the app and each machine run, and
 which release of Yori. It adds to [usage-report.md](usage-report.md),
