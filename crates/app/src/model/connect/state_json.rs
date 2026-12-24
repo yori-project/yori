@@ -110,7 +110,7 @@ impl Run {
                 Value::Null,
             ),
             Some(RunEnd::Failed { why, said, undone }) => {
-                (Value::Null, json!({"why": shown(why), "said": shown(said), "undone": undone}))
+                (Value::Null, json!({"why": why.as_ref().map(shown), "said": shown(said), "undone": undone}))
             }
             None => (Value::Null, Value::Null),
         };

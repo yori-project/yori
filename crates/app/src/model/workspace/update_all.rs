@@ -222,11 +222,17 @@ impl Workspace {
     }
 
     /// Start `server`'s update, if it can still be updated now: it may
-    /// have gone offline while this machine updated. Why not names it.
+    /// have gone offline while this machine updated, been removed, or be
+    /// updating from its card. Why not names it, once.
     fn start_server(&mut self, server: &MachineId, update: Update) -> Result<(), Said> {
-        let m = self.machines.get(server).ok_or_else(refusals::no_longer_dialed)?;
+        let Some(m) = self.machines.get(server) else {
+            return Err(words::because(Theirs::id(server.as_str()), refusals::no_longer_dialed()).into());
+        };
         self.can_update_now(m)?;
         let name = Theirs::name(&m.name);
+        if self.updating(server) {
+            return Err(refusals::updating_already(name).into());
+        }
         self.update_machine(server, update).map_err(|why| words::because(name, why).into())
     }
 
@@ -301,6 +307,33 @@ mod tests {
         assert!(w.machine_settings.run.clone().unwrap().over());
         let said = w.machine_settings.all_said.clone().unwrap();
         assert!(said.refused && said.text.in_english().contains("1 not updated: build is offline"), "{said:?}");
+    }
+
+    /// What the App section says once this machine's own update ended well.
+    fn said_once_this_machine_updated(w: &mut T, local: &MachineId) -> String {
+        w.on_updated(local, Ok("0.3.0+bbbbbbb".into()));
+        let said = w.machine_settings.all_said.clone().unwrap();
+        assert!(said.refused, "{said:?}");
+        said.text.in_english()
+    }
+
+    #[test]
+    fn a_server_updating_from_its_card_already_is_named_once() {
+        let (mut w, local, build) = with_build();
+        w.update_all().unwrap();
+        w.update_machine(&build, Update::Match).unwrap();
+        let said = said_once_this_machine_updated(&mut w, &local);
+        assert!(said.contains("1 not updated: build is being updated already."), "{said}");
+    }
+
+    #[test]
+    fn a_server_removed_while_this_machine_updates_is_named_by_its_id() {
+        let (mut w, local, build) = with_build();
+        w.update_all().unwrap();
+        w.machines.list.retain(|m| m.id != build);
+        let said = said_once_this_machine_updated(&mut w, &local);
+        let why = format!("1 not updated: {}: that machine is no longer dialed.", build.as_str());
+        assert!(said.contains(&why), "{said}");
     }
 
     #[test]

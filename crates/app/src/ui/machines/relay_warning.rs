@@ -43,13 +43,13 @@ pub(crate) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
     s.hit_area(card, Target::KeepRelayOn, "");
     let (x, mut y) = (card.x + PAD, card.y + PAD);
     s.rect(Rect::new(x, y, 32.0, 32.0), ui.warning.with_alpha(0.14), 16.0);
-    text(s, fonts, Face::UiSemibold, size * 1.2, x + 12.0, y, 32.0, ui.warning, "!");
+    text(s, fonts, Face::UiSemibold, size * 1.2, x + 12.0, y, 32.0, ui.warning, look.show(Theirs::code("!")));
     let title = look.show(machines::only_relay(name()));
     let title = fonts.fit_shown(Face::UiSemibold, look.ui_size * 18.0 / 13.0, title, inner - 32.0 - 12.0 - 40.0);
     text(s, fonts, Face::UiSemibold, look.ui_size * 18.0 / 13.0, x + 44.0, y, 32.0, ui.text, title);
     let close = Rect::new(card.right() - PAD - 32.0, y, 32.0, 32.0);
     s.rect(close, ui.selected, 16.0);
-    text(s, fonts, Face::Ui, size, close.x + 11.0, close.y, 32.0, ui.secondary, "✕");
+    text(s, fonts, Face::Ui, size, close.x + 11.0, close.y, 32.0, ui.secondary, look.show(Theirs::code("✕")));
     s.hit_area(close, Target::KeepRelayOn, look.show(sharing::close()));
     y += 32.0 + 16.0;
     for (i, paragraph) in lines.into_iter().enumerate() {
@@ -67,3 +67,6 @@ pub(crate) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
     text(s, fonts, Face::UiSemibold, size, button.x + 18.0, button.y, BUTTON, ui.text_on_accent, label.clone());
     s.hit_area(button, Target::KeepRelayOn, label);
 }
+
+#[cfg(test)]
+mod tests;

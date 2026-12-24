@@ -60,17 +60,7 @@ pub(super) struct Ink<'a> {
 }
 
 #[allow(clippy::too_many_arguments)] // one run of text: where, in what, and what
-fn text(
-    s: &mut Scene,
-    fonts: &Fonts,
-    face: Face,
-    size: f32,
-    x: f32,
-    y: f32,
-    h: f32,
-    colour: Rgba,
-    t: impl Into<Shown>,
-) {
+fn text(s: &mut Scene, fonts: &Fonts, face: Face, size: f32, x: f32, y: f32, h: f32, colour: Rgba, t: Shown) {
     s.items.push(Item::Text {
         x,
         baseline: baseline(fonts, face, size, y, h),
@@ -78,7 +68,7 @@ fn text(
         size,
         spacing: 0.0,
         colour,
-        text: t.into(),
+        text: t,
     });
 }
 

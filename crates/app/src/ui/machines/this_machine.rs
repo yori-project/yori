@@ -118,7 +118,7 @@ fn this_machine_footer(ink: Ink, left: f32, right: f32, mut y: f32) {
     let (setting, file) = ("name", "config.toml");
     let words = look.show(machines::name_in_file(Theirs::code(setting), Theirs::path(file)));
     let mut lx = left;
-    for (part, code) in code_apart(&words, &[setting, file]) {
+    for (part, code) in code_apart(&words) {
         let (face, size, colour) =
             if code { (Face::Mono, small * 0.95, ui.secondary) } else { (Face::Ui, small, ui.muted) };
         let width = fonts.measure(face, size, part.text());
@@ -129,16 +129,17 @@ fn this_machine_footer(ink: Ink, left: f32, right: f32, mut y: f32) {
     this_settings(Ink { s, w, look, fonts }, (left, right), y);
 }
 
-/// `words` in parts, each with whether it is one of `codes`.
-fn code_apart(words: &Shown, codes: &[&str]) -> Vec<(Shown, bool)> {
-    let mut parts: Vec<(&str, bool)> = Vec::new();
-    let mut rest = words.text();
-    while let Some((at, code)) = codes.iter().filter_map(|code| Some((rest.find(code)?, *code))).min() {
-        parts.extend([(&rest[..at], false), (&rest[at..at + code.len()], true)]);
-        rest = &rest[at + code.len()..];
+/// `words` in parts, each with whether it is one of the values in them.
+fn code_apart(words: &Shown) -> Vec<(Shown, bool)> {
+    let mut parts: Vec<(String, bool)> = Vec::new();
+    let mut from = 0;
+    for value in words.values() {
+        parts.push((words.text()[from..value.start].to_string(), false));
+        from = value.end;
+        parts.push((words.text()[value].to_string(), true));
     }
-    parts.push((rest, false));
-    let shown = words.split(parts.iter().map(|(part, _)| part.to_string()).collect());
+    parts.push((words.text()[from..].to_string(), false));
+    let shown = words.split(parts.iter().map(|(part, _)| part.clone()).collect());
     shown.into_iter().zip(parts).map(|(part, (_, code))| (part, code)).collect()
 }
 

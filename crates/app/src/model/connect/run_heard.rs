@@ -104,7 +104,7 @@ impl Run {
         self.question = None;
         self.end = Some(RunEnd::Failed {
             said: plain_why(&why, &self.dest, &self.short()),
-            why: Said::AsSent(why),
+            why: Some(Said::AsSent(why)),
             undone: undone.map(|u| peer_text(&u)).filter(|u| !u.trim().is_empty()),
         });
     }

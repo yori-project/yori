@@ -118,6 +118,7 @@ impl Pairing {
         }
     }
 }
+
 impl Connect {
     /// Whether a pairing is under way (not ended).
     pub(super) fn busy(&self) -> Option<Said> {

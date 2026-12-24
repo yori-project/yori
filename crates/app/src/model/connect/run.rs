@@ -60,8 +60,8 @@ pub enum RunEnd {
     /// Failed: why (as it said), the card's one plain line, and what it
     /// took back.
     Failed {
-        /// As `yori connect` said it.
-        why: Said,
+        /// As `yori connect` said it, if it did before it ended.
+        why: Option<Said>,
         /// The card's line.
         said: Said,
         /// What it took back, if it said.
@@ -208,7 +208,7 @@ impl Run {
                     (None, Some(why)) => connect::run_didnt_finish_why(command, why.clone()),
                     (None, None) => connect::run_didnt_finish(command),
                 });
-                RunEnd::Failed { why: said.clone(), said, undone: None }
+                RunEnd::Failed { why: None, said, undone: None }
             }
         });
     }

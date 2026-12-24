@@ -1405,7 +1405,7 @@ fn last_code(said: &str) -> Option<String> {
 /// each event and asks its questions on its terminal, as `yori connect`
 /// does, and waits at copying until a file `go` is beside it. An address
 /// `refused@…` fails as ssh refusing the key would.
-const STAND_IN_CONNECT: &str = r#"#!/bin/sh
+pub(crate) const STAND_IN_CONNECT: &str = r#"#!/bin/sh
 dest=$2
 file=
 yes=
