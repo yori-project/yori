@@ -172,13 +172,13 @@ impl Workspace {
         }
     }
 
-    fn shell_end_answered(&mut self, done: &Ending, session: &str, what: &str, outcome: EndOutcome) {
+    fn shell_end_answered(&mut self, done: &Ending, session: &Said, what: &str, outcome: EndOutcome) {
         match outcome {
             EndOutcome::Ended => {}
             EndOutcome::Watched(people) => {
                 let target = ShellTarget {
                     machine: done.machine.clone(),
-                    session: session.into(),
+                    session: session.clone(),
                     terminal: done.terminal.clone(),
                     what: what.into(),
                 };

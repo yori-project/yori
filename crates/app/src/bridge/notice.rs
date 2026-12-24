@@ -327,7 +327,7 @@ pub enum Notice {
         /// The helper terminal id.
         terminal: yori_client::TerminalId,
         /// The read screen text, or why reading failed.
-        result: Result<yori_client::orchestrate::ScreenText, String>,
+        result: Result<yori_client::orchestrate::ScreenText, Said>,
     },
     /// What a machine's daemon says of it for a usage report.
     UsageFacts {

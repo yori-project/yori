@@ -2,9 +2,10 @@
 //! agent's bell, and a program's own (`OSC 9`, `OSC 777`).
 
 use super::super::Workspace;
-use super::TerminalKey;
 use super::notifications::{Kind, PROGRAM_NOTE_EVERY};
-use crate::language::Languages;
+use super::{Says, TerminalKey, line_and_machine};
+use crate::language::Theirs;
+use crate::language::messages::notifications;
 use crate::model::agent_list::{self};
 
 impl Workspace {
@@ -17,9 +18,9 @@ impl Workspace {
         if !self.notifies_of(agent, Kind::BellNeedsYou) {
             return;
         }
-        let title = format!("{} in {} needs you", Languages::english(&agent.name), agent.address);
-        let body = format!("{}\non {}", Languages::english(&agent.line), agent.machine_name);
-        self.show_note(key.clone(), Kind::BellNeedsYou, title, body, None);
+        let title = notifications::agent_needs_you(agent.name.clone(), Theirs::address(&agent.address));
+        let says = Says { title: title.into(), lines: line_and_machine(agent) };
+        self.show_note(key.clone(), Kind::BellNeedsYou, &says, None);
     }
 
     /// `pane`'s program asked for a notification in its live output (`OSC
@@ -57,14 +58,13 @@ impl Workspace {
         }
         self.notifications.program_last.insert(key.clone(), now);
         let machine = self.machines.get(&key.0).map(|m| m.name.clone()).unwrap_or_default();
-        let lines = |first: Option<String>, last: String| match first {
-            Some(first) => format!("{first}\n{last}"),
-            None => last,
+        let (address, machine) = (Theirs::address(address), Theirs::name(machine));
+        let (title, place) = match title {
+            Some(title) => (Theirs::typed(title), notifications::terminal_on(address, machine)),
+            None => (address, notifications::on(machine)),
         };
-        let (title, body) = match title {
-            Some(title) => (title, lines(body, format!("{address} on {machine}"))),
-            None => (address, lines(body, format!("on {machine}"))),
-        };
-        self.show_note(key, Kind::Program, title, body, None);
+        let body = body.map(|body| Theirs::typed(body).into());
+        let says = Says { title: title.into(), lines: body.into_iter().chain([place.into()]).collect() };
+        self.show_note(key, Kind::Program, &says, None);
     }
 }

@@ -103,11 +103,3 @@ fn click_row(app: &Smoke, name: &str) {
 fn click_entry(app: &Smoke, path: &str) {
     click_named(app, "worktrees.file", path);
 }
-
-/// Click what the message `message` names, `value` in it.
-fn click_named(app: &Smoke, message: &str, value: &str) {
-    let named = |b: &&Value| b["message"] == message && b["label"].as_str().is_some_and(|label| label.contains(value));
-    let find = |s: &Value| s["buttons"].as_array().and_then(|all| all.iter().find(named).cloned());
-    let s = app.until(value, |s| find(s).is_some());
-    app.click_rect(&find(&s).unwrap()["rect"]);
-}

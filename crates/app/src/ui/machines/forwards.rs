@@ -169,7 +169,7 @@ impl Pen<'_> {
         let (label, name) = (machines::stop(), jump::stop_forwarding(port().0, port().1));
         let stop = button(s, look, fonts, self.right, by, look.show(label), stop, look.show(name), false);
         let open = Target::Forwards(Hit::Open(machine.clone(), f.port));
-        let (label, name) = (machines::open_page(), machines::open_forward(port().0, port().1));
+        let (label, name) = (words::open(), machines::open_forward(port().0, port().1));
         let open = button(s, look, fonts, stop.x - 8.0, by, look.show(label), open, look.show(name), false);
         let state = if f.listening { machines::listening() } else { machines::nothing_listens() };
         let words = look.show(words::joined(Theirs::address(forward_text(f)), state));

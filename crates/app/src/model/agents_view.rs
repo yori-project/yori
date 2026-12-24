@@ -100,7 +100,7 @@ impl Button {
             Button::AskToDrive => commands::ask(),
             Button::Take => agents::take(),
             Button::Review => agents::review(),
-            Button::Open => agents::open(),
+            Button::Open => words::open(),
         }
     }
 

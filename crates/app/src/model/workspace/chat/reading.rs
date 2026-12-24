@@ -10,6 +10,9 @@ use super::super::super::chat::panel::{PanelPlace, View};
 use super::super::super::chat::{ChatEffect, ChatKey};
 use super::super::super::settings::Notify;
 use super::super::{Effect, Workspace};
+use crate::language::Theirs;
+use crate::language::messages::notifications;
+use crate::model::workspace::notify::Says;
 use yori_client::session_chat::{Entry, Happened};
 
 impl Workspace {
@@ -69,8 +72,12 @@ impl Workspace {
         let who = sender.as_ref().and_then(super::super::super::chat::words::name_of);
         let who = who.unwrap_or_else(|| sender.map_or_else(String::new, |s| s.fingerprint.short()));
         let first = yori_client::session_chat::shown(text).lines().next().unwrap_or_default().to_string();
-        let title = format!("{who} in {}", self.chat_session_name(key));
-        let body = format!("{first}\non {}", self.chat_machine_name(key));
-        self.notifications.show_chat(&key.machine, &key.session, title, body);
+        let session = Theirs::name(self.chat_session_name(key));
+        let machine = Theirs::name(self.chat_machine_name(key));
+        let says = Says {
+            title: notifications::message_in(Theirs::name(who), session).into(),
+            lines: vec![Theirs::typed(first).into(), notifications::on(machine).into()],
+        };
+        self.notifications.show_chat(&key.machine, &key.session, &says, &self.languages);
     }
 }

@@ -4713,7 +4713,8 @@ other terminal does, an orphaned helper (whose parent is gone or lost)
 ends or is removed as any other terminal does, "End terminal" still ends
 a helper when asked explicitly, and the shells side panel offers End
 (for running helpers, asking first when someone else is watching),
-Remove (for exited or lost helpers), and Clear exited. On a machine whose daemon can't check an end, the question
+Remove (for exited or lost helpers), and Clear exited; its heading, where
+it is cut to fit, is whole in its tooltip. On a machine whose daemon can't check an end, the question
 names those its listing shows, and confirming ends the terminal as before,
 unchecked. Quitting the app ends nothing. Someone whose pane goes because
 another ended its terminal is told who in the footer, as the daemon says:

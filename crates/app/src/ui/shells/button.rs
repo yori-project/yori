@@ -2,6 +2,8 @@
 //! button, showing the terminal `>_` icon and a count pill of running helper
 //! shells.
 
+use crate::language::messages::{shells, words};
+use crate::language::{Message, Said, Theirs};
 use crate::model::layout::{PaneId, Rect};
 use crate::model::shells::Button;
 use crate::ui::canvas::Canvas;
@@ -40,19 +42,21 @@ pub(in crate::ui) fn draw(c: &mut Canvas, at: Rect, pane: PaneId, button: &Butto
         let pill = CountPill::new(button.running as u64, c.look);
         pill.draw(c.s, c.fonts, (mark_x + MARK + BETWEEN, mid), (ui.accent, ui.text_on_accent));
     }
-    c.s.hit_area(at, target, tooltip_label(button));
+    c.s.hit_area(at, target, c.look.show(tooltip_label(button)));
 }
 
-fn tooltip_label(button: &Button) -> String {
-    if button.running == 1 && button.total == 1 {
-        "1 shell running".to_string()
-    } else if button.running > 0 && button.running == button.total {
-        format!("{} shells running", button.running)
-    } else if button.running > 0 {
-        format!("{} running · {} total shells", button.running, button.total)
-    } else if button.total == 1 {
-        "1 exited shell".to_string()
-    } else {
-        format!("{} exited shells", button.total)
+/// "Shells: 2 running · 1 exited".
+fn tooltip_label(button: &Button) -> Message {
+    words::because(shells::title(), counts(button.running, button.total - button.running))
+}
+
+/// How many helpers run and how many have exited, each only where there are
+/// any: "2 running · 1 exited".
+pub(super) fn counts(running: usize, exited: usize) -> Said {
+    let (runs, ended) = (shells::count_running(Theirs::number(running)), shells::count_exited(Theirs::number(exited)));
+    match (running, exited) {
+        (_, 0) => runs.into(),
+        (0, _) => ended.into(),
+        _ => words::joined(runs, ended).into(),
     }
 }

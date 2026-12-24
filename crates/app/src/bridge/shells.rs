@@ -1,6 +1,7 @@
 //! Bridge helper for read-only helper shell screen snapshots.
 
 use super::Notify;
+use super::answers::{as_sent, unconnected};
 use super::notice::Notice;
 use crate::model::machines::MachineId;
 use std::sync::Arc;
@@ -18,10 +19,10 @@ pub(super) async fn read(
     let result = match client {
         Some(c) => match c.read(terminal.as_str(), history).await {
             Ok(Ok(screen)) => Ok(screen),
-            Ok(Err(refusal)) => Err(refusal.words(terminal.as_str())),
-            Err(err) => Err(err.to_string()),
+            Ok(Err(refusal)) => Err(as_sent(refusal.words(terminal.as_str()))),
+            Err(err) => Err(as_sent(err)),
         },
-        None => Err("that machine isn't connected".to_string()),
+        None => unconnected(),
     };
     notify.send(Notice::ShellRead { machine, terminal, result }).await;
 }

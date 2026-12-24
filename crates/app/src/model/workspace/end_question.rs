@@ -14,8 +14,8 @@ use super::Workspace;
 use super::ending::ShellTarget;
 use super::prompt::{Asked, Prompt};
 use super::tabs::Closing;
-use crate::language::Languages;
-use crate::language::Said;
+use crate::language::messages::{ending, panes};
+use crate::language::{Said, Theirs};
 use onlooker::Onlooker;
 use yori_client::TerminalId;
 
@@ -35,8 +35,8 @@ pub enum Scope {
     End(PaneId),
     /// End a helper shell from the shells panel.
     Shell {
-        /// The helper's session name.
-        session: String,
+        /// The helper's session, as it is called.
+        session: Said,
         /// The helper terminal id.
         terminal: TerminalId,
         /// The helper's display name.
@@ -295,10 +295,11 @@ impl Workspace {
             }
             Scope::End(pane) => {
                 let (what, session) = self.what_and_session(*pane);
-                words::end_terminal_question(&what, &session, &everyone, &watched.marked)
+                words::end_terminal_question(what, session, &everyone, &watched.marked)
             }
             Scope::Shell { session, what, .. } => {
-                words::end_terminal_question(what, session, &everyone, &watched.marked)
+                let what = Theirs::name(what).into();
+                words::end_terminal_question(what, session.clone(), &everyone, &watched.marked)
             }
         };
         let pane = match &watched.scope {
@@ -306,7 +307,7 @@ impl Workspace {
             Scope::Tab { .. } | Scope::Shell { .. } => None,
         };
         Prompt {
-            text: w.text.into(),
+            text: w.text,
             confirm: w.confirm.into(),
             dimmed: self.not_answering(&watched.machine),
             action: Asked::EndWatched(watched),
@@ -323,16 +324,18 @@ impl Workspace {
     }
 
     /// What runs in `pane`, as its bar names it, and its session's name.
-    pub(super) fn what_and_session(&self, pane: PaneId) -> (String, String) {
-        let Some(p) = self.panes.get(&pane) else { return ("terminal".into(), "this session".into()) };
+    pub(super) fn what_and_session(&self, pane: PaneId) -> (Said, Said) {
+        let Some(p) = self.panes.get(&pane) else {
+            return (panes::terminal().into(), ending::this_session().into());
+        };
         let session = self
             .sessions_of(&p.machine)
             .iter()
             .find(|s| Some(&s.id) == p.session.as_ref())
             .map(|s| s.name.clone())
             .or_else(|| p.name.clone())
-            .unwrap_or_else(|| "this session".into());
-        (Languages::english(&p.shown_title()), session)
+            .map_or_else(|| ending::this_session().into(), |name| Theirs::name(name).into());
+        (p.shown_title(), session)
     }
 }
 

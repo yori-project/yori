@@ -1,5 +1,5 @@
 //! `test_language_agents`: the Agents view, listing nothing and an agent in
-//! each state, in the language made for tests.
+//! each state, one of them notifying, in the language made for tests.
 //!
 //! `test_language_history`: a session's history tab, in the same language.
 //!
@@ -34,6 +34,11 @@ fn test_language_agents() {
             == ["needs you", "working", "idle"]
     });
     assert_files(&app);
+    let s = app.until("told that one needs you", |s| s["notifications"]["showing"][0]["title"].is_string());
+    let (note, machine) = (&s["notifications"]["showing"][0], app.local_name());
+    let place = note["body"].as_str().unwrap().lines().last().unwrap().to_string();
+    assert!(note["title"].as_str().unwrap().starts_with('⟦'), "{note}");
+    assert!(place.starts_with('⟦') && place.contains(&machine), "{note}");
     click_message(&app, "agents.by_machine");
     app.until("by machine", |s| s["agents_view"]["order"] == "machine");
     assert_files(&app);

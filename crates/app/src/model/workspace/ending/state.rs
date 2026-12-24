@@ -34,8 +34,8 @@ pub(in super::super) enum OnRefusal {
 pub(in super::super) struct ShellTarget {
     /// The helper's machine.
     pub machine: MachineId,
-    /// The helper's session name.
-    pub session: String,
+    /// The helper's session, as it is called.
+    pub session: Said,
     /// The helper terminal id.
     pub terminal: TerminalId,
     /// The helper's display name.
@@ -67,8 +67,8 @@ pub(in super::super) enum EndFor {
     },
     /// End a helper shell from the shells panel: nothing closes.
     Shell {
-        /// The helper's session name, for a refusal prompt.
-        session: String,
+        /// The helper's session, as it is called, for a refusal prompt.
+        session: Said,
         /// The helper's display name, for a refusal prompt or error.
         what: String,
     },

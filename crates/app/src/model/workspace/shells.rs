@@ -13,15 +13,12 @@ use super::super::shells::{
 use super::end_question::onlooker::Onlooker;
 use super::ending::{EndFor, ShellTarget};
 use super::{Effect, Workspace};
-use crate::language::Said;
+use crate::language::messages::{ending, refusals};
+use crate::language::{Said, Theirs};
 use crate::model::machines::SessionView;
 use std::time::Instant;
 use yori_client::orchestrate::ScreenText;
 use yori_client::{Terminal, TerminalId};
-
-/// Footer message when the window is too narrow for the shells side panel.
-const NO_ROOM: (&str, &str) =
-    ("make the window wider to view shells: there's no room beside the panes", "too narrow for shells");
 
 impl Workspace {
     /// The shells button for `pane`'s bar, if this pane's terminal has any
@@ -114,7 +111,7 @@ impl Workspace {
         let Some(panel) = self.shells_shown() else { return Ok(()) };
         match hit {
             Hit::Button(pane) => self.shells_button_click(pane),
-            Hit::Body => {}
+            Hit::Body | Hit::Heading => {}
             Hit::Close => self.close_shells(),
             Hit::Back => self.shells_back(),
             Hit::Pick(index) => self.pick_shell(&panel, index),
@@ -269,12 +266,11 @@ impl Workspace {
         self.version += 1;
     }
 
-    fn session_name_of(&self, machine: &MachineId, session: &yori_client::SessionId) -> String {
+    fn session_name_of(&self, machine: &MachineId, session: &yori_client::SessionId) -> Said {
         self.sessions_of(machine)
             .iter()
             .find(|s| &s.id == session)
-            .map(|s| s.name.clone())
-            .unwrap_or_else(|| "this session".into())
+            .map_or_else(|| ending::this_session().into(), |s| Theirs::name(&s.name).into())
     }
 
     /// Scrolls the open shells side panel by `delta`, clamped to `[0.0, most]`.
@@ -287,7 +283,7 @@ impl Workspace {
     pub(super) fn shells_without_room(&mut self) {
         if self.win().shells.is_some() {
             self.win_mut().shells = None;
-            self.say_short(NO_ROOM.0, NO_ROOM.1);
+            self.say_short(refusals::no_room_for_shells(), refusals::no_room_for_shells_short());
         }
     }
 
@@ -325,7 +321,7 @@ impl Workspace {
         &mut self,
         machine: &MachineId,
         terminal: &TerminalId,
-        result: Result<ScreenText, String>,
+        result: Result<ScreenText, Said>,
     ) -> bool {
         self.shells_cache.finish_read(machine.clone(), terminal.clone(), result, Instant::now());
         self.shells_shown().is_some_and(|p| p.key.machine == *machine && p.view == View::Log(terminal.clone()))

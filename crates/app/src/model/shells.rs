@@ -6,6 +6,8 @@
 
 use super::layout::{PaneId, Rect};
 use super::machines::MachineId;
+use crate::language::messages::{panes, shells};
+use crate::language::{Message, Said, Theirs};
 use crate::model::machines::SessionView;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
@@ -65,6 +67,8 @@ pub enum Hit {
     Button(PaneId),
     /// The scrollable list or log body.
     Body,
+    /// The panel's title and the line under it, where they are cut short.
+    Heading,
     /// Back from a single shell's log view to the shell list.
     Back,
     /// Open the viewed shell in a full interactive pane.
@@ -105,8 +109,8 @@ pub struct ShellItem {
     pub subtitle: Option<String>,
     /// Whether the helper is currently running.
     pub running: bool,
-    /// Human-readable status word (`running`, `exited`, `exited 1`, `lost`).
-    pub state_label: String,
+    /// Its state in words (`running`, `exited`, `exited 1`, `lost`).
+    pub state_label: Message,
     /// Cleanup action available for this helper, if any (`End` for running,
     /// `Remove` for exited/lost, `None` when unreachable, offline, or forbidden
     /// by this person's role).
@@ -132,8 +136,8 @@ pub struct ShellLog {
     /// Scrollback + visible lines, oldest first, with trailing empty screen
     /// lines trimmed.
     pub lines: Vec<String>,
-    /// Error message if the last read failed.
-    pub error: Option<String>,
+    /// Why the last read failed, if it did.
+    pub error: Option<Said>,
     /// Whether at least one read response has arrived.
     pub loaded: bool,
 }
@@ -174,7 +178,7 @@ impl ShellsCache {
         &mut self,
         machine: MachineId,
         terminal: TerminalId,
-        result: Result<ScreenText, String>,
+        result: Result<ScreenText, Said>,
         now: Instant,
     ) {
         let key = (machine, terminal);
@@ -237,11 +241,11 @@ fn item_from_terminal(t: &Terminal, role: Role, reachable: bool) -> ShellItem {
         .filter(|s| *s != name)
         .map(str::to_string);
     let state_label = match t.state {
-        TerminalState::Running => "running".to_string(),
-        TerminalState::Exited { code: Some(0) | None, .. } => "exited".to_string(),
-        TerminalState::Exited { code: Some(code), .. } => format!("exited {code}"),
-        TerminalState::Unreachable => "unreachable".to_string(),
-        TerminalState::Lost | TerminalState::LostKept => "lost".to_string(),
+        TerminalState::Running => shells::running(),
+        TerminalState::Exited { code: Some(0) | None, .. } => panes::exited(),
+        TerminalState::Exited { code: Some(code), .. } => shells::exited_with(Theirs::number(code)),
+        TerminalState::Unreachable => panes::unreachable(),
+        TerminalState::Lost | TerminalState::LostKept => panes::lost(),
     };
     let action = action_for(t, role, reachable);
     ShellItem { terminal: t.id.clone(), name, subtitle, running, state_label, action }
@@ -325,7 +329,7 @@ mod tests {
         assert_eq!(items[0].action, Some(ShellAction::End));
         assert_eq!(items[1].name, "build");
         assert!(!items[1].running);
-        assert_eq!(items[1].state_label, "exited 1");
+        assert_eq!(items[1].state_label.in_english(), "exited 1");
         assert_eq!(items[1].action, Some(ShellAction::Remove));
 
         let viewer = helpers_in(&session, &TerminalId::new("p1"), Role::Viewer, true);
