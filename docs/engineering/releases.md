@@ -127,6 +127,23 @@ dependency cache of their own for the same platform, toolchain and
 lockfile, with fallback on version changes. They rebuild Yori and run the
 tests each time.
 
+## A self-hosted Mac
+
+When hosted Macs queue for long, a self-hosted Apple silicon runner
+registered to this repository with the extra label `macos-15` joins the
+same queue: while it is online it takes any waiting `macos-15` job,
+signing included, so start it only on a machine trusted with the release
+secrets. Run it as a non-admin user of its own. Its `PATH` must reach
+`rustup`'s `cargo` and `rustc`, `just`, `cargo-nextest`, `cargo-deny`,
+`minisign` and `python3`: the job installs missing tools with Homebrew,
+which fails if the runner's user doesn't own it.
+
+Artifacts and caches download slowly outside GitHub's network, so there
+the macOS job restores and saves no Cargo caches. It keeps its build in
+`~/yori-target` between jobs instead, its source times recorded as above,
+and empties `~/.cargo`'s registry first, so nothing a release seeds there
+reaches a later job. Delete `~/yori-target` to reclaim its space.
+
 ## Once: the environment
 
 The environment `release`, deployable from `v*` tags only and needing
