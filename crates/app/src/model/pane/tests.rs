@@ -230,7 +230,7 @@ fn a_pane_bar_notes_how_its_terminal_is_unless_it_runs() {
         (Status::Exited(Some(2)), Some("exited with code 2")),
         (Status::Exited(None), Some("exited")),
         (Status::Lost, Some("lost")),
-        (Status::LostKept, Some("lost (kept): comes back as a shell when the daemon next starts")),
+        (Status::LostKept, Some("lost (kept): comes back when the daemon next starts")),
         (Status::Detached(None), Some("detached: its terminal keeps running")),
         (Status::Detached(Some("its session was left".into())), Some("detached: its session was left")),
         (Status::EndedWhileClosed, Some("ended while Yori was closed")),

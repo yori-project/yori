@@ -242,7 +242,7 @@ pub fn session_state(terminals: &[yori_client::Terminal]) -> &'static str {
     } else if states.contains(&TerminalState::Lost) {
         "lost"
     } else if states.contains(&TerminalState::LostKept) {
-        // It comes back as a shell when the daemon next starts.
+        // It comes back when the daemon next starts.
         "lost (kept)"
     } else {
         "running"

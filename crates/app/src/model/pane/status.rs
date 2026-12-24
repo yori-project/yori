@@ -17,7 +17,7 @@ pub enum Status {
     Exited(Option<u32>),
     /// Its holder died: how its program ended is unknown.
     Lost,
-    /// Its holder died while it was kept: it comes back as a shell when the
+    /// Its holder died while it was kept: it comes back when the
     /// daemon next starts, as the list says.
     LostKept,
     /// Its attachment was closed (its session was left, or taken from what
@@ -62,7 +62,7 @@ impl Status {
             Status::Exited(Some(code)) => Some(format!("exited with code {code}")),
             Status::Exited(None) => Some("exited".into()),
             Status::Lost => Some("lost".into()),
-            Status::LostKept => Some("lost (kept): comes back as a shell when the daemon next starts".into()),
+            Status::LostKept => Some("lost (kept): comes back when the daemon next starts".into()),
             Status::Detached(None) => Some("detached: its terminal keeps running".into()),
             Status::Detached(Some(why)) => Some(format!("detached: {why}")),
             Status::EndedWhileClosed => Some("ended while Yori was closed".into()),
