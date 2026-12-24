@@ -344,12 +344,13 @@ looks like"); what was built while waiting goes in its own column.
 | # | Question | Options and recommendation | Built meanwhile | Raised by / date | Owner's answer |
 |---|---|---|---|---|---|
 | 1 | Is a translation used when it leaves out a value English has, such as the name in "Remove {name}?"? | A) No: English shows and the line is reported. Only a count may be left out, and only in a form that stands for exactly one number (English `one`, never Japanese `other`). B) Yes, and only report it. **A**: a removal that doesn't say what it removes is worse than one in English. | Nothing | T5t.1's design / 2026-12-23 | **A** (2026-12-23) |
-| 2 | Where does the font a Linux system may download (Q8, one file of 9.6 MB) stand on Yori's releases? | A) In a prerelease of its own (`fonts-1`), which every app version points at. B) With every app release: each carries the same 9.6 MB again, and an old app's address goes with its release. **A**. | The app asks for A's address; nothing is published, so a download there fails and says so | T5t.3's design / 2026-12-24 | |
-| 3 | D32 allows the OFL for bundled fonts only. May a font the app downloads have it too? | A) Yes, with its licence beside the file and the font named in the notices. B) No: no Japanese font under another allowed licence is as complete. **A**. | The download, as A; the notices wait for the answer | T5t.3's design / 2026-12-24 | |
+| 2 | Where does the font a Linux system may download (Q8, one file of 9.6 MB) stand on Yori's releases? | A) In a prerelease of its own (`fonts-1`), which every app version points at. B) With every app release: each carries the same 9.6 MB again, and an old app's address goes with its release. **A**. | The app asked for A's address; nothing was published | T5t.3's design / 2026-12-24 | **Neither** (2026-12-24): Yori hosts no fonts. The app downloads it from its publisher's repository, at a fixed version, checked against the hash built in |
+| 3 | D32 allows the OFL for bundled fonts only. May a font the app downloads have it too? | A) Yes, with its licence beside the file and the font named in the notices. B) No: no Japanese font under another allowed licence is as complete. **A**. | The download, as A | T5t.3's design / 2026-12-24 | **A** (2026-12-24) |
 
 ## Changes to locked answers
 
 | Q | Was | Now | Date | Why |
 |---|---|---|---|---|
+| Q8 | The font comes from Yori's own releases | It comes from its publisher's repository at a fixed version | 2026-12-24 | The owner doesn't want Yori to host fonts |
 | Q13 | The English moves word for word | It moves word for word, then is tightened in a commit of its own | 2026-12-23 | The owner: streamlining some of the text helps as well |
 | Q13 | Each area merges to `main` | Everything gathers on `feature/m5t-languages`, brought up to date with `main` as it goes, and merges when it is ready to release | 2026-12-23 | The owner wants it on its own branch until then |

@@ -41,7 +41,7 @@ touches.
   text, names, icons or visual design from other products, and don't name
   other products in code or docs. The agent catalog names each program by
   its own name, with its own mark (D24).
-- **Permissive dependencies only (D11)**; bundled fonts are D32's.
+- **Permissive dependencies only (D11)**; fonts are D32's.
 - **Never touch the real setup.** Run everything with `YORI_HOME`,
   `YORI_APP_HOME` and `YORI_CONFIG_HOME` set to a scratch directory
   (`mktemp -d /tmp/yori-XXXX`; keep the path short). Start a scratch app

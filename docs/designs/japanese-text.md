@@ -23,8 +23,8 @@ task gives it what it asks and answers.
 5. On Linux, a language whose region has a font on offer is never shown
    without a font for it: the app keeps the language in use, asks, and
    changes once the font is there. "Cancel" puts the setting back.
-6. A font is downloaded only when the person says so, from Yori's own
-   releases, and used only if its hash is the one built into the app.
+6. A font is downloaded only when the person says so, from its
+   publisher at a fixed version, and used only if its hash is the one built into the app.
 7. English breaks where it did, and also after a hyphen or a slash inside a
    word, and beside a dash. An option such as `--json` stays whole.
 
@@ -115,15 +115,15 @@ by hand in `settings.toml`, or found chosen at launch:
 5. Failed: the same question again, starting with why.
 
 While it waits, the language in use keeps reading the person's files as they
-are saved. While it waits, `state` tells the language chosen and the one in use
+are saved. `state` tells the language chosen and the one in use
 (`language.chosen`, `language.in_use`) and what the font is doing
 (`language.font`).
 
-**Fetching.** `https.rs` gets the rule the extensions already have, and they
-use it from there: one redirect, only to the host releases are served from.
-Time is limited by connecting and by silence, not in all, and the body is read
-in pieces to at most the table's size. The release is a prerelease of its own
-(`fonts-1`), so it never becomes the latest, and its files are never replaced.
+**Fetching.** Straight from the publisher's public repository, at the commit
+the app was built with, so the address always gives the same bytes; Yori hosts
+no fonts. No redirect is followed. Time is limited by connecting and by
+silence, with half an hour in all, and the body is read in pieces to at most
+the table's size.
 
 ## How it fails
 
@@ -150,16 +150,13 @@ in pieces to at most the table's size. The release is a prerelease of its own
   changed with text on screen. The download's states, with a server that lies
   about the size, the hash, the redirect and the end, or goes silent.
 - S-192 on Linux, with no Japanese font seen and with a local server in place
-  of Yori's releases (harness builds only).
+  of the publisher (harness builds only).
 - By hand, once, on a Mac and on Windows: 直, 骨 and 刃 in Japanese forms.
 
-## Questions for the owner
+## The owner's answers
 
-1. Publishing the font on Yori's releases, as a release of its own
-   (`fonts-1`). **Recommended**; the owner's to approve.
-2. D32 allows the font licence (OFL) for bundled fonts only. **Recommended**:
-   it covers this download too, with the licence's text published beside the
-   file and the font named in `THIRD_PARTY_NOTICES.md`.
+2026-12-24: Yori doesn't host the font, on its releases or anywhere else, and
+D32 covers a font the app downloads (gate M5t, build questions 2 and 3).
 
 ## Review
 

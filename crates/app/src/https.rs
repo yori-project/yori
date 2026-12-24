@@ -1,21 +1,19 @@
 //! The app's own HTTPS requests: checked against the system's roots, with
-//! no proxy, no redirect followed but a release's own, and over within 15
-//! seconds unless it is a file of any size.
+//! no proxy and no redirect followed, and over within 15 seconds
+//! unless it is a file of any size.
 
 use std::fmt;
 use std::time::Duration;
+use ureq::Agent;
 use ureq::config::{Config, ConfigBuilder};
-use ureq::http::{Response, Uri};
+use ureq::http::Uri;
 use ureq::tls::{Certificate, RootCerts, TlsConfig};
 use ureq::typestate::AgentScope;
 use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
-use ureq::{Agent, Body};
 
 /// The longest a file of any size takes to come.
 const FILE_WITHIN: Duration = Duration::from_secs(30 * 60);
-/// Where the assets of releases are served from.
-const RELEASE_ASSETS: &str = "https://release-assets.githubusercontent.com/";
 /// The longest a request takes, its answer read.
 const WITHIN: Duration = Duration::from_secs(15);
 /// The most bytes of an answer's headers.
@@ -47,23 +45,6 @@ pub(crate) fn patient_client(scheme: Scheme) -> Agent {
         .timeout_recv_body(Some(FILE_WITHIN))
         .build()
         .into()
-}
-
-/// The answer to asking for the release asset at `url` with `get`: the one
-/// redirect a release makes is followed, only to where releases are served
-/// from. Anywhere else, and a second redirect, is `refused`.
-pub(crate) fn release_asset<E>(
-    url: &str,
-    mut get: impl FnMut(&str) -> Result<Response<Body>, E>,
-    refused: impl Fn() -> E,
-) -> Result<Response<Body>, E> {
-    let answer = get(url)?;
-    if !matches!(answer.status().as_u16(), 302 | 307) {
-        return Ok(answer);
-    }
-    let location = answer.headers().get("location").and_then(|to| to.to_str().ok());
-    let answer = get(location.filter(|to| to.starts_with(RELEASE_ASSETS)).ok_or_else(&refused)?)?;
-    if answer.status().is_redirection() { Err(refused()) } else { Ok(answer) }
 }
 
 /// Whether `address` is a plain one of this machine's: a test's stand-in.

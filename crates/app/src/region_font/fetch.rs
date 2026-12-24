@@ -55,9 +55,7 @@ pub(super) fn fetch_within(
 /// Send the file's bytes as they come, until they end or nobody takes them.
 fn read(offered: &Offered, send: &SyncSender<Result<Vec<u8>, Message>>) {
     let client = https::patient_client(offered.scheme);
-    let url = format!("{}/{}", offered.from, offered.file);
-    let get = |url: &str| client.get(url).header("User-Agent", "yori").call().map_err(|_| says::not_downloaded());
-    let mut body = match https::release_asset(&url, get, says::not_downloaded) {
+    let mut body = match client.get(&offered.from).header("User-Agent", "yori").call() {
         Ok(answer) if answer.status() == 200 => answer.into_body().into_reader(),
         _ => {
             let _ = send.send(Err(says::not_downloaded()));

@@ -1979,12 +1979,15 @@ fn render() {
     assert_eq!(row, "Emoji: \u{1F600} \u{1F389} \u{1F44D}\u{1F3FD} \u{2764}\u{FE0F}|");
     // Fallback: every character the bundled font lacks comes from an
     // installed font that has it, colour emoji included, unless none does.
-    // Boxes first while the fonts thread works out the installed fonts'
+    // Left out while the fonts thread works out the installed fonts'
     // coverage, then the fallback glyphs.
     let id = p["id"].as_str().unwrap().to_string();
     let s = app.until("the fallback fonts settled", |s| {
         s["fonts"]["uncovered"].as_array().is_some_and(|u| !u.is_empty())
-            || pane(s, &id).is_some_and(|p| p["drawn"]["missing"] == 0)
+            || pane(s, &id).is_some_and(|p| {
+                let fonts = p["drawn"]["fonts"].as_array().unwrap();
+                p["drawn"]["missing"] == 0 && fonts.iter().any(|font| font != "JetBrains Mono")
+            })
     });
     let p = pane(&s, &id).unwrap();
     let uncovered: Vec<&str> = s["fonts"]["uncovered"].as_array().unwrap().iter().filter_map(|c| c.as_str()).collect();

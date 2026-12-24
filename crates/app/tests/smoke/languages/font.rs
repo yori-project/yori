@@ -1,5 +1,5 @@
 //! `test_language_font`: a language whose region this system has no font for,
-//! with a server on this machine in place of Yori's releases.
+//! with a server on this machine in place of the font's publisher.
 
 use super::*;
 use std::io::{Read as _, Write as _};
@@ -12,7 +12,7 @@ const FONT: &[u8] = include_bytes!("../../fixtures/fonts/variable-japanese.ttf")
 const JAPANESE: &str = "name = \"日本語\"\nfont_region = \"JP\"\n\n[footer]\nproblems = \"直、骨{count}\"\n";
 
 /// Serve the font from an address of this machine: whole, once `online`.
-fn releases(online: Arc<AtomicBool>) -> String {
+fn publisher(online: Arc<AtomicBool>) -> String {
     let server = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", server.local_addr().unwrap());
     std::thread::spawn(move || {
@@ -37,8 +37,8 @@ fn releases(online: Arc<AtomicBool>) -> String {
 #[ignore = "needs a display server: just app-smoke"]
 fn test_language_font() {
     let online = Arc::new(AtomicBool::new(false));
-    let releases = releases(online.clone());
-    let extra = [("YORI_TEST_FONT_RELEASES", releases.as_str())];
+    let publisher = publisher(online.clone());
+    let extra = [("YORI_TEST_FONTS", publisher.as_str())];
     let mut app = Smoke::with_settings("test_language_font", Some(TWO_PROBLEMS), (960.0, 640.0), &extra);
     app.until_ready();
     std::fs::write(app.config.join("languages/ja.toml"), JAPANESE).unwrap();

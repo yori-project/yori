@@ -306,9 +306,9 @@ Where something goes is the first of these that answers yes:
    The client crate.
 5. Is it how something looks, reads or flows? The app.
 
-**D32. OFL-1.1 for bundled font files only** (accepted, 2026-12-05; supersedes D20, whose rule it keeps, with the fonts the app ships now).
-Font files Yori ships may be under the SIL Open Font Licence 1.1, which
-D11 doesn't list; code never may. Each bundled font is listed with its
+**D32. OFL-1.1 for font files only** (accepted, 2026-12-05; supersedes D20, whose rule it keeps, with the fonts the app ships now; a font the app downloads added by the owner, 2026-12-24).
+Font files Yori ships, or downloads for the person, may be under the SIL Open Font Licence 1.1, which
+D11 doesn't list; code never may. Each such font is listed with its
 licence text in the app's notices. Why: almost every
 good monospace font is OFL, and OFL lets fonts be bundled with any
 software, sold or not, as long as the font isn't sold on its own and keeps
@@ -316,7 +316,8 @@ its name and licence; it says nothing about the program it ships with.
 Consequences: the app ships JetBrains Mono (regular, bold, italic, bold
 italic) for terminals, Manrope (regular, medium, semibold) for the
 interface by default, and IBM Plex Sans (regular, medium, semibold) for
-the interface as a setting and for the outline of the app's icon;
+the interface as a setting and for the outline of the app's icon, and on
+Linux may download Noto Sans JP from its publisher;
 `cargo deny` is unaffected (fonts aren't crates); D11's list for code is
 unchanged.
 

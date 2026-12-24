@@ -4070,7 +4070,8 @@ closing mark; a word wider than its line goes over several.
 names its region (`font_region`), and those characters are drawn from a font
 made for that region, in terminals too. On Linux, Japanese needs one to be
 used: with none installed the app stays in the language it is in and asks
-whether to download Noto Sans JP (9.6 MB) from Yori's releases. A no puts the
+whether to download Noto Sans JP (9.6 MB) from its publisher, at a
+fixed version. A no puts the
 setting back. The font is used only if its SHA-256 is the one built into the
 app, is kept in `YORI_APP_HOME/fonts/`, and the app then changes to Japanese
 with no restart. `state` has `language.chosen`, `language.in_use` and

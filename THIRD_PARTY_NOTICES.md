@@ -30,7 +30,12 @@ licence; a modified version may not use a Reserved Font Name.
 | IBM Plex Sans (the UI, as a setting) | `IBMPlexSans-Regular.ttf`, `-Medium.ttf`, `-SemiBold.ttf` | 3.005 (package @ibm/plex-sans 1.1.0) | github.com/IBM/plex, release @ibm/plex-sans@1.1.0 (`fonts/complete/ttf/`) | Copyright © 2017 IBM Corp. with Reserved Font Name "Plex" | OFL-1.1 (`IBMPlexSans-OFL.txt`) |
 
 Characters these lack come from the fonts installed on the machine, which
-aren't shipped.
+aren't shipped. On Linux, with no font for Japanese installed, the app offers
+to download one from its publisher, unmodified (D32):
+
+| Font | File | From | Copyright | Licence |
+|---|---|---|---|---|
+| Noto Sans JP | `NotoSansJP[wght].ttf` | github.com/google/fonts, `ofl/notosansjp/`, commit 295d98a7 | Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source' | OFL-1.1 |
 
 The licence, as each carries it:
 

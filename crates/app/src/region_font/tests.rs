@@ -20,7 +20,7 @@ fn from_a_server(answer: impl FnOnce(TcpStream) + Send + 'static) -> Offered {
         assert!(request[..n].starts_with(b"GET /variable-japanese.ttf "));
         answer(asked);
     });
-    Offered::for_tests(from)
+    Offered::for_tests(&from)
 }
 
 fn ok_with(font: Vec<u8>, says_length: usize) -> impl FnOnce(TcpStream) + Send + 'static {
@@ -84,7 +84,7 @@ fn a_download_nobody_wants_any_more_ends() {
 #[test]
 fn a_kept_font_is_used_only_while_it_is_whole() {
     let home = std::env::temp_dir().join(format!("yori-kept-font-{}", std::process::id()));
-    let offered = Offered::for_tests(String::new());
+    let offered = Offered::for_tests("");
     assert_eq!(kept(&home, &offered), None);
     keep(&home, &offered, FONT).unwrap();
     assert_eq!(kept(&home, &offered).as_deref(), Some(FONT));
