@@ -86,7 +86,7 @@ fn a_layout_this_version_cant_read_is_kept_and_never_written_over() {
     for (text, says) in [
         ("{\"version\": 99, \"tabs\": []}", "newer Yori (version 99)"),
         ("not json", "a layout Yori can read"),
-        ("{\"tabs\": 1}", "version null"),
+        ("{\"tabs\": 1}", "its version is missing or unknown"),
     ] {
         std::fs::write(&path, text).unwrap();
         let (mut store, saved) = Store::open(&path);

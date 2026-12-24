@@ -16,8 +16,13 @@ enum Row<'a> {
     Items(Vec<Option<&'a Item>>),
 }
 
+/// The height kept below the controls for the buttons between their pages.
+const PAGES: f32 = 41.0;
+const PAGE_BUTTON: f32 = 28.0;
+
+/// `view` in `rect`, over as many pages as it needs.
 pub(super) fn draw(c: &mut Canvas, panel: &Panel, rect: Rect, view: &View) {
-    let available = (c.s.size.1 - rect.y - 88.0).max(STEP);
+    let available = (rect.h - PAGES).max(STEP);
     let rows = layout(&view.components);
     let pages = pages(&rows, available);
     let page = match panel.page {
@@ -33,7 +38,7 @@ pub(super) fn draw(c: &mut Canvas, panel: &Panel, rect: Rect, view: &View) {
         draw_row(c, panel, Rect { y, h: h - 6.0, ..rect }, row, view.turn);
         y += h;
     }
-    let nav = Rect { y: rect.y + available, w: (rect.w - 6.0) / 2.0, ..rect };
+    let nav = Rect { y: rect.y + available, w: (rect.w - 6.0) / 2.0, h: PAGE_BUTTON, ..rect };
     if page > 0 {
         button(c, nav, Hit::Page(page - 1), words::previous(), panel)
     }

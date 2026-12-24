@@ -29,9 +29,9 @@ pub use effect::{ChatEffect, ChatNotice, Outcome};
 use entries::Entries;
 pub use entries::MOST as MOST_ENTRIES;
 use std::collections::{BTreeMap, BTreeSet};
-use yori_client::SessionId;
 use yori_client::chat::DeviceKey;
 use yori_client::session_chat::{ChatEvent, ChatStatus, DeviceNames, Entry, Happened, Placed, Standing};
+use yori_client::{Role, SessionId};
 
 /// A session's chat, by its machine and the session's id.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -216,7 +216,7 @@ impl Chat {
         self.read_said = 0;
     }
 
-    /// What the chat told: a message another device sent that is new
+    /// What the chat told: a message someone else sent that is new
     /// (the chat was up to date before it), for a notification.
     pub fn heard(&mut self, event: ChatEvent) -> Option<Entry> {
         if !matches!(event, ChatEvent::Ended(_) | ChatEvent::Failed(_)) {
@@ -252,7 +252,7 @@ impl Chat {
             self.restart_unseen = true;
         }
         let from_another =
-            matches!(&entry.what, Happened::Message { number, .. } if !self.is_this_home(&number.sender));
+            matches!(&entry.what, Happened::Message { number, .. } if !self.is_this_person(&number.sender));
         self.entries.keep(entry.clone());
         (new && from_another && matches!(entry.placed, Placed::Ordered { .. })).then_some(entry)
     }
@@ -266,6 +266,19 @@ impl Chat {
     /// Whether `device` is this home's own.
     pub fn is_this_home(&self, device: &DeviceKey) -> bool {
         self.names.as_ref().is_some_and(|n| &n.this_home() == device)
+    }
+
+    /// Whether `device` is this person's: this home, or, where this home is
+    /// an owner's, any owner's device, as an owner is one person. The
+    /// machine's unread count leaves out the same messages.
+    fn is_this_person(&self, device: &DeviceKey) -> bool {
+        let Some(names) = &self.names else { return false };
+        let owner = |of: &DeviceKey| {
+            let roles = self.status.iter().flat_map(|status| &status.roles);
+            roles.into_iter().any(|(key, role)| key == of && *role == Role::Owner)
+        };
+        let this = names.this_home();
+        *device == this || (owner(device) && owner(&this))
     }
 
     /// The entries, in the order they are shown.

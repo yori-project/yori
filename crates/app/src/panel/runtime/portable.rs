@@ -46,7 +46,7 @@ fn frame(bytes: &[u8]) -> Result<Vec<u8>> {
 }
 
 pub(super) fn connect(mut endpoint: Endpoint, frame: &[u8]) -> Result<Endpoint> {
-    let answer = endpoint.exchange(frame, Instant::now() + WITHIN).map_err(|_| says::bad_reply())?;
+    let answer = endpoint.exchange(frame, Instant::now() + WITHIN).map_err(|_| says::stopped())?;
     if answer != b"ready" {
         return Err(says::bad_reply());
     }

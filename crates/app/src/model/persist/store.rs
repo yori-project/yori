@@ -37,21 +37,21 @@ pub fn load(path: &Path) -> Loaded {
 
 /// The layout in `text`, which `path` holds.
 fn read(path: &Path, text: &str) -> Loaded {
-    let malformed = |why: String| Loaded::Kept(config::layout_malformed(shown(path), Theirs::error(why)));
-    let newer = |by: String| Loaded::Kept(config::layout_newer(shown(path), Theirs::code(by)));
+    let malformed = |why: Said| Loaded::Kept(config::layout_malformed(shown(path), why));
+    let newer = |needs: Said| Loaded::Kept(config::layout_newer(shown(path), needs));
     let value: serde_json::Value = match serde_json::from_str(text) {
         Ok(v) => v,
-        Err(e) => return malformed(e.to_string()),
+        Err(e) => return malformed(Theirs::error(e).into()),
     };
     match value.get("version").and_then(|v| v.as_u64()) {
         Some(v) if [VERSION, ONE_WINDOW, PART_1].map(u64::from).contains(&v) => {}
-        Some(v) if v > u64::from(VERSION) => return newer(format!("version {v}")),
-        _ => return malformed(format!("version {}", value["version"])),
+        Some(v) if v > u64::from(VERSION) => return newer(config::version(Theirs::number(v)).into()),
+        _ => return malformed(config::version_unknown().into()),
     }
     match read_json::<Saved>(text, KNOWS) {
         Ok(saved) => Loaded::Saved(understood(without_others_tabs(saved), &value)),
-        Err(NotRead::NeedsFeatures(needs)) => newer(needs.lacking.join(", ")),
-        Err(NotRead::Malformed(e)) => malformed(e.to_string()),
+        Err(NotRead::NeedsFeatures(needs)) => newer(Theirs::code(needs.lacking.join(", ")).into()),
+        Err(NotRead::Malformed(e)) => malformed(Theirs::error(e).into()),
     }
 }
 

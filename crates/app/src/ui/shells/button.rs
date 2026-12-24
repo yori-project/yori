@@ -3,7 +3,7 @@
 //! shells.
 
 use crate::language::messages::{shells, words};
-use crate::language::{Message, Said, Theirs};
+use crate::language::{Message, Theirs};
 use crate::model::layout::{PaneId, Rect};
 use crate::model::shells::Button;
 use crate::ui::canvas::Canvas;
@@ -45,18 +45,15 @@ pub(in crate::ui) fn draw(c: &mut Canvas, at: Rect, pane: PaneId, button: &Butto
     c.s.hit_area(at, target, c.look.show(tooltip_label(button)));
 }
 
-/// "Shells: 2 running · 1 exited".
+/// "Shells: 2 of 3 running".
 fn tooltip_label(button: &Button) -> Message {
-    words::because(shells::title(), counts(button.running, button.total - button.running))
+    words::because(shells::title(), counts(button.running, button.total))
 }
 
-/// How many helpers run and how many have exited, each only where there are
-/// any: "2 running · 1 exited".
-pub(super) fn counts(running: usize, exited: usize) -> Said {
-    let (runs, ended) = (shells::count_running(Theirs::number(running)), shells::count_exited(Theirs::number(exited)));
-    match (running, exited) {
-        (_, 0) => runs.into(),
-        (0, _) => ended.into(),
-        _ => words::joined(runs, ended).into(),
+/// How many helpers run, and of how many where some don't: "2 of 3 running".
+pub(super) fn counts(running: usize, total: usize) -> Message {
+    if running == total {
+        return shells::count_running(Theirs::number(running));
     }
+    shells::count_of(Theirs::number(running), Theirs::number(total))
 }

@@ -145,7 +145,7 @@ pub fn run() -> Result<(), String> {
         key_encoder,
         mouse_encoder,
         // Opened with the window, on the display it's on.
-        clipboard: Err(refusals::no_such_window().into()),
+        clipboard: Err(refusals::needs_window().into()),
         sound: sound::Sound::default(),
         links: link_opener::LinkOpener::default(),
         reopen: reopen::Reopen::new(crate::install::Exe::current().as_ref().map(|e| e.path())),

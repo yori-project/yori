@@ -10,7 +10,6 @@ use super::{
     storage::{Directory, Result},
     trust,
 };
-use crate::language::messages::extensions as says;
 use crate::panel::package::{Package, Source};
 pub(super) use identity::key;
 use std::path::{Path, PathBuf};
@@ -35,7 +34,7 @@ fn verify(package: &Package, path: &Path, team: &str, requests: &Requests) -> Re
         #[cfg(any(feature = "harness", test))]
         Source::Fixture if crate::panel::fixture() || cfg!(all(test, feature = "harness")) => Ok(()),
         #[cfg(any(feature = "harness", test))]
-        Source::Fixture => Err(says::build_cannot()),
+        Source::Fixture => Err(crate::language::messages::extensions::build_cannot()),
     }
 }
 fn probe(package: &Package) -> Result<trust::Distribution> {
@@ -55,7 +54,8 @@ fn probe(package: &Package) -> Result<trust::Distribution> {
         probe: include_bytes!(concat!(env!("OUT_DIR"), "/probe")).to_vec(),
     });
     #[cfg(not(feature = "distributed-panels"))]
-    serde_json::from_str(include_str!("../../../panels/probe.json")).map_err(|_| says::build_cannot())
+    serde_json::from_str(include_str!("../../../panels/probe.json"))
+        .map_err(|_| crate::language::messages::extensions::build_cannot())
 }
 impl<'a> Installed<'a> {
     pub fn open(package: &'a Package, requests: &Requests) -> Result<Self> {

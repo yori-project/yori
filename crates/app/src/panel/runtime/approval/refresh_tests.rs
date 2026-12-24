@@ -78,7 +78,7 @@ fn transport_error_refuses_this_review_but_preserves_the_next_offline_review() {
         let bytes = serde_json::to_vec(&Envelope { key: root().key, payload, signature }).unwrap();
         refresh_in(&dir, root(), |_| Ok(Some(bytes.clone()))).unwrap();
         drop(dir);
-        for error in [says::list_rejected(), says::list_rejected()] {
+        for error in [says::list_rejected(), says::not_downloaded()] {
             let dir = Directory::lock(path.into()).unwrap();
             let result = refresh_in(&dir, root(), |_| {
                 assert_eq!(Directory::lock(path.into()).err(), Some(says::open_elsewhere()));

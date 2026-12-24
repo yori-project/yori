@@ -97,8 +97,7 @@ fn draw_list_header(c: &mut Canvas, r: Rect, items: &[ShellItem], k: f32) -> f32
     }
     let text_w = (actions_left - r.x - left - 8.0 * k).max(0.0);
     let running = items.iter().filter(|i| i.running).count();
-    let said =
-        Heading { title: shells::title().into(), sub: counts(running, items.len() - running), sizes: (15.0, 12.0) };
+    let said = Heading { title: shells::title().into(), sub: counts(running, items.len()).into(), sizes: (15.0, 12.0) };
     said.draw(c, Rect::new(r.x + left, r.y + top, text_w, title_h + 2.0 * k + sub_h), k);
     top + title_h + 2.0 * k + sub_h + 10.0 * k
 }

@@ -30,7 +30,7 @@ fn encrypted_drafts_require_the_original_keychain_item() {
     item.delete();
     for _ in 0..2 {
         assert!(matches!(chain.find_generic_password(SERVICE, account), Err(e) if e.code() == NOT_FOUND));
-        assert!(matches!(open(), Err(says::no_key())));
+        assert_eq!(open().err(), Some(says::no_key()));
         assert!(dir.read("state.v2").unwrap().unwrap() == encrypted);
     }
     assert!(matches!(chain.find_generic_password(SERVICE, account), Err(e) if e.code() == NOT_FOUND));

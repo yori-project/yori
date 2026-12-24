@@ -119,8 +119,8 @@ pub(in crate::ui) fn draw(s: &mut Scene, panel: &Panel, look: &Look, fonts: &mut
         c.fitted_shown(Rect { w: left - row.x, ..row }, title, name);
     }
     let body = Rect { y: row.bottom() + 10.0, ..row };
-    draw_content(&mut c, panel, body, set);
-    foot(&mut c, panel, Rect { y: card.bottom() - 37.0, ..row }, set);
+    let foot = foot(&mut c, panel, Rect { y: card.bottom() - 37.0, ..row }, set);
+    draw_content(&mut c, panel, body, foot - body.y, set);
 }
 
 /// The buttons at the end of `row`, each as wide as its words: where they
@@ -141,17 +141,21 @@ fn header_buttons(c: &mut Canvas, panel: &Panel, row: Rect) -> f32 {
 }
 
 /// The line at the panel's foot: what is wrong, or where its data goes. It
-/// grows upwards.
-fn foot(c: &mut Canvas, panel: &Panel, row: Rect, set: Type) {
+/// grows upwards: where it starts.
+fn foot(c: &mut Canvas, panel: &Panel, row: Rect, set: Type) -> f32 {
     let ready = matches!(panel.stage, Stage::Ready(..));
     let warned = panel.warning().is_some() || (ready && !panel.allowed(Scope::Storage));
     let hint = panel.warning().cloned().unwrap_or_else(|| if ready { storage_hint(panel) } else { says::esc_hides() });
     let words = c.look.show(hint);
     let colour = if warned { c.ui().needs_you_text } else { c.ui().muted };
     let lines = rows_shown(c, set, &words, row.w);
-    for (up, line) in lines.into_iter().rev().enumerate() {
-        c.text(Rect { y: row.y - up as f32 * PARAGRAPH_LINE, ..row }, Type { colour, ..set }, line);
+    let mut y = row.y - lines.len().saturating_sub(1) as f32 * PARAGRAPH_LINE;
+    let top = y;
+    for line in lines {
+        c.text(Rect { y, ..row }, Type { colour, ..set }, line);
+        y += PARAGRAPH_LINE;
     }
+    top
 }
 
 fn confirm(c: &mut Canvas, panel: &Panel, row: Rect, set: Type) {
@@ -166,7 +170,8 @@ fn confirm(c: &mut Canvas, panel: &Panel, row: Rect, set: Type) {
     button(c, Rect { y: row.y + 2.0 * STEP, ..row }, Hit::ConfirmRemoval, says::confirm_removal(), panel);
     button(c, Rect { y: row.y + 3.0 * STEP, ..row }, Hit::Cancel, words::cancel(), panel);
 }
-fn draw_content(c: &mut Canvas, panel: &Panel, body: Rect, set: Type) {
+/// The panel's own part, from `body` down, `room` high.
+fn draw_content(c: &mut Canvas, panel: &Panel, body: Rect, room: f32, set: Type) {
     let row = body;
     if panel.removing {
         confirm(c, panel, row, set);
@@ -174,7 +179,7 @@ fn draw_content(c: &mut Canvas, panel: &Panel, body: Rect, set: Type) {
     }
     match &panel.stage {
         Stage::Ready(..) if panel.access => permissions::draw(c, panel, body, set),
-        Stage::Ready(_, view) => controls::draw(c, panel, body, view),
+        Stage::Ready(_, view) => controls::draw(c, panel, Rect { h: room, ..body }, view),
         Stage::Stopped(why) => permissions::recover(c, panel, body, set, why),
         Stage::Pending(_) => {
             paragraph(c, body, set, words::working());

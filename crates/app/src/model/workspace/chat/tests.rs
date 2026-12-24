@@ -253,6 +253,16 @@ fn a_message_heard_before_its_count_keeps_its_notification() {
 }
 
 #[test]
+fn a_message_from_the_persons_own_other_device_notifies_nobody() {
+    let (mut w, _, key) = opened();
+    w.run(Command::CollapseChat, &[]).unwrap();
+    let owners = vec![(ME, yori_client::Role::Owner), (KAI, yori_client::Role::Owner)];
+    tell(&mut w, &key, ChatEvent::Status(ChatStatus { roles: owners, ..status(0) }));
+    tell(&mut w, &key, said_by_kai(3));
+    assert_eq!(w.notifications.shown, 0);
+}
+
+#[test]
 fn nothing_notifies_while_seen_or_with_notifications_off() {
     let (mut w, _, key) = opened();
     tell(&mut w, &key, said_by_kai(3));

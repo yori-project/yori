@@ -34,9 +34,9 @@ pub(super) fn catalog(url: &str, limit: usize) -> Result<Option<Vec<u8>>, Messag
             .limit(limit as u64)
             .read_to_vec()
             .map(Some)
-            .map_err(|_| says::list_rejected()),
+            .map_err(|_| says::not_downloaded()),
         404 | 500..=599 => Ok(None),
-        _ => Err(says::list_rejected()),
+        _ => Err(says::not_downloaded()),
     }
 }
 

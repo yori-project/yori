@@ -65,7 +65,7 @@ impl Workspace {
         seen
     }
 
-    /// A message another device sent came in `key`'s chat: a notification,
+    /// A message someone else sent came in `key`'s chat: a notification,
     /// unless the person sees that chat or notifications are off.
     pub(super) fn chat_note(&mut self, key: &ChatKey, entry: &Entry) {
         if self.notifications.setting == Notify::Off || self.chats_seen().iter().any(|(k, _)| k == key) {

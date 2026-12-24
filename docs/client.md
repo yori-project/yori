@@ -4783,16 +4783,15 @@ first launch with structure each of its tabs becomes its session's (this
 device's own for a solo session; written to a shared session's structure
 if that has none yet); where it has, the machine's
 wins and the tab kept here is dropped, saying so once in the footer
-("1 tab kept here before was dropped: docs already has its own tabs on
-this machine"); panes whose terminals have gone are left out; then the
+("the tabs kept here for docs were dropped: this machine already has its
+own"); panes whose terminals have gone are left out; then the
 file is written again as format 2. With no tab at all once this machine
 has answered, one tab opens with a new terminal in the home folder. A `layout.json` this
 version can't read (a newer format, one that lists in its `required` a
 feature this release lacks, or damaged) is left as it is and
 never written over: the window opens fresh, doesn't save its layout, and
-says why in the sidebar's footer ("… is from a newer Yori and needs
-features this one lacks (a, b): it's left as it is, and this window's
-layout isn't saved over it"). Writing happens on a thread of its own,
+says why in the sidebar's footer ("… is from a newer Yori (a, b), so it's
+left as it is and changes aren't saved"). Writing happens on a thread of its own,
 so the window never waits on the disk.
 
 **What a later release wrote** in a `layout.json` of this format (3) is

@@ -13,8 +13,6 @@ use zeroize::Zeroizing;
 
 const NOTES: &str = "notes.json";
 const FORMAT: u8 = 1;
-/// What the review page said about storage no longer holds.
-/// Only another version of the app can leave both. Neither is guessed at.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Form {
