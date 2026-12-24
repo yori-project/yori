@@ -95,6 +95,26 @@ impl Workspace {
         Some((entry, state))
     }
 
+    /// The editor [`Workspace::pin_editor`] gives `machine`, or why it can't
+    /// open anything there. One that only needs the machine's address can.
+    pub(super) fn usable_editor(&self, machine: &MachineId) -> Result<(&Entry, EditorState), String> {
+        if let Some((entry, state)) = self.pin_editor(machine) {
+            let name = self.machines.get(machine).map(|m| m.name.as_str()).unwrap_or_default();
+            return match state {
+                EditorState::CantTakePort => Err(cant_take_port(&entry.name, name)),
+                EditorState::Ready | EditorState::NeedsAddress => Ok((entry, state)),
+            };
+        }
+        let here = self.installs.of(self.machines.local_id());
+        Err(match (self.editor_entry(), &self.editor, here) {
+            (None, Some(id), _) => format!("the editor setting names {id:?}, which isn't an editor in the catalog"),
+            (None, None, _) => "the catalog has no editor".to_string(),
+            (Some(_), _, None) => "which editors are installed here isn't known yet".to_string(),
+            (Some(e), _, Some(here)) if !here.has(e) => format!("{} isn't installed here", e.name),
+            (Some(e), _, Some(_)) => format!("{} can't open another machine's folders", e.name),
+        })
+    }
+
     /// Open `folders` on `machine` in the editor,
     /// as [`Workspace::pin_editor`] says: the editor's own command on this
     /// machine, through its login shell; for another machine, its remote
@@ -103,20 +123,9 @@ impl Workspace {
     pub(super) fn open_in_editor(&mut self, machine: &MachineId, folders: Vec<PathBuf>) -> Result<(), String> {
         let local = self.machines.local_id().clone();
         let name = self.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default();
-        let Some((entry, state)) = self.pin_editor(machine).map(|(e, s)| (e.clone(), s)) else {
-            return Err(match (self.editor_entry(), &self.editor) {
-                (Some(e), _) if !self.installs.of(&local).is_some_and(|i| i.has(e)) => {
-                    format!("{} isn't installed here", e.name)
-                }
-                (Some(e), _) => format!("{} can't open another machine's folders", e.name),
-                (None, Some(id)) => format!("the editor setting names {id:?}, which isn't an editor in the catalog"),
-                (None, None) => "the catalog has no editor".to_string(),
-            });
-        };
-        match state {
-            EditorState::NeedsAddress => return self.open_ssh_card(machine, folders),
-            EditorState::CantTakePort => return Err(cant_take_port(&entry.name, &name)),
-            EditorState::Ready => {}
+        let (entry, state) = self.usable_editor(machine).map(|(e, s)| (e.clone(), s))?;
+        if state == EditorState::NeedsAddress {
+            return self.open_ssh_card(machine, folders);
         }
         let installed = self.installs.of(&local).ok_or("which editors are installed isn't known yet")?.clone();
         let ssh = self.machines.get(machine).and_then(|m| m.ssh.clone());

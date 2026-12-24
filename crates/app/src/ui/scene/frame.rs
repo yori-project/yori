@@ -98,6 +98,10 @@ fn over_panes(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rec
     if let Some(menu) = &w.win().new_tab_menu {
         super::super::newtab::draw(s, w, menu, look, fonts);
     }
+    // A sidebar row's `···` overflow popover.
+    if let Some(menu) = &w.win().quick_more {
+        super::super::quick_actions::draw_more_menu(s, w, menu, look, fonts);
+    }
     // A drop-down list, under its row's button.
     if let Some(list) = &w.win().dropdown {
         super::super::dropdown::draw(s, w, list, look, fonts);

@@ -116,7 +116,7 @@ pub(crate) fn pin_icon(s: &mut Scene, x: f32, y: f32, size: f32, filled: bool, c
 }
 
 /// Two pages, one over the other: copy.
-pub(super) fn copy_icon(s: &mut Scene, x: f32, y: f32, size: f32, colour: Rgba) {
+pub(in crate::ui) fn copy_icon(s: &mut Scene, x: f32, y: f32, size: f32, colour: Rgba) {
     let k = size / 24.0;
     let stroke = STROKE;
     s.boxed(Rect::new(x + 8.0 * k, y + 8.0 * k, 13.0 * k, 13.0 * k), Rgba::default(), colour, stroke, 2.0 * k);

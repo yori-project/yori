@@ -10,15 +10,16 @@ use crate::model::run::Run;
 use std::time::Instant;
 use yori_client::{Terminal, TerminalId, TerminalState};
 
-/// The new-tab menu, while it's open: a terminal first, then the agents
-/// installed on its machine, numbered 1–9.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The new-tab menu, while it's open: a terminal, the agents installed on its
+/// machine, and any quick actions placed on `new_tab_menu`. Selection is kept
+/// by identity across config reloads so a changed action never runs by habit.
+#[derive(Debug, Clone, PartialEq)]
 pub struct NewTabMenu {
-    /// The machine whose agents it lists: the focused pane's, else the
-    /// starred one (where a new tab would open).
+    /// The machine whose agents and quick actions it lists: the focused pane's,
+    /// else the starred one (where a new tab would open).
     pub machine: MachineId,
-    /// The item selected (0: the terminal).
-    pub selected: usize,
+    /// The selected row, kept by identity (`Terminal` when first opened).
+    pub selected: Option<super::quick_actions::NewTabSelection>,
 }
 
 /// One item of the new-tab menu.
@@ -214,40 +215,34 @@ impl Workspace {
             self.catalog_reached(&machine);
         }
         self.win_mut().person_card = None;
-        self.win_mut().new_tab_menu = Some(NewTabMenu { machine, selected: 0 });
+        self.win_mut().quick_more = None;
+        self.win_mut().pane_menu = None;
+        self.win_mut().new_tab_menu =
+            Some(NewTabMenu { machine, selected: Some(super::quick_actions::NewTabSelection::Terminal) });
         Ok(())
     }
 
-    /// Move the menu's selection by `by`, wrapping.
+    /// Move the menu's selection by `by`, wrapping over all rows (including
+    /// quick actions and the footer).
     pub fn new_tab_menu_step(&mut self, by: isize) {
-        let Some(menu) = &self.win().new_tab_menu else { return };
-        let n = self.new_tab_items(&menu.machine).len() as isize;
-        if let Some(menu) = self.win_mut().new_tab_menu.as_mut() {
-            menu.selected = (menu.selected as isize + by).rem_euclid(n.max(1)) as usize;
+        let Some(menu) = self.win().new_tab_menu.clone() else { return };
+        let rows = self.new_tab_rows(&menu.machine);
+        if rows.is_empty() {
+            return;
+        }
+        let next = match Self::new_tab_selected_index(&menu, &rows) {
+            Some(i) => (i as isize + by).rem_euclid(rows.len() as isize) as usize,
+            None if by >= 0 => 0,
+            None => rows.len() - 1,
+        };
+        if let Some(open) = self.win_mut().new_tab_menu.as_mut() {
+            open.selected = Some(rows[next].as_selection());
         }
     }
 
-    /// Pick the menu's item `index` (its selection when `None`): a new
-    /// terminal tab, or that agent in a new tab. The menu closes either
-    /// way; a refusal is said.
+    /// Pick the menu's row `index` (its selection when `None`).
     pub fn new_tab_menu_pick(&mut self, index: Option<usize>) -> Result<(), String> {
-        let Some(menu) = self.win_mut().new_tab_menu.take() else { return Ok(()) };
-        let items = self.new_tab_items(&menu.machine);
-        let Some(item) = items.get(index.unwrap_or(menu.selected)).cloned() else {
-            // A number with no agent: the menu stays as it was.
-            self.win_mut().new_tab_menu = Some(menu);
-            return Err("there's no such item in the menu".into());
-        };
-        match item {
-            MenuItem::Terminal => self.run(crate::model::commands::Command::NewTab, &[]),
-            MenuItem::Agent(e) => {
-                let result = self.start_agent(&e.id);
-                if let Err(why) = &result {
-                    self.win_mut().message = Some(why.clone());
-                }
-                result
-            }
-        }
+        self.new_tab_menu_pick_row(index)
     }
 
     /// Start agent `id` in a new tab of the focused pane's session, in its

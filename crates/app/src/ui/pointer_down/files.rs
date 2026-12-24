@@ -3,12 +3,32 @@
 
 use crate::model::commands::Command;
 use crate::model::files::InTree;
+use crate::model::layout::Rect;
 use crate::model::machines::MachineId;
+use crate::model::quick_actions::Placed;
+use crate::model::workspace::quick_actions::{ActionRow, PressedAt};
 use crate::ui::drag::Drag;
 use crate::ui::scene::Target;
 use crate::ui::{App, Field, FieldFor};
 
 impl App {
+    /// A quick action button pressed: ignore the second press of a double-click
+    /// (M5v promise 8), run the action, and flush any copied path.
+    pub(super) fn press_quick_action(&mut self, placed: Placed, at: PressedAt, double: bool) {
+        if double {
+            return;
+        }
+        if let Err(why) = self.workspace.run_quick_action(&placed, &at) {
+            self.workspace.say(why);
+        }
+        self.flush_copy_out();
+    }
+
+    /// A sidebar row's `···` overflow button pressed: toggle its popover.
+    pub(super) fn press_more_actions(&mut self, row: ActionRow, anchor: Rect) {
+        self.workspace.toggle_more_menu(row, anchor);
+    }
+
     /// A machine's files and their entries.
     pub(super) fn press_files(&mut self, target: Target) {
         match target {
@@ -71,7 +91,7 @@ impl App {
             // The agent and editor quick actions.
             Target::PinAgent { machine, pin } => {
                 let res = if self.workspace.needs_preferred_agent(&machine) {
-                    self.workspace.open_agent_picker(&machine, pin)
+                    self.workspace.pin_folder(&machine, pin).and_then(|f| self.workspace.open_agent_picker(&machine, f))
                 } else {
                     self.workspace.start_pin_agent(&machine, pin)
                 };

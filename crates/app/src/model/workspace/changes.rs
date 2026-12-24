@@ -136,12 +136,29 @@ impl Workspace {
         if self.changes.contains_key(&from) {
             return Ok(());
         }
-        if let Some(why) = self.refused_on(&machine) {
+        let place = self.place_of_pane(from).cloned();
+        self.open_changes_of(&machine, folder, place)
+    }
+
+    /// Why the focused pane has no changes to show.
+    pub(super) fn changes_refused(&self) -> Option<String> {
+        self.focused_repository().map_or_else(Some, |(_, machine, _)| self.refused_on(&machine))
+    }
+
+    /// Open the changes view of `folder`'s repository on `machine`, beside
+    /// `place`'s tabs if given, or go to the one open.
+    pub(super) fn open_changes_of(
+        &mut self,
+        machine: &MachineId,
+        folder: PathBuf,
+        place: Option<Place>,
+    ) -> Result<(), String> {
+        if let Some(why) = self.refused_on(machine) {
             return Err(why);
         }
-        let root = self.git.status(&machine, &folder).map(|s| s.root.clone());
+        let root = self.git.status(machine, &folder).map(|s| s.root.clone());
         let open = self.changes.iter().find(|(_, v)| {
-            v.machine == machine
+            v.machine == *machine
                 && (v.folder == folder
                     || root.as_ref() == Some(&v.folder)
                     || (root.is_some() && v.root() == root.as_ref()))
@@ -153,11 +170,10 @@ impl Workspace {
             self.read_view(pane);
             return Ok(());
         }
-        let name = self.machines.get(&machine).map(|m| m.name.clone()).unwrap_or_default();
-        let place = self.place_of_pane(from).cloned();
+        let name = self.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default();
         let pane = self.layout.new_pane_id();
         let tab = self.layout.new_tab_id();
-        let mut view = View::new(machine, name, root.unwrap_or(folder), tab, place);
+        let mut view = View::new(machine.clone(), name, root.unwrap_or(folder), tab, place);
         // Read when first shown, below: once.
         view.shown = true;
         self.changes.insert(pane, view);

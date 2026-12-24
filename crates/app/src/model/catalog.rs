@@ -43,7 +43,7 @@ pub use installs::Installs;
 pub use look::{Installed, look_exec, parse_look};
 pub use mark::{Mark, dull};
 pub(in crate::model) use parse::is_name;
-pub use start::{NoRemote, is_shell, remote_argv, start_argv};
+pub use start::{NoRemote, command_argv, is_shell, remote_argv, start_argv};
 
 use serde::Deserialize;
 use std::path::Path;

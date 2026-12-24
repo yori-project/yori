@@ -207,7 +207,7 @@ mod tests {
         }
 
         // Opening the preferred agent picker hides the floating quick start card behind the modal.
-        w.open_agent_picker(&local, api_id).unwrap();
+        w.open_agent_picker(&local, std::path::PathBuf::from("/home/me/api")).unwrap();
         let scene = build(&w, &look, &mut fonts);
         assert!(scene.hits.iter().any(|h| matches!(h.target, Target::AgentPicker(_))));
         assert!(!scene.hits.iter().any(|h| matches!(h.target, Target::QuickStart(_))));

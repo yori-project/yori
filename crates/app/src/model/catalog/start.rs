@@ -35,6 +35,26 @@ pub fn start_argv(entry: &Entry, installed: &Installed, folder: Option<&str>) ->
     Some(through_login_shell(installed, argv))
 }
 
+/// `command` run through `shell` in a new terminal of its own (M5v Q9 and
+/// open questions 1 and 2): `<shell> -l -i -c <command>` for a POSIX shell,
+/// `fish -l -c <command>`, and `/bin/sh -l -c <command>` for `/bin/sh` (a
+/// shared machine, or an unknown shell) and any other shell. The command is
+/// passed as a single argument, never quoted or interpolated by the app.
+pub fn command_argv(shell: &str, command: &str) -> Vec<String> {
+    if shell == "/bin/sh" {
+        return vec!["/bin/sh".into(), "-l".into(), "-c".into(), command.into()];
+    }
+    let name = Path::new(shell).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let kind = name.trim_start_matches('-');
+    if kind == "fish" {
+        vec![shell.into(), "-l".into(), "-c".into(), command.into()]
+    } else if POSIX_SHELLS.contains(&kind) {
+        vec![shell.into(), "-l".into(), "-i".into(), "-c".into(), command.into()]
+    } else {
+        vec!["/bin/sh".into(), "-l".into(), "-c".into(), command.into()]
+    }
+}
+
 /// `argv` run through the login shell `installed` found: `$SHELL -l -c
 /// 'exec "$@"' <name> argv…` for a POSIX shell, fish's own form, else
 /// `/bin/sh -l -c …`, so its `PATH` applies and the program replaces it.

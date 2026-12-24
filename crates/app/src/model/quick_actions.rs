@@ -18,6 +18,7 @@ mod words;
 
 pub use edit::apply;
 pub use glyph_shape::Shape;
+pub(crate) use parse::REPOSITORIES;
 pub use parse::parse;
 pub use surface::{Placed, Surface, Surfaces};
 pub use words::{Builtin, Glyph, Opens, Panel, Tint};

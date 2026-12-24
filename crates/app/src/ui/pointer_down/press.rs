@@ -36,6 +36,7 @@ macro_rules! taken_above {
             | Target::NewTabItem(_)
             | Target::NewTabOutside
             | Target::NewTabCard
+            | Target::MoreMenu(_)
             | Target::PaneMenuItem(_)
             | Target::PaneMenuOutside
             | Target::PaneMenuCard
@@ -187,6 +188,8 @@ impl App {
             | Target::CardCancel
             | Target::CardRelay(_)
             | Target::KeepRelayOn) => self.press_card_update(t),
+            Target::QuickAction(placed, at) => self.press_quick_action(placed, at, double),
+            Target::MoreActions(row, anchor) => self.press_more_actions(row, anchor),
             t @ (Target::Folders(_)
             | Target::HiddenFiles(_)
             | Target::Entry { .. }

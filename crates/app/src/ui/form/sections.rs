@@ -34,11 +34,17 @@ pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, page: Page, column: Rect) -
         Section::Appearance => appearance(&mut c, &mut card),
         Section::Terminal => terminal(&mut c, &mut card),
         Section::Agents => agents(&mut c, &mut card),
+        Section::QuickActions => quick_actions_placeholder(&mut c, &mut card),
         Section::Machines | Section::Extensions | Section::Snippets => {
             unreachable!("drawn by the section itself")
         }
     }
     card.end(s, page)
+}
+
+fn quick_actions_placeholder(c: &mut Ctx, card: &mut Card) {
+    let help = "Edit actions.toml in the config folder; the full editor lands in T5v.4.";
+    card.row(c, row("Quick actions", help, ""), controls::Extent::wide(0.0));
 }
 
 /// A row of `label`, `help` and the setting `key`, its words in the

@@ -1,29 +1,29 @@
-//! The new-tab menu (app-agents.md, "The agent catalog"): from
-//! the strip's `+` or `tab.new-menu`, a terminal first, then the agents
-//! installed on the focused pane's machine, numbered 1–9. Its look is
-//! built from the window's colours and the Share dialog's: a 260 px card
-//! under the `+`, in the dialog's fill and border, radius 10, its rows the
-//! sidebar's (30 px, radius 7, the selected fill), each with its icon (the
-//! terminal window icon, or the agent's own mark at 16 px), its name, and
-//! its key at the right.
+//! The new-tab menu (app-agents.md, M5v Q7): from the strip's `+` or
+//! `tab.new-menu`, grouped `QUICK ACTIONS · <MACHINE>` above `NEW TAB`
+//! (Terminal + installed catalog agents, numbered 1–9 skipping Terminal and
+//! dimmed items), followed by a divider and `Customise quick actions…`.
 
+use super::canvas::Canvas;
 use super::menu_look::{self, Lit};
+use super::quick_actions::draw_action_look;
 use super::scene::{Item, Look, Scene, Target, baseline};
 use super::text::{Face, Fonts};
-use crate::model::commands::Command;
 use crate::model::layout::Rect;
-use crate::model::workspace::{MenuItem, NewTabMenu, Workspace};
+use crate::model::workspace::quick_actions::{NewTabRow, NewTabRowKind};
+use crate::model::workspace::{NewTabMenu, Workspace};
 
 /// The card's width.
-pub const WIDTH: f32 = 260.0;
+pub const WIDTH: f32 = 272.0;
 /// A row's height.
 pub const ROW: f32 = 34.0;
-/// The header's height ("New tab on build").
+/// The section header's height.
 const HEADER: f32 = 26.0;
 /// The card's padding.
 const PAD: f32 = 6.0;
+/// Room a 1 px divider takes.
+const DIVIDER: f32 = 9.0;
 
-#[allow(clippy::too_many_arguments)] // one run of text: where, in what, and what (as `jump`'s)
+#[allow(clippy::too_many_arguments)] // one run of text: where, in what, and what
 fn text(
     s: &mut Scene,
     fonts: &Fonts,
@@ -46,69 +46,135 @@ fn text(
     });
 }
 
-/// Draw `menu` over everything under the strip's `+` (or the strip's
-/// right end), with its hits on top: a click on an item picks it, a click
-/// outside closes it.
+/// Draw `menu` over everything under the strip's `+` (or the strip's right
+/// end), with its hits on top: a click on a row picks it, a click outside
+/// closes it.
 pub fn draw(s: &mut Scene, w: &Workspace, menu: &NewTabMenu, look: &Look, fonts: &mut Fonts) {
     let ui = &look.theme.ui;
     let base = look.ui_size;
     let small = base * 11.0 / 13.0;
     let (ww, wh) = s.size;
     s.hit_area(Rect::new(0.0, 0.0, ww, wh), Target::NewTabOutside, "");
-    let items = w.new_tab_items(&menu.machine);
-    let looking = w.installs.looking(&menu.machine);
-    let none = !looking && items.len() == 1;
-    let note = looking || none;
-    let height = PAD + HEADER + items.len() as f32 * ROW + if note { ROW } else { 0.0 } + PAD;
+    let rows = w.new_tab_rows(&menu.machine);
+    let selected = Workspace::new_tab_selected_index(menu, &rows);
+    let show_agents = w.quick_actions.file.surfaces.show_detected_agents;
+    let looking = show_agents && w.installs.looking(&menu.machine);
+    let has_agents = rows.iter().any(|r| matches!(r.kind, NewTabRowKind::Agent(_)));
+    let note = show_agents && (looking || !has_agents);
+
+    let dividers = rows.iter().filter(|r| r.divided).count();
+    let headers = rows.iter().filter(|r| r.section.is_some()).count();
+    let height = PAD
+        + headers as f32 * HEADER
+        + dividers as f32 * DIVIDER
+        + rows.len() as f32 * ROW
+        + if note { ROW } else { 0.0 }
+        + PAD;
     let anchor = s.new_tab.unwrap_or(Rect::new(ww - WIDTH - 8.0, 8.0, 26.0, 26.0));
     let x = anchor.x.min(ww - WIDTH - 8.0).max(8.0);
-    let card = Rect::new(x.round(), (anchor.bottom() + 6.0).round(), WIDTH, height);
+    let y = (anchor.bottom() + 6.0).min(wh - height - 8.0).max(8.0);
+    let card = Rect::new(x.round(), y.round(), WIDTH, height);
     menu_look::card(s, ui, card);
     s.hit_area(card, Target::NewTabCard, "");
 
     let machine = w.machines.get(&menu.machine).map(|m| m.name.clone()).unwrap_or_default();
     let inner = card.x + PAD;
     let room = WIDTH - 2.0 * PAD;
-    let words = format!("New tab on {machine}").to_uppercase();
-    let header = fonts.fit(Face::UiSemibold, small, &words, room - 16.0 - 0.8 * words.chars().count() as f32);
-    menu_look::label(s, look, fonts, Rect::new(inner + 8.0, card.y + PAD, 0.0, HEADER), &header);
-
-    let mut y = card.y + PAD + HEADER;
-    for (i, item) in items.iter().enumerate() {
-        let row = Rect::new(inner, y, room, ROW);
-        let target = Target::NewTabItem(i);
-        let hovered = look.hover.as_ref() == Some(&target);
-        menu_look::row(s, ui, row, Lit::of(i == menu.selected, hovered));
-        let icon = Rect::new(row.x + 8.0, row.y + (ROW - 16.0) / 2.0, 16.0, 16.0);
-        let (name, key) = match item {
-            MenuItem::Terminal => {
-                super::panebar::icons::terminal_icon(s, icon.x + 8.0, icon.y + 8.0, 15.0, ui.label);
-                ("Terminal".to_string(), w.keymap.label(Command::NewTab).unwrap_or_default())
-            }
-            MenuItem::Agent(e) => {
-                super::scene::mark(s, fonts, look, &e.mark, icon);
-                // Numbered 1–9; past the ninth, picked by the arrows only.
-                (e.name.clone(), if i <= crate::model::catalog::NUMBERED { i.to_string() } else { String::new() })
-            }
-        };
-        let kx = if key.is_empty() {
-            row.right()
-        } else {
-            menu_look::keycap(s, look, fonts, Rect::new(row.right() - 7.0, row.y + ROW / 2.0, 0.0, 0.0), &key)
-        };
-        let colour = if i == menu.selected || hovered { ui.text } else { ui.secondary };
-        let name = fonts.fit(Face::UiMedium, base, &name, (kx - 8.0 - icon.right() - 10.0).max(0.0));
-        text(s, fonts, Face::UiMedium, base, icon.right() + 10.0, row.y, ROW, colour, name);
-        s.hit_area(row, target, item.label());
+    let mut y = card.y + PAD;
+    let mut canvas = Canvas { s, look, fonts };
+    let mut note_drawn = false;
+    for (i, item) in rows.iter().enumerate() {
+        if matches!(item.kind, NewTabRowKind::Customise) && note && !note_drawn {
+            draw_note(&mut canvas, inner, y, room, small, looking, &machine);
+            y += ROW;
+            note_drawn = true;
+        }
+        if item.divided {
+            let mid = (y + DIVIDER / 2.0).round();
+            canvas.s.rect(Rect::new(inner + 8.0, mid, room - 16.0, 1.0), ui.dialog_border, 0.0);
+            y += DIVIDER;
+        }
+        if let Some(section) = &item.section {
+            let fitted = canvas.fonts.fit(
+                Face::UiSemibold,
+                small,
+                section,
+                (room - 16.0 - 0.8 * section.chars().count() as f32).max(0.0),
+            );
+            menu_look::label(canvas.s, look, canvas.fonts, Rect::new(inner + 8.0, y, 0.0, HEADER), &fitted);
+            y += HEADER;
+        }
+        draw_row(&mut canvas, Rect::new(inner, y, room, ROW), item, i, selected == Some(i));
         y += ROW;
     }
-    if note {
-        let words = if looking {
-            format!("looking for agents on {machine}…")
-        } else {
-            format!("no agents found on {machine}")
-        };
-        let words = fonts.fit(Face::Ui, small, &words, room - 12.0);
-        text(s, fonts, Face::Ui, small, inner + 6.0, y, ROW, ui.label, words);
+}
+
+fn draw_row(c: &mut Canvas, row: Rect, item: &NewTabRow, index: usize, selected: bool) {
+    let ui = c.ui();
+    let base = c.look.ui_size;
+    let small = base * 11.0 / 13.0;
+    let target = Target::NewTabItem(index);
+    let hovered = c.look.hover.as_ref() == Some(&target);
+    let dimmed = item.dimmed.is_some();
+    menu_look::row(c.s, ui, row, Lit::of(selected, !dimmed && hovered));
+    if matches!(item.kind, NewTabRowKind::Customise) {
+        let colour = if selected || hovered { ui.text } else { ui.label };
+        let label = c.fonts.fit(Face::Ui, base * 12.0 / 13.0, &item.name, (row.w - 28.0).max(0.0));
+        text(c.s, c.fonts, Face::Ui, base * 12.0 / 13.0, row.x + 8.0, row.y, ROW, colour, label);
+        let cx = row.right() - 12.0;
+        let cy = row.y + ROW / 2.0;
+        c.s.line((cx - 2.0, cy - 3.5), (cx + 2.0, cy), super::files::STROKE, colour);
+        c.s.line((cx + 2.0, cy), (cx - 2.0, cy + 3.5), super::files::STROKE, colour);
+        c.s.hit_area(row, target, item.name.clone());
+        return;
     }
+
+    let icon = Rect::new(row.x + 8.0, row.y + (ROW - 16.0) / 2.0, 16.0, 16.0);
+    match &item.kind {
+        NewTabRowKind::QuickAction(button) => draw_action_look(c, &button.look, icon, dimmed),
+        NewTabRowKind::Terminal => {
+            super::panebar::icons::terminal_icon(c.s, icon.x + 8.0, icon.y + 8.0, 15.0, ui.label);
+        }
+        NewTabRowKind::Agent(e) => super::scene::mark(c.s, c.fonts, c.look, &e.mark, icon),
+        NewTabRowKind::Customise => unreachable!(),
+    }
+
+    let mut right = row.right() - 7.0;
+    if !item.key.is_empty() {
+        right = menu_look::keycap(c.s, c.look, c.fonts, Rect::new(right, row.y + ROW / 2.0, 0.0, 0.0), &item.key) - 6.0;
+    } else if !item.says.is_empty() {
+        let sw = c.fonts.measure(Face::Ui, small, &item.says);
+        let x = right - sw;
+        text(c.s, c.fonts, Face::Ui, small, x, row.y, ROW, ui.label.with_alpha(0.75), item.says.clone());
+        right = x - 8.0;
+    }
+    if !item.hint.is_empty() && item.says != "not installed" {
+        let hw = c.fonts.measure(Face::Ui, small, item.hint);
+        let x = right - hw;
+        text(c.s, c.fonts, Face::Ui, small, x, row.y, ROW, ui.label, item.hint.to_string());
+        right = x - 8.0;
+    }
+    let colour = if dimmed {
+        ui.muted.with_alpha(0.55)
+    } else if selected || hovered {
+        ui.text
+    } else {
+        ui.secondary
+    };
+    let name = c.fonts.fit(Face::UiMedium, base, &item.name, (right - icon.right() - 10.0).max(0.0));
+    text(c.s, c.fonts, Face::UiMedium, base, icon.right() + 10.0, row.y, ROW, colour, name);
+    let label = match &item.kind {
+        NewTabRowKind::QuickAction(b) => b.tip.clone(),
+        NewTabRowKind::Terminal => "New terminal tab".into(),
+        NewTabRowKind::Agent(e) => format!("Agent {}", e.name),
+        NewTabRowKind::Customise => item.name.clone(),
+    };
+    c.s.hit_area(row, target, label);
+}
+
+fn draw_note(c: &mut Canvas, inner: f32, y: f32, room: f32, small: f32, looking: bool, machine: &str) {
+    let words =
+        if looking { format!("looking for agents on {machine}…") } else { format!("no agents found on {machine}") };
+    let words = c.fonts.fit(Face::Ui, small, &words, room - 12.0);
+    text(c.s, c.fonts, Face::Ui, small, inner + 6.0, y, ROW, c.ui().label, words);
 }

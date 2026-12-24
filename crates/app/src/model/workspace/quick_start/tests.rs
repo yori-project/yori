@@ -143,7 +143,6 @@ fn pin_quick_agent_asks_when_multiple_agents_installed_and_remembers_choice() {
     w.on_sessions(vec![]);
     let local = w.machines.local_id().clone();
     let api = pin("/home/me/api");
-    let api_id = api.id;
     w.on_machine_pins(&local, Some(pins_of(vec![Pinned::Pin(api)])));
 
     // Single installed agent: no prompt needed.
@@ -156,7 +155,7 @@ fn pin_quick_agent_asks_when_multiple_agents_installed_and_remembers_choice() {
     let entry = w.pin_agent(&local).unwrap().clone();
     assert_eq!(w.pin_agent_button_tip(&local, &entry, "api", "box"), "Choose preferred agent for api on box");
 
-    w.open_agent_picker(&local, api_id).unwrap();
+    w.open_agent_picker(&local, std::path::PathBuf::from("/home/me/api")).unwrap();
     let s = state(&w, &UiFacts::default());
     assert_eq!(s["agent_picker"]["pin_name"], "api");
     assert_eq!(s["agent_picker"]["agents"], serde_json::json!(["claude-code", "codex"]));
@@ -179,15 +178,14 @@ fn agent_picker_most_used_stops_asking_and_starts_agent() {
     let mut w = connected(None, vec![]);
     let local = w.machines.local_id().clone();
     let api = pin("/home/me/api");
-    let api_id = api.id;
     w.on_machine_pins(&local, Some(pins_of(vec![Pinned::Pin(api)])));
     install_agents(&mut w, &local, &["claude", "codex"]);
 
-    w.open_agent_picker(&local, api_id).unwrap();
+    w.open_agent_picker(&local, std::path::PathBuf::from("/home/me/api")).unwrap();
     w.close_agent_picker();
     assert!(!w.preferred_agent_asked, "cancelling does not mark asked");
 
-    w.open_agent_picker(&local, api_id).unwrap();
+    w.open_agent_picker(&local, std::path::PathBuf::from("/home/me/api")).unwrap();
     w.take_effects();
     w.pick_most_used_agent().unwrap();
     assert_eq!(w.agent, None);

@@ -33,6 +33,8 @@ impl App {
             self.jump_key(press);
         } else if win.new_tab_menu.is_some() {
             self.new_tab_menu_key(press);
+        } else if win.quick_more.is_some() {
+            self.more_menu_key(press);
         } else if win.pane_menu.is_some() {
             self.pane_menu_key(press);
         } else if win.person_card.is_some() {

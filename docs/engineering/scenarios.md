@@ -966,6 +966,8 @@ milestone M4.
 | S-193 | An unsaved draft is asked about, in the window that shows Settings, before anything takes its place or the app quits | app | M5u |
 | S-194 | With more matching places than Jump anywhere lists, a snippet of the name typed is still found and run | app | M5u |
 | S-195 | Quick actions written by hand in the file show at once; one bad entry costs only itself, a broken file changes nothing, and the file is never written unasked | app | M5v |
+| S-196 | The sidebar's pin, folder and file rows show the person's quick actions in their order, four at most and the rest under `···`; one runs a snippet in a new terminal in the row's folder, one that can't run says why, and a list taken out of the file is the default again | app | M5v |
+| S-198 | The `+` menu lists the person's quick actions over a new terminal and the agents, numbered through both; Enter still opens a terminal, a digit runs the action it shows, one that can't run has no digit, and the last row leads to Settings | app | M5v |
 | S-060 | Who is here, and where they look | app, cli | M6 |
 | S-061 | Sharing a server's session from the laptop | app, cli | M6 |
 | S-062 | Ask, hand over, hand back | app | M6 |

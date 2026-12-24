@@ -229,14 +229,51 @@ impl App {
             Some("escape") => self.workspace.win_mut().new_tab_menu = None,
             Some("up") => self.workspace.new_tab_menu_step(-1),
             Some("down") => self.workspace.new_tab_menu_step(1),
-            Some("enter") => {
+            // Enter and digits act only on a new press, never on a repeat (M5v promise 8).
+            Some("enter") if press.action == KeyAction::Press => {
                 let _ = self.workspace.new_tab_menu_pick(None);
+                self.flush_copy_out();
             }
-            _ if press.mods.ctrl.is_none() && press.mods.super_.is_none() && !press.dead => {
+            _ if press.action == KeyAction::Press
+                && press.mods.ctrl.is_none()
+                && press.mods.super_.is_none()
+                && !press.dead =>
+            {
                 let digit = press.text.chars().next().and_then(|c| c.to_digit(10)).filter(|d| *d >= 1);
                 if let Some(d) = digit.filter(|_| press.text.chars().count() == 1) {
-                    let _ = self.workspace.new_tab_menu_pick(Some(d as usize));
+                    let _ = self.workspace.new_tab_menu_pick_digit(d as usize);
+                    self.flush_copy_out();
                 }
+            }
+            _ => {}
+        }
+    }
+
+    /// A key while a sidebar row's `···` quick-actions popover is open: never
+    /// reaches a program. Arrows move, Enter picks on a new press only, Escape
+    /// closes, an app key closes and runs.
+    pub(super) fn more_menu_key(&mut self, press: &KeyPress) {
+        if press.action == KeyAction::Release {
+            self.app_keys.remove(&press.code);
+            return;
+        }
+        self.app_keys.insert(press.code);
+        self.redraw();
+        if let Some(chord) = press.chord(self.platform)
+            && let Some(command) = self.workspace.keymap.app_command(&chord)
+        {
+            self.workspace.close_more_menu();
+            let args = self.workspace.keymap.args(&chord);
+            let _ = self.run_command(command, &args);
+            return;
+        }
+        match press.chord_key() {
+            Some("escape") => self.workspace.close_more_menu(),
+            Some("up") => self.workspace.more_menu_step(-1),
+            Some("down") => self.workspace.more_menu_step(1),
+            Some("enter") if press.action == KeyAction::Press => {
+                let _ = self.workspace.more_menu_pick(None);
+                self.flush_copy_out();
             }
             _ => {}
         }

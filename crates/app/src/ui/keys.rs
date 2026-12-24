@@ -50,6 +50,7 @@ impl App {
         let win = self.workspace.win();
         win.prompt.is_some()
             || win.new_tab_menu.is_some()
+            || win.quick_more.is_some()
             || win.pane_menu.is_some()
             || win.person_card.is_some()
             || win.dropdown.is_some()

@@ -307,11 +307,11 @@ fn a_65th_action_and_a_13th_entry_are_refused() {
 
 #[test]
 fn an_icons_file_name_stays_in_its_folder_and_ends_as_an_icon() {
-    for good in ["deploy.svg", "My deploy-2_b.png", "a.b.svg"] {
+    for good in ["deploy.svg", "My deploy-2_b.png", "a.b.svg", "a.SVG"] {
         assert!(icon_file::is_icon_file(good), "{good}");
     }
     let long = format!("{}.svg", "x".repeat(61));
-    for bad in ["", ".svg", ".hidden.svg", "../a.svg", "a/b.svg", "a.jpg", "a.SVG", "é.svg", long.as_str()] {
+    for bad in ["", ".svg", ".hidden.svg", "../a.svg", "a/b.svg", "a.jpg", "é.svg", long.as_str()] {
         assert!(!icon_file::is_icon_file(bad), "{bad}");
     }
     let names = |name: &str| icon_file::names_for(name).map(|n| n.take(2).collect::<Vec<_>>());

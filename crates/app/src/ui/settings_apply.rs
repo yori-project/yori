@@ -52,6 +52,7 @@ impl App {
         self.workspace.snippets.list = loaded.snippets;
         self.workspace.quick_actions.file = loaded.quick_actions;
         self.workspace.quick_actions.icons = loaded.action_icons;
+        self.workspace.settle_quick_action_menus();
         let mut themes: Vec<(String, String)> =
             vec![("dark".into(), Theme::dark().name), ("light".into(), Theme::light().name)];
         themes.extend(self.user_themes.iter().map(|t| (t.id.clone(), t.theme.name.clone())));

@@ -5,9 +5,10 @@ use crate::model::entry_id::is_well_made;
 use std::collections::BTreeMap;
 
 /// A place quick actions go.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub enum Surface {
     /// A pane's bar.
+    #[default]
     PaneBar,
     /// The new-tab menu.
     NewTabMenu,

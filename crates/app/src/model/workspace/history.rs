@@ -100,17 +100,22 @@ impl Workspace {
             .is_some_and(|m| !matches!(m.kind, Kind::Shared(_)))
     }
 
+    /// Why this home can't read the history of `machine`'s sessions.
+    pub(super) fn history_refused(&self, machine: &MachineId) -> Option<String> {
+        match self.machines.get(machine) {
+            None => Some("that machine isn't known here".into()),
+            Some(m) if m.is_shared() => Some(format!("only an owner of {} reads its sessions' history", m.name)),
+            Some(_) => self.removed(machine),
+        }
+    }
+
     /// Open the history tab of `session` on `machine`, or go to the one
     /// open (one per session).
     pub fn open_history(&mut self, machine: &MachineId, session: &SessionId) -> Result<(), String> {
-        let m = self.machines.get(machine).ok_or("that machine isn't known here")?;
-        if matches!(m.kind, Kind::Shared(_)) {
-            return Err(format!("only an owner of {} reads its sessions' history", m.name));
-        }
-        if let Some(why) = self.removed(machine) {
+        if let Some(why) = self.history_refused(machine) {
             return Err(why);
         }
-        let machine_name = m.name.clone();
+        let machine_name = self.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default();
         if let Some(pane) =
             self.history.iter().find(|(_, v)| &v.machine == machine && &v.session == session).map(|(p, _)| *p)
         {

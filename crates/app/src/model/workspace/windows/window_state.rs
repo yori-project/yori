@@ -10,6 +10,7 @@ use super::super::dropdown::Dropdown;
 use super::super::geometry::Geometry;
 use super::super::pane_menu::PaneMenu;
 use super::super::prompt::Prompt;
+use super::super::quick_actions::MoreMenu;
 use super::super::ssh::SshCard;
 use super::CASCADE;
 
@@ -64,6 +65,8 @@ pub struct WindowState {
     pub dropdown: Option<Dropdown>,
     /// The new-tab menu, while it's open.
     pub new_tab_menu: Option<NewTabMenu>,
+    /// A sidebar row's `···` quick actions overflow popover, while it's open.
+    pub quick_more: Option<MoreMenu>,
     /// The branch switcher, while it's open.
     pub switcher: Option<super::super::super::switcher::Switcher>,
     /// Jump anywhere, while it's open.
@@ -119,6 +122,7 @@ impl WindowState {
             pane_menu: None,
             dropdown: None,
             new_tab_menu: None,
+            quick_more: None,
             switcher: None,
             jump: None,
             prompt: None,
@@ -161,6 +165,7 @@ impl WindowState {
             pane_menu: None,
             dropdown: None,
             new_tab_menu: None,
+            quick_more: None,
             switcher: None,
             jump: None,
             prompt: None,

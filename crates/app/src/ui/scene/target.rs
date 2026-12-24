@@ -140,6 +140,12 @@ pub enum Target {
     NewTabOutside,
     /// The new-tab menu's card itself.
     NewTabCard,
+    /// A quick action button drawn on a sidebar row or pane bar.
+    QuickAction(crate::model::quick_actions::Placed, crate::model::workspace::quick_actions::PressedAt),
+    /// A sidebar row's `···` overflow quick-actions button.
+    MoreActions(crate::model::workspace::quick_actions::ActionRow, crate::model::layout::Rect),
+    /// Something in the open `···` quick-actions popover.
+    MoreMenu(crate::ui::quick_actions::MoreHit),
     /// A row of the pane menu, by its place in it.
     PaneMenuItem(usize),
     /// Outside the pane menu: a click closes it.

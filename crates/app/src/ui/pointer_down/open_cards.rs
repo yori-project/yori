@@ -16,6 +16,7 @@ enum OpenCard {
     Jump,
     Connect,
     NewTabMenu,
+    MoreMenu,
     PaneMenu,
     Switcher,
     PersonCard,
@@ -31,6 +32,7 @@ struct Open {
     jump: bool,
     connect: bool,
     new_tab_menu: bool,
+    quick_more: bool,
     pane_menu: bool,
     switcher: bool,
     person_card: bool,
@@ -46,6 +48,7 @@ impl Open {
             jump: win.jump.is_some(),
             connect: w.connect_here(),
             new_tab_menu: win.new_tab_menu.is_some(),
+            quick_more: win.quick_more.is_some(),
             pane_menu: win.pane_menu.is_some(),
             switcher: win.switcher.is_some(),
             person_card: win.person_card.is_some(),
@@ -65,6 +68,7 @@ impl Open {
             (self.jump, OpenCard::Jump),
             (self.connect, OpenCard::Connect),
             (self.new_tab_menu, OpenCard::NewTabMenu),
+            (self.quick_more, OpenCard::MoreMenu),
             (self.person_card, OpenCard::PersonCard),
         ];
         order.into_iter().find_map(|(open, card)| open.then_some(card))
@@ -112,6 +116,7 @@ impl App {
             OpenCard::Jump => self.jump_takes(target, button),
             OpenCard::Connect => self.connect_takes(target, button),
             OpenCard::NewTabMenu => self.new_tab_menu_takes(target, button),
+            OpenCard::MoreMenu => self.more_menu_takes(target, button),
             OpenCard::PaneMenu => self.pane_menu_takes(target, button),
             OpenCard::Switcher => self.switcher_takes(target, button),
             OpenCard::PersonCard => self.person_card_takes(target, button),
@@ -177,9 +182,24 @@ impl App {
         match target {
             Target::NewTabItem(i) if button == yori_vt::MouseButton::Left => {
                 let _ = self.workspace.new_tab_menu_pick(Some(*i));
+                self.flush_copy_out();
             }
             Target::NewTabCard => {}
             _ => self.workspace.win_mut().new_tab_menu = None,
+        }
+    }
+
+    /// A sidebar row's `···` overflow popover takes every click while open.
+    fn more_menu_takes(&mut self, target: &Target, button: yori_vt::MouseButton) {
+        use crate::ui::quick_actions::MoreHit;
+        self.redraw();
+        match target {
+            Target::MoreMenu(MoreHit::Item(i)) if button == yori_vt::MouseButton::Left => {
+                let _ = self.workspace.more_menu_pick(Some(*i));
+                self.flush_copy_out();
+            }
+            Target::MoreMenu(MoreHit::Item(_) | MoreHit::Card) => {}
+            _ => self.workspace.close_more_menu(),
         }
     }
 
@@ -234,6 +254,7 @@ mod tests {
             jump: true,
             connect: true,
             new_tab_menu: true,
+            quick_more: false,
             pane_menu: true,
             switcher: true,
             person_card: true,

@@ -73,6 +73,7 @@ mod pointer_down;
 mod pointer_move;
 mod pointer_shape;
 mod pointer_up;
+pub(crate) mod quick_actions;
 mod quick_start;
 pub mod reopen;
 mod row_look;
