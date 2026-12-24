@@ -1320,9 +1320,9 @@ what its controls do, `bridge::share` asks the session's machine, and
   not, while that dialog waits on it: one closed meanwhile and opened
   again, on this session or another, takes none. A person card offers the
   same role choice and Remove for a member (Presence, "The person card").
-- **The footer line**: "Only one person drives at a time. Everyone else
-  watches until control is handed over. Who drove, and when, is kept in
-  the session's history.", the board's, "session's history" a link in the
+- **The footer line**: "One person drives at a time; everyone else watches
+  until handed control. Who drove, and when, is in the session's
+  history.", "session's history" a link in the
   secondary text colour, underlined (the text's colour hovered), that closes the dialog
   and opens the session's history tab (its label `Open
   the session's history`).
@@ -1502,8 +1502,7 @@ its person hasn't read are the status's.
   collapse it, which closes it (`chat.expand`, `chat.collapse`). A window
   without room for 360 px of panes beside it closes it, and it stays
   closed when the window widens; the footer says "make the window wider
-  to chat: there's no room for the chat beside the panes" ("too narrow
-  to chat" where that doesn't fit).
+  to chat" ("too narrow to chat" where that doesn't fit).
 - **The chat button**: in the pane bar's action
   group, left of invite, "Chat ⌘⇧C" (its name and tooltip); the
   session's unread count on the lime pill, or a grey mark at none;
@@ -1516,8 +1515,8 @@ its person hasn't read are the status's.
 - **The chat view**: "Chat · api" and "3 people · end-to-end encrypted";
   the people strip ("you, kai, sam", "5 devices ›", which opens people
   and devices); the entries in the client crate's order
-  (`session_chat::in_order`), each day under its label ("TODAY",
-  "YESTERDAY", else the day), messages grouped by sender under the name
+  (`session_chat::in_order`), each day under its label ("Today",
+  "Yesterday", else the date, drawn in capitals), messages grouped by sender under the name
   and the first one's time (the machine's for an ordered entry, the
   sender's otherwise), the person's own on the right as "you", the
   terminal one came from after the time ("from "agent at work""), its
@@ -1531,8 +1530,8 @@ its person hasn't read are the status's.
   addresses (nothing else) are links, in the focus colour and
   underlined: ⌘-click (Ctrl-click on Linux) opens one in the browser on
   release, as a terminal's link opens; a plain click is a click on the list.
-  At most 1,000 entries (`Backlog::Last(1000)`), then "Earlier messages are
-  kept: `yori chat api` reads them all".
+  At most 1,000 entries (`Backlog::Last(1000)`), then "`yori chat api` shows
+  earlier messages".
 - **Cards** at the list's end: an offered welcome, "kai's laptop
   4f2c…a91e wants to let you into this chat." with Accept, and the
   session's machine's own apart, to an owner of it "studio is your
@@ -1547,7 +1546,7 @@ its person hasn't read are the status's.
   puts the card away until the device stops waiting); a stuck chat
   (`WhyWaits::is_stuck`) that has waited an hour, to an owner, "studio
   can't have this chat back now (its disk can't read the chat's files):
-  chat waits. It has waited 3 h. Dropping it starts a new chat at once;
+  chat waits. It has waited 3h 0m. Dropping it starts a new chat at once;
   what each home kept stays." with "Drop this chat". Each button asks once ("Accepting…", "Adding…",
   "Dropping…") and a refusal is said on the first card.
 - **The banner** above the composer (`warning` at 10%): "studio isn't

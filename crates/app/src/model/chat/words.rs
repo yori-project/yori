@@ -93,11 +93,7 @@ fn device(device: &DeviceName) -> Said {
         Some(name) => says::device(Theirs::name(name), key).into(),
         None => key.into(),
     };
-    if device.you {
-        panes::name_you(said).into()
-    } else {
-        said
-    }
+    if device.you { panes::name_you(said).into() } else { said }
 }
 
 /// A card's words about the device `of`: its name strong.

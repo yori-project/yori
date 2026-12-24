@@ -330,7 +330,7 @@ fn a_message_sent_shows_at_once_then_goes_once_said_or_comes_back_with_why() {
     let sending = c.send().unwrap().unwrap();
     c.sent(sending.id, Err(words::not_sent(&NotSent::ChatBusy).into()));
     assert_eq!(c.composer.text(), "again", "put back to try again");
-    assert_eq!(c.said.clone().in_english().as_deref(), Some("The chat kept changing while it was sent: try again"));
+    assert_eq!(c.said.clone().in_english().as_deref(), Some("The chat changed while sending: try again"));
     c.composer.take();
     c.composer.type_text(&"x".repeat(super::composer::MOST_SENT + 1));
     assert_eq!(c.send(), Err(words::too_long().into()));
@@ -368,10 +368,7 @@ fn what_was_asked_is_answered_on_its_card() {
     c.asking = Some(Asking::Add(BOX));
     c.answered(Err(words::refused(&Refusal::OwnersOnly).into()));
     assert_eq!(c.asking, None);
-    assert_eq!(
-        c.card_said.clone().in_english().as_deref(),
-        Some("Only a device of an owner of this session's machine does that")
-    );
+    assert_eq!(c.card_said.clone().in_english().as_deref(), Some("Only an owner of this session's machine does that"));
     c.answered(Ok(()));
     assert_eq!(c.card_said, None);
 }

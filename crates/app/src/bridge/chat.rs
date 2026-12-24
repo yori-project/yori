@@ -7,15 +7,15 @@
 //! decides anything.
 
 use super::{Notice, Notify};
-use crate::language::messages::{chat as says, refusals};
 use crate::language::Said;
+use crate::language::messages::{chat as says, refusals};
 use crate::model::chat::{ChatEffect, ChatKey, ChatNotice};
 use crate::model::machines::MachineId;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::task::JoinHandle;
-use yori_client::session_chat::{Backlog, ChatEvent, ChatRequests, DeviceNames, Replaced, SessionChat};
 use yori_client::Client;
+use yori_client::session_chat::{Backlog, ChatEvent, ChatRequests, DeviceNames, Replaced, SessionChat};
 
 /// How many entries an opening tells of what this home kept: as many as
 /// the model keeps.

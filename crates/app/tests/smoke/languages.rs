@@ -40,11 +40,7 @@ fn languages() {
                     text["message"] == "footer.problems"
                         && words.starts_with(text["text"].as_str().unwrap().trim_end_matches('…'))
                 };
-                if texts.iter().any(drawn) {
-                    Ok(())
-                } else {
-                    Err(Seen(format!("{texts:?}")))
-                }
+                if texts.iter().any(drawn) { Ok(()) } else { Err(Seen(format!("{texts:?}"))) }
             });
         }
     };

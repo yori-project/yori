@@ -1,6 +1,6 @@
 use super::*;
 use crate::language::messages::chat as says;
-use crate::language::{read, Languages, OwnPack, Tag, Theirs};
+use crate::language::{Languages, OwnPack, Tag, Theirs, read};
 use std::sync::Arc;
 
 fn set_in(languages: &Languages, strong: bool) -> Vec<(String, Style)> {
