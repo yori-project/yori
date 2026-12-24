@@ -17,8 +17,10 @@ const LINE: f32 = 24.0;
 /// icon-only button (client.md, "Icons"), and the rows whose text the
 /// tooltip completes (a machine's, a rail's).
 pub(super) fn has_tooltip(target: &Target) -> bool {
-    if let Target::Shells(hit) = target {
-        return shells_has_tooltip(*hit);
+    match target {
+        Target::Shells(hit) => return shells_has_tooltip(*hit),
+        Target::Worktrees(_, hit) => return worktrees_has_tooltip(hit),
+        _ => {}
     }
     matches!(
         target,
@@ -61,10 +63,6 @@ pub(super) fn has_tooltip(target: &Target) -> bool {
             | Target::NotUpdated
             | Target::FooterNote
             | Target::GitMenu(crate::model::git_menu::Hit::Row { dimmed: true, .. })
-            | Target::Worktrees(
-                _,
-                crate::model::worktrees::Hit::Branch(_) | crate::model::worktrees::Hit::Repository(_)
-            )
             | Target::History(_, super::history::Hit::Resume { dimmed: true, .. })
             | Target::Changes(_, crate::model::changes::Hit::Actions(crate::model::git_actions::Hit::Menu))
             | Target::Changes(
@@ -80,6 +78,11 @@ pub(super) fn has_tooltip(target: &Target) -> bool {
 fn shells_has_tooltip(hit: crate::model::shells::Hit) -> bool {
     use crate::model::shells::Hit;
     !matches!(hit, Hit::Body | Hit::Pick(_))
+}
+
+fn worktrees_has_tooltip(hit: &crate::model::worktrees::Hit) -> bool {
+    use crate::model::worktrees::Hit;
+    matches!(hit, Hit::Branch(_) | Hit::Repository(_) | Hit::Made(_) | Hit::LastCommit(_))
 }
 
 /// Whether hovering `at` shows a tooltip that has all of `cut`, words drawn

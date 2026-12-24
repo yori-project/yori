@@ -97,6 +97,17 @@ fn every_icon_only_button_of_the_changes_view_has_a_tooltip() {
 }
 
 #[test]
+fn what_a_worktrees_card_says_in_short_has_a_tooltip() {
+    use crate::model::worktrees::Hit;
+    let pane = crate::model::layout::PaneId(1);
+    for hit in [Hit::Branch, Hit::Repository, Hit::Made, Hit::LastCommit].map(|hit| hit("/h/draft".into())) {
+        assert!(super::super::tooltip::has_tooltip(&Target::Worktrees(pane, hit.clone())), "{hit:?}");
+    }
+    // The card itself says all it has to.
+    assert!(!super::super::tooltip::has_tooltip(&Target::Worktrees(pane, Hit::Row("/h/draft".into()))));
+}
+
+#[test]
 fn a_question_asked_in_a_view_is_drawn_at_its_foot() {
     use crate::model::commands::Command;
     use crate::model::machines::MachineId;

@@ -21,6 +21,7 @@ use crate::model::worktrees::Hit;
 use crate::model::worktrees::batch::Action;
 use crate::model::worktrees::rows::{Line, Mark, size_words};
 use crate::model::worktrees::view::View;
+use std::path::PathBuf;
 use std::time::Instant;
 
 /// From a card's edge to its words.
@@ -47,7 +48,9 @@ pub(super) fn draw(tab: &mut Tab, of: (&Workspace, &View), line: &Line, card: Re
     let ui = tab.c.ui();
     let hit = Hit::Row(line.path.clone());
     let selected = view.selected.as_deref() == Some(line.path.as_path());
-    let hovered = [Hit::Row, Hit::Branch, Hit::CleanUp].iter().any(|hit| tab.hovered(&hit(line.path.clone())));
+    let hovered = [Hit::Row, Hit::Branch, Hit::Made, Hit::LastCommit, Hit::CleanUp]
+        .iter()
+        .any(|hit| tab.hovered(&hit(line.path.clone())));
     let lift = if selected {
         SELECTED_LIFT
     } else if hovered {
@@ -242,6 +245,11 @@ fn dot_after(tab: &mut Tab, x: f32, row: Rect) -> f32 {
     x + DOT_GAP
 }
 
+/// An age in the sentence that says what happened then.
+type SayAge = fn(Said) -> Message;
+/// What the pointer is over on that sentence, on the card of a worktree.
+type HoverAge = fn(PathBuf) -> Hit;
+
 /// Give active terminals priority over ages when the file preview is open.
 fn activity(tab: &mut Tab, of: (&Workspace, &View), line: &Line, row: Rect) {
     let (w, view) = of;
@@ -255,11 +263,11 @@ fn activity(tab: &mut Tab, of: (&Workspace, &View), line: &Line, row: Rect) {
     // Said only for the cards in view: an age changes with the time.
     let now = Instant::now();
     let seen = |at: u64| w.worktrees.listings.get(&view.machine).and_then(|l| l.age(at, now));
-    let said: [fn(Said) -> Message; 2] = [worktrees::made, worktrees::last_commit];
-    let ages = [line.made.and_then(seen), line.last_commit.and_then(seen)];
+    let ages: [(SayAge, HoverAge, Option<u64>); 2] =
+        [(worktrees::made, Hit::Made, line.made), (worktrees::last_commit, Hit::LastCommit, line.last_commit)];
     let mut x = start;
-    for (said, age) in said.into_iter().zip(ages) {
-        let Some(age) = age else { continue };
+    for (said, hit, at) in ages {
+        let Some(age) = at.and_then(seen) else { continue };
         if terminals_x - x < 48.0 {
             break;
         }
@@ -270,9 +278,9 @@ fn activity(tab: &mut Tab, of: (&Workspace, &View), line: &Line, row: Rect) {
         let words = tab.c.look.show(said(age.short));
         let words = tab.c.fonts.fit_shown(small.face, small.size, words, terminals_x - x - 8.0);
         x = tab.c.text(Rect::new(x, row.y, 0.0, row.h), small, words);
-        let target = tab.target(Hit::Row(line.path.clone()));
+        let target = tab.target(hit(line.path.clone()));
         let exact = tab.c.look.show(said(Theirs::number(age.exact).into())).capitalised();
-        tab.c.s.hit_area(Rect::new(from, row.y, x - from, row.h), target, exact);
+        tab.c.s.hit_area(Rect::new(from, row.y + (row.h - TAG) / 2.0, x - from, TAG), target, exact);
     }
 }
 

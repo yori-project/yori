@@ -208,7 +208,9 @@ impl Workspace {
         let result = match hit {
             Hit::Batch(action) => self.batch_click(pane, action),
             _ if self.reviewing(pane) => return,
-            Hit::Row(path) | Hit::Branch(path) => self.show_worktree(pane, &path),
+            Hit::Row(path) | Hit::Branch(path) | Hit::Made(path) | Hit::LastCommit(path) => {
+                self.show_worktree(pane, &path)
+            }
             Hit::CleanUp(path) => self.open_clean_up(pane, &path),
             within => {
                 self.click_within(pane, within);
@@ -234,7 +236,8 @@ impl Workspace {
             Hit::Cancel => self.cancel_clean_up(pane),
             Hit::DeleteBranch => self.toggle_delete_branch(pane),
             Hit::Diff(hit) => self.worktree_diff_click(pane, hit),
-            Hit::Batch(_) | Hit::Row(_) | Hit::Branch(_) | Hit::Repository(_) | Hit::CleanUp(_) => {}
+            Hit::Batch(_) | Hit::Row(_) | Hit::Branch(_) | Hit::Made(_) | Hit::LastCommit(_) => {}
+            Hit::Repository(_) | Hit::CleanUp(_) => {}
             Hit::List | Hit::Tree | Hit::Text | Hit::Dialog => {}
         }
     }

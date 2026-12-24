@@ -117,6 +117,11 @@ pub enum Hit {
     /// A card's branch, cut short: its tooltip says it whole, and a click
     /// is the card's.
     Branch(PathBuf),
+    /// When a card's worktree was made: its tooltip says the exact time, and
+    /// a click is the card's.
+    Made(PathBuf),
+    /// When a card's last commit was, as [`Hit::Made`].
+    LastCommit(PathBuf),
     /// A repository's path, cut short: its tooltip says it whole.
     Repository(PathBuf),
     /// A card's Clean up button.

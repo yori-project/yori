@@ -28,6 +28,8 @@ fn test_language_worktrees() {
         rows.len() == 5 && rows.iter().skip(1).all(settled) && s["worktrees"]["reading"] == false
     });
     assert_files(&app);
+    assert_exact_time_on_hover(&app, "made");
+    assert_exact_time_on_hover(&app, "last_commit");
     click_row(&app, "draft");
     app.until("the changed file's diff", |s| s["worktrees"]["detail"]["diff"]["path"] == "src/main.rs");
     assert_files(&app);
@@ -49,6 +51,23 @@ fn test_language_worktrees() {
     app.key("escape");
     app.until("cancelled", |s| s["worktrees"]["dialog"].is_null());
     assert_clean_up_of_several(&app);
+}
+
+/// Hovering when a worktree was `made`, or its `last_commit`, says the exact
+/// time.
+fn assert_exact_time_on_hover(app: &Smoke, when: &str) {
+    let message = format!("worktrees.{when}");
+    let s = app.state();
+    let row = s["worktrees"]["rows"].as_array().unwrap().iter().find(|row| row["name"] == "draft").unwrap();
+    let exact = row[when]["exact"].as_str().expect("an exact time").to_string();
+    let says = |said: &Value, words: &str| {
+        said["message"] == message.as_str() && said[words].as_str().is_some_and(|said| said.contains(&exact))
+    };
+    let age = s["buttons"].as_array().unwrap().iter().find(|b| says(b, "label")).expect("the age is to hover");
+    let (x, y, w, h) = rect(&age["rect"]);
+    assert!(!all_texts(app).iter().any(|text| says(text, "text")), "only on hover");
+    app.input(json!([{"type": "pointer", "action": "move", "x": x + w / 2.0, "y": y + h / 2.0}]));
+    app.until("the exact time", |_| all_texts(app).iter().any(|text| says(text, "text")));
 }
 
 /// Every worktree ticked and reviewed, those ready removed, and the results.

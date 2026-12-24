@@ -76,6 +76,19 @@ fn the_tab_opens_one_per_machine_named_for_it_and_asks_for_its_list() {
 }
 
 #[test]
+fn a_click_on_what_a_card_says_is_a_click_on_the_card() {
+    let (mut w, local) = studio();
+    w.run(Command::OpenWorktrees, &[]).unwrap();
+    listed_again(&mut w, &local, api());
+    let pane = w.layout.focused().unwrap();
+    for hit in [Hit::Branch, Hit::Made, Hit::LastCommit] {
+        w.worktrees_click(pane, Hit::Row("/h/fix".into()));
+        w.worktrees_click(pane, hit("/h/draft".into()));
+        assert_eq!(w.worktrees.views[&pane].selected.as_deref(), Some(std::path::Path::new("/h/draft")));
+    }
+}
+
+#[test]
 fn the_tab_is_never_kept_in_the_layout() {
     // A session's tab, then the worktrees tab opened and shown beside it:
     // what `layout.json` would keep is what it kept before, to the letter.
