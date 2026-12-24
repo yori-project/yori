@@ -45,35 +45,20 @@ fn run(text: impl Into<String>, style: Style) -> Run {
     Run { text: text.into(), style }
 }
 
-/// What a line, a card or a banner says, and whom it names first.
+/// What a line, a card or a banner says, and what in it is set apart.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Words {
     /// What it says.
     pub said: Said,
-    /// Whom its first value names, set apart from the rest.
-    pub named: Named,
+    /// Its first value, a name, is strong.
+    pub strong: bool,
+    /// The fingerprints in it, as said, each in mono.
+    pub keys: Vec<String>,
 }
 
-/// Whom some words name first.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Named {
-    /// Nobody set apart.
-    Nobody,
-    /// The machine, strong.
-    Machine,
-    /// A device: its name `strong` or not, then its fingerprint, `key`, in
-    /// mono.
-    Device {
-        /// The fingerprint, as said.
-        key: String,
-        /// Its name is strong.
-        strong: bool,
-    },
-}
-
-/// Words that set nobody apart.
+/// Words that set nothing apart.
 pub fn plain(said: impl Into<Said>) -> Words {
-    Words { said: said.into(), named: Named::Nobody }
+    Words { said: said.into(), strong: false, keys: Vec::new() }
 }
 
 /// A message's words (already made safe to show) as runs: each `http://`
@@ -108,12 +93,16 @@ fn device(device: &DeviceName) -> Said {
         Some(name) => says::device(Theirs::name(name), key).into(),
         None => key.into(),
     };
-    if device.you { panes::name_you(said).into() } else { said }
+    if device.you {
+        panes::name_you(said).into()
+    } else {
+        said
+    }
 }
 
-/// `said`, which names `of` first.
-fn naming(of: &DeviceName, strong: bool, said: Message) -> Words {
-    Words { said: said.into(), named: Named::Device { key: of.fingerprint.short(), strong } }
+/// A card's words about the device `of`: its name strong.
+fn about(of: &DeviceName, said: impl FnOnce(Said) -> Message) -> Words {
+    Words { said: said(device(of)).into(), strong: true, keys: vec![of.fingerprint.short()] }
 }
 
 /// The amber banner above the composer for where this home stands, when
@@ -168,11 +157,11 @@ fn how_long(ms: u64) -> Message {
 pub fn offer(by: &DeviceName, the_machine: bool, owner: bool, machine: &str) -> Words {
     let name = Theirs::name(machine);
     let said = match (the_machine, owner) {
-        (false, _) => return naming(by, true, says::offer_device(device(by))),
+        (false, _) => return about(by, says::offer_device),
         (true, true) => says::offer_owner(name),
         (true, false) => says::offer_member(name),
     };
-    Words { said: said.into(), named: Named::Machine }
+    Words { strong: true, ..plain(said) }
 }
 
 /// What a device is now, said at its row's right in people and devices
@@ -195,7 +184,7 @@ pub fn device_now(what: &super::people::Now, now: u64) -> Option<Message> {
 
 /// A waiting device's card.
 pub fn waiting(of: &DeviceName) -> Words {
-    naming(of, true, says::device_waits(device(of)))
+    about(of, says::device_waits)
 }
 
 /// The banner while the machine doesn't answer.
@@ -237,24 +226,31 @@ pub type Who<'a> = &'a dyn Fn(&DeviceKey) -> Option<DeviceName>;
 /// for a message, not sent or maybe not sent: those are bubbles), with the
 /// mark before it. `who` names a device.
 pub fn line(what: &Happened, who: Who) -> Option<(Words, Mark)> {
-    Some(match what {
+    let (said, mark) = match what {
         Happened::Message { .. } | Happened::NotSent { .. } | Happened::MaybeNotSent { .. } => return None,
-        Happened::Joined { device, .. } => (of_device(who(device), says::joined), Mark::Lock),
-        Happened::Left { device, by } => (of_device(who(device), |device| left(device, by, who)), Mark::Lock),
-        Happened::Restarted { let_in_by } => (plain(restarted(*let_in_by, who)), Mark::None),
-        Happened::LetInAgain { by } => (plain(let_in_again(*by, who)), Mark::None),
-        Happened::OlderChatsLetGo { count } => (plain(says::older_let_go(u64::from(*count))), Mark::None),
+        Happened::Joined { device, .. } => (says::joined(called(who(device))), Mark::Lock),
+        Happened::Left { device, by } => (left(called(who(device)), by, who), Mark::Lock),
+        Happened::Restarted { let_in_by } => (restarted(*let_in_by, who), Mark::None),
+        Happened::LetInAgain { by } => (let_in_again(*by, who), Mark::None),
+        Happened::OlderChatsLetGo { count } => (says::older_let_go(u64::from(*count)), Mark::None),
         Happened::NotPassedOn { sender, missing } => {
-            (plain(says::not_passed_on(u64::from(*missing), called(who(sender)))), Mark::Dots)
+            (says::not_passed_on(u64::from(*missing), called(who(sender))), Mark::Dots)
         }
-    })
+    };
+    let keys = devices(what).into_iter().filter_map(who).map(|of| of.fingerprint.short()).collect();
+    Some((Words { keys, ..plain(said) }, mark))
 }
 
-/// What `line` says of a device, which it names first.
-fn of_device(of: Option<DeviceName>, line: impl FnOnce(Said) -> Message) -> Words {
-    match of {
-        Some(of) => naming(&of, false, line(device(&of))),
-        None => plain(line(called(None))),
+/// The devices the line for `what` names.
+fn devices(what: &Happened) -> Vec<&DeviceKey> {
+    match what {
+        Happened::Left { device, by: Remover::Device(by) } => vec![device, by],
+        Happened::Joined { device, .. } | Happened::Left { device, .. } => vec![device],
+        Happened::Restarted { let_in_by: LetInBy::Device(by) } | Happened::LetInAgain { by: LetInBy::Device(by) } => {
+            vec![by]
+        }
+        Happened::NotPassedOn { sender, .. } => vec![sender],
+        _ => Vec::new(),
     }
 }
 

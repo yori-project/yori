@@ -23,8 +23,7 @@ use super::super::chat::{ChatEffect, ChatKey, Watch};
 use super::super::commands::Command;
 use super::super::machines::MachineId;
 use super::{Effect, Workspace};
-use crate::language::messages::chat as says;
-use crate::language::messages::refusals;
+use crate::language::messages::{chat as says, refusals};
 use crate::language::{Said, Theirs};
 use yori_client::{Role, SessionId};
 

@@ -5,7 +5,7 @@
 
 use super::super::canvas::{Canvas, Type};
 use crate::language::Shown;
-use crate::model::chat::words::{Named, Style, Words};
+use crate::model::chat::words::{Style, Words};
 use crate::model::layout::Rect;
 use crate::ui::scene::Look;
 
@@ -15,35 +15,34 @@ pub(super) struct Run {
     pub style: Style,
 }
 
-/// `words` in runs: whom they name first set apart, wherever the language
+/// `words` in runs, what they set apart in its style wherever the language
 /// puts it.
 pub(super) fn runs(look: &Look, words: &Words) -> Vec<Run> {
-    let shown = look.show(words.said.clone());
-    let (text, first) = (shown.text(), shown.first_value().unwrap_or_default());
-    let set: Vec<(&str, Style)> = match &words.named {
-        Named::Nobody => vec![(text, Style::Plain)],
-        Named::Machine => {
-            vec![
-                (&text[..first.start], Style::Plain),
-                (&text[first.clone()], Style::Strong),
-                (&text[first.end..], Style::Plain),
-            ]
-        }
-        Named::Device { key, strong } => {
-            let name = if *strong { Style::Strong } else { Style::Plain };
-            let at = text[first.clone()].find(key.as_str()).map_or(first.end, |at| first.start + at);
-            let after = (at + key.len()).min(first.end);
-            vec![
-                (&text[..first.start], Style::Plain),
-                (&text[first.start..at], name),
-                (&text[at..after], Style::Mono),
-                (&text[after..], Style::Plain),
-            ]
-        }
-    };
-    let set: Vec<(&str, Style)> = set.into_iter().filter(|(part, _)| !part.is_empty()).collect();
+    set_apart(&look.show(words.said.clone()), words.strong, &words.keys)
+}
+
+/// `shown` in runs: its first value strong, if `strong`, and each of `keys`
+/// in mono.
+fn set_apart(shown: &Shown, strong: bool, keys: &[String]) -> Vec<Run> {
+    let name = if strong { shown.first_value().unwrap_or_default() } else { 0..0 };
+    let text = shown.text();
+    let mut set = Vec::new();
+    with_keys(&mut set, &text[..name.start], Style::Plain, keys);
+    with_keys(&mut set, &text[name.clone()], Style::Strong, keys);
+    with_keys(&mut set, &text[name.end..], Style::Plain, keys);
     let parts = shown.split(set.iter().map(|(part, _)| part.to_string()).collect());
     parts.into_iter().zip(set).map(|(words, (_, style))| Run { words, style }).collect()
+}
+
+/// `text` in `style`, each of `keys` in it in mono, added to `set`.
+fn with_keys<'a>(set: &mut Vec<(&'a str, Style)>, mut text: &'a str, style: Style, keys: &[String]) {
+    let first_key = |text: &str| keys.iter().filter_map(|key| Some((text.find(key.as_str())?, key.len()))).min();
+    while let Some((at, len)) = first_key(text) {
+        set.extend([(&text[..at], style), (&text[at..at + len], Style::Mono)]);
+        text = &text[at + len..];
+    }
+    set.push((text, style));
+    set.retain(|(part, _)| !part.is_empty());
 }
 
 /// How each style of run is set.
@@ -176,3 +175,6 @@ pub(super) fn draw(c: &mut Canvas, laid: &Laid, (x, y): (f32, f32), line_h: f32,
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

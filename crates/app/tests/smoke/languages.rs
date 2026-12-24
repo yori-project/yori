@@ -2,7 +2,8 @@
 //! read as they edit it, and those in the language made for tests, in which
 //! every word drawn must come from a pack: `test_language` (the footer),
 //! `test_language_window` (the sidebar, tabs and pane bars),
-//! `test_language_settings` and `test_language_jump`.
+//! `test_language_settings`, `test_language_jump` and
+//! `test_language_sharing` (the Share dialog, a person's card and the chat).
 
 use super::*;
 
@@ -39,7 +40,11 @@ fn languages() {
                     text["message"] == "footer.problems"
                         && words.starts_with(text["text"].as_str().unwrap().trim_end_matches('…'))
                 };
-                if texts.iter().any(drawn) { Ok(()) } else { Err(Seen(format!("{texts:?}"))) }
+                if texts.iter().any(drawn) {
+                    Ok(())
+                } else {
+                    Err(Seen(format!("{texts:?}")))
+                }
             });
         }
     };
@@ -194,6 +199,95 @@ fn test_language_jump() {
         assert!(texts.iter().any(|t| t["from"] == "message"), "a command drawn: {texts:?}");
         assert_words_from_packs(&texts, &planted);
     }
+}
+
+/// The Share dialog with a key code out, the card of someone in the session,
+/// and the session's chat with its people, in the same language.
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn test_language_sharing() {
+    let settings = Some("language = \"qps-Ploc\"\n");
+    let mut app = Smoke::with_settings("test_language_sharing", settings, (1440.0, 900.0), &[]);
+    app.input(json!([{"type": "focus", "focused": true}]));
+    let s = app.until_ready();
+    let pane = focused(&s).expect("the first pane");
+    let id = |key: &str| pane[key].as_str().expect("this machine's session").to_string();
+    let (session, terminal) = (yori_client::SessionId::new(id("session")), TerminalId::new(id("terminal")));
+    let (kai, host) = app.add_member_here("kai", &session, yori_client::Role::Editor);
+    let _looking = app.peers[kai].watch_on(&host, &terminal, true);
+
+    app.run("session.share");
+    app.until("kai with access", |s| s["share"]["people"].as_array().is_some_and(|all| all.len() == 2));
+    click_message(&app, "sharing.make_code");
+    let s = app.until("a key code", |s| s["share"]["code"].is_object());
+    let planted = [names_in(&s), values_of(&s["share"], &["name", "fingerprint", "line", "code", "key"])].concat();
+    assert_words_from_packs(&texts_from(&app, "sharing.title"), &borrowed(&planted));
+    app.key("escape");
+
+    let avatar = |s: &Value| {
+        let people = s["panes"][0]["bar"]["people"].as_array().cloned().unwrap_or_default();
+        people.into_iter().find(|one| one["name"] == "kai")
+    };
+    let s = app.until("kai on the pane's bar", |s| s["share"].is_null() && avatar(s).is_some());
+    app.click_rect(&avatar(&s).unwrap()["rect"]);
+    let s = app.until("kai's card", |s| s["person_card"]["card"]["name"] == "kai");
+    let card = &s["person_card"]["card"];
+    let line = card["line"].as_str().unwrap();
+    assert!(line.starts_with('⟦'), "{card}");
+    let texts = all_texts(&app);
+    assert!(texts.iter().any(|text| text["message"] == "sharing.key"), "the card drawn: {texts:?}");
+    for text in &texts {
+        assert_ne!(text["from"], "unmoved", "English still in the code: {text}");
+    }
+    app.key("escape");
+
+    app.run("chat.toggle");
+    app.until("in the chat this home opened", |s| s["chat"]["shown"]["can_write"] == true);
+    app.type_text("hello");
+    app.key("enter");
+    let s = app.until("the message in the chat", |s| {
+        let rows = s["chat"]["shown"]["rows"].as_array().cloned().unwrap_or_default();
+        rows.iter().any(|row| row["bubbles"][0]["text"] == "hello" && row["bubbles"][0]["note"].is_null())
+    });
+    let keys = ["name", "session_name", "fingerprint", "time", "text", "initials"];
+    let planted = [names_in(&s), values_of(&s["chat"], &keys)].concat();
+    assert_words_from_packs(&all_texts(&app), &borrowed(&planted));
+    click_message(&app, "chat.people_and_devices");
+    let s = app.until("its people", |s| s["chat"]["shown"]["view"] == "people");
+    let planted = [names_in(&s), values_of(&s["chat"], &keys)].concat();
+    assert_words_from_packs(&all_texts(&app), &borrowed(&planted));
+}
+
+/// Click the button whose label is the message `name`.
+fn click_message(app: &Smoke, name: &str) {
+    let has = |s: &Value| s["buttons"].as_array().and_then(|all| all.iter().find(|b| b["message"] == name).cloned());
+    let s = app.until(name, |s| has(s).is_some());
+    app.click_rect(&has(&s).unwrap()["rect"]);
+}
+
+/// The words `state` gives under any of `keys`, however deep.
+fn values_of(state: &Value, keys: &[&str]) -> Vec<String> {
+    match state {
+        Value::Object(fields) => {
+            let own = fields.iter().filter(|(key, _)| keys.contains(&key.as_str()));
+            let own = own.filter_map(|(_, value)| value.as_str().map(str::to_string));
+            own.chain(fields.values().flat_map(|value| values_of(value, keys))).collect()
+        }
+        Value::Array(all) => all.iter().flat_map(|value| values_of(value, keys)).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn borrowed(words: &[String]) -> Vec<&str> {
+    words.iter().map(String::as_str).collect()
+}
+
+/// The texts drawn from the message `first` on: a dialog's, which is drawn
+/// last.
+fn texts_from(app: &Smoke, first: &str) -> Vec<Value> {
+    let texts = all_texts(app);
+    let at = texts.iter().position(|text| text["message"] == first);
+    texts[at.unwrap_or_else(|| panic!("no {first}: {texts:?}"))..].to_vec()
 }
 
 /// Every text drawn, once the frames asked for are.
