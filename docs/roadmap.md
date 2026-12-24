@@ -157,6 +157,10 @@ and a user-added agent. *Done when* all five pass.
 - **T10a.3** Start joint builds together and verify published crate identity before signing.
 - **T10a.4** Use one Mac before signing, and warm caches after a release instead of during it.
 
+## M10c — Fork conversation ([gate](gates/M10c.md))
+
+- **T10c.1** Start a native fork in a new private tab on the same machine.
+
 ## M10f — Private panels in the Mac app ([gate](gates/M10f.md))
 
 - **T10f.1** Bring the panel experiment forward independently of general
