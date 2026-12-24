@@ -1,6 +1,6 @@
 # Design T5t.5: Adding and editing languages
 
-Gate: [M5t](../gates/M5t.md) · Status: **Draft**
+Gate: [M5t](../gates/M5t.md) · Status: **Reviewed** (2026-12-24)
 
 Written before the task's first line of code, reviewed by someone who didn't
 write it, and kept true as the task is built: a fix that needs a new
@@ -19,15 +19,20 @@ guide for whoever translates, and S-200.
    may change, as Yori says it now, with its English beside it. Every one is
    a comment, so making the file changes no word shown and marks no language
    as the person's.
-3. A file with anything in it is never written to.
+3. A file with anything in it is never written to. The one gap: words saved
+   into an *empty* file in the instant between the last look at it and the
+   rename ("How it fails").
 4. Taking the `# ` off a text's line, and nothing else, gives a file with no
-   problem in it.
-5. If the file can't be made or opened, the person is told why, and where the
-   file is if it was made.
+   problem in it, whatever the language.
+5. If the file can't be made, or what should open it can't be started or gives
+   up within 10 seconds, the person is told why, and where the file is if it
+   was made. A program that starts and then shows nothing can't be told apart
+   from one that works.
+6. None of it needs the daemon.
 
 ## State
 
-Nothing new is kept. The file is the person's from the moment it is made:
+Nothing new is kept but whether an answer is awaited, in memory. The file is the person's from the moment it is made:
 Yori doesn't update it, and only ever reads it again.
 
 ### The file made
@@ -49,11 +54,14 @@ For a language Yori has, here Japanese:
 
 - Areas are real headers, since a text belongs to the header above it. An
   area with no texts under it is no fault.
-- Each text is on one line of its own, its value exactly as the pack built in
-  writes it, taken by the parser's positions. `{why:message}`, which only
-  `en.toml` may say, is written `{why}`.
-- A text the pack lacks, or every text of a language only the person has, is
-  its English, to be translated. In `en.toml` the "English:" lines are left
+- Each text is on one line of its own, written from the pack as it was read:
+  texts hold no line breaks. `{why:message}`, which only `en.toml` may say,
+  is written `{why}`.
+- A text the pack lacks or can't use, or every text of a language only the
+  person has, is its English, to be translated. A form of the English that
+  the language couldn't use is left out: one the language doesn't have
+  (`one` in Korean), and one without the number where it stands for several
+  (`one` in French, which is also 0). `other` always stays. In `en.toml` the "English:" lines are left
   out, being the same.
 - The two texts that list languages (`settings.language_named`,
   `settings.language_own`) are left out: a file can't change them.
@@ -71,17 +79,36 @@ None to or from the daemon. Within the app:
 - `Notice::LanguageFile(result)` answers with the file's path, or why it
   couldn't be made. It comes after the `Loaded` that has read the file.
 
-An older app reads the file as it reads any other. One that lacks a text says
-that text isn't known only once it is no longer a comment.
+An older app reads the file as it reads any other. A text it doesn't have is
+reported only once it is no longer a comment.
 
 ## Transitions
 
 | What happens | What follows |
 |---|---|
-| `language.edit` | The language chosen in Settings is asked for, even while it waits for its font. While an answer is awaited, asking again does nothing. |
-| The config thread is asked | A file with anything in it: its path. None, or an empty one: the file is written whole to a new file beside it, then put in place (`write_atomic`; **on disk** before the answer); the folder is read again. |
-| The path arrives | The editor opens it: the `editor` setting's, else the catalog's first one if it is installed, by its own command, as a pin's folder opens on this machine. With neither, the system's own way to open a text file (question 1). |
+| `language.edit` | The tag `language` holds in `settings.toml` is asked for, even while it waits for its font or no pack has it. While an answer is awaited, asking again does nothing. |
+| The config thread is asked | A regular file with anything in it, one too large or not UTF-8 included, so that it can be put right: its path. None, or an empty one: the text is written whole to a new file beside it and flushed (**on disk**), then put in place as below; the folder is read again. |
+| Putting it in place | With no file there, a hard link gives the new file its name, which fails if one has come meanwhile: that one is opened. With an empty one, or on a file system with no hard links, it is looked at once more and the new file renamed over it. |
+| The path arrives | What opens it, below, is started apart from the app. |
 | It can't be made or opened | The footer says why. |
+
+What opens it, the first that holds:
+
+| When | What |
+|---|---|
+| `editor` is set, and is an editor installed here | It, by its own command, as a pin's folder opens on this machine |
+| `editor` is set to anything else, or what is installed isn't known yet | Nothing: the same words as for a pin, and where the file is |
+| `editor` isn't set, and the catalog's first editor is known to be installed | That one |
+| Otherwise | The system's own way to open a text file (question 1): `open -t` on macOS, `xdg-open` on other Unix systems, Notepad on Windows |
+
+`Effect::Open` is carried out on the client's thread, which today drops it
+while the daemon isn't connected. It asks nothing of a daemon, so it is
+carried out there too, for a pin's folder as well. Its program is waited for
+on the thread that already reaps it: a failed exit within 10 seconds is told,
+with the program and the path.
+
+A harness build never starts the system's opener: it goes through the
+stand-in that links use, or is only counted.
 
 **Adding a language** needs nothing more: the person makes an empty
 `languages/fr.toml`, chooses "fr (fr) · your file" in Settings, and "Edit
@@ -93,19 +120,16 @@ language file" fills it.
   left beside it starts with a dot, and such files aren't read.
 - **The disk is full, or the folder can't be written:** nothing is made, and
   the footer says so.
-- **The person's editor makes the same file at that moment:** the last look
-  and the rename are apart by an instant, in which a file with words in it
-  could be replaced. So a file that isn't there is put in place without
-  replacing one (a hard link of the new file, then the new file's own name
-  removed; where a file system has no hard links, made in place, new only).
-  Only an empty file is replaced.
+- **Something else makes the same file at that moment:** the hard link fails,
+  and that file is opened as it is. Where the rename is used instead, words
+  saved in the instant after the last look are lost: only into a file that was
+  empty, or on a file system with no hard links.
 - **`languages/ja.toml` is a link to nothing, a folder or a pipe:** it is not
   read and not written: the same words as when it is read.
 - **Two apps at once:** both make the same file; one finds it there.
 - **A language only the person has, whose file is deleted meanwhile:** the
-  app is in English, `language` still says `fr`, and the file is made again.
-- **The editor isn't installed, or fails to start:** said as for a pin's
-  folder, with the file's place.
+  app is in English and Settings lights none, since `language` still says
+  `fr`. "Edit language file" makes `fr.toml` again, not `en.toml`.
 - **A newer Yori with more texts:** they aren't in a file made before. They
   show from the pack, and the guide says how to find them.
 
@@ -116,17 +140,22 @@ Not covered: the network, other machines and handing over play no part.
 `docs/languages.md`, linked from `docs/README.md` and from the pack folder's
 own README, for a person who doesn't build Yori: change a word, add a
 language, values, plural forms, what the font region does, how problems are
-said, and how to give a translation to Yori. What the file may hold is said
-there once; `client.md` keeps how the app behaves.
+said, how to find texts newer than the file, and how to give a translation to
+Yori. The form of a pack moves there from the README, which keeps what only
+someone building Yori needs; `client.md` keeps how the app behaves.
 
 ## Tests
 
-- Pure: the file made for `en`, `ja`, and a language Yori lacks reads with no
-  problem; so does it with every comment taken off, and then each text says
-  what it said before. Each breaks if a text is missed.
+- Pure: the file made for `en`, `ja`, `fr`, `ru`, `ko` and `ar` reads with no
+  problem; so does it with the `# ` off every text's line, and then for `en`
+  and `ja` each text says what it said before. Each breaks if a text is
+  missed.
 - Config: made when there is none or it is empty; one with a single character
-  is untouched; a link to nothing, a folder and a full folder are refused.
-- Model: the editor that opens it, for each of the cases above.
+  is untouched, and so is one that comes meanwhile; a link to nothing, a
+  folder and a folder that can't be written are refused.
+- Model: each row of "What opens it".
+- Bridge: opened with no daemon; a program that fails is told, one that
+  succeeds isn't.
 - Smoke: the button in Settings, in the test language too.
 - **S-200**: a new language's file appears in Settings and shows as it is
   saved; one line in `ja.toml` changes that text alone; a text no pack has is
@@ -145,4 +174,15 @@ there once; `client.md` keeps how the app behaves.
 
 ## Review
 
-Not yet.
+2026-12-24, an independent reviewer, against the gate and the code. Three
+must-fix findings, all taken:
+
+- nothing opened, or said so, with no daemon: `Effect::Open` was dropped;
+- a login shell and `xdg-open` start well and fail after: the exit is heard;
+- English forms put as they are into French, Russian or Chinese files gave
+  problems in lines the person hadn't written: forms are fitted.
+
+All seven smaller ones were taken: the tag comes from the setting; what opens
+the file is one table; one way to put the file in place, its gap said; Windows;
+the harness never starts a real program; and a file Yori can't read still
+opens. So were four nits.
