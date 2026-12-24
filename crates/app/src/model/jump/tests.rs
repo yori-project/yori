@@ -162,24 +162,24 @@ fn the_selection_stays_on_the_same_thing_when_the_list_changes() {
     assert_eq!(j.selected, 0);
 }
 
-/// Japanese with only "Split right" translated.
-fn japanese() -> Languages {
-    let tag = Tag::parse("ja").unwrap();
-    let pack = Arc::new(read("name = \"日本語\"\n[commands]\nsplit_right = \"右に分割\"\n").unwrap());
+/// A language of the person's own with only "Split right" translated.
+fn korean() -> Languages {
+    let tag = Tag::parse("ko").unwrap();
+    let pack = Arc::new(read("name = \"한국어\"\n[commands]\nsplit_right = \"오른쪽 분할\"\n").unwrap());
     Languages::choose(&tag.clone(), &[OwnPack { tag, pack }]).unwrap()
 }
 
 #[test]
 fn a_translated_command_is_found_by_its_title_its_english_and_its_id() {
-    for (typed, matched) in [("右に", vec![0, 1]), ("split r", vec![]), ("pane.split-r", vec![])] {
-        let mut j = Jump::new(commands(), &[], &japanese());
+    for (typed, matched) in [("오른", vec![0, 1]), ("split r", vec![]), ("pane.split-r", vec![])] {
+        let mut j = Jump::new(commands(), &[], &korean());
         j.type_text(typed, &[]);
         assert_eq!(ids(&j)[0], "pane.split-right", "{typed}");
-        assert_eq!(j.selected_item().unwrap().title.text(), "右に分割");
+        assert_eq!(j.selected_item().unwrap().title.text(), "오른쪽 분할");
         assert_eq!(j.results[0].matched, matched, "only its own title is lit: {typed}");
     }
     // One left in English is searched as ever, its id no part of it.
-    let mut j = Jump::new(commands(), &[], &japanese());
+    let mut j = Jump::new(commands(), &[], &korean());
     j.type_text("pane.split-d", &[]);
     assert!(ids(&j).is_empty());
 }
