@@ -20,6 +20,7 @@ mod private_panel;
 mod stage_all;
 mod tools;
 mod update_pill;
+mod usage;
 mod webs_changes;
 mod worktree_sizes_app;
 mod worktrees_app;
@@ -104,5 +105,7 @@ fn later() -> Vec<&'static Scenario> {
         &forwards::A_PORT_FORWARDED_BY_NUMBER_FROM_THE_CARD_AND_STOPPED,
         &forwards::A_LINK_TO_THE_MACHINES_LOOPBACK_OPENS_THROUGH_A_FORWARD,
         &forwards::A_FORWARD_OPENED_IN_THE_APP_OUTLIVES_IT,
+        &usage::NOTHING_IS_REPORTED_ONCE_TURNED_OFF_OR_WHILE_THE_SETTING_CANT_BE_READ,
+        &usage::A_DAY_OF_USE_SENDS_ONE_REPORT_OF_THE_MACHINES_A_PERSON_OWNS,
     ]
 }

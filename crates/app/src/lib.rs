@@ -19,6 +19,7 @@
 pub mod automation;
 pub mod bridge;
 pub mod config;
+mod https;
 pub mod install;
 pub mod language;
 mod leaving;
@@ -27,6 +28,7 @@ pub mod model;
 mod panel;
 pub mod paths;
 pub mod ui;
+mod usage;
 
 /// Run the private Mac panel supervisor before any desktop initialization.
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]

@@ -33,6 +33,8 @@ pub enum UserEvent {
     Mono(text::MonoFaces),
     /// What the desktop said of an agent's notification.
     Notification(notify::Heard),
+    /// A usage report is due: the machines are to be gathered for this round.
+    GatherUsage(u64),
 }
 
 /// Where a paste goes.
@@ -48,4 +50,22 @@ pub enum PasteTo {
     Chat,
     /// An editable file viewer tab, multi-cursor aware.
     Viewer(PaneId),
+}
+
+impl UserEvent {
+    /// What it is, in a few words, for what asked for a frame.
+    pub(super) fn reason(&self) -> &'static str {
+        match self {
+            UserEvent::Wake => "a notice",
+            UserEvent::Panel(..) => "a panel reply",
+            UserEvent::Extensions(_) => "the installed extensions",
+            UserEvent::Fonts => "the installed fonts read",
+            UserEvent::Automation(_) => "automation",
+            UserEvent::Paste { .. } => "a paste",
+            UserEvent::Config(_) => "the settings",
+            UserEvent::Mono(_) => "the terminal font found",
+            UserEvent::Notification(_) => "a notification",
+            UserEvent::GatherUsage(_) => "a usage report due",
+        }
+    }
 }

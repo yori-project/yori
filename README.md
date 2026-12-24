@@ -56,6 +56,10 @@ Every release is published with SHA-256 checksums signed by Yori's minisign rele
   ```
 - **Updates:** Update your Mac and every paired server directly from **Settings → Machines** (with signed verification and zero-downtime in-place daemon hand-over).
 
+## Privacy
+
+On each day you use it, the released app sends one anonymous report: a random ID for the app, one for each machine you own, how many sessions each has and, from 0.1.31, which system (macOS, Linux or Windows) and Yori version the app and each machine run. Turn it off in **Settings → General → Anonymous usage reports**. The [privacy policy](docs/PRIVACY.md) says what is sent, why, and how long it is kept.
+
 ## Running from Source
 
 On Linux, `yori-app` needs a display (X11 or Wayland) and Vulkan (on a machine without a GPU, Mesa's software Vulkan, `mesa-vulkan-drivers`). Fonts (JetBrains Mono, Manrope, and IBM Plex Sans) are bundled; fallback glyphs such as CJK and colour emoji come from system fonts (e.g. `fonts-noto-cjk`, `fonts-noto-color-emoji`).

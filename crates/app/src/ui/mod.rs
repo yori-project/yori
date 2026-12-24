@@ -97,6 +97,7 @@ pub mod terminal;
 pub mod text;
 mod tooltip;
 mod update_pill;
+mod usage;
 mod user_event;
 mod view_keys;
 pub mod viewer;
@@ -282,6 +283,8 @@ pub struct App {
     exe: Option<crate::install::Exe>,
     /// The config folder's thread: reads, watches and writes it.
     config: Config,
+    /// The anonymous usage report.
+    reporting: usage::Reporting,
     /// The person's themes (`themes/`).
     user_themes: Vec<UserTheme>,
     /// Whether the OS says it's dark (`None`: it doesn't say), for `theme = "system"`.

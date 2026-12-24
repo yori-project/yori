@@ -3523,7 +3523,7 @@ reads (`reads`), its `help` and whether it `warns`, the window's
 App settings live in `settings.toml`: theme (light, dark, or system), font
 and size, UI zoom, Option-as-Alt (macOS), notification sounds, local echo
 (remote, always, off), minimum contrast, clipboard writes by programs,
-usage reporting (off by default).
+anonymous usage reports (on by default, D35; "Usage reports").
 
 Part 1 builds the theme, terminal font and size, UI font
 size, Option-as-Alt (`off`, `left`, `right` or `both`; default `off`),
@@ -3561,9 +3561,53 @@ keep terminal" when it is kept; a refusal shows as any refused command
 does, in the daemon's words. Nothing else shows whether a terminal is
 kept, beyond a lost one's "lost (kept)". `settings.toml`, `keys.toml`, `themes/` and
 `languages/` live in `~/.config/yori/` (`$XDG_CONFIG_HOME` honoured), holding only what
-differs from the defaults; the settings tab (⌘,) and edits by hand both
+differs from the defaults (and `usage_reports` once it was switched); the settings tab (⌘,) and edits by hand both
 apply at once, and a bad value is reported with its line while the rest
 applies.
+
+### Usage reports
+
+Status: **Built** (M9f). On each UTC day the app is used it sends one
+anonymous report ([the privacy policy](PRIVACY.md), [its
+design](designs/usage-report.md), [systems and
+releases](designs/usage-system.md)).
+
+- **The setting**: `usage_reports` in `settings.toml`, `true` by default;
+  General's last row, "Anonymous usage reports", says what is sent, with a
+  "Privacy policy" button that opens the policy in the browser and a switch.
+  Unlike every other setting it doesn't keep what applied before when it
+  can't be read (a value that is neither, a file that isn't TOML or can't be
+  read, a link to nothing): it is then unknown, nothing is sent, the switch
+  shows off, and the usage ID is kept. Left out (no file, or no such line) it
+  shows on, but nothing is sent until a second read, 10 s or more after the
+  first, agrees (`config/confirming.rs`): the file may be missing only while
+  it is saved or synced. The switch writes `true` or `false`, never takes the
+  line out. Turned off there, reports are off from the press, before it is
+  saved.
+- **Use** is a key press, a click or text from an input method in any window,
+  from the window system, counted once it has done its work. Being open
+  isn't, nor is the automation socket's input (but in a `harness` build).
+- **What it holds**: the app's usage ID, and each machine the person owns
+  with its own usage ID and session count. This machine is among them only
+  while it runs a daemon that isn't unavailable. The first use of the day
+  waits for the list of machines, however long the daemon takes to connect,
+  then asks the connected ones for their IDs and waits up to a minute for
+  those still being dialed. One not reached is reported without sessions, under the ID it last
+  told.
+- **Systems and releases**: the app's own system and release, and those of
+  each machine reached: the system its daemon tells with its usage ID, and
+  the release it said on this connection, never the last one known. The
+  system is `macos`, `linux` or `windows`. A build that isn't a release says
+  no version, and one that isn't three numbers of at most five digits is left
+  out. What isn't known is left out.
+- **When it fails** it is tried again after 15 minutes, then every hour of
+  that day, and never shown.
+- **`usage.json`** in `YORI_APP_HOME` (0600) keeps the app's usage ID, the
+  machines' and the day last reported. Turning reports off deletes it.
+- **Where to**: the collector's `/v2/report`. The address is built into a version tag's builds alone. Any
+  other build has none and never reports. A `harness` build reads
+  `YORI_USAGE_COLLECTOR` when it starts and takes only an `http` address on
+  this machine.
 
 ### The bell's sound and mark
 

@@ -128,7 +128,7 @@ impl App {
             }
             _ => {
                 for press in input::from_json(event, self.platform)? {
-                    self.key(press);
+                    self.key_from(Source::Automation, press);
                 }
                 Ok(())
             }

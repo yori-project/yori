@@ -74,7 +74,8 @@ users reported most often.
   when the operation failed or wasn't checked.
 - **Nothing destructive without saying so.** Ending a terminal, revoking a
   member or removing a machine says what will happen first.
-- **Privacy by default.** Usage reporting is off until the user turns it on.
+- **Privacy is said plainly.** Anonymous usage reporting is on until the user
+  turns it off, and the setting says exactly what is sent (D35).
   Clipboard reads by programs are never allowed (the daemon takes them out
   of every terminal's output, for every client); clipboard writes can be
   turned off.

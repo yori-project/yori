@@ -41,6 +41,7 @@ impl App {
         let share_due = self.workspace.share_turn(Instant::now());
         let shells_due = self.workspace.shells_turn(Instant::now());
         let find_due = self.find_turn(Instant::now());
+        let usage_due = self.usage_turn(Instant::now());
         self.hand_over_effects();
         self.show_notifications();
         // No frame is coming to send them after: send them now.
@@ -136,17 +137,7 @@ impl App {
             self.age_due = None;
             self.timer_frame("an agent's age moving on");
         }
-        self.age_due = if self.workspace.agents_view_shown() && !self.ui().occluded {
-            crate::model::agent_list::in_window(&self.workspace)
-                .iter()
-                .filter(|a| a.state != yori_client::agents::State::Exited)
-                .filter_map(|a| a.held)
-                .map(crate::model::agents_view::until_next_age)
-                .min()
-                .map(|d| now + d + Duration::from_millis(5))
-        } else {
-            None
-        };
+        self.age_due = self.next_agent_age(now);
         let window_due = self.window_turn(now);
         // A tab or a group held at or past an end of the strip: it scrolls.
         let edge_due = self.strip_edge_turn(now);
@@ -192,6 +183,7 @@ impl App {
             share_due,
             shells_due,
             find_due,
+            usage_due,
         ]
         .into_iter()
         .flatten()
@@ -203,5 +195,20 @@ impl App {
             Some(t) => ControlFlow::WaitUntil(t),
             None => ControlFlow::Wait,
         });
+    }
+
+    /// When a row of the Agents view next says another "2m", while the view
+    /// is shown.
+    fn next_agent_age(&self, now: Instant) -> Option<Instant> {
+        if !self.workspace.agents_view_shown() || self.ui().occluded {
+            return None;
+        }
+        crate::model::agent_list::in_window(&self.workspace)
+            .iter()
+            .filter(|a| a.state != yori_client::agents::State::Exited)
+            .filter_map(|a| a.held)
+            .map(crate::model::agents_view::until_next_age)
+            .min()
+            .map(|d| now + d + Duration::from_millis(5))
     }
 }

@@ -20,6 +20,7 @@ them in the same change when behaviour changes.
 | [open-questions.md](open-questions.md) | Preparing a gate: the app's unanswered questions |
 | [roadmap.md](roadmap.md) | Picking up work: what the app still has to build |
 | [decisions.md](decisions.md) | Why a technology or rule was chosen; add an entry when you make a lasting choice |
+| [PRIVACY.md](PRIVACY.md) | Changing what the app sends in its usage reports: what people are told of them |
 | [engineering/standards.md](engineering/standards.md) | Always, before writing code |
 | [engineering/testing.md](engineering/testing.md) | Always, before writing tests |
 | [engineering/app-testing.md](engineering/app-testing.md) | Testing the app: its layers of tests, its smoke checks and its people in scenarios, and where and how they run |

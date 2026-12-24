@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/app-scenarios", "crates/app", "crates/automation", "crates/release-prep"]
 
 [workspace.package]
-version = "0.1.28"
+version = "0.1.31"
 edition = "2024"
 publish = false
 license = "MIT OR Apache-2.0"
@@ -15,7 +15,7 @@ yori-proto = { version = "0.1.19" }
 yori-release = { version = "0.1.19" }
 yori-install-folders = { version = "0.1.19" }
 yori-vt = { version = "0.1.19" }
-yori-client = { version = "0.1.19" }
+yori-client = { version = "0.1.31" }
 yori-automation = { path = "crates/automation" }
 yori-app = { path = "crates/app" }
 yori-scenario = { version = "0.1.19" }

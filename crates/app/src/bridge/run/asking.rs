@@ -12,7 +12,7 @@ use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
 use crate::model::workspace::Effect;
 use std::path::PathBuf;
-use yori_client::{Arrange, Exec, PinEdit, SessionId};
+use yori_client::{Arrange, Exec, PinEdit, SessionId, UsageFacts};
 
 /// Parameters for saving an edited viewer file to its machine's daemon.
 struct WriteRequest {
@@ -33,14 +33,36 @@ impl Carrier {
             }
             Effect::ListFolder { machine, path, asker } => self.list_folder(machine, path, asker),
             Effect::EditPins { machine, op, edit } => self.edit_pins(machine, op, edit),
-            Effect::GitCheck { machine } => self.git_check(machine),
+            e @ (Effect::GitCheck { .. } | Effect::GitRead { .. } | Effect::Git { .. }) => self.git_effect(e),
             Effect::Open { argv } => self.open(argv),
             Effect::Look { machine, exec } => self.look(machine, exec),
-            Effect::GitRead { machine, folder } => self.git_read(machine, folder),
-            Effect::Git { pane, machine, job } => self.git(pane, machine, job),
             Effect::Arrange { machine, op, session, edit } => self.arrange(machine, op, session, edit),
+            Effect::UsageFacts { machine } => self.usage_facts(machine),
             _ => unreachable!("only the effects `carry_out_connected` routes to `asking_effect` reach it"),
         }
+    }
+
+    /// Whether a machine has git, a read of a folder there, or a job.
+    fn git_effect(&mut self, effect: Effect) {
+        match effect {
+            Effect::GitCheck { machine } => self.git_check(machine),
+            Effect::GitRead { machine, folder } => self.git_read(machine, folder),
+            Effect::Git { pane, machine, job } => self.git(pane, machine, job),
+            _ => unreachable!("only git's effects reach `git_effect`"),
+        }
+    }
+
+    /// A machine's usage ID and system, each none where its daemon can't
+    /// tell it (it is older than that, or no longer connected).
+    fn usage_facts(&mut self, machine: MachineId) {
+        let (c, notify) = (self.clients.of(&machine), self.notify.clone());
+        self.tasks.push(tokio::spawn(async move {
+            let facts = match c {
+                Some(c) => c.usage_facts().await.unwrap_or_default(),
+                None => UsageFacts::default(),
+            };
+            notify.send(Notice::UsageFacts { machine, facts }).await;
+        }));
     }
 
     fn viewer_file_effect(&mut self, effect: Effect) {

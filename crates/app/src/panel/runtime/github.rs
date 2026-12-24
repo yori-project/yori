@@ -1,10 +1,9 @@
 //! The app downloads one pinned prebuilt release. Only transport changes
 //! for a controlled response. No URL or network capability goes to a panel.
 use super::signed;
+use crate::https;
 use crate::panel::package::Package;
-use std::time::Duration;
 use ureq::http::Response;
-use ureq::tls::{Certificate, RootCerts, TlsConfig};
 use ureq::{Agent, Body};
 
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
@@ -23,12 +22,12 @@ pub(super) fn download(package: &Package) -> Result<Vec<u8>, &'static str> {
             super::fixture::asset(package, MAX_BYTES).map(|bytes| Response::new(Body::builder().data(bytes)))
         });
     }
-    let agent = https()?;
+    let agent = client()?;
     fetch(package, |url| agent.get(url).call().map_err(|_| FETCH_FAILED))
 }
 
 pub(super) fn catalog(url: &str, limit: usize) -> Result<Option<Vec<u8>>, &'static str> {
-    let Ok(mut response) = https()?.get(url).header("User-Agent", "Yori-panel-host").call() else { return Ok(None) };
+    let Ok(mut response) = client()?.get(url).header("User-Agent", "Yori-panel-host").call() else { return Ok(None) };
     match response.status().as_u16() {
         200 => response
             .body_mut()
@@ -43,8 +42,8 @@ pub(super) fn catalog(url: &str, limit: usize) -> Result<Option<Vec<u8>>, &'stat
 }
 
 pub(super) fn get(url: &str, limit: u64, asset: bool) -> Result<Vec<u8>, &'static str> {
-    let client = https()?;
-    let request = |url: &str| client.get(url).header("User-Agent", "Yori-panel-host").call().map_err(|_| FETCH_FAILED);
+    let agent = client()?;
+    let request = |url: &str| agent.get(url).header("User-Agent", "Yori-panel-host").call().map_err(|_| FETCH_FAILED);
     let mut response = request(url)?;
     if asset && matches!(response.status().as_u16(), 302 | 307) {
         let location = destination(&response)?;
@@ -70,27 +69,11 @@ fn destination(response: &Response<Body>) -> Result<&str, &'static str> {
         .ok_or("unexpected panel release destination")
 }
 
-fn https() -> Result<Agent, &'static str> {
+fn client() -> Result<Agent, &'static str> {
     if !crate::panel::SUPPORTED {
         return Err("Panels disabled");
     }
-    let roots = rustls_native_certs::load_native_certs();
-    let certificates = roots.certs.iter().map(|der| Certificate::from_der(der).to_owned());
-    let tls = TlsConfig::builder()
-        .root_certs(RootCerts::from(certificates))
-        .unversioned_rustls_crypto_provider(rustls::crypto::ring::default_provider().into())
-        .build();
-    Ok(Agent::config_builder()
-        .tls_config(tls)
-        .proxy(None)
-        .https_only(true)
-        .http_status_as_error(false)
-        .max_redirects(0)
-        .max_redirects_will_error(false)
-        .max_response_header_size(32 * 1024)
-        .timeout_global(Some(Duration::from_secs(15)))
-        .build()
-        .into())
+    Ok(https::client(https::Scheme::HttpsOnly))
 }
 
 fn asset_url(package: &Package) -> String {

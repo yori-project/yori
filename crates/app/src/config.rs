@@ -26,8 +26,9 @@ use crate::model::keymap::{Keymap, Platform};
 use crate::model::settings::{self, Settings};
 use crate::model::{theme::Theme, theme_choice::ThemeChoice};
 use crate::paths::Paths;
+use confirming::{CONFIRM_AFTER, Confirming};
+use follower::Follower;
 use std::io::{Read as _, Write as _};
-use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
@@ -127,10 +128,14 @@ pub fn load(paths: &Paths, platform: Platform, last: &Last) -> Loaded {
             problems.extend(p.into_iter().map(|p| p.of("settings.toml")));
             settings
         }
+        Ok(None) if links_to_nothing(&paths.config.join("settings.toml")) => {
+            problems.push(says::of_file(Theirs::path("settings.toml"), says::link_to_nothing()).into());
+            Settings::default().of_an_unread_file()
+        }
         Ok(None) => Settings::default(),
         Err(why) => {
             problems.push(says::of_file(Theirs::path("settings.toml"), why.clone()).into());
-            last.settings.clone()
+            last.settings.of_an_unread_file()
         }
     };
     let mut keymap = Keymap::defaults(platform);
@@ -220,6 +225,13 @@ fn read(path: &Path) -> Result<Option<String>, Said> {
     String::from_utf8(bytes).map(Some).map_err(|_| says::not_utf8().into())
 }
 
+/// Whether `path`, or a folder on the way to it, is a link to something
+/// that isn't there: a file that is missing only for now (a drive not
+/// mounted), not one never written.
+fn links_to_nothing(path: &Path) -> bool {
+    path.ancestors().any(|at| at.is_symlink() && !at.exists())
+}
+
 /// Write `bytes` to `path` whole or not at all: to a new file beside it,
 /// flushed to disk, then renamed over it. Through a link, the file it
 /// points at is replaced, so the link stays. A file already there keeps
@@ -263,6 +275,18 @@ impl Config {
         last: Last,
         notify: impl Fn(Notice) + Send + 'static,
     ) -> std::io::Result<Config> {
+        Config::confirming_after(CONFIRM_AFTER, paths, platform, last, notify)
+    }
+
+    /// [`Config::start`], with the time until what `settings.toml` leaves
+    /// out of usage reports is confirmed.
+    fn confirming_after(
+        confirm_after: Duration,
+        paths: Paths,
+        platform: Platform,
+        last: Last,
+        notify: impl Fn(Notice) + Send + 'static,
+    ) -> std::io::Result<Config> {
         // The folders exist, so they can be watched (and written to later).
         for folder in FOLDERS {
             let _ = std::fs::create_dir_all(paths.config.join(folder));
@@ -271,20 +295,8 @@ impl Config {
         let watcher = watch::Watcher::new(&paths.config)?;
         let waker = watcher.waker();
         let thread = std::thread::Builder::new().name("yori-app-config".into()).spawn(move || {
-            let mut reader = Reader { paths, platform, last, watcher, notify };
-            // Once at the start: the files to watch (kqueue watches each
-            // file), and anything changed since the launch read them.
-            reader.reload();
-            loop {
-                match reader.watcher.wait() {
-                    watch::Woke::Changed => reader.reload(),
-                    watch::Woke::Asked => {}
-                    watch::Woke::Stop => return,
-                }
-                if reader.answer(&rx).is_break() {
-                    return;
-                }
-            }
+            let confirming = Confirming::new(confirm_after);
+            Follower { paths, platform, last, watcher, confirming, notify }.run(&rx);
         })?;
         Ok(Config { requests, next: std::cell::Cell::new(1), waker, thread: Some(thread) })
     }
@@ -304,50 +316,6 @@ impl Config {
     pub fn reload(&self) {
         if self.requests.try_send(Request::Reload).is_ok() {
             self.waker.wake();
-        }
-    }
-}
-
-/// What the thread works with.
-struct Reader<N> {
-    paths: Paths,
-    platform: Platform,
-    last: Last,
-    watcher: watch::Watcher,
-    notify: N,
-}
-
-impl<N: Fn(Notice)> Reader<N> {
-    /// Read the folder again and tell the window.
-    fn reload(&mut self) {
-        let loaded = load(&self.paths, self.platform, &self.last);
-        self.last = loaded.last();
-        self.watcher.watch_files(&self.paths.config, &loaded);
-        (self.notify)(Notice::Loaded(Box::new(loaded)));
-    }
-
-    /// Do everything the window has asked for, reading again at most once
-    /// for however many times it asked to. Breaks once the window is gone.
-    fn answer(&mut self, requests: &mpsc::Receiver<Request>) -> ControlFlow<()> {
-        let mut reloaded = false;
-        loop {
-            match requests.try_recv() {
-                Ok(Request::Set { id, key, value }) => {
-                    let saved = set(&self.paths.config.join("settings.toml"), &key, &value);
-                    if saved.is_ok() {
-                        self.reload();
-                        reloaded = true;
-                    }
-                    (self.notify)(Notice::Saved { id, result: saved });
-                }
-                Ok(Request::Reload) if !reloaded => {
-                    self.reload();
-                    reloaded = true;
-                }
-                Ok(Request::Reload) => {}
-                Err(mpsc::TryRecvError::Empty) => return ControlFlow::Continue(()),
-                Err(mpsc::TryRecvError::Disconnected) => return ControlFlow::Break(()),
-            }
         }
     }
 }
@@ -376,6 +344,8 @@ fn set(path: &Path, key: &str, value: &toml::Value) -> Result<(), Said> {
 pub use languages::LanguageFile;
 pub use watch::Waker;
 
+mod confirming;
+mod follower;
 mod languages;
 
 /// The OS's file notifications, and a way to wake the thread.

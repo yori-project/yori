@@ -92,8 +92,8 @@ impl Watcher {
     /// automatically; no per-file handles are required.
     pub fn watch_files(&mut self, _config: &Path, _loaded: &Loaded) {}
 
-    /// Sleep until the folder changes or the window asks.
-    pub fn wait(&mut self) -> Woke {
+    /// Sleep until the folder changes or the window asks, or it is `until`.
+    pub fn wait(&mut self, until: Option<std::time::Instant>) -> Woke {
         let mut changed: Option<std::time::Instant> = None;
         loop {
             if self.waker.stop.load(Ordering::SeqCst) {
@@ -102,10 +102,9 @@ impl Watcher {
             if changed.is_some_and(|at| at.elapsed() > 10 * SETTLE) {
                 return Woke::Changed;
             }
-            let timeout_ms = changed.map_or(INFINITE, |d| {
-                let _ = d;
-                SETTLE.as_millis().min(u32::MAX as u128) as u32
-            });
+            let left = until.map(|at| at.saturating_duration_since(std::time::Instant::now()));
+            let timeout = changed.map(|_| SETTLE).or(left);
+            let timeout_ms = timeout.map_or(INFINITE, |d| d.as_millis().min(u128::from(INFINITE - 1)) as u32);
             match self.wait_once(timeout_ms) {
                 WaitOutcome::Changed => {
                     changed.get_or_insert_with(std::time::Instant::now);

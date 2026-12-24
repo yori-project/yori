@@ -12,6 +12,7 @@ mod git_menu;
 mod links;
 mod pointing;
 mod update_pill;
+mod usage;
 
 pub use at_app::{
     AddOverSshSteps, AgentSteps, AppChatSteps, AppControlSteps, AppExpectations, AppFileSteps, AppPersonBuilder,
@@ -26,3 +27,4 @@ pub use git_menu::GitMenuSteps;
 pub use links::LinkSteps;
 pub use pointing::PointingSteps;
 pub use update_pill::UpdatePillSteps;
+pub use usage::{UsageSetting, UsageSteps};

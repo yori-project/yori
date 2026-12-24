@@ -53,7 +53,7 @@ fn word(w: &str) -> Choice {
 }
 
 /// This app's version and Update all,
-/// then what stays when a terminal is closed.
+/// then what stays when a terminal is closed, and what is reported.
 fn general(c: &mut Ctx, card: &mut Card) {
     yori_row(c, card);
     let settings = c.page.form.settings;
@@ -63,6 +63,23 @@ fn general(c: &mut Ctx, card: &mut Card) {
     let help = settings::programs_copy_help();
     let at = card.row(c, row(settings::programs_copy(), help, "clipboard_writes"), controls::switch_extent());
     controls::switch(c.s, c.page.look, at, settings.clipboard_writes);
+    usage_row(c, card);
+}
+
+/// Anonymous usage reports: exactly what one holds as its words, the
+/// privacy policy and the switch as its controls. It shows off while the
+/// setting can't be read, as none is sent then.
+fn usage_row(c: &mut Ctx, card: &mut Card) {
+    let look = c.page.look;
+    let policy = Button {
+        label: look.show(settings::privacy_policy()),
+        target: Target::PrivacyPolicy,
+        tip: look.show(settings::privacy_policy_tip()),
+    };
+    let extent = controls::button_and_switch_extent(pill_width(c, &policy));
+    let at = card.row(c, row(settings::usage_reports(), settings::usage_reports_help(), "usage_reports"), extent);
+    pill_button(c, controls::beside_switch(at.clone()), policy);
+    controls::switch(c.s, look, at, c.page.form.settings.usage_reports.shown_on());
 }
 
 /// Yori: this app's version as its words, and "Update all": this machine

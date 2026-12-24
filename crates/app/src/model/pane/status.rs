@@ -19,7 +19,7 @@ pub enum Status {
     Exited(Option<u32>),
     /// Its holder died: how its program ended is unknown.
     Lost,
-    /// Its holder died while it was kept: it comes back as a shell when the
+    /// Its holder died while it was kept: it comes back when the
     /// daemon next starts, as the list says.
     LostKept,
     /// Its attachment was closed (its session was left, or taken from what

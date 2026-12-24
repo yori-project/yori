@@ -148,4 +148,5 @@ pub(super) const CASES: &[Case] = &[
         Text("until_seen"),
     ),
     ("notify", "\"all\"", "\"all\"", "\"some\"", "`notify` should be \"mine\", \"all\" or \"off\"", Text("mine")),
+    ("usage_reports", "false", "false", "1", "`usage_reports` should be true or false", Unwritten),
 ];

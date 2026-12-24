@@ -2,12 +2,12 @@
 //! pane's bar, going to a pane or a viewer, closing a pane, and leaving a
 //! shared session.
 
-use super::app_state::{pane_of, session_row, sessions, tabs_of_group};
+use super::app_state::{pane_of, tabs_of_group};
 use super::clicking::selects_tab;
 use crate::person::at_app::TheirApp as _;
 use crate::person::at_app::expectations::AppExpecting as _;
-use crate::person::at_app::terminal_steps::InTheAppsPanes as _;
-use anyhow::{Result, anyhow, bail};
+use crate::person::at_app::terminal_steps::{InTheAppsPanes as _, listed_session};
+use anyhow::{Result, anyhow};
 use yori_automation::state;
 use yori_scenario::Expect;
 use yori_scenario::Person;
@@ -58,10 +58,7 @@ impl TabSteps for Person {
     async fn leaves_shared(&self, t: &Terminal) -> Result<()> {
         let app = self.app()?;
         self.step(format!("leaves {} on {}, shared with them", t.session(), t.machine()), async {
-            let s = app.state().await?;
-            let Some(row) = session_row(&s, t) else {
-                bail!("the sidebar doesn't list {}; it lists {}", t.session(), sessions(&s));
-            };
+            let row = listed_session(app, t).await?;
             let id = row["id"].as_str().ok_or_else(|| anyhow!("{}'s row has no id", t.session()))?.to_string();
             app.run("session.leave", &[t.machine(), id.as_str()]).await?;
             let s = app

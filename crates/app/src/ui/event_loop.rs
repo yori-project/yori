@@ -8,7 +8,7 @@ use super::text::Fonts;
 use super::user_event::UserEvent;
 use super::{
     App, chosen_theme, echo, input, link_opener, notify, platform, reopen, scene, sound, system_sounds, terminal, text,
-    windows,
+    usage, windows,
 };
 use crate::automation;
 use crate::bridge::Bridge;
@@ -121,6 +121,7 @@ pub fn run() -> Result<(), String> {
     })
     .map_err(|e| format!("starting the client thread: {e}"))?;
     let notifier = notifier_to(proxy.clone());
+    let reporting = usage::Reporting::start(proxy.clone(), &paths, &settings);
     // The cursor stops blinking this long after the last output or input:
     // `blink_for` in the timer table (30 s).
     let blink_for = yori_proto::timers::get().blink_for;
@@ -200,6 +201,7 @@ pub fn run() -> Result<(), String> {
         blink_for,
         exe: crate::install::Exe::current(),
         config,
+        reporting,
         user_themes: Vec::new(),
         system_dark: None,
         told_option_as_alt: None,

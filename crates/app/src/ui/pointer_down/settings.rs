@@ -19,6 +19,7 @@ impl App {
                     self.workspace.focus(pane);
                 }
             }
+            Target::PrivacyPolicy => self.open_privacy_policy(),
             // The Machines section: a refusal is said on the card.
             Target::SettingsSection(section) => {
                 self.font_field = None;

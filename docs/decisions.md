@@ -76,7 +76,7 @@ Yori is written from these docs. Don't copy code, text, names, icons or
 visual design from other products. Learning from how other tools behave
 is fine; reproducing their implementation is not.
 
-**D13. Usage reporting is opt-in** (accepted, 2026-11-03).
+**D13. Usage reporting is opt-in** (superseded by D35; accepted, 2026-11-03).
 Off until the user turns it on, and it shows exactly what it sends.
 
 **D14. libghostty-vt is the terminal core, in the app and the daemon** (owner decision, 2026-11-03).
@@ -320,6 +320,16 @@ the interface as a setting and for the outline of the app's icon;
 `cargo deny` is unaffected (fonts aren't crates); D11's list for code is
 unchanged.
 
+**D35. Usage reporting is anonymous, and on until turned off** (owner decision, 2026-12-23).
+Supersedes D13. The app reports active use, the machines a person owns,
+their number of sessions and, from 0.1.31, the system (macOS, Linux or
+Windows) and Yori release of the app and of each machine, under random IDs made only for this and never
+linked to a name, address or key ([M9f](gates/M9f.md)). Why: so few people
+turn reporting on that the counts would say little. Consequences: a setting
+says what is sent and turns it off at any time; a privacy policy linked
+from the README and the setting describes it; the reports go
+to Yori's own private collector.
+
 **D36. The app's words live in language packs** (accepted, owner, 2026-12-23; gate [M5t](gates/M5t.md)).
 Every text the app shows comes from a pack: one TOML file per language,
 built in, English the default. A person adds or changes one with a file in
@@ -331,7 +341,6 @@ trust questions. Consequences: code makes messages, never sentences, and
 decides nothing by words; a font a language needs and the system lacks is
 downloaded once, when asked for, checked against a hash built into the app
 (D32's rule on font licences holds for it too).
-
 
 **D11 · local runtime comparison, 22 December 2026.** Under
 [T10f.10](gates/M10f.md), the owner permits Apache-2.0 WITH LLVM-exception

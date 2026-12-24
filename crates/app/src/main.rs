@@ -26,6 +26,9 @@ fn main() {
     if option.is_some_and(|a| a == "--version") {
         attach_parent_console();
         println!("yori-app {}", yori_version::Version::parse(yori_version::stamped!()).shown());
+        // The release check (`check-desktop`) refuses an app that holds this.
+        #[cfg(feature = "harness")]
+        println!("with yori-app's test hooks: not for release");
         return;
     }
     yori_app::library_warnings::log_library_warnings();

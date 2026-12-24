@@ -47,6 +47,8 @@ pub enum Target {
     MachineUpdate(crate::model::machines::MachineId),
     /// "Update all" in the settings tab's App section.
     UpdateAll,
+    /// The privacy policy, on the settings tab's usage reports row.
+    PrivacyPolicy,
     /// The sidebar footer's update pill.
     UpdatePill,
     /// "1 not updated" beside it: why, in Settings → App.

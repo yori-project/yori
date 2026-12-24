@@ -35,7 +35,7 @@ fn a_bad_value_keeps_what_applied_and_a_file_that_isnt_toml_changes_nothing() {
     assert_eq!(problems[0].line, Some(2));
     let (s, problems, toml) = Settings::parse_over("terminal_font_size = 12\ncursor_style = \"ba", &last);
     assert!(!toml);
-    assert_eq!(s, last);
+    assert_eq!(s, last.of_an_unread_file());
     assert_eq!(problems.len(), 1);
     assert_eq!(problems[0].line, Some(2), "{problems:?}");
 }
@@ -206,6 +206,7 @@ fn every_setting_reads_back_from_its_value() {
         echo_voice: Some("com.apple.voice.compact.en-GB.Daniel".into()),
         agent_sound_repeat: AgentRepeat::Every,
         notify: Notify::Off,
+        usage_reports: UsageReports::Off,
     };
     let mut back = Settings::default();
     for key in KEYS {
@@ -267,6 +268,10 @@ fn every_setting_takes_writes_keeps_and_refuses_in_its_own_words() {
         assert_eq!(set.value(key).map(|v| v.to_string()).as_deref(), Some(*written), "{key} = {good}");
         let mut kept = Settings::default();
         kept.keep(key, &set);
+        if *key == "usage_reports" {
+            // Never kept: what applied before isn't consent.
+            set.usage_reports = UsageReports::Unknown;
+        }
         assert_eq!(kept, set, "{key} is kept, and only it");
         let mut refused = Settings::default();
         assert_eq!(refused.set(key, &toml_value(bad)).in_english(), Err(why.to_string()), "{key} = {bad}");
@@ -298,4 +303,31 @@ fn every_word_of_each_setting_of_a_few_words_reads_back() {
             seen.push(s);
         }
     }
+}
+
+/// Usage reports are on by default, and never guessed: unlike every other
+/// setting, what applied before doesn't stand in for what can't be read.
+#[test]
+fn usage_reports_are_unknown_whenever_the_file_cant_say() {
+    let of = |text: &str, last: UsageReports| {
+        let last = Settings { usage_reports: last, ..Settings::default() };
+        Settings::parse_over(text, &last).0.usage_reports
+    };
+    for last in [UsageReports::On, UsageReports::Off, UsageReports::Unknown] {
+        assert_eq!(of("", last), UsageReports::LeftOut);
+        assert_eq!(of("theme = \"dark\"\n", last), UsageReports::LeftOut, "cut short at a line's end");
+        assert_eq!(of("usage_reports = true", last), UsageReports::On);
+        assert_eq!(of("usage_reports = false", last), UsageReports::Off);
+        for unreadable in ["usage_reports = \"false\"", "usage_reports = 0", "usage_reports = fal", "theme = \"da"] {
+            assert_eq!(of(unreadable, last), UsageReports::Unknown, "{unreadable} after {last:?}");
+        }
+    }
+    let unknown = Settings { usage_reports: UsageReports::Unknown, ..Settings::default() };
+    assert_eq!(unknown.to_json()["usage_reports"], serde_json::Value::Null);
+    // Turned on, the file says so: what it leaves out isn't on at once.
+    let on = edit("usage_reports = false\n", "usage_reports", &toml::Value::Boolean(true)).unwrap();
+    assert_eq!(on, "usage_reports = true\n");
+    let shown =
+        [UsageReports::On, UsageReports::LeftOut, UsageReports::Off, UsageReports::Unknown].map(|r| r.shown_on());
+    assert_eq!(shown, [true, true, false, false]);
 }

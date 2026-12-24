@@ -3,6 +3,7 @@
 //! held (the link's mark follows them).
 
 use super::App;
+use super::ime::Source;
 use crate::model::keymap::Mods;
 use serde_json::Value;
 
@@ -50,7 +51,7 @@ impl App {
         let clicks = match action {
             Some("move") => 0,
             Some("down") => {
-                self.pointer_down(button, shift);
+                self.pointer_down_from(Source::Automation, button, shift);
                 0
             }
             Some("up") => {
@@ -63,7 +64,7 @@ impl App {
             other => return Err(format!("no pointer action {other:?}")),
         };
         for _ in 0..clicks {
-            self.pointer_down(button, shift);
+            self.pointer_down_from(Source::Automation, button, shift);
             self.pointer_up(button);
         }
         Ok(())

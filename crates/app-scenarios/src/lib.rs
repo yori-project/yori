@@ -18,6 +18,7 @@ mod display;
 mod end;
 mod person;
 mod releases;
+mod usage_collector;
 
 #[path = "../scenarios/mod.rs"]
 mod scenarios;
@@ -26,6 +27,8 @@ pub use app_binary::{YORI_APP_BIN, app_binary};
 pub use apps::RunDisplay;
 pub use end::{end, hooks};
 pub use person::*;
+pub use releases::{UsageFactsTold, release_before_usage_ids};
+pub use usage_collector::{Answer, Request, UsageCollector};
 use yori_scenario::{Scenario, Waiting};
 
 /// Every scenario with app people, in catalog order.
@@ -52,5 +55,7 @@ pub const WAITING: Waiting = Waiting { unbuilt: UNBUILT, may_pend: MAY_PEND };
 pub mod prelude {
     pub use crate::RunDisplay;
     pub use crate::person::*;
+    pub use crate::releases::{UsageFactsTold, release_before_usage_ids};
+    pub use crate::usage_collector::{Answer, Request, UsageCollector};
     pub use yori_scenario::prelude::*;
 }

@@ -197,6 +197,12 @@ Keep the flags local to the runner build. The Debian and RPM x86-64
 packages require Bubblewrap. On Windows and ARM Linux omit the feature.
 Check each native executable before packaging with
 `cargo run --release --locked -p yori-release-prep --example check-desktop -- PATH`.
+It refuses a build with the scenario harness's test hooks, which any build of
+the whole workspace has: build the app with `-p yori-app`.
+It also refuses a build that holds the address usage reports go to, unless
+`YORI_USAGE_COLLECTOR` names that address, as `desktop-builds.yml` does for
+version tags alone. A build that has it is refused without the
+[privacy policy](../PRIVACY.md) or the README's link to it.
 Test `--third-party-notices` on the two supported builds. Check the
 [independent inputs](../../crates/app/panels/distribution/README.md)
 before approving a new runtime. A catalogue update needs no rebuild.

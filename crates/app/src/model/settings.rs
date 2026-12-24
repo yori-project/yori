@@ -14,7 +14,7 @@ mod choices;
 mod edit;
 
 pub(crate) use by_key::is_sound;
-pub use choices::{AgentRepeat, CursorStyle, LocalEcho, Notify, OptionAsAlt};
+pub use choices::{AgentRepeat, CursorStyle, LocalEcho, Notify, OptionAsAlt, UsageReports};
 pub use edit::edit;
 
 /// The app's settings.
@@ -70,6 +70,8 @@ pub struct Settings {
     pub agent_sound_repeat: AgentRepeat,
     /// Which agents' notifications this app shows.
     pub notify: Notify,
+    /// Whether the app sends its anonymous usage reports.
+    pub usage_reports: UsageReports,
 }
 
 /// The bell's sound by default.
@@ -103,6 +105,7 @@ impl Default for Settings {
             echo_voice: None,
             agent_sound_repeat: AgentRepeat::UntilSeen,
             notify: Notify::Mine,
+            usage_reports: UsageReports::LeftOut,
         }
     }
 }
@@ -130,6 +133,7 @@ pub const KEYS: &[&str] = &[
     "echo_voice",
     "agent_sound_repeat",
     "notify",
+    "usage_reports",
 ];
 
 /// The terminal font size's range.
@@ -148,11 +152,12 @@ impl Settings {
     /// that apply now (`last`): a setting the file leaves out is the
     /// default; one whose value is bad keeps `last`'s and is reported with
     /// its line; and a file that isn't TOML at all (half written, say)
-    /// changes nothing. Whether the file was TOML.
+    /// changes nothing. Usage reports alone are then unknown, never what
+    /// they were. Whether the file was TOML.
     pub fn parse_over(text: &str, last: &Settings) -> (Settings, Vec<Problem>, bool) {
         let table: toml::Table = match text.parse() {
             Ok(t) => t,
-            Err(e) => return (last.clone(), vec![Problem::from_toml(text, &e)], false),
+            Err(e) => return (last.of_an_unread_file(), vec![Problem::from_toml(text, &e)], false),
         };
         let mut settings = Settings::default();
         let mut problems = Vec::new();
@@ -164,6 +169,12 @@ impl Settings {
         }
         problems.sort_by_key(|p| p.line);
         (settings, problems, true)
+    }
+
+    /// What applies while the file can't be read: these, as they applied
+    /// before, but for usage reports, which can't be known.
+    pub fn of_an_unread_file(&self) -> Settings {
+        Settings { usage_reports: UsageReports::Unknown, ..self.clone() }
     }
 
     /// Every setting, for `state`.
