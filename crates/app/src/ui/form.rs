@@ -105,7 +105,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, form: &Form, look: &Look, fonts: &mut 
     let ui = &look.theme.ui;
     let border = if focused { super::scene::over(ui.focus, ui.pane) } else { ui.border };
     s.boxed(rect, ui.pane, border, 1.0, look.theme.pane.radius);
-    s.hit_area(rect, Target::SettingsPage, "");
+    s.unnamed_area(rect, Target::SettingsPage);
     let page = sections::Page { w, form, look, width: SettingsWidth::of(rect.w) };
     match page.width {
         SettingsWidth::Wide => wide(s, page, fonts, rect),

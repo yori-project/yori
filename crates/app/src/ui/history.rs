@@ -94,7 +94,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, id: Pa
 
     let top = heading(&mut Canvas { s, look, fonts }, w, view, inner);
     let list = Rect::new(rect.x + 1.0, top + 1.0, rect.w - 2.0, (rect.bottom() - top - 2.0).max(0.0));
-    s.hit_area(list, Target::History(id, Hit::List), "");
+    s.unnamed_area(list, Target::History(id, Hit::List));
     let lines = w.history_lines(id);
     let colours = w.history_colours(view, &lines);
     let x = inner.x + CARD_PAD;

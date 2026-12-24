@@ -58,12 +58,12 @@ fn a_capital_first_letter_moves_no_value() {
     let shown = Shown::new("take api".into(), origin).capitalised();
     assert_eq!((shown.text(), values(&shown)), ("Take api", vec!["api"]));
     // A letter whose capital is longer would move them: left as it is.
-    assert_eq!(Shown::from("ŉ").capitalised().text(), "ŉ");
+    assert_eq!(Shown::from(Theirs::name("ŉ")).capitalised().text(), "ŉ");
 }
 
 #[test]
 fn the_first_value_is_the_one_that_stands_first_wherever_the_language_puts_it() {
     let origin = Origin::Message { name: "test.on", values: vec![(8..11, Origin::Theirs), (0..5, Origin::Theirs)] };
     assert_eq!(Shown::new("build / api".into(), origin).first_value(), Some(0..5));
-    assert_eq!(Shown::from("no values").first_value(), None);
+    assert_eq!(Shown::from(Theirs::name("no values")).first_value(), None);
 }

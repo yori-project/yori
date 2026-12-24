@@ -34,7 +34,7 @@ pub(super) fn draw(c: &mut Canvas, picker: &Picker, anchor: Rect) {
     let y = if below + height < wh { below } else { (anchor.y - 4.0 - height).max(8.0) };
     let card = Rect::new(x, y, width, height);
     c.s.boxed(card, ui.dialog, ui.dialog_border, 1.0, 10.0);
-    c.s.hit_area(card, Target::GitMenu(Hit::Card), "");
+    c.s.unnamed_area(card, Target::GitMenu(Hit::Card));
     field(c, picker, Rect::new(card.x + 8.0, card.y + 8.0, card.w - 16.0, FIELD));
     let mut row = Rect::new(card.x + 6.0, card.y + 8.0 + FIELD + 6.0, card.w - 12.0, ROW);
     if let Some((line, problem)) = said(picker, items.is_empty()) {

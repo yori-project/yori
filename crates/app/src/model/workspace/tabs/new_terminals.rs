@@ -181,10 +181,7 @@ impl Workspace {
             // A pane for the trial only: an id no pane has.
             root.split(focused, axis, PaneId(u64::MAX));
             if !self.fits(&root) {
-                return Err(format!(
-                    "no room to split: a pane can't be smaller than {MIN_COLS} columns by {MIN_ROWS} rows"
-                )
-                .into());
+                return Err(refusals::no_room_for_a_pane(Theirs::number(MIN_COLS), Theirs::number(MIN_ROWS)).into());
             }
         }
         Ok((place, sp))

@@ -47,11 +47,11 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
     // A zoomed pane has no dividers beside it.
     if let Some(tab) = w.layout.active().filter(|_| w.zoomed_pane().is_none()) {
         for d in tab.root.dividers(g.pane_area, g.gap) {
-            s.hit_area(d.rect, Target::Divider(d.path, d.axis), "");
+            s.unnamed_area(d.rect, Target::Divider(d.path, d.axis));
         }
     }
     let edge = chrome::sidebar_extent(w, look.theme);
-    s.hit_area(Rect::new(edge - 3.0, 0.0, 6.0, w.win().window.1), Target::SidebarEdge, "");
+    s.unnamed_area(Rect::new(edge - 3.0, 0.0, 6.0, w.win().window.1), Target::SidebarEdge);
     lifted_pane(&mut s, w, look, fonts, &rects);
     lifted_tab_out(&mut s, w, look, fonts);
     super::super::panel::draw(&mut s, &w.win().panel, look, fonts);

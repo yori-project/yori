@@ -84,14 +84,14 @@ fn a_layout_this_version_cant_read_is_kept_and_never_written_over() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("layout.json");
     for (text, says) in [
-        ("{\"version\": 99, \"tabs\": []}", "newer Yori (format 99"),
-        ("not json", "can read"),
-        ("{\"tabs\": 1}", "doesn't read"),
+        ("{\"version\": 99, \"tabs\": []}", "newer Yori (version 99)"),
+        ("not json", "a layout Yori can read"),
+        ("{\"tabs\": 1}", "version null"),
     ] {
         std::fs::write(&path, text).unwrap();
         let (mut store, saved) = Store::open(&path);
         assert_eq!(saved, None);
-        let why = store.problem().expect("a problem").to_string();
+        let why = store.problem().expect("a problem").in_english();
         assert!(why.contains(says) && why.contains("left as it is"), "{why}");
         assert_eq!(store.save(sample()).unwrap(), Saving::LeftAlone, "saved over it");
         drop(Saver::start(store.clone()).unwrap());
@@ -196,10 +196,9 @@ fn a_layout_needing_a_feature_this_release_lacks_is_left_alone_and_says_which() 
     std::fs::write(&path, &text).unwrap();
     let (mut store, read) = Store::open(&path);
     assert_eq!(read, None);
-    let why = store.problem().expect("a problem").to_string();
+    let why = store.problem().expect("a problem").in_english();
     let said = format!(
-        "{} is from a newer Yori and needs features this one lacks (canvas-tabs, tab-colours): it's left as it \
-         is, and this window's layout isn't saved over it",
+        "{} is from a newer Yori (canvas-tabs, tab-colours), so it's left as it is and changes aren't saved",
         path.display()
     );
     assert_eq!(why, said);

@@ -85,7 +85,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, share: &Share, look: &Look, fonts: &mu
     let line_h = (base * 1.5).round();
     let small_h = (small * 1.5).round();
     s.rect(Rect::new(0.0, 0.0, sw, sh), ui.window.with_alpha(0.55), 0.0);
-    s.hit_area(Rect::new(0.0, 0.0, sw, sh), Target::Share(Hit::Outside), "");
+    s.unnamed_area(Rect::new(0.0, 0.0, sw, sh), Target::Share(Hit::Outside));
     let width = (sw - 32.0).clamp(300.0, 620.0);
     let inner = width - 2.0 * PAD;
     let top = (sh * 0.08).clamp(12.0, 72.0).round();
@@ -290,7 +290,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, share: &Share, look: &Look, fonts: &mu
     shift(&mut body, -scrolled);
     let card = Rect::new(x0, top, width, whole.min(room));
     s.rect(card, ui.dialog, 18.0);
-    s.hit_area(card, Target::Share(Hit::Card), "");
+    s.unnamed_area(card, Target::Share(Hit::Card));
     let view = Rect::new(card.x + 1.0, card.y + 1.0, card.w - 2.0, card.h - 2.0);
     s.items.push(Item::Clip(Some(view)));
     s.items.append(&mut body.items);

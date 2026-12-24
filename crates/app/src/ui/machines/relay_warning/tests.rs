@@ -1,5 +1,4 @@
 use super::*;
-use crate::language::Origin;
 use crate::model::keymap::{Keymap, Platform};
 use crate::model::theme::Theme;
 use crate::ui::scene::Item;
@@ -43,5 +42,6 @@ fn every_word_of_the_warning_is_from_the_language_file() {
     let texts: Vec<_> =
         s.items.iter().filter_map(|i| if let Item::Text { text, .. } = i { Some(text) } else { None }).collect();
     assert!(texts.iter().any(|t| t.message() == Some("machines.only_relay")), "{texts:?}");
-    assert!(texts.iter().all(|t| *t.origin() != Origin::Unmoved), "{texts:?}");
+    let marks = ["!", "✕", "on this device"];
+    assert!(texts.iter().all(|t| t.message().is_some() || marks.contains(&t.text())), "{texts:?}");
 }

@@ -27,8 +27,8 @@ file".
    and can't become part of the message.
 7. No file, however large or odd, stops the app starting or drawing.
 8. Wherever text is drawn, each part of it says where it came from: a
-   message, what someone wrote, a sentence the daemon or client crate sent,
-   or English still in the code (Q5).
+   message, what someone wrote, or a sentence the daemon or client crate
+   sent (Q5).
 
 ## State
 
@@ -100,16 +100,15 @@ number.
   each area and a function for each text (`messages::footer::problems(count:
   u64)`), so promise 5 is the compiler's. A fault in `en.toml` fails the
   build with its line.
-- **`Said`** is anything the app may show, one of four:
+- **`Said`** is anything the app may show, one of three:
   - `Message(Message)`;
   - `Theirs(Theirs)`, the words of people, programs and git, made only by
     constructors named for what they hold (`Theirs::session_name`,
     `Theirs::git_output`), at the edge where it arrives;
   - `AsSent(String)`, a sentence of Yori's own from the daemon or the client
     crate, until T5t.6 has it as a value; a stash's age ("2 hours ago"),
-    which the client crate has only in git's English, is one too;
-  - `Unmoved(String)`, English still in the code. The last area of T5t.2
-    deletes it.
+    which the client crate has only in git's English, is one too. So is
+    what only a test hears.
 - `Said` has no `Display`, `Deref` or `as_str`. Code that decides by words,
   or builds a sentence around an error with `format!`, stops compiling when
   its area moves. An error inside a sentence is a message in a message.
@@ -133,7 +132,9 @@ it, so this is work, not a free change.
 
 - **T5t.1** changes `Item::Text`, `Hit.label` and `Canvas` to `Shown`, and
   the footer's stored message to `Said`. Text from elsewhere is wrapped as
-  `Unmoved` at those few types, not at each caller.
+  `Unmoved(String)`, English still in the code, at those few types, not at
+  each caller. The last area deleted it, and with it every way from plain
+  words to what is shown: new English in the code doesn't build.
 - **Before the first area**, every refusal of the workspace's commands and
   of `run_command` becomes a `Said`, its words unchanged. An area then moves
   its own sentences and changes no caller in another.
@@ -209,7 +210,7 @@ Not covered: the network and machines handing over play no part here.
   the app starts: each text in `⟦ ⟧`, accented, and two fifths longer. It is
   in no list a person sees.
 - **The check.** Smoke checks open views in it, finding buttons by message
-  name. They fail on an `unmoved` part; on a `theirs` part, values included,
+  name. They fail on a `theirs` part, values included,
   that the check's fixture didn't plant; and on a text that overlaps
   another, or is cut with no tooltip. `as_sent` parts are listed, not
   failed, until T5t.6. Notifications are checked the same way. Until T5t.2

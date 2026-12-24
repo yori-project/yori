@@ -56,7 +56,7 @@ impl TabStrip<'_, '_> {
         // top, moves the window, but for Jump
         // anywhere's box, drawn over it at the strip's right end.
         let end = Rect::new(plus.right(), 0.0, (self.w.win().window.0 - plus.right()).max(0.0), self.strip.bottom());
-        self.s.hit_area(end, Target::MoveWindow, "");
+        self.s.unnamed_area(end, Target::MoveWindow);
         let at = chrome::jump_place(look.theme, self.band, self.ty, jump.width);
         crate::ui::jump::button(
             self.s,

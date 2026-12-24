@@ -64,14 +64,14 @@ pub fn draw(s: &mut Scene, jump: &Jump, look: &Look, fonts: &mut Fonts) {
     let ui = &look.theme.ui;
     let (w, h) = s.size;
     s.rect(Rect::new(0.0, 0.0, w, h), ui.window.with_alpha(0.55), 0.0);
-    s.hit_area(Rect::new(0.0, 0.0, w, h), Target::JumpOutside, "");
+    s.unnamed_area(Rect::new(0.0, 0.0, w, h), Target::JumpOutside);
     let width = (w - 48.0).clamp(240.0, 640.0);
     let rows = shown(jump);
     let list = if rows.is_empty() { ROW } else { rows.iter().map(|r| r.height()).sum() };
     let height = INSET + FIELD + 6.0 + list + 6.0 + 1.0 + FOOTER;
     let card = Rect::new(((w - width) / 2.0).round(), (h * 0.12).clamp(16.0, 96.0).round(), width, height);
     s.rect(card, ui.dialog, RADIUS);
-    s.hit_area(card, Target::JumpCard, "");
+    s.unnamed_area(card, Target::JumpCard);
     field(s, look, fonts, jump, Rect::new(card.x + INSET, card.y + INSET, card.w - 2.0 * INSET, FIELD));
     let mut y = card.y + INSET + FIELD + 6.0;
     if rows.is_empty() {

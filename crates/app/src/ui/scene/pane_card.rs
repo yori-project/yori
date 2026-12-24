@@ -115,10 +115,10 @@ pub(super) fn pane_card(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &Pane
     let ui = &theme.ui;
     let border = if place.focused { over(ui.focus, ui.pane) } else { ui.border };
     s.boxed(rect, ui.pane, border, size::BORDER, theme.pane.radius);
-    s.hit_area(rect, Target::Pane(pane.id), "");
+    s.unnamed_area(rect, Target::Pane(pane.id));
     // Its bar, under the bar's own buttons: where the pane is dragged from.
     let bar = Rect::new(rect.x + 1.0, rect.y + 1.0, rect.w - 2.0, theme.pane.bar_height);
-    s.hit_area(bar, Target::PaneBar(pane.id), "");
+    s.unnamed_area(bar, Target::PaneBar(pane.id));
 
     // The pane bar: `panebar`.
     let dropped = crate::ui::panebar::draw(s, fonts, f, pane, rect);
@@ -173,7 +173,7 @@ fn marked(s: &mut Scene, fonts: &mut Fonts, look: &Look, text: String, fill: Rec
         size: look.mono_size,
         spacing: 0.0,
         colour: ui.text,
-        text: text.into(),
+        text: Theirs::typed(text).into(),
     });
     s.rect(Rect::new(fill.x, fill.bottom() - 2.0, fill.w, 1.0), ui.text, 0.0);
 }

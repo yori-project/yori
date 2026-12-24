@@ -52,7 +52,7 @@ pub(super) fn sidebar(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fon
 pub(super) fn rail(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
     let shift = super::chrome::rail_shift(look.theme);
     let top = sidebar_top::rows_top(w) - sidebar_top::LOGO_ROW;
-    s.hit_area(Rect::new(0.0, 0.0, RAIL + shift, top), Target::MoveWindow, "");
+    s.unnamed_area(Rect::new(0.0, 0.0, RAIL + shift, top), Target::MoveWindow);
     let mark = Rect::new(shift + (RAIL - RAIL_CHIP) / 2.0, top, RAIL_CHIP, RAIL_CHIP);
     if look.hover == Some(Target::ToggleSidebar) {
         let ring = Rect::new(mark.x - 2.0, mark.y - 2.0, mark.w + 4.0, mark.h + 4.0);

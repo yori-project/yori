@@ -6257,14 +6257,15 @@ fn jump() {
 /// search on opening and one a character of `session-9999`, in this
 /// build, printed as a JSON line.
 fn jump_search_time() {
+    use yori_app::language::Theirs;
     use yori_app::model::jump::{Item, Jump, MAX_CANDIDATES, Target};
     let names: Vec<Item> = (0..MAX_CANDIDATES)
         .map(|i| {
             let id = format!("session-{i}-{}", "x".repeat(300));
             Item {
                 target: Target::Session { machine: "m".into(), session: id.clone() },
-                title: id.into(),
-                detail: Some("session".into()),
+                title: Theirs::name(id).into(),
+                detail: Some(Theirs::name("session").into()),
                 key: None,
             }
         })

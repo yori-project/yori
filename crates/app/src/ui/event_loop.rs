@@ -14,6 +14,8 @@ use crate::automation;
 use crate::bridge::Bridge;
 use crate::config::{self, Config};
 use crate::language::Languages;
+use crate::language::Said;
+use crate::language::messages::refusals;
 use crate::model::keymap::Platform;
 use crate::model::persist;
 use crate::model::workspace::{AgentSounds, Workspace};
@@ -44,8 +46,8 @@ pub fn run() -> Result<(), String> {
     let (store, saved) = persist::Store::open(&paths.layout());
     let mut launch_problems = Vec::new();
     if let Some(why) = store.problem() {
-        eprintln!("yori-app: {why}");
-        launch_problems.push(why.to_string().into());
+        eprintln!("yori-app: {}", Languages::english(why));
+        launch_problems.push(why.clone());
     }
     let saver = persist::Saver::start(store).map_err(|e| format!("starting the layout's saver: {e}"))?;
     let mut workspace = Workspace::new(loaded.keymap.clone(), saved, platform::machine_name(), paths.home.clone());
@@ -69,7 +71,7 @@ pub fn run() -> Result<(), String> {
     let (catalog, problems) = crate::model::catalog::Catalog::load(test_catalog.as_deref());
     for why in problems {
         eprintln!("yori-app: the test catalog: {why}");
-        launch_problems.push(format!("the test catalog: {why}").into());
+        launch_problems.push(Said::AsSent(format!("the test catalog: {why}")));
     }
     workspace.catalog = catalog;
     // The release a harness build is tested with, compared with its
@@ -83,8 +85,8 @@ pub fn run() -> Result<(), String> {
     workspace.own_icons = crate::model::own_icons::OwnIcons::new(paths.config.join(crate::model::own_icons::FOLDER));
     let (_, problems) = workspace.own_icons.apply(&mut workspace.catalog);
     for why in problems {
-        eprintln!("yori-app: your own icons: {why}");
-        launch_problems.push(format!("your own icons: {why}").into());
+        eprintln!("yori-app: {}", Languages::english(&why));
+        launch_problems.push(why);
     }
     // What each machine last said, shown dimmed until it answers.
     let machines = crate::model::cache::folder(&paths.app_home);
@@ -143,7 +145,7 @@ pub fn run() -> Result<(), String> {
         key_encoder,
         mouse_encoder,
         // Opened with the window, on the display it's on.
-        clipboard: Err("the window isn't open yet".into()),
+        clipboard: Err(refusals::no_such_window().into()),
         sound: sound::Sound::default(),
         links: link_opener::LinkOpener::default(),
         reopen: reopen::Reopen::new(crate::install::Exe::current().as_ref().map(|e| e.path())),

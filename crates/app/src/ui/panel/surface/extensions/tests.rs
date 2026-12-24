@@ -162,7 +162,7 @@ fn beside_the_panes_there_is_only_ever_a_running_extension_under_its_name() {
 fn ordinary_automation_has_no_panel_labels() {
     let panel = Panel::default();
     for hit in [Hit::Edit(Field::Input(1)), Hit::Button(1, 2)] {
-        let (_, label) = on_canvas(|c| control_label(c.look, &panel, hit, "private".into()));
+        let (_, label) = on_canvas(|c| control_label(c.look, &panel, hit, Theirs::name("private").into()));
         assert!(label.text().is_empty());
     }
 }

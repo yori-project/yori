@@ -92,7 +92,7 @@ impl Pen<'_, '_, '_> {
     /// `active`'s; everywhere else closes it.
     fn menu(&mut self, button: Rect, active: Section) {
         let (ww, wh) = self.s.size;
-        self.s.hit_area(Rect::new(0.0, 0.0, ww, wh), Target::SettingsMenu(SectionMenuHit::Outside), "");
+        self.s.unnamed_area(Rect::new(0.0, 0.0, ww, wh), Target::SettingsMenu(SectionMenuHit::Outside));
         // The button stays clickable, to close the menu.
         self.button_hit(button);
         let n = Section::ALL.len() as f32;
@@ -100,7 +100,7 @@ impl Pen<'_, '_, '_> {
         let top = (button.bottom() + MENU_GAP).min(wh - height - MENU_PAD).max(0.);
         let card = Rect::new(button.x, top, button.w, height);
         menu_look::card(self.s, &self.look.theme.ui, card);
-        self.s.hit_area(card, Target::SettingsMenu(SectionMenuHit::Card), "");
+        self.s.unnamed_area(card, Target::SettingsMenu(SectionMenuHit::Card));
         for (i, section) in Section::ALL.iter().copied().enumerate() {
             let y = card.y + MENU_PAD + i as f32 * (MENU_ROW + ROW_GAP);
             let row = Rect::new(card.x + MENU_PAD, y, card.w - 2.0 * MENU_PAD, MENU_ROW);

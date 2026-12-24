@@ -250,6 +250,7 @@ fn clickable(scene: &scene::Scene, hit: &scene::Hit) -> bool {
 #[cfg(test)]
 mod tests {
     use super::clickable;
+    use crate::language::Theirs;
     use crate::model::changes::Hit as ChangesHit;
     use crate::model::git_menu::Hit as MenuHit;
     use crate::model::layout::{PaneId, Rect};
@@ -259,13 +260,21 @@ mod tests {
     fn a_button_under_an_open_menu_isnt_clickable_and_one_out_of_view_is() {
         let mut s = Scene::default();
         let pane = PaneId(1);
-        s.hit_area(Rect::new(200.0, 230.0, 22.0, 22.0), Target::Changes(pane, ChangesHit::UnstageAll), "Unstage all");
-        s.hit_area(Rect::new(0.0, 0.0, 0.0, 0.0), Target::Changes(pane, ChangesHit::StageAll), "Stage all");
-        s.hit_area(Rect::new(150.0, 100.0, 200.0, 300.0), Target::GitMenu(MenuHit::Card), "");
+        s.hit_area(
+            Rect::new(200.0, 230.0, 22.0, 22.0),
+            Target::Changes(pane, ChangesHit::UnstageAll),
+            Theirs::name("Unstage all"),
+        );
+        s.hit_area(
+            Rect::new(0.0, 0.0, 0.0, 0.0),
+            Target::Changes(pane, ChangesHit::StageAll),
+            Theirs::name("Stage all"),
+        );
+        s.unnamed_area(Rect::new(150.0, 100.0, 200.0, 300.0), Target::GitMenu(MenuHit::Card));
         s.hit_area(
             Rect::new(150.0, 236.0, 200.0, 24.0),
             Target::GitMenu(MenuHit::Row { sub: false, index: 4, dimmed: false }),
-            "Unstage all",
+            Theirs::name("Unstage all"),
         );
         assert!(!clickable(&s, &s.hits[0]), "under the menu");
         assert!(clickable(&s, &s.hits[1]), "out of view, still found to scroll to");

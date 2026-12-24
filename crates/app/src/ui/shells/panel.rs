@@ -25,7 +25,7 @@ pub(super) fn draw(c: &mut Canvas, w: &Workspace, panel: &ShellPanel, rect: Rect
     let rule = Rect::new(rect.x, rect.y + header_h, rect.w, 1.0);
     c.s.rect(rule, c.ui().pane_bar_border, 0.0);
     let body = Rect::new(rect.x, rect.y + header_h + 1.0, rect.w, (rect.h - header_h - 1.0).max(0.0));
-    c.s.hit_area(body, Target::Shells(Hit::Body), "");
+    c.s.unnamed_area(body, Target::Shells(Hit::Body));
     match &panel.view {
         View::List => draw_list_body(c, &items, body, panel.scroll, k),
         View::Log(id) => draw_log_body(c, LogView { w, panel, terminal: id, body }, k),

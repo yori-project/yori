@@ -26,11 +26,11 @@ pub fn draw(s: &mut Scene, w: &Workspace, list: &Dropdown, look: &Look, fonts: &
         return;
     };
     let (ww, wh) = s.size;
-    s.hit_area(Rect::new(0.0, 0.0, ww, wh), Target::DropdownOutside, "");
+    s.unnamed_area(Rect::new(0.0, 0.0, ww, wh), Target::DropdownOutside);
     // Every button stays clickable: its own closes the list, another's
     // opens that one's in its place.
     for (row, rect) in s.dropdown_buttons.clone() {
-        s.hit_area(rect, Target::DropdownButton(row), "");
+        s.unnamed_area(rect, Target::DropdownButton(row));
     }
     let choices = w.dropdown_choices(list.row);
     let shown = choices.count().min(DROPDOWN_ROWS);
@@ -39,7 +39,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, list: &Dropdown, look: &Look, fonts: &
     let y = if below + height + EDGE <= wh { below } else { (button.y - GAP - height).max(EDGE) };
     let card = Rect::new(button.x, y.round(), button.w, height);
     menu_look::card(s, &look.theme.ui, card);
-    s.hit_area(card, Target::DropdownCard, "");
+    s.unnamed_area(card, Target::DropdownCard);
     let more = choices.count() > shown;
     let at = Rows { list, card, choices: &choices, more };
     rows(s, w, look, fonts, &at);

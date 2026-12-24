@@ -34,10 +34,9 @@ pub enum Said {
     Message(Message),
     /// What a person or a program wrote.
     Theirs(Theirs),
-    /// A sentence of Yori's own that the daemon or the client crate made.
+    /// A sentence of Yori's own that the daemon or the client crate made, or
+    /// what is said only to a test.
     AsSent(String),
-    /// English still in the code, not yet in a pack.
-    Unmoved(String),
 }
 
 impl Said {
@@ -147,15 +146,12 @@ impl From<Theirs> for Said {
     }
 }
 
-impl From<String> for Said {
-    fn from(words: String) -> Said {
-        Said::Unmoved(words)
-    }
-}
-
+/// A refusal a test makes up. The app itself has no way from plain words to
+/// what it shows, so one that isn't in the packs doesn't build.
+#[cfg(test)]
 impl From<&str> for Said {
     fn from(words: &str) -> Said {
-        Said::Unmoved(words.to_string())
+        Said::AsSent(words.to_string())
     }
 }
 

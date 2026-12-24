@@ -5062,7 +5062,7 @@ running"); a socket nothing answers on is replaced.
   forward: `machine`, `machine_name`, `text`, `refused`).
   `{"cmd": "state", "texts": true}` adds, in a harness build only,
   `texts`: every text drawn, with its words, where they came `from`
-  (`message` with its name and values, `theirs`, `as_sent` or `unmoved`),
+  (`message` with its name and values, `theirs` or `as_sent`),
   its rectangle, whether it was `cut` and whether a `tooltip` has the rest.
   Each of `buttons` has the name of its `message`, the same in every language.
   `{"cmd": "state", "styles": true}` adds each pane's drawn rows as runs

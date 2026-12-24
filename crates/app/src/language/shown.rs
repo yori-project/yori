@@ -1,5 +1,6 @@
 //! What the app says, made into words for one frame.
 
+use super::Theirs;
 use std::ops::Range;
 
 /// Words to draw, and where they came from.
@@ -24,8 +25,6 @@ pub enum Origin {
     Theirs,
     /// A sentence the daemon or the client crate made.
     AsSent,
-    /// English still in the code.
-    Unmoved,
 }
 
 impl Shown {
@@ -177,21 +176,17 @@ impl Origin {
     }
 }
 
-impl From<String> for Shown {
-    fn from(words: String) -> Shown {
-        Shown::new(words, Origin::Unmoved)
+/// No words at all.
+impl Default for Shown {
+    fn default() -> Shown {
+        Shown::new(String::new(), Origin::Theirs)
     }
 }
 
-impl From<&String> for Shown {
-    fn from(words: &String) -> Shown {
-        Shown::from(words.clone())
-    }
-}
-
-impl From<&str> for Shown {
-    fn from(words: &str) -> Shown {
-        Shown::from(words.to_string())
+/// The same in every language, so made into words without one.
+impl From<Theirs> for Shown {
+    fn from(theirs: Theirs) -> Shown {
+        Shown::new(theirs.0, Origin::Theirs)
     }
 }
 

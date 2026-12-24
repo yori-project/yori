@@ -54,12 +54,6 @@ impl<'a> Canvas<'a, '_> {
     }
 
     /// As [`Canvas::text`], cut to fit the width of `row`.
-    pub fn fitted(&mut self, row: Rect, set: Type, text: &str) -> f32 {
-        let shown = self.fit(set, text, row.w.max(0.0));
-        self.text(row, set, shown)
-    }
-
-    /// As [`Canvas::fitted`], for words that keep where they came from.
     pub fn fitted_shown(&mut self, row: Rect, set: Type, words: Shown) -> f32 {
         let shown = self.fonts.fit_shown(set.face, set.size, words, row.w.max(0.0));
         self.text(row, set, shown)

@@ -190,7 +190,7 @@ impl T {
     /// The daemon's side of one edit.
     fn arrange(&mut self, machine: MachineId, session: SessionId, op: u64, edit: Arrange) {
         if let Some(why) = self.refuse.take() {
-            self.w.on_arranged(op, Err(why.into()));
+            self.w.on_arranged(op, Err(why.as_str().into()));
             return;
         }
         let mut sessions = listed_again(self.w.sessions_of(&machine));
@@ -1751,7 +1751,7 @@ fn a_part_1_layout_moves_into_the_sessions_structures_once() {
     assert_eq!(docs.tabs.len(), 1, "the machine's wins");
     assert_eq!(
         w.message_says().as_deref(),
-        Some("1 tab kept here before was dropped: docs already has its own tabs on this machine")
+        Some("the tabs kept here for docs were dropped: this machine already has its own")
     );
     // The tab shown and its focus came over; the file keeps only this device's own.
     let focused = w.layout.focused().and_then(|p| w.panes.get(&p)).unwrap();
@@ -1795,7 +1795,7 @@ fn a_part_1_layout_moves_into_the_sessions_structures_once() {
     assert_eq!(super::super::persist::load(&path), super::super::persist::Loaded::Saved(w56.saved()));
     std::fs::write(&path, "{\"version\": 9, \"window\": {}}").unwrap();
     let (mut store, read) = super::super::persist::Store::open(&path);
-    assert!(read.is_none() && store.problem().is_some_and(|p| p.contains("newer Yori")));
+    assert!(read.is_none() && store.problem().is_some_and(|p| p.in_english().contains("newer Yori")));
     assert_eq!(store.save(after).unwrap(), Saving::LeftAlone, "never written over");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"version\": 9, \"window\": {}}");
     std::fs::remove_dir_all(&dir).unwrap();

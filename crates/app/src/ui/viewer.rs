@@ -58,7 +58,7 @@ pub(super) fn draw(
     let ui = &theme.ui;
     let border = if focused { over(ui.focus, ui.pane) } else { ui.border };
     s.boxed(rect, ui.pane, border, 1.0, theme.pane.radius);
-    s.hit_area(rect, Target::Pane(pane), "");
+    s.unnamed_area(rect, Target::Pane(pane));
 
     // The bar: as a terminal pane's (24 px, padding 0 6px 0 10px, gap 10px).
     let bar_size = look.ui_size * 11.5 / 13.0;

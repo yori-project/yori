@@ -44,7 +44,7 @@ fn control_label(look: &Look, panel: &Panel, hit: Hit, label: Shown) -> Shown {
         return label;
     }
     if !fixture() {
-        return "".into();
+        return Shown::default();
     }
     if let (Hit::Button(_, id), Stage::Ready(_, view)) = (hit, &panel.stage) {
         for c in &view.components {
@@ -109,7 +109,7 @@ pub(in crate::ui) fn draw(s: &mut Scene, panel: &Panel, look: &Look, fonts: &mut
         c.s.cursor = None;
     }
     c.s.boxed(card, ui.dialog, ui.dialog_border, 1.0, 12.0);
-    c.s.hit_area(card, Target::Panel(panel.generation, Hit::Background), "");
+    c.s.unnamed_area(card, Target::Panel(panel.generation, Hit::Background));
     let row = Rect::new(card.x + PAD, card.y + 10.0, card.w - 2.0 * PAD, 28.0);
     let set = Type { face: Face::UiMedium, size: look.ui_size, colour: ui.label };
     let left = header_buttons(&mut c, panel, row);

@@ -25,7 +25,7 @@ impl Workspace {
         }
         self.reachable(&place.machine)?;
         if let Some(why) = self.place_session(place).and_then(|s| s.structure.read_only.clone()) {
-            return Err(why.into());
+            return Err(Said::AsSent(why));
         }
         if self.role(place) == Role::Viewer {
             let name = self.place_name(place).unwrap_or("this session");

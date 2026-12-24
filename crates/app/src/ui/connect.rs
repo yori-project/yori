@@ -128,14 +128,14 @@ pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
     let ink = Ink::new(look);
     let (sw, sh) = s.size;
     s.rect(Rect::new(0.0, 0.0, sw, sh), ui.window.with_alpha(0.55), 0.0);
-    s.hit_area(Rect::new(0.0, 0.0, sw, sh), Target::Connect(Hit::Outside), "");
+    s.unnamed_area(Rect::new(0.0, 0.0, sw, sh), Target::Connect(Hit::Outside));
     let width = (sw - 48.0).clamp(280.0, WIDTH);
     let top = (sh * 0.12).clamp(16.0, 96.0).round();
     let card = Rect::new(((sw - width) / 2.0).round(), top, width, 0.0);
     // As tall as what it holds: its box and hit are sized once it's drawn.
     let (item, hit) = (s.items.len(), s.hits.len());
     s.boxed(card, ui.dialog, Rgba::default(), 0.0, 18.0);
-    s.hit_area(card, Target::Connect(Hit::Card), "");
+    s.unnamed_area(card, Target::Connect(Hit::Card));
     let x = card.x + PAD;
     let inner = width - 2.0 * PAD;
     let mut y = card.y + PAD;

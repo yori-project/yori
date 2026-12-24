@@ -70,7 +70,7 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts,
     let k = look.ui_size / 13.0;
     let border = if focused { super::scene::over(ui.focus, ui.pane) } else { ui.border };
     s.boxed(rect, ui.pane, border, 1.0, look.theme.pane.radius);
-    s.hit_area(rect, Target::AgentsPage, "");
+    s.unnamed_area(rect, Target::AgentsPage);
     let width_all = (rect.w - 2.0 * PAD).clamp(0.0, MAX_WIDTH);
     let left = rect.x + ((rect.w - width_all) / 2.0).max(PAD);
     let right = left + width_all;
@@ -346,5 +346,5 @@ fn draw_row(
 
 /// Who a row says, nothing where nobody is known.
 fn who(look: &Look, r: &view::Row) -> Shown {
-    r.who.as_ref().map_or_else(|| Shown::from(""), |who| look.show(who.clone()))
+    r.who.as_ref().map_or_else(Shown::default, |who| look.show(who.clone()))
 }

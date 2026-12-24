@@ -190,8 +190,8 @@ pub fn draw(
     let left = Rect::new(rect.x, rect.y, left_w, rect.h);
     let right = Rect::new(rect.x + left_w + gap, rect.y, (rect.w - left_w - gap).max(0.0), rect.h);
     s.rect(right, blocks::card_fill(ui), blocks::CARD_RADIUS);
-    s.hit_area(left, Target::Changes(id, Hit::Files), "");
-    s.hit_area(right, Target::Changes(id, Hit::Diff), "");
+    s.unnamed_area(left, Target::Changes(id, Hit::Files));
+    s.unnamed_area(right, Target::Changes(id, Hit::Diff));
     let mut canvas = super::canvas::Canvas { s: &mut *s, look, fonts: &mut *fonts };
     let asking = w.win().prompt.is_some();
     file_list::draw(&mut canvas, file_list::Card { pane: id, view, asking }, left);

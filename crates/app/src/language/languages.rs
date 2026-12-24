@@ -180,9 +180,8 @@ fn usable(text: &Text, spec: &Spec, plurals: &Plurals) -> Result<(), Wrong> {
 fn show(layers: &[Arc<Layer>], said: &Said) -> Shown {
     match said {
         Said::Message(message) => show_message(layers, message),
-        Said::Theirs(theirs) => Shown::new(theirs.0.clone(), Origin::Theirs),
+        Said::Theirs(theirs) => theirs.clone().into(),
         Said::AsSent(words) => Shown::new(words.clone(), Origin::AsSent),
-        Said::Unmoved(words) => Shown::new(words.clone(), Origin::Unmoved),
     }
 }
 

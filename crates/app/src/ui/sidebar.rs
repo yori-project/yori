@@ -110,7 +110,7 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
     }
     // The empty band above the rows, level with the tab strip and under
     // macOS's window buttons, moves the window.
-    s.hit_area(Rect::new(0.0, 0.0, sw, view.y), Target::MoveWindow, "");
+    s.unnamed_area(Rect::new(0.0, 0.0, sw, view.y), Target::MoveWindow);
     super::logo::sidebar(s, w, look, fonts, left..right);
     let foot = sidebar_card::foot(card, height, super::footer::HEIGHT);
     let footer = Rect::new(left, foot, right - left, super::footer::HEIGHT);

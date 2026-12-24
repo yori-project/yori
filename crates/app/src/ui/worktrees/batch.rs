@@ -25,10 +25,10 @@ pub(super) fn draw(tab: &mut Tab, review: &Review, area: Rect, machine: &str, ne
     let card = Rect::new(area.x + (area.w - width) / 2.0, area.y + ((area.h - height) / 2.0).max(0.0), width, height);
     tab.c.s.rect(area, ui.window.with_alpha(0.58), tab.c.look.theme.pane.radius);
     let outside = tab.target(Hit::Batch(Action::Close));
-    tab.c.s.hit_area(area, outside, "");
+    tab.c.s.unnamed_area(area, outside);
     tab.c.s.rect(card, ui.dialog, 18.0);
     let inside = tab.target(Hit::Batch(Action::Scroll));
-    tab.c.s.hit_area(card, inside, "");
+    tab.c.s.unnamed_area(card, inside);
     let inner =
         Rect::new(card.x + Review::PAD, card.y + Review::PAD, width - 2.0 * Review::PAD, height - 2.0 * Review::PAD);
     heading(tab, review, inner, machine);

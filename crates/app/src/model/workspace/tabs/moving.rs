@@ -175,10 +175,7 @@ impl Workspace {
             let mut trial = tab.root.clone().remove(pane).unwrap_or(Node::Pane(onto));
             trial.split(onto, axis, pane);
             if !self.fits(&trial) {
-                return Err(format!(
-                    "no room there: a pane can't be smaller than {MIN_COLS} columns by {MIN_ROWS} rows"
-                )
-                .into());
+                return Err(refusals::no_room_for_a_pane(Theirs::number(MIN_COLS), Theirs::number(MIN_ROWS)).into());
             }
         }
         if self.win().zoomed == Some(pane) {

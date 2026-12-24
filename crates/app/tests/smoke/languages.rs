@@ -341,7 +341,6 @@ fn assert_words_from_packs(texts: &[Value], planted: &[&str]) {
 /// `text` and what is in it is a pack's, or one of `planted`.
 fn assert_from_packs(text: &Value, planted: &[&str]) {
     for part in parts(text) {
-        assert_ne!(part["from"], "unmoved", "English still in the code: {text}");
         let words = part["text"].as_str().unwrap();
         // An empty field draws no words.
         let known = words.is_empty() || planted.contains(&words);

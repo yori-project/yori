@@ -47,12 +47,12 @@ pub fn draw(s: &mut Scene, w: &Workspace, menu: &PaneMenu, look: &Look, fonts: &
     }
     let ui = &look.theme.ui;
     let (ww, wh) = s.size;
-    s.hit_area(Rect::new(0.0, 0.0, ww, wh), Target::PaneMenuOutside, "");
+    s.unnamed_area(Rect::new(0.0, 0.0, ww, wh), Target::PaneMenuOutside);
     let dividers = items.iter().filter(|i| i.divided).count();
     let height = PAD + items.len() as f32 * ROW + dividers as f32 * DIVIDER + PAD;
     let card = place(menu.at, height, (ww, wh));
     menu_look::card(s, ui, card);
-    s.hit_area(card, Target::PaneMenuCard, "");
+    s.unnamed_area(card, Target::PaneMenuCard);
 
     let inner = card.x + PAD;
     let room = WIDTH - 2.0 * PAD;

@@ -72,7 +72,7 @@ pub(super) fn machine_row(
     // The row toggles its sessions and drags to reorder; its
     // tooltip says its round trip and version, after its name and its
     // state's words when the row has no room to say them.
-    let tooltip = tooltip.map_or_else(|| Shown::from(""), |tooltip| look.show(tooltip));
+    let tooltip = tooltip.map_or_else(Shown::default, |tooltip| look.show(tooltip));
     s.hit_area(Rect::new(row.x, row.y, button.x - row.x, row.h), target, tooltip);
     if trusted {
         let b = Rect::new(name_x + name_w + 2.0, row.y + (rows::ROW - 18.0) / 2.0, 18.0, 18.0);

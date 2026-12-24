@@ -36,7 +36,7 @@ pub(super) fn tree(tab: &mut Tab, detail: &Detail, card: Rect) {
     let ui = tab.c.ui();
     let z = Sizes::of(tab.c.look);
     let target = tab.target(Hit::Tree);
-    tab.c.s.hit_area(card, target, "");
+    tab.c.s.unnamed_area(card, target);
     let marks = detail.marks();
     let name = tab.c.look.show(Theirs::name(folder_name(detail.path())));
     let changed = tab.c.look.show(worktrees::changed(marks.len() as u64));
@@ -173,7 +173,7 @@ pub(super) fn file(tab: &mut Tab, w: &Workspace, detail: &Detail, card: Rect) {
     }
     let pane = tab.pane;
     let target = |hit: DiffHit| Target::Worktrees(pane, Hit::Diff(hit));
-    tab.c.s.hit_area(card, target(DiffHit::Diff), "");
+    tab.c.s.unnamed_area(card, target(DiffHit::Diff));
     diff(tab.c.s, w, tab.c.look, tab.c.fonts, &DiffAt { pane, view: &detail.changes, card, target: &target });
 }
 
@@ -187,7 +187,7 @@ fn as_text(tab: &mut Tab, w: &Workspace, detail: &Detail, card: Rect) {
     let ui = tab.c.ui();
     let z = Sizes::of(tab.c.look);
     let target = tab.target(Hit::Text);
-    tab.c.s.hit_area(card, target, "");
+    tab.c.s.unnamed_area(card, target);
     let of_file = viewer.doc().map(|d| d.notes()).unwrap_or_default();
     let state: Said = says::joined(what, files::read_only()).into();
     let notes = tab.c.look.show(of_file.into_iter().rfold(state, |after, note| says::joined(note, after).into()));

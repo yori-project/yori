@@ -66,7 +66,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, card: &SshCard, look: &Look, fonts: &m
     let base = look.ui_size;
     let small = base * 12.0 / 13.0;
     s.rect(Rect::new(0.0, 0.0, sw, sh), ui.window.with_alpha(0.55), 0.0);
-    s.hit_area(Rect::new(0.0, 0.0, sw, sh), Target::SshOutside, "");
+    s.unnamed_area(Rect::new(0.0, 0.0, sw, sh), Target::SshOutside);
     let width = (sw - 48.0).clamp(280.0, 480.0);
     let inner = width - 2.0 * PAD;
 
@@ -88,7 +88,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, card: &SshCard, look: &Look, fonts: &m
     height += PAD + 1.0 + FOOTER;
     let card_rect = Rect::new(((sw - width) / 2.0).round(), (sh * 0.12).clamp(16.0, 96.0).round(), width, height);
     s.boxed(card_rect, ui.dialog, ui.dialog_border, 1.0, 14.0);
-    s.hit_area(card_rect, Target::SshCard, "");
+    s.unnamed_area(card_rect, Target::SshCard);
 
     let x = card_rect.x + PAD;
     let mut y = card_rect.y + PAD;

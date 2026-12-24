@@ -123,7 +123,7 @@ fn a_question_asked_in_a_view_is_drawn_at_its_foot() {
     let yes = s.hits.iter().find(|h| h.target == Target::PromptYes).expect("its confirm button");
     let (_, view) = w.pane_rects().into_iter().find(|(id, _)| *id == pane).unwrap();
     assert!(view.contains(yes.rect.x, yes.rect.y), "in the view: {:?} in {view:?}", yes.rect);
-    assert_eq!(yes.label, "Discard changes".into());
+    assert_eq!(yes.label.text(), "Discard changes");
 }
 
 #[test]

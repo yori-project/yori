@@ -50,7 +50,7 @@ pub(super) fn draw(tab: &mut Tab, dialog: &CleanUp, area: Rect) {
     let z = Sizes::of(tab.c.look);
     let outside = tab.target(Hit::Cancel);
     tab.c.s.rect(area, ui.window.with_alpha(0.55), tab.c.look.theme.pane.radius);
-    tab.c.s.hit_area(area, outside, "");
+    tab.c.s.unnamed_area(area, outside);
     let width = WIDTH.min(area.w - 16.0).max(0.0);
     let inner = width - 2.0 * PAD;
     let (lose, said) = body(tab, dialog, inner - 2.0 * BOX_PAD);
@@ -65,7 +65,7 @@ pub(super) fn draw(tab: &mut Tab, dialog: &CleanUp, area: Rect) {
     );
     tab.c.s.rect(card, ui.dialog, RADIUS);
     let inside = tab.target(Hit::Dialog);
-    tab.c.s.hit_area(card, inside, "");
+    tab.c.s.unnamed_area(card, inside);
     let x = card.x + PAD;
     let mut y = card.y + PAD;
     let question = (tab.c.look.ui_size * 18.0 / 13.0).round();

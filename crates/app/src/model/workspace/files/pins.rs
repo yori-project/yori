@@ -48,7 +48,7 @@ impl Workspace {
             return Err(why);
         }
         if let Some(why) = self.machines.get(machine).and_then(|m| m.pins.as_ref()).and_then(|p| p.read_only.clone()) {
-            return Err(why.into());
+            return Err(Said::AsSent(why));
         }
         let op = self.files.push_edit(machine, edit.clone());
         self.effects.push(Effect::EditPins { machine: machine.clone(), op, edit });

@@ -4,6 +4,7 @@
 use super::drag::Drag;
 use super::scene::Target;
 use super::{App, files, scene};
+use crate::language::messages::refusals;
 use crate::model::commands::Command;
 use yori_vt::MouseAction;
 
@@ -78,7 +79,7 @@ impl App {
         }
         let result = match self.ui().scene.strip_drop {
             Some(scene::StripDrop::At(before)) => self.workspace.place_tab(tab, before),
-            Some(scene::StripDrop::Away) => Err("a tab stays in its session's group".into()),
+            Some(scene::StripDrop::Away) => Err(refusals::stays_in_group().into()),
             Some(scene::StripDrop::Group(_)) | None => Ok(()),
         };
         if let Err(why) = result {

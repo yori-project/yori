@@ -24,7 +24,7 @@ pub(crate) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
     let ui = &look.theme.ui;
     let (sw, sh) = s.size;
     s.rect(Rect::new(0.0, 0.0, sw, sh), ui.window.with_alpha(0.62), 0.0);
-    s.hit_area(Rect::new(0.0, 0.0, sw, sh), Target::KeepRelayOn, "");
+    s.unnamed_area(Rect::new(0.0, 0.0, sw, sh), Target::KeepRelayOn);
     let width = (sw - 32.0).min(WIDTH);
     let inner = width - 2.0 * PAD;
     let size = look.ui_size * 13.5 / 13.0;
@@ -40,7 +40,7 @@ pub(crate) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
     let height = PAD + 32.0 + 16.0 + body + 16.0 + BUTTON + PAD;
     let card = Rect::new(((sw - width) / 2.0).round(), (sh * 0.19).min(170.0).round(), width, height);
     s.boxed(card, ui.dialog, ui.warning, 1.0, 18.0);
-    s.hit_area(card, Target::KeepRelayOn, "");
+    s.unnamed_area(card, Target::KeepRelayOn);
     let (x, mut y) = (card.x + PAD, card.y + PAD);
     s.rect(Rect::new(x, y, 32.0, 32.0), ui.warning.with_alpha(0.14), 16.0);
     text(s, fonts, Face::UiSemibold, size * 1.2, x + 12.0, y, 32.0, ui.warning, look.show(Theirs::code("!")));

@@ -61,5 +61,5 @@ fn renaming(c: &mut Canvas, row: Rect, g: &GroupRow, typed: &str) {
     let b = baseline(c.fonts, Face::UiMedium, base, row.y, row.h);
     text(c.s, nx, b, Face::UiMedium, base, ui.text, c.look.show(Theirs::typed(shown)));
     c.s.rect(Rect::new(nx + tw + 1.0, row.y + (row.h - 14.0) / 2.0, 1.5, 14.0), ui.accent, 0.0);
-    c.s.hit_area(field, Target::GroupName { machine: g.machine.clone(), group: g.group }, "");
+    c.s.unnamed_area(field, Target::GroupName { machine: g.machine.clone(), group: g.group });
 }

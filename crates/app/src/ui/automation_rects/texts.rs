@@ -43,6 +43,5 @@ fn origin(origin: &Origin, words: &str) -> Value {
         }
         Origin::Theirs => json!({"text": words, "from": "theirs"}),
         Origin::AsSent => json!({"text": words, "from": "as_sent"}),
-        Origin::Unmoved => json!({"text": words, "from": "unmoved"}),
     }
 }

@@ -56,7 +56,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, menu: &NewTabMenu, look: &Look, fonts:
     let base = look.ui_size;
     let small = base * 11.0 / 13.0;
     let (ww, wh) = s.size;
-    s.hit_area(Rect::new(0.0, 0.0, ww, wh), Target::NewTabOutside, "");
+    s.unnamed_area(Rect::new(0.0, 0.0, ww, wh), Target::NewTabOutside);
     let items = w.new_tab_items(&menu.machine);
     let looking = w.installs.looking(&menu.machine);
     let none = !looking && items.len() == 1;
@@ -66,7 +66,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, menu: &NewTabMenu, look: &Look, fonts:
     let x = anchor.x.min(ww - WIDTH - 8.0).max(8.0);
     let card = Rect::new(x.round(), (anchor.bottom() + 6.0).round(), WIDTH, height);
     menu_look::card(s, ui, card);
-    s.hit_area(card, Target::NewTabCard, "");
+    s.unnamed_area(card, Target::NewTabCard);
 
     let machine = Theirs::name(w.machines.get(&menu.machine).map(|m| m.name.as_str()).unwrap_or_default());
     let inner = card.x + PAD;

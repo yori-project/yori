@@ -27,7 +27,7 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, picker: &AgentPicker, look: &Lo
     let ui = c.ui();
     let (sw, sh) = c.s.size;
     c.s.rect(Rect::new(0.0, 0.0, sw, sh), ui.window.with_alpha(0.55), 0.0);
-    c.s.hit_area(Rect::new(0.0, 0.0, sw, sh), Target::AgentPicker(Hit::Outside), "");
+    c.s.unnamed_area(Rect::new(0.0, 0.0, sw, sh), Target::AgentPicker(Hit::Outside));
 
     let width = (sw - 48.0).clamp(280.0, WIDTH);
     let inner = width - 2.0 * PAD;
@@ -42,7 +42,7 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, picker: &AgentPicker, look: &Lo
     let height = PAD + 32.0 + sub_lines.len() as f32 * sub_h + 14.0 + shown as f32 * ROW_H + PAD + 1.0 + FOOTER_H;
     let card = Rect::new(((sw - width) / 2.0).round(), (sh * 0.14).clamp(16.0, 110.0).round(), width, height);
     c.s.boxed(card, ui.dialog, ui.dialog_border, 1.0, 14.0);
-    c.s.hit_area(card, Target::AgentPicker(Hit::Card), "");
+    c.s.unnamed_area(card, Target::AgentPicker(Hit::Card));
 
     let x = card.x + PAD;
     let mut y = card.y + PAD;

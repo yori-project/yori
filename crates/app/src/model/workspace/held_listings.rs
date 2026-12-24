@@ -45,7 +45,9 @@ impl HeldListings {
     fn for_a_test(&mut self) -> Result<&mut BTreeMap<MachineId, Option<Vec<Session>>>, Said> {
         match self {
             HeldListings::ForATest(held) => Ok(held),
-            HeldListings::Never => Err("holding a listing is for tests: this app wasn't started by one".into()),
+            HeldListings::Never => {
+                Err(Said::AsSent("holding a listing is for tests: this app wasn't started by one".into()))
+            }
         }
     }
 }
@@ -70,7 +72,7 @@ impl Workspace {
     pub fn take_listing(&mut self, who: &str) -> Result<(), Said> {
         let machine = self.machines.find(who)?.id.clone();
         let Some(held) = self.held_listings.for_a_test()?.remove(&machine) else {
-            return Err(format!("{who}'s listing isn't held").into());
+            return Err(Said::AsSent(format!("{who}'s listing isn't held")));
         };
         if let Some(sessions) = held {
             self.on_machine_sessions(&machine, sessions);

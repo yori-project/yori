@@ -243,7 +243,7 @@ fn hunk_header(c: &mut Canvas, at: &DiffAt, hunk: Hunk) -> f32 {
     let not_staged = at.view.file().filter(|(l, _)| *l == List::Unstaged).map(|(_, f)| f.path.as_str());
     if not_staged.is_some() {
         // Hovered anywhere, the hunk shows its Discard hunk.
-        c.s.hit_area(hunk.block, (at.target)(Hit::Hunk(hunk.index)), "");
+        c.s.unnamed_area(hunk.block, (at.target)(Hit::Hunk(hunk.index)));
     }
     let mut hx = r.right() - 10.0;
     if let Some((list, _)) = at.view.file()

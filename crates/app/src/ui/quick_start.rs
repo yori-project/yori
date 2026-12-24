@@ -45,7 +45,7 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, guide: &QuickStart, look: &Look
     let ui = &look.theme.ui;
     let card = Rect::new(x, y, width, height);
     s.boxed(card, ui.dialog, ui.dialog_border, 1.0, 12.0);
-    s.hit_area(card, Target::QuickStart(Hit::Card), "");
+    s.unnamed_area(card, Target::QuickStart(Hit::Card));
     if let Some(a) = anchor {
         draw_pointer(s, ui, card, a);
     }

@@ -159,7 +159,7 @@ fn draw_row(c: &mut Canvas, panel: &Panel, rect: Rect, row: &Row, turn: u64) {
                         let name = c.look.show(Theirs::name(&lane.label));
                         c.fitted_shown(area, set, name);
                     }
-                    c.s.hit_area(area, target, "");
+                    c.s.unnamed_area(area, target);
                 }
             }
         }

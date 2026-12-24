@@ -110,7 +110,7 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
             size: small,
             spacing: 0.0,
             colour: ui.label,
-            text: if ew <= room { look.show(Theirs::id(ends)) } else { Shown::from("") },
+            text: if ew <= room { look.show(Theirs::id(ends)) } else { Shown::default() },
         });
     }
     y += 28.0 + 12.0;
@@ -130,7 +130,7 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
         s.hit_area(
             Rect::new(card.x + pad, y - 6.0, card.w - 2.0 * pad, 18.0),
             Target::Pane(pane.id),
-            names.map_or_else(|| Shown::from(""), |names| look.show(names)),
+            names.map_or_else(Shown::default, |names| look.show(names)),
         );
         y += 18.0;
     }

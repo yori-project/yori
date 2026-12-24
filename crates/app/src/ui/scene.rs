@@ -169,6 +169,12 @@ impl Scene {
     pub(super) fn hit_area(&mut self, rect: Rect, target: Target, label: impl Into<Shown>) {
         self.hits.push(Hit { rect, target, label: label.into() });
     }
+
+    /// A place to click with nothing to call it: a card's own background,
+    /// what's behind it, an edge to drag.
+    pub(super) fn unnamed_area(&mut self, rect: Rect, target: Target) {
+        self.hit_area(rect, target, Shown::default());
+    }
 }
 
 /// Text placed in a box of `height` at `y`, centred on the face's height.

@@ -15,6 +15,8 @@
 //! for.
 
 use super::*;
+use crate::language::Theirs;
+use crate::language::messages::refusals;
 use crate::model::layout::WindowId as Win;
 
 /// What each window has of the app's own, in
@@ -266,7 +268,7 @@ impl App {
             }
             if let Err(why) = self.open_os_window(event_loop, w) {
                 eprintln!("yori-app: {why}");
-                self.workspace.say(why);
+                self.workspace.say(refusals::window_not_opened(Theirs::error(why)));
             }
         }
         self.follow_model();

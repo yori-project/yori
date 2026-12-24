@@ -40,7 +40,7 @@ fn draw_over(c: &mut Canvas, pane: PaneId, view: &View, over: &Over) {
         let target = Target::Changes(pane, hit);
         s.hits.iter().find(|h| h.target == target).map_or(Rect::new(EDGE, EDGE, 0.0, 0.0), |h| h.rect)
     };
-    c.s.hit_area(Rect::new(0.0, 0.0, ww, wh), Target::GitMenu(Hit::Outside), "");
+    c.s.unnamed_area(Rect::new(0.0, 0.0, ww, wh), Target::GitMenu(Hit::Outside));
     match over {
         Over::Menu(menu) => {
             let button = anchor(c.s, ViewHit::Actions(HeaderHit::Menu));
@@ -105,7 +105,7 @@ struct Level<'a> {
 fn draw_card(c: &mut Canvas, card: Rect, level: &Level) -> Vec<f32> {
     let ui = c.ui();
     c.s.boxed(card, ui.dialog, ui.dialog_border, 1.0, 10.0);
-    c.s.hit_area(card, Target::GitMenu(Hit::Card), "");
+    c.s.unnamed_area(card, Target::GitMenu(Hit::Card));
     let mut y = card.y + PAD;
     let mut tops = Vec::with_capacity(level.rows.len());
     for (index, row) in level.rows.iter().enumerate() {

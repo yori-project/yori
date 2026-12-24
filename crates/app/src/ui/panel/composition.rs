@@ -1,7 +1,7 @@
 //! Bind input to its producer and edit revision without retaining text.
 use super::*;
-use crate::language::Said;
 use crate::language::messages::extensions as says;
+use crate::language::{Said, Theirs};
 use crate::ui::ime::Source;
 
 #[derive(Default)]
@@ -161,7 +161,7 @@ pub(in crate::ui) fn warning(s: &mut Scene, look: &Look, fonts: &mut Fonts, mess
     c.s.hit_area(area, Target::DismissInputWarning, dismiss);
     let text = Type { face: Face::UiMedium, size: look.ui_size, colour: ui.text };
     let line = Rect::new(area.x + 10., area.y + 3., (area.w - 46.).max(0.), 21.);
-    c.fitted(Rect::new(area.right() - 26., area.y, 24., area.h), text, "×");
+    c.text(Rect::new(area.right() - 26., area.y, 24., area.h), text, Theirs::code("×"));
     let (unsent, instead) = (c.look.show(says::unsent()), c.look.show(says::type_instead()));
     c.fitted_shown(line, text, unsent);
     c.fitted_shown(Rect { y: line.y + 21., ..line }, Type { colour: ui.secondary, ..text }, instead);

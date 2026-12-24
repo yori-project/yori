@@ -40,7 +40,7 @@ enum Block {
 /// Draw the list of `at` in `rect`; how far it may scroll goes in the scene.
 pub(super) fn draw(c: &mut Canvas, at: &Place, people: &[Person], rect: Rect, expanded: bool) {
     let z = Sizes::of(c.look);
-    c.s.hit_area(rect, Target::Chat(Hit::List), "");
+    c.s.unnamed_area(rect, Target::Chat(Hit::List));
     let (pad_x, pad_top, pad_bottom, gap) = (z.px(14.0), z.px(4.0), z.px(8.0), z.px(14.0));
     let width = (rect.w - 2.0 * pad_x).max(0.0);
     let blocks = blocks(c, at, people, width, expanded);
