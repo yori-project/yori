@@ -21,6 +21,8 @@ mod font;
 mod machines;
 #[path = "languages/own_pack.rs"]
 mod own_pack;
+#[path = "languages/snippets.rs"]
+mod snippets;
 #[path = "languages/terminals.rs"]
 mod terminals;
 #[path = "languages/worktrees.rs"]
