@@ -2,6 +2,8 @@
 
 use super::List;
 use super::syntax;
+use crate::language::messages::changes;
+use crate::language::{Said, Theirs};
 use std::path::PathBuf;
 use yori_client::git::changes::Side;
 use yori_client::git::{Branches, ChangesRead, Compare, Discard, ListWrite, Listed, NotDiscarded, Write};
@@ -86,4 +88,11 @@ pub enum GitDone {
     Syntax(syntax::SideSyntax),
     /// The branches (`None`: not a repository).
     Branches(Option<Branches>),
+}
+
+impl GitDone {
+    /// What is said of an answer that isn't to the question asked.
+    pub fn unexpected(&self) -> Said {
+        changes::unexpected(Theirs::error(format!("{self:?}"))).into()
+    }
 }

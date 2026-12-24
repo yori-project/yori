@@ -4,21 +4,15 @@
 use super::super::{Asked, Prompt, Workspace};
 use super::Switch;
 use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::{changes, commands, refusals, words};
 use crate::model::changes::GitJob;
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
 use crate::model::switcher::{Kind, Switcher};
+use crate::model::workspace::workers::Worker;
 use std::path::Path;
-use yori_client::git::{FileKind, Write};
-
-/// `text` with its first letter a capital, as a sentence starts.
-pub(super) fn capitalised(text: &str) -> String {
-    let mut chars = text.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().chain(chars).collect(),
-        None => String::new(),
-    }
-}
+use yori_client::git::Write;
 
 impl Workspace {
     /// Open the branch switcher for the repository of `pane` (a terminal's,
@@ -32,7 +26,7 @@ impl Workspace {
             return Err(why);
         }
         if !self.changes.contains_key(&from) && self.git.status(&machine, &folder).is_none() {
-            return Err("this folder isn't in a repository".into());
+            return Err(refusals::not_in_repository().into());
         }
         self.win_mut().person_card = None;
         self.win_mut().switcher = Some(Switcher::new(machine.clone(), folder.clone(), from));
@@ -46,7 +40,7 @@ impl Workspace {
         if let Some(r) = row {
             s.selected = r;
         }
-        let Some(item) = s.picked() else { return Err("no branch matches".into()) };
+        let Some(item) = s.picked() else { return Err(refusals::no_branch_matches().into()) };
         let (from, machine, folder) = (s.pane, s.machine.clone(), s.folder.clone());
         if item.kind == Kind::Current {
             self.win_mut().switcher = None;
@@ -70,20 +64,18 @@ impl Workspace {
         create: bool,
     ) -> Result<(), Said> {
         if let Some(why) = yori_client::git::changes::bad_branch_name(branch) {
-            return Err(why.into());
+            return Err(Said::AsSent(why));
         }
         let view = self.changes.get(&from);
         let status = match view {
             Some(v) => v.read.as_ref().map(|r| r.status()),
             None => self.git.status(machine, folder),
         };
-        let Some(status) = status else { return Err("the repository hasn't been read yet: try again".into()) };
+        let Some(status) = status else { return Err(refusals::repository_unread().into()) };
         if status.branch.as_deref() == Some(branch) && !create {
-            return Err(format!("{branch} is checked out already").into());
+            return Err(refusals::on_branch_already(Theirs::name(branch)).into());
         }
         let root = status.root.clone();
-        let changed = status.files.iter().filter(|f| f.kind != FileKind::New).count();
-        let new = status.files.iter().filter(|f| f.kind == FileKind::New).count();
         let switch = Switch {
             machine: machine.clone(),
             root: root.clone(),
@@ -91,46 +83,38 @@ impl Workspace {
             create,
             view: view.map(|_| from),
         };
-        let mut said = Vec::new();
-        let files = |n: usize, what: &str| format!("{n} {what} file{}", if n == 1 { "" } else { "s" });
-        let listed = match (changed, new) {
-            (0, 0) => None,
-            (c, 0) => Some(files(c, "changed")),
-            (0, n) => Some(files(n, "new")),
-            (c, n) => Some(format!("{} and {}", files(c, "changed"), files(n, "new"))),
-        };
-        if let Some(listed) = listed {
-            // A cut read listed only some of them.
-            let at_least = if status.cut { "At least " } else { "" };
-            let verb = if changed + new == 1 && !status.cut { "comes" } else { "come" };
-            said.push(format!("{at_least}{listed} {verb} with you to {branch}."));
-        }
-        // Other terminals working in this checkout.
-        let own = self.panes.get(&from).and_then(|p| p.terminal.clone());
-        let others: Vec<String> = self
-            .sessions_of(machine)
-            .iter()
-            .flat_map(|s| s.terminals.iter().map(move |t| (s, t)))
-            .filter(|(_, t)| Some(&t.id) != own.as_ref() && t.state == yori_client::TerminalState::Running)
-            .filter(|(_, t)| t.folder.as_ref().is_some_and(|f| f.starts_with(&root)))
-            .map(|(s, t)| self.worker_in(machine, s, t))
-            .collect();
-        if let Some(sentence) = Self::work_here(&others) {
-            said.push(if said.is_empty() { capitalised(&sentence) } else { format!("Mind: {sentence}") });
-        }
-        if said.is_empty() {
+        let comes_along = comes_along(status.files.len() as u64, status.cut);
+        let works_here = self.works_in(machine, &root, from);
+        let told: Vec<Said> = comes_along.into_iter().chain(works_here).collect();
+        if told.is_empty() {
             self.run_switch(switch);
             return Ok(());
         }
-        let verb = if create { format!("Create {branch} and switch to it?") } else { format!("Switch to {branch}?") };
+        let name = Theirs::name(branch);
+        let question = if create { changes::create_question(name) } else { changes::switch_question(name) };
         self.win_mut().prompt = Some(Prompt {
             dimmed: None,
-            text: format!("{verb} {}", said.join(" ")).into(),
-            confirm: "Switch branch".into(),
+            text: told.into_iter().fold(question.into(), |said, next| words::sentences(said, next).into()),
+            confirm: commands::switch_branch().into(),
             action: Asked::Switch(switch),
             pane: self.panes.contains_key(&from).then_some(from),
         });
         Ok(())
+    }
+
+    /// Who else works in the checkout at `root` of `machine`: its running
+    /// terminals but the one pane `from` shows.
+    fn works_in(&self, machine: &MachineId, root: &Path, from: PaneId) -> Option<Said> {
+        let own = self.panes.get(&from).and_then(|p| p.terminal.clone());
+        let others: Vec<Worker> = self
+            .sessions_of(machine)
+            .iter()
+            .flat_map(|s| s.terminals.iter().map(move |t| (s, t)))
+            .filter(|(_, t)| Some(&t.id) != own.as_ref() && t.state == yori_client::TerminalState::Running)
+            .filter(|(_, t)| t.folder.as_ref().is_some_and(|f| f.starts_with(root)))
+            .map(|(s, t)| self.worker_in(machine, s, t))
+            .collect();
+        Worker::all_here(&others)
     }
 
     /// Run a switch (answered yes, or nothing to say first).
@@ -145,5 +129,15 @@ impl Workspace {
             return;
         }
         self.push_jobs(None, &s.machine.clone(), [GitJob::Write { root: s.root, write }]);
+    }
+}
+
+/// What a switch takes along: the `files` not committed, at least so many
+/// where the read was `cut`.
+fn comes_along(files: u64, cut: bool) -> Option<Said> {
+    match (files, cut) {
+        (0, _) => None,
+        (_, true) => Some(changes::at_least_files_come(files).into()),
+        (_, false) => Some(changes::files_come(files).into()),
     }
 }

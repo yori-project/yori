@@ -157,8 +157,8 @@ fn discard_hunk_by_command_asks_about_that_hunk() {
     w.answer(true);
     assert_eq!(discards(&git_jobs(&mut w)), [("two.txt".to_string(), DiscardKind::Hunk)]);
     assert_eq!(
-        w.run(Command::Git(Git::DiscardHunk), &["two.txt".into(), "3".into()]).unwrap_err(),
-        "git is still making the last change: discard the next hunk once it shows".into()
+        w.run(Command::Git(Git::DiscardHunk), &["two.txt".into(), "3".into()]).unwrap_err().in_english(),
+        "git is still making the last change: try again once it shows"
     );
 }
 
@@ -179,14 +179,17 @@ fn stage_all_clicked_while_a_change_runs_waits_its_turn_then_says_what_was_gone(
         (ListOf::Stage, &["two.txt", "fresh.txt", "doomed.txt"].map(String::from)[..])
     );
     w.on_git_done(Some(view), &local, list, Ok(GitDone::Listed(Listed { gone: 1, unnamed: 0 })));
-    assert_eq!(w.changes[&view].said.clone().unwrap().text, "1 listed file was gone: read again".into());
+    assert_eq!(w.changes[&view].said.clone().unwrap().text.in_english(), "1 listed file was gone: read again");
 }
 
 #[test]
 fn the_git_menus_discard_row_needs_a_file_shown_in_not_staged() {
     let (mut w, view) = view();
     w.changes.get_mut(&view).unwrap().selected = Some((List::Staged, "a.txt".into()));
-    assert_eq!(w.run(Command::Git(Git::DiscardFile), &[]).unwrap_err(), "select a file in Not staged first".into());
+    assert_eq!(
+        w.run(Command::Git(Git::DiscardFile), &[]).unwrap_err().in_english(),
+        "select a file in Not staged first"
+    );
     w.changes.get_mut(&view).unwrap().selected = Some((List::Unstaged, "two.txt".into()));
     w.run(Command::Git(Git::DiscardFile), &[]).unwrap();
     assert_eq!(w.win().prompt.clone().unwrap().confirm.in_english(), "Discard changes");
@@ -236,10 +239,7 @@ fn a_hunks_discard_answered_while_a_change_runs_is_refused_saying_why() {
     w.take_effects();
     w.answer(true);
     assert!(discards(&git_jobs(&mut w)).is_empty(), "not queued");
-    assert_eq!(
-        w.message_says().as_deref(),
-        Some("git is still making the last change: discard the next hunk once it shows")
-    );
+    assert_eq!(w.message_says().as_deref(), Some("git is still making the last change: try again once it shows"));
 }
 
 #[test]
@@ -257,7 +257,7 @@ fn the_view_dims_its_icons_and_rows_with_why_the_machine_cant_be_reached_before_
     // Reach first, before "select a file", for the row and the bare command.
     w.changes.get_mut(&view).unwrap().selected = Some((List::Staged, "a.txt".into()));
     assert_eq!(changes_rows(&w)[2].1, why);
-    assert_eq!(w.run(Command::Git(Git::DiscardFile), &[]).unwrap_err(), why.into());
+    assert_eq!(w.run(Command::Git(Git::DiscardFile), &[]).unwrap_err().in_english(), why);
 }
 
 #[test]
@@ -275,8 +275,5 @@ fn the_git_menus_changes_rows_say_why_and_the_discard_row_names_the_shown_files_
     assert_eq!(changes_rows(&w)[2], ("Discard changes".into(), "select a file in Not staged first".into()));
     w.changes.get_mut(&view).unwrap().compare = Compare::Branch;
     let rows = changes_rows(&w);
-    assert_eq!(
-        (&rows[0].1, &rows[1].1),
-        (&"show Uncommitted to stage all".into(), &"show Uncommitted to unstage all".into())
-    );
+    assert_eq!((&rows[0].1, &rows[1].1), (&"show Uncommitted first".into(), &"show Uncommitted first".into()));
 }

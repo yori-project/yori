@@ -1,7 +1,8 @@
-use super::binary::bytes;
 use super::words::words;
 use super::writes::MAX_WRITES;
 use super::*;
+use crate::language::InEnglish as _;
+use crate::language::messages;
 use yori_client::git::Write;
 use yori_client::git::changes::Side;
 use yori_client::git::diff::{Change, Direction, Hunk, Line, LineKind};
@@ -77,7 +78,7 @@ fn a_read_lists_staged_then_not_staged_and_shows_the_first_not_staged() {
     assert_eq!(v.title().in_english(), "api · changes");
     assert_eq!(v.entries().len(), 4);
     assert_eq!(v.selected, Some((List::Unstaged, "src/session/store.rs".into())));
-    assert_eq!(v.commit_label(), "Commit 1 staged file");
+    assert_eq!(v.commit_label().in_english(), "Commit 1 staged file");
     let (_, f) = v.file().unwrap();
     assert_eq!(f.counts(), (3, 1));
 }
@@ -151,7 +152,9 @@ fn staging_a_hunk_sends_its_patch_checked_against_the_file_as_read() {
         panic!()
     };
     assert_eq!((direction, index_id.as_str(), work_id), (Direction::Unstage, "2222", None));
-    assert!(v.hunk_write(List::Unstaged, "src/session/store.rs", 2).unwrap_err().contains("has 2 hunks"));
+    assert!(
+        v.hunk_write(List::Unstaged, "src/session/store.rs", 2).unwrap_err().in_english().ends_with("has no hunk 3")
+    );
     assert_eq!(v.file_write(List::Unstaged, "tests/auth.rs"), Ok(Write::StageFile(vec!["tests/auth.rs".into()])));
     // A plain file is unstaged by its name.
     let staged = Write::UnstageFile(vec!["src/auth/refresh.rs".into()]);
@@ -164,14 +167,15 @@ fn changes_run_one_at_a_time_in_order_and_each_is_followed_by_a_read() {
     let stage = v.hunk_write(List::Unstaged, "src/session/store.rs", 0).unwrap();
     assert!(matches!(v.queue(stage).unwrap(), Some(GitJob::Write { .. })));
     assert_eq!(v.queue(Write::Commit("one hunk".into())).unwrap(), None, "waits for the stage");
-    let jobs = v.on_written(Ok(String::new()));
+    let jobs = v.on_written(Ok(Made::Whole));
     assert!(matches!(&jobs[0], GitJob::Write { write: Write::Commit(m), .. } if m == "one hunk"));
     assert!(matches!(&jobs[1], GitJob::Changes { .. }));
     v.message = "one hunk".into();
-    let jobs = v.on_written(Ok("3f2a9c1".into()));
+    let jobs = v.on_written(Ok(Made::Git("3f2a9c1".into())));
     assert!(jobs.is_empty(), "a read already runs: it follows");
     assert!(v.again);
-    assert_eq!(v.said, Some(WriteLine { ok: true, text: "Committed 3f2a9c1".into() }));
+    let committed = messages::changes::committed_as(Theirs::code("3f2a9c1")).into();
+    assert_eq!(v.said, Some(WriteLine { ok: true, text: committed }));
     assert!(v.message.is_empty());
     // A refusal is said in git's words.
     v.queue(Write::Commit("x".into())).unwrap();
@@ -190,9 +194,9 @@ fn a_second_hunk_waits_for_the_read_after_the_first_so_its_patch_is_checked_agai
     v.queue(first).unwrap();
     // While the first is staged: refused, saying why, never queued with
     // the blob ids from before it.
-    let why = v.hunk_write(List::Unstaged, "src/session/store.rs", 1).unwrap_err();
+    let why = v.hunk_write(List::Unstaged, "src/session/store.rs", 1).unwrap_err().in_english();
     assert!(why.contains("still making the last change"), "{why}");
-    let jobs = v.on_written(Ok(String::new()));
+    let jobs = v.on_written(Ok(Made::Whole));
     assert!(matches!(&jobs[..], [GitJob::Changes { .. }]));
     // Staged, but not read again yet: still refused.
     assert!(v.hunk_write(List::Unstaged, "src/session/store.rs", 1).is_err());
@@ -200,7 +204,7 @@ fn a_second_hunk_waits_for_the_read_after_the_first_so_its_patch_is_checked_agai
     let mut early = board();
     assert!(early.want_read().is_some());
     early.queue(early.hunk_write(List::Unstaged, "src/session/store.rs", 0).unwrap()).unwrap();
-    early.on_written(Ok(String::new()));
+    early.on_written(Ok(Made::Whole));
     let mut read = early.read.clone().unwrap();
     early.on_read(Ok(ChangesRead::Repository(Box::new(read.clone()))));
     assert!(early.hunk_write(List::Unstaged, "src/session/store.rs", 1).is_err(), "read before the change");
@@ -225,7 +229,7 @@ fn a_big_file_is_folded_until_opened_and_a_binary_one_says_its_sizes() {
     v.opened.insert((List::Unstaged, "src/session/store.rs".into()));
     assert!(v.rows(DiffLayout::Unified).len() > 2_000);
     v.read.as_mut().unwrap().unstaged_mut()[0].binary = true;
-    assert_eq!(*v.rows(DiffLayout::Unified), [Row::Note("binary: not shown".into())]);
+    assert_eq!(*v.rows(DiffLayout::Unified), [Row::Note(messages::changes::binary_unsized())]);
     assert!(matches!(v.want_sizes(), Some(GitJob::Sizes { new: Side::File(_), .. })));
     let Some(GitJob::Sizes { list, path, .. }) = v.want_sizes() else { unreachable!() };
     // Answered after another file was picked: still kept under its own.
@@ -233,7 +237,8 @@ fn a_big_file_is_folded_until_opened_and_a_binary_one_says_its_sizes() {
     v.on_sizes(list, path, (Some(2_300_000), Some(2_400_000)));
     assert!(v.sizes.keys().all(|k| k == &(List::Unstaged, "src/session/store.rs".to_string())));
     v.select(List::Unstaged, "src/session/store.rs").unwrap();
-    assert_eq!(*v.rows(DiffLayout::Unified), [Row::Note("binary, 2.3 MB → 2.4 MB: not shown".into())]);
+    let [Row::Note(note)] = &*v.rows(DiffLayout::Unified) else { panic!("one note") };
+    assert_eq!(note.in_english(), "binary, 2.3 MB → 2.4 MB: not shown");
     assert!(v.want_sizes().is_none());
 }
 
@@ -255,13 +260,13 @@ fn no_git_and_not_a_repository_say_so_and_a_failed_read_keeps_what_showed() {
     let mut v = board();
     v.want_read();
     v.on_read(Err("git took longer than 10 s".into()));
-    assert!(v.read.is_some() && v.problem.as_deref().is_some_and(|p| p.contains("10 s")));
+    assert!(v.read.is_some() && v.problem.as_ref().is_some_and(|p| p.in_english().contains("10 s")));
     v.want_read();
     v.on_read(Ok(ChangesRead::NoGit));
-    assert_eq!(v.problem.as_deref(), Some("git isn't installed on studio"));
+    assert_eq!(v.problem.clone().in_english().as_deref(), Some("git isn't installed on studio"));
     v.want_read();
     v.on_read(Ok(ChangesRead::NotARepository));
-    assert_eq!(v.problem.as_deref(), Some("this folder isn't in a repository"));
+    assert_eq!(v.problem.clone().in_english().as_deref(), Some("this folder isn't in a repository"));
 }
 
 #[test]
@@ -272,6 +277,4 @@ fn word_highlights_skip_lines_that_changed_whole_and_spaces() {
     let (a, b) = words("a  b", "a b").unwrap();
     assert!(a.is_empty() && b.is_empty());
     assert_eq!(words(&"x".repeat(3_000), "y"), None);
-    assert_eq!(bytes(2_300_000), "2.3 MB");
-    assert_eq!(bytes(512), "512 B");
 }

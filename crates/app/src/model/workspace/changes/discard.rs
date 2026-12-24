@@ -5,6 +5,7 @@
 use super::super::Workspace;
 use super::super::prompt::{Asked, Prompt};
 use crate::language::Said;
+use crate::language::messages::refusals;
 use crate::model::changes::{List, discard_label, discard_question};
 use crate::model::layout::PaneId;
 use yori_client::git::Discard;
@@ -33,7 +34,7 @@ impl Workspace {
 
     /// Discard `path`'s not-staged changes in `pane`'s view, asking first.
     pub(super) fn ask_discard_file(&mut self, pane: PaneId, path: &str) -> Result<(), Said> {
-        let discard = self.changes.get(&pane).ok_or("that changes view has closed")?.file_discard(path)?;
+        let discard = self.changes.get(&pane).ok_or_else(refusals::changes_closed)?.file_discard(path)?;
         self.ask_discard(pane, discard)
     }
 
@@ -55,10 +56,8 @@ impl Workspace {
     /// read, its file checked again when it runs; a hunk's waits for no
     /// change, as when it was asked, else the window says why.
     pub(in super::super) fn run_discard(&mut self, pane: PaneId, discard: Discard) {
-        let ready = self.changes.get(&pane).ok_or(Said::from("that changes view has closed"));
-        let queued = ready
-            .and_then(|v| v.discard_ready(&discard).map_err(Said::from))
-            .and_then(|()| self.queue_write(pane, discard));
+        let ready: Result<_, Said> = self.changes.get(&pane).ok_or_else(|| refusals::changes_closed().into());
+        let queued = ready.and_then(|v| v.discard_ready(&discard)).and_then(|()| self.queue_write(pane, discard));
         if let Err(why) = queued {
             self.say(why);
         }

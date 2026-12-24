@@ -221,7 +221,7 @@ impl Carrier {
         self.tasks.push(tokio::spawn(async move {
             let result = match c {
                 Some(c) => run_git(&c, &job).await,
-                None => Err("that machine isn't connected".to_string()),
+                None => unconnected(),
             };
             notify.send(Notice::Git { pane, machine, job, result }).await;
         }));

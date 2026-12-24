@@ -3,6 +3,8 @@
 //! look, filtered as you type; Enter, or a click on a row, picks it.
 
 use super::switcher::ROWS;
+use crate::language::messages::{changes, refusals};
+use crate::language::{Message, Said, Theirs};
 use yori_client::git::Branches;
 use yori_client::git::stash::StashEntry;
 
@@ -28,14 +30,14 @@ pub enum Purpose {
 
 impl Purpose {
     /// What the empty filter says.
-    pub fn hint(self) -> &'static str {
+    pub fn hint(self) -> Message {
         match self {
-            Purpose::Apply => "Apply a stash",
-            Purpose::Pop => "Pop a stash",
-            Purpose::Drop => "Drop a stash",
-            Purpose::Delete => "Delete a branch",
-            Purpose::Merge => "Merge a branch into this one",
-            Purpose::Publish => "Publish to a remote",
+            Purpose::Apply => changes::apply_a_stash(),
+            Purpose::Pop => changes::pop_a_stash(),
+            Purpose::Drop => changes::drop_a_stash(),
+            Purpose::Delete => changes::delete_a_branch(),
+            Purpose::Merge => changes::merge_a_branch(),
+            Purpose::Publish => changes::publish_to(),
         }
     }
 
@@ -60,7 +62,7 @@ pub struct Item {
     /// What it says.
     pub label: String,
     /// What it says at the right, muted: a stash's age, "remote".
-    pub meta: Option<String>,
+    pub meta: Option<Said>,
 }
 
 /// A picker, while it's open.
@@ -73,7 +75,7 @@ pub struct Picker {
     /// Its rows; `None` while the branches are being listed.
     pub items: Option<Vec<Item>>,
     /// Why they couldn't be listed.
-    pub problem: Option<String>,
+    pub problem: Option<Said>,
     /// The row picked, among [`Picker::shown`].
     pub selected: usize,
 }
@@ -90,7 +92,7 @@ impl Picker {
             .map(|s| Item {
                 value: s.index.to_string(),
                 label: format!("{}  {}", s.name(), s.subject),
-                meta: Some(s.age.clone()),
+                meta: Some(Theirs::code(&s.age).into()),
             })
             .collect();
         Picker::with(purpose, Some(items))
@@ -115,11 +117,11 @@ impl Picker {
     /// The branches came back (`None`: not a repository there): every
     /// local branch but the one checked out, and for a merge the remote
     /// ones after them.
-    pub fn on_branches(&mut self, result: Result<Option<Branches>, String>) {
+    pub fn on_branches(&mut self, result: Result<Option<Branches>, Said>) {
         let b = match result {
             Ok(Some(b)) => b,
-            Ok(None) => return self.problem = Some("this folder isn't in a repository".into()),
-            Err(why) => return self.problem = Some(format!("couldn't list the branches: {why}")),
+            Ok(None) => return self.problem = Some(refusals::not_in_repository().into()),
+            Err(why) => return self.problem = Some(changes::cant_list_branches(why).into()),
         };
         let local = b.local.iter().filter(|l| !l.current);
         let mut items: Vec<Item> =
@@ -130,7 +132,7 @@ impl Picker {
             items.extend(remote.into_iter().map(|r| Item {
                 value: r.name.clone(),
                 label: r.name.clone(),
-                meta: Some("remote".into()),
+                meta: Some(changes::remote().into()),
             }));
         }
         self.items = Some(items);
@@ -181,6 +183,7 @@ impl Picker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::language::InEnglish as _;
     use yori_client::git::Branch;
 
     fn branch(name: &str, when: u64, current: bool) -> Branch {
@@ -204,12 +207,13 @@ mod tests {
         ];
         let mut p = Picker::stashes(Purpose::Pop, &stashes);
         assert!(!p.wants_branches());
-        let rows: Vec<(&str, Option<&str>)> = p.shown().iter().map(|i| (i.label.as_str(), i.meta.as_deref())).collect();
+        let rows: Vec<(&str, Option<String>)> =
+            p.shown().iter().map(|i| (i.label.as_str(), i.meta.clone().in_english())).collect();
         assert_eq!(
             rows,
             [
-                ("stash@{0}  On main: half a fix", Some("5 minutes ago")),
-                ("stash@{1}  WIP on main: 3f2a9c1 tidy", Some("2 hours ago")),
+                ("stash@{0}  On main: half a fix", Some("5 minutes ago".into())),
+                ("stash@{1}  WIP on main: 3f2a9c1 tidy", Some("2 hours ago".into())),
             ]
         );
         p.type_text("TIDY\u{1b}");
@@ -229,11 +233,16 @@ mod tests {
         assert_eq!(names, ["main", "old"]);
         let mut merge = Picker::branches(Purpose::Merge);
         merge.on_branches(Ok(Some(branches())));
-        let rows: Vec<(&str, Option<&str>)> =
-            merge.shown().iter().map(|i| (i.value.as_str(), i.meta.as_deref())).collect();
+        let rows: Vec<(&str, Option<String>)> =
+            merge.shown().iter().map(|i| (i.value.as_str(), i.meta.clone().in_english())).collect();
         assert_eq!(
             rows,
-            [("main", None), ("old", None), ("origin/main", Some("remote")), ("origin/fix", Some("remote"))],
+            [
+                ("main", None),
+                ("old", None),
+                ("origin/main", Some("remote".into())),
+                ("origin/fix", Some("remote".into()))
+            ],
             "the remote ones by most recent commit, one a local branch tracks among them"
         );
         merge.step(9);
@@ -245,12 +254,12 @@ mod tests {
     fn a_list_that_fails_says_why_and_a_remote_picker_lists_the_remotes() {
         let mut p = Picker::branches(Purpose::Merge);
         p.on_branches(Err("fatal: bad".into()));
-        assert_eq!(p.problem.as_deref(), Some("couldn't list the branches: fatal: bad"));
+        assert_eq!(p.problem.clone().in_english().as_deref(), Some("couldn't list the branches: fatal: bad"));
         assert!(!p.wants_branches(), "not asked again");
         p.on_branches(Ok(None));
-        assert_eq!(p.problem.as_deref(), Some("this folder isn't in a repository"));
+        assert_eq!(p.problem.clone().in_english().as_deref(), Some("this folder isn't in a repository"));
         let p = Picker::remotes(&["fork".into(), "upstream".into()]);
         assert_eq!((p.purpose, p.shown().len()), (Purpose::Publish, 2));
-        assert_eq!(Purpose::Publish.hint(), "Publish to a remote");
+        assert_eq!(Purpose::Publish.hint().in_english(), "Publish to a remote");
     }
 }

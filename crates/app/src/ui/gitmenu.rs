@@ -132,8 +132,9 @@ fn draw_row(c: &mut Canvas, rect: Rect, row: &Row, on: bool, target: Target) {
         c.s.line((x, cy), (x - 4.0, cy + 4.0), 1.4, arrow);
     }
     let set = Type { face: Face::Ui, size: c.look.ui_size, colour };
-    let label = c.fit(set, row.label, (rect.w - 20.0 - 16.0).max(0.0));
+    let label = c.look.show(row.label.clone());
+    let label = c.fonts.fit_shown(set.face, set.size, label, (rect.w - 20.0 - 16.0).max(0.0));
     c.text(rect.inset(0.0, 0.0, 0.0, 10.0), set, label);
     // A dimmed row's name is why: its tooltip.
-    c.s.hit_area(rect, target, row.reason.clone().unwrap_or_else(|| row.name()));
+    c.s.hit_area(rect, target, c.look.show(row.reason.clone().unwrap_or_else(|| row.name().into())));
 }

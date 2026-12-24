@@ -3,7 +3,6 @@
 
 use super::super::workspace::Workspace;
 use super::UiFacts;
-use crate::language::Languages;
 use crate::language::Said;
 use serde_json::{Value, json};
 
@@ -52,6 +51,7 @@ pub(super) fn history_json(w: &Workspace, ui: &UiFacts) -> Value {
 /// The changes view the commands act on (the focused one, else the one
 /// opened last), or null (scenarios.md, "App people").
 pub(super) fn changes_json(w: &Workspace) -> Value {
+    let says = |said: &Said| w.languages.show(said).text().to_string();
     let Some((pane, v)) = w.changes_view() else { return Value::Null };
     let status = v.read.as_ref().map(|r| r.status());
     let rows = v.rows(w.diff_layout);
@@ -68,7 +68,7 @@ pub(super) fn changes_json(w: &Workspace) -> Value {
         "compare": match v.compare { yori_client::git::Compare::Uncommitted => "uncommitted", yori_client::git::Compare::Branch => "branch", yori_client::git::Compare::WorkingTree(_) => "working-tree" },
         "base": v.read.as_ref().and_then(|r| r.base()),
         "layout": w.diff_layout.word(),
-        "files": files_json(v),
+        "files": files_json(w, v),
         "selected": v.file().map(|(_, f)| f.path.clone()),
         "hunk": v.hunk,
         "rows": rows.len(),
@@ -78,37 +78,45 @@ pub(super) fn changes_json(w: &Workspace) -> Value {
             super::super::changes::Row::Pair(a, b) => a.iter().chain(b).any(|c| !c.words.is_empty()),
             _ => false,
         }),
-        "highlight": super::super::changes::syntax::state::highlight_json(v),
+        "highlight": super::super::changes::syntax::state::highlight_json(v, &w.languages),
         "lines": super::super::changes::syntax::state::lines_json(v, &rows),
-        "notes": rows.iter().filter_map(|r| match r { super::super::changes::Row::Note(n) => Some(n.clone()), super::super::changes::Row::Big(n) => Some(format!("{n} changed lines")), _ => None }).collect::<Vec<_>>(),
-        "commit": v.commit_label(),
+        "notes": rows.iter().filter_map(|r| match r { super::super::changes::Row::Note(n) => Some(says(&n.clone().into())), super::super::changes::Row::Big(n) => Some(format!("{n} changed lines")), _ => None }).collect::<Vec<_>>(),
+        "commit": says(&v.commit_label().into()),
         "message": v.message,
         "editing": v.editing,
         "reading": v.reading,
         "busy": v.busy(),
-        "said": v.said.as_ref().map(|s| json!({"ok": s.ok, "text": Languages::english(&s.text)})),
-        "problem": v.problem,
+        "said": v.said.as_ref().map(|s| json!({"ok": s.ok, "text": says(&s.text)})),
+        "problem": v.problem.as_ref().map(says),
         "no_git": v.no_git,
         "cut": v.read.as_ref().is_some_and(|r| r.cut()),
-        "stage_all": all_button_json(v, super::super::changes::List::Unstaged),
-        "unstage_all": all_button_json(v, super::super::changes::List::Staged),
+        "stage_all": all_button_json(w, v, super::super::changes::List::Unstaged),
+        "unstage_all": all_button_json(w, v, super::super::changes::List::Staged),
     });
-    super::super::git_state::extended(changes, v)
+    super::super::git_state::extended(changes, v, &w.languages)
 }
 
 /// Stage all (Not staged) or Unstage all (Staged): null while not drawn,
 /// else why it is dimmed.
-fn all_button_json(v: &super::super::changes::View, list: super::super::changes::List) -> Value {
-    v.all_button(list).map_or(Value::Null, |b| json!({"reason": b.dimmed}))
+fn all_button_json(w: &Workspace, v: &super::super::changes::View, list: super::super::changes::List) -> Value {
+    v.all_button(list).map_or(
+        Value::Null,
+        |b| json!({"reason": b.dimmed.as_ref().map(|why| w.languages.show(why).text().to_string())}),
+    )
 }
 
 /// What a file's row in Not staged offers, whether or not it is hovered:
 /// null, or its label, whether it asks first and why it is dimmed.
-fn discard_json(v: &super::super::changes::View, list: super::super::changes::List, path: &str) -> Value {
+fn discard_json(
+    w: &Workspace,
+    v: &super::super::changes::View,
+    list: super::super::changes::List,
+    path: &str,
+) -> Value {
     let offer = Some(list).filter(|l| *l == super::super::changes::List::Unstaged).and_then(|_| v.offer(path));
     offer.map_or(
         Value::Null,
-        |o| json!({"label": super::super::changes::discard_label(o.kind), "asks": o.asks, "reason": o.dimmed}),
+        |o| json!({"label": w.languages.show(&super::super::changes::discard_label(o.kind).into()).text(), "asks": o.asks, "reason": o.dimmed.as_ref().map(|why| w.languages.show(why).text().to_string())}),
     )
 }
 
@@ -127,7 +135,7 @@ fn discard_hunks(
 
 /// The files a changes view lists, in order, each with its counts and
 /// whether it is the one shown.
-fn files_json(v: &super::super::changes::View) -> Vec<Value> {
+fn files_json(w: &Workspace, v: &super::super::changes::View) -> Vec<Value> {
     v.entries()
         .into_iter()
         .map(|(list, i)| {
@@ -144,7 +152,7 @@ fn files_json(v: &super::super::changes::View) -> Vec<Value> {
                 "binary": f.binary,
                 "hunks": f.hunks.len(),
                 "selected": v.selected.as_ref() == Some(&(list, f.path.clone())),
-                "discard": discard_json(v, list, &f.path),
+                "discard": discard_json(w, v, list, &f.path),
                 "discard_hunks": discard_hunks(v, list, &f.path, f.hunks.len()),
             })
         })

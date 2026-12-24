@@ -275,7 +275,7 @@ pub enum Notice {
         /// What was asked.
         job: crate::model::changes::GitJob,
         /// What it found, or why it failed.
-        result: Result<crate::model::changes::GitDone, String>,
+        result: Result<crate::model::changes::GitDone, Said>,
     },
     /// A pane's own queue, which its attachment's notices come in from
     /// now on (taken by [`Bridge::notices`] itself, never handed on).

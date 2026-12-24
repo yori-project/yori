@@ -5,6 +5,8 @@
 use super::icons::{BUTTON, Icon, IconButton, icon_button};
 use super::sizes::Sizes;
 use super::{Clipped, blocks, button, file_title, segments, segments_width, syntax, text};
+use crate::language::messages::{changes, commands, files};
+use crate::language::{Said, Theirs};
 use crate::model::changes::syntax::Column;
 use crate::model::changes::{Cell, DiffLayout, Hit, List, Row, View, discard_label};
 use crate::model::highlight::Span;
@@ -41,7 +43,7 @@ fn cell(s: &mut Scene, look: &Look, fonts: &mut Fonts, z: &Sizes, x: f32, y: f32
         s.rect(Rect::new(x, y, width, z.line), bg, 0.0);
     }
     let gw = fonts.measure(Face::Mono, z.mono, gutter);
-    text(s, fonts, Face::Mono, z.mono, x, y, z.line, number, gutter.to_string());
+    text(s, fonts, Face::Mono, z.mono, x, y, z.line, number, look.show(Theirs::code(gutter)));
     let mark = match c.kind {
         LineKind::Context => " ",
         LineKind::Removed => "-",
@@ -59,12 +61,22 @@ fn cell(s: &mut Scene, look: &Look, fonts: &mut Fonts, z: &Sizes, x: f32, y: f32
         }
     }
     let Some(spans) = side.syntax else {
-        return text(s, fonts, Face::Mono, z.mono, tx, y, z.line, colour, format!("{mark}{line}"));
+        return text(
+            s,
+            fonts,
+            Face::Mono,
+            z.mono,
+            tx,
+            y,
+            z.line,
+            colour,
+            look.show(Theirs::code(format!("{mark}{line}"))),
+        );
     };
-    text(s, fonts, Face::Mono, z.mono, tx, y, z.line, ui.text, mark.to_string());
+    text(s, fonts, Face::Mono, z.mono, tx, y, z.line, ui.text, look.show(Theirs::code(mark)));
     for (run, colour) in shown.runs(spans, look.theme, ui.text) {
         let rx = tx + mw + fonts.measure(Face::Mono, z.mono, &line[..run.start]);
-        text(s, fonts, Face::Mono, z.mono, rx, y, z.line, colour, line[run].to_string());
+        text(s, fonts, Face::Mono, z.mono, rx, y, z.line, colour, look.show(Theirs::code(&line[run])));
     }
 }
 
@@ -102,16 +114,19 @@ pub(crate) fn diff(s: &mut Scene, w: &crate::model::workspace::Workspace, look: 
     if let Some((list, f)) = file
         && !list.read_only()
     {
-        let label = if list == List::Staged { "Unstage file" } else { "Stage file" };
+        let label = if list == List::Staged { commands::unstage_file() } else { commands::stage_file() };
         right = button(s, look, fonts, right, head.y + 4.0, 32.0, z.small, label, target(Hit::StageFile)) - 10.0;
         let _ = f;
     }
-    let labels = ["Unified", "Side by side"];
-    let lw = segments_width(fonts, z.small, &labels);
     let options = [
-        ("Unified", layout == DiffLayout::Unified, target(Hit::Layout(DiffLayout::Unified))),
-        ("Side by side", layout == DiffLayout::SideBySide, target(Hit::Layout(DiffLayout::SideBySide))),
+        (look.show(changes::unified()), layout == DiffLayout::Unified, target(Hit::Layout(DiffLayout::Unified))),
+        (
+            look.show(changes::side_by_side()),
+            layout == DiffLayout::SideBySide,
+            target(Hit::Layout(DiffLayout::SideBySide)),
+        ),
     ];
+    let lw = segments_width(fonts, z.small, &options);
     segments(s, look, fonts, Rect::new(right - lw, head.y + 4.0, lw, 32.0), 26.0, z.small, &options, false);
     right -= lw + 10.0;
     file_title::draw(s, look, fonts, view, Rect::new(head.x, head.y, right - head.x, head.h));
@@ -122,21 +137,18 @@ pub(crate) fn diff(s: &mut Scene, w: &crate::model::workspace::Workspace, look: 
     let clipped = Clipped::start(s, body);
     let mut y = body.y + 10.0;
     // Why there's nothing, or a part missing (no git, not a repository, cut).
-    let mut notes: Vec<(String, Rgba)> = Vec::new();
+    let mut notes: Vec<(Said, Rgba)> = Vec::new();
     if let Some(p) = &view.problem {
         notes.push((p.clone(), if view.read.is_some() { ui.needs_you_text } else { ui.muted }));
     }
     if view.read.as_ref().is_some_and(|r| r.cut()) {
-        notes.push((
-            "cut at 1 MiB: some changes aren't listed or shown here; a terminal shows them all".into(),
-            ui.label,
-        ));
+        notes.push((changes::cut().into(), ui.label));
     }
     if view.read.is_none() && view.problem.is_none() {
-        notes.push(("reading…".into(), ui.label));
+        notes.push((files::reading().into(), ui.label));
     }
     for (note, colour) in notes {
-        let t = fonts.fit(Face::Ui, z.small, &note, body.w - 20.0);
+        let t = fonts.fit_shown(Face::Ui, z.small, look.show(note), body.w - 20.0);
         text(s, fonts, Face::Ui, z.small, body.x + 10.0, y + 6.0, 24.0, colour, t);
         y += 36.0;
     }
@@ -183,27 +195,26 @@ pub(crate) fn diff(s: &mut Scene, w: &crate::model::workspace::Workspace, look: 
                 if look.hover.as_ref() == Some(&target) {
                     s.rect(r, ui.selected.with_alpha(0.5), 0.0);
                 }
-                let gutter = "     ⋯    ".to_string();
-                let gw = fonts.measure(Face::Mono, z.mono, &gutter);
+                let gutter = look.show(Theirs::code("     ⋯    "));
+                let gw = fonts.measure(Face::Mono, z.mono, gutter.text());
                 text(s, fonts, Face::Mono, z.mono, r.x, r.y, r.h, ui.diff_number, gutter);
-                let what =
-                    if *lines == 1 { "1 unchanged line".to_string() } else { format!("{lines} unchanged lines") };
-                text(s, fonts, Face::Mono, z.mono, r.x + gw, r.y, r.h, ui.label, what.clone());
-                s.hit_area(r, target, format!("Show {what}"));
+                let what = changes::unchanged_lines(u64::from(*lines));
+                text(s, fonts, Face::Mono, z.mono, r.x + gw, r.y, r.h, ui.label, look.show(what.clone()));
+                s.hit_area(r, target, look.show(changes::show(what)));
                 y += z.line;
             }
             Row::Note(note) => {
-                let t = fonts.fit(Face::Ui, z.small, note, body.w - 20.0);
+                let t = fonts.fit_shown(Face::Ui, z.small, look.show(note.clone()), body.w - 20.0);
                 text(s, fonts, Face::Ui, z.small, body.x + 10.0, y + 8.0, 24.0, ui.muted, t);
                 y += 40.0;
             }
             Row::Big(n) => {
-                let t = format!("{n} changed lines, folded so the view stays quick");
+                let t = look.show(changes::big(*n));
                 text(s, fonts, Face::Ui, z.small, body.x + 10.0, y + 8.0, 24.0, ui.muted, t.clone());
-                let tw = fonts.measure(Face::Ui, z.small, &t);
-                let bw = fonts.measure(Face::Ui, z.label, "Show them") + 16.0;
+                let tw = fonts.measure(Face::Ui, z.small, t.text());
+                let bw = fonts.measure(Face::Ui, z.label, look.show(changes::show_them()).text()) + 16.0;
                 let right = body.x + 10.0 + tw + 12.0 + bw;
-                button(s, look, fonts, right, y + 9.0, 22.0, z.label, "Show them", target(Hit::Open));
+                button(s, look, fonts, right, y + 9.0, 22.0, z.label, changes::show_them(), target(Hit::Open));
                 y += 40.0;
             }
         }
@@ -238,7 +249,7 @@ fn hunk_header(c: &mut Canvas, at: &DiffAt, hunk: Hunk) -> f32 {
     if let Some((list, _)) = at.view.file()
         && matches!(list, List::Staged | List::Unstaged)
     {
-        let label = if list == List::Staged { "Unstage hunk" } else { "Stage hunk" };
+        let label = if list == List::Staged { commands::unstage_hunk() } else { commands::stage_hunk() };
         let target = (at.target)(Hit::StageHunk(hunk.index));
         hx = button(c.s, c.look, c.fonts, hx, r.y + (h - 22.0) / 2.0, 22.0, z.label, label, target) - 10.0;
     }
@@ -247,7 +258,7 @@ fn hunk_header(c: &mut Canvas, at: &DiffAt, hunk: Hunk) -> f32 {
     }
     let header = c.fonts.fit(Face::Mono, z.mono, hunk.header, (hx - r.x - 20.0).max(0.0));
     let colour = if hunk.keyed { ui.secondary } else { ui.label };
-    text(c.s, c.fonts, Face::Mono, z.mono, r.x + 10.0, r.y, h, colour, header);
+    text(c.s, c.fonts, Face::Mono, z.mono, r.x + 10.0, r.y, h, colour, c.look.show(Theirs::typed(header)));
     if hunk.keyed {
         c.s.rect(Rect::new(r.x, r.y, 2.0, h), ui.accent, 0.0);
     }

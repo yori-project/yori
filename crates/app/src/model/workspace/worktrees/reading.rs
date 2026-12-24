@@ -136,7 +136,7 @@ impl Workspace {
         pane: Option<PaneId>,
         machine: &MachineId,
         job: GitJob,
-        result: Result<GitDone, String>,
+        result: Result<GitDone, Said>,
     ) {
         match pane.filter(|p| self.is_worktrees_tab(*p)) {
             Some(pane) => self.on_worktree_git_done(pane, job, result),
@@ -146,7 +146,7 @@ impl Workspace {
 
     /// What a [`GitJob`] asked for tab `pane`'s shown worktree found. An
     /// answer for a worktree no longer shown is dropped.
-    fn on_worktree_git_done(&mut self, pane: PaneId, job: GitJob, result: Result<GitDone, String>) {
+    fn on_worktree_git_done(&mut self, pane: PaneId, job: GitJob, result: Result<GitDone, Said>) {
         let Some(view) = self.worktrees.views.get_mut(&pane) else { return };
         let machine = view.machine.clone();
         let Some(detail) = view.detail.as_mut() else { return };

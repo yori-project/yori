@@ -1,6 +1,9 @@
 //! A binary file's sizes: asked for, kept and said in place of its diff.
 
 use super::{GitJob, List, View, sides};
+use crate::language::Message;
+use crate::language::messages::changes;
+use crate::model::viewer::size_words;
 
 impl View {
     /// The sizes of the binary file shown to ask for, if they aren't known.
@@ -20,27 +23,19 @@ impl View {
         self.sizes.insert((list, path), sizes);
     }
 }
+
 /// How a binary file's sizes, asked for, are noted in [`View::blobs_asked`].
 pub(super) fn sizes_asked(list: List, path: &str) -> String {
     format!("sizes:{list:?}:{path}")
 }
 
-/// "binary, 2.3 MB → 2.4 MB", or "binary" until its sizes are known.
-pub(super) fn binary_note(sizes: Option<(Option<u64>, Option<u64>)>) -> String {
+/// "binary, 2.3 MB → 2.4 MB: not shown", or "binary: not shown" until its
+/// sizes are known.
+pub(super) fn binary_note(sizes: Option<(Option<u64>, Option<u64>)>) -> Message {
     match sizes {
-        Some((Some(a), Some(b))) => format!("binary, {} → {}: not shown", bytes(a), bytes(b)),
-        Some((None, Some(b))) => format!("binary, new, {}: not shown", bytes(b)),
-        Some((Some(a), None)) => format!("binary, {}, deleted: not shown", bytes(a)),
-        _ => "binary: not shown".into(),
-    }
-}
-
-/// A size as people read it: `512 B`, `2.3 KB`, `2.4 MB`.
-pub(super) fn bytes(n: u64) -> String {
-    match n {
-        0..1_000 => format!("{n} B"),
-        1_000..1_000_000 => format!("{:.1} KB", n as f64 / 1e3),
-        1_000_000..1_000_000_000 => format!("{:.1} MB", n as f64 / 1e6),
-        _ => format!("{:.1} GB", n as f64 / 1e9),
+        Some((Some(before), Some(after))) => changes::binary_sizes(size_words(before), size_words(after)),
+        Some((None, Some(size))) => changes::binary_new(size_words(size)),
+        Some((Some(size), None)) => changes::binary_deleted(size_words(size)),
+        _ => changes::binary_unsized(),
     }
 }

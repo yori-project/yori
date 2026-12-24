@@ -4,6 +4,7 @@
 //! arrow rising from its foot). Strokes on a 24-unit grid, each with one
 //! meaning (client.md, "Icons").
 
+use crate::language::Said;
 use crate::model::layout::Rect;
 use crate::model::theme::Rgba;
 use crate::ui::canvas::Canvas;
@@ -96,7 +97,7 @@ pub(super) struct IconButton {
     /// What a click on it is.
     pub target: Target,
     /// What it does, or, dimmed, why it can't: its tooltip and its name.
-    pub label: String,
+    pub label: Said,
     /// It can't be clicked now.
     pub dimmed: bool,
 }
@@ -116,5 +117,5 @@ pub(super) fn icon_button(c: &mut Canvas, at: Rect, button: IconButton) {
     };
     let grid = Grid { cx: at.x + at.w / 2.0, cy: at.y + at.h / 2.0, k: ICON / 24.0 };
     button.icon.draw(c.s, grid, colour);
-    c.s.hit_area(at, button.target, button.label);
+    c.s.hit_area(at, button.target, c.look.show(button.label));
 }

@@ -6,9 +6,10 @@
 use super::super::{Effect, Workspace};
 use crate::language::Languages;
 use crate::language::Said;
-use crate::model::history::capitalised;
+use crate::language::Theirs;
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
+use crate::model::workspace::workers::Worker;
 use crate::model::worktrees::batch::Action;
 use crate::model::worktrees::clean_up::{Button, CleanUp, WouldLose};
 use crate::model::worktrees::rows::{LIST_HEAD, Row};
@@ -34,13 +35,13 @@ impl Workspace {
         }
     }
 
-    /// How the terminal `id` working in a worktree of `machine` is named
-    /// in Clean up's dialog, as the branch switcher names it.
-    fn worker_words(&self, machine: &MachineId, id: &TerminalId) -> String {
+    /// The terminal `id` working in a worktree of `machine`, named in Clean
+    /// up's dialog as the branch switcher names it.
+    fn worker_named(&self, machine: &MachineId, id: &TerminalId) -> Worker {
         let listed = self.sessions_of(machine).iter().flat_map(|s| s.terminals.iter().map(move |t| (s, t)));
         match listed.into_iter().find(|(_, t)| &t.id == id) {
             Some((session, terminal)) => self.worker_in(machine, session, terminal),
-            None => format!("a terminal in {}", self.terminal_place(machine, id)),
+            None => Worker { agent: false, place: Theirs::name(self.terminal_place(machine, id)).into() },
         }
     }
 
@@ -61,8 +62,8 @@ impl Workspace {
         let (_, worktree) = listing
             .and_then(|l| l.find(path))
             .ok_or_else(|| format!("{} isn't a worktree {name} lists", path.display()))?;
-        let workers: Vec<String> = worktree.terminals.iter().map(|id| self.worker_words(machine, id)).collect();
-        Ok(WouldLose::of(worktree, Self::work_here(&workers).map(|s| capitalised(&s))))
+        let workers: Vec<Worker> = worktree.terminals.iter().map(|id| self.worker_named(machine, id)).collect();
+        Ok(WouldLose::of(worktree, Worker::all_here(&workers).as_ref().map(Languages::english)))
     }
 
     /// Open Clean up's dialog in tab `pane` for the worktree at `path`,

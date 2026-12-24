@@ -142,10 +142,10 @@ fn switcher_json(w: &Workspace) -> Option<Value> {
     w.win().switcher.as_ref().map(|s| json!({
         "pane": s.pane.to_string(),
         "filter": s.filter,
-        "items": s.items().iter().map(|i| json!({"name": i.name, "label": i.label, "kind": format!("{:?}", i.kind).to_lowercase()})).collect::<Vec<_>>(),
+        "items": s.items().iter().map(|i| json!({"name": i.name, "label": w.languages.show(&i.label).text(), "kind": format!("{:?}", i.kind).to_lowercase()})).collect::<Vec<_>>(),
         "selected": s.selected,
         "listed": s.branches.is_some(),
-        "problem": s.problem,
+        "problem": s.problem.as_ref().map(|why| w.languages.show(why).text().to_string()),
     }))
 }
 

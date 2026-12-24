@@ -190,7 +190,7 @@ fn detail_json(w: &Workspace, detail: &Detail) -> Value {
         "unreadable": detail.unreadable,
         "reading": changes.reading,
         "read": changes.read.is_some(),
-        "problem": changes.problem,
+        "problem": changes.problem.as_ref().map(says),
         // What its machine's daemon compared it with, which the diff starts from.
         "compared_with": compared_json(&changes.compare),
         "layout": w.diff_layout.word(),

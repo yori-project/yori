@@ -1,6 +1,8 @@
 //! Which file and hunk a changes view shows, kept across reads and moved by keys.
 
 use super::{List, View};
+use crate::language::messages::refusals;
+use crate::language::{Said, Theirs};
 use yori_client::git::Compare;
 
 impl View {
@@ -38,9 +40,9 @@ impl View {
     }
 
     /// Show `path` of `list`.
-    pub fn select(&mut self, list: List, path: &str) -> Result<(), String> {
+    pub fn select(&mut self, list: List, path: &str) -> Result<(), Said> {
         if !self.files(list).iter().any(|f| f.path == path) {
-            return Err(format!("{path} isn't in the list"));
+            return Err(refusals::file_not_listed(Theirs::path(path)).into());
         }
         if self.selected.as_ref() != Some(&(list, path.to_string())) {
             self.selected = Some((list, path.to_string()));
@@ -51,10 +53,10 @@ impl View {
     }
 
     /// Show the next file (`step` 1) or the previous one (-1), wrapping.
-    pub fn step_file(&mut self, step: isize) -> Result<(), String> {
+    pub fn step_file(&mut self, step: isize) -> Result<(), Said> {
         let entries = self.entries();
         if entries.is_empty() {
-            return Err("there are no changes".into());
+            return Err(refusals::no_changes().into());
         }
         let at = self
             .selected
@@ -71,8 +73,8 @@ impl View {
 
     /// Move to the next hunk (`step` 1) or the previous one, in the file
     /// shown, then on into the next file's.
-    pub fn step_hunk(&mut self, step: isize) -> Result<(), String> {
-        let Some((_, f)) = self.file() else { return Err("there's no file shown".into()) };
+    pub fn step_hunk(&mut self, step: isize) -> Result<(), Said> {
+        let Some((_, f)) = self.file() else { return Err(refusals::no_file_shown().into()) };
         let n = f.hunks.len() as isize;
         let next = self.hunk as isize + step;
         if (0..n).contains(&next) {

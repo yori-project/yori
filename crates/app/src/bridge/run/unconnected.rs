@@ -50,7 +50,7 @@ impl Carrier {
         // Nor is git: it is said not to have run.
         if let Effect::Git { pane, machine, job } = effect {
             let notify = self.notify.clone();
-            let result = Err(Languages::english(&refusals::not_connected().into()));
+            let result = Err(refusals::not_connected().into());
             self.tasks.push(tokio::spawn(async move { notify.send(Notice::Git { pane, machine, job, result }).await }));
             return;
         }

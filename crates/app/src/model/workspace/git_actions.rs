@@ -7,8 +7,9 @@
 //! again.
 
 use super::{Asked, Prompt, Workspace};
-use crate::language::Languages;
 use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::{changes, refusals};
 use crate::model::changes::{GitJob, Hit as ViewHit};
 use crate::model::commands::Git;
 use crate::model::git_actions::{self as actions, Field, FieldPurpose, Hit, Outcome, Over, PublishTo, SyncStep};
@@ -33,7 +34,7 @@ impl Workspace {
     /// changes view and runs there once it has read.
     pub(super) fn git_menu_command(&mut self, command: GitCommand, args: &[String]) -> Result<(), Said> {
         let pane = if command.of_the_view() { self.view_pane()? } else { self.action_view()? };
-        let view = self.changes.get_mut(&pane).ok_or("that changes view has closed")?;
+        let view = self.changes.get_mut(&pane).ok_or_else(refusals::changes_closed)?;
         if view.read.is_none() && view.problem.is_none() {
             view.actions.after_read = Some((command, args.to_vec()));
             return Ok(());
@@ -45,7 +46,7 @@ impl Workspace {
     /// the focused pane's repository's, opened or gone to.
     fn action_view(&mut self) -> Result<PaneId, Said> {
         self.open_changes()?;
-        self.layout.focused().filter(|p| self.changes.contains_key(p)).ok_or_else(|| "there's no changes view".into())
+        self.layout.focused().filter(|p| self.changes.contains_key(p)).ok_or_else(|| refusals::no_changes_view().into())
     }
 
     /// `pane`'s view has read: the command that waited for it runs.
@@ -88,7 +89,7 @@ impl Workspace {
         let Some(name) = name else { return self.run_entry(pane, entry) };
         self.allowed(pane, entry)?;
         if let Some(why) = yori_client::git::changes::bad_branch_name(name) {
-            return Err(why.into());
+            return Err(Said::AsSent(why));
         }
         let change = match entry {
             Entry::Rename => BranchChange::Rename(name.to_string()),
@@ -129,8 +130,8 @@ impl Workspace {
 
     /// Why `entry` can't run in `pane`'s view now, as its row's tooltip says.
     fn allowed(&self, pane: PaneId, entry: Entry) -> Result<(), Said> {
-        let view = self.changes.get(&pane).ok_or("that changes view has closed")?;
-        menu::refusal(view, entry).map_or(Ok(()), |why| Err(why.into()))
+        let view = self.changes.get(&pane).ok_or_else(refusals::changes_closed)?;
+        menu::refusal(view, entry).map_or(Ok(()), Err)
     }
 
     /// Run what the menu's row `entry` does in `pane`'s view.
@@ -187,7 +188,7 @@ impl Workspace {
 
     /// Open the field under the header, the branch's name in it to rename.
     fn open_field(&mut self, pane: PaneId, purpose: FieldPurpose) -> Result<(), Said> {
-        let view = self.changes.get_mut(&pane).ok_or("that changes view has closed")?;
+        let view = self.changes.get_mut(&pane).ok_or_else(refusals::changes_closed)?;
         let branch = view.read.as_ref().and_then(|r| r.status().branch.clone());
         let text = branch.filter(|_| purpose == FieldPurpose::Rename).unwrap_or_default();
         view.actions.field = Some(Field { purpose, text });
@@ -206,13 +207,13 @@ impl Workspace {
                 self.open_picker(pane, Picker::remotes(&remotes));
                 Ok(())
             }
-            None => Err("no remote to push to".into()),
+            None => Err(refusals::no_remote_to_push().into()),
         }
     }
 
     fn publish_to(&mut self, pane: PaneId, remote: String) -> Result<(), Said> {
         let branch = self.changes[&pane].read.as_ref().and_then(|r| r.status().branch.clone());
-        let branch = branch.ok_or("no branch is checked out")?;
+        let branch = branch.ok_or_else(refusals::no_branch)?;
         self.queue_action(pane, Action::Remote(Remote::Publish { remote, branch }))
     }
 
@@ -220,10 +221,10 @@ impl Workspace {
     /// ahead, a failed pull stopping it; fetch with neither; publish with
     /// no upstream.
     pub(super) fn sync(&mut self, pane: PaneId) -> Result<(), Said> {
-        let view = self.changes.get(&pane).ok_or("that changes view has closed")?;
-        let sync = actions::sync(view).ok_or("no branch is checked out")?;
+        let view = self.changes.get(&pane).ok_or_else(refusals::changes_closed)?;
+        let sync = actions::sync(view).ok_or_else(refusals::no_branch)?;
         if let Some(why) = sync.reason {
-            return Err(why.into());
+            return Err(why);
         }
         let action = match sync.steps[0] {
             SyncStep::Publish => return self.publish(pane),
@@ -254,11 +255,11 @@ impl Workspace {
 
     /// The stash `value` numbers, if `pane`'s view lists it.
     fn stash_listed(&self, pane: PaneId, value: &str) -> Result<u32, Said> {
-        let n: u32 = value.parse().map_err(|_| "a stash is named by its number, from 0".to_string())?;
+        let n: u32 = value.parse().map_err(|_| refusals::no_such_stash(Theirs::typed(value)))?;
         let read = self.changes.get(&pane).and_then(|v| v.read.as_ref());
         match read.is_some_and(|r| r.facts().stashes.iter().any(|s| s.index == n)) {
             true => Ok(n),
-            false => Err(format!("there's no {}", stash_name(n)).into()),
+            false => Err(refusals::no_such_stash(Theirs::typed(value)).into()),
         }
     }
 
@@ -266,8 +267,8 @@ impl Workspace {
     fn ask_drop(&mut self, pane: PaneId, n: u32) -> Result<(), Said> {
         self.win_mut().prompt = Some(Prompt {
             dimmed: None,
-            text: format!("Drop {}? It can't be got back here.", stash_name(n)).into(),
-            confirm: "Drop stash".into(),
+            text: changes::drop_question(Theirs::code(stash_name(n))).into(),
+            confirm: changes::drop_stash().into(),
             action: Asked::Git(pane, Action::Stash(Stash::Drop(n))),
             pane: None,
         });
@@ -293,7 +294,7 @@ impl Workspace {
     /// Say under `pane`'s header why an action wasn't run.
     pub(super) fn refuse_action(&mut self, pane: PaneId, why: Said) {
         if let Some(view) = self.changes.get_mut(&pane) {
-            view.actions.outcome = Some(Outcome::refused(Languages::english(&why)));
+            view.actions.outcome = Some(Outcome::refused(why));
         }
     }
 
@@ -335,10 +336,10 @@ impl Workspace {
     /// repository's top folder, running the git command that failed and
     /// then the person's shell, so its outcome and a prompt stay.
     pub fn run_in_terminal(&mut self, pane: PaneId) -> Result<(), Said> {
-        let view = self.changes.get(&pane).ok_or("that changes view has closed")?;
+        let view = self.changes.get(&pane).ok_or_else(refusals::changes_closed)?;
         let git = view.actions.outcome.as_ref().and_then(|o| o.terminal.clone());
-        let git = git.ok_or("there's nothing to run in a terminal")?;
-        let root = view.root().cloned().ok_or("the changes haven't been read yet")?;
+        let git = git.ok_or_else(refusals::nothing_to_run)?;
+        let root = view.root().cloned().ok_or_else(refusals::changes_unread)?;
         let machine = view.machine.clone();
         let place = view.place.clone().filter(|p| self.place_session(p).is_some());
         let run = Run::Command(then_the_shell(git));

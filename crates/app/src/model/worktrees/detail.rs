@@ -7,6 +7,7 @@
 //! nothing is staged here.
 
 use super::tree::{FileMark, Tree, TreeRow};
+use crate::language::Said;
 use crate::model::changes::{GitDone, GitJob, List, View as Changes};
 use crate::model::layout::TabId;
 use crate::model::machines::MachineId;
@@ -207,10 +208,10 @@ impl Detail {
     /// What a read of the changes found, or why it failed: taken in, the
     /// marks with it. The read to ask next (one wanted meanwhile), and
     /// the folders to list.
-    pub fn take_changes(&mut self, result: Result<GitDone, String>) -> (Option<GitJob>, Vec<String>) {
+    pub fn take_changes(&mut self, result: Result<GitDone, Said>) -> (Option<GitJob>, Vec<String>) {
         let result = result.and_then(|done| match done {
             GitDone::Changes(read) => Ok(read),
-            other => Err(format!("git said {other:?}")),
+            other => Err(other.unexpected()),
         });
         let next = self.changes.on_read(result);
         (next, self.on_changes_read())

@@ -2,6 +2,8 @@
 //! which comparison was asked for, what the repository had to compare
 //! with, and what a working tree was compared with in its place.
 
+use crate::language::messages::changes;
+use crate::language::{Message, Theirs};
 use yori_client::git::{Changes, Compare};
 use yori_client::worktrees::ComparedWith;
 
@@ -38,16 +40,13 @@ impl<'a> Against<'a> {
 
     /// What a read against this with no file to list says in place of a
     /// diff.
-    pub(super) fn nothing_note(&self) -> String {
+    pub(super) fn nothing_note(&self) -> Message {
         match self {
-            Against::Head => "nothing to commit: the work tree is as HEAD has it".into(),
-            Against::OwnCommit => {
-                "nothing uncommitted here (compared with its own last commit: there is no merge base)".into()
-            }
-            Against::Nothing => "nothing here yet: its branch has no commit".into(),
-            Against::NoBase => "no main or master to compare with".into(),
-            Against::BranchBase(base) => format!("nothing on this branch since {base}"),
-            Against::TreeBase(base) => format!("nothing changed here since {base}"),
+            Against::Head => changes::nothing_to_commit(),
+            Against::OwnCommit => changes::nothing_uncommitted(),
+            Against::Nothing => changes::no_commit_here(),
+            Against::NoBase => changes::no_base(),
+            Against::BranchBase(base) | Against::TreeBase(base) => changes::nothing_since(Theirs::name(*base)),
         }
     }
 }

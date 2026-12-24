@@ -100,6 +100,23 @@ impl InEnglish for Option<Said> {
     }
 }
 
+#[cfg(test)]
+impl InEnglish for Option<Message> {
+    type Words = Option<String>;
+
+    fn in_english(self) -> Option<String> {
+        self.map(Said::from).in_english()
+    }
+}
+
+#[cfg(test)]
+impl Message {
+    /// Its words in the shipped English, for a test to compare.
+    pub fn in_english(&self) -> String {
+        Said::from(self.clone()).in_english()
+    }
+}
+
 impl From<Message> for Said {
     fn from(message: Message) -> Said {
         Said::Message(message)

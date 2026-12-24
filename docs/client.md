@@ -1800,7 +1800,7 @@ words while asked).
 
 Only an Owner of a machine browses its files: machines under
 "Shared with you" have no folders button, `file.open` there says "only
-an owner of kai-box reads its files", and the daemon refuses anyway.
+an owner of kai-box can use its files", and the daemon refuses anyway.
 
 - **Folders under each machine.** The board's folders button (right of
   the star) shows or hides a machine's folder tree: its home's contents,
@@ -2013,7 +2013,7 @@ the pane bars of that repository read again: a hunk with `git apply
 refused, staging nothing, if the index or the file changed since ("changed
 since it was read: read again"), and so refused in the view while the
 last change is still running or not read again yet ("git is still making
-the last change: stage the next hunk once it shows"), never queued with
+the last change: try again once it shows"), never queued with
 the blobs from before it; a file with `git add` or `git reset`; a
 commit with `git commit -F -` (hooks run; 60 s), never `-a`,
 `--no-verify` or `--amend`, except Commit ▸ Amend, below.
@@ -2030,14 +2030,12 @@ git runs it in batches, so a batch that fails leaves the others done, and
 the read after shows what is staged. Neither is drawn while its list is
 empty or outside Uncommitted. Each is dimmed, its tooltip saying why: the
 machine can't be reached (the machine's own words: "studio is offline");
-the read was cut ("Not every change is listed: stage them in a
-terminal"); Stage all, a repository of its own listed ("inner is a
-repository of its own: add it in a terminal", which its checkbox says
-too); the paths don't fit one exec's 1 MiB input ("Too many files to
-stage at once: stage them in a terminal"). Nothing is said when it works;
+the read was cut ("not every change is listed: use a terminal"); Stage all, a repository of its own listed ("inner is a
+repository of its own: use a terminal", which its checkbox says too); the paths don't fit one exec's 1 MiB input ("too many files at
+once: use a terminal"). Nothing is said when it works;
 a listed file gone since the read is passed over ("1 listed file was
 gone: read again"), and one whose name isn't UTF-8 is never sent ("1
-listed file's name isn't UTF-8: stage it in a terminal").
+listed file's name isn't UTF-8: use a terminal").
 
 **Discard** throws away a Not staged file's or hunk's changes, so the
 work tree matches the index and a file's staged part stays; Staged has
@@ -2064,8 +2062,7 @@ read again"), as is a hunk of a file whose line endings or filter don't
 give its bytes back ("… discard the whole file"); a write that fails
 after the file was set aside keeps its copy and names it ("… couldn't be
 written; your version was kept as …"); and a hunk is refused while a change runs or its read isn't
-in ("git is still making the last change: discard the next hunk once it
-shows"). There is no undo and no Discard all. While a question is open no
+in ("git is still making the last change: try again once it shows"). There is no undo and no Discard all. While a question is open no
 row or hunk shows its icon, and only the row under the pointer shows
 one. The icons and the git menu's rows are dimmed with the machine's own
 words while it can't be reached, before any other reason. What the file
@@ -2170,9 +2167,9 @@ branch, local branches by most recent commit, remote-only ones (at most
 200 each), filtered as typed, and "Create branch …". Switching runs `git
 switch` (`-c` to create), never forced and never with a stash; with
 changed files, or another terminal in the checkout, it asks first ("Switch
-to main? 2 changed files and 1 new file come with you to main.", "1
-changed file comes", "At least …" when the read was cut; "A terminal in
-web · studio works here.", or "… (and 2 more) work here."); git's
+to main? 3 uncommitted files come with you.", "At least …" when the read
+was cut; "A terminal in web · studio works here.", or "… and 2 more work
+here."); git's
 own refusal is said and nothing changes. A paste (⌘V) goes into its
 filter, and into the commit message while it's being written, never the
 terminal behind.
@@ -2331,7 +2328,7 @@ aren't on main: the branch keeps them" ("no branch keeps them" for a
 detached one), that git couldn't read it or that it couldn't be compared
 with a default branch (so what it would lose isn't known), and the
 terminals working there as the branch switcher says them ("A terminal in
-web · studio works here.", "… (and 2 more) work here."); then **Also
+web · studio works here.", "… and 2 more work here."); then **Also
 delete branch feat/links if merged**, ticked only for a worktree with
 nothing to lose; and **Cancel** beside **Remove**, which is the filled,
 default button (Enter) only for a worktree with nothing to lose:
@@ -3107,7 +3104,7 @@ open that app here"**. Add an icon to this table before using it.
 
 | Icon | Where | Meaning | Tooltip |
 |---|---|---|---|
-| `>_`, a chevron and an underscore, no box | pin and group quick actions; a hovered folder in the tree; new-tab menu | Open a new terminal tab in this folder | "New terminal tab here" (a folder's: "New terminal tab here: api on studio") |
+| `>_`, a chevron and an underscore, no box | pin and group quick actions; a hovered folder in the tree; new-tab menu | Open a new terminal tab in this folder | "New terminal tab here" (a folder's: "New terminal in api on studio") |
 | Pushpin, its head outlined / filled | a hovered folder in the tree | Pin this folder / unpin it | "Pin api on studio" / "Unpin api on studio" |
 | Two pages, one over the other | a hovered folder or file in the tree | Copy its path | "Copy path of api on studio" |
 | Eye, plain / struck through | machine row, while its folders are shown | Show or hide hidden files | "Show hidden files on studio" / "Hide hidden files on studio" |

@@ -59,6 +59,7 @@ mod updates;
 mod worktrees;
 
 use crate::language::messages::files;
+use crate::language::messages::refusals;
 use crate::language::{Said, Theirs};
 use crate::model::layout::PaneId;
 use crate::model::workspace::Effect;
@@ -366,7 +367,7 @@ fn git_wait(job: &crate::model::changes::GitJob) -> std::time::Duration {
     exec.and_then(|e| e.timeout).unwrap_or(GIT_WAIT) + std::time::Duration::from_secs(2)
 }
 
-async fn run_git(c: &Client, job: &crate::model::changes::GitJob) -> Result<crate::model::changes::GitDone, String> {
+async fn run_git(c: &Client, job: &crate::model::changes::GitJob) -> Result<crate::model::changes::GitDone, Said> {
     use crate::model::changes::{GitDone, GitJob};
     let run = async {
         match job {
@@ -383,8 +384,8 @@ async fn run_git(c: &Client, job: &crate::model::changes::GitJob) -> Result<crat
         }
     };
     match tokio::time::timeout(git_wait(job), run).await {
-        Ok(r) => r.map_err(|e| e.to_string()),
-        Err(_) => Err("the machine didn't answer".to_string()),
+        Ok(r) => r.map_err(as_sent),
+        Err(_) => Err(refusals::machine_silent().into()),
     }
 }
 

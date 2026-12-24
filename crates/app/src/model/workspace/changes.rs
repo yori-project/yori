@@ -12,8 +12,8 @@ mod switcher;
 mod view_input;
 
 use super::{Effect, Workspace};
-use crate::language::Languages;
-use crate::language::Said;
+use crate::language::messages::refusals;
+use crate::language::{Said, Theirs};
 use crate::model::changes::{GitJob, View};
 use crate::model::layout::{Node, PaneId, Tab, TabId};
 use crate::model::machines::{MachineId, Place};
@@ -94,9 +94,7 @@ impl Workspace {
     }
 
     pub(super) fn view_pane(&self) -> Result<PaneId, Said> {
-        self.changes_view()
-            .map(|(p, _)| p)
-            .ok_or_else(|| "there's no changes view open: `changes.open` opens one".into())
+        self.changes_view().map(|(p, _)| p).ok_or_else(|| refusals::no_changes_view().into())
     }
 
     pub(super) fn push_jobs(
@@ -117,17 +115,17 @@ impl Workspace {
     /// The machine and folder of the focused pane's terminal, where git
     /// may run: an Owner's machine only.
     fn focused_repository(&self) -> Result<(PaneId, MachineId, PathBuf), Said> {
-        let id = self.layout.focused().ok_or("there's no pane focused")?;
+        let id = self.layout.focused().ok_or_else(refusals::no_pane)?;
         if let Some(v) = self.changes.get(&id) {
             return Ok((id, v.machine.clone(), v.root().cloned().unwrap_or_else(|| v.folder.clone())));
         }
-        let pane = self.panes.get(&id).ok_or("this pane shows no terminal's folder")?;
-        let m = self.machines.get(&pane.machine).ok_or("that machine is no longer dialed")?;
+        let pane = self.panes.get(&id).ok_or_else(refusals::no_folder_here)?;
+        let m = self.machines.get(&pane.machine).ok_or_else(refusals::no_longer_dialed)?;
         if m.is_shared() {
-            return Err(format!("only an owner of {} can see its git", m.name).into());
+            return Err(refusals::only_owner_git(Theirs::name(&m.name)).into());
         }
         let folder = pane.folder.as_ref().map(PathBuf::from).filter(|f| f.is_absolute());
-        let folder = folder.ok_or("this pane's folder isn't known yet")?;
+        let folder = folder.ok_or_else(refusals::folder_not_known)?;
         Ok((id, pane.machine.clone(), folder))
     }
 
@@ -189,7 +187,7 @@ impl Workspace {
             let Some(machine) = self.changes.get(&pane).map(|v| v.machine.clone()) else { continue };
             let unreachable = self.refused_on(&machine);
             let Some(v) = self.changes.get_mut(&pane) else { continue };
-            v.unreachable = unreachable.as_ref().map(Languages::english);
+            v.unreachable = unreachable;
             let was = std::mem::replace(&mut v.shown, now);
             if now && !was {
                 self.read_view(pane);

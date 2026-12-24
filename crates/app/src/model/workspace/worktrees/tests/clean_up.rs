@@ -206,7 +206,7 @@ fn the_dialog_names_the_terminals_working_there_as_the_branch_switcher_does() {
     let places: Vec<String> = fix.terminals.iter().map(|id| w.terminal_place(&local, id)).collect();
     assert_eq!(places, ["web · box", "docs · box"]);
     let d = cleaning(&mut w, pane, "/h/fix", list);
-    assert_eq!(d.lose.lines, ["A terminal in web · box (and 1 more) work here."]);
+    assert_eq!(d.lose.lines, ["A terminal in web · box and 1 more work here."]);
     assert_eq!(d.button(), Button::Remove, "removal stays offered");
 }
 

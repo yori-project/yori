@@ -8,11 +8,13 @@
 //! queue like any other change, and what git said comes back through
 //! [`on_done`].
 
-use super::changes::{List, Queued, View};
+use super::changes::{List, Made, Queued, View};
 use super::git_commands::GitCommand;
 use super::git_menu::navigation::GitMenu;
 use super::git_menu::{self, Entry};
 use super::git_picker::Picker;
+use crate::language::messages::{changes, refusals};
+use crate::language::{Message, Said, Theirs};
 use yori_client::git::action::Action;
 use yori_client::git::branch::{ALREADY_UP_TO_DATE, BranchChange};
 use yori_client::git::last_commit::LastCommit;
@@ -42,7 +44,7 @@ pub struct Outcome {
     /// It worked.
     pub ok: bool,
     /// What happened, or git's reason.
-    pub text: String,
+    pub text: Said,
     /// The same git command, for "Run in a terminal": offered on
     /// every failure of a pull, push, publish, fetch or merge.
     pub terminal: Option<Vec<String>>,
@@ -50,7 +52,7 @@ pub struct Outcome {
 
 impl Outcome {
     /// An action refused before git ran, and why.
-    pub fn refused(why: String) -> Outcome {
+    pub fn refused(why: Said) -> Outcome {
         Outcome { ok: false, text: why, terminal: None }
     }
 }
@@ -69,10 +71,10 @@ pub enum FieldPurpose {
 
 impl FieldPurpose {
     /// What the empty field says.
-    pub fn hint(self) -> &'static str {
+    pub fn hint(self) -> Message {
         match self {
-            FieldPurpose::Stash { .. } => "Stash message (optional)",
-            FieldPurpose::Rename => "The branch's new name",
+            FieldPurpose::Stash { .. } => changes::stash_message(),
+            FieldPurpose::Rename => changes::new_name(),
         }
     }
 
@@ -103,7 +105,7 @@ impl Field {
     }
 
     /// The action Enter runs, or why the text can't be used.
-    pub fn action(&self) -> Result<Action, String> {
+    pub fn action(&self) -> Result<Action, Said> {
         let text = self.text.trim();
         match self.purpose {
             FieldPurpose::Stash { new_files } => {
@@ -111,7 +113,7 @@ impl Field {
                 Ok(Action::Stash(Stash::Save { message, new_files }))
             }
             FieldPurpose::Rename => match yori_client::git::changes::bad_branch_name(text) {
-                Some(why) => Err(why),
+                Some(why) => Err(Said::AsSent(why)),
                 None => Ok(Action::Branch(BranchChange::Rename(text.to_string()))),
             },
         }
@@ -145,27 +147,27 @@ pub struct Actions {
 
 /// Why a file of `list` has no hunk to stage: only the staged and the
 /// not-staged lists do.
-pub fn no_hunks_of(list: List) -> &'static str {
+pub fn no_hunks_of(list: List) -> Message {
     match list {
-        List::Conflicts => "a conflict is resolved whole: tick its file",
-        _ => "committed changes can't be staged",
+        List::Conflicts => refusals::conflict_whole(),
+        _ => refusals::already_committed(),
     }
 }
 
 /// What a file of `list` with no hunks and nothing else to say shows in
 /// place of its lines.
-pub fn no_lines_note(list: List) -> &'static str {
+pub fn no_lines_note(list: List) -> Message {
     match list {
-        List::Conflicts => "conflict: its lines are as this branch has them",
-        _ => "no changes to its lines (its mode changed)",
+        List::Conflicts => changes::conflict_lines(),
+        _ => changes::no_line_changes(),
     }
 }
 
 /// Whether `write` may join `view`'s queue: a commit waits until every
 /// conflict is resolved, refused as the commit button says it.
-pub fn may_queue(view: &View, write: &Write) -> Result<(), String> {
+pub fn may_queue(view: &View, write: &Write) -> Result<(), Said> {
     match write {
-        Write::Commit(_) if !view.files(List::Conflicts).is_empty() => Err(view.commit_label()),
+        Write::Commit(_) if !view.files(List::Conflicts).is_empty() => Err(view.commit_label().into()),
         _ => Ok(()),
     }
 }
@@ -208,12 +210,12 @@ impl SyncStep {
 /// The sync button.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sync {
-    /// What it says: "↓3 ↑2", "Publish branch", or "Pulling…" while it runs.
-    pub label: String,
+    /// What it says: "↓3 ↑2", "Publish branch", or changes::pulling() while it runs.
+    pub label: Said,
     /// What a click runs, in order.
     pub steps: Vec<SyncStep>,
     /// Why a click does nothing now.
-    pub reason: Option<String>,
+    pub reason: Option<Said>,
 }
 
 /// The sync button of `view`; `None` until the view has read a
@@ -222,25 +224,25 @@ pub fn sync(view: &View) -> Option<Sync> {
     let read = view.read.as_ref()?;
     read.status().branch.as_ref()?;
     if let Some(Queued::Write(Write::Action(Action::Remote(running)))) = &view.writing {
-        let reason = Some("git is still running".into());
+        let reason = Some(refusals::git_running().into());
         return Some(Sync { label: running_label(running).into(), steps: Vec::new(), reason });
     }
     let steps = sync_steps(read);
     let label = match read.status().upstream {
-        Some(_) => format!("↓{} ↑{}", read.status().behind, read.status().ahead),
-        None => "Publish branch".into(),
+        Some(_) => Theirs::code(format!("↓{} ↑{}", read.status().behind, read.status().ahead)).into(),
+        None => changes::publish().into(),
     };
     let reason = git_menu::refusal(view, steps[0].entry());
     Some(Sync { label, steps, reason })
 }
 
 /// What the sync button says while `running` runs.
-fn running_label(running: &Remote) -> &'static str {
+fn running_label(running: &Remote) -> Message {
     match running {
-        Remote::Pull => "Pulling…",
-        Remote::Push => "Pushing…",
-        Remote::Fetch => "Fetching…",
-        Remote::Publish { .. } => "Publishing…",
+        Remote::Pull => changes::pulling(),
+        Remote::Push => changes::pushing(),
+        Remote::Fetch => changes::fetching(),
+        Remote::Publish { .. } => changes::publishing(),
     }
 }
 
@@ -284,22 +286,23 @@ pub fn publish_to(remotes: &[String]) -> Option<PublishTo> {
 /// undone commit's message goes back in the message field, and the
 /// sync button's push follows its pull if that worked. Called before
 /// the view takes its next change, so the push runs next.
-pub fn on_done(view: &mut View, action: &Action, result: &Result<String, String>) {
+pub fn on_done(view: &mut View, action: &Action, result: &Result<Made, Said>) {
     let push_follows = std::mem::take(&mut view.actions.push_follows);
     let outcome = match result {
-        Ok(said) => {
+        Ok(made) => {
+            let said = if let Made::Git(said) = made { said.as_str() } else { "" };
             match action {
                 Action::Remote(Remote::Pull) if push_follows => {
                     view.writes.push_front(Write::Action(Action::Remote(Remote::Push)).into());
                 }
-                Action::LastCommit(LastCommit::Undo) => view.message = said.clone(),
+                Action::LastCommit(LastCommit::Undo) => view.message = said.to_string(),
                 Action::LastCommit(LastCommit::Amend(_)) => {
                     view.message.clear();
                     view.editing = false;
                 }
                 _ => {}
             }
-            Outcome { ok: true, text: done_text(action, said), terminal: None }
+            Outcome { ok: true, text: done_text(action, said).into(), terminal: None }
         }
         Err(why) => Outcome { ok: false, text: why.clone(), terminal: action.terminal_argv() },
     };
@@ -307,40 +310,44 @@ pub fn on_done(view: &mut View, action: &Action, result: &Result<String, String>
 }
 
 /// What an action that worked says.
-fn done_text(action: &Action, said: &str) -> String {
+fn done_text(action: &Action, said: &str) -> Message {
     match action {
         Action::Remote(remote) => remote_done(remote),
         Action::Stash(stash) => stash_done(stash),
         Action::Branch(change) => branch_done(change, said),
-        Action::LastCommit(LastCommit::Amend(_)) => format!("Amended {said}").trim_end().to_string(),
-        Action::LastCommit(LastCommit::Undo) => "Undid the last commit: its changes are staged".into(),
+        Action::LastCommit(LastCommit::Amend(_)) => match said {
+            "" => changes::amended(),
+            commit => changes::amended_as(Theirs::code(commit)),
+        },
+        Action::LastCommit(LastCommit::Undo) => changes::undid(),
     }
 }
 
-fn remote_done(remote: &Remote) -> String {
+fn remote_done(remote: &Remote) -> Message {
     match remote {
-        Remote::Pull => "Pulled".into(),
-        Remote::Push => "Pushed".into(),
-        Remote::Fetch => "Fetched".into(),
-        Remote::Publish { remote, branch } => format!("Published {branch} to {remote}"),
+        Remote::Pull => changes::pulled(),
+        Remote::Push => changes::pushed(),
+        Remote::Fetch => changes::fetched(),
+        Remote::Publish { remote, branch } => changes::published(Theirs::name(branch), Theirs::name(remote)),
     }
 }
 
-fn stash_done(stash: &Stash) -> String {
+fn stash_done(stash: &Stash) -> Message {
+    let named = |n: &u32| Theirs::code(stash_name(*n));
     match stash {
-        Stash::Save { .. } => "Stashed".into(),
-        Stash::Apply(n) => format!("Applied {}", stash_name(*n)),
-        Stash::Pop(n) => format!("Popped {}", stash_name(*n)),
-        Stash::Drop(n) => format!("Dropped {}", stash_name(*n)),
+        Stash::Save { .. } => changes::stashed(),
+        Stash::Apply(n) => changes::applied(named(n)),
+        Stash::Pop(n) => changes::popped(named(n)),
+        Stash::Drop(n) => changes::dropped(named(n)),
     }
 }
 
-fn branch_done(change: &BranchChange, said: &str) -> String {
+fn branch_done(change: &BranchChange, said: &str) -> Message {
     match change {
-        BranchChange::Merge(name) if said == ALREADY_UP_TO_DATE => format!("Already up to date with {name}"),
-        BranchChange::Rename(name) => format!("Renamed to {name}"),
-        BranchChange::Delete(name) => format!("Deleted {name}"),
-        BranchChange::Merge(name) => format!("Merged {name}"),
+        BranchChange::Merge(name) if said == ALREADY_UP_TO_DATE => changes::up_to_date(Theirs::name(name)),
+        BranchChange::Rename(name) => changes::renamed_to(Theirs::name(name)),
+        BranchChange::Delete(name) => changes::deleted_branch(Theirs::name(name)),
+        BranchChange::Merge(name) => changes::merged(Theirs::name(name)),
     }
 }
 

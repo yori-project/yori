@@ -46,7 +46,7 @@ pub(crate) fn actions_asked(effects: &[Effect]) -> Vec<Action> {
 pub(crate) fn done(w: &mut T, pane: PaneId, action: Action, result: Result<&str, &str>) {
     let local = w.machines.local_id().clone();
     let job = GitJob::Write { root: "/r".into(), write: Write::Action(action) };
-    let result = result.map(|said| GitDone::Written(said.to_string())).map_err(str::to_string);
+    let result = result.map(|said| GitDone::Written(said.to_string())).map_err(Said::from);
     w.on_git_done(Some(pane), &local, job, result);
 }
 
@@ -79,10 +79,10 @@ fn a_git_command_from_a_terminals_pane_opens_its_changes_view_and_runs_there_onc
     reads(&mut w, view, read_of(crate::model::git_menu::tests::view()));
     assert!(actions_asked(&w.take_effects()).is_empty());
     let outcome = w.changes[&view].actions.outcome.clone().unwrap();
-    assert_eq!((outcome.ok, outcome.text.as_str()), (false, "feat has no upstream to pull from"));
+    assert_eq!((outcome.ok, outcome.text.in_english().as_str()), (false, "feat has no upstream to pull from"));
     // `changes.*` ones never open a view.
     let (mut w, _) = connected_one();
-    assert!(run(&mut w, GitCommand::Amend, &[]).unwrap_err().contains("no changes view open"));
+    assert!(run(&mut w, GitCommand::Amend, &[]).unwrap_err().contains("no changes view is open"));
 }
 
 #[test]
@@ -125,7 +125,10 @@ fn run_in_a_terminal_starts_the_same_git_command_then_a_shell_in_the_views_sessi
     run(&mut w, GitCommand::Fetch, &[]).unwrap();
     w.take_effects();
     w.changes_click(view, ViewHit::Actions(Hit::RunInTerminal));
-    assert_eq!(w.changes[&view].actions.outcome.clone().unwrap().text, "there's nothing to run in a terminal");
+    assert_eq!(
+        w.changes[&view].actions.outcome.clone().unwrap().text.in_english(),
+        "there's nothing to run in a terminal"
+    );
     done(&mut w, view, Action::Remote(Remote::Fetch), Err("fatal: Could not read from remote repository."));
     w.take_effects();
     let place = w.changes[&view].place.clone().expect("opened from a session's pane");
@@ -164,7 +167,7 @@ fn a_stash_is_dropped_only_after_the_question_is_answered_yes() {
     done(&mut w, view, Action::Stash(Stash::Drop(1)), Ok(""));
     w.take_effects();
     // One that isn't listed is refused, and so is a name that isn't a number.
-    assert_eq!(run(&mut w, GitCommand::StashDrop, &["7"]), Err("there's no stash@{7}".into()));
+    assert_eq!(run(&mut w, GitCommand::StashDrop, &["7"]), Err("there's no stash `7`".into()));
     assert!(run(&mut w, GitCommand::StashApply, &["latest"]).is_err());
     // With no number: apply and pop take the latest, drop asks which.
     run(&mut w, GitCommand::StashPop, &[]).unwrap();
@@ -213,7 +216,7 @@ fn a_new_action_takes_the_last_ones_outcome_away_and_a_conflict_stops_the_commit
     let (mut w, view) = opened(read_of(tracking()));
     run(&mut w, GitCommand::Fetch, &[]).unwrap();
     done(&mut w, view, Action::Remote(Remote::Fetch), Ok(""));
-    assert_eq!(w.changes[&view].actions.outcome.clone().unwrap().text, "Fetched");
+    assert_eq!(w.changes[&view].actions.outcome.clone().unwrap().text.in_english(), "Fetched");
     reads(&mut w, view, read_of(tracking()));
     run(&mut w, GitCommand::Fetch, &[]).unwrap();
     assert_eq!(w.changes[&view].actions.outcome, None);

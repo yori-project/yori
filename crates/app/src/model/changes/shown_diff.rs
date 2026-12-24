@@ -5,6 +5,7 @@
 //! a [`View`], and both go through here.
 
 use super::{DiffLayout, GitDone, GitJob, Hit, View, sizes_asked};
+use crate::language::Said;
 
 impl View {
     /// What the file shown needs read besides its patch, each asked for
@@ -28,8 +29,8 @@ impl View {
     pub fn on_diff_done(
         &mut self,
         job: GitJob,
-        result: Result<GitDone, String>,
-    ) -> Option<(GitJob, Result<GitDone, String>)> {
+        result: Result<GitDone, Said>,
+    ) -> Option<(GitJob, Result<GitDone, Said>)> {
         match job {
             GitJob::Blob { id, .. } => {
                 let text = result.map(|done| match done {

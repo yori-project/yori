@@ -7,6 +7,9 @@
 
 use super::layout::PaneId;
 use super::machines::MachineId;
+use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::{changes, refusals};
 use std::path::PathBuf;
 use yori_client::git::Branches;
 
@@ -38,7 +41,7 @@ pub struct Item {
     /// The branch it names (for a remote one, the local name it makes).
     pub name: String,
     /// What it says.
-    pub label: String,
+    pub label: Said,
 }
 
 /// The switcher, while it's open.
@@ -55,7 +58,7 @@ pub struct Switcher {
     /// The branches, once listed.
     pub branches: Option<Branches>,
     /// Why they couldn't be listed.
-    pub problem: Option<String>,
+    pub problem: Option<Said>,
     /// The row picked, among [`Switcher::items`].
     pub selected: usize,
 }
@@ -77,17 +80,21 @@ impl Switcher {
         let others = b.local.iter().filter(|l| !l.current);
         for (kind, l) in current.map(|l| (Kind::Current, l)).chain(others.map(|l| (Kind::Local, l))) {
             if wanted(&l.name) {
-                out.push(Item { kind, name: l.name.clone(), label: l.name.clone() });
+                out.push(Item { kind, name: l.name.clone(), label: Theirs::name(&l.name).into() });
             }
         }
         for r in &b.remote {
             if wanted(&r.name) {
                 let local = r.name.split_once('/').map(|(_, s)| s).unwrap_or(&r.name).to_string();
-                out.push(Item { kind: Kind::Remote, name: local, label: r.name.clone() });
+                out.push(Item { kind: Kind::Remote, name: local, label: Theirs::name(&r.name).into() });
             }
         }
         if !typed.is_empty() && !b.local.iter().any(|l| l.name == typed) {
-            out.push(Item { kind: Kind::Create, name: typed.to_string(), label: format!("Create branch {typed}") });
+            out.push(Item {
+                kind: Kind::Create,
+                name: typed.to_string(),
+                label: changes::create_branch(Theirs::name(typed)).into(),
+            });
         }
         out
     }
@@ -120,14 +127,14 @@ impl Switcher {
     }
 
     /// The branches came back (`None`: not a repository there).
-    pub fn on_branches(&mut self, result: Result<Option<Branches>, String>) {
+    pub fn on_branches(&mut self, result: Result<Option<Branches>, Said>) {
         match result {
             Ok(Some(b)) => {
                 self.branches = Some(b);
                 self.problem = None;
             }
-            Ok(None) => self.problem = Some("this folder isn't in a repository".into()),
-            Err(why) => self.problem = Some(format!("couldn't list the branches: {why}")),
+            Ok(None) => self.problem = Some(refusals::not_in_repository().into()),
+            Err(why) => self.problem = Some(changes::cant_list_branches(why).into()),
         }
         self.selected = 0;
     }
@@ -136,6 +143,7 @@ impl Switcher {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::language::InEnglish as _;
     use yori_client::git::Branch;
 
     fn branch(name: &str, current: bool) -> Branch {
@@ -152,13 +160,13 @@ mod tests {
             remote: vec![branch("origin/fix", false)],
             tracked: Vec::new(),
         })));
-        let labels: Vec<String> = s.items().into_iter().map(|i| i.label).collect();
+        let labels: Vec<String> = s.items().into_iter().map(|i| i.label.in_english()).collect();
         assert_eq!(labels, ["main", "feature", "origin/fix"]);
         s.type_text("FI");
         let items = s.items();
         assert_eq!(items.len(), 2);
         assert_eq!((items[0].kind.clone(), items[0].name.as_str()), (Kind::Remote, "fix"), "switching makes fix");
-        assert_eq!(items[1].label, "Create branch FI");
+        assert_eq!(items[1].label.in_english(), "Create branch FI");
         s.step(5);
         assert_eq!(s.picked().map(|i| i.kind), Some(Kind::Create));
         s.backspace();
@@ -166,6 +174,6 @@ mod tests {
         s.type_text("main");
         assert!(s.items().iter().all(|i| i.kind != Kind::Create), "it exists");
         s.on_branches(Ok(None));
-        assert_eq!(s.problem.as_deref(), Some("this folder isn't in a repository"));
+        assert_eq!(s.problem.in_english().as_deref(), Some("this folder isn't in a repository"));
     }
 }

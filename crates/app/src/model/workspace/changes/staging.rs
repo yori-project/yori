@@ -4,6 +4,8 @@
 
 use super::super::Workspace;
 use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::refusals;
 use crate::model::changes::List;
 use crate::model::commands::Git;
 use crate::model::layout::PaneId;
@@ -24,7 +26,7 @@ impl Workspace {
     /// Stage all (`list` Not staged) or Unstage all (Staged) in `pane`'s
     /// view: one change, queued behind any running.
     pub(super) fn stage_all(&mut self, pane: PaneId, list: List) -> Result<(), Said> {
-        let write = self.changes.get(&pane).ok_or("that changes view has closed")?.all_write(list)?;
+        let write = self.changes.get(&pane).ok_or_else(refusals::changes_closed)?.all_write(list)?;
         self.queue_write(pane, write)
     }
 
@@ -43,7 +45,7 @@ impl Workspace {
         let list = if g == Git::StageFile { List::Unstaged } else { List::Staged };
         let path = match args.first() {
             Some(p) => p.clone(),
-            None => self.changes[&pane].file().map(|(_, f)| f.path.clone()).ok_or("there's no file shown")?,
+            None => self.changes[&pane].file().map(|(_, f)| f.path.clone()).ok_or_else(refusals::no_file_shown)?,
         };
         let write = self.changes[&pane].file_write(list, &path)?;
         self.queue_write(pane, write)
@@ -55,22 +57,28 @@ impl Workspace {
     pub(super) fn named_hunk(&self, pane: PaneId, list: List, args: &[String]) -> Result<(String, usize), Said> {
         match args {
             [path, n, ..] => {
-                let n: usize = n.parse().ok().filter(|n| *n >= 1).ok_or("a hunk is numbered from 1")?;
+                let n: usize = n.parse().ok().filter(|n| *n >= 1).ok_or_else(|| hunk_usage(list))?;
                 Ok((path.clone(), n - 1))
             }
-            [_] => Err("which hunk? give the file and its number from 1".into()),
+            [_] => Err(hunk_usage(list)),
             [] => {
                 let v = &self.changes[&pane];
-                let (shown, file) = v.file().ok_or("there's no file shown")?;
+                let (shown, file) = v.file().ok_or_else(refusals::no_file_shown)?;
                 if shown != list {
                     return Err(if list == List::Unstaged {
-                        "that file's changes are staged already".into()
+                        refusals::staged_already().into()
                     } else {
-                        "that file's changes aren't staged".into()
+                        refusals::not_staged().into()
                     });
                 }
                 Ok((file.path.clone(), v.hunk))
             }
         }
     }
+}
+
+/// How a command names a hunk of `list`.
+fn hunk_usage(list: List) -> Said {
+    let command = if list == List::Unstaged { "changes.stage-hunk" } else { "changes.unstage-hunk" };
+    refusals::usage(Theirs::code(format!("{command} <file> <number>"))).into()
 }

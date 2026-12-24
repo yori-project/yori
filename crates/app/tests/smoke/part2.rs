@@ -858,7 +858,7 @@ fn changes() {
     app.until("unified again", |s| s["changes"]["layout"] == "unified");
     // The binary file: its sizes, nothing drawn.
     select_file(&app, "logo.bin");
-    app.until("logo.bin's sizes, once read", |s| notes(s).contains(&"binary, 3 B → 4 B: not shown"));
+    app.until("logo.bin's sizes, once read", |s| notes(s).contains(&"binary, 3 bytes → 4 bytes: not shown"));
     // 5 000 lines: folded until opened.
     let s = select_file(&app, "big.txt");
     assert!(notes(&s).contains(&"5000 changed lines"), "{:?}", notes(&s));
@@ -1010,7 +1010,7 @@ fn branch() {
     app.until("+1 on the bar", |s| bar(s)["diff"]["added"] == 1);
     app.run_with("git.switch-branch", &["feature"]);
     let s = app.until("asked first", |s| s["prompt"]["confirm"] == "Switch branch");
-    assert_eq!(s["prompt"]["text"], "Switch to feature? 1 changed file comes with you to feature.");
+    assert_eq!(s["prompt"]["text"], "Switch to feature? 1 uncommitted file comes with you.");
     app.click("Switch branch");
     app.until("on feature, the change with it", |s| bar(s)["branch"] == "feature" && bar(s)["diff"]["added"] == 1);
     assert_eq!(app.sh("web", "git branch --show-current").trim(), "feature");
@@ -1041,9 +1041,9 @@ fn branch() {
     app.run_with("git.switch-branch", &["clash"]);
     let s = app.until("asked first", |s| s["prompt"]["confirm"] == "Switch branch");
     let asked = s["prompt"]["text"].as_str().unwrap();
-    assert!(asked.starts_with("Switch to clash? 1 changed file comes with you to clash."), "{asked}");
+    assert!(asked.starts_with("Switch to clash? 1 uncommitted file comes with you."), "{asked}");
     // (Its session is named after its folder: `web-2`, the first being `web`.)
-    assert!(asked.contains(" a terminal in web-2 · ") && asked.ends_with(" works here."), "{asked}");
+    assert!(asked.contains(" A terminal in web-2 · ") && asked.ends_with(" works here."), "{asked}");
     app.click("Switch branch");
     let s = app.until("git's reason", |s| s["message"].as_str().is_some_and(|m| m.contains("overwritten")));
     assert_eq!(bar(&s)["branch"], "feature");

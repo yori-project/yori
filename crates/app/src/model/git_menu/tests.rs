@@ -1,5 +1,6 @@
 use super::navigation::{GitMenu, Pressed};
 use super::*;
+use crate::language::InEnglish as _;
 use crate::model::layout::TabId;
 use crate::model::machines::MachineId;
 use yori_client::git::diff::{Change, FileDiff};
@@ -55,43 +56,43 @@ fn stashed(v: &mut View) {
 }
 
 fn reason(v: &View, entry: Entry) -> Option<String> {
-    refusal(v, entry)
+    refusal(v, entry).in_english()
 }
 
 #[test]
 fn the_menu_is_pull_push_fetch_then_the_changes_rows_then_its_three_submenus_each_after_a_divider() {
     let v = tracking();
-    let labels: Vec<(&str, bool)> = top(&v).iter().map(|r| (r.label, r.divided)).collect();
+    let labels: Vec<(String, bool)> = top(&v).iter().map(|r| (r.label.in_english(), r.divided)).collect();
     assert_eq!(
         labels,
         [
-            ("Pull", false),
-            ("Push", false),
-            ("Fetch", false),
-            ("Stage all", true),
-            ("Unstage all", false),
-            ("Discard changes", false),
-            ("Commit", true),
-            ("Branch", false),
-            ("Stash", false)
+            ("Pull".into(), false),
+            ("Push".into(), false),
+            ("Fetch".into(), false),
+            ("Stage all".into(), true),
+            ("Unstage all".into(), false),
+            ("Discard changes".into(), false),
+            ("Commit".into(), true),
+            ("Branch".into(), false),
+            ("Stash".into(), false)
         ]
     );
-    assert_eq!(top(&v)[6].name(), "Commit ▸", "a submenu's row says so");
-    let commit: Vec<&str> = sub(&v, Sub::Commit).iter().map(|r| r.label).collect();
+    assert_eq!(top(&v)[6].name().in_english(), "Commit ▸", "a submenu's row says so");
+    let commit: Vec<String> = sub(&v, Sub::Commit).iter().map(|r| r.label.in_english()).collect();
     assert_eq!(commit, ["Commit", "Amend last commit", "Undo last commit"]);
-    let branch: Vec<&str> = sub(&v, Sub::Branch).iter().map(|r| r.label).collect();
+    let branch: Vec<String> = sub(&v, Sub::Branch).iter().map(|r| r.label.in_english()).collect();
     assert_eq!(branch, ["Switch branch…", "Create branch…", "Rename branch…", "Delete branch…", "Merge into current…"]);
-    let stash: Vec<(&str, bool)> = sub(&v, Sub::Stash).iter().map(|r| (r.label, r.divided)).collect();
+    let stash: Vec<(String, bool)> = sub(&v, Sub::Stash).iter().map(|r| (r.label.in_english(), r.divided)).collect();
     assert_eq!(
         stash,
         [
-            ("Stash", false),
-            ("Stash including new files", false),
-            ("Apply latest", true),
-            ("Pop latest", false),
-            ("Apply…", true),
-            ("Pop…", false),
-            ("Drop…", false)
+            ("Stash".into(), false),
+            ("Stash including new files".into(), false),
+            ("Apply latest".into(), true),
+            ("Pop latest".into(), false),
+            ("Apply…".into(), true),
+            ("Pop…".into(), false),
+            ("Drop…".into(), false)
         ]
     );
 }
@@ -99,8 +100,8 @@ fn the_menu_is_pull_push_fetch_then_the_changes_rows_then_its_three_submenus_eac
 #[test]
 fn a_branch_with_no_upstream_is_published_and_pull_says_why_it_cant() {
     let v = view();
-    assert_eq!(top(&v)[1].label, "Publish branch");
-    assert_eq!(sub(&v, Sub::Branch).last().map(|r| r.label), Some("Publish branch"));
+    assert_eq!(top(&v)[1].label.in_english(), "Publish branch");
+    assert_eq!(sub(&v, Sub::Branch).last().map(|r| r.label.in_english()).as_deref(), Some("Publish branch"));
     assert_eq!(reason(&v, Entry::Pull).as_deref(), Some("feat has no upstream to pull from"));
     assert_eq!(reason(&v, Entry::Publish), None);
     assert_eq!(reason(&v, Entry::Fetch), None);
@@ -191,10 +192,9 @@ fn conflicts_stop_a_commit_an_amend_and_a_merge_until_resolved() {
     assert!(reason(&v, Entry::Commit).is_some_and(|why| why.starts_with("nothing is staged")));
     *v.read.as_mut().unwrap().conflicts_mut() = vec![diff("a.txt"), diff("b.txt")];
     for entry in [Entry::Commit, Entry::Amend, Entry::Undo, Entry::Merge] {
-        assert_eq!(reason(&v, entry).as_deref(), Some("resolve 2 conflicts first"), "{entry:?}");
+        assert_eq!(reason(&v, entry).as_deref(), Some("Resolve 2 conflicts first"), "{entry:?}");
     }
-    assert_eq!(v.commit_label(), "Resolve 2 conflicts first");
-    assert_eq!(conflicts(1), "1 conflict");
+    assert_eq!(v.commit_label().in_english(), "Resolve 2 conflicts first");
 }
 
 #[test]
@@ -203,9 +203,9 @@ fn the_keys_move_past_dimmed_rows_open_a_submenu_and_close_it_before_the_menu() 
     let mut menu = GitMenu::default();
     // Pull is dimmed (no upstream): the first key lands on Publish branch.
     assert_eq!(menu.key(&v, "down"), Pressed::Stay);
-    assert_eq!(menu.row(&v, None).map(|r| r.label), Some("Publish branch"));
+    assert_eq!(menu.row(&v, None).map(|r| r.label.in_english()).as_deref(), Some("Publish branch"));
     assert_eq!(menu.key(&v, "up"), Pressed::Stay);
-    assert_eq!(menu.row(&v, None).map(|r| r.label), Some("Stash"), "wrapped, past Pull");
+    assert_eq!(menu.row(&v, None).map(|r| r.label.in_english()).as_deref(), Some("Stash"), "wrapped, past Pull");
     // → opens Stash ▸ on its first row that can run: none can, nothing is changed or stashed.
     menu.key(&v, "right");
     assert_eq!(menu.open, Some((Sub::Stash, None)));

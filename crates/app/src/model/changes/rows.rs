@@ -5,6 +5,8 @@ use super::against;
 use super::binary::binary_note;
 use super::words::words;
 use super::{BIG_FILE, DiffLayout, List, View};
+use crate::language::messages::changes;
+use crate::language::{Message, Theirs};
 use std::rc::Rc;
 use yori_client::git::diff::{Change, FileDiff, Hunk, LineKind};
 
@@ -48,7 +50,7 @@ pub enum Row {
         lines: u32,
     },
     /// Something said in place of a diff: binary, folded, nothing to show.
-    Note(String),
+    Note(Message),
     /// A file over [`BIG_FILE`] changed lines, folded until opened.
     Big(u64),
 }
@@ -66,7 +68,7 @@ pub(super) struct RowsKey {
 }
 impl View {
     /// What a read with no file to list says in place of a diff.
-    fn nothing_note(&self) -> String {
+    fn nothing_note(&self) -> Message {
         against::Against::of(&self.compare, self.read.as_ref()).nothing_note()
     }
 
@@ -176,11 +178,11 @@ impl View {
 }
 /// What a file with no hunks says: renamed only, a new file not shown,
 /// or no lines in `list`.
-fn no_hunks_note(list: List, file: &FileDiff) -> String {
+fn no_hunks_note(list: List, file: &FileDiff) -> Message {
     match file.change {
-        Change::Renamed => format!("renamed from {}, unchanged", file.from.as_deref().unwrap_or("?")),
-        Change::New => "new file: too many new files to show them all, or an empty one".into(),
-        _ => super::super::git_actions::no_lines_note(list).into(),
+        Change::Renamed => changes::renamed_from(Theirs::path(file.from.as_deref().unwrap_or("?"))),
+        Change::New => changes::new_not_shown(),
+        _ => super::super::git_actions::no_lines_note(list),
     }
 }
 
