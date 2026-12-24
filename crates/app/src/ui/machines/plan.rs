@@ -40,7 +40,7 @@ pub(super) struct Plan<'a> {
     pub(super) foot: FootPlan,
     pub(super) version: VersionPlan,
     /// Its home relay address row (editable for owned online machines).
-    pub(super) home_relay: HomeRelayPlan,
+    pub(super) home_relay: Option<HomeRelayPlan>,
     /// Its "Reach from anywhere": none on this machine.
     pub(super) relay: super::relay::RelayPlan,
     /// Its forwards: none on a machine shared with this home.
@@ -118,7 +118,7 @@ impl Plan<'_> {
             height += CHIP + 6.0;
         }
         height += self.ssh_lines.len() as f32 * LINE;
-        height += self.home_relay.height + self.relay.height + self.forwards.height;
+        height += self.home_relay.as_ref().map_or(0.0, |relay| relay.height) + self.relay.height + self.forwards.height;
         height += 8.0 + 1.0;
         height += match &self.foot {
             FootPlan::Buttons(..) => 12.0 + BUTTON + PAD,

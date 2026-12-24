@@ -1,6 +1,8 @@
 //! The card's text fields, and typing into the one being edited.
 
 use super::{Connect, MAX_FIELD, Page};
+use crate::language::Message;
+use crate::language::messages::{connect, machines};
 
 /// One of the card's text fields.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -22,14 +24,14 @@ pub enum FieldId {
 
 impl FieldId {
     /// Its label, as drawn and as its field is named.
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> Message {
         match self {
-            FieldId::Address => "SSH address",
-            FieldId::KeyName => "Call it",
-            FieldId::Key => "Device key",
-            FieldId::KeyAddress => "Address",
-            FieldId::AnywhereAddress => "Paste the address it shows",
-            FieldId::Password => "Password",
+            FieldId::Address => machines::ssh_address(),
+            FieldId::KeyName => connect::call_it(),
+            FieldId::Key => connect::device_key(),
+            FieldId::KeyAddress => connect::address(),
+            FieldId::AnywhereAddress => connect::paste_address(),
+            FieldId::Password => connect::password(),
         }
     }
 

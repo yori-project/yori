@@ -3,8 +3,9 @@
 
 use super::super::layout::PaneId;
 use super::address::{refuse_address, refuse_name};
-use super::plain_why::lower_first;
 use super::{Asked, Connect, ConnectEffect, FieldId, Heard, Installing, Page, Run, RunEnd, RunStep};
+use crate::language::messages::connect;
+use crate::language::{Said, Theirs};
 use std::path::PathBuf;
 
 impl Connect {
@@ -18,7 +19,7 @@ impl Connect {
             r.refreshed = true;
             out.refresh = true;
             if let RunEnd::Done { name, warning, .. } = end {
-                self.said = Some(added_said(name, warning.as_deref()));
+                self.said = Some(added_said(name, warning.clone()));
                 if self.open {
                     out.effects.extend(self.close());
                 }
@@ -40,11 +41,11 @@ impl Connect {
     /// The SSH run's command for `dest` (called `name`, if given), or why
     /// not: `yori connect <dest> [--name <name>] [--events <file>]`, with
     /// the `yori` found, and its events file. One run at a time.
-    pub fn run_command(&mut self, dest: &str, name: Option<&str>) -> Result<(Vec<String>, Option<PathBuf>), String> {
+    pub fn run_command(&mut self, dest: &str, name: Option<&str>) -> Result<(Vec<String>, Option<PathBuf>), Said> {
         let dest = dest.trim();
         let name = name.map(str::trim).filter(|n| !n.is_empty());
         if let Some(r) = self.run.as_ref().filter(|r| !r.is_over()) {
-            let why = format!("adding {} is under way: finish or cancel it first", r.short());
+            let why = Said::from(connect::busy(Theirs::name(r.short())));
             self.refused = Some(why.clone());
             return Err(why);
         }
@@ -132,16 +133,16 @@ impl Connect {
 
     /// An answer to the run's question `asked`: the run's terminal and
     /// what to type into it (`y` or `n`, and Enter), or why not.
-    pub fn answer_run(&mut self, asked: Asked, yes: bool) -> Result<(PaneId, Vec<u8>), String> {
+    pub fn answer_run(&mut self, asked: Asked, yes: bool) -> Result<(PaneId, Vec<u8>), Said> {
         let Some(r) = self.run.as_mut().filter(|r| !r.is_over()) else {
-            return Err("no machine is being added over SSH".into());
+            return Err(connect::no_run().into());
         };
         match &r.question {
             Some((q, _)) if *q == asked => {}
-            _ => return Err(format!("{} isn't being asked now", asked.command())),
+            _ => return Err(connect::not_asked(Theirs::id(asked.command())).into()),
         }
         if r.answering.is_some() {
-            return Err("answered already: waiting for it to go on".into());
+            return Err(connect::answered_run().into());
         }
         r.answering = Some(asked);
         Ok((r.pane, if yes { b"y\r".to_vec() } else { b"n\r".to_vec() }))
@@ -155,24 +156,24 @@ impl Connect {
     }
 
     /// "Back" from a run that failed: the list again (its tab is kept).
-    pub fn dismiss_run(&mut self) -> Result<(), String> {
+    pub fn dismiss_run(&mut self) -> Result<(), Said> {
         match &self.run {
             Some(r) if r.is_over() => {
                 self.run = None;
                 self.page = Page::List;
                 Ok(())
             }
-            Some(_) => Err("it's still under way".into()),
-            None => Err("no machine is being added over SSH".into()),
+            Some(_) => Err(connect::still_running().into()),
+            None => Err(connect::no_run().into()),
         }
     }
 }
 
 /// What the footer says of a run that added its machine `name`, with its
 /// warning if it has one.
-fn added_said(name: &str, warning: Option<&str>) -> String {
+fn added_said(name: &str, warning: Option<Said>) -> Said {
     match warning {
-        Some(w) => format!("{name} is added, but {}", lower_first(w)),
-        None => format!("{name} is connected"),
+        Some(warning) => connect::added_warning(Theirs::name(name), warning).into(),
+        None => connect::connected(Theirs::name(name)).into(),
     }
 }

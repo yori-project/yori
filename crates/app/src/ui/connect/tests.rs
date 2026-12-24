@@ -136,7 +136,7 @@ fn at_its_code(kind: PairKind, peer_said_yes: bool) -> Workspace {
         peer: "build".into(),
         fingerprint,
         code: "482 · 913".into(),
-        lets_in: "This machine will be able to run anything on build as bob.".into(),
+        lets_in: crate::language::Said::AsSent("This machine will be able to run anything on build as bob.".into()),
         answered: None,
         peer_said_yes,
     };

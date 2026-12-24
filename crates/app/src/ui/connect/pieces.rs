@@ -3,10 +3,13 @@
 //! card's look. Its own module as what every step of the card draws with.
 
 use super::{BUTTON, FIELD, Hit};
+use crate::language::messages::connect;
+use crate::language::{Said, Shown, Theirs};
 use crate::model::connect::FieldId;
 use crate::model::layout::Rect;
 use crate::model::theme::Rgba;
 use crate::model::workspace::Workspace;
+use crate::ui::machines::wrap_shown;
 use crate::ui::scene::{Item, Look, Scene, Target, baseline, over};
 use crate::ui::text::{Face, Fonts};
 
@@ -20,7 +23,7 @@ pub(super) fn text(
     y: f32,
     h: f32,
     colour: Rgba,
-    t: String,
+    t: Shown,
 ) {
     s.items.push(Item::Text {
         x,
@@ -29,33 +32,15 @@ pub(super) fn text(
         size,
         spacing: 0.0,
         colour,
-        text: t.into(),
+        text: t,
     });
-}
-
-/// `t` broken into lines at most `width` wide, at spaces.
-pub(super) fn wrap(fonts: &mut Fonts, face: Face, size: f32, t: &str, width: f32) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut line = String::new();
-    for word in t.split(' ') {
-        let tried = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-        if !line.is_empty() && fonts.measure(face, size, &tried) > width {
-            lines.push(std::mem::replace(&mut line, word.to_string()));
-        } else {
-            line = tried;
-        }
-    }
-    if !line.is_empty() {
-        lines.push(line);
-    }
-    lines.into_iter().map(|l| fonts.fit(face, size, &l, width)).collect()
 }
 
 /// `t` in the mono face broken into lines at most `width` wide, at any
 /// character: an address or a key has no spaces to break at.
-pub(super) fn mono_lines(fonts: &mut Fonts, size: f32, t: &str, width: f32) -> Vec<String> {
+pub(super) fn mono_lines(fonts: &mut Fonts, size: f32, t: &Shown, width: f32) -> Vec<Shown> {
     let per = (width / fonts.measure(Face::Mono, size, "0")).floor().max(1.0) as usize;
-    t.chars().collect::<Vec<_>>().chunks(per).map(|chunk| chunk.iter().collect()).collect()
+    t.split(t.text().chars().collect::<Vec<_>>().chunks(per).map(|chunk| chunk.iter().collect()).collect())
 }
 
 /// How a line is drawn: its face, size and colour.
@@ -68,11 +53,11 @@ pub(super) struct Style {
 
 /// `t` wrapped and each line centred in `at`'s width, from its top, a
 /// line each 1.5 sizes: where it ends.
-pub(super) fn centred(s: &mut Scene, fonts: &mut Fonts, at: Rect, style: Style, t: &str) -> f32 {
+pub(super) fn centred(s: &mut Scene, fonts: &mut Fonts, at: Rect, style: Style, t: &Shown) -> f32 {
     let line_h = (style.size * 1.5).round();
     let mut y = at.y;
-    for line in wrap(fonts, style.face, style.size, t, at.w) {
-        let x = at.x + ((at.w - fonts.measure(style.face, style.size, &line)) / 2.0).round();
+    for line in wrap_shown(fonts, style.face, style.size, t, at.w) {
+        let x = at.x + ((at.w - fonts.measure(style.face, style.size, line.text())) / 2.0).round();
         text(s, fonts, style.face, style.size, x, y, line_h, style.colour, line);
         y += line_h;
     }
@@ -81,10 +66,19 @@ pub(super) fn centred(s: &mut Scene, fonts: &mut Fonts, at: Rect, style: Style, 
 
 /// Wrapped text from `y`, a line each 1.5 sizes: where it ends.
 #[allow(clippy::too_many_arguments)] // a paragraph: where, in what, and what
-pub(super) fn para(s: &mut Scene, fonts: &mut Fonts, size: f32, x: f32, y: f32, w: f32, colour: Rgba, t: &str) -> f32 {
+pub(super) fn para(
+    s: &mut Scene,
+    fonts: &mut Fonts,
+    size: f32,
+    x: f32,
+    y: f32,
+    w: f32,
+    colour: Rgba,
+    t: &Shown,
+) -> f32 {
     let line_h = (size * 1.5).round();
     let mut y = y;
-    for line in wrap(fonts, Face::Ui, size, t, w) {
+    for line in wrap_shown(fonts, Face::Ui, size, t, w) {
         text(s, fonts, Face::Ui, size, x, y, line_h, colour, line);
         y += line_h;
     }
@@ -108,6 +102,11 @@ impl<'a> Ink<'a> {
         Ink { look, base, small: base * 12.0 / 13.0, label: base * 11.0 / 13.0 }
     }
 
+    /// `said` in the language shown.
+    pub(super) fn show(&self, said: impl Into<Said>) -> Shown {
+        self.look.show(said)
+    }
+
     pub(super) fn hovered(&self, hit: &Hit) -> bool {
         matches!(&self.look.hover, Some(Target::Connect(h)) if h == hit)
     }
@@ -126,8 +125,8 @@ pub(super) fn button(
     fonts: &mut Fonts,
     x: f32,
     y: f32,
-    label: &str,
-    name: &str,
+    label: &Shown,
+    name: &Shown,
     hit: Hit,
     primary: bool,
 ) -> f32 {
@@ -142,35 +141,44 @@ pub(super) fn button(
         s.rect(rect, if hovered { ui.selected } else { over(ui.text.with_alpha(0.1), ui.dialog) }, BUTTON / 2.0);
     }
     let colour = if primary { ui.text_on_accent } else { ui.text };
-    text(s, fonts, face, ink.base, x + 14.0, y, BUTTON, colour, label.to_string());
-    s.hit_area(rect, Target::Connect(hit), name.to_string());
+    text(s, fonts, face, ink.base, x + 14.0, y, BUTTON, colour, label.clone());
+    s.hit_area(rect, Target::Connect(hit), name.clone());
     w
 }
 
 /// A button `label` at `(x, y)` that can't be pressed yet: dimmed, and
 /// nothing to click. Its width.
-pub(super) fn disabled_button(s: &mut Scene, ink: &Ink, fonts: &mut Fonts, at: (f32, f32), label: &str) -> f32 {
+pub(super) fn disabled_button(s: &mut Scene, ink: &Ink, fonts: &mut Fonts, at: (f32, f32), label: &Shown) -> f32 {
     let ui = &ink.look.theme.ui;
     let (x, y) = at;
     let w = button_w(fonts, ink, label);
     s.rect(Rect::new(x, y, w, BUTTON), over(ui.text.with_alpha(0.06), ui.dialog), BUTTON / 2.0);
-    text(s, fonts, Face::UiSemibold, ink.base, x + 14.0, y, BUTTON, ui.label, label.to_string());
+    text(s, fonts, Face::UiSemibold, ink.base, x + 14.0, y, BUTTON, ui.label, label.clone());
     w
 }
 
 /// The width a button `label` takes.
-pub(super) fn button_w(fonts: &mut Fonts, ink: &Ink, label: &str) -> f32 {
-    fonts.measure(Face::UiSemibold, ink.base, label) + 28.0
+pub(super) fn button_w(fonts: &mut Fonts, ink: &Ink, label: &Shown) -> f32 {
+    fonts.measure(Face::UiSemibold, ink.base, label.text()) + 28.0
 }
 
 /// A small link in the rows' colour, `h` high at `(x, y)`: its width.
 #[allow(clippy::too_many_arguments)] // a control: where, what, and how it looks
-pub(super) fn link(s: &mut Scene, ink: &Ink, fonts: &mut Fonts, x: f32, y: f32, h: f32, label: &str, hit: Hit) -> f32 {
+pub(super) fn link(
+    s: &mut Scene,
+    ink: &Ink,
+    fonts: &mut Fonts,
+    x: f32,
+    y: f32,
+    h: f32,
+    label: &Shown,
+    hit: Hit,
+) -> f32 {
     let ui = &ink.look.theme.ui;
     let colour = if ink.hovered(&hit) { ui.text } else { ui.secondary };
-    let w = fonts.measure(Face::Ui, ink.small, label);
-    text(s, fonts, Face::Ui, ink.small, x, y, h, colour, label.to_string());
-    s.hit_area(Rect::new(x, y, w, h), Target::Connect(hit), label.to_string());
+    let w = fonts.measure(Face::Ui, ink.small, label.text());
+    text(s, fonts, Face::Ui, ink.small, x, y, h, colour, label.clone());
+    s.hit_area(Rect::new(x, y, w, h), Target::Connect(hit), label.clone());
     w
 }
 
@@ -183,8 +191,8 @@ pub(super) fn heading(
     fonts: &mut Fonts,
     x: f32,
     y: f32,
-    label: &str,
-    aside: Option<&str>,
+    label: &Shown,
+    aside: Option<Shown>,
 ) -> f32 {
     let ui = &ink.look.theme.ui;
     let h = 20.0;
@@ -196,11 +204,11 @@ pub(super) fn heading(
         size: ink.label,
         spacing: 0.8,
         colour: ui.label,
-        text: caps.clone().into(),
+        text: caps.clone(),
     });
     if let Some(aside) = aside {
-        let w = fonts.measure(Face::UiSemibold, ink.label, &caps) + 0.8 * caps.chars().count() as f32;
-        text(s, fonts, Face::Ui, ink.small, x + w + 10.0, y, h, ui.label.with_alpha(0.8), aside.to_string());
+        let w = fonts.measure(Face::UiSemibold, ink.label, caps.text()) + 0.8 * caps.text().chars().count() as f32;
+        text(s, fonts, Face::Ui, ink.small, x + w + 10.0, y, h, ui.label.with_alpha(0.8), aside);
     }
     y + h + 4.0
 }
@@ -214,14 +222,14 @@ pub(super) fn copyable(s: &mut Scene, ink: &Ink, fonts: &mut Fonts, x: f32, y: f
     let rect = Rect::new(x, y, tw + 10.0 + 8.0 + 14.0 + 10.0, 26.0);
     let hovered = ink.hovered(&hit);
     s.boxed(rect, if hovered { ui.selected } else { ui.field }, ui.divider, 1.0, 8.0);
-    text(s, fonts, Face::Mono, ink.small, x + 10.0, y, rect.h, ui.secondary, line.to_string());
+    text(s, fonts, Face::Mono, ink.small, x + 10.0, y, rect.h, ui.secondary, ink.show(Theirs::code(line)));
     // Two squares, one over the other.
     let (ix, iy) = (x + 10.0 + tw + 8.0, y + 6.5);
     let colour = if hovered { ui.text } else { ui.label };
     let st = crate::ui::files::STROKE;
     s.boxed(Rect::new(ix, iy, 9.0, 9.0), Rgba::default(), colour, st, 2.0);
     s.boxed(Rect::new(ix + 4.0, iy + 4.0, 9.0, 9.0), if hovered { ui.selected } else { ui.field }, colour, st, 2.0);
-    s.hit_area(rect, Target::Connect(hit), format!("Copy {line}"));
+    s.hit_area(rect, Target::Connect(hit), ink.show(connect::copy_line(Theirs::code(line))));
     rect.bottom()
 }
 
@@ -234,7 +242,7 @@ pub(super) fn field_box(
     w: &Workspace,
     id: FieldId,
     rect: Rect,
-    placeholder: &str,
+    placeholder: &Shown,
     mono: bool,
 ) -> f32 {
     let ui = &ink.look.theme.ui;
@@ -252,7 +260,7 @@ pub(super) fn field_box(
     };
     let room = rect.w - 24.0 - 4.0;
     if typed.is_empty() {
-        let p = fonts.fit(Face::Ui, ink.base, placeholder, room);
+        let p = fonts.fit_shown(Face::Ui, ink.base, placeholder.clone(), room);
         text(s, fonts, Face::Ui, ink.base, rect.x + 12.0, rect.y, rect.h, ui.label, p);
     } else {
         // The end of what's typed shows, where the caret is.
@@ -263,13 +271,13 @@ pub(super) fn field_box(
             from += 1;
             shown = format!("…{}", chars[from..].iter().collect::<String>());
         }
-        text(s, fonts, face, ink.base, rect.x + 12.0, rect.y, rect.h, ui.text, shown);
+        text(s, fonts, face, ink.base, rect.x + 12.0, rect.y, rect.h, ui.text, ink.show(Theirs::typed(shown)));
     }
     if editing && ink.look.focused {
         let shown_w = if typed.is_empty() { 0.0 } else { fonts.measure(face, ink.base, typed).min(room) };
         s.rect(Rect::new((rect.x + 12.0 + shown_w + 1.0).round(), rect.y + 9.0, 1.5, rect.h - 18.0), ui.accent, 0.0);
     }
-    s.hit_area(rect, Target::Connect(Hit::Field(id)), id.label().to_string());
+    s.hit_area(rect, Target::Connect(Hit::Field(id)), ink.show(id.label()));
     rect.bottom()
 }
 
@@ -284,10 +292,10 @@ pub(super) fn field(
     x: f32,
     y: f32,
     width: f32,
-    placeholder: &str,
+    placeholder: &Shown,
     mono: bool,
 ) -> f32 {
     let ui = &ink.look.theme.ui;
-    text(s, fonts, Face::Ui, ink.small, x, y, 18.0, ui.muted, id.label().to_string());
+    text(s, fonts, Face::Ui, ink.small, x, y, 18.0, ui.muted, ink.show(id.label()));
     field_box(s, ink, fonts, w, id, Rect::new(x, y + 18.0 + 4.0, width, FIELD), placeholder, mono)
 }

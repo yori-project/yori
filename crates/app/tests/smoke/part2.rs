@@ -569,7 +569,7 @@ fn files() {
 
 impl Smoke {
     /// Run a command by id with `args`; it must succeed.
-    fn run_with(&self, id: &str, args: &[&str]) {
+    pub(crate) fn run_with(&self, id: &str, args: &[&str]) {
         let r = self.try_run(id, args);
         assert_eq!(r["ok"], true, "`do {id} {args:?}`: {r}");
     }
@@ -1534,6 +1534,8 @@ fn connect() {
     app.until("the card closed", |s| s["connect"]["card"] == false);
     app.run("machine.connect");
     app.until("the card again", |s| s["connect"]["card"] == true && s["connect"]["shows"] == "list");
+    // It looks nearby anew, and what that comes to moves the buttons below.
+    app.until_within(WAIT, "done looking nearby again", |s| s["connect"]["nearby"]["state"] == "failed");
     // Advanced: the device key.
     app.click("Advanced");
     let s = app.until("Advanced", |s| s["connect"]["shows"] == "advanced" && s["connect"]["editing"] == "key");
@@ -1553,7 +1555,7 @@ fn connect() {
     let s = app.state();
     let why = s["connect_anywhere_unavailable"].as_str().unwrap_or_default();
     assert!(why.starts_with("This machine has no relay yet"), "{why}");
-    assert!(!yori_automation::state::labels(&s).contains(&"Pair from anywhere"));
+    assert!(!yori_automation::state::labels(&s).contains(&"From anywhere, through its relay"));
     app.click("Let another device add this one");
     app.until("the window open, waiting", |s| {
         s["connect"]["pairing"]["kind"] == "window" && s["connect"]["pairing"]["stage"] == "waiting"

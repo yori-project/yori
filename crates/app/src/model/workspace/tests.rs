@@ -1284,7 +1284,7 @@ fn an_ssh_run_starts_behind_the_card_is_followed_answered_and_its_tab_closed_onc
     w.run(Command::ConnectMachine, &[]).unwrap();
     w.take_effects();
     let err = w.run(Command::InstallMachine, &["-oProxyCommand=x".into()]).unwrap_err().in_english();
-    assert!(err.contains("starts with `-`"), "{err}");
+    assert!(err.contains("can't start with a dash"), "{err}");
     assert!(w.take_effects().is_empty(), "nothing started");
     w.connect.yori = Some("/opt/yori".into());
     w.run(Command::InstallMachine, &["deploy@build.example.com".into(), "build-vps".into()]).unwrap();

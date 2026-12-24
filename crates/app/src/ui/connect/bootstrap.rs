@@ -4,6 +4,9 @@
 
 use super::pieces::{Ink, button, button_w, link, mono_lines, para, text};
 use super::{BUTTON, Hit, look};
+use crate::language::Theirs;
+use crate::language::messages::{connect, sharing};
+use crate::model::connect::anywhere::{ADDRESS_START, PAIR_ANYWHERE_COMMAND};
 use crate::model::layout::Rect;
 use crate::model::workspace::Workspace;
 use crate::ui::scene::{Scene, over};
@@ -18,17 +21,13 @@ pub(super) fn bootstrap_view(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mu
     let (x, mut y, inner) = (at.x, at.y, at.w);
     let ui = &ink.look.theme.ui;
     let Some(boot) = &w.connect.bootstrap else { return y };
-    let intro = format!(
-        "Run this command in PowerShell or Terminal to let this device into {} (if yori isn't installed there yet, \
-         install the Linux release package first):",
-        boot.dest
-    );
+    let intro = ink.show(connect::bootstrap(Theirs::address(&boot.dest)));
     y = para(s, fonts, ink.small, x, y, inner, ui.secondary, &intro) + 12.0;
 
     // Command box.
     let under = s.items.len();
     let pad = 10.0;
-    let lines = mono_lines(fonts, ink.small, &boot.command, (inner - 2.0 * pad).max(40.0));
+    let lines = mono_lines(fonts, ink.small, &ink.show(Theirs::code(&boot.command)), (inner - 2.0 * pad).max(40.0));
     let box_h = lines.len().max(1) as f32 * LINE + 2.0 * pad;
     let cmd_box = Rect::new(x, y, inner, box_h);
     s.boxed(cmd_box, over(ui.text.with_alpha(0.04), ui.dialog), ui.divider, 1.0, 10.0);
@@ -40,15 +39,18 @@ pub(super) fn bootstrap_view(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mu
 
     // Copy + Open in terminal buttons.
     let copied = w.connect.anywhere.copied.as_deref() == Some(boot.command.as_str());
-    let copy_label = if copied { "Copied" } else { "Copy command" };
-    let cw =
-        button(s, ink, fonts, x, y, copy_label, "Copy SSH bootstrap command", Hit::Copy(boot.command.clone()), true);
-    let open_label = if cfg!(windows) { "Open in PowerShell" } else { "Run in terminal" };
-    button(s, ink, fonts, x + cw + 8.0, y, open_label, "Open SSH bootstrap command", Hit::LaunchBootstrap, false);
+    let copy = ink.show(if copied { sharing::copied() } else { connect::copy_command() });
+    let cw = button(s, ink, fonts, x, y, &copy, &copy, Hit::Copy(boot.command.clone()), true);
+    let open = ink.show(connect::open_in_terminal());
+    button(s, ink, fonts, x + cw + 8.0, y, &open, &open, Hit::LaunchBootstrap, false);
     y += BUTTON + 14.0;
 
-    let next = "Then paste the server's key and address in Advanced, or run yori pair --anywhere there and paste its y1: code.";
-    y = para(s, fonts, ink.small, x, y, inner, ui.muted, next) + 12.0;
+    let next = ink.show(connect::bootstrap_next(
+        connect::advanced(),
+        Theirs::code(PAIR_ANYWHERE_COMMAND),
+        Theirs::code(ADDRESS_START),
+    ));
+    y = para(s, fonts, ink.small, x, y, inner, ui.muted, &next) + 12.0;
     bootstrap_footer(s, w, ink, fonts, Rect::new(x, y, inner, 0.0))
 }
 
@@ -59,10 +61,12 @@ fn bootstrap_footer(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mut Fonts, 
     let line_h = ink.line_h();
     s.rect(Rect::new(x, y, inner, 1.0), ui.divider, 0.0);
     y += 12.0;
-    link(s, ink, fonts, x, y + (BUTTON - line_h) / 2.0, line_h, "Back", Hit::Back);
-    let adv_w = button_w(fonts, ink, "Advanced");
-    button(s, ink, fonts, x + inner - adv_w, y, "Advanced", "Open Advanced key form", Hit::Advanced, false);
-    let y1_w = fonts.measure(Face::Ui, ink.small, "Pair by y1:");
+    link(s, ink, fonts, x, y + (BUTTON - line_h) / 2.0, line_h, &ink.show(connect::back()), Hit::Back);
+    let advanced = ink.show(connect::advanced());
+    let adv_w = button_w(fonts, ink, &advanced);
+    button(s, ink, fonts, x + inner - adv_w, y, &advanced, &advanced, Hit::Advanced, false);
+    let by_address = ink.show(connect::pair_by_address(Theirs::code(ADDRESS_START)));
+    let y1_w = fonts.measure(Face::Ui, ink.small, by_address.text());
     link(
         s,
         ink,
@@ -70,12 +74,12 @@ fn bootstrap_footer(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mut Fonts, 
         x + inner - adv_w - 14.0 - y1_w,
         y + (BUTTON - line_h) / 2.0,
         line_h,
-        "Pair by y1:",
+        &by_address,
         Hit::ToPaste,
     );
     y += BUTTON;
     if let Some(why) = &w.connect.refused {
-        y = para(s, fonts, ink.small, x, y + 8.0, inner, ui.needs_you_text, why);
+        y = para(s, fonts, ink.small, x, y + 8.0, inner, ui.needs_you_text, &ink.show(why.clone()));
     }
     y
 }

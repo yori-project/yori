@@ -5,6 +5,8 @@
 
 use super::address::{refuse_address, refuse_name};
 use super::{Connect, Page};
+use crate::language::messages::connect;
+use crate::language::{Said, Theirs};
 
 /// An SSH bootstrap step shown in remote-only mode in place of a local
 /// `yori connect` terminal run.
@@ -54,18 +56,18 @@ pub fn build_bootstrap(
     name: Option<&str>,
     device_key: &str,
     device_name: &str,
-) -> Result<SshBootstrap, String> {
+) -> Result<SshBootstrap, Said> {
     let dest = dest.trim();
     let name = name.map(str::trim).filter(|n| !n.is_empty());
     if let Some(why) = refuse_address(dest).or_else(|| name.and_then(refuse_name)) {
         return Err(why);
     }
     if !is_safe_ssh_dest(dest) {
-        return Err(format!("`{dest}` contains characters not allowed in an SSH address"));
+        return Err(connect::address_characters(Theirs::typed(dest)).into());
     }
     let key = device_key.trim();
     if !is_safe_device_key(key) {
-        return Err("this device's public key isn't ready yet: try again in a moment".into());
+        return Err(connect::key_not_ready().into());
     }
     let trust_name = sanitize_device_name(device_name);
     // Uses `sh -lc '...'` with no `$` characters so PowerShell, cmd.exe, and
@@ -99,7 +101,7 @@ fn sanitize_device_name(raw: &str) -> String {
 
 impl Connect {
     /// Prepare the remote-only SSH bootstrap card for `dest`.
-    pub fn start_bootstrap(&mut self, dest: &str, name: Option<&str>, device_name: &str) -> Result<(), String> {
+    pub fn start_bootstrap(&mut self, dest: &str, name: Option<&str>, device_name: &str) -> Result<(), Said> {
         let key = self.device_key.as_deref().unwrap_or_default();
         let boot = match build_bootstrap(dest, name, key, device_name) {
             Ok(boot) => boot,

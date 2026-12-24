@@ -90,9 +90,9 @@ pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
         "agent_picker": agent_picker(w),
         "settings": settings_json(w),
         "agents_view": agents_view(w),
-        "connect": w.connect.to_json(&w.hosts_to_add(), &w.paired_machines()),
+        "connect": w.connect.to_json(&w.languages, &w.hosts_to_add(), &w.paired_machines()),
         // Why a machine anywhere can't be added here.
-        "connect_anywhere_unavailable": w.anywhere_unavailable(),
+        "connect_anywhere_unavailable": w.anywhere_unavailable().as_ref().map(words),
         "viewer": viewer(w),
         "changes": changes_json(w),
         "history": history_json(w, ui),

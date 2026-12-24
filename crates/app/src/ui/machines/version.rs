@@ -163,12 +163,7 @@ pub(super) fn draw_version(
     }
     if v.typing {
         y += 4.0;
-        let shown = w.machine_settings.typing.as_ref().map(|t| t.text.clone()).unwrap_or_default();
-        let r = Rect::new(value_x, y, (right - value_x).clamp(0.0, VERSION_FIELD), FIELD);
-        let target = Target::CardField(m.id.clone(), CardField::Version);
-        let hint = look.show(machines::the_latest_release());
-        let name = look.show(machines::version_for(Theirs::name(&m.name)));
-        field(s, look, fonts, r, Face::Mono, &shown, hint, true, target, name);
+        version_field(s, w, look, fonts, Rect::new(value_x, y, (right - value_x).clamp(0.0, VERSION_FIELD), FIELD), m);
         y += FIELD;
     } else if !v.offers.is_empty() && !v.beside {
         y += 6.0;
@@ -180,4 +175,13 @@ pub(super) fn draw_version(
         y += BUTTON;
     }
     y + 8.0
+}
+
+/// The field a version to update `m` to is typed in.
+fn version_field(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, rect: Rect, m: &MachineView) {
+    let typed = w.machine_settings.typing.as_ref().map(|t| t.text.clone()).unwrap_or_default();
+    let target = Target::CardField(m.id.clone(), CardField::Version);
+    let hint = look.show(machines::the_latest_release());
+    let name = look.show(machines::version_for(Theirs::name(&m.name)));
+    field(s, look, fonts, rect, Face::Mono, &typed, hint, true, target, name);
 }

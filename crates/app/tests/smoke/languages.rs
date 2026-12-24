@@ -2,8 +2,12 @@
 //! read as they edit it, and those in the language made for tests, in which
 //! every word drawn must come from a pack: `test_language` (the footer),
 //! `test_language_window` (the sidebar, tabs and pane bars),
-//! `test_language_settings`, `test_language_jump` and
-//! `test_language_sharing` (the Share dialog, a person's card and the chat).
+//! `test_language_settings`, `test_language_jump`,
+//! `test_language_sharing` (the Share dialog, a person's card and the chat)
+//! and `test_language_machines` (the machines' cards and Add a machine).
+
+#[path = "languages/machines.rs"]
+mod machines;
 
 use super::*;
 

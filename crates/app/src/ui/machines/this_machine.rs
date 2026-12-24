@@ -33,7 +33,7 @@ pub(super) fn this_height(w: &Workspace, look: &Look, fonts: &mut Fonts, width: 
         + 1.0
         + 8.0
         + version.height
-        + home_relay.height
+        + home_relay.map_or(0.0, |relay| relay.height)
         + PAD
         - 8.0
 }
@@ -152,5 +152,5 @@ fn this_settings(ink: Ink, (left, right): (f32, f32), mut y: f32) {
     s.rect(Rect::new(left, y, inner, 1.0), look.theme.ui.divider, 0.0);
     y += 1.0 + 8.0;
     let y = draw_version(s, w, look, fonts, &version, m, left, right, y);
-    draw_home_relay(Ink { s, w, look, fonts }, &home_relay, m, (left, right), y);
+    draw_home_relay(Ink { s, w, look, fonts }, home_relay.as_ref(), m, (left, right), y);
 }

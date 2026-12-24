@@ -3359,8 +3359,8 @@ labels (spaced dim capitals).
   came, with Look again.
 - **Not nearby** (the board `AddMachineAnywhere`): one
   row, "From anywhere, through its relay" / "Pair by the y1: address it
-  shows, then compare six digits.", and Pair ("Pair from anywhere"),
-  which opens the paste step below. While this machine's daemon says it
+  shows, then compare six digits.", and Pair (named by the row's first
+  line), which opens the paste step below. While this machine's daemon says it
   has no relay, the row says why ("This machine
   has no relay yet: …: a machine anywhere can't be added from here.";
   `state`'s `connect_anywhere_unavailable`) and has no Pair, and "Let
@@ -3373,7 +3373,7 @@ labels (spaced dim capitals).
 - **Or an address**: one field ("SSH address", `user@host`) with the
   same hosts as suggestions under it while it has the keyboard ("Use
   <host>"), and Add ("Add address", or Enter): the SSH install for it.
-  An address that is empty, has spaces or starts with `-` is refused
+  An address that is empty, has spaces or starts with a dash is refused
   before anything runs, said under it.
 - At the foot, two small links: **Let another device add this one**
   (`pairing.open`): this machine's own pairing window, in the card. On
@@ -3440,8 +3440,7 @@ go-ahead* → *Copying Yori* (*Updating*) → *Starting it* (*Restarting*) →
 *Trusting this machine* → *Connecting* (Copying and Starting are left
 out when there's nothing to install).
 
-- While reaching, a small line: "If SSH asks for a password or to trust
-  a new host:" and **Answer in a terminal**, which closes the card and
+- While reaching, a small line: "If SSH needs anything else of you:" and **Answer in a terminal**, which closes the card and
   shows the run's tab; the card opens again by itself once the run moves
   on (or ends). No password field in the card.
 - Your go-ahead shows the plan's numbered lines and the line after them,
@@ -3458,7 +3457,7 @@ out when there's nothing to install).
   address), **Show details** (its tab, which is kept) and Back (the list).
 - Done (`done`): the machines are read again, the card closes itself
   and the footer says "build is connected", or, with the UDP warning,
-  "build is added, but UDP 4710 isn't reachable on build: open it in its
+  "build is added. UDP 4710 isn't reachable on build: open it in its
   firewall"; the run's tab is closed once its terminal has ended.
 - A `yori connect` that writes no events (or a terminal that ends
   without saying) is settled by how its terminal ended: exit 0 is done,
@@ -3504,8 +3503,8 @@ its title, which returns to the list and stops a pairing not yet ended.
   paired" and why, in its words, with Try again.
 - **Show** ("Let another device add this one", a window for anywhere):
   "On the other machine, wherever it is, run" `yori pair <this machine's
-  y1: address>` with Copy, "laptop waits at its relay,
-  relay.example.org, for 4:51 more or one pairing. …" (the time left
+  y1: address>` with Copy, "laptop waits at its relay for 4:51 more or
+  one pairing. …" (the time left
   from the daemon's own, `Pairing::ends`, a frame a second while
   shown), "It is let in here as an owner of this machine." and Stop
   waiting. A device that dials in shows its code as above.

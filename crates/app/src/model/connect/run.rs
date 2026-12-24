@@ -1,8 +1,10 @@
 //! An SSH run followed in the card: where it has got from its events, and how it ended.
 
 use super::super::layout::PaneId;
-use super::plain_why::{capital, short_host};
+use super::plain_why::short_host;
 use super::{RunStep, ShownStep, StepState};
+use crate::language::messages::connect;
+use crate::language::{Message, Said, Theirs};
 use std::path::PathBuf;
 
 /// A run's question (`question`'s `id`).
@@ -53,15 +55,15 @@ pub enum RunEnd {
         /// Its first round trip, if it answered.
         rtt_ms: Option<u64>,
         /// The warning, in the card's words.
-        warning: Option<String>,
+        warning: Option<Said>,
     },
     /// Failed: why (as it said), the card's one plain line, and what it
     /// took back.
     Failed {
         /// As `yori connect` said it.
-        why: String,
+        why: Said,
         /// The card's line.
-        said: String,
+        said: Said,
         /// What it took back, if it said.
         undone: Option<String>,
     },
@@ -171,19 +173,19 @@ impl Run {
 
     /// What `step` is called: its own label, or the one this run's plan
     /// or `--yes` gives it instead.
-    fn step_label(&self, step: RunStep) -> String {
+    fn step_label(&self, step: RunStep) -> Message {
         let update = self.kind.as_deref() == Some("update");
         let (label, instead) = match step {
-            RunStep::Reach => return format!("Reaching {}", self.short()),
-            RunStep::Look => ("Looking", None),
+            RunStep::Reach => return connect::reaching(Theirs::name(self.short())),
+            RunStep::Look => (connect::looking(), None),
             // Add was the go-ahead: it only shows its plan.
-            RunStep::GoAhead => ("Your go-ahead", self.auto.then_some("The plan")),
-            RunStep::Copy => ("Copying Yori", update.then_some("Updating")),
-            RunStep::Start => ("Starting it", (update || self.restart).then_some("Restarting")),
-            RunStep::Trust => ("Trusting this machine", None),
-            RunStep::Connect => ("Connecting", None),
+            RunStep::GoAhead => (connect::go_ahead(), self.auto.then(connect::the_plan)),
+            RunStep::Copy => (connect::copying_yori(), update.then(connect::updating)),
+            RunStep::Start => (connect::starting(), (update || self.restart).then(connect::restarting)),
+            RunStep::Trust => (connect::trusting(), None),
+            RunStep::Connect => (connect::connecting(), None),
         };
-        instead.unwrap_or(label).into()
+        instead.unwrap_or(label)
     }
 
     /// Its terminal ended, and every event it wrote has been read: what
@@ -200,12 +202,13 @@ impl Run {
                 RunEnd::Done { name: self.short(), result: "installed".into(), rtt_ms: None, warning: None }
             }
             Installing::Failed(code, why) => {
-                let why = match (code, why) {
-                    (Some(code), _) => format!("yori connect ended with exit code {code}"),
-                    (None, Some(why)) => format!("yori connect didn't finish: {why}"),
-                    (None, None) => "yori connect didn't finish".into(),
-                };
-                RunEnd::Failed { said: format!("{}: Show details says why.", capital(&why)), why, undone: None }
+                let command = Theirs::code("yori connect");
+                let said = Said::from(match (code, why) {
+                    (Some(code), _) => connect::run_ended(command, Theirs::number(code)),
+                    (None, Some(why)) => connect::run_didnt_finish_why(command, why.clone()),
+                    (None, None) => connect::run_didnt_finish(command),
+                });
+                RunEnd::Failed { why: said.clone(), said, undone: None }
             }
         });
     }
@@ -218,5 +221,5 @@ pub enum Installing {
     /// It ended well.
     Done,
     /// It ended otherwise, with its code if it had one, or didn't start.
-    Failed(Option<u32>, Option<String>),
+    Failed(Option<u32>, Option<Said>),
 }

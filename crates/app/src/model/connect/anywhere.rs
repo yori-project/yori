@@ -16,15 +16,18 @@
 //!   pair with and the time it has left. A window for its networks is
 //!   the card's pairing step as before.
 
-use super::{Connect, ConnectEffect, FieldId, Page, PairKind, Pairing, Stage, capital};
+use super::plain_why::capital;
+use super::{Connect, ConnectEffect, FieldId, Page, PairKind, Pairing, Stage};
+use crate::language::messages::{commands, connect};
+use crate::language::{Languages, Message, Said, Theirs};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
 /// What the other machine runs to wait at its relay and show its `y1:` address.
 pub const PAIR_ANYWHERE_COMMAND: &str = "yori pair --anywhere";
 
-/// The address field's help while it is empty or reads as an address.
-pub const TRUSTS_NOTHING: &str = "Pasting it trusts nothing yet: the six digits you both compare next decide.";
+/// How the address it shows starts.
+pub const ADDRESS_START: &str = "y1:";
 
 /// A step of adding a machine anywhere, as the card shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,7 +101,7 @@ pub struct KeyAddress {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Help {
     /// The line.
-    pub text: String,
+    pub text: Said,
     /// What's typed isn't a `y1:` address.
     pub warns: bool,
 }
@@ -119,24 +122,24 @@ impl Connect {
     }
 
     /// The card's title, as the board's for each step.
-    pub fn title(&self) -> String {
+    pub fn title(&self) -> Message {
         let with = self.pairing.as_ref().and_then(Pairing::with);
         match (self.anywhere_view(), with) {
-            (Some(View::Paste), _) => "Add a machine from anywhere".into(),
-            (Some(View::Done), Some(name)) => format!("Added {name}"),
+            (Some(View::Paste), _) => connect::title_anywhere(),
+            (Some(View::Done), Some(name)) => connect::added(Theirs::name(name)),
             (Some(View::Reaching | View::Check | View::Mismatch | View::Failed), Some(name)) => {
-                format!("Adding {name}")
+                connect::adding(Theirs::name(name))
             }
-            (Some(View::Reaching | View::Failed), None) => "Adding a machine".into(),
-            _ if self.window_anywhere().is_some() => "Let another device add this one".into(),
-            _ => "Add a machine".into(),
+            (Some(View::Reaching | View::Failed), None) => connect::adding_a_machine(),
+            _ if self.window_anywhere().is_some() => connect::let_another(),
+            _ => commands::connect_machine(),
         }
     }
 
     /// "Pair" under Not nearby, and "Try again": the address to paste,
     /// with the keyboard in its field. What was typed stays, so it can be
     /// paired again while the other machine's window is open.
-    pub fn to_paste(&mut self) -> Result<(), String> {
+    pub fn to_paste(&mut self) -> Result<(), Said> {
         if let Some(why) = self.busy() {
             return Err(why);
         }
@@ -149,7 +152,7 @@ impl Connect {
     /// The paste step's Pair (or Enter in its field): this machine's
     /// daemon dials the address through its relay. Refused, in the client
     /// crate's words, while what's typed isn't a `y1:` address.
-    pub fn pair_anywhere(&mut self) -> Result<Vec<ConnectEffect>, String> {
+    pub fn pair_anywhere(&mut self) -> Result<Vec<ConnectEffect>, Said> {
         if let Some(why) = self.busy() {
             return Err(why);
         }
@@ -177,7 +180,7 @@ impl Connect {
         let typed = self.field(FieldId::AnywhereAddress).trim();
         match yori_client::read_key_address(typed) {
             Err(why) if !typed.is_empty() => Help { text: sentence(&why), warns: true },
-            _ => Help { text: TRUSTS_NOTHING.into(), warns: false },
+            _ => Help { text: connect::trusts_nothing().into(), warns: false },
         }
     }
 
@@ -230,12 +233,12 @@ impl Connect {
 
     /// `state`'s `connect.anywhere`: the address typed reads or why not,
     /// the window's address shown, and the line copied.
-    pub(super) fn anywhere_json(&self) -> Value {
+    pub(super) fn anywhere_json(&self, languages: &Languages) -> Value {
         let help = self.address_help();
         let window = self.window_anywhere().map(|(at, _)| json!({"address": at.text, "relay": at.relay}));
         json!({
             "reads": self.address_reads(),
-            "help": help.text,
+            "help": languages.show(&help.text).text(),
             "warns": help.warns,
             "window": window,
             "copied": self.anywhere.copied,
@@ -254,45 +257,14 @@ impl Pairing {
     }
 }
 
-/// The reaching step's line: the name isn't known until the machine
-/// answers, so it says the relay the address reads.
-pub fn reaching_line(relay: &str) -> String {
-    format!("Reaching it through {relay}…")
-}
-
-/// The check step's line over the code.
-pub fn answered_line(peer: &str, fingerprint: &yori_client::Fingerprint) -> String {
-    format!("{peer} ({fingerprint}) answered through its relay, and shows this code too.")
-}
-
-/// The done step's line under "Paired with …".
-pub fn reached_line(relay: &str) -> String {
-    format!(
-        "It's reached through its relay, {relay}, from anywhere, and goes direct by itself whenever the two machines \
-         can reach each other. Its relay stays on: Settings › Machines."
-    )
-}
-
-/// The mismatch step's line.
-pub fn mismatch_line(peer: &str) -> String {
-    format!(
-        "Something other than {peer} may have answered. Pair again while its window is open, or run \
-         {PAIR_ANYWHERE_COMMAND} on it again."
-    )
-}
-
-/// The show step's line: where this machine (`this`) waits and for how
-/// long, `left` as its daemon counts it (`4:51`).
-pub fn waiting_line(this: &str, relay: Option<&str>, left: Option<Duration>) -> String {
-    let at = relay.map(|r| format!(", {r},")).unwrap_or_default();
-    let how_long = match left {
-        Some(left) => format!("for {} more or one pairing", minutes_seconds(left)),
-        None => "for one pairing".into(),
-    };
-    format!(
-        "{this} waits at its relay{at} {how_long}. The relay passes encrypted packets and can't read them; you'll \
-         both compare six digits here."
-    )
+/// Under the command to run on the other machine: `this` machine waits for
+/// it at its relay, with `left` to go, and what the relay can't do.
+pub fn waiting_line(this: &str, left: Option<Duration>) -> Message {
+    let this = Theirs::name(this);
+    connect::relay_reads_nothing(match left {
+        Some(left) => connect::waits_for(this, Theirs::number(minutes_seconds(left))),
+        None => connect::waits(this),
+    })
 }
 
 /// `left` as `m:ss`, whole seconds rounded up, so it reads 0:00 only once over.
@@ -303,9 +275,9 @@ fn minutes_seconds(left: Duration) -> String {
 
 /// `why` (the client crate's, or the daemon's) as a sentence:
 /// capitalised, with its full stop.
-pub fn sentence(why: &str) -> String {
+fn sentence(why: &str) -> Said {
     let why = capital(why.trim_end_matches('.'));
-    format!("{why}.")
+    Said::AsSent(format!("{why}."))
 }
 
 #[cfg(test)]

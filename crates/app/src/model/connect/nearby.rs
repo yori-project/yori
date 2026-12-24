@@ -1,6 +1,8 @@
 //! The machines nearby, as the daemon tells them or a look finds them.
 
-use super::{Connect, ConnectEffect, ConnectNotice, DAEMON_AWAY, Heard, MAX_NEARBY, MAX_NEARBY_KEPT};
+use super::{Connect, ConnectEffect, ConnectNotice, Heard, MAX_NEARBY, MAX_NEARBY_KEPT};
+use crate::language::messages::connect;
+use crate::language::{Message, Said, Theirs};
 use yori_client::{Fingerprint, peer_text};
 
 /// A machine announcing itself nearby.
@@ -21,7 +23,7 @@ pub struct NearbyMachine {
 pub struct Nearby {
     /// What was found (maybe none), or why looking failed: as the daemon
     /// tells it, or the one look's answer.
-    pub found: Option<Result<Vec<NearbyMachine>, String>>,
+    pub found: Option<Result<Vec<NearbyMachine>, NotLooking>>,
     /// The daemon is looking ("looking…"): for as long as it watches, or
     /// while a look is under way.
     pub looking: bool,
@@ -32,6 +34,29 @@ pub struct Nearby {
     /// `connect.pair` with the card closed: the machine to pair with if
     /// the one look it asked for lists it.
     pub pair: Option<String>,
+}
+
+/// Why nothing looks nearby.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotLooking {
+    /// In words.
+    pub why: Said,
+    /// This machine's settings turn looking off.
+    pub lan_off: bool,
+}
+
+impl NotLooking {
+    /// The daemon's refusal, in its words: it names the setting that turned
+    /// looking off, which is all it says of it.
+    pub fn told(why: String) -> NotLooking {
+        NotLooking { lan_off: why.contains("lan = false"), why: Said::AsSent(why) }
+    }
+}
+
+impl From<Said> for NotLooking {
+    fn from(why: Said) -> NotLooking {
+        NotLooking { why, lan_off: false }
+    }
 }
 
 impl Nearby {
@@ -45,38 +70,38 @@ impl Nearby {
     }
 
     /// Why the last look failed, if it did.
-    pub fn why(&self) -> Option<&str> {
+    pub fn why(&self) -> Option<&Said> {
         match &self.found {
-            Some(Err(why)) => Some(why),
+            Some(Err(not)) => Some(&not.why),
             _ => None,
         }
     }
 
     /// Why none is listed to pair with: still looking, none waiting
     /// while the daemon tells, or none found by the last look.
-    pub(super) fn none_listed_why(&self) -> &'static str {
+    pub(super) fn none_listed_why(&self) -> Message {
         if self.looking && self.found.is_none() {
-            "still looking for machines nearby"
+            connect::still_looking()
         } else if self.told {
-            "no machine is waiting nearby"
+            connect::none_waiting()
         } else {
-            "no machine nearby is listed: look again"
+            connect::none_listed()
         }
     }
 
     /// This machine doesn't look on the network: its daemon's `lan` is off.
     /// Told by the daemon's refusal, in its config words.
     pub fn lan_off(&self) -> bool {
-        self.why().is_some_and(|why| why.contains("lan = false"))
+        matches!(&self.found, Some(Err(not)) if not.lan_off)
     }
 }
 impl Connect {
     /// "Look again" (`connect.look-again`), where looking failed: the
     /// daemon is asked to watch again; with the card closed (nothing
     /// watches then) it is looked at once.
-    pub fn look_again(&mut self) -> Result<Vec<ConnectEffect>, String> {
+    pub fn look_again(&mut self) -> Result<Vec<ConnectEffect>, Said> {
         if self.nearby.looking {
-            return Err("still looking for machines nearby".into());
+            return Err(connect::still_looking().into());
         }
         self.nearby.looking = true;
         Ok(vec![if self.open { ConnectEffect::WatchNearby } else { ConnectEffect::LookNearby }])
@@ -92,7 +117,7 @@ impl Connect {
             ConnectNotice::NearbyFound(m) => self.found_nearby(m),
             ConnectNotice::NearbyGone(fingerprint) => self.gone_nearby(&fingerprint),
             ConnectNotice::NearbyEnded(why) => self.watch_ended(why),
-            ConnectNotice::NearbyAway => self.watch_ended(DAEMON_AWAY.into()),
+            ConnectNotice::NearbyAway => self.watch_ended(Said::from(connect::daemon_away()).into()),
             // `heard` sends only a watch's notices here.
             other => unreachable!("not a watch's notice: {other:?}"),
         }
@@ -128,7 +153,7 @@ impl Connect {
 
     /// The watch ended, or the daemon went away while it watched: nobody
     /// looks, and why is said.
-    fn watch_ended(&mut self, why: String) {
+    fn watch_ended(&mut self, why: NotLooking) {
         if self.open {
             self.nearby.told = false;
             self.nearby.looking = false;
@@ -139,7 +164,7 @@ impl Connect {
     /// What the one look made with the card closed found, or why it
     /// failed: listed, and the pairing `connect.pair` asked for carried
     /// on. An open card lists what its daemon tells, never a look's.
-    pub(super) fn looked(&mut self, found: Result<Vec<yori_client::Nearby>, String>, out: &mut Heard) {
+    pub(super) fn looked(&mut self, found: Result<Vec<yori_client::Nearby>, NotLooking>, out: &mut Heard) {
         if self.open {
             return;
         }
@@ -154,13 +179,15 @@ impl Connect {
     /// closed: paired with if listed, else said.
     fn pair_after_look(&mut self, who: &str, out: &mut Heard) {
         let listed = match self.nearby.why() {
-            Some(why) => Err(format!("couldn't look nearby: {why}")),
-            None if self.busy().is_some() => Err(self.busy().unwrap_or_default()),
-            None => self.pair_listed(who),
+            Some(why) => Err(connect::cant_look(why.clone()).into()),
+            None => match self.busy() {
+                Some(why) => Err(why),
+                None => self.pair_listed(who),
+            },
         };
         match listed {
             Ok(effects) => out.effects.extend(effects),
-            Err(why) => self.said = Some(format!("Not adding {}: {why}", peer_text(who))),
+            Err(why) => self.said = Some(connect::not_adding(Theirs::name(peer_text(who)), why).into()),
         }
     }
 }

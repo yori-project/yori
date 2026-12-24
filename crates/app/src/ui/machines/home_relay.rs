@@ -21,11 +21,10 @@ const MAX_RELAY_FIELD: f32 = 340.0;
 
 /// A card's relay address row, measured before it is drawn.
 pub(super) struct HomeRelayPlan {
-    hidden: bool,
     editable: bool,
     typing: bool,
     shown: String,
-    placeholder: Option<Shown>,
+    placeholder: Shown,
     offers_reset: bool,
     reset_beside: bool,
     reset_w: f32,
@@ -39,9 +38,9 @@ pub(super) fn home_relay_plan(
     fonts: &mut Fonts,
     m: &MachineView,
     width: f32,
-) -> HomeRelayPlan {
+) -> Option<HomeRelayPlan> {
     if m.is_shared() {
-        return HomeRelayPlan::hidden();
+        return None;
     }
     let small = look.ui_size * 12.0 / 13.0;
     let narrow = width < WIDE;
@@ -60,35 +59,17 @@ pub(super) fn home_relay_plan(
     };
     let lines = wrapped(fonts, small, under_relay(look, m, &card, typing, editable), value_w);
     let height = measured_height(narrow, editable, offers_reset, reset_beside, lines.len());
-    HomeRelayPlan {
-        hidden: false,
+    Some(HomeRelayPlan {
         editable,
         typing: typing.is_some(),
         shown,
-        placeholder: Some(look.show(placeholder)),
+        placeholder: look.show(placeholder),
         offers_reset,
         reset_beside,
         reset_w,
         lines,
         height,
-    }
-}
-
-impl HomeRelayPlan {
-    fn hidden() -> Self {
-        Self {
-            hidden: true,
-            editable: false,
-            typing: false,
-            shown: String::new(),
-            placeholder: None,
-            offers_reset: false,
-            reset_beside: false,
-            reset_w: 0.0,
-            lines: Vec::new(),
-            height: 0.0,
-        }
-    }
+    })
 }
 
 fn shown_value(m: &MachineView, typing: Option<&Typing>) -> String {
@@ -141,14 +122,12 @@ fn measured_height(narrow: bool, editable: bool, offers_reset: bool, reset_besid
 /// Draw `plan` for `m` from `y` across `(left, right)`: returns the new `y`.
 pub(super) fn draw_home_relay(
     mut ink: Ink,
-    plan: &HomeRelayPlan,
+    plan: Option<&HomeRelayPlan>,
     m: &MachineView,
     (left, right): (f32, f32),
     mut y: f32,
 ) -> f32 {
-    if plan.hidden {
-        return y;
-    }
+    let Some(plan) = plan else { return y };
     let ui = &ink.look.theme.ui;
     let small = ink.look.ui_size * 12.0 / 13.0;
     let narrow = right - left < WIDE;
@@ -189,7 +168,7 @@ fn draw_value_row(
     mut y: f32,
 ) -> f32 {
     let small = ink.look.ui_size * 12.0 / 13.0;
-    let hint = plan.placeholder.clone().unwrap_or_else(|| Shown::from(""));
+    let hint = plan.placeholder.clone();
     if !plan.editable {
         let shown = if plan.shown.is_empty() { hint } else { ink.look.show(Theirs::address(&plan.shown)) };
         let colour = if plan.shown.is_empty() { ink.look.theme.ui.label } else { ink.look.theme.ui.secondary };

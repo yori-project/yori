@@ -3,7 +3,8 @@
 //! of the card, apart from drawing it.
 
 use super::Hit;
-use crate::language::{Languages, Said};
+use crate::language::messages::connect;
+use crate::language::{Said, Theirs};
 use crate::model::commands::Command;
 use crate::model::connect::{Asked, FieldId, Page};
 use crate::model::keymap::Platform;
@@ -33,7 +34,7 @@ impl App {
                 let address = w.connect.field(FieldId::Address).to_string();
                 w.install(&address, None)
             }
-            Hit::Suggest(host) => w.connect.suggest(&host).map_err(Said::from),
+            Hit::Suggest(host) => w.connect.suggest(&host),
             Hit::LookAgain => self.run_command(Command::LookNearby, &[]),
             Hit::Copy(line) => self.copy_connect_line(line),
             Hit::Answer(yes) => self.run_command(Command::AnswerPairing, &[yes_no(yes)]),
@@ -50,7 +51,7 @@ impl App {
                     w.effects.extend(effects.into_iter().map(crate::model::workspace::Effect::Connect));
                     Ok(())
                 }
-                Err(why) => Err(why.into()),
+                Err(why) => Err(why),
             },
             Hit::Run(asked, yes) => {
                 let command = if asked == Asked::GoOn { Command::GoOn } else { Command::Linger };
@@ -60,29 +61,31 @@ impl App {
             Hit::TryAgain => w.try_again(),
             Hit::SendPassword => w.send_password(),
             Hit::CancelRun => w.cancel_run(),
-            Hit::LaunchBootstrap => self.launch_bootstrap().map_err(Said::from),
+            Hit::LaunchBootstrap => self.launch_bootstrap(),
         };
         // A refusal is said in the card (and the footer, by a command).
         if let Err(why) = result
             && self.workspace.connect_here()
         {
-            self.workspace.connect.refused = Some(Languages::english(&why));
+            self.workspace.connect.refused = Some(why);
         }
     }
 
     fn copy_connect_line(&mut self, line: String) -> Result<(), Said> {
         let copied = self.clipboard.as_ref().map_err(|why| why.clone()).and_then(|c| c.write(&line));
         if copied.is_ok() {
-            self.workspace.say(format!("Copied {line}"));
+            self.workspace.say(connect::copied_line(Theirs::code(&line)));
             self.workspace.connect.anywhere.copied = Some(line);
         }
         copied
     }
 
-    fn launch_bootstrap(&self) -> Result<(), String> {
+    fn launch_bootstrap(&self) -> Result<(), Said> {
         match self.workspace.connect.bootstrap.as_ref().map(|b| b.launch_argv()) {
-            Some(argv) => crate::bridge::open_apart(&argv).map_err(|e| format!("couldn't open SSH terminal: {e}")),
-            None => Err("no SSH bootstrap command is open".into()),
+            Some(argv) => {
+                crate::bridge::open_apart(&argv).map_err(|e| connect::terminal_not_opened(Theirs::error(e)).into())
+            }
+            None => Err(connect::bootstrap_not_open().into()),
         }
     }
 
