@@ -72,29 +72,6 @@ fn text(s: &mut Scene, fonts: &Fonts, face: Face, size: f32, x: f32, y: f32, h: 
     });
 }
 
-/// [`wrap`], keeping where the words came from.
-pub(crate) fn wrap_shown(fonts: &mut Fonts, face: Face, size: f32, words: &Shown, width: f32) -> Vec<Shown> {
-    words.split(wrap(fonts, face, size, words.text(), width))
-}
-
-/// `t` broken into lines at most `width` wide, at spaces.
-pub(crate) fn wrap(fonts: &mut Fonts, face: Face, size: f32, t: &str, width: f32) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut line = String::new();
-    for word in t.split(' ') {
-        let tried = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-        if !line.is_empty() && fonts.measure(face, size, &tried) > width {
-            lines.push(std::mem::replace(&mut line, word.to_string()));
-        } else {
-            line = tried;
-        }
-    }
-    if !line.is_empty() {
-        lines.push(line);
-    }
-    lines.into_iter().map(|l| fonts.fit(face, size, &l, width)).collect()
-}
-
 /// A small pill button, right edge at `right`: its rect.
 #[allow(clippy::too_many_arguments)] // a button: where, what it does, and how it looks
 pub(super) fn button(
@@ -182,8 +159,7 @@ pub(super) fn draw(ink: Ink, area: Rect, left: f32, width: f32) {
     let mut plans: Vec<Plan> = cards.iter().map(|m| plan(w, look, fonts, m, card_w)).collect();
     let rows = rows_of(&mut plans, columns);
     let this_h = this_height(w, look, fonts, width);
-    let intro =
-        relay::intro(w, &plans).map(|t| wrap_shown(fonts, Face::Ui, small, &look.show(t), width)).unwrap_or_default();
+    let intro = relay::intro(w, &plans).map(|t| fonts.wrap(Face::Ui, small, &look.show(t), width)).unwrap_or_default();
     let lead_h = intro.len() as f32 * LINE + LINE + 8.0;
     let cards_top = this_h + GAP + lead_h;
     let total = cards_top + rows.iter().map(|h| h + GAP).sum::<f32>().max(LINE) + 12.0;

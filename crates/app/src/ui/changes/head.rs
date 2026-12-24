@@ -126,8 +126,7 @@ fn outcome(c: &mut Canvas, id: PaneId, outcome: &Outcome, below: Rect) -> f32 {
     let ui = c.ui();
     let set = ui_type(c, 12.0, if outcome.ok { ui.running } else { ui.needs_you_text });
     let mut line = Rect::new(below.x, below.y - 2.0, below.w, LINE);
-    let lines =
-        crate::ui::share::wrap_shown(c.fonts, set.face, set.size, &c.look.languages.show(&outcome.text), below.w);
+    let lines = c.fonts.wrap(set.face, set.size, &c.look.languages.show(&outcome.text), below.w);
     let cut = lines.len() > OUTCOME_LINES;
     for (i, text) in lines.into_iter().take(OUTCOME_LINES).enumerate() {
         let last_of_more = cut && i + 1 == OUTCOME_LINES;

@@ -56,8 +56,7 @@ pub const AGENTS_SHARE: f32 = 0.4;
 pub fn split(w: &Workspace, height: f32) -> Split {
     let top = rows_top(w);
     // The note above the footer, while it shows, takes its room first.
-    let width = w.sidebar_shown().width().unwrap_or(w.win().sidebar_width);
-    let note = crate::model::sidebar_note::room(w, width);
+    let note = crate::model::sidebar_note::room(w);
     let view = (view_height(top, height) - note).max(0.0);
     let (_, agents_total) = agent_rows(w);
     if agents_total == 0.0 {

@@ -329,3 +329,12 @@ fn emoji_are_told_from_text() {
     assert!(!is_emoji("☺\u{FE0E}", true));
     assert!(!is_emoji("a", false));
 }
+
+#[test]
+fn only_letters_with_capitals_are_spaced() {
+    let mut fonts = Fonts::bundled();
+    let mut extra = |text: &str| fonts.measure_spaced(Face::Ui, 11.0, 0.8, text) - fonts.measure(Face::Ui, 11.0, text);
+    assert!((extra("TODAY 3") - 6.0 * 0.8).abs() < 0.01);
+    assert_eq!(extra("設定"), 0.0);
+    assert_eq!(extra("YORI の設定"), 0.0);
+}

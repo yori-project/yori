@@ -15,7 +15,7 @@ pub(super) const ROW_RADIUS: f32 = 10.0;
 /// A keycap's height.
 const KEYCAP: f32 = 20.0;
 /// The space after each letter of a label.
-const LETTER_SPACING: f32 = 0.8;
+pub(super) const LETTER_SPACING: f32 = 0.8;
 
 /// How a row is lit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,7 +73,7 @@ pub(super) fn label(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, wor
     let size = look.ui_size * 11.0 / 13.0;
     let b = baseline(fonts, Face::UiSemibold, size, at.y, at.h);
     let (face, colour, text) = (Face::UiSemibold, look.theme.ui.label, words.into().to_uppercase());
-    let width = fonts.measure(face, size, text.text()) + LETTER_SPACING * text.text().chars().count() as f32;
+    let width = fonts.measure_spaced(face, size, LETTER_SPACING, text.text());
     s.items.push(Item::Text { x: at.x, baseline: b, face, size, spacing: LETTER_SPACING, colour, text });
     width
 }

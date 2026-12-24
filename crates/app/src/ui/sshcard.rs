@@ -5,7 +5,7 @@
 //! field and its suggestions from `~/.ssh/config`, with a footer that says how
 //! to go on, as Jump anywhere's does.
 
-use super::machines::{port_stays, wrap_shown};
+use super::machines::port_stays;
 use super::scene::{Item, Look, Scene, Target, baseline, over};
 use super::text::{Face, Fonts};
 use crate::language::messages::{machines, settings};
@@ -72,11 +72,11 @@ pub fn draw(s: &mut Scene, w: &Workspace, card: &SshCard, look: &Look, fonts: &m
 
     // Measured first, so the card is as tall as what it holds.
     let about_size = base;
-    let about = wrap_shown(fonts, Face::Ui, about_size, &look.show(about(w, card)), inner);
+    let about = fonts.wrap(Face::Ui, about_size, &look.show(about(w, card)), inner);
     let about_h = (about_size * 1.5).round();
     let hosts = w.ssh_suggestions();
     let note = note(card, ui).map(|(said, colour)| (look.show(said), colour));
-    let note_lines = note.as_ref().map(|(t, _)| wrap_shown(fonts, Face::Ui, small, t, inner)).unwrap_or_default();
+    let note_lines = note.as_ref().map(|(t, _)| fonts.wrap(Face::Ui, small, t, inner)).unwrap_or_default();
     let note_h = (small * 1.5).round();
     let mut height = PAD + 24.0 + 8.0 + about.len() as f32 * about_h + 14.0 + 20.0 + 2.0 + FIELD;
     if !hosts.is_empty() {

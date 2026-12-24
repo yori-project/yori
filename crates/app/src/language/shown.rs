@@ -120,6 +120,11 @@ impl Shown {
         Shown { text: text.to_string(), origin: self.origin.within(&(0..text.len())), cut: self.cut }
     }
 
+    /// What stands at `place` in the words.
+    pub fn part(&self, place: Range<usize>) -> Shown {
+        Shown { text: self.text[place.clone()].to_string(), origin: self.origin.within(&place), cut: self.cut }
+    }
+
     /// The same in `lines`, the words as wrapped, in their order.
     pub fn split(&self, lines: Vec<String>) -> Vec<Shown> {
         let mut from = 0;

@@ -5,7 +5,7 @@
 //! it listens here, whether anything listens there, Open and Stop), and
 //! what the last one asked for came to, in the daemon's words.
 
-use super::{BUTTON, FIELD, Ink, LINE, ROW, button, field, text, wrap_shown};
+use super::{BUTTON, FIELD, Ink, LINE, ROW, button, field, text};
 use crate::language::messages::{jump, machines, words};
 use crate::language::{Shown, Theirs};
 use crate::model::forwards::{Hit, forward_text};
@@ -52,7 +52,7 @@ pub(super) fn plan(w: &Workspace, look: &Look, fonts: &mut Fonts, m: &MachineVie
     let typing = w.machine_settings.typing.as_ref().filter(|t| t.machine == m.id && t.field == CardField::Forward);
     let size = look.ui_size * 12.0 / 13.0;
     let said = w.machine_settings.cards.get(&m.id).and_then(|c| c.forward.as_ref());
-    let note = said.map(|s| wrap_shown(fonts, Face::Ui, size, &look.show(s.text.clone()), inner)).unwrap_or_default();
+    let note = said.map(|s| fonts.wrap(Face::Ui, size, &look.show(s.text.clone()), inner)).unwrap_or_default();
     let section = Section {
         machine: m.id.clone(),
         name: m.name.clone(),

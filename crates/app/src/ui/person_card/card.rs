@@ -17,7 +17,6 @@ use crate::model::workspace::Workspace;
 use crate::ui::scene::{Item, Look, Scene, Target, baseline};
 use crate::ui::share::button::{Style, Words, button};
 use crate::ui::share::role_choice::{RoleChoice, role_choice};
-use crate::ui::share::wrap::wrap_shown;
 use crate::ui::text::{Face, Fonts};
 use yori_client::{Role, Untrusting};
 
@@ -156,7 +155,7 @@ fn choices(
 /// `t` wrapped to the column, in `size` and `colour`, from its `y` down.
 fn lines(s: &mut Scene, fonts: &mut Fonts, (size, colour): (f32, Rgba), t: &ShownWords, at: &mut Column) {
     let h = (size * 1.5).round();
-    for l in wrap_shown(fonts, Face::Ui, size, t, at.right - at.left) {
+    for l in fonts.wrap(Face::Ui, size, t, at.right - at.left) {
         push(s, fonts, (at.left, Rect::new(at.left, at.y, 0.0, h)), (Face::Ui, size), colour, l);
         at.y += h;
     }

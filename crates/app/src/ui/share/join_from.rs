@@ -3,7 +3,7 @@
 //! under them saying what the chosen place means.
 
 use super::hit::Hit;
-use super::{pieces, text, wrap_shown};
+use super::{pieces, text};
 use crate::language::Said;
 use crate::language::messages::sharing;
 use crate::model::layout::Rect;
@@ -43,7 +43,7 @@ pub(super) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, choi
     let mut y = track.y + pieces::segments(s, look, fonts, track, &pieces::Choice { options, enabled: choice.enabled });
     y += 8.0;
     let line = choice.line.clone().map(|line| look.show(line));
-    let lines = line.map(|line| wrap_shown(fonts, Face::Ui, small, &line, at.w - 2.0 * LINE_INDENT));
+    let lines = line.map(|line| fonts.wrap(Face::Ui, small, &line, at.w - 2.0 * LINE_INDENT));
     for l in lines.unwrap_or_default() {
         text(s, fonts, Face::Ui, small, at.x + LINE_INDENT, y, small_h, look.theme.ui.muted, l);
         y += small_h;

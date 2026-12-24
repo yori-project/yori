@@ -3,7 +3,7 @@
 //! window, ringed in amber, saying why it stays on, closed by "Keep it on",
 //! its close button or a click outside.
 
-use super::{text, wrap_shown};
+use super::text;
 use crate::language::messages::{machines, sharing};
 use crate::language::{Said, Theirs};
 use crate::model::layout::Rect;
@@ -35,7 +35,7 @@ pub(crate) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
         machines::only_relay_stays(name()),
         machines::only_relay_elsewhere(name()),
     ];
-    let lines = paragraphs.map(|p| wrap_shown(fonts, Face::Ui, size, &look.show(p), inner));
+    let lines = paragraphs.map(|p| fonts.wrap(Face::Ui, size, &look.show(p), inner));
     let body: f32 = lines.iter().map(|l| l.len() as f32 * LINE).sum::<f32>() + 10.0 * 2.0;
     let height = PAD + 32.0 + 16.0 + body + 16.0 + BUTTON + PAD;
     let card = Rect::new(((sw - width) / 2.0).round(), (sh * 0.19).min(170.0).round(), width, height);

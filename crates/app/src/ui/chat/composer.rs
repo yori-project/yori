@@ -13,6 +13,14 @@ use crate::language::messages::chat as says;
 use crate::model::chat::panel::Hit;
 use crate::model::chat::words;
 use crate::model::layout::Rect;
+use crate::ui::text::wrap::rows;
+use std::ops::Range;
+
+/// `text`'s lines, at most `room` wide with the spaces typed at their ends.
+fn lines(c: &mut Canvas, text: &str, room: f32, z: Sizes) -> Vec<Range<usize>> {
+    let set = text_set(c, z);
+    rows(text, |row| c.measure(set, &text[row]) <= room)
+}
 
 /// The most lines of the message shown at once.
 const LINES: usize = 6;
@@ -56,9 +64,9 @@ pub(super) fn draw(c: &mut Canvas, at: &Place, area: Rect) {
         c.fitted_shown(Rect::new(text_x, text_top, room, z.px(20.0)), set, hint);
     }
     let caret = chat.composer.caret();
-    let caret_line = laid.iter().rposition(|(start, _)| *start <= caret).unwrap_or(0);
+    let caret_line = laid.iter().rposition(|line| line.start <= caret).unwrap_or(0);
     let first = (caret_line + 1).saturating_sub(LINES).min(laid.len().saturating_sub(LINES));
-    for (i, (start, end)) in laid.iter().enumerate().skip(first).take(LINES) {
+    for (i, Range { start, end }) in laid.iter().enumerate().skip(first).take(LINES) {
         let row = Rect::new(text_x, text_top + (i - first) as f32 * z.px(20.0), room, z.px(20.0));
         let words = c.look.show(Theirs::typed(text[*start..*end].trim_end_matches('\n')));
         c.text(row, text_set(c, z), words);
@@ -87,32 +95,4 @@ fn send_button(c: &mut Canvas, at: &Place, field: Rect, z: Sizes) {
     let w = c.measure(set, "↑");
     c.text(Rect::new(rect.x + (side - w) / 2.0, rect.y, w, side), set, c.look.show(Theirs::keys("↑")));
     c.s.hit_area(rect, Target::Chat(Hit::Send), c.look.show(says::send()));
-}
-
-/// `text` over lines at most `room` wide, at spaces (a word wider than a
-/// line broken where it must), and at its line breaks: each line's byte
-/// range, a line break kept at its line's end.
-fn lines(c: &mut Canvas, text: &str, room: f32, z: Sizes) -> Vec<(usize, usize)> {
-    let set = text_set(c, z);
-    let mut out = Vec::new();
-    let (mut start, mut end) = (0, 0);
-    for (i, ch) in text.char_indices() {
-        let next = i + ch.len_utf8();
-        if ch == '\n' {
-            out.push((start, next));
-            (start, end) = (next, next);
-            continue;
-        }
-        if c.measure(set, &text[start..next]) > room && next - start > ch.len_utf8() {
-            // Back to the last space, if there's one on the line.
-            let cut = text[start..i].rfind(' ').map_or(i, |s| start + s + 1);
-            out.push((start, cut));
-            start = cut;
-        }
-        end = next;
-    }
-    if start < end || out.is_empty() || text.ends_with('\n') {
-        out.push((start, text.len()));
-    }
-    out
 }

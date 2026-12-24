@@ -10,7 +10,6 @@ use crate::language::{Said, Shown};
 use crate::model::layout::Rect;
 use crate::model::settings_width::SettingsWidth;
 use crate::model::theme::Rgba;
-use crate::ui::machines::wrap_shown;
 use crate::ui::scene::{Item, Scene, over};
 use crate::ui::text::{Face, Fonts};
 
@@ -144,7 +143,7 @@ impl Card {
         let label = c.fonts.fit_shown(Face::UiSemibold, base, name.clone(), width);
         let named = Style { face: Face::UiSemibold, size: base, colour: ui.text };
         c.words(Rect::new(left, self.y + NAME_TOP, width, 20.0), named, label.clone());
-        let help = wrap_shown(c.fonts, Face::Ui, small, &does, width);
+        let help = c.fonts.wrap(Face::Ui, small, &does, width);
         let quiet = Style { face: Face::Ui, size: small, colour: row.tone.unwrap_or(ui.label) };
         for (i, line) in help.iter().enumerate() {
             c.words(Rect::new(left, self.y + HELP_TOP + i as f32 * LINE, width, LINE), quiet, line.clone());

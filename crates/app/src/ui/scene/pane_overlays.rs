@@ -16,7 +16,7 @@ use crate::model::person_card::Place;
 use crate::model::presence::Avatar;
 use crate::model::theme::Rgba;
 use crate::model::workspace::{Prompt, Workspace};
-use crate::ui::machines::wrap_shown;
+use crate::ui::text::wrap::{rows, trimmed};
 use crate::ui::text::{Face, Fonts};
 
 /// `note` at the bottom of a pane's terminal: the card's
@@ -64,11 +64,11 @@ fn note_lines(fonts: &mut Fonts, languages: &Languages, says: &Remark, size: f32
         let action = languages.show(&offer.words());
         return vec![fonts.fit_shown(Face::Ui, size, words, room), fonts.fit_shown(Face::Ui, size, action, room)];
     }
-    let wrapped = wrap_shown(fonts, Face::Ui, size, &whole, room);
-    let rest = wrapped.iter().skip(1).map(Shown::text).collect::<Vec<_>>().join(" ");
-    let first = wrapped.first().map(|line| line.text().to_string());
-    let lines = whole.split(first.into_iter().chain((!rest.is_empty()).then_some(rest)).collect());
-    lines.into_iter().map(|line| fonts.fit_shown(Face::Ui, size, line, room)).collect()
+    let text = whole.text();
+    let rows = rows(text, |row| fonts.measure(Face::Ui, size, text[row].trim_end()) <= room);
+    let second = rows.get(1).map(|row| row.start..text.len());
+    let lines = rows.first().cloned().into_iter().chain(second).map(|row| whole.part(trimmed(text, row)));
+    lines.map(|line| fonts.fit_shown(Face::Ui, size, line, room)).collect()
 }
 
 /// The driver's card (the hand-off board's): at the bottom
@@ -244,7 +244,7 @@ pub(super) fn prompt_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: 
     let ui = &look.theme.ui;
     let base = look.ui_size;
     let width = (inner.w - 16.0).clamp(0.0, 460.0);
-    let lines = wrap_shown(fonts, Face::Ui, base, &show(&prompt.text), width - 24.0);
+    let lines = fonts.wrap(Face::Ui, base, &show(&prompt.text), width - 24.0);
     let height = 56.0 + lines.len() as f32 * QUESTION_LINE;
     let card = Rect::new(inner.x + (inner.w - width) / 2.0, inner.bottom() - 8.0 - height, width, height);
     s.boxed(card, ui.selected, ui.button_border, 1.0, 7.0);

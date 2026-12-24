@@ -50,6 +50,7 @@ mod index;
 mod mono;
 mod reader;
 mod shape;
+pub(crate) mod wrap;
 
 /// The family the bundled terminal font has.
 pub const BUNDLED_MONO: &str = "JetBrains Mono";

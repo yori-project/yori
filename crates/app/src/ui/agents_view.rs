@@ -59,11 +59,6 @@ fn text(
     s.items.push(Item::Text { x, baseline, face, size, spacing, colour, text: text.into() });
 }
 
-/// The width of `t` in `face` at `size`, `spacing` added after each character.
-fn width(fonts: &mut Fonts, face: Face, size: f32, spacing: f32, t: &str) -> f32 {
-    fonts.measure(face, size, t) + spacing * t.chars().count() as f32
-}
-
 /// The view, in its tab's pane at `rect`.
 pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, rect: Rect, focused: bool) -> Drawn {
     let ui = &look.theme.ui;
@@ -85,8 +80,8 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts,
     let header_h = title_h + 6.0 + line_h;
     let controls = controls_width(fonts, look);
     let (title, line) = (look.show(panes::agents()), look.show(agents::line()));
-    let said = width(fonts, Face::UiSemibold, title_size, 0.0, title.text());
-    let said = said.max(width(fonts, Face::Ui, line_size, 0.0, line.text()));
+    let said = fonts.measure(Face::UiSemibold, title_size, title.text());
+    let said = said.max(fonts.measure(Face::Ui, line_size, line.text()));
     let beside = said + 24.0 + controls <= width_all;
     text(
         s,
@@ -135,7 +130,7 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts,
     let button_w = rows.iter().map(|r| button_width(fonts, look, r.button)).fold(0.0_f32, f32::max);
     let who_w = rows
         .iter()
-        .map(|r| width(fonts, Face::Ui, where_size, 0.0, who(look, r).text()))
+        .map(|r| fonts.measure(Face::Ui, where_size, who(look, r).text()))
         .fold(0.0_f32, f32::max)
         .clamp(view::WHO_MIN, view::WHO_MAX);
     let inside = width_all - 2.0 * ROW_PAD.1;
@@ -159,7 +154,7 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts,
             Heading::Machine(..) => ui.label,
         };
         let heading = look.show(words::joined(group.title(), Theirs::number(group.rows.len()))).to_uppercase();
-        let heading = fonts.fit_shown(Face::UiMedium, heading_size, heading, width_all);
+        let heading = fonts.fit_spaced(Face::UiMedium, (heading_size, 0.8), heading, width_all);
         if gy + heading_h > area.y && gy < area.bottom() {
             let b = baseline(fonts, Face::UiMedium, heading_size, gy, heading_h);
             text(s, (left, b), (Face::UiMedium, heading_size, 0.8), colour, heading);
@@ -195,7 +190,7 @@ fn controls_width(fonts: &mut Fonts, look: &Look) -> f32 {
 
 /// A segment's width: its words, 12 px either side; a toggle's check besides.
 fn segment_width(fonts: &mut Fonts, look: &Look, label: &Shown, check: bool) -> f32 {
-    width(fonts, Face::Ui, look.ui_size, 0.0, label.text()) + 24.0 + if check { 16.0 } else { 0.0 }
+    fonts.measure(Face::Ui, look.ui_size, label.text()) + 24.0 + if check { 16.0 } else { 0.0 }
 }
 
 /// "By urgency" / "By machine" (the board's segmented choice: 32 px, radius
@@ -268,7 +263,7 @@ fn draw_controls(
 
 /// A button's width: its words, 12 px either side.
 fn button_width(fonts: &mut Fonts, look: &Look, b: Button) -> f32 {
-    width(fonts, Face::Ui, look.ui_size, 0.0, look.show(b.label()).text()) + 24.0
+    fonts.measure(Face::Ui, look.ui_size, look.show(b.label()).text()) + 24.0
 }
 
 /// One row at `row`; its columns `(button, who)` wide.

@@ -279,8 +279,7 @@ fn draw_para(c: &mut Canvas, at: Rect, set: Type, words: Message) -> f32 {
     let line_h = (set.size * 1.48).round();
     let mut y = at.y;
     let words = c.look.show(words);
-    let lines = c.wrap(set, words.text(), at.w);
-    for line in words.split(lines) {
+    for line in c.wrap(set, &words, at.w) {
         c.text(Rect::new(at.x, y, at.w, line_h), set, line);
         y += line_h;
     }

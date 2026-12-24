@@ -11,6 +11,7 @@ pub mod catalog;
 pub mod changes;
 pub mod chat;
 pub mod chrome;
+pub mod columns;
 pub mod commands;
 pub mod connect;
 pub mod dates;

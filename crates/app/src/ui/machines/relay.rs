@@ -4,7 +4,7 @@
 //! title, the words under it, the switch at the right and what the last
 //! change came to; a machine only its relay reaches ringed in amber.
 
-use super::{LINE, text, wrap_shown};
+use super::{LINE, text};
 use crate::language::messages::machines;
 use crate::language::{Message, Shown, Theirs};
 use crate::model::layout::Rect;
@@ -66,12 +66,12 @@ pub(super) fn plan(look: &Look, fonts: &mut Fonts, m: &MachineView, card: &CardS
     let size = look.ui_size * 12.5 / 13.0;
     let row = relay_row(m);
     let words_w = (inner - SWITCH.0 - 16.0).max(0.0);
-    let help = wrap_shown(fonts, Face::Ui, size, &look.show(row.help.clone()), words_w);
+    let help = fonts.wrap(Face::Ui, size, &look.show(row.help.clone()), words_w);
     let (note, note_colour) = match &card.relay {
         Some(RelayNote::Asking) => (vec![look.show(machines::asking(Theirs::name(&m.name)))], NoteColour::Quiet),
         Some(RelayNote::Said(said)) => {
             let colour = if said.refused { NoteColour::Refused } else { NoteColour::Quiet };
-            (wrap_shown(fonts, Face::Ui, size, &look.show(said.text.clone()), inner), colour)
+            (fonts.wrap(Face::Ui, size, &look.show(said.text.clone()), inner), colour)
         }
         None => (Vec::new(), NoteColour::Quiet),
     };

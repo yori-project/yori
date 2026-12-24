@@ -110,8 +110,7 @@ pub(super) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts) {
     let set = Type { face: Face::Ui, size, colour: ui.text };
     let mut c = Canvas { s, look, fonts };
     let most = (c.s.size.0 - 2.0 * (MARGIN + PADDING)).max(0.0);
-    let wrapped = c.wrap(set, hit.label.text(), most);
-    let lines = hit.label.split(wrapped);
+    let lines = c.wrap(set, &hit.label, most);
     let widest = lines.iter().map(|line| c.measure(set, line.text())).fold(0.0, f32::max);
     let (w, h) = (widest + 2.0 * PADDING, LINE * lines.len() as f32);
     let mut x = (hit.rect.x + hit.rect.w / 2.0 - w / 2.0).round();

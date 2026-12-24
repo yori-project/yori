@@ -4,7 +4,7 @@
 //! `y1:` address it shows, typed or pasted and read as it is typed, and
 //! Pair once it reads as one.
 
-use super::pieces::{Ink, button, button_w, disabled_button, heading, link, mono_lines, para, text};
+use super::pieces::{Ink, button, button_w, disabled_button, heading, link, para, text};
 use super::run_there::{RunThere, run_there};
 use super::{BUTTON, Hit, look};
 use crate::language::messages::connect;
@@ -129,7 +129,7 @@ fn typed_lines(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mut Fonts, field
             ink.show(Theirs::address("y1:…@relay.example.org")),
         );
     }
-    let lines = mono_lines(fonts, ink.small, &ink.show(Theirs::typed(typed)), room);
+    let lines = fonts.wrap(Face::Mono, ink.small, &ink.show(Theirs::typed(typed)), room);
     let shown = &lines[lines.len().saturating_sub(LINES)..];
     for (i, line) in shown.iter().enumerate() {
         text(s, fonts, Face::Mono, ink.small, x, top + i as f32 * LINE, LINE, ui.text, line.clone());

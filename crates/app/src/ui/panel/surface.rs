@@ -5,6 +5,7 @@ use crate::language::{
     messages::words::{self, joined},
 };
 use crate::panel::protocol::Component;
+use crate::ui::text::wrap::rows;
 mod controls;
 pub(in crate::ui) mod extensions;
 mod permissions;
@@ -82,19 +83,13 @@ fn storage_hint(panel: &Panel) -> Message {
 /// one ends.
 fn paragraph(c: &mut Canvas, mut row: Rect, set: Type, words: impl Into<Said>) -> f32 {
     let words = c.look.show(words);
-    for line in rows_shown(c, set, &words, row.w) {
+    for line in c.wrap(set, &words, row.w) {
         c.text(row, set, line);
         row.y += PARAGRAPH_LINE;
     }
     row.bottom() - PARAGRAPH_LINE
 }
 const PARAGRAPH_LINE: f32 = 22.0;
-
-/// `words` in lines at most `width` wide, each space and empty line kept.
-fn rows_shown(c: &mut Canvas, set: Type, words: &Shown, width: f32) -> Vec<Shown> {
-    let rows = visual_rows(words.text(), |piece| c.measure(set, piece) <= width);
-    words.split(rows.into_iter().map(|row| words.text()[row].to_string()).collect())
-}
 
 pub(in crate::ui) fn draw(s: &mut Scene, panel: &Panel, look: &Look, fonts: &mut Fonts) {
     if !panel.side_visible() {
@@ -148,7 +143,7 @@ fn foot(c: &mut Canvas, panel: &Panel, row: Rect, set: Type) -> f32 {
     let hint = panel.warning().cloned().unwrap_or_else(|| if ready { storage_hint(panel) } else { says::esc_hides() });
     let words = c.look.show(hint);
     let colour = if warned { c.ui().needs_you_text } else { c.ui().muted };
-    let lines = rows_shown(c, set, &words, row.w);
+    let lines = c.wrap(set, &words, row.w);
     let mut y = row.y - lines.len().saturating_sub(1) as f32 * PARAGRAPH_LINE;
     let top = y;
     for line in lines {
@@ -211,7 +206,7 @@ fn editor(c: &mut Canvas, panel: &Panel, rect: Rect, field: Field, content: (Sai
     }
     let cursor = if focused { panel.cursor.min(text.len()) } else { 0 };
     let lines = if multiline {
-        visual_rows(text, |value| c.measure(set, value) <= row.w - 3.0)
+        rows(text, |value| c.measure(set, &text[value]) <= row.w - 3.0)
     } else {
         std::iter::once(0..text.len()).collect()
     };
@@ -219,7 +214,7 @@ fn editor(c: &mut Canvas, panel: &Panel, rect: Rect, field: Field, content: (Sai
     let visible = ((rect.h - 8.0) / row.h).max(1.0) as usize;
     let start = (line + 1).saturating_sub(visible);
     for (i, range) in lines.iter().enumerate().skip(start).take(visible) {
-        let value = &text[range.clone()];
+        let value = text[range.clone()].trim_end_matches('\n');
         if focused && i == line {
             active_line(c, row, set, value, &text[range.start..cursor]);
         } else {
@@ -230,34 +225,6 @@ fn editor(c: &mut Canvas, panel: &Panel, rect: Rect, field: Field, content: (Sai
     }
 }
 
-// Preserve every space and empty line. Limit shaping to a small slice
-// even when an entire note is one unbroken word.
-fn visual_rows(text: &str, mut fits: impl FnMut(&str) -> bool) -> Vec<std::ops::Range<usize>> {
-    let mut rows = Vec::new();
-    let mut start = 0;
-    for line in text.split('\n') {
-        let end = start + line.len();
-        while start < end {
-            let value = &text[start..end];
-            let boundaries: Vec<_> = value.char_indices().map(|(i, _)| i).chain([value.len()]).take(129).collect();
-            let n = boundaries.partition_point(|&i| fits(&value[..i])).saturating_sub(1).max(1);
-            let mut len = boundaries[n];
-            if len < value.len()
-                && let Some(space) = value[..len].rfind(' ')
-            {
-                len = space + 1;
-            }
-            rows.push(start..start + len);
-            start += len;
-        }
-        if line.is_empty() {
-            rows.push(start..end)
-        }
-        start = end + 1;
-    }
-    rows
-}
-
 fn active_line(c: &mut Canvas, row: Rect, set: Type, value: &str, prefix: &str) {
     let offsets: Vec<_> = prefix.char_indices().map(|(i, _)| i).chain([prefix.len()]).collect();
     let start = offsets.partition_point(|&i| c.measure(set, &prefix[i..]) > row.w - 18.0);
@@ -266,13 +233,4 @@ fn active_line(c: &mut Canvas, row: Rect, set: Type, value: &str, prefix: &str) 
     c.fitted_shown(row, set, end);
     let x = row.x + c.measure(set, &prefix[offset..]);
     c.s.rect(Rect::new(x, row.y + 1.0, 1.5, row.h - 2.0), c.ui().accent, 0.0);
-}
-
-#[test]
-fn wrapped_body_preserves_multibyte_characters_spaces_and_blank_lines() {
-    let text = "abc  文文文\n\nend\n";
-    let rows = visual_rows(text, |piece| piece.chars().count() <= 3);
-    let shown: Vec<_> = rows.iter().map(|row| &text[row.clone()]).collect();
-    assert_eq!(shown, ["abc", "  ", "文文文", "", "end", ""]);
-    assert_eq!(visual_rows("文", |_| false)[0], 0..3);
 }

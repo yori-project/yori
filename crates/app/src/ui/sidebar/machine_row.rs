@@ -6,6 +6,7 @@ use super::icons::{device, machine_icon, star, state_colour};
 use super::{text, text_size};
 use crate::language::messages::{machines, sidebar};
 use crate::language::{Shown, Theirs};
+use crate::model::columns::first_columns;
 use crate::model::layout::Rect;
 use crate::model::machine_row_fit as fit;
 use crate::model::machines::{MachineId, MachineView, Reach};
@@ -270,11 +271,11 @@ fn one_line(c: &mut Canvas, m: &MachineView, (row, name_x, end): (Rect, f32, f32
     let forms = fit::word_forms(&m.shown_reach(), when.1, when.0);
     let shown: Vec<Shown> = forms.iter().map(|form| c.look.languages.show(&form.text)).collect();
     let label = c.look.show(m.label());
-    let least: String = label.text().chars().take(fit::NAME_LEAST_CHARS).collect();
+    let least = first_columns(label.text(), fit::NAME_LEAST_CHARS);
     let measured = fit::Measured {
         room: (end - name_x - STAR_ROOM).max(0.0),
         name: c.fonts.measure(Face::UiSemibold, base, label.text()),
-        name_least: c.fonts.measure(Face::UiSemibold, base, &least),
+        name_least: c.fonts.measure(Face::UiSemibold, base, least),
         forms: shown.iter().map(|words| c.fonts.measure(Face::Ui, small, words.text())).collect(),
         gap: WORDS_GAP,
     };

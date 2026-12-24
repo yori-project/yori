@@ -8,7 +8,7 @@
 use super::super::canvas::Type;
 use super::super::changes::checkbox;
 use super::super::changes::sizes::Sizes;
-use super::super::machines::{BUTTON, button, wrap_shown};
+use super::super::machines::{BUTTON, button};
 use super::super::scene::over;
 use super::super::text::Face;
 use super::Tab;
@@ -37,7 +37,7 @@ fn body(tab: &mut Tab, dialog: &CleanUp, width: f32) -> (Vec<Shown>, Vec<Shown>)
     let z = Sizes::of(tab.c.look);
     let mut wrapped = |said: &Said| {
         let shown = tab.c.look.show(said.clone());
-        wrap_shown(tab.c.fonts, Face::Ui, z.small, &shown, width)
+        tab.c.fonts.wrap(Face::Ui, z.small, &shown, width)
     };
     let lose = dialog.lose.lines.iter().flat_map(&mut wrapped).collect();
     let said = dialog.said().map(&mut wrapped).unwrap_or_default();

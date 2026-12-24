@@ -4,7 +4,7 @@
 
 use super::home_relay::{HomeRelayPlan, home_relay_plan};
 use super::version::{VersionPlan, version_plan};
-use super::{BUTTON, CHIP, FIELD, LABEL, LINE, PAD, ROW, WIDE, wrap_shown};
+use super::{BUTTON, CHIP, FIELD, LABEL, LINE, PAD, ROW, WIDE};
 use crate::language::messages::{machines, settings};
 use crate::language::{Message, Shown, Theirs};
 use crate::model::machines::MachineView;
@@ -75,7 +75,7 @@ pub(super) fn plan<'a>(w: &Workspace, look: &Look, fonts: &mut Fonts, m: &'a Mac
     let foot = match card.asking {
         Some(q) => {
             let words = w.card_question(&m.id, q).map(|asked| look.show(asked));
-            let lines = words.map(|words| wrap_shown(fonts, Face::Ui, look.ui_size, &words, inner));
+            let lines = words.map(|words| fonts.wrap(Face::Ui, look.ui_size, &words, inner));
             FootPlan::Asking(q, lines.unwrap_or_default())
         }
         None => FootPlan::Buttons(foot(m), card.foot.clone(), card.removing),
@@ -181,7 +181,7 @@ pub(super) fn wrapped(fonts: &mut Fonts, size: f32, lines: Vec<Line>, width: f32
         .into_iter()
         .flat_map(|(t, c, dot)| {
             let room = if dot { width - 12.0 } else { width };
-            let lines = wrap_shown(fonts, Face::Ui, size, &t, room.max(0.0));
+            let lines = fonts.wrap(Face::Ui, size, &t, room.max(0.0));
             lines.into_iter().enumerate().map(move |(i, l)| (l, c, dot && i == 0)).collect::<Vec<_>>()
         })
         .collect()

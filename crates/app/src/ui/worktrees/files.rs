@@ -8,7 +8,6 @@ use super::super::canvas::Type;
 use super::super::changes::sizes::Sizes;
 use super::super::changes::{DiffAt, diff};
 use super::super::files::tree_entry::{Entry, Lit, entry_x, words};
-use super::super::machines::wrap_shown;
 use super::super::scene::Item;
 use super::super::scene::Target;
 use super::super::text::Face;
@@ -165,7 +164,7 @@ pub(super) fn file(tab: &mut Tab, w: &Workspace, detail: &Detail, card: Rect) {
     if let Some(words) = no_diff {
         let set = Type { face: Face::Ui, size: Sizes::of(tab.c.look).small, colour: tab.c.ui().muted };
         let words = tab.c.look.show(words);
-        let lines = wrap_shown(tab.c.fonts, set.face, set.size, &words, card.w - 28.0);
+        let lines = tab.c.fonts.wrap(set.face, set.size, &words, card.w - 28.0);
         for (i, line) in lines.into_iter().enumerate() {
             tab.c.text(Rect::new(card.x + 14.0, card.y + 1.0 + i as f32 * LINE, 0.0, HEAD), set, line);
         }

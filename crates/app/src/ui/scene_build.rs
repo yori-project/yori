@@ -26,6 +26,7 @@ impl App {
 
     /// The scene for the model as it is now.
     pub(super) fn build(&mut self) -> Scene {
+        super::sidebar::note::measure(&mut self.workspace, &self.theme, self.settings.ui_font_size, &mut self.fonts);
         // The rows as laid out now: a pin kept at their top follows its row.
         self.workspace.settle_sidebar_anchor();
         // This window's own, borrowed apart from the fonts the scene uses.

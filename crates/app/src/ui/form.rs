@@ -221,7 +221,7 @@ fn header(s: &mut Scene, form: &Form, look: &Look, fonts: &mut Fonts, inner: Rec
 /// where they end.
 fn lines(s: &mut Scene, fonts: &mut Fonts, at: Rect, style: Style, t: &Shown) -> f32 {
     let mut y = at.y;
-    for line in super::machines::wrap_shown(fonts, style.face, style.size, t, at.w) {
+    for line in fonts.wrap(style.face, style.size, t, at.w) {
         text(s, fonts, Rect::new(at.x, y, 0.0, LINE), style, line);
         y += LINE;
     }

@@ -10,7 +10,6 @@ use crate::model::connect::{Asked, FieldId, Run, RunEnd, RunStep, StepState};
 use crate::model::layout::Rect;
 use crate::model::theme::Rgba;
 use crate::model::workspace::Workspace;
-use crate::ui::machines::wrap_shown;
 use crate::ui::scene::Scene;
 use crate::ui::text::{Face, Fonts};
 
@@ -141,7 +140,7 @@ fn plan(s: &mut Scene, run: &Run, ink: &Ink, fonts: &mut Fonts, at: Rect) -> f32
     let line_h = ink.line_h();
     let sent = |line: &String| ink.show(Said::AsSent(line.clone()));
     let lines: Vec<Shown> =
-        run.plan.iter().flat_map(|l| wrap_shown(fonts, Face::Ui, ink.small, &sent(l), at.w - 20.0)).collect();
+        run.plan.iter().flat_map(|l| fonts.wrap(Face::Ui, ink.small, &sent(l), at.w - 20.0)).collect();
     let rect = Rect::new(at.x, at.y, at.w, 10.0 + lines.len() as f32 * line_h + 10.0);
     s.boxed(rect, ui.field, ui.divider, 1.0, 8.0);
     let mut y = rect.y + 10.0;

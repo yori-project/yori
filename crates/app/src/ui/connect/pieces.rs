@@ -9,7 +9,6 @@ use crate::model::connect::FieldId;
 use crate::model::layout::Rect;
 use crate::model::theme::Rgba;
 use crate::model::workspace::Workspace;
-use crate::ui::machines::wrap_shown;
 use crate::ui::scene::{Item, Look, Scene, Target, baseline, over};
 use crate::ui::text::{Face, Fonts};
 
@@ -36,13 +35,6 @@ pub(super) fn text(
     });
 }
 
-/// `t` in the mono face broken into lines at most `width` wide, at any
-/// character: an address or a key has no spaces to break at.
-pub(super) fn mono_lines(fonts: &mut Fonts, size: f32, t: &Shown, width: f32) -> Vec<Shown> {
-    let per = (width / fonts.measure(Face::Mono, size, "0")).floor().max(1.0) as usize;
-    t.split(t.text().chars().collect::<Vec<_>>().chunks(per).map(|chunk| chunk.iter().collect()).collect())
-}
-
 /// How a line is drawn: its face, size and colour.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Style {
@@ -56,7 +48,7 @@ pub(super) struct Style {
 pub(super) fn centred(s: &mut Scene, fonts: &mut Fonts, at: Rect, style: Style, t: &Shown) -> f32 {
     let line_h = (style.size * 1.5).round();
     let mut y = at.y;
-    for line in wrap_shown(fonts, style.face, style.size, t, at.w) {
+    for line in fonts.wrap(style.face, style.size, t, at.w) {
         let x = at.x + ((at.w - fonts.measure(style.face, style.size, line.text())) / 2.0).round();
         text(s, fonts, style.face, style.size, x, y, line_h, style.colour, line);
         y += line_h;
@@ -78,7 +70,7 @@ pub(super) fn para(
 ) -> f32 {
     let line_h = (size * 1.5).round();
     let mut y = y;
-    for line in wrap_shown(fonts, Face::Ui, size, t, w) {
+    for line in fonts.wrap(Face::Ui, size, t, w) {
         text(s, fonts, Face::Ui, size, x, y, line_h, colour, line);
         y += line_h;
     }
@@ -207,7 +199,7 @@ pub(super) fn heading(
         text: caps.clone(),
     });
     if let Some(aside) = aside {
-        let w = fonts.measure(Face::UiSemibold, ink.label, caps.text()) + 0.8 * caps.text().chars().count() as f32;
+        let w = fonts.measure_spaced(Face::UiSemibold, ink.label, 0.8, caps.text());
         text(s, fonts, Face::Ui, ink.small, x + w + 10.0, y, h, ui.label.with_alpha(0.8), aside);
     }
     y + h + 4.0

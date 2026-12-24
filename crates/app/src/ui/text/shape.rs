@@ -11,7 +11,8 @@ use std::sync::Arc;
 impl Fonts {
     /// `text` in `face` at `size`, shaped with ligatures off (each cell is
     /// one character, as the program meant), with `spacing` added after
-    /// each glyph. A character `face` lacks is drawn from a fallback font
+    /// each glyph when every letter has capitals: letters without them
+    /// (kana, kanji) stay as close as they are written. A character `face` lacks is drawn from a fallback font
     /// ([`Fonts::font_for`]), in a run of its own. Text with a character
     /// not answered yet is [`Shaped::provisional`]: not kept, so it is
     /// shaped again on a later frame.
@@ -21,6 +22,7 @@ impl Fonts {
         if let Some(s) = self.shaped.get(&key) {
             return s.clone();
         }
+        let spacing = if text.chars().all(has_a_case) { spacing } else { 0.0 };
         let deferred = self.deferred;
         let mut runs: Vec<(FontId, std::ops::Range<usize>)> = Vec::new();
         for cluster in clusters(text) {
@@ -142,6 +144,18 @@ impl Fonts {
         self.shape(face, size, 0.0, text).width
     }
 
+    /// [`Fonts::measure`], with `spacing` between its letters.
+    pub fn measure_spaced(&mut self, face: Face, size: f32, spacing: f32, text: &str) -> f32 {
+        self.shape(face, size, spacing, text).width
+    }
+
+    /// [`Fonts::fit_shown`], for words drawn with `spacing` between their
+    /// letters.
+    pub fn fit_spaced(&mut self, face: Face, (size, spacing): (f32, f32), words: Shown, max: f32) -> Shown {
+        let spaces = self.measure_spaced(face, size, spacing, words.text()) - self.measure(face, size, words.text());
+        self.fit_shown(face, size, words, max - spaces)
+    }
+
     /// `text` cut to fit `max` pixels, with an ellipsis when cut.
     pub fn fit(&mut self, face: Face, size: f32, text: &str, max: f32) -> String {
         if self.measure(face, size, text) <= max {
@@ -224,6 +238,11 @@ impl Fonts {
             data: image.data,
         })
     }
+}
+
+/// `c` is no letter, or one with a capital.
+fn has_a_case(c: char) -> bool {
+    !c.is_alphabetic() || c.is_uppercase() || c.is_lowercase()
 }
 
 /// `text` cut where its font may change, as byte ranges: each character

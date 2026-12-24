@@ -44,7 +44,7 @@ fn render(c: &mut Canvas, panel: &Panel, mut row: Rect, set: Type, content: Vec<
             Text(words) => {
                 for words in words {
                     let words = c.look.show(words);
-                    lines.extend(rows_shown(c, set, &words, row.w - 4.).into_iter().map(Row::Words));
+                    lines.extend(c.wrap(set, &words, row.w - 4.).into_iter().map(Row::Words));
                 }
             }
         }

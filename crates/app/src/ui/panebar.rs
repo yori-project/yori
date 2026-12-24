@@ -21,6 +21,7 @@ use super::text::{Face, Fonts};
 use crate::language::messages::{commands, panes};
 use crate::language::{Said, Shown, Theirs};
 use crate::model::chat::panel::Button as ChatButton;
+use crate::model::columns::first_columns;
 use crate::model::commands::Command;
 use crate::model::keymap::with_keys;
 use crate::model::layout::{PaneId, Rect};
@@ -341,7 +342,7 @@ fn shorten(fonts: &mut Fonts, look: &Look, bar: &Bar, room: f32) -> (Shown, Opti
     if title_w + note_w <= room {
         return (title, Some(note));
     }
-    let least: String = title.text().chars().take(TITLE_LEAST).collect();
+    let least = first_columns(title.text(), TITLE_LEAST);
     let cut = least.len() < title.text().len();
     let least_w = if cut { fonts.measure(TITLE_FACE, size, &format!("{least}…")) } else { title_w };
     let title = fonts.fit_shown(TITLE_FACE, size, title, (room - note_w).max(least_w.min(room)));

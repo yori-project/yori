@@ -4,7 +4,7 @@
 //! and how long it works.
 
 use super::hit::Hit;
-use super::{BUTTON, pieces, text, wrap_shown};
+use super::{BUTTON, pieces, text};
 use crate::language::messages::{commands, sharing};
 use crate::language::{Shown, Theirs};
 use crate::model::layout::Rect;
@@ -51,7 +51,7 @@ pub(super) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, pane
     y += small_h + 6.0;
     y += copy_line(s, look, fonts, Rect::new(at.x, y, at.w, 0.0), panel) + 8.0;
     y += address_row(s, look, fonts, Rect::new(at.x, y, at.w, 0.0), panel);
-    for l in wrap_shown(fonts, Face::Ui, small, &panel.works_line, at.w) {
+    for l in fonts.wrap(Face::Ui, small, &panel.works_line, at.w) {
         text(s, fonts, Face::Ui, small, at.x, y, small_h, ui.muted, l);
         y += small_h;
     }
@@ -81,7 +81,7 @@ fn copy_line(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, panel: &Co
     let bw = widest[0].max(widest[1]) + 32.0;
     let room = (at.w - bw - 12.0).max(80.0);
     let mono = base * 12.5 / 13.0;
-    let lines = wrap_shown(fonts, Face::Mono, mono, &look.show(Theirs::code(panel.line)), room);
+    let lines = fonts.wrap(Face::Mono, mono, &look.show(Theirs::code(panel.line)), room);
     let lines_h = (lines.len() as f32 * small_h).max(BUTTON);
     let mut ly = at.y + (lines_h - lines.len() as f32 * small_h) / 2.0;
     for l in lines {
@@ -118,7 +118,7 @@ fn address_row(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, panel: &
     let label = if panel.copied == Some(Copied::Address) { look.show(sharing::copied()) } else { copy.clone() };
     let widest = [&label, &copy].map(|label| fonts.measure(Face::UiSemibold, small, label.text()));
     let bw = widest[0].max(widest[1]) + 2.0 * SMALL_BUTTON_PAD;
-    let lines = wrap_shown(fonts, Face::Ui, small, words, (at.w - bw - 10.0).max(80.0));
+    let lines = fonts.wrap(Face::Ui, small, words, (at.w - bw - 10.0).max(80.0));
     let lines_h = (lines.len() as f32 * small_h).max(SMALL_BUTTON);
     let mut ly = at.y + (lines_h - lines.len() as f32 * small_h) / 2.0;
     for l in lines {

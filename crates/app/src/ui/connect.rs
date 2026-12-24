@@ -32,8 +32,6 @@ mod show;
 mod ssh_hosts;
 #[cfg(test)]
 mod tests;
-
-use super::machines::wrap_shown;
 use super::scene::{Item, Look, Scene, Target, over};
 use super::text::{Face, Fonts};
 use crate::language::Theirs;
@@ -261,7 +259,7 @@ fn pairing_view(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mut Fonts, x: f
     } else {
         let size = (ink.base * 15.0 / 13.0).round();
         let lh = (size * 1.4).round();
-        for line in wrap_shown(fonts, Face::UiSemibold, size, &ink.show(p.head(&this)), inner) {
+        for line in fonts.wrap(Face::UiSemibold, size, &ink.show(p.head(&this)), inner) {
             text(s, fonts, Face::UiSemibold, size, x, y, lh, head_colour, line);
             y += lh;
         }

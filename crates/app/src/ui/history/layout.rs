@@ -6,7 +6,6 @@ use crate::language::messages::history;
 use crate::language::{Said, Shown};
 use crate::model::history::{Line, Row, View};
 use crate::ui::scene::Look;
-use crate::ui::share::wrap_shown;
 use crate::ui::text::{Face, Fonts};
 
 /// One block of the list as laid out: what it is and how tall.
@@ -102,17 +101,14 @@ pub(super) fn block(fonts: &mut Fonts, look: &Look, slot: &Slot, list: &Listed) 
         Slot::Row(Row::Day(day)) => Block::Day(look.show(day.clone()).to_uppercase()),
         Slot::Row(Row::Entry(i)) => {
             let room = if lines[*i].resume.is_some() { (room - resume::room(z.base)).max(60.0) } else { room };
-            Block::Entry {
-                line: *i,
-                words: wrap_shown(fonts, Face::Ui, z.base, &look.show(lines[*i].text.clone()), room),
-            }
+            Block::Entry { line: *i, words: fonts.wrap(Face::Ui, z.base, &look.show(lines[*i].text.clone()), room) }
         }
         Slot::Row(Row::Dropped(i)) => {
-            Block::Dropped(wrap_shown(fonts, Face::Ui, z.small, &look.show(lines[*i].text.clone()).capitalised(), room))
+            Block::Dropped(fonts.wrap(Face::Ui, z.small, &look.show(lines[*i].text.clone()).capitalised(), room))
         }
         Slot::Earlier => Block::Earlier,
         Slot::Said(said, refused) => {
-            Block::Said(wrap_shown(fonts, Face::Ui, z.base, &look.show(said.clone()), width), *refused)
+            Block::Said(fonts.wrap(Face::Ui, z.base, &look.show(said.clone()), width), *refused)
         }
     }
 }

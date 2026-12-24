@@ -1,13 +1,14 @@
 //! Words in runs of their own style (a device's name, its fingerprint in
-//! mono) laid out over lines at most a width wide, at spaces, as the
-//! canvas sets a card's words or a line between messages; a word wider
-//! than a line is broken where it must, never cut short.
+//! mono) laid out over lines at most a width wide, as the
+//! canvas sets a card's words or a line between messages.
 
 use super::super::canvas::{Canvas, Type};
 use crate::language::Shown;
 use crate::model::chat::words::{Style, Words};
 use crate::model::layout::Rect;
 use crate::ui::scene::Look;
+use crate::ui::text::wrap::{rows, trimmed};
+use std::ops::Range;
 
 /// Words in one style.
 pub(super) struct Run {
@@ -97,59 +98,40 @@ impl Laid {
 
 /// `runs` laid out over lines at most `width` wide.
 pub(super) fn lay(c: &mut Canvas, runs: &[Run], set: &Set, width: f32) -> Laid {
-    let mut lines = vec![(Vec::new(), 0.0)];
-    for (n, run) in runs.iter().enumerate() {
-        let ty = set.of(run.style);
-        let rows: Vec<Vec<&str>> = run.words.text().split('\n').map(words).collect();
-        let mut shown = run.words.split(rows.iter().flatten().map(|word| word.to_string()).collect()).into_iter();
-        for (i, row) in rows.iter().enumerate() {
-            if i > 0 {
-                lines.push((Vec::new(), 0.0));
-            }
-            for word in shown.by_ref().take(row.len()) {
-                place(c, &mut lines, (ty, word, n), width);
-            }
+    let text: String = runs.iter().map(|run| run.words.text()).collect();
+    let mut end = 0;
+    let places: Vec<(Range<usize>, Type)> = runs
+        .iter()
+        .map(|run| {
+            let start = end;
+            end += run.words.text().len();
+            (start..end, set.of(run.style))
+        })
+        .collect();
+    let rows = rows(&text, |row| {
+        let within = within(&places, trimmed(&text, row));
+        within.into_iter().map(|(_, ty, part)| c.measure(ty, &text[part])).sum::<f32>() <= width
+    });
+    let mut line = |row: Range<usize>| {
+        let mut x = 0.0;
+        let mut pieces = Vec::new();
+        for (n, ty, part) in within(&places, trimmed(&text, row)) {
+            let start = places[n].0.start;
+            let words = runs[n].words.part(part.start - start..part.end - start);
+            let from = x;
+            x += c.measure(ty, &text[part]);
+            pieces.push((from, ty, words, n));
         }
-    }
-    Laid { lines }
+        (pieces, x)
+    };
+    Laid { lines: rows.into_iter().map(&mut line).collect() }
 }
 
-/// `text`'s words, each with the spaces after it.
-fn words(text: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let mut start = 0;
-    let bytes = text.as_bytes();
-    for (i, b) in bytes.iter().enumerate() {
-        if *b == b' ' && bytes.get(i + 1).is_some_and(|n| *n != b' ') {
-            out.push(&text[start..=i]);
-            start = i + 1;
-        }
-    }
-    if start < text.len() {
-        out.push(&text[start..]);
-    }
-    out
-}
-
-/// Put `word` at the end of the last line, or on a new one when it doesn't
-/// fit (a word wider than a line over as many as it needs).
-fn place(c: &mut Canvas, lines: &mut Vec<Line>, (ty, word, n): (Type, Shown, usize), width: f32) {
-    let w = c.measure(ty, word.text().trim_end());
-    let at = lines.last().map_or(0.0, |(_, x)| *x);
-    if at > 0.0 && at + w > width {
-        lines.push((Vec::new(), 0.0));
-    }
-    let pieces =
-        if w > width { super::super::share::wrap_shown(c.fonts, ty.face, ty.size, &word, width) } else { vec![word] };
-    for (i, piece) in pieces.into_iter().enumerate() {
-        if i > 0 {
-            lines.push((Vec::new(), 0.0));
-        }
-        let (line, x) = lines.last_mut().expect("never empty");
-        let pw = c.measure(ty, piece.text());
-        line.push((*x, ty, piece, n));
-        *x += pw;
-    }
+/// What of `row` each run it reaches has: which run, how it's set, and where.
+fn within(places: &[(Range<usize>, Type)], row: Range<usize>) -> Vec<(usize, Type, Range<usize>)> {
+    let part = |at: &Range<usize>| at.start.max(row.start)..at.end.min(row.end);
+    let runs = places.iter().enumerate().map(|(n, (at, ty))| (n, *ty, part(at)));
+    runs.filter(|(_, _, part)| !part.is_empty()).collect()
 }
 
 /// Where each line of laid-out runs goes along its row.

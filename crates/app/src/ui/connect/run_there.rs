@@ -3,7 +3,7 @@
 //! is on the clipboard), and a line under it. The paste step's first step
 //! and the show step both say it.
 
-use super::pieces::{Ink, button, button_w, mono_lines, para, text};
+use super::pieces::{Ink, button, button_w, para, text};
 use super::{BUTTON, Hit};
 use crate::language::messages::{commands, connect, sharing};
 use crate::language::{Shown, Theirs};
@@ -37,7 +37,7 @@ pub(super) fn run_there(s: &mut Scene, ink: &Ink, fonts: &mut Fonts, at: Rect, s
     let copied = ink.show(sharing::copied());
     let bw = button_w(fonts, ink, &copied);
     let room = at.w - bw - 10.0;
-    let lines = mono_lines(fonts, ink.small, &ink.show(Theirs::code(said.command)), room - 2.0 * PAD.0);
+    let lines = fonts.wrap(Face::Mono, ink.small, &ink.show(Theirs::code(said.command)), room - 2.0 * PAD.0);
     let height = (lines.len() as f32 * LINE + 2.0 * PAD.1).max(BUTTON);
     s.rect(Rect::new(at.x, y, room, height), ui.field, 9.0);
     let top = y + (height - lines.len() as f32 * LINE) / 2.0;

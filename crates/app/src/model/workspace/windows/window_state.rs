@@ -30,6 +30,9 @@ pub struct WindowState {
     /// The sidebar's width (200–400), as the person chose it: a
     /// narrow window shows it narrower (`sidebar_fit`).
     pub sidebar_width: f32,
+    /// How many lines the sidebar's note takes, as the window wrapped it
+    /// when it last drew: one until it has.
+    pub note_lines: usize,
     /// The person asked for the full sidebar in a window too narrow for
     /// it, which shows it at its least width (`sidebar_fit`): this run's.
     pub sidebar_asked_open: bool,
@@ -107,6 +110,7 @@ impl WindowState {
             window_buttons: None,
             sidebar_visible: true,
             sidebar_width: SIDEBAR_DEFAULT,
+            note_lines: 1,
             sidebar_asked_open: false,
             sidebar_scroll: 0.0,
             sidebar_anchor: None,
@@ -147,6 +151,7 @@ impl WindowState {
             window_buttons: None,
             sidebar_visible: from.sidebar_visible,
             sidebar_width: from.sidebar_width,
+            note_lines: from.note_lines,
             sidebar_asked_open: false,
             sidebar_scroll: 0.0,
             sidebar_anchor: None,

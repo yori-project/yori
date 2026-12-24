@@ -10,7 +10,7 @@
 mod chat_count;
 mod icons;
 mod machine_row;
-mod note;
+pub(super) mod note;
 mod rail;
 mod row_people;
 mod session_row;

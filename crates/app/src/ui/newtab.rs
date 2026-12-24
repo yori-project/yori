@@ -72,8 +72,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, menu: &NewTabMenu, look: &Look, fonts:
     let inner = card.x + PAD;
     let room = WIDTH - 2.0 * PAD;
     let words = look.show(sidebar::new_tab_on(machine.clone())).to_uppercase();
-    let spaced = room - 16.0 - 0.8 * words.text().chars().count() as f32;
-    let header = fonts.fit_shown(Face::UiSemibold, small, words, spaced);
+    let header = fonts.fit_spaced(Face::UiSemibold, (small, menu_look::LETTER_SPACING), words, room - 16.0);
     menu_look::label(s, look, fonts, Rect::new(inner + 8.0, card.y + PAD, 0.0, HEADER), header);
 
     let mut y = card.y + PAD + HEADER;

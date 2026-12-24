@@ -58,9 +58,8 @@ a Japanese font. A region with no row is shown with whatever fallback finds.
   at spaces, as today. A break after a hyphen that starts a word is dropped.
 - A piece wider than the line breaks between grapheme clusters.
 - The sidebar's note takes a height the model needs before anything is drawn,
-  to scroll. The window measures it before layout and gives the model the
-  height with the width, language and text size it holds for; until the first
-  measure the note has the height of one line.
+  to scroll. The window wraps it before each frame's layout and tells
+  the model how many lines it takes; before the first frame it is one.
 - Spaced capitals are for scripts with capitals: a heading gets spacing only
   if every letter in it has a case. One function says how wide such a heading
   is, for the four places that work it out.

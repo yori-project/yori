@@ -103,7 +103,7 @@ impl Reader {
         let width = self.at.w.min(MEASURE) - indent;
         let left = self.at.x;
         self.at.x += indent;
-        for line in rows_shown(c, style, text, width) {
+        for line in c.wrap(style, text, width) {
             self.line(c, style, line);
             self.at.y += line_height(style);
         }

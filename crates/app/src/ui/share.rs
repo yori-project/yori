@@ -18,9 +18,7 @@ mod person;
 mod pieces;
 pub(in crate::ui) mod role_choice;
 pub(in crate::ui) mod shift;
-pub(in crate::ui) mod wrap;
-
-use super::menu_look;
+pub(in crate::ui) use super::menu_look;
 use crate::language::messages::{sharing, words};
 use crate::language::{Message, Said, Shown, Theirs};
 
@@ -36,7 +34,6 @@ use footer::footer_lines;
 pub use hit::Hit;
 use person::{row, row_height};
 use shift::shift;
-pub(super) use wrap::wrap_shown;
 use yori_client::Role;
 
 /// The card's padding at its sides (the board's 24 px).
@@ -101,12 +98,12 @@ pub fn draw(s: &mut Scene, w: &Workspace, share: &Share, look: &Look, fonts: &mu
     // The title, the line under it, and the close button.
     let title_w = inner - 44.0;
     let title = look.show(sharing::title(Theirs::name(&share.session_name)));
-    for l in wrap_shown(fonts, Face::UiSemibold, base * 20.0 / 13.0, &title, title_w) {
+    for l in fonts.wrap(Face::UiSemibold, base * 20.0 / 13.0, &title, title_w) {
         text(&mut body, fonts, Face::UiSemibold, base * 20.0 / 13.0, x, y, 28.0, ui.text, l);
         y += 28.0;
     }
     y += 4.0;
-    for l in wrap_shown(fonts, Face::Ui, base, &look.show(about(w, share)), title_w) {
+    for l in fonts.wrap(Face::Ui, base, &look.show(about(w, share)), title_w) {
         text(&mut body, fonts, Face::Ui, base, x, y, line_h, ui.muted, l);
         y += line_h;
     }
@@ -170,7 +167,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, share: &Share, look: &Look, fonts: &mu
     let accent_border = share.question.is_some();
     if let Some(q) = &share.question {
         let asked = look.show(q.text(&share.session_name));
-        for l in wrap_shown(fonts, Face::Ui, base, &asked, pin) {
+        for l in fonts.wrap(Face::Ui, base, &asked, pin) {
             text(&mut panel_items, fonts, Face::Ui, base, x + pad, py, line_h, ui.text, l);
             py += line_h;
         }
@@ -179,7 +176,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, share: &Share, look: &Look, fonts: &mu
         text(&mut panel_items, fonts, Face::Mono, base * 26.0 / 13.0, x + pad, py, 38.0, ui.text, digits);
         py += 38.0 + 8.0;
         let hint = look.show(sharing::digits_help());
-        for l in wrap_shown(fonts, Face::Ui, small, &hint, pin) {
+        for l in fonts.wrap(Face::Ui, small, &hint, pin) {
             text(&mut panel_items, fonts, Face::Ui, small, x + pad, py, small_h, ui.muted, l);
             py += small_h;
         }
@@ -210,7 +207,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, share: &Share, look: &Look, fonts: &mu
         let make = look.show(sharing::make_code());
         let bw = fonts.measure(Face::UiSemibold, base, make.text()) + 32.0;
         let room = (pin - bw - 16.0).max(120.0);
-        let lines = wrap_shown(fonts, Face::Ui, small, &look.show(say), room);
+        let lines = fonts.wrap(Face::Ui, small, &look.show(say), room);
         let lines_h = (lines.len() as f32 * small_h).max(BUTTON);
         let mut ly = py + (lines_h - lines.len() as f32 * small_h) / 2.0;
         for l in lines {
@@ -239,7 +236,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, share: &Share, look: &Look, fonts: &mu
     y = panel.bottom() + 18.0;
 
     for (said, colour) in what_was_said(w, share, ui) {
-        for l in wrap_shown(fonts, Face::Ui, base, &look.show(said.clone()), inner) {
+        for l in fonts.wrap(Face::Ui, base, &look.show(said.clone()), inner) {
             text(&mut body, fonts, Face::Ui, base, x, y, line_h, colour, l);
             y += line_h;
         }
@@ -271,7 +268,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, share: &Share, look: &Look, fonts: &mu
         y += small_h + 4.0;
     } else if people.iter().all(|p| p.kind == Kind::You) {
         let say = look.show(sharing::nobody_else());
-        for l in wrap_shown(fonts, Face::Ui, small, &say, inner) {
+        for l in fonts.wrap(Face::Ui, small, &say, inner) {
             text(&mut body, fonts, Face::Ui, small, x, y, small_h, ui.label, l);
             y += small_h;
         }

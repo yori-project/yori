@@ -2,7 +2,7 @@
 //! externally-launchable OpenSSH command when this device has no local PTY
 //! daemon (Gate M9e).
 
-use super::pieces::{Ink, button, button_w, link, mono_lines, para, text};
+use super::pieces::{Ink, button, button_w, link, para, text};
 use super::{BUTTON, Hit, look};
 use crate::language::Theirs;
 use crate::language::messages::words;
@@ -28,7 +28,8 @@ pub(super) fn bootstrap_view(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mu
     // Command box.
     let under = s.items.len();
     let pad = 10.0;
-    let lines = mono_lines(fonts, ink.small, &ink.show(Theirs::code(&boot.command)), (inner - 2.0 * pad).max(40.0));
+    let lines =
+        fonts.wrap(Face::Mono, ink.small, &ink.show(Theirs::code(&boot.command)), (inner - 2.0 * pad).max(40.0));
     let box_h = lines.len().max(1) as f32 * LINE + 2.0 * pad;
     let cmd_box = Rect::new(x, y, inner, box_h);
     s.boxed(cmd_box, over(ui.text.with_alpha(0.04), ui.dialog), ui.divider, 1.0, 10.0);

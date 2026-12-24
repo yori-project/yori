@@ -5,7 +5,6 @@
 use super::button::{Style, Words, button};
 use super::hit::Hit;
 use super::role_choice::{RoleChoice, role_choice, role_choice_width};
-use super::wrap::wrap_shown;
 use super::{AVATAR, BUTTON, text};
 use crate::language::messages::{sharing, words};
 use crate::language::{Shown, Theirs};
@@ -54,11 +53,11 @@ pub(super) fn row_height(
     let small = base * 12.0 / 13.0;
     let small_h = (small * 1.5).round();
     let text_w = (inner - AVATAR - 12.0 - controls_width(fonts, look, p)).max(80.0);
-    let name = wrap_shown(fonts, Face::Ui, base, &look.show(p.called()), text_w).len() as f32 * line_h;
-    let sub = wrap_shown(fonts, Face::Ui, small, &look.show(p.sub.clone()), text_w).len() as f32 * small_h;
+    let name = fonts.wrap(Face::Ui, base, &look.show(p.called()), text_w).len() as f32 * line_h;
+    let sub = fonts.wrap(Face::Ui, small, &look.show(p.sub.clone()), text_w).len() as f32 * small_h;
     let mut h = (name + sub + 16.0).max(48.0);
     if let Some(t) = removing {
-        h += wrap_shown(fonts, Face::Ui, base, t, inner - AVATAR - 12.0).len() as f32 * line_h + 8.0 + BUTTON + 10.0;
+        h += fonts.wrap(Face::Ui, base, t, inner - AVATAR - 12.0).len() as f32 * line_h + 8.0 + BUTTON + 10.0;
     }
     h
 }
@@ -102,11 +101,11 @@ pub(super) fn row(
     let controls = controls_width(fonts, look, p);
     let text_w = (r.w - AVATAR - 12.0 - controls).max(80.0);
     let mut y = r.y + 8.0;
-    for l in wrap_shown(fonts, Face::Ui, base, &look.show(p.called()), text_w) {
+    for l in fonts.wrap(Face::Ui, base, &look.show(p.called()), text_w) {
         text(s, fonts, Face::Ui, base, tx, y, line_h, ui.text, l);
         y += line_h;
     }
-    for l in wrap_shown(fonts, Face::Ui, small, &look.show(p.sub.clone()), text_w) {
+    for l in fonts.wrap(Face::Ui, small, &look.show(p.sub.clone()), text_w) {
         text(s, fonts, Face::Ui, small, tx, y, small_h, ui.muted, l);
         y += small_h;
     }
@@ -140,7 +139,7 @@ pub(super) fn row(
             }
             if let Some(t) = removing {
                 let mut y = r.y + 8.0 + (line_h + small_h).max(32.0) + 6.0;
-                for l in wrap_shown(fonts, Face::Ui, base, t, r.w - AVATAR - 12.0) {
+                for l in fonts.wrap(Face::Ui, base, t, r.w - AVATAR - 12.0) {
                     text(s, fonts, Face::Ui, base, tx, y, line_h, ui.needs_you_text, l);
                     y += line_h;
                 }
