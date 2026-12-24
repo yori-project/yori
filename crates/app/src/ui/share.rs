@@ -251,7 +251,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, share: &Share, look: &Look, fonts: &mu
     y += small_h + 8.0;
     let (people_top, under) = (y, body.items.len());
     let people = w.share_people();
-    // The board's footer, its last words the link to the session's history.
+    // The footer, with its link to the session's history.
     let footer = footer_lines(look, fonts, small, inner);
     for p in &people {
         let removing = share.removing.as_ref().filter(|r| Some(r.preview.fingerprint) == p.key);
@@ -278,7 +278,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, share: &Share, look: &Look, fonts: &mu
         y += 4.0;
     }
     y += 8.0;
-    y = footer::draw(&mut body, look, fonts, (x, y), (small, small_h), footer);
+    y = footer::draw(&mut body, look, fonts, (x, y), (footer, small, small_h));
     y += 20.0;
 
     // The card is as tall as what it holds, or the room there is, and

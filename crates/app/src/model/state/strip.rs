@@ -27,7 +27,7 @@ fn tab_json(w: &Workspace, t: &Tab, group: Option<&Group>, active: Option<TabId>
         "state": focus.map(|p| p.status.as_str()).unwrap_or("running"),
         "shown": Some(t.id) == active,
         // Someone asks to drive a pane of it, not shown.
-        "asker": w.tab_asker(t.id).map(|a| a.name),
+        "asker": w.tab_asker(t.id).map(|a| w.languages.show(&super::super::presence::called(&a.name)).text().to_string()),
         // The bell mark.
         "bell": w.tab_bell(t.id),
         // The echo mark.

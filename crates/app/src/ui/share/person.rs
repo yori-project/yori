@@ -129,7 +129,8 @@ pub(super) fn row(
                 // The role choice: two halves, the chosen one filled (the
                 // board's "Can drive" / "Watch only").
                 let target = |role| Target::Share(Hit::MemberRole(key, role));
-                let choice = RoleChoice { name: &p.name, chosen: p.role, target: &target, live: !busy };
+                let choice =
+                    RoleChoice { name: &Theirs::name(&p.name).into(), chosen: p.role, target: &target, live: !busy };
                 role_choice(s, look, fonts, (rm.x - 12.0, by), &choice);
             }
             if let Some(t) = removing {

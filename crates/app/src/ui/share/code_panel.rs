@@ -20,6 +20,7 @@ const PILL_PAD: f32 = 8.0;
 /// "Copy address": its height, and its padding at each side.
 const SMALL_BUTTON: f32 = 28.0;
 const SMALL_BUTTON_PAD: f32 = 12.0;
+
 /// What the panel shows of the code.
 pub(super) struct CodePanel<'a> {
     /// Its key code.

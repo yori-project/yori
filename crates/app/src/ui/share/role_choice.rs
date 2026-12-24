@@ -4,7 +4,7 @@
 
 use super::{BUTTON, pieces, text};
 use crate::language::messages::sharing;
-use crate::language::{Message, Theirs};
+use crate::language::{Message, Said};
 use crate::model::layout::Rect;
 use crate::ui::scene::{Look, Scene, Target, over};
 use crate::ui::text::{Face, Fonts};
@@ -13,7 +13,7 @@ use yori_client::Role;
 /// A role choice to draw.
 pub(in crate::ui) struct RoleChoice<'a> {
     /// The member's name, for each half's label: "Role of kai: Watch only".
-    pub name: &'a str,
+    pub name: &'a Said,
     /// Their role now: its half is filled.
     pub chosen: Role,
     /// What a click on each half is.
@@ -52,7 +52,7 @@ pub(in crate::ui) fn role_choice(
         let colour = if chosen { ui.text } else { ui.secondary };
         text(s, fonts, Face::UiMedium, base, rr.x + 10.0, rr.y, rr.h, colour, words);
         if choice.live && !chosen {
-            s.hit_area(rr, target, look.show(sharing::role_of(Theirs::name(choice.name), half(role))));
+            s.hit_area(rr, target, look.show(sharing::role_of(choice.name.clone(), half(role))));
         }
         cr = rr.x - 4.0;
     }

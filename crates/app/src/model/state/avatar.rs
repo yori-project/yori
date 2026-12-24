@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 pub(super) fn avatar_json(w: &Workspace, a: &super::super::presence::Avatar, ui: &UiFacts) -> Value {
     let c = ui.members[a.colour.min(super::super::presence::COLOURS - 1)];
     json!({
-        "name": a.name,
+        "name": w.languages.show(&super::super::presence::called(&a.name)).text(),
         "initial": a.initials,
         "colour": c.colour.to_hex(),
         "dulled": c.dulled.to_hex(),

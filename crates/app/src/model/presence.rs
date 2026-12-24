@@ -95,7 +95,7 @@ pub fn initials(people: &[(Fingerprint, String)]) -> BTreeMap<Fingerprint, Strin
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Avatar {
     /// Their name: what the session's machine's trust store calls their
-    /// key, or the name said on its own socket.
+    /// key, or the name said on its own socket; empty if neither gives one.
     pub name: String,
     /// Their initials.
     pub initials: String,
@@ -111,12 +111,17 @@ pub struct Avatar {
     pub looking: bool,
 }
 
+/// Someone as a sentence names them: "someone" if nothing gives a name.
+pub fn called(name: &str) -> Said {
+    if name.is_empty() { panes::someone().into() } else { Theirs::name(name).into() }
+}
+
 impl Avatar {
     /// What its tooltip says: `kai · editor · 4f2c…a91e`, and
     /// `laptop (you) · owner · …` for you.
     pub fn tooltip(&self) -> Said {
-        let name = Theirs::name(&self.name);
-        let name: Said = if self.you { panes::name_you(name).into() } else { name.into() };
+        let name = called(&self.name);
+        let name = if self.you { panes::name_you(name).into() } else { name };
         let person = words::joined(name, role_word(self.role));
         match &self.key {
             Some(key) => words::joined(person, Theirs::id(key.short())).into(),
@@ -128,7 +133,7 @@ impl Avatar {
 /// What a "+N"'s tooltip says of the people `past` the avatars drawn:
 /// "and mia, you".
 pub fn and_more(past: &[Avatar]) -> Said {
-    let name = |a: &Avatar| if a.you { panes::you().into() } else { Theirs::name(&a.name).into() };
+    let name = |a: &Avatar| if a.you { panes::you().into() } else { called(&a.name) };
     panes::and_more(Said::list(past.iter().map(name)).expect("someone past those drawn")).into()
 }
 
@@ -178,8 +183,9 @@ pub fn avatars(
         let key = key_of(m, machine);
         let looks = looking.iter().any(|l| l.id == m.id);
         let mine = is_you(m);
-        let same =
-            |a: &Avatar| if mine { a.you } else { !a.you && a.key == key && (key.is_some() || a.name == m.name) };
+        // Two with neither a key nor a name may be two people.
+        let same_person = |a: &Avatar| a.key == key && (key.is_some() || (a.name == m.name && !m.name.is_empty()));
+        let same = |a: &Avatar| if mine { a.you } else { !a.you && same_person(a) };
         let found = if mine { you.as_mut() } else { others.iter_mut().find(|a| same(a)) };
         if let Some(a) = found {
             a.looking |= looks;
@@ -187,7 +193,7 @@ pub fn avatars(
             continue;
         }
         let avatar = Avatar {
-            name: if m.name.is_empty() { "someone".into() } else { m.name.clone() },
+            name: m.name.clone(),
             initials: key.and_then(|k| initials.get(&k).cloned()).unwrap_or_else(|| initial(&m.name)),
             key,
             colour: key.and_then(|k| colours.get(&k).copied()).unwrap_or(0),
@@ -349,6 +355,8 @@ mod tests {
         assert!(got[2].you);
         assert_eq!(got[0].tooltip().in_english(), "kai · editor · 0000…000d");
         assert_eq!(got[2].tooltip().in_english(), "laptop (you) · owner · 0000…0007");
+        let unnamed = Avatar { name: String::new(), ..got[0].clone() };
+        assert_eq!(unnamed.tooltip().in_english(), "someone · editor · 0000…000d");
         // The colours are the session's: different people, different colours here.
         let distinct: std::collections::BTreeSet<usize> = got.iter().map(|a| a.colour).collect();
         assert_eq!(distinct.len(), 3, "{got:?}");

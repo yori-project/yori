@@ -10,6 +10,7 @@ use crate::language::messages::sharing;
 use crate::language::{Shown as ShownWords, Theirs};
 use crate::model::layout::Rect;
 use crate::model::person_card::{Controls, Drawn, Hit, PersonCard, Shown, Stage};
+use crate::model::presence::called;
 use crate::model::share::Removing;
 use crate::model::theme::Rgba;
 use crate::model::workspace::Workspace;
@@ -115,7 +116,7 @@ fn asking(
     lines(s, fonts, (look.ui_size, ui.needs_you_text), &look.show(removing.text(&shown.session)), at);
     at.y += 8.0;
     let (remove, keep) = if live { (Style::Danger, Style::Plain) } else { (Style::PlainWaiting, Style::PlainWaiting) };
-    let name = || Theirs::name(&drawn.name);
+    let name = || called(&drawn.name);
     let words = Words::one(sharing::remove_from(name(), Theirs::name(&shown.session)));
     let hit = Target::PersonCard(Hit::ConfirmRemove);
     let rm = button(s, look, fonts, (at.right, at.y), &words, hit, remove);
@@ -137,7 +138,7 @@ fn choices(
     let ui = &look.theme.ui;
     let small = look.ui_size * 12.0 / 13.0;
     let target = |role| Target::PersonCard(Hit::Role(role));
-    let choice = RoleChoice { name: &drawn.name, chosen: role, target: &target, live };
+    let choice = RoleChoice { name: &called(&drawn.name), chosen: role, target: &target, live };
     let left = role_choice(s, look, fonts, (at.right, at.y), &choice);
     let changing = look.show(sharing::changing());
     if matches!(stage, Stage::Changing { .. }) && left - at.left > fonts.measure(Face::Ui, small, changing.text()) {
@@ -145,7 +146,7 @@ fn choices(
     }
     at.y += BUTTON + 8.0;
     let session = || Theirs::name(&shown.session);
-    let name = sharing::remove_who_card(Theirs::name(&drawn.name), session());
+    let name = sharing::remove_who_card(called(&drawn.name), session());
     let words = Words::named(sharing::remove_card(session()), name);
     let style = if live { Style::Danger } else { Style::PlainWaiting };
     button(s, look, fonts, (at.right, at.y), &words, Target::PersonCard(Hit::Remove), style);

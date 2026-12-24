@@ -6,6 +6,7 @@ use crate::language::messages::panes;
 use crate::language::{Shown, Theirs};
 use crate::model::layout::Rect;
 use crate::model::person_card::{Hit, Place};
+use crate::model::presence;
 use crate::model::workspace::Workspace;
 use crate::ui::scene::{Item, Look, Scene, Target, baseline};
 use crate::ui::text::{Face, Fonts};
@@ -44,7 +45,7 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, more: &Place, look: &Look, font
             letters,
             look.show(Theirs::initials(&a.initials)),
         );
-        let name = if a.you { look.show(panes::you()) } else { look.show(Theirs::name(&a.name)) };
+        let name = if a.you { look.show(panes::you()) } else { look.show(presence::called(&a.name)) };
         let nx = disc.right() + 10.0;
         let fitted = fonts.fit_shown(Face::Ui, base, name.clone(), row.right() - 6.0 - nx);
         push_text(s, fonts, (nx, row), (Face::Ui, base), theme.ui.text, fitted);

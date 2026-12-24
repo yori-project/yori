@@ -55,8 +55,8 @@ crate's runner, as built.
    triggers are the listing's role and `shared`, which the machine keeps
    current, the machine being reached, and the answer saying which chats
    this home holds there.
-8. **The drop card** says "It has waited 3 h. Dropping it starts a new chat
-   at once; what each home kept stays." (Q26). True because the owner who
+8. **The drop card** says "It has waited 3h 0m. Dropping it starts a new
+   chat at once; what each home kept stays." (Q26). True because the owner who
    sees the card watches the chat, and its runner opens the next chat as
    soon as the machine's status has none: the existing restart.
 9. **`yori invite` and `yori chat` don't change** (Q25).

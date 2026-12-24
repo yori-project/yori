@@ -44,8 +44,9 @@ crates.
   `language` setting, and a check that finds text no pack holds.
 - **T5t.2 Every text from the pack**: the app's words move out of the code,
   one area at a time, and the English is tightened as it goes.
-- **T5t.3 Japanese text**: font choice by language, line breaking, and
-  widths measured rather than counted.
+- **T5t.3 Japanese text**: font choice by language, line breaking (the
+  Share dialog's footer breaks its own lines, for its link), and widths
+  measured rather than counted.
 - **T5t.4 The Japanese pack**: glossary, translation and a second pass
   that checks its meaning.
 - **T5t.5 Adding and editing languages**: files in the config folder add a

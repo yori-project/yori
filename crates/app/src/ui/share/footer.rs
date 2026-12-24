@@ -22,7 +22,7 @@ pub(super) struct Piece {
     joined: bool,
 }
 
-/// The board's footer line, broken into lines at most `width` wide, a piece
+/// The footer's sentence, broken into lines at most `width` wide, a piece
 /// joined to the one before kept beside it. A piece wider than a line is
 /// never cut.
 pub(super) fn footer_lines(look: &Look, fonts: &mut Fonts, size: f32, width: f32) -> Vec<Vec<Piece>> {
@@ -67,14 +67,14 @@ fn pieces(sentence: &Shown, fonts: &mut Fonts, size: f32) -> Vec<Piece> {
         .collect()
 }
 
-/// Draw `lines` from `(x, y)`, each `height` tall: how far down they end.
+/// Draw `lines`, in `size` and each `height` tall, from `(x, y)`: how far
+/// down they end.
 pub(super) fn draw(
     s: &mut Scene,
     look: &Look,
     fonts: &mut Fonts,
     (x, mut y): (f32, f32),
-    (size, height): (f32, f32),
-    lines: Vec<Vec<Piece>>,
+    (lines, size, height): (Vec<Vec<Piece>>, f32, f32),
 ) -> f32 {
     let ui = &look.theme.ui;
     let target = Target::Share(Hit::History);
@@ -100,3 +100,6 @@ pub(super) fn draw(
     }
     y
 }
+
+#[cfg(test)]
+mod tests;

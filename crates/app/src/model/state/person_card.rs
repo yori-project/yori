@@ -1,6 +1,7 @@
 //! The window's person card, or "+N"'s list, as `state` says it.
 
 use super::super::person_card::{Controls, Open, Stage};
+use super::super::presence::called;
 use super::super::share::Removing;
 use super::super::workspace::Workspace;
 use crate::language::Said;
@@ -18,7 +19,7 @@ pub(super) fn person_card_json(w: &Workspace) -> Value {
                 .iter()
                 .map(|(_, a)| {
                     json!({
-                        "name": a.name,
+                        "name": w.languages.show(&called(&a.name)).text(),
                         "fingerprint": a.key.map(|k| k.to_string().replace(' ', "")),
                         "colour": a.colour,
                         "initials": a.initials,

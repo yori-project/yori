@@ -216,7 +216,8 @@ fn test_language_sharing() {
     app.until("kai with access", |s| s["share"]["people"].as_array().is_some_and(|all| all.len() == 2));
     click_message(&app, "sharing.make_code");
     let s = app.until("a key code", |s| s["share"]["code"].is_object());
-    let planted = [names_in(&s), values_of(&s["share"], &["name", "fingerprint", "line", "code", "key"])].concat();
+    let planted = [names_in(&s), values_of(&s["share"], &["name", "line", "code"])].concat();
+    let planted = [planted, fingerprints_drawn(&s["share"])].concat();
     assert_words_from_packs(&texts_from(&app, "sharing.title"), &borrowed(&planted));
     app.key("escape");
 
@@ -232,8 +233,10 @@ fn test_language_sharing() {
     assert!(line.starts_with('⟦'), "{card}");
     let texts = all_texts(&app);
     assert!(texts.iter().any(|text| text["message"] == "sharing.key"), "the card drawn: {texts:?}");
+    let planted = [names_in(&s), values_of(&s["person_card"], &["name", "initials", "machine_name"])].concat();
+    let planted = [planted, fingerprints_drawn(&s["person_card"])].concat();
     for text in &texts {
-        assert_ne!(text["from"], "unmoved", "English still in the code: {text}");
+        assert_from_packs(text, &borrowed(&planted));
     }
     app.key("escape");
 
@@ -245,12 +248,12 @@ fn test_language_sharing() {
         let rows = s["chat"]["shown"]["rows"].as_array().cloned().unwrap_or_default();
         rows.iter().any(|row| row["bubbles"][0]["text"] == "hello" && row["bubbles"][0]["note"].is_null())
     });
-    let keys = ["name", "session_name", "fingerprint", "time", "text", "initials"];
-    let planted = [names_in(&s), values_of(&s["chat"], &keys)].concat();
+    let keys = ["name", "session_name", "time", "text", "initials"];
+    let planted = [names_in(&s), values_of(&s["chat"], &keys), fingerprints_drawn(&s["chat"])].concat();
     assert_words_from_packs(&all_texts(&app), &borrowed(&planted));
     click_message(&app, "chat.people_and_devices");
     let s = app.until("its people", |s| s["chat"]["shown"]["view"] == "people");
-    let planted = [names_in(&s), values_of(&s["chat"], &keys)].concat();
+    let planted = [names_in(&s), values_of(&s["chat"], &keys), fingerprints_drawn(&s["chat"])].concat();
     assert_words_from_packs(&all_texts(&app), &borrowed(&planted));
 }
 
@@ -272,6 +275,12 @@ fn values_of(state: &Value, keys: &[&str]) -> Vec<String> {
         Value::Array(all) => all.iter().flat_map(|value| values_of(value, keys)).collect(),
         _ => Vec::new(),
     }
+}
+
+/// The fingerprints in `state` as they are drawn: their two ends.
+fn fingerprints_drawn(state: &Value) -> Vec<String> {
+    let whole = values_of(state, &["fingerprint"]);
+    whole.iter().map(|key| format!("{}…{}", &key[..4], &key[key.len() - 4..])).collect()
 }
 
 fn borrowed(words: &[String]) -> Vec<&str> {

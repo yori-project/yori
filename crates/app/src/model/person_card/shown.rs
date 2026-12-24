@@ -92,7 +92,7 @@ pub fn shown(drawn: &Drawn, facts: &Facts) -> Shown {
     let name = match (drawn.you, drawn.owners) {
         (true, _) => panes::you().into(),
         (false, true) => Theirs::name(facts.machine_name).into(),
-        (false, false) => Theirs::name(&drawn.name).into(),
+        (false, false) => presence::called(&drawn.name),
     };
     let controls = match known {
         Known::Granted(role) if facts.viewer_owns && !drawn.you && !drawn.owners => {

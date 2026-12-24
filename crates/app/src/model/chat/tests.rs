@@ -3,6 +3,7 @@
 //! [`cards`] has where this home stands and what waits for the person.
 
 mod cards;
+mod refusals;
 
 use super::people::{Around, Dot, Now, people};
 use super::rows::{Naming, Row, rows};
