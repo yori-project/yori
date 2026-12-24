@@ -29,6 +29,7 @@ mod geometry;
 mod git_actions;
 mod git_menu;
 mod guesses;
+mod handover;
 mod held_listings;
 mod history;
 mod input;
@@ -377,8 +378,7 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    /// Take what the client should do now: and, after the rest, a change
-    /// of the pane its person looks at, if there was one.
+    /// Take pending effects after updating what the pane looks at, views, and chat reads.
     pub fn take_effects(&mut self) -> Vec<Effect> {
         self.tell_looking();
         self.note_viewed();

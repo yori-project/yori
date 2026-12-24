@@ -24,7 +24,6 @@ use crate::language::messages::words;
 use agent_rows::{agents, agents_view};
 use avatar::avatar_json;
 use desktop::{echo_json, notifications_json, sounds_json};
-use dialogs::{agent_picker, jump, new_tab_menu, quick_start, share, ssh_card};
 use notification::note;
 use pane_bar::bar_json;
 use panes::panes_json;
@@ -61,7 +60,7 @@ fn language_json(w: &Workspace) -> Value {
 pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
     let groups = w.groups();
     let words = |said: &Said| w.languages.show(said).text().to_string();
-    json!({
+    let mut state = json!({
         // Every window, in the order they were opened; `window`
         // is the one the request acted in.
         "windows": windows_json(w),
@@ -93,16 +92,10 @@ pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
         "hover_link": hover_link_json(ui),
         "links": {"opened": ui.links.opened, "last": ui.links.last, "copied": ui.links.copied, "opens_with": ui.links.opens_with},
         "perf": perf_json(w, ui),
-        "jump": jump(w),
-        "share": share(w, ui),
-        "new_tab_menu": new_tab_menu(w),
         "pane_menu": w.pane_menu_json(),
         "person_card": person_card_json(w),
         // The settings tab's open drop-down list.
         "dropdown": w.dropdown_json(),
-        "ssh_card": ssh_card(w),
-        "quick_start": quick_start(w),
-        "agent_picker": agent_picker(w),
         "settings": settings_json(w),
         "snippets": snippets_json(w),
         "agents_view": agents_view(w),
@@ -118,7 +111,9 @@ pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
         // The forwards this device's daemon holds, and what cards said.
         "forwards": super::forwards::state::forwards_json(w),
         "switcher": switcher_json(w),
-    })
+    });
+    state.as_object_mut().unwrap().extend(dialogs::state_fields(w, ui));
+    state
 }
 
 /// The connection to this machine's daemon.

@@ -3,11 +3,16 @@ use crate::model::workspace::tests::connected_one;
 
 #[test]
 fn the_pane_menu_keeps_its_terminal_or_no_longer_keeps_it() {
-    // The last row says what it will do.
     let (mut w, pane) = connected_one();
-    let last = |w: &Workspace| w.pane_menu_items().last().map(|i| (i.action.clone(), i.dimmed, i.divided)).unwrap();
+    let keep_item = |w: &Workspace| {
+        w.pane_menu_items()
+            .into_iter()
+            .find(|i| matches!(i.action, PaneMenuAction::Keep | PaneMenuAction::DontKeep))
+            .map(|i| (i.action, i.dimmed, i.divided))
+            .unwrap()
+    };
     w.open_pane_menu(pane, (10.0, 10.0), None);
-    assert_eq!(last(&w), (PaneMenuAction::Keep, false, true));
+    assert_eq!(keep_item(&w), (PaneMenuAction::Keep, false, true));
     assert_eq!(PaneMenuAction::Keep.command(), Some(Command::KeepTerminal));
     let id = w.panes[&pane].terminal.clone().unwrap();
     let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
@@ -15,11 +20,13 @@ fn the_pane_menu_keeps_its_terminal_or_no_longer_keeps_it() {
         t.keep = true;
     }
     w.on_sessions(sessions);
-    assert_eq!(last(&w), (PaneMenuAction::DontKeep, false, true));
+    assert_eq!(keep_item(&w), (PaneMenuAction::DontKeep, false, true));
     assert_eq!(PaneMenuAction::DontKeep.label().in_english(), "Don't keep terminal");
-    // Ended: nothing to keep.
+    // Ended: nothing to keep, and handover is also dimmed.
     w.on_pane_event(pane, yori_client::Event::Exited(Some(0)));
-    assert_eq!(last(&w), (PaneMenuAction::DontKeep, true, true));
+    assert_eq!(keep_item(&w), (PaneMenuAction::DontKeep, true, true));
+    let handover = w.pane_menu_items().into_iter().find(|i| i.action == PaneMenuAction::Handover).unwrap();
+    assert!(handover.dimmed);
 }
 
 #[test]
@@ -42,7 +49,8 @@ fn the_pane_menu_dims_what_would_do_nothing_and_lists_stop_echo_only_while_it_sp
             ("Split right", false),
             ("Split down", false),
             ("Fork conversation", false),
-            ("Keep terminal", false)
+            ("Keep terminal", false),
+            ("Hand over to another agent", true)
         ])
     );
     let items = w.pane_menu_items();

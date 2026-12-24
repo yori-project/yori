@@ -67,23 +67,15 @@ impl ApplicationHandler<UserEvent> for App {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        // Dedicated handover review windows own their events exclusively.
+        if let Some(review) = self.reviews.review_for(id) {
+            self.turn(event_loop, "handover review", |app| app.review_window_event(review, event));
+            return;
+        }
         // Every event of a window happens in it.
         let Some(window) = self.window_for(id) else { return };
         self.enter_window(window);
-        let why = match &event {
-            WindowEvent::Resized(_) => "the window resized",
-            WindowEvent::ScaleFactorChanged { .. } => "the window's scale",
-            WindowEvent::ThemeChanged(_) => "the system's appearance",
-            WindowEvent::Focused(true) => "the window focused",
-            WindowEvent::Focused(false) => "the window unfocused",
-            WindowEvent::Occluded(_) => "the window shown again",
-            WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(_) => "a key",
-            WindowEvent::CursorMoved { .. }
-            | WindowEvent::CursorLeft { .. }
-            | WindowEvent::MouseInput { .. }
-            | WindowEvent::MouseWheel { .. } => "the pointer",
-            _ => "a window event",
-        };
+        let why = window_event_reason(&event);
         self.turn(event_loop, why, |app| {
             app.window_event_in(event);
             // The pointer as a press, a move or a release left it: set only
@@ -321,7 +313,7 @@ impl App {
         }
     }
 
-    fn wheel_delta(&mut self, delta: winit::event::MouseScrollDelta) -> (isize, isize) {
+    pub(super) fn wheel_delta(&mut self, delta: winit::event::MouseScrollDelta) -> (isize, isize) {
         match delta {
             winit::event::MouseScrollDelta::LineDelta(x, y) => {
                 // Fractions of a notch add up, never each rounded.
@@ -364,6 +356,23 @@ impl App {
             self.ui_mut().frame_asked = true;
             self.because("the window resized");
         }
+    }
+}
+
+fn window_event_reason(event: &WindowEvent) -> &'static str {
+    match event {
+        WindowEvent::Resized(_) => "the window resized",
+        WindowEvent::ScaleFactorChanged { .. } => "the window's scale",
+        WindowEvent::ThemeChanged(_) => "the system's appearance",
+        WindowEvent::Focused(true) => "the window focused",
+        WindowEvent::Focused(false) => "the window unfocused",
+        WindowEvent::Occluded(_) => "the window shown again",
+        WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(_) => "a key",
+        WindowEvent::CursorMoved { .. }
+        | WindowEvent::CursorLeft { .. }
+        | WindowEvent::MouseInput { .. }
+        | WindowEvent::MouseWheel { .. } => "the pointer",
+        _ => "a window event",
     }
 }
 

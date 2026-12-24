@@ -83,6 +83,7 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "ssh_card",
     "quick_start",
     "agent_picker",
+    "handover",
     "settings",
     "snippets",
     "agents_view",

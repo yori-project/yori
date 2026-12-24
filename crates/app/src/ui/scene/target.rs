@@ -376,6 +376,8 @@ pub enum Target {
     DismissInputWarning,
     /// A private panel control, scoped to the current window.
     Panel(u64, crate::panel::Hit),
+    /// A control in the memory-only handover editor.
+    Handover(crate::model::handover::Hit),
 }
 
 impl Target {

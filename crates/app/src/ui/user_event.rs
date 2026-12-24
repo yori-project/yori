@@ -61,6 +61,8 @@ pub enum PasteTo {
         /// The field that had the keys.
         field: crate::model::snippets::Field,
     },
+    /// The original review lifetime and observation generation of an editor paste.
+    Handover(crate::model::handover::ownership::ClipboardTarget),
 }
 
 impl UserEvent {

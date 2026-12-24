@@ -82,7 +82,11 @@ impl Workspace {
 
     /// Forget window `window` (not the last): its own goes with it.
     fn forget_window(&mut self, window: WindowId) {
-        self.windows.remove(&window);
+        if let Some(draft) = self.windows.remove(&window).and_then(|view| view.handover) {
+            use crate::model::handover::protocol::{Call, Key, Request};
+            let key = Key { window, generation: draft.generation };
+            self.effects.push(Effect::Handover(Call { key, request: Request::Forget }));
+        }
         self.layout.close_window(window);
     }
 
@@ -180,6 +184,9 @@ impl Workspace {
         if self.has_settings(window) && self.draft_holds(super::AfterDraft::CloseWindow(window)) {
             return Ok(());
         }
+        if self.handover_holds_window_close(window) {
+            return Ok(());
+        }
         let tabs: Vec<TabId> = self.layout.tabs_in(window).iter().map(|t| t.id).collect();
         let ending = tabs
             .iter()
@@ -229,7 +236,10 @@ impl Workspace {
             if self.layout.windows().len() < 2 {
                 break;
             }
-            if self.view_of(window).is_some_and(|w| !matches!(w.panel.stage, crate::panel::Stage::Closed)) {
+            if self.view_of(window).is_some_and(|w| {
+                !matches!(w.panel.stage, crate::panel::Stage::Closed)
+                    || w.handover.as_ref().is_some_and(|d| d.has_unsaved_text() || d.phase.busy())
+            }) {
                 continue;
             }
             if window == self.layout.current() {
@@ -270,7 +280,7 @@ impl Workspace {
 
     /// Bring window `window` forward: it takes the focus, so it is the
     /// latest focused from now.
-    fn bring(&mut self, window: WindowId) {
+    pub(super) fn bring(&mut self, window: WindowId) {
         self.layout.touch(window);
         self.raise = Some(window);
     }

@@ -43,6 +43,7 @@ mod gitmenu;
 mod gitmenu_input;
 mod gitpicker;
 pub mod gpu;
+mod handover;
 pub mod history;
 mod ime;
 pub mod input;
@@ -323,6 +324,8 @@ pub struct App {
     wins: std::collections::BTreeMap<crate::model::layout::WindowId, windows::WinUi>,
     /// The model's window each OS window is.
     winit_ids: HashMap<winit::window::WindowId, crate::model::layout::WindowId>,
+    /// Dedicated native handover review windows, isolated from ordinary windows.
+    reviews: handover::ReviewWindows,
     /// `window.close` in the last window, or ⌘Q: quit once the event is done.
     quit_asked: bool,
     /// Keeps the macOS Quit menu target alive.

@@ -47,6 +47,7 @@ pub struct MachineView {
     pub sessions: Vec<SessionView>,
     /// Whether a list has come from it since the app opened.
     pub listed: bool,
+    pub(crate) session_privacy_known: bool,
     /// Its pins and groups (for an Owner of it), as its client last said.
     pub pins: Option<Pins>,
     /// Its latest round trip in microseconds, kept by its client without
@@ -84,6 +85,7 @@ impl MachineView {
             reach,
             sessions: Vec::new(),
             listed: false,
+            session_privacy_known: false,
             pins: None,
             live_rtt: None,
             build_told: Told::default(),

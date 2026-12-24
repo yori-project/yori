@@ -24,11 +24,13 @@ mod motions;
 mod selection;
 mod sync;
 mod text_ops;
+pub(crate) mod viewport;
 
 pub use doc::{Doc, Encoding, decode, prepare, roles_of, shown_lines, size_words, too_big_to_highlight};
 pub use editor::Editor;
 pub use selection::{CursorRange, MultiSelection};
 pub use text_ops::LineEnding;
+pub(crate) use text_ops::char_visual_width;
 
 /// Files up to this size re-highlight synchronously on edit (sub-millisecond).
 /// Larger files up to [`HIGHLIGHT_MAX`] re-highlight off the UI thread.

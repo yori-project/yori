@@ -48,7 +48,7 @@ impl Workspace {
     /// Whether the app may quit now. If not, [`Workspace::take_quit`] says
     /// later whether it may.
     pub fn may_quit(&mut self) -> bool {
-        !self.draft_holds(Next::Quit)
+        !self.draft_holds(Next::Quit) && !self.handover_holds_quit()
     }
 
     /// Whether a quit that had to wait goes on (`true`) or is dropped, once
@@ -118,7 +118,11 @@ impl Workspace {
                     self.say(why);
                 }
             }
-            Next::Quit => self.snippets.quit = Some(true),
+            Next::Quit => {
+                if !self.handover_holds_quit() {
+                    self.snippets.quit = Some(true);
+                }
+            }
         }
     }
 

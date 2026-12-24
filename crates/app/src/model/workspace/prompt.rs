@@ -68,6 +68,10 @@ pub enum Asked {
     },
     /// Let the snippet being written go, then go on with what would leave it.
     DiscardDraft(super::AfterDraft),
+    /// Discard open unsaved handover brief(s) and quit.
+    DiscardHandoverQuit,
+    /// Discard an unsaved handover brief on a window and continue closing it.
+    DiscardHandoverWindow(super::super::layout::WindowId),
     /// Delete a snippet, as it was when asked.
     DeleteSnippet(crate::model::snippets::Snippet),
     /// Confirm a destructive or conflict action on an edited viewer tab.
@@ -160,8 +164,10 @@ impl Workspace {
             return self.answer_language_font(yes);
         }
         if !yes {
-            if let Asked::DiscardDraft(next) = prompt.action {
-                self.answer_draft(next, false);
+            match prompt.action {
+                Asked::DiscardDraft(next) => self.answer_draft(next, false),
+                Asked::DiscardHandoverQuit => self.answer_handover_quit(false),
+                _ => {}
             }
             return;
         }
@@ -181,11 +187,20 @@ impl Workspace {
             Asked::Git(pane, action) => self.run_asked_action(pane, action),
             Asked::Discard { pane, discard } => self.run_discard(pane, discard),
             Asked::CloseWindow(window) => self.answer_close_window(window),
+            other => self.apply_editor_or_draft_asked(other),
+        }
+    }
+
+    fn apply_editor_or_draft_asked(&mut self, action: Asked) {
+        match action {
             // Answered already, a no counting too.
             Asked::LanguageFont => {}
             Asked::DiscardDraft(next) => self.answer_draft(next, true),
+            Asked::DiscardHandoverQuit => self.answer_handover_quit(true),
+            Asked::DiscardHandoverWindow(window) => self.answer_handover_window(window),
             Asked::DeleteSnippet(snippet) => self.delete_snippet(snippet),
             Asked::Viewer(action) => self.answer_viewer(action),
+            _ => unreachable!("only non-pane prompts reach apply_editor_or_draft_asked"),
         }
     }
 
@@ -200,8 +215,11 @@ impl Workspace {
     }
 
     fn answer_close_window(&mut self, window: super::super::layout::WindowId) {
-        // A snippet begun from another window since this was asked.
+        // A snippet or handover brief begun since this was asked.
         if self.has_settings(window) && self.draft_holds(super::AfterDraft::CloseWindow(window)) {
+            return;
+        }
+        if self.handover_holds_window_close(window) {
             return;
         }
         if let Err(why) = self.close_window_now(window) {

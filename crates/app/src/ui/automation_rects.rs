@@ -103,13 +103,35 @@ impl App {
         }
         hit_rects::add_hit_rects(s, &self.ui().scene.hits);
         person_rects(&self.ui().scene, s);
-        let scene = &self.ui().scene;
-        s["buttons"] = scene
-            .hits
-            .iter()
-            .filter(|h| clickable(scene, h))
-            .map(|h| json!({"label": h.label.text(), "message": h.label.message(), "rect": rect(&h.rect)}))
-            .collect();
+        let mut buttons: Vec<Value> = {
+            let scene = &self.ui().scene;
+            scene
+                .hits
+                .iter()
+                .filter(|h| clickable(scene, h))
+                .map(|h| json!({"label": h.label.text(), "message": h.label.message(), "rect": rect(&h.rect)}))
+                .collect()
+        };
+        if let Some(review) = self.workspace.win().handover.as_ref().map(|d| d.review_id())
+            && let Some(handover) = s["handover"].as_object_mut()
+        {
+            handover.insert("review_id".into(), json!(review.id()));
+            handover.insert("window_open".into(), json!(self.reviews.contains(review)));
+            handover.insert("window_focused".into(), json!(self.reviews.focused(review)));
+        }
+        if let Some(review) = self.active_shown_review()
+            && let Some(review_scene) = self.review_scene_mut(review)
+        {
+            for hit in review_scene.hits.iter().filter(|h| clickable(review_scene, h)) {
+                buttons.push(json!({
+                    "label": hit.label.text(),
+                    "message": hit.label.message(),
+                    "rect": rect(&hit.rect),
+                    "target": "handover",
+                }));
+            }
+        }
+        s["buttons"] = Value::Array(buttons);
     }
 
     /// Every tab where it's drawn, in view or scrolled out of it, each

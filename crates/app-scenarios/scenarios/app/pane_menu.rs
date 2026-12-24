@@ -11,6 +11,7 @@ fn menu_rows(first: &[(&'static str, bool)]) -> Vec<(&'static str, bool)> {
         ("Split down", false),
         ("Fork conversation", false),
         ("Keep terminal", false),
+        ("Hand over to another agent", false),
     ]);
     rows
 }

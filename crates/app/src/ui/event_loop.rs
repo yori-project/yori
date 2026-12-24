@@ -98,9 +98,7 @@ pub fn run() -> Result<(), String> {
     let mouse_encoder = MouseEncoder::new().map_err(|e| format!("starting the mouse encoder: {e}"))?;
 
     let background = std::env::var_os("YORI_APP_BACKGROUND").is_some_and(|v| v == "1");
-    let mut event_loop = EventLoop::<UserEvent>::with_user_event();
-    platform::in_background(&mut event_loop, background);
-    let event_loop = event_loop.build().map_err(|e| format!("no display: {e}"))?;
+    let event_loop = build_event_loop(background)?;
     let proxy = Arc::new(Mutex::new(event_loop.create_proxy()));
     let server = start_automation(&paths, &proxy)?;
     let fonts_ready = proxy.clone();
@@ -213,6 +211,7 @@ pub fn run() -> Result<(), String> {
         ui_current: workspace_current,
         wins: std::collections::BTreeMap::from([(workspace_current, windows::WinUi::default())]),
         winit_ids: HashMap::new(),
+        reviews: super::handover::ReviewWindows::default(),
         quit_asked: false,
         quit_menu: None,
         titled: None,
@@ -223,6 +222,12 @@ pub fn run() -> Result<(), String> {
     event_loop.set_control_flow(ControlFlow::Wait);
     let result = event_loop.run_app(&mut app);
     shutdown(app, result)
+}
+
+fn build_event_loop(background: bool) -> Result<EventLoop<UserEvent>, String> {
+    let mut event_loop = EventLoop::<UserEvent>::with_user_event();
+    platform::in_background(&mut event_loop, background);
+    event_loop.build().map_err(|e| format!("no display: {e}"))
 }
 
 fn shutdown(mut app: App, result: Result<(), winit::error::EventLoopError>) -> Result<(), String> {

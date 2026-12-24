@@ -13,6 +13,8 @@ use yori_client::{Arrange, SessionId, Size, StartTerminal, TerminalId};
 /// What the model wants the client crate to do.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
+    /// One explicit checked handover operation; brief diagnostics are redacted.
+    Handover(crate::model::handover::protocol::Call),
     /// Start a terminal for `pane` on `machine`; the answer comes to
     /// [`Workspace::on_started`].
     Start {

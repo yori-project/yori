@@ -16,6 +16,8 @@ pub use kind::NoticeGroup;
 /// What the daemon said, for the model.
 #[derive(Debug)]
 pub enum Notice {
+    /// A checked handover's answer, bound to its original window and draft.
+    Handover(crate::model::handover::protocol::Answer),
     /// Connected to this machine's daemon (or opened an in-process
     /// daemonless home when `daemonless` is true).
     Connected {
@@ -246,6 +248,13 @@ pub enum Notice {
         machine: MachineId,
         /// Whether it does.
         checks: bool,
+    },
+    /// Whether this listing's peer reports shared versus solo sessions.
+    SessionPrivacyKnown {
+        /// The machine whose listing follows.
+        machine: MachineId,
+        /// Whether sharing state is a known daemon fact.
+        known: bool,
     },
     /// A terminal taken off a machine's list, told before the list without it.
     Removed {

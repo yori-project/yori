@@ -11,6 +11,13 @@ use crate::language::messages::refusals;
 use std::time::Instant;
 
 impl App {
+    pub(super) fn start_clipboard_read(&mut self, to: PasteTo) -> Result<(), String> {
+        if self.paste_reading {
+            return Err("a paste is still being read".into());
+        }
+        self.read_clipboard(to).map_err(|why| self.workspace.languages.show(&why).text().to_owned())
+    }
+
     /// ⌘C: the focused pane's selection onto the clipboard, as plain
     /// text; nothing without a selection.
     pub(super) fn copy(&mut self) -> Result<(), Said> {
@@ -105,14 +112,13 @@ impl App {
     pub(super) fn pasted(&mut self, to: PasteTo, text: Result<String, Said>) {
         self.paste_reading = false;
         match (to, text) {
+            (PasteTo::Handover(target), result) => {
+                let result = result.map_err(|why| self.workspace.languages.show(&why).text().to_owned());
+                self.workspace.handover_pasted(target, result);
+                self.redraw_review(target.review);
+            }
             (PasteTo::Repository(window, revision), result) => {
-                let back = self.ui_current;
-                self.enter_window(window);
-                if self.ui_current == window && self.panel_window_active() {
-                    self.workspace.win_mut().panel.finish_paste(revision, result.ok().as_deref());
-                    self.redraw_in(window);
-                }
-                self.enter_window(back);
+                self.finish_repository_paste(window, revision, result);
             }
             (_, Err(why)) => {
                 self.workspace.say(why);
@@ -136,6 +142,21 @@ impl App {
             self.sent_input(pane, Instant::now());
         }
         self.redraw();
+    }
+
+    fn finish_repository_paste(
+        &mut self,
+        window: crate::model::layout::WindowId,
+        revision: u64,
+        result: Result<String, Said>,
+    ) {
+        let back = self.ui_current;
+        self.enter_window(window);
+        if self.ui_current == window && self.panel_window_active() {
+            self.workspace.win_mut().panel.finish_paste(revision, result.ok().as_deref());
+            self.redraw_in(window);
+        }
+        self.enter_window(back);
     }
 
     fn paste_into_viewer(&mut self, pane: crate::model::layout::PaneId, text: &str) {

@@ -25,18 +25,8 @@ impl Viewer {
     pub fn ensure_cursor_visible(&mut self) {
         let Some(ed) = &self.editor else { return };
         let (line, col) = ed.primary_visual();
-        let rows = self.rows.max(1);
-        if line < self.top {
-            self.top = line;
-        } else if line >= self.top + rows {
-            self.top = line + 1 - rows;
-        }
-        let cols = self.cols.max(4);
-        if col < self.left {
-            self.left = col.saturating_sub(4);
-        } else if col >= self.left + cols {
-            self.left = col + 4 - cols;
-        }
+        self.top = super::viewport::following(line, self.top, self.rows, 0);
+        self.left = super::viewport::following(col, self.left, self.cols, 4);
     }
 
     /// Rebuild `Doc.lines`, `Doc.size`, syntax spans, and find matches after an edit.

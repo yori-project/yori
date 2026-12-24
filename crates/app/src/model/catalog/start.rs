@@ -3,6 +3,9 @@
 use super::{Entry, Installed};
 use std::path::Path;
 
+#[cfg(test)]
+mod tests;
+
 /// Shells whose `-l -c` takes POSIX `"$@"` (as the daemon's execs).
 pub(super) const POSIX_SHELLS: &[&str] =
     &["sh", "bash", "dash", "zsh", "ksh", "ksh93", "mksh", "oksh", "loksh", "ash", "yash", "posh"];
@@ -20,10 +23,18 @@ pub fn is_shell(name: &str) -> bool {
 /// `/bin/sh -l -c …`. The program then replaces the shell, so it is the
 /// terminal's foreground program. `None` while it isn't installed there.
 pub fn start_argv(entry: &Entry, installed: &Installed, folder: Option<&str>) -> Option<Vec<String>> {
+    Some(through_login_shell(installed, command_argv(entry, installed, folder)?))
+}
+
+/// The detected absolute executable and catalog arguments, without a shell wrapper.
+pub fn command_argv(entry: &Entry, installed: &Installed, folder: Option<&str>) -> Option<Vec<String>> {
     if entry.start.is_empty() {
         return None;
     }
     let path = installed.paths.get(entry.detect.as_deref()?)?;
+    if !path.starts_with('/') {
+        return None;
+    }
     let mut argv = vec![path.clone()];
     for a in &entry.start[1..] {
         if a == "{folder}" {
@@ -32,7 +43,7 @@ pub fn start_argv(entry: &Entry, installed: &Installed, folder: Option<&str>) ->
             argv.push(a.clone());
         }
     }
-    Some(through_login_shell(installed, argv))
+    Some(argv)
 }
 
 /// `argv` run through the login shell `installed` found: `$SHELL -l -c

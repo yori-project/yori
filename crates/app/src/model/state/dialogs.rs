@@ -6,6 +6,29 @@ use super::UiFacts;
 use crate::language::{Said, Shown};
 use serde_json::{Value, json};
 
+pub(super) fn handover(workspace: &Workspace) -> Value {
+    let Some(draft) = &workspace.win().handover else { return Value::Null };
+    json!({ "source_pane": draft.source.pane.to_string(), "machine": draft.machine().as_str(),
+        "session": draft.source.place.session.as_str(), "terminal": draft.source.terminal.as_str(),
+        "bytes": draft.editor.text().len(), "phase": draft.phase.name(), "shown": draft.shown,
+        "confirm_close": draft.confirm_close })
+}
+
+pub(super) fn state_fields(workspace: &Workspace, ui: &UiFacts) -> serde_json::Map<String, Value> {
+    [
+        ("jump", jump(workspace)),
+        ("share", share(workspace, ui)),
+        ("new_tab_menu", new_tab_menu(workspace)),
+        ("ssh_card", ssh_card(workspace)),
+        ("quick_start", quick_start(workspace)),
+        ("agent_picker", agent_picker(workspace)),
+        ("handover", handover(workspace)),
+    ]
+    .into_iter()
+    .map(|(name, value)| (name.to_string(), value))
+    .collect()
+}
+
 /// The new-tab menu, while it's open: its machine, its items as their buttons
 /// are labelled, which is selected, and whether that machine is still being
 /// looked at.

@@ -193,6 +193,11 @@ impl App {
                 let _ = self.run_command(command, &[]);
             }
             (PaneMenuAction::CopyLink, None) => self.copy_link(menu.link().map(str::to_string)),
+            (PaneMenuAction::Handover, None) => {
+                if let Err(why) = self.workspace.open_handover(menu.pane) {
+                    self.workspace.say(crate::language::Said::AsSent(why));
+                }
+            }
             (PaneMenuAction::OpenPort(chip), None) => {
                 if let Err(why) = self.workspace.open_port(menu.pane, chip.port) {
                     self.workspace.say(why);

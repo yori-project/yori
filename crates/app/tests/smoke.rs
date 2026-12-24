@@ -31,6 +31,8 @@ use yori_proto::test_started::{ANY_PORT_VAR, TEST_STARTED_VAR};
 mod agents;
 #[path = "smoke/chat.rs"]
 mod chat;
+#[path = "smoke/handover.rs"]
+mod handover;
 #[path = "smoke/history.rs"]
 mod history;
 // Not smoke checks: the install recipe's tests, which need no display and
@@ -5573,12 +5575,50 @@ impl Typist {
         }
     }
 
+    /// Return real keyboard focus to the app's main window after closing a secondary window.
+    fn focus_main(&self, app: &Smoke) {
+        if let Typist::X11 { window, display } = self {
+            run_tool_on(display, "xdotool", &["windowfocus", "--sync", window]);
+        }
+        app.until("the main window has the keyboard", |s| s["window"]["focused"] == true);
+    }
+
+    /// Focus a secondary window opened by the app (such as the dedicated
+    /// handover review window) and wait until the app reports it focused.
+    fn focus_named_window(&self, app: &Smoke, title: &str, focused: impl Fn(&Value) -> bool) -> Option<String> {
+        match self {
+            Typist::X11 { window: main, display } => {
+                let pattern = format!("^{title}$");
+                let out = run_tool_on(display, "xdotool", &["search", "--sync", "--name", &pattern]);
+                let target = out
+                    .lines()
+                    .find(|line| !line.is_empty() && *line != main.as_str())
+                    .unwrap_or_else(|| panic!("no X11 window titled {title:?} besides main {main}"))
+                    .to_string();
+                run_tool_on(display, "xdotool", &["windowfocus", "--sync", &target]);
+                app.until("the named window has the keyboard", focused);
+                Some(target)
+            }
+            Typist::Wayland { .. } => {
+                app.until("the named window has the keyboard", focused);
+                None
+            }
+        }
+    }
+
     /// Give the keyboard to another window, then back to the app's: on
     /// X11 a clock's window on the check's X server; on Wayland another
     /// workspace of the compositor and back.
     fn away_and_back(&mut self, app: &Smoke) {
+        self.away_and_back_for(app, None, |s| s["window"]["focused"] == true);
+    }
+
+    /// Like `away_and_back`, returning focus to `x11_window` (when given)
+    /// and checking `focused` to confirm focus left and returned.
+    fn away_and_back_for(&mut self, app: &Smoke, x11_window: Option<&str>, focused: impl Fn(&Value) -> bool) {
         match self {
             Typist::X11 { window, display } => {
+                let target = x11_window.unwrap_or(window).to_string();
                 let display = display.clone();
                 let mut clock = Command::new("xclock")
                     .args(["-geometry", "80x80+1100+0"])
@@ -5591,18 +5631,18 @@ impl Typist {
                 let other = run_tool_on(&display, "xdotool", &["search", "--sync", "--class", "xclock"]);
                 let other = other.lines().next().unwrap_or_default().to_string();
                 run_tool_on(&display, "xdotool", &["windowfocus", "--sync", &other]);
-                app.until("the window lost the keyboard", |s| s["window"]["focused"] == false);
-                run_tool_on(&display, "xdotool", &["windowfocus", "--sync", window]);
-                app.until("the window has the keyboard again", |s| s["window"]["focused"] == true);
+                app.until("the window lost the keyboard", |s| !focused(s));
+                run_tool_on(&display, "xdotool", &["windowfocus", "--sync", &target]);
+                app.until("the window has the keyboard again", focused);
                 let _ = clock.kill();
                 let _ = clock.wait();
             }
             Typist::Wayland { sway, .. } => {
                 let sock = sway.display().to_string();
                 run_tool("swaymsg", &["-s", &sock, "workspace", "9"]);
-                app.until("the window lost the keyboard", |s| s["window"]["focused"] == false);
+                app.until("the window lost the keyboard", |s| !focused(s));
                 run_tool("swaymsg", &["-s", &sock, "workspace", "1"]);
-                app.until("the window has the keyboard again", |s| s["window"]["focused"] == true);
+                app.until("the window has the keyboard again", focused);
             }
         }
     }

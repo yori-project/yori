@@ -30,6 +30,8 @@ impl ListingNews {
     /// connection's welcome says), and the removals waiting now.
     pub(super) async fn tell(&mut self, client: &Client, notify: &Notify, listing: Notice) {
         let checks = client.can(Feature::CheckedEnd);
+        let known = client.can(Feature::Shared) && client.can(Feature::AgentHandover);
+        notify.send(Notice::SessionPrivacyKnown { machine: self.machine.clone(), known }).await;
         if self.told_checks != Some(checks) {
             self.told_checks = Some(checks);
             notify.send(Notice::ChecksEnds { machine: self.machine.clone(), checks }).await;

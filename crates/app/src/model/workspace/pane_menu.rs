@@ -48,6 +48,8 @@ pub enum PaneMenuAction {
     DontKeep,
     /// Open a port of the pane's machine in the browser, as its chip does.
     OpenPort(PortChip),
+    /// Prepare a reviewed brief while keeping the source open.
+    Handover,
 }
 
 impl PaneMenuAction {
@@ -59,6 +61,7 @@ impl PaneMenuAction {
             PaneMenuAction::Echo => panes::echo(),
             PaneMenuAction::StopEcho => panes::stop_echo(),
             PaneMenuAction::DontKeep => commands::dont_keep_terminal(),
+            PaneMenuAction::Handover => panes::handover(),
             _ => return self.command().expect("every menu row without a custom label has a command").title(),
         };
         label.into()
@@ -70,7 +73,7 @@ impl PaneMenuAction {
     /// (the pane's own, opened as its chip is).
     pub fn command(&self) -> Option<Command> {
         match self {
-            PaneMenuAction::CopyLink | PaneMenuAction::OpenPort(_) => None,
+            PaneMenuAction::CopyLink | PaneMenuAction::OpenPort(_) | PaneMenuAction::Handover => None,
             PaneMenuAction::Copy => Some(Command::Copy),
             PaneMenuAction::Paste => Some(Command::Paste),
             PaneMenuAction::CreateSnippet => Some(Command::CreateSnippet),
@@ -251,6 +254,10 @@ impl Workspace {
         let kept = self.focused_keep().is_some_and(|(_, _, kept)| kept);
         let action = if kept { PaneMenuAction::DontKeep } else { PaneMenuAction::Keep };
         items.push(item(action, self.keep_check().is_err(), true));
+        if matches!(menu.rows, PaneMenuRows::Terminal { .. }) {
+            let dimmed = self.handover_source(menu.pane).is_err();
+            items.push(item(PaneMenuAction::Handover, dimmed, true));
+        }
         items
     }
 

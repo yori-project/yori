@@ -161,6 +161,13 @@ and a user-added agent. *Done when* all five pass.
 
 - **T10c.1** Start a native fork in a new private tab on the same machine.
 
+## M10e — Agent handover ([gate](gates/M10e.md))
+
+- **T10e.1** Prepare and review an editable brief, then open the chosen agent
+  in a new tab on the same machine and in the same folder, keeping the
+  source open. Private owner sessions only. Checked launch and explicit
+  delivery use the reviewed daemon contract. *Done when:* S-181 passes.
+
 ## M10f — Private panels in the Mac app ([gate](gates/M10f.md))
 
 - **T10f.1** Bring the panel experiment forward independently of general

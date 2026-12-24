@@ -150,9 +150,9 @@ impl App {
         self.winit_ids.get(&id).copied()
     }
 
-    /// Every OS window.
+    /// Every OS window (ordinary workspace windows and dedicated review windows).
     pub(super) fn os_windows(&self) -> impl Iterator<Item = &Arc<Window>> {
-        self.wins.values().filter_map(|w| w.surface.as_ref()).map(|s| &s.window)
+        self.wins.values().filter_map(|w| w.surface.as_ref()).map(|s| &s.window).chain(self.reviews.os_windows())
     }
 
     /// Ask window `window` for a frame: now, or once a display refresh has
@@ -195,6 +195,7 @@ impl App {
         for w in self.wins.keys().copied().collect::<Vec<_>>() {
             self.redraw_in(w);
         }
+        self.redraw_all_reviews();
     }
 
     /// The windows whose frames are due by now get them; when the next is
@@ -283,6 +284,7 @@ impl App {
         }
         self.retitle();
         self.redraw_stale();
+        self.sync_review_windows(event_loop);
     }
 
     /// Each window's title, for the Dock's list, Mission Control and

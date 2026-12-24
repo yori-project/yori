@@ -33,6 +33,7 @@ macro_rules! taken_above {
             | Target::AgentPicker(_)
             | Target::Panel(..)
             | Target::DismissInputWarning
+            | Target::Handover(_)
             | Target::NewTabItem(_)
             | Target::NewTabOutside
             | Target::NewTabCard

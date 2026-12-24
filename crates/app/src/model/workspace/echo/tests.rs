@@ -216,7 +216,8 @@ fn the_app_has_no_voice_off_the_mac() {
             PaneMenuAction::SplitRight,
             PaneMenuAction::SplitDown,
             PaneMenuAction::ForkConversation,
-            PaneMenuAction::Keep
+            PaneMenuAction::Keep,
+            PaneMenuAction::Handover,
         ]
     );
 }

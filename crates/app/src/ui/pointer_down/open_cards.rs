@@ -87,6 +87,16 @@ impl App {
     /// A click on `target` while a card or a menu is open: the one open
     /// takes it, whatever it is on. Whether one took it.
     pub(super) fn open_card_takes(&mut self, target: &Target, button: yori_vt::MouseButton) -> bool {
+        if matches!(target, Target::Handover(crate::model::handover::Hit::Review))
+            && self.workspace.win().jump.is_none()
+        {
+            if button == yori_vt::MouseButton::Left
+                && let Some(review) = self.workspace.win().handover.as_ref().map(|d| d.review_id())
+            {
+                self.focus_review_window(review);
+            }
+            return true;
+        }
         if self.panel_click(target, button) {
             return true;
         }

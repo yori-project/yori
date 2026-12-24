@@ -25,6 +25,7 @@ pub mod git_commands;
 pub mod git_menu;
 pub mod git_picker;
 pub mod git_state;
+pub(crate) mod handover;
 pub mod highlight;
 pub mod history;
 pub mod icon;

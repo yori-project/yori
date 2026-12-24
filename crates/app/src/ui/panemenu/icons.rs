@@ -27,7 +27,7 @@ pub(super) fn draw(s: &mut Scene, action: &PaneMenuAction, at: Rect, colour: Rgb
             g.line(s, [13.0, 16.0], [21.0, 16.0]);
         }
         // An arrow up and out, as a port chip's `↗`.
-        PaneMenuAction::OpenPort(_) => {
+        PaneMenuAction::OpenPort(_) | PaneMenuAction::Handover => {
             g.line(s, [6.0, 18.0], [18.0, 6.0]);
             g.line(s, [9.0, 6.0], [18.0, 6.0]);
             g.line(s, [18.0, 6.0], [18.0, 15.0]);

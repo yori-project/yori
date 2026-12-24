@@ -53,6 +53,10 @@ impl App {
     /// or one whose redraw it decides. Whether every window redraws.
     fn window_notice(&mut self, notice: Notice) -> bool {
         match notice {
+            Notice::Handover(answer) => {
+                self.workspace.on_handover(answer);
+                true
+            }
             Notice::Pane { pane, event } => {
                 self.pane_notice(pane, event);
                 false
@@ -112,6 +116,7 @@ fn machine_notice(w: &mut Workspace, notice: Notice) -> bool {
         }
         Notice::MachineSessions { machine, sessions } => w.on_machine_sessions(&machine, sessions),
         Notice::ChecksEnds { machine, checks } => w.on_checks_ends(&machine, checks),
+        Notice::SessionPrivacyKnown { machine, known } => w.on_session_privacy_known(&machine, known),
         Notice::Removed { machine, removal } => w.on_removed(&machine, removal),
         other => machine_card_notice(w, other),
     }

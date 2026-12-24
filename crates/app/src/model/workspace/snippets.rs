@@ -37,7 +37,7 @@ pub struct Snippets {
     /// What is done once the change being written is.
     waiting: Option<Next>,
     /// Whether a quit that had to wait may go on, once that is known.
-    quit: Option<bool>,
+    pub(super) quit: Option<bool>,
     /// How many drafts there have been.
     drafts: u64,
 }
