@@ -36,7 +36,7 @@ use footer::footer_lines;
 pub use hit::Hit;
 use person::{row, row_height};
 use shift::shift;
-pub(super) use wrap::{wrap, wrap_shown};
+pub(super) use wrap::wrap_shown;
 use yori_client::Role;
 
 /// The card's padding at its sides (the board's 24 px).

@@ -2,6 +2,9 @@
 //! beside the sidebar that introduces connecting a machine, the folder viewer,
 //! pins, groups, and picking and quick-starting a preferred agent.
 
+use crate::language::Message;
+use crate::language::messages::quick_start;
+
 /// The five steps of the quick start guide, in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
@@ -44,34 +47,24 @@ impl Step {
     }
 
     /// The step's heading.
-    pub fn title(self) -> &'static str {
+    pub fn title(self) -> Message {
         match self {
-            Step::Connect => "Connect a machine",
-            Step::Folders => "Browse folders",
-            Step::Pins => "Pin your projects",
-            Step::Groups => "Group related pins",
-            Step::QuickAgent => "Pick your preferred agent",
+            Step::Connect => quick_start::connect(),
+            Step::Folders => quick_start::folders(),
+            Step::Pins => quick_start::pins(),
+            Step::Groups => quick_start::groups(),
+            Step::QuickAgent => quick_start::agent(),
         }
     }
 
     /// Short description shown in the floating guide card.
-    pub fn body(self) -> &'static str {
+    pub fn body(self) -> Message {
         match self {
-            Step::Connect => {
-                "Yori keeps terminals running across your laptops, desktops, and servers. Click + in the sidebar footer to pair a nearby machine, connect over SSH, or add one from anywhere."
-            }
-            Step::Folders => {
-                "Click the folder icon on any machine to browse its files right in the sidebar. Click a file to view or edit it, or hover a folder to open a terminal there."
-            }
-            Step::Pins => {
-                "Hover any folder in the tree and click its pushpin to pin it. Click a pin to show or hide its files, or hover it for quick actions: terminal, agent, and editor."
-            }
-            Step::Groups => {
-                "Drag one pin onto another to make a named group. Double-click a group's name to rename it, click to collapse it, or drag a pin back out to ungroup."
-            }
-            Step::QuickAgent => {
-                "Choose your preferred coding agent below. Yori saves it as your favourite agent for pin quick actions and starts it right away."
-            }
+            Step::Connect => quick_start::connect_help(),
+            Step::Folders => quick_start::folders_help(),
+            Step::Pins => quick_start::pins_help(),
+            Step::Groups => quick_start::groups_help(),
+            Step::QuickAgent => quick_start::agent_help(),
         }
     }
 

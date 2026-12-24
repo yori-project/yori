@@ -4,6 +4,7 @@
 use super::home_relay::{draw_home_relay, home_relay_plan};
 use super::version::{draw_version, version_plan};
 use super::{Ink, LABEL, LINE, PAD, ROW, WIDE, button, text};
+use crate::language::messages::words;
 use crate::language::messages::{commands, machines, sharing};
 use crate::language::{Shown, Theirs};
 use crate::model::layout::Rect;
@@ -85,7 +86,7 @@ pub(super) fn this_machine(
         y + 1.0,
         look.show(commands::copy()),
         Target::CardCopy(m.id.clone()),
-        look.show(machines::copy_fingerprint(sharing::this_machine())),
+        look.show(machines::copy_fingerprint(words::this_machine())),
         false,
     );
     let fp = fonts.fit(Face::Mono, small, &grouped(&m.id), (copy.x - value_x - 8.0).max(0.0));

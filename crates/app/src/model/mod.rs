@@ -26,7 +26,6 @@ pub mod git_picker;
 pub mod git_state;
 pub mod highlight;
 pub mod history;
-pub mod history_kind;
 pub mod icon;
 pub mod jump;
 pub mod jump_order;

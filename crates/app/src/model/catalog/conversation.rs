@@ -6,6 +6,8 @@
 //! whole argument of the command. An entry has both, or neither.
 
 use super::{Entry, Installed, Kind, start_argv};
+use crate::language::messages::refusals;
+use crate::language::{Said, Theirs};
 use crate::model::run::Run;
 use yori_client::Conversation;
 use yori_proto::MAX_CONVERSATION_PROGRAM;
@@ -94,9 +96,9 @@ pub fn conversation_run(entry: &Entry, installed: &Installed, form: Form, id: St
 
 /// A new conversation's id: a random UUID (version 4), as
 /// the agents take one; why not, when the OS gives no random numbers.
-pub fn new_id() -> Result<String, String> {
+pub fn new_id() -> Result<String, Said> {
     let mut bytes = [0u8; 16];
-    getrandom::fill(&mut bytes).map_err(|e| format!("no random numbers for a conversation's id: {e}"))?;
+    getrandom::fill(&mut bytes).map_err(|e| refusals::no_random_numbers(Theirs::error(e)))?;
     Ok(uuid_v4(bytes))
 }
 

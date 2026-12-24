@@ -16,6 +16,7 @@ use super::super::layout::{PaneId, TabId};
 use super::super::machines::MachineId;
 use super::{Effect, Workspace};
 use crate::language::Said;
+use crate::language::messages::refusals;
 use yori_client::{SessionId, TerminalId};
 
 /// How long after its button an Agents view row's Take or Ask to drive
@@ -135,7 +136,7 @@ impl Workspace {
     ) -> Result<(), Said> {
         let listed = agent_list::listed(self);
         let Some(agent) = listed.iter().find(|a| &a.machine == machine && &a.terminal == terminal) else {
-            return Err("that agent isn't listed any more".into());
+            return Err(refusals::agent_unlisted().into());
         };
         let drive = match view::button(agent) {
             Button::Take if button => Some(Drive::Take),
@@ -182,7 +183,7 @@ impl Workspace {
             return Ok(());
         }
         if self.watches_only(p) {
-            return Err("viewers can't drive".into());
+            return Err(refusals::cant_drive().into());
         }
         self.effects.push(match drive {
             Drive::Take => Effect::Take { pane },

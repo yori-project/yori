@@ -148,6 +148,10 @@ it, so this is work, not a free change.
   tooltip shows (`ui/tooltip.rs`), the viewer's note colour
   (`ui/viewer.rs`), an extension's label (`extensions/pins.rs`) and the
   history command's "only an owner of" (`model/workspace/history.rs`).
+- **A history's entries** are values, so the app words them itself, from the
+  packs (`model/history/happened.rs`). The client crate has the same
+  sentences in English for `yori history`: a test holds the shipped English
+  to them, so the two can't disagree (D27).
 
 ## Messages
 

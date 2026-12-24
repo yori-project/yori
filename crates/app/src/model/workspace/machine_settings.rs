@@ -21,7 +21,7 @@ mod update;
 use super::{Effect, Workspace};
 use crate::language::Said;
 use crate::language::Theirs;
-use crate::language::messages::{machines, sharing};
+use crate::language::messages::{machines, words};
 use crate::model::machines::{Kind, MachineId, MachineView, Reach};
 pub use question::Question;
 pub use relay::{RelayNote, RelayRow, Switch, relay_row};
@@ -197,7 +197,7 @@ impl MachineSettings {
 /// or its roles in sessions ("Editor in pairing · Viewer in api").
 pub fn gives(m: &MachineView) -> Said {
     match &m.kind {
-        Kind::Local => sharing::this_machine().into(),
+        Kind::Local => words::this_machine().into(),
         Kind::Owner => machines::owns().into(),
         Kind::Shared(_) => {
             let role = |role: Option<yori_client::Role>, session: Theirs| match role {

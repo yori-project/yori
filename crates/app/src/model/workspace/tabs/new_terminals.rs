@@ -9,7 +9,6 @@ use super::super::super::structure::{Op, SNode, STab};
 use super::super::effect::Effect;
 use super::super::{MIN_COLS, MIN_ROWS, Workspace};
 use super::{MAX_TABS, PROVISIONAL, is_provisional};
-use crate::language::Languages;
 use crate::language::Said;
 use crate::language::Theirs;
 use crate::language::messages::panes;
@@ -258,7 +257,7 @@ impl Workspace {
                 // An SSH run's terminal that never started: its card says so.
                 self.install_heard(pane);
                 self.update_heard(pane);
-                self.resume_refused(pane, &Languages::english(&why));
+                self.resume_refused(pane, why);
             }
         }
     }

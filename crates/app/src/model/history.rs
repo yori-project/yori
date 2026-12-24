@@ -4,13 +4,16 @@
 //! the newest [`PAGE`] entries, then the next [`PAGE`] each time "Show
 //! earlier" is asked for; new entries come as they happen (the client's
 //! `history_news`), never polled, and after a reconnect the newest are read
-//! again. Every entry is the daemon's, worded by `yori_client::history::words`
+//! again. Every entry is the daemon's, worded by [`happened`] from its values
 //! as `yori history` words it (D27): nothing here works out what happened.
 
+pub mod happened;
+
+use super::dates;
 use super::layout::TabId;
 use super::machines::{MachineId, Place};
-use crate::language::messages::{panes, words as joining};
-use crate::language::{Said, Theirs};
+use crate::language::messages::{history, panes, words as joining};
+use crate::language::{Message, Said, Theirs};
 use std::collections::BTreeMap;
 use yori_client::history::words;
 use yori_client::{Fingerprint, Happened, HistoryEntry, HistoryNews, HistoryPage, Person, SessionId};
@@ -61,8 +64,8 @@ pub enum HistoryNotice {
         /// Which read.
         ask: u64,
         /// What it gave, or why it gave nothing: refused, or it couldn't
-        /// be asked, in the daemon's (or the client's) words.
-        result: Result<HistoryPage, String>,
+        /// be asked.
+        result: Result<HistoryPage, Said>,
     },
     /// News of `machine`'s session histories.
     News {
@@ -86,10 +89,10 @@ enum Reading {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Row {
     /// A day's heading: "Wednesday 11 November 2026".
-    Day(String),
+    Day(Message),
     /// An entry, by its place in [`View::newest_first`].
     Entry(usize),
-    /// "Earlier history was dropped (1,000 entries)": the oldest entry
+    /// "Earlier history was dropped (1000 entries)": the oldest entry
     /// left, a quiet note at the bottom.
     Dropped(usize),
 }
@@ -112,11 +115,11 @@ pub struct Line {
     /// The entry.
     pub entry: HistoryEntry,
     /// Its day's heading.
-    pub day: String,
+    pub day: Message,
     /// "14:02".
     pub time: String,
-    /// What happened, in the words `yori history` prints.
-    pub text: String,
+    /// What happened: [`happened::line`].
+    pub text: Message,
     /// Whose avatars it shows, the one who did it first; at most [`PEOPLE`].
     pub people: Vec<Face>,
     /// Its Resume button, if it has one: the workspace's
@@ -150,10 +153,10 @@ pub struct View {
     /// The last ask's number.
     asks: u64,
     /// Why nothing (more) could be read, if something stopped it.
-    pub unread: Option<String>,
-    /// Why its machine refused the last Resume, in its
-    /// words: said until the tab next reads its entries, or resumes again.
-    pub refused: Option<String>,
+    pub unread: Option<Said>,
+    /// Why its machine refused the last Resume: said until the tab next
+    /// reads its entries, or resumes again.
+    pub refused: Option<Said>,
     /// The first row shown (the wheel and the keys move it).
     pub scroll: usize,
 }
@@ -224,7 +227,7 @@ impl View {
 
     /// A read's answer: the entries it gave are shown (the newest in place
     /// of the ones shown before them; earlier ones after them).
-    pub fn on_read(&mut self, ask: u64, result: Result<HistoryPage, String>) {
+    pub fn on_read(&mut self, ask: u64, result: Result<HistoryPage, Said>) {
         let Some((asked, reading)) = self.reading else { return };
         if asked != ask {
             return;
@@ -326,7 +329,7 @@ impl View {
                         }
                     })
                     .collect();
-                let (day, time, text) = (at.day_heading(), at.time(), words::line(&e.what));
+                let (day, time, text) = (dates::date(&at), at.time(), happened::line(&e.what));
                 Line { entry: e.clone(), day, time, text, people, resume: None }
             })
             .collect()
@@ -342,15 +345,15 @@ impl View {
     /// its entries, and the dropped entries' note last.
     pub fn rows(lines: &[Line]) -> Vec<Row> {
         let mut rows = Vec::new();
-        let mut day: Option<&str> = None;
+        let mut day: Option<&Message> = None;
         for (i, l) in lines.iter().enumerate() {
             if matches!(l.entry.what, Happened::Dropped { .. }) {
                 rows.push(Row::Dropped(i));
                 continue;
             }
-            if day != Some(l.day.as_str()) {
+            if day != Some(&l.day) {
                 rows.push(Row::Day(l.day.clone()));
-                day = Some(l.day.as_str());
+                day = Some(&l.day);
             }
             rows.push(Row::Entry(i));
         }
@@ -359,29 +362,15 @@ impl View {
 
     /// What the tab says instead of (or after) its entries, if anything: why
     /// it couldn't read, or that nothing is recorded yet.
-    pub fn said(&self) -> Option<String> {
+    pub fn said(&self) -> Option<Said> {
         if let Some(why) = &self.refused {
             return Some(why.clone());
         }
         if let Some(why) = &self.unread {
             return Some(why.clone());
         }
-        (self.read && self.entries.is_empty() && !self.more).then(|| {
-            format!(
-                "Nothing is recorded in {}'s history yet: who joins, who drives and the terminals that start and end \
-                 show here as they happen.",
-                self.session_name
-            )
-        })
-    }
-}
-
-/// The first letter of `text` a capital, as a note starts.
-pub fn capitalised(text: &str) -> String {
-    let mut chars = text.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().chain(chars).collect(),
-        None => String::new(),
+        (self.read && self.entries.is_empty() && !self.more)
+            .then(|| history::empty(Theirs::name(&self.session_name)).into())
     }
 }
 

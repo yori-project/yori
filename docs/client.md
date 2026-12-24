@@ -1353,13 +1353,13 @@ It shows the daemon's record (the client crate's
 board: a centred column (at most 860 px) in the
 pane's card, the title 20 px, each day's entries on one soft card under
 the day's label, and at each entry's right a tag for its kind
-(`model::history_kind`: access, invite, drive, terminal or session, from
+(`history::happened::kind`: access, invite, drive, terminal or session, from
 the entry's own kind, never its words).
 `model::history` holds a tab, `model::workspace::history` opens, closes
 and feeds it, `bridge::history` asks the session's machine, and
-`ui::history` draws it. Every entry is the daemon's, worded by the
-client crate's `history::words`, the same lines `yori history` prints
-(D27): the app works nothing out.
+`ui::history` draws it. Every entry is the daemon's values, worded by
+`history::happened` from the language packs: in English the same lines
+`yori history` prints (D27). The app works nothing out.
 
 - **Where it opens**: Jump anywhere's "Session history"
   (`session.history`) for the focused pane's session, and the Share
@@ -1394,7 +1394,7 @@ client crate's `history::words`, the same lines `yori history` prints
   where the tab is narrow, the time and avatars staying. An avatar's
   tooltip names them. The dropped entries' entry (always the oldest
   left) is a quiet note at the very bottom, "Earlier history was dropped
-  (1,000 entries)" (12 px, the label colour, under a divider). An empty
+  (1000 entries)" (12 px, the label colour, under a divider). An empty
   history says "Nothing is recorded in api's history yet: who joins, who
   drives and the terminals that start and end show here as they
   happen."; any refusal, the daemon's words (in the
@@ -1444,7 +1444,7 @@ client crate's `history::words`, the same lines `yori history` prints
 `state`'s `history` (null unless a history tab is shown): `machine`,
 `machine_name`, `session`, `session_name`, `entries[]` newest first,
 exactly as drawn (`number`, `at` in ms since 1970, `day`, `time`,
-`text`, which is `words::line`, `people[]`: `name`, `initials`,
+`text`, `people[]`: `name`, `initials`,
 `colour` as hex, and `resume`: null, or `program`, the agent's catalog
 id, and `can_run`, false while dimmed or while a Resume from the tab is
 starting), `more`, `loading` and `said`
@@ -1911,8 +1911,8 @@ an owner of kai-box can use its files", and the daemon refuses anyway.
   installed on this machine (every catalog agent until its look is
   back), or `agent.favourite <id | most-used>`): a pin
   offers it on each machine where it is installed, and falls back to the
-  most-used agent where it isn't (saying `(<favourite> isn't installed on
-  <machine>)` in the button's tooltip), or while none is picked ("Most
+  most-used agent where it isn't (the button's tooltip saying `<favourite>
+  isn't installed there`), or while none is picked ("Most
   used", no line in the file). On a device where no favourite agent is set
   yet and two or more catalog agents are installed on that machine, the
   first click on a pin's agent button opens the **preferred agent picker**

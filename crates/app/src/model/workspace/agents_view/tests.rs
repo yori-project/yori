@@ -1,5 +1,6 @@
 use super::super::tests::{T, connected, started};
 use super::*;
+use crate::language::InEnglish as _;
 use crate::model::agents_view::Order;
 use crate::model::commands::Command;
 use bytes::Bytes;
@@ -140,13 +141,16 @@ fn it_lists_the_one_list_with_who_and_mine_only() {
     );
     started(&mut w);
     let l = w.agents_listing();
-    let groups: Vec<String> = l.groups.iter().map(|g| g.title()).collect();
+    let groups: Vec<String> = l.groups.iter().map(|g| g.title().in_english()).collect();
     assert_eq!(groups, ["Needs you", "Working"]);
     let asks = &l.groups[0].rows[0];
     assert_eq!(asks.agent.line, "web asks to run the migration", "its message while it needs you");
-    assert_eq!((asks.who.as_str(), asks.age.as_deref()), ("kai’s agent · kai drives", Some("2m")));
+    assert_eq!(
+        (asks.who.clone().in_english(), asks.age.clone().in_english()),
+        (Some("kai’s agent · kai drives".into()), Some("2m".into()))
+    );
     assert_eq!(asks.button, Button::Take, "an Owner here takes (D26)");
-    assert_eq!(l.groups[1].rows[0].who, "started by you");
+    assert_eq!(l.groups[1].rows[0].who.clone().in_english().as_deref(), Some("started by you"));
     w.toggle_mine_only();
     let l = w.agents_listing();
     assert_eq!(l.groups.iter().map(|g| g.rows.len()).sum::<usize>(), 1);
@@ -195,7 +199,10 @@ fn take_opens_its_pane_then_takes_once_it_is_attached() {
     assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Take { .. } | Effect::Ask { .. })));
     // One no longer listed says so.
     let gone = TerminalId::new("web/gone");
-    assert_eq!(w.agents_view_go(&machine, &session, &gone, true), Err("that agent isn't listed any more".into()));
+    assert_eq!(
+        w.agents_view_go(&machine, &session, &gone, true).in_english(),
+        Err("that agent is no longer listed".into())
+    );
 }
 
 #[test]

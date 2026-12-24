@@ -19,7 +19,7 @@ use super::Workspace;
 use super::machine_settings::{CardLine, Update};
 use crate::language::Said;
 use crate::language::Theirs;
-use crate::language::messages::{machines, refusals, sharing, words};
+use crate::language::messages::{machines, refusals, words};
 use crate::model::machines::{MachineId, MachineView};
 
 /// How one machine's update goes in a run.
@@ -114,7 +114,7 @@ impl Workspace {
         let running = self.machine_settings.run.as_ref().is_some_and(|run| !run.over());
         if running || self.updating(&local) {
             let why: Said = if self.updating(&local) {
-                refusals::updating_already(sharing::this_machine()).into()
+                refusals::updating_already(words::this_machine()).into()
             } else {
                 refusals::still_updating().into()
             };

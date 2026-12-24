@@ -16,6 +16,8 @@
 use super::catalog::{Kind as EntryKind, Mark};
 use super::machines::{Kind as MachineKind, MachineId, MachineView, Place};
 use super::workspace::Workspace;
+use crate::language::messages::words;
+use crate::language::{Said, Theirs};
 use std::time::Duration;
 use yori_client::agents::State;
 use yori_client::{AgentNeeds, AgentState, Member, Person, Role, SessionId, Terminal, TerminalId, TerminalState};
@@ -89,8 +91,9 @@ impl Listed {
 
     /// Where it runs, as the view's rows say it: its session, and its
     /// machine where it isn't this one ("api · studio").
-    pub fn place(&self) -> String {
-        if self.local { self.session_name.clone() } else { format!("{} · {}", self.session_name, self.machine_name) }
+    pub fn place(&self) -> Said {
+        let session = Theirs::name(&self.session_name);
+        if self.local { session.into() } else { words::joined(session, Theirs::name(&self.machine_name)).into() }
     }
 }
 

@@ -115,7 +115,7 @@ fn kinds(rows: &[Placed]) -> Vec<String> {
             Row::More { hidden, .. } => format!("{hidden} more"),
             Row::KeptUnseen { .. } => p.row.note().unwrap().in_english(),
             Row::Shared { session, .. } => format!("shared {session}"),
-            Row::Agent(a) => format!("agent {} {}", a.program.as_deref().unwrap_or("-"), a.place()),
+            Row::Agent(a) => format!("agent {} {}", a.program.as_deref().unwrap_or("-"), a.place().in_english()),
             Row::Pin { folder, group, .. } => {
                 format!("{}pin {}", if group.is_some() { "  " } else { "" }, folder.display())
             }

@@ -1,6 +1,7 @@
 //! The Agents view's tests: its grouping, order, words and buttons.
 
 use super::*;
+use crate::language::InEnglish as _;
 use crate::model::catalog::Mark;
 use yori_client::{Member, MemberId, Person, SessionId, TerminalId, TerminalState};
 
@@ -56,7 +57,7 @@ fn agent(m: &str, t: &str, state: State, secs: Option<u64>) -> Listed {
 fn names(l: &Listing) -> Vec<(String, Vec<String>)> {
     l.groups
         .iter()
-        .map(|g| (g.title(), g.rows.iter().map(|r| r.agent.terminal.as_str().to_string()).collect()))
+        .map(|g| (g.title().in_english(), g.rows.iter().map(|r| r.agent.terminal.as_str().to_string()).collect()))
         .collect()
 }
 
@@ -117,7 +118,7 @@ fn mine_only_keeps_your_agents_and_says_so_when_it_hides_every_one() {
     assert!(!all.contains(&"asks".to_string()) && !all.contains(&"work-new".to_string()), "{all:?}");
     assert_eq!(all.len(), 5);
     let theirs: Vec<Listed> = agents.into_iter().filter(|a| !a.mine()).collect();
-    assert_eq!(listing(theirs.clone(), Order::Urgency, true).empty, Some(EMPTY_MINE));
+    assert_eq!(listing(theirs.clone(), Order::Urgency, true).empty, Some(agents::none_yours()));
     assert_eq!(listing(theirs, Order::Urgency, false).empty, None);
 }
 
@@ -126,7 +127,7 @@ fn with_no_agent_it_says_so() {
     for mine in [false, true] {
         for order in [Order::Urgency, Order::Machine] {
             let l = listing(Vec::new(), order, mine);
-            assert_eq!((l.groups.len(), l.empty), (0, Some(EMPTY)), "{order:?} {mine}");
+            assert_eq!((l.groups.len(), l.empty), (0, Some(agents::none())), "{order:?} {mine}");
         }
     }
 }
@@ -154,9 +155,8 @@ fn each_button_by_state_driver_and_role() {
     for state in [State::Working, State::Idle, State::Exited] {
         assert_eq!(case(state, None, Some(Role::Owner)), Button::Open, "{state:?}");
     }
-    let labels: Vec<&str> = Button::ALL.iter().map(|b| b.label()).collect();
+    let labels = Button::ALL.map(|b| b.label().in_english());
     assert_eq!(labels, ["Answer", "Ask to drive", "Take", "Review", "Open"]);
-    assert!(!labels.contains(&"Peek"), "a retired word");
 }
 
 #[test]
@@ -164,27 +164,27 @@ fn who_says_who_started_it_who_drives_and_who_else_watches() {
     let (me, kai, mia, zoe) =
         (member(1, "me", true), member(2, "kai", false), member(3, "mia", false), member(4, "zoe", false));
     let mut a = agent("box", "t", State::Working, Some(1));
-    assert_eq!(who(&a), "started by you");
+    assert_eq!(who(&a).in_english().unwrap(), "started by you");
     a.driver = Some(me.clone());
     a.watchers = vec![me.clone(), kai.clone(), mia.clone()];
-    assert_eq!(who(&a), "started by you · you drive · kai, mia watching");
+    assert_eq!(who(&a).in_english().unwrap(), "started by you · you drive · kai, mia watching");
     a.started_by = Some(person("kai", false));
     a.driver = Some(kai.clone());
     a.watchers = vec![kai.clone(), me.clone()];
-    assert_eq!(who(&a), "kai’s agent · kai drives");
+    assert_eq!(who(&a).in_english().unwrap(), "kai’s agent · kai drives");
     a.driver = None;
     a.watchers = vec![kai.clone(), kai.clone()];
-    assert_eq!(who(&a), "kai’s agent · kai watching", "one person once");
+    assert_eq!(who(&a).in_english().unwrap(), "kai’s agent · kai watching", "one person once");
     a.watchers = vec![kai, mia, zoe, member(5, "lea", false)];
-    assert_eq!(who(&a), "kai’s agent · kai, mia +2 watching");
+    assert_eq!(who(&a).in_english().unwrap(), "kai’s agent · kai, mia +2 watching");
     a.started_by = None;
     a.watchers.clear();
-    assert_eq!(who(&a), "", "nothing known");
+    assert_eq!(who(&a), None, "nothing known");
     // A helper says whose: its parent's line.
     a.started_by = Some(person("me", true));
     a.helper_of = Some("refactor auth".into());
     a.driver = Some(me);
-    assert_eq!(who(&a), "helper of refactor auth · you drive");
+    assert_eq!(who(&a).in_english().unwrap(), "helper of refactor auth · you drive");
 }
 
 #[test]
@@ -202,7 +202,7 @@ fn age_moves_on_by_the_minute() {
         (86_400, "1d"),
         (3 * 86_400 + 50, "3d"),
     ] {
-        assert_eq!(age(s(secs)), says, "{secs}s");
+        assert_eq!(age(s(secs)).in_english(), says, "{secs}s");
     }
     assert_eq!(until_next_age(Duration::from_millis(125_250)), Duration::from_millis(54_750));
     assert_eq!(until_next_age(s(120)), s(60));
@@ -210,7 +210,7 @@ fn age_moves_on_by_the_minute() {
     let rows = listing(mix(), Order::Urgency, false);
     let row = |t: &str| rows.groups.iter().flat_map(|g| &g.rows).find(|r| r.agent.terminal.as_str() == t).unwrap();
     assert_eq!(row("done").age, None);
-    assert_eq!(row("asks").age.as_deref(), Some("2m"));
+    assert_eq!(row("asks").age.clone().in_english().as_deref(), Some("2m"));
 }
 
 #[test]

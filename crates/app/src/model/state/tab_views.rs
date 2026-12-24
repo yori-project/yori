@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 pub(super) fn history_json(w: &Workspace, ui: &UiFacts) -> Value {
     let Some((pane, v)) = w.history_shown() else { return Value::Null };
     let lines = w.history_lines(pane);
+    let shown = |said: Said| w.languages.show(&said).text().to_string();
     let colours = w.history_colours(v, &lines);
     let colour = |i: usize| ui.members[i.min(super::super::presence::COLOURS - 1)].colour.to_hex();
     let entries: Vec<Value> = lines
@@ -25,9 +26,9 @@ pub(super) fn history_json(w: &Workspace, ui: &UiFacts) -> Value {
             json!({
                 "number": l.entry.number,
                 "at": l.entry.at,
-                "day": l.day,
+                "day": shown(l.day.clone().into()),
                 "time": l.time,
-                "text": l.text,
+                "text": shown(l.text.clone().into()),
                 "people": l.people.iter().map(|p| json!({
                     "name": p.name,
                     "initials": p.initials,
@@ -45,7 +46,7 @@ pub(super) fn history_json(w: &Workspace, ui: &UiFacts) -> Value {
         "entries": entries,
         "more": v.more,
         "loading": v.loading(),
-        "said": v.said(),
+        "said": v.said().map(shown),
     })
 }
 

@@ -154,7 +154,10 @@ fn pin_quick_agent_asks_when_multiple_agents_installed_and_remembers_choice() {
     install_agents(&mut w, &local, &["claude", "codex"]);
     assert!(w.needs_preferred_agent(&local));
     let entry = w.pin_agent(&local).unwrap().clone();
-    assert_eq!(w.pin_agent_button_tip(&local, &entry, "api", "box"), "Choose preferred agent for api on box");
+    assert_eq!(
+        w.pin_agent_button_tip(&local, &entry, "api", "box").in_english(),
+        "Choose preferred agent for api on box"
+    );
 
     w.open_agent_picker(&local, api_id).unwrap();
     let s = state(&w, &UiFacts::default());

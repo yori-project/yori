@@ -237,7 +237,7 @@ fn hits(s: &mut Scene, w: &Workspace, h: PinHits<'_, '_>) {
         h.look.show(files::new_terminal_in(Theirs::name(name), Theirs::name(on))),
     );
     if let Some((rect, e)) = b.agent {
-        s.hit_area(rect, t.agent.clone(), w.pin_agent_button_tip(h.machine, e, name, on));
+        s.hit_area(rect, t.agent.clone(), h.look.show(w.pin_agent_button_tip(h.machine, e, name, on)));
     }
     if let Some((rect, e, state)) = &b.editor {
         let open = machines::open_in(Theirs::name(name), Theirs::name(&e.name));

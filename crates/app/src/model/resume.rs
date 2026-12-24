@@ -4,6 +4,7 @@
 //! listing says (D27). Clicking it carries the conversation on, in the
 //! folder the start recorded.
 
+use crate::language::Said;
 use std::path::PathBuf;
 use yori_client::{Conversation, Happened};
 
@@ -26,7 +27,7 @@ pub enum Resume {
         /// The agent's catalog id.
         program: String,
         /// Why not: "yori-fake-agent isn't installed on studio".
-        why: String,
+        why: Said,
     },
 }
 

@@ -150,7 +150,7 @@ pub(super) fn agent_row(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut F
         end -= sw + 8.0;
     }
     let x = icon.right() + 8.0;
-    let says = words::joined(Theirs::name(&a.line), Theirs::name(a.place()));
+    let says = words::joined(Theirs::name(&a.line), a.place());
     let line = fonts.fit_shown(Face::Ui, base, look.show(says), (end - x).max(0.0));
     let colour = if exited { ui.label } else { ui.secondary };
     text(s, x, baseline(fonts, Face::Ui, base, row.y, rows::ROW), Face::Ui, base, colour, line);

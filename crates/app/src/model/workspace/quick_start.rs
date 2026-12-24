@@ -3,7 +3,8 @@
 //! preferred agent.
 
 use super::Workspace;
-use crate::language::Said;
+use crate::language::messages::{refusals, sidebar, words};
+use crate::language::{Message, Said, Theirs};
 use crate::model::agent_picker::AgentPicker;
 use crate::model::catalog::Entry;
 use crate::model::machines::MachineId;
@@ -116,7 +117,7 @@ impl Workspace {
     pub fn finish_quick_start_agent(&mut self) -> Result<String, Said> {
         let local = self.machines.local_id().clone();
         let Some(entry) = self.quick_start_selected_agent().cloned() else {
-            return Err("no agent from the catalog is installed on this machine".into());
+            return Err(refusals::no_agent_installed(words::this_machine()).into());
         };
         let run = self.agent_run(&entry, &local)?;
         let first_pin = self.first_local_pin();
@@ -166,9 +167,9 @@ impl Workspace {
     /// Tooltip for a pin's quick agent button, saying it will ask for a
     /// preferred agent on first use when [`Workspace::needs_preferred_agent`]
     /// is true.
-    pub fn pin_agent_button_tip(&self, machine: &MachineId, entry: &Entry, pin: &str, on: &str) -> String {
+    pub fn pin_agent_button_tip(&self, machine: &MachineId, entry: &Entry, pin: &str, on: &str) -> Message {
         if self.needs_preferred_agent(machine) {
-            return format!("Choose preferred agent for {pin} on {on}");
+            return sidebar::choose_agent_for(Theirs::name(pin), Theirs::name(on));
         }
         self.pin_agent_tip(entry, pin, on)
     }
@@ -206,7 +207,7 @@ impl Workspace {
     /// `settings.toml`.
     pub fn pick_preferred_agent(&mut self, index: Option<usize>) -> Result<String, Said> {
         let Some(picker) = self.win_mut().agent_picker.take() else {
-            return Err("the agent picker isn't open".into());
+            return Err(refusals::agent_picker_closed().into());
         };
         let pick = index.unwrap_or(picker.selected);
         let entry = self
@@ -214,7 +215,7 @@ impl Workspace {
             .get(pick)
             .copied()
             .cloned()
-            .ok_or_else(|| "that agent is no longer available".to_string())?;
+            .ok_or_else(refusals::agent_unlisted)?;
         self.agent = Some(entry.id.clone());
         self.preferred_agent_asked = true;
         self.layout_changed = true;
@@ -226,7 +227,7 @@ impl Workspace {
     /// selection, and start the most-used agent in that pin's folder.
     pub fn pick_most_used_agent(&mut self) -> Result<(), Said> {
         let Some(picker) = self.win_mut().agent_picker.take() else {
-            return Err("the agent picker isn't open".into());
+            return Err(refusals::agent_picker_closed().into());
         };
         self.preferred_agent_asked = true;
         self.layout_changed = true;

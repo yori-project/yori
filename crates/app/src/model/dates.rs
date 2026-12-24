@@ -14,8 +14,13 @@ pub fn day(when: &Local, now: u64) -> Message {
     } else if when.date() == Local::of(now.saturating_sub(DAY_MS)).date() {
         dates::yesterday()
     } else {
-        dates::date(weekday(when), Theirs::number(when.day), month(when), Theirs::number(when.year))
+        date(when)
     }
+}
+
+/// The date of `when`: "Wednesday 11 November 2026".
+pub fn date(when: &Local) -> Message {
+    dates::date(weekday(when), Theirs::number(when.day), month(when), Theirs::number(when.year))
 }
 
 fn weekday(when: &Local) -> Message {

@@ -12,6 +12,8 @@
 
 use super::scene::{Item, Look, Scene, Target, baseline};
 use super::text::{Face, Fonts};
+use crate::language::messages::{agents, panes, words};
+use crate::language::{Shown, Theirs};
 use crate::model::agents_view::{self as view, Button, Dropped, Heading, Order};
 use crate::model::layout::Rect;
 use crate::model::theme::Rgba;
@@ -47,7 +49,13 @@ pub struct Drawn {
 }
 
 /// `text` at `x` on `baseline`, in `face` at `size`, `spacing` after each glyph.
-fn text(s: &mut Scene, (x, baseline): (f32, f32), (face, size, spacing): (Face, f32, f32), colour: Rgba, text: String) {
+fn text(
+    s: &mut Scene,
+    (x, baseline): (f32, f32),
+    (face, size, spacing): (Face, f32, f32),
+    colour: Rgba,
+    text: impl Into<Shown>,
+) {
     s.items.push(Item::Text { x, baseline, face, size, spacing, colour, text: text.into() });
 }
 
@@ -76,23 +84,19 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts,
     let line_h = (line_size * 1.4).round();
     let header_h = title_h + 6.0 + line_h;
     let controls = controls_width(fonts, look);
-    let words = width(fonts, Face::UiSemibold, title_size, 0.0, "Agents").max(width(
-        fonts,
-        Face::Ui,
-        line_size,
-        0.0,
-        view::LINE,
-    ));
-    let beside = words + 24.0 + controls <= width_all;
+    let (title, line) = (look.show(panes::agents()), look.show(agents::line()));
+    let said = width(fonts, Face::UiSemibold, title_size, 0.0, title.text());
+    let said = said.max(width(fonts, Face::Ui, line_size, 0.0, line.text()));
+    let beside = said + 24.0 + controls <= width_all;
     text(
         s,
         (left, baseline(fonts, Face::UiSemibold, title_size, y, title_h)),
         (Face::UiSemibold, title_size, 0.0),
         ui.text,
-        "Agents".into(),
+        title,
     );
     let room = if beside { width_all - controls - 24.0 } else { width_all };
-    let line = fonts.fit(Face::Ui, line_size, view::LINE, room.max(0.0));
+    let line = fonts.fit_shown(Face::Ui, line_size, line, room.max(0.0));
     text(
         s,
         (left, baseline(fonts, Face::Ui, line_size, y + title_h + 6.0, line_h)),
@@ -116,7 +120,7 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts,
     let listing = w.agents_listing();
     let area = Rect::new(rect.x + 1.0, y, (rect.w - 2.0).max(0.0), (rect.bottom() - 1.0 - y).max(0.0));
     if let Some(empty) = listing.empty {
-        let said = fonts.fit(Face::Ui, line_size, empty, width_all);
+        let said = fonts.fit_shown(Face::Ui, line_size, look.show(empty), width_all);
         text(s, (left, baseline(fonts, Face::Ui, line_size, y, line_h)), (Face::Ui, line_size, 0.0), ui.muted, said);
         return Drawn::default();
     }
@@ -131,7 +135,7 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts,
     let button_w = rows.iter().map(|r| button_width(fonts, look, r.button)).fold(0.0_f32, f32::max);
     let who_w = rows
         .iter()
-        .map(|r| width(fonts, Face::Ui, where_size, 0.0, &r.who))
+        .map(|r| width(fonts, Face::Ui, where_size, 0.0, who(look, r).text()))
         .fold(0.0_f32, f32::max)
         .clamp(view::WHO_MIN, view::WHO_MAX);
     let inside = width_all - 2.0 * ROW_PAD.1;
@@ -150,12 +154,12 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts,
     s.items.push(Item::Clip(Some(area)));
     let mut gy = y - scroll;
     for group in &listing.groups {
-        let (title, colour) = match &group.heading {
-            Heading::State(state) => (group.title(), super::sidebar::group_colour(look, *state)),
-            Heading::Machine(..) => (group.title(), ui.label),
+        let colour = match &group.heading {
+            Heading::State(state) => super::sidebar::group_colour(look, *state),
+            Heading::Machine(..) => ui.label,
         };
-        let heading = format!("{} · {}", title.to_uppercase(), group.rows.len());
-        let heading = fonts.fit(Face::UiMedium, heading_size, &heading, width_all);
+        let heading = look.show(words::joined(group.title(), Theirs::number(group.rows.len()))).to_uppercase();
+        let heading = fonts.fit_shown(Face::UiMedium, heading_size, heading, width_all);
         if gy + heading_h > area.y && gy < area.bottom() {
             let b = baseline(fonts, Face::UiMedium, heading_size, gy, heading_h);
             text(s, (left, b), (Face::UiMedium, heading_size, 0.8), colour, heading);
@@ -182,14 +186,16 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts,
 
 /// How wide the choice and the toggle are, side by side.
 fn controls_width(fonts: &mut Fonts, look: &Look) -> f32 {
-    let order: f32 =
-        [Order::Urgency, Order::Machine].iter().map(|o| segment_width(fonts, look, o.label(), false)).sum::<f32>();
-    8.0 + order + 4.0 + 10.0 + 8.0 + segment_width(fonts, look, view::MINE_ONLY, true)
+    let order: f32 = [Order::Urgency, Order::Machine]
+        .iter()
+        .map(|o| segment_width(fonts, look, &look.show(o.label()), false))
+        .sum::<f32>();
+    8.0 + order + 4.0 + 10.0 + 8.0 + segment_width(fonts, look, &look.show(agents::mine_only()), true)
 }
 
 /// A segment's width: its words, 12 px either side; a toggle's check besides.
-fn segment_width(fonts: &mut Fonts, look: &Look, label: &str, check: bool) -> f32 {
-    width(fonts, Face::Ui, look.ui_size, 0.0, label) + 24.0 + if check { 16.0 } else { 0.0 }
+fn segment_width(fonts: &mut Fonts, look: &Look, label: &Shown, check: bool) -> f32 {
+    width(fonts, Face::Ui, look.ui_size, 0.0, label.text()) + 24.0 + if check { 16.0 } else { 0.0 }
 }
 
 /// "By urgency" / "By machine" (the board's segmented choice: 32 px, radius
@@ -207,14 +213,17 @@ fn draw_controls(
     let ui = &look.theme.ui;
     let size = look.ui_size;
     let h = BUTTON_H + 8.0;
-    let order_w: f32 =
-        [Order::Urgency, Order::Machine].iter().map(|o| segment_width(fonts, look, o.label(), false)).sum::<f32>()
-            + 4.0
-            + 8.0;
+    let order_w: f32 = [Order::Urgency, Order::Machine]
+        .iter()
+        .map(|o| segment_width(fonts, look, &look.show(o.label()), false))
+        .sum::<f32>()
+        + 4.0
+        + 8.0;
     s.boxed(Rect::new(x, y, order_w, h), ui.dialog, ui.tab_divider, 1.0, 10.0);
     let mut bx = x + 4.0;
     for order in [Order::Urgency, Order::Machine] {
-        let bw = segment_width(fonts, look, order.label(), false);
+        let label = look.show(order.label());
+        let bw = segment_width(fonts, look, &label, false);
         let r = Rect::new(bx, y + 4.0, bw, BUTTON_H);
         let target = Target::AgentsOrder(order);
         let on = w.agents_view.order == order;
@@ -225,18 +234,13 @@ fn draw_controls(
             s.rect(r, ui.selected, 7.0);
         }
         let colour = if on || hovered { ui.text } else { ui.muted };
-        text(
-            s,
-            (r.x + 12.0, baseline(fonts, Face::Ui, size, r.y, r.h)),
-            (Face::Ui, size, 0.0),
-            colour,
-            order.label().into(),
-        );
-        s.hit_area(r, target, order.label());
+        text(s, (r.x + 12.0, baseline(fonts, Face::Ui, size, r.y, r.h)), (Face::Ui, size, 0.0), colour, label.clone());
+        s.hit_area(r, target, label);
         bx += bw + 4.0;
     }
     let (mx, y) = if stacked { (x, y + h + 8.0) } else { (x + order_w + 10.0, y) };
-    let mine = segment_width(fonts, look, view::MINE_ONLY, true);
+    let mine_only = look.show(agents::mine_only());
+    let mine = segment_width(fonts, look, &mine_only, true);
     s.boxed(Rect::new(mx, y, mine + 8.0, h), ui.dialog, ui.tab_divider, 1.0, 10.0);
     let r = Rect::new(mx + 4.0, y + 4.0, mine, BUTTON_H);
     let on = w.agents_view.mine_only;
@@ -257,14 +261,14 @@ fn draw_controls(
         s.boxed(Rect::new(cx - 4.5, cy - 4.5, 9.0, 9.0), Rgba::default(), colour, st, 2.0);
     }
     let b = baseline(fonts, Face::Ui, size, r.y, r.h);
-    text(s, (r.x + 12.0 + 16.0, b), (Face::Ui, size, 0.0), colour, view::MINE_ONLY.into());
-    s.hit_area(r, Target::AgentsMine, view::MINE_ONLY);
+    text(s, (r.x + 12.0 + 16.0, b), (Face::Ui, size, 0.0), colour, mine_only.clone());
+    s.hit_area(r, Target::AgentsMine, mine_only);
     if stacked { 2.0 * h + 8.0 } else { h }
 }
 
 /// A button's width: its words, 12 px either side.
 fn button_width(fonts: &mut Fonts, look: &Look, b: Button) -> f32 {
-    width(fonts, Face::Ui, look.ui_size, 0.0, b.label()) + 24.0
+    width(fonts, Face::Ui, look.ui_size, 0.0, look.show(b.label()).text()) + 24.0
 }
 
 /// One row at `row`; its columns `(button, who)` wide.
@@ -304,26 +308,21 @@ fn draw_row(
     let on_button = look.hover.as_ref() == Some(&press);
     s.boxed(button, if on_button { ui.selected } else { Rgba::default() }, ui.dialog_border, 1.0, 8.0);
     let size = look.ui_size;
-    let label = r.button.label();
-    text(
-        s,
-        (button.x + 12.0, baseline(fonts, Face::Ui, size, button.y, button.h)),
-        (Face::Ui, size, 0.0),
-        ui.text,
-        label.into(),
-    );
+    let at = (button.x + 12.0, baseline(fonts, Face::Ui, size, button.y, button.h));
+    text(s, at, (Face::Ui, size, 0.0), ui.text, look.show(r.button.label()));
     end -= button_w + view::GAP;
     if !dropped.age {
         if let Some(age) = &r.age {
             let mono = (12.0 * look.ui_size / 13.0).round();
-            let aw = fonts.measure(Face::Mono, mono, age);
-            let b = baseline(fonts, Face::Mono, mono, row.y, row.h);
-            text(s, (end - aw, b), (Face::Mono, mono, 0.0), ui.muted, age.clone());
+            let age = look.show(age.clone());
+            let at =
+                (end - fonts.measure(Face::Mono, mono, age.text()), baseline(fonts, Face::Mono, mono, row.y, row.h));
+            text(s, at, (Face::Mono, mono, 0.0), ui.muted, age);
         }
         end -= view::AGE_W + view::GAP;
     }
     if !dropped.who {
-        let who = fonts.fit(Face::Ui, where_size, &r.who, who_w);
+        let who = fonts.fit_shown(Face::Ui, where_size, who(look, r), who_w);
         let b = baseline(fonts, Face::Ui, where_size, row.y, row.h);
         text(s, (end - who_w, b), (Face::Ui, where_size, 0.0), ui.secondary, who);
         end -= who_w + view::GAP;
@@ -332,15 +331,20 @@ fn draw_row(
     let room = (end - x).max(0.0);
     let line_h = (line_size * 1.35).round();
     let top = row.y + ROW_PAD.0;
-    let line = fonts.fit(Face::UiMedium, line_size, &a.line, room);
+    let line = fonts.fit_shown(Face::UiMedium, line_size, look.show(Theirs::name(&a.line)), room);
     let lc = if exited { ui.muted } else { ui.text };
     text(s, (x, baseline(fonts, Face::UiMedium, line_size, top, line_h)), (Face::UiMedium, line_size, 0.0), lc, line);
     let where_h = (where_size * 1.35).round();
-    let place = fonts.fit(Face::Ui, where_size, &a.place(), room);
+    let place = fonts.fit_shown(Face::Ui, where_size, look.show(a.place()), room);
     let b = baseline(fonts, Face::Ui, where_size, top + line_h + 3.0, where_h);
     text(s, (x, b), (Face::Ui, where_size, 0.0), ui.muted, place);
 
-    let on = &a.machine_name;
-    s.hit_area(row, target, format!("Go to {} on {on}: {}", a.name, a.line));
-    s.hit_area(button, press, format!("{label}: {} on {on}", a.name));
+    let (name, on) = (Theirs::name(&a.name), Theirs::name(&a.machine_name));
+    s.hit_area(row, target, look.show(agents::go_to(name.clone(), on.clone(), Theirs::name(&a.line))));
+    s.hit_area(button, press, look.show(agents::button_for(r.button.label(), name, on)));
+}
+
+/// Who a row says, nothing where nobody is known.
+fn who(look: &Look, r: &view::Row) -> Shown {
+    r.who.as_ref().map_or_else(|| Shown::from(""), |who| look.show(who.clone()))
 }

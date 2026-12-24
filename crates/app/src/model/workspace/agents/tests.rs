@@ -128,14 +128,14 @@ fn a_pin_offers_the_favourite_agent_where_its_installed_else_the_most_used() {
     let fallback = w.pin_agent(&local).unwrap().clone();
     assert_eq!(fallback.id, "yori-fake-agent-b");
     assert_eq!(
-        w.pin_agent_tip(&fallback, "api", "build"),
-        "Start yori-fake-agent-b in api on build (yori-fake-agent-c isn't installed on build)"
+        w.pin_agent_tip(&fallback, "api", "build").in_english(),
+        "Start yori-fake-agent-b in api on build: yori-fake-agent-c isn't installed there"
     );
     i.paths.insert("yori-fake-agent-c".into(), "/b/yori-fake-agent-c".into());
     w.on_looked(&local, Ok(i));
     let fav = w.pin_agent(&local).unwrap().clone();
     assert_eq!(fav.id, "yori-fake-agent-c");
-    assert_eq!(w.pin_agent_tip(&fav, "api", "build"), "Start yori-fake-agent-c in api on build");
+    assert_eq!(w.pin_agent_tip(&fav, "api", "build").in_english(), "Start yori-fake-agent-c in api on build");
     assert_eq!(w.most_used_agent(&local).map(|e| e.id.as_str()), Some("yori-fake-agent-b"));
     for id in ["yori-fake-editor", "gone"] {
         w.agent = Some(id.into());
@@ -307,6 +307,6 @@ fn the_new_tab_menu_lists_a_terminal_then_the_installed_agents_and_starts_the_on
     let err = w.run(Command::StartAgent, &["yori-fake-agent-b".into()]).unwrap_err().in_english();
     assert!(err.contains("yori-fake-agent-b isn't installed on"), "{err}");
     assert!(
-        w.run(Command::StartAgent, &["yori-fake-editor".into()]).unwrap_err().in_english().contains("has no agent")
+        w.run(Command::StartAgent, &["yori-fake-editor".into()]).unwrap_err().in_english().contains("no agent called")
     );
 }

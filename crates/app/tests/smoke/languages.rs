@@ -3,6 +3,8 @@
 //! every word drawn must come from a pack: here the window's own parts, in
 //! `languages/` a tab's each.
 
+#[path = "languages/agents.rs"]
+mod agents;
 #[path = "languages/files.rs"]
 mod files;
 #[path = "languages/machines.rs"]

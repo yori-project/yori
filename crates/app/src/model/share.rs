@@ -25,6 +25,7 @@ mod people;
 use super::machines::MachineId;
 use super::role_words::a_role;
 use crate::language::messages::sharing;
+use crate::language::messages::words;
 use crate::language::{Message, Said, Theirs};
 pub use access_read::AccessRead;
 pub use effect::{Asker, ShareEffect};
@@ -298,7 +299,7 @@ impl Share {
     /// Where its machine is, as the dialog names it: "this machine", or the
     /// machine's name.
     pub fn where_said(&self, this_machine: bool) -> Said {
-        if this_machine { sharing::this_machine().into() } else { Theirs::name(&self.machine_name).into() }
+        if this_machine { words::this_machine().into() } else { Theirs::name(&self.machine_name).into() }
     }
 
     /// Whether `who`'s row waits on an answer.

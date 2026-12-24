@@ -10,8 +10,8 @@ use super::super::history::{HistoryEffect, HistoryNotice, View};
 use super::super::layout::{Node, PaneId, Tab, TabId};
 use super::super::machines::{Kind, MachineId, Place};
 use super::{Effect, Workspace};
-use crate::language::Languages;
 use crate::language::Said;
+use crate::language::Theirs;
 use crate::language::messages::refusals;
 use yori_client::{Fingerprint, HistoryNews, SessionId};
 
@@ -55,12 +55,12 @@ impl Workspace {
     pub(super) fn history_command(&mut self, args: &[String]) -> Result<(), Said> {
         let (machine, session, pane) = match args {
             [] => {
-                let focused = self.layout.focused().ok_or("there's no session here to show the history of")?;
+                let focused = self.layout.focused().ok_or_else(refusals::no_session_history)?;
                 if let Some(v) = self.history.get(&focused) {
                     (v.machine.clone(), v.session.clone(), None)
                 } else {
-                    let p = self.panes.get(&focused).ok_or("there's no session here to show the history of")?;
-                    let session = p.session.clone().ok_or("this pane's terminal has no session yet")?;
+                    let p = self.panes.get(&focused).ok_or_else(refusals::no_session_history)?;
+                    let session = p.session.clone().ok_or_else(refusals::terminal_has_no_session)?;
                     (p.machine.clone(), session, Some(focused))
                 }
             }
@@ -69,7 +69,7 @@ impl Workspace {
         };
         let result = self.open_history(&machine, &session);
         if let Err(why) = &result
-            && Languages::english(why).starts_with("only an owner of ")
+            && self.shares_only(&machine)
         {
             self.say_short(why.clone(), refusals::owners_only());
             if let Some(p) = pane.and_then(|p| self.panes.get_mut(&p)) {
@@ -77,6 +77,11 @@ impl Workspace {
             }
         }
         result
+    }
+
+    /// `machine` only shares sessions with this home, which owns nothing there.
+    fn shares_only(&self, machine: &MachineId) -> bool {
+        self.machines.get(machine).is_some_and(|m| matches!(m.kind, Kind::Shared(_)))
     }
 
     /// The Share dialog's footer link: the dialog closes (a
@@ -107,8 +112,8 @@ impl Workspace {
     /// open (one per session).
     pub fn open_history(&mut self, machine: &MachineId, session: &SessionId) -> Result<(), Said> {
         let m = self.machines.get(machine).ok_or_else(refusals::machine_unknown)?;
-        if matches!(m.kind, Kind::Shared(_)) {
-            return Err(format!("only an owner of {} reads its sessions' history", m.name).into());
+        if self.shares_only(machine) {
+            return Err(refusals::only_owner_history(Theirs::name(&m.name)).into());
         }
         if let Some(why) = self.removed(machine) {
             return Err(why);
@@ -201,11 +206,11 @@ impl Workspace {
 
     /// "Show earlier" in tab `pane`: the next [`super::super::history::PAGE`].
     pub fn history_earlier(&mut self, pane: PaneId) -> Result<(), Said> {
-        let machine = self.history.get(&pane).ok_or("that history tab has closed")?.machine.clone();
+        let machine = self.history.get(&pane).ok_or_else(refusals::history_closed)?.machine.clone();
         if let Some(why) = self.removed(&machine) {
             return Err(why);
         }
-        let view = self.history.get_mut(&pane).ok_or("that history tab has closed")?;
+        let view = self.history.get_mut(&pane).ok_or_else(refusals::history_closed)?;
         if let Some(read) = view.read_earlier(pane) {
             self.effects.push(Effect::History(read));
         }

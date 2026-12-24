@@ -170,6 +170,7 @@ fn assert_theirs_known(app: &Smoke, texts: &[Value]) {
 /// of a worktrees tab.
 fn lines_of(state: &Value) -> Vec<String> {
     let mut lines = values_of(&state["changes"]["picker"], &["label"]);
+    lines.extend(values_of(&state["agents_view"], &["line"]));
     if state["viewer"].is_object() {
         lines.extend(strs(&state["viewer"]["rows"]).into_iter().map(str::to_string));
     }
@@ -185,9 +186,11 @@ fn planted_on(state: &Value) -> Vec<String> {
     let mut planted = names_in(state);
     planted.extend(AS_WRITTEN.map(str::to_string));
     let named = ["name", "path", "folder", "file", "branch", "base", "from", "filter", "subject", "value", "language"];
-    for part in ["sidebar", "changes", "switcher", "viewer", "worktrees", "tabs", "panes"] {
+    for part in ["sidebar", "changes", "switcher", "viewer", "worktrees", "tabs", "panes", "agents_view"] {
         planted.extend(values_of(&state[part], &named));
     }
+    // The Agents view's machines, drawn in capitals over their agents.
+    planted.extend(values_of(&state["agents_view"], &["title"]).iter().map(|title| title.to_uppercase()));
     // A diff's lines, behind the sign of what was done to each.
     let lines = values_of(&state["changes"]["lines"], &["text"]);
     planted.extend(lines.iter().flat_map(|line| [" ", "+", "-"].map(|sign| format!("{sign}{line}"))));
