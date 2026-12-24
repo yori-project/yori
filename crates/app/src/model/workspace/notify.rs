@@ -40,6 +40,7 @@ use crate::model::agent_list::{self, Listed};
 use crate::model::machines::MachineId;
 use crate::model::settings::Notify;
 pub(super) use notifications::Says;
+use notifications::Subject;
 pub use notifications::{About, Kind, Note, Notifications, Op};
 use std::collections::BTreeSet;
 use yori_client::agents::State;
@@ -256,8 +257,8 @@ impl Workspace {
     /// Show a notification for terminal `key`, in place of the one shown
     /// for it, if any.
     fn show_note(&mut self, key: TerminalKey, kind: Kind, says: &Says, turn: Option<u64>) {
-        let about = (key.0.clone(), About::Terminal(key.1.clone()));
-        let note = Note { turn, ..self.notifications.note(about, kind, says, &self.languages) };
+        let of = Subject { machine: key.0.clone(), about: About::Terminal(key.1.clone()), kind };
+        let note = Note { turn, ..self.notifications.note(of, says, &self.languages) };
         let replaces = self.notifications.showing.insert(key, note.clone()).map(|old| old.id);
         self.notifications.shown += 1;
         self.notifications.last = Some(note.clone());

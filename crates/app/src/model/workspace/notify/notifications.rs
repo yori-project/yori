@@ -66,6 +66,13 @@ pub struct Note {
     pub(super) turn: Option<u64>,
 }
 
+/// What a notification is of.
+pub(super) struct Subject {
+    pub(super) machine: MachineId,
+    pub(super) about: About,
+    pub(super) kind: Kind,
+}
+
 /// What a notification says, before it is put into words: the desktop keeps
 /// the words it was given, so they are those of the language shown then.
 pub(in super::super) struct Says {
@@ -196,15 +203,9 @@ impl Notifications {
         }
     }
 
-    /// A new notification about `about` on a machine, its words in the
-    /// language shown now.
-    pub(super) fn note(
-        &mut self,
-        (machine, about): (MachineId, About),
-        kind: Kind,
-        says: &Says,
-        languages: &Languages,
-    ) -> Note {
+    /// A new notification of `of`, its words in the language shown now.
+    pub(super) fn note(&mut self, of: Subject, says: &Says, languages: &Languages) -> Note {
+        let Subject { machine, about, kind } = of;
         self.next += 1;
         let words = |said: &Said| languages.show(said).text().to_string();
         Note {
@@ -229,8 +230,8 @@ impl Notifications {
         says: &Says,
         languages: &Languages,
     ) {
-        let about = About::Chat(session.clone());
-        let note = self.note((machine.clone(), about), Kind::Chat, says, languages);
+        let of = Subject { machine: machine.clone(), about: About::Chat(session.clone()), kind: Kind::Chat };
+        let note = self.note(of, says, languages);
         let replaces = self.chats.insert((machine.clone(), session.clone()), note.clone()).map(|old| old.id);
         self.shown += 1;
         self.last = Some(note.clone());
