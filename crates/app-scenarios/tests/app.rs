@@ -1278,6 +1278,43 @@ fn an_app_person_reads_another_machines_changes_in_the_changes_view() {
     assert!(o.passed, "{}\n{}", o.failure.as_deref().unwrap_or(""), o.story);
 }
 
+fn opens_what_was_just_started(w: &mut World) -> ScenarioFuture<'_> {
+    Box::pin(async move {
+        use yori_app_scenarios::MachineState;
+        let laptop = w.machine("laptop").await?;
+        let build = w.machine("build").await?;
+        w.pairs(&laptop, &build).await?;
+        let bob = w.person("bob").owner_on(&build).await?;
+        let alice = w.person("alice").on(&laptop).app().await?;
+        alice.opens_app().await?;
+        alice.sees_machine(&build, MachineState::Direct).await?;
+        // Far enough that her app hasn't heard of it when she goes to open it.
+        w.net().between(&laptop, &build)?.latency(Duration::from_millis(500))?;
+        let api = bob.start(&build, "api", Program::Shell).await?;
+        alice.opens_session(&api).await?;
+        Ok(())
+    })
+}
+
+static JUST_STARTED: Scenario = Scenario {
+    id: "S-963",
+    name: "opens_what_was_just_started",
+    tags: &["app"],
+    story: "an app person opens a terminal started a moment ago on a machine far away",
+    run: opens_what_was_just_started,
+};
+
+#[test]
+fn an_app_person_waits_for_a_session_to_be_listed_before_opening_it() {
+    if !app_windows() {
+        return;
+    }
+    let root = report_root("just-started");
+    let o = run_with(&JUST_STARTED, options(&root));
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(o.passed, "{}\n{}", o.failure.as_deref().unwrap_or(""), o.story);
+}
+
 fn changes_shots(w: &mut World) -> ScenarioFuture<'_> {
     Box::pin(async move {
         use yori_app_scenarios::MachineState;

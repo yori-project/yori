@@ -7,7 +7,7 @@ use super::clicking::settled;
 use crate::app::App;
 use crate::person::at_app::TheirApp as _;
 use anyhow::{Result, anyhow, bail};
-use serde_json::json;
+use serde_json::{Value, json};
 use yori_scenario::Person;
 use yori_scenario::Terminal;
 
@@ -79,10 +79,7 @@ impl InTheAppsPanes for Person {
     async fn app_opens_session(&self, t: &Terminal) -> Result<()> {
         let app = self.app()?;
         self.step(format!("opens {} from the sidebar", t.session()), async {
-            let s = app.state().await?;
-            let Some(row) = session_row(&s, t) else {
-                bail!("the sidebar doesn't list {}; it lists {}", t.session(), sessions(&s));
-            };
+            let row = listed_session(app, t).await?;
             let rect = settled(app, row["rect"].clone(), |s| session_row(s, t).map(|r| r["rect"].clone()))
                 .await?
                 .ok_or_else(|| anyhow!("{}'s row went before it could be clicked", t.session()))?;
@@ -161,5 +158,17 @@ impl InTheAppsPanes for Person {
         app.until(yori_scenario::CHECK_TIMEOUT, |s| (s["focus"] == id).then_some(()))
             .await
             .map_err(|seen| anyhow!("the pane of {t} didn't take the focus\n{seen}"))
+    }
+}
+
+/// The sidebar's row for `t`'s session, once it is there: a session started a
+/// moment ago on another machine takes that long to be heard of.
+pub(super) async fn listed_session(app: &App, t: &Terminal) -> Result<Value> {
+    match app.until(yori_scenario::CHECK_TIMEOUT, |s| session_row(s, t).cloned()).await {
+        Ok(row) => Ok(row),
+        Err(seen) => {
+            let listed = sessions(&app.state().await.map_err(|_| anyhow!("{seen}"))?);
+            bail!("the sidebar doesn't list {}; it lists {listed}\n{seen}", t.session())
+        }
     }
 }
