@@ -19,7 +19,7 @@ fn pane_of<'a>(s: &'a Value, t: &TerminalId) -> Option<&'a Value> {
 }
 
 /// A JSON array of strings, as strings.
-fn strs(v: &Value) -> Vec<&str> {
+pub(super) fn strs(v: &Value) -> Vec<&str> {
     v.as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default()
 }
 
@@ -66,7 +66,7 @@ fn quantile(ms: &[f64], q: f64) -> f64 {
 
 impl Smoke {
     /// This machine's name, as the sidebar shows it (what commands name it by).
-    fn local_name(&self) -> String {
+    pub(super) fn local_name(&self) -> String {
         self.state()["sidebar"]["machine"]["name"].as_str().expect("this machine's name").to_string()
     }
 
@@ -86,7 +86,7 @@ impl Smoke {
     /// (made first), as the person would at the command line there, git
     /// kept to scratch settings ([`GIT_ENV`]). What it printed; it must
     /// succeed within a minute.
-    fn sh(&self, dir: &str, script: &str) -> String {
+    pub(super) fn sh(&self, dir: &str, script: &str) -> String {
         let at = self.h().join(dir);
         std::fs::create_dir_all(&at).unwrap();
         let mut child = Command::new("/bin/sh")
@@ -136,7 +136,7 @@ impl Smoke {
 
     /// A shell started in `folder` (of the home folder) in a session of its
     /// own, opened here in a tab and at a prompt: its terminal.
-    fn open_in(&mut self, folder: &str) -> TerminalId {
+    pub(super) fn open_in(&mut self, folder: &str) -> TerminalId {
         let started = self.start_in(folder, None);
         // Once the app has heard of the session (its daemon's event).
         wait_until(WAIT, "the app to open the session", || {

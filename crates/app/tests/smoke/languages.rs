@@ -3,9 +3,11 @@
 //! every word drawn must come from a pack: `test_language` (the footer),
 //! `test_language_window` (the sidebar, tabs and pane bars),
 //! `test_language_settings`, `test_language_jump`,
-//! `test_language_sharing` (the Share dialog, a person's card and the chat)
-//! and `test_language_machines` (the machines' cards and Add a machine).
+//! `test_language_sharing` (the Share dialog, a person's card and the chat),
+//! and those of `languages/`.
 
+#[path = "languages/files.rs"]
+mod files;
 #[path = "languages/machines.rs"]
 mod machines;
 

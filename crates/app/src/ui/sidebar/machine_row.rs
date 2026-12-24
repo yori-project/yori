@@ -66,11 +66,12 @@ pub(super) fn machine_row(
     let name_w = fonts.measure(Face::UiSemibold, base, said.name.text());
     let tooltip = m.tooltip(w.machines.direct_paths);
     let tooltip = if said.words_in_tooltip { fit::with_words(m.meta(now), tooltip) } else { tooltip };
+    let tooltip = if said.name.is_cut() { fit::with_words(Some(m.label()), tooltip) } else { tooltip };
     let words = said.words.map(|words| words.text().to_string()).unwrap_or_default();
     s.machine_rows.push(Drawn { machine: m.id.clone(), name: said.name.text().to_string(), words });
     // The row toggles its sessions and drags to reorder; its
-    // tooltip says its round trip and version, after its state's
-    // words when the row has no room to say them.
+    // tooltip says its round trip and version, after its name and its
+    // state's words when the row has no room to say them.
     let tooltip = tooltip.map_or_else(|| Shown::from(""), |tooltip| look.show(tooltip));
     s.hit_area(Rect::new(row.x, row.y, button.x - row.x, row.h), target, tooltip);
     if trusted {

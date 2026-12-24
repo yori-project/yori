@@ -2007,69 +2007,73 @@ view says "git isn't installed on studio".
 
 It is **read** when opened or shown again, when the window gains focus,
 and after each change from it, one read at a time; never on a timer.
-**Changes** run one after another, each followed by a read, and
-the pane bars of that repository read again: a hunk with `git apply
---cached` (`-R` to unstage), its patch made from the hunk as read and
-refused, staging nothing, if the index or the file changed since ("changed
-since it was read: read again"), and so refused in the view while the
-last change is still running or not read again yet ("git is still making
-the last change: try again once it shows"), never queued with
-the blobs from before it; a file with `git add` or `git reset`; a
-commit with `git commit -F -` (hooks run; 60 s), never `-a`,
-`--no-verify` or `--amend`, except Commit ▸ Amend, below.
+**Changes** run one after another, each followed by a read, and the pane
+bars of that repository read again: a hunk with `git apply --cached`
+(`-R` to unstage), its patch made from the hunk as read and refused,
+staging nothing, if the index or the file changed since ("changed since
+it was read: read again"), and so refused in the view while the last
+change is still running or not read again yet ("git is still making the
+last change: try again once it shows"), never queued with the blobs from
+before it; a file with `git add` or `git reset`; a commit with `git
+commit -F -` (hooks run; 60 s), never `-a`, `--no-verify` or `--amend`,
+except Commit ▸ Amend, below.
 
 **Stage all and Unstage all.** An icon at the right of "NOT STAGED · 5"
 (two boxes, the front one ticked; "Stage all") stages every file that
-list shows as last read, each as its checkbox would, in one change: never
-a conflict, never a file that appeared since the read. One at the right of
-"STAGED · 3" (the front box dashed; "Unstage all") unstages every file
-listed there, each as its checkbox would (a rename's old name too), the work tree untouched, before the
-first commit too. Each is one exec with the paths on its input
-(`Client::git_write_list`), one entry in the queue and one read after;
-git runs it in batches, so a batch that fails leaves the others done, and
-the read after shows what is staged. Neither is drawn while its list is
-empty or outside Uncommitted. Each is dimmed, its tooltip saying why: the
-machine can't be reached (the machine's own words: "studio is offline");
-the read was cut ("not every change is listed: use a terminal"); Stage all, a repository of its own listed ("inner is a
-repository of its own: use a terminal", which its checkbox says too); the paths don't fit one exec's 1 MiB input ("too many files at
-once: use a terminal"). Nothing is said when it works;
-a listed file gone since the read is passed over ("1 listed file was
-gone: read again"), and one whose name isn't UTF-8 is never sent ("1
-listed file's name isn't UTF-8: use a terminal").
+list shows as last read, each as its checkbox would, in one change:
+never a conflict, never a file that appeared since the read. One at the
+right of "STAGED · 3" (the front box dashed; "Unstage all") unstages
+every file listed there, each as its checkbox would (a rename's old name
+too), the work tree untouched, before the first commit too. Each is one
+exec with the paths on its input (`Client::git_write_list`), one entry
+in the queue and one read after; git runs it in batches, so a batch that
+fails leaves the others done, and the read after shows what is staged.
+Neither is drawn while its list is empty or outside Uncommitted. Each is
+dimmed, its tooltip saying why: the machine can't be reached (the
+machine's own words: "studio is offline"); the read was cut ("not every
+change is listed: use a terminal"); Stage all, a repository of its own
+listed ("inner is a repository of its own: use a terminal", which its
+checkbox says too); the paths don't fit one exec's 1 MiB input ("too
+many files at once: use a terminal"). Nothing is said when it works; a
+listed file gone since the read is passed over ("1 listed file was gone:
+read again"), and one whose name isn't UTF-8 is never sent ("1 listed
+file's name isn't UTF-8: use a terminal").
 
 **Discard** throws away a Not staged file's or hunk's changes, so the
 work tree matches the index and a file's staged part stays; Staged has
 none. A hovered Not staged row shows one icon at its end: **Discard
-changes** (an eraser) for a changed file (content, mode, binary, link, or
-a file turned link, whose two rows both offer it), **Delete file** (a
+changes** (an eraser) for a changed file (content, mode, binary, link,
+or a file turned link, whose two rows both offer it), **Delete file** (a
 bin) for a new one, **Restore file** (a page, an arrow rising from its
 foot) for a deleted one; a hovered hunk of a changed text file shows
 **Discard hunk** (the eraser) left of Stage hunk. Whether a file or hunk
 is offered is the client crate's answer from the read
 (`Changes::discard_file`, `discard_hunk`): never a conflict, a
 submodule, a repository of its own, a file marked to be added, a rename,
-a name that isn't UTF-8, a file the cut ended in or past, one over 64 MiB,
-or one the read couldn't check. Each asks first, every time, except
+a name that isn't UTF-8, a file the cut ended in or past, one over 64
+MiB, or one the read couldn't check. Each asks first, every time, except
 Restore file, which throws nothing away: "Discard the changes to
-src/main.rs? This can't be undone." [Discard changes], "Delete notes.txt?
-It was never committed, so this can't be undone." [Delete file], "Discard
-this hunk of src/main.rs? This can't be undone." [Discard hunk], each with
-Cancel; a path in a question is quoted as git quotes it, its control and
-format characters written out (`\u{202e}`). Confirming sends what was
-clicked on, checked by the crate against the read: a file changed since
-is refused, changing nothing ("src/main.rs changed since it was read:
-read again"), as is a hunk of a file whose line endings or filter don't
-give its bytes back ("… discard the whole file"); a write that fails
-after the file was set aside keeps its copy and names it ("… couldn't be
-written; your version was kept as …"); and a hunk is refused while a change runs or its read isn't
-in ("git is still making the last change: try again once it shows"). There is no undo and no Discard all. While a question is open no
-row or hunk shows its icon, and only the row under the pointer shows
-one. The icons and the git menu's rows are dimmed with the machine's own
-words while it can't be reached, before any other reason. What the file
-list or the diff scrolls partly out of view is clicked only where it
-shows: a row, its checkbox and icons, a heading's icon and a hunk's
-buttons are cut to the list or the diff, so nothing hidden lies over the
-buttons around them.
+src/main.rs? This can't be undone." [Discard changes], "Delete
+notes.txt? It was never committed, so this can't be undone." [Delete
+file], "Discard this hunk of src/main.rs? This can't be undone."
+[Discard hunk], each with Cancel; a path in a question is quoted as git
+quotes it, its control and format characters written out (`\u{202e}`).
+Confirming sends what was clicked on, checked by the crate against the
+read: a file changed since is refused, changing nothing ("src/main.rs
+changed since it was read: read again"), as is a hunk of a file whose
+line endings or filter don't give its bytes back ("… discard the whole
+file"); a write that fails after the file was set aside keeps its copy
+and names it ("… couldn't be written; your version was kept as …"); and
+a hunk is refused while a change runs or its read isn't in ("git is
+still making the last change: try again once it shows"). There is no
+undo and no Discard all. While a question is open no row or hunk shows
+its icon, and only the row under the pointer shows one. The icons and
+the git menu's rows are dimmed with the machine's own words while it
+can't be reached, before any other reason. What the file list or the
+diff scrolls partly out of view is clicked only where it shows: a row,
+its checkbox and icons, a heading's icon and a hunk's buttons are cut to
+the list or the diff, so nothing hidden lies over the buttons around
+them.
 
 **The git menu and the sync button** offer push, pull and fetch. After
 the branch button, the **sync button** says "↓3 ↑2" against the upstream (these counts
@@ -2161,18 +2165,17 @@ take the card's `text` colour; a side that couldn't be read says "not
 highlighted: " and why in the header, and is asked for again when the view
 next reads.
 
-**The branch switcher** opens from the bar's branch, the changes
-view's branch button or `git.switch-branch` with no argument: the current
+**The branch switcher** opens from the bar's branch, the changes view's
+branch button or `git.switch-branch` with no argument: the current
 branch, local branches by most recent commit, remote-only ones (at most
 200 each), filtered as typed, and "Create branch …". Switching runs `git
 switch` (`-c` to create), never forced and never with a stash; with
-changed files, or another terminal in the checkout, it asks first ("Switch
-to main? 3 uncommitted files come with you.", "At least …" when the read
-was cut; "A terminal in web · studio works here.", or "… and 2 more work
-here."); git's
-own refusal is said and nothing changes. A paste (⌘V) goes into its
-filter, and into the commit message while it's being written, never the
-terminal behind.
+changed files, or another terminal in the checkout, it asks first
+("Switch to main? 3 uncommitted files come with you.", "At least …" when
+the read was cut; "A terminal in web · studio works here.", or "… and 2
+more work here."); git's own refusal is said and nothing changes. A
+paste (⌘V) goes into its filter, and into the commit message while it's
+being written, never the terminal behind.
 
 **Commands** (all in Jump anywhere): `changes.open`, `changes.stage-hunk
 [path n]`, `changes.unstage-hunk`, `changes.stage-file [path]`,
@@ -2315,54 +2318,51 @@ with them; one ask of a machine at a time (the sidebar's icon shares it),
 an ask wanted meanwhile following it; never on a timer. A worktree no
 longer listed is let go of.
 
-**Clean up** opens a dialog in the pane menu's look over the
-tab, and asks the machine for its list again:
-until that list comes the dialog offers nothing to press ("Checking…"
-where Remove goes, and Enter does nothing), so what it says would go is
-what is there now, not what was listed when the window last had the
-focus; and every list that comes while it is open says it again (the
-lines, the default button, the branch's box unless the person set it).
-It says: "Remove yori-links?", its path, then what would go, from the
-daemon's facts: "11 uncommitted changes would be lost", "3 commits
-aren't on main: the branch keeps them" ("no branch keeps them" for a
-detached one), that git couldn't read it or that it couldn't be compared
-with a default branch (so what it would lose isn't known), and the
-terminals working there as the branch switcher says them ("A terminal in
-web · studio works here.", "… and 2 more work here."); then **Also
-delete branch feat/links if merged**, ticked only for a worktree with
-nothing to lose; and **Cancel** beside **Remove**, which is the filled,
-default button (Enter) only for a worktree with nothing to lose:
-otherwise Enter cancels, as Escape and a click outside do. Remove asks
-the daemon (`Client::remove_worktree`), never forced. When the machine
-answers no (git's own reason, when git refuses: uncommitted changes, a
-submodule, a lock), the dialog stays and says its words, asks for the
-list once more ("Checking…" again), and only when that list has said
-again what would go does the button become **Remove anyway** (`force`):
-git's words name one reason, and what was written there since the
-dialog opened must be named before anything is forced. Remove anyway is
-a second, separate click, never the first and never the default: it
-takes no press for a double-click's time after it appears, so the
-second press of a double-click on Remove never forces. A machine that
-wasn't asked (it can't be reached, a path the
-protocol can't carry: the client crate's `Error::NotAnswered`), or whose
-answer never came, says why and keeps **Remove**;
-so does a list that couldn't be read after a refusal. While a removal
-is under way the dialog can't be closed nor another worktree's opened
-("fix is still being removed: wait for it"), so its answer is always
-said; if its tab is closed meanwhile the list is still asked for again,
-and the sidebar's row counts right.
-Nothing is said to have gone until a list the daemon read after the
-removal shows the worktree gone (`Worktrees::is_after` the removal's
-answer, the daemon's own marker, whichever of the two arrived first: a
-list it read before the removal says nothing either way, and the app
-counts no asks to tell): then the dialog closes
-and the list's heading says
-"Removed yori-links. Deleted branch feat/links." ("Kept feat/links: " and
-git's reason for a branch it kept); if no such list can be read, or it
-still has the worktree, the dialog stays and says so. A main checkout is never offered:
-it has no card, and `worktrees.clean-up` with its path says
-"/src/api isn't a worktree studio lists", asking nothing (the daemon
-refuses it too).
+**Clean up** opens a dialog in the pane menu's look over the tab, and
+asks the machine for its list again: until that list comes the dialog
+offers nothing to press ("Checking…" where Remove goes, and Enter does
+nothing), so what it says would go is what is there now, not what was
+listed when the window last had the focus; and every list that comes
+while it is open says it again (the lines, the default button, the
+branch's box unless the person set it). It says: "Remove yori-links?",
+its path, then what would go, from the daemon's facts: "11 uncommitted
+changes would be lost", "3 commits aren't on main: the branch keeps
+them" ("no branch keeps them" for a detached one), that git couldn't
+read it or that it couldn't be compared with a default branch (so what
+it would lose isn't known), and the terminals working there as the
+branch switcher says them ("A terminal in web · studio works here.", "…
+and 2 more work here."); then **Also delete branch feat/links if
+merged**, ticked only for a worktree with nothing to lose; and
+**Cancel** beside **Remove**, which is the filled, default button
+(Enter) only for a worktree with nothing to lose: otherwise Enter
+cancels, as Escape and a click outside do. Remove asks the daemon
+(`Client::remove_worktree`), never forced. When the machine answers no
+(git's own reason, when git refuses: uncommitted changes, a submodule, a
+lock), the dialog stays and says its words, asks for the list once more
+("Checking…" again), and only when that list has said again what would
+go does the button become **Remove anyway** (`force`): git's words name
+one reason, and what was written there since the dialog opened must be
+named before anything is forced. Remove anyway is a second, separate
+click, never the first and never the default: it takes no press for a
+double-click's time after it appears, so the second press of a
+double-click on Remove never forces. A machine that wasn't asked (it
+can't be reached, a path the protocol can't carry: the client crate's
+`Error::NotAnswered`), or whose answer never came, says why and keeps
+**Remove**; so does a list that couldn't be read after a refusal. While
+a removal is under way the dialog can't be closed nor another worktree's
+opened ("fix is still being removed: wait for it"), so its answer is
+always said; if its tab is closed meanwhile the list is still asked for
+again, and the sidebar's row counts right. Nothing is said to have gone
+until a list the daemon read after the removal shows the worktree gone
+(`Worktrees::is_after` the removal's answer, the daemon's own marker,
+whichever of the two arrived first: a list it read before the removal
+says nothing either way, and the app counts no asks to tell): then the
+dialog closes and the list's heading says "Removed yori-links. Deleted
+branch feat/links." ("Kept feat/links: " and git's reason for a branch
+it kept); if no such list can be read, or it still has the worktree, the
+dialog stays and says so. A main checkout is never offered: it has no
+card, and `worktrees.clean-up` with its path says "/src/api isn't a
+worktree studio lists", asking nothing (the daemon refuses it too).
 
 **Commands** (both in Jump anywhere): `worktrees.open [machine]`,
 `worktrees.clean-up [path]` (the worktree at that path in the tab the

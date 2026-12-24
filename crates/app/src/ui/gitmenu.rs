@@ -53,6 +53,19 @@ fn draw_over(c: &mut Canvas, pane: PaneId, view: &View, over: &Over) {
     }
 }
 
+/// Left of a row's words.
+const BEFORE_WORDS: f32 = 10.0;
+/// Right of a row's words, where a submenu's arrow goes.
+const AFTER_WORDS: f32 = 26.0;
+
+/// A card's width for `rows`: the pane menu's, or what their words need, as
+/// far as the window goes.
+fn width(c: &mut Canvas, rows: &[Row]) -> f32 {
+    let labels = rows.iter().map(|row| c.look.show(row.label.clone()));
+    let widest = labels.map(|label| c.fonts.measure(Face::Ui, c.look.ui_size, label.text())).fold(0.0, f32::max);
+    (widest.ceil() + BEFORE_WORDS + AFTER_WORDS + 2.0 * PAD).max(WIDTH).min(c.s.size.0 - 2.0 * EDGE)
+}
+
 /// A card's height for `rows`.
 fn height(rows: &[Row]) -> f32 {
     let dividers = rows.iter().filter(|r| r.divided).count();
@@ -63,20 +76,20 @@ fn height(rows: &[Row]) -> f32 {
 fn draw_menu(c: &mut Canvas, view: &View, menu: &GitMenu, button: Rect) {
     let (ww, wh) = c.s.size;
     let rows = git_menu::top(view);
-    let h = height(&rows);
-    let x = button.x.min(ww - WIDTH - EDGE).max(EDGE);
+    let (w, h) = (width(c, &rows), height(&rows));
+    let x = button.x.min(ww - w - EDGE).max(EDGE);
     let below = button.bottom() + 4.0;
     let y = if below + h + EDGE <= wh { below } else { (button.y - 4.0 - h).max(EDGE) };
-    let card = Rect::new(x.round(), y.round(), WIDTH, h);
+    let card = Rect::new(x.round(), y.round(), w, h);
     let tops = draw_card(c, card, &Level { rows: &rows, sub: false, selected: menu.selected });
     let Some((sub, selected)) = menu.open else { return };
     let Some(at) = rows.iter().position(|r| r.entry == Entry::Open(sub)) else { return };
     let rows = git_menu::sub(view, sub);
-    let h = height(&rows);
+    let (w, h) = (width(c, &rows), height(&rows));
     let right = card.right() + 2.0;
-    let x = if right + WIDTH + EDGE <= ww { right } else { (card.x - 2.0 - WIDTH).max(EDGE) };
+    let x = if right + w + EDGE <= ww { right } else { (card.x - 2.0 - w).max(EDGE) };
     let y = (tops[at] - PAD).min(wh - h - EDGE).max(EDGE);
-    draw_card(c, Rect::new(x.round(), y.round(), WIDTH, h), &Level { rows: &rows, sub: true, selected });
+    draw_card(c, Rect::new(x.round(), y.round(), w, h), &Level { rows: &rows, sub: true, selected });
 }
 
 /// One card's rows: the menu's own, or the open submenu's.
@@ -133,8 +146,8 @@ fn draw_row(c: &mut Canvas, rect: Rect, row: &Row, on: bool, target: Target) {
     }
     let set = Type { face: Face::Ui, size: c.look.ui_size, colour };
     let label = c.look.show(row.label.clone());
-    let label = c.fonts.fit_shown(set.face, set.size, label, (rect.w - 20.0 - 16.0).max(0.0));
-    c.text(rect.inset(0.0, 0.0, 0.0, 10.0), set, label);
+    let label = c.fonts.fit_shown(set.face, set.size, label, (rect.w - BEFORE_WORDS - AFTER_WORDS).max(0.0));
+    c.text(rect.inset(0.0, 0.0, 0.0, BEFORE_WORDS), set, label);
     // A dimmed row's name is why: its tooltip.
     c.s.hit_area(rect, target, c.look.show(row.reason.clone().unwrap_or_else(|| row.name().into())));
 }
