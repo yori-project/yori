@@ -109,6 +109,7 @@ pub fn run() -> Result<(), String> {
     let config = start_config(&paths, platform, last, &proxy)?;
     let settings_file = config_file_shown(&paths, "settings.toml");
     let snippets_file = config_file_shown(&paths, crate::model::snippets::FILE);
+    let quick_actions_file = config_file_shown(&paths, crate::model::quick_actions::FILE);
     let bridge = start_bridge(&paths, &proxy)?;
     let notifier = notifier_to(proxy.clone());
     let reporting = usage::Reporting::start(proxy.clone(), &paths, &settings);
@@ -206,6 +207,7 @@ pub fn run() -> Result<(), String> {
         font_problem,
         settings_file,
         snippets_file,
+        quick_actions_file,
         snippet_press: None,
         snippet_clicks: None,
         _automation: server,

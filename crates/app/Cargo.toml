@@ -166,11 +166,16 @@ objc2-app-kit = { version = "=0.3.2", default-features = false, features = [
     "NSView",
     "NSControl",
     "NSButton",
+    # Native file chooser for custom quick-action icons (`ui/icon_chooser.rs`).
+    "NSPanel",
+    "NSSavePanel",
+    "NSOpenPanel",
 ] }
 objc2-foundation = { version = "=0.3.2", default-features = false, features = [
     "std",
     "NSString",
     "NSArray",
+    "NSURL",
     # Whether this runs as an app bundle, and a notification's error
     # (`ui/notify.rs`).
     "NSBundle",
@@ -211,6 +216,7 @@ windows-sys = { version = "=0.61.2", features = [
     "Win32_System_Memory",
     "Win32_System_Ole",
     "Win32_System_Threading",
+    "Win32_UI_Controls_Dialogs",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",

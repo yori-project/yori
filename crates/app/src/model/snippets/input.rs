@@ -23,7 +23,7 @@ pub struct Input {
 
 impl Input {
     /// A field saying `text`.
-    pub(super) fn new(text: &str) -> Input {
+    pub(crate) fn new(text: &str) -> Input {
         let editor = Editor::new(text, Encoding::Utf8, false);
         Input { editor, scrolled: Extent::default(), room: Extent::default() }
     }

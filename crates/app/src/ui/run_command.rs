@@ -43,6 +43,8 @@ impl App {
                     .and_then(|id| self.save_setting("agent", toml::Value::String(id)).map(|_| ())),
                 _ => Err("say which agent: agent.favourite <its catalog id | most-used>".into()),
             },
+            Command::RunQuickAction => self.run_quick_action_command(args),
+            Command::AddQuickActionIcon => self.add_quick_action_icon_command(args),
             _ => self.run_in_model(command, args),
         };
         if let Err(why) = &result {

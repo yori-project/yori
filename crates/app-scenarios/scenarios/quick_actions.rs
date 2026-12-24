@@ -73,20 +73,24 @@ async fn the_sidebars_rows_show_the_persons_quick_actions(w: &mut World) -> Resu
 const COMMAND: &str = "echo ran-in-$(basename $PWD); exit 3";
 
 async fn a_pin_shows_its_actions(alice: &Person) -> Result<()> {
-    // The defaults, as they were before there were any others.
+    pin_default_and_dimmed_actions(alice).await?;
+    pin_custom_list_and_overflow(alice).await?;
+    pin_resets_when_list_removed(alice).await
+}
+
+async fn pin_default_and_dimmed_actions(alice: &Person) -> Result<()> {
     let (editor, terminal) = ("Open api in yori-fake-editor", "New terminal in api on laptop");
     let agent = "Start yori-fake-agent in api on laptop";
     alice.sees_buttons_in_a_row(&[editor, terminal, agent]).await?;
-
-    // One that can't run stays, and says why when pressed.
     alice.names_the_editor("gone-editor").await?;
     let why = "the editor setting names \"gone-editor\", which isn't an editor in the catalog";
     let dimmed = format!("Open api in the editor: {why}");
     alice.sees_buttons_in_a_row(&[&dimmed, terminal, agent]).await?;
     alice.clicks(&dimmed).await?;
-    alice.sees_that("is told why", |s| s["message"].as_str().is_some_and(|m| m.contains("gone-editor"))).await?;
+    alice.sees_that("is told why", |s| s["message"].as_str().is_some_and(|m| m.contains("gone-editor"))).await
+}
 
-    // Their own list: five on a pin is one more than fits.
+async fn pin_custom_list_and_overflow(alice: &Person) -> Result<()> {
     alice.leaves_in_the_snippets_file(WHERE).await?;
     let pin = "pin = [\"where\", \"builtin:copy-path\", \"ghost\", \"builtin:new-terminal\", \"settings\"]\n";
     alice.leaves_in_the_actions_file(&format!("{ACTIONS}\n[surfaces.sidebar]\n{pin}")).await?;
@@ -94,9 +98,8 @@ async fn a_pin_shows_its_actions(alice: &Person) -> Result<()> {
     let ghost = "Ghost in api on laptop: the catalog has no agent \"ghost\"";
     let more = "More quick actions for api on laptop";
     alice.sees_buttons_in_a_row(&[&in_pin, "Copy path of api on laptop", ghost, more]).await?;
-    alice.sees_no_button_like(agent).await?;
+    alice.sees_no_button_like("Start yori-fake-agent in api on laptop").await?;
 
-    // The rest are under `···`, by the pointer or the keys.
     alice.clicks(more).await?;
     alice.sees_more_actions(&["New terminal", "My settings"]).await?;
     alice.presses("escape").await?;
@@ -106,11 +109,13 @@ async fn a_pin_shows_its_actions(alice: &Person) -> Result<()> {
         alice.presses(key).await?;
     }
     alice.sees_that("sees Settings", |s| s["settings"]["tab"].is_string()).await?;
-
     alice.clicks(&in_pin).await?;
-    alice.sees_a_command_ended(3, "ran-in-api").await?;
+    alice.sees_a_command_ended(3, "ran-in-api").await
+}
 
-    // The list taken out of the file, it is the default again.
+async fn pin_resets_when_list_removed(alice: &Person) -> Result<()> {
+    let (editor, terminal) = ("Open api in yori-fake-editor", "New terminal in api on laptop");
+    let agent = "Start yori-fake-agent in api on laptop";
     alice.names_the_editor("yori-fake-editor").await?;
     alice.leaves_in_the_actions_file(ACTIONS).await?;
     alice.sees_buttons_in_a_row(&[editor, terminal, agent]).await?;
@@ -141,6 +146,13 @@ async fn folders_and_files_show_theirs(alice: &Person) -> Result<()> {
 #[scenario(id = "S-198", tags = ["app"])]
 async fn the_new_tab_menu_lists_the_persons_quick_actions(w: &mut World) -> Result<()> {
     let (_laptop, alice) = alice_at_her_app(w).await?;
+    new_tab_default_and_custom_rows(&alice).await?;
+    let placed = "\n[surfaces]\nnew_tab_menu = [\"where\", \"ghost\", \"settings\"]\n";
+    new_tab_dimmed_reload_and_digit(&alice, placed).await?;
+    new_tab_without_agents_and_customise(&alice, placed).await
+}
+
+async fn new_tab_default_and_custom_rows(alice: &Person) -> Result<()> {
     let (terminal, agent, customise) = ("Terminal", "yori-fake-agent", "Customise quick actions…");
     alice.clicks("New tab").await?;
     alice.sees_the_new_tab_menu(&[(terminal, ""), (agent, "1"), (customise, "")], terminal).await?;
@@ -159,16 +171,25 @@ async fn the_new_tab_menu_lists_the_persons_quick_actions(w: &mut World) -> Resu
         (agent, "3"),
         (customise, ""),
     ];
-    alice.sees_the_new_tab_menu(&rows, terminal).await?;
+    alice.sees_the_new_tab_menu(&rows, terminal).await
+}
 
-    // Enter on one that can't run says why, and the menu stays.
+async fn new_tab_dimmed_reload_and_digit(alice: &Person, placed: &str) -> Result<()> {
+    let (terminal, agent, customise) = ("Terminal", "yori-fake-agent", "Customise quick actions…");
+    let rows = [
+        ("Where am I", "1"),
+        ("Ghost", "not installed"),
+        ("My settings", "2"),
+        (terminal, ""),
+        (agent, "3"),
+        (customise, ""),
+    ];
     alice.presses("up").await?;
     alice.presses("up").await?;
     alice.presses("enter").await?;
     alice.sees_that("is told why", |s| s["message"].as_str().is_some_and(|m| m.contains("ghost"))).await?;
     alice.sees_the_new_tab_menu(&rows, "Ghost").await?;
 
-    // The file changes under the open menu: the same row stays selected.
     alice.leaves_in_the_actions_file(&format!("{ACTIONS}{}", placed.replace("\"where\", ", ""))).await?;
     let fewer = [("Ghost", "not installed"), ("My settings", "1"), (terminal, ""), (agent, "2"), (customise, "")];
     alice.sees_the_new_tab_menu(&fewer, "Ghost").await?;
@@ -177,13 +198,16 @@ async fn the_new_tab_menu_lists_the_persons_quick_actions(w: &mut World) -> Resu
 
     alice.presses("1").await?;
     alice.sees_that("sees the menu closed", |s| s["new_tab_menu"].is_null()).await?;
-    alice.sees_a_command_ended(3, "ran-in-home").await?;
+    alice.sees_a_command_ended(3, "ran-in-home").await
+}
 
-    // Without the agents, a terminal is still there; and the way to change it.
+async fn new_tab_without_agents_and_customise(alice: &Person, placed: &str) -> Result<()> {
+    let (terminal, customise) = ("Terminal", "Customise quick actions…");
     let quiet = placed.replace("[surfaces]\n", "[surfaces]\nshow_detected_agents = false\n");
     alice.leaves_in_the_actions_file(&format!("{ACTIONS}{quiet}")).await?;
     alice.clicks("New tab").await?;
-    alice.sees_the_new_tab_menu(&[rows[0], rows[1], rows[2], rows[3], rows[5]], terminal).await?;
+    let rows = [("Where am I", "1"), ("Ghost", "not installed"), ("My settings", "2"), (terminal, ""), (customise, "")];
+    alice.sees_the_new_tab_menu(&rows, terminal).await?;
     alice.clicks(customise).await?;
     alice.sees_that("sees Settings on Quick actions", |s| s["settings"]["section"] == "quick-actions").await
 }

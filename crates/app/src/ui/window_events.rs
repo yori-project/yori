@@ -130,6 +130,13 @@ impl App {
             UserEvent::Config(notice) => self.heard_config(notice),
             UserEvent::Mono(faces) => self.mono_loaded(faces),
             UserEvent::GatherUsage(round) => self.reporting.gather(round),
+            UserEvent::IconFilePicked(Some(path)) => {
+                if let Err(why) = self.config.add_icon(path) {
+                    self.workspace.on_action_icon_added(Err(why));
+                    self.redraw();
+                }
+            }
+            UserEvent::IconFilePicked(None) => {}
             _ => unreachable!("handled in user_event_in"),
         }
     }

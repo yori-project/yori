@@ -53,6 +53,8 @@ mod part2;
 #[cfg(all(unix, not(target_os = "macos")))]
 #[path = "support/pointer.rs"]
 mod pointer;
+#[path = "smoke/quick_actions.rs"]
+mod quick_actions;
 #[path = "smoke/relay.rs"]
 mod relay;
 #[path = "smoke/settings_machines.rs"]

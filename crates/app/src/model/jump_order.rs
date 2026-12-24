@@ -18,18 +18,21 @@ pub enum Group {
     Places,
     /// The person's own commands, to run in a terminal.
     Snippets,
+    /// The person's own quick actions.
+    QuickActions,
     /// Something the app does.
     Actions,
 }
 
 impl Group {
-    const ALL: [Group; 3] = [Group::Places, Group::Snippets, Group::Actions];
+    const ALL: [Group; 4] = [Group::Places, Group::Snippets, Group::QuickActions, Group::Actions];
 
     /// Its label over its results.
     pub fn label(self) -> &'static str {
         match self {
             Group::Places => "Sessions and tabs",
             Group::Snippets => "Snippets",
+            Group::QuickActions => "Quick actions",
             Group::Actions => "Commands",
         }
     }
@@ -42,6 +45,7 @@ pub fn group(target: &Target) -> Group {
             Group::Places
         }
         Target::Snippet(_) => Group::Snippets,
+        Target::QuickAction { .. } => Group::QuickActions,
         Target::Command(_)
         | Target::Theme(_)
         | Target::SshAddress(_)
@@ -107,7 +111,7 @@ mod tests {
 
     #[test]
     fn many_of_one_group_never_hide_another_and_room_nobody_wants_isnt_lost() {
-        let kept = |counts: [usize; 3]| {
+        let kept = |counts: [usize; 4]| {
             let groups: Vec<Group> =
                 Group::ALL.into_iter().zip(counts).flat_map(|(g, n)| std::iter::repeat_n(g, n)).collect();
             let mut results: Vec<(Found, usize)> = (0..groups.len()).map(|i| found(i, 0)).collect();
@@ -118,9 +122,9 @@ mod tests {
                 of_it.len()
             })
         };
-        assert_eq!(kept([500, 1, 200]), [39, 1, 10]);
-        assert_eq!(kept([500, 0, 0]), [50, 0, 0]);
-        assert_eq!(kept([2, 100, 100]), [2, 38, 10]);
-        assert_eq!(kept([3, 2, 4]), [3, 2, 4]);
+        assert_eq!(kept([500, 1, 2, 200]), [37, 1, 2, 10]);
+        assert_eq!(kept([500, 0, 0, 0]), [50, 0, 0, 0]);
+        assert_eq!(kept([2, 100, 100, 100]), [2, 28, 10, 10]);
+        assert_eq!(kept([3, 2, 1, 4]), [3, 2, 1, 4]);
     }
 }

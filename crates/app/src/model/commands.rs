@@ -285,6 +285,10 @@ pub enum Command {
     RunSnippet,
     /// Make a snippet of the focused pane's selection, in Settings.
     CreateSnippet,
+    /// Run a quick action (user id or `builtin:<id>`) as Jump anywhere would. Needs its id.
+    RunQuickAction,
+    /// Copy an SVG or PNG into `icons/actions/` and pick it in an open draft. Needs its path.
+    AddQuickActionIcon,
     /// Open the interactive quick start guide in the current window.
     QuickStart,
     /// Search and manage extensions.
@@ -322,7 +326,15 @@ impl Command {
     /// nor does text of your own or a snippet (a held key would run a
     /// command again).
     pub fn repeats(self) -> bool {
-        !matches!(self, Command::Paste | Command::SendText | Command::RunSnippet | Command::CreateSnippet)
+        !matches!(
+            self,
+            Command::Paste
+                | Command::SendText
+                | Command::RunSnippet
+                | Command::CreateSnippet
+                | Command::RunQuickAction
+                | Command::AddQuickActionIcon
+        )
     }
 
     /// Whether it is keys for the focused pane's program (a line key, a
@@ -375,6 +387,8 @@ impl Command {
                 | Command::Linger
                 | Command::SendText
                 | Command::RunSnippet
+                | Command::RunQuickAction
+                | Command::AddQuickActionIcon
                 | Command::Git(Git::CreateBranch)
                 | Command::ForwardOpen
                 | Command::ForwardStop

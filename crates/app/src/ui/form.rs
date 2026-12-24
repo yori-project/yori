@@ -275,6 +275,10 @@ fn section_rows(s: &mut Scene, fonts: &mut Fonts, page: sections::Page, column: 
         let mut canvas = super::canvas::Canvas { s, look: page.look, fonts };
         return super::snippets::draw(&mut canvas, page.w, column);
     }
+    if page.w.settings_section == Section::QuickActions {
+        let mut canvas = super::canvas::Canvas { s, look: page.look, fonts };
+        return super::quick_actions_settings::draw(&mut canvas, page.w, column);
+    }
     sections::draw(s, fonts, page, column)
 }
 

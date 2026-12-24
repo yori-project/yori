@@ -191,7 +191,7 @@ fn result(s: &mut Scene, look: &Look, fonts: &mut Fonts, jump: &Jump, at: Result
     let small = base * 12.0 / 13.0;
     let rx = match &item.key {
         Some(key) => menu_look::keycap(s, look, fonts, Rect::new(row.right() - 10.0, row.y + ROW / 2.0, 0.0, 0.0), key),
-        None if matches!(item.target, JumpTarget::Snippet(_)) => {
+        None if matches!(item.target, JumpTarget::Snippet(_) | JumpTarget::QuickAction { snippet: true, .. }) => {
             let colour = if selected { ui.text_on_accent.with_alpha(0.7) } else { ui.label };
             snippet::detail(&mut Canvas { s, look, fonts }, &item.detail, row, colour)
         }
@@ -271,6 +271,10 @@ fn kind_chip(s: &mut Scene, ui: &UiColours, target: &JumpTarget, chip: Rect, sel
             for (y, length) in [(-4.0, 11.0), (0.0, 11.0), (4.0, 6.0)] {
                 s.line((cx - 5.5, cy + y), (cx - 5.5 + length, cy + y), 1.5, colour);
             }
+        }
+        JumpTarget::QuickAction { .. } => {
+            let icon = Rect::new(cx - 6.0, cy - 6.0, 12.0, 12.0);
+            super::quick_actions::draw_glyph(s, crate::model::quick_actions::Glyph::Bolt, icon, colour);
         }
         _ => {
             s.line((cx - 2.0, cy - 4.0), (cx + 2.0, cy), 1.5, colour);

@@ -56,6 +56,9 @@ pub enum PressedAt {
     PaneBar(PaneId),
     /// The new-tab menu open for this machine.
     NewTabMenu(MachineId),
+    /// Jump anywhere (`⌘K`) or `quick_action.run`: acts on the focused pane
+    /// (else the starred machine).
+    Jump,
 }
 
 impl PressedAt {
@@ -63,7 +66,7 @@ impl PressedAt {
     pub fn machine(&self) -> Option<&MachineId> {
         match self {
             PressedAt::Row(row) => Some(row.machine()),
-            PressedAt::PaneBar(_) => None,
+            PressedAt::PaneBar(_) | PressedAt::Jump => None,
             PressedAt::NewTabMenu(machine) => Some(machine),
         }
     }
@@ -101,30 +104,49 @@ pub(super) struct Spot {
     pub machine: MachineId,
     /// Its name.
     pub on: String,
-    /// The row; none for a pane bar or the new-tab menu.
+    /// The row; none for a pane bar, the new-tab menu, or Jump anywhere.
     pub row: Option<RowSpot>,
-    /// The pane bar's pane, when pressed from a pane bar.
+    /// The terminal pane acted on, if any (pane bar or focused pane in Jump).
     pub pane: Option<PaneId>,
+    /// True only when pressed from a pane bar (controls extension toggle-hide
+    /// and active lit state).
+    pub pane_bar: bool,
+    /// True when pressed from the `+` new-tab menu (send snippets open a new
+    /// terminal there).
+    pub new_tab_menu: bool,
 }
 
 impl Workspace {
     /// What `at` gives a quick action; none for a pin or pane that is gone.
     pub(super) fn spot(&self, at: &PressedAt) -> Option<Spot> {
-        let (machine, row, pane) = match at {
+        let (machine, row, pane, pane_bar, new_tab_menu) = match at {
             PressedAt::Row(ActionRow::Pin { machine, pin }) => {
-                (machine.clone(), Some(self.pin_spot(machine, *pin)?), None)
+                (machine.clone(), Some(self.pin_spot(machine, *pin)?), None, false, false)
             }
             PressedAt::Row(ActionRow::Entry { at, folder }) => {
-                (at.machine.clone(), Some(self.entry_spot(at, *folder)), None)
+                (at.machine.clone(), Some(self.entry_spot(at, *folder)), None, false, false)
             }
             PressedAt::PaneBar(pane) => {
                 let p = self.panes.get(pane)?;
-                (p.machine.clone(), None, Some(*pane))
+                (p.machine.clone(), None, Some(*pane), true, false)
             }
-            PressedAt::NewTabMenu(machine) => (machine.clone(), None, None),
+            PressedAt::NewTabMenu(machine) => (machine.clone(), None, None, false, true),
+            PressedAt::Jump => {
+                let focused = self.layout.focused().filter(|p| self.panes.contains_key(p));
+                let machine = focused
+                    .and_then(|p| self.panes.get(&p))
+                    .map(|p| p.machine.clone())
+                    .unwrap_or_else(|| self.preview_machine());
+                (machine, None, focused, false, false)
+            }
         };
         let on = self.machine_view(&machine).map(|m| m.name.clone()).unwrap_or_default();
-        Some(Spot { machine, on, row, pane })
+        Some(Spot { machine, on, row, pane, pane_bar, new_tab_menu })
+    }
+
+    /// The machine used for Settings previews and Jump fallback: starred, else local.
+    pub fn preview_machine(&self) -> MachineId {
+        self.machines.starred_now().map(|m| m.id.clone()).unwrap_or_else(|_| self.machines.local_id().clone())
     }
 
     fn pin_spot(&self, machine: &MachineId, pin: PinId) -> Option<RowSpot> {

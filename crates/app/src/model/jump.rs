@@ -79,6 +79,14 @@ pub enum Target {
     Extension(String),
     /// Run the snippet known by this in the focused terminal (`snippet.run`).
     Snippet(String),
+    /// Run a user-defined quick action (`quick_action.run`). `snippet` is true
+    /// when it is a ready snippet action whose `detail` holds the command.
+    QuickAction {
+        /// Its handle in `actions.toml`.
+        id: String,
+        /// Whether `detail` is a snippet command preview.
+        snippet: bool,
+    },
 }
 
 /// What a Jump anywhere item does with a machine's ports.
@@ -134,6 +142,7 @@ impl Target {
             Target::Forward(_) => "forward",
             Target::Extension(_) => "extension",
             Target::Snippet(_) => "snippet",
+            Target::QuickAction { .. } => "quick_action",
         }
     }
 
@@ -153,6 +162,7 @@ impl Target {
             Target::Forward(f) => f.id(),
             Target::Extension(repository) => repository.clone(),
             Target::Snippet(handle) => handle.clone(),
+            Target::QuickAction { id, .. } => id.clone(),
         }
     }
 
@@ -286,7 +296,8 @@ impl Jump {
             return;
         };
         let at = self.results.iter().position(|f| self.candidates[f.item].item.target == kept.target);
-        self.selected = match (at, matches!(kept.target, Target::Snippet(_))) {
+        let guarded = matches!(kept.target, Target::Snippet(_) | Target::QuickAction { .. });
+        self.selected = match (at, guarded) {
             (Some(at), true) => Some(at).filter(|at| self.result(*at) == Some(&kept)),
             (None, true) => None,
             (at, false) => at.or(self.selected),
@@ -306,7 +317,8 @@ impl Jump {
     /// The whole command of the snippet Enter runs, if it is one.
     pub fn selected_snippet(&self) -> Option<&str> {
         let item = self.selected_item()?;
-        matches!(item.target, Target::Snippet(_)).then_some(item.detail.as_str())
+        matches!(item.target, Target::Snippet(_) | Target::QuickAction { snippet: true, .. })
+            .then_some(item.detail.as_str())
     }
 
     /// Type `text` at the end of the query (at most [`MAX_QUERY`]

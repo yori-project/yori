@@ -68,8 +68,14 @@ pub(crate) fn draw_glyph(s: &mut Scene, glyph: Glyph, r: Rect, colour: Rgba) {
     }
 }
 
+/// Draw a parsed custom SVG/PNG icon inside `icon`.
+pub(in crate::ui) fn draw_user_icon(c: &mut Canvas, svg: &crate::model::icon::Icon, icon: Rect, dimmed: bool) {
+    let alpha = if dimmed { 0.42 } else { 1.0 };
+    c.s.items.push(Item::Svg { rect: icon, svg: svg.clone(), dulled: dimmed, alpha });
+}
+
 /// Draw `look` inside `icon` (`14×14` or `16×16`), dulled when `dimmed`.
-pub(super) fn draw_action_look(c: &mut Canvas, look: &ActionLook, icon: Rect, dimmed: bool) {
+pub(in crate::ui) fn draw_action_look(c: &mut Canvas, look: &ActionLook, icon: Rect, dimmed: bool) {
     let ui = c.ui();
     let alpha = if dimmed { 0.42 } else { 1.0 };
     let radius = (icon.w * 0.25).round().max(3.0);
@@ -168,25 +174,13 @@ pub(crate) fn draw_more_menu(s: &mut Scene, w: &Workspace, menu: &MoreMenu, look
     s.hit_area(Rect::new(0.0, 0.0, ww, wh), Target::MoreMenu(MoreHit::Outside), "");
     let has_footer = rows.iter().any(|r| matches!(r, MoreRow::Customise(_)));
     let height = PAD + rows.len() as f32 * MORE_ROW + if has_footer { DIVIDER } else { 0.0 } + PAD;
-    let (x, y) = match menu.from {
-        crate::model::workspace::quick_actions::MoreAnchor::Row(_) => (
-            (menu.anchor.right() + 6.0).min(ww - MORE_WIDTH - EDGE).max(EDGE),
-            menu.anchor.y.min(wh - height - EDGE).max(EDGE),
-        ),
-        crate::model::workspace::quick_actions::MoreAnchor::Pane(_) => (
-            (menu.anchor.right() - MORE_WIDTH).min(ww - MORE_WIDTH - EDGE).max(EDGE),
-            (menu.anchor.bottom() + 6.0).min(wh - height - EDGE).max(EDGE),
-        ),
-    };
-    let card = Rect::new(x.round(), y.round(), MORE_WIDTH, height);
+    let card = more_card_rect(menu, (ww, wh), height);
     menu_look::card(s, ui, card);
     s.hit_area(card, Target::MoreMenu(MoreHit::Card), "");
 
     let selected = w.more_menu_selected_index(&rows);
     let inner = card.x + PAD;
     let room = MORE_WIDTH - 2.0 * PAD;
-    let base = look.ui_size;
-    let small = base * 12.0 / 13.0;
     let mut y = card.y + PAD;
     let mut canvas = Canvas { s, look, fonts };
     for (i, item) in rows.iter().enumerate() {
@@ -197,56 +191,81 @@ pub(crate) fn draw_more_menu(s: &mut Scene, w: &Workspace, menu: &MoreMenu, look
         }
         let row = Rect::new(inner, y, room, MORE_ROW);
         let target = Target::MoreMenu(MoreHit::Item(i));
-        let hovered = look.hover.as_ref() == Some(&target);
-        let is_sel = selected == Some(i);
+        let lit = selected == Some(i);
         match item {
-            MoreRow::Action(button) => {
-                let dimmed = button.dimmed.is_some();
-                menu_look::row(canvas.s, ui, row, Lit::of(!dimmed && is_sel, !dimmed && hovered));
-                let icon = Rect::new(row.x + 8.0, row.y + (MORE_ROW - 16.0) / 2.0, 16.0, 16.0);
-                draw_action_look(&mut canvas, &button.look, icon, dimmed);
-                let colour = if dimmed {
-                    ui.muted.with_alpha(0.55)
-                } else if is_sel || hovered {
-                    ui.text
-                } else {
-                    ui.secondary
-                };
-                let label = canvas.fonts.fit(
-                    Face::UiMedium,
-                    base,
-                    &button.name,
-                    (row.right() - 8.0 - icon.right() - 10.0).max(0.0),
-                );
-                let b = baseline(canvas.fonts, Face::UiMedium, base, row.y, MORE_ROW);
-                canvas.s.items.push(Item::Text {
-                    x: icon.right() + 10.0,
-                    baseline: b,
-                    face: Face::UiMedium,
-                    size: base,
-                    spacing: 0.0,
-                    colour,
-                    text: label,
-                });
-                canvas.s.hit_area(row, target, button.tip.clone());
-            }
-            MoreRow::Customise(_) => {
-                menu_look::row(canvas.s, ui, row, Lit::of(is_sel, hovered));
-                let colour = if is_sel || hovered { ui.text } else { ui.label };
-                let label = canvas.fonts.fit(Face::Ui, small, item.name(), (room - 24.0).max(0.0));
-                let b = baseline(canvas.fonts, Face::Ui, small, row.y, MORE_ROW);
-                canvas.s.items.push(Item::Text {
-                    x: row.x + 8.0,
-                    baseline: b,
-                    face: Face::Ui,
-                    size: small,
-                    spacing: 0.0,
-                    colour,
-                    text: label,
-                });
-                canvas.s.hit_area(row, target, item.name());
-            }
+            MoreRow::Action(button) => draw_more_action_row(&mut canvas, row, button, target, lit),
+            MoreRow::Customise(_) => draw_more_customise_row(&mut canvas, row, item.name(), target, lit),
         }
         y += MORE_ROW;
     }
+}
+
+fn more_card_rect(menu: &MoreMenu, (ww, wh): (f32, f32), height: f32) -> Rect {
+    let (x, y) = match menu.from {
+        crate::model::workspace::quick_actions::MoreAnchor::Row(_) => (
+            (menu.anchor.right() + 6.0).min(ww - MORE_WIDTH - EDGE).max(EDGE),
+            menu.anchor.y.min(wh - height - EDGE).max(EDGE),
+        ),
+        crate::model::workspace::quick_actions::MoreAnchor::Pane(_) => (
+            (menu.anchor.right() - MORE_WIDTH).min(ww - MORE_WIDTH - EDGE).max(EDGE),
+            (menu.anchor.bottom() + 6.0).min(wh - height - EDGE).max(EDGE),
+        ),
+    };
+    Rect::new(x.round(), y.round(), MORE_WIDTH, height)
+}
+
+fn draw_more_action_row(
+    canvas: &mut Canvas,
+    row: Rect,
+    button: &crate::model::workspace::quick_actions::QuickButton,
+    target: Target,
+    is_sel: bool,
+) {
+    let ui = canvas.ui();
+    let base = canvas.look.ui_size;
+    let hovered = canvas.look.hover.as_ref() == Some(&target);
+    let dimmed = button.dimmed.is_some();
+    menu_look::row(canvas.s, ui, row, Lit::of(!dimmed && is_sel, !dimmed && hovered));
+    let icon = Rect::new(row.x + 8.0, row.y + (MORE_ROW - 16.0) / 2.0, 16.0, 16.0);
+    draw_action_look(canvas, &button.look, icon, dimmed);
+    let colour = if dimmed {
+        ui.muted.with_alpha(0.55)
+    } else if is_sel || hovered {
+        ui.text
+    } else {
+        ui.secondary
+    };
+    let label =
+        canvas.fonts.fit(Face::UiMedium, base, &button.name, (row.right() - 8.0 - icon.right() - 10.0).max(0.0));
+    let b = baseline(canvas.fonts, Face::UiMedium, base, row.y, MORE_ROW);
+    canvas.s.items.push(Item::Text {
+        x: icon.right() + 10.0,
+        baseline: b,
+        face: Face::UiMedium,
+        size: base,
+        spacing: 0.0,
+        colour,
+        text: label,
+    });
+    canvas.s.hit_area(row, target, button.tip.clone());
+}
+
+fn draw_more_customise_row(canvas: &mut Canvas, row: Rect, name: &str, target: Target, is_sel: bool) {
+    let ui = canvas.ui();
+    let small = canvas.look.ui_size * 12.0 / 13.0;
+    let hovered = canvas.look.hover.as_ref() == Some(&target);
+    menu_look::row(canvas.s, ui, row, Lit::of(is_sel, hovered));
+    let colour = if is_sel || hovered { ui.text } else { ui.label };
+    let label = canvas.fonts.fit(Face::Ui, small, name, (row.w - 24.0).max(0.0));
+    let b = baseline(canvas.fonts, Face::Ui, small, row.y, MORE_ROW);
+    canvas.s.items.push(Item::Text {
+        x: row.x + 8.0,
+        baseline: b,
+        face: Face::Ui,
+        size: small,
+        spacing: 0.0,
+        colour,
+        text: label,
+    });
+    canvas.s.hit_area(row, target, name);
 }

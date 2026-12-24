@@ -13,7 +13,7 @@ use super::super::layout::PaneId;
 use super::super::snippets::{Change, Draft, Snippet, Start, kept_command};
 use super::prompt::{Asked, Prompt};
 use super::{Section, Workspace};
-pub use leaving::Next;
+pub use leaving::{Next, QuickOp};
 
 /// What is known of the snippets.
 #[derive(Debug, Default)]
@@ -79,6 +79,12 @@ impl Snippets {
         self.writing = Some(writing);
         self.change = Some(change);
         self.said = None;
+    }
+
+    /// Queue a snippet edit needed before saving a quick action referencing a
+    /// hand-written snippet without an id (M5v open question 7A).
+    pub(in super::super) fn queue_edit_for_quick_action(&mut self, change: Change) {
+        self.write(Writing::Deletion, change);
     }
 }
 
@@ -194,6 +200,9 @@ impl Workspace {
     pub fn on_snippets_changed(&mut self, result: Result<(), String>) {
         let Some(writing) = self.snippets.writing.take() else { return };
         self.version += 1;
+        if self.finish_pending_snippet_save(result.clone()) {
+            return;
+        }
         let waiting = self.snippets.waiting.take();
         self.snippets.said = Some(result.clone());
         if let Err(why) = result {

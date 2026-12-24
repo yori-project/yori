@@ -4,9 +4,12 @@
 
 mod button;
 mod dimmed;
+mod jump;
 mod more;
 mod new_tab;
+mod preview;
 mod run;
+mod settings;
 mod spot;
 
 pub use button::{ActionLook, QuickButton};
@@ -20,7 +23,8 @@ pub use spot::{ActionRow, PressedAt};
 
 use super::{Section, Workspace};
 use crate::model::quick_actions::icon_file::ActionIcon;
-use crate::model::quick_actions::{QuickActions, Surface};
+use crate::model::quick_actions::{Change, Placed, QuickActionDraft, QuickActions, Surface};
+use settings::PendingSnippetSave;
 
 /// What is known of the quick actions.
 #[derive(Debug, Default)]
@@ -31,6 +35,46 @@ pub struct QuickActionsRead {
     pub icons: Vec<ActionIcon>,
     /// Which surface tab Settings → Quick actions is showing.
     pub surface: Surface,
+    /// The draft being created or edited in Settings → Quick actions.
+    pub draft: Option<QuickActionDraft>,
+    /// The placed row selected by keyboard in Settings → Quick actions.
+    pub row: Option<Placed>,
+    /// Result of the last write to `actions.toml`.
+    pub said: Option<Result<(), String>>,
+    /// True while a write to `actions.toml` (or prerequisite snippet id write) is in flight.
+    pub(super) writing: bool,
+    /// Queued change waiting to be handed to the config thread.
+    change: Option<Change>,
+    /// Pending quick-action save waiting on a hand-written snippet getting an id.
+    pub(super) pending_snippet: Option<PendingSnippetSave>,
+    /// Monotonic draft counter.
+    pub(super) drafts: u64,
+}
+
+impl QuickActionsRead {
+    /// Whether a write is currently in flight.
+    pub fn is_writing(&self) -> bool {
+        self.writing
+    }
+
+    /// Status line for Settings header ("saved", or why the last write failed).
+    pub fn status(&self) -> Option<String> {
+        Some(match self.said.as_ref()? {
+            Ok(()) => "saved".into(),
+            Err(why) => format!("couldn't save: {why}"),
+        })
+    }
+
+    /// Take a pending write to hand to the config thread.
+    pub fn take_change(&mut self) -> Option<Change> {
+        self.change.take()
+    }
+
+    pub(super) fn write(&mut self, change: Change) {
+        self.writing = true;
+        self.change = Some(change);
+        self.said = None;
+    }
 }
 
 impl Workspace {

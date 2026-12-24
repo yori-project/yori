@@ -1,0 +1,120 @@
+//! Live preview strip in Settings → Quick actions: renders the active surface
+//! using the real drawing helpers with the open draft overlaid and NO hit areas.
+
+use super::{CARD_RADIUS, PAD, draw_section_label};
+use crate::model::layout::Rect;
+use crate::model::quick_actions::Surface;
+use crate::model::workspace::Workspace;
+use crate::model::workspace::quick_actions::{QuickButton, inline_cap, split_inline};
+use crate::ui::canvas::{Canvas, Type};
+use crate::ui::panebar::icons::{cross, split_icon};
+use crate::ui::quick_actions::draw_action_look;
+use crate::ui::scene::over;
+use crate::ui::text::Face;
+
+/// Draw the live preview strip for the currently selected surface; returns bottom y.
+pub(super) fn draw(c: &mut Canvas, w: &Workspace, column: Rect) -> f32 {
+    let surface = w.quick_actions.surface;
+    let buttons = w.preview_quick_buttons(surface);
+    let height = match surface {
+        Surface::NewTabMenu => 42.0 + (buttons.len().min(6) as f32 * 26.0) + 34.0,
+        _ => 76.0,
+    };
+    let card = Rect::new(column.x, column.y, column.w, height);
+    let ui = c.ui();
+    c.s.boxed(card, over(ui.text.with_alpha(0.03), ui.pane), ui.border, 1.0, CARD_RADIUS);
+    let inner_y = draw_section_label(
+        c,
+        &format!("Live preview · {}", surface.label()),
+        card.x + PAD,
+        card.y + 8.0,
+        card.w - 2.0 * PAD,
+    );
+    let strip = Rect::new(card.x + PAD, inner_y, card.w - 2.0 * PAD, card.bottom() - inner_y - 8.0);
+    match surface {
+        Surface::PaneBar => draw_pane_bar_preview(c, &buttons, strip),
+        Surface::Pin | Surface::Folder | Surface::File => draw_sidebar_preview(c, w, surface, &buttons, strip),
+        Surface::NewTabMenu => draw_new_tab_preview(c, &buttons, strip),
+    }
+    card.bottom()
+}
+
+fn draw_pane_bar_preview(c: &mut Canvas, buttons: &[QuickButton], at: Rect) {
+    let ui = c.ui();
+    let bar = Rect::new(at.x, at.y, at.w, 34.0);
+    c.s.boxed(bar, ui.pane, ui.pane_bar_border, 1.0, 9.0);
+    let title = Type { face: Face::UiSemibold, size: c.look.ui_size * 12.0 / 13.0, colour: ui.pane_bar_title };
+    c.text(Rect::new(bar.x + 12.0, bar.y, 140.0, bar.h), title, "shell · ~/project");
+    let btn = 24.0;
+    let quick_w = if buttons.is_empty() { 0.0 } else { buttons.len() as f32 * btn + 9.0 };
+    let track_w = (2.0 * btn + quick_w + 4.0).min(bar.w - 110.0);
+    let track = Rect::new(bar.right() - 8.0 - track_w, bar.y + 3.0, track_w, 28.0);
+    c.s.rect(track, over(ui.text.with_alpha(0.045), ui.pane), 14.0);
+    let mid = track.y + track.h / 2.0;
+    cross(c.s, track.right() - 14.0, mid, 11.0, ui.pane_bar_action);
+    split_icon(c.s, track.right() - 38.0, mid, 11.0, ui.pane_bar_action);
+    if buttons.is_empty() {
+        return;
+    }
+    let div_x = track.right() - 52.0;
+    c.s.rect(Rect::new(div_x, mid - 7.0, 1.0, 14.0), ui.border, 0.0);
+    let mut x = div_x - 4.0 - buttons.len() as f32 * btn;
+    for b in buttons {
+        if x >= track.x + 2.0 {
+            let icon = Rect::new(x + 4.0, mid - 7.5, 15.0, 15.0);
+            draw_action_look(c, &b.look, icon, false);
+        }
+        x += btn;
+    }
+}
+
+fn draw_sidebar_preview(c: &mut Canvas, w: &Workspace, surface: Surface, buttons: &[QuickButton], at: Rect) {
+    let ui = c.ui();
+    let sw = w.sidebar_shown().width().unwrap_or(w.win().sidebar_width).clamp(180.0, at.w);
+    let row = Rect::new(at.x, at.y + 2.0, sw, 30.0);
+    c.s.rect(row, ui.selected.with_alpha(0.8), 8.0);
+    let sample = match surface {
+        Surface::Pin => "api",
+        Surface::Folder => "src",
+        _ => "main.rs",
+    };
+    let set = Type { face: Face::Ui, size: c.look.ui_size, colour: ui.text };
+    c.text(Rect::new(row.x + 10.0, row.y, 120.0, row.h), set, sample);
+    let (inline, overflow) = split_inline(buttons.to_vec(), inline_cap(sw));
+    let count = inline.len() + usize::from(!overflow.is_empty());
+    let mut x = row.right() - 4.0 - count as f32 * 24.0;
+    for b in &inline {
+        let icon = Rect::new(x + 4.0, row.y + 8.0, 14.0, 14.0);
+        draw_action_look(c, &b.look, icon, false);
+        x += 24.0;
+    }
+    if !overflow.is_empty() {
+        for dx in [-4.0, 0.0, 4.0] {
+            c.s.dot(x + 11.0 + dx, row.y + row.h / 2.0, 2.2, ui.muted);
+        }
+    }
+}
+
+fn draw_new_tab_preview(c: &mut Canvas, buttons: &[QuickButton], at: Rect) {
+    let ui = c.ui();
+    let width = at.w.min(280.0);
+    let card = Rect::new(at.x, at.y, width, at.h);
+    c.s.boxed(card, ui.dialog, ui.border, 1.0, 10.0);
+    let mut y = card.y + 6.0;
+    let small = Type { face: Face::UiSemibold, size: c.look.ui_size * 10.5 / 13.0, colour: ui.label };
+    if !buttons.is_empty() {
+        c.text(Rect::new(card.x + 10.0, y, card.w - 20.0, 16.0), small, "QUICK ACTIONS");
+        y += 18.0;
+        for (i, b) in buttons.iter().take(6).enumerate() {
+            let icon = Rect::new(card.x + 10.0, y + 5.0, 14.0, 14.0);
+            draw_action_look(c, &b.look, icon, false);
+            let name = Type { face: Face::Ui, size: c.look.ui_size * 12.0 / 13.0, colour: ui.text };
+            c.fitted(Rect::new(card.x + 30.0, y, card.w - 60.0, 24.0), name, &b.name);
+            let num = Type { face: Face::Mono, size: c.look.ui_size * 11.0 / 13.0, colour: ui.muted };
+            c.text(Rect::new(card.right() - 24.0, y, 16.0, 24.0), num, format!("{}", i + 1));
+            y += 26.0;
+        }
+    }
+    let term = Type { face: Face::Ui, size: c.look.ui_size * 12.0 / 13.0, colour: ui.secondary };
+    c.text(Rect::new(card.x + 10.0, y, card.w - 20.0, 24.0), term, "Terminal");
+}

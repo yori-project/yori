@@ -233,6 +233,8 @@ pub enum Target {
     SettingsMenu(crate::model::workspace::SectionMenuHit),
     /// Something in the Snippets section.
     Snippets(crate::ui::snippets::Hit),
+    /// Something in the Quick actions section.
+    QuickActionsSettings(crate::ui::quick_actions_settings::Hit),
     /// A Machines card's field: its name or its SSH address.
     CardField(crate::model::machines::MachineId, crate::model::workspace::CardField),
     /// One of `~/.ssh/config`'s hosts under a card's SSH address field.

@@ -30,17 +30,14 @@ impl App {
                 self.workspace.on_snippets_changed(result);
                 self.redraw_all();
             }
-            // What changed shows as the folder is read again; only a refusal
-            // is left to say.
-            config::Notice::QuickActionsChanged(result) => self.say_refused(result),
-            config::Notice::IconAdded(result) => self.say_refused(result.map(drop)),
-        }
-    }
-
-    fn say_refused(&mut self, result: Result<(), String>) {
-        if let Err(why) = result {
-            self.workspace.say(why);
-            self.redraw();
+            config::Notice::QuickActionsChanged(result) => {
+                self.workspace.on_quick_actions_changed(result);
+                self.redraw_all();
+            }
+            config::Notice::IconAdded(result) => {
+                self.workspace.on_action_icon_added(result);
+                self.redraw_all();
+            }
         }
     }
 

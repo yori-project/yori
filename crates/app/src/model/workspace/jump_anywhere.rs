@@ -27,6 +27,7 @@ impl Workspace {
         items.extend(self.to_window_items());
         items.extend(self.hand_over_items());
         items.extend(self.snippet_items());
+        items.extend(self.quick_action_items());
         items.extend(self.extension_items());
         items.extend(self.command_items());
         items.extend(self.theme_items());

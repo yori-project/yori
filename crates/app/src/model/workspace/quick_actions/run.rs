@@ -37,19 +37,23 @@ impl Workspace {
         if let Some(pane) = spot.pane {
             self.focus(pane);
         }
-        match button.does {
-            Does::Snippet { id, runs, .. } => self.run_quick_snippet(&id, runs, &spot),
+        self.dispatch_does(button.does, &spot)
+    }
+
+    fn dispatch_does(&mut self, does: Does, spot: &Spot) -> Result<QuickOutcome, String> {
+        match does {
+            Does::Snippet { id, runs, .. } => self.run_quick_snippet(&id, runs, spot),
             Does::Agent { agent, opens } => {
-                self.start_quick_agent(&agent, opens, &spot)?;
+                self.start_quick_agent(&agent, opens, spot)?;
                 Ok(QuickOutcome::Done)
             }
             Does::Panel(panel) => {
-                self.open_panel(panel, &spot)?;
+                self.open_panel(panel, spot)?;
                 Ok(QuickOutcome::Done)
             }
-            Does::Extension(repository) => self.run_quick_extension(&repository, &spot),
+            Does::Extension(repository) => self.run_quick_extension(&repository, spot),
             Does::Builtin(builtin) => {
-                self.run_builtin(builtin, &spot)?;
+                self.run_builtin(builtin, spot)?;
                 Ok(QuickOutcome::Done)
             }
         }
@@ -78,7 +82,7 @@ impl Workspace {
         let url = format!("{REPOSITORIES}{repository}");
         // Pane-bar clicks toggle an already-open extension closed; sidebar, `+`
         // menu and Jump anywhere always open/focus.
-        if spot.pane.is_some() {
+        if spot.pane_bar {
             let panel = &self.win().panel;
             if panel.side_visible() && panel.runs(&url) {
                 return Ok(QuickOutcome::HideExtension);

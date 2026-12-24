@@ -24,6 +24,21 @@ impl Surface {
     /// Every one.
     pub const ALL: [Surface; 5] = [Surface::PaneBar, Surface::NewTabMenu, Surface::Pin, Surface::Folder, Surface::File];
 
+    /// The order shown in Settings → Quick actions.
+    pub const UI_ORDER: [Surface; 5] =
+        [Surface::PaneBar, Surface::Pin, Surface::Folder, Surface::File, Surface::NewTabMenu];
+
+    /// Its human-readable label in Settings.
+    pub fn label(self) -> &'static str {
+        match self {
+            Surface::PaneBar => "Pane bar",
+            Surface::Pin => "Sidebar · Pins",
+            Surface::Folder => "Sidebar · Folders",
+            Surface::File => "Sidebar · Files",
+            Surface::NewTabMenu => "Tabs + menu",
+        }
+    }
+
     /// Its list's key in the file.
     pub fn key(self) -> &'static str {
         match self {

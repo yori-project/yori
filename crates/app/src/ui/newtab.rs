@@ -85,7 +85,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, menu: &NewTabMenu, look: &Look, fonts:
     let mut note_drawn = false;
     for (i, item) in rows.iter().enumerate() {
         if matches!(item.kind, NewTabRowKind::Customise) && note && !note_drawn {
-            draw_note(&mut canvas, inner, y, room, small, looking, &machine);
+            draw_note(&mut canvas, Rect::new(inner, y, room, ROW), small, looking, &machine);
             y += ROW;
             note_drawn = true;
         }
@@ -112,33 +112,48 @@ pub fn draw(s: &mut Scene, w: &Workspace, menu: &NewTabMenu, look: &Look, fonts:
 fn draw_row(c: &mut Canvas, row: Rect, item: &NewTabRow, index: usize, selected: bool) {
     let ui = c.ui();
     let base = c.look.ui_size;
-    let small = base * 11.0 / 13.0;
     let target = Target::NewTabItem(index);
     let hovered = c.look.hover.as_ref() == Some(&target);
     let dimmed = item.dimmed.is_some();
     menu_look::row(c.s, ui, row, Lit::of(selected, !dimmed && hovered));
     if matches!(item.kind, NewTabRowKind::Customise) {
-        let colour = if selected || hovered { ui.text } else { ui.label };
-        let label = c.fonts.fit(Face::Ui, base * 12.0 / 13.0, &item.name, (row.w - 28.0).max(0.0));
-        text(c.s, c.fonts, Face::Ui, base * 12.0 / 13.0, row.x + 8.0, row.y, ROW, colour, label);
-        let cx = row.right() - 12.0;
-        let cy = row.y + ROW / 2.0;
-        c.s.line((cx - 2.0, cy - 3.5), (cx + 2.0, cy), super::files::STROKE, colour);
-        c.s.line((cx + 2.0, cy), (cx - 2.0, cy + 3.5), super::files::STROKE, colour);
-        c.s.hit_area(row, target, item.name.clone());
-        return;
+        return draw_customise_row(c, row, &item.name, target, selected || hovered);
     }
-
     let icon = Rect::new(row.x + 8.0, row.y + (ROW - 16.0) / 2.0, 16.0, 16.0);
-    match &item.kind {
+    draw_row_icon(c, &item.kind, icon, dimmed);
+    let right = draw_row_suffix(c, row, item);
+    let colour = row_text_colour(ui, dimmed, selected || hovered);
+    let name = c.fonts.fit(Face::UiMedium, base, &item.name, (right - icon.right() - 10.0).max(0.0));
+    text(c.s, c.fonts, Face::UiMedium, base, icon.right() + 10.0, row.y, ROW, colour, name);
+    c.s.hit_area(row, target, row_hit_label(item));
+}
+
+fn draw_customise_row(c: &mut Canvas, row: Rect, name: &str, target: Target, lit: bool) {
+    let ui = c.ui();
+    let size = c.look.ui_size * 12.0 / 13.0;
+    let colour = if lit { ui.text } else { ui.label };
+    let label = c.fonts.fit(Face::Ui, size, name, (row.w - 28.0).max(0.0));
+    text(c.s, c.fonts, Face::Ui, size, row.x + 8.0, row.y, ROW, colour, label);
+    let (cx, cy) = (row.right() - 12.0, row.y + ROW / 2.0);
+    c.s.line((cx - 2.0, cy - 3.5), (cx + 2.0, cy), super::files::STROKE, colour);
+    c.s.line((cx + 2.0, cy), (cx - 2.0, cy + 3.5), super::files::STROKE, colour);
+    c.s.hit_area(row, target, name);
+}
+
+fn draw_row_icon(c: &mut Canvas, kind: &NewTabRowKind, icon: Rect, dimmed: bool) {
+    match kind {
         NewTabRowKind::QuickAction(button) => draw_action_look(c, &button.look, icon, dimmed),
         NewTabRowKind::Terminal => {
-            super::panebar::icons::terminal_icon(c.s, icon.x + 8.0, icon.y + 8.0, 15.0, ui.label);
+            super::panebar::icons::terminal_icon(c.s, icon.x + 8.0, icon.y + 8.0, 15.0, c.ui().label);
         }
         NewTabRowKind::Agent(e) => super::scene::mark(c.s, c.fonts, c.look, &e.mark, icon),
-        NewTabRowKind::Customise => unreachable!(),
+        NewTabRowKind::Customise => {}
     }
+}
 
+fn draw_row_suffix(c: &mut Canvas, row: Rect, item: &NewTabRow) -> f32 {
+    let ui = c.ui();
+    let small = c.look.ui_size * 11.0 / 13.0;
     let mut right = row.right() - 7.0;
     if !item.key.is_empty() {
         right = menu_look::keycap(c.s, c.look, c.fonts, Rect::new(right, row.y + ROW / 2.0, 0.0, 0.0), &item.key) - 6.0;
@@ -154,27 +169,31 @@ fn draw_row(c: &mut Canvas, row: Rect, item: &NewTabRow, index: usize, selected:
         text(c.s, c.fonts, Face::Ui, small, x, row.y, ROW, ui.label, item.hint.to_string());
         right = x - 8.0;
     }
-    let colour = if dimmed {
+    right
+}
+
+fn row_text_colour(ui: &crate::model::theme::UiColours, dimmed: bool, lit: bool) -> crate::model::theme::Rgba {
+    if dimmed {
         ui.muted.with_alpha(0.55)
-    } else if selected || hovered {
+    } else if lit {
         ui.text
     } else {
         ui.secondary
-    };
-    let name = c.fonts.fit(Face::UiMedium, base, &item.name, (right - icon.right() - 10.0).max(0.0));
-    text(c.s, c.fonts, Face::UiMedium, base, icon.right() + 10.0, row.y, ROW, colour, name);
-    let label = match &item.kind {
+    }
+}
+
+fn row_hit_label(item: &NewTabRow) -> String {
+    match &item.kind {
         NewTabRowKind::QuickAction(b) => b.tip.clone(),
         NewTabRowKind::Terminal => "New terminal tab".into(),
         NewTabRowKind::Agent(e) => format!("Agent {}", e.name),
         NewTabRowKind::Customise => item.name.clone(),
-    };
-    c.s.hit_area(row, target, label);
+    }
 }
 
-fn draw_note(c: &mut Canvas, inner: f32, y: f32, room: f32, small: f32, looking: bool, machine: &str) {
+fn draw_note(c: &mut Canvas, at: Rect, small: f32, looking: bool, machine: &str) {
     let words =
         if looking { format!("looking for agents on {machine}…") } else { format!("no agents found on {machine}") };
-    let words = c.fonts.fit(Face::Ui, small, &words, room - 12.0);
-    text(c.s, c.fonts, Face::Ui, small, inner + 6.0, y, ROW, c.ui().label, words);
+    let words = c.fonts.fit(Face::Ui, small, &words, at.w - 12.0);
+    text(c.s, c.fonts, Face::Ui, small, at.x + 6.0, at.y, at.h, c.ui().label, words);
 }

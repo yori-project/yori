@@ -60,8 +60,11 @@ impl App {
     /// Enter in Jump anywhere. Only a new press runs something in a terminal:
     /// not the Enter still held from what came before.
     fn jump_enter(&mut self, action: KeyAction) {
-        let runs_snippet = self.workspace.win().jump.as_ref().is_some_and(|j| j.selected_snippet().is_some());
-        if !(runs_snippet && action == KeyAction::Repeat) {
+        let guarded = self.workspace.win().jump.as_ref().is_some_and(|j| {
+            j.selected_snippet().is_some()
+                || matches!(j.selected_item().map(|i| &i.target), Some(JumpTarget::QuickAction { .. }))
+        });
+        if !(guarded && action == KeyAction::Repeat) {
             self.jump_pick();
         }
     }
@@ -110,6 +113,7 @@ impl App {
             JumpTarget::Pin { machine, pin } => self.workspace.pick_pin(&MachineId::new(machine.clone()), *pin),
             JumpTarget::Command(command) => self.run_command(*command, &[]),
             JumpTarget::Snippet(id) => self.run_command(Command::RunSnippet, std::slice::from_ref(id)),
+            JumpTarget::QuickAction { id, .. } => self.run_command(Command::RunQuickAction, std::slice::from_ref(id)),
             _ => unreachable!("a command with arguments ran above, and a theme is `pick_theme`'s"),
         }
     }
@@ -215,14 +219,7 @@ impl App {
         }
         self.app_keys.insert(press.code);
         self.redraw();
-        if let Some(chord) = press.chord(self.platform)
-            && let Some(command) = self.workspace.keymap.app_command(&chord)
-        {
-            self.workspace.win_mut().new_tab_menu = None;
-            if command != Command::NewTabMenu {
-                let args = self.workspace.keymap.args(&chord);
-                let _ = self.run_command(command, &args);
-            }
+        if self.new_tab_app_command(press) {
             return;
         }
         match press.chord_key() {
@@ -234,18 +231,30 @@ impl App {
                 let _ = self.workspace.new_tab_menu_pick(None);
                 self.flush_copy_out();
             }
-            _ if press.action == KeyAction::Press
-                && press.mods.ctrl.is_none()
-                && press.mods.super_.is_none()
-                && !press.dead =>
-            {
-                let digit = press.text.chars().next().and_then(|c| c.to_digit(10)).filter(|d| *d >= 1);
-                if let Some(d) = digit.filter(|_| press.text.chars().count() == 1) {
-                    let _ = self.workspace.new_tab_menu_pick_digit(d as usize);
-                    self.flush_copy_out();
-                }
-            }
-            _ => {}
+            _ => self.new_tab_digit_key(press),
+        }
+    }
+
+    fn new_tab_app_command(&mut self, press: &KeyPress) -> bool {
+        let Some(chord) = press.chord(self.platform) else { return false };
+        let Some(command) = self.workspace.keymap.app_command(&chord) else { return false };
+        self.workspace.win_mut().new_tab_menu = None;
+        if command != Command::NewTabMenu {
+            let args = self.workspace.keymap.args(&chord);
+            let _ = self.run_command(command, &args);
+        }
+        true
+    }
+
+    fn new_tab_digit_key(&mut self, press: &KeyPress) {
+        let plain = press.action == KeyAction::Press
+            && press.mods.ctrl.is_none()
+            && press.mods.super_.is_none()
+            && !press.dead
+            && press.text.chars().count() == 1;
+        if let Some(d) = plain.then(|| press.text.chars().next()?.to_digit(10)).flatten().filter(|d| *d >= 1) {
+            let _ = self.workspace.new_tab_menu_pick_digit(d as usize);
+            self.flush_copy_out();
         }
     }
 

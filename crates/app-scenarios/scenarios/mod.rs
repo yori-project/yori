@@ -19,6 +19,7 @@ mod links;
 mod private_panel;
 mod quick_actions;
 mod quick_actions_pane_bar;
+mod quick_actions_settings;
 mod snippets;
 mod stage_all;
 mod tools;
@@ -126,6 +127,8 @@ fn later() -> Vec<&'static Scenario> {
         &quick_actions_pane_bar::SHARED_PANE_WATCHING_DIMS_SEND_SNIPPETS_WHILE_PANELS_STAY_READY,
         &quick_actions_pane_bar::UNAVAILABLE_TARGETS_DIM_OR_HIDE_BY_MACHINE_AND_MISSING_SNIPPET,
         &quick_actions_pane_bar::EXTENSION_QUICK_ACTION_TOGGLES_APPROVED_AND_REVIEWS_UNAPPROVED,
+        &quick_actions_settings::SETTINGS_QUICK_ACTIONS_UI_PREVIEW_ICONS_AND_DRAFT_GUARD,
+        &quick_actions_settings::JUMP_ANYWHERE_RUNS_QUICK_ACTIONS_AND_RELOADS_ACROSS_WINDOWS,
         &usage::NOTHING_IS_REPORTED_ONCE_TURNED_OFF_OR_WHILE_THE_SETTING_CANT_BE_READ,
         &usage::A_DAY_OF_USE_SENDS_ONE_REPORT_OF_THE_MACHINES_A_PERSON_OWNS,
     ]

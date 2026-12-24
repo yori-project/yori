@@ -36,7 +36,7 @@ pub struct QuickButton {
     /// What pressing it does.
     pub does: Does,
     /// The command it would run.
-    command: Option<String>,
+    pub(super) command: Option<String>,
 }
 
 /// How a quick action looks.
@@ -128,7 +128,7 @@ impl Workspace {
 
     /// Whether a pane bar toggle target is currently active in this window.
     fn is_lit(&self, does: &Does, spot: &Spot) -> bool {
-        if spot.pane.is_none() {
+        if !spot.pane_bar {
             return false;
         }
         match does {
@@ -209,7 +209,7 @@ impl Workspace {
         if self.pinned_at(spot) { "Unpin" } else { "Pin" }
     }
 
-    fn look_of(&self, does: &Does, spot: &Spot) -> ActionLook {
+    pub(super) fn look_of(&self, does: &Does, spot: &Spot) -> ActionLook {
         match does {
             Does::Snippet { icon: ChosenIcon::Glyph(glyph), tint, .. } => ActionLook::Glyph(*glyph, *tint),
             Does::Snippet { icon: ChosenIcon::File(file), tint, .. } => {

@@ -93,39 +93,43 @@ impl Workspace {
     /// All rows of the `+` new-tab menu on `machine`, in display order.
     pub fn new_tab_rows(&self, machine: &MachineId) -> Vec<NewTabRow> {
         let on = self.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default();
+        let mut next_digit: usize = 1;
+        let mut rows = self.quick_action_new_tab_rows(machine, &on, &mut next_digit);
+        let has_quick = !rows.is_empty();
+        rows.push(self.terminal_new_tab_row(&on, has_quick));
+        rows.extend(self.detected_agent_new_tab_rows(machine, &mut next_digit));
+        rows.push(customise_new_tab_row());
+        rows
+    }
+
+    fn quick_action_new_tab_rows(&self, machine: &MachineId, on: &str, next_digit: &mut usize) -> Vec<NewTabRow> {
         let here = machine == self.machines.local_id();
         let placed = self.quick_buttons(Surface::NewTabMenu, &PressedAt::NewTabMenu(machine.clone()));
-        let has_quick = !placed.is_empty();
-        let mut rows = Vec::new();
-        let mut next_digit: usize = 1;
-
-        for (i, button) in placed.into_iter().enumerate() {
-            let (says, key) = match &button.dimmed {
-                Some(d) if d.not_installed => ("not installed".to_string(), String::new()),
-                Some(_) => (String::new(), String::new()),
-                None if next_digit <= NUMBERED => {
-                    let d = next_digit.to_string();
-                    next_digit += 1;
-                    (d.clone(), d)
+        placed
+            .into_iter()
+            .enumerate()
+            .map(|(i, button)| {
+                let (says, key) = quick_row_key(&button, next_digit);
+                let hint = button.kind_hint(here);
+                let dimmed = button.dimmed.as_ref().map(|d| d.why.clone());
+                NewTabRow {
+                    name: button.name.clone(),
+                    kind: NewTabRowKind::QuickAction(Box::new(button)),
+                    says,
+                    key,
+                    hint,
+                    dimmed,
+                    divided: false,
+                    section: (i == 0).then(|| format!("QUICK ACTIONS · {}", on.to_uppercase())),
                 }
-                None => (String::new(), String::new()),
-            };
-            let hint = button.kind_hint(here);
-            let dimmed = button.dimmed.as_ref().map(|d| d.why.clone());
-            rows.push(NewTabRow {
-                name: button.name.clone(),
-                kind: NewTabRowKind::QuickAction(Box::new(button)),
-                says,
-                key,
-                hint,
-                dimmed,
-                divided: false,
-                section: (i == 0).then(|| format!("QUICK ACTIONS · {}", on.to_uppercase())),
-            });
-        }
+            })
+            .collect()
+    }
 
+    fn terminal_new_tab_row(&self, on: &str, has_quick: bool) -> NewTabRow {
         let term_key = self.keymap.label(Command::NewTab).unwrap_or_default();
-        rows.push(NewTabRow {
+        let section = if has_quick { "NEW TAB".into() } else { format!("NEW TAB ON {}", on.to_uppercase()) };
+        NewTabRow {
             kind: NewTabRowKind::Terminal,
             name: "Terminal".into(),
             says: String::new(),
@@ -133,21 +137,21 @@ impl Workspace {
             hint: "",
             dimmed: None,
             divided: has_quick,
-            section: Some(if has_quick { "NEW TAB".into() } else { format!("NEW TAB ON {}", on.to_uppercase()) }),
-        });
+            section: Some(section),
+        }
+    }
 
-        if self.quick_actions.file.surfaces.show_detected_agents
-            && let Some(installed) = self.installs.of(machine)
-        {
-            for entry in self.catalog.agents().filter(|e| installed.has(e)) {
-                let (says, key) = if next_digit <= NUMBERED {
-                    let d = next_digit.to_string();
-                    next_digit += 1;
-                    (d.clone(), d)
-                } else {
-                    (String::new(), String::new())
-                };
-                rows.push(NewTabRow {
+    fn detected_agent_new_tab_rows(&self, machine: &MachineId, next_digit: &mut usize) -> Vec<NewTabRow> {
+        if !self.quick_actions.file.surfaces.show_detected_agents {
+            return Vec::new();
+        }
+        let Some(installed) = self.installs.of(machine) else { return Vec::new() };
+        self.catalog
+            .agents()
+            .filter(|e| installed.has(e))
+            .map(|entry| {
+                let (says, key) = take_digit(next_digit);
+                NewTabRow {
                     kind: NewTabRowKind::Agent(Box::new(entry.clone())),
                     name: entry.name.clone(),
                     says,
@@ -156,21 +160,9 @@ impl Workspace {
                     dimmed: None,
                     divided: false,
                     section: None,
-                });
-            }
-        }
-
-        rows.push(NewTabRow {
-            kind: NewTabRowKind::Customise,
-            name: "Customise quick actions…".into(),
-            says: String::new(),
-            key: String::new(),
-            hint: "",
-            dimmed: None,
-            divided: true,
-            section: None,
-        });
-        rows
+                }
+            })
+            .collect()
     }
 
     /// Which index in `rows` is currently selected in `menu`.
@@ -239,5 +231,36 @@ impl Workspace {
                 Ok(())
             }
         }
+    }
+}
+
+fn quick_row_key(button: &QuickButton, next_digit: &mut usize) -> (String, String) {
+    match &button.dimmed {
+        Some(d) if d.not_installed => ("not installed".to_string(), String::new()),
+        Some(_) => (String::new(), String::new()),
+        None => take_digit(next_digit),
+    }
+}
+
+fn take_digit(next_digit: &mut usize) -> (String, String) {
+    if *next_digit <= NUMBERED {
+        let d = next_digit.to_string();
+        *next_digit += 1;
+        (d.clone(), d)
+    } else {
+        (String::new(), String::new())
+    }
+}
+
+fn customise_new_tab_row() -> NewTabRow {
+    NewTabRow {
+        kind: NewTabRowKind::Customise,
+        name: "Customise quick actions…".into(),
+        says: String::new(),
+        key: String::new(),
+        hint: "",
+        dimmed: None,
+        divided: true,
+        section: None,
     }
 }

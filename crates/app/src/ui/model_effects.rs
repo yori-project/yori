@@ -46,6 +46,12 @@ impl App {
         {
             self.workspace.on_snippets_changed(Err(why));
         }
+        // A change to the quick actions goes to the config folder's thread.
+        if let Some(change) = self.workspace.quick_actions.take_change()
+            && let Err(why) = self.config.change_quick_actions(change)
+        {
+            self.workspace.on_quick_actions_changed(Err(why));
+        }
     }
 
     /// Play the app's sounds (a settings row's preview):

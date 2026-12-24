@@ -35,6 +35,8 @@ impl Workspace {
             // The window runs it: it writes `settings.toml`.
             Command::SwitchTheme => Err("switching theme needs the window".into()),
             Command::FavouriteAgent => Err("choosing the favourite agent needs the window".into()),
+            Command::RunQuickAction => self.run_quick_action_id(args).map(|_| ()),
+            Command::AddQuickActionIcon => Err("adding a quick action icon needs the window".into()),
             Command::NewTab => self.new_tab_in_session(Run::Shell),
             Command::NewSession => self.new_session(Run::Shell),
             other => self.window_nav_command(other, args),

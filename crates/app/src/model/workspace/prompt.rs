@@ -64,6 +64,8 @@ pub enum Asked {
     DiscardDraft(super::AfterDraft),
     /// Delete a snippet, as it was when asked.
     DeleteSnippet(crate::model::snippets::Snippet),
+    /// Delete a quick action, as it was when asked.
+    DeleteQuickAction(crate::model::quick_actions::Action),
     /// Confirm a destructive or conflict action on an edited viewer tab.
     Viewer(ViewerAsked),
 }
@@ -194,6 +196,7 @@ impl Workspace {
             Asked::CloseWindow(window) => self.answer_close_window(window),
             Asked::DiscardDraft(next) => self.answer_draft(next, true),
             Asked::DeleteSnippet(snippet) => self.delete_snippet(snippet),
+            Asked::DeleteQuickAction(action) => self.delete_quick_action(action),
             Asked::Viewer(action) => self.answer_viewer(action),
         }
     }

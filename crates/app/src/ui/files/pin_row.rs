@@ -51,6 +51,23 @@ pub(super) fn pin_row(c: &mut Canvas, w: &Workspace, row: Rect, p: &PinRow, e: &
     let hovered = more_open || is_hovered(c.look, &row_target, &unpin_target, &placed);
     let lifted = e.dragging.is_some_and(|(d, _)| d == p.pin);
     let onto = e.dragging.is_some_and(|(d, over)| d != p.pin && over == Some(PinItem::Pin(p.pin)));
+    draw_pin_chrome(c, r, hovered, lifted, onto);
+    let alpha = if lifted { 0.5 } else { 1.0 };
+    let unpin_rect = pushpin(c, r, &unpin_target, hovered, alpha);
+    let is_missing = w.files.missing.contains(&(p.machine.clone(), p.folder.to_path_buf()));
+    let end = draw_pin_right(c, r, &placed, (hovered, more_open, is_missing));
+    let base = super::super::sidebar::text_size(c.look);
+    let nx = r.x + 6.0 + 12.0 + 8.0;
+    let shown = c.fonts.fit(Face::Ui, base, &name, (end - nx).max(0.0));
+    let colour = if hovered { c.ui().text } else { c.ui().secondary };
+    let b = baseline(c.fonts, Face::Ui, base, r.y, r.h);
+    text(c.s, nx, b, Face::Ui, base, colour.with_alpha(alpha), shown);
+    c.s.hit_area(r, row_target, row_tip(&name, &on, p.open));
+    push_placed_hits(c.s, &placed);
+    c.s.hit_area(unpin_rect, unpin_target, format!("Unpin {name} on {on}"));
+}
+
+fn draw_pin_chrome(c: &mut Canvas, r: Rect, hovered: bool, lifted: bool, onto: bool) {
     let ui = c.ui();
     if hovered && !lifted {
         c.s.rect(r, ui.selected.with_alpha(0.8), super::super::row_look::RADIUS);
@@ -58,24 +75,22 @@ pub(super) fn pin_row(c: &mut Canvas, w: &Workspace, row: Rect, p: &PinRow, e: &
     if onto {
         c.s.boxed(r, ui.selected.with_alpha(0.8), ui.accent, 1.0, super::super::row_look::RADIUS);
     }
-    let alpha = if lifted { 0.5 } else { 1.0 };
-    let unpin_rect = pushpin(c, r, &unpin_target, hovered, alpha);
-    let end = if hovered && !placed.is_empty() {
-        draw_placed(c, &placed, more_open);
+}
+
+fn draw_pin_right(
+    c: &mut Canvas,
+    r: Rect,
+    placed: &PlacedRow,
+    (hovered, more_open, is_missing): (bool, bool, bool),
+) -> f32 {
+    if hovered && !placed.is_empty() {
+        draw_placed(c, placed, more_open);
         placed.leftmost() - 4.0
-    } else if w.files.missing.contains(&(p.machine.clone(), p.folder.to_path_buf())) {
+    } else if is_missing {
         missing(c, r)
     } else {
         r.right() - 4.0
-    };
-    let base = super::super::sidebar::text_size(c.look);
-    let nx = r.x + 6.0 + 12.0 + 8.0;
-    let shown = c.fonts.fit(Face::Ui, base, &name, (end - nx).max(0.0));
-    let colour = if hovered { ui.text } else { ui.secondary };
-    let b = baseline(c.fonts, Face::Ui, base, r.y, r.h);
-    text(c.s, nx, b, Face::Ui, base, colour.with_alpha(alpha), shown);
-    c.s.hit_area(r, row_target, row_tip(&name, &on, p.open));
-    register_hits(c.s, unpin_rect, unpin_target, &name, &on, &placed);
+    }
 }
 
 /// The row's tooltip: what its click does to its files now.
@@ -174,11 +189,6 @@ pub(super) fn push_placed_hits(s: &mut Scene, placed: &PlacedRow) {
     for slot in &placed.0 {
         s.hit_area(slot.rect, slot.target.clone(), slot.tip.clone());
     }
-}
-
-fn register_hits(s: &mut Scene, unpin: Rect, unpin_target: Target, name: &str, on: &str, placed: &PlacedRow) {
-    push_placed_hits(s, placed);
-    s.hit_area(unpin, unpin_target, format!("Unpin {name} on {on}"));
 }
 
 /// Its pushpin, filled: where it is, for its click.

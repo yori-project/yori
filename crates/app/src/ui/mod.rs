@@ -44,6 +44,7 @@ mod gitmenu_input;
 mod gitpicker;
 pub mod gpu;
 pub mod history;
+mod icon_chooser;
 mod ime;
 pub mod input;
 pub mod jump;
@@ -74,6 +75,7 @@ mod pointer_move;
 mod pointer_shape;
 mod pointer_up;
 pub(crate) mod quick_actions;
+mod quick_actions_settings;
 mod quick_start;
 pub mod reopen;
 mod row_look;
@@ -311,6 +313,8 @@ pub struct App {
     settings_file: String,
     /// `snippets.toml`'s, likewise.
     snippets_file: String,
+    /// `actions.toml`'s, likewise.
+    quick_actions_file: String,
     /// The last key pressed in the snippets' form, and the last clicks.
     snippet_press: Option<snippets::PressedIn>,
     snippet_clicks: Option<snippets::FieldClicks>,

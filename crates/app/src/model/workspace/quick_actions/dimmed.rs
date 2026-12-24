@@ -48,6 +48,9 @@ impl Workspace {
     fn snippet_refused(&self, runs: Runs, spot: &Spot) -> Option<String> {
         match (runs, spot.pane) {
             (Runs::Sent, Some(pane)) => self.send_refused(pane),
+            (Runs::Sent, None) if spot.row.is_none() && !spot.new_tab_menu => {
+                Some("there's no terminal to run it in".into())
+            }
             (Runs::In(opens), Some(pane)) => self.opens_refused(opens, pane, spot),
             _ => self.starts_nothing(spot),
         }

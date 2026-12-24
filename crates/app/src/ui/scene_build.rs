@@ -33,8 +33,12 @@ impl App {
         static NONE: std::sync::OnceLock<windows::WinUi> = std::sync::OnceLock::new();
         let ui = self.wins.get(&self.ui_current).unwrap_or_else(|| NONE.get_or_init(windows::WinUi::default));
         let snippets_status = self.workspace.snippets.status();
+        let quick_actions_status = self.workspace.quick_actions.status();
         let (file, status, saving) = match self.workspace.settings_section {
             Section::Snippets => (&self.snippets_file, &snippets_status, self.workspace.snippets.is_writing()),
+            Section::QuickActions => {
+                (&self.quick_actions_file, &quick_actions_status, self.workspace.quick_actions.is_writing())
+            }
             _ => (&self.settings_file, &self.settings_status, self.saving > 0),
         };
         let look = Look {

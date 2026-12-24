@@ -37,6 +37,9 @@ pub enum UserEvent {
     GatherUsage(u64),
     /// The OS's Quit menu item (⌘Q on macOS) was chosen.
     QuitAsked,
+    /// The native file chooser returned a path (or none when cancelled) for a
+    /// custom quick-action icon.
+    IconFilePicked(Option<std::path::PathBuf>),
 }
 
 /// Where a paste goes.
@@ -86,6 +89,7 @@ impl UserEvent {
             UserEvent::Config(_) => "the settings",
             UserEvent::Mono(_) => "the terminal font found",
             UserEvent::GatherUsage(_) => "a usage report due",
+            UserEvent::IconFilePicked(_) => "an icon picked",
             _ => return None,
         })
     }

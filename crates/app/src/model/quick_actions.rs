@@ -5,6 +5,8 @@
 //! [`parse`]'s, changing it [`edit`]'s; neither touches the disk, and
 //! nothing here runs anything.
 
+mod draft;
+mod draft_kind;
 mod edit;
 mod edit_entry;
 mod edit_list;
@@ -16,6 +18,8 @@ mod surface;
 mod tint_colour;
 mod words;
 
+pub use draft::{QuickActionDraft, QuickStart};
+pub use draft_kind::{ActionKind, InPane};
 pub use edit::apply;
 pub use glyph_shape::Shape;
 pub(crate) use parse::REPOSITORIES;

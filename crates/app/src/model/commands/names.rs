@@ -214,6 +214,8 @@ commands! {
         ForwardStop => "forward.stop", "Stop forwarding a port", Machine;
         RunSnippet => "snippet.run", "Run a snippet", Typing;
         CreateSnippet => "snippet.create", "Create snippet", Typing;
+        RunQuickAction => "quick_action.run", "Run a quick action", Window;
+        AddQuickActionIcon => "quick_action.add-icon", "Add quick action icon", Window;
         QuickStart => "quick-start.open", "Quick start", Window;
         Extensions => "extensions.open", "Extensions", Window;
     }

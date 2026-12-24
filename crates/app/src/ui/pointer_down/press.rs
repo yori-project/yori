@@ -152,6 +152,8 @@ impl App {
             taken_above!() | chrome!() | Target::QuickStart(_) => {
                 unreachable!("`press` takes these itself, or gives them to `press_chrome`")
             }
+            Target::QuickAction(placed, pressed_at) => self.press_quick_action(placed, pressed_at, double),
+            Target::MoreActions(row, anchor) => self.press_more_actions(row, anchor),
             t @ (Target::Split(_)
             | Target::Close(_)
             | Target::Zoom(_)
@@ -169,12 +171,19 @@ impl App {
             | Target::Branch(_)
             | Target::Diff(_)
             | Target::Forwards(_)) => self.press_pane_view(t),
+            t => self.press_settings_or_files(t, at, double),
+        }
+    }
+
+    fn press_settings_or_files(&mut self, target: Target, at: (f32, f32), double: bool) {
+        match target {
             t @ (Target::Setting(..)
             | Target::FontField
             | Target::SettingsPage
             | Target::PrivacyPolicy
             | Target::SettingsSection(_)
             | Target::Snippets(_)
+            | Target::QuickActionsSettings(_)
             | Target::DropdownButton(_)) => self.press_settings(t, at),
             t @ (Target::CardField(..)
             | Target::CardSuggest(_)
@@ -188,8 +197,6 @@ impl App {
             | Target::CardCancel
             | Target::CardRelay(_)
             | Target::KeepRelayOn) => self.press_card_update(t),
-            Target::QuickAction(placed, at) => self.press_quick_action(placed, at, double),
-            Target::MoreActions(row, anchor) => self.press_more_actions(row, anchor),
             t @ (Target::Folders(_)
             | Target::HiddenFiles(_)
             | Target::Entry { .. }
@@ -205,6 +212,7 @@ impl App {
             t @ (Target::Group { .. } | Target::GroupTerminal { .. } | Target::GroupEditor { .. }) => {
                 self.press_pin_group(t, at, double)
             }
+            _ => unreachable!("`press_content` routes only settings and file targets here"),
         }
     }
 }

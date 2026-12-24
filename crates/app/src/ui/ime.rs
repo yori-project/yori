@@ -88,6 +88,9 @@ impl App {
             self.ime_into_snippet(event);
             return;
         }
+        if self.quick_actions_ime(&event) {
+            return;
+        }
         if let (Some(field), true) = (self.font_field.as_mut(), self.workspace.settings_shown()) {
             commit_into(field, event);
             return;
@@ -130,6 +133,7 @@ impl App {
             || self.workspace.win().jump.is_some()
             || self.ui().field.is_some()
             || self.workspace.snippet_form_shown()
+            || self.workspace.quick_action_form_shown()
             || (self.font_field.is_some() && self.workspace.settings_shown())
             || (self.workspace.machine_settings.typing.is_some() && self.workspace.settings_shown())
             || self.connect_field_open()
