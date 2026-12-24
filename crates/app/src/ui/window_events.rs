@@ -111,6 +111,7 @@ impl App {
             }
             UserEvent::Paste { to, text } => self.pasted(to, text),
             UserEvent::Notification(heard) => self.heard_notification(heard),
+            UserEvent::LanguageFont(attempt, heard) => self.heard_language_font(&attempt, heard),
             UserEvent::QuitAsked => self.quit_asked = true,
             other => self.worker_event(other),
         }
@@ -129,7 +130,6 @@ impl App {
             UserEvent::Fonts => {}
             UserEvent::Config(notice) => self.heard_config(notice),
             UserEvent::Mono(faces) => self.mono_loaded(faces),
-            UserEvent::LanguageFont(attempt, heard) => self.heard_language_font(&attempt, heard),
             UserEvent::GatherUsage(round) => self.reporting.gather(round),
             _ => unreachable!("handled in user_event_in"),
         }

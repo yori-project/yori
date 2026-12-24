@@ -13,7 +13,7 @@ use super::scene::{Item, Look, Scene, Target, baseline, magnifier, over};
 use super::text::{Face, Fonts};
 use crate::language::messages::jump as says;
 use crate::language::{Message, Shown, Theirs};
-use crate::model::jump::{Jump, Target as JumpTarget};
+use crate::model::jump::{Jump, Listed, Target as JumpTarget};
 use crate::model::jump_order::{Group, group};
 use crate::model::layout::Rect;
 use crate::model::theme::{Rgba, UiColours};
@@ -190,28 +190,31 @@ fn result(s: &mut Scene, look: &Look, fonts: &mut Fonts, jump: &Jump, at: Result
     let chip = Rect::new(row.x + 8.0, row.y + (ROW - CHIP) / 2.0, CHIP, CHIP);
     kind_chip(s, ui, &item.target, chip, selected);
     // Right: the key that runs it, or what it is.
-    let small = base * 12.0 / 13.0;
     let rx = match &item.key {
         Some(key) => menu_look::keycap(s, look, fonts, Rect::new(row.right() - 10.0, row.y + ROW / 2.0, 0.0, 0.0), key),
-        None => match &item.detail {
-            None => row.right() - 12.0,
-            Some(command) if matches!(item.target, JumpTarget::Snippet(_)) => {
-                let colour = if selected { ui.text_on_accent.with_alpha(0.7) } else { ui.label };
-                snippet::detail(&mut Canvas { s, look, fonts }, command.text(), row, colour)
-            }
-            Some(detail) => {
-                let rw = fonts.measure(Face::Ui, small, detail.text());
-                let colour = if selected { ui.text_on_accent.with_alpha(0.7) } else { ui.label };
-                text(s, fonts, Face::Ui, small, row.right() - 12.0 - rw, row.y, ROW, colour, detail.clone());
-                row.right() - 12.0 - rw
-            }
-        },
+        None => detail(&mut Canvas { s, look, fonts }, item, row, selected),
     };
     let x = chip.right() + 12.0;
     let words = fonts.fit_shown(Face::UiMedium, base, item.title.clone(), (rx - 16.0 - x).max(0.0));
     let title = Title { words: &words, matched: &jump.results[i].matched, x, row, size: base, lit, dim };
     lit_title(s, fonts, &title);
     s.hit_area(row, Target::JumpItem(i), item.title.clone());
+}
+
+/// More about `item` at the right of its row, a snippet's its command: where
+/// it starts.
+fn detail(c: &mut Canvas, item: &Listed, row: Rect, selected: bool) -> f32 {
+    let right = row.right() - 12.0;
+    let Some(detail) = &item.detail else { return right };
+    let ui = &c.look.theme.ui;
+    let colour = if selected { ui.text_on_accent.with_alpha(0.7) } else { ui.label };
+    if matches!(item.target, JumpTarget::Snippet(_)) {
+        return snippet::detail(c, detail.text(), row, colour);
+    }
+    let small = c.look.ui_size * 12.0 / 13.0;
+    let x = right - c.fonts.measure(Face::Ui, small, detail.text());
+    text(c.s, c.fonts, Face::Ui, small, x, row.y, ROW, colour, detail.clone());
+    x
 }
 
 /// Which result goes in which row.

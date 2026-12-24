@@ -97,7 +97,20 @@ impl Target {
             Target::Machine(_) => "machine",
             Target::Pin { .. } => "pin",
             Target::Terminal { .. } => "terminal",
-            Target::Command(_) => "command",
+            Target::Command(_)
+            | Target::Theme(_)
+            | Target::SshAddress(_)
+            | Target::HandOver(_)
+            | Target::ToWindow(_)
+            | Target::Forward(_)
+            | Target::Extension(_)
+            | Target::Snippet(_) => self.action_kind(),
+        }
+    }
+
+    /// The kind of one that does something rather than goes somewhere.
+    fn action_kind(&self) -> &'static str {
+        match self {
             Target::Theme(_) => "theme",
             Target::SshAddress(_) => "ssh",
             Target::HandOver(_) => "hand-over",
@@ -105,25 +118,26 @@ impl Target {
             Target::Forward(_) => "forward",
             Target::Extension(_) => "extension",
             Target::Snippet(_) => "snippet",
+            _ => "command",
         }
     }
 
     /// Its id, as `state` says it.
     pub fn id(&self) -> String {
         match self {
-            Target::Tab(t) => t.to_string(),
-            Target::Session { session, .. } => session.clone(),
-            Target::Machine(m) => m.clone(),
+            Target::Tab(tab) => tab.to_string(),
             Target::Pin { pin, .. } => pin.to_string(),
-            Target::Terminal { terminal, .. } => terminal.clone(),
-            Target::Command(c) => c.id(),
-            Target::Theme(t) => t.clone(),
-            Target::SshAddress(m) => m.clone(),
-            Target::HandOver(who) => who.clone(),
-            Target::ToWindow(w) => w.clone(),
-            Target::Forward(f) => f.id(),
-            Target::Extension(repository) => repository.clone(),
-            Target::Snippet(handle) => handle.clone(),
+            Target::Command(command) => command.id(),
+            Target::Forward(forwarding) => forwarding.id(),
+            Target::Session { session: id, .. }
+            | Target::Terminal { terminal: id, .. }
+            | Target::Machine(id)
+            | Target::Theme(id)
+            | Target::SshAddress(id)
+            | Target::HandOver(id)
+            | Target::ToWindow(id)
+            | Target::Extension(id)
+            | Target::Snippet(id) => id.clone(),
         }
     }
 
