@@ -4048,7 +4048,7 @@ Status: **Built** (`crates/app/src/model/jump.rs`,
 `model/settings.rs`, `model/theme.rs`, `config.rs`, `ui/jump.rs`,
 `ui/form.rs`). Jump anywhere is drawn to the Jump anywhere
 board: the search field on a dark box with esc's keycap, the results
-under three labels, "Sessions and tabs", "Snippets", then "Commands"
+under four labels, "Sessions and tabs", "Snippets", "Quick actions", then "Commands"
 (`model::jump_order`: each group keeps the order it had, the best match
 or the last used first), each with its kind's chip and a command's key
 on a keycap, the selected one lime as the sidebar's current row.
@@ -4057,7 +4057,8 @@ on a keycap, the selected one lime as the sidebar's current row.
   end, Tab strip above): a card over the window with a search
   field and up to nine rows at once: this machine's sessions (and a
   session's terminals when it has several, as the sidebar lists them),
-  the open tabs, the person's snippets ("Snippets"), every command that
+  the open tabs, the person's snippets ("Snippets"), user-defined quick actions
+  ("Quick actions"), every command that
   runs alone with its key, the
   themes ("Theme: Yori Light", "Theme: follow the system"), each pin of
   every machine this home owns ("ci · build", "pin · ~/code/ci", with a
@@ -4099,7 +4100,7 @@ on a keycap, the selected one lime as the sidebar's current row.
   own after the one shown (a gear in the strip). "Settings" and where the
   file is at its top; its sections at the left, the chosen one the
   accent's pill: General, Appearance, Terminal, Agents & sounds,
-  Machines, Snippets and Extensions (as regrouped), each with its glyph before its
+  Machines, Snippets, Quick actions and Extensions (as regrouped), each with its glyph before its
   name in an 18 px column, 10 px before the name (the `Settings` and
   `SettingsNarrow` boards; Icons, below): `◎`, `◐`, `›_`, `♪` and `▭`,
   in `label` (`text_on_accent` on the chosen one's pill), as the narrow
@@ -4552,9 +4553,10 @@ permissions of one already there.
 
 ### Quick actions
 
-Status: **The file is built** (T5v.1: `crates/app/src/model/quick_actions.rs`,
-`config/quick_actions.rs`, `config/action_icons.rs`;
-[design](designs/quick-actions.md)).
+Status: **Built** (`crates/app/src/model/quick_actions.rs`,
+`model/workspace/quick_actions.rs`, `config/quick_actions.rs`,
+`config/action_icons.rs`, `ui/quick_actions.rs`,
+`ui/quick_actions_settings.rs`; [design](designs/quick-actions.md)).
 
 A **quick action** is something the app does with one press. Each is defined
 once and placed on any of five surfaces. They are this device's own, in
@@ -4602,6 +4604,54 @@ file = ["builtin:copy-path"]
   folder, in its own colours: an SVG or PNG within the bounds a program's mark
   has, its name up to 64 letters, digits, spaces, `-`, `_` and `.`. At most 64
   files and 64 MiB of pixels are read.
+- **Left-hand sidebar rows (Pins, Folders, Files).** Up to four buttons appear
+  inline on hover (three when the sidebar is under 220 px); extra buttons fold
+  under `···` with a popover ending in "Customise sidebar actions…". Snippets
+  and agents launch in a new terminal in the row's folder (for a file row, the
+  folder holding it; `open-editor` opens the local file itself or its folder on
+  another machine).
+- **Pane bar action track.** Placed quick actions sit at the left of the action
+  track, separated by a 1 px divider from helper shells, Chat and the pane
+  buttons. Active toggles (an open extension, Chat on that session, or open
+  Folders for that machine) light up in the soft accent. When a pane narrows
+  and has two or more quick actions, inline buttons fold into a single `⚡`
+  popover button (`Quick actions (N)`) right after diff counts drop and before
+  members, ports, branch, invite, zoom and split; a single quick action stays
+  inline until the overflow button's turn. An extension button on a pane bar
+  toggles an open approved extension hidden (keeping its draft) and restores it
+  on the next press; unapproved or uninstalled extensions stop at Settings →
+  Extensions review.
+- **Tabs `+` menu.** Lists `QUICK ACTIONS · <MACHINE>` above `NEW TAB` (with
+  `Terminal` selected by default so Enter never runs a command by habit),
+  numbered continuously `1–9` skipping Terminal and dimmed rows, followed by
+  `Customise quick actions…`.
+- **Snippets on a pane vs in a new terminal.** Sending a snippet from a pane
+  bar (`in_pane = "send"`) follows the Snippets rules (single input + Enter,
+  bracketed-paste guard for multiline/tab, and Q8 driving checks: dimmed with
+  `"<driver> drives — ask or take control to send"` or `"viewers can't drive"`
+  while view-only panels stay enabled). Opening a snippet in a new tab or split
+  runs `<shell> -l -i -c <command>` for POSIX shells, `fish -l -c <command>`
+  for fish, and `/bin/sh -l -c <command>` on shared machines or unknown shells.
+  Commands run in a new terminal appear in that machine's process list and
+  terminal command line; do not put secrets in them.
+- **Settings → Quick actions.** Surface segmented switcher (`Pane bar`,
+  `Sidebar · Pins`, `Sidebar · Folders`, `Sidebar · Files`, `Tabs + menu`),
+  live preview strip updated as you edit or reorder, placed rows with reorder
+  (`↑`/`↓` buttons or `⌥↑`/`⌥↓`) and Remove, "Not on this surface" with Add,
+  Reset to defaults, and an inline editor with Label, Kind, Target, `On pane
+  bar`, `Show on`, `Only on` machine filters, and the snippet-only Icon & Tint
+  picker (`+ Add SVG / PNG…` opens the system file chooser and falls back to
+  opening `icons/actions/` where Linux has no desktop chooser). Choosing a
+  hand-written snippet without an `id` assigns one in `snippets.toml` first on
+  Save. Non-snippet kinds show `"Automatic icon"`. Delete asks confirmation
+  naming the action and affected surfaces, and unsaved drafts share the
+  Snippets discard guard.
+- **Jump anywhere (`⌘K`) and commands.** User-defined quick actions appear
+  under "Quick actions" (between "Snippets" and "Commands"), omitting actions
+  hidden by `machines` and listing dimmed actions with their reason.
+  `quick_action.run <id>` runs a user or `builtin:` action as Jump anywhere
+  would, and `quick_action.add-icon <path>` copies a validated SVG/PNG into
+  `icons/actions/`.
 - **By hand.** An edit shows at once. An entry that can't be used is said with
   its line and costs only itself; a wrong icon or tint costs only the look. A
   file that can't be read changes nothing until it is mended. Nothing is taken

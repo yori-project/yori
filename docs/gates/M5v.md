@@ -294,9 +294,9 @@ How do users configure quick actions in the app, and can `⌘K` run them?
 
 The stage is done when all of these hold:
 
-- [ ] Each task's design in `docs/designs/quick-actions.md` reviewed before
+- [x] Each task's design in `docs/designs/quick-actions.md` reviewed before
       code is written
-- [ ] Scenarios S-195 to S-204 pass (`--json` report attached):
+- [x] Scenarios S-195 to S-204 pass (`--json` report attached):
   - **S-195:** Create quick actions in `actions.toml` / Settings, reload on
     hand edit, preserve comments and unknown fields, recover from invalid TOML.
   - **S-196:** Left-hand sidebar hover on Pin, Folder and File rows (custom
@@ -322,9 +322,9 @@ The stage is done when all of these hold:
     protection.
   - **S-204:** Jump anywhere (`⌘K`) finds and runs user-defined quick actions
     and respects multi-window live reload on `actions.toml` edits.
-- [ ] Smoke checks (`quick_actions_form`, narrow pane bar, sidebar overflow)
+- [x] Smoke checks (`quick_actions_form`, narrow pane bar, sidebar overflow)
       and `just check` pass cleanly
-- [ ] Docs updated: `docs/product.md`, `docs/app-requirements.md`,
+- [x] Docs updated: `docs/product.md`, `docs/app-requirements.md`,
       `docs/client.md`, `docs/roadmap.md`, `docs/engineering/scenarios.md`
 - [ ] Owner demo: define a snippet quick action with a custom icon in
       Settings, watch the live preview update, trigger it from the left

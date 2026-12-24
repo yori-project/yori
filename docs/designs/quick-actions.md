@@ -1,6 +1,6 @@
 # Design T5v.1 to T5v.4: Customisable quick actions
 
-Gate: [M5v](../gates/M5v.md) · Status: **Reviewed** (2026-12-24)
+Gate: [M5v](../gates/M5v.md) · Status: **Built** (2026-12-24)
 
 A quick action is defined once in `actions.toml` and placed on sidebar rows,
 pane bars and the `+` menu. The app does all of it: no daemon, protocol or

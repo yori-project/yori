@@ -967,7 +967,14 @@ milestone M4.
 | S-194 | With more matching places than Jump anywhere lists, a snippet of the name typed is still found and run | app | M5u |
 | S-195 | Quick actions written by hand in the file show at once; one bad entry costs only itself, a broken file changes nothing, and the file is never written unasked | app | M5v |
 | S-196 | The sidebar's pin, folder and file rows show the person's quick actions in their order, four at most and the rest under `···`; one runs a snippet in a new terminal in the row's folder, one that can't run says why, and a list taken out of the file is the default again | app | M5v |
+| S-197 | Pane bar quick actions render inline with active toggle highlight, fold into `⚡` when narrow, and auto-close when room returns | app | M5v |
 | S-198 | The `+` menu lists the person's quick actions over a new terminal and the agents, numbered through both; Enter still opens a terminal, a digit runs the action it shows, one that can't run has no digit, and the last row leads to Settings | app | M5v |
+| S-199 | Pane bar snippet actions send via M5u rules (single input + bracketed paste guard) or open splits for snippets and agents | app | M5v |
+| S-200 | Shared pane watching/viewer state dims send-to-pane snippets with Q8 words while keeping view-only panels enabled | app | M5v |
+| S-201 | Unavailable targets dim with reasons (missing snippet, not installed, offline machine) and `machines` hides on other hosts | app | M5v |
+| S-202 | An extension quick action on the pane bar stops at review when unapproved, and toggles open/hidden with draft kept once approved | app | M5v |
+| S-203 | Settings → Quick actions UI: live preview, snippet icon/tint picker, hand-written snippet id assignment, custom SVG validation, reorder/reset, delete confirmation, and unsaved-draft protection | app | M5v |
+| S-204 | Jump anywhere (`⌘K`) finds and runs user quick actions, keeps open on dimmed actions, runs via `quick_action.run`, and live-reloads across windows | app | M5v |
 | S-060 | Who is here, and where they look | app, cli | M6 |
 | S-061 | Sharing a server's session from the laptop | app, cli | M6 |
 | S-062 | Ask, hand over, hand back | app | M6 |

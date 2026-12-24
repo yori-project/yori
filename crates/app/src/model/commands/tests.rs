@@ -161,6 +161,8 @@ const AFTER_GIT_MENU: &[(&str, &str)] = &[
     ("forward.stop", "Stop forwarding a port"),
     ("snippet.run", "Run a snippet"),
     ("snippet.create", "Create snippet"),
+    ("quick_action.run", "Run a quick action"),
+    ("quick_action.add-icon", "Add quick action icon"),
     ("quick-start.open", "Quick start"),
 ];
 const PANEL_COMMANDS: &[(&str, &str)] = &[("extensions.open", "Extensions")];
