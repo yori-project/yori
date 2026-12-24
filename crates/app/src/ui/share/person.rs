@@ -6,7 +6,7 @@ use super::button::{Style, Words, button};
 use super::hit::Hit;
 use super::role_choice::{RoleChoice, role_choice, role_choice_width};
 use super::{AVATAR, BUTTON, text};
-use crate::language::messages::{sharing, words};
+use crate::language::messages::sharing;
 use crate::language::{Shown, Theirs};
 use crate::model::layout::Rect;
 use crate::model::share::{self, Kind, Share};
@@ -72,7 +72,7 @@ fn controls_width(fonts: &mut Fonts, look: &Look, p: &share::Person) -> f32 {
     match p.kind {
         Kind::You | Kind::Owner => width(Face::Ui, sharing::owner()) + 12.0,
         Kind::Member => {
-            width(Face::UiMedium, words::remove()) + 20.0 + 2.0 * CONTROL_GAP + role_choice_width(fonts, look)
+            width(Face::UiMedium, sharing::remove()) + 20.0 + 2.0 * CONTROL_GAP + role_choice_width(fonts, look)
         }
         Kind::Invite => width(Face::UiMedium, sharing::revoke()) + 32.0,
     }
@@ -128,7 +128,7 @@ pub(super) fn row(
             let Some(key) = p.key else { return };
             if removing.is_none() {
                 let style = if busy { Style::Waiting } else { Style::Danger };
-                let words = Words::named(words::remove(), sharing::remove_who(Theirs::name(&p.name)));
+                let words = Words::named(sharing::remove(), sharing::remove_who(Theirs::name(&p.name)));
                 let rm = button(s, look, fonts, (right, by), &words, Hit::Remove(key), style);
                 // The role choice: two halves, the chosen one filled (the
                 // board's "Can drive" / "Watch only").

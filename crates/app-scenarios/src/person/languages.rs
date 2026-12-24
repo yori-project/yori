@@ -2,10 +2,10 @@
 //! what every window of it says.
 
 use crate::person::at_app::TheirApp as _;
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use serde_json::json;
 use yori_automation::state;
-use yori_scenario::{poll, Person, CHECK_TIMEOUT};
+use yori_scenario::{CHECK_TIMEOUT, Person, poll};
 
 /// An app person and the app's language.
 pub trait LanguageSteps {
