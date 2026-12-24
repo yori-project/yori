@@ -4040,9 +4040,15 @@ that pane the focus. A Control-click on macOS is a right click.
 ### Languages
 
 The app's words come from language packs, one TOML file per language
-(`crates/app/languages/README.md` has the form). `language = "ja"` in
-`settings.toml` chooses one by its tag; English is the default, and the
-settings tab doesn't list it yet. A file in `languages/` in the config
+(`crates/app/languages/README.md` has the form). English is the default,
+whatever the system's language, and Japanese is built in too. `language`
+in `settings.toml` chooses one by its tag (`"ja"`). Settings → General lists
+them first, after a globe, and so does the quick start's first card (the
+first six; Settings has them all): each by its own name with its tag beside
+it, `日本語 (ja)`, those built in before the person's own. One whose words a
+file of the person's changes says so (`日本語 (ja) · your file`): its own file,
+or an `en.toml` with a text the language lacks. So a file can't pass for a
+language Yori wrote. A file in `languages/` in the config
 folder, named after its language's tag (`ja.toml`, `pt-BR.toml`), changes a
 language's texts or adds a language, and applies again as it is edited, in
 every window, with no restart.
@@ -4163,7 +4169,7 @@ on a keycap, the selected one lime as the sidebar's current row.
   (`settings.machines`) opens it on Machines (below). Each of the others
   is a card of rows, a setting's name and what it does at the left and
   its control at the right (pills on a track, a switch, round − and +,
-  a field, a drop-down): General has Yori's version and Update all, Keep
+  a field, a drop-down): General has the language ("Languages", above), Yori's version and Update all, Keep
   terminals and Programs may copy; Appearance the theme (Dark, Light,
   System, then the person's themes), the interface font and its size;
   Terminal the terminal font (a field: click, type, Enter applies), its

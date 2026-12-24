@@ -123,6 +123,7 @@ fn test_language_quick_start() {
 /// names its diagram and its list of agents show.
 fn assert_guide(app: &Smoke) {
     let texts = texts_from(app, "quick_start.progress");
-    let names = ["1", "2", "3", "4", "5", "api", "web", "product", "yori-fake-agent", "Y"];
+    let names =
+        ["1", "2", "3", "4", "5", "api", "web", "product", "yori-fake-agent", "Y", "English", "en", "日本語", "ja"];
     assert_words_from_packs(&texts, &names);
 }

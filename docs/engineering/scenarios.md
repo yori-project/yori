@@ -953,6 +953,8 @@ milestone M4.
 | S-164 | A forward opened in the app still serves its page after Reopen Yori | app | M8f |
 | S-183 | Nothing is reported once usage reports are turned off, or while the setting can't be read | app | M9f |
 | S-184 | A day of use sends one report, holding exactly the machines a person owns, their sessions, and the system and release each and the app run | app | M9f |
+| S-190 | A new home is in English under a Japanese system locale; picking 日本語 changes every open window at once, a notice already showing too, and it is still Japanese after a restart | app | M5t |
+| S-195 | In Japanese, Jump anywhere finds "Split right" by its Japanese title, by "split" and by its id | app | M5t |
 | S-060 | Who is here, and where they look | app, cli | M6 |
 | S-061 | Sharing a server's session from the laptop | app, cli | M6 |
 | S-062 | Ask, hand over, hand back | app | M6 |

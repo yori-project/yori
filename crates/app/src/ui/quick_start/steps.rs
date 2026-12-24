@@ -3,6 +3,7 @@
 //! the inline group mini-diagram and installed-agent picker), and footer nav.
 
 use super::PAD;
+use super::language_line;
 use crate::language::messages::{commands, quick_start, words};
 use crate::language::{Message, Theirs};
 use crate::model::catalog::Entry;
@@ -99,7 +100,9 @@ fn draw_live_status(c: &mut Canvas, w: &Workspace, step: Step, x: f32, y: f32) -
 fn draw_step_body(c: &mut Canvas, w: &Workspace, guide: &QuickStart, at: Rect) -> f32 {
     match guide.step {
         Step::Connect => {
-            action_button(c, at, Btn { label: commands::connect_machine(), hit: Hit::OpenConnect, primary: false })
+            let add = Btn { label: commands::connect_machine(), hit: Hit::OpenConnect, primary: false };
+            let below = action_button(c, at, add) + 12.0;
+            language_line::draw(c, w, Rect::new(at.x, below, at.w, 0.0))
         }
         Step::Folders if !w.quick_start_step_done(Step::Folders) => {
             action_button(c, at, Btn { label: quick_start::show_folders(), hit: Hit::ShowFolders, primary: false })

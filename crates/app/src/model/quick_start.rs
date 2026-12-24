@@ -2,8 +2,8 @@
 //! beside the sidebar that introduces connecting a machine, the folder viewer,
 //! pins, groups, and picking and quick-starting a preferred agent.
 
-use crate::language::Message;
 use crate::language::messages::quick_start;
+use crate::language::{Message, Tag};
 
 /// The five steps of the quick start guide, in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,6 +92,8 @@ pub enum Hit {
     Back,
     /// Next step.
     Next,
+    /// Use the language of this tag, from Step 1.
+    Language(Tag),
     /// Open Add a machine from Step 1.
     OpenConnect,
     /// Show This machine's folders from Step 2 or Step 3.

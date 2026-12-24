@@ -4,7 +4,7 @@
 
 use super::{Asked, Prompt, Workspace};
 use crate::language::messages::{settings as says, words};
-use crate::language::{Languages, Message, Said, Theirs};
+use crate::language::{Languages, Message, Said, Tag, Theirs};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -123,6 +123,12 @@ impl LanguageFont {
 }
 
 impl Workspace {
+    /// The language chosen, which may still wait for a font: `languages` has
+    /// the one in use.
+    pub fn language_chosen(&self) -> &Tag {
+        self.language_font.languages().unwrap_or(&self.languages).chosen()
+    }
+
     /// Ask about the download in the window in front, when it is time to and
     /// nothing else is asked there; and no longer once there is no need.
     pub fn ask_for_language_font(&mut self) {

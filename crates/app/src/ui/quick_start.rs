@@ -2,6 +2,7 @@
 //! highlights the live control for the current step and renders a compact
 //! non-blocking card pointing to it.
 
+mod language_line;
 mod steps;
 
 use super::App;
@@ -121,6 +122,9 @@ impl App {
             Hit::Close | Hit::Skip | Hit::Done => self.workspace.close_quick_start(),
             Hit::Back => self.workspace.quick_start_prev(),
             Hit::Next => self.workspace.quick_start_next(),
+            Hit::Language(tag) => {
+                let _ = self.save_setting("language", toml::Value::String(tag.to_string()));
+            }
             Hit::OpenConnect => {
                 let _ = self.run_command(Command::ConnectMachine, &[]);
             }

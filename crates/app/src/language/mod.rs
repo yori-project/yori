@@ -7,6 +7,7 @@
 
 mod fault_words;
 mod languages;
+mod offers;
 mod pack;
 mod plural;
 mod report;
@@ -18,6 +19,7 @@ mod test_language;
 
 pub use languages::{Languages, OwnPack};
 pub(crate) use languages::{faults, known};
+pub use offers::Offer;
 pub(crate) use pack::readable;
 pub use pack::{Fault, FontRegion, Pack, read};
 pub use report::{Report, reports};

@@ -3,6 +3,7 @@
 
 use super::Spec;
 use super::messages::TEXTS;
+use super::offers::{Offer, changes, offers};
 use super::pack::{Fault, FontRegion, Form, Pack, Piece, Text, Wrong, WrongForms, WrongValues};
 use super::plural::Plurals;
 use super::said::{Message, Said, Value};
@@ -14,6 +15,15 @@ use std::sync::{Arc, LazyLock};
 /// The packs built into the app, by tag.
 pub(super) const SHIPPED: &[(&str, &str)] =
     &[("en", include_str!("../../languages/en.toml")), ("ja", include_str!("../../languages/ja.toml"))];
+
+/// Those packs, read.
+static PACKS: LazyLock<Vec<(Tag, Arc<Pack>)>> = LazyLock::new(|| {
+    let read = |(name, text): &(&str, &str)| {
+        let tag = Tag::parse(name).expect("a pack built in is named after its tag");
+        (tag, Arc::new(super::read(text).expect("a pack built in is TOML: its test read it")))
+    };
+    SHIPPED.iter().map(read).collect()
+});
 
 /// The English built in, which has every text.
 static ENGLISH: LazyLock<Arc<Layer>> = LazyLock::new(|| {
@@ -43,13 +53,15 @@ pub struct Languages {
     layers: Vec<Arc<Layer>>,
     /// The person's packs, it was chosen from.
     own: Arc<[OwnPack]>,
+    /// Every language there is to choose.
+    offers: Arc<[Offer]>,
 }
 
 /// One pack's usable texts, by their place in [`TEXTS`].
 #[derive(Debug)]
-struct Layer {
+pub(super) struct Layer {
     plurals: Plurals,
-    texts: Vec<Option<Text>>,
+    pub(super) texts: Vec<Option<Text>>,
 }
 
 impl Default for Languages {
@@ -63,19 +75,25 @@ impl Languages {
     /// `chosen`, from the person's packs, then those built in, then English;
     /// `None` when neither has it.
     pub fn choose(chosen: &Tag, own: &[OwnPack]) -> Option<Languages> {
-        let own_of = |tag: &Tag| own.iter().find(|own| own.tag == *tag).map(|own| own.pack.clone());
-        let mine = own_of(chosen);
-        let packs: Vec<Arc<Pack>> = mine.clone().into_iter().chain(shipped(chosen)).collect();
+        let packs = packs_of(chosen, own);
         let first = packs.first()?;
-        let name = packs.iter().find_map(|pack| pack.name.clone()).unwrap_or_else(|| chosen.to_string());
+        let name = name_in(&packs, chosen);
         let font_region = packs.iter().find_map(|pack| pack.font_region).unwrap_or(FontRegion::None);
         let mut layers = vec![Arc::new(Layer::new(chosen, first).0)];
         if *chosen != Tag::english() {
             layers.extend(packs.get(1).map(|pack| Arc::new(Layer::new(chosen, pack).0)));
-            layers.extend(own_of(&Tag::english()).map(|pack| Arc::new(Layer::new(&Tag::english(), &pack).0)));
+            layers.extend(own_pack(&Tag::english(), own).map(|pack| Arc::new(Layer::new(&Tag::english(), &pack).0)));
         }
         layers.push(ENGLISH.clone());
-        Some(Languages { chosen: chosen.clone(), name, font_region, own_file: mine.is_some(), layers, own: own.into() })
+        Some(Languages {
+            chosen: chosen.clone(),
+            name,
+            font_region,
+            own_file: changes(own, chosen),
+            layers,
+            own: own.into(),
+            offers: offers(own).into(),
+        })
     }
 
     /// The language `chosen` from the same packs, or English when none has it.
@@ -104,6 +122,11 @@ impl Languages {
         self.own_file
     }
 
+    /// Every language there is to choose: those built in, then the person's.
+    pub fn offers(&self) -> &[Offer] {
+        &self.offers
+    }
+
     /// `said` in the language chosen.
     pub fn show(&self, said: &Said) -> Shown {
         show(&self.layers, said)
@@ -116,15 +139,33 @@ impl Languages {
     }
 }
 
+/// The packs that have `tag`: the person's, then the one built in.
+pub(super) fn packs_of(tag: &Tag, own: &[OwnPack]) -> Vec<Arc<Pack>> {
+    own_pack(tag, own).into_iter().chain(shipped(tag)).collect()
+}
+
+/// What `packs`, those of `tag`, call it: its tag when none says.
+pub(super) fn name_in(packs: &[Arc<Pack>], tag: &Tag) -> String {
+    packs.iter().find_map(|pack| pack.name.clone()).unwrap_or_else(|| tag.to_string())
+}
+
+/// The person's pack for `tag`.
+pub(super) fn own_pack(tag: &Tag, own: &[OwnPack]) -> Option<Arc<Pack>> {
+    own.iter().find(|own| own.tag == *tag).map(|own| own.pack.clone())
+}
+
+/// The languages with a pack built in, in the order they are offered.
+pub(super) fn shipped_tags<'a>() -> impl Iterator<Item = &'a Tag> {
+    PACKS.iter().map(|(tag, _)| tag)
+}
+
 /// The pack built in for `tag`.
-fn shipped(tag: &Tag) -> Option<Arc<Pack>> {
+pub(super) fn shipped(tag: &Tag) -> Option<Arc<Pack>> {
     #[cfg(any(test, feature = "harness"))]
     if tag.to_string() == super::test_language::TAG {
         return Some(Arc::new(super::test_language::pack(&*shipped(&Tag::english())?)));
     }
-    let name = tag.to_string();
-    let (_, text) = SHIPPED.iter().find(|(shipped, _)| *shipped == name)?;
-    Some(Arc::new(super::read(text).expect("a pack built in is TOML: its test read it")))
+    PACKS.iter().find(|(shipped, _)| shipped == tag).map(|(_, pack)| pack.clone())
 }
 
 /// Every fault in `pack`, a file for `tag`: those found reading it, texts
@@ -150,7 +191,7 @@ fn place(name: &str) -> Option<usize> {
 }
 
 impl Layer {
-    fn new(tag: &Tag, pack: &Pack) -> (Layer, Vec<Fault>) {
+    pub(super) fn new(tag: &Tag, pack: &Pack) -> (Layer, Vec<Fault>) {
         let plurals = Plurals::of(tag);
         let mut texts: Vec<Option<Text>> = TEXTS.iter().map(|_| None).collect();
         let mut faults = Vec::new();

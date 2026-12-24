@@ -155,6 +155,19 @@ it, so this is work, not a free change.
   to them, so the two can't disagree (D27), but for a count's thousands: the
   command sets them apart (1,000), the app doesn't.
 
+### Choosing one (T5t.4)
+
+`Languages` carries its **offers** (`language/offers.rs`): each language
+built in, in the order of `SHIPPED`, then those only the person has. An offer
+is its tag, its name in itself and whether a file of the person's changes its
+words, which its label says. That is so when the person has a file for it, or
+when their `en.toml` has a text the pack built in lacks, since it then shows
+in that language. `state`'s `own_file` is the same fact for the one in use.
+
+The settings row and the quick start's first card draw the offers and write
+`language`; neither keeps anything. The one chosen is lit even while it waits
+for a font, when `languages` still has the one in use.
+
 ## Messages
 
 None to or from the daemon. The automation socket's `state` gains

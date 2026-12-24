@@ -52,13 +52,13 @@ fn a_form_left_out_uses_other() {
 #[test]
 fn a_text_comes_from_the_persons_pack_then_their_english_then_ours() {
     let packs = [
-        own("ja", "[footer]\nconnecting = \"接続中\""),
+        own("ko", "[footer]\nconnecting = \"연결 중\""),
         own("en", "[footer]\nconnecting = \"hang on\"\nunavailable = \"no daemon\""),
     ];
-    let japanese = Languages::choose(&tag("ja"), &packs).unwrap();
-    assert_eq!(words(&japanese, messages::footer::connecting()), "接続中");
-    assert_eq!(words(&japanese, messages::footer::unavailable()), "no daemon");
-    assert_eq!(words(&japanese, messages::commands::connect_machine()), "Add a machine");
+    let korean = Languages::choose(&tag("ko"), &packs).unwrap();
+    assert_eq!(words(&korean, messages::footer::connecting()), "연결 중");
+    assert_eq!(words(&korean, messages::footer::unavailable()), "no daemon");
+    assert_eq!(words(&korean, messages::commands::connect_machine()), "Add a machine");
     let english = Languages::choose(&Tag::english(), &packs).unwrap();
     assert_eq!(words(&english, messages::footer::connecting()), "hang on");
     assert_eq!(Languages::english(&messages::footer::connecting().into()), "connecting to the daemon…");
@@ -72,6 +72,16 @@ fn another_language_from_the_same_packs_keeps_the_persons_texts() {
     assert_eq!((english.chosen(), english.own_file()), (&tag("en"), true));
     assert_eq!(words(&english, crate::language::messages::words::cancel()), "Stop");
     assert_eq!(japanese.instead(&tag("fr")).chosen(), &tag("en"), "none has it");
+}
+
+/// A line of the person's own changes that text alone.
+#[test]
+fn a_language_built_in_has_its_own_words_but_for_those_the_person_changes() {
+    let packs = [own("ja", r#"footer.settings = "せってい {keys}""#)];
+    let japanese = Languages::choose(&tag("ja"), &packs).unwrap();
+    assert_eq!(words(&japanese, messages::footer::settings(Theirs::keys("⌘,"))), "せってい ⌘,");
+    assert_eq!(words(&japanese, messages::footer::problems(1)), "設定ファイルに1件の問題があります");
+    assert_eq!(japanese.name(), "日本語");
 }
 
 #[test]
@@ -88,10 +98,10 @@ fn a_value_that_looks_like_a_text_is_put_in_as_it_is() {
 
 #[test]
 fn a_text_that_cant_stand_for_the_english_is_reported_and_english_shows() {
-    let left_out = r#"footer.settings = "設定""#;
-    assert_eq!(why("ja", left_out), ["`footer.settings` leaves out `{keys}`"]);
-    let japanese = Languages::choose(&tag("ja"), &[own("ja", left_out)]).unwrap();
-    assert_eq!(words(&japanese, messages::footer::settings(Theirs::keys("⌘,"))), "Settings ⌘,");
+    let left_out = r#"footer.settings = "설정""#;
+    assert_eq!(why("ko", left_out), ["`footer.settings` leaves out `{keys}`"]);
+    let korean = Languages::choose(&tag("ko"), &[own("ko", left_out)]).unwrap();
+    assert_eq!(words(&korean, messages::footer::settings(Theirs::keys("⌘,"))), "Settings ⌘,");
     assert_eq!(
         why("ja", r#"footer.connecting = "{who}""#),
         ["`footer.connecting` has `{who}`, which the English doesn't"]

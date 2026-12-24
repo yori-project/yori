@@ -15,6 +15,7 @@ mod discard;
 mod find;
 mod forwards;
 mod git_actions;
+mod languages;
 mod links;
 mod private_panel;
 mod stage_all;
@@ -107,5 +108,7 @@ fn later() -> Vec<&'static Scenario> {
         &forwards::A_FORWARD_OPENED_IN_THE_APP_OUTLIVES_IT,
         &usage::NOTHING_IS_REPORTED_ONCE_TURNED_OFF_OR_WHILE_THE_SETTING_CANT_BE_READ,
         &usage::A_DAY_OF_USE_SENDS_ONE_REPORT_OF_THE_MACHINES_A_PERSON_OWNS,
+        &languages::PICKING_JAPANESE_CHANGES_EVERY_WINDOW_AT_ONCE_AND_LASTS,
+        &languages::JUMP_ANYWHERE_FINDS_A_COMMAND_IN_JAPANESE_ENGLISH_AND_BY_ITS_ID,
     ]
 }

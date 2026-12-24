@@ -22,7 +22,7 @@ use crate::model::theme::{Rgba, Theme};
 use crate::model::workspace::{Geometry, Workspace};
 pub(super) use frame::Frame;
 pub use frame::build;
-pub(super) use icons::{cog, half_disc, magnifier, mark, note, rings, screen};
+pub(super) use icons::{cog, globe, half_disc, magnifier, mark, note, rings, screen};
 pub use item::Item;
 pub use strip_drag::{StripDrag, StripDrop};
 pub use target::Target;

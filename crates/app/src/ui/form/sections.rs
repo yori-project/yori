@@ -14,7 +14,7 @@ use crate::model::settings_width::SettingsWidth;
 use crate::model::theme::Rgba;
 use crate::model::ui_font::UiFont;
 use crate::model::workspace::{Compared, DropdownRow, Section, SoundRow, Workspace, app_version, version_shown};
-use crate::ui::scene::{Look, Scene, Target, over};
+use crate::ui::scene::{Look, Scene, Target, globe, over};
 use crate::ui::text::{Face, Fonts};
 
 /// What the settings page draws from.
@@ -45,16 +45,17 @@ pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, page: Page, column: Rect) -
 /// A row of `label`, `help` and the setting `key`, its words in the
 /// label colour.
 fn row(label: impl Into<Said>, help: impl Into<Said>, key: &'static str) -> Row {
-    Row { label: label.into(), help: help.into(), key, tone: None }
+    Row { label: label.into(), help: help.into(), key, tone: None, icon: None }
 }
 
 fn word(w: &str) -> Choice {
     Choice::Word(w.to_string())
 }
 
-/// This app's version and Update all,
-/// then what stays when a terminal is closed, and what is reported.
+/// The language, first so that someone who can't read the rest finds it,
+/// this app's version and Update all, then what stays when a terminal is closed, and what is reported.
 fn general(c: &mut Ctx, card: &mut Card) {
+    language_row(c, card);
     yori_row(c, card);
     let settings = c.page.form.settings;
     let help = settings::keep_terminals_help();
@@ -64,6 +65,17 @@ fn general(c: &mut Ctx, card: &mut Card) {
     let at = card.row(c, row(settings::programs_copy(), help, "clipboard_writes"), controls::switch_extent());
     controls::switch(c.s, c.page.look, at, settings.clipboard_writes);
     usage_row(c, card);
+}
+
+/// The language Yori's words are in, with a globe: the one chosen stays
+/// chosen while it waits for a font.
+fn language_row(c: &mut Ctx, card: &mut Card) {
+    let w = c.page.w;
+    let options: Vec<_> =
+        w.languages.offers().iter().map(|offer| (offer.label().into(), word(&offer.tag.to_string()))).collect();
+    let chosen = word(&w.language_chosen().to_string());
+    let language = Row { icon: Some(globe), ..row(settings::language(), settings::language_help(), "language") };
+    wrapped(c, card, language, Choices { options: &options, chosen: &chosen });
 }
 
 /// Anonymous usage reports: exactly what one holds as its words, the

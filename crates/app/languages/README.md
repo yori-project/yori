@@ -4,7 +4,6 @@ The app's own words, one file per language, named after its tag
 (`en.toml`, `pt-BR.toml`). They are built into the app. `en.toml` has every
 text; whatever another pack lacks shows in English and stops nothing.
 `just languages` lists what each pack lacks and what can't be used in it.
-The texts not yet in `en.toml` are still English in the code.
 
 A person changes or adds a language without a build, with a file of the same
 form in `languages/` in their config folder (`docs/client.md`, "Languages").
@@ -44,3 +43,7 @@ itself a message.
    haven't translated.
 2. Add it to `SHIPPED` in `src/language/languages.rs`.
 3. Run `just languages`.
+
+It is then in Settings and on the quick start, in the order of `SHIPPED`. A
+language with one form for every number needs no forms: a plain string with
+its `{count}`.

@@ -6,6 +6,8 @@
 #[path = "languages/agents.rs"]
 mod agents;
 // The signed catalogs made for tests are for Linux.
+#[path = "languages/choosing.rs"]
+mod choosing;
 #[cfg(target_os = "linux")]
 #[path = "languages/extensions.rs"]
 mod extensions;
@@ -109,7 +111,7 @@ fn test_language_settings() {
     let values = &s["settings"]["values"];
     let size = |key: &str| values[key].as_f64().expect("a size").to_string();
     let (terminal_size, ui_size) = (size("terminal_font_size"), size("ui_font_size"));
-    let mut planted = vec![file.as_str(), &terminal_size, &ui_size, "Yori"];
+    let mut planted = vec![file.as_str(), &terminal_size, &ui_size, "Yori", "English", "en", "日本語", "ja"];
     let machines = &s["settings"]["machines"];
     planted.extend(
         [&machines["app"]["shown"], &machines["this"]["version"]["shown"]].map(|v| v.as_str().expect("a version")),

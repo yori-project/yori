@@ -41,14 +41,13 @@ use windows::{perf_json, window_json, windows_json};
 /// (`in_use`), the one chosen, and what a font it waits for is doing.
 fn language_json(w: &Workspace) -> Value {
     let languages = &w.languages;
-    let chosen = w.language_font.languages().unwrap_or(languages);
     let font = w.language_font.step().map(|step| match step {
         LanguageFontStep::Looking => "looking",
         LanguageFontStep::Asking { .. } | LanguageFontStep::Accepted | LanguageFontStep::Declined => "asking",
         LanguageFontStep::Downloading { .. } => "downloading",
     });
     json!({
-        "chosen": chosen.chosen().to_string(),
+        "chosen": w.language_chosen().to_string(),
         "in_use": languages.chosen().to_string(),
         "name": languages.name(),
         "own_file": languages.own_file(),
