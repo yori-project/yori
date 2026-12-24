@@ -130,10 +130,16 @@ tests each time.
 ## A self-hosted Mac
 
 When hosted Macs queue for long, a self-hosted Apple silicon runner
-registered to this repository with the extra label `macos-15` joins the
-same queue: while it is online it takes any waiting `macos-15` job,
-signing included, so start it only on a machine trusted with the release
-secrets. Run it as a non-admin user of its own. Its `PATH` must reach
+registered to this repository can take over. A runner that only shares
+the `macos-15` label is not enough: GitHub keeps a job it has queued for
+its own Macs even while that runner is idle. So the macOS job, `sign` and
+`verify` run on the repository variable `MACOS_RUNNER`, `macos-15` when it
+is unset. Set it to `self-hosted` while the runner is online, then cancel
+and re-run any run still waiting for a hosted Mac; delete it before taking
+the runner offline. Signing then runs there too, so use only a machine
+trusted with the release secrets.
+
+Run it as a non-admin user of its own. Its `PATH` must reach
 `rustup`'s `cargo` and `rustc`, `just`, `cargo-nextest`, `cargo-deny`,
 `minisign` and `python3`: the job installs missing tools with Homebrew,
 which fails if the runner's user doesn't own it.

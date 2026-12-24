@@ -15,7 +15,9 @@ env:
 
 jobs:
   macos:
-    runs-on: macos-15
+    # The repository variable MACOS_RUNNER sends every release job that
+    # needs a Mac to a self-hosted one (docs/engineering/releases.md).
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-15' }}
     timeout-minutes: 75
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
