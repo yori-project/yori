@@ -106,7 +106,8 @@ number.
     constructors named for what they hold (`Theirs::session_name`,
     `Theirs::git_output`), at the edge where it arrives;
   - `AsSent(String)`, a sentence of Yori's own from the daemon or the client
-    crate, until T5t.6 has it as a value;
+    crate, until T5t.6 has it as a value; a stash's age ("2 hours ago"),
+    which the client crate has only in git's English, is one too;
   - `Unmoved(String)`, English still in the code. The last area of T5t.2
     deletes it.
 - `Said` has no `Display`, `Deref` or `as_str`. Code that decides by words,

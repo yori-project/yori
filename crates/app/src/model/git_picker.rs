@@ -4,7 +4,7 @@
 
 use super::switcher::ROWS;
 use crate::language::messages::{changes, refusals};
-use crate::language::{Message, Said, Theirs};
+use crate::language::{Message, Said};
 use yori_client::git::Branches;
 use yori_client::git::stash::StashEntry;
 
@@ -92,7 +92,7 @@ impl Picker {
             .map(|s| Item {
                 value: s.index.to_string(),
                 label: format!("{}  {}", s.name(), s.subject),
-                meta: Some(Theirs::code(&s.age).into()),
+                meta: Some(Said::AsSent(s.age.clone())),
             })
             .collect();
         Picker::with(purpose, Some(items))

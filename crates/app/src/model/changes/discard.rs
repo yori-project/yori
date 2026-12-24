@@ -5,7 +5,7 @@
 use super::shown_path::shown_path;
 use super::writes::Made;
 use super::{List, View};
-use crate::language::messages::{changes, refusals};
+use crate::language::messages::{changes, commands, refusals};
 use crate::language::{Message, Said, Theirs};
 use yori_client::git::{Discard, DiscardKind, NotDiscarded, NotOffered};
 
@@ -89,7 +89,7 @@ pub fn label(kind: DiscardKind) -> Message {
         DiscardKind::Changes => changes::discard_changes(),
         DiscardKind::Delete => changes::delete_file(),
         DiscardKind::Restore => changes::restore_file(),
-        DiscardKind::Hunk => changes::discard_hunk(),
+        DiscardKind::Hunk => commands::discard_hunk(),
     }
 }
 

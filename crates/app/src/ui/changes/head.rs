@@ -6,7 +6,7 @@
 
 use super::branch_icon;
 use crate::language::messages::{changes, commands, panes};
-use crate::language::{Said, Shown, Theirs};
+use crate::language::{Message, Said, Shown, Theirs};
 use crate::model::changes::{Hit, View};
 use crate::model::git_actions::{self as actions, Field, Outcome, Sync};
 use crate::model::layout::{PaneId, Rect};
@@ -80,19 +80,21 @@ fn branch_button(c: &mut Canvas, id: PaneId, view: &View, b: Rect) {
     let hovered = c.look.hover.as_ref() == Some(&target);
     c.s.rect(b, if hovered { ui.selected } else { over(ui.text.with_alpha(0.1), ui.pane) }, b.h / 2.0);
     branch_icon(c.s, b.x + 10.0 + 6.5, b.y + 16.0, 13.0, ui.text);
-    let name: Said = match view.read.as_ref().map(|r| r.status()) {
+    let (name, switch): (Said, Message) = match view.read.as_ref().map(|r| r.status()) {
         Some(st) => match (&st.branch, &st.head) {
-            (Some(b), _) => Theirs::name(b).into(),
-            (None, Some(h)) => changes::detached_at(Theirs::code(crate::model::git_menu::short_id(h))).into(),
-            (None, None) => changes::no_commits().into(),
+            (Some(b), _) => (Theirs::name(b).into(), panes::switch_branch(Theirs::name(b))),
+            (None, Some(h)) => {
+                let commit = Theirs::code(crate::model::git_menu::short_id(h));
+                (changes::detached_at(commit).into(), commands::switch_branch())
+            }
+            (None, None) => (changes::no_commits().into(), commands::switch_branch()),
         },
-        None if view.no_git => changes::no_git().into(),
-        None => Theirs::name(&view.name).into(),
+        None if view.no_git => (changes::no_git().into(), commands::switch_branch()),
+        None => (Theirs::name(&view.name).into(), commands::switch_branch()),
     };
     let set = ui_type(c, 13.0, ui.text);
     let text = b.inset(0.0, 10.0, 0.0, 10.0 + 13.0 + 8.0);
     let shown = c.look.show(name);
-    let switch = panes::switch_branch(Theirs::name(shown.text()));
     let shown = c.fonts.fit_shown(set.face, set.size, shown, text.w);
     c.text(text, set, shown);
     c.s.hit_area(b, target, c.look.show(switch));

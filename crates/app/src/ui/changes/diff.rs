@@ -199,8 +199,8 @@ pub(crate) fn diff(s: &mut Scene, w: &crate::model::workspace::Workspace, look: 
                 let gw = fonts.measure(Face::Mono, z.mono, gutter.text());
                 text(s, fonts, Face::Mono, z.mono, r.x, r.y, r.h, ui.diff_number, gutter);
                 let what = changes::unchanged_lines(u64::from(*lines));
-                text(s, fonts, Face::Mono, z.mono, r.x + gw, r.y, r.h, ui.label, look.show(what.clone()));
-                s.hit_area(r, target, look.show(changes::show(what)));
+                text(s, fonts, Face::Mono, z.mono, r.x + gw, r.y, r.h, ui.label, look.show(what));
+                s.hit_area(r, target, look.show(changes::show_lines(u64::from(*lines))));
                 y += z.line;
             }
             Row::Note(note) => {

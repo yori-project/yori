@@ -104,7 +104,7 @@ pub fn too_big_to_highlight() -> Said {
     files::too_big_to_highlight(Theirs::number(HIGHLIGHT_MAX >> 20)).into()
 }
 
-/// A size in words: "2.3 MB", "40 MB", "812 bytes".
+/// A size in words: "2.3 MB", "40.0 MB", "812 bytes".
 pub fn size_words(bytes: u64) -> Message {
     const KB: f64 = 1000.0;
     let b = bytes as f64;
@@ -119,9 +119,10 @@ pub fn size_words(bytes: u64) -> Message {
     }
 }
 
-/// `n` with one decimal while it is below 10.
+/// `n` with one decimal, so a file's sizes before and after a change are told
+/// apart.
 fn one_place(n: f64) -> Theirs {
-    if n >= 10.0 { Theirs::number(n.round() as u64) } else { Theirs::number(format!("{n:.1}")) }
+    Theirs::number(format!("{n:.1}"))
 }
 
 /// Make a file's bytes (`size` its whole size; `cut` if more weren't

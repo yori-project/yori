@@ -149,7 +149,8 @@ the answers.
   room. The words are never cut; the name is cut only past its least, or
   where it has the row alone. Whenever the row says less than when (the
   state's word alone, or nothing), its tooltip leads with the full words
-  ("offline · seen 3 min ago · v0.3.0"). In the default 260 px sidebar an
+  ("offline · seen 3 min ago · v0.3.0"), and with the whole name before
+  them when the name is cut. In the default 260 px sidebar an
   eight-letter name keeps "offline" beside it; at the least, 200 px, the
   words go to the tooltip. `state`'s `sidebar.machines[].drawn` has the
   name and words as drawn. Just "offline" for one no client of this home has reached

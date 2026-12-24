@@ -177,8 +177,7 @@ fn lines_of(state: &Value) -> Vec<String> {
 fn planted_on(state: &Value) -> Vec<String> {
     let mut planted = names_in(state);
     planted.extend(AS_WRITTEN.map(str::to_string));
-    let named =
-        ["name", "path", "folder", "file", "branch", "base", "from", "filter", "subject", "age", "value", "language"];
+    let named = ["name", "path", "folder", "file", "branch", "base", "from", "filter", "subject", "value", "language"];
     for part in ["sidebar", "changes", "switcher", "viewer", "tabs", "panes"] {
         planted.extend(values_of(&state[part], &named));
     }

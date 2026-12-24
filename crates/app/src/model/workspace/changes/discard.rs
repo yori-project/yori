@@ -6,7 +6,8 @@ use super::super::Workspace;
 use super::super::prompt::{Asked, Prompt};
 use crate::language::Said;
 use crate::language::messages::refusals;
-use crate::model::changes::{List, discard_label, discard_question};
+use crate::model::changes::{discard_label, discard_question};
+use crate::model::commands::Git;
 use crate::model::layout::PaneId;
 use yori_client::git::Discard;
 
@@ -27,7 +28,7 @@ impl Workspace {
     /// keys are on in the file shown.
     pub(super) fn discard_hunk_command(&mut self, args: &[String]) -> Result<(), Said> {
         let pane = self.view_pane()?;
-        let (path, index) = self.named_hunk(pane, List::Unstaged, args)?;
+        let (path, index) = self.named_hunk(pane, Git::DiscardHunk, args)?;
         let discard = self.changes[&pane].hunk_discard(&path, index)?;
         self.ask_discard(pane, discard)
     }

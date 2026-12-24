@@ -147,6 +147,18 @@ fn a_discard_refused_as_changed_names_the_file_and_reads_again() {
 }
 
 #[test]
+fn a_hunk_named_without_its_number_is_told_how_that_same_command_names_one() {
+    let (mut w, _) = view();
+    for g in [Git::StageHunk, Git::UnstageHunk, Git::DiscardHunk] {
+        let command = Command::Git(g);
+        let usage = format!("use it as `{} <file> <number>`", command.id());
+        for args in [vec!["two.txt".to_string()], vec!["two.txt".into(), "0".into()]] {
+            assert_eq!(w.run(command, &args).unwrap_err().in_english(), usage);
+        }
+    }
+}
+
+#[test]
 fn discard_hunk_by_command_asks_about_that_hunk() {
     let (mut w, _) = view();
     w.run(Command::Git(Git::DiscardHunk), &["two.txt".into(), "2".into()]).unwrap();

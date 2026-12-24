@@ -1208,7 +1208,9 @@ fn changes_view(w: &mut World) -> ScenarioFuture<'_> {
             })
             .await?;
         shows_file(&alice, 2, "big.txt").await?;
-        alice.sees_that("sees big.txt folded until opened", |s| has_note(s, |n| n == "2500 changed lines")).await?;
+        alice
+            .sees_that("sees big.txt folded until opened", |s| has_note(s, |n| n.starts_with("2500 changed lines")))
+            .await?;
         // Branch vs main: the commit on feature.
         alice.does("changes.compare", &[]).await?;
         alice

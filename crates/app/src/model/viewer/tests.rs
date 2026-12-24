@@ -27,9 +27,10 @@ fn a_big_file_is_cut_and_said_so_and_past_1_mib_is_plain() {
     let bytes = "fn x() {}\n".repeat(1000);
     let doc = prepare(Path::new("big.rs"), bytes.as_bytes(), 40_000_000, true);
     assert!(doc.cut && !doc.highlighted());
-    assert_eq!(notes(&doc), ["cut: the file is 40 MB", "not highlighted: over 1 MiB"]);
+    assert_eq!(notes(&doc), ["cut: the file is 40.0 MB", "not highlighted: over 1 MiB"]);
     assert_eq!(Said::from(size_words(812)).in_english(), "812 bytes");
     assert_eq!(Said::from(size_words(9_437_184)).in_english(), "9.4 MB");
+    assert_eq!(Said::from(size_words(12_340_000)).in_english(), "12.3 MB");
 }
 
 #[test]

@@ -861,7 +861,7 @@ fn changes() {
     app.until("logo.bin's sizes, once read", |s| notes(s).contains(&"binary, 3 bytes → 4 bytes: not shown"));
     // 5 000 lines: folded until opened.
     let s = select_file(&app, "big.txt");
-    assert!(notes(&s).contains(&"5000 changed lines"), "{:?}", notes(&s));
+    assert!(notes(&s).iter().any(|note| note.starts_with("5000 changed lines")), "{:?}", notes(&s));
 
     // A hunk whose file changed since it was read: refused, nothing staged.
     app.sh("api", "sed 's/value(5)/value(5 + 1)/' notes.rs > n && mv n notes.rs");

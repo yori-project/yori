@@ -4,6 +4,7 @@
 use super::super::workspace::Workspace;
 use super::UiFacts;
 use crate::language::Said;
+use crate::language::messages::changes;
 use serde_json::{Value, json};
 
 /// The session history tab shown (scenarios.md, "App
@@ -80,7 +81,7 @@ pub(super) fn changes_json(w: &Workspace) -> Value {
         }),
         "highlight": super::super::changes::syntax::state::highlight_json(v, &w.languages),
         "lines": super::super::changes::syntax::state::lines_json(v, &rows),
-        "notes": rows.iter().filter_map(|r| match r { super::super::changes::Row::Note(n) => Some(says(&n.clone().into())), super::super::changes::Row::Big(n) => Some(format!("{n} changed lines")), _ => None }).collect::<Vec<_>>(),
+        "notes": rows.iter().filter_map(|r| match r { super::super::changes::Row::Note(n) => Some(says(&n.clone().into())), super::super::changes::Row::Big(n) => Some(says(&changes::big(*n).into())), _ => None }).collect::<Vec<_>>(),
         "commit": says(&v.commit_label().into()),
         "message": v.message,
         "editing": v.editing,

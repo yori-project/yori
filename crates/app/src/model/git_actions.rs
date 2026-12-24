@@ -210,7 +210,7 @@ impl SyncStep {
 /// The sync button.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sync {
-    /// What it says: "↓3 ↑2", "Publish branch", or changes::pulling() while it runs.
+    /// What it says: "↓3 ↑2", "Publish branch", or "Pulling…" while it runs.
     pub label: Said,
     /// What a click runs, in order.
     pub steps: Vec<SyncStep>,
