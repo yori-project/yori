@@ -171,7 +171,7 @@ fn run_failed(s: &mut Scene, run: &Run, ink: &Ink, fonts: &mut Fonts, x: f32, y:
     let (again, details) = (ink.show(connect::try_again()), ink.show(connect::show_details()));
     let bw = button(s, ink, fonts, x, y, &again, &again, Hit::TryAgain, true);
     button(s, ink, fonts, x + bw + 8.0, y, &details, &details, Hit::ShowRun(false), false);
-    let back = ink.show(connect::back());
+    let back = ink.show(words::back());
     let back_w = fonts.measure(Face::Ui, ink.small, back.text());
     link(s, ink, fonts, x + room - back_w, y + (BUTTON - line_h) / 2.0, line_h, &back, Hit::Back);
     y + BUTTON + 8.0

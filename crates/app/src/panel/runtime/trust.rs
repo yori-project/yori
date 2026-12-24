@@ -1,5 +1,6 @@
 //! App-owned probe and system signer requirement. No guest-supplied probe.
 use super::{github, storage::Result};
+use crate::language::messages::extensions as says;
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Distribution {
@@ -11,7 +12,7 @@ pub(super) struct Distribution {
 impl Distribution {
     pub(super) fn verify_probe(&self) -> Result<()> {
         if !crate::panel::package::team(&self.team) || self.probe.is_empty() {
-            return Err("Invalid app probe");
+            return Err(says::build_cannot());
         }
         github::verify(&self.probe, &self.probe_digest)
     }

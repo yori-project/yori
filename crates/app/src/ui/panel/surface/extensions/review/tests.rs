@@ -1,4 +1,5 @@
 use super::*;
+use crate::language::InEnglish as _;
 use crate::panel::package::{self, Approval, Installed};
 use std::sync::Arc;
 
@@ -12,8 +13,8 @@ fn page_of(change: impl FnOnce(&mut Package)) -> Vec<String> {
     lines
         .into_iter()
         .map(|line| match line {
-            Text(text) => text,
-            Control(_, label) => format!("[{label}]"),
+            Text(words) => (&words).in_english().join("\n"),
+            Control(_, label) => format!("[{}]", label.in_english()),
         })
         .collect()
 }
@@ -63,7 +64,9 @@ fn copying_encrypted_notes_to_an_ordinary_file_is_said_before_it_is_chosen() {
         page_of(|p| p.handover = Some(handover))
     };
     let asked = page(None);
-    assert!(shows(&asked, DECRYPTS) && shows(&asked, "[Move and copy my notes unencrypted]"));
+    assert!(
+        shows(&asked, &says::notes_decrypted().in_english()) && shows(&asked, "[Move and copy my notes unencrypted]")
+    );
     assert!(shows(&asked, "[Move and start without notes]") && !shows(&asked, "[Install approved release]"));
     assert!(shows(&page(Some(Notes::Bring)), "[Install approved release]"));
 }
@@ -73,10 +76,10 @@ fn installing_says_where_data_goes_once_saving_is_allowed() {
     let page = page_of(|_| {});
     assert!(shows(&page, "[Allow saving on this device]") && shows(&page, "Memory only · closing discards changes"));
     let allowed = |p: &mut Package| assert!(p.grants.insert(Scope::Storage));
-    assert!(shows(&page_of(allowed), ORDINARY_FILE));
+    assert!(shows(&page_of(allowed), &says::saves_plain().in_english()));
     let page = page_of(|p| {
         allowed(p);
         p.encrypted = true;
     });
-    assert!(shows(&page, STAYS_ENCRYPTED) && !shows(&page, ORDINARY_FILE));
+    assert!(shows(&page, &says::saves_encrypted().in_english()) && !shows(&page, &says::saves_plain().in_english()));
 }

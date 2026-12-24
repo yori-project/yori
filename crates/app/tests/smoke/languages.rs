@@ -5,6 +5,10 @@
 
 #[path = "languages/agents.rs"]
 mod agents;
+// The signed catalogs made for tests are for Linux.
+#[cfg(target_os = "linux")]
+#[path = "languages/extensions.rs"]
+mod extensions;
 #[path = "languages/files.rs"]
 mod files;
 #[path = "languages/machines.rs"]

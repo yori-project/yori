@@ -3,6 +3,7 @@ use super::super::{
     storage::store::Form,
 };
 use super::*;
+use crate::language::messages::extensions as says;
 use crate::{
     panel::{
         package::{Scope, Source, TARGET},
@@ -131,10 +132,10 @@ fn an_unconfirmed_move_changes_nothing() {
     let old = installed_native();
     let before = (saved(&old), fs::read(index().join("manifest")).unwrap());
     let new = review(package(&release("v1.1.0"), PUBLISHER), None);
-    assert_eq!(install(&new), Err(UNDECIDED));
+    assert_eq!(install(&new), Err(says::notes_undecided()));
     let mut skipped = new;
     skipped.handover = None;
-    assert_eq!(install(&skipped), Err(UNDECIDED));
+    assert_eq!(install(&skipped), Err(says::notes_undecided()));
     assert_eq!((saved(&old), fs::read(index().join("manifest")).unwrap()), before);
     assert!(!index().join(REPLACED).exists() && !store::has_data(&skipped).unwrap());
 }
@@ -221,7 +222,7 @@ fn notes_saved_after_the_review_are_not_left_behind() {
     assert!(!confirmed.handover.as_ref().unwrap().native_notes);
     discovery::still_reviewed(&confirmed).unwrap();
     write(&old, NATIVE_NOTE);
-    assert_eq!(discovery::still_reviewed(&confirmed), Err(CHANGED));
+    assert_eq!(discovery::still_reviewed(&confirmed), Err(says::review_again()));
     assert!(review(confirmed, None).handover.unwrap().native_notes);
 }
 
@@ -233,7 +234,7 @@ fn a_damaged_record_is_reported() {
     install(&moved).unwrap();
     fs::write(index().join(REPLACED), b"damaged").unwrap();
     let mut again = moved.clone();
-    assert_eq!(discovery::compared_with(&mut again, Some(&moved)), Err(DAMAGED));
+    assert_eq!(discovery::compared_with(&mut again, Some(&moved)), Err(says::notes_record_damaged()));
     discovery::remove(&moved).unwrap();
     install(&review(moved, None)).unwrap();
 }
@@ -258,9 +259,9 @@ fn unreadable_notes_can_be_left_behind() {
     let file = file(&old);
     fs::write(&file, b"damaged beyond reading").unwrap();
     let bring = review(package(&release("v1.1.0"), PUBLISHER), Some(Notes::Bring));
-    assert_eq!(Store::open(&bring).err(), Some(UNREADABLE));
+    assert_eq!(Store::open(&bring).err(), Some(says::notes_unreadable()));
     install(&bring).unwrap();
-    assert_eq!(Store::open(&review(bring.clone(), None)).err(), Some(UNREADABLE));
+    assert_eq!(Store::open(&review(bring.clone(), None)).err(), Some(says::notes_unreadable()));
     let without = review(bring, Some(Notes::Leave));
     assert_eq!(opened(&without), None);
     write(&without, PORTABLE_NOTE);

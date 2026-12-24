@@ -64,14 +64,14 @@ fn test_language_machines() {
     app.run("machine.connect");
     app.until("Advanced, as adding lab left it", |s| s["connect"]["shows"] == "advanced");
     assert_card(&app);
-    click_message(&app, "connect.back");
+    click_message(&app, "words.back");
     app.until("the list", |s| s["connect"]["shows"] == "list");
     assert_card(&app);
     app.type_text("-x\n");
     app.until("refused", |s| s["connect"]["refused"].as_str().is_some_and(|why| why.starts_with('⟦')));
     assert_card(&app);
     assert_failed_run(&app);
-    click_message(&app, "connect.back");
+    click_message(&app, "words.back");
     app.run("pairing.open");
     app.until("the window open", |s| s["connect"]["pairing"]["stage"] == "waiting");
     assert_card(&app);

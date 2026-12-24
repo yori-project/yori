@@ -5,6 +5,7 @@
 use super::pieces::{Ink, button, button_w, link, mono_lines, para, text};
 use super::{BUTTON, Hit, look};
 use crate::language::Theirs;
+use crate::language::messages::words;
 use crate::language::messages::{connect, sharing};
 use crate::model::connect::anywhere::{ADDRESS_START, PAIR_ANYWHERE_COMMAND};
 use crate::model::layout::Rect;
@@ -61,7 +62,7 @@ fn bootstrap_footer(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mut Fonts, 
     let line_h = ink.line_h();
     s.rect(Rect::new(x, y, inner, 1.0), ui.divider, 0.0);
     y += 12.0;
-    link(s, ink, fonts, x, y + (BUTTON - line_h) / 2.0, line_h, &ink.show(connect::back()), Hit::Back);
+    link(s, ink, fonts, x, y + (BUTTON - line_h) / 2.0, line_h, &ink.show(words::back()), Hit::Back);
     let advanced = ink.show(connect::advanced());
     let adv_w = button_w(fonts, ink, &advanced);
     button(s, ink, fonts, x + inner - adv_w, y, &advanced, &advanced, Hit::Advanced, false);

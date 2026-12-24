@@ -30,7 +30,10 @@ fn a_failed_switch_changes_nothing() {
                 assert!(index.replace("manifest", bring.envelope(), 0o600, |_| Ok(())).is_err());
                 put_back(&index, &bring, None)
             }
-            _ => install(&bring).map_or(Ok(()), |()| Err("installed")),
+            _ => {
+                assert!(install(&bring).is_err());
+                Ok(())
+            }
         };
         answer.unwrap();
         fs::remove_dir(&path).unwrap();

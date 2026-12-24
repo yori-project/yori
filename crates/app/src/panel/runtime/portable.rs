@@ -4,6 +4,7 @@ use super::{
     Endpoint, WITHIN, github,
     storage::{Directory, Result},
 };
+use crate::language::messages::extensions as says;
 use crate::panel::{package::Package, protocol::MAX_LINE};
 use std::time::Instant;
 
@@ -16,7 +17,6 @@ mod tests;
 
 const MODULE_LIMIT: usize = MAX_LINE - size_of::<u32>();
 const MODULE: &str = "module.wasm";
-const MISSING: &str = "Cannot verify the installed panel";
 #[cfg(target_os = "macos")]
 const HELPER: &str = "panel-runner";
 
@@ -33,23 +33,22 @@ pub(super) fn install(dir: &Directory, package: &Package) -> Result<()> {
 
 /// The installed module, checked again and framed for the runner.
 pub(super) fn module(dir: &Directory, package: &Package) -> Result<Vec<u8>> {
-    let bytes = dir.read(MODULE)?.ok_or(MISSING)?;
+    let bytes = dir.read(MODULE)?.ok_or_else(says::installed_unverified)?;
     github::verify(&bytes, &package.digest)?;
     frame(&bytes)
 }
 
 fn frame(bytes: &[u8]) -> Result<Vec<u8>> {
     if bytes.len() > MODULE_LIMIT || !bytes.starts_with(b"\0asm\x01\0\0\0") {
-        return Err("Invalid portable panel");
+        return Err(says::invalid_release());
     }
     Ok([&(bytes.len() as u32).to_le_bytes()[..], bytes].concat())
 }
 
 pub(super) fn connect(mut endpoint: Endpoint, frame: &[u8]) -> Result<Endpoint> {
-    const FAILED: &str = "Portable runner refused the panel";
-    let answer = endpoint.exchange(frame, Instant::now() + WITHIN).map_err(|_| FAILED)?;
+    let answer = endpoint.exchange(frame, Instant::now() + WITHIN).map_err(|_| says::bad_reply())?;
     if answer != b"ready" {
-        return Err(FAILED);
+        return Err(says::bad_reply());
     }
     Ok(endpoint)
 }
@@ -57,8 +56,7 @@ pub(super) fn connect(mut endpoint: Endpoint, frame: &[u8]) -> Result<Endpoint> 
 #[cfg(target_os = "linux")]
 pub(super) fn launch(frame: &[u8]) -> Result<Endpoint> {
     let runner = super::runner::verified()?;
-    let host = Endpoint::launch(runner, super::BWRAP)
-        .map_err(|_| "Cannot start the extension. Bubblewrap is missing or isolation is blocked.")?;
+    let host = Endpoint::launch(runner, super::BWRAP).map_err(|_| says::no_bubblewrap())?;
     connect(host, frame)
 }
 

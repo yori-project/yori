@@ -1,13 +1,14 @@
 //! Release metadata has no authority until checked by the host.
 pub use super::manifest::*;
+use crate::language::messages::words::joined;
+use crate::language::{Message, messages::extensions as says};
 pub const TARGET: &str = if cfg!(target_os = "macos") { "aarch64-apple-darwin" } else { "x86_64-unknown-linux-musl" };
-pub const INVALID: &str = "Invalid panel release";
 impl Scope {
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> Message {
         match self {
-            Self::Storage => "saving on this device",
-            Self::Project => "project name",
-            Self::Selection => "selected text",
+            Self::Storage => says::saving_here(),
+            Self::Project => says::project_name(),
+            Self::Selection => says::selected_text(),
         }
     }
 }
@@ -33,20 +34,20 @@ impl Approval {
     pub fn approved(self) -> bool {
         matches!(self, Self::Approved | Self::Offline(true))
     }
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> Message {
         match self {
-            Self::Blocked => "Blocked release",
-            Self::Approved => "Approved by Yori",
-            Self::Unlisted => "Unlisted · review publisher",
-            Self::Offline(true) => "Approved · offline cache",
-            Self::Offline(false) => "Unlisted · offline cache",
-            Self::Unavailable => "Policy unavailable · check disk or connection",
-            Self::Busy => "Policy busy · refresh shortly",
-            Self::Damaged => "Policy damaged · restore verified backup",
-            Self::Interrupted => "Reconnect to finish policy refresh",
-            Self::Repaired => "Policy restored · refresh again",
-            Self::Stale => "Approval list expired",
-            Self::Invalid => "Policy rejected · verify signed list",
+            Self::Blocked => says::blocked_release(),
+            Self::Approved => says::approved_by_yori(),
+            Self::Unlisted => says::unlisted(),
+            Self::Offline(true) => joined(says::approved_by_yori(), says::saved_copy()),
+            Self::Offline(false) => joined(says::unlisted(), says::saved_copy()),
+            Self::Unavailable => says::list_unavailable(),
+            Self::Busy => says::list_busy(),
+            Self::Damaged => says::list_damaged(),
+            Self::Interrupted => says::list_interrupted(),
+            Self::Repaired => says::list_restored(),
+            Self::Stale => says::list_expired(),
+            Self::Invalid => says::list_rejected(),
         }
     }
 }
@@ -135,13 +136,14 @@ impl Source {
 
 #[cfg(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64")))]
 impl Package {
-    pub(super) fn verified(bytes: &[u8], source: Source, expected: Option<&str>) -> Result<Self, &'static str> {
+    pub(super) fn verified(bytes: &[u8], source: Source, expected: Option<&str>) -> Result<Self, Message> {
         use super::runtime::signed::{self, Envelope, RELEASE};
-        let envelope = Envelope::verify(bytes, RELEASE).map_err(|_| "Publisher signature verification failed")?;
-        let release: Manifest = super::object::parse(envelope.payload.as_bytes()).map_err(|_| INVALID)?;
+        let envelope = Envelope::verify(bytes, RELEASE).map_err(|_| says::bad_signature())?;
+        let release: Manifest =
+            super::object::parse(envelope.payload.as_bytes()).map_err(|_| says::invalid_release())?;
         let url = expected.unwrap_or(&release.repository);
         if !signed::pin(&release.digest) {
-            return Err(INVALID);
+            return Err(says::invalid_release());
         }
         let identity = source.identity(&release, url, &envelope.key)?;
         Ok(Self {
@@ -165,10 +167,10 @@ impl Package {
 }
 #[cfg(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64")))]
 impl Source {
-    fn identity(&self, release: &Manifest, url: &str, key: &[u8]) -> Result<String, &'static str> {
+    fn identity(&self, release: &Manifest, url: &str, key: &[u8]) -> Result<String, Message> {
         use super::runtime::signed::hash;
         if !release.valid(url) {
-            return Err(INVALID);
+            return Err(says::invalid_release());
         }
         if release.portable() {
             return Ok(hash(

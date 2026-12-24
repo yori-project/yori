@@ -20,7 +20,7 @@ fn one_writer_authenticated_recovery_and_no_silent_reset() {
     assert!(!one.windows(5).any(|w| w == b"draft"));
     vault.save(&directory, &state).unwrap();
     assert_ne!(one, directory.read(STATE).unwrap().unwrap());
-    assert!(directory.replace(STATE, b"bad", 0o600, |_| Err("reject")).is_err());
+    assert!(directory.replace(STATE, b"bad", 0o600, |_| Err(says::not_notarised())).is_err());
     drop(directory);
     let dir = Directory::lock(root.clone()).unwrap();
     assert_eq!(Vault::open(&dir, "sample/main", key).unwrap().1.fields, state.fields);
@@ -28,7 +28,7 @@ fn one_writer_authenticated_recovery_and_no_silent_reset() {
     assert!(
         Vault::open(&dir, "sample/main", |exists| {
             assert!(exists);
-            Err("missing")
+            Err(says::no_key())
         })
         .is_err()
     );

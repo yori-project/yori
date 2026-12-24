@@ -4,7 +4,7 @@
 
 use super::Hit;
 use super::pieces::Ink;
-use crate::language::messages::connect;
+use crate::language::messages::words;
 use crate::model::layout::Rect;
 use crate::model::workspace::Workspace;
 use crate::ui::scene::{Scene, Target};
@@ -17,6 +17,6 @@ pub(super) fn back_arrow(s: &mut Scene, w: &Workspace, ink: &Ink, at: Rect) -> f
     }
     let ui = &ink.look.theme.ui;
     crate::ui::back_button::draw(s, ui, at, ui.dialog, ink.hovered(&Hit::Back));
-    s.hit_area(at, Target::Connect(Hit::Back), ink.show(connect::back()));
+    s.hit_area(at, Target::Connect(Hit::Back), ink.show(words::back()));
     at.x + at.w + 12.0
 }

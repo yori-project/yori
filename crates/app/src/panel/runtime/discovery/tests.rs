@@ -1,4 +1,5 @@
 use super::*;
+use crate::language::messages::extensions as says;
 use crate::panel::runtime::portable::samples::{self, release, seal};
 use serde_json::{Value, json};
 use signed::RELEASE;
@@ -99,7 +100,7 @@ fn a_portable_release_needs_no_apple_team_and_keeps_its_kind() {
     assert!(compare(&update, Some(&portable)).is_ok());
     assert_eq!(published(&both, 47, None).unwrap().portable(), !cfg!(target_os = "macos"));
     let gone = published(&[native("v1.0.2")], 47, Some(&portable.target));
-    let offered = if cfg!(target_os = "macos") { KIND_CHANGED } else { github::NO_RELEASE };
+    let offered = if cfg!(target_os = "macos") { says::kind_changed() } else { says::no_release() };
     assert_eq!(gone.err(), Some(offered));
 }
 
@@ -107,18 +108,18 @@ fn a_portable_release_needs_no_apple_team_and_keeps_its_kind() {
 fn a_native_release_moves_only_to_its_publishers_newer_portable_one() {
     let old = Package::verified(&seal(&native("v1.0.0"), 47), Source::Signed, None).unwrap();
     let both = [native("v1.0.1"), release("v1.0.1")];
-    assert_eq!(chosen(&both, &old), if cfg!(target_os = "macos") { Ok(false) } else { Err(INCOMPATIBLE) });
+    assert_eq!(chosen(&both, &old), if cfg!(target_os = "macos") { Ok(false) } else { Err(says::not_here()) });
     assert_eq!(chosen(&[release("v1.0.1")], &old), Ok(true));
     let compared = |manifest: &Value, seed| {
         let new = Package::verified(&seal(manifest, seed), Source::Signed, None).unwrap();
         compare(&new, Some(&old))
     };
     assert_eq!(compared(&release("v1.0.1"), 47), Ok(()));
-    assert_eq!(compared(&release("v1.0.1"), 48), Err(KIND_CHANGED));
-    assert_eq!(compared(&release("v1.0.0"), 47), Err(KIND_CHANGED));
+    assert_eq!(compared(&release("v1.0.1"), 48), Err(says::kind_changed()));
+    assert_eq!(compared(&release("v1.0.0"), 47), Err(says::kind_changed()));
     let mut renamed = release("v1.0.1");
     renamed["id"] = json!("orchard");
-    assert_eq!(compared(&renamed, 47), Err(KIND_CHANGED));
+    assert_eq!(compared(&renamed, 47), Err(says::kind_changed()));
 }
 
 /// Whether the update found for `old` is a portable one.
@@ -138,7 +139,7 @@ fn an_update_needs_the_same_publisher_a_newer_version_and_the_same_kind() {
     refused(published(&[rebuilt], 47, None).unwrap());
     refused(published(&[release("v1.3.0")], 48, None).unwrap());
     let other = Package::verified(&seal(&native("v1.3.0"), 47), Source::Signed, None).unwrap();
-    assert_eq!(refused(other), KIND_CHANGED);
+    assert_eq!(refused(other), says::kind_changed());
 }
 
 #[test]

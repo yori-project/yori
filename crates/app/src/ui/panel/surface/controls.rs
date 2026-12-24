@@ -10,7 +10,7 @@ enum Row<'a> {
     Label(&'a str, bool),
     Section(&'a str, &'a [Item]),
     Input(u16, &'a str, &'a str, bool, &'a [Item]),
-    Labels(Vec<String>),
+    Labels(Vec<Message>),
     Lanes(&'a [List]),
     Cards(&'a [List], usize, u16),
     Items(Vec<Option<&'a Item>>),
@@ -35,10 +35,10 @@ pub(super) fn draw(c: &mut Canvas, panel: &Panel, rect: Rect, view: &View) {
     }
     let nav = Rect { y: rect.y + available, w: (rect.w - 6.0) / 2.0, ..rect };
     if page > 0 {
-        button(c, nav, Hit::Page(page - 1), "Previous", panel)
+        button(c, nav, Hit::Page(page - 1), words::previous(), panel)
     }
     if page + 1 < pages.len() {
-        button(c, Rect { x: nav.right() + 6.0, ..nav }, Hit::Page(page + 1), "Next", panel)
+        button(c, Rect { x: nav.right() + 6.0, ..nav }, Hit::Page(page + 1), words::next(), panel)
     }
 }
 
@@ -77,7 +77,9 @@ fn layout(components: &[Component]) -> Vec<Row<'_>> {
 }
 
 fn columns<'a>(rows: &mut Vec<Row<'a>>, groups: &[(&str, &'a [Item])]) {
-    rows.push(Row::Labels(groups.iter().map(|(s, items)| format!("{s}  ·  {}", items.len())).collect()));
+    rows.push(Row::Labels(
+        groups.iter().map(|(s, items)| joined(Theirs::name(*s), Theirs::number(items.len()))).collect(),
+    ));
     let count = groups.iter().map(|(_, items)| items.len()).max().unwrap_or_default();
     for index in 0..count {
         rows.push(Row::Items(groups.iter().map(|(_, items)| items.get(index)).collect()));
@@ -119,7 +121,8 @@ fn draw_row(c: &mut Canvas, panel: &Panel, rect: Rect, row: &Row, turn: u64) {
             } else {
                 Type { colour: c.ui().secondary, ..set }
             };
-            c.fitted(rect, text, value);
+            let value = c.look.show(Theirs::typed(*value));
+            c.fitted_shown(rect, text, value);
         }
         Row::Section(label, items) => {
             let header = Rect { y: rect.y + 8., h: rect.h - 8., ..rect };
@@ -129,12 +132,12 @@ fn draw_row(c: &mut Canvas, panel: &Panel, rect: Rect, row: &Row, turn: u64) {
         }
         Row::Input(id, label, value, multi, items) => {
             let field = inline_actions(c, panel, rect, turn, items);
-            editor(c, panel, field, Field::Input(*id), (label, value, *multi));
+            editor(c, panel, field, Field::Input(*id), (Theirs::name(*label).into(), value, *multi));
         }
         Row::Lanes(lanes) => {
             for (i, lane) in lanes.iter().enumerate() {
-                let title = format!("{}  ·  {}", lane.label, lane.items.len());
-                button(c, cell(rect, lanes.len(), i), Hit::Lane(lane.id), &title, panel);
+                let title = joined(Theirs::name(&lane.label), Theirs::number(lane.items.len()));
+                button(c, cell(rect, lanes.len(), i), Hit::Lane(lane.id), title, panel);
             }
         }
         Row::Cards(lanes, index, selected) => {
@@ -148,12 +151,13 @@ fn draw_row(c: &mut Canvas, panel: &Panel, rect: Rect, row: &Row, turn: u64) {
                             8.,
                         );
                     }
-                    button(c, area, Hit::Button(turn, card.id), &card.label, panel);
+                    button(c, area, Hit::Button(turn, card.id), Theirs::name(&card.label), panel);
                 } else {
                     let target = Target::Panel(panel.generation, Hit::Lane(lane.id));
                     if panel.drag.is_some() {
                         c.s.boxed(area, c.ui().selected, c.ui().focus, 1., 6.);
-                        c.fitted(area, set, &lane.label);
+                        let name = c.look.show(Theirs::name(&lane.label));
+                        c.fitted_shown(area, set, name);
                     }
                     c.s.hit_area(area, target, "");
                 }
@@ -161,7 +165,8 @@ fn draw_row(c: &mut Canvas, panel: &Panel, rect: Rect, row: &Row, turn: u64) {
         }
         Row::Labels(labels) => {
             for (i, label) in labels.iter().enumerate() {
-                c.fitted(cell(rect, labels.len(), i), Type { colour: c.ui().muted, ..set }, label);
+                let label = c.look.show(label.clone());
+                c.fitted_shown(cell(rect, labels.len(), i), Type { colour: c.ui().muted, ..set }, label);
             }
         }
         Row::Items(items) => draw_items(c, panel, rect, turn, items),
@@ -171,7 +176,7 @@ fn draw_row(c: &mut Canvas, panel: &Panel, rect: Rect, row: &Row, turn: u64) {
 fn draw_items(c: &mut Canvas, panel: &Panel, rect: Rect, turn: u64, items: &[Option<&Item>]) {
     for (i, item) in items.iter().enumerate() {
         if let Some(item) = item {
-            button(c, cell(rect, items.len(), i), Hit::Button(turn, item.id), &item.label, panel);
+            button(c, cell(rect, items.len(), i), Hit::Button(turn, item.id), Theirs::name(&item.label), panel);
         }
     }
 }
@@ -179,7 +184,8 @@ fn draw_items(c: &mut Canvas, panel: &Panel, rect: Rect, turn: u64, items: &[Opt
 fn section(c: &mut Canvas, rect: Rect, label: &str) {
     let title = Type { face: Face::UiSemibold, size: c.look.ui_size + 3., colour: c.ui().text };
     c.s.rect(Rect { x: rect.x, y: rect.y + 5., w: 3., h: rect.h - 10. }, c.ui().accent, 1.5);
-    c.fitted(Rect { x: rect.x + 11., w: rect.w - 14., ..rect }, title, label);
+    let label = c.look.show(Theirs::name(label));
+    c.fitted_shown(Rect { x: rect.x + 11., w: rect.w - 14., ..rect }, title, label);
 }
 
 fn inline_actions(c: &mut Canvas, panel: &Panel, mut rect: Rect, turn: u64, items: &[Item]) -> Rect {
@@ -189,7 +195,7 @@ fn inline_actions(c: &mut Canvas, panel: &Panel, mut rect: Rect, turn: u64, item
     for item in items.iter().rev() {
         let width = (c.measure(set, &item.label) + 28.).max(62.).min(max);
         let control = Rect { x: rect.right() - width, w: width, y: rect.bottom() - h, h };
-        button(c, control, Hit::Button(turn, item.id), &item.label, panel);
+        button(c, control, Hit::Button(turn, item.id), Theirs::name(&item.label), panel);
         rect.w -= width + 6.;
     }
     rect

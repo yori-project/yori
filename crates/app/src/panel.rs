@@ -13,6 +13,8 @@ mod consent;
 mod delivery;
 mod editing;
 mod ending;
+use crate::language::Languages;
+use crate::language::Message;
 pub(crate) use consent::Transfer;
 pub(crate) use delivery::Aftermath;
 use package::{Installed, Notes, Package, Scope};
@@ -41,8 +43,8 @@ pub(crate) struct Panel {
     pub visible: bool,
     pub browser: browser::Browser,
     pub stage: Stage,
-    pub problem: Option<&'static str>,
-    rejected_edit: Option<&'static str>,
+    pub problem: Option<Message>,
+    rejected_edit: Option<Message>,
     pub focus: Option<Field>,
     pub cursor: usize,
     pub page: Page,
@@ -76,12 +78,13 @@ impl Default for Page {
 /// A reply is routed to exactly one instance.
 pub struct Delivery {
     instance: Arc<()>,
-    result: Result<Response, &'static str>,
+    result: Result<Response, Message>,
 }
 
 enum Response {
     Catalog(Box<browser::Catalog>),
     Cleared,
+    Removed,
     View(View),
     Review(Arc<Package>),
 }
@@ -96,7 +99,7 @@ pub(crate) enum Stage {
     RemoveInstalled,
     Pending(Session),
     Ready(Session, View),
-    Stopped(&'static str),
+    Stopped(Message),
 }
 
 /// The native editor with keyboard focus.
@@ -324,11 +327,12 @@ impl Panel {
         }
     }
 
-    pub fn fixture_view(&self) -> serde_json::Value {
+    pub fn fixture_view(&self, languages: &Languages) -> serde_json::Value {
         if self.visible
             && let Stage::Install(url) = &self.stage
         {
-            return serde_json::json!({"repository":url,"problem":self.problem});
+            let problem = self.problem.as_ref().map(|why| languages.show(&why.clone().into()).text().to_string());
+            return serde_json::json!({"repository":url,"problem":problem});
         }
         if self.visible
             && let Stage::Ready(_, view) = &self.stage
@@ -360,8 +364,8 @@ fn serve(
     _: std::sync::mpsc::Receiver<Work>,
     _: session::Latest,
     _: impl Fn(View) -> bool,
-) -> Result<(), &'static str> {
-    Err("panel isolation is unavailable on this platform")
+) -> Result<session::Served, Message> {
+    Err(crate::language::messages::extensions::not_here())
 }
 
 #[cfg(test)]

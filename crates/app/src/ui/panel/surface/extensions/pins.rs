@@ -15,7 +15,7 @@ pub(super) struct Pins {
 }
 
 struct Pin {
-    label: &'static str,
+    label: Shown,
     colour: Rgba,
     width: f32,
 }
@@ -27,21 +27,23 @@ pub(super) fn of(c: &mut Canvas, e: &Entry) -> Pins {
     let mut width = -GAP;
     let mut pins = vec![];
     for (label, colour) in [source, review(c, e.package.approval)] {
-        let pin = Pin { label, colour, width: c.measure(style(c, colour), label).ceil() + 2. * PAD };
+        let label = c.look.show(label);
+        let width_of_label = c.measure(style(c, colour), label.text()).ceil();
+        let pin = Pin { label, colour, width: width_of_label + 2. * PAD };
         width += pin.width + GAP;
         pins.push(pin);
     }
     Pins { width, pins }
 }
 
-fn review(c: &Canvas, approval: Approval) -> (&'static str, Rgba) {
+fn review(c: &Canvas, approval: Approval) -> (Message, Rgba) {
     let ui = c.ui();
     match approval {
-        Approval::Approved | Approval::Offline(true) => ("Approved", ui.running),
-        Approval::Unlisted | Approval::Offline(false) => ("Unapproved", ui.unreachable),
-        Approval::Blocked => ("Blocked", ui.needs_you_text),
+        Approval::Approved | Approval::Offline(true) => (says::approved(), ui.running),
+        Approval::Unlisted | Approval::Offline(false) => (says::unapproved(), ui.unreachable),
+        Approval::Blocked => (says::blocked(), ui.needs_you_text),
         // Its page and the list say the rest: what to do about it.
-        other => (other.label().split(" · ").next().unwrap_or_default(), ui.needs_you_text),
+        _ => (says::unchecked(), ui.needs_you_text),
     }
 }
 
@@ -56,7 +58,7 @@ impl Pins {
         for pin in &self.pins {
             let r = Rect::new(x, row.y + (row.h - HEIGHT) / 2., pin.width, HEIGHT);
             c.s.rect(r, pin.colour.with_alpha(0.14), HEIGHT / 2.);
-            c.text(Rect { x: r.x + PAD, ..r }, style(c, pin.colour), pin.label);
+            c.text(Rect { x: r.x + PAD, ..r }, style(c, pin.colour), pin.label.clone());
             x = r.right() + GAP;
         }
     }

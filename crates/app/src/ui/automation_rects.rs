@@ -98,7 +98,7 @@ impl App {
         sidebar::add_machine_rows_drawn(s, &self.ui().scene.machine_rows);
         self.add_agents_view_drawn(s);
         if crate::panel::fixture() {
-            s["panel"] = self.workspace.win().panel.fixture_view();
+            s["panel"] = self.workspace.win().panel.fixture_view(&self.workspace.languages);
             s["reading_clipboard"] = json!(self.paste_reading);
         }
         hit_rects::add_hit_rects(s, &self.ui().scene.hits);

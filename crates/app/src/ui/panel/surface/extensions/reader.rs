@@ -25,19 +25,26 @@ impl Reader {
 
     /// One of the page's own headings, under a line across it, which no
     /// heading of the publisher's has.
-    pub fn section(&mut self, c: &mut Canvas, name: &str) {
+    pub fn section(&mut self, c: &mut Canvas, name: Message) {
         self.at.y += 24.;
         c.s.rect(Rect { h: 1., ..self.at }, c.ui().divider, 0.);
         self.at.y += 16.;
         let style = Type { face: Face::UiSemibold, size: c.look.ui_size + 5., colour: c.ui().text };
-        self.lines(c, style, 0., name);
+        let name = c.look.show(name);
+        self.lines(c, style, 0., &name);
         self.at.y += 2.;
     }
 
     /// Yori's own words.
-    pub fn text(&mut self, c: &mut Canvas, text: &str) {
+    pub fn text(&mut self, c: &mut Canvas, text: impl Into<Said>) {
         self.at.y += 8.;
-        self.lines(c, body(c), 0., text);
+        self.next_line(c, text);
+    }
+
+    /// More of Yori's own words, right under the last.
+    pub fn next_line(&mut self, c: &mut Canvas, text: impl Into<Said>) {
+        let text = c.look.show(text);
+        self.lines(c, plain(c), 0., &text);
     }
 
     /// Room `height` tall for a control.
@@ -55,12 +62,13 @@ impl Reader {
         }
     }
 
-    pub fn item(&mut self, c: &mut Canvas, marker: &str, text: &str) {
+    pub fn item(&mut self, c: &mut Canvas, marker: &str, text: impl Into<Said>) {
         self.at.y += 4.;
-        let body = body(c);
+        let body = plain(c);
+        let (marker, text) = (c.look.show(Theirs::typed(marker)), c.look.show(text));
+        let indent = c.measure(body, marker.text()).max(8.) + 10.;
         self.line(c, body, marker);
-        let indent = c.measure(body, marker).max(8.) + 10.;
-        self.lines(c, body, indent, text);
+        self.lines(c, body, indent, &text);
     }
 
     fn block(&mut self, c: &mut Canvas, block: Block) {
@@ -68,45 +76,46 @@ impl Reader {
             Block::Heading { level, text } => {
                 self.at.y += 14.;
                 let size = c.look.ui_size + if level == 1 { 3. } else { 1. };
-                self.lines(c, Type { face: Face::UiSemibold, size, colour: c.ui().text }, 0., &text);
+                self.lines(
+                    c,
+                    Type { face: Face::UiSemibold, size, colour: c.ui().text },
+                    0.,
+                    &c.look.show(Theirs::typed(text)),
+                );
             }
-            Block::Item { marker, text } => self.item(c, &marker, &text),
+            Block::Item { marker, text } => self.item(c, &marker, Theirs::typed(text)),
             Block::Paragraph(text) => {
                 self.at.y += 8.;
-                self.lines(c, body(c), 0., &text);
+                self.lines(c, plain(c), 0., &c.look.show(Theirs::typed(text)));
             }
             Block::Code(lines) => {
                 self.at.y += 8.;
-                let style = Type { face: Face::Mono, ..body(c) };
+                let style = Type { face: Face::Mono, ..plain(c) };
                 for line in lines {
-                    self.lines(c, style, 12., &line);
+                    self.lines(c, style, 12., &c.look.show(Theirs::typed(line)));
                 }
             }
         }
     }
 
     /// `text` over as many lines as it needs, `indent` in from the left.
-    fn lines(&mut self, c: &mut Canvas, style: Type, indent: f32, text: &str) {
+    fn lines(&mut self, c: &mut Canvas, style: Type, indent: f32, text: &Shown) {
         let width = self.at.w.min(MEASURE) - indent;
         let left = self.at.x;
         self.at.x += indent;
-        for range in visual_rows(text, |s| c.measure(style, s) <= width) {
-            self.line(c, style, &text[range]);
+        for line in rows_shown(c, style, text, width) {
+            self.line(c, style, line);
             self.at.y += line_height(style);
         }
         self.at.x = left;
     }
 
-    fn line(&self, c: &mut Canvas, style: Type, text: &str) {
+    fn line(&self, c: &mut Canvas, style: Type, text: Shown) {
         let row = Rect { h: line_height(style), ..self.at };
         if row.bottom() > self.view.y && row.y < self.view.bottom() {
             c.text(row, style, text);
         }
     }
-}
-
-fn body(c: &Canvas) -> Type {
-    Type { face: Face::Ui, size: c.look.ui_size, colour: c.ui().secondary }
 }
 
 fn line_height(style: Type) -> f32 {

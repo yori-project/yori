@@ -237,7 +237,7 @@ fn broken_update(app: &AppSocket, root: &Path, out: &Path) -> Result<()> {
     let snapshot = proof_file(root, "fixture-data-", "notes.json")?;
     fs::write(root.join(UPDATE), b"truncated")?;
     click(app, "Install anyway")?;
-    wait_for(app, |s| state::labels(s).iter().any(|label| label.ends_with("was kept · reopen it")))?;
+    wait_for(app, |s| state::labels(s).iter().any(|label| label.ends_with("was kept: reopen it")))?;
     ensure!(proof_file(root, "fixture-index-", "manifest")? == previous);
     ensure!(proof_file(root, "fixture-data-", "notes.json")? == snapshot);
     app.shot(&out.join("failed-update.png"), None)?;

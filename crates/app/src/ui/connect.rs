@@ -321,7 +321,7 @@ fn advanced_view(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mut Fonts, x: 
     let add = ink.show(chat::add());
     let bw = button_w(fonts, ink, &add);
     button(s, ink, fonts, x + inner - bw, y, &add, &ink.show(connect::add_device()), Hit::AddKey, true);
-    link(s, ink, fonts, x, y + (BUTTON - line_h) / 2.0, line_h, &ink.show(connect::back()), Hit::Back);
+    link(s, ink, fonts, x, y + (BUTTON - line_h) / 2.0, line_h, &ink.show(words::back()), Hit::Back);
     y += BUTTON;
     if let Some(why) = &c.refused {
         y = para(s, fonts, ink.small, x, y + 10.0, inner, ui.needs_you_text, &ink.show(why.clone()));

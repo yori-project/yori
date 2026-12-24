@@ -1,4 +1,5 @@
 use super::*;
+use crate::language::messages::extensions as says;
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use std::os::unix::fs::DirBuilderExt;
 
@@ -77,10 +78,10 @@ fn transport_error_refuses_this_review_but_preserves_the_next_offline_review() {
         let bytes = serde_json::to_vec(&Envelope { key: root().key, payload, signature }).unwrap();
         refresh_in(&dir, root(), |_| Ok(Some(bytes.clone()))).unwrap();
         drop(dir);
-        for error in ["Invalid approval response", "Unexpected approval response"] {
+        for error in [says::list_rejected(), says::list_rejected()] {
             let dir = Directory::lock(path.into()).unwrap();
             let result = refresh_in(&dir, root(), |_| {
-                assert_eq!(Directory::lock(path.into()).err(), Some(super::super::storage::BUSY));
+                assert_eq!(Directory::lock(path.into()).err(), Some(says::open_elsewhere()));
                 assert!(dir.read(REFRESHING).unwrap().is_none());
                 Err(error)
             });
@@ -112,7 +113,10 @@ fn offline_and_failed_downloads_leave_an_older_interruption_intact() {
         let offline = || refresh_in(&dir, authority_fixture(), |_| Ok(None));
         assert_eq!(offline().err(), Some(Failure::Interrupted));
         assert_eq!(dir.read(REFRESHING).unwrap().unwrap(), b"prior");
-        assert_eq!(refresh_in(&dir, authority_fixture(), |_| Err("truncated")).err(), Some(Failure::Unavailable));
+        assert_eq!(
+            refresh_in(&dir, authority_fixture(), |_| Err(says::list_rejected())).err(),
+            Some(Failure::Unavailable)
+        );
         assert_eq!(dir.read(REFRESHING).unwrap().unwrap(), b"prior");
         assert_eq!(offline().err(), Some(Failure::Interrupted));
         let policy = refresh_in(&dir, authority_fixture(), |_| Ok(Some(BLOCK.to_vec()))).unwrap().unwrap();

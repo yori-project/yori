@@ -6,6 +6,7 @@ use super::sizes::Sizes;
 use super::{blocks, text};
 use crate::language::Theirs;
 use crate::language::messages::changes;
+use crate::language::messages::words;
 use crate::model::changes::{Hit, List};
 use crate::model::layout::Rect;
 use crate::ui::canvas::Canvas;
@@ -64,7 +65,7 @@ fn message(c: &mut Canvas, card: Card, field: Rect) {
 /// The commit button: "Commit 1 staged file", or what stops a commit.
 fn commit_button(c: &mut Canvas, card: Card, commit: Rect) {
     let (ui, z, view) = (c.ui(), Sizes::of(c.look), card.view);
-    let label = c.look.show(if view.busy() { changes::working() } else { view.commit_label() });
+    let label = c.look.show(if view.busy() { words::working() } else { view.commit_label() });
     let can = view.staged_count() > 0 && view.compare == Compare::Uncommitted && view.files(List::Conflicts).is_empty();
     let target = Target::Changes(card.pane, Hit::Commit);
     let fill = if !can {

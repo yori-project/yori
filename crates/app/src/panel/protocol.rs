@@ -1,5 +1,6 @@
 //! The app validates every guest value independently of the authoring crate.
 use super::object;
+use crate::language::{Message, messages::extensions as says};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -26,7 +27,6 @@ impl View {
 
 pub(super) use super::manifest::API;
 pub(super) const MAX_LINE: usize = 2 * 1024 * 1024;
-const INVALID: &str = "invalid panel reply";
 
 #[derive(Serialize)]
 pub(super) struct Request {
@@ -60,22 +60,22 @@ impl Default for Snapshot {
 }
 
 impl Snapshot {
-    pub fn opening(&self) -> Result<Request, &'static str> {
+    pub fn opening(&self) -> Result<Request, Message> {
         let mut ids = BTreeSet::new();
         if self.api != API
             || self.fields.len() > 8
             || !valid_state(&self.state)
             || !self.fields.iter().all(|f| f.id > 0 && ids.insert(f.id) && valid_value(&f.value, true))
         {
-            return Err("incompatible saved panel");
+            return Err(says::cannot_restore());
         }
         Ok(Request { api: API, turn: 0, action: Action::Open, fields: self.fields.clone(), state: self.state.clone() })
     }
 
-    pub fn accept(&mut self, view: &View) -> Result<(), &'static str> {
+    pub fn accept(&mut self, view: &View) -> Result<(), Message> {
         let fields = view.fields();
         if view.turn == 0 && !self.fields.is_empty() && self.fields != fields {
-            return Err("panel cannot restore saved fields");
+            return Err(says::cannot_restore());
         }
         self.fields = fields;
         self.state.clone_from(&view.state);
@@ -151,13 +151,13 @@ pub(crate) struct Item {
 }
 
 impl View {
-    pub(super) fn parse(bytes: &[u8], turn: u64) -> Result<Self, &'static str> {
+    pub(super) fn parse(bytes: &[u8], turn: u64) -> Result<Self, Message> {
         if bytes.len() > MAX_LINE {
-            return Err(INVALID);
+            return Err(says::bad_reply());
         }
-        let view: Self = object::parse(bytes).map_err(|_| INVALID)?;
+        let view: Self = object::parse(bytes).map_err(|_| says::bad_reply())?;
         if view.api != API || view.turn != turn || !view.valid() {
-            return Err(INVALID);
+            return Err(says::bad_reply());
         }
         Ok(view)
     }

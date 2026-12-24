@@ -211,13 +211,13 @@ fn draw_agent_row(c: &mut Canvas, row: Rect, entry: &Entry, selected: bool) -> f
 fn draw_footer(c: &mut Canvas, step: Step, row: Rect) -> f32 {
     let mut lx = row.x;
     if step.prev().is_some() {
-        let back = quick_start::back();
+        let back = words::back();
         let w = button_width(c, &back);
         draw_button(c, Rect::new(lx, row.y, w, row.h), Btn { label: back, hit: Hit::Back, primary: false });
         lx += w + 8.0;
     }
     if step.next().is_some() {
-        let (skip, next) = (quick_start::skip(), quick_start::next());
+        let (skip, next) = (quick_start::skip(), words::next());
         let sw = button_width(c, &skip);
         draw_button(c, Rect::new(lx, row.y, sw, row.h), Btn { label: skip, hit: Hit::Skip, primary: false });
         let nw = button_width(c, &next);

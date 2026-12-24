@@ -1,5 +1,6 @@
 use super::super::{cpu, pipe};
 use super::{Result, Sandbox};
+use crate::language::messages::extensions as says;
 use std::{
     io,
     os::unix::process::CommandExt,
@@ -10,7 +11,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-const DENIED: &str = "Cannot enforce panel isolation";
 const INTERVAL: Duration = Duration::from_millis(40);
 const MAX_RESIDENT: u64 = 64 * 1024 * 1024;
 const PROFILE: &str = r#"(version 1)
@@ -27,33 +27,33 @@ const PROFILE: &str = r#"(version 1)
 "#;
 
 pub(super) fn prove(path: &Path) -> Result<()> {
-    std::fs::File::open("/etc/hosts").map_err(|_| DENIED)?;
+    std::fs::File::open("/etc/hosts").map_err(|_| says::not_isolated())?;
     let deadline = Instant::now() + super::super::WITHIN;
     // The independent one-shot probe must exit successfully. It keeps
     // its original CPU cap and has no sampler racing its exit check.
     let mut probe = Sandbox(spawn(path, 5)?, None);
-    pipe::nonblocking(&probe.0).map_err(|_| DENIED)?;
-    let reply = pipe::exchange(&mut probe.0, b"probe\n", deadline).map_err(|_| DENIED)?;
+    pipe::nonblocking(&probe.0).map_err(|_| says::not_isolated())?;
+    let reply = pipe::exchange(&mut probe.0, b"probe\n", deadline).map_err(|_| says::not_isolated())?;
     if reply != b"denied" {
-        return Err(DENIED);
+        return Err(says::not_isolated());
     }
     while Instant::now() < deadline {
-        if let Some(status) = probe.0.try_wait().map_err(|_| DENIED)? {
-            return status.success().then_some(()).ok_or(DENIED);
+        if let Some(status) = probe.0.try_wait().map_err(|_| says::not_isolated())? {
+            return status.success().then_some(()).ok_or_else(says::not_isolated);
         }
         thread::sleep(INTERVAL);
     }
-    Err(DENIED)
+    Err(says::not_isolated())
 }
 
 pub(super) fn guest(path: &Path) -> Result<Sandbox> {
-    Sandbox::prepare(spawn(path, cpu::CEILING)?).map_err(|_| DENIED)
+    Sandbox::prepare(spawn(path, cpu::CEILING)?).map_err(|_| says::not_isolated())
 }
 
 fn spawn(path: &Path, cpu_seconds: u64) -> Result<std::process::Child> {
-    cpu::require_waitable_children().map_err(|_| DENIED)?;
-    let executable = path.canonicalize().map_err(|_| DENIED)?;
-    let value = executable.to_str().ok_or(DENIED)?;
+    cpu::require_waitable_children().map_err(|_| says::not_isolated())?;
+    let executable = path.canonicalize().map_err(|_| says::not_isolated())?;
+    let value = executable.to_str().ok_or_else(says::not_isolated)?;
     let mut command = Command::new("/usr/bin/sandbox-exec");
     command
         .arg("-D")
@@ -68,7 +68,7 @@ fn spawn(path: &Path, cpu_seconds: u64) -> Result<std::process::Child> {
     let limit = descriptor_ceiling()?;
     // SAFETY: detach uses scalar libc operations with no allocation or locks.
     unsafe { command.pre_exec(move || detach(limit, cpu_seconds)) };
-    command.spawn().map_err(|_| DENIED)
+    command.spawn().map_err(|_| says::not_isolated())
 }
 
 // A descriptor opened before a lowered soft limit can exceed OPEN_MAX.
@@ -86,7 +86,7 @@ pub(super) fn descriptor_ceiling() -> Result<i32> {
         )
     };
     if status != 0 || size != std::mem::size_of_val(&maximum) || maximum < 3 {
-        return Err(DENIED);
+        return Err(says::not_isolated());
     }
     Ok(maximum)
 }
@@ -134,7 +134,7 @@ impl Monitor {
     pub fn start(child: &Sandbox, owner: std::os::unix::net::UnixStream) -> Result<Self> {
         let pid = child.0.id() as libc::pid_t;
         if !within_limit(pid) {
-            return Err(DENIED);
+            return Err(says::not_isolated());
         }
         let (stop, rx) = mpsc::channel();
         let thread = thread::Builder::new()
@@ -148,7 +148,7 @@ impl Monitor {
                     }
                 }
             })
-            .map_err(|_| DENIED)?;
+            .map_err(|_| says::not_isolated())?;
         Ok(Self { stop, thread: Some(thread) })
     }
 

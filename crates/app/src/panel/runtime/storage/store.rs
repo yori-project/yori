@@ -1,7 +1,8 @@
 //! What one panel saved on this device, found by its publisher, repository
 //! and id. New data is an ordinary file that only the user's account can
 //! open. A panel that has an encrypted vault keeps using it.
-use super::{super::signed, Directory, KEPT, MAX_FILE, Result, Snapshot, WRITE, vault};
+use super::{super::signed, Directory, KEPT, MAX_FILE, Result, Snapshot, vault};
+use crate::language::messages::extensions as says;
 use crate::panel::{
     object,
     package::{Package, Scope},
@@ -12,12 +13,8 @@ use zeroize::Zeroizing;
 
 const NOTES: &str = "notes.json";
 const FORMAT: u8 = 1;
-const UNREADABLE: &str = "Saved data cannot be read · it was left as it is";
-pub const UNCHECKED: &str = "Cannot check for saved data · check the app folder's permissions";
 /// What the review page said about storage no longer holds.
-pub const CHANGED: &str = "Saved data changed · review again";
 /// Only another version of the app can leave both. Neither is guessed at.
-const TWO_COPIES: &str = "Saved data exists twice, encrypted and not · see the private panel guide";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Form {
@@ -53,7 +50,7 @@ impl Store {
         let brought = super::super::handover::notes(package)?;
         let form = form(package)?;
         if package.encrypted != (form == Form::Encrypted) {
-            return Err(CHANGED);
+            return Err(says::review_again());
         }
         let store = Self::locked(package, form)?;
         let snapshot = brought.map_or_else(|| store.restore(), Ok)?;
@@ -63,7 +60,7 @@ impl Store {
     fn locked(package: &Package, form: Form) -> Result<Self> {
         let account = account(package, form);
         if form == Form::Encrypted && exists(package, Form::Plain)? {
-            return Err(TWO_COPIES);
+            return Err(says::saved_twice());
         }
         let directory = Directory::lock(folder(package, form))?;
         let writer = match form {
@@ -86,11 +83,11 @@ impl Store {
             return vault.restore(&self.directory);
         }
         let Some(bytes) = self.directory.read(NOTES)? else { return Ok(Snapshot::default()) };
-        let notes: Notes<Snapshot> = object::parse(&bytes).map_err(|_| UNREADABLE)?;
+        let notes: Notes<Snapshot> = object::parse(&bytes).map_err(|_| says::saved_unreadable())?;
         if notes.format != FORMAT || notes.account != self.account {
-            return Err(UNREADABLE);
+            return Err(says::saved_unreadable());
         }
-        notes.snapshot.opening().map_err(|_| UNREADABLE)?;
+        notes.snapshot.opening().map_err(|_| says::saved_unreadable())?;
         Ok(notes.snapshot)
     }
 
@@ -99,9 +96,9 @@ impl Store {
             return vault.save(&self.directory, snapshot);
         }
         let notes = Notes { format: FORMAT, account: self.account.clone(), snapshot };
-        let bytes = serde_json::to_vec(&notes).map_err(|_| WRITE)?;
+        let bytes = serde_json::to_vec(&notes).map_err(|_| says::not_saved())?;
         if bytes.len() as u64 > MAX_FILE {
-            return Err(WRITE);
+            return Err(says::not_saved());
         }
         self.directory.replace(NOTES, &bytes, 0o600, |_| Ok(()))
     }
@@ -128,7 +125,7 @@ fn set_aside_before(package: &Package) -> Result<bool> {
     let Some(entries) = present(fs::read_dir(folder(package, Form::Encrypted)))? else { return Ok(false) };
     let kept = format!("{}{KEPT}", vault::STATE);
     for entry in entries {
-        if entry.map_err(|_| UNCHECKED)?.file_name().to_string_lossy().starts_with(&kept) {
+        if entry.map_err(|_| says::saved_unchecked())?.file_name().to_string_lossy().starts_with(&kept) {
             return Ok(true);
         }
     }
@@ -139,7 +136,7 @@ fn present<T>(found: io::Result<T>) -> Result<Option<T>> {
     match found {
         Ok(found) => Ok(Some(found)),
         Err(why) if why.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(_) => Err(UNCHECKED),
+        Err(_) => Err(says::saved_unchecked()),
     }
 }
 
@@ -179,7 +176,7 @@ fn key(account: &str) -> Result<Zeroizing<Vec<u8>>> {
     #[cfg(target_os = "linux")]
     {
         let _ = account;
-        Err("Encrypted data opens only on the Mac that saved it")
+        Err(says::no_key())
     }
 }
 
@@ -211,7 +208,7 @@ pub fn put_back(package: &Package, store: Option<&Store>, copy: &str) -> Result<
     let name = file(form(package)?);
     let hash = copy.strip_prefix(name).and_then(|rest| rest.strip_prefix(KEPT));
     if !hash.is_some_and(signed::pin) {
-        return Err(UNREADABLE);
+        return Err(says::saved_unreadable());
     }
     if has_data(package)? {
         return Ok(());

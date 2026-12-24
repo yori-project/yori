@@ -7,10 +7,11 @@ use super::{
         store::{self, Form, Store},
     },
 };
+use crate::language::messages::extensions as says;
 use crate::{
     panel::{
         Extension, fixture, object,
-        package::{self, INVALID, Installed, Package, Source},
+        package::{self, Installed, Package, Source},
     },
     paths::Paths,
 };
@@ -34,7 +35,7 @@ struct Asset {
 
 pub(in crate::panel) fn inspect(url: &str) -> Result<Package> {
     if !package::repository(url) {
-        return Err("Enter https://github.com/owner/repo");
+        return Err(says::enter_url());
     }
     let mut p = match installed(url)? {
         Some(mut p) => {
@@ -55,14 +56,14 @@ pub(in crate::panel) fn inspect_choice(url: &str, choice: Option<&Package>) -> R
             compare(wanted, installed.as_ref())?;
             let p = if fixture() { controlled_version(url, Some(&wanted.version))? } else { tagged(url, wanted)? };
             if p.fingerprint != wanted.fingerprint {
-                return Err("Changed release · refresh Extensions");
+                return Err(says::refresh_again());
             }
             p
         }
         Some(wanted) => {
-            let old = installed.as_ref().ok_or(BAD_CACHE)?;
+            let old = installed.as_ref().ok_or_else(says::bad_record)?;
             if wanted.fingerprint != old.fingerprint {
-                return Err(BAD_CACHE);
+                return Err(says::bad_record());
             }
             old.clone()
         }
@@ -81,7 +82,7 @@ pub(in crate::panel) fn inspect_choice(url: &str, choice: Option<&Package>) -> R
         && expected.generation != p.generation
         && p.approval.permitted()
     {
-        return Err("Policy changed · refresh Extensions");
+        return Err(says::refresh_again());
     }
     Ok(p)
 }
@@ -93,9 +94,6 @@ pub(super) fn compared_with(package: &mut Package, installed: Option<&Package>) 
     Ok(())
 }
 
-const KIND_CHANGED: &str = "Publisher changed the panel type · installed release kept";
-pub(super) const INCOMPATIBLE: &str = "This panel does not run on this device";
-
 fn compare(new: &Package, old: Option<&Package>) -> Result<()> {
     if let Some(old) = old
         && new.fingerprint != old.fingerprint
@@ -103,9 +101,9 @@ fn compare(new: &Package, old: Option<&Package>) -> Result<()> {
         && !new.moves_from(old)
     {
         if new.portable() != old.portable() {
-            return Err(KIND_CHANGED);
+            return Err(says::kind_changed());
         }
-        return Err("Wrong publisher, identity or version");
+        return Err(says::other_publisher());
     }
     Ok(())
 }
@@ -127,22 +125,24 @@ fn fixtures() -> Result<Vec<Envelope>> {
     if super::fixture::enabled() {
         return super::fixture::releases();
     }
-    let mut fixtures: Vec<Envelope> =
-        serde_json::from_str(include_str!("../../../tests/fixtures/packages.json")).map_err(|_| INVALID)?;
-    fixtures
-        .push(serde_json::from_str(include_str!("../../../tests/fixtures/releases/update.json")).map_err(|_| INVALID)?);
+    let mut fixtures: Vec<Envelope> = serde_json::from_str(include_str!("../../../tests/fixtures/packages.json"))
+        .map_err(|_| says::invalid_release())?;
+    fixtures.push(
+        serde_json::from_str(include_str!("../../../tests/fixtures/releases/update.json"))
+            .map_err(|_| says::invalid_release())?,
+    );
     Ok(fixtures)
 }
 
 #[cfg(feature = "harness")]
 fn controlled_version(url: &str, tag: Option<&str>) -> Result<Package> {
     for signed in fixtures()? {
-        let m: Manifest = object::parse(signed.payload.as_bytes()).map_err(|_| INVALID)?;
+        let m: Manifest = object::parse(signed.payload.as_bytes()).map_err(|_| says::invalid_release())?;
         if m.repository == url
             && Source::Fixture.targets().contains(&m.target.as_str())
             && tag.is_none_or(|v| v == m.version)
         {
-            let bytes = serde_json::to_vec(&signed).map_err(|_| INVALID)?;
+            let bytes = serde_json::to_vec(&signed).map_err(|_| says::invalid_release())?;
             let name = format!("yori-panel-{}.json", m.target);
             let metadata = serde_json::json!({
                 "id":1,"tag_name":m.version,"draft":false,"prerelease":false,"body":null,"author":{"login":"sample"},
@@ -153,22 +153,22 @@ fn controlled_version(url: &str, tag: Option<&str>) -> Result<Package> {
                     return Ok(metadata.to_string().into_bytes());
                 }
                 if path != format!("{url}/releases/download/{}/{}", m.version, name) {
-                    return Err(INVALID);
+                    return Err(says::invalid_release());
                 }
                 Ok(bytes.clone())
             });
         }
     }
-    Err(github::NO_RELEASE)
+    Err(says::no_release())
 }
 #[cfg(not(feature = "harness"))]
 fn controlled(_: &str) -> Result<Package> {
-    Err(INVALID)
+    Err(says::invalid_release())
 }
 
 #[cfg(not(feature = "harness"))]
 fn controlled_version(_: &str, _: Option<&str>) -> Result<Package> {
-    Err(INVALID)
+    Err(says::invalid_release())
 }
 fn prefix() -> &'static str {
     if fixture() { "fixture-index-" } else { "panel-index-" }
@@ -182,15 +182,19 @@ fn source() -> Source {
 }
 pub(super) fn installed(url: &str) -> Result<Option<Package>> {
     let index = repository_index(url)?;
-    index.read("manifest").map_err(|_| BAD_CACHE)?.map(|b| parse(url, &b, source()).map_err(|_| BAD_CACHE)).transpose()
+    index
+        .read("manifest")
+        .map_err(|_| says::bad_record())?
+        .map(|b| parse(url, &b, source()).map_err(|_| says::bad_record()))
+        .transpose()
 }
 const MAX_INSTALLED: usize = 128;
 pub(super) fn inventory() -> Result<(Vec<Package>, bool)> {
     let mut damaged = false;
     let home = Paths::from_env().app_home;
     let mut items = vec![];
-    for entry in std::fs::read_dir(home).map_err(|_| BAD_CACHE)? {
-        let entry = entry.map_err(|_| BAD_CACHE)?;
+    for entry in std::fs::read_dir(home).map_err(|_| says::bad_record())? {
+        let entry = entry.map_err(|_| says::bad_record())?;
         let name = entry.file_name();
         let Some(key) = index_key(&name) else { continue };
         match inventory_item(&entry.path(), key) {
@@ -212,7 +216,7 @@ fn index_key(folder: &std::ffi::OsStr) -> Option<&str> {
 }
 fn from_index(bytes: &[u8], key: &str) -> Result<Package> {
     let p = from_envelope(bytes)?;
-    if signed::hash(p.repository.as_bytes()) == key { Ok(p) } else { Err(BAD_CACHE) }
+    if signed::hash(p.repository.as_bytes()) == key { Ok(p) } else { Err(says::bad_record()) }
 }
 /// What is installed, by name. A manifest is only ever replaced whole, so
 /// this takes no lock, which could make an installation find itself busy.
@@ -238,12 +242,11 @@ pub(super) fn from_envelope(bytes: &[u8]) -> Result<Package> {
     runnable(authentic(bytes)?)
 }
 fn runnable(package: Package) -> Result<Package> {
-    if package.runs_here() { Ok(package) } else { Err(INCOMPATIBLE) }
+    if package.runs_here() { Ok(package) } else { Err(says::not_here()) }
 }
-pub(in crate::panel) const BAD_CACHE: &str = "Cached manifest cannot be verified";
 pub(super) fn repository_index(url: &str) -> Result<Directory> {
     if !package::repository(url) {
-        return Err(INVALID);
+        return Err(says::invalid_release());
     }
     Directory::lock(Paths::from_env().app_home.join(format!("{}{}", prefix(), signed::hash(url.as_bytes()))))
 }
@@ -253,7 +256,7 @@ pub(in crate::panel) fn clear_index(url: &str) -> Result<()> {
     if let Some(bytes) = index.read("manifest")?
         && parse(url, &bytes, source()).is_ok()
     {
-        return Err("Valid install · refresh Extensions");
+        return Err(says::refresh_again());
     }
     handover::forget(&index)?;
     index.remove("manifest")
@@ -269,7 +272,7 @@ fn latest(
     kind: Option<&str>,
     mut get: impl FnMut(&str, u64, bool) -> Result<Vec<u8>>,
 ) -> Result<Package> {
-    let repo = url.strip_prefix("https://github.com/").ok_or(INVALID)?;
+    let repo = url.strip_prefix("https://github.com/").ok_or_else(says::invalid_release)?;
     let endpoint = format!("https://api.github.com/repos/{repo}/releases/latest");
     let bytes = get(&endpoint, 1024 * 1024, false)?;
     let release = metadata(&bytes)?;
@@ -279,16 +282,16 @@ fn latest(
     let bytes = get(&path, LIMIT as u64, true)?;
     let package = parse(url, &bytes, source)?;
     if package.target != target || package.version != release.tag_name || !release.has(&package.asset) {
-        return Err(INVALID);
+        return Err(says::invalid_release());
     }
 
     Ok(package)
 }
 
 fn metadata(bytes: &[u8]) -> Result<Release> {
-    let release: Release = object::parse(bytes).map_err(|_| INVALID)?;
+    let release: Release = object::parse(bytes).map_err(|_| says::invalid_release())?;
     if release.draft || release.prerelease || !package::version(&release.tag_name) {
-        return Err(INVALID);
+        return Err(says::invalid_release());
     }
     Ok(release)
 }
@@ -301,9 +304,9 @@ impl Release {
         match kind {
             Some(kind) if offered(&kind) => Ok(kind),
             Some(_) if offered(&package::PORTABLE_TARGET) => Ok(package::PORTABLE_TARGET),
-            Some(_) if targets.any(|t| offered(&t)) => Err(KIND_CHANGED),
-            Some(_) => Err(github::NO_RELEASE),
-            None => targets.find(offered).ok_or(github::NO_RELEASE),
+            Some(_) if targets.any(|t| offered(&t)) => Err(says::kind_changed()),
+            Some(_) => Err(says::no_release()),
+            None => targets.find(offered).ok_or_else(says::no_release),
         }
     }
     fn has(&self, name: &str) -> bool {
@@ -321,7 +324,7 @@ pub(super) fn lease(url: &str) -> Result<Directory> {
 pub(super) fn preflight(p: &Package) -> Result<Directory> {
     let lock = lease(&p.repository)?;
     if p.source.is_fixture() && controlled_version(&p.repository, Some(&p.version))?.fingerprint != p.fingerprint {
-        return Err("Unknown fixture");
+        return Err(says::invalid_release());
     }
     still_reviewed(p)?;
     Ok(lock)
@@ -334,7 +337,7 @@ pub(super) fn still_reviewed(p: &Package) -> Result<()> {
 }
 fn reviewed(p: &Package, old: Option<&Package>) -> Result<()> {
     if old.map(|m| &m.fingerprint) != p.previous.as_ref().map(|m| &m.fingerprint) {
-        return Err("Installation changed · review again");
+        return Err(says::review_again());
     }
     compare(p, old)?;
     old.map_or(Ok(()), |old| handover::confirmed(p, old))
@@ -343,7 +346,7 @@ pub(super) fn activate(p: &Package, store: Option<&Store>) -> Result<Option<Pack
     if p.previous.is_none() {
         let (items, damaged) = inventory()?;
         if items.len() >= MAX_INSTALLED || damaged {
-            return Err("Check installed extensions before adding another");
+            return Err(says::check_installed());
         }
     }
     let dir = repository_index(&p.repository)?;
@@ -367,7 +370,7 @@ pub(super) fn remove(p: &Package) -> Result<()> {
     let dir = repository_index(&p.repository)?;
     let Some(bytes) = dir.read("manifest")? else { return Ok(()) };
     if parse(&p.repository, &bytes, source())?.fingerprint != p.fingerprint {
-        return Err("Installation changed");
+        return Err(says::review_again());
     }
     handover::forget(&dir)?;
     dir.remove("manifest")

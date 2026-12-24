@@ -1,4 +1,5 @@
 use super::*;
+use crate::language::Message;
 
 /// What the window does once a reply has changed its panel.
 #[derive(Debug, PartialEq)]
@@ -10,10 +11,8 @@ pub(crate) enum Aftermath {
     /// The extension asked for by name has its page open.
     Review,
     /// It failed where no page shows it.
-    Say(&'static str),
+    Say(Message),
 }
-
-pub(super) const REMOVED: &str = "panel removed";
 
 impl Panel {
     pub fn receive(&mut self, delivery: Delivery) -> Option<Aftermath> {
@@ -53,16 +52,16 @@ impl Panel {
         }
         aftermath
     }
-    fn accept(&mut self, reply: Result<Response, &'static str>) -> Option<Aftermath> {
+    fn accept(&mut self, reply: Result<Response, Message>) -> Option<Aftermath> {
         match reply {
-            Err(REMOVED) => return self.cleared(),
+            Ok(Response::Removed) => return self.cleared(),
             Err(why) => {
                 self.problem = None;
                 self.removing = false;
                 if let Stage::Ready(_, view) = std::mem::take(&mut self.stage) {
                     self.recovery = Some(view)
                 }
-                self.stage = Stage::Stopped(why);
+                self.stage = Stage::Stopped(why.clone());
                 if self.setting_up() && !self.browser.open {
                     self.clear();
                     return Some(Aftermath::Say(why));

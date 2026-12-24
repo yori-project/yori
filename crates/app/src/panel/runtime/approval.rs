@@ -7,6 +7,7 @@ use super::{
     signed::{self, Envelope},
     storage::{Directory, Result},
 };
+use crate::language::messages::extensions as says;
 use crate::{
     panel::{
         fixture,
@@ -44,7 +45,6 @@ fn authority() -> Option<Authority> {
 
 const CATALOG: &str = "yori-panel-approvals-v1\n";
 const CANDIDATE: &str = "candidate";
-const INVALID: &str = "Invalid policy";
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct List {
@@ -111,7 +111,7 @@ fn refresh_in(
     accept(dir, &root, None)?;
     let incoming = guarded_fetch(dir, fetch)?;
     if !fixture() {
-        root.now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| INVALID)?.as_secs();
+        root.now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| says::list_rejected())?.as_secs();
     }
     let policy = accept(dir, &root, incoming.as_deref())?;
     if incoming.is_some() {
@@ -163,17 +163,18 @@ pub(super) fn revalidate(p: &Package) -> Result<()> {
 pub(super) fn guard<T>(p: &Package, action: impl FnOnce() -> Result<T>) -> Result<T> {
     let dir = folder().map_err(|why| Failure::from(why).status().label())?;
     if dir.read(REFRESHING)?.is_some() {
-        return Err("Refresh policy before opening");
+        return Err(says::list_interrupted());
     }
-    let policy =
-        accept(&dir, &authority().ok_or(INVALID)?, None).map_err(|why| why.status().label())?.ok_or(INVALID)?;
+    let policy = accept(&dir, &authority().ok_or_else(says::list_rejected)?, None)
+        .map_err(|why| why.status().label())?
+        .ok_or_else(says::list_rejected)?;
     authorize(p, &policy)?;
     action()
 }
 fn authorize(p: &Package, policy: &Policy) -> Result<()> {
     unchanged(p.approval, policy.classify(&p.fingerprint, &p.digest))?;
     if policy.list.generation != p.generation {
-        return Err("Policy changed · review again");
+        return Err(says::review_again());
     }
     Ok(())
 }
@@ -181,35 +182,35 @@ fn unchanged(decision: Approval, current: Approval) -> Result<()> {
     if decision.permitted() && current.permitted() && decision.approved() == current.approved() {
         Ok(())
     } else {
-        Err("Approval changed · review again")
+        Err(says::review_again())
     }
 }
 fn read(bytes: &[u8], root: &Authority) -> Result<(List, String)> {
-    let signed = Envelope::verify(bytes, CATALOG)?;
+    let signed = Envelope::verify(bytes, CATALOG).map_err(|_| says::list_rejected())?;
     if signed.key != root.key || !signed.payload.starts_with('{') {
-        return Err(INVALID);
+        return Err(says::list_rejected());
     }
-    let list: List = serde_json::from_str(&signed.payload).map_err(|_| INVALID)?;
+    let list: List = serde_json::from_str(&signed.payload).map_err(|_| says::list_rejected())?;
     validate_list(&list)?;
     Ok((list, signed.fingerprint()))
 }
 fn validate_list(list: &List) -> Result<()> {
     if list.generation == 0 || !signed::pin(&list.catalog) {
-        return Err(INVALID);
+        return Err(says::list_rejected());
     }
     if let Some(deadline) = list.expires {
         const MAX_LEGACY_LIFETIME: u64 = 7 * 24 * 60 * 60;
         if !(1..=MAX_LEGACY_LIFETIME).contains(&deadline.saturating_sub(list.issued)) {
-            return Err(INVALID);
+            return Err(says::list_rejected());
         }
     }
     for values in [&list.approvals, &list.blocked] {
         if !values.iter().all(|v| signed::pin(v)) || !values.windows(2).all(|w| w[0] < w[1]) {
-            return Err(INVALID);
+            return Err(says::list_rejected());
         }
     }
     if list.approvals.iter().any(|v| list.blocked.binary_search(v).is_ok()) {
-        return Err(INVALID);
+        return Err(says::list_rejected());
     }
     Ok(())
 }

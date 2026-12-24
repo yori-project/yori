@@ -1,6 +1,6 @@
 use super::super::super::portable::samples::{release, run_alone, seal};
-use super::super::BUSY;
 use super::*;
+use crate::language::messages::extensions as says;
 use crate::panel::{package::Source, protocol::Field};
 use serde_json::json;
 use std::{fs, os::unix::fs::PermissionsExt};
@@ -50,7 +50,7 @@ fn a_distribution_app_saves_ordinary_files() {
 
     let (store, fields) = open(&mine);
     assert!(fields.is_empty() && has_data(&mine) == Ok(false));
-    assert_eq!(Store::open(&mine).err(), Some(BUSY));
+    assert_eq!(Store::open(&mine).err(), Some(says::open_elsewhere()));
     store.save(&note("first")).unwrap();
     store.save(&note("second")).unwrap();
     drop(store);
@@ -76,7 +76,7 @@ fn separate(mine: &Package) {
         assert!(open(other).1.is_empty());
         assert_ne!(folder(other, Form::Plain), folder(mine, Form::Plain));
         fs::copy(folder(mine, Form::Plain).join(NOTES), folder(other, Form::Plain).join(NOTES)).unwrap();
-        assert_eq!(Store::open(other).err(), Some(UNREADABLE), "another panel's file");
+        assert_eq!(Store::open(other).err(), Some(says::saved_unreadable()), "another panel's file");
     }
 }
 
@@ -92,7 +92,7 @@ fn damaged(mine: &Package, path: &std::path::Path) {
     ] {
         assert_ne!(bad, text);
         fs::write(path, &bad).unwrap();
-        assert_eq!(Store::open(mine).err(), Some(UNREADABLE), "{bad}");
+        assert_eq!(Store::open(mine).err(), Some(says::saved_unreadable()), "{bad}");
         assert_eq!(fs::read(path).unwrap(), bad.as_bytes(), "left as it was");
     }
     fs::write(path, vec![b' '; MAX_FILE as usize + 1]).unwrap();
@@ -118,7 +118,7 @@ fn two_copies(mut mine: Package) {
     let vault = folder(mine, Form::Encrypted);
     drop(Directory::lock(vault.clone()).unwrap());
     fs::write(vault.join(vault::STATE), b"sealed").unwrap();
-    assert_eq!(Store::open(mine).err(), Some(TWO_COPIES));
+    assert_eq!(Store::open(mine).err(), Some(says::saved_twice()));
     assert_eq!(fs::read(vault.join(vault::STATE)).unwrap(), b"sealed");
 }
 
@@ -134,12 +134,15 @@ fn unreachable_vault() {
         fs::set_permissions(place, fs::Permissions::from_mode(mode)).unwrap();
         let answers = (form(&mine), has_data(&mine), Store::open(&mine).err());
         fs::set_permissions(place, before).unwrap();
-        assert_eq!(answers, (Err(UNCHECKED), Err(UNCHECKED), Some(UNCHECKED)));
+        assert_eq!(
+            answers,
+            (Err(says::saved_unchecked()), Err(says::saved_unchecked()), Some(says::saved_unchecked()))
+        );
     }
     // Its copies may exist where names cannot be listed.
     fs::rename(vault.join(vault::STATE), vault.join("state.v2.kept-0")).unwrap();
     fs::set_permissions(&vault, fs::Permissions::from_mode(0o300)).unwrap();
-    assert_eq!(form(&mine), Err(UNCHECKED));
+    assert_eq!(form(&mine), Err(says::saved_unchecked()));
     fs::set_permissions(&vault, fs::Permissions::from_mode(0o700)).unwrap();
     assert_eq!(form(&mine), Ok(Form::Encrypted));
     assert!(!folder(&mine, Form::Plain).exists());
@@ -151,10 +154,10 @@ fn changed_since_review() {
     let vault = folder(&mine, Form::Encrypted);
     drop(Directory::lock(vault.clone()).unwrap());
     fs::write(vault.join("state.v2.kept-0"), b"sealed").unwrap();
-    assert_eq!(Store::open(&mine).err(), Some(CHANGED));
+    assert_eq!(Store::open(&mine).err(), Some(says::review_again()));
     assert!(!folder(&mine, Form::Plain).exists());
     let mut vanished = panel(47, |m| m["id"] = json!("vanished"));
     vanished.encrypted = true;
-    assert_eq!(Store::open(&vanished).err(), Some(CHANGED));
+    assert_eq!(Store::open(&vanished).err(), Some(says::review_again()));
     assert_eq!(has_data(&vanished), Ok(false));
 }

@@ -97,7 +97,7 @@ fn test_language_quick_start() {
     app.until("the first step", |s| s["quick_start"]["step"] == "connect");
     assert_guide(&app);
     for step in ["folders", "pins", "groups", "quick-agent"] {
-        click_message(&app, "quick_start.next");
+        click_message(&app, "words.next");
         app.until(step, |s| s["quick_start"]["step"] == step);
         if step == "quick-agent" {
             app.until("the installed agent", |s| s["quick_start"]["selected_agent"] == "yori-fake-agent");
@@ -109,7 +109,7 @@ fn test_language_quick_start() {
     std::fs::create_dir_all(&folder).unwrap();
     app.run_with("pin.add", &[&me, "notes"]);
     for step in ["groups", "pins", "folders"] {
-        click_message(&app, "quick_start.back");
+        click_message(&app, "words.back");
         app.until(step, |s| s["quick_start"]["step"] == step);
         if step == "folders" {
             click_message(&app, "quick_start.show_folders");
