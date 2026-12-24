@@ -137,3 +137,12 @@ fn what_isnt_a_picture_is_refused_without_waiting_and_nothing_is_copied() {
     assert_eq!(std::fs::read_dir(dir.join(FOLDER)).unwrap().count(), 0);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn uppercase_extensions_dropped_by_hand_load_cleanly() {
+    let dir = with("icons-upper", &[("Deploy.SVG", svg()), ("Badge.PNG", bundled("codex.png").unwrap())]);
+    let (icons, problems) = read(&dir, &[]);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(icons.iter().map(|i| i.file.as_str()).collect::<Vec<_>>(), ["Badge.PNG", "Deploy.SVG"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}

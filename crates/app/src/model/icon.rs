@@ -25,8 +25,8 @@ use std::sync::Arc;
 
 pub use png::{MAX_PNG_BYTES, MAX_PNG_DIM};
 pub use svg::{
-    ATTRIBUTES, ELEMENTS, MAX_BLUR_STD_DEV, MAX_BYTES, MAX_CLIP_DEPTH, MAX_CLIPPED, MAX_DEPTH, MAX_FILTER_PRIMITIVES,
-    MAX_FILTERED, MAX_MASKED, MAX_RUN, MAX_TOTAL_FILTER_PRIMITIVES, REACH,
+    ATTRIBUTES, ELEMENTS, MAX_BLUR_STD_DEV, MAX_BYTES, MAX_CLIPPED, MAX_CLIP_DEPTH, MAX_DEPTH, MAX_FILTERED,
+    MAX_FILTER_PRIMITIVES, MAX_MASKED, MAX_RUN, MAX_TOTAL_FILTER_PRIMITIVES, REACH,
 };
 
 /// The mark files in `assets/icons/`, by file name, bundled into the app:
@@ -115,7 +115,7 @@ impl fmt::Debug for Icon {
 impl Icon {
     /// The file `name`'s `bytes` as a mark, or why it isn't one.
     pub fn parse(name: &str, bytes: &[u8]) -> Result<Icon, String> {
-        let base = name.split('@').next().unwrap_or(name);
+        let base = name.split('@').next().unwrap_or(name).to_ascii_lowercase();
         let source = if base.ends_with(".png") {
             Source::Png(png::parse(bytes)?)
         } else if base.ends_with(".svg") {

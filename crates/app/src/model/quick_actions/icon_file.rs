@@ -50,7 +50,9 @@ pub fn names_for(name: &str) -> Option<impl Iterator<Item = String> + use<>> {
     }))
 }
 
-/// `name` before its extension, and the extension, if it is an icon's.
+/// `name` before its extension, and the extension in lower case, if it is an
+/// icon's.
 fn split(name: &str) -> Option<(&str, &'static str)> {
-    [".svg", ".png"].into_iter().find_map(|end| name.strip_suffix(end).map(|stem| (stem, end)))
+    let lower = name.to_ascii_lowercase();
+    [".svg", ".png"].into_iter().find_map(|end| lower.ends_with(end).then(|| (&name[..name.len() - end.len()], end)))
 }
