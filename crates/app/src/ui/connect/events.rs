@@ -81,7 +81,7 @@ impl App {
 
     fn launch_bootstrap(&self) -> Result<(), String> {
         match self.workspace.connect.bootstrap.as_ref().map(|b| b.launch_argv()) {
-            Some(argv) => crate::bridge::open_apart(&argv, "SSH terminal"),
+            Some(argv) => crate::bridge::open_apart(&argv).map_err(|e| format!("couldn't open SSH terminal: {e}")),
             None => Err("no SSH bootstrap command is open".into()),
         }
     }

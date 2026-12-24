@@ -13,6 +13,8 @@ use super::Workspace;
 use super::effect::Effect;
 use super::end_question::onlooker::Onlooker;
 use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::refusals;
 pub use state::EndOutcome;
 pub(super) use state::{EndFor, Ending, Endings, OnRefusal, Refused, Removing, ShellTarget};
 use yori_client::{SessionId, TerminalId};
@@ -155,7 +157,7 @@ impl Workspace {
             }
             EndOutcome::Failed(why) => {
                 self.drop_held(done.id);
-                self.say_in_bar(pane, Said::AsSent(why));
+                self.say_in_bar(pane, why);
             }
         }
     }
@@ -166,7 +168,7 @@ impl Workspace {
         match outcome {
             EndOutcome::Ended => {}
             EndOutcome::Watched(people) => self.ask_end_again(pane, &done.machine, &done.terminal, people),
-            EndOutcome::Failed(why) => self.say(format!("couldn't end the terminal: {why}")),
+            EndOutcome::Failed(why) => self.say(refusals::ending_terminal(why)),
         }
     }
 
@@ -182,7 +184,7 @@ impl Workspace {
                 };
                 self.ask_end_shell_again(target, people);
             }
-            EndOutcome::Failed(why) => self.say(format!("couldn't end {what}: {why}")),
+            EndOutcome::Failed(why) => self.say(refusals::ending(Theirs::name(what), why)),
         }
     }
 

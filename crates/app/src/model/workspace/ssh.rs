@@ -11,6 +11,7 @@
 
 use super::{Effect, Workspace};
 use crate::language::Said;
+use crate::language::Theirs;
 use crate::language::messages::refusals;
 use crate::model::catalog::{self, Entry, NoRemote};
 use crate::model::connect::ConnectEffect;
@@ -33,19 +34,19 @@ pub enum EditorState {
 impl EditorState {
     /// What its label adds after "Open <folder> in <editor>" for `machine`
     /// (its tooltip and accessible name).
-    pub fn suffix(self, editor: &str, machine: &str) -> String {
+    pub fn why_not(self, editor: &str, machine: &str) -> Option<Said> {
         match self {
-            EditorState::Ready => String::new(),
-            EditorState::NeedsAddress => format!(": needs an SSH address for {machine}"),
-            EditorState::CantTakePort => format!(": {}", cant_take_port(editor, machine)),
+            EditorState::Ready => None,
+            EditorState::NeedsAddress => Some(refusals::needs_ssh(Theirs::name(machine)).into()),
+            EditorState::CantTakePort => Some(cant_take_port(editor, machine)),
         }
     }
 }
 
 /// Why an editor whose remote form has no `{port}` can't open a folder of
 /// a machine whose address has one.
-fn cant_take_port(editor: &str, machine: &str) -> String {
-    format!("{editor} can't take a port: give {machine} a Host in ~/.ssh/config and use that")
+fn cant_take_port(editor: &str, machine: &str) -> Said {
+    refusals::cant_take_port(Theirs::name(editor), Theirs::name(machine), Theirs::path("~/.ssh/config")).into()
 }
 
 /// The most the card's field holds: far past what an address may be
@@ -71,7 +72,7 @@ pub struct SshCard {
     /// It was sent to the daemon, which hasn't answered yet.
     pub saving: bool,
     /// Why the last Enter was refused, until something is typed.
-    pub error: Option<String>,
+    pub error: Option<Said>,
 }
 
 impl Workspace {
@@ -108,35 +109,35 @@ impl Workspace {
         let Some((entry, state)) = self.pin_editor(machine).map(|(e, s)| (e.clone(), s)) else {
             return Err(match (self.editor_entry(), &self.editor) {
                 (Some(e), _) if !self.installs.of(&local).is_some_and(|i| i.has(e)) => {
-                    format!("{} isn't installed here", e.name).into()
+                    refusals::not_installed(Theirs::name(&e.name)).into()
                 }
-                (Some(e), _) => format!("{} can't open another machine's folders", e.name).into(),
-                (None, Some(id)) => {
-                    format!("the editor setting names {id:?}, which isn't an editor in the catalog").into()
-                }
-                (None, None) => "the catalog has no editor".into(),
+                (Some(e), _) => refusals::cant_open_there(Theirs::name(&e.name)).into(),
+                (None, Some(id)) => refusals::not_an_editor(Theirs::id(id)).into(),
+                (None, None) => refusals::no_editor().into(),
             });
         };
         match state {
             EditorState::NeedsAddress => return self.open_ssh_card(machine, folders),
-            EditorState::CantTakePort => return Err(cant_take_port(&entry.name, &name).into()),
+            EditorState::CantTakePort => return Err(cant_take_port(&entry.name, &name)),
             EditorState::Ready => {}
         }
-        let installed = self.installs.of(&local).ok_or("which editors are installed isn't known yet")?.clone();
+        let installed = self.installs.of(&local).ok_or_else(refusals::editors_unknown)?.clone();
         let ssh = self.machines.get(machine).and_then(|m| m.ssh.clone());
         for folder in folders {
             let folder = folder.display().to_string();
             let argv = match (machine == &local, &ssh) {
                 (true, _) => {
-                    catalog::start_argv(&entry, &installed, Some(&folder)).ok_or("the editor can't open a folder")?
+                    catalog::start_argv(&entry, &installed, Some(&folder)).ok_or_else(refusals::editor_no_folder)?
                 }
                 (false, Some(ssh)) => catalog::remote_argv(&entry, &installed, ssh, &folder).map_err(|e| match e {
-                    NoRemote::NotInstalled => format!("{} isn't installed here", entry.name),
-                    NoRemote::NoForm => format!("{} can't open another machine's folders", entry.name),
+                    NoRemote::NotInstalled => refusals::not_installed(Theirs::name(&entry.name)).into(),
+                    NoRemote::NoForm => refusals::cant_open_there(Theirs::name(&entry.name)).into(),
                     NoRemote::NoPort => cant_take_port(&entry.name, &name),
-                    NoRemote::Bad(why) => format!("{} can't open it: {why}", entry.name),
+                    NoRemote::Bad(why) => {
+                        refusals::editor_cant_open(Theirs::name(&entry.name), Theirs::error(why)).into()
+                    }
                 })?,
-                (false, None) => return Err(format!("{name} has no SSH address").into()),
+                (false, None) => return Err(refusals::no_ssh(Theirs::name(name)).into()),
             };
             self.effects.push(Effect::Open { argv });
             self.editor_opens += 1;
@@ -150,7 +151,7 @@ impl Workspace {
     /// Connect screen reads them).
     pub(super) fn open_ssh_card(&mut self, machine: &MachineId, opens: Vec<PathBuf>) -> Result<(), Said> {
         if machine == self.machines.local_id() {
-            return Err("this machine's folders open here, with no SSH address".into());
+            return Err(refusals::opens_here().into());
         }
         let m = self.machines.get(machine).ok_or_else(refusals::machine_unknown)?;
         let card = SshCard {
@@ -172,7 +173,7 @@ impl Workspace {
 
     /// `machine.set-ssh <machine>`: the card, to give it an address or change it.
     pub(super) fn set_ssh_command(&mut self, args: &[String]) -> Result<(), Said> {
-        let [who] = args else { return Err("which machine? machine.set-ssh needs one".into()) };
+        let [who] = args else { return Err(refusals::usage(Theirs::code("machine.set-ssh <machine>")).into()) };
         let id = self.machines.find(who)?.id.clone();
         self.open_ssh_card(&id, Vec::new())
     }
@@ -221,7 +222,7 @@ impl Workspace {
     /// A suggestion picked: the field becomes it.
     pub fn ssh_card_suggest(&mut self, host: &str) -> Result<(), Said> {
         if !self.connect.hosts.iter().any(|h| h == host) {
-            return Err(format!("{host:?} isn't one of the suggestions").into());
+            return Err(refusals::not_suggested(Theirs::name(host)).into());
         }
         let Some(c) = self.win_mut().ssh_card.as_mut().filter(|c| !c.saving) else { return Ok(()) };
         c.text = host.to_string();
@@ -242,9 +243,9 @@ impl Workspace {
         let address = c.text.trim().to_string();
         let port = c.had.as_ref().filter(|h| h.address == address).and_then(|h| h.port);
         let ssh = SshAddress { address, port };
-        if let Some(why) = ssh.problem() {
+        if let Some(why) = ssh.problem().map(Said::AsSent) {
             c.error = Some(why.clone());
-            return Err(why.into());
+            return Err(why);
         }
         c.saving = true;
         c.error = None;
@@ -258,7 +259,7 @@ impl Workspace {
     /// card was opened for opens; refused, the card says why and stays.
     /// One sent from the settings tab's Machines section is
     /// said on its card there.
-    pub fn on_ssh_set(&mut self, machine: &MachineId, ssh: Option<SshAddress>, result: Result<(), String>) {
+    pub fn on_ssh_set(&mut self, machine: &MachineId, ssh: Option<SshAddress>, result: Result<(), Said>) {
         let section = self.on_card_ssh_set(machine, &ssh, &result);
         let card = self.win_mut().ssh_card.take_if(|c| &c.machine == machine && c.saving);
         match result {

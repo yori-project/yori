@@ -9,6 +9,7 @@ use super::super::super::structure::{Op, SNode, STab};
 use super::super::effect::Effect;
 use super::super::{MIN_COLS, MIN_ROWS, Workspace};
 use super::{MAX_TABS, PROVISIONAL, is_provisional};
+use crate::language::Languages;
 use crate::language::Said;
 use crate::language::Theirs;
 use crate::language::messages::panes;
@@ -211,7 +212,7 @@ impl Workspace {
     }
 
     /// The terminal started for `pane`, or why it didn't.
-    pub fn on_started(&mut self, pane: PaneId, result: Result<Started, String>) {
+    pub fn on_started(&mut self, pane: PaneId, result: Result<Started, Said>) {
         let Some((place, sp)) = self.strip.pane_keys.get(&pane).cloned() else { return };
         let Some(i) = self.strip.pending.iter().position(|p| p.place == place && p.op.waits_for() == Some(sp)) else {
             return;
@@ -251,13 +252,13 @@ impl Workspace {
             Err(why) => {
                 self.strip.pending[i].failed = true;
                 if let Some(p) = self.panes.get_mut(&pane) {
-                    p.status = Status::Failed(panes::start_failed(Said::AsSent(why.clone())).into());
+                    p.status = Status::Failed(panes::start_failed(why.clone()).into());
                 }
                 self.send_ops();
                 // An SSH run's terminal that never started: its card says so.
                 self.install_heard(pane);
                 self.update_heard(pane);
-                self.resume_refused(pane, &why);
+                self.resume_refused(pane, &Languages::english(&why));
             }
         }
     }

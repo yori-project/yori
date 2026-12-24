@@ -144,5 +144,5 @@ fn footer(tab: &mut Tab, review: &Review, area: Rect, next: Option<Individual>) 
     }
     let label = if review.phase == Phase::Done { "Done" } else { "Cancel" };
     let target = tab.target(Hit::Batch(Action::Close));
-    button(tab.c.s, tab.c.look, tab.c.fonts, right, y, label, target, label.into(), false);
+    button(tab.c.s, tab.c.look, tab.c.fonts, right, y, label, target, label, false);
 }

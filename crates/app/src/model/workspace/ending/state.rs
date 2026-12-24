@@ -4,6 +4,7 @@
 
 use super::super::super::layout::{PaneId, TabId};
 use super::super::super::machines::MachineId;
+use crate::language::Said;
 use yori_client::TerminalId;
 
 /// How the daemon answered an end.
@@ -14,7 +15,7 @@ pub enum EndOutcome {
     /// Nothing ended: these are on it, and weren't named.
     Watched(Vec<super::super::end_question::onlooker::Onlooker>),
     /// Nothing ended, or it isn't known that it did: why.
-    Failed(String),
+    Failed(Said),
 }
 
 /// What a refused end does.

@@ -5,7 +5,9 @@
 //! it listens here, whether anything listens there, Open and Stop), and
 //! what the last one asked for came to, in the daemon's words.
 
-use super::{BUTTON, FIELD, Ink, LINE, ROW, button, field, text, wrap};
+use super::{BUTTON, FIELD, Ink, LINE, ROW, button, field, text, wrap_shown};
+use crate::language::messages::{jump, machines, words};
+use crate::language::{Shown, Theirs};
 use crate::model::forwards::{Hit, forward_text};
 use crate::model::layout::Rect;
 use crate::model::machines::{MachineId, MachineView};
@@ -38,7 +40,7 @@ struct Section {
     /// What's typed in the port's field, and whether it is asked already.
     typing: Option<(String, bool)>,
     /// What the last one came to, its lines, and whether it was refused.
-    note: Vec<String>,
+    note: Vec<Shown>,
     refused: bool,
 }
 
@@ -50,8 +52,7 @@ pub(super) fn plan(w: &Workspace, look: &Look, fonts: &mut Fonts, m: &MachineVie
     let typing = w.machine_settings.typing.as_ref().filter(|t| t.machine == m.id && t.field == CardField::Forward);
     let size = look.ui_size * 12.0 / 13.0;
     let said = w.machine_settings.cards.get(&m.id).and_then(|c| c.forward.as_ref());
-    let note =
-        said.map(|s| wrap(fonts, Face::Ui, size, look.languages.show(&s.text).text(), inner)).unwrap_or_default();
+    let note = said.map(|s| wrap_shown(fonts, Face::Ui, size, &look.show(s.text.clone()), inner)).unwrap_or_default();
     let section = Section {
         machine: m.id.clone(),
         name: m.name.clone(),
@@ -104,11 +105,12 @@ impl Pen<'_> {
         s.rect(Rect::new(self.left, y, self.right - self.left, 1.0), ui.divider, 0.0);
         let y = y + 1.0 + ABOVE;
         let size = look.ui_size * 14.0 / 13.0;
-        text(s, fonts, Face::UiSemibold, size, self.left, y, TITLE, ui.text, "Forwards");
+        text(s, fonts, Face::UiSemibold, size, self.left, y, TITLE, ui.text, look.show(machines::forwards()));
         if self.section.typing.is_none() {
             let target = Target::Forwards(Hit::ForwardAPort(self.section.machine.clone()));
-            let name = format!("Forward a port of {}…", self.section.name);
-            button(s, look, fonts, self.right, y + (TITLE - BUTTON) / 2.0, "Forward a port…", target, name, false);
+            let name = look.show(machines::forward_a_port_of(Theirs::name(&self.section.name)));
+            let label = look.show(machines::forward_a_port());
+            button(s, look, fonts, self.right, y + (TITLE - BUTTON) / 2.0, label, target, name, false);
         }
         y + TITLE + BELOW
     }
@@ -120,10 +122,20 @@ impl Pen<'_> {
         let Ink { s, look, fonts, .. } = &mut self.ink;
         let r = Rect::new(self.left, y, PORT_FIELD.min(self.right - self.left), FIELD);
         let target = Target::CardField(self.section.machine.clone(), CardField::Forward);
-        let name = format!("Port of {} to forward", self.section.name);
-        field(s, look, fonts, r, Face::Mono, typed, "port", true, target, name);
+        let name = look.show(machines::port_of(Theirs::name(&self.section.name)));
+        field(s, look, fonts, r, Face::Mono, typed, look.show(machines::port()), true, target, name);
         if *asked {
-            text(s, fonts, Face::Ui, small, r.right() + 10.0, y, FIELD, look.theme.ui.label, "Forwarding…");
+            text(
+                s,
+                fonts,
+                Face::Ui,
+                small,
+                r.right() + 10.0,
+                y,
+                FIELD,
+                look.theme.ui.label,
+                look.show(machines::forwarding()),
+            );
         }
         y + FIELD + BELOW
     }
@@ -132,7 +144,7 @@ impl Pen<'_> {
     fn forwards(&mut self, y: f32) -> f32 {
         if self.section.forwards.is_empty() {
             let (small, ui) = (self.small(), &self.ink.look.theme.ui);
-            let words = format!("No port of {} is forwarded here.", self.section.name);
+            let words = self.ink.look.show(machines::no_ports(Theirs::name(&self.section.name)));
             text(self.ink.s, self.ink.fonts, Face::Ui, small, self.left, y, LINE, ui.label, words);
             return y + LINE;
         }
@@ -153,13 +165,15 @@ impl Pen<'_> {
         let (machine, name) = (&self.section.machine, &self.section.name);
         let by = y + (ROW - BUTTON) / 2.0;
         let stop = Target::Forwards(Hit::Stop(machine.clone(), f.port));
-        let stop =
-            button(s, look, fonts, self.right, by, "Stop", stop, format!("Stop forwarding {name}:{}", f.port), false);
+        let port = || (Theirs::name(name), Theirs::number(f.port));
+        let (label, name) = (machines::stop(), jump::stop_forwarding(port().0, port().1));
+        let stop = button(s, look, fonts, self.right, by, look.show(label), stop, look.show(name), false);
         let open = Target::Forwards(Hit::Open(machine.clone(), f.port));
-        let open = button(s, look, fonts, stop.x - 8.0, by, "Open", open, format!("Open {name}:{}", f.port), false);
-        let state = if f.listening { "listening" } else { "nothing listens there" };
-        let words = format!("{} · {state}", forward_text(f));
-        let fitted = fonts.fit(Face::Ui, small, &words, (open.x - 10.0 - self.left).max(0.0));
+        let (label, name) = (machines::open_page(), machines::open_forward(port().0, port().1));
+        let open = button(s, look, fonts, stop.x - 8.0, by, look.show(label), open, look.show(name), false);
+        let state = if f.listening { machines::listening() } else { machines::nothing_listens() };
+        let words = look.show(words::joined(Theirs::address(forward_text(f)), state));
+        let fitted = fonts.fit_shown(Face::Ui, small, words, (open.x - 10.0 - self.left).max(0.0));
         text(s, fonts, Face::Ui, small, self.left, y, ROW, if f.listening { ui.secondary } else { ui.label }, fitted);
     }
 

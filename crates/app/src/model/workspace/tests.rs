@@ -190,7 +190,7 @@ impl T {
     /// The daemon's side of one edit.
     fn arrange(&mut self, machine: MachineId, session: SessionId, op: u64, edit: Arrange) {
         if let Some(why) = self.refuse.take() {
-            self.w.on_arranged(op, Err(why));
+            self.w.on_arranged(op, Err(why.into()));
             return;
         }
         let mut sessions = listed_again(self.w.sessions_of(&machine));
@@ -2904,7 +2904,7 @@ fn removing_a_machine_and_leaving_a_shared_session_ask_first() {
     w.take_effects();
     w.run(Command::RemoveMachine, &["build".into()]).unwrap();
     let text = w.win().prompt.as_ref().unwrap().text.in_english();
-    assert!(text.starts_with("Remove build? This machine stops dialing it."), "{text}");
+    assert!(text.starts_with("Remove build? This home stops reaching it."), "{text}");
     assert!(text.contains("This home's chats of its sessions are deleted at once."), "{text}");
     w.answer(true);
     let effects = w.take_effects();
@@ -2912,7 +2912,7 @@ fn removing_a_machine_and_leaving_a_shared_session_ask_first() {
     // Leaving kai-box's only shared session forgets kai-box too, saying so.
     w.run(Command::LeaveShared, &["kai-box".into(), "pair".into()]).unwrap();
     let text = w.win().prompt.as_ref().unwrap().text.in_english();
-    assert!(text.contains("Leave pairing on kai-box?") && text.contains("shares nothing else"), "{text}");
+    assert!(text.contains("Leave pairing on kai-box?") && text.contains("This home stops reaching kai-box."), "{text}");
     assert!(text.contains("This home's chats of its sessions are deleted at once."), "{text}");
     w.answer(false);
     assert!(w.take_effects().is_empty(), "no is no");

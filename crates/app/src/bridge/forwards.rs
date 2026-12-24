@@ -3,6 +3,7 @@
 //! the forwards it holds, now and at each change, and what came of each
 //! one asked for; nothing here keeps, guesses or times anything.
 
+use super::answers::as_sent;
 use super::{Notice, Notify};
 use crate::model::forwards::{ForwardsEffect, ForwardsNotice};
 use std::sync::Arc;
@@ -16,11 +17,11 @@ pub(super) fn run(effect: ForwardsEffect, here: &Arc<Client>, notify: &Notify, t
     tasks.push(tokio::spawn(async move {
         let answer = match effect {
             ForwardsEffect::Open { machine, port, asker } => {
-                let result = here.forward(machine.as_str(), port, None).await.map_err(|e| e.to_string());
+                let result = here.forward(machine.as_str(), port, None).await.map_err(as_sent);
                 ForwardsNotice::Opened { machine, port, asker, result }
             }
             ForwardsEffect::Stop { machine, port, asker } => {
-                let result = here.stop_forward(machine.as_str(), port).await.map_err(|e| e.to_string());
+                let result = here.stop_forward(machine.as_str(), port).await.map_err(as_sent);
                 ForwardsNotice::Stopped { machine, port, asker, result }
             }
         };

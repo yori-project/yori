@@ -3,9 +3,11 @@
 //! to its attachment.
 
 use super::Carrier;
+use crate::bridge::answers::{as_sent, unconnected};
 use crate::bridge::attached::attached;
 use crate::bridge::notice::Notice;
 use crate::bridge::{CALLS, PaneCall, call};
+use crate::language::messages::refusals;
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
 use crate::model::workspace::{Effect, EndOutcome, Onlooker};
@@ -50,7 +52,7 @@ impl Carrier {
             Effect::Attach { machine, pane, terminal, session, size } => {
                 let Some(c) = self.clients.of(&machine) else {
                     let notify = self.notify.clone();
-                    let why = "that machine isn't connected".to_string();
+                    let why = refusals::machine_not_connected().into();
                     self.tasks.push(tokio::spawn(async move { notify.send(Notice::AttachFailed { pane, why }).await }));
                     return;
                 };
@@ -107,8 +109,8 @@ impl Carrier {
         let c = self.clients.of(&machine);
         self.tasks.push(tokio::spawn(async move {
             let result = match c {
-                Some(c) => c.start(what).await.map_err(|e| e.to_string()),
-                None => Err("that machine isn't connected".to_string()),
+                Some(c) => c.start(what).await.map_err(as_sent),
+                None => unconnected(),
             };
             notify.send(Notice::Started { pane, result }).await;
         }));
@@ -122,7 +124,7 @@ impl Carrier {
         self.tasks.push(tokio::spawn(async move {
             let outcome = match c {
                 Some(c) => crate::bridge::ending::end_checked(&c, &terminal, &others).await,
-                None => EndOutcome::Failed("that machine isn't connected".to_string()),
+                None => EndOutcome::Failed(refusals::machine_not_connected().into()),
             };
             notify.send(Notice::EndChecked { ending, outcome }).await;
         }));
@@ -133,8 +135,8 @@ impl Carrier {
         let c = self.clients.of(&machine);
         self.tasks.push(tokio::spawn(async move {
             let result = match c {
-                Some(c) => c.move_to_private(&terminal).await.map_err(|e| e.to_string()),
-                None => Err("that machine isn't connected".to_string()),
+                Some(c) => c.move_to_private(&terminal).await.map_err(as_sent),
+                None => unconnected(),
             };
             notify.send(Notice::MovedPrivate { op, result }).await;
         }));
@@ -145,8 +147,8 @@ impl Carrier {
         let c = self.clients.of(&machine);
         self.tasks.push(tokio::spawn(async move {
             let result = match c {
-                Some(c) => c.keep(&terminal, keep).await.map_err(|e| e.to_string()),
-                None => Err("that machine isn't connected".to_string()),
+                Some(c) => c.keep(&terminal, keep).await.map_err(as_sent),
+                None => unconnected(),
             };
             notify.send(Notice::Kept(keep, result)).await;
         }));

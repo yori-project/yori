@@ -12,7 +12,7 @@ use yori_client::{SessionId, TerminalId};
 #[test]
 fn every_edit_listing_and_read_is_answered_with_why_and_nothing_else_is_told() {
     let m = || MachineId::new("far");
-    let why = || "not connected".to_string();
+    let why = || Said::AsSent("not connected".into());
     let told = |effect| refusal(effect, why());
     let arrange = Effect::Arrange {
         machine: m(),
@@ -33,10 +33,10 @@ fn every_edit_listing_and_read_is_answered_with_why_and_nothing_else_is_told() {
     assert!(matches!(
         told(list),
         Some(Notice::Listed { machine, path, asker: Asker::Sidebar, result: Err(w) })
-            if machine == m() && path == "/src" && w == Refusal::Other(why())
+            if machine == m() && path == "/src" && w == Refusal::Other(why().in_english())
     ));
     let read = Effect::ReadFile { machine: m(), pane: PaneId(4), path: "/a".into(), known: None };
-    assert!(matches!(told(read), Some(Notice::Read { pane: PaneId(4), result: Err(w) }) if w == why()));
+    assert!(matches!(told(read), Some(Notice::Read { pane: PaneId(4), result: Err(w) }) if w == why().in_english()));
     let ssh = Effect::SetSsh { machine: m(), ssh: None };
     assert!(
         matches!(told(ssh), Some(Notice::SshSet { machine, ssh: None, result: Err(w) }) if machine == m() && w == why())
@@ -54,7 +54,7 @@ fn every_edit_listing_and_read_is_answered_with_why_and_nothing_else_is_told() {
     let worktrees = Effect::Worktrees(WorktreesEffect::List { machine: m() });
     assert!(matches!(
         told(worktrees),
-        Some(Notice::Worktrees(WorktreesNotice::Listed { machine, result: Err(w) })) if machine == m() && w == why()
+        Some(Notice::Worktrees(WorktreesNotice::Listed { machine, result: Err(w) })) if machine == m() && w == why().in_english()
     ));
     for unanswered in [Effect::Refresh, Effect::GitCheck { machine: m() }] {
         assert!(told(unanswered).is_none());
@@ -64,7 +64,7 @@ fn every_edit_listing_and_read_is_answered_with_why_and_nothing_else_is_told() {
 #[test]
 fn forwards_is_answered_with_why_while_unconnected() {
     let m = MachineId::new("far");
-    let why = "not connected".to_string();
+    let why = Said::AsSent("not connected".into());
     let forwards =
         Effect::Forwards(ForwardsEffect::Open { machine: m.clone(), port: 3000, asker: ForwardAsker::Command });
     assert!(matches!(

@@ -20,8 +20,10 @@ mod update;
 
 use super::{Effect, Workspace};
 use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::{machines, sharing};
 use crate::model::machines::{Kind, MachineId, MachineView, Reach};
-pub use question::{CHATS_DELETED, Question};
+pub use question::Question;
 pub use relay::{RelayNote, RelayRow, Switch, relay_row};
 pub use settings_section::{Section, SectionIcon};
 use std::collections::BTreeMap;
@@ -193,22 +195,19 @@ impl MachineSettings {
 
 /// What a machine gives this home, in words: "owner of that machine",
 /// or its roles in sessions ("Editor in pairing · Viewer in api").
-pub fn gives(m: &MachineView) -> String {
+pub fn gives(m: &MachineView) -> Said {
     match &m.kind {
-        Kind::Local => "this machine".into(),
-        Kind::Owner => "owner of that machine".into(),
+        Kind::Local => sharing::this_machine().into(),
+        Kind::Owner => machines::owns().into(),
         Kind::Shared(_) => {
-            let rows = m.shared_sessions();
-            if rows.is_empty() {
-                return "no sessions now".into();
-            }
-            let role = |r: Option<yori_client::Role>| match r {
-                Some(yori_client::Role::Viewer) => "Viewer",
-                Some(yori_client::Role::Editor) => "Editor",
-                Some(yori_client::Role::Owner) => "Owner",
-                None => "a member",
+            let role = |role: Option<yori_client::Role>, session: Theirs| match role {
+                Some(yori_client::Role::Viewer) => machines::viewer_in(session),
+                Some(yori_client::Role::Editor) => machines::editor_in(session),
+                Some(yori_client::Role::Owner) => machines::owner_in(session),
+                None => machines::member_in(session),
             };
-            rows.iter().map(|r| format!("{} in {}", role(r.role), r.name)).collect::<Vec<_>>().join(" · ")
+            let roles = m.shared_sessions().into_iter().map(|r| role(r.role, Theirs::name(r.name)).into());
+            Said::line(roles).unwrap_or_else(|| machines::no_sessions().into())
         }
     }
 }

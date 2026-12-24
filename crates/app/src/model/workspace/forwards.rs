@@ -7,6 +7,8 @@
 
 use super::{CardField, CardLine, Effect, Typing, Workspace};
 use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::{machines, refusals};
 use crate::model::commands::Command;
 use crate::model::forwards::loopback::LoopbackLink;
 use crate::model::forwards::{Asker, ForwardsEffect, ForwardsNotice, Hit, page_here, port_number};
@@ -49,7 +51,7 @@ impl Workspace {
     /// `pane`'s machine opened in the browser, through a forward; one of
     /// this machine's own directly, as it is here already.
     pub fn open_port(&mut self, pane: PaneId, port: u16) -> Result<(), Said> {
-        let machine = self.panes.get(&pane).ok_or("that pane has closed")?.machine.clone();
+        let machine = self.panes.get(&pane).ok_or_else(refusals::pane_closed)?.machine.clone();
         if &machine == self.machines.local_id() {
             self.browse(page_here(port));
             return Ok(());
@@ -82,7 +84,7 @@ impl Workspace {
 
     /// A card's forward's Open: its page here.
     pub fn open_forward_page(&mut self, machine: &MachineId, port: u16) -> Result<(), Said> {
-        let local = self.machines.forwards.of(machine, port).ok_or("that forward has stopped")?.local;
+        let local = self.machines.forwards.of(machine, port).ok_or_else(refusals::forward_stopped)?.local;
         self.browse(page_here(local));
         Ok(())
     }
@@ -117,7 +119,7 @@ impl Workspace {
     /// `forward.stop <machine> <port>`.
     fn forward_stop_command(&mut self, args: &[String]) -> Result<(), Said> {
         let [machine, port, ..] = args else {
-            return Err("which forward? `forward.stop` needs its machine and port".into());
+            return Err(refusals::usage(Theirs::code("forward.stop <machine> <port>")).into());
         };
         let machine = self.machines.find(machine)?.id.clone();
         self.stop_forward(machine, port_number(port)?, Asker::Command);
@@ -136,7 +138,7 @@ impl Workspace {
     /// A forward asked for came: the browser opens at it for a chip or a
     /// link; its card says it for the card. Refused, the daemon's words go
     /// where it was asked: the pane's bar, the card, the footer.
-    fn on_opened(&mut self, machine: &MachineId, port: u16, asker: Asker, result: Result<Forwarded, String>) {
+    fn on_opened(&mut self, machine: &MachineId, port: u16, asker: Asker, result: Result<Forwarded, Said>) {
         if asker == Asker::Card {
             return self.card_forwarded(machine, port, result);
         }
@@ -152,14 +154,14 @@ impl Workspace {
         }
         // Why it listens at another port here, in the daemon's words.
         if let Some(why) = forwarded.elsewhere {
-            self.say(why);
+            self.say(Said::AsSent(why));
         }
     }
 
     /// The card says what came of it. Forwarded, its field gives the
     /// keyboard back; refused, the field keeps it and the text, to fix or
     /// to send again, as the name field does.
-    fn card_forwarded(&mut self, machine: &MachineId, port: u16, result: Result<Forwarded, String>) {
+    fn card_forwarded(&mut self, machine: &MachineId, port: u16, result: Result<Forwarded, Said>) {
         let field = &mut self.machine_settings.typing;
         let asked_here = |t: &Typing| &t.machine == machine && t.field == CardField::Forward && t.saving;
         if self.machines.get(machine).is_none() {
@@ -169,11 +171,12 @@ impl Workspace {
             return;
         }
         let said = match result {
-            Ok(Forwarded { elsewhere: Some(why), .. }) => CardLine { text: why.into(), refused: false },
+            Ok(Forwarded { elsewhere: Some(why), .. }) => CardLine { text: Said::AsSent(why), refused: false },
             Ok(Forwarded { forward, .. }) => {
-                CardLine { text: format!("Forwarded {port} to localhost:{}", forward.local).into(), refused: false }
+                let here = Theirs::address(format!("localhost:{}", forward.local));
+                CardLine { text: machines::forwarded(Theirs::number(port), here).into(), refused: false }
             }
-            Err(why) => CardLine { text: why.into(), refused: true },
+            Err(why) => CardLine { text: why, refused: true },
         };
         if field.as_ref().is_some_and(asked_here) {
             *field = field.take().filter(|_| said.refused).map(|t| Typing { saving: false, ..t });
@@ -183,10 +186,11 @@ impl Workspace {
 
     /// Stopping one was answered: on the card for the card, a refusal in
     /// the footer for a command.
-    fn on_stopped(&mut self, machine: &MachineId, port: u16, asker: Asker, result: Result<(), String>) {
+    fn on_stopped(&mut self, machine: &MachineId, port: u16, asker: Asker, result: Result<(), Said>) {
         match (asker, result) {
             (Asker::Card, Ok(())) if self.machines.get(machine).is_some() => {
-                self.machine_settings.card(machine).forward = CardLine::done(format!("Stopped forwarding {port}"))
+                self.machine_settings.card(machine).forward =
+                    CardLine::done(machines::forward_ended(Theirs::number(port)))
             }
             (Asker::Card, Err(why)) if self.machines.get(machine).is_some() => {
                 self.machine_settings.card(machine).forward = CardLine::refused(why)
@@ -199,9 +203,9 @@ impl Workspace {
 
     /// `why` the daemon refused what `asker` asked: on the pane's bar for
     /// a chip or a link, else in the footer.
-    fn refused_for(&mut self, asker: &Asker, why: String) {
+    fn refused_for(&mut self, asker: &Asker, why: Said) {
         match asker {
-            Asker::Chip(pane) | Asker::Link(pane, _) => self.say_on(*pane, why.into()),
+            Asker::Chip(pane) | Asker::Link(pane, _) => self.say_on(*pane, why),
             Asker::Card | Asker::Command => self.say(why),
         }
     }

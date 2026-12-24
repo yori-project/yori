@@ -38,6 +38,7 @@
 //! sidebar says of it changes ("direct · 18 ms" to "19 ms", never each
 //! keepalive), so a connected machine wakes nothing while idle.
 
+mod answers;
 mod attached;
 mod chat;
 mod connect;
@@ -91,10 +92,6 @@ pub const REDIAL_FIRST: std::time::Duration = std::time::Duration::from_millis(2
 /// exec after 10 s, so this only bounds a machine that
 /// stops answering meanwhile.
 pub const GIT_WAIT: std::time::Duration = std::time::Duration::from_secs(12);
-
-/// What leaving a session says while its machine isn't connected.
-const LEAVE_OFFLINE: &str =
-    "couldn't leave: that machine isn't connected now, and leaving gives up your access there, which it has to do";
 
 enum PaneCall {
     Input(Bytes),
@@ -277,10 +274,10 @@ impl Drop for Bridge {
 /// Start `argv` on this machine apart from the app (an
 /// editor opening a folder; a link's opener): no input or
 /// output, a process group of its own so the app's signals never reach it,
-/// reaped by a thread of its own so it never lingers as a zombie. Why it
-/// couldn't open `what`, if it couldn't.
-pub(crate) fn open_apart(argv: &[String], what: &str) -> Result<(), String> {
-    let (program, args) = argv.split_first().ok_or("nothing to run")?;
+/// reaped by a thread of its own so it never lingers as a zombie. Fails if
+/// it couldn't be started.
+pub(crate) fn open_apart(argv: &[String]) -> std::io::Result<()> {
+    let (program, args) = argv.split_first().ok_or_else(|| std::io::Error::other("nothing to run"))?;
     let mut cmd = std::process::Command::new(program);
     cmd.args(args)
         .stdin(std::process::Stdio::null())
@@ -297,13 +294,10 @@ pub(crate) fn open_apart(argv: &[String], what: &str) -> Result<(), String> {
         const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
         cmd.creation_flags(CREATE_NEW_PROCESS_GROUP);
     }
-    let mut child = cmd.spawn().map_err(|e| format!("couldn't open {what}: {e}"))?;
-    std::thread::Builder::new()
-        .name("opened".into())
-        .spawn(move || {
-            let _ = child.wait();
-        })
-        .map_err(|e| format!("couldn't open {what}: {e}"))?;
+    let mut child = cmd.spawn()?;
+    std::thread::Builder::new().name("opened".into()).spawn(move || {
+        let _ = child.wait();
+    })?;
     Ok(())
 }
 

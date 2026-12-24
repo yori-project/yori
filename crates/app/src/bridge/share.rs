@@ -10,6 +10,7 @@
 //! (`StopWaiting`, or the bridge ending as the app quits) stops waiting on
 //! it, and nobody can join with its code until someone waits on it again.
 
+use super::answers::as_sent;
 use super::{Notice, Notify};
 use crate::language::Said;
 use crate::language::messages::refusals;
@@ -198,11 +199,6 @@ async fn ask_change(c: Result<Arc<Client>, Said>, machine: MachineId, change: Ch
 /// A fingerprint's 16 hex digits: names exactly that key to its machine.
 fn hex(f: &yori_client::Fingerprint) -> String {
     f.to_string().replace(' ', "")
-}
-
-/// Why the client crate or the daemon refused, in its own sentence.
-fn as_sent(why: impl std::fmt::Display) -> Said {
-    Said::AsSent(why.to_string())
 }
 
 async fn send(notify: &Notify, notice: ShareNotice) {

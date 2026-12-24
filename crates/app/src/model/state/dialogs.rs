@@ -107,7 +107,7 @@ pub(super) fn ssh_card(w: &Workspace) -> Value {
         "suggestions": w.ssh_suggestions(),
         "opens": c.opens.iter().map(|f| f.display().to_string()).collect::<Vec<_>>(),
         "saving": c.saving,
-        "error": c.error,
+        "error": c.error.as_ref().map(|why| w.languages.show(why).text().to_string()),
     })
 }
 

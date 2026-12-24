@@ -187,7 +187,7 @@ impl Workspace {
 
     /// The daemon answered edit `op`: done (the session list has it
     /// already), or refused, which undoes it, its reason in the pane bar.
-    pub fn on_arranged(&mut self, op: u64, result: Result<(), String>) {
+    pub fn on_arranged(&mut self, op: u64, result: Result<(), Said>) {
         let Some(i) = self.strip.pending.iter().position(|p| p.id == op) else { return };
         let done = self.strip.pending.remove(i);
         let ends_a_terminal = self.close_settled(op, result.is_ok());
@@ -198,7 +198,7 @@ impl Workspace {
             let gone =
                 matches!(done.op, Op::ClosePane(sp) if !self.strip.pane_ids.contains_key(&(done.place.clone(), sp)));
             if !(ends_a_terminal && gone) {
-                self.refused(&done, Said::AsSent(why));
+                self.refused(&done, why);
             }
         }
         self.send_ops();

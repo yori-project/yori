@@ -1,0 +1,156 @@
+//! This machine's own card in the Machines section: read-only, its name and
+//! its fingerprint, then the version it runs and its relay.
+
+use super::home_relay::{draw_home_relay, home_relay_plan};
+use super::version::{draw_version, version_plan};
+use super::{Ink, LABEL, LINE, PAD, ROW, WIDE, button, text};
+use crate::language::messages::{commands, machines, sharing};
+use crate::language::{Shown, Theirs};
+use crate::model::layout::Rect;
+use crate::model::machines::Reach;
+use crate::model::workspace::{Workspace, grouped};
+use crate::ui::scene::{Look, Scene, Target, over};
+use crate::ui::text::{Face, Fonts};
+
+/// This machine's card's height at `width`.
+pub(super) fn this_height(w: &Workspace, look: &Look, fonts: &mut Fonts, width: f32) -> f32 {
+    let inner = width - 2.0 * PAD;
+    let narrow = inner < WIDE;
+    if w.machines.remote_only {
+        return PAD + LINE + 26.0 + 8.0 + if narrow { LINE } else { 0.0 } + ROW + 4.0 + LINE + PAD;
+    }
+    let m = w.machines.local();
+    let version = version_plan(w, look, fonts, m, inner);
+    let home_relay = home_relay_plan(w, look, fonts, m, inner);
+    PAD + LINE
+        + 26.0
+        + 8.0
+        + if narrow { LINE } else { 0.0 }
+        + ROW
+        + 4.0
+        + 2.0 * LINE
+        + 10.0
+        + 1.0
+        + 8.0
+        + version.height
+        + home_relay.height
+        + PAD
+        - 8.0
+}
+
+/// This machine's card: read-only, its name and fingerprint; and the
+/// version it runs, which it can be updated from.
+pub(super) fn this_machine(
+    s: &mut Scene,
+    w: &Workspace,
+    look: &Look,
+    fonts: &mut Fonts,
+    x: f32,
+    y: f32,
+    width: f32,
+) -> f32 {
+    let ui = &look.theme.ui;
+    let base = look.ui_size;
+    let small = base * 12.0 / 13.0;
+    let m = w.machines.local();
+    let inner = width - 2.0 * PAD;
+    let narrow = inner < WIDE;
+    let height = this_height(w, look, fonts, width);
+    let rect = Rect::new(x, y, width, height);
+    s.rect(rect, over(ui.text.with_alpha(0.035), ui.pane), 14.0);
+    let left = x + PAD;
+    let right = x + width - PAD;
+    let mut y = y + PAD;
+    let heading = if w.machines.remote_only { machines::this_device() } else { machines::this() };
+    text(s, fonts, Face::UiMedium, small, left, y, LINE, ui.label, look.show(heading));
+    y += LINE;
+    crate::ui::sidebar::state_dot(s, look, left + 3.5, y + 13.0, &Reach::Local);
+    let name = fonts.fit(Face::UiSemibold, base * 15.0 / 13.0, &m.name, (inner - 96.0).max(0.0));
+    text(s, fonts, Face::UiSemibold, base * 15.0 / 13.0, left + 16.0, y, 26.0, ui.text, look.show(Theirs::name(name)));
+    let words = look.show(if w.machines.remote_only { machines::remote_only() } else { machines::local() });
+    let ww = fonts.measure(Face::Ui, small, words.text());
+    text(s, fonts, Face::Ui, small, right - ww, y, 26.0, ui.label, words);
+    y += 26.0 + 8.0;
+    let value_x = if narrow { left } else { left + LABEL };
+    let label = look.show(machines::fingerprint());
+    text(s, fonts, Face::Ui, small, left, y, if narrow { LINE } else { ROW }, ui.label, label);
+    if narrow {
+        y += LINE;
+    }
+    let copy = button(
+        s,
+        look,
+        fonts,
+        right,
+        y + 1.0,
+        look.show(commands::copy()),
+        Target::CardCopy(m.id.clone()),
+        look.show(machines::copy_fingerprint(sharing::this_machine())),
+        false,
+    );
+    let fp = fonts.fit(Face::Mono, small, &grouped(&m.id), (copy.x - value_x - 8.0).max(0.0));
+    text(s, fonts, Face::Mono, small, value_x, y, ROW, ui.text, look.show(Theirs::id(fp)));
+    if w.machine_settings.cards.get(&m.id).is_some_and(|c| c.copied) {
+        let copied = look.show(sharing::copied());
+        let cw = fonts.measure(Face::Ui, small, copied.text());
+        text(s, fonts, Face::Ui, small, copy.x - cw - 8.0, y, ROW, ui.running, copied);
+    }
+    y += ROW + 4.0;
+    this_machine_footer(Ink { s, w, look, fonts }, left, right, y);
+    height
+}
+
+/// The note and settings rows at the foot of this machine's card (remote-only
+/// devices show a brief description instead of local daemon settings).
+fn this_machine_footer(ink: Ink, left: f32, right: f32, mut y: f32) {
+    let Ink { s, w, look, fonts } = ink;
+    let ui = &look.theme.ui;
+    let small = look.ui_size * 12.0 / 13.0;
+    if w.machines.remote_only {
+        let words = look.show(machines::connects_directly());
+        text(s, fonts, Face::Ui, small, left, y, LINE, ui.muted, words);
+        return;
+    }
+    text(s, fonts, Face::Ui, small, left, y, LINE, ui.muted, look.show(machines::called_this()));
+    y += LINE;
+    // The setting and the file in the terminal's face, wherever the
+    // language puts them.
+    let (setting, file) = ("name", "config.toml");
+    let words = look.show(machines::name_in_file(Theirs::code(setting), Theirs::path(file)));
+    let mut lx = left;
+    for (part, code) in code_apart(&words, &[setting, file]) {
+        let (face, size, colour) =
+            if code { (Face::Mono, small * 0.95, ui.secondary) } else { (Face::Ui, small, ui.muted) };
+        let width = fonts.measure(face, size, part.text());
+        text(s, fonts, face, size, lx, y, LINE, colour, part);
+        lx += width;
+    }
+    y += LINE + 10.0;
+    this_settings(Ink { s, w, look, fonts }, (left, right), y);
+}
+
+/// `words` in parts, each with whether it is one of `codes`.
+fn code_apart(words: &Shown, codes: &[&str]) -> Vec<(Shown, bool)> {
+    let mut parts: Vec<(&str, bool)> = Vec::new();
+    let mut rest = words.text();
+    while let Some((at, code)) = codes.iter().filter_map(|code| Some((rest.find(code)?, *code))).min() {
+        parts.extend([(&rest[..at], false), (&rest[at..at + code.len()], true)]);
+        rest = &rest[at + code.len()..];
+    }
+    parts.push((rest, false));
+    let shown = words.split(parts.iter().map(|(part, _)| part.to_string()).collect());
+    shown.into_iter().zip(parts).map(|(part, (_, code))| (part, code)).collect()
+}
+
+/// The version and relay rows at the foot of this machine's card.
+fn this_settings(ink: Ink, (left, right): (f32, f32), mut y: f32) {
+    let Ink { s, w, look, fonts } = ink;
+    let inner = right - left;
+    let m = w.machines.local();
+    let version = version_plan(w, look, fonts, m, inner);
+    let home_relay = home_relay_plan(w, look, fonts, m, inner);
+    s.rect(Rect::new(left, y, inner, 1.0), look.theme.ui.divider, 0.0);
+    y += 1.0 + 8.0;
+    let y = draw_version(s, w, look, fonts, &version, m, left, right, y);
+    draw_home_relay(Ink { s, w, look, fonts }, &home_relay, m, (left, right), y);
+}

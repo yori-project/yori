@@ -1949,8 +1949,8 @@ an owner of kai-box reads its files", and the daemon refuses anyway.
   field (its address, or empty), the `Host` names of `~/.ssh/config`
   without wildcards as suggestions ("From your ssh config:", read again
   each time it opens, as the Connect screen reads them; a click fills the
-  field), and a footer saying what Enter does ("enter to save and open ci
-  in <editor>   esc to close") beside its button ("Save and open", or
+  field), and a footer saying its keys ("enter to save   esc to close")
+  beside its button ("Save and open", or
   "Save" from Jump anywhere). Enter, or the button, records it through
   this machine's daemon (`Client::set_ssh`, which decides): one the
   daemon would refuse is refused in the card, in the needs-you colour,
@@ -4210,7 +4210,7 @@ on a keycap, the selected one lime as the sidebar's current row.
   machine the switch turns its relay through that machine's client
   (`Client::set_relay`: the home decides first, then the machine); "Asking
   studio-mini…", then "✓ studio-mini is dialed through its relay
-  relay.example.org as well from now on" or "… only at its addresses from
+  as well from now on" or "… only at its addresses from
   now on", or the refusal in its words in the needs-you colour (off is
   refused while this device reaches it through its relay). A machine with no
   relay has its switch dimmed and says why (`model::no_relay`: "lab-pi uses
@@ -4296,7 +4296,7 @@ on a keycap, the selected one lime as the sidebar's current row.
     it again, pair or connect it again." (the panes'
     sentence left out with none open; "its open pane here closes" for
     one), confirmed by **Remove**; "Leave pairing and api on kai-box? You
-    stop watching them; joining again needs a new invite. This home stops
+    stop watching; joining again needs a new invite. This home stops
     reaching kai-box. This home's chats of its sessions are deleted at
     once.", by **Leave**: every session it shares is left for
     good (`LeaveForGood`), then it is forgotten;
@@ -4390,7 +4390,7 @@ on a keycap, the selected one lime as the sidebar's current row.
     can be updated and is reached now (an offline one is left out, though
     it has an SSH address: its card can still try it) to the release this
     machine runs now (not this app's, which is the old build until
-    reopened); it says "Updating this machine, then 2 servers…", then how it
+    reopened); it says "Updating this machine, then 2 servers", then how it
     went, and "Reopen Yori to use the new app"; once every server has been
     tried it says how many machines weren't updated, with why for each
     ("This machine updated; 1 not updated: build isn't reached now, …").

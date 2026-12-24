@@ -13,11 +13,11 @@ use yori_client::{Event, TerminalState};
 
 impl Workspace {
     /// Attaching `pane` failed, and why.
-    pub fn on_attach_failed(&mut self, pane: PaneId, why: String) {
+    pub fn on_attach_failed(&mut self, pane: PaneId, why: Said) {
         if let Some(p) = self.panes.get_mut(&pane)
             && !self.forgotten.contains_key(&p.machine)
         {
-            p.status = Status::Failed(panes::attach_failed(Said::AsSent(why)).into());
+            p.status = Status::Failed(panes::attach_failed(why).into());
         }
     }
 

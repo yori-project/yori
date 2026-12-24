@@ -2,6 +2,7 @@ use super::super::ssh::EditorState::{CantTakePort, NeedsAddress, Ready};
 use super::super::tests::connected_one;
 use super::tests::with_stand_in;
 use super::*;
+use crate::language::InEnglish as _;
 use crate::model::catalog::{Catalog, Installed};
 use crate::model::commands::Command;
 use crate::model::jump::Target;
@@ -75,7 +76,8 @@ fn another_machines_folder_opens_in_this_machines_editor_over_ssh_by_its_address
     assert_eq!(w.pin_editor(&build).map(|(_, s)| s), Some(CantTakePort));
     let why = w.open_in_editor(&build, vec!["/src".into()]).unwrap_err().in_english();
     assert_eq!(why, "yori-fake-editor-b can't take a port: give build a Host in ~/.ssh/config and use that");
-    assert_eq!(CantTakePort.suffix("yori-fake-editor-b", "build"), format!(": {why}"), "the tooltip says the same");
+    let tooltip = CantTakePort.why_not("yori-fake-editor-b", "build").in_english();
+    assert_eq!(tooltip.as_deref(), Some(why.as_str()), "the tooltip says the same");
     assert!(w.take_effects().is_empty());
     // An editor with no remote form draws no button on other machines.
     let mut entries = w.catalog.entries().to_vec();
@@ -95,8 +97,8 @@ fn the_cards_and_the_buttons_words_carry_no_markdown_backticks() {
     }
     assert!(at("alice@build", Some(0)).problem().is_some_and(|why| !why.contains('`')));
     for state in [Ready, NeedsAddress, CantTakePort] {
-        let suffix = state.suffix("yori-fake-editor", "build");
-        assert!(!suffix.contains('`'), "{state:?}: {suffix}");
+        let why = state.why_not("yori-fake-editor", "build").in_english();
+        assert!(!why.is_some_and(|why| why.contains('`')), "{state:?}");
     }
 }
 
@@ -109,7 +111,8 @@ fn with_no_address_the_editor_asks_for_one_then_opens_what_was_asked() {
     with_stand_in(&mut w);
     let build = with_build(&mut w, None);
     assert_eq!(w.pin_editor(&build).map(|(_, s)| s), Some(NeedsAddress));
-    assert_eq!(NeedsAddress.suffix("yori-fake-editor", "build"), ": needs an SSH address for build");
+    let asks = NeedsAddress.why_not("yori-fake-editor", "build").in_english();
+    assert_eq!(asks.as_deref(), Some("needs an SSH address for build"));
     w.open_in_editor(&build, vec!["/home/alice/ci".into()]).unwrap();
     let card = w.win().ssh_card.clone().expect("the card");
     assert_eq!((card.name.as_str(), card.text.as_str(), card.saving), ("build", "", false));
@@ -135,7 +138,7 @@ fn with_no_address_the_editor_asks_for_one_then_opens_what_was_asked() {
     // Refused by the daemon: the card says why and stays.
     w.on_ssh_set(&build, ssh.clone(), Err("no machine is called \"build\"".into()));
     let card = w.win().ssh_card.clone().unwrap();
-    assert!(!card.saving && card.error.as_deref() == Some("no machine is called \"build\""));
+    assert!(!card.saving && card.error.in_english().as_deref() == Some("no machine is called \"build\""));
     assert!(w.take_effects().is_empty());
     // Recorded: closed, and the folder opens over ssh at once.
     w.ssh_card_save().unwrap();

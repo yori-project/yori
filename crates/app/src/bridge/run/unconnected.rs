@@ -5,6 +5,8 @@
 use super::Carrier;
 use crate::bridge::connect;
 use crate::bridge::notice::Notice;
+use crate::language::messages::refusals;
+use crate::language::{Languages, Said};
 use crate::model::files::Refusal;
 use crate::model::workspace::Effect;
 use yori_client::UsageFacts;
@@ -48,13 +50,13 @@ impl Carrier {
         // Nor is git: it is said not to have run.
         if let Effect::Git { pane, machine, job } = effect {
             let notify = self.notify.clone();
-            let result = Err("not connected to the daemon".to_string());
+            let result = Err(Languages::english(&refusals::not_connected().into()));
             self.tasks.push(tokio::spawn(async move { notify.send(Notice::Git { pane, machine, job, result }).await }));
             return;
         }
         // An edit is never kept for later, and
         // every listing and read is answered.
-        let why = "not connected to the daemon".to_string();
+        let why = refusals::not_connected().into();
         let told = refusal(effect, why);
         if let Some(notice) = told {
             let notify = self.notify.clone();
@@ -66,7 +68,7 @@ impl Carrier {
 /// What the window is told of `effect` refused for `why`: an edit, a
 /// listing, a read, a machine's setting, its worktrees or its forwards
 /// answered, or nothing for any other.
-fn refusal(effect: Effect, why: String) -> Option<Notice> {
+fn refusal(effect: Effect, why: Said) -> Option<Notice> {
     match effect {
         Effect::Arrange { op, .. } => Some(Notice::Arranged { op, result: Err(why) }),
         Effect::EndChecked { ending, .. } => {
@@ -75,20 +77,23 @@ fn refusal(effect: Effect, why: String) -> Option<Notice> {
         Effect::MovePrivate { op, .. } => Some(Notice::MovedPrivate { op, result: Err(why) }),
         Effect::EditPins { op, .. } => Some(Notice::PinsEdited { op, result: Err(why) }),
         Effect::ListFolder { machine, path, asker } => {
-            Some(Notice::Listed { machine, path, asker, result: Err(Refusal::Other(why)) })
+            Some(Notice::Listed { machine, path, asker, result: Err(Refusal::Other(Languages::english(&why))) })
         }
-        Effect::ReadFile { pane, .. } => Some(Notice::Read { pane, result: Err(why) }),
+        Effect::ReadFile { pane, .. } => Some(Notice::Read { pane, result: Err(Languages::english(&why)) }),
         Effect::WriteFile { pane, generation, .. } => Some(Notice::Written {
             pane,
             generation,
-            result: Err(crate::model::workspace::WriteError { message: why, changed_on_disk: false }),
+            result: Err(crate::model::workspace::WriteError {
+                message: Languages::english(&why),
+                changed_on_disk: false,
+            }),
         }),
         other => machine_refusal(other, why),
     }
 }
 
 /// Refusals for per-machine settings, worktrees and forwards.
-fn machine_refusal(effect: Effect, why: String) -> Option<Notice> {
+fn machine_refusal(effect: Effect, why: Said) -> Option<Notice> {
     match effect {
         Effect::SetSsh { machine, ssh } => Some(Notice::SshSet { machine, ssh, result: Err(why) }),
         Effect::SetRelay { machine, on } => Some(Notice::RelaySet { machine, on, result: Err(why) }),
@@ -96,7 +101,7 @@ fn machine_refusal(effect: Effect, why: String) -> Option<Notice> {
         Effect::NameMachine { machine, name } => Some(Notice::Named { machine, name, result: Err(why) }),
         Effect::Forget { machine, .. } => Some(Notice::NotForgotten { machine, why }),
         Effect::UsageFacts { machine } => Some(Notice::UsageFacts { machine, facts: UsageFacts::default() }),
-        Effect::Worktrees(asked) => Some(Notice::Worktrees(asked.unanswered(why))),
+        Effect::Worktrees(asked) => Some(Notice::Worktrees(asked.unanswered(Languages::english(&why)))),
         Effect::Forwards(asked) => Some(Notice::Forwards(asked.unanswered(why))),
         _ => None,
     }

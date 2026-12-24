@@ -3,14 +3,15 @@
 //! that ask, and the answer.
 
 use super::super::layout::PaneId;
-use super::super::machines::{MachineId, Reach};
+use super::super::machines::MachineId;
 use super::super::pane::Status;
 use super::Workspace;
 use super::changes;
 use super::effect::Effect;
-use super::machine_settings::{CHATS_DELETED, Foot, Question, foot};
+use super::machine_settings::{Foot, Question, foot};
 use crate::language::Said;
 use crate::language::Theirs;
+use crate::language::messages::machines;
 use crate::language::messages::refusals;
 use crate::model::machines::SessionView;
 use yori_client::SessionId;
@@ -106,34 +107,18 @@ impl Workspace {
         if id == self.machines.local_id() {
             return Err(refusals::not_this_machine().into());
         }
-        let name = m.name.clone();
-        let text = match foot(m) {
-            // The sidebar's own question, as built.
-            Foot::Remove if matches!(m.reach, Reach::NotTrusted { .. }) => {
-                let open = self.panes.values().filter(|p| &p.machine == id).count();
-                let panes = match open {
-                    0 => String::new(),
-                    1 => " Its pane here is closed; its terminal keeps running there.".into(),
-                    n => format!(" Its {n} panes here are closed; their terminals keep running there."),
-                };
-                format!(
-                    "Remove {name}? This machine stops dialing it.{panes} {CHATS_DELETED} Pairing again brings it back."
-                )
-            }
-            Foot::Remove => self.card_question(id, Question::Remove),
-            Foot::LeaveOrRemoveAnyway => self.card_question(id, Question::RemoveAnyway),
+        let question = match foot(m) {
+            Foot::Remove => Question::Remove,
+            Foot::LeaveOrRemoveAnyway => Question::RemoveAnyway,
             Foot::Leave => {
-                return Err(format!(
-                    "{name} shares sessions with you: leave them (`session.leave`, or Leave… on its card in \
-                     Settings: Machines) rather than remove it while it's connected"
-                )
-                .into());
+                return Err(refusals::leave_first(Theirs::name(&m.name), Theirs::id("session.leave")).into());
             }
         };
+        let text = self.card_question(id, question).ok_or_else(refusals::no_longer_dialed)?;
         self.win_mut().prompt = Some(Prompt {
             dimmed: None,
-            text: text.into(),
-            confirm: "Remove".into(),
+            text,
+            confirm: question.confirm().into(),
             action: Asked::Forget { machine: id.clone(), leave: None, forget: true },
             pane: None,
         });
@@ -149,19 +134,13 @@ impl Workspace {
             return Err(refusals::not_shared(Theirs::name(&m.name), Theirs::id(session)).into());
         };
         let forget = rows.len() == 1;
-        let then = if forget {
-            format!(" {} shares nothing else with you, so this machine stops dialing it. {CHATS_DELETED}", m.name)
-        } else {
-            String::new()
-        };
+        let name = Theirs::name(&m.name);
+        let leave = machines::leave_question(Theirs::name(&row.name), name.clone());
+        let text = if forget { machines::leave_and_forget(leave, name, machines::chats_deleted()) } else { leave };
         self.win_mut().prompt = Some(Prompt {
             dimmed: None,
-            text: format!(
-                "Leave {} on {}? You stop watching it; joining again needs a new invite.{then}",
-                row.name, m.name
-            )
-            .into(),
-            confirm: "Leave".into(),
+            text: text.into(),
+            confirm: Question::Leave.confirm().into(),
             action: Asked::Forget { machine: id.clone(), leave: Some(row.session.clone()), forget },
             pane: None,
         });

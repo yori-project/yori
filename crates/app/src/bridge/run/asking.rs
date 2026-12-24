@@ -4,8 +4,11 @@
 //! and an editor opened on this machine.
 
 use super::Carrier;
+use crate::bridge::answers::{as_sent, unconnected};
 use crate::bridge::notice::Notice;
 use crate::bridge::{GIT_WAIT, open_apart, read, run_git, write_file};
+use crate::language::Theirs;
+use crate::language::messages::refusals;
 use crate::model::changes::GitJob;
 use crate::model::files::{Asker, Refusal};
 use crate::model::layout::PaneId;
@@ -141,8 +144,8 @@ impl Carrier {
         let (c, notify) = (self.clients.of(&machine), self.notify.clone());
         self.tasks.push(tokio::spawn(async move {
             let result = match &c {
-                Some(c) => c.edit_pins(edit).await.map_err(|e| e.to_string()),
-                None => Err("that machine isn't connected".to_string()),
+                Some(c) => c.edit_pins(edit).await.map_err(as_sent),
+                None => unconnected(),
             };
             if let (Ok(()), Some(c)) = (&result, &c) {
                 notify.send(Notice::Pins { machine, pins: c.pins().now() }).await;
@@ -173,8 +176,8 @@ impl Carrier {
     fn open(&mut self, argv: Vec<String>) {
         let notify = self.notify.clone();
         self.tasks.push(tokio::spawn(async move {
-            if let Err(why) = open_apart(&argv, "the editor") {
-                notify.send(Notice::NotOpened(why)).await;
+            if let Err(why) = open_apart(&argv) {
+                notify.send(Notice::NotOpened(refusals::editor_not_opened(Theirs::error(why)).into())).await;
             }
         }));
     }
@@ -231,8 +234,8 @@ impl Carrier {
         let key = machine;
         self.tasks.push(tokio::spawn(async move {
             let result = match c {
-                Some(c) => c.arrange(&session, edit).await.map_err(|e| e.to_string()),
-                None => Err("that machine isn't connected".to_string()),
+                Some(c) => c.arrange(&session, edit).await.map_err(as_sent),
+                None => unconnected(),
             };
             let tx = answers.lock().unwrap().get(&key).cloned();
             let unheard = match tx {

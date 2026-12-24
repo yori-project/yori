@@ -6,6 +6,7 @@
 //! The client crate does every step of the chat itself; nothing here
 //! decides anything.
 
+use super::answers::as_sent;
 use super::{Notice, Notify};
 use crate::language::Said;
 use crate::language::messages::{chat as says, refusals};
@@ -122,11 +123,6 @@ impl Chatting {
             }
         }));
     }
-}
-
-/// Why the client crate or the daemon refused, in its own sentence.
-fn as_sent(why: yori_client::Error) -> Said {
-    Said::AsSent(why.to_string())
 }
 
 /// What a request's answer tells the model (nothing for a read).

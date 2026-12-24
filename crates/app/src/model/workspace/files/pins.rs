@@ -9,6 +9,8 @@ use super::super::Workspace;
 use super::super::effect::Effect;
 use super::tree_path;
 use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::refusals;
 use std::path::{Path, PathBuf};
 use yori_client::{GroupId, PinEdit, PinId, PinItem, Pinned, SessionId};
 
@@ -52,14 +54,14 @@ impl Workspace {
     }
 
     /// An edit to a machine's pins was answered.
-    pub fn on_pins_edited(&mut self, op: u64, result: Result<(), String>) {
+    pub fn on_pins_edited(&mut self, op: u64, result: Result<(), Said>) {
         let machine = self.files.answered(op);
         if let Some(m) = &machine {
             self.close_unpinned(m);
         }
         if let (Err(why), Some(m)) = (result, machine) {
             let name = self.machines.get(&m).map(|m| m.name.clone()).unwrap_or_default();
-            self.say(format!("couldn't change the pins on {name}: {why}"));
+            self.say(refusals::pins(Theirs::name(name), why));
         }
     }
 

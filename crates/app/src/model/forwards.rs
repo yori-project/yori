@@ -14,6 +14,9 @@ pub mod state;
 
 use super::layout::PaneId;
 use super::machines::MachineId;
+use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::refusals;
 use loopback::LoopbackLink;
 use yori_client::forwards::{Forward, Forwarded};
 
@@ -100,7 +103,7 @@ pub enum ForwardsEffect {
 impl ForwardsEffect {
     /// What to tell the asker when the daemon couldn't be asked this, and
     /// `why`.
-    pub fn unanswered(self, why: String) -> ForwardsNotice {
+    pub fn unanswered(self, why: Said) -> ForwardsNotice {
         match self {
             ForwardsEffect::Open { machine, port, asker } => {
                 ForwardsNotice::Opened { machine, port, asker, result: Err(why) }
@@ -127,7 +130,7 @@ pub enum ForwardsNotice {
         /// Who asked.
         asker: Asker,
         /// The forward, or why not.
-        result: Result<Forwarded, String>,
+        result: Result<Forwarded, Said>,
     },
     /// How stopping one went.
     Stopped {
@@ -138,7 +141,7 @@ pub enum ForwardsNotice {
         /// Who asked.
         asker: Asker,
         /// Stopped, or why not.
-        result: Result<(), String>,
+        result: Result<(), Said>,
     },
 }
 
@@ -148,12 +151,8 @@ pub fn forward_text(f: &Forward) -> String {
 }
 
 /// `typed` as a port: a number from 1 to 65535, or why not.
-pub fn port_number(typed: &str) -> Result<u16, String> {
-    typed
-        .parse::<u16>()
-        .ok()
-        .filter(|p| *p != 0)
-        .ok_or_else(|| format!("{typed:?} isn't a port: a port is a number from 1 to 65535"))
+pub fn port_number(typed: &str) -> Result<u16, Said> {
+    typed.parse::<u16>().ok().filter(|p| *p != 0).ok_or_else(|| refusals::not_a_port(Theirs::typed(typed)).into())
 }
 
 /// The page of `port` on this device: `http://localhost:3000`.

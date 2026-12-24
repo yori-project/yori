@@ -3,6 +3,7 @@
 //! backpressure reaches the daemon. Its own module as the task each
 //! attached pane has.
 
+use super::answers::as_sent;
 use super::notice::Notice;
 use super::{Notify, PANE_NOTICES, PaneCall};
 use crate::model::layout::PaneId;
@@ -39,7 +40,7 @@ pub(super) async fn attached(
     let mut attachment = match client.attach_with_history(&terminal, size).await {
         Ok(a) => a,
         Err(e) => {
-            shared.send(Notice::AttachFailed { pane, why: e.to_string() }).await;
+            shared.send(Notice::AttachFailed { pane, why: as_sent(e) }).await;
             return;
         }
     };

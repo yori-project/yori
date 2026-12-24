@@ -13,10 +13,9 @@ use yori_client::TerminalId;
 impl Workspace {
     /// Keeping a terminal (or no longer keeping it) finished, or why it
     /// didn't: the daemon's words.
-    pub fn on_kept(&mut self, keep: bool, result: Result<(), String>) {
+    pub fn on_kept(&mut self, keep: bool, result: Result<(), Said>) {
         if let Err(why) = result {
-            let what = if keep { "keep" } else { "stop keeping" };
-            self.say(format!("couldn't {what} the terminal: {why}"));
+            self.say(if keep { refusals::keeping(why) } else { refusals::not_keeping(why) });
         }
     }
 

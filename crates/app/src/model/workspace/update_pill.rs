@@ -117,16 +117,9 @@ const NAMED: usize = 3;
 /// "studio", "studio and build", "studio, build and ci", "studio, build,
 /// ci and 2 more"; nothing for none.
 fn listed(names: &[String]) -> Option<Said> {
-    let (last, rest): (Said, _) = match names {
-        [] => return None,
-        [rest @ .., last] if names.len() <= NAMED => (Theirs::name(last).into(), rest),
-        _ => (words::more((names.len() - NAMED) as u64).into(), &names[..NAMED]),
-    };
-    let named = rest.iter().map(|name| Said::from(Theirs::name(name)));
-    Some(match Said::list(named) {
-        Some(said) => words::and(said, last).into(),
-        None => last,
-    })
+    let named = names.iter().take(NAMED).map(|name| Theirs::name(name).into());
+    let more = names.len().checked_sub(NAMED).filter(|more| *more > 0);
+    Said::list_all(named.chain(more.map(|more| words::more(more as u64).into())))
 }
 
 impl Workspace {

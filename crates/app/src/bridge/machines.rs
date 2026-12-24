@@ -3,10 +3,12 @@
 //! sessions, pins, round trip and version told only when its row would
 //! change. Its own module as everything the thread does per machine.
 
+use super::answers::{as_sent, unconnected};
 use super::daemon_told::daemon_told;
 use super::listing_news::ListingNews;
 use super::notice::Notice;
 use super::{Notify, REDIAL_FIRST};
+use crate::language::Said;
 use crate::model::machines::{MachineId, Reach};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -53,7 +55,7 @@ pub(super) fn dialed(client: &Client) {
 
 /// Where each machine's list task takes its edits' answers, by the id the
 /// model names the machine by.
-pub(super) type Answers = Arc<std::sync::Mutex<HashMap<MachineId, mpsc::Sender<(u64, Result<(), String>)>>>>;
+pub(super) type Answers = Arc<std::sync::Mutex<HashMap<MachineId, mpsc::Sender<(u64, Result<(), Said>)>>>>;
 
 /// This machine's sessions (`machine: None`) or another's, now and at each
 /// change, and each edit's answer after the list that shows it: one task
@@ -116,8 +118,8 @@ pub(super) fn set_relay(
     let notify = notify.clone();
     tokio::spawn(async move {
         let result = match client {
-            Some(c) => c.set_relay(on).await.map_err(|e| e.to_string()),
-            None => Err("that machine isn't connected".to_string()),
+            Some(c) => c.set_relay(on).await.map_err(as_sent),
+            None => unconnected(),
         };
         notify.send(Notice::RelaySet { machine, on, result }).await;
     })
@@ -135,8 +137,8 @@ pub(super) fn set_home_relay(
     let notify = notify.clone();
     tokio::spawn(async move {
         let result = match client {
-            Some(c) => c.set_home_relay(relay.as_deref()).await.map_err(|e| e.to_string()),
-            None => Err("that machine isn't connected".to_string()),
+            Some(c) => c.set_home_relay(relay.as_deref()).await.map_err(as_sent),
+            None => unconnected(),
         };
         notify.send(Notice::HomeRelaySet { machine, relay, result }).await;
     })

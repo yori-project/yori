@@ -3,10 +3,12 @@
 //! and name).
 
 use super::Carrier;
-use crate::bridge::LEAVE_OFFLINE;
+use crate::bridge::answers::{as_sent, unconnected};
 use crate::bridge::machines::{Kept, dialed, remote, set_home_relay, set_relay};
 use crate::bridge::notice::Notice;
 use crate::bridge::updates;
+use crate::language::Said;
+use crate::language::messages::refusals;
 use crate::model::machines::MachineId;
 use crate::model::workspace::Effect;
 use std::sync::Arc;
@@ -92,25 +94,25 @@ impl Carrier {
         let there = self.clients.of(&machine);
         let notify = self.notify.clone();
         self.tasks.push(tokio::spawn(async move {
-            let not = |why: String| Notice::NotForgotten { machine: machine.clone(), why };
+            let not = |why: Said| Notice::NotForgotten { machine: machine.clone(), why };
             // Leaving gives up this home's access there (the
             // owner's decision): its daemon must answer, so not
             // while it isn't connected. Each session it shares,
             // for a Machines card's "Leave…".
             if !leave.is_empty() {
                 let Some(c) = &there else {
-                    notify.send(not(LEAVE_OFFLINE.into())).await;
+                    notify.send(not(refusals::leaving(refusals::machine_not_connected()).into())).await;
                     return;
                 };
                 for session in &leave {
                     if let Err(e) = c.leave_for_good(session).await {
-                        notify.send(not(format!("couldn't leave: {e}"))).await;
+                        notify.send(not(refusals::leaving(as_sent(e)).into())).await;
                         return;
                     }
                 }
             }
             if forget && let Err(e) = here.forget(machine.as_str()).await {
-                notify.send(not(format!("couldn't remove it: {e}"))).await;
+                notify.send(not(refusals::removing(as_sent(e)).into())).await;
                 return;
             }
             dialed(&here);
@@ -124,7 +126,7 @@ impl Carrier {
         self.tasks.push(tokio::spawn(async move {
             let result = match c {
                 Some(c) => updates::follow_update(&c, version).await,
-                None => Err("that machine isn't connected".to_string()),
+                None => unconnected(),
             };
             notify.send(Notice::Updated { machine, result }).await;
         }));
@@ -135,7 +137,7 @@ impl Carrier {
     fn set_ssh(&mut self, here: &Arc<Client>, machine: MachineId, ssh: Option<SshAddress>) {
         let (here, notify) = (here.clone(), self.notify.clone());
         self.tasks.push(tokio::spawn(async move {
-            let result = here.set_ssh(machine.as_str(), ssh.clone()).await.map_err(|e| e.to_string());
+            let result = here.set_ssh(machine.as_str(), ssh.clone()).await.map_err(as_sent);
             notify.send(Notice::SshSet { machine, ssh, result }).await;
         }));
     }
@@ -145,7 +147,7 @@ impl Carrier {
     fn name_machine(&mut self, here: &Arc<Client>, machine: MachineId, name: String) {
         let (here, notify) = (here.clone(), self.notify.clone());
         self.tasks.push(tokio::spawn(async move {
-            let result = here.name_machine(machine.as_str(), &name).await.map_err(|e| e.to_string());
+            let result = here.name_machine(machine.as_str(), &name).await.map_err(as_sent);
             notify.send(Notice::Named { machine, name, result }).await;
         }));
     }

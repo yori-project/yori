@@ -2,15 +2,17 @@
 //! name and SSH address fields, version line, relay, forwards and foot. Its own module as
 //! the card, apart from this machine's read-only one.
 
+mod foot;
+
 use super::home_relay::draw_home_relay;
-use super::plan::{FootPlan, Plan};
+use super::plan::{Line, Plan};
 use super::version::draw_version;
-use super::{BUTTON, CHIP, FIELD, Ink, LABEL, LINE, NAME_FIELD, PAD, ROW, SSH_FIELD, button, field, text};
-use crate::language::Shown;
+use super::{CHIP, FIELD, Ink, LABEL, LINE, NAME_FIELD, PAD, ROW, SSH_FIELD, button, field, text};
+use crate::language::messages::{commands, machines, sharing};
+use crate::language::{Message, Shown, Theirs};
 use crate::model::layout::Rect;
 use crate::model::machines::Reach;
-use crate::model::theme::Rgba;
-use crate::model::workspace::{CardField, CardLine, Foot, Question, Typing, Workspace, gives, grouped};
+use crate::model::workspace::{CardField, Typing, Workspace, gives, grouped};
 use crate::ui::scene::{Look, Scene, Target, over};
 use crate::ui::text::{Face, Fonts};
 use std::time::SystemTime;
@@ -101,13 +103,14 @@ impl<'a> Pen<'a, '_> {
         let typing = self.typing(CardField::Name);
         let shown = typing.map_or(m.name.as_str(), |t| t.text.as_str());
         let target = Target::CardField(m.id.clone(), CardField::Name);
-        let name = format!("Name of {}", m.name);
-        field(self.s, self.look, self.fonts, r, Face::UiMedium, shown, "a name", typing.is_some(), target, name);
+        let name = self.look.show(machines::name_of(Theirs::name(&m.name)));
+        let hint = self.look.show(machines::a_name());
+        field(self.s, self.look, self.fonts, r, Face::UiMedium, shown, hint, typing.is_some(), target, name);
     }
 
     /// The star after the name field: new sessions start on this machine.
     fn star(&mut self, name_field: Rect) {
-        let label = format!("{} is starred: new sessions start here", self.p.m.name);
+        let label = self.look.show(machines::starred(Theirs::name(&self.p.m.name)));
         let (x, y) = (name_field.right(), name_field.y);
         crate::ui::sidebar::star(self.s, x + 6.0, y + 8.0, 13.0, true, self.look.theme.ui.accent);
         self.s.hit_area(Rect::new(x + 4.0, y + 4.0, 18.0, 22.0), Target::SettingsPage, label);
@@ -138,14 +141,14 @@ impl<'a> Pen<'a, '_> {
 
     /// `lines` from `x`, each fitted to the card, a done dot before those
     /// that have one. Where they end.
-    fn lines(&mut self, lines: &[(String, Rgba, bool)], x: f32, mut y: f32) -> f32 {
+    fn lines(&mut self, lines: &[Line], x: f32, mut y: f32) -> f32 {
         for (line, colour, dot) in lines {
             let mut lx = x;
             if *dot {
                 self.s.dot(lx + 3.0, y + LINE / 2.0, 6.0, *colour);
                 lx += 12.0;
             }
-            let fitted = self.fonts.fit(Face::Ui, self.small, line, (self.right - lx).max(0.0));
+            let fitted = self.fonts.fit_shown(Face::Ui, self.small, line.clone(), (self.right - lx).max(0.0));
             text(self.s, self.fonts, Face::Ui, self.small, lx, y, LINE, *colour, fitted);
             y += LINE;
         }
@@ -154,24 +157,46 @@ impl<'a> Pen<'a, '_> {
 
     /// A detail's label: where its value goes (under it narrow, beside it
     /// wide).
-    fn label(&mut self, y: f32, label: &str) -> f32 {
+    fn label(&mut self, y: f32, label: Message) -> f32 {
         let h = if self.p.narrow { LINE } else { ROW };
-        text(self.s, self.fonts, Face::Ui, self.small, self.left, y, h, self.look.theme.ui.label, label.to_string());
+        text(
+            self.s,
+            self.fonts,
+            Face::Ui,
+            self.small,
+            self.left,
+            y,
+            h,
+            self.look.theme.ui.label,
+            self.look.show(label),
+        );
         if self.p.narrow { y + LINE } else { y }
     }
 
     /// The fingerprint, and Copy (and "Copied", once it has).
     fn fingerprint(&mut self, y: f32) -> f32 {
         let (m, ui) = (self.p.m, &self.look.theme.ui);
-        let vy = self.label(y, "Fingerprint");
+        let vy = self.label(y, machines::fingerprint());
         let target = Target::CardCopy(m.id.clone());
-        let name = format!("Copy {}'s fingerprint", m.name);
-        let copy = button(self.s, self.look, self.fonts, self.right, vy + 1.0, "Copy", target, name, false);
+        let name = self.look.show(machines::copy_fingerprint(Theirs::name(&m.name)));
+        let label = self.look.show(commands::copy());
+        let copy = button(self.s, self.look, self.fonts, self.right, vy + 1.0, label, target, name, false);
         let fp = self.fonts.fit(Face::Mono, self.small, &grouped(&m.id), (copy.x - self.value_x - 8.0).max(0.0));
-        text(self.s, self.fonts, Face::Mono, self.small, self.value_x, vy, ROW, ui.text, fp);
+        text(
+            self.s,
+            self.fonts,
+            Face::Mono,
+            self.small,
+            self.value_x,
+            vy,
+            ROW,
+            ui.text,
+            self.look.show(Theirs::id(fp)),
+        );
         if self.p.card.copied {
-            let cw = self.fonts.measure(Face::Ui, self.small, "Copied");
-            text(self.s, self.fonts, Face::Ui, self.small, copy.x - cw - 8.0, vy, ROW, ui.running, "Copied");
+            let copied = self.look.show(sharing::copied());
+            let cw = self.fonts.measure(Face::Ui, self.small, copied.text());
+            text(self.s, self.fonts, Face::Ui, self.small, copy.x - cw - 8.0, vy, ROW, ui.running, copied);
         }
         vy + ROW
     }
@@ -179,23 +204,35 @@ impl<'a> Pen<'a, '_> {
     /// The addresses, each on a line, in the order they are dialed.
     fn addresses(&mut self, y: f32) -> f32 {
         let (addresses, ui) = (&self.p.m.addresses, &self.look.theme.ui);
-        let vy = self.label(y, "Addresses");
+        let vy = self.label(y, machines::addresses());
         let lines = (addresses.len().max(1) as f32) * LINE + 6.0;
         if addresses.is_empty() {
-            text(self.s, self.fonts, Face::Ui, self.small, self.value_x, vy + 3.0, LINE, ui.label, "none");
+            let none = self.look.show(machines::no_addresses());
+            text(self.s, self.fonts, Face::Ui, self.small, self.value_x, vy + 3.0, LINE, ui.label, none);
         }
         for (i, a) in addresses.iter().enumerate() {
             let a = self.fonts.fit(Face::Mono, self.small, a, self.right - self.value_x);
             let ay = vy + 3.0 + i as f32 * LINE;
-            text(self.s, self.fonts, Face::Mono, self.small, self.value_x, ay, LINE, ui.secondary, a);
+            text(
+                self.s,
+                self.fonts,
+                Face::Mono,
+                self.small,
+                self.value_x,
+                ay,
+                LINE,
+                ui.secondary,
+                self.look.show(Theirs::address(a)),
+            );
         }
         vy + if self.p.narrow { lines } else { lines.max(ROW) }
     }
 
     /// What it gives this home.
     fn gives(&mut self, y: f32) -> f32 {
-        let vy = self.label(y, "Gives this home");
-        let given = self.fonts.fit(Face::Ui, self.small, &gives(self.p.m), self.right - self.value_x);
+        let vy = self.label(y, machines::gives());
+        let given = self.look.show(gives(self.p.m));
+        let given = self.fonts.fit_shown(Face::Ui, self.small, given, self.right - self.value_x);
         text(self.s, self.fonts, Face::Ui, self.small, self.value_x, vy, ROW, self.look.theme.ui.secondary, given);
         vy + ROW
     }
@@ -204,12 +241,14 @@ impl<'a> Pen<'a, '_> {
     /// and Clear after it.
     fn ssh(&mut self, y: f32) -> f32 {
         let m = self.p.m;
-        let vy = self.label(y, "SSH address");
+        let vy = self.label(y, machines::ssh_address());
         let typing = self.typing(CardField::Ssh);
-        let port = m.ssh.as_ref().and_then(|s| s.port).map(|p| format!("port {p}"));
-        let port_w = port.as_ref().map_or(0.0, |p| self.fonts.measure(Face::Ui, self.small, p) + 10.0);
+        let port = m.ssh.as_ref().and_then(|s| s.port).map(|p| self.look.show(machines::ssh_port(Theirs::number(p))));
+        let port_w = port.as_ref().map_or(0.0, |p| self.fonts.measure(Face::Ui, self.small, p.text()) + 10.0);
         let clears = m.ssh.is_some() && typing.is_none();
-        let clear_w = if clears { self.fonts.measure(Face::UiMedium, self.small, "Clear") + 20.0 + 10.0 } else { 0.0 };
+        let clear = self.look.show(machines::clear());
+        let clear_w =
+            if clears { self.fonts.measure(Face::UiMedium, self.small, clear.text()) + 20.0 + 10.0 } else { 0.0 };
         let field_w = (self.right - self.value_x - port_w - clear_w).clamp(0.0, SSH_FIELD);
         let r = Rect::new(self.value_x, vy + 2.0, field_w, FIELD);
         self.after_ssh(r, port, clears.then_some(clear_w));
@@ -220,17 +259,19 @@ impl<'a> Pen<'a, '_> {
 
     /// After the SSH address's field: its port, and Clear (`clear_w`
     /// wide, with the gap before it) when it clears.
-    fn after_ssh(&mut self, field: Rect, port: Option<String>, clear_w: Option<f32>) {
+    fn after_ssh(&mut self, field: Rect, port: Option<Shown>, clear_w: Option<f32>) {
         let mut after = field.right() + 10.0;
         if let Some(port) = port {
-            let port_w = self.fonts.measure(Face::Ui, self.small, &port) + 10.0;
+            let port_w = self.fonts.measure(Face::Ui, self.small, port.text()) + 10.0;
             text(self.s, self.fonts, Face::Ui, self.small, after, field.y, FIELD, self.look.theme.ui.label, port);
             after += port_w;
         }
         let Some(clear_w) = clear_w else { return };
         let m = self.p.m;
-        let (target, name) = (Target::CardClear(m.id.clone()), format!("Clear {}'s SSH address", m.name));
-        button(self.s, self.look, self.fonts, after + clear_w - 10.0, field.y + 2.0, "Clear", target, name, false);
+        let (target, name) =
+            (Target::CardClear(m.id.clone()), self.look.show(machines::clear_ssh(Theirs::name(&m.name))));
+        let label = self.look.show(machines::clear());
+        button(self.s, self.look, self.fonts, after + clear_w - 10.0, field.y + 2.0, label, target, name, false);
     }
 
     /// The SSH address's field: what's typed while it is, else the address.
@@ -241,8 +282,9 @@ impl<'a> Pen<'a, '_> {
             None => m.ssh.as_ref().map(|s| s.address.clone()).unwrap_or_default(),
         };
         let target = Target::CardField(m.id.clone(), CardField::Ssh);
-        let name = format!("SSH address for {}", m.name);
-        field(self.s, self.look, self.fonts, r, Face::Mono, &shown, "user@host", typing.is_some(), target, name);
+        let name = self.look.show(machines::ssh_address_for(Theirs::name(&m.name)));
+        let hint = self.look.show(Theirs::code("user@host"));
+        field(self.s, self.look, self.fonts, r, Face::Mono, &shown, hint, typing.is_some(), target, name);
     }
 
     /// The hosts in the person's ssh config, under the SSH address while
@@ -253,8 +295,8 @@ impl<'a> Pen<'a, '_> {
         }
         let (w, ui) = (self.w, &self.look.theme.ui);
         let y = y + 4.0;
-        let lead = "From your ssh config:";
-        let lw = self.fonts.measure(Face::Ui, self.small, lead);
+        let lead = self.look.show(machines::from_ssh_config());
+        let lw = self.fonts.measure(Face::Ui, self.small, lead.text());
         let mut cx = self.value_x;
         if self.right - self.value_x - lw > 80.0 {
             text(self.s, self.fonts, Face::Ui, self.small, cx, y, CHIP, ui.label, lead);
@@ -277,83 +319,17 @@ impl<'a> Pen<'a, '_> {
         let target = Target::CardSuggest(host.to_string());
         let fill = if self.look.hover.as_ref() == Some(&target) { ui.selected } else { ui.field };
         self.s.boxed(chip, fill, ui.divider, 1.0, 7.0);
-        text(self.s, self.fonts, Face::Mono, self.small, chip.x + 8.0, chip.y, chip.h, ui.secondary, host.to_string());
-        self.s.hit_area(chip, target, format!("Use {host}"));
-    }
-
-    /// The foot: Remove… (or Leave…), or the question.
-    fn foot(&mut self, y: f32) {
-        let p = self.p;
-        match &p.foot {
-            FootPlan::Buttons(offers, said, removing) => self.foot_buttons(y, *offers, said.as_ref(), *removing),
-            FootPlan::Asking(q, lines) => self.question(y, *q, lines),
-        }
-    }
-
-    /// The foot's buttons at the right (none while removing), and how the
-    /// last try went, or "Removing…", at the left.
-    fn foot_buttons(&mut self, y: f32, offers: Foot, said: Option<&CardLine>, removing: bool) {
-        let ui = &self.look.theme.ui;
-        self.s.rect(Rect::new(self.left, y, self.right - self.left, 1.0), ui.divider, 0.0);
-        let y = y + 1.0 + 12.0;
-        let end = if removing { self.right } else { self.asks(y, offers) };
-        let note = match (said, removing) {
-            (_, true) => Some(("Removing…".to_string(), ui.label)),
-            (Some(said), false) => Some((
-                self.look.languages.show(&said.text).text().to_string(),
-                if said.refused { ui.needs_you_text } else { ui.label },
-            )),
-            (None, false) => None,
-        };
-        let Some((note, colour)) = note else { return };
-        let fitted = self.fonts.fit(Face::Ui, self.small, &note, (end - self.left - 8.0).max(0.0));
-        text(self.s, self.fonts, Face::Ui, self.small, self.left, y, BUTTON, colour, fitted);
-    }
-
-    /// The questions the foot offers, right to left from the card's right:
-    /// where the leftmost starts.
-    fn asks(&mut self, y: f32, offers: Foot) -> f32 {
-        let m = self.p.m;
-        let asks: &[(&str, Question)] = match offers {
-            Foot::Remove => &[("Remove…", Question::Remove)],
-            Foot::Leave => &[("Leave…", Question::Leave)],
-            Foot::LeaveOrRemoveAnyway => &[("Leave…", Question::Leave), ("Remove anyway…", Question::RemoveAnyway)],
-        };
-        let mut end = self.right;
-        for (label, q) in asks.iter().rev() {
-            let target = Target::CardAsk(m.id.clone(), *q);
-            let b = button(self.s, self.look, self.fonts, end, y, label, target, ask_name(*q, &m.name), false);
-            end = b.x - 8.0;
-        }
-        end
-    }
-
-    /// The card's foot turned into the question `q`, in the needs-you
-    /// colour: its `lines`, then its answer and Cancel.
-    fn question(&mut self, y: f32, q: Question, lines: &[String]) {
-        let (look, rect) = (self.look, self.rect);
-        let ui = &look.theme.ui;
-        let band = Rect::new(rect.x + 1.0, y, rect.w - 2.0, rect.bottom() - y - 1.0);
-        self.s.rect(band, ui.needs_you.with_alpha(0.07), 11.0);
-        self.s.rect(Rect::new(rect.x + 1.0, y, rect.w - 2.0, 1.0), ui.needs_you.with_alpha(0.35), 0.0);
-        let mut y = y + 12.0;
-        for line in lines {
-            text(self.s, self.fonts, Face::Ui, look.ui_size, self.left, y, 20.0, ui.text, line.clone());
-            y += 20.0;
-        }
-        y += 10.0;
-        let confirm = q.confirm();
-        let name = format!("{confirm} {}", self.p.m.name);
-        let b = button(self.s, look, self.fonts, self.right, y, confirm, Target::CardConfirm, name, true);
-        button(self.s, look, self.fonts, b.x - 8.0, y, "Cancel", Target::CardCancel, "Cancel".into(), false);
-    }
-}
-
-/// What a foot's button that asks `q` is called, for the machine `name`.
-fn ask_name(q: Question, name: &str) -> String {
-    match q {
-        Question::Remove => format!("Remove {name}…"),
-        Question::Leave => format!("Leave {name}…"),
-        Question::RemoveAnyway => format!("Remove {name} anyway…"),
+        text(
+            self.s,
+            self.fonts,
+            Face::Mono,
+            self.small,
+            chip.x + 8.0,
+            chip.y,
+            chip.h,
+            ui.secondary,
+            self.look.show(Theirs::name(host)),
+        );
+        self.s.hit_area(chip, target, self.look.show(machines::use_host(Theirs::name(host))));
     }
 }

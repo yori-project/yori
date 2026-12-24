@@ -176,7 +176,7 @@ impl Workspace {
     /// session, which its list has already or soon will
     /// ([`Workspace::adopt_private`]); or its refusal, said on the pane's
     /// bar in its words, nothing changed.
-    pub fn on_moved_private(&mut self, op: u64, result: Result<SessionId, String>) {
+    pub fn on_moved_private(&mut self, op: u64, result: Result<SessionId, Said>) {
         let Some(i) = self.strip.going_private.iter().position(|g| g.op == op) else { return };
         match result {
             Ok(_) => {
@@ -187,7 +187,7 @@ impl Workspace {
             Err(why) => {
                 let asked = self.strip.going_private.remove(i);
                 self.version += 1;
-                self.say_on(asked.pane, why.into());
+                self.say_on(asked.pane, why);
             }
         }
     }

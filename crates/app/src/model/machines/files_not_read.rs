@@ -5,6 +5,8 @@
 //! Nothing is worked out here: the daemon says which files and why.
 
 use super::Told;
+use crate::language::Said;
+use crate::language::messages::machines;
 use yori_client::{FilesNotRead, files_not_read_lines};
 
 /// The lines a card shows of the files its daemon didn't read.
@@ -32,10 +34,10 @@ pub fn shown(told: &Told<FilesNotRead>, reached: bool) -> Option<FilesShown> {
 /// reached: "As last seen 3 min ago:", the time worded by the card's meta
 /// line's own rule (`seen`, "seen 3 min ago"), or "As last seen:" when
 /// that line gives none.
-pub fn as_last_seen(seen: Option<String>) -> String {
+pub fn as_last_seen(seen: Option<Said>) -> Said {
     match seen {
-        Some(seen) => format!("As last {seen}:"),
-        None => "As last seen:".into(),
+        Some(seen) => machines::as_last_seen_ago(seen).into(),
+        None => machines::as_last_seen().into(),
     }
 }
 
@@ -63,8 +65,8 @@ mod tests {
             Some(std::time::UNIX_EPOCH),
             std::time::UNIX_EPOCH + std::time::Duration::from_secs(180),
         );
-        assert_eq!(as_last_seen(seen.map(|seen| seen.in_english())), "As last seen 3 min ago:");
-        assert_eq!(as_last_seen(None), "As last seen:");
+        assert_eq!(as_last_seen(seen).in_english(), "As last seen 3 min ago:");
+        assert_eq!(as_last_seen(None).in_english(), "As last seen:");
     }
 
     #[test]

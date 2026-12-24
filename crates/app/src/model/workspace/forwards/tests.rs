@@ -27,11 +27,11 @@ fn browsed(effects: &[Effect]) -> Vec<String> {
         .collect()
 }
 
-fn forwarded(port: u16, local: u16, elsewhere: Option<&str>) -> Result<Forwarded, String> {
+fn forwarded(port: u16, local: u16, elsewhere: Option<&str>) -> Result<Forwarded, Said> {
     Ok(Forwarded { forward: forward(port, local), elsewhere: elsewhere.map(str::to_string) })
 }
 
-fn opened(w: &mut Workspace, machine: &MachineId, port: u16, asker: Asker, result: Result<Forwarded, String>) {
+fn opened(w: &mut Workspace, machine: &MachineId, port: u16, asker: Asker, result: Result<Forwarded, Said>) {
     w.on_forwards(ForwardsNotice::Opened { machine: machine.clone(), port, asker, result });
 }
 
@@ -171,7 +171,7 @@ fn the_forward_commands_ask_by_machine_and_port() {
     assert_eq!(w.footer_says().as_deref(), Some("build:3000 isn't forwarded"));
     assert_eq!(
         w.run(Command::ForwardStop, &["build".into()]).in_english(),
-        Err("which forward? `forward.stop` needs its machine and port".into())
+        Err("use it as `forward.stop <machine> <port>`".into())
     );
     assert_eq!(
         w.run(Command::ForwardOpen, &["build".into(), "http".into()]).in_english(),

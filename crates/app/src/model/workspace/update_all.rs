@@ -17,8 +17,9 @@
 
 use super::Workspace;
 use super::machine_settings::{CardLine, Update};
-use crate::language::Languages;
 use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::{machines, refusals, sharing, words};
 use crate::model::machines::{MachineId, MachineView};
 
 /// How one machine's update goes in a run.
@@ -30,13 +31,13 @@ pub enum Tried {
     Updating,
     /// Its update ended well.
     Updated,
-    /// It wasn't updated, and why.
-    NotUpdated(String),
+    /// It wasn't updated, and why: a server's names it.
+    NotUpdated(Said),
 }
 
 impl Tried {
     /// How an update that ended went.
-    fn of<T>(ended: &Result<T, String>) -> Tried {
+    fn of<T>(ended: &Result<T, Said>) -> Tried {
         match ended {
             Ok(_) => Tried::Updated,
             Err(why) => Tried::NotUpdated(why.clone()),
@@ -57,7 +58,7 @@ pub struct UpdateRun {
     /// run began, in the sidebar's order.
     pub servers: Vec<(MachineId, Tried)>,
     /// Those that couldn't be updated from here at all, each with why.
-    pub left_out: Vec<(MachineId, String)>,
+    pub left_out: Vec<(MachineId, Said)>,
     /// It has just ended with this machine updated: the window reopens
     /// the app, once ([`Workspace::take_reopen_due`]).
     reopen_due: bool,
@@ -91,12 +92,12 @@ impl UpdateRun {
 
     /// Each machine that wasn't updated, with why, once this machine's
     /// own update has ended well.
-    pub fn not_updated(&self) -> Vec<(&MachineId, &str)> {
+    pub fn not_updated(&self) -> Vec<(&MachineId, &Said)> {
         let failed = self.servers.iter().filter_map(|(id, tried)| match tried {
-            Tried::NotUpdated(why) => Some((id, why.as_str())),
+            Tried::NotUpdated(why) => Some((id, why)),
             _ => None,
         });
-        self.left_out.iter().map(|(id, why)| (id, why.as_str())).chain(failed).collect()
+        self.left_out.iter().map(|(id, why)| (id, why)).chain(failed).collect()
     }
 }
 
@@ -105,27 +106,26 @@ impl Workspace {
     /// machine is being updated from its card.
     pub fn update_all(&mut self) -> Result<(), Said> {
         if self.machines.remote_only {
-            let why =
-                "this device runs in remote-only mode: update each Linux server from Settings → Machines".to_string();
+            let why: Said = refusals::update_from_settings().into();
             self.machine_settings.all_said = CardLine::refused(why.clone());
-            return Err(why.into());
+            return Err(why);
         }
         let local = self.machines.local_id().clone();
         let running = self.machine_settings.run.as_ref().is_some_and(|run| !run.over());
         if running || self.updating(&local) {
-            let why = if self.updating(&local) {
-                "this machine is being updated already".to_string()
+            let why: Said = if self.updating(&local) {
+                refusals::updating_already(sharing::this_machine()).into()
             } else {
-                "the last Update all is still updating its servers".to_string()
+                refusals::still_updating().into()
             };
             self.machine_settings.all_said = CardLine::refused(why.clone());
-            return Err(why.into());
+            return Err(why);
         }
         let mut run = UpdateRun { this: Tried::Updating, servers: Vec::new(), left_out: Vec::new(), reopen_due: false };
         for m in self.machines.owned().filter(|m| m.id != local) {
             match self.can_update_now(m) {
                 Ok(()) => run.servers.push((m.id.clone(), Tried::Waiting)),
-                Err(why) => run.left_out.push((m.id.clone(), Languages::english(&why))),
+                Err(why) => run.left_out.push((m.id.clone(), why)),
             }
         }
         if let Err(why) = self.update_machine(&local, Update::To(None)) {
@@ -133,9 +133,8 @@ impl Workspace {
             return Err(why);
         }
         let text = match run.servers.len() {
-            0 => "Updating this machine…".to_string(),
-            1 => "Updating this machine, then 1 server…".to_string(),
-            n => format!("Updating this machine, then {n} servers…"),
+            0 => machines::updating_this(),
+            servers => machines::updating_this_and(machines::servers(servers as u64)),
         };
         self.machine_settings.all_said = Some(CardLine { text: text.into(), refused: false });
         self.machine_settings.run = Some(run);
@@ -159,7 +158,7 @@ impl Workspace {
     /// machine's sends the servers after it (or, failed, leaves them), a
     /// server's is kept, and once every machine has been tried the App
     /// section says how the run went.
-    pub(super) fn update_all_heard(&mut self, machine: &MachineId, ended: &Result<Option<String>, String>) {
+    pub(super) fn update_all_heard(&mut self, machine: &MachineId, ended: &Result<Option<String>, Said>) {
         // A run that is over hears nothing more, and is kept as it ended.
         let Some(mut run) = self.machine_settings.run.clone().filter(|run| !run.over()) else {
             return;
@@ -167,7 +166,8 @@ impl Workspace {
         if machine == self.machines.local_id() && run.this == Tried::Updating {
             self.machine_settings.all_said = self.this_machine_ended(&mut run, ended);
         } else if let Some((_, tried)) = run.servers.iter_mut().find(|(id, t)| id == machine && *t == Tried::Updating) {
-            *tried = Tried::of(ended);
+            let name = self.machines.get(machine).map_or(machine.as_str(), |m| m.name.as_str());
+            *tried = Tried::of(&ended.clone().map_err(|why| words::because(Theirs::name(name), why).into()));
         }
         if run.over() && run.this == Tried::Updated && !run.servers.is_empty() {
             self.machine_settings.all_said = self.said_of(&run);
@@ -186,12 +186,10 @@ impl Workspace {
     /// This machine's own update ended: failed, the servers are left as
     /// they are; done, they follow it to the release it runs now. What
     /// the App section says of it.
-    fn this_machine_ended(&mut self, run: &mut UpdateRun, ended: &Result<Option<String>, String>) -> Option<CardLine> {
+    fn this_machine_ended(&mut self, run: &mut UpdateRun, ended: &Result<Option<String>, Said>) -> Option<CardLine> {
         run.this = Tried::of(ended);
         match ended {
-            Err(why) => CardLine::refused(format!(
-                "This machine's update didn't finish ({why}); the servers were left as they are"
-            )),
+            Err(why) => CardLine::refused(machines::this_not_updated(why.clone())),
             Ok(v) => {
                 let to = v.as_deref().map(yori_version::Version::parse).filter(|v| v.released);
                 self.servers_follow(run, to.map(|v| v.release.to_string()))
@@ -208,7 +206,7 @@ impl Workspace {
             let update = to.clone().map_or(Update::Match, |v| Update::To(Some(v)));
             *tried = match self.start_server(server, update) {
                 Ok(()) => Tried::Updating,
-                Err(why) => Tried::NotUpdated(Languages::english(&why)),
+                Err(why) => Tried::NotUpdated(why),
             };
             match tried {
                 Tried::NotUpdated(why) => refused.push(why.clone()),
@@ -216,22 +214,20 @@ impl Workspace {
             }
         }
         match (started, refused.first()) {
-            (_, Some(why)) => CardLine::refused(format!("This machine updated; a server couldn't start: {why}")),
-            (0, None) if run.left_out.is_empty() => CardLine::done("Updated: reopen Yori to use the new app"),
+            (_, Some(why)) => CardLine::refused(machines::server_not_started(why.clone())),
+            (0, None) if run.left_out.is_empty() => CardLine::done(machines::updated_reopen()),
             (0, None) => self.said_of(run),
-            (n, None) => CardLine::done(format!(
-                "This machine updated; {n} server{} updating, each in its tab. Reopen Yori to use the new app",
-                if n == 1 { "" } else { "s" }
-            )),
+            (n, None) => CardLine::done(machines::servers_updating(n)),
         }
     }
 
     /// Start `server`'s update, if it can still be updated now: it may
-    /// have gone offline while this machine updated.
+    /// have gone offline while this machine updated. Why not names it.
     fn start_server(&mut self, server: &MachineId, update: Update) -> Result<(), Said> {
-        let m = self.machines.get(server).ok_or("that machine is no longer dialed")?;
+        let m = self.machines.get(server).ok_or_else(refusals::no_longer_dialed)?;
         self.can_update_now(m)?;
-        self.update_machine(server, update)
+        let name = Theirs::name(&m.name);
+        self.update_machine(server, update).map_err(|why| words::because(name, why).into())
     }
 
     /// How a run that updated this machine went, once every server has
@@ -239,21 +235,11 @@ impl Workspace {
     fn said_of(&self, run: &UpdateRun) -> Option<CardLine> {
         let not = run.not_updated();
         if not.is_empty() {
-            return CardLine::done("Updated this machine and every server: reopen Yori to use the new app");
+            return CardLine::done(machines::updated_all());
         }
-        let whys: Vec<String> = not
-            .iter()
-            .map(|(id, why)| {
-                let name = self.machines.get(id).map_or(id.as_str(), |m| m.name.as_str());
-                // Most reasons already start with the machine's name.
-                if why.starts_with(name) { why.to_string() } else { format!("{name}: {why}") }
-            })
-            .collect();
-        CardLine::refused(format!(
-            "This machine updated; {} not updated: {}. Reopen Yori to use the new app",
-            not.len(),
-            whys.join("; ")
-        ))
+        let count = not.len() as u64;
+        let whys = Said::line(not.into_iter().map(|(_, why)| why.clone()))?;
+        CardLine::refused(machines::some_not_updated(count, whys))
     }
 }
 
@@ -296,7 +282,11 @@ mod tests {
         assert!(no_server_tried(&mut w));
         let run = w.machine_settings.run.clone().unwrap();
         assert!(run.over(), "every machine tried");
-        assert_eq!(run.not_updated(), [(&build, "build is offline")]);
+        let not_updated = run.not_updated();
+        assert_eq!(
+            not_updated.iter().map(|(id, why)| (*id, why.in_english())).collect::<Vec<_>>(),
+            [(&build, "build is offline".into())]
+        );
         assert!(w.take_reopen_due(), "the app reopens");
     }
 

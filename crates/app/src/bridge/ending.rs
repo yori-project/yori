@@ -3,6 +3,8 @@
 //! daemon that can't, as before checked ends; each answer as the model's
 //! end outcome.
 
+use super::answers::as_sent;
+use crate::language::messages::refusals;
 use crate::model::workspace::{EndOutcome, Onlooker, Who, onlooker_of};
 use yori_client::{CheckedEnd, Client, PersonId, TerminalId, Watcher};
 
@@ -14,20 +16,15 @@ pub(super) async fn end_checked(client: &Client, terminal: &TerminalId, others: 
         // Nothing left running there: the close goes on.
         Ok(CheckedEnd::Ended | CheckedEnd::AlreadyEnded | CheckedEnd::NotFound) => EndOutcome::Ended,
         Ok(CheckedEnd::Watched(watchers)) => EndOutcome::Watched(onlookers(client, terminal, watchers)),
-        Ok(CheckedEnd::NotAllowed) => EndOutcome::Failed(NOT_ALLOWED.into()),
-        Ok(CheckedEnd::Unreachable) => EndOutcome::Failed(UNREACHABLE.into()),
+        Ok(CheckedEnd::NotAllowed) => EndOutcome::Failed(refusals::cant_end().into()),
+        Ok(CheckedEnd::Unreachable) => EndOutcome::Failed(refusals::cant_end_now().into()),
         Ok(CheckedEnd::NotChecked) => match client.end(terminal).await {
             Ok(()) => EndOutcome::Ended,
-            Err(e) => EndOutcome::Failed(e.to_string()),
+            Err(e) => EndOutcome::Failed(as_sent(e)),
         },
-        Err(e) => EndOutcome::Failed(e.to_string()),
+        Err(e) => EndOutcome::Failed(as_sent(e)),
     }
 }
-
-/// Why an end this person may not make did nothing.
-const NOT_ALLOWED: &str = "only an owner, or the editor who started it, can end it";
-/// Why an end its machine couldn't pass on did nothing.
-const UNREACHABLE: &str = "its program can't be reached now: nothing ended";
 
 /// A refusal's `watchers`, as the client's list (which already has them
 /// all) says whose each is.

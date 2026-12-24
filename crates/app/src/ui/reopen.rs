@@ -62,7 +62,7 @@ impl Reopen {
         let exe = self.exe.as_ref().ok_or("couldn't reopen Yori: where this app was started from isn't known")?;
         let homes = HOMES.iter().filter_map(|name| Some((*name, std::env::var_os(name)?)));
         let argv = command(exe, cfg!(target_os = "macos"), homes);
-        crate::bridge::open_apart(&argv, "Yori again")
+        crate::bridge::open_apart(&argv).map_err(|e| format!("couldn't open Yori again: {e}"))
     }
 }
 

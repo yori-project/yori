@@ -2,7 +2,7 @@
 
 use super::{FilesShown, MachineId, Reach, SessionView, Told};
 use crate::language::messages::{machines, words};
-use crate::language::{Languages, Said, Theirs};
+use crate::language::{Said, Theirs};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use yori_client::{Build, FilesNotRead, GivenSession, Pins, Role};
@@ -219,13 +219,13 @@ impl MachineView {
     /// worded as its card's meta line words a time. Another machine's is
     /// when it was last reached, while it is offline; this machine's, when
     /// its connection was lost.
-    pub fn files_as_last_seen(&self, now: SystemTime) -> String {
+    pub fn files_as_last_seen(&self, now: SystemTime) -> Said {
         let when = match self.shown_reach() {
             Reach::Offline { last_seen, .. } => last_seen,
             Reach::Local => self.files_not_read.lost(),
             _ => None,
         };
-        super::files_not_read::as_last_seen(super::reach::seen(when, now).map(|seen| Languages::english(&seen)))
+        super::files_not_read::as_last_seen(super::reach::seen(when, now))
     }
 
     /// Whether what its client is told now is what its card shows,

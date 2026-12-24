@@ -1,4 +1,5 @@
 use super::*;
+use crate::language::InEnglish as _;
 use crate::model::machines::tests_support::fingerprint;
 
 /// Build's (fingerprint 3) `port`, forwarded here at `local`.
@@ -25,7 +26,10 @@ fn a_port_is_a_number_from_1_to_65535() {
     assert_eq!(port_number("3000"), Ok(3000));
     assert_eq!(port_number("65535"), Ok(65535));
     for not in ["0", "65536", "", "30a", "-1", " 3000"] {
-        assert_eq!(port_number(not), Err(format!("{not:?} isn't a port: a port is a number from 1 to 65535")));
+        assert_eq!(
+            port_number(not).in_english(),
+            Err(format!("{not:?} isn't a port: a port is a number from 1 to 65535"))
+        );
     }
 }
 

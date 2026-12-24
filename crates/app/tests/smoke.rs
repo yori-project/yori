@@ -2672,7 +2672,7 @@ fn machines() {
     app.click_button("Remove lab…");
     let s = app.until("asked first", |s| s["prompt"]["confirm"] == "Remove");
     let text = s["prompt"]["text"].as_str().unwrap();
-    assert!(text.starts_with("Remove lab?") && text.contains("Its pane here is closed"), "{}", s["prompt"]);
+    assert!(text.starts_with("Remove lab?") && text.contains("its open pane here closes"), "{}", s["prompt"]);
     app.keep_shot("remove-asked");
     app.click_button("Remove");
     app.until("lab gone from the sidebar, its pane closed", |s| {

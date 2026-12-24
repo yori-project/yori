@@ -83,9 +83,7 @@ impl LinkOpener {
         self.last = Some(target.to_string());
         let result = match &self.choice {
             Choice::Counted => return,
-            Choice::StandIn(program) => {
-                crate::bridge::open_apart(&[program.display().to_string(), target.to_string()], "the link")
-            }
+            Choice::StandIn(program) => open_with(program.display().to_string(), target),
             Choice::System => open_system(target),
         };
         if let Err(why) = result
@@ -96,9 +94,14 @@ impl LinkOpener {
     }
 }
 
+/// Open `target` with `program`, apart from the app.
+fn open_with(program: String, target: &str) -> Result<(), String> {
+    crate::bridge::open_apart(&[program, target.to_string()]).map_err(|e| format!("couldn't open the link: {e}"))
+}
+
 #[cfg(unix)]
 fn open_system(target: &str) -> Result<(), String> {
-    crate::bridge::open_apart(&[SYSTEM_OPENER.to_string(), target.to_string()], "the link")
+    open_with(SYSTEM_OPENER.to_string(), target)
 }
 
 #[cfg(windows)]

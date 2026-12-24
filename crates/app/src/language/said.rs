@@ -45,6 +45,23 @@ impl Said {
     pub fn list(items: impl IntoIterator<Item = Said>) -> Option<Said> {
         items.into_iter().reduce(|said, next| super::messages::words::listed(said, next).into())
     }
+
+    /// Several things with the last joined to the others ("api, web and ci");
+    /// `None` for none.
+    pub fn list_all(items: impl IntoIterator<Item = Said>) -> Option<Said> {
+        let mut items: Vec<Said> = items.into_iter().collect();
+        let last = items.pop()?;
+        Some(match Said::list(items) {
+            Some(others) => super::messages::words::and(others, last).into(),
+            None => last,
+        })
+    }
+
+    /// Several things set apart on one line ("Editor in api · Viewer in
+    /// web"); `None` for none.
+    pub fn line(items: impl IntoIterator<Item = Said>) -> Option<Said> {
+        items.into_iter().reduce(|said, next| super::messages::words::joined(said, next).into())
+    }
 }
 
 #[cfg(test)]

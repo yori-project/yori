@@ -8,6 +8,8 @@ use super::super::canvas::Canvas;
 use super::super::scene::{Look, Scene, Target, baseline};
 use super::super::text::Face;
 use super::{Editing, code_icon, pin_icon, terminal_icon, text};
+use crate::language::messages::{machines, words};
+use crate::language::{Said, Theirs};
 use crate::model::catalog::{Entry as CatalogEntry, Kind};
 use crate::model::files::pin_name;
 use crate::model::layout::Rect;
@@ -76,7 +78,15 @@ pub(super) fn pin_row(c: &mut Canvas, w: &Workspace, row: Rect, p: &PinRow, e: &
     hits(
         c.s,
         w,
-        PinHits { unpin: unpin_rect, targets: &t, buttons: &buttons, machine: p.machine, name: &name, on: &on },
+        PinHits {
+            look: c.look,
+            unpin: unpin_rect,
+            targets: &t,
+            buttons: &buttons,
+            machine: p.machine,
+            name: &name,
+            on: &on,
+        },
     );
 }
 
@@ -205,6 +215,7 @@ fn mark_button(c: &mut Canvas, (rect, entry): (Rect, &CatalogEntry), target: &Ta
 }
 
 struct PinHits<'a, 'w> {
+    look: &'a Look<'a>,
     unpin: Rect,
     targets: &'a Targets,
     buttons: &'a Buttons<'w>,
@@ -223,7 +234,12 @@ fn hits(s: &mut Scene, w: &Workspace, h: PinHits<'_, '_>) {
         s.hit_area(rect, t.agent.clone(), w.pin_agent_button_tip(h.machine, e, name, on));
     }
     if let Some((rect, e, state)) = &b.editor {
-        s.hit_area(*rect, t.editor.clone(), format!("Open {name} in {}{}", e.name, state.suffix(&e.name, on)));
+        let open = machines::open_in(Theirs::name(name), Theirs::name(&e.name));
+        let label: Said = match state.why_not(&e.name, on) {
+            Some(why) => words::because(open, why).into(),
+            None => open.into(),
+        };
+        s.hit_area(*rect, t.editor.clone(), h.look.show(label));
     }
     s.hit_area(h.unpin, t.unpin.clone(), format!("Unpin {name} on {on}"));
 }
