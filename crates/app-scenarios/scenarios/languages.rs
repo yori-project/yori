@@ -67,14 +67,27 @@ async fn a_language_is_added_and_edited_from_settings(w: &mut World) -> Result<(
     let alice = w.person("alice").on(&laptop).app().await?;
     alice.opens_app().await?;
     alice.does("settings.open", &[]).await?;
+    let made = starts_a_french_file(&alice).await?;
+    let translated = translates_two_texts(&alice, &made).await?;
+    writes_a_line_yori_cant_use(&alice, &translated).await?;
+    alice.saves_language_file("fr", &translated).await?;
+    changes_one_japanese_text(&alice).await
+}
+
+/// From an empty file, chosen in Settings: what "Edit" put in it.
+async fn starts_a_french_file(alice: &Person) -> Result<String> {
     alice.saves_language_file("fr", "").await?;
     alice.sees_button("Language: fr (fr)").await?;
     alice.clicks("Language: fr (fr)").await?;
     alice.sees_that("sees the language chosen", |s| s["language"]["chosen"] == "fr").await?;
     alice.sees_button("Edit language file").await?;
     alice.clicks("Edit language file").await?;
-    let made = alice.sees_language_file_open("fr").await?;
+    alice.sees_language_file_open("fr").await
+}
 
+/// The language's name and Settings' title, out of their comments in `made`:
+/// the file as it then is.
+async fn translates_two_texts(alice: &Person, made: &str) -> Result<String> {
     let translated = made.replacen("# name = \"fr\"", "name = \"Français\"", 1).replacen(
         "# settings = \"Settings\"",
         "settings = \"Réglages\"",
@@ -85,30 +98,33 @@ async fn a_language_is_added_and_edited_from_settings(w: &mut World) -> Result<(
     alice.sees_that("sees Settings titled in French", |s| titled(s, "Réglages")).await?;
     alice.sees_button("Edit language file").await?;
     alice.sees_that("sees no problem", |s| s["problems"].as_array().is_some_and(Vec::is_empty)).await?;
+    Ok(translated)
+}
 
+/// A line with a value the English hasn't, in a file otherwise `translated`.
+async fn writes_a_line_yori_cant_use(alice: &Person, translated: &str) -> Result<()> {
     let bad = translated.replacen("# jump = \"Jump anywhere\"", "jump = \"Aller {partout}\"", 1);
     let line = bad.lines().position(|line| line.starts_with("jump = ")).expect("the bad line") + 1;
     alice.saves_language_file("fr", &bad).await?;
-    alice
-        .sees_that("sees the bad line reported", move |s| {
-            s["problems"].as_array().is_some_and(|all| {
-                all.len() == 1
-                    && all[0].as_str().is_some_and(|why| {
-                        why.starts_with("languages/fr.toml") && why.contains(&format!("line {line}"))
-                    })
-            })
-        })
-        .await?;
-    alice.sees_that("sees the rest still in French", |s| titled(s, "Réglages")).await?;
+    alice.sees_that("sees the bad line alone reported", move |s| reports_only_line(s, line)).await?;
+    alice.sees_that("sees the rest still in French", |s| titled(s, "Réglages")).await
+}
 
-    alice.saves_language_file("fr", &translated).await?;
+/// One line of her own in `ja.toml`, over Yori's Japanese.
+async fn changes_one_japanese_text(alice: &Person) -> Result<()> {
     alice.clicks("Language: 日本語 (ja)").await?;
     alice.sees_that("sees Settings titled in Japanese", |s| titled(s, "設定")).await?;
     alice.sees_button("言語ファイルを編集").await?;
     alice.saves_language_file("ja", "[commands]\nsettings = \"せってい\"\n").await?;
     alice.sees_that("sees that text changed", |s| titled(s, "せってい")).await?;
-    alice.sees_button("言語ファイルを編集").await?;
-    Ok(())
+    alice.sees_button("言語ファイルを編集").await
+}
+
+/// Whether the one problem is on `line` of the French file.
+fn reports_only_line(s: &serde_json::Value, line: usize) -> bool {
+    let Some([why]) = s["problems"].as_array().map(Vec::as_slice) else { return false };
+    let why = why.as_str().unwrap_or_default();
+    why.starts_with("languages/fr.toml") && why.contains(&format!("line {line}"))
 }
 
 /// Whether the window's title is `title`.
