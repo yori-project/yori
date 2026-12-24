@@ -344,7 +344,8 @@ looks like"); what was built while waiting goes in its own column.
 | # | Question | Options and recommendation | Built meanwhile | Raised by / date | Owner's answer |
 |---|---|---|---|---|---|
 | 1 | Is a translation used when it leaves out a value English has, such as the name in "Remove {name}?"? | A) No: English shows and the line is reported. Only a count may be left out, and only in a form that stands for exactly one number (English `one`, never Japanese `other`). B) Yes, and only report it. **A**: a removal that doesn't say what it removes is worse than one in English. | Nothing | T5t.1's design / 2026-12-23 | **A** (2026-12-23) |
-| 2 | Where do the two font files a Linux system may download (Q8, about 9 MB) stand on Yori's releases? | A) In a release of their own (`fonts-1`), which every app version points at. B) With every app release: each carries the same 9 MB again, and an old app's address goes with its release. **A**. | Nothing | T5t.3's design / 2026-12-24 | |
+| 2 | Where does the font a Linux system may download (Q8, one file of 9.6 MB) stand on Yori's releases? | A) In a prerelease of its own (`fonts-1`), which every app version points at. B) With every app release: each carries the same 9.6 MB again, and an old app's address goes with its release. **A**. | Nothing | T5t.3's design / 2026-12-24 | |
+| 3 | D32 allows the OFL for bundled fonts only. May a font the app downloads have it too? | A) Yes, with its licence beside the file and the font named in the notices. B) No: no Japanese font under another allowed licence is as complete. **A**. | Nothing | T5t.3's design / 2026-12-24 | |
 
 ## Changes to locked answers
 

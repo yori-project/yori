@@ -1,6 +1,6 @@
 # Design T5t.3: Japanese text
 
-Gate: [M5t](../gates/M5t.md) (Q8, Q11) · Status: **Draft**
+Gate: [M5t](../gates/M5t.md) (Q8, Q11) · Status: **Reviewed** (2026-12-24)
 
 Draws a language whose words have no spaces and whose letters no bundled font
 has: which font, where a line may break, and nothing sized by counting
@@ -18,79 +18,108 @@ task gives it what it asks and answers.
 3. No height or width of the app's words comes from counting characters.
 4. While the language has a font region, a character shared by Chinese,
    Japanese and Korean is drawn in that region's form wherever the system has
-   a font for it, in the interface and in terminals. Without one, `LC_ALL` or
-   `LANG` decides, as before.
-5. A language that needs a font the system lacks is never shown without it:
-   the app keeps its present language, says which font it needs and changes
-   once it has it.
+   a font for it, in the interface and in terminals, and what was already on
+   screen is drawn again. Without one, `LC_ALL` or `LANG` decides, as before.
+5. On Linux, a language whose region has a font on offer is never shown
+   without a font for it: the app keeps the language in use, asks, and
+   changes once the font is there. "Not now" puts the setting back.
 6. A font is downloaded only when the person says so, from Yori's own
    releases, and used only if its hash is the one built into the app.
-7. English looks as it did, but for lines that now break after a hyphen.
+7. English breaks where it did, and also after a hyphen or a slash inside a
+   word, and beside a dash. An option such as `--json` stays whole.
 
 ## State
 
 | What | Where | Written by | Bound, and when it's forgotten |
 |---|---|---|---|
-| The font region | `Fonts`, memory | the window, from `Languages::font_region`, whenever the languages load | one value |
-| The order fallback tries faces in, and the fonts found by it | `Fonts`, memory | worked out again when the region changes | as today: 16,384 characters |
-| A downloaded font | `<YORI_APP_HOME>/fonts/<name>.otf`, mode 0600 | the download, by writing beside it and renaming | two files for a region; kept until the person deletes them |
-| What the download is doing | the model, memory: not needed, offered, downloading with its share done, failed with why | the model | one; gone at quit |
+| The font region, and a generation | `Fonts`, memory | the window, from `Languages::font_region`, whenever the languages load | the generation rises when the region or the set of faces changes; the order of faces, the fonts found, the shaped text and the characters nobody has are cleared with it, and the index starts again. It is part of the terminals' `Metrics`, so their rows are shaped again |
+| A downloaded font | `<YORI_APP_HOME>/fonts/`, folder 0700, file 0600 | the download, by writing beside it and renaming | one file for a region; kept until the person deletes it |
+| What the download is doing | the model, memory: not needed, looking, asking, downloading with its share done, failed with why; and the number of the attempt | the model; a result of an older attempt is ignored | one; gone at quit |
 
-The files offered (name, address, size, SHA-256) are a table in the code, one
-row for a region: `JP` only for now. A region with no row is never offered a
-font, and its language is shown with whatever fallback finds.
+The font on offer (name, address, size, SHA-256, licence) is a table in the
+code, one row for a region: `JP` only for now, the variable Noto Sans JP, one
+file of 9.6 MB with every weight. Only Linux offers it: macOS and Windows ship
+a Japanese font. A region with no row is shown with whatever fallback finds.
 
 ## Breaking lines
 
-- `ui/text/wrap.rs` holds the only wrap: words, face, size and width in,
-  `Vec<Shown>` out. It replaces `machines::wrap`, `share::wrap` and
-  `Canvas::wrap`; the chat composer, which needs places in the text, takes its
-  break points from the same function.
+- `ui/text/wrap.rs` holds the only line breaker. It takes a run of text and a
+  way to measure a piece of it, and gives each line's byte range, without the
+  spaces at its end. A second function gives `Vec<Shown>` for one face, which
+  is what most callers want.
+- It replaces `machines::wrap`, `share::wrap`, `Canvas::wrap`, the panel's
+  `visual_rows` and `mono_lines`; the chat's composer and styled runs, the
+  Share dialog's footer with its link and a pane's note use the ranges. A
+  note's shorter form takes the rest of its own text by range, never lines
+  joined again with spaces.
 - Break points come from `icu_segmenter`, of the same family and version as the
   plural rules the app already has, in strict mode. Its data for scripts that
   need a dictionary (Thai, Khmer, Burmese, Lao) is left out: such text breaks
-  at spaces, as today.
+  at spaces, as today. A break after a hyphen that starts a word is dropped.
 - A piece wider than the line breaks between grapheme clusters.
-- Paths, addresses and codes are values (`Theirs`). They may break where
-  Unicode allows, which is after a slash or a hyphen: better than in the
-  middle of a name.
-- The sidebar's note is measured when drawn, and the rows stop above what was
-  measured, so its guess by characters goes.
-- Spaced capitals are for scripts with capitals: a heading whose words don't
-  change in capitals gets no spacing.
+- The sidebar's note takes a height the model needs before anything is drawn,
+  to scroll. The window measures it before layout and gives the model the
+  height with the width, language and text size it holds for; until the first
+  measure the note has the height of one line.
+- Spaced capitals are for scripts with capitals: a heading gets spacing only
+  if every letter in it has a case. One function says how wide such a heading
+  is, for the four places that work it out.
+- A least width given as a number of characters (a tab's name, a pane's
+  title) counts a full-width character as two.
 
 ## Choosing a font
 
 - A face is a region's own when its family name ends with the region ("Noto
-  Sans CJK JP") or when the font has a family name in that region's language
-  ("游ゴシック"). This is read from the font, so no list of names decides which
-  fonts exist.
+  Sans CJK JP"), or when the font has a family name in that region's language
+  ("游ゴシック") and none in another region's; and it has あ, ア, 直 and 骨 (each
+  region has such a short list). This is read from the font on the index's
+  thread, so no list of names decides which fonts exist.
 - Among a region's own faces, the ones the systems ship for interfaces come
-  first (Hiragino Sans, Yu Gothic UI, Noto Sans), then other sans faces, then
-  the rest. Terminals keep monospace ones first.
+  first, by their whole names (Hiragino Sans, Yu Gothic UI, Noto Sans CJK),
+  then other sans faces, then the rest. Terminals keep monospace ones first.
 - A medium or semibold face of the interface takes the fallback family's
-  nearest weight, as terminal bold already does.
+  nearest weight, as terminal bold already does. A variable font is set to the
+  weight asked for, when shaped and when drawn, and each weight of it is a
+  `FontId` of its own: some systems' only Japanese font is variable, with
+  Thin as its default.
 - A character whose font is still being found or read is drawn as nothing,
-  not as the missing-glyph box, and drawn again when it's there. The box
-  means no font has it.
+  not as the missing-glyph box, and drawn again when it's there. When a
+  font's file can't be read, the next face that has the character is tried.
+  The box means no font has it.
+- Only symbols are enlarged to the height of the capitals: CJK punctuation and
+  full-width forms keep their size.
 - Terminals don't get wider or narrower: a character's cells are the
   terminal's to say.
 
 ## The font a system lacks
 
-Asked when a language with a font region is chosen, or found chosen at launch:
+Asked on Linux when a language whose region has a row is chosen, in Settings or
+by hand in `settings.toml`, or found chosen at launch:
 
-1. The installed faces, and the ones in `fonts/`, are searched for a face of
-   the region's own. Found: the language is used at once.
-2. None, and the region has a row in the table: the present language stays,
-   and the state is "offered", with the size. The person says yes: it
-   downloads, is checked, is written, joins the fonts, and the language is
-   used in every window at once.
-3. `settings.toml` has the language from the moment it is chosen, so a restart
-   before the font is there offers it again. Choosing another language ends
-   the download.
+1. The installed faces are read again, and with the one in `fonts/` searched
+   for a face of the region's own, off the window's thread. Found: the
+   language is used at once. Until then the language in use stays, which at
+   launch is English.
+2. None: a question box in the front window, as the app asks other things:
+   "Japanese needs a font this system doesn't have. Download Noto Sans JP
+   (9.6 MB)?", with **Download** and **Not now**, both by key too.
+3. Download: a line in the footer says how far it is. The file is checked in
+   memory, written, given to the fonts from the same bytes, and the language
+   is used in every window at once.
+4. Not now, or a language chosen meanwhile: the download ends. Not now writes
+   the language in use back into `settings.toml`, so nothing asks again.
+5. Failed: the footer says why, and the question can be asked again by
+   choosing the language again or at the next launch.
 
-At launch in step 2 the present language is English.
+While it waits, `settings.language` is the one chosen and `Languages` the one
+in use; `state` tells both (`language.chosen`, `language.in_use`) and what the
+download is doing (`language.font`).
+
+**Fetching.** `https.rs` gets the rule the extensions already have, and they
+use it from there: one redirect, only to the host releases are served from.
+Time is limited by connecting and by silence, not in all, and the body is read
+in pieces to at most the table's size. The release is a prerelease of its own
+(`fonts-1`), so it never becomes the latest, and its files are never replaced.
 
 ## How it fails
 
@@ -98,33 +127,47 @@ At launch in step 2 the present language is English.
   stays; trying again starts over.
 - **A wrong hash, or more bytes than the table says:** nothing is written, and
   it says the file isn't the one expected.
-- **Killed while downloading:** the part written has another name, and is
-  removed at the next download. **The disk is full:** as offline, with why.
-- **Two windows:** one model, one download. **Two apps** can't share a home.
-- **A file in `fonts/` damaged later:** it is checked when loaded; a wrong one
-  counts as absent, and the font is offered again.
-- **No region's face, on macOS or Windows** (both ship one): the language is
-  used with whatever fallback finds.
+- **Killed while downloading:** the part written has another name, with the
+  attempt's number, and is removed at the next download. **The disk is full:**
+  as offline, with why.
+- **Two windows:** one model, one question, one download. **Two apps** with one
+  home are refused on Linux, the only system that downloads.
+- **A file in `fonts/` damaged later:** its bytes are checked before they are
+  used, and only the table's names are read; a wrong one counts as absent.
+- **A person installs a font instead:** choosing the language again finds it.
 - **Older app:** ignores `fonts/`.
 - Not covered: vertical text, ruby and right-to-left languages.
 
 ## Tests
 
-- Unit: the wrap in both languages with each forbidden start and end, a value
-  that crosses a break, a word wider than a line, line feeds, nothing lost.
-  The order of faces by region from invented face lists, with names in the
-  region's language. The states of the download, with a server that lies about
-  the size, the hash and the end.
+- Unit: the breaker in both languages with each forbidden start and end, a
+  value that crosses a break, a word wider than a line, an option, line feeds,
+  nothing lost. The order of faces by region from invented face lists. A
+  variable font's weights. 、 beside Latin text at its own size. A region
+  changed with text on screen. The download's states, with a server that lies
+  about the size, the hash, the redirect and the end, or goes silent.
 - S-192 on Linux, with no Japanese font seen and with a local server in place
   of Yori's releases (harness builds only).
 - By hand, once, on a Mac and on Windows: 直, 骨 and 刃 in Japanese forms.
 
 ## Questions for the owner
 
-1. The two font files have to be put on Yori's releases page before a release
-   that offers them: a release of their own (`fonts-1`), so an app release
-   doesn't carry them each time. **Recommended**; publishing it is the owner's
-   to approve.
+1. Publishing the font on Yori's releases, as a release of its own
+   (`fonts-1`). **Recommended**; the owner's to approve.
+2. D32 allows the font licence (OFL) for bundled fonts only. **Recommended**:
+   it covers this download too, with the licence's text published beside the
+   file and the font named in `THIRD_PARTY_NOTICES.md`.
 
 ## Review
 
+2026-12-24, an independent reviewer, against the gate, the code and small
+experiments with the pinned crates. Seven must-fix findings, all taken: the
+app's HTTPS follows no redirect and stops after 15 s; variable fonts would be
+drawn Thin; shaped text and idle terminals would keep the old region's forms;
+punctuation beside Latin text would be enlarged; five more places break their
+own lines; a face counted as Japanese without being asked for a single
+character; and the offer had nowhere to appear and no way to be refused. Also
+taken: the hyphen of an option, a height for the sidebar's note, a prerelease,
+the licence, checking the bytes that are used, attempts by number, reading the
+installed fonts again, whole family names, and one variable file in place of
+two. Not checked by it: a real Mac or Windows.
