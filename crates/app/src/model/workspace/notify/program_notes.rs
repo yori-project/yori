@@ -4,6 +4,7 @@
 use super::super::Workspace;
 use super::TerminalKey;
 use super::notifications::{Kind, PROGRAM_NOTE_EVERY};
+use crate::language::Languages;
 use crate::model::agent_list::{self};
 
 impl Workspace {
@@ -16,8 +17,8 @@ impl Workspace {
         if !self.notifies_of(agent, Kind::BellNeedsYou) {
             return;
         }
-        let title = format!("{} in {} needs you", agent.name, agent.address);
-        let body = format!("{}\non {}", agent.line, agent.machine_name);
+        let title = format!("{} in {} needs you", Languages::english(&agent.name), agent.address);
+        let body = format!("{}\non {}", Languages::english(&agent.line), agent.machine_name);
         self.show_note(key.clone(), Kind::BellNeedsYou, title, body, None);
     }
 

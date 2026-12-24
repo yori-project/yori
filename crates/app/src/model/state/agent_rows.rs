@@ -16,12 +16,13 @@ pub(super) fn agents(w: &Workspace) -> Value {
 /// view alike.
 fn agent(w: &Workspace, a: &super::super::agent_list::Listed) -> Value {
     let state = w_state(a);
+    let shown = |said: &Said| w.languages.show(said).text().to_string();
     json!({
         "program": a.program,
-        "name": a.name,
-        "title": a.line,
-        "line": a.line,
-        "place": w.languages.show(&a.place()).text(),
+        "name": shown(&a.name),
+        "title": shown(&a.line),
+        "line": shown(&a.line),
+        "place": shown(&a.place()),
         "address": a.address,
         "mark": a.mark.letters,
         "mark_svg": a.mark.icon.as_ref().map(|s| s.name()),

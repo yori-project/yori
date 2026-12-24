@@ -178,7 +178,7 @@ fn tag(tab: &mut Tab, at: (f32, f32), words: Shown, colour: Rgba) -> f32 {
 
 /// The second line's words, each with its face and colour: what removing
 /// the worktree would lose besides what isn't committed (its tag): "1
-/// ahead · +5 −2 in 3 files"; "merged" when nothing, or why git couldn't
+/// ahead · 3 files +5 −2"; "merged" when nothing, or why git couldn't
 /// read it.
 fn lose_words(tab: &Tab, line: &Line) -> Vec<(Shown, Face, Rgba)> {
     let look = tab.c.look;
@@ -193,6 +193,7 @@ fn lose_words(tab: &Tab, line: &Line) -> Vec<(Shown, Face, Rgba)> {
     match &line.against {
         Some(a) => {
             parts.push((look.show(a.ahead()), Face::Ui, ui.muted));
+            parts.push((look.show(a.files()), Face::Ui, ui.muted));
             parts.push((
                 look.show(Theirs::number(format!("+{}", a.counts.insertions))),
                 Face::Mono,
@@ -203,18 +204,25 @@ fn lose_words(tab: &Tab, line: &Line) -> Vec<(Shown, Face, Rgba)> {
                 Face::Mono,
                 ui.diff_count_removed,
             ));
-            parts.push((look.show(a.files()), Face::Ui, ui.muted));
         }
         None => parts.push((look.show(worktrees::nothing_to_compare()), Face::Ui, ui.label)),
     }
     parts
 }
 
+/// The least room a further part of that line is drawn in: with less, what
+/// parts it from the one before would stand there alone.
+const LEAST: f32 = 24.0;
+
+/// Draw [`lose_words`] in `card`, as many as fit: where they end.
 fn lose_line(tab: &mut Tab, line: &Line, card: Rect) -> f32 {
     let z = Sizes::of(tab.c.look);
     let room = card.right();
     let mut x = card.x;
     for (i, (words, face, colour)) in lose_words(tab, line).into_iter().enumerate() {
+        if i > 0 && room - x < LEAST {
+            break;
+        }
         let size = if face == Face::Mono { z.mono_small } else { z.small };
         x = match i {
             0 => x,

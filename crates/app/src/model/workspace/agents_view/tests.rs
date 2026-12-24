@@ -144,7 +144,7 @@ fn it_lists_the_one_list_with_who_and_mine_only() {
     let groups: Vec<String> = l.groups.iter().map(|g| g.title().in_english()).collect();
     assert_eq!(groups, ["Needs you", "Working"]);
     let asks = &l.groups[0].rows[0];
-    assert_eq!(asks.agent.line, "web asks to run the migration", "its message while it needs you");
+    assert_eq!(asks.agent.line.in_english(), "web asks to run the migration", "its message while it needs you");
     assert_eq!(
         (asks.who.clone().in_english(), asks.age.clone().in_english()),
         (Some("kai’s agent · kai drives".into()), Some("2m".into()))

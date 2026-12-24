@@ -11,7 +11,7 @@
 use super::agent_list::Listed;
 use super::machines::MachineId;
 use super::sidebar::heading;
-use crate::language::messages::{agents, panes, words};
+use crate::language::messages::{agents, commands, panes, words};
 use crate::language::{Message, Said, Theirs};
 use std::time::Duration;
 use yori_client::Role;
@@ -97,7 +97,7 @@ impl Button {
     pub fn label(self) -> Message {
         match self {
             Button::Answer => agents::answer(),
-            Button::AskToDrive => agents::ask_to_drive(),
+            Button::AskToDrive => commands::ask(),
             Button::Take => agents::take(),
             Button::Review => agents::review(),
             Button::Open => agents::open(),

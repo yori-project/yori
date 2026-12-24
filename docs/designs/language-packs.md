@@ -151,7 +151,8 @@ it, so this is work, not a free change.
 - **A history's entries** are values, so the app words them itself, from the
   packs (`model/history/happened.rs`). The client crate has the same
   sentences in English for `yori history`: a test holds the shipped English
-  to them, so the two can't disagree (D27).
+  to them, so the two can't disagree (D27), but for a count's thousands: the
+  command sets them apart (1,000), the app doesn't.
 
 ## Messages
 

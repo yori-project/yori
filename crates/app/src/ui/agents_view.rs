@@ -331,7 +331,7 @@ fn draw_row(
     let room = (end - x).max(0.0);
     let line_h = (line_size * 1.35).round();
     let top = row.y + ROW_PAD.0;
-    let line = fonts.fit_shown(Face::UiMedium, line_size, look.show(Theirs::name(&a.line)), room);
+    let line = fonts.fit_shown(Face::UiMedium, line_size, look.show(a.line.clone()), room);
     let lc = if exited { ui.muted } else { ui.text };
     text(s, (x, baseline(fonts, Face::UiMedium, line_size, top, line_h)), (Face::UiMedium, line_size, 0.0), lc, line);
     let where_h = (where_size * 1.35).round();
@@ -339,8 +339,8 @@ fn draw_row(
     let b = baseline(fonts, Face::Ui, where_size, top + line_h + 3.0, where_h);
     text(s, (x, b), (Face::Ui, where_size, 0.0), ui.muted, place);
 
-    let (name, on) = (Theirs::name(&a.name), Theirs::name(&a.machine_name));
-    s.hit_area(row, target, look.show(agents::go_to(name.clone(), on.clone(), Theirs::name(&a.line))));
+    let (name, on) = (a.name.clone(), Theirs::name(&a.machine_name));
+    s.hit_area(row, target, look.show(agents::go_to(name.clone(), on.clone(), a.line.clone())));
     s.hit_area(button, press, look.show(agents::button_for(r.button.label(), name, on)));
 }
 

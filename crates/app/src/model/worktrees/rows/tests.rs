@@ -98,7 +98,7 @@ fn a_card_says_the_daemons_facts_in_the_sidebars_ages() {
     let against = line.against.as_ref().unwrap();
     assert_eq!(
         (against.base.as_str(), against.ahead().in_english(), against.files().in_english()),
-        ("main", "1 ahead".into(), "in 6 files".into())
+        ("main", "1 ahead".into(), "6 files".into())
     );
     assert_eq!(line.uncommitted, Some(11));
     assert_eq!(line.terminals, [TerminalId::new("web")]);
@@ -156,4 +156,11 @@ fn a_bare_repository_heads_its_worktrees_as_any_other() {
     let all = rows(&listed(vec![bare]));
     assert!(matches!(&all[0], Row::Repository { bare: true, name, worktrees: 1, .. } if name == "api.git"));
     assert_eq!(all.len(), 2);
+}
+
+#[test]
+fn a_size_reads_as_the_daemons_command_prints_it() {
+    for bytes in [0, 499_999, 500_000, 104_000_000, 999_499_999, 999_500_000, 1_049_999_999, 19_250_000_000] {
+        assert_eq!(disk_size(bytes).in_english(), yori_client::worktrees::disk_size(bytes), "{bytes}");
+    }
 }

@@ -147,7 +147,7 @@ pub struct Against {
 impl Against {
     /// "in 6 files", "in 1 file".
     pub fn files(&self) -> Message {
-        worktrees::in_files(self.counts.files_changed.into())
+        worktrees::changed_files(self.counts.files_changed.into())
     }
 
     /// "1 ahead".

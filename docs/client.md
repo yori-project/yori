@@ -1359,7 +1359,8 @@ the entry's own kind, never its words).
 and feeds it, `bridge::history` asks the session's machine, and
 `ui::history` draws it. Every entry is the daemon's values, worded by
 `history::happened` from the language packs: in English the same lines
-`yori history` prints (D27). The app works nothing out.
+`yori history` prints (D27), but that a count's thousands aren't set
+apart. The app works nothing out.
 
 - **Where it opens**: Jump anywhere's "Session history"
   (`session.history`) for the focused pane's session, and the Share
@@ -2232,16 +2233,17 @@ last and ties keep daemon order. All and Ready share that order. Use a
 checkbox or Space for [cleanup](worktree-cleanup.md). Each card shows
 only facts from the daemon.
 
-- line 1: its folder's name, its branch (or "detached at 3f2a9c1"), its
+- line 1: its folder's name, its branch (or "detached at 3f2a9c1"; one
+  cut to fit is whole in its tooltip, as a cut repository's path is), its
   marks (**locked**, **folder gone**, **nothing to lose**:
   `Worktree::has_nothing_to_lose`, never for one that couldn't be read
   or compared), and at the right its **size on disk** ("104 MB", "19.2
-  GB": `yori_client::worktrees::disk_size`, whole megabytes under a
+  GB": `model::worktrees::rows::disk_size`, whole megabytes under a
   gigabyte, one decimal from a gigabyte, powers of 1000), or
   "measuring…" while its daemon measures it, or "size unknown" once its
   daemon has said it couldn't (`DiskSize`);
-- line 2: what removing it would lose, "3 uncommitted · 1 ahead · +5 −2
-  in 3 files" (against the default branch; "nothing to compare with"
+- line 2: what removing it would lose, "3 uncommitted · 1 ahead · 3 files
+  +5 −2" (against the default branch; "nothing to compare with"
   when the daemon sent no comparison), or just "merged" when it has
   nothing to lose, or, for a worktree git couldn't read, "git couldn't
   read it: " and git's reason;
@@ -2304,7 +2306,8 @@ daemon says it compared the worktree with its own last commit (no
 default branch, histories that share nothing) only what isn't committed
 is listed, and with nothing (a branch with no commit) every file is
 new, so what isn't committed is always marked; a worktree git couldn't
-read there has no diff, and says why), a new file
+read there has no diff, and says why, over as many lines as it takes), a
+new file
 whose content the read didn't carry (past its first 200 new files, or
 where it was cut at 1 MiB) and an unchanged one as its text, as the
 file viewer shows it (`Client::read_file`, highlighted, "unchanged ·

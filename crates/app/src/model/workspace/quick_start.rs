@@ -215,7 +215,7 @@ impl Workspace {
             .get(pick)
             .copied()
             .cloned()
-            .ok_or_else(refusals::agent_unlisted)?;
+            .ok_or_else(refusals::agent_not_offered)?;
         self.agent = Some(entry.id.clone());
         self.preferred_agent_asked = true;
         self.layout_changed = true;

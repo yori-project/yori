@@ -128,9 +128,10 @@ fn more(tab: &mut Tab, row: Rect, entry: &TreeRow) {
 fn tree_mark(tab: &mut Tab, entry: &TreeRow, row: Rect) -> f32 {
     let ui = tab.c.ui();
     let z = Sizes::of(tab.c.look);
-    let (words, colour): (Theirs, Rgba) = match entry {
-        TreeRow::Entry { mark: Some(mark), .. } => (Theirs::code(mark.letter()), mark_colour(tab, *mark)),
-        TreeRow::Entry { folder: true, changed, .. } if *changed > 0 => (Theirs::number(changed), ui.label),
+    let (words, colour): (Said, Rgba) = match entry {
+        TreeRow::Entry { mark: Some(FileMark::New), .. } => (changes::new().into(), ui.diff_new),
+        TreeRow::Entry { mark: Some(mark), .. } => (Theirs::code(mark.letter()).into(), mark_colour(tab, *mark)),
+        TreeRow::Entry { folder: true, changed, .. } if *changed > 0 => (Theirs::number(changed).into(), ui.label),
         _ => return row.right() - 6.0,
     };
     let words = tab.c.look.show(words);

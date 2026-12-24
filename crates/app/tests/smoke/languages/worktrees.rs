@@ -11,7 +11,7 @@ const REPOSITORY: &str = "git init -q -b main && git config user.name alice && \
     git add -A && git commit -qm first && git worktree add -q -b done ../done && \
     git worktree add -q -b draft ../draft && git worktree add -q --detach ../spike && git worktree lock ../spike && \
     git worktree add -q -b lost ../lost && rm -r ../lost && cd ../draft && echo two >> src/main.rs && \
-    git commit -qam second && echo three >> src/main.rs";
+    git commit -qam second && echo three >> src/main.rs && echo new > new.txt";
 
 #[test]
 #[ignore = "needs a display server: just app-smoke"]

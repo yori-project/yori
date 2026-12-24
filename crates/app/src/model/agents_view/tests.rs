@@ -33,7 +33,7 @@ fn agent(m: &str, t: &str, state: State, secs: Option<u64>) -> Listed {
         terminal: TerminalId::new(t),
         address: format!("api/{t}"),
         program: Some("yori-fake-agent".into()),
-        name: "yori-fake-agent".into(),
+        name: Theirs::name("yori-fake-agent").into(),
         mark: Mark::generic(),
         state,
         terminal_state: if state == State::Exited {
@@ -42,7 +42,7 @@ fn agent(m: &str, t: &str, state: State, secs: Option<u64>) -> Listed {
             TerminalState::Running
         },
         needs: None,
-        line: format!("line {t}"),
+        line: Theirs::name(format!("line {t}")).into(),
         held: secs.map(Duration::from_secs),
         reports: true,
         started_by: Some(person("me", true)),

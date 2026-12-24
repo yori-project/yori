@@ -153,7 +153,7 @@ fn machines_then_their_sessions_then_shared_with_you_then_agents() {
     assert_eq!(kinds(&agent_rows), ["Agents", "Exited", "agent yori-fake-agent deploy · build"]);
     assert_eq!((agent_rows[1].y, agent_rows[2].y), (AGENTS_LABEL, AGENTS_LABEL + 16.0), "no gap (M5n)");
     let Some(Row::Agent(a)) = agent_rows.last().map(|r| &r.row) else { unreachable!() };
-    assert_eq!((a.state, a.name.as_str()), (State::Exited, "Fake Agent"));
+    assert_eq!((a.state, a.name.in_english()), (State::Exited, "Fake Agent".into()));
     // No agent anywhere: no agents section at all.
     let mut w = w;
     let build = MachineId::of(&fingerprint(3));
@@ -447,7 +447,7 @@ fn agents_are_grouped_working_idle_done_by_their_titles_spinner() {
     );
     let working = agents(&w).into_iter().find(|a| a.state == State::Working).unwrap();
     assert!(working.held.is_some(), "timed from when the app first saw its spinner");
-    assert_eq!(working.line, "Writing tests", "its spinner isn't in its title");
+    assert_eq!(working.line.in_english(), "Writing tests", "its spinner isn't in its title");
 }
 
 /// `state` at `turn`, this person having seen `seen` turns.
@@ -513,9 +513,9 @@ fn agents_are_grouped_by_their_reported_state_most_urgent_first_and_a_reporter_o
     );
     let all = agents(&w);
     let asks = all.iter().find(|a| a.state == State::NeedsYou).unwrap();
-    assert_eq!(asks.line, "Run the migration?", "its message while it needs you");
+    assert_eq!(asks.line.in_english(), "Run the migration?", "its message while it needs you");
     let finished = all.iter().find(|a| a.state == State::Finished).unwrap();
-    assert_eq!((finished.name.as_str(), finished.line.as_str()), ("tool", "Idle at 3"));
+    assert_eq!((finished.name.in_english(), finished.line.in_english()), ("tool".into(), "Idle at 3".into()));
     assert_eq!(finished.mark, crate::model::catalog::Mark::generic(), "outside the catalog: our generic mark");
     assert!(finished.held.is_some_and(|h| h.as_secs() >= 5), "its time from what its machine said");
     // A reporter that ended while reporting stays listed, exited; one
@@ -526,7 +526,8 @@ fn agents_are_grouped_by_their_reported_state_most_urgent_first_and_a_reporter_o
     s.terminals[6].state = TerminalState::Exited { code: Some(0), ended_by: None };
     s.terminals[6].program = None;
     w.on_machine_sessions(&build, vec![s]);
-    let exited: Vec<String> = agents(&w).iter().filter(|a| a.state == State::Exited).map(|a| a.name.clone()).collect();
+    let exited: Vec<String> =
+        agents(&w).iter().filter(|a| a.state == State::Exited).map(|a| a.name.in_english()).collect();
     assert_eq!(exited, ["tool", "Fake Agent"]);
     assert!(!agents(&w).iter().any(|a| a.address.ends_with("t-working")), "{:?}", agents(&w));
     assert_eq!(crate::model::agent_list::needing_you(&agents(&w)), 1);

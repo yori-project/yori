@@ -33,6 +33,7 @@ mod notifications;
 mod program_notes;
 
 use super::Workspace;
+use crate::language::Languages;
 use crate::language::Said;
 use crate::model::agent_list::{self, Listed};
 use crate::model::machines::MachineId;
@@ -236,7 +237,7 @@ impl Workspace {
                     Kind::Finished => format!("{} finished", agent.address),
                     _ => format!("{} needs you", agent.address),
                 };
-                (key, kind, turn, title, format!("{}\non {}", agent.line, agent.machine_name))
+                (key, kind, turn, title, format!("{}\non {}", Languages::english(&agent.line), agent.machine_name))
             })
             .collect();
         for (key, kind, turn, title, body) in shown {

@@ -1,6 +1,9 @@
 //! What a history entry says, from the daemon's values (who, how, which
 //! terminal), as `yori history` prints it: `yori_client::history::words` has
 //! the same sentences in English alone, and a test holds the two together.
+//! They differ in one thing: the command sets the thousands of a count apart
+//! ("1,000 entries"), which each language does its own way, so here a count
+//! is its digits alone.
 
 mod control;
 
