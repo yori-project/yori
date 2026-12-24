@@ -70,9 +70,9 @@ fn buttons_of(s: &Value, message: &str) -> Vec<Value> {
 }
 
 /// The window with the shells panel open: its own words, and the helpers'
-/// names and commands, and how many run.
+/// names and commands, and how many run of how many.
 fn assert_shells(app: &Smoke) {
-    let helpers = ["1", "server", "build", "sleep", "sleep 600", "sh -c exit 3"].map(str::to_string);
+    let helpers = ["1", "2", "server", "build", "sleep", "sleep 600", "sh -c exit 3"].map(str::to_string);
     let planted = [names_in(&app.state()), helpers.to_vec()].concat();
     assert_words_from_packs(&all_texts(app), &borrowed(&planted));
 }
