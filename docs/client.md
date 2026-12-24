@@ -3568,7 +3568,8 @@ no key by default) flips the focused pane's terminal, its label "Don't
 keep terminal" when it is kept; a refusal shows as any refused command
 does, in the daemon's words. Nothing else shows whether a terminal is
 kept, beyond a lost one's "lost (kept)". `settings.toml`,
-`keys.toml`, `snippets.toml` ("Snippets") and `themes/` live in
+`keys.toml`, `snippets.toml` ("Snippets"), `actions.toml` and
+`icons/actions/` ("Quick actions") and `themes/` live in
 `~/.config/yori/` (`$XDG_CONFIG_HOME` honoured), holding only what
 differs from the defaults (and `usage_reports` once it was switched); the settings tab (⌘,) and edits by hand both
 apply at once, and a bad value is reported with its line while the rest
@@ -4549,6 +4550,65 @@ permissions of one already there.
 - **Bounds**: a name of 200 characters, one of a kind letter case aside; a
   command of 65,523 bytes, so that it goes as one input; a file of 1 MiB.
 
+### Quick actions
+
+Status: **The file is built** (T5v.1: `crates/app/src/model/quick_actions.rs`,
+`config/quick_actions.rs`, `config/action_icons.rs`;
+[design](designs/quick-actions.md)).
+
+A **quick action** is something the app does with one press. Each is defined
+once and placed on any of five surfaces. They are this device's own, in
+`actions.toml` in the config folder:
+
+```toml
+[[action]]
+id = "4f2c91d077aba91e"   # yours to choose: letters, digits, - and _
+label = "Run quick checks"
+kind = "snippet"          # snippet | agent | panel | extension | builtin
+snippet = "9b1e0c55d2f7a830"
+in_pane = "send"          # send | split-right | split-down | new-tab
+icon = "beaker"           # one of the app's, or a file: "deploy.svg"
+tint = "lime"
+machines = ["build"]      # left out: every machine
+
+[surfaces]
+pane_bar = []
+new_tab_menu = ["4f2c91d077aba91e"]
+show_detected_agents = true
+
+[surfaces.sidebar]
+pin = ["builtin:open-editor", "builtin:new-terminal", "builtin:favourite-agent"]
+folder = ["builtin:pin-toggle", "builtin:new-terminal", "builtin:copy-path"]
+file = ["builtin:copy-path"]
+```
+
+- **What one does** is in the field named after its kind: a snippet's id; an
+  agent's catalog id, or `favourite`; a panel (`changes`, `worktrees`,
+  `history`, `chat`, `agents`, `settings`, `folders`); an extension's
+  repository, `owner/name`; or a built-in (`new-terminal`, `open-editor`,
+  `copy-path`, `pin-toggle`, `split-down`, `keep-terminal`, `find`).
+- **`in_pane`** is where a snippet or an agent goes from a pane's bar. An
+  agent can't be sent: it opens a tab unless told otherwise.
+- **`machines`** names the machines it shows on, each by its whole name, letter
+  case aside. This machine goes by its own name, not "This machine".
+- **A surface's list** holds actions' ids and the app's own buttons, as
+  `builtin:<name>`. One left out has its default, the sidebar's three above and
+  none for the other two; `[]` shows nothing.
+- **A snippet's icon** is `bolt`, `play`, `beaker`, `rocket`, `bug`, `wrench`,
+  `database`, `server`, `git`, `refresh`, `eye`, `shield`, `package`, `flame`,
+  `trash` or `star`, tinted `lime`, `blue`, `purple`, `amber`, `coral`, `green`
+  or `neutral` in the theme's own colours (`blue` and `purple` are colours a
+  theme file may set). Or it is a file in `icons/actions/` in the config
+  folder, in its own colours: an SVG or PNG within the bounds a program's mark
+  has, its name up to 64 letters, digits, spaces, `-`, `_` and `.`. At most 64
+  files and 64 MiB of pixels are read.
+- **By hand.** An edit shows at once. An entry that can't be used is said with
+  its line and costs only itself; a wrong icon or tint costs only the look. A
+  file that can't be read changes nothing until it is mended. Nothing is taken
+  out of the file for being unknown.
+- **Bounds**: 64 actions, 12 on a surface, labels as snippets' names; a file of
+  1 MiB. A new file is readable by this user only (0600).
+
 ## The app (part 1)
 
 Status: **Built**: the window, the sidebar,
@@ -4681,8 +4741,8 @@ update (above), and, quietly, what went wrong, never a bar: the last refused
 command, until the next one runs (one saying a machine can't be reached
 now, "lab isn't answering", only until that machine's state changes,
 however the window came to say it); otherwise what's wrong in
-the person's files (a bad line in `settings.toml`, `keys.toml` or
-`snippets.toml`, a
+the person's files (a bad line in `settings.toml`, `keys.toml`,
+`snippets.toml` or `actions.toml`, a
 `layout.json` it can't read), the one problem or how many there are, until
 they're fixed; otherwise, once a newer build has been installed over the one
 running, "quit and reopen Yori to use the new build", until it's quit.
@@ -5061,6 +5121,9 @@ running"); a socket nothing answers on is replaced.
   field with the keyboard: machine, field, text, saving, elsewhere) and
   `scroll`; and `menu` and `rows`, the narrow tab's button and every
   row as drawn: "Jump anywhere, settings and themes in part 1"),
+  `quick_actions` (`items`, each `id`, `label` and `kind`; `surfaces`, each
+  surface's list as the file names it; `show_detected_agents`; `icons`;
+  `file`),
   `snippets` (`items`, each `id`, `name` and `command`; `file`; `status`,
   `saved`, `couldn't save: …` or null; `saving`; `selected`, the row the
   arrow keys are on; and `form`, null while none is open: `editing` (the id

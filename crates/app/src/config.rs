@@ -1,6 +1,6 @@
-//! The config folder: `settings.toml`, `keys.toml`, `snippets.toml` and
-//! `themes/`, read, watched and written on a thread of its own, so the
-//! window never waits on the disk.
+//! The config folder: `settings.toml`, `keys.toml`, `snippets.toml`,
+//! `actions.toml`, `themes/` and `icons/actions/`, read, watched and written
+//! on a thread of its own, so the window never waits on the disk.
 //!
 //! - **Reading** is bounded: each file at most [`MAX_FILE`], at most
 //!   [`MAX_THEMES`] theme files. What a file sets applies; a bad value is
@@ -14,7 +14,8 @@
 //!   say (a file reached through a link elsewhere).
 //! - **Writing** (the settings tab) edits the person's own text, read
 //!   afresh, changing only the one line ([`settings::edit`]) or snippet
-//!   ([`crate::model::snippets::apply`]); refuses a
+//!   ([`crate::model::snippets::apply`]) or quick action
+//!   ([`crate::model::quick_actions::apply`]); refuses a
 //!   file it can't read rather than write over it; and writes a new file
 //!   beside it, flushed, then renamed over it (through a link, to the
 //!   file it points at), so the file is always whole. The window hears
@@ -22,13 +23,15 @@
 
 use crate::model::Problem;
 use crate::model::keymap::{Keymap, Platform};
+use crate::model::quick_actions::icon_file::{self, ActionIcon};
+use crate::model::quick_actions::{self as actions, QuickActions};
 use crate::model::settings::{self, Settings};
 use crate::model::snippets::{Change, Snippet};
-use crate::model::{theme::Theme, theme_choice::ThemeChoice};
+use crate::model::theme::Theme;
 use crate::paths::Paths;
 use confirming::{CONFIRM_AFTER, Confirming};
 use files::{NewFile, links_to_nothing, read, write_atomic};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -65,6 +68,10 @@ pub struct Loaded {
     pub themes: Vec<UserTheme>,
     /// The snippets, in their file's order.
     pub snippets: Vec<Snippet>,
+    /// The quick actions, and what each surface shows.
+    pub quick_actions: QuickActions,
+    /// The person's icons for them, by file name.
+    pub action_icons: Vec<ActionIcon>,
     /// What's wrong in the files, each with its file and line.
     pub problems: Vec<String>,
 }
@@ -85,6 +92,13 @@ pub enum Notice {
     /// or why not (then nothing changed). After the [`Notice::Loaded`] that
     /// shows it.
     SnippetsChanged(Result<(), String>),
+    /// The change to the quick actions asked of
+    /// [`Config::change_quick_actions`], likewise.
+    QuickActionsChanged(Result<(), String>),
+    /// The icon asked of [`Config::add_icon`]: its file's name in
+    /// `icons/actions/`, or why it was refused. After the
+    /// [`Notice::Loaded`] that has it.
+    IconAdded(Result<String, String>),
 }
 
 /// What applied before the folder is read: what a file that can't be read
@@ -95,10 +109,28 @@ pub struct Last {
     pub settings: Settings,
     /// The snippets.
     pub snippets: Vec<Snippet>,
+    /// The quick actions and their places.
+    pub quick_actions: QuickActions,
+    /// Their icons: one whose file hasn't changed isn't decoded again.
+    pub action_icons: Vec<ActionIcon>,
+}
+
+impl Last {
+    /// What `loaded` says.
+    pub fn of(loaded: &Loaded) -> Last {
+        Last {
+            settings: loaded.settings.clone(),
+            snippets: loaded.snippets.clone(),
+            quick_actions: loaded.quick_actions.clone(),
+            action_icons: loaded.action_icons.clone(),
+        }
+    }
 }
 
 enum Request {
     Snippets(Change),
+    QuickActions(actions::Change),
+    AddIcon(PathBuf),
     Set { id: u64, key: String, value: toml::Value },
     Reload,
 }
@@ -138,48 +170,10 @@ pub fn load(paths: &Paths, platform: Platform, last: &Last) -> Loaded {
         Err(why) => problems.push(format!("keys.toml: {why}")),
     }
     let snippets = snippets::load(&paths.config, &last.snippets, &mut problems);
-    let themes = themes(&paths.config.join("themes"), &mut problems);
-    Loaded { settings, keymap, themes, snippets, problems }
-}
-
-/// The theme files of `dir`, by name, at most [`MAX_THEMES`].
-fn themes(dir: &Path, problems: &mut Vec<String>) -> Vec<UserTheme> {
-    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
-    let mut names: Vec<String> = entries
-        .filter_map(|e| e.ok())
-        .filter_map(|e| e.file_name().to_str().map(str::to_string))
-        .filter(|n| n.ends_with(".toml") && !n.starts_with('.'))
-        .take(4 * MAX_THEMES)
-        .collect();
-    names.sort();
-    if names.len() > MAX_THEMES {
-        problems.push(format!("themes/: only the first {MAX_THEMES} themes are read"));
-        names.truncate(MAX_THEMES);
-    }
-    let mut out = Vec::new();
-    for name in names {
-        let id = name.trim_end_matches(".toml").to_string();
-        if matches!(id.as_str(), "dark" | "light" | "system")
-            || ThemeChoice::parse(&id) != Some(ThemeChoice::Named(id.clone()))
-        {
-            problems.push(format!("themes/{name}: `{id}` is one of Yori's own names; rename the file"));
-            continue;
-        }
-        match read(&dir.join(&name)) {
-            Ok(Some(text)) => {
-                let (mut theme, p) = Theme::from_file(&text);
-                if theme.name.trim().is_empty() || theme.name == Theme::dark().name {
-                    theme.name = id.clone();
-                }
-                // A name is a line of the form and of Jump anywhere: short, one line.
-                theme.name = theme.name.chars().filter(|c| !c.is_control()).take(MAX_THEME_NAME).collect();
-                out.push(UserTheme { id, theme, problems: p });
-            }
-            Ok(None) => {}
-            Err(why) => problems.push(format!("themes/{name}: {why}")),
-        }
-    }
-    out
+    let action_icons = action_icons::load(&paths.config, &last.action_icons, &mut problems);
+    let quick_actions = quick_actions::load(&paths.config, &last.quick_actions, &mut problems);
+    let themes = themes::load(&paths.config.join("themes"), &mut problems);
+    Loaded { settings, keymap, themes, snippets, quick_actions, action_icons, problems }
 }
 
 impl Config {
@@ -204,7 +198,9 @@ impl Config {
         notify: impl Fn(Notice) + Send + 'static,
     ) -> std::io::Result<Config> {
         // The folders exist, so they can be watched (and written to later).
-        let _ = std::fs::create_dir_all(paths.config.join("themes"));
+        for folder in ["themes", icon_file::FOLDER] {
+            let _ = std::fs::create_dir_all(paths.config.join(folder));
+        }
         let (requests, rx) = mpsc::sync_channel(QUEUE);
         let watcher = watch::Watcher::new(&paths.config)?;
         let waker = watcher.waker();
@@ -220,20 +216,32 @@ impl Config {
     /// writes are waiting.
     pub fn set(&self, key: &str, value: toml::Value) -> Result<u64, String> {
         let id = self.next.get();
-        self.requests
-            .try_send(Request::Set { id, key: key.into(), value })
-            .map_err(|_| "too many changes are waiting to be saved".to_string())?;
+        self.ask(Request::Set { id, key: key.into(), value })?;
         self.next.set(id + 1);
-        self.waker.wake();
         Ok(id)
     }
 
     /// Make `change` in `snippets.toml`; [`Notice::SnippetsChanged`] says
     /// how it went. Refused at once only when too many writes are waiting.
     pub fn change_snippets(&self, change: Change) -> Result<(), String> {
-        self.requests
-            .try_send(Request::Snippets(change))
-            .map_err(|_| "too many changes are waiting to be saved".to_string())?;
+        self.ask(Request::Snippets(change))
+    }
+
+    /// Make `change` in `actions.toml`; [`Notice::QuickActionsChanged`] says
+    /// how it went. Refused at once as [`Config::change_snippets`] is.
+    pub fn change_quick_actions(&self, change: actions::Change) -> Result<(), String> {
+        self.ask(Request::QuickActions(change))
+    }
+
+    /// Copy the picture at `path` into `icons/actions/`, never over one
+    /// there; [`Notice::IconAdded`] says how it went. Refused at once as
+    /// [`Config::change_snippets`] is.
+    pub fn add_icon(&self, path: PathBuf) -> Result<(), String> {
+        self.ask(Request::AddIcon(path))
+    }
+
+    fn ask(&self, request: Request) -> Result<(), String> {
+        self.requests.try_send(request).map_err(|_| "too many changes are waiting to be saved".to_string())?;
         self.waker.wake();
         Ok(())
     }
@@ -259,7 +267,7 @@ impl Drop for Config {
 struct Follower<N> {
     paths: Paths,
     platform: Platform,
-    /// The settings and snippets as last read.
+    /// What was last read.
     last: Last,
     watcher: watch::Watcher,
     confirming: Confirming,
@@ -302,9 +310,18 @@ impl<N: Fn(Notice)> Follower<N> {
                 }
                 Ok(Request::Snippets(change)) => {
                     let changed = snippets::change(&self.paths.config, &change);
-                    self.reload();
+                    self.show(Notice::SnippetsChanged(changed));
                     reloaded = true;
-                    (self.notify)(Notice::SnippetsChanged(changed));
+                }
+                Ok(Request::QuickActions(change)) => {
+                    let changed = quick_actions::change(&self.paths.config, &change);
+                    self.show(Notice::QuickActionsChanged(changed));
+                    reloaded = true;
+                }
+                Ok(Request::AddIcon(path)) => {
+                    let added = action_icons::add(&self.paths.config, &path, &self.last.action_icons);
+                    self.show(Notice::IconAdded(added));
+                    reloaded = true;
                 }
                 Ok(Request::Reload) if !reloaded => {
                     self.reload();
@@ -317,11 +334,17 @@ impl<N: Fn(Notice)> Follower<N> {
         }
     }
 
+    /// Say `changed`, after what the folder says now.
+    fn show(&mut self, changed: Notice) {
+        self.reload();
+        (self.notify)(changed);
+    }
+
     fn reload(&mut self) {
         let mut loaded = load(&self.paths, self.platform, &self.last);
         let usage_reports = &mut loaded.settings.usage_reports;
         *usage_reports = self.confirming.applies(*usage_reports, Instant::now());
-        self.last = Last { settings: loaded.settings.clone(), snippets: loaded.snippets.clone() };
+        self.last = Last::of(&loaded);
         self.watcher.watch_files(&self.paths.config, &loaded);
         (self.notify)(Notice::Loaded(Box::new(loaded)));
     }
@@ -340,9 +363,12 @@ fn set(path: &Path, key: &str, value: &toml::Value) -> Result<(), String> {
 
 pub use watch::Waker;
 
+mod action_icons;
 mod confirming;
 mod files;
+mod quick_actions;
 mod snippets;
+mod themes;
 
 /// The OS's file notifications, and a way to wake the thread.
 mod watch;

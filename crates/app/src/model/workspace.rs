@@ -43,6 +43,7 @@ mod paste;
 mod person_card;
 mod private;
 mod prompt;
+pub mod quick_actions;
 mod quick_start;
 mod reach;
 mod resume;
@@ -104,7 +105,7 @@ pub use paste::{PASTE_PIECE, PASTE_PIECES_A_TURN, paste_pieces};
 pub use private::{Lift, PrivateSlot};
 pub use prompt::{Asked, Prompt};
 pub use section_menu::{SectionMenu, SectionMenuHit};
-pub use sidebar_fit::ShownSidebar;
+pub use sidebar_fit::{SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, ShownSidebar};
 pub use snippets::{Next as AfterDraft, Snippets};
 pub use ssh::{EditorState, SshCard};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -189,6 +190,8 @@ pub struct Workspace {
     pub keymap: Keymap,
     /// The snippets, and the one being written in Settings.
     pub snippets: Snippets,
+    /// The quick actions, and what each surface shows.
+    pub quick_actions: quick_actions::QuickActionsRead,
     /// What the client should do next.
     pub effects: Vec<Effect>,
     /// Each window's own: `windows.rs`.
@@ -366,13 +369,6 @@ pub struct Workspace {
     /// Whether this device has asked the user to choose a preferred agent (`layout.json`).
     pub preferred_agent_asked: bool,
 }
-
-/// The sidebar's width range.
-pub const SIDEBAR_MIN: f32 = 200.0;
-/// See [`SIDEBAR_MIN`].
-pub const SIDEBAR_MAX: f32 = 400.0;
-/// The sidebar's width at first.
-pub const SIDEBAR_DEFAULT: f32 = 260.0;
 
 impl Workspace {
     /// Take what the client should do now: and, after the rest, a change

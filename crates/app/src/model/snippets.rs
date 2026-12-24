@@ -14,10 +14,10 @@ pub use edit::apply;
 pub use input::{Extent, Input};
 pub use parse::parse;
 
+use super::shown_name;
+
 /// The file's name in the config folder.
 pub const FILE: &str = "snippets.toml";
-/// The longest name, in characters: all that Jump anywhere searches.
-pub const MAX_NAME: usize = crate::model::jump::MAX_TITLE;
 /// What bracketed paste puts around a command, and the Enter after it, in
 /// bytes.
 const AROUND: usize = 13;
@@ -80,17 +80,8 @@ impl Text {
     }
 }
 
-/// `name` as it is kept and shown: no control characters, and none that
-/// change the direction of the text around them, so a name can't pass for
-/// another.
 fn kept_name(name: &str) -> Result<String, String> {
-    let kept: String = name.chars().filter(|c| !c.is_control() && !changes_direction(*c)).collect();
-    let kept = kept.trim();
-    match kept.chars().count() {
-        0 => Err("a snippet needs a name".into()),
-        n if n > MAX_NAME => Err(format!("a name can have {MAX_NAME} characters, and this one has {n}")),
-        _ => Ok(kept.to_string()),
-    }
+    shown_name::kept_name(name, "a snippet needs a name")
 }
 
 /// `command` as it is kept and run: each line break one LF, none at the end
@@ -121,12 +112,6 @@ fn fits_bytes(len: usize) -> Result<(), String> {
     }
 }
 
-/// Unicode's direction marks, embeddings, overrides and isolates, and its
-/// line and paragraph separators.
-fn changes_direction(c: char) -> bool {
-    matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-}
-
 /// `command` as a list or a preview shows it: its first `most` lines, tabs as
 /// spaces, characters that change direction or don't show written out, so
 /// none can hide what would run; and how many lines are left out.
@@ -140,14 +125,6 @@ pub fn shown_command(command: &str, most: usize) -> (Vec<String>, usize) {
 /// Whether two names are one: letter case aside.
 fn same_name(a: &str, b: &str) -> bool {
     a.to_lowercase() == b.to_lowercase()
-}
-
-/// A new snippet's id: 16 hex digits of the system's random numbers, never
-/// anything from its name.
-pub fn new_id() -> Result<String, String> {
-    let mut bytes = [0u8; 8];
-    getrandom::fill(&mut bytes).map_err(|e| format!("no random numbers for a snippet's id: {e}"))?;
-    Ok(format!("{:016x}", u64::from_be_bytes(bytes)))
 }
 
 #[cfg(test)]

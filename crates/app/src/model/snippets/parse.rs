@@ -4,13 +4,11 @@
 
 use super::{Snippet, kept_command, kept_name, same_name};
 use crate::model::Problem;
+use crate::model::entry_id::{handle_of, usable_id};
+use crate::model::toml_text::{collect_spans, collect_table_spans, document, line_at};
 use std::collections::HashSet;
-use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::ops::Range;
-use toml_edit::{Document, Item, Table};
-
-/// The longest id taken from the file, in characters.
-const MAX_ID: usize = 64;
+use toml_edit::{Item, Table};
 
 /// A file's snippets, in its order, and what couldn't be used in it.
 #[derive(Debug, Default)]
@@ -46,10 +44,7 @@ pub(super) struct EntryAt {
 /// Read `text`; an error when it isn't TOML, or `snippet` in it isn't
 /// `[[snippet]]` tables.
 pub fn parse(text: &str) -> Result<Parsed, Problem> {
-    let document = Document::parse(text).map_err(|e| Problem {
-        line: e.span().map(|s| line_at(text, s.start)),
-        message: e.message().trim().to_string(),
-    })?;
+    let document = document(text)?;
     let mut parsed = Parsed::default();
     document.iter().for_each(|(_, item)| collect_spans(item, &mut parsed.spans));
     let Some(entries) = document.get("snippet") else { return Ok(parsed) };
@@ -86,7 +81,7 @@ fn entry(
     let header = table.span().unwrap_or_default();
     let (name, name_at) = string(text, table, &header, "name", kept_name)?;
     let (command, command_at) = string(text, table, &header, "command", kept_command)?;
-    let id = match usable_id(table, ids) {
+    let id = match usable_id(table, "snippet", ids) {
         Ok(id) => id,
         Err(message) => {
             let at = table.key("id").and_then(|k| k.span()).unwrap_or(header.clone());
@@ -104,7 +99,7 @@ fn entry(
         name: name_at,
         command: command_at,
     };
-    let handle = id.unwrap_or_else(|| said(&name, &command));
+    let handle = id.unwrap_or_else(|| handle_of((&name, &command)));
     Ok((Snippet { handle, name, command }, at))
 }
 
@@ -122,47 +117,4 @@ fn string(
     let Some(value) = item.as_str() else { return Err(problem(format!("a snippet's `{key}` is text in quotes"))) };
     let value = kept(value).map_err(problem)?;
     Ok((value, item.span().unwrap_or_default()))
-}
-
-/// The entry's id if it has one: an error for one that can't be used, or
-/// that an entry before it has.
-fn usable_id(table: &Table, ids: &mut HashSet<String>) -> Result<Option<String>, String> {
-    let Some(item) = table.get("id") else { return Ok(None) };
-    let well_made = |id: &&str| {
-        (1..=MAX_ID).contains(&id.len()) && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
-    };
-    let Some(id) = item.as_str().filter(well_made) else {
-        return Err(format!("a snippet's `id` is 1 to {MAX_ID} letters, digits, `-` and `_`"));
-    };
-    if !ids.insert(id.to_string()) {
-        return Err(format!("another snippet has the id `{id}` too"));
-    }
-    Ok(Some(id.to_string()))
-}
-
-/// What an entry with no usable id is known by.
-fn said(name: &str, command: &str) -> String {
-    let mut hasher = DefaultHasher::new();
-    (name, command).hash(&mut hasher);
-    format!("~{:016x}", hasher.finish())
-}
-
-/// The 1-based line `at` is on in `text`.
-fn line_at(text: &str, at: usize) -> usize {
-    text.as_bytes()[..at.min(text.len())].iter().filter(|b| **b == b'\n').count() + 1
-}
-
-/// Each header and value under `item`.
-fn collect_spans(item: &Item, spans: &mut Vec<Range<usize>>) {
-    match item {
-        Item::None => {}
-        Item::Value(value) => spans.extend(value.span()),
-        Item::Table(table) => collect_table_spans(table, spans),
-        Item::ArrayOfTables(tables) => tables.iter().for_each(|t| collect_table_spans(t, spans)),
-    }
-}
-
-fn collect_table_spans(table: &Table, spans: &mut Vec<Range<usize>>) {
-    spans.extend(table.span());
-    table.iter().for_each(|(_, item)| collect_spans(item, spans));
 }

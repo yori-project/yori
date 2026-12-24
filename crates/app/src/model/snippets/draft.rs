@@ -3,8 +3,9 @@
 //! saved.
 
 use super::input::Input;
-use super::{MAX_NAME, Snippet, Text};
+use super::{Snippet, Text};
 use crate::model::layout::PaneId;
+use crate::model::shown_name::MAX_NAME;
 use crate::model::viewer::Editor;
 
 /// What a draft starts from.

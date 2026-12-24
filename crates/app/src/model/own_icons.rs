@@ -99,7 +99,7 @@ fn read_folder(folder: &Path, entries: &[Entry]) -> Vec<(String, &'static str, V
 }
 
 /// FNV-1a: a file's content, told apart from its last version.
-fn hash(bytes: &[u8]) -> u64 {
+pub(crate) fn hash(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01b3))
 }
 

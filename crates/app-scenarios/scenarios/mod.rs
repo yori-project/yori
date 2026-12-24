@@ -17,6 +17,7 @@ mod forwards;
 mod git_actions;
 mod links;
 mod private_panel;
+mod quick_actions;
 mod snippets;
 mod stage_all;
 mod tools;
@@ -116,6 +117,7 @@ fn later() -> Vec<&'static Scenario> {
         &snippets::DELETE_ASKS_FIRST_AND_A_FAILED_WRITE_KEEPS_THE_SNIPPET,
         &snippets::AN_UNSAVED_DRAFT_IS_ASKED_ABOUT_WHERE_SETTINGS_IS,
         &snippets::A_SNIPPET_IS_FOUND_AMONG_MORE_MATCHING_PLACES_THAN_ARE_LISTED,
+        &quick_actions::QUICK_ACTIONS_WRITTEN_BY_HAND_SHOW_AT_ONCE_AND_A_BAD_FILE_COSTS_NOTHING,
         &usage::NOTHING_IS_REPORTED_ONCE_TURNED_OFF_OR_WHILE_THE_SETTING_CANT_BE_READ,
         &usage::A_DAY_OF_USE_SENDS_ONE_REPORT_OF_THE_MACHINES_A_PERSON_OWNS,
     ]

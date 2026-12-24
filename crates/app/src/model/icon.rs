@@ -139,6 +139,15 @@ impl Icon {
         }
     }
 
+    /// The pixels it keeps, in bytes: none for an SVG, which is drawn from
+    /// its shapes.
+    pub fn decoded_bytes(&self) -> usize {
+        match &self.0.source {
+            Source::Svg(_) => 0,
+            Source::Png(p) => p.decoded_bytes(),
+        }
+    }
+
     /// The mark `width` × `height` device pixels, as straight (not
     /// premultiplied) RGBA: scaled to fit, keeping its shape, and centred.
     /// Dulled as the pane bar draws marks when `dulled`

@@ -94,7 +94,7 @@ pub fn agent_settings(text: &str) -> Result<Vec<(String, AgentSettings)>, String
 /// A command or program name: letters, digits and `._+-`, not starting
 /// with `-`, at most 64 bytes (it is passed to `command -v`, and compared
 /// with what the daemon reports).
-pub(super) fn is_name(s: &str) -> bool {
+pub(in crate::model) fn is_name(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 64
         && !s.starts_with('-')

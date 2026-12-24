@@ -58,6 +58,16 @@ impl App {
         std::fs::read_to_string(self.dir.join("config/snippets.toml")).context("reading the app's snippets")
     }
 
+    /// Write `actions.toml` in place, as an editor does.
+    pub fn writes_actions(&self, text: &str) -> Result<()> {
+        std::fs::write(self.dir.join("config/actions.toml"), text).context("writing the app's quick actions")
+    }
+
+    /// What its `actions.toml` holds.
+    pub fn actions(&self) -> Result<String> {
+        std::fs::read_to_string(self.dir.join("config/actions.toml")).context("reading the app's quick actions")
+    }
+
     /// Who may read and write its `snippets.toml`.
     pub fn snippets_mode(&self) -> Result<u32> {
         let file = std::fs::metadata(self.dir.join("config/snippets.toml")).context("the app's snippets")?;

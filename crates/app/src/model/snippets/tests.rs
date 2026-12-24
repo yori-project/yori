@@ -1,4 +1,6 @@
 use super::*;
+use crate::model::entry_id::new_id;
+use crate::model::shown_name::MAX_NAME;
 
 const FILE_TEXT: &str = "# Mine.\n\n[[snippet]] # first\nid = \"web\"\nname = \"Start the web server\" # daily\n\
                          command = 'npm run dev'\ncolour = 3\n\n# Leeks.\n[[snippet]]\nname = \"Leeks\"\n\

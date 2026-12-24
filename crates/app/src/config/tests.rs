@@ -3,7 +3,7 @@ use crate::model::settings::UsageReports;
 use crate::model::snippets::{FILE, Text};
 use std::path::PathBuf;
 
-fn scratch(name: &str) -> PathBuf {
+pub(super) fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("yori-config-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -161,7 +161,7 @@ fn the_thread_hears_a_hand_edit_and_saves_a_change() {
                 result.unwrap();
                 saved.push(id);
             }
-            Notice::SnippetsChanged(_) => panic!("no snippet was changed"),
+            _ => panic!("nothing else was asked"),
         }
     }
     assert_eq!(saved, [first, second]);
@@ -196,7 +196,7 @@ fn a_link_to_a_file_that_isnt_there_leaves_usage_reports_unknown() {
 fn heard_usage_reports(rx: &mpsc::Receiver<Notice>) -> UsageReports {
     match rx.recv_timeout(Duration::from_secs(5)).expect("a read in time") {
         Notice::Loaded(loaded) => loaded.settings.usage_reports,
-        Notice::Saved { .. } | Notice::SnippetsChanged(_) => panic!("nothing was saved"),
+        _ => panic!("nothing was asked"),
     }
 }
 
@@ -301,7 +301,7 @@ fn the_thread_shows_a_change_to_the_snippets_before_it_says_how_it_went() {
         match rx.recv_timeout(Duration::from_secs(5)).expect("a notice in time") {
             Notice::Loaded(loaded) => seen = loaded.snippets,
             Notice::SnippetsChanged(result) => return (result, seen.clone()),
-            Notice::Saved { .. } => panic!("no setting was written"),
+            _ => panic!("only snippets were changed"),
         }
     };
     config.change_snippets(Change::Add(Text::new("One", "ls").unwrap())).unwrap();
@@ -314,6 +314,49 @@ fn the_thread_shows_a_change_to_the_snippets_before_it_says_how_it_went() {
     let (result, snippets) = until_changed();
     assert!(result.unwrap_err().contains("changed"));
     assert_eq!(snippets[0].command, "pwd");
+    drop(config);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_thread_shows_a_change_to_the_quick_actions_and_an_icon_before_it_says_how_it_went() {
+    use crate::model::quick_actions::{Builtin, Change, Definition, Does, Machines, icon_file::FOLDER};
+    let dir = scratch("actions-thread");
+    let source = dir.join("deploy.svg");
+    std::fs::write(&source, crate::model::icon::bundled("yori.svg").unwrap()).unwrap();
+    let (tx, rx) = mpsc::channel();
+    let config = Config::start(paths_in(&dir), Platform::Mac, Last::default(), move |n| drop(tx.send(n))).unwrap();
+    let to = Definition { label: "Find".into(), does: Does::Builtin(Builtin::Find), machines: Machines::Every };
+    config.change_quick_actions(Change::Save { from: None, to, lists: Vec::new() }).unwrap();
+    config.add_icon(source).unwrap();
+    let (mut actions, mut icons, mut said) = (0, Vec::new(), Vec::new());
+    while said.len() < 2 {
+        match rx.recv_timeout(Duration::from_secs(5)).expect("a notice in time") {
+            Notice::Loaded(loaded) => {
+                actions = loaded.quick_actions.actions.len();
+                icons = loaded.action_icons.into_iter().map(|i| i.file).collect();
+            }
+            Notice::QuickActionsChanged(result) => {
+                assert_eq!((result, actions), (Ok(()), 1));
+                said.push("actions");
+            }
+            Notice::IconAdded(result) => {
+                assert_eq!(
+                    (result, icons.as_slice()),
+                    (Ok("deploy.svg".into()), ["deploy.svg".to_string()].as_slice())
+                );
+                said.push("icon");
+            }
+            _ => panic!("nothing else was asked"),
+        }
+    }
+    // An icon left there by hand is found too: the folder is watched.
+    std::fs::copy(dir.join(FOLDER).join("deploy.svg"), dir.join(FOLDER).join("by-hand.svg")).unwrap();
+    while icons.len() < 2 {
+        if let Notice::Loaded(loaded) = rx.recv_timeout(Duration::from_secs(5)).expect("a read in time") {
+            icons = loaded.action_icons.into_iter().map(|i| i.file).collect();
+        }
+    }
     drop(config);
     let _ = std::fs::remove_dir_all(&dir);
 }

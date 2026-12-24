@@ -9,6 +9,7 @@ mod notification;
 mod pane_bar;
 mod panes;
 mod person_card;
+mod quick_actions;
 mod sidebar_rows;
 mod snippets;
 mod strip;
@@ -27,6 +28,7 @@ use notification::note;
 use pane_bar::bar_json;
 use panes::panes_json;
 use person_card::person_card_json;
+use quick_actions::quick_actions_json;
 use serde_json::{Value, json};
 use sidebar_rows::sidebar_json;
 pub use sidebar_rows::{session_state, terminal_state};
@@ -83,6 +85,7 @@ pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
         "agent_picker": agent_picker(w),
         "settings": settings_json(w),
         "snippets": snippets_json(w),
+        "quick_actions": quick_actions_json(w),
         "agents_view": agents_view(w),
         "connect": w.connect.to_json(&w.hosts_to_add(), &w.paired_machines()),
         // Why a machine anywhere can't be added here.

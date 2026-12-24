@@ -7,8 +7,8 @@ use super::settings_apply::font_missing;
 use super::text::Fonts;
 use super::user_event::UserEvent;
 use super::{
-    App, chosen_theme, echo, input, link_opener, notify, platform, reopen, scene, sound, system_sounds, terminal, text,
-    usage, windows,
+    chosen_theme, echo, input, link_opener, notify, platform, reopen, scene, sound, system_sounds, terminal, text,
+    usage, windows, App,
 };
 use crate::automation;
 use crate::bridge::Bridge;
@@ -50,6 +50,8 @@ pub fn run() -> Result<(), String> {
     let mut workspace = Workspace::new(loaded.keymap.clone(), saved, platform::machine_name(), paths.home.clone());
     note_test_started(&mut workspace);
     workspace.snippets.list = loaded.snippets.clone();
+    workspace.quick_actions.file = loaded.quick_actions.clone();
+    workspace.quick_actions.icons = loaded.action_icons.clone();
     workspace.local_echo = settings.local_echo;
     workspace.keep_terminals = settings.keep_terminals;
     workspace.editor = settings.editor.clone();
@@ -103,7 +105,7 @@ pub fn run() -> Result<(), String> {
     fonts.set_wake(move || {
         send(&fonts_ready, UserEvent::Fonts);
     });
-    let last = config::Last { settings: settings.clone(), snippets: loaded.snippets.clone() };
+    let last = config::Last::of(&loaded);
     let config = start_config(&paths, platform, last, &proxy)?;
     let settings_file = config_file_shown(&paths, "settings.toml");
     let snippets_file = config_file_shown(&paths, crate::model::snippets::FILE);

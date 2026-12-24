@@ -66,6 +66,7 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "person_card",
     "dropdown",
     "ssh_card",
+    "quick_actions",
     "quick_start",
     "agent_picker",
     "settings",

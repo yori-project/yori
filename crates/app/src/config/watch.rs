@@ -74,7 +74,7 @@ fn drain(fd: RawFd) {
     while unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) } > 0 {}
 }
 
-/// Watches the config folder and its `themes/`.
+/// Watches the config folder, its `themes/` and its `icons/actions/`.
 #[cfg(unix)]
 pub struct Watcher {
     wake_r: OwnedFd,
@@ -146,7 +146,7 @@ use macos::Os;
 #[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
 use other::Os;
 
-/// inotify on the folder and `themes/`: entries written, created,
+/// inotify on the folder, `themes/` and `icons/actions/`: entries written, created,
 /// moved and removed (an editor's save, or ours, is one of those).
 #[cfg(target_os = "linux")]
 mod linux {
@@ -175,8 +175,7 @@ mod linux {
             // SAFETY: a fresh fd, ours alone.
             let fd = (fd >= 0).then(|| unsafe { OwnedFd::from_raw_fd(fd) });
             let mut os = Os { fd };
-            os.add(config);
-            os.add(&config.join("themes"));
+            os.add_folders(config);
             os
         }
 
@@ -190,10 +189,15 @@ mod linux {
             unsafe { libc::inotify_add_watch(fd.as_raw_fd(), path.as_ptr(), MASK) };
         }
 
-        pub fn watch_files(&mut self, config: &Path, _: &super::Loaded) {
-            // `themes/` may have been made or made again since.
+        fn add_folders(&mut self, config: &Path) {
             self.add(config);
             self.add(&config.join("themes"));
+            self.add(&config.join(crate::model::quick_actions::icon_file::FOLDER));
+        }
+
+        pub fn watch_files(&mut self, config: &Path, _: &super::Loaded) {
+            // The folders in it may have been made or made again since.
+            self.add_folders(config);
         }
 
         pub fn wait(&mut self, wake: RawFd, timeout: Option<std::time::Duration>) -> Event {
@@ -217,12 +221,13 @@ mod linux {
     }
 }
 
-/// kqueue on the folder, `themes/` and each file read: a folder says
+/// kqueue on the folder, `themes/`, `icons/actions/` and each file read: a folder says
 /// when its entries change (an editor's or our save, renaming over),
 /// a file when it's written in place.
 #[cfg(target_os = "macos")]
 mod macos {
     use super::{Event, Loaded};
+    use crate::model::quick_actions::icon_file;
     use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd};
     use std::path::{Path, PathBuf};
 
@@ -239,7 +244,7 @@ mod macos {
             // SAFETY: a fresh fd, ours alone.
             let kq = (kq >= 0).then(|| unsafe { OwnedFd::from_raw_fd(kq) });
             let mut os = Os { kq, watched: Vec::new(), wake: None };
-            os.rewatch(&[config.to_path_buf(), config.join("themes")]);
+            os.rewatch(&[config.to_path_buf(), config.join("themes"), config.join(icon_file::FOLDER)]);
             os
         }
 
@@ -277,7 +282,11 @@ mod macos {
                 config.join("settings.toml"),
                 config.join("keys.toml"),
                 config.join(crate::model::snippets::FILE),
+                config.join(crate::model::quick_actions::FILE),
+                config.join(icon_file::FOLDER),
             ];
+            let icons = crate::config::action_icons::files(config);
+            paths.extend(icons.into_iter().map(|name| config.join(icon_file::FOLDER).join(name)));
             paths.extend(loaded.themes.iter().map(|t| config.join("themes").join(format!("{}.toml", t.id))));
             self.rewatch(&paths);
         }

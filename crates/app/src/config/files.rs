@@ -16,7 +16,7 @@ pub(super) enum NewFile {
 
 impl NewFile {
     /// How the file is made: never one that is there already.
-    fn options(self) -> std::fs::OpenOptions {
+    pub(super) fn options(self) -> std::fs::OpenOptions {
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]
@@ -28,12 +28,27 @@ impl NewFile {
     }
 }
 
-/// A config file's text: `None` when there isn't one; an error when it
-/// isn't a regular file (a FIFO, a device, a folder: never waited on),
-/// can't be read, is over [`MAX_FILE`] or isn't UTF-8. Never blocks: it
-/// opens without waiting, and refuses anything but a regular file before
-/// reading a byte.
+/// A config file's text, read as [`read_bytes`] does: an error when it is
+/// over [`MAX_FILE`] or isn't UTF-8.
 pub(super) fn read(path: &Path) -> Result<Option<String>, String> {
+    let Some(bytes) = read_bytes(path, MAX_FILE)? else { return Ok(None) };
+    String::from_utf8(bytes).map(Some).map_err(|_| "it isn't UTF-8 text".into())
+}
+
+/// The text of a file the app may make: empty when there is none yet, and an
+/// error where it is missing only for now.
+pub(super) fn text_of(path: &Path) -> Result<String, String> {
+    match read(path)? {
+        None if links_to_nothing(path) => Err("it links to a file that isn't there".into()),
+        text => Ok(text.unwrap_or_default()),
+    }
+}
+
+/// What a file holds: `None` when there isn't one; an error when it isn't a
+/// regular file (a FIFO, a device, a folder: never waited on), can't be read
+/// or is over `limit` bytes. Never blocks: it opens without waiting, and
+/// refuses anything but a regular file before reading a byte.
+pub(super) fn read_bytes(path: &Path, limit: u64) -> Result<Option<Vec<u8>>, String> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
@@ -53,11 +68,11 @@ pub(super) fn read(path: &Path) -> Result<Option<String>, String> {
         Err(e) => return Err(format!("can't read it: {e}")),
     }
     let mut bytes = Vec::new();
-    file.take(MAX_FILE + 1).read_to_end(&mut bytes).map_err(|e| format!("can't read it: {e}"))?;
-    if bytes.len() as u64 > MAX_FILE {
-        return Err(format!("it's over {} KiB, so it isn't read", MAX_FILE >> 10));
+    file.take(limit + 1).read_to_end(&mut bytes).map_err(|e| format!("can't read it: {e}"))?;
+    if bytes.len() as u64 > limit {
+        return Err(format!("it's over {} KiB, so it isn't read", limit >> 10));
     }
-    String::from_utf8(bytes).map(Some).map_err(|_| "it isn't UTF-8 text".into())
+    Ok(Some(bytes))
 }
 
 /// Whether `path`, or a folder on the way to it, is a link to something

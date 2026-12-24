@@ -30,6 +30,17 @@ impl App {
                 self.workspace.on_snippets_changed(result);
                 self.redraw_all();
             }
+            // What changed shows as the folder is read again; only a refusal
+            // is left to say.
+            config::Notice::QuickActionsChanged(result) => self.say_refused(result),
+            config::Notice::IconAdded(result) => self.say_refused(result.map(drop)),
+        }
+    }
+
+    fn say_refused(&mut self, result: Result<(), String>) {
+        if let Err(why) = result {
+            self.workspace.say(why);
+            self.redraw();
         }
     }
 
@@ -39,6 +50,8 @@ impl App {
         self.user_themes = loaded.themes;
         self.workspace.keymap = loaded.keymap;
         self.workspace.snippets.list = loaded.snippets;
+        self.workspace.quick_actions.file = loaded.quick_actions;
+        self.workspace.quick_actions.icons = loaded.action_icons;
         let mut themes: Vec<(String, String)> =
             vec![("dark".into(), Theme::dark().name), ("light".into(), Theme::light().name)];
         themes.extend(self.user_themes.iter().map(|t| (t.id.clone(), t.theme.name.clone())));

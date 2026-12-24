@@ -2,8 +2,9 @@
 //! one snippet at a time, never over a file that can't be read.
 
 use super::MAX_FILE;
-use super::files::{NewFile, links_to_nothing, read, write_atomic};
-use crate::model::snippets::{Change, FILE, Snippet, apply, new_id, parse};
+use super::files::{NewFile, text_of, write_atomic};
+use crate::model::entry_id::new_id;
+use crate::model::snippets::{Change, FILE, Snippet, apply, parse};
 use std::path::Path;
 
 /// The snippets of the folder `config`, saying what's wrong in `problems`: a
@@ -38,12 +39,4 @@ pub(super) fn change(config: &Path, change: &Change) -> Result<(), String> {
         return Err(format!("{FILE} would be over {} KiB, the most that is read", MAX_FILE >> 10));
     }
     write_atomic(&path, new.as_bytes(), NewFile::OwnerOnly).map_err(|e| format!("writing {FILE}: {e}"))
-}
-
-/// The file's text: empty when there is none yet.
-fn text_of(path: &Path) -> Result<String, String> {
-    match read(path)? {
-        None if links_to_nothing(path) => Err("it links to a file that isn't there".into()),
-        text => Ok(text.unwrap_or_default()),
-    }
 }
