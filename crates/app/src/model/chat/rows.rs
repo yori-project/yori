@@ -7,7 +7,10 @@
 //! sender's otherwise), by this machine's clock and time zone.
 
 use super::Chat;
-use super::words::{self, Mark, Run};
+use super::words::{self, Mark, Run, Words};
+use crate::language::messages::{chat as says, panes};
+use crate::language::{Message, Said, Theirs};
+use crate::model::dates;
 use yori_client::chat::DeviceKey;
 use yori_client::history::words::Local;
 use yori_client::session_chat::{Entry, Happened, MessageNumber, Placed, shown};
@@ -15,12 +18,12 @@ use yori_client::session_chat::{Entry, Happened, MessageNumber, Placed, shown};
 /// One row of the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Row {
-    /// A day's heading: "TODAY", "YESTERDAY", "WEDNESDAY 11 NOVEMBER 2026".
-    Day(String),
+    /// A day's heading: "Today", "Yesterday", "Wednesday 11 November 2026".
+    Day(Message),
     /// A line between messages, centred, with its mark.
     Line {
         /// Its words.
-        runs: Vec<Run>,
+        words: Words,
         /// The mark before it.
         mark: Mark,
     },
@@ -47,6 +50,13 @@ pub struct Group {
     pub bubbles: Vec<Bubble>,
 }
 
+impl Group {
+    /// What the group is headed: "you", or its sender's name.
+    pub fn called(&self) -> Said {
+        if self.mine { panes::you().into() } else { Theirs::name(&self.who.name).into() }
+    }
+}
+
 /// One message's bubble.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bubble {
@@ -55,7 +65,7 @@ pub struct Bubble {
     /// The same as runs, its `http(s)://` addresses links.
     pub runs: Vec<Run>,
     /// What's said under it: not sent, maybe not sent, sending.
-    pub note: Option<&'static str>,
+    pub note: Option<Message>,
     /// The note is a warning (not sent, maybe not sent).
     pub warn: bool,
 }
@@ -63,7 +73,7 @@ pub struct Bubble {
 /// How a sender is drawn: their name, initials and colour.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Face {
-    /// Their name ("you" for the person's own).
+    /// Their name.
     pub name: String,
     /// Their initials.
     pub initials: String,
@@ -73,8 +83,8 @@ pub struct Face {
 
 /// How the rows name and draw devices.
 pub struct Naming<'a> {
-    /// A device in a line: its name and fingerprint.
-    pub who: &'a dyn Fn(&DeviceKey) -> Vec<Run>,
+    /// What this home calls a device.
+    pub who: words::Who<'a>,
     /// A sender's face.
     pub face: &'a dyn Fn(&DeviceKey) -> Face,
     /// The session's name.
@@ -87,27 +97,26 @@ pub struct Naming<'a> {
 pub fn rows(chat: &Chat, naming: &Naming) -> Vec<Row> {
     let mut out = Vec::new();
     if chat.entries_let_go() {
-        let words = format!("Earlier messages are kept: `yori chat {}` reads them all", naming.session);
-        out.push(Row::Line { runs: words::plain(words), mark: Mark::Dots });
+        let command = Theirs::code(format!("yori chat {}", naming.session));
+        out.push(Row::Line { words: words::plain(says::earlier_kept(command)), mark: Mark::Dots });
     }
     let mut day = None;
     for entry in chat.entries() {
         let local = Local::of(when(entry));
         if day != Some(local.date()) {
             day = Some(local.date());
-            out.push(Row::Day(day_heading(&local, naming.now)));
+            out.push(Row::Day(dates::day(&local, naming.now)));
         }
         push_entry(&mut out, chat, entry, naming, &local);
     }
     push_sending(&mut out, chat, naming);
     if let Some(words) = chat.status.as_ref().and_then(|s| s.restarted).and_then(words::restart_waiting) {
-        out.push(Row::Line { runs: words::plain(words), mark: Mark::None });
+        out.push(Row::Line { words: words::plain(words), mark: Mark::None });
     }
     if chat.refused > 0 {
-        let words = "Something the machine passed didn't prove itself and was left out";
-        out.push(Row::Line { runs: words::plain(words), mark: Mark::Dots });
+        out.push(Row::Line { words: words::plain(says::left_out()), mark: Mark::Dots });
     }
-    out.extend(chat.replaced.iter().map(|words| Row::Line { runs: words::plain(words.as_str()), mark: Mark::Dots }));
+    out.extend(chat.replaced.iter().map(|words| Row::Line { words: words::plain(words.clone()), mark: Mark::Dots }));
     out
 }
 
@@ -125,31 +134,22 @@ pub fn when(entry: &Entry) -> u64 {
     }
 }
 
-fn day_heading(local: &Local, now: u64) -> String {
-    let today = Local::of(now).date();
-    let yesterday = Local::of(now.saturating_sub(24 * 60 * 60 * 1000)).date();
-    match local.date() {
-        d if d == today => "TODAY".into(),
-        d if d == yesterday => "YESTERDAY".into(),
-        _ => local.day_heading().to_uppercase(),
-    }
-}
-
 fn push_entry(out: &mut Vec<Row>, chat: &Chat, entry: &Entry, naming: &Naming, local: &Local) {
-    if let Some((runs, mark)) = words::line(&entry.what, naming.who) {
-        out.push(Row::Line { runs, mark });
+    if let Some((words, mark)) = words::line(&entry.what, naming.who) {
+        out.push(Row::Line { words, mark });
         return;
     }
     let (number, text, terminal, note) = match &entry.what {
         Happened::Message { number, text, terminal, .. } => (number, text, terminal, None),
-        Happened::NotSent { number, text, terminal, .. } => (number, text, terminal, Some(words::NOT_SENT)),
-        Happened::MaybeNotSent { number, text, terminal, .. } => (number, text, terminal, Some(words::MAYBE_NOT_SENT)),
+        Happened::NotSent { number, text, terminal, .. } => (number, text, terminal, Some(says::not_sent())),
+        Happened::MaybeNotSent { number, text, terminal, .. } => (number, text, terminal, Some(says::maybe_not_sent())),
         _ => return,
     };
     let sender = number.sender;
-    let bubble = bubble(shown(text), note, note.is_some());
+    let warn = note.is_some();
+    let bubble = bubble(shown(text), note, warn);
     let mine = chat.is_this_home(&sender);
-    let face = if mine { Face { name: "you".into(), ..(naming.face)(&sender) } } else { (naming.face)(&sender) };
+    let face = (naming.face)(&sender);
     if let Some(Row::Group(group)) = out.last_mut()
         && group.who == face
         && group.mine == mine
@@ -172,11 +172,11 @@ fn push_entry(out: &mut Vec<Row>, chat: &Chat, entry: &Entry, naming: &Naming, l
 fn push_sending(out: &mut Vec<Row>, chat: &Chat, naming: &Naming) {
     let Some(this) = chat.names.as_ref().map(|n| n.this_home()) else { return };
     for sending in &chat.sending {
-        let bubble = bubble(shown(&sending.text), Some(words::SENDING), false);
+        let bubble = bubble(shown(&sending.text), Some(says::sending()), false);
         match out.last_mut() {
             Some(Row::Group(group)) if group.mine => group.bubbles.push(bubble),
             _ => {
-                let who = Face { name: "you".into(), ..(naming.face)(&this) };
+                let who = (naming.face)(&this);
                 let time = Local::of(naming.now).time();
                 out.push(Row::Group(Group {
                     mine: true,
@@ -192,6 +192,6 @@ fn push_sending(out: &mut Vec<Row>, chat: &Chat, naming: &Naming) {
 }
 
 /// A bubble of `text`, `note` under it (a warning when `warn`).
-fn bubble(text: String, note: Option<&'static str>, warn: bool) -> Bubble {
+fn bubble(text: String, note: Option<Message>, warn: bool) -> Bubble {
     Bubble { runs: words::linked(&text), text, note, warn }
 }

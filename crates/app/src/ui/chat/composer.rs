@@ -8,15 +8,14 @@ use super::super::scene::Target;
 use super::super::text::Face;
 use super::Sizes;
 use super::panel::Place;
+use crate::language::Theirs;
+use crate::language::messages::chat as says;
 use crate::model::chat::panel::Hit;
 use crate::model::chat::words;
 use crate::model::layout::Rect;
 
 /// The most lines of the message shown at once.
 const LINES: usize = 6;
-
-/// The hint under the composer.
-const HINT: &str = "↵ send · ⇧↵ new line · end-to-end encrypted";
 
 fn text_set(c: &Canvas, z: Sizes) -> Type {
     Type { face: Face::Ui, size: z.px(13.5), colour: c.ui().text }
@@ -48,20 +47,21 @@ pub(super) fn draw(c: &mut Canvas, at: &Place, area: Rect) {
     let shown = laid.len().clamp(1, LINES);
     let field = Rect::new(area.x + z.px(12.0), area.y + z.px(10.0), area.w - z.px(24.0), field_height(shown, z));
     c.s.boxed(field, ui.field, ui.button_border, 1.0, z.px(20.0));
-    c.s.hit_area(field, Target::Chat(Hit::Composer), "Message");
+    c.s.hit_area(field, Target::Chat(Hit::Composer), c.look.show(says::message()));
     let text_x = field.x + z.px(14.0);
     let text_top = field.y + z.px(6.0) + ((z.px(32.0) - shown as f32 * z.px(20.0)) / 2.0).max(0.0);
     if text.is_empty() {
-        let hint = words::hint(chat, &at.session(), &at.machine());
+        let hint = c.look.show(words::hint(chat, &at.session(), &at.machine()));
         let set = Type { colour: ui.label, ..text_set(c, z) };
-        c.fitted(Rect::new(text_x, text_top, room, z.px(20.0)), set, &hint);
+        c.fitted_shown(Rect::new(text_x, text_top, room, z.px(20.0)), set, hint);
     }
     let caret = chat.composer.caret();
     let caret_line = laid.iter().rposition(|(start, _)| *start <= caret).unwrap_or(0);
     let first = (caret_line + 1).saturating_sub(LINES).min(laid.len().saturating_sub(LINES));
     for (i, (start, end)) in laid.iter().enumerate().skip(first).take(LINES) {
         let row = Rect::new(text_x, text_top + (i - first) as f32 * z.px(20.0), room, z.px(20.0));
-        c.text(row, text_set(c, z), text[*start..*end].trim_end_matches('\n').to_string());
+        let words = c.look.show(Theirs::typed(text[*start..*end].trim_end_matches('\n')));
+        c.text(row, text_set(c, z), words);
         if i == caret_line && at.w.chat_typing() && c.look.focused && c.look.blink_on {
             let x = text_x + c.measure(text_set(c, z), &text[*start..caret.min(*end)]);
             c.s.rect(Rect::new(x.round(), row.y + z.px(3.0), z.px(1.5), z.px(14.0)), ui.accent, 0.0);
@@ -69,10 +69,12 @@ pub(super) fn draw(c: &mut Canvas, at: &Place, area: Rect) {
     }
     send_button(c, at, field, z);
     let foot = Rect::new(area.x + z.px(16.0), field.bottom() + z.px(6.0), area.w - z.px(32.0), z.px(15.0));
-    match &chat.said {
-        Some(said) => c.fitted(foot, Type { face: Face::Ui, size: z.px(11.0), colour: ui.needs_you_text }, said),
-        None => c.fitted(foot, Type { face: Face::Ui, size: z.px(11.0), colour: ui.label }, HINT),
+    let (said, colour) = match &chat.said {
+        Some(said) => (said.clone(), ui.needs_you_text),
+        None => (says::keys(Theirs::keys("↵"), Theirs::keys("⇧↵")).into(), ui.label),
     };
+    let said = c.look.show(said);
+    c.fitted_shown(foot, Type { face: Face::Ui, size: z.px(11.0), colour }, said);
 }
 
 fn send_button(c: &mut Canvas, at: &Place, field: Rect, z: Sizes) {
@@ -83,8 +85,8 @@ fn send_button(c: &mut Canvas, at: &Place, field: Rect, z: Sizes) {
     c.s.rect(rect, if can { ui.accent } else { ui.selected }, side / 2.0);
     let set = Type { face: Face::UiSemibold, size: z.px(15.0), colour: if can { ui.text_on_accent } else { ui.label } };
     let w = c.measure(set, "↑");
-    c.text(Rect::new(rect.x + (side - w) / 2.0, rect.y, w, side), set, "↑");
-    c.s.hit_area(rect, Target::Chat(Hit::Send), "Send");
+    c.text(Rect::new(rect.x + (side - w) / 2.0, rect.y, w, side), set, c.look.show(Theirs::keys("↑")));
+    c.s.hit_area(rect, Target::Chat(Hit::Send), c.look.show(says::send()));
 }
 
 /// `text` over lines at most `room` wide, at spaces (a word wider than a

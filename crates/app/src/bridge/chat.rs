@@ -7,6 +7,9 @@
 //! decides anything.
 
 use super::{Notice, Notify};
+use crate::language::Said;
+use crate::language::messages::chat as says;
+use crate::language::messages::refusals;
 use crate::model::chat::{ChatEffect, ChatKey, ChatNotice};
 use crate::model::machines::MachineId;
 use std::collections::HashMap;
@@ -58,8 +61,8 @@ impl Chatting {
                 let (c, notify) = ((with.of)(&machine), with.notify.clone());
                 with.tasks.push(tokio::spawn(async move {
                     let sessions = match c {
-                        Some(c) => c.chats_held().await.map_err(|e| e.to_string()),
-                        None => Err("that machine isn't connected".to_string()),
+                        Some(c) => c.chats_held().await.map_err(as_sent),
+                        None => Err(refusals::machine_not_connected().into()),
                     };
                     notify.send(Notice::Chat(ChatNotice::Held { machine, sessions })).await;
                 }));
@@ -81,8 +84,8 @@ impl Chatting {
             old.task.abort();
         }
         let opened = match of(&key.machine) {
-            None => Err("that machine isn't connected: the chat opens once it is".to_string()),
-            Some(c) => c.chat(&key.session, Backlog::Last(BACKLOG)).map_err(|e| e.to_string()),
+            None => Err(says::opens_once_connected().into()),
+            Some(c) => c.chat(&key.session, Backlog::Last(BACKLOG)).map_err(as_sent),
         };
         let chat = match opened {
             Ok(chat) => chat,
@@ -122,8 +125,10 @@ impl Chatting {
     }
 }
 
-/// Why a request of a chat that isn't open goes unanswered.
-const CLOSED: &str = "the chat isn't open here now";
+/// Why the client crate or the daemon refused, in its own sentence.
+fn as_sent(why: yori_client::Error) -> Said {
+    Said::AsSent(why.to_string())
+}
 
 /// What a request's answer tells the model (nothing for a read).
 async fn answer(effect: ChatEffect, requests: Option<ChatRequests>) -> Option<ChatNotice> {
@@ -146,20 +151,20 @@ async fn answer(effect: ChatEffect, requests: Option<ChatRequests>) -> Option<Ch
             let _ = asked(requests, |r| async move { r.read(through).await }).await;
             return None;
         }
-        ChatEffect::Open(key) => ChatNotice::NotOpened { key, why: CLOSED.into() },
+        ChatEffect::Open(key) => ChatNotice::NotOpened { key, why: says::not_open().into() },
         ChatEffect::Held(_) | ChatEffect::Capped(_) => return None,
     })
 }
 
 /// `ask` on the chat's handle, its error in words; a chat that isn't open
 /// says so.
-async fn asked<T, F>(requests: Option<ChatRequests>, ask: impl FnOnce(ChatRequests) -> F) -> Result<T, String>
+async fn asked<T, F>(requests: Option<ChatRequests>, ask: impl FnOnce(ChatRequests) -> F) -> Result<T, Said>
 where
     F: std::future::Future<Output = Result<T, yori_client::Error>>,
 {
     match requests {
-        Some(r) => ask(r).await.map_err(|e| e.to_string()),
-        None => Err(CLOSED.to_string()),
+        Some(r) => ask(r).await.map_err(as_sent),
+        None => Err(says::not_open().into()),
     }
 }
 
@@ -170,7 +175,7 @@ async fn read(mut chat: SessionChat, key: ChatKey, here: Arc<Client>, notify: No
     match DeviceNames::of(&here).await {
         Ok(names) => notify.send(Notice::Chat(ChatNotice::Names { key: key.clone(), names })).await,
         Err(e) => {
-            let why = format!("couldn't read what this home calls its chat's devices: {e}");
+            let why = says::names_unread(as_sent(e)).into();
             notify.send(Notice::Chat(ChatNotice::NotOpened { key, why })).await;
             return;
         }
@@ -184,7 +189,7 @@ async fn read(mut chat: SessionChat, key: ChatKey, here: Arc<Client>, notify: No
         notify.send(Notice::Chat(ChatNotice::Event { key: key.clone(), event })).await;
     }
     if !said_why {
-        let why = "the chat stopped here: it opens again once its machine is reached".to_string();
+        let why = says::opens_again().into();
         notify.send(Notice::Chat(ChatNotice::NotOpened { key, why })).await;
     }
 }

@@ -165,7 +165,7 @@ impl Theirs {
         Theirs(id.into())
     }
 
-    /// What the person is typing.
+    /// What a person types, or typed: a field's words, a message's.
     pub fn typed(words: impl Into<String>) -> Theirs {
         Theirs(words.into())
     }

@@ -4,6 +4,8 @@
 use super::super::super::chat::{ChatKey, ChatNotice, Watch, words};
 use super::super::super::machines::MachineId;
 use super::super::Workspace;
+use crate::language::messages::chat as says;
+use crate::language::{Message, Said};
 use yori_client::SessionId;
 
 impl Workspace {
@@ -22,7 +24,7 @@ impl Workspace {
             ChatNotice::NotOpened { key, why } => self.with_chat(&key, |c| c.watch = Watch::Over(why)),
             ChatNotice::Names { key, names } => self.with_chat(&key, |c| c.names = Some(names)),
             ChatNotice::Sent { key, id, outcome } => {
-                let outcome = outcome.and_then(|said| said.map(|_| ()).map_err(|n| words::not_sent(&n)));
+                let outcome = outcome.and_then(|said| said.map(|_| ()).map_err(|n| words::not_sent(&n).into()));
                 self.with_chat(&key, |c| c.sent(id, outcome));
             }
             ChatNotice::Added { .. } | ChatNotice::Accepted { .. } | ChatNotice::Dropped { .. } => {
@@ -34,9 +36,9 @@ impl Workspace {
 
     /// The chats this home holds on `machine` (none, and why said, when
     /// they couldn't be read): kept, and watched first among the app's own.
-    fn chats_held(&mut self, machine: &MachineId, sessions: Result<Vec<SessionId>, String>) {
+    fn chats_held(&mut self, machine: &MachineId, sessions: Result<Vec<SessionId>, Said>) {
         let held = sessions.unwrap_or_else(|why| {
-            self.say(format!("couldn't read which chats this home holds there: {why}"));
+            self.say(says::held_unread(why));
             Vec::new()
         });
         self.chats.held.insert(machine.clone(), held);
@@ -62,10 +64,10 @@ impl Workspace {
 }
 
 /// A request's answer as the panel says it: done, or why not in words.
-fn flatten<E>(outcome: Result<Result<(), E>, String>, words: impl FnOnce(E) -> String) -> Result<(), String> {
+fn flatten<E>(outcome: Result<Result<(), E>, Said>, words: impl FnOnce(E) -> Message) -> Result<(), Said> {
     match outcome {
         Ok(Ok(())) => Ok(()),
-        Ok(Err(why)) => Err(words(why)),
+        Ok(Err(why)) => Err(words(why).into()),
         Err(why) => Err(why),
     }
 }

@@ -13,6 +13,7 @@ pub mod chat;
 pub mod chrome;
 pub mod commands;
 pub mod connect;
+pub mod dates;
 pub mod files;
 pub mod find_keys;
 pub mod folder_rows;

@@ -34,7 +34,7 @@ impl Workspace {
                 pane.step_find(if command == Command::TerminalFindNext { 1 } else { -1 });
                 Ok(())
             }
-            _ => Err(refusals::not_find(Theirs::code(command.id())).into()),
+            _ => Err(refusals::not_here(Theirs::code(command.id())).into()),
         }
     }
 

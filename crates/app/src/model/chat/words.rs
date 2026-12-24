@@ -2,17 +2,17 @@
 //! home stands, offers, waiting devices, a stuck chat, the machine away,
 //! the lines between messages, and why something wasn't done. The app's
 //! own words for the client crate's values; nothing here decides anything.
-//! Words that name a device are runs: its name, then its fingerprint in
-//! mono.
+//! Words that name a device first say how it is set: its name, then its
+//! fingerprint in mono. [`refusals`] is why something wasn't done.
+
+mod refusals;
 
 use super::Chat;
-use yori_client::chat::{End, Refusal, WhyWaits};
-use yori_client::session_chat::{
-    DeviceName, Failure, Happened, LetInBy, NotAccepted, NotAdded, NotSent, Remover, Restart, Standing,
-};
-
-/// A message too long to send.
-pub const TOO_LONG: &str = "A message is at most 4 KiB";
+use crate::language::messages::{chat as says, panes, words};
+use crate::language::{Message, Said, Theirs};
+pub use refusals::{end, failure, not_accepted, not_added, not_sent, refused, too_long};
+use yori_client::chat::{DeviceKey, WhyWaits};
+use yori_client::session_chat::{DeviceName, Happened, LetInBy, Remover, Restart, Standing};
 
 /// How long a stuck chat waits before an owner's device is offered to
 /// drop it, in milliseconds.
@@ -45,9 +45,35 @@ fn run(text: impl Into<String>, style: Style) -> Run {
     Run { text: text.into(), style }
 }
 
-/// Words in one plain run.
-pub fn plain(text: impl Into<String>) -> Vec<Run> {
-    vec![run(text, Style::Plain)]
+/// What a line, a card or a banner says, and whom it names first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Words {
+    /// What it says.
+    pub said: Said,
+    /// Whom its first value names, set apart from the rest.
+    pub named: Named,
+}
+
+/// Whom some words name first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Named {
+    /// Nobody set apart.
+    Nobody,
+    /// The machine, strong.
+    Machine,
+    /// A device: its name `strong` or not, then its fingerprint, `key`, in
+    /// mono.
+    Device {
+        /// The fingerprint, as said.
+        key: String,
+        /// Its name is strong.
+        strong: bool,
+    },
+}
+
+/// Words that set nobody apart.
+pub fn plain(said: impl Into<Said>) -> Words {
+    Words { said: said.into(), named: Named::Nobody }
 }
 
 /// A message's words (already made safe to show) as runs: each `http://`
@@ -69,202 +95,180 @@ pub fn linked(text: &str) -> Vec<Run> {
     out
 }
 
-/// The runs as one string: what `state` says and a tooltip shows.
-pub fn joined(runs: &[Run]) -> String {
-    runs.iter().map(|r| r.text.as_str()).collect()
-}
-
 /// A device's name as this home gives it (cleaned), else nothing.
 pub fn name_of(device: &DeviceName) -> Option<String> {
     device.name.as_deref().map(yori_client::peer_text)
 }
 
-/// A device in a line: its name, then its fingerprint in mono, and
-/// "(you)" for this home's own.
-pub fn device(device: &DeviceName, name_style: Style) -> Vec<Run> {
-    let short = device.fingerprint.short();
-    let mut runs = match name_of(device) {
-        Some(name) => vec![run(name, name_style), run(" ", Style::Plain), run(short, Style::Mono)],
-        None => vec![run(short, Style::Mono)],
+/// A device in a sentence: its name, then its fingerprint, and "(you)" for
+/// this home's own.
+fn device(device: &DeviceName) -> Said {
+    let key = Theirs::id(device.fingerprint.short());
+    let said: Said = match name_of(device) {
+        Some(name) => says::device(Theirs::name(name), key).into(),
+        None => key.into(),
     };
-    if device.you {
-        runs.push(run(" (you)", Style::Plain));
-    }
-    runs
+    if device.you { panes::name_you(said).into() } else { said }
+}
+
+/// `said`, which names `of` first.
+fn naming(of: &DeviceName, strong: bool, said: Message) -> Words {
+    Words { said: said.into(), named: Named::Device { key: of.fingerprint.short(), strong } }
 }
 
 /// The amber banner above the composer for where this home stands, when
 /// it isn't in the chat and isn't offered one (the offer is a card).
-pub fn banner(standing: Standing, session: &str, machine: &str) -> Option<String> {
+pub fn banner(standing: Standing, session: &str, machine: &str) -> Option<Message> {
+    let session = Theirs::name(session);
     Some(match standing {
         Standing::Inside | Standing::Offered { .. } => return None,
-        Standing::Waiting => format!(
-            "You wait to be let into {session}'s chat by an owner's device: the one that invited you lets you in \
-             while its app or `yori chat` runs."
-        ),
-        Standing::Unopened => format!("{session} has no chat yet: an owner of {machine} opens it, then lets you in."),
-        Standing::Joining => "You were let in: joining…".into(),
-        Standing::Behind => {
-            format!("This device fell behind {session}'s chat: {machine} takes it out, and you're let in again.")
-        }
-        Standing::NeedsUpdate => {
-            format!("A newer yori wrote this home's state of {session}'s chat: update yori here to follow it.")
-        }
+        Standing::Waiting => says::waiting(session, Theirs::code("yori chat")),
+        Standing::Unopened => says::unopened(session, Theirs::name(machine)),
+        Standing::Joining => says::let_in(),
+        Standing::Behind => says::behind(session, Theirs::name(machine)),
+        Standing::NeedsUpdate => says::needs_update(session),
         Standing::MachineWaits { why, .. } => waits(why, machine),
     })
 }
 
 /// That the machine can't have the chat back now, and why.
-pub fn waits(why: WhyWaits, machine: &str) -> String {
-    format!("{machine} can't have this chat back now ({}): chat waits.", because(why))
+fn waits(why: WhyWaits, machine: &str) -> Message {
+    says::cant_have(Theirs::name(machine), because(why))
 }
 
 /// Why a chat waits on its machine.
-fn because(why: WhyWaits) -> &'static str {
+fn because(why: WhyWaits) -> Message {
     match why {
-        WhyWaits::Unreadable => "its disk can't read the chat's files",
-        WhyWaits::NewerBuild => "a newer yori kept it: update that machine",
-        WhyWaits::Roles => "who has a role there can't be read",
-        WhyWaits::RelayKeys => "its relay keys can't be loaded",
+        WhyWaits::Unreadable => says::unreadable(),
+        WhyWaits::NewerBuild => says::newer_build(),
+        WhyWaits::Roles => says::roles_unread(),
+        WhyWaits::RelayKeys => says::relay_keys(),
     }
 }
 
-/// The drop's offer on a stuck chat that has waited `waited` ms, to an
-/// owner's device, once it has waited an hour: its words; `None`
+/// The drop's offer on a chat stuck on `machine` that has waited `waited`
+/// ms, to an owner's device, once it has waited an hour: its words; `None`
 /// before then, or for a chat that isn't stuck.
-pub fn drop_offer(why: WhyWaits, waited: u64) -> Option<String> {
+pub fn drop_offer(why: WhyWaits, waited: u64, machine: &str) -> Option<Message> {
     let stuck = matches!(why, WhyWaits::Unreadable | WhyWaits::RelayKeys);
-    (stuck && waited >= DROP_AFTER_MS).then(|| {
-        format!("It has waited {}. Dropping it starts a new chat at once; what each home kept stays.", how_long(waited))
-    })
+    (stuck && waited >= DROP_AFTER_MS).then(|| says::drop_offer(waits(why, machine), how_long(waited)))
 }
 
-/// `ms` as a person says it: "3 h", "1 h 20 min", "2 days".
-pub fn how_long(ms: u64) -> String {
+/// `ms` as a person says it: "1h 20m", "2 days".
+fn how_long(ms: u64) -> Message {
     let minutes = ms / 60_000;
-    let (days, hours, mins) = (minutes / 1440, minutes / 60 % 24, minutes % 60);
-    match (days, hours, mins) {
-        (0, 0, m) => format!("{m} min"),
-        (0, h, 0) => format!("{h} h"),
-        (0, h, m) => format!("{h} h {m} min"),
-        (1, _, _) => "1 day".into(),
-        (d, _, _) => format!("{d} days"),
+    match minutes / 1440 {
+        0 => words::for_hours(Theirs::number(minutes / 60), Theirs::number(minutes % 60)),
+        days => words::days(days),
     }
 }
 
 /// The offer card's words: a device's, or the machine's
 /// own in the words for an owner of it (`owner`) or anyone else.
-pub fn offer(by: &DeviceName, the_machine: bool, owner: bool, machine: &str) -> Vec<Run> {
-    if !the_machine {
-        let mut runs = device(by, Style::Strong);
-        runs.push(run(" wants to let you into this chat.", Style::Plain));
-        return runs;
-    }
-    let mut runs = vec![run(machine, Style::Strong)];
-    runs.push(run(
-        match owner {
-            true => format!(
-                " is your machine and relays this chat. If {machine} lets you in, {machine} can read this chat from \
-                 now on: accept only if you chat from {machine} or trust it with this chat."
-            ),
-            false => format!(
-                ", the machine that relays this chat, wants to let you in. Accepting lets {machine} read this chat."
-            ),
-        },
-        Style::Plain,
-    ));
-    runs
+pub fn offer(by: &DeviceName, the_machine: bool, owner: bool, machine: &str) -> Words {
+    let name = Theirs::name(machine);
+    let said = match (the_machine, owner) {
+        (false, _) => return naming(by, true, says::offer_device(device(by))),
+        (true, true) => says::offer_owner(name),
+        (true, false) => says::offer_member(name),
+    };
+    Words { said: said.into(), named: Named::Machine }
 }
 
 /// What a device is now, said at its row's right in people and devices
 /// (`now`: this machine's clock, ms since 1970, for a hold's end).
-pub fn device_now(what: &super::people::Now, now: u64) -> String {
+pub fn device_now(what: &super::people::Now, now: u64) -> Option<Message> {
     use super::people::Now;
-    match what {
-        Now::ThisDevice => "this device".into(),
-        Now::Nothing | Now::Add { .. } => String::new(),
-        Now::Away => "away".into(),
-        Now::Joined(at) => format!("joined {at}"),
-        Now::BeingLetIn => "being let in".into(),
-        Now::Waits => "waits".into(),
+    Some(match what {
+        Now::Nothing | Now::Add { .. } => return None,
+        Now::ThisDevice => says::this_device(),
+        Now::Away => says::away(),
+        Now::Joined(at) => says::joined_at(Theirs::number(at)),
+        Now::BeingLetIn => says::being_let_in(),
+        Now::Waits => says::waits(),
         Now::HeldBack(remaining) => {
-            format!("held back until {}", yori_client::history::words::Local::of(now.saturating_add(*remaining)).time())
+            let until = yori_client::history::words::Local::of(now.saturating_add(*remaining)).time();
+            says::held_back(Theirs::number(until))
         }
-    }
+    })
 }
 
 /// A waiting device's card.
-pub fn waiting(device: &DeviceName) -> Vec<Run> {
-    let mut runs = self::device(device, Style::Strong);
-    runs.push(run(" was let into the session another way and waits to join the chat.", Style::Plain));
-    runs
+pub fn waiting(of: &DeviceName) -> Words {
+    naming(of, true, says::device_waits(device(of)))
 }
 
 /// The banner while the machine doesn't answer.
-pub fn away(machine: &str) -> String {
-    format!("{machine} isn't answering: new messages wait until it does.")
+pub fn away(machine: &str) -> Message {
+    says::machine_away(Theirs::name(machine))
 }
 
 /// What the composer says while it's empty.
-pub fn hint(chat: &Chat, session: &str, machine: &str) -> String {
+pub fn hint(chat: &Chat, session: &str, machine: &str) -> Message {
     if chat.away {
-        return format!("Waits until {machine} answers…");
+        return says::hint_away(Theirs::name(machine));
     }
     if let super::Watch::Over(_) = chat.watch {
-        return "The chat is over here".into();
+        return says::hint_over();
     }
     match chat.standing() {
-        None => "Opening…".into(),
-        Some(Standing::Inside) => format!("Message {session}…"),
-        Some(Standing::Waiting | Standing::Behind) => "Waits until you're let in…".into(),
-        Some(Standing::Unopened) => "Waits for the chat to open…".into(),
-        Some(Standing::Joining) => "Joining…".into(),
-        Some(Standing::Offered { .. }) => "Accept to read and write…".into(),
-        Some(Standing::NeedsUpdate | Standing::MachineWaits { .. }) => "Chat waits".into(),
+        None => says::opening(),
+        Some(Standing::Inside) => says::hint(Theirs::name(session)),
+        Some(Standing::Waiting | Standing::Behind) => says::hint_waiting(),
+        Some(Standing::Unopened) => says::hint_unopened(),
+        Some(Standing::Joining) => says::joining(),
+        Some(Standing::Offered { .. }) => says::hint_offered(),
+        Some(Standing::NeedsUpdate | Standing::MachineWaits { .. }) => says::chat_waits(),
     }
 }
 
 /// Why nothing can be sent now, said under the composer.
-pub fn cant_write(chat: &Chat) -> String {
+pub fn cant_write(chat: &Chat) -> Message {
     match chat.standing() {
-        Some(Standing::Inside) | None => "The chat isn't open to messages now".into(),
-        Some(_) => "You aren't in this chat yet".into(),
+        Some(Standing::Inside) | None => says::closed(),
+        Some(_) => says::not_in_chat(),
     }
 }
+
+/// What this home calls each device; nothing before its names are read.
+pub type Who<'a> = &'a dyn Fn(&DeviceKey) -> Option<DeviceName>;
 
 /// A line between messages, for the entries that aren't messages (`None`
 /// for a message, not sent or maybe not sent: those are bubbles), with the
 /// mark before it. `who` names a device.
-pub fn line(what: &Happened, who: &dyn Fn(&[u8; 32]) -> Vec<Run>) -> Option<(Vec<Run>, Mark)> {
-    let then = |mut runs: Vec<Run>, words: String| {
-        runs.push(run(words, Style::Plain));
-        runs
-    };
+pub fn line(what: &Happened, who: Who) -> Option<(Words, Mark)> {
     Some(match what {
         Happened::Message { .. } | Happened::NotSent { .. } | Happened::MaybeNotSent { .. } => return None,
-        Happened::Joined { device, .. } => (then(who(device), " joined the chat".into()), Mark::Lock),
-        Happened::Left { device, by } => {
-            let how = match by {
-                Remover::Machine => " left the chat: its machine took it out".to_string(),
-                Remover::Device(by) => format!(" left the chat, removed by {}", joined(&who(by))),
-                Remover::Newcomer => " left the chat, at the request of a device outside it".to_string(),
-            };
-            (then(who(device), how), Mark::Lock)
-        }
-        Happened::Restarted { let_in_by } => (plain(restarted(Some(*let_in_by), who)), Mark::None),
+        Happened::Joined { device, .. } => (of_device(who(device), says::joined), Mark::Lock),
+        Happened::Left { device, by } => (of_device(who(device), |device| left(device, by, who)), Mark::Lock),
+        Happened::Restarted { let_in_by } => (plain(restarted(*let_in_by, who)), Mark::None),
         Happened::LetInAgain { by } => (plain(let_in_again(*by, who)), Mark::None),
-        Happened::OlderChatsLetGo { count } => {
-            (plain(format!("Older chats of this session were let go ({count})")), Mark::None)
-        }
+        Happened::OlderChatsLetGo { count } => (plain(says::older_let_go(u64::from(*count))), Mark::None),
         Happened::NotPassedOn { sender, missing } => {
-            let whose = joined(&who(sender));
-            let words = match missing {
-                1 => format!("1 of {whose}'s earlier messages wasn't passed on"),
-                n => format!("{n} of {whose}'s earlier messages weren't passed on"),
-            };
-            (plain(words), Mark::Dots)
+            (plain(says::not_passed_on(u64::from(*missing), called(who(sender)))), Mark::Dots)
         }
     })
+}
+
+/// What `line` says of a device, which it names first.
+fn of_device(of: Option<DeviceName>, line: impl FnOnce(Said) -> Message) -> Words {
+    match of {
+        Some(of) => naming(&of, false, line(device(&of))),
+        None => plain(line(called(None))),
+    }
+}
+
+/// A device as a sentence names it, or "someone" before its name is read.
+fn called(of: Option<DeviceName>) -> Said {
+    of.map_or_else(|| panes::someone().into(), |of| device(&of))
+}
+
+fn left(device: Said, by: &Remover, who: Who) -> Message {
+    match by {
+        Remover::Machine => says::taken_out(device),
+        Remover::Device(by) => says::removed(device, called(who(by))),
+        Remover::Newcomer => says::newcomer(device),
+    }
 }
 
 /// The mark before a line.
@@ -278,115 +282,28 @@ pub enum Mark {
     Dots,
 }
 
-/// "The chat started over", and who let this home into the new one
-/// (`None`: it waits to be let in).
-fn restarted(by: Option<LetInBy>, who: &dyn Fn(&[u8; 32]) -> Vec<Run>) -> String {
+/// "The chat started over", and who let this home into the new one.
+fn restarted(by: LetInBy, who: Who) -> Message {
     match by {
-        None => "The chat started over: you wait to be let into the new one".into(),
-        Some(LetInBy::ThisHome) => "The chat started over: you opened the new one".into(),
-        Some(LetInBy::TheMachine) => "The chat started over: its machine let you in".into(),
-        Some(LetInBy::Device(by)) => format!("The chat started over: {} let you into the new one", joined(&who(&by))),
+        LetInBy::ThisHome => says::restarted_here(),
+        LetInBy::TheMachine => says::restarted_machine(),
+        LetInBy::Device(by) => says::restarted_by(called(who(&by))),
     }
 }
 
-fn let_in_again(by: LetInBy, who: &dyn Fn(&[u8; 32]) -> Vec<Run>) -> String {
+fn let_in_again(by: LetInBy, who: Who) -> Message {
     match by {
-        LetInBy::ThisHome => "You're in the chat again".into(),
-        LetInBy::TheMachine => "Its machine let you in again".into(),
-        LetInBy::Device(by) => format!("{} let you in again", joined(&who(&by))),
+        LetInBy::ThisHome => says::again(),
+        LetInBy::TheMachine => says::again_machine(),
+        LetInBy::Device(by) => says::again_by(called(who(&by))),
     }
 }
 
 /// The line for a restart the home waits through (`ChatStatus::restarted`
 /// is `Waiting`), shown at the end of the list.
-pub fn restart_waiting(restart: Restart) -> Option<String> {
+pub fn restart_waiting(restart: Restart) -> Option<Message> {
     match restart {
-        Restart::Waiting => Some(restarted(None, &|_| Vec::new())),
+        Restart::Waiting => Some(says::restarted()),
         Restart::LetIn(_) => None,
-    }
-}
-
-/// The note under a bubble of this home's that wasn't sent.
-pub const NOT_SENT: &str = "Not sent: say it again";
-/// The note under a bubble of this home's that may not have been sent.
-pub const MAYBE_NOT_SENT: &str = "May not have been sent: say it again if nobody saw it";
-/// The note under a message being sent.
-pub const SENDING: &str = "Sending…";
-
-/// Why the chat's watch ended.
-pub fn end(end: &End) -> String {
-    match end {
-        End::NoRole | End::NoSession => "You have no role in this session any more: its chat is over here".into(),
-        End::SessionEnded => "The session ended, and its chat with it: what this home kept stays 30 days".into(),
-        End::NewKey => "This machine was given a new key: open the chat again".into(),
-        End::CutOff { why } => format!("{}: this home's chats there are over", yori_client::peer_text(why)),
-        End::Refused(refusal) => refused(refusal),
-        End::Failed(error) => format!("The chat couldn't be followed: {error}"),
-    }
-}
-
-/// A step of this client's that failed beneath.
-pub fn failure(failure: &Failure) -> String {
-    format!("The chat stopped here: {failure}")
-}
-
-/// Why the machine refused.
-pub fn refused(refusal: &Refusal) -> String {
-    match refusal {
-        Refusal::OwnersOnly | Refusal::NotYoursToRemove(_) => {
-            "Only a device of an owner of this session's machine does that".into()
-        }
-        Refusal::HeldBack(_) => "That device said it couldn't follow the chat: it is held back for now".into(),
-        Refusal::NotStuck => "This chat isn't stuck on its machine: nothing was dropped".into(),
-        Refusal::Waits(why) => format!("The machine can't have this chat back now ({})", because(*why)),
-        Refusal::NoSession => "You have no role in this session any more".into(),
-        Refusal::NotThisHome => "Chat from this terminal's starter isn't kept on this machine".into(),
-        other => passing(other).unwrap_or_else(|| format!("The machine refused it ({other:?})")),
-    }
-}
-
-/// Why the machine refused something that may go another time.
-fn passing(refusal: &Refusal) -> Option<String> {
-    Some(match refusal {
-        Refusal::NotKept | Refusal::StaleEpoch(_) | Refusal::CommitFirst(_) => {
-            "The machine couldn't take it just now: try again".into()
-        }
-        Refusal::MachineFull(_) => "The machine holds too much chat: try again later".into(),
-        Refusal::HoldingTooMuch(_) => {
-            "The machine holds a lot you sent that others haven't read yet: try once they have".into()
-        }
-        Refusal::TooManyWaiting(most) => format!("The chat is full ({most} devices wait already): try later"),
-        Refusal::Restarting => "The machine is restarting: try again in a moment".into(),
-        _ => return None,
-    })
-}
-
-/// Why a message wasn't sent.
-pub fn not_sent(not_sent: &NotSent) -> String {
-    match not_sent {
-        NotSent::TooLong => TOO_LONG.into(),
-        NotSent::NotInChat(_) => "You aren't in this chat yet".into(),
-        NotSent::ChatBusy => "The chat kept changing while it was sent: try again".into(),
-        NotSent::Refused(refusal) => refused(refusal),
-        NotSent::Failed(f) => failure(f),
-    }
-}
-
-/// Why a device wasn't added.
-pub fn not_added(not_added: &NotAdded) -> String {
-    match not_added {
-        NotAdded::NotWaiting => "That device doesn't wait to be let in any more".into(),
-        NotAdded::NotInChat => "You aren't in this chat, so you can't let anyone in".into(),
-        NotAdded::Busy => "Another device is being let in: try again once that's through".into(),
-        NotAdded::KeyPackage(why) => format!("That device's key package was refused ({})", yori_client::peer_text(why)),
-        NotAdded::Refused(refusal) => refused(refusal),
-        NotAdded::Failed(f) => failure(f),
-    }
-}
-
-/// Why an offer wasn't accepted.
-pub fn not_accepted(not_accepted: &NotAccepted) -> String {
-    match not_accepted {
-        NotAccepted::NotOffered => "That welcome isn't offered any more".into(),
     }
 }

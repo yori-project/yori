@@ -14,6 +14,7 @@ use super::super::super::layout::Rect;
 use super::super::super::settings::Notify;
 use super::super::tests::{T, connected, connected_one, started};
 use super::super::{Effect, PaneId};
+use crate::language::InEnglish as _;
 use yori_client::session_chat::{ChatEvent, ChatStatus, DeviceNames, Entry, Happened, MessageNumber, Placed, Standing};
 
 const ME: [u8; 32] = [1; 32];
@@ -302,5 +303,8 @@ fn a_cards_request_is_asked_once_until_answered() {
     w.chat_click(Hit::Accept(KAI)).unwrap();
     assert_eq!(chats(w.take_effects()), [ChatEffect::Accept { key: key.clone(), device: KAI }]);
     w.on_chat(ChatNotice::Accepted { key: key.clone(), outcome: Err("the chat isn't open here now".into()) });
-    assert_eq!(w.chats.get(&key).unwrap().card_said.as_deref(), Some("the chat isn't open here now"));
+    assert_eq!(
+        w.chats.get(&key).unwrap().card_said.clone().in_english().as_deref(),
+        Some("the chat isn't open here now")
+    );
 }
