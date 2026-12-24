@@ -61,10 +61,10 @@ serde_json.workspace = true
 # forwards is the one the browser opens.
 url.workspace = true
 base64 = "0.23"
-# The app's own HTTPS requests (`https.rs`): the usage report, and a
-# panel's download. The system's roots, and no crypto but `ring`.
 # The hash of what is downloaded.
 sha2 = "0.11"
+# The app's own HTTPS requests (`https.rs`): the usage report, and a
+# panel's download. The system's roots, and no crypto but `ring`.
 ureq = { version = "=3.5.2", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 rustls-native-certs = "0.8"

@@ -92,6 +92,10 @@ impl Reader {
                 self.at.y += 8.;
                 let style = Type { face: Face::Mono, ..plain(c) };
                 for line in lines {
+                    if line.is_empty() {
+                        self.at.y += line_height(style);
+                        continue;
+                    }
                     self.lines(c, style, 12., &c.look.show(Theirs::typed(line)));
                 }
             }

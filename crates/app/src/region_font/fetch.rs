@@ -4,6 +4,7 @@ use super::Offered;
 use crate::https;
 use crate::language::Message;
 use crate::language::messages::extensions as says;
+use crate::language::messages::settings::font_not_expected as not_expected;
 use std::io::Read as _;
 use std::sync::mpsc::{RecvTimeoutError, SyncSender, sync_channel};
 use std::time::Duration;
@@ -39,7 +40,7 @@ pub(super) fn fetch_within(
             Err(RecvTimeoutError::Timeout) => return Err(says::not_downloaded()),
         }
         if font.len() as u64 > offered.bytes {
-            return Err(says::not_the_release());
+            return Err(not_expected());
         }
         if !goes_on(font.len() as u64) {
             return Err(says::not_downloaded());
@@ -48,7 +49,7 @@ pub(super) fn fetch_within(
     if (font.len() as u64) < offered.bytes {
         return Err(says::not_downloaded());
     }
-    if offered.is(&font) { Ok(font) } else { Err(says::not_the_release()) }
+    if offered.is(&font) { Ok(font) } else { Err(not_expected()) }
 }
 
 /// Send the file's bytes as they come, until they end or nobody takes them.

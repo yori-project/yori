@@ -12,6 +12,8 @@ use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver
 use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 use ureq::{Agent, Body};
 
+/// The longest a file of any size takes to come.
+const FILE_WITHIN: Duration = Duration::from_secs(30 * 60);
 /// Where the assets of releases are served from.
 const RELEASE_ASSETS: &str = "https://release-assets.githubusercontent.com/";
 /// The longest a request takes, its answer read.
@@ -36,9 +38,15 @@ pub(crate) fn client(scheme: Scheme) -> Agent {
 }
 
 /// A client for a file of any size: over within [`WITHIN`] until its answer
-/// starts, and then for the caller to end when nothing more comes.
+/// starts, and then for the caller to end when nothing more comes; over
+/// within [`FILE_WITHIN`] whatever the caller does.
 pub(crate) fn patient_client(scheme: Scheme) -> Agent {
-    settings(scheme).timeout_connect(Some(WITHIN)).timeout_recv_response(Some(WITHIN)).build().into()
+    settings(scheme)
+        .timeout_connect(Some(WITHIN))
+        .timeout_recv_response(Some(WITHIN))
+        .timeout_recv_body(Some(FILE_WITHIN))
+        .build()
+        .into()
 }
 
 /// The answer to asking for the release asset at `url` with `get`: the one

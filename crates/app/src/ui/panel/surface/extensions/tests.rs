@@ -166,3 +166,17 @@ fn ordinary_automation_has_no_panel_labels() {
         assert!(label.text().is_empty());
     }
 }
+
+#[test]
+fn a_blank_line_in_code_keeps_its_height() {
+    let height = |code: &str| {
+        let at = Rect { h: 0., ..VIEW };
+        on_canvas(|c| {
+            let mut reader = reader::Reader::new(at, VIEW);
+            reader.publisher(c, code);
+            reader.bottom() - at.y
+        })
+        .1
+    };
+    assert_eq!(height("```\none\n\ntwo\n```"), height("```\none\nand\ntwo\n```"));
+}

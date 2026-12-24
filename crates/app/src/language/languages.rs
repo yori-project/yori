@@ -40,6 +40,8 @@ pub struct Languages {
     own_file: bool,
     /// Where each text is looked for, first to last: English is the last.
     layers: Vec<Arc<Layer>>,
+    /// The person's packs, it was chosen from.
+    own: Arc<[OwnPack]>,
 }
 
 /// One pack's usable texts, by their place in [`TEXTS`].
@@ -72,7 +74,13 @@ impl Languages {
             layers.extend(own_of(&Tag::english()).map(|pack| Arc::new(Layer::new(&Tag::english(), &pack).0)));
         }
         layers.push(ENGLISH.clone());
-        Some(Languages { chosen: chosen.clone(), name, font_region, own_file: mine.is_some(), layers })
+        Some(Languages { chosen: chosen.clone(), name, font_region, own_file: mine.is_some(), layers, own: own.into() })
+    }
+
+    /// The language `chosen` from the same packs, or English when none has it.
+    pub fn instead(&self, chosen: &Tag) -> Languages {
+        let english = || Languages::choose(&Tag::english(), &self.own).expect("English is built in");
+        Languages::choose(chosen, &self.own).unwrap_or_else(english)
     }
 
     /// The language chosen.

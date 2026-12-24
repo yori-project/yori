@@ -339,6 +339,9 @@ fn only_letters_with_capitals_are_spaced() {
     assert!((extra("TODAY 3") - 6.0 * 0.8).abs() < 0.01);
     assert_eq!(extra("設定"), 0.0);
     assert_eq!(extra("YORI の設定"), 0.0);
+    let code = "let x = 設";
+    let on_cells = fonts.measure_spaced(Face::Mono, 13.0, 0.2, code) - fonts.measure(Face::Mono, 13.0, code);
+    assert!((on_cells - 8.0 * 0.2).abs() < 0.01, "code keeps to its cells: {on_cells}");
 }
 
 /// A variable font named "Yori Test Sans JP" whose default weight is Thin

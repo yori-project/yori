@@ -65,6 +65,16 @@ fn a_text_comes_from_the_persons_pack_then_their_english_then_ours() {
 }
 
 #[test]
+fn another_language_from_the_same_packs_keeps_the_persons_texts() {
+    let packs = [own("ja", "name = \"日本語\""), own("en", "[words]\ncancel = \"Stop\"")];
+    let japanese = Languages::choose(&tag("ja"), &packs).unwrap();
+    let english = japanese.instead(&tag("en"));
+    assert_eq!((english.chosen(), english.own_file()), (&tag("en"), true));
+    assert_eq!(words(&english, crate::language::messages::words::cancel()), "Stop");
+    assert_eq!(japanese.instead(&tag("fr")).chosen(), &tag("en"), "none has it");
+}
+
+#[test]
 fn a_language_no_pack_has_isnt_chosen() {
     assert!(Languages::choose(&tag("ja-JP"), &[]).is_none());
 }

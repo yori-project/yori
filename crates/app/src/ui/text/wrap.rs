@@ -10,6 +10,9 @@ use icu_segmenter::options::LineBreakOptions;
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation as _;
 
+/// A word of more bytes than this is measured a part at a time.
+const LONG: usize = 256;
+
 impl Fonts {
     /// `words` in lines at most `width` wide, without the spaces where they
     /// break: none for no words. A word wider than a line goes over as many as
@@ -58,23 +61,26 @@ fn fill(text: &str, line: Range<usize>, fits: &mut impl FnMut(Range<usize>) -> b
     let mut start = line.start;
     while start < line.end {
         let ahead = &breaks[breaks.partition_point(|at| *at <= start)..];
-        let end = match how_many(ahead, |end| fits(start..end)) {
-            0 => within_word(text, start..ahead.first().copied().unwrap_or(line.end), fits),
+        let word = start..ahead.first().copied().unwrap_or(line.end);
+        // One too long for any line isn't measured whole to find that out.
+        let part = (word.len() > LONG).then(|| within_word(text, word.clone(), fits)).filter(|end| *end < word.end);
+        let end = part.unwrap_or_else(|| match how_many(ahead, |end| fits(start..end)) {
+            0 => within_word(text, word, fits),
             words => ahead[words - 1],
-        };
+        });
         rows.push(start..end);
         start = end;
     }
 }
 
-/// Where a line may end in `text`, in order, its own end the last. After a
-/// space it always may: Unicode would keep a slash with the word before it,
-/// and so a path.
+/// Where a line may end in `text`, in order, its own end the last. Before a
+/// slash after a space it may too, as before any path: Unicode would keep it
+/// with the word before.
 fn breaks(text: &str) -> Vec<usize> {
     let segmenter = LineSegmenter::new_for_non_complex_scripts(LineBreakOptions::default());
-    let by_rule = segmenter.segment_str(text).filter(|at| *at > 0 && !within_a_name(text, *at));
-    let after_spaces = text.match_indices(' ').map(|(at, _)| at + 1).filter(|at| !text[*at..].starts_with(' '));
-    let mut breaks: Vec<usize> = by_rule.chain(after_spaces).collect();
+    let by_rule = segmenter.segment_str(text).filter(|at| *at == text.len() || (*at > 0 && !within_a_name(text, *at)));
+    let before_paths = text.match_indices(" /").map(|(at, _)| at + 1);
+    let mut breaks: Vec<usize> = by_rule.chain(before_paths).collect();
     breaks.sort_unstable();
     breaks.dedup();
     breaks
@@ -96,15 +102,24 @@ fn opens_a_word(before: &str) -> bool {
 }
 
 /// Where a line ends in `word`, which doesn't fit one: after as many of its
-/// letters as do, and one at least.
+/// letters as do, and one at least. It looks at twice as many each time, so a
+/// long paste is never gone through for each of its lines.
 fn within_word(text: &str, word: Range<usize>, fits: &mut impl FnMut(Range<usize>) -> bool) -> usize {
-    let letters = text[word.clone()].grapheme_indices(true);
-    let ends: Vec<usize> = letters.map(|(at, letter)| word.start + at + letter.len()).collect();
-    ends[how_many(&ends, |end| fits(word.start..end)).max(1) - 1]
+    let mut letters = text[word.clone()].grapheme_indices(true).map(|(at, letter)| word.start + at + letter.len());
+    let mut ends = Vec::new();
+    loop {
+        let seen = ends.len();
+        ends.extend(letters.by_ref().take(seen.max(1)));
+        let last = ends[ends.len() - 1];
+        if ends.len() == seen || !fits(word.start..last) {
+            break;
+        }
+    }
+    ends[ends.partition_point(|end| fits(word.start..*end)).max(1) - 1]
 }
 
 /// How many of `ends` a line reaches. It tries twice as far each time before
-/// it narrows down, so a long paste is never measured whole.
+/// it narrows down, so a long text is never measured whole.
 fn how_many(ends: &[usize], mut reaches: impl FnMut(usize) -> bool) -> usize {
     let mut tried = 1;
     while tried < ends.len() && reaches(ends[tried - 1]) {

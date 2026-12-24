@@ -57,6 +57,7 @@ a Japanese font. A region with no row is shown with whatever fallback finds.
   need a dictionary (Thai, Khmer, Burmese, Lao) is left out: such text breaks
   at spaces, as today. A break after a hyphen that starts a word is dropped,
   and one inside a name shortened in its middle (`8eac…4a4f`).
+  One before a path after a space (`in /home`) is added.
 - A piece wider than the line breaks between grapheme clusters.
 - The sidebar's note takes a height the model needs before anything is drawn,
   to scroll. The window wraps it before each frame's layout and tells
@@ -113,7 +114,8 @@ by hand in `settings.toml`, or found chosen at launch:
    again. Another language chosen meanwhile ends the download.
 5. Failed: the same question again, starting with why.
 
-While it waits, `state` tells the language chosen and the one in use
+While it waits, the language in use keeps reading the person's files as they
+are saved. While it waits, `state` tells the language chosen and the one in use
 (`language.chosen`, `language.in_use`) and what the font is doing
 (`language.font`).
 

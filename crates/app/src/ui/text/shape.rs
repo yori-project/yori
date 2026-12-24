@@ -12,8 +12,10 @@ use std::sync::Arc;
 impl Fonts {
     /// `text` in `face` at `size`, shaped with ligatures off (each cell is
     /// one character, as the program meant), with `spacing` added after
-    /// each glyph when every letter has capitals: letters without them
-    /// (kana, kanji) stay as close as they are written. A character `face` lacks is drawn from a fallback font
+    /// each glyph. In the UI's faces that is only when every letter has
+    /// capitals: letters without them (kana, kanji) stay as close as they are
+    /// written. In the monospace face it puts letters on their cells, so it is
+    /// always added. A character `face` lacks is drawn from a fallback font
     /// ([`Fonts::font_for`]), in a run of its own. Text with a character
     /// not answered yet is [`Shaped::provisional`]: not kept, so it is
     /// shaped again on a later frame.
@@ -23,7 +25,7 @@ impl Fonts {
         if let Some(s) = self.shaped.get(&key) {
             return s.clone();
         }
-        let spacing = if text.chars().all(has_a_case) { spacing } else { 0.0 };
+        let spacing = if face == Face::Mono || text.chars().all(has_a_case) { spacing } else { 0.0 };
         let deferred = self.deferred;
         let mut shaped = Shaped::default();
         let mut x = 0.0;

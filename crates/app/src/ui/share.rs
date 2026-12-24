@@ -18,7 +18,7 @@ mod person;
 mod pieces;
 pub(in crate::ui) mod role_choice;
 pub(in crate::ui) mod shift;
-pub(in crate::ui) use super::menu_look;
+use super::menu_look;
 use crate::language::messages::{sharing, words};
 use crate::language::{Message, Said, Shown, Theirs};
 

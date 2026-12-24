@@ -6,7 +6,7 @@ use super::App;
 use super::event_loop::send;
 use super::text::{Fonts, Installed};
 use super::user_event::UserEvent;
-use crate::language::{FontRegion, Languages, Message, Said, Theirs, messages};
+use crate::language::{FontRegion, Languages, Message, Said, Tag, Theirs, messages};
 use crate::model::workspace::{Attempt, LanguageFontStep as Step, Workspace};
 use crate::region_font::{self, Offered};
 use std::path::Path;
@@ -14,8 +14,9 @@ use std::sync::Arc;
 
 /// What an attempt at finding or fetching a font has to say.
 pub enum Heard {
-    /// The installed fonts, read: one of them, or the one kept, is made for
-    /// the language's region.
+    /// The fonts in use have one made for the language's region.
+    Ready,
+    /// The installed fonts, read: one of them, or the one kept, is.
     Found(Installed),
     /// None is.
     Missing,
@@ -54,6 +55,7 @@ pub(super) fn start_in(languages: Arc<Languages>, w: &mut Workspace, fonts: &mut
             w.languages = languages;
         }
         None => {
+            w.languages = Arc::new(languages.instead(&Tag::english()));
             w.language_font.wait(languages, asking(&offered, None));
         }
     }
@@ -74,14 +76,19 @@ impl App {
             self.workspace.languages = languages;
             return;
         };
+        self.workspace.languages = Arc::new(languages.instead(self.workspace.languages.chosen()));
         if self.workspace.language_font.still(&languages) {
             return;
         }
         let attempt = self.workspace.language_font.wait(languages.clone(), Step::Looking);
         let app_home = self.paths.app_home.clone();
-        self.attempt(attempt, move |_| match found(Installed::read(), &languages, &offered, &app_home) {
-            Some(installed) => Heard::Found(installed),
-            None => Heard::Missing,
+        let in_use = Installed::of(&self.fonts);
+        self.attempt(attempt, move |_| {
+            // Kept as they are: a font read again would be held twice.
+            if considered(in_use, region, &offered).writes(region) {
+                return Heard::Ready;
+            }
+            found(Installed::read(), &languages, &offered, &app_home).map_or(Heard::Missing, Heard::Found)
         });
     }
 
@@ -145,11 +152,10 @@ impl App {
             return;
         }
         match heard {
+            Heard::Ready => self.use_waiting_languages(),
             Heard::Found(installed) => {
                 self.fonts.use_installed(installed);
-                if let Some(languages) = self.workspace.language_font.done() {
-                    self.workspace.languages = languages;
-                }
+                self.use_waiting_languages();
             }
             Heard::Missing => self.ask_for_a_download(None),
             Heard::Downloaded(percent) => self.workspace.language_font.downloaded(percent),
@@ -160,6 +166,12 @@ impl App {
         self.measure();
         self.rebuild();
         self.redraw_all();
+    }
+
+    fn use_waiting_languages(&mut self) {
+        if let Some(languages) = self.workspace.language_font.done() {
+            self.workspace.languages = languages;
+        }
     }
 
     fn ask_for_a_download(&mut self, failed: Option<Said>) {

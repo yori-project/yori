@@ -296,7 +296,7 @@ pub struct Workspace {
     /// Each terminal whose program reported a status of its own while it
     /// ran, by the name it reported (`app`, if any): one that ended so is
     /// still listed as an agent, exited. Forgotten when it runs on with no
-    /// record, or the terminal is no longer listed. This app's, in memory.
+    /// record (its program went), or is no longer listed. This app's, in memory.
     reporters_seen: HashMap<(MachineId, TerminalId), String>,
     /// The app's voice: what it reads aloud.
     pub echo: Echo,

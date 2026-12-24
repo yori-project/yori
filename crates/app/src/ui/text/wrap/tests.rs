@@ -20,6 +20,10 @@ fn a_line_breaks_between_words() {
 fn a_word_wider_than_a_line_goes_over_as_many_as_it_needs() {
     assert_eq!(lines("a wonderful day", 5), ["a", "wonde", "rful", "day"]);
     assert_eq!(lines("e\u{301}e\u{301}e\u{301}", 2), ["e\u{301}", "e\u{301}", "e\u{301}"], "a letter keeps its accent");
+    let long = "x".repeat(700);
+    assert_eq!(lines(&long, 300).iter().map(|line| line.len()).collect::<Vec<_>>(), [300, 300, 100]);
+    let after = format!("{long} a");
+    assert_eq!(lines(&after, 702), [&after], "a long one that fits has the next beside it");
     assert_eq!(lines("文字", 1), ["文", "字"], "one letter at least");
 }
 
@@ -48,6 +52,18 @@ fn a_path_breaks_after_a_slash_and_an_option_stays_whole() {
 }
 
 #[test]
+fn an_ending_that_opens_a_word_stays_on_its_line() {
+    for text in ["foo -", "cd ~/", "run --", "src/(x)/"] {
+        assert_eq!(lines(text, 100), [text]);
+    }
+}
+
+#[test]
+fn a_mark_after_a_space_stays_with_its_word() {
+    assert_eq!(lines("on Supprimer ?", 12), ["on", "Supprimer ?"]);
+}
+
+#[test]
 fn a_name_shortened_in_its_middle_stays_whole() {
     assert_eq!(lines("key 8eac…4a4f", 9), ["key", "8eac…4a4f"]);
     assert_eq!(lines("待って…終わり", 8), ["待って…", "終わり"], "words may break after one");
@@ -64,10 +80,10 @@ fn a_long_word_is_never_measured_whole() {
     let paste = "x".repeat(100_000);
     let mut longest = 0;
     rows(&paste, |row| {
-        longest = longest.max(row.len().min(1000));
+        longest = longest.max(row.len());
         row.len() <= 50
     });
-    assert!(longest <= 1000);
+    assert!(longest <= LONG, "{longest}");
 }
 
 #[test]

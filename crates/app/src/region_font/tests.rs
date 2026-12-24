@@ -1,6 +1,7 @@
 use super::fetch::fetch_within;
 use super::*;
 use crate::language::messages::extensions as says;
+use crate::language::messages::settings::font_not_expected as not_expected;
 use std::io::{Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::time::Duration;
@@ -50,10 +51,10 @@ fn a_font_is_fetched_and_says_how_far_it_is() {
 fn other_bytes_are_never_the_font() {
     let mut altered = FONT.to_vec();
     altered[100] ^= 1;
-    assert_eq!(fetched(&from_a_server(ok_with(altered, FONT.len()))), Err(says::not_the_release()));
+    assert_eq!(fetched(&from_a_server(ok_with(altered, FONT.len()))), Err(not_expected()));
     let longer = [FONT, b"more"].concat();
     let length = longer.len();
-    assert_eq!(fetched(&from_a_server(ok_with(longer, length))), Err(says::not_the_release()));
+    assert_eq!(fetched(&from_a_server(ok_with(longer, length))), Err(not_expected()));
 }
 
 #[test]

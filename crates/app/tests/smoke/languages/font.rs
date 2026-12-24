@@ -66,6 +66,10 @@ fn test_language_font() {
     assert_eq!(s["language"]["in_use"], "en");
     assert!(!app.app_home.join("fonts").exists(), "nothing kept");
 
+    let english = "[footer]\nproblems = { one = \"{count} mistake\", other = \"{count} mistakes\" }\n";
+    std::fs::write(app.config.join("languages/en.toml"), english).unwrap();
+    app.until("the person's own English while Japanese waits", |s| s["footer"] == "2 mistakes" && asked(s));
+
     online.store(true, Ordering::SeqCst);
     app.key("enter");
     let in_japanese = |s: &Value| s["language"]["in_use"] == "ja" && s["footer"] == "直、骨2";
