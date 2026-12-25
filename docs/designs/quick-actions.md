@@ -483,8 +483,8 @@ read; one out of bounds is listed as a problem.
 - **The driver changes between the look and the press**: the daemon refuses
   the input and the pane says so, as for typed keys. Nothing is sent again.
 - **The machine goes quiet just after the check**: a sent snippet waits in the
-  connection, as M5u's open question 2 describes, and whatever is answered
-  there holds here. A start that fails says so in its pane.
+  connection, as typed keys do, and runs if that connection comes back (M5u's
+  question 2). A start that fails says so in its pane.
 - **The daemon hands over**: the pane is reconnecting, so sending is dimmed.
 - **An icon in use is deleted or broken**: `bolt` in the action's tint, and a
   problem. The action still runs.
@@ -505,7 +505,10 @@ so other accounts on that machine can see it in the process list, and the
 session's members see it as the terminal's command. One sent to a pane isn't
 on the process list. Neither is a place for secrets.
 
-Not covered: ⌘Q on macOS doesn't ask about a draft (M5u's open question 3).
+Not covered: an OS session end or a kill of the app doesn't ask about a draft.
+On macOS, ⌘Q is redirected to `UserEvent::QuitAsked` (`ui/platform/quit.rs`)
+and goes through the same shared draft quit check (`may_quit()`) as closing
+the last window.
 
 ## The gate's answers
 
