@@ -21,7 +21,7 @@ fn browsed(effects: &[Effect]) -> Vec<String> {
     effects
         .iter()
         .filter_map(|e| match e {
-            Effect::Browse { url } => Some(url.clone()),
+            Effect::SystemOpen(SystemOpen::Page(url)) => Some(url.clone()),
             _ => None,
         })
         .collect()

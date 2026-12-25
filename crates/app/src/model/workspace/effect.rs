@@ -6,6 +6,7 @@
 use super::super::connect::ConnectEffect;
 use super::super::layout::PaneId;
 use super::super::machines::MachineId;
+use super::system_open::SystemOpen;
 use std::path::PathBuf;
 use yori_client::{Arrange, SessionId, Size, StartTerminal, TerminalId};
 
@@ -219,20 +220,8 @@ pub enum Effect {
     /// this device's daemon about forwards: its answers come to
     /// [`Workspace::on_forwards`].
     Forwards(super::super::forwards::ForwardsEffect),
-    /// Open `url` in the person's default browser. The window does it
-    /// itself, through its link opener (which a harness build counts),
-    /// never the client thread.
-    Browse {
-        /// The page.
-        url: String,
-    },
-    /// Open the text file at `path`, on this machine, in what the system opens
-    /// text files with. The window says what that is (a harness build only
-    /// counts it) and hands the client thread an [`Effect::Open`].
-    OpenText {
-        /// The file.
-        path: String,
-    },
+    /// What the window has the system open itself.
+    SystemOpen(SystemOpen),
     /// Git on `machine` for the changes view or the branch switcher: its answer
     /// comes to [`Workspace::on_git_done`].
     Git {

@@ -1,6 +1,6 @@
-use super::super::Effect;
 use super::super::agents::tests::with_stand_in;
 use super::super::tests::{T, connected_one};
+use super::super::{Effect, SystemOpen};
 use crate::language::InEnglish as _;
 use crate::model::catalog::Installed;
 
@@ -67,7 +67,7 @@ fn with_no_editor_yori_knows_here_the_system_opens_it() {
     let mut w = with_installed(Some(&[]));
     w.open_language_file(Ok(FILE.into()));
     assert!(w.win().message.is_none());
-    assert!(w.take_effects().contains(&Effect::OpenText { path: FILE.into() }));
+    assert!(w.take_effects().contains(&Effect::SystemOpen(SystemOpen::TextFile(FILE.into()))));
 }
 
 #[test]

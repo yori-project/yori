@@ -5,7 +5,7 @@
 use super::{App, notify};
 use crate::language::Languages;
 use crate::language::Said;
-use crate::model::workspace::Effect;
+use crate::model::workspace::{Effect, SystemOpen};
 
 impl App {
     /// Whether the window is shown:
@@ -38,8 +38,8 @@ impl App {
                     self.bridge.send(Effect::Input { pane, bytes });
                 }
                 // A page opens from the window, as a link does.
-                Effect::Browse { url } => self.links.open(&url),
-                Effect::OpenText { path } => {
+                Effect::SystemOpen(SystemOpen::Page(url)) => self.links.open(&url),
+                Effect::SystemOpen(SystemOpen::TextFile(path)) => {
                     if let Some(argv) = self.links.text_opener(&path) {
                         self.bridge.send(Effect::Open { argv, path });
                     }

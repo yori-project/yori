@@ -5,7 +5,7 @@
 //! refusal said where it was asked. The forwards themselves are the
 //! daemon's, as it tells them ([`ForwardsNotice::Told`]).
 
-use super::{CardField, CardLine, Effect, Typing, Workspace};
+use super::{CardField, CardLine, Effect, SystemOpen, Typing, Workspace};
 use crate::language::Said;
 use crate::language::Theirs;
 use crate::language::messages::{machines, refusals};
@@ -132,7 +132,7 @@ impl Workspace {
 
     /// Open `url` in the person's browser.
     fn browse(&mut self, url: String) {
-        self.effects.push(Effect::Browse { url });
+        self.effects.push(Effect::SystemOpen(SystemOpen::Page(url)));
     }
 
     /// A forward asked for came: the browser opens at it for a chip or a
