@@ -112,7 +112,16 @@ impl App {
             UserEvent::Paste { to, text } => self.pasted(to, text),
             UserEvent::Notification(heard) => self.heard_notification(heard),
             UserEvent::QuitAsked => self.quit_asked = true,
+            UserEvent::IconFilePicked(path) => self.icon_file_picked(path),
             other => self.worker_event(other),
+        }
+    }
+
+    fn icon_file_picked(&mut self, path: Option<std::path::PathBuf>) {
+        let Some(path) = path else { return };
+        if let Err(why) = self.config.add_icon(path) {
+            self.workspace.on_action_icon_added(Err(why));
+            self.redraw();
         }
     }
 
@@ -130,13 +139,6 @@ impl App {
             UserEvent::Config(notice) => self.heard_config(notice),
             UserEvent::Mono(faces) => self.mono_loaded(faces),
             UserEvent::GatherUsage(round) => self.reporting.gather(round),
-            UserEvent::IconFilePicked(Some(path)) => {
-                if let Err(why) = self.config.add_icon(path) {
-                    self.workspace.on_action_icon_added(Err(why));
-                    self.redraw();
-                }
-            }
-            UserEvent::IconFilePicked(None) => {}
             _ => unreachable!("handled in user_event_in"),
         }
     }

@@ -7,8 +7,8 @@ use super::settings_apply::font_missing;
 use super::text::Fonts;
 use super::user_event::UserEvent;
 use super::{
-    chosen_theme, echo, input, link_opener, notify, platform, reopen, scene, sound, system_sounds, terminal, text,
-    usage, windows, App,
+    App, chosen_theme, echo, input, link_opener, notify, platform, reopen, scene, sound, system_sounds, terminal, text,
+    usage, windows,
 };
 use crate::automation;
 use crate::bridge::Bridge;

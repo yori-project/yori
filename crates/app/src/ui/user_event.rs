@@ -75,6 +75,7 @@ impl UserEvent {
             UserEvent::Paste { .. } => "a paste",
             UserEvent::Notification(_) => "a notification",
             UserEvent::QuitAsked => "quit asked",
+            UserEvent::IconFilePicked(_) => "an icon picked",
             _ => unreachable!("handled in worker_reason"),
         }
     }
@@ -89,7 +90,6 @@ impl UserEvent {
             UserEvent::Config(_) => "the settings",
             UserEvent::Mono(_) => "the terminal font found",
             UserEvent::GatherUsage(_) => "a usage report due",
-            UserEvent::IconFilePicked(_) => "an icon picked",
             _ => return None,
         })
     }
