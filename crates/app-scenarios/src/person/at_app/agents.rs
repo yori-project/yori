@@ -1,7 +1,7 @@
 //! Agents as the app shows them: the sidebar's agents section, its rows and
 //! the group each agent is in.
 
-use super::app_state::{machine_row, terminal_id};
+use super::app_state::{machine_row, session_row, terminal_id};
 use crate::person::at_app::expectations::AppExpecting as _;
 use yori_scenario::Expect;
 use yori_scenario::Person;
@@ -19,6 +19,12 @@ pub trait AgentSteps {
     /// The agents section shows `t`'s agent in `group` ("needs you",
     /// "finished", "working", "idle" or "exited": `sidebar.agents[].group`).
     fn sees_agent_shown(&self, t: &Terminal, group: &str) -> Expect<'_>;
+
+    /// The app has heard from `t`'s machine that its agent is `state`
+    /// ("needs_you", "finished", "working", "idle":
+    /// `sidebar.sessions[].terminals[].agent`), shown or not: a helper with no
+    /// pane is in the agents section only while it needs its person.
+    fn hears_agent_listed(&self, t: &Terminal, state: &str) -> Expect<'_>;
 }
 
 impl AgentSteps for Person {
@@ -50,6 +56,15 @@ impl AgentSteps for Person {
                     }
             })?;
             (row["group"] == want.as_str()).then_some(())
+        })
+    }
+
+    fn hears_agent_listed(&self, t: &Terminal, state: &str) -> Expect<'_> {
+        let (t2, want) = (t.clone(), state.to_string());
+        self.app_expect(format!("hears {t}'s agent is {want}"), move |s| {
+            let id = terminal_id(s, &t2)?;
+            let row = session_row(s, &t2)?["terminals"].as_array()?.iter().find(|x| x["id"] == id.as_str())?;
+            (row["agent"] == want.as_str()).then_some(())
         })
     }
 }

@@ -65,11 +65,12 @@ async fn agents_sound_by_the_notify_setting_pane_or_not(w: &mut World) -> Result
     ben.types(&agent, "helper --name t -- yori-fake-agent status\r").await?;
     ben.sees(&agent, "fake agent ran: 0").await?;
     let helper = agent.named_in_session("t");
-    alice.sees_agent_shown(&helper, "idle").await?;
+    // With no pane it is in the agents section only while it needs her.
+    alice.hears_agent_listed(&helper, "idle").await?;
     // Typed into as an agent types (`yori send`), so nobody drives it.
     let within = Duration::from_secs(30);
     laptop.yori(&["send", "agent/t", "go"], within).await?.exited(0)?;
-    alice.sees_agent_shown(&helper, "finished").await?;
+    alice.hears_agent_listed(&helper, "finished").await?;
     alice.sees_sounds_played(2, None).await?;
     laptop.yori(&["send", "agent/t", "ask question"], within).await?.exited(0)?;
     alice.sees_agent_shown(&helper, "needs you").await?;
