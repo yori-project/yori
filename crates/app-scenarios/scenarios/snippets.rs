@@ -14,7 +14,7 @@ const PASTING_SHELL: &str = if cfg!(target_os = "macos") {
 
 /// Alice, in her app on `laptop`, showing the shell `work` that Ben started
 /// there.
-async fn alice_at_a_shell(w: &mut World) -> Result<(Machine, Person, Terminal)> {
+pub(super) async fn alice_at_a_shell(w: &mut World) -> Result<(Machine, Person, Terminal)> {
     let laptop = w.machine("laptop").await?;
     let ben = w.person("ben").owner_on(&laptop).await?;
     let work = ben.start(&laptop, "work", Program::Shell).await?;
@@ -26,7 +26,7 @@ async fn alice_at_a_shell(w: &mut World) -> Result<(Machine, Person, Terminal)> 
 }
 
 /// Alice's file of snippets is `text`, and her app has read `snippets` in it.
-async fn has_snippets(alice: &Person, text: &str, snippets: &[(&str, &str)]) -> Result<()> {
+pub(super) async fn has_snippets(alice: &Person, text: &str, snippets: &[(&str, &str)]) -> Result<()> {
     alice.leaves_in_the_snippets_file(text).await?;
     alice.sees_snippets(snippets).await
 }
@@ -39,7 +39,7 @@ async fn starts_a_pasting_shell(alice: &Person, t: &Terminal) -> Result<()> {
 }
 
 /// Settings on its Snippets section, by the pointer.
-async fn opens_the_snippets_section(alice: &Person) -> Result<()> {
+pub(super) async fn opens_the_snippets_section(alice: &Person) -> Result<()> {
     alice.presses("cmd-,").await?;
     alice.sees_button("Settings: Snippets").await?;
     alice.clicks("Settings: Snippets").await?;
@@ -260,6 +260,8 @@ async fn one_bad_entry_costs_only_itself_and_a_broken_file_nothing_loaded(w: &mu
     alice.clicks("New snippet").await?;
     alice.types_in_the_snippet_form("Another\necho another").await?;
     alice.sees_the_snippet_form("Another", "echo another").await?;
+    // Below the fold, under what is wrong with the file.
+    alice.scrolls_to("Save snippet").await?;
     alice.clicks("Save snippet").await?;
     alice.sees_the_snippet_form_refuse("snippets.toml").await?;
     alice.sees_the_snippet_form("Another", "echo another").await?;

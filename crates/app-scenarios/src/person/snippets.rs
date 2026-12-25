@@ -46,7 +46,10 @@ pub trait SnippetSteps {
     /// is listed.
     fn finds_the_snippet(&self, name: &str) -> impl Future<Output = Result<()>> + Send;
 
-    /// [`SnippetSteps::finds_the_snippet`], then Enter.
+    /// [`SnippetSteps::finds_the_snippet`], then the arrows down to it.
+    fn selects_the_snippet(&self, name: &str) -> impl Future<Output = Result<()>> + Send;
+
+    /// [`SnippetSteps::selects_the_snippet`], then Enter.
     fn picks_the_snippet(&self, name: &str) -> impl Future<Output = Result<()>> + Send;
 
     /// Jump anywhere is still open, saying `reason`; they close it.
@@ -141,7 +144,7 @@ impl SnippetSteps for Person {
         .await
     }
 
-    async fn picks_the_snippet(&self, name: &str) -> Result<()> {
+    async fn selects_the_snippet(&self, name: &str) -> Result<()> {
         self.finds_the_snippet(name).await?;
         let app = self.app()?;
         let s = app.state().await?;
@@ -149,6 +152,11 @@ impl SnippetSteps for Person {
         for _ in 0..at {
             self.presses("down").await?;
         }
+        Ok(())
+    }
+
+    async fn picks_the_snippet(&self, name: &str) -> Result<()> {
+        self.selects_the_snippet(name).await?;
         self.presses("enter").await
     }
 

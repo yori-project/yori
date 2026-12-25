@@ -18,6 +18,7 @@ mod display;
 mod end;
 mod font_publisher;
 mod person;
+mod prompted_agent;
 mod releases;
 mod usage_collector;
 
@@ -29,6 +30,7 @@ pub use apps::RunDisplay;
 pub use end::{end, hooks};
 pub use font_publisher::FontPublisher;
 pub use person::*;
+pub use prompted_agent::{PROMPTED_AGENT, has_the_prompted_agent};
 pub use releases::{UsageFactsTold, release_before_usage_ids};
 pub use usage_collector::{Answer, Request, UsageCollector};
 use yori_scenario::{Scenario, Waiting};
@@ -58,6 +60,7 @@ pub mod prelude {
     pub use crate::RunDisplay;
     pub use crate::font_publisher::FontPublisher;
     pub use crate::person::*;
+    pub use crate::prompted_agent::{PROMPTED_AGENT, has_the_prompted_agent};
     pub use crate::releases::{UsageFactsTold, release_before_usage_ids};
     pub use crate::usage_collector::{Answer, Request, UsageCollector};
     pub use yori_scenario::prelude::*;

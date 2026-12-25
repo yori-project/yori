@@ -46,7 +46,8 @@ use yori_scenario::has_exited;
 
 /// The test catalog every app is given (`YORI_TEST_CATALOG`): the stand-in
 /// agent on every machine's `PATH` (`stand_ins::FAKE_AGENT`), after the shipped
-/// catalog, with both of a conversation's forms.
+/// catalog, with both of a conversation's forms, and the one a story puts
+/// there itself (`PROMPTED_AGENT`), which takes a prompt as it starts.
 pub const TEST_CATALOG: &str = r##"[[program]]
 id = "yori-fake-agent"
 name = "yori-fake-agent"
@@ -57,6 +58,17 @@ start = ["yori-fake-agent"]
 conversation = ["--session-id", "{conversation}"]
 resume = ["--resume", "{conversation}"]
 mark = { letters = "Y", background = "#4CC38A", foreground = "#072116" }
+
+[[program]]
+id = "yori-told-agent"
+name = "yori-told-agent"
+kind = "agent"
+match = ["yori-told-agent"]
+detect = "yori-told-agent"
+start = ["yori-told-agent"]
+prompt = ["--", "{prompt}"]
+prompt_pad_single_word = true
+mark = { letters = "P", background = "#C9A227", foreground = "#1B1503" }
 
 [[program]]
 id = "yori-fake-editor"

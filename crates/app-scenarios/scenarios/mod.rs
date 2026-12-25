@@ -19,6 +19,7 @@ mod languages;
 mod links;
 mod native_fork;
 mod private_panel;
+mod snippet_targets;
 mod snippets;
 mod stage_all;
 mod tools;
@@ -119,6 +120,12 @@ fn later() -> Vec<&'static Scenario> {
         &snippets::DELETE_ASKS_FIRST_AND_A_FAILED_WRITE_KEEPS_THE_SNIPPET,
         &snippets::AN_UNSAVED_DRAFT_IS_ASKED_ABOUT_WHERE_SETTINGS_IS,
         &snippets::A_SNIPPET_IS_FOUND_AMONG_MORE_MATCHING_PLACES_THAN_ARE_LISTED,
+        &snippet_targets::A_SNIPPET_FOR_A_SHELL_ON_ANOTHER_MACHINE_RUNS_THERE,
+        &snippet_targets::A_SNIPPETS_NEW_SHELL_TAB_CAN_BE_GONE_ON_IN,
+        &snippet_targets::A_SNIPPET_FOR_A_MACHINE_IT_CANT_RUN_ON_IS_REFUSED,
+        &snippet_targets::A_SNIPPET_FOR_AN_AGENT_STARTS_IT_OR_TYPES_INTO_THE_ONE_IN_FRONT,
+        &snippet_targets::A_SNIPPET_RETARGETED_UNDER_THE_KEYS_IS_DESELECTED,
+        &snippet_targets::A_PLAIN_SNIPPET_NEVER_OPENS_A_TAB,
         &usage::NOTHING_IS_REPORTED_ONCE_TURNED_OFF_OR_WHILE_THE_SETTING_CANT_BE_READ,
         &usage::A_DAY_OF_USE_SENDS_ONE_REPORT_OF_THE_MACHINES_A_PERSON_OWNS,
         &languages::PICKING_JAPANESE_CHANGES_EVERY_WINDOW_AT_ONCE_AND_LASTS,
