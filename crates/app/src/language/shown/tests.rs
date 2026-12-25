@@ -58,7 +58,20 @@ fn a_capital_first_letter_moves_no_value() {
     let shown = Shown::new("take api".into(), origin).capitalised();
     assert_eq!((shown.text(), values(&shown)), ("Take api", vec!["api"]));
     // A letter whose capital is longer would move them: left as it is.
-    assert_eq!(Shown::from(Theirs::name("ŉ")).capitalised().text(), "ŉ");
+    assert_eq!(Shown::new("ŉ".into(), Origin::AsSent).capitalised().text(), "ŉ");
+}
+
+#[test]
+fn a_name_keeps_its_own_first_letter_wherever_a_sentence_starts_with_it() {
+    let origin = Origin::Message { name: "test.offline", values: vec![(0..6, Origin::Theirs)] };
+    let offline = Shown::new("studio isn't answering".into(), origin.clone());
+    assert_eq!(offline.capitalised().text(), "studio isn't answering");
+    let around = Origin::Message { name: "test.why", values: vec![(0..22, origin)] };
+    assert_eq!(
+        Shown::new("studio isn't answering now".into(), around).capitalised().text(),
+        "studio isn't answering now"
+    );
+    assert_eq!(Shown::from(Theirs::name("studio")).capitalised().text(), "studio");
 }
 
 #[test]

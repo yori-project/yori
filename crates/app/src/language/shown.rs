@@ -95,8 +95,12 @@ impl Shown {
         self.values().into_iter().next()
     }
 
-    /// The same with a capital first letter, as a button says it.
+    /// The same with a capital first letter, as a button says it. A name
+    /// they start with stays as the person or the program wrote it.
     pub fn capitalised(&self) -> Shown {
+        if self.origin.starts_with_theirs() {
+            return self.clone();
+        }
         let mut letters = self.text.chars();
         let Some(first) = letters.next() else { return self.clone() };
         let capital: String = first.to_uppercase().collect();
@@ -148,6 +152,18 @@ fn shared(one: impl Iterator<Item = char>, other: impl Iterator<Item = char>) ->
 }
 
 impl Origin {
+    /// Whether the words from here start with what a person or a program
+    /// wrote.
+    fn starts_with_theirs(&self) -> bool {
+        match self {
+            Origin::Theirs => true,
+            Origin::AsSent => false,
+            Origin::Message { values, .. } => {
+                values.iter().any(|(at, value)| at.start == 0 && !at.is_empty() && value.starts_with_theirs())
+            }
+        }
+    }
+
     /// The values' places once `change` has been made to `words`, which they
     /// are places in, piece by piece.
     fn moved(&mut self, words: &str, change: &impl Fn(&str) -> String) {
