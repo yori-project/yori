@@ -322,6 +322,11 @@ writes it.
 
 ## Acceptance
 
+**Signed off by the owner, 2026-12-25** ("Great it works nicely! Lets sign
+this off"), after using 0.1.33: T5t.1 to T5t.5, with the owner's own use as
+the demo. T5t.6 and S-199 are not part of it: they wait for a gate in the
+daemon's repository (Q7), so the gate stays Locked rather than Done.
+
 **First release, 2026-12-25, version 0.1.33**, on the owner's word ("Looks
 great lets release") after fifteen screens in both languages. It has T5t.1 to
 T5t.5. The stage stays open for T5t.6 and S-199, which wait for a gate in the
@@ -337,7 +342,7 @@ The stage is done when all of these hold:
 - [ ] Scenarios: S-195 to S-200 pass (`--json` report attached)
 - [ ] Every scenario and smoke check from before passes in English, its
       expected words changed only where the owner's list changes them
-- [ ] The second pass's report on the Japanese pack (Q9)
+- [x] The second pass's report on the Japanese pack (Q9)
 - [x] Docs updated: `client.md`, `product.md` (language pack, message),
       `app-requirements.md`, `decisions.md`, `THIRD_PARTY_NOTICES.md`, and
       the "how to add a language" guide
