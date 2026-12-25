@@ -2,7 +2,7 @@
 
 use crate::prelude::*;
 
-/// S-198: on a Linux system with no Japanese font, picking Japanese offers the font and changes the language once it is there; offline it says why and stays in English; there are no missing-glyph boxes, kanji take Japanese forms, and no line starts with a closing mark.
+/// S-198: on a Linux system with no Japanese font, picking Japanese offers the font and changes the language once it is there; offline it says why and stays in English; nothing the font has is drawn as a missing-glyph box, kanji take Japanese forms, and no line starts with a closing mark.
 // Alice's laptop has no Japanese font, and the font's publisher can't be
 // reached. She picks 日本語: she is asked about the download, which fails and
 // says why, and Yori is still in English. The publisher is back: she tries
@@ -31,7 +31,7 @@ async fn opens_yori_with_kanji_in_a_shell(w: &mut World, publisher: &FontPublish
     alice.has_no_japanese_font(publisher)?;
     alice.opens_app().await?;
     alice.opens_session(&shell).await?;
-    alice.types(&shell, "echo 直、骨\r").await?;
+    alice.types(&shell, "echo 直骨\r").await?;
     Ok((alice, shell))
 }
 
@@ -63,10 +63,12 @@ fn draws_from_the_font(s: &serde_json::Value) -> bool {
         && !listed("uncovered").iter().any(|c| ["あ", "ア", "直", "骨", "、"].iter().any(|has| c == has))
 }
 
-/// Whether a pane's program is drawn from it.
+/// Whether a pane is drawn from it and the terminals' own font alone, so no
+/// kanji there is another region's.
 fn a_pane_draws_from_the_font(s: &serde_json::Value) -> bool {
     let from_it = |pane: &serde_json::Value| {
-        pane["drawn"]["fonts"].as_array().is_some_and(|fonts| fonts.iter().any(|font| font == FAMILY))
+        let fonts = pane["drawn"]["fonts"].as_array().map(Vec::as_slice).unwrap_or_default();
+        fonts.len() == 2 && fonts.contains(&s["fonts"]["mono"]) && fonts.iter().any(|font| font == FAMILY)
     };
     s["panes"].as_array().is_some_and(|all| all.iter().any(from_it))
 }

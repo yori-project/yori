@@ -24,7 +24,7 @@ pub use at_app::{
     PrivatePaneSteps, ShareSteps, SizedAppPersonBuilder, TabSteps, WorktreeSteps,
 };
 pub use conversation::ConversationSteps;
-pub use drawn_words::DrawnWordSteps;
+pub use drawn_words::{DrawnWordSteps, View};
 pub use find::FindSteps;
 pub use forwards::{ForwardSteps, WebServerInPane};
 pub use git_menu::GitMenuSteps;

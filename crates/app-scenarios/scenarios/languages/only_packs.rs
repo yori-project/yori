@@ -2,7 +2,7 @@
 
 use crate::prelude::*;
 
-/// S-197: every view, menu, dialog and notification opened with the test pack shows no text outside a pack, and none cut off without a tooltip.
+/// S-197: the views, menus, dialogs and notification a person opens from a pane with the test pack show no text outside a pack, and none of Yori's cut off without a tooltip.
 // Alice's laptop runs her shell and the stand-in agent, and Ben has shared a
 // shell of studio's with her, which he drives. Her Yori is in the language
 // made for tests, whose every word is marked. She opens each view, menu and
@@ -45,7 +45,7 @@ async fn is_notified(alice: &Person, ann: &Person, agent: &Terminal) -> Result<(
 async fn shared_by_ben(w: &mut World, laptop: &Machine) -> Result<Terminal> {
     let studio = w.machine("studio").await?;
     let ben = w.person("ben").owner_on(&studio).await?;
-    let shell = ben.start(&studio, "pair", Program::Shell).await?;
+    let shell = ben.start(&studio, "cedar", Program::Shell).await?;
     ben.attach(&shell).await?;
     ben.types(&shell, "echo ready\r").await?;
     let invite = ben.invites(&shell, Role::Editor).await?;
@@ -55,7 +55,7 @@ async fn shared_by_ben(w: &mut World, laptop: &Machine) -> Result<Terminal> {
 }
 
 async fn starts_an_agent(ann: &Person, laptop: &Machine) -> Result<Terminal> {
-    let agent = ann.start(laptop, "agent", Program::ReportingAgent).await?;
+    let agent = ann.start(laptop, "robin", Program::ReportingAgent).await?;
     ann.attach(&agent).await?;
     ann.sees(&agent, "fake agent status: answered").await?;
     Ok(agent)
@@ -64,15 +64,15 @@ async fn starts_an_agent(ann: &Person, laptop: &Machine) -> Result<Terminal> {
 async fn asks_to_drive(alice: &Person, theirs: &Terminal) -> Result<()> {
     alice.opens_session(theirs).await?;
     alice.does("drive.ask", &[]).await?;
-    alice.sees_only_pack_words("the pane once asked for", "panes.asked").await
+    alice.sees_only_pack_words(&ASKED, NAMES).await
 }
 
 /// What stays open once opened, from the pane of `shell`.
 async fn each_view(alice: &Person, shell: &Terminal) -> Result<()> {
-    for (view, command, message) in VIEWS {
+    for (command, view) in VIEWS {
         alice.goes_to_the_pane_of(shell).await?;
         alice.does(command, &[]).await?;
-        alice.sees_only_pack_words(view, message).await?;
+        alice.sees_only_pack_words(view, NAMES).await?;
     }
     Ok(())
 }
@@ -81,11 +81,11 @@ async fn each_view(alice: &Person, shell: &Terminal) -> Result<()> {
 async fn each_menu_and_dialog(alice: &Person, shell: &Terminal) -> Result<()> {
     alice.opens_session(shell).await?;
     alice.right_clicks_the_pane_of(shell, false).await?;
-    alice.sees_only_pack_words("the pane's menu", "commands.split_right").await?;
+    alice.sees_only_pack_words(&PANE_MENU, NAMES).await?;
     alice.presses("Escape").await?;
-    for (view, command, message) in OVER_THE_PANES {
+    for (command, view) in OVER_THE_PANES {
         alice.does(command, &[]).await?;
-        alice.sees_only_pack_words(view, message).await?;
+        alice.sees_only_pack_words(view, NAMES).await?;
         alice.presses("Escape").await?;
     }
     Ok(())
@@ -100,27 +100,44 @@ fn notified_in_the_language(s: &serde_json::Value) -> bool {
     marked(&said("title")) && said("body").lines().all(|line| marked(line) || line == "yori-fake-agent")
 }
 
-/// What closes with Escape: its name, the command that opens it and a
-/// message only it has.
-const OVER_THE_PANES: &[(&str, &str, &str)] = &[
-    ("the new tab menu", "tab.new-menu", "sidebar.new_tab_on"),
-    ("the terminal's find", "terminal.find", "commands.terminal_find"),
-    ("Jump anywhere", "jump", "jump."),
-    ("the Share dialog", "session.share", "sharing."),
-    ("the question before a terminal ends", "terminal.end", "ending."),
-    ("adding a machine", "machine.connect", "connect."),
-    ("pairing", "pairing.open", "connect."),
+/// What people, machines, sessions and programs are called in the story.
+const NAMES: &[&str] = &["laptop", "studio", "alice", "ann", "ben", "home", "api", "robin", "cedar", "yori-fake-agent"];
+
+const fn view(called: &'static str, draws: &'static str, as_written: &'static [&'static str]) -> View {
+    View { called, draws, as_written }
+}
+
+const ASKED: View = view("the pane once asked for", "panes.asked", &[]);
+const PANE_MENU: View = view("the pane's menu", "commands.split_right", &[]);
+
+/// What closes with Escape, by the command that opens it.
+const OVER_THE_PANES: &[(&str, View)] = &[
+    ("tab.new-menu", view("the new tab menu", "sidebar.new_tab_on", &[])),
+    ("terminal.find", view("the terminal's find", "commands.terminal_find", &["Aa"])),
+    ("jump", view("Jump anywhere", "jump.places", &["esc"])),
+    ("session.share", view("the Share dialog", "sharing.nobody_else", &[])),
+    ("terminal.end", view("the question before a terminal ends", "ending.end_question", &[])),
+    ("machine.connect", view("adding a machine", "connect.advanced", &["user@host", "network.relay"])),
+    ("pairing.open", view("pairing", "connect.shows_as", &["yori pair --nearby"])),
 ];
 
-/// What stays open: a tab's, or beside or over the panes.
-const VIEWS: &[(&str, &str, &str)] = &[
-    ("the session's history", "session.history", "history."),
-    ("the changes", "changes.open", "changes."),
-    ("the worktrees", "worktrees.open", "worktrees."),
-    ("the Agents view", "agents.view", "agents."),
-    ("the extensions", "extensions.open", "extensions."),
-    ("the settings", "settings.open", "settings."),
-    ("the settings' machines", "settings.machines", "machines."),
-    ("the chat", "chat.toggle", "chat."),
-    ("the quick start guide", "quick-start.open", "quick_start."),
+/// What stays open, by the command that opens it: a tab's, or beside or over
+/// the panes.
+const VIEWS: &[(&str, View)] = &[
+    ("session.history", view("the session's history", "history.started_with", &[])),
+    // A folder with no repository is compared with git's usual branch.
+    ("changes.open", view("the changes", "refusals.not_in_repository", &["main"])),
+    ("worktrees.open", view("the worktrees", "worktrees.summary", &[])),
+    ("agents.view", view("the Agents view", "agents.started_by_you", &[])),
+    ("settings.open", view("the settings", "settings.language_file", LANGUAGES)),
+    ("settings.machines", view("the settings' machines", "machines.called_this", MACHINE_SETTINGS)),
+    ("extensions.open", view("the extensions", "extensions.no_saved_catalog", &[])),
+    ("chat.toggle", view("the chat", "chat.people", &[])),
+    ("quick-start.open", view("the quick start guide", "quick_start.connect", LANGUAGES)),
 ];
+
+/// The languages by their own names, with their tags.
+const LANGUAGES: &[&str] = &["English", "en", "日本語", "ja"];
+
+/// The settings the machines' cards quote, and how one is written.
+const MACHINE_SETTINGS: &[&str] = &["config.toml", "name", "network.relay", "off", "user@host"];

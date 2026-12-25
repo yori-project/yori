@@ -19,6 +19,8 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+pub mod texts;
+
 /// How long a reply may take by default: longer than the 30 s the app
 /// gives a request on its event loop before it says it didn't answer.
 pub const REPLY_WITHIN: Duration = Duration::from_secs(40);

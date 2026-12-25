@@ -265,16 +265,16 @@ fn listing_refused(e: yori_client::Error) -> Refusal {
     }
 }
 
-/// Start `argv`, an editor opening `path`: why it didn't, once that is known.
+/// Start `argv`, which opens `path`: why it didn't, once that is known.
 async fn why_not_opened(argv: &[String], path: String) -> Option<Message> {
     let ended = match open_apart(argv) {
         Ok(ended) => ended,
-        Err(why) => return Some(refusals::editor_not_opened(Theirs::path(path), Theirs::error(why))),
+        Err(why) => return Some(refusals::not_opened(Theirs::path(path), Theirs::error(why))),
     };
     // Started through a login shell, a program that isn't there any more only
     // shows in how that ends.
     match tokio::time::timeout(GIVES_UP_WITHIN, ended).await {
-        Ok(Ok(status)) if !status.success() => Some(refusals::editor_gave_up(Theirs::path(path))),
+        Ok(Ok(status)) if !status.success() => Some(refusals::open_gave_up(Theirs::path(path))),
         _ => None,
     }
 }

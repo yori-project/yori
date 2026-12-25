@@ -107,7 +107,7 @@ fn an_editor_opens_while_unconnected_and_one_that_gives_up_is_told() {
         let left = by.saturating_duration_since(std::time::Instant::now());
         wakes.recv_timeout(left).expect("told in time");
     };
-    assert_eq!(told, "the editor couldn't open /cfg/languages/ja.toml");
+    assert_eq!(told, "/cfg/languages/ja.toml couldn't be opened");
     assert!(ran.exists());
     assert!(!home.join("daemon.log").exists(), "no daemon was started");
     drop(bridge);

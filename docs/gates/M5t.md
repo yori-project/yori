@@ -155,7 +155,8 @@ that read as words. Treat the counts as upper bounds.
 - **Alternatives:** A) review by eye: it misses rare dialogs, and new
   English slips in later.
 - **Owner's answer:** As proposed (2026-12-23).
-- **Proven by:** S-197
+- **Proven by:** S-197 for what opens from a pane, and the smoke checks
+  `test_language*`, which open the rest
 
 ### Q6. How does a person add or edit a language?
 

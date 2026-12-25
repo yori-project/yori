@@ -150,7 +150,8 @@ the table's size.
   changed with text on screen. The download's states, with a server that lies
   about the size, the hash, the redirect and the end, or goes silent.
 - S-198 on Linux, with no Japanese font seen and with a local server in place
-  of the publisher (harness builds only).
+  of the publisher (harness builds only). Its font has five letters, so a box
+  for any other isn't looked for.
 - By hand, once, on a Mac and on Windows: 直, 骨 and 刃 in Japanese forms.
 
 ## The owner's answers

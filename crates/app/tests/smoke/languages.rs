@@ -31,6 +31,7 @@ mod terminals;
 mod worktrees;
 
 use super::*;
+use yori_automation::texts::parts;
 
 /// Two lines Yori doesn't know: two problems for the footer to count.
 const TWO_PROBLEMS: &str = "nothing_a = 1\nnothing_b = 1\n";
@@ -331,12 +332,6 @@ fn footer_texts(app: &Smoke) -> Vec<Value> {
         .collect();
     assert!(footer.len() >= 2, "the avatar's initials and the status: {footer:?}");
     footer
-}
-
-/// `text` and, all the way down, the values put into it.
-fn parts(text: &Value) -> Vec<&Value> {
-    let values = text["values"].as_array().into_iter().flatten().flat_map(parts);
-    std::iter::once(text).chain(values).collect()
 }
 
 /// Every word of `texts` is a pack's, or one of `planted`: names and numbers
