@@ -49,3 +49,6 @@ debug = false
 # (docs/engineering/testing.md, "One build").
 [profile.dev.package.yori-scenario-macros]
 debug = false
+
+[patch.crates-io]
+winit = { path = "vendor/winit" }
