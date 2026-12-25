@@ -325,6 +325,9 @@ pub struct App {
     winit_ids: HashMap<winit::window::WindowId, crate::model::layout::WindowId>,
     /// `window.close` in the last window, or ⌘Q: quit once the event is done.
     quit_asked: bool,
+    /// Quitting, held until this at the latest for the terminals closed just
+    /// before to have gone.
+    quit_by: Option<Instant>,
     /// Keeps the macOS Quit menu target alive.
     quit_menu: Option<platform::QuitMenu>,
     /// The model's version the windows' titles were last set at.

@@ -139,6 +139,12 @@ impl Endings {
         self.next
     }
 
+    /// Whether an end is not answered yet, or an ended terminal not gone from
+    /// its machine's list yet.
+    pub fn in_flight(&self) -> bool {
+        !self.list.is_empty() || !self.removing.is_empty()
+    }
+
     /// Machine `machine` was forgotten: its ends are never answered now.
     pub fn forget_machine(&mut self, machine: &MachineId) {
         self.list.retain(|e| &e.machine != machine);

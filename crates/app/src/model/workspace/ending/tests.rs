@@ -143,14 +143,25 @@ fn a_solo_sessions_close_is_kept_only_once_its_terminal_has_ended() {
     assert!(w.layout.tab_of(b).is_some());
     w.answer(false);
     // Ended: kept closed, then removed.
+    assert!(!w.still_ending());
     w.focus(b);
     w.run(Command::ClosePane, &[]).unwrap();
+    assert!(w.still_ending(), "quitting waits for the daemon's answer");
     let sent = ends(&w.take_effects());
     w.on_end_checked(sent[0].0, EndOutcome::Ended);
     let effects = w.take_effects();
-    assert!(effects.contains(&Effect::Remove { machine: w.machines.local_id().clone(), terminal: tb }), "{effects:?}");
+    let removal = Effect::Remove { machine: w.machines.local_id().clone(), terminal: tb.clone() };
+    assert!(effects.contains(&removal), "{effects:?}");
     assert!(w.layout.tab_of(b).is_none());
     assert!(w.layout.tab_of(a).is_some());
+    // Until the daemon lists it no more: quitting before would leave it there.
+    assert!(w.still_ending());
+    let mut sessions = listed_again(w.local_sessions());
+    for session in &mut sessions {
+        session.terminals.retain(|t| t.id != tb);
+    }
+    w.on_sessions(sessions);
+    assert!(!w.still_ending());
 }
 
 #[test]

@@ -113,6 +113,12 @@ impl Workspace {
         self.effects.push(Effect::EndChecked { ending: id, machine, terminal, others: named });
     }
 
+    /// Whether terminals this app ended are still going: quitting now would
+    /// leave them listed, exited, and their tabs would come back.
+    pub fn still_ending(&self) -> bool {
+        self.strip.endings.in_flight()
+    }
+
     /// The daemon answered end `ending`.
     pub fn on_end_checked(&mut self, ending: u64, outcome: EndOutcome) {
         let Some(i) = self.strip.endings.list.iter().position(|e| e.id == ending) else { return };

@@ -2873,7 +2873,8 @@ Status: **Built** (`crates/app/src/model/render.rs`,
   the app. A timer runs only while a shown pane is held.
 - **Idle.** No frames and no timers when nothing changes: the timers are
   the layout's write, the cursor's blink and the 1 s hold limit, each only
-  while needed. Panes of tabs not shown, and windows hidden or minimised
+  while needed. Usage reports left out of the settings are confirmed by a
+  second read 10 s after the first ("Usage reports"), drawn once. Panes of tabs not shown, and windows hidden or minimised
   (winit's `Occluded`), feed their screens and draw nothing. `state`
   says it: `perf.frame_wanted` (a frame asked for and not drawn yet),
   `perf.wakes_in_ms` (when the window next wakes for a timer of its own,
@@ -4700,7 +4701,10 @@ device's own, never in a structure, never sent.
   with its tabs, as ⌘W closes each pane, ending the terminals nobody else
   is on; it asks first when any would end ("Close 4 tabs? 3 terminals
   end."), and closes at once when none would. Closing the last window
-  quits, as before: nothing ends, every window is saved. A snippet not
+  quits, as before: nothing ends, every window is saved. Quitting right
+  after a close waits for the terminals it ended to have gone from their
+  machine's list, for 5 s at most: left halfway they would stay listed,
+  exited, and their tabs would come back at the next launch. A snippet not
   saved yet is asked about before either ("Snippets"). A window left
   with no tab (its last tab closed, closed elsewhere, or moved away) closes
   at once, unless it is the only one.
@@ -4840,7 +4844,8 @@ a helper when asked explicitly, and the shells side panel offers End
 Remove (for exited or lost helpers), and Clear exited; its heading, where
 it is cut to fit, is whole in its tooltip. On a machine whose daemon can't check an end, the question
 names those its listing shows, and confirming ends the terminal as before,
-unchecked. Quitting the app ends nothing. Someone whose pane goes because
+unchecked. Quitting the app ends nothing more, and waits a moment for
+what was just closed ("Closing", above). Someone whose pane goes because
 another ended its terminal is told who in the footer, as the daemon says:
 "kai ended `cargo run` in api", "your desktop ended …" for one of their
 own other devices; from a daemon that doesn't say who ends terminals,

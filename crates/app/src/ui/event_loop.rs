@@ -214,6 +214,7 @@ pub fn run() -> Result<(), String> {
         wins: std::collections::BTreeMap::from([(workspace_current, windows::WinUi::default())]),
         winit_ids: HashMap::new(),
         quit_asked: false,
+        quit_by: None,
         quit_menu: None,
         titled: None,
     };

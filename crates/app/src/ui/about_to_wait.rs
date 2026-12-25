@@ -13,6 +13,11 @@ const SAVE_EVERY: Duration = Duration::from_secs(1);
 /// How soon to try again to hand the client thread effects it had no room for.
 const BACKLOG_RETRY: Duration = Duration::from_millis(5);
 
+/// The longest quitting waits for terminals closed just before it to end and
+/// go: past what a daemon gives a program to end by itself, and no longer, as
+/// a machine that stopped answering would hold it for good.
+const QUIT_WAIT: Duration = Duration::from_secs(5);
+
 impl App {
     /// Sizes are sent after a frame: with none coming, send them now.
     fn send_resizes_without_a_frame(&mut self) {
@@ -23,8 +28,7 @@ impl App {
 
     pub(super) fn about_to_wait_in(&mut self, event_loop: &ActiveEventLoop) {
         self.reopen_once_updated();
-        self.quit_if_asked(event_loop);
-        if self.quitting {
+        if self.quits(event_loop) {
             return;
         }
         // What the platform said of the locks meanwhile (on Wayland our
@@ -187,6 +191,7 @@ impl App {
             shells_due,
             find_due,
             usage_due,
+            self.quit_by,
         ]
         .into_iter()
         .flatten()
@@ -201,18 +206,25 @@ impl App {
     }
 
     /// Quit, if that was asked for and no snippet being written holds it, or
-    /// if one did and has let it go.
-    fn quit_if_asked(&mut self, event_loop: &ActiveEventLoop) {
+    /// if one did and has let it go; once the terminals being closed have gone
+    /// ([`QUIT_WAIT`]). Whether it quits now.
+    fn quits(&mut self, event_loop: &ActiveEventLoop) -> bool {
         let asked = std::mem::take(&mut self.quit_asked);
         let now = asked && self.workspace.may_quit();
         match self.workspace.take_quit() {
             Some(false) => self.reopen.forget(),
-            held if now || held == Some(true) => self.quit(event_loop),
+            held if now || held == Some(true) => {
+                self.quit_by.get_or_insert_with(|| Instant::now() + QUIT_WAIT);
+            }
             _ => {}
         }
         if asked {
             self.redraw_all();
         }
+        if self.quit_by.is_some_and(|by| by <= Instant::now() || !self.workspace.still_ending()) {
+            self.quit(event_loop);
+        }
+        self.quitting
     }
 
     /// When a row of the Agents view next says another "2m", while the view
