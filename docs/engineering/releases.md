@@ -130,19 +130,20 @@ tests each time.
 ## A self-hosted Mac
 
 When hosted Macs queue for long, a self-hosted Apple silicon runner can
-take over; the project's own is managed outside this repository. The
-macOS job, `sign` and `verify` run on the repository variable
-`MACOS_RUNNER`, `macos-15` when it is unset: set to a self-hosted
-runner's label, those jobs go there, signing included. A runner that only
-shares the `macos-15` label is not enough, as GitHub keeps a job it has
-queued for its own Macs even while that runner is idle; a re-run reads
-the variable again.
+take over the build; the project's own is managed outside this
+repository. The read-only macOS build and check job (`macos.yml`) runs
+on the repository variable `MACOS_RUNNER`, `macos-15` when it is unset:
+set to a self-hosted runner's label, that job goes there. `sign` and
+`verify` always stay on ephemeral hosted `macos-15` runners so signing
+credentials never share a host or user with third-party build scripts. A
+runner that only shares the `macos-15` label is not enough, as GitHub
+keeps a job it has queued for its own Macs even while that runner is
+idle; a re-run reads the variable again.
 
 Such a runner starts each job with an empty workspace, as a hosted one
 does, and reaches `cargo`, `rustc`, `just`, `cargo-nextest`,
-`cargo-deny`, `minisign` and `python3` on its `PATH`: the job installs
-missing tools with Homebrew, which fails if the runner's user doesn't own
-it.
+`cargo-deny`, `python3` and `gh` on its `PATH`: the job installs missing
+tools with Homebrew, which fails if the runner's user doesn't own it.
 
 Artifacts and caches download slowly outside GitHub's network, so there
 the macOS job restores and saves no Cargo caches. It keeps its build in
