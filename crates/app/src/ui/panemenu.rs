@@ -33,12 +33,12 @@ pub(super) const PAD: f32 = 6.0;
 /// The room kept between the card and the window's edge.
 pub(super) const EDGE: f32 = 8.0;
 
-/// Where the card goes: its corner at the pointer, moved left and up to
-/// stay inside a window of `size`.
-pub fn place(at: (f32, f32), (width, height): (f32, f32), size: (f32, f32)) -> Rect {
-    let x = at.0.min(size.0 - width - EDGE).max(EDGE);
-    let y = at.1.min(size.1 - height - EDGE).max(EDGE);
-    Rect::new(x.round(), y.round(), width, height)
+/// Where `card` goes, its corner at the pointer: moved left and up to stay
+/// inside a window of `size`.
+pub fn place(card: Rect, size: (f32, f32)) -> Rect {
+    let x = card.x.min(size.0 - card.w - EDGE).max(EDGE);
+    let y = card.y.min(size.1 - card.h - EDGE).max(EDGE);
+    Rect::new(x.round(), y.round(), card.w, card.h)
 }
 
 /// How wide the card is: room for each row's words whole, beside its key,
@@ -65,7 +65,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, menu: &PaneMenu, look: &Look, fonts: &
     s.unnamed_area(Rect::new(0.0, 0.0, ww, wh), Target::PaneMenuOutside);
     let dividers = items.iter().filter(|i| i.divided).count();
     let height = PAD + items.len() as f32 * ROW + dividers as f32 * DIVIDER + PAD;
-    let card = place(menu.at, (width(&items, look, fonts, ww), height), (ww, wh));
+    let card = place(Rect::new(menu.at.0, menu.at.1, width(&items, look, fonts, ww), height), (ww, wh));
     menu_look::card(s, ui, card);
     s.unnamed_area(card, Target::PaneMenuCard);
 
@@ -146,12 +146,12 @@ mod tests {
     #[test]
     fn the_card_opens_at_the_pointer_and_stays_inside_the_window() {
         let size = (800.0, 600.0);
-        assert_eq!(place((100.0, 120.0), (WIDTH, 200.0), size), Rect::new(100.0, 120.0, WIDTH, 200.0));
+        assert_eq!(place(Rect::new(100.0, 120.0, WIDTH, 200.0), size), Rect::new(100.0, 120.0, WIDTH, 200.0));
         // Near the right and bottom edges it moves left and up.
-        let near = place((790.0, 590.0), (WIDTH, 200.0), size);
+        let near = place(Rect::new(790.0, 590.0, WIDTH, 200.0), size);
         assert_eq!((near.right(), near.bottom()), (800.0 - EDGE, 600.0 - EDGE));
         // Never off the top-left either.
-        assert_eq!(place((-5.0, -5.0), (WIDTH, 200.0), size), Rect::new(EDGE, EDGE, WIDTH, 200.0));
+        assert_eq!(place(Rect::new(-5.0, -5.0, WIDTH, 200.0), size), Rect::new(EDGE, EDGE, WIDTH, 200.0));
     }
 
     #[test]

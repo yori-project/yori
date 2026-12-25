@@ -16,26 +16,27 @@ async fn every_word_yori_says_is_from_a_language_pack(w: &mut World) -> Result<(
     let theirs = shared_by_ben(w, &laptop).await?;
     let ann = w.person("ann").owner_on(&laptop).await?;
     let shell = ann.start(&laptop, "api", Program::Shell).await?;
-    let agent = ann.start(&laptop, "agent", Program::ReportingAgent).await?;
-    ann.attach(&agent).await?;
-    ann.sees(&agent, "fake agent status: answered").await?;
-    let alice = w.person("alice").on(&laptop).sized(1280, 900).app().await?;
+    let agent = starts_an_agent(&ann, &laptop).await?;
+    let alice = opens_yori_in_the_test_language(w, &laptop).await?;
+    asks_to_drive(&alice, &theirs).await?;
+    each_menu_and_dialog(&alice, &shell).await?;
+    each_view(&alice, &shell).await?;
+    is_notified(&alice, &ann, &agent).await
+}
+
+async fn opens_yori_in_the_test_language(w: &mut World, laptop: &Machine) -> Result<Person> {
+    let alice = w.person("alice").on(laptop).sized(1280, 900).app().await?;
     alice.opens_app().await?;
     alice.sets_setting("language", "qps-Ploc").await?;
     alice.focuses_window(true).await?;
-    alice.opens_session(&theirs).await?;
-    alice.does("drive.ask", &[]).await?;
-    alice.sees_only_pack_words("the pane once asked for", "panes.asked").await?;
-    alice.opens_session(&agent).await?;
-    alice.opens_session(&shell).await?;
-    each_menu_and_dialog(&alice, &shell).await?;
-    for (view, command, message) in VIEWS {
-        alice.goes_to_the_pane_of(&shell).await?;
-        alice.does(command, &[]).await?;
-        alice.sees_only_pack_words(view, message).await?;
-    }
+    Ok(alice)
+}
+
+/// Another app is in front when `agent`, whose pane is open, asks for her.
+async fn is_notified(alice: &Person, ann: &Person, agent: &Terminal) -> Result<()> {
+    alice.opens_session(agent).await?;
     alice.focuses_window(false).await?;
-    ann.types(&agent, "report state=blocked:kind=permission\r").await?;
+    ann.types(agent, "report state=blocked:kind=permission\r").await?;
     alice.sees_that("is notified in the language", notified_in_the_language).await
 }
 
@@ -53,8 +54,32 @@ async fn shared_by_ben(w: &mut World, laptop: &Machine) -> Result<Terminal> {
     Ok(shell)
 }
 
+async fn starts_an_agent(ann: &Person, laptop: &Machine) -> Result<Terminal> {
+    let agent = ann.start(laptop, "agent", Program::ReportingAgent).await?;
+    ann.attach(&agent).await?;
+    ann.sees(&agent, "fake agent status: answered").await?;
+    Ok(agent)
+}
+
+async fn asks_to_drive(alice: &Person, theirs: &Terminal) -> Result<()> {
+    alice.opens_session(theirs).await?;
+    alice.does("drive.ask", &[]).await?;
+    alice.sees_only_pack_words("the pane once asked for", "panes.asked").await
+}
+
+/// What stays open once opened, from the pane of `shell`.
+async fn each_view(alice: &Person, shell: &Terminal) -> Result<()> {
+    for (view, command, message) in VIEWS {
+        alice.goes_to_the_pane_of(shell).await?;
+        alice.does(command, &[]).await?;
+        alice.sees_only_pack_words(view, message).await?;
+    }
+    Ok(())
+}
+
 /// What opens over the pane of `shell`.
 async fn each_menu_and_dialog(alice: &Person, shell: &Terminal) -> Result<()> {
+    alice.opens_session(shell).await?;
     alice.right_clicks_the_pane_of(shell, false).await?;
     alice.sees_only_pack_words("the pane's menu", "commands.split_right").await?;
     alice.presses("Escape").await?;
