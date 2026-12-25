@@ -157,6 +157,7 @@ fn answer_notice(w: &mut Workspace, notice: Notice) -> bool {
         Notice::MovedPrivate { op, result } => w.on_moved_private(op, result),
         Notice::Started { pane, result } => w.on_started(pane, result),
         Notice::AttachFailed { pane, why } => w.on_attach_failed(pane, why),
+        Notice::NotRemoved { machine, terminal } => w.on_not_removed(&machine, &terminal),
         Notice::EndChecked { ending, outcome } => w.on_end_checked(ending, outcome),
         Notice::Kept(keep, result) => w.on_kept(keep, result),
         Notice::NotOpened(why) => w.say(why),

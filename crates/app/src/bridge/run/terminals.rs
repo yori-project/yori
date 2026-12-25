@@ -34,14 +34,7 @@ impl Carrier {
             }
             Effect::MovePrivate { machine, terminal, op } => self.move_private(machine, terminal, op),
             Effect::KeepTerminal { machine, terminal, keep } => self.keep_terminal(machine, terminal, keep),
-            Effect::Remove { machine, terminal } => {
-                // A lost terminal has already left the list; a refusal is expected there.
-                if let Some(c) = self.clients.of(&machine) {
-                    self.tasks.push(tokio::spawn(async move {
-                        let _ = c.remove(&terminal).await;
-                    }));
-                }
-            }
+            Effect::Remove { machine, terminal } => self.remove(machine, terminal),
             _ => unreachable!("only the effects `carry_out_connected` routes to `terminal_effect` reach it"),
         }
     }
@@ -127,6 +120,22 @@ impl Carrier {
                 None => EndOutcome::Failed(refusals::machine_not_connected().into()),
             };
             notify.send(Notice::EndChecked { ending, outcome }).await;
+        }));
+    }
+
+    /// Take `terminal` off its machine's list. A lost one has left it
+    /// already: a refusal is expected there, and only said back.
+    fn remove(&mut self, machine: MachineId, terminal: TerminalId) {
+        let notify = self.notify.clone();
+        let c = self.clients.of(&machine);
+        self.tasks.push(tokio::spawn(async move {
+            let removed = match c {
+                Some(c) => c.remove(&terminal).await.is_ok(),
+                None => false,
+            };
+            if !removed {
+                notify.send(Notice::NotRemoved { machine, terminal }).await;
+            }
         }));
     }
 

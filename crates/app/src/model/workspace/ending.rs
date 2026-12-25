@@ -113,10 +113,24 @@ impl Workspace {
         self.effects.push(Effect::EndChecked { ending: id, machine, terminal, others: named });
     }
 
-    /// Whether terminals this app ended are still going: quitting now would
-    /// leave them listed, exited, and their tabs would come back.
-    pub fn still_ending(&self) -> bool {
+    /// Whether a close is still under way: a terminal it ended not gone yet,
+    /// or a pane's close not answered. Quitting now would bring them back.
+    pub fn still_closing(&self) -> bool {
         self.strip.endings.in_flight()
+            || self.strip.pending.iter().any(|p| !p.failed && matches!(p.op, Op::ClosePane(_)))
+    }
+
+    /// Take `terminal`, which has ended, off `machine`'s list.
+    pub(super) fn remove_ended(&mut self, machine: MachineId, terminal: TerminalId) {
+        let removing = Removing { op: None, machine: machine.clone(), terminal: terminal.clone() };
+        self.strip.endings.removing.push(removing);
+        self.effects.push(Effect::Remove { machine, terminal });
+    }
+
+    /// `terminal` wasn't taken off `machine`'s list: it had gone already, or
+    /// it stays there, exited, and is no longer waited for.
+    pub fn on_not_removed(&mut self, machine: &MachineId, terminal: &TerminalId) {
+        self.strip.endings.removing.retain(|r| &r.machine != machine || &r.terminal != terminal);
     }
 
     /// The daemon answered end `ending`.

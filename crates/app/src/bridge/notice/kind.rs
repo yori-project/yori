@@ -82,6 +82,7 @@ notices! {
     PinsEdited { .. } => "notice: the pins edited", Files;
     Started { .. } => "notice: a terminal started", Answer;
     AttachFailed { .. } => "notice: an attach failed", Answer;
+    NotRemoved { .. } => "notice: a terminal not removed", Answer;
     EndChecked { .. } => "notice: an end was answered", Answer;
     ChecksEnds { .. } => "notice: whether a machine checks ends", Machine;
     Removed { .. } => "notice: a terminal was removed", Machine;

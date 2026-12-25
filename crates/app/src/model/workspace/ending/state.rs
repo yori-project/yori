@@ -145,6 +145,12 @@ impl Endings {
         !self.list.is_empty() || !self.removing.is_empty()
     }
 
+    /// The closes `ops` were dropped, unanswered: what waited for one is done
+    /// with.
+    pub fn closes_dropped(&mut self, ops: &[u64]) {
+        self.removing.retain(|r| r.op.is_none_or(|op| !ops.contains(&op)));
+    }
+
     /// Machine `machine` was forgotten: its ends are never answered now.
     pub fn forget_machine(&mut self, machine: &MachineId) {
         self.list.retain(|e| &e.machine != machine);

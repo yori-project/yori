@@ -242,6 +242,14 @@ pub enum Notice {
         /// Which, and who removed it and had ended it.
         removal: yori_client::Removal,
     },
+    /// A terminal asked to be taken off a machine's list wasn't: it had gone
+    /// already, or it stays there.
+    NotRemoved {
+        /// The machine.
+        machine: MachineId,
+        /// Which.
+        terminal: yori_client::TerminalId,
+    },
     /// End `ending` was answered.
     EndChecked {
         /// Which end.

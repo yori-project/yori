@@ -126,7 +126,10 @@ impl Workspace {
             .filter(|p| &p.machine == machine && session.is_none_or(|s| &p.session == s))
             .collect();
         self.strip.hidden.extend(places);
-        self.strip.pending.retain(|p| !(&p.place.machine == machine && session.is_none_or(|s| &p.place.session == s)));
+        let hidden = |p: &Place| &p.machine == machine && session.is_none_or(|s| &p.session == s);
+        let dropped: Vec<u64> = self.strip.pending.iter().filter(|p| hidden(&p.place)).map(|p| p.id).collect();
+        self.strip.pending.retain(|p| !hidden(&p.place));
+        self.strip.endings.closes_dropped(&dropped);
         self.rebuild();
         self.layout_changed = true;
     }

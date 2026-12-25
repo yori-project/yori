@@ -143,10 +143,10 @@ fn a_solo_sessions_close_is_kept_only_once_its_terminal_has_ended() {
     assert!(w.layout.tab_of(b).is_some());
     w.answer(false);
     // Ended: kept closed, then removed.
-    assert!(!w.still_ending());
+    assert!(!w.still_closing());
     w.focus(b);
     w.run(Command::ClosePane, &[]).unwrap();
-    assert!(w.still_ending(), "quitting waits for the daemon's answer");
+    assert!(w.still_closing(), "quitting waits for the daemon's answer");
     let sent = ends(&w.take_effects());
     w.on_end_checked(sent[0].0, EndOutcome::Ended);
     let effects = w.take_effects();
@@ -155,13 +155,45 @@ fn a_solo_sessions_close_is_kept_only_once_its_terminal_has_ended() {
     assert!(w.layout.tab_of(b).is_none());
     assert!(w.layout.tab_of(a).is_some());
     // Until the daemon lists it no more: quitting before would leave it there.
-    assert!(w.still_ending());
+    assert!(w.still_closing());
     let mut sessions = listed_again(w.local_sessions());
     for session in &mut sessions {
         session.terminals.retain(|t| t.id != tb);
     }
     w.on_sessions(sessions);
-    assert!(!w.still_ending());
+    assert!(!w.still_closing());
+}
+
+#[test]
+fn a_terminal_that_cant_be_removed_is_no_longer_waited_for() {
+    let mut w = connected(None, vec![]);
+    let pane = started_as(&mut w, Some(false));
+    let terminal = w.panes[&pane].terminal.clone().unwrap();
+    w.take_effects();
+    w.focus(pane);
+    w.run(Command::ClosePane, &[]).unwrap();
+    let sent = ends(&w.take_effects());
+    w.on_end_checked(sent[0].0, EndOutcome::Ended);
+    assert!(w.still_closing());
+    let machine = w.machines.local_id().clone();
+    w.on_not_removed(&machine, &TerminalId::new("another"));
+    assert!(w.still_closing());
+    w.on_not_removed(&machine, &terminal);
+    assert!(!w.still_closing());
+}
+
+#[test]
+fn leaving_a_session_drops_the_closes_it_was_waiting_for() {
+    let (mut w, [_, b, _], _) = three_panes();
+    let session = w.place_of_pane(b).unwrap().session.clone();
+    w.focus(b);
+    w.run(Command::ClosePane, &[]).unwrap();
+    let sent = ends(&w.take_effects());
+    w.on_end_checked(sent[0].0, EndOutcome::Ended);
+    assert!(w.still_closing(), "its pane's close isn't answered yet");
+    let machine = w.machines.local_id().clone();
+    w.hide_tabs_of(&machine, Some(&session));
+    assert!(!w.still_closing());
 }
 
 #[test]

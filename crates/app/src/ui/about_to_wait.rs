@@ -211,20 +211,38 @@ impl App {
     fn quits(&mut self, event_loop: &ActiveEventLoop) -> bool {
         let asked = std::mem::take(&mut self.quit_asked);
         let now = asked && self.workspace.may_quit();
+        if asked {
+            if !now {
+                // Held by the draft's question from here, not by the closes.
+                self.quit_by = None;
+            }
+            self.redraw_all();
+        }
         match self.workspace.take_quit() {
-            Some(false) => self.reopen.forget(),
+            Some(false) => {
+                self.quit_by = None;
+                self.reopen.forget();
+            }
             held if now || held == Some(true) => {
                 self.quit_by.get_or_insert_with(|| Instant::now() + QUIT_WAIT);
             }
             _ => {}
         }
-        if asked {
-            self.redraw_all();
-        }
-        if self.quit_by.is_some_and(|by| by <= Instant::now() || !self.workspace.still_ending()) {
-            self.quit(event_loop);
+        if self.quit_by.is_some_and(|by| by <= Instant::now() || !self.workspace.still_closing()) {
+            self.quit_after_closes(event_loop);
         }
         self.quitting
+    }
+
+    /// Quit, held no more by what was being closed: a draft begun meanwhile
+    /// is asked about first.
+    fn quit_after_closes(&mut self, event_loop: &ActiveEventLoop) {
+        self.quit_by = None;
+        if self.workspace.may_quit() {
+            self.quit(event_loop);
+        } else {
+            self.redraw_all();
+        }
     }
 
     /// When a row of the Agents view next says another "2m", while the view

@@ -7,7 +7,6 @@ use super::super::super::machines::{Place, SessionView};
 use super::super::super::pane::Status;
 use super::super::super::shells::has_reachable_parent;
 use super::super::super::structure::Op;
-use super::super::effect::Effect;
 use super::super::end_question::onlooker::Onlooker;
 use super::super::ending::{EndAsked, OnRefusal};
 use super::super::{AfterDraft, Workspace};
@@ -168,7 +167,7 @@ impl Workspace {
             }
             (Closing::Remove(terminal), _) => {
                 self.push_op(place, Op::ClosePane(sp));
-                self.effects.push(Effect::Remove { machine, terminal });
+                self.remove_ended(machine, terminal);
             }
             (Closing::Leave | Closing::Ask(_), _) => {
                 self.push_op(place, Op::ClosePane(sp));

@@ -79,6 +79,7 @@ fn refusal(effect: Effect, why: Said) -> Option<Notice> {
         Effect::EndChecked { ending, .. } => {
             Some(Notice::EndChecked { ending, outcome: crate::model::workspace::EndOutcome::Failed(why) })
         }
+        Effect::Remove { machine, terminal } => Some(Notice::NotRemoved { machine, terminal }),
         Effect::MovePrivate { op, .. } => Some(Notice::MovedPrivate { op, result: Err(why) }),
         Effect::EditPins { op, .. } => Some(Notice::PinsEdited { op, result: Err(why) }),
         Effect::ListFolder { machine, path, asker } => {
