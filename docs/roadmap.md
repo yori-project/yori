@@ -54,11 +54,15 @@ crates.
   language or change a shipped one, with a guide.
 - **T5t.6 Refusals in the app's words**: the daemon's reasons as values,
   worded by the app. Its part needs a gate in the daemon's repository.
-## M5u — Snippets ([gate](gates/M5u.md), locked 2026-12-24)
+## M5u — Snippets ([gate](gates/M5u.md), locked 2026-12-24; amended 2026-12-25)
 
 - **T5u.1 Snippets** ([design](designs/snippets.md)) Keep a command under a
   name in `snippets.toml`, made from a pane's selection or in Settings, and
   run it in the focused terminal by picking it in Jump anywhere.
+- **T5u.2 Snippet execution targets** ([design](designs/snippet-targets.md))
+  Optional machine pin, target (`Focused pane`, `Shell`, or a catalog agent),
+  and "Always open a new tab" switch, with honest Jump anywhere previews,
+  interactive Shell tab starts, and verified CLI agent prompt starts.
 
 ## M8: Anywhere, and the cloud tier (optional for users)
 

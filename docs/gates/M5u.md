@@ -1,8 +1,8 @@
 # Gate M5u: Snippets
 
-Status: **Locked** (2026-12-24)
+Status: **Locked** (2026-12-24; amended 2026-12-25 for T5u.2)
 
-Owner sign-off received 2026-12-24.
+Owner sign-off received 2026-12-24 (T5u.1) and 2026-12-25 (T5u.2).
 
 See [stage gates](../stage-gates.md).
 
@@ -17,6 +17,10 @@ it again.
 - T5u.1 Snippets: kept in a file of this device's, made from a pane's
   selection or in Settings, edited and deleted there, and run from Jump
   anywhere.
+- T5u.2 Snippet execution targets: optional machine pin (owned machines),
+  optional target (`Focused pane`, `Shell`, or a catalog agent), and optional
+  "Always open a new tab" switch, with honest Jump anywhere previews and
+  verified CLI prompt starts for catalog agents.
 
 ## Explicitly out
 
@@ -25,7 +29,7 @@ it again.
 - Snippets shared between a person's devices.
 - Variables and placeholders in a command.
 - A `yori snippet` command.
-- Snippets for one machine only: the focused pane is always where one runs.
+- Per-snippet working directory pins.
 
 ## Questions
 
@@ -192,15 +196,80 @@ it again.
 - **Owner's answer** Approved as proposed.
 - **Proven by** S-185, and the `snippet_form` smoke check
 
+### Q22. What target choices does a snippet offer?
+
+- **Proposal** Three choices: **Focused pane** (default, exact V1 behaviour),
+  **Shell** (a shell pane; opens a new Shell tab if focused on a non-shell
+  or another machine), or a catalog **\<Agent\>** (matches that live agent,
+  or opens a new tab running it). **Always open a new tab** is shown for
+  **Shell** and **\<Agent\>** only.
+- **Alternative** Two choices (`Shell` and `<Agent>`), which would change
+  what untargeted V1 snippets do when an agent pane is focused.
+- **Owner's answer** Approved as proposed (2026-12-25).
+- **Proven by** S-201, S-202, S-203
+
+### Q23. How is a prompt delivered to a newly started agent tab, and what if a targeted agent is blocked?
+
+- **Proposal** Verified catalog CLI `prompt` form only (passed as one
+  argument through the login shell's `exec`, with a verified subcommand guard
+  where needed; never added to `resume`). No `OSC 7501` ready-wait queue.
+  Agents without a verified `prompt` form still work when focused, and refuse
+  when a new tab is needed. When a snippet explicitly targets an agent whose
+  focused pane is in `Blocked` state (permission, question or auth), refuse
+  rather than pasting into the prompt.
+- **Alternative** `OSC 7501` ready-wait queue, which violates Q6 and risks
+  confirming a permission prompt.
+- **Owner's answer** Approved as proposed (2026-12-25).
+- **Proven by** S-204, unit tests of `prompt_argv`
+
+### Q24. What happens to a new Shell tab once its command finishes (or after Ctrl+C)?
+
+- **Proposal** Run through the machine's interactive login shell so the
+  person's rc setup and aliases apply, handle leading `-` safely, and drop
+  into a usable interactive login shell after the command ends or after
+  Ctrl+C.
+- **Alternative** `[shell, -l, -c, command]`, which skips `.zshrc`/`.bashrc`
+  and leaves a dead exited pane.
+- **Owner's answer** Approved as proposed (2026-12-25).
+- **Proven by** S-202
+
+### Q25. Should kept chat recovery across reboot still work for agent snippets?
+
+- **Proposal** Yes: update `yori-daemon`'s kept-chat allowlist (`agents.toml`
+  and `kept_chat/agent.rs`) so guarded interactive prompt starts are
+  recognised and resume without replaying the prompt. Ship in the joint
+  release.
+- **Alternative** Accept losing chat recovery for agent snippets.
+- **Owner's answer** Approved as proposed (2026-12-25).
+- **Proven by** `yori-daemon` `kept_chat` unit tests
+
+### Q26. Where does a cross-machine new tab open, and what does "Create snippet" default to?
+
+- **Proposal** When the focused pane is on another machine (or no terminal is
+  focused), open a new session on the target machine in its home folder; when
+  already on the target machine, open a new tab in the focused session after
+  the active tab (inheriting its folder). Right-click **Create snippet**
+  starts unpinned (focused pane / current machine).
+- **Alternative** Open in the last-used session on the target machine, or
+  pre-fill the source pane's machine.
+- **Owner's answer** Approved as proposed (2026-12-25).
+- **Proven by** S-201, S-203
+
 ## Acceptance
 
-- [x] Independent design review before implementation
+- [x] Independent design review before implementation (T5u.1)
 - [x] S-185 to S-194 and S-102 pass with JSON report
 - [x] The `snippet_bytes`, `snippet_form` and `snippet_form_paste` smoke
   checks pass
-- [x] Snippet docs updated
-- [ ] Owner demo: a command selected in a pane, saved and run again from
-  Jump anywhere
+- [x] Snippet docs updated (T5u.1)
+- [x] Owner demo (T5u.1): a command selected in a pane, saved and run again
+  from Jump anywhere (verified in v0.1.32)
+- [x] Independent design review before implementation (T5u.2, 2026-12-25)
+- [ ] S-201 to S-206 pass with JSON report (plus S-185 to S-194, S-102, S-197)
+- [ ] `yori-daemon` kept-chat prompt-start recovery tests pass
+- [ ] Snippet docs and language packs updated for T5u.2
+- [ ] Owner demo (T5u.2): machine-pinned Shell snippet and Agent snippet run
+  from another machine and in-place
 
 ## Open during build
 
@@ -214,3 +283,7 @@ it again.
 
 | Q | Was | Now | Date | Why |
 |---|---|---|---|---|
+| Q1 | One task (T5u.1); snippets for one machine only out of scope | Adds T5u.2: optional machine pin, target (`Focused pane`, `Shell`, or `<Agent>`), and `new_tab` | 2026-12-25 | Owner tested v0.1.32 and wanted machine-scoped commands (e.g. Mac runner) and agent prompt snippets |
+| Q5 | Always send to whatever program runs in the focused pane | Unchanged for default (`Focused pane`) snippets; explicit `Shell` and `<Agent>` targets route around a non-matching program into a new tab, and refuse a `Blocked` targeted agent | 2026-12-25 | Keeps shell commands out of agents and lets agent snippets launch their agent (Q22, Q23) |
+| Q9 | Jump anywhere closes once the command is handed over | For in-place runs unchanged; for new-tab runs Jump anywhere closes once the new terminal start is requested, and any daemon refusal shows on the new pane | 2026-12-25 | Matches ⌘N / ⌘T / new-tab menu behaviour |
+| Q21 | Tab goes from Name to Command and Shift+Tab back | Tab walks `Name → Machine → Target → New tab (when shown) → Command` and Shift+Tab back; Tab inside Command still inserts a tab | 2026-12-25 | Makes the new form controls reachable by keyboard without breaking literal tabs in Command |
