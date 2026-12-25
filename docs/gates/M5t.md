@@ -322,14 +322,23 @@ writes it.
 
 ## Acceptance
 
+**First release, 2026-12-25, version 0.1.33**, on the owner's word ("Looks
+great lets release") after fifteen screens in both languages. It has T5t.1 to
+T5t.5. The stage stays open for T5t.6 and S-199, which wait for a gate in the
+daemon's repository (Q7). S-195 to S-198 and S-200 pass. The Japanese had its
+second pass (T5t.4), and nobody has looked at 直, 骨 and 刃 on a real Mac or
+Windows yet. Of what was there before, S-136 and the smoke checks `idle`,
+`splits` and `windows` fail as they did before the stage; the owner has the
+three smoke checks fixed in a release after this one (2026-12-24).
+
 The stage is done when all of these hold:
 
-- [ ] Each task's design in `docs/designs/` reviewed before it was built
+- [x] Each task's design in `docs/designs/` reviewed before it was built
 - [ ] Scenarios: S-195 to S-200 pass (`--json` report attached)
 - [ ] Every scenario and smoke check from before passes in English, its
       expected words changed only where the owner's list changes them
 - [ ] The second pass's report on the Japanese pack (Q9)
-- [ ] Docs updated: `client.md`, `product.md` (language pack, message),
+- [x] Docs updated: `client.md`, `product.md` (language pack, message),
       `app-requirements.md`, `decisions.md`, `THIRD_PARTY_NOTICES.md`, and
       the "how to add a language" guide
 - [ ] Owner demo: switching to Japanese and back in a running app, then
