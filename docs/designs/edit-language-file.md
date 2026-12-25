@@ -195,3 +195,11 @@ findings were taken: a failed start names the file, an earlier refusal goes
 once the file opens, editors not looked for yet aren't said to be missing,
 S-200 waits for its editor, the guide says `other` is required, a folder that
 can't be written has its test, and three stale passages.
+
+2026-12-25, what the system opens, with S-197 and S-198, by an independent
+reviewer: nothing must be fixed. Six findings were taken: S-197 took names
+from `state`, which repeats some words as drawn; it could pass while a view
+was still reading, or on a message two views have; text sent by a daemon
+passed unsaid; S-198 took 、 for kanji, and never asked that a line wrap; and
+`state`'s `links` counts files too. A failed open no longer names an editor.
+Left: on a desktop with no program for text, `xdg-open` may end in a browser.
