@@ -14,9 +14,8 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ${{ vars.MACOS_RUNNER || 'macos-15' }}
-    # The signed draft downloads slowly outside GitHub's network.
-    timeout-minutes: ${{ vars.MACOS_RUNNER && 30 || 15 }}
+    runs-on: macos-15
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

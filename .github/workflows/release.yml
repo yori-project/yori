@@ -230,7 +230,9 @@ jobs:
       needs.packages.outputs.commit != '' &&
       needs.packages.outputs.commit == needs.check.outputs.commit
     needs: [check, macos, packages]
-    runs-on: ${{ vars.MACOS_RUNNER || 'macos-15' }}
+    # Always runs on an ephemeral hosted Mac so signing secrets never share a
+    # host or user with third-party build scripts.
+    runs-on: macos-15
     timeout-minutes: 40
     environment: release
     permissions:
