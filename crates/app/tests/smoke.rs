@@ -2178,6 +2178,12 @@ fn idle() {
         app.run("pane.split-right");
         app.until("two panes at a prompt", all_at_prompts(2));
     }
+    // Usage reports left out of the settings are on once a second read, 10 s
+    // after the first, agrees: a change of the settings, drawn once.
+    wait_until(WAIT + Duration::from_secs(10), "usage reports confirmed on", || {
+        let on = app.state()["settings"]["values"]["usage_reports"].clone();
+        (on == true).then_some(()).ok_or(on)
+    });
     // Once the last frames have passed (the layout's write, the machines'
     // first round trips), however long a busy machine takes to draw them,
     // and the window has no timer left to wake it (client.md, Idle).
@@ -2822,7 +2828,7 @@ fn opens() {
 }
 
 /// Splits: ⌘D and ⌘⇧D, ⌘[ ⌘] in reading order wrapping, a divider
-/// dragged and evened, and ⌘W closing a pane while its terminal runs.
+/// dragged and evened, and ⌘W on a pane someone else watches asking first.
 #[test]
 #[ignore = "needs a display server: just app-smoke"]
 fn splits() {
@@ -2878,8 +2884,8 @@ fn splits() {
     let (a, b) = (rect(&pane(&s, &first).unwrap()["rect"]), rect(&pane(&s, &second).unwrap()["rect"]));
     assert!((a.2 - b.2).abs() <= 1.0, "evened: {a:?} {b:?}");
 
-    // ⌘W on a pane whose terminal someone else watches closes the pane
-    // only: its terminal keeps running.
+    // ⌘W on a pane whose terminal someone else watches asks first, naming
+    // them; Cancel leaves the pane and its terminal as they were.
     // Someone else is another person: kai, a viewer of the session by a
     // key code (another client of this home is you, D26).
     let p = pane(&s, &third).unwrap();
@@ -2889,28 +2895,24 @@ fn splits() {
     let watching = app.peers[kai].watch_on(&here, &TerminalId::new(&terminal), true);
     app.until("the watcher in the pane", |s| pane(s, &third).is_some_and(|p| p["others"] == 1));
     app.key("cmd-w");
-    let s = app.until("two panes left", |s| shown(s).len() == 2);
-    assert!(pane(&s, &third).is_none());
-    drop(watching);
+    let asks = |s: &Value, text: &str| s["prompt"]["text"] == text;
+    app.until("the question naming the watcher", |s| asks(s, "kai is watching: end it for everyone?"));
+    app.input(json!([{"type": "key", "key": "escape"}]));
+    let s = app.until("the question gone", |s| s["prompt"].is_null());
+    assert_eq!(shown(&s).len(), 3, "Cancel closes nothing");
     // The daemon itself says it still runs: another client drives it and
     // its shell answers, and the daemon's own list has it running.
     app.still_runs(&terminal);
-    // The window has it too, in the sidebar (in its session, with the
-    // panes' other terminals: a split joins the focused pane's session),
-    // running, and in no pane.
-    app.input(json!([{"type": "focus", "focused": true}]));
-    let s = app.until("the closed pane's terminal in the sidebar, in no pane", |s| {
-        let listed = s["sidebar"]["sessions"].as_array().is_some_and(|a| {
-            a.iter().any(|x| {
-                x["terminals"]
-                    .as_array()
-                    .is_some_and(|t| t.iter().any(|t| t["id"] == terminal.as_str() && t["state"] == "running"))
-            })
-        });
-        let shown = s["panes"].as_array().is_some_and(|p| p.iter().any(|p| p["terminal"] == terminal.as_str()));
-        listed && !shown
-    });
-    assert_eq!(shown(&s).len(), 2);
+    // The question follows who is there: once they leave, it says so, and
+    // confirming ends the terminal and closes the pane.
+    app.key("cmd-w");
+    app.until("the question again", |s| asks(s, "kai is watching: end it for everyone?"));
+    drop(watching);
+    app.until("the question without the watcher", |s| asks(s, "Nobody else is watching now: end it?"));
+    app.input(json!([{"type": "key", "key": "enter"}]));
+    let s = app.until("two panes left", |s| shown(s).len() == 2);
+    assert!(pane(&s, &third).is_none());
+    app.gone(&terminal);
     // ⌘W on the last pane anyone has on a terminal ends it: the daemon's
     // own list no longer has it, nor does the sidebar.
     let closing = focused(&s).expect("a pane focused");
