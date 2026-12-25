@@ -1,6 +1,6 @@
 //! Opening a language file of the person's to be edited.
 
-use super::Workspace;
+use super::{Effect, Workspace};
 use crate::language::messages::refusals;
 use crate::language::{Said, Theirs};
 use std::path::{Path, PathBuf};
@@ -21,12 +21,13 @@ impl Workspace {
     }
 
     /// Open `file` in the editor chosen, else in the catalog's first if it is
-    /// installed.
+    /// installed, else in what the system opens text files with.
     fn open_here(&mut self, file: &Path) -> Result<(), Said> {
         let local = self.machines.local_id().clone();
         let looked = self.installs.of(&local).is_some();
         if looked && self.editor.is_none() && self.pin_editor(&local).is_none() {
-            return Err(refusals::no_editor_here().into());
+            self.effects.push(Effect::OpenText { path: file.display().to_string() });
+            return Ok(());
         }
         self.open_in_editor(&local, vec![file.to_path_buf()])
     }

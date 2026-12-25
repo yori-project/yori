@@ -160,7 +160,9 @@ pub(super) fn draw(ink: Ink, area: Rect, left: f32, width: f32) {
     let rows = rows_of(&mut plans, columns);
     let this_h = this_height(w, look, fonts, width);
     let intro = relay::intro(w, &plans).map(|t| fonts.wrap(Face::Ui, small, &look.show(t), width)).unwrap_or_default();
-    let lead_h = intro.len() as f32 * LINE + LINE + 8.0;
+    let lead = look.show(if plans.is_empty() { machines::dials_none() } else { machines::dials() });
+    let lead = fonts.wrap(Face::UiMedium, small, &lead, width);
+    let lead_h = (intro.len() + lead.len()) as f32 * LINE + 8.0;
     let cards_top = this_h + GAP + lead_h;
     let total = cards_top + rows.iter().map(|h| h + GAP).sum::<f32>().max(LINE) + 12.0;
     let scroll = revealed(w, &plans, columns, (cards_top, w.machine_settings.scroll, area.h));
@@ -173,16 +175,14 @@ pub(super) fn draw(ink: Ink, area: Rect, left: f32, width: f32) {
         this_machine(s, w, look, fonts, left, y, width);
     }
     y += this_h + GAP;
-    let lead = look.show(if plans.is_empty() { machines::dials_none() } else { machines::dials() });
     // What this machine's own relay is, before the cards that say each
     // machine's.
-    for line in intro {
-        text(s, fonts, Face::Ui, small, left, y, LINE, ui.label, line);
+    let intro = intro.into_iter().map(|line| (Face::Ui, line));
+    for (face, line) in intro.chain(lead.into_iter().map(|line| (Face::UiMedium, line))) {
+        text(s, fonts, face, small, left, y, LINE, ui.label, line);
         y += LINE;
     }
-    let lead = fonts.fit_shown(Face::UiMedium, small, lead, width);
-    text(s, fonts, Face::UiMedium, small, left, y, LINE, ui.label, lead);
-    y += LINE + 8.0;
+    y += 8.0;
     for (row, height) in plans.chunks(columns).zip(&rows) {
         if y + height > area.y && y < area.bottom() {
             for (i, p) in row.iter().enumerate() {

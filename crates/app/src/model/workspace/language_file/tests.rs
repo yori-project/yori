@@ -53,17 +53,21 @@ fn an_editor_chosen_that_cant_open_it_is_said_with_where_the_file_is() {
 }
 
 #[test]
-fn with_no_editor_known_here_the_file_is_still_said() {
-    for (programs, why) in
-        [(None, "which editors are installed isn't known yet"), (Some(&[][..]), "no editor Yori knows")]
-    {
-        let said = opens(&mut with_installed(programs)).unwrap_err();
-        assert!(said.starts_with(why) && said.contains(FILE), "{said}");
+fn before_the_first_look_for_editors_the_file_is_still_said() {
+    for chosen in [None, Some("yori-fake-editor".to_string())] {
+        let mut w = with_installed(None);
+        w.editor = chosen;
+        let said = opens(&mut w).unwrap_err();
+        assert!(said.starts_with("which editors are installed isn't known yet") && said.contains(FILE), "{said}");
     }
-    // Nor is the one chosen said to be missing before anything was looked at.
-    let mut w = with_installed(None);
-    w.editor = Some("yori-fake-editor".into());
-    assert!(opens(&mut w).unwrap_err().starts_with("which editors are installed isn't known yet"));
+}
+
+#[test]
+fn with_no_editor_yori_knows_here_the_system_opens_it() {
+    let mut w = with_installed(Some(&[]));
+    w.open_language_file(Ok(FILE.into()));
+    assert!(w.win().message.is_none());
+    assert!(w.take_effects().contains(&Effect::OpenText { path: FILE.into() }));
 }
 
 #[test]

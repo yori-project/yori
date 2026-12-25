@@ -4,8 +4,9 @@ use super::*;
 use crate::part2::EDITOR_CATALOG;
 
 /// The row's button makes the file and says where it is when the editor
-/// chosen isn't here, in the language made for tests as in English; the row's
-/// own words come from a pack.
+/// chosen isn't here, in the language made for tests as in English; with none
+/// chosen and none here, the system's opener is asked for (only counted); the
+/// row's own words come from a pack.
 #[test]
 #[ignore = "needs a display server: just app-smoke"]
 fn language_edit_file() {
@@ -38,4 +39,9 @@ fn language_edit_file() {
         s["footer"].as_str().is_some_and(|said| said.starts_with('⟦') && said.contains(&theirs.display().to_string()))
     });
     app.keep_shot("test-language");
+
+    app.edit_settings("");
+    app.until("no editor chosen, in English", |s| s["language"]["in_use"] == "en");
+    app.click_button("Edit language file");
+    app.until("the system asked to open it", |s| s["links"]["last"] == shown && s["footer"].is_null());
 }

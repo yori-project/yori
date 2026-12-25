@@ -1,6 +1,7 @@
 //! The language an app person's app is in: the system it starts under, and
 //! what every window of it says.
 
+use crate::font_publisher::FontPublisher;
 use crate::person::at_app::TheirApp as _;
 use anyhow::{Context as _, Result, anyhow};
 use serde_json::json;
@@ -12,6 +13,10 @@ pub trait LanguageSteps {
     /// Their app, not open yet, starts on a system in `locale`
     /// (`ja_JP.UTF-8`).
     fn has_a_system_in(&self, locale: &str) -> Result<()>;
+
+    /// Their app, not open yet, starts on a system that has no font for
+    /// Japanese, whose font on offer is `publisher`'s.
+    fn has_no_japanese_font(&self, publisher: &FontPublisher) -> Result<()>;
 
     /// Their `settings.toml` holds two lines Yori doesn't know, which the
     /// footer goes on saying.
@@ -38,6 +43,10 @@ impl LanguageSteps for Person {
         let app = self.app()?;
         app.is_started_with("LANG", locale)?;
         app.is_started_with("LC_ALL", locale)
+    }
+
+    fn has_no_japanese_font(&self, publisher: &FontPublisher) -> Result<()> {
+        self.app()?.is_started_with("YORI_TEST_FONTS", publisher.address())
     }
 
     async fn leaves_two_mistakes_in_the_settings(&self) -> Result<()> {

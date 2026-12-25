@@ -291,8 +291,10 @@ impl Carrier {
             | Effect::Arrange { .. }
             | Effect::UsageFacts { .. }) => self.asking_effect(e),
             Effect::Forwards(effect) => forwards::run(effect, here, &self.notify, &mut self.tasks),
-            Effect::Browse { .. } => {
-                unreachable!("the window opens a page itself: no `Browse` reaches the client thread")
+            Effect::Browse { .. } | Effect::OpenText { .. } => {
+                unreachable!(
+                    "the window opens a page, and says what opens a text file: neither reaches the client thread"
+                )
             }
         }
     }

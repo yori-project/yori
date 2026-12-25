@@ -36,7 +36,8 @@ use super::*;
 const TWO_PROBLEMS: &str = "nothing_a = 1\nnothing_b = 1\n";
 
 /// The footer, with something to say and without, in the language made from
-/// English for tests.
+/// English for tests; and in a window this narrow, the line that says no other
+/// machine is dialled, whole.
 #[test]
 #[ignore = "needs a display server: just app-smoke"]
 fn test_language() {
@@ -51,6 +52,10 @@ fn test_language() {
     let texts = footer_texts(&app);
     assert!(texts.iter().any(|text| text["message"] == "footer.problems"), "{texts:?}");
     assert_words_from_packs(&texts, &planted);
+    app.run("settings.machines");
+    let texts = all_texts(&app);
+    let line: Vec<&Value> = texts.iter().filter(|text| text["message"] == "machines.dials_none").collect();
+    assert!(!line.is_empty() && line.iter().all(|text| text["cut"] == false), "{line:?}");
 }
 
 /// The sidebar, the tabs and the panes' bars and notes, in the same language,

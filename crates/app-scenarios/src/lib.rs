@@ -16,6 +16,7 @@ mod app_binary;
 mod apps;
 mod display;
 mod end;
+mod font_publisher;
 mod person;
 mod releases;
 mod usage_collector;
@@ -26,6 +27,7 @@ mod scenarios;
 pub use app_binary::{YORI_APP_BIN, app_binary};
 pub use apps::RunDisplay;
 pub use end::{end, hooks};
+pub use font_publisher::FontPublisher;
 pub use person::*;
 pub use releases::{UsageFactsTold, release_before_usage_ids};
 pub use usage_collector::{Answer, Request, UsageCollector};
@@ -54,6 +56,7 @@ pub const WAITING: Waiting = Waiting { unbuilt: UNBUILT, may_pend: MAY_PEND };
 /// the core's prelude with the app people's steps.
 pub mod prelude {
     pub use crate::RunDisplay;
+    pub use crate::font_publisher::FontPublisher;
     pub use crate::person::*;
     pub use crate::releases::{UsageFactsTold, release_before_usage_ids};
     pub use crate::usage_collector::{Answer, Request, UsageCollector};

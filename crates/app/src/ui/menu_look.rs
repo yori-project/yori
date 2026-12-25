@@ -53,12 +53,17 @@ pub(super) fn row(s: &mut Scene, ui: &UiColours, rect: Rect, lit: Lit) {
     s.rect(rect, over(ui.text.with_alpha(lift), ui.dialog), ROW_RADIUS);
 }
 
+/// How wide the keycap of `words` is.
+pub(super) fn keycap_width(look: &Look, fonts: &mut Fonts, words: &str) -> f32 {
+    fonts.measure(Face::Mono, look.ui_size * 11.0 / 13.0, words) + 12.0
+}
+
 /// `words` on a quiet keycap whose right edge is at `at.x`, centred on
 /// `at.y`: where it starts.
 pub(super) fn keycap(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, words: &str) -> f32 {
     let ui = &look.theme.ui;
     let size = look.ui_size * 11.0 / 13.0;
-    let w = fonts.measure(Face::Mono, size, words) + 12.0;
+    let w = keycap_width(look, fonts, words);
     let r = Rect::new(at.x - w, at.y - KEYCAP / 2.0, w, KEYCAP);
     s.rect(r, over(ui.text.with_alpha(0.1), ui.dialog), 6.0);
     let b = baseline(fonts, Face::Mono, size, r.y, r.h);

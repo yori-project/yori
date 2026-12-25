@@ -4,6 +4,9 @@
 //! apart from the app and never waited for. An opener that can't be
 //! started is said once in the app's log; nothing is shown.
 //!
+//! What the system opens a text file with is chosen here too, for whoever
+//! starts it.
+//!
 //! A harness build opens nothing: it counts what it was asked to open
 //! (`state`'s `links`). Only the command its test names
 //! (`YORI_TEST_LINK_OPENER`, an absolute path, run with the target) is
@@ -19,6 +22,18 @@ pub const TEST_LINK_OPENER: &str = "YORI_TEST_LINK_OPENER";
 /// The OS's own opener on Unix.
 #[cfg(unix)]
 const SYSTEM_OPENER: &str = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+
+/// What the system opens a text file with: the program and what comes before
+/// the file.
+const SYSTEM_TEXT_OPENER: &[&str] = if cfg!(target_os = "macos") {
+    // The app chosen for text, whatever the file's own kind opens in.
+    &["open", "-t"]
+} else if cfg!(windows) {
+    // The file's own kind may have no program on Windows.
+    &["notepad.exe"]
+} else {
+    &["xdg-open"]
+};
 
 /// How links are opened, as [`choose`] picks it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,10 +92,27 @@ impl LinkOpener {
         }
     }
 
-    /// Open `target`, without waiting for it.
-    pub fn open(&mut self, target: &str) {
+    /// What to run to open the text file at `path`, or nothing in a harness
+    /// build with no stand-in. Counted as a link opened.
+    pub fn text_opener(&mut self, path: &str) -> Option<Vec<String>> {
+        self.count(path);
+        let mut argv: Vec<String> = match &self.choice {
+            Choice::Counted => return None,
+            Choice::StandIn(program) => vec![program.display().to_string()],
+            Choice::System => SYSTEM_TEXT_OPENER.iter().map(|arg| arg.to_string()).collect(),
+        };
+        argv.push(path.to_string());
+        Some(argv)
+    }
+
+    fn count(&mut self, target: &str) {
         self.opened += 1;
         self.last = Some(target.to_string());
+    }
+
+    /// Open `target`, without waiting for it.
+    pub fn open(&mut self, target: &str) {
+        self.count(target);
         let result = match &self.choice {
             Choice::Counted => return,
             Choice::StandIn(program) => open_with(program.display().to_string(), target),
@@ -152,6 +184,21 @@ mod tests {
         counted.open("https://example.com/a");
         assert_eq!((counted.opened, counted.last.as_deref()), (1, Some("https://example.com/a")));
         assert_eq!(counted.opens_with(), "harness");
+    }
+
+    #[test]
+    fn a_text_file_is_opened_by_the_system_and_in_a_harness_build_only_by_its_stand_in() {
+        const FILE: &str = "/cfg/languages/ja.toml";
+        let mut system = LinkOpener::new(Choice::System);
+        assert_eq!(
+            system.text_opener(FILE),
+            Some([SYSTEM_TEXT_OPENER, &[FILE]].concat().iter().map(|arg| arg.to_string()).collect())
+        );
+        let mut stand_in = LinkOpener::new(Choice::StandIn("/s/opener".into()));
+        assert_eq!(stand_in.text_opener(FILE), Some(vec!["/s/opener".into(), FILE.into()]));
+        let mut counted = LinkOpener::new(Choice::Counted);
+        assert_eq!(counted.text_opener(FILE), None);
+        assert_eq!((counted.opened, counted.last.as_deref()), (1, Some(FILE)));
     }
 
     #[test]

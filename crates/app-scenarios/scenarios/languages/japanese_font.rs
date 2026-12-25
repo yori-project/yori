@@ -1,0 +1,60 @@
+//! Japanese on a Linux system that has no font for it.
+
+use crate::prelude::*;
+
+/// S-198: on a Linux system with no Japanese font, picking Japanese offers the font and changes the language once it is there; offline it says why and stays in English; there are no missing-glyph boxes, kanji take Japanese forms, and no line starts with a closing mark.
+// Alice's laptop has no Japanese font, and the font's publisher can't be
+// reached. She picks 日本語: she is asked about the download, which fails and
+// says why, and Yori is still in English. The publisher is back: she tries
+// again, and Yori is in Japanese at once, drawn from that font, kanji a
+// program writes in a terminal too.
+#[scenario(id = "S-198", tags = ["app"])]
+async fn japanese_waits_for_its_font_where_the_system_has_none(w: &mut World) -> Result<()> {
+    let publisher = FontPublisher::starts().await?;
+    let laptop = w.machine("laptop").await?;
+    let shell = w.person("ben").owner_on(&laptop).await?.start(&laptop, "api", Program::Shell).await?;
+    let alice = w.person("alice").on(&laptop).app().await?;
+    alice.has_no_japanese_font(&publisher)?;
+    alice.opens_app().await?;
+    alice.opens_session(&shell).await?;
+    alice.types(&shell, "echo 直、骨\r").await?;
+    alice.does("settings.open", &[]).await?;
+    alice.sees_button("Language: 日本語 (ja)").await?;
+    alice.clicks("Language: 日本語 (ja)").await?;
+    alice
+        .sees_that("is asked about the download", |s| asked(s, "日本語 needs a font this system doesn't have."))
+        .await?;
+    alice.presses("Enter").await?;
+    alice.sees_that("is told that it failed", |s| asked(s, "The download failed.")).await?;
+    alice.sees_that("sees Yori still in English", |s| s["language"]["in_use"] == "en").await?;
+
+    publisher.comes_online();
+    alice.presses("Enter").await?;
+    alice.sees_that("sees Yori in Japanese", |s| s["language"]["in_use"] == "ja" && s["prompt"].is_null()).await?;
+    alice.sees_that("sees it drawn from the font", draws_from_the_font).await?;
+    alice.sees_no_line_start_with_a_closing_mark().await?;
+    alice.goes_to_the_pane_of(&shell).await?;
+    alice
+        .sees_that("sees the program's kanji from it too", |s| {
+            let fonts = |pane: &serde_json::Value| pane["drawn"]["fonts"].as_array().cloned().unwrap_or_default();
+            s["panes"]
+                .as_array()
+                .is_some_and(|all| all.iter().any(|pane| fonts(pane).iter().any(|font| font == FAMILY)))
+        })
+        .await
+}
+
+/// The name of the font the publisher's stand-in has.
+const FAMILY: &str = "Yori Test Sans JP";
+
+/// Whether the window asks something that starts with `words`.
+fn asked(s: &serde_json::Value, words: &str) -> bool {
+    s["prompt"]["text"].as_str().is_some_and(|text| text.starts_with(words))
+}
+
+/// Whether the font is in use, and none of what it has is a box.
+fn draws_from_the_font(s: &serde_json::Value) -> bool {
+    let listed = |key: &str| s["fonts"][key].as_array().cloned().unwrap_or_default();
+    listed("fallbacks").iter().any(|font| font == FAMILY)
+        && !listed("uncovered").iter().any(|c| ["あ", "ア", "直", "骨", "、"].iter().any(|has| c == has))
+}

@@ -226,6 +226,13 @@ pub enum Effect {
         /// The page.
         url: String,
     },
+    /// Open the text file at `path`, on this machine, in what the system opens
+    /// text files with. The window says what that is (a harness build only
+    /// counts it) and hands the client thread an [`Effect::Open`].
+    OpenText {
+        /// The file.
+        path: String,
+    },
     /// Git on `machine` for the changes view or the branch switcher: its answer
     /// comes to [`Workspace::on_git_done`].
     Git {

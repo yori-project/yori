@@ -238,6 +238,11 @@ Not covered: the network and machines handing over play no part here.
   another, or is cut with no tooltip. `as_sent` parts are listed, not
   failed, until T5t.6. Notifications are checked the same way. Until T5t.2
   ends, each area joins the check as it moves.
+- **S-197** opens what one person reaches from a pane, menu by menu and view
+  by view, with a member's session and a notification beside it; the smoke
+  checks go deeper into each view, with worktrees, changes, extensions and
+  failed machines to show. A name a program or a person gave may be cut with
+  no tooltip there: only Yori's own words are held to it.
 
 - **`just languages`** runs `yori-app-languages`, a small program beside
   `yori-app-install` that is never installed. It prints, for each shipped

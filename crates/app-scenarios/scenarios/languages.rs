@@ -1,6 +1,12 @@
 //! The app's language: English unless one is chosen, and Japanese.
 
+mod japanese_font;
+mod only_packs;
+
 use crate::prelude::*;
+
+pub(super) use japanese_font::JAPANESE_WAITS_FOR_ITS_FONT_WHERE_THE_SYSTEM_HAS_NONE;
+pub(super) use only_packs::EVERY_WORD_YORI_SAYS_IS_FROM_A_LANGUAGE_PACK;
 
 /// S-196: a new home is in English under a Japanese system locale; picking 日本語 changes every open window at once, a notice already showing too, and it is still Japanese after a restart.
 // Alice's laptop runs in Japanese, and her Yori opens in English. With two

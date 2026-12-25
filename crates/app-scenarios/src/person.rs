@@ -6,6 +6,7 @@
 
 mod at_app;
 mod conversation;
+mod drawn_words;
 mod find;
 mod forwards;
 mod git_menu;
@@ -23,6 +24,7 @@ pub use at_app::{
     PrivatePaneSteps, ShareSteps, SizedAppPersonBuilder, TabSteps, WorktreeSteps,
 };
 pub use conversation::ConversationSteps;
+pub use drawn_words::DrawnWordSteps;
 pub use find::FindSteps;
 pub use forwards::{ForwardSteps, WebServerInPane};
 pub use git_menu::GitMenuSteps;

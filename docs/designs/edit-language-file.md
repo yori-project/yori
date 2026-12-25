@@ -100,7 +100,7 @@ What opens it, the first that holds:
 | `editor` is set, and is an editor installed here | It, by its own command, as a pin's folder opens on this machine |
 | `editor` is set to anything else, or what is installed isn't known yet | Nothing: the same words as for a pin ("which editors are installed isn't known yet" for the second), and where the file is |
 | `editor` isn't set, and the catalog's first editor is installed | That one |
-| Otherwise | Until question 1 is answered, nothing: that no editor Yori knows is installed here, and where the file is. With A, the system's own way to open a text file (question 1): `open -t` on macOS, `xdg-open` on other Unix systems, Notepad on Windows |
+| Otherwise | The system's own way to open a text file (question 1): `open -t` on macOS, `xdg-open` on other Unix systems, Notepad on Windows |
 
 `Effect::Open` is carried out on the client's thread, which today drops it
 while the daemon isn't connected. It asks nothing of a daemon, so it is
@@ -108,7 +108,7 @@ carried out there too, for a pin's folder as well. Its program is waited for
 on the thread that already reaps it: a failed exit within 10 seconds is told,
 with the path.
 
-With A, a harness build never starts the system's opener: it goes through the
+A harness build never starts the system's opener: it goes through the
 stand-in that links use, or is only counted.
 
 **Adding a language** needs nothing more: the person makes an empty
@@ -171,7 +171,8 @@ someone building Yori needs; `client.md` keeps how the app behaves.
    that no editor is installed, and where the file is. C) Yori's own file
    viewer, which edits files under pins only, so the folder would have to be
    pinned. *Recommendation:* **A**: it works for everyone, and the person has
-   already chosen that program. **Owner:** —
+   already chosen that program. **Owner:** A
+   (2026-12-25).
 
 ## Review
 

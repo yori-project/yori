@@ -966,6 +966,8 @@ milestone M4.
 | S-194 | With more matching places than Jump anywhere lists, a snippet of the name typed is still found and run | app | M5u |
 | S-195 | In Japanese, Jump anywhere finds "Split right" by its Japanese title, by "split" and by its id | app | M5t |
 | S-196 | A new home is in English under a Japanese system locale; picking 日本語 changes every open window at once, a notice already showing too, and it is still Japanese after a restart | app | M5t |
+| S-197 | Every view, menu, dialog and notification opened with the test pack shows no text outside a pack, and none cut off without a tooltip | app | M5t |
+| S-198 | On a Linux system with no Japanese font, picking Japanese offers the font and changes the language once it is there; offline it says why and stays in English; there are no missing-glyph boxes, kanji take Japanese forms, and no line starts with a closing mark | app | M5t |
 | S-200 | A new language's file, made and opened by "Edit language file", appears in Settings and shows as it is saved; a text it lacks is in English; a bad line is reported with its number and the rest applies; one line in `ja.toml` changes that text alone | app | M5t |
 | S-060 | Who is here, and where they look | app, cli | M6 |
 | S-061 | Sharing a server's session from the laptop | app, cli | M6 |

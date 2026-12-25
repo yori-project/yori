@@ -39,6 +39,11 @@ impl App {
                 }
                 // A page opens from the window, as a link does.
                 Effect::Browse { url } => self.links.open(&url),
+                Effect::OpenText { path } => {
+                    if let Some(argv) = self.links.text_opener(&path) {
+                        self.bridge.send(Effect::Open { argv, path });
+                    }
+                }
                 other => self.bridge.send(other),
             }
         }

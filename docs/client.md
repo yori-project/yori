@@ -4080,9 +4080,12 @@ in Settings) opens the file of the language `settings.toml` names. With none,
 or an empty one, it is made first: every text as Yori has it, its English
 beside it, all in comments, so it changes nothing until a line is taken out
 of them. A file with anything in it is never written to. It opens in the
-`editor` set, else the catalog's first if that is installed; with neither, or
-if the editor can't start or gives up within 10 seconds, the footer says so
-and where the file is. The daemon is needed only to have looked once, since
+`editor` set, else the catalog's first if that is installed, else in what the
+system opens text files with (`open -t` on macOS, Notepad on Windows,
+`xdg-open` elsewhere). If the `editor` set isn't here, or what opens the file
+can't start or gives up within 10 seconds, the footer says so and where the
+file is. A harness build counts what the system would have opened, as it does
+links, and runs only their stand-in. The daemon is needed only to have looked once, since
 the app started, at which editors are installed; until it has, the footer
 says that isn't known yet, and where the file is.
 

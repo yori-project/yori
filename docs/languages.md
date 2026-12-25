@@ -11,7 +11,8 @@ a language Yori doesn't have, with a text editor and nothing else.
 2. Under it, press **Edit** ("Edit language file" in Jump anywhere).
 
 Yori makes the file if there is none, with every text in it, and opens it in
-your editor. If Yori knows no editor on this machine, the footer says where
+your editor, or in what your system opens text files with if Yori knows no
+editor on this machine. If it can't be opened, the footer says where
 the file is, to open yourself: `languages/<tag>.toml` in your config folder,
 `~/.config/yori/languages/ja.toml` for Japanese
 (`%APPDATA%\Yori\languages\ja.toml` on Windows).
