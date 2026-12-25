@@ -5,7 +5,9 @@
 use crate::language::Said;
 use crate::model::commands::{Command, CommandGroup};
 use crate::model::keymap::Platform;
-use crate::model::snippets::Field;
+use crate::model::snippets::{Control, Draft, Field};
+use crate::model::viewer::Editor;
+use crate::model::workspace::{DropdownRow, SnippetDropdown};
 use crate::ui::App;
 use crate::ui::ime::ImeEvent;
 use crate::ui::input::KeyPress;
@@ -13,13 +15,13 @@ use crate::ui::user_event::PasteTo;
 use crate::ui::viewer_keys::{EditorMods, apply_delete, apply_nav};
 use yori_vt::KeyAction;
 
-/// The field a key was pressed in, and in which draft: a held key's repeats
+/// The control a key was pressed in, and in which draft: a held key's repeats
 /// are typed only there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::ui) struct PressedIn {
     code: yori_vt::Key,
     draft: u64,
-    field: Field,
+    control: Control,
 }
 
 impl App {
@@ -29,7 +31,7 @@ impl App {
         if !self.workspace.snippet_form_shown() || press.action == KeyAction::Release {
             return false;
         }
-        if !self.pressed_in_this_field(press) {
+        if !self.pressed_in_this_control(press) {
             self.app_keys.insert(press.code);
             return true;
         }
@@ -50,12 +52,12 @@ impl App {
         true
     }
 
-    /// Whether `press` is new, or repeats one made in the field that has the
+    /// Whether `press` is new, or repeats one made in the control that has the
     /// keys. Else it is held since before: the Enter that opened the form, or
     /// that left Name.
-    fn pressed_in_this_field(&mut self, press: &KeyPress) -> bool {
+    fn pressed_in_this_control(&mut self, press: &KeyPress) -> bool {
         let Some(draft) = &self.workspace.snippets.draft else { return false };
-        let pressed = PressedIn { code: press.code, draft: draft.number, field: draft.field };
+        let pressed = PressedIn { code: press.code, draft: draft.number, control: draft.control() };
         if press.action == KeyAction::Press {
             self.snippet_press = Some(pressed);
         }
@@ -68,12 +70,12 @@ impl App {
         let mac = self.platform == Platform::Mac;
         let result = match key {
             Some("z") => {
-                self.workspace.change_draft(|d| if mods.shift { d.focused().redo() } else { d.focused().undo() });
+                self.edit_field(|e| if mods.shift { e.redo() } else { e.undo() });
                 Ok(())
             }
             Some("x") => self.form_cut(),
             Some("y") if !mac => {
-                self.workspace.change_draft(|d| d.focused().redo());
+                self.edit_field(Editor::redo);
                 Ok(())
             }
             _ => match clipboard_command(key).filter(|_| !mac) {
@@ -89,20 +91,34 @@ impl App {
 
     /// A key typed in the form.
     fn form_key(&mut self, press: &KeyPress, mods: EditorMods) {
-        let Some(field) = self.workspace.snippets.draft.as_ref().map(|d| d.field) else { return };
-        if let Some(next) = field_after(press.chord_key(), field, mods.shift) {
-            return self.focus_snippet_field(next);
+        let Some(draft) = self.workspace.snippets.draft.as_ref() else { return };
+        let control = draft.control();
+        if let Some(next) = control_after(press.chord_key(), draft, mods.shift) {
+            return self.focus_snippet_control(next);
         }
-        match press.chord_key() {
-            Some("escape") => self.workspace.cancel_draft(),
+        match (press.chord_key(), control) {
+            (Some("escape"), _) => self.workspace.cancel_draft(),
+            (key, Control::Field(_)) => self.form_field_key(key, press, mods),
+            // Held, it would open the list or turn the switch over and over.
+            _ if press.action == KeyAction::Repeat => {}
+            (Some("enter" | "space" | "down"), Control::Machine) => self.open_snippet_list(SnippetDropdown::Machine),
+            (Some("enter" | "space" | "down"), Control::Target) => self.open_snippet_list(SnippetDropdown::Target),
+            (Some("enter" | "space"), Control::NewTab) => self.turn_new_tab(),
+            _ => {}
+        }
+    }
+
+    /// A key typed in the field with the keys.
+    fn form_field_key(&mut self, key: Option<&str>, press: &KeyPress, mods: EditorMods) {
+        match key {
             Some("enter") => {
-                self.workspace.change_draft(|d| d.focused().insert_newline());
+                self.edit_field(Editor::insert_newline);
             }
             Some("tab") => {
                 self.workspace.change_draft(|d| d.type_text("\t"));
             }
             Some(key @ ("backspace" | "delete")) => {
-                self.workspace.change_draft(|d| apply_delete(d.focused(), key == "delete", mods));
+                self.edit_field(|e| apply_delete(e, key == "delete", mods));
             }
             key => self.form_move_or_type(key, press, mods),
         }
@@ -110,40 +126,58 @@ impl App {
 
     fn form_move_or_type(&mut self, key: Option<&str>, press: &KeyPress, mods: EditorMods) {
         let page = 10;
-        let moved = key.and_then(|k| self.workspace.change_draft(|d| apply_nav(d.focused(), k, page, mods)));
+        let moved = key.and_then(|k| self.edit_field(|e| apply_nav(e, k, page, mods)));
         let plain = press.mods.ctrl.is_none() && press.mods.super_.is_none() && !press.dead;
         if moved != Some(true) && plain {
             self.workspace.change_draft(|d| d.type_text(&press.text.replace(char::is_control, "")));
         }
     }
 
-    /// Give `field` the keys. An input method composing in the other is
+    /// `change` the text of the field with the keys: `None` where another
+    /// control has them, or the draft is being saved.
+    pub(super) fn edit_field<T>(&mut self, change: impl FnOnce(&mut Editor) -> T) -> Option<T> {
+        self.workspace.change_draft(|d| d.focused().map(change)).flatten()
+    }
+
+    /// Give `control` the keys. An input method composing in another is
     /// reset, so what it had goes nowhere.
-    pub(super) fn focus_snippet_field(&mut self, field: Field) {
-        if self.workspace.change_draft(|d| d.focus(field)) == Some(true) {
+    pub(in crate::ui) fn focus_snippet_control(&mut self, control: Control) {
+        if self.workspace.change_draft(|d| d.focus(control)) == Some(true) {
             self.reset_ime();
         }
+    }
+
+    fn open_snippet_list(&mut self, row: SnippetDropdown) {
+        self.toggle_dropdown(DropdownRow::Snippet(row));
+    }
+
+    /// Turn "Always open a new tab" the other way.
+    pub(super) fn turn_new_tab(&mut self) {
+        self.workspace.change_draft(|d| {
+            let targeting = d.targeting().clone();
+            let on = !targeting.new_tab();
+            d.run_where(targeting.in_new_tab(on));
+        });
     }
 
     /// ⌘C in the form: what is selected in the field with the keys.
     pub(in crate::ui) fn form_selection(&self) -> Option<String> {
         let draft = self.workspace.snippets.draft.as_ref()?;
-        draft.input(draft.field).editor.selection_text().filter(|text| !text.is_empty())
+        draft.input(draft.field()?).editor.selection_text().filter(|text| !text.is_empty())
     }
 
     fn form_cut(&mut self) -> Result<(), Said> {
-        let clipboard = self.clipboard.as_ref().map_err(|why| why.clone())?;
-        match self.workspace.change_draft(|d| d.focused().cut()).flatten() {
-            Some(text) => clipboard.write(&text),
-            None => Ok(()),
-        }
+        // Read first: with no clipboard to put it on, nothing is cut.
+        self.clipboard.as_ref().map_err(|why| why.clone())?;
+        let Some(text) = self.edit_field(Editor::cut).flatten() else { return Ok(()) };
+        self.clipboard.as_ref().map_err(|why| why.clone())?.write(&text)
     }
 
-    /// Where a paste asked now goes, with the form open: this draft and the
-    /// field that has the keys, whatever has them once it is read.
+    /// Where a paste asked now goes, with a field of the form having the keys:
+    /// this draft and that field, whatever has them once it is read.
     pub(in crate::ui) fn form_paste(&self) -> Option<PasteTo> {
         let draft = self.workspace.snippets.draft.as_ref().filter(|_| self.workspace.snippet_form_shown())?;
-        Some(PasteTo::Snippet { draft: draft.number, field: draft.field })
+        Some(PasteTo::Snippet { draft: draft.number, field: draft.field()? })
     }
 
     /// The clipboard was read for `field` of draft `number`: dropped if that
@@ -161,9 +195,13 @@ impl App {
     /// What an input method said, for the field with the keys.
     pub(in crate::ui) fn ime_into_snippet(&mut self, event: ImeEvent) {
         self.workspace.change_draft(|d| match event {
-            ImeEvent::Preedit(text) => d.focused().marked = (!text.is_empty()).then_some(text),
+            ImeEvent::Preedit(text) => {
+                if let Some(editor) = d.focused() {
+                    editor.marked = (!text.is_empty()).then_some(text);
+                }
+            }
             ImeEvent::Commit(text) => {
-                d.focused().marked = None;
+                d.stop_composing();
                 d.type_text(&text);
             }
         });
@@ -204,12 +242,15 @@ fn clipboard_command(key: Option<&str>) -> Option<Command> {
     }
 }
 
-/// The field that `key`, pressed in `field`, gives the keys to: Enter and Tab
-/// go on from Name, and Shift+Tab goes back to it.
-fn field_after(key: Option<&str>, field: Field, shift: bool) -> Option<Field> {
-    match (key?, field) {
-        ("tab", _) if shift => Some(Field::Name),
-        ("enter" | "tab", Field::Name) => Some(Field::Command),
+/// The control that `key`, pressed in `draft`, gives the keys to: Tab goes on
+/// and Shift+Tab back through those shown, but Tab is typed in Command. Enter
+/// goes from Name to Command.
+fn control_after(key: Option<&str>, draft: &Draft, shift: bool) -> Option<Control> {
+    match (key?, draft.control()) {
+        ("tab", _) if shift => draft.beside(true),
+        ("tab", Control::Field(Field::Command)) => None,
+        ("tab", _) => draft.beside(false),
+        ("enter", Control::Field(Field::Name)) => Some(Control::Field(Field::Command)),
         _ => None,
     }
 }

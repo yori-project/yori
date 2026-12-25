@@ -68,6 +68,44 @@ fn opens_the_form(app: &Smoke) {
     app.until("the form", |s| s["snippets"]["form"]["rects"]["command"].is_object());
 }
 
+/// Tab, once for each of `controls`, which has the keys after it.
+fn tab_to(app: &Smoke, controls: &[&str]) {
+    for control in controls {
+        app.key("tab");
+        app.until(control, |s| s["snippets"]["form"]["field"] == *control);
+    }
+}
+
+/// From Command back to Target, whose list opens, moves and picks by its keys
+/// and lets nothing typed or composed through to a field; then the switch it
+/// brings, turned on; and ⌘Enter over an open list saves, which the caller
+/// checks.
+fn picks_a_shell_by_its_keys(app: &Smoke, label: &str) {
+    let has_keys = |control: &str| app.until(control, |s| s["snippets"]["form"]["field"] == control);
+    app.key("shift-tab");
+    has_keys("target");
+    app.key("enter");
+    let s = app.until("the list", |s| s["dropdown"]["row"] == "snippet_target");
+    assert_eq!(s["dropdown"]["items"][1], "Shell", "{}", s["dropdown"]);
+    app.type_text("x");
+    app.input(json!([{"type": "ime", "preedit": "ㅎ"}, {"type": "ime", "commit": "한"}]));
+    app.keep_shot(&format!("{label}-targets"));
+    app.key("down");
+    app.key("enter");
+    app.until("Shell picked", |s| s["dropdown"].is_null() && s["snippets"]["form"]["target"] == "shell");
+    assert!(form_says(&app.state(), "日本", "if x; then\n\techo hi"), "typed under the list");
+    tab_to(app, &["new_tab"]);
+    app.key("space");
+    app.until("the switch on", |s| s["snippets"]["form"]["new_tab"] == true);
+    app.keep_shot(&format!("{label}-shell"));
+    for control in ["target", "machine"] {
+        app.key("shift-tab");
+        has_keys(control);
+    }
+    app.key("space");
+    app.until("the machines", |s| s["dropdown"]["row"] == "snippet_machine");
+}
+
 /// The form takes composed text in either field and none of it before it is
 /// committed; its keys move, select, undo and save; and the pane behind it
 /// hears nothing.
@@ -90,7 +128,7 @@ fn snippet_form() {
             app.until("the commit", |s| form_says(s, "日本", ""));
         };
         compose("にほん");
-        app.key("tab");
+        tab_to(&app, &["machine", "target", "command"]);
         app.input(json!([{"type": "ime", "preedit": "ㅎ"}, {"type": "ime", "commit": "한"}]));
         app.until("the command composed", |s| form_says(s, "日本", "한"));
         app.input(json!([key("backspace"), {"type": "text", "text": "if x; then"}, key("enter"), key("tab")]));
@@ -109,11 +147,12 @@ fn snippet_form() {
         app.until("typed over", |s| form_says(s, "日本", "if x; then\n\tx hi"));
         app.key(if cfg!(target_os = "macos") { "cmd-z" } else { "ctrl-z" });
         app.until("undone", |s| form_says(s, "日本", "if x; then\n\techo hi"));
-        app.key("shift-tab");
-        app.until("Name has the keys", |s| s["snippets"]["form"]["field"] == "name");
+        picks_a_shell_by_its_keys(&app, label);
         app.key("cmd-enter");
         let s = app.until("it saved", |s| s["snippets"]["status"] == "saved" && s["snippets"]["form"].is_null());
         assert_eq!(s["snippets"]["items"][1]["name"], "日本");
+        assert_eq!(s["snippets"]["items"][1]["target"], "shell");
+        assert_eq!(s["snippets"]["items"][1]["new_tab"], true);
         app.keep_shot(&format!("{label}-list"));
         // Jump anywhere shows more of the one selected.
         app.key("cmd-k");
@@ -141,7 +180,7 @@ fn snippet_form_paste() {
     opens_the_form(&app);
     app.key("cmd-v");
     app.until("the first line in Name", |s| form_says(s, "for f in *; do", ""));
-    app.key("tab");
+    app.key("enter");
     app.key("cmd-v");
     app.until("every line in Command", |s| form_says(s, "for f in *; do", "for f in *; do\n\techo $f\ndone\n"));
     app.key("cmd-enter");

@@ -190,7 +190,8 @@ fn dialogs(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
         super::super::handover::draw_banner(s, w, look, fonts);
     }
     if let Some(jump) = &w.win().jump {
-        super::super::jump::draw(s, jump, w.snippet_runs_in().as_deref(), look, fonts);
+        let does = super::super::jump::enter_does(jump, w);
+        super::super::jump::draw(s, jump, does, look, fonts);
         s.cursor = None;
     }
 }

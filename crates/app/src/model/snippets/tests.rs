@@ -199,9 +199,8 @@ fn what_goes_around_a_command_is_counted_in_its_limit() {
 
 /// A draft with `command` in Command, which has the keys.
 fn writing(command: &str) -> Draft {
-    let mut draft =
-        Draft::new(1, Start::Snippet(Snippet { handle: "a".into(), name: "A".into(), command: command.into() }));
-    draft.focus(Field::Command);
+    let mut draft = Draft::new(1, Start::Snippet(read(&entry("a", "A", command)).remove(0)));
+    draft.focus(Control::Field(Field::Command));
     draft
 }
 
@@ -210,7 +209,7 @@ fn what_is_typed_in_a_name_is_one_line_and_a_command_keeps_its_tabs_and_lines() 
     let mut draft = Draft::new(1, Start::Empty);
     draft.type_text("Say\n it");
     draft.paste(Field::Name, "!\nsecond line").unwrap();
-    draft.focus(Field::Command);
+    draft.focus(Control::Field(Field::Command));
     draft.type_text("\t");
     draft.paste(Field::Command, "a\nb").unwrap();
     let text = draft.text().unwrap();
@@ -219,10 +218,10 @@ fn what_is_typed_in_a_name_is_one_line_and_a_command_keeps_its_tabs_and_lines() 
     assert_eq!(draft.text().unwrap().command(), "\ta\nb", "nothing of it went in");
     // A second paste whose combined length exceeds the cap is refused, while replacing a full selection fits.
     let half = "x".repeat(MAX_COMMAND / 2 + 10);
-    draft.focused().select_all();
+    draft.focused().unwrap().select_all();
     draft.paste(Field::Command, &half).unwrap();
     assert!(draft.paste(Field::Command, &half).unwrap_err().in_english().contains("too long"));
-    draft.focused().select_all();
+    draft.focused().unwrap().select_all();
     draft.paste(Field::Command, &"z".repeat(MAX_COMMAND)).unwrap();
     assert_eq!(draft.text().unwrap().command().len(), MAX_COMMAND);
 }
@@ -233,7 +232,7 @@ fn a_draft_is_changed_once_it_says_something_else_and_not_once_put_back() {
     assert!(!draft.is_changed());
     draft.type_text("x");
     assert!(draft.is_changed());
-    draft.focused().backspace();
+    draft.focused().unwrap().backspace();
     assert!(!draft.is_changed());
     let pane = crate::model::layout::PaneId(1);
     assert!(Draft::new(1, Start::Selection { command: "ls".into(), pane }).is_changed(), "the selection would go");
@@ -245,7 +244,7 @@ fn a_field_scrolls_to_its_caret_and_shows_all_it_can() {
     let mut draft = writing(&lines);
     let room = Extent { lines: 12, columns: 10 };
     draft.input_mut(Field::Command).drawn(room);
-    draft.focused().move_doc_end(false);
+    draft.focused().unwrap().move_doc_end(false);
     draft.input_mut(Field::Command).follow_caret();
     assert_eq!(draft.input(Field::Command).scrolled().lines, 8);
     assert!(draft.input_mut(Field::Command).scroll(-3));

@@ -7,6 +7,8 @@
 
 mod snippet;
 
+pub(super) use snippet::enter_does;
+
 use super::canvas::Canvas;
 use super::menu_look;
 use super::scene::{Item, Look, Scene, Target, baseline, magnifier, over};
@@ -62,9 +64,9 @@ fn text(
 }
 
 /// Draw `jump` over everything (a scrim, then the card), with its hits on
-/// top: a click on a result picks it, a click outside closes it. `runs_in` is
-/// the program a snippet would run in, where it isn't a shell.
-pub fn draw(s: &mut Scene, jump: &Jump, runs_in: Option<&str>, look: &Look, fonts: &mut Fonts) {
+/// top: a click on a result picks it, a click outside closes it. `does` is
+/// what Enter does with the one selected.
+pub fn draw(s: &mut Scene, jump: &Jump, does: Message, look: &Look, fonts: &mut Fonts) {
     let ui = &look.theme.ui;
     let (w, h) = s.size;
     s.rect(Rect::new(0.0, 0.0, w, h), ui.window.with_alpha(0.55), 0.0);
@@ -102,7 +104,6 @@ pub fn draw(s: &mut Scene, jump: &Jump, runs_in: Option<&str>, look: &Look, font
     snippet::preview(&mut Canvas { s, look, fonts }, jump, under);
     let y = card.bottom() - FOOTER - 1.0;
     s.rect(Rect::new(card.x + INSET + 4.0, y, card.w - 2.0 * INSET - 8.0, 1.0), ui.divider, 0.0);
-    let does = snippet::enter_does(jump, runs_in);
     footer(
         s,
         look,
@@ -209,7 +210,8 @@ fn detail(c: &mut Canvas, item: &Listed, row: Rect, selected: bool) -> f32 {
     let ui = &c.look.theme.ui;
     let colour = if selected { ui.text_on_accent.with_alpha(0.7) } else { ui.label };
     if matches!(item.target, JumpTarget::Snippet(_)) {
-        return snippet::detail(c, detail.text(), row, colour);
+        let tag = item.runs.as_ref().map(|(_, tag)| tag);
+        return snippet::detail(c, detail.text(), tag, row, colour);
     }
     let small = c.look.ui_size * 12.0 / 13.0;
     let x = right - c.fonts.measure(Face::Ui, small, detail.text());

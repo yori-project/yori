@@ -1,21 +1,28 @@
 //! The snippets in the window's model: those read from `snippets.toml`, the
 //! draft being written in Settings, the change being written to the file,
-//! and what waits for either. Running one is [`run`]'s; what may leave a
-//! draft behind is [`leaving`]'s. The window hands [`Snippets::take_change`]
+//! and what waits for either. Where one runs is [`plan`]'s, running it
+//! [`run`]'s and [`start`]'s; the form's lists are [`choices`]', and what may
+//! leave a draft behind is [`leaving`]'s. The window hands [`Snippets::take_change`]
 //! to the config thread and brings its answer back
 //! ([`Workspace::on_snippets_changed`]).
 
+mod choices;
 mod leaving;
+mod plan;
 mod run;
+mod shown;
+mod start;
 
-use super::super::jump::{Item, Target};
+use super::super::jump::{Item, Runs, Target};
 use super::super::layout::PaneId;
 use super::super::snippets::{Change, Draft, Snippet, Start, kept_command};
 use super::prompt::{Asked, Prompt};
 use super::{Section, Workspace};
 use crate::language::messages::{refusals, snippets as says};
 use crate::language::{Said, Theirs};
+pub use choices::SnippetDropdown;
 pub use leaving::Next;
+pub use plan::{NewTabPlace, Plan};
 
 /// What is known of the snippets.
 #[derive(Debug, Default)]
@@ -120,7 +127,9 @@ impl Workspace {
         let draft = self.snippets.draft.as_mut()?;
         (draft.error, draft.reveal) = (None, true);
         let done = change(draft);
-        draft.input_mut(draft.field).follow_caret();
+        if let Some(field) = draft.field() {
+            draft.input_mut(field).follow_caret();
+        }
         self.version += 1;
         Some(done)
     }
@@ -219,13 +228,14 @@ impl Workspace {
     }
 
     /// Each snippet for Jump anywhere: found by its name, its whole command
-    /// with it, so one that changes is seen to.
+    /// and where it runs with it, so one that changes is seen to.
     pub(super) fn snippet_items(&self) -> Vec<Item> {
         let item = |s: &Snippet| Item {
             target: Target::Snippet(s.handle.clone()),
             title: Theirs::name(&s.name).into(),
             detail: Some(Theirs::typed(&s.command).into()),
             key: None,
+            runs: self.snippet_tag(&s.targeting).map(|tag| Runs { targeting: s.targeting.clone(), tag }),
         };
         self.snippets.list.iter().map(item).collect()
     }

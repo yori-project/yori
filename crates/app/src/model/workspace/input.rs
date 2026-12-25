@@ -120,10 +120,18 @@ impl Workspace {
 
     /// Whether an overlay over the window is open that takes no typed
     /// text and keeps it from everything under it: the Share dialog, a
-    /// person card or "+N"'s list, and the pane menu.
+    /// person card or "+N"'s list, the pane menu, and a settings row's
+    /// drop-down list.
     pub fn typing_held_off(&self) -> bool {
         let win = self.win();
-        win.share.is_some() || win.person_card.is_some() || win.pane_menu.is_some()
+        win.share.is_some() || win.person_card.is_some() || win.pane_menu.is_some() || win.dropdown.is_some()
+    }
+
+    /// Whether what has been asked for and not yet handed over types into the
+    /// focused pane.
+    pub fn types_into_focused(&self) -> bool {
+        let focused = self.layout.focused();
+        self.effects.iter().any(|effect| matches!(effect, super::Effect::Input { pane, .. } if Some(*pane) == focused))
     }
 
     /// Whether the focused pane is a terminal's (not a viewer's or a

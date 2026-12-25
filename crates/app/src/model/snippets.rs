@@ -8,13 +8,15 @@ mod draft;
 mod edit;
 mod input;
 mod parse;
+mod targeting;
 
 use crate::language::messages::snippets as says;
 use crate::language::{Said, Theirs};
-pub use draft::{Draft, Field, Start};
+pub use draft::{Control, Draft, Field, Start};
 pub use edit::apply;
 pub use input::{Extent, Input};
 pub use parse::parse;
+pub use targeting::{SHELL, SnippetTarget, Targeting};
 
 /// The file's name in the config folder.
 pub const FILE: &str = "snippets.toml";
@@ -38,6 +40,8 @@ pub struct Snippet {
     pub name: String,
     /// Its command, as run but for Enter.
     pub command: String,
+    /// Where it runs.
+    pub targeting: Targeting,
 }
 
 /// A change to the snippets, asked by the person. One that starts from an
@@ -58,17 +62,25 @@ pub enum Change {
     Delete(Snippet),
 }
 
-/// A name and a command that follow the rules: made by [`Text::new`] only.
+/// A name and a command that follow the rules, and where the command runs:
+/// made by [`Text::new`] only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Text {
     name: String,
     command: String,
+    targeting: Targeting,
 }
 
 impl Text {
-    /// `name` and `command` as typed, or why they can't be kept.
+    /// `name` and `command` as typed, run in the focused pane, or why they
+    /// can't be kept.
     pub fn new(name: &str, command: &str) -> Result<Text, Said> {
-        Ok(Text { name: kept_name(name)?, command: kept_command(command)? })
+        Ok(Text { name: kept_name(name)?, command: kept_command(command)?, targeting: Targeting::default() })
+    }
+
+    /// The same, run where `targeting` says.
+    pub fn running(self, targeting: Targeting) -> Text {
+        Text { targeting, ..self }
     }
 
     /// The name.
@@ -79,6 +91,11 @@ impl Text {
     /// The command.
     pub fn command(&self) -> &str {
         &self.command
+    }
+
+    /// Where it runs.
+    pub fn targeting(&self) -> &Targeting {
+        &self.targeting
     }
 }
 
@@ -152,5 +169,7 @@ pub fn new_id() -> Result<String, Said> {
     Ok(format!("{:016x}", u64::from_be_bytes(bytes)))
 }
 
+#[cfg(test)]
+mod targeting_tests;
 #[cfg(test)]
 mod tests;

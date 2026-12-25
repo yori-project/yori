@@ -5,7 +5,7 @@
 //! was meant.
 
 use super::parse::{EntryAt, Parsed, parse};
-use super::{Change, FILE, Snippet, Text, same_name};
+use super::{Change, FILE, Snippet, Targeting, Text, same_name};
 use crate::language::messages::{config, snippets as says};
 use crate::language::{Said, Theirs};
 use std::ops::Range;
@@ -52,7 +52,8 @@ fn planned(text: &str, parsed: &Parsed, change: &Change, id: &str) -> Result<(Ve
 }
 
 fn said_by(text: &Text, handle: &str) -> Snippet {
-    Snippet { handle: handle.into(), name: text.name.clone(), command: text.command.clone() }
+    let Text { name, command, targeting } = text.clone();
+    Snippet { handle: handle.into(), name, command, targeting }
 }
 
 /// Where `from` is now, if the file still says it as the person saw it.
@@ -82,9 +83,11 @@ fn check_name_free(snippets: &[Snippet], to: &Text, own: Option<usize>) -> Resul
 }
 
 /// The values of the entry `at` that change as it goes from `from` to `to`,
-/// with an id where it has none that can be used.
+/// with an id where it has none that can be used. What it didn't have goes
+/// in right under its header, as one piece.
 fn changed_values(text: &str, at: &EntryAt, from: &Snippet, to: &Text, id: &str) -> Vec<Splice> {
     let mut splices = Vec::new();
+    let mut added = Vec::new();
     if from.name != to.name {
         splices.push((at.name.clone(), quoted(&to.name)));
     }
@@ -94,12 +97,48 @@ fn changed_values(text: &str, at: &EntryAt, from: &Snippet, to: &Text, id: &str)
     match &at.id {
         _ if at.known_by_id => {}
         Some(unusable) => splices.push((unusable.clone(), quoted(id))),
-        None => {
-            let after = line_end(text, at.header.end);
-            splices.push((after..after, format!("id = {}{}", quoted(id), line_break(text))));
-        }
+        None => added.push(format!("id = {}", quoted(id))),
+    }
+    changed_targeting(text, at, (&from.targeting, &to.targeting), (&mut splices, &mut added));
+    if !added.is_empty() {
+        let under = line_end(text, at.header.end);
+        let lines = added.iter().map(|line| format!("{line}{}", line_break(text))).collect();
+        splices.push((under..under, lines));
     }
     splices
+}
+
+/// What changes in where the entry `at` runs, `from` one `to` another: values
+/// replaced and lines taken out in `splices`, and new lines in `added`.
+fn changed_targeting(
+    text: &str,
+    at: &EntryAt,
+    (from, to): (&Targeting, &Targeting),
+    (splices, added): (&mut Vec<Splice>, &mut Vec<String>),
+) {
+    if from == to {
+        return;
+    }
+    let places = [&at.targeting.machine, &at.targeting.target, &at.targeting.new_tab];
+    for (((key, was), (_, is)), place) in written(from).into_iter().zip(written(to)).zip(places) {
+        match (place, is) {
+            (Some(_), is) if is == was => {}
+            (Some(at), Some(value)) => splices.push((at.clone(), value)),
+            (Some(at), None) => splices.push((line_start(text, at.start)..line_end(text, at.end), String::new())),
+            (None, Some(value)) => added.push(format!("{key} = {value}")),
+            (None, None) => {}
+        }
+    }
+}
+
+/// The keys that say `targeting`, each with its value, or none where it is
+/// the default and left out.
+fn written(targeting: &Targeting) -> [(&'static str, Option<String>); 3] {
+    [
+        ("machine", targeting.machine().map(quoted)),
+        ("target", targeting.target().name().map(quoted)),
+        ("new_tab", targeting.new_tab().then(|| "true".to_string())),
+    ]
 }
 
 /// A new entry, to go at the end of `text`, a blank line after what's there.
@@ -111,7 +150,11 @@ fn new_entry(text: &str, to: &Text, id: &str) -> String {
         _ => end.repeat(2),
     };
     let (id, name, command) = (quoted(id), quoted(&to.name), quoted(&to.command));
-    format!("{before}[[snippet]]{end}id = {id}{end}name = {name}{end}command = {command}{end}")
+    let targeting: String = written(&to.targeting)
+        .into_iter()
+        .filter_map(|(key, value)| Some(format!("{key} = {}{end}", value?)))
+        .collect();
+    format!("{before}[[snippet]]{end}id = {id}{end}name = {name}{end}command = {command}{end}{targeting}")
 }
 
 /// The lines of the entry `at`: the comment lines right above it, its own,

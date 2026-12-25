@@ -6312,6 +6312,7 @@ fn jump_search_time() {
                 title: Theirs::name(id).into(),
                 detail: Some(Theirs::name("session").into()),
                 key: None,
+                runs: None,
             }
         })
         .collect();

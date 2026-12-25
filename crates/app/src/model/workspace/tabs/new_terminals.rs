@@ -25,7 +25,7 @@ impl Workspace {
         Some((place, sp, tab))
     }
 
-    pub(super) fn room_for_a_tab(&self) -> Result<(), Said> {
+    pub(in super::super) fn room_for_a_tab(&self) -> Result<(), Said> {
         let open = self.layout.tabs().len() + self.strip.unshown;
         if open >= MAX_TABS {
             return Err(refusals::too_many_tabs(Theirs::number(MAX_TABS)).into());

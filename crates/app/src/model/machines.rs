@@ -20,6 +20,7 @@ mod files_not_read;
 mod kept_unseen;
 mod machine_id;
 mod machine_view;
+mod pinned;
 mod place;
 mod reach;
 mod session_view;

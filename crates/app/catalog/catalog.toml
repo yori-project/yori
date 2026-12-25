@@ -3,7 +3,8 @@
 # show a mark for. Data, not code, so M10 can let people add their own.
 #
 # Each `[[program]]`:
-#   id      stable, lower case: what `layout.json` and the settings name
+#   id      stable, lower case: what `layout.json`, the settings and
+#           `snippets.toml` name; never "shell", a snippet's word for a shell
 #   name    as the UI says it ("Start <name> here")
 #   kind    "agent" (the agents section, the new-tab menu, the pin's agent
 #           button), "editor" (the pin's editor button, the `editor` setting),
@@ -45,6 +46,16 @@
 #           argument of its own. An entry has both, or neither (an agent
 #           with neither starts as ever and is never resumed); an entry
 #           with them has an id of at most 32 characters
+#   prompt  an agent's argv pieces after `start` and `conversation` that
+#           start it on a first prompt, `{prompt}` the text, as an argument
+#           of its own (a snippet for this agent). They hold whatever keeps
+#           the program from reading the text as an option or a subcommand
+#           of its own, as tried with the program itself. Never added to
+#           `resume`. No `prompt`: a snippet runs only where the agent runs
+#           already
+#   prompt_pad_single_word  true for an agent that takes a prompt of one word
+#           for a subcommand all the same: such a prompt then gets a space
+#           after it. Needs `prompt`
 #
 # Program names appear here, in SOURCES.md and in UI text that names a
 # program, never in code or docs prose.
@@ -58,6 +69,8 @@ detect = "claude"
 start = ["claude"]
 conversation = ["--session-id", "{conversation}"]
 resume = ["--resume", "{conversation}"]
+prompt = ["--", "{prompt}"]
+prompt_pad_single_word = true
 instructions = { dir = "~/.claude", env = "CLAUDE_CONFIG_DIR", file = "CLAUDE.md" }
 mark = { letters = "C", background = "#D9775A", foreground = "#2A0E05" }
 icon = "claude-code.svg"
@@ -69,6 +82,7 @@ kind = "agent"
 match = ["codex"]
 detect = "codex"
 start = ["codex"]
+prompt = ["--", "{prompt}"]
 instructions = { dir = "~/.codex", env = "CODEX_HOME", file = "AGENTS.md" }
 mark = { letters = "X", background = "#E6E8EB", foreground = "#0B0D10" }
 icon = "codex.png"
@@ -91,6 +105,7 @@ kind = "agent"
 match = ["agy"]
 detect = "agy"
 start = ["agy"]
+prompt = ["--prompt-interactive", "{prompt}"]
 instructions = { dir = "~/.gemini/config", file = "AGENTS.md" }
 mark = { letters = "Ag", background = "#3186FF", foreground = "#06131F" }
 icon = "antigravity.png"

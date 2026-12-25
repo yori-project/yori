@@ -71,6 +71,7 @@ impl Workspace {
             title: m.label(),
             detail: Some(detail(m).into()),
             key: None,
+            runs: None,
         };
         self.machines.visible_owned().chain(self.machines.shared()).map(item).collect()
     }
@@ -92,6 +93,7 @@ impl Workspace {
                     title: joined(Theirs::name(super::super::files::pin_name(&p.folder)), Theirs::name(&m.name)).into(),
                     detail: Some(joined(says::pin(), Theirs::path(self.short_folder(&m.id, &folder))).into()),
                     key: None,
+                    runs: None,
                 });
             }
         }
@@ -109,6 +111,7 @@ impl Workspace {
                 None => joined(says::machine(), says::no_ssh()).into(),
             }),
             key: None,
+            runs: None,
         };
         self.machines.owned().filter(|m| &m.id != local).map(item).collect()
     }
@@ -122,6 +125,7 @@ impl Workspace {
             title: title.into(),
             detail: Some(says::forward().into()),
             key: None,
+            runs: None,
         };
         let open = self.machines.owned().filter(|m| &m.id != local).map(|m| {
             item(Forwarding::Open { machine: m.id.as_str().into() }, says::forward_port(Theirs::name(&m.name)))
@@ -158,6 +162,7 @@ impl Workspace {
                     title: self.tab_title(tab.id),
                     detail: Some(detail.into()),
                     key: None,
+                    runs: None,
                 });
             }
         }
@@ -179,6 +184,7 @@ impl Workspace {
                 .map_or_else(|| says::other_window().into(), |t| says::move_tab_to(self.tab_title(t.id)).into()),
             detail: Some(Theirs::id(window.to_string()).into()),
             key: None,
+            runs: None,
         };
         self.layout.windows().iter().filter(|w| **w != here).map(item).collect()
     }
@@ -200,6 +206,7 @@ impl Workspace {
                 title: says::hand_over(Theirs::name(who)).into(),
                 detail: Some(Theirs::id(Command::HandOver.id()).into()),
                 key: None,
+                runs: None,
             }
         };
         self.may_be_handed(p).into_iter().map(item).collect()
@@ -212,6 +219,7 @@ impl Workspace {
             title: Theirs::name(&e.name).into(),
             detail: Some(says::extension().into()),
             key: None,
+            runs: None,
         };
         self.extensions.iter().map(item).collect()
     }
@@ -228,6 +236,7 @@ impl Workspace {
             title: self.command_title(command),
             detail: None,
             key: self.keymap.label(command),
+            runs: None,
         };
         Command::all().into_iter().filter(listed).map(item).collect()
     }
@@ -239,6 +248,7 @@ impl Workspace {
             title: title.into(),
             detail: Some(says::theme().into()),
             key: None,
+            runs: None,
         };
         let mut items: Vec<Item> =
             self.themes.iter().map(|(id, name)| item(id, says::theme_named(Theirs::name(name)))).collect();
@@ -315,6 +325,7 @@ fn session_item(m: &MachineView, s: &SessionView, on: Option<Theirs>) -> Item {
         title: Theirs::name(&s.name).into(),
         detail: Some(detail.into()),
         key: None,
+        runs: None,
     }
 }
 
@@ -333,5 +344,6 @@ fn terminal_item(m: &MachineView, s: &SessionView, t: &yori_client::Terminal, on
             None => says::in_session(session).into(),
         }),
         key: None,
+        runs: None,
     }
 }

@@ -46,13 +46,42 @@ pub fn command_argv(entry: &Entry, installed: &Installed, folder: Option<&str>) 
     Some(argv)
 }
 
+/// `command` run in the login shell `installed` found, as if typed at its
+/// prompt: interactive, so the person's rc files and aliases apply, and
+/// followed by a login shell to go on in, after Ctrl+C too. The command is an
+/// argument of its own, so one that starts with `-` is no option of the
+/// shell's. A shell of neither kind below: `/bin/sh`.
+pub fn shell_command_argv(installed: &Installed, command: &str) -> Vec<String> {
+    let shell = installed.shell.clone().unwrap_or_else(|| "/bin/sh".into());
+    let kind = shell_kind(&shell);
+    let words = |words: [&str; 7]| words.map(String::from).to_vec();
+    if kind == "fish" {
+        return words([&shell, "-l", "-i", "-c", FISH_THEN_SHELL, command, &shell]);
+    }
+    let shell = if POSIX_SHELLS.contains(&kind.as_str()) { shell.as_str() } else { "/bin/sh" };
+    words([shell, "-l", "-i", "-c", POSIX_THEN_SHELL, shell, command])
+}
+
+/// Run `$1`, then the shell `$0`. Ctrl+C ends what `$1` runs and not this
+/// shell, which would take the next one with it; a trap, unlike an ignored
+/// signal, isn't passed on to what it runs.
+const POSIX_THEN_SHELL: &str = r#"trap : INT; eval "$1"; trap - INT; exec "$0" -l -i"#;
+
+/// Run the first argument, then the shell the second names.
+const FISH_THEN_SHELL: &str = "eval $argv[1]; exec $argv[2] -l -i";
+
+/// Which shell the program at `path` is, by its name.
+fn shell_kind(path: &str) -> String {
+    let name = Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    name.trim_start_matches('-').to_string()
+}
+
 /// `argv` run through the login shell `installed` found: `$SHELL -l -c
 /// 'exec "$@"' <name> argv…` for a POSIX shell, fish's own form, else
 /// `/bin/sh -l -c …`, so its `PATH` applies and the program replaces it.
 fn through_login_shell(installed: &Installed, argv: Vec<String>) -> Vec<String> {
     let shell = installed.shell.clone().unwrap_or_else(|| "/bin/sh".into());
-    let name = Path::new(&shell).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let kind = name.trim_start_matches('-').to_string();
+    let kind = shell_kind(&shell);
     let mut out = if kind == "fish" {
         vec![shell, "-l".into(), "-c".into(), "exec $argv".into()]
     } else if POSIX_SHELLS.contains(&kind.as_str()) {
@@ -143,3 +172,6 @@ fn filled(arg: &str, places: &[(&str, Option<&str>)]) -> String {
     out.push_str(rest);
     out
 }
+
+#[cfg(test)]
+mod tests;

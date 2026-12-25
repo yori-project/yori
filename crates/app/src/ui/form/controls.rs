@@ -3,8 +3,8 @@
 //! of words as pills on a track, an on-off switch, a size with round
 //! buttons to make it smaller or larger, a text field, and a drop-down's
 //! button; and each one's size, which the row places it by. A click on
-//! any is a `Target::Setting` (a drop-down's button and the terminal
-//! font's field have their own targets).
+//! any is a `Target::Setting` (a drop-down's button, the terminal font's
+//! field and the snippets' switch have their own targets).
 
 use super::Choice;
 use crate::language::messages::settings;
@@ -16,7 +16,7 @@ use crate::ui::scene::{Item, Look, Scene, Target, baseline, over};
 use crate::ui::text::{Face, Fonts};
 
 /// A control's height.
-pub(super) const CONTROL: f32 = 34.0;
+pub(in crate::ui) const CONTROL: f32 = 34.0;
 /// The widest a pill's words are drawn: they fit a card in the smallest
 /// window.
 const MOST_WORDS: f32 = 270.0;
@@ -37,7 +37,7 @@ const LINE_GAP: f32 = 6.0;
 /// sets (`key`) and its name, as a hit's label says it; `under` its row's
 /// words, where its lines line up at their left.
 #[derive(Clone)]
-pub(super) struct Place {
+pub(in crate::ui) struct Place {
     pub right: f32,
     pub y: f32,
     pub key: &'static str,
@@ -47,7 +47,7 @@ pub(super) struct Place {
 
 /// A control's size.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Extent {
+pub(in crate::ui) struct Extent {
     pub w: f32,
     pub h: f32,
 }
@@ -60,7 +60,7 @@ impl Extent {
 }
 
 /// A switch's size.
-pub(super) fn switch_extent() -> Extent {
+pub(in crate::ui) fn switch_extent() -> Extent {
     Extent::wide(SWITCH.0)
 }
 
@@ -80,7 +80,7 @@ pub(super) fn stepper_extent() -> Extent {
 }
 
 /// A field's or a drop-down's button's size.
-pub(super) fn field_extent() -> Extent {
+pub(in crate::ui) fn field_extent() -> Extent {
     Extent::wide(FIELD)
 }
 
@@ -145,7 +145,7 @@ pub(super) struct Size {
 /// What a field or a drop-down's button shows, and whether it is open:
 /// typed into, or its list shown.
 #[derive(Clone, Copy)]
-pub(super) struct Shows<'a> {
+pub(in crate::ui) struct Shows<'a> {
     pub words: &'a Said,
     pub open: bool,
 }
@@ -274,12 +274,17 @@ pub(super) fn lines(widths: &[f32], room: f32) -> Vec<usize> {
 }
 
 /// An on-off switch: the accent's track with its knob at the right while
-/// on; a click turns it the other way.
+/// on; a click turns the setting the other way.
 pub(super) fn switch(s: &mut Scene, look: &Look, at: Place, on: bool) {
+    let target = Target::Setting(at.key, Choice::Switch(!on));
+    switch_to(s, look, at, on, target);
+}
+
+/// [`switch`], a click on it `target`: for one that is no setting.
+pub(in crate::ui) fn switch_to(s: &mut Scene, look: &Look, at: Place, on: bool, target: Target) {
     let ui = &look.theme.ui;
     let (w, h) = SWITCH;
     let r = Rect::new(at.right - w, at.y + (CONTROL - h) / 2.0, w, h);
-    let target = Target::Setting(at.key, Choice::Switch(!on));
     let hovered = look.hover.as_ref() == Some(&target);
     let off_track = over(ui.text.with_alpha(if hovered { 0.24 } else { 0.18 }), ui.field);
     s.rect(r, if on { ui.accent } else { off_track }, h / 2.0);
@@ -328,7 +333,7 @@ fn stepper_width() -> f32 {
 
 /// A drop-down's button: whose row it is, what it shows, and whether its
 /// list is open.
-pub(super) struct Dropdown<'a> {
+pub(in crate::ui) struct Dropdown<'a> {
     pub row: DropdownRow,
     pub shows: Shows<'a>,
 }
@@ -336,7 +341,7 @@ pub(super) struct Dropdown<'a> {
 /// A drop-down's button: what is chosen, and a chevron. A click opens its
 /// row's list (or closes it, while open). Only the button under the
 /// pointer lights.
-pub(super) fn dropdown(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Place, of: Dropdown) {
+pub(in crate::ui) fn dropdown(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Place, of: Dropdown) {
     let Dropdown { row, shows } = of;
     let ui = &look.theme.ui;
     let button = Rect::new(at.right - FIELD, at.y, FIELD, CONTROL);

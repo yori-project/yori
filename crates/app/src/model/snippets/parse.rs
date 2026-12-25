@@ -2,7 +2,7 @@
 //! is in the text. One that can't is reported with its line and costs only
 //! itself; a file that isn't snippets at all is one problem.
 
-use super::{Snippet, kept_command, kept_name, same_name};
+use super::{Snippet, SnippetTarget, Targeting, changes_direction, kept_command, kept_name, same_name};
 use crate::language::messages::{config, snippets as says};
 use crate::language::{self, Said, Theirs};
 use crate::model::Problem;
@@ -43,6 +43,17 @@ pub(super) struct EntryAt {
     pub name: Range<usize>,
     /// Its command's value.
     pub command: Range<usize>,
+    /// Where it runs.
+    pub targeting: TargetingAt,
+}
+
+/// Where the values that say where an entry runs are; `None` for one left
+/// out.
+#[derive(Debug, Clone, Default)]
+pub(super) struct TargetingAt {
+    pub machine: Option<Range<usize>>,
+    pub target: Option<Range<usize>>,
+    pub new_tab: Option<Range<usize>>,
 }
 
 /// Read `text`; an error when it isn't TOML, or `snippet` in it isn't
@@ -88,6 +99,7 @@ fn entry(
     let header = table.span().unwrap_or_default();
     let (name, name_at) = string(text, table, &header, "name", kept_name)?;
     let (command, command_at) = string(text, table, &header, "command", kept_command)?;
+    let (targeting, targeting_at) = targeting(text, table)?;
     let id = match usable_id(table, ids) {
         Ok(id) => id,
         Err(message) => {
@@ -105,9 +117,53 @@ fn entry(
         known_by_id: id.is_some(),
         name: name_at,
         command: command_at,
+        targeting: targeting_at,
     };
-    let handle = id.unwrap_or_else(|| said(&name, &command));
-    Ok((Snippet { handle, name, command }, at))
+    let handle = id.unwrap_or_else(|| said(&name, &command, &targeting));
+    Ok((Snippet { handle, name, command, targeting }, at))
+}
+
+/// Where the entry runs, and where it says so. A value that can't be used
+/// costs the entry: left out, it would run somewhere else than was meant.
+fn targeting(text: &str, table: &Table) -> Result<(Targeting, TargetingAt), Problem> {
+    let (machine, machine_at) = optional(text, table, "machine", named)?.unzip();
+    let (target, target_at) = optional(text, table, "target", named)?.unzip();
+    let (new_tab, new_tab_at) = optional(text, table, "new_tab", on_or_off)?.unzip();
+    let target = target.as_deref().map_or(SnippetTarget::Focused, SnippetTarget::named);
+    let targeting = Targeting::new(machine, target, new_tab.unwrap_or(false));
+    Ok((targeting, TargetingAt { machine: machine_at, target: target_at, new_tab: new_tab_at }))
+}
+
+/// `key` of `table` as `read` takes it, and where its value is: `None` where
+/// the entry leaves it out.
+fn optional<T>(
+    text: &str,
+    table: &Table,
+    key: &str,
+    read: fn(&Item, &str) -> Result<T, Said>,
+) -> Result<Option<(T, Range<usize>)>, Problem> {
+    let Some(item) = table.get(key) else { return Ok(None) };
+    let at = table.key(key).and_then(|k| k.span()).or(item.span()).unwrap_or_default();
+    let value = read(item, key).map_err(|message| Problem { line: Some(line_at(text, at.start)), message })?;
+    Ok(Some((value, item.span().unwrap_or_default())))
+}
+
+/// `item`, `key`'s value, as a name: text with something in it, and nothing
+/// that doesn't show.
+fn named(item: &Item, key: &str) -> Result<String, Said> {
+    let value = item.as_str().ok_or_else(|| config::not_text(Theirs::code(key)))?;
+    if value.trim().is_empty() {
+        return Err(config::empty(Theirs::code(key)).into());
+    }
+    match value.chars().find(|c| c.is_control() || changes_direction(*c)) {
+        Some(c) => Err(config::unseen(Theirs::code(key), Theirs::code(format!("U+{:04X}", u32::from(c)))).into()),
+        None => Ok(value.to_string()),
+    }
+}
+
+/// `item`, `key`'s value, as `true` or `false`.
+fn on_or_off(item: &Item, key: &str) -> Result<bool, Said> {
+    item.as_bool().ok_or_else(|| config::true_or_false(Theirs::code(key)).into())
 }
 
 /// `key` of `table`, a string that `kept` takes, and where its value is.
@@ -142,10 +198,14 @@ fn usable_id(table: &Table, ids: &mut HashSet<String>) -> Result<Option<String>,
     Ok(Some(id.to_string()))
 }
 
-/// What an entry with no usable id is known by.
-fn said(name: &str, command: &str) -> String {
+/// What an entry with no usable id is known by. Where it runs counts only
+/// when it says so, which keeps the handles of entries that don't.
+fn said(name: &str, command: &str, targeting: &Targeting) -> String {
     let mut hasher = DefaultHasher::new();
     (name, command).hash(&mut hasher);
+    if !targeting.is_default() {
+        targeting.hash(&mut hasher);
+    }
     format!("~{:016x}", hasher.finish())
 }
 

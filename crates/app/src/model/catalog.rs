@@ -13,7 +13,8 @@
 //! - **Starting** one: its `start` argv with the path detection found,
 //!   through that machine's login shell ([`start_argv`]); an agent's with
 //!   a conversation, new or resumed, when its entry has both forms
-//!   ([`conversation`]). Nothing in the catalog ever runs unless
+//!   ([`conversation`]), and on a first prompt when its entry takes one
+//!   ([`prompt`]). Nothing in the catalog ever runs unless
 //!   a person picks it.
 //! - **Its mark**: its official mark, for an entry whose `icon` names an
 //!   SVG file within the bounds a mark is held to (D24 as changed 2026-11-10), drawn
@@ -34,6 +35,7 @@ mod mark;
 mod matching;
 mod parse;
 mod problem;
+pub mod prompt;
 mod start;
 
 #[cfg(test)]
@@ -44,7 +46,7 @@ pub use installs::Installs;
 pub use look::{Installed, look_exec, parse_look};
 pub use mark::{Mark, dull};
 pub use problem::Problem;
-pub use start::{NoRemote, command_argv, is_shell, remote_argv, start_argv};
+pub use start::{NoRemote, command_argv, is_shell, remote_argv, shell_command_argv, start_argv};
 
 use serde::Deserialize;
 use std::path::Path;
@@ -122,6 +124,9 @@ pub struct Entry {
     /// to resume that: both, or `None`, starting it as
     /// ever with no Resume.
     pub conversation: Option<conversation::Forms>,
+    /// How an agent takes its first prompt as it starts: `None`, it can't be
+    /// started on one.
+    pub prompt: Option<prompt::Form>,
 }
 
 impl Entry {

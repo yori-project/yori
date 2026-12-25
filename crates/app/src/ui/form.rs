@@ -10,7 +10,7 @@
 //! after it was). A section taller than the pane scrolls under the top.
 
 mod card;
-mod controls;
+pub(super) mod controls;
 mod menu;
 mod section_icon;
 mod sections;

@@ -82,7 +82,7 @@ stty raw -echo; head -c 8 | od -An -c; stty sane
 | 29 | Super keys | ⌘ with keypad 1, and with F13 if the keyboard has it: nothing reaches the program | Super+B, then Super+Ctrl+Shift+D (where the desktop doesn't take them) | nothing read; no split | `lock_keys` (`input`) |
 | 30 | Composing in a snippet's form | Settings → Snippets → New snippet; Japanese: `nihonn`, Space, Return, in Name and again in Command | Mozc: same, Enter | `日本` in each field, the marked text drawn at its caret; the Enter that commits doesn't leave Name or add a line in Command | `snippet_form` (`input`) |
 | 31 | Pasting into a snippet's form | copy two lines in another app; ⌘V in Command, then in Name | Ctrl+Shift+V | Command has both lines, Name the first only; nothing reaches a terminal | `snippet_form_paste` |
-| 32 | The snippet form's own keys | Tab and Shift+Tab between the fields, Tab in Command, then ⌘Return | the same, then Ctrl+Enter | Tab in Command types a tab; the last saves and adds no line | `snippet_form` (`input`) |
+| 32 | The snippet form's own keys | Tab from Name to Command and Shift+Tab back; Space on Target, ↓, Return; Space on "Always open a new tab"; Tab in Command, then ⌘Return; the last again with Machine's list open | the same, then Ctrl+Enter | Tab stops at Name, Machine, Target, the switch while shown, and Command, where it types a tab; ↓ and Return pick Shell; the last saves, adds no line and picks nothing | `snippet_form` (`input`) |
 
 ## Running the Linux half headlessly
 

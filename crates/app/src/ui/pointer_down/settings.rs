@@ -30,7 +30,7 @@ impl App {
             }
             Target::Snippets(hit) => self.press_snippets(hit, at),
             // A settings row's drop-down button: its list opens.
-            Target::DropdownButton(row) => self.workspace.toggle_dropdown(row),
+            Target::DropdownButton(row) => self.toggle_dropdown(row),
             _ => unreachable!("only the targets `press` routes to `press_settings` reach it"),
         }
     }

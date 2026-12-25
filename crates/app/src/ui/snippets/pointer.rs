@@ -2,7 +2,7 @@
 //! caret and selection in the form's fields, and the wheel over Command.
 
 use super::{FieldDrawn, Hit};
-use crate::model::snippets::{Draft, Field, Start};
+use crate::model::snippets::{Control, Draft, Field, Start};
 use crate::ui::App;
 use crate::ui::drag::Drag;
 use crate::ui::pane_pointer::double_click;
@@ -43,6 +43,10 @@ impl App {
             Hit::Save => self.workspace.save_draft(self.paste_reading),
             Hit::Cancel => self.workspace.cancel_draft(),
             Hit::Field(field) => self.press_snippet_field(field, x, y),
+            Hit::NewTab => {
+                self.focus_snippet_control(Control::NewTab);
+                self.turn_new_tab();
+            }
         }
         self.redraw();
     }
@@ -50,7 +54,7 @@ impl App {
     /// A press in `field` puts the caret there and starts selecting; twice
     /// selects the word, three times the line.
     fn press_snippet_field(&mut self, field: Field, x: f32, y: f32) {
-        self.focus_snippet_field(field);
+        self.focus_snippet_control(Control::Field(field));
         let Some(at) = self.snippet_text_at(field, x, y) else { return };
         let now = Instant::now();
         let again = self
@@ -59,10 +63,10 @@ impl App {
         let count = again.map_or(1, |c| c.count % 3 + 1);
         self.snippet_clicks = Some(FieldClicks { when: now, field, at, count });
         let shift = self.modifiers.held.shift;
-        self.workspace.change_draft(|d| match count {
-            1 => d.focused().click(at.0, at.1, shift, false),
-            2 => d.focused().double_click(at.0, at.1, false),
-            _ => d.focused().triple_click(at.0, false),
+        self.edit_field(|e| match count {
+            1 => e.click(at.0, at.1, shift, false),
+            2 => e.double_click(at.0, at.1, false),
+            _ => e.triple_click(at.0, false),
         });
         if count == 1 {
             self.ui_mut().drag = Some(Drag::SnippetSelect(field));

@@ -3,7 +3,8 @@
 #[path = "instructions.rs"]
 mod instructions;
 
-use super::{Entry, Kind, Mark, conversation, matching};
+use super::{Entry, Kind, Mark, conversation, matching, prompt};
+use crate::model::snippets::SHELL;
 use crate::model::theme::Rgba;
 pub use instructions::{AgentSettings, Instructions};
 use serde::Deserialize;
@@ -41,6 +42,10 @@ struct RawEntry {
     conversation: Option<Vec<String>>,
     #[serde(default)]
     resume: Option<Vec<String>>,
+    #[serde(default)]
+    prompt: Option<Vec<String>>,
+    #[serde(default)]
+    prompt_pad_single_word: bool,
     #[serde(default)]
     instructions: Option<instructions::Raw>,
     #[serde(default)]
@@ -112,6 +117,7 @@ impl RawEntry {
         check_optional_remote(&id, self.kind, self.remote.as_deref())?;
         instructions::checked_settings(&id, self.kind, self.settings)?;
         let conversation = check_agent_extras(&id, self.kind, self.conversation, self.resume, self.instructions)?;
+        let prompt = prompt::checked(&id, self.kind, self.prompt, self.prompt_pad_single_word)?;
         Ok(Entry {
             id,
             name,
@@ -124,6 +130,7 @@ impl RawEntry {
             icon: self.icon,
             remote: self.remote,
             conversation,
+            prompt,
         })
     }
 }
@@ -150,6 +157,9 @@ fn check_id(id: String) -> Result<String, String> {
     if id.is_empty() || id.len() > 64 || !id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
     {
         return Err(format!("{id:?} isn't an id: lower-case letters, digits and -"));
+    }
+    if id == SHELL {
+        return Err(format!("{id:?} isn't an id: a snippet's target says a shell with it"));
     }
     Ok(id)
 }

@@ -1,9 +1,9 @@
-//! A snippet being written in Settings: what is typed so far, which field
-//! has the keys and what it started from. Nothing of it is kept until it is
-//! saved.
+//! A snippet being written in Settings: what is typed and chosen so far,
+//! which control has the keys and what it started from. Nothing of it is
+//! kept until it is saved.
 
 use super::input::Input;
-use super::{MAX_NAME, Snippet, Text};
+use super::{MAX_NAME, Snippet, SnippetTarget, Targeting, Text};
 use crate::language::Said;
 use crate::model::layout::PaneId;
 use crate::model::viewer::Editor;
@@ -24,7 +24,7 @@ pub enum Start {
     Snippet(Snippet),
 }
 
-/// The form's fields.
+/// The form's fields that text is typed in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Field {
     /// One line.
@@ -43,22 +43,47 @@ impl Field {
     }
 }
 
+/// What of the form can have the keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Control {
+    /// A field.
+    Field(Field),
+    /// The machine it runs on.
+    Machine,
+    /// What it runs in.
+    Target,
+    /// Whether it always opens a new tab.
+    NewTab,
+}
+
+impl Control {
+    /// As `state` says it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Control::Field(field) => field.as_str(),
+            Control::Machine => "machine",
+            Control::Target => "target",
+            Control::NewTab => "new_tab",
+        }
+    }
+}
+
 /// The snippet being written.
 #[derive(Debug, Clone)]
 pub struct Draft {
     /// Which draft it is, of those opened since the app started: a paste
     /// asked in one never lands in the next.
     pub number: u64,
-    /// The field that has the keys.
-    pub field: Field,
     /// Why it couldn't be saved, until it is changed or saved again.
     pub error: Option<Said>,
-    /// Whether the page scrolls to the field that has the keys as it is next
-    /// drawn.
+    /// Whether the page scrolls to the control that has the keys as it is
+    /// next drawn.
     pub reveal: bool,
     start: Start,
     name: Input,
     command: Input,
+    targeting: Targeting,
+    control: Control,
 }
 
 impl Draft {
@@ -71,7 +96,9 @@ impl Draft {
         };
         let (mut name, command) = (Input::new(name), Input::new(command));
         name.editor.move_doc_end(false);
-        Draft { number, field: Field::Name, error: None, reveal: true, start, name, command }
+        let targeting = kept_targeting(&start);
+        let control = Control::Field(Field::Name);
+        Draft { number, error: None, reveal: true, start, name, command, targeting, control }
     }
 
     /// The snippet it changes: `None` for a new one.
@@ -106,27 +133,75 @@ impl Draft {
         }
     }
 
-    /// The text of the field that has the keys, to change.
-    pub fn focused(&mut self) -> &mut Editor {
-        &mut self.input_mut(self.field).editor
+    /// What has the keys.
+    pub fn control(&self) -> Control {
+        self.control
     }
 
-    /// Give `field` the keys. What an input method was composing in the
-    /// other goes: whether it was.
-    pub fn focus(&mut self, field: Field) -> bool {
-        let left = self.field != field && self.stop_composing();
-        self.field = field;
+    /// The field that has the keys, if one does.
+    pub fn field(&self) -> Option<Field> {
+        match self.control {
+            Control::Field(field) => Some(field),
+            _ => None,
+        }
+    }
+
+    /// The text of the field that has the keys, to change: `None` while
+    /// another control has them.
+    pub fn focused(&mut self) -> Option<&mut Editor> {
+        let field = self.field()?;
+        Some(&mut self.input_mut(field).editor)
+    }
+
+    /// Give `control` the keys. What an input method was composing in another
+    /// goes: whether it was.
+    pub fn focus(&mut self, control: Control) -> bool {
+        let left = self.control != control && self.stop_composing();
+        self.control = control;
         left
     }
 
-    /// Whether leaving would lose something: what was typed, or a selection
-    /// it started from.
+    /// The control after the one that has the keys, or before it if `back`,
+    /// of those the form shows: `None` at the end.
+    pub fn beside(&self, back: bool) -> Option<Control> {
+        let mut order = vec![Control::Field(Field::Name), Control::Machine, Control::Target];
+        if self.offers_new_tab() {
+            order.push(Control::NewTab);
+        }
+        order.push(Control::Field(Field::Command));
+        let at = order.iter().position(|control| *control == self.control)?;
+        let to = if back { at.checked_sub(1)? } else { at + 1 };
+        order.get(to).copied()
+    }
+
+    /// Where it will run.
+    pub fn targeting(&self) -> &Targeting {
+        &self.targeting
+    }
+
+    /// Run it where `targeting` says.
+    pub fn run_where(&mut self, targeting: Targeting) {
+        self.targeting = targeting;
+        if self.control == Control::NewTab && !self.offers_new_tab() {
+            self.control = Control::Target;
+        }
+    }
+
+    /// Whether the form asks if it always opens a new tab: the focused pane
+    /// never is one.
+    pub fn offers_new_tab(&self) -> bool {
+        *self.targeting.target() != SnippetTarget::Focused
+    }
+
+    /// Whether leaving would lose something: what was typed or chosen, or a
+    /// selection it started from.
     pub fn is_changed(&self) -> bool {
         let kept = match &self.start {
             Start::Snippet(snippet) => (snippet.name.as_str(), snippet.command.as_str()),
             Start::Empty | Start::Selection { .. } => ("", ""),
         };
         (self.name.editor.text().as_str(), self.command.editor.text().as_str()) != kept
+            || self.targeting != kept_targeting(&self.start)
     }
 
     /// Whether an input method is composing in it.
@@ -144,18 +219,20 @@ impl Draft {
 
     /// What it says, or why that can't be kept.
     pub fn text(&self) -> Result<Text, Said> {
-        Text::new(&self.name.editor.text(), &self.command.editor.text())
+        let text = Text::new(&self.name.editor.text(), &self.command.editor.text())?;
+        Ok(text.running(self.targeting.clone()))
     }
 
-    /// `text` typed, or put in by an input method: a name takes it as one
-    /// line.
+    /// `text` typed, or put in by an input method, in the field that has the
+    /// keys: a name takes it as one line.
     pub fn type_text(&mut self, text: &str) {
-        let typed = match self.field {
-            Field::Name => one_line(text),
-            Field::Command => text.to_string(),
+        let typed = match self.field() {
+            Some(Field::Name) => one_line(text),
+            Some(Field::Command) => text.to_string(),
+            None => return,
         };
-        if !typed.is_empty() {
-            self.focused().insert_text(&typed);
+        if let Some(editor) = self.focused().filter(|_| !typed.is_empty()) {
+            editor.insert_text(&typed);
         }
     }
 
@@ -176,6 +253,14 @@ impl Draft {
             }
         }
         Ok(())
+    }
+}
+
+/// Where what a draft starts from runs.
+fn kept_targeting(start: &Start) -> Targeting {
+    match start {
+        Start::Snippet(snippet) => snippet.targeting.clone(),
+        Start::Empty | Start::Selection { .. } => Targeting::default(),
     }
 }
 

@@ -1,5 +1,5 @@
-//! The settings tab's drop-down lists (as changed again): Echo voice's and the
-//! three sound rows', one list with each row's own choices. A window has at
+//! The settings tab's drop-down lists: Echo voice's, the three sound rows' and
+//! the snippet form's two, one list with each row's own choices. A window has at
 //! most one open, opening one closes any other and the pane and new-tab menus,
 //! and it closes whenever the window shows a tab other than settings, so no
 //! list is left taking keys from another tab. Settings showing another
@@ -8,7 +8,8 @@
 //! The window's own, in memory: nothing of it is sent to a daemon.
 
 use super::super::settings::Settings;
-use super::Workspace;
+use super::snippets::SnippetDropdown;
+use super::{Section, Workspace};
 use crate::language::messages::settings;
 use crate::language::{Message, Said, Theirs};
 use serde_json::{Value, json};
@@ -57,14 +58,17 @@ pub enum DropdownRow {
     Voice,
     /// One of the sound rows.
     Sound(SoundRow),
+    /// One of the snippet form's: its pick is the draft's, not a setting.
+    Snippet(SnippetDropdown),
 }
 
 impl DropdownRow {
-    /// The setting it writes.
+    /// The setting it writes; `state`'s name for one that writes none.
     pub fn key(self) -> &'static str {
         match self {
             DropdownRow::Voice => "echo_voice",
             DropdownRow::Sound(row) => row.key(),
+            DropdownRow::Snippet(row) => row.key(),
         }
     }
 
@@ -74,6 +78,7 @@ impl DropdownRow {
         match self {
             DropdownRow::Voice => settings::voice(),
             DropdownRow::Sound(row) => row.name(),
+            DropdownRow::Snippet(row) => row.name(),
         }
     }
 }
@@ -87,6 +92,10 @@ pub struct Dropdown {
     pub selected: usize,
     /// The first row shown.
     pub top: usize,
+    /// The values of the snippet form's list as it opened: they follow the
+    /// machines there are, so a row could come to mean another under the
+    /// pointer. Then the list closes.
+    offered: Option<Vec<String>>,
 }
 
 /// What the sound rows' lists offer and show.
@@ -120,7 +129,7 @@ impl SoundChoices {
     }
 }
 
-/// What a row's list offers, borrowed from the model, never copied: each
+/// What a row's list offers, borrowed from the model where it can be: each
 /// choice a `(value, name)`, `first`, then `listed`, then the value set by
 /// its own name if it is none of those, so a value set by hand, or no
 /// longer installed, still shows and stays picked.
@@ -132,11 +141,13 @@ pub struct Choices<'a> {
 }
 
 /// The choices a list has between its first and the value set.
-enum Listed<'a> {
+pub(super) enum Listed<'a> {
     /// The voices, `(identifier, name)`.
     Voices(&'a [(String, String)]),
     /// The system sounds, each its own name.
     Sounds(&'a [String]),
+    /// Choices made for the list, `(value, name)`.
+    Made(Vec<(String, Said)>),
 }
 
 impl<'a> Listed<'a> {
@@ -144,13 +155,15 @@ impl<'a> Listed<'a> {
         match self {
             Listed::Voices(voices) => voices.len(),
             Listed::Sounds(sounds) => sounds.len(),
+            Listed::Made(choices) => choices.len(),
         }
     }
 
-    fn get(&self, index: usize) -> Option<(&'a str, Theirs)> {
+    fn get(&self, index: usize) -> Option<(&str, Said)> {
         match self {
-            Listed::Voices(voices) => voices.get(index).map(|(id, name)| (id.as_str(), Theirs::name(name))),
-            Listed::Sounds(sounds) => sounds.get(index).map(|name| (name.as_str(), Theirs::name(name))),
+            Listed::Voices(voices) => voices.get(index).map(|(id, name)| (id.as_str(), Theirs::name(name).into())),
+            Listed::Sounds(sounds) => sounds.get(index).map(|name| (name.as_str(), Theirs::name(name).into())),
+            Listed::Made(choices) => choices.get(index).map(|(value, name)| (value.as_str(), name.clone())),
         }
     }
 
@@ -158,13 +171,14 @@ impl<'a> Listed<'a> {
         match self {
             Listed::Voices(voices) => voices.iter().position(|(id, _)| id == value),
             Listed::Sounds(sounds) => sounds.iter().position(|name| name == value),
+            Listed::Made(choices) => choices.iter().position(|(made, _)| made == value),
         }
     }
 }
 
 impl<'a> Choices<'a> {
     /// `first`, then `listed`, then `set` if it is none of those.
-    fn new(first: (&'static str, Message), listed: Listed<'a>, set: &'a str) -> Choices<'a> {
+    pub(super) fn new(first: (&'static str, Message), listed: Listed<'a>, set: &'a str) -> Choices<'a> {
         let known = set == first.0 || listed.position(set).is_some();
         Choices { first, listed, extra: (!known).then_some(set) }
     }
@@ -175,11 +189,11 @@ impl<'a> Choices<'a> {
     }
 
     /// Choice `index`, `(value, name)`.
-    pub fn get(&self, index: usize) -> Option<(&'a str, Said)> {
+    pub fn get(&self, index: usize) -> Option<(&str, Said)> {
         let listed = self.listed.len();
         match index {
             0 => Some((self.first.0, self.first.1.clone().into())),
-            i if i <= listed => self.listed.get(i - 1).map(|(value, name)| (value, name.into())),
+            i if i <= listed => self.listed.get(i - 1),
             i if i == listed + 1 => self.extra.map(|value| (value, Theirs::name(value).into())),
             _ => None,
         }
@@ -197,9 +211,14 @@ impl<'a> Choices<'a> {
     }
 
     /// Every choice, in order.
-    pub fn iter(&self) -> impl Iterator<Item = (&'a str, Said)> + '_ {
+    pub fn iter(&self) -> impl Iterator<Item = (&str, Said)> + '_ {
         (0..self.count()).filter_map(|i| self.get(i))
     }
+}
+
+/// The values `row`'s list offers, where they may change while it is open.
+fn offered(row: DropdownRow, choices: &Choices<'_>) -> Option<Vec<String>> {
+    matches!(row, DropdownRow::Snippet(_)).then(|| choices.iter().map(|(value, _)| value.to_string()).collect())
 }
 
 /// Scroll `list` so its selected row, of `n`, is among those shown.
@@ -237,15 +256,17 @@ impl Workspace {
             DropdownRow::Sound(_) => {
                 Choices::new(("off", settings::choice_off()), Listed::Sounds(&self.sounds.choices.system), set)
             }
+            DropdownRow::Snippet(row) => self.snippet_choices(row, set),
         }
     }
 
     /// The value `row` has set: `system` for the system's voice, `off`
-    /// for no sound.
+    /// for no sound, nothing for a snippet that names none.
     pub fn dropdown_set(&self, row: DropdownRow) -> &str {
         match row {
             DropdownRow::Voice => self.echo.voice.as_deref().unwrap_or("system"),
             DropdownRow::Sound(sound) => self.sounds.choices.set(sound).unwrap_or("off"),
+            DropdownRow::Snippet(row) => self.snippet_choice(row),
         }
     }
 
@@ -264,7 +285,7 @@ impl Workspace {
         }
         let choices = self.dropdown_choices(row);
         let selected = choices.position(self.dropdown_set(row)).unwrap_or(0);
-        let mut list = Dropdown { row, selected, top: 0 };
+        let mut list = Dropdown { row, selected, top: 0, offered: offered(row, &choices) };
         keep_in_view(&mut list, choices.count());
         let win = self.win_mut();
         win.pane_menu = None;
@@ -295,19 +316,38 @@ impl Workspace {
     /// the window to write (and preview).
     pub fn dropdown_pick(&mut self, index: Option<usize>) -> Option<(DropdownRow, String)> {
         let list = self.win_mut().dropdown.take()?;
-        let (value, _) = self.dropdown_choices(list.row).get(index.unwrap_or(list.selected))?;
+        if self.is_stale(&list) {
+            return None;
+        }
+        let choices = self.dropdown_choices(list.row);
+        let (value, _) = choices.get(index.unwrap_or(list.selected))?;
         Some((list.row, value.to_string()))
     }
 
+    /// Whether `list` is the snippet form's and no longer offers what it
+    /// opened with: the form has closed, or a machine came or went.
+    fn is_stale(&self, list: &Dropdown) -> bool {
+        let DropdownRow::Snippet(_) = list.row else { return false };
+        let form = self.settings_section == Section::Snippets && self.snippets.draft.is_some();
+        !form || list.offered != offered(list.row, &self.dropdown_choices(list.row))
+    }
+
     /// Close each window's list while the window shows a tab other than
-    /// settings. Another section shown keeps it open, its row out of view,
-    /// until a pick, Escape or a click outside ("Keep it open").
+    /// settings, and one gone stale. Another section shown keeps a setting's
+    /// open, its row out of view, until a pick, Escape or a click outside
+    /// ("Keep it open").
     pub fn close_hidden_dropdowns(&mut self) {
+        let stale: Vec<_> = self
+            .windows
+            .iter()
+            .filter(|(_, view)| view.dropdown.as_ref().is_some_and(|list| self.is_stale(list)))
+            .map(|(window, _)| *window)
+            .collect();
         let settings = self.settings_tab;
         for (window, view) in self.windows.iter_mut() {
             let shown =
                 settings.is_some_and(|pane| self.layout.active_in(*window).is_some_and(|t| t.root.contains(pane)));
-            if !shown {
+            if !shown || stale.contains(window) {
                 view.dropdown = None;
             }
         }

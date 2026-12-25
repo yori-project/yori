@@ -8,6 +8,7 @@ mod form;
 mod keys;
 mod pointer;
 mod running;
+mod targeting;
 
 use super::canvas::{Canvas, Type};
 use super::scene::{Target, over};
@@ -15,7 +16,7 @@ use super::text::Face;
 use crate::language::messages::snippets as says;
 use crate::language::{Message, Shown, Theirs};
 use crate::model::layout::Rect;
-use crate::model::snippets::{Extent, Field, Snippet, shown_command};
+use crate::model::snippets::{Extent, Field, Snippet, Targeting, shown_command};
 use crate::model::theme::Rgba;
 use crate::model::workspace::Workspace;
 
@@ -44,6 +45,8 @@ pub enum Hit {
     Delete(String),
     /// A field of the form.
     Field(Field),
+    /// The form's switch for always opening a new tab.
+    NewTab,
     /// The form's "Save".
     Save,
     /// The form's "Cancel".
@@ -72,13 +75,14 @@ pub(super) fn draw(c: &mut Canvas, w: &Workspace, column: Rect) -> f32 {
         (false, true) => form::Keys::Typing,
         (false, false) => form::Keys::Elsewhere,
     };
+    let form = form::Form { w, draft, keys };
     if column.w >= 2.0 * BESIDE_LEAST + GAP {
         let half = (column.w - GAP) / 2.0;
         let left = rows(c, w, Rect { w: half, ..column });
-        let right = form::draw(c, draft, keys, Rect { x: column.x + half + GAP, w: half, ..column });
+        let right = form::draw(c, &form, Rect { x: column.x + half + GAP, w: half, ..column });
         return left.max(right);
     }
-    let y = form::draw(c, draft, keys, column) + GAP;
+    let y = form::draw(c, &form, column) + GAP;
     rows(c, w, Rect { y, ..column })
 }
 
@@ -104,10 +108,12 @@ fn rows(c: &mut Canvas, w: &Workspace, column: Rect) -> f32 {
         }
         y = card.bottom() + GAP;
     }
-    wrapped(c, says::plain_text(), Rect { y, ..column })
+    y = wrapped(c, says::plain_text(), Rect { y, ..column });
+    wrapped(c, says::shown_in_listing(), Rect { y, ..column })
 }
 
-/// A snippet's row: its name over its command's first line, and its bin.
+/// A snippet's row: its name, and where it runs where it says, over its
+/// command's first line, and its bin.
 fn row(c: &mut Canvas, w: &Workspace, snippet: &Snippet, at: Rect) {
     let ui = c.ui();
     let target = Target::Snippets(Hit::Row(snippet.handle.clone()));
@@ -122,7 +128,8 @@ fn row(c: &mut Canvas, w: &Workspace, snippet: &Snippet, at: Rect) {
     let named = Type { face: Face::UiSemibold, size: c.look.ui_size, colour: ui.text };
     let name = || Theirs::name(&snippet.name);
     let shown = c.look.show(name());
-    c.fitted_shown(words, named, shown);
+    let named_w = tag(c, w, &snippet.targeting, words) - words.x;
+    c.fitted_shown(Rect { w: named_w, ..words }, named, shown);
     let quiet = Type { face: Face::Mono, size: c.look.ui_size * 12.0 / 13.0, colour: ui.label };
     let line = OneLine::fitted(c, quiet, &snippet.command, words.w);
     line.draw(c, quiet, Rect { y: words.y + 19.0, h: LINE, ..words });
@@ -131,6 +138,24 @@ fn row(c: &mut Canvas, w: &Workspace, snippet: &Snippet, at: Rect) {
     let lit = c.look.hover.as_ref() == Some(&target);
     bin_icon(c, bin, if lit { ui.text } else { ui.label });
     c.s.hit_area(bin, target, c.look.show(says::delete_named(name())));
+}
+
+/// How much of a row the tag may take, and what is before it.
+const TAG_SHARE: f32 = 0.5;
+const TAG_GAP: f32 = 12.0;
+
+/// Where a snippet runs, at the right of `at`, in a warning's colour where
+/// there is no such machine or agent: where what is before it ends.
+fn tag(c: &mut Canvas, w: &Workspace, targeting: &Targeting, at: Rect) -> f32 {
+    let Some(tag) = w.snippet_tag(targeting) else { return at.right() };
+    let in_doubt = w.machine_in_doubt(targeting).or_else(|| w.agent_in_doubt(targeting)).is_some();
+    let colour = if in_doubt { c.ui().needs_you_text } else { c.ui().label };
+    let set = Type { face: Face::Ui, size: c.look.ui_size * 12.0 / 13.0, colour };
+    let tag = c.look.languages.show(&tag);
+    let tag = c.fonts.fit_shown(set.face, set.size, tag, at.w * TAG_SHARE);
+    let x = at.right() - c.measure(set, tag.text());
+    c.text(Rect { x, ..at }, set, tag);
+    x - TAG_GAP
 }
 
 /// Between a command's first line and how many more it has.

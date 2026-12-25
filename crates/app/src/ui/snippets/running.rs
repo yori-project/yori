@@ -4,6 +4,7 @@
 use crate::language::Said;
 use crate::language::messages::refusals;
 use crate::model::commands::Command;
+use crate::model::viewer::Editor;
 use crate::ui::App;
 
 impl App {
@@ -14,7 +15,7 @@ impl App {
             // A paste asked before it goes before it.
             Command::RunSnippet if self.paste_reading => Err(refusals::still_pasting().into()),
             Command::SelectAll if self.workspace.snippet_form_shown() => {
-                self.workspace.change_draft(|d| d.focused().select_all());
+                self.edit_field(Editor::select_all);
                 Ok(())
             }
             Command::CreateSnippet => {

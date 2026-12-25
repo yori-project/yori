@@ -14,6 +14,7 @@
 //! ([`super::jump_order::keep`]).
 
 use super::jump_order::group;
+use super::snippets::Targeting;
 use crate::language::{Languages, Said, Shown};
 
 mod score;
@@ -45,6 +46,18 @@ pub struct Item {
     pub detail: Option<Said>,
     /// The key that runs it, for a command that has one.
     pub key: Option<String>,
+    /// Where it runs, for a snippet that says more than the focused pane.
+    pub runs: Option<Runs>,
+}
+
+/// Where a snippet runs, as the snippet itself says: with it, a snippet that
+/// comes to run elsewhere is no longer the one that was selected.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Runs {
+    /// As its file has it.
+    pub targeting: Targeting,
+    /// As its row says it: "Shell · build".
+    pub tag: Said,
 }
 
 #[cfg(test)]
@@ -67,6 +80,8 @@ pub struct Listed {
     pub detail: Option<Shown>,
     /// The key that runs it.
     pub key: Option<String>,
+    /// Where a snippet runs, and how its row says that.
+    pub runs: Option<(Targeting, Shown)>,
 }
 
 /// A result: which item, its score, and which characters of its title matched.
@@ -106,7 +121,8 @@ impl Candidate {
         }
         let detail = item.detail.map(|detail| languages.show(&detail));
         let folded = fold(title.text());
-        Candidate { item: Listed { target: item.target, title, detail, key: item.key }, folded, also }
+        let runs = item.runs.map(|runs| (runs.targeting, languages.show(&runs.tag)));
+        Candidate { item: Listed { target: item.target, title, detail, key: item.key, runs }, folded, also }
     }
 
     /// How well `query` finds it, and where in its title it matched.
@@ -209,6 +225,14 @@ impl Jump {
     /// The item Enter picks.
     pub fn selected_item(&self) -> Option<&Listed> {
         self.result(self.selected?)
+    }
+
+    /// The handle of the snippet Enter runs, if it is one.
+    pub fn selected_handle(&self) -> Option<&str> {
+        match &self.selected_item()?.target {
+            Target::Snippet(handle) => Some(handle),
+            _ => None,
+        }
     }
 
     /// The whole command of the snippet Enter runs, if it is one.

@@ -3179,7 +3179,8 @@ and for tools optional script extensions `match_ext`), detected
 an editor's `remote` form for another machine's folders;
 an agent's `conversation` and `resume` forms: each start of
 it then gets a new id, which the session history's Resume carries on,
-`model::catalog::conversation`) and drawn (`mark`, and its official
+`model::catalog::conversation`; and its `prompt` form, for a first prompt,
+`model::catalog::prompt`) and drawn (`mark`, and its official
 `icon` where there is one). The pane bar, tab strip and sidebar terminal
 rows pick the icon from the terminal's foreground program, which the
 daemon reports by name (its `name`, and an interpreter's `script`), matched in order: exact `script`, script
@@ -3789,8 +3790,9 @@ the app keeps, per terminal, the last record any channel took.
   and `turn`; `null` until the daemon has said one), the sounds in
   `sounds`, as the bell's, with `sounds.system`, the system sounds the
   rows offer; and `dropdown`, null or the open list: its `row`
-  (`"echo_voice"`, `"bell_sound"`, `"needs_you_sound"` or
-  `"finished_sound"`), its `items` by name as shown, `selected`, `top`
+  (`"echo_voice"`, `"bell_sound"`, `"needs_you_sound"`,
+  `"finished_sound"`, or `"snippet_machine"` or `"snippet_target"` in a
+  snippet's form), its `items` by name as shown, `selected`, `top`
   and `rows` (how many show at once). A button is labelled "<row>:
   <shown>" ("Bell sound: Glass"), each row of its list "<row> option:
   <name>" ("Bell sound option: Glass").
@@ -4554,7 +4556,8 @@ on a keycap, the selected one lime as the sidebar's current row.
 
 Status: **Built** (`crates/app/src/model/snippets.rs`,
 `model/workspace/snippets.rs`, `config/snippets.rs`, `ui/snippets.rs`;
-[design](designs/snippets.md)).
+designs: [snippets](designs/snippets.md),
+[where they run](designs/snippet-targets.md)).
 
 A **snippet** is a command kept under a name and run by picking that name in
 Jump anywhere. They are this device's own, in `snippets.toml` in the config
@@ -4565,6 +4568,9 @@ folder:
 id = "4f2c91d077aba91e"   # the app's; leave it out of one you write
 name = "Start the web server"
 command = "npm run dev"
+machine = "build"         # optional: the machine it runs on
+target = "shell"          # optional: "shell", or an agent's id
+new_tab = true            # optional: never in the pane in front
 ```
 
 **They are plain text.** Anyone who can read this user's files can read them,
@@ -4576,14 +4582,16 @@ permissions of one already there.
   the start of its command, and the one selected shows up to three lines of
   it under the results. Enter, or a click, hands the whole command and one
   Enter to the focused terminal, on whichever machine it is, and the card
-  closes. It goes as a paste does, so a program that asks for bracketed paste
+  closes; one that says where it runs goes there ("Where one runs", below).
+  It goes as a paste does, so a program that asks for bracketed paste
   takes it as one. With nobody driving, it takes the terminal, as a first key
   does (D26).
 - **What is already typed on the line stays, and the command joins onto
   it**: the app can't tell what is there. With `rm ` typed, a snippet `ls`
   runs `rm ls`.
-- **It goes to whatever runs in the pane**, a shell or not. Where that is
-  known and isn't a shell, the footer names it: "run in Vim".
+- **It goes to whatever runs in the pane**, a shell or not, unless it says
+  what it is for. Where that is known and isn't a shell, the footer names it:
+  "run in Vim".
 - **Refused, with nothing sent**, the card staying open and its footer saying
   why: someone else drives, or this person only watches; there is no
   terminal, or it has ended; its machine isn't answering (it never runs
@@ -4594,15 +4602,19 @@ permissions of one already there.
   the moment before the app knows its machine stopped answering waits as
   typed keys do, and runs if that connection comes back.
 - **A held Enter runs nothing**: only a new press does. When the snippet
-  selected changes in the file while the card is open, nothing is selected
-  until the person moves or types.
+  selected changes in the file while the card is open, where it runs
+  included, nothing is selected until the person moves or types.
 - **Making one.** Select the command in a terminal or a viewer and pick
   "Create snippet" in the pane menu: Settings opens on Snippets with the
   command filled in and Name waiting; saved, the keyboard goes back to that
   pane. Or "New snippet" in Settings → Snippets, where a row opens the one it
   shows and its bin asks to delete it.
-- **The form.** Name is one line; Enter or Tab goes on to Command. In
-  Command, Enter is a new line and Tab a tab, and Shift+Tab goes back.
+- **The form.** Name is one line; Enter goes on to Command. Tab goes from
+  Name to Machine, Target, "Always open a new tab" while it is shown, and
+  Command, and Shift+Tab back. In Command, Enter is a new line and Tab a tab.
+  Enter, Space or ↓ opens the list of Machine or Target, whose keys are every
+  drop-down list's, and Enter or Space turns the switch. Nothing typed or
+  composed under an open list reaches a field, and ⌘Enter still saves.
   ⌘Enter (Ctrl+Enter off the Mac) or "Save" saves, Escape or "Cancel" leaves.
   Selecting, copying, pasting and undo are the file editor's, and an input
   method composes in either field. Beside the rows where the section is at
@@ -4619,6 +4631,57 @@ permissions of one already there.
   file since the form opened, or the file can't be read.
 - **Bounds**: a name of 200 characters, one of a kind letter case aside; a
   command of 65,523 bytes, so that it goes as one input; a file of 1 MiB.
+
+#### Where one runs
+
+A snippet that says nothing of it runs in the focused pane, whatever is there,
+and never opens a tab. The form has three controls for the rest, and the file a
+key for each:
+
+- **Machine** (`machine`): "Current machine", the focused terminal's (with
+  none focused, the machine starred), or one this home owns. The form writes
+  the machine's fingerprint, so a rename changes nothing; by hand its name
+  does too. A snippet for a machine never runs on another.
+- **Target** (`target`): "Focused pane"; "Shell" (`"shell"`); or an agent of
+  the catalog, by its id. With a machine picked that has been looked at, the
+  list has the agents installed there. A pane in front, on the right machine,
+  whose program is that shell or agent takes the command as above; otherwise
+  a new tab opens for it.
+- **Always open a new tab** (`new_tab`), for a shell or an agent: one opens
+  even with a matching pane in front.
+
+What Enter would do is said in Jump anywhere's footer before it is pressed:
+"run in new shell on build", "start Claude Code on build"; the row says what
+isn't the default ("build", "Shell · build"). Both come from the plan that
+Enter then carries out (`Workspace::snippet_plan`), so they can't disagree.
+
+- **The new tab** opens after the focused one, in its session and folder,
+  where the focused pane is on that machine and its session may be changed;
+  else in a new session there, in the home folder.
+- **A new shell** is the machine's own, a login and interactive one, so its
+  startup files, aliases and `PATH` apply. The shell stays, to go on in, once
+  the command ends or Ctrl+C stops it. The command isn't in its history, one
+  that runs `exit` ends the tab, and Ctrl+C stops only the program that is
+  running: what follows it in the snippet still runs.
+- **A new agent** gets the command as its first prompt, one argument on its
+  command line (the catalog's `prompt`; [app-agents.md](app-agents.md)), so
+  it is never taken for an option or a command of the agent's.
+- **Refused, with nothing opened or sent**, in the footer: no machine of that
+  name, or more than one; a machine shared with this person, where they can't
+  start a terminal; one that isn't answering, or whose programs are still
+  being looked up; an agent that isn't installed there, or can't be given a
+  prompt as it starts (open it, then run the snippet again); a matching pane
+  that is still starting, or that someone else drives; and an agent waiting
+  for an answer, which the command would otherwise give.
+- **Others can see a command that opens a tab**: it is in that terminal's
+  listing and its session's history, and in the machine's list of processes,
+  where typed keys aren't. In a shared session its members see the tab.
+- **By hand.** A key of the wrong type or an empty one drops that entry,
+  reported with its line, rather than run it somewhere else. A machine or an
+  agent there is none of is kept, warned about in Settings and refused when
+  run. `new_tab = true` with no `target` means a shell.
+- An app older than these keys ignores them, and runs the snippet in the
+  focused pane.
 
 ## The app (part 1)
 
@@ -5134,12 +5197,15 @@ running"); a socket nothing answers on is replaced.
   field with the keyboard: machine, field, text, saving, elsewhere) and
   `scroll`; and `menu` and `rows`, the narrow tab's button and every
   row as drawn: "Jump anywhere, settings and themes in part 1"),
-  `snippets` (`items`, each `id`, `name` and `command`; `file`; `status`,
+  `snippets` (`items`, each `id`, `name`, `command`, `machine` and `target`,
+  as in the file or null, and `new_tab`; `file`; `status`,
   `saved`, `couldn't save: …` or null; `saving`; `selected`, the row the
   arrow keys are on; and `form`, null while none is open: `editing` (the id
   it changes, or null), `from` (the pane it was made from, or null), `name`,
-  `command`, `field` (`name` or `command`, which has the keys), `selection`,
-  `marked`, `changed`, `error` and `rects`, each field's text as drawn),
+  `command`, `machine`, `target`, `new_tab`, `field` (what has the keys:
+  `name`, `machine`, `target`, `new_tab` or `command`), `selection` and
+  `marked` (null while no text field has them), `changed`, `error` and
+  `rects`, each field's text as drawn),
   `agents_view` (null while it isn't open:
   `tab`, `pane`, `shown`, `order` (`urgency` or `machine`), `mine_only`,
   `empty` (its words, or null), `groups` (each `group`: the state's word or

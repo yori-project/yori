@@ -54,19 +54,21 @@ pub(super) fn checked(
         return Err(format!("{id}: an agent with a conversation has an id of at most {MAX_CONVERSATION_PROGRAM}"));
     }
     for (name, form) in [("conversation", &new), ("resume", &resume)] {
-        check_form(id, name, form)?;
+        check_form(id, name, form, PLACEHOLDER)?;
     }
     Ok(Some(Forms { new, resume }))
 }
 
-fn check_form(id: &str, name: &str, form: &[String]) -> Result<(), String> {
+/// Refuse a `form`, entry `id`'s `name`, that isn't argv pieces with
+/// `placeholder` once, as one whole piece.
+pub(super) fn check_form(id: &str, name: &str, form: &[String], placeholder: &str) -> Result<(), String> {
     if form.is_empty() || form.iter().any(|a| a.is_empty() || a.contains('\0')) {
         return Err(format!("{id}: {name} must be argv pieces"));
     }
-    let whole = form.iter().filter(|a| *a == PLACEHOLDER).count();
-    let inside = form.iter().filter(|a| a.contains(PLACEHOLDER)).count();
+    let whole = form.iter().filter(|a| *a == placeholder).count();
+    let inside = form.iter().filter(|a| a.contains(placeholder)).count();
     if whole != 1 || inside != 1 {
-        return Err(format!("{id}: {name} has {PLACEHOLDER} once, as an argument of its own"));
+        return Err(format!("{id}: {name} has {placeholder} once, as an argument of its own"));
     }
     Ok(())
 }

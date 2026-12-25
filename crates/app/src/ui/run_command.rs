@@ -77,15 +77,13 @@ impl App {
     }
 
     fn finish_input_command(&mut self, command: Command) -> bool {
-        let is_input = matches!(
-            command,
-            Command::LineStart
-                | Command::LineEnd
-                | Command::DeleteToLineStart
-                | Command::SendText
-                | Command::RunSnippet
-        );
-        if is_input && let Some(pane) = self.workspace.layout.focused() {
+        let is_input =
+            matches!(command, Command::LineStart | Command::LineEnd | Command::DeleteToLineStart | Command::SendText);
+        // A snippet may have opened a tab of its own instead.
+        let ran_here = command == Command::RunSnippet && self.workspace.types_into_focused();
+        if (is_input || ran_here)
+            && let Some(pane) = self.workspace.layout.focused()
+        {
             self.sent_input(pane, Instant::now());
             return true;
         }

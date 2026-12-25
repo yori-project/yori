@@ -57,6 +57,17 @@ more entries (the stand-in agent).
   `resume` with that id (client.md, The session history tab). In the
   first catalog only the first agent has them, the only one checked
   that takes an id to start with.
+- **A first prompt**: an agent entry may have `prompt`, its argv pieces
+  after `start` and `conversation` with `{prompt}`, an argument of its own,
+  for the text. A snippet for that agent (client.md, "Where one runs")
+  starts it so. The pieces before it must make the program take whatever
+  follows as a prompt, never as an option or a command of its own, checked
+  against the program itself before an entry has them. Where a program looks
+  for its commands even after them, `prompt_pad_single_word = true` puts a
+  space after a prompt of one word, which no command has. `resume` never has
+  a prompt. An agent without the form starts with none, and a snippet types
+  into it only once it is open. `shell` is no entry's id: a snippet's
+  `target` has it for the machine's own shell.
 - The **new-tab menu** (the strip's `+`, `tab.new-menu`) offers a terminal,
   then the agents installed on the focused pane's machine, numbered 1–9.
   The pin quick actions offer the **favourite agent** (the `agent`

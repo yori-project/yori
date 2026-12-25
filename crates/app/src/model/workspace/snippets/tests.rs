@@ -4,11 +4,12 @@ use super::super::super::pane::{InputError, driver_for_tests};
 use super::super::super::snippets::{Change, Field, MAX_COMMAND, Snippet, Start};
 use super::super::tests::{T, connected_one};
 use super::super::{Effect, Section, Workspace};
+use super::Plan;
 use crate::language::{InEnglish as _, Said};
 use yori_client::Program;
 
 fn snippet(handle: &str, name: &str, command: &str) -> Snippet {
-    Snippet { handle: handle.into(), name: name.into(), command: command.into() }
+    Snippet { handle: handle.into(), name: name.into(), command: command.into(), targeting: Default::default() }
 }
 
 /// A workspace whose one pane shows a shell this device drives, with the
@@ -103,15 +104,17 @@ fn a_snippet_waits_for_no_paste_being_sent() {
 #[test]
 fn a_program_that_isnt_a_shell_is_named() {
     let (mut w, pane) = at_a_shell();
-    let mut in_program = |name: &str| {
-        w.panes.get_mut(&pane).unwrap().program = Some(Program { name: name.into(), script: None });
-        w.snippet_runs_in()
+    let mut in_program = |name: Option<&str>| {
+        w.panes.get_mut(&pane).unwrap().program = name.map(|name| Program { name: name.into(), script: None });
+        match w.snippet_plan(&w.snippets.list[0]).unwrap() {
+            Plan::Here { pane: here, program } if here == pane => program,
+            other => panic!("{other:?}"),
+        }
     };
-    assert_eq!(in_program("zsh"), None);
-    assert_eq!(in_program("vim").as_deref(), Some("Vim"), "as the catalog calls it");
-    assert_eq!(in_program("psql-ish").as_deref(), Some("psql-ish"));
-    w.panes.get_mut(&pane).unwrap().program = None;
-    assert_eq!(w.snippet_runs_in(), None, "not known: nothing is claimed");
+    assert_eq!(in_program(Some("zsh")), None);
+    assert_eq!(in_program(Some("vim")).as_deref(), Some("Vim"), "as the catalog calls it");
+    assert_eq!(in_program(Some("psql-ish")).as_deref(), Some("psql-ish"));
+    assert_eq!(in_program(None), None, "not known: nothing is claimed");
 }
 
 /// The form open on `pane`'s selection, "echo hi", named "Hi".
@@ -129,7 +132,7 @@ fn a_selection_becomes_a_draft_and_saving_it_goes_back_to_its_pane() {
     let (mut w, pane) = from_a_selection();
     assert!(w.snippet_form_shown());
     let draft = w.snippets.draft.as_ref().unwrap();
-    assert_eq!((draft.field, draft.pane()), (Field::Name, Some(pane)));
+    assert_eq!((draft.field(), draft.pane()), (Some(Field::Name), Some(pane)));
     w.save_draft(false);
     let Some(Change::Add(text)) = w.snippets.take_change() else { panic!("nothing to write") };
     assert_eq!((text.name(), text.command()), ("Hi", "echo hi"));
@@ -171,7 +174,7 @@ fn saving_waits_for_a_paste_or_a_composition_and_an_empty_one_is_refused() {
         w.snippets.draft.as_ref().unwrap().error.as_ref().expect("why").in_english()
     };
     assert!(refused(&mut w, true).contains("paste"));
-    w.change_draft(|d| d.focused().marked = Some("に".into()));
+    w.change_draft(|d| d.focused().unwrap().marked = Some("に".into()));
     assert!(refused(&mut w, false).contains("input method"));
     w.cancel_draft();
     w.answer(true);

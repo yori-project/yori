@@ -3,10 +3,11 @@
 use super::*;
 use crate::language::{Languages, OwnPack, Tag, Theirs, messages, read};
 use crate::model::commands::Command;
+use crate::model::snippets::SnippetTarget;
 use std::sync::Arc;
 
 fn command(c: Command) -> Item {
-    Item { target: Target::Command(c), title: c.title(), detail: None, key: None }
+    Item { target: Target::Command(c), title: c.title(), detail: None, key: None, runs: None }
 }
 
 fn session(id: &str) -> Item {
@@ -15,6 +16,7 @@ fn session(id: &str) -> Item {
         title: Theirs::name(id).into(),
         detail: Some(messages::jump::session().into()),
         key: None,
+        runs: None,
     }
 }
 
@@ -165,7 +167,7 @@ fn the_selection_stays_on_the_same_thing_when_the_list_changes() {
 
 fn snippet(handle: &str, name: &str, command: &str) -> Item {
     let (title, detail) = (Theirs::name(name).into(), Some(Theirs::typed(command).into()));
-    Item { target: Target::Snippet(handle.into()), title, detail, key: None }
+    Item { target: Target::Snippet(handle.into()), title, detail, key: None, runs: None }
 }
 
 #[test]
@@ -187,6 +189,27 @@ fn a_selected_snippet_that_changes_or_goes_leaves_nothing_selected() {
     j.selected = Some(first);
     j.set_items(vec![session("b")], &[], &english);
     assert_eq!(at(&j), None, "gone");
+}
+
+#[test]
+fn a_selected_snippet_that_comes_to_run_elsewhere_leaves_nothing_selected() {
+    let english = Languages::default();
+    let build = |new_tab| Targeting::new(Some("build".into()), SnippetTarget::Shell, new_tab);
+    let listed = |runs: Option<Targeting>| {
+        // The same words each time: what the file says is what counts.
+        let runs = runs.map(|targeting| Runs { targeting, tag: Theirs::name("tag").into() });
+        vec![Item { runs, ..snippet("a", "A", "ls") }]
+    };
+    let shell = Targeting::default().in_target(SnippetTarget::Shell);
+    let ways = [None, Some(build(false)), Some(build(true)), Some(build(true).on(None)), Some(shell)];
+    for (i, before) in ways.iter().enumerate() {
+        for (j, after) in ways.iter().enumerate() {
+            let mut jump = Jump::new(listed(before.clone()), &[], &english);
+            assert_eq!(jump.selected_handle(), Some("a"));
+            jump.set_items(listed(after.clone()), &[], &english);
+            assert_eq!(jump.selected.is_some(), i == j, "{before:?} then {after:?}");
+        }
+    }
 }
 
 /// A language of the person's own with only "Split right" translated.
