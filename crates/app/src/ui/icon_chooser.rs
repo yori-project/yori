@@ -5,7 +5,7 @@
 
 use super::event_loop::send;
 use super::user_event::UserEvent;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use winit::event_loop::EventLoopProxy;
 
@@ -20,7 +20,7 @@ pub(super) fn pick_icon_file(proxy: Arc<Mutex<EventLoopProxy<UserEvent>>>, icons
 }
 
 #[cfg(target_os = "macos")]
-fn choose_native(_icons_folder: &PathBuf) -> Option<PathBuf> {
+fn choose_native(_icons_folder: &Path) -> Option<PathBuf> {
     use objc2::MainThreadMarker;
     use objc2_app_kit::NSOpenPanel;
     use objc2_foundation::NSString;
@@ -50,7 +50,7 @@ fn choose_native(_icons_folder: &PathBuf) -> Option<PathBuf> {
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
-fn choose_native(icons_folder: &PathBuf) -> Option<PathBuf> {
+fn choose_native(icons_folder: &Path) -> Option<PathBuf> {
     if let Some(path) = run_chooser(
         "zenity",
         &[
@@ -82,11 +82,11 @@ fn run_chooser(program: &str, args: &[&str]) -> Option<Option<PathBuf>> {
 }
 
 #[cfg(windows)]
-fn choose_native(_icons_folder: &PathBuf) -> Option<PathBuf> {
+fn choose_native(_icons_folder: &Path) -> Option<PathBuf> {
     use std::ffi::OsString;
     use std::os::windows::ffi::{OsStrExt, OsStringExt};
     use windows_sys::Win32::UI::Controls::Dialogs::{
-        GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_PATHMUSTEXIST, OPENFILENAMEW,
+        GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST, OPENFILENAMEW,
     };
 
     let mut buffer = vec![0u16; 4096];
@@ -98,7 +98,7 @@ fn choose_native(_icons_folder: &PathBuf) -> Option<PathBuf> {
     ofn.lpstrFile = buffer.as_mut_ptr();
     ofn.nMaxFile = buffer.len() as u32;
     ofn.lpstrTitle = title.as_ptr();
-    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
     let ok = unsafe { GetOpenFileNameW(&mut ofn) };
     if ok == 0 {
         return None;
