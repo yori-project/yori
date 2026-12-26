@@ -67,7 +67,7 @@ pub fn shell_command_argv(installed: &Installed, command: &str) -> Vec<String> {
 /// aborts the rest of `$1`, resets `INT`, and replaces it with a fresh
 /// interactive login shell.
 const POSIX_THEN_SHELL: &str =
-    r#"set +m 2>/dev/null; trap 'trap - INT; exec "$0" -l -i' INT; eval "$1"; trap - INT; exec "$0" -l -i"#;
+    r#"set +m 2>/dev/null; trap 'trap - INT; exec "$0" -l -i' INT; eval -- "$1"; trap - INT; exec "$0" -l -i"#;
 
 /// Run the first argument, then the shell the second names.
 const FISH_THEN_SHELL: &str = "eval $argv[1]; exec $argv[2] -l -i";

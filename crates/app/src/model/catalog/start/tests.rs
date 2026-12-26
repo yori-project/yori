@@ -32,7 +32,7 @@ fn a_command_and_the_shell_after_it_are_arguments_of_their_own() {
     assert_eq!(argv[..4], ["/usr/bin/zsh", "-l", "-i", "-c"]);
     assert_eq!(
         argv[4],
-        r#"set +m 2>/dev/null; trap 'trap - INT; exec "$0" -l -i' INT; eval "$1"; trap - INT; exec "$0" -l -i"#
+        r#"set +m 2>/dev/null; trap 'trap - INT; exec "$0" -l -i' INT; eval -- "$1"; trap - INT; exec "$0" -l -i"#
     );
     assert_eq!(argv[5..], ["/usr/bin/zsh", "-x 'y'"]);
     let argv = shell_command_argv(&with_shell("/opt/bin/fish"), "ls");
@@ -91,7 +91,11 @@ fn a_command_runs_as_typed_with_the_persons_aliases_and_a_shell_goes_on_after_it
         assert!(then.contains('i'), "{shell}: interactive: {out}");
         assert!(out.contains("hello again"), "{shell}: its aliases too: {out}");
     }
-    let out = printed("/bin/sh", &home, "-not-a-command || echo ran", "echo after\n");
-    assert!(out.contains("ran") && out.contains("after"), "{out}");
+    for shell in
+        ["/bin/sh", "/bin/bash", "/bin/zsh", "/usr/bin/zsh"].into_iter().filter(|shell| PathBuf::from(shell).exists())
+    {
+        let out = printed(shell, &home, "-not-a-command || echo ran", "echo after\n");
+        assert!(out.contains("ran") && out.contains("after"), "{shell}: {out}");
+    }
     std::fs::remove_dir_all(&home).unwrap();
 }
