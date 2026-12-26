@@ -5213,6 +5213,15 @@ fn clipboard_owner(app: &Smoke, text: &[u8]) -> Child {
     child
 }
 
+/// What another program reads from the macOS pasteboard now.
+#[cfg(target_os = "macos")]
+fn clipboard_text(_app: &Smoke) -> String {
+    let out =
+        Command::new("/usr/bin/pbpaste").stdin(Stdio::null()).stderr(Stdio::null()).output().expect("running pbpaste");
+    assert!(out.status.success(), "pbpaste failed: {:?}", out.status);
+    String::from_utf8(out.stdout).expect("pbpaste output was not UTF-8")
+}
+
 /// What another program reads from the clipboard of `app`'s display now.
 #[cfg(all(unix, not(target_os = "macos")))]
 fn clipboard_text(app: &Smoke) -> String {
