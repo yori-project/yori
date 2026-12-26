@@ -113,7 +113,7 @@ async fn a_snippets_new_shell_tab_can_be_gone_on_in(w: &mut World) -> Result<()>
     let ben = w.person("ben").owner_on(&laptop).await?;
     let agent = ben.start(&laptop, "agent", Program::FakeAgent).await?;
     let alice = alice_at(w, &laptop, &agent).await?;
-    let wait = "echo waiting-$((1+1)); sleep 600";
+    let wait = "echo waiting-$((1+1)); sleep 600; echo never-after-stop";
     let file = entry("Greet", "greet $((6*7))", "target = \"shell\"")
         + &entry("Wait", wait, "target = \"shell\"\nnew_tab = true");
     has_snippets(&alice, &file, &[("Greet", "greet $((6*7))"), ("Wait", wait)]).await?;
@@ -138,6 +138,12 @@ async fn goes_on_once_stopped(alice: &Person, laptop: &Machine) -> Result<()> {
     alice.sees_in_front(laptop, "waiting-2").await?;
     stops_it_and_greets(alice, "after-$((3+3))").await?;
     alice.sees_in_front(laptop, "hello-after-6").await?;
+    alice
+        .sees_that("never ran what followed Ctrl+C", |s| {
+            let text = s["panes"].as_array().and_then(|p| p.iter().find(|p| p["focused"] == true));
+            text.is_none_or(|p| !p["screen"].as_str().unwrap_or_default().contains("never-after-stop"))
+        })
+        .await?;
     // Ctrl+C is the shell's own again: it stops what she runs, not the tab.
     alice.types_in_front("sleep 600\r").await?;
     stops_it_and_greets(alice, "still-$((4+4))").await?;

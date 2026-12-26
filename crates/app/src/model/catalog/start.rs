@@ -62,10 +62,12 @@ pub fn shell_command_argv(installed: &Installed, command: &str) -> Vec<String> {
     words([shell, "-l", "-i", "-c", POSIX_THEN_SHELL, shell, command])
 }
 
-/// Run `$1`, then the shell `$0`. Ctrl+C ends what `$1` runs and not this
-/// shell, which would take the next one with it; a trap, unlike an ignored
-/// signal, isn't passed on to what it runs.
-const POSIX_THEN_SHELL: &str = r#"trap : INT; eval "$1"; trap - INT; exec "$0" -l -i"#;
+/// Run `$1`, then the shell `$0`. Turning off job control during `eval` keeps
+/// foreground commands in this shell's process group so Ctrl+C reaches both,
+/// aborts the rest of `$1`, resets `INT`, and replaces it with a fresh
+/// interactive login shell.
+const POSIX_THEN_SHELL: &str =
+    r#"set +m 2>/dev/null; trap 'trap - INT; exec "$0" -l -i' INT; eval "$1"; trap - INT; exec "$0" -l -i"#;
 
 /// Run the first argument, then the shell the second names.
 const FISH_THEN_SHELL: &str = "eval $argv[1]; exec $argv[2] -l -i";

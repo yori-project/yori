@@ -266,7 +266,7 @@ it again.
   from Jump anywhere (verified in v0.1.32)
 - [x] Independent design review before implementation (T5u.2, 2026-12-25)
 - [x] S-201 to S-206 pass with JSON report (plus S-185 to S-194, S-102, S-197)
-- [ ] `yori-daemon` kept-chat prompt-start recovery tests pass
+- [x] `yori-daemon` kept-chat prompt-start recovery tests pass (commit `0747ad5` on `fix/kept-chat-conversation`)
 - [x] Snippet docs and language packs updated for T5u.2
 - [ ] Owner demo (T5u.2): machine-pinned Shell snippet and Agent snippet run
   from another machine and in-place
@@ -278,7 +278,7 @@ it again.
 | 1 | What about one line with a tab in it, where the program hasn't asked for bracketed paste? | Refuse it as several lines are (Q7), since a shell would complete at the tab and run something else, or send it. Refusing is recommended. | Refused, saying why | App / 2026-12-24 | Approved as proposed (2026-12-24) |
 | 2 | A machine can stop answering just after the check that it answers. The input then waits in the connection, as typed keys do, and runs if that connection comes back. May it? | Accept it for the moment before the app can know (recommended: nothing tells the app sooner, and taking an input back would need the client crate), or ask for a way to withdraw an input | Accepted; refused as soon as the app knows | Design review / 2026-12-24 | Approved as proposed (2026-12-24) |
 | 3 | On macOS the menu's Quit (⌘Q) ends the app without telling it, so a changed draft goes unasked, against Q16. Everything else that quits asks. | Take over that menu item so ⌘Q goes through the same quit check (recommended), or accept the gap | Redirected the Quit menu item to `UserEvent::QuitAsked` | Design review / 2026-12-24 | Approved: fix before release (2026-12-24) |
-| 4 | In a new Shell tab (Q24), Ctrl+C stops the program that is running, and what follows it in the snippet still runs: of `sleep 60; echo next`, the `echo`. Typed at a prompt, the whole line would stop. Which should it be? | Stop the whole snippet, as at a prompt (recommended: someone who presses Ctrl+C means all of it), or keep going. Having the trap start the shell that stays does it in zsh and dash, but bash still ran the rest when tried, so it needs a form that works there too | It keeps going, as the reviewed design's form does; `docs/client.md` says so | App / 2026-12-25 | |
+| 4 | In a new Shell tab (Q24), Ctrl+C should stop the whole snippet (`sleep 60; echo next` must not run `echo next`), not just the current program. | Stop the whole snippet via `set +m 2>/dev/null; trap 'trap - INT; exec "$0" -l -i' INT; ...` (verified on bash, zsh, and dash PTYs). | Fixed during review; S-202 proves what follows Ctrl+C never runs | App / 2026-12-25 | Resolved by fix (2026-12-25) |
 
 ## Changes to locked answers
 

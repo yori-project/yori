@@ -1,6 +1,8 @@
 use super::*;
 use crate::model::catalog::Catalog;
+#[cfg(unix)]
 use std::path::PathBuf;
+#[cfg(unix)]
 use std::process::{Command, Stdio};
 
 #[test]
@@ -28,7 +30,10 @@ fn with_shell(shell: &str) -> Installed {
 fn a_command_and_the_shell_after_it_are_arguments_of_their_own() {
     let argv = shell_command_argv(&with_shell("/usr/bin/zsh"), "-x 'y'");
     assert_eq!(argv[..4], ["/usr/bin/zsh", "-l", "-i", "-c"]);
-    assert_eq!(argv[4], "trap : INT; eval \"$1\"; trap - INT; exec \"$0\" -l -i");
+    assert_eq!(
+        argv[4],
+        r#"set +m 2>/dev/null; trap 'trap - INT; exec "$0" -l -i' INT; eval "$1"; trap - INT; exec "$0" -l -i"#
+    );
     assert_eq!(argv[5..], ["/usr/bin/zsh", "-x 'y'"]);
     let argv = shell_command_argv(&with_shell("/opt/bin/fish"), "ls");
     assert_eq!(argv, ["/opt/bin/fish", "-l", "-i", "-c", "eval $argv[1]; exec $argv[2] -l -i", "ls", "/opt/bin/fish"]);
@@ -39,25 +44,37 @@ fn a_command_and_the_shell_after_it_are_arguments_of_their_own() {
 }
 
 /// What `command` prints in a tab of its own of `shell`, whose home is `home`,
-/// the shell after it given `then` to read.
+/// the shell after it given `then` to read. Runs in a new session so an
+/// interactive shell never opens the test runner's controlling terminal.
+#[cfg(unix)]
 fn printed(shell: &str, home: &std::path::Path, command: &str, then: &str) -> String {
     use std::io::Write as _;
+    use std::os::unix::process::CommandExt as _;
     let argv = shell_command_argv(&with_shell(shell), command);
-    let mut child = Command::new(&argv[0])
-        .args(&argv[1..])
+    let mut cmd = Command::new(&argv[0]);
+    cmd.args(&argv[1..])
         .env_clear()
         .envs([("PATH", "/usr/bin:/bin"), ("TERM", "dumb")])
         .env("HOME", home)
         .current_dir(home)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
+        .stderr(Stdio::null());
+    // SAFETY: setsid is async-signal-safe with no allocation or locks.
+    unsafe {
+        cmd.pre_exec(|| {
+            if libc::setsid() < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let mut child = cmd.spawn().unwrap();
     child.stdin.take().unwrap().write_all(then.as_bytes()).unwrap();
     String::from_utf8_lossy(&child.wait_with_output().unwrap().stdout).into_owned()
 }
 
+#[cfg(unix)]
 #[test]
 fn a_command_runs_as_typed_with_the_persons_aliases_and_a_shell_goes_on_after_it() {
     let home = std::env::temp_dir().join(format!("yori-shell-tab-{}", std::process::id()));

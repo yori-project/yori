@@ -210,7 +210,7 @@ silently open a new tab around a driving conflict).
 - **NewShell:**
   - POSIX shells (`POSIX_SHELLS` in `catalog/start.rs`):
     ```
-    [shell, "-l", "-i", "-c", "trap : INT; eval \"$1\"; trap - INT; exec \"$0\" -l -i", shell, command]
+    [shell, "-l", "-i", "-c", "set +m 2>/dev/null; trap 'trap - INT; exec \"$0\" -l -i' INT; eval \"$1\"; trap - INT; exec \"$0\" -l -i", shell, command]
     ```
   - `fish`:
     ```

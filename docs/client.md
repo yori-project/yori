@@ -4660,9 +4660,9 @@ Enter then carries out (`Workspace::snippet_plan`), so they can't disagree.
   else in a new session there, in the home folder.
 - **A new shell** is the machine's own, a login and interactive one, so its
   startup files, aliases and `PATH` apply. The shell stays, to go on in, once
-  the command ends or Ctrl+C stops it. The command isn't in its history, one
-  that runs `exit` ends the tab, and Ctrl+C stops only the program that is
-  running: what follows it in the snippet still runs.
+  the command ends or Ctrl+C stops it (Ctrl+C stops the whole snippet, as at
+  a prompt). The command isn't in its history, and one that runs `exit` ends
+  the tab.
 - **A new agent** gets the command as its first prompt, one argument on its
   command line (the catalog's `prompt`; [app-agents.md](app-agents.md)), so
   it is never taken for an option or a command of the agent's.
