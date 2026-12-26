@@ -15,14 +15,14 @@ use crate::model::workspace::quick_actions::{GroupFlyout, GroupMenu, PressedAt, 
 /// Something clickable or hoverable inside a group dropdown or flyout submenu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GroupHit {
-    /// A sub-action row in a top-level group dropdown.
-    Item(usize),
+    /// A sub-action row in a top-level group dropdown (index + fingerprint).
+    Item(usize, u64),
     /// The top-level group dropdown card or its hover bridge.
     Card,
     /// Outside a pinned top-level group dropdown: closes it.
     Outside,
-    /// A sub-action row in a `+` / `⚡` / `···` group flyout submenu.
-    FlyoutItem(usize),
+    /// A sub-action row in a `+` / `⚡` / `···` group flyout submenu (index + fingerprint).
+    FlyoutItem(usize, u64),
     /// The flyout card or its horizontal hover bridge.
     FlyoutCard,
 }
@@ -134,7 +134,8 @@ fn draw_card_contents(c: &mut Canvas, spec: &CardSpec<'_>) {
     menu_look::label(c.s, c.look, c.fonts, Rect::new(inner + 8.0, spec.card.y + PAD, 0.0, HEADER), &fitted);
     let mut y = spec.card.y + PAD + HEADER;
     for (i, button) in spec.rows.iter().enumerate() {
-        let hit = if spec.is_flyout { GroupHit::FlyoutItem(i) } else { GroupHit::Item(i) };
+        let fp = button.fingerprint();
+        let hit = if spec.is_flyout { GroupHit::FlyoutItem(i, fp) } else { GroupHit::Item(i, fp) };
         let row = Rect::new(inner, y, room, ROW);
         let item =
             ItemRow { row, button, target: Target::GroupMenu(hit), is_sel: spec.selected == Some(i), here: spec.here };

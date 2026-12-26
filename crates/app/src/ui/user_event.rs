@@ -38,8 +38,8 @@ pub enum UserEvent {
     /// The OS's Quit menu item (⌘Q on macOS) was chosen.
     QuitAsked,
     /// The native file chooser returned a path (or none when cancelled) for a
-    /// custom quick-action icon.
-    IconFilePicked(Option<std::path::PathBuf>),
+    /// custom quick-action icon, tagged with the draft number that opened it.
+    IconFilePicked(u64, Option<std::path::PathBuf>),
 }
 
 /// Where a paste goes.
@@ -62,6 +62,11 @@ pub enum PasteTo {
         /// The field that had the keys.
         field: crate::model::snippets::Field,
     },
+    /// The label field of the quick actions form, while it is this draft's.
+    QuickAction {
+        /// The draft's number.
+        draft: u64,
+    },
 }
 
 impl UserEvent {
@@ -75,7 +80,7 @@ impl UserEvent {
             UserEvent::Paste { .. } => "a paste",
             UserEvent::Notification(_) => "a notification",
             UserEvent::QuitAsked => "quit asked",
-            UserEvent::IconFilePicked(_) => "an icon picked",
+            UserEvent::IconFilePicked(..) => "an icon picked",
             _ => unreachable!("handled in worker_reason"),
         }
     }

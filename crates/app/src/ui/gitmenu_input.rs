@@ -118,6 +118,10 @@ impl App {
     }
 
     fn hover_quick_groups(&mut self, hover: Option<&Target>, rect: Option<crate::model::layout::Rect>) {
+        if self.ui().drag.is_some() {
+            self.workspace.close_hover_group_menu();
+            return;
+        }
         self.hover_group_trigger(hover);
         self.hover_new_tab_flyout(hover, rect);
         self.hover_more_flyout(hover, rect);
@@ -129,7 +133,7 @@ impl App {
             Some(Target::QuickGroup(id, at, anchor)) => {
                 self.workspace.hover_group_menu(id.clone(), at.clone(), *anchor);
             }
-            Some(Target::GroupMenu(GroupHit::Item(_) | GroupHit::Card)) => {}
+            Some(Target::GroupMenu(GroupHit::Item(..) | GroupHit::Card)) => {}
             _ => self.workspace.close_hover_group_menu(),
         }
     }
@@ -140,12 +144,12 @@ impl App {
             return;
         }
         match hover {
-            Some(Target::NewTabItem(i)) => {
+            Some(Target::NewTabItem(i, _)) => {
                 if let Some(r) = rect {
                     self.workspace.hover_new_tab_row(*i, r);
                 }
             }
-            Some(Target::NewTabCard | Target::GroupMenu(GroupHit::FlyoutItem(_) | GroupHit::FlyoutCard)) => {}
+            Some(Target::NewTabCard | Target::GroupMenu(GroupHit::FlyoutItem(..) | GroupHit::FlyoutCard)) => {}
             _ => self.workspace.clear_new_tab_flyout(),
         }
     }
@@ -157,13 +161,13 @@ impl App {
             return;
         }
         match hover {
-            Some(Target::MoreMenu(MoreHit::Item(i))) => {
+            Some(Target::MoreMenu(MoreHit::Item(i, _))) => {
                 if let Some(r) = rect {
                     self.workspace.hover_more_row(*i, r);
                 }
             }
             Some(
-                Target::MoreMenu(MoreHit::Card) | Target::GroupMenu(GroupHit::FlyoutItem(_) | GroupHit::FlyoutCard),
+                Target::MoreMenu(MoreHit::Card) | Target::GroupMenu(GroupHit::FlyoutItem(..) | GroupHit::FlyoutCard),
             ) => {}
             _ => self.workspace.clear_more_flyout(),
         }

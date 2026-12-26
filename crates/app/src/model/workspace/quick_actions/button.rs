@@ -66,6 +66,18 @@ impl QuickButton {
         says(self) == says(other)
     }
 
+    /// Stable hash of what pressing this button runs, used to verify menu
+    /// clicks against reloads between draw and click (M1).
+    pub fn fingerprint(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.placed.hash(&mut h);
+        self.name.hash(&mut h);
+        self.does.hash(&mut h);
+        self.command.hash(&mut h);
+        h.finish()
+    }
+
     /// What kind of thing it is, as the new-tab menu hints: `here` on this
     /// machine, where an extension runs.
     pub fn kind_hint(&self, here: bool) -> &'static str {

@@ -427,3 +427,81 @@ snippet = \"s1\"
         }
     );
 }
+
+#[test]
+fn deleting_member_of_unidd_group_preserves_comments() {
+    // M2: deleting a member of an un-id'd group cleans up items without writing `id = "~..."`.
+    let text = "\
+[[action]]
+id = \"hi\"
+label = \"Say hi\"
+kind = \"snippet\"
+snippet = \"s1\"
+
+[[action]]
+label = \"My group\"
+kind = \"group\"
+items = [
+  # keep this comment
+  \"hi\",
+  \"builtin:copy-path\",
+]
+";
+    let parsed = parse(text, &Surfaces::default()).unwrap();
+    let hi = parsed.actions.iter().find(|a| a.handle == "hi").unwrap().clone();
+    let after_del = apply(text, &Change::Delete(hi), "unused").unwrap();
+    assert!(!after_del.contains("~"), "must not write hash handle as id:\n{after_del}");
+    assert!(after_del.contains("# keep this comment"), "must preserve comment:\n{after_del}");
+    let reread = parse(&after_del, &Surfaces::default()).unwrap();
+    assert!(reread.problems.is_empty(), "{:?}", reread.problems);
+}
+
+#[test]
+fn group_edit_preserves_unknown_entries_and_placing_unidd_assigns_id() {
+    // M3: editing a group's items preserves comments and unknown entries.
+    let with_unknown = "\
+[[action]]
+id = \"hi\"
+label = \"Say hi\"
+kind = \"snippet\"
+snippet = \"s1\"
+
+[[action]]
+id = \"g\"
+label = \"Group\"
+kind = \"group\"
+items = [
+  # keep me
+  \"hi\",
+  \"builtin:future-thing\",
+]
+";
+    let g_read = parse(with_unknown, &Surfaces::default()).unwrap();
+    let g = g_read.actions.iter().find(|a| a.handle == "g").unwrap().clone();
+    let mut updated = g.definition.clone();
+    updated.does = Does::Group {
+        items: vec![mine("hi"), Placed::Builtin(Builtin::CopyPath)],
+        icon: ChosenIcon::Glyph(Glyph::Bolt),
+        tint: Tint::Lime,
+    };
+    let saved = apply(with_unknown, &save(Some(&g), updated), "unused").unwrap();
+    assert!(saved.contains("# keep me"), "comment lost:\n{saved}");
+    assert!(saved.contains("builtin:future-thing"), "unknown entry lost:\n{saved}");
+    assert!(saved.contains("builtin:copy-path"), "new item missing:\n{saved}");
+
+    // M4: placing an un-id'd action onto a surface assigns it a real id atomically.
+    let unidd = "[[action]]\nlabel = \"No id\"\nkind = \"panel\"\npanel = \"settings\"\n";
+    let unidd_read = parse(unidd, &Surfaces::default()).unwrap();
+    let handle = unidd_read.actions[0].handle.clone();
+    assert!(handle.starts_with('~'));
+    let placed = apply(
+        unidd,
+        &Change::Arrange { surface: Surface::PaneBar, before: Vec::new(), after: vec![Placed::Action(handle)] },
+        "assigned12345678",
+    )
+    .unwrap();
+    let final_read = parse(&placed, &Surfaces::default()).unwrap();
+    assert!(final_read.problems.is_empty(), "{:?}", final_read.problems);
+    assert_eq!(final_read.actions[0].handle, "assigned12345678");
+    assert_eq!(final_read.surfaces.list(Surface::PaneBar), &[mine("assigned12345678")]);
+}

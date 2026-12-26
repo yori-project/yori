@@ -59,7 +59,7 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
     over_panes(&mut s, fonts, &frame, &rects);
     super::super::panel::extensions::enlarged(&mut s, &w.win().panel, look, fonts);
     dialogs(&mut s, w, look, fonts);
-    super::super::tooltip::draw(&mut s, look, fonts);
+    super::super::tooltip::draw(&mut s, w, look, fonts);
     s
 }
 

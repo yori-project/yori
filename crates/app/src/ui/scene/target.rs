@@ -134,8 +134,8 @@ pub enum Target {
     GroupLabel(TabId),
     /// The `+` after the tabs: opens the new-tab menu.
     NewTab,
-    /// An item of the new-tab menu, by its place in it.
-    NewTabItem(usize),
+    /// An item of the new-tab menu, by its place and reload fingerprint.
+    NewTabItem(usize, u64),
     /// Outside the new-tab menu: a click closes it.
     NewTabOutside,
     /// The new-tab menu's card itself.

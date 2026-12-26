@@ -5,7 +5,7 @@ use super::{CARD_RADIUS, GAP, Hit, PAD, ROW_RADIUS, draw_pill, draw_section_labe
 use crate::model::layout::Rect;
 use crate::model::quick_actions::{Builtin, Machines, Placed};
 use crate::model::workspace::Workspace;
-use crate::model::workspace::quick_actions::{ActionLook, PressedAt};
+use crate::model::workspace::quick_actions::ActionLook;
 use crate::ui::canvas::{Canvas, Type};
 use crate::ui::quick_actions::draw_action_look;
 use crate::ui::scene::{Target, over};
@@ -56,11 +56,8 @@ fn draw_placed_row(c: &mut Canvas, w: &Workspace, item: &Placed, index: usize, t
     };
     let selected =
         w.quick_actions_shown() && w.quick_actions.draft.is_none() && w.quick_actions.row.as_ref() == Some(item);
-    let edit_target = match item {
-        Placed::Action(id) => Some(Target::QuickActionsSettings(Hit::Edit(id.clone()))),
-        _ => None,
-    };
-    let hovered = edit_target.as_ref().is_some_and(|t| c.look.hover.as_ref() == Some(t));
+    let row_target = Target::QuickActionsSettings(Hit::Row(item.clone()));
+    let hovered = c.look.hover.as_ref() == Some(&row_target);
     if editing || selected || hovered {
         let alpha = if editing || selected { 0.1 } else { 0.06 };
         c.s.rect(at, over(ui.text.with_alpha(alpha), ui.pane), ROW_RADIUS);
@@ -80,14 +77,16 @@ fn draw_placed_row(c: &mut Canvas, w: &Workspace, item: &Placed, index: usize, t
     c.fitted(Rect::new(text_x, at.y + 4.0, text_w, 18.0), main_t, &name);
     let sub_t = Type { face: Face::Ui, size: c.look.ui_size * 11.0 / 13.0, colour: ui.muted };
     c.fitted(Rect::new(text_x, at.y + 21.0, text_w, 16.0), sub_t, &sub);
-    if let Some(target) = edit_target {
-        c.s.hit_area(Rect::new(at.x, at.y, up.x - at.x - 4.0, at.h), target, format!("Edit {name}"));
-    }
+    let label = match item {
+        Placed::Action(_) => format!("Edit {name}"),
+        _ => format!("Reorder {name}"),
+    };
+    c.s.hit_area(Rect::new(at.x, at.y, up.x - at.x - 4.0, at.h), row_target, label);
     if index > 0 {
-        draw_pill(c, up, "↑", Hit::MoveUp(index), false, &format!("Move {name} up"));
+        draw_pill(c, up, "↑", Hit::MoveUp(item.clone()), false, &format!("Move {name} up"));
     }
     if index + 1 < total {
-        draw_pill(c, down, "↓", Hit::MoveDown(index), false, &format!("Move {name} down"));
+        draw_pill(c, down, "↓", Hit::MoveDown(item.clone()), false, &format!("Move {name} down"));
     }
     draw_pill(c, rem, "Remove", Hit::Remove(item.clone()), false, &format!("Remove {name}"));
 }
@@ -127,9 +126,7 @@ fn draw_unplaced_card(c: &mut Canvas, w: &Workspace, unplaced: &[Placed], column
 }
 
 pub(super) fn describe_placed(w: &Workspace, item: &Placed) -> (String, String, Option<ActionLook>) {
-    let machine = w.preview_machine();
-    let preview = w.quick_buttons(w.quick_actions.surface, &PressedAt::NewTabMenu(machine));
-    let look = preview.into_iter().find(|b| b.placed == *item).map(|b| b.look);
+    let look = w.preview_look_of(item);
     match item {
         Placed::Action(id) => match w.quick_actions.file.find(id) {
             Some(action) => {

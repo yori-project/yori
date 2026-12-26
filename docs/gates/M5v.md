@@ -337,7 +337,7 @@ The stage is done when all of these hold:
 
 - [x] Each task's design in `docs/designs/quick-actions.md` reviewed before
       code is written
-- [x] Scenarios S-195 to S-204 pass (`--json` report attached):
+- [x] Scenarios S-195 to S-205 pass (`--json` report attached):
   - **S-195:** Create quick actions in `actions.toml` / Settings, reload on
     hand edit, preserve comments and unknown fields, recover from invalid TOML.
   - **S-196:** Left-hand sidebar hover on Pin, Folder and File rows (custom

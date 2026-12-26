@@ -21,6 +21,9 @@ pub(super) fn has_tooltip(target: &Target) -> bool {
             | Target::PinUnpin { .. }
             | Target::PinAgent { .. }
             | Target::PinEditor { .. }
+            | Target::QuickAction(..)
+            | Target::QuickGroup(..)
+            | Target::MoreActions(..)
             | Target::GroupTerminal { .. }
             | Target::GroupEditor { .. }
             | Target::EntryPin { .. }
@@ -69,10 +72,20 @@ fn shells_has_tooltip(hit: crate::model::shells::Hit) -> bool {
     !matches!(hit, Hit::Body | Hit::Pick(_))
 }
 
+fn group_tooltip_suppressed(target: &Target, w: &crate::model::workspace::Workspace) -> bool {
+    matches!(
+        target,
+        Target::QuickGroup(id, at, _) if w.win().quick_group.as_ref().is_some_and(|g| g.id == *id && g.at == *at)
+    )
+}
+
 /// Draw the tooltip of what the pointer is over, if it has one: under it,
 /// or over it at the window's foot, kept inside the window.
-pub(super) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts) {
+pub(super) fn draw(s: &mut Scene, w: &crate::model::workspace::Workspace, look: &Look, fonts: &mut Fonts) {
     let Some(target) = &look.hover else { return };
+    if group_tooltip_suppressed(target, w) {
+        return;
+    }
     let icon_only = has_tooltip(target)
         || matches!(target, Target::Session { .. })
             && s.hits.iter().any(|h| &h.target == target && h.label.contains(" · "));
@@ -101,4 +114,23 @@ pub(super) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts) {
         colour: ui.text,
         text: hit.label,
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::has_tooltip;
+    use crate::model::layout::{PaneId, Rect};
+    use crate::model::quick_actions::{Builtin, Placed};
+    use crate::model::workspace::quick_actions::{MoreAnchor, PressedAt};
+    use crate::ui::scene::Target;
+
+    #[test]
+    fn quick_action_targets_have_tooltips() {
+        let pane = PaneId(1);
+        let at = PressedAt::PaneBar(pane);
+        let rect = Rect::new(10.0, 10.0, 26.0, 26.0);
+        assert!(has_tooltip(&Target::QuickAction(Placed::Builtin(Builtin::Find), at.clone())));
+        assert!(has_tooltip(&Target::QuickGroup("agents".into(), at, rect)));
+        assert!(has_tooltip(&Target::MoreActions(MoreAnchor::Pane(pane), rect)));
+    }
 }

@@ -35,7 +35,8 @@ impl App {
                 self.redraw_all();
             }
             config::Notice::IconAdded(result) => {
-                self.workspace.on_action_icon_added(result);
+                let draft = self.workspace.quick_actions.pending_icon_draft.take();
+                self.workspace.on_action_icon_added(result, draft);
                 self.redraw_all();
             }
         }

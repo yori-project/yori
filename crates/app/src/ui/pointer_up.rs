@@ -38,30 +38,35 @@ impl App {
             // Dropped: no longer drawn lifted.
             Some(Drag::Tab { .. } | Drag::Group(_) | Drag::PaneBar { moved: false, .. }) => self.redraw(),
             Some(Drag::PaneBar { pane, moved: true, .. }) => self.pane_dropped(pane, x, y),
-            // A click on a machine's row collapses or expands it; a
-            // drag moves it among the machines, onto the row it's let go
-            // over (this device's own order).
-            Some(Drag::Machine(id, _, false)) => {
+            Some(drag @ (Drag::Pin(..) | Drag::PinGroup(..) | Drag::Machine(..) | Drag::QuickActionRow { .. })) => {
+                self.release_row_or_pin(drag, x, y);
+            }
+            _ => {}
+        }
+    }
+
+    fn release_row_or_pin(&mut self, drag: Drag, x: f32, y: f32) {
+        match drag {
+            Drag::Machine(id, _, false) => {
                 let _ = self.run_command(Command::CollapseMachine, &[id.to_string()]);
             }
-            // A pin clicked: its files shown under it, or hidden.
-            Some(Drag::Pin(machine, pin, _, false)) => {
+            Drag::Machine(id, _, true) => self.machine_dropped(&id, x, y),
+            Drag::Pin(machine, pin, _, false) => {
                 if let Err(why) = self.workspace.toggle_pin_files(&machine, pin) {
                     self.workspace.say(why);
                 }
                 self.redraw();
             }
-            // Dropped between rows it moves there; onto a pin or a group's
-            // middle it joins it; onto its machine's row, out of its group.
-            Some(Drag::Pin(machine, pin, _, true)) => self.pin_dropped(&machine, pin, x, y),
-            // A group clicked folds or unfolds; dragged, it moves.
-            Some(Drag::PinGroup(machine, group, _, false)) => {
+            Drag::Pin(machine, pin, _, true) => self.pin_dropped(&machine, pin, x, y),
+            Drag::PinGroup(machine, group, _, false) => {
                 self.workspace.toggle_group(&machine, group);
                 self.redraw();
             }
-            Some(Drag::PinGroup(machine, group, _, true)) => self.pin_group_dropped(&machine, group, x, y),
-            Some(Drag::Machine(id, _, true)) => self.machine_dropped(&id, x, y),
-            _ => {}
+            Drag::PinGroup(machine, group, _, true) => self.pin_group_dropped(&machine, group, x, y),
+            Drag::QuickActionRow { surface, placed, moved, .. } => {
+                self.quick_action_row_released(surface, placed, moved, y);
+            }
+            _ => unreachable!("only row/pin drags reach release_row_or_pin"),
         }
     }
 

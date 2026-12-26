@@ -148,24 +148,36 @@ impl Workspace {
     }
 
     /// Pick `index` (or the keyboard-selected row) in the open group dropdown.
-    pub fn group_menu_pick(&mut self, index: Option<usize>) -> Result<QuickOutcome, String> {
+    /// When `checked` is given, refuses if the row changed on a reload (M1).
+    pub fn group_menu_pick_checked(&mut self, checked: Option<(usize, u64)>) -> Result<QuickOutcome, String> {
         let Some(menu) = self.win().quick_group.clone() else { return Ok(QuickOutcome::Done) };
         let rows = self.group_buttons(&menu.id, &menu.at);
-        let picked = match index {
-            Some(i) => rows.get(i).cloned(),
+        let picked = match checked {
+            Some((i, fp)) => {
+                let Some(row) = rows.get(i).filter(|r| r.fingerprint() == fp) else {
+                    return Err("that quick action changed meanwhile".into());
+                };
+                Some(row.clone())
+            }
             None => self.group_menu_selected_index(&rows).and_then(|i| rows.get(i).cloned()),
         };
         let Some(button) = picked else { return Ok(QuickOutcome::Done) };
         if let Some(dimmed) = &button.dimmed {
-            self.say(dimmed.why.clone());
             return Err(dimmed.why.clone());
         }
         self.win_mut().quick_group = None;
-        let res = self.run_quick_action(&button.placed, &menu.at);
-        if let Err(why) = &res {
-            self.say(why.clone());
+        self.run_quick_action(&button.placed, &menu.at)
+    }
+
+    /// Pick `index` (or the keyboard-selected row) in the open group dropdown.
+    pub fn group_menu_pick(&mut self, index: Option<usize>) -> Result<QuickOutcome, String> {
+        let Some(menu) = self.win().quick_group.clone() else { return Ok(QuickOutcome::Done) };
+        let rows = self.group_buttons(&menu.id, &menu.at);
+        let checked = index.and_then(|i| rows.get(i).map(|r| (i, r.fingerprint())));
+        if index.is_some() && checked.is_none() {
+            return Ok(QuickOutcome::Done);
         }
-        res
+        self.group_menu_pick_checked(checked)
     }
 
     fn has_blocking_overlay_for_hover(&self) -> bool {
@@ -190,5 +202,7 @@ impl Workspace {
             || win.person_card.is_some()
             || win.dropdown.is_some()
             || win.switcher.is_some()
+            || self.git_over().is_some()
+            || matches!(self.section_menu(), crate::model::workspace::SectionMenu::Open { .. })
     }
 }

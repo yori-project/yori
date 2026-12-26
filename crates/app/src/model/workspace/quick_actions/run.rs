@@ -65,6 +65,9 @@ impl Workspace {
     fn run_quick_snippet(&mut self, id: &str, runs: Runs, spot: &Spot) -> Result<QuickOutcome, String> {
         match (runs, spot.pane) {
             (Runs::Sent, Some(pane)) => {
+                if self.quick_actions.paste_reading {
+                    return Err("a paste is still being sent".into());
+                }
                 self.run_snippet(&[id.to_string()])?;
                 Ok(QuickOutcome::SentToPane(pane))
             }

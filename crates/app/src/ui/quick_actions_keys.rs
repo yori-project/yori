@@ -31,7 +31,8 @@ impl App {
                 let res = self.workspace.new_tab_flyout_pick(None);
                 self.finish_quick_outcome(res);
             }
-            _ => return false,
+            // Swallow unused keys (like digits or →) while the flyout has focus.
+            _ => {}
         }
         true
     }
@@ -42,7 +43,12 @@ impl App {
         let Some(menu) = &self.workspace.win().new_tab_menu else { return fallback };
         let rows = self.workspace.new_tab_rows(&menu.machine);
         let Some(idx) = Workspace::new_tab_selected_index(menu, &rows) else { return fallback };
-        self.ui().scene.hits.iter().find(|h| h.target == Target::NewTabItem(idx)).map_or(fallback, |h| h.rect)
+        self.ui()
+            .scene
+            .hits
+            .iter()
+            .find(|h| matches!(h.target, Target::NewTabItem(i, _) if i == idx))
+            .map_or(fallback, |h| h.rect)
     }
 
     /// A key while a sidebar row's `···` or narrow pane bar's `⚡` popover is
@@ -106,7 +112,8 @@ impl App {
                 let res = self.workspace.more_flyout_pick(None);
                 self.finish_quick_outcome(res);
             }
-            _ => return false,
+            // Swallow unused keys while the flyout has focus.
+            _ => {}
         }
         true
     }
@@ -120,7 +127,7 @@ impl App {
             .scene
             .hits
             .iter()
-            .find(|h| h.target == Target::MoreMenu(MoreHit::Item(idx)))
+            .find(|h| matches!(h.target, Target::MoreMenu(MoreHit::Item(i, _)) if i == idx))
             .map_or(fallback, |h| h.rect)
     }
 

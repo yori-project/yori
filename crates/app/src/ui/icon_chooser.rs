@@ -10,11 +10,12 @@ use std::sync::{Arc, Mutex};
 use winit::event_loop::EventLoopProxy;
 
 /// Open the native file chooser on a background thread and send the picked
-/// path (or `None` when cancelled / opened folder) back on `proxy`.
-pub(super) fn pick_icon_file(proxy: Arc<Mutex<EventLoopProxy<UserEvent>>>, icons_folder: PathBuf) {
+/// path (or `None` when cancelled / opened folder) back on `proxy`, tagged with
+/// `draft_number` so a late answer never lands on a different draft (M6).
+pub(super) fn pick_icon_file(proxy: Arc<Mutex<EventLoopProxy<UserEvent>>>, icons_folder: PathBuf, draft_number: u64) {
     let _ = std::thread::Builder::new().name("icon-chooser".into()).spawn(move || {
         let picked = choose_native(&icons_folder);
-        send(&proxy, UserEvent::IconFilePicked(picked));
+        send(&proxy, UserEvent::IconFilePicked(draft_number, picked));
     });
 }
 

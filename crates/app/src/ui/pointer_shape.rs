@@ -21,6 +21,7 @@ impl App {
                     | Drag::Pin(.., true)
                     | Drag::PinGroup(.., true)
                     | Drag::Machine(_, _, true)
+                    | Drag::QuickActionRow { moved: true, .. }
                     | Drag::Group(_),
             )
         );
@@ -96,7 +97,8 @@ fn hover_cursor(hover: Option<&Target>) -> CursorIcon {
                 Target::FontField
                 | Target::CardField(..)
                 | Target::Connect(connect::Hit::Field(_))
-                | Target::Snippets(snippets::Hit::Field(_)),
+                | Target::Snippets(snippets::Hit::Field(_))
+                | Target::QuickActionsSettings(super::quick_actions_settings::Hit::LabelField),
             ) => CursorIcon::Text,
             Some(_) => CursorIcon::Pointer,
             None => CursorIcon::Default,

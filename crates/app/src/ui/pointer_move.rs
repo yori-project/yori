@@ -49,6 +49,13 @@ impl App {
                 self.drag_viewer_select(pane, from, (x, y));
             }
             Some(Drag::SnippetSelect(field)) => self.drag_snippet_select(*field, x, y),
+            Some(Drag::QuickActionRow { surface, placed, from, moved }) => {
+                if !*moved && (x - from.0).hypot(y - from.1) > 4.0 {
+                    let (surface, placed, from) = (*surface, placed.clone(), *from);
+                    self.ui_mut().drag = Some(Drag::QuickActionRow { surface, placed, from, moved: true });
+                }
+                self.redraw();
+            }
             Some(Drag::Tab { tab, from, grab, moved }) => {
                 let (tab, from, grab) = (*tab, *from, *grab);
                 if !*moved && (x - from.0).hypot(y - from.1) <= 4.0 {

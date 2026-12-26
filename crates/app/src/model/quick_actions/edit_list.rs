@@ -22,12 +22,63 @@ pub(super) fn arranged(text: &str, surface: Surface, before: &[Placed], after: &
     if list_at(text, surface)?.is_none() {
         return Ok(with_list(text, surface, after));
     }
+    arrange_in(text, before, after, |t| there(t, surface))
+}
+
+/// `text` with `items` of `[[action]]` entry `index`, which shows `before`,
+/// showing `after` while preserving comments and unknown entries.
+pub(super) fn arrange_items(text: &str, index: usize, before: &[Placed], after: &[Placed]) -> Result<String, String> {
+    arrange_in(text, before, after, |t| items_there(t, index))
+}
+
+/// `text` without `placed` in `items` of `[[action]]` entry `index`.
+pub(super) fn remove_from_items(text: &str, index: usize, placed: &Placed) -> Result<String, String> {
+    let mut text = text.to_string();
+    while let Some(list) = items_at(&text, index)?
+        && let Some((_, at)) = list.entries.iter().find(|(p, _)| p.as_ref() == Some(placed))
+    {
+        text = without_entry(&text, &list.array, at);
+    }
+    Ok(text)
+}
+
+fn arrange_in(
+    text: &str,
+    before: &[Placed],
+    after: &[Placed],
+    locate: impl Fn(&str) -> Result<ListAt, String>,
+) -> Result<String, String> {
+    let text = remove_gone(text, before, after, &locate)?;
+    let list = locate(&text)?;
+    let held = kept_positions(&list, before);
+    let new = after.get(held.len()..).unwrap_or_default();
+    let moved = held.iter().zip(after).filter(|((was, _), now)| was != now);
+    let splices = moved.map(|((_, at), now)| ((*at).clone(), quoted(&now.word()))).collect();
+    let mut text = spliced(&text, splices);
+    for placed in new {
+        text = with_last(&text, &locate(&text)?, placed);
+    }
+    Ok(text)
+}
+
+fn remove_gone(
+    text: &str,
+    before: &[Placed],
+    after: &[Placed],
+    locate: &impl Fn(&str) -> Result<ListAt, String>,
+) -> Result<String, String> {
     let mut text = text.to_string();
     for gone in before.iter().filter(|p| !after.contains(p)) {
-        text = without(&text, surface, gone)?;
+        while let Some((_, at)) = locate(&text)?.entries.iter().find(|(p, _)| p.as_ref() == Some(gone)) {
+            let list = locate(&text)?;
+            text = without_entry(&text, &list.array, at);
+        }
     }
-    let list = there(&text, surface)?;
-    let mut held: Vec<(&Placed, &Range<usize>)> = Vec::new();
+    Ok(text)
+}
+
+fn kept_positions<'a>(list: &'a ListAt, before: &[Placed]) -> Vec<(&'a Placed, &'a Range<usize>)> {
+    let mut held = Vec::new();
     for (placed, at) in &list.entries {
         if let Some(placed) = placed
             && before.contains(placed)
@@ -36,14 +87,7 @@ pub(super) fn arranged(text: &str, surface: Surface, before: &[Placed], after: &
             held.push((placed, at));
         }
     }
-    let new = after.get(held.len()..).unwrap_or_default();
-    let moved = held.iter().zip(after).filter(|((was, _), now)| was != now);
-    let splices = moved.map(|((_, at), now)| ((*at).clone(), quoted(&now.word()))).collect();
-    let mut text = spliced(&text, splices);
-    for placed in new {
-        text = with_last(&text, &there(&text, surface)?, placed);
-    }
-    Ok(text)
+    held
 }
 
 /// `text` without `placed` in the list of `surface`, however often it is
@@ -78,6 +122,22 @@ fn list_at(text: &str, surface: Surface) -> Result<Option<ListAt>, String> {
 /// The list of `surface`, known to be in `text`.
 fn there(text: &str, surface: Surface) -> Result<ListAt, String> {
     list_at(text, surface)?.ok_or_else(|| format!("`{}` went from {FILE}: {BY_HAND}", surface.key()))
+}
+
+fn items_at(text: &str, index: usize) -> Result<Option<ListAt>, String> {
+    let document = document(text).map_err(|p| format!("{FILE} {p}; fix it by hand first"))?;
+    let Some(table) = document.get("action").and_then(|a| a.as_array_of_tables()).and_then(|a| a.get(index)) else {
+        return Ok(None);
+    };
+    let Some(item) = table.get("items") else { return Ok(None) };
+    let not_a_list = || format!("`items` in {FILE} isn't a list: {BY_HAND}");
+    let list = item.as_array().ok_or_else(not_a_list)?;
+    let entries = list.iter().filter_map(|v| Some((v.as_str().and_then(Placed::parse), v.span()?))).collect();
+    Ok(Some(ListAt { array: list.span().ok_or_else(not_a_list)?, entries }))
+}
+
+fn items_there(text: &str, index: usize) -> Result<ListAt, String> {
+    items_at(text, index)?.ok_or_else(|| format!("`items` went from {FILE}: {BY_HAND}"))
 }
 
 /// `text` with a list of `surface`, which has none, showing `list`: under its

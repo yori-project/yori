@@ -94,6 +94,23 @@ impl MoreRow {
             _ => false,
         }
     }
+
+    /// Stable fingerprint verifying clicks against reloads (M1).
+    pub fn fingerprint(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        match self {
+            MoreRow::Action(b) => {
+                0u8.hash(&mut h);
+                b.fingerprint().hash(&mut h);
+            }
+            MoreRow::Customise(surface) => {
+                1u8.hash(&mut h);
+                surface.hash(&mut h);
+            }
+        }
+        h.finish()
+    }
 }
 
 /// An open `···` or `⚡` quick-actions popover.
@@ -199,13 +216,22 @@ impl Workspace {
         }
     }
 
-    /// Pick `index` (or the selected row when `None`) in the open popover.
-    /// Dimmed items keep the popover open and say why.
-    pub fn more_menu_pick(&mut self, index: Option<usize>) -> Result<QuickOutcome, String> {
+    /// Pick `checked` (or the selected row when `None`) in the open popover,
+    /// refusing if the row changed on a reload (M1).
+    pub fn more_menu_pick_checked(
+        &mut self,
+        checked: Option<(usize, u64)>,
+        row_rect: Option<Rect>,
+    ) -> Result<QuickOutcome, String> {
         let Some(menu) = self.win().quick_more.clone() else { return Ok(QuickOutcome::Done) };
         let rows = self.more_menu_rows(&menu.from);
-        let picked = match index {
-            Some(i) => rows.get(i).cloned(),
+        let picked = match checked {
+            Some((i, fp)) => {
+                let Some(row) = rows.get(i).filter(|r| r.fingerprint() == fp) else {
+                    return Err("that quick action changed meanwhile".into());
+                };
+                Some(row.clone())
+            }
             None => self.more_menu_selected_index(&rows).and_then(|i| rows.get(i).cloned()),
         };
         let Some(item) = picked else { return Ok(QuickOutcome::Done) };
@@ -215,29 +241,42 @@ impl Workspace {
                 self.open_quick_actions_settings(surface);
                 Ok(QuickOutcome::Done)
             }
-            MoreRow::Action(button) => {
-                if let Some(dimmed) = &button.dimmed {
-                    self.say(dimmed.why.clone());
-                    return Err(dimmed.why.clone());
-                }
-                if button.does.is_group() {
-                    if let Placed::Action(id) = &button.placed {
-                        let items = self.group_buttons(id, &menu.from.pressed_at());
-                        if let Some(open) = self.win_mut().quick_more.as_mut() {
-                            let row_rect = open.flyout.as_ref().map_or(open.anchor, |f| f.row_rect);
-                            open.flyout =
-                                Some(GroupFlyout { id: id.clone(), row_rect, selected: items.into_iter().next() });
-                        }
-                    }
-                    return Ok(QuickOutcome::Done);
-                }
-                self.win_mut().quick_more = None;
-                let res = self.run_quick_action(&button.placed, &menu.from.pressed_at());
-                if let Err(why) = &res {
-                    self.say(why.clone());
-                }
-                res
-            }
+            MoreRow::Action(button) => self.pick_more_action(&menu, *button, row_rect),
         }
+    }
+
+    fn pick_more_action(
+        &mut self,
+        menu: &MoreMenu,
+        button: QuickButton,
+        row_rect: Option<Rect>,
+    ) -> Result<QuickOutcome, String> {
+        if let Some(dimmed) = &button.dimmed {
+            return Err(dimmed.why.clone());
+        }
+        if button.does.is_group() {
+            if let Placed::Action(id) = &button.placed {
+                let items = self.group_buttons(id, &menu.from.pressed_at());
+                if let Some(open) = self.win_mut().quick_more.as_mut() {
+                    let rect = row_rect.or_else(|| open.flyout.as_ref().map(|f| f.row_rect)).unwrap_or(open.anchor);
+                    open.flyout =
+                        Some(GroupFlyout { id: id.clone(), row_rect: rect, selected: items.into_iter().next() });
+                }
+            }
+            return Ok(QuickOutcome::Done);
+        }
+        self.win_mut().quick_more = None;
+        self.run_quick_action(&button.placed, &menu.from.pressed_at())
+    }
+
+    /// Pick `index` (or the selected row when `None`) in the open popover.
+    pub fn more_menu_pick(&mut self, index: Option<usize>) -> Result<QuickOutcome, String> {
+        let Some(menu) = self.win().quick_more.clone() else { return Ok(QuickOutcome::Done) };
+        let rows = self.more_menu_rows(&menu.from);
+        let checked = index.and_then(|i| rows.get(i).map(|r| (i, r.fingerprint())));
+        if index.is_some() && checked.is_none() {
+            return Ok(QuickOutcome::Done);
+        }
+        self.more_menu_pick_checked(checked, None)
     }
 }

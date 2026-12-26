@@ -87,6 +87,25 @@ impl NewTabRow {
             NewTabRowKind::Customise => NewTabSelection::Customise,
         }
     }
+
+    /// Stable fingerprint verifying clicks against reloads (M1).
+    pub fn fingerprint(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        match &self.kind {
+            NewTabRowKind::QuickAction(b) => {
+                0u8.hash(&mut h);
+                b.fingerprint().hash(&mut h);
+            }
+            NewTabRowKind::Terminal => 1u8.hash(&mut h),
+            NewTabRowKind::Agent(e) => {
+                2u8.hash(&mut h);
+                e.id.hash(&mut h);
+            }
+            NewTabRowKind::Customise => 3u8.hash(&mut h),
+        }
+        h.finish()
+    }
 }
 
 impl Workspace {
@@ -197,14 +216,24 @@ impl Workspace {
         self.new_tab_menu_pick_row(Some(index))
     }
 
-    /// Pick row `index` (or the selected row when `None`) of the `+` menu.
-    /// A dimmed row says why and leaves the menu open; nothing selected does
-    /// nothing.
-    pub fn new_tab_menu_pick_row(&mut self, index: Option<usize>) -> Result<(), String> {
+    /// Pick row `checked` (or the selected row when `None`) of the `+` menu,
+    /// refusing if the row changed on a reload (M1).
+    pub fn new_tab_menu_pick_checked(
+        &mut self,
+        checked: Option<(usize, u64)>,
+        row_rect: Option<crate::model::layout::Rect>,
+    ) -> Result<(), String> {
         let Some(menu) = self.win().new_tab_menu.clone() else { return Ok(()) };
         let rows = self.new_tab_rows(&menu.machine);
-        let picked = match index {
-            Some(i) => rows.get(i).cloned(),
+        let picked = match checked {
+            Some((i, fp)) => {
+                let Some(row) = rows.get(i).filter(|r| r.fingerprint() == fp) else {
+                    let why = "that quick action changed meanwhile".to_string();
+                    self.say(why.clone());
+                    return Err(why);
+                };
+                Some(row.clone())
+            }
             None => Self::new_tab_selected_index(&menu, &rows).and_then(|i| rows.get(i).cloned()),
         };
         let Some(row) = picked else { return Ok(()) };
@@ -212,14 +241,32 @@ impl Workspace {
             self.say(why.clone());
             return Err(why.clone());
         }
-        if self.open_group_row_flyout(&row, &menu.machine) {
+        if self.open_group_row_flyout(&row, &menu.machine, row_rect) {
             return Ok(());
         }
         self.win_mut().new_tab_menu = None;
         self.dispatch_new_tab_row(row.kind, menu.machine)
     }
 
-    fn open_group_row_flyout(&mut self, row: &NewTabRow, machine: &MachineId) -> bool {
+    /// Pick row `index` (or the selected row when `None`) of the `+` menu.
+    pub fn new_tab_menu_pick_row(&mut self, index: Option<usize>) -> Result<(), String> {
+        let checked = index.and_then(|i| {
+            let m = self.win().new_tab_menu.as_ref()?;
+            let rows = self.new_tab_rows(&m.machine);
+            rows.get(i).map(|r| (i, r.fingerprint()))
+        });
+        if index.is_some() && checked.is_none() {
+            return Ok(());
+        }
+        self.new_tab_menu_pick_checked(checked, None)
+    }
+
+    fn open_group_row_flyout(
+        &mut self,
+        row: &NewTabRow,
+        machine: &MachineId,
+        row_rect: Option<crate::model::layout::Rect>,
+    ) -> bool {
         let NewTabRowKind::QuickAction(b) = &row.kind else { return false };
         if !b.does.is_group() {
             return false;
@@ -227,10 +274,14 @@ impl Workspace {
         if let crate::model::quick_actions::Placed::Action(id) = &b.placed {
             let items = self.group_buttons(id, &PressedAt::NewTabMenu(machine.clone()));
             if let Some(open) = self.win_mut().new_tab_menu.as_mut() {
-                let row_rect =
-                    open.flyout.as_ref().map_or(crate::model::layout::Rect::new(0.0, 0.0, 0.0, 0.0), |f| f.row_rect);
-                open.flyout =
-                    Some(super::flyout::GroupFlyout { id: id.clone(), row_rect, selected: items.into_iter().next() });
+                let rect = row_rect
+                    .or_else(|| open.flyout.as_ref().map(|f| f.row_rect))
+                    .unwrap_or_else(|| crate::model::layout::Rect::new(0.0, 0.0, 0.0, 0.0));
+                open.flyout = Some(super::flyout::GroupFlyout {
+                    id: id.clone(),
+                    row_rect: rect,
+                    selected: items.into_iter().next(),
+                });
             }
         }
         true

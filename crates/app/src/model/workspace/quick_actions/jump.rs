@@ -39,12 +39,17 @@ impl Workspace {
     }
 
     /// Parse `args` of `quick_action.run <id>` into a [`Placed`] and run it as
-    /// Jump anywhere would.
+    /// Jump anywhere would. Accepts both explicit ids and content-hash handles
+    /// (`~...`) of hand-written actions without an `id`.
     pub fn run_quick_action_id(&mut self, args: &[String]) -> Result<QuickOutcome, String> {
         let [id] = args else {
             return Err("say which quick action: quick_action.run <id>".into());
         };
-        let placed = Placed::parse(id).ok_or_else(|| format!("no quick action `{id}`"))?;
+        let placed = if self.quick_actions.file.find(id).is_some() {
+            Placed::Action(id.clone())
+        } else {
+            Placed::parse(id).ok_or_else(|| format!("no quick action `{id}`"))?
+        };
         self.run_quick_action(&placed, &PressedAt::Jump)
     }
 }

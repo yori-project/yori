@@ -41,8 +41,8 @@ impl App {
             Target::QuickGroup(id, pressed_at, anchor) if !double => {
                 self.workspace.toggle_group_menu(id, pressed_at, anchor);
             }
-            Target::GroupMenu(crate::ui::quick_actions_group::GroupHit::Item(i)) => {
-                let res = self.workspace.group_menu_pick(Some(i));
+            Target::GroupMenu(crate::ui::quick_actions_group::GroupHit::Item(i, fp)) => {
+                let res = self.workspace.group_menu_pick_checked(Some((i, fp)));
                 self.finish_quick_outcome(res);
             }
             _ => {}

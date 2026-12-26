@@ -112,15 +112,23 @@ impl App {
             UserEvent::Paste { to, text } => self.pasted(to, text),
             UserEvent::Notification(heard) => self.heard_notification(heard),
             UserEvent::QuitAsked => self.quit_asked = true,
-            UserEvent::IconFilePicked(path) => self.icon_file_picked(path),
+            UserEvent::IconFilePicked(draft, path) => self.icon_file_picked(draft, path),
             other => self.worker_event(other),
         }
     }
 
-    fn icon_file_picked(&mut self, path: Option<std::path::PathBuf>) {
+    fn icon_file_picked(&mut self, draft: u64, path: Option<std::path::PathBuf>) {
+        if self.workspace.quick_actions.icon_chooser_draft == Some(draft) {
+            self.workspace.quick_actions.icon_chooser_draft = None;
+        }
         let Some(path) = path else { return };
+        if self.workspace.quick_actions.draft.as_ref().is_none_or(|d| d.number != draft) {
+            return;
+        }
+        self.workspace.quick_actions.pending_icon_draft = Some(draft);
         if let Err(why) = self.config.add_icon(path) {
-            self.workspace.on_action_icon_added(Err(why));
+            self.workspace.quick_actions.pending_icon_draft = None;
+            self.workspace.on_action_icon_added(Err(why), Some(draft));
             self.redraw();
         }
     }

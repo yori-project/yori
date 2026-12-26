@@ -193,15 +193,16 @@ impl App {
         use crate::ui::quick_actions_group::GroupHit;
         self.redraw();
         match target {
-            Target::NewTabItem(i) if button == yori_vt::MouseButton::Left => {
-                let _ = self.workspace.new_tab_menu_pick(Some(*i));
+            Target::NewTabItem(i, fp) if button == yori_vt::MouseButton::Left => {
+                let row_rect = self.hit_rect(target);
+                let _ = self.workspace.new_tab_menu_pick_checked(Some((*i, *fp)), row_rect);
                 self.flush_copy_out();
             }
-            Target::GroupMenu(GroupHit::FlyoutItem(i)) if button == yori_vt::MouseButton::Left => {
-                let res = self.workspace.new_tab_flyout_pick(Some(*i));
+            Target::GroupMenu(GroupHit::FlyoutItem(i, fp)) if button == yori_vt::MouseButton::Left => {
+                let res = self.workspace.new_tab_flyout_pick_checked(Some((*i, *fp)));
                 self.finish_quick_outcome(res);
             }
-            Target::NewTabCard | Target::GroupMenu(GroupHit::FlyoutItem(_) | GroupHit::FlyoutCard) => {}
+            Target::NewTabCard | Target::GroupMenu(GroupHit::FlyoutItem(..) | GroupHit::FlyoutCard) => {}
             _ => self.workspace.win_mut().new_tab_menu = None,
         }
     }
@@ -212,16 +213,17 @@ impl App {
         use crate::ui::quick_actions_group::GroupHit;
         self.redraw();
         match target {
-            Target::MoreMenu(MoreHit::Item(i)) if button == yori_vt::MouseButton::Left => {
-                let res = self.workspace.more_menu_pick(Some(*i));
+            Target::MoreMenu(MoreHit::Item(i, fp)) if button == yori_vt::MouseButton::Left => {
+                let row_rect = self.hit_rect(target);
+                let res = self.workspace.more_menu_pick_checked(Some((*i, *fp)), row_rect);
                 self.finish_quick_outcome(res);
             }
-            Target::GroupMenu(GroupHit::FlyoutItem(i)) if button == yori_vt::MouseButton::Left => {
-                let res = self.workspace.more_flyout_pick(Some(*i));
+            Target::GroupMenu(GroupHit::FlyoutItem(i, fp)) if button == yori_vt::MouseButton::Left => {
+                let res = self.workspace.more_flyout_pick_checked(Some((*i, *fp)));
                 self.finish_quick_outcome(res);
             }
-            Target::MoreMenu(MoreHit::Item(_) | MoreHit::Card)
-            | Target::GroupMenu(GroupHit::FlyoutItem(_) | GroupHit::FlyoutCard) => {}
+            Target::MoreMenu(MoreHit::Item(..) | MoreHit::Card)
+            | Target::GroupMenu(GroupHit::FlyoutItem(..) | GroupHit::FlyoutCard) => {}
             _ => self.workspace.close_more_menu(),
         }
     }
@@ -231,13 +233,17 @@ impl App {
         use crate::ui::quick_actions_group::GroupHit;
         self.redraw();
         match target {
-            Target::GroupMenu(GroupHit::Item(i)) if button == yori_vt::MouseButton::Left => {
-                let res = self.workspace.group_menu_pick(Some(*i));
+            Target::GroupMenu(GroupHit::Item(i, fp)) if button == yori_vt::MouseButton::Left => {
+                let res = self.workspace.group_menu_pick_checked(Some((*i, *fp)));
                 self.finish_quick_outcome(res);
             }
-            Target::GroupMenu(GroupHit::Item(_) | GroupHit::Card) => {}
+            Target::GroupMenu(GroupHit::Item(..) | GroupHit::Card) => {}
             _ => self.workspace.close_group_menu(),
         }
+    }
+
+    fn hit_rect(&self, target: &Target) -> Option<crate::model::layout::Rect> {
+        self.ui().scene.hits.iter().find(|h| &h.target == target).map(|h| h.rect)
     }
 
     /// The pane menu takes every click while it's open.

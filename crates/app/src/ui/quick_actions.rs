@@ -17,8 +17,8 @@ use crate::model::workspace::quick_actions::{ActionLook, MoreMenu, MoreRow};
 /// Something clickable inside the open `···` quick-actions popover.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MoreHit {
-    /// A row by index.
-    Item(usize),
+    /// A row by index and fingerprint (guards clicks against reloads).
+    Item(usize, u64),
     /// The card itself.
     Card,
     /// Outside the card: closes it.
@@ -190,7 +190,7 @@ pub(crate) fn draw_more_menu(s: &mut Scene, w: &Workspace, menu: &MoreMenu, look
             y += DIVIDER;
         }
         let row = Rect::new(inner, y, room, MORE_ROW);
-        let target = Target::MoreMenu(MoreHit::Item(i));
+        let target = Target::MoreMenu(MoreHit::Item(i, item.fingerprint()));
         let lit = selected == Some(i);
         match item {
             MoreRow::Action(button) => draw_more_action_row(&mut canvas, row, button, target, lit),

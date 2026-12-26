@@ -55,6 +55,13 @@ impl Workspace {
         out
     }
 
+    /// Resolve the preview icon [`ActionLook`] for any `item` (placed or
+    /// unplaced) without recomputing a whole surface list.
+    pub fn preview_look_of(&self, item: &Placed) -> Option<super::button::ActionLook> {
+        let spot = self.spot(&PressedAt::NewTabMenu(self.preview_machine()))?;
+        self.preview_button_for(item, &self.quick_actions.file.actions, &spot).map(|b| b.look)
+    }
+
     /// Resolve preview buttons for `surface` with the active draft overlaid
     /// (live preview strip in Settings → Quick actions).
     pub fn preview_quick_buttons(&self, surface: Surface) -> Vec<QuickButton> {

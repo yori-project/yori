@@ -13,7 +13,7 @@ use super::super::layout::PaneId;
 use super::super::snippets::{Change, Draft, Snippet, Start, kept_command};
 use super::prompt::{Asked, Prompt};
 use super::{Section, Workspace};
-pub use leaving::{Next, QuickOp};
+pub use leaving::{MoveTo, Next, QuickOp};
 
 /// What is known of the snippets.
 #[derive(Debug, Default)]

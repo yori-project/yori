@@ -42,8 +42,23 @@ impl Workspace {
                 (!crate::panel::SUPPORTED).then(|| "Extensions is unavailable in this build".to_string().into())
             }
             Does::Builtin(builtin) => self.builtin_refused(*builtin, spot).map(Dimmed::from),
-            Does::Group { items, .. } => items.is_empty().then(|| "Group has no actions".to_string().into()),
+            Does::Group { items, .. } => self.group_refused(items, spot).map(Dimmed::from),
         }
+    }
+
+    fn group_refused(&self, items: &[crate::model::quick_actions::Placed], spot: &Spot) -> Option<String> {
+        if items.is_empty() {
+            return Some("Group has no actions".into());
+        }
+        let any_shown = items.iter().any(|p| match p {
+            crate::model::quick_actions::Placed::Action(id) => self
+                .quick_actions
+                .file
+                .find(id)
+                .is_some_and(|a| !a.definition.does.is_group() && a.definition.machines.include(&spot.on)),
+            _ => true,
+        });
+        (!any_shown).then(|| format!("Group has no actions on {}", spot.on))
     }
 
     fn snippet_refused(&self, runs: Runs, spot: &Spot) -> Option<String> {

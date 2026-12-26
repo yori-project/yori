@@ -77,16 +77,50 @@ fn draw_label_field(c: &mut Canvas, w: &Workspace, draft: &QuickActionDraft, x: 
     let border = if focused { ui.focus } else { ui.border };
     c.s.boxed(box_r, ui.field, border, 1.0, 9.0);
     let text = draft.label.editor.text();
+    let set = Type {
+        face: Face::Ui,
+        size: c.look.ui_size,
+        colour: if text.is_empty() && !focused { ui.muted } else { ui.text },
+    };
+    let text_area = Rect::new(box_r.x + 10.0, box_r.y, (box_r.w - 20.0).max(0.0), box_r.h);
+    draw_label_selection(c, draft, set, text_area, &text);
     let shown = if text.is_empty() && !focused { "e.g. Run tests".into() } else { text.clone() };
-    let colour = if text.is_empty() && !focused { ui.muted } else { ui.text };
-    let set = Type { face: Face::Ui, size: c.look.ui_size, colour };
-    c.fitted(Rect::new(box_r.x + 10.0, box_r.y, box_r.w - 20.0, box_r.h), set, &shown);
-    if focused && c.look.focused && c.look.blink_on {
-        let caret_x = box_r.x + 10.0 + c.measure(set, &text).min(box_r.w - 22.0);
-        c.s.rect(Rect::new(caret_x, box_r.y + 7.0, 1.5, 20.0), ui.accent, 0.0);
+    c.fitted(text_area, set, &shown);
+    if focused {
+        draw_label_caret_and_ime(c, draft, set, text_area, &text);
     }
     c.s.hit_area(box_r, Target::QuickActionsSettings(Hit::LabelField), "Label");
     box_r.bottom()
+}
+
+fn draw_label_selection(c: &mut Canvas, draft: &QuickActionDraft, set: Type, area: Rect, text: &str) {
+    for (from, to) in draft.label.editor.selection_spans_on_line(0) {
+        let before: String = text.chars().take(from).collect();
+        let selected: String = text.chars().skip(from).take(to.saturating_sub(from)).collect();
+        let sx = area.x + c.measure(set, &before).min(area.w);
+        let sw = c.measure(set, &selected).min((area.x + area.w - sx).max(0.0));
+        if sw > 0.0 {
+            c.s.rect(Rect::new(sx, area.y + 5.0, sw, 20.0), c.look.theme.look.selection, 3.0);
+        }
+    }
+}
+
+fn draw_label_caret_and_ime(c: &mut Canvas, draft: &QuickActionDraft, set: Type, area: Rect, text: &str) {
+    let col =
+        draft.label.editor.carets_visual().into_iter().find(|(_, _, p)| *p).map_or(text.chars().count(), |(_, c, _)| c);
+    let prefix: String = text.chars().take(col).collect();
+    let caret_x = area.x + c.measure(set, &prefix).min(area.w);
+    let caret_r = Rect::new(caret_x, area.y + 5.0, 1.5, 20.0);
+    c.s.cursor = Some(caret_r);
+    if let Some(marked) = &draft.label.editor.marked {
+        let mw = c.measure(set, marked).min((area.x + area.w - caret_x).max(0.0));
+        let box_m = Rect::new(caret_x, area.y + 3.0, mw, 24.0);
+        c.s.rect(box_m, c.ui().field, 0.0);
+        c.fitted(box_m, set, marked);
+        c.s.rect(Rect::new(caret_x, box_m.bottom() - 1.5, mw, 1.5), c.ui().accent, 0.0);
+    } else if c.look.focused && c.look.blink_on {
+        c.s.rect(caret_r, c.ui().accent, 0.0);
+    }
 }
 
 fn draw_kind_row(c: &mut Canvas, draft: &QuickActionDraft, x: f32, y: f32, width: f32) -> f32 {

@@ -132,7 +132,7 @@ fn draw_rows(canvas: &mut Canvas, rows: &[NewTabRow], opts: &RowsLayout<'_>) {
 fn draw_row(c: &mut Canvas, row: Rect, item: &NewTabRow, index: usize, selected: bool) {
     let ui = c.ui();
     let base = c.look.ui_size;
-    let target = Target::NewTabItem(index);
+    let target = Target::NewTabItem(index, item.fingerprint());
     let hovered = c.look.hover.as_ref() == Some(&target);
     let dimmed = item.dimmed.is_some();
     menu_look::row(c.s, ui, row, Lit::of(selected, !dimmed && hovered));

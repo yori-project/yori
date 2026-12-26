@@ -11,8 +11,13 @@ impl App {
     /// ⌘C: the focused pane's selection onto the clipboard, as plain
     /// text; nothing without a selection.
     pub(super) fn copy(&mut self) -> Result<(), String> {
-        let selected =
-            if self.workspace.snippet_form_shown() { self.form_selection() } else { self.workspace.selection_text() };
+        let selected = if self.workspace.snippet_form_shown() {
+            self.form_selection()
+        } else if self.workspace.quick_action_form_shown() {
+            self.quick_action_label_selection()
+        } else {
+            self.workspace.selection_text()
+        };
         let Some(text) = selected else { return Ok(()) };
         self.clipboard.as_ref().map_err(|why| why.clone())?.write(&text)
     }
@@ -30,7 +35,7 @@ impl App {
         if self.workspace.git_field_open() {
             return self.paste_into_field();
         }
-        if let Some(to) = self.form_paste() {
+        if let Some(to) = self.form_paste().or_else(|| self.quick_action_form_paste()) {
             return self.read_for_app(to);
         }
         if let Some((pane, v)) = self.workspace.shown_viewer() {
@@ -96,11 +101,13 @@ impl App {
             send(&proxy, UserEvent::Paste { to, text });
         })?;
         self.paste_reading = true;
+        self.workspace.set_paste_reading(true);
         Ok(())
     }
 
     pub(super) fn pasted(&mut self, to: PasteTo, text: Result<String, String>) {
         self.paste_reading = false;
+        self.workspace.set_paste_reading(false);
         match (to, text) {
             (PasteTo::Repository(window, revision), result) => {
                 let back = self.ui_current;
@@ -122,6 +129,7 @@ impl App {
             }
             (PasteTo::Viewer(pane), Ok(text)) => self.paste_into_viewer(pane, &text),
             (PasteTo::Snippet { draft, field }, Ok(text)) => self.paste_into_snippet(draft, field, &text),
+            (PasteTo::QuickAction { draft }, Ok(text)) => self.paste_into_quick_action(draft, &text),
             (PasteTo::Field, Ok(text)) => self.paste_into_open_field(&text),
         }
     }

@@ -136,15 +136,23 @@ impl App {
         }
     }
 
-    /// Close a quick action group dropdown when its trigger is no longer drawn.
+    /// Close a quick action group dropdown when its trigger is no longer drawn,
+    /// or keep its anchor rect in sync when the button moves.
     fn settle_group_menu(&mut self, scene: &Scene) {
-        let Some((id, at)) = self.workspace.win().quick_group.as_ref().map(|m| (&m.id, &m.at)) else { return };
-        let still_drawn = scene
-            .hits
-            .iter()
-            .any(|h| matches!(&h.target, scene::Target::QuickGroup(gid, gat, _) if gid == id && gat == at));
-        if !still_drawn {
-            self.workspace.close_group_menu();
+        let Some((id, at)) = self.workspace.win().quick_group.as_ref().map(|m| (m.id.clone(), m.at.clone())) else {
+            return;
+        };
+        let found = scene.hits.iter().find_map(|h| match &h.target {
+            scene::Target::QuickGroup(gid, gat, rect) if *gid == id && *gat == at => Some(*rect),
+            _ => None,
+        });
+        match found {
+            Some(rect) => {
+                if let Some(menu) = self.workspace.win_mut().quick_group.as_mut() {
+                    menu.anchor = rect;
+                }
+            }
+            None => self.workspace.close_group_menu(),
         }
     }
 

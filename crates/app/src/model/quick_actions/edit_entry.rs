@@ -39,30 +39,57 @@ pub(super) fn new_entry(text: &str, to: &Definition, id: &str) -> String {
 }
 
 /// `text` with the entry `at`, which says `from`, saying `to`, and known by
-/// `id`.
+/// `id`. When both `from` and `to` are groups, `items` is left untouched so
+/// `edit_list::arrange_items` can preserve comments and unknown entries.
 pub(super) fn edited(text: &str, at: &EntryAt, from: &Definition, to: &Definition, id: &str) -> String {
     let id = (!at.known_by_id).then(|| quoted(id));
+    let keep_items = from.does.is_group() && to.does.is_group();
     let mut splices: Vec<Splice> = Vec::new();
     // Last first: of the lines put in at one place, the first given ends up
     // last.
+    let diff = EntryDiff { from, to };
     for (i, key) in KEYS.iter().enumerate().rev() {
-        let (was, now) = (value(from, key), value(to, key));
-        if was == now {
+        if keep_items && *key == "items" {
             continue;
         }
-        splices.extend(match (at.values.get(*key), now) {
-            (Some(there), Some(now)) => Some((there.clone(), now)),
-            (Some(_), None) if LOOK.contains(key) => None,
-            (Some(there), None) => Some((line_start(text, there.start)..line_end(text, there.end), String::new())),
-            (None, Some(now)) => Some(new_line(text, at, &KEYS[..i], key, &now)),
-            (None, None) => None,
-        });
+        if let Some(splice) = key_splice(text, at, &diff, i, key) {
+            splices.push(splice);
+        }
     }
     splices.extend(id.map(|id| match at.values.get("id") {
         Some(there) => (there.clone(), id),
         None => new_line(text, at, &[], "id", &id),
     }));
     spliced(text, splices)
+}
+
+struct EntryDiff<'a> {
+    from: &'a Definition,
+    to: &'a Definition,
+}
+
+fn key_splice(text: &str, at: &EntryAt, diff: &EntryDiff<'_>, i: usize, key: &str) -> Option<Splice> {
+    let (was, now) = (value(diff.from, key), value(diff.to, key));
+    if was == now {
+        return None;
+    }
+    match (at.values.get(key), now) {
+        (Some(there), Some(now)) => Some((there.clone(), now)),
+        (Some(_), None) if LOOK.contains(&key) => None,
+        (Some(there), None) => Some((line_start(text, there.start)..line_end(text, there.end), String::new())),
+        (None, Some(now)) => Some(new_line(text, at, &KEYS[..i], key, &now)),
+        (None, None) => None,
+    }
+}
+
+/// Give an entry that lacks a usable `id` the explicit id `id`.
+pub(super) fn assign_id(text: &str, at: &EntryAt, id: &str) -> String {
+    let quoted_id = quoted(id);
+    let splice = match at.values.get("id") {
+        Some(there) => (there.clone(), quoted_id),
+        None => new_line(text, at, &[], "id", &quoted_id),
+    };
+    spliced(text, vec![splice])
 }
 
 /// The line `key = value`, after the last there is of `before`, else first.

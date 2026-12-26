@@ -108,8 +108,9 @@ impl Workspace {
         }
     }
 
-    /// Pick `index` (or selected) inside the `+` menu's open flyout.
-    pub fn new_tab_flyout_pick(&mut self, index: Option<usize>) -> Result<QuickOutcome, String> {
+    /// Pick `checked` (or selected) inside the `+` menu's open flyout, refusing
+    /// if the item changed on a reload (M1).
+    pub fn new_tab_flyout_pick_checked(&mut self, checked: Option<(usize, u64)>) -> Result<QuickOutcome, String> {
         let Some((machine, flyout)) =
             self.win().new_tab_menu.as_ref().and_then(|m| Some((m.machine.clone(), m.flyout.clone()?)))
         else {
@@ -117,21 +118,35 @@ impl Workspace {
         };
         let at = PressedAt::NewTabMenu(machine);
         let items = self.group_buttons(&flyout.id, &at);
-        let picked = match index {
-            Some(i) => items.get(i).cloned(),
+        let picked = match checked {
+            Some((i, fp)) => {
+                let Some(row) = items.get(i).filter(|r| r.fingerprint() == fp) else {
+                    return Err("that quick action changed meanwhile".into());
+                };
+                Some(row.clone())
+            }
             None => flyout.selected_index(&items).and_then(|i| items.get(i).cloned()),
         };
         let Some(button) = picked else { return Ok(QuickOutcome::Done) };
         if let Some(dimmed) = &button.dimmed {
-            self.say(dimmed.why.clone());
             return Err(dimmed.why.clone());
         }
         self.win_mut().new_tab_menu = None;
-        let res = self.run_quick_action(&button.placed, &at);
-        if let Err(why) = &res {
-            self.say(why.clone());
+        self.run_quick_action(&button.placed, &at)
+    }
+
+    /// Pick `index` (or selected) inside the `+` menu's open flyout.
+    pub fn new_tab_flyout_pick(&mut self, index: Option<usize>) -> Result<QuickOutcome, String> {
+        let checked = index.and_then(|i| {
+            let m = self.win().new_tab_menu.as_ref()?;
+            let f = m.flyout.as_ref()?;
+            let items = self.group_buttons(&f.id, &PressedAt::NewTabMenu(m.machine.clone()));
+            items.get(i).map(|r| (i, r.fingerprint()))
+        });
+        if index.is_some() && checked.is_none() {
+            return Ok(QuickOutcome::Done);
         }
-        res
+        self.new_tab_flyout_pick_checked(checked)
     }
 
     /// Open or clear the `···` / `⚡` popover's flyout when hovering row `index`.
@@ -206,8 +221,9 @@ impl Workspace {
         }
     }
 
-    /// Pick `index` (or selected) inside the `···` / `⚡` popover's open flyout.
-    pub fn more_flyout_pick(&mut self, index: Option<usize>) -> Result<QuickOutcome, String> {
+    /// Pick `checked` (or selected) inside the `···` / `⚡` popover's open
+    /// flyout, refusing if the item changed on a reload (M1).
+    pub fn more_flyout_pick_checked(&mut self, checked: Option<(usize, u64)>) -> Result<QuickOutcome, String> {
         let Some((from, flyout)) =
             self.win().quick_more.as_ref().and_then(|m| Some((m.from.clone(), m.flyout.clone()?)))
         else {
@@ -215,21 +231,35 @@ impl Workspace {
         };
         let at = from.pressed_at();
         let items = self.group_buttons(&flyout.id, &at);
-        let picked = match index {
-            Some(i) => items.get(i).cloned(),
+        let picked = match checked {
+            Some((i, fp)) => {
+                let Some(row) = items.get(i).filter(|r| r.fingerprint() == fp) else {
+                    return Err("that quick action changed meanwhile".into());
+                };
+                Some(row.clone())
+            }
             None => flyout.selected_index(&items).and_then(|i| items.get(i).cloned()),
         };
         let Some(button) = picked else { return Ok(QuickOutcome::Done) };
         if let Some(dimmed) = &button.dimmed {
-            self.say(dimmed.why.clone());
             return Err(dimmed.why.clone());
         }
         self.win_mut().quick_more = None;
-        let res = self.run_quick_action(&button.placed, &at);
-        if let Err(why) = &res {
-            self.say(why.clone());
+        self.run_quick_action(&button.placed, &at)
+    }
+
+    /// Pick `index` (or selected) inside the `···` / `⚡` popover's open flyout.
+    pub fn more_flyout_pick(&mut self, index: Option<usize>) -> Result<QuickOutcome, String> {
+        let checked = index.and_then(|i| {
+            let m = self.win().quick_more.as_ref()?;
+            let f = m.flyout.as_ref()?;
+            let items = self.group_buttons(&f.id, &m.from.pressed_at());
+            items.get(i).map(|r| (i, r.fingerprint()))
+        });
+        if index.is_some() && checked.is_none() {
+            return Ok(QuickOutcome::Done);
         }
-        res
+        self.more_flyout_pick_checked(checked)
     }
 
     /// Re-check a flyout's selection after a config reload.

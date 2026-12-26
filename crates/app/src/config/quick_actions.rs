@@ -37,11 +37,15 @@ pub(super) fn load(config: &Path, last: &QuickActions, problems: &mut Vec<String
 fn missing_icons(config: &Path, read: &QuickActions) -> Vec<String> {
     let folder = config.join(icon_file::FOLDER);
     let missing = read.actions.iter().filter_map(|action| match &action.definition.does {
-        Does::Snippet { icon: ChosenIcon::File(name), .. } if !folder.join(name).exists() => Some(format!(
-            "{FILE}: `{}` has the icon `{name}`, which isn't in {}/",
-            action.definition.label,
-            icon_file::FOLDER
-        )),
+        Does::Snippet { icon: ChosenIcon::File(name), .. } | Does::Group { icon: ChosenIcon::File(name), .. }
+            if !folder.join(name).exists() =>
+        {
+            Some(format!(
+                "{FILE}: `{}` has the icon `{name}`, which isn't in {}/",
+                action.definition.label,
+                icon_file::FOLDER
+            ))
+        }
         _ => None,
     });
     missing.collect()

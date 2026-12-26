@@ -10,6 +10,15 @@ use super::super::super::snippets::{Draft, Start};
 use super::super::prompt::{Asked, Prompt};
 use super::super::{Section, Workspace};
 
+/// Where a placed quick action moves within a surface's list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MoveTo {
+    /// Step by `delta` (`-1` up, `+1` down) from the item's current position.
+    Step(isize),
+    /// Move to exact target `index` (drag-to-reorder).
+    Index(usize),
+}
+
 /// An immediate Settings → Quick actions surface change (writes at once unless
 /// a draft is dirty).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,14 +37,15 @@ pub enum QuickOp {
         /// Action or built-in to remove.
         placed: Placed,
     },
-    /// Move item at `from` to index `to` within `surface`.
+    /// Move `placed` within `surface` (resolved against the live list so queued
+    /// moves never undo each other).
     Move {
         /// Target surface.
         surface: Surface,
-        /// Source index.
-        from: usize,
-        /// Destination index.
-        to: usize,
+        /// Item being moved.
+        placed: Placed,
+        /// Relative step or target index.
+        to: MoveTo,
     },
     /// Reset `surface` back to its default list.
     Reset(Surface),

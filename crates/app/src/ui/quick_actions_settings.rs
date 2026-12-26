@@ -30,12 +30,14 @@ pub enum Hit {
     Reset,
     /// Open a new quick action draft.
     New,
-    /// Edit an existing user action by handle.
+    /// Edit an existing user action by handle (from "Not on this surface").
     Edit(String),
+    /// A placed row body: click edits a user action; drag reorders it (M9).
+    Row(Placed),
     /// Move placed item up one slot.
-    MoveUp(usize),
+    MoveUp(Placed),
     /// Move placed item down one slot.
-    MoveDown(usize),
+    MoveDown(Placed),
     /// Unplace item from the active surface.
     Remove(Placed),
     /// Place an unplaced item onto the active surface.

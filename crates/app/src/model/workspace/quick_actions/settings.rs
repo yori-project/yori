@@ -4,13 +4,19 @@
 //! confirmation, and live preview resolution.
 
 use super::super::prompt::{Asked, Prompt};
-use super::super::snippets::{Next, QuickOp};
+use super::super::snippets::Next;
 use super::super::{Section, Workspace};
 use crate::model::quick_actions::{
     Action, Change, ChosenIcon, Definition, Does, MAX_ACTIONS, MAX_PLACED, Membership, Placed, QuickActionDraft,
     QuickStart, Surface,
 };
 use crate::model::snippets::{Change as SnippetChange, Snippet, Text as SnippetText};
+
+struct PreparedSave {
+    from: Option<Action>,
+    to: Definition,
+    lists: Vec<Membership>,
+}
 
 /// A quick-action save paused until a hand-written snippet without an `id`
 /// receives one in `snippets.toml` (M5v open question 7A).
@@ -92,35 +98,56 @@ impl Workspace {
         if self.quick_actions.is_writing() {
             return;
         }
-        let Some(draft) = self.quick_actions.draft.as_ref() else { return };
-        if reading {
-            return self.set_quick_draft_error("a paste is still being read".into());
-        }
-        if draft.is_composing() {
-            return self.set_quick_draft_error("finish what the input method is composing first".into());
-        }
-        let to = match draft.build_definition() {
-            Ok(def) => def,
+        let prepared = match self.prepare_quick_draft_save(reading) {
+            Ok(Some(ready)) => ready,
+            Ok(None) => return,
             Err(why) => return self.set_quick_draft_error(why),
         };
-        if draft.editing.is_none() && self.quick_actions.file.actions.len() >= MAX_ACTIONS {
-            return self.set_quick_draft_error(format!("there can be {MAX_ACTIONS} quick actions: delete one first"));
-        }
-        let lists = match self.memberships_for(draft) {
-            Ok(lists) => lists,
-            Err(why) => return self.set_quick_draft_error(why),
-        };
-        let from = draft.editing.clone();
-        if self.start_snippet_id_step(&from, &to, &lists) {
+        if self.start_snippet_id_step(&prepared.from, &prepared.to, &prepared.lists) {
             return;
         }
-        self.quick_actions.write(Change::Save { from, to, lists });
+        self.quick_actions.write(Change::Save { from: prepared.from, to: prepared.to, lists: prepared.lists });
+    }
+
+    fn prepare_quick_draft_save(&self, reading: bool) -> Result<Option<PreparedSave>, String> {
+        let Some(draft) = self.quick_actions.draft.as_ref() else { return Ok(None) };
+        if reading {
+            return Err("a paste is still being read".into());
+        }
+        if draft.is_composing() {
+            return Err("finish what the input method is composing first".into());
+        }
+        let to = draft.build_definition()?;
+        if draft.editing.is_none() && self.quick_actions.file.actions.len() >= MAX_ACTIONS {
+            return Err(format!("there can be {MAX_ACTIONS} quick actions: delete one first"));
+        }
+        self.check_group_conversion(draft.editing.as_ref(), &to)?;
+        let lists = self.memberships_for(draft)?;
+        Ok(Some(PreparedSave { from: draft.editing.clone(), to, lists }))
     }
 
     fn set_quick_draft_error(&mut self, why: String) {
         if let Some(draft) = self.quick_actions.draft.as_mut() {
             draft.error = Some(why);
         }
+    }
+
+    /// Refuse converting an action that is already a member of a group into a
+    /// group itself, naming the parent group clearly (M5).
+    fn check_group_conversion(&self, from: Option<&Action>, to: &Definition) -> Result<(), String> {
+        let Some(orig) = from.filter(|_| to.does.is_group()) else { return Ok(()) };
+        let placed = Placed::Action(orig.handle.clone());
+        let parent = self.quick_actions.file.actions.iter().find(|a| {
+            a.handle != orig.handle
+                && matches!(&a.definition.does, Does::Group { items, .. } if items.contains(&placed))
+        });
+        if let Some(group) = parent {
+            return Err(format!(
+                "remove `{}` from group `{}` before making it a group",
+                orig.definition.label, group.definition.label
+            ));
+        }
+        Ok(())
     }
 
     /// If `to` targets a hand-written snippet that lacks an `id` (`~...`),
@@ -234,57 +261,6 @@ impl Workspace {
         self.quick_actions.write(Change::Delete(action));
     }
 
-    /// Carry out an immediate surface operation (Add, Remove, Move, Reset).
-    pub fn quick_action_op(&mut self, op: QuickOp) {
-        if self.draft_holds(Next::QuickActionOp(op.clone())) {
-            return;
-        }
-        self.version += 1;
-        match op {
-            QuickOp::Add { surface, placed } => self.quick_action_add(surface, placed),
-            QuickOp::Remove { surface, placed } => self.quick_action_remove(surface, placed),
-            QuickOp::Move { surface, from, to } => self.quick_action_move(surface, from, to),
-            QuickOp::Reset(surface) => {
-                let before = self.quick_actions.file.surfaces.list(surface).to_vec();
-                self.quick_actions.write(Change::Reset { surface, before });
-            }
-        }
-    }
-
-    fn quick_action_add(&mut self, surface: Surface, placed: Placed) {
-        let before = self.quick_actions.file.surfaces.list(surface).to_vec();
-        if before.contains(&placed) {
-            return;
-        }
-        if before.len() >= MAX_PLACED {
-            self.quick_actions.said = Some(Err(format!("{} already has {MAX_PLACED} quick actions", surface.label())));
-            return;
-        }
-        let mut after = before.clone();
-        after.push(placed);
-        self.quick_actions.write(Change::Arrange { surface, before, after });
-    }
-
-    fn quick_action_remove(&mut self, surface: Surface, placed: Placed) {
-        let before = self.quick_actions.file.surfaces.list(surface).to_vec();
-        let mut after = before.clone();
-        after.retain(|p| p != &placed);
-        if after != before {
-            self.quick_actions.write(Change::Arrange { surface, before, after });
-        }
-    }
-
-    fn quick_action_move(&mut self, surface: Surface, from: usize, to: usize) {
-        let before = self.quick_actions.file.surfaces.list(surface).to_vec();
-        if from >= before.len() || to >= before.len() || from == to {
-            return;
-        }
-        let mut after = before.clone();
-        let item = after.remove(from);
-        after.insert(to, item);
-        self.quick_actions.write(Change::Arrange { surface, before, after });
-    }
-
     /// The config thread finished writing `actions.toml`.
     pub fn on_quick_actions_changed(&mut self, result: Result<(), String>) {
         if !self.quick_actions.writing {
@@ -295,6 +271,7 @@ impl Workspace {
         let waiting = self.take_waiting_after_draft();
         self.quick_actions.said = Some(result.clone());
         if let Err(why) = result {
+            self.quick_actions.pending_ops.clear();
             self.set_quick_draft_error(why);
             self.stay_with_the_draft(waiting);
             return;
@@ -302,61 +279,35 @@ impl Workspace {
         self.quick_actions.draft = None;
         if let Some(next) = waiting {
             self.go_on(next);
+            return;
+        }
+        while !self.quick_actions.is_writing()
+            && let Some(op) = self.quick_actions.pending_ops.pop_front()
+        {
+            self.apply_quick_op(op);
         }
     }
 
     /// The config thread finished adding a custom SVG/PNG icon into
-    /// `icons/actions/`.
-    pub fn on_action_icon_added(&mut self, result: Result<String, String>) {
+    /// `icons/actions/`. When `draft_number` is given, only applies to that
+    /// exact draft (M6).
+    pub fn on_action_icon_added(&mut self, result: Result<String, String>, draft_number: Option<u64>) {
         self.version += 1;
+        let matches_draft = |d: &QuickActionDraft| draft_number.is_none_or(|n| d.number == n);
         match result {
             Ok(file) => {
-                if let Some(draft) = self.quick_actions.draft.as_mut() {
+                if let Some(draft) = self.quick_actions.draft.as_mut().filter(|d| matches_draft(d)) {
                     draft.icon = ChosenIcon::File(file);
                     draft.error = None;
                 }
             }
             Err(why) => {
-                if let Some(draft) = self.quick_actions.draft.as_mut() {
+                if let Some(draft) = self.quick_actions.draft.as_mut().filter(|d| matches_draft(d)) {
                     draft.error = Some(why);
-                } else {
+                } else if draft_number.is_none() {
                     self.say(why);
                 }
             }
-        }
-    }
-
-    /// Move keyboard selection across the current surface's placed rows.
-    pub fn step_quick_action_row(&mut self, step: isize) {
-        let list = self.quick_actions.file.surfaces.list(self.quick_actions.surface);
-        if list.is_empty() {
-            self.quick_actions.row = None;
-            return;
-        }
-        let at = self.quick_actions.row.as_ref().and_then(|r| list.iter().position(|p| p == r));
-        let next = at.map_or(0, |i| i as isize + step).clamp(0, list.len() as isize - 1) as usize;
-        self.quick_actions.row = Some(list[next].clone());
-        self.version += 1;
-    }
-
-    /// Reorder the keyboard-selected placed row up (`-1`) or down (`+1`) via `⌥↑`/`⌥↓`.
-    pub fn move_quick_action_row(&mut self, delta: isize) {
-        let surface = self.quick_actions.surface;
-        let list = self.quick_actions.file.surfaces.list(surface);
-        let Some(from) = self.quick_actions.row.as_ref().and_then(|r| list.iter().position(|p| p == r)) else {
-            return;
-        };
-        let to = (from as isize + delta).clamp(0, list.len().saturating_sub(1) as isize) as usize;
-        if from != to {
-            self.quick_action_op(QuickOp::Move { surface, from, to });
-        }
-    }
-
-    /// Enter on the selected row opens it in the editor if it is a user action.
-    pub fn open_selected_quick_action_row(&mut self) {
-        let Some(Placed::Action(id)) = self.quick_actions.row.clone() else { return };
-        if let Some(action) = self.quick_actions.file.find(&id).cloned() {
-            self.start_quick_action_draft(QuickStart::Edit(action));
         }
     }
 }

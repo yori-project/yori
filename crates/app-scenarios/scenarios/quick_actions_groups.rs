@@ -105,6 +105,7 @@ async fn hover_group_on_pane_bar(alice: &Person, work: &Terminal) -> Result<()> 
 async fn hover_group_flyout_in_new_tab_menu(alice: &Person) -> Result<()> {
     alice.clicks("New tab").await?;
     alice.sees_button("Tools").await?;
+    check_keyboard_flyout_in_new_tab(alice).await?;
     // Hovering the group row inside the `+` menu opens its vertical flyout beside it.
     alice.clicks_while_pointing_at("Tools", "Open settings").await?;
     alice
@@ -114,6 +115,14 @@ async fn hover_group_flyout_in_new_tab_menu(alice: &Person) -> Result<()> {
         })
         .await?;
     alice.presses("cmd-w").await
+}
+
+async fn check_keyboard_flyout_in_new_tab(alice: &Person) -> Result<()> {
+    // Keyboard `→` opens the flyout, `←` closes it back to the `+` menu.
+    alice.presses("up").await?;
+    alice.presses("right").await?;
+    alice.sees_button("Open settings").await?;
+    alice.presses("left").await
 }
 
 async fn hover_group_on_sidebar_pin(alice: &Person) -> Result<()> {
