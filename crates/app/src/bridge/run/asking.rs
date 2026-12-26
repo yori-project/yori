@@ -4,14 +4,18 @@
 //! and an editor opened on this machine.
 
 use super::Carrier;
+use crate::bridge::answers::{as_sent, unconnected};
 use crate::bridge::notice::Notice;
 use crate::bridge::{GIT_WAIT, open_apart, read, run_git, write_file};
+use crate::language::messages::refusals;
+use crate::language::{Message, Theirs};
 use crate::model::changes::GitJob;
 use crate::model::files::{Asker, Refusal};
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
 use crate::model::workspace::Effect;
 use std::path::PathBuf;
+use std::time::Duration;
 use yori_client::{Arrange, Exec, PinEdit, SessionId, UsageFacts};
 
 /// Parameters for saving an edited viewer file to its machine's daemon.
@@ -24,6 +28,10 @@ struct WriteRequest {
     generation: u64,
 }
 
+/// How soon a program that can't open what it was given ends: one that ends
+/// later was in use.
+const GIVES_UP_WITHIN: Duration = Duration::from_secs(10);
+
 impl Carrier {
     /// A read or an edit asked of a machine, or an editor opened.
     pub(super) fn asking_effect(&mut self, effect: Effect) {
@@ -34,7 +42,7 @@ impl Carrier {
             Effect::ListFolder { machine, path, asker } => self.list_folder(machine, path, asker),
             Effect::EditPins { machine, op, edit } => self.edit_pins(machine, op, edit),
             e @ (Effect::GitCheck { .. } | Effect::GitRead { .. } | Effect::Git { .. }) => self.git_effect(e),
-            Effect::Open { argv } => self.open(argv),
+            Effect::Open { argv, path } => self.open(argv, path),
             Effect::Look { machine, exec } => self.look(machine, exec),
             Effect::Arrange { machine, op, session, edit } => self.arrange(machine, op, session, edit),
             Effect::UsageFacts { machine } => self.usage_facts(machine),
@@ -84,7 +92,7 @@ impl Carrier {
         self.tasks.push(tokio::spawn(async move {
             let result = match c {
                 Some(c) => c.list_folder(&path).await.map_err(listing_refused),
-                None => Err(Refusal::Other("that machine isn't connected".into())),
+                None => Err(Refusal::Other(refusals::machine_not_connected().into())),
             };
             notify.send(Notice::Listed { machine, path, asker, result }).await;
         }));
@@ -97,7 +105,7 @@ impl Carrier {
         self.tasks.push(tokio::spawn(async move {
             let result = match c {
                 Some(c) => read(&c, path, known).await,
-                None => Err("that machine isn't connected".to_string()),
+                None => unconnected(),
             };
             notify.send(Notice::Read { pane, result }).await;
         }));
@@ -111,7 +119,7 @@ impl Carrier {
             let result = match c {
                 Some(c) => write_file(&c, path, bytes, unchanged).await,
                 None => Err(crate::model::workspace::WriteError {
-                    message: "that machine isn't connected".into(),
+                    message: refusals::machine_not_connected().into(),
                     changed_on_disk: false,
                 }),
             };
@@ -141,8 +149,8 @@ impl Carrier {
         let (c, notify) = (self.clients.of(&machine), self.notify.clone());
         self.tasks.push(tokio::spawn(async move {
             let result = match &c {
-                Some(c) => c.edit_pins(edit).await.map_err(|e| e.to_string()),
-                None => Err("that machine isn't connected".to_string()),
+                Some(c) => c.edit_pins(edit).await.map_err(as_sent),
+                None => unconnected(),
             };
             if let (Ok(()), Some(c)) = (&result, &c) {
                 notify.send(Notice::Pins { machine, pins: c.pins().now() }).await;
@@ -170,11 +178,11 @@ impl Carrier {
     /// An editor opening a pin's folder, on this machine:
     /// apart from the app (its own process group, no input or
     /// output), reaped on a thread of its own.
-    fn open(&mut self, argv: Vec<String>) {
+    pub(super) fn open(&mut self, argv: Vec<String>, path: String) {
         let notify = self.notify.clone();
         self.tasks.push(tokio::spawn(async move {
-            if let Err(why) = open_apart(&argv, "the editor") {
-                notify.send(Notice::NotOpened(why)).await;
+            if let Some(why) = why_not_opened(&argv, path).await {
+                notify.send(Notice::NotOpened(why.into())).await;
             }
         }));
     }
@@ -218,7 +226,7 @@ impl Carrier {
         self.tasks.push(tokio::spawn(async move {
             let result = match c {
                 Some(c) => run_git(&c, &job).await,
-                None => Err("that machine isn't connected".to_string()),
+                None => unconnected(),
             };
             notify.send(Notice::Git { pane, machine, job, result }).await;
         }));
@@ -231,8 +239,8 @@ impl Carrier {
         let key = machine;
         self.tasks.push(tokio::spawn(async move {
             let result = match c {
-                Some(c) => c.arrange(&session, edit).await.map_err(|e| e.to_string()),
-                None => Err("that machine isn't connected".to_string()),
+                Some(c) => c.arrange(&session, edit).await.map_err(as_sent),
+                None => unconnected(),
             };
             let tx = answers.lock().unwrap().get(&key).cloned();
             let unheard = match tx {
@@ -252,8 +260,22 @@ impl Carrier {
 /// reason says so; its words are never read for it.
 fn listing_refused(e: yori_client::Error) -> Refusal {
     match e {
-        yori_client::Error::NotThere(_) => Refusal::NotThere(e.to_string()),
-        e => Refusal::Other(e.to_string()),
+        yori_client::Error::NotThere(_) => Refusal::NotThere(as_sent(e)),
+        e => Refusal::Other(as_sent(e)),
+    }
+}
+
+/// Start `argv`, which opens `path`: why it didn't, once that is known.
+async fn why_not_opened(argv: &[String], path: String) -> Option<Message> {
+    let ended = match open_apart(argv) {
+        Ok(ended) => ended,
+        Err(why) => return Some(refusals::not_opened(Theirs::path(path), Theirs::error(why))),
+    };
+    // Started through a login shell, a program that isn't there any more only
+    // shows in how that ends.
+    match tokio::time::timeout(GIVES_UP_WITHIN, ended).await {
+        Ok(Ok(status)) if !status.success() => Some(refusals::open_gave_up(Theirs::path(path))),
+        _ => None,
     }
 }
 

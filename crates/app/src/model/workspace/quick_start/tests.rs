@@ -55,7 +55,7 @@ fn jump_command_reopens_quick_start_without_rearming_first_launch() {
     w.win_mut().sidebar_visible = false;
     w.machines.collapsed.insert(local.clone());
 
-    assert!(w.jump_items().iter().any(|i| i.title == "Quick start"));
+    assert!(w.jump_items().iter().any(|i| i.title.in_english() == "Quick start"));
     w.run(Command::QuickStart, &[]).unwrap();
     assert!(w.win().sidebar_visible);
     assert!(!w.machines.collapsed.contains(&local));
@@ -153,7 +153,10 @@ fn pin_quick_agent_asks_when_multiple_agents_installed_and_remembers_choice() {
     install_agents(&mut w, &local, &["claude", "codex"]);
     assert!(w.needs_preferred_agent(&local));
     let entry = w.pin_agent(&local).unwrap().clone();
-    assert_eq!(w.pin_agent_button_tip(&local, &entry, "api", "box"), "Choose preferred agent for api on box");
+    assert_eq!(
+        w.pin_agent_button_tip(&local, &entry, "api", "box").in_english(),
+        "Choose preferred agent for api on box"
+    );
 
     w.open_agent_picker(&local, std::path::PathBuf::from("/home/me/api")).unwrap();
     let s = state(&w, &UiFacts::default());

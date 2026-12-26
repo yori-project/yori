@@ -7,6 +7,7 @@
 use super::pieces::{Ink, button, button_w, para, text};
 use super::run_there::{RunThere, run_there};
 use super::{BUTTON, Hit, look};
+use crate::language::messages::connect;
 use crate::model::connect::anywhere::waiting_line;
 use crate::model::layout::Rect;
 use crate::model::workspace::Workspace;
@@ -23,19 +24,20 @@ pub(super) fn show_view(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mut Fon
     let Some((address, ends)) = c.window_anywhere() else { return at.y };
     let command = format!("yori pair {}", address.text);
     let left = ends.map(|ends| ends.saturating_duration_since(Instant::now()));
-    let after = waiting_line(&w.machines.local().name, address.relay.as_deref(), left);
-    let said = RunThere { command: &command, after: &after, copied: c.anywhere.copied.as_deref() == Some(&command) };
+    let after = ink.show(waiting_line(&w.machines.local().name, left));
+    let said = RunThere { command: &command, after, copied: c.anywhere.copied.as_deref() == Some(&command) };
     let under = s.items.len();
     let bottom = run_there(s, ink, fonts, Rect::new(at.x, at.y + 8.0, at.w, 0.0), &said) + 8.0;
     look::section(s, ui, under, Rect::new(at.x, at.y, at.w, bottom - at.y));
     let y = bottom + 18.0;
-    let bw = button_w(fonts, ink, "Stop waiting");
-    button(s, ink, fonts, at.x + at.w - bw, y, "Stop waiting", "Stop waiting", Hit::Answer(false), false);
-    let who = fonts.fit(Face::Ui, ink.small, "It is let in here as an owner of this machine.", at.w - bw - 12.0);
+    let stop = ink.show(connect::stop_waiting());
+    let bw = button_w(fonts, ink, &stop);
+    button(s, ink, fonts, at.x + at.w - bw, y, &stop, &stop, Hit::Answer(false), false);
+    let who = fonts.fit_shown(Face::Ui, ink.small, ink.show(connect::will_own()), at.w - bw - 12.0);
     text(s, fonts, Face::Ui, ink.small, at.x, y, BUTTON, ui.label, who);
-    let note = c.pairing.as_ref().and_then(|p| p.note.as_deref());
+    let note = c.pairing.as_ref().and_then(|p| p.note.clone());
     match note {
-        Some(note) => para(s, fonts, ink.small, at.x, y + BUTTON + 8.0, at.w, ui.label, note),
+        Some(note) => para(s, fonts, ink.small, at.x, y + BUTTON + 8.0, at.w, ui.label, &ink.show(note)),
         None => y + BUTTON,
     }
 }

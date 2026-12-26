@@ -2,31 +2,30 @@
 //! for a controlled response. No URL or network capability goes to a panel.
 use super::signed;
 use crate::https;
+use crate::language::{Message, messages::extensions as says};
 use crate::panel::package::Package;
 use ureq::http::Response;
 use ureq::{Agent, Body};
 
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
 const CDN: &str = "https://release-assets.githubusercontent.com/";
-pub(super) const NO_RELEASE: &str = "No published GitHub release or compatible asset";
-const FETCH_FAILED: &str = "could not fetch the pinned panel release";
-type Download = Result<Response<Body>, &'static str>;
+type Download = Result<Response<Body>, Message>;
 
-pub(super) fn download(package: &Package) -> Result<Vec<u8>, &'static str> {
+pub(super) fn download(package: &Package) -> Result<Vec<u8>, Message> {
     #[cfg(any(feature = "harness", test))]
     if package.source.is_fixture() {
         return fetch(package, |url| {
             if url != asset_url(package) {
-                return Err(FETCH_FAILED);
+                return Err(says::not_downloaded());
             }
             super::fixture::asset(package, MAX_BYTES).map(|bytes| Response::new(Body::builder().data(bytes)))
         });
     }
     let agent = client()?;
-    fetch(package, |url| agent.get(url).call().map_err(|_| FETCH_FAILED))
+    fetch(package, |url| agent.get(url).call().map_err(|_| says::not_downloaded()))
 }
 
-pub(super) fn catalog(url: &str, limit: usize) -> Result<Option<Vec<u8>>, &'static str> {
+pub(super) fn catalog(url: &str, limit: usize) -> Result<Option<Vec<u8>>, Message> {
     let Ok(mut response) = client()?.get(url).header("User-Agent", "Yori-panel-host").call() else { return Ok(None) };
     match response.status().as_u16() {
         200 => response
@@ -35,15 +34,16 @@ pub(super) fn catalog(url: &str, limit: usize) -> Result<Option<Vec<u8>>, &'stat
             .limit(limit as u64)
             .read_to_vec()
             .map(Some)
-            .map_err(|_| "Invalid approval response"),
+            .map_err(|_| says::not_downloaded()),
         404 | 500..=599 => Ok(None),
-        _ => Err("Unexpected approval response"),
+        _ => Err(says::not_downloaded()),
     }
 }
 
-pub(super) fn get(url: &str, limit: u64, asset: bool) -> Result<Vec<u8>, &'static str> {
+pub(super) fn get(url: &str, limit: u64, asset: bool) -> Result<Vec<u8>, Message> {
     let agent = client()?;
-    let request = |url: &str| agent.get(url).header("User-Agent", "Yori-panel-host").call().map_err(|_| FETCH_FAILED);
+    let request =
+        |url: &str| agent.get(url).header("User-Agent", "Yori-panel-host").call().map_err(|_| says::not_downloaded());
     let mut response = request(url)?;
     if asset && matches!(response.status().as_u16(), 302 | 307) {
         let location = destination(&response)?;
@@ -51,27 +51,27 @@ pub(super) fn get(url: &str, limit: u64, asset: bool) -> Result<Vec<u8>, &'stati
     }
     read_response(response, limit)
 }
-fn read_response(mut response: Response<Body>, limit: u64) -> Result<Vec<u8>, &'static str> {
+fn read_response(mut response: Response<Body>, limit: u64) -> Result<Vec<u8>, Message> {
     if response.status() == 404 {
-        return Err(NO_RELEASE);
+        return Err(says::no_release());
     }
     if response.status() != 200 {
-        return Err(FETCH_FAILED);
+        return Err(says::not_downloaded());
     }
-    response.body_mut().with_config().limit(limit).read_to_vec().map_err(|_| FETCH_FAILED)
+    response.body_mut().with_config().limit(limit).read_to_vec().map_err(|_| says::not_downloaded())
 }
-fn destination(response: &Response<Body>) -> Result<&str, &'static str> {
+fn destination(response: &Response<Body>) -> Result<&str, Message> {
     response
         .headers()
         .get("location")
         .and_then(|v| v.to_str().ok())
         .filter(|s| s.starts_with(CDN))
-        .ok_or("unexpected panel release destination")
+        .ok_or_else(says::not_downloaded)
 }
 
-fn client() -> Result<Agent, &'static str> {
+fn client() -> Result<Agent, Message> {
     if !crate::panel::SUPPORTED {
-        return Err("Panels disabled");
+        return Err(says::not_here());
     }
     Ok(https::client(https::Scheme::HttpsOnly))
 }
@@ -80,23 +80,23 @@ fn asset_url(package: &Package) -> String {
     format!("{}/releases/download/{}/{}", package.repository, package.version, package.asset)
 }
 
-fn fetch(package: &Package, mut get: impl FnMut(&str) -> Download) -> Result<Vec<u8>, &'static str> {
+fn fetch(package: &Package, mut get: impl FnMut(&str) -> Download) -> Result<Vec<u8>, Message> {
     let pin = package.digest.as_str();
     let mut response = get(&asset_url(package))?;
     if matches!(response.status().as_u16(), 302 | 307) {
         response = get(destination(&response)?)?;
     }
     if response.status() != 200 {
-        return Err(FETCH_FAILED);
+        return Err(says::not_downloaded());
     }
-    let bytes = response.body_mut().with_config().limit(MAX_BYTES).read_to_vec().map_err(|_| FETCH_FAILED)?;
+    let bytes = response.body_mut().with_config().limit(MAX_BYTES).read_to_vec().map_err(|_| says::not_downloaded())?;
     verify(&bytes, pin)?;
     Ok(bytes)
 }
 
-pub(super) fn verify(bytes: &[u8], pin: &str) -> Result<(), &'static str> {
+pub(super) fn verify(bytes: &[u8], pin: &str) -> Result<(), Message> {
     if signed::hash(bytes) != pin {
-        return Err("panel does not match the pinned release");
+        return Err(says::not_the_release());
     }
     Ok(())
 }
@@ -109,7 +109,7 @@ mod tests {
     fn missing_latest_release_is_not_a_signature_failure() {
         let missing =
             Response::builder().status(404).body(Body::builder().data(br#"{"message":"Not Found"}"#.to_vec())).unwrap();
-        assert_eq!(read_response(missing, 1024).unwrap_err(), NO_RELEASE);
+        assert_eq!(read_response(missing, 1024).unwrap_err(), says::no_release());
     }
 
     #[test]
@@ -141,15 +141,15 @@ mod tests {
         let mut modified = asset.to_vec();
         modified[0] ^= 1;
         let altered = fetch(&package, |_| Ok(Response::new(Body::builder().data(modified.clone()))));
-        assert_eq!(altered.unwrap_err(), "panel does not match the pinned release");
+        assert_eq!(altered.unwrap_err(), says::not_the_release());
         let oversized = fetch(&package, |_| Ok(Response::new(Body::builder().data(vec![0; MAX_BYTES as usize + 1]))));
-        assert_eq!(oversized.unwrap_err(), FETCH_FAILED);
+        assert_eq!(oversized.unwrap_err(), says::not_downloaded());
     }
 
     #[test]
     fn unavailable_release_and_redirect_chains_fail_closed() {
         let package = crate::panel::package::fixtures().remove(0);
-        assert_eq!(fetch(&package, |_| Err(FETCH_FAILED)).unwrap_err(), FETCH_FAILED);
+        assert_eq!(fetch(&package, |_| Err(says::not_downloaded())).unwrap_err(), says::not_downloaded());
         for (status, expected) in [(404, 1), (307, 2)] {
             let mut calls = 0;
             let result = fetch(&package, |_| {
@@ -161,7 +161,7 @@ mod tests {
                     .body(Body::builder().data([]))
                     .unwrap())
             });
-            assert_eq!(result.unwrap_err(), FETCH_FAILED);
+            assert_eq!(result.unwrap_err(), says::not_downloaded());
             assert_eq!(calls, expected);
         }
     }

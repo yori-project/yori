@@ -1,6 +1,6 @@
 //! The agents panel at the sidebar's foot: its rows, and how it shares the sidebar's height with the machines' rows.
 
-use super::{AGENTS_LABEL, GROUP_GAP, GROUP_LABEL, Placed, ROW, ROW_GAP, Row, SECTION_GAP, rows, view_height};
+use super::{AGENTS_LABEL, GROUP_GAP, GROUP_LABEL, Placed, ROW, ROW_GAP, Row, SECTION_GAP, Section, rows, view_height};
 use crate::model::sidebar_top::rows_top;
 use crate::model::workspace::Workspace;
 use yori_client::agents::State;
@@ -14,7 +14,7 @@ pub fn agent_rows(w: &Workspace) -> (Vec<Placed>, f32) {
         return (Vec::new(), 0.0);
     }
     let mut out =
-        vec![Placed { row: Row::Section("Agents".into()), y: 0.0, h: AGENTS_LABEL, tree: false, indent: 0.0 }];
+        vec![Placed { row: Row::Section(Section::Agents), y: 0.0, h: AGENTS_LABEL, tree: false, indent: 0.0 }];
     let mut y = AGENTS_LABEL;
     // By state, most urgent first, only those with any.
     let groups = State::ALL.into_iter().filter(|group| agents.iter().any(|a| a.state == *group));
@@ -56,8 +56,7 @@ pub const AGENTS_SHARE: f32 = 0.4;
 pub fn split(w: &Workspace, height: f32) -> Split {
     let top = rows_top(w);
     // The note above the footer, while it shows, takes its room first.
-    let width = w.sidebar_shown().width().unwrap_or(w.win().sidebar_width);
-    let note = crate::model::sidebar_note::room(w, width);
+    let note = crate::model::sidebar_note::room(w);
     let view = (view_height(top, height) - note).max(0.0);
     let (_, agents_total) = agent_rows(w);
     if agents_total == 0.0 {

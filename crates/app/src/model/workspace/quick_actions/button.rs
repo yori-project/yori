@@ -199,7 +199,10 @@ impl Workspace {
             Does::Builtin(Builtin::PinToggle) => format!("{} {} on {on}", self.pin_words(spot), row.folder_words()),
             Does::Builtin(Builtin::OpenEditor) => self.editor_tip(row, spot, dimmed),
             Does::Agent { agent, .. } => match self.agent_at(agent, &spot.machine) {
-                Ok(entry) => self.pin_agent_button_tip(&spot.machine, entry, &row.folder_words(), on),
+                Ok(entry) => {
+                    let tip = self.pin_agent_button_tip(&spot.machine, entry, &row.folder_words(), on);
+                    self.languages.show(&tip.into()).text().to_owned()
+                }
                 Err(_) => format!("Start the favourite agent in {} on {on}", row.folder_words()),
             },
             _ => format!("{} on {name} on {on}", self.own_name(does, spot)),
@@ -211,7 +214,10 @@ impl Workspace {
         let itself = row.surface != Surface::File || spot.machine == *self.machines.local_id();
         let what = if itself { row.name.clone() } else { row.folder_words() };
         let needs_address = match self.pin_editor(&spot.machine) {
-            Some((_, state @ EditorState::NeedsAddress)) if !dimmed => state.suffix(&editor, &spot.on),
+            Some((_, state @ EditorState::NeedsAddress)) if !dimmed => state
+                .why_not(&editor, &spot.on)
+                .map(|why| format!(": {}", self.languages.show(&why).text()))
+                .unwrap_or_default(),
             _ => String::new(),
         };
         format!("Open {what} in {editor}{needs_address}")

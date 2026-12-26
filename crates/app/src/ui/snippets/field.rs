@@ -2,6 +2,7 @@
 //! cell, with its selections, its caret and what an input method composes.
 
 use super::{FieldDrawn, Hit};
+use crate::language::{Shown, Theirs};
 use crate::model::layout::Rect;
 use crate::model::snippets::{Extent, Field, Input};
 use crate::model::viewer::shown_lines;
@@ -15,12 +16,11 @@ const IN: (f32, f32) = (12.0, 8.0);
 const NOWHERE: Rect = Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
 
 /// How a field is drawn.
-#[derive(Clone, Copy)]
-pub(super) struct Look<'a> {
+pub(super) struct Look {
     /// Which it is.
     pub field: Field,
     /// Its name, as a hit's label says it.
-    pub label: &'a str,
+    pub label: Shown,
     /// Whether it has the keys.
     pub focused: bool,
     /// How many lines it is high.
@@ -67,7 +67,15 @@ fn lines(c: &mut Canvas, input: &Input, origin: (f32, f32), shown: std::ops::Ran
         }
         let baseline = baseline(c.fonts, Face::Mono, size, y, cell_h);
         let (face, colour) = (Face::Mono, c.ui().text);
-        c.s.items.push(Item::Text { x: origin.0, baseline, face, size, spacing, colour, text: line });
+        c.s.items.push(Item::Text {
+            x: origin.0,
+            baseline,
+            face,
+            size,
+            spacing,
+            colour,
+            text: c.look.show(Theirs::typed(line)),
+        });
     }
 }
 
@@ -89,7 +97,7 @@ fn caret(c: &mut Canvas, input: &Input, origin: (f32, f32)) {
         let composing = Rect { w: c.fonts.measure(Face::Mono, size, marked), ..at };
         c.s.rect(composing, c.ui().field, 0.0);
         let baseline = baseline(c.fonts, Face::Mono, size, at.y, cell_h);
-        let (face, colour, text) = (Face::Mono, c.ui().text, marked.clone());
+        let (face, colour, text) = (Face::Mono, c.ui().text, c.look.show(Theirs::typed(marked)));
         c.s.items.push(Item::Text { x: at.x, baseline, face, size, spacing: 0.0, colour, text });
         c.s.rect(Rect { y: at.bottom() - 1.5, h: 1.5, ..composing }, c.ui().accent, 0.0);
     }

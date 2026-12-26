@@ -24,13 +24,16 @@ mod people;
 
 use super::machines::MachineId;
 use super::role_words::a_role;
+use crate::language::messages::sharing;
+use crate::language::messages::words;
+use crate::language::{Message, Said, Theirs};
 pub use access_read::AccessRead;
 pub use effect::{Asker, ShareEffect};
 pub use invitation::Invitation;
 pub use notice::{Changed, ShareNotice};
 pub use people::{Kind, Person, doing, doing_of, people};
 use std::time::{Duration, Instant, SystemTime};
-use yori_client::{Fingerprint, Invite, JoinId, Role, SessionId, Trusted, Untrusting};
+use yori_client::{Fingerprint, Invite, InviteEnd, JoinId, Role, SessionId, Trusted, Untrusting};
 
 /// How often, at most, who has access to a machine is read again while a
 /// dialog or a card wants it, as people come and go.
@@ -55,10 +58,10 @@ impl Works {
     }
 
     /// As the dialog says it.
-    pub fn words(self) -> &'static str {
+    pub fn words(self) -> Message {
         match self {
-            Works::TenMinutes => "10 minutes",
-            Works::OneHour => "1 hour",
+            Works::TenMinutes => sharing::ten_minutes(),
+            Works::OneHour => sharing::one_hour(),
         }
     }
 }
@@ -77,26 +80,28 @@ pub fn join_line(code: &str, at: &str) -> String {
     format!("yori join {code} --at {at}")
 }
 
-/// How an invite came to let nobody in any more, as the dialog says it
-/// (the daemon's value, worded here).
-pub fn invite_end(how: &yori_client::InviteEnd) -> String {
-    match how {
-        yori_client::InviteEnd::Used { by } => format!("it was used: {by} joined"),
-        yori_client::InviteEnd::Expired => "it expired".into(),
-        yori_client::InviteEnd::Revoked => "it was taken away".into(),
-        yori_client::InviteEnd::Failed => "3 joins with it failed, so it was revoked".into(),
-        yori_client::InviteEnd::SessionEnded => "its session ended".into(),
-        yori_client::InviteEnd::Disconnected => "the connection to its machine ended".into(),
-        yori_client::InviteEnd::Said(why) => why.clone(),
-    }
+/// That a key code of `machine` lets nobody in, and how that came (the
+/// daemon's value, worded here).
+pub fn code_ended(how: InviteEnd, machine: &str) -> Message {
+    let why: Said = match how {
+        // The invite outlives the connection; nobody here waits on it now.
+        InviteEnd::Disconnected => return sharing::code_waits(Theirs::name(machine)),
+        InviteEnd::Used { by } => sharing::code_used(Theirs::name(by)).into(),
+        InviteEnd::Expired => sharing::code_expired().into(),
+        InviteEnd::Revoked => sharing::code_revoked().into(),
+        InviteEnd::Failed => sharing::code_failed().into(),
+        InviteEnd::SessionEnded => sharing::session_ended().into(),
+        InviteEnd::Said(why) => Said::AsSent(why),
+    };
+    sharing::code_ended(why)
 }
 
 /// `ends in 8 min`, `ends in 40 s`, `ended`: how long an invite has left.
-pub fn ends_in(expires: SystemTime, now: SystemTime) -> String {
+pub fn ends_in(expires: SystemTime, now: SystemTime) -> Message {
     match expires.duration_since(now) {
-        Ok(left) if left.as_secs() >= 60 => format!("ends in {} min", left.as_secs().div_ceil(60)),
-        Ok(left) if left.as_secs() > 0 => format!("ends in {} s", left.as_secs()),
-        _ => "ended".into(),
+        Ok(left) if left.as_secs() >= 60 => sharing::ends_in_minutes(left.as_secs().div_ceil(60)),
+        Ok(left) if left.as_secs() > 0 => sharing::ends_in_seconds(left.as_secs()),
+        _ => sharing::ended(),
     }
 }
 
@@ -147,13 +152,13 @@ impl Question {
 
     /// What the dialog asks: "kai (4f2c…a91e) wants to join api as
     /// an editor. Does their screen show 482 · 913?"
-    pub fn text(&self, session: &str) -> String {
-        format!(
-            "{} ({}) wants to join {session} as {}. Does their screen show {}?",
-            self.name,
-            self.fingerprint.short(),
+    pub fn text(&self, session: &str) -> Message {
+        sharing::question(
+            Theirs::name(&self.name),
+            Theirs::id(self.fingerprint.short()),
+            Theirs::name(session),
             a_role(self.role),
-            shown_digits(&self.digits)
+            Theirs::code(shown_digits(&self.digits)),
         )
     }
 }
@@ -170,14 +175,13 @@ pub struct Removing {
 impl Removing {
     /// "Remove kai from api? They are disconnected from it now: watching
     /// api/1, driving api/1."
-    pub fn text(&self, session: &str) -> String {
-        let p = &self.preview;
-        let mut doing: Vec<String> = p.watching.iter().map(|t| format!("watching {t}")).collect();
-        doing.extend(p.driving.iter().map(|t| format!("driving {t}")));
-        if doing.is_empty() {
-            format!("Remove {} from {session}? They aren't connected to it now.", p.name)
-        } else {
-            format!("Remove {} from {session}? They are disconnected from it now: {}.", p.name, doing.join(", "))
+    pub fn text(&self, session: &str) -> Message {
+        let (name, session) = (Theirs::name(&self.preview.name), Theirs::name(session));
+        let watching = self.preview.watching.iter().map(|t| sharing::watching(Theirs::id(t.to_string())).into());
+        let driving = self.preview.driving.iter().map(|t| sharing::driving(Theirs::id(t.to_string())).into());
+        match Said::list(watching.chain(driving)) {
+            None => sharing::remove_absent(name, session),
+            Some(doing) => sharing::remove_present(name, session, doing),
         }
     }
 }
@@ -196,6 +200,33 @@ impl Access {
     pub fn role_in(&self, who: &Fingerprint, session: &SessionId) -> Option<Role> {
         let member = self.trusted.members.iter().find(|m| &m.fingerprint == who)?;
         member.sessions.iter().find(|g| &g.session == session).map(|g| g.role)
+    }
+}
+
+/// What the dialog says last.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Told {
+    /// What happened: "kai joined api".
+    Happened(Said),
+    /// Why something was refused, or ended.
+    Refused(Said),
+}
+
+impl Told {
+    /// Its words.
+    pub fn words(&self) -> &Said {
+        match self {
+            Told::Happened(words) | Told::Refused(words) => words,
+        }
+    }
+}
+
+#[cfg(test)]
+impl crate::language::InEnglish for Option<Told> {
+    type Words = Option<String>;
+
+    fn in_english(self) -> Option<String> {
+        self.map(|told| told.words().in_english())
     }
 }
 
@@ -231,7 +262,7 @@ pub struct Share {
     pub question: Option<Question>,
     /// What happened last, said in the dialog: "kai joined api", or why
     /// something was refused.
-    pub said: Option<String>,
+    pub said: Option<Told>,
     /// A member's row asks first before they are removed.
     pub removing: Option<Removing>,
     /// Rows with a change under way, by key, each with the number of the
@@ -263,6 +294,12 @@ impl Share {
             busy: Vec::new(),
             scroll: 0.0,
         }
+    }
+
+    /// Where its machine is, as the dialog names it: "this machine", or the
+    /// machine's name.
+    pub fn where_said(&self, this_machine: bool) -> Said {
+        if this_machine { words::this_machine().into() } else { Theirs::name(&self.machine_name).into() }
     }
 
     /// Whether `who`'s row waits on an answer.

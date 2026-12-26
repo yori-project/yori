@@ -10,8 +10,10 @@
 use super::App;
 use super::scene::{Item, Look, Scene, Target, baseline, over};
 use super::text::{Face, Fonts};
+use crate::language::Said;
+use crate::language::messages::machines;
 use crate::model::layout::Rect;
-use crate::model::workspace::{BESIDE_TOOLTIP, Pill, Pressed, Workspace};
+use crate::model::workspace::{Pill, Pressed, Workspace};
 use serde_json::{Value, json};
 
 /// The pill's height, in a footer row of 28.
@@ -42,8 +44,8 @@ pub(super) fn footer_pill(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut
     let ui = &look.theme.ui;
     let size = look.ui_size * 11.0 / 13.0;
     // Cut only in a sidebar dragged very narrow.
-    let words = fonts.fit(Face::UiSemibold, size, &pill.words(), (span.w - GAP - 2.0 * PAD).max(0.0));
-    let width = fonts.measure(Face::UiSemibold, size, &words) + 2.0 * PAD;
+    let words = fonts.fit_shown(Face::UiSemibold, size, look.show(pill.words()), (span.w - GAP - 2.0 * PAD).max(0.0));
+    let width = fonts.measure(Face::UiSemibold, size, words.text()) + 2.0 * PAD;
     let r = Rect::new(span.x + GAP, span.y + (span.h - HEIGHT) / 2.0, width, HEIGHT);
     let hovered = look.hover == Some(Target::UpdatePill) && pill.clickable();
     let (fill, colour) = match &pill {
@@ -56,12 +58,12 @@ pub(super) fn footer_pill(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut
     let b = baseline(fonts, Face::UiSemibold, size, r.y, r.h);
     let (x, face) = (r.x + PAD, Face::UiSemibold);
     s.items.push(Item::Text { x, baseline: b, face, size, spacing: 0.0, colour, text: words.clone() });
-    s.hit_area(r, Target::UpdatePill, pill.tooltip());
-    s.update_pill.pill = Some((r, words));
+    s.hit_area(r, Target::UpdatePill, look.show(pill.tooltip()));
+    s.update_pill.pill = Some((r, words.text().to_string()));
     match pill.beside() {
         Some(beside) => {
             let x = r.right() + GAP;
-            link_beside(s, look, fonts, &beside, Rect::new(x, span.y, (span.right() - x).max(0.0), span.h))
+            link_beside(s, look, fonts, beside, Rect::new(x, span.y, (span.right() - x).max(0.0), span.h))
         }
         None => r.right(),
     }
@@ -69,16 +71,16 @@ pub(super) fn footer_pill(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut
 
 /// The words beside the pill, a link in the accent, at the left of
 /// `room` and cut to fit it; where they end.
-fn link_beside(s: &mut Scene, look: &Look, fonts: &mut Fonts, words: &str, room: Rect) -> f32 {
+fn link_beside(s: &mut Scene, look: &Look, fonts: &mut Fonts, words: Said, room: Rect) -> f32 {
     let ui = &look.theme.ui;
     let size = look.ui_size * 11.0 / 13.0;
-    let words = fonts.fit(Face::Ui, size, words, room.w);
-    let link = Rect::new(room.x, room.y, fonts.measure(Face::Ui, size, &words), room.h);
+    let words = fonts.fit_shown(Face::Ui, size, look.show(words), room.w);
+    let link = Rect::new(room.x, room.y, fonts.measure(Face::Ui, size, words.text()), room.h);
     let hovered = look.hover == Some(Target::NotUpdated);
     let colour = if hovered { over(ui.text.with_alpha(0.3), ui.accent) } else { ui.accent };
     let b = baseline(fonts, Face::Ui, size, link.y, link.h);
     s.items.push(Item::Text { x: link.x, baseline: b, face: Face::Ui, size, spacing: 0.0, colour, text: words });
-    s.hit_area(link, Target::NotUpdated, BESIDE_TOOLTIP);
+    s.hit_area(link, Target::NotUpdated, look.show(machines::see_why()));
     s.update_pill.beside = Some(link);
     link.right()
 }

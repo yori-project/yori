@@ -40,7 +40,7 @@ fn draw_over(c: &mut Canvas, pane: PaneId, view: &View, over: &Over) {
         let target = Target::Changes(pane, hit);
         s.hits.iter().find(|h| h.target == target).map_or(Rect::new(EDGE, EDGE, 0.0, 0.0), |h| h.rect)
     };
-    c.s.hit_area(Rect::new(0.0, 0.0, ww, wh), Target::GitMenu(Hit::Outside), "");
+    c.s.unnamed_area(Rect::new(0.0, 0.0, ww, wh), Target::GitMenu(Hit::Outside));
     match over {
         Over::Menu(menu) => {
             let button = anchor(c.s, ViewHit::Actions(HeaderHit::Menu));
@@ -53,6 +53,19 @@ fn draw_over(c: &mut Canvas, pane: PaneId, view: &View, over: &Over) {
     }
 }
 
+/// Left of a row's words.
+const BEFORE_WORDS: f32 = 10.0;
+/// Right of a row's words, where a submenu's arrow goes.
+const AFTER_WORDS: f32 = 26.0;
+
+/// A card's width for `rows`: the pane menu's, or what their words need, as
+/// far as the window goes.
+fn width(c: &mut Canvas, rows: &[Row]) -> f32 {
+    let labels = rows.iter().map(|row| c.look.show(row.label.clone()));
+    let widest = labels.map(|label| c.fonts.measure(Face::Ui, c.look.ui_size, label.text())).fold(0.0, f32::max);
+    (widest.ceil() + BEFORE_WORDS + AFTER_WORDS + 2.0 * PAD).max(WIDTH).min(c.s.size.0 - 2.0 * EDGE)
+}
+
 /// A card's height for `rows`.
 fn height(rows: &[Row]) -> f32 {
     let dividers = rows.iter().filter(|r| r.divided).count();
@@ -63,20 +76,20 @@ fn height(rows: &[Row]) -> f32 {
 fn draw_menu(c: &mut Canvas, view: &View, menu: &GitMenu, button: Rect) {
     let (ww, wh) = c.s.size;
     let rows = git_menu::top(view);
-    let h = height(&rows);
-    let x = button.x.min(ww - WIDTH - EDGE).max(EDGE);
+    let (w, h) = (width(c, &rows), height(&rows));
+    let x = button.x.min(ww - w - EDGE).max(EDGE);
     let below = button.bottom() + 4.0;
     let y = if below + h + EDGE <= wh { below } else { (button.y - 4.0 - h).max(EDGE) };
-    let card = Rect::new(x.round(), y.round(), WIDTH, h);
+    let card = Rect::new(x.round(), y.round(), w, h);
     let tops = draw_card(c, card, &Level { rows: &rows, sub: false, selected: menu.selected });
     let Some((sub, selected)) = menu.open else { return };
     let Some(at) = rows.iter().position(|r| r.entry == Entry::Open(sub)) else { return };
     let rows = git_menu::sub(view, sub);
-    let h = height(&rows);
+    let (w, h) = (width(c, &rows), height(&rows));
     let right = card.right() + 2.0;
-    let x = if right + WIDTH + EDGE <= ww { right } else { (card.x - 2.0 - WIDTH).max(EDGE) };
+    let x = if right + w + EDGE <= ww { right } else { (card.x - 2.0 - w).max(EDGE) };
     let y = (tops[at] - PAD).min(wh - h - EDGE).max(EDGE);
-    draw_card(c, Rect::new(x.round(), y.round(), WIDTH, h), &Level { rows: &rows, sub: true, selected });
+    draw_card(c, Rect::new(x.round(), y.round(), w, h), &Level { rows: &rows, sub: true, selected });
 }
 
 /// One card's rows: the menu's own, or the open submenu's.
@@ -92,7 +105,7 @@ struct Level<'a> {
 fn draw_card(c: &mut Canvas, card: Rect, level: &Level) -> Vec<f32> {
     let ui = c.ui();
     c.s.boxed(card, ui.dialog, ui.dialog_border, 1.0, 10.0);
-    c.s.hit_area(card, Target::GitMenu(Hit::Card), "");
+    c.s.unnamed_area(card, Target::GitMenu(Hit::Card));
     let mut y = card.y + PAD;
     let mut tops = Vec::with_capacity(level.rows.len());
     for (index, row) in level.rows.iter().enumerate() {
@@ -132,8 +145,9 @@ fn draw_row(c: &mut Canvas, rect: Rect, row: &Row, on: bool, target: Target) {
         c.s.line((x, cy), (x - 4.0, cy + 4.0), 1.4, arrow);
     }
     let set = Type { face: Face::Ui, size: c.look.ui_size, colour };
-    let label = c.fit(set, row.label, (rect.w - 20.0 - 16.0).max(0.0));
-    c.text(rect.inset(0.0, 0.0, 0.0, 10.0), set, label);
+    let label = c.look.show(row.label.clone());
+    let label = c.fonts.fit_shown(set.face, set.size, label, (rect.w - BEFORE_WORDS - AFTER_WORDS).max(0.0));
+    c.text(rect.inset(0.0, 0.0, 0.0, BEFORE_WORDS), set, label);
     // A dimmed row's name is why: its tooltip.
-    c.s.hit_area(rect, target, row.reason.clone().unwrap_or_else(|| row.name()));
+    c.s.hit_area(rect, target, c.look.show(row.reason.clone().unwrap_or_else(|| row.name().into())));
 }

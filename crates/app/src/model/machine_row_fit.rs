@@ -6,6 +6,8 @@
 //! window and decided here, so the rule is tested without fonts.
 
 use super::machines::Reach;
+use crate::language::Said;
+use crate::language::messages::{machines, words};
 use std::time::SystemTime;
 
 /// The characters of a name it keeps whatever the words (all of a shorter
@@ -16,7 +18,7 @@ pub const NAME_LEAST_CHARS: usize = 12;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Words {
     /// The words.
-    pub text: String,
+    pub text: Said,
     /// They say all the full words do (an age in short still says when),
     /// so the tooltip needn't.
     pub complete: bool,
@@ -26,18 +28,15 @@ pub struct Words {
 /// that answers (its icon and path mark say it). Hovered, its buttons and
 /// star beside the name, the age starts short (the owner, 2026-11-12).
 pub fn word_forms(reach: &Reach, now: SystemTime, hovered: bool) -> Vec<Words> {
-    let full = reach.meta(now);
-    if full.is_empty() {
-        return Vec::new();
-    }
-    let complete = |text: String| Words { text, complete: true };
+    let (Some(full), Some(short)) = (reach.meta(now), reach.meta_short(now)) else { return Vec::new() };
+    let complete = |text: Said| Words { text, complete: true };
     let mut forms = Vec::new();
     if !hovered {
-        forms.push(complete(full.clone()));
+        forms.push(complete(full));
     }
-    forms.push(complete(reach.meta_short(now)));
+    forms.push(complete(short));
     if matches!(reach, Reach::Offline { .. }) {
-        forms.push(Words { text: "offline".into(), complete: false });
+        forms.push(Words { text: machines::offline().into(), complete: false });
     }
     forms.dedup_by(|later, earlier| later.text == earlier.text);
     forms
@@ -85,10 +84,13 @@ pub fn words_in_tooltip(forms: &[Words], fit: Fit) -> bool {
     !forms.is_empty() && fit.form.is_none_or(|i| !forms[i].complete)
 }
 
-/// The row's tooltip led by the full words `words`, for a row that can't
+/// The row's `tooltip` led by the full words of its `state`, for a row that can't
 /// say them: "offline · seen 3 min ago · v0.4.28".
-pub fn with_words(words: &str, tooltip: &str) -> String {
-    if tooltip.is_empty() { words.to_string() } else { format!("{words} · {tooltip}") }
+pub fn with_words(state: Option<Said>, tooltip: Option<Said>) -> Option<Said> {
+    match (state, tooltip) {
+        (Some(state), Some(tooltip)) => Some(words::joined(state, tooltip).into()),
+        (state, tooltip) => state.or(tooltip),
+    }
 }
 
 #[cfg(test)]
@@ -133,9 +135,9 @@ mod tests {
         let offline =
             Reach::Offline { why: String::new(), silent: false, last_seen: Some(now - Duration::from_secs(180)) };
         let forms = word_forms(&offline, now, false);
-        let texts: Vec<&str> = forms.iter().map(|f| f.text.as_str()).collect();
+        let texts: Vec<String> = forms.iter().map(|f| f.text.in_english()).collect();
         assert_eq!(texts, ["offline · seen 3 min ago", "offline · 3m ago", "offline"]);
-        let hovered: Vec<String> = word_forms(&offline, now, true).into_iter().map(|f| f.text).collect();
+        let hovered: Vec<String> = word_forms(&offline, now, true).into_iter().map(|f| f.text.in_english()).collect();
         assert_eq!(hovered, ["offline · 3m ago", "offline"]);
         let shown = |form| Fit { form, name_room: 0.0 };
         assert!(!words_in_tooltip(&forms, shown(Some(0))));
@@ -145,9 +147,11 @@ mod tests {
         // Never seen: "offline" is all there is to say, said whole.
         let never = Reach::Offline { why: String::new(), silent: false, last_seen: None };
         let forms = word_forms(&never, now, false);
-        assert_eq!(forms, [Words { text: "offline".into(), complete: true }]);
+        assert_eq!(forms, [Words { text: machines::offline().into(), complete: true }]);
         assert!(word_forms(&Reach::Local, now, false).is_empty(), "a machine that answers says nothing");
-        assert_eq!(with_words("offline · seen 3 min ago", "v0.4.28"), "offline · seen 3 min ago · v0.4.28");
-        assert_eq!(with_words("offline", ""), "offline");
+        let led = |tooltip: Option<Said>| with_words(offline.meta(now), tooltip).map(|said| said.in_english());
+        let release = crate::language::Theirs::release("v0.4.28").into();
+        assert_eq!(led(Some(release)).as_deref(), Some("offline · seen 3 min ago · v0.4.28"));
+        assert_eq!(led(None).as_deref(), Some("offline · seen 3 min ago"));
     }
 }

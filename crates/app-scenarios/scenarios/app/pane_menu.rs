@@ -2,8 +2,19 @@
 
 use crate::prelude::*;
 
-/// The pane menu's last row on a terminal not kept.
-const KEEP: (&str, bool) = ("Keep terminal", false);
+/// These rows follow the clipboard and voice actions. The machine decides
+/// whether the live program can fork.
+fn menu_rows(first: &[(&'static str, bool)]) -> Vec<(&'static str, bool)> {
+    let mut rows = first.to_vec();
+    rows.extend([
+        ("Split right", false),
+        ("Split down", false),
+        ("Fork conversation", false),
+        ("Keep terminal", false),
+        ("Hand over to another agent", false),
+    ]);
+    rows
+}
 
 /// S-102: the selection is read aloud; Escape and the tab's echo mark stop it; a right click opens the pane menu.
 // Alice has two shells of the
@@ -40,32 +51,8 @@ async fn the_selection_is_echoed_and_a_right_click_opens_the_pane_menu(w: &mut W
     alice.types(&other, "cat\r").await?;
     alice.goes_to_the_pane_of(&work).await?;
 
-    // The pane menu, nothing selected; Escape closes it.
-    alice.right_clicks_the_pane_of(&work, false).await?;
-    if voice {
-        let rows = [
-            ("Copy", true),
-            ("Paste", false),
-            ("Create snippet", true),
-            ("Echo", true),
-            ("Split right", false),
-            ("Split down", false),
-            KEEP,
-        ];
-        alice.sees_pane_menu(&work, &rows).await?;
-    } else {
-        let rows = [
-            ("Copy", true),
-            ("Paste", false),
-            ("Create snippet", true),
-            ("Split right", false),
-            ("Split down", false),
-            KEEP,
-        ];
-        alice.sees_pane_menu(&work, &rows).await?;
-    }
-    alice.presses("escape").await?;
-    alice.sees_no_pane_menu().await?;
+    escape_closes_the_menu_without_a_selection(&alice, &work).await?;
+    shell_fork_refused(&alice, &work).await?;
 
     // Text a program broke into rows, with a blank row in it, selected.
     alice.types(&work, "clear; printf 'alpha beta\\ngamma\\n\\ndelta\\n'\r").await?;
@@ -132,30 +119,19 @@ async fn the_selection_is_echoed_and_a_right_click_opens_the_pane_menu(w: &mut W
         // From the menu: "Echo", then "Stop echo", there only
         // while it speaks.
         alice.right_clicks_the_pane_of(&work, false).await?;
-        let rows = [
-            ("Copy", false),
-            ("Paste", false),
-            ("Create snippet", false),
-            ("Echo", false),
-            ("Split right", false),
-            ("Split down", false),
-            KEEP,
-        ];
+        let rows = menu_rows(&[("Copy", false), ("Paste", false), ("Create snippet", false), ("Echo", false)]);
         alice.sees_pane_menu(&work, &rows).await?;
         alice.picks_from_the_pane_menu("Echo").await?;
         alice.sees_no_pane_menu().await?;
         alice.sees_echo(Some("alpha beta gamma"), 5).await?;
         alice.right_clicks_the_pane_of(&work, false).await?;
-        let rows = [
+        let rows = menu_rows(&[
             ("Copy", false),
             ("Paste", false),
             ("Create snippet", false),
             ("Echo", false),
             ("Stop echo", false),
-            ("Split right", false),
-            ("Split down", false),
-            KEEP,
-        ];
+        ]);
         alice.sees_pane_menu(&work, &rows).await?;
         alice.picks_from_the_pane_menu("Stop echo").await?;
         alice.sees_echo(None, 5).await?;
@@ -246,4 +222,32 @@ async fn the_selection_is_echoed_and_a_right_click_opens_the_pane_menu(w: &mut W
     alice.sees(&work, "x").await?;
     alice.never_sees_on_the_pane(&work, "^[[").await?;
     Ok(())
+}
+
+/// Copy and, where available, Echo are dimmed before anything is selected.
+async fn escape_closes_the_menu_without_a_selection(alice: &Person, work: &Terminal) -> Result<()> {
+    alice.right_clicks_the_pane_of(work, false).await?;
+    let rows = if cfg!(target_os = "macos") {
+        menu_rows(&[("Copy", true), ("Paste", false), ("Create snippet", true), ("Echo", true)])
+    } else {
+        menu_rows(&[("Copy", true), ("Paste", false), ("Create snippet", true)])
+    };
+    alice.sees_pane_menu(work, &rows).await?;
+    alice.presses("escape").await?;
+    alice.sees_no_pane_menu().await
+}
+
+/// A shell has no saved agent conversation. The next selection uses the
+/// same terminal after the machine refuses the request.
+async fn shell_fork_refused(alice: &Person, work: &Terminal) -> Result<()> {
+    alice.right_clicks_the_pane_of(work, false).await?;
+    alice.picks_from_the_pane_menu("Fork conversation").await?;
+    alice
+        .sees_that("sees why the shell couldn't fork and no provisional pane", |s| {
+            let reason = s["message"].as_str().and_then(|m| m.strip_prefix("couldn't fork conversation: "));
+            reason.is_some_and(|why| !why.is_empty())
+                && s["panes"].as_array().is_some_and(|panes| panes.iter().all(|p| p["terminal"].is_string()))
+        })
+        .await?;
+    alice.goes_to_the_pane_of(work).await
 }

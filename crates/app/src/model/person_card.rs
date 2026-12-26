@@ -18,6 +18,7 @@ mod tests;
 use super::chat::ChatKey;
 use super::layout::PaneId;
 use super::machines::MachineId;
+use crate::language::Said;
 pub use shown::{Controls, Facts, Shown, shown};
 use yori_client::session_chat::MessageNumber;
 use yori_client::{Fingerprint, PinId, Role, SessionId, TerminalId, Untrusting};
@@ -46,7 +47,7 @@ pub struct PersonCard {
     /// What its buttons are doing.
     pub stage: Stage,
     /// The daemon's words for the last refusal, until the next ask.
-    pub said: Option<String>,
+    pub said: Option<Said>,
 }
 
 impl PersonCard {

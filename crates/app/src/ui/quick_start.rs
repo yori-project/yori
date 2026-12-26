@@ -2,6 +2,7 @@
 //! highlights the live control for the current step and renders a compact
 //! non-blocking card pointing to it.
 
+mod language_line;
 mod steps;
 
 use super::App;
@@ -45,7 +46,7 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, guide: &QuickStart, look: &Look
     let ui = &look.theme.ui;
     let card = Rect::new(x, y, width, height);
     s.boxed(card, ui.dialog, ui.dialog_border, 1.0, 12.0);
-    s.hit_area(card, Target::QuickStart(Hit::Card), "");
+    s.unnamed_area(card, Target::QuickStart(Hit::Card));
     if let Some(a) = anchor {
         draw_pointer(s, ui, card, a);
     }
@@ -121,6 +122,9 @@ impl App {
             Hit::Close | Hit::Skip | Hit::Done => self.workspace.close_quick_start(),
             Hit::Back => self.workspace.quick_start_prev(),
             Hit::Next => self.workspace.quick_start_next(),
+            Hit::Language(tag) => {
+                let _ = self.save_setting("language", toml::Value::String(tag.to_string()));
+            }
             Hit::OpenConnect => {
                 let _ = self.run_command(Command::ConnectMachine, &[]);
             }
@@ -173,6 +177,7 @@ mod tests {
         let terminals = Terminals::default();
         let mut fonts = Fonts::bundled();
         let look = Look {
+            languages: &crate::language::Languages::default(),
             theme: &theme,
             mono_size: 13.0,
             ui_size: 13.0,

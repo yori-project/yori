@@ -90,6 +90,9 @@ users reported most often.
   would go there belongs in the sidebar or a pane bar.
 - **Panes don't vanish.** When a program exits, its pane shows that it
   exited, with the exit code and last lines, until the user closes it.
+- **Every word comes from a language pack.** English is the default, and a
+  text a pack lacks shows in English. No text is written in the code, and no
+  code decides by the words shown (D36).
 - **Names are set once.** A session is named from its folder when it is
   created; a terminal by its number, or the name it was started with.
   Neither ever changes, and ids never change.

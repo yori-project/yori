@@ -5,6 +5,7 @@
 
 use super::super::machines::MachineId;
 use super::Workspace;
+use crate::language::Said;
 use std::collections::BTreeMap;
 use yori_client::Session;
 
@@ -41,10 +42,12 @@ impl HeldListings {
     }
 
     /// The listings held, in an app a test started.
-    fn for_a_test(&mut self) -> Result<&mut BTreeMap<MachineId, Option<Vec<Session>>>, String> {
+    fn for_a_test(&mut self) -> Result<&mut BTreeMap<MachineId, Option<Vec<Session>>>, Said> {
         match self {
             HeldListings::ForATest(held) => Ok(held),
-            HeldListings::Never => Err("holding a listing is for tests: this app wasn't started by one".into()),
+            HeldListings::Never => {
+                Err(Said::AsSent("holding a listing is for tests: this app wasn't started by one".into()))
+            }
         }
     }
 }
@@ -58,7 +61,7 @@ impl Workspace {
 
     /// Hold machine `who`'s listings aside (a test's hook): none is taken
     /// in until [`Self::take_listing`]. Refused in an app a person started.
-    pub fn hold_listing(&mut self, who: &str) -> Result<(), String> {
+    pub fn hold_listing(&mut self, who: &str) -> Result<(), Said> {
         let machine = self.machines.find(who)?.id.clone();
         self.held_listings.for_a_test()?.entry(machine).or_insert(None);
         Ok(())
@@ -66,10 +69,10 @@ impl Workspace {
 
     /// Take in the latest listing held for machine `who`, if one came, and
     /// hold its listings no more.
-    pub fn take_listing(&mut self, who: &str) -> Result<(), String> {
+    pub fn take_listing(&mut self, who: &str) -> Result<(), Said> {
         let machine = self.machines.find(who)?.id.clone();
         let Some(held) = self.held_listings.for_a_test()?.remove(&machine) else {
-            return Err(format!("{who}'s listing isn't held"));
+            return Err(Said::AsSent(format!("{who}'s listing isn't held")));
         };
         if let Some(sessions) = held {
             self.on_machine_sessions(&machine, sessions);
@@ -82,6 +85,7 @@ impl Workspace {
 mod tests {
     use super::super::end_question::tests::{kai, one_watched, watched_by};
     use super::super::tests::{dialed, kai_gives, listed_again, structured, with_machines};
+    use crate::language::InEnglish;
     use crate::model::commands::Command;
 
     #[test]
@@ -100,8 +104,8 @@ mod tests {
         let (mut w, _, t) = one_watched();
         let here = w.machines.local_id().as_str().to_string();
         let refused = Err("holding a listing is for tests: this app wasn't started by one".to_string());
-        assert_eq!(w.hold_listing(&here), refused);
-        assert_eq!(w.take_listing(&here), refused);
+        assert_eq!(w.hold_listing(&here).in_english(), refused);
+        assert_eq!(w.take_listing(&here).in_english(), refused);
         watched_by(&mut w, &t, &[]);
         assert_eq!(w.local_sessions()[0].terminals[0].watchers, vec![], "taken in at once");
     }
@@ -115,14 +119,14 @@ mod tests {
         let here = w.machines.local_id().as_str().to_string();
         w.hold_listing(&here).unwrap();
         watched_by(&mut w, &t, &[]);
-        assert_eq!(text(&w).as_deref(), Some("kai is watching: end it for everyone?"), "held aside");
+        assert_eq!(text(&w).in_english().as_deref(), Some("kai is watching: end it for everyone?"), "held aside");
         assert_eq!(w.local_sessions()[0].terminals[0].watchers, vec![kai()]);
         w.take_listing(&here).unwrap();
-        assert_eq!(text(&w).as_deref(), Some("Nobody else is watching now: end it?"));
+        assert_eq!(text(&w).in_english().as_deref(), Some("Nobody else is watching now: end it?"));
         // Taken, it is held no more; taking again says so.
         let again = listed_again(w.local_sessions());
         w.on_sessions(again);
-        assert_eq!(w.take_listing(&here), Err(format!("{here}'s listing isn't held")));
+        assert_eq!(w.take_listing(&here).in_english(), Err(format!("{here}'s listing isn't held")));
         assert!(w.hold_listing("nowhere").is_err());
     }
 }

@@ -4,6 +4,7 @@
 
 use super::super::super::layout::{PaneId, TabId};
 use super::super::super::machines::MachineId;
+use crate::language::Said;
 use yori_client::TerminalId;
 
 /// How the daemon answered an end.
@@ -14,7 +15,7 @@ pub enum EndOutcome {
     /// Nothing ended: these are on it, and weren't named.
     Watched(Vec<super::super::end_question::onlooker::Onlooker>),
     /// Nothing ended, or it isn't known that it did: why.
-    Failed(String),
+    Failed(Said),
 }
 
 /// What a refused end does.
@@ -33,8 +34,8 @@ pub(in super::super) enum OnRefusal {
 pub(in super::super) struct ShellTarget {
     /// The helper's machine.
     pub machine: MachineId,
-    /// The helper's session name.
-    pub session: String,
+    /// The helper's session, as it is called.
+    pub session: Said,
     /// The helper terminal id.
     pub terminal: TerminalId,
     /// The helper's display name.
@@ -66,8 +67,8 @@ pub(in super::super) enum EndFor {
     },
     /// End a helper shell from the shells panel: nothing closes.
     Shell {
-        /// The helper's session name, for a refusal prompt.
-        session: String,
+        /// The helper's session, as it is called, for a refusal prompt.
+        session: Said,
         /// The helper's display name, for a refusal prompt or error.
         what: String,
     },

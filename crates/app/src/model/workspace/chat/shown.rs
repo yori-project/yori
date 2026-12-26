@@ -10,6 +10,7 @@ use super::super::super::chat::rows::{self, Face, Naming, Row};
 use super::super::super::chat::words::{self, Mark};
 use super::super::super::chat::{ChatKey, Watch};
 use super::super::Workspace;
+use crate::language::Said;
 use serde_json::{Value, json};
 use yori_client::Fingerprint;
 use yori_client::chat::DeviceKey;
@@ -35,7 +36,7 @@ impl Workspace {
     pub fn chat_rows(&self, key: &ChatKey, people: &[Person], now: u64) -> Vec<Row> {
         let Some(chat) = self.chats.get(key) else { return Vec::new() };
         let names = chat.names.as_ref();
-        let who = |d: &DeviceKey| names.map_or_else(Vec::new, |n| words::device(&n.of_device(d), words::Style::Plain));
+        let who = |d: &DeviceKey| names.map(|n| n.of_device(d));
         let face = |d: &DeviceKey| face_of(chat.names.as_ref(), people, d);
         let session = self.chat_session_name(key);
         rows::rows(chat, &Naming { who: &who, face: &face, session: &session, now })
@@ -59,7 +60,7 @@ impl Workspace {
                     "session_name": self.chat_session_name(k),
                     "unread": c.unread(),
                     "standing": c.standing().map(standing_word),
-                    "watch": watch_word(&c.watch),
+                    "watch": self.watch_json(&c.watch),
                 })
             })
             .collect();
@@ -83,12 +84,21 @@ impl Workspace {
             .collect()
     }
 
+    fn watch_json(&self, watch: &Watch) -> Value {
+        match watch {
+            Watch::Opening => "opening".into(),
+            Watch::Open => "open".into(),
+            Watch::Over(why) => json!({ "over": self.languages.show(why).text() }),
+        }
+    }
+
     fn chat_shown_json(&self, now: u64) -> Value {
         let Some((key, panel)) = self.chat_shown() else { return Value::Null };
         let Some(chat) = self.chats.get(&key) else { return Value::Null };
         let people = self.chat_people(&key, now);
         let (session, machine, owner) = self.chat_here(&key);
         let here = Here { session: &session, machine: &machine, owner };
+        let says = |said: Said| self.languages.show(&said).text().to_string();
         json!({
             "machine": key.machine.as_str(),
             "session": key.session.as_str(),
@@ -98,22 +108,22 @@ impl Workspace {
             "typing": self.chat_typing(),
             "at_newest": panel.at_newest(),
             "standing": chat.standing().map(standing_word),
-            "watch": watch_word(&chat.watch),
+            "watch": self.watch_json(&chat.watch),
             "can_write": chat.can_write(),
             "away": chat.away,
             "up_to_date": chat.up_to_date,
             "unread": chat.unread(),
-            "banner": cards::banner(chat, &here),
-            "hint": words::hint(chat, &session, &machine),
+            "banner": cards::banner(chat, &here).map(says),
+            "hint": says(words::hint(chat, &session, &machine).into()),
             "composer": chat.composer.text(),
-            "said": chat.said,
-            "card_said": chat.card_said,
-            "rows": self.chat_rows(&key, &people, now).iter().map(row_json).collect::<Vec<_>>(),
+            "said": chat.said.clone().map(says),
+            "card_said": chat.card_said.clone().map(says),
+            "rows": self.chat_rows(&key, &people, now).iter().map(|row| row_json(row, &says)).collect::<Vec<_>>(),
             "cards": cards::cards(chat, &here).iter().map(|c| json!({
-                "words": words::joined(&c.words),
-                "buttons": c.buttons.iter().map(|b| b.label).collect::<Vec<_>>(),
+                "words": says(c.words.said.clone()),
+                "buttons": c.buttons.iter().map(|b| says(b.label.clone().into())).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),
-            "people": people.iter().map(|p| person_json(p, now)).collect::<Vec<_>>(),
+            "people": people.iter().map(|p| person_json(p, now, &says)).collect::<Vec<_>>(),
         })
     }
 }
@@ -136,27 +146,27 @@ pub fn face_of(names: Option<&yori_client::session_chat::DeviceNames>, people: &
     }
 }
 
-fn row_json(row: &Row) -> Value {
+fn row_json(row: &Row, says: &dyn Fn(Said) -> String) -> Value {
     match row {
-        Row::Day(day) => json!({ "day": day }),
-        Row::Line { runs, mark } => json!({ "line": words::joined(runs), "mark": match mark {
+        Row::Day(day) => json!({ "day": says(day.clone().into()) }),
+        Row::Line { words, mark } => json!({ "line": says(words.said.clone()), "mark": match mark {
             Mark::None => Value::Null,
             Mark::Lock => "lock".into(),
             Mark::Dots => "dots".into(),
         }}),
         Row::Group(g) => json!({
-            "who": g.who.name,
+            "who": says(g.called()),
             "mine": g.mine,
             "time": g.time,
             "terminal": g.terminal,
-            "bubbles": g.bubbles.iter().map(|b| json!({ "text": b.text, "note": b.note })).collect::<Vec<_>>(),
+            "bubbles": g.bubbles.iter().map(|b| json!({ "text": b.text, "note": b.note.clone().map(|note| says(note.into())) })).collect::<Vec<_>>(),
         }),
     }
 }
 
-fn person_json(p: &Person, now: u64) -> Value {
+fn person_json(p: &Person, now: u64, says: &dyn Fn(Said) -> String) -> Value {
     json!({
-        "name": p.called(),
+        "name": says(p.called()),
         "you": p.you,
         "role": p.role.map(|r| format!("{r:?}").to_lowercase()),
         "initials": p.initials,
@@ -164,7 +174,7 @@ fn person_json(p: &Person, now: u64) -> Value {
             "name": words::name_of(&d.name),
             "fingerprint": d.name.fingerprint.hex(),
             "dot": format!("{:?}", d.dot).to_lowercase(),
-            "now": words::device_now(&d.now, now),
+            "now": words::device_now(&d.now, now).map_or_else(String::new, |now| says(now.into())),
             "add": matches!(d.now, super::super::super::chat::people::Now::Add { .. }),
         })).collect::<Vec<_>>(),
     })
@@ -182,13 +192,5 @@ fn standing_word(standing: Standing) -> &'static str {
         Standing::Offered { .. } => "offered",
         Standing::NeedsUpdate => "needs_update",
         Standing::MachineWaits { .. } => "machine_waits",
-    }
-}
-
-fn watch_word(watch: &Watch) -> Value {
-    match watch {
-        Watch::Opening => "opening".into(),
-        Watch::Open => "open".into(),
-        Watch::Over(why) => json!({ "over": why }),
     }
 }

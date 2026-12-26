@@ -10,19 +10,12 @@
 
 use super::agent_list::Listed;
 use super::machines::MachineId;
+use super::sidebar::heading;
+use crate::language::messages::{agents, commands, panes, words};
+use crate::language::{Message, Said, Theirs};
 use std::time::Duration;
 use yori_client::Role;
 use yori_client::agents::{State, urgency};
-
-/// The view's line under its title (the board's).
-pub const LINE: &str = "Every agent on your machines and in sessions shared with you, most urgent first.";
-
-/// What the view says with no agent to list.
-pub const EMPTY: &str = "No agents on your machines or in sessions shared with you.";
-
-/// What it says when there are agents but "Mine only" hides every one
-/// (no board).
-pub const EMPTY_MINE: &str = "No agents started by you. Turn off Mine only to see every agent.";
 
 /// How the view orders its rows: this device's own, kept in
 /// `layout.json`.
@@ -56,10 +49,10 @@ impl Order {
     }
 
     /// Its choice's words, as the board's segmented control says them.
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> Message {
         match self {
-            Order::Urgency => "By urgency",
-            Order::Machine => "By machine",
+            Order::Urgency => agents::by_urgency(),
+            Order::Machine => agents::by_machine(),
         }
     }
 }
@@ -81,9 +74,6 @@ impl From<Order> for &'static str {
     }
 }
 
-/// The "Mine only" toggle's words.
-pub const MINE_ONLY: &str = "Mine only";
-
 /// The one button a row offers (D26 for who may drive).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Button {
@@ -104,13 +94,13 @@ pub enum Button {
 
 impl Button {
     /// Its words (the board's "Peek" is Open).
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> Message {
         match self {
-            Button::Answer => "Answer",
-            Button::AskToDrive => "Ask to drive",
-            Button::Take => "Take",
-            Button::Review => "Review",
-            Button::Open => "Open",
+            Button::Answer => agents::answer(),
+            Button::AskToDrive => commands::ask(),
+            Button::Take => agents::take(),
+            Button::Review => agents::review(),
+            Button::Open => words::open(),
         }
     }
 
@@ -141,27 +131,29 @@ pub fn button(a: &Listed) -> Button {
 /// you", "kai's agent"), or for a helper whose ("helper of refactor
 /// auth", its parent's line), then who drives ("you
 /// drive", "kai drives") and who else watches ("kai, mia watching"), each
-/// part after " · ". Empty when nothing is known of any.
-pub fn who(a: &Listed) -> String {
+/// part after " · ". `None` when nothing is known of any.
+pub fn who(a: &Listed) -> Option<Said> {
     let parts = [started_words(a), driver_words(a), watching_words(&other_watchers(a))];
-    parts.into_iter().flatten().collect::<Vec<String>>().join(" · ")
+    Said::line(parts.into_iter().flatten().map(Said::from))
 }
 
 /// Who started `a`, or for a helper whose it is.
-fn started_words(a: &Listed) -> Option<String> {
+fn started_words(a: &Listed) -> Option<Message> {
+    if let Some(parent) = &a.helper_of {
+        return Some(agents::helper_of(Theirs::name(parent)));
+    }
     match &a.started_by {
-        _ if a.helper_of.is_some() => Some(format!("helper of {}", a.helper_of.as_deref().unwrap_or_default())),
-        Some(p) if p.is_you => Some("started by you".into()),
-        Some(p) if !p.name.is_empty() => Some(format!("{}’s agent", p.name)),
+        Some(p) if p.is_you => Some(agents::started_by_you()),
+        Some(p) if !p.name.is_empty() => Some(agents::agent_of(Theirs::name(&p.name))),
         _ => None,
     }
 }
 
 /// Who drives `a`.
-fn driver_words(a: &Listed) -> Option<String> {
+fn driver_words(a: &Listed) -> Option<Message> {
     match &a.driver {
-        Some(d) if d.is_you => Some("you drive".into()),
-        Some(d) if !d.name.is_empty() => Some(format!("{} drives", d.name)),
+        Some(d) if d.is_you => Some(panes::you_drive()),
+        Some(d) if !d.name.is_empty() => Some(panes::drives(Theirs::name(&d.name))),
         _ => None,
     }
 }
@@ -181,26 +173,26 @@ fn other_watchers(a: &Listed) -> Vec<&str> {
 }
 
 /// Who else watches, the first two by name.
-fn watching_words(others: &[&str]) -> Option<String> {
-    match others {
-        [] => None,
-        [one] => Some(format!("{one} watching")),
-        [a, b] => Some(format!("{a}, {b} watching")),
-        [a, b, rest @ ..] => Some(format!("{a}, {b} +{} watching", rest.len())),
-    }
+fn watching_words(others: &[&str]) -> Option<Message> {
+    let names = Said::list(others.iter().take(2).map(|name| Theirs::name(*name).into()))?;
+    Some(match others.len() {
+        0..=2 => agents::watching(names),
+        all => agents::watching_more(names, all as u64 - 2),
+    })
 }
 
 /// How long a row has been in its state, as the board's mono "2m": under
 /// a minute "<1m", then minutes ("14m"), then hours and minutes ("1h 5m",
 /// "3h"), then days ("2d"). It moves on once a minute at most.
-pub fn age(held: Duration) -> String {
+pub fn age(held: Duration) -> Message {
+    let n = |n: u64| Theirs::number(n);
     let m = held.as_secs() / 60;
     match m {
-        0 => "<1m".into(),
-        1..60 => format!("{m}m"),
-        60..1440 if m.is_multiple_of(60) => format!("{}h", m / 60),
-        60..1440 => format!("{}h {}m", m / 60, m % 60),
-        _ => format!("{}d", m / 1440),
+        0 => words::for_under_a_minute(),
+        1..60 => words::for_whole_minutes(n(m)),
+        60..1440 if m.is_multiple_of(60) => words::for_whole_hours(n(m / 60)),
+        60..1440 => words::for_hours(n(m / 60), n(m % 60)),
+        _ => words::for_days(n(m / 1440)),
     }
 }
 
@@ -217,9 +209,9 @@ pub struct Row {
     /// The agent, as the one list has it.
     pub agent: Listed,
     /// Who: [`who`].
-    pub who: String,
+    pub who: Option<Said>,
     /// How long in this state, where that is known: [`age`].
-    pub age: Option<String>,
+    pub age: Option<Message>,
     /// Its button.
     pub button: Button,
 }
@@ -252,10 +244,10 @@ pub struct Group {
 impl Group {
     /// Its title in plain case (drawn in capitals): the state's heading,
     /// as the agents section has it, or the machine's name.
-    pub fn title(&self) -> String {
+    pub fn title(&self) -> Said {
         match &self.heading {
-            Heading::State(s) => super::sidebar::heading(*s).to_string(),
-            Heading::Machine(_, name) => name.clone(),
+            Heading::State(s) => heading(*s),
+            Heading::Machine(_, name) => Theirs::name(name).into(),
         }
     }
 }
@@ -266,7 +258,7 @@ pub struct Listing {
     /// The groups, each with rows, in order.
     pub groups: Vec<Group>,
     /// What it says instead when it lists nothing.
-    pub empty: Option<&'static str>,
+    pub empty: Option<Message>,
 }
 
 /// The view's groups for `agents` (the one list, in the sidebar's order),
@@ -303,7 +295,7 @@ pub fn listing(agents: Vec<Listed>, order: Order, mine_only: bool) -> Listing {
             })
             .collect(),
     };
-    let empty = groups.is_empty().then_some(if any && mine_only { EMPTY_MINE } else { EMPTY });
+    let empty = groups.is_empty().then(|| if any && mine_only { agents::none_yours() } else { agents::none() });
     Listing { groups, empty }
 }
 

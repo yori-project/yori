@@ -1,5 +1,5 @@
-//! Settings → Quick actions UI, custom icons, draft protection (S-203), and
-//! Jump anywhere (`⌘K`) + multi-window live reload (S-204).
+//! Settings → Quick actions UI, custom icons, draft protection (S-215), and
+//! Jump anywhere (`⌘K`) + multi-window live reload (S-216).
 
 use crate::prelude::*;
 
@@ -21,10 +21,10 @@ async fn open_quick_actions_settings(alice: &Person) -> Result<()> {
     alice.sees_button("New quick action").await
 }
 
-/// S-203: Settings → Quick actions UI: live preview, snippet icon/tint picker,
+/// S-215: Settings → Quick actions UI: live preview, snippet icon/tint picker,
 /// hand-written snippet id assignment, custom SVG validation, reorder/reset,
 /// delete confirmation, and unsaved-draft protection.
-#[scenario(id = "S-203", tags = ["app"])]
+#[scenario(id = "S-215", tags = ["app"])]
 async fn settings_quick_actions_ui_preview_icons_and_draft_guard(w: &mut World) -> Result<()> {
     let (_laptop, alice, _work) = alice_at_a_shell(w).await?;
     // Hand-written snippet WITHOUT an `id`: saving a quick action referencing
@@ -169,9 +169,9 @@ async fn verify_delete_confirm_and_draft_guard(alice: &Person) -> Result<()> {
         .await
 }
 
-/// S-204: Jump anywhere (`⌘K`) finds and runs user quick actions, keeps open
+/// S-216: Jump anywhere (`⌘K`) finds and runs user quick actions, keeps open
 /// on dimmed actions, runs via `quick_action.run`, and live-reloads across windows.
-#[scenario(id = "S-204", tags = ["app"])]
+#[scenario(id = "S-216", tags = ["app"])]
 async fn jump_anywhere_runs_quick_actions_and_reloads_across_windows(w: &mut World) -> Result<()> {
     let (_laptop, alice, work) = alice_at_a_shell(w).await?;
     let snippets = "[[snippet]]\nid = \"ok\"\nname = \"Say ok\"\ncommand = \"echo jumped-$((20+22))\"\n";

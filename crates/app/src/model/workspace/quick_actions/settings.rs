@@ -162,9 +162,10 @@ impl Workspace {
             return true;
         };
         let text = match SnippetText::new(&snippet.name, &snippet.command) {
-            Ok(t) => t,
+            Ok(t) => t.running(snippet.targeting.clone()),
             Err(why) => {
-                self.set_quick_draft_error(why);
+                let shown = self.languages.show(&why).text().to_owned();
+                self.set_quick_draft_error(shown);
                 return true;
             }
         };
@@ -244,8 +245,11 @@ impl Workspace {
         let where_text = if places.is_empty() { String::new() } else { format!(" It leaves {}.", places.join(", ")) };
         self.version += 1;
         self.win_mut().prompt = Some(Prompt {
-            text: format!("Delete the quick action `{}`?{where_text}", action.definition.label),
-            confirm: "Delete".into(),
+            text: crate::language::Said::AsSent(format!(
+                "Delete the quick action `{}`?{where_text}",
+                action.definition.label
+            )),
+            confirm: crate::language::messages::snippets::delete().into(),
             dimmed: None,
             action: Asked::DeleteQuickAction(action),
             pane: None,
@@ -255,7 +259,7 @@ impl Workspace {
     /// Confirmed deletion of `action`.
     pub(in super::super) fn delete_quick_action(&mut self, action: Action) {
         if self.quick_actions.is_writing() {
-            self.say("a quick action change is still being saved".into());
+            self.say(crate::language::Said::AsSent("a quick action change is still being saved".into()));
             return;
         }
         self.quick_actions.write(Change::Delete(action));
@@ -305,7 +309,7 @@ impl Workspace {
                 if let Some(draft) = self.quick_actions.draft.as_mut().filter(|d| matches_draft(d)) {
                     draft.error = Some(why);
                 } else if draft_number.is_none() {
-                    self.say(why);
+                    self.say(crate::language::Said::AsSent(why));
                 }
             }
         }

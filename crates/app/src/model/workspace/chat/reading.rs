@@ -2,14 +2,20 @@
 //! chat, and drawn beside the panes, on the shown tab's session of a window
 //! that can be seen, one of the app's windows having the focus; with its newest
 //! entry in view, the chat is read through its newest ordered entry, and
-//! the session's machine is told. A message that
-//! comes while its chat isn't seen notifies; a chat's
-//! notification goes once it is seen, or its unread count is 0.
+//! the session's machine is told. A message that comes while its chat isn't
+//! seen notifies; a chat's notification goes once it is seen, its unread count
+//! falls to 0, or it is no longer open here. A count that is still 0 withdraws
+//! nothing: the machine tells a message first, and its count after.
 
 use super::super::super::chat::panel::{PanelPlace, View};
 use super::super::super::chat::{ChatEffect, ChatKey};
+use super::super::super::machines::MachineId;
 use super::super::super::settings::Notify;
 use super::super::{Effect, Workspace};
+use crate::language::Theirs;
+use crate::language::messages::notifications;
+use crate::model::workspace::notify::Says;
+use yori_client::SessionId;
 use yori_client::session_chat::{Entry, Happened};
 
 impl Workspace {
@@ -28,9 +34,11 @@ impl Workspace {
             }
             self.notifications.withdraw_chat(&(key.machine.clone(), key.session.clone()));
         }
-        let read: Vec<(_, _)> =
-            self.notifications.chats.keys().filter(|(m, s)| self.chat_unread(m, s) == 0).cloned().collect();
-        for key in read {
+        let open = |machine: &MachineId, session: &SessionId| {
+            self.chats.get(&ChatKey { machine: machine.clone(), session: session.clone() }).is_some()
+        };
+        let gone: Vec<_> = self.notifications.chats.keys().filter(|(m, s)| !open(m, s)).cloned().collect();
+        for key in gone {
             self.notifications.withdraw_chat(&key);
         }
     }
@@ -57,7 +65,7 @@ impl Workspace {
         seen
     }
 
-    /// A message another device sent came in `key`'s chat: a notification,
+    /// A message someone else sent came in `key`'s chat: a notification,
     /// unless the person sees that chat or notifications are off.
     pub(super) fn chat_note(&mut self, key: &ChatKey, entry: &Entry) {
         if self.notifications.setting == Notify::Off || self.chats_seen().iter().any(|(k, _)| k == key) {
@@ -69,8 +77,12 @@ impl Workspace {
         let who = sender.as_ref().and_then(super::super::super::chat::words::name_of);
         let who = who.unwrap_or_else(|| sender.map_or_else(String::new, |s| s.fingerprint.short()));
         let first = yori_client::session_chat::shown(text).lines().next().unwrap_or_default().to_string();
-        let title = format!("{who} in {}", self.chat_session_name(key));
-        let body = format!("{first}\non {}", self.chat_machine_name(key));
-        self.notifications.show_chat(&key.machine, &key.session, title, body);
+        let session = Theirs::name(self.chat_session_name(key));
+        let machine = Theirs::name(self.chat_machine_name(key));
+        let says = Says {
+            title: notifications::message_in(Theirs::name(who), session).into(),
+            lines: vec![Theirs::typed(first).into(), notifications::on(machine).into()],
+        };
+        self.notifications.show_chat(&key.machine, &key.session, &says, &self.languages);
     }
 }

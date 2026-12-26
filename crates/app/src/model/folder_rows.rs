@@ -9,6 +9,8 @@
 
 use super::files::{Listed, MAX_ROWS, Top, Tree};
 use super::sidebar::thousands;
+use crate::language::messages::files;
+use crate::language::{Said, Theirs};
 use yori_client::files::EntryKind;
 
 /// One row of a walked tree.
@@ -42,7 +44,7 @@ pub enum Walked {
         /// The folder.
         folder: String,
         /// The words.
-        text: String,
+        text: Said,
         /// How deep its rows are.
         depth: usize,
     },
@@ -85,17 +87,17 @@ impl<S: Shows, P: FnMut(Walked)> Walk<'_, S, P> {
     /// The rows of `folder` (as the tree draws it), a folder that is
     /// there, `depth` levels deep, its open sub-folders' rows under each.
     fn folder_rows(&mut self, folder: &str, depth: usize) {
-        let note = |text: String| Walked::Note { folder: folder.to_string(), text, depth };
+        let note = |text: Said| Walked::Note { folder: folder.to_string(), text, depth };
         let listing = match self.tree.listing(folder) {
-            None | Some(Listed::Reading) => return (self.push)(note("reading…".into())),
-            Some(Listed::Failed(refusal)) => return (self.push)(note(refusal.words().to_string())),
+            None | Some(Listed::Reading) => return (self.push)(note(files::reading().into())),
+            Some(Listed::Failed(refusal)) => return (self.push)(note(refusal.words().clone())),
             Some(Listed::Done(listing)) => listing,
         };
         let listed = listing.entries.iter().filter(|e| self.shows.lists(&e.name));
         let mut children: Vec<Child> = listed.map(|e| (e.name.clone(), e.kind == EntryKind::Folder, true)).collect();
         with_gone(&mut children, self.shows.gone_from(folder));
         if children.is_empty() {
-            let words = if listing.entries.is_empty() { "empty" } else { "only hidden files" };
+            let words = if listing.entries.is_empty() { files::empty() } else { files::only_hidden() };
             (self.push)(note(words.into()));
         }
         let all = self.tree.all_rows.contains(&self.tree.key(folder));
@@ -107,7 +109,7 @@ impl<S: Shows, P: FnMut(Walked)> Walk<'_, S, P> {
             self.child_rows(folder, depth, child);
         }
         if listing.cut {
-            (self.push)(note(format!("showing {} of more", thousands(listing.entries.len()))));
+            (self.push)(note(files::showing_of_more(Theirs::number(thousands(listing.entries.len()))).into()));
         }
     }
 

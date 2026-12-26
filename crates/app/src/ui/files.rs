@@ -8,6 +8,8 @@
 use super::canvas::{Canvas, Type};
 use super::scene::{Item, Look, Scene, Target};
 use super::text::{Face, Fonts};
+use crate::language::messages::{files, words as says};
+use crate::language::{Shown, Theirs};
 use crate::model::files::InTree;
 use crate::model::layout::Rect;
 use crate::model::sidebar::Row;
@@ -43,7 +45,7 @@ pub struct Editing<'a> {
     pub line: Option<Rect>,
 }
 
-fn text(s: &mut Scene, x: f32, baseline: f32, face: Face, size: f32, colour: Rgba, text: String) {
+fn text(s: &mut Scene, x: f32, baseline: f32, face: Face, size: f32, colour: Rgba, text: Shown) {
     s.items.push(Item::Text { x, baseline, face, size, spacing: 0.0, colour, text });
 }
 
@@ -69,15 +71,19 @@ pub(super) fn row(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, 
         }
         Row::EntryMore { machine, pin, folder, hidden, depth } => {
             let target = Target::EntryMore(InTree { machine: machine.clone(), pin: *pin, path: folder.clone() });
-            let more = format!("{hidden} more");
+            let more = look.show(says::more(*hidden as u64));
             let colour = if look.hover.as_ref() == Some(&target) { ui.text } else { ui.label };
-            words(&mut Canvas { s, look, fonts }, row, *depth, Type { face: Face::Ui, size: small, colour }, &more);
+            words(&mut Canvas { s, look, fonts }, row, *depth, Type { face: Face::Ui, size: small, colour }, more);
             let shown = if folder.is_empty() { "~".to_string() } else { folder.clone() };
-            s.hit_area(row, target, format!("Show {more} in {shown} on {}", name_of(machine)));
+            s.hit_area(
+                row,
+                target,
+                look.show(files::show_more(*hidden as u64, Theirs::path(shown), Theirs::name(name_of(machine)))),
+            );
         }
         Row::EntryNote { text, depth, .. } => {
             let set = Type { face: Face::Ui, size: small, colour: ui.label };
-            words(&mut Canvas { s, look, fonts }, row, *depth, set, text);
+            words(&mut Canvas { s, look, fonts }, row, *depth, set, look.show(text.clone()));
         }
         _ => {}
     }

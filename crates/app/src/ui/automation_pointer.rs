@@ -28,6 +28,10 @@ impl App {
         // under it may have moved meanwhile (a tab dropped at the
         // strip's end scrolls it), and a motion would act on that.
         let (x, y) = (x as f32, y as f32);
+        if self.automation_review_pointer(event, (x, y), button) {
+            self.modifiers.held = held;
+            return Ok(());
+        }
         if event["action"] == "move" || self.ui().pointer != (x, y) {
             self.pointer_move(x, y);
         }
@@ -38,6 +42,25 @@ impl App {
         // Hit-testing follows what was just drawn; draw the change now.
         self.rebuild();
         Ok(())
+    }
+
+    fn automation_review_pointer(&mut self, event: &Value, at: (f32, f32), button: yori_vt::MouseButton) -> bool {
+        match self.automation_review_target(event) {
+            super::automation_input::AutomationReview::Live(review) => {
+                let hit =
+                    self.review_scene_mut(review).and_then(|scene| scene.hit(at.0, at.1)).map(|h| h.target.clone());
+                let action = event["action"].as_str();
+                if matches!(action, Some("down" | "click" | "double-click" | "triple-click"))
+                    && let Some(target) = hit
+                {
+                    self.review_click(review, &target, button);
+                    return true;
+                }
+                event["target"].as_str() == Some("handover") || matches!(action, Some("move" | "up"))
+            }
+            super::automation_input::AutomationReview::Discarded => true,
+            super::automation_input::AutomationReview::Ordinary => false,
+        }
     }
 
     /// Press, let go or click `button` where the pointer is, as `action`

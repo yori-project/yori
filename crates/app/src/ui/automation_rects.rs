@@ -9,6 +9,7 @@ use hit_rects::rect;
 use serde_json::{Value, json};
 
 mod hit_rects;
+mod texts;
 
 impl App {
     /// The pin being dragged, once it has moved, and the pin or group it
@@ -97,18 +98,40 @@ impl App {
         sidebar::add_machine_rows_drawn(s, &self.ui().scene.machine_rows);
         self.add_agents_view_drawn(s);
         if crate::panel::fixture() {
-            s["panel"] = self.workspace.win().panel.fixture_view();
+            s["panel"] = self.workspace.win().panel.fixture_view(&self.workspace.languages);
             s["reading_clipboard"] = json!(self.paste_reading);
         }
         hit_rects::add_hit_rects(s, &self.ui().scene.hits);
         person_rects(&self.ui().scene, s);
-        let scene = &self.ui().scene;
-        s["buttons"] = scene
-            .hits
-            .iter()
-            .filter(|h| clickable(scene, h))
-            .map(|h| json!({"label": h.label, "rect": rect(&h.rect)}))
-            .collect();
+        let mut buttons: Vec<Value> = {
+            let scene = &self.ui().scene;
+            scene
+                .hits
+                .iter()
+                .filter(|h| clickable(scene, h))
+                .map(|h| json!({"label": h.label.text(), "message": h.label.message(), "rect": rect(&h.rect)}))
+                .collect()
+        };
+        if let Some(review) = self.workspace.win().handover.as_ref().map(|d| d.review_id())
+            && let Some(handover) = s["handover"].as_object_mut()
+        {
+            handover.insert("review_id".into(), json!(review.id()));
+            handover.insert("window_open".into(), json!(self.reviews.contains(review)));
+            handover.insert("window_focused".into(), json!(self.reviews.focused(review)));
+        }
+        if let Some(review) = self.active_shown_review()
+            && let Some(review_scene) = self.review_scene_mut(review)
+        {
+            for hit in review_scene.hits.iter().filter(|h| clickable(review_scene, h)) {
+                buttons.push(json!({
+                    "label": hit.label.text(),
+                    "message": hit.label.message(),
+                    "rect": rect(&hit.rect),
+                    "target": "handover",
+                }));
+            }
+        }
+        s["buttons"] = Value::Array(buttons);
     }
 
     /// Every tab where it's drawn, in view or scrolled out of it, each
@@ -240,7 +263,7 @@ fn person_rects(scene: &scene::Scene, s: &mut Value) {
     }
 }
 
-/// Whether `hit` is a button a test may click: it has a name, and a
+/// Whether `hit` is a button a test may click: it does something, has a name, and a
 /// click at its centre, where a test clicks, doesn't land on something
 /// drawn over it (an open menu's rows over the view's own buttons of the
 /// same name), which a person couldn't click there either. One out of
@@ -249,12 +272,13 @@ fn clickable(scene: &scene::Scene, hit: &scene::Hit) -> bool {
     let r = &hit.rect;
     let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
     let covered = r.contains(x, y) && scene.hit(x, y).is_some_and(|top| top.target != hit.target);
-    !hit.label.is_empty() && !covered
+    !hit.label.text().is_empty() && !covered && hit.target != scene::Target::FooterNote
 }
 
 #[cfg(test)]
 mod tests {
     use super::clickable;
+    use crate::language::Theirs;
     use crate::model::changes::Hit as ChangesHit;
     use crate::model::git_menu::Hit as MenuHit;
     use crate::model::layout::{PaneId, Rect};
@@ -264,13 +288,21 @@ mod tests {
     fn a_button_under_an_open_menu_isnt_clickable_and_one_out_of_view_is() {
         let mut s = Scene::default();
         let pane = PaneId(1);
-        s.hit_area(Rect::new(200.0, 230.0, 22.0, 22.0), Target::Changes(pane, ChangesHit::UnstageAll), "Unstage all");
-        s.hit_area(Rect::new(0.0, 0.0, 0.0, 0.0), Target::Changes(pane, ChangesHit::StageAll), "Stage all");
-        s.hit_area(Rect::new(150.0, 100.0, 200.0, 300.0), Target::GitMenu(MenuHit::Card), "");
+        s.hit_area(
+            Rect::new(200.0, 230.0, 22.0, 22.0),
+            Target::Changes(pane, ChangesHit::UnstageAll),
+            Theirs::name("Unstage all"),
+        );
+        s.hit_area(
+            Rect::new(0.0, 0.0, 0.0, 0.0),
+            Target::Changes(pane, ChangesHit::StageAll),
+            Theirs::name("Stage all"),
+        );
+        s.unnamed_area(Rect::new(150.0, 100.0, 200.0, 300.0), Target::GitMenu(MenuHit::Card));
         s.hit_area(
             Rect::new(150.0, 236.0, 200.0, 24.0),
             Target::GitMenu(MenuHit::Row { sub: false, index: 4, dimmed: false }),
-            "Unstage all",
+            Theirs::name("Unstage all"),
         );
         assert!(!clickable(&s, &s.hits[0]), "under the menu");
         assert!(clickable(&s, &s.hits[1]), "out of view, still found to scroll to");

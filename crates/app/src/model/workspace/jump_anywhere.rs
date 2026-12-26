@@ -6,6 +6,10 @@ use super::super::jump::{self, Forwarding, Item, Target};
 use super::super::layout::WindowId;
 use super::super::machines::{MachineId, MachineView, SessionView};
 use super::Workspace;
+use crate::language::messages::jump as says;
+use crate::language::messages::words::joined;
+use crate::language::{Message, Said, Theirs};
+use crate::model::sidebar;
 
 impl Workspace {
     /// What Jump anywhere lists, in its own order: each machine's sessions
@@ -40,15 +44,15 @@ impl Workspace {
         let local = self.machines.local_id();
         let mut items = Vec::new();
         for m in self.machines.owned().chain(self.machines.shared()) {
-            let on = if &m.id == local { String::new() } else { format!(" · {}", m.name) };
+            let on = (&m.id != local).then(|| Theirs::name(&m.name));
             for s in &m.sessions {
                 if items.len() >= jump::MAX_CANDIDATES {
                     return items;
                 }
-                items.push(session_item(m, s, &on));
+                items.push(session_item(m, s, on.clone()));
                 let terminals = if s.terminals.len() > 1 { s.terminals.as_slice() } else { &[] };
                 let room = jump::MAX_CANDIDATES - items.len();
-                items.extend(terminals.iter().take(room).map(|t| terminal_item(m, s, t, &on)));
+                items.extend(terminals.iter().take(room).map(|t| terminal_item(m, s, t, on.clone())));
             }
         }
         items
@@ -60,14 +64,15 @@ impl Workspace {
         let local = self.machines.local_id();
         let now = std::time::SystemTime::now();
         let detail = |m: &MachineView| match &m.id == local {
-            true => format!("machine · {} · {}", m.name, m.words(now)),
-            false => format!("machine · {}", m.words(now)),
+            true => joined(says::machine(), joined(Theirs::name(&m.name), m.words(now))),
+            false => joined(says::machine(), m.words(now)),
         };
         let item = |m: &MachineView| Item {
             target: Target::Machine(m.id.as_str().into()),
-            title: m.label().to_string(),
-            detail: detail(m),
+            title: m.label(),
+            detail: Some(detail(m).into()),
             key: None,
+            runs: None,
         };
         self.machines.visible_owned().chain(self.machines.shared()).map(item).collect()
     }
@@ -86,9 +91,10 @@ impl Workspace {
                 let folder = p.folder.display().to_string();
                 items.push(Item {
                     target: Target::Pin { machine: m.id.as_str().into(), pin: p.id },
-                    title: format!("{} · {}", super::super::files::pin_name(&p.folder), m.name),
-                    detail: format!("pin · {}", self.short_folder(&m.id, &folder)),
+                    title: joined(Theirs::name(super::super::files::pin_name(&p.folder)), Theirs::name(&m.name)).into(),
+                    detail: Some(joined(says::pin(), Theirs::path(self.short_folder(&m.id, &folder))).into()),
                     key: None,
+                    runs: None,
                 });
             }
         }
@@ -100,12 +106,13 @@ impl Workspace {
         let local = self.machines.local_id();
         let item = |m: &MachineView| Item {
             target: Target::SshAddress(m.id.as_str().into()),
-            title: format!("SSH address for {}…", m.name),
-            detail: match &m.ssh {
-                Some(ssh) => format!("machine · ssh {ssh}"),
-                None => "machine · no SSH address".into(),
-            },
+            title: says::ssh_address(Theirs::name(&m.name)).into(),
+            detail: Some(match &m.ssh {
+                Some(ssh) => joined(says::machine(), says::ssh(Theirs::address(ssh))).into(),
+                None => joined(says::machine(), says::no_ssh()).into(),
+            }),
             key: None,
+            runs: None,
         };
         self.machines.owned().filter(|m| &m.id != local).map(item).collect()
     }
@@ -114,21 +121,22 @@ impl Workspace {
     /// stopping each forward this device's daemon holds.
     fn forward_items(&self) -> Vec<Item> {
         let local = self.machines.local_id();
-        let item = |target: Forwarding, title: String| Item {
+        let item = |target: Forwarding, title: Message| Item {
             target: Target::Forward(target),
-            title,
-            detail: "forward".into(),
+            title: title.into(),
+            detail: Some(says::forward().into()),
             key: None,
+            runs: None,
         };
         let open = self.machines.owned().filter(|m| &m.id != local).map(|m| {
-            item(Forwarding::Open { machine: m.id.as_str().into() }, format!("Forward a port of {}…", m.name))
+            item(Forwarding::Open { machine: m.id.as_str().into() }, says::forward_port(Theirs::name(&m.name)))
         });
         let stop = self.machines.forwards.list().iter().map(|f| {
             let id = MachineId::of(&f.fingerprint);
             let name = self.machines.get(&id).map_or(f.machine.as_str(), |m| m.name.as_str());
             item(
                 Forwarding::Stop { machine: id.as_str().into(), port: f.port },
-                format!("Stop forwarding {name}:{}", f.port),
+                says::stop_forwarding(Theirs::name(name), Theirs::number(f.port)),
             )
         });
         open.chain(stop).collect()
@@ -142,14 +150,21 @@ impl Workspace {
         let mut items = Vec::new();
         for window in self.layout.windows() {
             for (i, tab) in self.layout.tabs_in(*window).iter().enumerate() {
+                let number = Theirs::number(i + 1);
                 let mut detail = match self.place_of_tab(tab.id).map(|p| self.label(p)) {
-                    Some(label) if !label.is_empty() => format!("tab {} · {label}", i + 1),
-                    _ => format!("tab {}", i + 1),
+                    Some(label) => joined(says::tab(number), label),
+                    None => says::tab(number),
                 };
                 if *window != here {
-                    detail.push_str(" · other window");
+                    detail = joined(detail, says::other_window());
                 }
-                items.push(Item { target: Target::Tab(tab.id), title: self.tab_title(tab.id), detail, key: None });
+                items.push(Item {
+                    target: Target::Tab(tab.id),
+                    title: self.tab_title(tab.id),
+                    detail: Some(detail.into()),
+                    key: None,
+                    runs: None,
+                });
             }
         }
         items
@@ -164,12 +179,13 @@ impl Workspace {
         let here = self.layout.current();
         let item = |window: &WindowId| Item {
             target: Target::ToWindow(window.to_string()),
-            title: format!(
-                "Move tab to window: {}",
-                self.layout.active_in(*window).map(|t| self.tab_title(t.id)).unwrap_or_default()
-            ),
-            detail: window.to_string(),
+            title: self
+                .layout
+                .active_in(*window)
+                .map_or_else(|| says::other_window().into(), |t| says::move_tab_to(self.tab_title(t.id)).into()),
+            detail: Some(Theirs::id(window.to_string()).into()),
             key: None,
+            runs: None,
         };
         self.layout.windows().iter().filter(|w| **w != here).map(item).collect()
     }
@@ -188,9 +204,10 @@ impl Workspace {
             };
             Item {
                 target: Target::HandOver(who.clone()),
-                title: format!("Hand over to {who}"),
-                detail: "drive.hand-over".into(),
+                title: says::hand_over(Theirs::name(who)).into(),
+                detail: Some(Theirs::id(Command::HandOver.id()).into()),
                 key: None,
+                runs: None,
             }
         };
         self.may_be_handed(p).into_iter().map(item).collect()
@@ -200,9 +217,10 @@ impl Workspace {
     fn extension_items(&self) -> Vec<Item> {
         let item = |e: &crate::panel::Extension| Item {
             target: Target::Extension(e.repository.clone()),
-            title: e.name.clone(),
-            detail: "extension".into(),
+            title: Theirs::name(&e.name).into(),
+            detail: Some(says::extension().into()),
             key: None,
+            runs: None,
         };
         self.extensions.iter().map(item).collect()
     }
@@ -217,22 +235,25 @@ impl Workspace {
         let item = |command: Command| Item {
             target: Target::Command(command),
             title: self.command_title(command),
-            detail: String::new(),
+            detail: None,
             key: self.keymap.label(command),
+            runs: None,
         };
         Command::all().into_iter().filter(listed).map(item).collect()
     }
 
     /// The themes, and following the system.
     fn theme_items(&self) -> Vec<Item> {
-        let item = |id: &str, name: &str| Item {
+        let item = |id: &str, title: Message| Item {
             target: Target::Theme(id.into()),
-            title: format!("Theme: {name}"),
-            detail: "theme".into(),
+            title: title.into(),
+            detail: Some(says::theme().into()),
             key: None,
+            runs: None,
         };
-        let mut items: Vec<Item> = self.themes.iter().map(|(id, name)| item(id, name)).collect();
-        items.push(item("system", "follow the system"));
+        let mut items: Vec<Item> =
+            self.themes.iter().map(|(id, name)| item(id, says::theme_named(Theirs::name(name)))).collect();
+        items.push(item("system", says::system_theme()));
         items
     }
 
@@ -246,9 +267,9 @@ impl Workspace {
         for window in open {
             self.layout.set_current(window);
             let items = self.jump_items();
-            let recent = self.recent.clone();
+            let (recent, languages) = (self.recent.clone(), self.languages.clone());
             if let Some(j) = self.win_mut().jump.as_mut() {
-                j.set_items(items, &recent);
+                j.set_items(items, &recent, &languages);
             }
         }
         self.layout.set_current(here);
@@ -263,7 +284,7 @@ impl Workspace {
 
     /// Go to the pane showing `terminal`, or open its session and go
     /// to the pane it got.
-    pub fn open_terminal(&mut self, machine: &str, session: &str, terminal: &str) -> Result<(), String> {
+    pub fn open_terminal(&mut self, machine: &str, session: &str, terminal: &str) -> Result<(), Said> {
         let machine = MachineId::new(machine);
         let shows = |w: &Workspace| {
             w.panes
@@ -284,33 +305,46 @@ impl Workspace {
                 self.layout_changed = true;
                 Ok(())
             }
-            None => Err(format!("no terminal called `{terminal}` is running")),
+            None => Err(says::no_such_terminal(Theirs::id(terminal)).into()),
         }
     }
 }
 
-/// A session's row, on its machine (`on`, empty for this one).
-fn session_item(m: &MachineView, s: &SessionView, on: &str) -> Item {
-    let state = super::super::state::session_state(&s.terminals);
-    let detail = if state == "running" { format!("session{on}") } else { format!("session{on} · {state}") };
+/// A session's row, on its machine (`on`, none for this one).
+fn session_item(m: &MachineView, s: &SessionView, on: Option<Theirs>) -> Item {
+    let state = sidebar::state_words(&sidebar::session_state(&s.terminals));
+    let session = match on {
+        Some(machine) => joined(says::session(), machine),
+        None => says::session(),
+    };
+    let detail = match state {
+        Some(state) => joined(session, state),
+        None => session,
+    };
     Item {
         target: Target::Session { machine: m.id.as_str().into(), session: s.id.as_str().into() },
-        title: s.name.clone(),
-        detail,
+        title: Theirs::name(&s.name).into(),
+        detail: Some(detail.into()),
         key: None,
+        runs: None,
     }
 }
 
 /// A terminal's row, in its session on its machine (`on`).
-fn terminal_item(m: &MachineView, s: &SessionView, t: &yori_client::Terminal, on: &str) -> Item {
+fn terminal_item(m: &MachineView, s: &SessionView, t: &yori_client::Terminal, on: Option<Theirs>) -> Item {
+    let session = Theirs::name(&s.name);
     Item {
         target: Target::Terminal {
             machine: m.id.as_str().into(),
             session: s.id.as_str().into(),
             terminal: t.id.as_str().into(),
         },
-        title: t.name.clone(),
-        detail: format!("in {}{on}", s.name),
+        title: Theirs::name(&t.name).into(),
+        detail: Some(match on {
+            Some(machine) => joined(says::in_session(session), machine).into(),
+            None => says::in_session(session).into(),
+        }),
         key: None,
+        runs: None,
     }
 }

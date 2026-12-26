@@ -4,9 +4,12 @@
 //! and how long it works.
 
 use super::hit::Hit;
-use super::{BUTTON, pieces, text, wrap};
+use super::{BUTTON, pieces, text};
+use crate::language::messages::{commands, sharing};
+use crate::language::{Shown, Theirs};
 use crate::model::layout::Rect;
 use crate::model::share::Copied;
+use crate::model::share::join_from::Y1;
 use crate::ui::menu_look;
 use crate::ui::scene::{Look, Scene, Target, over};
 use crate::ui::text::{Face, Fonts};
@@ -17,8 +20,6 @@ const PILL_PAD: f32 = 8.0;
 /// "Copy address": its height, and its padding at each side.
 const SMALL_BUTTON: f32 = 28.0;
 const SMALL_BUTTON_PAD: f32 = 12.0;
-/// What the address line marks in mono, as the board does.
-const Y1: &str = "y1:";
 
 /// What the panel shows of the code.
 pub(super) struct CodePanel<'a> {
@@ -29,9 +30,9 @@ pub(super) struct CodePanel<'a> {
     /// What was copied, if anything.
     pub copied: Option<Copied>,
     /// A code for anywhere: the line under the joiner's, by "Copy address".
-    pub address_line: Option<String>,
+    pub address_line: Option<Shown>,
     /// How long it works, and from where.
-    pub works_line: String,
+    pub works_line: Shown,
 }
 
 /// Draw `panel` from `at`'s top left, within its width: its height.
@@ -40,17 +41,17 @@ pub(super) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, pane
     let small = look.ui_size * 12.0 / 13.0;
     let small_h = (small * 1.5).round();
     let mut y = at.y;
-    let label_w = menu_look::label(s, look, fonts, Rect::new(at.x, y, 0.0, small_h), "Key code");
+    let label_w = menu_look::label(s, look, fonts, Rect::new(at.x, y, 0.0, small_h), look.show(sharing::key_code()));
     if panel.address_line.is_some() {
-        pill(s, look, fonts, Rect::new(at.x + label_w + 8.0, y, 0.0, small_h), "anywhere");
+        pill(s, look, fonts, Rect::new(at.x + label_w + 8.0, y, 0.0, small_h), look.show(sharing::anywhere()));
     }
     y += small_h + 8.0;
     y += pieces::code(s, fonts, look, Rect::new(at.x, y, at.w, 0.0), panel.code) + 12.0;
-    text(s, fonts, Face::Ui, small, at.x, y, small_h, ui.muted, "They run:".into());
+    text(s, fonts, Face::Ui, small, at.x, y, small_h, ui.muted, look.show(sharing::they_run()));
     y += small_h + 6.0;
     y += copy_line(s, look, fonts, Rect::new(at.x, y, at.w, 0.0), panel) + 8.0;
     y += address_row(s, look, fonts, Rect::new(at.x, y, at.w, 0.0), panel);
-    for l in wrap(fonts, Face::Ui, small, &panel.works_line, at.w) {
+    for l in fonts.wrap(Face::Ui, small, &panel.works_line, at.w) {
         text(s, fonts, Face::Ui, small, at.x, y, small_h, ui.muted, l);
         y += small_h;
     }
@@ -58,13 +59,13 @@ pub(super) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, pane
 }
 
 /// `words` on a quiet pill from `at`'s left, centred in its height.
-fn pill(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, words: &str) {
+fn pill(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, words: Shown) {
     let ui = &look.theme.ui;
     let size = look.ui_size * 11.5 / 13.0;
-    let w = fonts.measure(Face::UiSemibold, size, words) + 2.0 * PILL_PAD;
+    let w = fonts.measure(Face::UiSemibold, size, words.text()) + 2.0 * PILL_PAD;
     let r = Rect::new(at.x, at.y + (at.h - PILL) / 2.0, w, PILL);
     s.rect(r, ui.dialog_border, PILL / 2.0);
-    text(s, fonts, Face::UiSemibold, size, r.x + PILL_PAD, r.y, r.h, ui.text, words.into());
+    text(s, fonts, Face::UiSemibold, size, r.x + PILL_PAD, r.y, r.h, ui.text, words);
 }
 
 /// The whole line the joiner runs, in mono, and Copy beside it:
@@ -74,11 +75,13 @@ fn copy_line(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, panel: &Co
     let base = look.ui_size;
     let small_h = (base * 12.0 / 13.0 * 1.5).round();
     let copied = panel.copied == Some(Copied::Line);
-    let label = if copied { "Copied" } else { "Copy" };
-    let bw = fonts.measure(Face::UiSemibold, base, "Copied") + 32.0;
+    let done = look.show(sharing::copied());
+    let copy = look.show(commands::copy());
+    let widest = [&done, &copy].map(|label| fonts.measure(Face::UiSemibold, base, label.text()));
+    let bw = widest[0].max(widest[1]) + 32.0;
     let room = (at.w - bw - 12.0).max(80.0);
     let mono = base * 12.5 / 13.0;
-    let lines = wrap(fonts, Face::Mono, mono, panel.line, room);
+    let lines = fonts.wrap(Face::Mono, mono, &look.show(Theirs::code(panel.line)), room);
     let lines_h = (lines.len() as f32 * small_h).max(BUTTON);
     let mut ly = at.y + (lines_h - lines.len() as f32 * small_h) / 2.0;
     for l in lines {
@@ -95,9 +98,10 @@ fn copy_line(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, panel: &Co
         (true, _) => (over(ui.text.with_alpha(if hovered { 0.14 } else { 0.08 }), ui.dialog), ui.secondary),
     };
     s.rect(r, fill, r.h / 2.0);
-    let tw = fonts.measure(Face::UiSemibold, base, label);
-    text(s, fonts, Face::UiSemibold, base, r.x + (r.w - tw) / 2.0, r.y, r.h, colour, label.into());
-    s.hit_area(r, target, "Copy");
+    let label = if copied { done } else { copy.clone() };
+    let tw = fonts.measure(Face::UiSemibold, base, label.text());
+    text(s, fonts, Face::UiSemibold, base, r.x + (r.w - tw) / 2.0, r.y, r.h, colour, label);
+    s.hit_area(r, target, copy);
     lines_h
 }
 
@@ -110,9 +114,11 @@ fn address_row(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, panel: &
     let ui = &look.theme.ui;
     let small = look.ui_size * 12.0 / 13.0;
     let small_h = (small * 1.5).round();
-    let label = if panel.copied == Some(Copied::Address) { "Copied" } else { "Copy address" };
-    let bw = fonts.measure(Face::UiSemibold, small, "Copy address") + 2.0 * SMALL_BUTTON_PAD;
-    let lines = wrap(fonts, Face::Ui, small, words, (at.w - bw - 10.0).max(80.0));
+    let copy = look.show(sharing::copy_address());
+    let label = if panel.copied == Some(Copied::Address) { look.show(sharing::copied()) } else { copy.clone() };
+    let widest = [&label, &copy].map(|label| fonts.measure(Face::UiSemibold, small, label.text()));
+    let bw = widest[0].max(widest[1]) + 2.0 * SMALL_BUTTON_PAD;
+    let lines = fonts.wrap(Face::Ui, small, words, (at.w - bw - 10.0).max(80.0));
     let lines_h = (lines.len() as f32 * small_h).max(SMALL_BUTTON);
     let mut ly = at.y + (lines_h - lines.len() as f32 * small_h) / 2.0;
     for l in lines {
@@ -123,26 +129,27 @@ fn address_row(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, panel: &
     let target = Target::Share(Hit::Copy(Copied::Address));
     let fill = if look.hover.as_ref() == Some(&target) { ui.text.with_alpha(0.06) } else { Default::default() };
     s.boxed(r, fill, ui.dialog_border, 1.0, r.h / 2.0);
-    let tw = fonts.measure(Face::UiSemibold, small, label);
-    text(s, fonts, Face::UiSemibold, small, r.x + (r.w - tw) / 2.0, r.y, r.h, ui.secondary, label.into());
-    s.hit_area(r, target, "Copy address");
+    let tw = fonts.measure(Face::UiSemibold, small, label.text());
+    text(s, fonts, Face::UiSemibold, small, r.x + (r.w - tw) / 2.0, r.y, r.h, ui.secondary, label);
+    s.hit_area(r, target, copy);
     lines_h + 8.0
 }
 
 /// One line of the address row's words at `at`, its `y1:` in mono and
 /// brighter, as the board marks it.
-fn marked_line(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, line: String) {
+fn marked_line(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Rect, line: Shown) {
     let ui = &look.theme.ui;
     let size = look.ui_size * 12.0 / 13.0;
-    let Some((before, after)) = line.split_once(Y1) else {
+    let Some((before, after)) = line.text().split_once(Y1) else {
         text(s, fonts, Face::Ui, size, at.x, at.y, at.h, ui.muted, line);
         return;
     };
     let mut x = at.x;
-    for (face, colour, words) in
-        [(Face::Ui, ui.muted, before), (Face::Mono, ui.secondary, Y1), (Face::Ui, ui.muted, after)]
-    {
-        text(s, fonts, face, size, x, at.y, at.h, colour, words.into());
-        x += fonts.measure(face, size, words);
+    let looks = [(Face::Ui, ui.muted), (Face::Mono, ui.secondary), (Face::Ui, ui.muted)];
+    let parts = line.split(vec![before.into(), Y1.into(), after.into()]);
+    for ((face, colour), words) in looks.into_iter().zip(parts) {
+        let width = fonts.measure(face, size, words.text());
+        text(s, fonts, face, size, x, at.y, at.h, colour, words);
+        x += width;
     }
 }

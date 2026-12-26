@@ -1,8 +1,8 @@
 //! Bind input to its producer and edit revision without retaining text.
 use super::*;
+use crate::language::messages::extensions as says;
+use crate::language::{Said, Theirs};
 use crate::ui::ime::Source;
-
-const UNSENT: &str = "Input not sent. Start and confirm a new composition.";
 
 #[derive(Default)]
 pub(in crate::ui) struct Compositions {
@@ -99,7 +99,7 @@ impl Composition {
 impl App {
     pub(in crate::ui) fn dismiss_input_warning(&mut self) {
         self.ui_mut().panel_composition.warning = None;
-        if self.workspace.win().message.as_deref() == Some(UNSENT) {
+        if self.workspace.win().message == Some(says::unsent().into()) {
             self.workspace.win_mut().message = None;
             self.workspace.version += 1;
             self.redraw();
@@ -128,7 +128,7 @@ impl App {
         {
             if discard {
                 inputs.warning = Some(source);
-                self.workspace.say(UNSENT.into());
+                self.workspace.say(says::unsent());
             } else if inputs.warning == Some(source) {
                 inputs.warning = None;
                 self.dismiss_input_warning();
@@ -148,8 +148,8 @@ impl App {
     }
 }
 
-pub(in crate::ui) fn warning(s: &mut Scene, look: &Look, fonts: &mut Fonts, message: Option<&str>) {
-    if message != Some(UNSENT) {
+pub(in crate::ui) fn warning(s: &mut Scene, look: &Look, fonts: &mut Fonts, message: Option<&Said>) {
+    if message != Some(&says::unsent().into()) {
         return;
     }
     let mut c = Canvas { s, look, fonts };
@@ -157,16 +157,14 @@ pub(in crate::ui) fn warning(s: &mut Scene, look: &Look, fonts: &mut Fonts, mess
     let width = (c.s.size.0 - 16.).clamp(0., 420.);
     let area = Rect::new((c.s.size.0 - width) / 2., 52., width, 48.);
     c.s.boxed(area, ui.dialog, ui.dialog_border, 1., 9.);
-    c.s.hit_area(area, Target::DismissInputWarning, "Dismiss input warning");
+    let dismiss = c.look.show(says::dismiss());
+    c.s.hit_area(area, Target::DismissInputWarning, dismiss);
     let text = Type { face: Face::UiMedium, size: look.ui_size, colour: ui.text };
     let line = Rect::new(area.x + 10., area.y + 3., (area.w - 46.).max(0.), 21.);
-    c.fitted(Rect::new(area.right() - 26., area.y, 24., area.h), text, "×");
-    c.fitted(line, text, UNSENT);
-    c.fitted(
-        Rect { y: line.y + 21., ..line },
-        Type { colour: ui.secondary, ..text },
-        "You can also type with regular keys.",
-    );
+    c.text(Rect::new(area.right() - 26., area.y, 24., area.h), text, Theirs::code("×"));
+    let (unsent, instead) = (c.look.show(says::unsent()), c.look.show(says::type_instead()));
+    c.fitted_shown(line, text, unsent);
+    c.fitted_shown(Rect { y: line.y + 21., ..line }, Type { colour: ui.secondary, ..text }, instead);
 }
 
 #[cfg(test)]

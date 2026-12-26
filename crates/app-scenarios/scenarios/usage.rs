@@ -61,20 +61,27 @@ async fn turned_off_by_the_days_first_press(alice: &Person, collector: &UsageCol
     alice.sees_reports_on_by_default().await?;
     alice.does("settings.open", &[]).await?;
     turned_off_but_not_saved(alice, collector).await?;
-    alice.clicks("Anonymous usage reports: on").await?;
+    presses_in_settings(alice, "Anonymous usage reports: on").await?;
     alice.sees_button("Anonymous usage reports: off").await?;
     nothing_is_kept_or_sent(alice, collector).await?;
     anyhow::ensure!(collector.requests().is_empty(), "the press that turned reports off was reported");
-    alice.clicks("Anonymous usage reports: off").await?;
+    presses_in_settings(alice, "Anonymous usage reports: off").await?;
     alice.sees_button("Anonymous usage reports: on").await?;
     Ok(())
+}
+
+/// Alice presses the button `label` of Settings, which may be below the
+/// window's edge.
+async fn presses_in_settings(alice: &Person, label: &str) -> Result<()> {
+    alice.scrolls_to(label).await?;
+    alice.clicks(label).await
 }
 
 /// Alice turns reports off in Settings, which can't be saved: they are off
 /// all the same, though the switch shows what the file says.
 async fn turned_off_but_not_saved(alice: &Person, collector: &UsageCollector) -> Result<()> {
     alice.has_settings_that_save(false).await?;
-    alice.clicks("Anonymous usage reports: on").await?;
+    presses_in_settings(alice, "Anonymous usage reports: on").await?;
     alice
         .sees_that("is told it couldn't be saved", |s| {
             s["settings"]["status"].as_str().is_some_and(|status| status.starts_with("couldn't save"))
@@ -92,7 +99,7 @@ async fn turned_off_in_settings_mid_send(alice: &Person, collector: &UsageCollec
     let under_way = a_use_is_reported(alice, collector).await?;
     alice.does("settings.open", &[]).await?;
     reads_the_privacy_policy(alice).await?;
-    alice.clicks("Anonymous usage reports: on").await?;
+    presses_in_settings(alice, "Anonymous usage reports: on").await?;
     alice.sees_button("Anonymous usage reports: off").await?;
     alice.sees_no_usage_kept().await?;
     // The answer, come after all, brings nothing back.
@@ -102,7 +109,7 @@ async fn turned_off_in_settings_mid_send(alice: &Person, collector: &UsageCollec
 }
 
 async fn reads_the_privacy_policy(alice: &Person) -> Result<()> {
-    alice.clicks("What is sent, why, and how long it's kept").await?;
+    presses_in_settings(alice, "What is sent, why, and how long it's kept").await?;
     alice
         .sees_that("sees the privacy policy opened in the browser", |s| {
             s["links"]["last"].as_str().is_some_and(|url| url.ends_with("/docs/PRIVACY.md"))
@@ -113,7 +120,7 @@ async fn reads_the_privacy_policy(alice: &Person) -> Result<()> {
 /// Alice turns reports on again in Settings: her next isn't `first`'s
 /// install.
 async fn turned_on_again_is_a_new_install(alice: &Person, collector: &UsageCollector, first: &Request) -> Result<()> {
-    alice.clicks("Anonymous usage reports: off").await?;
+    presses_in_settings(alice, "Anonymous usage reports: off").await?;
     alice.sees_button("Anonymous usage reports: on").await?;
     let second = a_use_is_reported(alice, collector).await?;
     anyhow::ensure!(first.report["install"] != second.report["install"], "the ID turned off came back");

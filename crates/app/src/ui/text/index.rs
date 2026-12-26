@@ -2,6 +2,7 @@
 //! its own and published face by face, so the window only ever searches
 //! ranges. Its own module as the fonts thread's side of fallback.
 
+use super::region::Region;
 use std::sync::Arc;
 
 /// What the index says of a character.
@@ -14,38 +15,72 @@ pub(super) enum Lookup {
     NotYet,
 }
 
-/// One face looked at: which, whether an emoji face, and the code points
-/// it has, as sorted ranges.
-type Scanned = (fontdb::ID, bool, Vec<(u32, u32)>);
+/// What a face is to the characters asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Kind {
+    /// An emoji face.
+    Emoji,
+    /// Made for the region the text is written for: a monospace face, or not.
+    Own { monospaced: bool },
+    /// Any other.
+    Other,
+}
+
+/// A character asked for.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Wanted {
+    pub(super) c: char,
+    /// Colour emoji faces first.
+    pub(super) emoji: bool,
+    /// For a terminal: the region's monospace faces before its others.
+    pub(super) terminal: bool,
+}
+
+/// The installed faces in the order fallback tries them.
+pub(super) struct Order {
+    pub(super) region: &'static Region,
+    pub(super) emoji: Vec<fontdb::ID>,
+    /// Those that say they are made for the region, and whether monospace.
+    pub(super) own: Vec<(fontdb::ID, bool)>,
+    pub(super) rest: Vec<fontdb::ID>,
+}
+
+/// One face looked at: which, what it is, and the code points it has, as
+/// sorted ranges.
+pub(super) type Scanned = (fontdb::ID, Kind, Vec<(u32, u32)>);
 
 /// Which characters each installed face has, as ranges of code points,
 /// worked out from each face's character map once, on a thread of its own,
-/// in the order fallback tries the faces (colour emoji faces first), and
-/// published face by face, so the window only ever searches ranges.
+/// in the order fallback tries the faces, and published face by face (the
+/// region's own all at once), so the window only ever searches ranges.
 pub struct Index {
-    /// The faces looked at so far: which, whether an emoji face, and its ranges.
     pub(super) scanned: std::sync::Mutex<Vec<Scanned>>,
     pub(super) done: std::sync::atomic::AtomicBool,
 }
 
 impl Index {
-    /// Start looking at `order`'s faces (emoji faces, then the rest),
-    /// calling `wake` as more are known.
-    pub(super) fn start(
-        db: fontdb::Database,
-        order: (Vec<fontdb::ID>, Vec<fontdb::ID>),
-        wake: Option<Arc<dyn Fn() + Send + Sync>>,
-    ) -> Arc<Index> {
+    /// Start looking at `order`'s faces, calling `wake` as more are known. A
+    /// face that says it is the region's own but lacks its letters is looked
+    /// at last.
+    pub(super) fn start(db: fontdb::Database, order: Order, wake: Option<Arc<dyn Fn() + Send + Sync>>) -> Arc<Index> {
         Index::run(wake, move |index, wake| {
-            let (emoji, rest) = order;
-            let faces = emoji.into_iter().map(|id| (id, true)).chain(rest.into_iter().map(|id| (id, false)));
-            for (n, (id, is_emoji)) in faces.enumerate() {
-                let ranges = db.with_face_data(id, coverage).unwrap_or_default();
-                index.scanned.lock().unwrap_or_else(|e| e.into_inner()).push((id, is_emoji, ranges));
+            let ranges = |id| db.with_face_data(id, coverage).unwrap_or_default();
+            let publish = |faces: Vec<Scanned>| index.scanned.lock().unwrap_or_else(|e| e.into_inner()).extend(faces);
+            for id in order.emoji {
+                publish(vec![(id, Kind::Emoji, ranges(id))]);
+            }
+            let own = order.own.into_iter().map(|(id, monospaced)| (id, Kind::Own { monospaced }, ranges(id)));
+            let (own, misnamed): (Vec<Scanned>, Vec<Scanned>) =
+                own.partition(|(_, _, ranges)| order.region.written_with(|c| covers(ranges, c)));
+            publish(own);
+            wake();
+            for (n, id) in order.rest.into_iter().enumerate() {
+                publish(vec![(id, Kind::Other, ranges(id))]);
                 if n % 32 == 31 {
                     wake();
                 }
             }
+            publish(misnamed.into_iter().map(|(id, _, ranges)| (id, Kind::Other, ranges)).collect());
         })
     }
 
@@ -78,28 +113,33 @@ impl Index {
         index
     }
 
-    /// The first face in fallback order that has `c`, as far as is known.
-    pub(super) fn find(&self, c: char, emoji: bool) -> Lookup {
+    /// The first face in fallback order that has the character and is
+    /// `usable`, as far as is known.
+    pub(super) fn find(&self, wanted: Wanted, usable: impl Fn(fontdb::ID) -> bool) -> Lookup {
         // Read first: once done, every face has been published.
         let done = self.done.load(std::sync::atomic::Ordering::SeqCst);
         let scanned = self.scanned.lock().unwrap_or_else(|e| e.into_inner());
-        let c = c as u32;
-        let has = |ranges: &[(u32, u32)]| {
-            let i = ranges.partition_point(|&(start, _)| start <= c);
-            i > 0 && ranges[i - 1].1 >= c
+        let first = |kind: Kind| {
+            let mut faces = scanned.iter().filter(|face| face.1 == kind);
+            faces.find(|(id, _, ranges)| covers(ranges, wanted.c) && usable(*id)).map(|face| face.0)
         };
-        let hit = if emoji { scanned.iter().find(|f| f.1 && has(&f.2)) } else { None };
-        match hit.or_else(|| scanned.iter().find(|f| !f.1 && has(&f.2))) {
-            Some(face) => Lookup::Found(face.0),
+        let own = |monospaced| first(Kind::Own { monospaced });
+        let colour = if wanted.emoji { first(Kind::Emoji) } else { None };
+        let text = || own(wanted.terminal).or_else(|| own(!wanted.terminal)).or_else(|| first(Kind::Other));
+        match colour.or_else(text) {
+            Some(face) => Lookup::Found(face),
             // Only an emoji face has it (`✅` with no selector): drawn
             // from that face rather than as the box.
-            None if done => match scanned.iter().find(|f| f.1 && has(&f.2)) {
-                Some(face) => Lookup::Found(face.0),
-                None => Lookup::Missing,
-            },
+            None if done => first(Kind::Emoji).map_or(Lookup::Missing, Lookup::Found),
             None => Lookup::NotYet,
         }
     }
+}
+
+/// Whether `ranges`, sorted, have `c`.
+fn covers(ranges: &[(u32, u32)], c: char) -> bool {
+    let i = ranges.partition_point(|&(start, _)| start <= c as u32);
+    i > 0 && ranges[i - 1].1 >= c as u32
 }
 
 /// Marks the index done and wakes the window when dropped: when the fonts

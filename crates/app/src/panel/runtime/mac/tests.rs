@@ -1,6 +1,7 @@
 //! Run the native launcher with ephemeral keys and controlled assets.
 use super::super::storage::vault::Vault;
 use super::*;
+use crate::language::messages::extensions as says;
 use std::io;
 use std::time::Instant;
 use zeroize::Zeroizing;
@@ -99,7 +100,7 @@ fn an_intact_test_signature_cannot_authorize_distribution() {
     );
     let (sender, requests) = std::sync::mpsc::sync_channel(1);
     let check = || verify(&package, &path, &package.team, &requests);
-    assert_eq!(check(), Err("Developer ID or notarisation unavailable"));
+    assert_eq!(check(), Err(says::not_notarised()));
     drop(sender);
-    assert_eq!(check(), Err("Panel closed before opening"));
+    assert_eq!(check(), Err(says::stopped()));
 }

@@ -29,11 +29,14 @@ mod geometry;
 mod git_actions;
 mod git_menu;
 mod guesses;
+mod handover;
 mod held_listings;
 mod history;
 mod input;
 mod jump_anywhere;
 mod keep;
+mod language_file;
+mod language_font;
 mod looking;
 mod machine_settings;
 mod notify;
@@ -59,6 +62,7 @@ mod sidebar_fit;
 mod snippets;
 mod ssh;
 mod start;
+mod system_open;
 mod tabs;
 mod terminal_find;
 mod titles;
@@ -81,6 +85,7 @@ use super::run::Run;
 use super::settings::LocalEcho;
 pub use super::structure::Side;
 use super::structure::{self as st, Op, SNode, STab};
+use crate::language::{Languages, Said};
 pub use agents::{MenuItem, NewTabMenu};
 pub use agents_view::AgentsView;
 pub use bell::{AgentSounds, Sounds};
@@ -93,25 +98,28 @@ pub use ending::EndOutcome;
 pub use files::{Read, WriteError, WrittenFile, tree_path};
 pub use geometry::Geometry;
 pub use history::history_colour;
+pub use language_font::{Attempt, LanguageFont, Step as LanguageFontStep};
 pub use machine_settings::{
-    CardField, CardState, Compared, Foot, MachineSettings, Question, RelayNote, RelayRow, Said, Section, SectionIcon,
-    Switch, TEST_APP_RELEASE, Typing, Update, app_version, foot, gives, grouped, relay_row, test_app_release,
-    version_problem, version_shown,
+    CardField, CardLine, CardState, Compared, Foot, MachineSettings, Question, RelayNote, RelayRow, Section,
+    SectionIcon, Switch, TEST_APP_RELEASE, Typing, Update, app_version, foot, gives, grouped, relay_row,
+    test_app_release, version_problem, version_shown,
 };
 pub use notify::{About as NoteAbout, Kind as NoteKind, Note, Notifications, Op as NoteOp};
-pub use pane_menu::{PaneMenu, PaneMenuAction, PaneMenuItem, PaneMenuRows};
+pub use pane_menu::{PaneMenu, PaneMenuAction, PaneMenuItem, PaneMenuRows, PaneMenuSelection};
 use paste::Pasting;
 pub use paste::{PASTE_PIECE, PASTE_PIECES_A_TURN, paste_pieces};
 pub use private::{Lift, PrivateSlot};
 pub use prompt::{Asked, Prompt};
 pub use section_menu::{SectionMenu, SectionMenuHit};
 pub use sidebar_fit::{SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, ShownSidebar};
-pub use snippets::{MoveTo, Next as AfterDraft, QuickOp, Snippets};
+pub use snippets::{MoveTo, NewTabPlace, Next as AfterDraft, Plan, QuickOp, SnippetDropdown, Snippets};
 pub use ssh::{EditorState, SshCard};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
-pub use tabs::{Group, MAX_ATTACHED, MAX_TABS, TabSlot};
-pub use update_pill::{BESIDE_TOOLTIP, Pill, Pressed};
+use std::sync::Arc;
+pub use system_open::SystemOpen;
+pub use tabs::{ForkRequest, Group, MAX_ATTACHED, MAX_TABS, TabSlot};
+pub use update_pill::{Pill, Pressed};
 pub use windows::{CASCADE, WindowState};
 use yori_client::{Ratio, SessionId, Size, TerminalId, TerminalState};
 // The tests of `git_actions` and `tabs::start_tests` take these from here.
@@ -122,17 +130,7 @@ use yori_client::{StartTerminal, Started};
 pub const MIN_COLS: u16 = 20;
 /// See [`MIN_COLS`].
 pub const MIN_ROWS: u16 = 5;
-
-/// How the daemon is reached.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Daemon {
-    /// Connecting (and starting it if none runs).
-    Connecting,
-    /// Connected.
-    Connected,
-    /// It can't be reached, and why (`yori` isn't installed: the window says how to fix it).
-    Unavailable(String),
-}
+pub use reach::Daemon;
 
 /// The window's model.
 pub struct Workspace {
@@ -177,7 +175,7 @@ pub struct Workspace {
     pub home: Option<PathBuf>,
     /// What's wrong in the files the person edits (`settings.toml`,
     /// `keys.toml`, a theme, `layout.json`), shown until they're fixed.
-    pub problems: Vec<String>,
+    pub problems: Vec<Said>,
     /// Where typing is drawn before its echo (`local_echo`).
     pub local_echo: LocalEcho,
     /// Whether the terminals this app starts are kept (`keep_terminals`): sent
@@ -239,6 +237,10 @@ pub struct Workspace {
     /// The settings tab's pane, while it's open: a pane of the
     /// layout with no terminal, which shows the settings form.
     pub settings_tab: Option<PaneId>,
+    /// The languages in use, which make what the app says into words.
+    pub languages: Arc<Languages>,
+    /// The language chosen, while it waits for a font.
+    pub language_font: LanguageFont,
     /// The themes there are, `(id, name)`: Yori Dark and Light, then the
     /// person's, for Jump anywhere and the settings tab.
     pub themes: Vec<(String, String)>,
@@ -294,9 +296,8 @@ pub struct Workspace {
     agents_seen: HashMap<(MachineId, TerminalId), String>,
     /// Each terminal whose program reported a status of its own while it
     /// ran, by the name it reported (`app`, if any): one that ended so is
-    /// still listed as an agent, exited. Forgotten when
-    /// it runs on with no record (the program that reported went), or the
-    /// terminal is no longer listed. This app's, in memory.
+    /// still listed as an agent, exited. Forgotten when it runs on with no
+    /// record (its program went), or is no longer listed. This app's, in memory.
     reporters_seen: HashMap<(MachineId, TerminalId), String>,
     /// The app's voice: what it reads aloud.
     pub echo: Echo,
@@ -324,9 +325,8 @@ pub struct Workspace {
     /// Each terminal whose agent is known only from its title (a catalog
     /// agent with no status record) and rang the bell while not working,
     /// with when: it shows Needs you until its tab is viewed here or its
-    /// title shows a spinner again.
-    /// This app's alone, in memory, as the bell mark is: never sent to a
-    /// daemon or shared with another device.
+    /// title shows a spinner again. This app's alone, in memory, as the bell
+    /// mark is: never sent to a daemon or shared with another device.
     pub bell_asks: BTreeMap<(MachineId, yori_client::TerminalId), std::time::Instant>,
     /// Which part of the settings tab shows: kept for this run.
     pub settings_section: Section,
@@ -371,8 +371,7 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    /// Take what the client should do now: and, after the rest, a change
-    /// of the pane its person looks at, if there was one.
+    /// Take pending effects after updating what the pane looks at, views, and chat reads.
     pub fn take_effects(&mut self) -> Vec<Effect> {
         self.tell_looking();
         self.note_viewed();

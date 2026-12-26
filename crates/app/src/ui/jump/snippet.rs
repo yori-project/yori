@@ -2,11 +2,14 @@
 //! under the results more of the selected one's, since Enter runs it, and
 //! what Enter does in the footer.
 
+use crate::language::messages::{jump as opens, snippets as says};
+use crate::language::{Message, Shown, Theirs};
 use crate::model::jump::Jump;
 use crate::model::layout::Rect;
 use crate::model::snippets::shown_command;
+use crate::model::workspace::{Plan, Workspace};
 use crate::ui::canvas::{Canvas, Type};
-use crate::ui::snippets::{more_lines, one_line};
+use crate::ui::snippets::OneLine;
 use crate::ui::text::Face;
 
 /// The lines of the selected one's command shown, at most.
@@ -17,13 +20,28 @@ const PAD: f32 = 8.0;
 /// How much of a row the start of its command may take.
 const SHARE: f32 = 0.5;
 
-/// The start of `command` at the right end of a result's `row`, in
-/// `colour`: where it starts.
-pub(super) fn detail(c: &mut Canvas, command: &str, row: Rect, colour: crate::model::theme::Rgba) -> f32 {
+/// How much of one its tag may take, and what is between the two.
+const TAG_SHARE: f32 = 0.25;
+const TAG_GAP: f32 = 12.0;
+
+/// The start of `command` at the right end of a result's `row`, in `colour`,
+/// and before it `tag`, where the snippet runs, if it says: where they start.
+pub(super) fn detail(
+    c: &mut Canvas,
+    command: &str,
+    tag: Option<&Shown>,
+    row: Rect,
+    colour: crate::model::theme::Rgba,
+) -> f32 {
     let set = Type { face: Face::Mono, size: c.look.ui_size * 11.5 / 13.0, colour };
-    let shown = one_line(c, set, command, row.w * SHARE);
-    let x = row.right() - 12.0 - c.measure(set, &shown);
-    c.text(Rect { x, ..row }, set, shown);
+    let line = OneLine::fitted(c, set, command, row.w * SHARE);
+    let x = row.right() - 12.0 - line.width();
+    line.draw(c, set, Rect { x, ..row });
+    let Some(tag) = tag else { return x };
+    let set = Type { face: Face::Ui, size: c.look.ui_size * 12.0 / 13.0, colour };
+    let tag = c.fonts.fit_shown(set.face, set.size, tag.clone(), row.w * TAG_SHARE);
+    let x = x - TAG_GAP - c.measure(set, tag.text());
+    c.text(Rect { x, ..row }, set, tag);
     x
 }
 
@@ -43,40 +61,67 @@ pub(super) fn preview(c: &mut Canvas, jump: &Jump, at: Rect) {
     let mut line = Rect::new(at.x + 12.0, at.y + PAD, at.w - 24.0, LINE);
     let set = Type { face: Face::Mono, size: c.look.ui_size * 11.5 / 13.0, colour: ui.secondary };
     for text in lines {
-        c.fitted(line, set, &text);
+        let text = c.look.show(Theirs::typed(text));
+        c.fitted_shown(line, set, text);
         line.y += LINE;
     }
     if more > 0 {
-        c.text(line, Type { face: Face::Ui, colour: ui.label, ..set }, more_lines(more));
+        let more = c.look.show(says::more_lines(more as u64));
+        c.text(line, Type { face: Face::Ui, colour: ui.label, ..set }, more);
     }
 }
 
-/// What Enter does with what is selected: a snippet runs, in `runs_in`
-/// where the terminal's program isn't a shell; the rest opens.
-pub(super) fn enter_does(jump: &Jump, runs_in: Option<&str>) -> String {
-    match (jump.selected_snippet(), runs_in) {
-        (None, _) => "open".into(),
-        (Some(_), None) => "run".into(),
-        (Some(_), Some(program)) => format!("run in {program}"),
+/// What Enter does with what is selected: a snippet runs where `w` says it
+/// would now; the rest opens.
+pub(in crate::ui) fn enter_does(jump: &Jump, w: &Workspace) -> Message {
+    let Some(handle) = jump.selected_handle() else { return opens::open_key() };
+    let plan = w.snippets.find(handle).and_then(|snippet| w.snippet_plan(snippet).ok());
+    let on = |machine| Theirs::name(w.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default());
+    match plan {
+        // Refused, it says why once it is run.
+        None | Some(Plan::Here { program: None, .. }) => says::run_key(),
+        Some(Plan::Here { program: Some(program), .. }) => says::run_in(Theirs::name(program)),
+        Some(Plan::NewShell { machine, .. }) => says::run_in_shell(on(&machine)),
+        Some(Plan::NewAgent { machine, agent_name, .. }) => {
+            says::start_agent_on(Theirs::name(agent_name), on(&machine))
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::language::Languages;
     use crate::model::jump::{Item, Target};
+    use crate::model::snippets::{Snippet, SnippetTarget, Targeting};
+    use crate::model::workspace::tests::connected_one;
+    use yori_client::Program;
 
     fn picking(target: Target, detail: &str) -> Jump {
-        Jump::new(vec![Item { target, title: "Test".into(), detail: detail.into(), key: None }], &[])
+        let detail = Some(Theirs::typed(detail).into());
+        Jump::new(
+            vec![Item { target, title: Theirs::name("Test").into(), detail, key: None, runs: None }],
+            &[],
+            &Languages::default(),
+        )
     }
 
     #[test]
     fn the_footer_names_the_program_a_snippet_would_run_in_unless_it_is_a_shell() {
-        let snippet = picking(Target::Snippet("t".into()), "cargo test");
-        assert_eq!(enter_does(&snippet, None), "run");
-        assert_eq!(enter_does(&snippet, Some("Vim")), "run in Vim");
-        let theme = picking(Target::Theme("dark".into()), "");
-        assert_eq!(enter_does(&theme, Some("Vim")), "open");
+        let (mut w, pane) = connected_one();
+        let kept = |targeting| Snippet { handle: "t".into(), name: "T".into(), command: "ls".into(), targeting };
+        w.snippets.list = vec![kept(Targeting::default())];
+        let snippet = picking(Target::Snippet("t".into()), "ls");
+        let mut in_program = |name: &str| {
+            w.panes.get_mut(&pane).unwrap().program = Some(Program { name: name.into(), script: None });
+            enter_does(&snippet, &w).in_english()
+        };
+        assert_eq!(in_program("sh"), "run");
+        assert_eq!(in_program("vim"), "run in Vim", "by its name in the catalog");
+        assert_eq!(enter_does(&picking(Target::Theme("dark".into()), ""), &w).in_english(), "open");
+        // Refused, for a machine there is none of: it says why once it is run.
+        w.snippets.list = vec![kept(Targeting::new(Some("attic".into()), SnippetTarget::Shell, false))];
+        assert_eq!(enter_does(&snippet, &w).in_english(), "run");
     }
 
     #[test]

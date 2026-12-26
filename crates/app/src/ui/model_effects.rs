@@ -3,7 +3,9 @@
 //! clicked. Its own module as the window's side of the model's effects.
 
 use super::{App, notify};
-use crate::model::workspace::Effect;
+use crate::language::Languages;
+use crate::language::Said;
+use crate::model::workspace::{Effect, SystemOpen};
 
 impl App {
     /// Whether the window is shown:
@@ -36,7 +38,12 @@ impl App {
                     self.bridge.send(Effect::Input { pane, bytes });
                 }
                 // A page opens from the window, as a link does.
-                Effect::Browse { url } => self.links.open(&url),
+                Effect::SystemOpen(SystemOpen::Page(url)) => self.links.open(&url),
+                Effect::SystemOpen(SystemOpen::TextFile(path)) => {
+                    if let Some(argv) = self.links.text_opener(&path) {
+                        self.bridge.send(Effect::Open { argv, path });
+                    }
+                }
                 other => self.bridge.send(other),
             }
         }
@@ -80,7 +87,7 @@ impl App {
             notify::Heard::Clicked { id, token } => {
                 self.notifier.forget(id);
                 if let Err(why) = self.notification_clicked(id, token.as_deref()) {
-                    self.notifier.say(why);
+                    self.notifier.say(Languages::english(&why));
                 }
             }
             notify::Heard::Gone { id } => {
@@ -100,7 +107,7 @@ impl App {
     /// A window opened in the background (`YORI_APP_BACKGROUND`, the
     /// checks' and the harness's) never comes forward: it would take the
     /// focus from the person's own windows, and from the check.
-    pub(super) fn notification_clicked(&mut self, id: u64, token: Option<&str>) -> Result<(), String> {
+    pub(super) fn notification_clicked(&mut self, id: u64, token: Option<&str>) -> Result<(), Said> {
         let went = self.workspace.notification_clicked(id);
         if let Some(s) = self.ui().surface.as_ref().filter(|_| !self.background)
             && let Err(why) = notify::raise(&s.window, token)

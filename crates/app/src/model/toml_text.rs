@@ -19,8 +19,13 @@ pub(super) type Splice = (Range<usize>, String);
 pub(super) fn document(text: &str) -> Result<Document<&str>, Problem> {
     Document::parse(text).map_err(|e| Problem {
         line: e.span().map(|s| line_at(text, s.start)),
-        message: e.message().trim().to_string(),
+        message: crate::language::Said::AsSent(e.message().trim().to_string()),
     })
+}
+
+/// Format `problem` in `file` as English text for config error messages.
+pub(super) fn problem_of(file: &str, problem: Problem) -> String {
+    crate::language::Languages::english(&problem.of(file))
 }
 
 /// `text` with each splice made; none overlaps another. Of several put in at

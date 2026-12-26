@@ -29,8 +29,8 @@ fn pane_bar_button<'a>(s: &'a serde_json::Value, id: &str) -> Option<&'a serde_j
     s["quick_actions"]["pane_bar"].as_array()?.iter().find(|b| b["id"] == id)
 }
 
-/// S-197: pane bar quick actions render inline with active toggle highlight, fold into `⚡` when narrow, and auto-close when room returns.
-#[scenario(id = "S-197", tags = ["app"])]
+/// S-209: pane bar quick actions render inline with active toggle highlight, fold into `⚡` when narrow, and auto-close when room returns.
+#[scenario(id = "S-209", tags = ["app"])]
 async fn pane_bar_quick_actions_inline_lit_and_narrow_collapse(w: &mut World) -> Result<()> {
     let (_laptop, alice, work) = alice_at_a_shell(w).await?;
     let actions = "\
@@ -78,8 +78,8 @@ async fn narrow_pane_collapses_to_popover(alice: &Person, work: &Terminal) -> Re
     alice.sees_buttons_in_a_row(&["Folders", "Chat", "Changes", "Worktrees", "History", "My settings"]).await
 }
 
-/// S-199: pane bar snippet actions send via M5u rules (single input + bracketed paste guard) or open splits for snippets and agents.
-#[scenario(id = "S-199", tags = ["app"])]
+/// S-211: pane bar snippet actions send via M5u rules (single input + bracketed paste guard) or open splits for snippets and agents.
+#[scenario(id = "S-211", tags = ["app"])]
 async fn pane_bar_snippets_send_or_split_following_m5u_rules(w: &mut World) -> Result<()> {
     let (_laptop, alice, work) = alice_at_a_shell(w).await?;
     let snippets = "\
@@ -131,8 +131,8 @@ async fn verify_split_launches(alice: &Person) -> Result<()> {
     alice.sees_panes(3).await
 }
 
-/// S-200: shared pane watching/viewer state dims send-to-pane snippets with Q8 words while keeping view-only panels enabled.
-#[scenario(id = "S-200", tags = ["app", "network"])]
+/// S-212: shared pane watching/viewer state dims send-to-pane snippets with Q8 words while keeping view-only panels enabled.
+#[scenario(id = "S-212", tags = ["app", "network"])]
 async fn shared_pane_watching_dims_send_snippets_while_panels_stay_ready(w: &mut World) -> Result<()> {
     let (_studio, api, alice, kai) = kai_edits_api(w).await?;
     let snippets = "[[snippet]]\nid = \"leak\"\nname = \"Leak\"\ncommand = \"echo leaked-$((5+5))\"\n";
@@ -203,8 +203,8 @@ async fn viewer_sees_viewers_cant_drive(alice: &Person, kai: &Person, api: &Term
     alice.never_sees_on_the_pane(api, "leaked-").await
 }
 
-/// S-201: unavailable targets dim with reasons (missing snippet, not installed, offline machine) and `machines` hides on other hosts.
-#[scenario(id = "S-201", tags = ["app", "network"])]
+/// S-213: unavailable targets dim with reasons (missing snippet, not installed, offline machine) and `machines` hides on other hosts.
+#[scenario(id = "S-213", tags = ["app", "network"])]
 async fn unavailable_targets_dim_or_hide_by_machine_and_missing_snippet(w: &mut World) -> Result<()> {
     let laptop = w.machine("laptop").await?;
     let build = w.machine("build").await?;
@@ -267,8 +267,8 @@ async fn check_build_and_partition(
     Ok(())
 }
 
-/// S-202: an extension quick action on the pane bar stops at review when unapproved, and toggles open/hidden with draft kept once approved.
-#[scenario(id = "S-202", tags = ["app", "network"])]
+/// S-214: an extension quick action on the pane bar stops at review when unapproved, and toggles open/hidden with draft kept once approved.
+#[scenario(id = "S-214", tags = ["app", "network"])]
 async fn extension_quick_action_toggles_approved_and_reviews_unapproved(w: &mut World) -> Result<()> {
     let (_laptop, alice, work) = alice_at_a_shell(w).await?;
     let actions = "\

@@ -1,9 +1,12 @@
 //! Stamps the version `yori-app` says: this package's own version and the
 //! commit its folder is at (`yori_version::stamp`), and embeds the portable
-//! panel runner a `panels` build is given.
+//! panel runner a `panels` build is given. Makes a function for each text
+//! of the English language pack (`build/messages.rs`).
 
 #[cfg(feature = "distributed-panels")]
 mod distribution;
+#[path = "build/messages.rs"]
+mod messages;
 
 use std::{env, fs, path::PathBuf};
 
@@ -13,6 +16,8 @@ const PIN: &str = "YORI_PANEL_RUNNER_SHA256";
 fn main() {
     yori_version::stamp();
     embed_runner();
+    let out = PathBuf::from(env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
+    messages::generate(&out);
 }
 
 /// Write the runner and its independent pin for `panel/runtime/runner.rs`,

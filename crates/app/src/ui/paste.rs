@@ -5,12 +5,22 @@
 use super::App;
 use super::event_loop::send;
 use super::user_event::{PasteTo, UserEvent};
+use crate::language::Languages;
+use crate::language::Said;
+use crate::language::messages::refusals;
 use std::time::Instant;
 
 impl App {
+    pub(super) fn start_clipboard_read(&mut self, to: PasteTo) -> Result<(), String> {
+        if self.paste_reading {
+            return Err("a paste is still being read".into());
+        }
+        self.read_clipboard(to).map_err(|why| self.workspace.languages.show(&why).text().to_owned())
+    }
+
     /// ⌘C: the focused pane's selection onto the clipboard, as plain
     /// text; nothing without a selection.
-    pub(super) fn copy(&mut self) -> Result<(), String> {
+    pub(super) fn copy(&mut self) -> Result<(), Said> {
         let selected = if self.workspace.snippet_form_shown() {
             self.form_selection()
         } else if self.workspace.quick_action_form_shown() {
@@ -27,9 +37,9 @@ impl App {
     /// driving, or as the first key when nobody drives; into a pane someone
     /// else drives it goes nowhere, and the pane says so. The text arrives as
     /// [`UserEvent::Paste`].
-    pub(super) fn paste(&mut self) -> Result<(), String> {
+    pub(super) fn paste(&mut self) -> Result<(), Said> {
         if self.workspace.win().panel.focused() {
-            return Err("Use the paste shortcut in the repository field".into());
+            return Err(refusals::paste_in_repository().into());
         }
         // The branch switcher's filter, or a commit message, takes it first.
         if self.workspace.git_field_open() {
@@ -40,11 +50,11 @@ impl App {
         }
         if let Some((pane, v)) = self.workspace.shown_viewer() {
             if !v.is_editable() {
-                return Err("this file is read-only".into());
+                return Err(refusals::read_only_file().into());
             }
             return self.read_for_app(PasteTo::Viewer(pane));
         }
-        let Some(pane) = self.workspace.layout.focused() else { return Err("there's no pane to paste into".into()) };
+        let Some(pane) = self.workspace.layout.focused() else { return Err(refusals::no_pane().into()) };
         if !self.workspace.takes_typing(pane) {
             // As a key while watching: it goes nowhere, said.
             self.workspace.say_keys_go_nowhere(pane);
@@ -52,20 +62,20 @@ impl App {
         }
         // One paste at a time: the clipboard read, then its pieces.
         if self.paste_reading || self.workspace.is_pasting() {
-            return Err("a paste is still being sent".into());
+            return Err(refusals::still_pasting().into());
         }
         self.read_clipboard(PasteTo::Pane(pane))
     }
 
     /// ⌘V into the chat panel's composer: the whole clipboard, its line
     /// breaks kept.
-    pub(super) fn paste_into_chat(&mut self) -> Result<(), String> {
+    pub(super) fn paste_into_chat(&mut self) -> Result<(), Said> {
         self.read_for_app(PasteTo::Chat)
     }
 
     /// ⌘V into Jump anywhere's query or the settings form's field: the
     /// clipboard's first line.
-    pub(super) fn paste_into_field(&mut self) -> Result<(), String> {
+    pub(super) fn paste_into_field(&mut self) -> Result<(), Said> {
         self.read_for_app(PasteTo::Field)
     }
 
@@ -87,14 +97,14 @@ impl App {
     }
 
     /// Read the clipboard for something of the app's own: one paste at a time.
-    fn read_for_app(&mut self, to: PasteTo) -> Result<(), String> {
+    fn read_for_app(&mut self, to: PasteTo) -> Result<(), Said> {
         if self.paste_reading {
-            return Err("a paste is still being read".into());
+            return Err(refusals::still_pasting().into());
         }
         self.read_clipboard(to)
     }
 
-    fn read_clipboard(&mut self, to: PasteTo) -> Result<(), String> {
+    fn read_clipboard(&mut self, to: PasteTo) -> Result<(), Said> {
         let clipboard = self.clipboard.as_ref().map_err(|why| why.clone())?;
         let proxy = self.proxy.clone();
         clipboard.read(move |text| {
@@ -105,18 +115,17 @@ impl App {
         Ok(())
     }
 
-    pub(super) fn pasted(&mut self, to: PasteTo, text: Result<String, String>) {
+    pub(super) fn pasted(&mut self, to: PasteTo, text: Result<String, Said>) {
         self.paste_reading = false;
         self.workspace.set_paste_reading(false);
         match (to, text) {
+            (PasteTo::Handover(target), result) => {
+                let result = result.map_err(|why| self.workspace.languages.show(&why).text().to_owned());
+                self.workspace.handover_pasted(target, result);
+                self.redraw_review(target.review);
+            }
             (PasteTo::Repository(window, revision), result) => {
-                let back = self.ui_current;
-                self.enter_window(window);
-                if self.ui_current == window && self.panel_window_active() {
-                    self.workspace.win_mut().panel.finish_paste(revision, result.ok().as_deref());
-                    self.redraw_in(window);
-                }
-                self.enter_window(back);
+                self.finish_repository_paste(window, revision, result);
             }
             (_, Err(why)) => {
                 self.workspace.say(why);
@@ -141,6 +150,21 @@ impl App {
             self.sent_input(pane, Instant::now());
         }
         self.redraw();
+    }
+
+    fn finish_repository_paste(
+        &mut self,
+        window: crate::model::layout::WindowId,
+        revision: u64,
+        result: Result<String, Said>,
+    ) {
+        let back = self.ui_current;
+        self.enter_window(window);
+        if self.ui_current == window && self.panel_window_active() {
+            self.workspace.win_mut().panel.finish_paste(revision, result.ok().as_deref());
+            self.redraw_in(window);
+        }
+        self.enter_window(back);
     }
 
     fn paste_into_viewer(&mut self, pane: crate::model::layout::PaneId, text: &str) {
@@ -200,7 +224,7 @@ impl App {
         if let (Some(text), Ok(clipboard)) = (self.copy_pending.take(), &self.clipboard)
             && let Err(why) = clipboard.write(&text)
         {
-            eprintln!("yori-app: {why}");
+            eprintln!("yori-app: {}", Languages::english(&why));
         }
     }
 }

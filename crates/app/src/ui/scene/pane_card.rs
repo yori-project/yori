@@ -6,10 +6,13 @@ use super::item::Item;
 use super::pane_overlays::{ask_card, note_card, prompt_card};
 use super::target::Target;
 use super::{Frame, Look, Scene, baseline, over, size};
+use crate::language::messages::{commands, footer, panes};
+use crate::language::{Said, Shown, Theirs};
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
 use crate::model::pane::Pane;
 use crate::model::workspace::{Daemon, Geometry, Workspace};
+use crate::ui::sidebar::plus;
 use crate::ui::text::{Face, Fonts};
 
 pub(super) fn empty(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, g: &Geometry) {
@@ -22,26 +25,8 @@ pub(super) fn empty(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts
         empty_remote_only(s, look, fonts, card);
         return;
     }
-    let text = match &w.daemon {
-        Daemon::Connecting => {
-            if w.machines.remote_only {
-                "Opening Yori home…".to_string()
-            } else {
-                "Connecting to the daemon…".to_string()
-            }
-        }
-        Daemon::Unavailable(why) => why.clone(),
-        Daemon::Connected => {
-            let key = w.keymap.label(Command::NewTab).unwrap_or_default();
-            if w.machines.remote_only {
-                format!("No tabs open. Pick a Linux server in the sidebar or press {key}.")
-            } else {
-                format!("No tabs open. {key} opens a new terminal.")
-            }
-        }
-    };
-    let fitted = fonts.fit(Face::Ui, look.ui_size, &text, card.w - 40.0);
-    let tw = fonts.measure(Face::Ui, look.ui_size, &fitted);
+    let fitted = fonts.fit_shown(Face::Ui, look.ui_size, no_tab_words(w, look), card.w - 40.0);
+    let tw = fonts.measure(Face::Ui, look.ui_size, fitted.text());
     s.items.push(Item::Text {
         x: (card.x + (card.w - tw) / 2.0).round(),
         baseline: baseline(fonts, Face::Ui, look.ui_size, card.y, card.h),
@@ -53,18 +38,31 @@ pub(super) fn empty(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts
     });
 }
 
+/// What the window says while no tab is open.
+fn no_tab_words(w: &Workspace, look: &Look) -> Shown {
+    match &w.daemon {
+        Daemon::Connecting if w.machines.remote_only => look.show(panes::opening_home()),
+        Daemon::Connecting => look.show(footer::connecting()).capitalised(),
+        Daemon::Unavailable(why) => look.show(Said::AsSent(why.clone())),
+        Daemon::Connected => look.show(match w.keymap.label(Command::NewTab).map(Theirs::keys) {
+            Some(keys) if w.machines.remote_only => panes::no_tabs_remote(keys),
+            Some(keys) => panes::no_tabs_keys(keys),
+            None => panes::no_tabs(),
+        }),
+    }
+}
+
+/// The "Add a machine" button's plus, and the space after it.
+const PLUS: f32 = 16.0;
+
 /// Welcome prompt shown in remote-only mode before any Linux server is paired.
 fn empty_remote_only(s: &mut Scene, look: &Look, fonts: &mut Fonts, card: Rect) {
     let ui = &look.theme.ui;
-    let title = fonts.fit(Face::UiSemibold, look.ui_size * 15.0 / 13.0, "Connect to a Linux server", card.w - 48.0);
-    let sub = fonts.fit(
-        Face::Ui,
-        look.ui_size,
-        "Pair a nearby Linux server, paste a y1: code, or add one over SSH.",
-        card.w - 48.0,
-    );
+    let title = look.show(panes::connect_to_server());
+    let title = fonts.fit_shown(Face::UiSemibold, look.ui_size * 15.0 / 13.0, title, card.w - 48.0);
+    let sub = fonts.fit_shown(Face::Ui, look.ui_size, look.show(panes::connect_help()), card.w - 48.0);
     let mid_y = (card.y + card.h / 2.0).round();
-    let tw = fonts.measure(Face::UiSemibold, look.ui_size * 15.0 / 13.0, &title);
+    let tw = fonts.measure(Face::UiSemibold, look.ui_size * 15.0 / 13.0, title.text());
     s.items.push(Item::Text {
         x: (card.x + (card.w - tw) / 2.0).round(),
         baseline: baseline(fonts, Face::UiSemibold, look.ui_size * 15.0 / 13.0, mid_y - 46.0, 24.0),
@@ -74,7 +72,7 @@ fn empty_remote_only(s: &mut Scene, look: &Look, fonts: &mut Fonts, card: Rect) 
         colour: ui.text,
         text: title,
     });
-    let sw = fonts.measure(Face::Ui, look.ui_size, &sub);
+    let sw = fonts.measure(Face::Ui, look.ui_size, sub.text());
     s.items.push(Item::Text {
         x: (card.x + (card.w - sw) / 2.0).round(),
         baseline: baseline(fonts, Face::Ui, look.ui_size, mid_y - 18.0, 20.0),
@@ -84,22 +82,23 @@ fn empty_remote_only(s: &mut Scene, look: &Look, fonts: &mut Fonts, card: Rect) 
         colour: ui.muted,
         text: sub,
     });
-    let label = "+ Add a machine";
-    let bw = fonts.measure(Face::UiMedium, look.ui_size, label) + 28.0;
+    let label = look.show(commands::connect_machine());
+    let bw = fonts.measure(Face::UiMedium, look.ui_size, label.text()) + 28.0 + PLUS;
     let btn = Rect::new((card.x + (card.w - bw) / 2.0).round(), mid_y + 14.0, bw, 32.0);
     let hovered = look.hover.as_ref() == Some(&Target::AddMachine);
     let fill = if hovered { ui.accent.with_alpha(0.9) } else { ui.accent };
     s.rect(btn, fill, 8.0);
     s.items.push(Item::Text {
-        x: btn.x + 14.0,
+        x: btn.x + 14.0 + PLUS,
         baseline: baseline(fonts, Face::UiMedium, look.ui_size, btn.y, btn.h),
         face: Face::UiMedium,
         size: look.ui_size,
         spacing: 0.0,
         colour: ui.text_on_accent,
-        text: label.into(),
+        text: label.clone(),
     });
-    s.hit_area(btn, Target::AddMachine, "Add a machine");
+    plus(s, btn.x + 14.0 + 5.0, btn.y + btn.h / 2.0, 15.0, ui.text_on_accent);
+    s.hit_area(btn, Target::AddMachine, label);
 }
 
 /// Where a pane's card goes, and whether its pane is focused.
@@ -116,10 +115,10 @@ pub(super) fn pane_card(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &Pane
     let ui = &theme.ui;
     let border = if place.focused { over(ui.focus, ui.pane) } else { ui.border };
     s.boxed(rect, ui.pane, border, size::BORDER, theme.pane.radius);
-    s.hit_area(rect, Target::Pane(pane.id), "");
+    s.unnamed_area(rect, Target::Pane(pane.id));
     // Its bar, under the bar's own buttons: where the pane is dragged from.
     let bar = Rect::new(rect.x + 1.0, rect.y + 1.0, rect.w - 2.0, theme.pane.bar_height);
-    s.hit_area(bar, Target::PaneBar(pane.id), "");
+    s.unnamed_area(bar, Target::PaneBar(pane.id));
 
     // The pane bar: `panebar`.
     let dropped = crate::ui::panebar::draw(s, fonts, f, pane, rect);
@@ -174,7 +173,7 @@ fn marked(s: &mut Scene, fonts: &mut Fonts, look: &Look, text: String, fill: Rec
         size: look.mono_size,
         spacing: 0.0,
         colour: ui.text,
-        text,
+        text: Theirs::typed(text).into(),
     });
     s.rect(Rect::new(fill.x, fill.bottom() - 2.0, fill.w, 1.0), ui.text, 0.0);
 }
@@ -186,7 +185,7 @@ fn marked(s: &mut Scene, fonts: &mut Fonts, look: &Look, text: String, fill: Rec
 fn over_terminal(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &Pane, inner: Rect) {
     let look = f.look;
     if let Some(note) = pane.announcement() {
-        let lines = note_card(s, look, fonts, inner, &note.text, note.short.as_deref(), note.needs_you);
+        let lines = note_card(s, look, fonts, inner, note);
         s.notes.push((pane.id, lines));
     }
     if !pane.askers().is_empty() {

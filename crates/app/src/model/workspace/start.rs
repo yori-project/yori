@@ -21,6 +21,7 @@ use super::windows::WindowState;
 use super::{Daemon, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, Workspace};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
+use std::sync::Arc;
 use yori_client::{SessionId, TerminalId, TerminalState};
 
 impl Workspace {
@@ -75,6 +76,8 @@ impl Workspace {
             recent: Vec::new(),
             extensions: Vec::new(),
             settings_tab: None,
+            languages: Arc::default(),
+            language_font: Default::default(),
             themes: vec![("dark".into(), "Yori Dark".into()), ("light".into(), "Yori Light".into())],
             files: super::super::files::Files::default(),
             viewers: BTreeMap::new(),
@@ -96,10 +99,7 @@ impl Workspace {
             agents_seen: HashMap::new(),
             reporters_seen: HashMap::new(),
             echo: Echo::default(),
-            agent_starts: saved
-                .as_ref()
-                .map(|s| s.window.agent_starts.iter().map(|(m, c)| (MachineId::new(m.clone()), c.clone())).collect())
-                .unwrap_or_default(),
+            agent_starts: saved.as_ref().map(agent_starts).unwrap_or_default(),
             editor: None,
             agent: None,
             bell_sound: None,
@@ -216,6 +216,11 @@ fn initial_window(saved: Option<&Saved>, quick_start_pending: bool) -> WindowSta
         quick_start: quick_start_pending.then(super::super::quick_start::QuickStart::new),
         ..WindowState::blank()
     }
+}
+
+/// How often each agent was started on each machine, from `saved`.
+fn agent_starts(saved: &Saved) -> BTreeMap<MachineId, BTreeMap<String, u32>> {
+    saved.window.agent_starts.iter().map(|(m, c)| (MachineId::new(m.clone()), c.clone())).collect()
 }
 
 /// This device's machines state restored from `saved`.

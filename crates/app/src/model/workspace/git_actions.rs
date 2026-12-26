@@ -7,6 +7,9 @@
 //! again.
 
 use super::{Asked, Prompt, Workspace};
+use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::{changes, refusals};
 use crate::model::changes::{GitJob, Hit as ViewHit};
 use crate::model::commands::Git;
 use crate::model::git_actions::{self as actions, Field, FieldPurpose, Hit, Outcome, Over, PublishTo, SyncStep};
@@ -29,9 +32,9 @@ impl Workspace {
     /// What a git menu command does: on the changes view focused; a
     /// `git.*` one asked from a terminal's pane opens its repository's
     /// changes view and runs there once it has read.
-    pub(super) fn git_menu_command(&mut self, command: GitCommand, args: &[String]) -> Result<(), String> {
+    pub(super) fn git_menu_command(&mut self, command: GitCommand, args: &[String]) -> Result<(), Said> {
         let pane = if command.of_the_view() { self.view_pane()? } else { self.action_view()? };
-        let view = self.changes.get_mut(&pane).ok_or("that changes view has closed")?;
+        let view = self.changes.get_mut(&pane).ok_or_else(refusals::changes_closed)?;
         if view.read.is_none() && view.problem.is_none() {
             view.actions.after_read = Some((command, args.to_vec()));
             return Ok(());
@@ -41,9 +44,9 @@ impl Workspace {
 
     /// The changes view a `git.*` command acts on: the one focused, else
     /// the focused pane's repository's, opened or gone to.
-    fn action_view(&mut self) -> Result<PaneId, String> {
+    fn action_view(&mut self) -> Result<PaneId, Said> {
         self.open_changes()?;
-        self.layout.focused().filter(|p| self.changes.contains_key(p)).ok_or_else(|| "there's no changes view".into())
+        self.layout.focused().filter(|p| self.changes.contains_key(p)).ok_or_else(|| refusals::no_changes_view().into())
     }
 
     /// `pane`'s view has read: the command that waited for it runs.
@@ -58,7 +61,7 @@ impl Workspace {
         }
     }
 
-    fn run_git_command(&mut self, pane: PaneId, command: GitCommand, args: &[String]) -> Result<(), String> {
+    fn run_git_command(&mut self, pane: PaneId, command: GitCommand, args: &[String]) -> Result<(), Said> {
         let arg = args.first().map(String::as_str);
         match command {
             GitCommand::Sync => self.sync(pane),
@@ -77,7 +80,7 @@ impl Workspace {
     }
 
     /// `git.rename-branch <name>`, `git.delete-branch [branch]`, `git.merge [branch]`.
-    fn branch_command(&mut self, pane: PaneId, command: GitCommand, name: Option<&str>) -> Result<(), String> {
+    fn branch_command(&mut self, pane: PaneId, command: GitCommand, name: Option<&str>) -> Result<(), Said> {
         let entry = match command {
             GitCommand::RenameBranch => Entry::Rename,
             GitCommand::DeleteBranch => Entry::Delete,
@@ -86,7 +89,7 @@ impl Workspace {
         let Some(name) = name else { return self.run_entry(pane, entry) };
         self.allowed(pane, entry)?;
         if let Some(why) = yori_client::git::changes::bad_branch_name(name) {
-            return Err(why);
+            return Err(Said::AsSent(why));
         }
         let change = match entry {
             Entry::Rename => BranchChange::Rename(name.to_string()),
@@ -99,7 +102,7 @@ impl Workspace {
     /// `git.stash [message]`, `git.stash-all [message]`, `git.stash-apply
     /// [n]`, `git.stash-pop [n]` (the latest with no `n`), `git.stash-drop
     /// [n]` (picked with no `n`, and asked first either way).
-    fn stash_command(&mut self, pane: PaneId, command: GitCommand, arg: Option<&str>) -> Result<(), String> {
+    fn stash_command(&mut self, pane: PaneId, command: GitCommand, arg: Option<&str>) -> Result<(), Said> {
         let message = || arg.map(str::trim).filter(|m| !m.is_empty()).map(str::to_string);
         match command {
             GitCommand::Stash => {
@@ -126,13 +129,13 @@ impl Workspace {
     // ---- the menu's rows ----
 
     /// Why `entry` can't run in `pane`'s view now, as its row's tooltip says.
-    fn allowed(&self, pane: PaneId, entry: Entry) -> Result<(), String> {
-        let view = self.changes.get(&pane).ok_or("that changes view has closed")?;
+    fn allowed(&self, pane: PaneId, entry: Entry) -> Result<(), Said> {
+        let view = self.changes.get(&pane).ok_or_else(refusals::changes_closed)?;
         menu::refusal(view, entry).map_or(Ok(()), Err)
     }
 
     /// Run what the menu's row `entry` does in `pane`'s view.
-    pub(super) fn run_entry(&mut self, pane: PaneId, entry: Entry) -> Result<(), String> {
+    pub(super) fn run_entry(&mut self, pane: PaneId, entry: Entry) -> Result<(), Said> {
         self.allowed(pane, entry)?;
         match entry {
             Entry::Pull => self.queue_action(pane, Action::Remote(Remote::Pull)),
@@ -151,7 +154,7 @@ impl Workspace {
     /// The rows of the submenus that change the last commit or a stash at
     /// once, or ask first for a name or a message in the field under the
     /// header, or for a pick from a list.
-    fn run_asking_entry(&mut self, pane: PaneId, entry: Entry) -> Result<(), String> {
+    fn run_asking_entry(&mut self, pane: PaneId, entry: Entry) -> Result<(), Said> {
         match entry {
             Entry::Amend => {
                 let message = Some(self.changes[&pane].message.trim().to_string()).filter(|m| !m.is_empty());
@@ -169,7 +172,7 @@ impl Workspace {
 
     /// Open the picker `entry` picks from: the stashes, or the branches
     /// once they are listed.
-    fn open_picker_of(&mut self, pane: PaneId, entry: Entry) -> Result<(), String> {
+    fn open_picker_of(&mut self, pane: PaneId, entry: Entry) -> Result<(), Said> {
         let read = self.changes.get(&pane).and_then(|v| v.read.as_ref());
         let stashes = read.map(|r| r.facts().stashes.as_slice()).unwrap_or_default();
         let picker = match entry {
@@ -184,8 +187,8 @@ impl Workspace {
     }
 
     /// Open the field under the header, the branch's name in it to rename.
-    fn open_field(&mut self, pane: PaneId, purpose: FieldPurpose) -> Result<(), String> {
-        let view = self.changes.get_mut(&pane).ok_or("that changes view has closed")?;
+    fn open_field(&mut self, pane: PaneId, purpose: FieldPurpose) -> Result<(), Said> {
+        let view = self.changes.get_mut(&pane).ok_or_else(refusals::changes_closed)?;
         let branch = view.read.as_ref().and_then(|r| r.status().branch.clone());
         let text = branch.filter(|_| purpose == FieldPurpose::Rename).unwrap_or_default();
         view.actions.field = Some(Field { purpose, text });
@@ -196,7 +199,7 @@ impl Workspace {
 
     /// Publish the branch: to `origin`, else the only remote, else
     /// the one picked.
-    fn publish(&mut self, pane: PaneId) -> Result<(), String> {
+    fn publish(&mut self, pane: PaneId) -> Result<(), Said> {
         let remotes = self.changes[&pane].read.as_ref().map(|r| r.facts().remotes.clone()).unwrap_or_default();
         match actions::publish_to(&remotes) {
             Some(PublishTo::Remote(remote)) => self.publish_to(pane, remote),
@@ -204,22 +207,22 @@ impl Workspace {
                 self.open_picker(pane, Picker::remotes(&remotes));
                 Ok(())
             }
-            None => Err("no remote to push to".into()),
+            None => Err(refusals::no_remote_to_push().into()),
         }
     }
 
-    fn publish_to(&mut self, pane: PaneId, remote: String) -> Result<(), String> {
+    fn publish_to(&mut self, pane: PaneId, remote: String) -> Result<(), Said> {
         let branch = self.changes[&pane].read.as_ref().and_then(|r| r.status().branch.clone());
-        let branch = branch.ok_or("no branch is checked out")?;
+        let branch = branch.ok_or_else(refusals::no_branch)?;
         self.queue_action(pane, Action::Remote(Remote::Publish { remote, branch }))
     }
 
     /// What the sync button does: pull when behind, then push when
     /// ahead, a failed pull stopping it; fetch with neither; publish with
     /// no upstream.
-    pub(super) fn sync(&mut self, pane: PaneId) -> Result<(), String> {
-        let view = self.changes.get(&pane).ok_or("that changes view has closed")?;
-        let sync = actions::sync(view).ok_or("no branch is checked out")?;
+    pub(super) fn sync(&mut self, pane: PaneId) -> Result<(), Said> {
+        let view = self.changes.get(&pane).ok_or_else(refusals::changes_closed)?;
+        let sync = actions::sync(view).ok_or_else(refusals::no_branch)?;
         if let Some(why) = sync.reason {
             return Err(why);
         }
@@ -237,7 +240,7 @@ impl Workspace {
     }
 
     /// A picker's row was picked: what it is for runs with its value.
-    pub(super) fn picked(&mut self, pane: PaneId, purpose: Purpose, value: &str) -> Result<(), String> {
+    pub(super) fn picked(&mut self, pane: PaneId, purpose: Purpose, value: &str) -> Result<(), Said> {
         let name = value.to_string();
         let action = match purpose {
             Purpose::Delete => Action::Branch(BranchChange::Delete(name)),
@@ -251,21 +254,21 @@ impl Workspace {
     }
 
     /// The stash `value` numbers, if `pane`'s view lists it.
-    fn stash_listed(&self, pane: PaneId, value: &str) -> Result<u32, String> {
-        let n: u32 = value.parse().map_err(|_| "a stash is named by its number, from 0".to_string())?;
+    fn stash_listed(&self, pane: PaneId, value: &str) -> Result<u32, Said> {
+        let n: u32 = value.parse().map_err(|_| refusals::no_such_stash(Theirs::typed(value)))?;
         let read = self.changes.get(&pane).and_then(|v| v.read.as_ref());
         match read.is_some_and(|r| r.facts().stashes.iter().any(|s| s.index == n)) {
             true => Ok(n),
-            false => Err(format!("there's no {}", stash_name(n))),
+            false => Err(refusals::no_such_stash(Theirs::typed(value)).into()),
         }
     }
 
     /// Ask before a stash is dropped: it can't be got back here.
-    fn ask_drop(&mut self, pane: PaneId, n: u32) -> Result<(), String> {
+    fn ask_drop(&mut self, pane: PaneId, n: u32) -> Result<(), Said> {
         self.win_mut().prompt = Some(Prompt {
             dimmed: None,
-            text: format!("Drop {}? It can't be got back here.", stash_name(n)),
-            confirm: "Drop stash".into(),
+            text: changes::drop_question(Theirs::code(stash_name(n))).into(),
+            confirm: changes::drop_stash().into(),
             action: Asked::Git(pane, Action::Stash(Stash::Drop(n))),
             pane: None,
         });
@@ -280,7 +283,7 @@ impl Workspace {
     }
 
     /// Queue `action` in `pane`'s view, what the last one said gone.
-    pub(super) fn queue_action(&mut self, pane: PaneId, action: Action) -> Result<(), String> {
+    pub(super) fn queue_action(&mut self, pane: PaneId, action: Action) -> Result<(), Said> {
         self.queue_write(pane, Write::Action(action))?;
         if let Some(view) = self.changes.get_mut(&pane) {
             view.actions.outcome = None;
@@ -289,7 +292,7 @@ impl Workspace {
     }
 
     /// Say under `pane`'s header why an action wasn't run.
-    pub(super) fn refuse_action(&mut self, pane: PaneId, why: String) {
+    pub(super) fn refuse_action(&mut self, pane: PaneId, why: Said) {
         if let Some(view) = self.changes.get_mut(&pane) {
             view.actions.outcome = Some(Outcome::refused(why));
         }
@@ -332,11 +335,11 @@ impl Workspace {
     /// session of its folder's name, if that one has gone), in the
     /// repository's top folder, running the git command that failed and
     /// then the person's shell, so its outcome and a prompt stay.
-    pub fn run_in_terminal(&mut self, pane: PaneId) -> Result<(), String> {
-        let view = self.changes.get(&pane).ok_or("that changes view has closed")?;
+    pub fn run_in_terminal(&mut self, pane: PaneId) -> Result<(), Said> {
+        let view = self.changes.get(&pane).ok_or_else(refusals::changes_closed)?;
         let git = view.actions.outcome.as_ref().and_then(|o| o.terminal.clone());
-        let git = git.ok_or("there's nothing to run in a terminal")?;
-        let root = view.root().cloned().ok_or("the changes haven't been read yet")?;
+        let git = git.ok_or_else(refusals::nothing_to_run)?;
+        let root = view.root().cloned().ok_or_else(refusals::changes_unread)?;
         let machine = view.machine.clone();
         let place = view.place.clone().filter(|p| self.place_session(p).is_some());
         let run = Run::Command(then_the_shell(git));

@@ -30,7 +30,7 @@ impl App {
             Ok(QuickOutcome::Done) => {}
             Ok(QuickOutcome::SentToPane(pane)) => self.sent_input(pane, Instant::now()),
             Ok(QuickOutcome::HideExtension) => self.panel_action(crate::panel::Hit::Hide),
-            Err(why) => self.workspace.say(why),
+            Err(why) => self.workspace.say(crate::language::Said::AsSent(why)),
         }
         self.flush_copy_out();
     }

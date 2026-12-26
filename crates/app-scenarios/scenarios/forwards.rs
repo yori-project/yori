@@ -32,6 +32,12 @@ fn chip(port: u16) -> String {
     format!("{port} ↗")
 }
 
+/// The button that opens `port` of `machine`, whose web server is a perl
+/// script given to `perl` by its path.
+fn open_port(port: u16, machine: &str) -> String {
+    format!("Open port {port} (perl) of {machine}")
+}
+
 /// The page the app opens for `port` here: `http://localhost:3000`.
 fn here(port: u16) -> String {
     format!("http://localhost:{port}")
@@ -49,7 +55,7 @@ async fn a_server_started_in_a_pane_shows_its_chip_and_one_click_opens_it(w: &mu
     let (laptop, build, alice, bob, dev) = alice_opens_a_pane_on_build(w).await?;
     let one = bob.starts_a_web_server_in(&build, &dev, "one").await?;
     alice.sees_port_chips(&dev, &[chip(one.port)], None).within_promise(CHIP_SHOWS, "a server's chip shows").await?;
-    alice.clicks(&format!("Open port {} of build", one.port)).await?;
+    alice.clicks(&open_port(one.port, "build")).await?;
     alice.sees_links_opened(1, Some(&here(one.port))).await?;
     alice.is_shown_through_the_forward(&one.page_at("/")).await?;
     alice.sees_forwards_in_the_app(&[(&build, one.port, true)]).await?;
@@ -65,7 +71,7 @@ async fn a_server_started_in_a_pane_shows_its_chip_and_one_click_opens_it(w: &mu
         anyhow::bail!("two ports in the menu, and one of them is not {}", one.port);
     };
     alice.clicks("More ports").await?;
-    alice.clicks(&format!("Open port {} of build", picked.port)).await?;
+    alice.clicks(&open_port(picked.port, "build")).await?;
     alice.sees_links_opened(2, Some(&here(picked.port))).await?;
     alice.is_shown_through_the_forward(&picked.page_at("/")).await?;
     alice.sees_forwards_in_the_app(&[(&build, one.port, true), (&build, picked.port, true)]).await?;
@@ -77,7 +83,7 @@ async fn a_server_started_in_a_pane_shows_its_chip_and_one_click_opens_it(w: &mu
     let local = lou.starts_a_web_server_in(&laptop, &mine, "local").await?;
     alice.opens_session(&mine).await?;
     alice.sees_port_chips(&mine, &[chip(local.port)], None).await?;
-    alice.clicks(&format!("Open port {} of laptop", local.port)).await?;
+    alice.clicks(&open_port(local.port, "laptop")).await?;
     alice.sees_links_opened(3, Some(&here(local.port))).await?;
     alice.is_shown_from_this_machine(&local.page_at("/")).await?;
     alice.sees_forwards_in_the_app(&[(&build, one.port, true), (&build, picked.port, true)]).await?;
@@ -179,7 +185,7 @@ async fn a_forward_opened_in_the_app_outlives_it(w: &mut World) -> Result<()> {
     let (_laptop, build, alice, bob, dev) = alice_opens_a_pane_on_build(w).await?;
     let server = bob.starts_a_web_server_in(&build, &dev, "web").await?;
     alice.sees_port_chips(&dev, &[chip(server.port)], None).await?;
-    alice.clicks(&format!("Open port {} of build", server.port)).await?;
+    alice.clicks(&open_port(server.port, "build")).await?;
     alice.sees_links_opened(1, Some(&here(server.port))).await?;
     let local = alice.sees_forwards_in_the_app(&[(&build, server.port, true)]).await?[0];
 
@@ -189,7 +195,7 @@ async fn a_forward_opened_in_the_app_outlives_it(w: &mut World) -> Result<()> {
     alice.sees_forwards_in_the_app(&[(&build, server.port, true)]).await?;
     alice.opens_session(&dev).await?;
     alice.sees_port_chips(&dev, &[chip(server.port)], None).await?;
-    alice.clicks(&format!("Open port {} of build", server.port)).await?;
+    alice.clicks(&open_port(server.port, "build")).await?;
     alice.sees_links_opened(1, Some(&here(local))).await?;
     alice.is_shown_through_the_forward(&server.page_at("/")).await?;
     alice.sees_forwards_in_the_app(&[(&build, server.port, true)]).await?;

@@ -8,6 +8,8 @@ use super::text::Fonts;
 use super::user_event::UserEvent;
 use super::{App, chosen_theme, form, platform, scene, text};
 use crate::config;
+use crate::language::messages::{config as config_says, settings as says};
+use crate::language::{Said, Theirs};
 use crate::model::pane::ScreenSetup;
 use crate::model::settings::{Settings, TERMINAL_FONT_SIZES, UI_FONT_SIZES};
 use crate::model::theme::{Scheme, Theme};
@@ -15,8 +17,9 @@ use crate::model::theme_choice::ThemeChoice;
 use crate::model::workspace::AgentSounds;
 
 /// `family` isn't installed: what the settings tab and the footer say.
-pub(super) fn font_missing(family: &str) -> String {
-    format!("settings.toml: no font called `{family}` is installed; terminals use {}", text::BUNDLED_MONO)
+pub(super) fn font_missing(family: &str) -> Said {
+    let why = config_says::no_font(Theirs::name(family), Theirs::name(text::BUNDLED_MONO));
+    config_says::of_file(Theirs::path("settings.toml"), why).into()
 }
 
 impl App {
@@ -39,6 +42,10 @@ impl App {
                 self.workspace.on_action_icon_added(result, draft);
                 self.redraw_all();
             }
+            config::Notice::LanguageFile(file) => {
+                self.workspace.open_language_file(file);
+                self.redraw_all();
+            }
         }
     }
 
@@ -55,6 +62,9 @@ impl App {
             vec![("dark".into(), Theme::dark().name), ("light".into(), Theme::light().name)];
         themes.extend(self.user_themes.iter().map(|t| (t.id.clone(), t.theme.name.clone())));
         self.workspace.themes = themes;
+        self.use_languages(loaded.languages);
+        // Window titles, which only follow the model's version, say it too.
+        self.workspace.version += 1;
         let old = std::mem::replace(&mut self.settings, loaded.settings);
         self.settings_changed(&old);
     }
@@ -184,7 +194,7 @@ impl App {
 
     /// Write `key = value` to `settings.toml` (the settings tab, Jump
     /// anywhere's themes): it applies once written, and only then says saved.
-    pub(super) fn save_setting(&mut self, key: &str, value: toml::Value) -> Result<u64, String> {
+    pub(super) fn save_setting(&mut self, key: &str, value: toml::Value) -> Result<u64, Said> {
         if key == "agent" && !self.workspace.preferred_agent_asked {
             self.workspace.preferred_agent_asked = true;
             self.workspace.layout_changed = true;
@@ -204,17 +214,17 @@ impl App {
                 Ok(id)
             }
             Err(why) => {
-                self.settings_status = Some(format!("couldn't save: {why}"));
+                self.settings_status = Some(form::SaveOutcome::NotSaved(says::not_saved(why.clone()).into()));
                 Err(why)
             }
         }
     }
 
-    pub(super) fn saved(&mut self, id: u64, result: Result<(), String>) {
+    pub(super) fn saved(&mut self, id: u64, result: Result<(), Said>) {
         self.saving = self.saving.saturating_sub(1);
         self.reporting.written(id);
-        let failed = result.as_ref().err().map(|why| format!("couldn't save: {why}"));
-        self.settings_status = Some(failed.clone().unwrap_or_else(|| "saved".into()));
+        let failed = result.err().map(|why| Said::from(says::not_saved(why)));
+        self.settings_status = Some(failed.clone().map_or(form::SaveOutcome::Saved, form::SaveOutcome::NotSaved));
         // A failure says so wherever the person is: the sidebar's footer
         // too, not only the settings tab.
         if let Some(why) = &failed {
@@ -269,12 +279,12 @@ impl App {
     }
 
     /// `theme.switch`: written to `settings.toml`, and applied once it is.
-    pub(super) fn switch_theme(&mut self, id: &str) -> Result<u64, String> {
-        let choice = ThemeChoice::parse(id).ok_or_else(|| format!("no theme called `{id}`"))?;
+    pub(super) fn switch_theme(&mut self, id: &str) -> Result<u64, Said> {
+        let choice = ThemeChoice::parse(id).ok_or_else(|| says::no_theme(Theirs::typed(id)))?;
         if let ThemeChoice::Named(name) = &choice
             && !self.user_themes.iter().any(|t| &t.id == name)
         {
-            return Err(format!("no theme called `{name}` in themes/"));
+            return Err(says::no_theme(Theirs::typed(name)).into());
         }
         self.save_setting("theme", toml::Value::String(choice.id()))
     }

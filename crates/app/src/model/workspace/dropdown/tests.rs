@@ -17,8 +17,8 @@ fn agents_and_sounds(sounds: &[&str], settings: &str) -> T {
     w
 }
 
-fn names<'a>(choices: &Choices<'a>) -> Vec<&'a str> {
-    choices.iter().map(|(_, name)| name).collect()
+fn names(choices: &Choices<'_>) -> Vec<String> {
+    choices.iter().map(|(_, name)| name.in_english()).collect()
 }
 
 fn open(w: &T) -> Option<(DropdownRow, usize, usize)> {
@@ -34,21 +34,21 @@ fn a_sound_list_offers_off_then_the_system_sounds_sorted_once_then_the_one_set()
     for row in SoundRow::ALL {
         let choices = w.dropdown_choices(DropdownRow::Sound(row));
         assert_eq!(names(&choices)[..6], ["Off", "Basso", "Blow", "Glass", "glass", "Ping"], "{row:?}");
-        assert_eq!(choices.get(0), Some(("off", "Off")));
+        assert_eq!(choices.get(0).map(|(id, name)| (id, name.in_english())), Some(("off", "Off".to_string())));
         assert_eq!(choices.get(choices.count()), None);
     }
     assert_eq!(w.dropdown_choices(BELL).count(), 6, "the one set is among them");
-    assert_eq!(w.dropdown_shows(BELL), "Ping");
+    assert_eq!(w.dropdown_shows(BELL).in_english(), "Ping");
     // A name set by hand that isn't installed shows last, picked; off shows Off.
     let w = agents_and_sounds(&["Ping"], "needs_you_sound = \"Gone\"\nfinished_sound = \"off\"\n");
     assert_eq!(names(&w.dropdown_choices(NEEDS_YOU)), ["Off", "Ping", "Gone"]);
-    assert_eq!(w.dropdown_shows(NEEDS_YOU), "Gone");
+    assert_eq!(w.dropdown_shows(NEEDS_YOU).in_english(), "Gone");
     assert_eq!(w.dropdown_set(DropdownRow::Sound(SoundRow::Finished)), "off");
-    assert_eq!(w.dropdown_shows(DropdownRow::Sound(SoundRow::Finished)), "Off");
+    assert_eq!(w.dropdown_shows(DropdownRow::Sound(SoundRow::Finished)).in_english(), "Off");
     // Whatever the Sounds switch says, the row shows what it has set.
     let w = agents_and_sounds(&[], "sounds = false\nbell_sound = \"Glass\"\n");
     assert_eq!(names(&w.dropdown_choices(BELL)), ["Off", "Glass"]);
-    assert_eq!(w.dropdown_shows(BELL), "Glass");
+    assert_eq!(w.dropdown_shows(BELL).in_english(), "Glass");
 }
 
 #[test]

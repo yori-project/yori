@@ -55,7 +55,7 @@ mark = { letters = "F", background = "#5AA9FF", foreground = "#0B1A2B" }
 "##;
 
 /// The stand-ins as the whole catalog.
-pub(super) fn with_stand_in(w: &mut Workspace) {
+pub(in super::super) fn with_stand_in(w: &mut Workspace) {
     w.catalog = Catalog::of(parse(STAND_IN).unwrap()).0;
 }
 
@@ -96,7 +96,8 @@ fn a_pin_offers_the_most_used_installed_agent_and_the_editor_installed_here() {
         [Effect::Open {
             argv: ["/bin/sh", "-l", "-c", "exec \"$@\"", "sh", "/b/yori-fake-editor", "/src/api"]
                 .map(String::from)
-                .to_vec()
+                .to_vec(),
+            path: "/src/api".into(),
         }]
     );
     // A machine this home doesn't dial: no button.
@@ -107,7 +108,7 @@ fn a_pin_offers_the_most_used_installed_agent_and_the_editor_installed_here() {
     assert_eq!(w.pin_editor(&local).map(|(e, _)| e.id.as_str()), Some("yori-fake-editor-b"));
     w.editor = Some("not-an-editor".into());
     assert!(w.pin_editor(&local).is_none());
-    let why = w.open_in_editor(&local, vec!["/x".into()]).unwrap_err();
+    let why = w.open_in_editor(&local, vec!["/x".into()]).unwrap_err().in_english();
     assert!(why.contains("isn't an editor in the catalog"), "{why}");
 }
 
@@ -128,14 +129,14 @@ fn a_pin_offers_the_favourite_agent_where_its_installed_else_the_most_used() {
     let fallback = w.pin_agent(&local).unwrap().clone();
     assert_eq!(fallback.id, "yori-fake-agent-b");
     assert_eq!(
-        w.pin_agent_tip(&fallback, "api", "build"),
-        "Start yori-fake-agent-b in api on build (yori-fake-agent-c isn't installed on build)"
+        w.pin_agent_tip(&fallback, "api", "build").in_english(),
+        "Start yori-fake-agent-b in api on build: yori-fake-agent-c isn't installed there"
     );
     i.paths.insert("yori-fake-agent-c".into(), "/b/yori-fake-agent-c".into());
     w.on_looked(&local, Ok(i));
     let fav = w.pin_agent(&local).unwrap().clone();
     assert_eq!(fav.id, "yori-fake-agent-c");
-    assert_eq!(w.pin_agent_tip(&fav, "api", "build"), "Start yori-fake-agent-c in api on build");
+    assert_eq!(w.pin_agent_tip(&fav, "api", "build").in_english(), "Start yori-fake-agent-c in api on build");
     assert_eq!(w.most_used_agent(&local).map(|e| e.id.as_str()), Some("yori-fake-agent-b"));
     for id in ["yori-fake-editor", "gone"] {
         w.agent = Some(id.into());
@@ -146,7 +147,7 @@ fn a_pin_offers_the_favourite_agent_where_its_installed_else_the_most_used() {
     assert_eq!(w.favourite_agent_value("yori-fake-agent-c").as_deref(), Ok("yori-fake-agent-c"));
     assert_eq!(w.favourite_agent_value("most-used").as_deref(), Ok(""));
     assert!(w.favourite_agent_value("yori-fake-editor").is_err());
-    assert!(w.favourite_agent_value("nope").unwrap_err().contains("agent.favourite"));
+    assert!(w.favourite_agent_value("nope").unwrap_err().in_english().contains("no agent called `nope`"));
     assert!(Command::FavouriteAgent.needs_argument());
     assert_eq!(Command::from_id("agent.favourite"), Some(Command::FavouriteAgent));
 }
@@ -285,7 +286,10 @@ fn the_new_tab_menu_lists_a_terminal_then_the_installed_agents_and_starts_the_on
     assert_eq!(w.new_tab_items(&machine), [MenuItem::Terminal], "nothing known yet: only a terminal");
     found(&mut w);
     let items = w.new_tab_items(&machine);
-    assert_eq!(items.iter().map(MenuItem::label).collect::<Vec<_>>(), ["New terminal tab", "Agent yori-fake-agent"]);
+    assert_eq!(
+        items.iter().map(|item| item.label().in_english()).collect::<Vec<_>>(),
+        ["New terminal tab", "Agent yori-fake-agent"]
+    );
     w.new_tab_menu_step(1);
     w.take_effects();
     w.new_tab_menu_pick(None).unwrap();
@@ -301,7 +305,9 @@ fn the_new_tab_menu_lists_a_terminal_then_the_installed_agents_and_starts_the_on
     w.run(Command::NewTabMenu, &[]).unwrap();
     w.run(Command::NewTabMenu, &[]).unwrap();
     assert!(w.win().new_tab_menu.is_none());
-    let err = w.run(Command::StartAgent, &["yori-fake-agent-b".into()]).unwrap_err();
+    let err = w.run(Command::StartAgent, &["yori-fake-agent-b".into()]).unwrap_err().in_english();
     assert!(err.contains("yori-fake-agent-b isn't installed on"), "{err}");
-    assert!(w.run(Command::StartAgent, &["yori-fake-editor".into()]).unwrap_err().contains("has no agent"));
+    assert!(
+        w.run(Command::StartAgent, &["yori-fake-editor".into()]).unwrap_err().in_english().contains("no agent called")
+    );
 }

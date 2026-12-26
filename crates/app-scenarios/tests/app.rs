@@ -1204,11 +1204,13 @@ fn changes_view(w: &mut World) -> ScenarioFuture<'_> {
         shows_file(&alice, 2, "logo.bin").await?;
         alice
             .sees_that("is told logo.bin is binary, with its sizes", |s| {
-                has_note(s, |n| n == "binary, 3 B → 4 B: not shown")
+                has_note(s, |n| n == "binary, 3 bytes → 4 bytes: not shown")
             })
             .await?;
         shows_file(&alice, 2, "big.txt").await?;
-        alice.sees_that("sees big.txt folded until opened", |s| has_note(s, |n| n == "2500 changed lines")).await?;
+        alice
+            .sees_that("sees big.txt folded until opened", |s| has_note(s, |n| n.starts_with("2500 changed lines")))
+            .await?;
         // Branch vs main: the commit on feature.
         alice.does("changes.compare", &[]).await?;
         alice
@@ -1227,9 +1229,7 @@ fn changes_view(w: &mut World) -> ScenarioFuture<'_> {
         alice.switches_branch(&t, "main").await?;
         alice
             .sees_that("is told what comes along", |s| {
-                s["prompt"]["text"]
-                    .as_str()
-                    .is_some_and(|p| p.contains("2 changed files and 1 new file come with you to main"))
+                s["prompt"]["text"].as_str().is_some_and(|p| p.contains("3 uncommitted files come with you"))
             })
             .await?;
         alice.clicks("Switch branch").await?;

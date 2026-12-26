@@ -6,6 +6,7 @@
 
 use super::super::tests::{T, connected, started};
 use super::super::{Effect, Workspace};
+use crate::language::InEnglish;
 use crate::model::catalog::{Catalog, Installed, parse};
 use crate::model::commands::Command;
 use crate::model::history::{HistoryEffect, HistoryNotice};
@@ -137,7 +138,7 @@ fn resume_is_offered_while_nothing_runs_the_conversation_and_dimmed_while_the_ag
     let (mut w, pane) = with_stand_in(false);
     let tab = history_of(&mut w, pane);
     let Some(Resume::Dimmed { why, .. }) = offered(&w, tab).remove(1) else { panic!() };
-    assert_eq!(why, "yori-fake-agent isn't installed on box");
+    assert_eq!(why.in_english(), "yori-fake-agent isn't installed on box");
     assert_eq!(w.history_resume(tab, 1), Err(why));
     assert!(w.take_effects().is_empty(), "nothing started");
 }
@@ -180,7 +181,7 @@ fn a_refused_resume_closes_its_tab_and_says_why_in_the_history_tab() {
     let why = "that conversation is running in api/3";
     w.on_started(new, Err(why.into()));
     assert!(!w.panes.contains_key(&new), "its tab went");
-    assert_eq!((w.layout.focused(), w.history[&tab].said()), (Some(tab), Some(why.to_string())));
+    assert_eq!((w.layout.focused(), w.history[&tab].said()), (Some(tab), Some(why.into())));
     // The next resume clears it.
     w.history_resume(tab, 1).unwrap();
     assert_eq!(w.history[&tab].said(), None);
@@ -197,7 +198,7 @@ fn while_a_resume_starts_its_tab_offers_none_and_a_second_click_sends_nothing() 
         panic!()
     };
     assert_eq!(offered(&w, tab)[1], Some(Resume::Starting { program: "yori-fake-agent".into() }));
-    assert_eq!(w.history_resume(tab, 1), Err("a resume from this history is starting".into()));
+    assert_eq!(w.history_resume(tab, 1).in_english(), Err("a resume from this history is starting".into()));
     assert!(w.take_effects().is_empty(), "no second start");
     // Answered: offered again (until the listing says it runs).
     let session = w.panes[&pane].session.clone().unwrap();

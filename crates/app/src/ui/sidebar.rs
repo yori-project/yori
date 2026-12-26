@@ -10,16 +10,21 @@
 mod chat_count;
 mod icons;
 mod machine_row;
-mod note;
+pub(super) mod note;
 mod rail;
 mod row_people;
 mod session_row;
 mod terminal_row;
 
 use super::scene::{Item, Look, Scene, Target, baseline};
+use super::section_label::{self, Label};
 use super::sidebar_card;
 use super::text::{Face, Fonts};
+use crate::language::Shown;
+use crate::language::messages::sidebar;
+use crate::language::{Said, Theirs};
 use crate::model::layout::Rect;
+use crate::model::machines::MachineView;
 use crate::model::sidebar::{self as rows, Row};
 use crate::model::sidebar_top;
 use crate::model::theme::Rgba;
@@ -38,8 +43,8 @@ pub const RAIL: f32 = 44.0;
 
 /// Below this, dragging the sidebar's edge snaps it to the rail.
 pub const SNAP_TO_RAIL: f32 = 160.0;
-pub(super) fn text(s: &mut Scene, x: f32, baseline: f32, face: Face, size: f32, colour: Rgba, text: String) {
-    s.items.push(Item::Text { x, baseline, face, size, spacing: 0.0, colour, text });
+pub(super) fn text(s: &mut Scene, x: f32, baseline: f32, face: Face, size: f32, colour: Rgba, text: impl Into<Shown>) {
+    s.items.push(Item::Text { x, baseline, face, size, spacing: 0.0, colour, text: text.into() });
 }
 
 /// The full sidebar.
@@ -105,7 +110,7 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
     }
     // The empty band above the rows, level with the tab strip and under
     // macOS's window buttons, moves the window.
-    s.hit_area(Rect::new(0.0, 0.0, sw, view.y), Target::MoveWindow, "");
+    s.unnamed_area(Rect::new(0.0, 0.0, sw, view.y), Target::MoveWindow);
     super::logo::sidebar(s, w, look, fonts, left..right);
     let foot = sidebar_card::foot(card, height, super::footer::HEIGHT);
     let footer = Rect::new(left, foot, right - left, super::footer::HEIGHT);
@@ -140,17 +145,15 @@ fn draw_row(
     let row = Rect::new(x, y, right - x, p.h);
     {
         match &p.row {
-            Row::Section(label) => {
-                super::section_label::draw(s, look, fonts, label, Rect::new(left, y, right - left, p.h))
+            Row::Section(section) => {
+                section_label::draw(s, look, fonts, Label::of(*section), Rect::new(left, y, right - left, p.h))
             }
             Row::Machine(id) => {
                 if let Some(m) = w.machines.get(id) {
                     machine_row(s, w, look, fonts, m, row, now);
                 }
             }
-            Row::SessionsLabel(_) => {
-                super::section_label::draw(s, look, fonts, "Sessions", Rect::new(x, y, right - x, p.h))
-            }
+            Row::SessionsLabel(_) => section_label::draw(s, look, fonts, Label::sessions(), row),
             Row::Session { machine, session, pin } => {
                 if let Some(m) = w.machines.get(machine)
                     && let Some(sess) = m.sessions.iter().find(|x| &x.id == session)
@@ -205,11 +208,13 @@ fn draw_row(
                         s.boxed(Rect::new(cx - 3.5, cy - 3.5, 7.0, 7.0), Rgba::default(), colour, st, 1.5);
                     }
                 }
-                text(s, x + 6.0 + 16.0, b, Face::UiMedium, tiny, colour, rows::heading(*group).into());
+                text(s, x + 6.0 + 16.0, b, Face::UiMedium, tiny, colour, look.show(rows::heading(*group)));
             }
             Row::More { .. } | Row::KeptUnseen { .. } => {
                 let b = baseline(fonts, Face::Ui, small, y, p.h);
-                text(s, x + 6.0, b, Face::Ui, small, ui.label, p.row.note().unwrap_or_default());
+                if let Some(note) = p.row.note() {
+                    text(s, x + 6.0, b, Face::Ui, small, ui.label, look.show(note));
+                }
             }
             Row::Shared { machine, session } => {
                 if let Some(m) = w.machines.get(machine) {
@@ -220,6 +225,14 @@ fn draw_row(
             files => super::files::row(s, w, look, fonts, files, row, &look.files),
         }
     }
+}
+
+/// What pointing at `what`'s row on `m` says a click does.
+fn go_to(w: &Workspace, m: &MachineView, what: impl Into<Said>) -> Said {
+    if &m.id == w.machines.local_id() {
+        return sidebar::go_to(what).into();
+    }
+    sidebar::go_to_on(what, Theirs::name(&m.name)).into()
 }
 
 /// The sidebar's text: the app's own size.

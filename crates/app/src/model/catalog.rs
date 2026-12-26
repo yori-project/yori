@@ -13,7 +13,8 @@
 //! - **Starting** one: its `start` argv with the path detection found,
 //!   through that machine's login shell ([`start_argv`]); an agent's with
 //!   a conversation, new or resumed, when its entry has both forms
-//!   ([`conversation`]). Nothing in the catalog ever runs unless
+//!   ([`conversation`]), and on a first prompt when its entry takes one
+//!   ([`prompt`]). Nothing in the catalog ever runs unless
 //!   a person picks it.
 //! - **Its mark**: its official mark, for an entry whose `icon` names an
 //!   SVG file within the bounds a mark is held to (D24 as changed 2026-11-10), drawn
@@ -33,6 +34,8 @@ mod look;
 mod mark;
 mod matching;
 mod parse;
+mod problem;
+pub mod prompt;
 mod start;
 
 #[cfg(test)]
@@ -43,7 +46,8 @@ pub use installs::Installs;
 pub use look::{Installed, look_exec, parse_look};
 pub use mark::{Mark, dull};
 pub(in crate::model) use parse::is_name;
-pub use start::{NoRemote, command_argv, is_shell, remote_argv, start_argv};
+pub use problem::Problem;
+pub use start::{NoRemote, command_argv, is_shell, quick_command_argv, remote_argv, shell_command_argv, start_argv};
 
 use serde::Deserialize;
 use std::path::Path;
@@ -121,6 +125,9 @@ pub struct Entry {
     /// to resume that: both, or `None`, starting it as
     /// ever with no Resume.
     pub conversation: Option<conversation::Forms>,
+    /// How an agent takes its first prompt as it starts: `None`, it can't be
+    /// started on one.
+    pub prompt: Option<prompt::Form>,
 }
 
 impl Entry {
@@ -143,22 +150,22 @@ impl Catalog {
     /// A catalog of exactly `entries`, refusing two with one id (the first
     /// one's kept) and past [`MAX_ENTRIES`], each `icon` read from the
     /// files bundled in the app ([`super::icon::BUNDLED`]).
-    pub fn of(entries: Vec<Entry>) -> (Catalog, Vec<String>) {
+    pub fn of(entries: Vec<Entry>) -> (Catalog, Vec<Problem>) {
         Catalog::with_icons(entries, super::icon::bundled)
     }
 
     /// [`Catalog::of`], each entry's `icon` file found by `find`. One that
     /// isn't there or isn't within the bounds isn't drawn:
     /// its entry keeps our own mark, and the problems say why.
-    pub fn with_icons<'a>(entries: Vec<Entry>, find: impl Fn(&str) -> Option<&'a [u8]>) -> (Catalog, Vec<String>) {
+    pub fn with_icons<'a>(entries: Vec<Entry>, find: impl Fn(&str) -> Option<&'a [u8]>) -> (Catalog, Vec<Problem>) {
         let mut out: Vec<Entry> = Vec::new();
         let mut problems = Vec::new();
         for mut e in entries {
             if out.len() == MAX_ENTRIES {
-                problems.push(format!("the catalog has at most {MAX_ENTRIES} entries: {} isn't read", e.id));
+                problems.push(Problem::TooMany { id: e.id });
                 continue;
             } else if out.iter().any(|o| o.id == e.id) {
-                problems.push(format!("{} is in the catalog twice: the first is kept", e.id));
+                problems.push(Problem::Twice { id: e.id });
                 continue;
             }
             if let Some(file) = &e.icon {
@@ -167,7 +174,7 @@ impl Catalog {
                     .and_then(|bytes| super::icon::Icon::parse(file, bytes));
                 match icon {
                     Ok(icon) => e.mark.icon = Some(icon),
-                    Err(why) => problems.push(format!("{}: its icon {file} isn't drawn, {why}: its own mark is", e.id)),
+                    Err(why) => problems.push(Problem::Icon { id: e.id.clone(), file: file.clone(), why }),
                 }
             }
             out.push(e);
@@ -182,16 +189,16 @@ impl Catalog {
 
     /// The shipped catalog, and the test catalog's entries after it when
     /// `test` names one; what's wrong with that file, if anything.
-    pub fn load(test: Option<&Path>) -> (Catalog, Vec<String>) {
+    pub fn load(test: Option<&Path>) -> (Catalog, Vec<Problem>) {
         let mut entries = parse(SHIPPED).unwrap_or_default();
         let mut problems = Vec::new();
         if let Some(path) = test {
             match std::fs::read_to_string(path) {
                 Ok(text) => match parse(&text) {
                     Ok(more) => entries.extend(more),
-                    Err(e) => problems.push(format!("{}: {e}", path.display())),
+                    Err(e) => problems.push(Problem::File { path: path.to_path_buf(), why: e.to_string() }),
                 },
-                Err(e) => problems.push(format!("{}: {e}", path.display())),
+                Err(e) => problems.push(Problem::File { path: path.to_path_buf(), why: e.to_string() }),
             }
         }
         let (catalog, more) = Catalog::of(entries);

@@ -13,6 +13,7 @@ use super::super::layout::PaneId;
 use super::super::machines::MachineId;
 use super::Workspace;
 use super::end_question::words::ended_line;
+use crate::language::{Message, Said};
 use std::collections::BTreeSet;
 use yori_client::{Person, Removal, Session, TerminalId, TerminalState};
 
@@ -43,8 +44,8 @@ impl EndedNews {
 struct Shown {
     machine: MachineId,
     terminal: TerminalId,
-    what: String,
-    session: String,
+    what: Said,
+    session: Said,
 }
 
 /// What a list about to be taken in tells the footer: lines to say now,
@@ -53,9 +54,9 @@ struct Shown {
 #[derive(Debug, Default)]
 pub(super) struct EndedLines {
     /// Ends of terminals whose panes went before.
-    now: Vec<String>,
+    now: Vec<Message>,
     /// Panes whose terminals ended, each with its line.
-    if_gone: Vec<(PaneId, String)>,
+    if_gone: Vec<(PaneId, Message)>,
     /// Panes whose terminals still run.
     running: Vec<(PaneId, Shown)>,
 }
@@ -110,7 +111,7 @@ impl Workspace {
                     None => continue,
                 },
             };
-            lines.if_gone.extend(line_of(by, checks, &what, &session).map(|line| (pane, line)));
+            lines.if_gone.extend(line_of(by, checks, (what, session)).map(|line| (pane, line)));
         }
         lines
     }
@@ -143,7 +144,7 @@ impl Workspace {
         machine: &MachineId,
         sessions: &[Session],
         removed: &[(TerminalId, Option<Person>)],
-    ) -> Vec<String> {
+    ) -> Vec<Message> {
         let checks = self.ended_news.checks_ends.contains(machine);
         let (here, elsewhere): (Vec<Shown>, Vec<Shown>) =
             std::mem::take(&mut self.ended_news.awaited).into_iter().partition(|a| &a.machine == machine);
@@ -153,7 +154,7 @@ impl Workspace {
         for a in unshown {
             match standing(&a.terminal, sessions, removed) {
                 Standing::Running => self.ended_news.awaited.push(a),
-                Standing::Ended(by) => lines.extend(line_of(by, checks, &a.what, &a.session)),
+                Standing::Ended(by) => lines.extend(line_of(by, checks, (a.what.clone(), a.session.clone()))),
                 Standing::Gone => {}
             }
         }
@@ -218,7 +219,7 @@ fn standing(terminal: &TerminalId, sessions: &[Session], removed: &[(TerminalId,
 /// that says who ends terminals (`checks`) or not: none when the person
 /// did it on this device, or when its machine says nobody did (its
 /// program ended by itself).
-fn line_of(by: Option<Person>, checks: bool, what: &str, session: &str) -> Option<String> {
+fn line_of(by: Option<Person>, checks: bool, (what, session): (Said, Said)) -> Option<Message> {
     match by {
         Some(person) if person.is_this_device => None,
         Some(person) => Some(ended_line(Some(&person), what, session)),

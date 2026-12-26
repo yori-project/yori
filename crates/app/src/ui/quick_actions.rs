@@ -8,6 +8,7 @@ use super::files::{code_icon, copy_icon, pin_icon, terminal_icon};
 use super::menu_look::{self, Lit};
 use super::scene::{Item, Look, Scene, Target, baseline};
 use super::text::{Face, Fonts};
+use crate::language::{Said, Theirs};
 use crate::model::layout::Rect;
 use crate::model::quick_actions::{Builtin, Glyph, Panel, Shape};
 use crate::model::theme::Rgba;
@@ -118,7 +119,7 @@ pub(in crate::ui) fn draw_action_look(c: &mut Canvas, look: &ActionLook, icon: R
                 size: sz,
                 spacing: 0.0,
                 colour: colour.with_alpha(alpha),
-                text,
+                text: c.look.show(Theirs::initials(text)),
             });
         }
     }
@@ -171,12 +172,12 @@ pub(crate) fn draw_more_menu(s: &mut Scene, w: &Workspace, menu: &MoreMenu, look
     }
     let ui = &look.theme.ui;
     let (ww, wh) = s.size;
-    s.hit_area(Rect::new(0.0, 0.0, ww, wh), Target::MoreMenu(MoreHit::Outside), "");
+    s.unnamed_area(Rect::new(0.0, 0.0, ww, wh), Target::MoreMenu(MoreHit::Outside));
     let has_footer = rows.iter().any(|r| matches!(r, MoreRow::Customise(_)));
     let height = PAD + rows.len() as f32 * MORE_ROW + if has_footer { DIVIDER } else { 0.0 } + PAD;
     let card = more_card_rect(menu, (ww, wh), height);
     menu_look::card(s, ui, card);
-    s.hit_area(card, Target::MoreMenu(MoreHit::Card), "");
+    s.unnamed_area(card, Target::MoreMenu(MoreHit::Card));
 
     let selected = w.more_menu_selected_index(&rows);
     let inner = card.x + PAD;
@@ -251,12 +252,12 @@ fn draw_more_action_row(
         size: base,
         spacing: 0.0,
         colour,
-        text: label,
+        text: canvas.look.show(Said::AsSent(label)),
     });
     if button.does.is_group() {
         super::quick_actions_group::draw_chevron_right(canvas.s, row.right() - 12.0, row.y + MORE_ROW / 2.0, colour);
     }
-    canvas.s.hit_area(row, target, button.tip.clone());
+    canvas.s.hit_area(row, target, canvas.look.show(Said::AsSent(button.tip.clone())));
 }
 
 fn draw_more_customise_row(canvas: &mut Canvas, row: Rect, name: &str, target: Target, is_sel: bool) {
@@ -274,7 +275,7 @@ fn draw_more_customise_row(canvas: &mut Canvas, row: Rect, name: &str, target: T
         size: small,
         spacing: 0.0,
         colour,
-        text: label,
+        text: canvas.look.show(Said::AsSent(label)),
     });
-    canvas.s.hit_area(row, target, name);
+    canvas.s.hit_area(row, target, canvas.look.show(Said::AsSent(name.to_string())));
 }

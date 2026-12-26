@@ -12,6 +12,9 @@ use super::super::structure::Op;
 use super::Workspace;
 use super::effect::Effect;
 use super::end_question::onlooker::Onlooker;
+use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::refusals;
 pub use state::EndOutcome;
 pub(super) use state::{EndFor, Ending, Endings, OnRefusal, Refused, Removing, ShellTarget};
 use yori_client::{SessionId, TerminalId};
@@ -165,23 +168,23 @@ impl Workspace {
         match outcome {
             EndOutcome::Ended => {}
             EndOutcome::Watched(people) => self.ask_end_again(pane, &done.machine, &done.terminal, people),
-            EndOutcome::Failed(why) => self.say(format!("couldn't end the terminal: {why}")),
+            EndOutcome::Failed(why) => self.say(refusals::ending_terminal(why)),
         }
     }
 
-    fn shell_end_answered(&mut self, done: &Ending, session: &str, what: &str, outcome: EndOutcome) {
+    fn shell_end_answered(&mut self, done: &Ending, session: &Said, what: &str, outcome: EndOutcome) {
         match outcome {
             EndOutcome::Ended => {}
             EndOutcome::Watched(people) => {
                 let target = ShellTarget {
                     machine: done.machine.clone(),
-                    session: session.into(),
+                    session: session.clone(),
                     terminal: done.terminal.clone(),
                     what: what.into(),
                 };
                 self.ask_end_shell_again(target, people);
             }
-            EndOutcome::Failed(why) => self.say(format!("couldn't end {what}: {why}")),
+            EndOutcome::Failed(why) => self.say(refusals::ending(Theirs::name(what), why)),
         }
     }
 
@@ -216,11 +219,8 @@ impl Workspace {
     }
 
     /// Say `why` in `pane`'s bar, as a refused edit's reason is said.
-    pub(super) fn say_in_bar(&mut self, pane: PaneId, why: String) {
-        match self.panes.get_mut(&pane) {
-            Some(p) => p.refused = Some((why, std::time::Instant::now())),
-            None => self.say(why),
-        }
+    pub(super) fn say_in_bar(&mut self, pane: PaneId, why: impl Into<Said>) {
+        self.say_on(pane, why.into());
     }
 
     /// Edit `op` kept or answered (`ok`): an ended terminal waiting for it

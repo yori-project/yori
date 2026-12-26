@@ -16,6 +16,8 @@
 use super::catalog::{Kind as EntryKind, Mark};
 use super::machines::{Kind as MachineKind, MachineId, MachineView, Place};
 use super::workspace::Workspace;
+use crate::language::messages::{agents, words};
+use crate::language::{Said, Theirs};
 use std::time::Duration;
 use yori_client::agents::State;
 use yori_client::{AgentNeeds, AgentState, Member, Person, Role, SessionId, Terminal, TerminalId, TerminalState};
@@ -41,8 +43,8 @@ pub struct Listed {
     /// that reports (our generic mark).
     pub program: Option<String>,
     /// The program, as the UI names it: its catalog name, else the name
-    /// it reports (`app`), else its foreground program's.
-    pub name: String,
+    /// it reports (`app`), else its foreground program's, else just "agent".
+    pub name: Said,
     /// Its mark: its catalog entry's, else our generic agent mark.
     pub mark: Mark,
     /// What it is shown as.
@@ -54,7 +56,7 @@ pub struct Listed {
     pub needs: Option<AgentNeeds>,
     /// What its row says: its message while it needs you,
     /// else its title, else its terminal's title, else the program's name.
-    pub line: String,
+    pub line: Said,
     /// How long it has been in this state, where that is known: from its
     /// machine (`since`) while it reports; for a catalog agent that
     /// doesn't, how long this app has seen its spinner.
@@ -89,8 +91,9 @@ impl Listed {
 
     /// Where it runs, as the view's rows say it: its session, and its
     /// machine where it isn't this one ("api · studio").
-    pub fn place(&self) -> String {
-        if self.local { self.session_name.clone() } else { format!("{} · {}", self.session_name, self.machine_name) }
+    pub fn place(&self) -> Said {
+        let session = Theirs::name(&self.session_name);
+        if self.local { session.into() } else { words::joined(session, Theirs::name(&self.machine_name)).into() }
     }
 }
 
@@ -173,15 +176,12 @@ fn one(
         (State::Working, None) => w.working_since.get(&(m.id.clone(), t.id.clone())).map(|at| at.elapsed()),
         _ => None,
     };
-    let name = match (entry, &reporter) {
-        (Some(e), _) => e.name.clone(),
-        (None, Some(Some(app))) if !app.is_empty() => app.clone(),
-        _ => t
-            .program
-            .as_ref()
-            .map(|p| p.script.clone().unwrap_or_else(|| p.name.clone()))
-            .unwrap_or_else(|| "agent".into()),
+    let named = match (entry, &reporter) {
+        (Some(e), _) => Some(e.name.clone()),
+        (None, Some(Some(app))) if !app.is_empty() => Some(app.clone()),
+        _ => t.program.as_ref().map(|p| p.script.clone().unwrap_or_else(|| p.name.clone())),
     };
+    let name: Said = named.map_or_else(|| agents::unnamed().into(), |name| Theirs::name(name).into());
     let title = t.title.as_deref().map(super::sidebar::clean_title).filter(|x| !x.is_empty()).map(str::to_string);
     let reported = agent.filter(|_| running);
     let line = match reported {
@@ -190,7 +190,7 @@ fn one(
         None => None,
     }
     .or(title)
-    .unwrap_or_else(|| name.clone());
+    .map_or_else(|| name.clone(), |line| Theirs::name(line).into());
     let role = match &m.kind {
         MachineKind::Local | MachineKind::Owner => Some(Role::Owner),
         MachineKind::Shared(_) => s.listed_role(),

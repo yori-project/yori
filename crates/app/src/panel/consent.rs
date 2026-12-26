@@ -1,4 +1,5 @@
 use super::*;
+use crate::language::{Message, messages::extensions as says};
 
 #[derive(PartialEq)]
 pub(crate) struct Transfer {
@@ -8,14 +9,7 @@ pub(crate) struct Transfer {
 }
 impl Panel {
     pub fn bad_index(&self) -> bool {
-        #[cfg(any(
-            all(target_os = "linux", target_arch = "x86_64"),
-            all(target_os = "macos", target_arch = "aarch64")
-        ))]
-        if matches!(self.stage, Stage::Stopped(super::runtime::BAD_CACHE)) {
-            return true;
-        }
-        false
+        matches!(&self.stage, Stage::Stopped(why) if *why == says::bad_record())
     }
     pub(super) fn clear_index(&mut self, deliver: impl Fn(Delivery) -> bool + Send + 'static) {
         self.removing = false;
@@ -32,7 +26,7 @@ impl Panel {
     }
     pub(super) fn inspect(&mut self, url: String, deliver: impl Fn(Delivery) -> bool + Send + 'static) {
         let Some(url) = package::canonical_repository(&url) else {
-            self.problem = Some("Enter https://github.com/owner/repo");
+            self.problem = Some(says::enter_url());
             return;
         };
         self.repository = url;
@@ -41,7 +35,7 @@ impl Panel {
     pub(super) fn review_task(
         &mut self,
         deliver: impl Fn(Delivery) -> bool + Send + 'static,
-        task: impl FnOnce(&str) -> Result<Response, &'static str> + Send + 'static,
+        task: impl FnOnce(&str) -> Result<Response, Message> + Send + 'static,
     ) {
         let url = self.repository.clone();
         let instance = Arc::new(());
@@ -54,7 +48,7 @@ impl Panel {
             })
             .is_err()
         {
-            self.stage = Stage::Stopped("Cannot start review");
+            self.stage = Stage::Stopped(says::not_started());
         }
     }
     pub fn allowed(&self, scope: Scope) -> bool {
@@ -101,7 +95,7 @@ impl Panel {
             Stage::Ready(s, _) if self.access => {
                 let revoked = Arc::make_mut(package).grants.remove(&scope);
                 if revoked && scope == Scope::Storage && !s.send(Work::RevokeStorage) {
-                    self.problem = Some("Storage stopped · keep a copy of your draft");
+                    self.problem = Some(says::saving_stopped());
                 }
             }
             _ => {}
@@ -111,6 +105,6 @@ impl Panel {
 #[cfg(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64")))]
 use super::runtime::inspect;
 #[cfg(not(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64"))))]
-fn inspect(_: &str) -> Result<Package, &'static str> {
-    Err("Unsupported platform")
+fn inspect(_: &str) -> Result<Package, Message> {
+    Err(says::not_here())
 }

@@ -25,7 +25,7 @@ fn three_panes() -> (T, [PaneId; 3], [TerminalId; 3]) {
 }
 
 fn text(w: &T) -> Option<String> {
-    w.win().prompt.as_ref().map(|p| p.text.clone())
+    w.win().prompt.as_ref().map(|p| p.text.in_english())
 }
 
 #[test]
@@ -106,7 +106,7 @@ fn one_refused_end_of_a_tabs_close_asks_as_its_pane() {
     w.on_end_checked(sent[1].0, EndOutcome::Ended);
     w.on_end_checked(sent[2].0, EndOutcome::Ended);
     let prompt = w.win().prompt.clone().unwrap();
-    assert_eq!(prompt.text, "kai is watching: end it for everyone?");
+    assert_eq!(prompt.text.in_english(), "kai is watching: end it for everyone?");
     assert_eq!(prompt.pane, Some(a));
     let _ = ta;
 }

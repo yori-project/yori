@@ -3,7 +3,11 @@
 //! came to.
 
 use super::super::{Effect, Workspace};
-use super::Said;
+use super::CardLine;
+use crate::language::Message;
+use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::{machines, refusals};
 use crate::model::machines::{Kind, MachineId, MachineView, Reach};
 use crate::model::run::Run;
 use std::time::SystemTime;
@@ -83,7 +87,7 @@ pub fn version_shown(version: &str) -> String {
 
 /// Whether `text` is a version to update to: empty (the latest) or
 /// `major.minor.patch`, a leading `v` allowed. Otherwise why not.
-pub fn version_problem(text: &str) -> Option<String> {
+pub fn version_problem(text: &str) -> Option<Said> {
     let v = text.trim();
     let v = v.strip_prefix('v').unwrap_or(v);
     if v.is_empty() {
@@ -92,9 +96,7 @@ pub fn version_problem(text: &str) -> Option<String> {
     let parts: Vec<&str> = v.split('.').collect();
     let ok = parts.len() == 3
         && parts.iter().all(|p| !p.is_empty() && p.len() <= 9 && p.bytes().all(|b| b.is_ascii_digit()));
-    (!ok).then(|| {
-        format!("{text:?} isn't a version: give one as major.minor.patch, like 0.2.0, or nothing for the latest")
-    })
+    (!ok).then(|| refusals::not_a_version(Theirs::typed(text)).into())
 }
 
 /// The version this app is (`0.2.0+a1b2c3d`): what every machine is
@@ -117,20 +119,27 @@ pub fn test_app_release(value: Option<std::ffi::OsString>) -> Option<String> {
     if cfg!(feature = "harness") { value.and_then(|v| v.into_string().ok()).filter(|v| !v.is_empty()) } else { None }
 }
 
+/// What a card says while its machine updates to `version`, the latest
+/// release if none is named.
+fn updating_to(version: Option<&str>) -> Message {
+    let latest = || machines::the_latest_release().into();
+    machines::updating_to(version.map_or_else(latest, |v| Said::from(Theirs::release(v))))
+}
+
 impl Workspace {
     /// Why `m` can't be updated from here, if it can't:
     /// another machine needs an SSH address, and to be this home's own.
-    pub fn can_update(&self, m: &MachineView) -> Result<(), String> {
+    pub fn can_update(&self, m: &MachineView) -> Result<(), Said> {
         if &m.id == self.machines.local_id() {
             return Ok(());
         }
         if m.kind != Kind::Owner {
-            return Err(format!("{} only shares sessions with this home: its owner updates it", m.name));
+            return Err(refusals::owner_updates(Theirs::name(&m.name)).into());
         }
         if self.asks_daemon(m) || m.ssh.is_some() {
             return Ok(());
         }
-        Err(format!("{} isn't reached now, and has no SSH address to update it over", m.name))
+        Err(refusals::no_way_to_update(Theirs::name(&m.name)).into())
     }
 
     /// Whether `m`'s own daemon can be asked to update it now: it is
@@ -182,18 +191,18 @@ impl Workspace {
     ///   local build, the static build `just server-builds` made of it);
     /// - a version for another machine: `ssh [-p <p>] -- <ssh>
     ///   .local/bin/yori update [<version>]`.
-    pub fn update_machine(&mut self, machine: &MachineId, update: Update) -> Result<(), String> {
+    pub fn update_machine(&mut self, machine: &MachineId, update: Update) -> Result<(), Said> {
         self.uncopy();
-        let m = self.machines.get(machine).ok_or("that machine is no longer dialed")?.clone();
-        let fail = |w: &mut Self, why: String| -> Result<(), String> {
-            w.machine_settings.card(machine).update = Said::refused(why.clone());
+        let m = self.machines.get(machine).ok_or_else(refusals::no_longer_dialed)?.clone();
+        let fail = |w: &mut Self, why: Said| -> Result<(), Said> {
+            w.machine_settings.card(machine).update = CardLine::refused(why.clone());
             Err(why)
         };
         if let Err(why) = self.can_update(&m) {
             return fail(self, why);
         }
         if self.machine_settings.cards.get(machine).is_some_and(|c| c.updating.is_some()) {
-            return fail(self, format!("{} is being updated already", m.name));
+            return fail(self, refusals::updating_already(Theirs::name(&m.name)).into());
         }
         let this = &m.id == self.machines.local_id();
         if let Update::To(Some(v)) = &update
@@ -211,24 +220,20 @@ impl Workspace {
             Update::Match => None,
         };
         if let Some(version) = asked.filter(|_| self.asks_daemon(&m)) {
-            let doing = format!("Updating to {}…", version.as_deref().map_or("the latest release", |v| v));
+            let doing = updating_to(version.as_deref());
             self.effects.push(Effect::UpdateMachine { machine: machine.clone(), version });
             let card = self.machine_settings.card(machine);
             card.updating = Some(Updating::Daemon);
-            card.update = Some(Said { text: doing, refused: false });
+            card.update = Some(CardLine { text: doing.into(), refused: false });
             return Ok(());
         }
         // This machine's daemon is always asked: only matching a local
         // build, with no release to ask for, comes this far.
         if this {
-            let why = "this app is a local build, with no release to fetch: `just install` updates this machine";
-            return fail(self, why.into());
+            return fail(self, refusals::local_build(Theirs::code("just install")).into());
         }
         let yori = self.connect.yori.as_ref().map_or_else(|| "yori".to_string(), |p| p.display().to_string());
         let (argv, doing) = match &update {
-            Update::To(Some(v)) if version_problem(v).is_some() => {
-                return fail(self, version_problem(v).unwrap_or_default());
-            }
             Update::Match => {
                 let ssh = m.ssh.clone().unwrap_or_else(|| SshAddress { address: String::new(), port: None });
                 let mut argv = vec![yori, "connect".into(), ssh.address];
@@ -236,7 +241,7 @@ impl Workspace {
                     argv.extend(["--port".into(), p.to_string()]);
                 }
                 argv.push("--yes".into());
-                (argv, "Updating to match this app…".to_string())
+                (argv, machines::updating_to_match())
             }
             Update::To(v) => {
                 let ssh = m.ssh.clone().unwrap_or_else(|| SshAddress { address: String::new(), port: None });
@@ -246,7 +251,7 @@ impl Workspace {
                 }
                 argv.extend(["--".into(), ssh.address, ".local/bin/yori".into(), "update".into()]);
                 argv.extend(v.iter().map(|v| v.trim().trim_start_matches('v').to_string()));
-                (argv, format!("Updating to {}…", v.as_deref().map_or("the latest release", str::trim)))
+                (argv, updating_to(v.as_deref().map(str::trim)))
             }
         };
         let local = self.machines.local_id().clone();
@@ -255,10 +260,10 @@ impl Workspace {
             Ok(pane) => {
                 let card = self.machine_settings.card(machine);
                 card.updating = Some(Updating::Tab(pane));
-                card.update = Some(Said { text: doing, refused: false });
+                card.update = Some(CardLine { text: doing.into(), refused: false });
                 Ok(())
             }
-            Err(why) => fail(self, format!("couldn't start the update: {why}")),
+            Err(why) => fail(self, refusals::update_starting(why).into()),
         }
     }
 
@@ -277,15 +282,15 @@ impl Workspace {
             return;
         };
         let ended = match self.panes.get(&pane).map(|p| &p.status) {
-            None => Some(Err("its tab was closed before it ended".to_string())),
+            None => Some(Err(refusals::update_tab_closed().into())),
             Some(Status::Exited(Some(0))) => Some(Ok(())),
             Some(Status::Exited(code)) => Some(Err(match code {
-                Some(c) => format!("the update failed (exit {c}): its tab says why"),
-                None => "the update failed: its tab says why".into(),
+                Some(c) => refusals::update_failed_exit(Theirs::number(c)).into(),
+                None => refusals::update_failed().into(),
             })),
-            Some(Status::Failed(why)) => Some(Err(format!("the update didn't start: {why}"))),
+            Some(Status::Failed(why)) => Some(Err(refusals::update_starting(why.clone()).into())),
             Some(Status::Lost | Status::LostKept | Status::EndedWhileClosed | Status::Detached(_)) => {
-                Some(Err("its terminal ended".into()))
+                Some(Err(refusals::update_lost().into()))
             }
             _ => None,
         };
@@ -299,7 +304,7 @@ impl Workspace {
     /// How an update asked of a machine's daemon ended: the version it
     /// runs now (`0.2.0+a1b2c3d`), or why not. Its card shows the build its
     /// daemon's welcome says, never the update's report.
-    pub fn on_updated(&mut self, machine: &MachineId, result: Result<String, String>) {
+    pub fn on_updated(&mut self, machine: &MachineId, result: Result<String, Said>) {
         if !self.machine_settings.cards.get(machine).is_some_and(|c| c.updating == Some(Updating::Daemon)) {
             return;
         }
@@ -310,22 +315,22 @@ impl Workspace {
     /// runs now, when known), and "Update all" hears of it. Its build is
     /// left to its daemon, whose new connection's welcome says the new one,
     /// before or after this.
-    fn update_ended(&mut self, machine: &MachineId, ended: Result<Option<String>, String>) {
+    fn update_ended(&mut self, machine: &MachineId, ended: Result<Option<String>, Said>) {
         let card = self.machine_settings.card(machine);
         card.updating = None;
         card.update = match &ended {
-            Ok(Some(v)) => Said::done(&format!("Updated to {}", version_shown(v))),
-            Ok(None) => Said::done("Updated"),
-            Err(why) => Said::refused(why.clone()),
+            Ok(Some(v)) => CardLine::done(machines::updated_to(Theirs::release(version_shown(v)))),
+            Ok(None) => CardLine::done(machines::updated()),
+            Err(why) => CardLine::refused(why.clone()),
         };
         self.update_all_heard(machine, &ended);
     }
 
     /// `machine.update <machine> [<version>]` (the latest with none), and
     /// `machine.match <machine>`: what a card's buttons do.
-    pub(in super::super) fn update_command(&mut self, args: &[String], matching: bool) -> Result<(), String> {
-        let name = if matching { "machine.match" } else { "machine.update" };
-        let [who, rest @ ..] = args else { return Err(format!("which machine? `{name}` needs it")) };
+    pub(in super::super) fn update_command(&mut self, args: &[String], matching: bool) -> Result<(), Said> {
+        let usage = if matching { "machine.match <machine>" } else { "machine.update <machine> [<version>]" };
+        let [who, rest @ ..] = args else { return Err(refusals::usage(Theirs::code(usage)).into()) };
         let id = self.machines.find(who)?.id.clone();
         let update = if matching { Update::Match } else { Update::To(rest.first().cloned()) };
         self.update_machine(&id, update)

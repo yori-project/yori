@@ -3,16 +3,14 @@
 //! for each write the client crate tells, and one for each fold of writes
 //! it counted rather than told.
 
+use crate::language::Message;
+use crate::language::messages::chat as says;
 use yori_client::session_chat::Replaced;
 
 /// The line for `replaced`.
-pub fn line(replaced: &Replaced) -> String {
-    let items = match replaced {
+pub fn line(replaced: &Replaced) -> Message {
+    says::replaced(match replaced {
         Replaced::Items { items, .. } => items.len() as u64,
         Replaced::More { items, .. } => *items,
-    };
-    match items {
-        1 => "1 item from a newer Yori was replaced here".into(),
-        n => format!("{n} items from a newer Yori were replaced here"),
-    }
+    })
 }

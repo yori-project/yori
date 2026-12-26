@@ -39,6 +39,11 @@ impl Installs {
         matches!(self.machines.get(machine), Some(Look::Looking(None)))
     }
 
+    /// Whether the last look at `machine` failed, with nothing known of it.
+    pub fn failed(&self, machine: &MachineId) -> bool {
+        matches!(self.machines.get(machine), Some(Look::Failed))
+    }
+
     /// How many looks have been asked for and aren't back yet.
     pub fn pending(&self) -> usize {
         self.machines.values().filter(|l| matches!(l, Look::Looking(_))).count()

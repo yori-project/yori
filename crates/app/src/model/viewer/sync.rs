@@ -3,6 +3,7 @@
 
 use super::super::highlight;
 use super::{Editor, HIGHLIGHT_MAX, INLINE_HIGHLIGHT_MAX, Shown, Viewer, shown_lines};
+use crate::language::Said;
 use std::path::{Path, PathBuf};
 use yori_client::files::Stamp;
 
@@ -24,18 +25,8 @@ impl Viewer {
     pub fn ensure_cursor_visible(&mut self) {
         let Some(ed) = &self.editor else { return };
         let (line, col) = ed.primary_visual();
-        let rows = self.rows.max(1);
-        if line < self.top {
-            self.top = line;
-        } else if line >= self.top + rows {
-            self.top = line + 1 - rows;
-        }
-        let cols = self.cols.max(4);
-        if col < self.left {
-            self.left = col.saturating_sub(4);
-        } else if col >= self.left + cols {
-            self.left = col + 4 - cols;
-        }
+        self.top = super::viewport::following(line, self.top, self.rows, 0);
+        self.left = super::viewport::following(col, self.left, self.cols, 4);
     }
 
     /// Rebuild `Doc.lines`, `Doc.size`, syntax spans, and find matches after an edit.
@@ -64,7 +55,7 @@ impl Viewer {
                 } else {
                     doc.spans.clear();
                     doc.language = None;
-                    doc.plain_why = Some("not highlighted: over 1 MiB".into());
+                    doc.plain_why = Some(super::doc::too_big_to_highlight());
                     self.highlight_stale = false;
                 }
             }
@@ -106,7 +97,7 @@ impl Viewer {
     }
 
     /// Record that a save failed (`changed_on_disk` sets the conflict banner).
-    pub fn take_save_failure(&mut self, why: String, changed_on_disk: bool) {
+    pub fn take_save_failure(&mut self, why: Said, changed_on_disk: bool) {
         self.saving = false;
         self.save_gen = None;
         if changed_on_disk {

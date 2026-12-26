@@ -24,7 +24,8 @@ pub(super) fn strip(c: &mut Canvas, p: &Panel, top: Rect, images: &[Icon]) -> Re
         let marked = p.browser.focus == Some(hit) || c.look.hover.as_ref() == Some(&target);
         let edge = if marked { c.ui().focus } else { c.ui().dialog_border };
         c.s.boxed(r, edge.with_alpha(0.), edge, 1., 0.);
-        c.s.hit_area(r, target, format!("Screenshot {} of {}", i + 1, images.len()));
+        let label = c.look.show(says::screenshot(Theirs::number(i + 1), Theirs::number(images.len())));
+        c.s.hit_area(r, target, label);
         x = r.right() + GAP;
     }
     below(top, height)
@@ -41,19 +42,28 @@ pub(in crate::ui) fn enlarged(s: &mut Scene, p: &Panel, look: &Look, fonts: &mut
     c.s.cursor = None;
     c.s.extension_controls.clear();
     c.s.rect(window, ui.window.with_alpha(0.95), 0.);
-    c.s.hit_area(window, Target::Panel(p.generation, Hit::Browse(Nav::Image(None))), "Close screenshot");
+    let close = c.look.show(says::close_screenshot());
+    c.s.hit_area(window, Target::Panel(p.generation, Hit::Browse(Nav::Image(None))), close);
     let image = &images[index];
     picture(&mut c, largest(image.size(), window.inset(MARGIN, MARGIN, FOOT, MARGIN)), image);
     let foot = Rect::new(0., h - FOOT + 15., w, 34.);
-    let count = format!("{} / {}", index + 1, images.len());
     let set = Type { face: Face::UiMedium, size: look.ui_size, colour: ui.secondary };
-    let hint = if images.len() > 1 { count } else { "Esc or click to close".into() };
-    let middle = (w - c.measure(set, &hint)) / 2.;
+    let place = says::place(Theirs::number(index + 1), Theirs::number(images.len()));
+    let hint = c.look.show(if images.len() > 1 { place } else { says::esc_closes() });
+    let middle = (w - c.measure(set, hint.text())) / 2.;
     c.text(Rect { x: middle, ..foot }, set, hint);
     if images.len() > 1 {
         let step = |by| Nav::Image(Some((index + by) % images.len()));
-        nav(&mut c, p, Rect { x: w / 2. - 142., w: 92., ..foot }, step(images.len() - 1), "Previous");
-        nav(&mut c, p, Rect { x: w / 2. + 50., w: 92., ..foot }, step(1), "Next");
+        let previous = button_width(&mut c, words::previous(), 92.);
+        nav(
+            &mut c,
+            p,
+            Rect { x: w / 2. - 50. - previous, w: previous, ..foot },
+            step(images.len() - 1),
+            words::previous(),
+        );
+        let next = button_width(&mut c, words::next(), 92.);
+        nav(&mut c, p, Rect { x: w / 2. + 50., w: next, ..foot }, step(1), words::next());
     }
 }
 

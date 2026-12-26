@@ -9,6 +9,7 @@ use super::menu_look::{self, Lit};
 use super::panemenu::{EDGE, PAD};
 use super::scene::{Item, Look, Scene, Target, baseline};
 use super::text::{Face, Fonts};
+use crate::language::messages::settings;
 use crate::model::layout::Rect;
 use crate::model::workspace::{Choices, DROPDOWN_ROWS, Dropdown, Workspace};
 
@@ -25,11 +26,11 @@ pub fn draw(s: &mut Scene, w: &Workspace, list: &Dropdown, look: &Look, fonts: &
         return;
     };
     let (ww, wh) = s.size;
-    s.hit_area(Rect::new(0.0, 0.0, ww, wh), Target::DropdownOutside, "");
+    s.unnamed_area(Rect::new(0.0, 0.0, ww, wh), Target::DropdownOutside);
     // Every button stays clickable: its own closes the list, another's
     // opens that one's in its place.
     for (row, rect) in s.dropdown_buttons.clone() {
-        s.hit_area(rect, Target::DropdownButton(row), "");
+        s.unnamed_area(rect, Target::DropdownButton(row));
     }
     let choices = w.dropdown_choices(list.row);
     let shown = choices.count().min(DROPDOWN_ROWS);
@@ -38,7 +39,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, list: &Dropdown, look: &Look, fonts: &
     let y = if below + height + EDGE <= wh { below } else { (button.y - GAP - height).max(EDGE) };
     let card = Rect::new(button.x, y.round(), button.w, height);
     menu_look::card(s, &look.theme.ui, card);
-    s.hit_area(card, Target::DropdownCard, "");
+    s.unnamed_area(card, Target::DropdownCard);
     let more = choices.count() > shown;
     let at = Rows { list, card, choices: &choices, more };
     rows(s, w, look, fonts, &at);
@@ -75,7 +76,7 @@ fn rows(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, at: &Rows)
             (false, true) => (Face::Ui, ui.text),
             (false, false) => (Face::Ui, ui.secondary),
         };
-        let label = fonts.fit(face, size, name, (row.w - 20.0).max(0.0));
+        let label = fonts.fit_shown(face, size, look.languages.show(&name), (row.w - 20.0).max(0.0));
         s.items.push(Item::Text {
             x: row.x + 10.0,
             baseline: baseline(fonts, face, size, row.y, ROW),
@@ -85,7 +86,7 @@ fn rows(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, at: &Rows)
             colour,
             text: label,
         });
-        s.hit_area(row, target, format!("{} option: {name}", list.row.name()));
+        s.hit_area(row, target, look.show(settings::option(list.row.name(), name)));
     }
 }
 

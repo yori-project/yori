@@ -15,6 +15,8 @@
 //! for.
 
 use super::*;
+use crate::language::Theirs;
+use crate::language::messages::refusals;
 use crate::model::layout::WindowId as Win;
 
 /// What each window has of the app's own, in
@@ -148,9 +150,9 @@ impl App {
         self.winit_ids.get(&id).copied()
     }
 
-    /// Every OS window.
+    /// Every OS window (ordinary workspace windows and dedicated review windows).
     pub(super) fn os_windows(&self) -> impl Iterator<Item = &Arc<Window>> {
-        self.wins.values().filter_map(|w| w.surface.as_ref()).map(|s| &s.window)
+        self.wins.values().filter_map(|w| w.surface.as_ref()).map(|s| &s.window).chain(self.reviews.os_windows())
     }
 
     /// Ask window `window` for a frame: now, or once a display refresh has
@@ -193,6 +195,7 @@ impl App {
         for w in self.wins.keys().copied().collect::<Vec<_>>() {
             self.redraw_in(w);
         }
+        self.redraw_all_reviews();
     }
 
     /// The windows whose frames are due by now get them; when the next is
@@ -266,7 +269,7 @@ impl App {
             }
             if let Err(why) = self.open_os_window(event_loop, w) {
                 eprintln!("yori-app: {why}");
-                self.workspace.say(why);
+                self.workspace.say(refusals::window_not_opened(Theirs::error(why)));
             }
         }
         self.follow_model();
@@ -281,6 +284,7 @@ impl App {
         }
         self.retitle();
         self.redraw_stale();
+        self.sync_review_windows(event_loop);
     }
 
     /// Each window's title, for the Dock's list, Mission Control and
@@ -295,7 +299,8 @@ impl App {
             .wins
             .keys()
             .map(|w| {
-                let t = self.workspace.layout.active_in(*w).map(|t| self.workspace.tab_title(t.id));
+                let t = self.workspace.layout.active_in(*w);
+                let t = t.map(|t| self.workspace.languages.show(&self.workspace.tab_title(t.id)).text().to_string());
                 (*w, t.filter(|t| !t.is_empty()).unwrap_or_else(|| "Yori".into()))
             })
             .collect();

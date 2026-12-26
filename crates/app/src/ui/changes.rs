@@ -16,6 +16,7 @@ mod syntax;
 
 use super::scene::{Item, Look, Scene, Target, baseline, clip, over};
 use super::text::{Face, Fonts};
+use crate::language::{Message, Shown};
 use crate::model::changes::Hit;
 use crate::model::layout::{PaneId, Rect};
 use crate::model::theme::Rgba;
@@ -34,7 +35,7 @@ pub(super) use diff::{DiffAt, diff};
 pub use switcher::switcher;
 
 #[allow(clippy::too_many_arguments)] // one run of text: where, in what, and what
-fn text(s: &mut Scene, fonts: &Fonts, face: Face, size: f32, x: f32, y: f32, h: f32, colour: Rgba, t: String) {
+fn text(s: &mut Scene, fonts: &Fonts, face: Face, size: f32, x: f32, y: f32, h: f32, colour: Rgba, t: Shown) {
     s.items.push(Item::Text {
         x,
         baseline: baseline(fonts, face, size, y, h),
@@ -56,16 +57,17 @@ fn button(
     y: f32,
     h: f32,
     size: f32,
-    label: &str,
+    label: Message,
     target: Target,
 ) -> f32 {
     let ui = &look.theme.ui;
-    let w = fonts.measure(Face::UiMedium, size, label) + 24.0;
+    let label = look.show(label);
+    let w = fonts.measure(Face::UiMedium, size, label.text()) + 24.0;
     let r = Rect::new(right - w, y, w, h);
     let hovered = look.hover.as_ref() == Some(&target);
     s.rect(r, if hovered { ui.selected } else { over(ui.text.with_alpha(0.1), ui.pane) }, h / 2.0);
-    text(s, fonts, Face::UiMedium, size, r.x + 12.0, r.y, r.h, ui.text, label.to_string());
-    s.hit_area(r, target, label.to_string());
+    text(s, fonts, Face::UiMedium, size, r.x + 12.0, r.y, r.h, ui.text, label.clone());
+    s.hit_area(r, target, label);
     r.x
 }
 
@@ -78,7 +80,7 @@ fn segments(
     rect: Rect,
     inner_h: f32,
     size: f32,
-    options: &[(&str, bool, Target)],
+    options: &[(Shown, bool, Target)],
     fill: bool,
 ) {
     let ui = &look.theme.ui;
@@ -88,7 +90,7 @@ fn segments(
         let each = (rect.w - 2.0 * pad - 4.0 * (options.len() as f32 - 1.0)) / options.len() as f32;
         vec![each; options.len()]
     } else {
-        options.iter().map(|(l, _, _)| fonts.measure(Face::Ui, size, l) + 16.0).collect()
+        options.iter().map(|(l, _, _)| fonts.measure(Face::Ui, size, l.text()) + 16.0).collect()
     };
     let mut x = rect.x + pad;
     for ((label, on, target), w) in options.iter().zip(widths) {
@@ -98,18 +100,18 @@ fn segments(
         } else if look.hover.as_ref() == Some(target) {
             s.rect(b, ui.selected, b.h / 2.0);
         }
-        let tw = fonts.measure(Face::Ui, size, label);
+        let tw = fonts.measure(Face::Ui, size, label.text());
         let tx = if fill { b.x + (b.w - tw) / 2.0 } else { b.x + 8.0 };
-        text(s, fonts, Face::Ui, size, tx, b.y, b.h, if *on { ui.text } else { ui.muted }, label.to_string());
-        s.hit_area(b, target.clone(), label.to_string());
+        text(s, fonts, Face::Ui, size, tx, b.y, b.h, if *on { ui.text } else { ui.muted }, label.clone());
+        s.hit_area(b, target.clone(), label.clone());
         x += w + if fill { 4.0 } else { 2.0 };
     }
 }
 
 /// The width of the Layout buttons, for placing them from the right.
-fn segments_width(fonts: &mut Fonts, size: f32, labels: &[&str]) -> f32 {
-    labels.iter().map(|l| fonts.measure(Face::Ui, size, l) + 16.0).sum::<f32>()
-        + 2.0 * (labels.len() as f32 - 1.0)
+fn segments_width(fonts: &mut Fonts, size: f32, options: &[(Shown, bool, Target)]) -> f32 {
+    options.iter().map(|(l, _, _)| fonts.measure(Face::Ui, size, l.text()) + 16.0).sum::<f32>()
+        + 2.0 * (options.len() as f32 - 1.0)
         + 4.0
 }
 
@@ -188,8 +190,8 @@ pub fn draw(
     let left = Rect::new(rect.x, rect.y, left_w, rect.h);
     let right = Rect::new(rect.x + left_w + gap, rect.y, (rect.w - left_w - gap).max(0.0), rect.h);
     s.rect(right, blocks::card_fill(ui), blocks::CARD_RADIUS);
-    s.hit_area(left, Target::Changes(id, Hit::Files), "");
-    s.hit_area(right, Target::Changes(id, Hit::Diff), "");
+    s.unnamed_area(left, Target::Changes(id, Hit::Files));
+    s.unnamed_area(right, Target::Changes(id, Hit::Diff));
     let mut canvas = super::canvas::Canvas { s: &mut *s, look, fonts: &mut *fonts };
     let asking = w.win().prompt.is_some();
     file_list::draw(&mut canvas, file_list::Card { pane: id, view, asking }, left);

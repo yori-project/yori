@@ -20,13 +20,13 @@ pub(super) fn load(config: &Path, last: &QuickActions, problems: &mut Vec<String
     };
     match parse(&text, &last.surfaces) {
         Ok(parsed) => {
-            problems.extend(parsed.problems.into_iter().map(|p| format!("{FILE} {p}")));
+            problems.extend(parsed.problems.into_iter().map(|p| crate::language::Languages::english(&p.of(FILE))));
             let read = QuickActions { actions: parsed.actions, surfaces: parsed.surfaces };
             problems.extend(missing_icons(config, &read));
             read
         }
         Err(problem) => {
-            problems.push(format!("{FILE} {problem}"));
+            problems.push(crate::language::Languages::english(&problem.of(FILE)));
             last.clone()
         }
     }

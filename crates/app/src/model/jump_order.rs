@@ -6,6 +6,7 @@
 //! match, then the one used last, then the list's order.
 
 use super::jump::{Found, Target};
+use crate::language::{Message, messages};
 
 /// The results each group is given before any group gets more, so a group
 /// with many never hides another's.
@@ -28,12 +29,12 @@ impl Group {
     const ALL: [Group; 4] = [Group::Places, Group::Snippets, Group::QuickActions, Group::Actions];
 
     /// Its label over its results.
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> Message {
         match self {
-            Group::Places => "Sessions and tabs",
-            Group::Snippets => "Snippets",
-            Group::QuickActions => "Quick actions",
-            Group::Actions => "Commands",
+            Group::Places => messages::jump::places(),
+            Group::Snippets => messages::snippets::title(),
+            Group::QuickActions => messages::settings::section_quick_actions(),
+            Group::Actions => messages::jump::actions(),
         }
     }
 }

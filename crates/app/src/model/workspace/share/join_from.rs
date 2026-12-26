@@ -6,6 +6,8 @@
 use super::super::super::machines::MachineId;
 use super::super::super::share::{ShareEffect, join_from};
 use super::super::{Effect, Workspace};
+use crate::language::messages::sharing;
+use crate::language::{Said, Theirs};
 use crate::model::no_relay::no_relay;
 use yori_client::{JoinFrom, NoRelay};
 
@@ -28,22 +30,22 @@ impl Workspace {
     /// The line under "They join from", while the dialog is open. The
     /// relay is the one the code shown waits at, where it is a code for
     /// anywhere, else the machine's home relay as last told.
-    pub fn share_where_line(&self) -> Option<String> {
+    pub fn share_where_line(&self) -> Option<Said> {
         let share = self.win().share.as_ref()?;
         if let Some(why) = self.share_no_relay() {
             return Some(why);
         }
         let relay = self.share_anywhere().and_then(|address| join_from::relay_of(&address));
         let relay = relay.or_else(|| share.relay.clone().and_then(Result::ok));
-        Some(join_from::where_line(share.from, &share.machine_name, relay.as_deref()))
+        Some(join_from::where_line(share.from, &share.machine_name, relay.as_deref()).into())
     }
 
     /// Why no code for anywhere can be made, while anywhere is chosen and
     /// the machine told it has no relay.
-    pub fn share_no_relay(&self) -> Option<String> {
+    pub fn share_no_relay(&self) -> Option<Said> {
         let share = self.win().share.as_ref().filter(|s| s.from == JoinFrom::Anywhere)?;
         let why = share.relay.clone()?.err()?;
-        Some(format!("{}: no code for anywhere can be made.", no_relay(&share.machine_name, why)))
+        Some(sharing::no_code_anywhere(no_relay(Theirs::name(&share.machine_name), why)).into())
     }
 
     /// The `y1:` address of the code shown, where it is a code for

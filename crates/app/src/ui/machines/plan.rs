@@ -4,19 +4,25 @@
 
 use super::home_relay::{HomeRelayPlan, home_relay_plan};
 use super::version::{VersionPlan, version_plan};
-use super::{BUTTON, CHIP, FIELD, LABEL, LINE, PAD, ROW, WIDE, wrap};
+use super::{BUTTON, CHIP, FIELD, LABEL, LINE, PAD, ROW, WIDE};
+use crate::language::messages::{machines, settings};
+use crate::language::{Message, Shown, Theirs};
 use crate::model::machines::MachineView;
 use crate::model::theme::Rgba;
-use crate::model::workspace::{CardField, CardState, Foot, Question, Said, Typing, Workspace, foot};
+use crate::model::workspace::{CardField, CardLine, CardState, Foot, Question, Typing, Workspace, foot};
 use crate::ui::scene::Look;
 use crate::ui::text::{Face, Fonts};
+
+/// A line a card says: its words, their colour, and whether a done dot
+/// goes before them.
+pub(super) type Line = (Shown, Rgba, bool);
 
 /// What a card's foot holds: its question's lines, or its buttons.
 pub(super) enum FootPlan {
     /// The buttons it offers, and how the last try went.
-    Buttons(Foot, Option<Said>, bool),
+    Buttons(Foot, Option<CardLine>, bool),
     /// The question, its lines.
-    Asking(Question, Vec<String>),
+    Asking(Question, Vec<Shown>),
 }
 
 /// Everything a card draws, measured: its height, before it is drawn.
@@ -26,15 +32,15 @@ pub(super) struct Plan<'a> {
     /// Labels above values.
     pub(super) narrow: bool,
     /// Lines under the name field: (text, colour, a done dot).
-    pub(super) name_lines: Vec<(String, Rgba, bool)>,
+    pub(super) name_lines: Vec<Line>,
     /// Lines under the SSH address field.
-    pub(super) ssh_lines: Vec<(String, Rgba, bool)>,
+    pub(super) ssh_lines: Vec<Line>,
     /// Suggestions shown under the SSH address field.
     pub(super) suggest: bool,
     pub(super) foot: FootPlan,
     pub(super) version: VersionPlan,
     /// Its home relay address row (editable for owned online machines).
-    pub(super) home_relay: HomeRelayPlan,
+    pub(super) home_relay: Option<HomeRelayPlan>,
     /// Its "Reach from anywhere": none on this machine.
     pub(super) relay: super::relay::RelayPlan,
     /// Its forwards: none on a machine shared with this home.
@@ -44,10 +50,11 @@ pub(super) struct Plan<'a> {
     pub(super) height: f32,
 }
 
-pub(super) fn said_line(said: &Option<Said>, look: &Look) -> Option<(String, Rgba, bool)> {
+pub(super) fn said_line(said: &Option<CardLine>, look: &Look) -> Option<Line> {
     let ui = &look.theme.ui;
     said.as_ref().map(|s| {
-        if s.refused { (s.text.clone(), ui.needs_you_text, false) } else { (s.text.clone(), ui.running, true) }
+        let words = look.show(s.text.clone());
+        if s.refused { (words, ui.needs_you_text, false) } else { (words, ui.running, true) }
     })
 }
 
@@ -66,7 +73,11 @@ pub(super) fn plan<'a>(w: &Workspace, look: &Look, fonts: &mut Fonts, m: &'a Mac
     let ssh_lines = wrapped(fonts, small, ssh_lines(look, ssh_typing, &card), value_w);
     let suggest = ssh_typing.is_some() && !w.ssh_suggestions().is_empty();
     let foot = match card.asking {
-        Some(q) => FootPlan::Asking(q, wrap(fonts, Face::Ui, look.ui_size, &w.card_question(&m.id, q), inner)),
+        Some(q) => {
+            let words = w.card_question(&m.id, q).map(|asked| look.show(asked));
+            let lines = words.map(|words| fonts.wrap(Face::Ui, look.ui_size, &words, inner));
+            FootPlan::Asking(q, lines.unwrap_or_default())
+        }
         None => FootPlan::Buttons(foot(m), card.foot.clone(), card.removing),
     };
     let version = version_plan(w, look, fonts, m, inner);
@@ -107,7 +118,7 @@ impl Plan<'_> {
             height += CHIP + 6.0;
         }
         height += self.ssh_lines.len() as f32 * LINE;
-        height += self.home_relay.height + self.relay.height + self.forwards.height;
+        height += self.home_relay.as_ref().map_or(0.0, |relay| relay.height) + self.relay.height + self.forwards.height;
         height += 8.0 + 1.0;
         height += match &self.foot {
             FootPlan::Buttons(..) => 12.0 + BUTTON + PAD,
@@ -119,15 +130,15 @@ impl Plan<'_> {
 
 /// The lines under the name field: what the name is, a rename elsewhere
 /// or under way while it's typed in, and how the last went.
-fn name_lines(look: &Look, typing: Option<&Typing>, card: &CardState) -> Vec<(String, Rgba, bool)> {
+fn name_lines(look: &Look, typing: Option<&Typing>, card: &CardState) -> Vec<Line> {
     let ui = &look.theme.ui;
-    let mut lines = vec![("Only this machine calls it that; it's reached by its key.".to_string(), ui.label, false)];
+    let mut lines = vec![(look.show(machines::only_here()), ui.label, false)];
     if let Some(t) = typing {
         if let Some(now) = &t.elsewhere {
-            lines.push((format!("renamed to {now} elsewhere"), ui.accent, false));
+            lines.push((look.show(machines::renamed_elsewhere(Theirs::name(now))), ui.accent, false));
         }
         if t.saving {
-            lines.push(("Renaming…".into(), ui.label, false));
+            lines.push((look.show(machines::renaming()), ui.label, false));
         }
     }
     lines.extend(said_line(&card.name, look));
@@ -136,13 +147,13 @@ fn name_lines(look: &Look, typing: Option<&Typing>, card: &CardState) -> Vec<(St
 
 /// The lines under the SSH address: what becomes of its port and that
 /// it's saving while it's typed in, and how the last change went.
-fn ssh_lines(look: &Look, typing: Option<&Typing>, card: &CardState) -> Vec<(String, Rgba, bool)> {
+fn ssh_lines(look: &Look, typing: Option<&Typing>, card: &CardState) -> Vec<Line> {
     let ui = &look.theme.ui;
     let mut lines = Vec::new();
     if let Some(t) = typing {
-        lines.extend(port_line(t).map(|line| (line, ui.label, false)));
+        lines.extend(port_line(t).map(|line| (look.show(line), ui.label, false)));
         if t.saving {
-            lines.push(("Saving…".into(), ui.label, false));
+            lines.push((look.show(settings::saving()), ui.label, false));
         }
     }
     lines.extend(said_line(&card.ssh, look));
@@ -151,24 +162,26 @@ fn ssh_lines(look: &Look, typing: Option<&Typing>, card: &CardState) -> Vec<(Str
 
 /// What becomes of the SSH address's port with what's typed: kept with
 /// the same address, gone with a new one.
-fn port_line(t: &Typing) -> Option<String> {
+fn port_line(t: &Typing) -> Option<Message> {
     let had = t.had_ssh.as_ref()?;
-    let p = had.port?;
-    Some(if t.text.trim() == had.address {
-        format!("Port {p} is kept with this address.")
-    } else {
-        format!("Port {p} goes with a new address.")
-    })
+    Some(port_stays(had.port?, t.text.trim() == had.address))
+}
+
+/// What becomes of an SSH address's `port` with what's typed: kept with the
+/// `same` address, gone with a new one.
+pub(in crate::ui) fn port_stays(port: u16, same: bool) -> Message {
+    let port = Theirs::number(port);
+    if same { machines::port_kept(port) } else { machines::port_goes(port) }
 }
 
 /// `lines` wrapped to `width` at `size` (a done dot takes 12 px), the dot
 /// on each one's first line.
-fn wrapped(fonts: &mut Fonts, size: f32, lines: Vec<(String, Rgba, bool)>, width: f32) -> Vec<(String, Rgba, bool)> {
+pub(super) fn wrapped(fonts: &mut Fonts, size: f32, lines: Vec<Line>, width: f32) -> Vec<Line> {
     lines
         .into_iter()
         .flat_map(|(t, c, dot)| {
             let room = if dot { width - 12.0 } else { width };
-            let lines = wrap(fonts, Face::Ui, size, &t, room.max(0.0));
+            let lines = fonts.wrap(Face::Ui, size, &t, room.max(0.0));
             lines.into_iter().enumerate().map(move |(i, l)| (l, c, dot && i == 0)).collect::<Vec<_>>()
         })
         .collect()

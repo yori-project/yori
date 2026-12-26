@@ -4,6 +4,8 @@
 
 use super::super::super::machines::{MachineId, MachineView, Place, Reach};
 use super::super::{Daemon, Workspace};
+use crate::language::messages::{footer, refusals};
+use crate::language::{Said, Theirs};
 use std::collections::BTreeSet;
 use yori_client::SessionId;
 
@@ -83,6 +85,8 @@ impl Workspace {
             .map(|((p, t), f)| ((if which(&p) { to(&p) } else { p }, t), f))
             .collect();
         s.own = std::mem::take(&mut s.own).into_iter().map(|(p, o)| (if which(&p) { to(&p) } else { p }, o)).collect();
+        s.confirmed =
+            std::mem::take(&mut s.confirmed).into_iter().map(|p| if which(&p) { to(&p) } else { p }).collect();
         if let Some((p, _)) = s.selected.as_mut()
             && which(p)
         {
@@ -131,36 +135,35 @@ impl Workspace {
 
     /// Whether `machine` answers edits now, or why not: listed since
     /// launch, and reached (an edit is never queued).
-    pub(in super::super) fn reachable(&self, machine: &MachineId) -> Result<(), String> {
+    pub(in super::super) fn reachable(&self, machine: &MachineId) -> Result<(), Said> {
         if let Some(why) = self.refused_on(machine) {
             return Err(why);
         }
         match self.machines.get(machine) {
             Some(m) if m.listed => Ok(()),
-            Some(m) if m.kind == super::super::super::machines::Kind::Local => {
-                Err("not connected to the daemon".into())
-            }
-            Some(m) => Err(format!("{} isn't connected yet", m.name)),
-            None => Err("that machine is no longer dialed".into()),
+            Some(m) if m.kind == super::super::super::machines::Kind::Local => Err(refusals::not_connected().into()),
+            Some(m) => Err(refusals::not_connected_yet(Theirs::name(&m.name)).into()),
+            None => Err(refusals::no_longer_dialed().into()),
         }
     }
 
     /// What a pane on `machine` says while it can't show its terminal
     /// (its machine not listed since launch, or not answering): `None`
     /// once it can attach.
-    pub(in super::super) fn waiting_note(&self, machine: &MachineId) -> Option<String> {
+    pub(in super::super) fn waiting_note(&self, machine: &MachineId) -> Option<Said> {
         let m = self.machines.get(machine)?;
         if m.kind == super::super::super::machines::Kind::Local {
             return match (&self.daemon, m.listed) {
                 (Daemon::Connected, true) => None,
-                (Daemon::Unavailable(_), _) => Some("not connected to the daemon".into()),
-                _ => Some("connecting to the daemon…".into()),
+                (Daemon::Unavailable(_), _) => Some(refusals::not_connected().into()),
+                _ => Some(footer::connecting().into()),
             };
         }
+        let connecting = || refusals::connecting_to(Theirs::name(&m.name)).into();
         match (&m.reach, m.listed) {
             (r, true) if r.answers() => None,
-            (Reach::Connecting, _) => Some(format!("connecting to {}…", m.name)),
-            (r, _) => r.refusal(&m.name).or_else(|| Some(format!("connecting to {}…", m.name))),
+            (Reach::Connecting, _) => Some(connecting()),
+            (r, _) => Some(r.refusal(&m.name).unwrap_or_else(connecting)),
         }
     }
 

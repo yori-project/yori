@@ -1,4 +1,5 @@
 use super::*;
+use crate::language::messages::extensions as says;
 
 #[test]
 fn only_a_missing_ticket_on_a_verified_portable_helper_allows_a_lookup() {
@@ -40,10 +41,7 @@ fn only_a_missing_ticket_on_a_verified_portable_helper_allows_a_lookup() {
 fn an_expired_deadline_or_closed_panel_stops_verification() {
     let (sender, requests) = std::sync::mpsc::sync_channel(1);
     let mut command = Command::new("/usr/bin/true");
-    assert_eq!(run_check(&mut command, &requests, Instant::now()), Err(REFUSED));
+    assert_eq!(run_check(&mut command, &requests, Instant::now()), Err(says::not_notarised()));
     drop(sender);
-    assert_eq!(
-        run_check(&mut command, &requests, Instant::now() + Duration::from_secs(1)),
-        Err("Panel closed before opening")
-    );
+    assert_eq!(run_check(&mut command, &requests, Instant::now() + Duration::from_secs(1)), Err(says::stopped()));
 }

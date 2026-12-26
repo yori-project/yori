@@ -5,6 +5,8 @@ use super::super::canvas::Canvas;
 use super::super::scene::{Target, baseline};
 use super::super::text::Face;
 use super::{Editing, group_icon, text};
+use crate::language::Theirs;
+use crate::language::messages::files;
 use crate::model::layout::Rect;
 use crate::model::machines::MachineId;
 use yori_client::{GroupId, PinItem};
@@ -42,8 +44,8 @@ pub(super) fn group_row(c: &mut Canvas, row: Rect, g: &GroupRow, e: &Editing, on
     let shown = c.fonts.fit(Face::UiMedium, base, g.name, (row.right() - 4.0 - nx).max(0.0));
     let colour = if hovered { ui.text } else { ui.secondary };
     let b = baseline(c.fonts, Face::UiMedium, base, row.y, row.h);
-    text(c.s, nx, b, Face::UiMedium, base, colour, shown);
-    c.s.hit_area(row, target, format!("Group {} on {on}: double-click to rename", g.name));
+    text(c.s, nx, b, Face::UiMedium, base, colour, c.look.show(Theirs::name(shown)));
+    c.s.hit_area(row, target, c.look.show(files::group_on(Theirs::name(g.name), Theirs::name(on))));
 }
 
 /// Renaming: a field in the row, the accent's ring, the caret after the
@@ -57,7 +59,7 @@ fn renaming(c: &mut Canvas, row: Rect, g: &GroupRow, typed: &str) {
     let shown = c.fonts.fit(Face::UiMedium, base, typed, (field.w - 14.0).max(0.0));
     let tw = c.fonts.measure(Face::UiMedium, base, &shown);
     let b = baseline(c.fonts, Face::UiMedium, base, row.y, row.h);
-    text(c.s, nx, b, Face::UiMedium, base, ui.text, shown);
+    text(c.s, nx, b, Face::UiMedium, base, ui.text, c.look.show(Theirs::typed(shown)));
     c.s.rect(Rect::new(nx + tw + 1.0, row.y + (row.h - 14.0) / 2.0, 1.5, 14.0), ui.accent, 0.0);
-    c.s.hit_area(field, Target::GroupName { machine: g.machine.clone(), group: g.group }, "");
+    c.s.unnamed_area(field, Target::GroupName { machine: g.machine.clone(), group: g.group });
 }

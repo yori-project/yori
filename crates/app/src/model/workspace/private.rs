@@ -31,6 +31,8 @@
 
 use super::tabs::{Own, is_provisional};
 use super::*;
+use crate::language::Said;
+use crate::language::messages::refusals;
 use yori_client::{PaneId as SPaneId, Role, TabId as STabId};
 
 /// The most private moves waiting for their machines at once: one asked
@@ -93,7 +95,7 @@ impl Workspace {
     /// guessed), to go private, and only out of a split (a tab's only pane
     /// never goes private); for anyone else it stays,
     /// the bar saying why.
-    pub fn lifts(&self, pane: PaneId) -> Result<Lift, String> {
+    pub fn lifts(&self, pane: PaneId) -> Result<Lift, Said> {
         let stays = match self.movable(pane) {
             Ok(()) => return Ok(Lift::Own),
             Err(why) => why,
@@ -125,27 +127,27 @@ impl Workspace {
     /// nothing is decided here: the daemon answers
     /// ([`Workspace::on_moved_private`]), and the pane stays as it is
     /// until its machine lists the terminal in its new session.
-    pub fn move_to_private(&mut self, pane: PaneId, slot: PrivateSlot) -> Result<(), String> {
+    pub fn move_to_private(&mut self, pane: PaneId, slot: PrivateSlot) -> Result<(), Said> {
         let Some(place) = self.place_of_pane(pane).cloned() else {
-            return Err("only a session's panes move".into());
+            return Err(refusals::only_session_panes().into());
         };
         if is_provisional(&place) {
-            return Err("its session is still starting".into());
+            return Err(refusals::still_starting().into());
         }
         let Some(terminal) = self.panes.get(&pane).and_then(|p| p.terminal.clone()) else {
-            return Err("its terminal is still starting".into());
+            return Err(refusals::still_starting().into());
         };
         // A tab's only pane never goes private:
         // not asked, as `pane.to-tab` isn't; its machine would refuse it.
         if self.alone_in_its_tab(pane) {
-            return Err("it's its tab's only pane".into());
+            return Err(refusals::only_pane().into());
         }
         // Asked already: its machine hasn't answered yet.
         if self.strip.going_private.iter().any(|g| g.from.machine == place.machine && g.terminal == terminal) {
             return Ok(());
         }
         if self.strip.going_private.len() >= MAX_GOING {
-            return Err("too many moves to private sessions are waiting for their machines".into());
+            return Err(refusals::too_many_moves().into());
         }
         let at = match slot {
             PrivateSlot::AfterItsGroup => At::After(place.clone()),
@@ -174,7 +176,7 @@ impl Workspace {
     /// session, which its list has already or soon will
     /// ([`Workspace::adopt_private`]); or its refusal, said on the pane's
     /// bar in its words, nothing changed.
-    pub fn on_moved_private(&mut self, op: u64, result: Result<SessionId, String>) {
+    pub fn on_moved_private(&mut self, op: u64, result: Result<SessionId, Said>) {
         let Some(i) = self.strip.going_private.iter().position(|g| g.op == op) else { return };
         match result {
             Ok(_) => {

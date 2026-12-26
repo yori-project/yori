@@ -14,6 +14,7 @@ use super::super::super::layout::Rect;
 use super::super::super::settings::Notify;
 use super::super::tests::{T, connected, connected_one, started};
 use super::super::{Effect, PaneId};
+use crate::language::InEnglish as _;
 use yori_client::session_chat::{ChatEvent, ChatStatus, DeviceNames, Entry, Happened, MessageNumber, Placed, Standing};
 
 const ME: [u8; 32] = [1; 32];
@@ -189,10 +190,10 @@ fn opening_the_panel_in_a_window_too_narrow_for_it_says_why_in_the_footer() {
     w.run(Command::Chat, &[]).unwrap();
     too_narrow(&mut w);
     assert!(w.chat_shown().is_none());
-    let said = "make the window wider to chat: there's no room for the chat beside the panes";
-    assert_eq!(w.win().message.as_deref(), Some(said));
-    let short = w.win().message_short.as_ref().map(|(_, short)| short.as_str());
-    assert_eq!(short, Some("too narrow to chat"), "where the footer has no room for it all");
+    let said = "make the window wider to chat";
+    assert_eq!(w.message_says().as_deref(), Some(said));
+    let short = w.win().message_short.as_ref().map(|(_, short)| short.in_english());
+    assert_eq!(short.as_deref(), Some("too narrow to chat"), "where the footer has no room for it all");
 }
 
 #[test]
@@ -236,6 +237,29 @@ fn a_message_out_of_view_notifies_and_reading_it_anywhere_withdraws_it() {
     tell(&mut w, &key, ChatEvent::Status(status(0)));
     w.take_effects();
     assert_eq!(w.notifications.showing().count(), 0, "read on another device");
+}
+
+#[test]
+fn a_message_heard_before_its_count_keeps_its_notification() {
+    let (mut w, _, key) = opened();
+    w.run(Command::CollapseChat, &[]).unwrap();
+    tell(&mut w, &key, ChatEvent::Status(status(0)));
+    tell(&mut w, &key, said_by_kai(3));
+    w.take_effects();
+    assert_eq!(w.notifications.showing().count(), 1, "the count still says what it was before the message");
+    tell(&mut w, &key, ChatEvent::Status(status(1)));
+    w.take_effects();
+    assert_eq!(w.notifications.showing().count(), 1);
+}
+
+#[test]
+fn a_message_from_the_persons_own_other_device_notifies_nobody() {
+    let (mut w, _, key) = opened();
+    w.run(Command::CollapseChat, &[]).unwrap();
+    let owners = vec![(ME, yori_client::Role::Owner), (KAI, yori_client::Role::Owner)];
+    tell(&mut w, &key, ChatEvent::Status(ChatStatus { roles: owners, ..status(0) }));
+    tell(&mut w, &key, said_by_kai(3));
+    assert_eq!(w.notifications.shown, 0);
 }
 
 #[test]
@@ -302,5 +326,8 @@ fn a_cards_request_is_asked_once_until_answered() {
     w.chat_click(Hit::Accept(KAI)).unwrap();
     assert_eq!(chats(w.take_effects()), [ChatEffect::Accept { key: key.clone(), device: KAI }]);
     w.on_chat(ChatNotice::Accepted { key: key.clone(), outcome: Err("the chat isn't open here now".into()) });
-    assert_eq!(w.chats.get(&key).unwrap().card_said.as_deref(), Some("the chat isn't open here now"));
+    assert_eq!(
+        w.chats.get(&key).unwrap().card_said.clone().in_english().as_deref(),
+        Some("the chat isn't open here now")
+    );
 }

@@ -34,7 +34,7 @@ async fn remove_is_confirmed_only_while_the_machine_can_be_asked() {
     let Some(Controls::Member { dimmed: Some(why), .. }) = w.person_card_shown().map(|(_, s)| s.controls) else {
         panic!("dimmed");
     };
-    assert_eq!(why, "build isn't answering");
+    assert_eq!(why.in_english(), "build isn't answering");
     w.person_card_remove();
     assert!(shares(w.take_effects()).is_empty(), "nothing asked of a machine that can't be asked");
     assert!(matches!(stage(&w), Stage::Asking(_)), "still asked");
@@ -67,5 +67,5 @@ async fn removing_a_member_asks_first_and_once_done_closes_the_card_and_says_so_
     let what = Changed::Removed { name: "kai".into(), who: key(2), sessions: vec!["term1".into()] };
     w.on_share(ShareNotice::Changed { machine: local, what, by, result: Ok(()) });
     assert_eq!(w.win().person_card, None);
-    assert_eq!(w.footer().as_deref(), Some("kai was removed from term1"));
+    assert_eq!(w.footer_says().as_deref(), Some("kai was removed from term1"));
 }

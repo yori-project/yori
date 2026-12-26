@@ -2,7 +2,7 @@
 //! Quick actions: label, kind, target, pane execution mode, snippet-only icon
 //! & tint picker (+ custom SVG/PNG), surfaces, and machine filter.
 
-use super::{BUTTON, CARD_RADIUS, Hit, PAD, draw_pill, draw_section_label, pill_width};
+use super::{BUTTON, CARD_RADIUS, Hit, PAD, draw_pill, draw_section_label, fitted_text, pill_width, shown_text};
 use crate::model::layout::Rect;
 use crate::model::quick_actions::{
     ActionKind, Builtin, ChosenIcon, Glyph, InPane, Panel, QuickActionDraft, Surface, Tint,
@@ -63,7 +63,7 @@ fn draw_form_header(c: &mut Canvas, draft: &QuickActionDraft, heading: &str, x: 
     if let Some(err) = &draft.error {
         bottom += 4.0;
         let set = Type { face: Face::Ui, size: c.look.ui_size * 11.5 / 13.0, colour: c.ui().needs_you_text };
-        c.fitted(Rect::new(x, bottom, width, 18.0), set, err);
+        fitted_text(c, Rect::new(x, bottom, width, 18.0), set, err);
         bottom += 20.0;
     }
     bottom
@@ -85,11 +85,11 @@ fn draw_label_field(c: &mut Canvas, w: &Workspace, draft: &QuickActionDraft, x: 
     let text_area = Rect::new(box_r.x + 10.0, box_r.y, (box_r.w - 20.0).max(0.0), box_r.h);
     draw_label_selection(c, draft, set, text_area, &text);
     let shown = if text.is_empty() && !focused { "e.g. Run tests".into() } else { text.clone() };
-    c.fitted(text_area, set, &shown);
+    fitted_text(c, text_area, set, &shown);
     if focused {
         draw_label_caret_and_ime(c, draft, set, text_area, &text);
     }
-    c.s.hit_area(box_r, Target::QuickActionsSettings(Hit::LabelField), "Label");
+    c.s.hit_area(box_r, Target::QuickActionsSettings(Hit::LabelField), shown_text(c, "Label"));
     box_r.bottom()
 }
 
@@ -116,7 +116,7 @@ fn draw_label_caret_and_ime(c: &mut Canvas, draft: &QuickActionDraft, set: Type,
         let mw = c.measure(set, marked).min((area.x + area.w - caret_x).max(0.0));
         let box_m = Rect::new(caret_x, area.y + 3.0, mw, 24.0);
         c.s.rect(box_m, c.ui().field, 0.0);
-        c.fitted(box_m, set, marked);
+        fitted_text(c, box_m, set, marked);
         c.s.rect(Rect::new(caret_x, box_m.bottom() - 1.5, mw, 1.5), c.ui().accent, 0.0);
     } else if c.look.focused && c.look.blink_on {
         c.s.rect(caret_r, c.ui().accent, 0.0);
@@ -145,7 +145,7 @@ fn draw_target_section(c: &mut Canvas, w: &Workspace, draft: &QuickActionDraft, 
             _ => "No targets available.",
         };
         let set = Type { face: Face::Ui, size: c.look.ui_size * 11.5 / 13.0, colour: c.ui().muted };
-        c.text(Rect::new(x, y, width, 20.0), set, msg);
+        c.text(Rect::new(x, y, width, 20.0), set, shown_text(c, msg));
         return y + 22.0;
     }
     let choices: Vec<(String, Hit, bool, String)> = options
@@ -163,7 +163,7 @@ fn draw_group_items_section(c: &mut Canvas, w: &Workspace, draft: &QuickActionDr
     let mut y = draw_section_label(c, "Group items", x, area.y, width);
     if draft.items.is_empty() {
         let set = Type { face: Face::Ui, size: c.look.ui_size * 11.5 / 13.0, colour: c.ui().muted };
-        c.text(Rect::new(x, y, width, 20.0), set, "No actions in this group yet. Add one below.");
+        c.text(Rect::new(x, y, width, 20.0), set, shown_text(c, "No actions in this group yet. Add one below."));
         y += 22.0;
     } else {
         let total = draft.items.len();
@@ -174,7 +174,7 @@ fn draw_group_items_section(c: &mut Canvas, w: &Workspace, draft: &QuickActionDr
             let down = Rect::new(rem.x - 28.0, y, 24.0, BUTTON);
             let up = Rect::new(down.x - 28.0, y, 24.0, BUTTON);
             let set = Type { face: Face::UiMedium, size: c.look.ui_size * 12.0 / 13.0, colour: c.ui().text };
-            c.fitted(Rect::new(x + 4.0, y, (up.x - x - 8.0).max(0.0), BUTTON), set, &name);
+            fitted_text(c, Rect::new(x + 4.0, y, (up.x - x - 8.0).max(0.0), BUTTON), set, &name);
             if i > 0 {
                 draw_pill(c, up, "↑", Hit::GroupMoveItem(i, i - 1), false, &format!("Move {name} up in group"));
             }
@@ -251,7 +251,7 @@ fn draw_icon_section(c: &mut Canvas, w: &Workspace, draft: &QuickActionDraft, x:
         let what = if draft.target.is_empty() { draft.kind.label() } else { draft.target.as_str() };
         let note = format!("Automatic icon: uses {what}'s mark");
         let set = Type { face: Face::Ui, size: c.look.ui_size * 11.5 / 13.0, colour: c.ui().muted };
-        c.text(Rect::new(x, y, width, 20.0), set, note);
+        c.text(Rect::new(x, y, width, 20.0), set, shown_text(c, note));
         return y + 20.0;
     }
     let y = draw_glyph_grid(c, draft, x, y, width) + 6.0;
@@ -280,7 +280,7 @@ fn draw_glyph_grid(c: &mut Canvas, draft: &QuickActionDraft, x: f32, y: f32, wid
             Rect::new(at.x + 5.0, at.y + 5.0, 14.0, 14.0),
             if active { tint_colour } else { ui.secondary },
         );
-        c.s.hit_area(at, target, format!("Icon: {}", glyph.word()));
+        c.s.hit_area(at, target, shown_text(c, format!("Icon: {}", glyph.word())));
         cx += cell + 3.0;
     }
     cy + cell
@@ -313,7 +313,7 @@ fn draw_custom_icons(c: &mut Canvas, w: &Workspace, draft: &QuickActionDraft, x:
         c.s.hit_area(
             at,
             Target::QuickActionsSettings(Hit::CustomIcon(icon.file.clone())),
-            format!("Custom icon: {}", icon.file),
+            shown_text(c, format!("Custom icon: {}", icon.file)),
         );
         cx += cell + 4.0;
     }

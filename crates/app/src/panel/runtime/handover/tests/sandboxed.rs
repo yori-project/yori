@@ -75,7 +75,7 @@ fn native_then_portable() {
     let before = saved(&old);
     let asked = review(notebook(release("v1.1.0"), "portable", "panel-v4.wasm"), None);
     // Preflight also needs a pinned release, which these are not.
-    assert_eq!(discovery::still_reviewed(&asked), Err(UNDECIDED));
+    assert_eq!(discovery::still_reviewed(&asked), Err(says::notes_undecided()));
     let bring = review(asked, Some(Notes::Bring));
     discovery::still_reviewed(&bring).unwrap();
     assert_eq!(title(&bring, None), TITLE);

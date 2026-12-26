@@ -11,6 +11,7 @@
 //! through the layout.
 
 use super::machines::{MachineId, Place};
+use crate::language::Said;
 use std::path::{Path, PathBuf};
 use yori_client::files::Stamp;
 use yori_client::find::{Finder, Match, Query};
@@ -23,11 +24,13 @@ mod motions;
 mod selection;
 mod sync;
 mod text_ops;
+pub(crate) mod viewport;
 
-pub use doc::{Doc, Encoding, decode, prepare, roles_of, shown_lines, size_words};
+pub use doc::{Doc, Encoding, decode, prepare, roles_of, shown_lines, size_words, too_big_to_highlight};
 pub use editor::Editor;
 pub use selection::{CursorRange, MultiSelection};
 pub use text_ops::LineEnding;
+pub(crate) use text_ops::char_visual_width;
 
 /// Files up to this size re-highlight synchronously on edit (sub-millisecond).
 /// Larger files up to [`HIGHLIGHT_MAX`] re-highlight off the UI thread.
@@ -55,7 +58,7 @@ pub enum Shown {
     /// Read: its text (or that it's binary).
     Doc(Box<Doc>),
     /// It couldn't be read, and why, in the daemon's words.
-    Failed(String),
+    Failed(Said),
 }
 
 /// A selection in the viewer: from one (line, character) to another,
@@ -119,7 +122,7 @@ pub struct Viewer {
     /// Buffer generation snapshot of the save in flight.
     pub save_gen: Option<u64>,
     /// File changed on disk since it was read: message for Reload / Overwrite UX.
-    pub conflict: Option<String>,
+    pub conflict: Option<Said>,
     /// Whether syntax spans are stale and need a background re-highlight.
     pub highlight_stale: bool,
 }
@@ -251,7 +254,7 @@ impl Viewer {
 
     /// A read failed: say why (what it showed before is kept unless it
     /// had shown nothing yet).
-    pub fn take_failure(&mut self, why: String) {
+    pub fn take_failure(&mut self, why: Said) {
         self.reading = false;
         if !matches!(self.shown, Shown::Doc(_)) {
             self.shown = Shown::Failed(why);

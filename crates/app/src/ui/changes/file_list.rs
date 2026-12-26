@@ -6,6 +6,8 @@
 use super::icons::{BUTTON, Icon, IconButton, icon_button};
 use super::sizes::Sizes;
 use super::{Clipped, blocks, checkbox, head, segments, text};
+use crate::language::Theirs;
+use crate::language::messages::{changes, commands};
 use crate::model::changes::{Hit, List, View, discard_label};
 use crate::model::layout::{PaneId, Rect};
 use crate::ui::canvas::Canvas;
@@ -51,10 +53,17 @@ fn compare(c: &mut Canvas, card: Card, rect: Rect, y: f32) -> f32 {
     let Card { pane: id, view, .. } = card;
     let z = Sizes::of(c.look);
     let base = view.read.as_ref().and_then(|r| r.base()).unwrap_or("main");
-    let vs = format!("Branch vs {base}");
     let options = [
-        ("Uncommitted", view.compare == Compare::Uncommitted, Target::Changes(id, Hit::Compare(Compare::Uncommitted))),
-        (vs.as_str(), view.compare == Compare::Branch, Target::Changes(id, Hit::Compare(Compare::Branch))),
+        (
+            c.look.show(changes::uncommitted()),
+            view.compare == Compare::Uncommitted,
+            Target::Changes(id, Hit::Compare(Compare::Uncommitted)),
+        ),
+        (
+            c.look.show(changes::branch_vs(Theirs::name(base))),
+            view.compare == Compare::Branch,
+            Target::Changes(id, Hit::Compare(Compare::Branch)),
+        ),
     ];
     segments(c.s, c.look, c.fonts, Rect::new(rect.x, y, rect.w, COMPARE), 28.0, z.small, &options, true);
     y + COMPARE + 12.0
@@ -85,12 +94,12 @@ fn lists(c: &mut Canvas, card: Card, list: Rect) {
 /// its rows start, and where its Stage all or Unstage all goes.
 fn heading(c: &mut Canvas, card: Card, l: List, at: Rect, first: bool) -> (f32, Rect) {
     let z = Sizes::of(c.look);
-    let count = card.view.files(l).len();
+    let count = card.view.files(l).len() as u64;
     let title = match l {
-        List::Staged => format!("STAGED · {count}"),
-        List::Unstaged => format!("NOT STAGED · {count}"),
-        List::Branch | List::WorkingTree => format!("ON THIS BRANCH · {count}"),
-        List::Conflicts => format!("CONFLICTS · {count}"),
+        List::Staged => changes::staged(count),
+        List::Unstaged => changes::unstaged(count),
+        List::Branch | List::WorkingTree => changes::on_branch(count),
+        List::Conflicts => changes::conflicts(count),
     };
     let pad = if first { 6.0 } else { 10.0 };
     c.s.items.push(Item::Text {
@@ -100,7 +109,7 @@ fn heading(c: &mut Canvas, card: Card, l: List, at: Rect, first: bool) -> (f32, 
         size: z.label,
         spacing: 0.8,
         colour: c.ui().label,
-        text: title,
+        text: c.look.show(title),
     });
     let icon = Rect::new(at.right() - BUTTON, at.y + pad + 7.0 - BUTTON / 2.0, BUTTON, BUTTON);
     (at.y + pad + 14.0 + 4.0, icon)
@@ -111,8 +120,8 @@ fn heading(c: &mut Canvas, card: Card, l: List, at: Rect, first: bool) -> (f32, 
 fn all_icon(c: &mut Canvas, card: Card, l: List, at: Rect) {
     let Some(button) = card.view.all_button(l) else { return };
     let (hit, icon, label) = match l {
-        List::Unstaged => (Hit::StageAll, Icon::StageAll, "Stage all"),
-        _ => (Hit::UnstageAll, Icon::UnstageAll, "Unstage all"),
+        List::Unstaged => (Hit::StageAll, Icon::StageAll, commands::stage_all()),
+        _ => (Hit::UnstageAll, Icon::UnstageAll, commands::unstage_all()),
     };
     let target = Target::Changes(card.pane, hit);
     let dimmed = button.dimmed.is_some();
@@ -130,7 +139,7 @@ fn file_row(c: &mut Canvas, card: Card, l: List, f: &FileDiff, row: Rect) {
     } else if c.look.hover.as_ref() == Some(&file_target) {
         c.s.rect(row, ui.selected.with_alpha(0.5), crate::ui::row_look::RADIUS);
     }
-    c.s.hit_area(row, file_target, f.path.clone());
+    c.s.hit_area(row, file_target, c.look.show(Theirs::path(&f.path)));
     if !l.read_only() {
         row_checkbox(c, id, l, f, row);
     }
@@ -167,12 +176,13 @@ fn row_checkbox(c: &mut Canvas, id: PaneId, l: List, f: &FileDiff, row: Rect) {
     let check = Target::Changes(id, Hit::Check(l, f.path.clone()));
     let hovered = c.look.hover.as_ref() == Some(&check);
     checkbox(c.s, c.look, row.x + 6.0, row.y + row.h / 2.0, l == List::Staged, hovered);
+    let path = Theirs::path(&f.path);
     let label = match l {
-        List::Staged => format!("Unstage {}", f.path),
-        List::Conflicts => format!("Mark {} resolved", f.path),
-        _ => format!("Stage {}", f.path),
+        List::Staged => changes::unstage_path(path),
+        List::Conflicts => changes::mark_resolved(path),
+        _ => changes::stage_path(path),
     };
-    c.s.hit_area(Rect::new(row.x, row.y, 6.0 + 13.0 + 4.0, row.h), check, label);
+    c.s.hit_area(Rect::new(row.x, row.y, 6.0 + 13.0 + 4.0, row.h), check, c.look.show(label));
 }
 
 /// A row's counts ("+9 −4"), "binary" or "renamed", ending at `right`: where they start.
@@ -181,27 +191,48 @@ fn counts(c: &mut Canvas, f: &FileDiff, row: Rect, mut right: f32) -> f32 {
     let z = Sizes::of(c.look);
     let (added, removed) = f.counts();
     let word = if f.binary {
-        Some("binary")
+        Some(changes::binary())
     } else if f.change == Change::Renamed && f.hunks.is_empty() {
-        Some("renamed")
+        Some(changes::renamed())
     } else {
         None
     };
     if let Some(word) = word {
-        let tw = c.fonts.measure(Face::Ui, z.label, word);
-        text(c.s, c.fonts, Face::Ui, z.label, right - tw, row.y, row.h, ui.muted, word.to_string());
+        let word = c.look.show(word);
+        let tw = c.fonts.measure(Face::Ui, z.label, word.text());
+        text(c.s, c.fonts, Face::Ui, z.label, right - tw, row.y, row.h, ui.muted, word);
         return right - tw - 8.0;
     }
     let space = c.fonts.measure(Face::Mono, z.mono_small, " ");
     if removed > 0 || f.change != Change::New {
         let t = format!("−{removed}");
         let tw = c.fonts.measure(Face::Mono, z.mono_small, &t);
-        text(c.s, c.fonts, Face::Mono, z.mono_small, right - tw, row.y, row.h, ui.diff_count_removed, t);
+        text(
+            c.s,
+            c.fonts,
+            Face::Mono,
+            z.mono_small,
+            right - tw,
+            row.y,
+            row.h,
+            ui.diff_count_removed,
+            c.look.show(Theirs::code(t)),
+        );
         right -= tw + space;
     }
     let t = format!("+{added}");
     let tw = c.fonts.measure(Face::Mono, z.mono_small, &t);
-    text(c.s, c.fonts, Face::Mono, z.mono_small, right - tw, row.y, row.h, ui.diff_count_added, t);
+    text(
+        c.s,
+        c.fonts,
+        Face::Mono,
+        z.mono_small,
+        right - tw,
+        row.y,
+        row.h,
+        ui.diff_count_added,
+        c.look.show(Theirs::code(t)),
+    );
     right - tw - 8.0
 }
 
@@ -215,17 +246,18 @@ fn path_and_tag(c: &mut Canvas, l: List, f: &FileDiff, room: Rect) {
         _ => f.path.clone(),
     };
     let tag = match f.change {
-        _ if l == List::Conflicts => Some("conflict"),
-        Change::New => Some("new"),
-        Change::Deleted => Some("deleted"),
+        _ if l == List::Conflicts => Some(changes::conflict()),
+        Change::New => Some(changes::new()),
+        Change::Deleted => Some(changes::deleted()),
         _ => None,
     };
-    let tag_w = tag.map(|t| c.fonts.measure(Face::Ui, z.label, t) + 6.0).unwrap_or(0.0);
+    let tag = tag.map(|tag| c.look.show(tag));
+    let tag_w = tag.as_ref().map(|t| c.fonts.measure(Face::Ui, z.label, t.text()) + 6.0).unwrap_or(0.0);
     let shown = c.fonts.fit(Face::Mono, z.small, &shown, (room.w - tag_w).max(0.0));
     let pw = c.fonts.measure(Face::Mono, z.small, &shown);
-    text(c.s, c.fonts, Face::Mono, z.small, room.x, room.y, room.h, ui.text, shown);
+    text(c.s, c.fonts, Face::Mono, z.small, room.x, room.y, room.h, ui.text, c.look.show(Theirs::path(shown)));
     if let Some(tag) = tag {
         let colour = if f.change == Change::New { ui.diff_new } else { ui.diff_count_removed };
-        text(c.s, c.fonts, Face::Ui, z.label, room.x + pw + 6.0, room.y, room.h, colour, tag.into());
+        text(c.s, c.fonts, Face::Ui, z.label, room.x + pw + 6.0, room.y, room.h, colour, tag);
     }
 }

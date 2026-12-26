@@ -4,17 +4,20 @@
 use super::super::layout::PaneId;
 use super::super::machines::{MachineId, Reach};
 use super::super::pane::Status;
+use super::super::pane::called;
 use super::Workspace;
 use super::effect::Effect;
+use crate::language::messages::{panes, words};
+use crate::language::{Said, Theirs};
 use yori_client::{Event, TerminalState};
 
 impl Workspace {
     /// Attaching `pane` failed, and why.
-    pub fn on_attach_failed(&mut self, pane: PaneId, why: String) {
+    pub fn on_attach_failed(&mut self, pane: PaneId, why: Said) {
         if let Some(p) = self.panes.get_mut(&pane)
             && !self.forgotten.contains_key(&p.machine)
         {
-            p.status = Status::Failed(format!("couldn't attach: {why}"));
+            p.status = Status::Failed(panes::attach_failed(why).into());
         }
     }
 
@@ -38,9 +41,10 @@ impl Workspace {
             && !self.is_shown(pane)
             && let Some(p) = self.panes.get(&pane)
         {
-            let what = p.address.clone().unwrap_or_else(|| "a terminal".into());
-            let who = if by.name.is_empty() { "someone" } else { by.name.as_str() };
-            self.say_short(format!("{who} asks to drive {what}"), format!("{who} asks · {what}"));
+            let what: Said =
+                p.address.as_ref().map_or_else(|| panes::a_terminal().into(), |a| Theirs::address(a).into());
+            let who = called(Some(&by.name));
+            self.say_short(panes::asks_to_drive(who.clone(), what.clone()), words::joined(panes::asks(who), what));
         }
         let Some(p) = self.panes.get_mut(&pane) else { return };
         let driver_changed = matches!(event, Event::Driver(_) | Event::Lead(_) | Event::Redraw(_));

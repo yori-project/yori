@@ -3,12 +3,15 @@
 //! carrying out what the model can't on its own.
 
 use super::{App, Field, FieldFor, share};
+use crate::language::messages::refusals;
+use crate::language::{Said, Theirs};
 use crate::model::commands::Command;
 use crate::model::layout::PaneId;
+use crate::model::share::Told;
 use std::time::Instant;
 
 impl App {
-    pub(super) fn run_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    pub(super) fn run_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         let result = match command {
             // With no text, ⌘F opens the viewer's find field.
             Command::ViewerFind if args.is_empty() => match self.workspace.shown_viewer() {
@@ -17,7 +20,7 @@ impl App {
                     self.ui_mut().field = Some(Field { what: FieldFor::Find(pane), text });
                     Ok(())
                 }
-                None => Err("no file is shown: find works in a viewer tab".into()),
+                None => Err(refusals::find_needs_file().into()),
             },
             // Closing the last window quits, as its close
             // button does: nothing ends and every window is saved.
@@ -31,20 +34,11 @@ impl App {
             }
             Command::Copy => self.copy(),
             Command::Paste => self.paste(),
-            Command::SwitchTheme => match args.first() {
-                Some(id) => self.switch_theme(id).map(|_| ()),
-                None => Err("which theme? `theme.switch` needs `dark`, `light`, `system` or a theme's name".into()),
-            },
-            // Written to `settings.toml`, and applied once it is.
-            Command::FavouriteAgent => match args {
-                [arg] => self
-                    .workspace
-                    .favourite_agent_value(arg)
-                    .and_then(|id| self.save_setting("agent", toml::Value::String(id)).map(|_| ())),
-                _ => Err("say which agent: agent.favourite <its catalog id | most-used>".into()),
-            },
-            Command::RunQuickAction => self.run_quick_action_command(args),
-            Command::AddQuickActionIcon => self.add_quick_action_icon_command(args),
+            Command::SwitchTheme | Command::FavouriteAgent | Command::EditLanguageFile => {
+                self.run_in_config(command, args)
+            }
+            Command::RunQuickAction => self.run_quick_action_command(args).map_err(Said::AsSent),
+            Command::AddQuickActionIcon => self.add_quick_action_icon_command(args).map_err(Said::AsSent),
             _ => self.run_in_model(command, args),
         };
         if let Err(why) = &result {
@@ -70,16 +64,34 @@ impl App {
         }
     }
 
+    /// A command that writes in the config folder.
+    fn run_in_config(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
+        match command {
+            Command::SwitchTheme => match args.first() {
+                Some(id) => self.switch_theme(id).map(|_| ()),
+                None => Err(refusals::usage(Theirs::code("theme.switch dark|light|system|<name>")).into()),
+            },
+            // Written to `settings.toml`, and applied once it is.
+            Command::FavouriteAgent => match args {
+                [arg] => self
+                    .workspace
+                    .favourite_agent_value(arg)
+                    .and_then(|id| self.save_setting("agent", toml::Value::String(id)).map(|_| ())),
+                _ => Err(refusals::usage(Theirs::code("agent.favourite <catalog id>|most-used")).into()),
+            },
+            Command::EditLanguageFile => self.config.language_file(self.settings.language.clone()),
+            _ => unreachable!("only the commands `run_command` routes to `run_in_config` reach it"),
+        }
+    }
+
     fn finish_input_command(&mut self, command: Command) -> bool {
-        let is_input = matches!(
-            command,
-            Command::LineStart
-                | Command::LineEnd
-                | Command::DeleteToLineStart
-                | Command::SendText
-                | Command::RunSnippet
-        );
-        if is_input && let Some(pane) = self.workspace.layout.focused() {
+        let is_input =
+            matches!(command, Command::LineStart | Command::LineEnd | Command::DeleteToLineStart | Command::SendText);
+        // A snippet may have opened a tab of its own instead.
+        let ran_here = command == Command::RunSnippet && self.workspace.types_into_focused();
+        if (is_input || ran_here)
+            && let Some(pane) = self.workspace.layout.focused()
+        {
             self.sent_input(pane, Instant::now());
             return true;
         }
@@ -107,7 +119,7 @@ impl App {
                 if let Err(why) = w.share_make()
                     && let Some(s) = w.win_mut().share.as_mut()
                 {
-                    s.said = Some(why);
+                    s.said = Some(Told::Refused(why));
                 }
             }
             Hit::Copy(what) => {
@@ -120,7 +132,7 @@ impl App {
                     Ok(()) => self.workspace.share_copied(what),
                     Err(why) => {
                         if let Some(s) = self.workspace.win_mut().share.as_mut() {
-                            s.said = Some(format!("couldn't copy it: {why}"));
+                            s.said = Some(Told::Refused(why));
                         }
                     }
                 }

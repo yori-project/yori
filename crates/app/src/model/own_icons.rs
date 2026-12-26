@@ -7,7 +7,9 @@
 //! can be swapped without a build. One that breaks the bounds isn't drawn,
 //! and the catalog's problems say why; the program keeps its mark.
 
-use super::catalog::{Catalog, Entry};
+use super::catalog::{Catalog, Entry, Problem};
+use crate::language::messages::config;
+use crate::language::{Said, Theirs};
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -35,7 +37,7 @@ impl OwnIcons {
 
     /// Read the folder again and draw what's there over `catalog`: whether
     /// anything changed, and what's wrong with a file, if anything.
-    pub fn apply(&mut self, catalog: &mut Catalog) -> (bool, Vec<String>) {
+    pub fn apply(&mut self, catalog: &mut Catalog) -> (bool, Vec<Said>) {
         let Some(folder) = self.folder.clone() else { return (false, Vec::new()) };
         let base = self.base.get_or_insert_with(|| catalog.entries().to_vec()).clone();
         let files = read_folder(&folder, &base);
@@ -66,17 +68,17 @@ impl OwnIcons {
             Catalog::with_icons(entries, |name| by_name.get(name).copied().or_else(|| super::icon::bundled(name)));
         *catalog = with;
         self.read = hashes;
-        // Said by the file's own path, not the name it's drawn under.
-        let problems = problems
-            .into_iter()
-            .map(|p| {
-                names.iter().fold(p, |p, (id, (ext, name))| {
-                    p.replace(name, &folder.join(format!("{id}.{ext}")).display().to_string())
-                })
-            })
-            .collect();
-        (true, problems)
+        (true, problems.into_iter().filter_map(|problem| refused(problem, &folder, &names)).collect())
     }
+}
+
+/// What is said of one of `names` not drawn: by its own path in `folder`,
+/// not the name it's drawn under.
+fn refused(problem: Problem, folder: &Path, names: &HashMap<String, (&'static str, String)>) -> Option<Said> {
+    let Problem::Icon { id, why, .. } = problem else { return None };
+    let (ext, _) = names.get(&id)?;
+    let path = folder.join(format!("{id}.{ext}"));
+    Some(config::icon_not_drawn(Theirs::path(path.display().to_string()), Theirs::error(why)).into())
 }
 
 /// Each catalog entry's own file in `folder`, if it has one (`.svg` before
@@ -139,7 +141,10 @@ mod tests {
         let (changed, problems) = own.apply(&mut catalog);
         assert!(changed);
         assert_eq!(problems.len(), 1, "{problems:?}");
-        assert!(problems[0].contains(&format!("{id}.svg")) && problems[0].contains("filter"), "{}", problems[0]);
+        let why = problems[0].in_english();
+        let path = dir.join(format!("{id}.svg"));
+        assert!(why.starts_with(&format!("your icon {} isn't drawn: ", path.display())), "{why}");
+        assert!(why.contains("filter"), "{why}");
         assert_eq!(catalog.get(&id).unwrap().mark.icon.as_ref().map(|s| s.name().to_string()), before);
         std::fs::remove_file(dir.join(format!("{id}.svg"))).unwrap();
         // PNG within the bounds: drawn in its place too.

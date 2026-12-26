@@ -1,6 +1,7 @@
 //! Agents as `state` says them: the agents section's rows and the Agents view.
 
 use super::super::workspace::Workspace;
+use crate::language::Said;
 use serde_json::{Value, json};
 
 /// The agents section's rows (`sidebar.agents[]`): each
@@ -8,19 +9,20 @@ use serde_json::{Value, json};
 /// catalog id (null outside the catalog), where it runs and its state.
 /// The UI adds each drawn row's `rect`.
 pub(super) fn agents(w: &Workspace) -> Value {
-    super::super::sidebar::agents(w).iter().map(agent).collect()
+    super::super::sidebar::agents(w).iter().map(|a| agent(w, a)).collect()
 }
 
 /// One agent as `state` says it, in the agents section and the Agents
 /// view alike.
-fn agent(a: &super::super::agent_list::Listed) -> Value {
+fn agent(w: &Workspace, a: &super::super::agent_list::Listed) -> Value {
     let state = w_state(a);
+    let shown = |said: &Said| w.languages.show(said).text().to_string();
     json!({
         "program": a.program,
-        "name": a.name,
-        "title": a.line,
-        "line": a.line,
-        "place": a.place(),
+        "name": shown(&a.name),
+        "title": shown(&a.line),
+        "line": shown(&a.line),
+        "place": shown(&a.place()),
         "address": a.address,
         "mark": a.mark.letters,
         "mark_svg": a.mark.icon.as_ref().map(|s| s.name()),
@@ -32,7 +34,7 @@ fn agent(a: &super::super::agent_list::Listed) -> Value {
         // Its group: "needs you", "finished", "working",
         // "idle", "exited"; how long it has been in it, in seconds, where
         // that is known; and what it needs.
-        "group": super::super::sidebar::heading(a.state).to_lowercase(),
+        "group": a.state.label().to_lowercase(),
         "held_secs": a.held.map(|h| h.as_secs()),
         "needs": a.needs.map(|n| format!("{n:?}").to_lowercase()),
         "reports": a.reports,
@@ -50,30 +52,29 @@ fn agent(a: &super::super::agent_list::Listed) -> Value {
 /// `dropped` (`"who"`, `"age"`), what a narrow view left out.
 pub(super) fn agents_view(w: &Workspace) -> Value {
     let Some(tab) = w.agents_view.tab else { return Value::Null };
+    let shown = |said: Said| w.languages.show(&said).text().to_string();
     let listing = w.agents_listing();
     let groups: Vec<Value> = listing
         .groups
         .iter()
         .map(|g| {
             let (group, machine) = match &g.heading {
-                super::super::agents_view::Heading::State(state) => {
-                    (super::super::sidebar::heading(*state).to_lowercase(), Value::Null)
-                }
+                super::super::agents_view::Heading::State(state) => (state.label().to_lowercase(), Value::Null),
                 super::super::agents_view::Heading::Machine(m, _) => ("machine".to_string(), json!(m.as_str())),
             };
             let rows: Vec<Value> = g
                 .rows
                 .iter()
                 .map(|r| {
-                    let mut row = agent(&r.agent);
-                    row["who"] = json!(r.who);
-                    row["age"] = json!(r.age);
-                    row["button"] = json!(r.button.label());
+                    let mut row = agent(w, &r.agent);
+                    row["who"] = json!(r.who.clone().map(shown).unwrap_or_default());
+                    row["age"] = json!(r.age.clone().map(|age| shown(age.into())));
+                    row["button"] = json!(shown(r.button.label().into()));
                     row["role"] = json!(r.agent.role.map(|role| format!("{role:?}").to_lowercase()));
                     row
                 })
                 .collect();
-            json!({"group": group, "machine": machine, "title": g.title(), "count": g.rows.len(), "rows": rows})
+            json!({"group": group, "machine": machine, "title": shown(g.title()), "count": g.rows.len(), "rows": rows})
         })
         .collect();
     json!({
@@ -82,7 +83,7 @@ pub(super) fn agents_view(w: &Workspace) -> Value {
         "shown": w.agents_view_shown(),
         "order": w.agents_view.order.word(),
         "mine_only": w.agents_view.mine_only,
-        "empty": listing.empty,
+        "empty": listing.empty.map(|empty| shown(empty.into())),
         "groups": groups,
         "dropped": Vec::<String>::new(),
     })

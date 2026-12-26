@@ -2,6 +2,8 @@
 
 use super::super::layout::PaneId;
 use super::{Added, Connect, ConnectEffect, ConnectNotice, FieldId, Page, PairKind, Pairing, RunEvent, RunStep, Stage};
+use crate::language::messages::connect;
+use crate::language::{Said, Theirs};
 use yori_client::{Code, Machine, PairPeer, PairingEvent, peer_text};
 
 /// What the card wants done after it heard something.
@@ -54,9 +56,9 @@ impl Connect {
                 out.refresh = true;
             }
             PairingEvent::Paired { name, .. } => self.paired(&name, out),
-            PairingEvent::Refused(why) => refused(p, peer_text(&why)),
+            PairingEvent::Refused(why) => refused(p, Said::AsSent(peer_text(&why))),
             PairingEvent::Closed(why) => closed(p, &why),
-            PairingEvent::Notice(why) => p.note = Some(peer_text(&why)),
+            PairingEvent::Notice(why) => p.note = Some(Said::AsSent(peer_text(&why))),
         }
     }
 
@@ -64,14 +66,14 @@ impl Connect {
     /// sidebar saying it.
     fn paired(&mut self, name: &str, out: &mut Heard) {
         let name = peer_text(name);
-        self.said = Some(format!("Paired with {name}: it's in the sidebar now"));
+        self.said = Some(connect::paired_said(Theirs::name(name)).into());
         self.pairing = None;
         out.effects.extend(self.close());
         out.refresh = true;
     }
 
     /// A pairing that couldn't start, or ended with nothing more said.
-    fn pairing_ended(&mut self, id: u64, why: String) {
+    fn pairing_ended(&mut self, id: u64, why: Said) {
         if let Some(p) = self.pairing.as_mut().filter(|p| p.id == id && !p.is_over()) {
             p.stage = Stage::Failed(why);
         }
@@ -79,15 +81,17 @@ impl Connect {
 
     /// A pasted key added (the advanced page's fields are emptied and the
     /// machines read again), or why not.
-    fn heard_added(&mut self, result: Result<Machine, String>, out: &mut Heard) {
+    fn heard_added(&mut self, result: Result<Machine, Said>, out: &mut Heard) {
         let done = result.is_ok();
         self.added = Some(match result {
-            Ok(m) => Added::Done(format!(
-                "this home dials {} ({}) at {} now: it shows in the sidebar once it lets this machine in",
-                peer_text(&m.name),
-                m.fingerprint.short(),
-                peer_text(&m.addresses.join(", "))
-            )),
+            Ok(m) => Added::Done(
+                connect::key_added(
+                    Theirs::name(peer_text(&m.name)),
+                    Theirs::id(m.fingerprint.short()),
+                    Theirs::address(peer_text(&m.addresses.join(", "))),
+                )
+                .into(),
+            ),
             Err(why) => Added::Failed(why),
         });
         if done {
@@ -124,11 +128,14 @@ fn code_heard(p: &mut Pairing, peer: PairPeer, both: bool, code: &Code) {
     if let PairKind::With { name, fingerprint } = &p.kind
         && *fingerprint != peer.fingerprint
     {
-        p.stage = Stage::Failed(format!(
-            "the machine there answered as {}, not {name} ({}), which announced itself there",
-            peer.fingerprint.short(),
-            fingerprint.short()
-        ));
+        p.stage = Stage::Failed(
+            connect::answered_by_another(
+                Theirs::id(peer.fingerprint.short()),
+                Theirs::name(name),
+                Theirs::id(fingerprint.short()),
+            )
+            .into(),
+        );
         return;
     }
     let lets_in = Connect::lets_in(&p.kind, &peer, both);
@@ -155,7 +162,7 @@ fn peer_confirmed(p: &mut Pairing) {
 
 /// The other machine refused: a window stays open for the next device;
 /// any other pairing not over fails.
-fn refused(p: &mut Pairing, why: String) {
+fn refused(p: &mut Pairing, why: Said) {
     match p.kind {
         PairKind::Window => {
             p.stage = Stage::Waiting;
@@ -169,6 +176,6 @@ fn refused(p: &mut Pairing, why: String) {
 /// The pairing's connection closed: a pairing not over fails.
 fn closed(p: &mut Pairing, why: &str) {
     if !p.is_over() {
-        p.stage = Stage::Failed(peer_text(why));
+        p.stage = Stage::Failed(Said::AsSent(peer_text(why)));
     }
 }

@@ -9,6 +9,9 @@
 //! and its session list. The star, the order and which machines are
 //! collapsed are this device's own, kept in `layout.json`.
 
+use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::refusals;
 use std::collections::BTreeSet;
 use std::time::SystemTime;
 use yori_client::{Gives, Machine};
@@ -17,6 +20,7 @@ mod files_not_read;
 mod kept_unseen;
 mod machine_id;
 mod machine_view;
+mod pinned;
 mod place;
 mod reach;
 mod session_view;
@@ -39,8 +43,6 @@ pub use unreachable::Unreachable;
 /// then those expanded in the sidebar, in its order. Machines past the
 /// 32nd start collapsed.
 pub const KEPT: usize = 32;
-/// What the row of the machine the app runs on says.
-pub const THIS_MACHINE: &str = "This machine";
 /// The most machines drawn: the trust store's.
 pub const MAX_MACHINES: usize = 1024;
 /// The most session rows drawn under one machine, then "N more".
@@ -129,7 +131,7 @@ impl Machines {
 
     /// The machine named `who` here: its name, or its id (or one this
     /// machine's id starts with, at least 8 digits). Ambiguity is refused.
-    pub fn find(&self, who: &str) -> Result<&MachineView, String> {
+    pub fn find(&self, who: &str) -> Result<&MachineView, Said> {
         if let Some(m) = self.list.iter().find(|m| m.name == who || m.id.as_str() == who) {
             return Ok(m);
         }
@@ -140,7 +142,7 @@ impl Machines {
                 return Ok(one);
             }
         }
-        Err(format!("no machine is called `{who}`"))
+        Err(refusals::machine_called(Theirs::name(who)).into())
     }
 
     /// This machine's key is known: it is called `name` with id `id`.
@@ -275,14 +277,12 @@ impl Machines {
     /// The starred machine, or why new sessions can't be told where to
     /// start yet: another machine is starred, and the machines this home
     /// dials haven't been listed since the app opened.
-    pub fn starred_now(&self) -> Result<&MachineView, String> {
+    pub fn starred_now(&self) -> Result<&MachineView, Said> {
         if self.remote_only && self.visible_owned().next().is_none() {
-            return Err("add a Linux server first: click + Add a machine in the sidebar".into());
+            return Err(refusals::add_server_first().into());
         }
         match &self.star {
-            Some(s) if !self.listed && self.get(s).is_none() => {
-                Err("the machines this home dials aren't listed yet: the starred one isn't known".into())
-            }
+            Some(s) if !self.listed && self.get(s).is_none() => Err(refusals::starred_unknown().into()),
             _ => Ok(self.starred()),
         }
     }

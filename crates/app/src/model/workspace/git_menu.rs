@@ -4,6 +4,8 @@
 //! to `git_actions`, which asks git.
 
 use super::Workspace;
+use crate::language::Said;
+use crate::language::messages::refusals;
 use crate::model::changes::{GitDone, GitJob};
 use crate::model::git_actions::Over;
 use crate::model::git_menu::navigation::{GitMenu, Pressed};
@@ -25,9 +27,9 @@ impl Workspace {
     }
 
     /// Open the git menu of `pane`'s changes view, under its "⋯" button.
-    pub fn open_git_menu(&mut self, pane: PaneId) -> Result<(), String> {
+    pub fn open_git_menu(&mut self, pane: PaneId) -> Result<(), Said> {
         self.focus(pane);
-        let view = self.changes.get_mut(&pane).ok_or("that changes view has closed")?;
+        let view = self.changes.get_mut(&pane).ok_or_else(refusals::changes_closed)?;
         view.editing = false;
         view.actions.field = None;
         view.actions.over = Some(Over::Menu(GitMenu::default()));
@@ -46,13 +48,13 @@ impl Workspace {
 
     /// Branches came back that the branch switcher didn't ask for: the
     /// ones asked for the picker over `pane`'s view, if it still waits.
-    pub(super) fn picker_heard(&mut self, pane: Option<PaneId>, result: Result<GitDone, String>) {
+    pub(super) fn picker_heard(&mut self, pane: Option<PaneId>, result: Result<GitDone, Said>) {
         let over = pane.and_then(|p| self.changes.get_mut(&p)).and_then(|v| v.actions.over.as_mut());
         let Some(Over::Picker(picker)) = over else { return };
         if picker.wants_branches() {
             picker.on_branches(result.and_then(|done| match done {
                 GitDone::Branches(b) => Ok(b),
-                other => Err(format!("git said {other:?}")),
+                other => Err(other.unexpected()),
             }));
         }
     }

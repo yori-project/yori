@@ -4,7 +4,7 @@
 //! form, through its machine's login shell, in the folder its start recorded,
 //! in a new tab of that session while the session runs, else in a new session
 //! there. The machine decides whether it may start; a refusal shows in the
-//! history tab, in its words.
+//! history tab.
 
 use super::super::catalog::conversation::{self, Form};
 use super::super::history::Line;
@@ -13,6 +13,8 @@ use super::super::machines::{MachineId, Place};
 use super::super::resume::{Resume, resumable};
 use super::super::run::Run;
 use super::Workspace;
+use crate::language::messages::refusals;
+use crate::language::{Said, Theirs};
 use yori_client::Happened;
 
 /// What Resume on an entry offers.
@@ -20,7 +22,7 @@ enum Offer {
     /// A click runs `run`: the agent `program`'s resume form.
     Runs { program: String, run: Run },
     /// It can't run there now, and why.
-    Dimmed { program: String, why: String },
+    Dimmed { program: String, why: Said },
 }
 
 impl Workspace {
@@ -44,19 +46,19 @@ impl Workspace {
     /// Resume, clicked on entry `number` of the history tab in `pane`.
     /// Refused, saying why, where the entry offers none or it is dimmed,
     /// and while a Resume from the tab is starting: one at a time.
-    pub fn history_resume(&mut self, pane: PaneId, number: u64) -> Result<(), String> {
+    pub fn history_resume(&mut self, pane: PaneId, number: u64) -> Result<(), Said> {
         if self.resume_starting(pane) {
-            return Err("a resume from this history is starting".into());
+            return Err(refusals::resume_starting().into());
         }
-        let view = self.history.get(&pane).ok_or("that history tab has closed")?;
+        let view = self.history.get(&pane).ok_or_else(refusals::history_closed)?;
         let (machine, session) = (view.machine.clone(), view.session.clone());
-        let what = view.entry(number).map(|e| e.what.clone()).ok_or("that entry isn't shown any more")?;
-        let (_, folder) = resumable(&what).ok_or("that entry has no conversation to resume")?;
+        let what = view.entry(number).map(|e| e.what.clone()).ok_or_else(refusals::entry_gone)?;
+        let (_, folder) = resumable(&what).ok_or_else(refusals::nothing_to_resume)?;
         let folder = Some(folder.clone());
         let run = match self.resume_offer(&machine, &what) {
             Some(Offer::Runs { run, .. }) => run,
             Some(Offer::Dimmed { why, .. }) => return Err(why),
-            None => return Err("that conversation is running".into()),
+            None => return Err(refusals::conversation_runs().into()),
         };
         let runs = self.machines.get(&machine).is_some_and(|m| m.sessions.iter().any(|s| s.id == session));
         let started = if runs {
@@ -86,11 +88,11 @@ impl Workspace {
     /// The terminal started for `pane` was refused, saying `why`: if a
     /// Resume started it, its tab goes and the history tab it came from
     /// says why, focused.
-    pub(super) fn resume_refused(&mut self, pane: PaneId, why: &str) {
+    pub(super) fn resume_refused(&mut self, pane: PaneId, why: Said) {
         let Some(history) = self.resumes.remove(&pane) else { return };
         let _ = self.close_pane(pane);
         if let Some(v) = self.history.get_mut(&history) {
-            v.refused = Some(why.to_string());
+            v.refused = Some(why);
             self.layout.focus(history);
             self.relayout();
         }
@@ -110,13 +112,13 @@ impl Workspace {
         }
         let program = conversation.program.clone();
         let Some(entry) = self.catalog.get(&program).filter(|e| e.conversation.is_some()) else {
-            let why = format!("{program} isn't in this app's catalog");
+            let why = refusals::agent_not_in_catalog(Theirs::code(&program)).into();
             return Some(Offer::Dimmed { program, why });
         };
         let Some(installed) = self.installs.of(machine) else {
-            return Some(Offer::Dimmed { program, why: format!("which agents {} has isn't known yet", m.name) });
+            return Some(Offer::Dimmed { program, why: refusals::agents_unknown(Theirs::name(&m.name)).into() });
         };
-        let why = format!("{} isn't installed on {}", entry.name, m.name);
+        let why = refusals::agent_not_installed(Theirs::name(&entry.name), Theirs::name(&m.name)).into();
         Some(match conversation::conversation_run(entry, installed, Form::Resume, conversation.id.clone()) {
             Some(run) => Offer::Runs { program, run },
             None => Offer::Dimmed { program, why },

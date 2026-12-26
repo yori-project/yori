@@ -30,7 +30,7 @@ owner on 2026-12-24. The text marks where each applies as (question *n*).
    have when ready, S-149 (`pin_files.rs`) uses only "New terminal", and
    `agents.rs` none of a pin's. So those stay as they are and must pass
    unchanged; a dimmed button has a name of its own, never the ready one.
-   S-196 checks the dimmed one.
+   S-208 checks the dimmed one.
 2. An action does what its definition says, or nothing and says why. It never
    runs another target instead, and it never disappears because it can't run.
    Only its own `machines` list hides it.
@@ -267,7 +267,7 @@ Why it is dimmed, the first that holds:
   its own reason: changes, worktrees and history are an Owner's to read, so
   in a session on someone else's machine they say so. "View-only panels stay
   enabled" (Q8) therefore shows for an Owner watching someone drive their own
-  machine, which is how S-200 checks it.
+  machine, which is how S-212 checks it.
 - `favourite` is the glossary's favourite agent: where the one picked isn't
   installed, the most used there, its tooltip saying so. That is its meaning,
   not a fallback to another target. It is "not installed" only where no agent
@@ -515,18 +515,18 @@ the last window.
 | Answer | Where it is met | Proven by |
 |---|---|---|
 | Q1 scope and word | promises; the glossary entry is already in `product.md` | vocabulary check |
-| Q2 file, ids, bounds | The file; Writing `actions.toml` | S-195, unit tests |
-| Q3 five kinds | The file; Whether an action can run | S-195, S-198, S-199, S-202 |
-| Q4 sidebar, cap, overflow | Sidebar rows | S-196 |
-| Q5 editable defaults | The file; promise 1; Reset | S-196 |
-| Q6 pane bar | The pane bar | S-197 |
-| Q7 `+` menu | The `+` menu | S-198 |
-| Q8 snippet on a pane | Whether an action can run | S-199, S-200 |
-| Q9 new terminal | A snippet in a new terminal | S-196, S-198 |
-| Q10 unavailable | Whether an action can run; Extensions | S-200, S-201, S-202 |
-| Q11 icons | Icons; Adding an icon | S-203 |
-| Q12 Settings, Jump anywhere | Settings; Jump anywhere | S-203, S-204 |
-| Q13 Quick action groups | Quick action groups | S-205, unit tests |
+| Q2 file, ids, bounds | The file; Writing `actions.toml` | S-207, unit tests |
+| Q3 five kinds | The file; Whether an action can run | S-207, S-210, S-211, S-214 |
+| Q4 sidebar, cap, overflow | Sidebar rows | S-208 |
+| Q5 editable defaults | The file; promise 1; Reset | S-208 |
+| Q6 pane bar | The pane bar | S-209 |
+| Q7 `+` menu | The `+` menu | S-210 |
+| Q8 snippet on a pane | Whether an action can run | S-211, S-212 |
+| Q9 new terminal | A snippet in a new terminal | S-208, S-210 |
+| Q10 unavailable | Whether an action can run; Extensions | S-212, S-213, S-214 |
+| Q11 icons | Icons; Adding an icon | S-215 |
+| Q12 Settings, Jump anywhere | Settings; Jump anywhere | S-215, S-216 |
+| Q13 Quick action groups | Quick action groups | S-217, unit tests |
 
 Where the mockups differ, the gate is followed: the switch has Sidebar ·
 Files, and the driving tooltip uses Q8's words.

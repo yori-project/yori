@@ -98,7 +98,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, place:
     toolbar::draw(&mut tab, w, view, inner);
     let body = Rect::new(inner.x, inner.y + LIST_HEAD - LIST_FOOT, inner.w, (inner.h - LIST_HEAD).max(0.0));
     let (list, beside) = columns(body, GAP, view.detail.is_some());
-    tab.c.s.hit_area(list, Target::Worktrees(place.pane, Hit::List), "");
+    tab.c.s.unnamed_area(list, Target::Worktrees(place.pane, Hit::List));
     list::draw(&mut tab, w, view, list);
     if let (Some(detail), Some((tree, file))) = (&view.detail, beside) {
         tab.soft_card(tree, 0.0);

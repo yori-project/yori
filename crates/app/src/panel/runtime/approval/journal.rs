@@ -1,6 +1,6 @@
 //! Never replace a damaged durable decision with the next network response.
-use super::super::storage;
 use super::{Authority, CANDIDATE, CURRENT, Directory, List, Policy, read, signed};
+use crate::language::{Message, messages::extensions as says};
 use crate::panel::package::Approval;
 
 const HEAD: &str = "decision.sha256";
@@ -18,9 +18,9 @@ pub(in crate::panel::runtime) enum Failure {
     Interrupted,
 }
 
-impl From<&'static str> for Failure {
-    fn from(message: &'static str) -> Self {
-        if message == storage::BUSY { Self::Busy } else { Self::Unavailable }
+impl From<Message> for Failure {
+    fn from(message: Message) -> Self {
+        if message == says::open_elsewhere() { Self::Busy } else { Self::Unavailable }
     }
 }
 impl Failure {

@@ -2,7 +2,9 @@
 //! git said when one is done.
 
 use super::super::Workspace;
-use crate::model::changes::{DiffLayout, GitDone, GitJob, Queued, View, discard_said, listed_said};
+use crate::language::messages::{changes, refusals};
+use crate::language::{Said, Theirs};
+use crate::model::changes::{DiffLayout, GitDone, GitJob, Made, Queued, View, discard_said, listed_said};
 use crate::model::commands::Git;
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
@@ -11,7 +13,7 @@ use yori_client::git::{Compare, Write};
 
 impl Workspace {
     /// What a git command does.
-    pub(in super::super) fn git_command(&mut self, g: Git, args: &[String]) -> Result<(), String> {
+    pub(in super::super) fn git_command(&mut self, g: Git, args: &[String]) -> Result<(), Said> {
         match g {
             Git::OpenChanges => self.open_changes(),
             Git::SwitchBranch => match args.first() {
@@ -26,7 +28,7 @@ impl Workspace {
                     let (from, machine, folder) = self.focused_repository()?;
                     self.switch_branch(from, &machine, &folder, branch, true)
                 }
-                None => Err("which branch? `git.create-branch` needs its name".into()),
+                None => Err(refusals::usage(Theirs::code("git.create-branch <name>")).into()),
             },
             Git::StageHunk
             | Git::UnstageHunk
@@ -44,7 +46,7 @@ impl Workspace {
                 }
                 let message = v.message.trim().to_string();
                 if message.is_empty() {
-                    return Err("a commit needs a message".into());
+                    return Err(refusals::commit_needs_message().into());
                 }
                 v.editing = false;
                 self.queue_write(pane, Write::Commit(format!("{message}\n")))
@@ -52,7 +54,7 @@ impl Workspace {
             Git::NextFile | Git::PreviousFile => {
                 let pane = self.view_pane()?;
                 let v = self.changes.get_mut(&pane).expect("found above");
-                v.step_file(if g == Git::NextFile { 1 } else { -1 })
+                Ok(v.step_file(if g == Git::NextFile { 1 } else { -1 })?)
             }
             Git::NextHunk | Git::PreviousHunk => {
                 let pane = self.view_pane()?;
@@ -96,12 +98,12 @@ impl Workspace {
         self.read_view(pane);
     }
 
-    pub(in super::super) fn queue_write(&mut self, pane: PaneId, write: impl Into<Queued>) -> Result<(), String> {
-        let machine = self.changes.get(&pane).ok_or("that changes view has closed")?.machine.clone();
+    pub(in super::super) fn queue_write(&mut self, pane: PaneId, write: impl Into<Queued>) -> Result<(), Said> {
+        let machine = self.changes.get(&pane).ok_or_else(refusals::changes_closed)?.machine.clone();
         if let Some(why) = self.removed(&machine) {
             return Err(why);
         }
-        let v = self.changes.get_mut(&pane).ok_or("that changes view has closed")?;
+        let v = self.changes.get_mut(&pane).ok_or_else(refusals::changes_closed)?;
         let job = v.queue(write)?;
         self.push_jobs(Some(pane), &machine, job);
         Ok(())
@@ -113,7 +115,7 @@ impl Workspace {
         pane: Option<PaneId>,
         machine: &MachineId,
         job: GitJob,
-        result: Result<GitDone, String>,
+        result: Result<GitDone, Said>,
     ) {
         match job {
             GitJob::Changes { .. } => {
@@ -121,7 +123,7 @@ impl Workspace {
                 let Some(v) = self.changes.get_mut(&pane) else { return };
                 let result = result.and_then(|d| match d {
                     GitDone::Changes(r) => Ok(r),
-                    other => Err(format!("git said {other:?}")),
+                    other => Err(other.unexpected()),
                 });
                 let next = v.on_read(result);
                 self.after_read(pane, machine, next);
@@ -130,17 +132,17 @@ impl Workspace {
                 self.on_switch_done(pane, machine, &root, written(result))
             }
             GitJob::Write { root, .. } => self.on_change_done(pane, machine, &root, written(result)),
-            GitJob::List { root, write } => {
+            GitJob::List { root, .. } => {
                 let said = result.and_then(|d| match d {
-                    GitDone::Listed(listed) => Ok(listed_said(&write, listed)),
-                    other => Err(format!("git said {other:?}")),
+                    GitDone::Listed(listed) => Ok(listed_said(listed)),
+                    other => Err(other.unexpected()),
                 });
                 self.on_change_done(pane, machine, &root, said);
             }
             GitJob::Discard { root, discard } => {
                 let result = result.and_then(|d| match d {
                     GitDone::Discarded(r) => Ok(r),
-                    other => Err(format!("git said {other:?}")),
+                    other => Err(other.unexpected()),
                 });
                 self.on_change_done(pane, machine, &root, discard_said(&discard, result));
             }
@@ -155,7 +157,7 @@ impl Workspace {
                 };
                 s.on_branches(result.and_then(|d| match d {
                     GitDone::Branches(b) => Ok(b),
-                    other => Err(format!("git said {other:?}")),
+                    other => Err(other.unexpected()),
                 }));
             }
         }
@@ -164,13 +166,7 @@ impl Workspace {
     /// A switch came back in the repository at `root`: as any change, and
     /// it also closes the switcher, says why it failed in the window, and
     /// every view of the repository is read again.
-    fn on_switch_done(
-        &mut self,
-        pane: Option<PaneId>,
-        machine: &MachineId,
-        root: &Path,
-        result: Result<String, String>,
-    ) {
+    fn on_switch_done(&mut self, pane: Option<PaneId>, machine: &MachineId, root: &Path, result: Result<Made, Said>) {
         match pane.and_then(|p| self.changes.get_mut(&p).map(|v| (p, v))) {
             Some((p, v)) => {
                 let ok = result.is_ok();
@@ -186,7 +182,7 @@ impl Workspace {
             // A switch from a pane's bar.
             None => match result {
                 Ok(_) => self.win_mut().message = None,
-                Err(why) => self.say(format!("couldn't switch branch: {why}")),
+                Err(why) => self.say(changes::cant_switch(why)),
             },
         }
         self.win_mut().switcher = None;
@@ -206,13 +202,7 @@ impl Workspace {
     /// A change came back in `pane`'s view (none: from a pane's bar), in
     /// the repository at `root`, saying `result`: the view takes its next
     /// change and reads again, and the pane bars of that repository follow.
-    fn on_change_done(
-        &mut self,
-        pane: Option<PaneId>,
-        machine: &MachineId,
-        root: &Path,
-        result: Result<String, String>,
-    ) {
+    fn on_change_done(&mut self, pane: Option<PaneId>, machine: &MachineId, root: &Path, result: Result<Made, Said>) {
         if let Some((p, v)) = pane.and_then(|p| self.changes.get_mut(&p).map(|v| (p, v))) {
             let jobs = v.on_written(result);
             self.push_jobs(Some(p), machine, jobs);
@@ -221,10 +211,10 @@ impl Workspace {
     }
 }
 
-/// What a write said: a commit's id, else nothing.
-fn written(result: Result<GitDone, String>) -> Result<String, String> {
+/// What a write made: what git said of it, if anything.
+fn written(result: Result<GitDone, Said>) -> Result<Made, Said> {
     result.map(|d| match d {
-        GitDone::Written(id) => id,
-        _ => String::new(),
+        GitDone::Written(said) => Made::from_git(said),
+        _ => Made::Whole,
     })
 }

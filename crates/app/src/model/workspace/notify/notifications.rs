@@ -2,6 +2,8 @@
 //! the changes the window takes to show or withdraw them.
 
 use super::TerminalKey;
+use crate::language::messages;
+use crate::language::{Languages, Said};
 use crate::model::machines::MachineId;
 use crate::model::settings::Notify;
 use std::collections::{BTreeMap, BTreeSet};
@@ -52,6 +54,8 @@ pub struct Note {
     pub title: String,
     /// Its agent's line, then where it runs ("on studio").
     pub body: String,
+    /// What a click on it does, where the desktop names it: "Open".
+    pub opens: String,
     /// The desktop's own id for it, once the desktop gave one
     /// (`notify-send`'s `--print-id`).
     pub desktop: Option<String>,
@@ -60,6 +64,22 @@ pub struct Note {
     /// already (an agent asking again with no turn ended since): then only
     /// its state moving on, or viewing it here, does.
     pub(super) turn: Option<u64>,
+}
+
+/// What a notification is of.
+pub(super) struct Subject {
+    pub(super) machine: MachineId,
+    pub(super) about: About,
+    pub(super) kind: Kind,
+}
+
+/// What a notification says, before it is put into words: the desktop keeps
+/// the words it was given, so they are those of the language shown then.
+pub(in super::super) struct Says {
+    /// Its first line.
+    pub(in super::super) title: Said,
+    /// The lines under it.
+    pub(in super::super) lines: Vec<Said>,
 }
 
 /// What a notification is about.
@@ -183,27 +203,35 @@ impl Notifications {
         }
     }
 
+    /// A new notification of `of`, its words in the language shown now.
+    pub(super) fn note(&mut self, of: Subject, says: &Says, languages: &Languages) -> Note {
+        let Subject { machine, about, kind } = of;
+        self.next += 1;
+        let words = |said: &Said| languages.show(said).text().to_string();
+        Note {
+            id: self.next,
+            machine,
+            about,
+            kind,
+            title: words(&says.title),
+            body: says.lines.iter().map(words).collect::<Vec<_>>().join("\n"),
+            opens: words(&messages::words::open().into()),
+            desktop: None,
+            turn: None,
+        }
+    }
+
     /// Show a notification about session `session`'s chat on `machine`,
     /// in place of the one shown for it, if any.
     pub(in super::super) fn show_chat(
         &mut self,
         machine: &MachineId,
         session: &SessionId,
-        title: String,
-        body: String,
+        says: &Says,
+        languages: &Languages,
     ) {
-        self.next += 1;
-        let about = About::Chat(session.clone());
-        let note = Note {
-            id: self.next,
-            machine: machine.clone(),
-            about,
-            kind: Kind::Chat,
-            title,
-            body,
-            desktop: None,
-            turn: None,
-        };
+        let of = Subject { machine: machine.clone(), about: About::Chat(session.clone()), kind: Kind::Chat };
+        let note = self.note(of, says, languages);
         let replaces = self.chats.insert((machine.clone(), session.clone()), note.clone()).map(|old| old.id);
         self.shown += 1;
         self.last = Some(note.clone());

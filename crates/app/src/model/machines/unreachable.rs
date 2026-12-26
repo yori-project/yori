@@ -2,6 +2,8 @@
 //! dialog and a person card both say it.
 
 use super::Reach;
+use crate::language::messages::refusals;
+use crate::language::{Message, Theirs};
 
 /// Why a machine can't be asked now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,19 +25,11 @@ impl Unreachable {
     }
 
     /// "studio isn't answering", "studio can't be reached now".
-    pub fn words(self, machine: &str) -> String {
+    pub fn words(self, machine: &str) -> Message {
+        let machine = Theirs::name(machine);
         match self {
-            Unreachable::NotAnswering => format!("{machine} isn't answering"),
-            Unreachable::NotReached => format!("{machine} can't be reached now"),
-        }
-    }
-
-    /// What waits for it: "until it does" answer again, "until it can" be
-    /// reached.
-    pub fn until(self) -> &'static str {
-        match self {
-            Unreachable::NotAnswering => "until it does",
-            Unreachable::NotReached => "until it can",
+            Unreachable::NotAnswering => refusals::not_answering(machine),
+            Unreachable::NotReached => refusals::cant_be_reached(machine),
         }
     }
 }

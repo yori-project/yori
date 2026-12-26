@@ -3,6 +3,7 @@
 //! was.
 
 use super::{Action, Does, MAX_PLACED, Placed, Surface, Surfaces};
+use crate::language::Said;
 use crate::model::Problem;
 use crate::model::toml_text::line_at;
 use std::collections::HashSet;
@@ -68,7 +69,7 @@ fn drawn(text: &str, surface: Surface, array: &Array, known: &Known, problems: &
     for value in array {
         let word = value.as_str().unwrap_or_default();
         let line = value.span().map(|s| line_at(text, s.start));
-        let mut report = |message: String| problems.push(Problem { line, message });
+        let mut report = |message: String| problems.push(Problem { line, message: Said::AsSent(message) });
         match placed(word, known) {
             Err(why) => report(why),
             Ok(None) => {}
@@ -110,5 +111,5 @@ fn needs_pane(entry: &Placed, known: &Known) -> bool {
 }
 
 fn wrong(text: &str, item: &Item, message: String) -> Problem {
-    Problem { line: item.span().map(|s| line_at(text, s.start)), message }
+    Problem { line: item.span().map(|s| line_at(text, s.start)), message: Said::AsSent(message) }
 }

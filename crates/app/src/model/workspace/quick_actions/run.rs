@@ -68,7 +68,7 @@ impl Workspace {
                 if self.quick_actions.paste_reading {
                     return Err("a paste is still being sent".into());
                 }
-                self.run_snippet(&[id.to_string()])?;
+                self.run_snippet(&[id.to_string()]).map_err(|why| self.languages.show(&why).text().to_owned())?;
                 Ok(QuickOutcome::SentToPane(pane))
             }
             (Runs::In(opens), Some(_)) => {
@@ -94,32 +94,34 @@ impl Workspace {
                 return Ok(QuickOutcome::HideExtension);
             }
         }
-        self.run(Command::Extensions, &[url])?;
+        self.run(Command::Extensions, &[url]).map_err(|why| self.languages.show(&why).text().to_owned())?;
         Ok(QuickOutcome::Done)
     }
 
     fn open_in_pane(&mut self, opens: Opens, run: Run) -> Result<(), String> {
-        match opens {
+        let res = match opens {
             Opens::NewTab => self.new_tab_in_session(run),
             Opens::SplitRight => self.split_running(Axis::Right, run),
             Opens::SplitDown => self.split_running(Axis::Down, run),
-        }
+        };
+        res.map_err(|why| self.languages.show(&why).text().to_owned())
     }
 
     /// Open a terminal at `spot` that runs `run`: a row's in its folder, else
     /// a tab in the focused pane's session.
     fn open_quick_terminal(&mut self, spot: &Spot, run: Run) -> Result<(), String> {
-        match &spot.row {
+        let res = match &spot.row {
             Some(row) => self.new_tab_running_in(&spot.machine, &row.folder.clone()?, run),
             None => self.new_tab_in_session(run),
-        }
+        };
+        res.map_err(|why| self.languages.show(&why).text().to_owned())
     }
 
     /// Build the command argv to run snippet `id` in a new terminal on `machine`.
     fn snippet_run_on(&mut self, id: &str, machine: &MachineId) -> Result<Run, String> {
         let command = self.snippets.find(id).ok_or_else(|| format!("Snippet '{id}' not found"))?.command.clone();
         let shell = self.shell_on(machine)?;
-        Ok(Run::Command(catalog::command_argv(&shell, &command)))
+        Ok(Run::Command(catalog::quick_command_argv(&shell, &command)))
     }
 
     /// The login shell a command is given to on `machine`. On one of
@@ -143,10 +145,12 @@ impl Workspace {
         if let (Agent::Favourite, Some(row)) = (agent, &spot.row)
             && self.needs_preferred_agent(&spot.machine)
         {
-            return self.open_agent_picker(&spot.machine, row.folder.clone()?);
+            return self
+                .open_agent_picker(&spot.machine, row.folder.clone()?)
+                .map_err(|why| self.languages.show(&why).text().to_owned());
         }
         let entry = self.agent_at(agent, &spot.machine).map_err(|dimmed| dimmed.why)?.clone();
-        let run = self.agent_run(&entry, &spot.machine)?;
+        let run = self.agent_run(&entry, &spot.machine).map_err(|why| self.languages.show(&why).text().to_owned())?;
         if spot.pane.is_some() {
             self.open_in_pane(opens, run)?;
         } else {
@@ -157,7 +161,7 @@ impl Workspace {
     }
 
     fn open_panel(&mut self, panel: Panel, spot: &Spot) -> Result<(), String> {
-        match (panel, &spot.row) {
+        let res = match (panel, &spot.row) {
             (Panel::Changes, Some(row)) => self.open_changes_of(&spot.machine, row.folder.clone()?, None),
             (Panel::Changes, None) => self.open_changes(),
             (Panel::Worktrees, _) => self.open_worktrees(&spot.machine),
@@ -169,29 +173,32 @@ impl Workspace {
             (Panel::Chat, _) => self.run(Command::Chat, &[]),
             (Panel::Agents, _) => self.run(Command::AgentsView, &[]),
             (Panel::Settings, _) => self.run(Command::Settings, &[]),
-        }
+        };
+        res.map_err(|why| self.languages.show(&why).text().to_owned())
     }
 
     fn run_builtin(&mut self, builtin: Builtin, spot: &Spot) -> Result<(), String> {
-        match builtin {
-            Builtin::NewTerminal => self.open_quick_terminal(spot, Run::Shell),
+        let res = match builtin {
+            Builtin::NewTerminal => return self.open_quick_terminal(spot, Run::Shell),
             Builtin::OpenEditor => self.open_in_editor(&spot.machine, vec![self.edited_at(spot)?]),
             Builtin::CopyPath => {
                 self.copy_out = Some(self.path_at(spot)?.display().to_string());
-                Ok(())
+                return Ok(());
             }
-            Builtin::PinToggle => self.toggle_pin(&spot.machine, self.pinnable_at(spot)?),
+            Builtin::PinToggle => return self.toggle_pin(&spot.machine, self.pinnable_at(spot)?),
             Builtin::SplitDown => self.run(Command::SplitDown, &[]),
             Builtin::KeepTerminal => self.run(Command::KeepTerminal, &[]),
             Builtin::Find => self.run(Command::TerminalFind, &[]),
-        }
+        };
+        res.map_err(|why| self.languages.show(&why).text().to_owned())
     }
 
     /// Pin `folder` of `machine`, or unpin it.
     fn toggle_pin(&mut self, machine: &MachineId, folder: PathBuf) -> Result<(), String> {
-        match self.pin_of_folder(machine, &folder) {
+        let res = match self.pin_of_folder(machine, &folder) {
             Some(pin) => self.edit_pins(machine, PinEdit::Unpin(PinItem::Pin(pin.id))),
             None => self.pin(machine, &folder.display().to_string()),
-        }
+        };
+        res.map_err(|why| self.languages.show(&why).text().to_owned())
     }
 }

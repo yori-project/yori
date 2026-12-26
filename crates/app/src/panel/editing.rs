@@ -2,11 +2,11 @@ use super::{
     Field, Hit, Page, Panel, Stage, package,
     protocol::{Component, valid_value},
 };
-const BUSY: &str = "Busy · refocus and retype";
+use crate::language::{Message, messages::extensions as says};
 impl Panel {
     pub fn reject_busy_input(&mut self) {
         if self.focused() && !self.browser.open && matches!(self.stage, Stage::Pending(_)) {
-            self.rejected_edit = Some(BUSY);
+            self.rejected_edit = Some(says::busy());
         }
     }
     pub(super) fn resume_editing(&mut self) {
@@ -43,8 +43,13 @@ impl Panel {
         }
     }
 
-    pub fn warning(&self) -> Option<&'static str> {
-        self.problem.or(self.rejected_edit)
+    pub fn warning(&self) -> Option<&Message> {
+        self.problem.as_ref().or(self.rejected_edit.as_ref())
+    }
+
+    /// Typing was refused as the extension was busy, until a field is clicked.
+    fn refuses_typing(&self) -> bool {
+        self.rejected_edit == Some(says::busy())
     }
 
     pub fn select(&mut self, field: Option<Field>) {
@@ -62,7 +67,7 @@ impl Panel {
     pub fn begin_composition(&mut self) -> bool {
         self.reject_busy_input();
         self.cancel_paste();
-        self.field().is_some() && self.rejected_edit != Some(BUSY)
+        self.field().is_some() && !self.refuses_typing()
     }
 
     fn field(&mut self) -> Option<&mut String> {
@@ -109,7 +114,7 @@ impl Panel {
             return;
         }
         self.reject_busy_input();
-        if self.rejected_edit == Some(BUSY) && !self.browser.open {
+        if self.refuses_typing() && !self.browser.open {
             return;
         }
         let at = self.cursor;
@@ -120,15 +125,11 @@ impl Panel {
         let mut next = field.clone();
         next.insert_str(at, text);
         if repository && !valid_repository_edit(&next) {
-            self.problem = Some("Enter one GitHub URL up to 256 bytes");
+            self.problem = Some(says::enter_url());
             return;
         }
         if !repository && !valid_value(&next, body) {
-            self.rejected_edit = Some(if body {
-                "Plain text · 8192 bytes max · refocus to retry"
-            } else {
-                "One line · 256 bytes max · refocus to retry"
-            });
+            self.rejected_edit = Some(if body { says::too_long() } else { says::too_long_line() });
             return;
         }
         *field = next;
@@ -166,7 +167,7 @@ impl Panel {
 
     pub fn delete(&mut self) {
         self.reject_busy_input();
-        if self.rejected_edit == Some(BUSY) && !self.browser.open {
+        if self.refuses_typing() && !self.browser.open {
             return;
         }
         self.cancel_paste();
@@ -202,7 +203,7 @@ impl Panel {
         if let Stage::Ready(session, view) = &self.stage
             && !session.edited(view)
         {
-            self.problem = Some("Cannot save this draft");
+            self.problem = Some(says::not_saved());
         }
     }
 }
@@ -239,11 +240,11 @@ impl Panel {
         }
         self.cancel_paste();
         let Some(value) = text else {
-            self.problem = Some("Clipboard unavailable · try again");
+            self.problem = Some(says::nothing_pasted());
             return;
         };
         let Some(url) = package::canonical_repository(value) else {
-            self.problem = Some("Paste one https://github.com/owner/repo URL");
+            self.problem = Some(says::enter_url());
             return;
         };
         self.cursor = url.len();

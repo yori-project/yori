@@ -8,8 +8,10 @@ use super::menu_look::{self, Lit};
 use super::quick_actions::draw_action_look;
 use super::scene::{Item, Look, Scene, Target, baseline};
 use super::text::{Face, Fonts};
+use crate::language::messages::{commands, sidebar};
+use crate::language::{Said, Shown, Theirs};
 use crate::model::layout::Rect;
-use crate::model::workspace::quick_actions::{NewTabRow, NewTabRowKind};
+use crate::model::workspace::quick_actions::{NewTabRow, NewTabRowKind, NewTabSection};
 use crate::model::workspace::{NewTabMenu, Workspace};
 
 /// The card's width.
@@ -33,7 +35,7 @@ fn text(
     y: f32,
     h: f32,
     colour: crate::model::theme::Rgba,
-    t: String,
+    t: Shown,
 ) {
     s.items.push(Item::Text {
         x,
@@ -54,7 +56,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, menu: &NewTabMenu, look: &Look, fonts:
     let base = look.ui_size;
     let small = base * 11.0 / 13.0;
     let (ww, wh) = s.size;
-    s.hit_area(Rect::new(0.0, 0.0, ww, wh), Target::NewTabOutside, "");
+    s.unnamed_area(Rect::new(0.0, 0.0, ww, wh), Target::NewTabOutside);
     let rows = w.new_tab_rows(&menu.machine);
     let selected = Workspace::new_tab_selected_index(menu, &rows);
     let show_agents = w.quick_actions.file.surfaces.show_detected_agents;
@@ -75,7 +77,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, menu: &NewTabMenu, look: &Look, fonts:
     let y = (anchor.bottom() + 6.0).min(wh - height - 8.0).max(8.0);
     let card = Rect::new(x.round(), y.round(), WIDTH, height);
     menu_look::card(s, ui, card);
-    s.hit_area(card, Target::NewTabCard, "");
+    s.unnamed_area(card, Target::NewTabCard);
 
     let machine = w.machines.get(&menu.machine).map(|m| m.name.clone()).unwrap_or_default();
     let mut canvas = Canvas { s, look, fonts };
@@ -114,14 +116,17 @@ fn draw_rows(canvas: &mut Canvas, rows: &[NewTabRow], opts: &RowsLayout<'_>) {
             canvas.s.rect(Rect::new(inner + 8.0, mid, room - 16.0, 1.0), ui.dialog_border, 0.0);
             y += DIVIDER;
         }
-        if let Some(section) = &item.section {
-            let fitted = canvas.fonts.fit(
-                Face::UiSemibold,
-                opts.small,
-                section,
-                (room - 16.0 - 0.8 * section.chars().count() as f32).max(0.0),
-            );
-            menu_look::label(canvas.s, canvas.look, canvas.fonts, Rect::new(inner + 8.0, y, 0.0, HEADER), &fitted);
+        if let Some(section) = item.section {
+            let machine = Theirs::name(opts.machine);
+            let words = match section {
+                NewTabSection::QuickActions => canvas.look.show(sidebar::quick_actions_on(machine)),
+                NewTabSection::NewTab => canvas.look.show(commands::new_tab()),
+                NewTabSection::NewTabOn => canvas.look.show(sidebar::new_tab_on(machine)),
+            }
+            .to_uppercase();
+            let fitted =
+                canvas.fonts.fit_spaced(Face::UiSemibold, (opts.small, menu_look::LETTER_SPACING), words, room - 16.0);
+            menu_look::label(canvas.s, canvas.look, canvas.fonts, Rect::new(inner + 8.0, y, 0.0, HEADER), fitted);
             y += HEADER;
         }
         draw_row(canvas, Rect::new(inner, y, room, ROW), item, i, opts.selected == Some(i));
@@ -137,27 +142,38 @@ fn draw_row(c: &mut Canvas, row: Rect, item: &NewTabRow, index: usize, selected:
     let dimmed = item.dimmed.is_some();
     menu_look::row(c.s, ui, row, Lit::of(selected, !dimmed && hovered));
     if matches!(item.kind, NewTabRowKind::Customise) {
-        return draw_customise_row(c, row, &item.name, target, selected || hovered);
+        return draw_customise_row(c, row, target, selected || hovered);
     }
     let icon = Rect::new(row.x + 8.0, row.y + (ROW - 16.0) / 2.0, 16.0, 16.0);
     draw_row_icon(c, &item.kind, icon, dimmed);
     let right = draw_row_suffix(c, row, item);
     let colour = row_text_colour(ui, dimmed, selected || hovered);
-    let name = c.fonts.fit(Face::UiMedium, base, &item.name, (right - icon.right() - 10.0).max(0.0));
+    let shown = row_display_name(c.look, item);
+    let name = c.fonts.fit_shown(Face::UiMedium, base, shown, (right - icon.right() - 10.0).max(0.0));
     text(c.s, c.fonts, Face::UiMedium, base, icon.right() + 10.0, row.y, ROW, colour, name);
-    c.s.hit_area(row, target, row_hit_label(item));
+    c.s.hit_area(row, target, row_hit_label(c.look, item));
 }
 
-fn draw_customise_row(c: &mut Canvas, row: Rect, name: &str, target: Target, lit: bool) {
+fn row_display_name(look: &Look, item: &NewTabRow) -> Shown {
+    match &item.kind {
+        NewTabRowKind::Terminal => look.show(sidebar::terminal()),
+        NewTabRowKind::Agent(e) => look.show(Theirs::name(&e.name)),
+        NewTabRowKind::QuickAction(_) => look.show(Theirs::name(&item.name)),
+        NewTabRowKind::Customise => look.show(sidebar::customise_quick_actions()),
+    }
+}
+
+fn draw_customise_row(c: &mut Canvas, row: Rect, target: Target, lit: bool) {
     let ui = c.ui();
     let size = c.look.ui_size * 12.0 / 13.0;
     let colour = if lit { ui.text } else { ui.label };
-    let label = c.fonts.fit(Face::Ui, size, name, (row.w - 28.0).max(0.0));
+    let words = c.look.show(sidebar::customise_quick_actions());
+    let label = c.fonts.fit_shown(Face::Ui, size, words.clone(), (row.w - 28.0).max(0.0));
     text(c.s, c.fonts, Face::Ui, size, row.x + 8.0, row.y, ROW, colour, label);
     let (cx, cy) = (row.right() - 12.0, row.y + ROW / 2.0);
     c.s.line((cx - 2.0, cy - 3.5), (cx + 2.0, cy), super::files::STROKE, colour);
     c.s.line((cx + 2.0, cy), (cx - 2.0, cy + 3.5), super::files::STROKE, colour);
-    c.s.hit_area(row, target, name);
+    c.s.hit_area(row, target, words);
 }
 
 fn draw_row_icon(c: &mut Canvas, kind: &NewTabRowKind, icon: Rect, dimmed: bool) {
@@ -185,13 +201,14 @@ fn draw_row_suffix(c: &mut Canvas, row: Rect, item: &NewTabRow) -> f32 {
     } else if !item.says.is_empty() {
         let sw = c.fonts.measure(Face::Ui, small, &item.says);
         let x = right - sw;
-        text(c.s, c.fonts, Face::Ui, small, x, row.y, ROW, ui.label.with_alpha(0.75), item.says.clone());
+        let shown = c.look.show(Said::AsSent(item.says.clone()));
+        text(c.s, c.fonts, Face::Ui, small, x, row.y, ROW, ui.label.with_alpha(0.75), shown);
         right = x - 8.0;
     }
     if !item.hint.is_empty() && item.says != "not installed" {
         let hw = c.fonts.measure(Face::Ui, small, item.hint);
         let x = right - hw;
-        text(c.s, c.fonts, Face::Ui, small, x, row.y, ROW, ui.label, item.hint.to_string());
+        text(c.s, c.fonts, Face::Ui, small, x, row.y, ROW, ui.label, c.look.show(Said::AsSent(item.hint.to_string())));
         right = x - 8.0;
     }
     right
@@ -207,18 +224,18 @@ fn row_text_colour(ui: &crate::model::theme::UiColours, dimmed: bool, lit: bool)
     }
 }
 
-fn row_hit_label(item: &NewTabRow) -> String {
+fn row_hit_label(look: &Look, item: &NewTabRow) -> Shown {
     match &item.kind {
-        NewTabRowKind::QuickAction(b) => b.tip.clone(),
-        NewTabRowKind::Terminal => "New terminal tab".into(),
-        NewTabRowKind::Agent(e) => format!("Agent {}", e.name),
-        NewTabRowKind::Customise => item.name.clone(),
+        NewTabRowKind::QuickAction(b) => look.show(Said::AsSent(b.tip.clone())),
+        NewTabRowKind::Terminal => look.show(sidebar::new_terminal_tab()),
+        NewTabRowKind::Agent(e) => look.show(sidebar::agent(Theirs::name(&e.name))),
+        NewTabRowKind::Customise => look.show(sidebar::customise_quick_actions()),
     }
 }
 
 fn draw_note(c: &mut Canvas, at: Rect, small: f32, looking: bool, machine: &str) {
-    let words =
-        if looking { format!("looking for agents on {machine}…") } else { format!("no agents found on {machine}") };
-    let words = c.fonts.fit(Face::Ui, small, &words, at.w - 12.0);
+    let machine = Theirs::name(machine);
+    let words = if looking { sidebar::looking_for_agents(machine) } else { sidebar::no_agents_found(machine) };
+    let words = c.fonts.fit_shown(Face::Ui, small, c.look.show(words), at.w - 12.0);
     text(c.s, c.fonts, Face::Ui, small, at.x + 6.0, at.y, at.h, c.ui().label, words);
 }

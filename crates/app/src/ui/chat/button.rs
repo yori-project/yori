@@ -5,6 +5,7 @@
 
 use super::count_pill::CountPill;
 use super::icons::{self, Icon};
+use crate::language::Shown;
 use crate::model::chat::panel::Button;
 use crate::model::layout::{PaneId, Rect};
 use crate::ui::scene::{Look, Scene, Target, over};
@@ -35,7 +36,7 @@ pub(in crate::ui) fn draw(
     fonts: &mut Fonts,
     look: &Look,
     at: Rect,
-    (pane, button, label): (PaneId, &Button, String),
+    (pane, button, label): (PaneId, &Button, Shown),
 ) {
     let ui = &look.theme.ui;
     let target = Target::ChatButton(pane);

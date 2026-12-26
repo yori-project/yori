@@ -5,6 +5,8 @@
 //! device with its name here, its fingerprint and what it is now.
 
 use super::Chat;
+use crate::language::messages::panes;
+use crate::language::{Said, Theirs};
 use crate::model::machines::MachineId;
 use crate::model::presence;
 use yori_client::chat::DeviceKey;
@@ -35,8 +37,8 @@ pub struct Person {
 
 impl Person {
     /// What the panel calls them: "you", or their name.
-    pub fn called(&self) -> &str {
-        if self.you { "you" } else { &self.name }
+    pub fn called(&self) -> Said {
+        if self.you { panes::you().into() } else { Theirs::name(&self.name).into() }
     }
 }
 

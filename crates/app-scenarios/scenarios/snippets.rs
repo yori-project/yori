@@ -14,7 +14,7 @@ const PASTING_SHELL: &str = if cfg!(target_os = "macos") {
 
 /// Alice, in her app on `laptop`, showing the shell `work` that Ben started
 /// there.
-async fn alice_at_a_shell(w: &mut World) -> Result<(Machine, Person, Terminal)> {
+pub(super) async fn alice_at_a_shell(w: &mut World) -> Result<(Machine, Person, Terminal)> {
     let laptop = w.machine("laptop").await?;
     let ben = w.person("ben").owner_on(&laptop).await?;
     let work = ben.start(&laptop, "work", Program::Shell).await?;
@@ -26,7 +26,7 @@ async fn alice_at_a_shell(w: &mut World) -> Result<(Machine, Person, Terminal)> 
 }
 
 /// Alice's file of snippets is `text`, and her app has read `snippets` in it.
-async fn has_snippets(alice: &Person, text: &str, snippets: &[(&str, &str)]) -> Result<()> {
+pub(super) async fn has_snippets(alice: &Person, text: &str, snippets: &[(&str, &str)]) -> Result<()> {
     alice.leaves_in_the_snippets_file(text).await?;
     alice.sees_snippets(snippets).await
 }
@@ -39,7 +39,7 @@ async fn starts_a_pasting_shell(alice: &Person, t: &Terminal) -> Result<()> {
 }
 
 /// Settings on its Snippets section, by the pointer.
-async fn opens_the_snippets_section(alice: &Person) -> Result<()> {
+pub(super) async fn opens_the_snippets_section(alice: &Person) -> Result<()> {
     alice.presses("cmd-,").await?;
     alice.sees_button("Settings: Snippets").await?;
     alice.clicks("Settings: Snippets").await?;
@@ -235,36 +235,40 @@ async fn one_bad_entry_costs_only_itself_and_a_broken_file_nothing_loaded(w: &mu
     let good = "[[snippet]]\nid = \"good\"\nname = \"Good\"\ncommand = \"echo good-$((2+3))\"\n";
     let bad = format!("[[snippet]]\nid = \"bad\"\nname = \"Bad\"\ncommand = 7\n\n{good}");
     has_snippets(&alice, &bad, &[("Good", "echo good-$((2+3))")]).await?;
-    alice
-        .sees_that("is told which line is wrong", |s| {
-            s["problems"]
-                .as_array()
-                .is_some_and(|p| p.iter().any(|p| p.as_str().is_some_and(|p| p.starts_with("snippets.toml line 4"))))
-        })
-        .await?;
+    is_told_what_is_wrong_on_line(&alice, 4).await?;
 
     let broken = format!("{good}\n[[snippet]\n");
     alice.leaves_in_the_snippets_file(&broken).await?;
-    alice
-        .sees_that("is told the file is broken", |s| {
-            s["problems"]
-                .as_array()
-                .is_some_and(|p| p.iter().any(|p| p.as_str().is_some_and(|p| p.starts_with("snippets.toml line 6"))))
-        })
-        .await?;
+    is_told_what_is_wrong_on_line(&alice, 6).await?;
     alice.sees_snippets(&[("Good", "echo good-$((2+3))")]).await?;
     alice.picks_the_snippet("Good").await?;
     alice.sees(&work, "good-5").await?;
 
-    opens_the_snippets_section(&alice).await?;
+    cant_save_another(&alice).await?;
+    anyhow::ensure!(alice.snippets_file()? == broken, "a broken file was written over");
+    discards_the_draft(&alice).await
+}
+
+/// The app says what is wrong on `line` of the file.
+async fn is_told_what_is_wrong_on_line(alice: &Person, line: u32) -> Result<()> {
+    let told = format!("snippets.toml line {line}");
+    let is_it = move |problem: &serde_json::Value| problem.as_str().is_some_and(|p| p.starts_with(&told));
+    alice
+        .sees_that("is told what is wrong", move |s| s["problems"].as_array().is_some_and(|p| p.iter().any(&is_it)))
+        .await
+}
+
+/// A second snippet is refused, its draft kept.
+async fn cant_save_another(alice: &Person) -> Result<()> {
+    opens_the_snippets_section(alice).await?;
     alice.clicks("New snippet").await?;
     alice.types_in_the_snippet_form("Another\necho another").await?;
     alice.sees_the_snippet_form("Another", "echo another").await?;
+    // Below the fold, under what is wrong with the file.
+    alice.scrolls_to("Save snippet").await?;
     alice.clicks("Save snippet").await?;
     alice.sees_the_snippet_form_refuse("snippets.toml").await?;
-    alice.sees_the_snippet_form("Another", "echo another").await?;
-    anyhow::ensure!(alice.snippets_file()? == broken, "a broken file was written over");
-    discards_the_draft(&alice).await
+    alice.sees_the_snippet_form("Another", "echo another").await
 }
 
 /// S-191: a snippet changed in the file while its form is open isn't written over: Save is refused and the draft kept.

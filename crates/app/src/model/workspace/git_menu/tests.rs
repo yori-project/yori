@@ -135,7 +135,11 @@ fn rename_starts_from_the_branchs_name_and_a_bad_name_is_said_with_the_field_kep
     w.view_key(None, " x");
     w.view_key(Some("enter"), "");
     assert!(
-        w.changes[&pane].actions.outcome.clone().is_some_and(|o| !o.ok && o.text.contains("can't be a branch name"))
+        w.changes[&pane]
+            .actions
+            .outcome
+            .clone()
+            .is_some_and(|o| !o.ok && o.text.in_english().contains("can't be a branch name"))
     );
     assert!(w.changes[&pane].actions.field.is_some() && actions_asked(&w.take_effects()).is_empty());
     for _ in 0..2 {

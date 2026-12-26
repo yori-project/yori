@@ -53,6 +53,10 @@ impl App {
     /// or one whose redraw it decides. Whether every window redraws.
     fn window_notice(&mut self, notice: Notice) -> bool {
         match notice {
+            Notice::Handover(answer) => {
+                self.workspace.on_handover(answer);
+                true
+            }
             Notice::Pane { pane, event } => {
                 self.pane_notice(pane, event);
                 false
@@ -112,6 +116,7 @@ fn machine_notice(w: &mut Workspace, notice: Notice) -> bool {
         }
         Notice::MachineSessions { machine, sessions } => w.on_machine_sessions(&machine, sessions),
         Notice::ChecksEnds { machine, checks } => w.on_checks_ends(&machine, checks),
+        Notice::SessionPrivacyKnown { machine, known } => w.on_session_privacy_known(&machine, known),
         Notice::Removed { machine, removal } => w.on_removed(&machine, removal),
         other => machine_card_notice(w, other),
     }
@@ -156,6 +161,8 @@ fn answer_notice(w: &mut Workspace, notice: Notice) -> bool {
         Notice::Arranged { op, result } => w.on_arranged(op, result),
         Notice::MovedPrivate { op, result } => w.on_moved_private(op, result),
         Notice::Started { pane, result } => w.on_started(pane, result),
+        Notice::ForkRefused { pane, why } => w.on_fork_refused(pane, why),
+        Notice::ForkUnknown { pane } => w.on_fork_unknown(pane),
         Notice::AttachFailed { pane, why } => w.on_attach_failed(pane, why),
         Notice::EndChecked { ending, outcome } => w.on_end_checked(ending, outcome),
         Notice::Kept(keep, result) => w.on_kept(keep, result),

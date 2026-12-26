@@ -4,8 +4,10 @@
 //! a chip says the port here when it differs.
 
 use super::super::catalog::Catalog;
-use super::super::forwards::{Forwards, open_port_words};
+use super::super::forwards::Forwards;
 use super::super::machines::MachineId;
+use crate::language::messages::panes;
+use crate::language::{Said, Theirs};
 use std::collections::BTreeMap;
 use yori_client::{Port, Program};
 
@@ -41,10 +43,11 @@ impl PortChip {
     }
 
     /// Tooltip / accessible name: includes the listening program when known.
-    pub fn tooltip(&self, machine_name: &str) -> String {
+    pub fn tooltip(&self, machine_name: &str) -> Said {
+        let (port, machine) = (Theirs::number(self.port), Theirs::name(machine_name));
         match self.program.as_deref() {
-            Some(program) => format!("Open port {} ({program}) of {machine_name}", self.port),
-            None => open_port_words(self.port, machine_name),
+            Some(program) => panes::open_programs_port(port, Theirs::name(program), machine).into(),
+            None => panes::open_port(port, machine).into(),
         }
     }
 }
@@ -169,8 +172,8 @@ mod tests {
                 PortChip { port: 49999, local: None, program: Some("vite".into()) },
             ]
         );
-        assert_eq!(chips[0].tooltip("desktop"), "Open port 8765 (python3) of desktop");
-        assert_eq!(chips[1].tooltip("desktop"), "Open port 49999 (vite) of desktop");
+        assert_eq!(chips[0].tooltip("desktop").in_english(), "Open port 8765 (python3) of desktop");
+        assert_eq!(chips[1].tooltip("desktop").in_english(), "Open port 49999 (vite) of desktop");
 
         // Manually forwarding a harness port brings it back as an active chip.
         let forwards = Forwards { told: Some(vec![forward(39739, 39739)]) };

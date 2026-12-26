@@ -9,6 +9,8 @@ use super::super::pane::Status;
 use super::super::run::Run;
 use super::Workspace;
 use super::effect::Effect;
+use crate::language::Said;
+use crate::language::messages::{connect, machines, refusals};
 use crate::model::no_relay::no_relay;
 use std::collections::BTreeSet;
 
@@ -37,7 +39,7 @@ impl Workspace {
 
     /// Not nearby's Pair: the paste step, unless this
     /// machine told it has no relay, which is said instead.
-    pub fn connect_to_paste(&mut self) -> Result<(), String> {
+    pub fn connect_to_paste(&mut self) -> Result<(), Said> {
         if let Some(why) = self.anywhere_unavailable() {
             return Err(why);
         }
@@ -47,14 +49,14 @@ impl Workspace {
 
     /// Why a machine anywhere can't be added here, while this machine's
     /// daemon says it has no relay.
-    pub fn anywhere_unavailable(&self) -> Option<String> {
+    pub fn anywhere_unavailable(&self) -> Option<Said> {
         let why = self.machines.this_relay.clone()?.err()?;
-        Some(format!("{}: a machine anywhere can't be added from here.", no_relay("This machine", why)))
+        Some(connect::unavailable(no_relay(machines::this(), why)).into())
     }
 
     /// The paste step's Pair: this machine's daemon dials
     /// the `y1:` address typed, through its relay.
-    pub fn pair_anywhere(&mut self) -> Result<(), String> {
+    pub fn pair_anywhere(&mut self) -> Result<(), Said> {
         if let Some(why) = self.anywhere_unavailable() {
             return Err(why);
         }
@@ -65,7 +67,7 @@ impl Workspace {
 
     /// The card's Back (its ←, Done): an SSH run that ended is put away;
     /// otherwise the list again, a pairing not yet ended stopped.
-    pub fn connect_back(&mut self) -> Result<(), String> {
+    pub fn connect_back(&mut self) -> Result<(), Said> {
         if self.connect.bootstrap.is_some() {
             self.connect.dismiss_bootstrap();
             return Ok(());
@@ -125,7 +127,7 @@ impl Workspace {
     /// of its own behind the card, running `yori connect <dest> [--name
     /// <name>] --events <file>` (ssh's questions still need a real
     /// terminal); the card follows it from its events.
-    pub fn install(&mut self, dest: &str, name: Option<&str>) -> Result<(), String> {
+    pub fn install(&mut self, dest: &str, name: Option<&str>) -> Result<(), Said> {
         if self.machines.remote_only {
             let device_name = self.machines.local().name.clone();
             self.connect.start_bootstrap(dest, name, &device_name)?;
@@ -148,11 +150,11 @@ impl Workspace {
 
     /// The card's answer to the run's question: `y` or `n`, and Enter,
     /// typed into its terminal.
-    pub fn answer_run(&mut self, asked: RunAsked, yes: bool) -> Result<(), String> {
+    pub fn answer_run(&mut self, asked: RunAsked, yes: bool) -> Result<(), Said> {
         let (pane, bytes) = self.connect.answer_run(asked, yes)?;
         if !self.send_to(pane, bytes, true) {
             self.connect.unanswered();
-            return Err("its terminal doesn't take keys now: answer in its tab".into());
+            return Err(connect::takes_no_keys().into());
         }
         Ok(())
     }
@@ -160,12 +162,12 @@ impl Workspace {
     /// "Show details" and "Answer in a terminal": the run's tab, the card
     /// closed; after "Answer in a terminal" it comes back once the run
     /// moves on.
-    pub fn show_run(&mut self, returning: bool) -> Result<(), String> {
+    pub fn show_run(&mut self, returning: bool) -> Result<(), Said> {
         let Some(pane) = self.connect.run.as_ref().map(|r| r.pane) else {
-            return Err("no machine is being added over SSH".into());
+            return Err(connect::no_run().into());
         };
         if !self.panes.contains_key(&pane) {
-            return Err("its tab was closed".into());
+            return Err(connect::tab_closed().into());
         }
         self.close_connect();
         if let Some(r) = self.connect.run.as_mut() {
@@ -204,9 +206,9 @@ impl Workspace {
 
     /// The card's password sent: typed into the run's terminal with Enter,
     /// and forgotten.
-    pub fn send_password(&mut self) -> Result<(), String> {
+    pub fn send_password(&mut self) -> Result<(), Said> {
         let Some(pane) = self.connect.run.as_ref().filter(|r| r.asks.is_some()).map(|r| r.pane) else {
-            return Err("nothing asks for a password now".into());
+            return Err(connect::no_password().into());
         };
         let secret = self.connect.fields.remove(&super::super::connect::FieldId::Password).unwrap_or_default();
         let mut bytes = secret.into_bytes();
@@ -217,27 +219,27 @@ impl Workspace {
             r.asks = None;
         }
         if !sent {
-            return Err("its terminal doesn't take keys now: answer in its tab".into());
+            return Err(connect::takes_no_keys().into());
         }
         Ok(())
     }
 
     /// "Cancel" while the SSH run goes on: Ctrl-C in its terminal, which
     /// takes back what it did.
-    pub fn cancel_run(&mut self) -> Result<(), String> {
+    pub fn cancel_run(&mut self) -> Result<(), Said> {
         let Some(pane) = self.connect.run.as_ref().filter(|r| !r.is_over()).map(|r| r.pane) else {
-            return Err("no machine is being added over SSH".into());
+            return Err(connect::no_run().into());
         };
         if !self.send_to(pane, vec![0x03], true) {
-            return Err("its terminal doesn't take keys now: stop it in its tab".into());
+            return Err(connect::takes_no_stop().into());
         }
         Ok(())
     }
 
     /// "Try again" on a run that failed: the same address, a new run.
-    pub fn try_again(&mut self) -> Result<(), String> {
+    pub fn try_again(&mut self) -> Result<(), Said> {
         let Some(r) = self.connect.run.as_ref().filter(|r| r.is_over()) else {
-            return Err("there's nothing to try again".into());
+            return Err(connect::nothing_to_retry().into());
         };
         let (dest, name) = (r.dest.clone(), r.name.clone());
         self.install(&dest, name.as_deref())
@@ -281,14 +283,14 @@ impl Workspace {
     pub fn installing(&self) -> Option<Installing> {
         let run = self.connect.run.as_ref()?;
         let Some(pane) = self.panes.get(&run.pane) else {
-            return Some(Installing::Failed(None, Some("its tab was closed".into())));
+            return Some(Installing::Failed(None, Some(connect::tab_closed().into())));
         };
         Some(match &pane.status {
             Status::Exited(Some(0)) => Installing::Done,
             Status::Exited(code) => Installing::Failed(*code, None),
             Status::Failed(why) => Installing::Failed(None, Some(why.clone())),
             Status::Lost | Status::LostKept | Status::EndedWhileClosed | Status::Detached(_) => {
-                Installing::Failed(None, Some("its terminal ended".into()))
+                Installing::Failed(None, Some(refusals::update_lost().into()))
             }
             _ => Installing::Running,
         })
@@ -309,6 +311,7 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::super::tests::{T, dialed, kai_gives, with_machines};
+    use crate::language::InEnglish as _;
     use crate::model::connect::NearbyMachine;
     use crate::model::machines::tests_support::fingerprint;
     use crate::model::machines::{MachineId, Reach};
@@ -320,14 +323,14 @@ mod tests {
         // paste step isn't opened.
         let (mut w, _, _) = with_machines();
         w.machines.this_relay = Some(Err(NoRelay::Unnamed));
-        let why = w.connect_to_paste().unwrap_err();
+        let why = w.connect_to_paste().unwrap_err().in_english();
         assert!(why.starts_with("This machine has no relay yet: Yori's hosted relay has no name yet"), "{why}");
         assert!(why.ends_with("a machine anywhere can't be added from here."), "{why}");
-        assert_eq!(w.anywhere_unavailable(), Some(why));
+        assert_eq!(w.anywhere_unavailable().in_english(), Some(why));
         assert!(w.pair_anywhere().is_err());
         // Off: said so too.
         w.machines.this_relay = Some(Err(NoRelay::Off));
-        assert!(w.connect_to_paste().unwrap_err().starts_with("This machine uses no relay"));
+        assert!(w.connect_to_paste().unwrap_err().in_english().starts_with("This machine uses no relay"));
         // With one, or not told yet (the daemon decides when asked).
         for relay in [Some(Ok("relay.example.org".to_string())), None] {
             w.machines.this_relay = relay;
@@ -362,7 +365,7 @@ mod tests {
         w.on_machine_reach(&MachineId::of(&fingerprint(5)), Reach::NotTrusted { why: "not trusted".into() });
         assert_eq!(rows(&w), [at(4, false), at(6, false), at(5, false), at(7, false), at(3, true)]);
         assert_eq!(w.paired_machines(), [build].into());
-        let state = w.connect.to_json(&w.hosts_to_add(), &w.paired_machines());
+        let state = w.connect.to_json(&w.languages, &w.hosts_to_add(), &w.paired_machines());
         let listed = &state["nearby"]["machines"];
         assert_eq!((&listed[0]["paired"], &listed[4]["paired"]), (&false.into(), &true.into()));
     }

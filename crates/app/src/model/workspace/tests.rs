@@ -6,8 +6,14 @@ use super::super::persist::{Saved, SavedNode, SavedWindow, Saving, VERSION};
 use super::super::predict;
 use super::paste::{PASTE_END, PASTE_START};
 use super::*;
+use crate::language::InEnglish;
 use bytes::Bytes;
 use yori_client::{Arrange, Event, Role, Session, Started, Terminal};
+
+/// A group's label; empty for this window's own tabs.
+fn label(group: &Group) -> String {
+    group.label.clone().in_english().unwrap_or_default()
+}
 
 #[test]
 fn a_paste_goes_in_pieces_cut_between_characters_and_outside_its_brackets() {
@@ -184,7 +190,7 @@ impl T {
     /// The daemon's side of one edit.
     fn arrange(&mut self, machine: MachineId, session: SessionId, op: u64, edit: Arrange) {
         if let Some(why) = self.refuse.take() {
-            self.w.on_arranged(op, Err(why));
+            self.w.on_arranged(op, Err(why.as_str().into()));
             return;
         }
         let mut sessions = listed_again(self.w.sessions_of(&machine));
@@ -339,7 +345,7 @@ fn keep_terminal_flips_what_its_machine_lists() {
         w.jump_items()
             .into_iter()
             .find(|i| i.target == super::super::jump::Target::Command(Command::KeepTerminal))
-            .map(|i| i.title)
+            .map(|i| i.title.in_english())
             .unwrap()
     };
     assert_eq!(title(&w), "Keep terminal");
@@ -355,7 +361,7 @@ fn keep_terminal_flips_what_its_machine_lists() {
     assert_eq!(w.take_effects(), vec![Effect::KeepTerminal { machine: local(), terminal: id, keep: false }]);
     // An exited terminal has nothing to keep.
     w.on_pane_event(a, Event::Exited(Some(0)));
-    assert_eq!(w.run(Command::KeepTerminal, &[]), Err("its program has already ended".to_string()));
+    assert_eq!(w.run(Command::KeepTerminal, &[]).in_english(), Err("its program has already ended".to_string()));
 }
 
 /// For the pane bar's tests: connected, with one tab whose pane's
@@ -399,15 +405,15 @@ fn the_first_launch_opens_one_tab_with_a_terminal_in_the_home_folder() {
 #[test]
 fn the_footer_says_a_refusal_then_file_problems_then_a_new_build_then_connecting() {
     let mut w = Workspace::new(Keymap::defaults(Platform::Mac), None, "box".into(), None);
-    assert_eq!(w.footer().as_deref(), Some("connecting to the daemon…"));
+    assert_eq!(w.footer_says().as_deref(), Some("connecting to the daemon…"));
     w.new_build = true;
-    assert_eq!(w.footer().as_deref(), Some("quit and reopen Yori to use the new build"));
+    assert_eq!(w.footer_says().as_deref(), Some("quit and reopen Yori to use the new build"));
     w.on_connected();
-    assert_eq!(w.footer().as_deref(), Some("quit and reopen Yori to use the new build"), "quietly, until quit");
+    assert_eq!(w.footer_says().as_deref(), Some("quit and reopen Yori to use the new build"), "quietly, until quit");
     w.problems = vec!["keys.toml line 2: no command called `x`".into()];
-    assert_eq!(w.footer().as_deref(), Some("keys.toml line 2: no command called `x`"));
+    assert_eq!(w.footer_says().as_deref(), Some("keys.toml line 2: no command called `x`"));
     w.win_mut().message = Some("can't split: too small".into());
-    assert_eq!(w.footer().as_deref(), Some("can't split: too small"));
+    assert_eq!(w.footer_says().as_deref(), Some("can't split: too small"));
     w.win_mut().message = None;
     w.problems.clear();
     w.new_build = false;
@@ -501,7 +507,7 @@ fn a_split_that_would_make_a_pane_too_small_is_refused_and_changes_nothing() {
         assert!(splits < 20);
     }
     let panes = w.panes.len();
-    let err = w.run(Command::SplitRight, &[]).unwrap_err();
+    let err = w.run(Command::SplitRight, &[]).unwrap_err().in_english();
     assert!(err.contains("20 columns by 5 rows"), "{err}");
     assert_eq!(w.panes.len(), panes);
     assert!(w.take_effects().is_empty());
@@ -606,7 +612,10 @@ fn closing_a_pane_someone_else_is_on_asks_first_and_ends_nothing_meanwhile() {
     w.take_effects();
     w.run(Command::ClosePane, &[]).unwrap();
     assert!(w.take_effects().is_empty());
-    assert_eq!(w.win().prompt.as_ref().map(|p| p.text.as_str()), Some("kai is watching: end it for everyone?"));
+    assert_eq!(
+        w.win().prompt.as_ref().map(|p| p.text.in_english()).as_deref(),
+        Some("kai is watching: end it for everyone?")
+    );
     // Who is on it is the listing's: the pane's own attachment saying so
     // isn't asked about, and the daemon's check covers it.
     let mut w = connected(None, vec![]);
@@ -688,12 +697,12 @@ fn a_panes_title_and_folder_are_the_daemons() {
     listed.terminals[0].title = Some("make".into());
     listed.terminals[0].folder = Some("/home/me/api".into());
     w.on_sessions(vec![listed]);
-    assert_eq!(w.panes[&a].shown_title(), "make");
+    assert_eq!(w.panes[&a].shown_title().in_english(), "make");
     let local = w.machines.local_id().clone();
     assert_eq!(w.panes[&a].folder.as_deref().map(|f| w.short_folder(&local, f)).as_deref(), Some("~/api"));
     // And its title only while the daemon lists one.
     w.on_sessions(vec![terminal(&id, TerminalState::Running)]);
-    assert_eq!(w.panes[&a].shown_title(), "sh");
+    assert_eq!(w.panes[&a].shown_title().in_english(), "sh");
 }
 
 #[test]
@@ -720,7 +729,7 @@ fn ending_a_terminal_asks_first() {
     w.run(Command::EndTerminal, &[]).unwrap();
     assert!(w.take_effects().is_empty());
     let prompt = w.win().prompt.clone().unwrap();
-    assert_eq!(prompt.text, format!("End `sh` in {id}? Its program is stopped."));
+    assert_eq!(prompt.text.in_english(), format!("End `sh` in {id}? Its program is stopped."));
     assert!(w.run(Command::SplitRight, &[]).is_err());
     w.answer(false);
     assert!(w.take_effects().is_empty());
@@ -808,7 +817,7 @@ fn a_refusal_of_one_input_cuts_the_paste_and_is_shown_until_keys_go_again() {
     w.on_pane_event(a, Event::InputRefused(why.into()));
     assert!(!w.is_pasting(), "a piece was lost: the rest is dropped");
     assert_eq!(inputs(&w.take_effects(), a), vec![PASTE_END.to_vec()]);
-    assert_eq!(w.panes[&a].error.as_deref(), Some(why));
+    assert_eq!(w.panes[&a].error.as_ref().map(|e| e.words()).in_english().as_deref(), Some(why));
     assert!(w.type_bytes(b"k".to_vec()).is_some());
     assert_eq!(w.panes[&a].error, None, "nothing stays refused");
     // A refusal that does stay (a latch) stays shown while typing.
@@ -871,7 +880,10 @@ fn keys_reach_the_program_while_driving_or_take_what_nobody_drives_and_go_nowher
     assert_eq!(w.type_bytes(b"x".to_vec()), None);
     assert!(w.take_effects().is_empty());
     let note = w.panes[&a].announcement().cloned().unwrap();
-    assert!(note.needs_you && note.text == "kai drives: your keys go nowhere · ⌘J take", "{note:?}");
+    assert!(
+        note.needs_you && note.says.whole().in_english() == "kai drives: your keys go nowhere · ⌘J take",
+        "{note:?}"
+    );
     // Nobody drives: the first key takes it, and is sent.
     w.on_pane_event(a, Event::Driver(None));
     assert_eq!(w.type_bytes(b"y".to_vec()), Some(a));
@@ -895,12 +907,12 @@ fn the_line_keys_and_text_of_your_own_go_as_keys_do() {
         inputs(&w.take_effects(), a),
         vec![b"\x01".to_vec(), b"\x05".to_vec(), b"\x15".to_vec(), b"git status\r".to_vec()]
     );
-    assert!(w.run(Command::SendText, &[]).unwrap_err().contains("needs the text"));
+    assert!(w.run(Command::SendText, &[]).unwrap_err().in_english().contains("input.send <text>"));
     // Someone else drives: nothing is sent, and the pane says so (D26).
     w.panes.get_mut(&a).unwrap().presence.driver = Some(super::super::pane::driver_for_tests("kai", false, None));
     w.run(Command::LineStart, &[]).unwrap();
     assert!(inputs(&w.take_effects(), a).is_empty());
-    assert!(w.panes[&a].announcement().is_some_and(|n| n.text.starts_with("kai drives")));
+    assert!(w.panes[&a].announcement().is_some_and(|n| n.says.whole().in_english().starts_with("kai drives")));
 }
 
 #[test]
@@ -1003,7 +1015,7 @@ fn the_tabs_come_back_from_the_structures_with_this_devices_focus_and_ended_term
     assert_eq!(attached, vec![format!("term{}", a.0), tc]);
     let ended: Vec<&Pane> = again.panes.values().filter(|p| p.status == Status::EndedWhileClosed).collect();
     assert_eq!(ended.len(), 1);
-    assert_eq!(ended[0].status.note().as_deref(), Some("ended while Yori was closed"));
+    assert_eq!(ended[0].status.note().in_english().as_deref(), Some("ended while Yori was closed"));
     // This device's focus came back with it.
     let focused = again.layout.focused().and_then(|p| again.panes.get(&p)).unwrap();
     assert_eq!(focused.terminal.as_ref().map(|t| t.as_str()), Some(tb.as_str()));
@@ -1027,7 +1039,9 @@ fn opening_a_session_goes_to_its_tab_or_opens_one() {
     assert!(w.take_effects().is_empty());
     assert_eq!(w.layout.tabs().len(), 2);
     assert_eq!(w.layout.active_index(), Some(1));
-    assert!(w.run(Command::OpenSession, &["nope".into()]).unwrap_err().contains("no session called `nope`"));
+    assert!(
+        w.run(Command::OpenSession, &["nope".into()]).unwrap_err().in_english().contains("no session called `nope`")
+    );
     assert!(w.run(Command::OpenSession, &[]).is_err());
 }
 
@@ -1039,7 +1053,7 @@ fn tabs_are_selected_by_number_and_refused_past_the_end() {
     started(&mut w);
     w.run(Command::SelectTab(1), &[]).unwrap();
     assert_eq!(w.layout.active_index(), Some(0));
-    assert_eq!(w.run(Command::SelectTab(9), &[]).unwrap_err(), "there's no tab 9");
+    assert_eq!(w.run(Command::SelectTab(9), &[]).unwrap_err().in_english(), "there's no tab 9");
     assert_eq!(w.layout.active_index(), Some(0));
     w.run(Command::NextTab, &[]).unwrap();
     assert_eq!(w.layout.active_index(), Some(1));
@@ -1201,10 +1215,10 @@ fn the_settings_tab_opens_once_isnt_split_or_kept_and_closes_like_a_pane() {
     let tab = w.settings_tab.unwrap();
     assert!(w.settings_shown());
     assert_eq!(w.layout.tabs().len(), 2);
-    assert_eq!(w.tab_title(w.layout.active().unwrap().id), "Settings");
-    assert!(w.run(Command::SplitRight, &[]).unwrap_err().contains("can't be split"));
+    assert_eq!(w.tab_title(w.layout.active().unwrap().id).in_english(), "Settings");
+    assert!(w.run(Command::SplitRight, &[]).unwrap_err().in_english().contains("can't be split"));
     assert_eq!((w.saved().groups.len(), w.saved().selected), (1, None), "not kept in layout.json");
-    assert!(w.groups().last().is_some_and(|g| g.place.is_none() && g.label.is_empty()), "after every group");
+    assert!(w.groups().last().is_some_and(|g| g.place.is_none() && g.label.is_none()), "after every group");
     // Again: the same tab.
     w.run(Command::SelectTab(1), &[]).unwrap();
     w.run(Command::Settings, &[]).unwrap();
@@ -1245,7 +1259,7 @@ fn closing_the_card_stops_a_pairing_not_yet_ended_and_a_pairing_recorded_reads_t
     w.run(Command::OpenPairing, &[]).unwrap();
     assert!(w.connect_shown());
     assert!(w.take_effects().contains(&Effect::Connect(ConnectEffect::OpenWindow { id: 1 })));
-    assert!(w.run(Command::OpenPairing, &[]).unwrap_err().contains("waiting for a device"));
+    assert!(w.run(Command::OpenPairing, &[]).unwrap_err().in_english().contains("waiting for a device"));
     w.close_connect();
     let effects = w.take_effects();
     assert!(effects.contains(&Effect::Connect(ConnectEffect::Stop { id: 1 })), "{effects:?}");
@@ -1257,7 +1271,7 @@ fn closing_the_card_stops_a_pairing_not_yet_ended_and_a_pairing_recorded_reads_t
     w.on_connect(ConnectNotice::Pairing { id: 2, event: paired });
     assert!(w.take_effects().contains(&Effect::Refresh), "the machines are read again");
     assert!(!w.connect_shown(), "it closed itself");
-    assert_eq!(w.win().message.as_deref(), Some("Paired with desk: it's in the sidebar now"));
+    assert_eq!(w.message_says().as_deref(), Some("Paired with desk: it's in the sidebar now"));
 }
 
 #[test]
@@ -1269,8 +1283,8 @@ fn an_ssh_run_starts_behind_the_card_is_followed_answered_and_its_tab_closed_onc
     w.connect.events_tag = "1".into();
     w.run(Command::ConnectMachine, &[]).unwrap();
     w.take_effects();
-    let err = w.run(Command::InstallMachine, &["-oProxyCommand=x".into()]).unwrap_err();
-    assert!(err.contains("starts with `-`"), "{err}");
+    let err = w.run(Command::InstallMachine, &["-oProxyCommand=x".into()]).unwrap_err().in_english();
+    assert!(err.contains("can't start with a dash"), "{err}");
     assert!(w.take_effects().is_empty(), "nothing started");
     w.connect.yori = Some("/opt/yori".into());
     w.run(Command::InstallMachine, &["deploy@build.example.com".into(), "build-vps".into()]).unwrap();
@@ -1301,8 +1315,8 @@ fn an_ssh_run_starts_behind_the_card_is_followed_answered_and_its_tab_closed_onc
     assert_eq!(w.layout.focused(), Some(first), "its tab stays behind the card");
     assert!(w.connect_shown(), "the card follows it");
     let tab = w.layout.tab_of(pane).unwrap().id;
-    assert_eq!(w.tab_title(tab), "Adding deploy@build.example.com");
-    assert!(w.run(Command::InstallMachine, &["other".into()]).unwrap_err().contains("under way"));
+    assert_eq!(w.tab_title(tab).in_english(), "Adding deploy@build.example.com");
+    assert!(w.run(Command::InstallMachine, &["other".into()]).unwrap_err().in_english().contains("under way"));
     w.effects = effects;
     assert_eq!(started(&mut w), pane);
     w.panes.get_mut(&pane).unwrap().presence.driver = Some(crate::model::pane::driver_for_tests("me", true, None));
@@ -1314,7 +1328,7 @@ fn an_ssh_run_starts_behind_the_card_is_followed_answered_and_its_tab_closed_onc
     };
     feed(&mut w, r#"{"event":"looked","summary":"Linux x86_64; no yori there yet"}"#);
     feed(&mut w, r#"{"event":"plan","kind":"install","items":["1. copy"],"note":null}"#);
-    assert!(w.run(Command::GoOn, &["yes".into()]).unwrap_err().contains("isn't being asked"));
+    assert!(w.run(Command::GoOn, &["yes".into()]).unwrap_err().in_english().contains("isn't being asked"));
     feed(&mut w, r#"{"event":"question","id":"go-on","text":"Go on?"}"#);
     assert!(w.run(Command::GoOn, &["maybe".into()]).is_err());
     w.take_effects();
@@ -1326,7 +1340,7 @@ fn an_ssh_run_starts_behind_the_card_is_followed_answered_and_its_tab_closed_onc
     assert_eq!(inputs(&w.take_effects(), pane), [b"n\r".to_vec()]);
     feed(&mut w, r#"{"event":"done","result":"installed","name":"build-vps","rtt_ms":2,"warning":null}"#);
     assert!(!w.connect_shown(), "added: the card closed itself");
-    assert_eq!(w.win().message.as_deref(), Some("build-vps is connected"));
+    assert_eq!(w.message_says().as_deref(), Some("build-vps is connected"));
     assert!(w.take_effects().contains(&Effect::Refresh));
     // Its terminal ends: the rest of its file is read, then its tab closes.
     w.on_pane_event(pane, Event::Exited(Some(0)));
@@ -1393,12 +1407,14 @@ fn jump_anywhere_lists_sessions_their_terminals_tabs_commands_and_themes() {
             ("session", "solo".to_string()),
         ]
     );
-    assert_eq!(items[3].detail, "session · exited");
+    assert_eq!(items[3].in_english().1, "session · exited");
     assert!(kinds.contains(&("tab", w.layout.tabs()[0].id.to_string())));
     assert!(!kinds.iter().any(|(_, id)| id == "jump" || id == "session.open" || id == "theme.switch"));
     let split = items.iter().find(|i| i.target == Target::Command(Command::SplitRight)).unwrap();
     assert_eq!(split.key.as_deref(), Some("⌘D"));
     assert!(kinds.contains(&("theme", "light".to_string())) && kinds.contains(&("theme", "system".to_string())));
+    let theme = items.iter().find(|i| i.target == Target::Theme("system".into())).unwrap();
+    assert_eq!(theme.in_english().1, "theme");
     // ⌘K again closes it.
     assert!(w.win().jump.is_some());
     w.run(Command::Jump, &[]).unwrap();
@@ -1543,7 +1559,7 @@ fn an_edit_shows_at_once_and_one_refused_is_undone_with_its_reason_in_the_pane_b
     assert!(effects.contains(&Effect::Detach { pane: b }), "undone: {effects:?}");
     assert_eq!(w.pane_rects().len(), 1);
     assert!(!w.panes.contains_key(&b));
-    assert_eq!(w.panes[&a].note().as_deref(), Some("that pane was closed on desktop"));
+    assert_eq!(w.panes[&a].note().in_english().as_deref(), Some("that pane was closed on desktop"));
     assert!(w.strip.pending.is_empty(), "nothing waits: {:?}", w.strip.pending);
     // An edit the daemon makes stays drawn after its answer.
     w.run(Command::SplitDown, &[]).unwrap();
@@ -1604,7 +1620,7 @@ fn groups_are_in_this_devices_order_labelled_and_tabs_move_only_within_their_own
     let (ta, tb, tc) = (tab(&w, a), tab(&w, b), tab(&w, c));
     let groups = w.groups();
     assert_eq!(groups.iter().map(|g| g.tabs.clone()).collect::<Vec<_>>(), vec![vec![ta, tb], vec![tc]]);
-    assert_eq!(groups[0].label, format!("term{}", a.0), "this machine's: the session's name alone");
+    assert_eq!(label(&groups[0]), format!("term{}", a.0), "this machine's: the session's name alone");
     // ⌘1–9 and the next and previous keys cross groups.
     w.run(Command::SelectTab(3), &[]).unwrap();
     assert_eq!(w.layout.active().map(|t| t.id), Some(tc));
@@ -1618,7 +1634,7 @@ fn groups_are_in_this_devices_order_labelled_and_tabs_move_only_within_their_own
     assert_eq!(w.groups()[0].tabs, vec![tb, ta]);
     let first = &w.local_sessions().iter().find(|s| s.id.as_str() == format!("term{}", a.0)).unwrap().structure;
     assert_eq!(first.tabs[0].root.panes()[0].0, key(&w, b));
-    assert!(w.move_tab(ta, tc).unwrap_err().contains("stays in its session's group"));
+    assert!(w.move_tab(ta, tc).unwrap_err().in_english().contains("stays in its session's group"));
     // Groups move by their label: this device's own order.
     w.move_group(tc, tb);
     assert_eq!(w.groups().iter().map(|g| g.tabs[0]).collect::<Vec<_>>(), vec![tc, tb]);
@@ -1631,16 +1647,19 @@ fn groups_are_in_this_devices_order_labelled_and_tabs_move_only_within_their_own
     w.on_machine_reach(&build, Reach::online(std::time::Duration::from_millis(5)));
     w.on_machine_sessions(&build, vec![structured("deploy", &["d-1"], &[&["d-1"]])]);
     let last = w.groups().last().cloned().unwrap();
-    assert_eq!((last.label.as_str(), last.dimmed, last.dulled), ("deploy · build", false, false));
+    assert_eq!((label(&last).as_str(), last.dimmed, last.dulled), ("deploy · build", false, false));
     let place = last.place.clone().unwrap();
     assert_eq!(w.editable(&place), Ok(()));
     w.on_machine_reach(&build, Reach::NotAnswering);
     assert!(w.groups().last().unwrap().dulled);
-    assert_eq!(w.editable(&place), Err("build isn't answering".into()));
+    assert_eq!(w.editable(&place).in_english(), Err("build isn't answering".into()));
     // Its tabs keep it connected, past the 32 clients too.
     assert!(w.tabbed.contains(&build));
     let items = w.jump_items();
-    assert!(items.iter().any(|i| i.title == "deploy" && i.detail.ends_with("deploy · build")), "{items:?}");
+    assert!(
+        items.iter().any(|i| i.title.in_english() == "deploy" && i.in_english().1.ends_with("deploy · build")),
+        "{items:?}"
+    );
 }
 
 #[test]
@@ -1655,9 +1674,9 @@ fn the_launch_cache_shows_tabs_dimmed_and_read_only_until_the_machine_answers_th
     let groups = w.groups();
     assert_eq!(groups.len(), 2);
     assert!(groups.iter().all(|g| g.dimmed && g.dulled), "{groups:?}");
-    assert!(w.panes.values().all(|p| p.status == Status::Waiting("connecting to the daemon…".into())));
+    assert!(w.panes.values().all(|p| p.status.note().in_english().as_deref() == Some("connecting to the daemon…")));
     assert!(w.take_effects().is_empty(), "nothing attaches before its machine answers");
-    assert_eq!(w.run(Command::SplitRight, &[]).unwrap_err(), "not connected to the daemon");
+    assert_eq!(w.run(Command::SplitRight, &[]).unwrap_err().in_english(), "not connected to the daemon");
     // It answers: replaced whole by what it says (`gone` has gone).
     w.on_this_machine(here.clone(), "box".into());
     w.on_connected();
@@ -1731,8 +1750,8 @@ fn a_part_1_layout_moves_into_the_sessions_structures_once() {
     let docs = &w.local_sessions().iter().find(|s| s.id.as_str() == "docs").unwrap().structure;
     assert_eq!(docs.tabs.len(), 1, "the machine's wins");
     assert_eq!(
-        w.win().message.as_deref(),
-        Some("1 tab kept here before was dropped: docs already has its own tabs on this machine")
+        w.message_says().as_deref(),
+        Some("the tabs kept here for docs were dropped: this machine already has its own")
     );
     // The tab shown and its focus came over; the file keeps only this device's own.
     let focused = w.layout.focused().and_then(|p| w.panes.get(&p)).unwrap();
@@ -1776,7 +1795,7 @@ fn a_part_1_layout_moves_into_the_sessions_structures_once() {
     assert_eq!(super::super::persist::load(&path), super::super::persist::Loaded::Saved(w56.saved()));
     std::fs::write(&path, "{\"version\": 9, \"window\": {}}").unwrap();
     let (mut store, read) = super::super::persist::Store::open(&path);
-    assert!(read.is_none() && store.problem().is_some_and(|p| p.contains("newer Yori")));
+    assert!(read.is_none() && store.problem().is_some_and(|p| p.in_english().contains("newer Yori")));
     assert_eq!(store.save(after).unwrap(), Saving::LeftAlone, "never written over");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"version\": 9, \"window\": {}}");
     std::fs::remove_dir_all(&dir).unwrap();
@@ -1790,7 +1809,7 @@ fn at_most_128_tabs_are_open_on_this_device() {
     let mut w = connected(None, vec![structured("many", &terminals, &tabs)]);
     w.take_effects();
     assert_eq!(w.layout.tabs().len(), MAX_TABS, "the rest aren't drawn");
-    let err = w.run(Command::NewTab, &[]).unwrap_err();
+    let err = w.run(Command::NewTab, &[]).unwrap_err().in_english();
     assert_eq!(err, "at most 128 tabs are open on this device: close some first");
     assert!(w.run(Command::NewSession, &[]).is_err());
 }
@@ -1845,10 +1864,10 @@ fn a_machine_reached_before_the_app_opened_says_when_in_its_row_and_jump_anywher
     assert!(w.on_machine_reach(&build, offline()));
     w.on_machine_reach(&kai, offline());
     let now = std::time::SystemTime::now();
-    assert_eq!(w.machines.get(&build).unwrap().meta(now), "offline · seen 2 days ago");
-    assert_eq!(w.machines.get(&kai).unwrap().meta(now), "offline", "never reached");
-    let item = w.jump_items().into_iter().find(|i| i.title == "build").expect("build in Jump anywhere");
-    assert_eq!(item.detail, "machine · offline · seen 2 days ago");
+    assert_eq!(w.machines.get(&build).unwrap().meta(now).in_english().unwrap_or_default(), "offline · seen 2 days ago");
+    assert_eq!(w.machines.get(&kai).unwrap().meta(now).in_english().unwrap_or_default(), "offline", "never reached");
+    let item = w.jump_items().into_iter().find(|i| i.title.in_english() == "build").expect("build in Jump anywhere");
+    assert_eq!(item.in_english().1, "machine · offline · seen 2 days ago");
 }
 
 #[test]
@@ -1881,7 +1900,7 @@ fn the_star_sets_where_a_new_session_starts_and_a_starred_machine_not_answering_
     assert!(w.on_machine_reach(&build, Reach::online(std::time::Duration::from_millis(18))));
     // (Until it has listed its sessions, its structures aren't known:
     // nothing is opened there.)
-    assert_eq!(w.run(Command::NewSession, &[]), Err("build isn't connected yet".to_string()));
+    assert_eq!(w.run(Command::NewSession, &[]).in_english(), Err("build isn't connected yet".to_string()));
     w.on_machine_sessions(&build, Vec::new());
     w.run(Command::NewSession, &[]).unwrap();
     let effects = w.take_effects();
@@ -1893,21 +1912,21 @@ fn the_star_sets_where_a_new_session_starts_and_a_starred_machine_not_answering_
     // Not answering: it says so and starts nothing, never elsewhere.
     w.on_machine_reach(&build, Reach::NotAnswering);
     let tabs = w.layout.tabs().len();
-    assert_eq!(w.run(Command::NewSession, &[]), Err("build isn't answering".to_string()));
+    assert_eq!(w.run(Command::NewSession, &[]).in_english(), Err("build isn't answering".to_string()));
     assert_eq!(w.layout.tabs().len(), tabs);
     assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Start { .. })));
     // The refusal is said until build's state changes, and no longer:
     // the footer never keeps saying a machine isn't answering.
-    assert_eq!(w.footer().as_deref(), Some("build isn't answering"));
+    assert_eq!(w.footer_says().as_deref(), Some("build isn't answering"));
     w.on_machine_reach(&build, Reach::Offline { why: "gone".into(), silent: false, last_seen: None });
     assert_eq!(w.footer(), None);
-    assert_eq!(w.run(Command::NewSession, &[]), Err("build is offline".to_string()));
+    assert_eq!(w.run(Command::NewSession, &[]).in_english(), Err("build is offline".to_string()));
     w.on_machine_reach(&build, Reach::online(std::time::Duration::from_millis(2)));
     assert_eq!(w.footer(), None, "heard again: nothing is said");
     // Another refusal, about no machine, stays until the next command.
     assert!(w.run(Command::StarMachine, &["nowhere".into()]).is_err());
     w.on_machine_reach(&build, Reach::NotAnswering);
-    assert!(w.footer().is_some_and(|f| f.contains("nowhere")));
+    assert!(w.footer_says().is_some_and(|m| m.contains("nowhere")));
 }
 
 #[test]
@@ -1926,14 +1945,14 @@ fn a_viewer_sees_a_session_with_no_structure_side_by_side_here_only_and_changes_
     assert!(!effects.iter().any(|e| matches!(e, Effect::Arrange { .. })), "nothing sent: {effects:?}");
     assert_eq!(effects.iter().filter(|e| matches!(e, Effect::Attach { machine, .. } if *machine == kai)).count(), 2);
     let group = w.groups().last().cloned().unwrap();
-    assert_eq!(group.label, "pair · kai-box");
+    assert_eq!(label(&group), "pair · kai-box");
     assert!(w.sessions_of(&kai)[0].structure.tabs.is_empty(), "its structure untouched");
     // Splitting refuses, saying why; closing its last pane takes the tab
     // from this strip only.
     let err = w.run(Command::SplitRight, &[]).unwrap_err();
-    assert_eq!(err, "only owners and editors change pair's layout");
+    assert_eq!(err.in_english(), "only owners and editors change pair's layout");
     w.run(Command::ClosePane, &[]).unwrap();
-    assert!(w.groups().iter().all(|g| g.label != "pair · kai-box"));
+    assert!(w.groups().iter().all(|g| label(g) != "pair · kai-box"));
     // A Viewer's close never ends a terminal.
     assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Arrange { .. } | Effect::EndChecked { .. })));
 }
@@ -1954,11 +1973,11 @@ fn a_viewer_is_told_who_drives_without_the_take_and_taking_says_why_not() {
     w.panes.get_mut(&watching).unwrap().presence.driver = ubuntu.clone();
     assert!(w.watches_only(&w.panes[&watching]));
     let bar = super::super::panebar::bar(&w, &w.panes[&watching]);
-    assert_eq!(bar.driver.as_deref(), Some("ubuntu drives"));
+    assert_eq!(bar.driver.map(|driver| driver.whole()).in_english().as_deref(), Some("ubuntu drives"));
     w.take_effects();
     // ⌘J says why, in the footer as every refusal is, and asks nothing.
-    assert_eq!(w.run(Command::TakeOrHandBack, &[]), Err("viewers can't drive".to_string()));
-    assert_eq!(w.footer().as_deref(), Some("viewers can't drive"));
+    assert_eq!(w.run(Command::TakeOrHandBack, &[]).in_english(), Err("viewers can't drive".to_string()));
+    assert_eq!(w.footer_says().as_deref(), Some("viewers can't drive"));
     assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Take { .. })));
     // An Owner of the machine (build) is still offered it, and takes.
     w.on_machine_reach(&build, rtt);
@@ -1969,7 +1988,7 @@ fn a_viewer_is_told_who_drives_without_the_take_and_taking_says_why_not() {
     w.panes.get_mut(&owned).unwrap().presence.driver = ubuntu;
     assert!(!w.watches_only(&w.panes[&owned]));
     let bar = super::super::panebar::bar(&w, &w.panes[&owned]);
-    assert_eq!(bar.driver.as_deref(), Some("ubuntu drives · take"));
+    assert_eq!(bar.driver.map(|driver| driver.whole()).in_english().as_deref(), Some("ubuntu drives · take"));
     w.take_effects();
     w.run(Command::TakeOrHandBack, &[]).unwrap();
     assert_eq!(w.take_effects(), vec![Effect::Take { pane: owned }]);
@@ -2092,7 +2111,7 @@ fn a_join_is_asked_about_in_its_dialog_opened_again_and_only_a_click_lets_them_i
     w.on_share(super::super::share::ShareNotice::Invitation { ask, event });
     let q = w.win().share.as_ref().and_then(|d| d.question.clone()).expect("asked");
     assert_eq!(
-        q.text("far"),
+        crate::language::Said::from(q.text("far")).in_english(),
         format!("kai ({}) wants to join far as a viewer. Does their screen show 482 · 913?", fp(7).short())
     );
     w.take_effects();
@@ -2113,7 +2132,7 @@ fn a_join_is_asked_about_in_its_dialog_opened_again_and_only_a_click_lets_them_i
     assert_eq!(shares(w.take_effects()), vec![ShareEffect::Confirm { ask, join, yes: true }]);
     let joined = yori_client::InviteEvent::Joined { join };
     w.on_share(super::super::share::ShareNotice::Invitation { ask, event: joined });
-    assert_eq!(w.win().share.as_ref().unwrap().said.as_deref(), Some("kai joined far"));
+    assert_eq!(w.win().share.as_ref().unwrap().said.clone().in_english().as_deref(), Some("kai joined far"));
 }
 
 /// The dialog of `far` with a code made, invitation `ask`; then kai
@@ -2151,7 +2170,7 @@ fn a_join_that_ended_is_asked_about_no_more_shown_or_waiting() {
     w.on_share(ShareNotice::Invitation { ask, event: gone });
     let d = w.win().share.as_ref().unwrap();
     assert!(d.question.is_none(), "no question about a join that ended");
-    assert!(d.said.as_deref().is_some_and(|t| t.starts_with("kai wasn't let in")), "{:?}", d.said);
+    assert!(d.said.clone().in_english().is_some_and(|t| t.starts_with("kai wasn't let in")), "{:?}", d.said);
     // Closed with the question up, then the join ends: nothing is asked on reopening.
     let event = yori_client::InviteEvent::JoinRequest {
         join: yori_client::JoinId::for_tests(6),
@@ -2219,7 +2238,7 @@ fn a_join_waits_rather_than_take_over_what_is_open_and_its_buttons_wait_a_moment
     w.on_share(ShareNotice::Invitation { ask, event });
     let d = w.win().share.as_ref().unwrap();
     assert_eq!((d.session_name.as_str(), d.question.is_none()), ("near", true), "the open dialog stays");
-    assert_eq!(w.footer().as_deref(), Some("kai wants to join far"));
+    assert_eq!(w.footer_says().as_deref(), Some("kai wants to join far"));
     assert_eq!(w.pending_questions.len(), 1);
     // Closed: asked in its own dialog, its buttons a moment later.
     w.win_mut().share = None;
@@ -2322,7 +2341,10 @@ fn only_an_owner_of_its_machine_shares_a_session_and_the_footer_says_so() {
     w.on_machine_sessions(&kai, vec![terminal("pair", TerminalState::Running)]);
     w.run(Command::OpenSession, &["pair".into(), "kai-box".into()]).unwrap();
     w.take_effects();
-    assert_eq!(w.run(Command::Share, &[]), Err("only an owner of kai-box shares its sessions".to_string()));
+    assert_eq!(
+        w.run(Command::Share, &[]).in_english(),
+        Err("only an owner of kai-box shares its sessions".to_string())
+    );
     assert!(w.win().share.is_none() && w.take_effects().is_empty(), "nothing is asked of kai-box");
     let pane = w.layout.focused().unwrap();
     assert!(!super::super::panebar::bar(&w, &w.panes[&pane]).invite, "no invite button there");
@@ -2415,20 +2437,20 @@ fn a_refusal_the_window_says_again_still_goes_once_its_machine_answers() {
     w.on_pane_event(pane, Event::Redraw(Bytes::new()));
     w.on_machine_reach(&build, Reach::NotAnswering);
     let why = w.run(Command::SplitRight, &[]).unwrap_err();
-    assert_eq!(why, "build isn't answering");
+    assert_eq!(why.in_english(), "build isn't answering");
     w.say(why);
-    assert_eq!(w.footer().as_deref(), Some("build isn't answering"));
+    assert_eq!(w.footer_says().as_deref(), Some("build isn't answering"));
     w.on_machine_reach(&build, Reach::online(std::time::Duration::from_millis(42)));
     assert_eq!(w.footer(), None, "build answers: the refusal is no longer true");
     // Said by itself, not through a command, the same.
     w.on_machine_reach(&build, Reach::NotAnswering);
-    w.say("build isn't answering".into());
+    w.say(Reach::NotAnswering.refusal("build").unwrap());
     w.on_machine_reach(&build, Reach::online(std::time::Duration::from_millis(42)));
     assert_eq!(w.footer(), None);
     // Anything else said stays until the next command.
-    w.say("couldn't save: disk full".into());
+    w.say("couldn't save: disk full");
     w.on_machine_reach(&build, Reach::NotAnswering);
-    assert_eq!(w.footer().as_deref(), Some("couldn't save: disk full"));
+    assert_eq!(w.footer_says().as_deref(), Some("couldn't save: disk full"));
 }
 #[test]
 fn a_session_on_another_machine_opens_there_and_its_splits_start_there() {
@@ -2471,12 +2493,12 @@ fn a_machine_not_answering_says_so_in_its_panes_and_past_the_bound_keys_are_said
     assert_eq!(w.panes[&pane].note(), None);
     assert!(w.on_machine_reach(&build, Reach::NotAnswering));
     assert!(!w.on_machine_reach(&build, Reach::NotAnswering), "nothing new to draw");
-    assert_eq!(w.panes[&pane].note().as_deref(), Some("build isn't answering"));
+    assert_eq!(w.panes[&pane].note().in_english().as_deref(), Some("build isn't answering"));
     assert!(w.machines.get(&build).unwrap().reach.dimmed());
-    w.on_pane_event(pane, Event::Error(super::super::pane::KEYS_NOT_SENT.into()));
-    assert_eq!(w.panes[&pane].note().as_deref(), Some("not connected: keys not sent"));
+    w.on_pane_event(pane, Event::Error(yori_client::Error::KeysNotSent.to_string()));
+    assert_eq!(w.panes[&pane].note().in_english().as_deref(), Some("not connected: keys not sent"));
     w.on_machine_reach(&build, Reach::Offline { why: "gone".into(), silent: false, last_seen: None });
-    assert_eq!(w.panes[&pane].note().as_deref(), Some("not connected: keys not sent"));
+    assert_eq!(w.panes[&pane].note().in_english().as_deref(), Some("not connected: keys not sent"));
     // Heard again: the note goes, and keys go again.
     w.on_machine_reach(&build, Reach::online(std::time::Duration::from_millis(3)));
     assert_eq!(w.panes[&pane].note(), None);
@@ -2519,7 +2541,7 @@ fn a_far_machine_predicts_before_its_client_has_kept_a_round_trip() {
     let (mut w, build, pane) = far_shell(300);
     w.machines.get_mut(&build).unwrap().live_rtt = Some(std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)));
     let now = std::time::SystemTime::now();
-    assert_eq!(w.machines.get(&build).unwrap().words(now), "direct · 192.0.2.7 · 300 ms");
+    assert_eq!(w.machines.get(&build).unwrap().words(now).in_english(), "direct · 192.0.2.7 · 300 ms");
     types_echoed(&mut w, pane, "echo");
     type_text(&mut w, " hi");
     assert_eq!(w.panes[&pane].predict.text().as_deref(), Some(" hi"));
@@ -2649,9 +2671,8 @@ fn panes_on_a_machine_that_no_longer_trusts_this_one_are_detached_saying_so_not_
     assert_eq!(w.panes[&pane].status, Status::Reconnecting);
     let why = "this machine no longer trusts your key 4f2c…a91e";
     w.on_machine_reach(&build, Reach::NotTrusted { why: why.into() });
-    assert_eq!(w.panes[&pane].status, Status::Detached(Some("build doesn't trust this machine".into())));
     assert_eq!(w.panes[&pane].status.as_str(), "detached");
-    assert_eq!(w.panes[&pane].note().as_deref(), Some("detached: build doesn't trust this machine"));
+    assert_eq!(w.panes[&pane].note().in_english().as_deref(), Some("detached: build doesn't trust this machine"));
     assert!(!w.panes[&pane].status.takes_keys());
 
     // A shared session's pane: this home's access there was removed.
@@ -2663,9 +2684,8 @@ fn panes_on_a_machine_that_no_longer_trusts_this_one_are_detached_saying_so_not_
     assert_ne!(shared, pane);
     w.on_pane_event(shared, Event::Redraw(Bytes::from_static(b"$ ")));
     w.on_machine_reach(&kai, Reach::NotTrusted { why: why.into() });
-    let removed = Status::Detached(Some("your access to kai-box was removed".into()));
-    assert_eq!(w.panes[&shared].status, removed);
-    assert_eq!(w.panes[&shared].note().as_deref(), Some("detached: your access to kai-box was removed"));
+    let removed = w.panes[&shared].status.clone();
+    assert_eq!(w.panes[&shared].note().in_english().as_deref(), Some("detached: your access to kai-box was removed"));
     // Its attachment, ending, says the same; a pane that had ended
     // already keeps what it said.
     w.on_pane_event(shared, Event::Detached(Some("your access to kai-box was removed".into())));
@@ -2719,7 +2739,7 @@ fn a_removed_members_tabs_are_this_devices_alone_closed_at_once_sending_nothing_
     let panes = pair_panes(&w);
     assert_eq!(panes.iter().map(|t| t.len()).collect::<Vec<_>>(), [1, 1], "nothing moved: {panes:?}");
     for (pane, _) in panes.iter().flatten() {
-        assert_eq!(w.panes[pane].note().as_deref(), Some("detached: your access to kai-box was removed"));
+        assert_eq!(w.panes[pane].note().in_english().as_deref(), Some("detached: your access to kai-box was removed"));
     }
     // Closing one goes at once, and nothing is sent.
     w.close_pane(panes[1][0].0).unwrap();
@@ -2769,7 +2789,7 @@ fn a_machine_forgotten_elsewhere_keeps_its_tabs_detached_saying_so_until_closed_
     w.run(Command::EndTerminal, &[]).unwrap();
     assert!(w.win().prompt.is_some());
     w.take_effects();
-    assert_eq!(w.groups().iter().filter(|g| g.label == "far · build").count(), 1);
+    assert_eq!(w.groups().iter().filter(|g| label(g) == "far · build").count(), 1);
 
     w.on_machines(vec![dialed("kai-box", 4, kai_gives())]);
     assert!(w.win().prompt.is_none(), "a question about it has nothing left to do");
@@ -2783,18 +2803,18 @@ fn a_machine_forgotten_elsewhere_keeps_its_tabs_detached_saying_so_until_closed_
     assert_eq!(w.machines.starred().id, *w.machines.local_id());
     // Its pane stays, detached, saying why, with its screen, taking no keys.
     let p = &w.panes[&pane];
-    assert_eq!(p.note().as_deref(), Some("detached: build was removed"));
+    assert_eq!(p.note().in_english().as_deref(), Some("detached: build was removed"));
     assert!(!p.status.takes_keys() && !p.is_driving());
     assert!(p.screen.rows().iter().any(|r| r.contains("from-alice")));
     // Its tab stays in its group, and so does its viewer.
-    assert_eq!(w.groups().iter().filter(|g| g.label == "far · build").count(), 1);
+    assert_eq!(w.groups().iter().filter(|g| label(g) == "far · build").count(), 1);
     assert!(w.viewers.contains_key(&viewer));
     // Its launch-cache file goes; it isn't in the next launch's viewers.
     assert_eq!(w.take_cache_forgets(), vec![build.clone()]);
     assert!(w.saved().files.viewers.is_empty());
     // Nothing more is read, opened or done there; a late listing makes
     // no tree of it again.
-    assert_eq!(w.open_session("far", Some(&build)), Err("build was removed".into()));
+    assert_eq!(w.open_session("far", Some(&build)).in_english(), Err("build was removed".into()));
     w.on_listed(
         &build,
         "",
@@ -2803,10 +2823,10 @@ fn a_machine_forgotten_elsewhere_keeps_its_tabs_detached_saying_so_until_closed_
     );
     assert!(!w.files.trees.contains_key(&build));
     w.focus(viewer);
-    assert_eq!(w.run(Command::ViewerReload, &[]), Err("build was removed".into()));
+    assert_eq!(w.run(Command::ViewerReload, &[]).in_english(), Err("build was removed".into()));
     assert!(w.run(Command::OpenFile, &["build".into(), "notes.txt".into()]).is_err());
     w.on_pane_event(pane, Event::Reconnecting);
-    assert_eq!(w.panes[&pane].note().as_deref(), Some("detached: build was removed"));
+    assert_eq!(w.panes[&pane].note().in_english().as_deref(), Some("detached: build was removed"));
     w.focus(pane);
     w.type_bytes(b"never".to_vec());
     assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Input { .. })));
@@ -2821,10 +2841,10 @@ fn a_machine_forgotten_elsewhere_keeps_its_tabs_detached_saying_so_until_closed_
             .any(|e| matches!(e, Effect::Arrange { .. } | Effect::EndChecked { .. } | Effect::Remove { .. })),
         "{effects:?}"
     );
-    assert!(!w.groups().iter().any(|g| g.label == "far · build"));
+    assert!(!w.groups().iter().any(|g| label(g) == "far · build"));
     // Its viewer still says which machine it was; once it closes,
     // nothing of build is kept.
-    assert!(w.groups().iter().any(|g| g.label == "files · build"));
+    assert!(w.groups().iter().any(|g| label(g) == "files · build"));
     w.focus(viewer);
     w.run(Command::ClosePane, &[]).unwrap();
     assert!(w.removed(&build).is_none());
@@ -2834,7 +2854,7 @@ fn a_machine_forgotten_elsewhere_keeps_its_tabs_detached_saying_so_until_closed_
 fn a_machine_recorded_again_has_its_tabs_back_from_its_structure_in_place_of_those_kept() {
     let (mut w, build, pane) = far_shell(5);
     w.on_machines(vec![dialed("kai-box", 4, kai_gives())]);
-    assert_eq!(w.panes[&pane].note().as_deref(), Some("detached: build was removed"));
+    assert_eq!(w.panes[&pane].note().in_english().as_deref(), Some("detached: build was removed"));
     w.take_effects();
     // Paired again: its tabs come from its structure, attached again.
     w.on_machines(vec![dialed("build", 3, yori_client::Gives::Owner), dialed("kai-box", 4, kai_gives())]);
@@ -2844,7 +2864,7 @@ fn a_machine_recorded_again_has_its_tabs_back_from_its_structure_in_place_of_tho
     let now = w.layout.focused().unwrap();
     assert_ne!(w.panes[&now].status.as_str(), "detached");
     assert!(w.take_effects().iter().any(|e| matches!(e, Effect::Attach { machine, .. } if *machine == build)));
-    assert_eq!(w.groups().iter().filter(|g| g.label == "far · build").count(), 1);
+    assert_eq!(w.groups().iter().filter(|g| label(g) == "far · build").count(), 1);
     assert!(w.removed(&build).is_none());
 }
 
@@ -2853,11 +2873,11 @@ fn a_machine_renamed_elsewhere_shows_its_new_name_at_once() {
     // Its row, its groups' labels and its panes' notes.
     let (mut w, build, pane) = far_shell(5);
     w.on_machine_reach(&build, Reach::NotAnswering);
-    assert_eq!(w.panes[&pane].note().as_deref(), Some("build isn't answering"));
+    assert_eq!(w.panes[&pane].note().in_english().as_deref(), Some("build isn't answering"));
     w.on_machines(vec![dialed("ci", 3, yori_client::Gives::Owner), dialed("kai-box", 4, kai_gives())]);
     assert_eq!(w.machines.get(&build).unwrap().name, "ci");
-    assert!(w.groups().iter().any(|g| g.label == "far · ci"));
-    assert_eq!(w.panes[&pane].note().as_deref(), Some("ci isn't answering"));
+    assert!(w.groups().iter().any(|g| label(g) == "far · ci"));
+    assert_eq!(w.panes[&pane].note().in_english().as_deref(), Some("ci isn't answering"));
     assert_eq!(w.panes[&pane].status.as_str(), "running");
 }
 
@@ -2883,16 +2903,16 @@ fn removing_a_machine_and_leaving_a_shared_session_ask_first() {
     w.on_machine_reach(&build, Reach::NotTrusted { why: "no".into() });
     w.take_effects();
     w.run(Command::RemoveMachine, &["build".into()]).unwrap();
-    let text = w.win().prompt.as_ref().unwrap().text.clone();
-    assert!(text.starts_with("Remove build? This machine stops dialing it."), "{text}");
+    let text = w.win().prompt.as_ref().unwrap().text.in_english();
+    assert!(text.starts_with("Remove build? This home stops reaching it."), "{text}");
     assert!(text.contains("This home's chats of its sessions are deleted at once."), "{text}");
     w.answer(true);
     let effects = w.take_effects();
     assert!(effects.contains(&Effect::Forget { machine: build, leave: vec![], forget: true }), "{effects:?}");
     // Leaving kai-box's only shared session forgets kai-box too, saying so.
     w.run(Command::LeaveShared, &["kai-box".into(), "pair".into()]).unwrap();
-    let text = w.win().prompt.as_ref().unwrap().text.clone();
-    assert!(text.contains("Leave pairing on kai-box?") && text.contains("shares nothing else"), "{text}");
+    let text = w.win().prompt.as_ref().unwrap().text.in_english();
+    assert!(text.contains("Leave pairing on kai-box?") && text.contains("This home stops reaching kai-box."), "{text}");
     assert!(text.contains("This home's chats of its sessions are deleted at once."), "{text}");
     w.answer(false);
     assert!(w.take_effects().is_empty(), "no is no");
@@ -2928,12 +2948,12 @@ fn a_saved_star_waits_for_the_machines_to_be_listed_and_a_machine_not_reached_sa
     w.set_geometry(geometry());
     w.on_connected();
     w.on_this_machine(MachineId::of(&fp(1)), "laptop".into());
-    let refused = w.run(Command::NewSession, &[]).unwrap_err();
+    let refused = w.run(Command::NewSession, &[]).unwrap_err().in_english();
     assert!(refused.contains("aren't listed yet"), "{refused}");
     // A shared row clicked before its machine has listed: why, not "no session".
     w.on_machines(vec![dialed("build", 3, yori_client::Gives::Owner), dialed("kai-box", 4, kai_gives())]);
     let why = w.run(Command::OpenSession, &["pair".into(), "kai-box".into()]).unwrap_err();
-    assert_eq!(why, "kai-box isn't connected yet");
+    assert_eq!(why.in_english(), "kai-box isn't connected yet");
 }
 
 #[test]
@@ -2943,7 +2963,9 @@ fn a_machine_no_longer_kept_stays_not_checked_and_one_that_refused_is_dialed_aga
     // Any machine is removed, asked first (before it, only
     // one that refused this home).
     w.run(Command::RemoveMachine, &["build".into()]).unwrap();
-    assert!(w.win().prompt.as_ref().unwrap().text.starts_with("Remove build? This home stops reaching it."));
+    assert!(
+        w.win().prompt.as_ref().unwrap().text.in_english().starts_with("Remove build? This home stops reaching it.")
+    );
     w.answer(false);
     w.on_machine_reach(&build, Reach::NotTrusted { why: "no".into() });
     w.on_focus();
@@ -2956,7 +2978,11 @@ fn a_machine_no_longer_kept_stays_not_checked_and_one_that_refused_is_dialed_aga
     assert!(
         !rows.iter().any(|r| matches!(&r.row, super::super::sidebar::Row::Shared { machine, .. } if *machine == kai))
     );
-    assert!(!rows.iter().any(|r| matches!(&r.row, super::super::sidebar::Row::Section(s) if s.starts_with("Shared"))));
+    assert!(
+        !rows
+            .iter()
+            .any(|r| matches!(&r.row, super::super::sidebar::Row::Section(super::super::sidebar::Section::Shared)))
+    );
     // Not kept any more (collapsed past the limit, say): what its old
     // task says changes nothing.
     w.kept.retain(|m| *m != build);
@@ -2971,14 +2997,18 @@ fn a_message_said_directly_is_about_no_machine_and_the_round_trip_drawn_is_the_l
     w.on_machine_reach(&build, Reach::NotAnswering);
     assert!(w.run(Command::StarMachine, &["build".into()]).is_ok());
     assert!(w.run(Command::NewSession, &[]).is_err());
-    w.say("couldn't leave: x".into());
+    w.say("couldn't leave: x");
     w.on_machine_reach(&build, Reach::online(std::time::Duration::from_millis(2)));
-    assert_eq!(w.footer().as_deref(), Some("couldn't leave: x"), "said directly: stays");
+    assert_eq!(w.footer_says().as_deref(), Some("couldn't leave: x"), "said directly: stays");
     let rtt = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(2_000));
     w.machines.get_mut(&build).unwrap().live_rtt = Some(rtt.clone());
     rtt.store(3_400, std::sync::atomic::Ordering::Relaxed);
     let now = std::time::SystemTime::now();
-    assert_eq!(w.machines.get(&build).unwrap().words(now), "direct · 192.0.2.7 · 3 ms", "the latest, when drawn");
+    assert_eq!(
+        w.machines.get(&build).unwrap().words(now).in_english(),
+        "direct · 192.0.2.7 · 3 ms",
+        "the latest, when drawn"
+    );
 }
 
 // ---- files ----
@@ -3009,7 +3039,7 @@ fn a_file_opens_in_a_viewer_tab_of_the_focused_sessions_group_and_is_read_again_
     assert_eq!((path.as_str(), known), ("src/main.rs", None));
     let groups = w.groups();
     assert_eq!(groups.len(), 1, "in its session's group: {groups:?}");
-    assert_eq!(w.tab_title(w.layout.active().unwrap().id), "main.rs");
+    assert_eq!(w.tab_title(w.layout.active().unwrap().id).in_english(), "main.rs");
     w.on_read(pane, Ok(read_of("main.rs", "fn main() {}\n", 1)));
     let (_, v) = w.shown_viewer().unwrap();
     assert!(v.doc().unwrap().highlighted());
@@ -3025,7 +3055,7 @@ fn a_file_opens_in_a_viewer_tab_of_the_focused_sessions_group_and_is_read_again_
     w.on_read(pane, Ok(Read { doc: None, ..read_of("main.rs", "", 1) }));
     assert_eq!(w.selection_text().as_deref(), Some("fn main() {}"));
     // It can't be split, and ⌘W closes it.
-    assert!(w.run(Command::SplitRight, &[]).unwrap_err().contains("isn't split"));
+    assert!(w.run(Command::SplitRight, &[]).unwrap_err().in_english().contains("can't be split"));
     w.run(Command::ClosePane, &[]).unwrap();
     assert!(w.viewers.is_empty());
     assert_eq!(w.layout.tabs().len(), tabs);
@@ -3039,9 +3069,9 @@ fn a_viewer_with_no_session_of_its_machine_sits_under_files_and_the_33rd_closes_
     w.run(Command::OpenFile, &["build".into(), "notes.txt".into()]).unwrap();
     let groups = w.groups();
     let last = groups.last().unwrap();
-    assert_eq!((last.label.as_str(), last.files.as_ref()), ("files · build", Some(&build)));
+    assert_eq!((label(last).as_str(), last.files.as_ref()), ("files · build", Some(&build)));
     // Only an Owner of a machine reads its files; the daemon refuses anyway.
-    let refused = w.run(Command::OpenFile, &["kai-box".into(), "notes.txt".into()]).unwrap_err();
+    let refused = w.run(Command::OpenFile, &["kai-box".into(), "notes.txt".into()]).unwrap_err().in_english();
     assert!(refused.contains("only an owner of kai-box"), "{refused}");
     let _ = kai;
     for i in 1..super::super::viewer::MAX_VIEWERS {
@@ -3073,13 +3103,13 @@ fn a_pin_shows_at_once_counts_its_tabs_and_a_refused_edit_is_undone_saying_why()
     assert_eq!(folder, std::path::Path::new("api"));
     let shown = w.shown_pins(&local());
     assert_eq!(super::super::files::all_pins(&shown)[0].0.folder, std::path::Path::new("/home/me/api"));
-    let refused = w.run(Command::OpenPin, &["box".into(), "api".into()]).unwrap_err();
+    let refused = w.run(Command::OpenPin, &["box".into(), "api".into()]).unwrap_err().in_english();
     assert!(refused.contains("still being pinned"), "{refused}");
-    assert!(w.run(Command::Pin, &["box".into(), "api".into()]).unwrap_err().contains("pinned already"));
+    assert!(w.run(Command::Pin, &["box".into(), "api".into()]).unwrap_err().in_english().contains("pinned already"));
     // Refused: undone, and why is said.
     w.on_pins_edited(*op, Err("/home/me/api isn't a folder".into()));
     assert!(w.shown_pins(&local()).is_empty());
-    assert!(w.win().message.as_deref().is_some_and(|m| m.contains("isn't a folder")));
+    assert!(w.message_says().as_deref().is_some_and(|m| m.contains("isn't a folder")));
     // A pin's count: the tabs with a pane in its folder or under it.
     let pinned = yori_client::Pins {
         pinned: vec![yori_client::Pinned::Pin(yori_client::Pin {
@@ -3118,7 +3148,9 @@ fn a_pin_under_a_symlinked_path_shows_pinned_and_counts_its_tabs() {
     // The tree's rows, as reached: pinned.
     let row = w.full_path(&local(), "proj/yori");
     assert_eq!(w.pin_of_folder(&local(), &row).map(|p| p.id), Some(yori));
-    assert!(w.run(Command::Pin, &["box".into(), "proj/yori".into()]).unwrap_err().contains("pinned already"));
+    assert!(
+        w.run(Command::Pin, &["box".into(), "proj/yori".into()]).unwrap_err().in_english().contains("pinned already")
+    );
     // Terminals whose shells reached them through the links: counted.
     let pane = w.layout.focused().unwrap();
     w.panes.get_mut(&pane).unwrap().folder = Some("/home/me/api/src".into());
@@ -3162,7 +3194,9 @@ fn a_pin_whose_machines_home_isnt_known_yet_is_still_being_pinned_and_starts_not
             w.start_pin_agent(&build, pin).unwrap_err()
         },
         w.run(Command::NewTerminalIn, &["build".into(), "ci".into()]).unwrap_err(),
-    ] {
+    ]
+    .map(|why| why.in_english())
+    {
         assert!(refused.contains("still being pinned") || refused.contains("isn't known yet"), "{refused}");
     }
     assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Start { .. })), "nothing starts in a relative folder");
@@ -3170,7 +3204,7 @@ fn a_pin_whose_machines_home_isnt_known_yet_is_still_being_pinned_and_starts_not
     // typed still waits for build to keep it.
     let home = yori_client::files::Listing { folder: "/home/bob".into(), entries: vec![], cut: false };
     w.on_listed(&build, "", crate::model::files::Asker::Sidebar, Ok(home));
-    let refused = w.run(Command::OpenPin, &["build".into(), "ci".into()]).unwrap_err();
+    let refused = w.run(Command::OpenPin, &["build".into(), "ci".into()]).unwrap_err().in_english();
     assert!(refused.contains("still being pinned"), "{refused}");
     w.run(Command::Pin, &["build".into(), "web".into()]).unwrap();
     assert_eq!(sent(&mut w).as_deref(), Some(std::path::Path::new("/home/bob/web")));

@@ -7,6 +7,7 @@
 //! nothing is staged here.
 
 use super::tree::{FileMark, Tree, TreeRow};
+use crate::language::Said;
 use crate::model::changes::{GitDone, GitJob, List, View as Changes};
 use crate::model::layout::TabId;
 use crate::model::machines::MachineId;
@@ -25,7 +26,7 @@ pub struct Detail {
     pub gone: bool,
     /// Why git couldn't read it, in git's words, as its list says: its
     /// daemon compared it with nothing, so no diff is read.
-    pub unreadable: Option<String>,
+    pub unreadable: Option<Said>,
     /// Its changes since what its daemon compared it with, and the diff
     /// shown.
     pub changes: Changes,
@@ -68,7 +69,7 @@ impl Detail {
     /// to be read again.
     pub fn follow(&mut self, worktree: &Worktree) -> bool {
         self.unreadable = match &worktree.state {
-            State::Unreadable { reason } => Some(reason.clone()),
+            State::Unreadable { reason } => Some(Said::AsSent(reason.clone())),
             State::Read(_) => None,
         };
         let Some(facts) = worktree.facts() else { return false };
@@ -207,10 +208,10 @@ impl Detail {
     /// What a read of the changes found, or why it failed: taken in, the
     /// marks with it. The read to ask next (one wanted meanwhile), and
     /// the folders to list.
-    pub fn take_changes(&mut self, result: Result<GitDone, String>) -> (Option<GitJob>, Vec<String>) {
+    pub fn take_changes(&mut self, result: Result<GitDone, Said>) -> (Option<GitJob>, Vec<String>) {
         let result = result.and_then(|done| match done {
             GitDone::Changes(read) => Ok(read),
-            other => Err(format!("git said {other:?}")),
+            other => Err(other.unexpected()),
         });
         let next = self.changes.on_read(result);
         (next, self.on_changes_read())

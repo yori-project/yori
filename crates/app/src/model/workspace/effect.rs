@@ -6,12 +6,15 @@
 use super::super::connect::ConnectEffect;
 use super::super::layout::PaneId;
 use super::super::machines::MachineId;
+use super::system_open::SystemOpen;
 use std::path::PathBuf;
 use yori_client::{Arrange, SessionId, Size, StartTerminal, TerminalId};
 
 /// What the model wants the client crate to do.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
+    /// One explicit checked handover operation; brief diagnostics are redacted.
+    Handover(crate::model::handover::protocol::Call),
     /// Start a terminal for `pane` on `machine`; the answer comes to
     /// [`Workspace::on_started`].
     Start {
@@ -22,6 +25,8 @@ pub enum Effect {
         /// What to start.
         what: StartTerminal,
     },
+    /// Start a private tab from the source terminal's saved conversation.
+    ForkConversation(super::tabs::ForkRequest),
     /// Attach `pane` to `terminal` on `machine` with a window of `size`.
     Attach {
         /// The terminal's machine.
@@ -219,13 +224,8 @@ pub enum Effect {
     /// this device's daemon about forwards: its answers come to
     /// [`Workspace::on_forwards`].
     Forwards(super::super::forwards::ForwardsEffect),
-    /// Open `url` in the person's default browser. The window does it
-    /// itself, through its link opener (which a harness build counts),
-    /// never the client thread.
-    Browse {
-        /// The page.
-        url: String,
-    },
+    /// What the window has the system open itself.
+    SystemOpen(SystemOpen),
     /// Git on `machine` for the changes view or the branch switcher: its answer
     /// comes to [`Workspace::on_git_done`].
     Git {
@@ -333,10 +333,13 @@ pub enum Effect {
         exec: yori_client::Exec,
     },
     /// Run `argv` on this machine, apart from the app (an editor opening a
-    /// pin's folder): nothing comes back but why it couldn't start.
+    /// pin's folder, or a language file): nothing comes back but that it
+    /// couldn't start or soon gave up.
     Open {
         /// The program and its arguments.
         argv: Vec<String>,
+        /// What it opens.
+        path: String,
     },
     /// Give `machine` the SSH address `ssh`, or take it away, through this
     /// machine's daemon: the answer comes to [`Workspace::on_ssh_set`].

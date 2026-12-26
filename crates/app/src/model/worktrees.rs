@@ -24,6 +24,7 @@ pub mod view;
 
 use super::layout::PaneId;
 use super::machines::MachineId;
+use crate::language::Said;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use yori_client::worktrees::{Removal, Removed, Worktrees};
@@ -52,7 +53,7 @@ pub enum WorktreesEffect {
 impl WorktreesEffect {
     /// What to tell the tab when its machine couldn't be asked this, and
     /// `why`.
-    pub fn unanswered(self, why: String) -> WorktreesNotice {
+    pub fn unanswered(self, why: Said) -> WorktreesNotice {
         match self {
             WorktreesEffect::List { machine } => WorktreesNotice::Listed { machine, result: Err(why) },
             WorktreesEffect::Remove { machine, pane, path, .. } => {
@@ -67,9 +68,9 @@ impl WorktreesEffect {
 pub enum NotRemoved {
     /// The machine answered no, in its words: git's own reason when git
     /// refuses.
-    Refused(String),
+    Refused(Said),
     /// The machine wasn't asked, or its answer never came, and why.
-    Unanswered(String),
+    Unanswered(Said),
 }
 
 /// What came back for the worktrees tab.
@@ -80,7 +81,7 @@ pub enum WorktreesNotice {
         /// The machine.
         machine: MachineId,
         /// What its daemon said.
-        result: Result<Worktrees, String>,
+        result: Result<Worktrees, Said>,
     },
     /// A machine's list come once more, sent by its daemon by itself
     /// once it had measured the sizes its answer lacked: no ask is
@@ -113,6 +114,16 @@ pub enum Hit {
     List,
     /// A worktree's card: selects it and shows its files.
     Row(PathBuf),
+    /// A card's branch, cut short: its tooltip says it whole, and a click
+    /// is the card's.
+    Branch(PathBuf),
+    /// When a card's worktree was made: its tooltip says the exact time, and
+    /// a click is the card's.
+    Made(PathBuf),
+    /// When a card's last commit was, as [`Hit::Made`].
+    LastCommit(PathBuf),
+    /// A repository's path, cut short: its tooltip says it whole.
+    Repository(PathBuf),
     /// A card's Clean up button.
     CleanUp(PathBuf),
     /// The file tree itself.

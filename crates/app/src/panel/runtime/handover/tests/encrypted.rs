@@ -1,6 +1,7 @@
 //! Notes in a vault from before ordinary files.
 use super::super::super::storage::vault::{STATE, Vault};
 use super::*;
+use crate::language::messages::extensions as says;
 
 /// A native panel whose notes are in a vault from before ordinary files.
 fn installed_encrypted() -> (Package, PathBuf) {
@@ -28,11 +29,15 @@ fn encrypted_notes_leave_their_vault_only_by_choice() {
     let asked = review(package(&release("v1.1.0"), PUBLISHER), None);
     let handover = asked.handover.as_ref().unwrap();
     assert!(handover.decrypts && handover.choice.is_none());
-    assert_eq!(install(&asked), Err(UNDECIDED));
+    assert_eq!(install(&asked), Err(says::notes_undecided()));
 
     let mut unaware = review(asked.clone(), Some(Notes::Bring));
     unaware.handover.as_mut().unwrap().decrypts = false;
-    assert_eq!(Store::open(&unaware).err(), Some(CHANGED), "chosen before the notes were known to be encrypted");
+    assert_eq!(
+        Store::open(&unaware).err(),
+        Some(says::review_again()),
+        "chosen before the notes were known to be encrypted"
+    );
 
     let mut bring = review(asked, Some(Notes::Bring));
     bring.grants.clear();
@@ -63,7 +68,7 @@ fn a_vault_keeps_its_own_panel_encrypted() {
     assert!(!store::folder(&again, Form::Plain).exists());
     let mut told_otherwise = again;
     told_otherwise.encrypted = false;
-    assert_eq!(Store::open(&told_otherwise).err(), Some(CHANGED));
+    assert_eq!(Store::open(&told_otherwise).err(), Some(says::review_again()));
     // Bringing notes into a panel that has a vault does not decrypt them.
     let new = package(&release("v1.1.0"), PUBLISHER);
     encrypt(&new, PORTABLE_NOTE);

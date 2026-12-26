@@ -2,13 +2,13 @@
 //! asked on the card itself, and its answer.
 
 use super::super::{Effect, Workspace};
-use super::{Foot, Said, foot};
+use super::{CardLine, Foot, foot};
+use crate::language::Message;
+use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::{machines, refusals, words};
 use crate::model::machines::{MachineId, MachineView};
 use yori_client::SessionId;
-
-/// What forgetting a machine does to this home's chats, said in every
-/// question before it forgets one.
-pub const CHATS_DELETED: &str = "This home's chats of its sessions are deleted at once.";
 
 /// The question a card's foot asks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,10 +34,10 @@ impl Question {
     }
 
     /// The button that does it.
-    pub fn confirm(self) -> &'static str {
+    pub fn confirm(self) -> Message {
         match self {
-            Question::Remove | Question::RemoveAnyway => "Remove",
-            Question::Leave => "Leave",
+            Question::Remove | Question::RemoveAnyway => words::remove(),
+            Question::Leave => machines::leave(),
         }
     }
 }
@@ -55,21 +55,18 @@ impl Workspace {
     /// "Remove…", "Leave…" or "Remove anyway…" on a card: its foot
     /// asks first. Leaving a machine that isn't connected is refused at
     /// once, saying why: it has to answer.
-    pub fn ask_on_card(&mut self, machine: &MachineId, question: Question) -> Result<(), String> {
+    pub fn ask_on_card(&mut self, machine: &MachineId, question: Question) -> Result<(), Said> {
         self.uncopy();
-        let m = self.machines.get(machine).ok_or("that machine is no longer dialed")?;
+        let m = self.machines.get(machine).ok_or_else(refusals::no_longer_dialed)?;
         if machine == self.machines.local_id() {
-            return Err("this machine can't be removed".into());
+            return Err(refusals::not_this_machine().into());
         }
         if !offers(m, question) {
-            return Err(format!("{} offers no {} here", m.name, question.as_str()));
+            return Err(refusals::not_offered(Theirs::name(&m.name), Theirs::code(question.as_str())).into());
         }
         if question == Question::Leave && !m.reach.answers() {
-            let why = format!(
-                "couldn't leave: {} isn't connected now, and leaving gives up your access there, which it has to do",
-                m.name
-            );
-            self.machine_settings.card(machine).foot = Said::refused(why.clone());
+            let why: Said = refusals::leave_needs_it(Theirs::name(&m.name)).into();
+            self.machine_settings.card(machine).foot = CardLine::refused(why.clone());
             return Err(why);
         }
         // One question at a time, and no field typed in meanwhile.
@@ -86,40 +83,22 @@ impl Workspace {
 
     /// The question a card asks, in its words: each forgets the
     /// machine, so each says its chats go at once.
-    pub fn card_question(&self, machine: &MachineId, question: Question) -> String {
-        let Some(m) = self.machines.get(machine) else { return String::new() };
-        let name = &m.name;
-        match question {
-            Question::Remove => {
-                let panes = match self.panes.values().filter(|p| &p.machine == machine).count() {
-                    0 => String::new(),
-                    1 => "; its open pane here closes".into(),
-                    n => format!("; its {n} open panes here close"),
-                };
-                format!(
-                    "Remove {name}? This home stops reaching it{panes}. Its sessions keep running there. \
-                     {CHATS_DELETED} To use it again, pair or connect it again."
-                )
-            }
+    pub fn card_question(&self, machine: &MachineId, question: Question) -> Option<Said> {
+        let m = self.machines.get(machine)?;
+        let (name, chats) = (Theirs::name(&m.name), machines::chats_deleted());
+        let asked = match question {
+            Question::Remove => match self.panes.values().filter(|p| &p.machine == machine).count() {
+                0 => machines::remove_question(name, chats),
+                open => machines::remove_question_open(name, open as u64, chats),
+            },
             Question::Leave => {
-                let rows = m.shared_sessions();
-                let names: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
-                let them = match names.as_slice() {
-                    [] => "its sessions".to_string(),
-                    [one] => one.to_string(),
-                    [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-                };
-                let it = if names.len() == 1 { "it" } else { "them" };
-                format!(
-                    "Leave {them} on {name}? You stop watching {it}; joining again needs a new invite. This home \
-                     stops reaching {name}. {CHATS_DELETED}"
-                )
+                let sessions = Said::list_all(m.shared_sessions().into_iter().map(|r| Theirs::name(r.name).into()));
+                let sessions = sessions.unwrap_or_else(|| machines::its_sessions().into());
+                machines::leave_and_forget(machines::leave_question(sessions, name.clone()), name, chats)
             }
-            Question::RemoveAnyway => format!(
-                "Stop reaching {name}? Your access there stays until you leave from a connected machine or its \
-                 owner removes you. {CHATS_DELETED}"
-            ),
-        }
+            Question::RemoveAnyway => machines::remove_anyway_question(name, chats),
+        };
+        Some(asked.into())
     }
 
     /// Cancel: the question goes, nothing done (Escape too).
@@ -133,19 +112,19 @@ impl Workspace {
     /// the sidebar's "Remove…" closes them, then it is left (every session
     /// it shares, for Leave) and forgotten. The card goes once the daemon
     /// says it no longer dials it.
-    pub fn confirm_card_question(&mut self) -> Result<(), String> {
+    pub fn confirm_card_question(&mut self) -> Result<(), Said> {
         let Some((machine, question)) = self.machine_settings.asking().map(|(m, q)| (m.clone(), q)) else {
             return Ok(());
         };
-        let m = self.machines.get(&machine).ok_or("that machine is no longer dialed")?;
+        let m = self.machines.get(&machine).ok_or_else(refusals::no_longer_dialed)?;
         // What the card offers may have changed since it asked (the
         // machine reconnected, or refused this home): a question it no
         // longer offers is closed, nothing done.
         if !offers(m, question) {
-            let why = format!("{} changed meanwhile: ask again", m.name);
+            let why: Said = refusals::changed_meanwhile(Theirs::name(&m.name)).into();
             let card = self.machine_settings.card(&machine);
             card.asking = None;
-            card.foot = Said::refused(why.clone());
+            card.foot = CardLine::refused(why.clone());
             return Err(why);
         }
         let leave: Vec<SessionId> = match question {
@@ -153,13 +132,10 @@ impl Workspace {
             Question::Remove | Question::RemoveAnyway => Vec::new(),
         };
         if question == Question::Leave && !m.reach.answers() {
-            let why = format!(
-                "couldn't leave: {} isn't connected now, and leaving gives up your access there, which it has to do",
-                m.name
-            );
+            let why: Said = refusals::leave_needs_it(Theirs::name(&m.name)).into();
             let card = self.machine_settings.card(&machine);
             card.asking = None;
-            card.foot = Said::refused(why.clone());
+            card.foot = CardLine::refused(why.clone());
             return Err(why);
         }
         let card = self.machine_settings.card(&machine);
@@ -174,11 +150,11 @@ impl Workspace {
 
     /// Removing or leaving a machine was refused (the bridge's words):
     /// said on its card, while it has one, else in the footer.
-    pub fn on_not_forgotten(&mut self, machine: &MachineId, why: String) {
+    pub fn on_not_forgotten(&mut self, machine: &MachineId, why: Said) {
         match self.machine_settings.cards.get_mut(machine).filter(|c| c.removing) {
             Some(card) => {
                 card.removing = false;
-                card.foot = Said::refused(why.clone());
+                card.foot = CardLine::refused(why.clone());
                 if !self.settings_shown() {
                     self.say(why);
                 }

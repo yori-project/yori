@@ -23,14 +23,15 @@ mod tests;
 pub mod words;
 
 use super::machines::MachineId;
+use crate::language::{Message, Said};
 use composer::Composer;
 pub use effect::{ChatEffect, ChatNotice, Outcome};
 use entries::Entries;
 pub use entries::MOST as MOST_ENTRIES;
 use std::collections::{BTreeMap, BTreeSet};
-use yori_client::SessionId;
 use yori_client::chat::DeviceKey;
 use yori_client::session_chat::{ChatEvent, ChatStatus, DeviceNames, Entry, Happened, Placed, Standing};
+use yori_client::{Role, SessionId};
 
 /// A session's chat, by its machine and the session's id.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -115,7 +116,7 @@ pub enum Watch {
     /// Over, and why in words: opened again at a person's word, when its
     /// machine is reached again while its session is listed, or when its
     /// session newly meets the rule the app watches by itself.
-    Over(String),
+    Over(Said),
 }
 
 /// A message the person sent, until the machine orders it or says why not.
@@ -157,7 +158,7 @@ pub struct Chat {
     /// A line for each write of this app's that replaced items a later
     /// release kept in the chat's files here, and for each fold of such
     /// writes, in the order told. Few: each such item is replaced once.
-    pub replaced: Vec<String>,
+    pub replaced: Vec<Message>,
     /// What this home calls each device.
     pub names: Option<DeviceNames>,
     /// The message being written.
@@ -165,13 +166,13 @@ pub struct Chat {
     /// The messages sent and not answered yet, oldest first.
     pub sending: Vec<Sending>,
     /// Why the last message wasn't sent, under the composer.
-    pub said: Option<String>,
+    pub said: Option<Said>,
     /// The waiting devices whose card was put away ("Not now").
     pub dismissed: BTreeSet<DeviceKey>,
     /// What the person asked that isn't answered.
     pub asking: Option<Asking>,
     /// Why what the person asked wasn't done, on its card.
-    pub card_said: Option<String>,
+    pub card_said: Option<Said>,
     /// The order through which this app last said its person read.
     pub read_said: u64,
     /// A restart (or a rejoin) happened while the app watched, and the
@@ -215,7 +216,7 @@ impl Chat {
         self.read_said = 0;
     }
 
-    /// What the chat told: a message another device sent that is new
+    /// What the chat told: a message someone else sent that is new
     /// (the chat was up to date before it), for a notification.
     pub fn heard(&mut self, event: ChatEvent) -> Option<Entry> {
         if !matches!(event, ChatEvent::Ended(_) | ChatEvent::Failed(_)) {
@@ -251,13 +252,13 @@ impl Chat {
             self.restart_unseen = true;
         }
         let from_another =
-            matches!(&entry.what, Happened::Message { number, .. } if !self.is_this_home(&number.sender));
+            matches!(&entry.what, Happened::Message { number, .. } if !self.is_this_person(&number.sender));
         self.entries.keep(entry.clone());
         (new && from_another && matches!(entry.placed, Placed::Ordered { .. })).then_some(entry)
     }
 
-    fn over(&mut self, why: String) {
-        self.watch = Watch::Over(why);
+    fn over(&mut self, why: Message) {
+        self.watch = Watch::Over(why.into());
         self.away = false;
         self.asking = None;
     }
@@ -265,6 +266,19 @@ impl Chat {
     /// Whether `device` is this home's own.
     pub fn is_this_home(&self, device: &DeviceKey) -> bool {
         self.names.as_ref().is_some_and(|n| &n.this_home() == device)
+    }
+
+    /// Whether `device` is this person's: this home, or, where this home is
+    /// an owner's, any owner's device, as an owner is one person. The
+    /// machine's unread count leaves out the same messages.
+    fn is_this_person(&self, device: &DeviceKey) -> bool {
+        let Some(names) = &self.names else { return false };
+        let owner = |of: &DeviceKey| {
+            let roles = self.status.iter().flat_map(|status| &status.roles);
+            roles.into_iter().any(|(key, role)| key == of && *role == Role::Owner)
+        };
+        let this = names.this_home();
+        *device == this || (owner(device) && owner(&this))
     }
 
     /// The entries, in the order they are shown.
@@ -303,15 +317,15 @@ impl Chat {
     /// The composer's text, to send: shown at once as being sent; nothing
     /// when nothing but blanks is written. Why it can't be sent instead (too
     /// long, or the chat not open to it).
-    pub fn send(&mut self) -> Result<Option<Sending>, String> {
+    pub fn send(&mut self) -> Result<Option<Sending>, Said> {
         if self.composer.is_blank() {
             return Ok(None);
         }
         if !self.can_write() {
-            return Err(words::cant_write(self));
+            return Err(words::cant_write(self).into());
         }
         if self.composer.text().len() > composer::MOST_SENT {
-            return Err(words::TOO_LONG.into());
+            return Err(words::too_long().into());
         }
         self.next_send += 1;
         let sending = Sending { id: self.next_send, text: self.composer.take() };
@@ -322,7 +336,7 @@ impl Chat {
 
     /// The machine answered message `id`: ordered (its kept entry shows
     /// it), or not sent, its text put back for the person to try again.
-    pub fn sent(&mut self, id: u64, outcome: Result<(), String>) {
+    pub fn sent(&mut self, id: u64, outcome: Result<(), Said>) {
         let Some(at) = self.sending.iter().position(|s| s.id == id) else { return };
         match outcome {
             Ok(()) => {
@@ -337,7 +351,7 @@ impl Chat {
     }
 
     /// What the person asked was answered: done, or why not on its card.
-    pub fn answered(&mut self, outcome: Result<(), String>) {
+    pub fn answered(&mut self, outcome: Result<(), Said>) {
         self.asking = None;
         self.card_said = outcome.err();
     }

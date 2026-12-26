@@ -4,8 +4,11 @@
 
 use super::super::super::layout::WindowId;
 use super::super::super::machines::{Kind, MachineId};
-use super::super::super::share::{self, Copied, Invitation, Question, Share, ShareEffect, Works};
+use super::super::super::share::{self, Copied, Invitation, Question, Share, ShareEffect, Told, Works};
 use super::super::{Effect, Workspace};
+use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::{panes, sharing, words};
 use yori_client::{InviteEnd, InviteEvent, Role, SessionId};
 
 impl Workspace {
@@ -48,7 +51,7 @@ impl Workspace {
 
     /// "Make key code": an invite with the choices made, waited on
     /// from then on while the app runs.
-    pub fn share_make(&mut self) -> Result<(), String> {
+    pub fn share_make(&mut self) -> Result<(), Said> {
         if let Some(why) = self.share_unreachable().or_else(|| self.share_no_relay()) {
             return Err(why);
         }
@@ -130,7 +133,7 @@ impl Workspace {
         &mut self,
         (ask, by): (u64, WindowId),
         machine: MachineId,
-        result: Result<(yori_client::Invite, String), String>,
+        result: Result<(yori_client::Invite, String), Said>,
     ) {
         let making = self.dialog_of(by).is_some_and(|s| s.making == Some(ask));
         match result {
@@ -170,7 +173,7 @@ impl Workspace {
             Err(why) => {
                 if let Some(share) = self.dialog_of(by).filter(|_| making) {
                     share.making = None;
-                    share.said = Some(why);
+                    share.said = Some(Told::Refused(why));
                 }
             }
         }
@@ -184,8 +187,8 @@ impl Workspace {
         let joiner = |w: &Workspace, join: yori_client::JoinId| {
             w.invitations
                 .get(&ask)
-                .and_then(|i| i.asked.iter().find(|(j, _)| *j == join).map(|(_, n)| n.clone()))
-                .unwrap_or_else(|| "someone".into())
+                .and_then(|i| i.asked.iter().find(|(j, _)| *j == join).map(|(_, n)| Theirs::name(n).into()))
+                .unwrap_or_else(|| Said::from(panes::someone()))
         };
         fn its_dialog<'a>(w: &'a mut Workspace, machine: &MachineId, session: &SessionId) -> Option<&'a mut Share> {
             w.win_mut().share.as_mut().filter(|s| &s.machine == machine && &s.session == session)
@@ -206,7 +209,7 @@ impl Workspace {
                     i.joined = true;
                 }
                 if let Some(share) = its_dialog(self, &machine, &session) {
-                    share.said = Some(format!("{who} joined {session_name}"));
+                    share.said = Some(Told::Happened(sharing::joined(who, Theirs::name(session_name)).into()));
                 }
                 self.share_read_now();
             }
@@ -216,13 +219,14 @@ impl Workspace {
                 // refused, and nothing answers it now.
                 self.share_drop_questions(ask, Some(join));
                 if let Some(share) = its_dialog(self, &machine, &session) {
-                    share.said = Some(format!("{who} wasn't let in: {why}"));
+                    let said = words::because(sharing::not_let_in(who), Said::AsSent(why));
+                    share.said = Some(Told::Refused(said.into()));
                 }
             }
             InviteEvent::Ended(why) => self.invitation_ended(ask, why),
             InviteEvent::Notice(why) => {
                 if let Some(i) = self.invitations.get_mut(&ask) {
-                    i.notice = Some(yori_client::peer_text(&why));
+                    i.notice = Some(Said::AsSent(yori_client::peer_text(&why)));
                 }
             }
         }
@@ -236,21 +240,15 @@ impl Workspace {
             share.code = None;
             share.copied = None;
             if !joined {
-                share.said = Some(match why {
-                    // The invite outlives the connection; nobody here waits on it now.
-                    InviteEnd::Disconnected => {
-                        format!("Nobody can join with the key code now: the connection to {} ended", share.machine_name)
-                    }
-                    how => format!("The key code lets nobody in any more: {}", share::invite_end(&how)),
-                });
+                share.said = Some(Told::Refused(share::code_ended(why, &share.machine_name).into()));
             }
         }
         self.share_read_soon();
     }
 
     /// What was noticed of joins with the key code the dialog `share` shows.
-    pub fn share_notice(&self, share: &Share) -> Option<&str> {
-        self.invitations.get(&share.code?)?.notice.as_deref()
+    pub fn share_notice(&self, share: &Share) -> Option<&Said> {
+        self.invitations.get(&share.code?)?.notice.as_ref()
     }
 
     /// The current window's Share dialog, while it shows `ask`'s key code.

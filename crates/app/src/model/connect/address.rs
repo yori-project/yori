@@ -2,6 +2,8 @@
 //! be an address or a machine's name.
 
 use super::{Connect, FieldId, MAX_SUGGESTIONS, Page};
+use crate::language::messages::{connect, refusals};
+use crate::language::{Said, Theirs};
 
 /// `~/.ssh/config`'s `Host` names without wildcards (`*`, `?`) or
 /// negations (`!`), in order, each once, at most [`MAX_SUGGESTIONS`].
@@ -37,26 +39,26 @@ fn is_plain_host(name: &str) -> bool {
 
 /// Why `address` can't be what ssh goes to, if it can't: empty, with
 /// spaces, or an option (`-oProxyCommand=…`) instead of a destination.
-pub(super) fn refuse_address(address: &str) -> Option<String> {
+pub(super) fn refuse_address(address: &str) -> Option<Said> {
     if address.is_empty() {
-        return Some("where is it? type its SSH address (`user@host`, or a host from your ssh config)".into());
+        return Some(connect::address_first().into());
     }
     if address.starts_with('-') {
-        return Some(format!("`{address}` isn't an address: it starts with `-`"));
+        return Some(connect::starts_with_dash(Theirs::typed(address)).into());
     }
     if address.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Some("an SSH address has no spaces (`user@host`)".into());
+        return Some(connect::address_spaces().into());
     }
     None
 }
 
 /// Why `name` can't be what a machine is called, if it can't.
-pub(super) fn refuse_name(name: &str) -> Option<String> {
+pub(super) fn refuse_name(name: &str) -> Option<Said> {
     if name.starts_with('-') {
-        return Some(format!("`{name}` can't be a name: it starts with `-`"));
+        return Some(connect::starts_with_dash(Theirs::typed(name)).into());
     }
     if name.chars().any(|c| c.is_control() || c == '/' || c == ':') {
-        return Some("a machine's name has no `/`, `:` or control characters".into());
+        return Some(connect::name_characters().into());
     }
     None
 }
@@ -67,9 +69,9 @@ pub fn is_host(ssh: &str, host: &str) -> bool {
 }
 impl Connect {
     /// A suggestion was picked: the address becomes it.
-    pub fn suggest(&mut self, host: &str) -> Result<(), String> {
+    pub fn suggest(&mut self, host: &str) -> Result<(), Said> {
         if !self.hosts.iter().any(|h| h == host) {
-            return Err(format!("{host:?} isn't one of the suggestions"));
+            return Err(refusals::not_suggested(Theirs::address(host)).into());
         }
         self.page = Page::List;
         self.fields.insert(FieldId::Address, host.to_string());

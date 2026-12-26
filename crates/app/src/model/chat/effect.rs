@@ -57,7 +57,7 @@ pub enum ChatEffect {
 
 /// The client's answer to a request, or why it couldn't be asked (the
 /// client's error, in its words).
-pub type Outcome<T, E> = Result<Result<T, E>, String>;
+pub type Outcome<T, E> = Result<Result<T, E>, crate::language::Said>;
 
 /// What a chat said.
 #[derive(Debug)]
@@ -74,7 +74,7 @@ pub enum ChatNotice {
         /// The chat.
         key: ChatKey,
         /// Why.
-        why: String,
+        why: crate::language::Said,
     },
     /// What this home calls each device, read as the chat opened.
     Names {
@@ -118,6 +118,6 @@ pub enum ChatNotice {
         /// The machine.
         machine: MachineId,
         /// Those sessions, or why they couldn't be read.
-        sessions: Result<Vec<SessionId>, String>,
+        sessions: Result<Vec<SessionId>, crate::language::Said>,
     },
 }

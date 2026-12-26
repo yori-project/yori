@@ -12,7 +12,9 @@
 pub mod navigation;
 
 use super::changes::{List, View, discard_label};
-use yori_client::git::last_commit;
+use crate::language::messages::{changes, commands, refusals};
+use crate::language::{Message, Said, Theirs};
+use yori_client::git::DiscardKind;
 use yori_client::git::{Changes, Compare, FileKind};
 
 /// A submenu of the git menu.
@@ -77,34 +79,60 @@ pub enum Entry {
     Drop,
 }
 
-/// The menu's own rows before its submenus', with what each says; the
-/// second is Publish branch while the branch has no upstream.
-const REMOTE: [(Entry, &str); 3] = [(Entry::Pull, "Pull"), (Entry::Push, "Push"), (Entry::Fetch, "Fetch")];
-const PUBLISH: (Entry, &str) = (Entry::Publish, "Publish branch");
-/// The changes' own rows; the third says what the shown file's discard does.
-const CHANGES: [(Entry, &str); 3] =
-    [(Entry::StageAll, "Stage all"), (Entry::UnstageAll, "Unstage all"), (Entry::Discard, "Discard changes")];
-const SUBMENUS: [(Entry, &str); 3] =
-    [(Entry::Open(Sub::Commit), "Commit"), (Entry::Open(Sub::Branch), "Branch"), (Entry::Open(Sub::Stash), "Stash")];
-const COMMIT: [(Entry, &str); 3] =
-    [(Entry::Commit, "Commit"), (Entry::Amend, "Amend last commit"), (Entry::Undo, "Undo last commit")];
-const BRANCH: [(Entry, &str); 5] = [
-    (Entry::Switch, "Switch branch…"),
-    (Entry::Create, "Create branch…"),
-    (Entry::Rename, "Rename branch…"),
-    (Entry::Delete, "Delete branch…"),
-    (Entry::Merge, "Merge into current…"),
-];
+/// The menu's first rows, with what each says; the second is [`publish`]'s
+/// while the branch has no upstream.
+fn remote() -> [(Entry, Message); 3] {
+    [(Entry::Pull, changes::pull()), (Entry::Push, changes::push()), (Entry::Fetch, changes::fetch())]
+}
+
+fn publish() -> (Entry, Message) {
+    (Entry::Publish, changes::publish())
+}
+
+/// The changes' own rows, the last saying what the shown file's `discard`
+/// does.
+fn of_the_files(discard: Message) -> [(Entry, Message); 3] {
+    [(Entry::StageAll, commands::stage_all()), (Entry::UnstageAll, commands::unstage_all()), (Entry::Discard, discard)]
+}
+
+fn submenus() -> [(Entry, Message); 3] {
+    [
+        (Entry::Open(Sub::Commit), changes::commit()),
+        (Entry::Open(Sub::Branch), changes::branch()),
+        (Entry::Open(Sub::Stash), changes::stash()),
+    ]
+}
+
+fn of_commit() -> [(Entry, Message); 3] {
+    [
+        (Entry::Commit, changes::commit()),
+        (Entry::Amend, commands::git_amend()),
+        (Entry::Undo, commands::git_undo_commit()),
+    ]
+}
+
+fn of_branch() -> [(Entry, Message); 5] {
+    [
+        (Entry::Switch, changes::switch()),
+        (Entry::Create, changes::create()),
+        (Entry::Rename, changes::rename()),
+        (Entry::Delete, changes::delete()),
+        (Entry::Merge, changes::merge()),
+    ]
+}
+
 /// Stash ▸, a divider before the third and the fifth.
-const STASH: [(Entry, &str); 7] = [
-    (Entry::Stash, "Stash"),
-    (Entry::StashAll, "Stash including new files"),
-    (Entry::ApplyLatest, "Apply latest"),
-    (Entry::PopLatest, "Pop latest"),
-    (Entry::Apply, "Apply…"),
-    (Entry::Pop, "Pop…"),
-    (Entry::Drop, "Drop…"),
-];
+fn of_stash() -> [(Entry, Message); 7] {
+    [
+        (Entry::Stash, changes::stash()),
+        (Entry::StashAll, changes::stash_all()),
+        (Entry::ApplyLatest, changes::apply_latest()),
+        (Entry::PopLatest, changes::pop_latest()),
+        (Entry::Apply, changes::apply()),
+        (Entry::Pop, changes::pop()),
+        (Entry::Drop, changes::drop()),
+    ]
+}
 
 /// One row, as drawn.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -112,31 +140,31 @@ pub struct Row {
     /// What it does.
     pub entry: Entry,
     /// What it says.
-    pub label: &'static str,
+    pub label: Message,
     /// Why it can't run now: it is dimmed, and this is its tooltip.
-    pub reason: Option<String>,
+    pub reason: Option<Said>,
     /// A divider comes before it.
     pub divided: bool,
 }
 
 impl Row {
     /// The rows of `entries` in `view`, a divider before each of `divided`.
-    fn all(view: &View, entries: &[(Entry, &'static str)], divided: &[usize]) -> Vec<Row> {
-        let row = |(i, (entry, label)): (usize, &(Entry, &'static str))| Row {
-            entry: *entry,
+    fn all(view: &View, entries: impl IntoIterator<Item = (Entry, Message)>, divided: &[usize]) -> Vec<Row> {
+        let row = |(i, (entry, label)): (usize, (Entry, Message))| Row {
+            entry,
             label,
-            reason: refusal(view, *entry),
+            reason: refusal(view, entry),
             divided: divided.contains(&i),
         };
-        entries.iter().enumerate().map(row).collect()
+        entries.into_iter().enumerate().map(row).collect()
     }
 
     /// The row's name for a click and a screen reader: a submenu's row
     /// says so, as its arrow does to the eye.
-    pub fn name(&self) -> String {
+    pub fn name(&self) -> Message {
         match self.entry {
-            Entry::Open(_) => format!("{} ▸", self.label),
-            _ => self.label.to_string(),
+            Entry::Open(_) => changes::submenu(self.label.clone()),
+            _ => self.label.clone(),
         }
     }
 }
@@ -163,29 +191,23 @@ pub enum Hit {
 
 /// The menu's own rows.
 pub fn top(view: &View) -> Vec<Row> {
-    let mut entries = REMOTE.to_vec();
+    let mut remote = remote();
     if !has_upstream(view) {
-        entries[1] = PUBLISH;
+        remote[1] = publish();
     }
-    let mut changes = CHANGES;
-    changes[2].1 =
-        view.shown_not_staged().ok().and_then(|p| view.offer(&p)).map_or(CHANGES[2].1, |o| discard_label(o.kind));
-    entries.extend(changes);
-    entries.extend(SUBMENUS);
-    Row::all(view, &entries, &[REMOTE.len(), REMOTE.len() + CHANGES.len()])
+    let offered = view.shown_not_staged().ok().and_then(|path| view.offer(&path));
+    let files = of_the_files(discard_label(offered.map_or(DiscardKind::Changes, |offer| offer.kind)));
+    let divided = [remote.len(), remote.len() + files.len()];
+    Row::all(view, remote.into_iter().chain(files).chain(submenus()), &divided)
 }
 
 /// A submenu's rows.
 pub fn sub(view: &View, sub: Sub) -> Vec<Row> {
     match sub {
-        Sub::Commit => Row::all(view, &COMMIT, &[]),
-        Sub::Branch if has_upstream(view) => Row::all(view, &BRANCH, &[]),
-        Sub::Branch => {
-            let mut entries = BRANCH.to_vec();
-            entries.push(PUBLISH);
-            Row::all(view, &entries, &[])
-        }
-        Sub::Stash => Row::all(view, &STASH, &[2, 4]),
+        Sub::Commit => Row::all(view, of_commit(), &[]),
+        Sub::Branch if has_upstream(view) => Row::all(view, of_branch(), &[]),
+        Sub::Branch => Row::all(view, of_branch().into_iter().chain([publish()]), &[]),
+        Sub::Stash => Row::all(view, of_stash(), &[2, 4]),
     }
 }
 
@@ -200,16 +222,16 @@ pub fn short_id(id: &str) -> &str {
 
 /// Why `entry` can't run in `view` now, if it can't: its row is dimmed
 /// with this as its tooltip, and its command is refused with it.
-pub fn refusal(view: &View, entry: Entry) -> Option<String> {
+pub fn refusal(view: &View, entry: Entry) -> Option<Said> {
     match entry {
         Entry::Open(_) | Entry::Switch | Entry::Create => return None,
         // A change waits its turn in the queue: never refused as busy.
         Entry::StageAll | Entry::UnstageAll | Entry::Discard => return changes_refusal(view, entry),
         _ => {}
     }
-    let Some(read) = &view.read else { return Some("the changes haven't been read yet".into()) };
+    let Some(read) = &view.read else { return Some(refusals::changes_unread().into()) };
     if view.busy() {
-        return Some("git is still running".into());
+        return Some(refusals::git_running().into());
     }
     match entry {
         Entry::Pull | Entry::Push | Entry::Publish | Entry::Fetch => remote_refusal(read, entry),
@@ -222,7 +244,7 @@ pub fn refusal(view: &View, entry: Entry) -> Option<String> {
 
 /// Why Stage all, Unstage all or the shown file's Discard can't run, in
 /// the words its icon's tooltip and its command use.
-fn changes_refusal(view: &View, entry: Entry) -> Option<String> {
+fn changes_refusal(view: &View, entry: Entry) -> Option<Said> {
     match entry {
         Entry::StageAll => view.all_write(List::Unstaged).err(),
         Entry::UnstageAll => view.all_write(List::Staged).err(),
@@ -230,78 +252,77 @@ fn changes_refusal(view: &View, entry: Entry) -> Option<String> {
     }
 }
 
-fn remote_refusal(read: &Changes, entry: Entry) -> Option<String> {
+fn remote_refusal(read: &Changes, entry: Entry) -> Option<Said> {
     let st = &read.status();
     let none = read.facts().remotes.is_empty();
     match (entry, &st.branch) {
-        (Entry::Fetch, _) => none.then(|| "no remote to fetch from".into()),
-        (_, None) => Some("no branch is checked out".into()),
-        (Entry::Pull, Some(branch)) if st.upstream.is_none() => Some(format!("{branch} has no upstream to pull from")),
-        (Entry::Publish, _) if none => Some("no remote to push to".into()),
+        (Entry::Fetch, _) => none.then(|| refusals::no_remote_to_fetch().into()),
+        (_, None) => Some(refusals::no_branch().into()),
+        (Entry::Pull, Some(branch)) if st.upstream.is_none() => {
+            Some(refusals::no_upstream(Theirs::name(branch)).into())
+        }
+        (Entry::Publish, _) if none => Some(refusals::no_remote_to_push().into()),
         _ => None,
     }
 }
 
-/// "1 conflict", "2 conflicts": what stops a commit until resolved.
-pub fn conflicts(n: usize) -> String {
-    format!("{n} conflict{}", if n == 1 { "" } else { "s" })
-}
-
-fn conflicts_first(read: &Changes) -> Option<String> {
+fn conflicts_first(read: &Changes) -> Option<Said> {
     let n = read.conflicts().len();
-    (n > 0).then(|| format!("resolve {} first", conflicts(n)))
+    (n > 0).then(|| changes::resolve_first(n as u64).into())
 }
 
-fn commit_refusal(view: &View, read: &Changes) -> Option<String> {
+fn commit_refusal(view: &View, read: &Changes) -> Option<Said> {
     if view.compare != Compare::Uncommitted {
-        return Some("show Uncommitted to commit".into());
+        return Some(refusals::show_uncommitted().into());
     }
     if let Some(why) = conflicts_first(read) {
         return Some(why);
     }
     if read.staged().is_empty() {
-        return Some("nothing is staged: tick a file, or stage a hunk".into());
+        return Some(refusals::nothing_staged().into());
     }
-    view.message.trim().is_empty().then(|| "a commit needs a message".into())
+    view.message.trim().is_empty().then(|| refusals::commit_needs_message().into())
 }
 
-fn last_commit_refusal(read: &Changes, entry: Entry) -> Option<String> {
-    let Some(head) = &read.status().head else { return Some("there's no commit yet".into()) };
+fn last_commit_refusal(read: &Changes, entry: Entry) -> Option<Said> {
+    let Some(head) = &read.status().head else { return Some(refusals::no_commit().into()) };
     if let Some(why) = conflicts_first(read) {
         return Some(why);
     }
     if entry == Entry::Undo && read.facts().first_commit {
-        return Some(last_commit::first_commit(short_id(head)));
+        return Some(refusals::first_commit(Theirs::code(short_id(head))).into());
     }
     if entry == Entry::Undo && read.facts().head_is_merge {
-        return Some(last_commit::merge_commit(short_id(head)));
+        return Some(refusals::merge_commit(Theirs::code(short_id(head))).into());
     }
     match &read.status().upstream {
-        Some(upstream) if read.facts().head_on_upstream => Some(last_commit::on_upstream(short_id(head), upstream)),
+        Some(upstream) if read.facts().head_on_upstream => {
+            Some(refusals::commit_on_upstream(Theirs::code(short_id(head)), Theirs::name(upstream)).into())
+        }
         _ => None,
     }
 }
 
-fn branch_refusal(read: &Changes, entry: Entry) -> Option<String> {
+fn branch_refusal(read: &Changes, entry: Entry) -> Option<Said> {
     let st = &read.status();
     if st.head.is_none() {
-        return Some("there's no commit yet".into());
+        return Some(refusals::no_commit().into());
     }
     match entry {
-        Entry::Rename if st.branch.is_none() => Some("no branch is checked out".into()),
+        Entry::Rename if st.branch.is_none() => Some(refusals::no_branch().into()),
         Entry::Merge => conflicts_first(read),
         _ => None,
     }
 }
 
-fn stash_refusal(read: &Changes, entry: Entry) -> Option<String> {
+fn stash_refusal(read: &Changes, entry: Entry) -> Option<Said> {
     let files = &read.status().files;
     let nothing = match entry {
         Entry::Stash => files.iter().all(|f| f.kind == FileKind::New),
         Entry::StashAll => files.is_empty(),
-        _ => return read.facts().stashes.is_empty().then(|| "there are no stashes".into()),
+        _ => return read.facts().stashes.is_empty().then(|| refusals::no_stashes().into()),
     };
-    nothing.then(|| "there's nothing to stash".into())
+    nothing.then(|| refusals::nothing_to_stash().into())
 }
 
 #[cfg(test)]

@@ -23,12 +23,9 @@ use super::super::chat::{ChatEffect, ChatKey, Watch};
 use super::super::commands::Command;
 use super::super::machines::MachineId;
 use super::{Effect, Workspace};
+use crate::language::messages::{chat as says, refusals};
+use crate::language::{Said, Theirs};
 use yori_client::{Role, SessionId};
-
-/// What the footer says when the window has no room for the chat panel,
-/// and what it says where that doesn't fit.
-const NO_ROOM: (&str, &str) =
-    ("make the window wider to chat: there's no room for the chat beside the panes", "too narrow to chat");
 
 impl Workspace {
     /// The chat of the focused pane's session in this window, if it is a
@@ -48,8 +45,8 @@ impl Workspace {
 
     /// `chat.toggle`, `chat.expand` and `chat.collapse`, for the focused
     /// pane's session.
-    pub fn chat_command(&mut self, command: Command) -> Result<(), String> {
-        let key = self.chat_key_here().ok_or("there's no session here to chat in: focus one of its panes")?;
+    pub fn chat_command(&mut self, command: Command) -> Result<(), Said> {
+        let key = self.chat_key_here().ok_or_else(says::no_session)?;
         let panel = self.win().chat.get(&key).copied();
         match command {
             Command::Chat => match panel {
@@ -61,7 +58,7 @@ impl Workspace {
                 self.show_chat(&key, if expanded { Shows::Open } else { Shows::Expanded });
             }
             Command::CollapseChat => self.win_mut().chat.close(&key),
-            _ => return Err(format!("`{}` isn't a chat command", command.id())),
+            _ => return Err(refusals::not_here(Theirs::code(command.id())).into()),
         }
         self.relayout();
         Ok(())
@@ -85,13 +82,13 @@ impl Workspace {
     pub(super) fn chat_without_room(&mut self) {
         if let Some((key, _)) = self.chat_shown() {
             self.win_mut().chat.close(&key);
-            self.say_short(NO_ROOM.0.into(), NO_ROOM.1.into());
+            self.say_short(says::no_room(), says::too_narrow());
         }
     }
 
     /// Go to session `session` on `machine` and show its chat panel open
     /// (its unread count in the sidebar, a notification's click).
-    pub fn chat_go(&mut self, machine: &MachineId, session: &SessionId) -> Result<(), String> {
+    pub fn chat_go(&mut self, machine: &MachineId, session: &SessionId) -> Result<(), Said> {
         self.open_session(session.as_str(), Some(machine))?;
         let key = ChatKey { machine: machine.clone(), session: session.clone() };
         self.show_chat(&key, Shows::Open);

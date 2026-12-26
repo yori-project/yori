@@ -4,6 +4,8 @@
 use super::icons::{row_icon, spinner};
 use super::row_people::{RowLook, RowPeople, push_hits};
 use super::{text, text_size};
+use crate::language::Theirs;
+use crate::language::messages::{panes, sidebar, words};
 use crate::model::agent_list::Listed;
 use crate::model::layout::Rect;
 use crate::model::machines::MachineView;
@@ -59,43 +61,37 @@ pub(super) fn terminal_row(
     let program = w.program_of(&m.id, t).map(|e| &e.mark);
     row_icon(s, fonts, look, program, running, row.x + 6.0, b, base, colour);
     let meta = rows::terminal_meta(m, t);
-    let two_lines = meta.starts_with("lost (kept)");
-    let (meta, more) = match meta.split_once(": ") {
-        Some((first, rest)) if two_lines => (first.to_string(), Some(rest.to_string())),
-        _ => (meta, None),
-    };
     // The others in its session as avatars in their colours, three then
     // "+N".
     let copy = SidebarRow { terminal: Some(t.id.clone()), pin };
-    let people = if meta.is_empty() { RowPeople::of(w, m, session, copy) } else { RowPeople::none(m, session, copy) };
-    let right_w = if !meta.is_empty() {
-        fonts.measure(Face::Ui, small, &meta).min(row.w * 0.6) + 8.0
-    } else {
-        people.width(fonts, small)
+    let people = if meta.is_none() { RowPeople::of(w, m, session, copy) } else { RowPeople::none(m, session, copy) };
+    let (meta, more) = meta.map_or((None, None), |meta| (Some(look.show(meta.state)), meta.under));
+    let right_w = match &meta {
+        Some(meta) => fonts.measure(Face::Ui, small, meta.text()).min(row.w * 0.6) + 8.0,
+        None => people.width(fonts, small),
     };
     let name_x = row.x + 26.0;
     let line = rows::terminal_line(w, m, session, t, pin.is_some());
-    let name = fonts.fit(Face::Ui, base, &line, (row.right() - 6.0 - name_x - right_w).max(0.0));
+    let name =
+        fonts.fit_shown(Face::Ui, base, look.languages.show(&line), (row.right() - 6.0 - name_x - right_w).max(0.0));
     let text_colour = if selected { ui.text } else { ui.secondary };
     text(s, name_x, b, Face::Ui, base, text_colour.with_alpha(alpha), name);
-    if let Some(more) = &more {
-        let more = fonts.fit(Face::Ui, small, more, (row.right() - 6.0 - name_x).max(0.0));
+    if let Some(more) = more {
+        let more = fonts.fit_shown(Face::Ui, small, look.show(more), (row.right() - 6.0 - name_x).max(0.0));
         let b = baseline(fonts, Face::Ui, small, row.y + rows::ROW - 4.0, 16.0);
         text(s, name_x, b, Face::Ui, small, ui.label.with_alpha(alpha), more);
     }
-    if !meta.is_empty() {
-        let meta = fonts.fit(Face::Ui, small, &meta, right_w - 8.0);
-        let mw = fonts.measure(Face::Ui, small, &meta);
+    if let Some(meta) = meta {
+        let meta = fonts.fit_shown(Face::Ui, small, meta, right_w - 8.0);
+        let mw = fonts.measure(Face::Ui, small, meta.text());
         let b = baseline(fonts, Face::Ui, small, row.y, rows::ROW);
         text(s, row.right() - 6.0 - mw, b, Face::Ui, small, ui.label.with_alpha(alpha), meta);
     }
     // In their colours, ringed in the row's (the board's).
     let at = RowLook { row, ring: ui.window, label: ui.label, alpha, small };
     let hits = people.draw(s, look, fonts, &at);
-    let label =
-        if &m.id == w.machines.local_id() { format!("Go to {line}") } else { format!("Go to {line} on {}", m.name) };
-    s.hit_area(row, target, label);
-    push_hits(s, hits);
+    s.hit_area(row, target, look.show(super::go_to(w, m, line)));
+    push_hits(s, look, hits);
 }
 
 /// A state's colour in the agents section and the Agents view: the needs-you
@@ -138,23 +134,26 @@ pub(super) fn agent_row(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut F
     let unreachable = a.terminal_state == yori_client::TerminalState::Unreachable;
     if a.state == State::Working {
         let now = std::time::Instant::now();
-        let took = a.held.map(rows::working_for).unwrap_or_default();
-        let tw = fonts.measure(Face::Ui, small, &took);
-        let b = baseline(fonts, Face::Ui, small, row.y, rows::ROW);
-        text(s, end - tw, b, Face::Ui, small, ui.label, took);
+        let took = a.held.map(|held| look.show(rows::working_for(held)));
+        let tw = took.as_ref().map_or(0.0, |took| fonts.measure(Face::Ui, small, took.text()));
+        if let Some(took) = took {
+            let b = baseline(fonts, Face::Ui, small, row.y, rows::ROW);
+            text(s, end - tw, b, Face::Ui, small, ui.label, took);
+        }
         end -= tw + 6.0;
         spinner(s, end - 6.0, row.y + rows::ROW / 2.0, 12.0, ui.accent, now);
         end -= 12.0 + 8.0;
     } else if unreachable {
-        let word = "unreachable";
-        let sw = fonts.measure(Face::Ui, small, word);
-        text(s, end - sw, baseline(fonts, Face::Ui, small, row.y, rows::ROW), Face::Ui, small, ui.label, word.into());
+        let word = look.show(panes::unreachable());
+        let sw = fonts.measure(Face::Ui, small, word.text());
+        text(s, end - sw, baseline(fonts, Face::Ui, small, row.y, rows::ROW), Face::Ui, small, ui.label, word);
         end -= sw + 8.0;
     }
     let x = icon.right() + 8.0;
-    let line = fonts.fit(Face::Ui, base, &format!("{} · {}", a.line, a.place()), (end - x).max(0.0));
+    let says = words::joined(a.line.clone(), a.place());
+    let line = fonts.fit_shown(Face::Ui, base, look.show(says), (end - x).max(0.0));
     let colour = if exited { ui.label } else { ui.secondary };
     text(s, x, baseline(fonts, Face::Ui, base, row.y, rows::ROW), Face::Ui, base, colour, line);
     let on = w.machines.get(&a.machine).map(|m| m.name.clone()).unwrap_or_default();
-    s.hit_area(row, target, format!("Agent {} on {on}", a.name));
+    s.hit_area(row, target, look.show(sidebar::agent_on(a.name.clone(), Theirs::name(on))));
 }

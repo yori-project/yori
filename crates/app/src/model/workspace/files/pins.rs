@@ -8,8 +8,14 @@ use super::super::super::run::Run;
 use super::super::Workspace;
 use super::super::effect::Effect;
 use super::tree_path;
+use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::refusals;
 use std::path::{Path, PathBuf};
 use yori_client::{GroupId, PinEdit, PinId, PinItem, Pinned, SessionId};
+
+/// The most characters in a group's name.
+const MAX_GROUP_NAME: usize = 64;
 
 impl Workspace {
     /// `machine`'s pins as drawn (its daemon's, this app's edits over them).
@@ -21,7 +27,7 @@ impl Workspace {
 
     /// The pin of `machine` that `which` names (its folder's path, from
     /// home or absolute, or its name when no other pin has it).
-    pub(super) fn pin_named(&self, machine: &MachineId, which: &str) -> Result<yori_client::Pin, String> {
+    pub(super) fn pin_named(&self, machine: &MachineId, which: &str) -> Result<yori_client::Pin, Said> {
         let full = self.full_path(machine, &tree_path(which));
         if full.is_absolute()
             && let Some(pin) = self.pin_of_folder(machine, &full)
@@ -31,18 +37,18 @@ impl Workspace {
         let shown = self.shown_pins(machine);
         let home = self.full_path(machine, "");
         let home = home.is_absolute().then_some(home);
-        f::find_pin(&shown, &tree_path(which), home.as_deref()).cloned()
+        Ok(f::find_pin(&shown, &tree_path(which), home.as_deref())?.clone())
     }
 
     /// Edit `machine`'s pins: drawn at once, sent to its daemon, undone
     /// with its reason if refused. Never queued while it isn't
     /// answering.
-    pub(in super::super) fn edit_pins(&mut self, machine: &MachineId, edit: PinEdit) -> Result<(), String> {
+    pub(in super::super) fn edit_pins(&mut self, machine: &MachineId, edit: PinEdit) -> Result<(), Said> {
         if let Some(why) = self.refused_on(machine) {
             return Err(why);
         }
         if let Some(why) = self.machines.get(machine).and_then(|m| m.pins.as_ref()).and_then(|p| p.read_only.clone()) {
-            return Err(why);
+            return Err(Said::AsSent(why));
         }
         let op = self.files.push_edit(machine, edit.clone());
         self.effects.push(Effect::EditPins { machine: machine.clone(), op, edit });
@@ -51,26 +57,26 @@ impl Workspace {
     }
 
     /// An edit to a machine's pins was answered.
-    pub fn on_pins_edited(&mut self, op: u64, result: Result<(), String>) {
+    pub fn on_pins_edited(&mut self, op: u64, result: Result<(), Said>) {
         let machine = self.files.answered(op);
         if let Some(m) = &machine {
             self.close_unpinned(m);
         }
         if let (Err(why), Some(m)) = (result, machine) {
             let name = self.machines.get(&m).map(|m| m.name.clone()).unwrap_or_default();
-            self.say(format!("couldn't change the pins on {name}: {why}"));
+            self.say(refusals::pins(Theirs::name(name), why));
         }
     }
 
     /// Pin `folder` (from home, or absolute) of `machine`, at the end, and
     /// show its folders so the new pin is in view.
-    pub(in super::super) fn pin(&mut self, machine: &MachineId, folder: &str) -> Result<(), String> {
+    pub(in super::super) fn pin(&mut self, machine: &MachineId, folder: &str) -> Result<(), Said> {
         if folder.is_empty() {
-            return Err("which folder? `pin.add` needs a folder (home is `~`, already all folders)".into());
+            return Err(refusals::usage(Theirs::code("pin.add <machine> <folder>")).into());
         }
         let full = self.full_path(machine, folder);
         if self.pin_of_folder(machine, &full).is_some() {
-            return Err(format!("{} is pinned already", f::pin_name(&full)));
+            return Err(refusals::pinned_already(Theirs::name(f::pin_name(&full))).into());
         }
         // Absolute once its daemon has said where its home is (a listing:
         // this app's own `HOME` may not be its daemon's); until then the
@@ -87,7 +93,7 @@ impl Workspace {
     }
 
     /// Drop `pin` onto `onto`: a group of the two, or it joins onto's group.
-    pub fn drop_pin(&mut self, machine: &MachineId, pin: PinId, onto: PinItem) -> Result<(), String> {
+    pub fn drop_pin(&mut self, machine: &MachineId, pin: PinId, onto: PinItem) -> Result<(), Said> {
         if onto == PinItem::Pin(pin) {
             return Ok(());
         }
@@ -114,7 +120,7 @@ impl Workspace {
         item: PinItem,
         before: Option<PinItem>,
         group: Option<GroupId>,
-    ) -> Result<(), String> {
+    ) -> Result<(), Said> {
         if before == Some(item) {
             return Ok(());
         }
@@ -133,26 +139,26 @@ impl Workspace {
     }
 
     /// Drag `pin` out of its group, to the end.
-    pub fn ungroup(&mut self, machine: &MachineId, pin: PinId) -> Result<(), String> {
+    pub fn ungroup(&mut self, machine: &MachineId, pin: PinId) -> Result<(), Said> {
         let shown = self.shown_pins(machine);
         if f::group_of(&shown, pin).is_none() {
-            return Err("that pin isn't in a group".into());
+            return Err(refusals::not_in_group().into());
         }
         self.edit_pins(machine, PinEdit::Ungroup { pin, before: None })
     }
 
-    /// Rename `group` (at most 64 characters, none of them a control
+    /// Rename `group` (at most [`MAX_GROUP_NAME`] characters, none of them a control
     /// character; the daemon checks too).
-    pub fn rename_group(&mut self, machine: &MachineId, group: GroupId, name: &str) -> Result<(), String> {
+    pub fn rename_group(&mut self, machine: &MachineId, group: GroupId, name: &str) -> Result<(), Said> {
         let name = name.trim();
         if name.is_empty() {
-            return Err("a group needs a name".into());
+            return Err(refusals::group_needs_name().into());
         }
-        if name.chars().count() > 64 {
-            return Err("a group's name has at most 64 characters".into());
+        if name.chars().count() > MAX_GROUP_NAME {
+            return Err(refusals::group_name_long(Theirs::number(MAX_GROUP_NAME)).into());
         }
         if name.chars().any(char::is_control) {
-            return Err("a group's name can't hold control characters".into());
+            return Err(refusals::group_name_control().into());
         }
         self.edit_pins(machine, PinEdit::Rename { group, name: name.to_string() })
     }
@@ -168,7 +174,7 @@ impl Workspace {
 
     /// A pin's first quick action: a new terminal tab in its folder. A
     /// missing one says so.
-    pub fn open_pin(&mut self, machine: &MachineId, pin: PinId) -> Result<(), String> {
+    pub fn open_pin(&mut self, machine: &MachineId, pin: PinId) -> Result<(), Said> {
         let folder = self.pin_folder(machine, pin)?;
         self.new_terminal_in(machine, &folder)
     }
@@ -177,20 +183,20 @@ impl Workspace {
     /// missing, or still being pinned (the folder as typed, until its
     /// machine's daemon has kept it), so no quick action starts anything
     /// in a folder relative to wherever that daemon runs.
-    pub fn pin_folder(&self, machine: &MachineId, pin: PinId) -> Result<PathBuf, String> {
+    pub fn pin_folder(&self, machine: &MachineId, pin: PinId) -> Result<PathBuf, Said> {
         let folder = self.kept_pin_folder(machine, pin)?;
         if self.files.missing.contains(&(machine.clone(), folder.clone())) {
-            return Err(format!("{} is missing: it isn't there any more", folder.display()));
+            return Err(refusals::folder_missing(Theirs::path(folder.display().to_string())).into());
         }
         Ok(folder)
     }
 
     /// A pin's folder, absolute, once its machine's daemon has kept it, or
     /// why there's none: unpinned, or still being pinned.
-    pub(crate) fn kept_pin_folder(&self, machine: &MachineId, pin: PinId) -> Result<PathBuf, String> {
+    pub(crate) fn kept_pin_folder(&self, machine: &MachineId, pin: PinId) -> Result<PathBuf, Said> {
         let shown = self.shown_pins(machine);
         let Some((p, _)) = f::all_pins(&shown).into_iter().find(|(p, _)| p.id == pin) else {
-            return Err("that pin was unpinned".into());
+            return Err(refusals::unpinned().into());
         };
         let folder = p.folder.clone();
         // Sent as typed and not kept yet: where it is is its daemon's to say.
@@ -199,13 +205,13 @@ impl Workspace {
                 && matches!(&p.edit, PinEdit::Pin { pin: id, folder, .. } if *id == pin && folder.is_relative())
         });
         if folder.is_relative() || as_typed {
-            return Err(format!("{} is still being pinned", f::pin_name(&folder)));
+            return Err(refusals::being_pinned(Theirs::name(f::pin_name(&folder))).into());
         }
         Ok(folder)
     }
 
     /// A group's quick action: a terminal tab in each of its pins, at most 8.
-    pub fn open_group(&mut self, machine: &MachineId, group: GroupId) -> Result<(), String> {
+    pub fn open_group(&mut self, machine: &MachineId, group: GroupId) -> Result<(), Said> {
         let shown = self.shown_pins(machine);
         let pins: Vec<PinId> = shown
             .iter()
@@ -213,7 +219,7 @@ impl Workspace {
                 Pinned::Group(g) if g.id == group => Some(g.pins.iter().map(|p| p.id).take(8).collect()),
                 _ => None,
             })
-            .ok_or("that group was undone")?;
+            .ok_or_else(refusals::group_undone)?;
         for pin in pins {
             self.open_pin(machine, pin)?;
         }
@@ -318,14 +324,14 @@ impl Workspace {
 
     /// A machine row's +: a new session with the user's shell in that
     /// machine's home, in a tab of its own.
-    pub fn new_terminal_on(&mut self, machine: &MachineId) -> Result<(), String> {
+    pub fn new_terminal_on(&mut self, machine: &MachineId) -> Result<(), Said> {
         self.new_session_on(machine.clone(), Run::Shell).map(drop)
     }
 
     /// A new terminal tab in `folder` of `machine`: in the session
     /// there named after the folder, the most recently used if several,
     /// else in a new session started there.
-    pub fn new_terminal_in(&mut self, machine: &MachineId, folder: &Path) -> Result<(), String> {
+    pub fn new_terminal_in(&mut self, machine: &MachineId, folder: &Path) -> Result<(), Said> {
         self.new_tab_running_in(machine, folder, Run::Shell)
     }
 
@@ -336,7 +342,7 @@ impl Workspace {
         machine: &MachineId,
         folder: &Path,
         run: Run,
-    ) -> Result<(), String> {
+    ) -> Result<(), Said> {
         let name = f::pin_name(folder);
         let named: Vec<SessionId> =
             self.sessions_of(machine).iter().filter(|s| s.name == name).map(|s| s.id.clone()).collect();

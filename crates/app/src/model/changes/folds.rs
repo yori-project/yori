@@ -1,6 +1,8 @@
 //! Folded unchanged lines opened: the blobs read for them.
 
-use super::{GitJob, Said, View};
+use super::{GitJob, View, WriteLine};
+use crate::language::Said;
+use crate::language::messages::changes;
 
 /// The most blobs kept for folded lines, per view.
 const MAX_BLOBS: usize = 8;
@@ -18,7 +20,7 @@ impl View {
     }
 
     /// A blob came back.
-    pub fn on_blob(&mut self, id: &str, result: Result<(String, bool), String>) {
+    pub fn on_blob(&mut self, id: &str, result: Result<(String, bool), Said>) {
         self.blobs_asked.remove(id);
         match result {
             Ok((text, cut)) => {
@@ -30,7 +32,7 @@ impl View {
                 self.blobs.insert(id.to_string(), (text.lines().map(str::to_string).collect(), cut));
                 self.version += 1;
             }
-            Err(why) => self.said = Some(Said { ok: false, text: format!("couldn't read the unchanged lines: {why}") }),
+            Err(why) => self.said = Some(WriteLine { ok: false, text: changes::cant_read_lines(why).into() }),
         }
     }
 }

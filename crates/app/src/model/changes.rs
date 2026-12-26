@@ -32,6 +32,9 @@ mod writes;
 
 use super::layout::TabId;
 use super::machines::{MachineId, Place};
+use crate::language::messages::{changes, refusals};
+use crate::language::messages::{panes, words as joining};
+use crate::language::{Message, Said, Theirs};
 use binary::sizes_asked;
 pub use discard::{Offer, discard_said, label as discard_label, question as discard_question};
 pub use git_job::{GitDone, GitJob};
@@ -45,7 +48,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
-pub use writes::Said;
+pub use writes::{Made, WriteLine};
 use yori_client::git::diff::FileDiff;
 use yori_client::git::{Changes, ChangesRead, Compare};
 
@@ -147,7 +150,7 @@ pub struct View {
     /// Another was asked for meanwhile.
     pub again: bool,
     /// Why there's nothing to show: no git, not a repository, a read that failed.
-    pub problem: Option<String>,
+    pub problem: Option<Said>,
     /// The machine has no git.
     pub no_git: bool,
     /// The file shown, by list and path.
@@ -179,7 +182,7 @@ pub struct View {
     /// The change running.
     pub writing: Option<Queued>,
     /// What the last change said.
-    pub said: Option<Said>,
+    pub said: Option<WriteLine>,
     /// Changes done so far, for [`View::hunk_write`]: a hunk's patch is
     /// checked against blob ids, which only a read after the last change has.
     pub written: u64,
@@ -196,7 +199,7 @@ pub struct View {
     pub shown: bool,
     /// Why its machine can't be reached, as of the last turn: Stage all,
     /// Unstage all and Discard are dimmed with it.
-    pub unreachable: Option<String>,
+    pub unreachable: Option<Said>,
     /// The git menu's side of it.
     pub actions: super::git_actions::Actions,
 }
@@ -251,8 +254,8 @@ impl View {
     }
 
     /// Its tab's title: "api · changes".
-    pub fn title(&self) -> String {
-        format!("{} · changes", self.name)
+    pub fn title(&self) -> Said {
+        joining::joined(Theirs::name(&self.name), panes::changes()).into()
     }
 
     /// The repository's top folder, once read.
@@ -272,7 +275,7 @@ impl View {
     }
 
     /// A read came back. What to ask next: a read asked for meanwhile.
-    pub fn on_read(&mut self, result: Result<ChangesRead, String>) -> Option<GitJob> {
+    pub fn on_read(&mut self, result: Result<ChangesRead, Said>) -> Option<GitJob> {
         self.reading = false;
         match result {
             Ok(ChangesRead::Repository(c)) => {
@@ -293,15 +296,15 @@ impl View {
             }
             Ok(ChangesRead::NotARepository) => {
                 self.read = None;
-                self.problem = Some("this folder isn't in a repository".into());
+                self.problem = Some(refusals::not_in_repository().into());
             }
             Ok(ChangesRead::NoGit) => {
                 self.read = None;
                 self.no_git = true;
-                self.problem = Some(format!("git isn't installed on {}", self.machine_name));
+                self.problem = Some(changes::no_git_on(Theirs::name(&self.machine_name)).into());
             }
             // What showed stays; why is said.
-            Err(why) => self.problem = Some(format!("couldn't read the changes: {why}")),
+            Err(why) => self.problem = Some(changes::cant_read(why).into()),
         }
         if std::mem::take(&mut self.again) { self.want_read() } else { None }
     }
@@ -347,15 +350,14 @@ impl View {
     }
 
     /// "Commit 1 staged file", or what stops a commit.
-    pub fn commit_label(&self) -> String {
+    pub fn commit_label(&self) -> Message {
         let conflicts = self.files(List::Conflicts).len();
         if conflicts > 0 {
-            return format!("Resolve {} first", super::git_menu::conflicts(conflicts));
+            return changes::resolve_first(conflicts as u64);
         }
         match self.staged_count() {
-            0 => "Nothing staged".into(),
-            1 => "Commit 1 staged file".into(),
-            n => format!("Commit {n} staged files"),
+            0 => changes::nothing_staged(),
+            n => changes::commit_files(n as u64),
         }
     }
 }

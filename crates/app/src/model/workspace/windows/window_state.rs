@@ -13,6 +13,7 @@ use super::super::prompt::Prompt;
 use super::super::quick_actions::{GroupMenu, MoreMenu};
 use super::super::ssh::SshCard;
 use super::CASCADE;
+use crate::language::Said;
 
 /// What a window has of its own, in [`Workspace::windows`].
 pub struct WindowState {
@@ -30,6 +31,9 @@ pub struct WindowState {
     /// The sidebar's width (200–400), as the person chose it: a
     /// narrow window shows it narrower (`sidebar_fit`).
     pub sidebar_width: f32,
+    /// How many lines the sidebar's note takes, as the window wrapped it
+    /// when it last drew: one until it has.
+    pub note_lines: usize,
     /// The person asked for the full sidebar in a window too narrow for
     /// it, which shows it at its least width (`sidebar_fit`): this run's.
     pub sidebar_asked_open: bool,
@@ -82,14 +86,14 @@ pub struct WindowState {
     /// A person card, or "+N"'s list, while it's open.
     pub person_card: Option<super::super::super::person_card::Open>,
     /// The last thing that went wrong, for the person to read.
-    pub message: Option<String>,
+    pub message: Option<Said>,
     /// The machine `message` is about, when it says one isn't answering
     /// (a command refused there): it goes once that machine's state changes.
     pub message_about: Option<MachineId>,
     /// A shorter way to say the message, for a footer too narrow for it: kept
     /// with the message it shortens, so a message set any other way never shows
     /// it.
-    pub message_short: Option<(String, String)>,
+    pub message_short: Option<(Said, Said)>,
     /// The chat panels opened here.
     pub chat: super::super::super::chat::panel::Panels,
     /// The helper shells side panel open in this window, if any.
@@ -100,6 +104,7 @@ pub struct WindowState {
     pub quick_start: Option<super::super::super::quick_start::QuickStart>,
     /// The modal preferred agent picker while open in this window.
     pub agent_picker: Option<super::super::super::agent_picker::AgentPicker>,
+    pub(crate) handover: Option<crate::model::handover::Draft>,
 }
 
 impl WindowState {
@@ -111,6 +116,7 @@ impl WindowState {
             window_buttons: None,
             sidebar_visible: true,
             sidebar_width: SIDEBAR_DEFAULT,
+            note_lines: 1,
             sidebar_asked_open: false,
             sidebar_scroll: 0.0,
             sidebar_anchor: None,
@@ -140,6 +146,7 @@ impl WindowState {
             quick_start: None,
             panel: Default::default(),
             agent_picker: None,
+            handover: None,
         }
     }
 
@@ -153,6 +160,7 @@ impl WindowState {
             window_buttons: None,
             sidebar_visible: from.sidebar_visible,
             sidebar_width: from.sidebar_width,
+            note_lines: from.note_lines,
             sidebar_asked_open: false,
             sidebar_scroll: 0.0,
             sidebar_anchor: None,
@@ -184,6 +192,7 @@ impl WindowState {
             quick_start: None,
             panel: Default::default(),
             agent_picker: None,
+            handover: None,
         }
     }
 }

@@ -24,6 +24,20 @@ fn workspace() -> Workspace {
     w
 }
 
+#[test]
+fn sidebar_privacy_is_the_listed_fact_and_never_guessed_for_cached_sessions() {
+    let mut workspace = workspace();
+    for shared in [false, true] {
+        let mut session =
+            super::super::workspace::tests::terminal("#0000000000000042", yori_client::TerminalState::Running);
+        session.shared = shared;
+        workspace.on_sessions(vec![session]);
+        assert_eq!(state(&workspace, &UiFacts::default())["sidebar"]["sessions"][0]["shared"], shared);
+    }
+    workspace.machines.local_mut().sessions[0].source = super::super::machines::Source::LaunchCache;
+    assert!(state(&workspace, &UiFacts::default())["sidebar"]["sessions"][0]["shared"].is_null());
+}
+
 /// An object's keys, and the keys expected, both sorted.
 fn keys<'a>(v: &'a Value, expected: &[&'a str]) -> (Vec<&'a str>, Vec<&'a str>) {
     let mut got: Vec<&str> = v.as_object().expect("an object").keys().map(String::as_str).collect();
@@ -34,6 +48,7 @@ fn keys<'a>(v: &'a Value, expected: &[&'a str]) -> (Vec<&'a str>, Vec<&'a str>) 
 }
 
 const TOP_LEVEL_KEYS: &[&str] = &[
+    "language",
     "windows",
     "limits",
     "window",
@@ -69,6 +84,7 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "quick_actions",
     "quick_start",
     "agent_picker",
+    "handover",
     "settings",
     "snippets",
     "agents_view",

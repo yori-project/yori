@@ -7,6 +7,8 @@ use super::super::super::persist::{Saved, SavedFocus, SavedLayout, SavedNode, Sa
 use super::super::super::structure::{Op, SNode, STab};
 use super::super::Workspace;
 use super::{KeptTabs, Own, Pending, is_provisional};
+use crate::language::messages::refusals;
+use crate::language::{Said, Theirs};
 use std::collections::BTreeSet;
 use yori_client::{Axis as SAxis, PaneId as SPaneId, Ratio, SessionId, TabId as STabId, TerminalId, TerminalState};
 use yori_proto::keeping::{OrUnknown, OtherKeys};
@@ -186,18 +188,18 @@ impl Workspace {
         if let Some(s) = shown {
             self.strip.selected = Some(s);
         }
-        if !dropped.is_empty() {
-            dropped.dedup();
-            let n = dropped.len();
-            self.win_mut().message = Some(format!(
-                "{n} tab{} kept here before {} dropped: {} already {} tabs on this machine",
-                if n == 1 { "" } else { "s" },
-                if n == 1 { "was" } else { "were" },
-                dropped.join(", "),
-                if n == 1 { "has its own" } else { "have their own" },
-            ));
-        }
+        self.say_dropped(dropped);
         self.layout_changed = true;
+    }
+
+    /// Say which sessions had tabs of their own, so the tabs kept here for
+    /// them were dropped.
+    fn say_dropped(&mut self, mut sessions: Vec<String>) {
+        sessions.dedup();
+        let names = Said::list_all(sessions.into_iter().map(|name| Theirs::name(name).into()));
+        if let Some(names) = names {
+            self.win_mut().message = Some(refusals::kept_tabs_dropped(names).into());
+        }
     }
 
     /// A part 1 tree as `session`'s structure: panes of its terminals

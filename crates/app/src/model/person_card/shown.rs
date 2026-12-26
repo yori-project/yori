@@ -4,6 +4,8 @@
 //! kept: a card says it again each time it is drawn.
 
 use super::Drawn;
+use crate::language::messages::{panes, sharing, words};
+use crate::language::{Said, Theirs};
 use crate::model::machines::{MachineId, SessionView};
 use crate::model::presence;
 use crate::model::role_words::role_word;
@@ -28,23 +30,23 @@ pub struct Facts<'a> {
     /// drawn in, now.
     pub looking: &'a [Member],
     /// Why the machine can't be asked now, in words.
-    pub unreachable: Option<String>,
+    pub unreachable: Option<Said>,
 }
 
 /// What a card says and offers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shown {
     /// "kai", "you", "studio".
-    pub name: String,
+    pub name: Said,
     /// Their initials, as the avatar clicked has them.
     pub initials: String,
     /// Their colour, as the avatar clicked has it.
     pub colour: usize,
     /// "editor · here · watching", "studio · owner · here · driving
     /// api/1", "no access to api now".
-    pub line: String,
+    pub line: Said,
     /// "key 4f2c…a91e".
-    pub key: String,
+    pub key: Said,
     /// The session's name, as the card says it.
     pub session: String,
     /// Its buttons.
@@ -62,7 +64,7 @@ pub enum Controls {
         /// Their role in the session, as who has access says.
         role: Role,
         /// Why they take no click now: the machine can't be asked.
-        dimmed: Option<String>,
+        dimmed: Option<Said>,
     },
 }
 
@@ -88,9 +90,9 @@ enum Known {
 pub fn shown(drawn: &Drawn, facts: &Facts) -> Shown {
     let known = known(drawn, facts);
     let name = match (drawn.you, drawn.owners) {
-        (true, _) => "you".to_string(),
-        (false, true) => facts.machine_name.to_string(),
-        (false, false) => drawn.name.clone(),
+        (true, _) => panes::you().into(),
+        (false, true) => Theirs::name(facts.machine_name).into(),
+        (false, false) => presence::called(&drawn.name),
     };
     let controls = match known {
         Known::Granted(role) if facts.viewer_owns && !drawn.you && !drawn.owners => {
@@ -103,7 +105,7 @@ pub fn shown(drawn: &Drawn, facts: &Facts) -> Shown {
         initials: drawn.initials.clone(),
         colour: drawn.colour,
         line: line(drawn, facts, known),
-        key: format!("key {}", drawn.key.short()),
+        key: sharing::key(Theirs::id(drawn.key.short())).into(),
         session: facts.session_name.to_string(),
         controls,
     }
@@ -152,23 +154,24 @@ fn listed_role(drawn: &Drawn, listing: Option<&SessionView>) -> Option<Role> {
 
 /// The card's line: their role, whether they're here, and whether they
 /// look at the pane bar's terminal it was opened from.
-fn line(drawn: &Drawn, facts: &Facts, known: Known) -> String {
-    let role = match known {
-        Known::NoAccess => return format!("no access to {} now", facts.session_name),
-        Known::NoRole => return format!("no role in {} now", facts.session_name),
-        Known::Owner if drawn.owners => Some("owner".to_string()),
-        Known::Owner => Some(format!("{} · owner", facts.machine_name)),
-        Known::Granted(role) | Known::Listed(role) => Some(role_word(role).to_string()),
+fn line(drawn: &Drawn, facts: &Facts, known: Known) -> Said {
+    let session = || Theirs::name(facts.session_name);
+    let role: Option<Said> = match known {
+        Known::NoAccess => return sharing::no_access(session()).into(),
+        Known::NoRole => return sharing::no_role(session()).into(),
+        Known::Owner if drawn.owners => Some(role_word(Role::Owner).into()),
+        Known::Owner => Some(words::joined(Theirs::name(facts.machine_name), role_word(Role::Owner)).into()),
+        Known::Granted(role) | Known::Listed(role) => Some(role_word(role).into()),
         Known::Unread => None,
     };
     let theirs = |m: &Member| match drawn.owners {
         true => m.role == Role::Owner,
         false => presence::key_of(m, &drawn.machine) == Some(drawn.key),
     };
-    let mut parts: Vec<String> = role.into_iter().collect();
-    parts.push(doing_of(facts.listing, theirs));
+    let doing = doing_of(facts.listing, theirs);
+    let line = role.map_or_else(|| doing.clone(), |role| words::joined(role, doing.clone()).into());
     if drawn.looking_in.is_some() && facts.looking.iter().any(theirs) {
-        parts.push("looking at it".into());
+        return words::joined(line, sharing::looking()).into();
     }
-    parts.join(" · ")
+    line
 }

@@ -150,7 +150,7 @@ fn an_entry_draws_its_icon_when_it_is_within_the_bounds_else_its_own_mark() {
     // A file that isn't bundled, or breaks the bounds: our own mark, and why.
     let (catalog, problems) = Catalog::of(parse(&with_icon("missing.svg")).unwrap());
     assert_eq!(catalog.entries()[0].mark, Mark::own("Y", Rgba::rgb(0x4C, 0xC3, 0x8A), Rgba::rgb(0x07, 0x21, 0x16)));
-    assert!(problems[0].contains("missing.svg isn't drawn, it isn't in the app"), "{problems:?}");
+    assert!(problems[0].to_string().contains("missing.svg isn't drawn, it isn't in the app"), "{problems:?}");
     let yori = super::super::icon::bundled("yori.svg").unwrap();
     let text = std::str::from_utf8(yori).unwrap();
     let end = text.rfind("</svg>").unwrap();
@@ -170,8 +170,8 @@ fn an_entry_draws_its_icon_when_it_is_within_the_bounds_else_its_own_mark() {
         assert_eq!(e.icon.as_deref(), Some(*file));
         assert!(e.mark.icon.is_none(), "{file}: refused, so its own mark");
         assert_eq!(e.mark.letters, "Y");
-        assert!(problems.len() == 1 && problems[0].contains(why), "{file}: {problems:?}");
-        assert!(problems[0].contains("its own mark is"), "{problems:?}");
+        assert!(problems.len() == 1 && problems[0].to_string().contains(why), "{file}: {problems:?}");
+        assert!(problems[0].to_string().contains("its own mark is"), "{problems:?}");
     }
 }
 
@@ -208,7 +208,7 @@ fn a_test_catalog_adds_entries_after_the_shipped_ones_and_a_bad_one_is_said() {
     std::fs::write(&bad, STAND_IN.replace("kind = \"agent\"", "kind = \"robot\"")).unwrap();
     let (catalog, problems) = Catalog::load(Some(&bad));
     assert_eq!(catalog, Catalog::shipped());
-    assert!(problems[0].contains("bad.toml"), "{problems:?}");
+    assert!(problems[0].to_string().contains("bad.toml"), "{problems:?}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -243,7 +243,7 @@ fn entries_are_checked() {
     let twice = parse(&format!("{STAND_IN}{STAND_IN}")).unwrap();
     let (catalog, problems) = Catalog::of(twice);
     assert_eq!(catalog.entries().len(), 1);
-    assert!(problems[0].contains("twice"));
+    assert!(problems[0].to_string().contains("twice"));
     // Tool entries: no detect/start, match or match_ext required.
     let tool = r##"
 [[program]]

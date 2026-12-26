@@ -7,6 +7,8 @@ use super::super::canvas::Canvas;
 use super::super::scene::{Hit, Target};
 use super::pin_row::{draw_placed, place_buttons, push_placed_hits};
 use super::tree_entry::{Entry, Lit, entry_x};
+use crate::language::Theirs;
+use crate::language::messages::files;
 use crate::model::files::InTree;
 use crate::model::layout::Rect;
 use crate::model::sidebar::INDENT;
@@ -59,7 +61,8 @@ pub(super) fn entry_row(c: &mut Canvas, w: &Workspace, row: Rect, e: &EntryRow) 
     };
     let base = super::super::sidebar::text_size(c.look);
     entry.name(c, base, nx, name_end);
-    let kind = if e.folder { "Folder" } else { "File" };
-    c.s.hits.push(Hit { rect: r, target, label: format!("{kind} {} on {on}", e.name) });
-    push_placed_hits(c.s, &placed);
+    let (name, machine) = (Theirs::name(e.name), Theirs::name(&on));
+    let label = if e.folder { files::folder_on(name, machine) } else { files::file_on(name, machine) };
+    c.s.hits.push(Hit { rect: r, target, label: c.look.show(label) });
+    push_placed_hits(c.s, c.look, &placed);
 }

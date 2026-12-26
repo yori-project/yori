@@ -7,6 +7,8 @@ use super::super::super::machines::MachineId;
 use super::super::super::person_card::{Controls, Drawn, Open, PersonCard, Stage};
 use super::super::super::share::{Asker, Changed, ShareEffect};
 use super::super::{Effect, Workspace};
+use crate::language::messages::sharing;
+use crate::language::{Said, Theirs};
 use yori_client::{Role, Untrusting};
 
 impl Workspace {
@@ -80,7 +82,7 @@ impl Workspace {
         ask: u64,
         machine: &MachineId,
         what: Changed,
-        result: Result<(), String>,
+        result: Result<(), Said>,
     ) {
         let held = self.card_in(window).is_some_and(|c| c.stage.ask() == Some(ask));
         match (result, what) {
@@ -88,7 +90,9 @@ impl Workspace {
                 if held {
                     self.windows.get_mut(&window).expect("its card is held").person_card = None;
                 }
-                self.say_in(window, format!("{name} was removed from {}", sessions.join(", ")));
+                if let Some(sessions) = Said::list(sessions.into_iter().map(|s| Theirs::name(s).into())) {
+                    self.say_in(window, sharing::was_removed(Theirs::name(name), sessions));
+                }
             }
             (Ok(()), _) if held => self.card_in(window).expect("held").stage = Stage::Shown,
             (Ok(()), _) => {}
@@ -104,12 +108,7 @@ impl Workspace {
 
     /// What removing them would end, as the card of `window` asked under
     /// `ask`: asked of the person, if that card still waits for it.
-    pub(in super::super) fn on_card_previewed(
-        &mut self,
-        window: WindowId,
-        ask: u64,
-        result: Result<Untrusting, String>,
-    ) {
+    pub(in super::super) fn on_card_previewed(&mut self, window: WindowId, ask: u64, result: Result<Untrusting, Said>) {
         let Some(card) = self.card_in(window).filter(|c| c.stage == Stage::Previewing { ask }) else { return };
         match result {
             Ok(preview) => card.stage = Stage::Asking(Box::new(preview)),

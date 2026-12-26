@@ -2,6 +2,7 @@
 //! its sections (waiting nearby, your SSH hosts, a run's steps) on a soft
 //! card of its own, and a pairing's code as a box for each digit.
 
+use crate::language::Theirs;
 use crate::model::layout::Rect;
 use crate::model::theme::{Rgba, UiColours};
 use crate::ui::scene::{Item, Scene, baseline, over};
@@ -47,7 +48,7 @@ pub(super) fn code(s: &mut Scene, fonts: &mut Fonts, ui: &UiColours, area: Rect,
             size,
             spacing: 0.0,
             colour: ui.text,
-            text: t,
+            text: Theirs::code(t).into(),
         });
         x += w + if i + 1 == half { DIGIT_GAP.1 } else { DIGIT_GAP.0 };
     }

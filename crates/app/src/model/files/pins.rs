@@ -1,6 +1,8 @@
 //! A machine's pins as the sidebar has them: finding one, naming it, its
 //! group, and an edit drawn over them before its daemon answers.
 
+use crate::language::messages::refusals;
+use crate::language::{Said, Theirs};
 use std::path::Path;
 use yori_client::{Group, GroupId, Pin, PinEdit, PinId, PinItem, Pinned};
 
@@ -23,7 +25,7 @@ pub fn all_pins(pinned: &[Pinned]) -> Vec<(&Pin, Option<&Group>)> {
 
 /// The pin of `pinned` that `which` names: its folder's absolute path, its
 /// path from `home`, or its name when no other pin has it.
-pub fn find_pin<'a>(pinned: &'a [Pinned], which: &str, home: Option<&Path>) -> Result<&'a Pin, String> {
+pub fn find_pin<'a>(pinned: &'a [Pinned], which: &str, home: Option<&Path>) -> Result<&'a Pin, Said> {
     let pins = all_pins(pinned);
     let wanted = Path::new(which);
     let full = match home {
@@ -36,8 +38,8 @@ pub fn find_pin<'a>(pinned: &'a [Pinned], which: &str, home: Option<&Path>) -> R
     let named: Vec<&&Pin> = pins.iter().map(|(p, _)| p).filter(|p| pin_name(&p.folder) == which).collect();
     match named.as_slice() {
         [one] => Ok(one),
-        [] => Err(format!("no pin is {which:?}")),
-        _ => Err(format!("several pins are called {which:?}: name it by its path")),
+        [] => Err(refusals::no_pin(Theirs::typed(which)).into()),
+        _ => Err(refusals::several_pins(Theirs::typed(which)).into()),
     }
 }
 

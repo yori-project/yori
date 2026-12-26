@@ -3,6 +3,8 @@
 //! new-tab menu that starts one.
 
 use super::{Effect, Workspace};
+use crate::language::messages::{refusals, sidebar};
+use crate::language::{Message, Said, Theirs};
 use crate::model::catalog::conversation::{self, Form};
 use crate::model::catalog::{self, Entry, Kind};
 use crate::model::machines::{Kind as MachineKind, MachineId};
@@ -35,11 +37,12 @@ pub enum MenuItem {
 
 impl MenuItem {
     /// As its button is labelled (`state`'s `buttons`).
-    pub fn label(&self) -> String {
+    pub fn label(&self) -> Said {
         match self {
-            MenuItem::Terminal => "New terminal tab".into(),
-            MenuItem::Agent(e) => format!("Agent {}", e.name),
+            MenuItem::Terminal => sidebar::new_terminal_tab(),
+            MenuItem::Agent(e) => sidebar::agent(Theirs::name(&e.name)),
         }
+        .into()
     }
 }
 
@@ -207,11 +210,11 @@ impl Workspace {
     }
 
     /// Open the new-tab menu, or close it.
-    pub(super) fn toggle_new_tab_menu(&mut self) -> Result<(), String> {
+    pub(super) fn toggle_new_tab_menu(&mut self) -> Result<(), Said> {
         if self.win_mut().new_tab_menu.take().is_some() {
             return Ok(());
         }
-        let Some(machine) = self.new_tab_machine() else { return Err("there's no machine to open a tab on".into()) };
+        let Some(machine) = self.new_tab_machine() else { return Err(refusals::no_machine_for_tab().into()) };
         // A machine reached but never looked at (a look that failed): try now.
         if self.installs.of(&machine).is_none() && !self.installs.looking(&machine) {
             self.catalog_reached(&machine);
@@ -244,19 +247,19 @@ impl Workspace {
     }
 
     /// Pick the menu's row `index` (its selection when `None`).
-    pub fn new_tab_menu_pick(&mut self, index: Option<usize>) -> Result<(), String> {
-        self.new_tab_menu_pick_row(index)
+    pub fn new_tab_menu_pick(&mut self, index: Option<usize>) -> Result<(), Said> {
+        self.new_tab_menu_pick_row(index).map_err(Said::AsSent)
     }
 
     /// Start agent `id` in a new tab of the focused pane's session, in its
     /// folder (a new session on the starred machine when no pane is
     /// focused), through that machine's login shell. Refused, saying why,
     /// when the catalog has no such agent or it isn't installed there.
-    pub(super) fn start_agent(&mut self, id: &str) -> Result<(), String> {
+    pub(super) fn start_agent(&mut self, id: &str) -> Result<(), Said> {
         let Some(entry) = self.catalog.get(id).filter(|e| e.kind == Kind::Agent).cloned() else {
-            return Err(format!("the catalog has no agent {id:?}"));
+            return Err(refusals::no_such_agent(Theirs::code(id)).into());
         };
-        let Some(machine) = self.new_tab_machine() else { return Err("there's no machine to start it on".into()) };
+        let Some(machine) = self.new_tab_machine() else { return Err(refusals::no_machine_for_tab().into()) };
         let run = self.agent_run(&entry, &machine)?;
         self.new_tab_in_session(run)?;
         self.started_agent(&machine, &entry.id);
@@ -267,12 +270,12 @@ impl Workspace {
     /// a new conversation, under a new id, when the entry can take one; else
     /// its `start`, as ever. Refused, saying why, while it isn't known to
     /// be installed there.
-    pub(super) fn agent_run(&self, entry: &Entry, machine: &MachineId) -> Result<Run, String> {
-        let name = self.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default();
+    pub(super) fn agent_run(&self, entry: &Entry, machine: &MachineId) -> Result<Run, Said> {
+        let name = Theirs::name(self.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default());
         let Some(installed) = self.installs.of(machine) else {
-            return Err(format!("which agents {name} has isn't known yet"));
+            return Err(refusals::agents_unknown(name).into());
         };
-        let not_installed = || format!("{} isn't installed on {name}", entry.name);
+        let not_installed = || Said::from(refusals::agent_not_installed(Theirs::name(&entry.name), name));
         if entry.conversation.is_none() {
             return catalog::start_argv(entry, installed, None).map(Run::Command).ok_or_else(not_installed);
         }
@@ -281,11 +284,11 @@ impl Workspace {
     }
 
     /// A pin's second quick action: its favourite or most-used agent.
-    pub fn start_pin_agent(&mut self, machine: &MachineId, pin: yori_client::PinId) -> Result<(), String> {
+    pub fn start_pin_agent(&mut self, machine: &MachineId, pin: yori_client::PinId) -> Result<(), Said> {
         let folder = self.pin_folder(machine, pin)?;
         let name = self.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default();
         let Some(entry) = self.pin_agent(machine).cloned() else {
-            return Err(format!("no agent from the catalog is installed on {name}"));
+            return Err(refusals::no_agent_installed(Theirs::name(name)).into());
         };
         let run = self.agent_run(&entry, machine)?;
         self.new_tab_running_in(machine, &folder, run)?;
@@ -295,13 +298,13 @@ impl Workspace {
 
     /// A pin's third quick action: its folder in the editor (on
     /// another machine over SSH, or the card asking for its address).
-    pub fn open_pin_in_editor(&mut self, machine: &MachineId, pin: yori_client::PinId) -> Result<(), String> {
+    pub fn open_pin_in_editor(&mut self, machine: &MachineId, pin: yori_client::PinId) -> Result<(), Said> {
         let folder = self.pin_folder(machine, pin)?;
         self.open_in_editor(machine, vec![folder])
     }
 
     /// A group's editor action: each of its pins (at most 8) in the editor.
-    pub fn open_group_in_editor(&mut self, machine: &MachineId, group: yori_client::GroupId) -> Result<(), String> {
+    pub fn open_group_in_editor(&mut self, machine: &MachineId, group: yori_client::GroupId) -> Result<(), Said> {
         let pins: Vec<yori_client::PinId> = self
             .shown_pins(machine)
             .iter()
@@ -309,7 +312,7 @@ impl Workspace {
                 yori_client::Pinned::Group(g) if g.id == group => Some(g.pins.iter().map(|p| p.id).take(8).collect()),
                 _ => None,
             })
-            .ok_or("that group was undone")?;
+            .ok_or_else(refusals::group_undone)?;
         let folders = pins.into_iter().map(|pin| self.pin_folder(machine, pin)).collect::<Result<Vec<_>, _>>()?;
         self.open_in_editor(machine, folders)
     }
@@ -353,25 +356,24 @@ impl Workspace {
 
     /// Tooltip for a pin's agent button, noting when it fell back from a
     /// favourite agent not installed on `on`.
-    pub fn pin_agent_tip(&self, entry: &Entry, pin: &str, on: &str) -> String {
+    pub fn pin_agent_tip(&self, entry: &Entry, pin: &str, on: &str) -> Message {
+        let (agent, folder, on) = (Theirs::name(&entry.name), Theirs::name(pin), Theirs::name(on));
         let fav = self.agent.as_deref().and_then(|id| self.catalog.get(id)).filter(|e| e.kind == Kind::Agent);
         match fav {
-            Some(f) if f.id != entry.id => {
-                format!("Start {} in {pin} on {on} ({} isn't installed on {on})", entry.name, f.name)
-            }
-            _ => format!("Start {} in {pin} on {on}", entry.name),
+            Some(f) if f.id != entry.id => sidebar::start_agent_instead(agent, folder, on, Theirs::name(&f.name)),
+            _ => sidebar::start_agent(agent, folder, on),
         }
     }
 
     /// The `agent` setting's value for `agent.favourite <arg>`: a catalog
     /// agent's id, or `""` (the most used) for `most-used`.
-    pub fn favourite_agent_value(&self, arg: &str) -> Result<String, String> {
+    pub fn favourite_agent_value(&self, arg: &str) -> Result<String, Said> {
         if arg == "most-used" {
             return Ok(String::new());
         }
         match self.catalog.get(arg) {
             Some(e) if e.kind == Kind::Agent => Ok(e.id.clone()),
-            _ => Err(format!("no agent called `{arg}` in the catalog: agent.favourite <its catalog id | most-used>")),
+            _ => Err(refusals::no_such_agent(Theirs::code(arg)).into()),
         }
     }
 
@@ -388,4 +390,4 @@ impl Workspace {
 #[cfg(test)]
 mod editor_tests;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

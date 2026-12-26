@@ -38,10 +38,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// What `just install` prints, and the running app's footer says, when the
-/// app running is an older build than the one installed.
-pub const NEW_BUILD: &str = "quit and reopen Yori to use the new build";
-
 /// The window's app id on Wayland and its class on X11, and so the
 /// launcher's and the icon's names on Linux.
 pub const APP_ID: &str = "yori";

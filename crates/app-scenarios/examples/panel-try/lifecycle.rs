@@ -92,7 +92,7 @@ impl Story<'_> {
         let whole = fs::read(&asset)?;
         fs::write(&asset, &whole[..whole.len() / 2])?;
         click(self.app, INSTALL)?;
-        let kept = format!("Installed {} was kept · reopen it", old.version);
+        let kept = format!("Installed {} was kept: reopen it", old.version);
         wait(self.app, &kept)?;
         self.shot("failed-update")?;
         fs::write(asset, whole)?;

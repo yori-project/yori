@@ -5,6 +5,7 @@ use super::{
     signed::{self, Envelope},
     storage::{Directory, Result},
 };
+use crate::language::{Message, messages::extensions as says};
 use crate::{
     model::icon::Icon,
     panel::{
@@ -18,7 +19,6 @@ use serde::Deserialize;
 use std::{collections::BTreeSet, sync::Arc};
 const URL: &str = "https://yori-project.github.io/panels/catalog.json";
 const MAX: usize = 2 * 1024 * 1024;
-const INVALID: &str = "Invalid catalog";
 const FILE: &str = "catalog.json";
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -51,7 +51,7 @@ pub(in crate::panel) fn browse() -> Result<Catalog> {
         }
     };
     if damaged {
-        catalog.status = Some("Some installed entries unavailable · check their GitHub URLs")
+        catalog.status = Some(says::some_unreadable())
     }
     for package in installed {
         let listing = catalog
@@ -63,7 +63,7 @@ pub(in crate::panel) fn browse() -> Result<Catalog> {
     }
     Ok(catalog)
 }
-fn load(catalog: &mut Catalog, policy: &Policy) -> Result<Option<&'static str>> {
+fn load(catalog: &mut Catalog, policy: &Policy) -> Result<Option<Message>> {
     let home = Paths::from_env().app_home;
     let dir = Directory::lock(home.join(if fixture() { "fixture-catalog" } else { "panel-catalog" }))?;
     let incoming =
@@ -74,38 +74,38 @@ fn load(catalog: &mut Catalog, policy: &Policy) -> Result<Option<&'static str>> 
             dir.replace(FILE, &bytes, 0o600, |_| Ok(()))?;
             bytes
         }
-        Some(_) => return Err("Catalog changed · refresh to retry"),
+        Some(_) => return Err(says::refresh_again()),
         None => {
             offline = true;
-            dir.read(FILE)?.ok_or("Catalog offline · no saved copy")?
+            dir.read(FILE)?.ok_or_else(says::no_saved_catalog)?
         }
     };
     catalog.listed = parse(&bytes, policy)?;
     catalog.available = true;
     Ok(if policy.expired() {
-        Some("Expired policy · installation paused")
+        Some(says::list_expired())
     } else if offline {
-        Some("Offline · saved registry")
+        Some(says::saved_catalog())
     } else {
         None
     })
 }
 fn parse(bytes: &[u8], policy: &Policy) -> Result<Vec<Entry>> {
     if bytes.len() > MAX || signed::hash(bytes) != policy.catalog() {
-        return Err(INVALID);
+        return Err(says::invalid_catalog());
     }
-    let records: Vec<Record> = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
+    let records: Vec<Record> = serde_json::from_slice(bytes).map_err(|_| says::invalid_catalog())?;
     if records.len() > 128 {
-        return Err(INVALID);
+        return Err(says::invalid_catalog());
     }
     let mut pixels = 16 * 1024 * 1024;
     let mut ids = BTreeSet::new();
     let mut repos = BTreeSet::new();
     let mut rows = vec![];
     for r in records {
-        let mut package = discovery::authentic(&serde_json::to_vec(&r.release).map_err(|_| INVALID)?)?;
+        let mut package = discovery::authentic(&serde_json::to_vec(&r.release).map_err(|_| says::invalid_catalog())?)?;
         if !ids.insert(package.id.clone()) || !repos.insert(package.repository.clone()) {
-            return Err(INVALID);
+            return Err(says::invalid_catalog());
         }
         policy.apply(&mut package);
         let listing = Some(Arc::new(r.listing(&mut pixels)?));
@@ -118,24 +118,25 @@ fn parse(bytes: &[u8], policy: &Policy) -> Result<Vec<Entry>> {
 impl Record {
     fn listing(self, pixels: &mut usize) -> Result<Listing> {
         if !(1..=3).contains(&self.screenshots.len()) {
-            return Err(INVALID);
+            return Err(says::invalid_catalog());
         }
         for (s, max) in [(&self.publisher, 60), (&self.description, 180)] {
             if !valid(s, max) || !s.bytes().all(|b| b == b' ' || b.is_ascii_graphic()) {
-                return Err(INVALID);
+                return Err(says::invalid_catalog());
             }
         }
         if !valid(&self.readme, 16384) || !valid(&self.notes, 4096) {
-            return Err(INVALID);
+            return Err(says::invalid_catalog());
         }
         let mut images = vec![];
         for encoded in self.screenshots {
-            let bytes = STANDARD.decode(encoded).map_err(|_| INVALID)?;
-            let dimensions = bytes.get(16..24).ok_or(INVALID)?;
+            let bytes = STANDARD.decode(encoded).map_err(|_| says::invalid_catalog())?;
+            let dimensions = bytes.get(16..24).ok_or_else(says::invalid_catalog)?;
             let side = |s: &[u8]| u32::from_be_bytes(s.try_into().unwrap()) as usize;
             let area = side(&dimensions[..4]).saturating_mul(side(&dimensions[4..]));
-            *pixels = pixels.checked_sub(area).ok_or(INVALID)?;
-            let icon = Icon::parse(&format!("extension-{}.png", signed::hash(&bytes)), &bytes).map_err(|_| INVALID)?;
+            *pixels = pixels.checked_sub(area).ok_or_else(says::invalid_catalog)?;
+            let icon = Icon::parse(&format!("extension-{}.png", signed::hash(&bytes)), &bytes)
+                .map_err(|_| says::invalid_catalog())?;
             images.push(icon);
         }
         Ok(Listing {

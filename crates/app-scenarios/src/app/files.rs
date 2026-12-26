@@ -76,6 +76,11 @@ impl App {
         std::fs::read_to_string(self.dir.join("config/actions.toml")).context("reading the app's quick actions")
     }
 
+    /// Where its file for the language `tag` is.
+    pub fn language_file(&self, tag: &str) -> std::path::PathBuf {
+        self.dir.join("config/languages").join(format!("{tag}.toml"))
+    }
+
     /// Who may read and write its `snippets.toml`.
     pub fn snippets_mode(&self) -> Result<u32> {
         let file = std::fs::metadata(self.dir.join("config/snippets.toml")).context("the app's snippets")?;

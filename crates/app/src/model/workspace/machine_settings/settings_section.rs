@@ -1,5 +1,8 @@
 //! The settings sections available in this build, kept for this run.
 
+use crate::language::Message;
+use crate::language::messages::{commands, settings, snippets};
+
 /// Which part of the settings tab is shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Section {
@@ -46,16 +49,16 @@ impl Section {
     }
 
     /// Its name, as the settings tab shows it.
-    pub fn name(self) -> &'static str {
+    pub fn name(self) -> Message {
         match self {
-            Section::General => "General",
-            Section::Appearance => "Appearance",
-            Section::Terminal => "Terminal",
-            Section::Agents => "Agents & sounds",
-            Section::Machines => "Machines",
-            Section::Snippets => "Snippets",
-            Section::QuickActions => "Quick actions",
-            Section::Extensions => "Extensions",
+            Section::General => settings::section_general(),
+            Section::Appearance => settings::section_appearance(),
+            Section::Terminal => settings::section_terminal(),
+            Section::Agents => settings::section_agents(),
+            Section::Machines => settings::section_machines(),
+            Section::Snippets => snippets::title(),
+            Section::QuickActions => settings::section_quick_actions(),
+            Section::Extensions => commands::extensions(),
         }
     }
 
@@ -75,16 +78,16 @@ impl Section {
     }
 
     /// What it holds, under its name.
-    pub fn about(self) -> &'static str {
+    pub fn about(self) -> Message {
         match self {
-            Section::General => "This app, and what stays when you close a terminal.",
-            Section::Appearance => "The window's colours and the interface's font.",
-            Section::Terminal => "How terminals look and take your keys.",
-            Section::Agents => "Which agent a pin starts, and how agents get your attention.",
-            Section::Machines => "This machine, and the machines this home dials.",
-            Section::Snippets => "Commands kept under a name, to run from Jump anywhere in the terminal you are in.",
-            Section::QuickActions => "One-click triggers for snippets, agents, panels and extensions across the app.",
-            Section::Extensions => "Discover, install and manage private extensions.",
+            Section::General => settings::about_general(),
+            Section::Appearance => settings::about_appearance(),
+            Section::Terminal => settings::about_terminal(),
+            Section::Agents => settings::about_agents(),
+            Section::Machines => settings::about_machines(),
+            Section::Snippets => snippets::about(),
+            Section::QuickActions => settings::about_quick_actions(),
+            Section::Extensions => settings::about_extensions(),
         }
     }
 }

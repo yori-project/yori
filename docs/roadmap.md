@@ -38,11 +38,31 @@ crates.
 - **T5s.2 Worktree selection and order** Keep size order stable
   and let owners select any combination for review.
 
-## M5u — Snippets ([gate](gates/M5u.md), locked 2026-12-24)
+## M5t — Languages ([gate](gates/M5t.md), locked 2026-12-23)
+
+- **T5t.1 Messages and the English pack**: the language pack format, the
+  `language` setting, and a check that finds text no pack holds.
+- **T5t.2 Every text from the pack**: the app's words move out of the code,
+  one area at a time, and the English is tightened as it goes.
+- **T5t.3 Japanese text**: font choice by language, line breaking (the
+  Share dialog's footer breaks its own lines, for its link), and widths
+  measured rather than counted.
+- **T5t.4 The Japanese pack**: glossary, translation and a second pass
+  that checks its meaning.
+- **T5t.5 Adding and editing languages**
+  ([design](designs/edit-language-file.md)): files in the config folder add a
+  language or change a shipped one, with a guide.
+- **T5t.6 Refusals in the app's words**: the daemon's reasons as values,
+  worded by the app. Its part needs a gate in the daemon's repository.
+## M5u — Snippets ([gate](gates/M5u.md), locked 2026-12-24; amended 2026-12-25)
 
 - **T5u.1 Snippets** ([design](designs/snippets.md)) Keep a command under a
   name in `snippets.toml`, made from a pane's selection or in Settings, and
   run it in the focused terminal by picking it in Jump anywhere.
+- **T5u.2 Snippet execution targets** ([design](designs/snippet-targets.md))
+  Optional machine pin, target (`Focused pane`, `Shell`, or a catalog agent),
+  and "Always open a new tab" switch, with honest Jump anywhere previews,
+  interactive Shell tab starts, and verified CLI agent prompt starts.
 
 ## M5v — Customisable quick actions ([gate](gates/M5v.md), locked 2026-12-24)
 
@@ -161,6 +181,17 @@ and a user-added agent. *Done when* all five pass.
 - **T10a.2** Prepare desktop versions and verify the signed draft.
 - **T10a.3** Start joint builds together and verify published crate identity before signing.
 - **T10a.4** Use one Mac before signing, and warm caches after a release instead of during it.
+
+## M10c — Fork conversation ([gate](gates/M10c.md))
+
+- **T10c.1** Start a native fork in a new private tab on the same machine.
+
+## M10e — Agent handover ([gate](gates/M10e.md))
+
+- **T10e.1** Prepare and review an editable brief, then open the chosen agent
+  in a new tab on the same machine and in the same folder, keeping the
+  source open. Private owner sessions only. Checked launch and explicit
+  delivery use the reviewed daemon contract. *Done when:* S-181 passes.
 
 ## M10f — Private panels in the Mac app ([gate](gates/M10f.md))
 

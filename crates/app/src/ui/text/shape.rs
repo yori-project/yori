@@ -5,12 +5,17 @@
 use super::emoji::{emoji_by_default, is_emoji};
 use super::glyphs::{Mask, RunGlyph, Shaped, TextGlyph};
 use super::{Face, FontId, Fonts};
+use crate::language::Shown;
+use crate::model::columns::columns;
 use std::sync::Arc;
 
 impl Fonts {
     /// `text` in `face` at `size`, shaped with ligatures off (each cell is
     /// one character, as the program meant), with `spacing` added after
-    /// each glyph. A character `face` lacks is drawn from a fallback font
+    /// each glyph. In the UI's faces that is only when every letter has
+    /// capitals: letters without them (kana, kanji) stay as close as they are
+    /// written. In the monospace face it puts letters on their cells, so it is
+    /// always added. A character `face` lacks is drawn from a fallback font
     /// ([`Fonts::font_for`]), in a run of its own. Text with a character
     /// not answered yet is [`Shaped::provisional`]: not kept, so it is
     /// shaped again on a later frame.
@@ -20,24 +25,20 @@ impl Fonts {
         if let Some(s) = self.shaped.get(&key) {
             return s.clone();
         }
+        let spacing = if face == Face::Mono || text.chars().all(has_a_case) { spacing } else { 0.0 };
         let deferred = self.deferred;
-        let mut runs: Vec<(FontId, std::ops::Range<usize>)> = Vec::new();
-        for cluster in clusters(text) {
-            let piece = &text[cluster.clone()];
-            let Some(first) = piece.chars().next() else { continue };
-            let font = self.font_for(primary, first, is_emoji(piece, emoji_by_default(first)));
-            match runs.last_mut() {
-                Some((f, range)) if *f == font => range.end = cluster.end,
-                _ => runs.push((font, cluster)),
-            }
-        }
         let mut shaped = Shaped::default();
         let mut x = 0.0;
-        for (font, range) in runs {
+        for (font, range) in self.runs(primary, text) {
             let piece = &text[range];
+            let Some(font) = font else {
+                // Room for it, so little moves when it is drawn.
+                x += columns(piece) as f32 * size / 2.0 + spacing;
+                continue;
+            };
             // A symbol from a fallback font (`⌘`, `⇧`, `↩`) is drawn as tall
             // as this face's capitals, not at its own font's proportions.
-            let k = if font != primary && piece.chars().all(|c| !c.is_alphanumeric() && !c.is_whitespace()) {
+            let k = if font != primary && piece.chars().all(is_symbol) {
                 self.symbol_scale(primary, font, piece)
             } else {
                 1.0
@@ -59,6 +60,22 @@ impl Fonts {
         shaped
     }
 
+    /// `text` in runs of one font each: `None` for characters whose font
+    /// isn't known yet.
+    fn runs(&mut self, primary: FontId, text: &str) -> Vec<(Option<FontId>, std::ops::Range<usize>)> {
+        let mut runs: Vec<(Option<FontId>, std::ops::Range<usize>)> = Vec::new();
+        for cluster in clusters(text) {
+            let piece = &text[cluster.clone()];
+            let Some(first) = piece.chars().next() else { continue };
+            let font = self.font_for(primary, first, is_emoji(piece, emoji_by_default(first)));
+            match runs.last_mut() {
+                Some((f, range)) if *f == font => range.end = cluster.end,
+                _ => runs.push((font, cluster)),
+            }
+        }
+        runs
+    }
+
     /// How much to enlarge `piece`, symbols drawn from `font` in place of
     /// `primary`, so its tallest glyph's ink is as tall as `primary`'s
     /// capitals: between 1 (never smaller) and 1.6. Colour (emoji) fonts
@@ -78,7 +95,7 @@ impl Fonts {
                 None => {
                     let f = &self.fonts[usize::from(font.0)];
                     let fr = swash::FontRef { data: (*f.data).as_ref(), offset: f.offset, key: f.key };
-                    let mut scaler = self.scaler.builder(fr).size(64.0).build();
+                    let mut scaler = self.scaler.builder(fr).size(64.0).normalized_coords(&f.coords).build();
                     let ink = scaler
                         .scale_outline(id)
                         .map(|o| {
@@ -141,26 +158,39 @@ impl Fonts {
         self.shape(face, size, 0.0, text).width
     }
 
+    /// [`Fonts::measure`], with `spacing` between its letters.
+    pub fn measure_spaced(&mut self, face: Face, size: f32, spacing: f32, text: &str) -> f32 {
+        self.shape(face, size, spacing, text).width
+    }
+
+    /// [`Fonts::fit_shown`], for words drawn with `spacing` between their
+    /// letters. Each cut is measured as it would be drawn: one that leaves
+    /// only capitals is spaced though the whole isn't.
+    pub fn fit_spaced(&mut self, face: Face, (size, spacing): (f32, f32), words: Shown, max: f32) -> Shown {
+        let cut = cut_to_fit(words.text(), |text| self.measure_spaced(face, size, spacing, text) <= max);
+        words.cut_to(cut)
+    }
+
     /// `text` cut to fit `max` pixels, with an ellipsis when cut.
     pub fn fit(&mut self, face: Face, size: f32, text: &str, max: f32) -> String {
-        if self.measure(face, size, text) <= max {
-            return text.to_string();
-        }
-        let chars: Vec<char> = text.chars().collect();
-        let (mut lo, mut hi) = (0, chars.len());
-        while lo < hi {
-            let mid = (lo + hi).div_ceil(2);
-            let candidate: String = chars[..mid].iter().collect::<String>() + "…";
-            if self.measure(face, size, &candidate) <= max {
-                lo = mid;
-            } else {
-                hi = mid - 1;
-            }
-        }
-        if lo == 0 {
-            return String::new();
-        }
-        chars[..lo].iter().collect::<String>().trim_end().to_string() + "…"
+        cut_to_fit(text, |text| self.measure(face, size, text) <= max)
+    }
+
+    /// [`fit`](Fonts::fit), keeping where the words came from.
+    pub fn fit_shown(&mut self, face: Face, size: f32, words: Shown, max: f32) -> Shown {
+        let cut = self.fit(face, size, words.text(), max);
+        words.cut_to(cut)
+    }
+
+    /// [`Fonts::fit_shown`], cutting what `words` put in first ahead of the
+    /// rest: a name gives way to what is said of it.
+    pub fn fit_first_value(&mut self, face: Face, size: f32, words: Shown, max: f32) -> Shown {
+        let Some(value) = words.values().first().cloned() else { return self.fit_shown(face, size, words, max) };
+        let text = words.text().to_string();
+        let (before, after) = (&text[..value.start], &text[value.end..]);
+        let cut = cut_to_fit(&text[value], |name| self.measure(face, size, &format!("{before}{name}{after}")) <= max);
+        let shorter = words.cut_to(format!("{before}{cut}{after}"));
+        self.fit_shown(face, size, shorter, max)
     }
 
     /// `text`'s end, as much as fits `max` pixels after an ellipsis when
@@ -199,7 +229,7 @@ impl Fonts {
         let f = &self.fonts[usize::from(font.0)];
         let fr = swash::FontRef { data: (*f.data).as_ref(), offset: f.offset, key: f.key };
         let _ = f.index;
-        let mut scaler = self.scaler.builder(fr).size(size).hint(true).build();
+        let mut scaler = self.scaler.builder(fr).size(size).hint(true).normalized_coords(&f.coords).build();
         let image = swash::scale::Render::new(&[
             swash::scale::Source::ColorOutline(0),
             swash::scale::Source::ColorBitmap(swash::scale::StrikeWith::BestFit),
@@ -217,6 +247,40 @@ impl Fonts {
             data: image.data,
         })
     }
+}
+
+/// `text`, or as much of its start as `fits` with an ellipsis after it.
+fn cut_to_fit(text: &str, mut fits: impl FnMut(&str) -> bool) -> String {
+    if fits(text) {
+        return text.to_string();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let (mut lo, mut hi) = (0, chars.len());
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        let candidate: String = chars[..mid].iter().collect::<String>() + "…";
+        if fits(&candidate) {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    if lo == 0 {
+        return String::new();
+    }
+    chars[..lo].iter().collect::<String>().trim_end().to_string() + "…"
+}
+
+/// `c` is a symbol: no letter, space, or mark of East Asian writing, whose
+/// size is part of how it is written.
+fn is_symbol(c: char) -> bool {
+    let east_asian = matches!(c as u32, 0x3000..=0x30FF | 0xFE30..=0xFE4F | 0xFF00..=0xFFEF);
+    !c.is_alphanumeric() && !c.is_whitespace() && !east_asian
+}
+
+/// `c` is no letter, or one with a capital.
+fn has_a_case(c: char) -> bool {
+    !c.is_alphabetic() || c.is_uppercase() || c.is_lowercase()
 }
 
 /// `text` cut where its font may change, as byte ranges: each character

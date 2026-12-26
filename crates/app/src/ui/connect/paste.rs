@@ -4,11 +4,13 @@
 //! `y1:` address it shows, typed or pasted and read as it is typed, and
 //! Pair once it reads as one.
 
-use super::pieces::{Ink, button, button_w, disabled_button, heading, link, mono_lines, para, text};
+use super::pieces::{Ink, button, button_w, disabled_button, heading, link, para, text};
 use super::run_there::{RunThere, run_there};
 use super::{BUTTON, Hit, look};
+use crate::language::messages::connect;
+use crate::language::{Said, Theirs};
 use crate::model::connect::FieldId;
-use crate::model::connect::anywhere::PAIR_ANYWHERE_COMMAND;
+use crate::model::connect::anywhere::{ADDRESS_START, PAIR_ANYWHERE_COMMAND};
 use crate::model::layout::Rect;
 use crate::model::workspace::Workspace;
 use crate::ui::scene::{Scene, Target, over};
@@ -23,22 +25,27 @@ const STEP_INDENT: f32 = 34.0;
 /// A step's number's circle.
 const NUMBER: f32 = 22.0;
 
+/// How long the other machine's window waits, as its daemon opens it.
+const WINDOW_MINUTES: u32 = 5;
+
 /// The list's "Not nearby": a machine anywhere, through its relay, and
 /// Pair; or, while this machine has no relay, why not, and no Pair. Where it
 /// ends.
-pub(super) fn not_nearby(s: &mut Scene, ink: &Ink, fonts: &mut Fonts, at: Rect, unavailable: Option<&str>) -> f32 {
+pub(super) fn not_nearby(s: &mut Scene, ink: &Ink, fonts: &mut Fonts, at: Rect, unavailable: Option<Said>) -> f32 {
     let ui = &ink.look.theme.ui;
-    let y = heading(s, ink, fonts, at.x, at.y, "Not nearby", None) + 6.0;
+    let y = heading(s, ink, fonts, at.x, at.y, &ink.show(connect::not_nearby()), None) + 6.0;
     let under = s.items.len();
-    let bw = if unavailable.is_some() { 0.0 } else { button_w(fonts, ink, "Pair") };
+    let pair = unavailable.is_none().then(|| ink.show(connect::pair()));
+    let bw = pair.as_ref().map_or(0.0, |pair| button_w(fonts, ink, pair));
     let room = at.w - bw - 12.0;
-    let title = fonts.fit(Face::UiSemibold, ink.base, "From anywhere, through its relay", room);
+    let title = fonts.fit_shown(Face::UiSemibold, ink.base, ink.show(connect::from_anywhere()), room);
     text(s, fonts, Face::UiSemibold, ink.base, at.x, y + 6.0, 20.0, ui.text, title);
-    let how = unavailable.unwrap_or("Pair by the y1: address it shows, then compare six digits.");
-    let bottom = para(s, fonts, ink.small, at.x, y + 26.0, room, ui.label, how) + 6.0;
+    let how = unavailable.unwrap_or_else(|| connect::from_anywhere_about(Theirs::code(ADDRESS_START)).into());
+    let bottom = para(s, fonts, ink.small, at.x, y + 26.0, room, ui.label, &ink.show(how)) + 6.0;
     let by = y + ((bottom - y - BUTTON) / 2.0).round();
-    if unavailable.is_none() {
-        button(s, ink, fonts, at.x + at.w - bw, by, "Pair", "Pair from anywhere", Hit::ToPaste, true);
+    if let Some(pair) = pair {
+        let name = ink.show(connect::from_anywhere());
+        button(s, ink, fonts, at.x + at.w - bw, by, &pair, &name, Hit::ToPaste, true);
     }
     look::section(s, ui, under, Rect::new(at.x, y, at.w, bottom - y));
     bottom
@@ -49,7 +56,7 @@ pub(super) fn not_nearby(s: &mut Scene, ink: &Ink, fonts: &mut Fonts, at: Rect, 
 pub(super) fn paste_view(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mut Fonts, at: Rect) -> f32 {
     let said = RunThere {
         command: PAIR_ANYWHERE_COMMAND,
-        after: "It waits for 5 minutes and shows its y1: address: its key and its relay.",
+        after: ink.show(connect::waits_there(Theirs::number(WINDOW_MINUTES), Theirs::code(ADDRESS_START))),
         copied: w.connect.anywhere.copied.as_deref() == Some(PAIR_ANYWHERE_COMMAND),
     };
     let y = step_card(s, ink, fonts, (at, 1), |s, fonts, body| run_there(s, ink, fonts, body, &said));
@@ -71,8 +78,8 @@ fn step_card(
     let under = s.items.len();
     let top = at.y + 8.0;
     s.rect(Rect::new(at.x, top, NUMBER, NUMBER), over(ui.text.with_alpha(0.12), ui.dialog), NUMBER / 2.0);
-    let digit = n.to_string();
-    let dx = at.x + ((NUMBER - fonts.measure(Face::UiSemibold, ink.small, &digit)) / 2.0).round();
+    let digit = ink.show(Theirs::number(n));
+    let dx = at.x + ((NUMBER - fonts.measure(Face::UiSemibold, ink.small, digit.text())) / 2.0).round();
     text(s, fonts, Face::UiSemibold, ink.small, dx, top, NUMBER, ui.text, digit);
     let bottom = body(s, fonts, Rect::new(at.x + STEP_INDENT, top, at.w - STEP_INDENT, 0.0)) + 8.0;
     look::section(s, ui, under, Rect::new(at.x, at.y, at.w, bottom - at.y));
@@ -86,7 +93,7 @@ fn address_field(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mut Fonts, at:
     let ui = &ink.look.theme.ui;
     let (c, id) = (&w.connect, FieldId::AnywhereAddress);
     let size = (ink.base * 14.0 / 13.0).round();
-    text(s, fonts, Face::UiSemibold, size, at.x, at.y, 20.0, ui.text, id.label().to_string());
+    text(s, fonts, Face::UiSemibold, size, at.x, at.y, 20.0, ui.text, ink.show(id.label()));
     let help = c.address_help();
     let editing = c.editing == Some(id);
     let border = match (help.warns, editing) {
@@ -97,9 +104,9 @@ fn address_field(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mut Fonts, at:
     let field = Rect::new(at.x, at.y + 28.0, at.w, LINES as f32 * LINE + 18.0);
     s.boxed(field, ui.field, border, 1.0, 10.0);
     typed_lines(s, w, ink, fonts, field);
-    s.hit_area(field, Target::Connect(Hit::Field(id)), id.label());
+    s.hit_area(field, Target::Connect(Hit::Field(id)), ink.show(id.label()));
     let colour = if help.warns { ui.needs_you_text } else { ui.label };
-    para(s, fonts, ink.small, at.x, field.bottom() + 8.0, at.w, colour, &help.text)
+    para(s, fonts, ink.small, at.x, field.bottom() + 8.0, at.w, colour, &ink.show(help.text))
 }
 
 /// What's typed in the address field `field`, its last [`LINES`] lines
@@ -110,15 +117,25 @@ fn typed_lines(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mut Fonts, field
     let typed = w.connect.field(id);
     let (x, top, room) = (field.x + 11.0, field.y + 9.0, field.w - 22.0);
     if typed.is_empty() {
-        text(s, fonts, Face::Mono, ink.small, x, top, LINE, ui.label, "y1:…@relay.example.org".into());
+        text(
+            s,
+            fonts,
+            Face::Mono,
+            ink.small,
+            x,
+            top,
+            LINE,
+            ui.label,
+            ink.show(Theirs::address("y1:…@relay.example.org")),
+        );
     }
-    let lines = mono_lines(fonts, ink.small, typed, room);
+    let lines = fonts.wrap(Face::Mono, ink.small, &ink.show(Theirs::typed(typed)), room);
     let shown = &lines[lines.len().saturating_sub(LINES)..];
     for (i, line) in shown.iter().enumerate() {
         text(s, fonts, Face::Mono, ink.small, x, top + i as f32 * LINE, LINE, ui.text, line.clone());
     }
     if w.connect.editing == Some(id) && ink.look.focused {
-        let last = shown.last().map_or(0.0, |l| fonts.measure(Face::Mono, ink.small, l));
+        let last = shown.last().map_or(0.0, |l| fonts.measure(Face::Mono, ink.small, l.text()));
         let row = shown.len().saturating_sub(1) as f32;
         s.rect(Rect::new((x + last + 1.0).round(), top + row * LINE + 2.0, 1.5, LINE - 4.0), ui.accent, 0.0);
     }
@@ -129,13 +146,23 @@ fn typed_lines(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mut Fonts, field
 fn foot(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mut Fonts, at: Rect) -> f32 {
     let line_h = ink.line_h();
     if !w.machines.remote_only {
-        link(s, ink, fonts, at.x, at.y + (BUTTON - line_h) / 2.0, line_h, "Or let it add this one", Hit::OpenWindow);
+        link(
+            s,
+            ink,
+            fonts,
+            at.x,
+            at.y + (BUTTON - line_h) / 2.0,
+            line_h,
+            &ink.show(connect::let_it()),
+            Hit::OpenWindow,
+        );
     }
-    let bx = at.x + at.w - button_w(fonts, ink, "Pair");
+    let pair = ink.show(connect::pair());
+    let bx = at.x + at.w - button_w(fonts, ink, &pair);
     if w.connect.address_reads() {
-        button(s, ink, fonts, bx, at.y, "Pair", "Pair", Hit::PairAnywhere, true);
+        button(s, ink, fonts, bx, at.y, &pair, &pair, Hit::PairAnywhere, true);
     } else {
-        disabled_button(s, ink, fonts, (bx, at.y), "Pair");
+        disabled_button(s, ink, fonts, (bx, at.y), &pair);
     }
     at.y + BUTTON
 }

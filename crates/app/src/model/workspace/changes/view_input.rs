@@ -1,6 +1,8 @@
 //! Clicks, keys and scrolling in a changes view, its message field included.
 
 use super::super::Workspace;
+use crate::language::Said;
+use crate::language::messages::refusals;
 use crate::model::changes::{DiffLayout, Hit, List, Row, View};
 use crate::model::commands::Git;
 use crate::model::layout::PaneId;
@@ -16,11 +18,11 @@ impl Workspace {
         if let Err(why) = result
             && let Some(v) = self.changes.get_mut(&pane)
         {
-            v.said = Some(crate::model::changes::Said { ok: false, text: why });
+            v.said = Some(crate::model::changes::WriteLine { ok: false, text: why });
         }
     }
 
-    fn click(&mut self, pane: PaneId, hit: Hit) -> Result<(), String> {
+    fn click(&mut self, pane: PaneId, hit: Hit) -> Result<(), Said> {
         if !matches!(hit, Hit::Message)
             && let Some(v) = self.changes.get_mut(&pane)
         {
@@ -32,7 +34,9 @@ impl Workspace {
                 self.set_compare(pane, c);
                 Ok(())
             }
-            Hit::File(list, path) => self.changes.get_mut(&pane).ok_or("closed")?.select(list, &path),
+            Hit::File(list, path) => {
+                Ok(self.changes.get_mut(&pane).ok_or_else(refusals::changes_closed)?.select(list, &path)?)
+            }
             Hit::Check(list, path) => {
                 let write = self.changes[&pane].file_write(list, &path)?;
                 self.queue_write(pane, write)
@@ -46,7 +50,7 @@ impl Workspace {
             Hit::Commit => {
                 let v = &self.changes[&pane];
                 if v.staged_count() == 0 {
-                    return Err("nothing is staged: tick a file, or stage a hunk".into());
+                    return Err(refusals::nothing_staged().into());
                 }
                 self.git_command(Git::Commit, &[])
             }
@@ -56,19 +60,19 @@ impl Workspace {
             }
             Hit::StageFile => {
                 let v = &self.changes[&pane];
-                let (list, file) = v.file().ok_or("there's no file shown")?;
+                let (list, file) = v.file().ok_or_else(refusals::no_file_shown)?;
                 let write = v.file_write(list, &file.path.clone())?;
                 self.queue_write(pane, write)
             }
             Hit::StageHunk(i) => {
-                let v = self.changes.get_mut(&pane).ok_or("closed")?;
+                let v = self.changes.get_mut(&pane).ok_or_else(refusals::changes_closed)?;
                 v.hunk = i;
-                let (list, file) = v.file().ok_or("there's no file shown")?;
+                let (list, file) = v.file().ok_or_else(refusals::no_file_shown)?;
                 let write = v.hunk_write(list, &file.path.clone(), i)?;
                 self.queue_write(pane, write)
             }
             hit @ (Hit::Fold(_) | Hit::Open) => {
-                let v = self.changes.get_mut(&pane).ok_or("closed")?;
+                let v = self.changes.get_mut(&pane).ok_or_else(refusals::changes_closed)?;
                 let (machine, job) = (v.machine.clone(), v.diff_click(&hit).flatten());
                 self.push_jobs(Some(pane), &machine, job);
                 Ok(())
@@ -80,13 +84,13 @@ impl Workspace {
     /// A click on one of the view's icons: Stage all, Unstage all, a row's
     /// Discard, a hunk's Discard hunk (which the keys then act on); on the
     /// rest of the view (its diff, its list, a hunk) it does nothing.
-    fn icon_click(&mut self, pane: PaneId, hit: Hit) -> Result<(), String> {
+    fn icon_click(&mut self, pane: PaneId, hit: Hit) -> Result<(), Said> {
         match hit {
             Hit::StageAll => self.stage_all(pane, List::Unstaged),
             Hit::UnstageAll => self.stage_all(pane, List::Staged),
             Hit::Discard(path) => self.ask_discard_file(pane, &path),
             Hit::DiscardHunk(i) => {
-                let v = self.changes.get_mut(&pane).ok_or("closed")?;
+                let v = self.changes.get_mut(&pane).ok_or_else(refusals::changes_closed)?;
                 v.hunk = i;
                 let path = v.shown_not_staged()?;
                 let discard = v.hunk_discard(&path, i)?;

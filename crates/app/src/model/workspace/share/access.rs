@@ -6,8 +6,9 @@
 
 use super::super::super::machines::{MachineId, Unreachable};
 use super::super::super::person_card::Open;
-use super::super::super::share::{Access, AccessRead, ShareEffect};
+use super::super::super::share::{Access, AccessRead, ShareEffect, Told};
 use super::super::{Effect, Workspace};
+use crate::language::Said;
 use std::collections::BTreeSet;
 use std::time::Instant;
 
@@ -114,7 +115,7 @@ impl Workspace {
 
     /// Read `read` of `machine` answered: taken only if it is the one
     /// awaited; a failure is said by every dialog and card on it.
-    pub(in super::super) fn on_access_read(&mut self, machine: &MachineId, read: u64, result: Result<Access, String>) {
+    pub(in super::super) fn on_access_read(&mut self, machine: &MachineId, read: u64, result: Result<Access, Said>) {
         let Some(entry) = self.access_reads.get_mut(machine).filter(|e| e.reading == Some(read)) else { return };
         entry.reading = None;
         match result {
@@ -128,7 +129,7 @@ impl Workspace {
 
     /// Who has access to `machine` couldn't be read: said by every window's
     /// dialog and card on it.
-    fn access_failed(&mut self, machine: &MachineId, why: String) {
+    fn access_failed(&mut self, machine: &MachineId, why: Said) {
         let on_it: Vec<_> = self
             .windows
             .iter()
@@ -140,7 +141,7 @@ impl Workspace {
             .collect();
         for view in self.windows.values_mut() {
             if let Some(share) = view.share.as_mut().filter(|s| &s.machine == machine) {
-                share.said = Some(why.clone());
+                share.said = Some(Told::Refused(why.clone()));
             }
         }
         for window in on_it {

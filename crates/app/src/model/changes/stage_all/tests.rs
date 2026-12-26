@@ -1,5 +1,6 @@
 use super::super::{List, View};
-use super::listed_said;
+use super::{Made, listed_said};
+use crate::language::InEnglish as _;
 use crate::model::layout::TabId;
 use crate::model::machines::MachineId;
 use yori_client::git::diff::{Change, FileDiff};
@@ -82,12 +83,15 @@ fn dimmed_first_for_reach_then_for_a_cut_read_then_for_a_repository_of_its_own()
     let mut v = read(vec![file("s.txt", Change::Modified)], vec![file("inner/", Change::New)], true);
     v.unreachable = Some("studio is offline".into());
     let dimmed = |v: &View, l| v.all_button(l).and_then(|b| b.dimmed);
-    assert_eq!(dimmed(&v, List::Unstaged).as_deref(), Some("studio is offline"));
+    assert_eq!(dimmed(&v, List::Unstaged).in_english().as_deref(), Some("studio is offline"));
     v.unreachable = None;
-    assert_eq!(dimmed(&v, List::Unstaged).as_deref(), Some("Not every change is listed: stage them in a terminal"));
-    assert_eq!(dimmed(&v, List::Staged).as_deref(), Some("Not every change is listed: unstage them in a terminal"));
+    assert_eq!(dimmed(&v, List::Unstaged).in_english().as_deref(), Some("not every change is listed: use a terminal"));
+    assert_eq!(dimmed(&v, List::Staged).in_english().as_deref(), Some("not every change is listed: use a terminal"));
     v.read.as_mut().unwrap().set_cut(false);
-    assert_eq!(dimmed(&v, List::Unstaged).as_deref(), Some("inner is a repository of its own: add it in a terminal"));
+    assert_eq!(
+        dimmed(&v, List::Unstaged).in_english().as_deref(),
+        Some("inner is a repository of its own: use a terminal")
+    );
     assert_eq!(dimmed(&v, List::Staged), None, "Unstage all never refuses one");
 }
 
@@ -95,8 +99,8 @@ fn dimmed_first_for_reach_then_for_a_cut_read_then_for_a_repository_of_its_own()
 fn a_repository_of_its_own_is_refused_by_its_checkbox_too() {
     let v = read(Vec::new(), vec![file("inner/", Change::New), file("a.txt", Change::New)], false);
     assert_eq!(
-        v.file_write(List::Unstaged, "inner/"),
-        Err("inner is a repository of its own: add it in a terminal".into())
+        v.file_write(List::Unstaged, "inner/").in_english(),
+        Err("inner is a repository of its own: use a terminal".into())
     );
     assert!(v.file_write(List::Unstaged, "a.txt").is_ok());
 }
@@ -106,36 +110,35 @@ fn a_cut_read_says_so_before_too_many_files_and_too_many_are_refused_before_anyt
     // Past the exec's 1 MiB input: 5,000 paths of 250 bytes.
     let many: Vec<FileDiff> = (0..5_000).map(|n| file(&format!("{n:0>250}"), Change::New)).collect();
     let mut v = read(Vec::new(), many, true);
-    assert_eq!(v.all_write(List::Unstaged).unwrap_err(), "Not every change is listed: stage them in a terminal");
+    assert_eq!(v.all_write(List::Unstaged).unwrap_err().in_english(), "not every change is listed: use a terminal");
     v.read.as_mut().unwrap().set_cut(false);
-    assert_eq!(v.all_write(List::Unstaged).unwrap_err(), "Too many files to stage at once: stage them in a terminal");
+    assert_eq!(v.all_write(List::Unstaged).unwrap_err().in_english(), "too many files at once: use a terminal");
 }
 
 #[test]
 fn the_menus_rows_are_refused_with_why_where_no_icon_is_drawn() {
     let mut v = read(Vec::new(), vec![file("a.txt", Change::Modified)], false);
-    assert_eq!(v.all_write(List::Staged).unwrap_err(), "there's nothing to unstage");
+    assert_eq!(v.all_write(List::Staged).unwrap_err().in_english(), "there's nothing to unstage");
     v.compare = Compare::Branch;
-    assert_eq!(v.all_write(List::Unstaged).unwrap_err(), "show Uncommitted to stage all");
+    assert_eq!(v.all_write(List::Unstaged).unwrap_err().in_english(), "show Uncommitted first");
 }
 
 #[test]
 fn files_passed_over_are_counted_and_nothing_is_said_when_there_were_none() {
-    let read = Changes::default();
-    let stage = read.stage_list(Vec::new());
-    assert_eq!(listed_said(&stage, Listed::default()), "");
-    assert_eq!(listed_said(&stage, Listed { gone: 1, unnamed: 0 }), "1 listed file was gone: read again");
-    assert_eq!(
-        listed_said(&read.unstage_list(Vec::new()), Listed { gone: 2, unnamed: 3 }),
-        "2 listed files were gone: read again; 3 listed files' names aren't UTF-8: unstage them in a terminal"
-    );
+    let said = |gone, unnamed| match listed_said(Listed { gone, unnamed }) {
+        Made::InPart(said) => said.in_english(),
+        made => format!("{made:?}"),
+    };
+    assert_eq!(said(0, 0), "Whole");
+    assert_eq!(said(1, 0), "1 listed file was gone: read again");
+    assert_eq!(said(2, 3), "2 listed files were gone: read again · 3 listed files' names aren't UTF-8: use a terminal");
 }
 
 #[test]
-fn too_many_staged_files_are_refused_unstaging_in_unstaging_words() {
+fn too_many_staged_files_are_refused_unstaging_too() {
     let many: Vec<FileDiff> = (0..5_000).map(|n| file(&format!("{n:0>250}"), Change::New)).collect();
     let v = read(many, Vec::new(), false);
-    assert_eq!(v.all_write(List::Staged).unwrap_err(), "Too many files to unstage at once: unstage them in a terminal");
+    assert_eq!(v.all_write(List::Staged).unwrap_err().in_english(), "too many files at once: use a terminal");
 }
 
 #[test]

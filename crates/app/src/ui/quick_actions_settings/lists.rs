@@ -1,7 +1,7 @@
 //! Placed actions list (reorder + remove) and "Not on this surface" add list
 //! in Settings → Quick actions.
 
-use super::{CARD_RADIUS, GAP, Hit, PAD, ROW_RADIUS, draw_pill, draw_section_label};
+use super::{CARD_RADIUS, GAP, Hit, PAD, ROW_RADIUS, draw_pill, draw_section_label, fitted_text, shown_text};
 use crate::model::layout::Rect;
 use crate::model::quick_actions::{Builtin, Machines, Placed};
 use crate::model::workspace::Workspace;
@@ -35,7 +35,7 @@ fn draw_placed_card(c: &mut Canvas, w: &Workspace, placed: &[Placed], column: Re
         c.text(
             Rect::new(card.x + PAD, y, card.w - 2.0 * PAD, 28.0),
             note,
-            "None placed yet. Add one below or create a new quick action.",
+            shown_text(c, "None placed yet. Add one below or create a new quick action."),
         );
         return card.bottom();
     }
@@ -74,14 +74,14 @@ fn draw_placed_row(c: &mut Canvas, w: &Workspace, item: &Placed, index: usize, t
     let text_x = at.x + 30.0;
     let text_w = (up.x - 8.0 - text_x).max(0.0);
     let main_t = Type { face: Face::UiMedium, size: c.look.ui_size * 12.5 / 13.0, colour: ui.text };
-    c.fitted(Rect::new(text_x, at.y + 4.0, text_w, 18.0), main_t, &name);
+    fitted_text(c, Rect::new(text_x, at.y + 4.0, text_w, 18.0), main_t, &name);
     let sub_t = Type { face: Face::Ui, size: c.look.ui_size * 11.0 / 13.0, colour: ui.muted };
-    c.fitted(Rect::new(text_x, at.y + 21.0, text_w, 16.0), sub_t, &sub);
+    fitted_text(c, Rect::new(text_x, at.y + 21.0, text_w, 16.0), sub_t, &sub);
     let label = match item {
         Placed::Action(_) => format!("Edit {name}"),
         _ => format!("Reorder {name}"),
     };
-    c.s.hit_area(Rect::new(at.x, at.y, up.x - at.x - 4.0, at.h), row_target, label);
+    c.s.hit_area(Rect::new(at.x, at.y, up.x - at.x - 4.0, at.h), row_target, shown_text(c, label));
     if index > 0 {
         draw_pill(c, up, "↑", Hit::MoveUp(item.clone()), false, &format!("Move {name} up"));
     }
@@ -107,7 +107,8 @@ fn draw_unplaced_card(c: &mut Canvas, w: &Workspace, unplaced: &[Placed], column
         }
         let add = Rect::new(at.right() - 56.0, at.y + 5.0, 50.0, 24.0);
         let title_t = Type { face: Face::Ui, size: c.look.ui_size * 12.0 / 13.0, colour: ui.secondary };
-        c.fitted(
+        fitted_text(
+            c,
             Rect::new(at.x + 28.0, at.y, (add.x - at.x - 36.0).max(0.0), at.h),
             title_t,
             &format!("{name} · {sub}"),
@@ -116,7 +117,7 @@ fn draw_unplaced_card(c: &mut Canvas, w: &Workspace, unplaced: &[Placed], column
             c.s.hit_area(
                 Rect::new(at.x, at.y, add.x - at.x - 4.0, at.h),
                 Target::QuickActionsSettings(Hit::Edit(id.clone())),
-                format!("Edit {name}"),
+                shown_text(c, format!("Edit {name}")),
             );
         }
         draw_pill(c, add, "Add", Hit::Add(item.clone()), false, &format!("Add {name}"));

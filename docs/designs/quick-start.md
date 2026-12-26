@@ -57,7 +57,7 @@ and this file stays as the record of why.
    the window (like the SSH address card). Selecting an agent saves
    `agent = "<id>"` to `settings.toml`, sets `preferred_agent_asked = true`
    in `layout.json`, closes the picker, and immediately starts that agent in
-   the pin's folder. Selecting **Use most-used** sets
+   the pin's folder. Selecting **Use the most used** sets
    `preferred_agent_asked = true`, leaves `agent` unset, closes the picker,
    and starts the most-used agent there. Subsequent clicks quick-start
    immediately without prompting. When only one catalog agent is installed
@@ -79,7 +79,7 @@ and this file stays as the record of why.
     `false` once dismissed or finished (`layout_changed = true`).
   - `preferred_agent_asked: bool` — `false` until the user picks a
     preferred agent (in Quick Start, the preferred-agent picker, or
-    Settings / `agent.favourite`) or chooses "Use most-used". Persisted in
+    Settings / `agent.favourite`) or chooses "Use the most used". Persisted in
     `layout.json` (`window.preferred_agent_asked`).
 - **In `WindowState`** (per window, in memory, never persisted):
   - `quick_start: Option<QuickStart>` — `{ step: Step, selected_agent: Option<String> }`.

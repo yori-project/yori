@@ -137,7 +137,7 @@ impl Workspace {
             .map(|s| {
                 json!({
                     "section": s.as_str(),
-                    "name": s.name(),
+                    "name": self.languages.show(&s.name().into()).text(),
                     "selected": *s == self.settings_section,
                     "active": menu == SectionMenu::Open { active: *s },
                 })

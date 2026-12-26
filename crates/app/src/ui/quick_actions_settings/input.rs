@@ -259,7 +259,7 @@ impl App {
         true
     }
 
-    fn quick_label_cut(&mut self) -> Result<(), String> {
+    fn quick_label_cut(&mut self) -> Result<(), crate::language::Said> {
         let clipboard = self.clipboard.as_ref().map_err(|why| why.clone())?;
         match self.workspace.change_quick_action_draft(|d| d.label.editor.cut()).flatten() {
             Some(text) => clipboard.write(&text),
@@ -350,5 +350,22 @@ impl App {
             return Err("say which icon file: quick_action.add-icon <path>".into());
         };
         self.config.add_icon(PathBuf::from(path))
+    }
+
+    /// Handle a path returned by the native icon file chooser for `draft`.
+    pub(in crate::ui) fn icon_file_picked(&mut self, draft: u64, path: Option<PathBuf>) {
+        if self.workspace.quick_actions.icon_chooser_draft == Some(draft) {
+            self.workspace.quick_actions.icon_chooser_draft = None;
+        }
+        let Some(path) = path else { return };
+        if self.workspace.quick_actions.draft.as_ref().is_none_or(|d| d.number != draft) {
+            return;
+        }
+        self.workspace.quick_actions.pending_icon_draft = Some(draft);
+        if let Err(why) = self.config.add_icon(path) {
+            self.workspace.quick_actions.pending_icon_draft = None;
+            self.workspace.on_action_icon_added(Err(why), Some(draft));
+            self.redraw();
+        }
     }
 }

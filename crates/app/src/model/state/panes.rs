@@ -5,6 +5,7 @@ use super::super::layout::{PaneId, Rect, TabId};
 use super::super::pane::{Pane, Status};
 use super::super::workspace::Workspace;
 use super::{UiFacts, bar_json};
+use crate::language::Said;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -46,10 +47,10 @@ pub(super) fn panes_json(w: &Workspace, ui: &UiFacts) -> Vec<Value> {
 /// its bar and find, its names and its typed guesses.
 fn pane_json(w: &Workspace, ui: &UiFacts, p: &Pane, place: &PanePlace) -> Value {
     let mut pane =
-        joined([place_json(p, place), status_json(w, p), control_json(p), screen_json(p, place.terminal_rect)]);
+        joined([place_json(p, place), status_json(w, p), control_json(w, p), screen_json(w, p, place.terminal_rect)]);
     pane["bar"] = bar_json(w, ui, p);
     // Its find: null while its field is closed.
-    pane["find"] = p.find_state();
+    pane["find"] = p.find_state(&w.languages);
     // Its terminal's and session's names, as last listed (kept when
     // the session's row has gone).
     pane["name"] = json!(p.name);
@@ -94,12 +95,13 @@ fn rect_json(r: Rect) -> Value {
 
 /// How its terminal is doing, and what runs there.
 fn status_json(w: &Workspace, p: &Pane) -> Value {
+    let say = |said: &Said| w.languages.show(said).text().to_string();
     json!({
         "state": p.status.as_str(),
-        "note": p.note(),
-        "refused": p.refusal(),
+        "note": p.note().as_ref().map(say),
+        "refused": p.refusal().map(say),
         "exit_code": match p.status { Status::Exited(code) => code.map(Value::from), _ => None },
-        "title": p.shown_title(),
+        "title": say(&p.shown_title()),
         // Whether its machine lists its terminal kept.
         "kept": p.terminal.as_ref().and_then(|t| w.listed(&p.machine, t)).map(|t| t.keep),
         // The catalog program running there, by its id.
@@ -112,7 +114,7 @@ fn status_json(w: &Workspace, p: &Pane) -> Value {
 }
 
 /// Who drives its terminal, who asks to, and what the pane says of it.
-fn control_json(p: &Pane) -> Value {
+fn control_json(w: &Workspace, p: &Pane) -> Value {
     json!({
         "driving": p.is_driving(),
         "driver": p.presence.driver.as_ref().map(|d| d.name.clone()),
@@ -126,7 +128,7 @@ fn control_json(p: &Pane) -> Value {
             "fingerprint": p.askers()[0].fingerprint.map(|f| f.short()),
             "others": p.askers()[1..].iter().map(|m| m.name.clone()).collect::<Vec<_>>(),
         })),
-        "announced": p.announcement().map(|a| json!({"text": a.text, "needs_you": a.needs_you})),
+        "announced": p.announcement().map(|a| json!({"text": w.languages.show(&a.says.whole()).text(), "needs_you": a.needs_you})),
         // How many others watch its terminal: closing it while any
         // do leaves it running.
         "others": p.presence.others().count(),
@@ -135,13 +137,13 @@ fn control_json(p: &Pane) -> Value {
 
 /// Its own screen: bells, its agent, selection, cursor and scroll, and
 /// what it last drew.
-fn screen_json(p: &Pane, terminal_rect: Option<Rect>) -> Value {
+fn screen_json(w: &Workspace, p: &Pane, terminal_rect: Option<Rect>) -> Value {
     let (cursor_col, cursor_row) = p.screen.cursor();
     let scroll = p.screen.scrollbar();
     json!({
         "cropped": p.is_cropped(),
         "marked_text": p.marked,
-        "error": p.error,
+        "error": p.error.as_ref().map(|why| w.languages.show(&why.words()).text().to_string()),
         "bells": p.bells,
         "replies_dropped": p.replies_dropped,
         "bell_shown": p.bell_shown(),

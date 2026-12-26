@@ -1,8 +1,11 @@
 //! The joins this app is asked about: one asked at a time, the rest
 //! waiting, and the answer.
 
-use super::super::super::share::{Question, ShareEffect};
+use super::super::super::share::{Question, ShareEffect, Told};
 use super::super::{Effect, Workspace};
+use crate::language::Theirs;
+use crate::language::messages::sharing;
+use crate::language::messages::words;
 use std::time::Instant;
 
 impl Workspace {
@@ -32,7 +35,7 @@ impl Workspace {
         self.pending_questions.retain(|p| (p.ask, p.join) != (q.ask, q.join));
         let Some(share) = self.win_mut().share.as_mut() else { return };
         if !yes {
-            share.said = Some(format!("{} wasn't let in", q.name));
+            share.said = Some(Told::Refused(sharing::not_let_in(Theirs::name(&q.name)).into()));
         }
         self.effects.push(Effect::Share(ShareEffect::Confirm { ask: q.ask, join: q.join, yes }));
         self.share_next_question();
@@ -68,7 +71,10 @@ impl Workspace {
             None => !self.overlay_busy(),
         };
         if !free {
-            self.say_short(format!("{} wants to join {session_name}", q.name), format!("{} · {session_name}", q.name));
+            self.say_short(
+                sharing::wants_to_join(Theirs::name(&q.name), Theirs::name(&session_name)),
+                words::joined(Theirs::name(&q.name), Theirs::name(&session_name)),
+            );
             self.pending_questions.push(q);
             return;
         }

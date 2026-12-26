@@ -1,16 +1,27 @@
 //! Tooltips: the label of what the pointer is over, drawn in a small box
 //! beside it, for the things whose own drawing doesn't say it.
 
+use super::canvas::{Canvas, Type};
 use super::scene::{Item, Look, Scene, Target, baseline};
 use super::text::{Face, Fonts};
 use crate::model::layout::Rect;
+
+/// Between a tooltip and the window's edge.
+const MARGIN: f32 = 4.0;
+/// Between a tooltip's side and its words.
+const PADDING: f32 = 8.0;
+/// The height of one of its lines.
+const LINE: f32 = 24.0;
 
 /// Whether hovering `target` shows its label as a tooltip: every
 /// icon-only button (client.md, "Icons"), and the rows whose text the
 /// tooltip completes (a machine's, a rail's).
 pub(super) fn has_tooltip(target: &Target) -> bool {
-    if let Target::Shells(hit) = target {
-        return shells_has_tooltip(*hit);
+    match target {
+        Target::Shells(hit) => return shells_has_tooltip(*hit),
+        Target::Worktrees(_, hit) => return worktrees_has_tooltip(hit),
+        Target::Changes(_, hit) => return changes_has_tooltip(hit),
+        _ => {}
     }
     matches!(
         target,
@@ -54,16 +65,21 @@ pub(super) fn has_tooltip(target: &Target) -> bool {
             | Target::AddMachine
             | Target::UpdatePill
             | Target::NotUpdated
+            | Target::FooterNote
             | Target::GitMenu(crate::model::git_menu::Hit::Row { dimmed: true, .. })
             | Target::History(_, super::history::Hit::Resume { dimmed: true, .. })
-            | Target::Changes(_, crate::model::changes::Hit::Actions(crate::model::git_actions::Hit::Menu))
-            | Target::Changes(
-                _,
-                crate::model::changes::Hit::StageAll
-                    | crate::model::changes::Hit::UnstageAll
-                    | crate::model::changes::Hit::Discard(_)
-                    | crate::model::changes::Hit::DiscardHunk(_),
-            )
+    )
+}
+
+fn changes_has_tooltip(hit: &crate::model::changes::Hit) -> bool {
+    use crate::model::changes::Hit;
+    matches!(
+        hit,
+        Hit::Actions(crate::model::git_actions::Hit::Menu)
+            | Hit::StageAll
+            | Hit::UnstageAll
+            | Hit::Discard(_)
+            | Hit::DiscardHunk(_)
     )
 }
 
@@ -79,6 +95,35 @@ fn group_tooltip_suppressed(target: &Target, w: &crate::model::workspace::Worksp
     )
 }
 
+fn worktrees_has_tooltip(hit: &crate::model::worktrees::Hit) -> bool {
+    use crate::model::worktrees::Hit;
+    matches!(hit, Hit::Branch(_) | Hit::Repository(_) | Hit::Made(_) | Hit::LastCommit(_))
+}
+
+/// Whether `target` is a choice whose words are cut when they are long: its
+/// tooltip shows only then.
+fn is_choice(target: &Target) -> bool {
+    use crate::model::quick_start::Hit;
+    matches!(target, Target::Setting(..) | Target::QuickStart(Hit::Language(_)))
+}
+
+/// Whether words drawn in `at` are cut.
+fn holds_cut_words(s: &Scene, at: Rect) -> bool {
+    s.items
+        .iter()
+        .any(|item| matches!(item, Item::Text { x, baseline, text, .. } if text.is_cut() && at.contains(*x, *baseline)))
+}
+
+/// Whether hovering `at` shows a tooltip that has all of `cut`, words drawn
+/// there and cut short.
+pub(super) fn completes(s: &Scene, at: (f32, f32), cut: &str) -> bool {
+    s.hit(at.0, at.1).is_some_and(|hit| {
+        hit.target == Target::FooterNote
+            || (has_tooltip(&hit.target) || is_choice(&hit.target))
+                && cut.split('…').all(|left| hit.label.text().contains(left))
+    })
+}
+
 /// Draw the tooltip of what the pointer is over, if it has one: under it,
 /// or over it at the window's foot, kept inside the window.
 pub(super) fn draw(s: &mut Scene, w: &crate::model::workspace::Workspace, look: &Look, fonts: &mut Fonts) {
@@ -86,34 +131,39 @@ pub(super) fn draw(s: &mut Scene, w: &crate::model::workspace::Workspace, look: 
     if group_tooltip_suppressed(target, w) {
         return;
     }
-    let icon_only = has_tooltip(target)
+    let completes = has_tooltip(target)
         || matches!(target, Target::Session { .. })
-            && s.hits.iter().any(|h| &h.target == target && h.label.contains(" · "));
+            && s.hits.iter().any(|h| &h.target == target && h.label.text().contains(" · "));
     let Some(hit) = s.hits.iter().find(|h| &h.target == target).cloned() else { return };
-    if !icon_only || hit.label.is_empty() {
+    if !(completes || is_choice(target) && holds_cut_words(s, hit.rect)) || hit.label.text().is_empty() {
         return;
     }
     let ui = &look.theme.ui;
     let size = look.ui_size * 12.0 / 13.0;
-    let tw = fonts.measure(Face::Ui, size, &hit.label);
-    let (w, h) = (tw + 16.0, 24.0);
+    let set = Type { face: Face::Ui, size, colour: ui.text };
+    let mut c = Canvas { s, look, fonts };
+    let most = (c.s.size.0 - 2.0 * (MARGIN + PADDING)).max(0.0);
+    let lines = c.wrap(set, &hit.label, most);
+    let widest = lines.iter().map(|line| c.measure(set, line.text())).fold(0.0, f32::max);
+    let (w, h) = (widest + 2.0 * PADDING, LINE * lines.len() as f32);
     let mut x = (hit.rect.x + hit.rect.w / 2.0 - w / 2.0).round();
-    x = x.clamp(4.0, (s.size.0 - w - 4.0).max(4.0));
+    x = x.clamp(MARGIN, (s.size.0 - w - MARGIN).max(MARGIN));
     let mut y = hit.rect.bottom() + 6.0;
-    if y + h > s.size.1 - 4.0 {
+    if y + h > s.size.1 - MARGIN {
         y = hit.rect.y - 6.0 - h;
     }
-    let tip = Rect::new(x, y, w, h);
-    s.boxed(tip, ui.selected, ui.button_border, 1.0, 5.0);
-    s.items.push(Item::Text {
-        x: x + 8.0,
-        baseline: baseline(fonts, Face::Ui, size, y, h),
-        face: Face::Ui,
-        size,
-        spacing: 0.0,
-        colour: ui.text,
-        text: hit.label,
-    });
+    s.boxed(Rect::new(x, y, w, h), ui.selected, ui.button_border, 1.0, 5.0);
+    for (n, text) in lines.into_iter().enumerate() {
+        s.items.push(Item::Text {
+            x: x + PADDING,
+            baseline: baseline(fonts, Face::Ui, size, y + LINE * n as f32, LINE),
+            face: Face::Ui,
+            size,
+            spacing: 0.0,
+            colour: ui.text,
+            text,
+        });
+    }
 }
 
 #[cfg(test)]

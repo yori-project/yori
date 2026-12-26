@@ -1,5 +1,6 @@
 //! Catalogue navigation belongs to the visible Extensions section.
 use super::*;
+use crate::language::{Message, Said, Theirs, messages::extensions as says};
 use crate::model::icon::Icon;
 #[derive(Default)]
 pub(crate) struct Browser {
@@ -25,7 +26,7 @@ pub(crate) struct Catalog {
     pub listed: Vec<Entry>,
     pub installed: Vec<Entry>,
     /// What the person should know about the catalogue; `None` when it is current.
-    pub status: Option<&'static str>,
+    pub status: Option<Message>,
 }
 pub(crate) struct Entry {
     pub package: Arc<Package>,
@@ -40,26 +41,28 @@ pub(crate) struct Listing {
     pub images: Vec<Icon>,
 }
 impl Entry {
-    pub fn provenance(&self) -> &'static str {
+    pub fn provenance(&self) -> Message {
         match &self.listing {
-            Some(l) if l.official => "Official",
-            Some(_) => "Community",
-            None => "Direct URL",
+            Some(l) if l.official => says::official(),
+            Some(_) => says::community(),
+            None => says::direct_url(),
         }
     }
-    pub fn publisher(&self) -> &str {
+    pub fn publisher(&self) -> Said {
         match &self.listing {
-            Some(listing) => &listing.publisher,
-            None if self.package.portable() => "Publisher not listed",
-            None => &self.package.team,
+            Some(listing) => Theirs::name(&listing.publisher).into(),
+            None if self.package.portable() => says::no_publisher().into(),
+            None => Theirs::name(&self.package.team).into(),
         }
     }
-    pub fn description(&self) -> &str {
-        self.listing.as_ref().map_or("Installed from GitHub", |l| &l.description)
+    pub fn description(&self) -> Said {
+        self.listing.as_ref().map_or_else(|| says::from_github().into(), |l| Theirs::typed(&l.description).into())
     }
     fn matches(&self, query: &str) -> bool {
-        [&self.package.name, &self.package.repository, self.description(), self.publisher()]
-            .iter()
+        let listed = self.listing.as_ref().map(|l| [&l.publisher, &l.description]);
+        [&self.package.name, &self.package.repository, &self.package.team]
+            .into_iter()
+            .chain(listed.into_iter().flatten())
             .any(|s| s.to_lowercase().contains(query))
     }
 }
@@ -266,7 +269,7 @@ impl Panel {
         {
             self.browser.loading = None;
             self.browser.wanted = None;
-            self.browser.catalog = Catalog { status: Some("Could not start registry worker"), ..Default::default() };
+            self.browser.catalog = Catalog { status: Some(says::not_started()), ..Default::default() };
         }
     }
     fn begin(&mut self, intent: Intent, deliver: impl Fn(Delivery) -> bool + Send + 'static) {
@@ -302,12 +305,12 @@ impl Panel {
 #[cfg(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64")))]
 use super::runtime::{browse, inspect_choice};
 #[cfg(not(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64"))))]
-fn browse() -> Result<Catalog, &'static str> {
-    Err("Unsupported platform")
+fn browse() -> Result<Catalog, Message> {
+    Err(says::not_here())
 }
 #[cfg(not(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64"))))]
-fn inspect_choice(_: &str, _: Option<&Package>) -> Result<Package, &'static str> {
-    Err("Unsupported platform")
+fn inspect_choice(_: &str, _: Option<&Package>) -> Result<Package, Message> {
+    Err(says::not_here())
 }
 
 #[test]
@@ -323,7 +326,7 @@ fn leaving_settings_discards_search_and_late_catalogue_replies() {
     assert_eq!(panel.browser.query, "sample");
     panel.exit_browser();
     let generation = panel.generation;
-    panel.receive(Delivery { instance, result: Err("late failure") });
+    panel.receive(Delivery { instance, result: Err(says::stopped()) });
     assert_eq!(panel.generation, generation);
     assert!(panel.browser.query.is_empty());
     assert!(panel.side_visible());

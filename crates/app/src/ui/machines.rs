@@ -11,19 +11,22 @@ mod home_relay;
 mod plan;
 mod relay;
 pub(crate) mod relay_warning;
+mod this_machine;
 mod version;
 
 use super::scene::{Item, Look, Scene, Target, baseline, over};
 use super::text::{Face, Fonts};
+use crate::language::Shown;
+use crate::language::Theirs;
+use crate::language::messages::machines;
 use crate::model::layout::Rect;
-use crate::model::machines::Reach;
 use crate::model::settings_width::{CARD_GAP, machine_card_columns};
 use crate::model::theme::Rgba;
-use crate::model::workspace::{Workspace, grouped};
+use crate::model::workspace::Workspace;
 use card::card;
-use home_relay::{draw_home_relay, home_relay_plan};
+pub(super) use plan::port_stays;
 use plan::{Plan, plan};
-use version::{draw_version, version_plan};
+use this_machine::{this_height, this_machine};
 
 /// Inside a card.
 const PAD: f32 = 16.0;
@@ -57,7 +60,7 @@ pub(super) struct Ink<'a> {
 }
 
 #[allow(clippy::too_many_arguments)] // one run of text: where, in what, and what
-fn text(s: &mut Scene, fonts: &Fonts, face: Face, size: f32, x: f32, y: f32, h: f32, colour: Rgba, t: String) {
+fn text(s: &mut Scene, fonts: &Fonts, face: Face, size: f32, x: f32, y: f32, h: f32, colour: Rgba, t: Shown) {
     s.items.push(Item::Text {
         x,
         baseline: baseline(fonts, face, size, y, h),
@@ -69,24 +72,6 @@ fn text(s: &mut Scene, fonts: &Fonts, face: Face, size: f32, x: f32, y: f32, h: 
     });
 }
 
-/// `t` broken into lines at most `width` wide, at spaces.
-pub(crate) fn wrap(fonts: &mut Fonts, face: Face, size: f32, t: &str, width: f32) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut line = String::new();
-    for word in t.split(' ') {
-        let tried = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-        if !line.is_empty() && fonts.measure(face, size, &tried) > width {
-            lines.push(std::mem::replace(&mut line, word.to_string()));
-        } else {
-            line = tried;
-        }
-    }
-    if !line.is_empty() {
-        lines.push(line);
-    }
-    lines.into_iter().map(|l| fonts.fit(face, size, &l, width)).collect()
-}
-
 /// A small pill button, right edge at `right`: its rect.
 #[allow(clippy::too_many_arguments)] // a button: where, what it does, and how it looks
 pub(super) fn button(
@@ -95,20 +80,21 @@ pub(super) fn button(
     fonts: &mut Fonts,
     right: f32,
     y: f32,
-    label: &str,
+    label: impl Into<Shown>,
     target: Target,
-    name: String,
+    name: impl Into<Shown>,
     danger: bool,
 ) -> Rect {
     let ui = &look.theme.ui;
     let size = look.ui_size * 12.0 / 13.0;
-    let w = fonts.measure(Face::UiMedium, size, label) + 20.0;
+    let label = label.into();
+    let w = fonts.measure(Face::UiMedium, size, label.text()) + 20.0;
     let r = Rect::new(right - w, y, w, BUTTON);
     let hovered = look.hover.as_ref() == Some(&target);
     let fill = if hovered { ui.selected } else { over(ui.text.with_alpha(0.1), ui.pane) };
     let (fill, colour) = if danger { (ui.needs_you.with_alpha(0.12), ui.needs_you_text) } else { (fill, ui.secondary) };
     s.rect(r, fill, r.h / 2.0);
-    text(s, fonts, Face::UiMedium, size, r.x + 10.0, r.y, r.h, colour, label.to_string());
+    text(s, fonts, Face::UiMedium, size, r.x + 10.0, r.y, r.h, colour, label);
     s.hit_area(r, target, name);
     r
 }
@@ -123,10 +109,10 @@ fn field(
     r: Rect,
     face: Face,
     shown: &str,
-    placeholder: &str,
+    placeholder: Shown,
     typing: bool,
     target: Target,
-    name: String,
+    name: Shown,
 ) {
     let ui = &look.theme.ui;
     let size = look.ui_size;
@@ -141,143 +127,20 @@ fn field(
     s.boxed(r, ui.field, border, 1.0, 10.0);
     let room = (r.w - 24.0).max(0.0);
     if shown.is_empty() {
-        let p = fonts.fit(face, size, placeholder, room);
+        let p = fonts.fit_shown(face, size, placeholder, room);
         text(s, fonts, face, size, r.x + 10.0, r.y, r.h, ui.label, p);
     } else if typing {
         let visible = fonts.fit_tail(face, size, shown, room);
-        text(s, fonts, face, size, r.x + 10.0, r.y, r.h, ui.text, visible);
+        text(s, fonts, face, size, r.x + 10.0, r.y, r.h, ui.text, look.show(Theirs::typed(visible)));
     } else {
         let visible = fonts.fit(face, size, shown, room);
-        text(s, fonts, face, size, r.x + 10.0, r.y, r.h, ui.text, visible);
+        text(s, fonts, face, size, r.x + 10.0, r.y, r.h, ui.text, look.show(Theirs::typed(visible)));
     }
     if typing && look.focused {
         let w = if shown.is_empty() { 0.0 } else { fonts.measure(face, size, shown).min(room) };
         s.rect(Rect::new((r.x + 11.0 + w).round(), r.y + 7.0, 1.5, r.h - 14.0), ui.accent, 0.0);
     }
     s.hit_area(r, target, name);
-}
-
-/// This machine's card's height at `width`.
-fn this_height(w: &Workspace, look: &Look, fonts: &mut Fonts, width: f32) -> f32 {
-    let inner = width - 2.0 * PAD;
-    let narrow = inner < WIDE;
-    if w.machines.remote_only {
-        return PAD + LINE + 26.0 + 8.0 + if narrow { LINE } else { 0.0 } + ROW + 4.0 + LINE + PAD;
-    }
-    let m = w.machines.local();
-    let version = version_plan(w, look, fonts, m, inner);
-    let home_relay = home_relay_plan(w, look, fonts, m, inner);
-    PAD + LINE
-        + 26.0
-        + 8.0
-        + if narrow { LINE } else { 0.0 }
-        + ROW
-        + 4.0
-        + 2.0 * LINE
-        + 10.0
-        + 1.0
-        + 8.0
-        + version.height
-        + home_relay.height
-        + PAD
-        - 8.0
-}
-
-/// This machine's card: read-only, its name and fingerprint; and the
-/// version it runs, which it can be updated from.
-fn this_machine(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, x: f32, y: f32, width: f32) -> f32 {
-    let ui = &look.theme.ui;
-    let base = look.ui_size;
-    let small = base * 12.0 / 13.0;
-    let m = w.machines.local();
-    let inner = width - 2.0 * PAD;
-    let narrow = inner < WIDE;
-    let height = this_height(w, look, fonts, width);
-    let rect = Rect::new(x, y, width, height);
-    s.rect(rect, over(ui.text.with_alpha(0.035), ui.pane), 14.0);
-    let left = x + PAD;
-    let right = x + width - PAD;
-    let mut y = y + PAD;
-    let heading = if w.machines.remote_only { "This device" } else { "This machine" };
-    text(s, fonts, Face::UiMedium, small, left, y, LINE, ui.label, heading.into());
-    y += LINE;
-    super::sidebar::state_dot(s, look, left + 3.5, y + 13.0, &Reach::Local);
-    let name = fonts.fit(Face::UiSemibold, base * 15.0 / 13.0, &m.name, (inner - 96.0).max(0.0));
-    text(s, fonts, Face::UiSemibold, base * 15.0 / 13.0, left + 16.0, y, 26.0, ui.text, name);
-    let words = if w.machines.remote_only { "remote-only" } else { "local" };
-    let ww = fonts.measure(Face::Ui, small, words);
-    text(s, fonts, Face::Ui, small, right - ww, y, 26.0, ui.label, words.into());
-    y += 26.0 + 8.0;
-    let value_x = if narrow { left } else { left + LABEL };
-    text(s, fonts, Face::Ui, small, left, y, if narrow { LINE } else { ROW }, ui.label, "Fingerprint".into());
-    if narrow {
-        y += LINE;
-    }
-    let copy = button(
-        s,
-        look,
-        fonts,
-        right,
-        y + 1.0,
-        "Copy",
-        Target::CardCopy(m.id.clone()),
-        "Copy this machine's fingerprint".into(),
-        false,
-    );
-    let fp = fonts.fit(Face::Mono, small, &grouped(&m.id), (copy.x - value_x - 8.0).max(0.0));
-    text(s, fonts, Face::Mono, small, value_x, y, ROW, ui.text, fp);
-    if w.machine_settings.cards.get(&m.id).is_some_and(|c| c.copied) {
-        let cw = fonts.measure(Face::Ui, small, "Copied");
-        text(s, fonts, Face::Ui, small, copy.x - cw - 8.0, y, ROW, ui.running, "Copied".into());
-    }
-    y += ROW + 4.0;
-    this_machine_footer(Ink { s, w, look, fonts }, left, right, y);
-    height
-}
-
-/// The note and settings rows at the foot of this machine's card (remote-only
-/// devices show a brief description instead of local daemon settings).
-fn this_machine_footer(ink: Ink, left: f32, right: f32, mut y: f32) {
-    let Ink { s, w, look, fonts } = ink;
-    let ui = &look.theme.ui;
-    let small = look.ui_size * 12.0 / 13.0;
-    if w.machines.remote_only {
-        text(s, fonts, Face::Ui, small, left, y, LINE, ui.muted, "Connects directly to paired Linux servers.".into());
-        return;
-    }
-    // "Other machines call it this. Set `name` in `config.toml` to change
-    // it.", the setting and the file in the terminal's face.
-    text(s, fonts, Face::Ui, small, left, y, LINE, ui.muted, "Other machines call it this.".into());
-    y += LINE;
-    let mono = small * 0.95;
-    let mut lx = left;
-    for (t, face) in [
-        ("Set ", Face::Ui),
-        ("name", Face::Mono),
-        (" in ", Face::Ui),
-        ("config.toml", Face::Mono),
-        (" to change it.", Face::Ui),
-    ] {
-        let size = if face == Face::Mono { mono } else { small };
-        let colour = if face == Face::Mono { ui.secondary } else { ui.muted };
-        text(s, fonts, face, size, lx, y, LINE, colour, t.into());
-        lx += fonts.measure(face, size, t);
-    }
-    y += LINE + 10.0;
-    this_settings(Ink { s, w, look, fonts }, (left, right), y);
-}
-
-/// The version and relay rows at the foot of this machine's card.
-fn this_settings(ink: Ink, (left, right): (f32, f32), mut y: f32) {
-    let Ink { s, w, look, fonts } = ink;
-    let inner = right - left;
-    let m = w.machines.local();
-    let version = version_plan(w, look, fonts, m, inner);
-    let home_relay = home_relay_plan(w, look, fonts, m, inner);
-    s.rect(Rect::new(left, y, inner, 1.0), look.theme.ui.divider, 0.0);
-    y += 1.0 + 8.0;
-    let y = draw_version(s, w, look, fonts, &version, m, left, right, y);
-    draw_home_relay(Ink { s, w, look, fonts }, &home_relay, m, (left, right), y);
 }
 
 /// The Machines section in `area` (under the headings, to the pane's
@@ -296,8 +159,10 @@ pub(super) fn draw(ink: Ink, area: Rect, left: f32, width: f32) {
     let mut plans: Vec<Plan> = cards.iter().map(|m| plan(w, look, fonts, m, card_w)).collect();
     let rows = rows_of(&mut plans, columns);
     let this_h = this_height(w, look, fonts, width);
-    let intro = relay::intro(w, &plans).map(|t| wrap(fonts, Face::Ui, small, &t, width)).unwrap_or_default();
-    let lead_h = intro.len() as f32 * LINE + LINE + 8.0;
+    let intro = relay::intro(w, &plans).map(|t| fonts.wrap(Face::Ui, small, &look.show(t), width)).unwrap_or_default();
+    let lead = look.show(if plans.is_empty() { machines::dials_none() } else { machines::dials() });
+    let lead = fonts.wrap(Face::UiMedium, small, &lead, width);
+    let lead_h = (intro.len() + lead.len()) as f32 * LINE + 8.0;
     let cards_top = this_h + GAP + lead_h;
     let total = cards_top + rows.iter().map(|h| h + GAP).sum::<f32>().max(LINE) + 12.0;
     let scroll = revealed(w, &plans, columns, (cards_top, w.machine_settings.scroll, area.h));
@@ -310,20 +175,14 @@ pub(super) fn draw(ink: Ink, area: Rect, left: f32, width: f32) {
         this_machine(s, w, look, fonts, left, y, width);
     }
     y += this_h + GAP;
-    let lead = if plans.is_empty() {
-        "This home dials no other machine yet: + Add machine, in the sidebar, adds one."
-    } else {
-        "Machines this home dials"
-    };
     // What this machine's own relay is, before the cards that say each
     // machine's.
-    for line in intro {
-        text(s, fonts, Face::Ui, small, left, y, LINE, ui.label, line);
+    let intro = intro.into_iter().map(|line| (Face::Ui, line));
+    for (face, line) in intro.chain(lead.into_iter().map(|line| (Face::UiMedium, line))) {
+        text(s, fonts, face, small, left, y, LINE, ui.label, line);
         y += LINE;
     }
-    let lead = fonts.fit(Face::UiMedium, small, lead, width);
-    text(s, fonts, Face::UiMedium, small, left, y, LINE, ui.label, lead);
-    y += LINE + 8.0;
+    y += 8.0;
     for (row, height) in plans.chunks(columns).zip(&rows) {
         if y + height > area.y && y < area.bottom() {
             for (i, p) in row.iter().enumerate() {

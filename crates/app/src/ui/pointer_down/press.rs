@@ -33,6 +33,7 @@ macro_rules! taken_above {
             | Target::AgentPicker(_)
             | Target::Panel(..)
             | Target::DismissInputWarning
+            | Target::Handover(_)
             | Target::NewTabItem(..)
             | Target::NewTabOutside
             | Target::NewTabCard
@@ -67,6 +68,7 @@ macro_rules! chrome {
             | Target::UpdateAll
             | Target::UpdatePill
             | Target::NotUpdated
+            | Target::FooterNote
             | Target::AddMachine
             | Target::ToggleSidebar
             | Target::RailAgents
@@ -136,6 +138,7 @@ impl App {
             | Target::UpdateAll
             | Target::UpdatePill
             | Target::NotUpdated
+            | Target::FooterNote
             | Target::AddMachine
             | Target::ToggleSidebar
             | Target::RailAgents
@@ -182,6 +185,7 @@ impl App {
             | Target::FontField
             | Target::SettingsPage
             | Target::PrivacyPolicy
+            | Target::EditLanguageFile
             | Target::SettingsSection(_)
             | Target::Snippets(_)
             | Target::QuickActionsSettings(_)

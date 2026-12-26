@@ -57,6 +57,17 @@ more entries (the stand-in agent).
   `resume` with that id (client.md, The session history tab). In the
   first catalog only the first agent has them, the only one checked
   that takes an id to start with.
+- **A first prompt**: an agent entry may have `prompt`, its argv pieces
+  after `start` and `conversation` with `{prompt}`, an argument of its own,
+  for the text. A snippet for that agent (client.md, "Where one runs")
+  starts it so. The pieces before it must make the program take whatever
+  follows as a prompt, never as an option or a command of its own, checked
+  against the program itself before an entry has them. Where a program looks
+  for its commands even after them, `prompt_pad_single_word = true` puts a
+  space after a prompt of one word, which no command has. `resume` never has
+  a prompt. An agent without the form starts with none, and a snippet types
+  into it only once it is open. `shell` is no entry's id: a snippet's
+  `target` has it for the machine's own shell.
 - The **new-tab menu** (the strip's `+`, `tab.new-menu`) offers a terminal,
   then the agents installed on the focused pane's machine, numbered 1–9.
   The pin quick actions offer the **favourite agent** (the `agent`
@@ -70,6 +81,30 @@ more entries (the stand-in agent).
   you, Finished, Working, Idle and Exited (client.md). A
   terminal whose own program was the agent stays listed as exited; one
   where the shell came back leaves the list.
+
+## Fork conversation
+
+Choose **Fork conversation** in the terminal pane menu or Jump anywhere
+(`terminal.fork-conversation` in `keys.toml`, no default key or arguments).
+A machine owner can fork a live, owner-started Codex or Claude Code
+conversation in a private session. The original keeps running. The new
+private tab starts on the same machine in the same folder. Both programs
+can edit the same files. A turn in progress may be missing from the
+agent's saved history.
+
+The menu remembers the pane, machine and exact terminal you clicked.
+Changing focus leaves the target unchanged. If that terminal disappears
+or is replaced, the row dims. Jump anywhere uses the focused pane when
+you run the command. The app sends the terminal's stable ID, the new
+pane's size and `keep_terminals`. The daemon identifies the conversation
+and starts the native fork.
+
+A definite refusal closes the pending tab and shows the reason in the
+footer. With an older peer the client asks for an update before sending
+anything. If the answer is lost or the new terminal can't be confirmed,
+the tab explains that the outcome is unknown. A fork may already exist.
+Check that machine's sessions before trying again. Yori never retries
+automatically.
 
 ## What people see
 

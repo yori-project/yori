@@ -8,9 +8,12 @@ use super::super::scene::Target;
 use super::super::text::Face;
 use super::icons::{self, Icon};
 use super::{COLUMN, Sizes, cards, composer, list, people};
+use crate::language::messages::{chat as says, words};
+use crate::language::{Said, Theirs};
 use crate::model::chat::panel::{Hit, Panel, View};
 use crate::model::chat::people::Person;
 use crate::model::chat::{Chat, ChatKey};
+use crate::model::commands::Command;
 use crate::model::layout::Rect;
 use crate::model::workspace::Workspace;
 
@@ -76,38 +79,36 @@ fn header(c: &mut Canvas, at: &Place, people: &[Person], expanded: bool, z: Size
     let text_w = (r.w - left - right - buttons_w - z.px(10.0)).max(0.0);
     let title = Type { face: Face::UiSemibold, size: z.px(15.0), colour: ui.text };
     let (title_h, sub_h) = (z.px(20.0), z.px(16.0));
-    c.fitted(Rect::new(r.x + left, r.y + top, text_w, title_h), title, &format!("Chat · {}", at.session()));
+    let title_words = c.look.show(words::joined(Command::Chat.title(), Theirs::name(at.session())));
+    c.fitted_shown(Rect::new(r.x + left, r.y + top, text_w, title_h), title, title_words);
     let devices: usize = people.iter().map(|p| p.devices.len()).sum();
-    let sub = match at.panel.view {
-        View::Chat => format!("{} · end-to-end encrypted", count(people.len(), "person", "people")),
-        View::People => {
-            format!("{} · {}", count(people.len(), "person", "people"), count(devices, "device", "devices"))
-        }
+    let beside = match at.panel.view {
+        View::Chat => says::encrypted(),
+        View::People => says::devices(devices as u64),
     };
+    let sub = c.look.show(words::joined(says::people(people.len() as u64), beside));
     let sub_set = Type { face: Face::Ui, size: z.px(12.0), colour: ui.label };
-    c.fitted(Rect::new(r.x + left, r.y + top + title_h + z.px(2.0), text_w, sub_h), sub_set, &sub);
+    c.fitted_shown(Rect::new(r.x + left, r.y + top + title_h + z.px(2.0), text_w, sub_h), sub_set, sub);
     let y = r.y + top + (title_h + sub_h + z.px(2.0) - button) / 2.0;
     let x = r.right() - right - buttons_w;
-    let (expand_icon, expand_label) =
-        if expanded { (Icon::Shrink, "Back beside the panes") } else { (Icon::Expand, "Expand chat") };
+    let (expand_icon, expand_label) = if expanded {
+        (Icon::Shrink, says::beside_panes().into())
+    } else {
+        (Icon::Expand, Command::ExpandChat.title())
+    };
     round_button(c, Rect::new(x, y, button, button), expand_icon, Hit::Expand, expand_label);
     round_button(
         c,
         Rect::new(x + button + z.px(6.0), y, button, button),
         Icon::Collapse,
         Hit::Collapse,
-        "Collapse chat",
+        Command::CollapseChat.title(),
     );
     top + title_h + z.px(2.0) + sub_h + z.px(10.0)
 }
 
-/// "1 person", "3 people".
-pub(super) fn count(n: usize, one: &str, many: &str) -> String {
-    if n == 1 { format!("1 {one}") } else { format!("{n} {many}") }
-}
-
 /// A 30 px round button with an icon, its hit and its label.
-pub(super) fn round_button(c: &mut Canvas, rect: Rect, icon: Icon, hit: Hit, label: &str) {
+pub(super) fn round_button(c: &mut Canvas, rect: Rect, icon: Icon, hit: Hit, label: impl Into<Said>) {
     let ui = c.ui();
     let hovered = c.look.hover.as_ref() == Some(&Target::Chat(hit));
     let fill = if hovered { ui.button_border } else { ui.selected };
@@ -119,7 +120,7 @@ pub(super) fn round_button(c: &mut Canvas, rect: Rect, icon: Icon, hit: Hit, lab
         Rect::new(rect.x + (rect.w - side) / 2.0, rect.y + (rect.h - side) / 2.0, side, side),
         ui.muted,
     );
-    c.s.hit_area(rect, Target::Chat(hit), label);
+    c.s.hit_area(rect, Target::Chat(hit), c.look.show(label));
 }
 
 /// The chat view: the people strip, the list with its cards, the banner,
@@ -171,16 +172,18 @@ fn people_strip(c: &mut Canvas, people: &[Person], area: Rect, z: Sizes) -> f32 
         x += avatar;
     }
     let devices: usize = people.iter().map(|p| p.devices.len()).sum();
-    let right = format!("{} ›", count(devices, "device", "devices"));
+    let right = c.look.show(says::see_devices(says::devices(devices as u64)));
     let right_set = Type { face: Face::Ui, size: z.px(12.0), colour: ui.label };
-    let right_w = c.measure(right_set, &right);
+    let right_w = c.measure(right_set, right.text());
     c.text(Rect::new(card.right() - z.px(12.0) - right_w, card.y, right_w, card.h), right_set, right);
-    let names: Vec<&str> = people.iter().map(Person::called).collect();
+    let names = Said::list(people.iter().map(Person::called)).map(|names| c.look.show(names));
     let names_set = Type { face: Face::Ui, size: z.px(12.5), colour: ui.secondary };
     let names_x = x + z.px(10.0);
     let room = (card.right() - z.px(24.0) - right_w - names_x).max(0.0);
-    c.fitted(Rect::new(names_x, card.y, room, card.h), names_set, &names.join(", "));
-    c.s.hit_area(card, hit, "People and devices");
+    if let Some(names) = names {
+        c.fitted_shown(Rect::new(names_x, card.y, room, card.h), names_set, names);
+    }
+    c.s.hit_area(card, hit, c.look.show(says::people_and_devices()));
     card.h + z.px(6.0)
 }
 
@@ -190,5 +193,9 @@ pub(super) fn avatar(c: &mut Canvas, initials: &str, colour: usize, rect: Rect, 
     c.s.rect(rect, colour.colour, rect.w / 2.0);
     let set = Type { face: Face::UiSemibold, size, colour: colour.text };
     let w = c.measure(set, initials);
-    c.text(Rect::new((rect.x + (rect.w - w) / 2.0).round(), rect.y, w, rect.h), set, initials.to_string());
+    c.text(
+        Rect::new((rect.x + (rect.w - w) / 2.0).round(), rect.y, w, rect.h),
+        set,
+        c.look.show(Theirs::initials(initials)),
+    );
 }

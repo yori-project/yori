@@ -6,6 +6,8 @@
 
 use super::super::files::{Read, give_read};
 use super::super::{Effect, Workspace};
+use crate::language::Said;
+use crate::language::messages::refusals;
 use crate::model::changes::{GitDone, GitJob, Hit as DiffHit};
 use crate::model::files::{Asker, Refusal};
 use crate::model::layout::PaneId;
@@ -36,14 +38,14 @@ impl Workspace {
     /// Show the files of the worktree at `path` in tab `pane`: its
     /// tree from its own folder, and its changes since what its daemon
     /// compared it with.
-    pub(super) fn show_worktree(&mut self, pane: PaneId, path: &Path) -> Result<(), String> {
-        let view = self.worktrees.views.get(&pane).ok_or("that worktrees tab has closed")?;
+    pub(super) fn show_worktree(&mut self, pane: PaneId, path: &Path) -> Result<(), Said> {
+        let view = self.worktrees.views.get(&pane).ok_or_else(refusals::worktrees_closed)?;
         let machine = view.machine.clone();
         let listing = self.worktrees.listings.get(&machine);
-        let (_, worktree) = listing.and_then(|l| l.find(path)).ok_or("that worktree is no longer listed")?;
+        let (_, worktree) = listing.and_then(|l| l.find(path)).ok_or_else(refusals::worktree_unlisted)?;
         let (mut detail, folders) = Detail::new(&machine, &view.machine_name, worktree, view.tab);
         let read = detail.want_changes();
-        let view = self.worktrees.views.get_mut(&pane).ok_or("that worktrees tab has closed")?;
+        let view = self.worktrees.views.get_mut(&pane).ok_or_else(refusals::worktrees_closed)?;
         view.selected = Some(path.to_path_buf());
         view.detail = Some(detail);
         self.list_for_tree(pane, &machine, folders);
@@ -135,7 +137,7 @@ impl Workspace {
         pane: Option<PaneId>,
         machine: &MachineId,
         job: GitJob,
-        result: Result<GitDone, String>,
+        result: Result<GitDone, Said>,
     ) {
         match pane.filter(|p| self.is_worktrees_tab(*p)) {
             Some(pane) => self.on_worktree_git_done(pane, job, result),
@@ -145,7 +147,7 @@ impl Workspace {
 
     /// What a [`GitJob`] asked for tab `pane`'s shown worktree found. An
     /// answer for a worktree no longer shown is dropped.
-    fn on_worktree_git_done(&mut self, pane: PaneId, job: GitJob, result: Result<GitDone, String>) {
+    fn on_worktree_git_done(&mut self, pane: PaneId, job: GitJob, result: Result<GitDone, Said>) {
         let Some(view) = self.worktrees.views.get_mut(&pane) else { return };
         let machine = view.machine.clone();
         let Some(detail) = view.detail.as_mut() else { return };
@@ -182,8 +184,8 @@ impl Workspace {
     pub(in super::super) fn on_worktree_text_read(
         &mut self,
         pane: PaneId,
-        result: Result<Read, String>,
-    ) -> Option<Result<Read, String>> {
+        result: Result<Read, Said>,
+    ) -> Option<Result<Read, Said>> {
         let Some(view) = self.worktrees.views.get_mut(&pane) else { return Some(result) };
         let machine = view.machine.clone();
         let next = view.on_text_read(|viewer| give_read(viewer, result));

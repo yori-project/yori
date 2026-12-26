@@ -24,6 +24,8 @@
 //! of its group ([`Workspace::settle_homes`]).
 
 pub(super) mod closing;
+mod confirmed;
+pub use confirmed::ForkRequest;
 mod edits;
 mod homes;
 mod machine_state;
@@ -35,6 +37,7 @@ mod saved;
 mod strip_view;
 
 use super::*;
+use crate::language::Said;
 use yori_client::{Axis as SAxis, PaneId as SPaneId, TabId as STabId};
 
 /// The most tabs open on this device.
@@ -107,6 +110,8 @@ pub(super) struct KeptTabs {
 pub(super) struct Strip {
     /// This app's edits not yet answered, in the order they were made.
     pub pending: Vec<Pending>,
+    /// Exact destinations confirmed by start replies, not yet listed.
+    pub confirmed: BTreeSet<Place>,
     /// The last edit's number.
     pub next_op: u64,
     /// The groups in this device's order.
@@ -184,7 +189,7 @@ pub struct Group {
     pub place: Option<Place>,
     /// Its label: the session's name, then the machine's after ` · `
     /// where it isn't this machine; empty for the window's own.
-    pub label: String,
+    pub label: Option<Said>,
     /// Its tabs, in order.
     pub tabs: Vec<TabId>,
     /// Shown from the launch cache: its machine hasn't answered since

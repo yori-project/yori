@@ -8,10 +8,11 @@ use super::{
     Action, Agent, Builtin, ChosenIcon, Definition, Does, FILE, Glyph, MAX_ACTIONS, MAX_PLACED, Machines, Opens, Panel,
     Placed, Runs, Surfaces, Tint, kept_label, read_lists,
 };
+use crate::language::Said;
 use crate::model::Problem;
 use crate::model::catalog;
 use crate::model::entry_id::{handle_of, is_well_made, usable_id};
-use crate::model::toml_text::{collect_spans, collect_table_spans, document, line_at};
+use crate::model::toml_text::{collect_spans, collect_table_spans, document, line_at, problem_of};
 use std::collections::{BTreeMap, HashSet};
 use std::ops::Range;
 use toml_edit::Table;
@@ -60,7 +61,10 @@ pub fn parse(text: &str, last: &Surfaces) -> Result<Parsed, Problem> {
     if let Some(item) = document.get("action") {
         let Some(entries) = item.as_array_of_tables() else {
             let line = item.span().map(|s| line_at(text, s.start));
-            return Err(Problem { line, message: "each quick action goes under an `[[action]]` of its own".into() });
+            return Err(Problem {
+                line,
+                message: Said::AsSent("each quick action goes under an `[[action]]` of its own".into()),
+            });
         };
         parsed.entries = entries.len();
         read_actions(text, entries.iter(), &mut parsed, &mut unusable);
@@ -159,14 +163,17 @@ impl Entry<'_> {
             let word = value.as_str().unwrap_or_default();
             let line = value.span().map(|s| line_at(self.text, s.start));
             match Placed::parse(word) {
-                None => problems.push(Problem { line, message: format!("this version has no quick action `{word}`") }),
+                None => problems.push(Problem {
+                    line,
+                    message: Said::AsSent(format!("this version has no quick action `{word}`")),
+                }),
                 Some(entry) if items.contains(&entry) => {
-                    problems.push(Problem { line, message: format!("`{word}` is in this group twice") });
+                    problems.push(Problem { line, message: Said::AsSent(format!("`{word}` is in this group twice")) });
                 }
                 Some(_) if items.len() == MAX_PLACED => {
                     problems.push(Problem {
                         line,
-                        message: format!("only the first {MAX_PLACED} of this group are shown"),
+                        message: Said::AsSent(format!("only the first {MAX_PLACED} of this group are shown")),
                     });
                     break;
                 }
@@ -239,7 +246,7 @@ impl Entry<'_> {
     /// `message`, at the line of `key`, else of the entry's header.
     fn problem(&self, key: &str, message: String) -> Problem {
         let at = self.table.key(key).and_then(|k| k.span()).or(self.table.span()).unwrap_or_default();
-        Problem { line: Some(line_at(self.text, at.start)), message }
+        Problem { line: Some(line_at(self.text, at.start)), message: Said::AsSent(message) }
     }
 
     fn place(&self, known_by_id: bool) -> EntryAt {
@@ -264,7 +271,7 @@ fn repository(slug: &str) -> Option<String> {
 
 /// `text`, which the app is to change, read; an error says to fix it first.
 pub(super) fn parse_to_edit(text: &str) -> Result<Parsed, String> {
-    parse(text, &Surfaces::default()).map_err(|p| format!("{FILE} {p}; fix it by hand first"))
+    parse(text, &Surfaces::default()).map_err(|p| format!("{}; fix it by hand first", problem_of(FILE, p)))
 }
 
 /// Remove unknown, self-referential, or nested-group entries from every
@@ -302,7 +309,7 @@ fn filter_group_items(
     for entry in entries {
         if let Placed::Action(id) = &entry {
             if let Some(message) = invalid_group_member(id, handle, sets) {
-                problems.push(Problem { line, message });
+                problems.push(Problem { line, message: Said::AsSent(message) });
                 continue;
             }
             if sets.unusable.contains(id) {

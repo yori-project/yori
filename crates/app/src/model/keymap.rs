@@ -10,6 +10,9 @@
 
 use super::Problem;
 use super::commands::Command;
+use crate::language::messages::config;
+use crate::language::messages::words;
+use crate::language::{Said, Theirs};
 use std::collections::HashMap;
 
 mod chord;
@@ -91,12 +94,12 @@ impl Keymap {
     /// Apply one section of `text`, `[app]` or `[attach]`: what it couldn't.
     fn apply_section(&mut self, text: &str, section: &str, value: &toml::Value) -> Vec<Problem> {
         let Some(entries) = value.as_table() else {
-            return vec![Problem::at(text, section, format!("`{section}` should be a table of keys"))];
+            return vec![Problem::at(text, section, config::table_is(Theirs::code(section)))];
         };
         match section {
             "app" => self.bind_all(text, entries),
             "attach" => self.apply_attach(text, entries),
-            _ => vec![Problem::at(text, section, format!("no section called `[{section}]`"))],
+            _ => vec![Problem::at(text, section, config::no_setting(Theirs::code(section)))],
         }
     }
 
@@ -117,21 +120,17 @@ impl Keymap {
         for (key, value) in entries {
             match (key.as_str(), value.as_str()) {
                 ("prefix", Some(v)) if is_attach_prefix(v) => self.attach_prefix = Some(v.to_string()),
-                ("prefix", _) => problems.push(Problem::at(
-                    text,
-                    key,
-                    "the attach prefix must be a Ctrl key, such as \"ctrl-a\"".to_string(),
-                )),
-                _ => problems.push(Problem::at(text, key, format!("no attach setting called `{key}`"))),
+                ("prefix", _) => problems.push(Problem::at(text, key, config::prefix_is())),
+                _ => problems.push(Problem::at(text, key, config::no_setting(Theirs::code(key)))),
             }
         }
         problems
     }
 
-    fn bind(&mut self, key: &str, value: &toml::Value) -> Result<(), String> {
+    fn bind(&mut self, key: &str, value: &toml::Value) -> Result<(), Said> {
         let chord = Chord::parse(key, self.platform)?;
         if !chord.cmd {
-            return Err(format!("`{key}` doesn't use cmd: app keys never take plain Ctrl or Alt from programs"));
+            return Err(config::key_without_cmd(Theirs::code(key)).into());
         }
         if let Some(table) = value.as_table() {
             let text = sent_text(key, table)?;
@@ -140,7 +139,7 @@ impl Keymap {
             return Ok(());
         }
         let Some(id) = value.as_str() else {
-            return Err(format!("`{key}` should name a command, as text, or be {{ send = \"text\" }}"));
+            return Err(config::key_is(Theirs::code(key)).into());
         };
         if id.is_empty() {
             self.bindings.remove(&chord);
@@ -192,20 +191,20 @@ impl Keymap {
 }
 
 /// The text key `key`'s `{ send = "text" }` sends.
-fn sent_text<'a>(key: &str, table: &'a toml::Table) -> Result<&'a str, String> {
+fn sent_text<'a>(key: &str, table: &'a toml::Table) -> Result<&'a str, Said> {
     match (table.get("send").and_then(|v| v.as_str()), table.len()) {
-        (Some(text), 1) if text.len() > MAX_SEND => Err(format!("`{key}` sends more than 64 KiB: paste it instead")),
+        (Some(text), 1) if text.len() > MAX_SEND => Err(config::sends_too_much(Theirs::code(key)).into()),
         (Some(text), 1) if !text.is_empty() => Ok(text),
-        (Some(_), 1) => Err(format!("`{key}` sends nothing: give it the text to send")),
-        _ => Err(format!("`{key}` should be {{ send = \"text\" }}, or name a command")),
+        (Some(_), 1) => Err(config::sends_nothing(Theirs::code(key)).into()),
+        _ => Err(config::key_is(Theirs::code(key)).into()),
     }
 }
 
 /// The command `id` names, if a key can run it alone.
-fn key_command(id: &str) -> Result<Command, String> {
-    let Some(command) = Command::from_id(id) else { return Err(format!("no command called `{id}`")) };
+fn key_command(id: &str) -> Result<Command, Said> {
+    let Some(command) = Command::from_id(id) else { return Err(config::no_command(Theirs::code(id)).into()) };
     if command.needs_argument() {
-        return Err(format!("`{id}` needs a target, so a key can't run it alone"));
+        return Err(config::command_needs_target(Theirs::code(id)).into());
     }
     Ok(command)
 }
@@ -215,6 +214,14 @@ fn is_attach_prefix(v: &str) -> bool {
     let Some(rest) = v.strip_prefix("ctrl-") else { return false };
     let mut c = rest.chars();
     matches!((c.next(), c.next()), (Some(ch), None) if ch.is_ascii_lowercase() || "]\\^_@[".contains(ch))
+}
+
+/// `words`, then the keys that do the same, if any do: "Close pane ⌘W".
+pub fn with_keys(words: impl Into<Said>, keys: Option<String>) -> Said {
+    match keys {
+        Some(keys) => words::with_keys(words, Theirs::keys(keys)).into(),
+        None => words.into(),
+    }
 }
 
 #[cfg(test)]

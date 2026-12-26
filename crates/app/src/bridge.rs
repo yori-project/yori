@@ -38,6 +38,7 @@
 //! sidebar says of it changes ("direct · 18 ms" to "19 ms", never each
 //! keepalive), so a connected machine wakes nothing while idle.
 
+mod answers;
 mod attached;
 mod chat;
 mod connect;
@@ -49,6 +50,7 @@ mod history;
 mod listing_news;
 mod machines;
 mod notice;
+mod open_apart;
 #[cfg(test)]
 mod played_daemon;
 mod run;
@@ -57,11 +59,16 @@ mod shells;
 mod updates;
 mod worktrees;
 
+use crate::language::messages::files;
+use crate::language::messages::refusals;
+use crate::language::{Said, Theirs};
 use crate::model::layout::PaneId;
 use crate::model::workspace::Effect;
+use answers::as_sent;
 use bytes::Bytes;
 pub use machines::reach_of;
 pub use notice::{Notice, NoticeGroup};
+pub(crate) use open_apart::open_apart;
 use run::run;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
@@ -91,10 +98,6 @@ pub const REDIAL_FIRST: std::time::Duration = std::time::Duration::from_millis(2
 /// exec after 10 s, so this only bounds a machine that
 /// stops answering meanwhile.
 pub const GIT_WAIT: std::time::Duration = std::time::Duration::from_secs(12);
-
-/// What leaving a session says while its machine isn't connected.
-const LEAVE_OFFLINE: &str =
-    "couldn't leave: that machine isn't connected now, and leaving gives up your access there, which it has to do";
 
 enum PaneCall {
     Input(Bytes),
@@ -274,39 +277,6 @@ impl Drop for Bridge {
     }
 }
 
-/// Start `argv` on this machine apart from the app (an
-/// editor opening a folder; a link's opener): no input or
-/// output, a process group of its own so the app's signals never reach it,
-/// reaped by a thread of its own so it never lingers as a zombie. Why it
-/// couldn't open `what`, if it couldn't.
-pub(crate) fn open_apart(argv: &[String], what: &str) -> Result<(), String> {
-    let (program, args) = argv.split_first().ok_or("nothing to run")?;
-    let mut cmd = std::process::Command::new(program);
-    cmd.args(args)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt as _;
-        cmd.process_group(0);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt as _;
-        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-        cmd.creation_flags(CREATE_NEW_PROCESS_GROUP);
-    }
-    let mut child = cmd.spawn().map_err(|e| format!("couldn't open {what}: {e}"))?;
-    std::thread::Builder::new()
-        .name("opened".into())
-        .spawn(move || {
-            let _ = child.wait();
-        })
-        .map_err(|e| format!("couldn't open {what}: {e}"))?;
-    Ok(())
-}
-
 /// Read `path` with `client` for a viewer, and make it ready to draw (on
 /// a blocking thread: highlighting a big file takes a while); nothing to
 /// make if its stamp is still `known`.
@@ -314,8 +284,8 @@ async fn read(
     client: &Client,
     path: String,
     known: Option<yori_client::files::Stamp>,
-) -> Result<crate::model::workspace::Read, String> {
-    let file = client.read_file(&path).await.map_err(|e| e.to_string())?;
+) -> Result<crate::model::workspace::Read, Said> {
+    let file = client.read_file(&path).await.map_err(as_sent)?;
     if known == Some(file.stamp) {
         return Ok(crate::model::workspace::Read { file: file.path, stamp: file.stamp, doc: None });
     }
@@ -324,7 +294,7 @@ async fn read(
         crate::model::workspace::Read { file: file.path, stamp: file.stamp, doc: Some(doc) }
     })
     .await
-    .map_err(|e| format!("making the file ready: {e}"))
+    .map_err(|e| files::unprepared(Theirs::error(e.to_string())).into())
 }
 
 /// Write `bytes` to `path` with `client`, returning the new stamp or a typed
@@ -341,9 +311,9 @@ async fn write_file(
         }
         Err(yori_client::Error::Refused(why)) => {
             let changed_on_disk = why.contains("changed since it was read");
-            Err(crate::model::workspace::WriteError { message: why, changed_on_disk })
+            Err(crate::model::workspace::WriteError { message: as_sent(why), changed_on_disk })
         }
-        Err(err) => Err(crate::model::workspace::WriteError { message: err.to_string(), changed_on_disk: false }),
+        Err(err) => Err(crate::model::workspace::WriteError { message: as_sent(err), changed_on_disk: false }),
     }
 }
 
@@ -369,7 +339,7 @@ fn git_wait(job: &crate::model::changes::GitJob) -> std::time::Duration {
     exec.and_then(|e| e.timeout).unwrap_or(GIT_WAIT) + std::time::Duration::from_secs(2)
 }
 
-async fn run_git(c: &Client, job: &crate::model::changes::GitJob) -> Result<crate::model::changes::GitDone, String> {
+async fn run_git(c: &Client, job: &crate::model::changes::GitJob) -> Result<crate::model::changes::GitDone, Said> {
     use crate::model::changes::{GitDone, GitJob};
     let run = async {
         match job {
@@ -386,8 +356,8 @@ async fn run_git(c: &Client, job: &crate::model::changes::GitJob) -> Result<crat
         }
     };
     match tokio::time::timeout(git_wait(job), run).await {
-        Ok(r) => r.map_err(|e| e.to_string()),
-        Err(_) => Err("the machine didn't answer".to_string()),
+        Ok(r) => r.map_err(as_sent),
+        Err(_) => Err(refusals::machine_silent().into()),
     }
 }
 

@@ -10,12 +10,15 @@ use super::super::effect::Effect;
 use super::super::prompt::{Asked, Prompt, ViewerAsked};
 use super::super::tabs::MAX_TABS;
 use super::{Read, WriteError, WrittenFile};
+use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::{files, refusals};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
 /// Give `viewer` a read's answer: its text, that it is unchanged, or why
 /// it couldn't be read.
-pub(in super::super) fn give_read(viewer: &mut Viewer, result: Result<Read, String>) {
+pub(in super::super) fn give_read(viewer: &mut Viewer, result: Result<Read, Said>) {
     viewer.reads += 1;
     match result {
         Ok(Read { file, stamp, doc: Some(doc) }) => {
@@ -35,12 +38,12 @@ impl Workspace {
     /// goes in the focused pane's session's group if that session is on
     /// the file's machine, else under "files · machine" at the strip's
     /// end; the 33rd closes the least recently shown.
-    pub fn open_file(&mut self, machine: &MachineId, path: &str) -> Result<(), String> {
+    pub fn open_file(&mut self, machine: &MachineId, path: &str) -> Result<(), Said> {
         if let Some(why) = self.refused_on(machine) {
             return Err(why);
         }
         if path.is_empty() {
-            return Err("that is a folder: expand it in the sidebar".into());
+            return Err(refusals::is_a_folder().into());
         }
         let existing =
             self.viewers.iter().find(|(_, v)| self.same_file(&v.machine, &v.path, (machine, path))).map(|(p, _)| *p);
@@ -53,7 +56,7 @@ impl Workspace {
         }
         let open = self.layout.tabs().len() + self.strip.unshown;
         if open >= MAX_TABS {
-            return Err(format!("at most {MAX_TABS} tabs are open on this device: close some first"));
+            return Err(refusals::too_many_tabs(Theirs::number(MAX_TABS)).into());
         }
         if self.viewers.len() >= MAX_VIEWERS
             && let Some(oldest) =
@@ -127,8 +130,8 @@ impl Workspace {
         let Some(v) = self.viewers.get(&pane) else { return };
         let name = v.name();
         self.win_mut().prompt = Some(Prompt {
-            text: format!("Close {name} and discard unsaved changes?"),
-            confirm: "Discard".into(),
+            text: files::close_question(Theirs::name(name)).into(),
+            confirm: files::discard().into(),
             dimmed: None,
             action: Asked::Viewer(ViewerAsked::Close(pane)),
             pane: Some(pane),
@@ -140,8 +143,8 @@ impl Workspace {
         let Some(v) = self.viewers.get(&pane) else { return };
         let name = v.name();
         self.win_mut().prompt = Some(Prompt {
-            text: format!("Reload {name} from disk and discard unsaved changes?"),
-            confirm: "Reload".into(),
+            text: files::reload_question(Theirs::name(name)).into(),
+            confirm: files::reload().into(),
             dimmed: None,
             action: Asked::Viewer(ViewerAsked::Reload(pane)),
             pane: Some(pane),
@@ -150,22 +153,23 @@ impl Workspace {
 
     /// Save viewer `pane`'s buffer to its machine's daemon (`force` skips the
     /// stamp check to overwrite a file changed on disk).
-    pub fn save_viewer(&mut self, pane: PaneId, force: bool) -> Result<(), String> {
-        let Some(v) = self.viewers.get(&pane) else { return Err("no file is shown".into()) };
+    pub fn save_viewer(&mut self, pane: PaneId, force: bool) -> Result<(), Said> {
+        let Some(v) = self.viewers.get(&pane) else { return Err(refusals::no_file_shown().into()) };
         let machine = v.machine.clone();
         if let Some(why) = self.removed(&machine) {
             return Err(why);
         }
-        let Some(v) = self.viewers.get_mut(&pane) else { return Err("no file is shown".into()) };
+        let Some(v) = self.viewers.get_mut(&pane) else { return Err(refusals::no_file_shown().into()) };
         if v.saving {
             return Ok(());
         }
         let Some(ed) = &v.editor else {
-            return Err("this file is read-only".into());
+            return Err(refusals::read_only_file().into());
         };
         let bytes = ed.to_bytes();
         if bytes.len() as u64 > yori_client::files::MAX_WRITE {
-            return Err(format!("file is too big to save (over {} MiB)", yori_client::files::MAX_WRITE >> 20));
+            let most = Theirs::number(yori_client::files::MAX_WRITE >> 20);
+            return Err(refusals::too_big_to_save(Theirs::name(v.name()), most).into());
         }
         let generation = ed.generation();
         let path = v.file.as_ref().and_then(|p| p.to_str()).unwrap_or(&v.path).to_string();
@@ -186,16 +190,14 @@ impl Workspace {
                 v.take_save_failure(err.message.clone(), err.changed_on_disk);
                 if err.changed_on_disk {
                     self.win_mut().prompt = Some(Prompt {
-                        text: format!(
-                            "{name} changed on disk since you opened it. Overwrite with your changes, or cancel and reload?"
-                        ),
-                        confirm: "Overwrite".into(),
+                        text: files::overwrite_question(Theirs::name(name)).into(),
+                        confirm: files::overwrite().into(),
                         dimmed: None,
                         action: Asked::Viewer(ViewerAsked::Overwrite(pane)),
                         pane: Some(pane),
                     });
                 } else {
-                    self.say(format!("couldn't save {name}: {}", err.message));
+                    self.say(files::cant_save(Theirs::name(name), err.message));
                 }
             }
         }
@@ -223,7 +225,7 @@ impl Workspace {
     }
 
     /// A read of viewer `pane`'s file came, or why not.
-    pub fn on_read(&mut self, pane: PaneId, result: Result<Read, String>) {
+    pub fn on_read(&mut self, pane: PaneId, result: Result<Read, Said>) {
         let Some(result) = self.on_worktree_text_read(pane, result) else { return };
         let Some(v) = self.viewers.get_mut(&pane) else { return };
         give_read(v, result);

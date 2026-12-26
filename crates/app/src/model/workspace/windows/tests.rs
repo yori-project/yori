@@ -1,5 +1,6 @@
 use super::super::tests::{T, connected, started_as, structured};
 use super::*;
+use crate::language::InEnglish;
 use crate::model::commands::Command;
 use yori_client::{Session, Started};
 
@@ -12,7 +13,7 @@ fn app(sessions: Vec<Session>) -> T {
 }
 
 fn titles(w: &Workspace) -> Vec<String> {
-    w.layout.window_tabs().iter().map(|t| w.tab_title(t.id)).collect()
+    w.layout.window_tabs().iter().map(|t| w.tab_title(t.id).in_english()).collect()
 }
 
 #[test]
@@ -58,7 +59,7 @@ fn a_tab_moves_between_windows_and_a_window_left_with_none_closes() {
     assert_eq!(w.layout.window_tabs().len(), 1);
     assert_eq!(w.layout.active().map(|t| t.id), Some(tab), "shown there");
     // A window's only tab doesn't move to a new window: it would be the same.
-    assert_eq!(w.tab_to_new_window(None), Err("it's this window's only tab".to_string()));
+    assert_eq!(w.tab_to_new_window(None).in_english(), Err("it's this window's only tab".to_string()));
     // Moved back, the second window has none left and closes.
     w.move_tab_to(tab, first).unwrap();
     assert_eq!(w.layout.windows(), [first]);
@@ -78,7 +79,7 @@ fn closing_a_window_closes_its_tabs_asking_first_when_a_terminal_would_end() {
     let before = terminals(&w);
     w.run(Command::CloseWindow, &[]).unwrap();
     let prompt = w.win().prompt.clone().expect("asked first");
-    assert_eq!(prompt.text, "Close 1 tab? 1 terminal ends.");
+    assert_eq!(prompt.text.in_english(), "Close 1 tab? 1 terminal ends.");
     assert_eq!(w.layout.windows(), [first, second], "nothing closed yet");
     w.answer(true);
     assert_eq!(w.layout.windows(), [first]);
@@ -199,7 +200,7 @@ fn at_most_eight_windows_are_open() {
         started_as(&mut w, Some(false));
     }
     assert_eq!(w.layout.windows().len(), MAX_WINDOWS);
-    assert_eq!(w.new_window(), Err("at most 8 windows are open".to_string()));
+    assert_eq!(w.new_window().in_english(), Err("at most 8 windows are open".to_string()));
     assert_eq!(w.layout.windows().len(), MAX_WINDOWS, "nothing opened");
 }
 
@@ -217,7 +218,7 @@ fn a_tab_new_from_elsewhere_goes_to_the_window_holding_its_sessions_tabs() {
     let mut api = structured("api", &["api-1", "api-2"], &[]);
     api.shared = false;
     w.on_sessions(vec![api]);
-    let tabs_there: Vec<String> = w.layout.tabs_in(second).iter().map(|t| w.tab_title(t.id)).collect();
+    let tabs_there: Vec<String> = w.layout.tabs_in(second).iter().map(|t| w.tab_title(t.id).in_english()).collect();
     assert_eq!(tabs_there.len(), 2, "{tabs_there:?}; here: {:?}", titles(&w));
 }
 
@@ -399,11 +400,11 @@ fn what_is_open_over_a_window_stays_in_it_whichever_window_is_acted_in() {
     // refusal said there is in its footer alone.
     w.enter(second);
     w.run(Command::CloseWindow, &[]).unwrap();
-    w.say("refused here".into());
+    w.say("refused here");
     w.enter(first);
     assert!(w.win().prompt.is_none(), "not over the first");
-    assert_ne!(w.footer().as_deref(), Some("refused here"));
+    assert_ne!(w.footer_says().as_deref(), Some("refused here"));
     w.enter(second);
     assert!(w.win().prompt.is_some());
-    assert_eq!(w.footer().as_deref(), Some("refused here"));
+    assert_eq!(w.footer_says().as_deref(), Some("refused here"));
 }

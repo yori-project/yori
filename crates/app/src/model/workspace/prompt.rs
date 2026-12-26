@@ -3,12 +3,16 @@
 //! that ask, and the answer.
 
 use super::super::layout::PaneId;
-use super::super::machines::{MachineId, Reach};
+use super::super::machines::MachineId;
 use super::super::pane::Status;
 use super::Workspace;
 use super::changes;
 use super::effect::Effect;
-use super::machine_settings::{CHATS_DELETED, Foot, Question, foot};
+use super::machine_settings::{Foot, Question, foot};
+use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::machines;
+use crate::language::messages::refusals;
 use crate::model::machines::SessionView;
 use yori_client::SessionId;
 
@@ -16,12 +20,12 @@ use yori_client::SessionId;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Prompt {
     /// What will happen, in plain words.
-    pub text: String,
+    pub text: Said,
     /// The button that does it.
-    pub confirm: String,
+    pub confirm: Said,
     /// Why its confirm is dimmed and does nothing now ("studio isn't
     /// answering"), if it is.
-    pub dimmed: Option<String>,
+    pub dimmed: Option<Said>,
     /// What it does.
     pub action: Asked,
     /// The pane it's asked in; `None` for one asked from the sidebar,
@@ -51,6 +55,8 @@ pub enum Asked {
     Switch(changes::Switch),
     /// Run a git menu action that can't be undone (Drop).
     Git(PaneId, yori_client::git::action::Action),
+    /// Download the font the language chosen needs.
+    LanguageFont,
     /// Close this window and its tabs, terminals ending.
     CloseWindow(super::super::layout::WindowId),
     /// Discard a file's or a hunk's not-staged changes in a changes view.
@@ -62,6 +68,10 @@ pub enum Asked {
     },
     /// Let the snippet being written go, then go on with what would leave it.
     DiscardDraft(super::AfterDraft),
+    /// Discard open unsaved handover brief(s) and quit.
+    DiscardHandoverQuit,
+    /// Discard an unsaved handover brief on a window and continue closing it.
+    DiscardHandoverWindow(super::super::layout::WindowId),
     /// Delete a snippet, as it was when asked.
     DeleteSnippet(crate::model::snippets::Snippet),
     /// Delete a quick action, as it was when asked.
@@ -82,16 +92,16 @@ pub enum ViewerAsked {
 }
 
 impl Workspace {
-    pub(super) fn ask_to_end(&mut self) -> Result<(), String> {
+    pub(super) fn ask_to_end(&mut self) -> Result<(), Said> {
         let Some(pane) = self.layout.focused().and_then(|p| self.panes.get(&p)) else {
-            return Err("there's no terminal to end".into());
+            return Err(refusals::no_terminal().into());
         };
         if pane.terminal.is_none() {
-            return Err("this pane has no terminal to end".into());
+            return Err(refusals::no_terminal().into());
         }
         match pane.status {
             Status::Live | Status::Unreachable | Status::Attaching | Status::Reconnecting => {}
-            _ => return Err("its program has already ended".into()),
+            _ => return Err(refusals::already_ended().into()),
         }
         let pane = pane.id;
         self.ask_to_end_in(pane);
@@ -104,38 +114,23 @@ impl Workspace {
     /// this home is left, not removed (`session.leave`, or its card's
     /// "Leave…"), unless it isn't connected: then this home can only stop
     /// reaching it, its access there staying.
-    pub(super) fn ask_to_remove(&mut self, id: &MachineId) -> Result<(), String> {
-        let m = self.machines.get(id).ok_or("that machine is no longer dialed")?;
+    pub(super) fn ask_to_remove(&mut self, id: &MachineId) -> Result<(), Said> {
+        let m = self.machines.get(id).ok_or(refusals::no_longer_dialed())?;
         if id == self.machines.local_id() {
-            return Err("this machine can't be removed".into());
+            return Err(refusals::not_this_machine().into());
         }
-        let name = m.name.clone();
-        let text = match foot(m) {
-            // The sidebar's own question, as built.
-            Foot::Remove if matches!(m.reach, Reach::NotTrusted { .. }) => {
-                let open = self.panes.values().filter(|p| &p.machine == id).count();
-                let panes = match open {
-                    0 => String::new(),
-                    1 => " Its pane here is closed; its terminal keeps running there.".into(),
-                    n => format!(" Its {n} panes here are closed; their terminals keep running there."),
-                };
-                format!(
-                    "Remove {name}? This machine stops dialing it.{panes} {CHATS_DELETED} Pairing again brings it back."
-                )
-            }
-            Foot::Remove => self.card_question(id, Question::Remove),
-            Foot::LeaveOrRemoveAnyway => self.card_question(id, Question::RemoveAnyway),
+        let question = match foot(m) {
+            Foot::Remove => Question::Remove,
+            Foot::LeaveOrRemoveAnyway => Question::RemoveAnyway,
             Foot::Leave => {
-                return Err(format!(
-                    "{name} shares sessions with you: leave them (`session.leave`, or Leave… on its card in \
-                     Settings: Machines) rather than remove it while it's connected"
-                ));
+                return Err(refusals::leave_first(Theirs::name(&m.name), Theirs::id("session.leave")).into());
             }
         };
+        let text = self.card_question(id, question).ok_or_else(refusals::no_longer_dialed)?;
         self.win_mut().prompt = Some(Prompt {
             dimmed: None,
             text,
-            confirm: "Remove".into(),
+            confirm: question.confirm().into(),
             action: Asked::Forget { machine: id.clone(), leave: None, forget: true },
             pane: None,
         });
@@ -144,25 +139,20 @@ impl Workspace {
 
     /// "Leave" on a session shared with this home: leaves it, and
     /// forgets its machine if it gives this home nothing else, saying so first.
-    pub(super) fn ask_to_leave(&mut self, id: &MachineId, session: &str) -> Result<(), String> {
-        let m = self.machines.get(id).ok_or("that machine is no longer dialed")?;
+    pub(super) fn ask_to_leave(&mut self, id: &MachineId, session: &str) -> Result<(), Said> {
+        let m = self.machines.get(id).ok_or(refusals::no_longer_dialed())?;
         let rows = m.shared_sessions();
         let Some(row) = rows.iter().find(|r| r.session.as_str() == session) else {
-            return Err(format!("{} shares no session `{session}` with you", m.name));
+            return Err(refusals::not_shared(Theirs::name(&m.name), Theirs::id(session)).into());
         };
         let forget = rows.len() == 1;
-        let then = if forget {
-            format!(" {} shares nothing else with you, so this machine stops dialing it. {CHATS_DELETED}", m.name)
-        } else {
-            String::new()
-        };
+        let name = Theirs::name(&m.name);
+        let leave = machines::leave_question(Theirs::name(&row.name), name.clone());
+        let text = if forget { machines::leave_and_forget(leave, name, machines::chats_deleted()) } else { leave };
         self.win_mut().prompt = Some(Prompt {
             dimmed: None,
-            text: format!(
-                "Leave {} on {}? You stop watching it; joining again needs a new invite.{then}",
-                row.name, m.name
-            ),
-            confirm: "Leave".into(),
+            text: text.into(),
+            confirm: Question::Leave.confirm().into(),
             action: Asked::Forget { machine: id.clone(), leave: Some(row.session.clone()), forget },
             pane: None,
         });
@@ -172,9 +162,14 @@ impl Workspace {
     /// Answer the question asked: `yes` does it.
     pub fn answer(&mut self, yes: bool) {
         let Some(prompt) = self.win_mut().prompt.take() else { return };
+        if prompt.action == Asked::LanguageFont {
+            return self.answer_language_font(yes);
+        }
         if !yes {
-            if let Asked::DiscardDraft(next) = prompt.action {
-                self.answer_draft(next, false);
+            match prompt.action {
+                Asked::DiscardDraft(next) => self.answer_draft(next, false),
+                Asked::DiscardHandoverQuit => self.answer_handover_quit(false),
+                _ => {}
             }
             return;
         }
@@ -194,10 +189,21 @@ impl Workspace {
             Asked::Git(pane, action) => self.run_asked_action(pane, action),
             Asked::Discard { pane, discard } => self.run_discard(pane, discard),
             Asked::CloseWindow(window) => self.answer_close_window(window),
+            other => self.apply_editor_or_draft_asked(other),
+        }
+    }
+
+    fn apply_editor_or_draft_asked(&mut self, action: Asked) {
+        match action {
+            // Answered already, a no counting too.
+            Asked::LanguageFont => {}
             Asked::DiscardDraft(next) => self.answer_draft(next, true),
+            Asked::DiscardHandoverQuit => self.answer_handover_quit(true),
+            Asked::DiscardHandoverWindow(window) => self.answer_handover_window(window),
             Asked::DeleteSnippet(snippet) => self.delete_snippet(snippet),
             Asked::DeleteQuickAction(action) => self.delete_quick_action(action),
             Asked::Viewer(action) => self.answer_viewer(action),
+            _ => unreachable!("only non-pane prompts reach apply_editor_or_draft_asked"),
         }
     }
 
@@ -212,8 +218,11 @@ impl Workspace {
     }
 
     fn answer_close_window(&mut self, window: super::super::layout::WindowId) {
-        // A snippet begun from another window since this was asked.
+        // A snippet or handover brief begun since this was asked.
         if self.has_settings(window) && self.draft_holds(super::AfterDraft::CloseWindow(window)) {
+            return;
+        }
+        if self.handover_holds_window_close(window) {
             return;
         }
         if let Err(why) = self.close_window_now(window) {
@@ -236,14 +245,10 @@ impl Workspace {
     /// The session `id` on `machine`, or, with no machine named, on this
     /// machine, else on the one machine that lists it (an id on several is
     /// refused, never picked).
-    pub(super) fn find_session(
-        &self,
-        id: &str,
-        machine: Option<&MachineId>,
-    ) -> Result<(MachineId, SessionView), String> {
+    pub(super) fn find_session(&self, id: &str, machine: Option<&MachineId>) -> Result<(MachineId, SessionView), Said> {
         let on = |m: &MachineId| self.sessions_of(m).iter().find(|s| s.id.as_str() == id).cloned();
         if let Some(m) = machine {
-            return on(m).map(|s| (m.clone(), s)).ok_or_else(|| format!("no session called `{id}`"));
+            return on(m).map(|s| (m.clone(), s)).ok_or_else(|| refusals::no_such_session(Theirs::id(id)).into());
         }
         let local = self.machines.local_id().clone();
         if let Some(s) = on(&local) {
@@ -252,9 +257,9 @@ impl Workspace {
         let found: Vec<(MachineId, SessionView)> =
             self.machines.list.iter().filter_map(|m| on(&m.id).map(|s| (m.id.clone(), s))).collect();
         match found.len() {
-            0 => Err(format!("no session called `{id}`")),
+            0 => Err(refusals::no_such_session(Theirs::id(id)).into()),
             1 => Ok(found.into_iter().next().expect("one")),
-            _ => Err(format!("several machines have a session `{id}`: say which (`session.open {id} <machine>`)")),
+            _ => Err(refusals::which_sessions_machine(Theirs::id(id)).into()),
         }
     }
 }

@@ -10,6 +10,7 @@
 //! absolute paths, and both find one folder's listing by its key.
 
 use super::{IN_FLIGHT, MAX_EXPANDED, QUEUED, sort};
+use crate::language::Said;
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use yori_client::PinId;
@@ -20,15 +21,15 @@ use yori_client::files::Listing;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
     /// Its daemon said the path isn't there.
-    NotThere(String),
+    NotThere(Said),
     /// Anything else: another refusal, an older daemon's words, or the
     /// machine not answering.
-    Other(String),
+    Other(Said),
 }
 
 impl Refusal {
     /// What to show.
-    pub fn words(&self) -> &str {
+    pub fn words(&self) -> &Said {
         match self {
             Refusal::NotThere(words) | Refusal::Other(words) => words,
         }

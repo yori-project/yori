@@ -81,7 +81,7 @@ fn repeated_edits_under_the_lifetime_cap() {
                 view = next;
             }
             Err(why) => panic!(
-                "{why} on turn {turn}, wall {:?}, last exchange {:?}, CPU {:?}",
+                "{why:?} on turn {turn}, wall {:?}, last exchange {:?}, CPU {:?}",
                 start.elapsed(),
                 before.elapsed(),
                 sandbox.1.as_ref().unwrap().last_cpu()

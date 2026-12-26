@@ -15,8 +15,11 @@ mod tests;
 
 use super::super::layout::WindowId;
 use super::super::machines::{Kind, MachineId, Unreachable};
-use super::super::share::{self, Asker, Changed, Invitation, Removing, Share, ShareEffect, ShareNotice, Works};
+use super::super::share::{self, Asker, Changed, Invitation, Removing, Share, ShareEffect, ShareNotice, Told, Works};
 use super::{Effect, Workspace};
+use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::{refusals, sharing};
 use std::time::{Instant, SystemTime};
 use yori_client::SessionId;
 
@@ -24,17 +27,17 @@ impl Workspace {
     /// `session.share` (⌘S, the pane bar's invite button): the Share dialog
     /// of the focused pane's session, for an Owner of its machine only;
     /// anyone else is told so in the footer without asking.
-    pub(super) fn share_focused(&mut self) -> Result<(), String> {
-        let pane = self.layout.focused().and_then(|p| self.panes.get(&p)).ok_or("there's no session to share here")?;
-        let session = pane.session.clone().ok_or("this pane's terminal has no session to share")?;
+    pub(super) fn share_focused(&mut self) -> Result<(), Said> {
+        let pane = self.layout.focused().and_then(|p| self.panes.get(&p)).ok_or_else(refusals::nothing_to_share)?;
+        let session = pane.session.clone().ok_or_else(refusals::nothing_to_share)?;
         let (machine, id) = (pane.machine.clone(), pane.id);
         let result = self.open_share(&machine, &session);
         // Refused: said whole in the pane, where there is room for it, and
         // shorter in the footer, which is narrow.
         if let Err(why) = &result {
-            self.say_short(why.clone(), "owners only".into());
+            self.say_short(why.clone(), refusals::owners_only());
             if let Some(p) = self.panes.get_mut(&id) {
-                p.announce(why.clone(), false);
+                p.announce(why.clone());
             }
         }
         result
@@ -42,10 +45,10 @@ impl Workspace {
 
     /// The dialog of `session` on `machine` (a pane's bar, or a join to ask
     /// about): refused, saying why, where this home isn't an Owner there.
-    pub fn open_share(&mut self, machine: &MachineId, session: &SessionId) -> Result<(), String> {
-        let m = self.machines.get(machine).ok_or("that machine isn't known here")?;
+    pub fn open_share(&mut self, machine: &MachineId, session: &SessionId) -> Result<(), Said> {
+        let m = self.machines.get(machine).ok_or_else(refusals::machine_unknown)?;
         if matches!(m.kind, Kind::Shared(_)) {
-            return Err(format!("only an owner of {} shares its sessions", m.name));
+            return Err(refusals::only_owner_shares(Theirs::name(&m.name)).into());
         }
         let machine_name = m.name.clone();
         if self.win().share.as_ref().is_some_and(|s| &s.machine == machine && &s.session == session) {
@@ -104,11 +107,14 @@ impl Workspace {
     }
 
     /// Whether the dialog's machine can be asked now: why not, if it can't.
-    pub fn share_unreachable(&self) -> Option<String> {
+    pub fn share_unreachable(&self) -> Option<Said> {
         let share = self.win().share.as_ref()?;
         let m = self.machines.get(&share.machine)?;
-        let why = Unreachable::of(&m.reach)?;
-        Some(format!("{}: sharing waits {}", why.words(&m.name), why.until()))
+        let name = Theirs::name(&m.name);
+        Some(match Unreachable::of(&m.reach)? {
+            Unreachable::NotAnswering => sharing::waits_answer(name).into(),
+            Unreachable::NotReached => sharing::waits_reach(name).into(),
+        })
     }
 
     /// Read who has access to the dialog's machine now, if it can be asked.
@@ -222,11 +228,11 @@ impl Workspace {
 
     /// An invite the dialog of `window` took away was, or why not: said in
     /// it while it is open on that machine, else in the footer.
-    fn on_revoked(&mut self, window: WindowId, machine: &MachineId, result: Result<(), String>) {
+    fn on_revoked(&mut self, window: WindowId, machine: &MachineId, result: Result<(), Said>) {
         let dialog = self.dialog_of(window).filter(|s| &s.machine == machine);
         match (dialog, result) {
             (_, Ok(())) => {}
-            (Some(share), Err(why)) => share.said = Some(why),
+            (Some(share), Err(why)) => share.said = Some(Told::Refused(why)),
             (None, Err(why)) => self.say_in(window, why),
         }
         self.access_read_now(machine);
@@ -239,7 +245,7 @@ impl Workspace {
         (window, ask): (WindowId, u64),
         machine: &MachineId,
         what: Changed,
-        result: Result<(), String>,
+        result: Result<(), Said>,
     ) {
         let Some(share) = self.dialog_of(window).filter(|s| s.waits_on(ask)) else {
             if let Err(why) = result {
@@ -250,17 +256,18 @@ impl Workspace {
         share.busy.retain(|(_, a)| *a != ask);
         match (result, what) {
             (Ok(()), Changed::Removed { name, .. }) => {
-                share.said = Some(format!("{name} was removed from {}", share.session_name))
+                let session = Theirs::name(&share.session_name);
+                share.said = Some(Told::Happened(sharing::was_removed(Theirs::name(name), session).into()))
             }
             (Ok(()), _) => {}
-            (Err(why), _) => share.said = Some(why),
+            (Err(why), _) => share.said = Some(Told::Refused(why)),
         }
         self.access_read_now(machine);
     }
 
     /// What removing someone would end, as the dialog of `window` asked
     /// (`ask`): nothing once it no longer waits on that ask.
-    fn on_dialog_previewed(&mut self, (window, ask): (WindowId, u64), result: Result<yori_client::Untrusting, String>) {
+    fn on_dialog_previewed(&mut self, (window, ask): (WindowId, u64), result: Result<yori_client::Untrusting, Said>) {
         let Some(share) = self.dialog_of(window).filter(|s| s.waits_on(ask)) else { return };
         share.busy.retain(|(_, a)| *a != ask);
         match result {
@@ -268,7 +275,7 @@ impl Workspace {
                 share.removing = Some(Removing { who: preview.fingerprint.to_string(), preview });
                 share.said = None;
             }
-            Err(why) => share.said = Some(why),
+            Err(why) => share.said = Some(Told::Refused(why)),
         }
     }
 

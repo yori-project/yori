@@ -10,13 +10,16 @@
 //! after it was). A section taller than the pane scrolls under the top.
 
 mod card;
-mod controls;
+pub(super) mod controls;
 mod menu;
 mod section_icon;
 mod sections;
 
 use super::scene::{Item, Look, Scene, Target};
 use super::text::{Face, Fonts};
+use crate::language::messages::commands;
+use crate::language::messages::settings;
+use crate::language::{Said, Shown, Theirs};
 use crate::model::layout::Rect;
 use crate::model::settings::Settings;
 use crate::model::settings_width::{NARROW_SIDE_PAD, SECTIONS_COLUMN, SECTIONS_GAP, SettingsWidth, WIDE_SIDE_PAD};
@@ -30,9 +33,9 @@ pub struct Form<'a> {
     pub settings: &'a Settings,
     /// The themes there are, `(id, name)`.
     pub themes: &'a [(String, String)],
-    /// "saved", or why the last change to `file` couldn't be; `None` while one
-    /// is being written.
-    pub status: Option<&'a str>,
+    /// How the last change to `file` went; `None` while one is being
+    /// written.
+    pub status: Option<&'a SaveOutcome>,
     /// A change is being written.
     pub saving: bool,
     /// The terminal font being typed, while the field has the keyboard.
@@ -40,13 +43,33 @@ pub struct Form<'a> {
     /// The file the section shown is kept in, as the person would write it.
     pub file: &'a str,
     /// What's wrong in the person's files.
-    pub problems: &'a [String],
+    pub problems: &'a [Said],
     /// The catalog's agents, `(id, name)`, in its order: the favourite
     /// agent's choices.
     pub agents: Vec<(String, String)>,
     /// The voices Echo may read in, `(identifier, name)`: none where the
     /// app has no voice, and then no row.
     pub voices: &'a [(String, String)],
+}
+
+/// How writing a setting to `settings.toml`, or a change to
+/// `snippets.toml`, went.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SaveOutcome {
+    /// It is in the file.
+    Saved,
+    /// It couldn't be written, and why.
+    NotSaved(Said),
+}
+
+impl SaveOutcome {
+    /// `written`, as the page says it.
+    pub fn of(written: &Result<(), Said>) -> SaveOutcome {
+        match written {
+            Ok(()) => SaveOutcome::Saved,
+            Err(why) => SaveOutcome::NotSaved(settings::not_saved(why.clone()).into()),
+        }
+    }
 }
 
 /// A setting's new value, from a click.
@@ -96,7 +119,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, form: &Form, look: &Look, fonts: &mut 
     let ui = &look.theme.ui;
     let border = if focused { super::scene::over(ui.focus, ui.pane) } else { ui.border };
     s.boxed(rect, ui.pane, border, 1.0, look.theme.pane.radius);
-    s.hit_area(rect, Target::SettingsPage, "");
+    s.unnamed_area(rect, Target::SettingsPage);
     let page = sections::Page { w, form, look, width: SettingsWidth::of(rect.w) };
     match page.width {
         SettingsWidth::Wide => wide(s, page, fonts, rect),
@@ -171,17 +194,17 @@ fn header(s: &mut Scene, form: &Form, look: &Look, fonts: &mut Fonts, inner: Rec
         fonts,
         Rect::new(inner.x, inner.y, 0.0, 30.0),
         Style { face: Face::UiSemibold, size: title, colour: ui.text },
-        "Settings".into(),
+        look.show(commands::settings()),
     );
     let (status, colour) = match (form.saving, form.status) {
-        (true, _) => (Some("Saving…".to_string()), ui.label),
-        (false, Some("saved")) => (Some("Saved".to_string()), ui.running),
-        (false, Some(why)) => (Some(why.to_string()), ui.needs_you_text),
+        (true, _) => (Some(settings::saving().into()), ui.label),
+        (false, Some(SaveOutcome::Saved)) => (Some(settings::saved().into()), ui.running),
+        (false, Some(SaveOutcome::NotSaved(why))) => (Some(why.clone()), ui.needs_you_text),
         (false, None) => (None, ui.label),
     };
     if let Some(status) = status {
-        let status = fonts.fit(Face::UiMedium, small, &status, inner.w * 0.5);
-        let w = fonts.measure(Face::UiMedium, small, &status);
+        let status = fonts.fit_shown(Face::UiMedium, small, look.show(status), inner.w * 0.5);
+        let w = fonts.measure(Face::UiMedium, small, status.text());
         text(
             s,
             fonts,
@@ -191,11 +214,11 @@ fn header(s: &mut Scene, form: &Form, look: &Look, fonts: &mut Fonts, inner: Rec
         );
     }
     let quiet = Style { face: Face::Ui, size: small, colour: ui.label };
-    let file = format!("Saved in {}; edit it by hand too.", form.file);
+    let file = look.show(settings::file(Theirs::path(form.file)));
     let mut y = lines(s, fonts, Rect::new(inner.x, inner.y + 34.0, inner.w, 0.0), quiet, &file);
     // What's wrong in the files, a line each (the first few).
     for problem in form.problems.iter().take(4) {
-        let line = fonts.fit(Face::Ui, small, problem, inner.w);
+        let line = fonts.fit_shown(Face::Ui, small, look.languages.show(problem), inner.w);
         text(
             s,
             fonts,
@@ -210,9 +233,9 @@ fn header(s: &mut Scene, form: &Form, look: &Look, fonts: &mut Fonts, inner: Rec
 
 /// `t` in `style` over as many lines as `at`'s width needs, from its top;
 /// where they end.
-fn lines(s: &mut Scene, fonts: &mut Fonts, at: Rect, style: Style, t: &str) -> f32 {
+fn lines(s: &mut Scene, fonts: &mut Fonts, at: Rect, style: Style, t: &Shown) -> f32 {
     let mut y = at.y;
-    for line in super::machines::wrap(fonts, style.face, style.size, t, at.w) {
+    for line in fonts.wrap(style.face, style.size, t, at.w) {
         text(s, fonts, Rect::new(at.x, y, 0.0, LINE), style, line);
         y += LINE;
     }
@@ -241,9 +264,9 @@ fn nav(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, column: Rec
             fonts,
             Rect::new(r.x + NAV_IN + section_icon::NAME_IN, r.y, 0.0, r.h),
             Style { face: Face::UiMedium, size, colour },
-            section.name().into(),
+            look.show(section.name()),
         );
-        s.hit_area(r, target, format!("Settings: {}", section.name()));
+        s.hit_area(r, target, look.show(settings::section(section.name())));
     }
 }
 
@@ -257,7 +280,7 @@ fn heading(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, column:
         fonts,
         Rect::new(column.x, column.y - 4.0, 0.0, 26.0),
         Style { face: Face::UiSemibold, size, colour: ui.text },
-        w.settings_section.name().into(),
+        look.show(w.settings_section.name()),
     );
     about(s, w, look, fonts, Rect { y: column.y + 22.0, ..column }) + ABOUT_GAP
 }
@@ -266,7 +289,7 @@ fn heading(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, column:
 /// its width needs; where it ends.
 fn about(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, at: Rect) -> f32 {
     let style = Style { face: Face::Ui, size: look.ui_size * 12.5 / 13.0, colour: look.theme.ui.label };
-    lines(s, fonts, at, style, w.settings_section.about())
+    lines(s, fonts, at, style, &look.show(w.settings_section.about()))
 }
 
 /// The chosen section's rows in `column`, from its top: where they end.

@@ -78,7 +78,7 @@ impl Workspace {
         let at = PressedAt::NewTabMenu(menu.machine);
         let items = self.group_buttons(&id, &at);
         if items.is_empty() {
-            self.say("This group has no actions".into());
+            self.say(crate::language::Said::AsSent("This group has no actions".into()));
             return true;
         }
         if let Some(open) = self.win_mut().new_tab_menu.as_mut() {
@@ -191,7 +191,7 @@ impl Workspace {
         };
         let items = self.group_buttons(&id, &menu.from.pressed_at());
         if items.is_empty() {
-            self.say("This group has no actions".into());
+            self.say(crate::language::Said::AsSent("This group has no actions".into()));
             return true;
         }
         if let Some(open) = self.win_mut().quick_more.as_mut() {

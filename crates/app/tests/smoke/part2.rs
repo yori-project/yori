@@ -19,7 +19,7 @@ fn pane_of<'a>(s: &'a Value, t: &TerminalId) -> Option<&'a Value> {
 }
 
 /// A JSON array of strings, as strings.
-fn strs(v: &Value) -> Vec<&str> {
+pub(super) fn strs(v: &Value) -> Vec<&str> {
     v.as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default()
 }
 
@@ -66,7 +66,7 @@ fn quantile(ms: &[f64], q: f64) -> f64 {
 
 impl Smoke {
     /// This machine's name, as the sidebar shows it (what commands name it by).
-    fn local_name(&self) -> String {
+    pub(super) fn local_name(&self) -> String {
         self.state()["sidebar"]["machine"]["name"].as_str().expect("this machine's name").to_string()
     }
 
@@ -86,7 +86,7 @@ impl Smoke {
     /// (made first), as the person would at the command line there, git
     /// kept to scratch settings ([`GIT_ENV`]). What it printed; it must
     /// succeed within a minute.
-    fn sh(&self, dir: &str, script: &str) -> String {
+    pub(super) fn sh(&self, dir: &str, script: &str) -> String {
         let at = self.h().join(dir);
         std::fs::create_dir_all(&at).unwrap();
         let mut child = Command::new("/bin/sh")
@@ -136,7 +136,7 @@ impl Smoke {
 
     /// A shell started in `folder` (of the home folder) in a session of its
     /// own, opened here in a tab and at a prompt: its terminal.
-    fn open_in(&mut self, folder: &str) -> TerminalId {
+    pub(super) fn open_in(&mut self, folder: &str) -> TerminalId {
         let started = self.start_in(folder, None);
         // Once the app has heard of the session (its daemon's event).
         wait_until(WAIT, "the app to open the session", || {
@@ -569,7 +569,7 @@ fn files() {
 
 impl Smoke {
     /// Run a command by id with `args`; it must succeed.
-    fn run_with(&self, id: &str, args: &[&str]) {
+    pub(crate) fn run_with(&self, id: &str, args: &[&str]) {
         let r = self.try_run(id, args);
         assert_eq!(r["ok"], true, "`do {id} {args:?}`: {r}");
     }
@@ -858,10 +858,10 @@ fn changes() {
     app.until("unified again", |s| s["changes"]["layout"] == "unified");
     // The binary file: its sizes, nothing drawn.
     select_file(&app, "logo.bin");
-    app.until("logo.bin's sizes, once read", |s| notes(s).contains(&"binary, 3 B → 4 B: not shown"));
+    app.until("logo.bin's sizes, once read", |s| notes(s).contains(&"binary, 3 bytes → 4 bytes: not shown"));
     // 5 000 lines: folded until opened.
     let s = select_file(&app, "big.txt");
-    assert!(notes(&s).contains(&"5000 changed lines"), "{:?}", notes(&s));
+    assert!(notes(&s).iter().any(|note| note.starts_with("5000 changed lines")), "{:?}", notes(&s));
 
     // A hunk whose file changed since it was read: refused, nothing staged.
     app.sh("api", "sed 's/value(5)/value(5 + 1)/' notes.rs > n && mv n notes.rs");
@@ -1010,7 +1010,7 @@ fn branch() {
     app.until("+1 on the bar", |s| bar(s)["diff"]["added"] == 1);
     app.run_with("git.switch-branch", &["feature"]);
     let s = app.until("asked first", |s| s["prompt"]["confirm"] == "Switch branch");
-    assert_eq!(s["prompt"]["text"], "Switch to feature? 1 changed file comes with you to feature.");
+    assert_eq!(s["prompt"]["text"], "Switch to feature? 1 uncommitted file comes with you.");
     app.click("Switch branch");
     app.until("on feature, the change with it", |s| bar(s)["branch"] == "feature" && bar(s)["diff"]["added"] == 1);
     assert_eq!(app.sh("web", "git branch --show-current").trim(), "feature");
@@ -1041,9 +1041,9 @@ fn branch() {
     app.run_with("git.switch-branch", &["clash"]);
     let s = app.until("asked first", |s| s["prompt"]["confirm"] == "Switch branch");
     let asked = s["prompt"]["text"].as_str().unwrap();
-    assert!(asked.starts_with("Switch to clash? 1 changed file comes with you to clash."), "{asked}");
+    assert!(asked.starts_with("Switch to clash? 1 uncommitted file comes with you."), "{asked}");
     // (Its session is named after its folder: `web-2`, the first being `web`.)
-    assert!(asked.contains(" a terminal in web-2 · ") && asked.ends_with(" works here."), "{asked}");
+    assert!(asked.contains(" A terminal in web-2 · ") && asked.ends_with(" works here."), "{asked}");
     app.click("Switch branch");
     let s = app.until("git's reason", |s| s["message"].as_str().is_some_and(|m| m.contains("overwritten")));
     assert_eq!(bar(&s)["branch"], "feature");
@@ -1405,7 +1405,7 @@ fn last_code(said: &str) -> Option<String> {
 /// each event and asks its questions on its terminal, as `yori connect`
 /// does, and waits at copying until a file `go` is beside it. An address
 /// `refused@…` fails as ssh refusing the key would.
-const STAND_IN_CONNECT: &str = r#"#!/bin/sh
+pub(crate) const STAND_IN_CONNECT: &str = r#"#!/bin/sh
 dest=$2
 file=
 yes=
@@ -1534,6 +1534,8 @@ fn connect() {
     app.until("the card closed", |s| s["connect"]["card"] == false);
     app.run("machine.connect");
     app.until("the card again", |s| s["connect"]["card"] == true && s["connect"]["shows"] == "list");
+    // It looks nearby anew, and what that comes to moves the buttons below.
+    app.until_within(WAIT, "done looking nearby again", |s| s["connect"]["nearby"]["state"] == "failed");
     // Advanced: the device key.
     app.click("Advanced");
     let s = app.until("Advanced", |s| s["connect"]["shows"] == "advanced" && s["connect"]["editing"] == "key");
@@ -1553,7 +1555,7 @@ fn connect() {
     let s = app.state();
     let why = s["connect_anywhere_unavailable"].as_str().unwrap_or_default();
     assert!(why.starts_with("This machine has no relay yet"), "{why}");
-    assert!(!yori_automation::state::labels(&s).contains(&"Pair from anywhere"));
+    assert!(!yori_automation::state::labels(&s).contains(&"From anywhere, through its relay"));
     app.click("Let another device add this one");
     app.until("the window open, waiting", |s| {
         s["connect"]["pairing"]["kind"] == "window" && s["connect"]["pairing"]["stage"] == "waiting"
@@ -1849,7 +1851,7 @@ fn many() {
 
 /// The test catalog of the `editor` check: the stand-in editor, whose
 /// remote form, as the shipped editor's, takes no port.
-const EDITOR_CATALOG: &str = r##"[[program]]
+pub(super) const EDITOR_CATALOG: &str = r##"[[program]]
 id = "yori-fake-editor"
 name = "yori-fake-editor"
 kind = "editor"

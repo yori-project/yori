@@ -30,9 +30,10 @@ impl Workspace {
                 };
                 Some(Item {
                     target: Target::QuickAction { id: action.handle.clone(), snippet },
-                    title: button.name,
-                    detail,
+                    title: crate::language::Said::AsSent(button.name),
+                    detail: Some(crate::language::Said::AsSent(detail)),
                     key: None,
+                    runs: None,
                 })
             })
             .collect()

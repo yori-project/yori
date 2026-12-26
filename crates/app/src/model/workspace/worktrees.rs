@@ -19,6 +19,8 @@ use super::super::worktrees::WorktreesEffect;
 use super::super::worktrees::view::View;
 use super::tabs::{Group, MAX_TABS};
 use super::{Daemon, Effect, Workspace};
+use crate::language::messages::refusals;
+use crate::language::{Said, Theirs};
 use crate::model::commands::Command;
 use std::path::PathBuf;
 
@@ -28,12 +30,12 @@ impl Workspace {
     /// Why `machine`'s worktrees can't be asked for now, if they can't:
     /// it isn't this home's (only a machine you own), or it can't be
     /// reached.
-    pub(super) fn worktrees_refused(&self, machine: &MachineId) -> Option<String> {
+    pub(super) fn worktrees_refused(&self, machine: &MachineId) -> Option<Said> {
         let Some(m) = self.machines.get(machine) else {
-            return Some(self.removed(machine).unwrap_or_else(|| "that machine is no longer dialed".into()));
+            return Some(self.removed(machine).unwrap_or_else(|| refusals::no_longer_dialed().into()));
         };
         if m.is_shared() {
-            return Some(format!("only an owner of {} lists its worktrees", m.name));
+            return Some(refusals::only_owner_worktrees(Theirs::name(&m.name)).into());
         }
         self.refused_on(machine)
     }
@@ -51,7 +53,7 @@ impl Workspace {
 
     /// Ask `machine` for its worktrees, unless an ask is under way (it is
     /// then followed by another). Why it wasn't asked, if it couldn't be.
-    pub(super) fn ask_worktrees(&mut self, machine: &MachineId) -> Result<(), String> {
+    pub(super) fn ask_worktrees(&mut self, machine: &MachineId) -> Result<(), Said> {
         if let Some(why) = self.worktrees_refused(machine) {
             return Err(why);
         }
@@ -143,7 +145,7 @@ impl Workspace {
 
     /// Open `machine`'s worktrees tab, or go to the one open (one per
     /// machine), and ask for its list.
-    pub fn open_worktrees(&mut self, machine: &MachineId) -> Result<(), String> {
+    pub fn open_worktrees(&mut self, machine: &MachineId) -> Result<(), Said> {
         if let Some(why) = self.worktrees_refused(machine) {
             return Err(why);
         }
@@ -155,7 +157,7 @@ impl Workspace {
             return Ok(());
         }
         if self.layout.tabs().len() + self.strip.unshown >= MAX_TABS {
-            return Err(format!("at most {MAX_TABS} tabs are open on this device: close some first"));
+            return Err(refusals::too_many_tabs(Theirs::number(MAX_TABS)).into());
         }
         let name = self.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default();
         let pane = self.layout.new_pane_id();
@@ -188,7 +190,7 @@ impl Workspace {
         let mut out: Vec<Group> = Vec::new();
         for tab in &group.tabs {
             match (view(tab), out.last_mut()) {
-                (Some(view), _) => out.push(Group { label: view.title(), tabs: vec![*tab], ..group.clone() }),
+                (Some(view), _) => out.push(Group { label: Some(view.title()), tabs: vec![*tab], ..group.clone() }),
                 (None, Some(last)) if view(&last.tabs[0]).is_none() => last.tabs.push(*tab),
                 (None, _) => out.push(Group { tabs: vec![*tab], ..group.clone() }),
             }
@@ -221,7 +223,7 @@ impl Workspace {
     /// `worktrees.clean-up [path]` (the worktree at that path in the tab
     /// the commands act on, else the selected one: its dialog, which asks
     /// first).
-    pub(super) fn worktrees_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    pub(super) fn worktrees_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         if command == Command::OpenWorktrees {
             let machine = match args.first() {
                 Some(who) => self.machines.find(who)?.id.clone(),
@@ -229,10 +231,10 @@ impl Workspace {
             };
             return self.open_worktrees(&machine);
         }
-        let (pane, view) = self.worktrees_view().ok_or("there's no worktrees tab open: `worktrees.open` opens one")?;
+        let (pane, view) = self.worktrees_view().ok_or_else(refusals::no_worktrees_tab)?;
         let path = match args.first() {
             Some(path) => PathBuf::from(path),
-            None => view.selected.clone().ok_or("which worktree? select one, or give its path")?,
+            None => view.selected.clone().ok_or_else(refusals::which_worktree)?,
         };
         self.open_clean_up(pane, &path)
     }

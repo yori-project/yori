@@ -8,6 +8,7 @@
 use super::super::canvas::{Canvas, Type};
 use super::super::text::Face;
 use super::{chevron, file_icon, folder_icon};
+use crate::language::{Shown, Theirs};
 use crate::model::layout::Rect;
 use crate::model::sidebar::INDENT;
 
@@ -71,7 +72,8 @@ impl Entry<'_> {
         let colour = if self.lit == Lit::Plain { ui.secondary } else { ui.text };
         let set = Type { face: Face::Ui, size, colour };
         let shown = c.fit(set, self.name, (end - x).max(0.0));
-        c.text(Rect::new(x, self.row.y, 0.0, self.row.h), set, shown);
+        let name = c.look.show(Theirs::name(shown));
+        c.text(Rect::new(x, self.row.y, 0.0, self.row.h), set, name);
     }
 }
 
@@ -82,8 +84,8 @@ pub(in crate::ui) fn entry_x(row: Rect, depth: usize) -> f32 {
 
 /// What a folder `depth` levels deep says in `row`, in place of entries
 /// or after them, under where their names start.
-pub(in crate::ui) fn words(c: &mut Canvas, row: Rect, depth: usize, set: Type, words: &str) {
+pub(in crate::ui) fn words(c: &mut Canvas, row: Rect, depth: usize, set: Type, words: Shown) {
     let x = entry_x(row, depth) + CHEVRON_ROOM;
-    let shown = c.fit(set, words, (row.right() - PAD - x).max(0.0));
+    let shown = c.fonts.fit_shown(set.face, set.size, words, (row.right() - PAD - x).max(0.0));
     c.text(Rect::new(x, row.y, 0.0, row.h), set, shown);
 }

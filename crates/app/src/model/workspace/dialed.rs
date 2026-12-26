@@ -7,6 +7,8 @@ use super::super::pane::Status;
 use super::Workspace;
 use super::effect::Effect;
 use super::prompt::Asked;
+use crate::language::messages::refusals;
+use crate::language::{Said, Theirs};
 use std::collections::{BTreeMap, BTreeSet};
 use yori_client::Machine;
 
@@ -35,7 +37,7 @@ impl Workspace {
         for view in gone {
             self.let_go(view);
         }
-        let notes: Vec<(PaneId, Option<String>)> =
+        let notes: Vec<(PaneId, Option<Said>)> =
             self.panes.values().map(|p| (p.id, self.machine_note(&p.machine))).collect();
         for (id, note) in notes {
             if let Some(p) = self.panes.get_mut(&id)
@@ -58,7 +60,7 @@ impl Workspace {
     /// answered since launch) holds no panes and just goes.
     fn let_go(&mut self, mut view: super::super::machines::MachineView) {
         let id = view.id.clone();
-        let why = format!("{} was removed", view.name);
+        let why = Said::from(refusals::machine_removed(Theirs::name(&view.name)));
         let mut detached = Vec::new();
         for pane in self.panes.values_mut().filter(|p| p.machine == id) {
             if pane.attach_sent {
@@ -124,8 +126,8 @@ impl Workspace {
 
     /// Why nothing more is done on `machine` here, if this home forgot it
     /// while its tabs were open: "build was removed".
-    pub fn removed(&self, machine: &MachineId) -> Option<String> {
-        self.forgotten.get(machine).map(|m| format!("{} was removed", m.name))
+    pub fn removed(&self, machine: &MachineId) -> Option<Said> {
+        self.forgotten.get(machine).map(|m| refusals::machine_removed(Theirs::name(&m.name)).into())
     }
 
     /// Machine `id` as the sidebar lists it, else as it was when it was

@@ -4,10 +4,13 @@
 //! title, the words under it, the switch at the right and what the last
 //! change came to; a machine only its relay reaches ringed in amber.
 
-use super::{LINE, text, wrap};
+use super::{LINE, text};
+use crate::language::messages::machines;
+use crate::language::{Message, Shown, Theirs};
 use crate::model::layout::Rect;
 use crate::model::machine_path::Mark;
 use crate::model::machines::{MachineId, MachineView, Reach};
+use crate::model::no_relay::no_relay;
 use crate::model::theme::Rgba;
 use crate::model::workspace::{CardState, RelayNote, RelayRow, relay_row};
 use crate::ui::path_mark::{centred, path_mark};
@@ -28,8 +31,8 @@ const ABOVE: f32 = 10.0;
 pub(super) struct RelayPlan {
     machine: MachineId,
     row: RelayRow,
-    help: Vec<String>,
-    note: Vec<String>,
+    help: Vec<Shown>,
+    note: Vec<Shown>,
     note_colour: NoteColour,
     pub(super) height: f32,
 }
@@ -54,7 +57,7 @@ pub(super) fn draw_path_line(s: &mut Scene, look: &Look, fonts: &mut Fonts, m: &
     let place = centred(x, y + LINE / 2.0, 20.0);
     path_mark(s, look, Mark::of(&path), place);
     let words = m.words(std::time::SystemTime::now());
-    text(s, fonts, Face::Ui, look.ui_size, x + place.w + 8.0, y, LINE, look.theme.ui.secondary, words);
+    text(s, fonts, Face::Ui, look.ui_size, x + place.w + 8.0, y, LINE, look.theme.ui.secondary, look.show(words));
     y + LINE
 }
 
@@ -63,12 +66,12 @@ pub(super) fn plan(look: &Look, fonts: &mut Fonts, m: &MachineView, card: &CardS
     let size = look.ui_size * 12.5 / 13.0;
     let row = relay_row(m);
     let words_w = (inner - SWITCH.0 - 16.0).max(0.0);
-    let help = wrap(fonts, Face::Ui, size, &row.help, words_w);
+    let help = fonts.wrap(Face::Ui, size, &look.show(row.help.clone()), words_w);
     let (note, note_colour) = match &card.relay {
-        Some(RelayNote::Asking) => (vec![format!("Asking {}…", m.name)], NoteColour::Quiet),
+        Some(RelayNote::Asking) => (vec![look.show(machines::asking(Theirs::name(&m.name)))], NoteColour::Quiet),
         Some(RelayNote::Said(said)) => {
             let colour = if said.refused { NoteColour::Refused } else { NoteColour::Quiet };
-            (wrap(fonts, Face::Ui, size, &said.text, inner), colour)
+            (fonts.wrap(Face::Ui, size, &look.show(said.text.clone()), inner), colour)
         }
         None => (Vec::new(), NoteColour::Quiet),
     };
@@ -97,12 +100,12 @@ pub(super) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts, p: &RelayPlan,
     s.rect(Rect::new(left, y, right - left, 1.0), ui.divider, 0.0);
     y += 1.0 + ABOVE;
     let title = look.ui_size * 14.0 / 13.0;
-    text(s, fonts, Face::UiSemibold, title, left, y, TITLE, ui.text, "Reach from anywhere".into());
+    text(s, fonts, Face::UiSemibold, title, left, y, TITLE, ui.text, look.show(machines::reach_from_anywhere()));
     if let Some(switch) = &p.row.switch {
         let at = Rect::new(right - SWITCH.0, y + 2.0, SWITCH.0, SWITCH.1);
         draw_switch(s, look, at, switch.on, switch.enabled);
         if switch.enabled {
-            s.hit_area(at, Target::CardRelay(p.machine.clone()), switch.label.clone());
+            s.hit_area(at, Target::CardRelay(p.machine.clone()), look.show(switch.label.clone()));
         }
     }
     let size = look.ui_size * 12.5 / 13.0;
@@ -143,15 +146,16 @@ fn draw_switch(s: &mut Scene, look: &Look, at: Rect, on: bool, enabled: bool) {
 
 /// The line before the cards, once there are any: this machine's own
 /// relay, as its daemon told it, or that it uses none.
-pub(super) fn intro(w: &crate::model::workspace::Workspace, plans: &[super::plan::Plan]) -> Option<String> {
+pub(super) fn intro(w: &crate::model::workspace::Workspace, plans: &[super::plan::Plan]) -> Option<Message> {
     if plans.is_empty() {
         return None;
     }
     Some(match w.machines.this_relay.as_ref()? {
-        Ok(relay) => format!(
-            "This machine is reached through {relay} (network.relay in its config.toml). Each machine below says \
-             whether this home reaches it from anywhere."
+        Ok(relay) => machines::reached_through(
+            Theirs::address(relay),
+            Theirs::code("network.relay"),
+            Theirs::path("config.toml"),
         ),
-        Err(why) => format!("{}.", crate::model::no_relay::no_relay("This machine", *why)),
+        Err(why) => no_relay(machines::this(), *why),
     })
 }

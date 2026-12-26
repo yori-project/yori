@@ -17,7 +17,7 @@ pub(super) fn windows_json(w: &Workspace) -> Vec<Value> {
                 "size": {"width": v.window.0, "height": v.window.1},
                 "position": v.window_position.map(|(x, y)| json!({"x": x, "y": y})),
                 "full_screen": v.full_screen,
-                "title": w.layout.active_in(id).map(|t| w.tab_title(t.id)),
+                "title": w.layout.active_in(id).map(|t| w.languages.show(&w.tab_title(t.id)).text().to_string()),
                 "sidebar": w.sidebar_json(v),
                 "tabs": tabs.iter().map(|t| t.id.to_string()).collect::<Vec<_>>(),
                 "selected": w.layout.active_in(id).map(|t| t.id.to_string()),

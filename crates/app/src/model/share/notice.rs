@@ -1,6 +1,7 @@
 //! What comes back to the Share dialog from a machine's client.
 
 use super::{Access, Asker};
+use crate::language::Said;
 use crate::model::layout::WindowId;
 use crate::model::machines::MachineId;
 use yori_client::{Fingerprint, Invite, InviteEvent, Untrusting};
@@ -36,7 +37,7 @@ pub enum ShareNotice {
         /// The machine it was asked of.
         machine: MachineId,
         /// It, and its key code.
-        result: Result<(Invite, String), String>,
+        result: Result<(Invite, String), Said>,
     },
     /// Something happened to an invitation the app waits on.
     Invitation {
@@ -65,7 +66,7 @@ pub enum ShareNotice {
         /// The read's number.
         read: u64,
         /// What it said.
-        result: Result<Access, String>,
+        result: Result<Access, Said>,
     },
     /// An invite was taken away, or why not, as the dialog of `by` asked.
     Revoked {
@@ -74,7 +75,7 @@ pub enum ShareNotice {
         /// The window whose dialog asked.
         by: WindowId,
         /// Whether it was.
-        result: Result<(), String>,
+        result: Result<(), Said>,
     },
     /// A change was made, or refused.
     Changed {
@@ -85,7 +86,7 @@ pub enum ShareNotice {
         /// What asked.
         by: Asker,
         /// Done, or why not.
-        result: Result<(), String>,
+        result: Result<(), Said>,
     },
     /// What removing someone would end, or why it can't be said.
     Previewed {
@@ -96,6 +97,6 @@ pub enum ShareNotice {
         /// What asked.
         by: Asker,
         /// What.
-        result: Result<Untrusting, String>,
+        result: Result<Untrusting, Said>,
     },
 }

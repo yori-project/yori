@@ -82,7 +82,7 @@ Where do custom quick actions live, and how are edits handled?
   flat single-line model. B) Rewrite whole file on save — destroys hand-edited
   comments and future fields.
 - **Owner's answer:** Approved as proposed (owner, 2026-12-24).
-- **Proven by:** S-195, unit tests for malformed TOML, unknown kinds, bounds,
+- **Proven by:** S-207, unit tests for malformed TOML, unknown kinds, bounds,
   and comment preservation.
 
 ### Q3. Five action target kinds
@@ -104,7 +104,7 @@ Which targets may a quick action trigger?
 - **Alternatives:** Separate user-action model alongside hard-coded pin/folder
   buttons — duplicates layout, tooltips and hit-testing logic.
 - **Owner's answer:** Approved as proposed (owner, 2026-12-24).
-- **Proven by:** S-195, S-198, S-199, S-202.
+- **Proven by:** S-207, S-210, S-211, S-214.
 
 ### Q4. Surface 1 location and row scoping
 
@@ -122,7 +122,7 @@ protected so names stay readable?
   names in a 260 px sidebar. B) Hard-cap total actions per row at 3 with no
   overflow.
 - **Owner's answer:** Approved as proposed: left-hand sidebar confirmed, inline cap of 4 (3 when `< 220 px`) and `···` overflow popover (owner, 2026-12-24).
-- **Proven by:** S-196, sidebar width unit tests.
+- **Proven by:** S-208, sidebar width unit tests.
 
 ### Q5. Built-in Pin, Folder and File buttons — editable or locked?
 
@@ -137,7 +137,7 @@ Are today's hover buttons (`Open in editor`, `New terminal`, `Favourite agent`,
 - **Alternatives:** Keep built-in buttons fixed and only append custom
   actions — crowds narrow rows and forces two parallel button pipelines.
 - **Owner's answer:** Approved as proposed (owner, 2026-12-24).
-- **Proven by:** S-196, default-surface unit tests.
+- **Proven by:** S-208, default-surface unit tests.
 
 ### Q6. Surface 2 (Pane bar action track) — placement and narrow-pane collapse
 
@@ -159,7 +159,7 @@ narrows?
 - **Alternatives:** Drop custom actions one by one with no overflow trigger —
   makes quick actions unreachable by mouse in normal 2-up/3-up splits.
 - **Owner's answer:** Approved as proposed (owner, 2026-12-24).
-- **Proven by:** S-197, `model::panebar` fit unit tests.
+- **Proven by:** S-209, `model::panebar` fit unit tests.
 
 ### Q7. Surface 3 (Tabs `+` dropdown) — layout and `1–9` keys
 
@@ -180,7 +180,7 @@ How does the `+` new-tab menu change when custom quick actions are placed on it?
   manually add `Terminal` and every agent — easy to lose access to new
   terminals or newly installed agents.
 - **Owner's answer:** Approved as proposed (owner, 2026-12-24).
-- **Proven by:** S-198, `newtab` unit tests.
+- **Proven by:** S-210, `newtab` unit tests.
 
 ### Q8. Snippet execution on a Pane bar (reusing M5u)
 
@@ -198,7 +198,7 @@ What does clicking a `snippet` quick action on a pane bar do?
 - **Alternatives:** Always open a new split/tab so a click can never send into
   a running program — defeats one-click snippet execution in the active pane.
 - **Owner's answer:** Approved as proposed (owner, 2026-12-24).
-- **Proven by:** S-199, S-200 (watching/viewer dimming and daemon refusal).
+- **Proven by:** S-211, S-212 (watching/viewer dimming and daemon refusal).
 
 ### Q9. Running a snippet in a new terminal (Sidebar, Tabs `+`, or Pane split/tab)
 
@@ -217,7 +217,7 @@ the Tabs `+` dropdown, or a pane bar action with `in_pane = "split-right" |
   when the prompt is ready (violates D27 / no timers). B) Chain `; exec $SHELL`
   — hides non-zero exit status and varies across non-POSIX shells.
 - **Owner's answer:** Approved as proposed (owner, 2026-12-24).
-- **Proven by:** S-196, S-198, unit tests for login-shell argv construction.
+- **Proven by:** S-208, S-210, unit tests for login-shell argv construction.
 
 ### Q10. Unavailable targets (remote machines, missing snippets, unapproved extensions)
 
@@ -241,7 +241,7 @@ What happens when a placed quick action cannot run in the current context?
 - **Alternatives:** Hide unavailable actions silently — confuses users who
   wonder why their button disappeared.
 - **Owner's answer:** Approved as proposed (owner, 2026-12-24).
-- **Proven by:** S-200, S-201, S-202.
+- **Proven by:** S-212, S-213, S-214.
 
 ### Q11. Icons — bundled set, custom SVG/PNG, and automatic inheritance
 
@@ -269,7 +269,7 @@ How are icons chosen for quick actions?
 - **Owner's answer:** Approved (owner, 2026-12-24: pre-bundled icons with
   option to add your own; agents, panels and extensions automatically use
   their own icons so the icon picker is for snippets only).
-- **Proven by:** S-203, `model::icon` bounds unit tests for `icons/actions/`.
+- **Proven by:** S-215, `model::icon` bounds unit tests for `icons/actions/`.
 
 ### Q12. Settings → Quick actions UI, live preview and Jump anywhere (`⌘K`)
 
@@ -293,7 +293,7 @@ How do users configure quick actions in the app, and can `⌘K` run them?
 - **Alternatives:** Hand-edited `actions.toml` only — poor discoverability and
   no live preview of icons or narrow-bar fit.
 - **Owner's answer:** Approved as proposed: Settings → Quick actions page, live preview, Jump anywhere (`⌘K`), and M5u unsaved-draft / concurrent-edit parity (owner, 2026-12-24).
-- **Proven by:** S-203, S-204, `quick_actions_form` smoke check.
+- **Proven by:** S-215, S-216, `quick_actions_form` smoke check.
 
 ### Q13. Quick action groups (hover dropdowns and flyout submenus)
 
@@ -328,7 +328,7 @@ sit behind one button?
   menus, immediate hover-to-open with click-to-pin on pane bars and sidebar
   rows, built onto `feat/quick-actions` followed by an independent Opus review
   (owner, 2026-12-26).
-- **Proven by:** S-205, unit tests for group parsing, cycle rejection, delete
+- **Proven by:** S-217, unit tests for group parsing, cycle rejection, delete
   cleanup, and hover/flyout menu state.
 
 ## Acceptance
@@ -337,33 +337,33 @@ The stage is done when all of these hold:
 
 - [x] Each task's design in `docs/designs/quick-actions.md` reviewed before
       code is written
-- [x] Scenarios S-195 to S-205 pass (`--json` report attached):
-  - **S-195:** Create quick actions in `actions.toml` / Settings, reload on
+- [x] Scenarios S-207 to S-217 pass (`--json` report attached):
+  - **S-207:** Create quick actions in `actions.toml` / Settings, reload on
     hand edit, preserve comments and unknown fields, recover from invalid TOML.
-  - **S-196:** Left-hand sidebar hover on Pin, Folder and File rows (custom
+  - **S-208:** Left-hand sidebar hover on Pin, Folder and File rows (custom
     order, inline cap + `···` overflow popover, snippet launch in folder,
     reset to defaults).
-  - **S-197:** Pane bar action track with custom quick actions (1 px divider,
+  - **S-209:** Pane bar action track with custom quick actions (1 px divider,
     narrow-pane collapse to `⚡` popover, active toggle fill).
-  - **S-198:** Tabs `+` dropdown with grouped `QUICK ACTIONS` + `NEW TAB`,
+  - **S-210:** Tabs `+` dropdown with grouped `QUICK ACTIONS` + `NEW TAB`,
     continuous `1–9` keys, and `Customise quick actions…`.
-  - **S-199:** Running a snippet quick action on a pane bar reuses M5u rules
+  - **S-211:** Running a snippet quick action on a pane bar reuses M5u rules
     (single input, Enter, multiline/tab bracketed-paste check, non-shell note).
-  - **S-200:** Shared pane watching/viewer state dims send-to-pane snippets
+  - **S-212:** Shared pane watching/viewer state dims send-to-pane snippets
     while keeping view-only panels and local extensions active; daemon still
     refuses unauthorized writes.
-  - **S-201:** Unavailable targets on remote/offline machines (`not installed`
+  - **S-213:** Unavailable targets on remote/offline machines (`not installed`
     dimming, `machines` filter, missing snippet ID dimming).
-  - **S-202:** Extension launch quick action toggles an approved extension
+  - **S-214:** Extension launch quick action toggles an approved extension
     and stops at Settings review for unapproved/blocked extensions (never
     bypasses M10f consent).
-  - **S-203:** Settings → Quick actions UI: live preview updates on reorder
+  - **S-215:** Settings → Quick actions UI: live preview updates on reorder
     and snippet icon/tint change, custom SVG/PNG upload validated against
     `model::icon` bounds, automatic icon notice for non-snippets, unsaved-draft
     protection.
-  - **S-204:** Jump anywhere (`⌘K`) finds and runs user-defined quick actions
+  - **S-216:** Jump anywhere (`⌘K`) finds and runs user-defined quick actions
     and respects multi-window live reload on `actions.toml` edits.
-  - **S-205:** Quick action groups: define a group of mixed actions in
+  - **S-217:** Quick action groups: define a group of mixed actions in
     Settings / `actions.toml`, hover a pane-bar or sidebar group button to open
     its vertical dropdown and pick a sub-action, open a group flyout submenu
     from the Tabs `+` menu, and verify deleting a member cleans up the group.

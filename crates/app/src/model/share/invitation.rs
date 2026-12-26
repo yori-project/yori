@@ -1,5 +1,6 @@
 //! An invitation the Share dialog made, as the app keeps it while it waits.
 
+use crate::language::Said;
 use crate::model::layout::WindowId;
 use crate::model::machines::MachineId;
 use yori_client::{Invite, JoinId, SessionId};
@@ -28,5 +29,5 @@ pub struct Invitation {
     /// What its machine last noticed of joins with it that nobody was asked
     /// about. Apart from what the dialog says happened last, so it never
     /// hides how a join ended.
-    pub notice: Option<String>,
+    pub notice: Option<Said>,
 }

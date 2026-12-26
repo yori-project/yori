@@ -1,16 +1,25 @@
 //! What the sidebar's rows say: titles, meta text, headings and counts.
 
+use crate::language::messages::{panes, sidebar, words};
+use crate::language::{Said, Theirs};
 use crate::model::machines::MachineView;
 use crate::model::machines::SessionView;
 use crate::model::workspace::Workspace;
+use yori_client::TerminalState;
 use yori_client::agents::State;
 
 /// A group's heading in the agents section: plain case,
 /// and "Exited" for what was first called "Done", as that is what it
-/// meant. The client crate's words, as `yori agents` and `yori ls` say
-/// them.
-pub fn heading(state: State) -> &'static str {
-    state.label()
+/// meant.
+pub fn heading(state: State) -> Said {
+    match state {
+        State::NeedsYou => sidebar::needs_you(),
+        State::Finished => sidebar::finished(),
+        State::Working => sidebar::working(),
+        State::Idle => sidebar::idle(),
+        State::Exited => sidebar::state_exited(),
+    }
+    .into()
 }
 
 /// Whether `c` is a frame of a spinner an agent puts first in its title
@@ -28,13 +37,15 @@ pub fn title_working(title: Option<&str>) -> bool {
 }
 
 /// "13s", "2m 13s", "1h 5m": how long an agent has been working.
-pub fn working_for(d: std::time::Duration) -> String {
+pub fn working_for(d: std::time::Duration) -> Said {
+    let n = |n: u64| Theirs::number(n);
     let s = d.as_secs();
     match s {
-        0..60 => format!("{s}s"),
-        60..3600 => format!("{}m {}s", s / 60, s % 60),
-        _ => format!("{}h {}m", s / 3600, (s % 3600) / 60),
+        0..60 => words::for_seconds(n(s)),
+        60..3600 => words::for_minutes(n(s / 60), n(s % 60)),
+        _ => words::for_hours(n(s / 3600), n((s % 3600) / 60)),
     }
+    .into()
 }
 
 /// What a terminal's flat row says: its agent's title
@@ -48,23 +59,72 @@ pub fn terminal_line(
     s: &SessionView,
     t: &yori_client::Terminal,
     under_pin: bool,
-) -> String {
+) -> Said {
     let title = t.title.as_deref().map(clean_title).filter(|x| !x.is_empty()).map(str::to_string);
     let own = match w.agent_of(&m.id, t) {
         Some(e) => title.unwrap_or_else(|| e.name.clone()),
         None => title.or_else(|| t.program.as_ref().map(|p| p.name.clone())).unwrap_or_else(|| s.name.clone()),
     };
-    if under_pin || own == s.name { own } else { format!("{} · {own}", s.name) }
+    if under_pin || own == s.name {
+        return Theirs::name(own).into();
+    }
+    words::joined(Theirs::name(&s.name), Theirs::name(own)).into()
 }
 
-/// What a terminal's row says at its right when it isn't running:
-/// "exited", "unreachable", "lost", "lost (kept): comes back when build
-/// next starts".
-pub fn terminal_meta(m: &MachineView, t: &yori_client::Terminal) -> String {
-    crate::model::state::session_state(std::slice::from_ref(t))
-        .to_string()
-        .replace("running", "")
-        .replace("lost (kept)", &format!("lost (kept): comes back when {} next starts", m.name))
+/// What a row says of a terminal or a session that isn't running.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Meta {
+    /// At the row's right: "exited", "unreachable", "lost", "lost (kept)".
+    pub state: Said,
+    /// On a second line under its name: "comes back when build next starts".
+    pub under: Option<Said>,
+}
+
+impl Meta {
+    /// What it says of `state` on `machine`; nothing while it runs.
+    fn of(state: &TerminalState, machine: &MachineView) -> Option<Meta> {
+        let kept = || sidebar::comes_back_when(Theirs::name(&machine.name)).into();
+        let under = matches!(state, TerminalState::LostKept).then(kept);
+        Some(Meta { state: state_words(state)?, under })
+    }
+
+    /// Both in one line: "lost (kept): comes back when build next starts".
+    pub fn whole(&self) -> Said {
+        match &self.under {
+            Some(under) => words::because(self.state.clone(), under.clone()).into(),
+            None => self.state.clone(),
+        }
+    }
+}
+
+/// `state` in words; none for one that runs.
+pub fn state_words(state: &TerminalState) -> Option<Said> {
+    let words = match state {
+        TerminalState::Running => return None,
+        TerminalState::Exited { .. } => panes::exited(),
+        TerminalState::Unreachable => panes::unreachable(),
+        TerminalState::Lost => panes::lost(),
+        TerminalState::LostKept => sidebar::lost_kept(),
+    };
+    Some(words.into())
+}
+
+/// What a terminal's row says of it when it isn't running.
+pub fn terminal_meta(m: &MachineView, t: &yori_client::Terminal) -> Option<Meta> {
+    Meta::of(&t.state, m)
+}
+
+/// The most telling state of a session's `terminals`: the one its row shows.
+pub fn session_state(terminals: &[yori_client::Terminal]) -> TerminalState {
+    let telling: [fn(&TerminalState) -> bool; 5] = [
+        |s| matches!(s, TerminalState::Unreachable),
+        |s| matches!(s, TerminalState::Running),
+        |s| matches!(s, TerminalState::Exited { .. }),
+        |s| matches!(s, TerminalState::Lost),
+        |s| matches!(s, TerminalState::LostKept),
+    ];
+    let first = |is: &fn(&TerminalState) -> bool| terminals.iter().map(|t| &t.state).find(|s| is(s));
+    telling.iter().find_map(first).cloned().unwrap_or(TerminalState::Running)
 }
 
 /// `10 000`: thousands apart by a space.
@@ -80,15 +140,9 @@ pub fn thousands(n: usize) -> String {
     out
 }
 
-/// What a session's row says after its name when it isn't running:
-/// "exited", "unreachable", "lost", "lost (kept): comes back when build
-/// next starts"; nothing while it runs.
-pub fn session_meta(machine: &MachineView, session: &crate::model::machines::SessionView) -> String {
-    match crate::model::state::session_state(&session.terminals) {
-        "running" => String::new(),
-        "lost (kept)" => format!("lost (kept): comes back when {} next starts", machine.name),
-        other => other.to_string(),
-    }
+/// What a session's row says after its name when it isn't running.
+pub fn session_meta(machine: &MachineView, session: &SessionView) -> Option<Meta> {
+    Meta::of(&session_state(&session.terminals), machine)
 }
 
 /// Whether a machine's row puts its words on a second line, under its
@@ -96,13 +150,6 @@ pub fn session_meta(machine: &MachineView, session: &crate::model::machines::Ses
 /// and "Remove…" beside the name).
 pub fn machine_two_lines(machine: &MachineView) -> bool {
     matches!(machine.reach, crate::model::machines::Reach::NotTrusted { .. })
-}
-
-/// Whether a session's row has a second line, under its name: only
-/// "lost (kept): comes back when build next starts" (an agent's title is
-/// on its one line).
-pub fn session_two_lines(_w: &Workspace, machine: &MachineView, session: &crate::model::machines::SessionView) -> bool {
-    session_meta(machine, session).starts_with("lost (kept)")
 }
 
 /// A title as a row or tab shows it: the symbols an
@@ -126,11 +173,7 @@ pub struct SessionLook {
 }
 
 /// [`SessionLook`] of `session` on `machine`.
-pub fn session_look(
-    w: &Workspace,
-    machine: &MachineView,
-    session: &crate::model::machines::SessionView,
-) -> SessionLook {
+pub fn session_look(w: &Workspace, machine: &MachineView, session: &SessionView) -> SessionLook {
     let agents: Vec<_> = session.terminals.iter().filter_map(|t| w.agent_of(&machine.id, t).map(|e| (t, e))).collect();
     let pick = agents
         .first()
@@ -143,17 +186,19 @@ pub fn session_look(
 
 /// What a row under "Shared with you" says after its name: "watch
 /// only" for a Viewer, then the machine's state as its row would.
-pub fn shared_meta(machine: &MachineView, role: Option<yori_client::Role>, now: std::time::SystemTime) -> String {
+pub fn shared_meta(machine: &MachineView, role: Option<yori_client::Role>, now: std::time::SystemTime) -> Option<Said> {
     let state = machine.meta(now);
-    match role {
-        Some(yori_client::Role::Viewer) if state.is_empty() => "watch only".into(),
-        Some(yori_client::Role::Viewer) => format!("watch only · {state}"),
-        _ => state,
+    if role != Some(yori_client::Role::Viewer) {
+        return state;
     }
+    Some(match state {
+        Some(state) => words::joined(sidebar::watch_only(), state).into(),
+        None => sidebar::watch_only().into(),
+    })
 }
 
 /// A terminal's address as people say it (product.md, Address):
 /// `api/1`, `api/tests`.
-pub fn address(session: &crate::model::machines::SessionView, t: &yori_client::Terminal) -> String {
+pub fn address(session: &SessionView, t: &yori_client::Terminal) -> String {
     format!("{}/{}", session.name, t.name)
 }

@@ -34,7 +34,7 @@ impl App {
             let left = button == yori_vt::MouseButton::Left;
             match target {
                 Target::DropdownItem(i) if left => self.dropdown_pick(Some(*i)),
-                Target::DropdownButton(row) if left => self.workspace.toggle_dropdown(*row),
+                Target::DropdownButton(row) if left => self.toggle_dropdown(*row),
                 Target::DropdownItem(_) | Target::DropdownCard => {}
                 _ => self.workspace.win_mut().dropdown = None,
             }

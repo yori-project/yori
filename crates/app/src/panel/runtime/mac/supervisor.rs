@@ -1,6 +1,7 @@
 //! Each helper owns one sandbox. The desktop can request turns, check liveness or disconnect.
 mod channel;
 use super::{Result, confinement};
+use crate::language::messages::extensions as says;
 use crate::panel::runtime::{REAP_WINDOW, WITHIN, cpu, reap};
 use channel::Channel;
 pub(super) use channel::disconnected;
@@ -20,7 +21,6 @@ const ROLE: &str = "--panel-supervisor";
 const READY: &[u8] = b"ready";
 // The app sends only newline-terminated JSON to a guest.
 const CHECK: &[u8] = b"check";
-const STOPPED: &str = "Panel process stopped";
 const IDLE_CHECK: Duration = Duration::from_millis(40);
 
 pub(in crate::panel::runtime) struct Supervisor {
@@ -40,7 +40,7 @@ impl Supervisor {
     }
 
     pub(super) fn launch(path: &Path) -> Result<Self> {
-        Self::start(path).map_err(|_| "Cannot enforce panel isolation")
+        Self::start(path).map_err(|_| says::not_isolated())
     }
 
     fn start(path: &Path) -> io::Result<Self> {
@@ -75,7 +75,7 @@ impl Supervisor {
             "--ignored",
             "--test-threads=1",
         ]);
-        let limit = confinement::descriptor_ceiling().map_err(io::Error::other)?;
+        let limit = confinement::descriptor_ceiling().map_err(|_| io::Error::from(io::ErrorKind::PermissionDenied))?;
         // SAFETY: only setsid and fcntl scalar operations before exec.
         unsafe { command.pre_exec(move || confinement::isolate_session(limit)) };
         Ok(command)
@@ -86,8 +86,8 @@ impl Supervisor {
     }
 
     pub(in crate::panel::runtime) fn check_running(&mut self) -> Result<()> {
-        let reply = self.exchange(CHECK, Instant::now() + REAP_WINDOW).map_err(|_| STOPPED)?;
-        (reply == READY).then_some(()).ok_or(STOPPED)
+        let reply = self.exchange(CHECK, Instant::now() + REAP_WINDOW).map_err(|_| says::stopped())?;
+        (reply == READY).then_some(()).ok_or_else(says::stopped)
     }
 
     pub(in crate::panel::runtime) fn exchange(&mut self, bytes: &[u8], deadline: Instant) -> io::Result<Vec<u8>> {
@@ -131,7 +131,8 @@ fn run() -> io::Result<()> {
     require_app_parent()?;
     let mut channel = Channel::from_owner()?;
     let mut guest = start_guest(&mut channel, deadline)?;
-    let monitor = confinement::Monitor::start(&guest, channel.0.try_clone()?).map_err(io::Error::other)?;
+    let monitor = confinement::Monitor::start(&guest, channel.0.try_clone()?)
+        .map_err(|_| io::Error::from(io::ErrorKind::PermissionDenied))?;
     confirm(&mut channel, &guest, deadline)?;
     supervise(&mut channel, &mut guest, &monitor)
 }
@@ -146,7 +147,7 @@ fn supervise(channel: &mut Channel, guest: &mut super::Sandbox, monitor: &confin
 }
 
 fn confirm(channel: &mut Channel, guest: &super::Sandbox, deadline: Instant) -> io::Result<()> {
-    guest.check_running().map_err(io::Error::other)?;
+    guest.check_running().map_err(|_| io::Error::from(io::ErrorKind::PermissionDenied))?;
     channel.send(READY, deadline)
 }
 
@@ -156,7 +157,7 @@ fn start_guest(channel: &mut Channel, deadline: Instant) -> io::Result<super::Sa
     if !path.is_absolute() || !path.is_file() || path.canonicalize()? != path {
         return Err(io::ErrorKind::InvalidInput.into());
     }
-    confinement::guest(path).map_err(io::Error::other)
+    confinement::guest(path).map_err(|_| io::Error::from(io::ErrorKind::PermissionDenied))
 }
 
 fn relay(channel: &mut Channel, guest: &mut super::Sandbox) -> io::Result<()> {

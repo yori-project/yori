@@ -10,6 +10,8 @@ use super::super::quick_actions_group::draw_caret_down;
 use super::super::scene::{Look, Scene, Target, baseline};
 use super::super::text::Face;
 use super::{Editing, pin_icon, text};
+use crate::language::messages::files;
+use crate::language::{Message, Said, Theirs};
 use crate::model::files::pin_name;
 use crate::model::layout::Rect;
 use crate::model::machines::MachineId;
@@ -66,10 +68,10 @@ pub(super) fn pin_row(c: &mut Canvas, w: &Workspace, row: Rect, p: &PinRow, e: &
     let shown = c.fonts.fit(Face::Ui, base, &name, (end - nx).max(0.0));
     let colour = if hovered { c.ui().text } else { c.ui().secondary };
     let b = baseline(c.fonts, Face::Ui, base, r.y, r.h);
-    text(c.s, nx, b, Face::Ui, base, colour.with_alpha(alpha), shown);
-    c.s.hit_area(r, row_target, row_tip(&name, &on, p.open));
-    push_placed_hits(c.s, &placed);
-    c.s.hit_area(unpin_rect, unpin_target, format!("Unpin {name} on {on}"));
+    text(c.s, nx, b, Face::Ui, base, colour.with_alpha(alpha), c.look.show(Theirs::name(shown)));
+    c.s.hit_area(r, row_target, c.look.show(row_tip(&name, &on, p.open)));
+    push_placed_hits(c.s, c.look, &placed);
+    c.s.hit_area(unpin_rect, unpin_target, c.look.show(files::unpin_on(Theirs::name(&name), Theirs::name(&on))));
 }
 
 fn draw_pin_chrome(c: &mut Canvas, r: Rect, hovered: bool, lifted: bool, onto: bool) {
@@ -101,9 +103,9 @@ fn draw_pin_right(c: &mut Canvas, r: Rect, placed: &PlacedRow, state: &PinRight<
 }
 
 /// The row's tooltip: what its click does to its files now.
-fn row_tip(name: &str, on: &str, open: bool) -> String {
-    let does = if open { "hide" } else { "show" };
-    format!("Pin {name} on {on}: {does} its files")
+fn row_tip(name: &str, on: &str, open: bool) -> Message {
+    let (name, on) = (Theirs::name(name), Theirs::name(on));
+    if open { files::pin_hides(name, on) } else { files::pin_shows(name, on) }
 }
 
 /// One placed button on a sidebar row: its rect, click target, tooltip, and
@@ -205,9 +207,9 @@ fn draw_placed_more(c: &mut Canvas, rect: Rect, lit: bool) {
 }
 
 /// Register the hit areas for the placed buttons above the row's hit area.
-pub(super) fn push_placed_hits(s: &mut Scene, placed: &PlacedRow) {
+pub(super) fn push_placed_hits(s: &mut Scene, look: &Look, placed: &PlacedRow) {
     for slot in &placed.0 {
-        s.hit_area(slot.rect, slot.target.clone(), slot.tip.clone());
+        s.hit_area(slot.rect, slot.target.clone(), look.show(Said::AsSent(slot.tip.clone())));
     }
 }
 
@@ -234,8 +236,8 @@ fn pushpin(c: &mut Canvas, r: Rect, unpin_target: &Target, hovered: bool, alpha:
 fn missing(c: &mut Canvas, r: Rect) -> f32 {
     let small = super::super::sidebar::text_size(c.look) * 11.0 / 26.0 * 2.0;
     let end = r.right() - 4.0;
-    let meta = "missing".to_string();
-    let mw = c.fonts.measure(Face::Ui, small, &meta);
+    let meta = c.look.show(files::missing());
+    let mw = c.fonts.measure(Face::Ui, small, meta.text());
     let b = baseline(c.fonts, Face::Ui, small, r.y, r.h);
     text(c.s, end - 2.0 - mw, b, Face::Ui, small, c.ui().needs_you_text, meta);
     end - mw - 10.0

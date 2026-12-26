@@ -29,17 +29,19 @@ mod pieces;
 mod run;
 mod run_there;
 mod show;
+mod ssh_hosts;
 #[cfg(test)]
 mod tests;
-
 use super::scene::{Item, Look, Scene, Target, over};
 use super::text::{Face, Fonts};
+use crate::language::Theirs;
+use crate::language::messages::{chat, connect, machines, sharing, words};
 use crate::model::connect::anywhere::View;
-use crate::model::connect::{Added, Asked, Connect, FieldId, PairKind, Stage, StepState};
+use crate::model::connect::{Added, Asked, FieldId, KEY_COMMAND, PairKind, Stage, StepState};
 use crate::model::layout::Rect;
 use crate::model::theme::Rgba;
 use crate::model::workspace::Workspace;
-use pieces::{Ink, button, button_w, field, field_box, heading, link, para, text, wrap};
+use pieces::{Ink, button, button_w, field, field_box, heading, link, para, text};
 use run::{run_view, step_mark};
 
 /// Something clickable on the card.
@@ -110,16 +112,10 @@ const TITLE: f32 = 32.0;
 const FIELD: f32 = 40.0;
 /// A machine's row in a list.
 const ROW: f32 = 52.0;
-/// A host's row.
-const HOST_ROW: f32 = 48.0;
 /// A button's height.
 const BUTTON: f32 = 32.0;
-/// A suggestion's height.
-const CHIP: f32 = 24.0;
 /// A step's row in a run.
 const STEP: f32 = 40.0;
-/// The most SSH hosts listed.
-const MAX_HOST_ROWS: usize = 6;
 /// The room kept between the card's foot and the window's.
 const MARGIN: f32 = 16.0;
 
@@ -130,21 +126,21 @@ pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
     let ink = Ink::new(look);
     let (sw, sh) = s.size;
     s.rect(Rect::new(0.0, 0.0, sw, sh), ui.window.with_alpha(0.55), 0.0);
-    s.hit_area(Rect::new(0.0, 0.0, sw, sh), Target::Connect(Hit::Outside), "");
+    s.unnamed_area(Rect::new(0.0, 0.0, sw, sh), Target::Connect(Hit::Outside));
     let width = (sw - 48.0).clamp(280.0, WIDTH);
     let top = (sh * 0.12).clamp(16.0, 96.0).round();
     let card = Rect::new(((sw - width) / 2.0).round(), top, width, 0.0);
     // As tall as what it holds: its box and hit are sized once it's drawn.
     let (item, hit) = (s.items.len(), s.hits.len());
     s.boxed(card, ui.dialog, Rgba::default(), 0.0, 18.0);
-    s.hit_area(card, Target::Connect(Hit::Card), "");
+    s.unnamed_area(card, Target::Connect(Hit::Card));
     let x = card.x + PAD;
     let inner = width - 2.0 * PAD;
     let mut y = card.y + PAD;
 
     // The title, and the ✕.
     let tx = back::back_arrow(s, w, &ink, Rect::new(x, y, TITLE, TITLE));
-    text(s, fonts, Face::UiSemibold, look.ui_size * 20.0 / 13.0, tx, y, TITLE, ui.text, w.connect.title());
+    text(s, fonts, Face::UiSemibold, look.ui_size * 20.0 / 13.0, tx, y, TITLE, ui.text, ink.show(w.connect.title()));
     let close = Rect::new(card.right() - PAD - TITLE + 4.0, y, TITLE, TITLE);
     let hovered = ink.hovered(&Hit::Close);
     s.rect(close, if hovered { ui.selected } else { over(ui.text.with_alpha(0.08), ui.dialog) }, close.h / 2.0);
@@ -152,7 +148,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
     let colour = if hovered { ui.text } else { ui.label };
     s.line((cx - r, cy - r), (cx + r, cy + r), super::files::STROKE, colour);
     s.line((cx - r, cy + r), (cx + r, cy - r), super::files::STROKE, colour);
-    s.hit_area(close, Target::Connect(Hit::Close), "Close the card");
+    s.hit_area(close, Target::Connect(Hit::Close), ink.show(connect::close_card()));
     y += TITLE + 16.0;
 
     y = draw_body(s, w, &ink, fonts, Rect::new(x, y, inner, sh - y));
@@ -200,43 +196,34 @@ fn rest_of_list(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mut Fonts, at: 
     let c = &w.connect;
     let (x, inner) = (at.x, at.w);
     let line_h = ink.line_h();
+    let add = ink.show(chat::add());
     let unavailable = w.anywhere_unavailable();
-    let mut y = paste::not_nearby(s, ink, fonts, Rect::new(x, at.y + 24.0, inner, 0.0), unavailable.as_deref());
+    let mut y = paste::not_nearby(s, ink, fonts, Rect::new(x, at.y + 24.0, inner, 0.0), unavailable);
 
-    // Your SSH hosts not yet added.
-    let hosts = w.hosts_to_add();
-    if !hosts.is_empty() {
-        y = heading(s, ink, fonts, x, y + 24.0, "Your SSH hosts", None) + 6.0;
-        let (under, top) = (s.items.len(), y);
-        for (i, host) in hosts.iter().take(MAX_HOST_ROWS).enumerate() {
-            if i > 0 {
-                s.rect(Rect::new(x, y, inner, 1.0), ui.divider, 0.0);
-            }
-            let bw = button_w(fonts, ink, "Add");
-            // A server: an SSH host is one.
-            super::sidebar::server_icon(s, x + 1.0, y + HOST_ROW / 2.0 - 7.0, 14.0, ui.label);
-            let shown = fonts.fit(Face::Mono, ink.base, host, inner - bw - 12.0 - 22.0);
-            text(s, fonts, Face::Mono, ink.base, x + 22.0, y, HOST_ROW, ui.text, shown);
-            let name = format!("Add {host} over SSH");
-            let hit = Hit::AddHost(host.clone());
-            button(s, ink, fonts, x + inner - bw, y + (HOST_ROW - BUTTON) / 2.0, "Add", &name, hit, false);
-            y += HOST_ROW;
-        }
-        look::section(s, ui, under, Rect::new(x, top, inner, y - top));
-    }
+    y = ssh_hosts::to_add(s, ink, fonts, Rect::new(x, y, inner, 0.0), &w.hosts_to_add());
 
     // Or an address.
-    y = heading(s, ink, fonts, x, y + 24.0, "Or an address", None);
-    let bw = button_w(fonts, ink, "Add");
+    y = heading(s, ink, fonts, x, y + 24.0, &ink.show(connect::or_address()), None);
+    let bw = button_w(fonts, ink, &add);
     let fw = inner - bw - 8.0;
-    let bottom = field_box(s, ink, fonts, w, FieldId::Address, Rect::new(x, y, fw, FIELD), "user@host", true);
-    button(s, ink, fonts, x + inner - bw, y + (FIELD - BUTTON) / 2.0, "Add", "Add address", Hit::AddAddress, true);
+    let bottom = field_box(
+        s,
+        ink,
+        fonts,
+        w,
+        FieldId::Address,
+        Rect::new(x, y, fw, FIELD),
+        &ink.show(Theirs::address("user@host")),
+        true,
+    );
+    let name = ink.show(connect::add_address());
+    button(s, ink, fonts, x + inner - bw, y + (FIELD - BUTTON) / 2.0, &add, &name, Hit::AddAddress, true);
     y = bottom;
     if c.editing == Some(FieldId::Address) {
-        y = suggestions(s, ink, fonts, c, Rect::new(x, y, inner, 0.0));
+        y = ssh_hosts::suggestions(s, ink, fonts, c, Rect::new(x, y, inner, 0.0));
     }
     if let Some(why) = &c.refused {
-        y = para(s, fonts, ink.small, x, y + 8.0, inner, ui.needs_you_text, why);
+        y = para(s, fonts, ink.small, x, y + 8.0, inner, ui.needs_you_text, &ink.show(why.clone()));
     }
 
     // The foot.
@@ -244,35 +231,12 @@ fn rest_of_list(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mut Fonts, at: 
     s.rect(Rect::new(x, y, inner, 1.0), ui.divider, 0.0);
     y += 12.0;
     if !w.machines.remote_only {
-        link(s, ink, fonts, x, y, line_h, "Let another device add this one", Hit::OpenWindow);
+        link(s, ink, fonts, x, y, line_h, &ink.show(connect::let_another()), Hit::OpenWindow);
     }
-    let aw = fonts.measure(Face::Ui, ink.small, "Advanced");
-    link(s, ink, fonts, x + inner - aw, y, line_h, "Advanced", Hit::Advanced);
+    let advanced = ink.show(connect::advanced());
+    let aw = fonts.measure(Face::Ui, ink.small, advanced.text());
+    link(s, ink, fonts, x + inner - aw, y, line_h, &advanced, Hit::Advanced);
     y + line_h
-}
-
-/// The SSH hosts a typed address might be, as chips under the field at
-/// `at`'s top, as many as fit its width: where they end.
-fn suggestions(s: &mut Scene, ink: &Ink, fonts: &mut Fonts, c: &Connect, at: Rect) -> f32 {
-    let ui = &ink.look.theme.ui;
-    let (x, inner, y) = (at.x, at.w, at.y);
-    let mut cx = x;
-    let mut any = false;
-    for host in c.suggestions() {
-        let hw = fonts.measure(Face::Mono, ink.small, host) + 16.0;
-        if cx + hw > x + inner {
-            break;
-        }
-        any = true;
-        let chip = Rect::new(cx, y + 8.0, hw, CHIP);
-        let hit = Hit::Suggest(host.to_string());
-        let fill = if ink.hovered(&hit) { ui.selected } else { ui.field };
-        s.boxed(chip, fill, ui.divider, 1.0, CHIP / 2.0);
-        text(s, fonts, Face::Mono, ink.small, chip.x + 8.0, chip.y, chip.h, ui.secondary, host.to_string());
-        s.hit_area(chip, Target::Connect(hit), format!("Use {host}"));
-        cx += hw + 6.0;
-    }
-    if any { y + 8.0 + CHIP } else { y }
 }
 
 /// A pairing: its first line, the code large, a box a digit,
@@ -291,11 +255,11 @@ fn pairing_view(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mut Fonts, x: f
     let mut y = y;
     if matches!(p.stage, Stage::Waiting) {
         step_mark(s, ink, StepState::Current, x + 8.0, y + 12.0);
-        y = para(s, fonts, ink.base, x + 26.0, y, inner - 26.0, head_colour, &p.head(&this));
+        y = para(s, fonts, ink.base, x + 26.0, y, inner - 26.0, head_colour, &ink.show(p.head(&this)));
     } else {
         let size = (ink.base * 15.0 / 13.0).round();
         let lh = (size * 1.4).round();
-        for line in wrap(fonts, Face::UiSemibold, size, &p.head(&this), inner) {
+        for line in fonts.wrap(Face::UiSemibold, size, &ink.show(p.head(&this)), inner) {
             text(s, fonts, Face::UiSemibold, size, x, y, lh, head_colour, line);
             y += lh;
         }
@@ -303,33 +267,34 @@ fn pairing_view(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mut Fonts, x: f
     if let Stage::Code { code, lets_in, answered, peer_said_yes, peer, .. } = &p.stage {
         // The code, a box a digit.
         y = look::code(s, fonts, ui, Rect::new(x, y + 12.0, inner, 0.0), code) + 12.0;
-        y = para(s, fonts, ink.small, x, y, inner, ui.muted, lets_in) + 10.0;
+        y = para(s, fonts, ink.small, x, y, inner, ui.muted, &ink.show(lets_in.clone())) + 10.0;
         if answered.is_none() {
-            let bw = button(s, ink, fonts, x, y, "They match", "They match", Hit::Answer(true), true);
-            button(s, ink, fonts, x + bw + 8.0, y, "They don't", "They don't", Hit::Answer(false), false);
+            let (yes, no) = (ink.show(connect::they_match()), ink.show(connect::they_dont()));
+            let bw = button(s, ink, fonts, x, y, &yes, &yes, Hit::Answer(true), true);
+            button(s, ink, fonts, x + bw + 8.0, y, &no, &no, Hit::Answer(false), false);
             y += BUTTON;
             // Under the answers, so they never move under a click as it comes.
             if *peer_said_yes {
-                y = para(s, fonts, ink.small, x, y + 8.0, inner, ui.running, &format!("{peer} says they match."));
+                let said = ink.show(connect::they_say_so(Theirs::name(peer)));
+                y = para(s, fonts, ink.small, x, y + 8.0, inner, ui.running, &said);
             }
         }
     } else {
         if let (Stage::Waiting, PairKind::Window, true) = (&p.stage, &p.kind, w.connect.window_for_networks()) {
-            let hint = "On the other device, open Yori and add this one from Waiting nearby, or run yori pair \
-                        --nearby there.";
-            y = para(s, fonts, ink.small, x + 26.0, y, inner - 26.0, ui.label, hint);
+            let hint = connect::on_the_other_device(connect::waiting_nearby(), Theirs::code("yori pair --nearby"));
+            y = para(s, fonts, ink.small, x + 26.0, y, inner - 26.0, ui.label, &ink.show(hint));
         }
         y += 12.0;
-        let (label, name) = match (&p.stage, &p.kind) {
-            (Stage::Waiting, PairKind::Window) => ("Stop", "Stop"),
-            (Stage::Waiting, _) => ("Cancel", "Cancel"),
-            _ => ("Close", "Close"),
-        };
-        button(s, ink, fonts, x, y, label, name, Hit::Answer(false), false);
+        let label = ink.show(match (&p.stage, &p.kind) {
+            (Stage::Waiting, PairKind::Window) => machines::stop(),
+            (Stage::Waiting, _) => words::cancel(),
+            _ => sharing::close(),
+        });
+        button(s, ink, fonts, x, y, &label, &label, Hit::Answer(false), false);
         y += BUTTON;
     }
     if let Some(note) = &p.note {
-        y = para(s, fonts, ink.small, x, y + 8.0, inner, ui.label, note);
+        y = para(s, fonts, ink.small, x, y + 8.0, inner, ui.label, &ink.show(note.clone()));
     }
     y
 }
@@ -340,31 +305,33 @@ fn advanced_view(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mut Fonts, x: 
     let ui = &ink.look.theme.ui;
     let c = &w.connect;
     let line_h = ink.line_h();
-    let mut y = heading(s, ink, fonts, x, y, "By its device key", None);
-    let about = "Already running Yori there, and it lets this machine in (yori trust add there, with this \
-                 machine's yori key): this machine dials it by its key from now on.";
-    y = para(s, fonts, ink.small, x, y, inner, ui.muted, about) + 8.0;
-    y = field(s, ink, fonts, w, FieldId::Key, x, y, inner, "as yori key prints it there", true);
+    let mut y = heading(s, ink, fonts, x, y, &ink.show(connect::by_key()), None);
+    let about = connect::by_key_about(Theirs::code("yori trust add"), Theirs::code(KEY_COMMAND));
+    y = para(s, fonts, ink.small, x, y, inner, ui.muted, &ink.show(about)) + 8.0;
+    let hint = ink.show(connect::key_example(Theirs::code(KEY_COMMAND)));
+    y = field(s, ink, fonts, w, FieldId::Key, x, y, inner, &hint, true);
     y += 10.0;
-    y = field(s, ink, fonts, w, FieldId::KeyAddress, x, y, inner, "build.example.com:4710", true);
+    let hint = ink.show(Theirs::address("build.example.com:4710"));
+    y = field(s, ink, fonts, w, FieldId::KeyAddress, x, y, inner, &hint, true);
     y += 10.0;
-    y = field(s, ink, fonts, w, FieldId::KeyName, x, y, inner, "optional: after its host", false);
+    y = field(s, ink, fonts, w, FieldId::KeyName, x, y, inner, &ink.show(connect::name_hint()), false);
     y += 16.0;
-    let bw = button_w(fonts, ink, "Add");
-    button(s, ink, fonts, x + inner - bw, y, "Add", "Add device", Hit::AddKey, true);
-    link(s, ink, fonts, x, y + (BUTTON - line_h) / 2.0, line_h, "Back", Hit::Back);
+    let add = ink.show(chat::add());
+    let bw = button_w(fonts, ink, &add);
+    button(s, ink, fonts, x + inner - bw, y, &add, &ink.show(connect::add_device()), Hit::AddKey, true);
+    link(s, ink, fonts, x, y + (BUTTON - line_h) / 2.0, line_h, &ink.show(words::back()), Hit::Back);
     y += BUTTON;
     if let Some(why) = &c.refused {
-        y = para(s, fonts, ink.small, x, y + 10.0, inner, ui.needs_you_text, why);
+        y = para(s, fonts, ink.small, x, y + 10.0, inner, ui.needs_you_text, &ink.show(why.clone()));
     }
     match &c.added {
         Some(a) => {
             let (t, colour) = match a {
-                Added::Adding => ("Adding it…".to_string(), ui.label),
-                Added::Done(t) => (format!("Added: {t}."), ui.running),
-                Added::Failed(t) => (format!("Not added: {t}"), ui.needs_you_text),
+                Added::Adding => (connect::adding_key(), ui.label),
+                Added::Done(t) => (connect::key_done(t.clone()), ui.running),
+                Added::Failed(t) => (connect::key_not_added(t.clone()), ui.needs_you_text),
             };
-            para(s, fonts, ink.small, x, y + 10.0, inner, colour, &t)
+            para(s, fonts, ink.small, x, y + 10.0, inner, colour, &ink.show(t))
         }
         None => y,
     }

@@ -15,6 +15,8 @@ use super::super::agents_view::{self as view, Button, Order};
 use super::super::layout::{PaneId, TabId};
 use super::super::machines::MachineId;
 use super::{Effect, Workspace};
+use crate::language::Said;
+use crate::language::messages::refusals;
 use yori_client::{SessionId, TerminalId};
 
 /// How long after its button an Agents view row's Take or Ask to drive
@@ -131,10 +133,10 @@ impl Workspace {
         session: &SessionId,
         terminal: &TerminalId,
         button: bool,
-    ) -> Result<(), String> {
+    ) -> Result<(), Said> {
         let listed = agent_list::listed(self);
         let Some(agent) = listed.iter().find(|a| &a.machine == machine && &a.terminal == terminal) else {
-            return Err("that agent isn't listed any more".into());
+            return Err(refusals::agent_unlisted().into());
         };
         let drive = match view::button(agent) {
             Button::Take if button => Some(Drive::Take),
@@ -175,13 +177,13 @@ impl Workspace {
 
     /// Take or ask on `pane`, as its bar's link would: nothing when this
     /// window drives it already or asks already.
-    fn drive_from_view(&mut self, pane: PaneId, drive: Drive) -> Result<(), String> {
+    fn drive_from_view(&mut self, pane: PaneId, drive: Drive) -> Result<(), Said> {
         let Some(p) = self.panes.get(&pane) else { return Ok(()) };
         if p.is_driving() || p.is_asking() {
             return Ok(());
         }
         if self.watches_only(p) {
-            return Err("viewers can't drive".into());
+            return Err(refusals::cant_drive().into());
         }
         self.effects.push(match drive {
             Drive::Take => Effect::Take { pane },

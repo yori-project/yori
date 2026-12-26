@@ -23,6 +23,22 @@ pub enum Run {
 }
 
 impl Run {
+    /// The same with `arguments` after its command's own: `None` for the
+    /// login shell, which has no command.
+    pub fn with_arguments(self, arguments: impl IntoIterator<Item = String>) -> Option<Run> {
+        match self {
+            Run::Shell => None,
+            Run::Command(mut command) => {
+                command.extend(arguments);
+                Some(Run::Command(command))
+            }
+            Run::Conversation { mut command, conversation } => {
+                command.extend(arguments);
+                Some(Run::Conversation { command, conversation })
+            }
+        }
+    }
+
     /// Its command (`None`: the login shell) and its conversation, as a
     /// start sends them.
     pub fn into_parts(self) -> (Option<Vec<String>>, Option<Conversation>) {

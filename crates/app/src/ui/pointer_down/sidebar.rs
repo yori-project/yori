@@ -2,6 +2,7 @@
 //! and rail, and the Agents view it opens.
 
 use crate::model::commands::Command;
+use crate::model::sidebar::Section;
 use crate::ui::drag::Drag;
 use crate::ui::scene::Target;
 use crate::ui::{App, target_command};
@@ -72,6 +73,7 @@ impl App {
             }
             Target::UpdatePill => self.press_update_pill(),
             Target::NotUpdated => self.workspace.show_how_updates_went(),
+            Target::FooterNote => {}
             // Buttons that run a command: Add machine, the sidebar's toggle,
             // and the rail's Agents and the agents section's heading, which
             // open the Agents view.
@@ -79,7 +81,7 @@ impl App {
                 drop(self.run_command(target_command::of(&target), &[]))
             }
             Target::RailMachine(id) => self.workspace.reveal_machine(&id),
-            Target::RailShared => self.workspace.reveal_section("Shared"),
+            Target::RailShared => self.workspace.reveal_section(Section::Shared),
             _ => unreachable!("only the targets `press` routes to `press_sidebar_button` reach it"),
         }
     }

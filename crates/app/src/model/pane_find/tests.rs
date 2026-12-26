@@ -1,4 +1,5 @@
 use super::*;
+use crate::language::InEnglish as _;
 use crate::model::layout::PaneId;
 use bytes::Bytes;
 use yori_client::{Event, Size};
@@ -43,14 +44,14 @@ fn typing_finds_over_the_history_and_goes_to_the_nearest_match_above_the_view() 
     pane.open_find(now);
     assert_eq!(*found(&pane), Found::Nothing);
     pane.type_in_find("needle", now);
-    assert_eq!(found(&pane).said(), "3 of 3", "case ignored; none in view, so the last");
+    assert_eq!(found(&pane).said().in_english().as_deref(), Some("3 of 3"), "case ignored; none in view, so the last");
     assert_eq!(current_in_view(&pane), (5, true), "scrolled back to it");
     assert!(!pane.screen.viewport_at_bottom());
     pane.step_find(1);
-    assert_eq!(found(&pane).said(), "1 of 3", "wraps");
+    assert_eq!(found(&pane).said().in_english().as_deref(), Some("1 of 3"), "wraps");
     assert_eq!(current_in_view(&pane), (0, true));
     pane.step_find(-1);
-    assert_eq!(found(&pane).said(), "3 of 3", "wraps back");
+    assert_eq!(found(&pane).said().in_english().as_deref(), Some("3 of 3"), "wraps back");
 }
 
 #[test]
@@ -60,17 +61,21 @@ fn match_case_and_regex_narrow_it_and_a_broken_pattern_says_whats_wrong() {
     pane.open_find(now);
     pane.type_in_find("needle", now);
     pane.toggle_find_case(now);
-    assert_eq!(found(&pane).said(), "1 of 1");
+    assert_eq!(found(&pane).said().in_english().as_deref(), Some("1 of 1"));
     pane.toggle_find_case(now);
-    assert_eq!(found(&pane).said(), "2 of 3", "the match gone to stays while it still matches");
+    assert_eq!(
+        found(&pane).said().in_english().as_deref(),
+        Some("2 of 3"),
+        "the match gone to stays while it still matches"
+    );
     pane.toggle_find_regex(now);
     pane.type_in_find("(", now);
     assert_eq!(*found(&pane), Found::Broken("unclosed group".into()));
     assert!(pane.lit().is_empty());
     pane.erase_in_find(now);
-    assert_eq!(found(&pane).said(), "2 of 3", "the first at or after the view's top");
+    assert_eq!(found(&pane).said().in_english().as_deref(), Some("2 of 3"), "the first at or after the view's top");
     pane.type_in_find("zzz", now);
-    assert_eq!(found(&pane).said(), "no matches");
+    assert_eq!(found(&pane).said().in_english().as_deref(), Some("no matches"));
 }
 
 #[test]
@@ -85,7 +90,7 @@ fn opening_again_selects_the_words_and_what_is_typed_replaces_them() {
     pane.open_find(now);
     assert!(pane.find.field.as_ref().unwrap().selected);
     // It looks for its words again, from the view, which stayed on the match.
-    assert_eq!(found(&pane).said(), "2 of 3");
+    assert_eq!(found(&pane).said().in_english().as_deref(), Some("2 of 3"));
     pane.type_in_find("alpha", now);
     assert_eq!(pane.find.query.text, "alpha");
     pane.open_find(now);
@@ -106,10 +111,14 @@ fn output_is_found_again_when_due_and_the_view_stays_on_the_match() {
     pane.apply(Event::Output(Bytes::from_static(b"needle four\r\nmore\r\nand more\r\n")));
     pane.frame.update(&mut pane.screen);
     assert_eq!(pane.drawn_rows(), drawn, "output doesn't move a view on a match");
-    assert_eq!(found(&pane).said(), "3 of 3", "not found again before it is due");
+    assert_eq!(found(&pane).said().in_english().as_deref(), Some("3 of 3"), "not found again before it is due");
     assert_eq!(pane.refind_if_due(now), Refind::Due(now + REFIND_EVERY));
     assert_eq!(pane.refind_if_due(now + REFIND_EVERY), Refind::Looked);
-    assert_eq!(found(&pane).said(), "3 of 4", "the count follows; the match gone to stays");
+    assert_eq!(
+        found(&pane).said().in_english().as_deref(),
+        Some("3 of 4"),
+        "the count follows; the match gone to stays"
+    );
     assert_eq!(pane.refind_if_due(now + REFIND_EVERY * 2), Refind::Idle, "nothing new: nothing to do");
     // Closed, the view stays where it is.
     pane.close_find();
@@ -142,10 +151,10 @@ fn on_the_alternate_screen_only_what_is_shown_is_found() {
     pane.apply(Event::Output(Bytes::from_static(b"\x1b[?1049h\x1b[Hshown needle\r\n")));
     pane.open_find(now);
     pane.type_in_find("needle", now);
-    assert_eq!(found(&pane).said(), "1 of 1", "the history under it is out of reach");
+    assert_eq!(found(&pane).said().in_english().as_deref(), Some("1 of 1"), "the history under it is out of reach");
     pane.apply(Event::Output(Bytes::from_static(b"needle again\r\n")));
     pane.refind_if_due(now + REFIND_EVERY);
-    assert_eq!(found(&pane).said(), "1 of 2", "found again as it draws");
+    assert_eq!(found(&pane).said().in_english().as_deref(), Some("1 of 2"), "found again as it draws");
 }
 
 #[test]

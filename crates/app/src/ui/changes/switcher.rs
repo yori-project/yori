@@ -4,6 +4,8 @@
 
 use super::sizes::Sizes;
 use super::{branch_icon, text};
+use crate::language::Theirs;
+use crate::language::messages::changes;
 use crate::model::layout::Rect;
 use crate::model::switcher::{Kind, ROWS, Switcher};
 use crate::ui::scene::{Look, Scene, Target};
@@ -15,7 +17,7 @@ pub fn switcher(s: &mut Scene, sw: &Switcher, look: &Look, fonts: &mut Fonts, an
     let ui = &look.theme.ui;
     let z = Sizes::of(look);
     let (ww, wh) = s.size;
-    s.hit_area(Rect::new(0.0, 0.0, ww, wh), Target::SwitcherOutside, "");
+    s.unnamed_area(Rect::new(0.0, 0.0, ww, wh), Target::SwitcherOutside);
     let items = sw.items();
     let width = 320.0f32.min(ww - 16.0);
     let shown = items.len().clamp(1, ROWS);
@@ -26,17 +28,17 @@ pub fn switcher(s: &mut Scene, sw: &Switcher, look: &Look, fonts: &mut Fonts, an
         if anchor.bottom() + 4.0 + height < wh { anchor.bottom() + 4.0 } else { (anchor.y - 4.0 - height).max(8.0) };
     let card = Rect::new(x, y, width, height);
     s.boxed(card, ui.dialog, ui.dialog_border, 1.0, 10.0);
-    s.hit_area(card, Target::SwitcherCard, "");
+    s.unnamed_area(card, Target::SwitcherCard);
     // The filter.
     let field = Rect::new(card.x + 8.0, card.y + 8.0, card.w - 16.0, 34.0);
     s.boxed(field, ui.field, ui.accent, 1.0, 8.0);
     let (shown_text, colour) = if sw.filter.is_empty() {
-        ("Switch to a branch, or name a new one".to_string(), ui.label)
+        (look.show(changes::switch_hint()), ui.label)
     } else {
-        (sw.filter.clone(), ui.text)
+        (look.show(Theirs::typed(&sw.filter)), ui.text)
     };
-    let shown_text = fonts.fit(Face::Ui, z.base, &shown_text, field.w - 34.0);
-    let tw = if sw.filter.is_empty() { 0.0 } else { fonts.measure(Face::Ui, z.base, &shown_text) };
+    let shown_text = fonts.fit_shown(Face::Ui, z.base, shown_text, field.w - 34.0);
+    let tw = if sw.filter.is_empty() { 0.0 } else { fonts.measure(Face::Ui, z.base, shown_text.text()) };
     branch_icon(s, field.x + 10.0 + 6.5, field.y + field.h / 2.0, 13.0, ui.label);
     text(s, fonts, Face::Ui, z.base, field.x + 30.0, field.y, field.h, colour, shown_text);
     if look.focused {
@@ -44,7 +46,7 @@ pub fn switcher(s: &mut Scene, sw: &Switcher, look: &Look, fonts: &mut Fonts, an
     }
     let mut ry = field.bottom() + 6.0;
     if sw.branches.is_none() && sw.problem.is_none() {
-        text(s, fonts, Face::Ui, z.small, card.x + 14.0, ry, row_h, ui.label, "listing the branches…".into());
+        text(s, fonts, Face::Ui, z.small, card.x + 14.0, ry, row_h, ui.label, look.show(changes::listing()));
     }
     let first = sw.selected.saturating_sub(ROWS - 1);
     for (i, item) in items.iter().enumerate().skip(first).take(ROWS) {
@@ -72,22 +74,22 @@ pub fn switcher(s: &mut Scene, sw: &Switcher, look: &Look, fonts: &mut Fonts, an
         };
         let size = if face == Face::Mono { z.small } else { z.base };
         let meta = match item.kind {
-            Kind::Current => Some("checked out"),
-            Kind::Remote => Some("remote"),
+            Kind::Current => Some(look.show(changes::checked_out())),
+            Kind::Remote => Some(look.show(changes::remote())),
             _ => None,
         };
-        let meta_w = meta.map(|m| fonts.measure(Face::Ui, z.label, m) + 8.0).unwrap_or(0.0);
-        let label = fonts.fit(face, size, &item.label, (r.w - 28.0 - meta_w).max(0.0));
+        let meta_w = meta.as_ref().map(|m| fonts.measure(Face::Ui, z.label, m.text()) + 8.0).unwrap_or(0.0);
+        let label = fonts.fit_shown(face, size, look.languages.show(&item.label), (r.w - 28.0 - meta_w).max(0.0));
         text(s, fonts, face, size, r.x + 24.0, r.y, r.h, colour, label);
         if let Some(m) = meta {
-            let mw = fonts.measure(Face::Ui, z.label, m);
-            text(s, fonts, Face::Ui, z.label, r.right() - 8.0 - mw, r.y, r.h, ui.label, m.into());
+            let mw = fonts.measure(Face::Ui, z.label, m.text());
+            text(s, fonts, Face::Ui, z.label, r.right() - 8.0 - mw, r.y, r.h, ui.label, m);
         }
-        s.hit_area(r, target, item.label.clone());
+        s.hit_area(r, target, look.languages.show(&item.label));
         ry += row_h;
     }
     if let Some(p) = &sw.problem {
-        let t = fonts.fit(Face::Ui, z.small, p, card.w - 28.0);
+        let t = fonts.fit_shown(Face::Ui, z.small, look.languages.show(p), card.w - 28.0);
         text(s, fonts, Face::Ui, z.small, card.x + 14.0, card.bottom() - 30.0, 24.0, ui.needs_you_text, t);
     }
 }

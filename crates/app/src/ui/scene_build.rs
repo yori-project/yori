@@ -27,21 +27,23 @@ impl App {
 
     /// The scene for the model as it is now.
     pub(super) fn build(&mut self) -> Scene {
+        super::sidebar::note::measure(&mut self.workspace, &self.theme, self.settings.ui_font_size, &mut self.fonts);
         // The rows as laid out now: a pin kept at their top follows its row.
         self.workspace.settle_sidebar_anchor();
         // This window's own, borrowed apart from the fonts the scene uses.
         static NONE: std::sync::OnceLock<windows::WinUi> = std::sync::OnceLock::new();
         let ui = self.wins.get(&self.ui_current).unwrap_or_else(|| NONE.get_or_init(windows::WinUi::default));
-        let snippets_status = self.workspace.snippets.status();
-        let quick_actions_status = self.workspace.quick_actions.status();
+        let snippets_status = self.workspace.snippets.said.as_ref().map(form::SaveOutcome::of);
+        let quick_actions_status = quick_actions_outcome(&self.workspace.quick_actions.said);
         let (file, status, saving) = match self.workspace.settings_section {
-            Section::Snippets => (&self.snippets_file, &snippets_status, self.workspace.snippets.is_writing()),
+            Section::Snippets => (&self.snippets_file, snippets_status.as_ref(), self.workspace.snippets.is_writing()),
             Section::QuickActions => {
-                (&self.quick_actions_file, &quick_actions_status, self.workspace.quick_actions.is_writing())
+                (&self.quick_actions_file, quick_actions_status.as_ref(), self.workspace.quick_actions.is_writing())
             }
-            _ => (&self.settings_file, &self.settings_status, self.saving > 0),
+            _ => (&self.settings_file, self.settings_status.as_ref(), self.saving > 0),
         };
         let look = Look {
+            languages: &self.workspace.languages,
             theme: &self.theme,
             mono_size: self.settings.terminal_font_size,
             ui_size: self.settings.ui_font_size,
@@ -56,7 +58,7 @@ impl App {
             form: self.workspace.settings_tab.map(|_| form::Form {
                 settings: &self.settings,
                 themes: &self.workspace.themes,
-                status: status.as_deref(),
+                status,
                 saving,
                 editing: self.font_field.as_deref(),
                 file,
@@ -167,7 +169,12 @@ impl App {
                 p.screen.end_render_hold();
             }
         }
-        let metrics = terminal::Metrics { cell: self.cell, size: self.settings.terminal_font_size };
+        self.fonts.set_region(self.workspace.languages.font_region());
+        let metrics = terminal::Metrics {
+            cell: self.cell,
+            size: self.settings.terminal_font_size,
+            fonts: self.fonts.generation(),
+        };
         let prepared = self.terminals.prepare(&mut self.workspace, &mut self.fonts, metrics);
         self.hold_due = prepared.holds.into_iter().min().map(|since| since + HOLD_LIMIT);
         self.provisional = prepared.provisional;
@@ -192,6 +199,13 @@ impl App {
         }
         self.workspace.enter(here);
     }
+}
+
+fn quick_actions_outcome(said: &Option<Result<(), String>>) -> Option<form::SaveOutcome> {
+    said.as_ref().map(|r| match r {
+        Ok(()) => form::SaveOutcome::Saved,
+        Err(why) => form::SaveOutcome::NotSaved(crate::language::Said::AsSent(format!("couldn't save: {why}"))),
+    })
 }
 
 /// The settings form's agents, as id and name: only those installed on

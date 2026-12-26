@@ -3,6 +3,7 @@
 //! back. Its own module as the one place the effects are dispatched.
 
 mod asking;
+mod handover;
 mod keeping;
 mod terminals;
 mod unconnected;
@@ -67,6 +68,7 @@ struct Carrier {
     // The chats the app opened, each read by a task of its own.
     chatting: chat::Chatting,
     worktrees: worktrees::Refreshes,
+    handovers: handover::Drafts,
 }
 
 /// The clients effects go to: this machine's, and each kept machine's.
@@ -123,6 +125,7 @@ impl Carrier {
             hearing: history::Hearing::default(),
             chatting: chat::Chatting::default(),
             worktrees: worktrees::Refreshes::default(),
+            handovers: handover::Drafts::default(),
         }
     }
 
@@ -157,6 +160,7 @@ impl Carrier {
             hearing,
             chatting,
             worktrees: _,
+            handovers: _,
         } = self;
         drop(panes);
         drop(machines);
@@ -231,6 +235,10 @@ impl Carrier {
 
     /// One of the model's effects, carried out.
     async fn carry_out(&mut self, effect: Effect) {
+        if let Effect::Handover(call) = effect {
+            self.handover(call).await;
+            return;
+        }
         let Some(here) = self.clients.client.clone() else {
             self.not_connected(effect);
             return;
@@ -244,6 +252,7 @@ impl Carrier {
     async fn carry_out_connected(&mut self, effect: Effect, here: &Arc<Client>) {
         match effect {
             e @ (Effect::Start { .. }
+            | Effect::ForkConversation(_)
             | Effect::EndChecked { .. }
             | Effect::ReadShell { .. }
             | Effect::MovePrivate { .. }
@@ -291,8 +300,8 @@ impl Carrier {
             | Effect::Arrange { .. }
             | Effect::UsageFacts { .. }) => self.asking_effect(e),
             Effect::Forwards(effect) => forwards::run(effect, here, &self.notify, &mut self.tasks),
-            Effect::Browse { .. } => {
-                unreachable!("the window opens a page itself: no `Browse` reaches the client thread")
+            Effect::SystemOpen(_) | Effect::Handover(_) => {
+                unreachable!("system-open and handover effects are routed before connected dispatch")
             }
         }
     }

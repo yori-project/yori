@@ -3,6 +3,7 @@
 //! module as the marks the rows, the rail and other views draw alike.
 
 use super::{cap, prompt_height, text};
+use crate::language::Theirs;
 use crate::model::layout::Rect;
 use crate::model::machines::{MachineView, Reach};
 use crate::model::presence::Avatar;
@@ -161,7 +162,7 @@ pub(super) fn avatar(s: &mut Scene, look: &Look, fonts: &mut Fonts, a: &Avatar, 
     let b = baseline(fonts, Face::UiSemibold, tiny, place.y, place.h);
     let x = (place.x + (place.w - lw) / 2.0).round();
     let initials = look.theme.initials(a.colour);
-    text(s, x, b, Face::UiSemibold, tiny, initials.with_alpha(alpha), a.initials.clone());
+    text(s, x, b, Face::UiSemibold, tiny, initials.with_alpha(alpha), look.show(Theirs::initials(&a.initials)));
 }
 
 /// A spinner of ours: eight dots round a circle, the lit

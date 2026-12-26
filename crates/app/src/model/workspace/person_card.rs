@@ -85,7 +85,7 @@ impl Workspace {
             access: self.access_of(&drawn.machine).filter(|_| viewer_owns),
             chat_roles: self.chat_roles(drawn),
             looking: looking.unwrap_or_default(),
-            unreachable: machine.and_then(|m| Some(Unreachable::of(&m.reach)?.words(&m.name))),
+            unreachable: machine.and_then(|m| Some(Unreachable::of(&m.reach)?.words(&m.name).into())),
         };
         shown(drawn, &facts)
     }

@@ -1,13 +1,15 @@
 use super::super::super::commands::Command;
 use super::super::super::layout::PaneId;
-use super::super::super::pane::driver_for_tests;
+use super::super::super::pane::{InputError, driver_for_tests};
 use super::super::super::snippets::{Change, Field, MAX_COMMAND, Snippet, Start};
 use super::super::tests::{T, connected_one};
 use super::super::{Effect, Section, Workspace};
+use super::Plan;
+use crate::language::{InEnglish as _, Said};
 use yori_client::Program;
 
 fn snippet(handle: &str, name: &str, command: &str) -> Snippet {
-    Snippet { handle: handle.into(), name: name.into(), command: command.into() }
+    Snippet { handle: handle.into(), name: name.into(), command: command.into(), targeting: Default::default() }
 }
 
 /// A workspace whose one pane shows a shell this device drives, with the
@@ -20,7 +22,7 @@ fn at_a_shell() -> (T, PaneId) {
     (w, pane)
 }
 
-fn run(w: &mut Workspace, id: &str) -> Result<(), String> {
+fn run(w: &mut Workspace, id: &str) -> Result<(), Said> {
     w.run(Command::RunSnippet, &[id.to_string()])
 }
 
@@ -34,8 +36,8 @@ fn type_in(w: &mut Workspace, text: &str) {
     w.change_draft(|d| d.type_text(text)).expect("a draft is open");
 }
 
-fn question(w: &Workspace) -> Option<&str> {
-    w.win().prompt.as_ref().map(|p| p.text.as_str())
+fn question(w: &Workspace) -> Option<String> {
+    w.win().prompt.as_ref().map(|p| p.text.in_english())
 }
 
 #[test]
@@ -64,28 +66,28 @@ fn the_longest_command_still_goes_as_one_input() {
 #[test]
 fn what_would_run_in_parts_is_refused_and_sends_nothing() {
     let (mut w, _) = at_a_shell();
-    assert!(run(&mut w, "b").unwrap_err().contains("several lines"));
+    assert!(run(&mut w, "b").unwrap_err().in_english().contains("several lines"));
     w.snippets.list = vec![snippet("t", "Tab", "a\tb")];
-    assert!(run(&mut w, "t").unwrap_err().contains("a tab"));
+    assert!(run(&mut w, "t").unwrap_err().in_english().contains("a tab"));
     assert_eq!(sent(&mut w), []);
 }
 
 #[test]
 fn a_snippet_that_cant_run_says_why_and_sends_nothing() {
     let (mut w, pane) = at_a_shell();
-    assert!(w.run(Command::RunSnippet, &[]).unwrap_err().contains("snippet.run"));
-    assert!(run(&mut w, "gone").unwrap_err().contains("no snippet `gone`"));
+    assert!(w.run(Command::RunSnippet, &[]).unwrap_err().in_english().contains("snippet.run"));
+    assert!(run(&mut w, "gone").unwrap_err().in_english().contains("no snippet `gone`"));
     w.panes.get_mut(&pane).unwrap().presence.driver = Some(driver_for_tests("kai", false, None));
-    assert!(run(&mut w, "t").unwrap_err().contains("kai"));
+    assert!(run(&mut w, "t").unwrap_err().in_english().contains("kai"));
     w.panes.get_mut(&pane).unwrap().presence.driver = Some(driver_for_tests("me", true, None));
     w.panes.get_mut(&pane).unwrap().machine_note = Some("build isn't answering".into());
-    assert_eq!(run(&mut w, "t").unwrap_err(), "build isn't answering");
+    assert_eq!(run(&mut w, "t").unwrap_err().in_english(), "build isn't answering");
     w.panes.get_mut(&pane).unwrap().machine_note = None;
     w.open_settings();
-    assert!(run(&mut w, "t").unwrap_err().contains("no terminal"));
+    assert!(run(&mut w, "t").unwrap_err().in_english().contains("no terminal"));
     w.focus(pane);
     w.on_pane_event(pane, yori_client::Event::Exited(Some(0)));
-    assert!(run(&mut w, "t").unwrap_err().contains("exited"));
+    assert!(run(&mut w, "t").unwrap_err().in_english().contains("exited"));
     assert_eq!(sent(&mut w), []);
 }
 
@@ -95,22 +97,24 @@ fn a_snippet_waits_for_no_paste_being_sent() {
     w.paste_to(pane, vec![b'x'; 40 * super::super::paste::PASTE_PIECE]);
     assert!(w.is_pasting());
     sent(&mut w);
-    assert!(run(&mut w, "t").unwrap_err().contains("still being sent"));
+    assert!(run(&mut w, "t").unwrap_err().in_english().contains("still being sent"));
     assert_eq!(sent(&mut w), []);
 }
 
 #[test]
 fn a_program_that_isnt_a_shell_is_named() {
     let (mut w, pane) = at_a_shell();
-    let mut in_program = |name: &str| {
-        w.panes.get_mut(&pane).unwrap().program = Some(Program { name: name.into(), script: None });
-        w.snippet_runs_in()
+    let mut in_program = |name: Option<&str>| {
+        w.panes.get_mut(&pane).unwrap().program = name.map(|name| Program { name: name.into(), script: None });
+        match w.snippet_plan(&w.snippets.list[0]).unwrap() {
+            Plan::Here { pane: here, program } if here == pane => program,
+            other => panic!("{other:?}"),
+        }
     };
-    assert_eq!(in_program("zsh"), None);
-    assert_eq!(in_program("vim").as_deref(), Some("Vim"), "as the catalog calls it");
-    assert_eq!(in_program("psql-ish").as_deref(), Some("psql-ish"));
-    w.panes.get_mut(&pane).unwrap().program = None;
-    assert_eq!(w.snippet_runs_in(), None, "not known: nothing is claimed");
+    assert_eq!(in_program(Some("zsh")), None);
+    assert_eq!(in_program(Some("vim")).as_deref(), Some("Vim"), "as the catalog calls it");
+    assert_eq!(in_program(Some("psql-ish")).as_deref(), Some("psql-ish"));
+    assert_eq!(in_program(None), None, "not known: nothing is claimed");
 }
 
 /// The form open on `pane`'s selection, "echo hi", named "Hi".
@@ -128,7 +132,7 @@ fn a_selection_becomes_a_draft_and_saving_it_goes_back_to_its_pane() {
     let (mut w, pane) = from_a_selection();
     assert!(w.snippet_form_shown());
     let draft = w.snippets.draft.as_ref().unwrap();
-    assert_eq!((draft.field, draft.pane()), (Field::Name, Some(pane)));
+    assert_eq!((draft.field(), draft.pane()), (Some(Field::Name), Some(pane)));
     w.save_draft(false);
     let Some(Change::Add(text)) = w.snippets.take_change() else { panic!("nothing to write") };
     assert_eq!((text.name(), text.command()), ("Hi", "echo hi"));
@@ -136,7 +140,7 @@ fn a_selection_becomes_a_draft_and_saving_it_goes_back_to_its_pane() {
     w.on_snippets_changed(Ok(()));
     assert!(w.snippets.draft.is_none());
     assert_eq!(w.layout.focused(), Some(pane));
-    assert_eq!(w.snippets.status().as_deref(), Some("saved"));
+    assert_eq!(w.snippets.said, Some(Ok(())));
 }
 
 #[test]
@@ -155,8 +159,8 @@ fn a_draft_that_couldnt_be_written_stays_and_says_why() {
     w.save_draft(false);
     w.on_snippets_changed(Err("no room left".into()));
     let draft = w.snippets.draft.as_ref().unwrap();
-    assert_eq!(draft.error.as_deref(), Some("no room left"));
-    assert_eq!(w.snippets.status().as_deref(), Some("couldn't save: no room left"));
+    assert_eq!(draft.error.as_ref().in_english().as_deref(), Some("no room left"));
+    assert_eq!(w.snippets.said, Some(Err("no room left".into())));
     type_in(&mut w, "!");
     assert_eq!(w.snippets.draft.as_ref().unwrap().error, None, "changed since");
 }
@@ -167,10 +171,10 @@ fn saving_waits_for_a_paste_or_a_composition_and_an_empty_one_is_refused() {
     let refused = |w: &mut Workspace, reading: bool| {
         w.save_draft(reading);
         assert!(w.snippets.take_change().is_none());
-        w.snippets.draft.as_ref().unwrap().error.clone().expect("why")
+        w.snippets.draft.as_ref().unwrap().error.as_ref().expect("why").in_english()
     };
     assert!(refused(&mut w, true).contains("paste"));
-    w.change_draft(|d| d.focused().marked = Some("に".into()));
+    w.change_draft(|d| d.focused().unwrap().marked = Some("に".into()));
     assert!(refused(&mut w, false).contains("input method"));
     w.cancel_draft();
     w.answer(true);
@@ -182,7 +186,7 @@ fn saving_waits_for_a_paste_or_a_composition_and_an_empty_one_is_refused() {
 fn nothing_selected_makes_no_snippet_and_neither_does_what_a_program_copied() {
     let (mut w, pane) = at_a_shell();
     w.panes.get_mut(&pane).unwrap().echo_copy = Some("copied by itself".into());
-    assert!(w.run(Command::CreateSnippet, &[]).unwrap_err().contains("select"));
+    assert!(w.run(Command::CreateSnippet, &[]).unwrap_err().in_english().contains("select"));
     assert!(w.snippets.draft.is_none());
 }
 
@@ -252,7 +256,7 @@ fn a_quit_waiting_on_a_write_is_dropped_if_another_action_replaces_it() {
 fn running_a_snippet_clears_a_passing_pane_error() {
     let (mut w, pane) = at_a_shell();
     let p = w.panes.get_mut(&pane).unwrap();
-    p.error = Some("input refused".into());
+    p.error = Some(InputError::Said("input refused".into()));
     p.error_passes = true;
     run(&mut w, "t").unwrap();
     assert_eq!(w.panes[&pane].error, None);
@@ -271,7 +275,7 @@ fn delete_asks_and_its_row_stays_until_the_file_is_written() {
     assert_eq!(w.snippets.take_change(), Some(Change::Delete(snippet("t", "Test", "cargo test"))));
     assert_eq!(w.snippets.list.len(), 2);
     w.on_snippets_changed(Err("no room left".into()));
-    assert_eq!(w.snippets.status().as_deref(), Some("couldn't save: no room left"));
+    assert_eq!(w.snippets.said, Some(Err("no room left".into())));
 }
 
 #[test]

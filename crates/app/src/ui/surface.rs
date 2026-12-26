@@ -4,6 +4,7 @@
 //! the window's side of drawing.
 
 use super::{App, clipboard, gpu, locks, platform};
+use crate::language::Languages;
 use crate::model::workspace::Effect;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -78,7 +79,7 @@ impl App {
             self.locks = Some(locks::Locks::open(&window));
             self.clipboard = clipboard::Clipboard::open();
             if let Err(why) = &self.clipboard {
-                eprintln!("yori-app: {why}");
+                eprintln!("yori-app: {}", Languages::english(why));
             }
         }
         self.ui_mut().scale = window.scale_factor();

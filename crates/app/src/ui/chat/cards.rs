@@ -10,6 +10,7 @@ use super::super::text::Face;
 use super::Sizes;
 use super::panel::Place;
 use super::runs::{self, Align, Laid, Set};
+use crate::language::Said;
 use crate::model::chat::cards::{Button, Here, banner as banner_of, cards as model_cards};
 use crate::model::chat::words::{self, Mark};
 use crate::model::layout::Rect;
@@ -33,11 +34,15 @@ pub(super) fn cards(c: &mut Canvas, at: &Place, width: f32) -> Vec<Card> {
     let here = Here { session: &session, machine: &machine, owner: at.w.chat_owner(at.key) };
     let mut out: Vec<Card> = model_cards(at.chat, &here)
         .into_iter()
-        .map(|card| Card { words: runs::lay(c, &card.words, &set, room), buttons: card.buttons, said: None })
+        .map(|card| Card {
+            words: runs::lay(c, &runs::runs(c.look, &card.words), &set, room),
+            buttons: card.buttons,
+            said: None,
+        })
         .collect();
     if let (Some(said), Some(first)) = (&at.chat.card_said, out.first_mut()) {
         let set = Set { plain: Type { colour: c.ui().needs_you_text, ..set.plain }, ..set };
-        first.said = Some(runs::lay(c, &words::plain(said.clone()), &set, room));
+        first.said = Some(runs::lay(c, &runs::runs(c.look, &words::plain(said.clone())), &set, room));
     }
     out
 }
@@ -78,14 +83,14 @@ impl Card {
 
 /// A pill button from `at`'s left, `at.h` tall: where it ends.
 pub(super) fn pill(c: &mut Canvas, at: Rect, button: &Button, z: Sizes) -> f32 {
-    let Button { label, hit, primary } = *button;
+    let (label, hit, primary) = (c.look.show(button.label.clone()), button.hit, button.primary);
     let ui = c.ui();
     let set = Type {
         face: Face::UiSemibold,
         size: z.px(if at.h < z.px(26.0) { 12.0 } else { 12.5 }),
         colour: if primary { ui.text_on_accent } else { ui.secondary },
     };
-    let w = c.measure(set, label) + 2.0 * z.px(if at.h < z.px(26.0) { 12.0 } else { 14.0 });
+    let w = c.measure(set, label.text()) + 2.0 * z.px(if at.h < z.px(26.0) { 12.0 } else { 14.0 });
     let rect = Rect::new(at.x, at.y, w, at.h);
     let hovered = c.look.hover.as_ref() == Some(&Target::Chat(hit));
     let fill = match (primary, hovered) {
@@ -95,14 +100,14 @@ pub(super) fn pill(c: &mut Canvas, at: Rect, button: &Button, z: Sizes) -> f32 {
         (false, true) => ui.button_border,
     };
     c.s.rect(rect, fill, at.h / 2.0);
-    let tw = c.measure(set, label);
-    c.text(Rect::new(rect.x + (w - tw) / 2.0, rect.y, tw, rect.h), set, label);
+    let tw = c.measure(set, label.text());
+    c.text(Rect::new(rect.x + (w - tw) / 2.0, rect.y, tw, rect.h), set, label.clone());
     c.s.hit_area(rect, Target::Chat(hit), label);
     rect.right()
 }
 
 /// What the amber banner says now, if anything (`model::chat::cards`).
-fn banner_words(at: &Place) -> Option<String> {
+fn banner_words(at: &Place) -> Option<Said> {
     let (session, machine) = (at.session(), at.machine());
     banner_of(at.chat, &Here { session: &session, machine: &machine, owner: at.w.chat_owner(at.key) })
 }
@@ -116,7 +121,7 @@ fn banner_set(c: &Canvas, z: Sizes) -> Set {
 pub(super) fn banner_height(c: &mut Canvas, at: &Place, width: f32) -> f32 {
     let z = Sizes::of(c.look);
     let Some(text) = banner_words(at) else { return 0.0 };
-    let laid = runs::lay(c, &words::plain(text), &banner_set(c, z), width - z.px(48.0));
+    let laid = runs::lay(c, &runs::runs(c.look, &words::plain(text)), &banner_set(c, z), width - z.px(48.0));
     laid.count() as f32 * z.px(18.0) + z.px(18.0) + z.px(8.0)
 }
 
@@ -124,7 +129,7 @@ pub(super) fn banner_height(c: &mut Canvas, at: &Place, width: f32) -> f32 {
 pub(super) fn banner(c: &mut Canvas, at: &Place, area: Rect) {
     let z = Sizes::of(c.look);
     let Some(text) = banner_words(at) else { return };
-    let laid = runs::lay(c, &words::plain(text), &banner_set(c, z), area.w - z.px(48.0));
+    let laid = runs::lay(c, &runs::runs(c.look, &words::plain(text)), &banner_set(c, z), area.w - z.px(48.0));
     let card = Rect::new(area.x + z.px(12.0), area.y, area.w - z.px(24.0), area.h - z.px(8.0));
     c.s.rect(card, c.ui().warning.with_alpha(0.10), z.px(12.0));
     runs::draw(c, &laid, (card.x + z.px(12.0), card.y + z.px(9.0)), z.px(18.0), Align::Left);

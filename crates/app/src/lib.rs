@@ -21,11 +21,13 @@ pub mod bridge;
 pub mod config;
 mod https;
 pub mod install;
+pub mod language;
 mod leaving;
 pub mod library_warnings;
 pub mod model;
 mod panel;
 pub mod paths;
+mod region_font;
 pub mod ui;
 mod usage;
 

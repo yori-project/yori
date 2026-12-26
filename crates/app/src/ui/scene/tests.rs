@@ -32,6 +32,7 @@ fn jump_anywhere_ends_the_strip_and_the_sidebar_starts_level_with_the_panes() {
         let mut w = workspace(sidebar);
         w.set_geometry(geometry(&w, &theme, (8.0, 20.0)));
         let look = Look {
+            languages: &crate::language::Languages::default(),
             theme: &theme,
             mono_size: 13.0,
             ui_size: 13.0,
@@ -96,6 +97,17 @@ fn every_icon_only_button_of_the_changes_view_has_a_tooltip() {
 }
 
 #[test]
+fn what_a_worktrees_card_says_in_short_has_a_tooltip() {
+    use crate::model::worktrees::Hit;
+    let pane = crate::model::layout::PaneId(1);
+    for hit in [Hit::Branch, Hit::Repository, Hit::Made, Hit::LastCommit].map(|hit| hit("/h/draft".into())) {
+        assert!(super::super::tooltip::has_tooltip(&Target::Worktrees(pane, hit.clone())), "{hit:?}");
+    }
+    // The card itself says all it has to.
+    assert!(!super::super::tooltip::has_tooltip(&Target::Worktrees(pane, Hit::Row("/h/draft".into()))));
+}
+
+#[test]
 fn a_question_asked_in_a_view_is_drawn_at_its_foot() {
     use crate::model::commands::Command;
     use crate::model::machines::MachineId;
@@ -111,13 +123,33 @@ fn a_question_asked_in_a_view_is_drawn_at_its_foot() {
     let yes = s.hits.iter().find(|h| h.target == Target::PromptYes).expect("its confirm button");
     let (_, view) = w.pane_rects().into_iter().find(|(id, _)| *id == pane).unwrap();
     assert!(view.contains(yes.rect.x, yes.rect.y), "in the view: {:?} in {view:?}", yes.rect);
-    assert_eq!(yes.label, "Discard changes");
+    assert_eq!(yes.label.text(), "Discard changes");
+}
+
+#[test]
+fn a_question_longer_than_its_box_is_drawn_whole() {
+    use crate::model::machines::MachineId;
+    use crate::model::workspace::{Asked, Prompt};
+    let question = "Remove build? This home stops reaching it. Its sessions keep running there. \
+                    To use it again, pair or connect it again.";
+    let mut w = workspace(true);
+    w.set_geometry(geometry(&w, &Theme::dark(), (8.0, 20.0)));
+    let action = Asked::Forget { machine: MachineId::new("aaaa"), leave: None, forget: true };
+    let (text, confirm) = (question.into(), "Remove".into());
+    w.win_mut().prompt = Some(Prompt { text, confirm, dimmed: None, action, pane: None });
+    let s = scene(&w);
+    let drawn = s.items.iter().filter_map(|item| match item {
+        Item::Text { text, .. } if question.contains(text.text()) && text.text().contains(' ') => Some(text.text()),
+        _ => None,
+    });
+    assert_eq!(drawn.collect::<Vec<_>>().join(" "), question);
 }
 
 fn scene(w: &Workspace) -> Scene {
     let theme = Theme::dark();
     let terminals = super::super::terminal::Terminals::default();
     let look = Look {
+        languages: &crate::language::Languages::default(),
         theme: &theme,
         mono_size: 13.0,
         ui_size: 13.0,

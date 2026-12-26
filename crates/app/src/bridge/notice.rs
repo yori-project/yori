@@ -2,6 +2,7 @@
 //! for the window's turns. Its own module as the one language the client
 //! thread speaks to the window in.
 
+use crate::language::Said;
 use crate::model::layout::PaneId;
 use crate::model::machines::{MachineId, Reach};
 use std::sync::Arc;
@@ -15,6 +16,8 @@ pub use kind::NoticeGroup;
 /// What the daemon said, for the model.
 #[derive(Debug)]
 pub enum Notice {
+    /// A checked handover's answer, bound to its original window and draft.
+    Handover(crate::model::handover::protocol::Answer),
     /// Connected to this machine's daemon (or opened an in-process
     /// daemonless home when `daemonless` is true).
     Connected {
@@ -72,7 +75,7 @@ pub enum Notice {
         /// On, or off.
         on: bool,
         /// Done, or why not, in the home's or the machine's words.
-        result: Result<(), String>,
+        result: Result<(), Said>,
     },
     /// A machine's home relay as its own daemon told this app directly.
     HomeRelay {
@@ -88,7 +91,7 @@ pub enum Notice {
         /// Custom relay or `"off"`, or `None` for reset to default.
         relay: Option<String>,
         /// Done, or why not, in the daemon's words.
-        result: Result<(), String>,
+        result: Result<(), Said>,
     },
     /// The newest signed release this machine's daemon knows of, as it
     /// tells it: `None` while it knows of none.
@@ -106,7 +109,7 @@ pub enum Notice {
         /// The machine.
         machine: MachineId,
         /// The version it installed, or why it didn't.
-        result: Result<String, String>,
+        result: Result<String, Said>,
     },
     /// How a move to a private session asked of a machine ended: the new
     /// session, or the daemon's refusal.
@@ -114,7 +117,7 @@ pub enum Notice {
         /// Which ask.
         op: u64,
         /// The new session, or why not.
-        result: Result<yori_client::SessionId, String>,
+        result: Result<yori_client::SessionId, Said>,
     },
     /// Another machine's sessions, now.
     MachineSessions {
@@ -136,7 +139,7 @@ pub enum Notice {
         /// The machine.
         machine: MachineId,
         /// Why.
-        why: String,
+        why: Said,
     },
     /// A machine was renamed here, or why not.
     Named {
@@ -145,7 +148,7 @@ pub enum Notice {
         /// The name it was asked to have.
         name: String,
         /// Done, or refused in the daemon's words.
-        result: Result<(), String>,
+        result: Result<(), Said>,
     },
     /// An edit to a session's structure was answered: always after the
     /// session list of its machine that shows it, so the window never
@@ -154,7 +157,7 @@ pub enum Notice {
         /// Which edit (`Effect::Arrange`'s `op`).
         op: u64,
         /// Done, or refused and why.
-        result: Result<(), String>,
+        result: Result<(), Said>,
     },
     /// This machine's client's connection to its daemon, now or changed.
     LocalConnection(yori_client::Connection),
@@ -175,7 +178,7 @@ pub enum Notice {
         /// The viewer's pane.
         pane: PaneId,
         /// What it gave.
-        result: Result<crate::model::workspace::Read, String>,
+        result: Result<crate::model::workspace::Read, Said>,
     },
     /// A viewer's file was written to its machine's daemon, or failed.
     Written {
@@ -203,21 +206,33 @@ pub enum Notice {
         /// Which edit (`Effect::EditPins`'s `op`).
         op: u64,
         /// Done, or refused and why.
-        result: Result<(), String>,
+        result: Result<(), Said>,
     },
     /// The terminal started for a pane, or why it didn't.
     Started {
         /// The pane.
         pane: PaneId,
         /// What happened.
-        result: Result<Started, String>,
+        result: Result<Started, Said>,
+    },
+    /// The machine couldn't start a fork. Only its provisional tab goes.
+    ForkRefused {
+        /// The pane waiting for the new terminal.
+        pane: PaneId,
+        /// The refusal to show in its window.
+        why: Said,
+    },
+    /// A fork may have started, but there is no confirmed destination.
+    ForkUnknown {
+        /// The provisional pane, never the source.
+        pane: PaneId,
     },
     /// Attaching a pane failed.
     AttachFailed {
         /// The pane.
         pane: PaneId,
         /// Why.
-        why: String,
+        why: Said,
     },
     /// A pane's attachment heard something.
     Pane {
@@ -233,6 +248,13 @@ pub enum Notice {
         machine: MachineId,
         /// Whether it does.
         checks: bool,
+    },
+    /// Whether this listing's peer reports shared versus solo sessions.
+    SessionPrivacyKnown {
+        /// The machine whose listing follows.
+        machine: MachineId,
+        /// Whether sharing state is a known daemon fact.
+        known: bool,
     },
     /// A terminal taken off a machine's list, told before the list without it.
     Removed {
@@ -250,7 +272,7 @@ pub enum Notice {
     },
     /// Keeping a terminal (`true`) or no longer keeping it finished, or
     /// why it didn't.
-    Kept(bool, Result<(), String>),
+    Kept(bool, Result<(), Said>),
     /// What Add a machine's card asked came back.
     Connect(crate::model::connect::ConnectNotice),
     /// What the Share dialog asked came back.
@@ -274,7 +296,7 @@ pub enum Notice {
         /// What was asked.
         job: crate::model::changes::GitJob,
         /// What it found, or why it failed.
-        result: Result<crate::model::changes::GitDone, String>,
+        result: Result<crate::model::changes::GitDone, Said>,
     },
     /// A pane's own queue, which its attachment's notices come in from
     /// now on (taken by [`Bridge::notices`] itself, never handed on).
@@ -285,7 +307,7 @@ pub enum Notice {
         notices: mpsc::Receiver<Notice>,
     },
     /// Something the app ran on this machine couldn't start, and why.
-    NotOpened(String),
+    NotOpened(Said),
     /// A machine's SSH address was set (or taken away), or why not.
     SshSet {
         /// The machine.
@@ -293,7 +315,7 @@ pub enum Notice {
         /// What it was asked to have.
         ssh: Option<yori_client::SshAddress>,
         /// Done, or refused and why.
-        result: Result<(), String>,
+        result: Result<(), Said>,
     },
     /// What a look at a machine found installed of the catalog's programs,
     /// or why it couldn't look.
@@ -326,7 +348,7 @@ pub enum Notice {
         /// The helper terminal id.
         terminal: yori_client::TerminalId,
         /// The read screen text, or why reading failed.
-        result: Result<yori_client::orchestrate::ScreenText, String>,
+        result: Result<yori_client::orchestrate::ScreenText, Said>,
     },
     /// What a machine's daemon says of it for a usage report.
     UsageFacts {

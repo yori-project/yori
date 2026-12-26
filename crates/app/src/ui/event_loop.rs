@@ -13,6 +13,9 @@ use super::{
 use crate::automation;
 use crate::bridge::Bridge;
 use crate::config::{self, Config};
+use crate::language::Languages;
+use crate::language::Said;
+use crate::language::messages::refusals;
 use crate::model::keymap::Platform;
 use crate::model::persist;
 use crate::model::workspace::{AgentSounds, Workspace};
@@ -34,7 +37,7 @@ pub fn run() -> Result<(), String> {
     let settings = loaded.settings.clone();
     let (theme, theme_problems) = chosen_theme::resolve(&settings.theme, None, &loaded.themes);
     for p in loaded.problems.iter().chain(&theme_problems) {
-        eprintln!("yori-app: {p}");
+        eprintln!("yori-app: {}", Languages::english(p));
     }
     let mut fonts = Fonts::load(&settings.terminal_font)?;
     let font_problem = (!fonts.family(text::Face::Mono).eq_ignore_ascii_case(&settings.terminal_font))
@@ -43,12 +46,13 @@ pub fn run() -> Result<(), String> {
     let (store, saved) = persist::Store::open(&paths.layout());
     let mut launch_problems = Vec::new();
     if let Some(why) = store.problem() {
-        eprintln!("yori-app: {why}");
-        launch_problems.push(why.to_string());
+        eprintln!("yori-app: {}", Languages::english(why));
+        launch_problems.push(why.clone());
     }
     let saver = persist::Saver::start(store).map_err(|e| format!("starting the layout's saver: {e}"))?;
     let mut workspace = Workspace::new(loaded.keymap.clone(), saved, platform::machine_name(), paths.home.clone());
     note_test_started(&mut workspace);
+    super::language_font::start_in(loaded.languages.clone(), &mut workspace, &mut fonts, &paths.app_home);
     workspace.snippets.list = loaded.snippets.clone();
     workspace.quick_actions.file = loaded.quick_actions.clone();
     workspace.quick_actions.icons = loaded.action_icons.clone();
@@ -70,7 +74,7 @@ pub fn run() -> Result<(), String> {
     let (catalog, problems) = crate::model::catalog::Catalog::load(test_catalog.as_deref());
     for why in problems {
         eprintln!("yori-app: the test catalog: {why}");
-        launch_problems.push(format!("the test catalog: {why}"));
+        launch_problems.push(Said::AsSent(format!("the test catalog: {why}")));
     }
     workspace.catalog = catalog;
     // The release a harness build is tested with, compared with its
@@ -84,8 +88,8 @@ pub fn run() -> Result<(), String> {
     workspace.own_icons = crate::model::own_icons::OwnIcons::new(paths.config.join(crate::model::own_icons::FOLDER));
     let (_, problems) = workspace.own_icons.apply(&mut workspace.catalog);
     for why in problems {
-        eprintln!("yori-app: your own icons: {why}");
-        launch_problems.push(format!("your own icons: {why}"));
+        eprintln!("yori-app: {}", Languages::english(&why));
+        launch_problems.push(why);
     }
     // What each machine last said, shown dimmed until it answers.
     let machines = crate::model::cache::folder(&paths.app_home);
@@ -96,17 +100,14 @@ pub fn run() -> Result<(), String> {
     let mouse_encoder = MouseEncoder::new().map_err(|e| format!("starting the mouse encoder: {e}"))?;
 
     let background = std::env::var_os("YORI_APP_BACKGROUND").is_some_and(|v| v == "1");
-    let mut event_loop = EventLoop::<UserEvent>::with_user_event();
-    platform::in_background(&mut event_loop, background);
-    let event_loop = event_loop.build().map_err(|e| format!("no display: {e}"))?;
+    let event_loop = build_event_loop(background)?;
     let proxy = Arc::new(Mutex::new(event_loop.create_proxy()));
     let server = start_automation(&paths, &proxy)?;
     let fonts_ready = proxy.clone();
     fonts.set_wake(move || {
         send(&fonts_ready, UserEvent::Fonts);
     });
-    let last = config::Last::of(&loaded);
-    let config = start_config(&paths, platform, last, &proxy)?;
+    let config = start_config(&paths, platform, loaded.last(), &proxy)?;
     let settings_file = config_file_shown(&paths, "settings.toml");
     let snippets_file = config_file_shown(&paths, crate::model::snippets::FILE);
     let quick_actions_file = config_file_shown(&paths, crate::model::quick_actions::FILE);
@@ -134,7 +135,7 @@ pub fn run() -> Result<(), String> {
         key_encoder,
         mouse_encoder,
         // Opened with the window, on the display it's on.
-        clipboard: Err("the window isn't open yet".into()),
+        clipboard: Err(refusals::needs_window().into()),
         sound: sound::Sound::default(),
         links: link_opener::LinkOpener::default(),
         reopen: reopen::Reopen::new(crate::install::Exe::current().as_ref().map(|e| e.path())),
@@ -214,6 +215,7 @@ pub fn run() -> Result<(), String> {
         ui_current: workspace_current,
         wins: std::collections::BTreeMap::from([(workspace_current, windows::WinUi::default())]),
         winit_ids: HashMap::new(),
+        reviews: super::handover::ReviewWindows::default(),
         quit_asked: false,
         quit_menu: None,
         titled: None,
@@ -224,6 +226,12 @@ pub fn run() -> Result<(), String> {
     event_loop.set_control_flow(ControlFlow::Wait);
     let result = event_loop.run_app(&mut app);
     shutdown(app, result)
+}
+
+fn build_event_loop(background: bool) -> Result<EventLoop<UserEvent>, String> {
+    let mut event_loop = EventLoop::<UserEvent>::with_user_event();
+    platform::in_background(&mut event_loop, background);
+    event_loop.build().map_err(|e| format!("no display: {e}"))
 }
 
 fn shutdown(mut app: App, result: Result<(), winit::error::EventLoopError>) -> Result<(), String> {

@@ -47,10 +47,10 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, open: &Open, look: &Look, fonts
     let y = if below + height <= s.size.1 - GAP { below } else { (anchor.y - GAP - height).max(GAP) };
     super::share::shift::shift(&mut body, y);
     let ui = &look.theme.ui;
-    s.hit_area(Rect::new(0.0, 0.0, s.size.0, s.size.1), Target::PersonCard(Hit::Outside), "");
+    s.unnamed_area(Rect::new(0.0, 0.0, s.size.0, s.size.1), Target::PersonCard(Hit::Outside));
     let card = Rect::new(x, y, WIDTH, height);
     s.boxed(card, ui.dialog, ui.dialog_border, 1.0, 12.0);
-    s.hit_area(card, Target::PersonCard(Hit::Card), "");
+    s.unnamed_area(card, Target::PersonCard(Hit::Card));
     s.items.append(&mut body.items);
     s.hits.append(&mut body.hits);
     true

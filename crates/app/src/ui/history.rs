@@ -9,12 +9,17 @@
 //! drawn. An agent's start that can be resumed has a Resume button before
 //! its tag ([`resume`]).
 
+mod layout;
 mod resume;
 
+use self::layout::{Block, Listed, Sizes, Slot, block, slots, text_x};
+use super::canvas::{Canvas, Type};
 use super::scene::{Item, Look, Scene, Target, baseline, clip};
 use super::text::{Face, Fonts};
-use crate::model::history::{Line, Row, View, capitalised};
-use crate::model::history_kind::kind;
+use crate::language::messages::{history, words};
+use crate::language::{Message, Said, Shown, Theirs};
+use crate::model::history::happened::kind;
+use crate::model::history::{Line, Row, View};
 use crate::model::layout::{PaneId, Rect};
 use crate::model::person_card::Place;
 use crate::model::theme::Rgba;
@@ -54,7 +59,17 @@ const KIND_ROOM: f32 = 96.0;
 const KIND: f32 = 22.0;
 
 #[allow(clippy::too_many_arguments)] // one run of text: where, in what, and what
-fn text(s: &mut Scene, fonts: &Fonts, face: Face, size: f32, x: f32, y: f32, h: f32, colour: Rgba, t: String) {
+fn text(
+    s: &mut Scene,
+    fonts: &Fonts,
+    face: Face,
+    size: f32,
+    x: f32,
+    y: f32,
+    h: f32,
+    colour: Rgba,
+    t: impl Into<Shown>,
+) {
     s.items.push(Item::Text {
         x,
         baseline: baseline(fonts, face, size, y, h),
@@ -62,100 +77,8 @@ fn text(s: &mut Scene, fonts: &Fonts, face: Face, size: f32, x: f32, y: f32, h: 
         size,
         spacing: 0.0,
         colour,
-        text: t,
+        text: t.into(),
     });
-}
-
-/// One block of the list as laid out: what it is and how tall.
-enum Block {
-    Day(String),
-    Entry { line: usize, words: Vec<String> },
-    Dropped(Vec<String>),
-    Earlier,
-    Said(Vec<String>, bool),
-}
-
-/// The sizes the tab is drawn at, from the UI's base size.
-struct Sizes {
-    base: f32,
-    small: f32,
-    label: f32,
-    mono: f32,
-    line_h: f32,
-    small_h: f32,
-}
-
-impl Sizes {
-    fn of(look: &Look) -> Sizes {
-        let k = look.ui_size / 13.0;
-        Sizes {
-            base: look.ui_size,
-            small: 12.0 * k,
-            label: 11.0 * k,
-            mono: 11.5 * k,
-            line_h: (look.ui_size * 1.5).round(),
-            small_h: (12.0 * k * 1.5).round(),
-        }
-    }
-}
-
-/// Where an entry's words start, past its time and its avatars.
-fn text_x(fonts: &mut Fonts, z: &Sizes, x: f32) -> f32 {
-    x + fonts.measure(Face::Mono, z.mono, "00:00") + 12.0 + AVATAR + 2.0 * STEP + 10.0
-}
-
-impl Block {
-    fn height(&self, z: &Sizes) -> f32 {
-        match self {
-            Block::Day(_) => 34.0,
-            Block::Entry { words, .. } => (words.len().max(1) as f32 * z.line_h + 16.0).max(AVATAR + 22.0),
-            Block::Dropped(lines) => lines.len().max(1) as f32 * z.small_h + 24.0,
-            Block::Earlier => 48.0,
-            Block::Said(lines, _) => lines.len().max(1) as f32 * z.line_h + 16.0,
-        }
-    }
-}
-
-/// What the list holds, top to bottom: `view`'s rows, then "Show earlier"
-/// and what it says, if anything. Laid out one at a time ([`block`]), so
-/// only those in view are measured.
-enum Slot {
-    Row(Row),
-    Earlier,
-    Said(String, bool),
-}
-
-fn slots(view: &View, lines: &[Line]) -> Vec<Slot> {
-    let mut out: Vec<Slot> = View::rows(lines).into_iter().map(Slot::Row).collect();
-    if view.more {
-        out.push(Slot::Earlier);
-    }
-    if let Some(said) = view.said() {
-        // A refusal after entries were shown (a later read) in the
-        // needs-you colour; alone, plainly.
-        out.push(Slot::Said(said, !lines.is_empty()));
-    } else if !view.read && lines.is_empty() {
-        out.push(Slot::Said("Reading the history…".into(), false));
-    }
-    out
-}
-
-/// `slot` laid out for a list `width` wide whose entries' words start
-/// `words_x` in.
-fn block(fonts: &mut Fonts, z: &Sizes, slot: &Slot, lines: &[Line], width: f32, words_x: f32) -> Block {
-    let room = (width - words_x - KIND_ROOM).max(60.0);
-    match slot {
-        Slot::Row(Row::Day(day)) => Block::Day(day.to_uppercase()),
-        Slot::Row(Row::Entry(i)) => {
-            let room = if lines[*i].resume.is_some() { (room - resume::room(z.base)).max(60.0) } else { room };
-            Block::Entry { line: *i, words: super::share::wrap(fonts, Face::Ui, z.base, &lines[*i].text, room) }
-        }
-        Slot::Row(Row::Dropped(i)) => {
-            Block::Dropped(super::share::wrap(fonts, Face::Ui, z.small, &capitalised(&lines[*i].text), room))
-        }
-        Slot::Earlier => Block::Earlier,
-        Slot::Said(said, refused) => Block::Said(super::share::wrap(fonts, Face::Ui, z.base, said, width), *refused),
-    }
 }
 
 /// Draw the history tab in pane `id`, in `rect`; how far it may scroll
@@ -169,29 +92,20 @@ pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, id: Pa
     s.boxed(rect, ui.pane, border, 1.0, look.theme.pane.radius);
     let inner = centred(rect.inset(PAD, PAD, 0.0, PAD));
 
-    // The heading: the session, then its machine.
-    let name = w.place_name(&view.place).unwrap_or(&view.session_name).to_string();
-    let title = fonts.fit(Face::UiSemibold, z.base * 20.0 / 13.0, &format!("History of {name}"), inner.w);
-    text(s, fonts, Face::UiSemibold, z.base * 20.0 / 13.0, inner.x, inner.y, 30.0, ui.text, title);
-    let here =
-        if &view.machine == w.machines.local_id() { "this machine".to_string() } else { view.machine_name.clone() };
-    let sub = fonts.fit(Face::Ui, z.small, &format!("{here} · newest first"), inner.w);
-    text(s, fonts, Face::Ui, z.small, inner.x, inner.y + 30.0, z.small_h, ui.label, sub);
-    let top = inner.y + 30.0 + z.small_h + 8.0;
-
+    let top = heading(&mut Canvas { s, look, fonts }, w, view, inner);
     let list = Rect::new(rect.x + 1.0, top + 1.0, rect.w - 2.0, (rect.bottom() - top - 2.0).max(0.0));
-    s.hit_area(list, Target::History(id, Hit::List), "");
+    s.unnamed_area(list, Target::History(id, Hit::List));
     let lines = w.history_lines(id);
     let colours = w.history_colours(view, &lines);
     let x = inner.x + CARD_PAD;
     let all = slots(view, &lines);
     let words_x = text_x(fonts, &z, x);
-    let indent = words_x - x;
+    let listed = Listed { lines: &lines, width: inner.w - 2.0 * CARD_PAD, words_x: words_x - x };
     // The furthest it scrolls: the first block from which the rest fit.
     let mut most = all.len().saturating_sub(1);
     let mut rest = 0.0;
     for (i, slot) in all.iter().enumerate().rev() {
-        rest += block(fonts, &z, slot, &lines, inner.w - 2.0 * CARD_PAD, indent).height(&z);
+        rest += block(fonts, look, slot, &listed).height(&z);
         if rest > list.h - 8.0 {
             break;
         }
@@ -206,7 +120,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, id: Pa
         if y > list.bottom() {
             break;
         }
-        let b = block(fonts, &z, slot, &lines, inner.w - 2.0 * CARD_PAD, indent);
+        let b = block(fonts, look, slot, &listed);
         let h = b.height(&z);
         match &b {
             Block::Day(day) => {
@@ -244,20 +158,21 @@ pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, id: Pa
                 }
             }
             Block::Earlier => {
-                let label = if view.loading() { "Reading…" } else { "Show earlier" };
-                let bw = fonts.measure(Face::UiMedium, z.small, "Show earlier") + 24.0;
+                let earlier = look.show(history::show_earlier());
+                let bw = fonts.measure(Face::UiMedium, z.small, earlier.text()) + 24.0;
+                let label = if view.loading() { look.show(history::reading_earlier()) } else { earlier.clone() };
                 let r = Rect::new(words_x, y + 9.0, bw, 30.0);
                 let target = Target::History(id, Hit::Earlier);
                 let hovered = look.hover.as_ref() == Some(&target);
                 let fill = if hovered && !view.loading() { ui.selected } else { Rgba::default() };
                 s.boxed(r, fill, ui.dialog_border, 1.0, 7.0);
-                let tw = fonts.measure(Face::UiMedium, z.small, label);
+                let tw = fonts.measure(Face::UiMedium, z.small, label.text());
                 let colour = if view.loading() { ui.label } else { ui.secondary };
-                text(s, fonts, Face::UiMedium, z.small, r.x + (r.w - tw) / 2.0, r.y, r.h, colour, label.into());
+                text(s, fonts, Face::UiMedium, z.small, r.x + (r.w - tw) / 2.0, r.y, r.h, colour, label);
                 if !view.loading()
                     && let Some(r) = clip(r, list).filter(|c| c.h >= r.h)
                 {
-                    s.hit_area(r, target, "Show earlier");
+                    s.hit_area(r, target, earlier);
                 }
             }
             Block::Said(said, refused) => {
@@ -270,6 +185,25 @@ pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, id: Pa
         y += h;
     }
     s.items.push(Item::Clip(None));
+}
+
+/// The session's name, then its machine's, from the top of `inner`: where
+/// the list may start.
+fn heading(c: &mut Canvas, w: &Workspace, view: &View, inner: Rect) -> f32 {
+    let (ui, z) = (c.ui(), Sizes::of(c.look));
+    let name = w.place_name(&view.place).unwrap_or(&view.session_name).to_string();
+    let title = c.look.show(history::title(Theirs::name(name)));
+    let title_set = Type { face: Face::UiSemibold, size: z.base * 20.0 / 13.0, colour: ui.text };
+    c.fitted_shown(Rect::new(inner.x, inner.y, inner.w, 30.0), title_set, title);
+    let here: Said = if &view.machine == w.machines.local_id() {
+        words::this_machine().into()
+    } else {
+        Theirs::name(&view.machine_name).into()
+    };
+    let line = c.look.show(history::machine_line(here));
+    let line_set = Type { face: Face::Ui, size: z.small, colour: ui.label };
+    c.fitted_shown(Rect::new(inner.x, inner.y + 30.0, inner.w, z.small_h), line_set, line);
+    inner.y + 30.0 + z.small_h + 8.0
 }
 
 /// Where an entry's row is drawn: its tab's pane, the list it is clipped
@@ -287,7 +221,7 @@ struct EntryAt {
 fn entry(s: &mut Scene, look: &Look, fonts: &mut Fonts, of: EntryOf, at: &EntryAt) {
     let (l, words, colours) = of;
     let (ui, z) = (&look.theme.ui, Sizes::of(look));
-    text(s, fonts, Face::Mono, z.mono, at.x, at.top, z.line_h, ui.label, l.time.clone());
+    text(s, fonts, Face::Mono, z.mono, at.x, at.top, z.line_h, ui.label, look.show(Theirs::number(&l.time)));
     // The avatars, the one who did it first on top.
     let ax = at.x + fonts.measure(Face::Mono, z.mono, "00:00") + 12.0;
     let ay = at.top + (z.line_h - AVATAR) / 2.0;
@@ -311,23 +245,24 @@ fn entry(s: &mut Scene, look: &Look, fonts: &mut Fonts, of: EntryOf, at: &EntryA
         let r = Rect::new(ax + i as f32 * STEP, ay, AVATAR, AVATAR);
         if let (Some(r), Some(key)) = (clip(r, at.list), p.key) {
             let of = Place::History { pane: at.id, entry: l.entry.number, key };
-            s.hit_area(r, Target::Person(of), p.name.clone());
+            s.hit_area(r, Target::Person(of), look.show(Theirs::name(&p.name)));
         }
     }
 }
 
 /// An entry's line, its words as wrapped, and the people's colours.
-type EntryOf<'a> = (&'a Line, &'a [String], &'a BTreeMap<Fingerprint, usize>);
+type EntryOf<'a> = (&'a Line, &'a [Shown], &'a BTreeMap<Fingerprint, usize>);
 
 /// An entry's kind on an outlined tag ending at `at`'s left, from its top:
 /// where the tag starts.
-fn kind_tag(s: &mut Scene, look: &Look, fonts: &mut Fonts, words: &str, at: Rect) -> f32 {
+fn kind_tag(s: &mut Scene, look: &Look, fonts: &mut Fonts, of: Message, at: Rect) -> f32 {
     let ui = &look.theme.ui;
     let size = look.ui_size * 11.5 / 13.0;
-    let w = fonts.measure(Face::Ui, size, words) + 16.0;
+    let words = look.show(of);
+    let w = fonts.measure(Face::Ui, size, words.text()) + 16.0;
     let r = Rect::new(at.x - w, at.y, w, KIND);
     s.boxed(r, Rgba::default(), super::scene::over(ui.text.with_alpha(0.14), ui.pane), 1.0, KIND / 2.0);
-    text(s, fonts, Face::Ui, size, r.x + 8.0, r.y, r.h, ui.label, words.to_string());
+    text(s, fonts, Face::Ui, size, r.x + 8.0, r.y, r.h, ui.label, words);
     r.x
 }
 
@@ -372,7 +307,7 @@ fn avatar(s: &mut Scene, look: &Look, fonts: &mut Fonts, initials: &str, colour:
         place.y,
         place.h,
         theme.initials(colour),
-        initials.to_string(),
+        look.show(Theirs::initials(initials)),
     );
 }
 

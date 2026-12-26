@@ -24,7 +24,7 @@ pub use group::GroupMenu;
 pub use more::{
     INLINE_CAP, INLINE_CAP_NARROW, MoreAnchor, MoreMenu, MoreRow, NARROW_SIDEBAR, inline_cap, split_inline,
 };
-pub use new_tab::{NewTabRow, NewTabRowKind, NewTabSelection};
+pub use new_tab::{NewTabRow, NewTabRowKind, NewTabSection, NewTabSelection};
 pub use run::QuickOutcome;
 pub use spot::{ActionRow, PressedAt};
 

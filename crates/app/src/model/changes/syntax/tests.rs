@@ -53,7 +53,7 @@ fn asks(jobs: Vec<GitJob>) -> Vec<SideAsk> {
         .collect()
 }
 
-fn rust(text: &str) -> Result<GitDone, String> {
+fn rust(text: &str) -> Result<GitDone, crate::language::Said> {
     Ok(GitDone::Syntax(SideSyntax::of(Language::Rust, SideText::Whole(text.into()))))
 }
 
@@ -125,7 +125,8 @@ fn a_side_over_1_mib_is_plain_and_says_so_and_the_other_side_is_coloured() {
     v.on_syntax(asked[0].key.clone(), Ok(GitDone::Syntax(SideSyntax::of(Language::Rust, SideText::TooBig))));
     v.on_syntax(asked[1].key.clone(), rust(NEW));
     let syntax = v.file_syntax().unwrap();
-    assert_eq!((syntax.state(), syntax.notes()), (Highlight::Highlighted, vec!["not highlighted: over 1 MiB".into()]));
+    let notes: Vec<_> = syntax.notes().iter().map(|note| note.in_english()).collect();
+    assert_eq!((syntax.state(), notes), (Highlight::Highlighted, vec!["not highlighted: over 1 MiB".to_string()]));
     let [unchanged, removed, added] = &cells(&v)[..] else { panic!() };
     assert_eq!(roles(&v, removed), None, "the old side's line is plain");
     assert!(roles(&v, added).is_some());
@@ -133,7 +134,8 @@ fn a_side_over_1_mib_is_plain_and_says_so_and_the_other_side_is_coloured() {
     // Both over: nothing is coloured, and it is said once.
     v.on_syntax(asked[1].key.clone(), Ok(GitDone::Syntax(SideSyntax::of(Language::Rust, SideText::TooBig))));
     let syntax = v.file_syntax().unwrap();
-    assert_eq!((syntax.state(), syntax.notes()), (Highlight::Plain, vec!["not highlighted: over 1 MiB".into()]));
+    let notes: Vec<_> = syntax.notes().iter().map(|note| note.in_english()).collect();
+    assert_eq!((syntax.state(), notes), (Highlight::Plain, vec!["not highlighted: over 1 MiB".to_string()]));
 }
 
 #[test]
@@ -154,7 +156,8 @@ fn a_side_that_could_not_be_read_says_why_and_is_asked_for_again_with_the_next_r
     let asked = asks(v.want_syntax());
     v.on_syntax(asked[0].key.clone(), rust(OLD));
     v.on_syntax(asked[1].key.clone(), Err("the machine didn't answer".into()));
-    assert_eq!(v.file_syntax().unwrap().notes(), ["not highlighted: the machine didn't answer"]);
+    let notes = v.file_syntax().unwrap().notes();
+    assert_eq!(notes[0].in_english(), "not highlighted: the machine didn't answer");
     assert!(v.want_syntax().is_empty(), "not asked again until the view reads again");
     v.want_read();
     let status = Status { root: "/home/me/api".into(), ..Default::default() };

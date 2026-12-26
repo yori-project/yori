@@ -149,12 +149,14 @@ the answers.
   room. The words are never cut; the name is cut only past its least, or
   where it has the row alone. Whenever the row says less than when (the
   state's word alone, or nothing), its tooltip leads with the full words
-  ("offline · seen 3 min ago · v0.3.0"). In the default 260 px sidebar an
+  ("offline · seen 3 min ago · v0.3.0"), and with the whole name before
+  them when the name is cut. In the default 260 px sidebar an
   eight-letter name keeps "offline" beside it; at the least, 200 px, the
   words go to the tooltip. `state`'s `sidebar.machines[].drawn` has the
   name and words as drawn. Just "offline" for one no client of this home has reached
   since its daemon kept it. "doesn't trust this machine" with
-  "Remove…", which asks first and then forgets it (`machine.remove`; the
+  "Remove…", which asks first (a question is drawn whole, in as many lines
+  as it takes) and then forgets it (`machine.remove`; the
   sidebar offers it only for a machine that refuses this one, the
   settings tab's Machines section for every machine; its panes are detached, "detached:
   build doesn't trust this machine"), or "not checked". A machine being dialed again
@@ -963,7 +965,7 @@ its id, its terminal, its attachment, its screen and its scroll.
   - **Anywhere else**, it goes back. Escape, or the window losing the
     focus, puts it back.
 - **A tab of one pane**: its bar drags its tab, as dragging the tab does.
-- **`pane.to-tab [pane] [before tab]`**, "Move pane to a tab of its own"
+- **`pane.to-tab [pane] [before tab]`**, "Move pane to a new tab"
   in Jump anywhere, rebindable, with no default key, and the bar's button:
   the pane becomes a new tab right after its tab (or before the tab
   named). In a tab of one pane it's refused: "it's its tab's only pane".
@@ -1320,9 +1322,9 @@ what its controls do, `bridge::share` asks the session's machine, and
   not, while that dialog waits on it: one closed meanwhile and opened
   again, on this session or another, takes none. A person card offers the
   same role choice and Remove for a member (Presence, "The person card").
-- **The footer line**: "Only one person drives at a time. Everyone else
-  watches until control is handed over. Who drove, and when, is kept in
-  the session's history.", the board's, "session's history" a link in the
+- **The footer line**: "One person drives at a time; everyone else watches
+  until handed control. Who drove, and when, is in the session's
+  history.", "session's history" a link in the
   secondary text colour, underlined (the text's colour hovered), that closes the dialog
   and opens the session's history tab (its label `Open
   the session's history`).
@@ -1351,13 +1353,14 @@ It shows the daemon's record (the client crate's
 board: a centred column (at most 860 px) in the
 pane's card, the title 20 px, each day's entries on one soft card under
 the day's label, and at each entry's right a tag for its kind
-(`model::history_kind`: access, invite, drive, terminal or session, from
+(`history::happened::kind`: access, invite, drive, terminal or session, from
 the entry's own kind, never its words).
 `model::history` holds a tab, `model::workspace::history` opens, closes
 and feeds it, `bridge::history` asks the session's machine, and
-`ui::history` draws it. Every entry is the daemon's, worded by the
-client crate's `history::words`, the same lines `yori history` prints
-(D27): the app works nothing out.
+`ui::history` draws it. Every entry is the daemon's values, worded by
+`history::happened` from the language packs: in English the same lines
+`yori history` prints (D27), but that a count's thousands aren't set
+apart. The app works nothing out.
 
 - **Where it opens**: Jump anywhere's "Session history"
   (`session.history`) for the focused pane's session, and the Share
@@ -1392,7 +1395,7 @@ client crate's `history::words`, the same lines `yori history` prints
   where the tab is narrow, the time and avatars staying. An avatar's
   tooltip names them. The dropped entries' entry (always the oldest
   left) is a quiet note at the very bottom, "Earlier history was dropped
-  (1,000 entries)" (12 px, the label colour, under a divider). An empty
+  (1000 entries)" (12 px, the label colour, under a divider). An empty
   history says "Nothing is recorded in api's history yet: who joins, who
   drives and the terminals that start and end show here as they
   happen."; any refusal, the daemon's words (in the
@@ -1442,7 +1445,7 @@ client crate's `history::words`, the same lines `yori history` prints
 `state`'s `history` (null unless a history tab is shown): `machine`,
 `machine_name`, `session`, `session_name`, `entries[]` newest first,
 exactly as drawn (`number`, `at` in ms since 1970, `day`, `time`,
-`text`, which is `words::line`, `people[]`: `name`, `initials`,
+`text`, `people[]`: `name`, `initials`,
 `colour` as hex, and `resume`: null, or `program`, the agent's catalog
 id, and `can_run`, false while dimmed or while a Resume from the tab is
 starting), `more`, `loading` and `said`
@@ -1502,8 +1505,7 @@ its person hasn't read are the status's.
   collapse it, which closes it (`chat.expand`, `chat.collapse`). A window
   without room for 360 px of panes beside it closes it, and it stays
   closed when the window widens; the footer says "make the window wider
-  to chat: there's no room for the chat beside the panes" ("too narrow
-  to chat" where that doesn't fit).
+  to chat" ("too narrow to chat" where that doesn't fit).
 - **The chat button**: in the pane bar's action
   group, left of invite, "Chat ⌘⇧C" (its name and tooltip); the
   session's unread count on the lime pill, or a grey mark at none;
@@ -1516,8 +1518,8 @@ its person hasn't read are the status's.
 - **The chat view**: "Chat · api" and "3 people · end-to-end encrypted";
   the people strip ("you, kai, sam", "5 devices ›", which opens people
   and devices); the entries in the client crate's order
-  (`session_chat::in_order`), each day under its label ("TODAY",
-  "YESTERDAY", else the day), messages grouped by sender under the name
+  (`session_chat::in_order`), each day under its label ("Today",
+  "Yesterday", else the date, drawn in capitals), messages grouped by sender under the name
   and the first one's time (the machine's for an ordered entry, the
   sender's otherwise), the person's own on the right as "you", the
   terminal one came from after the time ("from "agent at work""), its
@@ -1531,8 +1533,8 @@ its person hasn't read are the status's.
   addresses (nothing else) are links, in the focus colour and
   underlined: ⌘-click (Ctrl-click on Linux) opens one in the browser on
   release, as a terminal's link opens; a plain click is a click on the list.
-  At most 1,000 entries (`Backlog::Last(1000)`), then "Earlier messages are
-  kept: `yori chat api` reads them all".
+  At most 1,000 entries (`Backlog::Last(1000)`), then "`yori chat api` shows
+  earlier messages".
 - **Cards** at the list's end: an offered welcome, "kai's laptop
   4f2c…a91e wants to let you into this chat." with Accept, and the
   session's machine's own apart, to an owner of it "studio is your
@@ -1547,7 +1549,7 @@ its person hasn't read are the status's.
   puts the card away until the device stops waiting); a stuck chat
   (`WhyWaits::is_stuck`) that has waited an hour, to an owner, "studio
   can't have this chat back now (its disk can't read the chat's files):
-  chat waits. It has waited 3 h. Dropping it starts a new chat at once;
+  chat waits. It has waited 3h 0m. Dropping it starts a new chat at once;
   what each home kept stays." with "Drop this chat". Each button asks once ("Accepting…", "Adding…",
   "Dropping…") and a refusal is said on the first card.
 - **The banner** above the composer (`warning` at 10%): "studio isn't
@@ -1585,8 +1587,9 @@ its person hasn't read are the status's.
   chat was up to date, in a chat not seen, shows one titled "kai in api"
   over its first line and "on studio" (`kind` `chat`), under the
   `notify` setting (none when it's off); the session's next replaces it;
-  it is withdrawn once its chat is seen or its count is 0 (read on any of
-  the person's devices).
+  it is withdrawn once its chat is seen or its count falls to 0 (read on
+  any of the person's devices). A count still at 0 withdraws nothing: the
+  machine tells a message first, and its count after.
 - **How it fails**: a machine not reached opens no chat ("that machine
   isn't connected: the chat opens once it is") and the chat opens when it
   is; a watch that ends without saying why, or whose machine is reached
@@ -1614,8 +1617,7 @@ Buttons: a pane bar's `Chat ⌘⇧C` (`Chat Ctrl+Shift+Alt+C` on Linux),
 `Expand chat`, `Back beside the panes`, `Collapse chat`, `People and devices`,
 `Back to the chat`, `Message`, `Send`, `Accept`, `Add to chat`, `Not
 now`, `Add`, `Drop this chat`, a link's `Open https://…` (it opens
-counted in `links`, as a terminal's), and a row's `1 unread in the chat:
-open it`.
+counted in `links`, as a terminal's), and a row's `1 unread in the chat`.
 
 When a chat replaces items a later Yori kept in this home's chat files
 (`ChatEvent::Replaced`), the chat says so in one line under its entries
@@ -1801,7 +1803,7 @@ words while asked).
 
 Only an Owner of a machine browses its files: machines under
 "Shared with you" have no folders button, `file.open` there says "only
-an owner of kai-box reads its files", and the daemon refuses anyway.
+an owner of kai-box can use its files", and the daemon refuses anyway.
 
 - **Folders under each machine.** The board's folders button (right of
   the star) shows or hides a machine's folder tree: its home's contents,
@@ -1911,14 +1913,14 @@ an owner of kai-box reads its files", and the daemon refuses anyway.
   installed on this machine (every catalog agent until its look is
   back), or `agent.favourite <id | most-used>`): a pin
   offers it on each machine where it is installed, and falls back to the
-  most-used agent where it isn't (saying `(<favourite> isn't installed on
-  <machine>)` in the button's tooltip), or while none is picked ("Most
+  most-used agent where it isn't (the button's tooltip saying `<favourite>
+  isn't installed there`), or while none is picked ("Most
   used", no line in the file). On a device where no favourite agent is set
   yet and two or more catalog agents are installed on that machine, the
   first click on a pin's agent button opens the **preferred agent picker**
   (tooltip "Choose preferred agent for <folder> on <machine>") so you can
   pick your preferred agent (saved to `settings.toml` as `agent` and
-  started immediately) or choose "Use most-used"; subsequent clicks
+  started immediately) or choose "Use the most used"; subsequent clicks
   quick-start right away. The new-tab menu lists every installed
   agent either way.
   The most-used agent is the catalog agent started most often on
@@ -1929,7 +1931,9 @@ an owner of kai-box reads its files", and the daemon refuses anyway.
   the pin's New terminal tab here would use. The editor is the `editor` setting's
   (`settings.toml`, a catalog editor's id; unset, the catalog's first
   editor), installed on this machine, where it always runs: apart from
-  the app (its own process group), through the login shell. A pin of this
+  the app (its own process group), through the login shell, with or without
+  a daemon connected; one that can't start, or fails within 10 seconds, is
+  said in the footer with the folder. A pin of this
   machine opens with the editor's own command. A pin of **another
   machine** (one this home is an Owner of) opens with
   the editor's `remote` form from the catalog, that machine's **SSH
@@ -1951,8 +1955,8 @@ an owner of kai-box reads its files", and the daemon refuses anyway.
   field (its address, or empty), the `Host` names of `~/.ssh/config`
   without wildcards as suggestions ("From your ssh config:", read again
   each time it opens, as the Connect screen reads them; a click fills the
-  field), and a footer saying what Enter does ("enter to save and open ci
-  in <editor>   esc to close") beside its button ("Save and open", or
+  field), and a footer saying its keys ("enter to save   esc to close")
+  beside its button ("Save and open", or
   "Save" from Jump anywhere). Enter, or the button, records it through
   this machine's daemon (`Client::set_ssh`, which decides): one the
   daemon would refuse is refused in the card, in the needs-you colour,
@@ -2008,72 +2012,73 @@ view says "git isn't installed on studio".
 
 It is **read** when opened or shown again, when the window gains focus,
 and after each change from it, one read at a time; never on a timer.
-**Changes** run one after another, each followed by a read, and
-the pane bars of that repository read again: a hunk with `git apply
---cached` (`-R` to unstage), its patch made from the hunk as read and
-refused, staging nothing, if the index or the file changed since ("changed
-since it was read: read again"), and so refused in the view while the
-last change is still running or not read again yet ("git is still making
-the last change: stage the next hunk once it shows"), never queued with
-the blobs from before it; a file with `git add` or `git reset`; a
-commit with `git commit -F -` (hooks run; 60 s), never `-a`,
-`--no-verify` or `--amend`, except Commit ▸ Amend, below.
+**Changes** run one after another, each followed by a read, and the pane
+bars of that repository read again: a hunk with `git apply --cached`
+(`-R` to unstage), its patch made from the hunk as read and refused,
+staging nothing, if the index or the file changed since ("changed since
+it was read: read again"), and so refused in the view while the last
+change is still running or not read again yet ("git is still making the
+last change: try again once it shows"), never queued with the blobs from
+before it; a file with `git add` or `git reset`; a commit with `git
+commit -F -` (hooks run; 60 s), never `-a`, `--no-verify` or `--amend`,
+except Commit ▸ Amend, below.
 
 **Stage all and Unstage all.** An icon at the right of "NOT STAGED · 5"
 (two boxes, the front one ticked; "Stage all") stages every file that
-list shows as last read, each as its checkbox would, in one change: never
-a conflict, never a file that appeared since the read. One at the right of
-"STAGED · 3" (the front box dashed; "Unstage all") unstages every file
-listed there, each as its checkbox would (a rename's old name too), the work tree untouched, before the
-first commit too. Each is one exec with the paths on its input
-(`Client::git_write_list`), one entry in the queue and one read after;
-git runs it in batches, so a batch that fails leaves the others done, and
-the read after shows what is staged. Neither is drawn while its list is
-empty or outside Uncommitted. Each is dimmed, its tooltip saying why: the
-machine can't be reached (the machine's own words: "studio is offline");
-the read was cut ("Not every change is listed: stage them in a
-terminal"); Stage all, a repository of its own listed ("inner is a
-repository of its own: add it in a terminal", which its checkbox says
-too); the paths don't fit one exec's 1 MiB input ("Too many files to
-stage at once: stage them in a terminal"). Nothing is said when it works;
-a listed file gone since the read is passed over ("1 listed file was
-gone: read again"), and one whose name isn't UTF-8 is never sent ("1
-listed file's name isn't UTF-8: stage it in a terminal").
+list shows as last read, each as its checkbox would, in one change:
+never a conflict, never a file that appeared since the read. One at the
+right of "STAGED · 3" (the front box dashed; "Unstage all") unstages
+every file listed there, each as its checkbox would (a rename's old name
+too), the work tree untouched, before the first commit too. Each is one
+exec with the paths on its input (`Client::git_write_list`), one entry
+in the queue and one read after; git runs it in batches, so a batch that
+fails leaves the others done, and the read after shows what is staged.
+Neither is drawn while its list is empty or outside Uncommitted. Each is
+dimmed, its tooltip saying why: the machine can't be reached (the
+machine's own words: "studio is offline"); the read was cut ("not every
+change is listed: use a terminal"); Stage all, a repository of its own
+listed ("inner is a repository of its own: use a terminal", which its
+checkbox says too); the paths don't fit one exec's 1 MiB input ("too
+many files at once: use a terminal"). Nothing is said when it works; a
+listed file gone since the read is passed over ("1 listed file was gone:
+read again"), and one whose name isn't UTF-8 is never sent ("1 listed
+file's name isn't UTF-8: use a terminal").
 
 **Discard** throws away a Not staged file's or hunk's changes, so the
 work tree matches the index and a file's staged part stays; Staged has
 none. A hovered Not staged row shows one icon at its end: **Discard
-changes** (an eraser) for a changed file (content, mode, binary, link, or
-a file turned link, whose two rows both offer it), **Delete file** (a
+changes** (an eraser) for a changed file (content, mode, binary, link,
+or a file turned link, whose two rows both offer it), **Delete file** (a
 bin) for a new one, **Restore file** (a page, an arrow rising from its
 foot) for a deleted one; a hovered hunk of a changed text file shows
 **Discard hunk** (the eraser) left of Stage hunk. Whether a file or hunk
 is offered is the client crate's answer from the read
 (`Changes::discard_file`, `discard_hunk`): never a conflict, a
 submodule, a repository of its own, a file marked to be added, a rename,
-a name that isn't UTF-8, a file the cut ended in or past, one over 64 MiB,
-or one the read couldn't check. Each asks first, every time, except
+a name that isn't UTF-8, a file the cut ended in or past, one over 64
+MiB, or one the read couldn't check. Each asks first, every time, except
 Restore file, which throws nothing away: "Discard the changes to
-src/main.rs? This can't be undone." [Discard changes], "Delete notes.txt?
-It was never committed, so this can't be undone." [Delete file], "Discard
-this hunk of src/main.rs? This can't be undone." [Discard hunk], each with
-Cancel; a path in a question is quoted as git quotes it, its control and
-format characters written out (`\u{202e}`). Confirming sends what was
-clicked on, checked by the crate against the read: a file changed since
-is refused, changing nothing ("src/main.rs changed since it was read:
-read again"), as is a hunk of a file whose line endings or filter don't
-give its bytes back ("… discard the whole file"); a write that fails
-after the file was set aside keeps its copy and names it ("… couldn't be
-written; your version was kept as …"); and a hunk is refused while a change runs or its read isn't
-in ("git is still making the last change: discard the next hunk once it
-shows"). There is no undo and no Discard all. While a question is open no
-row or hunk shows its icon, and only the row under the pointer shows
-one. The icons and the git menu's rows are dimmed with the machine's own
-words while it can't be reached, before any other reason. What the file
-list or the diff scrolls partly out of view is clicked only where it
-shows: a row, its checkbox and icons, a heading's icon and a hunk's
-buttons are cut to the list or the diff, so nothing hidden lies over the
-buttons around them.
+src/main.rs? This can't be undone." [Discard changes], "Delete
+notes.txt? It was never committed, so this can't be undone." [Delete
+file], "Discard this hunk of src/main.rs? This can't be undone."
+[Discard hunk], each with Cancel; a path in a question is quoted as git
+quotes it, its control and format characters written out (`\u{202e}`).
+Confirming sends what was clicked on, checked by the crate against the
+read: a file changed since is refused, changing nothing ("src/main.rs
+changed since it was read: read again"), as is a hunk of a file whose
+line endings or filter don't give its bytes back ("… discard the whole
+file"); a write that fails after the file was set aside keeps its copy
+and names it ("… couldn't be written; your version was kept as …"); and
+a hunk is refused while a change runs or its read isn't in ("git is
+still making the last change: try again once it shows"). There is no
+undo and no Discard all. While a question is open no row or hunk shows
+its icon, and only the row under the pointer shows one. The icons and
+the git menu's rows are dimmed with the machine's own words while it
+can't be reached, before any other reason. What the file list or the
+diff scrolls partly out of view is clicked only where it shows: a row,
+its checkbox and icons, a heading's icon and a hunk's buttons are cut to
+the list or the diff, so nothing hidden lies over the buttons around
+them.
 
 **The git menu and the sync button** offer push, pull and fetch. After
 the branch button, the **sync button** says "↓3 ↑2" against the upstream (these counts
@@ -2165,18 +2170,17 @@ take the card's `text` colour; a side that couldn't be read says "not
 highlighted: " and why in the header, and is asked for again when the view
 next reads.
 
-**The branch switcher** opens from the bar's branch, the changes
-view's branch button or `git.switch-branch` with no argument: the current
+**The branch switcher** opens from the bar's branch, the changes view's
+branch button or `git.switch-branch` with no argument: the current
 branch, local branches by most recent commit, remote-only ones (at most
 200 each), filtered as typed, and "Create branch …". Switching runs `git
 switch` (`-c` to create), never forced and never with a stash; with
-changed files, or another terminal in the checkout, it asks first ("Switch
-to main? 2 changed files and 1 new file come with you to main.", "1
-changed file comes", "At least …" when the read was cut; "A terminal in
-web · studio works here.", or "… (and 2 more) work here."); git's
-own refusal is said and nothing changes. A paste (⌘V) goes into its
-filter, and into the commit message while it's being written, never the
-terminal behind.
+changed files, or another terminal in the checkout, it asks first
+("Switch to main? 3 uncommitted files come with you.", "At least …" when
+the read was cut; "A terminal in web · studio works here.", or "… and 2
+more work here."); git's own refusal is said and nothing changes. A
+paste (⌘V) goes into its filter, and into the commit message while it's
+being written, never the terminal behind.
 
 **Commands** (all in Jump anywhere): `changes.open`, `changes.stage-hunk
 [path n]`, `changes.unstage-hunk`, `changes.stage-file [path]`,
@@ -2232,16 +2236,17 @@ last and ties keep daemon order. All and Ready share that order. Use a
 checkbox or Space for [cleanup](worktree-cleanup.md). Each card shows
 only facts from the daemon.
 
-- line 1: its folder's name, its branch (or "detached at 3f2a9c1"), its
+- line 1: its folder's name, its branch (or "detached at 3f2a9c1"; one
+  cut to fit is whole in its tooltip, as a cut repository's path is), its
   marks (**locked**, **folder gone**, **nothing to lose**:
   `Worktree::has_nothing_to_lose`, never for one that couldn't be read
   or compared), and at the right its **size on disk** ("104 MB", "19.2
-  GB": `yori_client::worktrees::disk_size`, whole megabytes under a
+  GB": `model::worktrees::rows::disk_size`, whole megabytes under a
   gigabyte, one decimal from a gigabyte, powers of 1000), or
   "measuring…" while its daemon measures it, or "size unknown" once its
   daemon has said it couldn't (`DiskSize`);
-- line 2: what removing it would lose, "3 uncommitted · 1 ahead · +5 −2
-  in 3 files" (against the default branch; "nothing to compare with"
+- line 2: what removing it would lose, "3 uncommitted · 1 ahead · 3 files
+  +5 −2" (against the default branch; "nothing to compare with"
   when the daemon sent no comparison), or just "merged" when it has
   nothing to lose, or, for a worktree git couldn't read, "git couldn't
   read it: " and git's reason;
@@ -2304,7 +2309,8 @@ daemon says it compared the worktree with its own last commit (no
 default branch, histories that share nothing) only what isn't committed
 is listed, and with nothing (a branch with no commit) every file is
 new, so what isn't committed is always marked; a worktree git couldn't
-read there has no diff, and says why), a new file
+read there has no diff, and says why, over as many lines as it takes), a
+new file
 whose content the read didn't carry (past its first 200 new files, or
 where it was cut at 1 MiB) and an unchanged one as its text, as the
 file viewer shows it (`Client::read_file`, highlighted, "unchanged ·
@@ -2319,54 +2325,51 @@ with them; one ask of a machine at a time (the sidebar's icon shares it),
 an ask wanted meanwhile following it; never on a timer. A worktree no
 longer listed is let go of.
 
-**Clean up** opens a dialog in the pane menu's look over the
-tab, and asks the machine for its list again:
-until that list comes the dialog offers nothing to press ("Checking…"
-where Remove goes, and Enter does nothing), so what it says would go is
-what is there now, not what was listed when the window last had the
-focus; and every list that comes while it is open says it again (the
-lines, the default button, the branch's box unless the person set it).
-It says: "Remove yori-links?", its path, then what would go, from the
-daemon's facts: "11 uncommitted changes would be lost", "3 commits
-aren't on main: the branch keeps them" ("no branch keeps them" for a
-detached one), that git couldn't read it or that it couldn't be compared
-with a default branch (so what it would lose isn't known), and the
-terminals working there as the branch switcher says them ("A terminal in
-web · studio works here.", "… (and 2 more) work here."); then **Also
-delete branch feat/links if merged**, ticked only for a worktree with
-nothing to lose; and **Cancel** beside **Remove**, which is the filled,
-default button (Enter) only for a worktree with nothing to lose:
-otherwise Enter cancels, as Escape and a click outside do. Remove asks
-the daemon (`Client::remove_worktree`), never forced. When the machine
-answers no (git's own reason, when git refuses: uncommitted changes, a
-submodule, a lock), the dialog stays and says its words, asks for the
-list once more ("Checking…" again), and only when that list has said
-again what would go does the button become **Remove anyway** (`force`):
-git's words name one reason, and what was written there since the
-dialog opened must be named before anything is forced. Remove anyway is
-a second, separate click, never the first and never the default: it
-takes no press for a double-click's time after it appears, so the
-second press of a double-click on Remove never forces. A machine that
-wasn't asked (it can't be reached, a path the
-protocol can't carry: the client crate's `Error::NotAnswered`), or whose
-answer never came, says why and keeps **Remove**;
-so does a list that couldn't be read after a refusal. While a removal
-is under way the dialog can't be closed nor another worktree's opened
-("fix is still being removed: wait for it"), so its answer is always
-said; if its tab is closed meanwhile the list is still asked for again,
-and the sidebar's row counts right.
-Nothing is said to have gone until a list the daemon read after the
-removal shows the worktree gone (`Worktrees::is_after` the removal's
-answer, the daemon's own marker, whichever of the two arrived first: a
-list it read before the removal says nothing either way, and the app
-counts no asks to tell): then the dialog closes
-and the list's heading says
-"Removed yori-links. Deleted branch feat/links." ("Kept feat/links: " and
-git's reason for a branch it kept); if no such list can be read, or it
-still has the worktree, the dialog stays and says so. A main checkout is never offered:
-it has no card, and `worktrees.clean-up` with its path says
-"/src/api isn't a worktree studio lists", asking nothing (the daemon
-refuses it too).
+**Clean up** opens a dialog in the pane menu's look over the tab, and
+asks the machine for its list again: until that list comes the dialog
+offers nothing to press ("Checking…" where Remove goes, and Enter does
+nothing), so what it says would go is what is there now, not what was
+listed when the window last had the focus; and every list that comes
+while it is open says it again (the lines, the default button, the
+branch's box unless the person set it). It says: "Remove yori-links?",
+its path, then what would go, from the daemon's facts: "11 uncommitted
+changes would be lost", "3 commits aren't on main: the branch keeps
+them" ("no branch keeps them" for a detached one), that git couldn't
+read it or that it couldn't be compared with a default branch (so what
+it would lose isn't known), and the terminals working there as the
+branch switcher says them ("A terminal in web · studio works here.", "…
+and 2 more work here."); then **Also delete branch feat/links if
+merged**, ticked only for a worktree with nothing to lose; and
+**Cancel** beside **Remove**, which is the filled, default button
+(Enter) only for a worktree with nothing to lose: otherwise Enter
+cancels, as Escape and a click outside do. Remove asks the daemon
+(`Client::remove_worktree`), never forced. When the machine answers no
+(git's own reason, when git refuses: uncommitted changes, a submodule, a
+lock), the dialog stays and says its words, asks for the list once more
+("Checking…" again), and only when that list has said again what would
+go does the button become **Remove anyway** (`force`): git's words name
+one reason, and what was written there since the dialog opened must be
+named before anything is forced. Remove anyway is a second, separate
+click, never the first and never the default: it takes no press for a
+double-click's time after it appears, so the second press of a
+double-click on Remove never forces. A machine that wasn't asked (it
+can't be reached, a path the protocol can't carry: the client crate's
+`Error::NotAnswered`), or whose answer never came, says why and keeps
+**Remove**; so does a list that couldn't be read after a refusal. While
+a removal is under way the dialog can't be closed nor another worktree's
+opened ("fix is still being removed: wait for it"), so its answer is
+always said; if its tab is closed meanwhile the list is still asked for
+again, and the sidebar's row counts right. Nothing is said to have gone
+until a list the daemon read after the removal shows the worktree gone
+(`Worktrees::is_after` the removal's answer, the daemon's own marker,
+whichever of the two arrived first: a list it read before the removal
+says nothing either way, and the app counts no asks to tell): then the
+dialog closes and the list's heading says "Removed yori-links. Deleted
+branch feat/links." ("Kept feat/links: " and git's reason for a branch
+it kept); if no such list can be read, or it still has the worktree, the
+dialog stays and says so. A main checkout is never offered: it has no
+card, and `worktrees.clean-up` with its path says "/src/api isn't a
+worktree studio lists", asking nothing (the daemon refuses it too).
 
 **Commands** (both in Jump anywhere): `worktrees.open [machine]`,
 `worktrees.clean-up [path]` (the worktree at that path in the tab the
@@ -2403,7 +2406,7 @@ The app renders the guest’s controls even with no daemon or panes.
 | Previous / next session's tabs (provisional) | ⌘⌥[ / ⌘⌥] | Ctrl+Shift+Alt+PageUp / Ctrl+Shift+Alt+PageDown |
 | Close pane | ⌘W | Ctrl+Shift+W |
 | Zoom pane, or zoom it back (provisional) | ⌘⇧↩ | Ctrl+Shift+Alt+Enter |
-| Move pane to a tab of its own (`pane.to-tab`; Jump anywhere, rebindable) | none | none |
+| Move pane to a new tab (`pane.to-tab`; Jump anywhere, rebindable) | none | none |
 | Move pane to a private session (`pane.to-private`; Jump anywhere, rebindable) | none | none |
 | Select tab 1–9 | ⌘1–9 | Ctrl+Shift+1–9 |
 | Drive: take, ask, or hand back | ⌘J | Ctrl+Shift+J |
@@ -2421,7 +2424,7 @@ The app renders the guest’s controls even with no daemon or panes.
 | Create a snippet from the selection (`snippet.create`; the pane menu, Jump anywhere, rebindable) | none | none |
 | Run a snippet (picked in Jump anywhere; "Snippets") | none | none |
 | Start / end of the line: Ctrl+A / Ctrl+E to the program | ⌘← / ⌘→ | none (Home, End; bind in `keys.toml`) |
-| Delete to the start of the line: Ctrl+U to the program | ⌘⌫ | none (Ctrl+U) |
+| Delete to start of line: Ctrl+U to the program | ⌘⌫ | none (Ctrl+U) |
 | Scroll the view to the previous / next prompt the shell marked (OSC 133) | ⌘↑ / ⌘↓ | Ctrl+Shift+Alt+Up / Ctrl+Shift+Alt+Down |
 | Scroll the view up / down a line | ⌘⇧↑ / ⌘⇧↓ | none (the wheel; bind in `keys.toml`) |
 | Scroll the view up / down a page | ⌘PageUp / ⌘PageDown (fn⌘↑ / fn⌘↓) | Ctrl+Shift+PageUp / Ctrl+Shift+PageDown |
@@ -2779,8 +2782,9 @@ Status: **Built** (`crates/app/src/model/render.rs`,
   THIRD_PARTY_NOTICES.md); `terminal_font` may name another installed
   family. A character the terminal's face lacks comes from the installed
   fonts (fontdb): colour emoji faces first for emoji (a presentation
-  selector, a keycap, or a wide pictograph), then the CJK faces of the
-  locale's region (`LANG`), symbol and maths faces, monospace faces, the
+  selector, a keycap, or a wide pictograph), then the faces made
+  for the region of the app's language (else of the locale, `LANG`), other CJK
+  faces, symbol and maths faces, monospace faces, the
   common sans faces, and every other. The window's thread never reads
   font files to find out: the first time a character needs a fallback, a
   thread of its own works out every installed face's coverage from its
@@ -2790,15 +2794,17 @@ Status: **Built** (`crates/app/src/model/render.rs`,
   is answered with the box. The face found is read into memory on
   another thread of its own the first time it is needed (once a file,
   for a collection's faces), never on the window's; its characters draw
-  the box until it is read, and keep it if it can't be. The terminal
+  nothing until it is read, and come from the next face that has them if it
+  can't be. The terminal
   font chosen at start is read before the first frame. A
   character not answered yet (still being worked out, its face still
   being read, or past the
-  frame's 64) is drawn with the missing-glyph box for now and its row is
+  frame's 64) is left out for now and its row is
   shaped again on a later frame, so a flood of characters no font has
-  draws boxes at once and never stalls the window. What each character is
+  never stalls the window. What each character is
   drawn in is kept (up to 16,384, then forgotten at once); the bold or
-  italic face of the same family is used where it has the character; a
+  italic face of the same family is used where it has the character, and a
+  variable font is set to the weight asked for; a
   character no font has keeps the box (`state`'s `fonts.uncovered`).
   A character that only a colour emoji face has (`✅` with no selector)
   is drawn from that face rather than as the box.
@@ -3111,7 +3117,7 @@ open that app here"**. Add an icon to this table before using it.
 
 | Icon | Where | Meaning | Tooltip |
 |---|---|---|---|
-| `>_`, a chevron and an underscore, no box | pin and group quick actions; a hovered folder in the tree; new-tab menu | Open a new terminal tab in this folder | "New terminal tab here" (a folder's: "New terminal tab here: api on studio") |
+| `>_`, a chevron and an underscore, no box | pin and group quick actions; a hovered folder in the tree; new-tab menu | Open a new terminal tab in this folder | "New terminal tab here" (a folder's: "New terminal in api on studio") |
 | Pushpin, its head outlined / filled | a hovered folder in the tree | Pin this folder / unpin it | "Pin api on studio" / "Unpin api on studio" |
 | Two pages, one over the other | a hovered folder or file in the tree | Copy its path | "Copy path of api on studio" |
 | Eye, plain / struck through | machine row, while its folders are shown | Show or hide hidden files | "Show hidden files on studio" / "Hide hidden files on studio" |
@@ -3134,7 +3140,7 @@ open that app here"**. Add an icon to this table before using it.
 | Person with a plus | pane bar | Invite people to this session | "Invite people ⌘S" |
 | Box split down the middle | pane bar | Split this pane | "Split ⌘D" |
 | Corner arrows | pane bar, only in a tab of more than one pane or zoomed, and in a solo session's split only zoomed | Zoom this pane, or zoom it back | "Zoom ⌘⇧↩" / "Zoom back ⌘⇧↩" |
-| A tab over a pane, an arrow rising out of it | pane bar, in zoom's place on a solo session's split | Move this pane to a tab of its own, right after its tab | "Move pane to a tab of its own" |
+| A tab over a pane, an arrow rising out of it | pane bar, in zoom's place on a solo session's split | Move this pane to a tab of its own, right after its tab | "Move pane to a new tab" |
 | Cross | pane bar | Close this pane | "Close pane ⌘W" |
 | Cross, small (7 px, 1.5 px strokes) | a hovered tab, at its end | Close this tab: each of its panes as ⌘W | "Close tab api ⌘W" (the key only for a tab of one pane) |
 | Branch: two commits and a branch | pane bar, before the branch; the changes view's branch and its commit field | The branch (with the bar's chevron: a list to switch it from): not a button by itself | none (the branch is "Switch branch from main") |
@@ -3173,7 +3179,8 @@ and for tools optional script extensions `match_ext`), detected
 an editor's `remote` form for another machine's folders;
 an agent's `conversation` and `resume` forms: each start of
 it then gets a new id, which the session history's Resume carries on,
-`model::catalog::conversation`) and drawn (`mark`, and its official
+`model::catalog::conversation`; and its `prompt` form, for a first prompt,
+`model::catalog::prompt`) and drawn (`mark`, and its official
 `icon` where there is one). The pane bar, tab strip and sidebar terminal
 rows pick the icon from the terminal's foreground program, which the
 daemon reports by name (its `name`, and an interpreter's `script`), matched in order: exact `script`, script
@@ -3367,8 +3374,8 @@ labels (spaced dim capitals).
   came, with Look again.
 - **Not nearby** (the board `AddMachineAnywhere`): one
   row, "From anywhere, through its relay" / "Pair by the y1: address it
-  shows, then compare six digits.", and Pair ("Pair from anywhere"),
-  which opens the paste step below. While this machine's daemon says it
+  shows, then compare six digits.", and Pair (named by the row's first
+  line), which opens the paste step below. While this machine's daemon says it
   has no relay, the row says why ("This machine
   has no relay yet: …: a machine anywhere can't be added from here.";
   `state`'s `connect_anywhere_unavailable`) and has no Pair, and "Let
@@ -3381,7 +3388,7 @@ labels (spaced dim capitals).
 - **Or an address**: one field ("SSH address", `user@host`) with the
   same hosts as suggestions under it while it has the keyboard ("Use
   <host>"), and Add ("Add address", or Enter): the SSH install for it.
-  An address that is empty, has spaces or starts with `-` is refused
+  An address that is empty, has spaces or starts with a dash is refused
   before anything runs, said under it.
 - At the foot, two small links: **Let another device add this one**
   (`pairing.open`): this machine's own pairing window, in the card. On
@@ -3448,8 +3455,7 @@ go-ahead* → *Copying Yori* (*Updating*) → *Starting it* (*Restarting*) →
 *Trusting this machine* → *Connecting* (Copying and Starting are left
 out when there's nothing to install).
 
-- While reaching, a small line: "If SSH asks for a password or to trust
-  a new host:" and **Answer in a terminal**, which closes the card and
+- While reaching, a small line: "If SSH needs anything else of you:" and **Answer in a terminal**, which closes the card and
   shows the run's tab; the card opens again by itself once the run moves
   on (or ends). No password field in the card.
 - Your go-ahead shows the plan's numbered lines and the line after them,
@@ -3466,7 +3472,7 @@ out when there's nothing to install).
   address), **Show details** (its tab, which is kept) and Back (the list).
 - Done (`done`): the machines are read again, the card closes itself
   and the footer says "build is connected", or, with the UDP warning,
-  "build is added, but UDP 4710 isn't reachable on build: open it in its
+  "build is added. UDP 4710 isn't reachable on build: open it in its
   firewall"; the run's tab is closed once its terminal has ended.
 - A `yori connect` that writes no events (or a terminal that ends
   without saying) is settled by how its terminal ended: exit 0 is done,
@@ -3512,8 +3518,8 @@ its title, which returns to the list and stops a pairing not yet ended.
   paired" and why, in its words, with Try again.
 - **Show** ("Let another device add this one", a window for anywhere):
   "On the other machine, wherever it is, run" `yori pair <this machine's
-  y1: address>` with Copy, "laptop waits at its relay,
-  relay.example.org, for 4:51 more or one pairing. …" (the time left
+  y1: address>` with Copy, "laptop waits at its relay for 4:51 more or
+  one pairing. …" (the time left
   from the daemon's own, `Pairing::ends`, a frame a second while
   shown), "It is let in here as an owner of this machine." and Stop
   waiting. A device that dials in shows its code as above.
@@ -3558,7 +3564,7 @@ Then `notify` (`"mine"`, the default, `"all"` or `"off"`; the settings
 tab's "Notifications" row, after the agents' sounds; "Notifications",
 below). Then `keep_terminals` (`true`, the default, or
 `false`; the settings tab's "Keep terminals" row, after "Local echo": a
-switch, and under it "Comes back as a shell after a reboot. Closing it still ends it."). Every
+switch, and under it "They come back as shells after a reboot. Closing one still ends it."). Every
 terminal the app starts (a new tab, a new session, a split, a pin's or
 agent quick action's start) is started with `keep` set to it, `false`
 too, so the setting wins over its machine's `keep_by_default`; a change
@@ -3569,7 +3575,7 @@ keep terminal" when it is kept; a refusal shows as any refused command
 does, in the daemon's words. Nothing else shows whether a terminal is
 kept, beyond a lost one's "lost (kept)". `settings.toml`,
 `keys.toml`, `snippets.toml` ("Snippets"), `actions.toml` and
-`icons/actions/` ("Quick actions") and `themes/` live in
+`icons/actions/` ("Quick actions"), `themes/` and `languages/` live in
 `~/.config/yori/` (`$XDG_CONFIG_HOME` honoured), holding only what
 differs from the defaults (and `usage_reports` once it was switched); the settings tab (⌘,) and edits by hand both
 apply at once, and a bad value is reported with its line while the rest
@@ -3785,8 +3791,9 @@ the app keeps, per terminal, the last record any channel took.
   and `turn`; `null` until the daemon has said one), the sounds in
   `sounds`, as the bell's, with `sounds.system`, the system sounds the
   rows offer; and `dropdown`, null or the open list: its `row`
-  (`"echo_voice"`, `"bell_sound"`, `"needs_you_sound"` or
-  `"finished_sound"`), its `items` by name as shown, `selected`, `top`
+  (`"echo_voice"`, `"bell_sound"`, `"needs_you_sound"`,
+  `"finished_sound"`, or `"snippet_machine"` or `"snippet_target"` in a
+  snippet's form), its `items` by name as shown, `selected`, `top`
   and `rows` (how many show at once). A button is labelled "<row>:
   <shown>" ("Bell sound: Glass"), each row of its list "<row> option:
   <name>" ("Bell sound option: Glass").
@@ -3819,8 +3826,8 @@ agents ("Agents' sounds", above).
   window focused and shown). One a terminal at a time: a newer one
   replaces it.
 - **For whom**: `notify` in `settings.toml`, the settings tab's
-  "Notifications" row (Mine, All, Off; "Which agents notify you and
-  sound. Mine: those you started or drive."; once "Mine: agents you
+  "Notifications" row (Mine, All, Off; "Which agents alert you.
+  Mine: those you started or drive."; once "Mine: agents you
   started or drive. Shown while out of view."): `"mine"` (the
   default) for agents
   your person started (`started_by` is you) and agents in terminals you
@@ -4013,14 +4020,16 @@ that pane the focus. A Control-click on macOS is a right click.
   it, which puts the link's target on the clipboard, as written (a link
   to another machine's loopback too);
   "Copy", "Paste", "Create snippet"; "Echo" and, only while the voice
-  speaks, "Stop echo"; "Split right", "Split down"; "Keep terminal"
-  ("Don't keep terminal" on a kept one). Each shows its key
-  ("Stop echo": Esc) and runs its command on that pane. A row that
+  speaks, "Stop echo"; "Split right", "Split down",
+  [Fork conversation](app-agents.md#fork-conversation) in a terminal;
+  "Keep terminal" ("Don't keep terminal" on a kept one). Each shows its
+  key ("Stop echo": Esc) and runs its command on that pane. A row that
   would do nothing is dimmed and can't be picked: "Copy" and "Create
-  snippet" with nothing selected, "Echo" with nothing selected and nothing the program has
-  copied, "Paste" where typing goes nowhere (a viewer, a
-  terminal someone else drives), a split where `pane.split-…` would be
-  refused (no room, a viewer, a session that can't be changed), "Keep
+  snippet" with nothing selected, "Echo" with nothing selected and
+  nothing the program has copied, "Paste" where typing goes nowhere (a
+  viewer, a terminal someone else drives), a split where `pane.split-…`
+  would be refused (no room, a viewer, a session that can't be changed),
+  "Fork conversation" without a live terminal and its ID, "Keep
   terminal" where the terminal has ended or isn't listed yet.
 - **Its look**: the new-tab menu's, 220 px wide: the dialog's fill
   and border, radius 10, rows of 30 px with the selected fill, a hairline
@@ -4041,6 +4050,68 @@ that pane the focus. A Control-click on macOS is a right click.
   and `selected`). The input event `{"type": "echo", "action":
   "finish"}` is the voice finishing, which a harness build's never does
   by itself.
+
+### Languages
+
+The app's words come from language packs, one TOML file per language
+([languages.md](languages.md) has the form). English is the default,
+whatever the system's language, and Japanese is built in too. `language`
+in `settings.toml` chooses one by its tag (`"ja"`). Settings → General lists
+them first, after a globe, and so does the quick start's first card (three
+lines of them, with the one chosen; Settings has them all): each by its own name with its tag beside
+it, `日本語 (ja)`, those built in before the person's own. One whose words a
+file of the person's changes says so (`日本語 (ja) · your file`): its own file,
+or an `en.toml` with a text the language lacks. So a file can't pass for a
+language Yori wrote: no file changes how languages are listed, and a long
+name is cut before its tag and that mark, whole in a tooltip. A file in `languages/` in the config
+folder, named after its language's tag (`ja.toml`, `pt-BR.toml`), changes a
+language's texts or adds a language, and applies again as it is edited, in
+every window, with no restart.
+
+- Each text comes from the first that has it: the person's file for the
+  language, the pack built in, the person's `en.toml`, the English built in.
+- A text that can't be used is reported with its line and the next in that
+  order shows: one Yori doesn't have, one whose values differ from the
+  English, one with characters that draw nothing, or how languages are
+  listed. A file that stops being
+  TOML keeps what it said until it reads again. At most 20 problems are said
+  of a file, then "and N more".
+- A language no pack has is a problem on its line in `settings.toml`, and
+  the app is in English until a file for it appears.
+- At most 64 files are read, 1 MiB each.
+
+**"Edit language file"** (`language.edit`; the Edit button under the language
+in Settings) opens the file of the language `settings.toml` names. With none,
+or an empty one, it is made first: every text as Yori has it, its English
+beside it, all in comments, so it changes nothing until a line is taken out
+of them. A file with anything in it is never written to. It opens in the
+`editor` set, else the catalog's first if that is installed, else in what the
+system opens text files with (`open -t` on macOS, Notepad on Windows,
+`xdg-open` elsewhere). If the `editor` set isn't here, or what opens the file
+can't start or gives up within 10 seconds, the footer says so and where the
+file is. A harness build counts what the system would have opened, as it does
+links, and runs only their stand-in. The daemon is needed only to have looked once, since
+the app started, at which editors are installed; until it has, the footer
+says that isn't known yet, and where the file is.
+
+Everything the app itself says is in packs; what a daemon or git says is in
+English in every language. The automation socket's errors and the log are
+always in English.
+
+A line breaks where Unicode's rules (UAX #14) let it, in one place for the
+whole app (`ui/text/wrap.rs`): in Japanese between letters, but never before a
+closing mark; a word wider than its line goes over several.
+
+**A language written with characters that Chinese, Japanese and Korean share**
+names its region (`font_region`), and those characters are drawn from a font
+made for that region, in terminals too. On Linux, Japanese needs one to be
+used: with none installed the app stays in the language it is in and asks
+whether to download Noto Sans JP (9.6 MB) from its publisher, at a
+fixed version. A no puts the
+setting back. The font is used only if its SHA-256 is the one built into the
+app, is kept in `YORI_APP_HOME/fonts/`, and the app then changes to Japanese
+with no restart. `state` has `language.chosen`, `language.in_use` and
+`language.font` (`looking`, `asking`, `downloading` or null).
 
 ### Jump anywhere, settings and themes in part 1
 
@@ -4074,7 +4145,9 @@ on a keycap, the selected one lime as the sidebar's current row.
   filters by subsequence, spaces and case aside, with a score of our
   own: the start of the name, then the starts of its words and runs of
   letters, then what was picked most recently (this run only), then the
-  list's own order; the letters that matched are drawn brighter. With
+  list's own order; the letters that matched are drawn brighter. In a
+  language other than English, a command is also found by its English
+  title and by its id (`pane.split-right`), whatever is drawn. With
   nothing typed, what was used last comes first. ↑ and ↓ move (wrapping),
   Enter or a click picks, Escape, ⌘K again or a click outside closes.
   Keys never reach a program while it's open, nor does the pointer
@@ -4130,7 +4203,7 @@ on a keycap, the selected one lime as the sidebar's current row.
   (`settings.machines`) opens it on Machines (below). Each of the others
   is a card of rows, a setting's name and what it does at the left and
   its control at the right (pills on a track, a switch, round − and +,
-  a field, a drop-down): General has Yori's version and Update all, Keep
+  a field, a drop-down): General has the language and its file ("Languages", above), Yori's version and Update all, Keep
   terminals and Programs may copy; Appearance the theme (Dark, Light,
   System, then the person's themes), the interface font and its size;
   Terminal the terminal font (a field: click, type, Enter applies), its
@@ -4197,7 +4270,7 @@ on a keycap, the selected one lime as the sidebar's current row.
   machine the switch turns its relay through that machine's client
   (`Client::set_relay`: the home decides first, then the machine); "Asking
   studio-mini…", then "✓ studio-mini is dialed through its relay
-  relay.example.org as well from now on" or "… only at its addresses from
+  as well from now on" or "… only at its addresses from
   now on", or the refusal in its words in the needs-you colour (off is
   refused while this device reaches it through its relay). A machine with no
   relay has its switch dimmed and says why (`model::no_relay`: "lab-pi uses
@@ -4283,7 +4356,7 @@ on a keycap, the selected one lime as the sidebar's current row.
     it again, pair or connect it again." (the panes'
     sentence left out with none open; "its open pane here closes" for
     one), confirmed by **Remove**; "Leave pairing and api on kai-box? You
-    stop watching them; joining again needs a new invite. This home stops
+    stop watching; joining again needs a new invite. This home stops
     reaching kai-box. This home's chats of its sessions are deleted at
     once.", by **Leave**: every session it shares is left for
     good (`LeaveForGood`), then it is forgotten;
@@ -4340,7 +4413,7 @@ on a keycap, the selected one lime as the sidebar's current row.
     else on a row under it): **Update to match this app** (a machine
     whose version isn't the app's; this machine only when the app is a
     release: `yori update <its version>`) and **Update to a version…**, which
-    turns into a field ("the latest" when empty; a version like `0.2.0`,
+    turns into a field ("the latest release" when empty; a version like `0.2.0`,
     a leading `v` allowed; anything else refused under it; Enter updates,
     Escape puts it back). Another machine must be this home's own ("… only
     shares sessions with this home: its owner updates it"). **An update
@@ -4371,13 +4444,13 @@ on a keycap, the selected one lime as the sidebar's current row.
     match this app"), "Updating…" while it is. **Settings → General** starts
     with **Yori**: "This app is 0.2.0 (a1b2c3d). Update all updates this
     machine, then every server." (or, when this machine's daemon runs
-    another version, "… reopen Yori to match.") and **Update all**: this
+    another version, "… Reopen Yori to match.") and **Update all**: this
     machine's `yori update` to the latest release (asked of its daemon, as
     above), then, once that ended well, every machine this home owns that
     can be updated and is reached now (an offline one is left out, though
     it has an SSH address: its card can still try it) to the release this
     machine runs now (not this app's, which is the old build until
-    reopened); it says "Updating this machine, then 2 servers…", then how it
+    reopened); it says "Updating this machine, then 2 servers", then how it
     went, and "Reopen Yori to use the new app"; once every server has been
     tried it says how many machines weren't updated, with why for each
     ("This machine updated; 1 not updated: build isn't reached now, …").
@@ -4485,7 +4558,8 @@ on a keycap, the selected one lime as the sidebar's current row.
 
 Status: **Built** (`crates/app/src/model/snippets.rs`,
 `model/workspace/snippets.rs`, `config/snippets.rs`, `ui/snippets.rs`;
-[design](designs/snippets.md)).
+designs: [snippets](designs/snippets.md),
+[where they run](designs/snippet-targets.md)).
 
 A **snippet** is a command kept under a name and run by picking that name in
 Jump anywhere. They are this device's own, in `snippets.toml` in the config
@@ -4496,6 +4570,9 @@ folder:
 id = "4f2c91d077aba91e"   # the app's; leave it out of one you write
 name = "Start the web server"
 command = "npm run dev"
+machine = "build"         # optional: the machine it runs on
+target = "shell"          # optional: "shell", or an agent's id
+new_tab = true            # optional: never in the pane in front
 ```
 
 **They are plain text.** Anyone who can read this user's files can read them,
@@ -4507,14 +4584,16 @@ permissions of one already there.
   the start of its command, and the one selected shows up to three lines of
   it under the results. Enter, or a click, hands the whole command and one
   Enter to the focused terminal, on whichever machine it is, and the card
-  closes. It goes as a paste does, so a program that asks for bracketed paste
+  closes; one that says where it runs goes there ("Where one runs", below).
+  It goes as a paste does, so a program that asks for bracketed paste
   takes it as one. With nobody driving, it takes the terminal, as a first key
   does (D26).
 - **What is already typed on the line stays, and the command joins onto
   it**: the app can't tell what is there. With `rm ` typed, a snippet `ls`
   runs `rm ls`.
-- **It goes to whatever runs in the pane**, a shell or not. Where that is
-  known and isn't a shell, the footer names it: "run in Vim".
+- **It goes to whatever runs in the pane**, a shell or not, unless it says
+  what it is for. Where that is known and isn't a shell, the footer names it:
+  "run in Vim".
 - **Refused, with nothing sent**, the card staying open and its footer saying
   why: someone else drives, or this person only watches; there is no
   terminal, or it has ended; its machine isn't answering (it never runs
@@ -4525,15 +4604,19 @@ permissions of one already there.
   the moment before the app knows its machine stopped answering waits as
   typed keys do, and runs if that connection comes back.
 - **A held Enter runs nothing**: only a new press does. When the snippet
-  selected changes in the file while the card is open, nothing is selected
-  until the person moves or types.
+  selected changes in the file while the card is open, where it runs
+  included, nothing is selected until the person moves or types.
 - **Making one.** Select the command in a terminal or a viewer and pick
   "Create snippet" in the pane menu: Settings opens on Snippets with the
   command filled in and Name waiting; saved, the keyboard goes back to that
   pane. Or "New snippet" in Settings → Snippets, where a row opens the one it
   shows and its bin asks to delete it.
-- **The form.** Name is one line; Enter or Tab goes on to Command. In
-  Command, Enter is a new line and Tab a tab, and Shift+Tab goes back.
+- **The form.** Name is one line; Enter goes on to Command. Tab goes from
+  Name to Machine, Target, "Always open a new tab" while it is shown, and
+  Command, and Shift+Tab back. In Command, Enter is a new line and Tab a tab.
+  Enter, Space or ↓ opens the list of Machine or Target, whose keys are every
+  drop-down list's, and Enter or Space turns the switch. Nothing typed or
+  composed under an open list reaches a field, and ⌘Enter still saves.
   ⌘Enter (Ctrl+Enter off the Mac) or "Save" saves, Escape or "Cancel" leaves.
   Selecting, copying, pasting and undo are the file editor's, and an input
   method composes in either field. Beside the rows where the section is at
@@ -4550,6 +4633,57 @@ permissions of one already there.
   file since the form opened, or the file can't be read.
 - **Bounds**: a name of 200 characters, one of a kind letter case aside; a
   command of 65,523 bytes, so that it goes as one input; a file of 1 MiB.
+
+#### Where one runs
+
+A snippet that says nothing of it runs in the focused pane, whatever is there,
+and never opens a tab. The form has three controls for the rest, and the file a
+key for each:
+
+- **Machine** (`machine`): "Current machine", the focused terminal's (with
+  none focused, the machine starred), or one this home owns. The form writes
+  the machine's fingerprint, so a rename changes nothing; by hand its name
+  does too. A snippet for a machine never runs on another.
+- **Target** (`target`): "Focused pane"; "Shell" (`"shell"`); or an agent of
+  the catalog, by its id. With a machine picked that has been looked at, the
+  list has the agents installed there. A pane in front, on the right machine,
+  whose program is that shell or agent takes the command as above; otherwise
+  a new tab opens for it.
+- **Always open a new tab** (`new_tab`), for a shell or an agent: one opens
+  even with a matching pane in front.
+
+What Enter would do is said in Jump anywhere's footer before it is pressed:
+"run in new shell on build", "start Claude Code on build"; the row says what
+isn't the default ("build", "Shell · build"). Both come from the plan that
+Enter then carries out (`Workspace::snippet_plan`), so they can't disagree.
+
+- **The new tab** opens after the focused one, in its session and folder,
+  where the focused pane is on that machine and its session may be changed;
+  else in a new session there, in the home folder.
+- **A new shell** is the machine's own, a login and interactive one, so its
+  startup files, aliases and `PATH` apply. The shell stays, to go on in, once
+  the command ends or Ctrl+C stops it (Ctrl+C stops the whole snippet, as at
+  a prompt). The command isn't in its history, and one that runs `exit` ends
+  the tab.
+- **A new agent** gets the command as its first prompt, one argument on its
+  command line (the catalog's `prompt`; [app-agents.md](app-agents.md)), so
+  it is never taken for an option or a command of the agent's.
+- **Refused, with nothing opened or sent**, in the footer: no machine of that
+  name, or more than one; a machine shared with this person, where they can't
+  start a terminal; one that isn't answering, or whose programs are still
+  being looked up; an agent that isn't installed there, or can't be given a
+  prompt as it starts (open it, then run the snippet again); a matching pane
+  that is still starting, or that someone else drives; and an agent waiting
+  for an answer, which the command would otherwise give.
+- **Others can see a command that opens a tab**: it is in that terminal's
+  listing and its session's history, and in the machine's list of processes,
+  where typed keys aren't. In a shared session its members see the tab.
+- **By hand.** A key of the wrong type or an empty one drops that entry,
+  reported with its line, rather than run it somewhere else. A machine or an
+  agent there is none of is kept, warned about in Settings and refused when
+  run. `new_tab = true` with no `target` means a shell.
+- An app older than these keys ignores them, and runs the snippet in the
+  focused pane.
 
 ### Quick actions
 
@@ -4807,10 +4941,11 @@ command, until the next one runs (one saying a machine can't be reached
 now, "lab isn't answering", only until that machine's state changes,
 however the window came to say it); otherwise what's wrong in
 the person's files (a bad line in `settings.toml`, `keys.toml`,
-`snippets.toml` or `actions.toml`, a
+`snippets.toml`, `actions.toml` or a language file, a
 `layout.json` it can't read), the one problem or how many there are, until
 they're fixed; otherwise, once a newer build has been installed over the one
 running, "quit and reopen Yori to use the new build", until it's quit.
+What is cut to fit is whole in a tooltip.
 `state`'s `problems` lists them all, `footer` says what the footer shows,
 and `new_build` whether a newer build is installed.
 
@@ -4892,7 +5027,8 @@ other terminal does, an orphaned helper (whose parent is gone or lost)
 ends or is removed as any other terminal does, "End terminal" still ends
 a helper when asked explicitly, and the shells side panel offers End
 (for running helpers, asking first when someone else is watching),
-Remove (for exited or lost helpers), and Clear exited. On a machine whose daemon can't check an end, the question
+Remove (for exited or lost helpers), and Clear exited; its heading, where
+it is cut to fit, is whole in its tooltip. On a machine whose daemon can't check an end, the question
 names those its listing shows, and confirming ends the terminal as before,
 unchecked. Quitting the app ends nothing. Someone whose pane goes because
 another ended its terminal is told who in the footer, as the daemon says:
@@ -4960,16 +5096,15 @@ first launch with structure each of its tabs becomes its session's (this
 device's own for a solo session; written to a shared session's structure
 if that has none yet); where it has, the machine's
 wins and the tab kept here is dropped, saying so once in the footer
-("1 tab kept here before was dropped: docs already has its own tabs on
-this machine"); panes whose terminals have gone are left out; then the
+("the tabs kept here for docs were dropped: this machine already has its
+own"); panes whose terminals have gone are left out; then the
 file is written again as format 2. With no tab at all once this machine
 has answered, one tab opens with a new terminal in the home folder. A `layout.json` this
 version can't read (a newer format, one that lists in its `required` a
 feature this release lacks, or damaged) is left as it is and
 never written over: the window opens fresh, doesn't save its layout, and
-says why in the sidebar's footer ("… is from a newer Yori and needs
-features this one lacks (a, b): it's left as it is, and this window's
-layout isn't saved over it"). Writing happens on a thread of its own,
+says why in the sidebar's footer ("… is from a newer Yori (a, b), so it's
+left as it is and changes aren't saved"). Writing happens on a thread of its own,
 so the window never waits on the disk.
 
 **What a later release wrote** in a `layout.json` of this format (3) is
@@ -5150,7 +5285,8 @@ once; one more is told so and closed. A second app with the same
 `YORI_APP_HOME` finds the socket answering and exits ("Yori is already
 running"); a socket nothing answers on is replaced.
 
-- `{"cmd": "state"}`: the window (size, scale, focus, the sidebar's
+- `{"cmd": "state"}`: the `language` (`chosen`, `name`, and `own_file`:
+  whether a file of the person's changes it), the window (size, scale, focus, the sidebar's
   width, and `buttons`: where macOS draws its window buttons over it, as
   measured, null elsewhere), the daemon (connecting, connected, or why
   it's unavailable), the sidebar (this machine; each session's id, name,
@@ -5189,12 +5325,15 @@ running"); a socket nothing answers on is replaced.
   `quick_actions` (`items`, each `id`, `label` and `kind`; `surfaces`, each
   surface's list as the file names it; `show_detected_agents`; `icons`;
   `file`),
-  `snippets` (`items`, each `id`, `name` and `command`; `file`; `status`,
+  `snippets` (`items`, each `id`, `name`, `command`, `machine` and `target`,
+  as in the file or null, and `new_tab`; `file`; `status`,
   `saved`, `couldn't save: …` or null; `saving`; `selected`, the row the
   arrow keys are on; and `form`, null while none is open: `editing` (the id
   it changes, or null), `from` (the pane it was made from, or null), `name`,
-  `command`, `field` (`name` or `command`, which has the keys), `selection`,
-  `marked`, `changed`, `error` and `rects`, each field's text as drawn),
+  `command`, `machine`, `target`, `new_tab`, `field` (what has the keys:
+  `name`, `machine`, `target`, `new_tab` or `command`), `selection` and
+  `marked` (null while no text field has them), `changed`, `error` and
+  `rects`, each field's text as drawn),
   `agents_view` (null while it isn't open:
   `tab`, `pane`, `shown`, `order` (`urgency` or `machine`), `mine_only`,
   `empty` (its words, or null), `groups` (each `group`: the state's word or
@@ -5245,6 +5384,11 @@ running"); a socket nothing answers on is replaced.
   (its id), `machine_name`, `port`, `local`, `listening`, `text`
   (`3000 → localhost:3001`)) and `said` (what each card said last of a
   forward: `machine`, `machine_name`, `text`, `refused`).
+  `{"cmd": "state", "texts": true}` adds, in a harness build only,
+  `texts`: every text drawn, with its words, where they came `from`
+  (`message` with its name and values, `theirs` or `as_sent`),
+  its rectangle, whether it was `cut` and whether a `tooltip` has the rest.
+  Each of `buttons` has the name of its `message`, the same in every language.
   `{"cmd": "state", "styles": true}` adds each pane's drawn rows as runs
   of one style (text, cells, colours, attributes, underline and its
   colour).
@@ -5257,7 +5401,7 @@ running"); a socket nothing answers on is replaced.
   `sidebar.toggle`, `settings.open`,
   `session.open <session id> [machine]` and `theme.switch <dark | light | system |
   a theme's file name>` (written to `settings.toml`, applied once
-  it is); `machine.star <machine>`, `machine.collapse <machine>`,
+  it is); `language.edit` ("Languages"); `machine.star <machine>`, `machine.collapse <machine>`,
   `machine.remove <machine>` (asks first; any machine: one that refuses
   this home with the sidebar's question, a connected one that only shares sessions refused saying to leave it, one
   that only shares sessions and isn't connected with the card's "Stop

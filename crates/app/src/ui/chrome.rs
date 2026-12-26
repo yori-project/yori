@@ -6,6 +6,8 @@
 
 use super::scene::{Item, Look, Scene, size};
 use super::text::Fonts;
+use crate::language::messages::panes;
+use crate::language::{Said, Shown, Theirs};
 use crate::model::layout::{Rect, TabId};
 use crate::model::machines::Place;
 use crate::model::strip_names::{Named, strip_names};
@@ -145,6 +147,11 @@ impl super::App {
 }
 
 impl<'a> Look<'a> {
+    /// `said` in the language chosen, to draw.
+    pub(super) fn show(&self, said: impl Into<Said>) -> Shown {
+        self.languages.show(&said.into())
+    }
+
     /// This look in `theme`, for a floating card (the sidebar, the tab
     /// strip) drawn in colours of its own; the settings form and the find
     /// field stay with the panes.
@@ -153,6 +160,7 @@ impl<'a> Look<'a> {
         'a: 'b,
     {
         Look {
+            languages: self.languages,
             theme,
             mono_size: self.mono_size,
             ui_size: self.ui_size,
@@ -216,7 +224,7 @@ pub(super) fn group_pill(s: &mut Scene, theme: &Theme, band: Rect, view: Rect, e
 /// The group whose pill the strip shows: the shown tab's, if it has a
 /// label; a tab with no session's group (settings, a file) has none.
 pub(super) fn pill_group(groups: &[crate::model::workspace::Group], shown: Option<TabId>) -> Option<usize> {
-    groups.iter().position(|g| !g.label.is_empty() && shown.is_some_and(|t| g.tabs.contains(&t)))
+    groups.iter().position(|g| g.label.is_some() && shown.is_some_and(|t| g.tabs.contains(&t)))
 }
 
 /// Floating, the strip's card: from the band's left to past `end` (the
@@ -260,25 +268,25 @@ pub(super) fn strip_radius(theme: &Theme) -> f32 {
 /// The window's tab groups, and the words each says in the strip
 /// (`model::strip_names`): its session's ([`session_name`]), "files" or
 /// "worktrees", with its machine's only where another group shares it.
-pub(super) fn named_groups(w: &Workspace) -> (Vec<Group>, Vec<String>) {
+pub(super) fn named_groups(w: &Workspace) -> (Vec<Group>, Vec<Option<Said>>) {
     let groups = w.groups();
     let local = w.machines.local_id();
-    let parts: Vec<(String, Option<String>)> = groups
+    let named: Vec<Named> = groups
         .iter()
         .map(|g| {
             let worktrees = g.tabs.first().and_then(|t| w.layout.tab(*t)).and_then(|t| w.worktrees.views.get(&t.focus));
-            let (name, machine) = match (&g.place, &g.files, worktrees) {
-                (Some(p), _, _) => (session_name(w, g, p), Some(&p.machine)),
-                (None, Some(m), _) => ("files".to_string(), Some(m)),
-                (None, None, Some(v)) => ("worktrees".to_string(), Some(&v.machine)),
-                (None, None, None) => (g.label.clone(), None),
+            let (name, machine): (Said, _) = match (&g.place, &g.files, worktrees) {
+                (Some(p), _, _) => (Theirs::name(session_name(w, p, g)).into(), Some(&p.machine)),
+                (None, Some(m), _) => (panes::files().into(), Some(m)),
+                (None, None, Some(v)) => (panes::worktrees().into(), Some(&v.machine)),
+                (None, None, None) => (g.label.clone().unwrap_or_else(|| Theirs::name("").into()), None),
             };
             let elsewhere = machine.filter(|m| *m != local).and_then(|m| w.machines.get(m)).map(|m| m.name.clone());
-            (name, elsewhere)
+            Named { name, elsewhere }
         })
         .collect();
-    let named: Vec<Named> = parts.iter().map(|(name, at)| Named { name, elsewhere: at.as_deref() }).collect();
-    let names = strip_names(&named);
+    // A group without a label (Settings, the Agents view) has none here either.
+    let names = strip_names(&named).into_iter().zip(&groups).map(|(name, g)| g.label.as_ref().map(|_| name)).collect();
     (groups, names)
 }
 
@@ -286,8 +294,8 @@ pub(super) fn named_groups(w: &Workspace) -> (Vec<Group>, Vec<String>) {
 /// pin's folder, where that terminal is now (its folder's last part, `~`
 /// at home); in a pin's, the session's
 /// name.
-fn session_name(w: &Workspace, g: &Group, place: &Place) -> String {
-    let session = w.place_name(place).unwrap_or(&g.label).to_string();
+fn session_name(w: &Workspace, place: &Place, g: &Group) -> String {
+    let session = w.place_name(place).unwrap_or_default().to_string();
     let active = w.layout.active().map(|t| t.id);
     let tab = g.tabs.iter().find(|t| Some(**t) == active).or(g.tabs.first());
     let Some(pane) = tab.and_then(|t| w.layout.tab(*t)).and_then(|t| w.panes.get(&t.focus)) else { return session };

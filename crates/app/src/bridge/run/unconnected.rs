@@ -5,6 +5,8 @@
 use super::Carrier;
 use crate::bridge::connect;
 use crate::bridge::notice::Notice;
+use crate::language::Said;
+use crate::language::messages::refusals;
 use crate::model::files::Refusal;
 use crate::model::workspace::Effect;
 use yori_client::UsageFacts;
@@ -39,6 +41,11 @@ impl Carrier {
             self.highlight_file(pane, path, lines, generation);
             return;
         }
+        // An editor opens on this machine, and asks nothing of the daemon.
+        if let Effect::Open { argv, path } = effect {
+            self.open(argv, path);
+            return;
+        }
         self.refuse_unconnected(effect);
     }
 
@@ -48,13 +55,13 @@ impl Carrier {
         // Nor is git: it is said not to have run.
         if let Effect::Git { pane, machine, job } = effect {
             let notify = self.notify.clone();
-            let result = Err("not connected to the daemon".to_string());
+            let result = Err(refusals::not_connected().into());
             self.tasks.push(tokio::spawn(async move { notify.send(Notice::Git { pane, machine, job, result }).await }));
             return;
         }
         // An edit is never kept for later, and
         // every listing and read is answered.
-        let why = "not connected to the daemon".to_string();
+        let why = refusals::not_connected().into();
         let told = refusal(effect, why);
         if let Some(notice) = told {
             let notify = self.notify.clone();
@@ -66,8 +73,9 @@ impl Carrier {
 /// What the window is told of `effect` refused for `why`: an edit, a
 /// listing, a read, a machine's setting, its worktrees or its forwards
 /// answered, or nothing for any other.
-fn refusal(effect: Effect, why: String) -> Option<Notice> {
+fn refusal(effect: Effect, why: Said) -> Option<Notice> {
     match effect {
+        Effect::ForkConversation(fork) => Some(Notice::ForkRefused { pane: fork.pane, why }),
         Effect::Arrange { op, .. } => Some(Notice::Arranged { op, result: Err(why) }),
         Effect::EndChecked { ending, .. } => {
             Some(Notice::EndChecked { ending, outcome: crate::model::workspace::EndOutcome::Failed(why) })
@@ -88,7 +96,7 @@ fn refusal(effect: Effect, why: String) -> Option<Notice> {
 }
 
 /// Refusals for per-machine settings, worktrees and forwards.
-fn machine_refusal(effect: Effect, why: String) -> Option<Notice> {
+fn machine_refusal(effect: Effect, why: Said) -> Option<Notice> {
     match effect {
         Effect::SetSsh { machine, ssh } => Some(Notice::SshSet { machine, ssh, result: Err(why) }),
         Effect::SetRelay { machine, on } => Some(Notice::RelaySet { machine, on, result: Err(why) }),

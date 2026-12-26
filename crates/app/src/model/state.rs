@@ -19,11 +19,12 @@ mod terminal;
 mod ui_facts;
 mod windows;
 
-use super::workspace::{Daemon, Workspace};
+use super::workspace::{Daemon, LanguageFontStep, Workspace};
+use crate::language::Said;
+use crate::language::messages::words;
 use agent_rows::{agents, agents_view};
 use avatar::avatar_json;
 use desktop::{echo_json, notifications_json, sounds_json};
-use dialogs::{agent_picker, jump, new_tab_menu, quick_start, share, ssh_card};
 use notification::note;
 use pane_bar::bar_json;
 use panes::panes_json;
@@ -31,7 +32,7 @@ use person_card::person_card_json;
 use quick_actions::quick_actions_json;
 use serde_json::{Value, json};
 use sidebar_rows::sidebar_json;
-pub use sidebar_rows::{session_state, terminal_state};
+pub use sidebar_rows::terminal_state;
 use snippets::snippets_json;
 use strip::{strip_json, tabs_json};
 pub use styled_rows::styled_rows;
@@ -39,10 +40,29 @@ use tab_views::{changes_json, history_json, viewer};
 pub use ui_facts::UiFacts;
 use windows::{perf_json, window_json, windows_json};
 
+/// The language the app is in, whether a file of the person's changes it
+/// (`in_use`), the one chosen, and what a font it waits for is doing.
+fn language_json(w: &Workspace) -> Value {
+    let languages = &w.languages;
+    let font = w.language_font.step().map(|step| match step {
+        LanguageFontStep::Looking => "looking",
+        LanguageFontStep::Asking { .. } | LanguageFontStep::Accepted | LanguageFontStep::Declined => "asking",
+        LanguageFontStep::Downloading { .. } => "downloading",
+    });
+    json!({
+        "chosen": w.language_chosen().to_string(),
+        "in_use": languages.chosen().to_string(),
+        "name": languages.name(),
+        "own_file": languages.own_file(),
+        "font": font,
+    })
+}
+
 /// The whole `state` reply.
 pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
     let groups = w.groups();
-    json!({
+    let words = |said: &Said| w.languages.show(said).text().to_string();
+    let mut state = json!({
         // Every window, in the order they were opened; `window`
         // is the one the request acted in.
         "windows": windows_json(w),
@@ -59,9 +79,10 @@ pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
         "panes": panes_json(w, ui),
         "focus": w.layout.focused().map(|p| p.to_string()),
         "zoomed": w.zoomed_pane().map(|p| p.to_string()),
-        "prompt": w.win().prompt.as_ref().map(prompt_json),
-        "message": w.win().message,
-        "footer": w.footer(),
+        "prompt": w.win().prompt.as_ref().map(|p| prompt_json(w, p)),
+        "language": language_json(w),
+        "message": w.win().message.as_ref().map(words),
+        "footer": w.footer().as_ref().map(words),
         "new_build": w.new_build,
         // The sidebar's update pill, and reopens asked for.
         "update_pill": w.update_pill_json(),
@@ -73,23 +94,17 @@ pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
         "hover_link": hover_link_json(ui),
         "links": {"opened": ui.links.opened, "last": ui.links.last, "copied": ui.links.copied, "opens_with": ui.links.opens_with},
         "perf": perf_json(w, ui),
-        "jump": jump(w),
-        "share": share(w, ui),
-        "new_tab_menu": new_tab_menu(w),
         "pane_menu": w.pane_menu_json(),
         "person_card": person_card_json(w),
         // The settings tab's open drop-down list.
         "dropdown": w.dropdown_json(),
-        "ssh_card": ssh_card(w),
-        "quick_start": quick_start(w),
-        "agent_picker": agent_picker(w),
         "settings": settings_json(w),
         "snippets": snippets_json(w),
         "quick_actions": quick_actions_json(w),
         "agents_view": agents_view(w),
-        "connect": w.connect.to_json(&w.hosts_to_add(), &w.paired_machines()),
+        "connect": w.connect.to_json(&w.languages, &w.hosts_to_add(), &w.paired_machines()),
         // Why a machine anywhere can't be added here.
-        "connect_anywhere_unavailable": w.anywhere_unavailable(),
+        "connect_anywhere_unavailable": w.anywhere_unavailable().as_ref().map(words),
         "viewer": viewer(w),
         "changes": changes_json(w),
         "history": history_json(w, ui),
@@ -99,7 +114,9 @@ pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
         // The forwards this device's daemon holds, and what cards said.
         "forwards": super::forwards::state::forwards_json(w),
         "switcher": switcher_json(w),
-    })
+    });
+    state.as_object_mut().unwrap().extend(dialogs::state_fields(w, ui));
+    state
 }
 
 /// The connection to this machine's daemon.
@@ -139,10 +156,10 @@ fn switcher_json(w: &Workspace) -> Option<Value> {
     w.win().switcher.as_ref().map(|s| json!({
         "pane": s.pane.to_string(),
         "filter": s.filter,
-        "items": s.items().iter().map(|i| json!({"name": i.name, "label": i.label, "kind": format!("{:?}", i.kind).to_lowercase()})).collect::<Vec<_>>(),
+        "items": s.items().iter().map(|i| json!({"name": i.name, "label": w.languages.show(&i.label).text(), "kind": format!("{:?}", i.kind).to_lowercase()})).collect::<Vec<_>>(),
         "selected": s.selected,
         "listed": s.branches.is_some(),
-        "problem": s.problem,
+        "problem": s.problem.as_ref().map(|why| w.languages.show(why).text().to_string()),
     }))
 }
 
@@ -159,17 +176,18 @@ mod tests;
 /// The open question: its words, buttons and pane, what kind it is
 /// (`end-watched` for one about ending a terminal someone else may be on)
 /// and why its confirm is dimmed, if it is.
-fn prompt_json(p: &crate::model::workspace::Prompt) -> Value {
+fn prompt_json(w: &Workspace, p: &crate::model::workspace::Prompt) -> Value {
     let kind = match p.action {
         crate::model::workspace::Asked::EndWatched(_) => "end-watched",
         _ => "other",
     };
+    let say = |said: &Said| w.languages.show(said).text().to_string();
     json!({
-        "text": p.text,
-        "confirm": p.confirm,
-        "cancel": "Cancel",
+        "text": say(&p.text),
+        "confirm": say(&p.confirm),
+        "cancel": say(&words::cancel().into()),
         "pane": p.pane.map(|p| p.to_string()),
         "kind": kind,
-        "dimmed": p.dimmed,
+        "dimmed": p.dimmed.as_ref().map(say),
     })
 }

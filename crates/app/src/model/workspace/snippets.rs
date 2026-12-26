@@ -1,19 +1,28 @@
 //! The snippets in the window's model: those read from `snippets.toml`, the
 //! draft being written in Settings, the change being written to the file,
-//! and what waits for either. Running one is [`run`]'s; what may leave a
-//! draft behind is [`leaving`]'s. The window hands [`Snippets::take_change`]
+//! and what waits for either. Where one runs is [`plan`]'s, running it
+//! [`run`]'s and [`start`]'s; the form's lists are [`choices`]', and what may
+//! leave a draft behind is [`leaving`]'s. The window hands [`Snippets::take_change`]
 //! to the config thread and brings its answer back
 //! ([`Workspace::on_snippets_changed`]).
 
+mod choices;
 mod leaving;
+mod plan;
 mod run;
+mod shown;
+mod start;
 
-use super::super::jump::{Item, Target};
+use super::super::jump::{Item, Runs, Target};
 use super::super::layout::PaneId;
 use super::super::snippets::{Change, Draft, Snippet, Start, kept_command};
 use super::prompt::{Asked, Prompt};
 use super::{Section, Workspace};
+use crate::language::messages::{refusals, snippets as says};
+use crate::language::{Said, Theirs};
+pub use choices::SnippetDropdown;
 pub use leaving::{MoveTo, Next, QuickOp};
+pub use plan::{NewTabPlace, Plan};
 
 /// What is known of the snippets.
 #[derive(Debug, Default)]
@@ -27,7 +36,7 @@ pub struct Snippets {
     pub row: Option<String>,
     /// How the last change to the file went, until the next or another
     /// section.
-    pub said: Option<Result<(), String>>,
+    pub said: Option<Result<(), Said>>,
     /// The change being written.
     writing: Option<Writing>,
     /// The change the config thread hasn't been given yet.
@@ -35,7 +44,7 @@ pub struct Snippets {
     /// What is done once the change being written is.
     waiting: Option<Next>,
     /// Whether a quit that had to wait may go on, once that is known.
-    quit: Option<bool>,
+    pub(super) quit: Option<bool>,
     /// How many drafts there have been.
     drafts: u64,
 }
@@ -59,15 +68,6 @@ impl Snippets {
     /// Whether a change is being written.
     pub fn is_writing(&self) -> bool {
         self.writing.is_some()
-    }
-
-    /// How the last change to the file went, in words: "saved", or why it
-    /// couldn't be.
-    pub fn status(&self) -> Option<String> {
-        Some(match self.said.as_ref()? {
-            Ok(()) => "saved".into(),
-            Err(why) => format!("couldn't save: {why}"),
-        })
     }
 
     /// The change to give the config thread, if one was asked for.
@@ -102,10 +102,10 @@ impl Workspace {
     /// `snippet.create`: a draft of the focused pane's selection. The
     /// selection is read before Settings takes the focus. What a program
     /// copied by itself isn't one.
-    pub(super) fn create_snippet(&mut self) -> Result<(), String> {
-        let selected = self.selection_text().ok_or("select the command to make a snippet of first")?;
+    pub(super) fn create_snippet(&mut self) -> Result<(), Said> {
+        let selected = self.selection_text().ok_or_else(says::select_first)?;
         let command = kept_command(&selected)?;
-        let pane = self.layout.focused().ok_or("there's no pane to make a snippet from")?;
+        let pane = self.layout.focused().ok_or_else(refusals::no_pane)?;
         self.start_draft(Start::Selection { command, pane });
         Ok(())
     }
@@ -133,7 +133,9 @@ impl Workspace {
         let draft = self.snippets.draft.as_mut()?;
         (draft.error, draft.reveal) = (None, true);
         let done = change(draft);
-        draft.input_mut(draft.field).follow_caret();
+        if let Some(field) = draft.field() {
+            draft.input_mut(field).follow_caret();
+        }
         self.version += 1;
         Some(done)
     }
@@ -148,8 +150,8 @@ impl Workspace {
         }
         let Some(draft) = self.snippets.draft.as_mut() else { return };
         let text = match draft.text() {
-            _ if reading => Err("a paste is still being read".to_string()),
-            _ if draft.is_composing() => Err("finish what the input method is composing first".into()),
+            _ if reading => Err(refusals::still_pasting().into()),
+            _ if draft.is_composing() => Err(says::finish_composing().into()),
             text => text,
         };
         match text {
@@ -177,8 +179,8 @@ impl Workspace {
         let Some(snippet) = self.snippets.find(handle).cloned() else { return };
         self.version += 1;
         self.win_mut().prompt = Some(Prompt {
-            text: format!("Delete the snippet `{}`? Its command goes from this device.", snippet.name),
-            confirm: "Delete".into(),
+            text: says::delete_question(Theirs::name(&snippet.name)).into(),
+            confirm: says::delete().into(),
             dimmed: None,
             action: Asked::DeleteSnippet(snippet),
             pane: None,
@@ -189,7 +191,7 @@ impl Workspace {
     /// Its row stays until the file is written.
     pub(super) fn delete_snippet(&mut self, snippet: Snippet) {
         if self.snippets.is_writing() {
-            self.say("a snippet is still being saved".into());
+            self.say(says::still_saving());
             return;
         }
         self.snippets.write(Writing::Deletion, Change::Delete(snippet));
@@ -197,10 +199,11 @@ impl Workspace {
 
     /// The config thread said how the change it was given went, the
     /// snippets as they are now read before.
-    pub fn on_snippets_changed(&mut self, result: Result<(), String>) {
+    pub fn on_snippets_changed(&mut self, result: Result<(), Said>) {
         let Some(writing) = self.snippets.writing.take() else { return };
         self.version += 1;
-        if self.finish_pending_snippet_save(result.clone()) {
+        let shown = result.clone().map_err(|why| self.languages.show(&why).text().to_string());
+        if self.finish_pending_snippet_save(shown) {
             return;
         }
         let waiting = self.snippets.waiting.take();
@@ -235,13 +238,14 @@ impl Workspace {
     }
 
     /// Each snippet for Jump anywhere: found by its name, its whole command
-    /// with it, so one that changes is seen to.
+    /// and where it runs with it, so one that changes is seen to.
     pub(super) fn snippet_items(&self) -> Vec<Item> {
         let item = |s: &Snippet| Item {
             target: Target::Snippet(s.handle.clone()),
-            title: s.name.clone(),
-            detail: s.command.clone(),
+            title: Theirs::name(&s.name).into(),
+            detail: Some(Theirs::typed(&s.command).into()),
             key: None,
+            runs: self.snippet_tag(&s.targeting).map(|tag| Runs { targeting: s.targeting.clone(), tag }),
         };
         self.snippets.list.iter().map(item).collect()
     }

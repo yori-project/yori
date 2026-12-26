@@ -1,15 +1,19 @@
 //! The app's own HTTPS requests: checked against the system's roots, with
-//! no proxy and no redirect followed, and over within 15 seconds.
+//! no proxy and no redirect followed, and over within 15 seconds
+//! unless it is a file of any size.
 
 use std::fmt;
 use std::time::Duration;
 use ureq::Agent;
-use ureq::config::Config;
+use ureq::config::{Config, ConfigBuilder};
 use ureq::http::Uri;
 use ureq::tls::{Certificate, RootCerts, TlsConfig};
+use ureq::typestate::AgentScope;
 use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 
+/// The longest a file of any size takes to come.
+const FILE_WITHIN: Duration = Duration::from_secs(30 * 60);
 /// The longest a request takes, its answer read.
 const WITHIN: Duration = Duration::from_secs(15);
 /// The most bytes of an answer's headers.
@@ -31,6 +35,30 @@ pub(crate) fn client(scheme: Scheme) -> Agent {
     config(scheme).into()
 }
 
+/// A client for a file of any size: over within [`WITHIN`] until its answer
+/// starts, and then for the caller to end when nothing more comes; over
+/// within [`FILE_WITHIN`] whatever the caller does.
+pub(crate) fn patient_client(scheme: Scheme) -> Agent {
+    settings(scheme)
+        .timeout_connect(Some(WITHIN))
+        .timeout_recv_response(Some(WITHIN))
+        .timeout_recv_body(Some(FILE_WITHIN))
+        .build()
+        .into()
+}
+
+/// Whether `address` is a plain one of this machine's: a test's stand-in.
+#[cfg(any(feature = "harness", test))]
+pub(crate) fn is_this_machine(address: &str) -> bool {
+    let Ok(url) = url::Url::parse(address) else { return false };
+    let here = match url.host() {
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+        _ => false,
+    };
+    here && url.scheme() == "http"
+}
+
 /// A [`client`] that contacts nobody once `allowed` says no: it is asked
 /// before an address is looked up, and again before connecting to it.
 pub(crate) fn client_while(scheme: Scheme, allowed: impl Fn() -> bool + Send + Sync + 'static) -> Agent {
@@ -39,6 +67,10 @@ pub(crate) fn client_while(scheme: Scheme, allowed: impl Fn() -> bool + Send + S
 }
 
 fn config(scheme: Scheme) -> Config {
+    settings(scheme).timeout_global(Some(WITHIN)).build()
+}
+
+fn settings(scheme: Scheme) -> ConfigBuilder<AgentScope> {
     let roots = rustls_native_certs::load_native_certs();
     let certificates = roots.certs.iter().map(|der| Certificate::from_der(der).to_owned());
     let tls = TlsConfig::builder()
@@ -53,8 +85,6 @@ fn config(scheme: Scheme) -> Config {
         .max_redirects(0)
         .max_redirects_will_error(false)
         .max_response_header_size(MAX_HEADER)
-        .timeout_global(Some(WITHIN))
-        .build()
 }
 
 /// Finds addresses only while `allowed`. A connection is made as soon as

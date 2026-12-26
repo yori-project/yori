@@ -4,6 +4,8 @@
 
 use super::carry::carried;
 use super::{KNOWS, ONE_WINDOW, PART_1, Saved, VERSION};
+use crate::language::messages::config;
+use crate::language::{Message, Said, Theirs};
 use crate::model::cache::tab::tab_in;
 use std::io::Write as _;
 use std::path::Path;
@@ -21,47 +23,40 @@ pub enum Loaded {
     /// A file this version can't read (a newer format, features it lacks,
     /// or damaged), and why. It is left as it is and never written over
     /// (state is never silently reset).
-    Kept(String),
+    Kept(Message),
 }
 
 /// Read `path`.
 pub fn load(path: &Path) -> Loaded {
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Loaded::Nothing,
-        Err(e) => return Loaded::Kept(format!("{} can't be read ({e})", path.display())),
-    };
-    let keep = |why: String| {
-        Loaded::Kept(format!(
-            "{} {why}: it's left as it is, and this window's layout isn't saved over it",
-            path.display()
-        ))
-    };
-    let value: serde_json::Value = match serde_json::from_str(&text) {
-        Ok(v) => v,
-        Err(e) => return keep(format!("isn't a layout this Yori can read ({e})")),
-    };
-    if let Some(why) = unread_version(&value) {
-        return keep(why);
-    }
-    match read_json::<Saved>(&text, KNOWS) {
-        Ok(saved) => Loaded::Saved(understood(without_others_tabs(saved), &value)),
-        Err(NotRead::NeedsFeatures(needs)) => {
-            keep(format!("is from a newer Yori and needs features this one lacks ({})", needs.lacking.join(", ")))
-        }
-        Err(NotRead::Malformed(e)) => keep(format!("isn't a layout this Yori can read ({e})")),
+    match std::fs::read_to_string(path) {
+        Ok(text) => read(path, &text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Loaded::Nothing,
+        Err(e) => Loaded::Kept(config::layout_not_read(shown(path), Theirs::error(e))),
     }
 }
 
-/// Why this version doesn't read a layout of `value`'s format, if it doesn't.
-fn unread_version(value: &serde_json::Value) -> Option<String> {
+/// The layout in `text`, which `path` holds.
+fn read(path: &Path, text: &str) -> Loaded {
+    let malformed = |why: Said| Loaded::Kept(config::layout_malformed(shown(path), why));
+    let newer = |needs: Said| Loaded::Kept(config::layout_newer(shown(path), needs));
+    let value: serde_json::Value = match serde_json::from_str(text) {
+        Ok(v) => v,
+        Err(e) => return malformed(Theirs::error(e).into()),
+    };
     match value.get("version").and_then(|v| v.as_u64()) {
-        Some(v) if v == u64::from(VERSION) || v == u64::from(ONE_WINDOW) || v == u64::from(PART_1) => None,
-        Some(v) if v > u64::from(VERSION) => {
-            Some(format!("is from a newer Yori (format {v}; this one reads {VERSION})"))
-        }
-        other => Some(format!("is in a format this Yori doesn't read ({other:?})")),
+        Some(v) if [VERSION, ONE_WINDOW, PART_1].map(u64::from).contains(&v) => {}
+        Some(v) if v > u64::from(VERSION) => return newer(config::version(Theirs::number(v)).into()),
+        _ => return malformed(config::version_unknown().into()),
     }
+    match read_json::<Saved>(text, KNOWS) {
+        Ok(saved) => Loaded::Saved(understood(without_others_tabs(saved), &value)),
+        Err(NotRead::NeedsFeatures(needs)) => newer(Theirs::code(needs.lacking.join(", ")).into()),
+        Err(NotRead::Malformed(e)) => malformed(Theirs::error(e).into()),
+    }
+}
+
+fn shown(path: &Path) -> Theirs {
+    Theirs::path(path.display().to_string())
 }
 
 /// `saved` with part 1's tabs only from a format 1 file: only format 1
@@ -97,7 +92,7 @@ fn understood(mut saved: Saved, value: &serde_json::Value) -> Saved {
 #[derive(Debug, Clone)]
 pub struct Store {
     path: std::path::PathBuf,
-    kept: Option<String>,
+    kept: Option<Said>,
     last: Option<Saved>,
 }
 
@@ -107,14 +102,14 @@ impl Store {
         let (saved, kept) = match load(path) {
             Loaded::Nothing => (None, None),
             Loaded::Saved(saved) => (Some(saved), None),
-            Loaded::Kept(why) => (None, Some(why)),
+            Loaded::Kept(why) => (None, Some(why.into())),
         };
         (Store { path: path.to_path_buf(), kept, last: saved.clone() }, saved)
     }
 
     /// Why nothing is saved, when the file there couldn't be read.
-    pub fn problem(&self) -> Option<&str> {
-        self.kept.as_deref()
+    pub fn problem(&self) -> Option<&Said> {
+        self.kept.as_ref()
     }
 
     /// Save `saved`, with what the layout last read or written holds that

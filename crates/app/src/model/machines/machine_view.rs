@@ -1,6 +1,8 @@
 //! One machine as the sidebar shows it: what it is to this home, how it is reached, its sessions and its pins.
 
-use super::{FilesShown, MachineId, Reach, SessionView, THIS_MACHINE, Told};
+use super::{FilesShown, MachineId, Reach, SessionView, Told};
+use crate::language::messages::{machines, words};
+use crate::language::{Said, Theirs};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use yori_client::{Build, FilesNotRead, GivenSession, Pins, Role};
@@ -45,6 +47,7 @@ pub struct MachineView {
     pub sessions: Vec<SessionView>,
     /// Whether a list has come from it since the app opened.
     pub listed: bool,
+    pub(crate) session_privacy_known: bool,
     /// Its pins and groups (for an Owner of it), as its client last said.
     pub pins: Option<Pins>,
     /// Its latest round trip in microseconds, kept by its client without
@@ -82,6 +85,7 @@ impl MachineView {
             reach,
             sessions: Vec::new(),
             listed: false,
+            session_privacy_known: false,
             pins: None,
             live_rtt: None,
             build_told: Told::default(),
@@ -111,28 +115,28 @@ impl MachineView {
     }
 
     /// Its row's meta text now ([`Reach::meta`], with the latest round trip).
-    pub fn meta(&self, now: SystemTime) -> String {
+    pub fn meta(&self, now: SystemTime) -> Option<Said> {
         self.shown_reach().meta(now)
     }
 
     /// Its row's meta text while hovered ([`Reach::meta_short`]).
-    pub fn meta_short(&self, now: SystemTime) -> String {
+    pub fn meta_short(&self, now: SystemTime) -> Option<Said> {
         self.shown_reach().meta_short(now)
     }
 
     /// Its state in words now ([`Reach::words`], with the latest round trip).
-    pub fn words(&self, now: SystemTime) -> String {
+    pub fn words(&self, now: SystemTime) -> Said {
         self.shown_reach().words(now)
     }
 
     /// The name its row shows: "This machine" for the one
     /// the app runs on, else its name here.
-    pub fn label(&self) -> &str {
-        if self.kind == Kind::Local { THIS_MACHINE } else { &self.name }
+    pub fn label(&self) -> Said {
+        if self.kind == Kind::Local { machines::this().into() } else { Theirs::name(&self.name).into() }
     }
 
     /// [`Reach::detail`], with the latest round trip.
-    pub fn detail(&self, now: SystemTime) -> Option<String> {
+    pub fn detail(&self, now: SystemTime) -> Option<Said> {
         self.shown_reach().detail(now)
     }
 
@@ -143,13 +147,13 @@ impl MachineView {
     /// name and version (`mac-studio · v0.3.0`); otherwise the last
     /// version known, then why for one that failed with an error or doesn't
     /// trust this machine (`v0.3.0 · connection refused`), but not for one
-    /// just offline, nothing answering. Empty, no tooltip, when
+    /// just offline, nothing answering. None when
     /// there is nothing to say. The fingerprint and addresses are on its
     /// card in Settings.
-    pub fn tooltip(&self, direct_paths: yori_client::DirectPaths) -> String {
-        let mut version = self.build().map(|b| version_short(&b.release));
+    pub fn tooltip(&self, direct_paths: yori_client::DirectPaths) -> Option<Said> {
+        let mut version = self.version();
         let lead = match self.shown_reach() {
-            Reach::Local => Some(self.name.clone()),
+            Reach::Local => Some(Theirs::name(&self.name).into()),
             Reach::Online { rtt, path } => {
                 let (lead, shows) = crate::model::machine_path::row_lead(&path, rtt, direct_paths);
                 if shows == crate::model::machine_path::ShowsVersion::No {
@@ -161,23 +165,27 @@ impl MachineView {
         };
         let why = match &self.reach {
             Reach::Offline { why, silent: false, .. } | Reach::NotTrusted { why } if !why.is_empty() => {
-                Some(why.clone())
+                Some(Said::AsSent(why.clone()))
             }
             _ => None,
         };
-        [lead, version, why].into_iter().flatten().collect::<Vec<_>>().join(" · ")
+        [lead, version, why].into_iter().flatten().reduce(|said, next| words::joined(said, next).into())
     }
 
     /// The rail's tooltip: its machines show only two
     /// letters, so the row's name first, then the row's tooltip
     /// (`build · 18 ms · v0.3.0`; `This machine · v0.3.0`).
-    pub fn rail_tooltip(&self, direct_paths: yori_client::DirectPaths) -> String {
-        let rest = if self.kind == Kind::Local {
-            self.build().map(|b| version_short(&b.release)).unwrap_or_default()
-        } else {
-            self.tooltip(direct_paths)
-        };
-        if rest.is_empty() { self.label().to_string() } else { format!("{} · {rest}", self.label()) }
+    pub fn rail_tooltip(&self, direct_paths: yori_client::DirectPaths) -> Said {
+        let rest = if self.kind == Kind::Local { self.version() } else { self.tooltip(direct_paths) };
+        match rest {
+            Some(rest) => words::joined(self.label(), rest).into(),
+            None => self.label(),
+        }
+    }
+
+    /// The Yori it runs, in short, where it is known: "v0.3.0".
+    fn version(&self) -> Option<Said> {
+        self.build().map(|b| Theirs::release(version_short(&b.release)).into())
     }
 
     /// A machine as the launch cache kept it: its
@@ -213,7 +221,7 @@ impl MachineView {
     /// worded as its card's meta line words a time. Another machine's is
     /// when it was last reached, while it is offline; this machine's, when
     /// its connection was lost.
-    pub fn files_as_last_seen(&self, now: SystemTime) -> String {
+    pub fn files_as_last_seen(&self, now: SystemTime) -> Said {
         let when = match self.shown_reach() {
             Reach::Offline { last_seen, .. } => last_seen,
             Reach::Local => self.files_not_read.lost(),

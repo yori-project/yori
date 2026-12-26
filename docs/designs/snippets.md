@@ -97,8 +97,8 @@ One function, for both. The first that holds refuses, with nothing sent:
 |---|---|
 | A clipboard is being read, or a paste sent | a paste is still being sent |
 | No snippet has that id | there's no snippet `…` |
-| The focused pane isn't a terminal | there's no terminal to run it in |
-| Its status takes no keys | the status's own words, or "its terminal is still starting" |
+| The focused pane isn't a terminal | there's no terminal here |
+| Its status takes no keys | the status's own words, or "it is still starting" |
 | Its machine isn't answering, or is offline | the pane's own note |
 | Nobody drives and this person is a Viewer | viewers can't drive |
 | Someone else drives | what typed keys say there |

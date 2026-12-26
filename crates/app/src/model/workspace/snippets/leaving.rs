@@ -9,6 +9,8 @@ use super::super::super::quick_actions::{Placed, QuickActionDraft, QuickStart, S
 use super::super::super::snippets::{Draft, Start};
 use super::super::prompt::{Asked, Prompt};
 use super::super::{Section, Workspace};
+use crate::language::Theirs;
+use crate::language::messages::{files, snippets as says};
 
 /// Where a placed quick action moves within a surface's list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,7 +100,7 @@ impl Workspace {
     /// Whether the app may quit now. If not, [`Workspace::take_quit`] says
     /// later whether it may.
     pub fn may_quit(&mut self) -> bool {
-        !self.draft_holds(Next::Quit)
+        !self.draft_holds(Next::Quit) && !self.handover_holds_quit()
     }
 
     /// Whether a quit that had to wait goes on (`true`) or is dropped, once
@@ -119,15 +121,26 @@ impl Workspace {
         self.open_settings();
         let Some(window) = self.settings_tab.and_then(|pane| self.layout.window_of_pane(pane)) else { return };
         if self.windows.get(&window).is_some_and(|w| w.prompt.is_some()) {
-            self.say_in(window, "answer the question in the window with Settings first".into());
+            self.say_in(window, says::answer_there_first());
             self.drop_next(Some(next));
             return;
         }
-        let what = self.dirty_draft_words();
-        let then = if next == Next::Quit { " and quit" } else { "" };
+        let text: crate::language::Said = if let Some(what) = self.dirty_quick_draft_words() {
+            let then = if next == Next::Quit { " and quit" } else { "" };
+            crate::language::Said::AsSent(format!("Discard {what}{then}?"))
+        } else {
+            let editing = self.snippets.draft.as_ref().and_then(Draft::editing);
+            match (editing.map(|snippet| Theirs::name(&snippet.name)), next == Next::Quit) {
+                (Some(name), false) => says::discard_changes(name),
+                (Some(name), true) => says::discard_changes_and_quit(name),
+                (None, false) => says::discard_new(),
+                (None, true) => says::discard_new_and_quit(),
+            }
+            .into()
+        };
         let prompt = Prompt {
-            text: format!("Discard {what}{then}? It hasn't been saved."),
-            confirm: "Discard".into(),
+            text,
+            confirm: files::discard().into(),
             dimmed: None,
             action: Asked::DiscardDraft(next),
             pane: None,
@@ -136,17 +149,12 @@ impl Workspace {
         self.version += 1;
     }
 
-    fn dirty_draft_words(&self) -> String {
-        if let Some(draft) = self.quick_actions.draft.as_ref().filter(|d| d.is_changed()) {
-            return match &draft.editing {
-                Some(action) => format!("the changes to `{}`", action.definition.label),
-                None => "the new quick action".into(),
-            };
-        }
-        match self.snippets.draft.as_ref().and_then(Draft::editing) {
-            Some(snippet) => format!("the changes to `{}`", snippet.name),
-            None => "the new snippet".into(),
-        }
+    fn dirty_quick_draft_words(&self) -> Option<String> {
+        let draft = self.quick_actions.draft.as_ref().filter(|d| d.is_changed())?;
+        Some(match &draft.editing {
+            Some(action) => format!("the changes to `{}`", action.definition.label),
+            None => "the new quick action".into(),
+        })
     }
 
     /// The question about the draft was answered: `yes` lets it go and goes
@@ -170,6 +178,12 @@ impl Workspace {
             Next::QuickActionSurface(surface) => self.select_quick_action_surface(surface),
             Next::QuickActionOp(op) => self.quick_action_op(op),
             Next::Section(section) => self.show_section(section),
+            other => self.go_on_window(other),
+        }
+    }
+
+    fn go_on_window(&mut self, next: Next) {
+        match next {
             Next::CloseSettings => {
                 if let Err(why) = self.close_settings_page() {
                     self.say(why);
@@ -180,7 +194,10 @@ impl Workspace {
                     self.say(why);
                 }
             }
-            Next::Quit => self.snippets.quit = Some(true),
+            Next::Quit if !self.handover_holds_quit() => {
+                self.snippets.quit = Some(true);
+            }
+            _ => {}
         }
     }
 

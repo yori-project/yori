@@ -1,11 +1,6 @@
 use super::*;
 use std::collections::BTreeMap;
 
-#[test]
-fn the_leave_message_reads_as_one_sentence() {
-    assert!(!LEAVE_OFFLINE.contains("  "), "{LEAVE_OFFLINE}");
-}
-
 fn output(pane: u64, len: usize) -> Notice {
     Notice::Pane { pane: PaneId(pane), event: Event::Output(Bytes::from(vec![b'x'; len])) }
 }

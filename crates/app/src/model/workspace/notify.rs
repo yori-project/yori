@@ -33,9 +33,14 @@ mod notifications;
 mod program_notes;
 
 use super::Workspace;
+use crate::language::messages::notifications as messages;
+use crate::language::messages::refusals;
+use crate::language::{Said, Theirs};
 use crate::model::agent_list::{self, Listed};
 use crate::model::machines::MachineId;
 use crate::model::settings::Notify;
+pub(super) use notifications::Says;
+use notifications::Subject;
 pub use notifications::{About, Kind, Note, Notifications, Op};
 use std::collections::BTreeSet;
 use yori_client::agents::State;
@@ -84,6 +89,11 @@ pub(in crate::model::workspace) fn called_for_since(
 /// theirs.
 fn parents_to_wait_on(setting: Notify, kind: Kind, parent_runs: bool, driven: bool) -> bool {
     setting == Notify::Mine && kind == Kind::Finished && parent_runs && !driven
+}
+
+/// Under a notification of `agent`'s: its line, then where it runs.
+fn line_and_machine(agent: &Listed) -> Vec<Said> {
+    vec![agent.line.clone(), messages::on(Theirs::name(&agent.machine_name)).into()]
 }
 
 /// This app's person drives `agent`'s terminal.
@@ -228,35 +238,27 @@ impl Workspace {
         // What no longer holds goes; one a newer replaces is replaced.
         let replaced: BTreeSet<TerminalKey> = called.iter().map(|(key, ..)| key.clone()).collect();
         self.withdraw_settled_but(Some(machine), &replaced);
-        let shown: Vec<(TerminalKey, Kind, Option<u64>, String, String)> = called
+        let shown: Vec<(TerminalKey, Kind, Option<u64>, Says)> = called
             .into_iter()
             .map(|(key, kind, turn, agent)| {
+                let terminal = Theirs::address(&agent.address);
                 let title = match kind {
-                    Kind::Finished => format!("{} finished", agent.address),
-                    _ => format!("{} needs you", agent.address),
+                    Kind::Finished => messages::finished(terminal),
+                    _ => messages::needs_you(terminal),
                 };
-                (key, kind, turn, title, format!("{}\non {}", agent.line, agent.machine_name))
+                (key, kind, turn, Says { title: title.into(), lines: line_and_machine(agent) })
             })
             .collect();
-        for (key, kind, turn, title, body) in shown {
-            self.show_note(key, kind, title, body, turn);
+        for (key, kind, turn, says) in shown {
+            self.show_note(key, kind, &says, turn);
         }
     }
 
     /// Show a notification for terminal `key`, in place of the one shown
     /// for it, if any.
-    fn show_note(&mut self, key: TerminalKey, kind: Kind, title: String, body: String, turn: Option<u64>) {
-        self.notifications.next += 1;
-        let note = Note {
-            id: self.notifications.next,
-            machine: key.0.clone(),
-            about: About::Terminal(key.1.clone()),
-            kind,
-            title,
-            body,
-            desktop: None,
-            turn,
-        };
+    fn show_note(&mut self, key: TerminalKey, kind: Kind, says: &Says, turn: Option<u64>) {
+        let of = Subject { machine: key.0.clone(), about: About::Terminal(key.1.clone()), kind };
+        let note = Note { turn, ..self.notifications.note(of, says, &self.languages) };
         let replaces = self.notifications.showing.insert(key, note.clone()).map(|old| old.id);
         self.notifications.shown += 1;
         self.notifications.last = Some(note.clone());
@@ -327,7 +329,7 @@ impl Workspace {
     /// focused, its tab opened where this window has none; a terminal no
     /// longer listed opens the Agents view. The window comes forward (the
     /// window's to do). The OS took it away itself.
-    pub fn notification_clicked(&mut self, id: u64) -> Result<(), String> {
+    pub fn notification_clicked(&mut self, id: u64) -> Result<(), Said> {
         if let Some(key) = self.notifications.chats.iter().find(|(_, n)| n.id == id).map(|(k, _)| k.clone()) {
             self.notifications.chats.remove(&key);
             self.notifications.clicked += 1;
@@ -336,7 +338,7 @@ impl Workspace {
         let shown = self.notifications.showing.iter().find(|(_, n)| n.id == id).map(|(k, _)| k.clone());
         // One withdrawn as it was clicked: the click still goes.
         let Some(key) = shown.clone().or_else(|| self.notifications.recent.remove(&id)) else {
-            return Err(format!("no notification {id} is shown"));
+            return Err(refusals::no_notification(Theirs::number(id)).into());
         };
         if shown.is_some() {
             self.notifications.showing.remove(&key);

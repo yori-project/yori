@@ -1,6 +1,5 @@
 use super::*;
-use crate::model::entry_id::new_id;
-use crate::model::shown_name::MAX_NAME;
+use crate::model::Problem;
 
 const FILE_TEXT: &str = "# Mine.\n\n[[snippet]] # first\nid = \"web\"\nname = \"Start the web server\" # daily\n\
                          command = 'npm run dev'\ncolour = 3\n\n# Leeks.\n[[snippet]]\nname = \"Leeks\"\n\
@@ -15,7 +14,8 @@ fn text(name: &str, command: &str) -> Text {
 }
 
 fn problems(text: &str) -> Vec<String> {
-    parse(text).unwrap().problems.iter().map(ToString::to_string).collect()
+    let said = |p: Problem| format!("line {}: {}", p.line.expect("a line"), p.message.in_english());
+    parse(text).unwrap().problems.into_iter().map(said).collect()
 }
 
 fn entry(id: &str, name: &str, command: &str) -> String {
@@ -40,7 +40,7 @@ fn a_file_is_read_in_its_order_and_an_entry_without_an_id_is_known_by_what_it_sa
 fn a_bad_entry_costs_only_itself_and_names_its_line() {
     let good = entry("a", "Good", "ls");
     for (bad, line, says) in [
-        ("[[snippet]]\nname = \"n\"\ncommand = 7\n", 8, "`command` is text"),
+        ("[[snippet]]\nname = \"n\"\ncommand = 7\n", 8, "`command` should be text"),
         ("[[snippet]]\nname = \"n\"\n", 6, "no `command`"),
         ("[[snippet]]\ncommand = \"ls\"\n", 6, "no `name`"),
         ("[[snippet]]\nname = \" \"\ncommand = \"ls\"\n", 7, "needs a name"),
@@ -80,7 +80,7 @@ fn a_name_loses_what_could_disguise_it_and_a_command_its_last_line_breaks_only()
     assert_eq!((kept.name(), kept.command()), ("eviltxt", "ls  \n\tpwd "));
     assert!(Text::new(&"x".repeat(MAX_NAME), &"y".repeat(MAX_COMMAND)).is_ok());
     assert!(Text::new(&"x".repeat(MAX_NAME + 1), "ls").is_err());
-    assert!(Text::new("x", &"y".repeat(MAX_COMMAND + 1)).unwrap_err().contains("too long"));
+    assert!(Text::new("x", &"y".repeat(MAX_COMMAND + 1)).unwrap_err().in_english().contains("too long"));
     for bad in ["", "\n\n", "  ", "a\0b", "a\u{1b}[31m", "a\u{85}b"] {
         assert!(Text::new("x", bad).is_err(), "{bad:?}");
     }
@@ -141,7 +141,7 @@ fn an_entry_with_a_table_of_its_own_goes_whole_and_one_with_others_settings_insi
     let own = format!("{}[snippet.more]\nk = 1\n", entry("a", "One", "1"));
     assert_eq!(apply(&own, &Change::Delete(read(&own)[0].clone()), "").unwrap(), "");
     let split = format!("{}[other]\nk = 1\n[snippet.more]\nk = 1\n", entry("a", "One", "1"));
-    let why = apply(&split, &Change::Delete(read(&split)[0].clone()), "").unwrap_err();
+    let why = apply(&split, &Change::Delete(read(&split)[0].clone()), "").unwrap_err().in_english();
     assert!(why.contains("by hand"), "{why}");
 }
 
@@ -156,7 +156,7 @@ fn a_change_never_lands_over_one_the_person_hasnt_seen() {
         ("[[snippet]".to_string(), "fix it by hand"),
     ] {
         for change in [&edit, &delete] {
-            let why = apply(&file, change, "x").unwrap_err();
+            let why = apply(&file, change, "x").unwrap_err().in_english();
             assert!(why.contains(says) && why.contains(FILE), "{why}");
         }
     }
@@ -165,7 +165,7 @@ fn a_change_never_lands_over_one_the_person_hasnt_seen() {
 #[test]
 fn two_that_cant_be_told_apart_are_left_to_be_changed_by_hand() {
     let twice = "[[snippet]]\nname = 'a'\ncommand = 'b'\n".repeat(2);
-    let why = apply(&twice, &Change::Delete(read(&twice)[0].clone()), "").unwrap_err();
+    let why = apply(&twice, &Change::Delete(read(&twice)[0].clone()), "").unwrap_err().in_english();
     assert!(why.contains("twice"), "{why}");
 }
 
@@ -173,7 +173,7 @@ fn two_that_cant_be_told_apart_are_left_to_be_changed_by_hand() {
 fn a_name_another_has_is_refused_letter_case_aside_but_one_kept_isnt() {
     let snippets = read(FILE_TEXT);
     let taken = text("LEEKS", "x");
-    assert!(apply(FILE_TEXT, &Change::Add(taken.clone()), "x").unwrap_err().contains("called `Leeks`"));
+    assert!(apply(FILE_TEXT, &Change::Add(taken.clone()), "x").unwrap_err().in_english().contains("called `Leeks`"));
     let edit = Change::Edit { from: snippets[0].clone(), to: taken };
     assert!(apply(FILE_TEXT, &edit, "x").is_err());
     let recased = Change::Edit { from: snippets[1].clone(), to: text("LEEKS", "x") };
@@ -199,9 +199,8 @@ fn what_goes_around_a_command_is_counted_in_its_limit() {
 
 /// A draft with `command` in Command, which has the keys.
 fn writing(command: &str) -> Draft {
-    let mut draft =
-        Draft::new(1, Start::Snippet(Snippet { handle: "a".into(), name: "A".into(), command: command.into() }));
-    draft.focus(Field::Command);
+    let mut draft = Draft::new(1, Start::Snippet(read(&entry("a", "A", command)).remove(0)));
+    draft.focus(Control::Field(Field::Command));
     draft
 }
 
@@ -210,19 +209,19 @@ fn what_is_typed_in_a_name_is_one_line_and_a_command_keeps_its_tabs_and_lines() 
     let mut draft = Draft::new(1, Start::Empty);
     draft.type_text("Say\n it");
     draft.paste(Field::Name, "!\nsecond line").unwrap();
-    draft.focus(Field::Command);
+    draft.focus(Control::Field(Field::Command));
     draft.type_text("\t");
     draft.paste(Field::Command, "a\nb").unwrap();
     let text = draft.text().unwrap();
     assert_eq!((text.name(), text.command()), ("Say it!", "\ta\nb"));
-    assert!(draft.paste(Field::Command, &"x".repeat(MAX_COMMAND + 1)).unwrap_err().contains("too long"));
+    assert!(draft.paste(Field::Command, &"x".repeat(MAX_COMMAND + 1)).unwrap_err().in_english().contains("too long"));
     assert_eq!(draft.text().unwrap().command(), "\ta\nb", "nothing of it went in");
     // A second paste whose combined length exceeds the cap is refused, while replacing a full selection fits.
     let half = "x".repeat(MAX_COMMAND / 2 + 10);
-    draft.focused().select_all();
+    draft.focused().unwrap().select_all();
     draft.paste(Field::Command, &half).unwrap();
-    assert!(draft.paste(Field::Command, &half).unwrap_err().contains("too long"));
-    draft.focused().select_all();
+    assert!(draft.paste(Field::Command, &half).unwrap_err().in_english().contains("too long"));
+    draft.focused().unwrap().select_all();
     draft.paste(Field::Command, &"z".repeat(MAX_COMMAND)).unwrap();
     assert_eq!(draft.text().unwrap().command().len(), MAX_COMMAND);
 }
@@ -233,7 +232,7 @@ fn a_draft_is_changed_once_it_says_something_else_and_not_once_put_back() {
     assert!(!draft.is_changed());
     draft.type_text("x");
     assert!(draft.is_changed());
-    draft.focused().backspace();
+    draft.focused().unwrap().backspace();
     assert!(!draft.is_changed());
     let pane = crate::model::layout::PaneId(1);
     assert!(Draft::new(1, Start::Selection { command: "ls".into(), pane }).is_changed(), "the selection would go");
@@ -245,7 +244,7 @@ fn a_field_scrolls_to_its_caret_and_shows_all_it_can() {
     let mut draft = writing(&lines);
     let room = Extent { lines: 12, columns: 10 };
     draft.input_mut(Field::Command).drawn(room);
-    draft.focused().move_doc_end(false);
+    draft.focused().unwrap().move_doc_end(false);
     draft.input_mut(Field::Command).follow_caret();
     assert_eq!(draft.input(Field::Command).scrolled().lines, 8);
     assert!(draft.input_mut(Field::Command).scroll(-3));

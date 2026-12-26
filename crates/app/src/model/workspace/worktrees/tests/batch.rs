@@ -128,7 +128,7 @@ fn failed_review_and_cancel_cannot_send_removals() {
     w.on_worktrees(WorktreesNotice::Listed { machine: m.clone(), result: Err("offline".into()) });
     click(&mut w, p, Action::Confirm);
     assert_eq!(review(&w, p).phase, Phase::Done);
-    assert!(review(&w, p).items.iter().all(|item| item.status().contains("offline")));
+    assert!(review(&w, p).items.iter().all(|item| item.status().in_english().contains("offline")));
     click(&mut w, p, Action::Close);
     assert!(asks(&w.take_effects()).is_empty());
     click(&mut w, p, Action::SelectReady);
@@ -148,12 +148,12 @@ fn measurements_update_the_selection_and_preserve_paths_and_filter() {
     w.worktrees_key(Some("down"));
     w.worktrees_key(Some("space"));
     let selected = |w: &T| w.worktrees.views[&p].batch.total();
-    assert!(selected(&w).contains("unknown"));
+    assert!(selected(&w).in_english().contains("unknown"));
     let mut measured = api();
     measured.repositories[0].worktrees[0].size = DiskSize::Known(12_000_000);
     measured.repositories[0].worktrees[1].size = DiskSize::Known(16_000_000);
     w.on_worktrees(WorktreesNotice::Measured { machine: m, list: measured });
-    assert_eq!(selected(&w), "12 MB");
+    assert_eq!(selected(&w).in_english(), "12 MB");
     click(&mut w, p, Action::All);
     assert_eq!(w.worktrees_rows(p)[1].line().unwrap().name, "draft");
     assert!(w.worktrees.views[&p].batch.checked.contains_key(Path::new("/h/fix")));
@@ -183,7 +183,7 @@ fn an_in_flight_read_cannot_approve_and_active_work_is_skipped_mid_batch() {
     incomplete.cut = true;
     listed_again(&mut w, &m, incomplete);
     assert_eq!(review(&w, p).removed(), 0);
-    assert!(review(&w, p).items[1].status().contains("Skipped"));
+    assert!(review(&w, p).items[1].status().in_english().contains("Skipped"));
 }
 
 #[test]
@@ -270,7 +270,7 @@ fn mixed_results_open_an_individual_confirmation_without_removing_anything_else(
     click(&mut w, p, Action::Review);
     w.take_effects();
     listed_again(&mut w, &m, api());
-    assert_eq!(review(&w, p).items[1].status(), "Review individually");
+    assert_eq!(review(&w, p).items[1].status().in_english(), "Review individually");
     assert!(w.worktrees.views[&p].batch.next_individual(&w.worktrees.listings[&m]).is_none());
     click(&mut w, p, Action::Confirm);
     assert_eq!(answer(&mut w, removed(2)), Removal { force: false, delete_branch: false });
@@ -349,7 +349,7 @@ fn done_keeps_only_individual_choices_and_never_retries_a_refused_request() {
     listed_again(&mut w, &m, list.clone());
     let batch = review(&w, p);
     assert_eq!(batch.pending(), 1);
-    assert!(batch.summary().ends_with("1 to review individually · 4 skipped"));
+    assert!(batch.summary().in_english().ends_with("1 to review individually · 4 skipped"));
     click(&mut w, p, Action::Confirm);
     assert!(!answer(&mut w, Err(NotRemoved::Refused("busy".into()))).force);
     assert_eq!(asks(&w.take_effects()), [WorktreesEffect::List { machine: m.clone() }]);

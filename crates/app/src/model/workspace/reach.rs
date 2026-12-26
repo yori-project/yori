@@ -5,7 +5,21 @@ use super::super::layout::PaneId;
 use super::super::machines::{MachineId, Reach};
 use super::super::pane::Status;
 use super::Workspace;
+use crate::language::messages::refusals;
+use crate::language::{Said, Theirs};
+use crate::model::pane::InputError;
 use yori_client::Pins;
+
+/// How the daemon is reached.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Daemon {
+    /// Connecting (and starting it if none runs).
+    Connecting,
+    /// Connected.
+    Connected,
+    /// It can't be reached, and why (`yori` isn't installed: the window says how to fix it).
+    Unavailable(String),
+}
 
 impl Workspace {
     /// How machine `machine` is reached now (its client's state): its
@@ -87,8 +101,8 @@ impl Workspace {
     fn tell_panes_of_reach(&mut self, machine: &MachineId) {
         let note = self.machine_note(machine);
         let removed = self.machines.get(machine).and_then(|m| match m.reach {
-            Reach::NotTrusted { .. } if m.is_shared() => Some(format!("your access to {} was removed", m.name)),
-            Reach::NotTrusted { .. } => Some(format!("{} doesn't trust this machine", m.name)),
+            Reach::NotTrusted { .. } if m.is_shared() => Some(refusals::access_removed(Theirs::name(&m.name))),
+            Reach::NotTrusted { .. } => Some(refusals::not_trusted(Theirs::name(&m.name))),
             _ => None,
         });
         for pane in self.panes.values_mut().filter(|p| &p.machine == machine) {
@@ -98,7 +112,7 @@ impl Workspace {
                     Status::Attaching | Status::Live | Status::Reconnecting | Status::Unreachable | Status::Waiting(_)
                 )
             {
-                pane.status = Status::Detached(Some(why.clone()));
+                pane.status = Status::Detached(Some(why.clone().into()));
                 pane.presence.driver = None;
             }
             pane.machine_note = note.clone();
@@ -107,7 +121,7 @@ impl Workspace {
                 pane.predict.reset();
             }
             // Heard again: keys go again.
-            if note.is_none() && pane.error.as_deref() == Some(super::super::pane::KEYS_NOT_SENT) {
+            if note.is_none() && pane.error == Some(InputError::KeysNotSent) {
                 pane.error = None;
             }
         }
@@ -130,19 +144,18 @@ impl Workspace {
     }
 
     /// What panes on `machine` say of it now, if anything.
-    pub(super) fn machine_note(&self, machine: &MachineId) -> Option<String> {
+    pub(super) fn machine_note(&self, machine: &MachineId) -> Option<Said> {
         let m = self.machines.get(machine)?;
-        let name = &m.name;
-        match &m.reach {
-            Reach::NotAnswering => Some(format!("{name} isn't answering")),
-            Reach::Offline { .. } => Some(format!("{name} is offline: reconnecting…")),
+        let name = Theirs::name(&m.name);
+        let said = match &m.reach {
+            Reach::NotAnswering => refusals::not_answering(name),
+            Reach::Offline { .. } => refusals::offline_reconnecting(name),
             // A machine that only shared sessions: the access was removed.
-            Reach::NotTrusted { .. } if m.is_shared() => {
-                Some(format!("your access to {name} was removed: its terminals keep running there"))
-            }
-            Reach::NotTrusted { .. } => Some(format!("{name} doesn't trust this machine")),
-            _ => None,
-        }
+            Reach::NotTrusted { .. } if m.is_shared() => refusals::still_runs_there(name),
+            Reach::NotTrusted { .. } => refusals::not_trusted(name),
+            _ => return None,
+        };
+        Some(said.into())
     }
 
     /// Machine `machine` was reached.

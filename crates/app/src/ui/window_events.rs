@@ -67,23 +67,15 @@ impl ApplicationHandler<UserEvent> for App {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        // Dedicated handover review windows own their events exclusively.
+        if let Some(review) = self.reviews.review_for(id) {
+            self.turn(event_loop, "handover review", |app| app.review_window_event(review, event));
+            return;
+        }
         // Every event of a window happens in it.
         let Some(window) = self.window_for(id) else { return };
         self.enter_window(window);
-        let why = match &event {
-            WindowEvent::Resized(_) => "the window resized",
-            WindowEvent::ScaleFactorChanged { .. } => "the window's scale",
-            WindowEvent::ThemeChanged(_) => "the system's appearance",
-            WindowEvent::Focused(true) => "the window focused",
-            WindowEvent::Focused(false) => "the window unfocused",
-            WindowEvent::Occluded(_) => "the window shown again",
-            WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(_) => "a key",
-            WindowEvent::CursorMoved { .. }
-            | WindowEvent::CursorLeft { .. }
-            | WindowEvent::MouseInput { .. }
-            | WindowEvent::MouseWheel { .. } => "the pointer",
-            _ => "a window event",
-        };
+        let why = window_event_reason(&event);
         self.turn(event_loop, why, |app| {
             app.window_event_in(event);
             // The pointer as a press, a move or a release left it: set only
@@ -111,25 +103,10 @@ impl App {
             }
             UserEvent::Paste { to, text } => self.pasted(to, text),
             UserEvent::Notification(heard) => self.heard_notification(heard),
+            UserEvent::LanguageFont(attempt, heard) => self.heard_language_font(&attempt, heard),
             UserEvent::QuitAsked => self.quit_asked = true,
             UserEvent::IconFilePicked(draft, path) => self.icon_file_picked(draft, path),
             other => self.worker_event(other),
-        }
-    }
-
-    fn icon_file_picked(&mut self, draft: u64, path: Option<std::path::PathBuf>) {
-        if self.workspace.quick_actions.icon_chooser_draft == Some(draft) {
-            self.workspace.quick_actions.icon_chooser_draft = None;
-        }
-        let Some(path) = path else { return };
-        if self.workspace.quick_actions.draft.as_ref().is_none_or(|d| d.number != draft) {
-            return;
-        }
-        self.workspace.quick_actions.pending_icon_draft = Some(draft);
-        if let Err(why) = self.config.add_icon(path) {
-            self.workspace.quick_actions.pending_icon_draft = None;
-            self.workspace.on_action_icon_added(Err(why), Some(draft));
-            self.redraw();
         }
     }
 
@@ -141,7 +118,7 @@ impl App {
                 self.workspace.extensions = installed;
                 self.workspace.refresh_jump();
             }
-            // More of the installed fonts is known: rows drawn with boxes for now again.
+            // More of the installed fonts is known: rows drawn without some for now again.
             UserEvent::Fonts if self.provisional => self.redraw(),
             UserEvent::Fonts => {}
             UserEvent::Config(notice) => self.heard_config(notice),
@@ -339,7 +316,7 @@ impl App {
         }
     }
 
-    fn wheel_delta(&mut self, delta: winit::event::MouseScrollDelta) -> (isize, isize) {
+    pub(super) fn wheel_delta(&mut self, delta: winit::event::MouseScrollDelta) -> (isize, isize) {
         match delta {
             winit::event::MouseScrollDelta::LineDelta(x, y) => {
                 // Fractions of a notch add up, never each rounded.
@@ -382,6 +359,23 @@ impl App {
             self.ui_mut().frame_asked = true;
             self.because("the window resized");
         }
+    }
+}
+
+fn window_event_reason(event: &WindowEvent) -> &'static str {
+    match event {
+        WindowEvent::Resized(_) => "the window resized",
+        WindowEvent::ScaleFactorChanged { .. } => "the window's scale",
+        WindowEvent::ThemeChanged(_) => "the system's appearance",
+        WindowEvent::Focused(true) => "the window focused",
+        WindowEvent::Focused(false) => "the window unfocused",
+        WindowEvent::Occluded(_) => "the window shown again",
+        WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(_) => "a key",
+        WindowEvent::CursorMoved { .. }
+        | WindowEvent::CursorLeft { .. }
+        | WindowEvent::MouseInput { .. }
+        | WindowEvent::MouseWheel { .. } => "the pointer",
+        _ => "a window event",
     }
 }
 

@@ -4,6 +4,7 @@ use super::{
     package::Package,
     protocol::{Field, Request, View},
 };
+use crate::language::messages::extensions as says;
 use std::{
     sync::{
         Arc, Mutex,
@@ -30,6 +31,13 @@ pub(super) enum Draft {
     Empty,
     Queued(Vec<Field>),
     Closed,
+}
+/// How a worker's panel ended.
+pub(super) enum Served {
+    /// Its window let go of it.
+    Closed,
+    /// It was removed.
+    Removed,
 }
 pub(super) type Latest = Arc<Mutex<Draft>>;
 
@@ -70,13 +78,19 @@ impl Session {
             let reply = |result| deliver(Delivery { instance: instance.clone(), result });
             let result = match start {
                 Start::Open => super::serve(&package, requests, latest, |view| reply(Ok(super::Response::View(view)))),
-                Start::Remove => remove_cache(&package).and(Err(super::delivery::REMOVED)),
+                Start::Remove => remove_cache(&package).map(|()| Served::Removed),
             };
-            if let Err(why) = result {
-                reply(Err(why));
+            match result {
+                Ok(Served::Closed) => {}
+                Ok(Served::Removed) => {
+                    reply(Ok(super::Response::Removed));
+                }
+                Err(why) => {
+                    reply(Err(why));
+                }
             }
         });
-        let Ok(worker) = worker else { return Stage::Stopped("cannot start panel worker") };
+        let Ok(worker) = worker else { return Stage::Stopped(says::not_started()) };
         session.worker = Some(worker);
         Stage::Pending(session)
     }
@@ -102,7 +116,7 @@ impl Session {
     }
 
     pub(super) fn submit(self, work: Work) -> Stage {
-        if self.send(work) { Stage::Pending(self) } else { Stage::Stopped("panel worker stopped") }
+        if self.send(work) { Stage::Pending(self) } else { Stage::Stopped(says::stopped()) }
     }
 }
 
@@ -148,6 +162,6 @@ impl Workers {
 use super::runtime::remove_cache;
 
 #[cfg(not(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64"))))]
-fn remove_cache(_: &Package) -> Result<(), &'static str> {
-    Err("No persistent panel on this platform")
+fn remove_cache(_: &Package) -> Result<(), super::Message> {
+    Err(says::not_here())
 }

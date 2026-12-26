@@ -3,10 +3,14 @@
 //! program. Its own module as the menus' keys and what picking a row does.
 
 use super::input::KeyPress;
+use super::viewer_keys::EditorMods;
 use super::{App, form};
+use crate::language::Said;
 use crate::model::commands::Command;
 use crate::model::jump::Target as JumpTarget;
 use crate::model::keymap::Platform;
+use crate::model::snippets::{Control, Draft};
+use crate::model::workspace::{Dropdown, DropdownRow, SnippetDropdown};
 use yori_vt::KeyAction;
 
 impl App {
@@ -96,7 +100,7 @@ impl App {
 
     /// Go where Jump anywhere's `target` leads, or run what it runs; a
     /// theme is [`App::pick_theme`]'s.
-    fn go_to(&mut self, target: &JumpTarget) -> Result<(), String> {
+    fn go_to(&mut self, target: &JumpTarget) -> Result<(), Said> {
         use crate::model::machines::MachineId;
         if let Some((command, args)) = target.as_command() {
             return self.workspace.run(command, &args);
@@ -196,6 +200,11 @@ impl App {
                 let _ = self.run_command(command, &[]);
             }
             (PaneMenuAction::CopyLink, None) => self.copy_link(menu.link().map(str::to_string)),
+            (PaneMenuAction::Handover, None) => {
+                if let Err(why) = self.workspace.open_handover(menu.pane) {
+                    self.workspace.say(crate::language::Said::AsSent(why));
+                }
+            }
             (PaneMenuAction::OpenPort(chip), None) => {
                 if let Err(why) = self.workspace.open_port(menu.pane, chip.port) {
                     self.workspace.say(why);
@@ -272,7 +281,8 @@ impl App {
 
     /// A key while a drop-down list is open: it never reaches a program.
     /// The arrows move, Enter picks, Escape closes; an app key closes it
-    /// and runs.
+    /// and runs, as does the key that saves the snippets' form over one of
+    /// its lists.
     pub(super) fn dropdown_key(&mut self, press: &KeyPress) {
         if press.action == KeyAction::Release {
             self.app_keys.remove(&press.code);
@@ -280,6 +290,11 @@ impl App {
         }
         self.app_keys.insert(press.code);
         self.redraw();
+        if self.saves_the_form(press) {
+            self.workspace.win_mut().dropdown = None;
+            self.workspace.save_draft(self.paste_reading);
+            return;
+        }
         if let Some(chord) = press.chord(self.platform)
             && let Some(command) = self.workspace.keymap.app_command(&chord)
         {
@@ -292,18 +307,47 @@ impl App {
             Some("escape") => self.workspace.win_mut().dropdown = None,
             Some("up") => self.workspace.dropdown_step(-1),
             Some("down") => self.workspace.dropdown_step(1),
-            Some("enter") => self.dropdown_pick(None),
+            // Not the Enter still held from opening it.
+            Some("enter") if press.action == KeyAction::Press => self.dropdown_pick(None),
             _ => {}
         }
     }
 
+    /// Whether `press` saves the snippet being written, one of whose lists is
+    /// open.
+    fn saves_the_form(&self, press: &KeyPress) -> bool {
+        let of_the_form = |list: &Dropdown| matches!(list.row, DropdownRow::Snippet(_));
+        self.workspace.win().dropdown.as_ref().is_some_and(of_the_form)
+            && press.chord_key() == Some("enter")
+            && EditorMods::of(press, self.platform).primary
+    }
+
+    /// `row`'s button pressed: its list opens, or closes. What an input
+    /// method was composing in the snippets' form goes, so it can't be typed
+    /// under the list, and one of the form's own lists has the keys once it
+    /// closes.
+    pub(super) fn toggle_dropdown(&mut self, row: DropdownRow) {
+        if self.workspace.snippets.draft.as_mut().is_some_and(Draft::stop_composing) {
+            self.reset_ime();
+        }
+        self.snippet_press = None;
+        match row {
+            DropdownRow::Snippet(SnippetDropdown::Machine) => self.focus_snippet_control(Control::Machine),
+            DropdownRow::Snippet(SnippetDropdown::Target) => self.focus_snippet_control(Control::Target),
+            DropdownRow::Voice | DropdownRow::Sound(_) => {}
+        }
+        self.workspace.toggle_dropdown(row);
+    }
+
     /// Pick the open list's row `index` (the selected one, for `None`):
-    /// the list closes and the value is the setting, through the settings
-    /// tab's one path, which previews it (a voice says a line, a sound
-    /// plays once, Off nothing).
+    /// the list closes and the value is the snippet's being written, or the
+    /// setting, through the settings tab's one path, which previews it (a
+    /// voice says a line, a sound plays once, Off nothing).
     pub(super) fn dropdown_pick(&mut self, index: Option<usize>) {
-        if let Some((row, value)) = self.workspace.dropdown_pick(index) {
-            self.choose(row.key(), form::Choice::Word(value));
+        match self.workspace.dropdown_pick(index) {
+            Some((DropdownRow::Snippet(row), value)) => self.workspace.choose_for_snippet(row, &value),
+            Some((row, value)) => self.choose(row.key(), form::Choice::Word(value)),
+            None => {}
         }
         self.redraw();
     }

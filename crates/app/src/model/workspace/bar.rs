@@ -4,6 +4,8 @@
 //! its tab, this device's own.
 
 use super::{Effect, Workspace};
+use crate::language::Said;
+use crate::language::messages::refusals;
 use crate::model::git::{Ask, QUIET, Why};
 use crate::model::layout::{PaneId, Rect};
 use crate::model::machines::MachineId;
@@ -29,10 +31,10 @@ impl Workspace {
     /// Zoom the focused pane, or zoom it back (`pane.zoom`, the corner
     /// arrows): this device's own, never in the structure, and the
     /// terminal follows only if this pane drives it.
-    pub fn toggle_zoom(&mut self, pane: Option<PaneId>) -> Result<(), String> {
+    pub fn toggle_zoom(&mut self, pane: Option<PaneId>) -> Result<(), Said> {
         let pane = match pane.or(self.layout.focused()) {
             Some(p) if self.panes.contains_key(&p) => p,
-            _ => return Err("there's no pane to zoom".into()),
+            _ => return Err(refusals::no_pane().into()),
         };
         if self.zoomed_pane() == Some(pane) {
             self.win_mut().zoomed = None;
@@ -152,7 +154,18 @@ impl Workspace {
 mod tests {
     use super::super::tests::{connected_one, live};
     use super::*;
+    use crate::model::pane::DriveAction;
+    use crate::model::panebar::Bar;
     use std::time::Duration;
+
+    /// What the bar says of who drives, its action with it.
+    fn driver(bar: &Bar) -> Option<String> {
+        bar.driver.as_ref().map(|driver| driver.whole().in_english())
+    }
+
+    fn action(bar: &Bar) -> Option<DriveAction> {
+        bar.driver.as_ref().and_then(|driver| driver.offer.as_ref()).map(|offer| offer.action)
+    }
 
     fn git_effects(effects: &[Effect]) -> Vec<String> {
         effects
@@ -244,7 +257,7 @@ mod tests {
         assert_eq!(names, ["kai", "mia", "bob", "ana", "me"]);
         assert_eq!(b.drawn().len(), 3);
         assert_eq!(b.more(), 2);
-        assert_eq!(b.more_tooltip(), "and ana, you");
+        assert_eq!(b.more_tooltip().in_english(), "and ana, you");
         assert!(b.people[0].looking && b.people[1..].iter().all(|a| !a.looking));
         let colours: std::collections::BTreeSet<usize> = b.people.iter().map(|a| a.colour).collect();
         assert_eq!(colours.len(), 5, "five people, five colours");
@@ -258,24 +271,24 @@ mod tests {
         assert_eq!(b.driver_colour, Some(b.people[0].colour));
         assert_eq!(b.ring, Some(Ring::Driver(b.people[0].colour)));
         // The board's words, the link last: an owner takes.
-        assert_eq!(b.driver.as_deref(), Some("kai drives · take"));
-        assert_eq!(b.link.as_deref(), Some("take"));
+        assert_eq!(driver(&b).as_deref(), Some("kai drives · take"));
+        assert_eq!(action(&b), Some(DriveAction::Take));
         // You drive while others watch: "you drive · hand back".
         let p = w.panes.get_mut(&pane).unwrap();
         p.presence.driver = Some(crate::model::pane::driver_for_tests("me", true, me.fingerprint));
         let b = bar(&w, &w.panes[&pane]);
-        assert_eq!(b.driver.as_deref(), Some("you drive · hand back"));
+        assert_eq!(driver(&b).as_deref(), Some("you drive · hand back"));
         // Nobody drives: the first key takes it (D26).
         w.panes.get_mut(&pane).unwrap().presence.driver = None;
         let b = bar(&w, &w.panes[&pane]);
-        assert_eq!((b.driver.as_deref(), b.link.as_deref()), (Some("nobody drives · type to drive"), None));
+        assert_eq!((driver(&b).as_deref(), action(&b)), (Some("nobody drives · type to drive"), None));
         // Keys typed while someone else drives: said in the needs-you colour.
         let p = w.panes.get_mut(&pane).unwrap();
         p.presence.driver = Some(crate::model::pane::driver_for_tests("kai", false, kai.fingerprint));
         assert!(w.type_bytes(b"x".to_vec()).is_none(), "nothing sent");
         let b = bar(&w, &w.panes[&pane]);
         assert!(b.needs_you, "{b:?}");
-        assert_eq!(b.driver.as_deref(), Some("kai drives: your keys go nowhere · ⌘J take"));
+        assert_eq!(driver(&b).as_deref(), Some("kai drives: your keys go nowhere · ⌘J take"));
     }
 
     #[test]

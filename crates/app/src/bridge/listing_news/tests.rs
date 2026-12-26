@@ -86,6 +86,35 @@ fn a_removal_is_told_before_the_list_without_its_terminal() {
     assert!(removal.is_some_and(|r| Some(r) < list), "{:?}", told.notices);
 }
 
+#[test]
+fn handover_privacy_is_unknown_on_a_peer_without_shared_capability() {
+    for (lacks, expected) in [(&["shared"][..], false), (&["checked-agent-handover"][..], false), (&[][..], true)] {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let _entered = runtime.enter();
+        let connection = Connection {
+            build: released("aaaaaaa"),
+            files: None,
+            forwards: Vec::new(),
+            lacks,
+            sessions: vec![api()],
+            then: Vec::new(),
+        };
+        let played = play(vec![connection]);
+        let mut options = yori_client::Options::new(&played.home);
+        options.start_again = false;
+        let (woken, wakes) = std::sync::mpsc::channel();
+        let mut bridge = Bridge::start(options, move || {
+            let _ = woken.send(());
+        })
+        .unwrap();
+        let mut told = Told { bridge: &mut bridge, wakes, notices: Vec::new() };
+        told.until("privacy capability", |notice| {
+            matches!(notice,
+            Notice::SessionPrivacyKnown { known, .. } if *known == expected)
+        });
+    }
+}
+
 /// What the bridge told, in order.
 struct Told<'a> {
     bridge: &'a mut Bridge,

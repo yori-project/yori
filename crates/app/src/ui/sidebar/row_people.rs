@@ -3,6 +3,7 @@
 //! card, or the list of the rest.
 
 use super::icons::avatar;
+use crate::language::{Said, Theirs};
 use crate::model::layout::Rect;
 use crate::model::machines::{MachineView, SessionView};
 use crate::model::person_card::{Place, SidebarRow};
@@ -39,7 +40,7 @@ pub(super) struct RowLook {
 
 /// What a row's people answer a click at: pushed after the row's own, so
 /// they win over it.
-pub(super) type Hits = Vec<(Rect, Target, String)>;
+pub(super) type Hits = Vec<(Rect, Target, Said)>;
 
 impl RowPeople {
     /// The others in `session` on `m`, as `w` has them, on its `row`.
@@ -75,7 +76,15 @@ impl RowPeople {
         if let Some(plus) = self.plus() {
             let mw = fonts.measure(Face::Ui, at.small, &plus);
             let b = baseline(fonts, Face::Ui, at.small, at.row.y, rows::ROW);
-            super::text(s, right - mw, b, Face::Ui, at.small, at.label.with_alpha(at.alpha), plus);
+            super::text(
+                s,
+                right - mw,
+                b,
+                Face::Ui,
+                at.small,
+                at.label.with_alpha(at.alpha),
+                look.show(Theirs::number(plus)),
+            );
             let more = Place::SessionMore {
                 machine: self.machine.clone(),
                 session: self.session.clone(),
@@ -110,8 +119,8 @@ impl RowPeople {
 }
 
 /// Push a row's people's hits, after the row's own.
-pub(super) fn push_hits(s: &mut Scene, hits: Hits) {
+pub(super) fn push_hits(s: &mut Scene, look: &Look, hits: Hits) {
     for (rect, target, label) in hits {
-        s.hit_area(rect, target, label);
+        s.hit_area(rect, target, look.show(label));
     }
 }

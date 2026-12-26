@@ -1,5 +1,6 @@
 use super::super::listing::tests::{BASE, listed, repository, worktree};
 use super::*;
+use crate::language::InEnglish as _;
 use yori_client::worktrees::Facts;
 
 const DAY: u64 = 86_400_000;
@@ -46,7 +47,7 @@ fn the_biggest_come_first_repositories_by_their_worktrees_together_and_the_unmea
     let headings: Vec<String> = rows(&list)
         .iter()
         .filter_map(|row| match row {
-            Row::Repository { worktrees, size, .. } => Some(heading_words(*worktrees, *size)),
+            Row::Repository { worktrees, size, .. } => Some(heading_words(*worktrees, *size).in_english()),
             Row::Worktree(_) => None,
         })
         .collect();
@@ -62,13 +63,14 @@ fn a_card_says_its_size_or_that_it_is_being_measured_or_for_good_that_it_isnt_kn
     let stuck = Worktree { size: DiskSize::Unknown, ..worktree("/h/stuck", "b") };
     let trees = vec![stuck, sized("/h/new", None), sized("/h/links", Some(19_200))];
     let list = listed(vec![repository("/h/api", trees)]);
-    let said: Vec<(String, String)> = lines(&list).iter().map(|l| (l.name.clone(), size_words(l.size))).collect();
+    let said: Vec<(String, String)> =
+        lines(&list).iter().map(|l| (l.name.clone(), size_words(l.size).in_english())).collect();
     // What has no bytes comes last, as the daemon listed it.
     let cards = [("links", "19.2 GB"), ("stuck", "size unknown"), ("new", "measuring…")];
     assert_eq!(said, cards.map(|(name, size)| (name.to_string(), size.to_string())));
     // A repository says so too, once none of its worktrees is still measured.
     let heading = |list: &Worktrees| match &rows(list)[0] {
-        Row::Repository { worktrees, size, .. } => heading_words(*worktrees, *size),
+        Row::Repository { worktrees, size, .. } => heading_words(*worktrees, *size).in_english(),
         Row::Worktree(_) => panic!("no heading"),
     };
     assert_eq!(heading(&list), "3 worktrees · measuring…");
@@ -87,16 +89,16 @@ fn a_card_says_the_daemons_facts_in_the_sidebars_ages() {
     let mut list = listed(vec![repository("/h/yori", vec![links])]);
     list.now = 3 * DAY + 7_200_000;
     let line = &lines(&list)[0];
-    assert_eq!((line.name.as_str(), line.head.as_str()), ("yori-links", "feat/links"));
+    assert_eq!((line.name.as_str(), line.head.in_english().as_str()), ("yori-links", "feat/links"));
     let age = |at: Option<u64>, since: u64| at.map(|at| Age::of(at, &list, Duration::from_secs(since)).short);
-    assert_eq!(age(line.made, 0).as_deref(), Some("2d ago"));
-    assert_eq!(age(line.last_commit, 0).as_deref(), Some("2h ago"));
+    assert_eq!(age(line.made, 0).in_english().as_deref(), Some("2d ago"));
+    assert_eq!(age(line.last_commit, 0).in_english().as_deref(), Some("2h ago"));
     // The list held for an hour: its ages have moved on by that.
-    assert_eq!(age(line.last_commit, 3600).as_deref(), Some("3h ago"));
+    assert_eq!(age(line.last_commit, 3600).in_english().as_deref(), Some("3h ago"));
     let against = line.against.as_ref().unwrap();
     assert_eq!(
-        (against.base.as_str(), against.ahead(), against.files()),
-        ("main", "1 ahead".into(), "in 6 files".into())
+        (against.base.as_str(), against.ahead().in_english(), against.files().in_english()),
+        ("main", "1 ahead".into(), "6 files".into())
     );
     assert_eq!(line.uncommitted, Some(11));
     assert_eq!(line.terminals, [TerminalId::new("web")]);
@@ -121,10 +123,13 @@ fn marks_come_from_what_the_daemon_said_and_nothing_to_lose_needs_a_comparison()
     assert_eq!(of("at").marks, [], "not compared: never nothing to lose");
     assert_eq!(of("broken").marks, [Mark::FolderGone]);
     assert_eq!(
-        (of("at").head.as_str(), &of("at").against, of("at").uncommitted),
+        (of("at").head.in_english().as_str(), &of("at").against, of("at").uncommitted),
         ("detached at 3f2a9c1", &None, Some(0))
     );
-    assert_eq!((of("broken").unreadable.as_deref(), of("broken").uncommitted), (Some("index file corrupt"), None));
+    assert_eq!(
+        (of("broken").unreadable.as_ref().in_english().as_deref(), of("broken").uncommitted),
+        (Some("index file corrupt"), None)
+    );
 }
 
 #[test]
@@ -133,13 +138,13 @@ fn the_heading_counts_linked_worktrees_and_says_when_the_search_ran() {
     list.searched_at = DAY;
     list.now = DAY + 200_000;
     let since = Duration::from_secs;
-    assert_eq!(summary(&list, since(0)), "1 linked worktree in 1 repository · searched 3m ago");
-    assert_eq!(summary(&list, since(120)), "1 linked worktree in 1 repository · searched 5m ago");
+    assert_eq!(summary(&list, since(0)).in_english(), "1 linked worktree in 1 repository · searched 3m ago");
+    assert_eq!(summary(&list, since(120)).in_english(), "1 linked worktree in 1 repository · searched 5m ago");
     list.cut = true;
     list.repositories.clear();
     list.now = DAY;
     assert_eq!(
-        summary(&list, since(0)),
+        summary(&list, since(0)).in_english(),
         "0 linked worktrees in 0 repositories · searched just now · the search was cut short: there may be more"
     );
 }
@@ -151,4 +156,11 @@ fn a_bare_repository_heads_its_worktrees_as_any_other() {
     let all = rows(&listed(vec![bare]));
     assert!(matches!(&all[0], Row::Repository { bare: true, name, worktrees: 1, .. } if name == "api.git"));
     assert_eq!(all.len(), 2);
+}
+
+#[test]
+fn a_size_reads_as_the_daemons_command_prints_it() {
+    for bytes in [0, 499_999, 500_000, 104_000_000, 999_499_999, 999_500_000, 1_049_999_999, 19_250_000_000] {
+        assert_eq!(disk_size(bytes).in_english(), yori_client::worktrees::disk_size(bytes), "{bytes}");
+    }
 }

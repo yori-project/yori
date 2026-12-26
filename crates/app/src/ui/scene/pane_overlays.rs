@@ -5,61 +5,34 @@
 use super::item::Item;
 use super::target::Target;
 use super::{Look, Scene, baseline, over};
+use crate::language::messages::{panes, words};
+use crate::language::{Languages, Said, Shown, Theirs};
+use crate::model::commands::Command;
+use crate::model::keymap::with_keys;
 use crate::model::layout::Rect;
-use crate::model::pane::Pane;
+use crate::model::pane::called;
+use crate::model::pane::{Announced, Pane, Remark};
 use crate::model::person_card::Place;
 use crate::model::presence::Avatar;
 use crate::model::theme::Rgba;
 use crate::model::workspace::{Prompt, Workspace};
+use crate::ui::text::wrap::{rows, trimmed};
 use crate::ui::text::{Face, Fonts};
 
-/// A note at the bottom of a pane's terminal: the card's
-/// style, no buttons, centred, at most the pane's width less 16 px. Where
-/// one line is too narrow it says `short` (the same, shorter, its action
-/// kept), else wraps to two lines, never cutting the action or the pane it
-/// names. The lines drawn.
-pub(super) fn note_card(
-    s: &mut Scene,
-    look: &Look,
-    fonts: &mut Fonts,
-    inner: Rect,
-    text: &str,
-    short: Option<&str>,
-    needs_you: bool,
-) -> Vec<String> {
+/// `note` at the bottom of a pane's terminal: the card's
+/// style, no buttons, centred, at most the pane's width less 16 px. The lines
+/// drawn.
+pub(super) fn note_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: Rect, note: &Announced) -> Vec<String> {
     let ui = &look.theme.ui;
     let size = look.ui_size * 12.0 / 13.0;
     let room = (inner.w - 16.0 - 24.0).max(0.0);
-    let fits = |fonts: &mut Fonts, t: &str| fonts.measure(Face::Ui, size, t) <= room;
-    let lines: Vec<String> = match short {
-        _ if fits(fonts, text) => vec![text.to_string()],
-        Some(short) if fits(fonts, short) => vec![short.to_string()],
-        _ => {
-            // Two lines: as many words as fit on the first, the rest on
-            // the second, its end (the action, the pane) kept whole.
-            let words: Vec<&str> = text.split(' ').collect();
-            let mut first = String::new();
-            let mut taken = 0;
-            for w in &words {
-                let tried = if first.is_empty() { w.to_string() } else { format!("{first} {w}") };
-                if !first.is_empty() && !fits(fonts, &tried) {
-                    break;
-                }
-                first = tried;
-                taken += 1;
-            }
-            let rest = words[taken.min(words.len())..].join(" ");
-            let first = fonts.fit(Face::Ui, size, &first, room);
-            let rest = crate::ui::panebar::fit_keeping_action(fonts, Face::Ui, size, &rest, None, room);
-            if rest.is_empty() { vec![first] } else { vec![first, rest] }
-        }
-    };
-    let tw = lines.iter().map(|l| fonts.measure(Face::Ui, size, l)).fold(0.0, f32::max);
+    let lines = note_lines(fonts, look.languages, &note.says, size, room);
+    let tw = lines.iter().map(|l| fonts.measure(Face::Ui, size, l.text())).fold(0.0, f32::max);
     let line_h = 18.0;
     let h = 12.0 + line_h * lines.len() as f32;
     let card = Rect::new((inner.x + (inner.w - tw - 24.0) / 2.0).round(), inner.bottom() - 8.0 - h, tw + 24.0, h);
     let (border, colour) =
-        if needs_you { (ui.needs_you.with_alpha(0.45), ui.needs_you_text) } else { (ui.dialog_border, ui.text) };
+        if note.needs_you { (ui.needs_you.with_alpha(0.45), ui.needs_you_text) } else { (ui.dialog_border, ui.text) };
     s.boxed(card, ui.dialog, border, 1.0, 8.0);
     for (i, line) in lines.iter().enumerate() {
         s.items.push(Item::Text {
@@ -72,7 +45,30 @@ pub(super) fn note_card(
             text: line.clone(),
         });
     }
-    lines
+    lines.iter().map(|line| line.text().to_string()).collect()
+}
+
+/// What a note saying `says` has on its lines, `room` wide: all of it on one,
+/// else said shorter, else its words on one line and its action whole on the
+/// next, or, with no action, at most two lines of the words.
+fn note_lines(fonts: &mut Fonts, languages: &Languages, says: &Remark, size: f32, room: f32) -> Vec<Shown> {
+    let whole = languages.show(&says.whole());
+    let short = says.whole_short().map(|short| languages.show(&short));
+    for line in std::iter::once(&whole).chain(&short) {
+        if fonts.measure(Face::Ui, size, line.text()) <= room {
+            return vec![line.clone()];
+        }
+    }
+    if let Some(offer) = &says.offer {
+        let words = languages.show(says.short.as_ref().unwrap_or(&says.words));
+        let action = languages.show(&offer.words());
+        return vec![fonts.fit_shown(Face::Ui, size, words, room), fonts.fit_shown(Face::Ui, size, action, room)];
+    }
+    let text = whole.text();
+    let rows = rows(text, |row| fonts.measure(Face::Ui, size, text[row].trim_end()) <= room);
+    let second = rows.get(1).map(|row| row.start..text.len());
+    let lines = rows.first().cloned().into_iter().chain(second).map(|row| whole.part(trimmed(text, row)));
+    lines.map(|line| fonts.fit_shown(Face::Ui, size, line, room)).collect()
 }
 
 /// The driver's card (the hand-off board's): at the bottom
@@ -99,30 +95,11 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
     let asker = crate::model::panebar::asker(w, pane);
     let avatar = asker.as_ref().map(|a| ask_avatar(s, look, fonts, a, (card.x + pad, y)));
     // "kai asks to drive", the name told apart by its fingerprint's ends.
-    let name = if first.name.is_empty() { "someone".to_string() } else { first.name.clone() };
     let x = card.x + pad + 28.0 + 10.0;
     let room = (card.right() - pad - x).max(0.0);
-    let nw = fonts.measure(Face::UiSemibold, base, &name).min(room);
     let line = baseline(fonts, Face::Ui, base, y, 28.0);
-    s.items.push(Item::Text {
-        x,
-        baseline: line,
-        face: Face::UiSemibold,
-        size: base,
-        spacing: 0.0,
-        colour: ui.text,
-        text: fonts.fit(Face::UiSemibold, base, &name, room),
-    });
-    let rest = fonts.fit(Face::Ui, base, " asks to drive", (room - nw).max(0.0));
-    s.items.push(Item::Text {
-        x: x + nw,
-        baseline: line,
-        face: Face::Ui,
-        size: base,
-        spacing: 0.0,
-        colour: ui.text,
-        text: rest,
-    });
+    let asks = look.show(panes::asks_line(called(Some(&first.name))));
+    draw_with_name(s, fonts, asks, (x, line, room), (base, ui.text));
     if let Some(f) = first.fingerprint {
         let ends = f.short();
         let ew = fonts.measure(Face::Ui, small, &ends);
@@ -133,13 +110,14 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
             size: small,
             spacing: 0.0,
             colour: ui.label,
-            text: if ew <= room { ends } else { String::new() },
+            text: if ew <= room { look.show(Theirs::id(ends)) } else { Shown::default() },
         });
     }
     y += 28.0 + 12.0;
     if others > 0 {
-        let names: Vec<String> = askers[1..].iter().map(|m| m.name.clone()).collect();
-        let more = if others == 1 { "and 1 other".to_string() } else { format!("and {others} others") };
+        let names = askers[1..].iter().map(|m| called(Some(&m.name)));
+        let names = Said::list(names);
+        let more = look.show(panes::others(others as u64));
         s.items.push(Item::Text {
             x: card.x + pad,
             baseline: baseline(fonts, Face::Ui, small, y - 6.0, 18.0),
@@ -147,9 +125,13 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
             size: small,
             spacing: 0.0,
             colour: ui.muted,
-            text: fonts.fit(Face::Ui, small, &more, card.w - 2.0 * pad),
+            text: fonts.fit_shown(Face::Ui, small, more, card.w - 2.0 * pad),
         });
-        s.hit_area(Rect::new(card.x + pad, y - 6.0, card.w - 2.0 * pad, 18.0), Target::Pane(pane.id), names.join(", "));
+        s.hit_area(
+            Rect::new(card.x + pad, y - 6.0, card.w - 2.0 * pad, 18.0),
+            Target::Pane(pane.id),
+            names.map_or_else(Shown::default, |names| look.show(names)),
+        );
         y += 18.0;
     }
     // "Hand over" (the accent) and "Not now", side by side.
@@ -165,10 +147,12 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
     s.rect(over, fill, 8.0);
     let nfill = if hover(&Target::NotNow(pane.id)) { ui.selected } else { Rgba::default() };
     s.boxed(not_now, nfill, ui.dialog_border, 1.0, 8.0);
-    for (r, label, colour, face) in
-        [(over, "Hand over", ui.text_on_accent, Face::UiSemibold), (not_now, "Not now", ui.text, Face::Ui)]
-    {
-        let lw = fonts.measure(face, base, label).min(r.w);
+    let hand_over = Command::HandOver.title();
+    for (r, label, colour, face) in [
+        (over, look.languages.show(&hand_over), ui.text_on_accent, Face::UiSemibold),
+        (not_now, look.show(panes::not_now()), ui.text, Face::Ui),
+    ] {
+        let lw = fonts.measure(face, base, label.text()).min(r.w);
         s.items.push(Item::Text {
             x: (r.x + (r.w - lw) / 2.0).round(),
             baseline: baseline(fonts, face, base, r.y, r.h),
@@ -176,20 +160,21 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
             size: base,
             spacing: 0.0,
             colour,
-            text: fonts.fit(face, base, label, r.w),
+            text: fonts.fit_shown(face, base, label, r.w),
         });
     }
-    let key = w.keymap.label(crate::model::commands::Command::HandOver).unwrap_or_default();
-    s.hit_area(over, Target::HandOver(pane.id), format!("Hand over {key}").trim_end().to_string());
-    s.hit_area(not_now, Target::NotNow(pane.id), "Not now");
+    let keys = w.keymap.label(Command::HandOver);
+    s.hit_area(over, Target::HandOver(pane.id), look.show(with_keys(hand_over, keys.clone())));
+    s.hit_area(not_now, Target::NotNow(pane.id), look.show(panes::not_now()));
     // The asker's card, over the card's own.
     if let (Some(a), Some(c)) = (&asker, avatar)
         && let Some(key) = a.key
     {
-        s.hit_area(c, Target::Person(Place::Asker { pane: pane.id, key }), a.tooltip());
+        s.hit_area(c, Target::Person(Place::Asker { pane: pane.id, key }), look.show(a.tooltip()));
     }
     y += 36.0 + 12.0;
-    let hint = format!("{key} hands over from the keyboard");
+    let Some(keys) = keys else { return };
+    let hint = look.show(panes::hands_over(Theirs::keys(keys)));
     s.items.push(Item::Text {
         x: card.x + pad,
         baseline: baseline(fonts, Face::Ui, small, y - 4.0, 16.0),
@@ -197,8 +182,29 @@ pub(super) fn ask_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fo
         size: small,
         spacing: 0.0,
         colour: ui.muted,
-        text: fonts.fit(Face::Ui, small, hint.trim_start(), card.w - 2.0 * pad),
+        text: fonts.fit_shown(Face::Ui, small, hint, card.w - 2.0 * pad),
     });
+}
+
+/// `words`, which name someone, in one line from `x` on `baseline`, cut to
+/// `room`: the name heavier than the rest, wherever the language puts it.
+fn draw_with_name(
+    s: &mut Scene,
+    fonts: &mut Fonts,
+    words: Shown,
+    (x, baseline, room): (f32, f32, f32),
+    (size, colour): (f32, Rgba),
+) {
+    let whole = words.text();
+    let name = words.first_value().unwrap_or(0..0);
+    let parts = [0..name.start, name.clone(), name.end..whole.len()].map(|part| whole[part].to_string());
+    let (mut x, end) = (x, x + room);
+    for (part, face) in words.split(parts.into()).into_iter().zip([Face::Ui, Face::UiSemibold, Face::Ui]) {
+        let text = fonts.fit_shown(face, size, part, (end - x).max(0.0));
+        let width = fonts.measure(face, size, text.text());
+        s.items.push(Item::Text { x, baseline, face, size, spacing: 0.0, colour, text });
+        x += width;
+    }
 }
 
 /// The asker's avatar on the driver's card, 28 px, in their colour, with
@@ -217,7 +223,7 @@ fn ask_avatar(s: &mut Scene, look: &Look, fonts: &mut Fonts, a: &Avatar, at: (f3
         size,
         spacing: 0.0,
         colour: theme.initials(a.colour),
-        text: a.initials.clone(),
+        text: look.show(Theirs::initials(&a.initials)),
     });
     c
 }
@@ -227,30 +233,39 @@ fn over_colour(top: Rgba, below: Rgba) -> Rgba {
     over(top, below)
 }
 
-/// The open question over `inner`: its line, then its confirm and Cancel;
+/// A line of a question.
+const QUESTION_LINE: f32 = 20.0;
+
+/// The open question over `inner`: all of it, in as many lines as it takes
+/// (it is read before it is confirmed), then its confirm and Cancel;
 /// a dimmed confirm is drawn muted, why beside it.
 pub(super) fn prompt_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: Rect, prompt: &Prompt) {
-    let (text, confirm) = (prompt.text.as_str(), prompt.confirm.as_str());
+    let show = |said: &Said| look.languages.show(said);
     let ui = &look.theme.ui;
     let base = look.ui_size;
     let width = (inner.w - 16.0).clamp(0.0, 460.0);
-    let card = Rect::new(inner.x + (inner.w - width) / 2.0, inner.bottom() - 84.0, width, 76.0);
+    let lines = fonts.wrap(Face::Ui, base, &show(&prompt.text), width - 24.0);
+    let height = 56.0 + lines.len() as f32 * QUESTION_LINE;
+    let card = Rect::new(inner.x + (inner.w - width) / 2.0, inner.bottom() - 8.0 - height, width, height);
     s.boxed(card, ui.selected, ui.button_border, 1.0, 7.0);
-    let fitted = fonts.fit(Face::Ui, base, text, card.w - 24.0);
-    s.items.push(Item::Text {
-        x: card.x + 12.0,
-        baseline: baseline(fonts, Face::Ui, base, card.y + 8.0, 22.0),
-        face: Face::Ui,
-        size: base,
-        spacing: 0.0,
-        colour: ui.text,
-        text: fitted,
-    });
+    for (n, line) in lines.into_iter().enumerate() {
+        s.items.push(Item::Text {
+            x: card.x + 12.0,
+            baseline: baseline(fonts, Face::Ui, base, card.y + 9.0 + n as f32 * QUESTION_LINE, QUESTION_LINE),
+            face: Face::Ui,
+            size: base,
+            spacing: 0.0,
+            colour: ui.text,
+            text: line,
+        });
+    }
     let small = base * 12.0 / 13.0;
     let mut x = card.right() - 12.0;
     let yes = if prompt.dimmed.is_some() { ui.muted } else { ui.needs_you_text };
-    for (label, target, colour) in [(confirm, Target::PromptYes, yes), ("Cancel", Target::PromptNo, ui.muted)] {
-        let tw = fonts.measure(Face::UiMedium, small, label);
+    for (label, target, colour) in
+        [(show(&prompt.confirm), Target::PromptYes, yes), (look.show(words::cancel()), Target::PromptNo, ui.muted)]
+    {
+        let tw = fonts.measure(Face::UiMedium, small, label.text());
         let b = Rect::new(x - tw - 20.0, card.bottom() - 10.0 - 26.0, tw + 20.0, 26.0);
         let hovered = look.hover.as_ref() == Some(&target);
         s.boxed(b, if hovered { ui.button_border } else { Rgba::default() }, ui.button_border, 1.0, 7.0);
@@ -261,14 +276,13 @@ pub(super) fn prompt_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: 
             size: small,
             spacing: 0.0,
             colour,
-            text: label.to_string(),
+            text: label.clone(),
         });
-        let name = label.to_string();
-        s.hit_area(b, target, name);
+        s.hit_area(b, target, label);
         x = b.x - 8.0;
     }
     if let Some(why) = &prompt.dimmed {
-        let fitted = fonts.fit(Face::Ui, small, why, (x - card.x - 12.0).max(0.0));
+        let fitted = fonts.fit_shown(Face::Ui, small, show(why), (x - card.x - 12.0).max(0.0));
         s.items.push(Item::Text {
             x: card.x + 12.0,
             baseline: baseline(fonts, Face::Ui, small, card.bottom() - 10.0 - 26.0, 26.0),
@@ -278,5 +292,21 @@ pub(super) fn prompt_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: 
             colour: ui.muted,
             text: fitted,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_note_on_two_lines_is_cut_only_where_words_are_missing() {
+        let (languages, mut fonts) = (Languages::default(), Fonts::bundled());
+        let says = Remark::plain(panes::detached());
+        let mut lines = |room| note_lines(&mut fonts, &languages, &says, 13.0, room);
+        let whole = lines(150.0);
+        assert_eq!(whole.iter().map(Shown::text).collect::<Vec<_>>().join(" "), "detached: its terminal keeps running");
+        assert_eq!(whole.iter().map(Shown::is_cut).collect::<Vec<_>>(), [false, false]);
+        assert!(lines(60.0)[1].is_cut());
     }
 }

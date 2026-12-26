@@ -1,15 +1,37 @@
 //! What one sidebar row is.
 
+use crate::language::Said;
+use crate::language::messages::{panes, sidebar};
 use crate::model::machines::{KeptUnseen, MachineId};
 use std::path::PathBuf;
 use yori_client::agents::State;
 use yori_client::{GroupId, PinId, SessionId, TerminalId};
 
+/// A section of the sidebar with a label over it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Section {
+    /// What others share with this home.
+    Shared,
+    /// The agents, wherever they run.
+    Agents,
+}
+
+impl Section {
+    /// Its label.
+    pub fn label(self) -> Said {
+        match self {
+            Section::Shared => sidebar::shared_with_you(),
+            Section::Agents => panes::agents(),
+        }
+        .into()
+    }
+}
+
 /// What one row is.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Row {
     /// A section's label: "SHARED WITH YOU", "AGENTS".
-    Section(String),
+    Section(Section),
     /// A machine.
     Machine(MachineId),
     /// "Sessions", under a machine, on its tree guide.
@@ -129,7 +151,7 @@ pub enum Row {
         /// The folder.
         folder: String,
         /// The words.
-        text: String,
+        text: Said,
         /// How deep its rows are.
         depth: usize,
     },
@@ -139,9 +161,9 @@ impl Row {
     /// What a row of plain words under a machine says: how many of its
     /// terminals aren't drawn, or what it keeps unseen; none for any other
     /// row.
-    pub fn note(&self) -> Option<String> {
+    pub fn note(&self) -> Option<Said> {
         match self {
-            Row::More { hidden, .. } => Some(format!("{hidden} more: find them with Jump anywhere")),
+            Row::More { hidden, .. } => Some(sidebar::more_in_jump(*hidden as u64).into()),
             Row::KeptUnseen { kept, .. } => kept.words(),
             _ => None,
         }

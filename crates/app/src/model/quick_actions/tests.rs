@@ -50,7 +50,15 @@ fn read(text: &str) -> QuickActions {
 }
 
 fn problems(text: &str) -> Vec<String> {
-    parse(text, &Surfaces::default()).unwrap().problems.iter().map(ToString::to_string).collect()
+    parse(text, &Surfaces::default())
+        .unwrap()
+        .problems
+        .into_iter()
+        .map(|p| match p.line {
+            Some(l) => format!("line {l}: {}", p.message.in_english()),
+            None => p.message.in_english(),
+        })
+        .collect()
 }
 
 fn action(id: &str, rest: &str) -> String {
@@ -383,7 +391,7 @@ items = [\"builtin:copy-path\"]
             tint: Tint::Purple,
         }
     );
-    let messages: Vec<&str> = parsed.problems.iter().map(|p| p.message.as_str()).collect();
+    let messages: Vec<String> = parsed.problems.iter().map(|p| p.message.in_english()).collect();
     assert!(messages.iter().any(|m| m.contains("contain itself")), "{messages:?}");
     assert!(messages.iter().any(|m| m.contains("other groups")), "{messages:?}");
     assert!(messages.iter().any(|m| m.contains("missing")), "{messages:?}");

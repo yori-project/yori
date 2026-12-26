@@ -23,7 +23,7 @@ pub enum UserEvent {
         /// Where it goes.
         to: PasteTo,
         /// What the clipboard held.
-        text: Result<String, String>,
+        text: Result<String, crate::language::Said>,
     },
     /// The fonts thread knows more of the installed fonts.
     Fonts,
@@ -31,6 +31,8 @@ pub enum UserEvent {
     Config(config::Notice),
     /// The terminal font the settings name, found and read on a thread of its own.
     Mono(text::MonoFaces),
+    /// How finding or fetching the font a language needs goes.
+    LanguageFont(crate::model::workspace::Attempt, super::language_font::Heard),
     /// What the desktop said of an agent's notification.
     Notification(notify::Heard),
     /// A usage report is due: the machines are to be gathered for this round.
@@ -67,6 +69,8 @@ pub enum PasteTo {
         /// The draft's number.
         draft: u64,
     },
+    /// The original review lifetime and observation generation of an editor paste.
+    Handover(crate::model::handover::ownership::ClipboardTarget),
 }
 
 impl UserEvent {
@@ -94,6 +98,7 @@ impl UserEvent {
             UserEvent::Fonts => "the installed fonts read",
             UserEvent::Config(_) => "the settings",
             UserEvent::Mono(_) => "the terminal font found",
+            UserEvent::LanguageFont(..) => "the language's font",
             UserEvent::GatherUsage(_) => "a usage report due",
             _ => return None,
         })

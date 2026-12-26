@@ -5,6 +5,7 @@ use super::super::files as f;
 use super::super::machines::MachineId;
 use super::super::sidebar::Row;
 use super::Workspace;
+use crate::model::sidebar::Section;
 use yori_client::PinId;
 
 impl Workspace {
@@ -63,18 +64,18 @@ impl Workspace {
         }
     }
 
-    /// Show the section `label` starts ("SHARED WITH YOU", "AGENTS"): the
+    /// Show `section`: the
     /// full sidebar, scrolled to it (the rail's icons).
-    pub fn reveal_section(&mut self, label: &str) {
+    pub fn reveal_section(&mut self, section: Section) {
         self.open_sidebar();
         // The agents panel is always in view, at the foot.
-        if label == "AGENTS" {
+        if section == Section::Agents {
             self.win_mut().agents_scroll = 0.0;
             return;
         }
         let (rows, total) = super::super::sidebar::rows(self);
         let view = super::super::sidebar::split(self, self.win().window.1).machines;
-        let at = rows.iter().find(|r| matches!(&r.row, super::super::sidebar::Row::Section(s) if s.starts_with(label)));
+        let at = rows.iter().find(|r| matches!(&r.row, super::super::sidebar::Row::Section(s) if *s == section));
         if let Some(r) = at {
             self.win_mut().sidebar_scroll = r.y.min((total - view).max(0.0));
             self.win_mut().sidebar_anchor = None;

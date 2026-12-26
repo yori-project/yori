@@ -5,6 +5,9 @@ use super::super::commands::{Command, CommandGroup};
 use super::super::layout::{PaneId, Rect};
 use super::super::machines::MachineId;
 use super::{Daemon, Workspace};
+use crate::language::messages::refusals;
+use crate::language::{Said, Theirs};
+use crate::model::machines::MachineView;
 
 use std::path::PathBuf;
 
@@ -16,12 +19,18 @@ impl Workspace {
     /// Run `command`, with `args` where it takes one. A command that can't
     /// run says why and changes nothing (product.md: unknown input never
     /// falls back to "the current thing").
-    pub fn run(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    pub fn run(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
+        self.run_checked(|w| w.command(command, args))
+    }
+
+    /// Commands and pane menu actions with a captured target respect the
+    /// same prompt and report their result in the same window.
+    pub(super) fn run_checked(&mut self, action: impl FnOnce(&mut Self) -> Result<(), Said>) -> Result<(), Said> {
         self.version += 1;
         if self.win().prompt.is_some() {
-            return Err("answer the question first".into());
+            return Err(refusals::answer_first().into());
         }
-        let result = self.command(command, args);
+        let result = action(self);
         match &result {
             Ok(()) => self.win_mut().message = None,
             Err(why) => self.win_mut().message = Some(why.clone()),
@@ -34,13 +43,14 @@ impl Workspace {
     /// reached now ("lab isn't answering"): such a refusal goes from the
     /// footer once that machine's state changes, never left
     /// behind.
-    pub(super) fn refusal_about(&self, why: &str) -> Option<MachineId> {
-        self.machines.list.iter().find(|m| m.reach.refusal(&m.name).as_deref() == Some(why)).map(|m| m.id.clone())
+    pub(super) fn refusal_about(&self, why: &Said) -> Option<MachineId> {
+        let about = |m: &&MachineView| m.reach.refusal(&m.name).as_ref() == Some(why);
+        self.machines.list.iter().find(about).map(|m| m.id.clone())
     }
 
     /// What `command` does (`Workspace::run` says its refusal): its
     /// group's handler runs it.
-    fn command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    fn command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         match command.group() {
             CommandGroup::Window => self.window_command(command, args),
             CommandGroup::Tab => self.tab_command(command, args),
@@ -55,27 +65,25 @@ impl Workspace {
     }
 
     /// The machine a command's first argument names.
-    pub(super) fn machine_arg(&self, args: &[String], command: &str) -> Result<MachineId, String> {
+    pub(super) fn machine_arg(&self, args: &[String], command: &str) -> Result<MachineId, Said> {
         match args.first() {
             Some(who) => Ok(self.machines.find(who)?.id.clone()),
-            None => Err(format!("which machine? `{command}` needs its name")),
+            None => Err(refusals::usage(Theirs::code(format!("{command} <machine>"))).into()),
         }
     }
 
     /// Why nothing can be started on `machine` now, if it can't.
-    pub(super) fn refused_on(&self, machine: &MachineId) -> Option<String> {
+    pub(super) fn refused_on(&self, machine: &MachineId) -> Option<Said> {
         if machine == self.machines.local_id() {
             if self.machines.remote_only {
-                return Some(
-                    "this device runs in remote-only mode: start terminals on a paired Linux server".to_string(),
-                );
+                return Some(refusals::start_on_paired().into());
             }
             let lost = self.local_connection == Some(yori_client::Connection::Lost);
-            return (self.daemon != Daemon::Connected || lost).then(|| "not connected to the daemon".to_string());
+            return (self.daemon != Daemon::Connected || lost).then(|| refusals::not_connected().into());
         }
         match self.machines.get(machine) {
             Some(m) => m.reach.refusal(&m.name),
-            None => Some(self.removed(machine).unwrap_or_else(|| "that machine is no longer dialed".into())),
+            None => Some(self.removed(machine).unwrap_or_else(|| refusals::no_longer_dialed().into())),
         }
     }
 
@@ -89,8 +97,8 @@ impl Workspace {
         pane.folder.as_ref().map(PathBuf::from).filter(|f| f.is_absolute()).or(home)
     }
 
-    pub(super) fn step_pane(&mut self, step: isize) -> Result<(), String> {
-        let Some(focused) = self.layout.focused() else { return Err("there's no pane to move from".into()) };
+    pub(super) fn step_pane(&mut self, step: isize) -> Result<(), Said> {
+        let Some(focused) = self.layout.focused() else { return Err(refusals::no_pane().into()) };
         let order = super::super::layout::reading_order(&self.pane_rects_any());
         let Some(i) = order.iter().position(|p| *p == focused) else { return Ok(()) };
         let next = order[(i as isize + step).rem_euclid(order.len() as isize) as usize];

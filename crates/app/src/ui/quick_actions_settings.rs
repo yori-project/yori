@@ -10,6 +10,7 @@ mod preview;
 use super::canvas::{Canvas, Type};
 use super::scene::{Target, over};
 use super::text::Face;
+use crate::language::{Said, Shown};
 use crate::model::layout::Rect;
 use crate::model::quick_actions::{ActionKind, Glyph, InPane, Placed, Surface, Tint};
 use crate::model::workspace::Workspace;
@@ -141,12 +142,21 @@ pub(super) fn draw_pill(c: &mut Canvas, at: Rect, label: &str, hit: Hit, strong:
     c.s.rect(at, fill, at.h / 2.0);
     let set = Type { face: Face::UiMedium, size: c.look.ui_size * 12.0 / 13.0, colour: text_colour };
     let tw = c.measure(set, label);
-    c.text(Rect { x: at.x + (at.w - tw) / 2.0, ..at }, set, label.to_string());
-    c.s.hit_area(at, target, tip.to_string());
+    c.text(Rect { x: at.x + (at.w - tw) / 2.0, ..at }, set, shown_text(c, label));
+    c.s.hit_area(at, target, shown_text(c, tip));
 }
 
 pub(super) fn draw_section_label(c: &mut Canvas, text: &str, x: f32, y: f32, w: f32) -> f32 {
     let set = Type { face: Face::UiSemibold, size: c.look.ui_size * 11.0 / 13.0, colour: c.ui().label };
-    c.text(Rect::new(x, y, w, 15.0), set, text);
+    c.text(Rect::new(x, y, w, 15.0), set, shown_text(c, text));
     y + 17.0
+}
+
+pub(super) fn shown_text(c: &Canvas, text: impl Into<String>) -> Shown {
+    c.look.show(Said::AsSent(text.into()))
+}
+
+pub(super) fn fitted_text(c: &mut Canvas, row: Rect, set: Type, text: &str) -> f32 {
+    let words = shown_text(c, text);
+    c.fitted_shown(row, set, words)
 }

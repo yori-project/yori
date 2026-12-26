@@ -97,7 +97,9 @@ async fn during_refresh() {
     assert!(recv(&mut pending).await.is_none());
 }
 
-async fn next_list(notices: &mut mpsc::Receiver<Notice>) -> Result<yori_client::worktrees::Worktrees, String> {
+async fn next_list(
+    notices: &mut mpsc::Receiver<Notice>,
+) -> Result<yori_client::worktrees::Worktrees, crate::language::Said> {
     while let Some(notice) = notices.recv().await {
         if let Notice::Worktrees(WorktreesNotice::Listed { result, .. }) = notice {
             return result;

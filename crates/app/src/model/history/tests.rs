@@ -1,6 +1,7 @@
 //! The history tab's tests.
 
 use super::*;
+use crate::language::InEnglish as _;
 use crate::model::layout::PaneId;
 use yori_client::{ControlHow, ControlMove, Role, TerminalId};
 
@@ -94,7 +95,7 @@ fn a_live_entry_shows_at_the_top_for_its_own_session_only_and_once() {
     assert!(v.on_entry(&SessionId::new("#1"), joined(3, 3)));
     assert!(!v.on_entry(&SessionId::new("#1"), joined(3, 3)), "the same entry once");
     assert_eq!(numbers(&v), [3, 2, 1]);
-    assert_eq!(v.lines()[0].text, "kai joined as an editor");
+    assert_eq!(v.lines()[0].text.in_english(), "kai joined as an editor");
     // A typing entry heard again with a higher count is shown in its
     // place.
     let typed = |times| HistoryEntry {
@@ -117,7 +118,7 @@ fn a_live_entry_shows_at_the_top_for_its_own_session_only_and_once() {
     assert!(!v.on_entry(&SessionId::new("#1"), typed(12)), "the same again");
     assert_eq!(v.scroll, 3, "an entry in its place moves nothing");
     assert_eq!(numbers(&v), [4, 3, 2, 1]);
-    assert_eq!(v.lines()[0].text, "api/1 (kai) typed into api/2 (12 times)");
+    assert_eq!(v.lines()[0].text.in_english(), "api/1 (kai) typed into api/2 (12 times)");
 }
 
 #[test]
@@ -142,19 +143,19 @@ fn entries_are_grouped_by_day_newest_first_and_the_dropped_note_comes_last() {
     v.on_read(ask, Ok(HistoryPage { entries, more: false }));
     let lines = v.lines();
     let rows = View::rows(&lines);
-    let thursday = words::Local::of(at(day)).day_heading();
-    let wednesday = words::Local::of(at(0)).day_heading();
+    let thursday = dates::date(&words::Local::of(at(day)));
+    let wednesday = dates::date(&words::Local::of(at(0)));
+    assert_eq!(wednesday.in_english(), words::Local::of(at(0)).day_heading());
     assert_ne!(thursday, wednesday);
     assert_eq!(
         rows,
         [Row::Day(thursday), Row::Entry(0), Row::Entry(1), Row::Day(wednesday), Row::Entry(2), Row::Dropped(3)]
     );
-    assert_eq!(lines[1].text, "kai took control of api/1 from laptop");
+    assert_eq!(lines[1].text.in_english(), "kai took control of api/1 from laptop");
     let names: Vec<&str> = lines[1].people.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(names, ["kai", "laptop"], "the one who did it first");
     assert_eq!(lines[1].people[0].initials, "K");
-    assert_eq!(lines[3].text, "earlier history was dropped (1,000 entries)");
-    assert_eq!(capitalised(&lines[3].text), "Earlier history was dropped (1,000 entries)");
+    assert_eq!(lines[3].text.in_english(), "earlier history was dropped (1000 entries)");
     assert!(lines[3].people.is_empty());
 }
 
@@ -164,10 +165,10 @@ fn an_empty_history_says_so_and_a_refusal_says_why() {
     assert_eq!(v.said(), None, "nothing said before the read");
     let (ask, _) = asked(&v.read_newest(PaneId(4)));
     v.on_read(ask, Ok(HistoryPage::default()));
-    assert!(v.said().unwrap().starts_with("Nothing is recorded in api's history yet"));
+    assert!(v.said().in_english().unwrap().starts_with("Nothing is recorded in api's history yet"));
     let (ask, _) = asked(&v.read_newest(PaneId(4)));
     v.on_read(ask, Err("no session \"api\"".into()));
-    assert_eq!(v.said().unwrap(), "no session \"api\"");
+    assert_eq!(v.said().in_english().unwrap(), "no session \"api\"");
 }
 
 #[test]

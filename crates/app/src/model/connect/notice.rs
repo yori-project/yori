@@ -1,6 +1,7 @@
 //! What the client crate (or the bridge) says for the card.
 
-use super::RunEvent;
+use super::{NotLooking, RunEvent};
+use crate::language::Said;
 use yori_client::{Fingerprint, Machine, PairingEvent};
 
 /// What the client crate (or the bridge) said, for the card.
@@ -16,14 +17,14 @@ pub enum ConnectNotice {
     NearbyGone(Fingerprint),
     /// The daemon's watch ended, and why (it refused, or it couldn't be
     /// asked). Nothing more is told.
-    NearbyEnded(String),
+    NearbyEnded(NotLooking),
     /// The connection to the daemon ended while it watched: nobody looks,
     /// and nothing it found is known, until it watches again
     /// ([`ConnectNotice::NearbyWatching`]).
     NearbyAway,
     /// What the one look made with the card closed found, or why it
     /// failed.
-    Nearby(Result<Vec<yori_client::Nearby>, String>),
+    Nearby(Result<Vec<yori_client::Nearby>, NotLooking>),
     /// What [`ConnectEffect::Prepare`](super::ConnectEffect::Prepare) found.
     Prepared {
         /// `~/.ssh/config`'s hosts without wildcards.
@@ -55,10 +56,10 @@ pub enum ConnectNotice {
         /// The pairing.
         id: u64,
         /// Why.
-        why: String,
+        why: Said,
     },
     /// A pasted key was added, or why not.
-    Added(Result<Machine, String>),
+    Added(Result<Machine, Said>),
     /// What a run's events file said since the last read.
     Run {
         /// The run.

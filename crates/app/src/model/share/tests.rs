@@ -12,11 +12,12 @@ fn the_words_people_compare_and_read() {
     assert_eq!(shown_digits("482913"), "482 · 913");
     assert_eq!(join_line("otter-lamp-49-river", "studio.example"), "yori join otter-lamp-49-river --at studio.example");
     let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1000);
-    assert_eq!(ends_in(now + Duration::from_secs(450), now), "ends in 8 min");
-    assert_eq!(ends_in(now + Duration::from_secs(40), now), "ends in 40 s");
-    assert_eq!(ends_in(now, now), "ended");
+    let left = |expires| Said::from(ends_in(expires, now)).in_english();
+    assert_eq!(left(now + Duration::from_secs(450)), "ends in 8 min");
+    assert_eq!(left(now + Duration::from_secs(40)), "ends in 40 s");
+    assert_eq!(left(now), "ended");
     assert_eq!(Works::OneHour.duration(), Duration::from_secs(3600));
-    assert_eq!(super::super::role_words::they_can(Role::Viewer), "Watch only");
+    assert_eq!(Said::from(super::super::role_words::they_can(Role::Viewer)).in_english(), "Watch only");
     let q = Question {
         ask: 1,
         join: JoinId::for_tests(2),
@@ -28,7 +29,10 @@ fn the_words_people_compare_and_read() {
         deferred: false,
     };
     assert!(!q.answerable(Instant::now()), "not until it is shown");
-    assert_eq!(q.text("api"), "kai (4f4f…4f4f) wants to join api as an editor. Does their screen show 482 · 913?");
+    assert_eq!(
+        Said::from(q.text("api")).in_english(),
+        "kai (4f4f…4f4f) wants to join api as an editor. Does their screen show 482 · 913?"
+    );
 }
 
 #[test]
@@ -58,9 +62,9 @@ fn people_with_access_are_you_then_owners_then_members_of_this_session_then_its_
         invites: vec![],
     };
     let rows = people(&share, Some(&access), &MachineId::of(&fp(9)), None, SystemTime::UNIX_EPOCH);
-    let names: Vec<(&str, Kind)> = rows.iter().map(|r| (r.name.as_str(), r.kind)).collect();
-    assert_eq!(names, [("You", Kind::You), ("kai", Kind::Member)], "mia has no role in api");
-    assert_eq!(rows[0].sub, "owner · studio");
-    assert_eq!(rows[1].sub, format!("editor · not here · key {}", fp(2).short()));
+    let names: Vec<(String, Kind)> = rows.iter().map(|r| (r.called().in_english(), r.kind)).collect();
+    assert_eq!(names, [("You".into(), Kind::You), ("kai".into(), Kind::Member)], "mia has no role in api");
+    assert_eq!(rows[0].sub.in_english(), "owner · studio");
+    assert_eq!(rows[1].sub.in_english(), format!("editor · not here · key {}", fp(2).short()));
     assert_eq!(rows[1].initials, "K");
 }

@@ -96,6 +96,7 @@ fn drawn(w: &mut Workspace) -> Scene {
     let terminals = Terminals::default();
     w.set_geometry(geometry(w, &theme, (8.0, 20.0)));
     let look = Look {
+        languages: &crate::language::Languages::default(),
         theme: &theme,
         mono_size: 13.0,
         ui_size: 13.0,

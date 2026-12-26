@@ -6,15 +6,16 @@ use super::super::machines::MachineId;
 use super::super::pane::Status;
 use super::Workspace;
 use super::effect::Effect;
+use crate::language::messages::refusals;
+use crate::language::{Said, messages};
 use yori_client::TerminalId;
 
 impl Workspace {
     /// Keeping a terminal (or no longer keeping it) finished, or why it
     /// didn't: the daemon's words.
-    pub fn on_kept(&mut self, keep: bool, result: Result<(), String>) {
+    pub fn on_kept(&mut self, keep: bool, result: Result<(), Said>) {
         if let Err(why) = result {
-            let what = if keep { "keep" } else { "stop keeping" };
-            self.say(format!("couldn't {what} the terminal: {why}"));
+            self.say(if keep { refusals::keeping(why) } else { refusals::not_keeping(why) });
         }
     }
 
@@ -29,10 +30,10 @@ impl Workspace {
 
     /// What Jump anywhere calls `command`: "Keep terminal" says what it
     /// will do.
-    pub(super) fn command_title(&self, command: Command) -> String {
+    pub(super) fn command_title(&self, command: Command) -> Said {
         match command {
             Command::KeepTerminal if self.focused_keep().is_some_and(|(_, _, kept)| kept) => {
-                "Don't keep terminal".into()
+                messages::commands::dont_keep_terminal().into()
             }
             _ => command.title(),
         }
@@ -40,7 +41,7 @@ impl Workspace {
 
     /// `terminal.keep`: the focused pane's terminal kept, or
     /// no longer; the daemon decides who may.
-    pub(super) fn toggle_keep(&mut self) -> Result<(), String> {
+    pub(super) fn toggle_keep(&mut self) -> Result<(), Said> {
         let (machine, terminal, kept) = self.keep_check()?;
         self.effects.push(Effect::KeepTerminal { machine, terminal, keep: !kept });
         Ok(())
@@ -48,17 +49,17 @@ impl Workspace {
 
     /// The focused pane's terminal, its machine and whether it is kept, or
     /// why there's nothing to keep there.
-    pub(in super::super) fn keep_check(&self) -> Result<(MachineId, TerminalId, bool), String> {
+    pub(in super::super) fn keep_check(&self) -> Result<(MachineId, TerminalId, bool), Said> {
         let Some(pane) = self.layout.focused().and_then(|p| self.panes.get(&p)) else {
-            return Err("there's no terminal to keep".into());
+            return Err(refusals::no_terminal().into());
         };
         if pane.terminal.is_none() {
-            return Err("this pane has no terminal to keep".into());
+            return Err(refusals::no_terminal().into());
         }
         match pane.status {
             Status::Live | Status::Unreachable | Status::Attaching | Status::Reconnecting => {}
-            _ => return Err("its program has already ended".into()),
+            _ => return Err(refusals::already_ended().into()),
         }
-        self.focused_keep().ok_or_else(|| "its machine hasn't listed it yet".into())
+        self.focused_keep().ok_or_else(|| refusals::not_listed_yet().into())
     }
 }

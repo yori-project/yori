@@ -88,6 +88,7 @@ fn paste_reading_blocks_pane_send_snippet_h4() {
         handle: "snip".into(),
         name: "Snip".into(),
         command: "echo hi".into(),
+        targeting: Default::default(),
     });
     let local = w.machines.local_id().clone();
     let term = yori_client::Terminal {

@@ -43,10 +43,11 @@ const BEFORE_GIT_MENU: &[(&str, &str)] = &[
     ("pane.previous", "Previous pane"),
     ("pane.close", "Close pane"),
     ("pane.zoom", "Zoom pane"),
-    ("pane.to-tab", "Move pane to a tab of its own"),
+    ("pane.to-tab", "Move pane to a new tab"),
     ("pane.to-private", "Move pane to a private session"),
     ("terminal.end", "End terminal"),
     ("terminal.keep", "Keep terminal"),
+    ("terminal.fork-conversation", "Fork conversation"),
     ("drive.take-or-hand-back", "Drive: take, ask, or hand back"),
     ("drive.ask", "Ask to drive"),
     ("drive.hand-over", "Hand over to the asker"),
@@ -73,9 +74,9 @@ const BEFORE_GIT_MENU: &[(&str, &str)] = &[
     ("edit.paste", "Paste"),
     ("edit.select-all", "Select all"),
     ("echo.selection", "Echo the selection"),
-    ("input.line-start", "Go to the start of the line"),
-    ("input.line-end", "Go to the end of the line"),
-    ("input.delete-to-line-start", "Delete to the start of the line"),
+    ("input.line-start", "Go to start of line"),
+    ("input.line-end", "Go to end of line"),
+    ("input.delete-to-line-start", "Delete to start of line"),
     ("input.send", "Send text"),
     ("scroll.previous-prompt", "Scroll to the previous prompt"),
     ("scroll.next-prompt", "Scroll to the next prompt"),
@@ -83,9 +84,9 @@ const BEFORE_GIT_MENU: &[(&str, &str)] = &[
     ("scroll.page-down", "Scroll down a page"),
     ("scroll.line-up", "Scroll up a line"),
     ("scroll.line-down", "Scroll down a line"),
-    ("scroll.top", "Scroll to the top"),
-    ("scroll.bottom", "Scroll to the bottom"),
-    ("sidebar.toggle", "Collapse or open the sidebar"),
+    ("scroll.top", "Scroll to top"),
+    ("scroll.bottom", "Scroll to bottom"),
+    ("sidebar.toggle", "Collapse or expand the sidebar"),
     ("machine.star", "Star a machine"),
     ("machine.collapse", "Collapse or expand a machine"),
     ("machine.set-ssh", "SSH address for a machine"),
@@ -108,6 +109,7 @@ const BEFORE_GIT_MENU: &[(&str, &str)] = &[
     ("settings.machines", "Settings: Machines"),
     ("agents.view", "Agents view"),
     ("theme.switch", "Switch theme"),
+    ("language.edit", "Edit language file"),
     ("session.open", "Open session"),
     ("agent.start", "Start an agent"),
     ("agent.favourite", "Favourite agent"),
@@ -149,8 +151,8 @@ const BEFORE_GIT_MENU: &[(&str, &str)] = &[
     ("changes.previous-file", "Previous changed file"),
     ("changes.next-hunk", "Next hunk"),
     ("changes.previous-hunk", "Previous hunk"),
-    ("changes.layout", "Diff unified or side by side"),
-    ("changes.compare", "Changes uncommitted or branch vs main"),
+    ("changes.layout", "Show the diff unified or side by side"),
+    ("changes.compare", "Show uncommitted or branch changes"),
 ];
 
 /// Every command's id and title after the git menu's.
@@ -170,12 +172,12 @@ const PANEL_COMMANDS: &[(&str, &str)] = &[("extensions.open", "Extensions")];
 #[test]
 fn every_command_keeps_its_id_title_and_place() {
     let named = |(id, title): &(&str, &str)| (id.to_string(), title.to_string());
-    let menu = GitCommand::ALL.map(|g| (g.id().to_string(), g.title().to_string()));
+    let menu = GitCommand::ALL.map(|g| (g.id().to_string(), g.title().in_english()));
     let mut expected: Vec<(String, String)> =
         BEFORE_GIT_MENU.iter().map(named).chain(menu).chain(AFTER_GIT_MENU.iter().map(named)).collect();
     if crate::panel::SUPPORTED {
         expected.extend(PANEL_COMMANDS.iter().map(named));
     }
-    let all: Vec<(String, String)> = Command::all().into_iter().map(|c| (c.id(), c.title())).collect();
+    let all: Vec<(String, String)> = Command::all().into_iter().map(|c| (c.id(), c.title().in_english())).collect();
     assert_eq!(all, expected);
 }

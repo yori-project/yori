@@ -7,11 +7,15 @@
 
 mod snippet;
 
+pub(super) use snippet::enter_does;
+
 use super::canvas::Canvas;
 use super::menu_look;
 use super::scene::{Item, Look, Scene, Target, baseline, magnifier, over};
 use super::text::{Face, Fonts};
-use crate::model::jump::{Jump, Target as JumpTarget};
+use crate::language::messages::jump as says;
+use crate::language::{Message, Shown, Theirs};
+use crate::model::jump::{Jump, Listed, Target as JumpTarget};
 use crate::model::jump_order::{Group, group};
 use crate::model::layout::Rect;
 use crate::model::theme::{Rgba, UiColours};
@@ -46,7 +50,7 @@ fn text(
     y: f32,
     h: f32,
     colour: crate::model::theme::Rgba,
-    t: String,
+    t: impl Into<Shown>,
 ) {
     s.items.push(Item::Text {
         x,
@@ -55,18 +59,18 @@ fn text(
         size,
         spacing: 0.0,
         colour,
-        text: t,
+        text: t.into(),
     });
 }
 
 /// Draw `jump` over everything (a scrim, then the card), with its hits on
-/// top: a click on a result picks it, a click outside closes it. `runs_in` is
-/// the program a snippet would run in, where it isn't a shell.
-pub fn draw(s: &mut Scene, jump: &Jump, runs_in: Option<&str>, look: &Look, fonts: &mut Fonts) {
+/// top: a click on a result picks it, a click outside closes it. `does` is
+/// what Enter does with the one selected.
+pub fn draw(s: &mut Scene, jump: &Jump, does: Message, look: &Look, fonts: &mut Fonts) {
     let ui = &look.theme.ui;
     let (w, h) = s.size;
     s.rect(Rect::new(0.0, 0.0, w, h), ui.window.with_alpha(0.55), 0.0);
-    s.hit_area(Rect::new(0.0, 0.0, w, h), Target::JumpOutside, "");
+    s.unnamed_area(Rect::new(0.0, 0.0, w, h), Target::JumpOutside);
     let width = (w - 48.0).clamp(240.0, 640.0);
     let rows = shown(jump);
     let list = if rows.is_empty() { ROW } else { rows.iter().map(|r| r.height()).sum() };
@@ -74,12 +78,12 @@ pub fn draw(s: &mut Scene, jump: &Jump, runs_in: Option<&str>, look: &Look, font
     let height = INSET + FIELD + 6.0 + list + preview + 6.0 + 1.0 + FOOTER;
     let card = Rect::new(((w - width) / 2.0).round(), (h * 0.12).clamp(16.0, 96.0).round(), width, height);
     s.rect(card, ui.dialog, RADIUS);
-    s.hit_area(card, Target::JumpCard, "");
+    s.unnamed_area(card, Target::JumpCard);
     field(s, look, fonts, jump, Rect::new(card.x + INSET, card.y + INSET, card.w - 2.0 * INSET, FIELD));
     let mut y = card.y + INSET + FIELD + 6.0;
     if rows.is_empty() {
-        let none = if jump.query.is_empty() { "Nothing to jump to" } else { "Nothing matches" };
-        text(s, fonts, Face::Ui, look.ui_size, card.x + 18.0, y, ROW, ui.label, none.to_string());
+        let none = if jump.query.is_empty() { says::nothing() } else { says::nothing_matches() };
+        text(s, fonts, Face::Ui, look.ui_size, card.x + 18.0, y, ROW, ui.label, look.show(none));
     }
     for row in rows {
         if let Some(group) = row.label {
@@ -88,7 +92,7 @@ pub fn draw(s: &mut Scene, jump: &Jump, runs_in: Option<&str>, look: &Look, font
                 look,
                 fonts,
                 Rect::new(card.x + INSET + 10.0, y + 6.0, 0.0, LABEL - 6.0),
-                group.label(),
+                look.show(group.label()),
             );
             y += LABEL;
         }
@@ -100,24 +104,23 @@ pub fn draw(s: &mut Scene, jump: &Jump, runs_in: Option<&str>, look: &Look, font
     snippet::preview(&mut Canvas { s, look, fonts }, jump, under);
     let y = card.bottom() - FOOTER - 1.0;
     s.rect(Rect::new(card.x + INSET + 4.0, y, card.w - 2.0 * INSET - 8.0, 1.0), ui.divider, 0.0);
-    let does = snippet::enter_does(jump, runs_in);
     footer(
         s,
         look,
         fonts,
-        Says { jump, does: &does },
+        Footer { jump, does },
         Rect::new(card.x + INSET + 10.0, y + 1.0, card.w - 2.0 * INSET - 20.0, FOOTER),
     );
 }
 
 /// One result shown, with its group's label before it where its group
 /// starts.
-struct Shown {
+struct ResultRow {
     result: usize,
     label: Option<Group>,
 }
 
-impl Shown {
+impl ResultRow {
     fn height(&self) -> f32 {
         ROW + if self.label.is_some() { LABEL } else { 0.0 }
     }
@@ -125,14 +128,14 @@ impl Shown {
 
 /// The results in view, each with its group's label where its group starts
 /// (the first in view always says its group).
-fn shown(jump: &Jump) -> Vec<Shown> {
+fn shown(jump: &Jump) -> Vec<ResultRow> {
     let first = first_shown(jump);
     let mut last = None;
     let mut rows = Vec::new();
     for i in first..(first + VISIBLE).min(jump.results.len()) {
         let Some(item) = jump.result(i) else { continue };
         let g = group(&item.target);
-        rows.push(Shown { result: i, label: (last != Some(g)).then_some(g) });
+        rows.push(ResultRow { result: i, label: (last != Some(g)).then_some(g) });
         last = Some(g);
     }
     rows
@@ -149,7 +152,7 @@ fn field(s: &mut Scene, look: &Look, fonts: &mut Fonts, jump: &Jump, at: Rect) {
     let esc = menu_look::keycap(s, look, fonts, Rect::new(at.right() - 12.0, at.y + at.h / 2.0, 0.0, 0.0), "esc");
     let room = esc - 12.0 - x;
     if jump.query.is_empty() && jump.marked.is_none() {
-        let hint = fonts.fit(Face::Ui, size, "Jump to a session, tab, snippet or command", room - 4.0);
+        let hint = fonts.fit_shown(Face::Ui, size, look.show(says::hint()), room - 4.0);
         text(s, fonts, Face::Ui, size, x + 4.0, at.y, at.h, ui.label, hint);
         caret(s, look, x, at.y, at.h);
         return;
@@ -157,12 +160,12 @@ fn field(s: &mut Scene, look: &Look, fonts: &mut Fonts, jump: &Jump, at: Rect) {
     // The end of the query shows when it's longer than the field.
     let query = tail(fonts, size, &jump.query, room - 40.0);
     let qw = fonts.measure(Face::Ui, size, &query);
-    text(s, fonts, Face::Ui, size, x, at.y, at.h, ui.text, query);
+    text(s, fonts, Face::Ui, size, x, at.y, at.h, ui.text, look.show(Theirs::typed(query)));
     let mut end = x + qw;
     if let Some(marked) = &jump.marked {
         let marked = fonts.fit(Face::Ui, size, marked, (esc - 12.0 - end).max(0.0));
         let mw = fonts.measure(Face::Ui, size, &marked);
-        text(s, fonts, Face::Ui, size, end, at.y, at.h, ui.text, marked);
+        text(s, fonts, Face::Ui, size, end, at.y, at.h, ui.text, look.show(Theirs::typed(marked)));
         s.rect(Rect::new(end, at.y + at.h / 2.0 + size * 0.6, mw, 1.0), ui.text, 0.0);
         end += mw;
     }
@@ -188,25 +191,32 @@ fn result(s: &mut Scene, look: &Look, fonts: &mut Fonts, jump: &Jump, at: Result
     let chip = Rect::new(row.x + 8.0, row.y + (ROW - CHIP) / 2.0, CHIP, CHIP);
     kind_chip(s, ui, &item.target, chip, selected);
     // Right: the key that runs it, or what it is.
-    let small = base * 12.0 / 13.0;
     let rx = match &item.key {
         Some(key) => menu_look::keycap(s, look, fonts, Rect::new(row.right() - 10.0, row.y + ROW / 2.0, 0.0, 0.0), key),
-        None if matches!(item.target, JumpTarget::Snippet(_) | JumpTarget::QuickAction { snippet: true, .. }) => {
-            let colour = if selected { ui.text_on_accent.with_alpha(0.7) } else { ui.label };
-            snippet::detail(&mut Canvas { s, look, fonts }, &item.detail, row, colour)
-        }
-        None => {
-            let rw = fonts.measure(Face::Ui, small, &item.detail);
-            let colour = if selected { ui.text_on_accent.with_alpha(0.7) } else { ui.label };
-            text(s, fonts, Face::Ui, small, row.right() - 12.0 - rw, row.y, ROW, colour, item.detail.clone());
-            row.right() - 12.0 - rw
-        }
+        None => detail(&mut Canvas { s, look, fonts }, item, row, selected),
     };
     let x = chip.right() + 12.0;
-    let words = fonts.fit(Face::UiMedium, base, &item.title, (rx - 16.0 - x).max(0.0));
+    let words = fonts.fit_shown(Face::UiMedium, base, item.title.clone(), (rx - 16.0 - x).max(0.0));
     let title = Title { words: &words, matched: &jump.results[i].matched, x, row, size: base, lit, dim };
     lit_title(s, fonts, &title);
     s.hit_area(row, Target::JumpItem(i), item.title.clone());
+}
+
+/// More about `item` at the right of its row, a snippet's its command: where
+/// it starts.
+fn detail(c: &mut Canvas, item: &Listed, row: Rect, selected: bool) -> f32 {
+    let right = row.right() - 12.0;
+    let Some(detail) = &item.detail else { return right };
+    let ui = &c.look.theme.ui;
+    let colour = if selected { ui.text_on_accent.with_alpha(0.7) } else { ui.label };
+    if matches!(item.target, JumpTarget::Snippet(_) | JumpTarget::QuickAction { snippet: true, .. }) {
+        let tag = item.runs.as_ref().map(|(_, tag)| tag);
+        return snippet::detail(c, detail.text(), tag, row, colour);
+    }
+    let small = c.look.ui_size * 12.0 / 13.0;
+    let x = right - c.fonts.measure(Face::Ui, small, detail.text());
+    text(c.s, c.fonts, Face::Ui, small, x, row.y, ROW, colour, detail.clone());
+    x
 }
 
 /// Which result goes in which row.
@@ -219,7 +229,7 @@ struct ResultAt {
 /// where it starts in its row, its size, and its matched and other
 /// characters' colours.
 struct Title<'a> {
-    words: &'a str,
+    words: &'a Shown,
     matched: &'a [usize],
     x: f32,
     row: Rect,
@@ -231,22 +241,20 @@ struct Title<'a> {
 /// `title`, the characters that matched in its lit colour.
 fn lit_title(s: &mut Scene, fonts: &mut Fonts, title: &Title) {
     let (mut x, size, row) = (title.x, title.size, title.row);
-    let mut run = String::new();
-    let mut run_lit = false;
-    for (i, c) in title.words.chars().enumerate() {
+    let mut runs: Vec<(bool, String)> = Vec::new();
+    for (i, c) in title.words.text().chars().enumerate() {
         let lit = title.matched.contains(&i);
-        if lit != run_lit && !run.is_empty() {
-            let rw = fonts.measure(Face::UiMedium, size, &run);
-            let colour = if run_lit { title.lit } else { title.dim };
-            text(s, fonts, Face::UiMedium, size, x, row.y, row.h, colour, std::mem::take(&mut run));
-            x += rw;
+        match runs.last_mut() {
+            Some((run_lit, run)) if *run_lit == lit => run.push(c),
+            _ => runs.push((lit, c.to_string())),
         }
-        run_lit = lit;
-        run.push(c);
     }
-    if !run.is_empty() {
-        let colour = if run_lit { title.lit } else { title.dim };
+    let (lit, words): (Vec<bool>, Vec<String>) = runs.into_iter().unzip();
+    for (lit, run) in lit.into_iter().zip(title.words.split(words)) {
+        let rw = fonts.measure(Face::UiMedium, size, run.text());
+        let colour = if lit { title.lit } else { title.dim };
         text(s, fonts, Face::UiMedium, size, x, row.y, row.h, colour, run);
+        x += rw;
     }
 }
 
@@ -284,35 +292,32 @@ fn kind_chip(s: &mut Scene, ui: &UiColours, target: &JumpTarget, chip: Rect, sel
 }
 
 /// What the footer says: of `jump`, and what Enter does.
-#[derive(Clone, Copy)]
-struct Says<'a> {
+struct Footer<'a> {
     jump: &'a Jump,
-    does: &'a str,
+    does: Message,
 }
 
 /// The footer in `at`: why the last pick didn't run, or how to move (each
 /// key on a keycap); how many results at its right.
-fn footer(s: &mut Scene, look: &Look, fonts: &mut Fonts, says: Says, at: Rect) {
-    let Says { jump, does } = says;
+fn footer(s: &mut Scene, look: &Look, fonts: &mut Fonts, of: Footer, at: Rect) {
+    let Footer { jump, does } = of;
     let ui = &look.theme.ui;
     let small = look.ui_size * 11.5 / 13.0;
-    let count = match jump.count {
-        1 => "1 result".to_string(),
-        n => format!("{n} results"),
-    };
-    let cw = fonts.measure(Face::Ui, small, &count);
+    let count = look.show(says::count(jump.count as u64));
+    let cw = fonts.measure(Face::Ui, small, count.text());
     text(s, fonts, Face::Ui, small, at.right() - cw, at.y, at.h, ui.label, count);
     if let Some(why) = &jump.message {
-        let note = fonts.fit(Face::Ui, small, why, at.w - cw - 12.0);
+        let note = fonts.fit_shown(Face::Ui, small, look.languages.show(why), at.w - cw - 12.0);
         text(s, fonts, Face::Ui, small, at.x, at.y, at.h, ui.needs_you_text, note);
         return;
     }
     let mut x = at.x;
-    for (key, what) in [("↑↓", "move"), ("↵", does)] {
+    for (key, what) in [("↑↓", says::move_key()), ("↵", does)] {
         let kw = fonts.measure(Face::Mono, look.ui_size * 11.0 / 13.0, key) + 12.0;
         x = menu_look::keycap(s, look, fonts, Rect::new(x + kw, at.y + at.h / 2.0, 0.0, 0.0), key) + kw + 6.0;
-        let ww = fonts.measure(Face::Ui, small, what);
-        text(s, fonts, Face::Ui, small, x, at.y, at.h, ui.label, what.to_string());
+        let what = look.show(what);
+        let ww = fonts.measure(Face::Ui, small, what.text());
+        text(s, fonts, Face::Ui, small, x, at.y, at.h, ui.label, what);
         x += ww + 14.0;
     }
 }
@@ -371,9 +376,9 @@ pub(super) fn button(s: &mut Scene, look: &Look, fonts: &mut Fonts, b: Button) {
             size,
             spacing: 0.0,
             colour: ui.muted,
-            text: label.to_string(),
+            text: look.show(Theirs::keys(label)),
         });
     }
     s.jump = Some((button, compact));
-    s.hit_area(button, Target::Jump, format!("Jump anywhere {label}"));
+    s.hit_area(button, Target::Jump, look.show(says::open(Theirs::keys(label))));
 }

@@ -52,15 +52,15 @@ mod run_step;
 pub mod ssh_bootstrap;
 mod state_json;
 
+use crate::language::Said;
 pub use address::{is_host, ssh_hosts};
-pub use device_key::Added;
+pub use device_key::{Added, KEY_COMMAND};
 pub use effect::ConnectEffect;
 pub use field::FieldId;
 pub use heard::Heard;
-pub use nearby::{Nearby, NearbyMachine};
+pub use nearby::{Nearby, NearbyMachine, NotLooking};
 pub use notice::ConnectNotice;
 pub use pairing::{PairKind, Pairing, Stage};
-use plain_why::capital;
 pub use plain_why::plain_why;
 pub use run::{Asked, Installing, Run, RunEnd};
 pub use run_event::{EventLines, RunEvent};
@@ -88,9 +88,6 @@ pub const MAX_SUGGESTIONS: usize = 12;
 pub const MAX_SSH_CONFIG: u64 = 256 * 1024;
 /// The command a machine waiting to be added runs.
 pub const PAIR_COMMAND: &str = "yori pair";
-/// Why nothing looks nearby while the connection to this machine's daemon
-/// is away (the card says "Couldn't look nearby: …").
-pub const DAEMON_AWAY: &str = "this machine's daemon isn't answering";
 /// The line that turns looking nearby on, in the daemon's config.
 pub const LAN_LINE: &str = "lan = true";
 
@@ -137,7 +134,7 @@ impl Page {
 pub struct Connect {
     /// What the footer says once, as the card closes itself: a pairing or a run
     /// that added a machine.
-    pub said: Option<String>,
+    pub said: Option<Said>,
     /// Whether the card is open over the window.
     pub open: bool,
     /// Which page it shows (under a pairing or a run).
@@ -166,7 +163,7 @@ pub struct Connect {
     /// The last pasted key.
     pub added: Option<Added>,
     /// Why the card's last ask was refused before anything was done.
-    pub refused: Option<String>,
+    pub refused: Option<Said>,
     /// What only adding a machine anywhere keeps.
     pub anywhere: anywhere::Anywhere,
     /// Where runs' events files go (the app's own state folder); with
@@ -245,7 +242,7 @@ impl Connect {
     }
 
     /// What the footer says, once.
-    pub fn take_said(&mut self) -> Option<String> {
+    pub fn take_said(&mut self) -> Option<Said> {
         self.said.take()
     }
 

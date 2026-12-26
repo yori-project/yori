@@ -3,7 +3,10 @@
 //! offered is the client crate's answer from the read, never decided here.
 
 use super::shown_path::shown_path;
+use super::writes::Made;
 use super::{List, View};
+use crate::language::messages::{changes, commands, refusals};
+use crate::language::{Message, Said, Theirs};
 use yori_client::git::{Discard, DiscardKind, NotDiscarded, NotOffered};
 
 /// A Not staged file's discard, as its row's icon shows it.
@@ -14,7 +17,7 @@ pub struct Offer {
     /// It asks first (all but Restore file).
     pub asks: bool,
     /// Why it is dimmed, its tooltip's words; `None` while it can be clicked.
-    pub dimmed: Option<String>,
+    pub dimmed: Option<Said>,
 }
 
 impl View {
@@ -31,31 +34,31 @@ impl View {
     }
 
     /// The discard of `path`'s not-staged changes, or why not.
-    pub fn file_discard(&self, path: &str) -> Result<Discard, String> {
+    pub fn file_discard(&self, path: &str) -> Result<Discard, Said> {
         if let Some(why) = &self.unreachable {
             return Err(why.clone());
         }
-        let read = self.read.as_ref().ok_or("the changes haven't been read yet")?;
+        let read = self.read.as_ref().ok_or_else(refusals::changes_unread)?;
         read.discard_file(path).map_err(|n| not_offered(n, path, None))
     }
 
     /// The discard of hunk `index` (from 0) of `path`'s not-staged diff, or
     /// why not: refused, too, until the last change's read is in.
-    pub fn hunk_discard(&self, path: &str, index: usize) -> Result<Discard, String> {
+    pub fn hunk_discard(&self, path: &str, index: usize) -> Result<Discard, Said> {
         if let Some(why) = &self.unreachable {
             return Err(why.clone());
         }
-        self.hunk_ready("discard")?;
-        let read = self.read.as_ref().ok_or("the changes haven't been read yet")?;
+        self.hunk_ready()?;
+        let read = self.read.as_ref().ok_or_else(refusals::changes_unread)?;
         read.discard_hunk(path, index).map_err(|n| not_offered(n, path, Some(index)))
     }
 
     /// Whether `discard`, asked about, may join the queue now it is
     /// answered: a hunk's only while no change runs and the last one's read
     /// is in, as when it was asked (its patch is checked against that read).
-    pub fn discard_ready(&self, discard: &Discard) -> Result<(), String> {
+    pub fn discard_ready(&self, discard: &Discard) -> Result<(), Said> {
         match discard.kind() {
-            DiscardKind::Hunk => self.hunk_ready("discard"),
+            DiscardKind::Hunk => self.hunk_ready(),
             DiscardKind::Changes | DiscardKind::Delete | DiscardKind::Restore => Ok(()),
         }
     }
@@ -63,7 +66,7 @@ impl View {
     /// The discard the git menu's Discard row and a bare
     /// `changes.discard-file` make: of the file shown, or why not, the
     /// machine's reach before the file.
-    pub fn shown_discard(&self) -> Result<Discard, String> {
+    pub fn shown_discard(&self) -> Result<Discard, Said> {
         if let Some(why) = &self.unreachable {
             return Err(why.clone());
         }
@@ -71,92 +74,90 @@ impl View {
     }
 
     /// The file shown, if it is in Not staged.
-    pub fn shown_not_staged(&self) -> Result<String, String> {
+    pub fn shown_not_staged(&self) -> Result<String, Said> {
         match &self.selected {
             Some((List::Unstaged, path)) => Ok(path.clone()),
-            _ => Err("select a file in Not staged first".into()),
+            _ => Err(refusals::select_not_staged().into()),
         }
     }
 }
 
 /// What a discard of `kind` says on its button, its icon's tooltip and
 /// its question's confirm.
-pub fn label(kind: DiscardKind) -> &'static str {
+pub fn label(kind: DiscardKind) -> Message {
     match kind {
-        DiscardKind::Changes => "Discard changes",
-        DiscardKind::Delete => "Delete file",
-        DiscardKind::Restore => "Restore file",
-        DiscardKind::Hunk => "Discard hunk",
+        DiscardKind::Changes => changes::discard_changes(),
+        DiscardKind::Delete => changes::delete_file(),
+        DiscardKind::Restore => changes::restore_file(),
+        DiscardKind::Hunk => commands::discard_hunk(),
     }
 }
 
 /// The question asked before `discard`, every time; `None` for Restore
 /// file, which throws nothing away.
-pub fn question(discard: &Discard) -> Option<String> {
-    let path = shown_path(discard.path());
+pub fn question(discard: &Discard) -> Option<Message> {
+    let path = Theirs::path(shown_path(discard.path()));
     match discard.kind() {
-        DiscardKind::Changes => Some(format!("Discard the changes to {path}? This can't be undone.")),
-        DiscardKind::Delete => Some(format!("Delete {path}? It was never committed, so this can't be undone.")),
-        DiscardKind::Hunk => Some(format!("Discard this hunk of {path}? This can't be undone.")),
+        DiscardKind::Changes => Some(changes::discard_question(path)),
+        DiscardKind::Delete => Some(changes::delete_question(path)),
+        DiscardKind::Hunk => Some(changes::discard_hunk_question(path)),
         DiscardKind::Restore => None,
     }
 }
 
 /// What the view's own line says once `discard` came back: nothing when it
 /// was made; else why not, the file named.
-pub fn discard_said(discard: &Discard, result: Result<Result<(), NotDiscarded>, String>) -> Result<String, String> {
-    let path = shown_path(discard.path());
+pub fn discard_said(discard: &Discard, result: Result<Result<(), NotDiscarded>, Said>) -> Result<Made, Said> {
+    let path = Theirs::path(shown_path(discard.path()));
     match result {
-        Ok(Ok(())) => Ok(String::new()),
-        Ok(Err(NotDiscarded::Changed)) => Err(format!("{path} changed since it was read: read again")),
-        Ok(Err(NotDiscarded::NotRoundTrip)) => {
-            Err("its line endings or filter don't give its bytes back: discard the whole file".into())
-        }
+        Ok(Ok(())) => Ok(Made::Whole),
+        Ok(Err(NotDiscarded::Changed)) => Err(changes::changed_since(path).into()),
+        Ok(Err(NotDiscarded::NotRoundTrip)) => Err(changes::not_round_trip().into()),
         Ok(Err(NotDiscarded::Kept { copy, why })) => {
-            Err(format!("{path} couldn't be written; your version was kept as {}: {why}", shown_path(&copy)))
+            Err(changes::kept(path, Theirs::path(shown_path(&copy)), Theirs::error(why)).into())
         }
-        Err(why) => Err(format!("couldn't discard {path}: {why}")),
+        Err(why) => Err(changes::cant_discard(path, why).into()),
     }
 }
 
 /// Why the read doesn't offer `path`'s discard (`hunk`: of that hunk, from 0).
-fn not_offered(why: NotOffered, path: &str, hunk: Option<usize>) -> String {
+fn not_offered(why: NotOffered, path: &str, hunk: Option<usize>) -> Said {
     use NotOffered::*;
     // A repository of its own is listed as its folder, `inner/`: named as `inner`.
-    let name = shown_path(path.trim_end_matches('/'));
+    let name = Theirs::path(shown_path(path.trim_end_matches('/')));
     match why {
-        NoSuchHunk => format!("{name} has no hunk {}", hunk.map_or(0, |n| n + 1)),
+        NoSuchHunk => refusals::no_such_hunk(name, Theirs::number(hunk.map_or(0, |n| n + 1))).into(),
         NotListed | Conflict | NestedRepository | IntentToAdd | NotReadWhole | TooBig | NotChecked | NotAFile => {
-            about_the_file(why, &name)
+            about_the_file(why, name).into()
         }
         NotUncommitted | Submodule | Renamed | NotUtf8 | NotModified | HunkTooBig => about_its_kind(why).into(),
     }
 }
 
 /// Why `name`'s discard isn't offered, for the reasons that name the file.
-fn about_the_file(why: NotOffered, name: &str) -> String {
+fn about_the_file(why: NotOffered, name: Theirs) -> Message {
     match why {
-        NotOffered::NotListed => format!("{name} isn't listed in Not staged"),
-        NotOffered::Conflict => format!("{name} is a conflict: resolve it instead"),
-        NotOffered::NestedRepository => format!("{name} is a repository of its own: discard its changes in a terminal"),
-        NotOffered::IntentToAdd => format!("{name} is marked to be added: unstage it first"),
-        NotOffered::NotReadWhole => format!("{name} wasn't read whole: discard it in a terminal"),
-        NotOffered::TooBig => format!("{name} is too big to check: discard it in a terminal"),
-        NotOffered::NotChecked => format!("{name} couldn't be checked: read again"),
-        NotOffered::NotAFile => format!("{name} isn't a file"),
+        NotOffered::NotListed => refusals::file_not_listed(name),
+        NotOffered::Conflict => refusals::file_conflict(name),
+        NotOffered::NestedRepository => refusals::own_repository(name),
+        NotOffered::IntentToAdd => refusals::marked_to_add(name),
+        NotOffered::NotReadWhole => refusals::not_read_whole(name),
+        NotOffered::TooBig => refusals::too_big_to_check(name),
+        NotOffered::NotChecked => refusals::file_unchecked(name),
+        NotOffered::NotAFile => refusals::not_a_file(name),
         _ => unreachable!("{why:?} doesn't name the file: `not_offered` words it"),
     }
 }
 
 /// Why a discard isn't offered, for the reasons that are the file's kind.
-fn about_its_kind(why: NotOffered) -> &'static str {
+fn about_its_kind(why: NotOffered) -> Message {
     match why {
-        NotOffered::NotUncommitted => "show Uncommitted to discard",
-        NotOffered::Submodule => "a submodule's changes are discarded inside it",
-        NotOffered::Renamed => "a rename is discarded in a terminal",
-        NotOffered::NotUtf8 => "its name isn't UTF-8: discard it in a terminal",
-        NotOffered::NotModified => "only a changed text file's hunks are discarded one by one",
-        NotOffered::HunkTooBig => "that hunk is too big to discard on its own: discard the file",
+        NotOffered::NotUncommitted => refusals::show_uncommitted(),
+        NotOffered::Submodule => refusals::submodule_inside(),
+        NotOffered::Renamed => refusals::rename_discard(),
+        NotOffered::NotUtf8 => refusals::name_not_utf8(),
+        NotOffered::NotModified => refusals::only_text_hunks(),
+        NotOffered::HunkTooBig => refusals::hunk_too_big(),
         _ => unreachable!("{why:?} names the file or the hunk: `not_offered` words it"),
     }
 }

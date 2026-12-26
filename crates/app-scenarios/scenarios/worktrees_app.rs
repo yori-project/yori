@@ -238,7 +238,7 @@ async fn clean_up_asks_first_and_forces_only_after_gits_refusal(w: &mut World) -
         d["lines"]
             == serde_json::json!([
                 "1 uncommitted change would be lost",
-                "1 commit isn't on main: the branch keeps them",
+                "1 commit isn't on main: the branch keeps it",
                 "A terminal in draft · studio works here."
             ])
             && d["default"] == "cancel"

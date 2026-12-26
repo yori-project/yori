@@ -4,6 +4,9 @@
 
 use super::icons::{device, machine_icon, star, state_colour};
 use super::{text, text_size};
+use crate::language::messages::{machines, sidebar};
+use crate::language::{Shown, Theirs};
+use crate::model::columns::first_columns;
 use crate::model::layout::Rect;
 use crate::model::machine_row_fit as fit;
 use crate::model::machines::{MachineId, MachineView, Reach};
@@ -61,13 +64,16 @@ pub(super) fn machine_row(
     } else {
         one_line(&mut c, m, (row, name_x, end), (row_hovered, now))
     };
-    let name_w = fonts.measure(Face::UiSemibold, base, &said.name);
+    let name_w = fonts.measure(Face::UiSemibold, base, said.name.text());
     let tooltip = m.tooltip(w.machines.direct_paths);
-    let tooltip = if said.words_in_tooltip { fit::with_words(&m.meta(now), &tooltip) } else { tooltip };
-    s.machine_rows.push(Drawn { machine: m.id.clone(), name: said.name, words: said.words });
+    let tooltip = if said.words_in_tooltip { fit::with_words(m.meta(now), tooltip) } else { tooltip };
+    let tooltip = if said.name.is_cut() { fit::with_words(Some(m.label()), tooltip) } else { tooltip };
+    let words = said.words.map(|words| words.text().to_string()).unwrap_or_default();
+    s.machine_rows.push(Drawn { machine: m.id.clone(), name: said.name.text().to_string(), words });
     // The row toggles its sessions and drags to reorder; its
-    // tooltip says its round trip and version, after its state's
-    // words when the row has no room to say them.
+    // tooltip says its round trip and version, after its name and its
+    // state's words when the row has no room to say them.
+    let tooltip = tooltip.map_or_else(Shown::default, |tooltip| look.show(tooltip));
     s.hit_area(Rect::new(row.x, row.y, button.x - row.x, row.h), target, tooltip);
     if trusted {
         let b = Rect::new(name_x + name_w + 2.0, row.y + (rows::ROW - 18.0) / 2.0, 18.0, 18.0);
@@ -88,7 +94,7 @@ fn buttons(c: &mut Canvas, w: &Workspace, m: &MachineView, row: Rect) -> Rect {
     }
     let colour = if add_hovered { ui.text } else { ui.pane_bar_text };
     crate::ui::files::terminal_icon(c.s, add.x + 5.0, add.y + 5.0, 12.0, colour);
-    c.s.hit_area(add, add_t, format!("New terminal on {}", m.label()));
+    c.s.hit_area(add, add_t, c.look.show(machines::new_terminal_on(m.label())));
     let mut leftmost = if m.is_shared() { add } else { folder_buttons(c, w, m, add) };
     if let Some(count) = w.worktrees_count(&m.id) {
         let at = (leftmost.x - 2.0, row.y + rows::ROW / 2.0);
@@ -107,8 +113,9 @@ fn folder_buttons(c: &mut Canvas, w: &Workspace, m: &MachineView, right: Rect) -
     let hit = Target::Folders(m.id.clone());
     let hovered = c.look.hover.as_ref() == Some(&hit);
     crate::ui::files::folders_button(c.s, c.look, b, shown, hovered);
-    let label = if shown { format!("Hide folders on {}", m.name) } else { format!("Show folders on {}", m.name) };
-    c.s.hit_area(b, hit, label);
+    let label =
+        if shown { sidebar::hide_folders(Theirs::name(&m.name)) } else { sidebar::show_folders(Theirs::name(&m.name)) };
+    c.s.hit_area(b, hit, c.look.show(label));
     let tree = w.files.trees.get(&m.id);
     if !shown && !tree.is_some_and(|t| t.open_pins().next().is_some()) {
         return b;
@@ -121,8 +128,9 @@ fn folder_buttons(c: &mut Canvas, w: &Workspace, m: &MachineView, right: Rect) -
     }
     let colour = if hidden { ui.muted } else { ui.pane_bar_text };
     crate::ui::files::eye_icon(c.s, e.x + 5.0, e.y + 5.0, 12.0, !hidden, colour);
-    let label = if hidden { "Hide hidden files on" } else { "Show hidden files on" };
-    c.s.hit_area(e, eye, format!("{label} {}", m.name));
+    let label =
+        if hidden { sidebar::hide_hidden(Theirs::name(&m.name)) } else { sidebar::show_hidden(Theirs::name(&m.name)) };
+    c.s.hit_area(e, eye, c.look.show(label));
     e
 }
 
@@ -130,16 +138,16 @@ fn folder_buttons(c: &mut Canvas, w: &Workspace, m: &MachineView, right: Rect) -
 fn remove_button(c: &mut Canvas, m: &MachineView, row: Rect) -> Rect {
     let ui = c.ui();
     let small = text_size(c.look) * 11.0 / 13.0;
-    let label = "Remove…";
-    let tw = c.fonts.measure(Face::UiMedium, small, label);
+    let label = c.look.show(machines::remove());
+    let tw = c.fonts.measure(Face::UiMedium, small, label.text());
     let b = Rect::new(row.right() - 6.0 - tw - 12.0, row.y + (rows::ROW - 22.0) / 2.0, tw + 12.0, 22.0);
     let hit = Target::RemoveMachine(m.id.clone());
     if c.look.hover.as_ref() == Some(&hit) {
         c.s.rect(b, ui.selected, 5.0);
     }
     let by = baseline(c.fonts, Face::UiMedium, small, b.y, b.h);
-    text(c.s, b.x + 6.0, by, Face::UiMedium, small, ui.needs_you_text, label.into());
-    c.s.hit_area(b, hit, format!("Remove {}…", m.name));
+    text(c.s, b.x + 6.0, by, Face::UiMedium, small, ui.needs_you_text, label);
+    c.s.hit_area(b, hit, c.look.show(machines::remove_machine(Theirs::name(&m.name))));
     b
 }
 
@@ -152,18 +160,18 @@ fn update_button(c: &mut Canvas, w: &Workspace, m: &MachineView, (row, button): 
     }
     let ui = c.ui();
     let small = text_size(c.look) * 11.0 / 13.0;
-    let label = if updating { "Updating…" } else { "Update" };
-    let tw = c.fonts.measure(Face::UiMedium, small, label);
+    let label = c.look.show(if updating { machines::updating() } else { machines::update() });
+    let tw = c.fonts.measure(Face::UiMedium, small, label.text());
     let b = Rect::new(button.x - 6.0 - tw - 12.0, row.y + (rows::ROW - 22.0) / 2.0, tw + 12.0, 22.0);
     let hit = Target::MachineUpdate(m.id.clone());
     let by = baseline(c.fonts, Face::UiMedium, small, b.y, b.h);
     if updating {
-        text(c.s, b.x + 6.0, by, Face::UiMedium, small, ui.label, label.into());
+        text(c.s, b.x + 6.0, by, Face::UiMedium, small, ui.label, label);
     } else {
         let fill = if c.look.hover.as_ref() == Some(&hit) { ui.selected } else { ui.accent.with_alpha(0.12) };
         c.s.rect(b, fill, 5.0);
-        text(c.s, b.x + 6.0, by, Face::UiMedium, small, ui.accent, label.into());
-        c.s.hit_area(b, hit, format!("Update {} to match this app", m.name));
+        text(c.s, b.x + 6.0, by, Face::UiMedium, small, ui.accent, label);
+        c.s.hit_area(b, hit, c.look.show(machines::update_to_match(Theirs::name(&m.name))));
     }
     b
 }
@@ -185,9 +193,8 @@ fn star_button(s: &mut Scene, (w, look): (&Workspace, &Look), m: &MachineView, b
         };
         star(s, b.x + 3.5, b.y + 3.5, 11.0, starred, colour);
     }
-    let label =
-        if starred { format!("{} is starred: new sessions start here", m.name) } else { format!("Star {}", m.name) };
-    s.hit_area(b, star_t, label);
+    let label = if starred { sidebar::starred(Theirs::name(&m.name)) } else { sidebar::star(Theirs::name(&m.name)) };
+    s.hit_area(b, star_t, look.show(label));
 }
 
 /// Room for the star just after the name.
@@ -232,49 +239,56 @@ fn path_mark(s: &mut Scene, look: &Look, m: &MachineView, (row, end): (Rect, f32
 }
 
 /// What a row's name and words came to.
-struct Said {
-    name: String,
-    words: String,
+struct Says {
+    name: Shown,
+    words: Option<Shown>,
     words_in_tooltip: bool,
 }
 
 /// The name and, on a line of their own under it, the words, whole: a
 /// machine that doesn't trust this one, which says so beside "Remove…".
-fn two_lines(c: &mut Canvas, m: &MachineView, (row, name_x, end): (Rect, f32, f32), now: SystemTime) -> Said {
+fn two_lines(c: &mut Canvas, m: &MachineView, (row, name_x, end): (Rect, f32, f32), now: SystemTime) -> Says {
     let (base, small) = (text_size(c.look), text_size(c.look) * 11.0 / 13.0);
-    let name = c.fonts.fit(Face::UiSemibold, base, m.label(), (end - name_x - STAR_ROOM).max(0.0));
+    let name = c.fonts.fit_shown(Face::UiSemibold, base, c.look.show(m.label()), (end - name_x - STAR_ROOM).max(0.0));
     let name_b = baseline(c.fonts, Face::UiSemibold, base, row.y, rows::ROW);
     text(c.s, name_x, name_b, Face::UiSemibold, base, c.ui().text, name.clone());
-    let words = c.fonts.fit(Face::Ui, small, &m.meta(now), (row.right() - 6.0 - name_x).max(0.0));
-    let words_b = baseline(c.fonts, Face::Ui, small, row.y + rows::ROW - 4.0, 16.0);
-    text(c.s, name_x, words_b, Face::Ui, small, words_colour(c.ui(), m), words.clone());
-    Said { name, words, words_in_tooltip: false }
+    let words = m.meta(now).map(|words| {
+        let room = (row.right() - 6.0 - name_x).max(0.0);
+        c.fonts.fit_shown(Face::Ui, small, c.look.show(words), room)
+    });
+    if let Some(words) = &words {
+        let words_b = baseline(c.fonts, Face::Ui, small, row.y + rows::ROW - 4.0, 16.0);
+        text(c.s, name_x, words_b, Face::Ui, small, words_colour(c.ui(), m), words.clone());
+    }
+    Says { name, words, words_in_tooltip: false }
 }
 
 /// The name and its words on one line, `name_x`..`end`: the words give way
 /// first, shortened or to the tooltip, so the name stays readable
 /// (`model::machine_row_fit`).
-fn one_line(c: &mut Canvas, m: &MachineView, (row, name_x, end): (Rect, f32, f32), when: (bool, SystemTime)) -> Said {
+fn one_line(c: &mut Canvas, m: &MachineView, (row, name_x, end): (Rect, f32, f32), when: (bool, SystemTime)) -> Says {
     let (base, small) = (text_size(c.look), text_size(c.look) * 11.0 / 13.0);
     let forms = fit::word_forms(&m.shown_reach(), when.1, when.0);
-    let least: String = m.label().chars().take(fit::NAME_LEAST_CHARS).collect();
+    let shown: Vec<Shown> = forms.iter().map(|form| c.look.languages.show(&form.text)).collect();
+    let label = c.look.show(m.label());
+    let least = first_columns(label.text(), fit::NAME_LEAST_CHARS);
     let measured = fit::Measured {
         room: (end - name_x - STAR_ROOM).max(0.0),
-        name: c.fonts.measure(Face::UiSemibold, base, m.label()),
-        name_least: c.fonts.measure(Face::UiSemibold, base, &least),
-        forms: forms.iter().map(|f| c.fonts.measure(Face::Ui, small, &f.text)).collect(),
+        name: c.fonts.measure(Face::UiSemibold, base, label.text()),
+        name_least: c.fonts.measure(Face::UiSemibold, base, least),
+        forms: shown.iter().map(|words| c.fonts.measure(Face::Ui, small, words.text())).collect(),
         gap: WORDS_GAP,
     };
     let chosen = fit::fit(&measured);
-    let name = c.fonts.fit(Face::UiSemibold, base, m.label(), chosen.name_room);
+    let name = c.fonts.fit_shown(Face::UiSemibold, base, label, chosen.name_room);
     let name_b = baseline(c.fonts, Face::UiSemibold, base, row.y, rows::ROW);
     text(c.s, name_x, name_b, Face::UiSemibold, base, c.ui().text, name.clone());
-    let words = chosen.form.map(|i| forms[i].text.clone()).unwrap_or_default();
-    if let Some(i) = chosen.form {
+    let words = chosen.form.map(|i| shown[i].clone());
+    if let (Some(i), Some(words)) = (chosen.form, &words) {
         let words_b = baseline(c.fonts, Face::Ui, small, row.y, rows::ROW);
         text(c.s, end - measured.forms[i], words_b, Face::Ui, small, words_colour(c.ui(), m), words.clone());
     }
-    Said { name, words, words_in_tooltip: fit::words_in_tooltip(&forms, chosen) }
+    Says { name, words, words_in_tooltip: fit::words_in_tooltip(&forms, chosen) }
 }
 
 /// The words' colour: the needs-you colour for a machine that doesn't

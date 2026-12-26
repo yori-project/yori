@@ -4,27 +4,45 @@
 use super::super::super::files as f;
 use super::super::{Command, Workspace};
 use super::tree_path;
+use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::refusals;
 use crate::model::machines::MachineId;
 use yori_client::{PinEdit, PinId, PinItem};
 
-/// The `i`th argument of `command`, or what it needs.
-fn arg(command: Command, args: &[String], i: usize, what: &str) -> Result<String, String> {
-    args.get(i).cloned().ok_or_else(|| format!("`{}` needs {what}", command.id()))
+/// The `i`th argument of `command`, or how the command is used.
+fn arg(command: Command, args: &[String], i: usize) -> Result<String, Said> {
+    args.get(i).cloned().ok_or_else(|| usage(command))
+}
+
+/// How `command` is used.
+fn usage(command: Command) -> Said {
+    let takes = match command {
+        Command::ToggleFolder => "<machine> [folder] [pin]",
+        Command::OpenFile => "<machine> <file>",
+        Command::CopyPath => "<machine> <path>",
+        Command::NewTerminalIn | Command::Pin => "<machine> <folder>",
+        Command::GroupPin => "<machine> <pin> <onto>",
+        Command::RenameGroup => "<machine> <pin> <name>",
+        Command::Unpin | Command::OpenPin | Command::PinFiles | Command::UngroupPin => "<machine> <pin>",
+        _ => "<machine>",
+    };
+    refusals::usage(Theirs::code(format!("{} {takes}", command.id()))).into()
 }
 
 impl Workspace {
     /// The folder tree's commands.
-    pub(in super::super) fn folder_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
-        let arg = |i: usize, what: &str| arg(command, args, i, what);
+    pub(in super::super) fn folder_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
+        let arg = |i: usize| arg(command, args, i);
         match command {
             Command::ToggleFolders => {
-                let id = self.owned_machine(&arg(0, "a machine")?, "browses")?;
+                let id = self.owned_machine(&arg(0)?)?;
                 self.toggle_folders(&id);
                 Ok(())
             }
             Command::ToggleFolder => self.toggle_folder_command(args),
             Command::ToggleHidden => {
-                let id = self.owned_machine(&arg(0, "a machine")?, "browses")?;
+                let id = self.owned_machine(&arg(0)?)?;
                 let tree = self.files.tree(&id);
                 tree.hidden = !tree.hidden;
                 self.layout_changed = true;
@@ -35,12 +53,12 @@ impl Workspace {
                 Ok(())
             }
             Command::OpenFile => {
-                let id = self.owned_machine(&arg(0, "a machine")?, "reads")?;
-                self.open_file(&id, &tree_path(&arg(1, "a file's path")?))
+                let id = self.owned_machine(&arg(0)?)?;
+                self.open_file(&id, &tree_path(&arg(1)?))
             }
             Command::CopyPath => {
-                let id = self.owned_machine(&arg(0, "a machine")?, "browses")?;
-                let full = self.full_path(&id, &tree_path(&arg(1, "a path")?));
+                let id = self.owned_machine(&arg(0)?)?;
+                let full = self.full_path(&id, &tree_path(&arg(1)?));
                 self.copy_out = Some(full.display().to_string());
                 Ok(())
             }
@@ -51,12 +69,12 @@ impl Workspace {
 
     /// `folder.new-terminal <machine> <folder>`: a terminal tab there,
     /// once where that folder is is known.
-    fn new_terminal_in_command(&mut self, args: &[String]) -> Result<(), String> {
-        let arg = |i: usize, what: &str| arg(Command::NewTerminalIn, args, i, what);
-        let id = self.owned_machine(&arg(0, "a machine")?, "browses")?;
-        let full = self.full_path(&id, &tree_path(&arg(1, "a folder")?));
+    fn new_terminal_in_command(&mut self, args: &[String]) -> Result<(), Said> {
+        let arg = |i: usize| arg(Command::NewTerminalIn, args, i);
+        let id = self.owned_machine(&arg(0)?)?;
+        let full = self.full_path(&id, &tree_path(&arg(1)?));
         if full.is_relative() {
-            return Err("where that folder is isn't known yet: its machine's folders aren't listed".into());
+            return Err(refusals::folder_unknown().into());
         }
         self.new_terminal_in(&id, &full)
     }
@@ -64,8 +82,8 @@ impl Workspace {
     /// `folder.toggle <machine> [path] [pin]`: a folder of the machine's
     /// folder tree, or, given a pin (by its folder or name), of that
     /// pin's tree.
-    fn toggle_folder_command(&mut self, args: &[String]) -> Result<(), String> {
-        let id = self.owned_machine(&arg(Command::ToggleFolder, args, 0, "a machine")?, "browses")?;
+    fn toggle_folder_command(&mut self, args: &[String]) -> Result<(), Said> {
+        let id = self.owned_machine(&arg(Command::ToggleFolder, args, 0)?)?;
         let path = tree_path(args.get(1).map(String::as_str).unwrap_or(""));
         match args.get(2) {
             Some(pin) => {
@@ -93,7 +111,7 @@ impl Workspace {
     }
 
     /// A folder of `machine`'s tree (from home) expanded or collapsed.
-    fn toggle_folder(&mut self, id: &MachineId, path: &str) -> Result<(), String> {
+    fn toggle_folder(&mut self, id: &MachineId, path: &str) -> Result<(), Said> {
         if let Some(why) = self.refused_on(id) {
             return Err(why);
         }
@@ -114,22 +132,22 @@ impl Workspace {
     }
 
     /// The pins' commands.
-    pub(in super::super) fn pin_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
-        let arg = |i: usize, what: &str| arg(command, args, i, what);
-        let id = self.owned_machine(&arg(0, "a machine")?, "pins")?;
+    pub(in super::super) fn pin_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
+        let arg = |i: usize| arg(command, args, i);
+        let id = self.owned_machine(&arg(0)?)?;
         match command {
-            Command::Pin => self.pin(&id, &tree_path(&arg(1, "a folder")?)),
+            Command::Pin => self.pin(&id, &tree_path(&arg(1)?)),
             Command::GroupPin => {
-                let pin = self.pin_named(&id, &arg(1, "the pin dragged")?)?.id;
-                let onto = self.pin_named(&id, &arg(2, "the pin it's dropped on")?)?.id;
+                let pin = self.pin_named(&id, &arg(1)?)?.id;
+                let onto = self.pin_named(&id, &arg(2)?)?.id;
                 self.drop_pin(&id, pin, PinItem::Pin(onto))
             }
             Command::RenameGroup => {
-                let pin = self.pin_named(&id, &arg(1, "a pin's folder in the group")?)?.id;
+                let pin = self.pin_named(&id, &arg(1)?)?.id;
                 self.rename_group_command(&id, pin, args.get(2..).unwrap_or_default())
             }
             Command::Unpin | Command::OpenPin | Command::PinFiles | Command::UngroupPin => {
-                let pin = self.pin_named(&id, &arg(1, "a pin's folder")?)?.id;
+                let pin = self.pin_named(&id, &arg(1)?)?.id;
                 self.one_pin_command(command, &id, pin)
             }
             other => unreachable!("`{}` is another group's", other.id()),
@@ -137,7 +155,7 @@ impl Workspace {
     }
 
     /// A pin's command that acts on that pin alone.
-    fn one_pin_command(&mut self, command: Command, id: &MachineId, pin: PinId) -> Result<(), String> {
+    fn one_pin_command(&mut self, command: Command, id: &MachineId, pin: PinId) -> Result<(), Said> {
         match command {
             Command::Unpin => self.edit_pins(id, PinEdit::Unpin(PinItem::Pin(pin))),
             Command::OpenPin => self.open_pin(id, pin),
@@ -149,21 +167,22 @@ impl Workspace {
 
     /// `pin.rename-group`: the group `pin` is in renamed to the words
     /// `name`.
-    fn rename_group_command(&mut self, id: &MachineId, pin: PinId, name: &[String]) -> Result<(), String> {
+    fn rename_group_command(&mut self, id: &MachineId, pin: PinId, name: &[String]) -> Result<(), Said> {
         let name = name.join(" ");
         if name.is_empty() {
-            return Err("`pin.rename-group` needs the group's new name".into());
+            return Err(usage(Command::RenameGroup));
         }
         let shown = self.shown_pins(id);
         let Some(group) = f::group_of(&shown, pin).map(|g| g.id) else {
-            return Err("that pin isn't in a group".into());
+            return Err(refusals::not_in_group().into());
         };
         self.rename_group(id, group, &name)
     }
 
     /// The viewer's commands.
-    pub(in super::super) fn viewer_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
-        let (pane, machine) = self.shown_viewer().map(|(p, v)| (p, v.machine.clone())).ok_or("no file is shown")?;
+    pub(in super::super) fn viewer_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
+        let (pane, machine) =
+            self.shown_viewer().map(|(p, v)| (p, v.machine.clone())).ok_or(refusals::no_file_shown())?;
         match command {
             Command::ViewerFind => self.viewer_find_command(pane, args),
             Command::ViewerFindNext => self.viewer_find_next_command(pane, args),
@@ -188,7 +207,7 @@ impl Workspace {
         }
     }
 
-    fn viewer_reload_command(&mut self, pane: crate::model::layout::PaneId, machine: &MachineId) -> Result<(), String> {
+    fn viewer_reload_command(&mut self, pane: crate::model::layout::PaneId, machine: &MachineId) -> Result<(), Said> {
         if let Some(why) = self.removed(machine) {
             return Err(why);
         }

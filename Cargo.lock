@@ -1049,6 +1049,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
 
 [[package]]
+name = "fixed_decimal"
+version = "0.7.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2214fb00f669ee96bee5bb29dfb1ddabe058b2bc426817efc79afa03c9bc55ae"
+dependencies = [
+ "displaydoc",
+ "smallvec",
+ "writeable",
+]
+
+[[package]]
 name = "fixedbitset"
 version = "0.5.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1511,10 +1522,31 @@ checksum = "25d29b57c17c6528d0dc4c2141cfa2d08200465acb537a3909c8b9b8a4a984c0"
 dependencies = [
  "displaydoc",
  "litemap",
+ "serde",
  "tinystr",
  "writeable",
  "zerovec",
 ]
+
+[[package]]
+name = "icu_locale_fallback"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "406e9ae5b95d8aa37db6293405931b766a6172d1848daee22d70eb44aa78a43c"
+dependencies = [
+ "icu_locale_core",
+ "icu_locale_fallback_data",
+ "icu_provider",
+ "potential_utf",
+ "tinystr",
+ "zerovec",
+]
+
+[[package]]
+name = "icu_locale_fallback_data"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3632ebbd0c5c3637ba1a40bdf8288f2cb9d2268e73441a69d5fc73d7cfbaa87c"
 
 [[package]]
 name = "icu_normalizer"
@@ -1535,6 +1567,25 @@ name = "icu_normalizer_data"
 version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20f0088bfb7441f7a37fa0c9e20cb1e9cba1cac6b9ce8cd2a6dc44294f8e8cbc"
+
+[[package]]
+name = "icu_plurals"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2ef046647b445acf95ce0f8083fa292467d3df649959fa9a20f3f8abfd957c5d"
+dependencies = [
+ "fixed_decimal",
+ "icu_locale_fallback",
+ "icu_plurals_data",
+ "icu_provider",
+ "zerovec",
+]
+
+[[package]]
+name = "icu_plurals_data"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d43ff7df2c1a1d41588a6ddcba354d513d4a3e10eec22c06fe56d13c12a848ea"
 
 [[package]]
 name = "icu_properties"
@@ -1565,12 +1616,37 @@ checksum = "413099315636c588ee8f011190b329b971a09a8fae9d157e01dcae8379468514"
 dependencies = [
  "displaydoc",
  "icu_locale_core",
+ "serde",
+ "stable_deref_trait",
  "writeable",
  "yoke",
  "zerofrom",
  "zerotrie",
  "zerovec",
 ]
+
+[[package]]
+name = "icu_segmenter"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "61b195dc605f81aa181bec9b3bd14e26cc71b903e4644f6af578ca9772c7a710"
+dependencies = [
+ "icu_collections",
+ "icu_locale_fallback",
+ "icu_provider",
+ "icu_segmenter_data",
+ "potential_utf",
+ "smallvec",
+ "utf8_iter",
+ "zerotrie",
+ "zerovec",
+]
+
+[[package]]
+name = "icu_segmenter_data"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "913a7d294ad056474749152107309fdee3ec17d2482d1ab70fdc61a81c64b9a3"
 
 [[package]]
 name = "ident_case"
@@ -2812,6 +2888,8 @@ version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d83eb9bc6d8e5cf568e7a1101d60ee05e81ed50ea106026f3d18deeb046d7661"
 dependencies = [
+ "serde_core",
+ "writeable",
  "zerovec",
 ]
 
@@ -3924,6 +4002,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "abc840c238154d58f9e86b2792261edfde565a17696e1cda1a449de27979801a"
 dependencies = [
  "displaydoc",
+ "serde_core",
  "zerovec",
 ]
 
@@ -5050,8 +5129,6 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "winit"
 version = "0.30.13"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a6755fa58a9f8350bd1e472d4c3fcc25f824ec358933bba33306d0b63df5978d"
 dependencies = [
  "ahash",
  "android-activity",
@@ -5266,7 +5343,7 @@ dependencies = [
 
 [[package]]
 name = "yori-app"
-version = "0.1.32"
+version = "0.1.37"
 dependencies = [
  "base64",
  "block2 0.6.2",
@@ -5275,6 +5352,10 @@ dependencies = [
  "fontdb",
  "getrandom 0.4.3",
  "harfrust",
+ "icu_locale_core",
+ "icu_plurals",
+ "icu_provider",
+ "icu_segmenter",
  "libc",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -5322,6 +5403,7 @@ dependencies = [
  "tree-sitter-typescript",
  "tree-sitter-yaml",
  "unicode-segmentation",
+ "unicode-width",
  "ureq",
  "url",
  "wayland-client",
@@ -5346,7 +5428,7 @@ dependencies = [
 
 [[package]]
 name = "yori-app-scenarios"
-version = "0.1.32"
+version = "0.1.37"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -5364,16 +5446,16 @@ dependencies = [
 
 [[package]]
 name = "yori-automation"
-version = "0.1.32"
+version = "0.1.37"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "yori-chat"
-version = "0.1.32"
+version = "0.1.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8732dc2a5d8c2d243a2ddd6e590c8e85a362aeac267e1c5e7750e4714e01c97d"
+checksum = "e5e9720251a6527213979ece805c509def762a7a0587545e23f4376ad670050c"
 dependencies = [
  "ed25519-dalek",
  "getrandom 0.4.3",
@@ -5387,9 +5469,9 @@ dependencies = [
 
 [[package]]
 name = "yori-client"
-version = "0.1.32"
+version = "0.1.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "062c69bc3342d857a993deb83baec13a9d1da4c33ca8533497f5d79a6dfc640d"
+checksum = "422297cdc325860f3fbc5b01f9157788fd8ec64e4fccbe1eb240d6fdac43db9f"
 dependencies = [
  "bytes",
  "getrandom 0.4.3",
@@ -5409,18 +5491,18 @@ dependencies = [
 
 [[package]]
 name = "yori-install-folders"
-version = "0.1.32"
+version = "0.1.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e818746f98deefcd5a2cda342a7ef44c4f4eed0e3318a3363ab610ef12615747"
+checksum = "f5354323b3ad5a7b3c2bb0cb290ce2066a8fcb1f0ccc0fcf7c091882c79fb401"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "yori-net"
-version = "0.1.32"
+version = "0.1.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "af46ff174efdcd1e8dd6aec3405cb88db8955950cefe047a38174fef8ac4d981"
+checksum = "f5954286608193623eb298e966e672f0add580e556d21aea2dad75e2febd7c0e"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5451,9 +5533,9 @@ dependencies = [
 
 [[package]]
 name = "yori-proto"
-version = "0.1.32"
+version = "0.1.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "507117ac3811e757d95b423557baed8cd9b8b4737f926631260f47392f6482dc"
+checksum = "9619902a46f11b7c00a5d2d916b359fbcd386421aa47aa654049dc8f253f4cf0"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5472,9 +5554,9 @@ dependencies = [
 
 [[package]]
 name = "yori-relay-client"
-version = "0.1.32"
+version = "0.1.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9ce3341a361c49a505052331ccdf7b85ffff9ff8c40c5417c6dca475dc24b496"
+checksum = "0319359160ee918bbb843727d07b52b3b4f46c1cc55b25739828265d23cc2615"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5520,9 +5602,9 @@ dependencies = [
 
 [[package]]
 name = "yori-release"
-version = "0.1.32"
+version = "0.1.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "504155fcb5f6b15542c4c452c9462711bcc6ed65326873d1db55d8fb6205837c"
+checksum = "41f09df81615aec6903a082ef27e03c41ea1e5665a277519930be051730317f4"
 dependencies = [
  "anyhow",
  "minisign-verify",
@@ -5533,7 +5615,7 @@ dependencies = [
 
 [[package]]
 name = "yori-release-prep"
-version = "0.1.32"
+version = "0.1.37"
 dependencies = [
  "anyhow",
  "semver",
@@ -5545,9 +5627,9 @@ dependencies = [
 
 [[package]]
 name = "yori-scenario"
-version = "0.1.32"
+version = "0.1.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dfbf3ae78a8772c1fead616a247e47311f26c941aa8a487965c4a0bcd224e65b"
+checksum = "9f5de7ec7321042292b2623ca8a658ca176355c7f0a5f28198efd2bf082d7fb6"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5572,9 +5654,9 @@ dependencies = [
 
 [[package]]
 name = "yori-scenario-macros"
-version = "0.1.32"
+version = "0.1.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e4e7444c4b08a76e438041581963f8601884295003a67b32d2cb33ce3e2ec129"
+checksum = "07ee7677d886267c370fc1b122dad88e328a5ef5da38bfc22cfeadb4c3812851"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -5583,15 +5665,15 @@ dependencies = [
 
 [[package]]
 name = "yori-version"
-version = "0.1.32"
+version = "0.1.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8c0e7c5fba9a1f86467e6e99abb450e47f2f4b733efdf249dd11387692d08d78"
+checksum = "4660586f35040d937b6e6e8b7f65e1e71ae6d4f3b5fef863a73d50d2f4d6558c"
 
 [[package]]
 name = "yori-vt"
-version = "0.1.32"
+version = "0.1.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57ddbf20e99b907c8bdb6815e821d5d051be0475b4e6c66c61a07afa980cf287"
+checksum = "4d2190ad8589b2bb516d4538ea6e1be43a7fa13f8bb8452dc32663ba4c7b1802"
 dependencies = [
  "anyhow",
  "flate2",
@@ -5675,6 +5757,7 @@ dependencies = [
  "displaydoc",
  "yoke",
  "zerofrom",
+ "zerovec",
 ]
 
 [[package]]
@@ -5683,6 +5766,7 @@ version = "0.11.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f58a2799cfe9a1670c7ea8edbd52ef8edb93cb37a7f83bf31ba9e35d9dae6a40"
 dependencies = [
+ "serde",
  "yoke",
  "zerofrom",
  "zerovec-derive",

@@ -31,14 +31,8 @@ impl Collector {
     /// The stand-in at `address`, unless that is another machine's.
     #[cfg(any(feature = "harness", test))]
     pub fn stand_in(address: String) -> Option<Collector> {
-        let url = url::Url::parse(&address).ok()?;
-        let here = match url.host()? {
-            url::Host::Ipv4(ip) => ip.is_loopback(),
-            url::Host::Ipv6(ip) => ip.is_loopback(),
-            url::Host::Domain(_) => false,
-        };
         // Read once in a run, so it is kept for the rest of it.
-        (here && url.scheme() == "http").then(|| Collector { address: address.leak(), scheme: https::Scheme::PlainToo })
+        https::is_this_machine(&address).then(|| Collector { address: address.leak(), scheme: https::Scheme::PlainToo })
     }
 
     /// Send `report`, unless `allowed` says no by the time all is ready to

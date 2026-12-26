@@ -7,7 +7,10 @@ use super::row_look;
 use super::scene::{Look, Scene, Target, baseline};
 use super::sidebar::{RAIL, RAIL_CHIP, text, text_size};
 use super::text::{Face, Fonts};
+use crate::language::Theirs;
+use crate::language::messages::sidebar;
 use crate::model::commands::Command;
+use crate::model::keymap::with_keys;
 use crate::model::layout::Rect;
 use crate::model::sidebar_top;
 use crate::model::theme::Rgba;
@@ -31,7 +34,7 @@ pub(super) fn sidebar(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fon
     let mark = Rect::new(left + row_look::INSET, top, MARK, MARK);
     letter_mark(s, look, fonts, mark, size);
     let b = baseline(fonts, Face::UiSemibold, size, mark.y - 2.0, MARK);
-    text(s, mark.right() + 10.0, b, Face::UiSemibold, size, ui.text, "yori".into());
+    text(s, mark.right() + 10.0, b, Face::UiSemibold, size, ui.text, look.show(Theirs::name("yori")));
     // At the card's top, level with the window's buttons and the tab
     // strip when the chrome floats; else level with the logo.
     let middle = super::chrome::window_buttons_place(look.theme).map_or(top + MARK / 2.0, |(_, middle)| middle);
@@ -40,7 +43,7 @@ pub(super) fn sidebar(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fon
         s.rect(button, ui.selected, BUTTON / 2.0);
     }
     panel_icon(s, button, ui.label);
-    s.hit_area(button, Target::ToggleSidebar, format!("Collapse the sidebar {}", key(w)));
+    s.hit_area(button, Target::ToggleSidebar, look.show(with_keys(sidebar::collapse(), key(w))));
 }
 
 /// The rail's logo: its mark alone, a chip like the rail's icons, level
@@ -49,14 +52,14 @@ pub(super) fn sidebar(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fon
 pub(super) fn rail(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
     let shift = super::chrome::rail_shift(look.theme);
     let top = sidebar_top::rows_top(w) - sidebar_top::LOGO_ROW;
-    s.hit_area(Rect::new(0.0, 0.0, RAIL + shift, top), Target::MoveWindow, "");
+    s.unnamed_area(Rect::new(0.0, 0.0, RAIL + shift, top), Target::MoveWindow);
     let mark = Rect::new(shift + (RAIL - RAIL_CHIP) / 2.0, top, RAIL_CHIP, RAIL_CHIP);
     if look.hover == Some(Target::ToggleSidebar) {
         let ring = Rect::new(mark.x - 2.0, mark.y - 2.0, mark.w + 4.0, mark.h + 4.0);
         s.rect(ring, look.theme.ui.selected, 10.0);
     }
     letter_mark(s, look, fonts, mark, text_size(look));
-    s.hit_area(mark, Target::ToggleSidebar, format!("Open the sidebar {}", key(w)));
+    s.hit_area(mark, Target::ToggleSidebar, look.show(with_keys(sidebar::open(), key(w))));
 }
 
 /// The mark: a rounded square in the accent with a "y" of `size`.
@@ -65,7 +68,15 @@ fn letter_mark(s: &mut Scene, look: &Look, fonts: &mut Fonts, mark: Rect, size: 
     s.rect(mark, ui.accent, (mark.w * 0.28).round());
     let yw = fonts.measure(Face::UiSemibold, size, "y");
     let b = baseline(fonts, Face::UiSemibold, size, mark.y - mark.h / 16.0, mark.h);
-    text(s, (mark.x + (mark.w - yw) / 2.0).round(), b, Face::UiSemibold, size, ui.text_on_accent, "y".into());
+    text(
+        s,
+        (mark.x + (mark.w - yw) / 2.0).round(),
+        b,
+        Face::UiSemibold,
+        size,
+        ui.text_on_accent,
+        look.show(Theirs::initials("y")),
+    );
 }
 
 /// A sidebar's panel, as macOS draws "toggle the sidebar": a rounded
@@ -80,6 +91,6 @@ fn panel_icon(s: &mut Scene, at: Rect, colour: Rgba) {
 }
 
 /// The key that toggles the sidebar, as the keymap says it.
-fn key(w: &Workspace) -> String {
-    w.keymap.label(Command::ToggleSidebar).unwrap_or_default()
+fn key(w: &Workspace) -> Option<String> {
+    w.keymap.label(Command::ToggleSidebar)
 }

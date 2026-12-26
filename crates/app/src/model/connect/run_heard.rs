@@ -3,6 +3,7 @@
 
 use super::plain_why::plain_why;
 use super::{Asked, Run, RunEnd, RunEvent, RunStep};
+use crate::language::Said;
 use yori_client::peer_text;
 
 impl Run {
@@ -103,7 +104,7 @@ impl Run {
         self.question = None;
         self.end = Some(RunEnd::Failed {
             said: plain_why(&why, &self.dest, &self.short()),
-            why,
+            why: Some(Said::AsSent(why)),
             undone: undone.map(|u| peer_text(&u)).filter(|u| !u.trim().is_empty()),
         });
     }

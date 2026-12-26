@@ -2,8 +2,11 @@
 //! 20 px avatar and name, each opening their card.
 
 use super::{PAD, WIDTH};
+use crate::language::messages::panes;
+use crate::language::{Shown, Theirs};
 use crate::model::layout::Rect;
 use crate::model::person_card::{Hit, Place};
+use crate::model::presence;
 use crate::model::workspace::Workspace;
 use crate::ui::scene::{Item, Look, Scene, Target, baseline};
 use crate::ui::text::{Face, Fonts};
@@ -34,11 +37,18 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, more: &Place, look: &Look, font
         s.rect(disc, theme.members[a.colour.min(theme.members.len() - 1)].colour, AVATAR / 2.0);
         let lw = fonts.measure(Face::UiSemibold, tiny, &a.initials);
         let letters = theme.initials(a.colour);
-        push_text(s, fonts, (disc.x + (AVATAR - lw) / 2.0, disc), (Face::UiSemibold, tiny), letters, &a.initials);
-        let name = if a.you { "you".to_string() } else { a.name.clone() };
+        push_text(
+            s,
+            fonts,
+            (disc.x + (AVATAR - lw) / 2.0, disc),
+            (Face::UiSemibold, tiny),
+            letters,
+            look.show(Theirs::initials(&a.initials)),
+        );
+        let name = if a.you { look.show(panes::you()) } else { look.show(presence::called(&a.name)) };
         let nx = disc.right() + 10.0;
-        let fitted = fonts.fit(Face::Ui, base, &name, row.right() - 6.0 - nx);
-        push_text(s, fonts, (nx, row), (Face::Ui, base), theme.ui.text, &fitted);
+        let fitted = fonts.fit_shown(Face::Ui, base, name.clone(), row.right() - 6.0 - nx);
+        push_text(s, fonts, (nx, row), (Face::Ui, base), theme.ui.text, fitted);
         s.hit_area(row, target, name);
         y += ROW;
     }
@@ -52,7 +62,7 @@ fn push_text(
     (x, line): (f32, Rect),
     (face, size): (Face, f32),
     colour: crate::model::theme::Rgba,
-    t: &str,
+    text: Shown,
 ) {
     s.items.push(Item::Text {
         x: x.round(),
@@ -61,6 +71,6 @@ fn push_text(
         size,
         spacing: 0.0,
         colour,
-        text: t.to_string(),
+        text,
     });
 }

@@ -47,15 +47,15 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
     // A zoomed pane has no dividers beside it.
     if let Some(tab) = w.layout.active().filter(|_| w.zoomed_pane().is_none()) {
         for d in tab.root.dividers(g.pane_area, g.gap) {
-            s.hit_area(d.rect, Target::Divider(d.path, d.axis), "");
+            s.unnamed_area(d.rect, Target::Divider(d.path, d.axis));
         }
     }
     let edge = chrome::sidebar_extent(w, look.theme);
-    s.hit_area(Rect::new(edge - 3.0, 0.0, 6.0, w.win().window.1), Target::SidebarEdge, "");
+    s.unnamed_area(Rect::new(edge - 3.0, 0.0, 6.0, w.win().window.1), Target::SidebarEdge);
     lifted_pane(&mut s, w, look, fonts, &rects);
     lifted_tab_out(&mut s, w, look, fonts);
     super::super::panel::draw(&mut s, &w.win().panel, look, fonts);
-    super::super::panel::warning(&mut s, look, fonts, w.win().message.as_deref());
+    super::super::panel::warning(&mut s, look, fonts, w.win().message.as_ref());
     over_panes(&mut s, fonts, &frame, &rects);
     super::super::panel::extensions::enlarged(&mut s, &w.win().panel, look, fonts);
     dialogs(&mut s, w, look, fonts);
@@ -194,8 +194,12 @@ fn dialogs(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
         super::super::machines::relay_warning::draw(s, w, look, fonts);
         s.cursor = None;
     }
+    if w.win().handover.is_some() {
+        super::super::handover::draw_banner(s, w, look, fonts);
+    }
     if let Some(jump) = &w.win().jump {
-        super::super::jump::draw(s, jump, w.snippet_runs_in().as_deref(), look, fonts);
+        let does = super::super::jump::enter_does(jump, w);
+        super::super::jump::draw(s, jump, does, look, fonts);
         s.cursor = None;
     }
 }

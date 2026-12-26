@@ -22,7 +22,7 @@ mod runner;
 pub(super) mod signed;
 mod storage;
 pub(crate) use discovery::names;
-pub(super) use discovery::{BAD_CACHE, clear_index, inspect};
+pub(super) use discovery::{clear_index, inspect};
 #[cfg(all(test, target_os = "linux"))]
 mod cpu_tests;
 #[cfg(all(test, target_os = "linux"))]
@@ -30,11 +30,13 @@ mod tests;
 #[cfg(any(test, target_os = "macos"))]
 mod trust;
 
+use super::session::Served;
 use super::session::{Draft, Latest, Work};
 use super::{
     package::Package,
     protocol::{Request, Snapshot, View},
 };
+use crate::language::{Message, messages::extensions as says};
 use std::{
     io,
     process::Child,
@@ -66,7 +68,7 @@ use mac::supervisor::Supervisor as Endpoint;
 fn opening(requests: &mpsc::Receiver<Work>) -> storage::Result<()> {
     match requests.try_recv() {
         Err(mpsc::TryRecvError::Empty) => Ok(()),
-        _ => Err("Panel closed before opening"),
+        _ => Err(says::stopped()),
     }
 }
 
@@ -76,7 +78,7 @@ impl Sandbox {
         self.check_running().is_err()
     }
     fn check_running(&self) -> storage::Result<()> {
-        if self.1.as_ref().is_none_or(cpu::Guard::stopped) { Err("Panel process stopped") } else { Ok(()) }
+        if self.1.as_ref().is_none_or(cpu::Guard::stopped) { Err(says::stopped()) } else { Ok(()) }
     }
 }
 
@@ -122,7 +124,7 @@ impl Sandbox {
         let bytes = cache::executable(package)?;
         approval::guard(package, || {
             opening(requests)?;
-            Self::launch(&bytes, BWRAP).map_err(|_| "cannot start panel isolation")
+            Self::launch(&bytes, BWRAP).map_err(|_| says::no_bubblewrap())
         })
     }
 
@@ -158,10 +160,10 @@ impl Endpoint {
         Ok(view)
     }
 
-    fn turn(&mut self, request: Request, deadline: Instant) -> Result<View, &'static str> {
-        let mut line = serde_json::to_vec(&request).map_err(|_| "cannot encode panel request")?;
+    fn turn(&mut self, request: Request, deadline: Instant) -> Result<View, Message> {
+        let mut line = serde_json::to_vec(&request).map_err(|_| says::stopped())?;
         line.push(b'\n');
-        let reply = self.exchange(&line, deadline).map_err(|_| "panel stopped or isolation unavailable")?;
+        let reply = self.exchange(&line, deadline).map_err(|_| says::stopped())?;
         View::parse(&reply, request.turn)
     }
 }
@@ -204,7 +206,7 @@ pub(super) fn serve(
     requests: mpsc::Receiver<Work>,
     latest: Latest,
     send: impl Fn(View) -> bool,
-) -> Result<(), &'static str> {
+) -> Result<Served, Message> {
     opening(&requests)?;
     let _lease = discovery::preflight(package)?;
     approval::revalidate(package)?;
@@ -228,7 +230,7 @@ impl<'a> Active<'a> {
         #[cfg(target_os = "macos")]
         let installed = mac::Installed::open(package, requests)?;
         if !package.runs_here() {
-            return Err(discovery::INCOMPATIBLE);
+            return Err(says::not_here());
         }
         opening(requests)?;
         let (store, current) = storage::store::Store::open(package)?;
@@ -253,10 +255,10 @@ impl<'a> Active<'a> {
         requests: mpsc::Receiver<Work>,
         latest: Latest,
         send: impl Fn(View) -> bool,
-    ) -> storage::Result<()> {
+    ) -> storage::Result<Served> {
         // Sent whatever the guest does next: it says that the release is installed.
         if !send(view) {
-            return Ok(());
+            return Ok(Served::Closed);
         }
         loop {
             self.sandbox.check_running()?;
@@ -266,23 +268,23 @@ impl<'a> Active<'a> {
                     let view = self.sandbox.submit(request, &mut self.current, self.store.as_ref())?;
                     self.sandbox.check_running()?;
                     if !send(view) {
-                        return Ok(());
+                        return Ok(Served::Closed);
                     }
                 }
                 Some(Work::Remove) => return self.remove(),
                 Some(Work::SaveDraft | Work::RevokeStorage) => unreachable!(),
-                None => return Ok(()),
+                None => return Ok(Served::Closed),
             }
         }
     }
 
-    fn remove(self) -> storage::Result<()> {
+    fn remove(self) -> storage::Result<Served> {
         drop(self.sandbox);
         #[cfg(target_os = "macos")]
         self.installed.remove()?;
         #[cfg(target_os = "linux")]
         uninstall(self.package)?;
-        Err(super::delivery::REMOVED)
+        Ok(Served::Removed)
     }
 }
 
@@ -292,7 +294,7 @@ fn next_action(
     current: &mut Snapshot,
     store: &mut Option<storage::store::Store>,
     stopped: impl Fn() -> bool,
-) -> Result<Option<Work>, &'static str> {
+) -> Result<Option<Work>, Message> {
     loop {
         match requests.recv_timeout(Duration::from_millis(250)) {
             Ok(Work::SaveDraft) => save_latest(latest, current, store.as_ref())?,
@@ -310,7 +312,7 @@ fn next_action(
 }
 
 fn save_latest(latest: &Latest, current: &mut Snapshot, store: Option<&storage::store::Store>) -> storage::Result<()> {
-    let draft = std::mem::take(&mut *latest.lock().map_err(|_| "panel draft unavailable")?);
+    let draft = std::mem::take(&mut *latest.lock().map_err(|_| says::stopped())?);
     save_draft(draft, current, store)
 }
 
@@ -319,7 +321,7 @@ fn dispatch(work: Work, current: &Snapshot, store: Option<&storage::store::Store
         && store.is_some()
         && current.fields != request.fields
     {
-        return Err("panel draft changed before dispatch");
+        return Err(says::stopped());
     }
     Ok(Some(work))
 }
@@ -333,7 +335,7 @@ fn drain_stopped(
     store: &mut Option<storage::store::Store>,
 ) -> storage::Result<Option<Work>> {
     let mut draft = {
-        let mut slot = latest.lock().map_err(|_| "panel draft unavailable")?;
+        let mut slot = latest.lock().map_err(|_| says::stopped())?;
         std::mem::replace(&mut *slot, Draft::Closed)
     };
     for work in requests.try_iter() {
@@ -344,11 +346,11 @@ fn drain_stopped(
             Work::Submit(_) => break,
         }
     }
-    Err("Panel process stopped")
+    Err(says::stopped())
 }
 
 fn save_draft(draft: Draft, current: &mut Snapshot, store: Option<&storage::store::Store>) -> storage::Result<()> {
-    let Draft::Queued(fields) = draft else { return Err("panel draft unavailable") };
+    let Draft::Queued(fields) = draft else { return Err(says::stopped()) };
     current.fields = fields;
     if let Some(store) = store {
         store.save(current)?;

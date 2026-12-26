@@ -5,7 +5,7 @@
 use super::super::super::layout::{Axis, Node, PaneId, TabId, WindowId};
 use super::super::super::machines::{MachineId, Place};
 use super::super::super::pane::Status;
-use super::super::super::structure::{SNode, STab};
+use super::super::super::structure::SNode;
 use super::super::Workspace;
 use super::super::effect::Effect;
 use super::{MAX_ORDER, MAX_TABS, is_provisional};
@@ -18,20 +18,7 @@ impl Workspace {
     /// order stay this device's own.
     pub(in super::super) fn rebuild(&mut self) {
         self.version += 1;
-        let mut shown: Vec<(Place, Vec<STab>)> = Vec::new();
-        // A machine forgotten with tabs open keeps them, as last listed,
-        // until they're closed.
-        for m in self.machines.list.iter().chain(self.forgotten.values()) {
-            for s in &m.sessions {
-                let place = Place::new(m.id.clone(), s.id.clone());
-                shown.push((place.clone(), self.shown_tabs(&place)));
-            }
-        }
-        for p in &self.strip.pending {
-            if !shown.iter().any(|(q, _)| *q == p.place) {
-                shown.push((p.place.clone(), self.shown_tabs(&p.place)));
-            }
-        }
+        let mut shown = self.places_to_draw();
         shown.retain(|(p, tabs)| !tabs.is_empty() && !self.strip.hidden.contains(p));
 
         // The groups in this device's order, a new one at the end. A

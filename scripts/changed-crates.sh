@@ -54,7 +54,7 @@ files="$(
     } | sort -u
 )"
 
-if grep -qxE 'Cargo\.toml|Cargo\.lock|rust-toolchain\.toml|crates/[^/]+/[^/]+\.env|vendor/[^/]+' <<<"$files"; then
+if grep -qxE 'Cargo\.toml|Cargo\.lock|rust-toolchain\.toml|crates/[^/]+/[^/]+\.env|vendor/.+' <<<"$files"; then
     echo --workspace
     exit 0
 fi

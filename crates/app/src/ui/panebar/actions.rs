@@ -5,6 +5,8 @@
 
 use super::icons::{cross, invite_icon, split_icon, to_tab_icon, zoom_icon};
 use super::{Drawing, PAD};
+use crate::language::messages::panes;
+use crate::language::{Said, Shown};
 use crate::model::chat::panel::Button as ChatButton;
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
@@ -38,7 +40,7 @@ type DrawIcon = fn(&mut Scene, f32, f32, f32, Rgba);
 struct Button {
     target: Target,
     icon: DrawIcon,
-    name: String,
+    name: Shown,
     lit: bool,
 }
 
@@ -134,7 +136,7 @@ fn draw_standard_buttons(s: &mut Scene, d: &Drawing, buttons: Vec<Button>, mut x
 fn draw_side_buttons(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, mut x: f32, y: f32) -> f32 {
     if let Some((chat, w)) = d.chat {
         let at = Rect::new(x - w, y, w, BUTTON);
-        chat_button::draw(s, fonts, d.look, at, (d.pane, chat, named(d, Command::Chat, "Chat")));
+        chat_button::draw(s, fonts, d.look, at, (d.pane, chat, d.named(Command::Chat, Command::Chat.title())));
         x = at.x;
     }
     if let Some((shells, w)) = d.shells {
@@ -209,7 +211,7 @@ fn draw_quick_inline_button(
         let caret = caret_colour(ui, group_open, dimmed);
         draw_caret_down(canvas.s, at.right() - 7.5, at.y + BUTTON / 2.0, caret);
     }
-    canvas.s.hit_area(at, target, button.tip.clone());
+    canvas.s.hit_area(at, target, canvas.look.show(Said::AsSent(button.tip.clone())));
 }
 
 fn caret_colour(ui: &crate::model::theme::UiColours, open: bool, dimmed: bool) -> Rgba {
@@ -243,39 +245,32 @@ fn draw_quick_menu(s: &mut Scene, d: &Drawing, at: Rect) {
     };
     let icon = Rect::new(at.x + (BUTTON - 13.0) / 2.0, at.y + (BUTTON - 13.0) / 2.0, 13.0, 13.0);
     draw_glyph(s, Glyph::Bolt, icon, colour);
-    s.hit_area(at, target, format!("Quick actions ({})", d.quick.len()));
-}
-
-/// A button's name: its words and the key its command is bound to.
-fn named(d: &Drawing, command: Command, words: &str) -> String {
-    let key = d.w.keymap.label(command).unwrap_or_default();
-    format!("{words} {key}").trim_end().to_string()
+    s.hit_area(at, target, d.look.show(Said::AsSent(format!("Quick actions ({})", d.quick.len()))));
 }
 
 /// The buttons shown, close first.
 fn shown(d: &Drawing) -> Vec<Button> {
-    let named = |command: Command, words: &str| named(d, command, words);
     let pane = d.pane;
     let mut buttons = vec![Button {
         target: Target::Close(pane),
         icon: cross,
-        name: named(Command::ClosePane, "Close pane"),
+        name: d.named(Command::ClosePane, Command::ClosePane.title()),
         lit: false,
     }];
     if d.shows(Piece::Zoom) && d.bar.to_tab {
-        let name = named(Command::PaneToTab, &Command::PaneToTab.title());
+        let name = d.named(Command::PaneToTab, Command::PaneToTab.title());
         buttons.push(Button { target: Target::ToTab(pane), icon: to_tab_icon, name, lit: false });
     } else if d.shows(Piece::Zoom) {
-        let words = if d.bar.zoomed { "Zoom back" } else { "Zoom" };
-        let name = named(Command::ZoomPane, words);
+        let words = if d.bar.zoomed { panes::zoom_back() } else { panes::zoom() };
+        let name = d.named(Command::ZoomPane, words);
         buttons.push(Button { target: Target::Zoom(pane), icon: zoom_icon, name, lit: d.bar.zoomed });
     }
     if d.shows(Piece::Split) {
-        let name = named(Command::SplitRight, "Split");
+        let name = d.named(Command::SplitRight, panes::split());
         buttons.push(Button { target: Target::Split(pane), icon: split_icon, name, lit: false });
     }
     if d.shows(Piece::Invite) {
-        let name = named(Command::Share, "Invite people");
+        let name = d.named(Command::Share, panes::invite());
         buttons.push(Button { target: Target::Invite(pane), icon: invite_icon, name, lit: false });
     }
     buttons

@@ -7,11 +7,10 @@
 //! move are all the client crate's facts.
 
 use super::machines::round_trip;
+use crate::language::messages::{machines, words::joined};
+use crate::language::{Said, Theirs};
 use std::time::Duration;
 use yori_client::{DirectPaths, Path};
-
-/// What is said after a path while this machine's networks can't be read.
-const OFF: &str = "direct paths are off";
 
 /// The mark drawn for a path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,12 +48,14 @@ impl Mark {
 /// anywhere say it: "direct · LAN · 2 ms", "direct · 203.0.113.24 · 38
 /// ms", "through relay.example.org · 142 ms", "moving to direct · was
 /// through relay.example.org".
-pub fn words(path: &Path, rtt: Duration) -> String {
+pub fn words(path: &Path, rtt: Duration) -> Said {
     match path {
-        Path::Direct { lan: true, .. } => format!("direct · LAN · {}", round_trip(rtt)),
-        Path::Direct { at, lan: false } => format!("direct · {} · {}", at.ip(), round_trip(rtt)),
-        Path::Relayed { relay } => format!("through {relay} · {}", round_trip(rtt)),
-        Path::MovingToDirect { relay } => format!("moving to direct · was through {relay}"),
+        Path::Direct { lan: true, .. } => joined(machines::direct_lan(), round_trip(rtt)).into(),
+        Path::Direct { at, lan: false } => {
+            joined(machines::direct_at(Theirs::address(at.ip().to_string())), round_trip(rtt)).into()
+        }
+        Path::Relayed { relay } => joined(machines::through(Theirs::address(relay)), round_trip(rtt)).into(),
+        Path::MovingToDirect { relay } => machines::moving_to_direct(Theirs::address(relay)).into(),
     }
 }
 
@@ -62,10 +63,12 @@ pub fn words(path: &Path, rtt: Duration) -> String {
 /// [`words`], and while this machine's networks can't be read, that
 /// direct paths are off (the board says nothing more then, so `None`
 /// leaves the version out).
-pub fn row_lead(path: &Path, rtt: Duration, direct_paths: DirectPaths) -> (String, ShowsVersion) {
+pub fn row_lead(path: &Path, rtt: Duration, direct_paths: DirectPaths) -> (Said, ShowsVersion) {
     match direct_paths {
         DirectPaths::On => (words(path, rtt), ShowsVersion::Yes),
-        DirectPaths::OffNetworksUnreadable => (format!("{} · {OFF}", words(path, rtt)), ShowsVersion::No),
+        DirectPaths::OffNetworksUnreadable => {
+            (joined(words(path, rtt), machines::direct_off()).into(), ShowsVersion::No)
+        }
     }
 }
 
@@ -77,12 +80,6 @@ pub enum ShowsVersion {
     /// Nothing follows.
     No,
 }
-
-/// The sidebar's quiet note while this machine's networks can't be read
-/// (the `PathOnCard` board's).
-pub const UNREADABLE_NOTE: &str = "Direct paths are off: this machine’s networks can’t be read. Every machine is \
-                                   reached through its relay, and a move is noticed only when the relay stops \
-                                   answering.";
 
 #[cfg(test)]
 mod tests {
@@ -111,18 +108,22 @@ mod tests {
 
     #[test]
     fn a_path_in_words_says_lan_or_the_address_the_relay_or_the_move() {
-        assert_eq!(words(&direct("192.168.1.24:4710", true), Duration::from_millis(2)), "direct · LAN · 2 ms");
-        assert_eq!(words(&direct("203.0.113.24:4710", false), MS), "direct · 203.0.113.24 · 38 ms");
-        assert_eq!(words(&direct("[2001:db8::7]:4710", false), MS), "direct · 2001:db8::7 · 38 ms");
-        assert_eq!(words(&relayed(), Duration::from_millis(142)), "through relay.example.org · 142 ms");
-        assert_eq!(words(&moving(), MS), "moving to direct · was through relay.example.org");
+        assert_eq!(
+            words(&direct("192.168.1.24:4710", true), Duration::from_millis(2)).in_english(),
+            "direct · LAN · 2 ms"
+        );
+        assert_eq!(words(&direct("203.0.113.24:4710", false), MS).in_english(), "direct · 203.0.113.24 · 38 ms");
+        assert_eq!(words(&direct("[2001:db8::7]:4710", false), MS).in_english(), "direct · 2001:db8::7 · 38 ms");
+        assert_eq!(words(&relayed(), Duration::from_millis(142)).in_english(), "through relay.example.org · 142 ms");
+        assert_eq!(words(&moving(), MS).in_english(), "moving to direct · was through relay.example.org");
     }
 
     #[test]
     fn a_row_s_tooltip_says_direct_paths_are_off_and_then_nothing_more() {
         let on = row_lead(&relayed(), Duration::from_millis(9), DirectPaths::On);
-        assert_eq!(on, ("through relay.example.org · 9 ms".into(), ShowsVersion::Yes));
+        assert_eq!((on.0.in_english().as_str(), on.1), ("through relay.example.org · 9 ms", ShowsVersion::Yes));
         let off = row_lead(&relayed(), Duration::from_millis(9), DirectPaths::OffNetworksUnreadable);
-        assert_eq!(off, ("through relay.example.org · 9 ms · direct paths are off".into(), ShowsVersion::No));
+        assert_eq!(off.0.in_english(), "through relay.example.org · 9 ms · direct paths are off");
+        assert_eq!(off.1, ShowsVersion::No);
     }
 }

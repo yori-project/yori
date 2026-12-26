@@ -2,6 +2,8 @@
 //! button, showing the terminal `>_` icon and a count pill of running helper
 //! shells.
 
+use crate::language::messages::{shells, words};
+use crate::language::{Message, Theirs};
 use crate::model::layout::{PaneId, Rect};
 use crate::model::shells::Button;
 use crate::ui::canvas::Canvas;
@@ -40,19 +42,18 @@ pub(in crate::ui) fn draw(c: &mut Canvas, at: Rect, pane: PaneId, button: &Butto
         let pill = CountPill::new(button.running as u64, c.look);
         pill.draw(c.s, c.fonts, (mark_x + MARK + BETWEEN, mid), (ui.accent, ui.text_on_accent));
     }
-    c.s.hit_area(at, target, tooltip_label(button));
+    c.s.hit_area(at, target, c.look.show(tooltip_label(button)));
 }
 
-fn tooltip_label(button: &Button) -> String {
-    if button.running == 1 && button.total == 1 {
-        "1 shell running".to_string()
-    } else if button.running > 0 && button.running == button.total {
-        format!("{} shells running", button.running)
-    } else if button.running > 0 {
-        format!("{} running · {} total shells", button.running, button.total)
-    } else if button.total == 1 {
-        "1 exited shell".to_string()
-    } else {
-        format!("{} exited shells", button.total)
+/// "Shells: 2 of 3 running".
+fn tooltip_label(button: &Button) -> Message {
+    words::because(shells::title(), counts(button.running, button.total))
+}
+
+/// How many helpers run, and of how many where some don't: "2 of 3 running".
+pub(super) fn counts(running: usize, total: usize) -> Message {
+    if running == total {
+        return shells::count_running(Theirs::number(running));
     }
+    shells::count_of(Theirs::number(running), Theirs::number(total))
 }

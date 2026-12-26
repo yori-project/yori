@@ -1,5 +1,7 @@
 use super::super::tests::{T, dialed, far_shell, kai_gives, started, with_machines};
 use super::*;
+use crate::language::InEnglish as _;
+use crate::language::{Theirs, messages};
 use crate::model::commands::Command;
 use crate::model::layout::PaneId;
 use yori_client::{Event, SessionId};
@@ -24,8 +26,8 @@ fn the_cards_are_in_the_sidebars_order_and_say_what_each_gives() {
     let (w, build, kai) = with_machines();
     let ids: Vec<&MachineId> = w.machine_cards().iter().map(|m| &m.id).collect();
     assert_eq!(ids, [&build, &kai]);
-    assert_eq!(gives(w.machines.get(&build).unwrap()), "owner of that machine");
-    assert_eq!(gives(w.machines.get(&kai).unwrap()), "Viewer in pairing");
+    assert_eq!(gives(w.machines.get(&build).unwrap()).in_english(), "owner of that machine");
+    assert_eq!(gives(w.machines.get(&kai).unwrap()).in_english(), "Viewer in pairing");
     assert_eq!(grouped(&build).split(' ').count(), 4);
 }
 
@@ -58,13 +60,13 @@ fn a_rename_is_sent_by_fingerprint_on_enter_and_escape_or_a_click_elsewhere_puts
     let t = w.machine_settings.typing.clone().unwrap();
     assert_eq!((t.text.as_str(), t.saving), ("  dev ", false));
     let said = w.machine_settings.cards[&build].name.clone().unwrap();
-    assert!(said.refused && said.text.contains("already called"));
+    assert!(said.refused && said.text.in_english().contains("already called"));
     // Done: the field lets go, the card says so, and the name shows at once.
     w.card_key(Some("enter"), "");
     w.take_effects();
     w.on_named(&build, "dev", Ok(()));
     assert!(w.machine_settings.typing.is_none());
-    assert_eq!(w.machine_settings.cards[&build].name, Said::done("Renamed"));
+    assert_eq!(w.machine_settings.cards[&build].name, CardLine::done(messages::machines::renamed()));
     // The daemon's list says it.
     w.on_machines(vec![dialed("dev", 3, yori_client::Gives::Owner), dialed("kai-box", 4, kai_gives())]);
     assert_eq!(w.machines.get(&build).unwrap().name, "dev");
@@ -78,7 +80,7 @@ fn a_rename_is_sent_by_fingerprint_on_enter_and_escape_or_a_click_elsewhere_puts
     assert!(w.take_effects().is_empty());
     // This machine's own name isn't changed here.
     let local = w.machines.local_id().clone();
-    assert!(w.type_in_card(&local, CardField::Name).unwrap_err().contains("config.toml"));
+    assert!(w.type_in_card(&local, CardField::Name).unwrap_err().in_english().contains("config.toml"));
     // `machine.rename`: the same request.
     w.run(Command::RenameMachine, &["dev".into(), "ci".into()]).unwrap();
     assert_eq!(w.take_effects(), [Effect::NameMachine { machine: build, name: "ci".into() }]);
@@ -99,7 +101,7 @@ fn a_rename_shows_the_name_the_daemon_keeps_never_the_text_as_typed() {
     w.card_key(Some("enter"), "");
     w.take_effects();
     w.on_named(&build, "a/b", Ok(()));
-    assert_eq!(w.machine_settings.cards[&build].name, Said::done("Renamed"));
+    assert_eq!(w.machine_settings.cards[&build].name, CardLine::done(messages::machines::renamed()));
     assert_eq!(w.machines.get(&build).unwrap().name, "build", "not the text as typed");
     w.on_machines(vec![dialed("a-b", 3, yori_client::Gives::Owner), dialed("kai-box", 4, kai_gives())]);
     assert_eq!(w.machines.get(&build).unwrap().name, "a-b");
@@ -127,7 +129,7 @@ fn a_question_the_card_no_longer_offers_is_closed_doing_nothing() {
     w.ask_on_card(&kai, Question::RemoveAnyway).unwrap();
     w.take_effects();
     w.on_machine_reach(&kai, Reach::online(std::time::Duration::from_millis(3)));
-    assert!(w.confirm_card_question().unwrap_err().contains("changed meanwhile"));
+    assert!(w.confirm_card_question().unwrap_err().in_english().contains("changed meanwhile"));
     assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Forget { .. })), "nothing sent");
     assert_eq!(w.machine_settings.asking(), None);
 }
@@ -143,13 +145,13 @@ fn only_an_ssh_address_sent_from_a_card_is_answered_on_it() {
     assert!(!w.on_card_ssh_set(&build, &at("alice@build"), &Ok(())));
     assert_eq!(w.machine_settings.cards[&build].ssh, None);
     w.on_ssh_set(&build, at("x"), Err("no machine is called \"build\"".into()));
-    assert_eq!(w.win().message.as_deref(), Some("no machine is called \"build\""));
+    assert_eq!(w.message_says().as_deref(), Some("no machine is called \"build\""));
     // Sent from the card: answered on it, once.
     w.type_in_card(&build, CardField::Ssh).unwrap();
     w.card_key(None, "alice@build");
     w.card_key(Some("enter"), "");
     assert!(w.on_card_ssh_set(&build, &at("alice@build"), &Ok(())));
-    assert_eq!(w.machine_settings.cards[&build].ssh, Said::done("Saved"));
+    assert_eq!(w.machine_settings.cards[&build].ssh, CardLine::done(messages::settings::saved()));
     assert!(!w.on_card_ssh_set(&build, &at("alice@build"), &Ok(())), "answered once");
 }
 
@@ -219,7 +221,7 @@ fn an_ssh_address_keeps_its_port_while_it_is_the_same_and_clear_takes_it_away() 
     assert_eq!(w.take_effects(), [Effect::SetSsh { machine: build.clone(), ssh: at("alice@build2", None) }]);
     assert!(w.on_card_ssh_set(&build, &at("alice@build2", None), &Ok(())));
     assert!(w.machine_settings.typing.is_none());
-    assert_eq!(w.machine_settings.cards[&build].ssh, Said::done("Saved"));
+    assert_eq!(w.machine_settings.cards[&build].ssh, CardLine::done(messages::settings::saved()));
     // Clear.
     w.clear_card_ssh(&build).unwrap();
     assert_eq!(w.take_effects(), [Effect::SetSsh { machine: build.clone(), ssh: None }]);
@@ -231,7 +233,7 @@ fn removing_asks_on_the_card_closes_its_panes_and_forgets_it() {
     w.run(Command::SettingsMachines, &[]).unwrap();
     w.take_effects();
     w.ask_on_card(&build, Question::Remove).unwrap();
-    let text = w.card_question(&build, Question::Remove);
+    let text = w.card_question(&build, Question::Remove).in_english().unwrap();
     assert_eq!(
         text,
         "Remove build? This home stops reaching it; its open pane here closes. Its sessions keep running there. \
@@ -261,11 +263,11 @@ fn a_machine_that_only_shares_sessions_is_left_or_while_away_removed_anyway() {
     w.run(Command::SettingsMachines, &[]).unwrap();
     // Not connected: leaving is refused, saying why; "Remove anyway…" is offered.
     assert_eq!(foot(w.machines.get(&kai).unwrap()), Foot::LeaveOrRemoveAnyway);
-    assert!(w.ask_on_card(&kai, Question::Leave).unwrap_err().contains("isn't connected"));
+    assert!(w.ask_on_card(&kai, Question::Leave).unwrap_err().in_english().contains("isn't connected"));
     assert!(w.ask_on_card(&kai, Question::Remove).is_err());
     w.ask_on_card(&kai, Question::RemoveAnyway).unwrap();
     assert_eq!(
-        w.card_question(&kai, Question::RemoveAnyway),
+        w.card_question(&kai, Question::RemoveAnyway).in_english().unwrap(),
         "Stop reaching kai-box? Your access there stays until you leave from a connected machine or its owner \
              removes you. This home's chats of its sessions are deleted at once."
     );
@@ -277,8 +279,8 @@ fn a_machine_that_only_shares_sessions_is_left_or_while_away_removed_anyway() {
     assert_eq!(foot(w.machines.get(&kai).unwrap()), Foot::Leave);
     w.ask_on_card(&kai, Question::Leave).unwrap();
     assert_eq!(
-        w.card_question(&kai, Question::Leave),
-        "Leave pairing on kai-box? You stop watching it; joining again needs a new invite. This home stops \
+        w.card_question(&kai, Question::Leave).in_english().unwrap(),
+        "Leave pairing on kai-box? You stop watching; joining again needs a new invite. This home stops \
              reaching kai-box. This home's chats of its sessions are deleted at once."
     );
     w.confirm_card_question().unwrap();
@@ -311,9 +313,9 @@ fn a_card_updates_its_machine_in_a_terminal_of_its_own_and_says_how_it_went() {
     assert_eq!(card(&w, &build)["compared"], "behind");
     assert_eq!(card(&w, &build)["shown"], "0.0.9 (aaaaaaa)");
     // Not from here without an SSH address, nor one that only shares.
-    assert!(w.update_machine(&build, Update::Match).unwrap_err().contains("SSH address"));
+    assert!(w.update_machine(&build, Update::Match).unwrap_err().in_english().contains("SSH address"));
     assert_eq!(card(&w, &build)["offers"], serde_json::json!([]));
-    assert!(w.update_machine(&kai, Update::To(None)).unwrap_err().contains("its owner updates it"));
+    assert!(w.update_machine(&kai, Update::To(None)).unwrap_err().in_english().contains("its owner updates it"));
     w.machines.get_mut(&build).unwrap().ssh = Some(SshAddress { address: "deploy@build".into(), port: Some(2222) });
     w.connect.yori = Some("/opt/yori".into());
     assert_eq!(card(&w, &build)["offers"], serde_json::json!(["match", "version"]));
@@ -332,7 +334,7 @@ fn a_card_updates_its_machine_in_a_terminal_of_its_own_and_says_how_it_went() {
     let pane = started(&mut w);
     assert_eq!(card(&w, &build)["updating"], true);
     assert_eq!(card(&w, &build)["offers"], serde_json::json!([]), "one at a time");
-    assert!(w.update_machine(&build, Update::To(None)).unwrap_err().contains("being updated already"));
+    assert!(w.update_machine(&build, Update::To(None)).unwrap_err().in_english().contains("being updated already"));
     w.on_pane_event(pane, Event::Exited(Some(0)));
     assert_eq!(card(&w, &build)["said"]["text"], "Updated");
     assert!(w.layout.tab_of(pane).is_none(), "done: its tab closed");
@@ -393,8 +395,8 @@ fn update_all_updates_this_machine_then_every_server_to_match_it() {
     assert_eq!(w.take_effects(), [first], "this machine first, to the latest, through its daemon");
     let app = w.machine_settings_json(std::time::SystemTime::now())["app"].clone();
     assert_eq!(app["updating"], true);
-    assert_eq!(app["said"]["text"], "Updating this machine, then 1 server…");
-    assert!(w.update_all().unwrap_err().contains("being updated already"));
+    assert_eq!(app["said"]["text"], "Updating this machine, then 1 server");
+    assert!(w.update_all().unwrap_err().in_english().contains("being updated already"));
     // Done, on a local build: each server matches this app, in a tab of
     // its own.
     w.on_updated(&local, Ok("0.3.0+bbbbbbb.local".into()));
@@ -414,7 +416,7 @@ fn update_all_leaves_the_servers_when_this_machine_fails() {
     w.on_updated(&local, Err("no such release".into()));
     assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Start { .. })), "no server touched");
     let said = w.machine_settings.all_said.clone().unwrap();
-    assert!(said.refused && said.text.contains("the servers were left as they are"), "{said:?}");
+    assert!(said.refused && said.text.in_english().contains("the servers were left as they are"), "{said:?}");
 }
 
 /// A machine reached, whose daemon updates it when asked.
@@ -441,24 +443,27 @@ fn a_machine_whose_daemon_can_be_asked_is_updated_through_it_with_no_tab_and_no_
     let effects = w.take_effects();
     assert_eq!(effects, [Effect::UpdateMachine { machine: build.clone(), version: Some("0.2.0".into()) }]);
     assert_eq!(w.machine_settings.cards[&build].updating, Some(Updating::Daemon));
-    assert_eq!(w.machine_settings.cards[&build].update.as_ref().unwrap().text, "Updating to 0.2.0…");
-    assert!(w.update_machine(&build, Update::To(None)).unwrap_err().contains("being updated already"));
+    assert_eq!(w.machine_settings.cards[&build].update.as_ref().unwrap().text.in_english(), "Updating to 0.2.0…");
+    assert!(w.update_machine(&build, Update::To(None)).unwrap_err().in_english().contains("being updated already"));
     // Its daemon restarts onto the new build: the new connection's welcome
     // says it, here before the update's report is read.
     let new = crate::model::machines::tests_support::build("0.2.0+a1b2c3d");
     w.on_build(&build, Some(new.clone()), std::time::SystemTime::now());
     w.on_updated(&build, Ok("0.2.0+a1b2c3d".into()));
-    assert_eq!(w.machine_settings.cards[&build].update.as_ref().unwrap().text, "Updated to 0.2.0 (a1b2c3d)");
+    assert_eq!(
+        w.machine_settings.cards[&build].update.as_ref().unwrap().text.in_english(),
+        "Updated to 0.2.0 (a1b2c3d)"
+    );
     assert_eq!(w.machines.get(&build).unwrap().build(), Some(&new), "the build its daemon said, kept");
     assert!(w.take_effects().is_empty(), "nothing asked of it");
     // A refusal from its daemon is said on its card.
     w.update_machine(&build, Update::To(None)).unwrap();
     w.on_updated(&build, Err("no such release".into()));
     let said = w.machine_settings.cards[&build].update.clone().unwrap();
-    assert!(said.refused && said.text == "no such release");
+    assert!(said.refused && said.text == "no such release".into());
     // Not reached, and no SSH address: not from here, saying why.
     w.machines.get_mut(&build).unwrap().reach = Reach::Connecting;
-    assert!(w.update_machine(&build, Update::To(None)).unwrap_err().contains("isn't reached now"));
+    assert!(w.update_machine(&build, Update::To(None)).unwrap_err().in_english().contains("isn't reached now"));
 }
 
 #[test]
@@ -495,14 +500,11 @@ fn a_card_s_switch_turns_its_machine_s_relay_through_its_client_and_says_how_it_
     w.press_relay(&build).unwrap();
     assert!(w.take_effects().is_empty());
     w.on_relay_set(&build, true, Ok(()));
-    let said = Said {
-        text: "✓ build is dialed through its relay relay.example.org as well from now on".into(),
-        refused: false,
-    };
+    let said = CardLine { text: messages::machines::relay_turned_on(Theirs::name("build")).into(), refused: false };
     assert_eq!(w.machine_settings.cards[&build].relay, Some(RelayNote::Said(said)));
     // Refused, in the home's or the machine's words.
     w.on_relay_set(&build, false, Err("build refused".into()));
-    let refused = Said { text: "build refused".into(), refused: true };
+    let refused = CardLine { text: "build refused".into(), refused: true };
     assert_eq!(w.machine_settings.cards[&build].relay, Some(RelayNote::Said(refused)));
 }
 

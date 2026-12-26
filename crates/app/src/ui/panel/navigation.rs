@@ -96,7 +96,7 @@ impl App {
             Some(Aftermath::LeaveSettings) => self.leave_settings(),
             Some(Aftermath::Refresh) => self.panel_action(Hit::Browse(Nav::Refresh)),
             Some(Aftermath::Review) => self.panel_action(Hit::Browse(Nav::Begin(Intent::Review))),
-            Some(Aftermath::Say(why)) => self.workspace.say(why.into()),
+            Some(Aftermath::Say(why)) => self.workspace.say(why),
             None => {}
         }
         self.enter_window(back);

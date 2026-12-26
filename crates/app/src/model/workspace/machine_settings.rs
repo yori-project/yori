@@ -19,8 +19,11 @@ mod state_json;
 mod update;
 
 use super::{Effect, Workspace};
+use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::{machines, words};
 use crate::model::machines::{Kind, MachineId, MachineView, Reach};
-pub use question::{CHATS_DELETED, Question};
+pub use question::Question;
 pub use relay::{RelayNote, RelayRow, Switch, relay_row};
 pub use settings_section::{Section, SectionIcon};
 use std::collections::BTreeMap;
@@ -88,20 +91,20 @@ pub struct Typing {
 
 /// What a card says under one of its parts: how a change went.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Said {
+pub struct CardLine {
     /// The words: "Renamed", or the daemon's for why not.
-    pub text: String,
+    pub text: Said,
     /// It was refused (drawn in the needs-you colour).
     pub refused: bool,
 }
 
-impl Said {
-    pub(super) fn done(text: &str) -> Option<Said> {
-        Some(Said { text: text.into(), refused: false })
+impl CardLine {
+    pub(super) fn done(text: impl Into<Said>) -> Option<CardLine> {
+        Some(CardLine { text: text.into(), refused: false })
     }
 
-    pub(super) fn refused(text: String) -> Option<Said> {
-        Some(Said { text, refused: true })
+    pub(super) fn refused(text: impl Into<Said>) -> Option<CardLine> {
+        Some(CardLine { text: text.into(), refused: true })
     }
 }
 
@@ -120,12 +123,12 @@ pub enum Foot {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CardState {
     /// How the last rename went.
-    pub name: Option<Said>,
+    pub name: Option<CardLine>,
     /// How the last change to its SSH address went.
-    pub ssh: Option<Said>,
+    pub ssh: Option<CardLine>,
     /// How the last removal or leaving went (only when refused: done, the
     /// card goes).
-    pub foot: Option<Said>,
+    pub foot: Option<CardLine>,
     /// The question its foot asks, while it does.
     pub asking: Option<Question>,
     /// Removing or leaving was sent, not answered yet.
@@ -136,17 +139,17 @@ pub struct CardState {
     /// hasn't answered yet: only its answer is said here.
     pub ssh_sending: bool,
     /// How the last update went, or that one runs.
-    pub update: Option<Said>,
+    pub update: Option<CardLine>,
     /// An update under way, until it ends.
     pub updating: Option<Updating>,
     /// Its relay asked to turn, or how that went.
     pub relay: Option<RelayNote>,
     /// How the last change to its home relay address went.
-    pub home_relay: Option<Said>,
+    pub home_relay: Option<CardLine>,
     /// A home relay change (save or reset) sent and awaiting the daemon's reply.
     pub home_relay_sending: bool,
     /// How the last forward opened or stopped from the card went.
-    pub forward: Option<Said>,
+    pub forward: Option<CardLine>,
 }
 
 /// The Machines section's state, kept while the window lives.
@@ -172,7 +175,7 @@ pub struct MachineSettings {
     /// build's only ([`update::test_app_release`]).
     pub compared_as: Option<String>,
     /// How "Update all" went, or that it runs.
-    pub all_said: Option<Said>,
+    pub all_said: Option<CardLine>,
     /// The machine whose relay can't be turned off from here (only its
     /// relay reaches it), while the warning that says so is open.
     pub relay_warning: Option<MachineId>,
@@ -192,22 +195,19 @@ impl MachineSettings {
 
 /// What a machine gives this home, in words: "owner of that machine",
 /// or its roles in sessions ("Editor in pairing · Viewer in api").
-pub fn gives(m: &MachineView) -> String {
+pub fn gives(m: &MachineView) -> Said {
     match &m.kind {
-        Kind::Local => "this machine".into(),
-        Kind::Owner => "owner of that machine".into(),
+        Kind::Local => words::this_machine().into(),
+        Kind::Owner => machines::owns().into(),
         Kind::Shared(_) => {
-            let rows = m.shared_sessions();
-            if rows.is_empty() {
-                return "no sessions now".into();
-            }
-            let role = |r: Option<yori_client::Role>| match r {
-                Some(yori_client::Role::Viewer) => "Viewer",
-                Some(yori_client::Role::Editor) => "Editor",
-                Some(yori_client::Role::Owner) => "Owner",
-                None => "a member",
+            let role = |role: Option<yori_client::Role>, session: Theirs| match role {
+                Some(yori_client::Role::Viewer) => machines::viewer_in(session),
+                Some(yori_client::Role::Editor) => machines::editor_in(session),
+                Some(yori_client::Role::Owner) => machines::owner_in(session),
+                None => machines::member_in(session),
             };
-            rows.iter().map(|r| format!("{} in {}", role(r.role), r.name)).collect::<Vec<_>>().join(" · ")
+            let roles = m.shared_sessions().into_iter().map(|r| role(r.role, Theirs::name(r.name)).into());
+            Said::line(roles).unwrap_or_else(|| machines::no_sessions().into())
         }
     }
 }

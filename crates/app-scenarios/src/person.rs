@@ -6,15 +6,20 @@
 
 mod at_app;
 mod conversation;
+mod drawn_words;
 mod find;
 mod forwards;
 mod git_menu;
+mod languages;
 mod links;
 mod pointing;
 mod quick_actions;
+mod snippet_targets;
 mod snippets;
 mod update_pill;
 mod usage;
+
+pub(crate) use at_app::native_fork;
 
 pub use at_app::{
     AddOverSshSteps, AgentSteps, AppChatSteps, AppControlSteps, AppExpectations, AppFileSteps, AppPersonBuilder,
@@ -23,12 +28,15 @@ pub use at_app::{
     PrivatePaneSteps, ShareSteps, SizedAppPersonBuilder, TabSteps, WorktreeSteps,
 };
 pub use conversation::ConversationSteps;
+pub use drawn_words::{DrawnWordSteps, View};
 pub use find::FindSteps;
 pub use forwards::{ForwardSteps, WebServerInPane};
 pub use git_menu::GitMenuSteps;
+pub use languages::LanguageSteps;
 pub use links::LinkSteps;
 pub use pointing::PointingSteps;
 pub use quick_actions::QuickActionSteps;
+pub use snippet_targets::SnippetTargetSteps;
 pub use snippets::SnippetSteps;
 pub use update_pill::UpdatePillSteps;
 pub use usage::{UsageSetting, UsageSteps};

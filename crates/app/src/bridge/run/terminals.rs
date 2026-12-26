@@ -3,21 +3,32 @@
 //! to its attachment.
 
 use super::Carrier;
+use crate::bridge::answers::{as_sent, unconnected};
 use crate::bridge::attached::attached;
 use crate::bridge::notice::Notice;
 use crate::bridge::{CALLS, PaneCall, call};
+use crate::language::messages::refusals;
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
 use crate::model::workspace::{Effect, EndOutcome, Onlooker};
 use bytes::Bytes;
 use tokio::sync::{mpsc, watch};
-use yori_client::{SessionId, StartTerminal, TerminalId};
+use yori_client::{Client, Feature, ForkError, SessionId, Size, StartTerminal, Started, TerminalId};
 
 impl Carrier {
     /// A terminal started, ended, kept, moved, removed or read.
     pub(super) fn terminal_effect(&mut self, effect: Effect) {
         match effect {
             Effect::Start { machine, pane, what } => self.start(machine, pane, what),
+            Effect::ForkConversation(fork) => {
+                let client = self.clients.of(&fork.machine);
+                let notify = self.notify.clone();
+                self.tasks.push(tokio::spawn(async move {
+                    let answer =
+                        fork_conversation(client.as_deref(), fork.pane, &fork.terminal, fork.size, fork.keep).await;
+                    notify.send(answer).await;
+                }));
+            }
             Effect::EndChecked { ending, machine, terminal, others } => {
                 self.end_checked(ending, machine, terminal, others)
             }
@@ -50,7 +61,7 @@ impl Carrier {
             Effect::Attach { machine, pane, terminal, session, size } => {
                 let Some(c) = self.clients.of(&machine) else {
                     let notify = self.notify.clone();
-                    let why = "that machine isn't connected".to_string();
+                    let why = refusals::machine_not_connected().into();
                     self.tasks.push(tokio::spawn(async move { notify.send(Notice::AttachFailed { pane, why }).await }));
                     return;
                 };
@@ -107,8 +118,8 @@ impl Carrier {
         let c = self.clients.of(&machine);
         self.tasks.push(tokio::spawn(async move {
             let result = match c {
-                Some(c) => c.start(what).await.map_err(|e| e.to_string()),
-                None => Err("that machine isn't connected".to_string()),
+                Some(c) => c.start(what).await.map_err(as_sent),
+                None => unconnected(),
             };
             notify.send(Notice::Started { pane, result }).await;
         }));
@@ -122,7 +133,7 @@ impl Carrier {
         self.tasks.push(tokio::spawn(async move {
             let outcome = match c {
                 Some(c) => crate::bridge::ending::end_checked(&c, &terminal, &others).await,
-                None => EndOutcome::Failed("that machine isn't connected".to_string()),
+                None => EndOutcome::Failed(refusals::machine_not_connected().into()),
             };
             notify.send(Notice::EndChecked { ending, outcome }).await;
         }));
@@ -133,8 +144,8 @@ impl Carrier {
         let c = self.clients.of(&machine);
         self.tasks.push(tokio::spawn(async move {
             let result = match c {
-                Some(c) => c.move_to_private(&terminal).await.map_err(|e| e.to_string()),
-                None => Err("that machine isn't connected".to_string()),
+                Some(c) => c.move_to_private(&terminal).await.map_err(as_sent),
+                None => unconnected(),
             };
             notify.send(Notice::MovedPrivate { op, result }).await;
         }));
@@ -145,10 +156,84 @@ impl Carrier {
         let c = self.clients.of(&machine);
         self.tasks.push(tokio::spawn(async move {
             let result = match c {
-                Some(c) => c.keep(&terminal, keep).await.map_err(|e| e.to_string()),
-                None => Err("that machine isn't connected".to_string()),
+                Some(c) => c.keep(&terminal, keep).await.map_err(as_sent),
+                None => unconnected(),
             };
             notify.send(Notice::Kept(keep, result)).await;
         }));
+    }
+}
+
+/// Give an older peer's update advice before asking. The client still
+/// checks the capability on the link that actually carries the request.
+async fn fork_conversation(
+    client: Option<&Client>,
+    pane: PaneId,
+    terminal: &TerminalId,
+    size: Size,
+    keep: bool,
+) -> Notice {
+    let Some(client) = client else {
+        return Notice::ForkRefused { pane, why: crate::language::Said::AsSent("that machine isn't connected".into()) };
+    };
+    if !client.can(Feature::ForkConversation) {
+        return Notice::ForkRefused {
+            pane,
+            why: crate::language::Said::AsSent("update Yori on that machine to fork conversations".into()),
+        };
+    }
+    fork_answer(pane, client.fork_conversation(terminal, size, keep).await)
+}
+
+fn fork_answer(pane: PaneId, result: Result<Started, ForkError>) -> Notice {
+    match result {
+        Ok(started) => Notice::Started { pane, result: Ok(started) },
+        Err(ForkError::Refused(why)) => Notice::ForkRefused { pane, why: crate::language::Said::AsSent(why) },
+        Err(ForkError::Unknown(_)) => Notice::ForkUnknown { pane },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use yori_client::Error;
+
+    #[test]
+    fn lost_fork_answers_and_failures_after_creation_are_uncertain() {
+        for error in [
+            Error::Disconnected,
+            Error::Closed,
+            Error::NoAnswer("connection lost".into()),
+            Error::NotAnswered("the new terminal disappeared from the listing".into()),
+        ] {
+            assert!(matches!(
+                fork_answer(PaneId(7), Err(ForkError::Unknown(error))),
+                Notice::ForkUnknown { pane: PaneId(7) }
+            ));
+        }
+    }
+
+    #[test]
+    fn definite_fork_refusals_keep_the_daemons_reason() {
+        for why in ["no saved conversation", "this agent cannot fork conversations", "only private sessions"] {
+            let answer = fork_answer(PaneId(7), Err(ForkError::Refused(why.into())));
+            assert!(
+                matches!(answer, Notice::ForkRefused { pane: PaneId(7), why: reason } if reason.in_english() == why)
+            );
+        }
+    }
+
+    #[test]
+    fn confirmed_fork_ids_do_not_wait_for_a_listing() {
+        let started = Started { session: SessionId::new("#7"), terminal: TerminalId::new("#42") };
+        let answer = fork_answer(PaneId(7), Ok(started));
+        assert!(matches!(answer, Notice::Started { pane: PaneId(7), result: Ok(started) }
+            if started.session.as_str() == "#7" && started.terminal.as_str() == "#42"));
+    }
+
+    #[tokio::test]
+    async fn no_machine_client_means_no_fork_was_sent() {
+        let answer = fork_conversation(None, PaneId(7), &TerminalId::new("source"), Size::new(80, 24), true).await;
+        assert!(matches!(answer, Notice::ForkRefused { pane: PaneId(7), .. }));
     }
 }

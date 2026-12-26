@@ -2,6 +2,10 @@
 
 use super::edit::comment_of;
 use super::*;
+use crate::language::InEnglish as _;
+use setting_cases::CASES;
+
+mod setting_cases;
 
 #[test]
 fn an_empty_file_is_the_defaults() {
@@ -17,7 +21,7 @@ fn a_bad_value_is_reported_with_its_line_and_the_rest_applies() {
     assert_eq!(s.theme, ThemeChoice::Named("solar".into()));
     let lines: Vec<Option<usize>> = problems.iter().map(|p| p.line).collect();
     assert_eq!(lines, vec![Some(2), Some(4)], "{problems:?}");
-    assert_eq!(problems[1].to_string(), "line 4: no setting called `what`");
+    assert_eq!(problems[1].clone().of("settings.toml").in_english(), "settings.toml line 4: no setting called `what`");
 }
 
 #[test]
@@ -129,7 +133,7 @@ fn notifications_are_for_your_agents_by_default_and_may_be_all_or_off() {
     for bad in ["\"always\"", "true", "\"\""] {
         let (s, problems) = Settings::parse(&format!("notify = {bad}\n"));
         assert_eq!(s.notify, Notify::Mine, "{bad}");
-        assert!(problems[0].message.contains("`notify` should be"), "{problems:?}");
+        assert!(problems[0].message.in_english().contains("`notify` should be"), "{problems:?}");
     }
     let v = |s: &str| toml::Value::String(s.into());
     let out = edit("theme = \"light\"\n", "notify", &v("off")).unwrap();
@@ -181,6 +185,7 @@ fn an_agents_sounds_are_names_or_off_and_repeat_until_seen_by_default() {
 #[test]
 fn every_setting_reads_back_from_its_value() {
     let s = Settings {
+        language: crate::language::Tag::parse("ja").unwrap(),
         theme: ThemeChoice::Named("mine".into()),
         terminal_font: "Iosevka".into(),
         terminal_font_size: 15.5,
@@ -220,7 +225,7 @@ fn terminals_are_kept_unless_the_setting_says_not() {
     assert_eq!((s.keep_terminals, problems.len()), (false, 0));
     let (s, problems) = Settings::parse("keep_terminals = \"no\"\n");
     assert!(s.keep_terminals, "a bad value keeps the default");
-    assert!(problems[0].message.contains("true or false"), "{problems:?}");
+    assert!(problems[0].message.in_english().contains("true or false"), "{problems:?}");
 }
 
 #[test]
@@ -231,7 +236,7 @@ fn the_favourite_agent_is_a_catalog_id_and_the_most_used_has_no_line() {
     assert_eq!((s.agent, problems.len()), (None, 0), "empty: the most used");
     let (s, problems) = Settings::parse("agent = \"Claude Code\"\n");
     assert_eq!(s.agent, None);
-    assert!(problems[0].message.contains("agent catalog"), "{problems:?}");
+    assert!(problems[0].message.in_english().contains("agent catalog"), "{problems:?}");
     assert_eq!(Settings::default().value("agent"), None);
     assert_eq!(Settings::default().to_json()["agent"], serde_json::Value::Null);
     // Chosen in the form, then "Most used": the line comes and goes.
@@ -253,158 +258,27 @@ fn toml_value(text: &str) -> toml::Value {
 /// refuses and the exact words why, and how the defaults write it.
 #[test]
 fn every_setting_takes_writes_keeps_and_refuses_in_its_own_words() {
-    let quoted = |name: &str| Some(format!("\"{name}\""));
-    // (key, a good value, as written back, a bad value, why it is refused, the default as written)
-    type Case = (&'static str, &'static str, &'static str, &'static str, &'static str, Option<String>);
-    let cases: Vec<Case> = vec![
-        (
-            "theme",
-            "\"light\"",
-            "\"light\"",
-            "1",
-            "`theme` should be \"dark\", \"light\", \"system\" or a theme's name",
-            quoted("dark"),
-        ),
-        (
-            "terminal_font",
-            "\" Iosevka \"",
-            "\"Iosevka\"",
-            "\" \"",
-            "`terminal_font` should be a font's name",
-            quoted("JetBrains Mono"),
-        ),
-        (
-            "terminal_font_size",
-            "14.5",
-            "14.5",
-            "73",
-            "`terminal_font_size` should be a size from 6 to 72",
-            Some("13".into()),
-        ),
-        ("ui_font_size", "15", "15", "8.5", "`ui_font_size` should be a size from 9 to 24", Some("13".into())),
-        (
-            "ui_font",
-            "\"ibm-plex-sans\"",
-            "\"ibm-plex-sans\"",
-            "\"comic\"",
-            "`ui_font` should be \"manrope\" or \"ibm-plex-sans\"",
-            quoted("manrope"),
-        ),
-        (
-            "cursor_style",
-            "\"bar\"",
-            "\"bar\"",
-            "\"beam\"",
-            "`cursor_style` should be \"block\", \"bar\" or \"underline\"",
-            quoted("block"),
-        ),
-        ("cursor_blink", "false", "false", "\"no\"", "`cursor_blink` should be true or false", Some("true".into())),
-        (
-            "option_as_alt",
-            "\"left\"",
-            "\"left\"",
-            "\"on\"",
-            "`option_as_alt` should be \"off\", \"left\", \"right\" or \"both\"",
-            quoted("off"),
-        ),
-        ("clipboard_writes", "false", "false", "0", "`clipboard_writes` should be true or false", Some("true".into())),
-        (
-            "local_echo",
-            "\"always\"",
-            "\"always\"",
-            "\"never\"",
-            "`local_echo` should be \"remote\", \"always\" or \"off\"",
-            quoted("remote"),
-        ),
-        (
-            "keep_terminals",
-            "false",
-            "false",
-            "\"yes\"",
-            "`keep_terminals` should be true or false",
-            Some("true".into()),
-        ),
-        (
-            "editor",
-            "\"vs-code\"",
-            "\"vs-code\"",
-            "\"VS Code\"",
-            "`editor` should be the id of an editor in the agent catalog: lower-case letters, digits and dashes",
-            None,
-        ),
-        (
-            "agent",
-            "\"claude\"",
-            "\"claude\"",
-            "\"Claude\"",
-            "`agent` should be the id of an agent in the agent catalog: lower-case letters, digits and dashes",
-            None,
-        ),
-        ("sounds", "false", "false", "\"off\"", "`sounds` should be true or false", Some("true".into())),
-        (
-            "bell_sound",
-            "\"off\"",
-            "\"off\"",
-            "\"../x\"",
-            "`bell_sound` should be a system sound's name (\"Glass\", \"Blow\") or \"off\"",
-            quoted(BELL_SOUND),
-        ),
-        (
-            "needs_you_sound",
-            "\"Ping\"",
-            "\"Ping\"",
-            "\"/x\"",
-            "`needs_you_sound` should be a system sound's name (\"Glass\", \"Blow\") or \"off\"",
-            quoted(NEEDS_YOU_SOUND),
-        ),
-        (
-            "finished_sound",
-            "\"Hero\"",
-            "\"Hero\"",
-            "2",
-            "`finished_sound` should be a system sound's name (\"Glass\", \"Blow\") or \"off\"",
-            quoted(FINISHED_SOUND),
-        ),
-        (
-            "echo_voice",
-            "\"com.apple.voice.compact.en-GB.Daniel\"",
-            "\"com.apple.voice.compact.en-GB.Daniel\"",
-            "\"../v\"",
-            "`echo_voice` should be a system voice's identifier (\"com.apple.voice.compact.en-GB.Daniel\") or \"system\"",
-            quoted("system"),
-        ),
-        (
-            "agent_sound_repeat",
-            "\"every\"",
-            "\"every\"",
-            "\"always\"",
-            "`agent_sound_repeat` should be \"until_seen\" or \"every\"",
-            quoted("until_seen"),
-        ),
-        ("notify", "\"all\"", "\"all\"", "\"some\"", "`notify` should be \"mine\", \"all\" or \"off\"", quoted("mine")),
-        ("usage_reports", "false", "false", "1", "`usage_reports` should be true or false", None),
-    ];
-    let keys: Vec<&str> = cases.iter().map(|case| case.0).collect();
+    let keys: Vec<&str> = CASES.iter().map(|case| case.0).collect();
     assert_eq!(keys, KEYS, "every setting, in the settings tab's order");
-    for (key, good, written, bad, why, default) in cases {
+    for (key, good, written, bad, why, default) in CASES {
         let defaults = Settings::default();
-        assert_eq!(defaults.value(key).map(|v| v.to_string()), default, "{key}'s default");
+        assert_eq!(defaults.value(key).map(|v| v.to_string()), default.written(), "{key}'s default");
         let mut set = Settings::default();
         assert_eq!(set.set(key, &toml_value(good)), Ok(()), "{key} = {good}");
-        assert_eq!(set.value(key).map(|v| v.to_string()).as_deref(), Some(written), "{key} = {good}");
+        assert_eq!(set.value(key).map(|v| v.to_string()).as_deref(), Some(*written), "{key} = {good}");
         let mut kept = Settings::default();
         kept.keep(key, &set);
-        if key == "usage_reports" {
+        if *key == "usage_reports" {
             // Never kept: what applied before isn't consent.
             set.usage_reports = UsageReports::Unknown;
         }
         assert_eq!(kept, set, "{key} is kept, and only it");
         let mut refused = Settings::default();
-        assert_eq!(refused.set(key, &toml_value(bad)), Err(why.to_string()), "{key} = {bad}");
+        assert_eq!(refused.set(key, &toml_value(bad)).in_english(), Err(why.to_string()), "{key} = {bad}");
         assert_eq!(refused, defaults, "{key} = {bad} changes nothing");
     }
     let mut unknown = Settings::default();
-    assert_eq!(unknown.set("what", &toml_value("1")), Err("no setting called `what`".to_string()));
+    assert_eq!(unknown.set("what", &toml_value("1")).in_english(), Err("no setting called `what`".to_string()));
     unknown.keep("what", &Settings { cursor_blink: false, ..Settings::default() });
     assert_eq!((unknown.value("what"), unknown), (None, Settings::default()));
 }

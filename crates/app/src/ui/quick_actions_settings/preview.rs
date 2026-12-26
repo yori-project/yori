@@ -1,7 +1,7 @@
 //! Live preview strip in Settings → Quick actions: renders the active surface
 //! using the real drawing helpers with the open draft overlaid and NO hit areas.
 
-use super::{CARD_RADIUS, PAD, draw_section_label};
+use super::{CARD_RADIUS, PAD, draw_section_label, fitted_text, shown_text};
 use crate::model::layout::Rect;
 use crate::model::quick_actions::Surface;
 use crate::model::workspace::Workspace;
@@ -45,7 +45,7 @@ fn draw_pane_bar_preview(c: &mut Canvas, buttons: &[QuickButton], at: Rect) {
     let bar = Rect::new(at.x, at.y, at.w, 34.0);
     c.s.boxed(bar, ui.pane, ui.pane_bar_border, 1.0, 9.0);
     let title = Type { face: Face::UiSemibold, size: c.look.ui_size * 12.0 / 13.0, colour: ui.pane_bar_title };
-    c.text(Rect::new(bar.x + 12.0, bar.y, 140.0, bar.h), title, "shell · ~/project");
+    c.text(Rect::new(bar.x + 12.0, bar.y, 140.0, bar.h), title, shown_text(c, "shell · ~/project"));
     let btn = 24.0;
     let total_w: f32 = buttons.iter().map(|b| if b.does.is_group() { 30.0 } else { btn }).sum();
     let quick_w = if buttons.is_empty() { 0.0 } else { total_w + 9.0 };
@@ -85,7 +85,7 @@ fn draw_sidebar_preview(c: &mut Canvas, w: &Workspace, surface: Surface, buttons
         _ => "main.rs",
     };
     let set = Type { face: Face::Ui, size: c.look.ui_size, colour: ui.text };
-    c.text(Rect::new(row.x + 10.0, row.y, 120.0, row.h), set, sample);
+    c.text(Rect::new(row.x + 10.0, row.y, 120.0, row.h), set, shown_text(c, sample));
     let (inline, overflow) = split_inline(buttons.to_vec(), inline_cap(sw));
     let count = inline.len() + usize::from(!overflow.is_empty());
     let mut x = row.right() - 4.0 - count as f32 * 24.0;
@@ -112,24 +112,24 @@ fn draw_new_tab_preview(c: &mut Canvas, buttons: &[QuickButton], at: Rect) {
     let mut y = card.y + 6.0;
     let small = Type { face: Face::UiSemibold, size: c.look.ui_size * 10.5 / 13.0, colour: ui.label };
     if !buttons.is_empty() {
-        c.text(Rect::new(card.x + 10.0, y, card.w - 20.0, 16.0), small, "QUICK ACTIONS");
+        c.text(Rect::new(card.x + 10.0, y, card.w - 20.0, 16.0), small, shown_text(c, "QUICK ACTIONS"));
         y += 18.0;
         let mut digit = 1usize;
         for b in buttons.iter().take(6) {
             let icon = Rect::new(card.x + 10.0, y + 5.0, 14.0, 14.0);
             draw_action_look(c, &b.look, icon, false);
             let name = Type { face: Face::Ui, size: c.look.ui_size * 12.0 / 13.0, colour: ui.text };
-            c.fitted(Rect::new(card.x + 30.0, y, card.w - 60.0, 24.0), name, &b.name);
+            fitted_text(c, Rect::new(card.x + 30.0, y, card.w - 60.0, 24.0), name, &b.name);
             if b.does.is_group() {
                 draw_chevron_right(c.s, card.right() - 16.0, y + 12.0, ui.muted);
             } else {
                 let num = Type { face: Face::Mono, size: c.look.ui_size * 11.0 / 13.0, colour: ui.muted };
-                c.text(Rect::new(card.right() - 24.0, y, 16.0, 24.0), num, format!("{digit}"));
+                c.text(Rect::new(card.right() - 24.0, y, 16.0, 24.0), num, shown_text(c, format!("{digit}")));
                 digit += 1;
             }
             y += 26.0;
         }
     }
     let term = Type { face: Face::Ui, size: c.look.ui_size * 12.0 / 13.0, colour: ui.secondary };
-    c.text(Rect::new(card.x + 10.0, y, card.w - 20.0, 24.0), term, "Terminal");
+    c.text(Rect::new(card.x + 10.0, y, card.w - 20.0, 24.0), term, shown_text(c, "Terminal"));
 }

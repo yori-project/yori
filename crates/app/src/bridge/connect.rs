@@ -15,7 +15,11 @@
 //! which records nothing. Each run being followed is a task too, reading
 //! its file every [`FOLLOW_EVERY`] until told its terminal has ended.
 
+use super::answers::as_sent;
 use super::{Notice, Notify};
+use crate::language::messages::{connect, refusals};
+use crate::language::{Said, Theirs};
+use crate::model::connect::NotLooking;
 use crate::model::connect::{
     ConnectEffect, ConnectNotice, EventLines, FOLLOW_EVERY, MAX_SSH_CONFIG, NEARBY_WAIT, RunEvent, TEST_CONNECT,
     ssh_hosts, test_connect,
@@ -66,7 +70,7 @@ impl Pairings {
         self.live.retain(|_, (_, task)| !task.is_finished());
         self.follow.retain(|_, (_, task)| !task.is_finished());
         let notify = notify.clone();
-        let unconnected = || "not connected to the daemon".to_string();
+        let unconnected = || Said::from(refusals::not_connected());
         match effect {
             ConnectEffect::WatchNearby => {
                 // One watch at a time; dropping one (here, or on
@@ -76,10 +80,10 @@ impl Pairings {
                 }
                 self.look = Some(tokio::spawn(async move {
                     let say = async |notice| notify.send(Notice::Connect(notice)).await;
-                    let Some(here) = here else { return say(ConnectNotice::NearbyEnded(unconnected())).await };
+                    let Some(here) = here else { return say(ConnectNotice::NearbyEnded(unconnected().into())).await };
                     let mut watch = match here.watch_nearby() {
                         Ok(watch) => watch,
-                        Err(e) => return say(ConnectNotice::NearbyEnded(e.to_string())).await,
+                        Err(e) => return say(ConnectNotice::NearbyEnded(NotLooking::told(e.to_string()))).await,
                     };
                     while let Some(event) = watch.next().await {
                         say(told(event)).await;
@@ -93,10 +97,10 @@ impl Pairings {
                 }
                 self.look = Some(tokio::spawn(async move {
                     let found = match here {
-                        None => Err(unconnected()),
+                        None => Err(unconnected().into()),
                         Some(here) => match tokio::time::timeout(NEARBY_WAIT, here.nearby()).await {
-                            Ok(found) => found.map_err(|e| e.to_string()),
-                            Err(_) => Err(format!("nothing answered within {} s", NEARBY_WAIT.as_secs())),
+                            Ok(found) => found.map_err(|e| NotLooking::told(e.to_string())),
+                            Err(_) => Err(Said::from(connect::expired(Theirs::number(NEARBY_WAIT.as_secs()))).into()),
                         },
                     };
                     notify.send(Notice::Connect(ConnectNotice::Nearby(found))).await;
@@ -126,7 +130,7 @@ impl Pairings {
             }
             ConnectEffect::Add { key, name, addresses } => tasks.push(tokio::spawn(async move {
                 let added = match here {
-                    Some(here) => here.add_machine(&key, &name, &addresses).await.map_err(|e| e.to_string()),
+                    Some(here) => here.add_machine(&key, &name, &addresses).await.map_err(as_sent),
                     None => Err(unconnected()),
                 };
                 notify.send(Notice::Connect(ConnectNotice::Added(added))).await;
@@ -160,7 +164,7 @@ impl Pairings {
         let Some(here) = here else { return ended(id, notify, tasks) };
         if here.is_daemonless() {
             tasks.push(tokio::spawn(async move {
-                let why = "this device runs in remote-only mode: pair from here to your Linux server".to_string();
+                let why = refusals::pair_from_here().into();
                 notify.send(Notice::Connect(ConnectNotice::PairingEnded { id, why })).await;
             }));
             return;
@@ -181,7 +185,7 @@ impl Pairings {
             let mut pairing = match open.await {
                 Ok(p) => p,
                 Err(e) => {
-                    let why = format!("couldn't pair: {e}");
+                    let why = connect::cant_pair(as_sent(e)).into();
                     notify.send(Notice::Connect(ConnectNotice::PairingEnded { id, why })).await;
                     return;
                 }
@@ -196,13 +200,13 @@ impl Pairings {
                     },
                     Some(yes) = answers.recv() => {
                         if let Err(e) = pairing.confirm(yes) {
-                            let why = format!("couldn't answer: {e}");
+                            let why = connect::answer_failed(as_sent(e)).into();
                             notify.send(Notice::Connect(ConnectNotice::PairingEnded { id, why })).await;
                         }
                     }
                 }
             }
-            let why = "the pairing ended".to_string();
+            let why = connect::pairing_ended().into();
             notify.send(Notice::Connect(ConnectNotice::PairingEnded { id, why })).await;
         });
         self.live.insert(id, (tx, task));
@@ -249,7 +253,7 @@ async fn open_window(here: Arc<Client>, id: u64, notify: Notify) -> Result<yori_
 /// A pairing asked for while this machine's daemon can't be reached.
 fn ended(id: u64, notify: Notify, tasks: &mut Vec<JoinHandle<()>>) {
     tasks.push(tokio::spawn(async move {
-        let why = "not connected to the daemon".to_string();
+        let why = refusals::not_connected().into();
         notify.send(Notice::Connect(ConnectNotice::PairingEnded { id, why })).await;
     }));
 }
@@ -314,7 +318,7 @@ fn told(event: NearbyEvent) -> ConnectNotice {
         NearbyEvent::Found(machine) => ConnectNotice::NearbyFound(machine),
         NearbyEvent::Gone(fingerprint) => ConnectNotice::NearbyGone(fingerprint),
         NearbyEvent::Away => ConnectNotice::NearbyAway,
-        NearbyEvent::Ended(why) => ConnectNotice::NearbyEnded(why),
+        NearbyEvent::Ended(why) => ConnectNotice::NearbyEnded(NotLooking::told(why)),
     }
 }
 
@@ -327,7 +331,9 @@ mod tests {
     fn a_watch_that_ended_says_why_and_one_away_is_said_so() {
         // A daemon that refused (`lan = false`): said as it came.
         let ended = NearbyEvent::Ended("lan = false".into());
-        assert!(matches!(told(ended), ConnectNotice::NearbyEnded(why) if why == "lan = false"));
+        assert!(
+            matches!(told(ended), ConnectNotice::NearbyEnded(why) if why.lan_off && why.why.in_english() == "lan = false")
+        );
         assert!(matches!(told(NearbyEvent::Away), ConnectNotice::NearbyAway));
         assert!(matches!(told(NearbyEvent::Watching), ConnectNotice::NearbyWatching));
     }

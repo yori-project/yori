@@ -1,12 +1,13 @@
 //! The only executable a portable panel ever reaches: the app's own,
 //! compiled in by `build.rs`.
 use super::{github, storage::Result};
+use crate::language::messages::extensions as says;
 
 const EMBEDDED: Option<(&[u8], &str)> = include!(concat!(env!("OUT_DIR"), "/panel-runner.rs"));
 
 pub(super) fn verified() -> Result<&'static [u8]> {
-    let (bytes, pin) = EMBEDDED.ok_or("This build has no portable panel runner")?;
-    github::verify(bytes, pin).map_err(|_| "The portable panel runner does not match its pin")?;
+    let (bytes, pin) = EMBEDDED.ok_or_else(says::build_cannot)?;
+    github::verify(bytes, pin).map_err(|_| says::build_cannot())?;
     Ok(bytes)
 }
 

@@ -68,7 +68,8 @@ impl Command {
         let old = replaces.and_then(|r| self.running.remove(&r));
         let stuck = self.stuck.remove(&terminal_of(note));
         let old_id = old.as_ref().and_then(|w| w.run.lock().unwrap().id.clone()).or(stuck);
-        let mut args: Vec<String> = vec!["--app-name=Yori".into(), "--print-id".into(), "--action=default=Open".into()];
+        let mut args: Vec<String> =
+            vec!["--app-name=Yori".into(), "--print-id".into(), format!("--action=default={}", note.opens)];
         if let Some(id) = &old_id {
             args.push(format!("--replace-id={id}"));
         }

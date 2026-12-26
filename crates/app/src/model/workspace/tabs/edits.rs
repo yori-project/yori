@@ -6,14 +6,17 @@ use super::super::super::structure::{self as st, Op};
 use super::super::Workspace;
 use super::super::effect::Effect;
 use super::{PROVISIONAL, Pending, is_provisional};
+use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::refusals;
 use std::collections::BTreeSet;
 use yori_client::{Role, TerminalId};
 
 impl Workspace {
     /// Whether this app may change `place`'s structure now, or why not.
-    pub fn editable(&self, place: &Place) -> Result<(), String> {
+    pub fn editable(&self, place: &Place) -> Result<(), Said> {
         if is_provisional(place) {
-            return Err("its session is still starting".into());
+            return Err(refusals::still_starting().into());
         }
         // A solo session's tabs are this device's own: changed here at
         // once, whether its machine answers or not.
@@ -22,11 +25,11 @@ impl Workspace {
         }
         self.reachable(&place.machine)?;
         if let Some(why) = self.place_session(place).and_then(|s| s.structure.read_only.clone()) {
-            return Err(why);
+            return Err(Said::AsSent(why));
         }
         if self.role(place) == Role::Viewer {
             let name = self.place_name(place).unwrap_or("this session");
-            return Err(format!("only owners and editors change {name}'s layout"));
+            return Err(refusals::viewer_cant_edit(Theirs::name(name)).into());
         }
         Ok(())
     }
@@ -184,7 +187,7 @@ impl Workspace {
 
     /// The daemon answered edit `op`: done (the session list has it
     /// already), or refused, which undoes it, its reason in the pane bar.
-    pub fn on_arranged(&mut self, op: u64, result: Result<(), String>) {
+    pub fn on_arranged(&mut self, op: u64, result: Result<(), Said>) {
         let Some(i) = self.strip.pending.iter().position(|p| p.id == op) else { return };
         let done = self.strip.pending.remove(i);
         let ends_a_terminal = self.close_settled(op, result.is_ok());
@@ -204,7 +207,7 @@ impl Workspace {
 
     /// Say `why` `done` was refused, in the pane bar of the pane it was
     /// about (or its session's focused pane), else in the footer.
-    fn refused(&mut self, done: &Pending, why: String) {
+    fn refused(&mut self, done: &Pending, why: Said) {
         // Its session is gone (its last terminal ended, an SSH run's once
         // done): there's nothing left to change or say.
         let listed = self

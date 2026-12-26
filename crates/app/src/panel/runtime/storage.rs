@@ -1,6 +1,7 @@
 //! A private, single-writer directory. The snapshot includes all fields
 //! so clearing a draft is different from never having saved one.
 use super::Snapshot;
+use crate::language::{Message, messages::extensions as says};
 pub(super) mod store;
 pub(super) mod vault;
 use std::fs::{self, File, OpenOptions};
@@ -11,11 +12,8 @@ use std::path::{Path, PathBuf};
 const MAX_FILE: u64 = 2 * 1024 * 1024;
 /// Between a file's name and the hash that names its copy.
 const KEPT: &str = ".kept-";
-const REFUSED: &str = "cannot open private panel files";
-pub(super) const BUSY: &str = "close the panel in the other window first";
-const WRITE: &str = "cannot save panel changes";
 
-pub(super) type Result<T> = std::result::Result<T, &'static str>;
+pub(super) type Result<T> = std::result::Result<T, Message>;
 pub(super) struct Directory {
     root: PathBuf,
     _lock: File,
@@ -27,12 +25,12 @@ impl Directory {
         if let Err(e) = created
             && e.kind() != io::ErrorKind::AlreadyExists
         {
-            return Err(REFUSED);
+            return Err(says::files_unopened());
         }
-        let meta = root.symlink_metadata().map_err(|_| REFUSED)?;
+        let meta = root.symlink_metadata().map_err(|_| says::files_unopened())?;
         // SAFETY: geteuid has no arguments or side effects.
         if !meta.is_dir() || meta.uid() != unsafe { libc::geteuid() } || meta.mode() & 0o077 != 0 {
-            return Err(REFUSED);
+            return Err(says::files_unopened());
         }
         let lock = OpenOptions::new()
             .create(true)
@@ -42,13 +40,13 @@ impl Directory {
             .mode(0o600)
             .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
             .open(root.join("writer"))
-            .map_err(|_| REFUSED)?;
-        if !lock.metadata().map_err(|_| REFUSED)?.is_file() {
-            return Err(REFUSED);
+            .map_err(|_| says::files_unopened())?;
+        if !lock.metadata().map_err(|_| says::files_unopened())?.is_file() {
+            return Err(says::files_unopened());
         }
         lock.try_lock().map_err(|why| match why {
-            std::fs::TryLockError::WouldBlock => BUSY,
-            std::fs::TryLockError::Error(_) => REFUSED,
+            std::fs::TryLockError::WouldBlock => says::open_elsewhere(),
+            std::fs::TryLockError::Error(_) => says::files_unopened(),
         })?;
         Ok(Self { root, _lock: lock })
     }
@@ -62,16 +60,16 @@ impl Directory {
             match OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(self.path(name))
             {
                 Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-                result => result.map_err(|_| REFUSED)?,
+                result => result.map_err(|_| says::files_unopened())?,
             };
-        let meta = file.metadata().map_err(|_| REFUSED)?;
+        let meta = file.metadata().map_err(|_| says::files_unopened())?;
         if !meta.is_file() || meta.mode() & 0o077 != 0 || meta.nlink() != 1 {
-            return Err(REFUSED);
+            return Err(says::files_unopened());
         }
         let mut bytes = Vec::new();
-        file.take(MAX_FILE + 1).read_to_end(&mut bytes).map_err(|_| REFUSED)?;
+        file.take(MAX_FILE + 1).read_to_end(&mut bytes).map_err(|_| says::files_unopened())?;
         if bytes.len() as u64 > MAX_FILE {
-            return Err(REFUSED);
+            return Err(says::files_unopened());
         }
         Ok(Some(bytes))
     }
@@ -79,14 +77,15 @@ impl Directory {
     pub fn replace(&self, name: &str, bytes: &[u8], mode: u32, check: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
         let pending = self.path("pending");
         self.remove("pending")?;
-        let mut file = OpenOptions::new().write(true).create_new(true).mode(mode).open(&pending).map_err(|_| WRITE)?;
-        file.write_all(bytes).and_then(|_| file.sync_all()).map_err(|_| WRITE)?;
+        let mut file =
+            OpenOptions::new().write(true).create_new(true).mode(mode).open(&pending).map_err(|_| says::not_saved())?;
+        file.write_all(bytes).and_then(|_| file.sync_all()).map_err(|_| says::not_saved())?;
         drop(file);
         if let Err(e) = check(&pending) {
             self.remove("pending")?;
             return Err(e);
         }
-        fs::rename(pending, self.path(name)).map_err(|_| WRITE)?;
+        fs::rename(pending, self.path(name)).map_err(|_| says::not_saved())?;
         self.sync()
     }
 
@@ -94,17 +93,17 @@ impl Directory {
         match fs::remove_file(self.path(name)) {
             Ok(()) => self.sync(),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(_) => Err(WRITE),
+            Err(_) => Err(says::not_saved()),
         }
     }
 
     fn rename(&self, from: &str, to: &str) -> Result<()> {
-        fs::rename(self.path(from), self.path(to)).map_err(|_| WRITE)?;
+        fs::rename(self.path(from), self.path(to)).map_err(|_| says::not_saved())?;
         self.sync()
     }
 
     fn sync(&self) -> Result<()> {
-        File::open(&self.root).and_then(|f| f.sync_all()).map_err(|_| WRITE)
+        File::open(&self.root).and_then(|f| f.sync_all()).map_err(|_| says::not_saved())
     }
 }
 

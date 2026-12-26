@@ -1,4 +1,5 @@
 use super::*;
+use crate::language::{Message, messages::extensions as says};
 
 impl Panel {
     /// The form that takes a repository's URL, as Settings shows it.
@@ -43,7 +44,7 @@ fn closed_instance_replies_and_stale_controls_cannot_target_another_view() {
         Session { instance: instance.clone(), sender: Some(sender), worker: None, latest: Default::default() };
     let mut panel =
         Panel { visible: true, stage: Stage::Pending(session), focus: Some(Field::Repository), ..Default::default() };
-    panel.receive(Delivery { instance: Arc::new(()), result: Err("stale") });
+    panel.receive(Delivery { instance: Arc::new(()), result: Err(says::stopped()) });
     assert!(matches!(panel.stage, Stage::Pending(_)));
     let bytes = br#"{"api":4,"turn":5,"components":[{"kind":"input","id":12,"label":"Value","value":"edit","multiline":false},{"kind":"actions","items":[{"id":1,"label":"Keep"}]}],"state":""}"#;
     panel.receive(Delivery { instance, result: View::parse(bytes, 5).map(Response::View) });
@@ -61,7 +62,7 @@ fn closed_instance_replies_and_stale_controls_cannot_target_another_view() {
     assert!(panel.warning().is_some());
     panel.act(Hit::Edit(Field::Input(12)), |_| false);
     assert!(panel.warning().is_none(), "refocusing the unchanged valid field acknowledges an oversized edit");
-    panel.problem = Some("Storage unavailable");
+    panel.problem = Some(says::not_saved());
     panel.act(Hit::Edit(Field::Input(12)), |_| false);
     assert!(panel.warning().is_some(), "refocus cannot dismiss storage errors");
     panel.problem = None;
@@ -107,7 +108,7 @@ fn opening(instance: &Arc<()>) -> Panel {
     panel
 }
 
-fn first_view() -> Result<Response, &'static str> {
+fn first_view() -> Result<Response, Message> {
     let bytes = br#"{"api":4,"turn":0,"components":[{"kind":"input","id":2,"label":"Text","value":"draft","multiline":false}],"state":""}"#;
     View::parse(bytes, 0).map(Response::View)
 }
@@ -131,14 +132,14 @@ fn an_extension_comes_up_beside_the_panes_and_takes_the_keys_only_if_waited_for(
 #[test]
 fn a_failure_to_open_stays_on_the_page_or_is_said_once_the_page_is_left() {
     let instance = Arc::new(());
-    let failed = || Delivery { instance: instance.clone(), result: Err("unavailable") };
+    let failed = || Delivery { instance: instance.clone(), result: Err(says::list_unavailable()) };
     let mut waited = opening(&instance);
     assert_eq!(waited.receive(failed()), None);
-    assert!(waited.setting_up() && matches!(waited.stage, Stage::Stopped("unavailable")));
+    assert!(waited.setting_up() && matches!(&waited.stage, Stage::Stopped(why) if *why == says::list_unavailable()));
 
     let mut left = opening(&instance);
     left.exit_browser();
-    assert_eq!(left.receive(failed()), Some(Aftermath::Say("unavailable")));
+    assert_eq!(left.receive(failed()), Some(Aftermath::Say(says::list_unavailable())));
     assert!(matches!(left.stage, Stage::Closed) && !left.visible);
 }
 
@@ -178,7 +179,7 @@ fn back_leaves_a_removal_then_a_review_then_the_page() {
 fn removing_from_the_page_reads_the_list_again() {
     let instance = Arc::new(());
     let mut panel = opening(&instance);
-    let reply = Delivery { instance, result: Err(delivery::REMOVED) };
+    let reply = Delivery { instance, result: Ok(Response::Removed) };
     assert_eq!(panel.receive(reply), Some(Aftermath::Refresh));
     assert!(matches!(panel.stage, Stage::Closed) && panel.browser.open);
 }
@@ -209,10 +210,10 @@ fn a_hidden_extension_that_fails_keeps_its_draft_and_reason() {
     let mut panel = opening(&instance);
     panel.receive(Delivery { instance: instance.clone(), result: first_view() });
     panel.act(Hit::Hide, |_| false);
-    assert_eq!(panel.receive(Delivery { instance, result: Err("cannot save panel changes") }), None);
+    assert_eq!(panel.receive(Delivery { instance, result: Err(says::not_saved()) }), None);
     assert!(!panel.visible);
     panel.show();
-    assert!(panel.side_visible() && matches!(panel.stage, Stage::Stopped("cannot save panel changes")));
+    assert!(panel.side_visible() && matches!(&panel.stage, Stage::Stopped(why) if *why == says::not_saved()));
     assert_eq!(panel.recovery.as_ref().unwrap().fields()[0].value, "draft");
 }
 
@@ -245,7 +246,7 @@ fn failure_during_access_retains_the_last_draft_until_discard() {
     let bytes=br#"{"api":4,"turn":0,"components":[{"kind":"input","id":2,"label":"Text","value":"draft","multiline":false}],"state":""}"#;
     p.receive(Delivery { instance: instance.clone(), result: View::parse(bytes, 0).map(Response::View) });
     p.act(Hit::Access, |_| false);
-    p.receive(Delivery { instance, result: Err("stopped") });
+    p.receive(Delivery { instance, result: Err(says::stopped()) });
     assert!(!p.access);
     p.act(Hit::Discard, |_| false);
     assert!(p.removing);
@@ -331,7 +332,7 @@ fn async_paste_is_one_shot_and_never_follows_focus_or_edits() {
     let current = p.request_paste().unwrap();
     p.finish_paste(current, Some("https://github.com/team/one\nsecret"));
     assert!(matches!(&p.stage, Stage::Install(s) if s==canonical));
-    assert!(!p.problem.unwrap().contains("secret"));
+    assert!(!p.problem.as_ref().unwrap().in_english().contains("secret"));
     p.select(Some(Field::Input(1)));
     assert_eq!(p.request_paste(), None);
 }
@@ -340,9 +341,9 @@ fn async_paste_is_one_shot_and_never_follows_focus_or_edits() {
 fn empty_text_cannot_clear_warnings_or_invalidate_explicit_paste() {
     let mut panel = Panel::at_url_form();
     let revision = panel.request_paste().unwrap();
-    panel.problem = Some("Cannot save this draft");
+    panel.problem = Some(says::not_saved());
     panel.edit("");
-    assert_eq!(panel.warning(), Some("Cannot save this draft"));
+    assert_eq!(panel.warning(), Some(&says::not_saved()));
     panel.finish_paste(revision, Some("https://github.com/example/notes"));
     assert!(matches!(panel.stage,Stage::Install(url) if url.ends_with("/notes")));
 }
@@ -357,7 +358,7 @@ fn busy_input_is_never_replayed_and_a_warning_survives_the_reply() {
     let bytes=br#"{"api":4,"turn":2,"components":[{"kind":"input","id":12,"label":"Value","value":"next","multiline":false}],"state":""}"#;
     panel.receive(Delivery { instance, result: View::parse(bytes, 2).map(Response::View) });
     assert!(matches!(panel.stage,Stage::Ready(_,ref view) if view.fields()[0].value=="next"));
-    assert!(panel.warning().is_some_and(|s| s.contains("retype")));
+    assert!(panel.warning() == Some(&says::busy()));
     panel.edit("continuation");
     assert!(matches!(panel.stage,Stage::Ready(_,ref view) if view.fields()[0].value=="next"));
     panel.act(Hit::Edit(Field::Input(12)), |_| false);
@@ -450,13 +451,13 @@ fn only_an_update_that_never_opened_offers_the_kept_release() {
     };
     let instance = Arc::new(());
     let mut failed = waiting(&instance);
-    failed.receive(Delivery { instance: instance.clone(), result: Err("panel stopped") });
+    failed.receive(Delivery { instance: instance.clone(), result: Err(says::stopped()) });
     assert_eq!(failed.kept_release(), Some(&old));
 
     let mut opened = waiting(&instance);
     let view = br#"{"api":4,"turn":0,"components":[{"kind":"text","label":"Ready"}],"state":""}"#;
     opened.receive(Delivery { instance: instance.clone(), result: View::parse(view, 0).map(Response::View) });
     assert!(opened.package().unwrap().installed());
-    opened.receive(Delivery { instance, result: Err("panel stopped") });
+    opened.receive(Delivery { instance, result: Err(says::stopped()) });
     assert_eq!(opened.kept_release(), None);
 }

@@ -16,7 +16,10 @@ pub mod state;
 
 use super::sides::sides;
 use super::{Cell, GitDone, GitJob, List, View};
+use crate::language::messages::{changes, files};
+use crate::language::{Said, Theirs};
 use crate::model::highlight::{self, Language, Span};
+use crate::model::viewer::too_big_to_highlight;
 use std::path::{Path, PathBuf};
 use yori_client::git::changes::Side;
 use yori_client::git::diff::FileDiff;
@@ -24,8 +27,6 @@ use yori_client::git::side::SideText;
 
 /// The most sides kept highlighted, per view: the oldest goes first.
 const SIDES_KEPT: usize = 8;
-/// What a file's header says of a side over 1 MiB.
-const TOO_BIG: &str = "not highlighted: over 1 MiB";
 
 /// What a highlighted side is kept under: its blob (for the work tree's
 /// file, the blob git would store), and the language it was read as.
@@ -59,18 +60,18 @@ pub enum SideSyntax {
         spans: Vec<Vec<Span>>,
     },
     /// Not highlighted, and why, as the file's header says it.
-    Plain(String),
+    Plain(Said),
 }
 
 impl SideSyntax {
     /// `text` highlighted as `language`. Takes a while for a big side:
     /// run off the window's thread.
     pub fn of(language: Language, text: SideText) -> SideSyntax {
-        let SideText::Whole(text) = text else { return SideSyntax::Plain(TOO_BIG.into()) };
+        let SideText::Whole(text) = text else { return SideSyntax::Plain(too_big_to_highlight()) };
         let lines: Vec<String> = text.strip_suffix('\n').unwrap_or(&text).split('\n').map(str::to_string).collect();
         match highlight::highlight(language, &lines) {
             Some(spans) => SideSyntax::Highlighted { lines, spans },
-            None => SideSyntax::Plain(format!("couldn't highlight it as {}", language.name())),
+            None => SideSyntax::Plain(files::cant_highlight(Theirs::name(language.name())).into()),
         }
     }
 
@@ -89,7 +90,7 @@ type Kept = Result<SideSyntax, Failed>;
 #[derive(Debug, Clone)]
 struct Failed {
     /// Why.
-    why: String,
+    why: Said,
     /// [`View::version`] then: the side is asked for again once the
     /// view has read again, never on a timer.
     version: u64,
@@ -158,13 +159,13 @@ impl<'a> FileSyntax<'a> {
     }
 
     /// What the file's header says of sides that aren't highlighted, each once.
-    pub fn notes(&self) -> Vec<String> {
-        let mut notes: Vec<String> = Vec::new();
+    pub fn notes(&self) -> Vec<Said> {
+        let mut notes: Vec<Said> = Vec::new();
         for kept in self.sides.iter().flatten().filter(|_| !self.reading) {
             let note = match kept {
                 Ok(SideSyntax::Highlighted { .. }) => continue,
                 Ok(SideSyntax::Plain(why)) => why.clone(),
-                Err(failed) => format!("not highlighted: {}", failed.why),
+                Err(failed) => changes::not_highlighted(failed.why.clone()).into(),
             };
             if !notes.contains(&note) {
                 notes.push(note);
@@ -258,10 +259,10 @@ impl View {
     }
 
     /// A side asked for came back.
-    pub fn on_syntax(&mut self, key: SideKey, result: Result<GitDone, String>) {
+    pub fn on_syntax(&mut self, key: SideKey, result: Result<GitDone, Said>) {
         let read = result.and_then(|done| match done {
             GitDone::Syntax(side) => Ok(side),
-            other => Err(format!("git said {other:?}")),
+            other => Err(other.unexpected()),
         });
         self.syntax.on_side(key, read.map_err(|why| Failed { why, version: self.version }));
     }

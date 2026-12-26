@@ -15,12 +15,15 @@ mod discard;
 mod find;
 mod forwards;
 mod git_actions;
+mod languages;
 mod links;
+mod native_fork;
 mod private_panel;
 mod quick_actions;
 mod quick_actions_groups;
 mod quick_actions_pane_bar;
 mod quick_actions_settings;
+mod snippet_targets;
 mod snippets;
 mod stage_all;
 mod tools;
@@ -77,7 +80,7 @@ fn native_app_and_collaboration() -> Vec<&'static Scenario> {
 /// worktrees, find, conversations, tools, a session's chat, closing a
 /// pane others watch, and forwards.
 fn later() -> Vec<&'static Scenario> {
-    vec![
+    let mut all = vec![
         &private_panel::A_PRIVATE_PANEL_KEEPS_ITS_DRAFT_ACROSS_MACHINES,
         &git_actions::PUBLISH_PUSH_PULL_FETCH_AND_SYNC_FROM_THE_CHANGES_VIEW,
         &git_actions::STASHES_FROM_THE_GIT_MENU,
@@ -96,6 +99,7 @@ fn later() -> Vec<&'static Scenario> {
         &worktree_sizes_app::THE_CARDS_SAY_THEIR_SIZES_ONCE_MEASURED_THE_BIGGEST_FIRST,
         &find::FIND_IN_A_TERMINAL_COUNTS_LIGHTS_AND_STEPS_TO_EVERY_MATCH,
         &conversation::AN_AGENTS_CONVERSATION_IS_RESUMED_FROM_THE_SESSION_HISTORY,
+        &native_fork::THE_FORK_MENU_STARTS_NATIVE_CHILDREN_AND_KEEPS_THE_SOURCES,
         &tools::RUNNING_TOOLS_SHOW_THEIR_PACKAGED_MARKS_IN_PANE_BAR_TABS_AND_SIDEBAR,
         &chat_kept::WHAT_IS_SAID_WHILE_A_CHAT_IS_CLOSED_WAITS_AND_AN_ENDED_SESSIONS_CHAT_GOES_30_DAYS_ON,
         &chat_writers::YORI_CHAT_READS_AND_SENDS_AND_FROM_A_TERMINAL_ONLY_ITS_OWN_USERS,
@@ -110,6 +114,13 @@ fn later() -> Vec<&'static Scenario> {
         &forwards::A_PORT_FORWARDED_BY_NUMBER_FROM_THE_CARD_AND_STOPPED,
         &forwards::A_LINK_TO_THE_MACHINES_LOOPBACK_OPENS_THROUGH_A_FORWARD,
         &forwards::A_FORWARD_OPENED_IN_THE_APP_OUTLIVES_IT,
+    ];
+    all.extend(snippets_and_actions());
+    all
+}
+
+fn snippets_and_actions() -> Vec<&'static Scenario> {
+    vec![
         &snippets::A_COMMAND_SELECTED_IN_A_PANE_IS_KEPT_AND_RUN_FROM_JUMP_ANYWHERE,
         &snippets::SEVERAL_LINES_RUN_WHOLE_OR_NOT_AT_ALL,
         &snippets::A_SNIPPET_THAT_CANT_RUN_SAYS_WHY_AND_SENDS_NOTHING,
@@ -120,6 +131,12 @@ fn later() -> Vec<&'static Scenario> {
         &snippets::DELETE_ASKS_FIRST_AND_A_FAILED_WRITE_KEEPS_THE_SNIPPET,
         &snippets::AN_UNSAVED_DRAFT_IS_ASKED_ABOUT_WHERE_SETTINGS_IS,
         &snippets::A_SNIPPET_IS_FOUND_AMONG_MORE_MATCHING_PLACES_THAN_ARE_LISTED,
+        &snippet_targets::A_SNIPPET_FOR_A_SHELL_ON_ANOTHER_MACHINE_RUNS_THERE,
+        &snippet_targets::A_SNIPPETS_NEW_SHELL_TAB_CAN_BE_GONE_ON_IN,
+        &snippet_targets::A_SNIPPET_FOR_A_MACHINE_IT_CANT_RUN_ON_IS_REFUSED,
+        &snippet_targets::A_SNIPPET_FOR_AN_AGENT_STARTS_IT_OR_TYPES_INTO_THE_ONE_IN_FRONT,
+        &snippet_targets::A_SNIPPET_RETARGETED_UNDER_THE_KEYS_IS_DESELECTED,
+        &snippet_targets::A_PLAIN_SNIPPET_NEVER_OPENS_A_TAB,
         &quick_actions::QUICK_ACTIONS_WRITTEN_BY_HAND_SHOW_AT_ONCE_AND_A_BAD_FILE_COSTS_NOTHING,
         &quick_actions::THE_SIDEBARS_ROWS_SHOW_THE_PERSONS_QUICK_ACTIONS,
         &quick_actions_pane_bar::PANE_BAR_QUICK_ACTIONS_INLINE_LIT_AND_NARROW_COLLAPSE,
@@ -133,5 +150,10 @@ fn later() -> Vec<&'static Scenario> {
         &quick_actions_groups::QUICK_ACTION_GROUPS_HOVER_DROPDOWN_FLYOUT_AND_DELETE_CLEANUP,
         &usage::NOTHING_IS_REPORTED_ONCE_TURNED_OFF_OR_WHILE_THE_SETTING_CANT_BE_READ,
         &usage::A_DAY_OF_USE_SENDS_ONE_REPORT_OF_THE_MACHINES_A_PERSON_OWNS,
+        &languages::PICKING_JAPANESE_CHANGES_EVERY_WINDOW_AT_ONCE_AND_LASTS,
+        &languages::JUMP_ANYWHERE_FINDS_A_COMMAND_IN_JAPANESE_ENGLISH_AND_BY_ITS_ID,
+        &languages::EVERY_WORD_YORI_SAYS_IS_FROM_A_LANGUAGE_PACK,
+        &languages::JAPANESE_WAITS_FOR_ITS_FONT_WHERE_THE_SYSTEM_HAS_NONE,
+        &languages::A_LANGUAGE_IS_ADDED_AND_EDITED_FROM_SETTINGS,
     ]
 }

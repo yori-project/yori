@@ -7,6 +7,7 @@ use super::menu_look::{self, Lit};
 use super::quick_actions::draw_action_look;
 use super::scene::{Item, Look, Scene, Target, baseline};
 use super::text::{Face, Fonts};
+use crate::language::Said;
 use crate::model::layout::Rect;
 use crate::model::theme::Rgba;
 use crate::model::workspace::Workspace;
@@ -54,13 +55,13 @@ pub(crate) fn draw_group_menu(s: &mut Scene, w: &Workspace, menu: &GroupMenu, lo
     }
     let (ww, wh) = s.size;
     if menu.pinned {
-        s.hit_area(Rect::new(0.0, 0.0, ww, wh), Target::GroupMenu(GroupHit::Outside), "");
+        s.unnamed_area(Rect::new(0.0, 0.0, ww, wh), Target::GroupMenu(GroupHit::Outside));
     }
     let title = w.group_label(&menu.id).unwrap_or_else(|| "Group".into());
     let height = PAD + HEADER + rows.len() as f32 * ROW + PAD;
     let card = group_card_rect(menu, (ww, wh), height);
     let bridge = vertical_bridge(menu.anchor, card);
-    s.hit_area(bridge, Target::GroupMenu(GroupHit::Card), "");
+    s.unnamed_area(bridge, Target::GroupMenu(GroupHit::Card));
     let selected = w.group_menu_selected_index(&rows);
     let mut canvas = Canvas { s, look, fonts };
     let spec = CardSpec {
@@ -93,7 +94,7 @@ pub(crate) fn draw_flyout_card(s: &mut Scene, w: &Workspace, ctx: &FlyoutContext
     let height = PAD + HEADER + rows.len() as f32 * ROW + PAD;
     let card = flyout_card_rect(ctx.parent_card, ctx.flyout.row_rect, WinSize { w: ww, h: wh }, height);
     let bridge = horizontal_bridge(ctx.parent_card, ctx.flyout.row_rect, card);
-    s.hit_area(bridge, Target::GroupMenu(GroupHit::FlyoutCard), "");
+    s.unnamed_area(bridge, Target::GroupMenu(GroupHit::FlyoutCard));
     let selected = ctx.flyout.selected_index(&rows);
     let mut canvas = Canvas { s, look, fonts };
     let spec = CardSpec {
@@ -120,18 +121,18 @@ fn draw_card_contents(c: &mut Canvas, spec: &CardSpec<'_>) {
     let ui = c.ui();
     menu_look::card(c.s, ui, spec.card);
     let card_hit = if spec.is_flyout { GroupHit::FlyoutCard } else { GroupHit::Card };
-    c.s.hit_area(spec.card, Target::GroupMenu(card_hit), "");
+    c.s.unnamed_area(spec.card, Target::GroupMenu(card_hit));
     let inner = spec.card.x + PAD;
     let room = WIDTH - 2.0 * PAD;
     let header_text = spec.title.to_uppercase();
     let small = c.look.ui_size * 11.0 / 13.0;
-    let fitted = c.fonts.fit(
+    let fitted = c.fonts.fit_spaced(
         Face::UiSemibold,
-        small,
-        &header_text,
-        (room - 16.0 - 0.8 * header_text.chars().count() as f32).max(0.0),
+        (small, menu_look::LETTER_SPACING),
+        c.look.show(Said::AsSent(header_text)),
+        room - 16.0,
     );
-    menu_look::label(c.s, c.look, c.fonts, Rect::new(inner + 8.0, spec.card.y + PAD, 0.0, HEADER), &fitted);
+    menu_look::label(c.s, c.look, c.fonts, Rect::new(inner + 8.0, spec.card.y + PAD, 0.0, HEADER), fitted);
     let mut y = spec.card.y + PAD + HEADER;
     for (i, button) in spec.rows.iter().enumerate() {
         let fp = button.fingerprint();
@@ -175,7 +176,7 @@ fn draw_item_row(c: &mut Canvas, item: &ItemRow<'_>) {
             size: small,
             spacing: 0.0,
             colour: ui.label.with_alpha(if dimmed { 0.5 } else { 0.85 }),
-            text: hint.to_string(),
+            text: c.look.show(Said::AsSent(hint.to_string())),
         });
         right = hx - 8.0;
     }
@@ -195,9 +196,9 @@ fn draw_item_row(c: &mut Canvas, item: &ItemRow<'_>) {
         size: base,
         spacing: 0.0,
         colour,
-        text: label,
+        text: c.look.show(Said::AsSent(label)),
     });
-    c.s.hit_area(row, item.target.clone(), button.tip.clone());
+    c.s.hit_area(row, item.target.clone(), c.look.show(Said::AsSent(button.tip.clone())));
 }
 
 struct WinSize {

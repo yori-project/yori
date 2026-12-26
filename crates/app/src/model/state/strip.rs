@@ -18,16 +18,16 @@ fn tab_json(w: &Workspace, t: &Tab, group: Option<&Group>, active: Option<TabId>
         // The window holding it.
         "window": w.layout.window_of(t.id).map(|x| x.to_string()),
         "kind": tab_kind(w, t.focus),
-        "title": w.tab_title(t.id),
+        "title": w.languages.show(&w.tab_title(t.id)).text(),
         "session": focus.and_then(|p| p.session.as_ref()).map(|s| s.as_str().to_string()),
-        "group": group.filter(|g| !g.starting).and_then(tab_group_json),
+        "group": group.filter(|g| !g.starting).and_then(|g| tab_group_json(w, g)),
         "dimmed": group.is_some_and(|g| g.dimmed),
         "dulled": group.is_some_and(|g| g.dulled),
         "structure": w.tab_key(t.id).map(|k| k.to_string()),
         "state": focus.map(|p| p.status.as_str()).unwrap_or("running"),
         "shown": Some(t.id) == active,
         // Someone asks to drive a pane of it, not shown.
-        "asker": w.tab_asker(t.id).map(|a| a.name),
+        "asker": w.tab_asker(t.id).map(|a| w.languages.show(&super::super::presence::called(&a.name)).text().to_string()),
         // The bell mark.
         "bell": w.tab_bell(t.id),
         // The echo mark.
@@ -53,17 +53,22 @@ fn tab_kind(w: &Workspace, focus: PaneId) -> &'static str {
 
 /// A tab's group as `tabs[].group` says it: its session and machine, or
 /// only its machine for viewer tabs in no session's group.
-fn tab_group_json(g: &Group) -> Option<Value> {
+fn tab_group_json(w: &Workspace, g: &Group) -> Option<Value> {
     match (&g.place, &g.files) {
         (Some(p), _) => Some(json!({
             "session": p.session.as_str(),
             "machine": p.machine.as_str(),
-            "label": g.label,
+            "label": label(w, g),
         })),
         // Viewer tabs in no session's group: "files · build".
-        (None, Some(m)) => Some(json!({"session": null, "machine": m.as_str(), "label": g.label})),
+        (None, Some(m)) => Some(json!({"session": null, "machine": m.as_str(), "label": label(w, g)})),
         _ => None,
     }
+}
+
+/// `g`'s label as drawn; empty for this window's own tabs, which have none.
+fn label(w: &Workspace, g: &Group) -> String {
+    g.label.as_ref().map(|label| w.languages.show(label).text().to_string()).unwrap_or_default()
 }
 
 /// The strip's groups (each tab's, by its session and machine, with the
@@ -71,7 +76,7 @@ fn tab_group_json(g: &Group) -> Option<Value> {
 pub(super) fn strip_json(w: &Workspace, groups: &[Group]) -> Value {
     json!({
         "groups": groups.iter().map(|g| json!({
-            "label": g.label,
+            "label": label(w, g),
             "session": g.place.as_ref().filter(|_| !g.starting).map(|p| p.session.as_str().to_string()),
             "machine": g.place.as_ref().map(|p| p.machine.as_str().to_string()).or_else(|| g.files.as_ref().map(|m| m.as_str().to_string())),
             "tabs": g.tabs.iter().map(|t| t.to_string()).collect::<Vec<_>>(),

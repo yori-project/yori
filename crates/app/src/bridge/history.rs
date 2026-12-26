@@ -4,6 +4,7 @@
 //! of it is open. The daemon there decides who may read and words nothing
 //! (D27); the client says when entries may have been missed, never polled.
 
+use super::answers::{as_sent, unconnected};
 use super::{Notice, Notify};
 use crate::model::history::{HistoryEffect, HistoryNotice, PAGE};
 use crate::model::machines::MachineId;
@@ -64,8 +65,8 @@ impl Hearing {
                 let c = of(&machine);
                 tasks.push(tokio::spawn(async move {
                     let result = match c {
-                        Some(c) => c.session_history(&session, before, PAGE).await.map_err(|e| e.to_string()),
-                        None => Err("that machine isn't connected".to_string()),
+                        Some(c) => c.session_history(&session, before, PAGE).await.map_err(as_sent),
+                        None => unconnected(),
                     };
                     notify.send(Notice::History(HistoryNotice::Read { pane, ask, result })).await;
                 }));

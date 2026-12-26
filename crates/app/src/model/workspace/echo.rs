@@ -17,6 +17,7 @@
 //! The echo is this app's, in memory: nothing of it is sent to a daemon.
 
 use super::Workspace;
+use crate::language::Said;
 use crate::model::keymap::Platform;
 use crate::model::layout::{PaneId, TabId};
 
@@ -143,7 +144,7 @@ impl Workspace {
     /// `echo.selection`: with a selection in the focused
     /// pane, read it, in place of anything being read; with none,
     /// stop the voice if it speaks. Nothing where the app has no voice.
-    pub(super) fn echo_selection(&mut self) -> Result<(), String> {
+    pub(super) fn echo_selection(&mut self) -> Result<(), Said> {
         if !self.echo_available() {
             return Ok(());
         }

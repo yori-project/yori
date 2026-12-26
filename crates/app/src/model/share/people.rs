@@ -1,6 +1,8 @@
 //! People with access to a session, as the Share dialog lists them: you, its machine's owners, its members and its unused invites.
 
 use super::{Access, Share, ends_in};
+use crate::language::messages::{sharing, sidebar, words};
+use crate::language::{Message, Said, Theirs};
 use crate::model::machines::MachineId;
 use crate::model::presence;
 use crate::model::role_words::role_word;
@@ -37,7 +39,8 @@ impl Kind {
 pub struct Person {
     /// What it is.
     pub kind: Kind,
-    /// Their name ("You" for this home), or "Key code, unused".
+    /// The name their machine gives them; none for this home or an invite
+    /// ([`Person::called`] is what the row says).
     pub name: String,
     /// Their key (none for an invite).
     pub key: Option<Fingerprint>,
@@ -45,9 +48,9 @@ pub struct Person {
     pub role: Role,
     /// What they do now: "here · driving api/1", "here · watching", "not
     /// here"; this machine's or its name for you; an invite's time left.
-    pub doing: String,
+    pub doing: Said,
     /// The line under their name.
-    pub sub: String,
+    pub sub: Said,
     /// Their colour, an entry of the theme's `[members]`.
     pub colour: usize,
     /// Their initials.
@@ -56,9 +59,21 @@ pub struct Person {
     pub invite: Option<InviteId>,
 }
 
+impl Person {
+    /// What their row calls them: "You" for this home, "Key code, unused"
+    /// for an invite, else their name.
+    pub fn called(&self) -> Said {
+        match self.kind {
+            Kind::You => sharing::you().into(),
+            Kind::Invite => sharing::unused_code().into(),
+            Kind::Owner | Kind::Member => Theirs::name(&self.name).into(),
+        }
+    }
+}
+
 /// What a person does in `session` now, from its listing: "here · driving
 /// api/1", "here · watching", "not here".
-pub fn doing(session: Option<&crate::model::machines::SessionView>, key: &Fingerprint, machine: &MachineId) -> String {
+pub fn doing(session: Option<&crate::model::machines::SessionView>, key: &Fingerprint, machine: &MachineId) -> Said {
     doing_of(session, |m| presence::key_of(m, machine).as_ref() == Some(key))
 }
 
@@ -68,20 +83,20 @@ pub fn doing(session: Option<&crate::model::machines::SessionView>, key: &Finger
 pub fn doing_of(
     session: Option<&crate::model::machines::SessionView>,
     theirs: impl Fn(&yori_client::Member) -> bool,
-) -> String {
-    let Some(session) = session else { return "not here".into() };
+) -> Said {
+    let Some(session) = session else { return sharing::not_here().into() };
     let mut driving = Vec::new();
     let mut here = false;
     for t in &session.terminals {
         if t.driver.as_ref().is_some_and(&theirs) {
-            driving.push(format!("{}/{}", session.name, t.name));
+            driving.push(Theirs::name(format!("{}/{}", session.name, t.name)).into());
         }
         here |= t.watchers.iter().any(&theirs) || t.driver.as_ref().is_some_and(&theirs);
     }
-    match (here, driving.is_empty()) {
-        (_, false) => format!("here · driving {}", driving.join(", ")),
-        (true, true) => "here · watching".into(),
-        (false, true) => "not here".into(),
+    match (here, Said::list(driving)) {
+        (_, Some(driving)) => words::joined(sharing::here(), sharing::driving(driving)).into(),
+        (true, None) => words::joined(sharing::here(), sharing::watches()).into(),
+        (false, None) => sharing::not_here().into(),
     }
 }
 
@@ -110,16 +125,16 @@ pub fn people(
     rows
 }
 
-/// A row of `kind`, its colour and initials not given yet and nothing said
-/// of what it does.
-fn row(kind: Kind, name: String, key: Option<Fingerprint>, role: Role) -> Person {
+/// The row of a person who is `doing` that, their line under their name
+/// `sub`, their colour and initials not given yet.
+fn row(kind: Kind, (key, role): (Option<Fingerprint>, Role), doing: Said, sub: Message) -> Person {
     Person {
         kind,
-        name,
+        name: String::new(),
         key,
         role,
-        doing: String::new(),
-        sub: String::new(),
+        doing,
+        sub: sub.into(),
         colour: 0,
         initials: String::new(),
         invite: None,
@@ -128,9 +143,17 @@ fn row(kind: Kind, name: String, key: Option<Fingerprint>, role: Role) -> Person
 
 /// Your row: an owner, on this machine or the session's.
 fn you_row(share: &Share, you: Option<Fingerprint>, this_machine: bool) -> Person {
-    let where_you = if this_machine { "this machine".to_string() } else { share.machine_name.clone() };
-    let sub = format!("owner · {where_you}");
-    Person { doing: where_you, sub, ..row(Kind::You, "You".into(), you, Role::Owner) }
+    let where_you = share.where_said(this_machine);
+    let sub = words::joined(role_word(Role::Owner), where_you.clone());
+    row(Kind::You, (you, Role::Owner), where_you, sub)
+}
+
+/// Someone else's row: "editor · here · watching · key 4f2c…a91e" under
+/// their name.
+fn someone(kind: Kind, name: &str, (key, role): (Fingerprint, Role), doing: Said) -> Person {
+    let who = words::joined(role_word(role), doing.clone());
+    let sub = words::joined(who, sharing::key(Theirs::id(key.short())));
+    Person { name: name.to_string(), ..row(kind, (Some(key), role), doing, sub) }
 }
 
 /// The machine's other devices, each an owner.
@@ -143,12 +166,7 @@ fn owner_rows(
     let mut rows = Vec::new();
     for d in access.trusted.devices.iter().filter(|d| Some(d.fingerprint) != you) {
         let now_doing = doing(session, &d.fingerprint, &share.machine);
-        let sub = format!("owner · {now_doing} · key {}", d.fingerprint.short());
-        rows.push(Person {
-            doing: now_doing,
-            sub,
-            ..row(Kind::Owner, d.name.clone(), Some(d.fingerprint), Role::Owner)
-        });
+        rows.push(someone(Kind::Owner, &d.name, (d.fingerprint, Role::Owner), now_doing));
     }
     rows
 }
@@ -159,12 +177,7 @@ fn member_rows(share: &Share, access: &Access, session: Option<&crate::model::ma
     for m in &access.trusted.members {
         let Some(given) = m.sessions.iter().find(|g| g.session == share.session) else { continue };
         let now_doing = doing(session, &m.fingerprint, &share.machine);
-        let sub = format!("{} · {now_doing} · key {}", role_word(given.role), m.fingerprint.short());
-        rows.push(Person {
-            doing: now_doing,
-            sub,
-            ..row(Kind::Member, m.name.clone(), Some(m.fingerprint), given.role)
-        });
+        rows.push(someone(Kind::Member, &m.name, (m.fingerprint, given.role), now_doing));
     }
     rows
 }
@@ -175,11 +188,10 @@ fn invite_rows(share: &Share, access: &Access, now: SystemTime) -> Vec<Person> {
     invites.sort_by_key(|i| i.expires);
     let mut rows = Vec::new();
     for i in invites {
-        let can = if i.role == Role::Editor { "can drive" } else { "watch only" };
+        let can = if i.role == Role::Editor { sharing::may_drive() } else { sidebar::watch_only() };
         let left = ends_in(i.expires, now);
-        let sub = format!("{can} · {left}");
-        let invite = Some(i.id);
-        rows.push(Person { doing: left, sub, invite, ..row(Kind::Invite, "Key code, unused".into(), None, i.role) });
+        let sub = words::joined(can, left.clone());
+        rows.push(Person { invite: Some(i.id), ..row(Kind::Invite, (None, i.role), left.into(), sub) });
     }
     rows
 }
@@ -188,10 +200,7 @@ fn invite_rows(share: &Share, access: &Access, now: SystemTime) -> Vec<Person> {
 /// yours as the session's machine names you, where its listing does, else
 /// from the machine's name (`machine_name`).
 fn mark(rows: &mut [Person], present: &[(Fingerprint, String)], machine_name: &str) {
-    let named: Vec<(Fingerprint, String)> = rows
-        .iter()
-        .filter_map(|r| Some((r.key?, if r.kind == Kind::You { String::new() } else { r.name.clone() })))
-        .collect();
+    let named: Vec<(Fingerprint, String)> = rows.iter().filter_map(|r| Some((r.key?, r.name.clone()))).collect();
     let initials = presence::initials(&named.iter().filter(|(_, n)| !n.is_empty()).cloned().collect::<Vec<_>>());
     for r in rows {
         let Some(key) = r.key else { continue };

@@ -28,6 +28,17 @@ pub enum NewTabRowKind {
     Customise,
 }
 
+/// Section header shown directly above a [`NewTabRow`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NewTabSection {
+    /// Quick actions placed on the `+` menu for this machine.
+    QuickActions,
+    /// `NEW TAB` under a quick-actions group.
+    NewTab,
+    /// `NEW TAB ON <MACHINE>` when no quick actions sit above it.
+    NewTabOn,
+}
+
 /// One row of the `+` new-tab menu, with its display name, right-hand status
 /// (`1`–`9`, `"not installed"`, or empty), keycap, and section dividers.
 #[derive(Debug, Clone, PartialEq)]
@@ -49,7 +60,7 @@ pub struct NewTabRow {
     /// True when a 1 px divider precedes this row.
     pub divided: bool,
     /// Optional uppercase section label directly above this row.
-    pub section: Option<String>,
+    pub section: Option<NewTabSection>,
 }
 
 /// What is selected in [`NewTabMenu`], kept by identity across reloads.
@@ -111,17 +122,16 @@ impl NewTabRow {
 impl Workspace {
     /// All rows of the `+` new-tab menu on `machine`, in display order.
     pub fn new_tab_rows(&self, machine: &MachineId) -> Vec<NewTabRow> {
-        let on = self.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default();
         let mut next_digit: usize = 1;
-        let mut rows = self.quick_action_new_tab_rows(machine, &on, &mut next_digit);
+        let mut rows = self.quick_action_new_tab_rows(machine, &mut next_digit);
         let has_quick = !rows.is_empty();
-        rows.push(self.terminal_new_tab_row(&on, has_quick));
+        rows.push(self.terminal_new_tab_row(has_quick));
         rows.extend(self.detected_agent_new_tab_rows(machine, &mut next_digit));
         rows.push(customise_new_tab_row());
         rows
     }
 
-    fn quick_action_new_tab_rows(&self, machine: &MachineId, on: &str, next_digit: &mut usize) -> Vec<NewTabRow> {
+    fn quick_action_new_tab_rows(&self, machine: &MachineId, next_digit: &mut usize) -> Vec<NewTabRow> {
         let here = machine == self.machines.local_id();
         let placed = self.quick_buttons(Surface::NewTabMenu, &PressedAt::NewTabMenu(machine.clone()));
         placed
@@ -139,15 +149,15 @@ impl Workspace {
                     hint,
                     dimmed,
                     divided: false,
-                    section: (i == 0).then(|| format!("QUICK ACTIONS · {}", on.to_uppercase())),
+                    section: (i == 0).then_some(NewTabSection::QuickActions),
                 }
             })
             .collect()
     }
 
-    fn terminal_new_tab_row(&self, on: &str, has_quick: bool) -> NewTabRow {
+    fn terminal_new_tab_row(&self, has_quick: bool) -> NewTabRow {
         let term_key = self.keymap.label(Command::NewTab).unwrap_or_default();
-        let section = if has_quick { "NEW TAB".into() } else { format!("NEW TAB ON {}", on.to_uppercase()) };
+        let section = if has_quick { NewTabSection::NewTab } else { NewTabSection::NewTabOn };
         NewTabRow {
             kind: NewTabRowKind::Terminal,
             name: "Terminal".into(),
@@ -229,7 +239,7 @@ impl Workspace {
             Some((i, fp)) => {
                 let Some(row) = rows.get(i).filter(|r| r.fingerprint() == fp) else {
                     let why = "that quick action changed meanwhile".to_string();
-                    self.say(why.clone());
+                    self.say(crate::language::Said::AsSent(why.clone()));
                     return Err(why);
                 };
                 Some(row.clone())
@@ -238,7 +248,7 @@ impl Workspace {
         };
         let Some(row) = picked else { return Ok(()) };
         if let Some(why) = &row.dimmed {
-            self.say(why.clone());
+            self.say(crate::language::Said::AsSent(why.clone()));
             return Err(why.clone());
         }
         if self.open_group_row_flyout(&row, &menu.machine, row_rect) {
@@ -292,17 +302,19 @@ impl Workspace {
             NewTabRowKind::QuickAction(b) => {
                 let res = self.run_quick_action(&b.placed, &PressedAt::NewTabMenu(machine)).map(|_| ());
                 if let Err(why) = &res {
-                    self.say(why.clone());
+                    self.say(crate::language::Said::AsSent(why.clone()));
                 }
                 res
             }
-            NewTabRowKind::Terminal => self.run(Command::NewTab, &[]),
+            NewTabRowKind::Terminal => {
+                self.run(Command::NewTab, &[]).map_err(|why| self.languages.show(&why).text().to_owned())
+            }
             NewTabRowKind::Agent(e) => {
                 let res = self.start_agent(&e.id);
                 if let Err(why) = &res {
                     self.win_mut().message = Some(why.clone());
                 }
-                res
+                res.map_err(|why| self.languages.show(&why).text().to_owned())
             }
             NewTabRowKind::Customise => {
                 self.open_quick_actions_settings(Surface::NewTabMenu);

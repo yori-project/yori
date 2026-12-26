@@ -3,7 +3,9 @@
 
 use super::read_lists::{SIDEBAR, list_item};
 use super::{FILE, Placed, Surface};
-use crate::model::toml_text::{BY_HAND, document, gap_after, line_break, line_end, line_start, quoted, spliced};
+use crate::model::toml_text::{
+    BY_HAND, document, gap_after, line_break, line_end, line_start, problem_of, quoted, spliced,
+};
 use std::ops::Range;
 use toml_edit::Item;
 
@@ -111,7 +113,7 @@ pub(super) fn removed(text: &str, surface: Surface) -> Result<String, String> {
 
 /// The list of `surface` in `text`, if it has one.
 fn list_at(text: &str, surface: Surface) -> Result<Option<ListAt>, String> {
-    let document = document(text).map_err(|p| format!("{FILE} {p}; fix it by hand first"))?;
+    let document = document(text).map_err(|p| format!("{}; fix it by hand first", problem_of(FILE, p)))?;
     let Some(item) = document.get("surfaces").and_then(|s| list_item(s, surface)) else { return Ok(None) };
     let not_a_list = || format!("`{}` in {FILE} isn't a list: {BY_HAND}", surface.key());
     let list = item.as_array().ok_or_else(not_a_list)?;
@@ -125,7 +127,7 @@ fn there(text: &str, surface: Surface) -> Result<ListAt, String> {
 }
 
 fn items_at(text: &str, index: usize) -> Result<Option<ListAt>, String> {
-    let document = document(text).map_err(|p| format!("{FILE} {p}; fix it by hand first"))?;
+    let document = document(text).map_err(|p| format!("{}; fix it by hand first", problem_of(FILE, p)))?;
     let Some(table) = document.get("action").and_then(|a| a.as_array_of_tables()).and_then(|a| a.get(index)) else {
         return Ok(None);
     };

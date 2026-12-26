@@ -1,5 +1,6 @@
 use super::super::tests::{T, connected, started};
 use super::*;
+use crate::language::InEnglish as _;
 use crate::model::agents_view::Order;
 use crate::model::commands::Command;
 use bytes::Bytes;
@@ -81,11 +82,11 @@ fn the_agents_view_opens_once_isnt_split_or_kept_and_closes_like_a_pane() {
     let pane = w.agents_view.pane.unwrap();
     assert!(w.agents_view_shown());
     assert_eq!(w.layout.tabs().len(), 2);
-    assert_eq!(w.tab_title(w.layout.active().unwrap().id), "Agents");
-    assert!(w.run(Command::SplitRight, &[]).unwrap_err().contains("can't be split"));
+    assert_eq!(w.tab_title(w.layout.active().unwrap().id).in_english(), "Agents");
+    assert!(w.run(Command::SplitRight, &[]).unwrap_err().in_english().contains("can't be split"));
     assert_eq!((w.saved().groups.len(), w.saved().selected), (1, None), "not kept in layout.json");
     // In no session's group: the window's own, at the strip's end.
-    assert!(w.groups().last().is_some_and(|g| g.place.is_none() && g.label.is_empty()), "after every group");
+    assert!(w.groups().last().is_some_and(|g| g.place.is_none() && g.label.is_none()), "after every group");
     // Nothing is looked at there: it isn't a terminal.
     assert_eq!(w.looked_at(), None);
     // Opened again: the same tab, selected.
@@ -96,7 +97,7 @@ fn the_agents_view_opens_once_isnt_split_or_kept_and_closes_like_a_pane() {
     assert!(w.agents_view_shown());
     // Beside settings: the Agents view, then settings, both after every group.
     w.run(Command::Settings, &[]).unwrap();
-    let tabs: Vec<String> = w.layout.tabs().iter().map(|t| w.tab_title(t.id)).collect();
+    let tabs: Vec<String> = w.layout.tabs().iter().map(|t| w.tab_title(t.id).in_english()).collect();
     assert_eq!(&tabs[1..], ["Agents", "Settings"]);
     w.run(Command::AgentsView, &[]).unwrap();
     // Closed like a pane (⌘W): nothing to leave or end.
@@ -140,13 +141,16 @@ fn it_lists_the_one_list_with_who_and_mine_only() {
     );
     started(&mut w);
     let l = w.agents_listing();
-    let groups: Vec<String> = l.groups.iter().map(|g| g.title()).collect();
+    let groups: Vec<String> = l.groups.iter().map(|g| g.title().in_english()).collect();
     assert_eq!(groups, ["Needs you", "Working"]);
     let asks = &l.groups[0].rows[0];
-    assert_eq!(asks.agent.line, "web asks to run the migration", "its message while it needs you");
-    assert_eq!((asks.who.as_str(), asks.age.as_deref()), ("kai’s agent · kai drives", Some("2m")));
+    assert_eq!(asks.agent.line.in_english(), "web asks to run the migration", "its message while it needs you");
+    assert_eq!(
+        (asks.who.clone().in_english(), asks.age.clone().in_english()),
+        (Some("kai’s agent · kai drives".into()), Some("2m".into()))
+    );
     assert_eq!(asks.button, Button::Take, "an Owner here takes (D26)");
-    assert_eq!(l.groups[1].rows[0].who, "started by you");
+    assert_eq!(l.groups[1].rows[0].who.clone().in_english().as_deref(), Some("started by you"));
     w.toggle_mine_only();
     let l = w.agents_listing();
     assert_eq!(l.groups.iter().map(|g| g.rows.len()).sum::<usize>(), 1);
@@ -195,7 +199,10 @@ fn take_opens_its_pane_then_takes_once_it_is_attached() {
     assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Take { .. } | Effect::Ask { .. })));
     // One no longer listed says so.
     let gone = TerminalId::new("web/gone");
-    assert_eq!(w.agents_view_go(&machine, &session, &gone, true), Err("that agent isn't listed any more".into()));
+    assert_eq!(
+        w.agents_view_go(&machine, &session, &gone, true).in_english(),
+        Err("that agent is no longer listed".into())
+    );
 }
 
 #[test]

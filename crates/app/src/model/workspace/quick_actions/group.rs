@@ -85,7 +85,7 @@ impl Workspace {
         }
         let rows = self.group_buttons(&id, &at);
         if rows.is_empty() {
-            self.say("This group has no actions".into());
+            self.say(crate::language::Said::AsSent("This group has no actions".into()));
             self.win_mut().quick_group = None;
             return;
         }

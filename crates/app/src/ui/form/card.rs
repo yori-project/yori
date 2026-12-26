@@ -6,10 +6,10 @@
 
 use super::controls::{CONTROL, Extent, Place, Style, text};
 use super::sections::Page;
+use crate::language::{Said, Shown};
 use crate::model::layout::Rect;
 use crate::model::settings_width::SettingsWidth;
 use crate::model::theme::Rgba;
-use crate::ui::machines::wrap;
 use crate::ui::scene::{Item, Scene, over};
 use crate::ui::text::{Face, Fonts};
 
@@ -18,10 +18,15 @@ const ROW: f32 = 62.0;
 /// From a row's top to its name, and to what it does under it.
 const NAME_TOP: f32 = 11.0;
 const HELP_TOP: f32 = 31.0;
+/// The line a row's name is on.
+const NAME_LINE: f32 = 20.0;
 /// A line of what a row does.
 const LINE: f32 = 18.0;
 /// The least room a row's words take beside its control.
 const WORDS_LEAST: f32 = 180.0;
+/// An icon before a row's name, and from its left to the name.
+const ICON: f32 = 15.0;
+const ICON_IN: f32 = 22.0;
 /// Between a row's words and a control under them.
 const UNDER_GAP: f32 = 10.0;
 /// A card's corners.
@@ -50,18 +55,22 @@ pub(super) struct Ctx<'s, 'f, 'a> {
 
 impl Ctx<'_, '_, '_> {
     /// `t` in `style`, in `at`.
-    pub fn words(&mut self, at: Rect, style: Style, t: String) {
+    pub fn words(&mut self, at: Rect, style: Style, t: impl Into<Shown>) {
         text(self.s, self.fonts, at, style, t);
     }
 }
 
-/// A setting's row: its name, what it does (in `tone`, the label colour
-/// where none), and the key it sets.
-pub(super) struct Row<'a> {
-    pub label: &'a str,
-    pub help: &'a str,
+/// An icon's drawing: its left, its top and its size.
+type DrawIcon = fn(&mut Scene, f32, f32, f32, Rgba);
+
+/// A setting's row: its name, after its icon where it has one, what it does
+/// (in `tone`, the label colour where none), and the key it sets.
+pub(super) struct Row {
+    pub label: Said,
+    pub help: Said,
     pub key: &'static str,
     pub tone: Option<Rgba>,
+    pub icon: Option<DrawIcon>,
 }
 
 /// A card of rows being drawn: its background goes under them once their
@@ -110,7 +119,7 @@ impl Card {
     /// The next row: its name and what it does, a line between it and the
     /// one above; where its control of `control`'s size goes, named as the
     /// row is: beside the words, or under them.
-    pub fn row<'a>(&mut self, c: &mut Ctx, row: Row<'a>, control: Extent) -> Place<'a> {
+    pub fn row(&mut self, c: &mut Ctx, row: Row, control: Extent) -> Place {
         let ui = &c.page.look.theme.ui;
         let (left, width) = (self.left(), self.inner());
         if self.rows > 0 {
@@ -139,16 +148,26 @@ impl Card {
         let base = c.page.look.ui_size;
         let small = base * 12.0 / 13.0;
         let left = self.left();
-        let label = c.fonts.fit(Face::UiSemibold, base, row.label, width);
+        let (name, does) = (c.page.look.languages.show(&row.label), c.page.look.languages.show(&row.help));
+        let name_in = if row.icon.is_some() { ICON_IN } else { 0.0 };
+        if let Some(icon) = row.icon {
+            icon(c.s, left, self.y + NAME_TOP + (NAME_LINE - ICON) / 2.0, ICON, ui.text);
+        }
+        let label = c.fonts.fit_shown(Face::UiSemibold, base, name.clone(), width - name_in);
         let named = Style { face: Face::UiSemibold, size: base, colour: ui.text };
-        c.words(Rect::new(left, self.y + NAME_TOP, width, 20.0), named, label.clone());
-        let help = wrap(c.fonts, Face::Ui, small, row.help, width);
+        c.words(Rect::new(left + name_in, self.y + NAME_TOP, width - name_in, NAME_LINE), named, label.clone());
+        let help = c.fonts.wrap(Face::Ui, small, &does, width);
         let quiet = Style { face: Face::Ui, size: small, colour: row.tone.unwrap_or(ui.label) };
         for (i, line) in help.iter().enumerate() {
             c.words(Rect::new(left, self.y + HELP_TOP + i as f32 * LINE, width, LINE), quiet, line.clone());
         }
         let lines = help.len();
-        let drawn = RowDrawn { label: row.label.into(), help: row.help.into(), drawn_label: label, drawn_help: help };
+        let drawn = RowDrawn {
+            label: name.text().into(),
+            help: does.text().into(),
+            drawn_label: label.text().into(),
+            drawn_help: help.iter().map(|line| line.text().into()).collect(),
+        };
         c.s.settings_rows.push(drawn);
         lines
     }

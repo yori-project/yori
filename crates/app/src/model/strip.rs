@@ -10,6 +10,8 @@
 //! (the owner, 2026-11-12), which shrinks to its icon before the tabs
 //! give way ([`ends`]).
 
+use super::columns::{columns, first_columns};
+
 /// An icon-only tab: 10 px either side of its 12 px icon.
 pub const TAB_ICON: f32 = 32.0;
 /// The narrowest a tab showing its title gets before the strip scrolls.
@@ -215,14 +217,13 @@ pub fn tab_title(text: &str) -> &str {
     if rest.is_empty() { text.trim() } else { rest.trim_end() }
 }
 
-/// `text` cut to [`LABEL_CHARS`] characters, its ellipsis among them.
+/// `text` cut to [`LABEL_CHARS`] characters, its ellipsis among them and a
+/// full-width one counted twice.
 pub fn short_label(text: &str) -> String {
-    if text.chars().count() <= LABEL_CHARS {
+    if columns(text) <= LABEL_CHARS {
         return text.to_string();
     }
-    let mut out: String = text.chars().take(LABEL_CHARS - 1).collect();
-    out.push('…');
-    out
+    format!("{}…", first_columns(text, LABEL_CHARS - 1))
 }
 
 #[cfg(test)]
@@ -363,6 +364,6 @@ mod tests {
     fn a_label_shortens_to_six_characters_its_ellipsis_among_them() {
         assert_eq!(short_label("deploy · build"), "deplo…");
         assert_eq!(short_label("api"), "api");
-        assert_eq!(short_label("日本語のセッション"), "日本語のセ…");
+        assert_eq!(short_label("日本語のセッション"), "日本…");
     }
 }

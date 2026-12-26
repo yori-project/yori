@@ -13,6 +13,7 @@
 //! `tab.to-window`.
 
 use super::*;
+use crate::language::Said;
 use crate::model::layout::{Rect, WindowId as Win};
 use crate::model::strip;
 
@@ -102,7 +103,7 @@ impl App {
     /// window it is over, at the gap that window drew, or opens in a
     /// new window under the pointer; `None` when it wasn't out, to be
     /// placed in the strip as a reorder.
-    pub(super) fn tab_let_go(&mut self, tab: TabId, grab: f32) -> Option<Result<(), String>> {
+    pub(super) fn tab_let_go(&mut self, tab: TabId, grab: f32) -> Option<Result<(), Said>> {
         let d = self.end_drag_out()?;
         if !d.out {
             return None;

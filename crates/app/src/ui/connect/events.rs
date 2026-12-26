@@ -3,6 +3,8 @@
 //! of the card, apart from drawing it.
 
 use super::Hit;
+use crate::language::messages::connect;
+use crate::language::{Said, Theirs};
 use crate::model::commands::Command;
 use crate::model::connect::{Asked, FieldId, Page};
 use crate::model::keymap::Platform;
@@ -69,19 +71,21 @@ impl App {
         }
     }
 
-    fn copy_connect_line(&mut self, line: String) -> Result<(), String> {
+    fn copy_connect_line(&mut self, line: String) -> Result<(), Said> {
         let copied = self.clipboard.as_ref().map_err(|why| why.clone()).and_then(|c| c.write(&line));
         if copied.is_ok() {
-            self.workspace.say(format!("Copied {line}"));
+            self.workspace.say(connect::copied_line(Theirs::code(&line)));
             self.workspace.connect.anywhere.copied = Some(line);
         }
         copied
     }
 
-    fn launch_bootstrap(&self) -> Result<(), String> {
+    fn launch_bootstrap(&self) -> Result<(), Said> {
         match self.workspace.connect.bootstrap.as_ref().map(|b| b.launch_argv()) {
-            Some(argv) => crate::bridge::open_apart(&argv, "SSH terminal"),
-            None => Err("no SSH bootstrap command is open".into()),
+            Some(argv) => crate::bridge::open_apart(&argv)
+                .map(drop)
+                .map_err(|e| connect::terminal_not_opened(Theirs::error(e)).into()),
+            None => Err(connect::bootstrap_not_open().into()),
         }
     }
 

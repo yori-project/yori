@@ -10,6 +10,9 @@ use super::super::history::{HistoryEffect, HistoryNotice, View};
 use super::super::layout::{Node, PaneId, Tab, TabId};
 use super::super::machines::{Kind, MachineId, Place};
 use super::{Effect, Workspace};
+use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::refusals;
 use yori_client::{Fingerprint, HistoryNews, SessionId};
 
 /// The member colour `face` is drawn in, from [`Workspace::history_colours`].
@@ -49,15 +52,15 @@ impl Workspace {
     /// machine if not this one). Refused where this home isn't an Owner of
     /// the machine, said whole in the pane and shorter in the footer, without
     /// asking the daemon.
-    pub(super) fn history_command(&mut self, args: &[String]) -> Result<(), String> {
+    pub(super) fn history_command(&mut self, args: &[String]) -> Result<(), Said> {
         let (machine, session, pane) = match args {
             [] => {
-                let focused = self.layout.focused().ok_or("there's no session here to show the history of")?;
+                let focused = self.layout.focused().ok_or_else(refusals::no_session_history)?;
                 if let Some(v) = self.history.get(&focused) {
                     (v.machine.clone(), v.session.clone(), None)
                 } else {
-                    let p = self.panes.get(&focused).ok_or("there's no session here to show the history of")?;
-                    let session = p.session.clone().ok_or("this pane's terminal has no session yet")?;
+                    let p = self.panes.get(&focused).ok_or_else(refusals::no_session_history)?;
+                    let session = p.session.clone().ok_or_else(refusals::terminal_has_no_session)?;
                     (p.machine.clone(), session, Some(focused))
                 }
             }
@@ -66,20 +69,25 @@ impl Workspace {
         };
         let result = self.open_history(&machine, &session);
         if let Err(why) = &result
-            && why.starts_with("only an owner of ")
+            && self.shares_only(&machine)
         {
-            self.say_short(why.clone(), "owners only".into());
+            self.say_short(why.clone(), refusals::owners_only());
             if let Some(p) = pane.and_then(|p| self.panes.get_mut(&p)) {
-                p.announce(why.clone(), false);
+                p.announce(why.clone());
             }
         }
         result
     }
 
+    /// `machine` only shares sessions with this home, which owns nothing there.
+    fn shares_only(&self, machine: &MachineId) -> bool {
+        self.machines.get(machine).is_some_and(|m| matches!(m.kind, Kind::Shared(_)))
+    }
+
     /// The Share dialog's footer link: the dialog closes (a
     /// join asked about waits for the next time it opens), and its
     /// session's history tab opens.
-    pub fn history_from_share(&mut self) -> Result<(), String> {
+    pub fn history_from_share(&mut self) -> Result<(), Said> {
         let Some(share) = self.win().share.as_ref() else { return Ok(()) };
         let (machine, session) = (share.machine.clone(), share.session.clone());
         self.share_close();
@@ -101,17 +109,19 @@ impl Workspace {
     }
 
     /// Why this home can't read the history of `machine`'s sessions.
-    pub(super) fn history_refused(&self, machine: &MachineId) -> Option<String> {
-        match self.machines.get(machine) {
-            None => Some("that machine isn't known here".into()),
-            Some(m) if m.is_shared() => Some(format!("only an owner of {} reads its sessions' history", m.name)),
-            Some(_) => self.removed(machine),
+    pub(super) fn history_refused(&self, machine: &MachineId) -> Option<Said> {
+        let Some(m) = self.machines.get(machine) else {
+            return Some(refusals::machine_unknown().into());
+        };
+        if self.shares_only(machine) {
+            return Some(refusals::only_owner_history(Theirs::name(&m.name)).into());
         }
+        self.removed(machine)
     }
 
     /// Open the history tab of `session` on `machine`, or go to the one
     /// open (one per session).
-    pub fn open_history(&mut self, machine: &MachineId, session: &SessionId) -> Result<(), String> {
+    pub fn open_history(&mut self, machine: &MachineId, session: &SessionId) -> Result<(), Said> {
         if let Some(why) = self.history_refused(machine) {
             return Err(why);
         }
@@ -202,12 +212,12 @@ impl Workspace {
     }
 
     /// "Show earlier" in tab `pane`: the next [`super::super::history::PAGE`].
-    pub fn history_earlier(&mut self, pane: PaneId) -> Result<(), String> {
-        let machine = self.history.get(&pane).ok_or("that history tab has closed")?.machine.clone();
+    pub fn history_earlier(&mut self, pane: PaneId) -> Result<(), Said> {
+        let machine = self.history.get(&pane).ok_or_else(refusals::history_closed)?.machine.clone();
         if let Some(why) = self.removed(&machine) {
             return Err(why);
         }
-        let view = self.history.get_mut(&pane).ok_or("that history tab has closed")?;
+        let view = self.history.get_mut(&pane).ok_or_else(refusals::history_closed)?;
         if let Some(read) = view.read_earlier(pane) {
             self.effects.push(Effect::History(read));
         }

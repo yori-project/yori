@@ -81,7 +81,8 @@ fn hover_cursor(hover: Option<&Target>) -> CursorIcon {
                 | Target::DropdownCard
                 | Target::SettingsMenu(SectionMenuHit::Outside | SectionMenuHit::Card)
                 | Target::SettingsPage
-                | Target::AgentsPage,
+                | Target::AgentsPage
+                | Target::FooterNote,
             ) => CursorIcon::Default,
             Some(Target::Connect(connect::Hit::Outside | connect::Hit::Card))
             | Some(Target::QuickStart(crate::model::quick_start::Hit::Card))

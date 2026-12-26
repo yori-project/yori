@@ -10,6 +10,7 @@ use super::super::super::share::{Access, Asker, Changed, ShareEffect, ShareNotic
 use super::super::Effect;
 use super::super::tests::{T, connected, shares, sharing_far, started};
 use super::*;
+use crate::language::InEnglish as _;
 use crate::model::commands::Command;
 use crate::model::layout::PaneId;
 use crate::model::machines::Reach;
@@ -102,7 +103,7 @@ fn a_click_opens_the_card_of_the_key_drawn_there_and_nothing_for_a_key_not_drawn
     assert_eq!(w.win().person_card, None, "nobody drawn with that key");
     w.open_person(Place::PaneBar { pane, key: key(2) });
     let (drawn, shown) = w.person_card_shown().expect("kai's card");
-    assert_eq!((drawn.key, shown.name.as_str(), drawn.looking_in), (key(2), "kai", Some(pane)));
+    assert_eq!((drawn.key, shown.name.in_english().as_str(), drawn.looking_in), (key(2), "kai", Some(pane)));
     // Mia leaving changes nothing of whom it is of; kai leaving ends it.
     w.on_pane_event(
         pane,
@@ -147,8 +148,8 @@ fn your_own_two_connections_are_one_avatar_and_its_card_is_yours() {
     assert_eq!(yours.len(), 1, "{people:?}");
     w.open_person(Place::PaneBar { pane, key: yours[0].key.unwrap() });
     let (_, shown) = w.person_card_shown().unwrap();
-    assert_eq!((shown.name.as_str(), shown.controls), ("you", Controls::None));
-    assert!(shown.line.starts_with("box · owner"), "{}", shown.line);
+    assert_eq!((shown.name.in_english().as_str(), shown.controls), ("you", Controls::None));
+    assert!(shown.line.in_english().starts_with("box · owner"), "{:?}", shown.line);
 }
 
 #[test]
@@ -176,7 +177,7 @@ fn a_history_entry_made_at_the_machines_own_socket_is_an_owners_with_no_buttons(
     let machine_key = Fingerprint::parse(w.machines.local_id().as_str()).unwrap();
     w.open_person(Place::History { pane: tab, entry: 1, key: machine_key });
     let (_, shown) = w.person_card_shown().expect("its card");
-    assert!(shown.line.starts_with("box · owner"), "{}", shown.line);
+    assert!(shown.line.in_english().starts_with("box · owner"), "{:?}", shown.line);
     assert_eq!(shown.controls, Controls::None);
 }
 
@@ -192,7 +193,7 @@ fn more_lists_exactly_those_past_the_three_drawn_and_a_name_opens_its_card_there
     w.open_person_from_list(first.clone());
     let Some(Open::Card(card)) = &w.win().person_card else { panic!() };
     assert_eq!((&card.of, &card.at), (&first, &more), "drawn at the +N");
-    assert_eq!(w.person_card_shown().unwrap().1.name, if a.you { "you".to_string() } else { a.name });
+    assert_eq!(w.person_card_shown().unwrap().1.name.in_english(), if a.you { "you".to_string() } else { a.name });
     // Nobody past three: "+N" opens nothing.
     w.close_person_card();
     w.on_pane_event(
@@ -230,7 +231,7 @@ fn an_owner_changes_a_members_role_from_the_card_and_only_its_answer_moves_it_on
     });
     assert_eq!(stage(&w), Stage::Changing { role: Role::Viewer, ask });
     // Its own: shown again, and who has access read again.
-    let refused = Err("kai is an owner here".to_string());
+    let refused = Err("kai is an owner here".into());
     w.on_share(ShareNotice::Changed {
         machine: local.clone(),
         what: Changed::Role { who: key(2) },
@@ -239,7 +240,7 @@ fn an_owner_changes_a_members_role_from_the_card_and_only_its_answer_moves_it_on
     });
     assert_eq!(stage(&w), Stage::Shown);
     let Some(Open::Card(card)) = &w.win().person_card else { panic!() };
-    assert_eq!(card.said.as_deref(), Some("kai is an owner here"));
+    assert_eq!(card.said.clone().in_english().as_deref(), Some("kai is an owner here"));
     assert!(w.win().share.is_none() && session_of(&w, pane).as_str().starts_with("term"));
 }
 
@@ -274,7 +275,10 @@ fn a_wait_left_when_the_buttons_go_goes_back_and_its_answer_does_nothing() {
     w.on_share(ShareNotice::Read { machine: local.clone(), read: *read, result: Ok(gone) });
     let (_, shown) = w.person_card_shown().unwrap();
     let session = session_of(&w, pane);
-    assert_eq!((shown.line, shown.controls), (format!("no access to {} now", session.as_str()), Controls::None));
+    assert_eq!(
+        (shown.line.in_english(), shown.controls),
+        (format!("no access to {} now", session.as_str()), Controls::None)
+    );
     w.share_turn(Instant::now());
     assert_eq!(stage(&w), Stage::Shown);
     w.on_share(ShareNotice::Previewed { machine: local, who: key(2), by, result: Err("gone".into()) });
@@ -382,7 +386,7 @@ fn a_background_windows_dialog_gets_its_answer() {
         result: Err("kai isn't trusted here".into()),
     });
     let dialog = w.windows[&first].share.as_ref().unwrap();
-    assert_eq!(dialog.said.as_deref(), Some("kai isn't trusted here"));
+    assert_eq!(dialog.said.clone().in_english().as_deref(), Some("kai isn't trusted here"));
     assert!(w.win().share.is_none());
 }
 

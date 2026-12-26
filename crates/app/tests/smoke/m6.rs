@@ -41,18 +41,21 @@ fn person<'a>(s: &'a Value, t: &TerminalId, name: &str) -> Option<&'a Value> {
     people(s, t).into_iter().find(|m| m["name"] == name)
 }
 
-/// A click on kai's avatar on `one`'s bar opens his card (its shot): who,
-/// his role, here, looking at it, his key; nothing typed reaches the
+/// A click on the first avatar on `one`'s bar (whose it is, the check can't
+/// choose) opens their card (its shot): who, their role, here, looking at it
+/// if they do, their key; nothing typed reaches the
 /// program while it is open; Escape closes it. "+2" opens the list of the
 /// two past the three drawn, and the `fourth`'s name its card; an app key
 /// closes it and runs.
 fn person_card(app: &Smoke, one: &TerminalId, fourth: &str) {
     let s = app.state();
-    app.click_rect(&person(&s, one, "kai").expect("kai on one's bar")["rect"]);
-    let s = app.until("kai's card", |s| s["person_card"]["card"]["name"] == "kai");
+    let first = people(&s, one).into_iter().find(|m| m["drawn"] == true).expect("someone drawn on one's bar").clone();
+    app.click_rect(&first["rect"]);
+    let s = app.until("their card", |s| s["person_card"]["card"]["name"] == first["name"]);
     let card = &s["person_card"]["card"];
     let line = card["line"].as_str().unwrap();
-    assert!(line.starts_with("editor · here") && line.ends_with("· looking at it"), "{card}");
+    assert!(line.starts_with("editor · here"), "{card}");
+    assert_eq!(line.ends_with("· looking at it"), first["looking"] == true, "{card}");
     assert!(card["key"].as_str().is_some_and(|k| k.starts_with("key ")), "{card}");
     app.keep_task_shot_away("smoke", "person-card");
     app.type_text("zz");

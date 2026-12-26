@@ -153,7 +153,8 @@ impl Workspace {
         let shown = self.shown_pins(machine);
         let (kept, _) = crate::model::files::all_pins(&shown).into_iter().find(|(p, _)| p.id == pin)?;
         let (name, path) = (pin_name(&kept.folder), kept.folder.clone());
-        Some(RowSpot { surface: Surface::Pin, name, path, folder: self.pin_folder(machine, pin) })
+        let folder = self.pin_folder(machine, pin).map_err(|why| self.languages.show(&why).text().to_owned());
+        Some(RowSpot { surface: Surface::Pin, name, path, folder })
     }
 
     fn entry_spot(&self, at: &InTree, is_folder: bool) -> RowSpot {

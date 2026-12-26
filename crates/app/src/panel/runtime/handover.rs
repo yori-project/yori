@@ -4,10 +4,11 @@
 use super::{
     discovery,
     storage::{
-        BUSY, Directory, Result,
-        store::{self, CHANGED, Form, Store, UNCHECKED},
+        Directory, Result,
+        store::{self, Form, Store},
     },
 };
+use crate::language::messages::extensions as says;
 use crate::panel::{
     package::{Handover, Notes, Package},
     protocol::Snapshot,
@@ -17,9 +18,6 @@ use crate::panel::{
 const REPLACED: &str = "replaced";
 /// Names the copy of the earlier portable notes while a move is under way.
 const ASIDE: &str = "aside";
-const DAMAGED: &str = "The record of earlier notes is damaged · remove and install again to start without them";
-const UNREADABLE: &str = "Earlier notes cannot be read · review to start without them";
-const UNDECIDED: &str = "Choose what happens to the native panel's notes first";
 
 /// The choices to offer before `package` opens over `installed`.
 pub(super) fn offer(package: &Package, installed: Option<&Package>) -> Result<Option<Handover>> {
@@ -59,14 +57,14 @@ fn decrypts(native: &Package, package: &Package) -> Result<bool> {
 /// The person has decided, whatever the review page allowed.
 pub(super) fn confirmed(package: &Package, old: &Package) -> Result<()> {
     let agreed = package.handover.as_ref().is_some_and(|handover| handover.moving);
-    if !package.decided() || (package.moves_from(old) && !agreed) { Err(UNDECIDED) } else { Ok(()) }
+    if !package.decided() || (package.moves_from(old) && !agreed) { Err(says::notes_undecided()) } else { Ok(()) }
 }
 
 /// Notes may have been saved or moved since the review page was drawn.
 pub(super) fn unchanged(package: &Package, installed: Option<&Package>) -> Result<()> {
     let choice = package.handover.as_ref().and_then(|handover| handover.choice);
     let now = offer(package, installed)?.map(|handover| Handover { choice, ..handover });
-    if now == package.handover { Ok(()) } else { Err(CHANGED) }
+    if now == package.handover { Ok(()) } else { Err(says::review_again()) }
 }
 
 /// The native notes to open with, when the person chose to bring them.
@@ -83,9 +81,11 @@ pub(super) fn notes(package: &Package) -> Result<Option<Snapshot>> {
     };
     let Some(native) = with_data(native)? else { return Ok(None) };
     if decrypts(&native, package)? && !handover.decrypts {
-        return Err(CHANGED);
+        return Err(says::review_again());
     }
-    store::read(&native).map(Some).map_err(|why| if why == BUSY || why == UNCHECKED { why } else { UNREADABLE })
+    store::read(&native).map(Some).map_err(|why| {
+        if why == says::open_elsewhere() || why == says::saved_unchecked() { why } else { says::notes_unreadable() }
+    })
 }
 
 /// Record the choice just before `index` switches from `old` to `package`.
@@ -106,7 +106,7 @@ pub(super) fn settle(index: &Directory, package: &Package, old: Option<&Package>
 /// After a move that did not happen, the earlier portable notes return.
 pub(super) fn put_back(index: &Directory, package: &Package, store: Option<&Store>) -> Result<()> {
     let Some(copy) = index.read(ASIDE)? else { return Ok(()) };
-    store::put_back(package, store, std::str::from_utf8(&copy).map_err(|_| DAMAGED)?)?;
+    store::put_back(package, store, std::str::from_utf8(&copy).map_err(|_| says::notes_record_damaged())?)?;
     index.remove(ASIDE)
 }
 
@@ -119,7 +119,7 @@ pub(super) fn forget(index: &Directory) -> Result<()> {
 /// by the same publisher for the same panel.
 fn kept(package: &Package) -> Result<Option<Package>> {
     let Some(bytes) = discovery::repository_index(&package.repository)?.read(REPLACED)? else { return Ok(None) };
-    let native = discovery::authentic(&bytes).map_err(|_| DAMAGED)?;
+    let native = discovery::authentic(&bytes).map_err(|_| says::notes_record_damaged())?;
     Ok(package.moves_from(&native).then_some(native))
 }
 

@@ -31,6 +31,7 @@ fn on_canvas<T>(draw: impl FnOnce(&mut Canvas) -> T) -> (Scene, T) {
     let theme = Theme::dark();
     let terminals = Terminals::default();
     let look = Look {
+        languages: &crate::language::Languages::default(),
         theme: &theme,
         mono_size: 13.,
         ui_size: 13.,
@@ -68,12 +69,12 @@ fn section(p: &Panel, width: f32, scroll: f32) -> (Scene, f32) {
 fn texts(s: &Scene) -> Vec<&str> {
     s.items
         .iter()
-        .filter_map(|item| if let Item::Text { text, .. } = item { Some(text.as_str()) } else { None })
+        .filter_map(|item| if let Item::Text { text, .. } = item { Some(text.text()) } else { None })
         .collect()
 }
 
 fn control(s: &Scene, label: &str) -> Rect {
-    s.hits.iter().find(|hit| hit.label == label).unwrap_or_else(|| panic!("no {label}")).rect
+    s.hits.iter().find(|hit| hit.label.text() == label).unwrap_or_else(|| panic!("no {label}")).rect
 }
 
 #[test]
@@ -86,9 +87,9 @@ fn only_a_status_worth_saying_comes_between_search_and_the_catalogue() {
             - s.hits.iter().find(|h| matches!(h.target, Target::Panel(_, Hit::Edit(_)))).unwrap().rect.bottom()
     };
     assert_eq!(gap(&panel), 12.);
-    panel.browser.catalog.status = Some("Offline · saved registry");
+    panel.browser.catalog.status = Some(says::saved_catalog());
     assert_eq!(gap(&panel), 52.);
-    assert!(texts(&section(&panel, 780., 0.).0).contains(&"Offline · saved registry"));
+    assert!(texts(&section(&panel, 780., 0.).0).contains(&says::saved_catalog().in_english().as_str()));
 }
 
 #[test]
@@ -99,7 +100,7 @@ fn an_extensions_page_scrolls_to_the_end_of_its_readme() {
         let (s, total) = section(&panel, width, 0.);
         assert!(total > VIEW.h);
         assert!(texts(&s).contains(&"Approved") && !texts(&s).contains(&"README line 80"));
-        assert!(!s.hits.iter().any(|h| matches!(h.label.as_str(), "Next" | "Previous")));
+        assert!(!s.hits.iter().any(|h| matches!(h.label.text(), "Next" | "Previous")));
         assert!(s.hits.iter().all(|h| h.rect.right() <= width + 0.5), "{:?}", s.hits);
         let (s, _) = section(&panel, width, total - VIEW.h);
         assert!(texts(&s).contains(&"README line 80") && !texts(&s).contains(&"README line 1"));
@@ -131,7 +132,7 @@ fn a_small_screenshot_opens_large_over_the_whole_window() {
 fn a_review_asks_before_it_shows_fingerprints_and_fits_the_page() {
     let mut package = (*package::fixtures().remove(0)).clone();
     package.approval = package::Approval::Approved;
-    let requests: Vec<_> = package.scopes.iter().map(|scope| format!("Allow {}", scope.label())).collect();
+    let requests: Vec<_> = package.scopes.iter().map(|scope| says::allow(scope.label()).in_english()).collect();
     let panel = Panel::reviewing(Arc::new(package));
     for width in [780., 340.] {
         let (s, total) = section(&panel, width, 0.);
@@ -155,4 +156,27 @@ fn beside_the_panes_there_is_only_ever_a_running_extension_under_its_name() {
     panel.run_sample();
     let name = panel.package().unwrap().name.clone();
     assert!(texts(&side(&panel)).contains(&name.as_str()));
+}
+
+#[test]
+fn ordinary_automation_has_no_panel_labels() {
+    let panel = Panel::default();
+    for hit in [Hit::Edit(Field::Input(1)), Hit::Button(1, 2)] {
+        let (_, label) = on_canvas(|c| control_label(c.look, &panel, hit, Theirs::name("private").into()));
+        assert!(label.text().is_empty());
+    }
+}
+
+#[test]
+fn a_blank_line_in_code_keeps_its_height() {
+    let height = |code: &str| {
+        let at = Rect { h: 0., ..VIEW };
+        on_canvas(|c| {
+            let mut reader = reader::Reader::new(at, VIEW);
+            reader.publisher(c, code);
+            reader.bottom() - at.y
+        })
+        .1
+    };
+    assert_eq!(height("```\none\n\ntwo\n```"), height("```\none\nand\ntwo\n```"));
 }

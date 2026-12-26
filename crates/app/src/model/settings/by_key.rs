@@ -5,6 +5,8 @@ use super::{
     AgentRepeat, CursorStyle, LocalEcho, Notify, OptionAsAlt, Settings, TERMINAL_FONT_SIZES, UI_FONT_SIZES,
     UsageReports,
 };
+use crate::language::messages::config;
+use crate::language::{Said, Tag, Theirs};
 use crate::model::theme_choice::ThemeChoice;
 use crate::model::ui_font::UiFont;
 use toml::Value;
@@ -18,8 +20,8 @@ impl Settings {
     }
 
     /// Set `key` to `value`, or say why it can't be.
-    pub fn set(&mut self, key: &str, value: &toml::Value) -> Result<(), String> {
-        let setting = setting(key).ok_or_else(|| format!("no setting called `{key}`"))?;
+    pub fn set(&mut self, key: &str, value: &toml::Value) -> Result<(), Said> {
+        let setting = setting(key).ok_or_else(|| config::no_setting(Theirs::code(key)))?;
         (setting.set)(self, key, value)
     }
 
@@ -34,7 +36,7 @@ impl Settings {
 struct Setting {
     key: &'static str,
     /// Set it from a value given for `key`, or say why it can't be.
-    set: fn(&mut Settings, &str, &Value) -> Result<(), String>,
+    set: fn(&mut Settings, &str, &Value) -> Result<(), Said>,
     /// Take its value from other settings.
     keep: fn(&mut Settings, &Settings),
     /// As `settings.toml` writes it; `None` where its default has no value there.
@@ -48,6 +50,12 @@ fn setting(key: &str) -> Option<&'static Setting> {
 
 /// Every setting.
 const SETTINGS: &[Setting] = &[
+    Setting {
+        key: "language",
+        set: |s, _, v| language(v).map(|tag| s.language = tag),
+        keep: |s, o| s.language = o.language.clone(),
+        value: |s| Some(Value::String(s.language.to_string())),
+    },
     Setting {
         key: "theme",
         set: |s, _, v| theme_choice(v).map(|theme| s.theme = theme),
@@ -179,28 +187,30 @@ const SETTINGS: &[Setting] = &[
     },
 ];
 
+/// A language's tag. Which languages there are is the packs' to say.
+fn language(value: &Value) -> Result<Tag, Said> {
+    value.as_str().and_then(Tag::parse).ok_or_else(|| config::language_is().into())
+}
+
 /// A theme: `dark`, `light`, `system` or a theme's name.
-fn theme_choice(value: &Value) -> Result<ThemeChoice, String> {
-    value
-        .as_str()
-        .and_then(ThemeChoice::parse)
-        .ok_or_else(|| "`theme` should be \"dark\", \"light\", \"system\" or a theme's name".into())
+fn theme_choice(value: &Value) -> Result<ThemeChoice, Said> {
+    value.as_str().and_then(ThemeChoice::parse).ok_or_else(|| config::theme_is().into())
 }
 
 /// A font's name, its spaces around it dropped.
-fn font_name(value: &Value) -> Result<String, String> {
+fn font_name(value: &Value) -> Result<String, Said> {
     match value.as_str() {
         Some(name) if !name.trim().is_empty() && name.len() <= 128 => Ok(name.trim().to_string()),
-        _ => Err("`terminal_font` should be a font's name".into()),
+        _ => Err(config::terminal_font_is().into()),
     }
 }
 
 /// A size within `(lo, hi)`, a whole number or not.
-fn size(key: &str, value: &Value, (lo, hi): (f32, f32)) -> Result<f32, String> {
+fn size(key: &str, value: &Value, (lo, hi): (f32, f32)) -> Result<f32, Said> {
     let number = value.as_integer().map(|n| n as f64).or_else(|| value.as_float());
     match number.filter(|n| (f64::from(lo)..=f64::from(hi)).contains(n)) {
         Some(n) => Ok(n as f32),
-        None => Err(format!("`{key}` should be a size from {lo} to {hi}")),
+        None => Err(config::number_is(Theirs::code(key), Theirs::number(lo), Theirs::number(hi)).into()),
     }
 }
 
@@ -211,52 +221,46 @@ fn size_value(n: f32) -> Value {
 
 /// One of `choices`, by the word `settings.toml` says it with (`word`);
 /// refused with every word, in order.
-fn one_of<T: Copy>(key: &str, value: &Value, choices: &[T], word: fn(T) -> &'static str) -> Result<T, String> {
+fn one_of<T: Copy>(key: &str, value: &Value, choices: &[T], word: fn(T) -> &'static str) -> Result<T, Said> {
     let text = value.as_str();
     choices.iter().copied().find(|choice| Some(word(*choice)) == text).ok_or_else(|| {
         let words: Vec<String> = choices.iter().map(|choice| format!("\"{}\"", word(*choice))).collect();
         let (last, rest) = words.split_last().expect("a setting of words has some");
-        format!("`{key}` should be {} or {last}", rest.join(", "))
+        config::one_of(Theirs::code(key), Theirs::code(rest.join(", ")), Theirs::code(last)).into()
     })
 }
 
 /// A setting that is on or off, or what's wrong with it.
-fn on_or_off(key: &str, value: &Value) -> Result<bool, String> {
-    value.as_bool().ok_or_else(|| format!("`{key}` should be true or false"))
+fn on_or_off(key: &str, value: &Value) -> Result<bool, Said> {
+    value.as_bool().ok_or_else(|| config::true_or_false(Theirs::code(key)).into())
 }
 
 /// The editor's catalog id. Which ids are editors is the catalog's to say,
 /// where it's used.
-fn editor_id(value: &Value) -> Result<String, String> {
+fn editor_id(value: &Value) -> Result<String, Said> {
     match value.as_str() {
         Some(id) if is_id(id) => Ok(id.to_string()),
-        _ => {
-            Err("`editor` should be the id of an editor in the agent catalog: lower-case letters, digits and dashes"
-                .into())
-        }
+        _ => Err(config::catalog_id_is(Theirs::code("editor")).into()),
     }
 }
 
 /// The favourite agent's catalog id; `""` is the most used, as leaving it
 /// out is. Which ids are agents is the catalog's to say, where it's used.
-fn agent_id(value: &Value) -> Result<Option<String>, String> {
+fn agent_id(value: &Value) -> Result<Option<String>, Said> {
     match value.as_str() {
         Some("") => Ok(None),
         Some(id) if is_id(id) => Ok(Some(id.to_string())),
-        _ => {
-            Err("`agent` should be the id of an agent in the agent catalog: lower-case letters, digits and dashes"
-                .into())
-        }
+        _ => Err(config::catalog_id_is(Theirs::code("agent")).into()),
     }
 }
 
 /// A sound, or `None` for "off": a name, never a path, for the bell's and
 /// the agent's sounds alike; the OS finds the sound.
-fn sound(key: &str, value: &Value) -> Result<Option<String>, String> {
+fn sound(key: &str, value: &Value) -> Result<Option<String>, Said> {
     match value.as_str() {
         Some("off") => Ok(None),
         Some(name) if is_sound(name) => Ok(Some(name.to_string())),
-        _ => Err(format!("`{key}` should be a system sound's name (\"Glass\", \"Blow\") or \"off\"")),
+        _ => Err(config::sound_is(Theirs::code(key)).into()),
     }
 }
 
@@ -268,11 +272,11 @@ fn sound_value(sound: Option<&str>) -> Value {
 /// The voice Echo reads in, or `None` for the system's: a voice's
 /// identifier as the OS lists it, never a path; one the OS no longer has
 /// reads in the system's voice.
-fn voice(value: &Value) -> Result<Option<String>, String> {
+fn voice(value: &Value) -> Result<Option<String>, Said> {
     match value.as_str() {
         Some("system") => Ok(None),
         Some(id) if is_voice(id) => Ok(Some(id.to_string())),
-        _ => Err("`echo_voice` should be a system voice's identifier (\"com.apple.voice.compact.en-GB.Daniel\") or \"system\"".into()),
+        _ => Err(config::voice_is().into()),
     }
 }
 

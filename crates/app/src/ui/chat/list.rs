@@ -11,6 +11,8 @@ use super::super::text::Face;
 use super::panel::{Place, avatar};
 use super::runs::{self, Align, Laid, Set};
 use super::{Sizes, cards};
+use crate::language::messages::{chat as says, words};
+use crate::language::{Said, Shown, Theirs};
 use crate::model::chat::ChatKey;
 use crate::model::chat::panel::Hit;
 use crate::model::chat::people::Person;
@@ -29,7 +31,7 @@ const BUBBLE_EXPANDED: f32 = 520.0;
 
 /// One block of the list, laid out.
 enum Block {
-    Day(String),
+    Day(Shown),
     Line(Laid, Mark),
     Group(Group, Vec<(Laid, f32)>),
     Card(cards::Card),
@@ -38,7 +40,7 @@ enum Block {
 /// Draw the list of `at` in `rect`; how far it may scroll goes in the scene.
 pub(super) fn draw(c: &mut Canvas, at: &Place, people: &[Person], rect: Rect, expanded: bool) {
     let z = Sizes::of(c.look);
-    c.s.hit_area(rect, Target::Chat(Hit::List), "");
+    c.s.unnamed_area(rect, Target::Chat(Hit::List));
     let (pad_x, pad_top, pad_bottom, gap) = (z.px(14.0), z.px(4.0), z.px(8.0), z.px(14.0));
     let width = (rect.w - 2.0 * pad_x).max(0.0);
     let blocks = blocks(c, at, people, width, expanded);
@@ -68,8 +70,10 @@ fn blocks(c: &mut Canvas, at: &Place, people: &[Person], width: f32, expanded: b
         at.w.chat_rows(at.key, people, super::panel::now_ms())
             .into_iter()
             .map(|row| match row {
-                Row::Day(day) => Block::Day(day),
-                Row::Line { runs, mark } => Block::Line(runs::lay(c, &runs, &set, width - z.px(20.0)), mark),
+                Row::Day(day) => Block::Day(c.look.show(day).to_uppercase()),
+                Row::Line { words, mark } => {
+                    Block::Line(runs::lay(c, &runs::runs(c.look, &words), &set, width - z.px(20.0)), mark)
+                }
                 Row::Group(group) => {
                     let laid = group.bubbles.iter().map(|b| bubble(c, &b.runs, bubble_w, z)).collect();
                     Block::Group(group, laid)
@@ -92,7 +96,9 @@ fn bubble(c: &mut Canvas, words: &[Run], most: f32, z: Sizes) -> (Laid, f32) {
     let set = Type { face: Face::Ui, size: z.px(13.5), colour: c.ui().text };
     // A link in the focus ring's colour, opaque: the accent where it reads.
     let link = Type { colour: Rgba { a: 255, ..c.ui().focus }, ..set };
-    let laid = runs::lay(c, words, &Set { link, ..Set::one(set) }, most - z.px(24.0));
+    let runs: Vec<runs::Run> =
+        words.iter().map(|r| runs::Run { words: c.look.show(Theirs::typed(&r.text)), style: r.style }).collect();
+    let laid = runs::lay(c, &runs, &Set { link, ..Set::one(set) }, most - z.px(24.0));
     let w = laid.width() + z.px(24.0);
     (laid, w)
 }
@@ -125,7 +131,7 @@ fn draw_block(c: &mut Canvas, (chat, list): (&ChatKey, Rect), block: &Block, r: 
             let disc = draw_group(c, group, laid, r, z).and_then(|disc| clip(disc, list));
             if let (Some(disc), Some(first)) = (disc, &group.first) {
                 let of = CardOf::ChatSender { chat: chat.clone(), first: first.clone() };
-                c.s.hit_area(disc, Target::Person(of), group.who.name.clone());
+                c.s.hit_area(disc, Target::Person(of), c.look.show(group.called()));
             }
         }
         Block::Card(card) => card.draw(c, r, z),
@@ -133,7 +139,7 @@ fn draw_block(c: &mut Canvas, (chat, list): (&ChatKey, Rect), block: &Block, r: 
 }
 
 /// Upper-case section words, spaced as the canvas's labels.
-fn spaced(c: &mut Canvas, row: Rect, set: Type, text: &str, spacing: f32) {
+fn spaced(c: &mut Canvas, row: Rect, set: Type, text: &Shown, spacing: f32) {
     c.s.items.push(super::super::scene::Item::Text {
         x: row.x,
         baseline: super::super::scene::baseline(c.fonts, set.face, set.size, row.y, row.h),
@@ -141,7 +147,7 @@ fn spaced(c: &mut Canvas, row: Rect, set: Type, text: &str, spacing: f32) {
         size: set.size,
         spacing,
         colour: set.colour,
-        text: text.to_string(),
+        text: text.clone(),
     });
 }
 
@@ -179,12 +185,13 @@ fn draw_group(c: &mut Canvas, group: &Group, laid: &[(Laid, f32)], r: Rect, z: S
         runs::draw(c, words, (x + z.px(12.0), y + z.px(8.0)), z.px(20.0), Align::Left);
         links(c, words, &b.runs, (x + z.px(12.0), y + z.px(8.0)), z);
         y += h;
-        if let Some(note) = b.note {
+        if let Some(note) = &b.note {
+            let note = c.look.show(note.clone());
             let colour = if b.warn { ui.needs_you_text } else { ui.label };
             let set = Type { face: Face::Ui, size: z.px(11.5), colour };
-            let nw = c.measure(set, note).min(r.w);
+            let nw = c.measure(set, note.text()).min(r.w);
             let nx = if group.mine { r.right() - nw } else { left };
-            c.fitted(Rect::new(nx, y + z.px(2.0), nw, z.px(16.0)), set, note);
+            c.fitted_shown(Rect::new(nx, y + z.px(2.0), nw, z.px(16.0)), set, note);
             y += z.px(18.0);
         }
     }
@@ -196,13 +203,17 @@ fn header(c: &mut Canvas, group: &Group, row: Rect, z: Sizes) {
     let ui = c.ui();
     let name = Type { face: Face::UiSemibold, size: z.px(12.5), colour: ui.secondary };
     let meta = Type { face: Face::Ui, size: z.px(11.5), colour: ui.label };
-    let from = group.terminal.as_ref().map(|t| format!("from \"{t}\"")).unwrap_or_default();
-    let tail = if from.is_empty() { group.time.clone() } else { format!("{} · {from}", group.time) };
-    let name_w = c.measure(name, &group.who.name).min(row.w * 0.6);
-    let tail_w = c.measure(meta, &tail).min((row.w - name_w - z.px(8.0)).max(0.0));
+    let time = Theirs::number(&group.time);
+    let tail: Said = match &group.terminal {
+        Some(terminal) => words::joined(time, says::from(Theirs::name(terminal))).into(),
+        None => time.into(),
+    };
+    let (who, tail) = (c.look.show(group.called()), c.look.show(tail));
+    let name_w = c.measure(name, who.text()).min(row.w * 0.6);
+    let tail_w = c.measure(meta, tail.text()).min((row.w - name_w - z.px(8.0)).max(0.0));
     let x = if group.mine { row.right() - name_w - z.px(8.0) - tail_w } else { row.x };
-    c.fitted(Rect::new(x, row.y, name_w, row.h), name, &group.who.name);
-    c.fitted(Rect::new(x + name_w + z.px(8.0), row.y, tail_w, row.h), meta, &tail);
+    c.fitted_shown(Rect::new(x, row.y, name_w, row.h), name, who);
+    c.fitted_shown(Rect::new(x + name_w + z.px(8.0), row.y, tail_w, row.h), meta, tail);
 }
 
 /// Each piece of a bubble's links underlined, and clickable as the link
@@ -212,11 +223,15 @@ fn links(c: &mut Canvas, laid: &Laid, runs: &[Run], (x, y): (f32, f32), z: Sizes
         let top = y + i as f32 * z.px(20.0);
         for (at, ty, text, n) in pieces {
             let Some(run) = runs.get(*n).filter(|r| r.style == Style::Link) else { continue };
-            let w = c.measure(*ty, text.trim_end());
+            let w = c.measure(*ty, text.text().trim_end());
             let under = top + z.px(17.0);
             c.s.line((x + at, under), (x + at + w, under), z.px(1.0), ty.colour);
             let target = Target::ChatLink(run.text.clone());
-            c.s.hit_area(Rect::new(x + at, top, w, z.px(20.0)), target, format!("Open {}", run.text));
+            c.s.hit_area(
+                Rect::new(x + at, top, w, z.px(20.0)),
+                target,
+                c.look.show(says::open_link(Theirs::address(&run.text))),
+            );
         }
     }
 }

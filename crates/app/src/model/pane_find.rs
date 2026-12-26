@@ -9,6 +9,9 @@
 //! reaches the daemon: where each person's view is scrolled is their own.
 
 use super::pane::Pane;
+use crate::language::Languages;
+use crate::language::messages::files;
+use crate::language::{Said, Theirs};
 use std::time::{Duration, Instant};
 use yori_client::find::{Case, Finder, Match, Query, Syntax, on_line};
 use yori_vt::{Screen, Scroll};
@@ -67,12 +70,14 @@ pub enum Found {
 impl Found {
     /// What the field says beside its words: "3 of 20", "no
     /// matches", what's wrong with a pattern, or nothing.
-    pub fn said(&self) -> String {
+    pub fn said(&self) -> Option<Said> {
         match self {
-            Found::Nothing => String::new(),
-            Found::NoMatch => "no matches".into(),
-            Found::Matches { matches, current } => format!("{} of {}", current + 1, matches.len()),
-            Found::Broken(why) => why.clone(),
+            Found::Nothing => None,
+            Found::NoMatch => Some(files::no_matches().into()),
+            Found::Matches { matches, current } => {
+                Some(files::match_of(Theirs::number(current + 1), Theirs::number(matches.len())).into())
+            }
+            Found::Broken(why) => Some(Theirs::error(why).into()),
         }
     }
 
@@ -253,7 +258,7 @@ impl Pane {
     /// What `state` says of its find: null while the field is closed;
     /// else its words, toggles, count, the match gone to (from 0), what
     /// the field says, what's wrong with a pattern, and what is lit.
-    pub fn find_state(&self) -> serde_json::Value {
+    pub fn find_state(&self, languages: &Languages) -> serde_json::Value {
         let Some(field) = &self.find.field else { return serde_json::Value::Null };
         let query = &self.find.query;
         let (count, current) = match &field.found {
@@ -272,7 +277,7 @@ impl Pane {
             "regex": query.syntax == Syntax::Regex,
             "count": count,
             "current": current,
-            "said": field.found.said(),
+            "said": field.found.said().map(|said| languages.show(&said).text().to_string()).unwrap_or_default(),
             "error": match &field.found { Found::Broken(why) => Some(why.as_str()), _ => None },
             "lit": lit,
         })

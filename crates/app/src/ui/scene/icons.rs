@@ -107,6 +107,24 @@ pub(crate) fn rings(s: &mut Scene, x: f32, y: f32, size: f32, colour: Rgba) {
     ring(s, centre, 4.0 * k, colour);
 }
 
+/// A globe, the language's: a ring, its equator and one meridian's two sides.
+pub(crate) fn globe(s: &mut Scene, x: f32, y: f32, size: f32, colour: Rgba) {
+    let k = size / 24.0;
+    let (cx, cy, r) = (x + 12.0 * k, y + 12.0 * k, 9.5 * k);
+    let stroke = crate::ui::files::STROKE;
+    ring(s, (cx, cy), r, colour);
+    s.line((cx - r, cy), (cx + r, cy), stroke, colour);
+    let meridian = |side: f32, i: usize| {
+        let a = std::f32::consts::PI * i as f32 / MERIDIAN_STEPS as f32;
+        (cx + side * r * 0.45 * a.sin(), cy - r * a.cos())
+    };
+    for side in [-1.0, 1.0] {
+        for i in 0..MERIDIAN_STEPS {
+            s.line(meridian(side, i), meridian(side, i + 1), stroke, colour);
+        }
+    }
+}
+
 /// `◐`, the settings' Appearance: a ring, its left half filled.
 pub(crate) fn half_disc(s: &mut Scene, x: f32, y: f32, size: f32, colour: Rgba) {
     let k = size / 24.0;
@@ -125,6 +143,8 @@ pub(crate) fn half_disc(s: &mut Scene, x: f32, y: f32, size: f32, colour: Rgba) 
 
 /// How many triangles fill the half disc: smooth at the sizes it is drawn.
 const HALF_DISC_STEPS: usize = 16;
+/// How many lines each side of the globe's meridian is.
+const MERIDIAN_STEPS: usize = 8;
 
 /// `♪`, the settings' Agents & sounds: a note, its round head filled at
 /// the bottom left, its stem up from the head's right and its flag.

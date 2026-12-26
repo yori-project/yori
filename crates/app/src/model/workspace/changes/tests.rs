@@ -55,7 +55,7 @@ fn the_changes_view_opens_as_a_tab_in_its_session_s_group_and_is_read() {
     let view = w.layout.focused().unwrap();
     assert_ne!(view, pane);
     let tab = w.layout.tab_of(view).unwrap().id;
-    assert_eq!(w.tab_title(tab), "r · changes");
+    assert_eq!(w.tab_title(tab).in_english(), "r · changes");
     let groups = w.groups();
     assert_eq!(groups.len(), 1, "in the pane's session's group: {groups:?}");
     assert_eq!(groups[0].tabs.len(), 2);
@@ -81,8 +81,8 @@ fn a_switch_with_changed_files_asks_first_and_one_without_runs_at_once() {
     let (mut w, _) = read_pane(&[("notes.txt", FileKind::Changed), ("new.txt", FileKind::New)]);
     w.run(Command::Git(Git::SwitchBranch), &["feature".into()]).unwrap();
     let prompt = w.win().prompt.clone().expect("asked");
-    assert_eq!(prompt.text, "Switch to feature? 1 changed file and 1 new file come with you to feature.");
-    assert_eq!(prompt.confirm, "Switch branch");
+    assert_eq!(prompt.text.in_english(), "Switch to feature? 2 uncommitted files come with you.");
+    assert_eq!(prompt.confirm.in_english(), "Switch branch");
     assert!(git_jobs(&w.take_effects()).is_empty(), "nothing before the answer");
     w.answer(true);
     let jobs = git_jobs(&w.take_effects());
@@ -93,7 +93,7 @@ fn a_switch_with_changed_files_asks_first_and_one_without_runs_at_once() {
     let local = w.machines.local_id().clone();
     let job = jobs[0].clone();
     w.on_git_done(None, &local, job, Err("error: Your local changes would be overwritten by checkout".into()));
-    assert!(w.win().message.as_deref().is_some_and(|m| m.contains("overwritten")));
+    assert!(w.message_says().as_deref().is_some_and(|m| m.contains("overwritten")));
     assert!(w.take_effects().iter().any(|e| matches!(e, Effect::GitRead { .. })));
     // Nothing changed: no question.
     let (mut w, _) = read_pane(&[]);
@@ -110,17 +110,17 @@ fn a_switch_with_changed_files_asks_first_and_one_without_runs_at_once() {
 fn the_switchs_question_reads_right_for_one_file_a_cut_read_and_other_terminals() {
     let question = |w: &mut super::super::tests::T| {
         w.run(Command::Git(Git::SwitchBranch), &["feature".into()]).unwrap();
-        w.win_mut().prompt.take().map(|p| p.text)
+        w.win_mut().prompt.take().map(|p| p.text.in_english())
     };
     let (mut w, _) = read_pane(&[("notes.txt", FileKind::Changed)]);
-    assert_eq!(question(&mut w).unwrap(), "Switch to feature? 1 changed file comes with you to feature.");
+    assert_eq!(question(&mut w).unwrap(), "Switch to feature? 1 uncommitted file comes with you.");
     // A cut read listed only some.
     let (mut w, _) = read_pane(&[("a.txt", FileKind::Changed)]);
     let local = w.machines.local_id().clone();
     let mut cut = status("/r", &[("a.txt", FileKind::Changed)]);
     cut.cut = true;
     w.on_git_read(&local, Path::new("/r/src"), Ok(GitRead::Repository(cut)));
-    assert_eq!(question(&mut w).unwrap(), "Switch to feature? At least 1 changed file come with you to feature.");
+    assert_eq!(question(&mut w).unwrap(), "Switch to feature? At least 1 uncommitted file comes with you.");
     // No changed files, three other terminals in the checkout: a capital, and "work".
     let (mut w, _) = read_pane(&[]);
     let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
@@ -135,8 +135,8 @@ fn the_switchs_question_reads_right_for_one_file_a_cut_read_and_other_terminals(
     w.on_sessions(sessions);
     let text = question(&mut w).unwrap();
     assert!(text.starts_with("Switch to feature? A terminal in "), "{text}");
-    assert!(text.ends_with(" (and 2 more) work here."), "{text}");
-    // One alone "works", after the files: "Mind: a terminal …".
+    assert!(text.ends_with(" and 2 more work here."), "{text}");
+    // One alone "works", after the files.
     // A plain shell names its program (`sh`): still a terminal, not an agent.
     let (mut w, _) = read_pane(&[("n.txt", FileKind::New)]);
     let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
@@ -147,7 +147,7 @@ fn the_switchs_question_reads_right_for_one_file_a_cut_read_and_other_terminals(
     sessions[0].terminals.push(t);
     w.on_sessions(sessions.clone());
     let text = question(&mut w).unwrap();
-    assert!(text.contains("1 new file comes with you to feature. Mind: a terminal in "), "{text}");
+    assert!(text.contains("1 uncommitted file comes with you. A terminal in "), "{text}");
     assert!(text.ends_with(" works here."), "{text}");
     // A catalog agent there is an agent.
     let stand_in = r##"
@@ -165,7 +165,7 @@ mark = { letters = "Y", background = "#4CC38A", foreground = "#072116" }
     sessions[0].terminals[last].program = Some(yori_client::Program { name: "yori-fake-agent".into(), script: None });
     w.on_sessions(sessions);
     let text = question(&mut w).unwrap();
-    assert!(text.contains("Mind: an agent in "), "{text}");
+    assert!(text.contains(" An agent in "), "{text}");
 }
 
 #[test]

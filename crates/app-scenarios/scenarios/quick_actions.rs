@@ -11,8 +11,8 @@ async fn alice_at_her_app(w: &mut World) -> Result<(Machine, Person)> {
     Ok((laptop, alice))
 }
 
-/// S-195: quick actions written by hand in the file show at once; one bad entry costs only itself, a broken file changes nothing, and the file is never written unasked.
-#[scenario(id = "S-195", tags = ["app"])]
+/// S-207: quick actions written by hand in the file show at once; one bad entry costs only itself, a broken file changes nothing, and the file is never written unasked.
+#[scenario(id = "S-207", tags = ["app"])]
 async fn quick_actions_written_by_hand_show_at_once_and_a_bad_file_costs_nothing(w: &mut World) -> Result<()> {
     let (_laptop, alice) = alice_at_her_app(w).await?;
     let defaults = ["builtin:open-editor", "builtin:new-terminal", "builtin:favourite-agent"];
@@ -57,8 +57,8 @@ const ACTIONS: &str = "[[action]]\nid = \"where\"\nlabel = \"Where am I\"\nkind 
     \n[[action]]\nid = \"ghost\"\nlabel = \"Ghost\"\nkind = \"agent\"\nagent = \"ghost\"\n\
     \n[[action]]\nid = \"settings\"\nlabel = \"My settings\"\nkind = \"panel\"\npanel = \"settings\"\n";
 
-/// S-196: the sidebar's pin, folder and file rows show the person's quick actions in their order, four at most and the rest under `···`; one runs a snippet in a new terminal in the row's folder, one that can't run says why, and a list taken out of the file is the default again.
-#[scenario(id = "S-196", tags = ["app"])]
+/// S-208: the sidebar's pin, folder and file rows show the person's quick actions in their order, four at most and the rest under `···`; one runs a snippet in a new terminal in the row's folder, one that can't run says why, and a list taken out of the file is the default again.
+#[scenario(id = "S-208", tags = ["app"])]
 async fn the_sidebars_rows_show_the_persons_quick_actions(w: &mut World) -> Result<()> {
     let (laptop, alice) = alice_at_her_app(w).await?;
     let lee = w.person("lee").owner_on(&laptop).await?;
@@ -142,8 +142,8 @@ async fn folders_and_files_show_theirs(alice: &Person) -> Result<()> {
     alice.sees_buttons_in_a_row(&["Unpin api on laptop", terminal, copy]).await
 }
 
-/// S-198: the `+` menu lists the person's quick actions over a new terminal and the agents, numbered through both; Enter still opens a terminal, a digit runs the action it shows, one that can't run has no digit, and the last row leads to Settings.
-#[scenario(id = "S-198", tags = ["app"])]
+/// S-210: the `+` menu lists the person's quick actions over a new terminal and the agents, numbered through both; Enter still opens a terminal, a digit runs the action it shows, one that can't run has no digit, and the last row leads to Settings.
+#[scenario(id = "S-210", tags = ["app"])]
 async fn the_new_tab_menu_lists_the_persons_quick_actions(w: &mut World) -> Result<()> {
     let (_laptop, alice) = alice_at_her_app(w).await?;
     new_tab_default_and_custom_rows(&alice).await?;

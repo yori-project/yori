@@ -4,13 +4,13 @@ use super::{
     github,
     storage::{Directory, Result},
 };
+use crate::language::messages::extensions as says;
 use std::path::Path;
 #[cfg(any(test, target_os = "macos"))]
 use std::path::PathBuf;
 
 const EXECUTABLE: &str = "executable";
 pub(super) const PROBE: &str = "yori-panel-probe";
-const MISSING: &str = "Cannot verify the installed panel";
 
 use crate::panel::package::Package;
 pub(super) fn directory(p: &Package) -> Result<Directory> {
@@ -21,7 +21,7 @@ pub(super) fn directory(p: &Package) -> Result<Directory> {
 pub(super) fn executable(package: &Package) -> Result<Vec<u8>> {
     let dir = directory(package)?;
     install(&dir, &package.digest, |_| github::download(package), |_| Ok(()))?;
-    let bytes = dir.read(EXECUTABLE)?.ok_or(MISSING)?;
+    let bytes = dir.read(EXECUTABLE)?.ok_or_else(says::installed_unverified)?;
     github::verify(&bytes, &package.digest)?;
     Ok(bytes)
 }
@@ -41,7 +41,7 @@ pub(super) fn install(
 
 #[cfg(any(test, target_os = "macos"))]
 pub(super) fn verified(dir: &Directory, pin: &str, check: impl FnOnce(&Path) -> Result<()>) -> Result<PathBuf> {
-    let bytes = dir.read(EXECUTABLE)?.ok_or(MISSING)?;
+    let bytes = dir.read(EXECUTABLE)?.ok_or_else(says::installed_unverified)?;
     github::verify(&bytes, pin)?;
     let executable = dir.path(EXECUTABLE);
     check(&executable)?;
@@ -74,7 +74,7 @@ mod tests {
                 .unwrap())
         };
         let offline = |_: &str| panic!("unexpected download");
-        assert!(install(&dir, pin, fetch, |_| Err("untrusted")).is_err());
+        assert!(install(&dir, pin, fetch, |_| Err(says::not_notarised())).is_err());
         assert!(dir.read(EXECUTABLE).unwrap().is_none());
         install(&dir, pin, fetch, |_| Ok(())).unwrap();
         let (vault, mut state) = Vault::open(&dir, package.account(), key).unwrap();
@@ -83,7 +83,7 @@ mod tests {
         drop(dir);
         let dir = Directory::lock(root.clone()).unwrap();
         install(&dir, pin, offline, |_| panic!("replaced cached asset")).unwrap();
-        assert!(verified(&dir, pin, |_| Err("revoked")).is_err());
+        assert!(verified(&dir, pin, |_| Err(says::not_notarised())).is_err());
         verified(&dir, pin, |_| Ok(())).unwrap();
         dir.replace(EXECUTABLE, b"wrong", 0o500, |_| Ok(())).unwrap();
         assert!(verified(&dir, pin, |_| Ok(())).is_err());

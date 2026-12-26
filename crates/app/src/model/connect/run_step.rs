@@ -1,5 +1,7 @@
 //! The steps an SSH run is shown as, and how each is doing.
 
+use crate::language::Message;
+
 /// The steps an SSH install is shown as, in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum RunStep {
@@ -91,7 +93,7 @@ pub struct ShownStep {
     /// Which.
     pub step: RunStep,
     /// As drawn ("Reaching build", "Updating").
-    pub label: String,
+    pub label: Message,
     /// Under it, dim (Looking's summary), if anything.
     pub detail: Option<String>,
     /// How it's doing.

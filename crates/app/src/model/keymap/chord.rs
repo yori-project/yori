@@ -2,6 +2,7 @@
 //! labelled for the UI.
 
 use super::{Mods, Platform};
+use crate::language::{Said, Theirs, messages};
 
 /// One app key: `cmd` (⌘, or Ctrl+Shift), other modifiers, and a key named
 /// by its place on a US keyboard (`d`, `[`, `1`, `enter`).
@@ -85,16 +86,16 @@ impl Chord {
     /// A chord from `cmd-shift-d`, `cmd-[` or `cmd--`, as `keys.toml`
     /// writes them, for `platform` (where ⌘ is Ctrl+Shift, `cmd-shift-…`
     /// is `cmd-…`).
-    pub fn parse(text: &str, platform: Platform) -> Result<Chord, String> {
+    pub fn parse(text: &str, platform: Platform) -> Result<Chord, Said> {
         let lower = text.trim().to_ascii_lowercase();
         let (mods, key) = split_key(&lower);
         if !is_key(&key) {
-            return Err(format!("can't read the key `{text}`"));
+            return Err(messages::config::no_key(Theirs::code(text)).into());
         }
         let mut chord = Chord { cmd: false, ctrl: false, alt: false, shift: false, key };
         for m in mods.split('-').filter(|m| !m.is_empty()) {
             if !chord.hold(m) {
-                return Err(format!("can't read the key `{text}`"));
+                return Err(messages::config::no_key(Theirs::code(text)).into());
             }
         }
         if platform == Platform::Other && chord.cmd {

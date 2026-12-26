@@ -4,6 +4,7 @@
 //! session's machine's count for this person, and a restart not seen yet.
 //! Clicking it goes to the session and opens its chat panel.
 
+use crate::language::messages::sidebar;
 use crate::model::layout::Rect;
 use crate::model::machines::MachineId;
 use crate::model::sidebar as rows;
@@ -32,7 +33,7 @@ pub(super) fn draw(
     let pill = CountPill::new(count, look);
     let x = row.right() - 6.0 - pill.width(fonts);
     let pill = pill.draw(s, fonts, (x, row.y + rows::ROW / 2.0), colours);
-    let label = format!("{count} unread in the chat: open it");
+    let label = look.show(sidebar::unread(count));
     s.hit_area(pill, Target::ChatUnread { machine: machine.clone(), session: session.clone() }, label);
     Rect::new(row.x, row.y, (pill.x - 4.0 - row.x).max(0.0), row.h)
 }

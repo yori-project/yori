@@ -9,8 +9,12 @@ use super::super::super::structure::{Op, SNode, STab};
 use super::super::effect::Effect;
 use super::super::{MIN_COLS, MIN_ROWS, Workspace};
 use super::{MAX_TABS, PROVISIONAL, is_provisional};
+use crate::language::Said;
+use crate::language::Theirs;
+use crate::language::messages::panes;
+use crate::language::messages::refusals;
 use std::path::PathBuf;
-use yori_client::{Axis as SAxis, PaneId as SPaneId, SessionId, StartTerminal, Started, TabId as STabId};
+use yori_client::{Axis as SAxis, PaneId as SPaneId, SessionId, StartTerminal, Started, TabId as STabId, TerminalId};
 
 impl Workspace {
     /// The focused pane's session and its id there, and the tab's.
@@ -21,10 +25,10 @@ impl Workspace {
         Some((place, sp, tab))
     }
 
-    pub(super) fn room_for_a_tab(&self) -> Result<(), String> {
+    pub(in super::super) fn room_for_a_tab(&self) -> Result<(), Said> {
         let open = self.layout.tabs().len() + self.strip.unshown;
         if open >= MAX_TABS {
-            return Err(format!("at most {MAX_TABS} tabs are open on this device: close some first"));
+            return Err(refusals::too_many_tabs(Theirs::number(MAX_TABS)).into());
         }
         Ok(())
     }
@@ -40,7 +44,7 @@ impl Workspace {
     /// its home folder; a starred machine that isn't
     /// answering starts nothing and says so, never falling back to another.
     /// Its terminal runs `run` (an agent from the new-tab menu).
-    pub(in super::super) fn new_session(&mut self, run: Run) -> Result<(), String> {
+    pub(in super::super) fn new_session(&mut self, run: Run) -> Result<(), Said> {
         let machine = self.machines.starred_now()?.id.clone();
         self.new_session_on(machine, run).map(drop)
     }
@@ -48,7 +52,7 @@ impl Workspace {
     /// A new session on `machine`, in a new tab, its terminal running
     /// `run` in its home folder: the new tab's pane. This machine's home
     /// folder is known here; another's is its daemon's to choose (its home).
-    pub(in super::super) fn new_session_on(&mut self, machine: MachineId, run: Run) -> Result<PaneId, String> {
+    pub(in super::super) fn new_session_on(&mut self, machine: MachineId, run: Run) -> Result<PaneId, Said> {
         let folder = if &machine == self.machines.local_id() { self.home.clone() } else { None };
         self.new_session_in(machine, folder, run)
     }
@@ -61,7 +65,7 @@ impl Workspace {
         machine: MachineId,
         folder: Option<PathBuf>,
         run: Run,
-    ) -> Result<PaneId, String> {
+    ) -> Result<PaneId, Said> {
         self.start_session(machine, folder, run, true)
     }
 
@@ -74,9 +78,83 @@ impl Workspace {
         folder: Option<PathBuf>,
         run: Run,
         show: bool,
-    ) -> Result<PaneId, String> {
-        self.reachable(&machine)?;
-        self.room_for_a_terminal(&machine)?;
+    ) -> Result<PaneId, Said> {
+        let pane = self.provisional_tab(&machine, show)?;
+        let size = self.panes[&pane].cells;
+        let (command, conversation) = run.into_parts();
+        let keep = Some(self.keep_terminals);
+        let what = StartTerminal { session: None, folder, command, size, keep, conversation };
+        self.effects.push(Effect::Start { machine, pane, what });
+        Ok(pane)
+    }
+
+    /// The machine resolves the agent, saved conversation and folder at
+    /// launch. A title, command or session name cannot identify the source.
+    pub(in super::super) fn fork_source(&self, id: PaneId) -> Result<(MachineId, TerminalId), &'static str> {
+        // A closing pane can remain attached while its end is answered.
+        self.layout.tab_of(id).ok_or("that pane has closed")?;
+        let pane = self.panes.get(&id).ok_or("focus a terminal to fork its conversation")?;
+        let terminal = pane.terminal.as_ref().ok_or("this pane has no terminal yet")?;
+        let listed = self.listed(&pane.machine, terminal).ok_or("its machine hasn't listed it")?;
+        if pane.status != Status::Live || listed.state != yori_client::TerminalState::Running {
+            return Err("fork conversation needs a live terminal");
+        }
+        Ok((pane.machine.clone(), terminal.clone()))
+    }
+
+    /// Ask once, using the new pane's size even when the source is split.
+    pub(in super::super) fn fork_conversation(&mut self, machine: MachineId, terminal: TerminalId) -> Result<(), Said> {
+        let pane = self.provisional_tab(&machine, true)?;
+        let size = self.panes[&pane].cells;
+        let keep = self.keep_terminals;
+        self.effects.push(Effect::ForkConversation(super::confirmed::ForkRequest {
+            machine,
+            pane,
+            terminal,
+            size,
+            keep,
+        }));
+        Ok(())
+    }
+
+    /// A refused fork leaves no failed tab. The person may already have
+    /// closed it or switched windows while waiting.
+    pub fn on_fork_refused(&mut self, pane: PaneId, why: Said) {
+        let Some(window) = self.layout.window_of_pane(pane) else { return };
+        if !self.place_of_pane(pane).is_some_and(is_provisional) {
+            return;
+        }
+        let why = self.languages.show(&why).text().to_owned();
+        if let Err(reason) = self.close_pane(pane) {
+            let reason = self.languages.show(&reason).text().to_owned();
+            self.say_in(window, Said::AsSent(format!("couldn't fork conversation: {why}. {reason}")));
+            return;
+        }
+        let window = self.view_of(window).map_or_else(|| self.front_window(), |_| window);
+        self.say_in(window, Said::AsSent(format!("couldn't fork conversation: {why}")));
+    }
+
+    /// The request may have started a session. Leave the placeholder
+    /// unattached and warn even if the person already closed it.
+    pub fn on_fork_unknown(&mut self, pane: PaneId) {
+        let warning: Said = crate::language::messages::panes::fork_unknown().into();
+        let Some(window) = self.layout.window_of_pane(pane) else {
+            self.say(warning);
+            return;
+        };
+        if !self.place_of_pane(pane).is_some_and(is_provisional) {
+            return;
+        }
+        if let Some(p) = self.panes.get_mut(&pane) {
+            p.status = Status::ForkUnknown;
+        }
+        self.say_in(window, warning);
+    }
+
+    /// Reserve the new session's place before asking its machine to start it.
+    pub(in super::super) fn provisional_tab(&mut self, machine: &MachineId, show: bool) -> Result<PaneId, Said> {
+        self.reachable(machine)?;
+        self.room_for_a_terminal(machine)?;
         self.room_for_a_tab()?;
         let place = self.provisional(machine.clone());
         let (tab, pane) = (STabId::fresh(), SPaneId::fresh());
@@ -84,19 +162,12 @@ impl Workspace {
         if show {
             self.show_key(&place, tab);
         }
-        let app = self.strip.pane_ids.get(&(place, pane)).copied();
-        let Some(app) = app else { return Err("the new tab couldn't be drawn".into()) };
-        let size = self.panes[&app].cells;
-        let (command, conversation) = run.into_parts();
-        let keep = Some(self.keep_terminals);
-        let what = StartTerminal { session: None, folder, command, size, keep, conversation };
-        self.effects.push(Effect::Start { machine, pane: app, what });
-        Ok(app)
+        self.strip.pane_ids.get(&(place, pane)).copied().ok_or_else(|| refusals::tab_not_drawn().into())
     }
 
     /// ⌘T: a new tab in the focused pane's session, after the tab shown,
     /// running `run`.
-    pub(in super::super) fn new_tab_in_session(&mut self, run: Run) -> Result<(), String> {
+    pub(in super::super) fn new_tab_in_session(&mut self, run: Run) -> Result<(), Said> {
         let Some((place, _, shown)) = self.focused_key() else { return self.new_session(run) };
         let folder = self.focused_folder();
         self.new_tab_after(place, folder, Some(shown), run).map(drop)
@@ -110,7 +181,7 @@ impl Workspace {
         place: Place,
         folder: Option<PathBuf>,
         run: Run,
-    ) -> Result<PaneId, String> {
+    ) -> Result<PaneId, Said> {
         self.reachable(&place.machine)?;
         self.new_tab_after(place, folder, None, run)
     }
@@ -123,7 +194,7 @@ impl Workspace {
         folder: Option<PathBuf>,
         shown: Option<STabId>,
         run: Run,
-    ) -> Result<PaneId, String> {
+    ) -> Result<PaneId, Said> {
         self.editable(&place)?;
         // Its new terminal starts on its machine, solo session or not.
         self.reachable(&place.machine)?;
@@ -136,7 +207,7 @@ impl Workspace {
         self.push_op(place.clone(), Op::AddTab { tab, pane, terminal: None, before });
         self.show_key(&place, tab);
         let Some(app) = self.strip.pane_ids.get(&(place.clone(), pane)).copied() else {
-            return Err("the new tab couldn't be drawn".into());
+            return Err(refusals::tab_not_drawn().into());
         };
         let size = self.panes[&app].cells;
         let (command, conversation) = run.into_parts();
@@ -157,18 +228,18 @@ impl Workspace {
     /// Whether the focused pane may be split along `axis`, and where it
     /// is in its session's structure: the refusal `split` would give,
     /// with nothing changed (the pane menu dims a split by it).
-    pub(in super::super) fn split_check(&self, axis: Axis) -> Result<(Place, SPaneId), String> {
-        let Some(focused) = self.layout.focused() else { return Err("there's no pane to split".into()) };
+    pub(in super::super) fn split_check(&self, axis: Axis) -> Result<(Place, SPaneId), Said> {
+        let Some(focused) = self.layout.focused() else { return Err(refusals::no_pane().into()) };
         if self.settings_tab == Some(focused) {
-            return Err("the settings tab can't be split".into());
+            return Err(refusals::cant_split().into());
         }
         if self.is_agents_view(focused) {
-            return Err("the Agents view can't be split".into());
+            return Err(refusals::cant_split().into());
         }
         if self.viewers.contains_key(&focused) {
-            return Err("a file's tab isn't split: open a terminal tab beside it".into());
+            return Err(refusals::cant_split().into());
         }
-        let Some((place, sp, _)) = self.focused_key() else { return Err("this pane can't be split".into()) };
+        let Some((place, sp, _)) = self.focused_key() else { return Err(refusals::cant_split().into()) };
         self.editable(&place)?;
         // Its new terminal starts on its machine, solo session or not.
         self.reachable(&place.machine)?;
@@ -177,29 +248,27 @@ impl Workspace {
             // A pane for the trial only: an id no pane has.
             root.split(focused, axis, PaneId(u64::MAX));
             if !self.fits(&root) {
-                return Err(format!(
-                    "no room to split: a pane can't be smaller than {MIN_COLS} columns by {MIN_ROWS} rows"
-                ));
+                return Err(refusals::no_room_for_a_pane(Theirs::number(MIN_COLS), Theirs::number(MIN_ROWS)).into());
             }
         }
         Ok((place, sp))
     }
 
     /// ⌘D and ⌘⇧D: a new terminal beside the focused pane, in its session.
-    pub(in super::super) fn split(&mut self, axis: Axis) -> Result<(), String> {
+    pub(in super::super) fn split(&mut self, axis: Axis) -> Result<(), Said> {
         self.split_running(axis, Run::Shell)
     }
 
     /// A new terminal beside the focused pane running `run` (a plain shell, a
     /// catalog agent, or a snippet command).
-    pub(in super::super) fn split_running(&mut self, axis: Axis, run: Run) -> Result<(), String> {
+    pub(in super::super) fn split_running(&mut self, axis: Axis, run: Run) -> Result<(), Said> {
         let (place, sp) = self.split_check(axis)?;
         let folder = self.focused_folder();
         let (split, new) = (yori_client::SplitId::fresh(), SPaneId::fresh());
         let axis = if axis == Axis::Down { SAxis::Down } else { SAxis::Right };
         self.push_op(place.clone(), Op::Split { pane: sp, axis, split, new, terminal: None });
         let Some(app) = self.strip.pane_ids.get(&(place.clone(), new)).copied() else {
-            return Err("the new pane couldn't be drawn".into());
+            return Err(refusals::pane_not_drawn().into());
         };
         self.layout.focus(app);
         self.relayout();
@@ -212,7 +281,7 @@ impl Workspace {
     }
 
     /// The terminal started for `pane`, or why it didn't.
-    pub fn on_started(&mut self, pane: PaneId, result: Result<Started, String>) {
+    pub fn on_started(&mut self, pane: PaneId, result: Result<Started, Said>) {
         let Some((place, sp)) = self.strip.pane_keys.get(&pane).cloned() else { return };
         let Some(i) = self.strip.pending.iter().position(|p| p.place == place && p.op.waits_for() == Some(sp)) else {
             return;
@@ -225,6 +294,7 @@ impl Workspace {
                     // The new session's own place from now on, in the strip's order
                     // once: listed by its daemon meanwhile, it may be there already.
                     let real = Place::new(place.machine.clone(), started.session.clone());
+                    self.confirmed_start(&real);
                     self.strip.pending.iter_mut().filter(|p| p.place == place).for_each(|p| p.place = real.clone());
                     self.strip.order.retain(|p| *p != real);
                     self.strip.order.iter_mut().filter(|p| **p == place).for_each(|p| *p = real.clone());
@@ -252,13 +322,13 @@ impl Workspace {
             Err(why) => {
                 self.strip.pending[i].failed = true;
                 if let Some(p) = self.panes.get_mut(&pane) {
-                    p.status = Status::Failed(format!("couldn't start a terminal: {why}"));
+                    p.status = Status::Failed(panes::start_failed(why.clone()).into());
                 }
                 self.send_ops();
                 // An SSH run's terminal that never started: its card says so.
                 self.install_heard(pane);
                 self.update_heard(pane);
-                self.resume_refused(pane, &why);
+                self.resume_refused(pane, why);
             }
         }
     }

@@ -3,6 +3,7 @@
 //! role, without pixels.
 
 use super::{Column, FileSyntax, Highlight};
+use crate::language::Languages;
 use crate::model::changes::{Cell, Row, View};
 use serde_json::{Value, json};
 use yori_client::git::diff::LineKind;
@@ -14,11 +15,13 @@ pub const LINES_LISTED: usize = 200;
 /// `changes.highlight`: how far the highlighting of the file shown is
 /// (`plain`, `reading`, `highlighted`), and what its header says of sides
 /// that aren't highlighted.
-pub fn highlight_json(view: &View) -> Value {
+pub fn highlight_json(view: &View, languages: &Languages) -> Value {
     let syntax = view.file_syntax();
+    let notes: Vec<String> =
+        syntax.iter().flat_map(|s| s.notes()).map(|note| languages.show(&note).text().to_string()).collect();
     json!({
         "state": syntax.map_or(Highlight::Plain, |s| s.state()).word(),
-        "notes": syntax.map(|s| s.notes()).unwrap_or_default(),
+        "notes": notes,
     })
 }
 
@@ -84,7 +87,7 @@ mod tests {
         let texts: Vec<&str> = listed.as_array().unwrap().iter().map(|l| l["text"].as_str().unwrap()).collect();
         assert_eq!(texts, ["fn one() {}", "old", "new", "more"]);
         assert_eq!(listed[1], json!({"kind": "removed", "old": 1, "new": 1, "text": "old", "roles": null}));
-        assert_eq!(highlight_json(&view), json!({"state": "plain", "notes": []}));
+        assert_eq!(highlight_json(&view, &Languages::default()), json!({"state": "plain", "notes": []}));
         view.scroll = 3;
         assert_eq!(lines_json(&view, &rows).as_array().unwrap().len(), 1);
     }

@@ -8,9 +8,11 @@
 //! measures each piece and [`fit`](fn@fit) says what fits.
 
 use super::machines::Reach;
-use super::pane::{Pane, Status};
+use super::pane::{Pane, Remark, Status};
 use super::presence::{self, Avatar};
 use super::workspace::Workspace;
+use crate::language::messages::panes;
+use crate::language::{Said, Theirs};
 use std::path::Path;
 use yori_client::git::Status as GitStatus;
 
@@ -141,9 +143,9 @@ pub struct Bar {
     /// The icon.
     pub icon: Icon,
     /// The title: the program's, else its command.
-    pub title: String,
+    pub title: Said,
     /// What's wrong, if anything, beside the title.
-    pub note: Option<String>,
+    pub note: Option<Said>,
     /// The folder, `~` for home.
     pub folder: Option<String>,
     /// The branch (or the commit, when `HEAD` is detached).
@@ -166,17 +168,11 @@ pub struct Bar {
     /// cancel" while asking, "you drive · hand back" while others watch,
     /// "nobody drives · type to drive", nothing while you drive alone;
     /// while keys typed went nowhere, "kai drives: your keys go nowhere ·
-    /// ⌘J take" for 3 s. All of it, the link's word included.
-    pub driver: Option<String>,
-    /// The word of [`Bar::driver`] that is a link (its last, after " · "),
-    /// doing what ⌘J does: "ask", "take", "cancel", "hand back".
-    pub link: Option<String>,
+    /// ⌘J take" for 3 s. Its offer does what ⌘J does.
+    pub driver: Option<Remark>,
     /// [`Bar::driver`] is said in the needs-you colour: keys typed went
     /// nowhere.
     pub needs_you: bool,
-    /// [`Bar::driver`] said shorter, its link kept, for a bar too narrow
-    /// for it: "mia drives · ⌘J take".
-    pub short: Option<String>,
     /// The colour of who drives, when it isn't this pane (its dot, dulled).
     pub driver_colour: Option<usize>,
     /// Everyone watching its terminal, one avatar per person, in the order
@@ -188,18 +184,18 @@ pub struct Bar {
     /// The bell's mark is shown.
     pub bell: bool,
     /// "screen is 120×40, cropped".
-    pub cropped: Option<String>,
+    pub cropped: Option<Said>,
     /// The pane fills its tab.
     pub zoomed: bool,
     /// The zoom button is drawn: the pane's tab has more than one pane in
     /// a session whose panes stay put (a shared one), or it is zoomed.
     pub zoomable: bool,
-    /// The "Move pane to a tab of its own" button is drawn in the zoom
+    /// The "Move pane to a new tab" button is drawn in the zoom
     /// button's place: a pane of a solo session's split, not zoomed.
     pub to_tab: bool,
     /// The pane lifts when its bar is dragged, or why
     /// not: a shared session's panes stay in their tabs.
-    pub movable: Result<(), String>,
+    pub movable: Result<(), Said>,
     /// Dragged onto a strip by its bar, its terminal goes to a private
     /// session: a shared session's pane, for an Owner.
     pub private: bool,
@@ -221,7 +217,7 @@ impl Bar {
     }
 
     /// What "+N"'s tooltip says: who they are.
-    pub fn more_tooltip(&self) -> String {
+    pub fn more_tooltip(&self) -> Said {
         presence::and_more(&self.people[self.drawn().len()..])
     }
 
@@ -244,7 +240,9 @@ pub fn bar(w: &Workspace, pane: &Pane) -> Bar {
     let people = shown_people(everyone);
     let shared = !people.is_empty();
     let ring = ring(pane, shared, driver_colour);
-    let (driver, link, needs_you, short) = control::control(w, pane, shared);
+    let lost_keys = control::lost_keys(pane);
+    let needs_you = lost_keys.is_some();
+    let driver = lost_keys.or_else(|| control::who_drives(w, pane, shared));
     // A pane of a split, and whether it may leave it.
     let split = w.layout.tab_of(pane.id).is_some_and(|t| t.root.panes().len() > 1);
     let movable = w.movable(pane.id);
@@ -260,14 +258,12 @@ pub fn bar(w: &Workspace, pane: &Pane) -> Bar {
         ahead_behind: git.filter(|s| s.upstream.is_some()).map(|s| (s.ahead, s.behind)),
         stale,
         driver,
-        link,
         needs_you,
-        short,
         driver_colour,
         people,
         ring,
         bell: pane.bell_shown(),
-        cropped: pane.is_cropped().then(|| format!("screen is {}, cropped", pane.terminal_size)),
+        cropped: pane.is_cropped().then(|| panes::cropped(Theirs::number(pane.terminal_size)).into()),
         zoomed,
         zoomable: zoomed || (split && movable.is_err()),
         to_tab: !zoomed && split && movable.is_ok(),
@@ -309,9 +305,9 @@ fn ring(pane: &Pane, shared: bool, driver_colour: Option<usize>) -> Option<Ring>
 
 /// The title: an SSH run's pane is named for what it does, not its
 /// command line.
-fn title(w: &Workspace, pane: &Pane) -> String {
+fn title(w: &Workspace, pane: &Pane) -> Said {
     match w.connect.run.as_ref().filter(|r| r.pane == pane.id) {
-        Some(run) => format!("Adding {}", run.dest),
+        Some(run) => panes::adding(Theirs::address(&run.dest)).into(),
         None => pane.shown_title(),
     }
 }

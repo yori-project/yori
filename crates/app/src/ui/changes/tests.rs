@@ -49,6 +49,7 @@ fn scene(w: &T, hover: Option<Target>, pointer: (f32, f32)) -> Scene {
     let theme = Theme::dark();
     let terminals = crate::ui::terminal::Terminals::default();
     let look = Look {
+        languages: &crate::language::Languages::default(),
         theme: &theme,
         mono_size: 13.0,
         ui_size: 13.0,

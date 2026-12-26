@@ -1,6 +1,6 @@
 //! Quick action groups: hover-to-open vertical dropdowns on pane bars and
 //! sidebar rows, flyout submenus in the `+` new-tab menu, Settings group
-//! editor, and delete cleanup (S-205).
+//! editor, and delete cleanup (S-217).
 
 use crate::prelude::*;
 
@@ -18,8 +18,8 @@ async fn alice_at_a_shell(w: &mut World) -> Result<(Machine, Person, Terminal)> 
     Ok((laptop, alice, work))
 }
 
-/// S-205: Quick action groups: define a group of mixed actions in Settings, hover a pane-bar or sidebar group button to open its vertical dropdown and run a sub-action, open a group flyout submenu in the Tabs `+` menu, and verify deleting a member cleans up the group.
-#[scenario(id = "S-205", tags = ["app"])]
+/// S-217: Quick action groups: define a group of mixed actions in Settings, hover a pane-bar or sidebar group button to open its vertical dropdown and run a sub-action, open a group flyout submenu in the Tabs `+` menu, and verify deleting a member cleans up the group.
+#[scenario(id = "S-217", tags = ["app"])]
 async fn quick_action_groups_hover_dropdown_flyout_and_delete_cleanup(w: &mut World) -> Result<()> {
     let (_laptop, alice, work) = alice_at_a_shell(w).await?;
     alice

@@ -53,6 +53,7 @@ macro_rules! notices {
 }
 
 notices! {
+    Handover(_) => "notice: checked handover", Window;
     Connected { .. } => "notice: connected", Daemon;
     Unavailable(_) => "notice: the daemon unavailable", Daemon;
     Sessions(_) => "notice: this machine's sessions", Window;
@@ -81,9 +82,12 @@ notices! {
     Highlighted { .. } => "notice: a file highlighted", Files;
     PinsEdited { .. } => "notice: the pins edited", Files;
     Started { .. } => "notice: a terminal started", Answer;
+    ForkRefused { .. } => "notice: a conversation fork was refused", Answer;
+    ForkUnknown { .. } => "notice: a conversation fork's outcome is unknown", Answer;
     AttachFailed { .. } => "notice: an attach failed", Answer;
     EndChecked { .. } => "notice: an end was answered", Answer;
     ChecksEnds { .. } => "notice: whether a machine checks ends", Machine;
+    SessionPrivacyKnown { .. } => "notice: whether session privacy is known", Machine;
     Removed { .. } => "notice: a terminal was removed", Machine;
     Kept(..) => "notice: a machine kept", Answer;
     Connect(_) => "notice: the add-a-machine card", Feature;

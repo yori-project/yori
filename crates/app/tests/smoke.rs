@@ -31,6 +31,8 @@ use yori_proto::test_started::{ANY_PORT_VAR, TEST_STARTED_VAR};
 mod agents;
 #[path = "smoke/chat.rs"]
 mod chat;
+#[path = "smoke/handover.rs"]
+mod handover;
 #[path = "smoke/history.rs"]
 mod history;
 // Not smoke checks: the install recipe's tests, which need no display and
@@ -41,6 +43,8 @@ mod install;
 #[cfg(all(unix, not(target_os = "macos")))]
 #[path = "support/keyboard.rs"]
 mod keyboard;
+#[path = "smoke/languages.rs"]
+mod languages;
 #[path = "smoke/m6.rs"]
 mod m6;
 #[cfg(all(unix, not(target_os = "macos")))]
@@ -1107,12 +1111,21 @@ impl Smoke {
     /// meanwhile (`perf.machine_changes`: its state, or a round trip that
     /// really moved, which a busy machine's scheduling does on loopback). Each
     /// change draws a frame; nothing else may: the window had settled, and
-    /// nothing else happened.
+    /// nothing else happened. A frame drawn only because the window was
+    /// uncovered isn't counted: checks share a display, and another's window
+    /// over this one is not this app's doing.
     fn drawn_since(&self, settled: &Value, quiet: Duration, what: &str) -> (u64, u64) {
         std::thread::sleep(quiet);
         let s = self.state();
         let count = |s: &Value, k: &str| s["perf"][k].as_u64().unwrap();
-        let drawn = count(&s, "frames") - count(settled, "frames");
+        let before = count(settled, "frames");
+        let uncovered = s["perf"]["frame_causes"].as_array().unwrap().iter().filter(|drawn| {
+            let why = drawn["why"].as_array().unwrap();
+            // One nothing is said to have asked for counts.
+            let only_uncovered = !why.is_empty() && why.iter().all(|why| why == "the window shown again");
+            only_uncovered && drawn["frame"].as_u64().unwrap() > before
+        });
+        let drawn = count(&s, "frames") - before - uncovered.count() as u64;
         let changes = count(&s, "machine_changes") - count(settled, "machine_changes");
         assert!(
             drawn <= changes,
@@ -1972,12 +1985,15 @@ fn render() {
     assert_eq!(row, "Emoji: \u{1F600} \u{1F389} \u{1F44D}\u{1F3FD} \u{2764}\u{FE0F}|");
     // Fallback: every character the bundled font lacks comes from an
     // installed font that has it, colour emoji included, unless none does.
-    // Boxes first while the fonts thread works out the installed fonts'
+    // Left out while the fonts thread works out the installed fonts'
     // coverage, then the fallback glyphs.
     let id = p["id"].as_str().unwrap().to_string();
     let s = app.until("the fallback fonts settled", |s| {
         s["fonts"]["uncovered"].as_array().is_some_and(|u| !u.is_empty())
-            || pane(s, &id).is_some_and(|p| p["drawn"]["missing"] == 0)
+            || pane(s, &id).is_some_and(|p| {
+                let fonts = p["drawn"]["fonts"].as_array().unwrap();
+                p["drawn"]["missing"] == 0 && fonts.iter().any(|font| font != "JetBrains Mono")
+            })
     });
     let p = pane(&s, &id).unwrap();
     let uncovered: Vec<&str> = s["fonts"]["uncovered"].as_array().unwrap().iter().filter_map(|c| c.as_str()).collect();
@@ -2665,7 +2681,7 @@ fn machines() {
     app.click_button("Remove lab…");
     let s = app.until("asked first", |s| s["prompt"]["confirm"] == "Remove");
     let text = s["prompt"]["text"].as_str().unwrap();
-    assert!(text.starts_with("Remove lab?") && text.contains("Its pane here is closed"), "{}", s["prompt"]);
+    assert!(text.starts_with("Remove lab?") && text.contains("its open pane here closes"), "{}", s["prompt"]);
     app.keep_shot("remove-asked");
     app.click_button("Remove");
     app.until("lab gone from the sidebar, its pane closed", |s| {
@@ -3039,7 +3055,7 @@ fn panes_to_tabs(app: &Smoke) {
         assert_eq!(p["bar"]["movable"], true);
     }
     let labels = yori_automation::state::labels(&s);
-    assert!(labels.contains(&"Move pane to a tab of its own"), "{labels:?}");
+    assert!(labels.contains(&"Move pane to a new tab"), "{labels:?}");
     let at = |s: &Value, id: &str| rect(&pane(s, id).unwrap()["rect"]);
     // The right pane by its bar's title, onto the left pane's left edge.
     let (r, l) = (at(&s, &right), at(&s, &left));
@@ -3124,7 +3140,7 @@ fn panes_to_tabs(app: &Smoke) {
     app.run("tab.previous");
     app.run("pane.split-right");
     app.until("split once more", |s| shown(s).len() == 2 && shown(s).iter().all(|p| p["state"] == "running"));
-    app.click("Move pane to a tab of its own");
+    app.click("Move pane to a new tab");
     app.until("its pane in a tab of its own", |s| s["tabs"].as_array().unwrap().len() == tabs + 2);
     let r = app.try_run("pane.to-tab", &[]);
     assert_eq!(r["ok"], false, "a tab's only pane has nothing to leave: {r}");
@@ -5199,6 +5215,15 @@ fn clipboard_owner(app: &Smoke, text: &[u8]) -> Child {
     child
 }
 
+/// What another program reads from the macOS pasteboard now.
+#[cfg(target_os = "macos")]
+fn clipboard_text(_app: &Smoke) -> String {
+    let out =
+        Command::new("/usr/bin/pbpaste").stdin(Stdio::null()).stderr(Stdio::null()).output().expect("running pbpaste");
+    assert!(out.status.success(), "pbpaste failed: {:?}", out.status);
+    String::from_utf8(out.stdout).expect("pbpaste output was not UTF-8")
+}
+
 /// What another program reads from the clipboard of `app`'s display now.
 #[cfg(all(unix, not(target_os = "macos")))]
 fn clipboard_text(app: &Smoke) -> String {
@@ -5561,12 +5586,50 @@ impl Typist {
         }
     }
 
+    /// Return real keyboard focus to the app's main window after closing a secondary window.
+    fn focus_main(&self, app: &Smoke) {
+        if let Typist::X11 { window, display } = self {
+            run_tool_on(display, "xdotool", &["windowfocus", "--sync", window]);
+        }
+        app.until("the main window has the keyboard", |s| s["window"]["focused"] == true);
+    }
+
+    /// Focus a secondary window opened by the app (such as the dedicated
+    /// handover review window) and wait until the app reports it focused.
+    fn focus_named_window(&self, app: &Smoke, title: &str, focused: impl Fn(&Value) -> bool) -> Option<String> {
+        match self {
+            Typist::X11 { window: main, display } => {
+                let pattern = format!("^{title}$");
+                let out = run_tool_on(display, "xdotool", &["search", "--sync", "--name", &pattern]);
+                let target = out
+                    .lines()
+                    .find(|line| !line.is_empty() && *line != main.as_str())
+                    .unwrap_or_else(|| panic!("no X11 window titled {title:?} besides main {main}"))
+                    .to_string();
+                run_tool_on(display, "xdotool", &["windowfocus", "--sync", &target]);
+                app.until("the named window has the keyboard", focused);
+                Some(target)
+            }
+            Typist::Wayland { .. } => {
+                app.until("the named window has the keyboard", focused);
+                None
+            }
+        }
+    }
+
     /// Give the keyboard to another window, then back to the app's: on
     /// X11 a clock's window on the check's X server; on Wayland another
     /// workspace of the compositor and back.
     fn away_and_back(&mut self, app: &Smoke) {
+        self.away_and_back_for(app, None, |s| s["window"]["focused"] == true);
+    }
+
+    /// Like `away_and_back`, returning focus to `x11_window` (when given)
+    /// and checking `focused` to confirm focus left and returned.
+    fn away_and_back_for(&mut self, app: &Smoke, x11_window: Option<&str>, focused: impl Fn(&Value) -> bool) {
         match self {
             Typist::X11 { window, display } => {
+                let target = x11_window.unwrap_or(window).to_string();
                 let display = display.clone();
                 let mut clock = Command::new("xclock")
                     .args(["-geometry", "80x80+1100+0"])
@@ -5579,18 +5642,18 @@ impl Typist {
                 let other = run_tool_on(&display, "xdotool", &["search", "--sync", "--class", "xclock"]);
                 let other = other.lines().next().unwrap_or_default().to_string();
                 run_tool_on(&display, "xdotool", &["windowfocus", "--sync", &other]);
-                app.until("the window lost the keyboard", |s| s["window"]["focused"] == false);
-                run_tool_on(&display, "xdotool", &["windowfocus", "--sync", window]);
-                app.until("the window has the keyboard again", |s| s["window"]["focused"] == true);
+                app.until("the window lost the keyboard", |s| !focused(s));
+                run_tool_on(&display, "xdotool", &["windowfocus", "--sync", &target]);
+                app.until("the window has the keyboard again", focused);
                 let _ = clock.kill();
                 let _ = clock.wait();
             }
             Typist::Wayland { sway, .. } => {
                 let sock = sway.display().to_string();
                 run_tool("swaymsg", &["-s", &sock, "workspace", "9"]);
-                app.until("the window lost the keyboard", |s| s["window"]["focused"] == false);
+                app.until("the window lost the keyboard", |s| !focused(s));
                 run_tool("swaymsg", &["-s", &sock, "workspace", "1"]);
-                app.until("the window has the keyboard again", |s| s["window"]["focused"] == true);
+                app.until("the window has the keyboard again", focused);
             }
         }
     }
@@ -6250,21 +6313,24 @@ fn jump() {
 /// search on opening and one a character of `session-9999`, in this
 /// build, printed as a JSON line.
 fn jump_search_time() {
+    use yori_app::language::Theirs;
     use yori_app::model::jump::{Item, Jump, MAX_CANDIDATES, Target};
     let names: Vec<Item> = (0..MAX_CANDIDATES)
         .map(|i| {
             let id = format!("session-{i}-{}", "x".repeat(300));
             Item {
                 target: Target::Session { machine: "m".into(), session: id.clone() },
-                title: id,
-                detail: "session".into(),
+                title: Theirs::name(id).into(),
+                detail: Some(Theirs::name("session").into()),
                 key: None,
+                runs: None,
             }
         })
         .collect();
     let mut searches = Vec::new();
     let started = Instant::now();
-    let mut jump = Jump::new(names, &[]);
+    let languages = yori_app::language::Languages::default();
+    let mut jump = Jump::new(names, &[], &languages);
     searches.push(started.elapsed());
     for c in "session-9999".chars() {
         let at = Instant::now();

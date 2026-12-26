@@ -5,11 +5,13 @@ use super::super::super::layout::{Axis, PaneId, TabId};
 use super::super::Workspace;
 use super::super::private::PrivateSlot;
 use super::super::tabs::TabSlot;
+use crate::language::messages::refusals;
+use crate::language::{Said, Theirs};
 
 impl Workspace {
     /// The focused pane: splitting, moving and closing it, who drives it,
     /// sharing, its chat, history and git, and finding in it.
-    pub(super) fn pane_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    pub(super) fn pane_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         match command {
             Command::SplitRight => self.split(Axis::Right),
             Command::SplitDown => self.split(Axis::Down),
@@ -19,10 +21,8 @@ impl Workspace {
             }
             Command::ClosePane => match self.layout.focused() {
                 Some(pane) => self.close_pane(pane),
-                None => Err("there's no pane to close".into()),
+                None => Err(refusals::no_pane().into()),
             },
-            Command::EndTerminal => self.ask_to_end(),
-            Command::KeepTerminal => self.toggle_keep(),
             Command::TakeOrHandBack => self.take_or_hand_back(),
             Command::Ask => self.ask_to_drive(),
             Command::HandOver => self.hand_over(args.first().map(String::as_str)),
@@ -38,11 +38,13 @@ impl Workspace {
             // `pane.to-tab [pane] [before tab]`.
             Command::PaneToTab => {
                 let pane = match args.first() {
-                    Some(p) => PaneId::parse(p).filter(|p| self.panes.contains_key(p)).ok_or("there's no such pane")?,
-                    None => self.layout.focused().ok_or("there's no pane to move")?,
+                    Some(p) => {
+                        PaneId::parse(p).filter(|p| self.panes.contains_key(p)).ok_or(refusals::no_such_pane())?
+                    }
+                    None => self.layout.focused().ok_or(refusals::no_pane())?,
                 };
                 let at = match args.get(1) {
-                    Some(t) => TabSlot::Before(TabId::parse(t).ok_or("there's no such tab")?),
+                    Some(t) => TabSlot::Before(TabId::parse(t).ok_or(refusals::no_such_tab())?),
                     None => TabSlot::AfterItsTab,
                 };
                 self.pane_to_tab(pane, at).map(|_| ())
@@ -51,29 +53,47 @@ impl Workspace {
             // machine, whose answer (or refusal) comes later.
             Command::PaneToPrivate => {
                 let pane = match args.first() {
-                    Some(p) => PaneId::parse(p).filter(|p| self.panes.contains_key(p)).ok_or("there's no such pane")?,
-                    None => self.layout.focused().ok_or("there's no pane to move")?,
+                    Some(p) => {
+                        PaneId::parse(p).filter(|p| self.panes.contains_key(p)).ok_or(refusals::no_such_pane())?
+                    }
+                    None => self.layout.focused().ok_or(refusals::no_pane())?,
                 };
                 self.move_to_private(pane, PrivateSlot::AfterItsGroup)
             }
             Command::Git(g) => self.git_command(g, args),
             Command::GitMenu(g) => self.git_menu_command(g, args),
-            other => unreachable!("`{}` is another group's", other.id()),
+            other => self.terminal_command(other, args),
+        }
+    }
+
+    /// Operations on the focused terminal. A fork never takes a caller's source.
+    fn terminal_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
+        match command {
+            Command::EndTerminal => self.ask_to_end(),
+            Command::KeepTerminal => self.toggle_keep(),
+            Command::ForkConversation if args.is_empty() => {
+                let pane = self
+                    .layout
+                    .focused()
+                    .ok_or_else(|| Said::AsSent("focus a terminal to fork its conversation".into()))?;
+                let (machine, terminal) = self.fork_source(pane).map_err(|why| Said::AsSent(why.into()))?;
+                self.fork_conversation(machine, terminal)
+            }
+            Command::ForkConversation => Err(Said::AsSent("fork conversation takes no arguments".into())),
+            other => unreachable!("`{}` isn't a terminal operation", other.id()),
         }
     }
 
     /// What is typed into the focused terminal, and its scrolling.
-    pub(super) fn typing_command(&mut self, command: Command, args: &[String]) -> Result<(), String> {
+    pub(super) fn typing_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         match command {
             Command::SelectAll => self.select_all(),
             Command::LineStart => self.send_keys(b"\x01"),
             Command::LineEnd => self.send_keys(b"\x05"),
             Command::DeleteToLineStart => self.send_keys(b"\x15"),
             Command::SendText => match args.join(" ") {
-                text if text.is_empty() => Err("send what? `input.send` needs the text".into()),
-                text if text.len() > super::super::super::keymap::MAX_SEND => {
-                    Err("that's too much to send as typed: paste it".into())
-                }
+                text if text.is_empty() => Err(refusals::usage(Theirs::code("input.send <text>")).into()),
+                text if text.len() > super::super::super::keymap::MAX_SEND => Err(refusals::too_much_to_send().into()),
                 text => self.send_keys(text.as_bytes()),
             },
             Command::PreviousPrompt
@@ -87,7 +107,7 @@ impl Workspace {
             Command::RunSnippet => self.run_snippet(args),
             Command::CreateSnippet => self.create_snippet(),
             // The window runs these itself: they need the clipboard.
-            Command::Copy | Command::Paste => Err("copy and paste need the window's clipboard".into()),
+            Command::Copy | Command::Paste => Err(refusals::needs_window().into()),
             other => unreachable!("`{}` is another group's", other.id()),
         }
     }

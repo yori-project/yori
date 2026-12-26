@@ -26,6 +26,7 @@ fn card(w: &Workspace, size: (f32, f32)) -> Scene {
     let theme = Theme::dark();
     let terminals = Terminals::default();
     let look = Look {
+        languages: &crate::language::Languages::default(),
         theme: &theme,
         mono_size: 13.0,
         ui_size: 13.0,
@@ -49,7 +50,7 @@ fn card(w: &Workspace, size: (f32, f32)) -> Scene {
 
 /// The names of the machines nearby listed with Add.
 fn listed(s: &Scene) -> Vec<&str> {
-    s.hits.iter().filter(|h| matches!(h.target, Target::Connect(Hit::Pair(_)))).map(|h| h.label.as_str()).collect()
+    s.hits.iter().filter(|h| matches!(h.target, Target::Connect(Hit::Pair(_)))).map(|h| h.label.text()).collect()
 }
 
 /// Where the card ends.
@@ -60,7 +61,7 @@ fn card_foot(s: &Scene) -> f32 {
 /// The line counting the machines not listed, if there is one.
 fn counted(s: &Scene) -> Option<&str> {
     s.items.iter().find_map(|i| match i {
-        Item::Text { text, .. } if text.ends_with("more nearby") => Some(text.as_str()),
+        Item::Text { text, .. } if text.text().ends_with("more nearby") => Some(text.text()),
         _ => None,
     })
 }
@@ -115,7 +116,7 @@ fn a_machine_this_home_paired_is_listed_after_the_others_saying_paired_with_no_a
     assert_eq!(listed(&s), ["Add build"]);
     let said = |t: &str| {
         s.items.iter().find_map(|i| match i {
-            Item::Text { text, x, baseline, colour, .. } if text == t => Some((*x, *baseline, *colour)),
+            Item::Text { text, x, baseline, colour, .. } if text.text() == t => Some((*x, *baseline, *colour)),
             _ => None,
         })
     };
@@ -135,7 +136,7 @@ fn at_its_code(kind: PairKind, peer_said_yes: bool) -> Workspace {
         peer: "build".into(),
         fingerprint,
         code: "482 · 913".into(),
-        lets_in: "This machine will be able to run anything on build as bob.".into(),
+        lets_in: crate::language::Said::AsSent("This machine will be able to run anything on build as bob.".into()),
         answered: None,
         peer_said_yes,
     };
@@ -158,7 +159,8 @@ fn the_answers_stay_put_when_the_other_side_says_yes() {
     for kind in kinds {
         let before = card(&at_its_code(kind.clone(), false), WINDOW);
         let after = card(&at_its_code(kind.clone(), true), WINDOW);
-        let said = after.items.iter().any(|i| matches!(i, Item::Text { text, .. } if text == "build says they match."));
+        let said =
+            after.items.iter().any(|i| matches!(i, Item::Text { text, .. } if text.text() == "build says they match."));
         assert!(said, "{kind:?}: the other side's yes is shown");
         assert_eq!(answers(&before).len(), 2, "{kind:?}");
         // A click aimed at an answer as the yes comes lands on it.

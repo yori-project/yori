@@ -3,6 +3,7 @@
 //! layout. Its own module as the socket's way in, apart from winit's.
 
 use super::{KeyPress, chord_name, key_by_code};
+use crate::language::Languages;
 use crate::model::keymap::{self, Chord, Platform};
 use serde_json::Value;
 use yori_vt::{Key, KeyAction, Mods, Side};
@@ -127,7 +128,7 @@ pub(super) fn key_by_chord_name(name: &str) -> Option<Key> {
 
 fn key_from_json(event: &Value, platform: Platform) -> Result<KeyPress, String> {
     let chord = match event["key"].as_str() {
-        Some(text) => Some(Chord::parse(text, platform)?),
+        Some(text) => Some(Chord::parse(text, platform).map_err(|why| Languages::english(&why))?),
         None => None,
     };
     let code = match event["code"].as_str() {

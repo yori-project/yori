@@ -8,6 +8,8 @@ use super::input::KeyPress;
 use super::menu_look::{self, Lit};
 use super::scene::{Look, Scene, Target, mark, over};
 use super::text::{Face, Fonts};
+use crate::language::Theirs;
+use crate::language::messages::{sidebar, words};
 use crate::model::agent_picker::{AgentPicker, Hit};
 use crate::model::layout::Rect;
 use crate::model::workspace::Workspace;
@@ -25,7 +27,7 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, picker: &AgentPicker, look: &Lo
     let ui = c.ui();
     let (sw, sh) = c.s.size;
     c.s.rect(Rect::new(0.0, 0.0, sw, sh), ui.window.with_alpha(0.55), 0.0);
-    c.s.hit_area(Rect::new(0.0, 0.0, sw, sh), Target::AgentPicker(Hit::Outside), "");
+    c.s.unnamed_area(Rect::new(0.0, 0.0, sw, sh), Target::AgentPicker(Hit::Outside));
 
     let width = (sw - 48.0).clamp(280.0, WIDTH);
     let inner = width - 2.0 * PAD;
@@ -33,16 +35,14 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, picker: &AgentPicker, look: &Lo
     let agents = w.installed_agents_on(&picker.machine);
     let shown = agents.len().min(MAX_ROWS);
 
-    let subtitle = format!(
-        "Saved as your favourite agent for quick actions, and started in {} on {}.",
-        picker.pin_name, picker.machine_name
-    );
+    let subtitle =
+        look.show(sidebar::choose_agent_help(Theirs::name(&picker.pin_name), Theirs::name(&picker.machine_name)));
     let sub_lines = c.wrap(small, &subtitle, inner);
     let sub_h = (small.size * 1.48).round();
     let height = PAD + 32.0 + sub_lines.len() as f32 * sub_h + 14.0 + shown as f32 * ROW_H + PAD + 1.0 + FOOTER_H;
     let card = Rect::new(((sw - width) / 2.0).round(), (sh * 0.14).clamp(16.0, 110.0).round(), width, height);
     c.s.boxed(card, ui.dialog, ui.dialog_border, 1.0, 14.0);
-    c.s.hit_area(card, Target::AgentPicker(Hit::Card), "");
+    c.s.unnamed_area(card, Target::AgentPicker(Hit::Card));
 
     let x = card.x + PAD;
     let mut y = card.y + PAD;
@@ -59,7 +59,7 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, picker: &AgentPicker, look: &Lo
 fn draw_title(c: &mut Canvas, row: Rect) {
     let ui = c.ui();
     let set = Type { face: Face::UiSemibold, size: c.look.ui_size * 16.0 / 13.0, colour: ui.text };
-    c.text(row, set, "Choose your preferred agent");
+    c.text(row, set, c.look.show(sidebar::choose_agent()));
     let close = Rect::new(row.right() - 24.0, row.y + 1.0, 24.0, 24.0);
     let hovered = matches!(c.look.hover, Some(Target::AgentPicker(Hit::Close)));
     c.s.rect(close, if hovered { ui.selected } else { over(ui.text.with_alpha(0.08), ui.dialog) }, 12.0);
@@ -67,7 +67,7 @@ fn draw_title(c: &mut Canvas, row: Rect) {
     let colour = if hovered { ui.text } else { ui.label };
     c.s.line((cx - r, cy - r), (cx + r, cy + r), 1.4, colour);
     c.s.line((cx - r, cy + r), (cx + r, cy - r), 1.4, colour);
-    c.s.hit_area(close, Target::AgentPicker(Hit::Close), "Cancel");
+    c.s.hit_area(close, Target::AgentPicker(Hit::Close), c.look.show(words::cancel()));
 }
 
 fn draw_rows(c: &mut Canvas, agents: &[&crate::model::catalog::Entry], selected: usize, at: Rect) {
@@ -85,8 +85,9 @@ fn draw_rows(c: &mut Canvas, agents: &[&crate::model::catalog::Entry], selected:
             size: c.look.ui_size,
             colour: if i == selected || hovered { ui.text } else { ui.secondary },
         };
-        c.fitted(Rect::new(icon.right() + 10.0, row.y, (row.w - 40.0).max(0.0), ROW_H), set, &entry.name);
-        c.s.hit_area(row, target, format!("Choose {} and start", entry.name));
+        let name = c.look.show(Theirs::name(&entry.name));
+        c.fitted_shown(Rect::new(icon.right() + 10.0, row.y, (row.w - 40.0).max(0.0), ROW_H), set, name);
+        c.s.hit_area(row, target, c.look.show(sidebar::choose_and_start(Theirs::name(&entry.name))));
         y += ROW_H;
     }
 }
@@ -95,19 +96,19 @@ fn draw_footer(c: &mut Canvas, area: Rect) {
     let ui = c.ui();
     c.s.rect(Rect::new(area.x, area.y, area.w, 1.0), ui.border, 0.0);
     let size = c.look.ui_size * 11.5 / 13.0;
-    let label = "Use most-used";
+    let label = c.look.show(sidebar::use_most_used());
     let target = Target::AgentPicker(Hit::MostUsed);
     let hovered = c.look.hover.as_ref() == Some(&target);
     let btn_set = Type { face: Face::UiMedium, size, colour: if hovered { ui.text } else { ui.secondary } };
-    let tw = c.measure(btn_set, label);
+    let tw = c.measure(btn_set, label.text());
     let btn = Rect::new(area.x + PAD, area.y + (area.h - 28.0) / 2.0, (tw + 20.0).ceil(), 28.0);
     c.s.boxed(btn, if hovered { ui.selected } else { ui.field }, ui.button_border, 1.0, 7.0);
     c.text(Rect::new(btn.x + ((btn.w - tw) / 2.0).round(), btn.y, tw, btn.h), btn_set, label);
-    c.s.hit_area(btn, target, "Use most-used agent automatically");
+    c.s.hit_area(btn, target, c.look.show(sidebar::use_most_used_help()));
 
-    let hint = "enter to start   esc to cancel";
+    let hint = c.look.show(sidebar::picker_keys());
     let hint_set = Type { face: Face::Ui, size, colour: ui.label };
-    let hw = c.measure(hint_set, hint);
+    let hw = c.measure(hint_set, hint.text());
     c.text(Rect::new(area.right() - PAD - hw, area.y, hw, area.h), hint_set, hint);
 }
 
