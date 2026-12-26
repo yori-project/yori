@@ -133,7 +133,7 @@ impl App {
             || self.workspace.win().jump.is_some()
             || self.ui().field.is_some()
             || self.workspace.snippet_form_shown()
-            || self.workspace.quick_action_form_shown()
+            || self.workspace.quick_action_field_shown()
             || (self.font_field.is_some() && self.workspace.settings_shown())
             || (self.workspace.machine_settings.typing.is_some() && self.workspace.settings_shown())
             || self.connect_field_open()

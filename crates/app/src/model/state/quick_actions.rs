@@ -2,9 +2,9 @@
 //! surface shows, resolved pane bar buttons, any open `···`/`⚡` popover, and
 //! Settings → Quick actions' active surface, preview, and form state.
 
-use super::super::quick_actions::{Action, ChosenIcon, Surface};
+use super::super::quick_actions::{Action, ChosenIcon, InPane, Machines, RowAt, Surface};
 use super::super::workspace::Workspace;
-use super::super::workspace::quick_actions::{MoreRow, PressedAt};
+use super::super::workspace::quick_actions::{MoreRow, Note, PressedAt};
 use serde_json::{Map, Value, json};
 
 pub(super) fn quick_actions_json(w: &Workspace) -> Value {
@@ -29,10 +29,11 @@ pub(super) fn quick_actions_json(w: &Workspace) -> Value {
         .filter(|pane| w.panes.contains_key(pane))
         .map(|pane| w.quick_buttons(Surface::PaneBar, &PressedAt::PaneBar(pane)).into_iter().map(button_json).collect())
         .unwrap_or_default();
+    let shown = w.quick_actions_with_draft();
     let preview: Vec<Value> = w
-        .preview_quick_buttons(w.quick_actions.surface)
+        .quick_preview(&shown, w.quick_actions.surface)
         .into_iter()
-        .map(|b| json!({"id": b.placed.word(), "name": b.name, "kind": b.does.kind()}))
+        .map(|(p, item)| json!({"id": p.word(), "name": item.name, "kind": w.quick_kind_word(&shown, &p)}))
         .collect();
     json!({
         "items": read.actions.iter().map(action_json).collect::<Vec<_>>(),
@@ -46,7 +47,25 @@ pub(super) fn quick_actions_json(w: &Workspace) -> Value {
         "more": more_json(w),
         "group": group_json(w),
         "form": form_json(w),
+        "rows": w.quick_rows().iter().map(|row| row_json(w, row)).collect::<Vec<_>>(),
+        "selected": w.quick_actions.selected.as_ref().map(|row| row_json(w, row)),
+        "menu": w.quick_actions.menu.as_ref()
+            .map(|_| w.quick_row_menu_items().into_iter().map(|i| i.words).collect::<Vec<_>>()),
+        "said": w.quick_actions.said.as_ref().map(|note| match note {
+            Note::Done(words) | Note::Refused(words) => words,
+        }),
+        "can_undo": w.quick_actions.can_undo(),
         "status": w.quick_actions.status(),
+    })
+}
+
+/// An entry of the surface Settings shows, in its open groups too.
+fn row_json(w: &Workspace, row: &RowAt) -> Value {
+    let file = &w.quick_actions.file;
+    json!({
+        "id": row.placed.word(),
+        "name": w.quick_item(file, &row.placed).name,
+        "group": row.parent.as_ref().map(|g| file.place_name(w.quick_actions.surface, Some(g))),
     })
 }
 
@@ -99,22 +118,24 @@ fn more_json(w: &Workspace) -> Option<Value> {
 
 fn form_json(w: &Workspace) -> Option<Value> {
     let draft = w.quick_actions.draft.as_ref()?;
-    let icon = match &draft.icon {
+    let icon = draft.look().map(|(icon, _)| match icon {
         ChosenIcon::Glyph(g) => g.word().to_string(),
         ChosenIcon::File(f) => f.clone(),
-    };
+    });
     Some(json!({
-        "editing": draft.editing.as_ref().map(|a| &a.handle),
+        "editing": draft.editing().map(|a| &a.handle),
+        "new": draft.is_new(),
         "label": draft.label.editor.text(),
-        "kind": draft.kind.key(),
-        "target": draft.target,
-        "items": draft.items.iter().map(|p| p.word()).collect::<Vec<_>>(),
-        "in_pane": draft.in_pane.key(),
+        "kind": draft.does.kind(),
+        "target": draft.target(),
+        "items": draft.does.items().iter().map(|p| p.word()).collect::<Vec<_>>(),
+        "in_pane": draft.in_pane().map(InPane::key),
         "icon": icon,
-        "tint": draft.tint.word(),
-        "surfaces": draft.surfaces.iter().map(|s| s.key()).collect::<Vec<_>>(),
-        "machines": draft.machines.iter().collect::<Vec<_>>(),
-        "changed": draft.is_changed(),
+        "tint": draft.look().map(|(_, tint)| tint.word()),
+        "machines": match &draft.machines {
+            Machines::Every => &[][..],
+            Machines::Only(names) => names,
+        },
         "error": draft.error,
     }))
 }

@@ -5,6 +5,7 @@
 //! [`parse`]'s, changing it [`edit`]'s; neither touches the disk, and
 //! nothing here runs anything.
 
+mod arranging;
 mod draft;
 mod draft_kind;
 mod edit;
@@ -18,8 +19,9 @@ mod surface;
 mod tint_colour;
 mod words;
 
-pub use draft::{QuickActionDraft, QuickStart};
-pub use draft_kind::{ActionKind, GroupAddTab, InPane};
+pub use arranging::{History, Landing, Lifted, NEW_GROUP, Refusal, RowAt, Slot, Step, Way};
+pub use draft::{QuickActionDraft, Subject};
+pub use draft_kind::{ActionKind, InPane};
 pub use edit::apply;
 pub use glyph_shape::Shape;
 pub(crate) use parse::REPOSITORIES;
@@ -125,6 +127,14 @@ impl Does {
         }
     }
 
+    /// What a group holds; nothing for any other.
+    pub fn items(&self) -> &[Placed] {
+        match self {
+            Does::Group { items, .. } => items,
+            _ => &[],
+        }
+    }
+
     /// Whether this action is a group of sub-actions.
     pub fn is_group(&self) -> bool {
         matches!(self, Does::Group { .. })
@@ -192,26 +202,9 @@ impl Machines {
 /// saw, so it never lands over a change they haven't seen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Change {
-    /// An action says `to` from now on, and is in these lists or not.
-    Save {
-        /// The action as the person saw it; `None` for a new one.
-        from: Option<Action>,
-        /// What it says from now on.
-        to: Definition,
-        /// The lists it joins or leaves.
-        lists: Vec<Membership>,
-    },
-    /// The action goes, from every list too.
-    Delete(Action),
-    /// A surface's list says `after`.
-    Arrange {
-        /// Which.
-        surface: Surface,
-        /// The list as the person saw it.
-        before: Vec<Placed>,
-        /// What it says from now on.
-        after: Vec<Placed>,
-    },
+    /// What differs between two states of the quick actions, all of it or
+    /// none; what doesn't differ is left as the file has it.
+    Edit(Box<Edited>),
     /// A surface's list goes back to its default.
     Reset {
         /// Which.
@@ -219,42 +212,18 @@ pub enum Change {
         /// The list as the person saw it.
         before: Vec<Placed>,
     },
-    /// Drag `dragged` onto `target` on `surface`: appends `dragged` to `target`
-    /// if `target` is already a group, otherwise creates a new group holding
-    /// `[target, dragged]` in `target`'s slot.
-    GroupOnSurface {
-        /// Surface where the drop happened.
-        surface: Surface,
-        /// The surface's list as the person saw it.
-        before: Vec<Placed>,
-        /// The row dropped onto.
-        target: Placed,
-        /// The row dragged.
-        dragged: Placed,
-        /// Default label for a newly created group.
-        new_label: String,
-    },
-    /// Unpack `group`'s items onto `surface` in place of `group`, deleting
-    /// `group` if no other surface uses it.
-    Ungroup {
-        /// Surface where the group is unpacked.
-        surface: Surface,
-        /// The surface's list as the person saw it.
-        before: Vec<Placed>,
-        /// The group action as the person saw it.
-        group: Action,
-    },
 }
 
-/// Whether a saved action is in a surface's list.
+/// The quick actions before and after an edit.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Membership {
-    /// Which surface.
-    pub surface: Surface,
-    /// The list as the person saw it.
-    pub before: Vec<Placed>,
-    /// It is in it from now on: last, if it wasn't.
-    pub member: bool,
+pub struct Edited {
+    /// As the person saw them.
+    pub from: QuickActions,
+    /// As they are from now on.
+    pub to: QuickActions,
+    /// Each action of `from` that had no id the file could use, and the id
+    /// `to` knows it by.
+    pub named: Vec<(String, String)>,
 }
 
 /// `label` as it is kept and shown.

@@ -47,14 +47,9 @@ pub(super) enum Drag {
     ViewerSelect(PaneId, (usize, usize)),
     /// Selecting in a field of the snippets' form.
     SnippetSelect(crate::model::snippets::Field),
-    /// A placed quick-action row held in Settings → Quick actions: a click
-    /// edits a user action; dragging more than 4 px reorders it (M9).
-    QuickActionRow {
-        surface: crate::model::quick_actions::Surface,
-        placed: crate::model::quick_actions::Placed,
-        from: (f32, f32),
-        moved: bool,
-    },
+    /// A quick action held in Settings → Quick actions: a click selects or
+    /// adds it.
+    QuickAction(Box<super::quick_actions_settings::QuickDrag>),
     /// A link held in a pane: it opens when let go on it.
     Link(PaneId, String),
     /// A link held in a chat message:

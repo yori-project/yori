@@ -13,19 +13,7 @@ impl App {
     /// arrows over an edge, the I-beam over a field, the pointing hand over
     /// what's clicked.
     pub(super) fn cursor_now(&self) -> CursorIcon {
-        let dragging = matches!(
-            &self.ui().drag,
-            Some(
-                Drag::Tab { moved: true, .. }
-                    | Drag::PaneBar { moved: true, .. }
-                    | Drag::Pin(.., true)
-                    | Drag::PinGroup(.., true)
-                    | Drag::Machine(_, _, true)
-                    | Drag::QuickActionRow { moved: true, .. }
-                    | Drag::Group(_),
-            )
-        );
-        if dragging {
+        if self.drags_something() {
             return CursorIcon::Grabbing;
         }
         if self.ui().link.is_some() {
@@ -45,6 +33,22 @@ impl App {
         hover_cursor(self.ui().hover.as_ref())
     }
 
+    /// Whether something is moved about, held.
+    fn drags_something(&self) -> bool {
+        self.drags_quick_action()
+            || matches!(
+                &self.ui().drag,
+                Some(
+                    Drag::Tab { moved: true, .. }
+                        | Drag::PaneBar { moved: true, .. }
+                        | Drag::Pin(.., true)
+                        | Drag::PinGroup(.., true)
+                        | Drag::Machine(_, _, true)
+                        | Drag::Group(_),
+                )
+            )
+    }
+
     /// Set the pointer as [`App::cursor_now`] says, when it changed.
     pub(super) fn update_cursor(&mut self) {
         let cursor = self.cursor_now();
@@ -62,6 +66,13 @@ impl App {
 /// hand over anything that drags, the resize arrows over an edge, the
 /// I-beam over a field, the pointing hand over what's clicked.
 fn hover_cursor(hover: Option<&Target>) -> CursorIcon {
+    match hover {
+        Some(Target::QuickActionsSettings(hit)) => hit.cursor(),
+        _ => cursor_over(hover),
+    }
+}
+
+fn cursor_over(hover: Option<&Target>) -> CursorIcon {
     match hover {
         Some(t) if t.draggable() || matches!(t, Target::PaneBar(_)) => CursorIcon::Grab,
         other => match other {
@@ -98,8 +109,7 @@ fn hover_cursor(hover: Option<&Target>) -> CursorIcon {
                 Target::FontField
                 | Target::CardField(..)
                 | Target::Connect(connect::Hit::Field(_))
-                | Target::Snippets(snippets::Hit::Field(_))
-                | Target::QuickActionsSettings(super::quick_actions_settings::Hit::LabelField),
+                | Target::Snippets(snippets::Hit::Field(_)),
             ) => CursorIcon::Text,
             Some(_) => CursorIcon::Pointer,
             None => CursorIcon::Default,

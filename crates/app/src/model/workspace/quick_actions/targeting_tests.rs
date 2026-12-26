@@ -6,7 +6,8 @@ use crate::model::files::InTree;
 use crate::model::layout::PaneId;
 use crate::model::quick_actions::{Change, Placed, QuickActions, Surface, Surfaces, parse};
 use crate::model::snippets::{Snippet, SnippetTarget, Targeting};
-use crate::model::workspace::{Effect, QuickOp, Workspace};
+use crate::model::workspace::quick_actions::QuickOp;
+use crate::model::workspace::{Effect, Workspace};
 
 fn live_shell_pane(w: &mut Workspace) -> PaneId {
     let local = w.machines.local_id().clone();
@@ -64,8 +65,9 @@ pane_bar = [\"a\", \"b\"]
 ";
     let mut w = workspace_with(toml);
     let (a, b) = (Placed::Action("a".into()), Placed::Action("b".into()));
-    w.quick_action_op(QuickOp::Remove { surface: Surface::PaneBar, placed: a });
-    w.quick_action_op(QuickOp::Remove { surface: Surface::PaneBar, placed: b.clone() });
+    let off = |placed| QuickOp::Show { placed, surface: Surface::PaneBar, on: false };
+    w.quick_action_op(off(a));
+    w.quick_action_op(off(b));
     assert!(!w.may_quit(), "quit must wait while write and queued op are pending");
     assert!(w.quick_actions.take_change().is_some());
 
@@ -75,8 +77,8 @@ pane_bar = [\"a\", \"b\"]
     w.on_quick_actions_changed(Ok(()));
     assert!(w.quick_actions.is_writing(), "second queued op must start before quit");
     assert_eq!(w.take_quit(), None, "quit must not fire before queued op finishes");
-    let Change::Arrange { after, .. } = w.quick_actions.take_change().unwrap() else { panic!("expected Arrange") };
-    assert!(after.is_empty());
+    let Some(Change::Edit(edited)) = w.quick_actions.take_change() else { panic!("expected an edit") };
+    assert!(edited.to.surfaces.list(Surface::PaneBar).is_empty());
 
     // Second write completes: now quit proceeds.
     let after_second = parse(&toml.replace("[\"a\", \"b\"]", "[]"), &Surfaces::default()).unwrap();

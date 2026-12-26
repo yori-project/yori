@@ -38,11 +38,10 @@ pub(super) fn new_entry(text: &str, to: &Definition, id: &str) -> String {
     entry
 }
 
-/// `text` with the entry `at`, which says `from`, saying `to`, and known by
-/// `id`. When both `from` and `to` are groups, `items` is left untouched so
-/// `edit_list::arrange_items` can preserve comments and unknown entries.
-pub(super) fn edited(text: &str, at: &EntryAt, from: &Definition, to: &Definition, id: &str) -> String {
-    let id = (!at.known_by_id).then(|| quoted(id));
+/// `text` with the entry `at`, which says `from`, saying `to`. When both are
+/// groups, `items` is left untouched so `edit_list::arrange_items` can
+/// preserve comments and unknown entries.
+pub(super) fn edited(text: &str, at: &EntryAt, from: &Definition, to: &Definition) -> String {
     let keep_items = from.does.is_group() && to.does.is_group();
     let mut splices: Vec<Splice> = Vec::new();
     // Last first: of the lines put in at one place, the first given ends up
@@ -56,10 +55,6 @@ pub(super) fn edited(text: &str, at: &EntryAt, from: &Definition, to: &Definitio
             splices.push(splice);
         }
     }
-    splices.extend(id.map(|id| match at.values.get("id") {
-        Some(there) => (there.clone(), id),
-        None => new_line(text, at, &[], "id", &id),
-    }));
     spliced(text, splices)
 }
 
@@ -106,7 +101,14 @@ fn new_line(text: &str, at: &EntryAt, before: &[&str], key: &str, value: &str) -
 pub(super) fn without(text: &str, parsed: &Parsed, at: &EntryAt) -> Result<String, String> {
     let entry = whole_table(text, &at.header, &at.spans, &parsed.spans)
         .ok_or_else(|| format!("{FILE} has other settings in the middle of this quick action: {BY_HAND}"))?;
-    Ok(spliced(text, vec![(entry, String::new())]))
+    let was_last = entry.end == text.len();
+    let left = spliced(text, vec![(entry, String::new())]);
+    // The blank line before the file's last entry was the entry's.
+    let kept = left.trim_end_matches(['\r', '\n']);
+    if !was_last || kept.is_empty() {
+        return Ok(left);
+    }
+    Ok(format!("{kept}{}", line_break(text)))
 }
 
 /// What `definition` has at `key`, as TOML.

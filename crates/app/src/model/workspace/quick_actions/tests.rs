@@ -1,17 +1,13 @@
 //! Workspace-level unit tests for quick actions and quick action groups
-//! (H2 un-id'd Jump run, H3 queued ops, H4 paste_reading guard, M1 menu
-//! fingerprints, M5 group conversion check, M6 draft-scoped icons, hover &
-//! flyout state, and hidden-member group dimming).
+//! (running one with no id, the paste guard, menu fingerprints, draft-scoped
+//! icons, hover and flyout state, and hidden-member group dimming).
 
 use super::super::Workspace;
 use super::spot::PressedAt;
 use crate::model::keymap::{Keymap, Platform};
 use crate::model::layout::Rect;
-use crate::model::quick_actions::{
-    ActionKind, Builtin, Change, ChosenIcon, Definition, Does, Glyph, Machines, Panel, Placed, QuickActions,
-    QuickStart, Surface, Surfaces, Tint, parse,
-};
-use crate::model::workspace::{MoveTo, QuickOp};
+use crate::model::quick_actions::{ChosenIcon, Placed, QuickActions, RowAt, Surfaces, parse};
+use crate::model::workspace::quick_actions::QuickPanel;
 
 pub(super) fn workspace_with(toml: &str) -> Workspace {
     let mut w = Workspace::new(Keymap::defaults(Platform::Mac), None, "macbook".into(), None);
@@ -31,52 +27,6 @@ fn unidd_action_runs_via_quick_action_run_id_h2() {
     let res = w.run_quick_action_id(&[handle]);
     assert!(res.is_ok(), "{res:?}");
     assert!(w.settings_tab.is_some());
-}
-
-#[test]
-fn rapid_moves_and_ops_queue_in_order_without_undoing_h3() {
-    let toml = "\
-[[action]]
-id = \"a\"
-label = \"A\"
-kind = \"panel\"
-panel = \"settings\"
-
-[[action]]
-id = \"b\"
-label = \"B\"
-kind = \"panel\"
-panel = \"agents\"
-
-[[action]]
-id = \"c\"
-label = \"C\"
-kind = \"panel\"
-panel = \"worktrees\"
-
-[surfaces]
-pane_bar = [\"a\", \"b\", \"c\"]
-";
-    let mut w = workspace_with(toml);
-    let a = Placed::Action("a".into());
-    // Press MoveDown twice rapidly while first write is in flight.
-    w.quick_action_op(QuickOp::Move { surface: Surface::PaneBar, placed: a.clone(), to: MoveTo::Step(1) });
-    assert!(w.quick_actions.is_writing());
-    w.quick_action_op(QuickOp::Move { surface: Surface::PaneBar, placed: a.clone(), to: MoveTo::Step(1) });
-    assert_eq!(w.quick_actions.pending_ops.len(), 1);
-
-    // Apply first write (a moves 0 -> 1: [b, a, c]).
-    let Change::Arrange { after, .. } = w.quick_actions.take_change().unwrap() else { panic!("expected Arrange") };
-    assert_eq!(after, vec![Placed::Action("b".into()), a.clone(), Placed::Action("c".into())]);
-    let reloaded =
-        parse(&toml.replace("[\"a\", \"b\", \"c\"]", "[\"b\", \"a\", \"c\"]"), &Surfaces::default()).unwrap();
-    w.quick_actions.file.surfaces = reloaded.surfaces;
-    w.on_quick_actions_changed(Ok(()));
-
-    // Second queued move now runs against [b, a, c] -> [b, c, a]!
-    assert!(w.quick_actions.is_writing());
-    let Change::Arrange { after, .. } = w.quick_actions.take_change().unwrap() else { panic!("expected Arrange") };
-    assert_eq!(after, vec![Placed::Action("b".into()), Placed::Action("c".into()), a]);
 }
 
 #[test]
@@ -190,7 +140,7 @@ new_tab_menu = [\"g1\", \"g_hidden\"]
 }
 
 #[test]
-fn group_fingerprint_conversion_and_draft_icon_guards() {
+fn a_menu_that_changed_isnt_picked_from_and_an_icon_goes_only_to_the_draft_that_asked() {
     let toml = "\
 [[action]]
 id = \"s\"
@@ -207,33 +157,19 @@ items = [\"s\", \"builtin:new-terminal\"]
     let mut w = workspace_with(toml);
     let local = w.machines.local_id().clone();
     w.toggle_group_menu("g1".into(), PressedAt::NewTabMenu(local), Rect::new(20.0, 20.0, 34.0, 26.0));
-    // M1: stale fingerprint is refused on group pick.
+    // A stale fingerprint is refused on group pick.
     let err = w.group_menu_pick_checked(Some((0, 0xdead_beef))).unwrap_err();
     assert!(err.contains("changed meanwhile"), "{err}");
     w.close_group_menu();
 
-    // M5: converting a group member (`s`) into a group names parent group `Tools`.
-    let s_action = w.quick_actions.file.find("s").unwrap().clone();
-    w.start_quick_action_draft(QuickStart::Edit(s_action));
-    w.change_quick_action_draft(|d| {
-        d.set_kind(ActionKind::Group);
-        d.add_group_item(Placed::Builtin(Builtin::CopyPath));
-    });
-    w.save_quick_action_draft(false);
-    let err = w.quick_actions.draft.as_ref().and_then(|d| d.error.as_deref()).unwrap_or("");
-    assert!(err.contains("Tools"), "{err}");
-
-    // M6: stale draft icon result is dropped.
-    let cur_num = w.quick_actions.draft.as_ref().unwrap().number;
-    w.on_action_icon_added(Ok("late.svg".into()), Some(cur_num + 99));
-    assert_ne!(w.quick_actions.draft.as_ref().unwrap().icon, ChosenIcon::File("late.svg".into()));
-    w.on_action_icon_added(Ok("exact.svg".into()), Some(cur_num));
-    assert_eq!(w.quick_actions.draft.as_ref().unwrap().icon, ChosenIcon::File("exact.svg".into()));
-
-    let _ = Definition {
-        label: "x".into(),
-        does: Does::Group { items: vec![], icon: ChosenIcon::Glyph(Glyph::Bolt), tint: Tint::Lime },
-        machines: Machines::Every,
-    };
-    let _ = Panel::Settings;
+    let snippet = "[[action]]\nid = \"t\"\nlabel = \"T\"\nkind = \"snippet\"\nsnippet = \"s\"\n\n[surfaces]\npane_bar = [\"t\"]\n";
+    let mut w = workspace_with(snippet);
+    w.show_quick_panel(QuickPanel::Row(RowAt::top(Placed::Action("t".into()))));
+    let number = w.quick_actions.draft.as_ref().unwrap().number;
+    let icon = |w: &Workspace| w.quick_actions.draft.as_ref().unwrap().look().map(|(icon, _)| icon.clone());
+    let before = icon(&w);
+    w.on_action_icon_added(Ok("late.svg".into()), Some(number + 99));
+    assert_eq!(icon(&w), before);
+    w.on_action_icon_added(Ok("exact.svg".into()), Some(number));
+    assert_eq!(icon(&w), Some(ChosenIcon::File("exact.svg".into())));
 }

@@ -21,6 +21,7 @@ pub(super) fn has_tooltip(target: &Target) -> bool {
         Target::Shells(hit) => return shells_has_tooltip(*hit),
         Target::Worktrees(_, hit) => return worktrees_has_tooltip(hit),
         Target::Changes(_, hit) => return changes_has_tooltip(hit),
+        Target::QuickActionsSettings(hit) => return hit.has_tooltip(),
         _ => {}
     }
     matches!(
@@ -88,11 +89,14 @@ fn shells_has_tooltip(hit: crate::model::shells::Hit) -> bool {
     !matches!(hit, Hit::Body | Hit::Pick(_))
 }
 
-fn group_tooltip_suppressed(target: &Target, w: &crate::model::workspace::Workspace) -> bool {
-    matches!(
+/// Whether an open card has what `target`'s tooltip would say, or is where it
+/// would be drawn.
+fn is_suppressed(target: &Target, w: &crate::model::workspace::Workspace) -> bool {
+    let group_open = matches!(
         target,
         Target::QuickGroup(id, at, _) if w.win().quick_group.as_ref().is_some_and(|g| g.id == *id && g.at == *at)
-    )
+    );
+    group_open || w.quick_actions.menu.is_some()
 }
 
 fn worktrees_has_tooltip(hit: &crate::model::worktrees::Hit) -> bool {
@@ -128,7 +132,7 @@ pub(super) fn completes(s: &Scene, at: (f32, f32), cut: &str) -> bool {
 /// or over it at the window's foot, kept inside the window.
 pub(super) fn draw(s: &mut Scene, w: &crate::model::workspace::Workspace, look: &Look, fonts: &mut Fonts) {
     let Some(target) = &look.hover else { return };
-    if group_tooltip_suppressed(target, w) {
+    if is_suppressed(target, w) {
         return;
     }
     let completes = has_tooltip(target)

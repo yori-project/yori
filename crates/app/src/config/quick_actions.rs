@@ -3,7 +3,6 @@
 
 use super::MAX_FILE;
 use super::files::{NewFile, text_of, write_atomic};
-use crate::model::entry_id::new_id;
 use crate::model::quick_actions::{Change, ChosenIcon, Does, FILE, QuickActions, apply, icon_file, parse};
 use std::path::Path;
 
@@ -55,7 +54,7 @@ fn missing_icons(config: &Path, read: &QuickActions) -> Vec<String> {
 pub(super) fn change(config: &Path, change: &Change) -> Result<(), String> {
     let path = config.join(FILE);
     let text = text_of(&path).map_err(|why| format!("{FILE}: {why}"))?;
-    let new = apply(&text, change, &new_id()?)?;
+    let new = apply(&text, change)?;
     if new == text {
         return Ok(());
     }

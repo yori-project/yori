@@ -338,7 +338,7 @@ impl Workspace {
             DropdownRow::Snippet(_) => self.settings_section == Section::Snippets && self.snippets.draft.is_some(),
             DropdownRow::QuickActionTarget => {
                 self.settings_section == Section::QuickActions
-                    && self.quick_actions.draft.as_ref().is_some_and(|d| !d.is_group())
+                    && self.quick_actions.draft.as_ref().is_some_and(|d| !d.does.is_group())
             }
             _ => return false,
         };

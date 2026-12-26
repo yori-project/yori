@@ -1,134 +1,131 @@
-//! Pointer, keyboard, IME, and command handling for Settings → Quick actions,
-//! plus `quick_action.run` and `quick_action.add-icon`.
+//! Presses in Settings → Quick actions, and the commands that run a quick
+//! action and add an icon.
 
 use super::Hit;
-use crate::model::keymap::Platform;
-use crate::model::quick_actions::{ChosenIcon, QuickStart, Surface};
-use crate::model::workspace::{MoveTo, QuickOp};
+use crate::model::layout::Rect;
+use crate::model::quick_actions::{ChosenIcon, Does, Placed, RowAt, Surface};
+use crate::model::workspace::quick_actions::{KeysIn, MenuOf, QuickOp, QuickPanel, RowCommand};
 use crate::ui::App;
-use crate::ui::drag::Drag;
-use crate::ui::ime::ImeEvent;
-use crate::ui::input::KeyPress;
 use crate::ui::scene::Target;
-use crate::ui::user_event::PasteTo;
-use crate::ui::viewer_keys::{EditorMods, apply_delete, apply_nav};
 use std::path::PathBuf;
-use yori_vt::KeyAction;
 
 impl App {
-    /// Handle a click inside Settings → Quick actions.
+    /// A press on `hit` at `at`.
     pub(in crate::ui) fn press_quick_actions_settings(&mut self, hit: Hit, at: (f32, f32)) {
         self.font_field = None;
-        if self.press_quick_list_hit(&hit, at) {
-            return;
+        if let Some(lifted) = App::held_by(&hit) {
+            self.workspace.quick_actions.keys = KeysIn::List;
+            return self.hold_quick_action(lifted, at);
         }
-        self.press_quick_form_hit(hit, at);
+        if !matches!(hit, Hit::MenuItem(_) | Hit::MenuCard | Hit::Menu(_)) {
+            self.workspace.quick_actions.menu = None;
+        }
+        if let Some(op) = self.quick_op_of(&hit) {
+            return self.workspace.quick_action_op(op);
+        }
+        match hit {
+            Hit::Surface(to) => self.workspace.select_quick_action_surface(to),
+            Hit::Close => self.workspace.close_quick_panel(),
+            Hit::Fold(group) => self.workspace.fold_quick_group(&group),
+            Hit::MenuItem(index) => self.workspace.pick_quick_row_menu(Some(index)),
+            Hit::Menu(of) => self.open_quick_row_menu(of),
+            Hit::SearchField | Hit::NameField => self.click_quick_field(&hit, at.0),
+            other => self.press_quick_panel(other),
+        }
     }
 
-    fn press_quick_list_hit(&mut self, hit: &Hit, at: (f32, f32)) -> bool {
+    /// The edit a press on `hit` makes, where that is all it does.
+    fn quick_op_of(&self, hit: &Hit) -> Option<QuickOp> {
         let surface = self.workspace.quick_actions.surface;
-        match hit {
-            Hit::Surface(s) => self.workspace.select_quick_action_surface(*s),
-            Hit::Reset => self.workspace.quick_action_op(QuickOp::Reset(surface)),
-            Hit::New => {
-                self.read_installed_extensions();
-                self.workspace.start_quick_action_draft(QuickStart::New { surface });
-            }
-            Hit::NewGroup => {
-                self.read_installed_extensions();
-                self.workspace.start_quick_action_draft(QuickStart::NewGroup { surface });
-            }
-            Hit::Edit(id) => self.open_quick_action_edit(id),
-            Hit::Row(placed) => {
-                self.ui_mut().drag =
-                    Some(Drag::QuickActionRow { surface, placed: placed.clone(), from: at, moved: false });
-            }
-            other => return self.press_quick_row_op(surface, other),
-        }
-        true
+        Some(match hit {
+            Hit::Reset => QuickOp::Reset(surface),
+            Hit::Undo => QuickOp::Undo,
+            Hit::Redo => QuickOp::Redo,
+            Hit::NewGroup => QuickOp::NewGroup(surface),
+            _ => return None,
+        })
     }
 
-    fn press_quick_row_op(&mut self, surface: Surface, hit: &Hit) -> bool {
-        match hit {
-            Hit::MoveUp(placed) => {
-                self.workspace.quick_action_op(QuickOp::Move { surface, placed: placed.clone(), to: MoveTo::Step(-1) });
-            }
-            Hit::MoveDown(placed) => {
-                self.workspace.quick_action_op(QuickOp::Move { surface, placed: placed.clone(), to: MoveTo::Step(1) });
-            }
-            Hit::Remove(placed) => self.workspace.quick_action_op(QuickOp::Remove { surface, placed: placed.clone() }),
-            Hit::Add(placed) => self.workspace.quick_action_op(QuickOp::Add { surface, placed: placed.clone() }),
-            _ => return false,
-        }
-        true
+    /// What the panel shows once `hit` is pressed, where that is all it does.
+    fn quick_panel_of(&self, hit: &Hit) -> Option<QuickPanel> {
+        Some(match hit {
+            Hit::AddTo(group) => QuickPanel::AddTo(group.clone()),
+            Hit::New => QuickPanel::New(self.workspace.quick_actions.adding_to.clone()),
+            Hit::PreviewButton(row) | Hit::PreviewItem(_, row) => QuickPanel::Row(row.clone()),
+            Hit::PreviewOpens(super::Card::Group(group)) => QuickPanel::Row(RowAt::top(Placed::Action(group.clone()))),
+            _ => return None,
+        })
     }
 
-    pub(super) fn open_quick_action_edit(&mut self, id: &str) {
+    /// Show `panel`, with the extensions installed now in what can be added.
+    pub(super) fn show_quick_panel(&mut self, panel: QuickPanel) {
         self.read_installed_extensions();
-        if let Some(action) = self.workspace.quick_actions.file.find(id).cloned() {
-            self.workspace.start_quick_action_draft(QuickStart::Edit(action));
+        self.workspace.show_quick_panel(panel);
+    }
+
+    fn open_quick_row_menu(&mut self, of: MenuOf) {
+        if let Some(anchor) = self.quick_hit_rect(&Hit::Menu(of.clone())) {
+            self.workspace.toggle_quick_row_menu(of, anchor);
         }
     }
 
-    fn press_quick_form_hit(&mut self, hit: Hit, at: (f32, f32)) {
+    /// Where `hit` was last drawn.
+    pub(super) fn quick_hit_rect(&self, hit: &Hit) -> Option<Rect> {
+        let is_it = |target: &Target| super::hit_of(target) == Some(hit);
+        self.ui().scene.hits.iter().find(|h| is_it(&h.target)).map(|h| h.rect)
+    }
+
+    fn press_quick_panel(&mut self, hit: Hit) {
+        match self.quick_panel_of(&hit) {
+            Some(panel) => self.show_quick_panel(panel),
+            None => self.press_quick_form(hit),
+        }
+    }
+
+    fn press_quick_form(&mut self, hit: Hit) {
+        if let Some(command) = row_command(&hit) {
+            return self.run_on_selected(command);
+        }
         match hit {
-            Hit::LabelField => self.click_quick_label_field(at.0),
-            Hit::Kind(kind) => {
-                self.workspace.change_quick_action_draft(|d| d.set_kind(kind));
-            }
-            Hit::Target(target) => {
-                self.workspace.change_quick_action_draft(|d| d.set_target(target));
-            }
-            Hit::GroupAddTab(tab) => {
-                self.workspace.change_quick_action_draft(|d| d.group_add_tab = tab);
-            }
-            Hit::GroupAddItem(item) => {
-                self.workspace.change_quick_action_draft(|d| d.add_group_item(item));
-            }
-            Hit::GroupRemoveItem(index) => {
-                self.workspace.change_quick_action_draft(|d| d.remove_group_item(index));
-            }
-            Hit::GroupMoveItem(from, to) => {
-                self.workspace.change_quick_action_draft(|d| d.move_group_item(from, to));
-            }
             Hit::InPane(mode) => {
-                self.workspace.change_quick_action_draft(|d| d.in_pane = mode);
+                self.workspace.change_quick_action_draft(|d| d.set_in_pane(mode));
             }
-            Hit::SurfaceToggle(s) => {
-                self.workspace.change_quick_action_draft(|d| d.toggle_surface(s));
-            }
-            Hit::MachineToggle(name) => {
+            Hit::Machine(name) => {
                 self.workspace.change_quick_action_draft(|d| d.toggle_machine(&name));
             }
-            other => self.press_quick_icon_or_action_hit(other),
-        }
-    }
-
-    fn press_quick_icon_or_action_hit(&mut self, hit: Hit) {
-        match hit {
-            Hit::Glyph(glyph) => {
-                self.workspace.change_quick_action_draft(|d| d.icon = ChosenIcon::Glyph(glyph));
-            }
-            Hit::CustomIcon(file) => {
-                self.workspace.change_quick_action_draft(|d| d.icon = ChosenIcon::File(file));
-            }
-            Hit::Tint(tint) => {
-                self.workspace.change_quick_action_draft(|d| d.tint = tint);
-            }
+            Hit::Glyph(glyph) => self.choose_quick_icon(ChosenIcon::Glyph(glyph)),
+            Hit::CustomIcon(file) => self.choose_quick_icon(ChosenIcon::File(file)),
+            Hit::Tint(tint) => self.change_quick_look(|does| does.set_tint(tint)),
             Hit::AddIconFile => self.open_icon_file_chooser(),
-            Hit::Save => self.workspace.save_quick_action_draft(self.paste_reading),
-            Hit::Cancel => self.workspace.cancel_quick_action_draft(),
-            Hit::Delete(id) => self.workspace.ask_to_delete_quick_action(&id),
-            Hit::Ungroup(id) => {
-                let surface = self.workspace.quick_actions.surface;
-                self.workspace.quick_action_op(QuickOp::Ungroup { surface, group_id: id });
-            }
+            Hit::Create => self.workspace.create_quick_action(self.paste_reading),
+            Hit::ShowOn(surface) => self.toggle_quick_surface(surface),
             _ => {}
         }
     }
 
+    fn choose_quick_icon(&mut self, icon: ChosenIcon) {
+        self.change_quick_look(|does| does.set_icon(icon));
+    }
+
+    fn change_quick_look(&mut self, change: impl FnOnce(&mut Does)) {
+        self.workspace.change_quick_action_draft(|d| change(&mut d.does));
+    }
+
+    fn toggle_quick_surface(&mut self, surface: Surface) {
+        let Some(placed) = self.workspace.quick_draft_placed() else { return };
+        let on = !self.workspace.quick_actions.file.surfaces.list(surface).contains(&placed);
+        self.workspace.quick_action_op(QuickOp::Show { placed, surface, on });
+    }
+
+    /// Do `command` to the entry selected in the list.
+    pub(super) fn run_on_selected(&mut self, command: RowCommand) {
+        if let Some(row) = self.workspace.quick_actions.selected.clone() {
+            self.workspace.run_row_command(row, command);
+        }
+    }
+
     /// Launch the native OS file chooser to pick an SVG or PNG icon. Only one
-    /// chooser may be open at a time, tagged with the active draft number (M6).
+    /// chooser may be open at a time, tagged with the active draft number.
     fn open_icon_file_chooser(&mut self) {
         if self.workspace.quick_actions.icon_chooser_draft.is_some() {
             return;
@@ -139,188 +136,16 @@ impl App {
         crate::ui::icon_chooser::pick_icon_file(self.proxy.clone(), folder, draft);
     }
 
-    /// Keyboard handling for Settings → Quick actions (form typing + list navigation/reorder).
-    pub(in crate::ui) fn quick_actions_key(&mut self, press: &KeyPress) -> bool {
-        if !self.workspace.quick_actions_shown() || press.action == KeyAction::Release {
+    /// Scroll the panel by `rows` where the pointer is over it and it is
+    /// taller than its place. Whether it was that.
+    pub(in crate::ui) fn scroll_quick_panel(&mut self, (x, y): (f32, f32), rows: isize) -> bool {
+        let Some(drawn) = self.ui().scene.quick_actions.as_ref() else { return false };
+        let ((_, most), over) = (drawn.panel_scroll, drawn.panel.is_some_and(|p| p.contains(x, y)));
+        if !over || most <= 0.0 {
             return false;
         }
-        if self.workspace.quick_actions.draft.is_some() {
-            return self.quick_action_draft_key(press);
-        }
-        self.quick_action_list_key(press)
-    }
-
-    fn click_quick_label_field(&mut self, x: f32) {
-        let Some(box_x) = self
-            .ui()
-            .scene
-            .hits
-            .iter()
-            .find(|h| h.target == Target::QuickActionsSettings(Hit::LabelField))
-            .map(|h| h.rect.x + 10.0)
-        else {
-            return;
-        };
-        let Some(text) = self.workspace.quick_actions.draft.as_ref().map(|d| d.label.editor.text()) else { return };
-        let rel = (x - box_x).max(0.0);
-        let size = self.settings.ui_font_size;
-        let mut best_col = 0usize;
-        let mut best_dist = rel;
-        let mut prefix = String::new();
-        for (i, ch) in text.chars().enumerate() {
-            prefix.push(ch);
-            let w = self.fonts.measure(crate::ui::text::Face::Ui, size, &prefix);
-            let dist = (w - rel).abs();
-            if dist <= best_dist {
-                best_dist = dist;
-                best_col = i + 1;
-            }
-        }
-        self.workspace.change_quick_action_draft(|d| d.label.editor.click(0, best_col, false, false));
-    }
-
-    /// Selected text in the quick actions form's label field (⌘C, M8).
-    pub(in crate::ui) fn quick_action_label_selection(&self) -> Option<String> {
-        let draft = self.workspace.quick_actions.draft.as_ref()?;
-        draft.label.editor.selection_text().filter(|text| !text.is_empty())
-    }
-
-    /// Paste target when the quick actions form is focused (⌘V, M8).
-    pub(in crate::ui) fn quick_action_form_paste(&self) -> Option<PasteTo> {
-        let draft = self.workspace.quick_actions.draft.as_ref().filter(|_| self.workspace.quick_action_form_shown())?;
-        Some(PasteTo::QuickAction { draft: draft.number })
-    }
-
-    /// Insert clipboard text into the quick actions form's label field if the
-    /// same draft is still open (M8).
-    pub(in crate::ui) fn paste_into_quick_action(&mut self, number: u64, text: &str) {
-        if self.workspace.quick_actions.draft.as_ref().is_some_and(|d| d.number == number) {
-            let clean: String = text.lines().next().unwrap_or_default().chars().filter(|c| !c.is_control()).collect();
-            if !clean.is_empty() {
-                self.workspace.change_quick_action_draft(|d| d.label.editor.insert_text(&clean));
-            }
-        }
-        self.redraw();
-    }
-
-    fn quick_action_draft_key(&mut self, press: &KeyPress) -> bool {
-        let mods = EditorMods::of(press, self.platform);
-        let key = press.chord_key();
-        if key == Some("enter") && mods.primary {
-            self.workspace.save_quick_action_draft(self.paste_reading);
-            self.redraw();
-            return true;
-        }
-        if key == Some("escape") {
-            self.workspace.cancel_quick_action_draft();
-            self.redraw();
-            return true;
-        }
-        if mods.primary && self.quick_label_shortcut(key, mods) {
-            self.redraw();
-            return true;
-        }
-        self.quick_label_edit_key(key, press, mods)
-    }
-
-    fn quick_label_shortcut(&mut self, key: Option<&str>, mods: EditorMods) -> bool {
-        let mac = self.platform == Platform::Mac;
-        let result = match key {
-            Some("a") => {
-                self.workspace.change_quick_action_draft(|d| d.label.editor.select_all());
-                Ok(())
-            }
-            Some("z") => {
-                self.workspace.change_quick_action_draft(|d| {
-                    if mods.shift { d.label.editor.redo() } else { d.label.editor.undo() }
-                });
-                Ok(())
-            }
-            Some("y") if !mac => {
-                self.workspace.change_quick_action_draft(|d| d.label.editor.redo());
-                Ok(())
-            }
-            Some("x") => self.quick_label_cut(),
-            Some("c") => self.copy(),
-            Some("v") => self.paste(),
-            _ => return false,
-        };
-        if let Err(why) = result {
-            self.workspace.say(why);
-        }
-        true
-    }
-
-    fn quick_label_cut(&mut self) -> Result<(), crate::language::Said> {
-        let clipboard = self.clipboard.as_ref().map_err(|why| why.clone())?;
-        match self.workspace.change_quick_action_draft(|d| d.label.editor.cut()).flatten() {
-            Some(text) => clipboard.write(&text),
-            None => Ok(()),
-        }
-    }
-
-    fn quick_label_edit_key(&mut self, key: Option<&str>, press: &KeyPress, mods: EditorMods) -> bool {
-        if let Some(k @ ("backspace" | "delete")) = key {
-            self.workspace.change_quick_action_draft(|d| apply_delete(&mut d.label.editor, k == "delete", mods));
-            self.redraw();
-            return true;
-        }
-        if let Some(k) = key
-            && self.workspace.change_quick_action_draft(|d| apply_nav(&mut d.label.editor, k, 1, mods)) == Some(true)
-        {
-            self.redraw();
-            return true;
-        }
-        let plain = !press.dead && !mods.primary && press.mods.ctrl.is_none() && press.mods.super_.is_none();
-        if plain && !press.text.is_empty() {
-            let text: String = press.text.chars().filter(|c| !c.is_control()).collect();
-            if !text.is_empty() {
-                self.workspace.change_quick_action_draft(|d| d.label.editor.insert_text(&text));
-                self.redraw();
-            }
-            return true;
-        }
-        false
-    }
-
-    fn quick_action_list_key(&mut self, press: &KeyPress) -> bool {
-        let alt = press.mods.alt.is_some();
-        match press.chord_key() {
-            Some("up") if alt => self.workspace.move_quick_action_row(-1),
-            Some("down") if alt => self.workspace.move_quick_action_row(1),
-            Some("up") => self.workspace.step_quick_action_row(-1),
-            Some("down") => self.workspace.step_quick_action_row(1),
-            Some("enter") => {
-                self.read_installed_extensions();
-                self.workspace.open_selected_quick_action_row();
-            }
-            _ => return false,
-        }
-        self.redraw();
-        true
-    }
-
-    /// IME input for the Quick actions form label field.
-    pub(in crate::ui) fn quick_actions_ime(&mut self, event: &ImeEvent) -> bool {
-        if !self.workspace.quick_action_form_shown() {
-            return false;
-        }
-        match event {
-            ImeEvent::Preedit(text) => {
-                self.workspace.change_quick_action_draft(|d| {
-                    d.label.editor.marked = (!text.is_empty()).then(|| text.clone());
-                });
-            }
-            ImeEvent::Commit(text) => {
-                let clean: String = text.chars().filter(|c| !c.is_control()).collect();
-                self.workspace.change_quick_action_draft(|d| {
-                    d.label.editor.marked = None;
-                    if !clean.is_empty() {
-                        d.label.editor.insert_text(&clean);
-                    }
-                });
-            }
-        }
+        let to = self.workspace.quick_actions.panel_scroll + rows as f32 * self.cell.1;
+        self.workspace.quick_actions.panel_scroll = to.clamp(0.0, most);
         self.redraw();
         true
     }
@@ -360,4 +185,14 @@ impl App {
             self.redraw();
         }
     }
+}
+
+/// What the form's button `hit` does to the selected entry.
+fn row_command(hit: &Hit) -> Option<RowCommand> {
+    Some(match hit {
+        Hit::MoveOut => RowCommand::MoveOut,
+        Hit::Ungroup => RowCommand::Ungroup,
+        Hit::Remove => RowCommand::Remove,
+        _ => return None,
+    })
 }

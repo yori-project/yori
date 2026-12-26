@@ -112,7 +112,7 @@ pub use private::{Lift, PrivateSlot};
 pub use prompt::{Asked, Prompt};
 pub use section_menu::{SectionMenu, SectionMenuHit};
 pub use sidebar_fit::{SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, ShownSidebar};
-pub use snippets::{MoveTo, NewTabPlace, Next as AfterDraft, Plan, QuickOp, SnippetDropdown, Snippets};
+pub use snippets::{NewTabPlace, Next as AfterDraft, Plan, SnippetDropdown, Snippets};
 pub use ssh::{EditorState, SshCard};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;

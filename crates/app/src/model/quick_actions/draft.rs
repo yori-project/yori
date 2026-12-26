@@ -1,366 +1,214 @@
-//! A quick action being created or edited in Settings → Quick actions: its
-//! label, kind, target, pane execution mode, snippet icon & tint, surfaces,
-//! and optional machine filter. Nothing is written until saved.
+//! A quick action being made or edited in Settings → Quick actions: its name,
+//! what it does, how it looks and the machines it shows on. A new one is
+//! written once the person creates it; any other as it changes.
 
-use super::draft_kind::{ActionKind, GroupAddTab, InPane, unpack_does};
-use super::{
-    Action, Agent, Builtin, ChosenIcon, Definition, Does, Glyph, MAX_PLACED, Machines, Panel, Placed, Runs, Surface,
-    Surfaces, Tint, kept_label,
-};
+use super::draft_kind::InPane;
+use super::{Action, ChosenIcon, Definition, Does, Machines, Placed, RowAt, Runs, Surface, Tint, kept_label};
 use crate::model::snippets::Input;
-use std::collections::BTreeSet;
 
-/// What opens a quick action draft.
+/// What a draft is of.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum QuickStart {
-    /// A new single action, pre-ticked for `surface`.
+pub enum Subject {
+    /// A new action, to go last on `surface`, or in its group `parent`.
     New {
-        /// The surface currently selected in Settings.
+        /// Where it goes.
         surface: Surface,
+        /// The group it goes in, if one.
+        parent: Option<String>,
     },
-    /// A new quick action group, pre-ticked for `surface`.
-    NewGroup {
-        /// The surface currently selected in Settings.
-        surface: Surface,
+    /// One of the person's own, as they last saw it.
+    Own(Action),
+    /// Something of the app's own, placed at `row`: the first edit makes it
+    /// the person's, there.
+    Direct {
+        /// Where it is.
+        row: RowAt,
+        /// What it says there.
+        definition: Definition,
     },
-    /// Editing an existing action from `actions.toml`.
-    Edit(Action),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Snapshot {
-    label: String,
-    kind: ActionKind,
-    target: String,
-    items: Vec<Placed>,
-    in_pane: InPane,
-    icon: ChosenIcon,
-    tint: Tint,
-    surfaces: BTreeSet<Surface>,
-    machines: BTreeSet<String>,
-}
-
-/// The draft state of the Quick actions editor form.
+/// The form's state in Settings → Quick actions.
 #[derive(Debug, Clone)]
 pub struct QuickActionDraft {
-    /// Monotonic draft counter, guarding async paste / icon-upload results.
+    /// Which draft it is: what comes back later (a paste, an icon) is only
+    /// for the one it was asked for.
     pub number: u64,
-    /// Original action being edited; `None` when creating a new one.
-    pub editing: Option<Action>,
-    /// Label text input.
+    /// What it is of.
+    pub subject: Subject,
+    /// Its name, as typed.
     pub label: Input,
-    /// Action kind.
-    pub kind: ActionKind,
-    /// Target identifier (snippet handle, agent id/"favourite", panel word,
-    /// extension "owner/name", or builtin word).
-    pub target: String,
-    /// Sub-actions belonging to this group (used only when `kind == Group`).
-    pub items: Vec<Placed>,
-    /// Active tab in the group editor's inline "Add directly" picker.
-    pub group_add_tab: GroupAddTab,
-    /// Pane execution mode (used for Snippet and Agent).
-    pub in_pane: InPane,
-    /// Chosen icon (used for Snippet and Group).
-    pub icon: ChosenIcon,
-    /// Chosen tint (used for Snippet and Group).
-    pub tint: Tint,
-    /// Surfaces on which this action will be placed when saved.
-    pub surfaces: BTreeSet<Surface>,
-    /// Machine names this action is restricted to; empty means every machine.
-    pub machines: BTreeSet<String>,
-    /// Validation or write error shown in the form.
+    /// Its name while none is typed: that of what it does.
+    pub own_name: String,
+    /// What it does.
+    pub does: Does,
+    /// That, as the list of choices calls it.
+    target: String,
+    /// The machines it shows on.
+    pub machines: Machines,
+    /// Why it couldn't be written.
     pub error: Option<String>,
-    /// Scroll the form's label field into view on next draw.
-    pub reveal: bool,
-    initial: Snapshot,
+    /// What a new one said when it was opened.
+    initial: Option<Definition>,
 }
 
 impl QuickActionDraft {
-    /// Create a draft from `start` against the current `placed` surface lists.
-    pub fn new(number: u64, start: QuickStart, placed: &Surfaces) -> QuickActionDraft {
-        match start {
-            QuickStart::New { surface } => Self::fresh(number, surface, ActionKind::Snippet),
-            QuickStart::NewGroup { surface } => Self::fresh(number, surface, ActionKind::Group),
-            QuickStart::Edit(action) => Self::from_action(number, action, placed),
-        }
-    }
-
-    /// Whether this draft is creating or editing a quick action group.
-    pub fn is_group(&self) -> bool {
-        self.kind == ActionKind::Group
-    }
-
-    fn fresh(number: u64, surface: Surface, kind: ActionKind) -> QuickActionDraft {
-        let mut surfaces = BTreeSet::new();
-        surfaces.insert(surface);
-        let in_pane = match kind {
-            ActionKind::Snippet => InPane::Send,
-            _ => InPane::NewTab,
-        };
-        let (icon, tint) = match kind {
-            ActionKind::Group => (ChosenIcon::Glyph(Glyph::Star), Tint::Blue),
-            _ => (ChosenIcon::Glyph(Glyph::Bolt), Tint::Lime),
-        };
-        let initial = Snapshot {
-            label: String::new(),
-            kind,
-            target: String::new(),
-            items: Vec::new(),
-            in_pane,
-            icon: icon.clone(),
-            tint,
-            surfaces: surfaces.clone(),
-            machines: BTreeSet::new(),
-        };
-        QuickActionDraft {
+    /// A draft of a new action that does `does`, called `own_name` until it
+    /// is named.
+    pub fn new(number: u64, surface: Surface, parent: Option<String>, does: Does, own_name: String) -> Self {
+        let mut draft = QuickActionDraft {
             number,
-            editing: None,
+            subject: Subject::New { surface, parent },
             label: Input::new(""),
-            kind,
-            target: String::new(),
-            items: Vec::new(),
-            group_add_tab: GroupAddTab::Agents,
-            in_pane,
-            icon,
-            tint,
-            surfaces,
-            machines: BTreeSet::new(),
+            own_name,
+            target: target_word(&does),
+            does,
+            machines: Machines::Every,
             error: None,
-            reveal: true,
-            initial,
-        }
+            initial: None,
+        };
+        draft.initial = Some(draft.definition());
+        draft
     }
 
-    fn from_action(number: u64, action: Action, placed: &Surfaces) -> QuickActionDraft {
-        let (kind, target, items, in_pane, icon, tint) = unpack_does(&action.definition.does);
-        let entry = Placed::Action(action.handle.clone());
-        let surfaces: BTreeSet<Surface> =
-            Surface::ALL.into_iter().filter(|&s| placed.list(s).contains(&entry)).collect();
-        let machines: BTreeSet<String> = match &action.definition.machines {
-            Machines::Every => BTreeSet::new(),
-            Machines::Only(list) => list.iter().cloned().collect(),
-        };
-        let mut label = Input::new(&action.definition.label);
+    /// A draft of `subject`, which says `definition` and is called `own_name`
+    /// where it has no name of its own.
+    pub fn of(number: u64, subject: Subject, definition: &Definition, own_name: String) -> Self {
+        let mut label = Input::new(&definition.label);
         label.editor.move_doc_end(false);
-        let initial = Snapshot {
-            label: action.definition.label.clone(),
-            kind,
-            target: target.clone(),
-            items: items.clone(),
-            in_pane,
-            icon: icon.clone(),
-            tint,
-            surfaces: surfaces.clone(),
-            machines: machines.clone(),
-        };
         QuickActionDraft {
             number,
-            editing: Some(action),
+            subject,
             label,
-            kind,
-            target,
-            items,
-            group_add_tab: GroupAddTab::Agents,
-            in_pane,
-            icon,
-            tint,
-            surfaces,
-            machines,
+            own_name,
+            target: target_word(&definition.does),
+            does: definition.does.clone(),
+            machines: definition.machines.clone(),
             error: None,
-            reveal: true,
-            initial,
+            initial: None,
         }
     }
 
-    /// Whether any field differs from when the draft opened.
-    pub fn is_changed(&self) -> bool {
-        self.snapshot() != self.initial
+    /// The action being edited, if it is one of the person's own.
+    pub fn editing(&self) -> Option<&Action> {
+        match &self.subject {
+            Subject::Own(action) => Some(action),
+            Subject::New { .. } | Subject::Direct { .. } => None,
+        }
     }
 
-    /// Whether the label input has active IME composition.
+    /// Whether it is of a new action.
+    pub fn is_new(&self) -> bool {
+        matches!(self.subject, Subject::New { .. })
+    }
+
+    /// Whether leaving it would lose something: only a new one isn't written
+    /// as it changes.
+    pub fn is_unsaved(&self) -> bool {
+        self.is_new() && self.initial.as_ref() != Some(&self.definition())
+    }
+
+    /// Whether an input method is composing in its name.
     pub fn is_composing(&self) -> bool {
         self.label.editor.marked.is_some()
     }
 
-    /// Switch the kind, clearing the target and resetting pane mode to a valid
-    /// default for the new kind.
-    pub fn set_kind(&mut self, kind: ActionKind) {
-        if self.kind == kind {
-            return;
-        }
-        self.kind = kind;
-        self.target.clear();
-        self.in_pane = match kind {
-            ActionKind::Snippet => InPane::Send,
-            _ => InPane::NewTab,
-        };
-        self.error = None;
+    /// Its name as it would be kept: that of what it does while none is
+    /// typed.
+    pub fn name(&self) -> Result<String, String> {
+        let typed = self.label.editor.text();
+        if typed.trim().is_empty() { Ok(self.own_name.clone()) } else { kept_label(&typed) }
     }
 
-    /// Set the target identifier, removing incompatible surfaces automatically
-    /// if the new target needs a pane.
-    pub fn set_target(&mut self, target: String) {
-        self.target = target;
-        self.error = None;
-        let incompatible: Vec<Surface> =
-            self.surfaces.iter().copied().filter(|&s| self.compatible_surface(s).is_err()).collect();
-        for s in incompatible {
-            self.surfaces.remove(&s);
+    /// What it says now; under a name that can't be kept, the last that was.
+    pub fn definition(&self) -> Definition {
+        let last = || self.editing().map_or_else(|| self.own_name.clone(), |a| a.definition.label.clone());
+        let label = self.name().unwrap_or_else(|_| last());
+        Definition { label, does: self.does.clone(), machines: self.machines.clone() }
+    }
+
+    /// It does `does` from now on, which is called `own_name`: the look a
+    /// snippet has stays, and a name that only repeated what it did goes.
+    pub fn set_does(&mut self, mut does: Does, own_name: String) {
+        if let (Some((icon, tint)), Does::Snippet { .. }) = (self.look(), &does) {
+            does.set_icon(icon.clone());
+            does.set_tint(tint);
+        }
+        if self.label.editor.text() == self.own_name {
+            self.label = Input::new("");
+        }
+        self.target = target_word(&does);
+        self.does = does;
+        self.own_name = own_name;
+    }
+
+    /// What it does, as the list of choices calls it.
+    pub fn target(&self) -> &str {
+        &self.target
+    }
+
+    /// The icon and tint chosen for it, where it has them.
+    pub fn look(&self) -> Option<(&ChosenIcon, Tint)> {
+        match &self.does {
+            Does::Snippet { icon, tint, .. } | Does::Group { icon, tint, .. } => Some((icon, *tint)),
+            _ => None,
         }
     }
 
-    /// Whether the currently selected kind & target may be placed on `surface`.
-    pub fn compatible_surface(&self, surface: Surface) -> Result<(), &'static str> {
-        if !surface.is_row() {
-            return Ok(());
+    /// Where it opens when pressed on a pane's bar, where that is a choice.
+    pub fn in_pane(&self) -> Option<InPane> {
+        match &self.does {
+            Does::Snippet { runs: Runs::Sent, .. } => Some(InPane::Send),
+            Does::Snippet { runs: Runs::In(opens), .. } | Does::Agent { opens, .. } => Some(InPane::from_opens(*opens)),
+            _ => None,
         }
-        if let Ok(does) = self.build_does()
-            && does.needs_pane()
-        {
-            return Err("works in a terminal's pane only");
-        }
-        Ok(())
     }
 
-    /// Toggle `surface` in the draft's surface checkboxes when compatible.
-    pub fn toggle_surface(&mut self, surface: Surface) {
-        if self.compatible_surface(surface).is_err() {
-            return;
+    /// It opens there from now on.
+    pub fn set_in_pane(&mut self, mode: InPane) {
+        match &mut self.does {
+            Does::Snippet { runs, .. } => {
+                *runs = if mode == InPane::Send { Runs::Sent } else { Runs::In(mode.as_opens()) };
+            }
+            Does::Agent { opens, .. } => *opens = mode.as_opens(),
+            _ => {}
         }
-        if !self.surfaces.remove(&surface) {
-            self.surfaces.insert(surface);
-        }
-        self.error = None;
     }
 
-    /// Toggle a machine name in the `Only on` filter.
+    /// Show it on the machine called `name` too, or no more. With none left
+    /// it shows on every one.
     pub fn toggle_machine(&mut self, name: &str) {
-        let existing = self.machines.iter().find(|m| m.eq_ignore_ascii_case(name)).cloned();
-        match existing {
-            Some(found) => {
-                self.machines.remove(&found);
-            }
-            None => {
-                self.machines.insert(name.to_string());
-            }
-        }
-        self.error = None;
-    }
-
-    /// Validate and build the final [`Definition`] to save.
-    pub fn build_definition(&self) -> Result<Definition, String> {
-        let label = kept_label(&self.label.editor.text())?;
-        let does = self.build_does()?;
-        let machines = if self.machines.is_empty() {
-            Machines::Every
-        } else {
-            Machines::Only(self.machines.iter().cloned().collect())
+        let mut names = match std::mem::replace(&mut self.machines, Machines::Every) {
+            Machines::Every => Vec::new(),
+            Machines::Only(names) => names,
         };
-        Ok(Definition { label, does, machines })
-    }
-
-    /// Add `item` to a group draft when not already present and under the cap.
-    pub fn add_group_item(&mut self, item: Placed) {
-        if self.items.contains(&item) {
-            return;
+        let before = names.len();
+        names.retain(|n| n.to_lowercase() != name.to_lowercase());
+        if names.len() == before {
+            names.push(name.to_string());
         }
-        if self.items.len() >= MAX_PLACED {
-            self.error = Some(format!("a group can have {MAX_PLACED} quick actions: remove one first"));
-            return;
-        }
-        self.items.push(item);
-        self.error = None;
-    }
-
-    /// Remove the group item at `index`.
-    pub fn remove_group_item(&mut self, index: usize) {
-        if index < self.items.len() {
-            self.items.remove(index);
-            self.error = None;
+        if !names.is_empty() {
+            self.machines = Machines::Only(names);
         }
     }
+}
 
-    /// Move a group item from `from` to `to`.
-    pub fn move_group_item(&mut self, from: usize, to: usize) {
-        if from < self.items.len() && to < self.items.len() && from != to {
-            let item = self.items.remove(from);
-            self.items.insert(to, item);
-            self.error = None;
+fn target_word(does: &Does) -> String {
+    Placed::target_of(does).map(|t| t.word()).unwrap_or_default()
+}
+
+impl Does {
+    /// The icon `icon` from now on, where it has one.
+    pub fn set_icon(&mut self, to: ChosenIcon) {
+        if let Does::Snippet { icon, .. } | Does::Group { icon, .. } = self {
+            *icon = to;
         }
     }
 
-    /// Build a best-effort [`Action`] for the live preview strip even while the
-    /// draft is incomplete.
-    pub fn preview_action(&self) -> Option<Action> {
-        let does = match self.kind {
-            ActionKind::Group => Does::Group { items: self.items.clone(), icon: self.icon.clone(), tint: self.tint },
-            _ => self.build_does().ok()?,
-        };
-        let raw = self.label.editor.text();
-        let label = if raw.trim().is_empty() { "New quick action".to_string() } else { raw.trim().to_string() };
-        let handle = self.editing.as_ref().map_or_else(|| "__preview__".to_string(), |a| a.handle.clone());
-        let machines = if self.machines.is_empty() {
-            Machines::Every
-        } else {
-            Machines::Only(self.machines.iter().cloned().collect())
-        };
-        Some(Action { handle, definition: Definition { label, does, machines } })
-    }
-
-    fn build_does(&self) -> Result<Does, String> {
-        let t = self.target.trim();
-        match self.kind {
-            ActionKind::Snippet => self.build_snippet_does(t),
-            ActionKind::Agent => self.build_agent_does(t),
-            ActionKind::Panel => Panel::parse(t).map(Does::Panel).ok_or_else(|| "choose a panel first".into()),
-            ActionKind::Extension => t
-                .contains('/')
-                .then(|| Does::Extension(t.to_string()))
-                .ok_or_else(|| "choose an extension first".into()),
-            ActionKind::Builtin => {
-                Builtin::parse(t).map(Does::Builtin).ok_or_else(|| "choose a built-in action first".into())
-            }
-            ActionKind::Group => self.build_group_does(),
-        }
-    }
-
-    fn build_snippet_does(&self, target: &str) -> Result<Does, String> {
-        if target.is_empty() {
-            return Err("choose a snippet first".into());
-        }
-        let runs = match self.in_pane {
-            InPane::Send => Runs::Sent,
-            other => Runs::In(other.as_opens()),
-        };
-        Ok(Does::Snippet { id: target.to_string(), runs, icon: self.icon.clone(), tint: self.tint })
-    }
-
-    fn build_agent_does(&self, target: &str) -> Result<Does, String> {
-        if target.is_empty() {
-            return Err("choose an agent first".into());
-        }
-        let agent = if target == "favourite" { Agent::Favourite } else { Agent::Entry(target.to_string()) };
-        Ok(Does::Agent { agent, opens: self.in_pane.as_opens() })
-    }
-
-    fn build_group_does(&self) -> Result<Does, String> {
-        if self.items.is_empty() {
-            return Err("add at least one quick action to the group".into());
-        }
-        Ok(Does::Group { items: self.items.clone(), icon: self.icon.clone(), tint: self.tint })
-    }
-
-    fn snapshot(&self) -> Snapshot {
-        Snapshot {
-            label: self.label.editor.text(),
-            kind: self.kind,
-            target: self.target.clone(),
-            items: self.items.clone(),
-            in_pane: self.in_pane,
-            icon: self.icon.clone(),
-            tint: self.tint,
-            surfaces: self.surfaces.clone(),
-            machines: self.machines.clone(),
+    /// The tint `tint` from now on, where it has one.
+    pub fn set_tint(&mut self, to: Tint) {
+        if let Does::Snippet { tint, .. } | Does::Group { tint, .. } = self {
+            *tint = to;
         }
     }
 }

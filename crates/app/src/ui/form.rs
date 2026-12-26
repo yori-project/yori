@@ -50,8 +50,8 @@ pub struct Form<'a> {
     /// The voices Echo may read in, `(identifier, name)`: none where the
     /// app has no voice, and then no row.
     pub voices: &'a [(String, String)],
-    /// Active drag in Settings → Quick actions, for live reorder/group feedback.
-    pub quick_drag: Option<(crate::model::quick_actions::Surface, &'a crate::model::quick_actions::Placed)>,
+    /// What is dragged in Settings → Quick actions.
+    pub(super) quick_drag: Option<&'a super::quick_actions_settings::QuickDrag>,
 }
 
 /// How writing a setting to `settings.toml`, or a change to
@@ -300,11 +300,12 @@ fn section_rows(s: &mut Scene, fonts: &mut Fonts, page: sections::Page, column: 
         let mut canvas = super::canvas::Canvas { s, look: page.look, fonts };
         return super::snippets::draw(&mut canvas, page.w, column);
     }
-    if page.w.settings_section == Section::QuickActions {
-        let mut canvas = super::canvas::Canvas { s, look: page.look, fonts };
-        return super::quick_actions_settings::draw(&mut canvas, page.w, column);
-    }
     sections::draw(s, fonts, page, column)
+}
+
+/// Settings → Quick actions in `view`.
+fn quick_page<'a>(page: sections::Page<'a>, view: Rect) -> super::quick_actions_settings::Page<'a> {
+    super::quick_actions_settings::Page { w: page.w, drag: page.form.quick_drag, view }
 }
 
 /// The chosen section's rows, scrolled in `view`: their height measured
@@ -316,6 +317,10 @@ fn rows(s: &mut Scene, fonts: &mut Fonts, page: sections::Page, view: Rect, colu
         Section::Extensions => {
             let mut canvas = super::canvas::Canvas { s: &mut measured, look: page.look, fonts };
             super::panel::extensions::height(&mut canvas, &page.w.win().panel, column, view)
+        }
+        Section::QuickActions => {
+            let mut canvas = super::canvas::Canvas { s: &mut measured, look: page.look, fonts };
+            super::quick_actions_settings::height(&mut canvas, quick_page(page, view), column)
         }
         _ => section_rows(&mut measured, fonts, page, column) - column.y + 16.0,
     };
@@ -333,11 +338,18 @@ fn rows(s: &mut Scene, fonts: &mut Fonts, page: sections::Page, view: Rect, colu
     s.items.push(Item::Clip(Some(view)));
     let hits_from = s.hits.len();
     let content = Rect { y: view.y - scroll, h: total, ..column };
-    if page.w.settings_section == Section::Extensions {
-        let mut canvas = super::canvas::Canvas { s, look: page.look, fonts };
-        super::panel::extensions::draw(&mut canvas, &page.w.win().panel, content, view);
-    } else {
-        section_rows(s, fonts, page, content);
+    match page.w.settings_section {
+        Section::Extensions => {
+            let mut canvas = super::canvas::Canvas { s, look: page.look, fonts };
+            super::panel::extensions::draw(&mut canvas, &page.w.win().panel, content, view);
+        }
+        Section::QuickActions => {
+            let mut canvas = super::canvas::Canvas { s, look: page.look, fonts };
+            super::quick_actions_settings::draw(&mut canvas, quick_page(page, view), content);
+        }
+        _ => {
+            section_rows(s, fonts, page, content);
+        }
     }
     s.items.push(Item::Clip(None));
     for hit in &mut s.hits[hits_from..] {

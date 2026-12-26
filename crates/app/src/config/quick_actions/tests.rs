@@ -1,6 +1,6 @@
 use super::super::tests::scratch;
 use super::*;
-use crate::model::quick_actions::{Builtin, Definition, Machines, Placed, Surface};
+use crate::model::quick_actions::{Action, Builtin, Definition, Edited, Machines, Placed, Surface};
 
 const ONE: &str = "[[action]]\nid = \"a\"\nlabel = \"One\"\nkind = \"builtin\"\nbuiltin = \"find\"\n\
                    [surfaces]\npane_bar = [\"a\"]\n";
@@ -11,9 +11,16 @@ fn read(dir: &Path, last: &QuickActions) -> (QuickActions, Vec<String>) {
     (read, problems)
 }
 
+/// The edit from `from` to what `change` makes of it.
+fn edited(from: &QuickActions, change: impl FnOnce(&mut QuickActions)) -> Change {
+    let mut to = from.clone();
+    change(&mut to);
+    Change::Edit(Box::new(Edited { from: from.clone(), to, named: Vec::new() }))
+}
+
 fn new_one() -> Change {
-    let to = Definition { label: "New".into(), does: Does::Builtin(Builtin::Find), machines: Machines::Every };
-    Change::Save { from: None, to, lists: Vec::new() }
+    let definition = Definition { label: "New".into(), does: Does::Builtin(Builtin::Find), machines: Machines::Every };
+    edited(&QuickActions::default(), |all| all.actions.push(Action { handle: "new".into(), definition }))
 }
 
 #[test]
@@ -51,10 +58,8 @@ fn a_new_file_is_its_owners_only_and_a_change_is_there_at_the_next_read() {
     assert_eq!(std::fs::metadata(dir.join(FILE)).unwrap().permissions().mode() & 0o777, 0o600);
     let (now, problems) = read(&dir, &QuickActions::default());
     assert_eq!((now.actions[0].definition.label.as_str(), problems.len()), ("New", 0));
-    let id = now.actions[0].handle.clone();
-    assert_eq!(id.len(), 16);
-    let arrange = Change::Arrange { surface: Surface::PaneBar, before: Vec::new(), after: vec![Placed::Action(id)] };
-    change(&dir, &arrange).unwrap();
+    let place = edited(&now, |all| all.append(Surface::PaneBar, None, Placed::Action("new".into())));
+    change(&dir, &place).unwrap();
     assert_eq!(read(&dir, &now).0.surfaces.list(Surface::PaneBar).len(), 1);
     let nearly = format!("#{}\n", "x".repeat(MAX_FILE as usize - 10));
     std::fs::write(dir.join(FILE), &nearly).unwrap();

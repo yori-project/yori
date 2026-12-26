@@ -293,7 +293,7 @@ How do users configure quick actions in the app, and can `⌘K` run them?
 - **Alternatives:** Hand-edited `actions.toml` only — poor discoverability and
   no live preview of icons or narrow-bar fit.
 - **Owner's answer:** Approved as proposed: Settings → Quick actions page, live preview, Jump anywhere (`⌘K`), and M5u unsaved-draft / concurrent-edit parity (owner, 2026-12-24).
-- **Proven by:** S-215, S-216, `quick_actions_form` smoke check.
+- **Proven by:** S-215, S-216, S-218, `quick_actions_form` smoke check.
 
 ### Q13. Quick action groups (hover dropdowns and flyout submenus)
 
@@ -328,7 +328,7 @@ sit behind one button?
   menus, immediate hover-to-open with click-to-pin on pane bars and sidebar
   rows, built onto `feat/quick-actions` followed by an independent Opus review
   (owner, 2026-12-26).
-- **Proven by:** S-217, unit tests for group parsing, cycle rejection, delete
+- **Proven by:** S-217, S-218, unit tests for group parsing, cycle rejection, delete
   cleanup, and hover/flyout menu state.
 
 ## Acceptance
@@ -337,7 +337,7 @@ The stage is done when all of these hold:
 
 - [x] Each task's design in `docs/designs/quick-actions.md` reviewed before
       code is written
-- [x] Scenarios S-207 to S-217 pass (`--json` report attached):
+- [x] Scenarios S-207 to S-218 pass (`--json` report attached):
   - **S-207:** Create quick actions in `actions.toml` / Settings, reload on
     hand edit, preserve comments and unknown fields, recover from invalid TOML.
   - **S-208:** Left-hand sidebar hover on Pin, Folder and File rows (custom
@@ -359,14 +359,17 @@ The stage is done when all of these hold:
     bypasses M10f consent).
   - **S-215:** Settings → Quick actions UI: live preview updates on reorder
     and snippet icon/tint change, custom SVG/PNG upload validated against
-    `model::icon` bounds, automatic icon notice for non-snippets, unsaved-draft
-    protection.
+    `model::icon` bounds, edits saved at once and undone, a new action's
+    unsaved-draft protection.
   - **S-216:** Jump anywhere (`⌘K`) finds and runs user-defined quick actions
     and respects multi-window live reload on `actions.toml` edits.
   - **S-217:** Quick action groups: define a group of mixed actions in
     Settings / `actions.toml`, hover a pane-bar or sidebar group button to open
     its vertical dropdown and pick a sub-action, open a group flyout submenu
     from the Tabs `+` menu, and verify deleting a member cleans up the group.
+  - **S-218:** Quick actions dragged in Settings: out of, into and between
+    groups, two made into a group, off the surface and from the panel; refused
+    with a reason, put back by Escape, and undone to the file as it was.
 - [x] Smoke checks (`quick_actions_form`, narrow pane bar, sidebar overflow)
       and `just check` pass cleanly
 - [x] Docs updated: `docs/product.md`, `docs/app-requirements.md`,
@@ -396,3 +399,5 @@ The stage is done when all of these hold:
 | Q | Was | Now | Date | Why |
 |---|---|---|---|---|
 | Q9 | A snippet in a new terminal starts through the login shell with `-l -c <command>`, POSIX or fish | `-l -i -c <command>` for POSIX shells; fish stays `-l -c`, as it reads its config either way; on a machine shared with you, `/bin/sh -l -c` | 2026-12-24 | zsh reads `~/.zshrc` only when interactive, so `-l -c` missed the `PATH`, aliases and functions a new terminal has. bash as a login shell reads `~/.bash_profile` (else `~/.bash_login` or `~/.profile`), not `~/.bashrc`, interactive or not: what is only in `.bashrc` applies where the profile sources it, exactly as in a new terminal |
+| Q12 | A live preview strip; placed rows moved by drag or Up/Down over a "Not on this surface" list; an inline editor with Save | The preview is a slice of a window with the surface lit. One list of what is on the surface, moved by dragging anywhere, and a panel beside it to add from or to edit the selected entry, onto which an entry is dragged to remove it. Every edit is saved at once and can be undone; only a new action has Create and Cancel | 2026-12-26 | The owner approved the redesign from its prototype: what is where, and how it groups, reads at a glance, and undo makes a save button needless |
+| Q13 | A group's items are picked in its form | Groups stand open in the list with their entries indented in them, and entries are dragged into, out of, between and within them, or onto one another to make a group. A group stays one group on every surface that has it, and says where else it is | 2026-12-26 | As above (owner) |

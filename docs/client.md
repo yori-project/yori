@@ -4799,18 +4799,21 @@ file = ["builtin:copy-path"]
   driving rules, and M10f extension consent in the surface's context. Deleting
   a member action names affected groups in the confirmation prompt and removes
   it from their `items`.
-- **Settings → Quick actions.** Surface segmented switcher (`Pane bar`,
-  `Sidebar · Pins`, `Sidebar · Folders`, `Sidebar · Files`, `Tabs + menu`),
-  live preview strip updated as you edit or reorder, placed rows with reorder
-  (`↑`/`↓` buttons or `⌥↑`/`⌥↓`) and Remove, "Not on this surface" with Add,
-  Reset to defaults, and an inline editor with Label, Kind, Target, `On pane
-  bar`, `Show on`, `Only on` machine filters, and the snippet-only Icon & Tint
-  picker (`+ Add SVG / PNG…` opens the system file chooser and falls back to
-  opening `icons/actions/` where Linux has no desktop chooser). Choosing a
-  hand-written snippet without an `id` assigns one in `snippets.toml` first on
-  Save. Non-snippet kinds show `"Automatic icon"`. Delete asks confirmation
-  naming the action and affected surfaces, and unsaved drafts share the
-  Snippets discard guard.
+- **Settings → Quick actions.** A switch of the six surfaces (`Top bar`,
+  `Pane bar`, `Tabs +`, `Pin`, `Folder`, `File`) over a slice of a window with
+  that surface lit. Under it, the surface's entries, each group open with its
+  entries indented in it, and beside them a panel: what can be added, or the
+  selected entry's name, target, icon, tint, surfaces (`Show on`) and machines
+  (`Only on`). Entries are dragged into order, into, out of and between
+  groups, onto one another to make a group, from the panel into the list, and
+  back onto the panel to remove; `⌥↑`/`⌥↓`, Delete and each row's `···` do the
+  same. Every edit is saved at once and undone with ⌘Z (Ctrl+Z); only a new
+  action waits for Create, and leaving it asks, as a snippet's draft does. A
+  group is the same group on every surface that has it, and its panel says
+  which. Choosing a hand-written snippet without an `id` assigns one in
+  `snippets.toml` first. `Add your own SVG or PNG` opens the system file
+  chooser, or `icons/actions/` where Linux has none. Delete asks, naming the
+  surfaces and groups the action leaves.
 - **Jump anywhere (`⌘K`) and commands.** User-defined quick actions appear
   under "Quick actions" (between "Snippets" and "Commands"), omitting actions
   hidden by `machines` and listing dimmed actions with their reason.

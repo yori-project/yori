@@ -20,6 +20,7 @@ mod links;
 mod native_fork;
 mod private_panel;
 mod quick_actions;
+mod quick_actions_dragging;
 mod quick_actions_groups;
 mod quick_actions_pane_bar;
 mod quick_actions_settings;
@@ -148,6 +149,7 @@ fn snippets_and_actions() -> Vec<&'static Scenario> {
         &quick_actions_settings::SETTINGS_QUICK_ACTIONS_UI_PREVIEW_ICONS_AND_DRAFT_GUARD,
         &quick_actions_settings::JUMP_ANYWHERE_RUNS_QUICK_ACTIONS_AND_RELOADS_ACROSS_WINDOWS,
         &quick_actions_groups::QUICK_ACTION_GROUPS_HOVER_DROPDOWN_FLYOUT_AND_DELETE_CLEANUP,
+        &quick_actions_dragging::QUICK_ACTIONS_ARE_DRAGGED_BETWEEN_GROUPS_AND_UNDONE,
         &usage::NOTHING_IS_REPORTED_ONCE_TURNED_OFF_OR_WHILE_THE_SETTING_CANT_BE_READ,
         &usage::A_DAY_OF_USE_SENDS_ONE_REPORT_OF_THE_MACHINES_A_PERSON_OWNS,
         &languages::PICKING_JAPANESE_CHANGES_EVERY_WINDOW_AT_ONCE_AND_LASTS,

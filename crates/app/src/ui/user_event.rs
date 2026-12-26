@@ -69,6 +69,8 @@ pub enum PasteTo {
         /// The draft's number.
         draft: u64,
     },
+    /// The search of what can be added in Settings → Quick actions.
+    QuickSearch,
     /// The original review lifetime and observation generation of an editor paste.
     Handover(crate::model::handover::ownership::ClipboardTarget),
 }

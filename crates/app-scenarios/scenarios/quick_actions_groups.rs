@@ -23,9 +23,9 @@ async fn alice_at_a_shell(w: &mut World) -> Result<(Machine, Person, Terminal)> 
 async fn quick_action_groups_hover_dropdown_flyout_and_delete_cleanup(w: &mut World) -> Result<()> {
     let (_laptop, alice, work) = alice_at_a_shell(w).await?;
     alice
-        .leaves_in_the_snippets_file("[[snippet]]\nid = \"hi\"\nname = \"Say hi\"\ncommand = \"echo group-hi\"\n")
+        .leaves_in_the_snippets_file("[[snippet]]\nid = \"hi\"\nname = \"Greet\"\ncommand = \"echo group-hi\"\n")
         .await?;
-    alice.sees_snippets(&[("Say hi", "echo group-hi")]).await?;
+    alice.sees_snippets(&[("Greet", "echo group-hi")]).await?;
     let base_actions = "\
 [[action]]\nid = \"say_hi\"\nlabel = \"Say hi\"\nkind = \"snippet\"\nsnippet = \"hi\"\nin_pane = \"send\"\n\
 [[action]]\nid = \"settings_view\"\nlabel = \"Open settings\"\nkind = \"panel\"\npanel = \"settings\"\n";
@@ -43,45 +43,43 @@ async fn create_group_in_settings(alice: &Person) -> Result<()> {
     alice.presses("cmd-,").await?;
     alice.sees_button("Settings: Quick actions").await?;
     alice.clicks("Settings: Quick actions").await?;
-    alice.clicks("+ New group").await?;
-    alice.sees_button("Save quick action").await?;
-    alice.commits_text("Tools").await?;
-    // Add a Panel directly from the inline picker without pre-creating an action.
-    alice.clicks("Group picker: Panels").await?;
-    alice.clicks("Add Changes to group").await?;
-    // Also mix in existing user actions and a built-in from "My actions".
-    alice.clicks("Group picker: My actions").await?;
-    alice.clicks("Add Say hi to group").await?;
-    alice.clicks("Add Open settings to group").await?;
-    alice.clicks("Add Copy path to group").await?;
-    alice.scrolls_to("Icon: star").await?;
-    alice.clicks("Icon: star").await?;
-    alice.scrolls_to("Tint: purple").await?;
-    alice.clicks("Tint: purple").await?;
-    alice.scrolls_to("Show on: Top bar").await?;
-    alice.clicks("Show on: Top bar").await?;
-    alice.scrolls_to("Show on: Pin").await?;
-    alice.clicks("Show on: Pin").await?;
-    alice.scrolls_to("Show on: Tabs +").await?;
-    alice.clicks("Show on: Tabs +").await?;
+    alice.clicks("New group").await?;
     alice
-        .sees_that("group draft has 4 items, star/purple icon, and 4 surfaces", |s| {
-            s["quick_actions"]["form"]["kind"] == "group"
-                && s["quick_actions"]["form"]["icon"] == "star"
-                && s["quick_actions"]["form"]["tint"] == "purple"
-                && s["quick_actions"]["form"]["items"].as_array().is_some_and(|i| i.len() == 4)
-        })
+        .sees_that("the new group's name has the keys", |s| s["quick_actions"]["form"]["label"] == "New group")
         .await?;
-    alice.scrolls_to("Save quick action").await?;
-    alice.clicks("Save quick action").await?;
+    alice.commits_text("Tools").await?;
+    alice.scrolls_the_panel_to("Tint: purple").await?;
+    alice.clicks("Tint: purple").await?;
+    for surface in ["Show on: Top bar", "Show on: Pin", "Show on: Tabs +"] {
+        alice.scrolls_the_panel_to(surface).await?;
+        alice.clicks(surface).await?;
+    }
+    // A panel and one of the app's own buttons go in as they are, beside the
+    // person's own actions.
+    alice.clicks("Add an action to Tools").await?;
+    for (search, add) in [
+        ("changes", "Add Changes"),
+        ("say hi", "Add Say hi"),
+        ("open settings", "Add Open settings"),
+        ("copy", "Add Copy path"),
+    ] {
+        alice.commits_text(search).await?;
+        alice.clicks(add).await?;
+        alice.sees_no_button_like(add).await?;
+        alice.clicks("Search actions to add").await?;
+        alice.presses("cmd-a").await?;
+    }
     alice
-        .sees_that("Tools group saved and placed on top_bar, pane_bar, pin, and new_tab_menu", |s| {
-            s["quick_actions"]["form"].is_null()
-                && s["quick_actions"]["items"]
+        .sees_that("Tools, with its four, is on top_bar, pane_bar, pin, and new_tab_menu", |s| {
+            let on = |surface: &str| {
+                let id = &s["quick_actions"]["items"][2]["id"];
+                s["quick_actions"]["surfaces"][surface].as_array().is_some_and(|l| l.contains(id))
+            };
+            s["quick_actions"]["items"][2]["label"] == "Tools"
+                && s["quick_actions"]["rows"]
                     .as_array()
-                    .is_some_and(|i| i.iter().any(|a| a["label"] == "Tools" && a["kind"] == "group"))
-                && s["quick_actions"]["surfaces"]["top_bar"].as_array().is_some_and(|l| l.len() == 1)
-                && s["quick_actions"]["surfaces"]["pane_bar"].as_array().is_some_and(|l| l.len() == 1)
+                    .is_some_and(|r| r.iter().filter(|r| r["group"] == "Tools").count() == 4)
+                && ["top_bar", "pane_bar", "pin", "new_tab_menu"].into_iter().all(on)
         })
         .await?;
     // Close Settings tab to return to the shell pane.
@@ -159,9 +157,9 @@ async fn delete_member_and_verify_cleanup(alice: &Person) -> Result<()> {
     alice.presses("cmd-,").await?;
     alice.sees_button("Settings: Quick actions").await?;
     alice.clicks("Settings: Quick actions").await?;
-    alice.clicks("Edit Say hi").await?;
-    alice.scrolls_to("Delete Say hi").await?;
-    alice.clicks("Delete Say hi").await?;
+    alice.scrolls_to("Quick action: Say hi in Tools").await?;
+    alice.clicks_while_pointing_at("Quick action: Say hi in Tools", "Options for Say hi in Tools").await?;
+    alice.clicks("Delete everywhere…").await?;
     alice
         .sees_that("delete confirmation names affected group Tools", |s| {
             s["prompt"]["text"].as_str().is_some_and(|t| t.contains("Say hi") && t.contains("group `Tools`"))

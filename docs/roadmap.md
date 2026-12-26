@@ -81,13 +81,13 @@ crates.
   `model::panebar::DROP_ORDER` with a single `⚡` narrow-pane overflow
   trigger, active toggle state and D26 watching dimming.
 - **T5v.4 Settings → Quick actions and Jump anywhere** Add the Quick actions
-  section in Settings (surface switcher, live preview strip, reorder, inline
-  editor with snippet-only icon picker and automatic icons for agents, panels
-  and extensions) and expose user quick actions in Jump anywhere (`⌘K`).
+  section in Settings (surface switcher, live preview in a slice of a window,
+  drag and drop, edits saved at once with undo, a panel with a snippet-only
+  icon picker and automatic icons for agents, panels and extensions) and expose user quick actions in Jump anywhere (`⌘K`).
 - **T5v.5 Quick action groups** Add flat 1-level quick action groups
   (`kind = "group"`), immediate hover-to-open vertical dropdowns with hover
   bridge and click-to-pin on pane bars and sidebar rows, hover/`→` flyout
-  submenus inside `+` / `⚡` / `···`, Settings group item editing, and member
+  submenus inside `+` / `⚡` / `···`, groups open and dragged into in Settings, and member
   delete cleanup.
 
 ## M8: Anywhere, and the cloud tier (optional for users)

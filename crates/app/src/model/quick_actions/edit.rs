@@ -3,30 +3,22 @@
 //! The result is read again, and refused unless it says exactly what was
 //! meant.
 
-use super::parse::{Parsed, parse_to_edit};
+use super::parse::{EntryAt, Parsed, parse_to_edit};
 use super::{
-    Action, Change, ChosenIcon, Definition, Does, FILE, Glyph, MAX_ACTIONS, MAX_PLACED, Machines, Membership, Placed,
-    Surface, Tint, edit_entry, edit_list,
+    Action, Change, Definition, Does, Edited, FILE, MAX_ACTIONS, MAX_PLACED, Placed, QuickActions, Surface, edit_entry,
+    edit_list,
 };
 use crate::model::entry_id::handle_of;
 use crate::model::toml_text::BY_HAND;
 
-/// `text` with `change` made, an entry that needs an id given `id`; an error
-/// says why nothing was changed.
-pub fn apply(text: &str, change: &Change, id: &str) -> Result<String, String> {
-    let mut edit = Edit { text: text.to_string(), meant: parse_to_edit(text)?, id_seq: 0 };
-    edit.apply_change(change, id)?;
+/// `text` with `change` made; an error says why nothing was changed.
+pub fn apply(text: &str, change: &Change) -> Result<String, String> {
+    let mut edit = Edit { text: text.to_string(), meant: parse_to_edit(text)? };
+    match change {
+        Change::Edit(edited) => edit.edit(edited)?,
+        Change::Reset { surface, before } => edit.reset(*surface, before)?,
+    }
     edit.checked()
-}
-
-/// A drag-and-drop grouping request on one surface.
-struct GroupDrop<'a> {
-    surface: Surface,
-    before: &'a [Placed],
-    target: &'a Placed,
-    dragged: &'a Placed,
-    new_label: &'a str,
-    id: &'a str,
 }
 
 /// A change being made.
@@ -36,86 +28,98 @@ struct Edit {
     /// What the file is to say: its problems and places are those of the
     /// text it started from.
     meant: Parsed,
-    /// Counter for assigning distinct derived ids when multiple un-id'd
-    /// actions receive ids in one atomic edit.
-    id_seq: u32,
 }
 
 impl Edit {
-    fn apply_change(&mut self, change: &Change, id: &str) -> Result<(), String> {
-        match change {
-            Change::Save { from, to, lists } => self.save(from.as_ref(), to, lists, id),
-            Change::Delete(action) => self.delete(action),
-            Change::Arrange { surface, before, after } => self.arrange(*surface, before, after.clone(), id),
-            Change::Reset { surface, before } => self.reset(*surface, before),
-            Change::GroupOnSurface { surface, before, target, dragged, new_label } => {
-                self.group_on_surface(GroupDrop { surface: *surface, before, target, dragged, new_label, id })
-            }
-            Change::Ungroup { surface, before, group } => self.ungroup(*surface, before, group, id),
+    /// Ids first and new actions next, so what names them can; what is gone
+    /// last, once nothing names it.
+    fn edit(&mut self, edited: &Edited) -> Result<(), String> {
+        let mut from = edited.from.clone();
+        for (handle, id) in &edited.named {
+            self.name(from.find(handle), id)?;
+            from.rename_handle(handle, id);
         }
+        let to = &edited.to;
+        for made in to.actions.iter().filter(|a| from.find(&a.handle).is_none()) {
+            self.add(made)?;
+        }
+        for was in &from.actions {
+            if let Some(now) = to.find(&was.handle).filter(|now| *now != was) {
+                self.save(was, &now.definition)?;
+            }
+        }
+        self.arrange_and_delete(&from, to)
     }
 
-    fn save(&mut self, from: Option<&Action>, to: &Definition, lists: &[Membership], id: &str) -> Result<(), String> {
-        let mut to = to.clone();
-        if let Does::Group { items, .. } = &mut to.does {
-            self.resolve_unidd_items(items, id)?;
+    fn arrange_and_delete(&mut self, from: &QuickActions, to: &QuickActions) -> Result<(), String> {
+        for surface in Surface::ALL {
+            self.arrange(surface, from.surfaces.list(surface), to.surfaces.list(surface))?;
         }
-        let handle = match from {
-            Some(from) => self.save_existing(from, &to, id)?,
-            None => self.save_new(&to, id)?,
-        };
-        self.apply_memberships(&Placed::Action(handle), lists, id)
-    }
-
-    fn apply_memberships(&mut self, placed: &Placed, lists: &[Membership], id: &str) -> Result<(), String> {
-        for Membership { surface, before, member } in lists {
-            let mut after = before.clone();
-            after.retain(|p| *member || p != placed);
-            if *member && !after.contains(placed) {
-                after.push(placed.clone());
-            }
-            self.arrange(*surface, before, after, id)?;
+        for gone in from.actions.iter().filter(|a| to.find(&a.handle).is_none()) {
+            self.delete(gone)?;
         }
         Ok(())
     }
 
-    fn save_existing(&mut self, from: &Action, to: &Definition, id: &str) -> Result<String, String> {
-        let i = self.find(from)?;
-        let fresh = parse_to_edit(&self.text)?;
-        let at = &fresh.places[i];
-        let table_index = at.table_index;
-        let handle = if at.known_by_id { from.handle.clone() } else { self.next_id(id) };
-        self.text = edit_entry::edited(&self.text, at, &from.definition, to, &handle);
-        if let (Does::Group { items: before, .. }, Does::Group { items: after, .. }) = (&from.definition.does, &to.does)
-            && before != after
-        {
-            self.text = edit_list::arrange_items(&self.text, table_index, before, after)?;
-        }
-        self.meant.actions[i] = Action { handle: handle.clone(), definition: to.clone() };
-        Ok(handle)
+    /// Give the hand-written action `action` the id `id` in the file.
+    fn name(&mut self, action: Option<&Action>, id: &str) -> Result<(), String> {
+        let Some(action) = action else { return Ok(()) };
+        let i = self.find(action)?;
+        self.text = edit_entry::assign_id(&self.text, &self.place(i)?, id);
+        self.meant.actions[i].handle = id.to_string();
+        Ok(())
     }
 
-    fn save_new(&mut self, to: &Definition, id: &str) -> Result<String, String> {
+    /// Where the action `i` of those meant is in the text so far.
+    fn place(&self, i: usize) -> Result<EntryAt, String> {
+        let mut now = parse_to_edit(&self.text)?;
+        if i < now.places.len() { Ok(now.places.swap_remove(i)) } else { Err(cannot_be_changed()) }
+    }
+
+    fn add(&mut self, made: &Action) -> Result<(), String> {
         if self.meant.entries >= MAX_ACTIONS {
             return Err(format!("there can be {MAX_ACTIONS} quick actions: delete one first"));
         }
-        let handle = self.next_id(id);
-        self.text.push_str(&edit_entry::new_entry(&self.text, to, &handle));
-        self.meant.actions.push(Action { handle: handle.clone(), definition: to.clone() });
-        Ok(handle)
+        self.text.push_str(&edit_entry::new_entry(&self.text, &made.definition, &made.handle));
+        self.meant.entries += 1;
+        self.meant.actions.push(made.clone());
+        Ok(())
     }
 
+    fn save(&mut self, was: &Action, to: &Definition) -> Result<(), String> {
+        let i = self.find(was)?;
+        let at = self.place(i)?;
+        self.text = edit_entry::edited(&self.text, &at, &was.definition, to);
+        let (before, after) = (was.definition.does.items(), to.does.items());
+        if was.definition.does.is_group() && to.does.is_group() && before != after {
+            self.text = edit_list::arrange_items(&self.text, at.table_index, before, after)?;
+        }
+        self.meant.actions[i].definition = to.clone();
+        Ok(())
+    }
+
+    fn arrange(&mut self, surface: Surface, before: &[Placed], after: &[Placed]) -> Result<(), String> {
+        if before == after {
+            return Ok(());
+        }
+        self.check_seen(surface, before)?;
+        if after.len() > MAX_PLACED {
+            return Err(format!("a place can have {MAX_PLACED} quick actions: take one off it first"));
+        }
+        self.text = edit_list::arranged(&self.text, surface, before, after)?;
+        self.meant.surfaces.set(surface, after.to_vec());
+        Ok(())
+    }
+
+    /// Take `action` out of the file, and out of every list the person hadn't
+    /// seen it in.
     fn delete(&mut self, action: &Action) -> Result<(), String> {
         let i = self.find(action)?;
-        let deleted_table = self.meant.places[i].table_index;
-        self.text = edit_entry::without(&self.text, &self.meant, &self.meant.places[i])?;
+        let now = parse_to_edit(&self.text)?;
+        let at = now.places.get(i).ok_or_else(cannot_be_changed)?;
+        self.text = edit_entry::without(&self.text, &now, at)?;
+        self.meant.entries -= 1;
         self.meant.actions.remove(i);
-        self.meant.places.remove(i);
-        for place in &mut self.meant.places {
-            if place.table_index > deleted_table {
-                place.table_index -= 1;
-            }
-        }
         let placed = Placed::Action(action.handle.clone());
         for surface in Surface::ALL {
             self.text = edit_list::without(&self.text, surface, &placed)?;
@@ -123,182 +127,25 @@ impl Edit {
             list.retain(|p| *p != placed);
             self.meant.surfaces.set(surface, list);
         }
-        self.remove_from_groups(&placed)?;
-        Ok(())
+        self.remove_from_groups(&placed)
     }
 
     fn remove_from_groups(&mut self, placed: &Placed) -> Result<(), String> {
-        let indices: Vec<usize> = self
-            .meant
-            .actions
-            .iter()
-            .enumerate()
-            .filter_map(|(i, a)| match &a.definition.does {
-                Does::Group { items, .. } if items.contains(placed) => Some(i),
-                _ => None,
-            })
-            .collect();
-        for i in indices {
-            let table_index = self.meant.places[i].table_index;
-            self.text = edit_list::remove_from_items(&self.text, table_index, placed)?;
+        for i in 0..self.meant.actions.len() {
+            if !self.meant.actions[i].definition.does.items().contains(placed) {
+                continue;
+            }
+            let at = self.place(i)?;
+            self.text = edit_list::remove_from_items(&self.text, at.table_index, placed)?;
             let action = &mut self.meant.actions[i];
             if let Does::Group { items, .. } = &mut action.definition.does {
                 items.retain(|p| p != placed);
             }
-            if !self.meant.places[i].known_by_id {
+            if !at.known_by_id {
                 action.handle = handle_of(&action.definition);
             }
         }
         Ok(())
-    }
-
-    fn arrange(&mut self, surface: Surface, before: &[Placed], mut after: Vec<Placed>, id: &str) -> Result<(), String> {
-        self.check_seen(surface, before)?;
-        if after.len() > MAX_PLACED {
-            return Err(format!("a place can have {MAX_PLACED} quick actions: take one off it first"));
-        }
-        self.resolve_unidd_items(&mut after, id)?;
-        if before != after {
-            self.text = edit_list::arranged(&self.text, surface, before, &after)?;
-            self.meant.surfaces.set(surface, after);
-        }
-        Ok(())
-    }
-
-    fn group_on_surface(&mut self, drop: GroupDrop<'_>) -> Result<(), String> {
-        self.check_seen(drop.surface, drop.before)?;
-        if drop.target == drop.dragged {
-            return Ok(());
-        }
-        if self.is_group_placed(drop.dragged) {
-            return Err("groups can't contain other groups".into());
-        }
-        if let Placed::Action(group_id) = drop.target
-            && let Some(group) = self.meant.actions.iter().find(|a| a.handle == *group_id).cloned()
-            && group.definition.does.is_group()
-        {
-            return self.add_into_existing_group(&drop, &group);
-        }
-        self.create_group_from_pair(&drop)
-    }
-
-    fn add_into_existing_group(&mut self, drop: &GroupDrop<'_>, group: &Action) -> Result<(), String> {
-        let mut to = group.definition.clone();
-        if let Does::Group { items, .. } = &mut to.does
-            && !items.contains(drop.dragged)
-        {
-            if items.len() >= MAX_PLACED {
-                return Err(format!("a group can have {MAX_PLACED} quick actions: remove one first"));
-            }
-            items.push(drop.dragged.clone());
-            self.resolve_unidd_items(items, drop.id)?;
-            self.save_existing(group, &to, drop.id)?;
-        }
-        let after: Vec<Placed> = drop.before.iter().filter(|p| *p != drop.dragged).cloned().collect();
-        self.arrange(drop.surface, drop.before, after, drop.id)
-    }
-
-    fn create_group_from_pair(&mut self, drop: &GroupDrop<'_>) -> Result<(), String> {
-        let mut items = vec![drop.target.clone(), drop.dragged.clone()];
-        self.resolve_unidd_items(&mut items, drop.id)?;
-        let def = Definition {
-            label: drop.new_label.to_string(),
-            does: Does::Group { items, icon: ChosenIcon::Glyph(Glyph::Star), tint: Tint::Blue },
-            machines: Machines::Every,
-        };
-        let handle = self.save_new(&def, drop.id)?;
-        let mut after = Vec::with_capacity(drop.before.len());
-        for entry in drop.before {
-            if entry == drop.dragged {
-                continue;
-            }
-            if entry == drop.target {
-                after.push(Placed::Action(handle.clone()));
-            } else {
-                after.push(entry.clone());
-            }
-        }
-        self.arrange(drop.surface, drop.before, after, drop.id)
-    }
-
-    fn ungroup(&mut self, surface: Surface, before: &[Placed], group: &Action, id: &str) -> Result<(), String> {
-        self.check_seen(surface, before)?;
-        let Does::Group { items, .. } = &group.definition.does else {
-            return Err("only a group can be ungrouped".into());
-        };
-        let placed = Placed::Action(group.handle.clone());
-        let after = self.unpack_group_list(surface, before, &placed, items);
-        self.arrange(surface, before, after, id)?;
-        let used_elsewhere =
-            Surface::ALL.into_iter().any(|s| s != surface && self.meant.surfaces.list(s).contains(&placed));
-        if !used_elsewhere {
-            self.delete(group)?;
-        }
-        Ok(())
-    }
-
-    fn unpack_group_list(&self, surface: Surface, before: &[Placed], placed: &Placed, items: &[Placed]) -> Vec<Placed> {
-        let mut after = Vec::new();
-        for entry in before {
-            if entry == placed {
-                self.push_unpacked(surface, before, items, &mut after);
-            } else if !after.contains(entry) && after.len() < MAX_PLACED {
-                after.push(entry.clone());
-            }
-        }
-        after
-    }
-
-    fn push_unpacked(&self, surface: Surface, before: &[Placed], items: &[Placed], after: &mut Vec<Placed>) {
-        for member in items {
-            let incompatible = surface.is_row() && self.placed_needs_pane(member);
-            if !incompatible && !after.contains(member) && !before.contains(member) && after.len() < MAX_PLACED {
-                after.push(member.clone());
-            }
-        }
-    }
-
-    fn is_group_placed(&self, placed: &Placed) -> bool {
-        let Placed::Action(id) = placed else { return false };
-        self.meant.actions.iter().any(|a| a.handle == *id && a.definition.does.is_group())
-    }
-
-    fn placed_needs_pane(&self, placed: &Placed) -> bool {
-        match placed {
-            Placed::Action(id) => self.meant.actions.iter().any(|a| a.handle == *id && a.definition.does.needs_pane()),
-            Placed::Builtin(b) => Does::Builtin(*b).needs_pane(),
-            Placed::Panel(p) => Does::Panel(*p).needs_pane(),
-            _ => false,
-        }
-    }
-
-    /// Assign real ids in `actions.toml` to any hand-written `~...` action
-    /// handles being placed onto a surface or into a group (M4).
-    fn resolve_unidd_items(&mut self, items: &mut [Placed], base_id: &str) -> Result<(), String> {
-        for item in items.iter_mut() {
-            let Placed::Action(handle) = item else { continue };
-            if !handle.starts_with('~') {
-                continue;
-            }
-            let Some(i) = self.meant.actions.iter().position(|a| a.handle == *handle) else { continue };
-            let fresh = parse_to_edit(&self.text)?;
-            let Some(place) = fresh.places.get(i) else { continue };
-            let assigned = self.next_id(base_id);
-            self.text = edit_entry::assign_id(&self.text, place, &assigned);
-            self.meant.actions[i].handle = assigned.clone();
-            self.meant.places[i].known_by_id = true;
-            *handle = assigned;
-        }
-        Ok(())
-    }
-
-    fn next_id(&mut self, base: &str) -> String {
-        let seq = self.id_seq;
-        self.id_seq += 1;
-        if seq == 0 {
-            return base.to_string();
-        }
-        format!("{base}_{seq}")
     }
 
     fn reset(&mut self, surface: Surface, before: &[Placed]) -> Result<(), String> {
@@ -340,10 +187,10 @@ impl Edit {
                 && read.surfaces.show_detected_agents == self.meant.surfaces.show_detected_agents
                 && Surface::ALL.iter().all(|s| read.surfaces.list(*s).starts_with(self.meant.surfaces.list(*s)))
         });
-        if said {
-            Ok(self.text)
-        } else {
-            Err(format!("{FILE} is written in a way this can't be changed in: {BY_HAND}"))
-        }
+        if said { Ok(self.text) } else { Err(cannot_be_changed()) }
     }
+}
+
+fn cannot_be_changed() -> String {
+    format!("{FILE} is written in a way this can't be changed in: {BY_HAND}")
 }
