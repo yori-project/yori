@@ -1,0 +1,45 @@
+# Builds the two programs that put a Mac disk image together on Linux, away
+# from the job that holds the signing keys (docs/designs/linux-signing.md).
+name: Disk image tools
+
+on:
+  workflow_call:
+    outputs:
+      sums:
+        description: SHA-256 of each program
+        value: ${{ jobs.build.outputs.sums }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      sums: ${{ steps.build.outputs.sums }}
+    steps:
+      - name: build libdmg-hfsplus
+        id: build
+        env:
+          COMMIT: fa1f1561cad074f5bd75811d3914a4d6191679e1
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake g++ make zlib1g-dev libbz2-dev liblzma-dev libssl-dev
+          git init -q source
+          git -C source fetch -q --depth 1 https://github.com/mozilla/libdmg-hfsplus "$COMMIT"
+          git -C source checkout -q FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$COMMIT"
+          cmake -S source -B build -DCMAKE_BUILD_TYPE=Release
+          make -C build -j"$(nproc)"
+          mkdir tools
+          cp build/dmg/dmg build/hfs/hfsplus tools/
+          sums="$(cd tools && sha256sum dmg hfsplus)"
+          { echo "sums<<END_OF_SUMS"; echo "$sums"; echo "END_OF_SUMS"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-tools
+          path: tools/
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true

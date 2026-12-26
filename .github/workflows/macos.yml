@@ -17,7 +17,7 @@ jobs:
   macos:
     # The repository variable MACOS_RUNNER sends the read-only macOS build and
     # check job to a self-hosted Mac (docs/engineering/releases.md). Signing
-    # and verification always stay on hosted macos-15.
+    # and verification always stay on hosted machines.
     runs-on: ${{ vars.MACOS_RUNNER || 'macos-15' }}
     timeout-minutes: 75
     env:
