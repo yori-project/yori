@@ -36,7 +36,48 @@ impl Workspace {
                 let before = self.quick_actions.file.surfaces.list(surface).to_vec();
                 self.quick_actions.write(Change::Reset { surface, before });
             }
+            QuickOp::Group { surface, target, dragged } => self.quick_action_group(surface, target, dragged),
+            QuickOp::Ungroup { surface, group_id } => self.quick_action_ungroup(surface, &group_id),
         }
+    }
+
+    fn quick_action_group(&mut self, surface: Surface, target: Placed, dragged: Placed) {
+        let before = self.quick_actions.file.surfaces.list(surface).to_vec();
+        if target == dragged || !before.contains(&target) || !before.contains(&dragged) {
+            return;
+        }
+        let target_is_group = matches!(&target, Placed::Action(id) if self
+            .quick_actions
+            .file
+            .find(id)
+            .is_some_and(|a| a.definition.does.is_group()));
+        if !target_is_group {
+            let existing: Vec<String> = self
+                .quick_actions
+                .file
+                .actions
+                .iter()
+                .filter(|a| a.definition.does.is_group())
+                .map(|a| a.handle.clone())
+                .collect();
+            self.quick_actions.open_new_group_after = Some(existing);
+        }
+        self.quick_actions.write(Change::GroupOnSurface {
+            surface,
+            before,
+            target,
+            dragged,
+            new_label: "New group".into(),
+        });
+    }
+
+    fn quick_action_ungroup(&mut self, surface: Surface, group_id: &str) {
+        let Some(group) = self.quick_actions.file.find(group_id).cloned() else { return };
+        if !group.definition.does.is_group() {
+            return;
+        }
+        let before = self.quick_actions.file.surfaces.list(surface).to_vec();
+        self.quick_actions.write(Change::Ungroup { surface, before, group });
     }
 
     fn quick_action_add(&mut self, surface: Surface, placed: Placed) {

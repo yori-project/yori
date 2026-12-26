@@ -3,7 +3,7 @@
 
 use super::Hit;
 use crate::model::keymap::Platform;
-use crate::model::quick_actions::{ChosenIcon, Placed, QuickStart, Surface};
+use crate::model::quick_actions::{ChosenIcon, QuickStart, Surface};
 use crate::model::workspace::{MoveTo, QuickOp};
 use crate::ui::App;
 use crate::ui::drag::Drag;
@@ -63,36 +63,11 @@ impl App {
         true
     }
 
-    fn open_quick_action_edit(&mut self, id: &str) {
+    pub(super) fn open_quick_action_edit(&mut self, id: &str) {
         self.read_installed_extensions();
         if let Some(action) = self.workspace.quick_actions.file.find(id).cloned() {
             self.workspace.start_quick_action_draft(QuickStart::Edit(action));
         }
-    }
-
-    /// Finish a placed-row press or drag-to-reorder in Settings → Quick actions (M9).
-    pub(in crate::ui) fn quick_action_row_released(&mut self, surface: Surface, placed: Placed, moved: bool, y: f32) {
-        if !moved {
-            if let Placed::Action(id) = placed {
-                self.open_quick_action_edit(&id);
-            }
-            self.redraw();
-            return;
-        }
-        let rows: Vec<(Placed, f32)> = self
-            .ui()
-            .scene
-            .hits
-            .iter()
-            .filter_map(|h| match &h.target {
-                Target::QuickActionsSettings(Hit::Row(p)) => Some((p.clone(), h.rect.y + h.rect.h / 2.0)),
-                _ => None,
-            })
-            .collect();
-        if let Some(dest) = drag_drop_index(&rows, &placed, y) {
-            self.workspace.quick_action_op(QuickOp::Move { surface, placed, to: MoveTo::Index(dest) });
-        }
-        self.redraw();
     }
 
     fn press_quick_form_hit(&mut self, hit: Hit, at: (f32, f32)) {
@@ -144,6 +119,10 @@ impl App {
             Hit::Save => self.workspace.save_quick_action_draft(self.paste_reading),
             Hit::Cancel => self.workspace.cancel_quick_action_draft(),
             Hit::Delete(id) => self.workspace.ask_to_delete_quick_action(&id),
+            Hit::Ungroup(id) => {
+                let surface = self.workspace.quick_actions.surface;
+                self.workspace.quick_action_op(QuickOp::Ungroup { surface, group_id: id });
+            }
             _ => {}
         }
     }
@@ -381,17 +360,4 @@ impl App {
             self.redraw();
         }
     }
-}
-
-/// Target insertion index when dragging `dragged` to `y` among placed rows
-/// `(item, midpoint_y)`. Counts only other rows above `y` so removing `dragged`
-/// first lands at the exact slot between neighbours, and dropping on its own
-/// row returns `None` (M9).
-pub(super) fn drag_drop_index(rows: &[(Placed, f32)], dragged: &Placed, y: f32) -> Option<usize> {
-    if rows.len() < 2 {
-        return None;
-    }
-    let from = rows.iter().position(|(p, _)| p == dragged)?;
-    let dest = rows.iter().filter(|(p, mid)| p != dragged && y > *mid).count();
-    (dest != from).then_some(dest)
 }

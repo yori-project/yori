@@ -50,6 +50,8 @@ pub struct Form<'a> {
     /// The voices Echo may read in, `(identifier, name)`: none where the
     /// app has no voice, and then no row.
     pub voices: &'a [(String, String)],
+    /// Active drag in Settings → Quick actions, for live reorder/group feedback.
+    pub quick_drag: Option<(crate::model::quick_actions::Surface, &'a crate::model::quick_actions::Placed)>,
 }
 
 /// How writing a setting to `settings.toml`, or a change to

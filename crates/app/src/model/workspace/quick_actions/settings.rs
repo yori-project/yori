@@ -278,12 +278,14 @@ impl Workspace {
         let waiting = self.take_waiting_after_draft();
         self.quick_actions.said = Some(result.clone());
         if let Err(why) = result {
+            self.quick_actions.open_new_group_after = None;
             self.quick_actions.pending_ops.clear();
             self.set_quick_draft_error(why);
             self.stay_with_the_draft(waiting);
             return;
         }
         self.quick_actions.draft = None;
+        let open_new_group = self.quick_actions.open_new_group_after.take();
         while !self.quick_actions.is_writing()
             && let Some(op) = self.quick_actions.pending_ops.pop_front()
         {
@@ -297,6 +299,27 @@ impl Workspace {
         }
         if let Some(next) = waiting {
             self.go_on(next);
+            return;
+        }
+        self.open_newly_created_group(open_new_group);
+    }
+
+    fn open_newly_created_group(&mut self, before_groups: Option<Vec<String>>) {
+        let Some(before_groups) = before_groups else { return };
+        let Some(created) = self
+            .quick_actions
+            .file
+            .actions
+            .iter()
+            .rev()
+            .find(|a| a.definition.does.is_group() && !before_groups.contains(&a.handle))
+            .cloned()
+        else {
+            return;
+        };
+        self.start_quick_action_draft(QuickStart::Edit(created));
+        if let Some(draft) = self.quick_actions.draft.as_mut() {
+            draft.label.editor.select_all();
         }
     }
 

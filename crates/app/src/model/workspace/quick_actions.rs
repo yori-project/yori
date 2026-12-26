@@ -67,6 +67,9 @@ pub struct QuickActionsRead {
     pub icon_chooser_draft: Option<u64>,
     /// Draft number waiting on an in-flight `config.add_icon` copy (M6).
     pub pending_icon_draft: Option<u64>,
+    /// Group handles that existed before a drag-to-group write, so once the
+    /// write succeeds the newly created group opens for naming/icon editing.
+    pub(super) open_new_group_after: Option<Vec<String>>,
     /// Monotonic draft counter.
     pub(super) drafts: u64,
 }

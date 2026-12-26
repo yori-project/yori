@@ -51,6 +51,23 @@ pub enum QuickOp {
     },
     /// Reset `surface` back to its default list.
     Reset(Surface),
+    /// Drag-and-drop `dragged` onto `target` on `surface` to create a group or
+    /// add `dragged` into an existing group.
+    Group {
+        /// Target surface.
+        surface: Surface,
+        /// Row dropped onto.
+        target: Placed,
+        /// Row dragged.
+        dragged: Placed,
+    },
+    /// Unpack `group_id`'s items back onto `surface`.
+    Ungroup {
+        /// Target surface.
+        surface: Surface,
+        /// Group handle.
+        group_id: String,
+    },
 }
 
 /// What goes on once the draft may be left.

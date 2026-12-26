@@ -65,6 +65,10 @@ impl App {
                 problems: &self.workspace.problems,
                 agents: installed_agents(&self.workspace),
                 voices: self.workspace.echo.voices(),
+                quick_drag: match &ui.drag {
+                    Some(Drag::QuickActionRow { surface, placed, moved: true, .. }) => Some((*surface, placed)),
+                    _ => None,
+                },
             }),
             files: files::Editing {
                 renaming: match &ui.field {

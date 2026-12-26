@@ -2,6 +2,7 @@
 //! controls, segmented surface switcher (including Top bar beside `⌘K`), live
 //! preview strip, placed & library lists, and dedicated Group / Action editors.
 
+mod drag_drop;
 mod form;
 mod group_form;
 mod icons;
@@ -119,6 +120,8 @@ pub enum Hit {
     Cancel,
     /// Ask to delete an action from `actions.toml`.
     Delete(String),
+    /// Unpack a group back into standalone actions on the current surface.
+    Ungroup(String),
 }
 
 /// Draw Settings → Quick actions in `column`; returns bottom y.

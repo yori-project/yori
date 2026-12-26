@@ -1,12 +1,13 @@
 //! Placed actions list (drag-to-reorder + compact controls) and "Add existing"
 //! library list in Settings → Quick actions.
 
+use super::drag_drop::{DropAction, RowBand, drag_drop_target, reorder_line_y};
 use super::{
     Btn, CARD_RADIUS, GAP, Hit, IconBtn, PAD, ROW_RADIUS, SMALL_BTN, Tone, draw_button_with_tip, draw_grip,
     draw_icon_btn, fitted_text, shown_text,
 };
 use crate::model::layout::Rect;
-use crate::model::quick_actions::{Builtin, Does, Machines, Placed, REPOSITORIES, Surface};
+use crate::model::quick_actions::{Builtin, Does, Machines, Placed, REPOSITORIES, Surface, Tint};
 use crate::model::workspace::Workspace;
 use crate::model::workspace::quick_actions::{ActionLook, panel_title};
 use crate::ui::canvas::{Canvas, Type};
@@ -34,7 +35,7 @@ fn draw_placed_card(c: &mut Canvas, w: &Workspace, surface: Surface, placed: &[P
     let mut y = draw_card_header(
         c,
         &format!("On {}", surface.label()),
-        if placed.is_empty() { "" } else { "Drag or use arrows" },
+        if placed.is_empty() { "" } else { "Drag onto row = group · edge = reorder" },
         card,
     );
     if placed.is_empty() {
@@ -47,18 +48,65 @@ fn draw_placed_card(c: &mut Canvas, w: &Workspace, surface: Surface, placed: &[P
         );
         return card.bottom();
     }
+    let drag_state = active_drag_state(c, w, surface, placed, y);
     let count = placed.len();
     for (i, item) in placed.iter().enumerate() {
         let at = Rect::new(card.x + 8.0, y, card.w - 16.0, ROW_H);
-        draw_placed_row(c, w, item, RowSlot { index: i, total: count }, at);
+        draw_placed_row(c, w, item, RowSlot { index: i, total: count, drag: &drag_state }, at);
         y += ROW_H;
+    }
+    if let Some(line_y) = drag_state.reorder_line {
+        draw_reorder_line(c, card.x + 12.0, card.w - 24.0, line_y);
     }
     card.bottom()
 }
 
-struct RowSlot {
+struct DragVisual {
+    dragged: Option<Placed>,
+    group_target: Option<Placed>,
+    reorder_line: Option<f32>,
+}
+
+fn active_drag_state(c: &Canvas, w: &Workspace, surface: Surface, placed: &[Placed], list_y: f32) -> DragVisual {
+    let empty = DragVisual { dragged: None, group_target: None, reorder_line: None };
+    let Some((drag_surface, dragged)) = c.look.form.as_ref().and_then(|f| f.quick_drag) else { return empty };
+    if drag_surface != surface {
+        return empty;
+    }
+    let (_, py) = c.look.pointer;
+    let bands: Vec<RowBand<'_>> = placed
+        .iter()
+        .enumerate()
+        .map(|(i, p)| RowBand { placed: p, top: list_y + i as f32 * ROW_H, bottom: list_y + (i + 1) as f32 * ROW_H })
+        .collect();
+    let dragged_is_group = is_group_item(w, dragged);
+    match drag_drop_target(&bands, dragged, dragged_is_group, py) {
+        Some(DropAction::GroupOnto(target)) => {
+            DragVisual { dragged: Some(dragged.clone()), group_target: Some(target), reorder_line: None }
+        }
+        Some(DropAction::Reorder(dest)) => DragVisual {
+            dragged: Some(dragged.clone()),
+            group_target: None,
+            reorder_line: reorder_line_y(&bands, dragged, dest),
+        },
+        None => DragVisual { dragged: Some(dragged.clone()), ..empty },
+    }
+}
+
+fn is_group_item(w: &Workspace, item: &Placed) -> bool {
+    matches!(item, Placed::Action(id) if w.quick_actions.file.find(id).is_some_and(|a| a.definition.does.is_group()))
+}
+
+fn draw_reorder_line(c: &mut Canvas, x: f32, width: f32, y: f32) {
+    let accent = c.ui().accent;
+    c.s.rect(Rect::new(x, y - 1.25, width, 2.5), accent, 1.25);
+    c.s.dot(x, y, 4.0, accent);
+}
+
+struct RowSlot<'a> {
     index: usize,
     total: usize,
+    drag: &'a DragVisual,
 }
 
 fn draw_card_header(c: &mut Canvas, title: &str, hint: &str, card: Rect) -> f32 {
@@ -77,8 +125,11 @@ fn draw_card_header(c: &mut Canvas, title: &str, hint: &str, card: Rect) -> f32 
     card.y + 38.0
 }
 
-fn draw_placed_row(c: &mut Canvas, w: &Workspace, item: &Placed, slot: RowSlot, at: Rect) {
+fn draw_placed_row(c: &mut Canvas, w: &Workspace, item: &Placed, slot: RowSlot<'_>, at: Rect) {
     let ui = c.ui();
+    let is_drop_target = slot.drag.group_target.as_ref() == Some(item);
+    let is_dragged = slot.drag.dragged.as_ref() == Some(item);
+    let target_is_group = is_group_item(w, item);
     let editing = match (&w.quick_actions.draft, item) {
         (Some(d), Placed::Action(id)) => d.editing.as_ref().is_some_and(|a| a.handle == *id),
         _ => false,
@@ -86,26 +137,33 @@ fn draw_placed_row(c: &mut Canvas, w: &Workspace, item: &Placed, slot: RowSlot, 
     let selected =
         w.quick_actions_shown() && w.quick_actions.draft.is_none() && w.quick_actions.row.as_ref() == Some(item);
     let row_target = Target::QuickActionsSettings(Hit::Row(item.clone()));
-    let hovered = c.look.hover.as_ref() == Some(&row_target);
-    if editing {
-        c.s.boxed(at, over(ui.accent.with_alpha(0.14), ui.pane), ui.accent.with_alpha(0.45), 1.0, ROW_RADIUS);
-    } else if selected || hovered {
-        let alpha = if selected { 0.1 } else { 0.06 };
-        c.s.rect(at, over(ui.text.with_alpha(alpha), ui.pane), ROW_RADIUS);
-    }
+    let hovered = slot.drag.dragged.is_none() && c.look.hover.as_ref() == Some(&row_target);
+    draw_row_backdrop(
+        c,
+        at,
+        RowVisual { is_drop_target, target_is_group, is_dragged, editing, lit: selected || hovered },
+    );
     draw_grip(c, at.x + 10.0, at.y + at.h / 2.0);
     let (name, sub, look) = describe_placed(w, item);
     if let Some(look) = look {
         let icon = Rect::new(at.x + 22.0, at.y + (at.h - 18.0) / 2.0, 18.0, 18.0);
-        draw_action_look(c, &look, icon, false);
+        draw_action_look(c, &look, icon, is_dragged);
+    }
+    if is_drop_target {
+        draw_drop_badge(c, at, &name, target_is_group);
     }
     let btn_y = at.y + (at.h - SMALL_BTN) / 2.0;
     let rem = Rect::new(at.right() - 30.0, btn_y, SMALL_BTN, SMALL_BTN);
     let down = Rect::new(rem.x - 28.0, btn_y, SMALL_BTN, SMALL_BTN);
     let up = Rect::new(down.x - 28.0, btn_y, SMALL_BTN, SMALL_BTN);
     let text_x = at.x + 48.0;
-    let text_w = (up.x - 8.0 - text_x).max(0.0);
-    let main_t = Type { face: Face::UiMedium, size: c.look.ui_size * 12.5 / 13.0, colour: ui.text };
+    let right_limit = if is_drop_target { at.right() - 128.0 } else { up.x - 8.0 };
+    let text_w = (right_limit - text_x).max(0.0);
+    let main_t = Type {
+        face: Face::UiMedium,
+        size: c.look.ui_size * 12.5 / 13.0,
+        colour: if is_dragged { ui.muted } else { ui.text },
+    };
     fitted_text(c, Rect::new(text_x, at.y + 6.0, text_w, 18.0), main_t, &name);
     let sub_t = Type { face: Face::Ui, size: c.look.ui_size * 11.0 / 13.0, colour: ui.muted };
     fitted_text(c, Rect::new(text_x, at.y + 24.0, text_w, 16.0), sub_t, &sub);
@@ -114,16 +172,61 @@ fn draw_placed_row(c: &mut Canvas, w: &Workspace, item: &Placed, slot: RowSlot, 
         _ => format!("Reorder {name}"),
     };
     c.s.hit_area(Rect::new(at.x, at.y, (up.x - at.x - 4.0).max(0.0), at.h), row_target, shown_text(c, label));
+    if !is_drop_target {
+        draw_row_controls(c, item, &name, &slot, RowBtns { up, down, rem });
+    }
+}
+
+struct RowVisual {
+    is_drop_target: bool,
+    target_is_group: bool,
+    is_dragged: bool,
+    editing: bool,
+    lit: bool,
+}
+
+struct RowBtns {
+    up: Rect,
+    down: Rect,
+    rem: Rect,
+}
+
+fn draw_row_backdrop(c: &mut Canvas, at: Rect, v: RowVisual) {
+    let ui = c.ui();
+    if v.is_drop_target {
+        let tint = if v.target_is_group { Tint::Green.colour(&c.look.theme.ui) } else { ui.accent };
+        c.s.boxed(at, over(tint.with_alpha(0.16), ui.pane), tint, 1.5, ROW_RADIUS);
+    } else if v.is_dragged {
+        c.s.boxed(at, over(ui.text.with_alpha(0.025), ui.pane), ui.border, 1.0, ROW_RADIUS);
+    } else if v.editing {
+        c.s.boxed(at, over(ui.accent.with_alpha(0.14), ui.pane), ui.accent.with_alpha(0.45), 1.0, ROW_RADIUS);
+    } else if v.lit {
+        c.s.rect(at, over(ui.text.with_alpha(0.08), ui.pane), ROW_RADIUS);
+    }
+}
+
+fn draw_drop_badge(c: &mut Canvas, at: Rect, target_name: &str, target_is_group: bool) {
+    let ui = c.ui();
+    let label = if target_is_group { format!("+ Add to {target_name}") } else { "Drop to group".into() };
+    let bg = if target_is_group { Tint::Green.colour(&c.look.theme.ui) } else { ui.accent };
+    let set = Type { face: Face::UiSemibold, size: c.look.ui_size * 10.5 / 13.0, colour: ui.text_on_accent };
+    let w = (c.measure(set, &label) + 16.0).min(120.0);
+    let badge = Rect::new(at.right() - w - 8.0, at.y + (at.h - 22.0) / 2.0, w, 22.0);
+    c.s.rect(badge, bg, 11.0);
+    fitted_text(c, Rect::new(badge.x + 8.0, badge.y, (badge.w - 16.0).max(0.0), badge.h), set, &label);
+}
+
+fn draw_row_controls(c: &mut Canvas, item: &Placed, name: &str, slot: &RowSlot<'_>, btns: RowBtns) {
     if slot.index > 0 {
         let tip = format!("Move {name} up");
-        draw_icon_btn(c, up, IconBtn { glyph: "↑", tip: &tip, hit: Hit::MoveUp(item.clone()), danger: false });
+        draw_icon_btn(c, btns.up, IconBtn { glyph: "↑", tip: &tip, hit: Hit::MoveUp(item.clone()), danger: false });
     }
     if slot.index + 1 < slot.total {
         let tip = format!("Move {name} down");
-        draw_icon_btn(c, down, IconBtn { glyph: "↓", tip: &tip, hit: Hit::MoveDown(item.clone()), danger: false });
+        draw_icon_btn(c, btns.down, IconBtn { glyph: "↓", tip: &tip, hit: Hit::MoveDown(item.clone()), danger: false });
     }
     let tip = format!("Remove {name}");
-    draw_icon_btn(c, rem, IconBtn { glyph: "×", tip: &tip, hit: Hit::Remove(item.clone()), danger: true });
+    draw_icon_btn(c, btns.rem, IconBtn { glyph: "×", tip: &tip, hit: Hit::Remove(item.clone()), danger: true });
 }
 
 fn draw_unplaced_card(c: &mut Canvas, w: &Workspace, surface: Surface, unplaced: &[Placed], column: Rect) -> f32 {

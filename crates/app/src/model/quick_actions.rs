@@ -219,6 +219,31 @@ pub enum Change {
         /// The list as the person saw it.
         before: Vec<Placed>,
     },
+    /// Drag `dragged` onto `target` on `surface`: appends `dragged` to `target`
+    /// if `target` is already a group, otherwise creates a new group holding
+    /// `[target, dragged]` in `target`'s slot.
+    GroupOnSurface {
+        /// Surface where the drop happened.
+        surface: Surface,
+        /// The surface's list as the person saw it.
+        before: Vec<Placed>,
+        /// The row dropped onto.
+        target: Placed,
+        /// The row dragged.
+        dragged: Placed,
+        /// Default label for a newly created group.
+        new_label: String,
+    },
+    /// Unpack `group`'s items onto `surface` in place of `group`, deleting
+    /// `group` if no other surface uses it.
+    Ungroup {
+        /// Surface where the group is unpacked.
+        surface: Surface,
+        /// The surface's list as the person saw it.
+        before: Vec<Placed>,
+        /// The group action as the person saw it.
+        group: Action,
+    },
 }
 
 /// Whether a saved action is in a surface's list.

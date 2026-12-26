@@ -611,3 +611,99 @@ top_bar = [\"agents\", \"panel:worktrees\"]
         assert_eq!(Placed::parse(&item.word()), Some(item));
     }
 }
+
+#[test]
+fn drag_group_creates_and_appends_and_refuses_nesting() {
+    let text = "\
+[surfaces]
+top_bar = [\"agent:claude-code\", \"agent:codex\", \"agent:antigravity\", \"panel:changes\"]
+";
+    let read = parse(text, &Surfaces::default()).unwrap();
+    let step1 = apply(
+        text,
+        &Change::GroupOnSurface {
+            surface: Surface::TopBar,
+            before: read.surfaces.list(Surface::TopBar).to_vec(),
+            target: Placed::Agent("claude-code".into()),
+            dragged: Placed::Agent("codex".into()),
+            new_label: "New group".into(),
+        },
+        "grp1",
+    )
+    .unwrap();
+    let p1 = parse(&step1, &Surfaces::default()).unwrap();
+    assert_eq!(
+        p1.surfaces.list(Surface::TopBar),
+        &[Placed::Action("grp1".into()), Placed::Agent("antigravity".into()), Placed::Panel(Panel::Changes)]
+    );
+
+    let step2 = apply(
+        &step1,
+        &Change::GroupOnSurface {
+            surface: Surface::TopBar,
+            before: p1.surfaces.list(Surface::TopBar).to_vec(),
+            target: Placed::Action("grp1".into()),
+            dragged: Placed::Agent("antigravity".into()),
+            new_label: "unused".into(),
+        },
+        "grp2",
+    )
+    .unwrap();
+    let p2 = parse(&step2, &Surfaces::default()).unwrap();
+    assert_eq!(p2.surfaces.list(Surface::TopBar), &[Placed::Action("grp1".into()), Placed::Panel(Panel::Changes)]);
+    let grp = p2.actions.iter().find(|a| a.handle == "grp1").unwrap();
+    assert_eq!(
+        grp.definition.does,
+        Does::Group {
+            items: vec![
+                Placed::Agent("claude-code".into()),
+                Placed::Agent("codex".into()),
+                Placed::Agent("antigravity".into()),
+            ],
+            icon: ChosenIcon::Glyph(Glyph::Star),
+            tint: Tint::Blue,
+        }
+    );
+
+    let err = apply(
+        &step2,
+        &Change::GroupOnSurface {
+            surface: Surface::TopBar,
+            before: p2.surfaces.list(Surface::TopBar).to_vec(),
+            target: Placed::Panel(Panel::Changes),
+            dragged: Placed::Action("grp1".into()),
+            new_label: "unused".into(),
+        },
+        "grp3",
+    )
+    .unwrap_err();
+    assert!(err.contains("groups can't contain other groups"), "{err}");
+}
+
+#[test]
+fn ungroup_unpacks_items_and_deletes_single_surface_group() {
+    let text = "\
+[[action]]
+id = \"agents\"
+label = \"Agents\"
+kind = \"group\"
+items = [\"agent:claude-code\", \"agent:codex\"]
+
+[surfaces]
+top_bar = [\"agents\", \"panel:changes\"]
+";
+    let read = parse(text, &Surfaces::default()).unwrap();
+    let group = read.actions.iter().find(|a| a.handle == "agents").unwrap().clone();
+    let out = apply(
+        text,
+        &Change::Ungroup { surface: Surface::TopBar, before: read.surfaces.list(Surface::TopBar).to_vec(), group },
+        "unused",
+    )
+    .unwrap();
+    let parsed = parse(&out, &Surfaces::default()).unwrap();
+    assert_eq!(
+        parsed.surfaces.list(Surface::TopBar),
+        &[Placed::Agent("claude-code".into()), Placed::Agent("codex".into()), Placed::Panel(Panel::Changes)]
+    );
+    assert!(parsed.actions.is_empty(), "single-surface group should be deleted after ungroup: {:?}", parsed.actions);
+}

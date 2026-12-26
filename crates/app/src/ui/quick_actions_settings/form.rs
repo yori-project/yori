@@ -345,18 +345,38 @@ pub(super) fn draw_form_footer(c: &mut Canvas, draft: &QuickActionDraft, save_la
     let cancel_w = button_width(c, "Cancel");
     let cancel_btn = Btn { label: "Cancel", tip: "Cancel quick action", hit: Hit::Cancel, tone: Tone::Subtle };
     draw_button_with_tip(c, Rect::new(area.x + save_w + 8.0, y, cancel_w, BUTTON), cancel_btn);
-    if let Some(action) = &draft.editing {
-        let del_w = button_width(c, "Delete");
-        let del_tip = format!("Delete {}", action.definition.label);
-        let del_btn =
-            Btn { label: "Delete", tip: &del_tip, hit: Hit::Delete(action.handle.clone()), tone: Tone::Danger };
-        let dx = area.right() - del_w;
-        if dx >= area.x + save_w + cancel_w + 16.0 {
-            draw_button_with_tip(c, Rect::new(dx, y, del_w, BUTTON), del_btn);
-        } else {
-            draw_button_with_tip(c, Rect::new(area.x, y + BUTTON + 8.0, del_w, BUTTON), del_btn);
-            return y + 2.0 * BUTTON + 8.0;
-        }
+    let Some(action) = &draft.editing else { return y + BUTTON };
+    let room = FooterRoom { area, y, left_used: save_w + cancel_w + 16.0 };
+    draw_footer_danger_buttons(c, action, draft.is_group(), room)
+}
+
+struct FooterRoom {
+    area: Rect,
+    y: f32,
+    left_used: f32,
+}
+
+fn draw_footer_danger_buttons(
+    c: &mut Canvas,
+    action: &crate::model::quick_actions::Action,
+    is_group: bool,
+    room: FooterRoom,
+) -> f32 {
+    let del_w = button_width(c, "Delete");
+    let del_tip = format!("Delete {}", action.definition.label);
+    let del_btn = Btn { label: "Delete", tip: &del_tip, hit: Hit::Delete(action.handle.clone()), tone: Tone::Danger };
+    let ug_w = if is_group { button_width(c, "Ungroup") + 8.0 } else { 0.0 };
+    let needed = del_w + ug_w;
+    let same_row = room.area.w - room.left_used >= needed;
+    let (row_y, mut x) =
+        if same_row { (room.y, room.area.right() - needed) } else { (room.y + BUTTON + 8.0, room.area.x) };
+    if is_group {
+        let w = button_width(c, "Ungroup");
+        let tip = format!("Ungroup {}", action.definition.label);
+        let btn = Btn { label: "Ungroup", tip: &tip, hit: Hit::Ungroup(action.handle.clone()), tone: Tone::Subtle };
+        draw_button_with_tip(c, Rect::new(x, row_y, w, BUTTON), btn);
+        x += w + 8.0;
     }
-    y + BUTTON
+    draw_button_with_tip(c, Rect::new(x, row_y, del_w, BUTTON), del_btn);
+    row_y + BUTTON
 }

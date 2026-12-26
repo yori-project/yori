@@ -5,7 +5,8 @@
 
 use super::parse::{Parsed, parse_to_edit};
 use super::{
-    Action, Change, Definition, Does, FILE, MAX_ACTIONS, MAX_PLACED, Membership, Placed, Surface, edit_entry, edit_list,
+    Action, Change, ChosenIcon, Definition, Does, FILE, Glyph, MAX_ACTIONS, MAX_PLACED, Machines, Membership, Placed,
+    Surface, Tint, edit_entry, edit_list,
 };
 use crate::model::entry_id::handle_of;
 use crate::model::toml_text::BY_HAND;
@@ -14,13 +15,18 @@ use crate::model::toml_text::BY_HAND;
 /// says why nothing was changed.
 pub fn apply(text: &str, change: &Change, id: &str) -> Result<String, String> {
     let mut edit = Edit { text: text.to_string(), meant: parse_to_edit(text)?, id_seq: 0 };
-    match change {
-        Change::Save { from, to, lists } => edit.save(from.as_ref(), to, lists, id)?,
-        Change::Delete(action) => edit.delete(action)?,
-        Change::Arrange { surface, before, after } => edit.arrange(*surface, before, after.clone(), id)?,
-        Change::Reset { surface, before } => edit.reset(*surface, before)?,
-    }
+    edit.apply_change(change, id)?;
     edit.checked()
+}
+
+/// A drag-and-drop grouping request on one surface.
+struct GroupDrop<'a> {
+    surface: Surface,
+    before: &'a [Placed],
+    target: &'a Placed,
+    dragged: &'a Placed,
+    new_label: &'a str,
+    id: &'a str,
 }
 
 /// A change being made.
@@ -36,6 +42,19 @@ struct Edit {
 }
 
 impl Edit {
+    fn apply_change(&mut self, change: &Change, id: &str) -> Result<(), String> {
+        match change {
+            Change::Save { from, to, lists } => self.save(from.as_ref(), to, lists, id),
+            Change::Delete(action) => self.delete(action),
+            Change::Arrange { surface, before, after } => self.arrange(*surface, before, after.clone(), id),
+            Change::Reset { surface, before } => self.reset(*surface, before),
+            Change::GroupOnSurface { surface, before, target, dragged, new_label } => {
+                self.group_on_surface(GroupDrop { surface: *surface, before, target, dragged, new_label, id })
+            }
+            Change::Ungroup { surface, before, group } => self.ungroup(*surface, before, group, id),
+        }
+    }
+
     fn save(&mut self, from: Option<&Action>, to: &Definition, lists: &[Membership], id: &str) -> Result<(), String> {
         let mut to = to.clone();
         if let Does::Group { items, .. } = &mut to.does {
@@ -144,6 +163,113 @@ impl Edit {
             self.meant.surfaces.set(surface, after);
         }
         Ok(())
+    }
+
+    fn group_on_surface(&mut self, drop: GroupDrop<'_>) -> Result<(), String> {
+        self.check_seen(drop.surface, drop.before)?;
+        if drop.target == drop.dragged {
+            return Ok(());
+        }
+        if self.is_group_placed(drop.dragged) {
+            return Err("groups can't contain other groups".into());
+        }
+        if let Placed::Action(group_id) = drop.target
+            && let Some(group) = self.meant.actions.iter().find(|a| a.handle == *group_id).cloned()
+            && group.definition.does.is_group()
+        {
+            return self.add_into_existing_group(&drop, &group);
+        }
+        self.create_group_from_pair(&drop)
+    }
+
+    fn add_into_existing_group(&mut self, drop: &GroupDrop<'_>, group: &Action) -> Result<(), String> {
+        let mut to = group.definition.clone();
+        if let Does::Group { items, .. } = &mut to.does
+            && !items.contains(drop.dragged)
+        {
+            if items.len() >= MAX_PLACED {
+                return Err(format!("a group can have {MAX_PLACED} quick actions: remove one first"));
+            }
+            items.push(drop.dragged.clone());
+            self.resolve_unidd_items(items, drop.id)?;
+            self.save_existing(group, &to, drop.id)?;
+        }
+        let after: Vec<Placed> = drop.before.iter().filter(|p| *p != drop.dragged).cloned().collect();
+        self.arrange(drop.surface, drop.before, after, drop.id)
+    }
+
+    fn create_group_from_pair(&mut self, drop: &GroupDrop<'_>) -> Result<(), String> {
+        let mut items = vec![drop.target.clone(), drop.dragged.clone()];
+        self.resolve_unidd_items(&mut items, drop.id)?;
+        let def = Definition {
+            label: drop.new_label.to_string(),
+            does: Does::Group { items, icon: ChosenIcon::Glyph(Glyph::Star), tint: Tint::Blue },
+            machines: Machines::Every,
+        };
+        let handle = self.save_new(&def, drop.id)?;
+        let mut after = Vec::with_capacity(drop.before.len());
+        for entry in drop.before {
+            if entry == drop.dragged {
+                continue;
+            }
+            if entry == drop.target {
+                after.push(Placed::Action(handle.clone()));
+            } else {
+                after.push(entry.clone());
+            }
+        }
+        self.arrange(drop.surface, drop.before, after, drop.id)
+    }
+
+    fn ungroup(&mut self, surface: Surface, before: &[Placed], group: &Action, id: &str) -> Result<(), String> {
+        self.check_seen(surface, before)?;
+        let Does::Group { items, .. } = &group.definition.does else {
+            return Err("only a group can be ungrouped".into());
+        };
+        let placed = Placed::Action(group.handle.clone());
+        let after = self.unpack_group_list(surface, before, &placed, items);
+        self.arrange(surface, before, after, id)?;
+        let used_elsewhere =
+            Surface::ALL.into_iter().any(|s| s != surface && self.meant.surfaces.list(s).contains(&placed));
+        if !used_elsewhere {
+            self.delete(group)?;
+        }
+        Ok(())
+    }
+
+    fn unpack_group_list(&self, surface: Surface, before: &[Placed], placed: &Placed, items: &[Placed]) -> Vec<Placed> {
+        let mut after = Vec::new();
+        for entry in before {
+            if entry == placed {
+                self.push_unpacked(surface, before, items, &mut after);
+            } else if !after.contains(entry) && after.len() < MAX_PLACED {
+                after.push(entry.clone());
+            }
+        }
+        after
+    }
+
+    fn push_unpacked(&self, surface: Surface, before: &[Placed], items: &[Placed], after: &mut Vec<Placed>) {
+        for member in items {
+            let incompatible = surface.is_row() && self.placed_needs_pane(member);
+            if !incompatible && !after.contains(member) && !before.contains(member) && after.len() < MAX_PLACED {
+                after.push(member.clone());
+            }
+        }
+    }
+
+    fn is_group_placed(&self, placed: &Placed) -> bool {
+        let Placed::Action(id) = placed else { return false };
+        self.meant.actions.iter().any(|a| a.handle == *id && a.definition.does.is_group())
+    }
+
+    fn placed_needs_pane(&self, placed: &Placed) -> bool {
+        match placed {
+            Placed::Action(id) => self.meant.actions.iter().any(|a| a.handle == *id && a.definition.does.needs_pane()),
+            Placed::Builtin(b) => Does::Builtin(*b).needs_pane(),
+            Placed::Panel(p) => Does::Panel(*p).needs_pane(),
+            _ => false,
+        }
     }
 
     /// Assign real ids in `actions.toml` to any hand-written `~...` action
