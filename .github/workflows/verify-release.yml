@@ -14,7 +14,10 @@ permissions:
 
 jobs:
   verify:
-    runs-on: macos-15
+    # Holds no keys, so a tag's check goes where MACOS_RUNNER says, like the
+    # build (docs/engineering/releases.md). A branch's always stays hosted:
+    # a self-hosted Mac takes releases only.
+    runs-on: ${{ github.ref_type == 'tag' && vars.MACOS_RUNNER || 'macos-15' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
