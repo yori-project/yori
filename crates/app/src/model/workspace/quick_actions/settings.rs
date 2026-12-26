@@ -192,7 +192,10 @@ impl Workspace {
             return true;
         }
         let found = self.snippets.list.iter().find(|s| {
-            !s.handle.starts_with('~') && s.name == pending.snippet.name && s.command == pending.snippet.command
+            !s.handle.starts_with('~')
+                && s.name == pending.snippet.name
+                && s.command == pending.snippet.command
+                && s.targeting == pending.snippet.targeting
         });
         let Some(assigned) = found else {
             self.quick_actions.writing = false;
@@ -281,14 +284,19 @@ impl Workspace {
             return;
         }
         self.quick_actions.draft = None;
-        if let Some(next) = waiting {
-            self.go_on(next);
-            return;
-        }
         while !self.quick_actions.is_writing()
             && let Some(op) = self.quick_actions.pending_ops.pop_front()
         {
             self.apply_quick_op(op);
+        }
+        if self.quick_actions.is_writing() {
+            if let Some(next) = waiting {
+                self.restore_waiting_after_draft(next);
+            }
+            return;
+        }
+        if let Some(next) = waiting {
+            self.go_on(next);
         }
     }
 

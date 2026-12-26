@@ -5,6 +5,8 @@ use super::super::Workspace;
 use super::super::ssh::EditorState;
 use super::dimmed::Dimmed;
 use super::spot::{PressedAt, RowSpot, Spot};
+use crate::language::messages::{files, machines, words};
+use crate::language::{Said, Theirs};
 use crate::model::catalog::{Kind, Mark};
 use crate::model::icon::Icon;
 use crate::model::machines::MachineId;
@@ -25,7 +27,7 @@ pub struct QuickButton {
     pub name: String,
     /// What it does here, for its tooltip and its accessible name; dimmed,
     /// why it can't.
-    pub tip: String,
+    pub tip: Said,
     /// How it looks.
     pub look: ActionLook,
     /// Why it can't run here.
@@ -119,18 +121,18 @@ impl Workspace {
         let command = self.command_of(&does);
         let name = label.clone().unwrap_or_else(|| self.own_name(&does, spot));
         let ready = match &label {
-            Some(label) => labelled(label, spot),
+            Some(label) => Said::AsSent(labelled(label, spot)),
             None => self.own_tip(&does, spot, dimmed.is_some()),
         };
         let tip = match (&dimmed, &command) {
-            (Some(dimmed), _) => format!("{ready}: {}", dimmed.why),
+            (Some(dimmed), _) => words::because(ready, Said::AsSent(dimmed.why.clone())).into(),
             (None, Some(command)) => {
                 let shell = if matches!(does, Does::Snippet { runs: Runs::Sent, .. }) && spot.pane.is_some() {
                     ""
                 } else {
                     self.shell_note(&spot.machine)
                 };
-                format!("{ready}: {}{shell}", shortened(command))
+                words::because(ready, Said::AsSent(format!("{}{shell}", shortened(command)))).into()
             }
             (None, None) => ready,
         };
@@ -190,37 +192,40 @@ impl Workspace {
     }
 
     /// What the app's own button says it does at `spot`.
-    fn own_tip(&self, does: &Does, spot: &Spot, dimmed: bool) -> String {
-        let Some(row) = &spot.row else { return self.own_name(does, spot) };
+    fn own_tip(&self, does: &Does, spot: &Spot, dimmed: bool) -> Said {
+        let Some(row) = &spot.row else { return Said::AsSent(self.own_name(does, spot)) };
         let (name, on) = (&row.name, &spot.on);
         match does {
-            Does::Builtin(Builtin::NewTerminal) => terminal_tip(row, on),
-            Does::Builtin(Builtin::CopyPath) => format!("Copy path of {name} on {on}"),
-            Does::Builtin(Builtin::PinToggle) => format!("{} {} on {on}", self.pin_words(spot), row.folder_words()),
+            Does::Builtin(Builtin::NewTerminal) => {
+                files::new_terminal_in(Theirs::name(row.folder_words()), Theirs::name(on)).into()
+            }
+            Does::Builtin(Builtin::CopyPath) => files::copy_path_of(Theirs::name(name), Theirs::name(on)).into(),
+            Does::Builtin(Builtin::PinToggle) => {
+                let (folder, machine) = (Theirs::name(row.folder_words()), Theirs::name(on));
+                if self.pinned_at(spot) { files::unpin_on(folder, machine) } else { files::pin_on(folder, machine) }
+                    .into()
+            }
             Does::Builtin(Builtin::OpenEditor) => self.editor_tip(row, spot, dimmed),
             Does::Agent { agent, .. } => match self.agent_at(agent, &spot.machine) {
-                Ok(entry) => {
-                    let tip = self.pin_agent_button_tip(&spot.machine, entry, &row.folder_words(), on);
-                    self.languages.show(&tip.into()).text().to_owned()
-                }
-                Err(_) => format!("Start the favourite agent in {} on {on}", row.folder_words()),
+                Ok(entry) => self.pin_agent_button_tip(&spot.machine, entry, &row.folder_words(), on).into(),
+                Err(_) => Said::AsSent(format!("Start the favourite agent in {} on {on}", row.folder_words())),
             },
-            _ => format!("{} on {name} on {on}", self.own_name(does, spot)),
+            _ => Said::AsSent(format!("{} on {name} on {on}", self.own_name(does, spot))),
         }
     }
 
-    fn editor_tip(&self, row: &RowSpot, spot: &Spot, dimmed: bool) -> String {
+    fn editor_tip(&self, row: &RowSpot, spot: &Spot, dimmed: bool) -> Said {
         let editor = self.editor_words(&spot.machine);
         let itself = row.surface != Surface::File || spot.machine == *self.machines.local_id();
         let what = if itself { row.name.clone() } else { row.folder_words() };
-        let needs_address = match self.pin_editor(&spot.machine) {
-            Some((_, state @ EditorState::NeedsAddress)) if !dimmed => state
-                .why_not(&editor, &spot.on)
-                .map(|why| format!(": {}", self.languages.show(&why).text()))
-                .unwrap_or_default(),
-            _ => String::new(),
-        };
-        format!("Open {what} in {editor}{needs_address}")
+        let open = machines::open_in(Theirs::name(what), Theirs::name(&editor));
+        match self.pin_editor(&spot.machine) {
+            Some((_, state @ EditorState::NeedsAddress)) if !dimmed => match state.why_not(&editor, &spot.on) {
+                Some(why) => words::because(open, why).into(),
+                None => open.into(),
+            },
+            _ => open.into(),
+        }
     }
 
     fn editor_words(&self, machine: &MachineId) -> String {
@@ -275,13 +280,6 @@ fn labelled(label: &str, spot: &Spot) -> String {
     match &spot.row {
         Some(row) => format!("{label} in {} on {}", row.folder_words(), spot.on),
         None => label.to_string(),
-    }
-}
-
-fn terminal_tip(row: &RowSpot, on: &str) -> String {
-    match row.surface {
-        Surface::Folder => format!("New terminal tab here: {} on {on}", row.name),
-        _ => format!("New terminal in {} on {on}", row.folder_words()),
     }
 }
 

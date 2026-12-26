@@ -68,20 +68,19 @@ impl App {
             self.redraw();
             return;
         }
-        let rows: Vec<f32> = self
+        let rows: Vec<(Placed, f32)> = self
             .ui()
             .scene
             .hits
             .iter()
-            .filter(|h| matches!(h.target, Target::QuickActionsSettings(Hit::Row(_))))
-            .map(|h| h.rect.y + h.rect.h / 2.0)
+            .filter_map(|h| match &h.target {
+                Target::QuickActionsSettings(Hit::Row(p)) => Some((p.clone(), h.rect.y + h.rect.h / 2.0)),
+                _ => None,
+            })
             .collect();
-        if rows.len() < 2 {
-            self.redraw();
-            return;
+        if let Some(dest) = drag_drop_index(&rows, &placed, y) {
+            self.workspace.quick_action_op(QuickOp::Move { surface, placed, to: MoveTo::Index(dest) });
         }
-        let dest = rows.iter().filter(|&&mid| y > mid).count().min(rows.len() - 1);
-        self.workspace.quick_action_op(QuickOp::Move { surface, placed, to: MoveTo::Index(dest) });
         self.redraw();
     }
 
@@ -368,4 +367,17 @@ impl App {
             self.redraw();
         }
     }
+}
+
+/// Target insertion index when dragging `dragged` to `y` among placed rows
+/// `(item, midpoint_y)`. Counts only other rows above `y` so removing `dragged`
+/// first lands at the exact slot between neighbours, and dropping on its own
+/// row returns `None` (M9).
+pub(super) fn drag_drop_index(rows: &[(Placed, f32)], dragged: &Placed, y: f32) -> Option<usize> {
+    if rows.len() < 2 {
+        return None;
+    }
+    let from = rows.iter().position(|(p, _)| p == dragged)?;
+    let dest = rows.iter().filter(|(p, mid)| p != dragged && y > *mid).count();
+    (dest != from).then_some(dest)
 }

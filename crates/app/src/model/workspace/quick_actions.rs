@@ -15,6 +15,8 @@ mod run;
 mod settings;
 mod spot;
 #[cfg(test)]
+mod targeting_tests;
+#[cfg(test)]
 mod tests;
 
 pub use button::{ActionLook, QuickButton};

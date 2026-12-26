@@ -3,9 +3,12 @@
 //! inline action editor with snippet-only icon & tint picker.
 
 mod form;
+mod icons;
 mod input;
 mod lists;
 mod preview;
+#[cfg(test)]
+mod tests;
 
 use super::canvas::{Canvas, Type};
 use super::scene::{Target, over};

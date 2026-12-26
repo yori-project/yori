@@ -106,7 +106,9 @@ async fn verify_send_rules(alice: &Person, work: &Terminal) -> Result<()> {
     alice.sees(work, "sent-42").await?;
     alice.sees_once(work, "sent-42").await?;
 
-    alice.clicks("Send two: echo first-$((1+1))…").await?;
+    alice
+        .clicks("Send two: this snippet has several lines, and sh doesn't take a paste as one: it would run in parts")
+        .await?;
     alice
         .sees_that("multiline send refused without bracketed paste", |s| {
             s["message"].as_str().is_some_and(|m| m.contains("several lines"))

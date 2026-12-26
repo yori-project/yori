@@ -124,7 +124,7 @@ async fn pin_resets_when_list_removed(alice: &Person) -> Result<()> {
 
 async fn folders_and_files_show_theirs(alice: &Person) -> Result<()> {
     alice.does("machine.folders", &["laptop"]).await?;
-    let (terminal, copy) = ("New terminal tab here: api on laptop", "Copy path of api on laptop");
+    let (terminal, copy) = ("New terminal in api on laptop", "Copy path of api on laptop");
     let copy_file = "Copy path of notes.txt on laptop";
     alice.sees_buttons_in_a_row(&["Unpin api on laptop", terminal, copy]).await?;
     alice.sees_button(copy_file).await?;

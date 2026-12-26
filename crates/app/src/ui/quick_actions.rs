@@ -257,7 +257,7 @@ fn draw_more_action_row(
     if button.does.is_group() {
         super::quick_actions_group::draw_chevron_right(canvas.s, row.right() - 12.0, row.y + MORE_ROW / 2.0, colour);
     }
-    canvas.s.hit_area(row, target, canvas.look.show(Said::AsSent(button.tip.clone())));
+    canvas.s.hit_area(row, target, canvas.look.show(button.tip.clone()));
 }
 
 fn draw_more_customise_row(canvas: &mut Canvas, row: Rect, name: &str, target: Target, is_sel: bool) {

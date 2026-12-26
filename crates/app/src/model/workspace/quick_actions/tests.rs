@@ -13,7 +13,7 @@ use crate::model::quick_actions::{
 };
 use crate::model::workspace::{MoveTo, QuickOp};
 
-fn workspace_with(toml: &str) -> Workspace {
+pub(super) fn workspace_with(toml: &str) -> Workspace {
     let mut w = Workspace::new(Keymap::defaults(Platform::Mac), None, "macbook".into(), None);
     let local = w.machines.local_id().clone();
     w.on_this_machine(local, "macbook".into());

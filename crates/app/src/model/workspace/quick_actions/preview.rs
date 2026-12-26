@@ -85,7 +85,7 @@ impl Workspace {
                 Some(QuickButton {
                     placed: placed.clone(),
                     name: action.definition.label.clone(),
-                    tip: action.definition.label.clone(),
+                    tip: crate::language::Said::AsSent(action.definition.label.clone()),
                     look,
                     dimmed: None,
                     lit: false,

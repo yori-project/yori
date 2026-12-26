@@ -4762,14 +4762,20 @@ file = ["builtin:copy-path"]
   numbered continuously `1–9` skipping Terminal and dimmed rows, followed by
   `Customise quick actions…`.
 - **Snippets on a pane vs in a new terminal.** Sending a snippet from a pane
-  bar (`in_pane = "send"`) follows the Snippets rules (single input + Enter,
+  bar (`in_pane = "send"`) always targets that pane (single input + Enter,
   bracketed-paste guard for multiline/tab, and Q8 driving checks: dimmed with
   `"<driver> drives — ask or take control to send"` or `"viewers can't drive"`
-  while view-only panels stay enabled). Opening a snippet in a new tab or split
-  runs `<shell> -l -i -c <command>` for POSIX shells, `fish -l -c <command>`
-  for fish, and `/bin/sh -l -c <command>` on shared machines or unknown shells.
-  Commands run in a new terminal appear in that machine's process list and
-  terminal command line; do not put secrets in them.
+  while view-only panels stay enabled), and never silently opens a tab on
+  another machine. If a snippet has T5u.2 targeting (`machine`, `target`, or
+  `new_tab`), a quick action honours it: a machine-pinned snippet dims on any
+  other machine, a `new_tab` or mismatched `Shell`/`Agent` snippet dims on
+  `Send to pane`, and opening an agent-targeted snippet in a new tab, split,
+  sidebar row or `+` menu starts that agent with the command as its first
+  prompt rather than passing the prompt to a shell. Opening a shell snippet in
+  a new tab or split runs `<shell> -l -i -c <command>` for POSIX shells,
+  `fish -l -c <command>` for fish, and `/bin/sh -l -c <command>` on shared
+  machines or unknown shells. Commands run in a new terminal appear in that
+  machine's process list and terminal command line; do not put secrets in them.
 - **Quick action groups.** A `kind = "group"` action uses the same bundled
   glyph + tint / custom SVG/PNG icon picker as snippets and can be placed on
   any surface. On pane bars and left-hand sidebar rows, group buttons carry a

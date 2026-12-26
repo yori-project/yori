@@ -214,6 +214,12 @@ impl Workspace {
         self.snippets.waiting.take()
     }
 
+    pub(in super::super) fn restore_waiting_after_draft(&mut self, next: Next) {
+        if self.snippets.waiting.is_none() {
+            self.snippets.waiting = Some(next);
+        }
+    }
+
     fn drop_next(&mut self, next: Option<Next>) {
         if next == Some(Next::Quit) {
             self.snippets.quit = Some(false);

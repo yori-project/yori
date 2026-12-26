@@ -84,6 +84,11 @@ crates.
   section in Settings (surface switcher, live preview strip, reorder, inline
   editor with snippet-only icon picker and automatic icons for agents, panels
   and extensions) and expose user quick actions in Jump anywhere (`⌘K`).
+- **T5v.5 Quick action groups** Add flat 1-level quick action groups
+  (`kind = "group"`), immediate hover-to-open vertical dropdowns with hover
+  bridge and click-to-pin on pane bars and sidebar rows, hover/`→` flyout
+  submenus inside `+` / `⚡` / `···`, Settings group item editing, and member
+  delete cleanup.
 
 ## M8: Anywhere, and the cloud tier (optional for users)
 

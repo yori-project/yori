@@ -198,7 +198,7 @@ fn draw_item_row(c: &mut Canvas, item: &ItemRow<'_>) {
         colour,
         text: c.look.show(Said::AsSent(label)),
     });
-    c.s.hit_area(row, item.target.clone(), c.look.show(Said::AsSent(button.tip.clone())));
+    c.s.hit_area(row, item.target.clone(), c.look.show(button.tip.clone()));
 }
 
 struct WinSize {

@@ -64,12 +64,13 @@ impl Edit {
         let i = self.find(from)?;
         let fresh = parse_to_edit(&self.text)?;
         let at = &fresh.places[i];
+        let table_index = at.table_index;
         let handle = if at.known_by_id { from.handle.clone() } else { self.next_id(id) };
         self.text = edit_entry::edited(&self.text, at, &from.definition, to, &handle);
         if let (Does::Group { items: before, .. }, Does::Group { items: after, .. }) = (&from.definition.does, &to.does)
             && before != after
         {
-            self.text = edit_list::arrange_items(&self.text, i, before, after)?;
+            self.text = edit_list::arrange_items(&self.text, table_index, before, after)?;
         }
         self.meant.actions[i] = Action { handle: handle.clone(), definition: to.clone() };
         Ok(handle)
@@ -87,9 +88,15 @@ impl Edit {
 
     fn delete(&mut self, action: &Action) -> Result<(), String> {
         let i = self.find(action)?;
+        let deleted_table = self.meant.places[i].table_index;
         self.text = edit_entry::without(&self.text, &self.meant, &self.meant.places[i])?;
         self.meant.actions.remove(i);
         self.meant.places.remove(i);
+        for place in &mut self.meant.places {
+            if place.table_index > deleted_table {
+                place.table_index -= 1;
+            }
+        }
         let placed = Placed::Action(action.handle.clone());
         for surface in Surface::ALL {
             self.text = edit_list::without(&self.text, surface, &placed)?;
@@ -113,7 +120,8 @@ impl Edit {
             })
             .collect();
         for i in indices {
-            self.text = edit_list::remove_from_items(&self.text, i, placed)?;
+            let table_index = self.meant.places[i].table_index;
+            self.text = edit_list::remove_from_items(&self.text, table_index, placed)?;
             let action = &mut self.meant.actions[i];
             if let Does::Group { items, .. } = &mut action.definition.does {
                 items.retain(|p| p != placed);

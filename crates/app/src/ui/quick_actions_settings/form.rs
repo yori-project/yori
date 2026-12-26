@@ -2,14 +2,12 @@
 //! Quick actions: label, kind, target, pane execution mode, snippet-only icon
 //! & tint picker (+ custom SVG/PNG), surfaces, and machine filter.
 
+use super::icons::draw_icon_section;
 use super::{BUTTON, CARD_RADIUS, Hit, PAD, draw_pill, draw_section_label, fitted_text, pill_width, shown_text};
 use crate::model::layout::Rect;
-use crate::model::quick_actions::{
-    ActionKind, Builtin, ChosenIcon, Glyph, InPane, Panel, QuickActionDraft, Surface, Tint,
-};
+use crate::model::quick_actions::{ActionKind, Builtin, InPane, Panel, QuickActionDraft, Surface};
 use crate::model::workspace::Workspace;
 use crate::ui::canvas::{Canvas, Type};
-use crate::ui::quick_actions::{draw_glyph, draw_user_icon};
 use crate::ui::scene::{Target, over};
 use crate::ui::text::Face;
 
@@ -26,7 +24,7 @@ pub(super) fn draw(c: &mut Canvas, w: &Workspace, draft: &QuickActionDraft, colu
     y = draw_kind_row(c, draft, inner.x, y, inner.w) + 6.0;
     y = draw_target_section(c, w, draft, inner.x, y, inner.w) + 6.0;
     y = draw_in_pane_section(c, draft, inner.x, y, inner.w);
-    y = draw_icon_section(c, w, draft, inner.x, y, inner.w) + 6.0;
+    y = draw_icon_section(c, w, draft, Rect::new(inner.x, y, inner.w, 0.0)) + 6.0;
     y = draw_surfaces_section(c, draft, inner.x, y, inner.w) + 6.0;
     y = draw_machines_section(c, w, draft, inner.x, y, inner.w) + PAD;
     if let Some(crate::ui::scene::Item::Rect { rect, .. }) = c.s.items.get_mut(start) {
@@ -83,40 +81,72 @@ fn draw_label_field(c: &mut Canvas, w: &Workspace, draft: &QuickActionDraft, x: 
         colour: if text.is_empty() && !focused { ui.muted } else { ui.text },
     };
     let text_area = Rect::new(box_r.x + 10.0, box_r.y, (box_r.w - 20.0).max(0.0), box_r.h);
-    draw_label_selection(c, draft, set, text_area, &text);
-    let shown = if text.is_empty() && !focused { "e.g. Run tests".into() } else { text.clone() };
-    fitted_text(c, text_area, set, &shown);
+    let col =
+        draft.label.editor.carets_visual().into_iter().find(|(_, _, p)| *p).map_or(text.chars().count(), |(_, c, _)| c);
+    let view_start = if focused { label_view_start(c, set, &text, col, text_area.w) } else { 0 };
+    let view = LabelView { set, area: text_area, text: &text, col, start: view_start };
+    draw_label_selection(c, draft, &view);
+    let visible: String =
+        if text.is_empty() && !focused { "e.g. Run tests".into() } else { text.chars().skip(view_start).collect() };
+    fitted_text(c, text_area, set, &visible);
     if focused {
-        draw_label_caret_and_ime(c, draft, set, text_area, &text);
+        draw_label_caret_and_ime(c, draft, &view);
     }
     c.s.hit_area(box_r, Target::QuickActionsSettings(Hit::LabelField), shown_text(c, "Label"));
     box_r.bottom()
 }
 
-fn draw_label_selection(c: &mut Canvas, draft: &QuickActionDraft, set: Type, area: Rect, text: &str) {
+struct LabelView<'a> {
+    set: Type,
+    area: Rect,
+    text: &'a str,
+    col: usize,
+    start: usize,
+}
+
+/// First visible character index of `text` so caret `col` stays inside `room`.
+fn label_view_start(c: &mut Canvas, set: Type, text: &str, col: usize, room: f32) -> usize {
+    let chars: Vec<char> = text.chars().collect();
+    let caret = col.min(chars.len());
+    let mut start = 0usize;
+    while start < caret {
+        let slice: String = chars[start..caret].iter().collect();
+        if c.measure(set, &slice) <= (room - 4.0).max(0.0) {
+            break;
+        }
+        start += 1;
+    }
+    start
+}
+
+fn draw_label_selection(c: &mut Canvas, draft: &QuickActionDraft, view: &LabelView<'_>) {
+    let visible: Vec<char> = view.text.chars().skip(view.start).collect();
     for (from, to) in draft.label.editor.selection_spans_on_line(0) {
-        let before: String = text.chars().take(from).collect();
-        let selected: String = text.chars().skip(from).take(to.saturating_sub(from)).collect();
-        let sx = area.x + c.measure(set, &before).min(area.w);
-        let sw = c.measure(set, &selected).min((area.x + area.w - sx).max(0.0));
+        if to <= view.start {
+            continue;
+        }
+        let lo = from.saturating_sub(view.start).min(visible.len());
+        let hi = to.saturating_sub(view.start).min(visible.len());
+        let before: String = visible[..lo].iter().collect();
+        let selected: String = visible[lo..hi].iter().collect();
+        let sx = view.area.x + c.measure(view.set, &before).min(view.area.w);
+        let sw = c.measure(view.set, &selected).min((view.area.x + view.area.w - sx).max(0.0));
         if sw > 0.0 {
-            c.s.rect(Rect::new(sx, area.y + 5.0, sw, 20.0), c.look.theme.look.selection, 3.0);
+            c.s.rect(Rect::new(sx, view.area.y + 5.0, sw, 20.0), c.look.theme.look.selection, 3.0);
         }
     }
 }
 
-fn draw_label_caret_and_ime(c: &mut Canvas, draft: &QuickActionDraft, set: Type, area: Rect, text: &str) {
-    let col =
-        draft.label.editor.carets_visual().into_iter().find(|(_, _, p)| *p).map_or(text.chars().count(), |(_, c, _)| c);
-    let prefix: String = text.chars().take(col).collect();
-    let caret_x = area.x + c.measure(set, &prefix).min(area.w);
-    let caret_r = Rect::new(caret_x, area.y + 5.0, 1.5, 20.0);
+fn draw_label_caret_and_ime(c: &mut Canvas, draft: &QuickActionDraft, view: &LabelView<'_>) {
+    let prefix: String = view.text.chars().skip(view.start).take(view.col.saturating_sub(view.start)).collect();
+    let caret_x = view.area.x + c.measure(view.set, &prefix).min(view.area.w);
+    let caret_r = Rect::new(caret_x, view.area.y + 5.0, 1.5, 20.0);
     c.s.cursor = Some(caret_r);
     if let Some(marked) = &draft.label.editor.marked {
-        let mw = c.measure(set, marked).min((area.x + area.w - caret_x).max(0.0));
-        let box_m = Rect::new(caret_x, area.y + 3.0, mw, 24.0);
+        let mw = c.measure(view.set, marked).min((view.area.x + view.area.w - caret_x).max(0.0));
+        let box_m = Rect::new(caret_x, view.area.y + 3.0, mw, 24.0);
         c.s.rect(box_m, c.ui().field, 0.0);
-        fitted_text(c, box_m, set, marked);
+        fitted_text(c, box_m, view.set, marked);
         c.s.rect(Rect::new(caret_x, box_m.bottom() - 1.5, mw, 1.5), c.ui().accent, 0.0);
     } else if c.look.focused && c.look.blink_on {
         c.s.rect(caret_r, c.ui().accent, 0.0);
@@ -245,87 +275,6 @@ fn draw_in_pane_section(c: &mut Canvas, draft: &QuickActionDraft, x: f32, y: f32
     wrap_pills(c, x, y, width, &choices) + 6.0
 }
 
-fn draw_icon_section(c: &mut Canvas, w: &Workspace, draft: &QuickActionDraft, x: f32, y: f32, width: f32) -> f32 {
-    let y = draw_section_label(c, "Icon", x, y, width);
-    if !draft.kind.has_icon_picker() {
-        let what = if draft.target.is_empty() { draft.kind.label() } else { draft.target.as_str() };
-        let note = format!("Automatic icon: uses {what}'s mark");
-        let set = Type { face: Face::Ui, size: c.look.ui_size * 11.5 / 13.0, colour: c.ui().muted };
-        c.text(Rect::new(x, y, width, 20.0), set, shown_text(c, note));
-        return y + 20.0;
-    }
-    let y = draw_glyph_grid(c, draft, x, y, width) + 6.0;
-    let y = draw_tint_row(c, draft, x, y, width) + 6.0;
-    draw_custom_icons(c, w, draft, x, y, width)
-}
-
-fn draw_glyph_grid(c: &mut Canvas, draft: &QuickActionDraft, x: f32, y: f32, width: f32) -> f32 {
-    let ui = c.ui();
-    let tint_colour = draft.tint.colour(&c.look.theme.ui);
-    let cell = 24.0;
-    let (mut cx, mut cy) = (x, y);
-    for &glyph in Glyph::ALL {
-        if cx > x && cx + cell > x + width {
-            cx = x;
-            cy += cell + 3.0;
-        }
-        let at = Rect::new(cx, cy, cell, cell);
-        let active = draft.icon == ChosenIcon::Glyph(glyph);
-        let target = Target::QuickActionsSettings(Hit::Glyph(glyph));
-        let fill = if active { ui.accent.with_alpha(0.22) } else { over(ui.text.with_alpha(0.05), ui.pane) };
-        c.s.rect(at, fill, 6.0);
-        draw_glyph(
-            c.s,
-            glyph,
-            Rect::new(at.x + 5.0, at.y + 5.0, 14.0, 14.0),
-            if active { tint_colour } else { ui.secondary },
-        );
-        c.s.hit_area(at, target, shown_text(c, format!("Icon: {}", glyph.word())));
-        cx += cell + 3.0;
-    }
-    cy + cell
-}
-
-fn draw_tint_row(c: &mut Canvas, draft: &QuickActionDraft, x: f32, y: f32, width: f32) -> f32 {
-    let choices: Vec<(String, Hit, bool, String)> = Tint::ALL
-        .iter()
-        .copied()
-        .map(|t| (t.word().into(), Hit::Tint(t), draft.tint == t, format!("Tint: {}", t.word())))
-        .collect();
-    wrap_pills(c, x, y, width, &choices)
-}
-
-fn draw_custom_icons(c: &mut Canvas, w: &Workspace, draft: &QuickActionDraft, x: f32, y: f32, width: f32) -> f32 {
-    let mut cx = x;
-    let mut cy = y;
-    let ui = c.ui();
-    for icon in &w.quick_actions.icons {
-        let cell = 30.0;
-        if cx > x && cx + cell > x + width {
-            cx = x;
-            cy += cell + 4.0;
-        }
-        let at = Rect::new(cx, cy, cell, cell);
-        let active = draft.icon == ChosenIcon::File(icon.file.clone());
-        let fill = if active { ui.accent.with_alpha(0.22) } else { over(ui.text.with_alpha(0.05), ui.pane) };
-        c.s.rect(at, fill, 7.0);
-        draw_user_icon(c, &icon.icon, Rect::new(at.x + 7.0, at.y + 7.0, 16.0, 16.0), false);
-        c.s.hit_area(
-            at,
-            Target::QuickActionsSettings(Hit::CustomIcon(icon.file.clone())),
-            shown_text(c, format!("Custom icon: {}", icon.file)),
-        );
-        cx += cell + 4.0;
-    }
-    let add_w = pill_width(c, "+ Add SVG / PNG…");
-    if cx > x && cx + add_w > x + width {
-        cx = x;
-        cy += 34.0;
-    }
-    draw_pill(c, Rect::new(cx, cy, add_w, BUTTON), "+ Add SVG / PNG…", Hit::AddIconFile, false, "Add SVG or PNG icon");
-    cy + BUTTON
-}
-
 fn draw_surfaces_section(c: &mut Canvas, draft: &QuickActionDraft, x: f32, y: f32, width: f32) -> f32 {
     let y = draw_section_label(c, "Show on", x, y, width);
     let choices: Vec<(String, Hit, bool, String)> = Surface::UI_ORDER
@@ -360,7 +309,7 @@ fn draw_machines_section(c: &mut Canvas, w: &Workspace, draft: &QuickActionDraft
     wrap_pills(c, x, y, width, &choices)
 }
 
-fn wrap_pills(c: &mut Canvas, x: f32, y: f32, width: f32, items: &[(String, Hit, bool, String)]) -> f32 {
+pub(super) fn wrap_pills(c: &mut Canvas, x: f32, y: f32, width: f32, items: &[(String, Hit, bool, String)]) -> f32 {
     let (mut cx, mut cy) = (x, y);
     for (label, hit, active, tip) in items {
         let pw = pill_width(c, label);

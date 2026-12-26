@@ -513,3 +513,59 @@ items = [
     assert_eq!(final_read.actions[0].handle, "assigned12345678");
     assert_eq!(final_read.surfaces.list(Surface::PaneBar), &[mine("assigned12345678")]);
 }
+
+#[test]
+fn group_edit_and_member_delete_work_after_an_unreadable_entry() {
+    let text = "\
+[[action]]
+id = \"future\"
+label = \"Future\"
+kind = \"hologram\"
+
+[[action]]
+id = \"hi\"
+label = \"Say hi\"
+kind = \"snippet\"
+snippet = \"s1\"
+
+[[action]]
+id = \"g\"
+label = \"Group\"
+kind = \"group\"
+items = [\"hi\", \"builtin:new-terminal\"]
+";
+    let read = parse(text, &Surfaces::default()).unwrap();
+    let g = read.actions.iter().find(|a| a.handle == "g").unwrap().clone();
+    let mut updated = g.definition.clone();
+    updated.does = Does::Group {
+        items: vec![mine("hi"), Placed::Builtin(Builtin::CopyPath)],
+        icon: ChosenIcon::Glyph(Glyph::Bolt),
+        tint: Tint::Lime,
+    };
+    let edited = apply(text, &save(Some(&g), updated), "unused").unwrap();
+    let after_edit = parse(&edited, &Surfaces::default()).unwrap();
+    let g_after = after_edit.actions.iter().find(|a| a.handle == "g").unwrap();
+    assert_eq!(
+        g_after.definition.does,
+        Does::Group {
+            items: vec![mine("hi"), Placed::Builtin(Builtin::CopyPath)],
+            icon: ChosenIcon::Glyph(Glyph::Bolt),
+            tint: Tint::Lime,
+        }
+    );
+
+    // Deleting `hi` cleans `g`'s items even with the unreadable `future` table above it.
+    let hi = read.actions.iter().find(|a| a.handle == "hi").unwrap().clone();
+    let deleted = apply(text, &Change::Delete(hi), "unused").unwrap();
+    assert!(!deleted.contains("\"hi\""), "member id left in group:\n{deleted}");
+    let after_del = parse(&deleted, &Surfaces::default()).unwrap();
+    let g_del = after_del.actions.iter().find(|a| a.handle == "g").unwrap();
+    assert_eq!(
+        g_del.definition.does,
+        Does::Group {
+            items: vec![Placed::Builtin(Builtin::NewTerminal)],
+            icon: ChosenIcon::Glyph(Glyph::Bolt),
+            tint: Tint::Lime,
+        }
+    );
+}

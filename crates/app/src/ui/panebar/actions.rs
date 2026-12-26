@@ -211,7 +211,7 @@ fn draw_quick_inline_button(
         let caret = caret_colour(ui, group_open, dimmed);
         draw_caret_down(canvas.s, at.right() - 7.5, at.y + BUTTON / 2.0, caret);
     }
-    canvas.s.hit_area(at, target, canvas.look.show(Said::AsSent(button.tip.clone())));
+    canvas.s.hit_area(at, target, canvas.look.show(button.tip.clone()));
 }
 
 fn caret_colour(ui: &crate::model::theme::UiColours, open: bool, dimmed: bool) -> Rgba {

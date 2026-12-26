@@ -9,6 +9,7 @@ use crate::model::layout::{Axis, PaneId};
 use crate::model::machines::MachineId;
 use crate::model::quick_actions::{Agent, Builtin, Does, Opens, Panel, Placed, REPOSITORIES, Runs};
 use crate::model::run::Run;
+use crate::model::snippets::SnippetTarget;
 use std::path::PathBuf;
 use yori_client::{PinEdit, PinItem};
 
@@ -63,25 +64,37 @@ impl Workspace {
     }
 
     fn run_quick_snippet(&mut self, id: &str, runs: Runs, spot: &Spot) -> Result<QuickOutcome, String> {
-        match (runs, spot.pane) {
-            (Runs::Sent, Some(pane)) => {
-                if self.quick_actions.paste_reading {
-                    return Err("a paste is still being sent".into());
-                }
-                self.run_snippet(&[id.to_string()]).map_err(|why| self.languages.show(&why).text().to_owned())?;
-                Ok(QuickOutcome::SentToPane(pane))
+        let snippet = self.snippets.find(id).ok_or_else(|| format!("Snippet '{id}' not found"))?.clone();
+        if let (Runs::Sent, Some(pane)) = (runs, spot.pane) {
+            if self.quick_actions.paste_reading || self.is_pasting() {
+                return Err("a paste is still being sent".into());
             }
-            (Runs::In(opens), Some(_)) => {
-                let run = self.snippet_run_on(id, &spot.machine)?;
-                self.open_in_pane(opens, run)?;
-                Ok(QuickOutcome::Done)
-            }
-            _ => {
-                let run = self.snippet_run_on(id, &spot.machine)?;
-                self.open_quick_terminal(spot, run)?;
-                Ok(QuickOutcome::Done)
-            }
+            self.send_command(pane, &snippet.command);
+            return Ok(QuickOutcome::SentToPane(pane));
         }
+        let opens = match (runs, spot.pane) {
+            (Runs::In(opens), Some(_)) => Some(opens),
+            _ => None,
+        };
+        self.open_quick_snippet_terminal(&snippet, opens, spot)?;
+        Ok(QuickOutcome::Done)
+    }
+
+    fn open_quick_snippet_terminal(
+        &mut self,
+        snippet: &crate::model::snippets::Snippet,
+        opens: Option<Opens>,
+        spot: &Spot,
+    ) -> Result<(), String> {
+        let (run, agent_id) = self.snippet_run_on(snippet, &spot.machine)?;
+        match opens {
+            Some(opens) => self.open_in_pane(opens, run)?,
+            None => self.open_quick_terminal(spot, run)?,
+        }
+        if let Some(agent_id) = agent_id {
+            self.started_agent(&spot.machine, &agent_id);
+        }
+        Ok(())
     }
 
     fn run_quick_extension(&mut self, repository: &str, spot: &Spot) -> Result<QuickOutcome, String> {
@@ -117,11 +130,28 @@ impl Workspace {
         res.map_err(|why| self.languages.show(&why).text().to_owned())
     }
 
-    /// Build the command argv to run snippet `id` in a new terminal on `machine`.
-    fn snippet_run_on(&mut self, id: &str, machine: &MachineId) -> Result<Run, String> {
-        let command = self.snippets.find(id).ok_or_else(|| format!("Snippet '{id}' not found"))?.command.clone();
+    /// Build the command argv to run `snippet` in a new terminal on `machine`.
+    /// When `snippet` targets a catalog agent, starts that agent on its prompt
+    /// rather than running the prompt text as a shell command.
+    fn snippet_run_on(
+        &mut self,
+        snippet: &crate::model::snippets::Snippet,
+        machine: &MachineId,
+    ) -> Result<(Run, Option<String>), String> {
+        if let SnippetTarget::Agent(agent_id) = snippet.targeting.target() {
+            let entry =
+                self.catalog_agent(agent_id).map_err(|why| self.languages.show(&why).text().to_owned())?.clone();
+            let base = self.agent_run(&entry, machine).map_err(|why| self.languages.show(&why).text().to_owned())?;
+            let run = catalog::prompt::started_on(&entry, base, &snippet.command).ok_or_else(|| {
+                let why: crate::language::Said =
+                    crate::language::messages::snippets::cant_take_prompt(crate::language::Theirs::name(&entry.name))
+                        .into();
+                self.languages.show(&why).text().to_owned()
+            })?;
+            return Ok((run, Some(entry.id)));
+        }
         let shell = self.shell_on(machine)?;
-        Ok(Run::Command(catalog::quick_command_argv(&shell, &command)))
+        Ok((Run::Command(catalog::quick_command_argv(&shell, &snippet.command)), None))
     }
 
     /// The login shell a command is given to on `machine`. On one of

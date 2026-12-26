@@ -3,10 +3,13 @@
 
 use super::super::Workspace;
 use super::spot::Spot;
-use crate::model::catalog::{Entry, Kind};
+use crate::language::Theirs;
+use crate::language::messages::{refusals, snippets as snippet_says};
+use crate::model::catalog::{self, Entry, Kind};
 use crate::model::layout::{Axis, PaneId};
 use crate::model::machines::MachineId;
 use crate::model::quick_actions::{Agent, Builtin, Does, Opens, Panel, Runs, Surface};
+use crate::model::snippets::{Snippet, SnippetTarget};
 use std::path::PathBuf;
 
 /// Why a quick action can't run where it is.
@@ -33,7 +36,7 @@ impl Workspace {
         }
         match does {
             Does::Snippet { id, runs, .. } => match self.snippets.find(id) {
-                Some(_) => self.snippet_refused(*runs, spot).map(Dimmed::from),
+                Some(snippet) => self.snippet_refused(snippet, *runs, spot),
                 None => Some(format!("Snippet '{id}' not found").into()),
             },
             Does::Agent { agent, opens } => self.starts_no_agent(agent, *opens, spot),
@@ -61,15 +64,88 @@ impl Workspace {
         (!any_shown).then(|| format!("Group has no actions on {}", spot.on))
     }
 
-    fn snippet_refused(&self, runs: Runs, spot: &Spot) -> Option<String> {
-        match (runs, spot.pane) {
-            (Runs::Sent, Some(pane)) => self.send_refused(pane),
-            (Runs::Sent, None) if spot.row.is_none() && !spot.new_tab_menu => {
-                Some("there's no terminal to run it in".into())
-            }
-            (Runs::In(opens), Some(pane)) => self.opens_refused(opens, pane, spot),
-            _ => self.starts_nothing(spot),
+    fn snippet_refused(&self, snippet: &Snippet, runs: Runs, spot: &Spot) -> Option<Dimmed> {
+        if let Some(why) = self.snippet_machine_mismatch(snippet, spot) {
+            return Some(why.into());
         }
+        match (runs, spot.pane) {
+            (Runs::Sent, Some(pane)) => self.snippet_send_refused(snippet, pane).map(Dimmed::from),
+            (Runs::Sent, None) if spot.row.is_none() && !spot.new_tab_menu => {
+                Some("there's no terminal to run it in".to_string().into())
+            }
+            (Runs::In(opens), Some(pane)) => self
+                .snippet_new_terminal_target_refused(snippet, &spot.machine)
+                .or_else(|| self.opens_refused(opens, pane, spot).map(Dimmed::from)),
+            _ => self
+                .snippet_new_terminal_target_refused(snippet, &spot.machine)
+                .or_else(|| self.starts_nothing(spot).map(Dimmed::from)),
+        }
+    }
+
+    fn snippet_machine_mismatch(&self, snippet: &Snippet, spot: &Spot) -> Option<String> {
+        let named = snippet.targeting.machine()?;
+        match self.machines.pinned(named) {
+            Ok(m) if m.id == spot.machine => None,
+            Ok(m) => Some(format!("snippet runs on {} only", m.name)),
+            Err(why) => Some(self.languages.show(&why).text().to_owned()),
+        }
+    }
+
+    fn snippet_send_refused(&self, snippet: &Snippet, pane_id: PaneId) -> Option<String> {
+        if snippet.targeting.new_tab() {
+            return Some("snippet always opens a new tab; change On pane bar to New tab or Split".into());
+        }
+        let Some(pane) = self.panes.get(&pane_id) else {
+            return Some("there's no terminal to run it in".into());
+        };
+        if let Some(why) = self.snippet_pane_target_refused(snippet.targeting.target(), pane) {
+            return Some(why);
+        }
+        self.send_refused(pane_id).or_else(|| {
+            self.would_run_in_parts(pane, &snippet.command).map(|w| self.languages.show(&w).text().to_owned())
+        })
+    }
+
+    fn snippet_pane_target_refused(&self, target: &SnippetTarget, pane: &crate::model::pane::Pane) -> Option<String> {
+        match target {
+            SnippetTarget::Focused => None,
+            SnippetTarget::Shell => {
+                let is_shell = pane.program.as_ref().is_some_and(|p| catalog::is_shell(&p.name));
+                (!is_shell).then(|| "snippet targets a shell".into())
+            }
+            SnippetTarget::Agent(id) => {
+                let entry = match self.catalog_agent(id) {
+                    Ok(e) => e,
+                    Err(why) => return Some(self.languages.show(&why).text().to_owned()),
+                };
+                if self.running_agent(pane).is_none_or(|running| running.id != entry.id) {
+                    return Some(format!("snippet targets {}", entry.name));
+                }
+                if self.waits_for_an_answer(pane) {
+                    let why: crate::language::Said = snippet_says::agent_waiting(Theirs::name(&entry.name)).into();
+                    return Some(self.languages.show(&why).text().to_owned());
+                }
+                None
+            }
+        }
+    }
+
+    fn snippet_new_terminal_target_refused(&self, snippet: &Snippet, machine: &MachineId) -> Option<Dimmed> {
+        let SnippetTarget::Agent(id) = snippet.targeting.target() else { return None };
+        let entry = match self.agent_at(&Agent::Entry(id.clone()), machine) {
+            Ok(e) => e,
+            Err(dimmed) => return Some(dimmed),
+        };
+        if entry.prompt.is_none() {
+            let why: crate::language::Said = snippet_says::cant_take_prompt(Theirs::name(&entry.name)).into();
+            return Some(self.languages.show(&why).text().to_owned().into());
+        }
+        if self.machines.get(machine).is_some_and(|m| m.is_shared()) {
+            let name = self.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default();
+            let why: crate::language::Said = refusals::no_agent_installed(Theirs::name(name)).into();
+            return Some(self.languages.show(&why).text().to_owned().into());
+        }
+        None
     }
 
     /// Why a send-to-pane snippet is dimmed on `pane` (M5v Q8): driving words

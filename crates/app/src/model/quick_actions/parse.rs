@@ -42,6 +42,9 @@ pub struct Parsed {
 pub(super) struct EntryAt {
     /// Its `[[action]]`.
     pub header: Range<usize>,
+    /// Its raw 0-based index among all `[[action]]` tables in the file
+    /// (including unreadable ones), so TOML edits address the exact table.
+    pub table_index: usize,
     /// Each header and value it holds, its own header among them.
     pub spans: Vec<Range<usize>>,
     /// Whether its id can be used: it is well made, and no entry before it
@@ -107,7 +110,7 @@ fn read_actions<'t>(
             parsed.problems.push(entry.problem("id", message));
             None
         });
-        parsed.places.push(entry.place(id.is_some()));
+        parsed.places.push(entry.place(id.is_some(), i));
         parsed.actions.push(Action { handle: id.unwrap_or_else(|| handle_of(&definition)), definition });
     }
 }
@@ -249,11 +252,11 @@ impl Entry<'_> {
         Problem { line: Some(line_at(self.text, at.start)), message: Said::AsSent(message) }
     }
 
-    fn place(&self, known_by_id: bool) -> EntryAt {
+    fn place(&self, known_by_id: bool, table_index: usize) -> EntryAt {
         let mut spans = Vec::new();
         collect_table_spans(self.table, &mut spans);
         let values = self.table.iter().filter_map(|(key, item)| Some((key.to_string(), item.span()?))).collect();
-        EntryAt { header: self.table.span().unwrap_or_default(), spans, known_by_id, values }
+        EntryAt { header: self.table.span().unwrap_or_default(), table_index, spans, known_by_id, values }
     }
 }
 

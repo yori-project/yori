@@ -23,7 +23,7 @@ pub(super) fn quick_actions_json(w: &Workspace) -> Value {
                     json!({
                         "id": b.placed.word(),
                         "name": b.name,
-                        "tip": b.tip,
+                        "tip": w.languages.show(&b.tip).text(),
                         "lit": b.lit,
                         "dimmed": b.dimmed.map(|d| d.why),
                     })

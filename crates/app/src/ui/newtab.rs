@@ -226,7 +226,7 @@ fn row_text_colour(ui: &crate::model::theme::UiColours, dimmed: bool, lit: bool)
 
 fn row_hit_label(look: &Look, item: &NewTabRow) -> Shown {
     match &item.kind {
-        NewTabRowKind::QuickAction(b) => look.show(Said::AsSent(b.tip.clone())),
+        NewTabRowKind::QuickAction(b) => look.show(b.tip.clone()),
         NewTabRowKind::Terminal => look.show(sidebar::new_terminal_tab()),
         NewTabRowKind::Agent(e) => look.show(sidebar::agent(Theirs::name(&e.name))),
         NewTabRowKind::Customise => look.show(sidebar::customise_quick_actions()),

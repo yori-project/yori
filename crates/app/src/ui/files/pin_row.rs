@@ -113,7 +113,7 @@ fn row_tip(name: &str, on: &str, open: bool) -> Message {
 pub(super) struct PlacedSlot {
     pub rect: Rect,
     pub target: Target,
-    pub tip: String,
+    pub tip: Said,
     pub button: Option<QuickButton>,
 }
 
@@ -159,7 +159,7 @@ pub(super) fn place_buttons(w: &Workspace, row: &ActionRow, rect: Rect, name: &s
     if !overflow.is_empty() {
         let slot_rect = Rect::new(x, y, BUTTON, BUTTON);
         let target = Target::MoreActions(MoreAnchor::Row(row.clone()), slot_rect);
-        let tip = format!("More quick actions for {name} on {on}");
+        let tip = Said::AsSent(format!("More quick actions for {name} on {on}"));
         slots.push(PlacedSlot { rect: slot_rect, target, tip, button: None });
     }
     PlacedRow(slots)
@@ -209,7 +209,7 @@ fn draw_placed_more(c: &mut Canvas, rect: Rect, lit: bool) {
 /// Register the hit areas for the placed buttons above the row's hit area.
 pub(super) fn push_placed_hits(s: &mut Scene, look: &Look, placed: &PlacedRow) {
     for slot in &placed.0 {
-        s.hit_area(slot.rect, slot.target.clone(), look.show(Said::AsSent(slot.tip.clone())));
+        s.hit_area(slot.rect, slot.target.clone(), look.show(slot.tip.clone()));
     }
 }
 
