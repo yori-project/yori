@@ -2,7 +2,7 @@
 //! label, kind, target, pane execution mode, snippet icon & tint, surfaces,
 //! and optional machine filter. Nothing is written until saved.
 
-use super::draft_kind::{ActionKind, InPane};
+use super::draft_kind::{ActionKind, GroupAddTab, InPane, unpack_does};
 use super::{
     Action, Agent, Builtin, ChosenIcon, Definition, Does, Glyph, MAX_PLACED, Machines, Panel, Placed, Runs, Surface,
     Surfaces, Tint, kept_label,
@@ -13,8 +13,13 @@ use std::collections::BTreeSet;
 /// What opens a quick action draft.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum QuickStart {
-    /// A new action, pre-ticked for `surface`.
+    /// A new single action, pre-ticked for `surface`.
     New {
+        /// The surface currently selected in Settings.
+        surface: Surface,
+    },
+    /// A new quick action group, pre-ticked for `surface`.
+    NewGroup {
         /// The surface currently selected in Settings.
         surface: Surface,
     },
@@ -51,6 +56,8 @@ pub struct QuickActionDraft {
     pub target: String,
     /// Sub-actions belonging to this group (used only when `kind == Group`).
     pub items: Vec<Placed>,
+    /// Active tab in the group editor's inline "Add directly" picker.
+    pub group_add_tab: GroupAddTab,
     /// Pane execution mode (used for Snippet and Agent).
     pub in_pane: InPane,
     /// Chosen icon (used for Snippet and Group).
@@ -72,22 +79,36 @@ impl QuickActionDraft {
     /// Create a draft from `start` against the current `placed` surface lists.
     pub fn new(number: u64, start: QuickStart, placed: &Surfaces) -> QuickActionDraft {
         match start {
-            QuickStart::New { surface } => Self::fresh(number, surface),
+            QuickStart::New { surface } => Self::fresh(number, surface, ActionKind::Snippet),
+            QuickStart::NewGroup { surface } => Self::fresh(number, surface, ActionKind::Group),
             QuickStart::Edit(action) => Self::from_action(number, action, placed),
         }
     }
 
-    fn fresh(number: u64, surface: Surface) -> QuickActionDraft {
+    /// Whether this draft is creating or editing a quick action group.
+    pub fn is_group(&self) -> bool {
+        self.kind == ActionKind::Group
+    }
+
+    fn fresh(number: u64, surface: Surface, kind: ActionKind) -> QuickActionDraft {
         let mut surfaces = BTreeSet::new();
         surfaces.insert(surface);
+        let in_pane = match kind {
+            ActionKind::Snippet => InPane::Send,
+            _ => InPane::NewTab,
+        };
+        let (icon, tint) = match kind {
+            ActionKind::Group => (ChosenIcon::Glyph(Glyph::Star), Tint::Blue),
+            _ => (ChosenIcon::Glyph(Glyph::Bolt), Tint::Lime),
+        };
         let initial = Snapshot {
             label: String::new(),
-            kind: ActionKind::Snippet,
+            kind,
             target: String::new(),
             items: Vec::new(),
-            in_pane: InPane::Send,
-            icon: ChosenIcon::Glyph(Glyph::Bolt),
-            tint: Tint::Lime,
+            in_pane,
+            icon: icon.clone(),
+            tint,
             surfaces: surfaces.clone(),
             machines: BTreeSet::new(),
         };
@@ -95,12 +116,13 @@ impl QuickActionDraft {
             number,
             editing: None,
             label: Input::new(""),
-            kind: ActionKind::Snippet,
+            kind,
             target: String::new(),
             items: Vec::new(),
-            in_pane: InPane::Send,
-            icon: ChosenIcon::Glyph(Glyph::Bolt),
-            tint: Tint::Lime,
+            group_add_tab: GroupAddTab::Agents,
+            in_pane,
+            icon,
+            tint,
             surfaces,
             machines: BTreeSet::new(),
             error: None,
@@ -138,6 +160,7 @@ impl QuickActionDraft {
             kind,
             target,
             items,
+            group_add_tab: GroupAddTab::Agents,
             in_pane,
             icon,
             tint,
@@ -338,59 +361,6 @@ impl QuickActionDraft {
             tint: self.tint,
             surfaces: self.surfaces.clone(),
             machines: self.machines.clone(),
-        }
-    }
-}
-
-fn unpack_does(does: &Does) -> (ActionKind, String, Vec<Placed>, InPane, ChosenIcon, Tint) {
-    match does {
-        Does::Snippet { id, runs, icon, tint } => {
-            let in_pane = match runs {
-                Runs::Sent => InPane::Send,
-                Runs::In(opens) => InPane::from_opens(*opens),
-            };
-            (ActionKind::Snippet, id.clone(), Vec::new(), in_pane, icon.clone(), *tint)
-        }
-        Does::Agent { agent, opens } => {
-            let target = match agent {
-                Agent::Favourite => "favourite".into(),
-                Agent::Entry(id) => id.clone(),
-            };
-            (
-                ActionKind::Agent,
-                target,
-                Vec::new(),
-                InPane::from_opens(*opens),
-                ChosenIcon::Glyph(Glyph::Bolt),
-                Tint::Lime,
-            )
-        }
-        Does::Panel(panel) => (
-            ActionKind::Panel,
-            panel.word().into(),
-            Vec::new(),
-            InPane::NewTab,
-            ChosenIcon::Glyph(Glyph::Bolt),
-            Tint::Lime,
-        ),
-        Does::Extension(repo) => (
-            ActionKind::Extension,
-            repo.clone(),
-            Vec::new(),
-            InPane::NewTab,
-            ChosenIcon::Glyph(Glyph::Bolt),
-            Tint::Lime,
-        ),
-        Does::Builtin(builtin) => (
-            ActionKind::Builtin,
-            builtin.word().into(),
-            Vec::new(),
-            InPane::NewTab,
-            ChosenIcon::Glyph(Glyph::Bolt),
-            Tint::Lime,
-        ),
-        Does::Group { items, icon, tint } => {
-            (ActionKind::Group, String::new(), items.clone(), InPane::NewTab, icon.clone(), *tint)
         }
     }
 }

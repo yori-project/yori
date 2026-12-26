@@ -2,9 +2,11 @@
 //! live-preview button resolution with the active draft overlaid.
 
 use super::super::Workspace;
-use super::button::QuickButton;
+use super::super::dropdown::{Choices, Listed};
+use super::button::{QuickButton, panel_title};
 use super::spot::{PressedAt, Spot};
-use crate::model::quick_actions::{Action, Builtin, Placed, Surface};
+use crate::language::{Said, Theirs, messages::snippets as snippet_msgs};
+use crate::model::quick_actions::{Action, ActionKind, Builtin, GroupAddTab, Panel, Placed, REPOSITORIES, Surface};
 
 const BUILTINS: [Placed; 8] = [
     Placed::FavouriteAgent,
@@ -53,6 +55,108 @@ impl Workspace {
         }
         out.extend(BUILTINS);
         out
+    }
+
+    /// Candidates offered under `tab` in the Group editor's inline "Add
+    /// directly to this group" picker.
+    pub fn group_tab_candidates(&self, tab: GroupAddTab, editing_handle: Option<&str>) -> Vec<(Placed, String)> {
+        match tab {
+            GroupAddTab::Agents => {
+                let mut out = vec![(Placed::FavouriteAgent, "Favourite agent".into())];
+                out.extend(
+                    self.catalog
+                        .entries()
+                        .iter()
+                        .filter(|e| e.kind == crate::model::catalog::Kind::Agent)
+                        .map(|e| (Placed::Agent(e.id.clone()), e.name.clone())),
+                );
+                out
+            }
+            GroupAddTab::Snippets => self
+                .snippets
+                .list
+                .iter()
+                .filter(|s| !s.handle.starts_with('~'))
+                .map(|s| (Placed::Snippet(s.handle.clone()), s.name.clone()))
+                .collect(),
+            GroupAddTab::Panels => Panel::ALL.iter().map(|&p| (Placed::Panel(p), panel_title(p).into())).collect(),
+            GroupAddTab::Extensions => self
+                .extensions
+                .iter()
+                .filter_map(|e| {
+                    let repo = e.repository.strip_prefix(REPOSITORIES)?;
+                    Some((Placed::Extension(repo.to_string()), e.name.clone()))
+                })
+                .collect(),
+            GroupAddTab::Actions => self
+                .group_candidates(editing_handle)
+                .into_iter()
+                .map(|p| {
+                    let label = self
+                        .preview_button_for(
+                            &p,
+                            &self.quick_actions.file.actions,
+                            &self.spot(&PressedAt::NewTabMenu(self.preview_machine())).expect("machine spot"),
+                        )
+                        .map_or_else(|| p.word(), |b| b.name);
+                    (p, label)
+                })
+                .collect(),
+        }
+    }
+
+    /// Target `(id, label)` choices for single-action kind `kind`.
+    pub fn quick_action_target_options(&self, kind: ActionKind) -> Vec<(String, String)> {
+        match kind {
+            ActionKind::Snippet => self.snippets.list.iter().map(|s| (s.handle.clone(), s.name.clone())).collect(),
+            ActionKind::Agent => {
+                let mut out = vec![("favourite".into(), "Favourite agent".into())];
+                out.extend(
+                    self.catalog
+                        .entries()
+                        .iter()
+                        .filter(|e| e.kind == crate::model::catalog::Kind::Agent)
+                        .map(|e| (e.id.clone(), e.name.clone())),
+                );
+                out
+            }
+            ActionKind::Panel => Panel::ALL.iter().map(|&p| (p.word().into(), panel_title(p).into())).collect(),
+            ActionKind::Extension => self
+                .extensions
+                .iter()
+                .filter_map(|e| {
+                    let repo = e.repository.strip_prefix(REPOSITORIES)?;
+                    Some((repo.to_string(), e.name.clone()))
+                })
+                .collect(),
+            ActionKind::Builtin => Builtin::ALL.iter().map(|&b| (b.word().into(), builtin_label(b).into())).collect(),
+            ActionKind::Group => Vec::new(),
+        }
+    }
+
+    /// Currently chosen target value for the open quick action draft.
+    pub(in super::super) fn quick_action_target_choice(&self) -> &str {
+        self.quick_actions.draft.as_ref().map_or("", |d| d.target.as_str())
+    }
+
+    /// Dropdown choices for the open quick action draft's target field.
+    pub(in super::super) fn quick_action_target_choices<'a>(&'a self, set: &'a str) -> Choices<'a> {
+        let kind = self.quick_actions.draft.as_ref().map_or(ActionKind::Snippet, |d| d.kind);
+        let made: Vec<(String, Said)> = self
+            .quick_action_target_options(kind)
+            .into_iter()
+            .map(|(id, label)| (id, Theirs::name(label).into()))
+            .collect();
+        Choices::new(("", snippet_msgs::target()), Listed::Made(made), set)
+    }
+
+    /// Apply a target picked from the Quick actions Target dropdown.
+    pub fn choose_quick_action_target(&mut self, value: &str) {
+        if value.is_empty() {
+            return;
+        }
+        let value = value.to_string();
+        self.change_quick_action_draft(|d| d.set_target(value));
     }
 
     /// Resolve the preview icon [`ActionLook`] for any `item` (placed or
@@ -109,5 +213,17 @@ fn overlay_draft_preview(actions: &mut Vec<Action>, list: &mut Vec<Placed>, prev
         list.push(entry);
     } else if !wants {
         list.retain(|p| p != &entry);
+    }
+}
+
+fn builtin_label(b: Builtin) -> &'static str {
+    match b {
+        Builtin::NewTerminal => "New terminal",
+        Builtin::OpenEditor => "Open in editor",
+        Builtin::CopyPath => "Copy path",
+        Builtin::PinToggle => "Pin / unpin",
+        Builtin::SplitDown => "Split down",
+        Builtin::KeepTerminal => "Keep terminal",
+        Builtin::Find => "Find in pane",
     }
 }

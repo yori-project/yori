@@ -212,7 +212,8 @@ fn more_card_rect(menu: &MoreMenu, (ww, wh): (f32, f32), height: f32) -> Rect {
             (menu.anchor.right() + 6.0).min(ww - MORE_WIDTH - EDGE).max(EDGE),
             menu.anchor.y.min(wh - height - EDGE).max(EDGE),
         ),
-        crate::model::workspace::quick_actions::MoreAnchor::Pane(_) => (
+        crate::model::workspace::quick_actions::MoreAnchor::Pane(_)
+        | crate::model::workspace::quick_actions::MoreAnchor::TopBar => (
             (menu.anchor.right() - MORE_WIDTH).min(ww - MORE_WIDTH - EDGE).max(EDGE),
             (menu.anchor.bottom() + 6.0).min(wh - height - EDGE).max(EDGE),
         ),

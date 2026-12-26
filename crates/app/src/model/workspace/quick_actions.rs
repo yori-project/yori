@@ -19,7 +19,7 @@ mod targeting_tests;
 #[cfg(test)]
 mod tests;
 
-pub use button::{ActionLook, QuickButton};
+pub use button::{ActionLook, QuickButton, panel_title};
 pub use dimmed::Dimmed;
 pub use flyout::GroupFlyout;
 pub use group::GroupMenu;

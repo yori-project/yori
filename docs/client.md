@@ -4708,6 +4708,7 @@ tint = "lime"
 machines = ["build"]      # left out: every machine
 
 [surfaces]
+top_bar = []
 pane_bar = []
 new_tab_menu = ["4f2c91d077aba91e"]
 show_detected_agents = true
@@ -4723,15 +4724,24 @@ file = ["builtin:copy-path"]
   `history`, `chat`, `agents`, `settings`, `folders`); an extension's
   repository, `owner/name`; a built-in (`new-terminal`, `open-editor`,
   `copy-path`, `pin-toggle`, `split-down`, `keep-terminal`, `find`); or a
-  **group** (`items = ["id1", "builtin:new-terminal"]`, up to 12 non-group
-  actions or built-ins, flat 1-level nesting).
-- **`in_pane`** is where a snippet or an agent goes from a pane's bar. An
-  agent can't be sent: it opens a tab unless told otherwise.
+  **group** (`items = ["agent:claude-code", "panel:changes", "id1", "builtin:new-terminal"]`,
+  up to 12 non-group entries — user action ids, built-ins, or direct
+  `agent:<id>`, `panel:<name>`, `snippet:<id>`, `extension:<owner>/<name>`
+  targets — flat 1-level nesting).
+- **`in_pane`** is where a snippet or an agent goes from a pane's bar or the
+  top bar. An agent can't be sent: it opens a tab unless told otherwise.
 - **`machines`** names the machines it shows on, each by its whole name, letter
   case aside. This machine goes by its own name, not "This machine".
-- **A surface's list** holds actions' ids and the app's own buttons, as
-  `builtin:<name>`. One left out has its default, the sidebar's three above and
-  none for the other two; `[]` shows nothing.
+- **A surface's list** holds actions' ids, the app's own buttons as
+  `builtin:<name>`, or direct `agent:`/`panel:`/`snippet:`/`extension:`
+  targets. One left out has its default, the sidebar's three above and none for
+  `top_bar`, `pane_bar` and `new_tab_menu`; `[]` shows nothing.
+- **Top bar (beside `⌘K`).** Actions and hover-dropdown groups placed on
+  `top_bar` sit at the right end of the tab strip immediately to the left of
+  Jump anywhere (`⌘K`), acting on the focused pane (or starred machine when no
+  pane is focused). Groups show icon + short label + `▾` when room allows,
+  fall back to icon + `▾` when tighter, and collapse to a single `⚡` overflow
+  button if tabs crowd the strip.
 - **A snippet's icon** is `bolt`, `play`, `beaker`, `rocket`, `bug`, `wrench`,
   `database`, `server`, `git`, `refresh`, `eye`, `shield`, `package`, `flame`,
   `trash` or `star`, tinted `lime`, `blue`, `purple`, `amber`, `coral`, `green`

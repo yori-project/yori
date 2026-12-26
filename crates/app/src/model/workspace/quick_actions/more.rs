@@ -47,6 +47,8 @@ pub enum MoreAnchor {
     Row(ActionRow),
     /// A narrow pane bar's `⚡` button.
     Pane(PaneId),
+    /// A narrow top bar's `⚡` button beside `⌘K`.
+    TopBar,
 }
 
 impl MoreAnchor {
@@ -55,6 +57,7 @@ impl MoreAnchor {
         match self {
             MoreAnchor::Row(row) => row.surface(),
             MoreAnchor::Pane(_) => Surface::PaneBar,
+            MoreAnchor::TopBar => Surface::TopBar,
         }
     }
 
@@ -63,6 +66,7 @@ impl MoreAnchor {
         match self {
             MoreAnchor::Row(row) => PressedAt::Row(row.clone()),
             MoreAnchor::Pane(pane) => PressedAt::PaneBar(*pane),
+            MoreAnchor::TopBar => PressedAt::TopBar,
         }
     }
 }
@@ -81,6 +85,7 @@ impl MoreRow {
     pub fn name(&self) -> &str {
         match self {
             MoreRow::Action(b) => &b.name,
+            MoreRow::Customise(Surface::TopBar) => "Customise top bar actions…",
             MoreRow::Customise(Surface::PaneBar) => "Customise pane bar actions…",
             MoreRow::Customise(_) => "Customise sidebar actions…",
         }
@@ -138,7 +143,7 @@ impl Workspace {
                 let (_, overflow) = split_inline(all, inline_cap(sw));
                 overflow
             }
-            MoreAnchor::Pane(_) => all,
+            MoreAnchor::Pane(_) | MoreAnchor::TopBar => all,
         };
         if listed.is_empty() {
             return Vec::new();

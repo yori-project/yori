@@ -1,12 +1,16 @@
 //! The places quick actions go, and what is placed on each.
 
-use super::Builtin;
+use super::parse::repository;
+use super::{Builtin, Panel};
+use crate::model::catalog;
 use crate::model::entry_id::is_well_made;
 use std::collections::BTreeMap;
 
 /// A place quick actions go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub enum Surface {
+    /// The top bar, at the tab strip's right end beside Jump anywhere (`⌘K`).
+    TopBar,
     /// A pane's bar.
     #[default]
     PaneBar,
@@ -22,26 +26,29 @@ pub enum Surface {
 
 impl Surface {
     /// Every one.
-    pub const ALL: [Surface; 5] = [Surface::PaneBar, Surface::NewTabMenu, Surface::Pin, Surface::Folder, Surface::File];
+    pub const ALL: [Surface; 6] =
+        [Surface::TopBar, Surface::PaneBar, Surface::NewTabMenu, Surface::Pin, Surface::Folder, Surface::File];
 
     /// The order shown in Settings → Quick actions.
-    pub const UI_ORDER: [Surface; 5] =
-        [Surface::PaneBar, Surface::Pin, Surface::Folder, Surface::File, Surface::NewTabMenu];
+    pub const UI_ORDER: [Surface; 6] =
+        [Surface::TopBar, Surface::PaneBar, Surface::NewTabMenu, Surface::Pin, Surface::Folder, Surface::File];
 
     /// Its human-readable label in Settings.
     pub fn label(self) -> &'static str {
         match self {
+            Surface::TopBar => "Top bar",
             Surface::PaneBar => "Pane bar",
-            Surface::Pin => "Sidebar · Pins",
-            Surface::Folder => "Sidebar · Folders",
-            Surface::File => "Sidebar · Files",
-            Surface::NewTabMenu => "Tabs + menu",
+            Surface::NewTabMenu => "Tabs +",
+            Surface::Pin => "Pin",
+            Surface::Folder => "Folder",
+            Surface::File => "File",
         }
     }
 
     /// Its list's key in the file.
     pub fn key(self) -> &'static str {
         match self {
+            Surface::TopBar => "top_bar",
             Surface::PaneBar => "pane_bar",
             Surface::NewTabMenu => "new_tab_menu",
             Surface::Pin => "pin",
@@ -60,7 +67,7 @@ impl Surface {
     pub fn default_list(self) -> Vec<Placed> {
         let builtin = Placed::Builtin;
         match self {
-            Surface::PaneBar | Surface::NewTabMenu => Vec::new(),
+            Surface::TopBar | Surface::PaneBar | Surface::NewTabMenu => Vec::new(),
             Surface::Pin => {
                 vec![builtin(Builtin::OpenEditor), builtin(Builtin::NewTerminal), Placed::FavouriteAgent]
             }
@@ -72,7 +79,7 @@ impl Surface {
     }
 }
 
-/// Something placed on a surface.
+/// Something placed on a surface or inside a quick action group.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Placed {
     /// The person's own action, by its id.
@@ -81,29 +88,59 @@ pub enum Placed {
     Builtin(Builtin),
     /// The favourite agent's button.
     FavouriteAgent,
+    /// A catalog agent launched directly (e.g. `"agent:claude-code"`).
+    Agent(String),
+    /// A built-in panel opened directly (e.g. `"panel:changes"`).
+    Panel(Panel),
+    /// A saved snippet run directly (e.g. `"snippet:tests"`).
+    Snippet(String),
+    /// An extension toggled directly (e.g. `"extension:owner/name"`).
+    Extension(String),
 }
 
-/// What the app's own begin with. An id can't hold a colon, so none is
-/// mistaken for one.
+/// Prefixes for direct targets. A user action id can't hold a colon, so none
+/// is mistaken for one.
 const BUILTIN: &str = "builtin:";
+const AGENT: &str = "agent:";
+const PANEL: &str = "panel:";
+const SNIPPET: &str = "snippet:";
+const EXTENSION: &str = "extension:";
 const FAVOURITE_AGENT: &str = "favourite-agent";
 
 impl Placed {
-    /// What `word`, an entry of a list, names.
+    /// What `word`, an entry of a list or group, names.
     pub fn parse(word: &str) -> Option<Placed> {
-        match word.strip_prefix(BUILTIN) {
-            Some(FAVOURITE_AGENT) => Some(Placed::FavouriteAgent),
-            Some(name) => Builtin::parse(name).map(Placed::Builtin),
-            None => is_well_made(word).then(|| Placed::Action(word.into())),
+        if let Some(rest) = word.strip_prefix(BUILTIN) {
+            return match rest {
+                FAVOURITE_AGENT => Some(Placed::FavouriteAgent),
+                name => Builtin::parse(name).map(Placed::Builtin),
+            };
         }
+        if let Some(id) = word.strip_prefix(AGENT) {
+            return catalog::is_name(id).then(|| Placed::Agent(id.into()));
+        }
+        if let Some(name) = word.strip_prefix(PANEL) {
+            return Panel::parse(name).map(Placed::Panel);
+        }
+        if let Some(id) = word.strip_prefix(SNIPPET) {
+            return is_well_made(id).then(|| Placed::Snippet(id.into()));
+        }
+        if let Some(slug) = word.strip_prefix(EXTENSION) {
+            return repository(slug).map(Placed::Extension);
+        }
+        is_well_made(word).then(|| Placed::Action(word.into()))
     }
 
-    /// As a list names it.
+    /// As a list or group names it.
     pub fn word(&self) -> String {
         match self {
             Placed::Action(id) => id.clone(),
             Placed::Builtin(builtin) => format!("{BUILTIN}{}", builtin.word()),
             Placed::FavouriteAgent => format!("{BUILTIN}{FAVOURITE_AGENT}"),
+            Placed::Agent(id) => format!("{AGENT}{id}"),
+            Placed::Panel(panel) => format!("{PANEL}{}", panel.word()),
+            Placed::Snippet(id) => format!("{SNIPPET}{id}"),
+            Placed::Extension(repo) => format!("{EXTENSION}{repo}"),
         }
     }
 }

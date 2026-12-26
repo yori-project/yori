@@ -208,7 +208,7 @@ struct WinSize {
 
 fn group_card_rect(menu: &GroupMenu, (ww, wh): (f32, f32), height: f32) -> Rect {
     let x = match menu.at {
-        PressedAt::PaneBar(_) => (menu.anchor.right() - WIDTH).min(ww - WIDTH - EDGE).max(EDGE),
+        PressedAt::PaneBar(_) | PressedAt::TopBar => (menu.anchor.right() - WIDTH).min(ww - WIDTH - EDGE).max(EDGE),
         _ => menu.anchor.x.min(ww - WIDTH - EDGE).max(EDGE),
     };
     let below = menu.anchor.bottom() + GAP;

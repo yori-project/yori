@@ -106,17 +106,7 @@ impl Workspace {
 
     /// `placed` at `spot`; none where it isn't shown.
     pub(super) fn button_at(&self, placed: &Placed, spot: &Spot) -> Option<QuickButton> {
-        let (label, does) = match placed {
-            Placed::Action(id) => {
-                let action = &self.quick_actions.file.find(id)?.definition;
-                if !action.machines.include(&spot.on) {
-                    return None;
-                }
-                (Some(action.label.clone()), action.does.clone())
-            }
-            Placed::Builtin(builtin) => (None, Does::Builtin(*builtin)),
-            Placed::FavouriteAgent => (None, Does::Agent { agent: Agent::Favourite, opens: Opens::NewTab }),
-        };
+        let (label, does) = self.resolve_placed(placed, spot)?;
         let dimmed = self.dimmed(&does, spot);
         let command = self.command_of(&does);
         let name = label.clone().unwrap_or_else(|| self.own_name(&does, spot));
@@ -153,15 +143,58 @@ impl Workspace {
             }
             Does::Panel(Panel::Chat) => self.session_at(spot).is_ok_and(|key| self.win().chat.get(&key).is_some()),
             Does::Panel(Panel::Folders) => self.folders_shown(&spot.machine),
-            Does::Group { items, .. } => items.iter().any(|p| match p {
-                Placed::Action(id) => self
-                    .quick_actions
-                    .file
-                    .find(id)
-                    .is_some_and(|a| !a.definition.does.is_group() && self.is_lit(&a.definition.does, spot)),
-                _ => false,
-            }),
+            Does::Group { items, .. } => items.iter().any(|p| self.placed_is_lit(p, spot)),
             _ => false,
+        }
+    }
+
+    fn placed_is_lit(&self, placed: &Placed, spot: &Spot) -> bool {
+        match placed {
+            Placed::Action(id) => self
+                .quick_actions
+                .file
+                .find(id)
+                .is_some_and(|a| !a.definition.does.is_group() && self.is_lit(&a.definition.does, spot)),
+            Placed::Panel(panel) => self.is_lit(&Does::Panel(*panel), spot),
+            Placed::Extension(repo) => self.is_lit(&Does::Extension(repo.clone()), spot),
+            _ => false,
+        }
+    }
+
+    fn resolve_placed(&self, placed: &Placed, spot: &Spot) -> Option<(Option<String>, Does)> {
+        match placed {
+            Placed::Action(id) => {
+                let action = &self.quick_actions.file.find(id)?.definition;
+                if !action.machines.include(&spot.on) {
+                    return None;
+                }
+                Some((Some(action.label.clone()), action.does.clone()))
+            }
+            Placed::Builtin(builtin) => Some((None, Does::Builtin(*builtin))),
+            Placed::FavouriteAgent => Some((None, Does::Agent { agent: Agent::Favourite, opens: Opens::NewTab })),
+            Placed::Agent(id) => {
+                let name = self.catalog.get(id).map_or_else(|| id.clone(), |e| e.name.clone());
+                Some((Some(name), Does::Agent { agent: Agent::Entry(id.clone()), opens: Opens::NewTab }))
+            }
+            Placed::Panel(panel) => Some((Some(panel_title(*panel).into()), Does::Panel(*panel))),
+            Placed::Snippet(id) => {
+                let name = self.snippets.find(id).map_or_else(|| id.clone(), |s| s.name.clone());
+                let does = Does::Snippet {
+                    id: id.clone(),
+                    runs: Runs::Sent,
+                    icon: ChosenIcon::Glyph(Glyph::Bolt),
+                    tint: Tint::Lime,
+                };
+                Some((Some(name), does))
+            }
+            Placed::Extension(repo) => {
+                let name = self
+                    .extensions
+                    .iter()
+                    .find(|e| e.repository.strip_prefix(REPOSITORIES) == Some(repo.as_str()))
+                    .map_or_else(|| repo.rsplit('/').next().unwrap_or(repo).to_string(), |e| e.name.clone());
+                Some((Some(name), Does::Extension(repo.clone())))
+            }
         }
     }
 
@@ -308,4 +341,17 @@ fn shortened(command: &str) -> String {
 fn initial(repository: &str) -> char {
     let name = repository.rsplit('/').next().unwrap_or(repository);
     name.chars().next().unwrap_or('?').to_ascii_uppercase()
+}
+
+/// Human-readable title for a panel target.
+pub fn panel_title(panel: Panel) -> &'static str {
+    match panel {
+        Panel::Changes => "Changes",
+        Panel::Worktrees => "Worktrees",
+        Panel::History => "History",
+        Panel::Chat => "Chat",
+        Panel::Agents => "Agents",
+        Panel::Settings => "Settings",
+        Panel::Folders => "Folders",
+    }
 }

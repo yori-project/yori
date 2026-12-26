@@ -334,7 +334,7 @@ impl App {
         match row {
             DropdownRow::Snippet(SnippetDropdown::Machine) => self.focus_snippet_control(Control::Machine),
             DropdownRow::Snippet(SnippetDropdown::Target) => self.focus_snippet_control(Control::Target),
-            DropdownRow::Voice | DropdownRow::Sound(_) => {}
+            DropdownRow::Voice | DropdownRow::Sound(_) | DropdownRow::QuickActionTarget => {}
         }
         self.workspace.toggle_dropdown(row);
     }
@@ -346,6 +346,7 @@ impl App {
     pub(super) fn dropdown_pick(&mut self, index: Option<usize>) {
         match self.workspace.dropdown_pick(index) {
             Some((DropdownRow::Snippet(row), value)) => self.workspace.choose_for_snippet(row, &value),
+            Some((DropdownRow::QuickActionTarget, value)) => self.workspace.choose_quick_action_target(&value),
             Some((row, value)) => self.choose(row.key(), form::Choice::Word(value)),
             None => {}
         }

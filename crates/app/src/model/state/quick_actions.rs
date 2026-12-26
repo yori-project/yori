@@ -12,24 +12,22 @@ pub(super) fn quick_actions_json(w: &Workspace) -> Value {
     let placed = |s: Surface| read.surfaces.list(s).iter().map(|p| p.word()).collect::<Vec<_>>();
     let surfaces: Map<String, Value> =
         Surface::ALL.into_iter().map(|s| (s.key().to_string(), json!(placed(s)))).collect();
+    let button_json = |b: crate::model::workspace::quick_actions::QuickButton| {
+        json!({
+            "id": b.placed.word(),
+            "name": b.name,
+            "tip": w.languages.show(&b.tip).text(),
+            "lit": b.lit,
+            "dimmed": b.dimmed.map(|d| d.why),
+        })
+    };
+    let top_bar: Vec<Value> =
+        w.quick_buttons(Surface::TopBar, &PressedAt::TopBar).into_iter().map(button_json).collect();
     let pane_bar: Vec<Value> = w
         .layout
         .focused()
         .filter(|pane| w.panes.contains_key(pane))
-        .map(|pane| {
-            w.quick_buttons(Surface::PaneBar, &PressedAt::PaneBar(pane))
-                .into_iter()
-                .map(|b| {
-                    json!({
-                        "id": b.placed.word(),
-                        "name": b.name,
-                        "tip": w.languages.show(&b.tip).text(),
-                        "lit": b.lit,
-                        "dimmed": b.dimmed.map(|d| d.why),
-                    })
-                })
-                .collect()
-        })
+        .map(|pane| w.quick_buttons(Surface::PaneBar, &PressedAt::PaneBar(pane)).into_iter().map(button_json).collect())
         .unwrap_or_default();
     let preview: Vec<Value> = w
         .preview_quick_buttons(w.quick_actions.surface)
@@ -41,6 +39,7 @@ pub(super) fn quick_actions_json(w: &Workspace) -> Value {
         "surfaces": surfaces,
         "surface": w.quick_actions.surface.key(),
         "preview": preview,
+        "top_bar": top_bar,
         "pane_bar": pane_bar,
         "show_detected_agents": read.surfaces.show_detected_agents,
         "icons": w.quick_actions.icons.iter().map(|i| &i.file).collect::<Vec<_>>(),

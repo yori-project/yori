@@ -33,7 +33,7 @@ async fn quick_action_groups_hover_dropdown_flyout_and_delete_cleanup(w: &mut Wo
     alice.sees_quick_actions(&["Say hi", "Open settings"]).await?;
 
     create_group_in_settings(&alice).await?;
-    hover_group_on_pane_bar(&alice, &work).await?;
+    hover_group_on_top_bar(&alice, &work).await?;
     hover_group_flyout_in_new_tab_menu(&alice).await?;
     hover_group_on_sidebar_pin(&alice).await?;
     delete_member_and_verify_cleanup(&alice).await
@@ -43,36 +43,44 @@ async fn create_group_in_settings(alice: &Person) -> Result<()> {
     alice.presses("cmd-,").await?;
     alice.sees_button("Settings: Quick actions").await?;
     alice.clicks("Settings: Quick actions").await?;
-    alice.clicks("New quick action").await?;
+    alice.clicks("+ New group").await?;
     alice.sees_button("Save quick action").await?;
     alice.commits_text("Tools").await?;
-    alice.clicks("Kind: Group").await?;
+    // Add a Panel directly from the inline picker without pre-creating an action.
+    alice.clicks("Group picker: Panels").await?;
+    alice.clicks("Add Changes to group").await?;
+    // Also mix in existing user actions and a built-in from "My actions".
+    alice.clicks("Group picker: My actions").await?;
     alice.clicks("Add Say hi to group").await?;
     alice.clicks("Add Open settings to group").await?;
     alice.clicks("Add Copy path to group").await?;
     alice.scrolls_to("Icon: star").await?;
     alice.clicks("Icon: star").await?;
+    alice.scrolls_to("Tint: purple").await?;
     alice.clicks("Tint: purple").await?;
-    alice.scrolls_to("Surface: Sidebar · Pins").await?;
-    alice.clicks("Surface: Sidebar · Pins").await?;
-    alice.scrolls_to("Surface: Tabs + menu").await?;
-    alice.clicks("Surface: Tabs + menu").await?;
+    alice.scrolls_to("Show on: Top bar").await?;
+    alice.clicks("Show on: Top bar").await?;
+    alice.scrolls_to("Show on: Pin").await?;
+    alice.clicks("Show on: Pin").await?;
+    alice.scrolls_to("Show on: Tabs +").await?;
+    alice.clicks("Show on: Tabs +").await?;
     alice
-        .sees_that("group draft has 3 items, star/purple icon, and 3 surfaces", |s| {
+        .sees_that("group draft has 4 items, star/purple icon, and 4 surfaces", |s| {
             s["quick_actions"]["form"]["kind"] == "group"
                 && s["quick_actions"]["form"]["icon"] == "star"
                 && s["quick_actions"]["form"]["tint"] == "purple"
-                && s["quick_actions"]["form"]["items"].as_array().is_some_and(|i| i.len() == 3)
+                && s["quick_actions"]["form"]["items"].as_array().is_some_and(|i| i.len() == 4)
         })
         .await?;
     alice.scrolls_to("Save quick action").await?;
     alice.clicks("Save quick action").await?;
     alice
-        .sees_that("Tools group saved and placed on pane_bar, pin, and new_tab_menu", |s| {
+        .sees_that("Tools group saved and placed on top_bar, pane_bar, pin, and new_tab_menu", |s| {
             s["quick_actions"]["form"].is_null()
                 && s["quick_actions"]["items"]
                     .as_array()
                     .is_some_and(|i| i.iter().any(|a| a["label"] == "Tools" && a["kind"] == "group"))
+                && s["quick_actions"]["surfaces"]["top_bar"].as_array().is_some_and(|l| l.len() == 1)
                 && s["quick_actions"]["surfaces"]["pane_bar"].as_array().is_some_and(|l| l.len() == 1)
         })
         .await?;
@@ -80,9 +88,14 @@ async fn create_group_in_settings(alice: &Person) -> Result<()> {
     alice.presses("cmd-w").await
 }
 
-async fn hover_group_on_pane_bar(alice: &Person, work: &Terminal) -> Result<()> {
+async fn hover_group_on_top_bar(alice: &Person, work: &Terminal) -> Result<()> {
+    alice
+        .sees_that("Top bar quick actions includes Tools beside Cmd+K", |s| {
+            s["quick_actions"]["top_bar"].as_array().is_some_and(|b| b.iter().any(|x| x["name"] == "Tools"))
+        })
+        .await?;
     alice.sees_button("Tools").await?;
-    // Hovering the pane-bar group button immediately opens its vertical dropdown.
+    // Hovering the Top bar group button immediately opens its vertical dropdown.
     alice.clicks_while_pointing_at("Tools", "Say hi: echo group-hi").await?;
     alice.sees(work, "group-hi").await?;
     alice.sees_once(work, "group-hi").await?;
@@ -90,12 +103,15 @@ async fn hover_group_on_pane_bar(alice: &Person, work: &Terminal) -> Result<()> 
         .sees_that("group dropdown closed after running sub-action", |s| s["quick_actions"]["group"].is_null())
         .await?;
 
-    // Clicking pins the group dropdown open for keyboard navigation.
+    // Clicking pins the group dropdown open for keyboard navigation, showing
+    // direct inline Changes panel alongside user actions.
     alice.clicks("Tools").await?;
     alice
-        .sees_that("clicking pins group dropdown open", |s| {
+        .sees_that("top bar group dropdown shows direct inline Changes and user actions", |s| {
             s["quick_actions"]["group"]["pinned"] == true
-                && s["quick_actions"]["group"]["items"].as_array().is_some_and(|i| i.len() == 3)
+                && s["quick_actions"]["group"]["items"]
+                    .as_array()
+                    .is_some_and(|i| i.len() == 4 && i.iter().any(|x| x["name"] == "Changes"))
         })
         .await?;
     alice.presses("escape").await?;
@@ -132,7 +148,7 @@ async fn hover_group_on_sidebar_pin(alice: &Person) -> Result<()> {
     alice.clicks_while_pointing_at(pin_row, group_btn).await?;
     alice
         .sees_that("sidebar group dropdown lists sub-actions for api pin", |s| {
-            s["quick_actions"]["group"]["items"].as_array().is_some_and(|i| i.len() == 3)
+            s["quick_actions"]["group"]["items"].as_array().is_some_and(|i| i.len() == 4)
         })
         .await?;
     alice.clicks("Copy path of api on laptop").await?;
@@ -144,6 +160,7 @@ async fn delete_member_and_verify_cleanup(alice: &Person) -> Result<()> {
     alice.sees_button("Settings: Quick actions").await?;
     alice.clicks("Settings: Quick actions").await?;
     alice.clicks("Edit Say hi").await?;
+    alice.scrolls_to("Delete Say hi").await?;
     alice.clicks("Delete Say hi").await?;
     alice
         .sees_that("delete confirmation names affected group Tools", |s| {

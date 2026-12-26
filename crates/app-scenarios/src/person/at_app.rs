@@ -313,7 +313,8 @@ impl AppSteps for Person {
                 let (px, py) = page
                     .and_then(|r| Some((r["x"].as_f64()? + 20.0, r["y"].as_f64()? + r["height"].as_f64()? + 80.0)))
                     .unwrap_or((x, y - 8.0));
-                app.input(json!([{"type": "scroll", "x": px, "y": py, "rows": 3}])).await?;
+                let rows = if y < py { -3 } else { 3 };
+                app.input(json!([{"type": "scroll", "x": px, "y": py, "rows": rows}])).await?;
                 // Look again once a frame has drawn the scroll (it moves
                 // the button), never after a fixed time: a busy machine
                 // may draw it later, and scrolling on before it has would

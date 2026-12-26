@@ -34,11 +34,22 @@ impl App {
                 self.read_installed_extensions();
                 self.workspace.start_quick_action_draft(QuickStart::New { surface });
             }
+            Hit::NewGroup => {
+                self.read_installed_extensions();
+                self.workspace.start_quick_action_draft(QuickStart::NewGroup { surface });
+            }
             Hit::Edit(id) => self.open_quick_action_edit(id),
             Hit::Row(placed) => {
                 self.ui_mut().drag =
                     Some(Drag::QuickActionRow { surface, placed: placed.clone(), from: at, moved: false });
             }
+            other => return self.press_quick_row_op(surface, other),
+        }
+        true
+    }
+
+    fn press_quick_row_op(&mut self, surface: Surface, hit: &Hit) -> bool {
+        match hit {
             Hit::MoveUp(placed) => {
                 self.workspace.quick_action_op(QuickOp::Move { surface, placed: placed.clone(), to: MoveTo::Step(-1) });
             }
@@ -92,6 +103,9 @@ impl App {
             }
             Hit::Target(target) => {
                 self.workspace.change_quick_action_draft(|d| d.set_target(target));
+            }
+            Hit::GroupAddTab(tab) => {
+                self.workspace.change_quick_action_draft(|d| d.group_add_tab = tab);
             }
             Hit::GroupAddItem(item) => {
                 self.workspace.change_quick_action_draft(|d| d.add_group_item(item));

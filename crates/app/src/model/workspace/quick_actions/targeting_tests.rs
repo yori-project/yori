@@ -162,3 +162,37 @@ fn default_sidebar_tooltips_translate_in_japanese() {
     assert!(tips.iter().any(|t| t.contains("新しいターミナル")), "New terminal tooltip should be Japanese: {tips:?}");
     assert!(tips.iter().any(|t| t.contains("ピン留め")), "Pin tooltip should be Japanese: {tips:?}");
 }
+
+#[test]
+fn top_bar_and_direct_inline_group_members_resolve_and_run() {
+    let toml = "\
+[[action]]
+id = \"agents\"
+label = \"Agents\"
+kind = \"group\"
+items = [\"agent:claude-code\", \"panel:settings\"]
+
+[surfaces]
+top_bar = [\"agents\"]
+";
+    let mut w = workspace_with(toml);
+    let local = w.machines.local_id().clone();
+    let paths = std::collections::BTreeMap::from([("claude".into(), "/usr/local/bin/claude".into())]);
+    w.on_looked(&local, Ok(Installed { paths, shell: Some("/bin/zsh".into()) }));
+    let _pane = live_shell_pane(&mut w);
+
+    let top = w.quick_buttons(Surface::TopBar, &PressedAt::TopBar);
+    assert_eq!(top.len(), 1);
+    assert_eq!(top[0].name, "Agents");
+    assert!(top[0].does.is_group());
+
+    let members = w.group_buttons("agents", &PressedAt::TopBar);
+    assert_eq!(members.len(), 2);
+    assert_eq!(members[0].name, "Claude Code");
+    assert_eq!(members[1].name, "Settings");
+
+    w.effects.clear();
+    w.run_quick_action(&Placed::Agent("claude-code".into()), &PressedAt::TopBar).unwrap();
+    let started = w.effects.iter().any(|e| matches!(e, Effect::Start { what, .. } if what.command.as_ref().is_some_and(|c| c.iter().any(|a| a.contains("claude")))));
+    assert!(started, "direct agent:claude-code item should launch Claude Code from TopBar");
+}

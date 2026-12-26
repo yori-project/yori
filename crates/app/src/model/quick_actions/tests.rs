@@ -569,3 +569,45 @@ items = [\"hi\", \"builtin:new-terminal\"]
         }
     );
 }
+
+#[test]
+fn top_bar_surface_and_direct_group_items_parse_and_round_trip() {
+    let text = "\
+[[action]]
+id = \"agents\"
+label = \"Agents\"
+kind = \"group\"
+items = [\"agent:claude-code\", \"panel:changes\", \"snippet:tests\", \"extension:acme/notes\"]
+
+[surfaces]
+top_bar = [\"agents\", \"panel:worktrees\"]
+";
+    let read = parse(text, &Surfaces::default()).unwrap();
+    assert!(read.problems.is_empty(), "{:?}", read.problems);
+    assert_eq!(
+        read.surfaces.list(Surface::TopBar),
+        &[Placed::Action("agents".into()), Placed::Panel(Panel::Worktrees)]
+    );
+    let agents = read.actions.iter().find(|a| a.handle == "agents").unwrap();
+    assert_eq!(
+        agents.definition.does,
+        Does::Group {
+            items: vec![
+                Placed::Agent("claude-code".into()),
+                Placed::Panel(Panel::Changes),
+                Placed::Snippet("tests".into()),
+                Placed::Extension("acme/notes".into()),
+            ],
+            icon: ChosenIcon::Glyph(Glyph::Bolt),
+            tint: Tint::Lime,
+        }
+    );
+    for item in [
+        Placed::Agent("claude-code".into()),
+        Placed::Panel(Panel::Changes),
+        Placed::Snippet("tests".into()),
+        Placed::Extension("acme/notes".into()),
+    ] {
+        assert_eq!(Placed::parse(&item.word()), Some(item));
+    }
+}

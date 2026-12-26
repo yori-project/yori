@@ -52,6 +52,9 @@ impl ActionRow {
 pub enum PressedAt {
     /// A sidebar row.
     Row(ActionRow),
+    /// The top bar, beside Jump anywhere (`⌘K`): acts on the focused pane
+    /// (else the starred machine), with active toggle highlights.
+    TopBar,
     /// A terminal pane's bar.
     PaneBar(PaneId),
     /// The new-tab menu open for this machine.
@@ -66,7 +69,7 @@ impl PressedAt {
     pub fn machine(&self) -> Option<&MachineId> {
         match self {
             PressedAt::Row(row) => Some(row.machine()),
-            PressedAt::PaneBar(_) | PressedAt::Jump => None,
+            PressedAt::TopBar | PressedAt::PaneBar(_) | PressedAt::Jump => None,
             PressedAt::NewTabMenu(machine) => Some(machine),
         }
     }
@@ -131,13 +134,13 @@ impl Workspace {
                 (p.machine.clone(), None, Some(*pane), true, false)
             }
             PressedAt::NewTabMenu(machine) => (machine.clone(), None, None, false, true),
-            PressedAt::Jump => {
+            PressedAt::TopBar | PressedAt::Jump => {
                 let focused = self.layout.focused().filter(|p| self.panes.contains_key(p));
                 let machine = focused
                     .and_then(|p| self.panes.get(&p))
                     .map(|p| p.machine.clone())
                     .unwrap_or_else(|| self.preview_machine());
-                (machine, None, focused, false, false)
+                (machine, None, focused, matches!(at, PressedAt::TopBar), false)
             }
         };
         let on = self.machine_view(&machine).map(|m| m.name.clone()).unwrap_or_default();

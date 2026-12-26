@@ -10,6 +10,7 @@ use crate::model::strip;
 use crate::ui::chrome;
 use crate::ui::scene::size;
 use crate::ui::scene::target::Target;
+use crate::ui::top_bar_actions::{self, StripPlace, TopBarPlan};
 
 impl TabStrip<'_, '_> {
     /// Each end fades when there's more beyond it.
@@ -35,8 +36,9 @@ impl TabStrip<'_, '_> {
     }
 
     /// `+` after the tabs, the strip's card under them (`card_under`), the
-    /// empty end that moves the window, and Jump anywhere's box.
-    pub(super) fn draw_end(&mut self, laid: &Laid, card_under: usize, jump: &JumpBox) {
+    /// empty end that moves the window, top-bar quick actions, and Jump
+    /// anywhere's box.
+    pub(super) fn draw_end(&mut self, laid: &Laid, card_under: usize, jump: &JumpBox, top_bar: &TopBarPlan) {
         let look = self.look;
         let ui = &look.theme.ui;
         let after =
@@ -53,11 +55,18 @@ impl TabStrip<'_, '_> {
         let keys = self.w.keymap.label(Command::NewTabMenu);
         self.s.hit_area(plus, Target::NewTab, look.show(with_keys(Command::NewTab.title(), keys)));
         // The strip's empty end, past `+` to the window's edge and up to its
-        // top, moves the window, but for Jump
-        // anywhere's box, drawn over it at the strip's right end.
+        // top, moves the window, but for top-bar quick actions and Jump
+        // anywhere's box drawn over it at the strip's right end.
         let end = Rect::new(plus.right(), 0.0, (self.w.win().window.0 - plus.right()).max(0.0), self.strip.bottom());
         self.s.unnamed_area(end, Target::MoveWindow);
         let at = chrome::jump_place(look.theme, self.band, self.ty, jump.width);
+        top_bar_actions::draw(
+            self.s,
+            look,
+            self.fonts,
+            top_bar,
+            StripPlace { band: self.band, row_y: self.ty, jump_at: at },
+        );
         crate::ui::jump::button(
             self.s,
             look,

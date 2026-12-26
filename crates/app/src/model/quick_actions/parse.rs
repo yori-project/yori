@@ -267,7 +267,7 @@ fn chosen_icon(word: &str) -> Option<ChosenIcon> {
 }
 
 /// `slug`, `owner/name`, as repositories are compared.
-fn repository(slug: &str) -> Option<String> {
+pub(super) fn repository(slug: &str) -> Option<String> {
     let url = crate::panel::package::canonical_repository(&format!("{REPOSITORIES}{slug}"))?;
     url.strip_prefix(REPOSITORIES).map(str::to_string)
 }

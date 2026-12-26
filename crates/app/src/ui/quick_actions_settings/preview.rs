@@ -18,26 +18,87 @@ pub(super) fn draw(c: &mut Canvas, w: &Workspace, column: Rect) -> f32 {
     let surface = w.quick_actions.surface;
     let buttons = w.preview_quick_buttons(surface);
     let height = match surface {
-        Surface::NewTabMenu => 42.0 + (buttons.len().min(6) as f32 * 26.0) + 34.0,
-        _ => 76.0,
+        Surface::NewTabMenu => 48.0 + (buttons.len().min(6) as f32 * 26.0) + 34.0,
+        _ => 78.0,
     };
     let card = Rect::new(column.x, column.y, column.w, height);
     let ui = c.ui();
-    c.s.boxed(card, over(ui.text.with_alpha(0.03), ui.pane), ui.border, 1.0, CARD_RADIUS);
+    c.s.boxed(card, ui.field, ui.border, 1.0, CARD_RADIUS);
     let inner_y = draw_section_label(
         c,
         &format!("Live preview · {}", surface.label()),
         card.x + PAD,
-        card.y + 8.0,
+        card.y + 10.0,
         card.w - 2.0 * PAD,
     );
-    let strip = Rect::new(card.x + PAD, inner_y, card.w - 2.0 * PAD, card.bottom() - inner_y - 8.0);
+    let strip = Rect::new(card.x + PAD, inner_y, card.w - 2.0 * PAD, card.bottom() - inner_y - 10.0);
     match surface {
+        Surface::TopBar => draw_top_bar_preview(c, &buttons, strip),
         Surface::PaneBar => draw_pane_bar_preview(c, &buttons, strip),
         Surface::Pin | Surface::Folder | Surface::File => draw_sidebar_preview(c, w, surface, &buttons, strip),
         Surface::NewTabMenu => draw_new_tab_preview(c, &buttons, strip),
     }
     card.bottom()
+}
+
+fn draw_top_bar_preview(c: &mut Canvas, buttons: &[QuickButton], at: Rect) {
+    let ui = c.ui();
+    let bar = Rect::new(at.x, at.y, at.w, 34.0);
+    c.s.boxed(bar, ui.pane, ui.border, 1.0, 9.0);
+    let tab = Rect::new(bar.x + 6.0, bar.y + 4.0, 108.0, 26.0);
+    c.s.rect(tab, over(ui.text.with_alpha(0.08), ui.pane), 7.0);
+    let tab_t = Type { face: Face::UiMedium, size: c.look.ui_size * 11.5 / 13.0, colour: ui.text };
+    c.text(Rect::new(tab.x + 10.0, tab.y, tab.w - 16.0, tab.h), tab_t, shown_text(c, "yori · shell"));
+    let plus_t = Type { face: Face::Ui, size: c.look.ui_size * 14.0 / 13.0, colour: ui.muted };
+    c.text(Rect::new(tab.right() + 8.0, bar.y, 14.0, bar.h), plus_t, shown_text(c, "+"));
+
+    let jump_w = 54.0;
+    let jump = Rect::new(bar.right() - 6.0 - jump_w, bar.y + 4.0, jump_w, 26.0);
+    c.s.boxed(jump, over(ui.text.with_alpha(0.03), ui.pane), ui.border, 1.0, 7.0);
+    let jt = Type { face: Face::Ui, size: c.look.ui_size * 11.5 / 13.0, colour: ui.muted };
+    c.text(Rect::new(jump.x + 12.0, jump.y, jump.w - 14.0, jump.h), jt, shown_text(c, "⌘K"));
+    if buttons.is_empty() {
+        return;
+    }
+    let widths: Vec<f32> = buttons.iter().map(|b| top_bar_preview_width(c, b)).collect();
+    let max_w = (jump.x - 8.0 - (tab.right() + 28.0)).max(0.0);
+    let cluster_w = (widths.iter().sum::<f32>() + 8.0).min(max_w);
+    if cluster_w < 28.0 {
+        return;
+    }
+    let cluster = Rect::new(jump.x - 8.0 - cluster_w, bar.y + 4.0, cluster_w, 26.0);
+    c.s.boxed(cluster, over(ui.text.with_alpha(0.04), ui.pane), ui.accent.with_alpha(0.4), 1.0, 7.0);
+    let mut x = cluster.x + 4.0;
+    for (b, w) in buttons.iter().zip(widths) {
+        if x + w > cluster.right() - 2.0 {
+            break;
+        }
+        draw_top_bar_preview_item(c, b, Rect::new(x, cluster.y + 1.0, w, 24.0));
+        x += w;
+    }
+}
+
+fn top_bar_preview_width(c: &mut Canvas, b: &QuickButton) -> f32 {
+    if !b.does.is_group() {
+        return 24.0;
+    }
+    let set = Type { face: Face::UiMedium, size: c.look.ui_size * 11.5 / 13.0, colour: c.ui().text };
+    (6.0 + 13.0 + 4.0 + c.measure(set, &b.name).min(76.0) + 14.0).ceil()
+}
+
+fn draw_top_bar_preview_item(c: &mut Canvas, b: &QuickButton, at: Rect) {
+    let icon = Rect::new(at.x + 4.0, at.y + 5.0, 13.0, 13.0);
+    draw_action_look(c, &b.look, icon, false);
+    if b.does.is_group() {
+        let set = Type { face: Face::UiMedium, size: c.look.ui_size * 11.5 / 13.0, colour: c.ui().text };
+        fitted_text(
+            c,
+            Rect::new(icon.right() + 4.0, at.y, (at.right() - 12.0 - icon.right() - 4.0).max(0.0), at.h),
+            set,
+            &b.name,
+        );
+        draw_caret_down(c.s, at.right() - 6.0, at.y + at.h / 2.0, c.ui().label);
+    }
 }
 
 fn draw_pane_bar_preview(c: &mut Canvas, buttons: &[QuickButton], at: Rect) {

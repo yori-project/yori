@@ -104,6 +104,7 @@ mod target_command;
 pub mod terminal;
 pub mod text;
 mod tooltip;
+pub(crate) mod top_bar_actions;
 mod update_pill;
 mod usage;
 mod user_event;

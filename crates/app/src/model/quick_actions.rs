@@ -19,7 +19,7 @@ mod tint_colour;
 mod words;
 
 pub use draft::{QuickActionDraft, QuickStart};
-pub use draft_kind::{ActionKind, InPane};
+pub use draft_kind::{ActionKind, GroupAddTab, InPane};
 pub use edit::apply;
 pub use glyph_shape::Shape;
 pub(crate) use parse::REPOSITORIES;

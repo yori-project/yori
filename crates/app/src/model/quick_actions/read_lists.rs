@@ -106,7 +106,8 @@ fn needs_pane(entry: &Placed, known: &Known) -> bool {
     match entry {
         Placed::Action(id) => known.actions.iter().any(|a| a.handle == *id && a.definition.does.needs_pane()),
         Placed::Builtin(builtin) => Does::Builtin(*builtin).needs_pane(),
-        Placed::FavouriteAgent => false,
+        Placed::Panel(panel) => Does::Panel(*panel).needs_pane(),
+        Placed::FavouriteAgent | Placed::Agent(_) | Placed::Snippet(_) | Placed::Extension(_) => false,
     }
 }
 
