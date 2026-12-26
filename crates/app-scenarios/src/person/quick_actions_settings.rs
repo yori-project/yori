@@ -57,6 +57,14 @@ fn point(rect: &Value, part: Part) -> Result<(f64, f64)> {
     Ok((side("x")? + side("width")? / 2.0, side("y")? + side("height")? * down))
 }
 
+/// The wheel over the panel, under its close button `close`, towards what is at
+/// `wanted`.
+fn wheel_towards(wanted: &Value, close: &Value) -> Result<Value> {
+    let ((x, y), (_, wanted)) = (point(close, Part::Bottom)?, point(wanted, Part::Middle)?);
+    let rows = if wanted < y + 40.0 { -3 } else { 3 };
+    Ok(json!({"type": "scroll", "x": x, "y": y + 40.0, "rows": rows}))
+}
+
 impl QuickActionSettingsSteps for Person {
     async fn scrolls_the_panel_to(&self, label: &str) -> Result<()> {
         let app = self.app()?;
@@ -71,9 +79,7 @@ impl QuickActionSettingsSteps for Person {
                 if rect["height"].as_f64().is_some_and(|h| h >= 18.0) {
                     return Ok(());
                 }
-                let ((x, y), (_, wanted)) = (point(&close, Part::Bottom)?, point(&rect, Part::Middle)?);
-                let rows = if wanted < y + 40.0 { -3 } else { 3 };
-                app.input(json!([{"type": "scroll", "x": x, "y": y + 40.0, "rows": rows}])).await?;
+                app.input(json!([wheel_towards(&rect, &close)?])).await?;
             }
             bail!("{label:?} didn't come into view")
         })

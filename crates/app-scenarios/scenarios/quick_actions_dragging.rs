@@ -42,6 +42,16 @@ const START: [&str; 7] = ["Tools", "Tools/Changes", "Tools/History", "Worktrees"
 async fn quick_actions_are_dragged_between_groups_and_undone(w: &mut World) -> Result<()> {
     let laptop = w.machine("laptop").await?;
     let alice = w.person("alice").on(&laptop).sized(1280, 900).app().await?;
+    opens_the_top_bars_list(&alice).await?;
+
+    moves_between_groups(&alice).await?;
+    makes_a_group_of_two(&alice).await?;
+    drags_that_go_nowhere_change_nothing(&alice).await?;
+    removes_and_adds(&alice).await?;
+    undoes_it_all(&alice).await
+}
+
+async fn opens_the_top_bars_list(alice: &Person) -> Result<()> {
     alice.opens_app().await?;
     alice.leaves_in_the_actions_file(ACTIONS).await?;
     alice.sees_quick_actions(&["Tools", "More"]).await?;
@@ -49,15 +59,9 @@ async fn quick_actions_are_dragged_between_groups_and_undone(w: &mut World) -> R
     alice.sees_button("Settings: Quick actions").await?;
     alice.clicks("Settings: Quick actions").await?;
     alice.clicks("Surface: Top bar").await?;
-    sees_the_list(&alice, &START).await?;
+    sees_the_list(alice, &START).await?;
     // The whole list in view, to drag from one end of it to the other.
-    alice.scrolls_to("Add an action to More").await?;
-
-    moves_between_groups(&alice).await?;
-    makes_a_group_of_two(&alice).await?;
-    is_refused_and_lets_be(&alice).await?;
-    removes_and_adds(&alice).await?;
-    undoes_it_all(&alice).await
+    alice.scrolls_to("Add an action to More").await
 }
 
 async fn moves_between_groups(alice: &Person) -> Result<()> {
@@ -83,30 +87,42 @@ async fn makes_a_group_of_two(alice: &Person) -> Result<()> {
     sees_the_list(alice, &grouped).await
 }
 
-async fn is_refused_and_lets_be(alice: &Person) -> Result<()> {
+async fn drags_that_go_nowhere_change_nothing(alice: &Person) -> Result<()> {
     let before = alice.actions_file()?;
-    let settings = "Quick action: Settings";
+    puts_a_drag_back(alice).await?;
+    is_refused_what_a_group_has(alice).await?;
+    opens_a_closed_group(alice).await?;
+    anyhow::ensure!(alice.actions_file()? == before, "a drag that went nowhere changed actions.toml");
+    Ok(())
+}
+
+async fn puts_a_drag_back(alice: &Person) -> Result<()> {
     // A group goes between entries, never into another group.
-    let held = alice.drags_over("Quick action: Tools", settings, Part::Top, "After Trees").await?;
+    let held = alice.drags_over("Quick action: Tools", "Quick action: Settings", Part::Top, "After Trees").await?;
     alice.presses("escape").await?;
     alice.sees_that("Escape puts it back", |s| s["drag"].is_null()).await?;
-    alice.lets_go(held).await?;
-    // What a group has already isn't added to it again.
+    alice.lets_go(held).await
+}
+
+/// What a group has already isn't added to it again.
+async fn is_refused_what_a_group_has(alice: &Person) -> Result<()> {
     alice.clicks("Close the panel").await?;
     let last_tree = "Quick action: Worktrees in Trees";
     alice.clicks("Search actions to add").await?;
     alice.commits_text("worktrees").await?;
     alice.drops_on("Add Worktrees", last_tree, Part::Bottom, "Already in Trees").await?;
-    alice.sees_that("it is said why", |s| s["quick_actions"]["said"] == "Already in Trees").await?;
-    // Closed, a group opens under a drag that rests on it.
+    alice.sees_that("it is said why", |s| s["quick_actions"]["said"] == "Already in Trees").await
+}
+
+/// Closed, a group opens under a drag that rests on it.
+async fn opens_a_closed_group(alice: &Person) -> Result<()> {
     alice.clicks("Collapse More").await?;
     alice.sees_no_button_like("Quick action: Chat in More").await?;
-    let held = alice.drags_over(settings, "Quick action: More", Part::Middle, "Into More, after Chat").await?;
+    let held =
+        alice.drags_over("Quick action: Settings", "Quick action: More", Part::Middle, "Into More, after Chat").await?;
     alice.sees_button("Quick action: Chat in More").await?;
     alice.presses("escape").await?;
-    alice.lets_go(held).await?;
-    anyhow::ensure!(alice.actions_file()? == before, "a drag that went nowhere changed actions.toml");
-    Ok(())
+    alice.lets_go(held).await
 }
 
 async fn removes_and_adds(alice: &Person) -> Result<()> {

@@ -34,22 +34,20 @@ async fn settings_quick_actions_ui_preview_icons_and_draft_guard(w: &mut World) 
     alice.sees_snippets(&[("Checks", "echo checks-ok")]).await?;
 
     open_quick_actions_settings(&alice).await?;
-    create_snippet_action_and_check_preview(&alice).await?;
+    draft_snippet_action_and_check_preview(&alice).await?;
+    create_the_drafted_action(&alice).await?;
     verify_custom_icon_bounds_and_upload(&alice).await?;
     verify_panel_reorder_remove_add_reset(&alice).await?;
     verify_delete_confirm_and_draft_guard(&alice).await
 }
 
-async fn create_snippet_action_and_check_preview(alice: &Person) -> Result<()> {
+async fn draft_snippet_action_and_check_preview(alice: &Person) -> Result<()> {
     alice.clicks("Make your own quick action").await?;
     alice.sees_that("a new action's form has the keys", |s| s["quick_actions"]["form"]["new"] == true).await?;
     alice.commits_text("Run checks").await?;
     alice.clicks("Target: Checks · snippet").await?;
     alice.clicks("Target option: Checks · snippet").await?;
-    alice.scrolls_the_panel_to("Icon: rocket").await?;
-    alice.clicks("Icon: rocket").await?;
-    alice.scrolls_the_panel_to("Tint: blue").await?;
-    alice.clicks("Tint: blue").await?;
+    picks_the_blue_rocket(alice).await?;
     alice
         .sees_that("the picture shows the draft with rocket/blue before it is created", |s| {
             s["quick_actions"]["form"]["icon"] == "rocket"
@@ -57,7 +55,17 @@ async fn create_snippet_action_and_check_preview(alice: &Person) -> Result<()> {
                 && s["quick_actions"]["items"].as_array().is_some_and(Vec::is_empty)
                 && s["quick_actions"]["preview"].as_array().is_some_and(|p| p.iter().any(|b| b["name"] == "Run checks"))
         })
-        .await?;
+        .await
+}
+
+async fn picks_the_blue_rocket(alice: &Person) -> Result<()> {
+    alice.scrolls_the_panel_to("Icon: rocket").await?;
+    alice.clicks("Icon: rocket").await?;
+    alice.scrolls_the_panel_to("Tint: blue").await?;
+    alice.clicks("Tint: blue").await
+}
+
+async fn create_the_drafted_action(alice: &Person) -> Result<()> {
     alice.scrolls_the_panel_to("Create quick action").await?;
     alice.clicks("Create quick action").await?;
     alice
