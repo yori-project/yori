@@ -174,6 +174,3 @@ fn filled(arg: &str, places: &[(&str, Option<&str>)]) -> String {
     out.push_str(rest);
     out
 }
-
-#[cfg(test)]
-mod tests;

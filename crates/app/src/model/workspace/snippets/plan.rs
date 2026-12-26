@@ -118,6 +118,7 @@ impl Workspace {
             | Status::Attaching
             | Status::Reconnecting
             | Status::Unreachable
+            | Status::ForkUnknown
             | Status::Waiting(_)) => {
                 return Err(coming.note().unwrap_or_else(|| refusals::still_starting().into()));
             }
