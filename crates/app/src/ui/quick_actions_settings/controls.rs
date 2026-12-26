@@ -221,8 +221,8 @@ pub(super) fn segments(c: &mut Canvas, at: Rect, track: Track, choices: Vec<Choi
 pub(super) fn chips(c: &mut Canvas, at: Rect, choices: Vec<Choice>) -> f32 {
     let (mut x, mut y) = (at.x, at.y);
     for choice in choices {
-        let ticked = if choice.on { TICKED } else { 0.0 };
-        let width = (c.measure(chip_words(c, &choice), &choice.words) + 23.0 + ticked).min(at.w);
+        // As wide off as on, so picking one moves none of the others.
+        let width = (c.measure(chip_words(c, &choice), &choice.words) + 23.0 + TICKED).min(at.w);
         if x > at.x && x + width > at.right() {
             (x, y) = (at.x, y + CHIP + 5.0);
         }
@@ -248,11 +248,10 @@ fn chip(c: &mut Canvas, at: Rect, choice: Choice) {
     let shades = Shades::of(ui);
     let fill = if choice.on { over(ui.focus.with_alpha(0.16), shades.well) } else { shades.tile };
     c.s.rect(at, fill, at.h / 2.0);
-    let mut from = at.x + 11.0;
     if choice.on {
         tick(c, at.x + 17.0, at.y + at.h / 2.0, ui.focus);
-        from += TICKED;
     }
+    let from = at.x + 11.0 + if choice.on { TICKED } else { TICKED / 2.0 };
     text(c, Rect::new(from, at.y, at.right() - 9.0 - from, at.h), words, &choice.words);
     hit(c, at, choice.hit.unwrap_or(Hit::Nothing), choice.label);
 }
