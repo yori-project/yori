@@ -4,8 +4,8 @@
 
 use super::draft_kind::{ActionKind, InPane};
 use super::{
-    Action, Agent, Builtin, ChosenIcon, Definition, Does, Glyph, Machines, Panel, Placed, Runs, Surface, Surfaces,
-    Tint, kept_label,
+    Action, Agent, Builtin, ChosenIcon, Definition, Does, Glyph, MAX_PLACED, Machines, Panel, Placed, Runs, Surface,
+    Surfaces, Tint, kept_label,
 };
 use crate::model::snippets::Input;
 use std::collections::BTreeSet;
@@ -27,6 +27,7 @@ struct Snapshot {
     label: String,
     kind: ActionKind,
     target: String,
+    items: Vec<Placed>,
     in_pane: InPane,
     icon: ChosenIcon,
     tint: Tint,
@@ -48,11 +49,13 @@ pub struct QuickActionDraft {
     /// Target identifier (snippet handle, agent id/"favourite", panel word,
     /// extension "owner/name", or builtin word).
     pub target: String,
+    /// Sub-actions belonging to this group (used only when `kind == Group`).
+    pub items: Vec<Placed>,
     /// Pane execution mode (used for Snippet and Agent).
     pub in_pane: InPane,
-    /// Chosen snippet icon (ignored for non-snippets).
+    /// Chosen icon (used for Snippet and Group).
     pub icon: ChosenIcon,
-    /// Chosen snippet tint (ignored for non-snippets).
+    /// Chosen tint (used for Snippet and Group).
     pub tint: Tint,
     /// Surfaces on which this action will be placed when saved.
     pub surfaces: BTreeSet<Surface>,
@@ -81,6 +84,7 @@ impl QuickActionDraft {
             label: String::new(),
             kind: ActionKind::Snippet,
             target: String::new(),
+            items: Vec::new(),
             in_pane: InPane::Send,
             icon: ChosenIcon::Glyph(Glyph::Bolt),
             tint: Tint::Lime,
@@ -93,6 +97,7 @@ impl QuickActionDraft {
             label: Input::new(""),
             kind: ActionKind::Snippet,
             target: String::new(),
+            items: Vec::new(),
             in_pane: InPane::Send,
             icon: ChosenIcon::Glyph(Glyph::Bolt),
             tint: Tint::Lime,
@@ -105,7 +110,7 @@ impl QuickActionDraft {
     }
 
     fn from_action(number: u64, action: Action, placed: &Surfaces) -> QuickActionDraft {
-        let (kind, target, in_pane, icon, tint) = unpack_does(&action.definition.does);
+        let (kind, target, items, in_pane, icon, tint) = unpack_does(&action.definition.does);
         let entry = Placed::Action(action.handle.clone());
         let surfaces: BTreeSet<Surface> =
             Surface::ALL.into_iter().filter(|&s| placed.list(s).contains(&entry)).collect();
@@ -119,6 +124,7 @@ impl QuickActionDraft {
             label: action.definition.label.clone(),
             kind,
             target: target.clone(),
+            items: items.clone(),
             in_pane,
             icon: icon.clone(),
             tint,
@@ -131,6 +137,7 @@ impl QuickActionDraft {
             label,
             kind,
             target,
+            items,
             in_pane,
             icon,
             tint,
@@ -229,10 +236,43 @@ impl QuickActionDraft {
         Ok(Definition { label, does, machines })
     }
 
+    /// Add `item` to a group draft when not already present and under the cap.
+    pub fn add_group_item(&mut self, item: Placed) {
+        if self.items.contains(&item) {
+            return;
+        }
+        if self.items.len() >= MAX_PLACED {
+            self.error = Some(format!("a group can have {MAX_PLACED} quick actions: remove one first"));
+            return;
+        }
+        self.items.push(item);
+        self.error = None;
+    }
+
+    /// Remove the group item at `index`.
+    pub fn remove_group_item(&mut self, index: usize) {
+        if index < self.items.len() {
+            self.items.remove(index);
+            self.error = None;
+        }
+    }
+
+    /// Move a group item from `from` to `to`.
+    pub fn move_group_item(&mut self, from: usize, to: usize) {
+        if from < self.items.len() && to < self.items.len() && from != to {
+            let item = self.items.remove(from);
+            self.items.insert(to, item);
+            self.error = None;
+        }
+    }
+
     /// Build a best-effort [`Action`] for the live preview strip even while the
     /// draft is incomplete.
     pub fn preview_action(&self) -> Option<Action> {
-        let does = self.build_does().ok()?;
+        let does = match self.kind {
+            ActionKind::Group => Does::Group { items: self.items.clone(), icon: self.icon.clone(), tint: self.tint },
+            _ => self.build_does().ok()?,
+        };
         let raw = self.label.editor.text();
         let label = if raw.trim().is_empty() { "New quick action".to_string() } else { raw.trim().to_string() };
         let handle = self.editing.as_ref().map_or_else(|| "__preview__".to_string(), |a| a.handle.clone());
@@ -247,38 +287,44 @@ impl QuickActionDraft {
     fn build_does(&self) -> Result<Does, String> {
         let t = self.target.trim();
         match self.kind {
-            ActionKind::Snippet => {
-                if t.is_empty() {
-                    return Err("choose a snippet first".into());
-                }
-                let runs = match self.in_pane {
-                    InPane::Send => Runs::Sent,
-                    other => Runs::In(other.as_opens()),
-                };
-                Ok(Does::Snippet { id: t.to_string(), runs, icon: self.icon.clone(), tint: self.tint })
-            }
-            ActionKind::Agent => {
-                if t.is_empty() {
-                    return Err("choose an agent first".into());
-                }
-                let agent = if t == "favourite" { Agent::Favourite } else { Agent::Entry(t.to_string()) };
-                Ok(Does::Agent { agent, opens: self.in_pane.as_opens() })
-            }
-            ActionKind::Panel => {
-                let panel = Panel::parse(t).ok_or("choose a panel first")?;
-                Ok(Does::Panel(panel))
-            }
-            ActionKind::Extension => {
-                if !t.contains('/') {
-                    return Err("choose an extension first".into());
-                }
-                Ok(Does::Extension(t.to_string()))
-            }
+            ActionKind::Snippet => self.build_snippet_does(t),
+            ActionKind::Agent => self.build_agent_does(t),
+            ActionKind::Panel => Panel::parse(t).map(Does::Panel).ok_or_else(|| "choose a panel first".into()),
+            ActionKind::Extension => t
+                .contains('/')
+                .then(|| Does::Extension(t.to_string()))
+                .ok_or_else(|| "choose an extension first".into()),
             ActionKind::Builtin => {
-                let builtin = Builtin::parse(t).ok_or("choose a built-in action first")?;
-                Ok(Does::Builtin(builtin))
+                Builtin::parse(t).map(Does::Builtin).ok_or_else(|| "choose a built-in action first".into())
             }
+            ActionKind::Group => self.build_group_does(),
         }
+    }
+
+    fn build_snippet_does(&self, target: &str) -> Result<Does, String> {
+        if target.is_empty() {
+            return Err("choose a snippet first".into());
+        }
+        let runs = match self.in_pane {
+            InPane::Send => Runs::Sent,
+            other => Runs::In(other.as_opens()),
+        };
+        Ok(Does::Snippet { id: target.to_string(), runs, icon: self.icon.clone(), tint: self.tint })
+    }
+
+    fn build_agent_does(&self, target: &str) -> Result<Does, String> {
+        if target.is_empty() {
+            return Err("choose an agent first".into());
+        }
+        let agent = if target == "favourite" { Agent::Favourite } else { Agent::Entry(target.to_string()) };
+        Ok(Does::Agent { agent, opens: self.in_pane.as_opens() })
+    }
+
+    fn build_group_does(&self) -> Result<Does, String> {
+        if self.items.is_empty() {
+            return Err("add at least one quick action to the group".into());
+        }
+        Ok(Does::Group { items: self.items.clone(), icon: self.icon.clone(), tint: self.tint })
     }
 
     fn snapshot(&self) -> Snapshot {
@@ -286,6 +332,7 @@ impl QuickActionDraft {
             label: self.label.editor.text(),
             kind: self.kind,
             target: self.target.clone(),
+            items: self.items.clone(),
             in_pane: self.in_pane,
             icon: self.icon.clone(),
             tint: self.tint,
@@ -295,30 +342,55 @@ impl QuickActionDraft {
     }
 }
 
-fn unpack_does(does: &Does) -> (ActionKind, String, InPane, ChosenIcon, Tint) {
+fn unpack_does(does: &Does) -> (ActionKind, String, Vec<Placed>, InPane, ChosenIcon, Tint) {
     match does {
         Does::Snippet { id, runs, icon, tint } => {
             let in_pane = match runs {
                 Runs::Sent => InPane::Send,
                 Runs::In(opens) => InPane::from_opens(*opens),
             };
-            (ActionKind::Snippet, id.clone(), in_pane, icon.clone(), *tint)
+            (ActionKind::Snippet, id.clone(), Vec::new(), in_pane, icon.clone(), *tint)
         }
         Does::Agent { agent, opens } => {
             let target = match agent {
                 Agent::Favourite => "favourite".into(),
                 Agent::Entry(id) => id.clone(),
             };
-            (ActionKind::Agent, target, InPane::from_opens(*opens), ChosenIcon::Glyph(Glyph::Bolt), Tint::Lime)
+            (
+                ActionKind::Agent,
+                target,
+                Vec::new(),
+                InPane::from_opens(*opens),
+                ChosenIcon::Glyph(Glyph::Bolt),
+                Tint::Lime,
+            )
         }
-        Does::Panel(panel) => {
-            (ActionKind::Panel, panel.word().into(), InPane::NewTab, ChosenIcon::Glyph(Glyph::Bolt), Tint::Lime)
-        }
-        Does::Extension(repo) => {
-            (ActionKind::Extension, repo.clone(), InPane::NewTab, ChosenIcon::Glyph(Glyph::Bolt), Tint::Lime)
-        }
-        Does::Builtin(builtin) => {
-            (ActionKind::Builtin, builtin.word().into(), InPane::NewTab, ChosenIcon::Glyph(Glyph::Bolt), Tint::Lime)
+        Does::Panel(panel) => (
+            ActionKind::Panel,
+            panel.word().into(),
+            Vec::new(),
+            InPane::NewTab,
+            ChosenIcon::Glyph(Glyph::Bolt),
+            Tint::Lime,
+        ),
+        Does::Extension(repo) => (
+            ActionKind::Extension,
+            repo.clone(),
+            Vec::new(),
+            InPane::NewTab,
+            ChosenIcon::Glyph(Glyph::Bolt),
+            Tint::Lime,
+        ),
+        Does::Builtin(builtin) => (
+            ActionKind::Builtin,
+            builtin.word().into(),
+            Vec::new(),
+            InPane::NewTab,
+            ChosenIcon::Glyph(Glyph::Bolt),
+            Tint::Lime,
+        ),
+        Does::Group { items, icon, tint } => {
+            (ActionKind::Group, String::new(), items.clone(), InPane::NewTab, icon.clone(), *tint)
         }
     }
 }

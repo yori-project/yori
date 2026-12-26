@@ -38,6 +38,23 @@ impl Workspace {
         out
     }
 
+    /// Actions and built-ins eligible to be added to a quick action group
+    /// (every non-group user action except `editing_handle`, plus every built-in).
+    pub fn group_candidates(&self, editing_handle: Option<&str>) -> Vec<Placed> {
+        let mut out = Vec::new();
+        for action in &self.quick_actions.file.actions {
+            if action.definition.does.is_group() {
+                continue;
+            }
+            if editing_handle.is_some_and(|h| h == action.handle) {
+                continue;
+            }
+            out.push(Placed::Action(action.handle.clone()));
+        }
+        out.extend(BUILTINS);
+        out
+    }
+
     /// Resolve preview buttons for `surface` with the active draft overlaid
     /// (live preview strip in Settings → Quick actions).
     pub fn preview_quick_buttons(&self, surface: Surface) -> Vec<QuickButton> {

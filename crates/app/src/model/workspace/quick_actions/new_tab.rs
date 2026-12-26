@@ -177,8 +177,11 @@ impl Workspace {
         let Some(menu) = self.win().new_tab_menu.clone() else { return };
         let rows = self.new_tab_rows(&menu.machine);
         let kept = Self::new_tab_selected_index(&menu, &rows).map(|i| rows[i].as_selection());
+        let mut flyout = menu.flyout.clone();
+        self.settle_flyout(&mut flyout, &PressedAt::NewTabMenu(menu.machine));
         if let Some(open) = self.win_mut().new_tab_menu.as_mut() {
             open.selected = kept;
+            open.flyout = flyout;
         }
     }
 
@@ -209,10 +212,34 @@ impl Workspace {
             self.say(why.clone());
             return Err(why.clone());
         }
+        if self.open_group_row_flyout(&row, &menu.machine) {
+            return Ok(());
+        }
         self.win_mut().new_tab_menu = None;
-        match row.kind {
+        self.dispatch_new_tab_row(row.kind, menu.machine)
+    }
+
+    fn open_group_row_flyout(&mut self, row: &NewTabRow, machine: &MachineId) -> bool {
+        let NewTabRowKind::QuickAction(b) = &row.kind else { return false };
+        if !b.does.is_group() {
+            return false;
+        }
+        if let crate::model::quick_actions::Placed::Action(id) = &b.placed {
+            let items = self.group_buttons(id, &PressedAt::NewTabMenu(machine.clone()));
+            if let Some(open) = self.win_mut().new_tab_menu.as_mut() {
+                let row_rect =
+                    open.flyout.as_ref().map_or(crate::model::layout::Rect::new(0.0, 0.0, 0.0, 0.0), |f| f.row_rect);
+                open.flyout =
+                    Some(super::flyout::GroupFlyout { id: id.clone(), row_rect, selected: items.into_iter().next() });
+            }
+        }
+        true
+    }
+
+    fn dispatch_new_tab_row(&mut self, kind: NewTabRowKind, machine: MachineId) -> Result<(), String> {
+        match kind {
             NewTabRowKind::QuickAction(b) => {
-                let res = self.run_quick_action(&b.placed, &PressedAt::NewTabMenu(menu.machine)).map(|_| ());
+                let res = self.run_quick_action(&b.placed, &PressedAt::NewTabMenu(machine)).map(|_| ());
                 if let Err(why) = &res {
                     self.say(why.clone());
                 }
@@ -235,6 +262,9 @@ impl Workspace {
 }
 
 fn quick_row_key(button: &QuickButton, next_digit: &mut usize) -> (String, String) {
+    if button.does.is_group() {
+        return (String::new(), String::new());
+    }
     match &button.dimmed {
         Some(d) if d.not_installed => ("not installed".to_string(), String::new()),
         Some(_) => (String::new(), String::new()),

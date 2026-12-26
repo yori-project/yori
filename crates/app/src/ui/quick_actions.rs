@@ -198,6 +198,11 @@ pub(crate) fn draw_more_menu(s: &mut Scene, w: &Workspace, menu: &MoreMenu, look
         }
         y += MORE_ROW;
     }
+    if let Some(flyout) = &menu.flyout {
+        let at = menu.from.pressed_at();
+        let ctx = super::quick_actions_group::FlyoutContext { flyout, parent_card: card, at: &at };
+        super::quick_actions_group::draw_flyout_card(s, w, &ctx, look, fonts);
+    }
 }
 
 fn more_card_rect(menu: &MoreMenu, (ww, wh): (f32, f32), height: f32) -> Rect {
@@ -235,8 +240,9 @@ fn draw_more_action_row(
     } else {
         ui.secondary
     };
+    let right_pad = if button.does.is_group() { 24.0 } else { 8.0 };
     let label =
-        canvas.fonts.fit(Face::UiMedium, base, &button.name, (row.right() - 8.0 - icon.right() - 10.0).max(0.0));
+        canvas.fonts.fit(Face::UiMedium, base, &button.name, (row.right() - right_pad - icon.right() - 10.0).max(0.0));
     let b = baseline(canvas.fonts, Face::UiMedium, base, row.y, MORE_ROW);
     canvas.s.items.push(Item::Text {
         x: icon.right() + 10.0,
@@ -247,6 +253,9 @@ fn draw_more_action_row(
         colour,
         text: label,
     });
+    if button.does.is_group() {
+        super::quick_actions_group::draw_chevron_right(canvas.s, row.right() - 12.0, row.y + MORE_ROW / 2.0, colour);
+    }
     canvas.s.hit_area(row, target, button.tip.clone());
 }
 

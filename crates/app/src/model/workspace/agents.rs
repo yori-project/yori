@@ -20,6 +20,8 @@ pub struct NewTabMenu {
     pub machine: MachineId,
     /// The selected row, kept by identity (`Terminal` when first opened).
     pub selected: Option<super::quick_actions::NewTabSelection>,
+    /// An open group flyout submenu beside the `+` menu.
+    pub flyout: Option<super::quick_actions::GroupFlyout>,
 }
 
 /// One item of the new-tab menu.
@@ -216,9 +218,10 @@ impl Workspace {
         }
         self.win_mut().person_card = None;
         self.win_mut().quick_more = None;
+        self.win_mut().quick_group = None;
         self.win_mut().pane_menu = None;
         self.win_mut().new_tab_menu =
-            Some(NewTabMenu { machine, selected: Some(super::quick_actions::NewTabSelection::Terminal) });
+            Some(NewTabMenu { machine, selected: Some(super::quick_actions::NewTabSelection::Terminal), flyout: None });
         Ok(())
     }
 

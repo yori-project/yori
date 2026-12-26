@@ -45,9 +45,34 @@ pub(super) fn quick_actions_json(w: &Workspace) -> Value {
         "show_detected_agents": read.surfaces.show_detected_agents,
         "icons": w.quick_actions.icons.iter().map(|i| &i.file).collect::<Vec<_>>(),
         "more": more_json(w),
+        "group": group_json(w),
         "form": form_json(w),
         "status": w.quick_actions.status(),
     })
+}
+
+fn group_json(w: &Workspace) -> Option<Value> {
+    let menu = w.win().quick_group.as_ref()?;
+    let rows = w.group_buttons(&menu.id, &menu.at);
+    let selected = w.group_menu_selected_index(&rows);
+    let items: Vec<Value> = rows
+        .iter()
+        .enumerate()
+        .map(|(i, b)| {
+            json!({
+                "id": b.placed.word(),
+                "name": b.name,
+                "dimmed": b.dimmed.as_ref().map(|d| &d.why),
+                "selected": selected == Some(i),
+            })
+        })
+        .collect();
+    Some(json!({
+        "id": menu.id,
+        "pinned": menu.pinned,
+        "items": items,
+        "selected": selected,
+    }))
 }
 
 fn more_json(w: &Workspace) -> Option<Value> {
@@ -84,6 +109,7 @@ fn form_json(w: &Workspace) -> Option<Value> {
         "label": draft.label.editor.text(),
         "kind": draft.kind.key(),
         "target": draft.target,
+        "items": draft.items.iter().map(|p| p.word()).collect::<Vec<_>>(),
         "in_pane": draft.in_pane.key(),
         "icon": icon,
         "tint": draft.tint.word(),

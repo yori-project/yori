@@ -76,6 +76,7 @@ impl QuickButton {
             (_, Does::Panel(_)) => "panel",
             (_, Does::Extension(_)) if here => "ext",
             (_, Does::Extension(_)) => "local ext",
+            (_, Does::Group { .. }) => "group",
         }
     }
 }
@@ -138,6 +139,14 @@ impl Workspace {
             }
             Does::Panel(Panel::Chat) => self.session_at(spot).is_ok_and(|key| self.win().chat.get(&key).is_some()),
             Does::Panel(Panel::Folders) => self.folders_shown(&spot.machine),
+            Does::Group { items, .. } => items.iter().any(|p| match p {
+                Placed::Action(id) => self
+                    .quick_actions
+                    .file
+                    .find(id)
+                    .is_some_and(|a| !a.definition.does.is_group() && self.is_lit(&a.definition.does, spot)),
+                _ => false,
+            }),
             _ => false,
         }
     }
@@ -162,7 +171,7 @@ impl Workspace {
                 Ok(entry) => format!("Start {}", entry.name),
                 Err(_) => "Start the favourite agent".to_string(),
             },
-            Does::Snippet { .. } | Does::Panel(_) | Does::Extension(_) => {
+            Does::Snippet { .. } | Does::Panel(_) | Does::Extension(_) | Does::Group { .. } => {
                 unreachable!("the person's own action has a label")
             }
         }
@@ -211,8 +220,10 @@ impl Workspace {
 
     pub(super) fn look_of(&self, does: &Does, spot: &Spot) -> ActionLook {
         match does {
-            Does::Snippet { icon: ChosenIcon::Glyph(glyph), tint, .. } => ActionLook::Glyph(*glyph, *tint),
-            Does::Snippet { icon: ChosenIcon::File(file), tint, .. } => {
+            Does::Snippet { icon: ChosenIcon::Glyph(glyph), tint, .. }
+            | Does::Group { icon: ChosenIcon::Glyph(glyph), tint, .. } => ActionLook::Glyph(*glyph, *tint),
+            Does::Snippet { icon: ChosenIcon::File(file), tint, .. }
+            | Does::Group { icon: ChosenIcon::File(file), tint, .. } => {
                 let icons = &self.quick_actions.icons;
                 let own = icons.iter().find(|i| &i.file == file).map(|i| ActionLook::File(i.icon.clone()));
                 own.unwrap_or(ActionLook::Glyph(Glyph::Bolt, *tint))

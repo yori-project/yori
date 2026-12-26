@@ -19,6 +19,7 @@ impl Workspace {
             .file
             .actions
             .iter()
+            .filter(|action| !action.definition.does.is_group())
             .filter_map(|action| {
                 let placed = Placed::Action(action.handle.clone());
                 let button = self.button_at(&placed, &spot)?;
@@ -56,5 +57,6 @@ fn jump_hint(does: &Does, remote: bool) -> &'static str {
         Does::Extension(_) if remote => "local ext",
         Does::Extension(_) => "ext",
         Does::Builtin(_) => "built-in",
+        Does::Group { .. } => "group",
     }
 }

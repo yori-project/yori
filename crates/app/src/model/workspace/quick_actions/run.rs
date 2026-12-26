@@ -56,6 +56,9 @@ impl Workspace {
                 self.run_builtin(builtin, spot)?;
                 Ok(QuickOutcome::Done)
             }
+            Does::Group { .. } => {
+                Err("a quick action group opens from its button; run one of its actions instead".into())
+            }
         }
     }
 

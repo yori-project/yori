@@ -6,10 +6,11 @@
 
 use super::super::Workspace;
 use super::button::QuickButton;
+use super::flyout::GroupFlyout;
 use super::run::QuickOutcome;
 use super::spot::{ActionRow, PressedAt};
 use crate::model::layout::{PaneId, Rect};
-use crate::model::quick_actions::Surface;
+use crate::model::quick_actions::{Placed, Surface};
 
 /// Maximum inline quick-action buttons on a sidebar row at default width.
 pub const INLINE_CAP: usize = 4;
@@ -104,6 +105,8 @@ pub struct MoreMenu {
     pub anchor: Rect,
     /// The highlighted row, kept by identity across reloads.
     pub selected: Option<MoreRow>,
+    /// Open group flyout submenu beside this popover.
+    pub flyout: Option<GroupFlyout>,
 }
 
 impl Workspace {
@@ -141,10 +144,11 @@ impl Workspace {
             return;
         }
         self.win_mut().new_tab_menu = None;
+        self.win_mut().quick_group = None;
         self.win_mut().pane_menu = None;
         self.win_mut().person_card = None;
         let selected = rows.into_iter().next();
-        self.win_mut().quick_more = Some(MoreMenu { from, anchor, selected });
+        self.win_mut().quick_more = Some(MoreMenu { from, anchor, selected, flyout: None });
     }
 
     /// Close the open overflow popover, if any.
@@ -163,8 +167,11 @@ impl Workspace {
             return;
         }
         let kept = menu.selected.as_ref().and_then(|sel| rows.iter().find(|r| r.same_as(sel)).cloned());
+        let mut flyout = menu.flyout.clone();
+        self.settle_flyout(&mut flyout, &menu.from.pressed_at());
         if let Some(open) = self.win_mut().quick_more.as_mut() {
             open.selected = kept;
+            open.flyout = flyout;
         }
     }
 
@@ -212,6 +219,17 @@ impl Workspace {
                 if let Some(dimmed) = &button.dimmed {
                     self.say(dimmed.why.clone());
                     return Err(dimmed.why.clone());
+                }
+                if button.does.is_group() {
+                    if let Placed::Action(id) = &button.placed {
+                        let items = self.group_buttons(id, &menu.from.pressed_at());
+                        if let Some(open) = self.win_mut().quick_more.as_mut() {
+                            let row_rect = open.flyout.as_ref().map_or(open.anchor, |f| f.row_rect);
+                            open.flyout =
+                                Some(GroupFlyout { id: id.clone(), row_rect, selected: items.into_iter().next() });
+                        }
+                    }
+                    return Ok(QuickOutcome::Done);
                 }
                 self.win_mut().quick_more = None;
                 let res = self.run_quick_action(&button.placed, &menu.from.pressed_at());

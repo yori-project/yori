@@ -118,6 +118,7 @@ impl App {
             self.workspace.close_person_card();
         }
         self.settle_more_menu(scene);
+        self.settle_group_menu(scene);
         // The Agents view's rows, held within what there is.
         if let Some(drawn) = &scene.agents {
             self.workspace.agents_view.scroll = drawn.scroll;
@@ -132,6 +133,18 @@ impl App {
             scene.hits.iter().any(|h| matches!(&h.target, scene::Target::MoreActions(a, _) if a == anchor));
         if !still_drawn {
             self.workspace.close_more_menu();
+        }
+    }
+
+    /// Close a quick action group dropdown when its trigger is no longer drawn.
+    fn settle_group_menu(&mut self, scene: &Scene) {
+        let Some((id, at)) = self.workspace.win().quick_group.as_ref().map(|m| (&m.id, &m.at)) else { return };
+        let still_drawn = scene
+            .hits
+            .iter()
+            .any(|h| matches!(&h.target, scene::Target::QuickGroup(gid, gat, _) if gid == id && gat == at));
+        if !still_drawn {
+            self.workspace.close_group_menu();
         }
     }
 

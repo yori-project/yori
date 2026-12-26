@@ -26,21 +26,31 @@ impl App {
         // new-tab menu, the pane menu and a person card each have the
         // keyboard while open; so have the settings tab's drop-down list,
         // and the git menu or its picker.
-        let win = self.workspace.win();
-        if win.prompt.is_some() {
+        if self.workspace.win().prompt.is_some() {
             self.prompt_key(press);
-        } else if win.jump.is_some() {
+        } else if self.workspace.win().jump.is_some() {
             self.jump_key(press);
-        } else if win.new_tab_menu.is_some() {
-            self.new_tab_menu_key(press);
-        } else if win.quick_more.is_some() {
-            self.more_menu_key(press);
-        } else if win.pane_menu.is_some() {
+        } else if self.quick_or_tab_menu_key(press) {
+        } else if self.workspace.win().pane_menu.is_some() {
             self.pane_menu_key(press);
-        } else if win.person_card.is_some() {
+        } else if self.workspace.win().person_card.is_some() {
             self.person_card_key(press);
         } else {
             return self.menu_key(press);
+        }
+        true
+    }
+
+    fn quick_or_tab_menu_key(&mut self, press: &KeyPress) -> bool {
+        let win = self.workspace.win();
+        if win.new_tab_menu.is_some() {
+            self.new_tab_menu_key(press);
+        } else if win.quick_more.is_some() {
+            self.more_menu_key(press);
+        } else if win.quick_group.as_ref().is_some_and(|g| g.pinned) {
+            self.group_menu_key(press);
+        } else {
+            return false;
         }
         true
     }

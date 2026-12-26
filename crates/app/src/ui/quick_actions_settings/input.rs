@@ -56,6 +56,15 @@ impl App {
             Hit::Target(target) => {
                 self.workspace.change_quick_action_draft(|d| d.set_target(target));
             }
+            Hit::GroupAddItem(item) => {
+                self.workspace.change_quick_action_draft(|d| d.add_group_item(item));
+            }
+            Hit::GroupRemoveItem(index) => {
+                self.workspace.change_quick_action_draft(|d| d.remove_group_item(index));
+            }
+            Hit::GroupMoveItem(from, to) => {
+                self.workspace.change_quick_action_draft(|d| d.move_group_item(from, to));
+            }
             Hit::InPane(mode) => {
                 self.workspace.change_quick_action_draft(|d| d.in_pane = mode);
             }
@@ -65,6 +74,12 @@ impl App {
             Hit::MachineToggle(name) => {
                 self.workspace.change_quick_action_draft(|d| d.toggle_machine(&name));
             }
+            other => self.press_quick_icon_or_action_hit(other),
+        }
+    }
+
+    fn press_quick_icon_or_action_hit(&mut self, hit: Hit) {
+        match hit {
             Hit::Glyph(glyph) => {
                 self.workspace.change_quick_action_draft(|d| d.icon = ChosenIcon::Glyph(glyph));
             }

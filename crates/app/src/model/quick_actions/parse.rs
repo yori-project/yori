@@ -5,8 +5,8 @@
 
 use super::icon_file::is_icon_file;
 use super::{
-    Action, Agent, Builtin, ChosenIcon, Definition, Does, FILE, Glyph, MAX_ACTIONS, Machines, Opens, Panel, Runs,
-    Surfaces, Tint, kept_label, read_lists,
+    Action, Agent, Builtin, ChosenIcon, Definition, Does, FILE, Glyph, MAX_ACTIONS, MAX_PLACED, Machines, Opens, Panel,
+    Placed, Runs, Surfaces, Tint, kept_label, read_lists,
 };
 use crate::model::Problem;
 use crate::model::catalog;
@@ -64,6 +64,7 @@ pub fn parse(text: &str, last: &Surfaces) -> Result<Parsed, Problem> {
         };
         parsed.entries = entries.len();
         read_actions(text, entries.iter(), &mut parsed, &mut unusable);
+        validate_groups(text, &mut parsed, &unusable);
     }
     let known = read_lists::Known { actions: &parsed.actions, unusable: &unusable };
     let (surfaces, problems) = read_lists::read(text, document.get("surfaces"), &known, last);
@@ -119,17 +120,20 @@ impl Entry<'_> {
     fn definition(&self) -> Result<(Definition, Vec<Problem>), Problem> {
         let label = kept_label(self.needed("label")?).map_err(|why| self.problem("label", why))?;
         let mut problems = Vec::new();
-        let does = match self.needed("kind")? {
-            "snippet" => self.snippet(&mut problems)?,
-            "agent" => self.agent()?,
-            "panel" => Does::Panel(self.needed_word("panel", Panel::parse)?),
-            "extension" => Does::Extension(self.needed_word("extension", repository)?),
-            "builtin" => Does::Builtin(self.needed_word("builtin", Builtin::parse)?),
-            other => {
-                return Err(self.problem("kind", format!("this version has no quick action of the kind `{other}`")));
-            }
-        };
+        let does = self.does_of(self.needed("kind")?, &mut problems)?;
         Ok((Definition { label, does, machines: self.machines()? }, problems))
+    }
+
+    fn does_of(&self, kind: &str, problems: &mut Vec<Problem>) -> Result<Does, Problem> {
+        match kind {
+            "snippet" => self.snippet(problems),
+            "agent" => self.agent(),
+            "panel" => Ok(Does::Panel(self.needed_word("panel", Panel::parse)?)),
+            "extension" => Ok(Does::Extension(self.needed_word("extension", repository)?)),
+            "builtin" => Ok(Does::Builtin(self.needed_word("builtin", Builtin::parse)?)),
+            "group" => self.group(problems),
+            other => Err(self.problem("kind", format!("this version has no quick action of the kind `{other}`"))),
+        }
     }
 
     fn snippet(&self, problems: &mut Vec<Problem>) -> Result<Does, Problem> {
@@ -139,8 +143,43 @@ impl Entry<'_> {
             other => Opens::parse(other).map(Runs::In),
         };
         let runs = self.word("in_pane", runs)?.unwrap_or(Runs::Sent);
-        // The icon is only its look: one that can't be used never costs the
-        // action.
+        let (icon, tint) = self.read_look(problems);
+        Ok(Does::Snippet { id, runs, icon, tint })
+    }
+
+    fn group(&self, problems: &mut Vec<Problem>) -> Result<Does, Problem> {
+        let Some(item) = self.table.get("items") else {
+            return Err(self.problem("items", "this quick action group has no `items`".into()));
+        };
+        let Some(array) = item.as_array().filter(|a| a.iter().all(|v| v.is_str())) else {
+            return Err(self.problem("items", "`items` is a list of quick actions, each in quotes".into()));
+        };
+        let mut items = Vec::new();
+        for value in array {
+            let word = value.as_str().unwrap_or_default();
+            let line = value.span().map(|s| line_at(self.text, s.start));
+            match Placed::parse(word) {
+                None => problems.push(Problem { line, message: format!("this version has no quick action `{word}`") }),
+                Some(entry) if items.contains(&entry) => {
+                    problems.push(Problem { line, message: format!("`{word}` is in this group twice") });
+                }
+                Some(_) if items.len() == MAX_PLACED => {
+                    problems.push(Problem {
+                        line,
+                        message: format!("only the first {MAX_PLACED} of this group are shown"),
+                    });
+                    break;
+                }
+                Some(entry) => items.push(entry),
+            }
+        }
+        let (icon, tint) = self.read_look(problems);
+        Ok(Does::Group { items, icon, tint })
+    }
+
+    /// Icon and tint for a snippet or group: one that can't be used never costs
+    /// the action.
+    fn read_look(&self, problems: &mut Vec<Problem>) -> (ChosenIcon, Tint) {
         let icon = self.word("icon", chosen_icon).unwrap_or_else(|p| {
             problems.push(p);
             None
@@ -149,8 +188,7 @@ impl Entry<'_> {
             problems.push(p);
             None
         });
-        let icon = icon.unwrap_or(ChosenIcon::Glyph(Glyph::Bolt));
-        Ok(Does::Snippet { id, runs, icon, tint: tint.unwrap_or(Tint::Lime) })
+        (icon.unwrap_or(ChosenIcon::Glyph(Glyph::Bolt)), tint.unwrap_or(Tint::Lime))
     }
 
     fn agent(&self) -> Result<Does, Problem> {
@@ -227,4 +265,63 @@ fn repository(slug: &str) -> Option<String> {
 /// `text`, which the app is to change, read; an error says to fix it first.
 pub(super) fn parse_to_edit(text: &str) -> Result<Parsed, String> {
     parse(text, &Surfaces::default()).map_err(|p| format!("{FILE} {p}; fix it by hand first"))
+}
+
+/// Remove unknown, self-referential, or nested-group entries from every
+/// `Does::Group`, reporting each with the line of its `items` key.
+fn validate_groups(text: &str, parsed: &mut Parsed, unusable: &HashSet<String>) {
+    let known: HashSet<String> = parsed.actions.iter().map(|a| a.handle.clone()).collect();
+    let groups: HashSet<String> =
+        parsed.actions.iter().filter(|a| a.definition.does.is_group()).map(|a| a.handle.clone()).collect();
+    let sets = GroupCheck { known: &known, groups: &groups, unusable };
+    for (i, action) in parsed.actions.iter_mut().enumerate() {
+        let handle = action.handle.clone();
+        let line = parsed.places[i].values.get("items").map(|s| line_at(text, s.start));
+        let Does::Group { items, .. } = &mut action.definition.does else { continue };
+        *items = filter_group_items(items.drain(..), &handle, line, &sets, &mut parsed.problems);
+        if !parsed.places[i].known_by_id {
+            action.handle = handle_of(&action.definition);
+        }
+    }
+}
+
+struct GroupCheck<'a> {
+    known: &'a HashSet<String>,
+    groups: &'a HashSet<String>,
+    unusable: &'a HashSet<String>,
+}
+
+fn filter_group_items(
+    entries: impl Iterator<Item = Placed>,
+    handle: &str,
+    line: Option<usize>,
+    sets: &GroupCheck<'_>,
+    problems: &mut Vec<Problem>,
+) -> Vec<Placed> {
+    let mut kept = Vec::new();
+    for entry in entries {
+        if let Placed::Action(id) = &entry {
+            if let Some(message) = invalid_group_member(id, handle, sets) {
+                problems.push(Problem { line, message });
+                continue;
+            }
+            if sets.unusable.contains(id) {
+                continue;
+            }
+        }
+        kept.push(entry);
+    }
+    kept
+}
+
+fn invalid_group_member(id: &str, handle: &str, sets: &GroupCheck<'_>) -> Option<String> {
+    if id == handle {
+        Some("a quick action group can't contain itself".into())
+    } else if sets.groups.contains(id) {
+        Some(format!("`{id}` is a group: groups can't contain other groups"))
+    } else if !sets.known.contains(id) && !sets.unusable.contains(id) {
+        Some(format!("there's no quick action with the id `{id}`"))
+    } else {
+        None
+    }
 }

@@ -107,13 +107,66 @@ impl App {
         true
     }
 
-    /// The pointer is over `hover` now: a submenu of the git menu opens
-    /// beside the row hovered.
-    pub(super) fn set_hover(&mut self, hover: Option<Target>) {
+    /// The pointer is over `hover` now: a submenu of the git menu or a quick
+    /// action group dropdown/flyout opens beside what is hovered.
+    pub(super) fn set_hover(&mut self, hover: Option<Target>, rect: Option<crate::model::layout::Rect>) {
         if let Some(Target::GitMenu(hit)) = &hover {
             self.workspace.git_menu_hover(hit);
         }
+        self.hover_quick_groups(hover.as_ref(), rect);
         self.ui_mut().hover = hover;
+    }
+
+    fn hover_quick_groups(&mut self, hover: Option<&Target>, rect: Option<crate::model::layout::Rect>) {
+        self.hover_group_trigger(hover);
+        self.hover_new_tab_flyout(hover, rect);
+        self.hover_more_flyout(hover, rect);
+    }
+
+    fn hover_group_trigger(&mut self, hover: Option<&Target>) {
+        use super::quick_actions_group::GroupHit;
+        match hover {
+            Some(Target::QuickGroup(id, at, anchor)) => {
+                self.workspace.hover_group_menu(id.clone(), at.clone(), *anchor);
+            }
+            Some(Target::GroupMenu(GroupHit::Item(_) | GroupHit::Card)) => {}
+            _ => self.workspace.close_hover_group_menu(),
+        }
+    }
+
+    fn hover_new_tab_flyout(&mut self, hover: Option<&Target>, rect: Option<crate::model::layout::Rect>) {
+        use super::quick_actions_group::GroupHit;
+        if self.workspace.win().new_tab_menu.is_none() {
+            return;
+        }
+        match hover {
+            Some(Target::NewTabItem(i)) => {
+                if let Some(r) = rect {
+                    self.workspace.hover_new_tab_row(*i, r);
+                }
+            }
+            Some(Target::NewTabCard | Target::GroupMenu(GroupHit::FlyoutItem(_) | GroupHit::FlyoutCard)) => {}
+            _ => self.workspace.clear_new_tab_flyout(),
+        }
+    }
+
+    fn hover_more_flyout(&mut self, hover: Option<&Target>, rect: Option<crate::model::layout::Rect>) {
+        use super::quick_actions::MoreHit;
+        use super::quick_actions_group::GroupHit;
+        if self.workspace.win().quick_more.is_none() {
+            return;
+        }
+        match hover {
+            Some(Target::MoreMenu(MoreHit::Item(i))) => {
+                if let Some(r) = rect {
+                    self.workspace.hover_more_row(*i, r);
+                }
+            }
+            Some(
+                Target::MoreMenu(MoreHit::Card) | Target::GroupMenu(GroupHit::FlyoutItem(_) | GroupHit::FlyoutCard),
+            ) => {}
+            _ => self.workspace.clear_more_flyout(),
+        }
     }
 
     /// A key while the git menu or a picker is open. The arrows move, →

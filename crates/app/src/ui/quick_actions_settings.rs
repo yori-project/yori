@@ -46,6 +46,12 @@ pub enum Hit {
     Kind(ActionKind),
     /// Select the draft's target identifier.
     Target(String),
+    /// Add a sub-action to a group draft.
+    GroupAddItem(Placed),
+    /// Remove a sub-action from a group draft by index.
+    GroupRemoveItem(usize),
+    /// Move a sub-action inside a group draft from index to index.
+    GroupMoveItem(usize, usize),
     /// Select the draft's pane execution mode.
     InPane(InPane),
     /// Toggle a surface checkbox in the draft.
@@ -116,7 +122,7 @@ fn draw_surface_bar(c: &mut Canvas, w: &Workspace, column: Rect) -> f32 {
 
 pub(super) fn pill_width(c: &mut Canvas, label: &str) -> f32 {
     let set = Type { face: Face::UiMedium, size: c.look.ui_size * 12.0 / 13.0, colour: c.ui().text };
-    c.measure(set, label) + 22.0
+    c.measure(set, label) + 16.0
 }
 
 pub(super) fn draw_pill(c: &mut Canvas, at: Rect, label: &str, hit: Hit, strong: bool, tip: &str) {

@@ -100,6 +100,16 @@ pub enum Does {
     Extension(String),
     /// Do what one of the app's own buttons does.
     Builtin(Builtin),
+    /// Open a vertical dropdown containing these sub-actions (flat: no nested
+    /// groups).
+    Group {
+        /// Sub-actions in display order.
+        items: Vec<Placed>,
+        /// The icon chosen for the group button.
+        icon: ChosenIcon,
+        /// The glyph's colour.
+        tint: Tint,
+    },
 }
 
 impl Does {
@@ -111,7 +121,13 @@ impl Does {
             Does::Panel(_) => "panel",
             Does::Extension(_) => "extension",
             Does::Builtin(_) => "builtin",
+            Does::Group { .. } => "group",
         }
+    }
+
+    /// Whether this action is a group of sub-actions.
+    pub fn is_group(&self) -> bool {
+        matches!(self, Does::Group { .. })
     }
 
     /// Whether it acts on a pane, so it does nothing on a sidebar row.

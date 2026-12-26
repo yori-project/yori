@@ -11,7 +11,7 @@ use crate::model::files::InTree;
 use crate::model::layout::Rect;
 use crate::model::sidebar::INDENT;
 use crate::model::workspace::Workspace;
-use crate::model::workspace::quick_actions::{ActionRow, MoreAnchor};
+use crate::model::workspace::quick_actions::{ActionRow, MoreAnchor, PressedAt};
 
 /// The entry a row draws.
 pub(in crate::ui) struct EntryRow<'a> {
@@ -36,9 +36,10 @@ pub(super) fn entry_row(c: &mut Canvas, w: &Workspace, row: Rect, e: &EntryRow) 
     let r = Rect::new(x, row.y, (row.right() - x).max(0.0), row.h);
     let action_row = ActionRow::Entry { at: e.at.clone(), folder: e.folder };
     let target = Target::Entry { at: e.at.clone(), folder: e.folder };
+    let row_menu_open = w.row_has_quick_menu(&action_row);
     let more_open = w.win().quick_more.as_ref().is_some_and(|m| m.from == MoreAnchor::Row(action_row.clone()));
     let placed = place_buttons(w, &action_row, r, e.name, &on);
-    let hovered = more_open
+    let hovered = row_menu_open
         || c.look.hover.as_ref() == Some(&target)
         || placed.0.iter().any(|s| c.look.hover.as_ref() == Some(&s.target));
     let open = w.shown_viewer().is_some_and(|(_, v)| w.same_file(&v.machine, &v.path, (&e.at.machine, &e.at.path)));
@@ -49,8 +50,9 @@ pub(super) fn entry_row(c: &mut Canvas, w: &Workspace, row: Rect, e: &EntryRow) 
     };
     let entry = Entry { row: r, x: entry_x(r, 0), name: e.name, folder: e.folder, expanded: e.expanded, lit };
     let nx = entry.icons(c);
+    let open_group = w.win().quick_group.as_ref().filter(|g| g.at == PressedAt::Row(action_row)).map(|g| g.id.as_str());
     let name_end = if hovered && !placed.is_empty() {
-        draw_placed(c, &placed, more_open);
+        draw_placed(c, &placed, more_open, open_group);
         placed.leftmost() - 4.0
     } else {
         r.right() - 6.0

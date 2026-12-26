@@ -1,15 +1,27 @@
 //! An `[[action]]` written, changed or taken out, in the file's text.
 
 use super::parse::{EntryAt, Parsed};
-use super::{Agent, ChosenIcon, Definition, Does, FILE, Machines, Runs};
+use super::{Agent, ChosenIcon, Definition, Does, FILE, Machines, Placed, Runs};
 use crate::model::toml_text::{
     BY_HAND, Splice, gap_after, line_break, line_end, line_start, quoted, spliced, whole_table,
 };
 
 /// Every key the app writes after an entry's id, in the order a new entry has
 /// them.
-const KEYS: [&str; 11] =
-    ["label", "kind", "snippet", "agent", "panel", "extension", "builtin", "in_pane", "icon", "tint", "machines"];
+const KEYS: [&str; 12] = [
+    "label",
+    "kind",
+    "snippet",
+    "agent",
+    "panel",
+    "extension",
+    "builtin",
+    "items",
+    "in_pane",
+    "icon",
+    "tint",
+    "machines",
+];
 /// Those only a snippet's action reads, which stay in the file when it
 /// becomes another kind.
 const LOOK: [&str; 2] = ["icon", "tint"];
@@ -73,10 +85,20 @@ pub(super) fn without(text: &str, parsed: &Parsed, at: &EntryAt) -> Result<Strin
 /// What `definition` has at `key`, as TOML.
 fn value(definition: &Definition, key: &str) -> Option<String> {
     let does = &definition.does;
-    let word = match (key, does) {
-        ("label", _) => definition.label.as_str(),
-        ("kind", _) => does.kind(),
-        ("machines", _) => return machines(&definition.machines),
+    match key {
+        "label" => Some(quoted(&definition.label)),
+        "kind" => Some(quoted(does.kind())),
+        "machines" => machines(&definition.machines),
+        "items" => match does {
+            Does::Group { items, .. } => Some(placed_list(items)),
+            _ => None,
+        },
+        _ => target_value(does, key).or_else(|| look_value(does, key)).map(quoted),
+    }
+}
+
+fn target_value<'a>(does: &'a Does, key: &str) -> Option<&'a str> {
+    Some(match (key, does) {
         ("snippet", Does::Snippet { id, .. }) => id,
         ("agent", Does::Agent { agent: Agent::Favourite, .. }) => "favourite",
         ("agent", Does::Agent { agent: Agent::Entry(id), .. }) => id,
@@ -85,12 +107,25 @@ fn value(definition: &Definition, key: &str) -> Option<String> {
         ("builtin", Does::Builtin(builtin)) => builtin.word(),
         ("in_pane", Does::Snippet { runs: Runs::Sent, .. }) => "send",
         ("in_pane", Does::Snippet { runs: Runs::In(opens), .. } | Does::Agent { opens, .. }) => opens.word(),
-        ("icon", Does::Snippet { icon: ChosenIcon::Glyph(glyph), .. }) => glyph.word(),
-        ("icon", Does::Snippet { icon: ChosenIcon::File(file), .. }) => file,
-        ("tint", Does::Snippet { tint, .. }) => tint.word(),
+        _ => return None,
+    })
+}
+
+fn look_value<'a>(does: &'a Does, key: &str) -> Option<&'a str> {
+    let (icon, tint) = match does {
+        Does::Snippet { icon, tint, .. } | Does::Group { icon, tint, .. } => (icon, tint),
         _ => return None,
     };
-    Some(quoted(word))
+    Some(match (key, icon) {
+        ("icon", ChosenIcon::Glyph(glyph)) => glyph.word(),
+        ("icon", ChosenIcon::File(file)) => file,
+        ("tint", _) => tint.word(),
+        _ => return None,
+    })
+}
+
+fn placed_list(items: &[Placed]) -> String {
+    format!("[{}]", items.iter().map(|p| quoted(&p.word())).collect::<Vec<_>>().join(", "))
 }
 
 fn machines(machines: &Machines) -> Option<String> {

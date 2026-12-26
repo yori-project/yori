@@ -42,6 +42,7 @@ impl Workspace {
                 (!crate::panel::SUPPORTED).then(|| "Extensions is unavailable in this build".to_string().into())
             }
             Does::Builtin(builtin) => self.builtin_refused(*builtin, spot).map(Dimmed::from),
+            Does::Group { items, .. } => items.is_empty().then(|| "Group has no actions".to_string().into()),
         }
     }
 

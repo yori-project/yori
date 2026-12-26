@@ -84,6 +84,11 @@ fn hover_cursor(hover: Option<&Target>) -> CursorIcon {
             ) => CursorIcon::Default,
             Some(Target::Connect(connect::Hit::Outside | connect::Hit::Card))
             | Some(Target::QuickStart(crate::model::quick_start::Hit::Card))
+            | Some(Target::GroupMenu(
+                super::quick_actions_group::GroupHit::Card
+                | super::quick_actions_group::GroupHit::Outside
+                | super::quick_actions_group::GroupHit::FlyoutCard,
+            ))
             | Some(Target::AgentPicker(
                 crate::model::agent_picker::Hit::Outside | crate::model::agent_picker::Hit::Card,
             )) => CursorIcon::Default,

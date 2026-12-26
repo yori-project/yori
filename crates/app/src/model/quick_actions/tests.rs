@@ -349,3 +349,81 @@ fn each_glyph_is_drawn_within_its_grid_and_no_two_alike() {
         }
     }
 }
+
+#[test]
+fn groups_parse_roundtrip_reject_nesting_and_clean_up_on_delete() {
+    let text = "\
+[[action]]
+id = \"hi\"
+label = \"Say hi\"
+kind = \"snippet\"
+snippet = \"s1\"
+
+[[action]]
+id = \"agents\"
+label = \"Agents\"
+kind = \"group\"
+items = [\"hi\", \"builtin:new-terminal\", \"agents\", \"nested\", \"missing\", \"hi\"]
+icon = \"star\"
+tint = \"purple\"
+
+[[action]]
+id = \"nested\"
+label = \"Other group\"
+kind = \"group\"
+items = [\"builtin:copy-path\"]
+";
+    let parsed = parse(text, &Surfaces::default()).unwrap();
+    let group = parsed.actions.iter().find(|a| a.handle == "agents").expect("agents group");
+    assert_eq!(
+        group.definition.does,
+        Does::Group {
+            items: vec![mine("hi"), Placed::Builtin(Builtin::NewTerminal)],
+            icon: ChosenIcon::Glyph(Glyph::Star),
+            tint: Tint::Purple,
+        }
+    );
+    let messages: Vec<&str> = parsed.problems.iter().map(|p| p.message.as_str()).collect();
+    assert!(messages.iter().any(|m| m.contains("contain itself")), "{messages:?}");
+    assert!(messages.iter().any(|m| m.contains("other groups")), "{messages:?}");
+    assert!(messages.iter().any(|m| m.contains("missing")), "{messages:?}");
+    assert!(messages.iter().any(|m| m.contains("twice")), "{messages:?}");
+
+    // Saving a new group writes `kind = "group"`, `items`, `icon`, `tint`.
+    let clean = "\
+[[action]]
+id = \"hi\"
+label = \"Say hi\"
+kind = \"snippet\"
+snippet = \"s1\"
+";
+    let def = Definition {
+        label: "Tools".into(),
+        does: Does::Group {
+            items: vec![mine("hi"), Placed::Builtin(Builtin::NewTerminal)],
+            icon: ChosenIcon::Glyph(Glyph::Rocket),
+            tint: Tint::Blue,
+        },
+        machines: Machines::Every,
+    };
+    let saved = apply(clean, &save(None, def.clone()), "tools").unwrap();
+    let reread = parse(&saved, &Surfaces::default()).unwrap();
+    assert!(reread.problems.is_empty(), "{:?}", reread.problems);
+    let saved_group = reread.actions.iter().find(|a| a.handle == "tools").unwrap();
+    assert_eq!(saved_group.definition, def);
+
+    // Deleting a member removes it from every group's `items`.
+    let hi = reread.actions.iter().find(|a| a.handle == "hi").unwrap().clone();
+    let after_del = apply(&saved, &Change::Delete(hi), "unused").unwrap();
+    let after_read = parse(&after_del, &Surfaces::default()).unwrap();
+    assert!(after_read.problems.is_empty(), "{:?}", after_read.problems);
+    let updated_group = after_read.actions.iter().find(|a| a.handle == "tools").unwrap();
+    assert_eq!(
+        updated_group.definition.does,
+        Does::Group {
+            items: vec![Placed::Builtin(Builtin::NewTerminal)],
+            icon: ChosenIcon::Glyph(Glyph::Rocket),
+            tint: Tint::Blue,
+        }
+    );
+}

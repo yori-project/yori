@@ -4566,7 +4566,7 @@ once and placed on any of five surfaces. They are this device's own, in
 [[action]]
 id = "4f2c91d077aba91e"   # yours to choose: letters, digits, - and _
 label = "Run quick checks"
-kind = "snippet"          # snippet | agent | panel | extension | builtin
+kind = "snippet"          # snippet | agent | panel | extension | builtin | group
 snippet = "9b1e0c55d2f7a830"
 in_pane = "send"          # send | split-right | split-down | new-tab
 icon = "beaker"           # one of the app's, or a file: "deploy.svg"
@@ -4587,8 +4587,10 @@ file = ["builtin:copy-path"]
 - **What one does** is in the field named after its kind: a snippet's id; an
   agent's catalog id, or `favourite`; a panel (`changes`, `worktrees`,
   `history`, `chat`, `agents`, `settings`, `folders`); an extension's
-  repository, `owner/name`; or a built-in (`new-terminal`, `open-editor`,
-  `copy-path`, `pin-toggle`, `split-down`, `keep-terminal`, `find`).
+  repository, `owner/name`; a built-in (`new-terminal`, `open-editor`,
+  `copy-path`, `pin-toggle`, `split-down`, `keep-terminal`, `find`); or a
+  **group** (`items = ["id1", "builtin:new-terminal"]`, up to 12 non-group
+  actions or built-ins, flat 1-level nesting).
 - **`in_pane`** is where a snippet or an agent goes from a pane's bar. An
   agent can't be sent: it opens a tab unless told otherwise.
 - **`machines`** names the machines it shows on, each by its whole name, letter
@@ -4634,6 +4636,19 @@ file = ["builtin:copy-path"]
   for fish, and `/bin/sh -l -c <command>` on shared machines or unknown shells.
   Commands run in a new terminal appear in that machine's process list and
   terminal command line; do not put secrets in them.
+- **Quick action groups.** A `kind = "group"` action uses the same bundled
+  glyph + tint / custom SVG/PNG icon picker as snippets and can be placed on
+  any surface. On pane bars and left-hand sidebar rows, group buttons carry a
+  subtle `▾` caret and open their vertical dropdown immediately on hover (with
+  a hover bridge between the button and card so moving into the list never
+  closes it); clicking pins the dropdown open for keyboard navigation
+  (`↑`/`↓`/`Enter`/`Esc`). Inside the Tabs `+` menu, narrow pane-bar `⚡`
+  popover, or sidebar `···` popover, a group row shows `›` and opens a vertical
+  flyout submenu beside the card on hover or `→`/`Enter` (`←`/`Esc` to return).
+  Each sub-action keeps its own icon, `in_pane` mode, `machines` filter, D26
+  driving rules, and M10f extension consent in the surface's context. Deleting
+  a member action names affected groups in the confirmation prompt and removes
+  it from their `items`.
 - **Settings → Quick actions.** Surface segmented switcher (`Pane bar`,
   `Sidebar · Pins`, `Sidebar · Folders`, `Sidebar · Files`, `Tabs + menu`),
   live preview strip updated as you edit or reorder, placed rows with reorder

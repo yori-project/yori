@@ -75,6 +75,8 @@ mod pointer_move;
 mod pointer_shape;
 mod pointer_up;
 pub(crate) mod quick_actions;
+pub(crate) mod quick_actions_group;
+mod quick_actions_keys;
 mod quick_actions_settings;
 mod quick_start;
 pub mod reopen;

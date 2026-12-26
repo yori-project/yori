@@ -975,6 +975,7 @@ milestone M4.
 | S-202 | An extension quick action on the pane bar stops at review when unapproved, and toggles open/hidden with draft kept once approved | app | M5v |
 | S-203 | Settings → Quick actions UI: live preview, snippet icon/tint picker, hand-written snippet id assignment, custom SVG validation, reorder/reset, delete confirmation, and unsaved-draft protection | app | M5v |
 | S-204 | Jump anywhere (`⌘K`) finds and runs user quick actions, keeps open on dimmed actions, runs via `quick_action.run`, and live-reloads across windows | app | M5v |
+| S-205 | Quick action groups: define a group of mixed actions in Settings, hover a pane-bar or sidebar group button to open its vertical dropdown and run a sub-action, open a group flyout submenu in the Tabs `+` menu, and verify deleting a member cleans up the group | app | M5v |
 | S-060 | Who is here, and where they look | app, cli | M6 |
 | S-061 | Sharing a server's session from the laptop | app, cli | M6 |
 | S-062 | Ask, hand over, hand back | app | M6 |

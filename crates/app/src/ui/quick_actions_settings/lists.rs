@@ -126,7 +126,7 @@ fn draw_unplaced_card(c: &mut Canvas, w: &Workspace, unplaced: &[Placed], column
     card.bottom()
 }
 
-fn describe_placed(w: &Workspace, item: &Placed) -> (String, String, Option<ActionLook>) {
+pub(super) fn describe_placed(w: &Workspace, item: &Placed) -> (String, String, Option<ActionLook>) {
     let machine = w.preview_machine();
     let preview = w.quick_buttons(w.quick_actions.surface, &PressedAt::NewTabMenu(machine));
     let look = preview.into_iter().find(|b| b.placed == *item).map(|b| b.look);
@@ -137,7 +137,14 @@ fn describe_placed(w: &Workspace, item: &Placed) -> (String, String, Option<Acti
                     Machines::Every => String::new(),
                     Machines::Only(names) => format!(" · only on {}", names.join(", ")),
                 };
-                (action.definition.label.clone(), format!("{}{machines}", action.definition.does.kind()), look)
+                let kind = match &action.definition.does {
+                    crate::model::quick_actions::Does::Group { items, .. } => {
+                        let unit = if items.len() == 1 { "item" } else { "items" };
+                        format!("group ({} {unit})", items.len())
+                    }
+                    other => other.kind().into(),
+                };
+                (action.definition.label.clone(), format!("{kind}{machines}"), look)
             }
             None => (id.clone(), "missing action".into(), look),
         },

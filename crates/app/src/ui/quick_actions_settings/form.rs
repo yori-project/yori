@@ -99,6 +99,9 @@ fn draw_kind_row(c: &mut Canvas, draft: &QuickActionDraft, x: f32, y: f32, width
 }
 
 fn draw_target_section(c: &mut Canvas, w: &Workspace, draft: &QuickActionDraft, x: f32, y: f32, width: f32) -> f32 {
+    if draft.kind == ActionKind::Group {
+        return draw_group_items_section(c, w, draft, Rect::new(x, y, width, 0.0));
+    }
     let y = draw_section_label(c, "Target", x, y, width);
     let options = target_options(w, draft.kind);
     if options.is_empty() {
@@ -119,6 +122,50 @@ fn draw_target_section(c: &mut Canvas, w: &Workspace, draft: &QuickActionDraft, 
         })
         .collect();
     wrap_pills(c, x, y, width, &choices)
+}
+
+fn draw_group_items_section(c: &mut Canvas, w: &Workspace, draft: &QuickActionDraft, area: Rect) -> f32 {
+    let (x, width) = (area.x, area.w);
+    let mut y = draw_section_label(c, "Group items", x, area.y, width);
+    if draft.items.is_empty() {
+        let set = Type { face: Face::Ui, size: c.look.ui_size * 11.5 / 13.0, colour: c.ui().muted };
+        c.text(Rect::new(x, y, width, 20.0), set, "No actions in this group yet. Add one below.");
+        y += 22.0;
+    } else {
+        let total = draft.items.len();
+        for (i, item) in draft.items.iter().enumerate() {
+            let (name, _, _) = super::lists::describe_placed(w, item);
+            let row = Rect::new(x, y, width, BUTTON);
+            let rem = Rect::new(row.right() - 28.0, y, 28.0, BUTTON);
+            let down = Rect::new(rem.x - 28.0, y, 24.0, BUTTON);
+            let up = Rect::new(down.x - 28.0, y, 24.0, BUTTON);
+            let set = Type { face: Face::UiMedium, size: c.look.ui_size * 12.0 / 13.0, colour: c.ui().text };
+            c.fitted(Rect::new(x + 4.0, y, (up.x - x - 8.0).max(0.0), BUTTON), set, &name);
+            if i > 0 {
+                draw_pill(c, up, "↑", Hit::GroupMoveItem(i, i - 1), false, &format!("Move {name} up in group"));
+            }
+            if i + 1 < total {
+                draw_pill(c, down, "↓", Hit::GroupMoveItem(i, i + 1), false, &format!("Move {name} down in group"));
+            }
+            draw_pill(c, rem, "×", Hit::GroupRemoveItem(i), false, &format!("Remove {name} from group"));
+            y += BUTTON + 4.0;
+        }
+    }
+    let editing = draft.editing.as_ref().map(|a| a.handle.as_str());
+    let addable: Vec<(String, Hit, bool, String)> = w
+        .group_candidates(editing)
+        .into_iter()
+        .filter(|p| !draft.items.contains(p))
+        .map(|p| {
+            let (name, _, _) = super::lists::describe_placed(w, &p);
+            (format!("+ {name}"), Hit::GroupAddItem(p), false, format!("Add {name} to group"))
+        })
+        .collect();
+    if addable.is_empty() {
+        return y;
+    }
+    y = draw_section_label(c, "Add to group", x, y + 4.0, width);
+    wrap_pills(c, x, y, width, &addable)
 }
 
 fn target_options(w: &Workspace, kind: ActionKind) -> Vec<(String, String)> {
@@ -145,6 +192,7 @@ fn target_options(w: &Workspace, kind: ActionKind) -> Vec<(String, String)> {
             })
             .collect(),
         ActionKind::Builtin => Builtin::ALL.iter().map(|b| (b.word().into(), b.word().into())).collect(),
+        ActionKind::Group => Vec::new(),
     }
 }
 
@@ -165,7 +213,7 @@ fn draw_in_pane_section(c: &mut Canvas, draft: &QuickActionDraft, x: f32, y: f32
 
 fn draw_icon_section(c: &mut Canvas, w: &Workspace, draft: &QuickActionDraft, x: f32, y: f32, width: f32) -> f32 {
     let y = draw_section_label(c, "Icon", x, y, width);
-    if draft.kind != ActionKind::Snippet {
+    if !draft.kind.has_icon_picker() {
         let what = if draft.target.is_empty() { draft.kind.label() } else { draft.target.as_str() };
         let note = format!("Automatic icon: uses {what}'s mark");
         let set = Type { face: Face::Ui, size: c.look.ui_size * 11.5 / 13.0, colour: c.ui().muted };
@@ -284,10 +332,10 @@ fn wrap_pills(c: &mut Canvas, x: f32, y: f32, width: f32, items: &[(String, Hit,
         let pw = pill_width(c, label);
         if cx > x && cx + pw > x + width {
             cx = x;
-            cy += BUTTON + 6.0;
+            cy += BUTTON + 5.0;
         }
         draw_pill(c, Rect::new(cx, cy, pw, BUTTON), label, hit.clone(), *active, tip);
-        cx += pw + 6.0;
+        cx += pw + 5.0;
     }
     cy + BUTTON
 }

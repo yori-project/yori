@@ -4,6 +4,8 @@
 
 mod button;
 mod dimmed;
+mod flyout;
+mod group;
 mod jump;
 mod more;
 mod new_tab;
@@ -14,6 +16,8 @@ mod spot;
 
 pub use button::{ActionLook, QuickButton};
 pub use dimmed::Dimmed;
+pub use flyout::GroupFlyout;
+pub use group::GroupMenu;
 pub use more::{
     INLINE_CAP, INLINE_CAP_NARROW, MoreAnchor, MoreMenu, MoreRow, NARROW_SIDEBAR, inline_cap, split_inline,
 };
@@ -86,14 +90,15 @@ impl Workspace {
         self.open_settings();
     }
 
-    /// Re-check every window's open `+` menu and `···` popover after config
-    /// or snippet changes.
+    /// Re-check every window's open `+` menu, `···` popover, and group
+    /// dropdown after config or snippet changes.
     pub fn settle_quick_action_menus(&mut self) {
         let here = self.layout.current();
         for window in self.layout.windows().to_vec() {
             if self.enter(window) {
                 self.settle_new_tab_menu();
                 self.settle_more_menu();
+                self.settle_group_menu();
             }
         }
         self.enter(here);

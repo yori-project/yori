@@ -5,7 +5,7 @@
 
 use super::parse::{Parsed, parse_to_edit};
 use super::{
-    Action, Change, Definition, FILE, MAX_ACTIONS, MAX_PLACED, Membership, Placed, Surface, edit_entry, edit_list,
+    Action, Change, Definition, Does, FILE, MAX_ACTIONS, MAX_PLACED, Membership, Placed, Surface, edit_entry, edit_list,
 };
 use crate::model::toml_text::BY_HAND;
 
@@ -73,6 +73,32 @@ impl Edit {
             let mut list = self.meant.surfaces.list(surface).to_vec();
             list.retain(|p| *p != placed);
             self.meant.surfaces.set(surface, list);
+        }
+        self.remove_from_groups(&placed)?;
+        Ok(())
+    }
+
+    fn remove_from_groups(&mut self, placed: &Placed) -> Result<(), String> {
+        let affected: Vec<(String, Definition)> = self
+            .meant
+            .actions
+            .iter()
+            .filter_map(|a| match &a.definition.does {
+                Does::Group { items, .. } if items.contains(placed) => Some((a.handle.clone(), a.definition.clone())),
+                _ => None,
+            })
+            .collect();
+        for (handle, from) in affected {
+            let fresh = parse_to_edit(&self.text)?;
+            let Some(i) = fresh.actions.iter().position(|a| a.handle == handle) else { continue };
+            let mut to = from.clone();
+            if let Does::Group { items, .. } = &mut to.does {
+                items.retain(|p| p != placed);
+            }
+            self.text = edit_entry::edited(&self.text, &fresh.places[i], &from, &to, &handle);
+            if let Some(slot) = self.meant.actions.iter_mut().find(|a| a.handle == handle) {
+                slot.definition = to;
+            }
         }
         Ok(())
     }

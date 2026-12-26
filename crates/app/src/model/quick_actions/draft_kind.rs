@@ -2,7 +2,7 @@
 
 use super::Opens;
 
-/// The five quick action kinds offered in Settings.
+/// The six quick action kinds offered in Settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ActionKind {
     /// Run a saved snippet.
@@ -15,12 +15,25 @@ pub enum ActionKind {
     Extension,
     /// Trigger one of Yori's built-in actions.
     Builtin,
+    /// Open a vertical hover dropdown of sub-actions.
+    Group,
 }
 
 impl ActionKind {
-    /// All five kinds in form order.
-    pub const ALL: [ActionKind; 5] =
-        [ActionKind::Snippet, ActionKind::Agent, ActionKind::Panel, ActionKind::Extension, ActionKind::Builtin];
+    /// All six kinds in form order.
+    pub const ALL: [ActionKind; 6] = [
+        ActionKind::Snippet,
+        ActionKind::Agent,
+        ActionKind::Panel,
+        ActionKind::Extension,
+        ActionKind::Builtin,
+        ActionKind::Group,
+    ];
+
+    /// Whether this kind uses the custom icon & tint picker in Settings.
+    pub fn has_icon_picker(self) -> bool {
+        matches!(self, ActionKind::Snippet | ActionKind::Group)
+    }
 
     /// Label shown in Settings.
     pub fn label(self) -> &'static str {
@@ -30,6 +43,7 @@ impl ActionKind {
             ActionKind::Panel => "Panel",
             ActionKind::Extension => "Extension",
             ActionKind::Builtin => "Built-in",
+            ActionKind::Group => "Group",
         }
     }
 
@@ -41,6 +55,7 @@ impl ActionKind {
             ActionKind::Panel => "panel",
             ActionKind::Extension => "extension",
             ActionKind::Builtin => "builtin",
+            ActionKind::Group => "group",
         }
     }
 }

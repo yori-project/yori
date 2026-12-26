@@ -138,18 +138,24 @@ impl App {
                 }
             }
         }
-        let hover = self
+        self.update_hover(x, y);
+        self.mark_link();
+    }
+
+    fn update_hover(&mut self, x: f32, y: f32) {
+        let hit = self
             .ui()
             .scene
             .hit(x, y)
-            .map(|h| h.target.clone())
-            .filter(|t| !matches!(t, Target::Pane(_) | Target::MoveWindow))
-            .filter(|t| !matches!(t, Target::PaneBar(p) if !self.workspace.pane_lifts(*p)));
+            .filter(|h| !matches!(h.target, Target::Pane(_) | Target::MoveWindow))
+            .filter(|h| !matches!(h.target, Target::PaneBar(p) if !self.workspace.pane_lifts(p)))
+            .map(|h| (h.target.clone(), h.rect));
+        let hover = hit.as_ref().map(|(t, _)| t.clone());
+        let rect = hit.as_ref().map(|(_, r)| *r);
         if hover != self.ui().hover {
-            self.set_hover(hover);
+            self.set_hover(hover, rect);
             self.redraw();
         }
-        self.mark_link();
     }
 
     fn drag_viewer_select(&mut self, pane: crate::model::layout::PaneId, from: (usize, usize), at: (f32, f32)) {

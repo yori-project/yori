@@ -78,14 +78,34 @@ pub fn draw(s: &mut Scene, w: &Workspace, menu: &NewTabMenu, look: &Look, fonts:
     s.hit_area(card, Target::NewTabCard, "");
 
     let machine = w.machines.get(&menu.machine).map(|m| m.name.clone()).unwrap_or_default();
-    let inner = card.x + PAD;
-    let room = WIDTH - 2.0 * PAD;
-    let mut y = card.y + PAD;
     let mut canvas = Canvas { s, look, fonts };
+    let opts = RowsLayout { card, small, note, looking, machine: &machine, selected };
+    draw_rows(&mut canvas, &rows, &opts);
+    if let Some(flyout) = &menu.flyout {
+        let at = crate::model::workspace::quick_actions::PressedAt::NewTabMenu(menu.machine.clone());
+        let ctx = super::quick_actions_group::FlyoutContext { flyout, parent_card: card, at: &at };
+        super::quick_actions_group::draw_flyout_card(s, w, &ctx, look, fonts);
+    }
+}
+
+struct RowsLayout<'a> {
+    card: Rect,
+    small: f32,
+    note: bool,
+    looking: bool,
+    machine: &'a str,
+    selected: Option<usize>,
+}
+
+fn draw_rows(canvas: &mut Canvas, rows: &[NewTabRow], opts: &RowsLayout<'_>) {
+    let ui = canvas.ui();
+    let inner = opts.card.x + PAD;
+    let room = WIDTH - 2.0 * PAD;
+    let mut y = opts.card.y + PAD;
     let mut note_drawn = false;
     for (i, item) in rows.iter().enumerate() {
-        if matches!(item.kind, NewTabRowKind::Customise) && note && !note_drawn {
-            draw_note(&mut canvas, Rect::new(inner, y, room, ROW), small, looking, &machine);
+        if matches!(item.kind, NewTabRowKind::Customise) && opts.note && !note_drawn {
+            draw_note(canvas, Rect::new(inner, y, room, ROW), opts.small, opts.looking, opts.machine);
             y += ROW;
             note_drawn = true;
         }
@@ -97,14 +117,14 @@ pub fn draw(s: &mut Scene, w: &Workspace, menu: &NewTabMenu, look: &Look, fonts:
         if let Some(section) = &item.section {
             let fitted = canvas.fonts.fit(
                 Face::UiSemibold,
-                small,
+                opts.small,
                 section,
                 (room - 16.0 - 0.8 * section.chars().count() as f32).max(0.0),
             );
-            menu_look::label(canvas.s, look, canvas.fonts, Rect::new(inner + 8.0, y, 0.0, HEADER), &fitted);
+            menu_look::label(canvas.s, canvas.look, canvas.fonts, Rect::new(inner + 8.0, y, 0.0, HEADER), &fitted);
             y += HEADER;
         }
-        draw_row(&mut canvas, Rect::new(inner, y, room, ROW), item, i, selected == Some(i));
+        draw_row(canvas, Rect::new(inner, y, room, ROW), item, i, opts.selected == Some(i));
         y += ROW;
     }
 }
@@ -155,7 +175,12 @@ fn draw_row_suffix(c: &mut Canvas, row: Rect, item: &NewTabRow) -> f32 {
     let ui = c.ui();
     let small = c.look.ui_size * 11.0 / 13.0;
     let mut right = row.right() - 7.0;
-    if !item.key.is_empty() {
+    let is_group = matches!(&item.kind, NewTabRowKind::QuickAction(b) if b.does.is_group());
+    if is_group {
+        let colour = if item.dimmed.is_some() { ui.muted.with_alpha(0.55) } else { ui.label };
+        super::quick_actions_group::draw_chevron_right(c.s, row.right() - 12.0, row.y + ROW / 2.0, colour);
+        right = row.right() - 22.0;
+    } else if !item.key.is_empty() {
         right = menu_look::keycap(c.s, c.look, c.fonts, Rect::new(right, row.y + ROW / 2.0, 0.0, 0.0), &item.key) - 6.0;
     } else if !item.says.is_empty() {
         let sw = c.fonts.measure(Face::Ui, small, &item.says);

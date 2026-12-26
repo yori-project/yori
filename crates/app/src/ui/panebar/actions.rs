@@ -9,18 +9,21 @@ use crate::model::chat::panel::Button as ChatButton;
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
 use crate::model::panebar::Piece;
-use crate::model::quick_actions::Glyph;
+use crate::model::quick_actions::{Glyph, Placed};
 use crate::model::shells::Button as ShellsButton;
 use crate::model::theme::Rgba;
-use crate::model::workspace::quick_actions::{MoreAnchor, PressedAt};
+use crate::model::workspace::quick_actions::{MoreAnchor, PressedAt, QuickButton};
 use crate::ui::chat::button as chat_button;
 use crate::ui::quick_actions::{draw_action_look, draw_glyph};
+use crate::ui::quick_actions_group::draw_caret_down;
 use crate::ui::scene::{Look, Scene, Target, over};
 use crate::ui::shells::button as shells_button;
 use crate::ui::text::Fonts;
 
 /// A round button.
 pub(super) const BUTTON: f32 = 26.0;
+/// A group button on the track (icon + `▾` caret).
+const GROUP_BUTTON: f32 = 34.0;
 /// The track's padding around its buttons.
 const TRACK_PAD: f32 = 2.0;
 /// An icon in its button.
@@ -55,9 +58,13 @@ pub(super) fn shells_width(fonts: &mut Fonts, look: &Look, shells: &ShellsButton
     shells_button::width(fonts, look, shells, BUTTON)
 }
 
-/// How wide `count` inline quick actions plus their divider are on the track.
-pub(super) fn quick_inline_width(count: usize) -> f32 {
-    if count == 0 { 0.0 } else { count as f32 * BUTTON + DIVIDER }
+fn quick_button_width(button: &QuickButton) -> f32 {
+    if button.does.is_group() { GROUP_BUTTON } else { BUTTON }
+}
+
+/// How wide inline quick actions plus their divider are on the track.
+pub(super) fn quick_inline_width(quick: &[QuickButton]) -> f32 {
+    if quick.is_empty() { 0.0 } else { quick.iter().map(quick_button_width).sum::<f32>() + DIVIDER }
 }
 
 /// How wide the single `⚡` overflow button plus its divider are on the track.
@@ -93,7 +100,7 @@ pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, d: &Drawing) -> f32 {
     let shells_w = d.shells.map_or(0.0, |(_, w)| w);
     let quick_mode = quick_track(d);
     let quick_w = match quick_mode {
-        QuickTrack::Inline => quick_inline_width(d.quick.len()),
+        QuickTrack::Inline => quick_inline_width(d.quick),
         QuickTrack::Menu => quick_menu_width(d.quick.len()),
         QuickTrack::None => 0.0,
     };
@@ -153,25 +160,65 @@ fn draw_quick_section(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, mode: Quick
     }
 }
 
+struct InlineCtx<'a> {
+    at_pane: &'a PressedAt,
+    open_group: Option<&'a str>,
+}
+
 /// Draw inline quick action buttons left-to-right ending at `right_x`.
 fn draw_quick_inline(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, y: f32, right_x: f32) {
-    let ui = d.ui();
-    let mut x = right_x - d.quick.len() as f32 * BUTTON;
+    let total: f32 = d.quick.iter().map(quick_button_width).sum();
+    let mut x = right_x - total;
+    let at_pane = PressedAt::PaneBar(d.pane);
+    let open_group = d.w.win().quick_group.as_ref().filter(|g| g.at == at_pane).map(|g| g.id.as_str());
+    let ctx = InlineCtx { at_pane: &at_pane, open_group };
     let mut canvas = crate::ui::canvas::Canvas { s, look: d.look, fonts };
     for button in d.quick {
-        let at = Rect::new(x, y, BUTTON, BUTTON);
-        let target = Target::QuickAction(button.placed.clone(), PressedAt::PaneBar(d.pane));
-        let dimmed = button.dimmed.is_some();
-        let hovered = !dimmed && d.hovered(&target);
-        if button.lit {
-            canvas.s.rect(at, ui.accent.with_alpha(0.16), BUTTON / 2.0);
-        } else if hovered {
-            canvas.s.rect(at, over(ui.text.with_alpha(0.12), ui.pane), BUTTON / 2.0);
-        }
-        let icon = Rect::new(at.x + (BUTTON - 15.0) / 2.0, at.y + (BUTTON - 15.0) / 2.0, 15.0, 15.0);
-        draw_action_look(&mut canvas, &button.look, icon, dimmed);
-        canvas.s.hit_area(at, target, button.tip.clone());
-        x += BUTTON;
+        let w = quick_button_width(button);
+        let at = Rect::new(x, y, w, BUTTON);
+        draw_quick_inline_button(&mut canvas, d, button, at, &ctx);
+        x += w;
+    }
+}
+
+fn draw_quick_inline_button(
+    canvas: &mut crate::ui::canvas::Canvas,
+    d: &Drawing,
+    button: &QuickButton,
+    at: Rect,
+    ctx: &InlineCtx<'_>,
+) {
+    let ui = d.ui();
+    let is_group = button.does.is_group();
+    let target = match (&button.placed, is_group) {
+        (Placed::Action(id), true) => Target::QuickGroup(id.clone(), ctx.at_pane.clone(), at),
+        _ => Target::QuickAction(button.placed.clone(), ctx.at_pane.clone()),
+    };
+    let dimmed = button.dimmed.is_some();
+    let hovered = !dimmed && d.hovered(&target);
+    let group_open = matches!(&button.placed, Placed::Action(id) if ctx.open_group == Some(id.as_str()));
+    if button.lit || group_open {
+        canvas.s.rect(at, ui.accent.with_alpha(0.16), BUTTON / 2.0);
+    } else if hovered {
+        canvas.s.rect(at, over(ui.text.with_alpha(0.12), ui.pane), BUTTON / 2.0);
+    }
+    let icon_x = if is_group { at.x + 5.0 } else { at.x + (BUTTON - 15.0) / 2.0 };
+    let icon = Rect::new(icon_x, at.y + (BUTTON - 15.0) / 2.0, 15.0, 15.0);
+    draw_action_look(canvas, &button.look, icon, dimmed);
+    if is_group {
+        let caret = caret_colour(ui, group_open, dimmed);
+        draw_caret_down(canvas.s, at.right() - 7.5, at.y + BUTTON / 2.0, caret);
+    }
+    canvas.s.hit_area(at, target, button.tip.clone());
+}
+
+fn caret_colour(ui: &crate::model::theme::UiColours, open: bool, dimmed: bool) -> Rgba {
+    if open {
+        ui.accent
+    } else if dimmed {
+        ui.muted.with_alpha(0.45)
+    } else {
+        ui.pane_bar_action
     }
 }
 

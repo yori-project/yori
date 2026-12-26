@@ -198,17 +198,23 @@ impl Workspace {
     }
 
     /// Ask confirmation before deleting `handle`, naming the action and every
-    /// surface it leaves (M5v open question 8A).
+    /// surface and group it leaves (M5v open question 8A, Q13).
     pub fn ask_to_delete_quick_action(&mut self, handle: &str) {
         let Some(action) = self.quick_actions.file.find(handle).cloned() else { return };
         let placed = Placed::Action(action.handle.clone());
-        let surfaces: Vec<&str> = Surface::UI_ORDER
+        let mut places: Vec<String> = Surface::UI_ORDER
             .into_iter()
             .filter(|&s| self.quick_actions.file.surfaces.list(s).contains(&placed))
-            .map(Surface::label)
+            .map(|s| s.label().to_string())
             .collect();
-        let where_text =
-            if surfaces.is_empty() { String::new() } else { format!(" It leaves {}.", surfaces.join(", ")) };
+        for other in &self.quick_actions.file.actions {
+            if let Does::Group { items, .. } = &other.definition.does
+                && items.contains(&placed)
+            {
+                places.push(format!("group `{}`", other.definition.label));
+            }
+        }
+        let where_text = if places.is_empty() { String::new() } else { format!(" It leaves {}.", places.join(", ")) };
         self.version += 1;
         self.win_mut().prompt = Some(Prompt {
             text: format!("Delete the quick action `{}`?{where_text}", action.definition.label),

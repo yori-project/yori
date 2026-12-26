@@ -142,10 +142,14 @@ pub enum Target {
     NewTabCard,
     /// A quick action button drawn on a sidebar row or pane bar.
     QuickAction(crate::model::quick_actions::Placed, crate::model::workspace::quick_actions::PressedAt),
+    /// A quick action group trigger on a sidebar row or pane bar.
+    QuickGroup(String, crate::model::workspace::quick_actions::PressedAt, crate::model::layout::Rect),
     /// A sidebar row's `···` or narrow pane bar's `⚡` overflow button.
     MoreActions(crate::model::workspace::quick_actions::MoreAnchor, crate::model::layout::Rect),
     /// Something in the open `···` quick-actions popover.
     MoreMenu(crate::ui::quick_actions::MoreHit),
+    /// Something in an open quick action group dropdown or flyout submenu.
+    GroupMenu(crate::ui::quick_actions_group::GroupHit),
     /// A row of the pane menu, by its place in it.
     PaneMenuItem(usize),
     /// Outside the pane menu: a click closes it.

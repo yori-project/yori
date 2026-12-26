@@ -161,7 +161,9 @@ impl App {
     fn pointer_left(&mut self) {
         let hovered = self.ui_mut().hover.take().is_some();
         let marked = self.ui_mut().link.take().is_some();
-        if hovered || marked {
+        let had_group = self.workspace.win().quick_group.as_ref().is_some_and(|g| !g.pinned);
+        self.workspace.close_hover_group_menu();
+        if hovered || marked || had_group {
             self.redraw();
         }
     }

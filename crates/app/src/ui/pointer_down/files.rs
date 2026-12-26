@@ -35,6 +35,20 @@ impl App {
         self.flush_copy_out();
     }
 
+    /// A quick action group button or hover-open group dropdown item pressed.
+    pub(super) fn press_quick_group_target(&mut self, target: Target, double: bool) {
+        match target {
+            Target::QuickGroup(id, pressed_at, anchor) if !double => {
+                self.workspace.toggle_group_menu(id, pressed_at, anchor);
+            }
+            Target::GroupMenu(crate::ui::quick_actions_group::GroupHit::Item(i)) => {
+                let res = self.workspace.group_menu_pick(Some(i));
+                self.finish_quick_outcome(res);
+            }
+            _ => {}
+        }
+    }
+
     /// A sidebar row's `···` or narrow pane bar's `⚡` overflow button pressed:
     /// toggle its popover.
     pub(super) fn press_more_actions(&mut self, from: MoreAnchor, anchor: Rect) {

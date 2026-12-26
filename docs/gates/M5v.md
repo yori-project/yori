@@ -34,6 +34,11 @@ driving rules or extension consent.
   to `ui/form.rs` (surface switcher, live preview strip, reorder, inline editor
   with snippet-only icon picker and automatic icons for agents/panels/extensions)
   and list user quick actions in Jump anywhere (`⌘K`).
+- **T5v.5 Quick action groups:** add `kind = "group"` in `actions.toml` (flat
+  1-level groups of any non-group actions or built-ins, with custom icon & tint
+  picker), immediate hover-to-open vertical dropdowns with hover bridge and
+  click-to-pin on pane bars and sidebar rows, hover/`→` flyout submenus inside
+  `+` / `⚡` / `···` menus, and Settings group item editing.
 
 ## Explicitly out
 
@@ -290,6 +295,42 @@ How do users configure quick actions in the app, and can `⌘K` run them?
 - **Owner's answer:** Approved as proposed: Settings → Quick actions page, live preview, Jump anywhere (`⌘K`), and M5u unsaved-draft / concurrent-edit parity (owner, 2026-12-24).
 - **Proven by:** S-203, S-204, `quick_actions_form` smoke check.
 
+### Q13. Quick action groups (hover dropdowns and flyout submenus)
+
+May a quick action be a group of other quick actions that opens a vertical
+dropdown on hover so related actions (such as an Agents group with Claude,
+Codex, Agy, or any mix of snippets, agents, panels, extensions and built-ins)
+sit behind one button?
+
+- **Proposal:** Yes, as a 6th action kind (`kind = "group"`) in `[[action]]`
+  with `items = [...]` referencing non-group action IDs or `builtin:*` (flat
+  1-level nesting; up to `MAX_PLACED` = 12 items; groups cannot contain
+  themselves or other groups), using the same bundled/custom Icon & Tint
+  picker as snippets.
+  - On **pane bars** and **sidebar hover rows**, a group button carries a
+    subtle `▾` caret; **hovering** opens its vertical dropdown immediately
+    (zero delay, matching Yori's instant tooltips) with an invisible hover
+    bridge between the button and card so moving into the list never closes it
+    (and on sidebar rows keeping the row's buttons pinned). Leaving both
+    trigger and card closes a hover-open dropdown; **clicking** the trigger
+    pins it open for keyboard (`↑`/`↓`/`Enter`/`Esc`).
+  - Inside an already-open menu (**Tabs `+`**, narrow pane-bar **`⚡`**, or
+    sidebar **`···`**), a group row shows `›` and opens a **hover flyout
+    submenu** beside the card (or via `→` / `Enter` on keyboard, `←` / `Esc`
+    to return).
+  - Each member action keeps its own icon/mark, `in_pane`, `machines`, D26
+    driving dimming, and extension consent check in the surface's context.
+    Deleting a member action removes it from every group's `items` as well as
+    surfaces (naming affected groups in the confirmation prompt).
+- **Alternatives:** Inline expanded sections inside `+` / `⚡` / `···`, or a
+  120 ms hover-open delay on pane bars.
+- **Owner's answer:** Approved as proposed: hover flyout submenu inside open
+  menus, immediate hover-to-open with click-to-pin on pane bars and sidebar
+  rows, built onto `feat/quick-actions` followed by an independent Opus review
+  (owner, 2026-12-26).
+- **Proven by:** S-205, unit tests for group parsing, cycle rejection, delete
+  cleanup, and hover/flyout menu state.
+
 ## Acceptance
 
 The stage is done when all of these hold:
@@ -322,6 +363,10 @@ The stage is done when all of these hold:
     protection.
   - **S-204:** Jump anywhere (`⌘K`) finds and runs user-defined quick actions
     and respects multi-window live reload on `actions.toml` edits.
+  - **S-205:** Quick action groups: define a group of mixed actions in
+    Settings / `actions.toml`, hover a pane-bar or sidebar group button to open
+    its vertical dropdown and pick a sub-action, open a group flyout submenu
+    from the Tabs `+` menu, and verify deleting a member cleans up the group.
 - [x] Smoke checks (`quick_actions_form`, narrow pane bar, sidebar overflow)
       and `just check` pass cleanly
 - [x] Docs updated: `docs/product.md`, `docs/app-requirements.md`,

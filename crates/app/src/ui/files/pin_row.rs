@@ -6,12 +6,14 @@
 
 use super::super::canvas::Canvas;
 use super::super::quick_actions::{draw_action_look, draw_dots};
+use super::super::quick_actions_group::draw_caret_down;
 use super::super::scene::{Look, Scene, Target, baseline};
 use super::super::text::Face;
 use super::{Editing, pin_icon, text};
 use crate::model::files::pin_name;
 use crate::model::layout::Rect;
 use crate::model::machines::MachineId;
+use crate::model::quick_actions::Placed;
 use crate::model::sidebar::CHILD;
 use crate::model::workspace::Workspace;
 use crate::model::workspace::quick_actions::{ActionRow, MoreAnchor, PressedAt, QuickButton, inline_cap, split_inline};
@@ -44,18 +46,21 @@ pub(super) fn pin_row(c: &mut Canvas, w: &Workspace, row: Rect, p: &PinRow, e: &
     let action_row = ActionRow::Pin { machine: p.machine.clone(), pin: p.pin };
     let row_target = Target::Pin { machine: p.machine.clone(), pin: p.pin };
     let unpin_target = Target::PinUnpin { machine: p.machine.clone(), pin: p.pin };
+    let row_menu_open = w.row_has_quick_menu(&action_row);
     let more_open = w.win().quick_more.as_ref().is_some_and(|m| m.from == MoreAnchor::Row(action_row.clone()));
     let name = pin_name(p.folder);
     let on = w.machines.get(p.machine).map(|m| m.name.clone()).unwrap_or_default();
     let placed = place_buttons(w, &action_row, r, &name, &on);
-    let hovered = more_open || is_hovered(c.look, &row_target, &unpin_target, &placed);
+    let hovered = row_menu_open || is_hovered(c.look, &row_target, &unpin_target, &placed);
     let lifted = e.dragging.is_some_and(|(d, _)| d == p.pin);
     let onto = e.dragging.is_some_and(|(d, over)| d != p.pin && over == Some(PinItem::Pin(p.pin)));
     draw_pin_chrome(c, r, hovered, lifted, onto);
     let alpha = if lifted { 0.5 } else { 1.0 };
     let unpin_rect = pushpin(c, r, &unpin_target, hovered, alpha);
     let is_missing = w.files.missing.contains(&(p.machine.clone(), p.folder.to_path_buf()));
-    let end = draw_pin_right(c, r, &placed, (hovered, more_open, is_missing));
+    let open_group = w.win().quick_group.as_ref().filter(|g| g.at == PressedAt::Row(action_row)).map(|g| g.id.as_str());
+    let right = PinRight { hovered, more_open, open_group, is_missing };
+    let end = draw_pin_right(c, r, &placed, &right);
     let base = super::super::sidebar::text_size(c.look);
     let nx = r.x + 6.0 + 12.0 + 8.0;
     let shown = c.fonts.fit(Face::Ui, base, &name, (end - nx).max(0.0));
@@ -77,16 +82,18 @@ fn draw_pin_chrome(c: &mut Canvas, r: Rect, hovered: bool, lifted: bool, onto: b
     }
 }
 
-fn draw_pin_right(
-    c: &mut Canvas,
-    r: Rect,
-    placed: &PlacedRow,
-    (hovered, more_open, is_missing): (bool, bool, bool),
-) -> f32 {
-    if hovered && !placed.is_empty() {
-        draw_placed(c, placed, more_open);
+struct PinRight<'a> {
+    hovered: bool,
+    more_open: bool,
+    open_group: Option<&'a str>,
+    is_missing: bool,
+}
+
+fn draw_pin_right(c: &mut Canvas, r: Rect, placed: &PlacedRow, state: &PinRight<'_>) -> f32 {
+    if state.hovered && !placed.is_empty() {
+        draw_placed(c, placed, state.more_open, state.open_group);
         placed.leftmost() - 4.0
-    } else if is_missing {
+    } else if state.is_missing {
         missing(c, r)
     } else {
         r.right() - 4.0
@@ -140,7 +147,10 @@ pub(super) fn place_buttons(w: &Workspace, row: &ActionRow, rect: Rect, name: &s
     let mut x = start_x;
     for button in inline {
         let slot_rect = Rect::new(x, y, BUTTON, BUTTON);
-        let target = Target::QuickAction(button.placed.clone(), at.clone());
+        let target = match (&button.placed, button.does.is_group()) {
+            (Placed::Action(id), true) => Target::QuickGroup(id.clone(), at.clone(), slot_rect),
+            _ => Target::QuickAction(button.placed.clone(), at.clone()),
+        };
         slots.push(PlacedSlot { rect: slot_rect, target, tip: button.tip.clone(), button: Some(button) });
         x += BUTTON + BUTTON_GAP;
     }
@@ -159,29 +169,39 @@ pub(super) fn is_hovered(look: &Look, row: &Target, extra: &Target, placed: &Pla
     hover == Some(row) || hover == Some(extra) || placed.0.iter().any(|s| hover == Some(&s.target))
 }
 
-/// Draw the placed buttons while the row is hovered (or its `···` is open).
-pub(super) fn draw_placed(c: &mut Canvas, placed: &PlacedRow, more_open: bool) {
-    let ui = c.ui();
+/// Draw the placed buttons while the row is hovered (or its popover is open).
+pub(super) fn draw_placed(c: &mut Canvas, placed: &PlacedRow, more_open: bool, open_group: Option<&str>) {
     for slot in &placed.0 {
         let hovered = c.look.hover.as_ref() == Some(&slot.target);
         match &slot.button {
-            Some(button) => {
-                let dimmed = button.dimmed.is_some();
-                if hovered && !dimmed {
-                    c.s.rect(slot.rect, ui.selected, 5.0);
-                }
-                let icon = Rect::new(slot.rect.x + 4.0, slot.rect.y + 4.0, 14.0, 14.0);
-                draw_action_look(c, &button.look, icon, dimmed);
-            }
-            None => {
-                if hovered || more_open {
-                    c.s.rect(slot.rect, ui.selected, 5.0);
-                }
-                let colour = if hovered || more_open { ui.text } else { ui.muted };
-                draw_dots(c.s, slot.rect, colour);
-            }
+            Some(button) => draw_placed_button(c, slot.rect, button, hovered, open_group),
+            None => draw_placed_more(c, slot.rect, hovered || more_open),
         }
     }
+}
+
+fn draw_placed_button(c: &mut Canvas, rect: Rect, button: &QuickButton, hovered: bool, open_group: Option<&str>) {
+    let ui = c.ui();
+    let dimmed = button.dimmed.is_some();
+    let is_open = matches!(&button.placed, Placed::Action(id) if open_group == Some(id.as_str()));
+    if (hovered && !dimmed) || is_open {
+        c.s.rect(rect, ui.selected, 5.0);
+    }
+    let icon = Rect::new(rect.x + 4.0, rect.y + 4.0, 14.0, 14.0);
+    draw_action_look(c, &button.look, icon, dimmed);
+    if button.does.is_group() {
+        let caret = if dimmed { ui.muted.with_alpha(0.45) } else { ui.secondary };
+        draw_caret_down(c.s, rect.right() - 4.0, rect.bottom() - 4.0, caret);
+    }
+}
+
+fn draw_placed_more(c: &mut Canvas, rect: Rect, lit: bool) {
+    let ui = c.ui();
+    if lit {
+        c.s.rect(rect, ui.selected, 5.0);
+    }
+    let colour = if lit { ui.text } else { ui.muted };
+    draw_dots(c.s, rect, colour);
 }
 
 /// Register the hit areas for the placed buttons above the row's hit area.

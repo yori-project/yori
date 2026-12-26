@@ -526,9 +526,52 @@ the last window.
 | Q10 unavailable | Whether an action can run; Extensions | S-200, S-201, S-202 |
 | Q11 icons | Icons; Adding an icon | S-203 |
 | Q12 Settings, Jump anywhere | Settings; Jump anywhere | S-203, S-204 |
+| Q13 Quick action groups | Quick action groups | S-205, unit tests |
 
 Where the mockups differ, the gate is followed: the switch has Sidebar ·
 Files, and the driving tooltip uses Q8's words.
+
+## Quick action groups (Q13)
+
+A **group** is a 6th quick action kind (`kind = "group"`) in `[[action]]`:
+
+```toml
+[[action]]
+id = "agents-group"
+label = "Agents"
+kind = "group"
+icon = "star"
+tint = "purple"
+items = ["claude-id", "codex-id", "builtin:new-terminal"]
+```
+
+- **Flat 1-level nesting:** `items` lists up to `MAX_PLACED` (12) non-group
+  action IDs or `builtin:*` entries with no duplicates. A reference to itself
+  or another group is reported and left out. Deleting a member action removes
+  it from any group's `items` (and names those groups in the delete prompt);
+  a group left with `items = []` stays readable in `actions.toml` and draws
+  dimmed ("Group has no actions") until edited.
+- **Icon & tint:** Groups use the same bundled glyph + tint / custom SVG/PNG
+  icon picker as snippets.
+- **Pane bars and sidebar rows:** A group button shows a subtle `▾` caret
+  (`34×26` on a pane bar, `22×22` with a corner caret on a sidebar row).
+  Hovering opens its vertical dropdown immediately (`pinned = false`) with an
+  invisible hover bridge spanning the gap between the button and the card so
+  moving down into the list never closes it (and on a sidebar row, keeping the
+  row's buttons visible). Hover-open dropdowns do not place a full-screen
+  blocking hit area, so sliding straight to an adjacent button or group
+  switches cleanly in one motion. Clicking the trigger pins the dropdown open
+  (`pinned = true`) for keyboard navigation (`↑`/`↓`/`Enter`/`Esc`).
+- **Inside `+`, `⚡`, and `···` menus:** A group row shows `›` (and skips
+  `1–9` keys in the `+` menu). Hovering the row (or pressing `→` / `Enter`)
+  opens a vertical flyout card beside the parent menu with a horizontal hover
+  bridge; `←` or `Esc` closes the flyout and returns keyboard focus to the
+  parent menu.
+- **Context & safety:** Every sub-action in a group is resolved in the
+  surface's context (folder, pane, machine, D26 driving rules, and M10f
+  extension consent). Pane-only sub-actions dim when the group is opened from
+  a sidebar row. Groups do not appear directly in Jump anywhere (`⌘K`); their
+  member actions are already listed individually.
 
 ## Questions for the owner
 

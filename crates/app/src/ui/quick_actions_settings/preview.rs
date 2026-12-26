@@ -9,6 +9,7 @@ use crate::model::workspace::quick_actions::{QuickButton, inline_cap, split_inli
 use crate::ui::canvas::{Canvas, Type};
 use crate::ui::panebar::icons::{cross, split_icon};
 use crate::ui::quick_actions::draw_action_look;
+use crate::ui::quick_actions_group::{draw_caret_down, draw_chevron_right};
 use crate::ui::scene::over;
 use crate::ui::text::Face;
 
@@ -46,7 +47,8 @@ fn draw_pane_bar_preview(c: &mut Canvas, buttons: &[QuickButton], at: Rect) {
     let title = Type { face: Face::UiSemibold, size: c.look.ui_size * 12.0 / 13.0, colour: ui.pane_bar_title };
     c.text(Rect::new(bar.x + 12.0, bar.y, 140.0, bar.h), title, "shell · ~/project");
     let btn = 24.0;
-    let quick_w = if buttons.is_empty() { 0.0 } else { buttons.len() as f32 * btn + 9.0 };
+    let total_w: f32 = buttons.iter().map(|b| if b.does.is_group() { 30.0 } else { btn }).sum();
+    let quick_w = if buttons.is_empty() { 0.0 } else { total_w + 9.0 };
     let track_w = (2.0 * btn + quick_w + 4.0).min(bar.w - 110.0);
     let track = Rect::new(bar.right() - 8.0 - track_w, bar.y + 3.0, track_w, 28.0);
     c.s.rect(track, over(ui.text.with_alpha(0.045), ui.pane), 14.0);
@@ -58,13 +60,17 @@ fn draw_pane_bar_preview(c: &mut Canvas, buttons: &[QuickButton], at: Rect) {
     }
     let div_x = track.right() - 52.0;
     c.s.rect(Rect::new(div_x, mid - 7.0, 1.0, 14.0), ui.border, 0.0);
-    let mut x = div_x - 4.0 - buttons.len() as f32 * btn;
+    let mut x = div_x - 4.0 - total_w;
     for b in buttons {
+        let bw = if b.does.is_group() { 30.0 } else { btn };
         if x >= track.x + 2.0 {
             let icon = Rect::new(x + 4.0, mid - 7.5, 15.0, 15.0);
             draw_action_look(c, &b.look, icon, false);
+            if b.does.is_group() {
+                draw_caret_down(c.s, x + bw - 5.5, mid, ui.pane_bar_action);
+            }
         }
-        x += btn;
+        x += bw;
     }
 }
 
@@ -86,6 +92,9 @@ fn draw_sidebar_preview(c: &mut Canvas, w: &Workspace, surface: Surface, buttons
     for b in &inline {
         let icon = Rect::new(x + 4.0, row.y + 8.0, 14.0, 14.0);
         draw_action_look(c, &b.look, icon, false);
+        if b.does.is_group() {
+            draw_caret_down(c.s, x + 20.0, row.y + 22.0, ui.secondary);
+        }
         x += 24.0;
     }
     if !overflow.is_empty() {
@@ -105,13 +114,19 @@ fn draw_new_tab_preview(c: &mut Canvas, buttons: &[QuickButton], at: Rect) {
     if !buttons.is_empty() {
         c.text(Rect::new(card.x + 10.0, y, card.w - 20.0, 16.0), small, "QUICK ACTIONS");
         y += 18.0;
-        for (i, b) in buttons.iter().take(6).enumerate() {
+        let mut digit = 1usize;
+        for b in buttons.iter().take(6) {
             let icon = Rect::new(card.x + 10.0, y + 5.0, 14.0, 14.0);
             draw_action_look(c, &b.look, icon, false);
             let name = Type { face: Face::Ui, size: c.look.ui_size * 12.0 / 13.0, colour: ui.text };
             c.fitted(Rect::new(card.x + 30.0, y, card.w - 60.0, 24.0), name, &b.name);
-            let num = Type { face: Face::Mono, size: c.look.ui_size * 11.0 / 13.0, colour: ui.muted };
-            c.text(Rect::new(card.right() - 24.0, y, 16.0, 24.0), num, format!("{}", i + 1));
+            if b.does.is_group() {
+                draw_chevron_right(c.s, card.right() - 16.0, y + 12.0, ui.muted);
+            } else {
+                let num = Type { face: Face::Mono, size: c.look.ui_size * 11.0 / 13.0, colour: ui.muted };
+                c.text(Rect::new(card.right() - 24.0, y, 16.0, 24.0), num, format!("{digit}"));
+                digit += 1;
+            }
             y += 26.0;
         }
     }
