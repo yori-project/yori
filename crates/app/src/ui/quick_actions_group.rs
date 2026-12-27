@@ -28,7 +28,8 @@ pub enum GroupHit {
     FlyoutCard,
 }
 
-const WIDTH: f32 = 248.0;
+const MIN_WIDTH: f32 = 132.0;
+const MAX_WIDTH: f32 = 260.0;
 const ROW: f32 = 32.0;
 const HEADER: f32 = 24.0;
 const PAD: f32 = 6.0;
@@ -59,8 +60,9 @@ pub(crate) fn draw_group_menu(s: &mut Scene, w: &Workspace, menu: &GroupMenu, lo
     }
     let title = w.group_label(&menu.id).unwrap_or_default();
     let head = if title.is_empty() { 0.0 } else { HEADER };
+    let width = card_width(fonts, look, &title, &rows);
     let height = PAD + head + rows.len() as f32 * ROW + PAD;
-    let card = group_card_rect(menu, (ww, wh), height);
+    let card = group_card_rect(menu, Size { w: ww, h: wh }, Size { w: width, h: height });
     let bridge = vertical_bridge(menu.anchor, card);
     s.unnamed_area(bridge, Target::GroupMenu(GroupHit::Card));
     let selected = w.group_menu_selected_index(&rows);
@@ -86,14 +88,28 @@ pub(crate) fn draw_flyout_card(s: &mut Scene, w: &Workspace, ctx: &FlyoutContext
     let (ww, wh) = s.size;
     let title = w.group_label(&ctx.flyout.id).unwrap_or_default();
     let head = if title.is_empty() { 0.0 } else { HEADER };
+    let width = card_width(fonts, look, &title, &rows);
     let height = PAD + head + rows.len() as f32 * ROW + PAD;
-    let card = flyout_card_rect(ctx.parent_card, ctx.flyout.row_rect, WinSize { w: ww, h: wh }, height);
+    let card =
+        flyout_card_rect(ctx.parent_card, ctx.flyout.row_rect, Size { w: ww, h: wh }, Size { w: width, h: height });
     let bridge = horizontal_bridge(ctx.parent_card, ctx.flyout.row_rect, card);
     s.unnamed_area(bridge, Target::GroupMenu(GroupHit::FlyoutCard));
     let selected = ctx.flyout.selected_index(&rows);
     let mut canvas = Canvas { s, look, fonts };
     let spec = CardSpec { card, title: &title, rows: &rows, selected, is_flyout: true };
     draw_card_contents(&mut canvas, &spec);
+}
+
+fn card_width(fonts: &mut Fonts, look: &Look, title: &str, rows: &[QuickButton]) -> f32 {
+    let base = look.ui_size;
+    let mut widest = rows.iter().map(|b| fonts.measure(Face::UiMedium, base, &b.name) + 58.0).fold(0.0_f32, f32::max);
+    if !title.is_empty() {
+        let small = base * 11.0 / 13.0;
+        let upper = title.to_uppercase();
+        let tw = fonts.measure_spaced(Face::UiSemibold, small, menu_look::LETTER_SPACING, &upper) + 32.0;
+        widest = widest.max(tw);
+    }
+    widest.ceil().clamp(MIN_WIDTH, MAX_WIDTH)
 }
 
 struct CardSpec<'a> {
@@ -110,7 +126,7 @@ fn draw_card_contents(c: &mut Canvas, spec: &CardSpec<'_>) {
     let card_hit = if spec.is_flyout { GroupHit::FlyoutCard } else { GroupHit::Card };
     c.s.unnamed_area(spec.card, Target::GroupMenu(card_hit));
     let inner = spec.card.x + PAD;
-    let room = WIDTH - 2.0 * PAD;
+    let room = spec.card.w - 2.0 * PAD;
     let mut y = spec.card.y + PAD;
     if !spec.title.is_empty() {
         let header_text = spec.title.to_uppercase();
@@ -172,26 +188,29 @@ fn draw_item_row(c: &mut Canvas, item: &ItemRow<'_>) {
     c.s.hit_area(row, item.target.clone(), c.look.show(button.tip.clone()));
 }
 
-struct WinSize {
+#[derive(Clone, Copy)]
+struct Size {
     w: f32,
     h: f32,
 }
 
-fn group_card_rect(menu: &GroupMenu, (ww, wh): (f32, f32), height: f32) -> Rect {
+fn group_card_rect(menu: &GroupMenu, win: Size, card: Size) -> Rect {
     let x = match menu.at {
-        PressedAt::PaneBar(_) | PressedAt::TopBar => (menu.anchor.right() - WIDTH).min(ww - WIDTH - EDGE).max(EDGE),
-        _ => menu.anchor.x.min(ww - WIDTH - EDGE).max(EDGE),
+        PressedAt::PaneBar(_) | PressedAt::TopBar => {
+            (menu.anchor.right() - card.w).min(win.w - card.w - EDGE).max(EDGE)
+        }
+        _ => menu.anchor.x.min(win.w - card.w - EDGE).max(EDGE),
     };
     let below = menu.anchor.bottom() + GAP;
-    let y = if below + height + EDGE <= wh { below } else { (menu.anchor.y - GAP - height).max(EDGE) };
-    Rect::new(x.round(), y.round(), WIDTH, height)
+    let y = if below + card.h + EDGE <= win.h { below } else { (menu.anchor.y - GAP - card.h).max(EDGE) };
+    Rect::new(x.round(), y.round(), card.w, card.h)
 }
 
-fn flyout_card_rect(parent: Rect, row: Rect, win: WinSize, height: f32) -> Rect {
+fn flyout_card_rect(parent: Rect, row: Rect, win: Size, card: Size) -> Rect {
     let right_x = parent.right() + GAP;
-    let x = if right_x + WIDTH + EDGE <= win.w { right_x } else { (parent.x - GAP - WIDTH).max(EDGE) };
-    let y = (row.y - PAD).min(win.h - height - EDGE).max(EDGE);
-    Rect::new(x.round(), y.round(), WIDTH, height)
+    let x = if right_x + card.w + EDGE <= win.w { right_x } else { (parent.x - GAP - card.w).max(EDGE) };
+    let y = (row.y - PAD).min(win.h - card.h - EDGE).max(EDGE);
+    Rect::new(x.round(), y.round(), card.w, card.h)
 }
 
 /// Invisible bridge covering the vertical gap between trigger button `anchor`

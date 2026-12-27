@@ -24,7 +24,7 @@ use yori_client::{GroupId, PinId, PinItem};
 
 /// A quick action's button, a group's wider button, and the gap between two.
 const BUTTON: f32 = 22.0;
-const GROUP_BUTTON: f32 = 28.0;
+const GROUP_BUTTON: f32 = 32.0;
 const BUTTON_GAP: f32 = 2.0;
 
 /// The pin a row draws.
@@ -197,7 +197,7 @@ fn draw_placed_button(c: &mut Canvas, rect: Rect, button: &QuickButton, hovered:
     draw_action_look(c, &button.look, icon, dimmed);
     if button.does.is_group() {
         let caret = if dimmed { ui.muted.with_alpha(0.45) } else { ui.secondary };
-        draw_caret_down(c.s, rect.right() - 5.5, rect.y + rect.h / 2.0, caret);
+        draw_caret_down(c.s, rect.right() - 6.0, rect.y + rect.h / 2.0, caret);
     }
 }
 

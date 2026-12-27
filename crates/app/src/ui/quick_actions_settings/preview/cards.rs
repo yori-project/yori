@@ -14,7 +14,8 @@ use crate::ui::quick_actions::draw_action_look;
 use crate::ui::quick_actions_group::draw_chevron_right;
 use crate::ui::text::Face;
 
-const WIDTH: f32 = 248.0;
+const MIN_WIDTH: f32 = 132.0;
+const MAX_WIDTH: f32 = 260.0;
 const PLUS_WIDTH: f32 = 272.0;
 const ROW: f32 = 32.0;
 const HEAD: f32 = 24.0;
@@ -60,8 +61,11 @@ pub(in super::super) fn open_card(c: &mut Canvas, w: &Workspace) {
         }
     };
     let head = if title.is_some() { HEAD } else { 0.0 };
-    let height = 2.0 * PAD + head + rows.len().max(1) as f32 * ROW;
-    let at = place(c, shot.surface, anchor, height);
+    let size = CardSize {
+        w: open_card_width(c, shot, title.as_deref(), &rows),
+        h: 2.0 * PAD + head + rows.len().max(1) as f32 * ROW,
+    };
+    let at = place(c, shot.surface, anchor, size);
     // Over the gap too, so the pointer gets from the button to the card.
     let bridge = around(anchor, at);
     c.s.unnamed_area(bridge, super::super::Target::QuickActionsSettings(Hit::PreviewCard(card.clone())));
@@ -87,20 +91,44 @@ pub(in super::super) fn open_card(c: &mut Canvas, w: &Workspace) {
     }
 }
 
-/// Where a card `height` tall goes for the button at `anchor`: beside a row of
+fn open_card_width(c: &mut Canvas, shot: Shot, title: Option<&str>, rows: &[RowAt]) -> f32 {
+    let label_set = set(c, Face::UiMedium, 13.0, c.ui().text);
+    let mut widest = if rows.is_empty() {
+        c.measure(set(c, Face::Ui, 12.0, c.ui().label), "Nothing in this group yet") + 28.0
+    } else {
+        rows.iter()
+            .map(|r| c.measure(label_set, &shot.w.quick_item(shot.all, &r.placed).name) + 56.0)
+            .fold(0.0_f32, f32::max)
+    };
+    if let Some(title) = title {
+        let small = c.look.ui_size * 11.0 / 13.0;
+        let tw =
+            c.fonts.measure_spaced(Face::UiSemibold, small, menu_look::LETTER_SPACING, &title.to_uppercase()) + 30.0;
+        widest = widest.max(tw);
+    }
+    widest.ceil().clamp(MIN_WIDTH, MAX_WIDTH)
+}
+
+#[derive(Clone, Copy)]
+struct CardSize {
+    w: f32,
+    h: f32,
+}
+
+/// Where a card `size` goes for the button at `anchor`: beside a row of
 /// the `+` menu, under any other.
-fn place(c: &Canvas, surface: Surface, anchor: Rect, height: f32) -> Rect {
+fn place(c: &Canvas, surface: Surface, anchor: Rect, size: CardSize) -> Rect {
     let (ww, wh) = c.s.size;
     let (x, y) = match surface {
-        Surface::NewTabMenu if anchor.right() + 2.0 * GAP + WIDTH + EDGE <= ww => {
+        Surface::NewTabMenu if anchor.right() + 2.0 * GAP + size.w + EDGE <= ww => {
             (anchor.right() + 2.0 * GAP, anchor.y - 6.0)
         }
-        Surface::NewTabMenu => (anchor.x - 2.0 * GAP - WIDTH, anchor.y - 6.0),
-        Surface::TopBar | Surface::PaneBar => (anchor.right() - WIDTH, anchor.bottom() + GAP),
+        Surface::NewTabMenu => (anchor.x - 2.0 * GAP - size.w, anchor.y - 6.0),
+        Surface::TopBar | Surface::PaneBar => (anchor.right() - size.w, anchor.bottom() + GAP),
         _ => (anchor.x, anchor.bottom() + GAP),
     };
-    let held = |at: f32, size: f32, room: f32| at.clamp(EDGE, (room - size - EDGE).max(EDGE)).round();
-    Rect::new(held(x, WIDTH, ww), held(y, height, wh), WIDTH, height)
+    let held = |at: f32, dim: f32, room: f32| at.clamp(EDGE, (room - dim - EDGE).max(EDGE)).round();
+    Rect::new(held(x, size.w, ww), held(y, size.h, wh), size.w, size.h)
 }
 
 /// The least rectangle around `card` that reaches `anchor`.

@@ -58,7 +58,7 @@ fn entry(c: &mut Canvas, surface: Surface, at: Rect) {
 
 fn row_buttons(c: &mut Canvas, shot: Shot, at: Rect) {
     let lit = Shades::of(c.ui()).lift;
-    let style = Style { size: (23.0, 22.0), group: 27.0, icon: 14.0, gap: 1.0, radius: 7.0, lit };
+    let style = Style { size: (23.0, 22.0), group: 32.0, icon: 14.0, gap: 1.0, radius: 7.0, lit };
     let list = shot.all.items(shot.surface, None);
     let shown = &list[..list.len().min(INLINE)];
     let width = |placed| if shot.all.is_group(placed) { style.group } else { style.size.0 } + style.gap;
