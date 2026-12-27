@@ -289,6 +289,6 @@ pub(super) async fn remote(
         states,
         sessions_of(client.clone(), Some(machine.clone()), machine.clone(), answers, notify.clone()),
         pins(client.clone(), machine.clone(), notify.clone()),
-        daemon_told(&client, machine.clone(), notify.clone()),
+        daemon_told(client.clone(), machine.clone(), notify.clone()),
     );
 }

@@ -10,9 +10,10 @@ use crate::language::Theirs;
 use crate::language::messages::refusals;
 
 impl Workspace {
-    /// Focus `pane` (it was clicked).
+    /// Focus `pane` by click or keyboard.
     pub fn focus(&mut self, pane: PaneId) {
         if self.layout.focused() != Some(pane) && self.layout.focus(pane) {
+            self.presentation.open_marks.remove(&pane);
             self.layout_changed = true;
         }
     }

@@ -2,6 +2,7 @@
 //! again whether it can run, and run, or refused with why.
 
 use super::super::Workspace;
+use super::super::agent_tools::{Focus, Origin};
 use super::snippet_plan::QuickSnippetPlan;
 use super::spot::{PressedAt, Spot};
 use crate::model::catalog;
@@ -210,7 +211,12 @@ impl Workspace {
 
     fn open_panel(&mut self, panel: Panel, spot: &Spot) -> Result<(), String> {
         let res = match (panel, &spot.row) {
-            (Panel::Changes, Some(row)) => self.open_changes_of(&spot.machine, row.folder.clone()?, None),
+            (Panel::Changes, Some(row)) => self.open_changes_of(
+                &spot.machine,
+                row.folder.clone()?,
+                Origin { place: None, host: None, focus: Focus::User },
+                None,
+            ),
             (Panel::Changes, None) => self.open_changes(),
             (Panel::Worktrees, _) => self.open_worktrees(&spot.machine),
             (Panel::Folders, _) => self.run(Command::ToggleFolders, &[spot.machine.to_string()]),

@@ -173,3 +173,26 @@ program that reports is unchanged: its record decides.
   (above), and a program's own `OSC 9` or `OSC 777` (any program, never a
   progress report `OSC 9;4`, no sound), each withdrawn once its tab is
   viewed.
+
+## Opening files and Changes
+
+From a terminal on an owned machine, `yori open src/main.rs:14-19`
+asks connected owner apps to show those lines. Each device opens beside
+the terminal if there is room. A helper shell can use its nearest open
+ancestor. A shared session, a narrow pane, a missing host or an explicit
+tab request gives a separate tab. A shared terminal keeps its width.
+The daemon supplies the caller and session, including on paired machines.
+The client subscribes on connections supporting `agent-tools`. An offline
+device misses the request.
+
+Typing stays where it was. An explicit focus request works only from the
+terminal with the keyboard, in its own window. Zoom stays put. A mark
+on the tab points to a background request. A line tint selects nothing
+and clears on edit. Opening the same file reuses its viewer. On replacement
+or loss of the host, a focused viewer or one with edits keeps its own tab.
+Other attached viewers close. A local divider never changes the shared
+layout. Only standalone viewer tabs return at launch.
+
+Use `yori diff src/main.rs` to open Changes at that file, even if it was
+deleted. Opening from another folder in that checkout reuses its Changes
+view once Git identifies the root. Changes follows the same focus rules.

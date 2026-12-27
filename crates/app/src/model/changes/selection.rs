@@ -6,6 +6,22 @@ use crate::language::{Said, Theirs};
 use yori_client::git::Compare;
 
 impl View {
+    pub(super) fn reveal_target(&mut self) {
+        let Some(target) = self.target_file.take() else { return };
+        let path = std::path::Path::new(&target);
+        let relative = self.root().and_then(|r| path.strip_prefix(r).ok()).unwrap_or(path);
+        for (row, (list, index)) in self.entries().into_iter().enumerate() {
+            let file = &self.files(list)[index];
+            if std::path::Path::new(&file.path) == relative {
+                self.selected = Some((list, file.path.clone()));
+                self.hunk = 0;
+                self.scroll = 0;
+                self.list_scroll = row;
+                return;
+            }
+        }
+    }
+
     /// After a read: the file shown stays if it's still listed (in the
     /// same list, else the other), else the first not staged, else the first.
     pub(super) fn keep_selection(&mut self) {

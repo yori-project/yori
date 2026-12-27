@@ -72,6 +72,7 @@ pub(super) fn changes_json(w: &Workspace) -> Value {
         "layout": w.diff_layout.word(),
         "files": files_json(w, v),
         "selected": v.file().map(|(_, f)| f.path.clone()),
+        "list_scroll": v.list_scroll,
         "hunk": v.hunk,
         "rows": rows.len(),
         "folds": rows.iter().filter(|r| matches!(r, super::super::changes::Row::Fold { .. })).count(),
@@ -165,8 +166,17 @@ fn files_json(w: &Workspace, v: &super::super::changes::View) -> Vec<Value> {
 /// asked (`path`, from home) and as read (`file`), its machine, the rows
 /// in view, and what it says of the file. `null` otherwise.
 pub(super) fn viewer(w: &Workspace) -> Value {
-    use super::super::viewer::Shown;
     let Some((pane, v)) = w.shown_viewer() else { return Value::Null };
+    viewer_json(w, pane, v)
+}
+
+pub(super) fn viewers(w: &Workspace) -> Vec<Value> {
+    w.viewers.iter().map(|(p, v)| viewer_json(w, *p, v)).collect()
+}
+
+fn viewer_json(w: &Workspace, pane: crate::model::layout::PaneId, v: &crate::model::viewer::Viewer) -> Value {
+    use super::super::viewer::Shown;
+    let host = w.viewer_host(pane);
     let says = |said: &Said| w.languages.show(said).text().to_string();
     let doc = match &v.shown {
         Shown::Doc(d) => Some(d.as_ref()),
@@ -179,6 +189,10 @@ pub(super) fn viewer(w: &Workspace) -> Value {
         "file": v.file.as_ref().map(|f| f.display().to_string()),
         "name": v.name(),
         "read_only": !v.is_editable(),
+        "highlight_lines": v.highlight_lines,
+        "host_pane": host.map(|(p,_)|p.to_string()),
+        "host_terminal": host.and_then(|(p,_)|w.panes.get(&p)?.terminal.as_ref().map(|t|t.as_str())),
+        "ratio": host.map(|(_,r)|r),
         "dirty": v.is_dirty(),
         "saving": v.saving,
         "cursors": v.editor.as_ref().map_or(0, |e| e.cursor_count()),

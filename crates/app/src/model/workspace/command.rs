@@ -102,8 +102,7 @@ impl Workspace {
         let order = super::super::layout::reading_order(&self.pane_rects_any());
         let Some(i) = order.iter().position(|p| *p == focused) else { return Ok(()) };
         let next = order[(i as isize + step).rem_euclid(order.len() as isize) as usize];
-        self.layout.focus(next);
-        self.layout_changed = true;
+        self.focus(next);
         Ok(())
     }
 

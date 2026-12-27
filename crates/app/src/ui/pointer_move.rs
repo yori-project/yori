@@ -69,7 +69,7 @@ impl App {
                     if (x - from.0).hypot(y - from.1) <= 4.0 {
                         return;
                     }
-                    let tab = self.workspace.layout.tab_of(pane).map(|t| (t.id, t.root.panes().len()));
+                    let tab = self.workspace.layout.tab_of(pane).map(|t| (t.id, self.workspace.terminal_count(t)));
                     match tab {
                         // A tab of one pane: its bar drags its tab.
                         Some((tab, 1)) => {

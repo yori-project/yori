@@ -19,7 +19,7 @@ fn arg(command: Command, args: &[String], i: usize) -> Result<String, Said> {
 fn usage(command: Command) -> Said {
     let takes = match command {
         Command::ToggleFolder => "<machine> [folder] [pin]",
-        Command::OpenFile => "<machine> <file>",
+        Command::OpenFile => "<machine> <file> [line[-end_line]] [--split|--tab] [--background]",
         Command::CopyPath => "<machine> <path>",
         Command::NewTerminalIn | Command::Pin => "<machine> <folder>",
         Command::GroupPin => "<machine> <pin> <onto>",
@@ -54,7 +54,9 @@ impl Workspace {
             }
             Command::OpenFile => {
                 let id = self.owned_machine(&arg(0)?)?;
-                self.open_file(&id, &tree_path(&arg(1)?))
+                let path = tree_path(&arg(1)?);
+                let file = file_options(path, &args[2..]).ok_or_else(|| usage(command))?;
+                self.user_file(&id, file)
             }
             Command::CopyPath => {
                 let id = self.owned_machine(&arg(0)?)?;
@@ -219,4 +221,33 @@ impl Workspace {
         }
         Ok(())
     }
+}
+
+fn file_options(path: String, args: &[String]) -> Option<yori_client::OpenFile> {
+    use yori_client::{OpenFile, OpenPlacement};
+    let mut file = OpenFile { path, ..OpenFile::default() };
+    for arg in args {
+        match arg.as_str() {
+            "--split" if file.placement == OpenPlacement::Unspecified => file.placement = OpenPlacement::Split,
+            "--tab" if file.placement == OpenPlacement::Unspecified => file.placement = OpenPlacement::Tab,
+            "--background" if file.focus.is_none() => file.focus = Some(false),
+            range if file.line.is_none() => {
+                let (line, end) = line_range(range)?;
+                file.line = Some(line);
+                file.end_line = Some(end);
+            }
+            _ => return None,
+        }
+    }
+    if file.placement == OpenPlacement::Unspecified {
+        file.placement = OpenPlacement::Tab;
+    }
+    Some(file)
+}
+
+fn line_range(range: &str) -> Option<(u32, u32)> {
+    let (first, last) = range.split_once('-').unwrap_or((range, range));
+    let line = first.parse().ok()?;
+    let end = last.parse().ok()?;
+    (line > 0 && end >= line).then_some((line, end))
 }

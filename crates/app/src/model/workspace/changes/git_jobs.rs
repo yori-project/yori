@@ -120,13 +120,7 @@ impl Workspace {
         match job {
             GitJob::Changes { .. } => {
                 let Some(pane) = pane else { return };
-                let Some(v) = self.changes.get_mut(&pane) else { return };
-                let result = result.and_then(|d| match d {
-                    GitDone::Changes(r) => Ok(r),
-                    other => Err(other.unexpected()),
-                });
-                let next = v.on_read(result);
-                self.after_read(pane, machine, next);
+                self.changes_read(pane, machine, result);
             }
             GitJob::Write { root, write: Write::Switch { .. } } => {
                 self.on_switch_done(pane, machine, &root, written(result))
@@ -161,6 +155,21 @@ impl Workspace {
                 }));
             }
         }
+    }
+
+    fn changes_read(&mut self, pane: PaneId, machine: &MachineId, result: Result<GitDone, Said>) {
+        let result = result.and_then(|d| match d {
+            GitDone::Changes(r) => Ok(r),
+            other => Err(other.unexpected()),
+        });
+        if let Ok(yori_client::git::ChangesRead::Repository(read)) = &result
+            && self.join_checkout(pane, &read.status().root)
+        {
+            return;
+        }
+        let Some(v) = self.changes.get_mut(&pane) else { return };
+        let next = v.on_read(result);
+        self.after_read(pane, machine, next);
     }
 
     /// A switch came back in the repository at `root`: as any change, and

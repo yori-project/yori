@@ -20,6 +20,7 @@ mod doc;
 mod editor;
 mod edits;
 mod history;
+mod location;
 mod motions;
 mod selection;
 mod sync;
@@ -28,7 +29,9 @@ pub(crate) mod viewport;
 
 pub use doc::{Doc, Encoding, decode, prepare, roles_of, shown_lines, size_words, too_big_to_highlight};
 pub use editor::Editor;
+pub(crate) use location::Cursor;
 pub use selection::{CursorRange, MultiSelection};
+pub(crate) use sync::ReadMode;
 pub use text_ops::LineEnding;
 pub(crate) use text_ops::char_visual_width;
 
@@ -97,6 +100,12 @@ pub struct Viewer {
     pub stamp: Option<Stamp>,
     /// A read of it is in flight.
     pub reading: bool,
+    /// Inclusive zero-based line tint, independent of editing.
+    pub highlight_lines: Option<(usize, usize)>,
+    pub(crate) pending_location: Option<location::Location>,
+    pub(crate) read_again: Option<ReadMode>,
+    pub(crate) read_stamp: Option<Stamp>,
+    pub(crate) reload_generation: Option<u64>,
     /// How many reads of it have come back, its answer or why not.
     pub reads: u64,
     /// The first line in view.
@@ -156,6 +165,11 @@ impl Viewer {
             shown: Shown::Reading,
             stamp: None,
             reading: false,
+            highlight_lines: None,
+            pending_location: None,
+            read_again: None,
+            read_stamp: None,
+            reload_generation: None,
             reads: 0,
             top: 0,
             left: 0,
@@ -228,6 +242,7 @@ impl Viewer {
         self.reading = false;
         self.file = Some(file);
         if self.stamp == Some(stamp) && matches!(self.shown, Shown::Doc(_)) && !self.is_dirty() {
+            self.apply_location();
             return false;
         }
         self.stamp = Some(stamp);
@@ -243,12 +258,14 @@ impl Viewer {
         };
         let lines = doc.lines.len();
         self.shown = Shown::Doc(Box::new(doc));
+        self.highlight_lines = None;
         self.top = self.top.min(lines.saturating_sub(1));
         self.left = 0;
         self.selection = None;
         if let Some(find) = self.find.take() {
             self.search(&find.query);
         }
+        self.apply_location();
         true
     }
 

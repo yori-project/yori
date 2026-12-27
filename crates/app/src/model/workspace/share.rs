@@ -164,7 +164,7 @@ impl Workspace {
     /// Whether the person is busy with something over the window (Jump
     /// anywhere, a card, a person card, a question, a menu, a field being
     /// typed in): a join waits rather than open its dialog over it.
-    fn overlay_busy(&self) -> bool {
+    pub(super) fn overlay_busy(&self) -> bool {
         self.win().jump.is_some()
             || self.win().ssh_card.is_some()
             || self.connect.open

@@ -16,6 +16,8 @@ pub use kind::NoticeGroup;
 /// What the daemon said, for the model.
 #[derive(Debug)]
 pub enum Notice {
+    /// A live request sent to owner devices.
+    OpenAsked(MachineId, yori_client::OpenAsked),
     /// A checked handover's answer, bound to its original window and draft.
     Handover(crate::model::handover::protocol::Answer),
     /// Connected to this machine's daemon (or opened an in-process

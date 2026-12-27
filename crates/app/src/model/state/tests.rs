@@ -91,6 +91,7 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "connect",
     "connect_anywhere_unavailable",
     "viewer",
+    "viewers",
     "changes",
     "history",
     "chat",

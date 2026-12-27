@@ -161,6 +161,8 @@ pub struct View {
     pub scroll: usize,
     /// How far the file list is scrolled, in rows.
     pub list_scroll: usize,
+    /// Requested absolute or repository-relative file, until the next fresh list.
+    pub(crate) target_file: Option<String>,
     /// Files over [`BIG_FILE`] lines opened anyway.
     pub opened: BTreeSet<(List, String)>,
     /// Folds expanded: a file's, before its hunk.
@@ -225,6 +227,7 @@ impl View {
             hunk: 0,
             scroll: 0,
             list_scroll: 0,
+            target_file: None,
             opened: BTreeSet::new(),
             expanded: BTreeSet::new(),
             blobs: HashMap::new(),
@@ -290,6 +293,9 @@ impl View {
                     self.problem = None;
                     self.no_git = false;
                     self.keep_selection();
+                    if !self.again {
+                        self.reveal_target();
+                    }
                 } else {
                     self.again = true;
                 }

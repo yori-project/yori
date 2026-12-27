@@ -46,7 +46,7 @@ async fn a_machines_build_and_files_are_told_as_each_connection_says_them_and_no
     let client = tokio::time::timeout(WAIT, Client::connect_with(options)).await.unwrap().unwrap();
     let (tx, mut notices) = mpsc::channel(64);
     let waker = Arc::new(Waker { pending: AtomicBool::new(false), wake: Box::new(|| {}) });
-    let told = tokio::spawn(daemon_told(&client, MachineId::new("local"), Notify { tx, waker }));
+    let told = tokio::spawn(daemon_told(Arc::new(client), MachineId::new("local"), Notify { tx, waker }));
 
     let (mut builds, mut files) = (Vec::new(), Vec::new());
     let note = |n: Notice, builds: &mut Vec<Option<String>>, files: &mut Vec<Option<usize>>| match n {
@@ -71,4 +71,24 @@ async fn a_machines_build_and_files_are_told_as_each_connection_says_them_and_no
     assert_eq!(builds.iter().flatten().collect::<Vec<_>>(), ["aaaaaaa", "bbbbbbb"], "{builds:?}");
     assert_eq!(files.last(), Some(&None), "not told since: {files:?}");
     told.abort();
+}
+
+#[tokio::test]
+async fn the_bridge_opts_in_on_the_machines_connection_and_accepts_a_refusal() {
+    let played = play(vec![Connection {
+        build: released("aaaaaaa"),
+        files: None,
+        forwards: Vec::new(),
+        lacks: &[],
+        sessions: Vec::new(),
+        then: Vec::new(),
+    }]);
+    let mut options = Options::new(&played.home);
+    options.start_again = false;
+    let client = tokio::time::timeout(WAIT, Client::connect_with(options)).await.unwrap().unwrap();
+    let (tx, mut notices) = mpsc::channel(1);
+    let waker = Arc::new(Waker { pending: AtomicBool::new(false), wake: Box::new(|| {}) });
+    tokio::time::timeout(WAIT, opens_of(&client, MachineId::new("studio"), Notify { tx, waker })).await.unwrap();
+    assert!(played.heard.lock().unwrap().iter().any(|m| matches!(m, yori_proto::ClientMsg::WatchAppActions { .. })));
+    assert!(notices.recv().await.is_none());
 }

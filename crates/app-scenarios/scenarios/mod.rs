@@ -4,6 +4,7 @@
 
 use yori_scenario::Scenario;
 
+mod agent_tools;
 mod agents;
 mod app;
 mod chat_from_the_join;
@@ -82,6 +83,9 @@ fn native_app_and_collaboration() -> Vec<&'static Scenario> {
 /// pane others watch, and forwards.
 fn later() -> Vec<&'static Scenario> {
     let mut all = vec![
+        &agent_tools::AGENT_OPENS_KEEP_FOCUS_AND_EDITS,
+        &agent_tools::HELPER_SHELLS_USE_AN_ANCESTOR_AND_NARROW_PANES_USE_A_TAB,
+        &agent_tools::A_PAIRED_MACHINE_OPENS_ITS_OWN_FILE_BESIDE_THE_REMOTE_SHELL,
         &private_panel::A_PRIVATE_PANEL_KEEPS_ITS_DRAFT_ACROSS_MACHINES,
         &git_actions::PUBLISH_PUSH_PULL_FETCH_AND_SYNC_FROM_THE_CHANGES_VIEW,
         &git_actions::STASHES_FROM_THE_GIT_MENU,

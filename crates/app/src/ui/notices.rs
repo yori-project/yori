@@ -128,6 +128,7 @@ fn machine_notice(w: &mut Workspace, notice: Notice) -> bool {
 fn machine_card_notice(w: &mut Workspace, notice: Notice) {
     match notice {
         Notice::Build { machine, build } => w.on_build(&machine, build, std::time::SystemTime::now()),
+        Notice::OpenAsked(machine, asked) => w.on_app_action(&machine, asked),
         Notice::FilesNotRead { machine, told } => w.on_files_not_read(&machine, told, std::time::SystemTime::now()),
         Notice::HomeRelay { machine, relay } => w.on_home_relay(&machine, relay),
         Notice::Updated { machine, result } => w.on_updated(&machine, result),

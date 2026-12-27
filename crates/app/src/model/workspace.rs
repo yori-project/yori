@@ -5,6 +5,7 @@
 //! through the `on_…` calls. So every rule here is tested without a
 //! daemon or a window. The tabs come from each session's structure: [`tabs`].
 
+mod agent_tools;
 mod agents;
 mod agents_view;
 mod bar;
@@ -69,6 +70,7 @@ mod titles;
 mod update_all;
 mod update_pill;
 pub mod usage;
+mod viewer_splits;
 mod windows;
 mod workers;
 mod worktrees;
@@ -246,15 +248,12 @@ pub struct Workspace {
     pub themes: Vec<(String, String)>,
     /// Each machine's folder tree and pins as the sidebar draws them.
     pub files: super::files::Files,
-    /// Every viewer tab's file, by its pane: panes of the layout with
+    /// Every viewer's file, by its pane: panes of the layout with
     /// no terminal, this device's own.
     pub viewers: BTreeMap<PaneId, super::viewer::Viewer>,
     /// The viewer tabs, in the order they were opened.
     viewer_tabs: Vec<(TabId, PaneId)>,
-    /// The viewer shown when the layout was last sized.
-    last_viewer: Option<PaneId>,
-    /// How many times a viewer has been shown (its `shown_at`).
-    shown_count: u64,
+    presentation: viewer_splits::Presentation,
     /// The sessions focused lately, most recent first (a pin's new
     /// terminal tab goes to the most recently used session named after it).
     recent_places: Vec<Place>,

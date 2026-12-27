@@ -106,6 +106,7 @@ pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
         // Why a machine anywhere can't be added here.
         "connect_anywhere_unavailable": w.anywhere_unavailable().as_ref().map(words),
         "viewer": viewer(w),
+        "viewers": tab_views::viewers(w),
         "changes": changes_json(w),
         "history": history_json(w, ui),
         // The chat panel shown and every chat opened.

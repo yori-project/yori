@@ -241,3 +241,18 @@ and a user-added agent. *Done when* all five pass.
   Use the existing section list and narrow menu beside Machines.
 - **T10f.16** [Distribute Extensions](designs/extension-distribution.md).
   Verify and embed the desktop runtime on Apple silicon and x86-64 Linux.
+
+## M10g — Agent tools ([gate](gates/M10g.md), locked 2026-12-27)
+
+- **T10g.4** [Viewer splits, line highlights and targeted Changes view](designs/agent-tools.md):
+  device-local split viewers keyed by `(machine, terminal)`, orphan
+  promotion in `rebuild()`, non-selection line/range highlight, never-steal-focus
+  rules, shared-session tab fallback, local divider resize, visible viewer
+  refresh and eviction protection, helper-shell ancestor split, and
+  file-targeted Changes view.
+- **T10g.5** [Bridge consumer and command parity](designs/agent-tools.md): `WatchAppActions` bridge
+  subscription forwarding `OpenAsked` events to `Workspace`, and `file.open`
+  line/placement parity.
+
+S-219 through S-221 cover the combined app and daemon. See the
+[packaged verification](designs/agent-tools-verification.md) before release.

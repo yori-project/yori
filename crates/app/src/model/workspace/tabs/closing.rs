@@ -219,7 +219,7 @@ impl Workspace {
             return Ok(());
         }
         let last = self.layout.tabs().iter().filter(|t| self.place_of_tab(t.id) == Some(&place)).count() == 1
-            && self.layout.tab_of(pane).is_some_and(|t| t.root.panes().len() == 1);
+            && self.layout.tab_of(pane).is_some_and(|t| self.terminal_count(t) == 1);
         if self.role(&place) == Role::Viewer && last {
             self.strip.hidden.insert(place);
             self.rebuild();

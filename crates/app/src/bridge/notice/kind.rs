@@ -61,6 +61,7 @@ notices! {
     Reach { .. } => "notice: a machine's reach", Window;
     MachineConnected { .. } => "notice: a machine connected", Machine;
     Build { .. } => "notice: a machine's build", Machine;
+    OpenAsked(..) => "notice: open in app", Machine;
     FilesNotRead { .. } => "notice: the files a machine's daemon didn't read", Machine;
     Updated { .. } => "notice: a machine updated", Machine;
     LatestRelease(_) => "notice: the latest release", Daemon;

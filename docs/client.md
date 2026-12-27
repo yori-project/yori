@@ -1823,10 +1823,9 @@ an owner of kai-box can use its files", and the daemon refuses anyway.
   expanded folders on screen) and on `folder.refresh`, never on a
   timer. A hovered folder has Pin (Unpin once pinned), New terminal tab
   here and Copy path; a file has Copy path, and a click opens it.
-- **Viewer tabs**. `file.open
-  <machine> <path>` or a click on a file: a tab of its own in the
-  focused pane's session's group when that session is on the file's
-  machine, else at the strip's end under "files · build" ("files" for
+- **File viewers**. `file.open <machine> <file> [line[-end_line]] [--split|--tab] [--background]`
+  opens a foreground tab by default, as does a click. On the same machine it joins
+  the focused session's group, else the strip's end under "files · build" ("files" for
   this machine). Read by `Client::read_file` (at most 8 MiB), decoded
   and highlighted on the bridge's thread, never the window's: a NUL in
   the first 8 KiB is "binary file, 2.3 MB: not shown"; past 8 MiB it
@@ -1844,19 +1843,20 @@ an owner of kai-box can use its files", and the daemon refuses anyway.
   `Dockerfile.md` Markdown) nor `.dockerignore` or `.containerignore`,
   which are never Dockerfiles, a name ending `.dockerfile` or
   `.containerfile` or starting `Dockerfile.` or `Containerfile.`; any
-  case). No language highlights
-  another inside it: a `RUN` line's command, HTML's scripts and
-  Markdown's code blocks are plain. Shown again (its tab, `file.open` again, the window's focus) a file of at
-  most 1 MiB is read again, and an unchanged stamp redraws nothing;
-  `viewer.reload` reads any. Line numbers, the wheel and the arrow and
-  page keys scroll, a drag selects, ⌘C copies, ⌘A selects all, ⌘F
-  (`viewer.find`, provisional; ⌘F and ⌘G are the viewer's while a viewer
-  or a changes view has the focus, else a terminal pane's find:
-  "Find in a terminal" above) finds as typed (a file over 1 MiB on Enter,
-  saying "Enter to find"; at most 100 000 matches), Enter or ⌘G the next
-  match. It isn't split (⌘D says so), ⌘W closes it, at most 32 are open
-  (the least recently shown closes), and they come back at launch
-  (`layout.json`), read once their machine lists its sessions.
+  case). Embedded code in `RUN`, HTML and Markdown stays plain.
+  Showing a viewer, asking again or focusing the window refreshes clean files up to 1 MiB,
+  including visible splits. Unchanged stamps keep the buffer and still apply requested locations.
+  `viewer.reload` reads any size. The wheel, arrow and page keys scroll. Drag to select,
+  ⌘C copies and ⌘A selects all. ⌘F (`viewer.find`) finds as typed, or on Enter
+  over 1 MiB ("Enter to find"), up to 100 000 matches. Enter or ⌘G steps to the next.
+  ⌘F and ⌘G follow focus between viewers, Changes and terminals (see "Find in a terminal").
+  ⌘W closes just the viewer after confirming any discarded edits. At 32 viewers the least
+  recently shown hidden clean viewer closes. Standalone viewer tabs return at launch
+  (`layout.json`) once their machine lists its sessions.
+  Use `--split` beside the focused terminal and `--background` to keep typing there.
+  One-based inclusive lines get a tint without selection. See [agent requests](app-agents.md#opening-files-and-changes).
+  Automation exposes `viewers[]` with `host_pane`, `host_terminal` and `ratio` (null in a tab),
+  `highlight_lines` (zero-based inclusive pair or null), `selection`, `top` and `dirty`. The singular `viewer` follows focus.
 - **Pins and groups**, as the board
   draws them, kept by each machine's daemon (`Client::edit_pins`): an
   edit shows at once and a refusal undoes it, saying why. A new pin is

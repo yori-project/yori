@@ -244,7 +244,7 @@ pub fn bar(w: &Workspace, pane: &Pane) -> Bar {
     let needs_you = lost_keys.is_some();
     let driver = lost_keys.or_else(|| control::who_drives(w, pane, shared));
     // A pane of a split, and whether it may leave it.
-    let split = w.layout.tab_of(pane.id).is_some_and(|t| t.root.panes().len() > 1);
+    let split = w.layout.tab_of(pane.id).is_some_and(|t| w.terminal_count(t) > 1);
     let movable = w.movable(pane.id);
     let zoomed = w.win().zoomed == Some(pane.id);
     Bar {

@@ -12,10 +12,15 @@ use yori_client::{BuildTold, Client, ConnectionTold, FilesNotReadTold, HomeRelay
 /// each change. Runs until its task is aborted, as the machine is let go or
 /// the app closes: each watch holds the client's runtime, so it doesn't end
 /// by itself while the task runs.
-pub(super) fn daemon_told(client: &Client, machine: MachineId, notify: Notify) -> impl Future<Output = ()> + use<> {
+pub(super) fn daemon_told(
+    client: std::sync::Arc<Client>,
+    machine: MachineId,
+    notify: Notify,
+) -> impl Future<Output = ()> + use<> {
     let (builds, files, home_relay) = (client.build(), client.files_not_read(), client.home_relay_watch());
     async move {
         tokio::join!(
+            opens_of(&client, machine.clone(), notify.clone()),
             builds_of(builds, machine.clone(), notify.clone()),
             files_not_read_of(files, machine.clone(), notify.clone()),
             home_relay_of(home_relay, machine, notify),
@@ -60,6 +65,21 @@ pub(super) async fn connection_of(mut told: ConnectionTold, notify: Notify) {
     notify.send(Notice::LocalConnection(told.now())).await;
     while let Some(connection) = told.next().await {
         notify.send(Notice::LocalConnection(connection)).await;
+    }
+}
+
+/// The client checks capability on each link, including after handover.
+/// Only the daemon can grant a subscription to this device.
+async fn opens_of(client: &Client, machine: MachineId, notify: Notify) {
+    let mut actions = match client.app_actions().await {
+        Ok(stream) => stream,
+        Err(error) => {
+            tracing::warn!("app actions unavailable: {error}");
+            return;
+        }
+    };
+    while let Some(asked) = actions.next().await {
+        notify.send(Notice::OpenAsked(machine.clone(), asked)).await;
     }
 }
 
