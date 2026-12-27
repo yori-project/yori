@@ -78,7 +78,7 @@ impl App {
                 };
                 json!({"kind": "pane", "id": pane.to_string(), "rect": lifted, "target": target})
             }
-            _ => Value::Null,
+            _ => self.quick_drag_view(),
         }
     }
 

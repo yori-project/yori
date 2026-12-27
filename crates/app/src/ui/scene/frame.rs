@@ -106,6 +106,7 @@ fn over_panes(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rec
     if let Some(menu) = &w.win().quick_group {
         super::super::quick_actions_group::draw_group_menu(s, w, menu, look, fonts);
     }
+    over_quick_actions(s, fonts, f);
     // A drop-down list, under its row's button.
     if let Some(list) = &w.win().dropdown {
         super::super::dropdown::draw(s, w, list, look, fonts);
@@ -202,4 +203,15 @@ fn dialogs(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
         super::super::jump::draw(s, jump, does, look, fonts);
         s.cursor = None;
     }
+}
+
+/// What Settings → Quick actions has over its page.
+fn over_quick_actions(s: &mut Scene, fonts: &mut Fonts, f: &Frame) {
+    if modal_dialog_open(f.w) {
+        s.quick_actions = None;
+        return;
+    }
+    let drag = f.look.form.as_ref().and_then(|form| form.quick_drag);
+    let mut canvas = super::super::canvas::Canvas { s, look: f.look, fonts };
+    super::super::quick_actions_settings::draw_over_panes(&mut canvas, f.w, drag);
 }

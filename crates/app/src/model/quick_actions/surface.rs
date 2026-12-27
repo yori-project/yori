@@ -1,7 +1,7 @@
 //! The places quick actions go, and what is placed on each.
 
 use super::parse::repository;
-use super::{Builtin, Panel};
+use super::{Agent, Builtin, ChosenIcon, Does, Glyph, Opens, Panel, Runs, Tint};
 use crate::model::catalog;
 use crate::model::entry_id::is_well_made;
 use std::collections::BTreeMap;
@@ -145,6 +145,41 @@ impl Placed {
     }
 }
 
+impl Placed {
+    /// What pressing it does; none for one of the person's own actions, which
+    /// says so itself.
+    pub fn does(&self) -> Option<Does> {
+        let new_tab = |agent| Does::Agent { agent, opens: Opens::NewTab };
+        Some(match self {
+            Placed::Action(_) => return None,
+            Placed::Builtin(builtin) => Does::Builtin(*builtin),
+            Placed::FavouriteAgent => new_tab(Agent::Favourite),
+            Placed::Agent(id) => new_tab(Agent::Entry(id.clone())),
+            Placed::Panel(panel) => Does::Panel(*panel),
+            Placed::Snippet(id) => Does::Snippet {
+                id: id.clone(),
+                runs: Runs::Sent,
+                icon: ChosenIcon::Glyph(Glyph::Bolt),
+                tint: Tint::Lime,
+            },
+            Placed::Extension(repository) => Does::Extension(repository.clone()),
+        })
+    }
+
+    /// What `does` starts, runs or opens; none for a group.
+    pub fn target_of(does: &Does) -> Option<Placed> {
+        Some(match does {
+            Does::Snippet { id, .. } => Placed::Snippet(id.clone()),
+            Does::Agent { agent: Agent::Favourite, .. } => Placed::FavouriteAgent,
+            Does::Agent { agent: Agent::Entry(id), .. } => Placed::Agent(id.clone()),
+            Does::Panel(panel) => Placed::Panel(*panel),
+            Does::Extension(repository) => Placed::Extension(repository.clone()),
+            Does::Builtin(builtin) => Placed::Builtin(*builtin),
+            Does::Group { .. } => return None,
+        })
+    }
+}
+
 /// What every surface shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Surfaces {
@@ -167,6 +202,11 @@ impl Surfaces {
     /// What `surface` shows, in order.
     pub fn list(&self, surface: Surface) -> &[Placed] {
         self.lists.get(&surface).map_or(&[], Vec::as_slice)
+    }
+
+    /// What `surface` shows, to change.
+    pub(super) fn list_mut(&mut self, surface: Surface) -> &mut Vec<Placed> {
+        self.lists.entry(surface).or_default()
     }
 
     /// `surface` shows `list` from now on.

@@ -75,8 +75,26 @@ fn snippet(label: &str, id: &str) -> Definition {
     Definition { label: label.into(), does, machines: Machines::Every }
 }
 
-fn save(from: Option<&Action>, to: Definition) -> Change {
-    Change::Save { from: from.cloned(), to, lists: Vec::new() }
+/// The edit from `from` to what `change` makes of it.
+fn edited(from: &QuickActions, change: impl FnOnce(&mut QuickActions)) -> Change {
+    let mut to = from.clone();
+    change(&mut to);
+    Change::Edit(Box::new(Edited { from: from.clone(), to, named: Vec::new() }))
+}
+
+/// `text` with `change` made to what it says.
+fn edit(text: &str, change: impl FnOnce(&mut QuickActions)) -> Result<String, String> {
+    apply(text, &edited(&read(text), change))
+}
+
+/// `text` with action `i` saying `to`.
+fn save(text: &str, i: usize, to: Definition) -> String {
+    edit(text, |all| all.actions[i].definition = to).unwrap()
+}
+
+/// `text` with one more action.
+fn add(text: &str, id: &str, definition: Definition) -> Result<String, String> {
+    edit(text, |all| all.actions.push(Action { handle: id.into(), definition }))
 }
 
 #[test]
@@ -192,19 +210,22 @@ fn a_list_that_isnt_one_keeps_what_its_surface_showed() {
 fn a_file_that_isnt_actions_is_one_problem_and_never_written_over() {
     for text in ["[[action]\n", "action = 3\n", "action = [{ id = \"a\" }]\n"] {
         assert_eq!(parse(text, &Surfaces::default()).unwrap_err().line, Some(1), "{text}");
-        assert!(apply(text, &save(None, snippet("A", "a")), "new").unwrap_err().contains("by hand"), "{text}");
+        let one = Action { handle: "a".into(), definition: snippet("A", "a") };
+        let change = edited(&QuickActions::default(), |all| all.actions.push(one));
+        assert!(apply(text, &change).unwrap_err().contains("by hand"), "{text}");
     }
 }
 
 #[test]
 fn a_new_action_goes_last_and_joins_its_lists_and_nothing_else_changes() {
-    let before = read(FILE_TEXT).surfaces.list(Surface::NewTabMenu).to_vec();
-    let lists = vec![
-        Membership { surface: Surface::NewTabMenu, before, member: true },
-        Membership { surface: Surface::PaneBar, before: Vec::new(), member: true },
-        Membership { surface: Surface::File, before: Surface::File.default_list(), member: true },
-    ];
-    let new = apply(FILE_TEXT, &Change::Save { from: None, to: snippet("Deploy", "d1"), lists }, "new").unwrap();
+    let deploy = || Action { handle: "new".into(), definition: snippet("Deploy", "d1") };
+    let new = edit(FILE_TEXT, |all| {
+        all.actions.push(deploy());
+        for surface in [Surface::NewTabMenu, Surface::PaneBar, Surface::File] {
+            all.append(surface, None, mine("new"));
+        }
+    });
+    let new = new.unwrap();
     let entry = "\n[[action]]\nid = \"new\"\nlabel = \"Deploy\"\nkind = \"snippet\"\nsnippet = \"d1\"\n\
                  in_pane = \"send\"\nicon = \"bolt\"\ntint = \"lime\"\n";
     let expected = FILE_TEXT
@@ -213,8 +234,11 @@ fn a_new_action_goes_last_and_joins_its_lists_and_nothing_else_changes() {
         .replace("[surfaces.sidebar]\n", "[surfaces.sidebar]\nfile = [\"builtin:copy-path\", \"new\"]\n");
     assert_eq!(new, format!("{expected}{entry}"));
     // In an empty file, each in a table of its own.
-    let lists = vec![Membership { surface: Surface::PaneBar, before: Vec::new(), member: true }];
-    let first = apply("", &Change::Save { from: None, to: snippet("Deploy", "d1"), lists }, "new").unwrap();
+    let first = edit("", |all| {
+        all.actions.push(deploy());
+        all.append(Surface::PaneBar, None, mine("new"));
+    });
+    let first = first.unwrap();
     assert!(first.starts_with("[[action]]\n") && first.ends_with("\n\n[surfaces]\npane_bar = [\"new\"]\n"), "{first}");
 }
 
@@ -230,72 +254,69 @@ fn an_edit_changes_only_its_values_and_keeps_line_ends_and_comments() {
             &format!("icon = \"beaker\"{end}"),
             &format!("icon = \"beaker\"{end}machines = [\"studio\"]{end}"),
         );
-        assert_eq!(apply(&text, &save(Some(&actions[0]), to), "unused").unwrap(), expected);
+        assert_eq!(save(&text, 0, to), expected);
         // Another kind: the old one's keys go, its look stays.
         let mut to = actions[0].definition.clone();
         to.does = Does::Agent { agent: Agent::Favourite, opens: Opens::NewTab };
         let old = ["kind = \"snippet\"", "snippet = \"9b1e\"", ""].join(end);
         let new = ["kind = \"agent\"", "agent = \"favourite\"", "in_pane = \"new-tab\"", ""].join(end);
-        assert_eq!(apply(&text, &save(Some(&actions[0]), to), "unused").unwrap(), text.replacen(&old, &new, 1));
+        assert_eq!(save(&text, 0, to), text.replacen(&old, &new, 1));
         // One with no id is given one.
         let mut to = actions[2].definition.clone();
         to.label = "Diffs".into();
         let expected = text.replace("label = \"Changes\"", &format!("id = \"given\"{end}label = \"Diffs\""));
-        assert_eq!(apply(&text, &save(Some(&actions[2]), to), "given").unwrap(), expected);
+        let from = read(&text);
+        let mut after = from.clone();
+        after.actions[2] = Action { handle: "given".into(), definition: to };
+        let named = vec![(actions[2].handle.clone(), "given".into())];
+        assert_eq!(apply(&text, &Change::Edit(Box::new(Edited { from, to: after, named }))).unwrap(), expected);
     }
 }
 
 #[test]
 fn a_deleted_action_leaves_its_lists_with_its_own_comment_only() {
-    let actions = read(FILE_TEXT).actions;
-    let new = apply(FILE_TEXT, &Change::Delete(actions[0].clone()), "unused").unwrap();
+    let new = edit(FILE_TEXT, |all| all.forget("checks")).unwrap();
     let entry_end = FILE_TEXT.find("# Codex, beside.").unwrap();
     let expected = format!("# Mine.\n\n{}", &FILE_TEXT[entry_end..])
         .replace("[\"checks\", \"robot\"", "[\"robot\"")
         .replace("  \"checks\", # then mine\n", "  # then mine\n");
     assert_eq!(new, expected);
     // The last of a list goes with the comma before it.
-    let new = apply(FILE_TEXT, &Change::Delete(actions[1].clone()), "unused").unwrap();
+    let new = edit(FILE_TEXT, |all| all.forget("codex")).unwrap();
     assert!(new.contains("new_tab_menu = [\"checks\", \"robot\"] # the menu\n"), "{new}");
 }
 
 #[test]
 fn a_list_is_put_in_order_round_what_this_version_doesnt_know() {
-    let surface = Surface::NewTabMenu;
-    let before = vec![mine("checks"), mine("codex")];
     let after = vec![mine("codex"), mine("checks"), Placed::Builtin(Builtin::Find)];
-    let new = apply(FILE_TEXT, &Change::Arrange { surface, before, after }, "unused").unwrap();
+    let new = edit(FILE_TEXT, |all| all.surfaces.set(Surface::NewTabMenu, after)).unwrap();
     let list = "[\"checks\", \"robot\", \"codex\"]";
     assert_eq!(new, FILE_TEXT.replace(list, "[\"codex\", \"robot\", \"checks\", \"builtin:find\"]"));
 
     let surface = Surface::Pin;
     let before = read(FILE_TEXT).surfaces.list(surface).to_vec();
     let after = vec![Placed::FavouriteAgent, mine("codex")];
-    let new = apply(FILE_TEXT, &Change::Arrange { surface, before: before.clone(), after }, "unused").unwrap();
+    let new = edit(FILE_TEXT, |all| all.surfaces.set(surface, after)).unwrap();
     let list = "pin = [\n  # The editor first.\n  \"builtin:favourite-agent\",\n  \"codex\",\n]\n";
     assert!(new.contains("  # then mine\n") && new.contains("  \"codex\","), "{new}");
     assert_eq!(new.replace("  # then mine\n", "").split("[surfaces.sidebar]\n").nth(1), Some(list));
 
-    let new = apply(FILE_TEXT, &Change::Reset { surface, before }, "unused").unwrap();
+    let new = apply(FILE_TEXT, &Change::Reset { surface, before }).unwrap();
     assert!(new.ends_with("[surfaces.sidebar]\n"), "{new}");
     assert_eq!(read(&new).surfaces.list(surface), surface.default_list());
 }
 
 #[test]
 fn a_change_never_lands_over_one_the_person_hasnt_seen() {
-    let actions = read(FILE_TEXT).actions;
+    let seen = read(FILE_TEXT);
     let elsewhere = FILE_TEXT.replace("Run checks", "Run every check").replace("\"robot\", \"codex\"]", "\"robot\"]");
     for change in [
-        save(Some(&actions[0]), snippet("Mine", "m")),
-        Change::Delete(actions[0].clone()),
+        edited(&seen, |all| all.actions[0].definition = snippet("Mine", "m")),
+        edited(&seen, |all| all.forget("checks")),
         Change::Reset { surface: Surface::NewTabMenu, before: vec![mine("checks"), mine("codex")] },
-        Change::Arrange {
-            surface: Surface::NewTabMenu,
-            before: vec![mine("checks"), mine("codex")],
-            after: vec![mine("codex")],
-        },
+        edited(&seen, |all| all.surfaces.set(Surface::NewTabMenu, vec![mine("codex")])),
     ] {
-        let refused = apply(&elsewhere, &change, "id").unwrap_err();
+        let refused = apply(&elsewhere, &change).unwrap_err();
         assert!(refused.contains("meanwhile"), "{refused}");
     }
 }
@@ -304,13 +325,11 @@ fn a_change_never_lands_over_one_the_person_hasnt_seen() {
 fn a_65th_action_and_a_13th_entry_are_refused() {
     let full: String =
         (0..MAX_ACTIONS).map(|i| action(&format!("a{i}"), "kind = \"builtin\"\nbuiltin = \"find\"")).collect();
-    assert!(apply(&full, &save(None, snippet("More", "m")), "id").unwrap_err().contains("64"));
+    assert!(add(&full, "more", snippet("More", "m")).unwrap_err().contains("64"));
     let twelve: Vec<Placed> = (0..MAX_PLACED).map(|i| mine(&format!("a{i}"))).collect();
     let surface = Surface::PaneBar;
-    let change = Change::Arrange { surface, before: Vec::new(), after: twelve.clone() };
-    let text = apply(&full, &change, "id").unwrap();
-    let after = [twelve.clone(), vec![mine("a20")]].concat();
-    assert!(apply(&text, &Change::Arrange { surface, before: twelve, after }, "id").unwrap_err().contains("12"));
+    let text = edit(&full, |all| all.surfaces.set(surface, twelve)).unwrap();
+    assert!(edit(&text, |all| all.append(surface, None, mine("a20"))).unwrap_err().contains("12"));
 }
 
 #[test]
@@ -414,15 +433,14 @@ snippet = \"s1\"
         },
         machines: Machines::Every,
     };
-    let saved = apply(clean, &save(None, def.clone()), "tools").unwrap();
+    let saved = add(clean, "tools", def.clone()).unwrap();
     let reread = parse(&saved, &Surfaces::default()).unwrap();
     assert!(reread.problems.is_empty(), "{:?}", reread.problems);
     let saved_group = reread.actions.iter().find(|a| a.handle == "tools").unwrap();
     assert_eq!(saved_group.definition, def);
 
     // Deleting a member removes it from every group's `items`.
-    let hi = reread.actions.iter().find(|a| a.handle == "hi").unwrap().clone();
-    let after_del = apply(&saved, &Change::Delete(hi), "unused").unwrap();
+    let after_del = edit(&saved, |all| all.forget("hi")).unwrap();
     let after_read = parse(&after_del, &Surfaces::default()).unwrap();
     assert!(after_read.problems.is_empty(), "{:?}", after_read.problems);
     let updated_group = after_read.actions.iter().find(|a| a.handle == "tools").unwrap();
@@ -438,7 +456,7 @@ snippet = \"s1\"
 
 #[test]
 fn deleting_member_of_unidd_group_preserves_comments() {
-    // M2: deleting a member of an un-id'd group cleans up items without writing `id = "~..."`.
+    // Deleting a member of an un-id'd group the person hadn't seen cleans up items without writing `id = "~..."`.
     let text = "\
 [[action]]
 id = \"hi\"
@@ -455,9 +473,9 @@ items = [
   \"builtin:copy-path\",
 ]
 ";
-    let parsed = parse(text, &Surfaces::default()).unwrap();
-    let hi = parsed.actions.iter().find(|a| a.handle == "hi").unwrap().clone();
-    let after_del = apply(text, &Change::Delete(hi), "unused").unwrap();
+    let mut seen = read(text);
+    seen.actions.retain(|a| a.handle == "hi");
+    let after_del = apply(text, &edited(&seen, |all| all.forget("hi"))).unwrap();
     assert!(!after_del.contains("~"), "must not write hash handle as id:\n{after_del}");
     assert!(after_del.contains("# keep this comment"), "must preserve comment:\n{after_del}");
     let reread = parse(&after_del, &Surfaces::default()).unwrap();
@@ -466,7 +484,7 @@ items = [
 
 #[test]
 fn group_edit_preserves_unknown_entries_and_placing_unidd_assigns_id() {
-    // M3: editing a group's items preserves comments and unknown entries.
+    // Editing a group's items preserves comments and unknown entries.
     let with_unknown = "\
 [[action]]
 id = \"hi\"
@@ -492,22 +510,22 @@ items = [
         icon: ChosenIcon::Glyph(Glyph::Bolt),
         tint: Tint::Lime,
     };
-    let saved = apply(with_unknown, &save(Some(&g), updated), "unused").unwrap();
+    let saved = save(with_unknown, 1, updated);
     assert!(saved.contains("# keep me"), "comment lost:\n{saved}");
     assert!(saved.contains("builtin:future-thing"), "unknown entry lost:\n{saved}");
     assert!(saved.contains("builtin:copy-path"), "new item missing:\n{saved}");
 
-    // M4: placing an un-id'd action onto a surface assigns it a real id atomically.
+    // Placing an un-id'd action onto a surface assigns it a real id atomically.
     let unidd = "[[action]]\nlabel = \"No id\"\nkind = \"panel\"\npanel = \"settings\"\n";
     let unidd_read = parse(unidd, &Surfaces::default()).unwrap();
     let handle = unidd_read.actions[0].handle.clone();
     assert!(handle.starts_with('~'));
-    let placed = apply(
-        unidd,
-        &Change::Arrange { surface: Surface::PaneBar, before: Vec::new(), after: vec![Placed::Action(handle)] },
-        "assigned12345678",
-    )
-    .unwrap();
+    let from = read(unidd);
+    let mut to = from.clone();
+    to.rename_handle(&handle, "assigned12345678");
+    to.append(Surface::PaneBar, None, mine("assigned12345678"));
+    let named = vec![(handle, "assigned12345678".into())];
+    let placed = apply(unidd, &Change::Edit(Box::new(Edited { from, to, named }))).unwrap();
     let final_read = parse(&placed, &Surfaces::default()).unwrap();
     assert!(final_read.problems.is_empty(), "{:?}", final_read.problems);
     assert_eq!(final_read.actions[0].handle, "assigned12345678");
@@ -542,7 +560,7 @@ items = [\"hi\", \"builtin:new-terminal\"]
         icon: ChosenIcon::Glyph(Glyph::Bolt),
         tint: Tint::Lime,
     };
-    let edited = apply(text, &save(Some(&g), updated), "unused").unwrap();
+    let edited = save(text, 1, updated);
     let after_edit = parse(&edited, &Surfaces::default()).unwrap();
     let g_after = after_edit.actions.iter().find(|a| a.handle == "g").unwrap();
     assert_eq!(
@@ -555,8 +573,7 @@ items = [\"hi\", \"builtin:new-terminal\"]
     );
 
     // Deleting `hi` cleans `g`'s items even with the unreadable `future` table above it.
-    let hi = read.actions.iter().find(|a| a.handle == "hi").unwrap().clone();
-    let deleted = apply(text, &Change::Delete(hi), "unused").unwrap();
+    let deleted = edit(text, |all| all.forget("hi")).unwrap();
     assert!(!deleted.contains("\"hi\""), "member id left in group:\n{deleted}");
     let after_del = parse(&deleted, &Surfaces::default()).unwrap();
     let g_del = after_del.actions.iter().find(|a| a.handle == "g").unwrap();
@@ -610,4 +627,21 @@ top_bar = [\"agents\", \"panel:worktrees\"]
     ] {
         assert_eq!(Placed::parse(&item.word()), Some(item));
     }
+}
+
+#[test]
+fn an_edit_of_a_group_its_items_and_the_list_it_is_on_is_written_at_once() {
+    let text = "[surfaces]\ntop_bar = [\"agent:codex\", \"panel:changes\", \"agent:crush\"]\n";
+    let grouped = edit(text, |all| {
+        let landing = Landing::Onto(Placed::Agent("codex".into()));
+        let lifted = Lifted::Row(RowAt::top(Placed::Agent("crush".into())));
+        all.land(Surface::TopBar, &lifted, &landing, "g1").unwrap();
+    });
+    let grouped = grouped.unwrap();
+    let now = read(&grouped);
+    assert_eq!(now.surfaces.list(Surface::TopBar), [mine("g1"), Placed::Panel(Panel::Changes)]);
+    assert_eq!(now.items_of(&mine("g1")), [Placed::Agent("codex".into()), Placed::Agent("crush".into())]);
+    // And undone, the group is gone.
+    let undo = Edited { from: now, to: read(text), named: Vec::new() };
+    assert_eq!(read(&apply(&grouped, &Change::Edit(Box::new(undo))).unwrap()), read(text));
 }

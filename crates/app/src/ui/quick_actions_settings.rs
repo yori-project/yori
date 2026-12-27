@@ -1,317 +1,207 @@
-//! Settings → Quick actions section: primary `+ New group` / `+ New action`
-//! controls, segmented surface switcher (including Top bar beside `⌘K`), live
-//! preview strip, placed & library lists, and dedicated Group / Action editors.
+//! Settings → Quick actions: where they show, a picture of that place as it
+//! is, its list, and beside it what can be added or the form of one entry.
+//! Entries are dragged between all of these.
 
-mod form;
-mod group_form;
-mod icons;
+mod controls;
+mod drag;
+mod field;
 mod input;
-mod lists;
+mod keys;
+mod list;
+mod overlay;
+mod panel;
 mod preview;
+mod surfaces;
 #[cfg(test)]
 mod tests;
 
-use super::canvas::{Canvas, Type};
-use super::scene::{Target, over};
-use super::text::Face;
-use crate::language::{Said, Shown};
+use super::canvas::Canvas;
+use super::scene::{Scene, Target};
 use crate::model::layout::Rect;
-use crate::model::quick_actions::{ActionKind, Glyph, GroupAddTab, InPane, Placed, Surface, Tint};
-use crate::model::theme::Rgba;
+use crate::model::quick_actions::{Glyph, InPane, Placed, RowAt, Surface, Tint};
 use crate::model::workspace::Workspace;
+use crate::model::workspace::quick_actions::MenuOf;
+pub(super) use drag::QuickDrag;
+use list::layout::ListLayout;
+pub(super) use overlay::draw as draw_over_panes;
+use preview::Card;
+use winit::window::CursorIcon;
 
-const GAP: f32 = 12.0;
-const BESIDE_LEAST: f32 = 340.0;
-const BUTTON: f32 = 32.0;
-const SMALL_BTN: f32 = 26.0;
-const CARD_RADIUS: f32 = 14.0;
-const ROW_RADIUS: f32 = 10.0;
-const PAD: f32 = 14.0;
+/// The panel beside the list.
+const PANEL: f32 = 312.0;
+/// Between the list and the panel.
+const BESIDE: f32 = 24.0;
+/// The least width with room for both; under it the panel covers the list.
+const LEAST_BESIDE: f32 = 640.0;
+/// Around the panel, above and below, within the view.
+const AROUND_PANEL: f32 = 12.0;
 
-/// Button emphasis level in Settings → Quick actions.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Tone {
-    Primary,
-    AccentSoft,
-    Subtle,
-    Ghost,
-    Danger,
-}
-
-/// One segment inside a segmented bar.
-pub(super) struct SegItem {
-    pub label: String,
-    pub tip: String,
-    pub hit: Hit,
-    pub active: bool,
-}
-
-/// Parameters for a labelled button.
-pub(super) struct Btn<'a> {
-    pub label: &'a str,
-    pub tip: &'a str,
-    pub hit: Hit,
-    pub tone: Tone,
-}
-
-/// Parameters for a compact square icon button.
-pub(super) struct IconBtn<'a> {
-    pub glyph: &'a str,
-    pub tip: &'a str,
-    pub hit: Hit,
-    pub danger: bool,
-}
-
-/// Click targets inside Settings → Quick actions.
+/// What can be pressed in Settings → Quick actions, or pointed at.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Hit {
-    /// Switch active surface tab.
+    /// Nothing: it takes the press.
+    Nothing,
+    /// Another surface.
     Surface(Surface),
-    /// Reset active surface to defaults.
+    /// The surface's default list.
     Reset,
-    /// Open a new single quick action draft.
-    New,
-    /// Open a new quick action group draft.
+    /// The last edit undone.
+    Undo,
+    /// The last edit undone, done again.
+    Redo,
+    /// A new, empty group.
     NewGroup,
-    /// Edit an existing user action by handle.
-    Edit(String),
-    /// A placed row body: click edits a user action; drag reorders it (M9).
-    Row(Placed),
-    /// Move placed item up one slot.
-    MoveUp(Placed),
-    /// Move placed item down one slot.
-    MoveDown(Placed),
-    /// Unplace item from the active surface.
-    Remove(Placed),
-    /// Place an unplaced item onto the active surface.
-    Add(Placed),
-    /// Focus the draft's label input.
-    LabelField,
-    /// Select the draft's action kind.
-    Kind(ActionKind),
-    /// Select the draft's target identifier directly.
-    Target(String),
-    /// Switch the Group editor's inline "Add directly" picker tab.
-    GroupAddTab(GroupAddTab),
-    /// Add a sub-action to a group draft.
-    GroupAddItem(Placed),
-    /// Remove a sub-action from a group draft by index.
-    GroupRemoveItem(usize),
-    /// Move a sub-action inside a group draft from index to index.
-    GroupMoveItem(usize, usize),
-    /// Select the draft's pane execution mode.
+    /// What can be added: to a group, or the surface.
+    AddTo(Option<String>),
+    /// The form of a new action.
+    New,
+    /// An entry of the list: a press selects it, a drag moves it.
+    Row(RowAt),
+    /// A group closed or opened.
+    Fold(String),
+    /// The menu of an entry, or of one of the person's own actions.
+    Menu(MenuOf),
+    /// A row of that menu.
+    MenuItem(usize),
+    /// That menu's card.
+    MenuCard,
+    /// Outside that menu: it closes.
+    MenuOutside,
+    /// Something to add: a press adds it, a drag places it.
+    Library(Placed),
+    /// The panel closed.
+    Close,
+    /// The panel's body, which scrolls.
+    PanelBody,
+    /// The search of what can be added.
+    SearchField,
+    /// The form's name.
+    NameField,
+    /// Where the action opens.
     InPane(InPane),
-    /// Toggle a surface checkbox in the draft.
-    SurfaceToggle(Surface),
-    /// Toggle a machine filter checkbox in the draft.
-    MachineToggle(String),
-    /// Pick a bundled snippet/group glyph.
+    /// The action on a surface, or off it.
+    ShowOn(Surface),
+    /// The action kept to a machine, or not.
+    Machine(String),
+    /// One of the app's glyphs.
     Glyph(Glyph),
-    /// Pick a user icon file from `icons/actions/`.
+    /// One of the person's icons, by its file.
     CustomIcon(String),
-    /// Pick a snippet/group tint swatch.
+    /// A glyph's colour.
     Tint(Tint),
-    /// Open the native chooser to add a custom SVG/PNG icon.
+    /// A file chooser for an icon.
     AddIconFile,
-    /// Save the active draft.
-    Save,
-    /// Cancel/close the active draft.
-    Cancel,
-    /// Ask to delete an action from `actions.toml`.
-    Delete(String),
+    /// The new action made.
+    Create,
+    /// The selected entry out of its group.
+    MoveOut,
+    /// The selected group's items in its place.
+    Ungroup,
+    /// The selected entry off its list.
+    Remove,
+    /// A button in the picture.
+    PreviewButton(RowAt),
+    /// A button in the picture that opens a card.
+    PreviewOpens(Card),
+    /// That card.
+    PreviewCard(Card),
+    /// A row of that card.
+    PreviewItem(Card, RowAt),
 }
 
-/// Draw Settings → Quick actions in `column`; returns bottom y.
-pub(super) fn draw(c: &mut Canvas, w: &Workspace, column: Rect) -> f32 {
-    let mut y = draw_top_actions(c, w, column) + 10.0;
-    y = draw_surface_bar(c, w, Rect { y, ..column }) + GAP;
-    y = preview::draw(c, w, Rect { y, ..column }) + GAP;
-    let Some(draft) = &w.quick_actions.draft else {
-        return lists::draw(c, w, Rect { y, ..column });
-    };
-    if column.w >= 2.0 * BESIDE_LEAST + GAP {
-        let left_w = ((column.w - GAP) * 0.47).round();
-        let right_w = column.w - GAP - left_w;
-        let left = lists::draw(c, w, Rect { y, w: left_w, ..column });
-        let right = form::draw(c, w, draft, Rect { x: column.x + left_w + GAP, y, w: right_w, ..column });
-        return left.max(right);
+impl Hit {
+    /// Whether it is a mark alone, whose name is a tooltip.
+    pub(super) fn has_tooltip(&self) -> bool {
+        matches!(
+            self,
+            Hit::Fold(_)
+                | Hit::Menu(_)
+                | Hit::Glyph(_)
+                | Hit::CustomIcon(_)
+                | Hit::Tint(_)
+                | Hit::AddIconFile
+                | Hit::Library(_)
+                | Hit::Nothing
+                | Hit::PreviewButton(_)
+        )
     }
-    let y = form::draw(c, w, draft, Rect { y, ..column }) + GAP;
-    lists::draw(c, w, Rect { y, ..column })
-}
 
-fn draw_top_actions(c: &mut Canvas, w: &Workspace, column: Rect) -> f32 {
-    let group_label = "+ New group";
-    let action_label = "+ New action";
-    let reset_label = format!("Reset {}", w.quick_actions.surface.label());
-    let gw = button_width(c, group_label);
-    let aw = button_width(c, action_label);
-    let rw = button_width(c, &reset_label);
-    let y = column.y;
-    draw_button(c, Rect::new(column.x, y, gw, BUTTON), group_label, Hit::NewGroup, Tone::AccentSoft);
-    draw_button(c, Rect::new(column.x + gw + 8.0, y, aw, BUTTON), action_label, Hit::New, Tone::Primary);
-    let rx = (column.right() - rw).max(column.x + gw + aw + 16.0);
-    if rx + rw <= column.right() + 1.0 {
-        draw_button(c, Rect::new(rx, y, rw, BUTTON), &reset_label, Hit::Reset, Tone::Ghost);
-        return y + BUTTON;
+    /// Whether a drag starts there.
+    pub(super) fn draggable(&self) -> bool {
+        matches!(self, Hit::Row(_) | Hit::Library(_))
     }
-    draw_button(c, Rect::new(column.x, y + BUTTON + 6.0, rw, SMALL_BTN), &reset_label, Hit::Reset, Tone::Ghost);
-    y + BUTTON + 6.0 + SMALL_BTN
-}
 
-fn draw_surface_bar(c: &mut Canvas, w: &Workspace, column: Rect) -> f32 {
-    let active = w.quick_actions.surface;
-    let items: Vec<SegItem> = Surface::UI_ORDER
-        .into_iter()
-        .map(|s| SegItem {
-            label: s.label().into(),
-            tip: format!("Surface: {}", s.label()),
-            hit: Hit::Surface(s),
-            active: active == s,
-        })
-        .collect();
-    draw_segmented_bar(c, column, &items)
-}
-
-pub(super) fn draw_segmented_bar(c: &mut Canvas, area: Rect, items: &[SegItem]) -> f32 {
-    let pad = 3.0;
-    let seg_h = 28.0;
-    let seg_gap = 2.0;
-    let start = c.s.items.len();
-    let ui = c.ui();
-    c.s.boxed(Rect::new(area.x, area.y, area.w, seg_h + 2.0 * pad), ui.field, ui.border, 1.0, 10.0);
-    let (mut cx, mut cy) = (area.x + pad, area.y + pad);
-    let max_x = area.right() - pad;
-    for item in items {
-        let sw = seg_width(c, &item.label).min((area.w - 2.0 * pad).max(40.0));
-        if cx > area.x + pad && cx + sw > max_x {
-            cx = area.x + pad;
-            cy += seg_h + seg_gap;
-        }
-        draw_segment(c, Rect::new(cx, cy, sw, seg_h), item);
-        cx += sw + seg_gap;
-    }
-    let bottom = cy + seg_h + pad;
-    if let Some(crate::ui::scene::Item::Rect { rect, .. }) = c.s.items.get_mut(start) {
-        rect.h = bottom - area.y;
-    }
-    bottom
-}
-
-fn draw_segment(c: &mut Canvas, at: Rect, item: &SegItem) {
-    let target = Target::QuickActionsSettings(item.hit.clone());
-    let hovered = c.look.hover.as_ref() == Some(&target);
-    let ui = c.ui();
-    let (fill, text_colour, face) = if item.active {
-        (over(ui.text.with_alpha(0.13), ui.pane), ui.text, Face::UiSemibold)
-    } else if hovered {
-        (over(ui.text.with_alpha(0.06), ui.pane), ui.text, Face::UiMedium)
-    } else {
-        (Rgba::default(), ui.secondary, Face::UiMedium)
-    };
-    if fill.a > 0 {
-        c.s.rect(at, fill, 7.0);
-    }
-    let set = Type { face, size: c.look.ui_size * 12.0 / 13.0, colour: text_colour };
-    let tw = c.measure(set, &item.label);
-    c.text(Rect { x: at.x + ((at.w - tw) / 2.0).max(4.0), ..at }, set, shown_text(c, &item.label));
-    c.s.hit_area(at, target, shown_text(c, &item.tip));
-}
-
-pub(super) fn seg_width(c: &mut Canvas, label: &str) -> f32 {
-    let set = Type { face: Face::UiSemibold, size: c.look.ui_size * 12.0 / 13.0, colour: c.ui().text };
-    c.measure(set, label) + 20.0
-}
-
-pub(super) fn button_width(c: &mut Canvas, label: &str) -> f32 {
-    let set = Type { face: Face::UiMedium, size: c.look.ui_size * 12.5 / 13.0, colour: c.ui().text };
-    c.measure(set, label) + 24.0
-}
-
-pub(super) fn draw_button(c: &mut Canvas, at: Rect, label: &str, hit: Hit, tone: Tone) {
-    draw_button_with_tip(c, at, Btn { label, tip: label, hit, tone });
-}
-
-pub(super) fn draw_button_with_tip(c: &mut Canvas, at: Rect, btn: Btn<'_>) {
-    let target = Target::QuickActionsSettings(btn.hit);
-    let hovered = c.look.hover.as_ref() == Some(&target);
-    let (fill, border, text_colour) = button_palette(c, btn.tone, hovered);
-    c.s.boxed(at, fill, border, if border.a > 0 { 1.0 } else { 0.0 }, 9.0);
-    let set = Type { face: Face::UiMedium, size: c.look.ui_size * 12.5 / 13.0, colour: text_colour };
-    let tw = c.measure(set, btn.label);
-    c.text(Rect { x: at.x + ((at.w - tw) / 2.0).max(4.0), ..at }, set, shown_text(c, btn.label));
-    c.s.hit_area(at, target, shown_text(c, btn.tip));
-}
-
-fn button_palette(c: &Canvas, tone: Tone, hovered: bool) -> (Rgba, Rgba, Rgba) {
-    let ui = c.ui();
-    let none = Rgba::default();
-    match tone {
-        Tone::Primary => (ui.accent, none, ui.text_on_accent),
-        Tone::AccentSoft => {
-            let alpha = if hovered { 0.24 } else { 0.16 };
-            (over(ui.accent.with_alpha(alpha), ui.pane), ui.accent.with_alpha(0.45), ui.text)
-        }
-        Tone::Subtle => {
-            let alpha = if hovered { 0.11 } else { 0.06 };
-            (over(ui.text.with_alpha(alpha), ui.pane), ui.border, ui.text)
-        }
-        Tone::Ghost => {
-            let fill = if hovered { over(ui.text.with_alpha(0.06), ui.pane) } else { none };
-            (fill, none, if hovered { ui.text } else { ui.muted })
-        }
-        Tone::Danger => {
-            let alpha = if hovered { 0.22 } else { 0.13 };
-            (over(ui.needs_you_text.with_alpha(alpha), ui.pane), ui.needs_you_text.with_alpha(0.35), ui.needs_you_text)
+    /// The pointer over it: an I-beam where text is typed, an arrow where
+    /// pressing does nothing.
+    pub(super) fn cursor(&self) -> CursorIcon {
+        match self {
+            Hit::SearchField | Hit::NameField => CursorIcon::Text,
+            Hit::Nothing | Hit::MenuCard | Hit::MenuOutside | Hit::PanelBody | Hit::PreviewCard(_) => {
+                CursorIcon::Default
+            }
+            _ => CursorIcon::Pointer,
         }
     }
 }
 
-pub(super) fn pill_width(c: &mut Canvas, label: &str) -> f32 {
-    let set = Type { face: Face::UiMedium, size: c.look.ui_size * 12.0 / 13.0, colour: c.ui().text };
-    c.measure(set, label) + 18.0
+/// What the section drew, as the pointer finds it.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Drawn {
+    /// The section's part of the window.
+    pub view: Rect,
+    /// The surface's list; none while the panel covers it.
+    pub list: Option<ListLayout>,
+    /// The panel, where it is beside the list.
+    pub panel: Option<Rect>,
+    /// Whether the panel covers the list when it is open.
+    pub covers: bool,
+    /// The panel's body, how far it is scrolled, and the furthest it can be.
+    pub panel_scroll: (f32, f32),
+    /// Each button in the picture that opens a card, and the card it opens.
+    pub cards: Vec<(Card, Rect)>,
 }
 
-pub(super) fn draw_icon_btn(c: &mut Canvas, at: Rect, btn: IconBtn<'_>) {
-    let target = Target::QuickActionsSettings(btn.hit);
-    let hovered = c.look.hover.as_ref() == Some(&target);
-    let ui = c.ui();
-    let (fill, colour) = if hovered && btn.danger {
-        (over(ui.needs_you_text.with_alpha(0.16), ui.pane), ui.needs_you_text)
-    } else if hovered {
-        (over(ui.text.with_alpha(0.1), ui.pane), ui.text)
-    } else {
-        (Rgba::default(), ui.muted)
-    };
-    if fill.a > 0 {
-        c.s.rect(at, fill, 7.0);
+/// What the section is drawn from.
+#[derive(Clone, Copy)]
+pub(super) struct Page<'a> {
+    pub w: &'a Workspace,
+    /// What is being dragged.
+    pub drag: Option<&'a QuickDrag>,
+    /// The part of the window it scrolls in.
+    pub view: Rect,
+}
+
+/// How tall the section is in `column`.
+pub(super) fn height(c: &mut Canvas, page: Page, column: Rect) -> f32 {
+    let mut measured = Scene::default();
+    let mut scratch = Canvas { s: &mut measured, look: c.look, fonts: c.fonts };
+    draw(&mut scratch, page, column) - column.y + 16.0
+}
+
+/// Draw the section in `column`, from its top: where it ends.
+pub(super) fn draw(c: &mut Canvas, page: Page, column: Rect) -> f32 {
+    let covers = column.w < LEAST_BESIDE;
+    c.s.quick_actions = Some(Drawn { view: page.view, covers, ..Drawn::default() });
+    let y = surfaces::switcher(c, page.w, column) + 10.0;
+    let y = preview::draw(c, page, Rect { y, ..column }) + 24.0;
+    if covers {
+        let at = Rect { y, ..column };
+        return if page.w.quick_actions.panel_open {
+            panel::draw_over_list(c, page, at)
+        } else {
+            list::draw(c, page, at)
+        };
     }
-    let set = Type { face: Face::UiMedium, size: c.look.ui_size * 12.0 / 13.0, colour };
-    let tw = c.measure(set, btn.glyph);
-    c.text(Rect { x: at.x + (at.w - tw) / 2.0, ..at }, set, shown_text(c, btn.glyph));
-    c.s.hit_area(at, target, shown_text(c, btn.tip));
+    let list = Rect { y, w: column.w - PANEL - BESIDE, ..column };
+    let beside = Rect::new(list.right() + BESIDE, y, PANEL, 0.0);
+    let (list, panel) = (list::draw(c, page, list), panel::draw_beside(c, page, beside));
+    list.max(panel)
 }
 
-pub(super) fn draw_section_label(c: &mut Canvas, text: &str, x: f32, y: f32, w: f32) -> f32 {
-    let set = Type { face: Face::UiSemibold, size: c.look.ui_size * 11.5 / 13.0, colour: c.ui().secondary };
-    c.text(Rect::new(x, y, w, 16.0), set, shown_text(c, text));
-    y + 20.0
-}
-
-pub(super) fn draw_grip(c: &mut Canvas, x: f32, mid_y: f32) {
-    let colour = c.ui().muted.with_alpha(0.45);
-    for dx in [0.0, 4.0] {
-        for dy in [-4.5, 0.0, 4.5] {
-            c.s.dot(x + dx, mid_y + dy, 1.8, colour);
-        }
+/// Whether the pointer is over a part of the section `target` names.
+pub(super) fn hit_of(target: &Target) -> Option<&Hit> {
+    match target {
+        Target::QuickActionsSettings(hit) => Some(hit),
+        _ => None,
     }
-}
-
-pub(super) fn shown_text(c: &Canvas, text: impl Into<String>) -> Shown {
-    c.look.show(Said::AsSent(text.into()))
-}
-
-pub(super) fn fitted_text(c: &mut Canvas, row: Rect, set: Type, text: &str) -> f32 {
-    let words = shown_text(c, text);
-    c.fitted_shown(row, set, words)
 }

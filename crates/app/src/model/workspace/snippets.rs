@@ -21,7 +21,7 @@ use super::{Section, Workspace};
 use crate::language::messages::{refusals, snippets as says};
 use crate::language::{Said, Theirs};
 pub use choices::SnippetDropdown;
-pub use leaving::{MoveTo, Next, QuickOp};
+pub use leaving::Next;
 pub use plan::{NewTabPlace, Plan};
 
 /// What is known of the snippets.

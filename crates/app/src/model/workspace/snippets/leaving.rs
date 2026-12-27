@@ -1,57 +1,17 @@
 //! What would leave a Settings draft (either a snippet or a quick action)
-//! behind: another draft, another section, an immediate surface edit, closing
-//! Settings or its window, or a quit. A draft that would lose something is
+//! behind: another draft, another section, closing Settings or its window, or
+//! a quit. A draft that would lose something is
 //! asked about first, and a change being written is waited for, so neither
 //! is dropped without the person knowing.
 
 use super::super::super::layout::WindowId;
-use super::super::super::quick_actions::{Placed, QuickActionDraft, QuickStart, Surface};
+use super::super::super::quick_actions::{QuickActionDraft, Surface};
 use super::super::super::snippets::{Draft, Start};
 use super::super::prompt::{Asked, Prompt};
+use super::super::quick_actions::QuickPanel;
 use super::super::{Section, Workspace};
 use crate::language::Theirs;
 use crate::language::messages::{files, snippets as says};
-
-/// Where a placed quick action moves within a surface's list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MoveTo {
-    /// Step by `delta` (`-1` up, `+1` down) from the item's current position.
-    Step(isize),
-    /// Move to exact target `index` (drag-to-reorder).
-    Index(usize),
-}
-
-/// An immediate Settings → Quick actions surface change (writes at once unless
-/// a draft is dirty).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum QuickOp {
-    /// Add `placed` to the end of `surface`.
-    Add {
-        /// Target surface.
-        surface: Surface,
-        /// Action or built-in to place.
-        placed: Placed,
-    },
-    /// Remove `placed` from `surface` (unplaces only; never deletes the action).
-    Remove {
-        /// Target surface.
-        surface: Surface,
-        /// Action or built-in to remove.
-        placed: Placed,
-    },
-    /// Move `placed` within `surface` (resolved against the live list so queued
-    /// moves never undo each other).
-    Move {
-        /// Target surface.
-        surface: Surface,
-        /// Item being moved.
-        placed: Placed,
-        /// Relative step or target index.
-        to: MoveTo,
-    },
-    /// Reset `surface` back to its default list.
-    Reset(Surface),
-}
 
 /// What goes on once the draft may be left.
 #[derive(Debug, Clone, PartialEq)]
@@ -60,12 +20,10 @@ pub enum Next {
     Nothing,
     /// Another snippet draft.
     Draft(Start),
-    /// Another quick action draft.
-    QuickActionDraft(QuickStart),
+    /// Something else beside the quick actions' list.
+    QuickPanel(QuickPanel),
     /// Switch the surface tab in Settings → Quick actions.
     QuickActionSurface(Surface),
-    /// Carry out an immediate quick-action surface list operation.
-    QuickActionOp(QuickOp),
     /// Another section of Settings.
     Section(Section),
     /// The settings tab closes.
@@ -87,13 +45,13 @@ impl Workspace {
             return true;
         }
         let dirty_snippet = self.snippets.draft.as_ref().is_some_and(Draft::is_changed);
-        let dirty_quick = self.quick_actions.draft.as_ref().is_some_and(QuickActionDraft::is_changed);
+        let dirty_quick = self.quick_actions.draft.as_ref().is_some_and(QuickActionDraft::is_unsaved);
         if dirty_snippet || dirty_quick {
             self.ask_about_draft(next);
             return true;
         }
         self.snippets.draft = None;
-        self.quick_actions.draft = None;
+        self.leave_quick_form();
         false
     }
 
@@ -125,9 +83,10 @@ impl Workspace {
             self.drop_next(Some(next));
             return;
         }
-        let text: crate::language::Said = if let Some(what) = self.dirty_quick_draft_words() {
+        let text: crate::language::Said = if self.quick_actions.draft.as_ref().is_some_and(QuickActionDraft::is_unsaved)
+        {
             let then = if next == Next::Quit { " and quit" } else { "" };
-            crate::language::Said::AsSent(format!("Discard {what}{then}?"))
+            crate::language::Said::AsSent(format!("Discard the new quick action{then}?"))
         } else {
             let editing = self.snippets.draft.as_ref().and_then(Draft::editing);
             match (editing.map(|snippet| Theirs::name(&snippet.name)), next == Next::Quit) {
@@ -149,14 +108,6 @@ impl Workspace {
         self.version += 1;
     }
 
-    fn dirty_quick_draft_words(&self) -> Option<String> {
-        let draft = self.quick_actions.draft.as_ref().filter(|d| d.is_changed())?;
-        Some(match &draft.editing {
-            Some(action) => format!("the changes to `{}`", action.definition.label),
-            None => "the new quick action".into(),
-        })
-    }
-
     /// The question about the draft was answered: `yes` lets it go and goes
     /// on with `next`.
     pub(in super::super) fn answer_draft(&mut self, next: Next, yes: bool) {
@@ -165,7 +116,7 @@ impl Workspace {
             return;
         }
         self.snippets.draft = None;
-        self.quick_actions.draft = None;
+        self.leave_quick_form();
         self.go_on(next);
     }
 
@@ -174,9 +125,8 @@ impl Workspace {
         match next {
             Next::Nothing => {}
             Next::Draft(start) => self.start_draft(start),
-            Next::QuickActionDraft(start) => self.start_quick_action_draft(start),
+            Next::QuickPanel(panel) => self.show_quick_panel(panel),
             Next::QuickActionSurface(surface) => self.select_quick_action_surface(surface),
-            Next::QuickActionOp(op) => self.quick_action_op(op),
             Next::Section(section) => self.show_section(section),
             other => self.go_on_window(other),
         }

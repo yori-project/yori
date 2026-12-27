@@ -325,14 +325,19 @@ fn the_thread_shows_a_change_to_the_snippets_before_it_says_how_it_went() {
 
 #[test]
 fn the_thread_shows_a_change_to_the_quick_actions_and_an_icon_before_it_says_how_it_went() {
-    use crate::model::quick_actions::{Builtin, Change, Definition, Does, Machines, icon_file::FOLDER};
+    use crate::model::quick_actions::{
+        Action, Builtin, Change, Definition, Does, Edited, Machines, QuickActions, icon_file::FOLDER,
+    };
     let dir = scratch("actions-thread");
     let source = dir.join("deploy.svg");
     std::fs::write(&source, crate::model::icon::bundled("yori.svg").unwrap()).unwrap();
     let (tx, rx) = mpsc::channel();
     let config = Config::start(paths_in(&dir), Platform::Mac, Last::default(), move |n| drop(tx.send(n))).unwrap();
-    let to = Definition { label: "Find".into(), does: Does::Builtin(Builtin::Find), machines: Machines::Every };
-    config.change_quick_actions(Change::Save { from: None, to, lists: Vec::new() }).unwrap();
+    let definition = Definition { label: "Find".into(), does: Does::Builtin(Builtin::Find), machines: Machines::Every };
+    let mut to = QuickActions::default();
+    to.actions.push(Action { handle: "find".into(), definition });
+    let edited = Edited { from: QuickActions::default(), to, named: Vec::new() };
+    config.change_quick_actions(Change::Edit(Box::new(edited))).unwrap();
     config.add_icon(source).unwrap();
     let (mut actions, mut icons, mut said) = (0, Vec::new(), Vec::new());
     while said.len() < 2 {

@@ -64,8 +64,9 @@ owner on 2026-12-24. The text marks where each applies as (question *n*).
 | The same, as last read | memory: the config thread, `Workspace::quick_actions` | each read of the folder | as the file; kept while the file is broken |
 | The person's icons | `icons/actions/` in the config folder | the person, "Add SVG / PNG…" | each file as `model::icon`; how many: question 9 |
 | The same, parsed | memory, by name and content hash | the config thread | as the files; a file gone or changed is dropped |
-| The draft: fields, surfaces ticked, what it started from | memory, one for the app | the form | goes when saved, or discarded on a yes |
-| The write under way, and what waits for it | memory | Save, Delete, reorder, Reset | one at a time |
+| The draft: what the form says, what it started from | memory, one for the app | the form | goes with the form; a new action's once created, or discarded on a yes |
+| The steps to undo and redo | memory, one list for the app | each edit written | the last 100; this run |
+| The write under way, and what waits for it | memory | each edit | one at a time |
 | The surface shown in Settings, the row the keys are on | memory | Settings | this run |
 | The open popover: its row or pane, the action selected | memory, one for each window | a press on `···` or `⚡` | until it closes |
 
@@ -194,9 +195,7 @@ Nothing between processes changes. Within the app:
 
   | Change | Carries |
   |---|---|
-  | `Save` | the entry before (none for a new one) and after; each list it joins or leaves |
-  | `Delete` | the entry; it also leaves every list |
-  | `Arrange` | one list before and after |
+  | `Edit` | the actions and lists before and after, and the ids given to hand-written entries it names: what differs between the two is written, as one |
   | `Reset` | one list before; its key is removed |
 
 - `Request::AddIcon(path)`, answered with the file's name in `icons/actions/`
@@ -396,33 +395,75 @@ their keys never reach a program.
 
 - `Section::QuickActions`, named "Quick actions", with the bolt, comes after
   Snippets. The header names `actions.toml`.
-- The five surfaces are a segmented switch, or a drop-down list where the pane
-  is too narrow for it. "Customise…" rows open the one they belong to.
-- The preview draws the surface with the same functions as the real one, with
-  the draft applied and no click areas: a pane bar's track, a row at the
-  sidebar's real width so the `···` shows when it will, or the menu's section.
-- Rows are in the surface's order, moved by dragging or by ⌥↑ and ⌥↓. ↑, ↓ and
-  Enter move and edit, as in Snippets. Adding, removing and deleting:
-  question 8.
-- The form has the label, the kind and target, where it runs (snippets, and
-  agents as question 5 says), the surfaces as checkboxes, and for a snippet
-  the icons and tints. Other kinds say "Automatic icon: uses Codex's mark".
-  Changing the kind clears the target. Targets come from the snippets, the
-  catalog, the panels, the installed extensions (read as the section opens)
-  and the built-ins.
-- Target and surfaces that don't go together can't be ticked, and say why.
-- Save writes the entry and its lists in one write. A list left out of the
-  file is written out in full, defaults and all, the first time it changes.
-  The 65th action and a 13th entry in a list are refused in the form.
-- "Reset to defaults" removes the surface's list from the file. The actions
-  stay.
+- The six surfaces are a segmented switch. "Customise…" rows open the one they
+  belong to.
+- **The preview** is a slice of a window: sidebar, top bar and a pane, quiet,
+  with the surface being edited lit and drawn by the same functions as the
+  real one. Hovering a group in it opens its dropdown, and what wouldn't fit
+  folds as it will. Hovering a row in the list marks its button. While
+  something is dragged, the preview shows the surface as it would be, let go
+  now.
+- **The list** has one tile for each entry of the surface. A group is open:
+  its entries stand under it, indented in a darker well along a line of its
+  tint, with "Add an action" last. Closed, it shows their icons in a row.
+  Open and closed is kept for this run. A row's grip and its `···` show on
+  hover; `···` has what the keys and the panel do too.
+- **The panel** beside the list, over it where the pane is narrow, shows what
+  can be added, by kind and searched, until an entry is selected. What a
+  surface can't take is dimmed and says why. For an entry it has the name,
+  what it does, where it runs, icon and tint (snippets and groups; the others
+  use their own mark), the surfaces it shows on, "Only on", and move out,
+  ungroup, remove or delete. An action on other surfaces too says "Also on
+  …", under the surfaces, so picking one moves none of them: a group is one
+  group wherever it is placed.
+- **An edit is written at once**, and undone with ⌘Z (Ctrl+Z), redone with
+  ⇧⌘Z (Ctrl+Shift+Z, Ctrl+Y), or by the Undo beside what was just said. An
+  edit made while one is written waits its turn and is worked out against the
+  file as it is then. Typing a name is one step. Undo is a write like any
+  other: it is refused over a change the person hasn't seen. The steps are
+  kept for this run, for all windows.
+- Undoing a delete puts the action back last in the file, without the
+  comments that were in its entry, and in its old place on every surface and
+  in every group.
+- **A new action** alone has Create and Cancel: nothing is written before
+  Create. "New group" makes an empty group at once, its name selected.
+- Editing one of the app's own entries (a panel, a snippet placed as it is)
+  makes an action of the person's own in its place.
+- A list left out of the file is written out in full, defaults and all, the
+  first time it changes. "Reset" removes it from the file; the actions stay.
+- Remove takes an entry off the surface or out of the group. "Delete
+  everywhere…" asks first, naming the surfaces and groups it leaves.
+
+**Dragging.** A press that moves 4 px lifts a row, or something in the panel.
+Where it goes is judged against the list as drawn, which never moves under
+the pointer:
+
+| Let go | It |
+|---|---|
+| Between two entries, or on a row's top or bottom quarter | goes there |
+| Among a group's entries, or on an open group's head | goes into the group, there |
+| On a closed group | goes in last; after 0.55 s there the group opens |
+| On the middle of an entry that isn't a group | makes a group of the two, there, open and its name selected |
+| On the panel, which says "Drop to remove" | leaves the surface or group |
+| Anywhere else, or Escape | goes back |
+
+A group goes between entries only, so never into a group. A refused place is
+marked red with its reason: the group has it already, it is full, there can
+be no more actions, or it acts on a terminal's pane and the place is a sidebar
+row. The words beside the pointer say what letting go does ("Into Tools,
+after Changes"). At the page's top and foot, the page scrolls.
+
+**Keys.** ↑ and ↓ walk the list, ← and → close and open a group, Enter edits,
+Delete removes, and ⌥↑ and ⌥↓ move an entry one step, into and out of open
+groups on the way. Escape ends the innermost thing: a drag, a menu, the panel.
 
 **The draft** follows the snippets' table of transitions: leaving, quitting,
 a write under way, a failed write, the question's window, held keys, pastes
-and input methods. That rule lives in `workspace/snippets/leaving.rs` for
-snippets alone. It becomes the settings draft's, holding either a snippet or a
-quick action, so there is one draft, one question and one owner of the rule.
-The snippets' scenarios (S-185 to S-194) must pass unchanged.
+and input methods. Only a new action not yet created is unsaved, so only it is
+asked about. That rule lives in `workspace/snippets/leaving.rs`: it is the
+settings draft's, holding either a snippet or a quick action, so there is one
+draft, one question and one owner of the rule. The snippets' scenarios (S-185
+to S-194) must pass unchanged.
 
 ### Writing `actions.toml`
 
@@ -459,7 +500,7 @@ As `snippets.toml`, on the config thread:
    would write over it on Unix, so it is never used. Where the disk has no
    hard links, the name is made with `create_new`, which fails the same way,
    and written and synced there; a failed write removes it.
-5. The draft picks it. The action names it only once saved.
+5. The form picks it: written at once, or with a new action's Create.
 
 A file dropped into the folder by hand appears under "Your icons" at the next
 read; one out of bounds is listed as a problem.
@@ -475,7 +516,7 @@ read; one out of bounds is listed as a problem.
 - **Two changes at once**: one between steps 1 and 5 of a write is
   overwritten, as with `settings.toml` and `snippets.toml`.
 - **The file changes under an open form**: the lists and surfaces follow, the
-  draft stays, and Save is refused.
+  draft stays, and what it says is refused.
 - **Several windows**: they share one model, so all redraw from one read.
 - **A snippet is edited between the look and the press**: the new command
   runs (promise 3). A menu or Jump anywhere with it selected drops the
@@ -525,8 +566,8 @@ the last window.
 | Q9 new terminal | A snippet in a new terminal | S-208, S-210 |
 | Q10 unavailable | Whether an action can run; Extensions | S-212, S-213, S-214 |
 | Q11 icons | Icons; Adding an icon | S-215 |
-| Q12 Settings, Jump anywhere | Settings; Jump anywhere | S-215, S-216 |
-| Q13 Quick action groups | Quick action groups | S-217, unit tests |
+| Q12 Settings, Jump anywhere | Settings; Jump anywhere | S-215, S-216, S-218 |
+| Q13 Quick action groups | Quick action groups; Settings | S-217, S-218, unit tests |
 
 Where the mockups differ, the gate is followed: the switch has Sidebar ·
 Files, and the driving tooltip uses Q8's words.

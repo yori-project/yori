@@ -23,8 +23,8 @@ impl App {
     pub(super) fn copy(&mut self) -> Result<(), Said> {
         let selected = if self.workspace.snippet_form_shown() {
             self.form_selection()
-        } else if self.workspace.quick_action_form_shown() {
-            self.quick_action_label_selection()
+        } else if self.workspace.quick_action_field_shown() {
+            self.quick_action_field_selection()
         } else {
             self.workspace.selection_text()
         };
@@ -138,7 +138,8 @@ impl App {
             }
             (PasteTo::Viewer(pane), Ok(text)) => self.paste_into_viewer(pane, &text),
             (PasteTo::Snippet { draft, field }, Ok(text)) => self.paste_into_snippet(draft, field, &text),
-            (PasteTo::QuickAction { draft }, Ok(text)) => self.paste_into_quick_action(draft, &text),
+            (PasteTo::QuickAction { draft }, Ok(text)) => self.paste_into_quick_action(Some(draft), &text),
+            (PasteTo::QuickSearch, Ok(text)) => self.paste_into_quick_action(None, &text),
             (PasteTo::Field, Ok(text)) => self.paste_into_open_field(&text),
         }
     }

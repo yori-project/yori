@@ -1,6 +1,6 @@
 //! Action kind and pane execution choices offered in Settings → Quick actions.
 
-use super::{Agent, ChosenIcon, Does, Glyph, Opens, Placed, Runs, Tint};
+use super::{Does, Opens};
 
 /// The six quick action kinds offered in Settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -20,23 +20,28 @@ pub enum ActionKind {
 }
 
 impl ActionKind {
-    /// All six kinds in form order.
-    pub const ALL: [ActionKind; 6] = [
-        ActionKind::Snippet,
-        ActionKind::Agent,
-        ActionKind::Panel,
-        ActionKind::Extension,
-        ActionKind::Builtin,
-        ActionKind::Group,
-    ];
+    /// The kind of action `does` is.
+    pub fn of(does: &Does) -> ActionKind {
+        match does {
+            Does::Snippet { .. } => ActionKind::Snippet,
+            Does::Agent { .. } => ActionKind::Agent,
+            Does::Panel(_) => ActionKind::Panel,
+            Does::Extension(_) => ActionKind::Extension,
+            Does::Builtin(_) => ActionKind::Builtin,
+            Does::Group { .. } => ActionKind::Group,
+        }
+    }
 
-    /// All five single-action kinds offered in the Action editor.
-    pub const SINGLE_ALL: [ActionKind; 5] =
-        [ActionKind::Snippet, ActionKind::Agent, ActionKind::Panel, ActionKind::Extension, ActionKind::Builtin];
-
-    /// Whether this kind uses the custom icon & tint picker in Settings.
-    pub fn has_icon_picker(self) -> bool {
-        matches!(self, ActionKind::Snippet | ActionKind::Group)
+    /// Its name for several, as a heading says it.
+    pub fn plural(self) -> &'static str {
+        match self {
+            ActionKind::Snippet => "Snippets",
+            ActionKind::Agent => "Agents",
+            ActionKind::Panel => "Panels",
+            ActionKind::Extension => "Extensions",
+            ActionKind::Builtin => "Built-in",
+            ActionKind::Group => "Groups",
+        }
     }
 
     /// Label shown in Settings.
@@ -48,56 +53,6 @@ impl ActionKind {
             ActionKind::Extension => "Extension",
             ActionKind::Builtin => "Built-in",
             ActionKind::Group => "Group",
-        }
-    }
-
-    /// Stable key for automation/state.
-    pub fn key(self) -> &'static str {
-        match self {
-            ActionKind::Snippet => "snippet",
-            ActionKind::Agent => "agent",
-            ActionKind::Panel => "panel",
-            ActionKind::Extension => "extension",
-            ActionKind::Builtin => "builtin",
-            ActionKind::Group => "group",
-        }
-    }
-}
-
-/// Tabs in the Group editor's inline "Add directly to this group" picker.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum GroupAddTab {
-    /// Catalog agents (Claude Code, Codex, Antigravity, …).
-    #[default]
-    Agents,
-    /// Saved snippets.
-    Snippets,
-    /// Built-in panels (Changes, Worktrees, …).
-    Panels,
-    /// Installed extensions.
-    Extensions,
-    /// Existing quick actions and built-ins.
-    Actions,
-}
-
-impl GroupAddTab {
-    /// All tabs in display order.
-    pub const ALL: [GroupAddTab; 5] = [
-        GroupAddTab::Agents,
-        GroupAddTab::Snippets,
-        GroupAddTab::Panels,
-        GroupAddTab::Extensions,
-        GroupAddTab::Actions,
-    ];
-
-    /// Display label in the group picker.
-    pub fn label(self) -> &'static str {
-        match self {
-            GroupAddTab::Agents => "Agents",
-            GroupAddTab::Snippets => "Snippets",
-            GroupAddTab::Panels => "Panels",
-            GroupAddTab::Extensions => "Extensions",
-            GroupAddTab::Actions => "My actions",
         }
     }
 }
@@ -125,7 +80,7 @@ impl InPane {
     /// Label shown in Settings.
     pub fn label(self) -> &'static str {
         match self {
-            InPane::Send => "Send to pane",
+            InPane::Send => "This pane",
             InPane::NewTab => "New tab",
             InPane::SplitRight => "Split right",
             InPane::SplitDown => "Split down",
@@ -150,64 +105,12 @@ impl InPane {
         }
     }
 
-    pub(super) fn from_opens(opens: Opens) -> InPane {
+    /// Where `opens` is.
+    pub fn from_opens(opens: Opens) -> InPane {
         match opens {
             Opens::NewTab => InPane::NewTab,
             Opens::SplitRight => InPane::SplitRight,
             Opens::SplitDown => InPane::SplitDown,
-        }
-    }
-}
-
-pub(super) fn unpack_does(does: &Does) -> (ActionKind, String, Vec<Placed>, InPane, ChosenIcon, Tint) {
-    match does {
-        Does::Snippet { id, runs, icon, tint } => {
-            let in_pane = match runs {
-                Runs::Sent => InPane::Send,
-                Runs::In(opens) => InPane::from_opens(*opens),
-            };
-            (ActionKind::Snippet, id.clone(), Vec::new(), in_pane, icon.clone(), *tint)
-        }
-        Does::Agent { agent, opens } => {
-            let target = match agent {
-                Agent::Favourite => "favourite".into(),
-                Agent::Entry(id) => id.clone(),
-            };
-            (
-                ActionKind::Agent,
-                target,
-                Vec::new(),
-                InPane::from_opens(*opens),
-                ChosenIcon::Glyph(Glyph::Bolt),
-                Tint::Lime,
-            )
-        }
-        Does::Panel(panel) => (
-            ActionKind::Panel,
-            panel.word().into(),
-            Vec::new(),
-            InPane::NewTab,
-            ChosenIcon::Glyph(Glyph::Bolt),
-            Tint::Lime,
-        ),
-        Does::Extension(repo) => (
-            ActionKind::Extension,
-            repo.clone(),
-            Vec::new(),
-            InPane::NewTab,
-            ChosenIcon::Glyph(Glyph::Bolt),
-            Tint::Lime,
-        ),
-        Does::Builtin(builtin) => (
-            ActionKind::Builtin,
-            builtin.word().into(),
-            Vec::new(),
-            InPane::NewTab,
-            ChosenIcon::Glyph(Glyph::Bolt),
-            Tint::Lime,
-        ),
-        Does::Group { items, icon, tint } => {
-            (ActionKind::Group, String::new(), items.clone(), InPane::NewTab, icon.clone(), *tint)
         }
     }
 }

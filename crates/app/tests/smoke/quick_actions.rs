@@ -11,7 +11,7 @@ fn opens_quick_actions_section(app: &Smoke) {
     }
     app.until("the Quick actions section to pick", |s| button(s, "Settings: Quick actions").is_some());
     app.click_button("Settings: Quick actions");
-    app.until("the Quick actions section", |s| button(s, "+ New action").is_some());
+    app.until("the Quick actions section", |s| button(s, "New group").is_some());
 }
 
 fn scroll_and_click(app: &Smoke, label: &str) {
@@ -34,7 +34,7 @@ fn scroll_and_click(app: &Smoke, label: &str) {
 }
 
 /// Settings → Quick actions form in wide (1440×900) and narrow (700×640)
-/// windows: surface tabs, live preview, snippet icon/tint picker, save, and
+/// windows: surface tabs, live preview, snippet icon/tint picker, create, and
 /// Jump anywhere discovery.
 #[test]
 #[ignore = "needs a display server: just app-smoke"]
@@ -50,21 +50,25 @@ fn quick_actions_form() {
         app.until("snippet loaded", |s| s["snippets"]["items"].as_array().is_some_and(|i| i.len() == 1));
 
         opens_quick_actions_section(&app);
-        app.click_button("+ New action");
+        if button(&app.state(), "Make your own quick action").is_none() {
+            // Narrow, what can be added is behind its button.
+            scroll_and_click(&app, "Add an action");
+        }
+        scroll_and_click(&app, "Make your own quick action");
         app.until("quick action form open", |s| s["quick_actions"]["form"].is_object());
         app.type_text("Deploy check");
-        scroll_and_click(&app, "Target: Target");
-        app.until("target dropdown open", |s| button(s, "Target option: Check").is_some());
-        app.click_button("Target option: Check");
+        scroll_and_click(&app, "Target: Check · snippet");
+        app.until("target dropdown open", |s| button(s, "Target option: Check · snippet").is_some());
+        app.click_button("Target option: Check · snippet");
         scroll_and_click(&app, "Icon: rocket");
         scroll_and_click(&app, "Tint: blue");
         app.until("live preview reflects draft", |s| {
             s["quick_actions"]["preview"].as_array().is_some_and(|p| p.iter().any(|b| b["name"] == "Deploy check"))
         });
         app.keep_shot(label);
-        scroll_and_click(&app, "Save quick action");
-        app.until("quick action saved", |s| {
-            s["quick_actions"]["status"] == "saved" && s["quick_actions"]["form"].is_null()
+        scroll_and_click(&app, "Create quick action");
+        app.until("quick action created", |s| {
+            s["quick_actions"]["status"] == "saved" && s["quick_actions"]["form"]["new"] == false
         });
         app.key("cmd-k");
         app.type_text("Deploy check");

@@ -389,9 +389,11 @@ pub enum Target {
 impl Target {
     /// Whether pressing on it and moving drags it somewhere (shows hand cursor).
     pub fn draggable(&self) -> bool {
-        matches!(
+        let quick_action = matches!(self, Target::QuickActionsSettings(hit) if hit.draggable());
+        let named = matches!(
             self,
             Target::Tab(..) | Target::GroupLabel(_) | Target::Pin { .. } | Target::Group { .. } | Target::Machine(_)
-        )
+        );
+        quick_action || named
     }
 }

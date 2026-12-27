@@ -34,7 +34,7 @@ impl App {
         static NONE: std::sync::OnceLock<windows::WinUi> = std::sync::OnceLock::new();
         let ui = self.wins.get(&self.ui_current).unwrap_or_else(|| NONE.get_or_init(windows::WinUi::default));
         let snippets_status = self.workspace.snippets.said.as_ref().map(form::SaveOutcome::of);
-        let quick_actions_status = quick_actions_outcome(&self.workspace.quick_actions.said);
+        let quick_actions_status = quick_actions_outcome(self.workspace.quick_actions.wrote());
         let (file, status, saving) = match self.workspace.settings_section {
             Section::Snippets => (&self.snippets_file, snippets_status.as_ref(), self.workspace.snippets.is_writing()),
             Section::QuickActions => {
@@ -65,6 +65,10 @@ impl App {
                 problems: &self.workspace.problems,
                 agents: installed_agents(&self.workspace),
                 voices: self.workspace.echo.voices(),
+                quick_drag: match &ui.drag {
+                    Some(Drag::QuickAction(held)) if held.moved() => Some(&**held),
+                    _ => None,
+                },
             }),
             files: files::Editing {
                 renaming: match &ui.field {
@@ -107,6 +111,10 @@ impl App {
                 draft.input_mut(drawn.field).drawn(drawn.room);
                 draft.reveal = false;
             }
+        }
+        if let Some(drawn) = &scene.quick_actions {
+            self.workspace.quick_actions.panel_scroll = drawn.panel_scroll.0;
+            self.workspace.quick_actions.panel_covers = drawn.covers;
         }
         // The chat panel's list, held within what there is.
         if let Some((most, _)) = scene.chat_most {
@@ -201,8 +209,8 @@ impl App {
     }
 }
 
-fn quick_actions_outcome(said: &Option<Result<(), String>>) -> Option<form::SaveOutcome> {
-    said.as_ref().map(|r| match r {
+fn quick_actions_outcome(wrote: Option<&Result<(), String>>) -> Option<form::SaveOutcome> {
+    wrote.map(|r| match r {
         Ok(()) => form::SaveOutcome::Saved,
         Err(why) => form::SaveOutcome::NotSaved(crate::language::Said::AsSent(format!("couldn't save: {why}"))),
     })

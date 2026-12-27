@@ -18,12 +18,13 @@ async fn open_quick_actions_settings(alice: &Person) -> Result<()> {
     alice.presses("cmd-,").await?;
     alice.sees_button("Settings: Quick actions").await?;
     alice.clicks("Settings: Quick actions").await?;
-    alice.sees_button("+ New action").await
+    alice.sees_button("Make your own quick action").await
 }
 
 /// S-215: Settings → Quick actions UI: live preview, snippet icon/tint picker,
-/// hand-written snippet id assignment, custom SVG validation, reorder/reset,
-/// delete confirmation, and unsaved-draft protection.
+/// hand-written snippet id assignment, custom SVG validation, adding,
+/// reordering, removing and resetting with undo, delete confirmation, and
+/// unsaved-draft protection.
 #[scenario(id = "S-215", tags = ["app"])]
 async fn settings_quick_actions_ui_preview_icons_and_draft_guard(w: &mut World) -> Result<()> {
     let (_laptop, alice, _work) = alice_at_a_shell(w).await?;
@@ -33,34 +34,43 @@ async fn settings_quick_actions_ui_preview_icons_and_draft_guard(w: &mut World) 
     alice.sees_snippets(&[("Checks", "echo checks-ok")]).await?;
 
     open_quick_actions_settings(&alice).await?;
-    create_snippet_action_and_check_preview(&alice).await?;
+    draft_snippet_action_and_check_preview(&alice).await?;
+    create_the_drafted_action(&alice).await?;
     verify_custom_icon_bounds_and_upload(&alice).await?;
     verify_panel_reorder_remove_add_reset(&alice).await?;
     verify_delete_confirm_and_draft_guard(&alice).await
 }
 
-async fn create_snippet_action_and_check_preview(alice: &Person) -> Result<()> {
-    alice.clicks("+ New action").await?;
-    alice.sees_button("Save quick action").await?;
+async fn draft_snippet_action_and_check_preview(alice: &Person) -> Result<()> {
+    alice.clicks("Make your own quick action").await?;
+    alice.sees_that("a new action's form has the keys", |s| s["quick_actions"]["form"]["new"] == true).await?;
     alice.commits_text("Run checks").await?;
-    alice.clicks("Target: Target").await?;
-    alice.clicks("Target option: Checks").await?;
-    alice.scrolls_to("Icon: rocket").await?;
-    alice.clicks("Icon: rocket").await?;
-    alice.scrolls_to("Tint: blue").await?;
-    alice.clicks("Tint: blue").await?;
+    alice.clicks("Target: Checks · snippet").await?;
+    alice.clicks("Target option: Checks · snippet").await?;
+    picks_the_blue_rocket(alice).await?;
     alice
-        .sees_that("live preview shows draft with rocket/blue", |s| {
+        .sees_that("the picture shows the draft with rocket/blue before it is created", |s| {
             s["quick_actions"]["form"]["icon"] == "rocket"
                 && s["quick_actions"]["form"]["tint"] == "blue"
+                && s["quick_actions"]["items"].as_array().is_some_and(Vec::is_empty)
                 && s["quick_actions"]["preview"].as_array().is_some_and(|p| p.iter().any(|b| b["name"] == "Run checks"))
         })
-        .await?;
-    alice.scrolls_to("Save quick action").await?;
-    alice.clicks("Save quick action").await?;
+        .await
+}
+
+async fn picks_the_blue_rocket(alice: &Person) -> Result<()> {
+    alice.scrolls_the_panel_to("Icon: rocket").await?;
+    alice.clicks("Icon: rocket").await?;
+    alice.scrolls_the_panel_to("Tint: blue").await?;
+    alice.clicks("Tint: blue").await
+}
+
+async fn create_the_drafted_action(alice: &Person) -> Result<()> {
+    alice.scrolls_the_panel_to("Create quick action").await?;
+    alice.clicks("Create quick action").await?;
     alice
-        .sees_that("saved action and assigned snippet id", |s| {
-            s["quick_actions"]["form"].is_null()
+        .sees_that("the action is made, selected, and the snippet has an id", |s| {
+            s["quick_actions"]["form"]["new"] == false
                 && s["quick_actions"]["items"].as_array().is_some_and(|i| i.iter().any(|a| a["label"] == "Run checks"))
                 && s["snippets"]["items"][0]["id"].as_str().is_some_and(|id| !id.starts_with('~'))
         })
@@ -82,8 +92,7 @@ fn write_sample_icons() -> Result<(std::path::PathBuf, std::path::PathBuf, std::
 
 async fn verify_custom_icon_bounds_and_upload(alice: &Person) -> Result<()> {
     let (dir, good, bad) = write_sample_icons()?;
-    alice.clicks("Edit Run checks").await?;
-    alice.sees_button("Save quick action").await?;
+    alice.clicks("Quick action: Run checks").await?;
     alice.does("quick_action.add-icon", &[bad.to_string_lossy().as_ref()]).await?;
     alice
         .sees_that("invalid icon refused with error in form", |s| s["quick_actions"]["form"]["error"].is_string())
@@ -96,52 +105,36 @@ async fn verify_custom_icon_bounds_and_upload(alice: &Person) -> Result<()> {
         })
         .await?;
     let _ = std::fs::remove_dir_all(&dir);
-    alice.scrolls_to("Save quick action").await?;
-    alice.clicks("Save quick action").await?;
-    alice.sees_that("custom icon draft saved", |s| s["quick_actions"]["form"].is_null()).await
+    alice.sees_that("which is saved at once", |s| s["quick_actions"]["status"] == "saved").await?;
+    anyhow::ensure!(alice.actions_file()?.contains("deploy.svg"), "the icon isn't in actions.toml");
+    Ok(())
+}
+
+fn on_the_pane_bar(s: &serde_json::Value, wanted: &[&str]) -> bool {
+    let rows = s["quick_actions"]["rows"].as_array();
+    rows.is_some_and(|rows| rows.iter().map(|r| r["name"].as_str().unwrap_or_default()).eq(wanted.iter().copied()))
 }
 
 async fn verify_panel_reorder_remove_add_reset(alice: &Person) -> Result<()> {
-    alice.scrolls_to("+ New action").await?;
-    alice.clicks("+ New action").await?;
-    alice.commits_text("My changes").await?;
-    alice.clicks("Kind: Panel").await?;
-    alice.clicks("Target: Target").await?;
-    alice.clicks("Target option: Changes").await?;
-    // Non-snippet actions show no glyph picker (automatic icon only).
+    alice.clicks("Close the panel").await?;
+    alice.clicks("Search actions to add").await?;
+    alice.commits_text("changes").await?;
+    alice.clicks("Add Changes").await?;
+    alice.sees_that("Changes is added last", |s| on_the_pane_bar(s, &["Run checks", "Changes"])).await?;
+    alice.clicks("Quick action: Changes").await?;
+    // What isn't a snippet has its own icon.
     alice.sees_no_button_like("Icon: rocket").await?;
-    alice.scrolls_to("Save quick action").await?;
-    alice.clicks("Save quick action").await?;
-    alice
-        .sees_that("two actions placed on pane_bar", |s| {
-            s["quick_actions"]["surfaces"]["pane_bar"].as_array().is_some_and(|l| l.len() == 2)
-        })
-        .await?;
-    alice.scrolls_to("Move My changes up").await?;
-    alice.clicks("Move My changes up").await?;
-    alice
-        .sees_that("My changes moved first in preview", |s| s["quick_actions"]["preview"][0]["name"] == "My changes")
-        .await?;
-    alice.clicks("Remove My changes").await?;
-    alice
-        .sees_that("My changes unplaced but still defined", |s| {
-            s["quick_actions"]["surfaces"]["pane_bar"].as_array().is_some_and(|l| l.len() == 1)
-                && s["quick_actions"]["items"].as_array().is_some_and(|i| i.len() == 2)
-        })
-        .await?;
-    alice.clicks("Add My changes").await?;
-    alice
-        .sees_that("My changes re-added to pane_bar", |s| {
-            s["quick_actions"]["surfaces"]["pane_bar"].as_array().is_some_and(|l| l.len() == 2)
-        })
-        .await?;
+    alice.presses("alt-up").await?;
+    alice.sees_that("the keys move it up", |s| on_the_pane_bar(s, &["Changes", "Run checks"])).await?;
+    alice.clicks("Remove Changes from Pane bar").await?;
+    alice.sees_that("it is off the pane bar", |s| on_the_pane_bar(s, &["Run checks"])).await?;
+    alice.clicks("Undo that").await?;
+    alice.sees_that("and back, undone", |s| on_the_pane_bar(s, &["Changes", "Run checks"])).await?;
     alice.scrolls_to("Reset Pane bar").await?;
     alice.clicks("Reset Pane bar").await?;
-    alice
-        .sees_that("Reset clears pane_bar back to default empty list", |s| {
-            s["quick_actions"]["surfaces"]["pane_bar"].as_array().is_some_and(Vec::is_empty)
-        })
-        .await
+    alice.sees_that("reset, it has its default, nothing", |s| on_the_pane_bar(s, &[])).await?;
+    alice.undoes().await?;
+    alice.sees_that("a reset is undone too", |s| on_the_pane_bar(s, &["Changes", "Run checks"])).await
 }
 
 async fn verify_delete_confirm_and_draft_guard(alice: &Person) -> Result<()> {
@@ -150,10 +143,8 @@ async fn verify_delete_confirm_and_draft_guard(alice: &Person) -> Result<()> {
 }
 
 async fn verify_delete_confirm(alice: &Person) -> Result<()> {
-    alice.scrolls_to("Edit Run checks").await?;
-    alice.clicks("Edit Run checks").await?;
-    alice.scrolls_to("Delete Run checks").await?;
-    alice.clicks("Delete Run checks").await?;
+    alice.clicks_while_pointing_at("Quick action: Run checks", "Options for Run checks").await?;
+    alice.clicks("Delete everywhere…").await?;
     alice
         .sees_that("Delete asks confirmation naming the action", |s| {
             s["prompt"]["text"].as_str().is_some_and(|t| t.contains("Run checks"))
@@ -168,8 +159,7 @@ async fn verify_delete_confirm(alice: &Person) -> Result<()> {
 }
 
 async fn verify_unsaved_draft_guard(alice: &Person) -> Result<()> {
-    alice.scrolls_to("+ New action").await?;
-    alice.clicks("+ New action").await?;
+    alice.clicks("Make your own quick action").await?;
     alice.commits_text("Unsaved draft").await?;
     alice.clicks("Settings: General").await?;
     alice
