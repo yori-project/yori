@@ -16,6 +16,8 @@ pub enum Surface {
     PaneBar,
     /// The new-tab menu.
     NewTabMenu,
+    /// A machine's row in the sidebar.
+    Machine,
     /// A pin's row in the sidebar.
     Pin,
     /// A folder's row in the sidebar.
@@ -26,12 +28,26 @@ pub enum Surface {
 
 impl Surface {
     /// Every one.
-    pub const ALL: [Surface; 6] =
-        [Surface::TopBar, Surface::PaneBar, Surface::NewTabMenu, Surface::Pin, Surface::Folder, Surface::File];
+    pub const ALL: [Surface; 7] = [
+        Surface::TopBar,
+        Surface::PaneBar,
+        Surface::NewTabMenu,
+        Surface::Machine,
+        Surface::Pin,
+        Surface::Folder,
+        Surface::File,
+    ];
 
     /// The order shown in Settings → Quick actions.
-    pub const UI_ORDER: [Surface; 6] =
-        [Surface::TopBar, Surface::PaneBar, Surface::NewTabMenu, Surface::Pin, Surface::Folder, Surface::File];
+    pub const UI_ORDER: [Surface; 7] = [
+        Surface::TopBar,
+        Surface::PaneBar,
+        Surface::NewTabMenu,
+        Surface::Machine,
+        Surface::Pin,
+        Surface::Folder,
+        Surface::File,
+    ];
 
     /// Its human-readable label in Settings.
     pub fn label(self) -> &'static str {
@@ -39,6 +55,7 @@ impl Surface {
             Surface::TopBar => "Top bar",
             Surface::PaneBar => "Pane bar",
             Surface::NewTabMenu => "Tabs +",
+            Surface::Machine => "Machine",
             Surface::Pin => "Pin",
             Surface::Folder => "Folder",
             Surface::File => "File",
@@ -51,6 +68,7 @@ impl Surface {
             Surface::TopBar => "top_bar",
             Surface::PaneBar => "pane_bar",
             Surface::NewTabMenu => "new_tab_menu",
+            Surface::Machine => "machine",
             Surface::Pin => "pin",
             Surface::Folder => "folder",
             Surface::File => "file",
@@ -60,7 +78,7 @@ impl Surface {
     /// Whether it is a row of the sidebar, whose list is under
     /// `[surfaces.sidebar]`.
     pub fn is_row(self) -> bool {
-        matches!(self, Surface::Pin | Surface::Folder | Surface::File)
+        matches!(self, Surface::Machine | Surface::Pin | Surface::Folder | Surface::File)
     }
 
     /// What it shows until the person says otherwise.
@@ -68,6 +86,7 @@ impl Surface {
         let builtin = Placed::Builtin;
         match self {
             Surface::TopBar | Surface::PaneBar | Surface::NewTabMenu => Vec::new(),
+            Surface::Machine => vec![Placed::Panel(Panel::Folders), builtin(Builtin::NewTerminal)],
             Surface::Pin => {
                 vec![builtin(Builtin::OpenEditor), builtin(Builtin::NewTerminal), Placed::FavouriteAgent]
             }

@@ -13,7 +13,9 @@ use crate::model::machines::{MachineId, MachineView, Reach};
 use crate::model::sidebar::{self as rows};
 use crate::model::theme::{Rgba, UiColours};
 use crate::model::workspace::Workspace;
+use crate::model::workspace::quick_actions::{ActionRow, MoreAnchor, PressedAt};
 use crate::ui::canvas::Canvas;
+use crate::ui::files::{PlacedRow, draw_placed, place_buttons, push_placed_hits};
 use crate::ui::row_look;
 use crate::ui::scene::{Look, Scene, Target, baseline};
 use crate::ui::text::{Face, Fonts};
@@ -38,26 +40,18 @@ pub(super) fn machine_row(
         s.rect(row, ui.selected.with_alpha(0.6), row_look::RADIUS);
     }
     machine_icon(s, device(m), row.x + 4.0, row.y + (rows::ROW - 16.0) / 2.0, 16.0, state_colour(look, &m.reach));
-    let row_hovered = [
-        target.clone(),
-        Target::Star(m.id.clone()),
-        Target::Folders(m.id.clone()),
-        Target::MachineTerminal(m.id.clone()),
-        Target::MachineWorktrees(m.id.clone()),
-        Target::HiddenFiles(m.id.clone()),
-    ]
-    .iter()
-    .any(|t| look.hover.as_ref() == Some(t));
-    let mut c = Canvas { s: &mut *s, look, fonts: &mut *fonts };
-    // The buttons at the end, right to left: a terminal in its home
-    // (`>_`), its folders, and the eye; or "Remove…". The star is beside
-    // its name.
     let trusted = !matches!(m.reach, Reach::NotTrusted { .. });
-    let button = if trusted { buttons(&mut c, w, m, row) } else { remove_button(&mut c, m, row) };
+    let action_row = ActionRow::Machine { machine: m.id.clone() };
+    let placed = machine_placed(w, m, &action_row, row, trusted);
+    let row_hovered = is_machine_hovered(w, look, m, &action_row, &placed);
+    let mut c = Canvas { s: &mut *s, look, fonts: &mut *fonts };
+    let button = if trusted {
+        buttons(&mut c, w, MachineButtons { m, row, action_row: &action_row, placed: &placed })
+    } else {
+        remove_button(&mut c, m, row)
+    };
     let button = update_button(&mut c, w, m, (row, button));
     let end = path_mark(c.s, look, m, (row, button.x - 8.0), row_hovered);
-    // Its text 26 px in, where its rows' icons go; the star
-    // just after it.
     let name_x = row.x + 26.0;
     let said = if rows::machine_two_lines(m) {
         two_lines(&mut c, m, (row, name_x, end), now)
@@ -70,58 +64,79 @@ pub(super) fn machine_row(
     let tooltip = if said.name.is_cut() { fit::with_words(Some(m.label()), tooltip) } else { tooltip };
     let words = said.words.map(|words| words.text().to_string()).unwrap_or_default();
     s.machine_rows.push(Drawn { machine: m.id.clone(), name: said.name.text().to_string(), words });
-    // The row toggles its sessions and drags to reorder; its
-    // tooltip says its round trip and version, after its name and its
-    // state's words when the row has no room to say them.
     let tooltip = tooltip.map_or_else(Shown::default, |tooltip| look.show(tooltip));
     s.hit_area(Rect::new(row.x, row.y, button.x - row.x, row.h), target, tooltip);
     if trusted {
+        push_placed_hits(s, look, &placed);
         let b = Rect::new(name_x + name_w + 2.0, row.y + (rows::ROW - 18.0) / 2.0, 18.0, 18.0);
         star_button(s, (w, look), m, b, row_hovered);
     }
 }
 
-/// A trusted machine's buttons, right to left: a terminal in its home,
-/// its folders (on machines this home is an Owner of) and the eye, and
-/// its worktrees while it has any. The leftmost.
-fn buttons(c: &mut Canvas, w: &Workspace, m: &MachineView, row: Rect) -> Rect {
-    let ui = c.ui();
-    let add = Rect::new(row.right() - 6.0 - 22.0, row.y + (rows::ROW - 22.0) / 2.0, 22.0, 22.0);
-    let add_t = Target::MachineTerminal(m.id.clone());
-    let add_hovered = c.look.hover.as_ref() == Some(&add_t);
-    if add_hovered {
-        c.s.rect(add, ui.selected, 5.0);
+fn machine_placed(w: &Workspace, m: &MachineView, action_row: &ActionRow, row: Rect, trusted: bool) -> PlacedRow {
+    if !trusted {
+        return PlacedRow(Vec::new());
     }
-    let colour = if add_hovered { ui.text } else { ui.pane_bar_text };
-    crate::ui::files::terminal_icon(c.s, add.x + 5.0, add.y + 5.0, 12.0, colour);
-    c.s.hit_area(add, add_t, c.look.show(machines::new_terminal_on(m.label())));
-    let mut leftmost = if m.is_shared() { add } else { folder_buttons(c, w, m, add) };
-    if let Some(count) = w.worktrees_count(&m.id) {
-        let at = (leftmost.x - 2.0, row.y + rows::ROW / 2.0);
-        leftmost = crate::ui::worktrees::sidebar_icon(c.s, c.look, c.fonts, (m, count), at);
+    place_buttons(w, action_row, Rect::new(row.x, row.y, row.w - 2.0, rows::ROW), &m.name, &m.name)
+}
+
+fn is_machine_hovered(w: &Workspace, look: &Look, m: &MachineView, action_row: &ActionRow, placed: &PlacedRow) -> bool {
+    let fixed = [
+        Target::Machine(m.id.clone()),
+        Target::Star(m.id.clone()),
+        Target::MachineWorktrees(m.id.clone()),
+        Target::HiddenFiles(m.id.clone()),
+    ];
+    fixed.iter().any(|t| look.hover.as_ref() == Some(t))
+        || placed.0.iter().any(|s| look.hover.as_ref() == Some(&s.target))
+        || w.row_has_quick_menu(action_row)
+}
+
+struct MachineButtons<'a> {
+    m: &'a MachineView,
+    row: Rect,
+    action_row: &'a ActionRow,
+    placed: &'a PlacedRow,
+}
+
+/// A trusted machine's buttons, right to left: its quick actions, the
+/// hidden-files eye while folders or pins are open, and its worktrees while
+/// it has any. The leftmost.
+fn buttons(c: &mut Canvas, w: &Workspace, b: MachineButtons<'_>) -> Rect {
+    let btn_y = b.row.y + (rows::ROW - 22.0) / 2.0;
+    let mut leftmost = Rect::new(b.row.right() - 6.0, btn_y, 0.0, 22.0);
+    if !b.placed.is_empty() {
+        let more_open = w.win().quick_more.as_ref().is_some_and(|m| m.from == MoreAnchor::Row(b.action_row.clone()));
+        let open_group = w
+            .win()
+            .quick_group
+            .as_ref()
+            .filter(|g| g.at == PressedAt::Row(b.action_row.clone()))
+            .map(|g| g.id.as_str());
+        draw_placed(c, b.placed, more_open, open_group);
+        leftmost = Rect::new(b.placed.leftmost(), btn_y, 0.0, 22.0);
+    }
+    if !b.m.is_shared() {
+        leftmost = hidden_files_button(c, w, b.m, leftmost);
+    }
+    if let Some(count) = w.worktrees_count(&b.m.id) {
+        let at = (leftmost.x - 2.0, b.row.y + rows::ROW / 2.0);
+        leftmost = crate::ui::worktrees::sidebar_icon(c.s, c.look, c.fonts, (b.m, count), at);
     }
     leftmost
 }
 
-/// Its folders button (the board's), and left of it, while its folders
-/// are shown or any of its pins shows its files, the eye for its hidden
-/// files; left of `right`. The leftmost.
-fn folder_buttons(c: &mut Canvas, w: &Workspace, m: &MachineView, right: Rect) -> Rect {
+/// Left of `right`, while this machine's folders are shown or any of its pins
+/// shows its files, the eye for its hidden files. The leftmost.
+fn hidden_files_button(c: &mut Canvas, w: &Workspace, m: &MachineView, right: Rect) -> Rect {
     let ui = c.ui();
     let shown = w.folders_shown(&m.id);
-    let b = Rect::new(right.x - 2.0 - 22.0, right.y, 22.0, 22.0);
-    let hit = Target::Folders(m.id.clone());
-    let hovered = c.look.hover.as_ref() == Some(&hit);
-    crate::ui::files::folders_button(c.s, c.look, b, shown, hovered);
-    let label =
-        if shown { sidebar::hide_folders(Theirs::name(&m.name)) } else { sidebar::show_folders(Theirs::name(&m.name)) };
-    c.s.hit_area(b, hit, c.look.show(label));
     let tree = w.files.trees.get(&m.id);
     if !shown && !tree.is_some_and(|t| t.open_pins().next().is_some()) {
-        return b;
+        return right;
     }
     let hidden = tree.is_some_and(|t| t.hidden);
-    let e = Rect::new(b.x - 2.0 - 22.0, b.y, 22.0, 22.0);
+    let e = Rect::new(right.x - 2.0 - 22.0, right.y, 22.0, 22.0);
     let eye = Target::HiddenFiles(m.id.clone());
     if c.look.hover.as_ref() == Some(&eye) {
         c.s.rect(e, ui.selected, 5.0);

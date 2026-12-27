@@ -93,6 +93,7 @@ impl Workspace {
             return Some(self.languages.show(&why).text().to_owned());
         }
         match (&spot.row, spot.pane) {
+            (Some(row), _) if row.surface == Surface::Machine => None,
             (Some(row), _) => row.folder.as_ref().err().cloned(),
             (None, Some(pane)) => self.pane_takes_no_tab(pane),
             (None, None) => self.takes_no_tab(),

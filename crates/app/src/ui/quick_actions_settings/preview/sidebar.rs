@@ -21,12 +21,15 @@ pub(super) fn draw(c: &mut Canvas, shot: Shot, at: Rect) {
     let card = at.inset(0.0, 0.0, -24.0, 0.0);
     c.s.rect(card, window::card(c), 18.0);
     let row = |i: usize| Rect::new(at.x + 6.0, at.y + 10.0 + i as f32 * ROW, at.w - 12.0, ROW);
-    faded(c, DIMMED, |c| {
-        let machine = row(0);
-        screen(c.s, machine.x + 8.0, machine.y + 8.0, 12.0, ui.label);
-        let bold = set(c, Face::UiSemibold, 13.0, ui.secondary);
-        text(c, machine.inset(0.0, 4.0, 0.0, 31.0), bold, "studio");
-    });
+    let machine = row(0);
+    if shot.surface == Surface::Machine {
+        let shades = Shades::of(ui);
+        window::spotlight(c, machine, shades.hover, 10.0);
+        draw_machine_entry(c, machine);
+        row_buttons(c, shot, machine);
+    } else {
+        faded(c, DIMMED, |c| draw_machine_entry(c, machine));
+    }
     for (i, surface) in [Surface::Pin, Surface::Folder, Surface::File].into_iter().enumerate() {
         if surface == shot.surface {
             let shades = Shades::of(ui);
@@ -37,6 +40,13 @@ pub(super) fn draw(c: &mut Canvas, shot: Shot, at: Rect) {
             faded(c, DIMMED, |c| entry(c, surface, row(i + 1)));
         }
     }
+}
+
+fn draw_machine_entry(c: &mut Canvas, machine: Rect) {
+    let ui = c.ui();
+    screen(c.s, machine.x + 8.0, machine.y + 8.0, 12.0, ui.label);
+    let bold = set(c, Face::UiSemibold, 13.0, ui.secondary);
+    text(c, machine.inset(0.0, 4.0, 0.0, 31.0), bold, "studio");
 }
 
 fn entry(c: &mut Canvas, surface: Surface, at: Rect) {

@@ -9,6 +9,7 @@ mod editing;
 mod flyout;
 mod group;
 mod jump;
+mod look;
 mod more;
 mod new_tab;
 mod run;

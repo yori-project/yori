@@ -111,7 +111,7 @@ fn row_tip(name: &str, on: &str, open: bool) -> Message {
 
 /// One placed button on a sidebar row: its rect, click target, tooltip, and
 /// either a quick action or the `···` overflow trigger.
-pub(super) struct PlacedSlot {
+pub(in crate::ui) struct PlacedSlot {
     pub rect: Rect,
     pub target: Target,
     pub tip: Said,
@@ -119,7 +119,7 @@ pub(super) struct PlacedSlot {
 }
 
 /// The buttons laid out left-to-right at the right edge of a sidebar row.
-pub(super) struct PlacedRow(pub Vec<PlacedSlot>);
+pub(in crate::ui) struct PlacedRow(pub Vec<PlacedSlot>);
 
 impl PlacedRow {
     pub fn is_empty(&self) -> bool {
@@ -134,7 +134,7 @@ impl PlacedRow {
 /// Resolve and position the inline quick action buttons (plus `···` if
 /// overflowed) for `row` at the right edge of `rect`, left-to-right in list
 /// order.
-pub(super) fn place_buttons(w: &Workspace, row: &ActionRow, rect: Rect, name: &str, on: &str) -> PlacedRow {
+pub(in crate::ui) fn place_buttons(w: &Workspace, row: &ActionRow, rect: Rect, name: &str, on: &str) -> PlacedRow {
     let at = PressedAt::Row(row.clone());
     let all = w.quick_buttons(row.surface(), &at);
     let sw = w.sidebar_shown().width().unwrap_or(w.win().sidebar_width);
@@ -176,7 +176,7 @@ pub(super) fn is_hovered(look: &Look, row: &Target, extra: &Target, placed: &Pla
 }
 
 /// Draw the placed buttons while the row is hovered (or its popover is open).
-pub(super) fn draw_placed(c: &mut Canvas, placed: &PlacedRow, more_open: bool, open_group: Option<&str>) {
+pub(in crate::ui) fn draw_placed(c: &mut Canvas, placed: &PlacedRow, more_open: bool, open_group: Option<&str>) {
     for slot in &placed.0 {
         let hovered = c.look.hover.as_ref() == Some(&slot.target);
         match &slot.button {
@@ -190,7 +190,7 @@ fn draw_placed_button(c: &mut Canvas, rect: Rect, button: &QuickButton, hovered:
     let ui = c.ui();
     let dimmed = button.dimmed.is_some();
     let is_open = matches!(&button.placed, Placed::Action(id) if open_group == Some(id.as_str()));
-    if (hovered && !dimmed) || is_open {
+    if (hovered && !dimmed) || is_open || (button.lit && !dimmed) {
         c.s.rect(rect, ui.selected, 5.0);
     }
     let icon = Rect::new(rect.x + 4.0, rect.y + 4.0, 14.0, 14.0);
@@ -211,7 +211,7 @@ fn draw_placed_more(c: &mut Canvas, rect: Rect, lit: bool) {
 }
 
 /// Register the hit areas for the placed buttons above the row's hit area.
-pub(super) fn push_placed_hits(s: &mut Scene, look: &Look, placed: &PlacedRow) {
+pub(in crate::ui) fn push_placed_hits(s: &mut Scene, look: &Look, placed: &PlacedRow) {
     for slot in &placed.0 {
         s.hit_area(slot.rect, slot.target.clone(), look.show(slot.tip.clone()));
     }

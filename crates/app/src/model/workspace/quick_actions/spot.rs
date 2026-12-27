@@ -12,6 +12,11 @@ use yori_client::PinId;
 /// A sidebar row with quick actions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActionRow {
+    /// A machine's header row.
+    Machine {
+        /// Its machine.
+        machine: MachineId,
+    },
     /// A pin's.
     Pin {
         /// Its machine.
@@ -32,6 +37,7 @@ impl ActionRow {
     /// The surface whose list it shows.
     pub fn surface(&self) -> Surface {
         match self {
+            ActionRow::Machine { .. } => Surface::Machine,
             ActionRow::Pin { .. } => Surface::Pin,
             ActionRow::Entry { folder: true, .. } => Surface::Folder,
             ActionRow::Entry { folder: false, .. } => Surface::File,
@@ -41,7 +47,7 @@ impl ActionRow {
     /// Its machine.
     pub fn machine(&self) -> &MachineId {
         match self {
-            ActionRow::Pin { machine, .. } => machine,
+            ActionRow::Machine { machine } | ActionRow::Pin { machine, .. } => machine,
             ActionRow::Entry { at, .. } => &at.machine,
         }
     }
@@ -126,6 +132,9 @@ impl Workspace {
     pub(super) fn spot(&self, at: &PressedAt) -> Option<Spot> {
         let top_bar = matches!(at, PressedAt::TopBar);
         let (machine, row, pane, pane_bar, new_tab_menu) = match at {
+            PressedAt::Row(ActionRow::Machine { machine }) => {
+                (machine.clone(), Some(self.machine_spot(machine)?), None, false, false)
+            }
             PressedAt::Row(ActionRow::Pin { machine, pin }) => {
                 (machine.clone(), Some(self.pin_spot(machine, *pin)?), None, false, false)
             }
@@ -153,6 +162,14 @@ impl Workspace {
     /// The machine used for Settings previews and Jump fallback: starred, else local.
     pub fn preview_machine(&self) -> MachineId {
         self.machines.starred_now().map(|m| m.id.clone()).unwrap_or_else(|_| self.machines.local_id().clone())
+    }
+
+    fn machine_spot(&self, machine: &MachineId) -> Option<RowSpot> {
+        let name = self.machine_view(machine)?.name.clone();
+        let home = self.files.trees.get(machine).and_then(|t| t.home.clone());
+        let path = home.clone().unwrap_or_default();
+        let folder = home.ok_or_else(|| "where that machine's home is isn't known yet".to_string());
+        Some(RowSpot { surface: Surface::Machine, name, path, folder })
     }
 
     fn pin_spot(&self, machine: &MachineId, pin: PinId) -> Option<RowSpot> {

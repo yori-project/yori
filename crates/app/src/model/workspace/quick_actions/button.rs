@@ -4,11 +4,10 @@
 use super::super::Workspace;
 use super::super::ssh::EditorState;
 use super::dimmed::Dimmed;
+pub use super::look::ActionLook;
 use super::spot::{PressedAt, RowSpot, Spot};
-use crate::language::messages::{files, machines, words};
+use crate::language::messages::{files, machines, sidebar, words};
 use crate::language::{Said, Theirs};
-use crate::model::catalog::{Kind, Mark};
-use crate::model::icon::Icon;
 use crate::model::machines::MachineId;
 use crate::model::quick_actions::{
     Agent, Builtin, ChosenIcon, Does, Glyph, Opens, Panel, Placed, REPOSITORIES, Runs, Surface, Tint,
@@ -39,25 +38,6 @@ pub struct QuickButton {
     pub does: Does,
     /// The command it would run.
     pub(super) command: Option<String>,
-}
-
-/// How a quick action looks.
-#[derive(Debug, Clone, PartialEq)]
-pub enum ActionLook {
-    /// One of the app's glyphs for snippets, tinted.
-    Glyph(Glyph, Tint),
-    /// The person's own icon.
-    File(Icon),
-    /// A program's mark.
-    Mark(Mark),
-    /// The app's icon for one of its own buttons.
-    Builtin(Builtin),
-    /// The pushpin, filled: the folder is pinned.
-    Pinned,
-    /// The app's icon for one of its views.
-    Panel(Panel),
-    /// An extension's: the first letter of its name.
-    Letter(char),
 }
 
 impl QuickButton {
@@ -132,17 +112,20 @@ impl Workspace {
         Some(QuickButton { placed: placed.clone(), name, tip, look, dimmed, lit, does, command })
     }
 
-    /// Whether a pane bar toggle target is currently active in this window.
+    /// Whether a pane bar or machine row toggle target is currently active.
     fn is_lit(&self, does: &Does, spot: &Spot) -> bool {
-        if !spot.pane_bar {
+        let on_machine = spot.row.as_ref().is_some_and(|r| r.surface == Surface::Machine);
+        if !spot.pane_bar && !on_machine {
             return false;
         }
         match does {
-            Does::Extension(repo) => {
+            Does::Extension(repo) if spot.pane_bar => {
                 let panel = &self.win().panel;
                 panel.side_visible() && panel.runs(&format!("{REPOSITORIES}{repo}"))
             }
-            Does::Panel(Panel::Chat) => self.session_at(spot).is_ok_and(|key| self.win().chat.get(&key).is_some()),
+            Does::Panel(Panel::Chat) if spot.pane_bar => {
+                self.session_at(spot).is_ok_and(|key| self.win().chat.get(&key).is_some())
+            }
             Does::Panel(Panel::Folders) => self.folders_shown(&spot.machine),
             Does::Group { items, .. } => items.iter().any(|p| self.placed_is_lit(p, spot)),
             _ => false,
@@ -164,38 +147,37 @@ impl Workspace {
 
     fn resolve_placed(&self, placed: &Placed, spot: &Spot) -> Option<(Option<String>, Does)> {
         match placed {
-            Placed::Action(id) => {
-                let action = &self.quick_actions.file.find(id)?.definition;
-                if !action.machines.include(&spot.on) {
-                    return None;
-                }
-                Some((Some(action.label.clone()), action.does.clone()))
-            }
+            Placed::Action(id) => self.resolve_own_action(id, &spot.on),
             Placed::Builtin(builtin) => Some((None, Does::Builtin(*builtin))),
             Placed::FavouriteAgent => Some((None, Does::Agent { agent: Agent::Favourite, opens: Opens::NewTab })),
             Placed::Agent(id) => {
                 let name = self.catalog.get(id).map_or_else(|| id.clone(), |e| e.name.clone());
                 Some((Some(name), Does::Agent { agent: Agent::Entry(id.clone()), opens: Opens::NewTab }))
             }
-            Placed::Panel(panel) => Some((Some(panel_title(*panel).into()), Does::Panel(*panel))),
-            Placed::Snippet(id) => {
-                let snippet = self.snippets.find(id);
-                let name = snippet.map_or_else(|| id.clone(), |s| s.name.clone());
-                let runs =
-                    if snippet.is_some_and(|s| s.targeting.new_tab()) { Runs::In(Opens::NewTab) } else { Runs::Sent };
-                let does =
-                    Does::Snippet { id: id.clone(), runs, icon: ChosenIcon::Glyph(Glyph::Bolt), tint: Tint::Lime };
-                Some((Some(name), does))
-            }
-            Placed::Extension(repo) => {
-                let name = self
-                    .extensions
-                    .iter()
-                    .find(|e| e.repository.strip_prefix(REPOSITORIES) == Some(repo.as_str()))
-                    .map_or_else(|| repo.rsplit('/').next().unwrap_or(repo).to_string(), |e| e.name.clone());
-                Some((Some(name), Does::Extension(repo.clone())))
-            }
+            Placed::Panel(panel) => self.resolve_panel(*panel, spot),
+            Placed::Snippet(id) => Some(self.resolve_snippet(id)),
+            Placed::Extension(repo) => Some((Some(self.extension_name(repo)), Does::Extension(repo.clone()))),
         }
+    }
+
+    fn resolve_own_action(&self, id: &str, on: &str) -> Option<(Option<String>, Does)> {
+        let action = &self.quick_actions.file.find(id)?.definition;
+        action.machines.include(on).then(|| (Some(action.label.clone()), action.does.clone()))
+    }
+
+    fn resolve_panel(&self, panel: Panel, spot: &Spot) -> Option<(Option<String>, Does)> {
+        if panel == Panel::Folders && spot.row.as_ref().is_some_and(|r| r.surface == Surface::Machine) {
+            return (!self.machines.get(&spot.machine).is_some_and(|m| m.is_shared()))
+                .then_some((None, Does::Panel(Panel::Folders)));
+        }
+        Some((Some(panel_title(panel).into()), Does::Panel(panel)))
+    }
+
+    fn resolve_snippet(&self, id: &str) -> (Option<String>, Does) {
+        let snippet = self.snippets.find(id);
+        let name = snippet.map_or_else(|| id.to_string(), |s| s.name.clone());
+        let runs = if snippet.is_some_and(|s| s.targeting.new_tab()) { Runs::In(Opens::NewTab) } else { Runs::Sent };
+        (Some(name), Does::Snippet { id: id.into(), runs, icon: ChosenIcon::Glyph(Glyph::Bolt), tint: Tint::Lime })
     }
 
     fn command_of(&self, does: &Does) -> Option<String> {
@@ -218,7 +200,8 @@ impl Workspace {
                 Ok(entry) => format!("Start {}", entry.name),
                 Err(_) => "Start the favourite agent".to_string(),
             },
-            Does::Snippet { .. } | Does::Panel(_) | Does::Extension(_) | Does::Group { .. } => {
+            Does::Panel(panel) => panel_title(*panel).to_string(),
+            Does::Snippet { .. } | Does::Extension(_) | Does::Group { .. } => {
                 unreachable!("the person's own action has a label")
             }
         }
@@ -228,6 +211,9 @@ impl Workspace {
     fn own_tip(&self, does: &Does, spot: &Spot, dimmed: bool) -> Said {
         let Some(row) = &spot.row else { return Said::AsSent(self.own_name(does, spot)) };
         let (name, on) = (&row.name, &spot.on);
+        if row.surface == Surface::Machine {
+            return self.machine_row_tip(does, spot, on);
+        }
         match does {
             Does::Builtin(Builtin::NewTerminal) => {
                 files::new_terminal_in(Theirs::name(row.folder_words()), Theirs::name(on)).into()
@@ -244,6 +230,23 @@ impl Workspace {
                 Err(_) => Said::AsSent(format!("Start the favourite agent in {} on {on}", row.folder_words())),
             },
             _ => Said::AsSent(format!("{} on {name} on {on}", self.own_name(does, spot))),
+        }
+    }
+
+    fn machine_row_tip(&self, does: &Does, spot: &Spot, on: &str) -> Said {
+        match does {
+            Does::Builtin(Builtin::NewTerminal) => {
+                let label =
+                    self.machine_view(&spot.machine).map(|m| m.label()).unwrap_or_else(|| Theirs::name(on).into());
+                machines::new_terminal_on(label).into()
+            }
+            Does::Panel(Panel::Folders) => if self.folders_shown(&spot.machine) {
+                sidebar::hide_folders(Theirs::name(on))
+            } else {
+                sidebar::show_folders(Theirs::name(on))
+            }
+            .into(),
+            _ => Said::AsSent(format!("{} on {on}", self.own_name(does, spot))),
         }
     }
 
@@ -266,51 +269,19 @@ impl Workspace {
     }
 
     /// Whether the folder `spot` pins is pinned.
-    fn pinned_at(&self, spot: &Spot) -> bool {
+    pub(super) fn pinned_at(&self, spot: &Spot) -> bool {
         self.pinnable_at(spot).is_ok_and(|folder| self.pin_of_folder(&spot.machine, &folder).is_some())
     }
 
     fn pin_words(&self, spot: &Spot) -> &'static str {
         if self.pinned_at(spot) { "Unpin" } else { "Pin" }
     }
-
-    pub(super) fn look_of(&self, does: &Does, spot: &Spot) -> ActionLook {
-        match does {
-            Does::Snippet { icon: ChosenIcon::Glyph(glyph), tint, .. }
-            | Does::Group { icon: ChosenIcon::Glyph(glyph), tint, .. } => ActionLook::Glyph(*glyph, *tint),
-            Does::Snippet { icon: ChosenIcon::File(file), tint, .. }
-            | Does::Group { icon: ChosenIcon::File(file), tint, .. } => {
-                let icons = &self.quick_actions.icons;
-                let own = icons.iter().find(|i| &i.file == file).map(|i| ActionLook::File(i.icon.clone()));
-                own.unwrap_or(ActionLook::Glyph(Glyph::Bolt, *tint))
-            }
-            Does::Agent { agent, .. } => ActionLook::Mark(self.agent_mark(agent, &spot.machine)),
-            Does::Panel(panel) => ActionLook::Panel(*panel),
-            Does::Extension(repository) => ActionLook::Letter(initial(repository)),
-            Does::Builtin(Builtin::OpenEditor) => {
-                let mark = self.pin_editor(&spot.machine).filter(|(e, _)| e.mark.icon.is_some());
-                mark.map_or(ActionLook::Builtin(Builtin::OpenEditor), |(e, _)| ActionLook::Mark(e.mark.clone()))
-            }
-            Does::Builtin(Builtin::PinToggle) if self.pinned_at(spot) => ActionLook::Pinned,
-            Does::Builtin(builtin) => ActionLook::Builtin(*builtin),
-        }
-    }
-
-    /// The mark of `agent`, installed on `machine` or not.
-    fn agent_mark(&self, agent: &Agent, machine: &MachineId) -> Mark {
-        let named = match agent {
-            Agent::Entry(id) => Some(id.as_str()),
-            Agent::Favourite => self.agent.as_deref(),
-        };
-        let entry = self.agent_at(agent, machine).ok();
-        let entry = entry.or_else(|| self.catalog.get(named?).filter(|e| e.kind == Kind::Agent));
-        entry.map_or_else(Mark::generic, |e| e.mark.clone())
-    }
 }
 
 /// The person's `label` at `spot`.
 fn labelled(label: &str, spot: &Spot) -> String {
     match &spot.row {
+        Some(row) if row.surface == Surface::Machine => format!("{label} on {}", spot.on),
         Some(row) => format!("{label} in {} on {}", row.folder_words(), spot.on),
         None => label.to_string(),
     }
@@ -335,12 +306,6 @@ fn shortened(command: &str) -> String {
     let line = lines.first().map(String::as_str).unwrap_or_default();
     let cut: String = line.chars().take(SHOWN).collect();
     if more > 0 || cut.len() < line.len() { format!("{cut}…") } else { cut }
-}
-
-/// The first letter of the name in `owner/name`.
-fn initial(repository: &str) -> char {
-    let name = repository.rsplit('/').next().unwrap_or(repository);
-    name.chars().next().unwrap_or('?').to_ascii_uppercase()
 }
 
 /// Human-readable title for a panel target.

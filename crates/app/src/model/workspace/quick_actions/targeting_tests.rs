@@ -281,3 +281,46 @@ fn top_bar_targeted_snippets_run_on_live_shell_pane() {
         "expected agent_prompt to launch Claude Code in a new tab"
     );
 }
+
+#[test]
+fn machine_row_quick_actions_default_and_run_on_that_machine() {
+    let toml = "\
+[[action]]
+id = \"ops\"
+label = \"\"
+kind = \"group\"
+items = [\"snippet:check\", \"panel:worktrees\"]
+
+[surfaces.sidebar]
+machine = [\"panel:folders\", \"builtin:new-terminal\", \"ops\"]
+";
+    let mut w = workspace_with(toml);
+    let local = w.machines.local_id().clone();
+    w.snippets.list.push(Snippet {
+        handle: "check".into(),
+        name: "Check".into(),
+        command: "just check".into(),
+        targeting: Targeting::default(),
+    });
+    w.on_looked(&local, Ok(Installed { paths: Default::default(), shell: Some("/bin/zsh".into()) }));
+    w.on_sessions(Vec::new());
+
+    let at = PressedAt::Row(ActionRow::Machine { machine: local.clone() });
+    let buttons = w.quick_buttons(Surface::Machine, &at);
+    assert_eq!(buttons.len(), 3);
+    assert_eq!(w.languages.show(&buttons[0].tip).text(), "Show folders on macbook");
+    assert_eq!(w.languages.show(&buttons[1].tip).text(), "New terminal on This machine");
+    assert!(buttons[2].does.is_group());
+
+    let members = w.group_buttons("ops", &at);
+    assert_eq!(members.len(), 2);
+    assert_eq!(members[0].dimmed, None, "machine row snippet must be runnable without home listed");
+
+    w.effects.clear();
+    w.run_quick_action(&Placed::Snippet("check".into()), &at).unwrap();
+    assert!(
+        w.effects.iter().any(|e| matches!(e, Effect::Start { machine, what, .. } if *machine == local && what.command.as_ref().is_some_and(|c| c.iter().any(|a| a.contains("just check"))))),
+        "expected snippet to start a new session on that machine: {:?}",
+        w.effects
+    );
+}

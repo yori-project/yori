@@ -8,7 +8,7 @@ use crate::model::catalog;
 use crate::model::commands::Command;
 use crate::model::layout::{Axis, PaneId};
 use crate::model::machines::MachineId;
-use crate::model::quick_actions::{Agent, Builtin, Does, Opens, Panel, Placed, REPOSITORIES, Runs};
+use crate::model::quick_actions::{Agent, Builtin, Does, Opens, Panel, Placed, REPOSITORIES, Runs, Surface};
 use crate::model::run::Run;
 use crate::model::snippets::SnippetTarget;
 use std::path::PathBuf;
@@ -135,10 +135,12 @@ impl Workspace {
         res.map_err(|why| self.languages.show(&why).text().to_owned())
     }
 
-    /// Open a terminal at `spot` that runs `run`: a row's in its folder, else
-    /// a tab in the focused pane's session.
+    /// Open a terminal at `spot` that runs `run`: a machine row's in a new
+    /// session on that machine, a pin/folder/file row's in its folder, else a
+    /// tab in the focused pane's session.
     fn open_quick_terminal(&mut self, spot: &Spot, run: Run) -> Result<(), String> {
         let res = match &spot.row {
+            Some(row) if row.surface == Surface::Machine => self.new_session_on(spot.machine.clone(), run).map(drop),
             Some(row) => self.new_tab_running_in(&spot.machine, &row.folder.clone()?, run),
             None => self.new_tab_in_session(run),
         };
@@ -188,6 +190,7 @@ impl Workspace {
     /// several to choose from, is asked about first.
     fn start_quick_agent(&mut self, agent: &Agent, opens: Opens, spot: &Spot) -> Result<(), String> {
         if let (Agent::Favourite, Some(row)) = (agent, &spot.row)
+            && row.surface != Surface::Machine
             && self.needs_preferred_agent(&spot.machine)
         {
             return self

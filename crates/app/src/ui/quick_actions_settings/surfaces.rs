@@ -7,7 +7,7 @@ use crate::model::quick_actions::Surface;
 use crate::model::workspace::Workspace;
 use crate::ui::canvas::Canvas;
 
-/// The six surfaces on one track, over `column`'s top: where it ends.
+/// The seven surfaces on one track, over `column`'s top: where it ends.
 pub(super) fn switcher(c: &mut Canvas, w: &Workspace, column: Rect) -> f32 {
     let choice = |surface: Surface| Choice {
         words: surface.label().into(),
@@ -25,6 +25,7 @@ pub(super) fn heading(surface: Surface) -> &'static str {
         Surface::TopBar => "On the top bar",
         Surface::PaneBar => "On the pane bar",
         Surface::NewTabMenu => "In the + menu",
+        Surface::Machine => "On machines",
         Surface::Pin => "On pins",
         Surface::Folder => "On folders",
         Surface::File => "On files",
@@ -37,6 +38,7 @@ pub(super) fn whereabouts(surface: Surface) -> &'static str {
         Surface::TopBar => "Beside Jump anywhere, for the focused pane.",
         Surface::PaneBar => "On every pane, before chat and split.",
         Surface::NewTabMenu => "Above Terminal, when you open a tab.",
+        Surface::Machine => "On each machine row in the sidebar. The first four show.",
         Surface::Pin => "When you point at a pinned folder. The first four show.",
         Surface::Folder => "When you point at a folder. The first four show.",
         Surface::File => "When you point at a file. The first four show.",

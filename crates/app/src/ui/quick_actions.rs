@@ -4,7 +4,7 @@
 //! row's `···` overflow popover.
 
 use super::canvas::Canvas;
-use super::files::{code_icon, copy_icon, pin_icon, terminal_icon};
+use super::files::{code_icon, copy_icon, folder_icon, pin_icon, terminal_icon};
 use super::menu_look::{self, Lit};
 use super::scene::{Item, Look, Scene, Target, baseline};
 use super::text::{Face, Fonts};
@@ -99,6 +99,16 @@ pub(in crate::ui) fn draw_action_look(c: &mut Canvas, look: &ActionLook, icon: R
             let pad = (icon.w - 12.0).max(0.0) / 2.0;
             pin_icon(c.s, icon.x + pad, icon.y + pad, icon.w.min(12.0), true, ui.secondary.with_alpha(alpha));
         }
+        ActionLook::Folders => {
+            let sz = icon.w.min(12.0);
+            folder_icon(
+                c.s,
+                icon.x + (icon.w - sz) / 2.0,
+                icon.y + (icon.h - sz) / 2.0,
+                sz,
+                ui.secondary.with_alpha(alpha),
+            );
+        }
         ActionLook::Panel(panel) => {
             let colour = ui.blue;
             c.s.boxed(icon, colour.with_alpha(0.14 * alpha), colour.with_alpha(0.34 * alpha), 1.0, radius);
@@ -143,6 +153,11 @@ fn draw_builtin(s: &mut Scene, builtin: Builtin, r: Rect, colour: Rgba) {
 }
 
 fn draw_panel_glyph(s: &mut Scene, panel: Panel, r: Rect, colour: Rgba) {
+    if panel == Panel::Folders {
+        let sz = r.w.min(r.h);
+        folder_icon(s, r.x + (r.w - sz) / 2.0, r.y + (r.h - sz) / 2.0, sz, colour);
+        return;
+    }
     let glyph = match panel {
         Panel::Changes => Glyph::Git,
         Panel::Worktrees => Glyph::Package,
@@ -150,7 +165,7 @@ fn draw_panel_glyph(s: &mut Scene, panel: Panel, r: Rect, colour: Rgba) {
         Panel::Chat => Glyph::Eye,
         Panel::Agents => Glyph::Star,
         Panel::Settings => Glyph::Wrench,
-        Panel::Folders => Glyph::Server,
+        Panel::Folders => unreachable!(),
     };
     draw_glyph(s, glyph, r, colour);
 }
