@@ -1,108 +1,106 @@
 #!/usr/bin/env bash
-# Check the staged bundle against the draft, sign it and package it
-# into a drag-to-Applications .dmg, and—when Apple Developer ID credentials
-# are configured—notarize and staple the .dmg for Gatekeeper.
+# Check the staged bundle against the draft, sign it and package it into a
+# drag-to-Applications .dmg. Runs on Linux, with the tools of
+# .github/actions/mac-image-tools (docs/designs/linux-signing.md).
 #
-# Usage: scripts/build-dmg.sh <contents> <checked-files> <version> <out.dmg>
+# Usage: scripts/build-dmg.sh <contents> <checked-files> <version> <signing> <out.dmg>
 #
-# Signing credentials (all six set -> Developer ID + notarization; all six
-# empty -> ad-hoc signed .dmg with a notice; partial configuration -> error):
+# <signing> is `ad-hoc`, which needs no credentials, or `developer-id`, which
+# also notarizes and staples the image and needs all of:
 #   APPLE_CERTIFICATE_P12       base64-encoded Developer ID Application .p12
 #   APPLE_CERTIFICATE_PASSWORD  password for the .p12
 #   APPLE_SIGNING_IDENTITY      e.g. "Developer ID Application: Name (TEAMID)"
-#   APPLE_ID                    Apple account email for notarytool
-#   APPLE_APP_PASSWORD          app-specific password for notarytool
 #   APPLE_TEAM_ID               10-character Apple Developer Team ID
+#   APPLE_NOTARY_KEY            App Store Connect API key, as the JSON written by
+#                               `rcodesign encode-app-store-connect-api-key`
 
 set -euo pipefail
 
-if [ "$#" -ne 4 ]; then
-  echo "usage: $0 <contents> <checked-files> <version> <out.dmg>" >&2
+readonly credentials=(
+  APPLE_CERTIFICATE_P12
+  APPLE_CERTIFICATE_PASSWORD
+  APPLE_SIGNING_IDENTITY
+  APPLE_TEAM_ID
+  APPLE_NOTARY_KEY
+)
+# The programs started below get the credentials only as files made for them.
+export -n "${credentials[@]}"
+
+readonly notary_wait_seconds=1200
+
+if [ "$#" -ne 5 ] || [[ "$4" != developer-id && "$4" != ad-hoc ]]; then
+  echo "usage: $0 <contents> <checked-files> <version> <developer-id|ad-hoc> <out.dmg>" >&2
   exit 2
 fi
 
 contents="$1"
 checked="$2"
 version="$3"
-out_dmg="$4"
+signing="$4"
+out_dmg="$5"
 
 work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/yori-dmg.XXXXXX")"
-keychain=""
+trap 'rm -rf "$work"' EXIT
+readonly signer="$work/signer.pem"
 
-cleanup() {
-  if [ -n "$keychain" ] && [ -f "$keychain" ]; then
-    security delete-keychain "$keychain" >/dev/null 2>&1 || true
+main() {
+  local stage="$work/stage"
+  local bundle="$stage/Yori.app"
+  mkdir -p "$stage" "$(dirname "$out_dmg")"
+
+  if [ "$signing" = developer-id ]; then
+    require_credentials
+    prepare_signer
   fi
-  rm -rf "$work"
+  stage_bundle "$bundle"
+  sign_bundle "$bundle"
+  create_dmg "$stage" "$out_dmg"
+  if [ "$signing" = developer-id ]; then
+    rcodesign sign --pem-file "$signer" "$out_dmg"
+    notarize_and_staple "$out_dmg"
+  fi
 }
-trap cleanup EXIT
 
-detect_signing_mode() {
-  local vars=(
-    APPLE_CERTIFICATE_P12
-    APPLE_CERTIFICATE_PASSWORD
-    APPLE_SIGNING_IDENTITY
-    APPLE_ID
-    APPLE_APP_PASSWORD
-    APPLE_TEAM_ID
-  )
-  local set_count=0
-  local missing=()
-  local name
-  for name in "${vars[@]}"; do
-    if [ -n "${!name:-}" ]; then
-      set_count=$((set_count + 1))
-    else
-      missing+=("$name")
-    fi
+require_credentials() {
+  local name missing=()
+  for name in "${credentials[@]}"; do
+    if [ -z "${!name:-}" ]; then missing+=("$name"); fi
   done
-  if [ "$set_count" -eq "${#vars[@]}" ]; then
-    echo "developer-id"
-  elif [ "$set_count" -eq 0 ]; then
-    echo "ad-hoc"
-  else
+  if [ "${#missing[@]}" -gt 0 ]; then
     echo "::error::incomplete Apple signing configuration; missing: ${missing[*]}" >&2
     exit 1
   fi
 }
 
-setup_keychain() {
-  local kc_pass cert_file
-  keychain="$work/signing.keychain-db"
-  kc_pass="$(openssl rand -hex 24)"
-  cert_file="$work/certificate.p12"
-
+# rcodesign signs with the first certificate it finds, so only the leaf goes
+# in. `-legacy` reads the encryption Keychain Access exports with as well as
+# the current one, which rcodesign can't read itself.
+prepare_signer() {
+  local p12="$work/certificate.p12" subject
   (
     umask 077
-    printf '%s' "$APPLE_CERTIFICATE_P12" | tr -d '[:space:]' | base64 --decode > "$cert_file"
+    base64 --decode --ignore-garbage <<< "$APPLE_CERTIFICATE_P12" > "$p12"
+    openssl pkcs12 -legacy -in "$p12" -clcerts -nodes -passin fd:3 -out "$signer" 3<<< "$APPLE_CERTIFICATE_PASSWORD"
   )
+  rm -f "$p12"
+  subject="$(openssl x509 -in "$signer" -noout -subject -nameopt multiline,utf8,-esc_msb)"
+  require_subject "$subject" commonName "$APPLE_SIGNING_IDENTITY"
+  require_subject "$subject" organizationalUnitName "$APPLE_TEAM_ID"
+}
 
-  security create-keychain -p "$kc_pass" "$keychain"
-  security set-keychain-settings -lut 21600 "$keychain"
-  security unlock-keychain -p "$kc_pass" "$keychain"
-  security import "$cert_file" \
-    -P "$APPLE_CERTIFICATE_PASSWORD" \
-    -A -t cert -f pkcs12 -k "$keychain"
-  rm -f "$cert_file"
-  security set-key-partition-list -S apple-tool:,apple: -k "$kc_pass" "$keychain" >/dev/null
-
-  local existing=()
-  local line
-  while IFS= read -r line; do
-    line="${line#"${line%%[![:space:]]*}"}"
-    line="${line%\"}"
-    line="${line#\"}"
-    if [ -n "$line" ]; then
-      existing+=("$line")
-    fi
-  done < <(security list-keychains -d user)
-  security list-keychains -d user -s "$keychain" "${existing[@]}"
+require_subject() {
+  local subject="$1" field="$2" wanted="$3" found
+  found="$(sed -nE "s/^ *$field += //p" <<< "$subject")"
+  if [ "$found" != "$wanted" ]; then
+    echo "::error::the signing certificate's $field isn't the configured one" >&2
+    exit 1
+  fi
 }
 
 # Artifact transport drops modes. Rebuild only the four expected files
 # in a fresh tree, never executing the installer on the signing runner.
 stage_bundle() {
-  local dest="$1/Contents" file plist
+  local dest="$1/Contents" file
   if [ ! -d "$contents" ] || [ -n "$(find "$contents" ! -type f ! -type d -print)" ]; then
     echo "::error::unexpected file type in bundle" >&2
     exit 1
@@ -113,103 +111,60 @@ stage_bundle() {
   for file in Info.plist Resources/Yori.icns MacOS/yori MacOS/yori-app; do
     cp "$contents/$file" "$dest/$file"
   done
+  chmod 644 "$dest/Info.plist" "$dest/Resources/Yori.icns"
   chmod 755 "$dest/MacOS/yori" "$dest/MacOS/yori-app"
   cmp "$checked/yori-macos-aarch64" "$dest/MacOS/yori"
   unzip -p "$checked/Yori-macos-aarch64.zip" yori-app | cmp - "$dest/MacOS/yori-app"
-  plist="$dest/Info.plist"
-  plutil -lint "$plist"
-  [[ "$(plutil -extract CFBundleExecutable raw "$plist")" == yori-app ]]
-  [[ "$(plutil -extract CFBundleIdentifier raw "$plist")" == io.github.matthammond96.yori ]]
-  [[ "$(plutil -extract CFBundleVersion raw "$plist")" == "$version" ]]
-  [[ "$(plutil -extract CFBundleShortVersionString raw "$plist")" == "$version" ]]
+  check_plist "$dest/Info.plist"
 }
 
-sign_bundle_developer_id() {
-  local bundle="$1"
-  local flags=(--force --options runtime --timestamp --keychain "$keychain" --sign "$APPLE_SIGNING_IDENTITY")
-  codesign "${flags[@]}" "$bundle/Contents/MacOS/yori"
-  codesign "${flags[@]}" "$bundle/Contents/MacOS/yori-app"
-  codesign "${flags[@]}" "$bundle"
-  codesign --verify --deep --strict --verbose=2 "$bundle"
+check_plist() {
+  python3 -I - "$1" "$version" <<'PYTHON'
+import plistlib
+import sys
+
+path, version = sys.argv[1:]
+wanted = {
+    "CFBundleExecutable": "yori-app",
+    "CFBundleIdentifier": "io.github.matthammond96.yori",
+    "CFBundleVersion": version,
+    "CFBundleShortVersionString": version,
+}
+with open(path, "rb") as file:
+    plist = plistlib.load(file)
+wrong = {key: plist.get(key) for key, value in wanted.items() if plist.get(key) != value}
+if wrong:
+    sys.exit(f"::error::unexpected Info.plist values: {wrong}")
+PYTHON
 }
 
-sign_bundle_ad_hoc() {
-  local bundle="$1"
-  local flags=(--force --sign - --timestamp=none)
-  codesign "${flags[@]}" "$bundle/Contents/MacOS/yori"
-  codesign "${flags[@]}" "$bundle/Contents/MacOS/yori-app"
-  codesign "${flags[@]}" "$bundle"
-  codesign --verify --deep --strict "$bundle"
+# yori first: signing the bundle signs it again and keeps only the flags
+# its own signature already has.
+sign_bundle() {
+  local bundle="$1" flags=()
+  if [ "$signing" = developer-id ]; then
+    flags=(--pem-file "$signer" --code-signature-flags runtime)
+  fi
+  rcodesign sign "${flags[@]}" "$bundle/Contents/MacOS/yori"
+  rcodesign sign "${flags[@]}" "$bundle"
 }
 
 create_dmg() {
-  local stage="$1"
-  local dest="$2"
-  mkdir -p "$(dirname "$dest")"
+  local stage="$1" dest="$2" volume="$work/volume.hfs"
+  local payload_kib metadata_kib=$((32 * 1024))
+  payload_kib="$(du -ks --apparent-size "$stage" | cut -f1)"
+  truncate -s "$((payload_kib + metadata_kib))K" "$volume"
+  mkfs.hfsplus -v Yori "$volume"
+  hfsplus "$volume" addall "$stage" /
+  hfsplus "$volume" symlink /Applications /Applications
   rm -f "$dest"
-
-  # Automatic sizing can leave too little room for filesystem metadata.
-  # Use apparent size so compressed or cloned source files count in full.
-  local payload_kib capacity_kib
-  local metadata_kib=$((32 * 1024))
-  payload_kib="$(du -Aks "$stage" | cut -f1)"
-  [[ "$payload_kib" =~ ^[1-9][0-9]*$ ]] || { echo "::error::invalid bundle size" >&2; return 1; }
-  capacity_kib=$((payload_kib + metadata_kib))
-
-  # macOS runners occasionally hit a transient "Resource busy" from Spotlight
-  # indexing the freshly mounted image; retry a few times before failing.
-  local attempt
-  for attempt in 1 2 3; do
-    if hdiutil create -size "${capacity_kib}k" -volname "Yori" -srcfolder "$stage" \
-      -ov -format UDZO -imagekey zlib-level=9 "$dest"; then
-      return 0
-    fi
-    if [ "$attempt" -lt 3 ]; then
-      sleep 2
-    fi
-  done
-  echo "::error::hdiutil create failed after 3 attempts" >&2
-  return 1
+  dmg build "$volume" "$dest"
 }
 
-notarize_and_staple_dmg() {
-  local dmg="$1"
-  codesign --force --timestamp --keychain "$keychain" --sign "$APPLE_SIGNING_IDENTITY" "$dmg"
-  codesign --verify --verbose=2 "$dmg"
-  xcrun notarytool submit "$dmg" \
-    --apple-id "$APPLE_ID" \
-    --password "$APPLE_APP_PASSWORD" \
-    --team-id "$APPLE_TEAM_ID" \
-    --wait
-  xcrun stapler staple "$dmg"
-  xcrun stapler validate "$dmg"
-  spctl -a -t open --context context:primary-signature -v "$dmg"
-}
-
-main() {
-  local mode stage bundle
-  mode="$(detect_signing_mode)"
-  stage="$work/stage"
-  mkdir -p "$stage"
-
-  bundle="$stage/Yori.app"
-  stage_bundle "$bundle"
-  ln -s /Applications "$stage/Applications"
-
-  if [ "$mode" = "developer-id" ]; then
-    setup_keychain
-    sign_bundle_developer_id "$bundle"
-  else
-    echo "::notice::Apple Developer ID secrets are not configured; building an ad-hoc signed, unnotarized DMG"
-    sign_bundle_ad_hoc "$bundle"
-  fi
-
-  create_dmg "$stage" "$out_dmg"
-
-  if [ "$mode" = "developer-id" ]; then
-    notarize_and_staple_dmg "$out_dmg"
-  fi
-  hdiutil verify "$out_dmg"
+notarize_and_staple() {
+  local key="$work/notary-key.json"
+  (umask 077 && printf '%s' "$APPLE_NOTARY_KEY" > "$key")
+  rcodesign notary-submit --api-key-file "$key" --max-wait-seconds "$notary_wait_seconds" --staple "$1"
 }
 
 main

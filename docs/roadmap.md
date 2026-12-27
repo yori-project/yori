@@ -186,6 +186,7 @@ and a user-added agent. *Done when* all five pass.
 - **T10a.2** Prepare desktop versions and verify the signed draft.
 - **T10a.3** Start joint builds together and verify published crate identity before signing.
 - **T10a.4** Use one Mac before signing, and warm caches after a release instead of during it.
+- **T10a.5** Sign and notarize the Mac app on Linux.
 
 ## M10c — Fork conversation ([gate](gates/M10c.md))
 

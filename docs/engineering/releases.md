@@ -11,7 +11,7 @@ the daemon's release's to say; the pipeline here is
 
 | File | What |
 |---|---|
-| `Yori-macos-aarch64.dmg` | drag-to-Applications disk image containing `Yori.app` (with matching `yori` bundled inside `Contents/MacOS/`), signed and notarized when Apple credentials are configured |
+| `Yori-macos-aarch64.dmg` | drag-to-Applications disk image containing `Yori.app` (with matching `yori` bundled inside `Contents/MacOS/`), signed and notarized |
 | `Yori-macos-aarch64.zip` | the app (`yori-app`) and its installer (`yori-app-install`), used by `yori update` |
 | `Yori-windows-x86_64.zip` | standalone portable Windows x86_64 app (`Yori.exe` + licence notices) for connecting to remote Linux Yori servers over QUIC/relay (Gate M9e) |
 | `Yori-linux-amd64.deb`, `Yori-linux-arm64.deb` | self-contained Debian/Ubuntu packages installing `/usr/bin/yori-app`, `/usr/bin/yori`, desktop launcher, hicolor icons, and licence notices |
@@ -63,7 +63,7 @@ other build).
    original inputs. It passes the files and notes to a read-only Linux
    runner to check the nine inputs, record their SHA-256s, match the
    daemon commit to its tag and verify the Linux daemon's version.
-6. **One desktop approval** unlocks `sign` on macOS only after the draft
+6. **One desktop approval** unlocks `sign` on Linux only after the draft
    check, the macOS job and the publication check pass. The daemon's
    tag push must have succeeded for the exact draft commit, including
    both draft and crates jobs. A fresh runner fetches the reviewed lock
@@ -71,10 +71,11 @@ other build).
    with the build inputs. Only signing uses the protected
    `release` environment. It never runs an installer or downloaded program.
    It fetches and checks the nine inputs again. The bundle must match the
-   checked daemon and zipped app. `scripts/build-dmg.sh` signs the bundle
-   and builds the disk image. With all six Apple credentials set, it also
-   signs, notarizes and staples the image. Missing all six produces an
-   ad-hoc image with a notice. Partial configuration fails the job.
+   checked daemon and zipped app. `scripts/build-dmg.sh` signs the bundle,
+   builds the disk image, then signs, notarizes and staples it. Without
+   every Apple credential the job fails. Its tools are pinned
+   (`mac-image-tools`); the two built from source come from a job of their
+   own without secrets (`image-tools.yml`).
 
    The job records the image hash before upload. It checks the complete
    ten-file draft against that hash and the nine earlier ones before
@@ -86,6 +87,9 @@ other build).
    A separate read-only macOS job verifies the signed list, both tag
    commits, the ten checksums, both ZIPs, the disk image and Mac versions
    in scratch homes. It uses the locked key and the same run's files.
+   `scripts/check-dmg.sh` has Apple's tools check the image: this team's
+   signature on the app, `yori` and the image, the notarization ticket and
+   Gatekeeper's answer. To move to another Apple team, change it there too.
    A failed check leaves the draft private. Recheck the asset digests
    before manual publication in case the draft changed.
 7. **Publishing** needs no key, and comes once the signed draft is
@@ -134,11 +138,11 @@ take over the build and the check of the signed draft; the project's own
 is managed outside this repository. The read-only macOS build and check
 job (`macos.yml`) and, for a tag, `verify` run on the repository variable
 `MACOS_RUNNER`, `macos-15` when it is unset: set to a self-hosted runner's
-label, those jobs go there. `sign` never does, so signing credentials never
-share a host or user with third-party build scripts. `verify` holds no
-credentials, but there it shares a machine and user with the build, so a
-build that tampered with that machine could fake its result. A
-runner that only shares the `macos-15` label is not enough, as GitHub
+label, those jobs go there. `sign` always stays on an ephemeral hosted Linux
+runner, so signing credentials never share a host or user with third-party
+build scripts. `verify` holds no credentials, but there it shares a machine
+and user with the build, so a build that tampered with that machine could
+fake its result. A runner that only shares the `macos-15` label is not enough, as GitHub
 keeps a job it has queued for its own Macs even while that runner is
 idle; a re-run reads the variable again.
 
@@ -161,14 +165,16 @@ the owner's approval, holds:
 
 - **Release list signing:** `SIGNING_KEY` (the minisign secret key
   file's text) and `SIGNING_PASSWORD` (its password).
-- **Apple Developer ID signing & notarization (optional until set;
-  all six together):**
+- **Apple Developer ID signing & notarization (all five are needed):**
   - `APPLE_CERTIFICATE_P12` — base64-encoded Developer ID Application `.p12`
   - `APPLE_CERTIFICATE_PASSWORD` — password protecting the `.p12`
   - `APPLE_SIGNING_IDENTITY` — certificate common name, e.g. `Developer ID Application: Name (TEAMID)`
-  - `APPLE_ID` — Apple account email used with `xcrun notarytool`
-  - `APPLE_APP_PASSWORD` — app-specific password from `appleid.apple.com`
   - `APPLE_TEAM_ID` — 10-character Apple Developer Team ID
+  - `APPLE_NOTARY_KEY` — App Store Connect API key for notarization, as the
+    JSON `rcodesign encode-app-store-connect-api-key <issuer> <key id>
+    <AuthKey_….p8>` prints
+- **Notebook staging** (`stage-notebook.yml`) also uses `APPLE_ID` and
+  `APPLE_APP_PASSWORD`, an app-specific password from `appleid.apple.com`.
 
 Turn on immutable releases.
 
@@ -177,7 +183,8 @@ Turn on immutable releases.
 On a branch whose workspace version has already shipped, use
 `gh workflow run release.yml --ref BRANCH -f verify_public=true`.
 This reads that public release, rebuilds and verifies the packaged inputs
-and rehearses checks alongside the branch builds. The current published
+and rehearses checks alongside the branch builds, including an ad-hoc
+disk image made on Linux and checked on a Mac. The current published
 lock seeds the rehearsal. It cannot use the signing environment, edit a
 draft or publish.
 
