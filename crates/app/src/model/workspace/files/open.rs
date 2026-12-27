@@ -34,14 +34,7 @@ impl Workspace {
         if file.path.is_empty() {
             return Err(refusals::is_a_folder().into());
         }
-        let existing = self
-            .viewers
-            .iter()
-            .find(|(_, v)| {
-                let matches = |path| self.same_file(&v.machine, path, (machine, &file.path));
-                matches(&v.path) || v.file.as_ref().and_then(|p| p.to_str()).is_some_and(matches)
-            })
-            .map(|(pane, _)| *pane);
+        let existing = self.viewer_for(machine, &file.path);
         let pane = match existing {
             Some(pane) => pane,
             None => self.create_viewer(machine, &file, &origin)?,
@@ -59,6 +52,16 @@ impl Workspace {
         self.present_pane(pane, origin.focus);
         self.refresh_visible(Some(pane));
         Ok(())
+    }
+
+    fn viewer_for(&self, machine: &MachineId, path: &str) -> Option<PaneId> {
+        self.viewers
+            .iter()
+            .find(|(_, v)| {
+                let matches = |candidate| self.same_file(&v.machine, candidate, (machine, path));
+                matches(&v.path) || v.file.as_ref().and_then(|p| p.to_str()).is_some_and(matches)
+            })
+            .map(|(pane, _)| *pane)
     }
 
     fn create_viewer(&mut self, machine: &MachineId, file: &OpenFile, origin: &Origin) -> Result<PaneId, Said> {

@@ -168,13 +168,7 @@ pub(super) struct TextArea<'a> {
 /// file. Whether its text was drawn.
 pub(super) fn file_text(s: &mut Scene, look: &Look, fonts: &mut Fonts, v: &Viewer, area: &TextArea) -> bool {
     let inner = area.inner;
-    let said: Option<Said> = match &v.shown {
-        Shown::Reading => Some(files::reading_file(Theirs::name(v.name()), Theirs::name(area.machine)).into()),
-        Shown::Failed(why) => Some(files::cant_read(Theirs::name(v.name()), why.clone()).into()),
-        Shown::Doc(d) if d.binary => Said::line(d.notes()),
-        Shown::Doc(_) => None,
-    };
-    if let Some(words) = said {
+    if let Some(words) = file_notice(v, area.machine) {
         let size = look.ui_size;
         let fitted = fonts.fit_shown(Face::Ui, size, look.show(words), (inner.w - 24.0).max(0.0));
         let tw = fonts.measure(Face::Ui, size, fitted.text());
@@ -203,6 +197,15 @@ pub(super) fn file_text(s: &mut Scene, look: &Look, fonts: &mut Fonts, v: &Viewe
     }
     s.items.push(Item::Clip(None));
     true
+}
+
+fn file_notice(v: &Viewer, machine: &str) -> Option<Said> {
+    match &v.shown {
+        Shown::Reading => Some(files::reading_file(Theirs::name(v.name()), Theirs::name(machine)).into()),
+        Shown::Failed(why) => Some(files::cant_read(Theirs::name(v.name()), why.clone()).into()),
+        Shown::Doc(d) if d.binary => Said::line(d.notes()),
+        Shown::Doc(_) => None,
+    }
 }
 
 /// Notes shown right-to-left on the viewer's pane bar, each with whether it
