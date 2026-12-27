@@ -48,6 +48,9 @@ pub const BUNDLE_ID: &str = "io.github.matthammond96.yori";
 /// The app's binary, beside `yori` on Linux and inside the bundle on macOS.
 pub const BINARY: &str = "yori-app";
 
+/// The optional out-of-process browser helper bundled beside `yori-app` on macOS.
+pub const BROWSER_HELPER: &str = "YoriBrowser";
+
 /// The bundle's name in `~/Applications`.
 pub const BUNDLE: &str = "Yori.app";
 
@@ -225,6 +228,10 @@ fn populate_bundle(bundle: &Path, plist: &str, built: &Path) -> io::Result<PathB
     write(contents.join("Info.plist"), plist.as_bytes())?;
     write(contents.join("Resources/Yori.icns"), &icon::icns())?;
     copy_executable(built, &macos.join(BINARY))?;
+    let helper = built.with_file_name(BROWSER_HELPER);
+    if helper.is_file() {
+        copy_executable(&helper, &macos.join(BROWSER_HELPER))?;
+    }
     Ok(macos)
 }
 

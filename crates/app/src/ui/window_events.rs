@@ -106,6 +106,7 @@ impl App {
             UserEvent::LanguageFont(attempt, heard) => self.heard_language_font(&attempt, heard),
             UserEvent::QuitAsked => self.quit_asked = true,
             UserEvent::IconFilePicked(draft, path) => self.icon_file_picked(draft, path),
+            UserEvent::Browser(ev) => self.on_browser_host_event(ev),
             other => self.worker_event(other),
         }
     }
@@ -179,12 +180,7 @@ impl App {
                 self.redraw();
             }
             WindowEvent::MouseWheel { delta, .. } => self.mouse_wheel(delta),
-            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                self.ui_mut().scale = scale_factor;
-                // The cell in device pixels, for programs that ask.
-                self.workspace.set_screen_setup(self.screen_setup());
-                self.redraw();
-            }
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => self.scale_factor_changed(scale_factor),
             WindowEvent::ThemeChanged(theme) => self.system_appearance(Some(theme == winit::window::Theme::Dark)),
             WindowEvent::Focused(focused) => {
                 self.ui_mut().focused = focused;
@@ -359,6 +355,13 @@ impl App {
             self.ui_mut().frame_asked = true;
             self.because("the window resized");
         }
+    }
+
+    fn scale_factor_changed(&mut self, scale_factor: f64) {
+        self.ui_mut().scale = scale_factor;
+        self.workspace.browsers.scale = scale_factor as f32;
+        self.workspace.set_screen_setup(self.screen_setup());
+        self.redraw();
     }
 }
 

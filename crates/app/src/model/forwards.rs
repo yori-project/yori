@@ -55,6 +55,8 @@ pub enum Asker {
     /// opens at the link through the forward; a refusal is the pane's
     /// note.
     Link(PaneId, LoopbackLink),
+    /// A Yori Browser preview pane waiting on a forward for `(browser_pane, remote_port)`.
+    Preview(PaneId, u16),
     /// The machine's card: what came of it is said on the card.
     Card,
     /// A command (`forward.open`, `forward.stop`): a refusal is said in
@@ -65,8 +67,10 @@ pub enum Asker {
 /// What a click on a forward or a port hits.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Hit {
-    /// A pane's port chip: opens the port in the browser.
+    /// A pane's port chip: opens the port in the external system browser.
     Port(PaneId, u16),
+    /// A pane's port preview icon: opens the port in an embedded Yori Browser pane.
+    PreviewPort(PaneId, u16),
     /// "+N" after a pane's chips: the menu of the rest opens.
     MorePorts(PaneId),
     /// A forward's Open on its machine's card: its page here.

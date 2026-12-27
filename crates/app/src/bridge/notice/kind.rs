@@ -106,6 +106,10 @@ notices! {
     GitRead { .. } => "notice: a git read's answer", Window;
     ShellRead { .. } => "notice: a shell log read", Window;
     UsageFacts { .. } => "notice: a machine's usage facts", Window;
+    BrowserAsk { .. } => "notice: a browser agent call", Feature;
+    BrowserCdpOpen { .. } => "notice: a browser CDP stream open", Feature;
+    BrowserCdpClosed { .. } => "notice: a browser CDP stream closed", Feature;
+    BrowserCdpNewPage(_) => "notice: a browser CDP new page", Feature;
 }
 
 /// Which pane event this is, in a few words, as [`Notice::kind`] says.

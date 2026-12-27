@@ -211,6 +211,9 @@ impl Workspace {
     /// Set the ratio of the split at `path` of tab `tab`: drawn at once,
     /// and while one is on its way only the latest waits.
     pub(in super::super) fn set_ratio_of(&mut self, tab: TabId, path: &[bool], ratio: f32) {
+        if self.try_resize_browser_divider(tab, path, ratio) {
+            return;
+        }
         let Some((place, stab)) = self.strip.tab_keys.get(&tab).cloned() else { return };
         let Some(old) = self.layout.ratio(tab, path) else { return };
         if self.editable(&place).is_err() {
@@ -233,6 +236,20 @@ impl Workspace {
             return;
         };
         let Some(ratio) = Ratio::new(value) else { return };
+        self.apply_or_queue_ratio(place, split, ratio);
+    }
+
+    fn try_resize_browser_divider(&mut self, tab: TabId, path: &[bool], ratio: f32) -> bool {
+        let Some(root) = self.layout.tab(tab).map(|t| &t.root) else { return false };
+        let browsers: Vec<_> = self.browsers.panes.values().collect();
+        let Some(browser_pane) = super::super::super::browser::placement::divider_browser(root, path, &browsers) else {
+            return false;
+        };
+        self.browser_resize_divider(browser_pane, ratio);
+        true
+    }
+
+    fn apply_or_queue_ratio(&mut self, place: Place, split: yori_client::SplitId, ratio: Ratio) {
         if let Some(last) = self.strip.pending.iter_mut().rev().find(|p| p.place == place)
             && !last.sent
             && matches!(last.op, Op::SetRatio { split: s, .. } if s == split)

@@ -8,7 +8,7 @@ use super::menu_look::{self, Lit};
 use super::quick_actions::draw_action_look;
 use super::scene::{Item, Look, Scene, Target, baseline};
 use super::text::{Face, Fonts};
-use crate::language::messages::{commands, sidebar};
+use crate::language::messages::{browser, commands, sidebar};
 use crate::language::{Said, Shown, Theirs};
 use crate::model::layout::Rect;
 use crate::model::workspace::quick_actions::{NewTabRow, NewTabRowKind, NewTabSection};
@@ -157,6 +157,7 @@ fn draw_row(c: &mut Canvas, row: Rect, item: &NewTabRow, index: usize, selected:
 fn row_display_name(look: &Look, item: &NewTabRow) -> Shown {
     match &item.kind {
         NewTabRowKind::Terminal => look.show(sidebar::terminal()),
+        NewTabRowKind::Browser => look.show(browser::browser()),
         NewTabRowKind::Agent(e) => look.show(Theirs::name(&e.name)),
         NewTabRowKind::QuickAction(_) => look.show(Theirs::name(&item.name)),
         NewTabRowKind::Customise => look.show(sidebar::customise_quick_actions()),
@@ -181,6 +182,9 @@ fn draw_row_icon(c: &mut Canvas, kind: &NewTabRowKind, icon: Rect, dimmed: bool)
         NewTabRowKind::QuickAction(button) => draw_action_look(c, &button.look, icon, dimmed),
         NewTabRowKind::Terminal => {
             super::panebar::icons::terminal_icon(c.s, icon.x + 8.0, icon.y + 8.0, 15.0, c.ui().label);
+        }
+        NewTabRowKind::Browser => {
+            super::panebar::icons::globe_icon(c.s, icon.x + 8.0, icon.y + 8.0, 15.0, c.ui().label);
         }
         NewTabRowKind::Agent(e) => super::scene::mark(c.s, c.fonts, c.look, &e.mark, icon),
         NewTabRowKind::Customise => {}
@@ -228,6 +232,7 @@ fn row_hit_label(look: &Look, item: &NewTabRow) -> Shown {
     match &item.kind {
         NewTabRowKind::QuickAction(b) => look.show(b.tip.clone()),
         NewTabRowKind::Terminal => look.show(sidebar::new_terminal_tab()),
+        NewTabRowKind::Browser => look.show(browser::browser()),
         NewTabRowKind::Agent(e) => look.show(sidebar::agent(Theirs::name(&e.name))),
         NewTabRowKind::Customise => look.show(sidebar::customise_quick_actions()),
     }

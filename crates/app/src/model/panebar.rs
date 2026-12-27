@@ -32,7 +32,7 @@ use people::{driver_colour, shown_people, watching};
 /// pieces). Close and the chat button never drop.
 /// The invite button drops after the branch, before zoom
 /// and split: ⌘S still opens the Share dialog.
-pub const DROP_ORDER: [Piece; 12] = [
+pub const DROP_ORDER: [Piece; 13] = [
     Piece::Bell,
     Piece::Cropped,
     Piece::Folder,
@@ -43,6 +43,7 @@ pub const DROP_ORDER: [Piece; 12] = [
     Piece::Branch,
     Piece::Invite,
     Piece::QuickActionsMenu,
+    Piece::Browser,
     Piece::Zoom,
     Piece::Split,
 ];
@@ -92,6 +93,8 @@ pub enum Piece {
     Invite,
     /// The single `⚡` quick-actions popover trigger left when inline actions drop.
     QuickActionsMenu,
+    /// The split-browser button beside split.
+    Browser,
     /// The zoom button.
     Zoom,
     /// The split button.
@@ -101,7 +104,7 @@ pub enum Piece {
 impl Piece {
     /// As `state` names it (`panes[].bar.dropped`).
     pub fn as_str(self) -> &'static str {
-        const NAMES: [&str; 12] = [
+        const NAMES: [&str; 13] = [
             "bell",
             "cropped",
             "folder",
@@ -112,6 +115,7 @@ impl Piece {
             "branch",
             "invite",
             "quick_actions_menu",
+            "browser",
             "zoom",
             "split",
         ];

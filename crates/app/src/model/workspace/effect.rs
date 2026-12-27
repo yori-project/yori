@@ -224,6 +224,8 @@ pub enum Effect {
     /// this device's daemon about forwards: its answers come to
     /// [`Workspace::on_forwards`].
     Forwards(super::super::forwards::ForwardsEffect),
+    /// What an embedded Browser pane asks of the device-local browser host.
+    Browser(super::super::browser::state::BrowserEffect),
     /// What the window has the system open itself.
     SystemOpen(SystemOpen),
     /// Git on `machine` for the changes view or the branch switcher: its answer

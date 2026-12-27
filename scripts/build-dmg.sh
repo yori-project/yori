@@ -106,7 +106,13 @@ stage_bundle() {
     exit 1
   fi
   (cd "$contents" && find . -type f | LC_ALL=C sort) > "$work/files"
-  printf '%s\n' ./Info.plist ./MacOS/yori ./MacOS/yori-app ./Resources/Yori.icns | diff -u - "$work/files"
+  local has_browser=0
+  if unzip -Z1 "$checked/Yori-macos-aarch64.zip" | grep -qx YoriBrowser; then
+    has_browser=1
+    printf '%s\n' ./Info.plist ./MacOS/YoriBrowser ./MacOS/yori ./MacOS/yori-app ./Resources/Yori.icns | diff -u - "$work/files"
+  else
+    printf '%s\n' ./Info.plist ./MacOS/yori ./MacOS/yori-app ./Resources/Yori.icns | diff -u - "$work/files"
+  fi
   mkdir -p "$dest/MacOS" "$dest/Resources"
   for file in Info.plist Resources/Yori.icns MacOS/yori MacOS/yori-app; do
     cp "$contents/$file" "$dest/$file"
@@ -115,6 +121,11 @@ stage_bundle() {
   chmod 755 "$dest/MacOS/yori" "$dest/MacOS/yori-app"
   cmp "$checked/yori-macos-aarch64" "$dest/MacOS/yori"
   unzip -p "$checked/Yori-macos-aarch64.zip" yori-app | cmp - "$dest/MacOS/yori-app"
+  if [ "$has_browser" -eq 1 ]; then
+    cp "$contents/MacOS/YoriBrowser" "$dest/MacOS/YoriBrowser"
+    chmod 755 "$dest/MacOS/YoriBrowser"
+    unzip -p "$checked/Yori-macos-aarch64.zip" YoriBrowser | cmp - "$dest/MacOS/YoriBrowser"
+  fi
   check_plist "$dest/Info.plist"
 }
 
@@ -146,6 +157,9 @@ sign_bundle() {
     flags=(--pem-file "$signer" --code-signature-flags runtime)
   fi
   rcodesign sign "${flags[@]}" "$bundle/Contents/MacOS/yori"
+  if [ -f "$bundle/Contents/MacOS/YoriBrowser" ]; then
+    rcodesign sign "${flags[@]}" "$bundle/Contents/MacOS/YoriBrowser"
+  fi
   rcodesign sign "${flags[@]}" "$bundle"
 }
 

@@ -6,6 +6,7 @@
 pub mod agent_list;
 pub mod agent_picker;
 pub mod agents_view;
+pub mod browser;
 pub mod cache;
 pub mod catalog;
 pub mod changes;

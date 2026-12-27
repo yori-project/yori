@@ -22,6 +22,12 @@ mod automation_pointer;
 mod automation_rects;
 mod back_button;
 pub mod boxdraw;
+mod browser;
+mod browser_agent_ui;
+mod browser_host;
+mod browser_input;
+mod browser_install;
+mod browser_keys;
 mod canvas;
 pub mod changes;
 mod chat;
@@ -340,6 +346,12 @@ pub struct App {
     quit_menu: Option<platform::QuitMenu>,
     /// The model's version the windows' titles were last set at.
     titled: Option<u64>,
+    /// Out-of-process `YoriBrowser` helper and local Preview HTTP/WS proxy.
+    browser_host: browser_host::BrowserHost,
+    /// Browser pane currently holding a mouse button press, if any.
+    browser_pressed: Option<(PaneId, u8)>,
+    /// Last left-click in a Browser viewport for double/triple-click selection.
+    browser_clicks: Option<(Instant, PaneId, (f32, f32), i32)>,
 }
 
 impl App {

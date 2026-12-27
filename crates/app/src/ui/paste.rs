@@ -131,16 +131,24 @@ impl App {
                 self.workspace.say(why);
                 self.redraw();
             }
-            (PasteTo::Pane(pane), Ok(text)) => self.paste_into_pane(pane, &text),
-            (PasteTo::Chat, Ok(text)) => {
+            (to, Ok(text)) => self.pasted_text(to, text),
+        }
+    }
+
+    fn pasted_text(&mut self, to: PasteTo, text: String) {
+        match to {
+            PasteTo::Pane(pane) => self.paste_into_pane(pane, &text),
+            PasteTo::Chat => {
                 self.workspace.chat_paste(&text);
                 self.redraw();
             }
-            (PasteTo::Viewer(pane), Ok(text)) => self.paste_into_viewer(pane, &text),
-            (PasteTo::Snippet { draft, field }, Ok(text)) => self.paste_into_snippet(draft, field, &text),
-            (PasteTo::QuickAction { draft }, Ok(text)) => self.paste_into_quick_action(Some(draft), &text),
-            (PasteTo::QuickSearch, Ok(text)) => self.paste_into_quick_action(None, &text),
-            (PasteTo::Field, Ok(text)) => self.paste_into_open_field(&text),
+            PasteTo::Viewer(pane) => self.paste_into_viewer(pane, &text),
+            PasteTo::Snippet { draft, field } => self.paste_into_snippet(draft, field, &text),
+            PasteTo::QuickAction { draft } => self.paste_into_quick_action(Some(draft), &text),
+            PasteTo::QuickSearch => self.paste_into_quick_action(None, &text),
+            PasteTo::Field => self.paste_into_open_field(&text),
+            PasteTo::Browser(pane) => self.paste_into_browser(pane, text),
+            PasteTo::Handover(_) | PasteTo::Repository(..) => {}
         }
     }
 

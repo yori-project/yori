@@ -87,3 +87,17 @@ pub(super) fn zoom_icon(s: &mut Scene, cx: f32, cy: f32, size: f32, colour: Rgba
 pub(in crate::ui) fn terminal_icon(s: &mut Scene, cx: f32, cy: f32, size: f32, colour: Rgba) {
     crate::ui::files::terminal_icon(s, cx - size / 2.0, cy - size / 2.0, size, colour);
 }
+
+/// A clean globe icon on a 24-unit grid, centred on `(cx, cy)`: embedded browser.
+pub(in crate::ui) fn globe_icon(s: &mut Scene, cx: f32, cy: f32, size: f32, colour: Rgba) {
+    let k = size / 24.0;
+    let stroke = (1.8 * k).max(1.0);
+    let r = 9.0 * k;
+    s.boxed(Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r), Rgba::default(), colour, stroke, r);
+    // Equator and central meridian.
+    s.line((cx - r + stroke * 0.5, cy), (cx + r - stroke * 0.5, cy), stroke, colour);
+    s.line((cx, cy - r + stroke * 0.5), (cx, cy + r - stroke * 0.5), stroke, colour);
+    // Inner latitude/longitude ellipse hint.
+    let rx = 4.6 * k;
+    s.boxed(Rect::new(cx - rx, cy - r, 2.0 * rx, 2.0 * r), Rgba::default(), colour, stroke, rx);
+}

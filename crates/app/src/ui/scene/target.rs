@@ -1,6 +1,4 @@
-//! What each clickable thing in a frame is, and which of them a drag can
-//! start from. Its own module as the names every click, hover, tooltip and
-//! automation answer goes by.
+//! Clickable and draggable targets in a rendered frame.
 
 use crate::model::files::InTree;
 use crate::model::layout::{Axis, PaneId, TabId};
@@ -21,8 +19,7 @@ pub enum Target {
     },
     /// Something in the chat panel shown.
     Chat(crate::model::chat::panel::Hit),
-    /// An `http(s)://` address in a chat message, and where it leads: it
-    /// opens as a pane's link does.
+    /// An `http(s)://` address in a chat message.
     ChatLink(String),
     /// A pane bar's chat button: opens or closes its session's chat panel.
     ChatButton(PaneId),
@@ -41,8 +38,7 @@ pub enum Target {
     Star(crate::model::machines::MachineId),
     /// "Remove…" on a machine that no longer trusts this one.
     RemoveMachine(crate::model::machines::MachineId),
-    /// "Update" on a machine running another version than this app: it
-    /// is updated to match it.
+    /// "Update" on a machine running another version than this app.
     MachineUpdate(crate::model::machines::MachineId),
     /// "Update all" in the settings tab's App section.
     UpdateAll,
@@ -176,6 +172,10 @@ pub enum Target {
     PaneBar(PaneId),
     /// A pane's split button.
     Split(PaneId),
+    /// A pane's split-browser button (beside split).
+    SplitBrowser(PaneId),
+    /// A control or viewport inside an embedded Browser pane.
+    Browser(crate::model::browser::Hit),
     /// A pane's close button.
     Close(PaneId),
     /// A pane's zoom button.

@@ -76,6 +76,12 @@ impl App {
         if self.find_ime(&event) {
             return;
         }
+        if let Some(pane) = self.workspace.layout.focused().filter(|p| self.workspace.browsers.contains(*p)) {
+            if let ImeEvent::Commit(text) = event {
+                self.paste_into_browser(pane, text);
+            }
+            return;
+        }
         self.ime_to_field_or_pane(event, at);
     }
 

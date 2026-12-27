@@ -348,3 +348,20 @@ fn an_app_answers_only_while_its_socket_listens_and_asking_never_hangs() {
     assert!(started.elapsed() < PROBE_WAIT);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn portable_bundle_includes_adjacent_browser_helper_when_present() {
+    let dir = scratch("browser-helper");
+    let out = dir.join("out");
+    let app = dir.join("yori-app");
+    let helper = dir.join(BROWSER_HELPER);
+    let yori = a_build(&dir, "yori-bin");
+    std::fs::write(&app, "app-bin").unwrap();
+    std::fs::write(&helper, "helper-bin").unwrap();
+
+    let dest = build_portable_bundle(&app, &yori, &out, "1.2.3").unwrap();
+    let bundled_helper = dest.join("Contents/MacOS").join(BROWSER_HELPER);
+    assert_eq!(std::fs::read_to_string(&bundled_helper).unwrap(), "helper-bin");
+    assert_eq!(std::fs::metadata(&bundled_helper).unwrap().permissions().mode() & 0o777, 0o755);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

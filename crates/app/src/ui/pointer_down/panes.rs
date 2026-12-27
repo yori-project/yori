@@ -14,27 +14,35 @@ impl App {
                 self.workspace.focus(id);
                 let _ = self.run_command(Command::SplitRight, &[]);
             }
+            Target::SplitBrowser(id) => self.split_browser_from_bar(id),
             Target::Close(id) => self.close(id),
             Target::Zoom(id) => {
                 let _ = self.workspace.toggle_zoom(Some(id));
             }
             Target::Find(id, hit) => self.find_click(id, hit),
-            // In a solo session's split.
-            Target::ToTab(id) => {
-                if let Err(why) = self.workspace.pane_to_tab(id, crate::model::workspace::TabSlot::AfterItsTab) {
-                    self.workspace.say_on(id, why);
-                }
-            }
-            // An avatar's card, or "+N"'s list, and its pane focused, as
-            // anywhere on the bar.
-            Target::Person(place) => {
-                if let Some(pane) = place.pane_bar() {
-                    self.workspace.focus(pane);
-                }
-                self.workspace.open_person(place);
-            }
+            Target::ToTab(id) => self.move_pane_to_tab(id),
+            Target::Person(place) => self.open_person_from_bar(place),
             _ => unreachable!("only the targets `press` routes to `press_pane_bar` reach it"),
         }
+    }
+
+    fn split_browser_from_bar(&mut self, id: PaneId) {
+        if let Err(why) = self.workspace.split_browser_beside(id, crate::model::layout::Axis::Right, None) {
+            self.workspace.say_on(id, why);
+        }
+    }
+
+    fn move_pane_to_tab(&mut self, id: PaneId) {
+        if let Err(why) = self.workspace.pane_to_tab(id, crate::model::workspace::TabSlot::AfterItsTab) {
+            self.workspace.say_on(id, why);
+        }
+    }
+
+    fn open_person_from_bar(&mut self, place: crate::model::person_card::Place) {
+        if let Some(pane) = place.pane_bar() {
+            self.workspace.focus(pane);
+        }
+        self.workspace.open_person(place);
     }
 
     /// A pane's driving buttons, on its bar and its card, and its invite

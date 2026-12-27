@@ -91,6 +91,9 @@ pub struct Saved {
     /// 2 has them. None: one window, as format 2 is read.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub windows: Vec<SavedAppWindow>,
+    /// Device-local embedded Browser panes (`required: []`, ignored by older releases).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub browsers: Vec<super::browser::state::SavedBrowser>,
     /// The keys a later release added, written back as they were.
     #[serde(flatten)]
     pub other: OtherKeys,

@@ -36,6 +36,9 @@ impl Workspace {
         if let Some(v) = self.viewers.get(&t.focus) {
             return theirs(&v.name());
         }
+        if let Some(b) = self.browsers.panes.get(&t.focus) {
+            return theirs(&b.display_title());
+        }
         if let Some(title) = self.view_title(t.focus) {
             return title;
         }

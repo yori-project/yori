@@ -22,38 +22,41 @@ impl App {
     /// Hand what the model wants done to the client thread, in order.
     pub(super) fn hand_over_effects(&mut self) {
         for effect in self.workspace.take_effects() {
-            match effect {
-                // A driving pane's size goes after the next frame, the
-                // latest only: at most one each a frame.
-                Effect::Resize { pane, size } => {
-                    self.resizes.insert(pane, size);
-                }
-                // Keys typed after a resize reach the program after it:
-                // that pane's held size goes first.
-                Effect::Input { pane, bytes } => {
-                    if let Some(size) = self.resizes.remove(&pane) {
-                        self.resizes_sent += 1;
-                        self.bridge.send(Effect::Resize { pane, size });
-                    }
-                    self.bridge.send(Effect::Input { pane, bytes });
-                }
-                // A page opens from the window, as a link does.
-                Effect::SystemOpen(SystemOpen::Page(url)) => self.links.open(&url),
-                Effect::SystemOpen(SystemOpen::TextFile(path)) => {
-                    if let Some(argv) = self.links.text_opener(&path) {
-                        self.bridge.send(Effect::Open { argv, path });
-                    }
-                }
-                other => self.bridge.send(other),
-            }
+            self.dispatch_effect(effect);
         }
-        // A change to the snippets goes to the config folder's thread.
+        self.flush_config_changes();
+    }
+
+    fn dispatch_effect(&mut self, effect: Effect) {
+        match effect {
+            Effect::Resize { pane, size } => {
+                self.resizes.insert(pane, size);
+            }
+            Effect::Input { pane, bytes } => {
+                if let Some(size) = self.resizes.remove(&pane) {
+                    self.resizes_sent += 1;
+                    self.bridge.send(Effect::Resize { pane, size });
+                }
+                self.bridge.send(Effect::Input { pane, bytes });
+            }
+            Effect::SystemOpen(SystemOpen::Page(url)) => self.links.open(&url),
+            Effect::SystemOpen(SystemOpen::TextFile(path)) => {
+                if let Some(argv) = self.links.text_opener(&path) {
+                    self.bridge.send(Effect::Open { argv, path });
+                }
+            }
+            Effect::Browser(effect) if effect.is_bridge_effect() => self.bridge.send(Effect::Browser(effect)),
+            Effect::Browser(effect) => self.browser_host.apply(effect),
+            other => self.bridge.send(other),
+        }
+    }
+
+    fn flush_config_changes(&mut self) {
         if let Some(change) = self.workspace.snippets.take_change()
             && let Err(why) = self.config.change_snippets(change)
         {
             self.workspace.on_snippets_changed(Err(why));
         }
-        // A change to the quick actions goes to the config folder's thread.
         if let Some(change) = self.workspace.quick_actions.take_change()
             && let Err(why) = self.config.change_quick_actions(change)
         {

@@ -46,16 +46,7 @@ impl App {
             self.redraw();
             return;
         }
-        if self.overlay_open() {
-            return;
-        }
-        // Over the sidebar: its rows scroll.
-        if self.workspace.sidebar_shown().width().is_some_and(|width| x < width) {
-            let before = (self.workspace.win().sidebar_scroll, self.workspace.win().agents_scroll);
-            self.workspace.scroll_sidebar_at(y, rows as f32 * self.cell.1);
-            if (self.workspace.win().sidebar_scroll, self.workspace.win().agents_scroll) != before {
-                self.redraw();
-            }
+        if self.overlay_open() || self.scroll_browser_or_sidebar(x, y, rows) {
             return;
         }
         // Over the settings tab's Machines section: it scrolls.
@@ -178,6 +169,21 @@ impl App {
         v.scroll_horizontal(cols);
         self.redraw();
         true
+    }
+
+    fn scroll_browser_or_sidebar(&mut self, x: f32, y: f32, rows: isize) -> bool {
+        if self.browser_scroll_at(x, y, rows) {
+            return true;
+        }
+        if self.workspace.sidebar_shown().width().is_some_and(|width| x < width) {
+            let before = (self.workspace.win().sidebar_scroll, self.workspace.win().agents_scroll);
+            self.workspace.scroll_sidebar_at(y, rows as f32 * self.cell.1);
+            if (self.workspace.win().sidebar_scroll, self.workspace.win().agents_scroll) != before {
+                self.redraw();
+            }
+            return true;
+        }
+        false
     }
 
     /// The wheel over a part of Settings that scrolls by itself. Whether one

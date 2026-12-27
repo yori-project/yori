@@ -38,7 +38,11 @@ When running inside a Yori terminal (`YORI_TERMINAL_TOKEN` is set in the environ
 yori run --name <short-name> -- <command...>
 ```
 
-Helper shells appear in the Yori pane header with a live running count, read-only log viewer, and one-click access to jump into the shell. Inspect output with `yori read <name>` and wait on completion with `yori wait <name>`.";
+Helper shells appear in the Yori pane header with a live running count, read-only log viewer, and one-click access to jump into the shell. Inspect output with `yori read <name>` and wait on completion with `yori wait <name>`.
+
+## Yori embedded browser
+
+When running inside a Yori terminal (`YORI_TERMINAL_TOKEN` is set), Yori provides a built-in embedded browser pane that works both locally and across remote machines over Yori's relay. Prefer the pre-configured `yori-browser` MCP server tools (Chrome DevTools MCP) over external browser extensions when asked to open, preview, inspect, or interact with web pages. If `yori-browser` MCP tools are not loaded in the current shell, run `yori browser open [url|port]` to open the embedded browser pane and get its live CDP endpoint.";
 
 /// Updates every catalog agent whose configuration directory already exists
 /// under `home` (or its environment override from `var`), returning the display
@@ -168,6 +172,7 @@ mod tests {
         let agy = std::fs::read_to_string(home.join(".gemini/config/AGENTS.md")).unwrap();
         assert!(agy.contains("# Existing"));
         assert!(agy.contains("yori run --name"));
+        assert!(agy.contains("yori-browser"));
 
         let custom = std::fs::read_to_string(custom_dir.join("CLAUDE.md")).unwrap();
         assert!(custom.contains(BEGIN));

@@ -20,11 +20,13 @@ impl Workspace {
         self.version += 1;
         let shown = self.ordered_places();
         let mut seen = BTreeSet::new();
-        let mut tabs = self.session_tabs(&shown, &mut seen);
+        let mut placed_beside = BTreeSet::new();
+        let mut tabs = self.session_tabs(&shown, &mut seen, &mut placed_beside);
         self.wrap_hosts(&mut tabs);
         let promoted = self.focused_promotions();
         self.insert_viewer_tabs(&mut tabs);
         self.place_view_tabs(&mut tabs);
+        self.place_browser_tabs(&mut tabs, &placed_beside);
         // The window's own tabs at the strip's end: the Agents view, then
         // settings.
         if let (Some(pane), Some(tab)) = (self.agents_view.pane, self.agents_view.tab) {
@@ -81,7 +83,12 @@ impl Workspace {
         shown
     }
 
-    fn session_tabs(&mut self, shown: &[(Place, Vec<STab>)], seen: &mut BTreeSet<PaneId>) -> Vec<Tab> {
+    fn session_tabs(
+        &mut self,
+        shown: &[(Place, Vec<STab>)],
+        seen: &mut BTreeSet<PaneId>,
+        placed_beside: &mut BTreeSet<super::super::super::browser::BrowserId>,
+    ) -> Vec<Tab> {
         let before: HashMap<TabId, (PaneId, Vec<PaneId>)> =
             self.layout.tabs().iter().map(|t| (t.id, (t.focus, t.root.panes()))).collect();
         let mut tabs = Vec::new();
@@ -95,6 +102,8 @@ impl Workspace {
                 }
                 let id = self.app_tab(&place, stab.id);
                 let root = self.app_node(&place, &stab.root, seen);
+                let (root, placed) = self.overlay_browsers_in_tab(root);
+                placed_beside.extend(placed);
                 let panes = root.panes();
                 let wanted = self
                     .strip

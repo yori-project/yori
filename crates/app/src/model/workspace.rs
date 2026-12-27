@@ -10,6 +10,7 @@ mod agents;
 mod agents_view;
 mod bar;
 mod bell;
+pub mod browser;
 mod changes;
 mod channels;
 mod chat;
@@ -140,6 +141,8 @@ pub struct Workspace {
     pub layout: Layout,
     /// Every pane, of every tab.
     pub panes: BTreeMap<PaneId, Pane>,
+    /// Device-local embedded Browser panes (Gate M8g).
+    pub browsers: super::browser::state::BrowserState,
     /// Every machine the sidebar shows, this one first, with its sessions.
     pub machines: Machines,
     /// How this machine's daemon is reached.

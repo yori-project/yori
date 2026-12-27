@@ -130,17 +130,19 @@ impl App {
                 let (pane, button) = (*pane, *button);
                 self.report_mouse(pane, x, y, MouseAction::Motion, Some(button));
             }
-            None => {
-                // A program tracking every motion hears the pointer move.
-                if let Some((pane, ..)) = self.cell_at(x, y)
-                    && self.reports_mouse(pane, self.modifiers.held.shift)
-                {
-                    self.report_mouse(pane, x, y, MouseAction::Motion, None);
-                }
-            }
+            None => self.pointer_move_idle(x, y),
         }
         self.update_hover(x, y);
         self.mark_link();
+    }
+
+    fn pointer_move_idle(&mut self, x: f32, y: f32) {
+        self.browser_pointer_move(x, y);
+        if let Some((pane, ..)) = self.cell_at(x, y)
+            && self.reports_mouse(pane, self.modifiers.held.shift)
+        {
+            self.report_mouse(pane, x, y, MouseAction::Motion, None);
+        }
     }
 
     fn update_hover(&mut self, x: f32, y: f32) {

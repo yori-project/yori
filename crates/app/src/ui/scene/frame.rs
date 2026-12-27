@@ -83,6 +83,9 @@ fn pane(s: &mut Scene, fonts: &mut Fonts, f: &Frame, id: PaneId, place: Place) {
         super::super::history::draw(s, w, look, fonts, id, rect, focused);
     } else if w.worktrees.views.contains_key(&id) {
         super::super::worktrees::draw(s, w, look, fonts, super::super::worktrees::Place { pane: id, rect, focused });
+    } else if w.browsers.contains(id) {
+        let mut canvas = super::super::canvas::Canvas { s, look, fonts };
+        super::super::browser::draw(&mut canvas, w, id, rect, focused);
     }
 }
 

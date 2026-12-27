@@ -204,6 +204,7 @@ fn fit_pieces(fonts: &mut Fonts, look: &Look, bar: &Bar, space: FitRoom<'_>) -> 
         (Piece::Ports, ports::width(&mut measure, bar)),
         (Piece::Invite, if bar.invite { actions::BUTTON } else { 0.0 }),
         (Piece::QuickActionsMenu, actions::quick_menu_width(quick.len())),
+        (Piece::Browser, actions::BUTTON),
         (Piece::Zoom, if bar.zoomable || bar.to_tab { actions::BUTTON } else { 0.0 }),
         (Piece::Split, actions::BUTTON),
     ];

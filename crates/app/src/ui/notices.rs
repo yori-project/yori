@@ -194,6 +194,10 @@ fn tool_notice(w: &mut Workspace, notice: Notice) {
         Notice::Git { pane, machine, job, result } => w.on_git_done(pane, &machine, job, result),
         Notice::GitChecked { machine, result } => w.on_git_checked(&machine, result),
         Notice::SshSet { machine, ssh, result } => w.on_ssh_set(&machine, ssh, result),
+        Notice::BrowserAsk { machine, ask } => w.on_browser_ask(machine, ask),
+        Notice::BrowserCdpOpen { machine, open } => w.on_browser_cdp_open(machine, open),
+        Notice::BrowserCdpClosed { machine, cdp_id } => w.on_browser_cdp_closed(machine, cdp_id),
+        Notice::BrowserCdpNewPage(req) => w.on_browser_cdp_new_page(req),
         // The bridge keeps a pane's queue itself.
         Notice::Queue { .. } => {}
         other => unreachable!("{} isn't a feature's", other.kind()),

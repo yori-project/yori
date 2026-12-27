@@ -42,6 +42,8 @@ pub enum UserEvent {
     /// The native file chooser returned a path (or none when cancelled) for a
     /// custom quick-action icon, tagged with the draft number that opened it.
     IconFilePicked(u64, Option<std::path::PathBuf>),
+    /// Event or decoded frame from the out-of-process `YoriBrowser` helper.
+    Browser(super::browser_host::BrowserHostEvent),
 }
 
 /// Where a paste goes.
@@ -73,6 +75,8 @@ pub enum PasteTo {
     QuickSearch,
     /// The original review lifetime and observation generation of an editor paste.
     Handover(crate::model::handover::ownership::ClipboardTarget),
+    /// An embedded Browser pane (address bar or web page).
+    Browser(PaneId),
 }
 
 impl UserEvent {
@@ -102,6 +106,7 @@ impl UserEvent {
             UserEvent::Mono(_) => "the terminal font found",
             UserEvent::LanguageFont(..) => "the language's font",
             UserEvent::GatherUsage(_) => "a usage report due",
+            UserEvent::Browser(_) => "a browser event",
             _ => return None,
         })
     }

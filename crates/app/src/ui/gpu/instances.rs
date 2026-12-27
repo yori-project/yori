@@ -12,14 +12,16 @@ use crate::ui::text::{FontId, Fonts};
 impl Gpu {
     /// Turn `scene` into instances at `scale` device pixels per logical
     /// one, shifted by `offset` (logical) so one pane can be drawn alone.
+    /// Also returns `(instance_index, surface_id)` pairs for `Item::Surface`.
     pub(super) fn instances(
         &mut self,
         scene: &Scene,
         fonts: &mut Fonts,
         scale: f32,
         offset: (f32, f32),
-    ) -> Vec<Instance> {
+    ) -> (Vec<Instance>, Vec<(u32, u64)>) {
         let mut out = Vec::with_capacity(scene.items.len());
+        let mut surfaces = Vec::new();
         let px = |v: f32, o: f32| (v - o) * scale;
         // Where what follows may draw (`Item::Clip`).
         let mut area = NO_CLIP;
@@ -100,42 +102,40 @@ impl Gpu {
                     self.glyph(&mut out, fonts, *font, *glyph, size * scale, gx, gy, *colour, clip);
                 }
                 Item::Svg { rect, svg, dulled, alpha } => {
-                    let (x, y, w, h) = device_box(*rect, scale, offset);
-                    let (rw, rh) = raster_size(w, h);
-                    let Some(p) = self.place_mark(svg, rw, rh, *dulled) else { continue };
-                    let smooth = if (rw, rh) == (w, h) { 0.0 } else { 1.0 };
-                    let k = 1.0 / ATLAS as f32;
-                    out.push(Instance {
-                        rect: [x, y, w as f32, h as f32],
-                        fill: [1.0, 1.0, 1.0, *alpha],
-                        border: [0.0; 4],
-                        extra: [p.u as f32 * k, p.v as f32 * k, (p.u + p.w) as f32 * k, (p.v + p.h) as f32 * k],
-                        params: [0.0, 0.0, 3.0, smooth],
-                        clip: area,
-                    });
+                    self.push_svg(&mut out, *rect, svg, (*dulled, *alpha), (scale, offset, area));
                 }
-                Item::Triangle { points, colour } => {
-                    let p: Vec<(f32, f32)> = points.iter().map(|(x, y)| (px(*x, offset.0), px(*y, offset.1))).collect();
-                    let (x0, x1) = (
-                        p.iter().map(|q| q.0).fold(f32::MAX, f32::min),
-                        p.iter().map(|q| q.0).fold(f32::MIN, f32::max),
-                    );
-                    let (y0, y1) = (
-                        p.iter().map(|q| q.1).fold(f32::MAX, f32::min),
-                        p.iter().map(|q| q.1).fold(f32::MIN, f32::max),
-                    );
-                    out.push(Instance {
-                        rect: [x0 - 1.0, y0 - 1.0, x1 - x0 + 2.0, y1 - y0 + 2.0],
-                        fill: colour.to_f32(),
-                        border: [0.0; 4],
-                        extra: [p[0].0, p[0].1, p[1].0, p[1].1],
-                        params: [p[2].0, p[2].1, 4.0, 0.0],
-                        clip: area,
-                    });
+                Item::Surface { id, rect, radius } => {
+                    push_surface(&mut out, &mut surfaces, (*id, *rect, *radius), (scale, offset, area));
                 }
+                Item::Triangle { points, colour } => push_triangle(&mut out, *points, *colour, (scale, offset, area)),
             }
         }
-        out
+        (out, surfaces)
+    }
+
+    fn push_svg(
+        &mut self,
+        out: &mut Vec<Instance>,
+        rect: Rect,
+        svg: &crate::model::icon::Icon,
+        style: (bool, f32),
+        view: (f32, (f32, f32), [f32; 4]),
+    ) {
+        let (dulled, alpha) = style;
+        let (scale, offset, clip) = view;
+        let (x, y, w, h) = device_box(rect, scale, offset);
+        let (rw, rh) = raster_size(w, h);
+        let Some(p) = self.place_mark(svg, rw, rh, dulled) else { return };
+        let smooth = if (rw, rh) == (w, h) { 0.0 } else { 1.0 };
+        let k = 1.0 / ATLAS as f32;
+        out.push(Instance {
+            rect: [x, y, w as f32, h as f32],
+            fill: [1.0, 1.0, 1.0, alpha],
+            border: [0.0; 4],
+            extra: [p.u as f32 * k, p.v as f32 * k, (p.u + p.w) as f32 * k, (p.v + p.h) as f32 * k],
+            params: [0.0, 0.0, 3.0, smooth],
+            clip,
+        });
     }
 
     #[allow(clippy::too_many_arguments)] // one glyph: what, where, how big and its colour
@@ -257,4 +257,39 @@ pub(super) fn raster_size(w: u32, h: u32) -> (u32, u32) {
 fn snap(r: Rect) -> Rect {
     let (x, y) = (r.x.round(), r.y.round());
     Rect::new(x, y, (r.x + r.w).round() - x, (r.y + r.h).round() - y)
+}
+
+fn push_surface(
+    out: &mut Vec<Instance>,
+    surfaces: &mut Vec<(u32, u64)>,
+    surf: (u64, Rect, f32),
+    view: (f32, (f32, f32), [f32; 4]),
+) {
+    let (id, rect, radius) = surf;
+    let (scale, offset, clip) = view;
+    let r = snap(Rect::new((rect.x - offset.0) * scale, (rect.y - offset.1) * scale, rect.w * scale, rect.h * scale));
+    surfaces.push((out.len() as u32, id));
+    out.push(Instance {
+        rect: [r.x, r.y, r.w, r.h],
+        fill: [1.0, 1.0, 1.0, 1.0],
+        border: [0.0; 4],
+        extra: [0.0, 0.0, 1.0, 1.0],
+        params: [radius * scale, 0.0, 3.0, 1.0],
+        clip,
+    });
+}
+
+fn push_triangle(out: &mut Vec<Instance>, points: [(f32, f32); 3], colour: Rgba, view: (f32, (f32, f32), [f32; 4])) {
+    let (scale, offset, clip) = view;
+    let p: Vec<(f32, f32)> = points.iter().map(|(x, y)| ((x - offset.0) * scale, (y - offset.1) * scale)).collect();
+    let (x0, x1) = (p.iter().map(|q| q.0).fold(f32::MAX, f32::min), p.iter().map(|q| q.0).fold(f32::MIN, f32::max));
+    let (y0, y1) = (p.iter().map(|q| q.1).fold(f32::MAX, f32::min), p.iter().map(|q| q.1).fold(f32::MIN, f32::max));
+    out.push(Instance {
+        rect: [x0 - 1.0, y0 - 1.0, x1 - x0 + 2.0, y1 - y0 + 2.0],
+        fill: colour.to_f32(),
+        border: [0.0; 4],
+        extra: [p[0].0, p[0].1, p[1].0, p[1].1],
+        params: [p[2].0, p[2].1, 4.0, 0.0],
+        clip,
+    });
 }

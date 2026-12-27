@@ -122,8 +122,28 @@ jobs:
           for package in portable probe; do
             (cd "crates/app/panels/$package" && cargo deny --config ../../../../deny.toml check licenses)
           done
-      # The app and its installer: `yori update` unzips the two and runs
-      # the installer, which builds Yori.app for that Mac.
+      # Cache only the CEF 156 C API headers (~4 MiB) used to compile the
+      # out-of-process YoriBrowser helper (which dlopens CEF at runtime).
+      - name: CEF 156 headers
+        id: cef-headers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/yori/cef-headers-156.0.35
+          key: cef-headers-156.0.35-14032aaff696366d738ad54868cb7e52f4c610cb
+      - name: fetch CEF 156 headers
+        if: steps.cef-headers.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          dest="$HOME/.cache/yori/cef-headers-156.0.35"
+          tarball="$RUNNER_TEMP/cef-156.tar.xz"
+          curl -fsSL "https://cef-builds.spotifycdn.com/cef_binary_156.0.35%2Bgee5e2fa%2Bchromium-156.0.8078.149_macosarm64_minimal.tar.xz" -o "$tarball"
+          echo "14032aaff696366d738ad54868cb7e52f4c610cb  $tarball" | shasum -a 1 -c -
+          mkdir -p "$dest"
+          tar -xJf "$tarball" -C "$dest" --strip-components=1 '*/include'
+          rm -f "$tarball"
+      # The app and its installer: `yori update` unzips the pair (plus the
+      # ~100 KiB YoriBrowser helper) and runs the installer, which builds
+      # Yori.app for that Mac.
       - if: github.ref_type == 'tag' || github.event.inputs.verify_public == 'true'
         uses: ./.github/actions/joint-inputs
       # Only this step has the release's name and the address reports go to:
@@ -144,6 +164,11 @@ jobs:
           app="$RUNNER_TEMP/app" out="$RUNNER_TEMP/out"
           mkdir "$app" "$out"
           cp target/release/yori-app target/release/yori-app-install "$app/"
+          clang++ -x objective-c++ -std=c++17 -O2 -Wall -Wextra -Werror \
+            -I"$HOME/.cache/yori/cef-headers-156.0.35" \
+            -framework Cocoa \
+            -o "$app/YoriBrowser" \
+            tools/yori-browser/main.mm
           ditto -c -k "$app" "$out/Yori-macos-aarch64.zip"
           said="$("$app/yori-app" --version)"
           echo "$said"

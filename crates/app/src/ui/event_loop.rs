@@ -125,6 +125,7 @@ pub fn run() -> Result<(), String> {
         fonts,
         cell,
         platform,
+        browser_host: super::browser_host::BrowserHost::new(paths.app_home.clone(), proxy.clone()),
         paths,
         bridge,
         instance: None,
@@ -219,6 +220,8 @@ pub fn run() -> Result<(), String> {
         quit_asked: false,
         quit_menu: None,
         titled: None,
+        browser_pressed: None,
+        browser_clicks: None,
     };
     // Every pane's screen gets the theme's look, the cursor's default and
     // the answers to programs' queries.

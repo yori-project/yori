@@ -86,6 +86,7 @@ impl Workspace {
                     .place_of_tab(tab.id)
                     .or_else(|| self.changes_place(tab.id))
                     .or_else(|| self.history_place(tab.id))
+                    .or_else(|| self.browser_place_of_tab(tab.id))
                     .cloned(),
             };
             let files = files.filter(|_| place.is_none());

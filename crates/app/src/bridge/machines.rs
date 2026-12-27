@@ -5,6 +5,7 @@
 
 use super::Notify;
 use super::answers::{as_sent, unconnected};
+use super::cdp::CdpTunnels;
 use super::daemon_told::{daemon_told, remote_opens};
 use super::listing_news::ListingNews;
 use super::notice::Notice;
@@ -227,13 +228,16 @@ pub(super) type Reached = (MachineId, Arc<Client>, tokio::sync::oneshot::Sender<
 /// while it can't be reached; once reached, tell its state, its sessions
 /// and its pins until this task is aborted. A machine that refuses this
 /// home's key isn't dialed again.
-pub(super) async fn remote(
-    options: Options,
-    machine: MachineId,
-    reached: mpsc::Sender<Reached>,
-    answers: Answers,
-    notify: Notify,
-) {
+/// Shared channels passed into each kept remote machine's task.
+pub(super) struct RemoteContext {
+    pub(super) reached: mpsc::Sender<Reached>,
+    pub(super) answers: Answers,
+    pub(super) cdp: CdpTunnels,
+    pub(super) notify: Notify,
+}
+
+pub(super) async fn remote(options: Options, machine: MachineId, ctx: RemoteContext) {
+    let RemoteContext { reached, answers, cdp, notify } = ctx;
     let say = |reach: Reach| Notice::Reach { machine: machine.clone(), reach };
     notify.send(say(Reach::Connecting)).await;
     let mut wait = std::time::Duration::ZERO;
@@ -285,5 +289,6 @@ pub(super) async fn remote(
         pins(client.clone(), machine.clone(), notify.clone()),
         remote_opens(&client, machine.clone(), notify.clone(), machines),
         daemon_told(client.clone(), machine.clone(), notify.clone()),
+        super::browser::host(client.clone(), machine.clone(), cdp, notify.clone()),
     );
 }

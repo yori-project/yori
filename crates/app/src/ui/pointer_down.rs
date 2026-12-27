@@ -47,6 +47,7 @@ impl App {
             return;
         }
         if button != yori_vt::MouseButton::Left {
+            self.press_non_left(&target, button, (x, y));
             return;
         }
         let double = self.ui().last_click.as_ref().is_some_and(|(at, t)| at.elapsed() < double_click() && *t == target);
@@ -91,6 +92,12 @@ impl App {
         if self.workspace.machine_settings.typing.as_ref().is_some_and(|t| !in_field(target, t)) {
             self.workspace.leave_card_field();
             self.redraw();
+        }
+    }
+
+    fn press_non_left(&mut self, target: &Target, button: yori_vt::MouseButton, at: (f32, f32)) {
+        if let Target::Browser(crate::model::browser::Hit::Viewport(pane)) = *target {
+            self.press_browser_button(pane, button, at);
         }
     }
 

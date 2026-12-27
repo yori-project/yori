@@ -11,7 +11,8 @@ use yori_vt::KeyAction;
 impl App {
     /// `press`, if a focused view, or the voice, took it.
     pub(super) fn view_took_key(&mut self, press: &KeyPress) -> bool {
-        self.history_took_key(press)
+        self.browser_took_key(press)
+            || self.history_took_key(press)
             || self.worktrees_took_key(press)
             || self.git_view_took_key(press)
             || self.echo_took_key(press)

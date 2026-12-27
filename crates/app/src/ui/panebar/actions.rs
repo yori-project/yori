@@ -3,9 +3,9 @@
 //! session's split the way out to a tab of its own; split; invite; and leftmost
 //! the chat button, which never drops.
 
-use super::icons::{cross, invite_icon, split_icon, to_tab_icon, zoom_icon};
+use super::icons::{cross, globe_icon, invite_icon, split_icon, to_tab_icon, zoom_icon};
 use super::{Drawing, PAD};
-use crate::language::messages::panes;
+use crate::language::messages::{browser, panes};
 use crate::language::{Said, Shown};
 use crate::model::chat::panel::Button as ChatButton;
 use crate::model::commands::Command;
@@ -268,6 +268,10 @@ fn shown(d: &Drawing) -> Vec<Button> {
     if d.shows(Piece::Split) {
         let name = d.named(Command::SplitRight, panes::split());
         buttons.push(Button { target: Target::Split(pane), icon: split_icon, name, lit: false });
+    }
+    if d.shows(Piece::Browser) {
+        let name = d.look.show(browser::split_browser());
+        buttons.push(Button { target: Target::SplitBrowser(pane), icon: globe_icon, name, lit: false });
     }
     if d.shows(Piece::Invite) {
         let name = d.named(Command::Share, panes::invite());

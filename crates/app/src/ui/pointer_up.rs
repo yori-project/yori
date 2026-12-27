@@ -10,7 +10,7 @@ use yori_vt::MouseAction;
 
 impl App {
     pub(super) fn pointer_up(&mut self, button: yori_vt::MouseButton) {
-        if self.panel_release(button) {
+        if self.release_pre_drag(button) {
             return;
         }
         let (x, y) = self.ui().pointer;
@@ -156,5 +156,9 @@ impl App {
             }
         }
         self.redraw();
+    }
+
+    fn release_pre_drag(&mut self, button: yori_vt::MouseButton) -> bool {
+        self.panel_release(button) || self.browser_pointer_up(button)
     }
 }

@@ -359,4 +359,27 @@ pub enum Notice {
         /// Its usage ID and its system, each none where it has none to tell.
         facts: yori_client::UsageFacts,
     },
+    /// A browser agent control call (`cdp_open` / `cdp_http`) forwarded by an owned daemon.
+    BrowserAsk {
+        /// The machine whose daemon forwarded the call.
+        machine: MachineId,
+        /// Validated control call.
+        ask: yori_client::BrowserAsk,
+    },
+    /// A streaming CDP WebSocket tunnel open request forwarded by an owned daemon.
+    BrowserCdpOpen {
+        /// The machine whose daemon forwarded the open request.
+        machine: MachineId,
+        /// Stream metadata.
+        open: yori_client::BrowserCdpOpen,
+    },
+    /// A streaming CDP WebSocket tunnel was closed by the remote peer.
+    BrowserCdpClosed {
+        /// The machine whose daemon owns `cdp_id`.
+        machine: MachineId,
+        /// Closed tunnel id.
+        cdp_id: u64,
+    },
+    /// Intercepted `Target.createTarget` from `chrome-devtools-mcp`: open a visible Agent pane.
+    BrowserCdpNewPage(crate::model::browser::agent::NewPageRequest),
 }

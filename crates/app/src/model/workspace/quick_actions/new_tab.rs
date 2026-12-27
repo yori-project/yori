@@ -22,6 +22,8 @@ pub enum NewTabRowKind {
     QuickAction(Box<QuickButton>),
     /// A new terminal tab (`⌘T`).
     Terminal,
+    /// A new embedded Browser tab.
+    Browser,
     /// A catalog agent installed on the menu's machine.
     Agent(Box<Entry>),
     /// Opens Settings → Quick actions on the `Tabs + menu` surface.
@@ -70,6 +72,8 @@ pub enum NewTabSelection {
     QuickAction(Box<QuickButton>),
     /// The `Terminal` row (initial default when the menu opens).
     Terminal,
+    /// The `Browser` row.
+    Browser,
     /// A detected catalog agent, by its catalog id.
     Agent(String),
     /// The `Customise quick actions…` footer row.
@@ -83,6 +87,7 @@ impl NewTabRow {
         match (&self.kind, sel) {
             (NewTabRowKind::QuickAction(a), NewTabSelection::QuickAction(b)) => a.same_as(b),
             (NewTabRowKind::Terminal, NewTabSelection::Terminal) => true,
+            (NewTabRowKind::Browser, NewTabSelection::Browser) => true,
             (NewTabRowKind::Agent(e), NewTabSelection::Agent(id)) => e.id == *id,
             (NewTabRowKind::Customise, NewTabSelection::Customise) => true,
             _ => false,
@@ -94,6 +99,7 @@ impl NewTabRow {
         match &self.kind {
             NewTabRowKind::QuickAction(b) => NewTabSelection::QuickAction(b.clone()),
             NewTabRowKind::Terminal => NewTabSelection::Terminal,
+            NewTabRowKind::Browser => NewTabSelection::Browser,
             NewTabRowKind::Agent(e) => NewTabSelection::Agent(e.id.clone()),
             NewTabRowKind::Customise => NewTabSelection::Customise,
         }
@@ -109,6 +115,7 @@ impl NewTabRow {
                 b.fingerprint().hash(&mut h);
             }
             NewTabRowKind::Terminal => 1u8.hash(&mut h),
+            NewTabRowKind::Browser => 4u8.hash(&mut h),
             NewTabRowKind::Agent(e) => {
                 2u8.hash(&mut h);
                 e.id.hash(&mut h);
@@ -126,6 +133,7 @@ impl Workspace {
         let mut rows = self.quick_action_new_tab_rows(machine, &mut next_digit);
         let has_quick = !rows.is_empty();
         rows.push(self.terminal_new_tab_row(has_quick));
+        rows.push(browser_new_tab_row());
         rows.extend(self.detected_agent_new_tab_rows(machine, &mut next_digit));
         rows.push(customise_new_tab_row());
         rows
@@ -309,6 +317,10 @@ impl Workspace {
             NewTabRowKind::Terminal => {
                 self.run(Command::NewTab, &[]).map_err(|why| self.languages.show(&why).text().to_owned())
             }
+            NewTabRowKind::Browser => {
+                self.open_browser_tab(None);
+                Ok(())
+            }
             NewTabRowKind::Agent(e) => {
                 let res = self.start_agent(&e.id);
                 if let Err(why) = &res {
@@ -342,6 +354,19 @@ fn take_digit(next_digit: &mut usize) -> (String, String) {
         (d.clone(), d)
     } else {
         (String::new(), String::new())
+    }
+}
+
+fn browser_new_tab_row() -> NewTabRow {
+    NewTabRow {
+        kind: NewTabRowKind::Browser,
+        name: "Browser".into(),
+        says: String::new(),
+        key: String::new(),
+        hint: "built-in",
+        dimmed: None,
+        divided: false,
+        section: None,
     }
 }
 

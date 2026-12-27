@@ -37,6 +37,7 @@ impl Workspace {
         let mut w = Workspace {
             layout: Layout::new(),
             panes: BTreeMap::new(),
+            browsers: super::super::browser::state::BrowserState::default(),
             machines,
             daemon: Daemon::Connecting,
             local_connection: None,
@@ -129,11 +130,16 @@ impl Workspace {
             preferred_agent_asked,
         };
         if let Some(saved) = &saved {
-            w.restore_strip(saved);
-            w.restore_windows(saved);
-            w.restore_files(saved);
+            w.restore_saved(saved);
         }
         w
+    }
+
+    fn restore_saved(&mut self, saved: &Saved) {
+        self.restore_strip(saved);
+        self.restore_windows(saved);
+        self.restore_files(saved);
+        self.restore_browsers(saved);
     }
 
     /// What `layout.json` kept of files: which machines show their

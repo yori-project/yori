@@ -169,6 +169,7 @@ fn the_order_is_the_gates() {
             "branch",
             "invite",
             "quick_actions_menu",
+            "browser",
             "zoom",
             "split",
         ]

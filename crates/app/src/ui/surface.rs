@@ -83,6 +83,7 @@ impl App {
             }
         }
         self.ui_mut().scale = window.scale_factor();
+        self.workspace.browsers.scale = window.scale_factor() as f32;
         let logical = size.to_logical::<f64>(self.ui().scale);
         self.workspace.set_window((logical.width as f32, logical.height as f32), self.workspace.win().window_position);
         self.workspace.win_mut().window_buttons = platform::window_buttons(&window);

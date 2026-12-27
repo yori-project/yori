@@ -1736,6 +1736,7 @@ fn a_part_1_layout_moves_into_the_sessions_structures_once() {
         files: Default::default(),
         layouts: Vec::new(),
         windows: Vec::new(),
+        browsers: Vec::new(),
         other: Default::default(),
     };
     let sessions = vec![structured("api", &["api-1", "api-2"], &[]), structured("docs", &["docs-1"], &[&["docs-1"]])];

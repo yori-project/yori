@@ -10,10 +10,13 @@ mod unconnected;
 #[cfg(all(test, unix))]
 mod worktree_tests;
 
+use super::cdp::{self, CdpTunnels};
+use super::cdp_http;
 use super::daemon_told::{connection_of, daemon_told, opens_of};
 use super::machines::{Answers, Kept, Reached, machines_of, pins, sessions_of};
 use super::notice::Notice;
-use super::{DIALING, Notify, PaneCall, chat, connect, forwards, history, share, updates, worktrees};
+use super::{DIALING, Notify, PaneCall, browser, chat, connect, forwards, history, share, updates, worktrees};
+use crate::model::browser::state::BrowserEffect;
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
 use crate::model::workspace::Effect;
@@ -69,6 +72,7 @@ struct Carrier {
     chatting: chat::Chatting,
     worktrees: worktrees::Refreshes,
     handovers: handover::Drafts,
+    pub(super) cdp: CdpTunnels,
 }
 
 /// The clients effects go to: this machine's, and each kept machine's.
@@ -126,6 +130,7 @@ impl Carrier {
             chatting: chat::Chatting::default(),
             worktrees: worktrees::Refreshes::default(),
             handovers: handover::Drafts::default(),
+            cdp: CdpTunnels::default(),
         }
     }
 
@@ -161,6 +166,7 @@ impl Carrier {
             chatting,
             worktrees: _,
             handovers: _,
+            cdp: _,
         } = self;
         drop(panes);
         drop(machines);
@@ -202,6 +208,7 @@ impl Carrier {
                 // Notices go from tasks of their own, so this loop
                 // never waits for the window.
                 let answers = self.answers.clone();
+                let cdp = self.cdp.clone();
                 self.tasks.push(tokio::spawn(async move {
                     notify.send(Notice::Connected { this, daemonless }).await;
                     if daemonless {
@@ -211,11 +218,12 @@ impl Carrier {
                             sessions_of(c.clone(), None, id.clone(), answers, notify.clone()),
                             pins(c.clone(), id.clone(), notify.clone()),
                             opens_of(&c, id.clone(), notify.clone()),
-                            daemon_told(c.clone(), id, notify.clone()),
+                            daemon_told(c.clone(), id.clone(), notify.clone()),
                             connection_of(c.connection(), notify.clone()),
                             updates::latest_release_of(c.clone(), notify.clone()),
                             updates::this_machine_s_relay(c.clone(), notify.clone()),
                             forwards::told(c.clone(), notify.clone()),
+                            browser::host(c.clone(), id.clone(), cdp, notify.clone()),
                             machines_of(c.clone(), notify)
                         );
                     }
@@ -302,9 +310,41 @@ impl Carrier {
             | Effect::Arrange { .. }
             | Effect::UsageFacts { .. }) => self.asking_effect(e),
             Effect::Forwards(effect) => forwards::run(effect, here, &self.notify, &mut self.tasks),
-            Effect::SystemOpen(_) | Effect::Handover(_) => {
-                unreachable!("system-open and handover effects are routed before connected dispatch")
+            Effect::Browser(effect) if effect.is_bridge_effect() => self.browser_cdp_effect(effect),
+            Effect::SystemOpen(_) | Effect::Handover(_) | Effect::Browser(_) => {
+                unreachable!("system-open, handover, and browser effects are routed before connected dispatch")
             }
+        }
+    }
+
+    /// Browser agent control replies and isolated loopback CDP bridge effects.
+    fn browser_cdp_effect(&mut self, effect: BrowserEffect) {
+        match effect {
+            BrowserEffect::Reply { machine, call_id, reply } => {
+                browser::respond(self.clients.of(&machine), call_id, reply, &mut self.tasks);
+            }
+            BrowserEffect::CdpHttp { machine, call_id, port, path, open_url } => {
+                let spec = cdp_http::HttpSpec { call_id, port, path, open_url };
+                cdp_http::http_get(self.clients.of(&machine), spec, &mut self.tasks);
+            }
+            BrowserEffect::CdpAttach { machine, cdp_id, port, path } => {
+                let client = self.clients.of(&machine);
+                let spec = cdp::AttachSpec { machine, cdp_id, port, path };
+                self.cdp.attach(client, spec, self.notify.clone(), &mut self.tasks);
+            }
+            BrowserEffect::CdpClose { machine, cdp_id, reason } => {
+                self.cdp.close(self.clients.of(&machine), (&machine, cdp_id), reason, &mut self.tasks);
+            }
+            BrowserEffect::CdpTargetCreated { machine, cdp_id, req_id, port, before_ids } => {
+                let spec = cdp_http::TargetCreatedSpec { cdp_id, req_id, port, before_ids };
+                cdp_http::finish_target_created(self.clients.of(&machine), spec, &mut self.tasks);
+            }
+            BrowserEffect::CdpSessionPort { machine, session, port } => {
+                if let Some(sid) = yori_proto::parse_id(session.as_str()) {
+                    self.cdp.set_session_port(&machine, sid, port);
+                }
+            }
+            _ => {}
         }
     }
 

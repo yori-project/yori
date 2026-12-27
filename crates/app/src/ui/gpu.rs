@@ -8,6 +8,7 @@ mod atlas;
 mod instances;
 mod shader;
 mod shot;
+mod surfaces;
 
 use super::scene::Scene;
 use super::text::Fonts;
@@ -16,6 +17,7 @@ use shader::SHADER;
 pub use shot::Shot;
 use std::collections::HashMap;
 use std::time::Instant;
+use surfaces::{SurfaceBindCtx, SurfaceFrame, SurfaceStore};
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -57,6 +59,8 @@ pub struct Gpu {
     /// A number for each SVG mark drawn so far, by its file's name, for
     /// its atlas keys (a few: one per catalog entry at most).
     mark_ids: HashMap<String, u32>,
+    /// Per-browser BGRA8888 surface textures composited into the main render pass.
+    surfaces: SurfaceStore,
 }
 
 impl Gpu {
@@ -164,7 +168,26 @@ impl Gpu {
             atlas,
             instances: None,
             mark_ids: HashMap::new(),
+            surfaces: SurfaceStore::default(),
         })
+    }
+
+    /// Upload a `width × height` BGRA8888 frame for surface `id`.
+    pub fn upload_surface(&mut self, id: u64, width: u32, height: u32, bgra: &[u8]) {
+        let ctx = SurfaceBindCtx {
+            device: &self.device,
+            queue: &self.queue,
+            layout: &self.layout,
+            globals: &self.globals,
+            sampler: &self.sampler,
+            smooth_sampler: &self.smooth_sampler,
+        };
+        self.surfaces.upload(&ctx, SurfaceFrame { id, width, height, bgra });
+    }
+
+    /// Drop the texture held for surface `id`.
+    pub fn remove_surface(&mut self, id: u64) {
+        self.surfaces.remove(id);
     }
 
     /// The adapter's name, for the log and `state`.
@@ -227,7 +250,7 @@ impl Gpu {
         scale: f32,
         offset: (f32, f32),
     ) {
-        let instances =
+        let (instances, surface_draws) =
             build_frame(self, |g| &mut g.atlas.packer, Instant::now(), |g| g.instances(scene, fonts, scale, offset));
         let viewport = [size.0 as f32, size.1 as f32, 0.0, 0.0];
         self.queue.write_buffer(&self.globals, 0, bytemuck::cast_slice(&viewport));
@@ -260,35 +283,70 @@ impl Gpu {
         let buffer = buffer.clone();
         let pipeline = self.pipeline(format).clone();
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
-        {
-            let c = scene.clear.to_f32();
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("frame"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: target,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: c[0] as f64,
-                            g: c[1] as f64,
-                            b: c[2] as f64,
-                            a: 1.0,
-                        }),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
-            });
-            if !instances.is_empty() {
-                pass.set_pipeline(&pipeline);
-                pass.set_bind_group(0, &bind, &[]);
-                pass.set_vertex_buffer(0, buffer.slice(..));
-                pass.draw(0..4, 0..instances.len() as u32);
-            }
-        }
+        self.encode_pass(
+            &mut encoder,
+            PassTarget { target, clear: scene.clear },
+            PassDraw {
+                pipeline: &pipeline,
+                bind: &bind,
+                buffer: &buffer,
+                total: instances.len() as u32,
+                surface_draws: &surface_draws,
+            },
+        );
         self.queue.submit([encoder.finish()]);
     }
+
+    fn encode_pass(&self, encoder: &mut wgpu::CommandEncoder, dst: PassTarget<'_>, draw: PassDraw<'_>) {
+        let c = dst.clear.to_f32();
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("frame"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: dst.target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color { r: c[0] as f64, g: c[1] as f64, b: c[2] as f64, a: 1.0 }),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+        if draw.total == 0 {
+            return;
+        }
+        pass.set_pipeline(draw.pipeline);
+        pass.set_vertex_buffer(0, draw.buffer.slice(..));
+        let mut cursor = 0u32;
+        for &(idx, surf_id) in draw.surface_draws {
+            if idx > cursor {
+                pass.set_bind_group(0, draw.bind, &[]);
+                pass.draw(0..4, cursor..idx);
+            }
+            if let Some(sbind) = self.surfaces.bind_group(surf_id) {
+                pass.set_bind_group(0, sbind, &[]);
+                pass.draw(0..4, idx..idx + 1);
+            }
+            cursor = idx + 1;
+        }
+        if cursor < draw.total {
+            pass.set_bind_group(0, draw.bind, &[]);
+            pass.draw(0..4, cursor..draw.total);
+        }
+    }
+}
+
+struct PassTarget<'a> {
+    target: &'a wgpu::TextureView,
+    clear: crate::model::theme::Rgba,
+}
+
+struct PassDraw<'a> {
+    pipeline: &'a wgpu::RenderPipeline,
+    bind: &'a wgpu::BindGroup,
+    buffer: &'a wgpu::Buffer,
+    total: u32,
+    surface_draws: &'a [(u32, u64)],
 }
 
 #[cfg(test)]

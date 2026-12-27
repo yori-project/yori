@@ -43,6 +43,7 @@ pub(super) fn carried(mut new: Saved, last: &Saved) -> (Saved, Vec<String>) {
     carry_selected(&mut new.selected, &last.selected, &kept, "the tab shown", &mut notes);
     new.focus = carry_refs(std::mem::take(&mut new.focus), &last.focus, &kept, &mut notes);
     carry_app_windows(&mut new.windows, &last.windows, &kept, &mut notes);
+    carry_keyed(&mut new.browsers, &last.browsers, &mut notes);
     (new, notes)
 }
 
@@ -347,6 +348,16 @@ impl Keyed for SavedGroup {
 impl Keyed for SavedViewer {
     fn same_key(&self, other: &Self) -> bool {
         (&self.machine, &self.path) == (&other.machine, &other.path)
+    }
+
+    fn carry(&mut self, last: &Self, _: &mut Vec<String>) {
+        self.other = last.other.clone();
+    }
+}
+
+impl Keyed for crate::model::browser::state::SavedBrowser {
+    fn same_key(&self, other: &Self) -> bool {
+        self.id == other.id
     }
 
     fn carry(&mut self, last: &Self, _: &mut Vec<String>) {

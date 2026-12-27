@@ -290,7 +290,7 @@ fn the_new_tab_menu_lists_a_terminal_then_the_installed_agents_and_starts_the_on
         items.iter().map(|item| item.label().in_english()).collect::<Vec<_>>(),
         ["New terminal tab", "Agent yori-fake-agent"]
     );
-    w.new_tab_menu_step(1);
+    w.new_tab_menu_step(2);
     w.take_effects();
     w.new_tab_menu_pick(None).unwrap();
     assert!(w.win().new_tab_menu.is_none());

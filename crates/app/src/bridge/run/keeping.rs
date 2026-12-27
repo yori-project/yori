@@ -4,7 +4,7 @@
 
 use super::Carrier;
 use crate::bridge::answers::{as_sent, unconnected};
-use crate::bridge::machines::{Kept, dialed, remote, set_home_relay, set_relay};
+use crate::bridge::machines::{Kept, RemoteContext, dialed, remote, set_home_relay, set_relay};
 use crate::bridge::notice::Notice;
 use crate::bridge::updates;
 use crate::language::Said;
@@ -56,13 +56,13 @@ impl Carrier {
         for id in again {
             if self.clients.machines.remove(&id).is_some() {
                 let options = self.remote_options();
-                let task = tokio::spawn(remote(
-                    options,
-                    id.clone(),
-                    self.reached_tx.clone(),
-                    self.answers.clone(),
-                    self.notify.clone(),
-                ));
+                let ctx = RemoteContext {
+                    reached: self.reached_tx.clone(),
+                    answers: self.answers.clone(),
+                    cdp: self.cdp.clone(),
+                    notify: self.notify.clone(),
+                };
+                let task = tokio::spawn(remote(options, id.clone(), ctx));
                 self.clients.machines.insert(id, Kept { task, client: None });
             }
         }
@@ -78,13 +78,13 @@ impl Carrier {
             // Every dial of it, by this task or its client's
             // own redials, waits for the one limiter.
             let options = self.remote_options();
-            let task = tokio::spawn(remote(
-                options,
-                id.clone(),
-                self.reached_tx.clone(),
-                self.answers.clone(),
-                self.notify.clone(),
-            ));
+            let ctx = RemoteContext {
+                reached: self.reached_tx.clone(),
+                answers: self.answers.clone(),
+                cdp: self.cdp.clone(),
+                notify: self.notify.clone(),
+            };
+            let task = tokio::spawn(remote(options, id.clone(), ctx));
             self.clients.machines.insert(id, Kept { task, client: None });
         }
     }

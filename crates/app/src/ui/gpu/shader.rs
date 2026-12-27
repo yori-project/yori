@@ -82,7 +82,7 @@ fn fs(in: Out) -> @location(0) vec4<f32> {
         let a = in.fill.a * clamp(0.5 - d, 0.0, 1.0);
         return vec4<f32>(in.fill.rgb * a, a);
     } else if (kind < 3.5) {
-        // A colour glyph (emoji), its own colours (straight alpha) at the fill's alpha.
+        // A colour glyph (emoji), SVG mark, or uploaded browser surface texture.
         let uv = mix(in.extra.xy, in.extra.zw, in.local / in.size);
         var c = textureSample(atlas, atlas_sampler, uv);
         if (in.params.w > 0.5) {
@@ -90,7 +90,11 @@ fn fs(in: Out) -> @location(0) vec4<f32> {
             let half = 0.5 / vec2<f32>(textureDimensions(atlas));
             c = textureSampleLevel(atlas, smooth_sampler, clamp(uv, in.extra.xy + half, in.extra.zw - half), 0.0);
         }
-        let a = c.a * in.fill.a;
+        var mask = 1.0;
+        if (in.params.x > 0.0) {
+            mask = clamp(0.5 - rounded(in.local, in.size, in.params.x), 0.0, 1.0);
+        }
+        let a = c.a * in.fill.a * mask;
         return vec4<f32>(c.rgb * a, a);
     } else {
         // A triangle: the corners are extra.xy, extra.zw and params.xy.

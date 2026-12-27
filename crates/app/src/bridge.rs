@@ -40,6 +40,9 @@
 
 mod answers;
 mod attached;
+mod browser;
+mod cdp;
+mod cdp_http;
 mod chat;
 mod connect;
 mod daemon_told;

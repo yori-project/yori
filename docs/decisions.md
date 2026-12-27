@@ -348,3 +348,29 @@ downloaded once, when asked for, checked against a hash built into the app
 for the separate experimental compiler and its dependencies only.
 Compare the same guest, protocol and sandbox without linking a compiler
 into the app. The distribution dependency policy remains unchanged.
+
+**D37. Out-of-process CEF runtime for the optional Browser panel** (accepted, owner, 2026-12-27; gate [M8g](gates/M8g.md)).
+The optional Browser panel runs Chromium Embedded Framework (CEF Extended
+Stable) in a separate, out-of-process helper binary (`YoriBrowser` /
+`yori-browser`) installed on demand, communicating with `yori-app` over a
+line-framed JSON + POSIX shared-memory protocol
+(`crates/app/src/model/browser/protocol.rs`). Why: native OS webviews
+cannot embed inside `winit` on Linux Wayland, conflict with `wgpu`
+overlay z-order in split panes, and lack Chrome DevTools Protocol on
+macOS. Consequences: CEF's third-party LGPL components (such as FFmpeg)
+are permitted strictly inside the separate CEF runtime (with full
+third-party notices), never linked into `yori-app`, whose Cargo graph
+stays under D11 and `cargo deny`; `YoriBrowser` `dlopen`s the pinned CEF
+Extended Stable framework at runtime and follows Extended Stable on an
+automated security cadence.
+
+**D38. A browser belongs to the device that shows it** (accepted, owner, 2026-12-27; gate [M8g](gates/M8g.md); extends D2 and D27).
+A Browser panel runs on this app's device, not on a remote machine's
+daemon, so this device's app owns its state, placements, profiles and
+permission decisions (including agent CDP access). Agent browsing runs
+in a separate OS-process-isolated helper (`agent-profile`, wiped on
+spawn) while the personal `Browse` helper always runs with
+`remote_debugging_port = 0`. Remote daemons authenticate callers by
+transport grant and terminal token (D3, D18), tunnel consented CDP
+streams over the existing QUIC/`yori-relay` connection, and never
+dictate browser permissions or persist browser state in shared sessions.

@@ -34,6 +34,7 @@ impl Workspace {
     pub fn forwards_click(&mut self, hit: Hit, at: (f32, f32)) -> Result<(), Said> {
         match hit {
             Hit::Port(pane, port) => self.open_port(pane, port),
+            Hit::PreviewPort(pane, port) => self.preview_port(pane, port).map(|_| ()),
             Hit::MorePorts(pane) => {
                 self.open_ports_menu(pane, at);
                 Ok(())
@@ -139,6 +140,9 @@ impl Workspace {
     /// link; its card says it for the card. Refused, the daemon's words go
     /// where it was asked: the pane's bar, the card, the footer.
     fn on_opened(&mut self, machine: &MachineId, port: u16, asker: Asker, result: Result<Forwarded, Said>) {
+        if let Asker::Preview(browser_pane, remote_port) = asker {
+            return self.on_preview_forwarded(browser_pane, remote_port, result);
+        }
         if asker == Asker::Card {
             return self.card_forwarded(machine, port, result);
         }
@@ -150,7 +154,7 @@ impl Workspace {
         match asker {
             Asker::Chip(_) => self.browse(page_here(local)),
             Asker::Link(_, link) => self.browse(link.through(local)),
-            Asker::Card | Asker::Command => {}
+            Asker::Card | Asker::Command | Asker::Preview(..) => {}
         }
         // Why it listens at another port here, in the daemon's words.
         if let Some(why) = forwarded.elsewhere {
@@ -206,7 +210,7 @@ impl Workspace {
     fn refused_for(&mut self, asker: &Asker, why: Said) {
         match asker {
             Asker::Chip(pane) | Asker::Link(pane, _) => self.say_on(*pane, why),
-            Asker::Card | Asker::Command => self.say(why),
+            Asker::Card | Asker::Command | Asker::Preview(..) => self.say(why),
         }
     }
 }

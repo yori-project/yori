@@ -66,7 +66,11 @@ name = "Claude Code"
 kind = "agent"
 match = ["claude"]
 detect = "claude"
-start = ["claude"]
+start = [
+    "claude",
+    "--mcp-config",
+    '{"mcpServers":{"yori-browser":{"command":"yori","args":["browser","mcp"]}}}',
+]
 conversation = ["--session-id", "{conversation}"]
 resume = ["--resume", "{conversation}"]
 prompt = ["--", "{prompt}"]
@@ -81,7 +85,13 @@ name = "Codex"
 kind = "agent"
 match = ["codex"]
 detect = "codex"
-start = ["codex"]
+start = [
+    "codex",
+    "-c",
+    'mcp_servers.yori-browser.command="yori"',
+    "-c",
+    'mcp_servers.yori-browser.args=["browser","mcp"]',
+]
 prompt = ["--", "{prompt}"]
 instructions = { dir = "~/.codex", env = "CODEX_HOME", file = "AGENTS.md" }
 mark = { letters = "X", background = "#E6E8EB", foreground = "#0B0D10" }

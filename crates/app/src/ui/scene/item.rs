@@ -91,4 +91,13 @@ pub enum Item {
         /// Its opacity (a dimmed tab's).
         alpha: f32,
     },
+    /// An uploaded BGRA8888 off-screen surface texture (e.g. an embedded Browser pane).
+    Surface {
+        /// Stable surface texture id (matches [`crate::model::browser::BrowserId`]).
+        id: u64,
+        /// Where the surface is drawn in logical pixels.
+        rect: Rect,
+        /// Bottom/outer corner rounding in logical pixels.
+        radius: f32,
+    },
 }

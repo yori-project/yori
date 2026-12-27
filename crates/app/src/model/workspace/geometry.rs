@@ -128,6 +128,7 @@ impl Workspace {
             self.send_replies(pane);
         }
         self.relayout_viewers();
+        self.sync_browser_sizes();
         self.note_used();
     }
 

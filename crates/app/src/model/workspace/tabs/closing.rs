@@ -205,6 +205,9 @@ impl Workspace {
             }
             return true;
         }
+        if self.close_browser(pane) {
+            return true;
+        }
         self.close_view(pane)
     }
 

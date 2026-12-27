@@ -52,6 +52,7 @@ impl Workspace {
             files: self.saved_files(),
             layouts: self.saved_layouts(),
             windows: self.saved_windows(),
+            browsers: self.saved_browsers(),
             other: OtherKeys::default(),
         }
     }
