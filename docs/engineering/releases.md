@@ -148,6 +148,7 @@ does, and reaches `cargo`, `rustc`, `just`, `cargo-nextest`,
 tools with Homebrew, which fails if the runner's user doesn't own it.
 
 Artifacts and caches download slowly outside GitHub's network, so there
+`verify` fetches the draft over many connections (`scripts/fetch-artifact.sh`), and
 the macOS job restores and saves no Cargo caches. It keeps its build in
 `~/yori-target` between jobs instead, its source times recorded as above,
 and empties `~/.cargo`'s registry first, so nothing a release seeds there
