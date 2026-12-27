@@ -23,7 +23,6 @@ pub(super) fn has_tooltip(target: &Target) -> bool {
         Target::Changes(_, hit) => return changes_has_tooltip(hit),
         Target::QuickActionsSettings(hit) => return hit.has_tooltip(),
         Target::Browser(hit) => return browser_has_tooltip(*hit),
-        Target::Forwards(crate::model::forwards::Hit::PreviewPort(..)) => return true,
         _ => {}
     }
     matches!(
@@ -77,7 +76,16 @@ pub(super) fn has_tooltip(target: &Target) -> bool {
 
 fn browser_has_tooltip(hit: crate::model::browser::Hit) -> bool {
     use crate::model::browser::Hit;
-    matches!(hit, Hit::Back(_) | Hit::Forward(_) | Hit::Reload(_) | Hit::OpenExternal(_) | Hit::Close(_))
+    matches!(
+        hit,
+        Hit::Back(_)
+            | Hit::Forward(_)
+            | Hit::Reload(_)
+            | Hit::OpenExternal(_)
+            | Hit::Close(_)
+            | Hit::TabNew(_)
+            | Hit::TabClose(_, _)
+    )
 }
 
 fn changes_has_tooltip(hit: &crate::model::changes::Hit) -> bool {

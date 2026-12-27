@@ -31,6 +31,7 @@ mod browser_keycodes;
 mod browser_keys;
 mod browser_remote_ui;
 mod browser_shm;
+mod browser_tabs_ui;
 mod canvas;
 pub mod changes;
 mod chat;

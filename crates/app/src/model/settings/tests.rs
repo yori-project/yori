@@ -198,6 +198,7 @@ fn every_setting_reads_back_from_its_value() {
         clipboard_writes: false,
         local_echo: LocalEcho::Always,
         keep_terminals: false,
+        open_links_in: LinkBrowser::System,
         editor: Some("other-editor".into()),
         agent: Some("some-agent".into()),
         bell_sound: Some("Blow".into()),
@@ -287,10 +288,11 @@ fn every_setting_takes_writes_keeps_and_refuses_in_its_own_words() {
 /// Every word each setting of a few words takes, written back as it was given.
 #[test]
 fn every_word_of_each_setting_of_a_few_words_reads_back() {
-    let words: [(&str, &[&str]); 5] = [
+    let words: [(&str, &[&str]); 6] = [
         ("option_as_alt", &["off", "left", "right", "both"]),
         ("cursor_style", &["block", "bar", "underline"]),
         ("local_echo", &["remote", "always", "off"]),
+        ("open_links_in", &["yori", "system"]),
         ("agent_sound_repeat", &["until_seen", "every"]),
         ("notify", &["mine", "all", "off"]),
     ];

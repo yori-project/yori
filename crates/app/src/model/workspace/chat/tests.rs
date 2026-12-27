@@ -144,6 +144,11 @@ fn collapse_closes_the_panel_by_its_button_and_by_its_command() {
 #[test]
 fn a_window_too_narrow_for_the_panel_closes_it_and_widening_leaves_it_closed() {
     let (mut w, pane, key) = opened();
+    let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
+    for s in &mut sessions {
+        s.shared = true;
+    }
+    crate::model::workspace::Workspace::on_sessions(&mut w, sessions);
     w.run(Command::ExpandChat, &[]).unwrap();
     tell(&mut w, &key, ChatEvent::Status(status(2)));
     too_narrow(&mut w);

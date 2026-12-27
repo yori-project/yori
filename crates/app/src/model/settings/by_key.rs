@@ -2,8 +2,8 @@
 //! value, kept from other settings, and written as `settings.toml` writes it.
 
 use super::{
-    AgentRepeat, CursorStyle, LocalEcho, Notify, OptionAsAlt, Settings, TERMINAL_FONT_SIZES, UI_FONT_SIZES,
-    UsageReports,
+    AgentRepeat, CursorStyle, LinkBrowser, LocalEcho, Notify, OptionAsAlt, Settings, TERMINAL_FONT_SIZES,
+    UI_FONT_SIZES, UsageReports,
 };
 use crate::language::messages::config;
 use crate::language::{Said, Tag, Theirs};
@@ -121,6 +121,12 @@ const SETTINGS: &[Setting] = &[
         set: |s, key, v| on_or_off(key, v).map(|on| s.keep_terminals = on),
         keep: |s, o| s.keep_terminals = o.keep_terminals,
         value: |s| Some(Value::Boolean(s.keep_terminals)),
+    },
+    Setting {
+        key: "open_links_in",
+        set: |s, key, v| one_of(key, v, &LinkBrowser::ALL, LinkBrowser::as_str).map(|b| s.open_links_in = b),
+        keep: |s, o| s.open_links_in = o.open_links_in,
+        value: |s| Some(Value::String(s.open_links_in.as_str().into())),
     },
     Setting {
         key: "editor",

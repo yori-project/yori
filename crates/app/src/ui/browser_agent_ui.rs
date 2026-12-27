@@ -11,9 +11,6 @@ use crate::model::browser::{BrowserPane, Hit};
 use crate::model::layout::Rect;
 use crate::model::theme::Rgba;
 
-/// Height of the inline agent consent banner when an agent is awaiting approval.
-pub(super) const AGENT_BANNER_H: f32 = 34.0;
-
 const GAP: f32 = 6.0;
 const PAD: f32 = 10.0;
 

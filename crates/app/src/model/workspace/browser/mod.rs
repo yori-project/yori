@@ -9,6 +9,7 @@ mod agent_open;
 mod agent_tests;
 mod remote_desktop;
 mod sync;
+mod tabs;
 #[cfg(test)]
 mod tests;
 
@@ -16,7 +17,7 @@ use super::super::browser::agent::AgentConsent;
 use super::super::browser::protocol::HostMsg;
 use super::super::browser::state::{AddressEdit, BrowserEffect};
 use super::super::browser::{
-    BrowserMode, BrowserPane, BrowserPlace, Hit, RuntimeStatus, normalise_address, url_allowed,
+    BrowserMode, BrowserPane, BrowserPlace, BrowserTab, Hit, RuntimeStatus, normalise_address, url_allowed,
 };
 use super::super::forwards::{Asker, ForwardsEffect};
 use super::super::layout::{Axis, PaneId};
@@ -26,8 +27,7 @@ use crate::language::Said;
 use crate::language::messages::{browser as words, refusals};
 use yori_client::forwards::Forwarded;
 
-/// Height of the embedded browser pane's top toolbar in logical pixels.
-pub const BROWSER_BAR_H: f32 = 34.0;
+pub use super::super::browser::{AGENT_BANNER_H, BROWSER_BAR_H, BROWSER_TAB_BAR_H};
 
 pub(super) struct NewBrowser {
     pub(super) pane: PaneId,
@@ -137,13 +137,15 @@ impl Workspace {
     pub fn close_browser(&mut self, pane: PaneId) -> bool {
         let Some(removed) = self.browsers.panes.remove(&pane) else { return false };
         self.browsers.order.retain(|p| *p != pane);
-        self.browsers.last_sent_size.remove(&pane);
-        self.browsers.created.remove(&removed.id);
+        for tab in &removed.tabs {
+            self.browsers.last_sent_size.remove(&tab.id);
+            self.browsers.created.remove(&tab.id);
+            self.effects.push(Effect::Browser(BrowserEffect::Send(HostMsg::Close { id: tab.id.0 })));
+        }
         self.cancel_browser_agent(&removed, "browser pane closed");
         self.reanchor_children(pane, &removed.place);
         self.maybe_clear_preview_route(&removed.mode);
         self.maybe_clear_allowed_host(&removed.mode);
-        self.effects.push(Effect::Browser(BrowserEffect::Send(HostMsg::Close { id: removed.id.0 })));
         self.rebuild();
         self.relayout();
         self.layout_changed = true;
@@ -179,17 +181,31 @@ impl Workspace {
     fn focus_browser_viewport(&mut self, pane: PaneId) {
         self.layout.focus(pane);
         if let Some(b) = self.browsers.panes.get_mut(&pane) {
-            b.editing_address = false;
-            b.address_selected = false;
+            let tab = b.active_tab_mut();
+            tab.editing_address = false;
+            tab.address_selected = false;
         }
         self.version += 1;
     }
 
     fn browser_click_action(&mut self, hit: Hit) {
         match hit {
+            Hit::TabSelect(p, id) => self.select_browser_tab(p, id),
+            Hit::TabClose(p, id) => {
+                self.close_browser_tab(p, id);
+            }
+            Hit::TabNew(p) => {
+                self.add_browser_tab(p, None, true);
+            }
             Hit::AgentAllow(p) => self.browser_agent_allow(p),
             Hit::AgentDeny(p) => self.browser_agent_deny(p),
             Hit::AgentStop(p) => self.browser_agent_stop(p),
+            other => self.browser_click_remote_desktop(other),
+        }
+    }
+
+    fn browser_click_remote_desktop(&mut self, hit: Hit) {
+        match hit {
             Hit::RemoteDesktopStart(p) => self.remote_desktop_start(p),
             Hit::RemoteDesktopRetry(p) => self.remote_desktop_retry(p),
             Hit::RemoteDesktopInstall(p) => self.remote_desktop_install(p),
@@ -198,19 +214,20 @@ impl Workspace {
         }
     }
 
-    /// Navigate browser `pane` to user-entered `raw` URL.
+    /// Navigate browser `pane`'s active tab to user-entered `raw` URL.
     pub fn browser_navigate(&mut self, pane: PaneId, raw: &str) {
         let Some(url) = normalise_address(raw) else {
             self.say(Said::from(words::url_blocked()));
             return;
         };
         let Some(b) = self.browsers.panes.get_mut(&pane) else { return };
-        let id = b.id;
-        b.url = url.clone();
-        b.address = if url == "about:blank" { String::new() } else { url.clone() };
-        b.editing_address = false;
-        b.address_selected = false;
-        b.loading = url != "about:blank";
+        let tab = b.active_tab_mut();
+        let id = tab.id;
+        tab.url = url.clone();
+        tab.address = if url == "about:blank" { String::new() } else { url.clone() };
+        tab.editing_address = false;
+        tab.address_selected = false;
+        tab.loading = url != "about:blank";
         if self.browsers.created.contains(&id) {
             self.effects.push(Effect::Browser(BrowserEffect::Send(HostMsg::Navigate { id: id.0, url })));
         } else {
@@ -234,23 +251,15 @@ impl Workspace {
 
     pub(super) fn insert_browser(&mut self, spec: NewBrowser) {
         let id = self.browsers.alloc_id();
-        let address = if spec.url == "about:blank" { String::new() } else { spec.url.clone() };
+        let tab = BrowserTab::new(id, spec.url, spec.editing_address);
         let b = BrowserPane {
             id,
             pane: spec.pane,
             place: spec.place,
             mode: spec.mode,
-            url: spec.url,
-            address,
-            editing_address: spec.editing_address,
-            address_selected: false,
-            title: String::new(),
-            loading: false,
-            can_back: false,
-            can_forward: false,
+            tabs: vec![tab],
+            active: 0,
             status: self.browsers.runtime.clone(),
-            frame_seq: 0,
-            frame_size: (0, 0),
             agent: AgentConsent::None,
         };
         self.browsers.panes.insert(spec.pane, b);
@@ -329,22 +338,23 @@ impl Workspace {
     fn send_nav_op(&mut self, pane: PaneId, build: impl FnOnce(u64) -> HostMsg) {
         self.layout.focus(pane);
         if let Some(b) = self.browsers.panes.get(&pane) {
-            self.effects.push(Effect::Browser(BrowserEffect::Send(build(b.id.0))));
+            self.effects.push(Effect::Browser(BrowserEffect::Send(build(b.active_id().0))));
         }
         self.version += 1;
     }
 
     fn open_browser_external(&mut self, pane: PaneId) {
         let Some(b) = self.browsers.panes.get(&pane) else { return };
+        let url = &b.active_tab().url;
         let external = match &b.mode {
             BrowserMode::Preview { local_port: Some(local), path, .. } => format!("http://localhost:{local}{path}"),
-            _ if b.url != "about:blank" && url_allowed(&b.url) => b.url.clone(),
+            _ if url != "about:blank" && url_allowed(url) => url.clone(),
             _ => return,
         };
         self.effects.push(Effect::SystemOpen(SystemOpen::Page(external)));
     }
 }
 
-fn initial_url(url: Option<&str>) -> String {
+pub(super) fn initial_url(url: Option<&str>) -> String {
     url.and_then(normalise_address).unwrap_or_else(|| "about:blank".to_string())
 }

@@ -247,6 +247,45 @@ fn entry(key: Key) -> (i32, i32, i32, u32) {
         .unwrap_or((0, 0xFF, 0, 0))
 }
 
+/// Compute CEF `(character, unmodified_character)` for a key event.
+///
+/// Per `cef_types.h`, `unmodified_character` keeps Shift applied while ignoring
+/// Ctrl/Alt/Super, and falls back to macOS Cocoa function character codes so
+/// non-printing keys are never reclassified as `NSEventTypeFlagsChanged`.
+pub(super) fn resolve_key_chars(press: &super::input::KeyPress, mac_char: u32) -> (u32, u32) {
+    let text_unit = press.text.encode_utf16().next().map(u32::from);
+    let unshifted = press.unshifted.map(|c| c as u32).unwrap_or(0);
+    let shift_only_text =
+        press.mods.ctrl.is_none() && press.mods.alt.is_none() && press.mods.super_.is_none() && text_unit.is_some();
+    let unmodified = if shift_only_text {
+        text_unit.unwrap_or(0)
+    } else if unshifted != 0 {
+        unshifted
+    } else {
+        mac_char
+    };
+    let primary = text_unit.unwrap_or(unmodified);
+    (primary, unmodified)
+}
+
+/// Pack keyboard modifiers and lock-key bits into a `cef_event_flags_t` bitmask.
+pub(super) fn cef_key_modifiers(press: &super::input::KeyPress) -> u32 {
+    let mut locks = 0u32;
+    if press.mods.caps_lock {
+        locks |= EVENTFLAG_CAPS_LOCK_ON;
+    }
+    if press.mods.num_lock {
+        locks |= EVENTFLAG_NUM_LOCK_ON;
+    }
+    super::browser_input::pack_cef_modifiers(
+        press.mods.shift.is_some(),
+        press.mods.ctrl.is_some(),
+        press.mods.alt.is_some(),
+        press.mods.super_.is_some(),
+        locks,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -283,5 +322,46 @@ mod tests {
         );
         assert_eq!(lookup(Key::H, Platform::Other), CefKeyCodes { vk: 0x48, native: 43, flags: 0, mac_char: 0 });
         assert_eq!(lookup(Key::ArrowUp, Platform::Other).mac_char, 0);
+    }
+
+    #[test]
+    fn resolve_key_chars_preserves_shift_and_mac_function_keys() {
+        use super::super::input::KeyPress;
+        let shifted = KeyPress {
+            code: Key::A,
+            text: "A".into(),
+            unshifted: Some('a'),
+            mods: yori_vt::Mods::SHIFT,
+            action: yori_vt::KeyAction::Press,
+            dead: false,
+        };
+        assert_eq!(resolve_key_chars(&shifted, 0), (u32::from('A'), u32::from('A')));
+
+        let arrow = KeyPress {
+            code: Key::ArrowUp,
+            text: String::new(),
+            unshifted: None,
+            mods: yori_vt::Mods::NONE,
+            action: yori_vt::KeyAction::Press,
+            dead: false,
+        };
+        let kc = lookup(Key::ArrowUp, Platform::Mac);
+        assert_eq!(resolve_key_chars(&arrow, kc.mac_char), (0xF700, 0xF700));
+    }
+
+    #[test]
+    fn cef_key_modifiers_forward_caps_and_num_lock() {
+        use super::super::input::KeyPress;
+        let press = KeyPress {
+            code: Key::A,
+            text: "A".into(),
+            unshifted: Some('a'),
+            mods: yori_vt::Mods { caps_lock: true, num_lock: true, ..yori_vt::Mods::NONE },
+            action: yori_vt::KeyAction::Press,
+            dead: false,
+        };
+        let bits = cef_key_modifiers(&press);
+        assert_ne!(bits & EVENTFLAG_CAPS_LOCK_ON, 0);
+        assert_ne!(bits & EVENTFLAG_NUM_LOCK_ON, 0);
     }
 }

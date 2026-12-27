@@ -2,7 +2,8 @@
 //! Back/Forward/Reload, editable URL bar (or Preview badge), Open External,
 //! Close, and either the live `Item::Surface` texture or runtime setup card.
 
-use super::browser_agent_ui::{AGENT_BANNER_H, draw_consent_banner, draw_driving_controls};
+use super::browser_agent_ui::{draw_consent_banner, draw_driving_controls};
+use super::browser_tabs_ui::draw_tab_strip;
 use super::canvas::Canvas;
 use super::panebar::icons::{cross, globe_icon};
 use super::scene::{Item, Look, Scene, Target, baseline, over};
@@ -10,11 +11,12 @@ use super::text::Face;
 use crate::language::messages::browser as words;
 use crate::language::{Said, Shown, Theirs};
 use crate::model::browser::agent::AgentConsent;
-use crate::model::browser::{BrowserMode, BrowserPane, Hit, RuntimeStatus};
+use crate::model::browser::{
+    AGENT_BANNER_H, BROWSER_BAR_H, BROWSER_TAB_BAR_H, BrowserMode, BrowserPane, Hit, RuntimeStatus,
+};
 use crate::model::layout::{PaneId, Rect};
 use crate::model::theme::Rgba;
 use crate::model::workspace::Workspace;
-use crate::model::workspace::browser::BROWSER_BAR_H;
 
 pub(super) const BTN: f32 = 24.0;
 pub(super) const PAD: f32 = 8.0;
@@ -42,23 +44,31 @@ pub(super) fn draw(c: &mut Canvas, w: &Workspace, pane: PaneId, rect: Rect, focu
     let border = if focused { over(ui.focus, ui.pane) } else { ui.border };
     c.s.boxed(rect, ui.pane, border, 1.0, radius);
 
-    let bar = Rect::new(rect.x + 1.0, rect.y + 1.0, (rect.w - 2.0).max(0.0), BROWSER_BAR_H - 1.0);
-    c.s.rect(Rect::new(bar.x, bar.bottom(), bar.w, 1.0), ui.pane_bar_border, 0.0);
+    let mut y = rect.y + 1.0;
+    let inner_w = (rect.w - 2.0).max(0.0);
     let is_remote = matches!(b.mode, BrowserMode::RemoteDesktop { .. });
+    if b.supports_tabs() {
+        let tab_bar = Rect::new(rect.x + 1.0, y, inner_w, BROWSER_TAB_BAR_H - 1.0);
+        draw_tab_strip(c, b, tab_bar);
+        y += BROWSER_TAB_BAR_H;
+    }
+
+    let bar = Rect::new(rect.x + 1.0, y, inner_w, BROWSER_BAR_H - 1.0);
+    c.s.rect(Rect::new(bar.x, bar.bottom(), bar.w, 1.0), ui.pane_bar_border, 0.0);
     if is_remote {
         super::browser_remote_ui::draw_toolbar(c, w, b, bar);
     } else {
         draw_toolbar(c, w, b, bar);
     }
 
-    let mut body_y = rect.y + BROWSER_BAR_H;
+    let mut body_y = bar.bottom() + 1.0;
     if !is_remote && matches!(b.agent, AgentConsent::Pending { .. }) {
-        let banner = Rect::new(rect.x + 1.0, body_y, (rect.w - 2.0).max(0.0), AGENT_BANNER_H);
+        let banner = Rect::new(rect.x + 1.0, body_y, inner_w, AGENT_BANNER_H);
         draw_consent_banner(c, b, banner);
         body_y += AGENT_BANNER_H;
     }
 
-    let body = Rect::new(rect.x + 1.0, body_y, (rect.w - 2.0).max(0.0), (rect.bottom() - body_y - 1.0).max(0.0));
+    let body = Rect::new(rect.x + 1.0, body_y, inner_w, (rect.bottom() - body_y - 1.0).max(0.0));
     if is_remote {
         super::browser_remote_ui::draw_body(c, w, b, body, (radius - 1.0).max(0.0));
     } else {
@@ -67,11 +77,12 @@ pub(super) fn draw(c: &mut Canvas, w: &Workspace, pane: PaneId, rect: Rect, focu
 }
 
 fn draw_toolbar(c: &mut Canvas, w: &Workspace, b: &BrowserPane, bar: Rect) {
+    let tab = b.active_tab();
     let cy = bar.y + bar.h / 2.0;
     let mut x = bar.x + PAD;
     let left_btns = [
-        (Hit::Back(b.pane), b.can_back, back_icon as fn(&mut Scene, f32, f32, f32, Rgba), Said::from(words::back())),
-        (Hit::Forward(b.pane), b.can_forward, fwd_icon, Said::from(words::forward())),
+        (Hit::Back(b.pane), tab.can_back, back_icon as fn(&mut Scene, f32, f32, f32, Rgba), Said::from(words::back())),
+        (Hit::Forward(b.pane), tab.can_forward, fwd_icon, Said::from(words::forward())),
         (Hit::Reload(b.pane), true, reload_icon, Said::from(words::reload())),
     ];
     for (hit, enabled, icon, tip) in left_btns {
@@ -127,10 +138,12 @@ pub(super) fn draw_nav_btn(s: &mut Scene, look: &Look, btn: NavBtn) {
 }
 
 fn draw_address_bar(c: &mut Canvas, w: &Workspace, b: &BrowserPane, at: Rect) {
+    let tab = b.active_tab();
+    let editable = b.address_editable();
     let ui = c.ui();
     let size = c.look.ui_size * 12.0 / 13.0;
-    let fill = over(ui.text.with_alpha(if b.editing_address { 0.09 } else { 0.05 }), ui.pane);
-    let border = if b.editing_address { ui.accent } else { ui.pane_bar_border };
+    let fill = over(ui.text.with_alpha(if tab.editing_address { 0.09 } else { 0.05 }), ui.pane);
+    let border = if tab.editing_address { ui.accent } else { ui.pane_bar_border };
     c.s.boxed(at, fill, border, 1.0, 7.0);
 
     let (label, is_hint) = address_label(c.look, w, b);
@@ -138,7 +151,7 @@ fn draw_address_bar(c: &mut Canvas, w: &Workspace, b: &BrowserPane, at: Rect) {
     let fitted = c.fonts.fit_shown(Face::Ui, size, label, (at.w - 20.0).max(0.0));
     let text_w = c.fonts.measure(Face::Ui, size, fitted.text());
     let base_y = baseline(c.fonts, Face::Ui, size, at.y, at.h);
-    if b.editing_address && b.address_selected && !is_hint && text_w > 0.0 {
+    if tab.editing_address && tab.address_selected && !is_hint && text_w > 0.0 {
         c.s.rect(
             Rect::new(at.x + 8.0, at.y + 4.0, (text_w + 4.0).min(at.w - 16.0), at.h - 8.0),
             ui.accent.with_alpha(0.28),
@@ -154,23 +167,27 @@ fn draw_address_bar(c: &mut Canvas, w: &Workspace, b: &BrowserPane, at: Rect) {
         colour,
         text: fitted,
     });
-    if b.editing_address && !b.address_selected && matches!(b.mode, BrowserMode::Browse) {
+    if tab.editing_address && !tab.address_selected && editable {
         let cx = (at.x + 10.0 + text_w + 1.0).min(at.right() - 6.0);
         c.s.rect(Rect::new(cx, at.y + 5.0, 1.5, at.h - 10.0), ui.accent, 0.5);
     }
-    if matches!(b.mode, BrowserMode::Browse) {
+    if editable {
         c.s.hit_area(at, Target::Browser(Hit::Address(b.pane)), c.look.show(words::address_hint()));
     }
 }
 
 fn address_label(look: &Look, w: &Workspace, b: &BrowserPane) -> (Shown, bool) {
+    let tab = b.active_tab();
+    if tab.editing_address && b.address_editable() {
+        return (look.show(Theirs::address(&tab.address)), false);
+    }
     match &b.mode {
         BrowserMode::Preview { machine, remote_port, .. } => {
             (preview_address_label(look, w, machine, *remote_port), false)
         }
-        BrowserMode::Agent { .. } => (agent_address_label(look, &b.url), false),
-        BrowserMode::Browse if b.address.is_empty() && !b.editing_address => (look.show(words::address_hint()), true),
-        BrowserMode::Browse => (look.show(Theirs::address(&b.address)), false),
+        BrowserMode::Agent { .. } => (agent_address_label(look, &tab.url), false),
+        BrowserMode::Browse if tab.address.is_empty() => (look.show(words::address_hint()), true),
+        BrowserMode::Browse => (look.show(Theirs::address(&tab.address)), false),
         BrowserMode::RemoteDesktop { .. } => (Shown::default(), true),
     }
 }
@@ -196,12 +213,13 @@ pub(super) fn draw_runtime_body(c: &mut Canvas, b: &BrowserPane, body: Rect, rad
 }
 
 fn draw_body(c: &mut Canvas, b: &BrowserPane, body: Rect, radius: f32) {
+    let tab = b.active_tab();
     let preview_waiting = matches!(b.mode, BrowserMode::Preview { local_port: None, .. });
     match &b.status {
         RuntimeStatus::Ready if !preview_waiting => {
-            c.s.items.push(Item::Surface { id: b.id.0, rect: body, radius });
+            c.s.items.push(Item::Surface { id: tab.id.0, rect: body, radius });
             c.s.unnamed_area(body, Target::Browser(Hit::Viewport(b.pane)));
-            if b.url == "about:blank" && b.frame_seq == 0 {
+            if tab.url == "about:blank" && tab.frame_seq == 0 {
                 draw_centred_status(
                     c,
                     body,

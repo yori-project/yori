@@ -111,17 +111,18 @@ pub enum BrowserPlace {
     },
 }
 
-/// One open browser pane in `Workspace`.
+/// Height of the embedded browser pane's navigation/URL toolbar in logical pixels.
+pub const BROWSER_BAR_H: f32 = 34.0;
+/// Height of the compact in-pane browser tab strip in logical pixels.
+pub const BROWSER_TAB_BAR_H: f32 = 28.0;
+/// Height of the inline agent consent banner when an agent is awaiting approval.
+pub const AGENT_BANNER_H: f32 = 34.0;
+
+/// One web page tab inside a [`BrowserPane`].
 #[derive(Debug, Clone)]
-pub struct BrowserPane {
-    /// Stable browser id (also used on the `yori-browser` IPC protocol).
+pub struct BrowserTab {
+    /// Stable protocol id (used on `yori-browser` IPC and GPU surface id).
     pub id: BrowserId,
-    /// App-local pane id in the window's `Layout`.
-    pub pane: PaneId,
-    /// Where it sits (standalone tab or split beside another pane).
-    pub place: BrowserPlace,
-    /// Browse vs Preview mode.
-    pub mode: BrowserMode,
     /// Current loaded URL.
     pub url: String,
     /// Editable address bar text.
@@ -138,46 +139,129 @@ pub struct BrowserPane {
     pub can_back: bool,
     /// Forward history available.
     pub can_forward: bool,
-    /// Helper runtime state.
-    pub status: RuntimeStatus,
     /// Last received frame generation.
     pub frame_seq: u64,
     /// Last received frame physical dimensions.
     pub frame_size: (u32, u32),
+}
+
+impl BrowserTab {
+    /// Create a fresh browser tab at `url`.
+    pub fn new(id: BrowserId, url: String, editing_address: bool) -> Self {
+        let address = if url == "about:blank" { String::new() } else { url.clone() };
+        Self {
+            id,
+            url,
+            address,
+            editing_address,
+            address_selected: false,
+            title: String::new(),
+            loading: false,
+            can_back: false,
+            can_forward: false,
+            frame_seq: 0,
+            frame_size: (0, 0),
+        }
+    }
+
+    /// Short label shown in the tab strip and pane title.
+    pub fn display_title(&self, mode: &BrowserMode) -> String {
+        if !self.title.trim().is_empty() {
+            return self.title.clone();
+        }
+        match mode {
+            BrowserMode::Preview { remote_port, .. } => format!("Preview :{remote_port}"),
+            BrowserMode::RemoteDesktop { .. } => "Remote Desktop".to_string(),
+            BrowserMode::Agent { .. } => host_or_fallback(&self.url, "Agent Browser"),
+            BrowserMode::Browse => host_or_fallback(&self.url, "New Tab"),
+        }
+    }
+}
+
+fn host_or_fallback(url: &str, fallback: &str) -> String {
+    if url == "about:blank" || url.is_empty() {
+        return fallback.to_string();
+    }
+    url::Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_else(|| url.to_string())
+}
+
+/// One open browser pane in `Workspace`.
+#[derive(Debug, Clone)]
+pub struct BrowserPane {
+    /// Stable pane-level identity (used for layout overlays & persistence).
+    pub id: BrowserId,
+    /// App-local pane id in the window's `Layout`.
+    pub pane: PaneId,
+    /// Where it sits (standalone tab or split beside another pane).
+    pub place: BrowserPlace,
+    /// Browse, Preview, Agent, or RemoteDesktop mode.
+    pub mode: BrowserMode,
+    /// Open tabs inside this pane (invariant: always non-empty, `active < tabs.len()`).
+    pub tabs: Vec<BrowserTab>,
+    /// Index of the currently visible tab in `tabs`.
+    pub active: usize,
+    /// Helper runtime state.
+    pub status: RuntimeStatus,
     /// Ephemeral agent consent and live presence state (never on `Browse`).
     pub agent: AgentConsent,
 }
 
 impl BrowserPane {
-    /// Label shown in the tab strip and pane bar.
+    /// Currently visible tab inside this pane.
+    pub fn active_tab(&self) -> &BrowserTab {
+        &self.tabs[self.active.min(self.tabs.len() - 1)]
+    }
+
+    /// Mutable access to the currently visible tab inside this pane.
+    pub fn active_tab_mut(&mut self) -> &mut BrowserTab {
+        let idx = self.active.min(self.tabs.len() - 1);
+        self.active = idx;
+        &mut self.tabs[idx]
+    }
+
+    /// Protocol [`BrowserId`] of the currently visible tab.
+    pub fn active_id(&self) -> BrowserId {
+        self.active_tab().id
+    }
+
+    /// Mutable lookup for a specific tab in this pane by its protocol [`BrowserId`].
+    pub fn tab_by_id_mut(&mut self, id: BrowserId) -> Option<&mut BrowserTab> {
+        self.tabs.iter_mut().find(|t| t.id == id)
+    }
+
+    /// Whether this pane displays the in-pane browser tab strip (`Browse` and `Agent`).
+    pub fn supports_tabs(&self) -> bool {
+        matches!(self.mode, BrowserMode::Browse | BrowserMode::Agent { .. })
+    }
+
+    /// Whether the user may click and edit the URL bar (`Browse` and `Agent`).
+    pub fn address_editable(&self) -> bool {
+        matches!(self.mode, BrowserMode::Browse | BrowserMode::Agent { .. })
+    }
+
+    /// Total logical height of the top chrome above the web viewport.
+    pub fn chrome_height(&self) -> f32 {
+        let mut h = BROWSER_BAR_H;
+        if self.supports_tabs() {
+            h += BROWSER_TAB_BAR_H;
+        }
+        if !matches!(self.mode, BrowserMode::RemoteDesktop { .. }) && matches!(self.agent, AgentConsent::Pending { .. })
+        {
+            h += AGENT_BANNER_H;
+        }
+        h
+    }
+
+    /// Label shown in the workspace tab strip and pane bar.
     pub fn display_title(&self) -> String {
-        if !self.title.trim().is_empty() {
-            return self.title.clone();
+        let tab = self.active_tab();
+        if matches!(self.mode, BrowserMode::Browse)
+            && tab.title.trim().is_empty()
+            && (tab.url == "about:blank" || tab.url.is_empty())
+        {
+            return "Browser".to_string();
         }
-        match &self.mode {
-            BrowserMode::Preview { remote_port, .. } => format!("Preview :{remote_port}"),
-            BrowserMode::RemoteDesktop { .. } => "Remote Desktop".to_string(),
-            BrowserMode::Agent { .. } => {
-                if self.url == "about:blank" || self.url.is_empty() {
-                    "Agent Browser".to_string()
-                } else {
-                    url::Url::parse(&self.url)
-                        .ok()
-                        .and_then(|u| u.host_str().map(str::to_string))
-                        .unwrap_or_else(|| self.url.clone())
-                }
-            }
-            BrowserMode::Browse => {
-                if self.url == "about:blank" || self.url.is_empty() {
-                    "Browser".to_string()
-                } else {
-                    url::Url::parse(&self.url)
-                        .ok()
-                        .and_then(|u| u.host_str().map(str::to_string))
-                        .unwrap_or_else(|| self.url.clone())
-                }
-            }
-        }
+        tab.display_title(&self.mode)
     }
 
     /// Profile kind passed to `yori-browser`.
@@ -209,6 +293,12 @@ pub enum Hit {
     OpenExternal(PaneId),
     /// Close this browser pane.
     Close(PaneId),
+    /// Switch to an existing tab inside this browser pane.
+    TabSelect(PaneId, BrowserId),
+    /// Close one tab inside this browser pane (closes the pane if it was the last tab).
+    TabClose(PaneId, BrowserId),
+    /// Open a new blank tab inside this browser pane and focus its address bar.
+    TabNew(PaneId),
     /// Install or retry the browser runtime.
     Install(PaneId),
     /// The rendered web page viewport.

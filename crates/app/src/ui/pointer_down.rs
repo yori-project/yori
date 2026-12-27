@@ -96,8 +96,18 @@ impl App {
     }
 
     fn press_non_left(&mut self, target: &Target, button: yori_vt::MouseButton, at: (f32, f32)) {
-        if let Target::Browser(crate::model::browser::Hit::Viewport(pane)) = *target {
-            self.press_browser_button(pane, button, at);
+        match *target {
+            Target::Browser(crate::model::browser::Hit::Viewport(pane)) => {
+                self.press_browser_button(pane, button, at);
+            }
+            Target::Browser(crate::model::browser::Hit::TabSelect(pane, tab_id))
+                if button == yori_vt::MouseButton::Middle =>
+            {
+                self.release_browser_inputs();
+                self.workspace.close_browser_tab(pane, tab_id);
+                self.redraw();
+            }
+            _ => {}
         }
     }
 

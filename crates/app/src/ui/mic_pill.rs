@@ -1,8 +1,7 @@
-//! Top-bar global microphone pill, drawn at the tab strip's right end directly
-//! to the left of Jump anywhere (or beside the quick actions cluster).
-//! Visible whenever any remote machine supports `"mic"` or the mic is active.
+//! Top-bar global microphone control, embedded inside the right end of the
+//! Jump anywhere (`⌘K`) search box. Visible whenever any remote machine
+//! supports `"mic"` or the mic is active.
 
-use super::chrome;
 use super::panebar::icons::mic_icon;
 use super::scene::{Item, Look, Scene, Target, baseline, over, size};
 use super::text::{Face, Fonts};
@@ -15,21 +14,13 @@ use crate::model::mic::{MicHit, MicState, UnavailableReason};
 use crate::model::theme::Rgba;
 use crate::model::workspace::Workspace;
 
-const GAP: f32 = 8.0;
-const PAD_X: f32 = 9.0;
+const PAD_X: f32 = 8.0;
 const ICON: f32 = 13.0;
 const DOT: f32 = 6.0;
 const METER_W: f32 = 14.0;
 const MAX_LABEL_W: f32 = 170.0;
 
-/// Geometry where the top-bar mic pill is placed.
-pub(crate) struct MicPlace {
-    pub band: Rect,
-    pub row_y: f32,
-    pub right_x: f32,
-}
-
-/// Planned top-bar global mic pill.
+/// Planned top-bar global mic segment rendered inside the Jump anywhere search box.
 pub(crate) struct MicPillPlan {
     pub visible: bool,
     pub state: MicState,
@@ -37,10 +28,11 @@ pub(crate) struct MicPillPlan {
     pub tip: Said,
     pub level: f32,
     pub width: f32,
+    /// Extra width added to the search box (1 px divider + mic segment width).
     pub reserved: f32,
 }
 
-/// Plan the global top-bar mic pill for `w`.
+/// Plan the global top-bar mic segment for `w`.
 pub(crate) fn plan(w: &Workspace, look: &Look, fonts: &mut Fonts) -> MicPillPlan {
     if !w.show_mic_pill() {
         return hidden();
@@ -55,23 +47,31 @@ pub(crate) fn plan(w: &Workspace, look: &Look, fonts: &mut Fonts) -> MicPillPlan
     let dot = if status_dot_colour(look, &state).is_some() { DOT + 5.0 } else { 0.0 };
     let text_gap = if label_w > 0.0 { 6.0 } else { 0.0 };
     let width = (2.0 * PAD_X + dot + ICON + text_gap + label_w + meter).ceil().max(size::TAB);
-    MicPillPlan { visible: true, state, label, tip, level: w.mic.level, width, reserved: width + GAP }
+    MicPillPlan { visible: true, state, label, tip, level: w.mic.level, width, reserved: 1.0 + width }
 }
 
-/// Draw `plan` directly to the left of `place.right_x` inside `place.band`.
-pub(crate) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts, plan: &MicPillPlan, place: MicPlace) {
+/// Slot inside the Jump anywhere search box where the mic control is drawn.
+pub(crate) struct InlineMicSlot {
+    pub rect: Rect,
+    pub radius: f32,
+}
+
+/// Draw `plan` (with its leading 1 px divider) inside the right end of the
+/// Jump anywhere search box at `slot`.
+pub(crate) fn draw_inline(s: &mut Scene, look: &Look, fonts: &mut Fonts, plan: &MicPillPlan, slot: InlineMicSlot) {
+    let InlineMicSlot { rect, radius } = slot;
     if !plan.visible || plan.width <= 0.0 {
         return;
     }
-    let (y, h) = match look.theme.chrome {
-        Some(_) => (place.band.y, place.band.h),
-        None => (place.row_y, size::TAB),
-    };
-    let rect = Rect::new(place.right_x - GAP - plan.width, y, plan.width, h);
+    let ui = &look.theme.ui;
+    s.rect(Rect::new((rect.x - 1.0).round(), rect.y + 5.0, 1.0, (rect.h - 10.0).max(8.0)), ui.border, 0.0);
     let target = Target::Mic(MicHit::TopPill);
     let hovered = look.hover.as_ref() == Some(&target);
-    let (fill, border, fg, radius) = pill_colours(look, rect, &plan.state, hovered);
-    s.boxed(rect, fill, border, 1.0, radius);
+    let (fill, fg) = inline_colours(look, &plan.state, hovered);
+    if let Some(bg) = fill {
+        let inset = Rect::new(rect.x + 2.0, rect.y + 2.0, (rect.w - 4.0).max(0.0), (rect.h - 4.0).max(0.0));
+        s.rect(inset, bg, (radius - 2.0).max(2.0));
+    }
 
     let mid = rect.y + rect.h / 2.0;
     let mut x = rect.x + PAD_X;
@@ -108,27 +108,19 @@ fn draw_pill_label(s: &mut Scene, look: &Look, fonts: &mut Fonts, label: &str, a
     x + used
 }
 
-fn pill_colours(look: &Look, rect: Rect, state: &MicState, hovered: bool) -> (Rgba, Rgba, Rgba, f32) {
+fn inline_colours(look: &Look, state: &MicState, hovered: bool) -> (Option<Rgba>, Rgba) {
     let ui = &look.theme.ui;
-    let (base_fill, base_border, radius) = chrome::jump_style(look, rect);
-    let (fill, border, fg) = match state {
-        MicState::Live => (
-            over(ui.accent.with_alpha(if hovered { 0.30 } else { 0.22 }), ui.window),
-            ui.accent.with_alpha(0.55),
-            ui.text,
-        ),
+    match state {
+        MicState::Live => (Some(over(ui.accent.with_alpha(if hovered { 0.30 } else { 0.22 }), ui.window)), ui.text),
         MicState::Starting | MicState::Reconnecting => {
-            (over(ui.bar_needs_you.with_alpha(0.20), ui.window), ui.bar_needs_you.with_alpha(0.50), ui.text)
+            (Some(over(ui.bar_needs_you.with_alpha(0.20), ui.window)), ui.text)
         }
-        MicState::Paused(_) | MicState::LiveElsewhere => {
-            (if hovered { ui.selected } else { base_fill }, base_border, ui.secondary)
-        }
+        MicState::Paused(_) | MicState::LiveElsewhere => (hovered.then_some(ui.selected), ui.secondary),
         MicState::PermissionNeeded | MicState::Failed(_) => {
-            (over(ui.bar_removed.with_alpha(0.20), ui.window), ui.bar_removed.with_alpha(0.55), ui.text)
+            (Some(over(ui.bar_removed.with_alpha(0.20), ui.window)), ui.text)
         }
-        _ => (if hovered { ui.selected } else { base_fill }, base_border, if hovered { ui.text } else { ui.label }),
-    };
-    (fill, border, fg, radius)
+        _ => (hovered.then_some(ui.selected), if hovered { ui.text } else { ui.muted }),
+    }
 }
 
 fn status_dot_colour(look: &Look, state: &MicState) -> Option<Rgba> {

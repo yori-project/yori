@@ -95,11 +95,11 @@ impl Workspace {
     }
 }
 
-/// The rule: a session whose chat the app watches by itself, as its machine
-/// lists it to this app: one it is a member of (a Viewer or an Editor), or
-/// one it owns that is shared. One the launch cache kept has no role, and
-/// isn't.
-fn watched_by_itself(session: &SessionView) -> bool {
+/// The rule: a session whose chat the app watches by itself (and whose pane bar
+/// shows a chat button), as its machine lists it to this app: one it is a member
+/// of (a Viewer or an Editor), or one it owns that is shared. One the launch
+/// cache kept has no role, and isn't.
+pub(super) fn watched_by_itself(session: &SessionView) -> bool {
     match session.listed_role() {
         Some(Role::Viewer | Role::Editor) => true,
         Some(Role::Owner) => session.shared,

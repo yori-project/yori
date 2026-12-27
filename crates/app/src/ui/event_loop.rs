@@ -56,17 +56,8 @@ pub fn run() -> Result<(), String> {
     workspace.snippets.list = loaded.snippets.clone();
     workspace.quick_actions.file = loaded.quick_actions.clone();
     workspace.quick_actions.icons = loaded.action_icons.clone();
-    workspace.local_echo = settings.local_echo;
-    workspace.keep_terminals = settings.keep_terminals;
-    workspace.editor = settings.editor.clone();
-    workspace.agent = settings.agent.clone();
-    workspace.bell_sound = settings.bell();
-    workspace.echo.voice = settings.echo_voice.clone();
-    workspace.mic.device = settings.mic_device.clone();
-    workspace.sounds.choices.follow(&settings);
+    apply_initial_settings(&mut workspace, &settings);
     offer_system_choices(&mut workspace);
-    workspace.agent_sounds = AgentSounds::from(&settings);
-    workspace.set_notify(settings.notify);
     // An SSH run's events file goes in the app's own state folder.
     workspace.connect.events_dir = Some(paths.app_home.clone());
     // The agent catalog, and the harness's test catalog after it.
@@ -344,4 +335,18 @@ fn start_bridge(paths: &Paths, proxy: &Arc<Mutex<EventLoopProxy<UserEvent>>>) ->
 
 pub(super) fn send(proxy: &Mutex<EventLoopProxy<UserEvent>>, event: UserEvent) -> bool {
     proxy.lock().unwrap().send_event(event).is_ok()
+}
+
+fn apply_initial_settings(workspace: &mut Workspace, settings: &crate::model::settings::Settings) {
+    workspace.local_echo = settings.local_echo;
+    workspace.keep_terminals = settings.keep_terminals;
+    workspace.open_links_in = settings.open_links_in;
+    workspace.editor = settings.editor.clone();
+    workspace.agent = settings.agent.clone();
+    workspace.bell_sound = settings.bell();
+    workspace.echo.voice = settings.echo_voice.clone();
+    workspace.mic.device = settings.mic_device.clone();
+    workspace.sounds.choices.follow(settings);
+    workspace.agent_sounds = AgentSounds::from(settings);
+    workspace.set_notify(settings.notify);
 }

@@ -8,7 +8,7 @@ use crate::model::keymap::with_keys;
 use crate::model::layout::Rect;
 use crate::model::strip;
 use crate::ui::chrome;
-use crate::ui::mic_pill::{self, MicPillPlan, MicPlace};
+use crate::ui::mic_pill::MicPillPlan;
 use crate::ui::scene::size;
 use crate::ui::scene::target::Target;
 use crate::ui::top_bar_actions::{self, StripPlace, TopBarPlan};
@@ -68,21 +68,25 @@ impl TabStrip<'_, '_> {
         // anywhere's box drawn over it at the strip's right end.
         let end = Rect::new(plus.right(), 0.0, (self.w.win().window.0 - plus.right()).max(0.0), self.strip.bottom());
         self.s.unnamed_area(end, Target::MoveWindow);
-        let at = chrome::jump_place(look.theme, self.band, self.ty, jump.width);
+        let pill = chrome::jump_place(look.theme, self.band, self.ty, jump.width + mic.reserved);
         top_bar_actions::draw(
             self.s,
             look,
             self.fonts,
             top_bar,
-            StripPlace { band: self.band, row_y: self.ty, jump_at: at },
+            StripPlace { band: self.band, row_y: self.ty, jump_at: pill },
         );
-        let mic_right = at.x - top_bar.reserved;
-        mic_pill::draw(self.s, look, self.fonts, mic, MicPlace { band: self.band, row_y: self.ty, right_x: mic_right });
         crate::ui::jump::button(
             self.s,
             look,
             self.fonts,
-            crate::ui::jump::Button { at, key: &jump.label, compact: jump.width < jump.full },
+            crate::ui::jump::Button {
+                at: pill,
+                search_w: jump.width,
+                key: &jump.label,
+                compact: jump.width < jump.full,
+                mic,
+            },
         );
     }
 }

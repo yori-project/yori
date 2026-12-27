@@ -67,10 +67,8 @@ pub enum Asker {
 /// What a click on a forward or a port hits.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Hit {
-    /// A pane's port chip: opens the port in the external system browser.
+    /// A pane's port chip: opens the port in the configured browser (`open_links_in`).
     Port(PaneId, u16),
-    /// A pane's port preview icon: opens the port in an embedded Yori Browser pane.
-    PreviewPort(PaneId, u16),
     /// "+N" after a pane's chips: the menu of the rest opens.
     MorePorts(PaneId),
     /// A forward's Open on its machine's card: its page here.

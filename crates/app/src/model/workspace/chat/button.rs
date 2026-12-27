@@ -1,8 +1,7 @@
-//! The chat button on a pane's bar (the chat closed): on every pane
-//! of a session whose chat told where this home stands, or that its
-//! listing gives this app a role in (an owner's every session there, a
-//! member's before the chat opens too), once the app has reached that
-//! machine.
+//! The chat button on a pane's bar (the chat closed): only on panes of a
+//! shared session (one the user is a member of, or owns and has shared)
+//! whose chat told where this home stands or whose listing gives this app a
+//! role once the app has reached that machine.
 //! Every pane of the session shows the same unread count; the button is
 //! pressed while the session's panel is open in the window.
 
@@ -11,11 +10,16 @@ use super::super::super::chat::panel::{Button, Shows};
 use super::super::super::layout::PaneId;
 use super::super::super::pane::Pane;
 use super::super::Workspace;
+use super::own::watched_by_itself;
 
 impl Workspace {
-    /// `pane`'s chat button, if its bar shows one.
+    /// `pane`'s chat button, if its bar shows one (shared sessions only).
     pub fn chat_button(&self, pane: &Pane) -> Option<Button> {
         let key = chat_key_of(pane)?;
+        let shared = self.sessions_of(&key.machine).iter().find(|s| s.id == key.session).is_some_and(watched_by_itself);
+        if !shared {
+            return None;
+        }
         let told = self.chats.get(&key).is_some_and(|c| c.standing().is_some());
         let has_role = self.chat_role(&key).is_some() && self.chats.relaying.contains(&key.machine);
         if !told && !has_role {

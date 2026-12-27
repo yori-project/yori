@@ -129,6 +129,29 @@ impl Notify {
     }
 }
 
+/// Where clicked links open (`open_links_in`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LinkBrowser {
+    /// Inside Yori's embedded browser (the default).
+    #[default]
+    Yori,
+    /// In the operating system's default browser.
+    System,
+}
+
+impl LinkBrowser {
+    /// Every one, in the order a refused value lists their words.
+    pub(super) const ALL: [LinkBrowser; 2] = [LinkBrowser::Yori, LinkBrowser::System];
+
+    /// As `settings.toml` writes it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LinkBrowser::Yori => "yori",
+            LinkBrowser::System => "system",
+        }
+    }
+}
+
 /// Whether the app sends its anonymous usage reports (`usage_reports`).
 /// Unlike any other setting, one that can't be known never counts as what
 /// it was before: consent isn't guessed.

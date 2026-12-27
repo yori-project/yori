@@ -2,7 +2,7 @@
 //! isolation, stream attach/revocation, and `Target.createTarget` (Gate M8g, T8g.3).
 
 use crate::model::browser::agent::{AgentConsent, NewPageRequest};
-use crate::model::browser::state::{BrowserEffect, BrowserNotice};
+use crate::model::browser::state::{AddressEdit, BrowserEffect, BrowserNotice};
 use crate::model::browser::{Hit, RuntimeStatus};
 use crate::model::machines::MachineId;
 use crate::model::workspace::Effect;
@@ -135,7 +135,7 @@ fn allow_starts_agent_cdp_attaches_streams_and_stop_tears_them_down() {
         effects.iter().any(|e| matches!(e, Effect::Browser(BrowserEffect::CdpAttach { cdp_id: 7, port: 49152, .. })))
     );
 
-    // Intercepted Target.createTarget opens a new visible Agent pane and polls for its target id.
+    // Intercepted Target.createTarget adds a new tab inside the existing Agent pane and polls for its target id.
     w.on_browser_cdp_new_page(NewPageRequest {
         machine: machine.clone(),
         cdp_id: 7,
@@ -144,7 +144,9 @@ fn allow_starts_agent_cdp_attaches_streams_and_stop_tears_them_down() {
         before_ids: vec!["t1".into()],
     });
     let effects = w.take_effects();
-    assert_eq!(w.browsers.panes.len(), 2);
+    assert_eq!(w.browsers.panes.len(), 1);
+    assert_eq!(w.browsers.panes[&pane].tabs.len(), 2);
+    assert_eq!(w.browsers.panes[&pane].active_tab().url, "https://example.com");
     assert!(effects.iter().any(|e| matches!(
         e,
         Effect::Browser(BrowserEffect::CdpTargetCreated { cdp_id: 7, req_id: 99, port: 49152, .. })
@@ -154,4 +156,31 @@ fn allow_starts_agent_cdp_attaches_streams_and_stop_tears_them_down() {
     w.browser_click(Hit::AgentStop(pane));
     let effects = w.take_effects();
     assert!(effects.iter().any(|e| matches!(e, Effect::Browser(BrowserEffect::CdpClose { cdp_id: 7, .. }))));
+}
+
+#[test]
+fn agent_pane_allows_user_url_bar_editing_and_tabs_while_driving() {
+    let (mut w, machine, sid) = setup_workspace(false);
+    w.on_browser_ask(machine, make_ask(1, sid, "cdp_open", "{}"));
+    let pane = *w.browsers.panes.keys().next().unwrap();
+    w.browser_click(Hit::AgentAllow(pane));
+    w.on_browser_notice(BrowserNotice::AgentCdpPort(Some(49152)));
+    let _ = w.take_effects();
+
+    assert!(w.browsers.panes[&pane].address_editable());
+    assert!(w.browsers.panes[&pane].supports_tabs());
+    w.browser_click(Hit::Address(pane));
+    assert!(w.browsers.panes[&pane].active_tab().editing_address);
+    w.browser_address_edit(pane, AddressEdit::Insert("http://localhost:3000/dashboard".into()));
+    w.browser_address_edit(pane, AddressEdit::Submit);
+    assert_eq!(w.browsers.panes[&pane].active_tab().url, "http://localhost:3000/dashboard");
+    assert!(w.take_effects().iter().any(|e| matches!(
+        e,
+        Effect::Browser(BrowserEffect::Send(crate::model::browser::protocol::HostMsg::Navigate { url, .. }))
+            if url == "http://localhost:3000/dashboard"
+    )));
+
+    w.browser_click(Hit::TabNew(pane));
+    assert_eq!(w.browsers.panes[&pane].tabs.len(), 2);
+    assert!(w.browsers.panes[&pane].active_tab().editing_address);
 }

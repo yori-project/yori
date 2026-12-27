@@ -38,6 +38,7 @@ fn opened(w: &mut Workspace, machine: &MachineId, port: u16, asker: Asker, resul
 #[test]
 fn a_chip_on_another_machines_pane_opens_the_browser_at_its_forward() {
     let (mut w, build, pane) = far_shell(3);
+    w.open_links_in = crate::model::settings::LinkBrowser::System;
     w.open_port(pane, 3000).unwrap();
     assert_eq!(opens(&w.take_effects()), [(build.clone(), 3000, Asker::Chip(pane))]);
     opened(&mut w, &build, 3000, Asker::Chip(pane), forwarded(3000, 3000, None));
@@ -59,6 +60,7 @@ fn a_chip_on_another_machines_pane_opens_the_browser_at_its_forward() {
 #[test]
 fn a_chip_on_this_machines_pane_opens_the_port_here_with_no_forward() {
     let (mut w, pane) = connected_one();
+    w.open_links_in = crate::model::settings::LinkBrowser::System;
     w.take_effects();
     w.open_port(pane, 5173).unwrap();
     let effects = w.take_effects();
@@ -68,30 +70,39 @@ fn a_chip_on_this_machines_pane_opens_the_port_here_with_no_forward() {
 
 #[test]
 fn a_link_to_another_owned_machines_loopback_opens_through_a_forward_keeping_the_rest() {
+    use crate::model::settings::LinkBrowser;
+    use crate::model::workspace::LinkAction;
+
     let (mut w, build, pane) = far_shell(3);
+    w.open_links_in = LinkBrowser::System;
     let target = "http://localhost:3000/guide/start?lang=en#top";
-    assert!(w.open_link(pane, target));
+    assert_eq!(w.open_link(pane, target), LinkAction::Forwarded);
     let link = LoopbackLink::parse(target).unwrap();
     assert_eq!(opens(&w.take_effects()), [(build.clone(), 3000, Asker::Link(pane, link.clone()))]);
     opened(&mut w, &build, 3000, Asker::Link(pane, link), forwarded(3000, 3001, None));
     assert_eq!(browsed(&w.take_effects()), ["http://localhost:3001/guide/start?lang=en#top"]);
 
-    // Any other link, and any link in this machine's pane, opens as it is.
-    assert!(!w.open_link(pane, "https://example.com/docs"));
+    // With open_links_in = System, any other link and local links hand off to System.
+    assert_eq!(w.open_link(pane, "https://example.com/docs"), LinkAction::System);
     let (mut here, local_pane) = connected_one();
-    assert!(!here.open_link(local_pane, target));
+    here.open_links_in = LinkBrowser::System;
+    assert_eq!(here.open_link(local_pane, target), LinkAction::System);
     assert!(opens(&w.take_effects()).is_empty() && opens(&here.take_effects()).is_empty());
 }
 
 #[test]
 fn a_link_in_a_pane_of_a_machine_shared_with_you_opens_as_it_is() {
+    use crate::model::settings::LinkBrowser;
+    use crate::model::workspace::LinkAction;
+
     // Kai-box only shares a session with this home: its ports aren't this
     // home's to forward, so a link to its loopback opens as written.
     let (mut w, _, pane) = far_shell(3);
+    w.open_links_in = LinkBrowser::System;
     let kai = MachineId::of(&fingerprint(4));
     assert!(w.machines.get(&kai).unwrap().is_shared());
     w.panes.get_mut(&pane).unwrap().machine = kai;
-    assert!(!w.open_link(pane, "http://localhost:3000/"));
+    assert_eq!(w.open_link(pane, "http://localhost:3000/"), LinkAction::System);
     assert!(opens(&w.take_effects()).is_empty());
 }
 
@@ -212,6 +223,7 @@ fn the_forwards_told_are_listed_and_jump_anywhere_offers_them() {
     assert_eq!(stop.as_command(), Some((Command::ForwardStop, vec![build.as_str().to_string(), "3000".into()])));
 
     // The card's Open opens its page here; Stop asks the daemon.
+    w.open_links_in = crate::model::settings::LinkBrowser::System;
     w.take_effects();
     w.open_forward_page(&build, 3000).unwrap();
     assert_eq!(browsed(&w.take_effects()), ["http://localhost:3001"]);

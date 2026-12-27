@@ -9,12 +9,25 @@ use super::{CardField, CardLine, Effect, SystemOpen, Typing, Workspace};
 use crate::language::Said;
 use crate::language::Theirs;
 use crate::language::messages::{machines, refusals};
+use crate::model::browser::url_allowed;
 use crate::model::commands::Command;
 use crate::model::forwards::loopback::LoopbackLink;
 use crate::model::forwards::{Asker, ForwardsEffect, ForwardsNotice, Hit, page_here, port_number};
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
+use crate::model::settings::LinkBrowser;
 use yori_client::forwards::Forwarded;
+
+/// How a clicked link was routed by [`Workspace::open_link`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkAction {
+    /// Remote loopback link: waiting for a port forward before opening.
+    Forwarded,
+    /// Opened directly inside Yori's embedded browser.
+    OpenedInBrowser,
+    /// Hand off to the operating system's default link opener.
+    System,
+}
 
 impl Workspace {
     /// What this device's daemon said about forwards.
@@ -34,7 +47,6 @@ impl Workspace {
     pub fn forwards_click(&mut self, hit: Hit, at: (f32, f32)) -> Result<(), Said> {
         match hit {
             Hit::Port(pane, port) => self.open_port(pane, port),
-            Hit::PreviewPort(pane, port) => self.preview_port(pane, port).map(|_| ()),
             Hit::MorePorts(pane) => {
                 self.open_ports_menu(pane, at);
                 Ok(())
@@ -48,10 +60,13 @@ impl Workspace {
         }
     }
 
-    /// A port chip, or its row in the ports menu, clicked: `port` of
-    /// `pane`'s machine opened in the browser, through a forward; one of
-    /// this machine's own directly, as it is here already.
+    /// A port chip, or its row in the ports menu, clicked: opens in Yori's
+    /// embedded browser Preview when `open_links_in == LinkBrowser::Yori`,
+    /// else in the system browser through a forward (or directly if local).
     pub fn open_port(&mut self, pane: PaneId, port: u16) -> Result<(), Said> {
+        if self.open_links_in == LinkBrowser::Yori {
+            return self.preview_port(pane, port).map(|_| ());
+        }
         let machine = self.panes.get(&pane).ok_or_else(refusals::pane_closed)?.machine.clone();
         if &machine == self.machines.local_id() {
             self.browse(page_here(port));
@@ -61,17 +76,31 @@ impl Workspace {
         Ok(())
     }
 
-    /// A link to `target` clicked in `pane`: one to the loopback of
-    /// another machine this home owns opens through a forward of its port
-    /// (`true`); any other the window opens as it is (`false`).
-    pub fn open_link(&mut self, pane: PaneId, target: &str) -> bool {
-        let Some(machine) = self.panes.get(&pane).map(|p| p.machine.clone()) else { return false };
+    /// A link to `target` clicked in `pane`: one to the loopback of another
+    /// machine this home owns opens through a forward of its port; any other
+    /// `http(s)` URL opens in Yori's embedded browser when `open_links_in` is
+    /// `LinkBrowser::Yori`, else hands off to the system opener.
+    pub fn open_link(&mut self, pane: PaneId, target: &str) -> LinkAction {
+        let Some(machine) = self.panes.get(&pane).map(|p| p.machine.clone()) else {
+            return LinkAction::System;
+        };
         let owned = self.machines.get(&machine).is_some_and(|m| !m.is_shared());
-        if !owned || &machine == self.machines.local_id() {
+        if owned
+            && &machine != self.machines.local_id()
+            && let Some(link) = LoopbackLink::parse(target)
+        {
+            self.ask_to_forward(machine, link.port(), Asker::Link(pane, link));
+            return LinkAction::Forwarded;
+        }
+        if self.open_web_link_in_browser(Some(pane), target) { LinkAction::OpenedInBrowser } else { LinkAction::System }
+    }
+
+    /// Open an `http(s)` link in Yori's browser when `open_links_in == LinkBrowser::Yori`.
+    pub fn open_web_link_in_browser(&mut self, from_pane: Option<PaneId>, target: &str) -> bool {
+        if self.open_links_in != LinkBrowser::Yori || !url_allowed(target) {
             return false;
         }
-        let Some(link) = LoopbackLink::parse(target) else { return false };
-        self.ask_to_forward(machine, link.port(), Asker::Link(pane, link));
+        self.open_url_in_browser(from_pane, target.to_string());
         true
     }
 
@@ -83,10 +112,15 @@ impl Workspace {
         Ok(())
     }
 
-    /// A card's forward's Open: its page here.
+    /// A card's forward's Open: its page here, in the configured browser.
     pub fn open_forward_page(&mut self, machine: &MachineId, port: u16) -> Result<(), Said> {
         let local = self.machines.forwards.of(machine, port).ok_or_else(refusals::forward_stopped)?.local;
-        self.browse(page_here(local));
+        let url = page_here(local);
+        if self.open_links_in == LinkBrowser::Yori {
+            self.open_url_in_browser(None, url);
+        } else {
+            self.browse(url);
+        }
         Ok(())
     }
 
@@ -153,7 +187,14 @@ impl Workspace {
         let local = forwarded.forward.local;
         match asker {
             Asker::Chip(_) => self.browse(page_here(local)),
-            Asker::Link(_, link) => self.browse(link.through(local)),
+            Asker::Link(pane, link) => {
+                let url = link.through(local);
+                if self.open_links_in == LinkBrowser::Yori {
+                    self.open_url_in_browser(Some(pane), url);
+                } else {
+                    self.browse(url);
+                }
+            }
             Asker::Card | Asker::Command | Asker::Preview(..) => {}
         }
         // Why it listens at another port here, in the daemon's words.

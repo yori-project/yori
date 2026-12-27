@@ -35,7 +35,7 @@ pub(super) struct HeldBrowserKey {
 pub(super) struct BrowserPointerState {
     pressed: BTreeMap<(PaneId, u8), i32>,
     hovered: Option<PaneId>,
-    pub(super) focused_browser: Option<PaneId>,
+    pub(super) focused_browser: Option<(PaneId, u64)>,
     pub(super) held_keys: HashMap<(PaneId, Key), HeldBrowserKey>,
     clicks: Option<(Instant, PaneId, (f32, f32), i32)>,
 }
@@ -75,21 +75,23 @@ impl App {
 
     fn on_browser_helper_exited(&mut self, is_agent: bool) {
         self.browser_host.on_helper_exited(is_agent);
-        let dead_ids: Vec<(PaneId, u64)> = self
+        let dead: Vec<(PaneId, Vec<u64>)> = self
             .workspace
             .browsers
             .panes
             .iter()
             .filter(|(_, b)| b.uses_agent_helper() == is_agent)
-            .map(|(pane, b)| (*pane, b.id.0))
+            .map(|(pane, b)| (*pane, b.tabs.iter().map(|t| t.id.0).collect()))
             .collect();
-        for (pane, id) in dead_ids {
+        for (pane, ids) in dead {
             if let Some(gpu) = self.gpu.as_mut() {
-                gpu.remove_surface(id);
+                for id in ids {
+                    gpu.remove_surface(id);
+                }
             }
             self.browser_pointer.pressed.retain(|(p, _), _| *p != pane);
             self.browser_pointer.held_keys.retain(|(p, _), _| *p != pane);
-            if self.browser_pointer.focused_browser == Some(pane) {
+            if self.browser_pointer.focused_browser.is_some_and(|(p, _)| p == pane) {
                 self.browser_pointer.focused_browser = None;
             }
         }
@@ -116,13 +118,13 @@ impl App {
         self.redraw();
     }
 
-    /// Ensure CEF focuses `pane` (releasing any previously focused browser pane first).
+    /// Ensure CEF focuses `(pane, id)` (releasing any previously focused browser tab first).
     pub(super) fn focus_browser_pane(&mut self, pane: PaneId, id: u64) {
-        if self.browser_pointer.focused_browser == Some(pane) {
+        if self.browser_pointer.focused_browser == Some((pane, id)) {
             return;
         }
         self.release_browser_inputs();
-        self.browser_pointer.focused_browser = Some(pane);
+        self.browser_pointer.focused_browser = Some((pane, id));
         self.browser_host.send_msg(&HostMsg::Focus { id, focused: true });
     }
 
@@ -155,9 +157,7 @@ impl App {
                 });
             }
         }
-        if let Some(pane) = self.browser_pointer.focused_browser.take()
-            && let Some(id) = self.workspace.browsers.panes.get(&pane).map(|b| b.id.0)
-        {
+        if let Some((_, id)) = self.browser_pointer.focused_browser.take() {
             self.browser_host.send_msg(&HostMsg::Focus { id, focused: false });
         }
     }
@@ -165,7 +165,7 @@ impl App {
     /// Notify the currently hovered Browser viewport when the cursor leaves the OS window.
     pub(super) fn browser_pointer_leave(&mut self) {
         if let Some(prev) = self.browser_pointer.hovered.take()
-            && let Some(id) = self.workspace.browsers.panes.get(&prev).map(|b| b.id.0)
+            && let Some(id) = self.workspace.browsers.panes.get(&prev).map(|b| b.active_id().0)
         {
             self.browser_host.send_msg(&HostMsg::MouseMove { id, x: -1, y: -1, mods: 0, leave: true });
         }
@@ -265,7 +265,7 @@ impl App {
     }
 
     fn browser_viewport_coords(&self, pane: PaneId, at: (f32, f32)) -> Option<(u64, i32, i32)> {
-        let id = self.workspace.browsers.panes.get(&pane)?.id.0;
+        let id = self.workspace.browsers.panes.get(&pane)?.active_id().0;
         let rect: Rect =
             self.ui().scene.hits.iter().rev().find(|h| h.target == Target::Browser(Hit::Viewport(pane)))?.rect;
         let max_x = (rect.w - 1.0).max(0.0);

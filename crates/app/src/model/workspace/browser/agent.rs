@@ -67,16 +67,21 @@ impl Workspace {
     }
 
     /// Handle an intercepted `Target.createTarget` from `chrome-devtools-mcp` by
-    /// creating a visible Agent browser pane in Yori and polling for its CEF target id.
+    /// adding a tab to an existing allowed Agent pane (or creating one) and polling
+    /// for its CEF target id.
     pub fn on_browser_cdp_new_page(&mut self, req: NewPageRequest) {
         let Some(session) = self.browsers.active_cdp_streams.get(&(req.machine.clone(), req.cdp_id)).cloned() else {
             return;
         };
         let Some(port) = self.browsers.agent_cdp_port else { return };
         let safe_url = normalise_address(&req.url).unwrap_or_else(|| "about:blank".into());
-        let pane = self.create_agent_pane(&req.machine, &session, "", safe_url);
-        if let Some(b) = self.browsers.panes.get_mut(&pane) {
-            b.agent = AgentConsent::Allowed { machine: req.machine.clone(), session };
+        if let Some(pane) = self.find_allowed_agent_pane(&req.machine, &session) {
+            self.add_browser_tab(pane, Some(safe_url), false);
+        } else {
+            let pane = self.create_agent_pane(&req.machine, &session, "", safe_url);
+            if let Some(b) = self.browsers.panes.get_mut(&pane) {
+                b.agent = AgentConsent::Allowed { machine: req.machine.clone(), session };
+            }
         }
         self.sync_browser_sizes();
         self.effects.push(Effect::Browser(BrowserEffect::CdpTargetCreated {
@@ -318,6 +323,19 @@ impl Workspace {
 
     fn has_allowed_pane(&self, machine: &MachineId, session: &SessionId) -> bool {
         self.find_allowed_pane(machine, session).is_some()
+    }
+
+    fn find_allowed_agent_pane(&self, machine: &MachineId, session: &SessionId) -> Option<PaneId> {
+        self.browsers
+            .order
+            .iter()
+            .rev()
+            .filter_map(|p| self.browsers.panes.get(p))
+            .find(|b| {
+                matches!(&b.mode, BrowserMode::Agent { machine: m, session: s } if m == machine && s == session)
+                    && b.agent.allows(machine, session)
+            })
+            .map(|b| b.pane)
     }
 
     fn find_allowed_pane(&self, machine: &MachineId, session: &SessionId) -> Option<PaneId> {

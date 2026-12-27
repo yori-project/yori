@@ -344,34 +344,36 @@ fn tail(fonts: &mut Fonts, size: f32, text: &str, max: f32) -> String {
     std::iter::once('…').chain(chars[lo..].iter().copied()).collect()
 }
 
-/// Jump anywhere's button: where, the key that opens it, and whether
-/// only its magnifier fits.
+/// Jump anywhere's button, with the optional mic segment inside its right end.
 pub(super) struct Button<'a> {
-    /// Where it goes.
     pub at: Rect,
-    /// The key that opens Jump anywhere.
+    pub search_w: f32,
     pub key: &'a str,
-    /// Its magnifier alone, 26 × 26.
     pub compact: bool,
+    pub mic: &'a super::mic_pill::MicPillPlan,
 }
 
-/// Jump anywhere's box (the board's ⌘K button: 26 px high, padding 0 8px,
-/// bordered, its magnifier and key in the muted colour), at the tab
-/// strip's right end; `compact`, its magnifier alone, 26 × 26. Floating,
-/// it is a card of its own on the desk.
+/// Draw Jump anywhere's pill at the strip's right end, with the optional mic
+/// control integrated inside its right segment.
 pub(super) fn button(s: &mut Scene, look: &Look, fonts: &mut Fonts, b: Button) {
-    let Button { at: button, key: label, compact } = b;
+    let Button { at: pill, search_w, key: label, compact, mic } = b;
     let ui = &look.theme.ui;
     let hovered = look.hover == Some(Target::Jump);
-    let (rest, border, radius) = super::chrome::jump_style(look, button);
-    s.boxed(button, if hovered { ui.selected } else { rest }, border, 1.0, radius);
-    let glass = if compact { (button.w - 12.0) / 2.0 } else { 8.5 };
-    magnifier(s, button.x + glass, button.y + (button.h - 12.0) / 2.0, 12.0, ui.muted);
+    let (rest, border, radius) = super::chrome::jump_style(look, pill);
+    s.boxed(pill, if hovered && !mic.visible { ui.selected } else { rest }, border, 1.0, radius);
+
+    let search = Rect::new(pill.x, pill.y, search_w.min(pill.w), pill.h);
+    if hovered && mic.visible {
+        let inset = Rect::new(search.x + 2.0, search.y + 2.0, (search.w - 4.0).max(0.0), (search.h - 4.0).max(0.0));
+        s.rect(inset, ui.selected, (radius - 2.0).max(2.0));
+    }
+    let glass = if compact { (search.w - 12.0) / 2.0 } else { 8.5 };
+    magnifier(s, search.x + glass, search.y + (search.h - 12.0) / 2.0, 12.0, ui.muted);
     if !compact {
         let size = look.ui_size * 12.0 / 13.0;
         s.items.push(Item::Text {
-            x: button.x + 8.0 + 13.0 + 6.0,
-            baseline: baseline(fonts, Face::Ui, size, button.y, button.h),
+            x: search.x + 8.0 + 13.0 + 6.0,
+            baseline: baseline(fonts, Face::Ui, size, search.y, search.h),
             face: Face::Ui,
             size,
             spacing: 0.0,
@@ -379,6 +381,11 @@ pub(super) fn button(s: &mut Scene, look: &Look, fonts: &mut Fonts, b: Button) {
             text: look.show(Theirs::keys(label)),
         });
     }
-    s.jump = Some((button, compact));
-    s.hit_area(button, Target::Jump, look.show(says::open(Theirs::keys(label))));
+    s.jump = Some((search, compact));
+    s.hit_area(search, Target::Jump, look.show(says::open(Theirs::keys(label))));
+
+    if mic.visible {
+        let rect = Rect::new(search.right() + 1.0, pill.y, (pill.right() - search.right() - 1.0).max(0.0), pill.h);
+        super::mic_pill::draw_inline(s, look, fonts, mic, super::mic_pill::InlineMicSlot { rect, radius });
+    }
 }

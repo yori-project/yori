@@ -74,6 +74,7 @@ impl App {
         self.tell_option_as_alt();
         self.workspace.local_echo = self.settings.local_echo;
         self.workspace.keep_terminals = self.settings.keep_terminals;
+        self.workspace.open_links_in = self.settings.open_links_in;
         self.workspace.editor = self.settings.editor.clone();
         self.workspace.agent = self.settings.agent.clone();
         self.workspace.bell_sound = self.settings.bell();

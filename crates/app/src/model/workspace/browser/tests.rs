@@ -122,16 +122,16 @@ fn address_bar_select_all_replaces_and_clears() {
     let (mut w, _) = connected_one();
     let pane = w.open_browser_tab(Some("https://example.com/start".into()));
     w.browser_address_edit(pane, AddressEdit::Focus);
-    assert!(w.browsers.panes[&pane].address_selected);
+    assert!(w.browsers.panes[&pane].active_tab().address_selected);
     w.browser_address_edit(pane, AddressEdit::Insert("https://new.test".into()));
-    assert_eq!(w.browsers.panes[&pane].address, "https://new.test");
-    assert!(!w.browsers.panes[&pane].address_selected);
+    assert_eq!(w.browsers.panes[&pane].active_tab().address, "https://new.test");
+    assert!(!w.browsers.panes[&pane].active_tab().address_selected);
 
     w.browser_address_edit(pane, AddressEdit::SelectAll);
-    assert!(w.browsers.panes[&pane].address_selected);
+    assert!(w.browsers.panes[&pane].active_tab().address_selected);
     w.browser_address_edit(pane, AddressEdit::Backspace);
-    assert_eq!(w.browsers.panes[&pane].address, "");
-    assert!(!w.browsers.panes[&pane].address_selected);
+    assert_eq!(w.browsers.panes[&pane].active_tab().address, "");
+    assert!(!w.browsers.panes[&pane].active_tab().address_selected);
 }
 
 #[test]

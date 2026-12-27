@@ -91,6 +91,14 @@ pub(super) const CASES: &[Case] = &[
     ),
     ("keep_terminals", "false", "false", "\"yes\"", "`keep_terminals` should be true or false", Bare("true")),
     (
+        "open_links_in",
+        "\"system\"",
+        "\"system\"",
+        "\"chrome\"",
+        "`open_links_in` should be \"yori\" or \"system\"",
+        Text("yori"),
+    ),
+    (
         "editor",
         "\"vs-code\"",
         "\"vs-code\"",

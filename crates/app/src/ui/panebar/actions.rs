@@ -273,12 +273,12 @@ fn shown(d: &Drawing) -> Vec<Button> {
         let name = d.look.show(browser::split_browser());
         buttons.push(Button { target: Target::SplitBrowser(pane), icon: globe_icon, name, lit: false });
     }
+    if let Some(button) = mic_button(d) {
+        buttons.push(button);
+    }
     if d.shows(Piece::Invite) {
         let name = d.named(Command::Share, panes::invite());
         buttons.push(Button { target: Target::Invite(pane), icon: invite_icon, name, lit: false });
-    }
-    if let Some(button) = mic_button(d) {
-        buttons.push(button);
     }
     buttons
 }

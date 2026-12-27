@@ -14,7 +14,7 @@ mod choices;
 mod edit;
 
 pub(crate) use by_key::is_sound;
-pub use choices::{AgentRepeat, CursorStyle, LocalEcho, Notify, OptionAsAlt, UsageReports};
+pub use choices::{AgentRepeat, CursorStyle, LinkBrowser, LocalEcho, Notify, OptionAsAlt, UsageReports};
 pub use edit::edit;
 
 /// The app's settings.
@@ -45,6 +45,8 @@ pub struct Settings {
     /// Whether every terminal the app starts is kept:
     /// it comes back as a shell after a reboot or a power cut.
     pub keep_terminals: bool,
+    /// Where links clicked in terminals and chat open.
+    pub open_links_in: LinkBrowser,
     /// The editor a pin's quick action opens its folder in, by its agent
     /// catalog id: one the catalog lists as an editor;
     /// `None` (the default) for the catalog's first editor.
@@ -99,6 +101,7 @@ impl Default for Settings {
             clipboard_writes: true,
             local_echo: LocalEcho::Remote,
             keep_terminals: true,
+            open_links_in: LinkBrowser::Yori,
             editor: None,
             agent: None,
             bell_sound: Some(BELL_SOUND.into()),
@@ -128,6 +131,7 @@ pub const KEYS: &[&str] = &[
     "clipboard_writes",
     "local_echo",
     "keep_terminals",
+    "open_links_in",
     "editor",
     "agent",
     "sounds",

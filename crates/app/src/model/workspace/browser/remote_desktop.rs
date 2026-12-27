@@ -199,7 +199,7 @@ impl Workspace {
         next_endpoint: Option<(String, u16)>,
     ) -> (crate::model::browser::BrowserId, Option<(String, u16)>, bool) {
         let b = self.browsers.panes.get_mut(&pane).expect("checked pane exists");
-        let id = b.id;
+        let id = b.active_id();
         let BrowserMode::RemoteDesktop { status: slot, authorized, .. } = &mut b.mode else {
             unreachable!("checked RemoteDesktop mode");
         };
@@ -208,10 +208,12 @@ impl Workspace {
             RemoteDesktopStatus::Ready { url } => url.clone(),
             _ => "about:blank".into(),
         };
-        let url_changed = b.url != next_url;
-        b.url = next_url;
-        b.loading = matches!(status, RemoteDesktopStatus::Ready { .. });
+        let is_ready = matches!(status, RemoteDesktopStatus::Ready { .. });
         *slot = status;
+        let tab = b.active_tab_mut();
+        let url_changed = tab.url != next_url;
+        tab.url = next_url;
+        tab.loading = is_ready;
         (id, prev, url_changed)
     }
 

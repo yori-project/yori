@@ -154,3 +154,58 @@ pane_bar = ["changes", "folders", "worktrees", "history"]
     assert_eq!(narrow_inline, 0, "inline actions should fold on narrow bar");
     assert_eq!(narrow_menu, ["Quick actions (4)"]);
 }
+
+#[test]
+fn invite_sits_left_of_mic_so_social_controls_stay_at_the_outer_end() {
+    use crate::model::mic::MicHit;
+    use crate::ui::scene::Target;
+
+    let (mut w, build, pane) = far_shell(3);
+    w.machines.get_mut(&build).unwrap().mic_supported = true;
+    w.quick_actions.file.surfaces = crate::model::quick_actions::Surfaces::default();
+
+    let scene = draw_scene(&mut w, 960.0);
+    let invite_x = scene.hits.iter().find(|h| h.target == Target::Invite(pane)).expect("invite button").rect.x;
+    let mic_x = scene.hits.iter().find(|h| h.target == Target::Mic(MicHit::Pane(pane))).expect("mic button").rect.x;
+    let browser_x = scene.hits.iter().find(|h| h.target == Target::SplitBrowser(pane)).expect("browser button").rect.x;
+    assert!(
+        invite_x < mic_x && mic_x < browser_x,
+        "expected Invite ({invite_x}) < Mic ({mic_x}) < Browser ({browser_x})"
+    );
+}
+
+#[test]
+fn top_bar_embeds_mic_inside_search_box_with_quick_actions_to_the_left() {
+    use crate::model::mic::MicHit;
+    use crate::model::quick_actions::{QuickActions, Surfaces, parse};
+    use crate::model::workspace::quick_actions::PressedAt;
+    use crate::ui::scene::Target;
+
+    let (mut w, build, _) = far_shell(3);
+    w.machines.get_mut(&build).unwrap().mic_supported = true;
+    let toml = r#"
+[[action]]
+id = "changes"
+label = "Changes"
+kind = "panel"
+panel = "changes"
+
+[surfaces]
+top_bar = ["changes"]
+"#;
+    let parsed = parse(toml, &Surfaces::default()).expect("valid actions.toml");
+    w.quick_actions.file = QuickActions { actions: parsed.actions, surfaces: parsed.surfaces };
+
+    let scene = draw_scene(&mut w, 1000.0);
+    let quick = scene
+        .hits
+        .iter()
+        .find(|h| matches!(&h.target, Target::QuickAction(_, PressedAt::TopBar)))
+        .expect("top bar quick action")
+        .rect;
+    let jump = scene.hits.iter().find(|h| h.target == Target::Jump).expect("jump search box").rect;
+    let mic = scene.hits.iter().find(|h| h.target == Target::Mic(MicHit::TopPill)).expect("top bar mic").rect;
+    assert!(quick.right() < jump.x, "quick actions ({}) sit left of search ({})", quick.right(), jump.x);
+    assert!((mic.x - (jump.right() + 1.0)).abs() < 0.5, "mic ({}) sits inside search right ({})", mic.x, jump.right());
+    assert!((mic.y - jump.y).abs() < 0.5 && (mic.h - jump.h).abs() < 0.5);
+}

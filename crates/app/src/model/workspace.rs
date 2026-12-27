@@ -27,6 +27,7 @@ mod ending;
 mod files;
 mod footer;
 mod forwards;
+pub use forwards::LinkAction;
 mod geometry;
 mod git_actions;
 mod git_menu;
@@ -184,11 +185,11 @@ pub struct Workspace {
     pub problems: Vec<Said>,
     /// Where typing is drawn before its echo (`local_echo`).
     pub local_echo: LocalEcho,
-    /// Whether the terminals this app starts are kept (`keep_terminals`): sent
-    /// with every start, `false` too.
+    /// Whether started terminals stay across reboots (`keep_terminals`).
     pub keep_terminals: bool,
-    /// A newer build of the app has been installed over the one running: the
-    /// footer says to quit and reopen.
+    /// Where clicked links open (`open_links_in`).
+    pub open_links_in: super::settings::LinkBrowser,
+    /// A newer build was installed over this one; footer asks to reopen.
     pub new_build: bool,
     /// The keys.
     pub keymap: Keymap,

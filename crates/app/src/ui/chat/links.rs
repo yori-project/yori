@@ -30,7 +30,12 @@ impl App {
         let (x, y) = self.ui().pointer;
         let still = self.ui().scene.hit(x, y).is_some_and(|h| h.target == Target::ChatLink(target.clone()));
         if still {
-            self.links.open(&target);
+            if self.workspace.open_web_link_in_browser(None, &target) {
+                self.links.record_opened(&target);
+                self.redraw();
+            } else {
+                self.links.open(&target);
+            }
         }
     }
 }

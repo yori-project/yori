@@ -54,9 +54,15 @@ impl App {
             self.ui_mut().drag = Some(Drag::Link(pane, target));
             return;
         }
-        if self.link_at_pointer_in(pane).is_some_and(|l| l.target == target) && !self.workspace.open_link(pane, &target)
-        {
-            self.links.open(&target);
+        if self.link_at_pointer_in(pane).is_some_and(|l| l.target == target) {
+            match self.workspace.open_link(pane, &target) {
+                crate::model::workspace::LinkAction::Forwarded => self.redraw(),
+                crate::model::workspace::LinkAction::OpenedInBrowser => {
+                    self.links.record_opened(&target);
+                    self.redraw();
+                }
+                crate::model::workspace::LinkAction::System => self.links.open(&target),
+            }
         }
         self.mark_link();
     }

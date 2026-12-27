@@ -110,6 +110,11 @@ impl LinkOpener {
         self.last = Some(target.to_string());
     }
 
+    /// Record a link opened inside Yori's embedded browser for automation `state`.
+    pub fn record_opened(&mut self, target: &str) {
+        self.count(target);
+    }
+
     /// Open `target`, without waiting for it.
     pub fn open(&mut self, target: &str) {
         self.count(target);

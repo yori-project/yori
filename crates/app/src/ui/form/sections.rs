@@ -67,6 +67,14 @@ fn general(c: &mut Ctx, card: &mut Card) {
     let help = settings::programs_copy_help();
     let at = card.row(c, row(settings::programs_copy(), help, "clipboard_writes"), controls::switch_extent());
     controls::switch(c.s, c.page.look, at, settings.clipboard_writes);
+    let options = words([("yori", settings::open_links_yori()), ("system", settings::choice_system())]);
+    let chosen = word(settings.open_links_in.as_str());
+    choose(
+        c,
+        card,
+        row(settings::open_links_in(), settings::open_links_in_help(), "open_links_in"),
+        Choices { options: &options, chosen: &chosen },
+    );
     usage_row(c, card);
 }
 

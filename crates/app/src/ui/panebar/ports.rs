@@ -1,25 +1,19 @@
 //! A pane's port chips (client.md, Pane bar): after the branch and the
 //! diff, a soft pill for each port drawn (`3000 ↗`), then "+N" for the
-//! rest, whose menu opens them. Each opens its port in the browser.
+//! rest, whose menu opens them. Each opens its port in the configured browser.
 
-use super::icons::globe_icon;
 use super::{Drawing, GAP, PILL, PILL_PAD, pill_fill, text};
-use crate::language::messages::{browser, panes};
+use crate::language::messages::panes;
 use crate::language::{Shown, Theirs};
 use crate::model::forwards::Hit;
-use crate::model::layout::Rect;
 use crate::model::panebar::ports::{drawn, more_text};
 use crate::model::panebar::{Bar, Piece};
 use crate::ui::scene::{Scene, Target, baseline};
 use crate::ui::text::{Face, Fonts};
 
-/// Width of the inline Preview icon button beside each port chip.
-const PREVIEW_BTN: f32 = 22.0;
-
 /// The chips' width, each pill's gap included (0 for none).
 pub(super) fn width(measure: &mut impl FnMut(&str) -> f32, bar: &Bar) -> f32 {
-    let chips: f32 =
-        drawn(&bar.ports).iter().map(|c| measure(&c.text()) + 2.0 * PILL_PAD + 2.0 + PREVIEW_BTN + GAP).sum();
+    let chips: f32 = drawn(&bar.ports).iter().map(|c| measure(&c.text()) + 2.0 * PILL_PAD + GAP).sum();
     let more: f32 = more_text(&bar.ports).map_or(0.0, |w| measure(&w) + 2.0 * PILL_PAD + GAP);
     chips + more
 }
@@ -32,7 +26,7 @@ pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32) -> f32
     let machine = d.w.panes.get(&d.pane).and_then(|p| d.w.machines.get(&p.machine)).map_or("", |m| m.name.as_str());
     let mut x = x;
     for c in drawn(&d.bar.ports) {
-        let next = chip(
+        x = chip(
             s,
             fonts,
             d,
@@ -43,7 +37,6 @@ pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32) -> f32
                 name: d.look.show(c.tooltip(machine)),
             },
         );
-        x = preview_button(s, d, next - GAP + 2.0, c.port);
     }
     if let Some(more) = more_text(&d.bar.ports) {
         x = chip(
@@ -59,18 +52,6 @@ pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32) -> f32
         );
     }
     x
-}
-
-fn preview_button(s: &mut Scene, d: &Drawing, x: f32, port: u16) -> f32 {
-    let ui = d.ui();
-    let target = Target::Forwards(Hit::PreviewPort(d.pane, port));
-    let hovered = d.hovered(&target);
-    let at = Rect::new(x, d.mid() - PREVIEW_BTN / 2.0, PREVIEW_BTN, PREVIEW_BTN);
-    s.rect(at, pill_fill(ui, hovered), PREVIEW_BTN / 2.0);
-    let colour = if hovered { ui.pane_bar_title } else { ui.secondary }.with_alpha(d.strength());
-    globe_icon(s, at.x + PREVIEW_BTN / 2.0, at.y + PREVIEW_BTN / 2.0, 12.0, colour);
-    s.hit_area(at, target, d.look.show(browser::preview_port(Theirs::number(port))));
-    at.right() + GAP
 }
 
 /// A chip: what it says, what a click on it does, and what it is called.

@@ -88,7 +88,7 @@ pub(super) fn draw_body(c: &mut Canvas, w: &Workspace, b: &BrowserPane, body: Re
     let BrowserMode::RemoteDesktop { machine, status, .. } = &b.mode else { return };
     if matches!(status, RemoteDesktopStatus::Ready { .. }) {
         if matches!(b.status, RuntimeStatus::Ready) {
-            c.s.items.push(Item::Surface { id: b.id.0, rect: body, radius });
+            c.s.items.push(Item::Surface { id: b.active_id().0, rect: body, radius });
             c.s.unnamed_area(body, Target::Browser(Hit::Viewport(b.pane)));
         } else {
             draw_runtime_body(c, b, body, radius);

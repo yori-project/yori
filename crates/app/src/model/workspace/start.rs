@@ -54,6 +54,7 @@ impl Workspace {
             problems: Vec::new(),
             local_echo: LocalEcho::Remote,
             keep_terminals: true,
+            open_links_in: super::super::settings::LinkBrowser::Yori,
             new_build: false,
             keymap,
             snippets: Default::default(),
@@ -120,11 +121,7 @@ impl Workspace {
             next_ask: 0,
             access_reads: BTreeMap::new(),
             next_read: 0,
-            agents_view: AgentsView {
-                order: saved.as_ref().map(|s| s.window.agents_order()).unwrap_or_default(),
-                mine_only: saved.as_ref().is_some_and(|s| s.window.agents_mine_only),
-                ..AgentsView::default()
-            },
+            agents_view: initial_agents_view(saved.as_ref()),
             chats: Default::default(),
             shells_cache: Default::default(),
             quick_start_pending,
@@ -239,4 +236,12 @@ fn initial_machines(machine: String, saved: Option<&Saved>) -> Machines {
         machines.known = s.window.known_machines.iter().cloned().map(MachineId::new).collect();
     }
     machines
+}
+
+fn initial_agents_view(saved: Option<&Saved>) -> AgentsView {
+    AgentsView {
+        order: saved.map(|s| s.window.agents_order()).unwrap_or_default(),
+        mine_only: saved.is_some_and(|s| s.window.agents_mine_only),
+        ..AgentsView::default()
+    }
 }
