@@ -204,6 +204,7 @@ Use exactly these words in code, UI and docs.
 | **Echo** | The app reading the focused pane's selection aloud in the Mac's voice, by `echo.selection` (⌘E) or the pane menu; one voice for the app, stopped by Escape; its voice is the `echo_voice` setting. Never "read aloud" or "speech" in the UI; and not the settings tab's "Local echo", which is Prediction. |
 | **Echo mark** | The speaker in place of a tab's icon while Echo reads text taken from one of its panes; a click on it stops the voice. |
 | **Favourite agent** | The catalog agent a person picks (the `agent` setting; the settings tab's "Favourite agent" row) for every pin's agent quick action: offered on each machine where it is installed, and falling back to the most-used agent where it isn't (noting so in its tooltip) or while none is picked. The new-tab menu still lists every installed agent. Never "default agent" or "preferred agent". |
+| **Microphone** | A client's audio input passed to the focused eligible remote terminal so programs running there record from it through the terminal's virtual microphone (verb: **pass the microphone**; state: **live microphone**; `mic` in code, protocol and capabilities). Never "audio tunnel", "virtual cable" or "voice bridge". |
 
 Retired words: don't introduce *space*, *park*, *settle* or *peek* as
 concepts. If a feature seems to need a new word, add it here first, in the

@@ -257,3 +257,22 @@ and a user-added agent. *Done when* all five pass.
 
 S-219 through S-221 cover the combined app and daemon. See the
 [packaged verification](designs/agent-tools-verification.md) before release.
+
+## M10i — Microphone pass-through ([gate](gates/M10i.md), locked 2026-12-27)
+
+- **T10i.4 Cross-platform audio capture and macOS packaging (`ui::mic`)**:
+  `cpal` on macOS and Windows, pure-Rust MIT `pulseaudio` on Linux,
+  band-limited resampling to 48 kHz mono Opus CBR 20 ms frames, RMS level
+  metering, OS default-device hot-swap, macOS `AVCaptureDevice` permission
+  check, `NSMicrophoneUsageDescription` in `launcher.rs`, and
+  `com.apple.security.device.audio-input` entitlements in `build-dmg.sh`.
+- **T10i.5 Global follow-active-pane toggle, pane indicators and commands**:
+  top-bar global mic pill, per-pane indicator/button (never dropped while
+  live), automatic routing to the focused eligible remote terminal, pause on
+  ineligible panes, Echo suppression while live, watcher presence badge, and
+  `mic.toggle` (`⌘⇧M` / `Ctrl+Shift+M`) in Jump anywhere and `keys.toml`.
+- **T10i.6 Settings → Microphone, lifecycle safety and harness hooks**:
+  input device picker (`mic_device`), live test meter, OS permission status,
+  automatic shut-off on sleep/lock/disconnect/control loss, 5 s
+  `reconnecting` grace when only `yori-mic/1` drops, and synthetic-tone
+  harness hooks.
