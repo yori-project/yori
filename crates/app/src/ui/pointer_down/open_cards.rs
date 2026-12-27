@@ -16,6 +16,8 @@ enum OpenCard {
     Jump,
     Connect,
     NewTabMenu,
+    MoreMenu,
+    GroupMenu,
     PaneMenu,
     Switcher,
     PersonCard,
@@ -31,6 +33,8 @@ struct Open {
     jump: bool,
     connect: bool,
     new_tab_menu: bool,
+    quick_more: bool,
+    quick_group: bool,
     pane_menu: bool,
     switcher: bool,
     person_card: bool,
@@ -46,6 +50,8 @@ impl Open {
             jump: win.jump.is_some(),
             connect: w.connect_here(),
             new_tab_menu: win.new_tab_menu.is_some(),
+            quick_more: win.quick_more.is_some(),
+            quick_group: win.quick_group.as_ref().is_some_and(|g| g.pinned),
             pane_menu: win.pane_menu.is_some(),
             switcher: win.switcher.is_some(),
             person_card: win.person_card.is_some(),
@@ -65,6 +71,8 @@ impl Open {
             (self.jump, OpenCard::Jump),
             (self.connect, OpenCard::Connect),
             (self.new_tab_menu, OpenCard::NewTabMenu),
+            (self.quick_more, OpenCard::MoreMenu),
+            (self.quick_group, OpenCard::GroupMenu),
             (self.person_card, OpenCard::PersonCard),
         ];
         order.into_iter().find_map(|(open, card)| open.then_some(card))
@@ -121,10 +129,19 @@ impl App {
             OpenCard::AgentPicker => self.agent_picker_takes(target, button),
             OpenCard::Jump => self.jump_takes(target, button),
             OpenCard::Connect => self.connect_takes(target, button),
+            other => self.open_menu_click(other, target, button),
+        }
+    }
+
+    fn open_menu_click(&mut self, card: OpenCard, target: &Target, button: yori_vt::MouseButton) {
+        match card {
             OpenCard::NewTabMenu => self.new_tab_menu_takes(target, button),
+            OpenCard::MoreMenu => self.more_menu_takes(target, button),
+            OpenCard::GroupMenu => self.group_menu_takes(target, button),
             OpenCard::PaneMenu => self.pane_menu_takes(target, button),
             OpenCard::Switcher => self.switcher_takes(target, button),
             OpenCard::PersonCard => self.person_card_takes(target, button),
+            _ => unreachable!("dialog cards handled in open_card_click"),
         }
     }
 
@@ -183,14 +200,60 @@ impl App {
 
     /// The new-tab menu takes every click while it's open.
     fn new_tab_menu_takes(&mut self, target: &Target, button: yori_vt::MouseButton) {
+        use crate::ui::quick_actions_group::GroupHit;
         self.redraw();
         match target {
-            Target::NewTabItem(i) if button == yori_vt::MouseButton::Left => {
-                let _ = self.workspace.new_tab_menu_pick(Some(*i));
+            Target::NewTabItem(i, fp) if button == yori_vt::MouseButton::Left => {
+                let row_rect = self.hit_rect(target);
+                let _ = self.workspace.new_tab_menu_pick_checked(Some((*i, *fp)), row_rect);
+                self.flush_copy_out();
             }
-            Target::NewTabCard => {}
+            Target::GroupMenu(GroupHit::FlyoutItem(i, fp)) if button == yori_vt::MouseButton::Left => {
+                let res = self.workspace.new_tab_flyout_pick_checked(Some((*i, *fp)));
+                self.finish_quick_outcome(res);
+            }
+            Target::NewTabCard | Target::GroupMenu(GroupHit::FlyoutItem(..) | GroupHit::FlyoutCard) => {}
             _ => self.workspace.win_mut().new_tab_menu = None,
         }
+    }
+
+    /// A sidebar row's `···` overflow popover takes every click while open.
+    fn more_menu_takes(&mut self, target: &Target, button: yori_vt::MouseButton) {
+        use crate::ui::quick_actions::MoreHit;
+        use crate::ui::quick_actions_group::GroupHit;
+        self.redraw();
+        match target {
+            Target::MoreMenu(MoreHit::Item(i, fp)) if button == yori_vt::MouseButton::Left => {
+                let row_rect = self.hit_rect(target);
+                let res = self.workspace.more_menu_pick_checked(Some((*i, *fp)), row_rect);
+                self.finish_quick_outcome(res);
+            }
+            Target::GroupMenu(GroupHit::FlyoutItem(i, fp)) if button == yori_vt::MouseButton::Left => {
+                let res = self.workspace.more_flyout_pick_checked(Some((*i, *fp)));
+                self.finish_quick_outcome(res);
+            }
+            Target::MoreMenu(MoreHit::Item(..) | MoreHit::Card)
+            | Target::GroupMenu(GroupHit::FlyoutItem(..) | GroupHit::FlyoutCard) => {}
+            _ => self.workspace.close_more_menu(),
+        }
+    }
+
+    /// A pinned quick action group dropdown takes every click while open.
+    fn group_menu_takes(&mut self, target: &Target, button: yori_vt::MouseButton) {
+        use crate::ui::quick_actions_group::GroupHit;
+        self.redraw();
+        match target {
+            Target::GroupMenu(GroupHit::Item(i, fp)) if button == yori_vt::MouseButton::Left => {
+                let res = self.workspace.group_menu_pick_checked(Some((*i, *fp)));
+                self.finish_quick_outcome(res);
+            }
+            Target::GroupMenu(GroupHit::Item(..) | GroupHit::Card) => {}
+            _ => self.workspace.close_group_menu(),
+        }
+    }
+
+    fn hit_rect(&self, target: &Target) -> Option<crate::model::layout::Rect> {
+        self.ui().scene.hits.iter().find(|h| &h.target == target).map(|h| h.rect)
     }
 
     /// The pane menu takes every click while it's open.
@@ -248,6 +311,8 @@ mod tests {
             jump: true,
             connect: true,
             new_tab_menu: true,
+            quick_more: false,
+            quick_group: false,
             pane_menu: true,
             switcher: true,
             person_card: true,

@@ -217,6 +217,8 @@ commands! {
         ForwardStop => "forward.stop", forward_stop, Machine;
         RunSnippet => "snippet.run", run_snippet, Typing;
         CreateSnippet => "snippet.create", create_snippet, Typing;
+        RunQuickAction => "quick_action.run", run_quick_action, Window;
+        AddQuickActionIcon => "quick_action.add-icon", add_quick_action_icon, Window;
         QuickStart => "quick-start.open", quick_start, Window;
         Extensions => "extensions.open", extensions, Window;
     }

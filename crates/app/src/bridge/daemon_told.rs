@@ -6,13 +6,19 @@
 use super::Notify;
 use super::notice::Notice;
 use crate::model::machines::MachineId;
-use yori_client::{BuildTold, Client, ConnectionTold, FilesNotReadTold, HomeRelayTold};
+use yori_client::{
+    BuildTold, Client, ConnectionTold, Error, FilesNotReadTold, Gives, HomeRelayTold, Machine, MachineList,
+};
 
 /// Tell the window what `machine`'s daemon says of itself: now, then at
 /// each change. Runs until its task is aborted, as the machine is let go or
 /// the app closes: each watch holds the client's runtime, so it doesn't end
 /// by itself while the task runs.
-pub(super) fn daemon_told(client: &Client, machine: MachineId, notify: Notify) -> impl Future<Output = ()> + use<> {
+pub(super) fn daemon_told(
+    client: std::sync::Arc<Client>,
+    machine: MachineId,
+    notify: Notify,
+) -> impl Future<Output = ()> + use<> {
     let (builds, files, home_relay) = (client.build(), client.files_not_read(), client.home_relay_watch());
     async move {
         tokio::join!(
@@ -60,6 +66,52 @@ pub(super) async fn connection_of(mut told: ConnectionTold, notify: Notify) {
     notify.send(Notice::LocalConnection(told.now())).await;
     while let Some(connection) = told.next().await {
         notify.send(Notice::LocalConnection(connection)).await;
+    }
+}
+
+/// Follow this home's trust store even when a kept machine changes from
+/// shared to owned or back. Only a change of ownership drops the watch.
+pub(super) async fn remote_opens(client: &Client, machine: MachineId, notify: Notify, mut list: MachineList) {
+    let mut owned = list.now().is_some_and(|machines| owns(&machines, &machine));
+    loop {
+        let watch = opens_of(client, machine.clone(), notify.clone());
+        tokio::pin!(watch);
+        loop {
+            // MachineList::next waits on a watch. Keep the same subscription
+            // future across unrelated changes to the list.
+            let next = tokio::select! {
+                () = &mut watch, if owned => return,
+                next = list.next() => next,
+            };
+            let Some(machines) = next else { return };
+            let now = owns(&machines, &machine);
+            if owned != now {
+                owned = now;
+                break;
+            }
+        }
+    }
+}
+
+fn owns(machines: &[Machine], id: &MachineId) -> bool {
+    machines.iter().any(|m| matches!(m.gives, Gives::Owner) && MachineId::of(&m.fingerprint) == *id)
+}
+
+/// The client checks capability on each link, including after handover.
+/// Only the daemon can grant a subscription to this device.
+pub(super) async fn opens_of(client: &Client, machine: MachineId, notify: Notify) {
+    let mut wait = std::time::Duration::ZERO;
+    let mut actions = loop {
+        match client.app_actions().await {
+            Ok(stream) => break stream,
+            Err(Error::Closed | Error::Refused(_) | Error::NotTrusted(_)) => return,
+            Err(error) => tracing::warn!("retrying app actions subscription: {error}"),
+        }
+        wait = super::retry_delay(wait);
+        tokio::time::sleep(wait).await;
+    };
+    while let Some(asked) = actions.next().await {
+        notify.send(Notice::OpenAsked(machine.clone(), asked)).await;
     }
 }
 

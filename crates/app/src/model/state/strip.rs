@@ -12,12 +12,13 @@ pub(super) fn tabs_json(w: &Workspace, groups: &[Group]) -> Vec<Value> {
 
 /// One tab: `group` is the strip's group it is in, `active` the tab shown.
 fn tab_json(w: &Workspace, t: &Tab, group: Option<&Group>, active: Option<TabId>) -> Value {
-    let focus = w.panes.get(&t.focus);
+    let terminal = w.viewer_host(t.focus).map_or(t.focus, |(p, _)| p);
+    let focus = w.panes.get(&terminal);
     json!({
         "id": t.id.to_string(),
         // The window holding it.
         "window": w.layout.window_of(t.id).map(|x| x.to_string()),
-        "kind": tab_kind(w, t.focus),
+        "kind": tab_kind(w, terminal),
         "title": w.languages.show(&w.tab_title(t.id)).text(),
         "session": focus.and_then(|p| p.session.as_ref()).map(|s| s.as_str().to_string()),
         "group": group.filter(|g| !g.starting).and_then(|g| tab_group_json(w, g)),

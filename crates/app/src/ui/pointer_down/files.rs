@@ -3,12 +3,58 @@
 
 use crate::model::commands::Command;
 use crate::model::files::InTree;
+use crate::model::layout::Rect;
 use crate::model::machines::MachineId;
+use crate::model::quick_actions::Placed;
+use crate::model::workspace::quick_actions::{MoreAnchor, PressedAt, QuickOutcome};
 use crate::ui::drag::Drag;
 use crate::ui::scene::Target;
 use crate::ui::{App, Field, FieldFor};
+use std::time::Instant;
 
 impl App {
+    /// A quick action button pressed: ignore the second press of a double-click
+    /// (M5v promise 8), run the action, and carry out any window follow-up.
+    pub(super) fn press_quick_action(&mut self, placed: Placed, at: PressedAt, double: bool) {
+        if double {
+            return;
+        }
+        let res = self.workspace.run_quick_action(&placed, &at);
+        self.finish_quick_outcome(res);
+    }
+
+    /// Apply the window-side follow-up of a quick action run (clipboard flush,
+    /// sent-input timestamp, or pane-bar extension toggle-hide).
+    pub(in crate::ui) fn finish_quick_outcome(&mut self, res: Result<QuickOutcome, String>) {
+        match res {
+            Ok(QuickOutcome::Done) => {}
+            Ok(QuickOutcome::SentToPane(pane)) => self.sent_input(pane, Instant::now()),
+            Ok(QuickOutcome::HideExtension) => self.panel_action(crate::panel::Hit::Hide),
+            Err(why) => self.workspace.say(crate::language::Said::AsSent(why)),
+        }
+        self.flush_copy_out();
+    }
+
+    /// A quick action group button or hover-open group dropdown item pressed.
+    pub(super) fn press_quick_group_target(&mut self, target: Target, double: bool) {
+        match target {
+            Target::QuickGroup(id, pressed_at, anchor) if !double => {
+                self.workspace.toggle_group_menu(id, pressed_at, anchor);
+            }
+            Target::GroupMenu(crate::ui::quick_actions_group::GroupHit::Item(i, fp)) => {
+                let res = self.workspace.group_menu_pick_checked(Some((i, fp)));
+                self.finish_quick_outcome(res);
+            }
+            _ => {}
+        }
+    }
+
+    /// A sidebar row's `···` or narrow pane bar's `⚡` overflow button pressed:
+    /// toggle its popover.
+    pub(super) fn press_more_actions(&mut self, from: MoreAnchor, anchor: Rect) {
+        self.workspace.toggle_more_menu(from, anchor);
+    }
+
     /// A machine's files and their entries.
     pub(super) fn press_files(&mut self, target: Target) {
         match target {
@@ -71,7 +117,7 @@ impl App {
             // The agent and editor quick actions.
             Target::PinAgent { machine, pin } => {
                 let res = if self.workspace.needs_preferred_agent(&machine) {
-                    self.workspace.open_agent_picker(&machine, pin)
+                    self.workspace.pin_folder(&machine, pin).and_then(|f| self.workspace.open_agent_picker(&machine, f))
                 } else {
                     self.workspace.start_pin_agent(&machine, pin)
                 };

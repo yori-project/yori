@@ -5,7 +5,7 @@ use crate::model::layout::Rect;
 use crate::model::theme::Rgba;
 use crate::ui::scene::Scene;
 
-pub(super) fn cross(s: &mut Scene, cx: f32, cy: f32, size: f32, colour: Rgba) {
+pub(in crate::ui) fn cross(s: &mut Scene, cx: f32, cy: f32, size: f32, colour: Rgba) {
     let k = size / 24.0;
     let d = 6.0 * k;
     s.line((cx - d, cy - d), (cx + d, cy + d), 2.0 * k, colour);

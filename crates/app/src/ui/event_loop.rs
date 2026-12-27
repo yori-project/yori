@@ -54,6 +54,8 @@ pub fn run() -> Result<(), String> {
     note_test_started(&mut workspace);
     super::language_font::start_in(loaded.languages.clone(), &mut workspace, &mut fonts, &paths.app_home);
     workspace.snippets.list = loaded.snippets.clone();
+    workspace.quick_actions.file = loaded.quick_actions.clone();
+    workspace.quick_actions.icons = loaded.action_icons.clone();
     workspace.local_echo = settings.local_echo;
     workspace.keep_terminals = settings.keep_terminals;
     workspace.editor = settings.editor.clone();
@@ -108,6 +110,7 @@ pub fn run() -> Result<(), String> {
     let config = start_config(&paths, platform, loaded.last(), &proxy)?;
     let settings_file = config_file_shown(&paths, "settings.toml");
     let snippets_file = config_file_shown(&paths, crate::model::snippets::FILE);
+    let quick_actions_file = config_file_shown(&paths, crate::model::quick_actions::FILE);
     let bridge = start_bridge(&paths, &proxy)?;
     let notifier = notifier_to(proxy.clone());
     let reporting = usage::Reporting::start(proxy.clone(), &paths, &settings);
@@ -205,6 +208,7 @@ pub fn run() -> Result<(), String> {
         font_problem,
         settings_file,
         snippets_file,
+        quick_actions_file,
         snippet_press: None,
         snippet_clicks: None,
         _automation: server,

@@ -29,6 +29,14 @@ impl App {
         std::fs::write(&file, format!("{FIRST_SETTINGS}{more}")).context("writing the app's settings")
     }
 
+    /// Name `editor` as the editor in `settings.toml`, in the stand-in's place.
+    pub fn writes_editor(&self, editor: &str) -> Result<()> {
+        let file = self.dir.join("config/settings.toml");
+        let text = std::fs::read_to_string(&file).context("reading the app's settings")?;
+        let others = text.lines().filter(|l| !l.starts_with("editor =")).map(|l| format!("{l}\n")).collect::<String>();
+        std::fs::write(&file, format!("editor = {editor:?}\n{others}")).context("writing the app's settings")
+    }
+
     /// Take `settings.toml` away.
     pub fn removes_settings(&self) -> Result<()> {
         std::fs::remove_file(self.dir.join("config/settings.toml")).context("removing the app's settings")
@@ -56,6 +64,16 @@ impl App {
     /// What its `snippets.toml` holds.
     pub fn snippets(&self) -> Result<String> {
         std::fs::read_to_string(self.dir.join("config/snippets.toml")).context("reading the app's snippets")
+    }
+
+    /// Write `actions.toml` in place, as an editor does.
+    pub fn writes_actions(&self, text: &str) -> Result<()> {
+        std::fs::write(self.dir.join("config/actions.toml"), text).context("writing the app's quick actions")
+    }
+
+    /// What its `actions.toml` holds.
+    pub fn actions(&self) -> Result<String> {
+        std::fs::read_to_string(self.dir.join("config/actions.toml")).context("reading the app's quick actions")
     }
 
     /// Where its file for the language `tag` is.

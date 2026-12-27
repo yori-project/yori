@@ -1,11 +1,14 @@
-//! What would leave a draft behind: another draft, another section, closing
-//! Settings or its window, a quit. A draft that would lose something is
+//! What would leave a Settings draft (either a snippet or a quick action)
+//! behind: another draft, another section, closing Settings or its window, or
+//! a quit. A draft that would lose something is
 //! asked about first, and a change being written is waited for, so neither
 //! is dropped without the person knowing.
 
 use super::super::super::layout::WindowId;
+use super::super::super::quick_actions::{QuickActionDraft, Surface};
 use super::super::super::snippets::{Draft, Start};
 use super::super::prompt::{Asked, Prompt};
+use super::super::quick_actions::QuickPanel;
 use super::super::{Section, Workspace};
 use crate::language::Theirs;
 use crate::language::messages::{files, snippets as says};
@@ -15,8 +18,12 @@ use crate::language::messages::{files, snippets as says};
 pub enum Next {
     /// Nothing: the form closes.
     Nothing,
-    /// Another draft.
+    /// Another snippet draft.
     Draft(Start),
+    /// Something else beside the quick actions' list.
+    QuickPanel(QuickPanel),
+    /// Switch the surface tab in Settings → Quick actions.
+    QuickActionSurface(Surface),
     /// Another section of Settings.
     Section(Section),
     /// The settings tab closes.
@@ -32,16 +39,19 @@ impl Workspace {
     /// answer about a draft that would lose something, asked now. A draft
     /// that wouldn't is let go.
     pub(in super::super) fn draft_holds(&mut self, next: Next) -> bool {
-        if self.snippets.is_writing() {
+        if self.snippets.is_writing() || self.quick_actions.is_writing() {
             let replaced = self.snippets.waiting.replace(next);
             self.drop_next(replaced);
             return true;
         }
-        if self.snippets.draft.as_ref().is_some_and(Draft::is_changed) {
+        let dirty_snippet = self.snippets.draft.as_ref().is_some_and(Draft::is_changed);
+        let dirty_quick = self.quick_actions.draft.as_ref().is_some_and(QuickActionDraft::is_unsaved);
+        if dirty_snippet || dirty_quick {
             self.ask_about_draft(next);
             return true;
         }
         self.snippets.draft = None;
+        self.leave_quick_form();
         false
     }
 
@@ -73,15 +83,22 @@ impl Workspace {
             self.drop_next(Some(next));
             return;
         }
-        let editing = self.snippets.draft.as_ref().and_then(Draft::editing);
-        let text = match (editing.map(|snippet| Theirs::name(&snippet.name)), next == Next::Quit) {
-            (Some(name), false) => says::discard_changes(name),
-            (Some(name), true) => says::discard_changes_and_quit(name),
-            (None, false) => says::discard_new(),
-            (None, true) => says::discard_new_and_quit(),
+        let text: crate::language::Said = if self.quick_actions.draft.as_ref().is_some_and(QuickActionDraft::is_unsaved)
+        {
+            let then = if next == Next::Quit { " and quit" } else { "" };
+            crate::language::Said::AsSent(format!("Discard the new quick action{then}?"))
+        } else {
+            let editing = self.snippets.draft.as_ref().and_then(Draft::editing);
+            match (editing.map(|snippet| Theirs::name(&snippet.name)), next == Next::Quit) {
+                (Some(name), false) => says::discard_changes(name),
+                (Some(name), true) => says::discard_changes_and_quit(name),
+                (None, false) => says::discard_new(),
+                (None, true) => says::discard_new_and_quit(),
+            }
+            .into()
         };
         let prompt = Prompt {
-            text: text.into(),
+            text,
             confirm: files::discard().into(),
             dimmed: None,
             action: Asked::DiscardDraft(next),
@@ -99,15 +116,24 @@ impl Workspace {
             return;
         }
         self.snippets.draft = None;
+        self.leave_quick_form();
         self.go_on(next);
     }
 
     /// What waited for the draft or for a change, done now.
-    pub(super) fn go_on(&mut self, next: Next) {
+    pub(in super::super) fn go_on(&mut self, next: Next) {
         match next {
             Next::Nothing => {}
             Next::Draft(start) => self.start_draft(start),
+            Next::QuickPanel(panel) => self.show_quick_panel(panel),
+            Next::QuickActionSurface(surface) => self.select_quick_action_surface(surface),
             Next::Section(section) => self.show_section(section),
+            other => self.go_on_window(other),
+        }
+    }
+
+    fn go_on_window(&mut self, next: Next) {
+        match next {
             Next::CloseSettings => {
                 if let Err(why) = self.close_settings_page() {
                     self.say(why);
@@ -118,21 +144,30 @@ impl Workspace {
                     self.say(why);
                 }
             }
-            Next::Quit => {
-                if !self.handover_holds_quit() {
-                    self.snippets.quit = Some(true);
-                }
+            Next::Quit if !self.handover_holds_quit() => {
+                self.snippets.quit = Some(true);
             }
+            _ => {}
         }
     }
 
     /// The change couldn't be written: what waited for it is dropped, and
     /// where it did, Settings comes forward to say so.
-    pub(super) fn stay_with_the_draft(&mut self, waiting: Option<Next>) {
+    pub(in super::super) fn stay_with_the_draft(&mut self, waiting: Option<Next>) {
         if waiting.is_some() {
             self.open_settings();
         }
         self.drop_next(waiting);
+    }
+
+    pub(in super::super) fn take_waiting_after_draft(&mut self) -> Option<Next> {
+        self.snippets.waiting.take()
+    }
+
+    pub(in super::super) fn restore_waiting_after_draft(&mut self, next: Next) {
+        if self.snippets.waiting.is_none() {
+            self.snippets.waiting = Some(next);
+        }
     }
 
     fn drop_next(&mut self, next: Option<Next>) {

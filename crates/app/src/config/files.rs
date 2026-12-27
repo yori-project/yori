@@ -18,7 +18,7 @@ pub(crate) enum NewFile {
 
 impl NewFile {
     /// How the file is made: never one that is there already.
-    fn options(self) -> std::fs::OpenOptions {
+    pub(super) fn options(self) -> std::fs::OpenOptions {
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]
@@ -36,6 +36,55 @@ impl NewFile {
 /// opens without waiting, and refuses anything but a regular file before
 /// reading a byte.
 pub(super) fn read(path: &Path) -> Result<Option<String>, Said> {
+    let Some(bytes) = read_raw(path, MAX_FILE).map_err(|e| e.said(MAX_FILE))? else { return Ok(None) };
+    String::from_utf8(bytes).map(Some).map_err(|_| says::not_utf8().into())
+}
+
+/// The text of a file the app may make: empty when there is none yet, and an
+/// error where it is missing only for now.
+pub(super) fn text_of(path: &Path) -> Result<String, String> {
+    let Some(bytes) = read_bytes(path, MAX_FILE)? else {
+        return if links_to_nothing(path) {
+            Err("it links to a file that isn't there".into())
+        } else {
+            Ok(String::new())
+        };
+    };
+    String::from_utf8(bytes).map_err(|_| "it isn't UTF-8 text".into())
+}
+
+/// What a file holds: `None` when there isn't one; an error when it isn't a
+/// regular file (a FIFO, a device, a folder: never waited on), can't be read
+/// or is over `limit` bytes.
+pub(super) fn read_bytes(path: &Path, limit: u64) -> Result<Option<Vec<u8>>, String> {
+    read_raw(path, limit).map_err(|e| e.english(limit))
+}
+
+enum ReadError {
+    CantRead(std::io::Error),
+    NotAFile,
+    TooBig,
+}
+
+impl ReadError {
+    fn said(self, limit: u64) -> Said {
+        match self {
+            ReadError::CantRead(e) => says::cant_read(Theirs::error(e)).into(),
+            ReadError::NotAFile => says::not_a_file().into(),
+            ReadError::TooBig => says::too_big(Theirs::number(limit >> 10)).into(),
+        }
+    }
+
+    fn english(self, limit: u64) -> String {
+        match self {
+            ReadError::CantRead(e) => format!("can't read it: {e}"),
+            ReadError::NotAFile => "it isn't a regular file".into(),
+            ReadError::TooBig => format!("it's over {} KiB, so it isn't read", limit >> 10),
+        }
+    }
+}
+
+fn read_raw(path: &Path, limit: u64) -> Result<Option<Vec<u8>>, ReadError> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
@@ -46,20 +95,20 @@ pub(super) fn read(path: &Path) -> Result<Option<String>, Said> {
     let file = match options.open(path) {
         Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(says::cant_read(Theirs::error(e)).into()),
+        Err(e) => return Err(ReadError::CantRead(e)),
     };
     // Of what was opened, so nothing can swap it for a FIFO in between.
     match file.metadata() {
         Ok(m) if m.is_file() => {}
-        Ok(_) => return Err(says::not_a_file().into()),
-        Err(e) => return Err(says::cant_read(Theirs::error(e)).into()),
+        Ok(_) => return Err(ReadError::NotAFile),
+        Err(e) => return Err(ReadError::CantRead(e)),
     }
     let mut bytes = Vec::new();
-    file.take(MAX_FILE + 1).read_to_end(&mut bytes).map_err(|e| says::cant_read(Theirs::error(e)))?;
-    if bytes.len() as u64 > MAX_FILE {
-        return Err(says::too_big(Theirs::number(MAX_FILE >> 10)).into());
+    file.take(limit + 1).read_to_end(&mut bytes).map_err(ReadError::CantRead)?;
+    if bytes.len() as u64 > limit {
+        return Err(ReadError::TooBig);
     }
-    String::from_utf8(bytes).map(Some).map_err(|_| says::not_utf8().into())
+    Ok(Some(bytes))
 }
 
 /// Whether `path`, or a folder on the way to it, is a link to something

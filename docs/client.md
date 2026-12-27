@@ -1823,10 +1823,9 @@ an owner of kai-box can use its files", and the daemon refuses anyway.
   expanded folders on screen) and on `folder.refresh`, never on a
   timer. A hovered folder has Pin (Unpin once pinned), New terminal tab
   here and Copy path; a file has Copy path, and a click opens it.
-- **Viewer tabs**. `file.open
-  <machine> <path>` or a click on a file: a tab of its own in the
-  focused pane's session's group when that session is on the file's
-  machine, else at the strip's end under "files · build" ("files" for
+- **File viewers**. `file.open <machine> <file> [line[-end_line]] [--split|--tab] [--background]`
+  opens a foreground tab by default, as does a click. On the same machine it joins
+  the focused session's group, else the strip's end under "files · build" ("files" for
   this machine). Read by `Client::read_file` (at most 8 MiB), decoded
   and highlighted on the bridge's thread, never the window's: a NUL in
   the first 8 KiB is "binary file, 2.3 MB: not shown"; past 8 MiB it
@@ -1844,19 +1843,20 @@ an owner of kai-box can use its files", and the daemon refuses anyway.
   `Dockerfile.md` Markdown) nor `.dockerignore` or `.containerignore`,
   which are never Dockerfiles, a name ending `.dockerfile` or
   `.containerfile` or starting `Dockerfile.` or `Containerfile.`; any
-  case). No language highlights
-  another inside it: a `RUN` line's command, HTML's scripts and
-  Markdown's code blocks are plain. Shown again (its tab, `file.open` again, the window's focus) a file of at
-  most 1 MiB is read again, and an unchanged stamp redraws nothing;
-  `viewer.reload` reads any. Line numbers, the wheel and the arrow and
-  page keys scroll, a drag selects, ⌘C copies, ⌘A selects all, ⌘F
-  (`viewer.find`, provisional; ⌘F and ⌘G are the viewer's while a viewer
-  or a changes view has the focus, else a terminal pane's find:
-  "Find in a terminal" above) finds as typed (a file over 1 MiB on Enter,
-  saying "Enter to find"; at most 100 000 matches), Enter or ⌘G the next
-  match. It isn't split (⌘D says so), ⌘W closes it, at most 32 are open
-  (the least recently shown closes), and they come back at launch
-  (`layout.json`), read once their machine lists its sessions.
+  case). Embedded code in `RUN`, HTML and Markdown stays plain.
+  Showing a viewer, asking again or focusing the window refreshes clean files up to 1 MiB,
+  including visible splits. Unchanged stamps keep the buffer and still apply requested locations.
+  `viewer.reload` reads any size. The wheel, arrow and page keys scroll. Drag to select,
+  ⌘C copies and ⌘A selects all. ⌘F (`viewer.find`) finds as typed, or on Enter
+  over 1 MiB ("Enter to find"), up to 100 000 matches. Enter or ⌘G steps to the next.
+  ⌘F and ⌘G follow focus between viewers, Changes and terminals (see "Find in a terminal").
+  ⌘W closes just the viewer after confirming any discarded edits. At 32 viewers the least
+  recently shown hidden clean viewer closes. Standalone viewer tabs return at launch
+  (`layout.json`) once their machine lists its sessions.
+  Use `--split` beside the focused terminal and `--background` to keep typing there.
+  One-based inclusive lines get a tint without selection. See [agent requests](app-agents.md#opening-files-and-changes).
+  Automation exposes `viewers[]` with `host_pane`, `host_terminal` and `ratio` (null in a tab),
+  `highlight_lines` (zero-based inclusive pair or null), `selection`, `top` and `dirty`. The singular `viewer` follows focus.
 - **Pins and groups**, as the board
   draws them, kept by each machine's daemon (`Client::edit_pins`): an
   edit shows at once and a refusal undoes it, saying why. A new pin is
@@ -3573,8 +3573,9 @@ applies to terminals started after it, and marks no running one. The
 no key by default) flips the focused pane's terminal, its label "Don't
 keep terminal" when it is kept; a refusal shows as any refused command
 does, in the daemon's words. Nothing else shows whether a terminal is
-kept, beyond a lost one's "lost (kept)". `settings.toml`, `keys.toml`,
-`snippets.toml` ("Snippets"), `themes/` and `languages/` live in
+kept, beyond a lost one's "lost (kept)". `settings.toml`,
+`keys.toml`, `snippets.toml` ("Snippets"), `actions.toml` and
+`icons/actions/` ("Quick actions"), `themes/` and `languages/` live in
 `~/.config/yori/` (`$XDG_CONFIG_HOME` honoured), holding only what
 differs from the defaults (and `usage_reports` once it was switched); the settings tab (⌘,) and edits by hand both
 apply at once, and a bad value is reported with its line while the rest
@@ -4118,7 +4119,7 @@ Status: **Built** (`crates/app/src/model/jump.rs`,
 `model/settings.rs`, `model/theme.rs`, `config.rs`, `ui/jump.rs`,
 `ui/form.rs`). Jump anywhere is drawn to the Jump anywhere
 board: the search field on a dark box with esc's keycap, the results
-under three labels, "Sessions and tabs", "Snippets", then "Commands"
+under four labels, "Sessions and tabs", "Snippets", "Quick actions", then "Commands"
 (`model::jump_order`: each group keeps the order it had, the best match
 or the last used first), each with its kind's chip and a command's key
 on a keycap, the selected one lime as the sidebar's current row.
@@ -4127,7 +4128,8 @@ on a keycap, the selected one lime as the sidebar's current row.
   end, Tab strip above): a card over the window with a search
   field and up to nine rows at once: this machine's sessions (and a
   session's terminals when it has several, as the sidebar lists them),
-  the open tabs, the person's snippets ("Snippets"), every command that
+  the open tabs, the person's snippets ("Snippets"), user-defined quick actions
+  ("Quick actions"), every command that
   runs alone with its key, the
   themes ("Theme: Yori Light", "Theme: follow the system"), each pin of
   every machine this home owns ("ci · build", "pin · ~/code/ci", with a
@@ -4171,7 +4173,7 @@ on a keycap, the selected one lime as the sidebar's current row.
   own after the one shown (a gear in the strip). "Settings" and where the
   file is at its top; its sections at the left, the chosen one the
   accent's pill: General, Appearance, Terminal, Agents & sounds,
-  Machines, Snippets and Extensions (as regrouped), each with its glyph before its
+  Machines, Snippets, Quick actions and Extensions (as regrouped), each with its glyph before its
   name in an 18 px column, 10 px before the name (the `Settings` and
   `SettingsNarrow` boards; Icons, below): `◎`, `◐`, `›_`, `♪` and `▭`,
   in `label` (`text_on_accent` on the chosen one's pill), as the narrow
@@ -4683,6 +4685,148 @@ Enter then carries out (`Workspace::snippet_plan`), so they can't disagree.
 - An app older than these keys ignores them, and runs the snippet in the
   focused pane.
 
+### Quick actions
+
+Status: **Built** (`crates/app/src/model/quick_actions.rs`,
+`model/workspace/quick_actions.rs`, `config/quick_actions.rs`,
+`config/action_icons.rs`, `ui/quick_actions.rs`,
+`ui/quick_actions_settings.rs`; [design](designs/quick-actions.md)).
+
+A **quick action** is something the app does with one press. Each is defined
+once and placed on any of five surfaces. They are this device's own, in
+`actions.toml` in the config folder:
+
+```toml
+[[action]]
+id = "4f2c91d077aba91e"   # yours to choose: letters, digits, - and _
+label = "Run quick checks"
+kind = "snippet"          # snippet | agent | panel | extension | builtin | group
+snippet = "9b1e0c55d2f7a830"
+in_pane = "send"          # send | split-right | split-down | new-tab
+icon = "beaker"           # one of the app's, or a file: "deploy.svg"
+tint = "lime"
+machines = ["build"]      # left out: every machine
+
+[surfaces]
+top_bar = []
+pane_bar = []
+new_tab_menu = ["4f2c91d077aba91e"]
+show_detected_agents = true
+
+[surfaces.sidebar]
+pin = ["builtin:open-editor", "builtin:new-terminal", "builtin:favourite-agent"]
+folder = ["builtin:pin-toggle", "builtin:new-terminal", "builtin:copy-path"]
+file = ["builtin:copy-path"]
+```
+
+- **What one does** is in the field named after its kind: a snippet's id; an
+  agent's catalog id, or `favourite`; a panel (`changes`, `worktrees`,
+  `history`, `chat`, `agents`, `settings`, `folders`); an extension's
+  repository, `owner/name`; a built-in (`new-terminal`, `open-editor`,
+  `copy-path`, `pin-toggle`, `split-down`, `keep-terminal`, `find`); or a
+  **group** (`items = ["agent:claude-code", "panel:changes", "id1", "builtin:new-terminal"]`,
+  up to 12 non-group entries — user action ids, built-ins, or direct
+  `agent:<id>`, `panel:<name>`, `snippet:<id>`, `extension:<owner>/<name>`
+  targets — flat 1-level nesting).
+- **`in_pane`** is where a snippet or an agent goes from a pane's bar or the
+  top bar. An agent can't be sent: it opens a tab unless told otherwise.
+- **`machines`** names the machines it shows on, each by its whole name, letter
+  case aside. This machine goes by its own name, not "This machine".
+- **A surface's list** holds actions' ids, the app's own buttons as
+  `builtin:<name>`, or direct `agent:`/`panel:`/`snippet:`/`extension:`
+  targets. One left out has its default, the sidebar's three above and none for
+  `top_bar`, `pane_bar` and `new_tab_menu`; `[]` shows nothing.
+- **Top bar (beside `⌘K`).** Actions and hover-dropdown groups placed on
+  `top_bar` sit at the right end of the tab strip immediately to the left of
+  Jump anywhere (`⌘K`), acting on the focused pane (or starred machine when no
+  pane is focused). Groups show icon + short label + `▾` when room allows,
+  fall back to icon + `▾` when tighter, and collapse to a single `⚡` overflow
+  button if tabs crowd the strip.
+- **A snippet's icon** is `bolt`, `play`, `beaker`, `rocket`, `bug`, `wrench`,
+  `database`, `server`, `git`, `refresh`, `eye`, `shield`, `package`, `flame`,
+  `trash` or `star`, tinted `lime`, `blue`, `purple`, `amber`, `coral`, `green`
+  or `neutral` in the theme's own colours (`blue` and `purple` are colours a
+  theme file may set). Or it is a file in `icons/actions/` in the config
+  folder, in its own colours: an SVG or PNG within the bounds a program's mark
+  has, its name up to 64 letters, digits, spaces, `-`, `_` and `.`. At most 64
+  files and 64 MiB of pixels are read.
+- **Left-hand sidebar rows (Pins, Folders, Files).** Up to four buttons appear
+  inline on hover (three when the sidebar is under 220 px); extra buttons fold
+  under `···` with a popover ending in "Customise sidebar actions…". Snippets
+  and agents launch in a new terminal in the row's folder (for a file row, the
+  folder holding it; `open-editor` opens the local file itself or its folder on
+  another machine).
+- **Pane bar action track.** Placed quick actions sit at the left of the action
+  track, separated by a 1 px divider from helper shells, Chat and the pane
+  buttons. Active toggles (an open extension, Chat on that session, or open
+  Folders for that machine) light up in the soft accent. When a pane narrows
+  and has two or more quick actions, inline buttons fold into a single `⚡`
+  popover button (`Quick actions (N)`) right after diff counts drop and before
+  members, ports, branch, invite, zoom and split; a single quick action stays
+  inline until the overflow button's turn. An extension button on a pane bar
+  toggles an open approved extension hidden (keeping its draft) and restores it
+  on the next press; unapproved or uninstalled extensions stop at Settings →
+  Extensions review.
+- **Tabs `+` menu.** Lists `QUICK ACTIONS · <MACHINE>` above `NEW TAB` (with
+  `Terminal` selected by default so Enter never runs a command by habit),
+  numbered continuously `1–9` skipping Terminal and dimmed rows, followed by
+  `Customise quick actions…`.
+- **Snippets on a pane vs in a new terminal.** Sending a snippet from a pane
+  bar (`in_pane = "send"`) always targets that pane (single input + Enter,
+  bracketed-paste guard for multiline/tab, and Q8 driving checks: dimmed with
+  `"<driver> drives — ask or take control to send"` or `"viewers can't drive"`
+  while view-only panels stay enabled), and never silently opens a tab on
+  another machine. If a snippet has T5u.2 targeting (`machine`, `target`, or
+  `new_tab`), a quick action honours it: a machine-pinned snippet dims on any
+  other machine, a `new_tab` or mismatched `Shell`/`Agent` snippet dims on
+  `Send to pane`, and opening an agent-targeted snippet in a new tab, split,
+  sidebar row or `+` menu starts that agent with the command as its first
+  prompt rather than passing the prompt to a shell. Opening a shell snippet in
+  a new tab or split runs `<shell> -l -i -c <command>` for POSIX shells,
+  `fish -l -c <command>` for fish, and `/bin/sh -l -c <command>` on shared
+  machines or unknown shells. Commands run in a new terminal appear in that
+  machine's process list and terminal command line; do not put secrets in them.
+- **Quick action groups.** A `kind = "group"` action uses the same bundled
+  glyph + tint / custom SVG/PNG icon picker as snippets and can be placed on
+  any surface. On pane bars and left-hand sidebar rows, group buttons carry a
+  subtle `▾` caret and open their vertical dropdown immediately on hover (with
+  a hover bridge between the button and card so moving into the list never
+  closes it); clicking pins the dropdown open for keyboard navigation
+  (`↑`/`↓`/`Enter`/`Esc`). Inside the Tabs `+` menu, narrow pane-bar `⚡`
+  popover, or sidebar `···` popover, a group row shows `›` and opens a vertical
+  flyout submenu beside the card on hover or `→`/`Enter` (`←`/`Esc` to return).
+  Each sub-action keeps its own icon, `in_pane` mode, `machines` filter, D26
+  driving rules, and M10f extension consent in the surface's context. Deleting
+  a member action names affected groups in the confirmation prompt and removes
+  it from their `items`.
+- **Settings → Quick actions.** A switch of the six surfaces (`Top bar`,
+  `Pane bar`, `Tabs +`, `Pin`, `Folder`, `File`) over a slice of a window with
+  that surface lit. Under it, the surface's entries, each group open with its
+  entries indented in it, and beside them a panel: what can be added, or the
+  selected entry's name, target, icon, tint, surfaces (`Show on`) and machines
+  (`Only on`). Entries are dragged into order, into, out of and between
+  groups, onto one another to make a group, from the panel into the list, and
+  back onto the panel to remove; `⌥↑`/`⌥↓`, Delete and each row's `···` do the
+  same. Every edit is saved at once and undone with ⌘Z (Ctrl+Z); only a new
+  action waits for Create, and leaving it asks, as a snippet's draft does. A
+  group is the same group on every surface that has it, and its panel says
+  which. Choosing a hand-written snippet without an `id` assigns one in
+  `snippets.toml` first. `Add your own SVG or PNG` opens the system file
+  chooser, or `icons/actions/` where Linux has none. Delete asks, naming the
+  surfaces and groups the action leaves.
+- **Jump anywhere (`⌘K`) and commands.** User-defined quick actions appear
+  under "Quick actions" (between "Snippets" and "Commands"), omitting actions
+  hidden by `machines` and listing dimmed actions with their reason.
+  `quick_action.run <id>` runs a user or `builtin:` action as Jump anywhere
+  would, and `quick_action.add-icon <path>` copies a validated SVG/PNG into
+  `icons/actions/`.
+- **By hand.** An edit shows at once. An entry that can't be used is said with
+  its line and costs only itself; a wrong icon or tint costs only the look. A
+  file that can't be read changes nothing until it is mended. Nothing is taken
+  out of the file for being unknown.
+- **Bounds**: 64 actions, 12 on a surface, labels as snippets' names; a file of
+  1 MiB. A new file is readable by this user only (0600).
+
 ## The app (part 1)
 
 Status: **Built**: the window, the sidebar,
@@ -4816,7 +4960,7 @@ command, until the next one runs (one saying a machine can't be reached
 now, "lab isn't answering", only until that machine's state changes,
 however the window came to say it); otherwise what's wrong in
 the person's files (a bad line in `settings.toml`, `keys.toml`,
-`snippets.toml` or a language file, a
+`snippets.toml`, `actions.toml` or a language file, a
 `layout.json` it can't read), the one problem or how many there are, until
 they're fixed; otherwise, once a newer build has been installed over the one
 running, "quit and reopen Yori to use the new build", until it's quit.
@@ -5197,6 +5341,9 @@ running"); a socket nothing answers on is replaced.
   field with the keyboard: machine, field, text, saving, elsewhere) and
   `scroll`; and `menu` and `rows`, the narrow tab's button and every
   row as drawn: "Jump anywhere, settings and themes in part 1"),
+  `quick_actions` (`items`, each `id`, `label` and `kind`; `surfaces`, each
+  surface's list as the file names it; `show_detected_agents`; `icons`;
+  `file`),
   `snippets` (`items`, each `id`, `name`, `command`, `machine` and `target`,
   as in the file or null, and `new_tab`; `file`; `status`,
   `saved`, `couldn't save: …` or null; `saving`; `selected`, the row the

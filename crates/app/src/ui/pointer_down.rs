@@ -50,7 +50,7 @@ impl App {
             return;
         }
         let double = self.ui().last_click.as_ref().is_some_and(|(at, t)| at.elapsed() < double_click() && *t == target);
-        self.ui_mut().last_click = Some((Instant::now(), target.clone()));
+        self.ui_mut().last_click = if double { None } else { Some((Instant::now(), target.clone())) };
         self.redraw();
         if self.workspace.win().prompt.is_some() && !matches!(target, Target::PromptYes | Target::PromptNo) {
             return;

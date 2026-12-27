@@ -32,15 +32,17 @@ use people::{driver_colour, shown_people, watching};
 /// pieces). Close and the chat button never drop.
 /// The invite button drops after the branch, before zoom
 /// and split: ⌘S still opens the Share dialog.
-pub const DROP_ORDER: [Piece; 10] = [
+pub const DROP_ORDER: [Piece; 12] = [
     Piece::Bell,
     Piece::Cropped,
     Piece::Folder,
     Piece::Diff,
+    Piece::QuickActionsInline,
     Piece::Members,
     Piece::Ports,
     Piece::Branch,
     Piece::Invite,
+    Piece::QuickActionsMenu,
     Piece::Zoom,
     Piece::Split,
 ];
@@ -78,6 +80,8 @@ pub enum Piece {
     Folder,
     /// The diff counts.
     Diff,
+    /// Custom quick actions drawn inline on the action track.
+    QuickActionsInline,
     /// The members' avatars.
     Members,
     /// The port chips, and "+N" past two.
@@ -86,6 +90,8 @@ pub enum Piece {
     Branch,
     /// The invite button.
     Invite,
+    /// The single `⚡` quick-actions popover trigger left when inline actions drop.
+    QuickActionsMenu,
     /// The zoom button.
     Zoom,
     /// The split button.
@@ -95,18 +101,21 @@ pub enum Piece {
 impl Piece {
     /// As `state` names it (`panes[].bar.dropped`).
     pub fn as_str(self) -> &'static str {
-        match self {
-            Piece::Bell => "bell",
-            Piece::Cropped => "cropped",
-            Piece::Folder => "folder",
-            Piece::Diff => "diff",
-            Piece::Members => "members",
-            Piece::Ports => "ports",
-            Piece::Branch => "branch",
-            Piece::Invite => "invite",
-            Piece::Zoom => "zoom",
-            Piece::Split => "split",
-        }
+        const NAMES: [&str; 12] = [
+            "bell",
+            "cropped",
+            "folder",
+            "diff",
+            "quick_actions_inline",
+            "members",
+            "ports",
+            "branch",
+            "invite",
+            "quick_actions_menu",
+            "zoom",
+            "split",
+        ];
+        NAMES[self as usize]
     }
 }
 
@@ -235,7 +244,7 @@ pub fn bar(w: &Workspace, pane: &Pane) -> Bar {
     let needs_you = lost_keys.is_some();
     let driver = lost_keys.or_else(|| control::who_drives(w, pane, shared));
     // A pane of a split, and whether it may leave it.
-    let split = w.layout.tab_of(pane.id).is_some_and(|t| t.root.panes().len() > 1);
+    let split = w.layout.tab_of(pane.id).is_some_and(|t| w.terminal_count(t) > 1);
     let movable = w.movable(pane.id);
     let zoomed = w.win().zoomed == Some(pane.id);
     Bar {

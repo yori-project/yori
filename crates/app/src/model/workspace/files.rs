@@ -5,6 +5,7 @@
 //! only on machines this home is an Owner of, and says so for the rest.
 
 mod commands;
+mod open;
 mod pin_files;
 mod pins;
 mod viewer_tabs;

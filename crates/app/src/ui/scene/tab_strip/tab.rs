@@ -76,8 +76,7 @@ impl TabStrip<'_, '_> {
         self.draw_tab_icon(tab, icon, ink, reading);
         // The bell mark (or dirty indicator on an unsaved file editor tab):
         // a 5 px accent dot on the icon's top-right corner.
-        let dirty_viewer = w.layout.tab(tab).and_then(|t| w.viewers.get(&t.focus)).is_some_and(|v| v.is_dirty());
-        if w.tab_bell(tab) || dirty_viewer {
+        if w.tab_bell(tab) || w.tab_has_edits(tab) {
             let (dx, dy) = (icon.right() - 1.5, icon.y + 1.5);
             self.s.rect(Rect::new(dx - 3.5, dy - 3.5, 7.0, 7.0), bell_ring(ui, lifted, is_shown), 3.5);
             self.s.rect(Rect::new(dx - 2.5, dy - 2.5, 5.0, 5.0), ui.accent, 2.5);

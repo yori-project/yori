@@ -50,6 +50,8 @@ impl App {
         let win = self.workspace.win();
         win.prompt.is_some()
             || win.new_tab_menu.is_some()
+            || win.quick_more.is_some()
+            || win.quick_group.as_ref().is_some_and(|g| g.pinned)
             || win.pane_menu.is_some()
             || win.person_card.is_some()
             || win.dropdown.is_some()
@@ -119,8 +121,9 @@ impl App {
     }
 
     /// `press`, new and not a repeat, whoever takes it: text typed answers a
-    /// warning about input.
+    /// warning about input, and any key press breaks a pending double-click.
     fn key_went_down(&mut self, press: &KeyPress) {
+        self.ui_mut().last_click = None;
         if !press.dead && !press.text.is_empty() {
             self.dismiss_input_warning();
         }

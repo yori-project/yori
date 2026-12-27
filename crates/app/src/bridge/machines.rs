@@ -3,11 +3,11 @@
 //! sessions, pins, round trip and version told only when its row would
 //! change. Its own module as everything the thread does per machine.
 
+use super::Notify;
 use super::answers::{as_sent, unconnected};
-use super::daemon_told::daemon_told;
+use super::daemon_told::{daemon_told, remote_opens};
 use super::listing_news::ListingNews;
 use super::notice::Notice;
-use super::{Notify, REDIAL_FIRST};
 use crate::language::Said;
 use crate::model::machines::{MachineId, Reach};
 use std::collections::HashMap;
@@ -219,7 +219,7 @@ fn a_machine_is_told_only_when_what_its_row_says_really_changes() {
 /// window anything of it, so an effect the window sends after hearing it
 /// is reached always finds its client (a Leave right after it connected
 /// was refused "that machine isn't connected now": S-972's flake).
-pub(super) type Reached = (MachineId, Arc<Client>, tokio::sync::oneshot::Sender<()>);
+pub(super) type Reached = (MachineId, Arc<Client>, tokio::sync::oneshot::Sender<yori_client::MachineList>);
 
 /// Keep machine `machine`: dial it, with at most
 /// [`DIALING`] machines being dialed at once (`options.dialing`, which
@@ -253,22 +253,16 @@ pub(super) async fn remote(
                 notify.send(say(Reach::Offline { why: e.to_string(), silent, last_seen: None })).await;
             }
         }
-        wait = if wait.is_zero() { REDIAL_FIRST } else { (wait * 2).min(yori_proto::timers::get().redial_most) };
+        wait = super::retry_delay(wait);
     };
     let (recorded_tx, recorded) = tokio::sync::oneshot::channel();
     if reached.send((machine.clone(), client.clone(), recorded_tx)).await.is_err() {
         return;
     }
-    // The loop records the client before the window hears of it; dropped
-    // unanswered, the machine is no longer kept.
-    if recorded.await.is_err() {
-        return;
-    }
-    // Its round trip as of now, then each one its client hears: only a
-    // change comes from `next`, so one heard before this looked (the first
-    // its client says, once dialed) is kept from here, else the window
-    // would draw 0 until the round trip moves by a tenth, which a steady
-    // one never does (and a far machine wouldn't predict: S-051's flake).
+    // The loop returns the home listing only while the machine is kept.
+    let Ok(machines) = recorded.await else { return };
+    // A steady round trip may never change enough for `next` to report
+    // it. Seed the window's estimate before publishing the connection.
     let mut states = client.state();
     let mut told = reach_of(&states.now());
     let rtt = Arc::new(std::sync::atomic::AtomicU64::new(0));
@@ -289,6 +283,7 @@ pub(super) async fn remote(
         states,
         sessions_of(client.clone(), Some(machine.clone()), machine.clone(), answers, notify.clone()),
         pins(client.clone(), machine.clone(), notify.clone()),
-        daemon_told(&client, machine.clone(), notify.clone()),
+        remote_opens(&client, machine.clone(), notify.clone(), machines),
+        daemon_told(client.clone(), machine.clone(), notify.clone()),
     );
 }

@@ -29,16 +29,25 @@ pub(super) fn state_fields(workspace: &Workspace, ui: &UiFacts) -> serde_json::M
     .collect()
 }
 
-/// The new-tab menu, while it's open: its machine, its items as their buttons
-/// are labelled, which is selected, and whether that machine is still being
+/// The new-tab menu, while it's open: its machine, its legacy `items` list
+/// (terminal and installed agents), its full `rows` (including quick actions
+/// and Customise), which is selected, and whether that machine is still being
 /// looked at.
 pub(super) fn new_tab_menu(w: &Workspace) -> Value {
     let Some(menu) = &w.win().new_tab_menu else { return Value::Null };
     let items = w.new_tab_items(&menu.machine);
+    let rows = w.new_tab_rows(&menu.machine);
+    let selected = Workspace::new_tab_selected_index(menu, &rows);
+    let rows_json: Vec<Value> = rows
+        .iter()
+        .enumerate()
+        .map(|(i, row)| json!({"name": row.name, "says": row.says, "selected": selected == Some(i)}))
+        .collect();
     json!({
         "machine": menu.machine.as_str(),
         "items": items.iter().map(|i| w.languages.show(&i.label()).text().to_string()).collect::<Vec<_>>(),
-        "selected": menu.selected,
+        "rows": rows_json,
+        "selected": selected,
         "looking": w.installs.looking(&menu.machine),
     })
 }
@@ -183,7 +192,7 @@ pub(super) fn agent_picker(w: &Workspace) -> Value {
     json!({
         "machine": p.machine.as_str(),
         "machine_name": p.machine_name,
-        "pin": p.pin.to_string(),
+        "folder": p.folder.display().to_string(),
         "pin_name": p.pin_name,
         "agents": agents,
         "selected": p.selected,

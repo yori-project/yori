@@ -74,6 +74,8 @@ pub enum Asked {
     DiscardHandoverWindow(super::super::layout::WindowId),
     /// Delete a snippet, as it was when asked.
     DeleteSnippet(crate::model::snippets::Snippet),
+    /// Delete a quick action, as it was when asked.
+    DeleteQuickAction(crate::model::quick_actions::Action),
     /// Confirm a destructive or conflict action on an edited viewer tab.
     Viewer(ViewerAsked),
 }
@@ -199,6 +201,7 @@ impl Workspace {
             Asked::DiscardHandoverQuit => self.answer_handover_quit(true),
             Asked::DiscardHandoverWindow(window) => self.answer_handover_window(window),
             Asked::DeleteSnippet(snippet) => self.delete_snippet(snippet),
+            Asked::DeleteQuickAction(action) => self.delete_quick_action(action),
             Asked::Viewer(action) => self.answer_viewer(action),
             _ => unreachable!("only non-pane prompts reach apply_editor_or_draft_asked"),
         }

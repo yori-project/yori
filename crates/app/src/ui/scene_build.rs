@@ -34,8 +34,12 @@ impl App {
         static NONE: std::sync::OnceLock<windows::WinUi> = std::sync::OnceLock::new();
         let ui = self.wins.get(&self.ui_current).unwrap_or_else(|| NONE.get_or_init(windows::WinUi::default));
         let snippets_status = self.workspace.snippets.said.as_ref().map(form::SaveOutcome::of);
+        let quick_actions_status = quick_actions_outcome(self.workspace.quick_actions.wrote());
         let (file, status, saving) = match self.workspace.settings_section {
             Section::Snippets => (&self.snippets_file, snippets_status.as_ref(), self.workspace.snippets.is_writing()),
+            Section::QuickActions => {
+                (&self.quick_actions_file, quick_actions_status.as_ref(), self.workspace.quick_actions.is_writing())
+            }
             _ => (&self.settings_file, self.settings_status.as_ref(), self.saving > 0),
         };
         let look = Look {
@@ -61,6 +65,10 @@ impl App {
                 problems: &self.workspace.problems,
                 agents: installed_agents(&self.workspace),
                 voices: self.workspace.echo.voices(),
+                quick_drag: match &ui.drag {
+                    Some(Drag::QuickAction(held)) if held.moved() => Some(&**held),
+                    _ => None,
+                },
             }),
             files: files::Editing {
                 renaming: match &ui.field {
@@ -104,6 +112,10 @@ impl App {
                 draft.reveal = false;
             }
         }
+        if let Some(drawn) = &scene.quick_actions {
+            self.workspace.quick_actions.panel_scroll = drawn.panel_scroll.0;
+            self.workspace.quick_actions.panel_covers = drawn.covers;
+        }
         // The chat panel's list, held within what there is.
         if let Some((most, _)) = scene.chat_most {
             self.workspace.chat_scroll(0.0, most);
@@ -115,9 +127,42 @@ impl App {
         if scene.person_card_lost {
             self.workspace.close_person_card();
         }
+        self.settle_more_menu(scene);
+        self.settle_group_menu(scene);
         // The Agents view's rows, held within what there is.
         if let Some(drawn) = &scene.agents {
             self.workspace.agents_view.scroll = drawn.scroll;
+        }
+    }
+
+    /// Close a quick-actions popover when its trigger is no longer drawn
+    /// (the row or pane went, or room returned for every action inline).
+    fn settle_more_menu(&mut self, scene: &Scene) {
+        let Some(anchor) = self.workspace.win().quick_more.as_ref().map(|m| &m.from) else { return };
+        let still_drawn =
+            scene.hits.iter().any(|h| matches!(&h.target, scene::Target::MoreActions(a, _) if a == anchor));
+        if !still_drawn {
+            self.workspace.close_more_menu();
+        }
+    }
+
+    /// Close a quick action group dropdown when its trigger is no longer drawn,
+    /// or keep its anchor rect in sync when the button moves.
+    fn settle_group_menu(&mut self, scene: &Scene) {
+        let Some((id, at)) = self.workspace.win().quick_group.as_ref().map(|m| (m.id.clone(), m.at.clone())) else {
+            return;
+        };
+        let found = scene.hits.iter().find_map(|h| match &h.target {
+            scene::Target::QuickGroup(gid, gat, rect) if *gid == id && *gat == at => Some(*rect),
+            _ => None,
+        });
+        match found {
+            Some(rect) => {
+                if let Some(menu) = self.workspace.win_mut().quick_group.as_mut() {
+                    menu.anchor = rect;
+                }
+            }
+            None => self.workspace.close_group_menu(),
         }
     }
 
@@ -162,6 +207,13 @@ impl App {
         }
         self.workspace.enter(here);
     }
+}
+
+fn quick_actions_outcome(wrote: Option<&Result<(), String>>) -> Option<form::SaveOutcome> {
+    wrote.map(|r| match r {
+        Ok(()) => form::SaveOutcome::Saved,
+        Err(why) => form::SaveOutcome::NotSaved(crate::language::Said::AsSent(format!("couldn't save: {why}"))),
+    })
 }
 
 /// The settings form's agents, as id and name: only those installed on

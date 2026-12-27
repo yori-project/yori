@@ -2,12 +2,51 @@
 //! follow, display lines, live syntax highlighting, and save outcomes.
 
 use super::super::highlight;
-use super::{Editor, HIGHLIGHT_MAX, INLINE_HIGHLIGHT_MAX, Shown, Viewer, shown_lines};
+use super::{Doc, Editor, HIGHLIGHT_MAX, INLINE_HIGHLIGHT_MAX, Shown, Viewer, shown_lines};
 use crate::language::Said;
 use std::path::{Path, PathBuf};
 use yori_client::files::Stamp;
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum ReadMode {
+    Refresh,
+    Discard(u64),
+}
+
 impl Viewer {
+    pub(super) fn refresh_editor(&mut self, doc: &Doc) {
+        let previous = self.editor.take();
+        if self.read_only || !doc.is_editable() {
+            self.left = 0;
+            return;
+        }
+        let Some(raw) = &doc.raw else { return };
+        let mut editor = Editor::new(raw, doc.encoding, doc.bom);
+        if let Some(old) = previous.filter(|ed| !ed.is_dirty()) {
+            editor.restore_selection(&old);
+        } else {
+            self.left = 0;
+        }
+        self.editor = Some(editor);
+    }
+
+    /// Consent to reload applies only to the edit the user saw.
+    pub(crate) fn confirmed(&self, generation: u64) -> bool {
+        self.editor.as_ref().is_some_and(|e| e.generation() == generation)
+    }
+
+    pub(crate) fn next_read(&mut self) -> Option<ReadMode> {
+        let next = self.read_again.take()?;
+        if self.saving {
+            return None;
+        }
+        match next {
+            ReadMode::Discard(generation) if self.confirmed(generation) => Some(next),
+            _ if !self.is_dirty() => Some(ReadMode::Refresh),
+            _ => None,
+        }
+    }
+
     /// Run an editor operation, synchronizing display lines, syntax spans,
     /// search matches, and scroll position to keep the primary cursor in view.
     pub fn edit<R>(&mut self, f: impl FnOnce(&mut Editor) -> R) -> Option<R> {
@@ -15,6 +54,7 @@ impl Viewer {
         let out = f(self.editor.as_mut()?);
         let after_gen = self.editor.as_ref()?.generation();
         if after_gen != before_gen {
+            self.highlight_lines = None;
             self.sync_from_editor();
         }
         self.ensure_cursor_visible();

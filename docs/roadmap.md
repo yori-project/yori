@@ -64,6 +64,32 @@ crates.
   and "Always open a new tab" switch, with honest Jump anywhere previews,
   interactive Shell tab starts, and verified CLI agent prompt starts.
 
+## M5v — Customisable quick actions ([gate](gates/M5v.md), locked 2026-12-24)
+
+- **T5v.1 Quick action model, `actions.toml` and icon loader** Define reusable
+  quick actions once in `actions.toml` (snippets, agents, built-in panels,
+  installed extensions and built-in commands), pre-bundled snippet glyphs and
+  tints, and custom user SVG/PNG icons under `<config>/icons/actions/` using
+  `model::icon` bounds.
+- **T5v.2 Left-hand sidebar hover and Tabs `+` dropdown** Render Pin, Folder
+  and File hover buttons from resolved surface lists with an inline cap and
+  `···` overflow popover; add a grouped `QUICK ACTIONS` section, continuous
+  `1–9` keys, unavailable dimming and `Customise quick actions…` to the `+`
+  new-tab menu.
+- **T5v.3 Pane bar action track** Place custom quick actions left of a 1 px
+  hairline divider on the pane bar's action track, integrate into
+  `model::panebar::DROP_ORDER` with a single `⚡` narrow-pane overflow
+  trigger, active toggle state and D26 watching dimming.
+- **T5v.4 Settings → Quick actions and Jump anywhere** Add the Quick actions
+  section in Settings (surface switcher, live preview in a slice of a window,
+  drag and drop, edits saved at once with undo, a panel with a snippet-only
+  icon picker and automatic icons for agents, panels and extensions) and expose user quick actions in Jump anywhere (`⌘K`).
+- **T5v.5 Quick action groups** Add flat 1-level quick action groups
+  (`kind = "group"`), immediate hover-to-open vertical dropdowns with hover
+  bridge and click-to-pin on pane bars and sidebar rows, hover/`→` flyout
+  submenus inside `+` / `⚡` / `···`, groups open and dragged into in Settings, and member
+  delete cleanup.
+
 ## M8: Anywhere, and the cloud tier (optional for users)
 
 Reshaped by the owner on 2026-11-17. The base app keeps working with no
@@ -216,3 +242,18 @@ and a user-added agent. *Done when* all five pass.
   Use the existing section list and narrow menu beside Machines.
 - **T10f.16** [Distribute Extensions](designs/extension-distribution.md).
   Verify and embed the desktop runtime on Apple silicon and x86-64 Linux.
+
+## M10g — Agent tools ([gate](gates/M10g.md), locked 2026-12-27)
+
+- **T10g.4** [Viewer splits, line highlights and targeted Changes view](designs/agent-tools.md):
+  device-local split viewers keyed by `(machine, terminal)`, orphan
+  promotion in `rebuild()`, non-selection line/range highlight, never-steal-focus
+  rules, shared-session tab fallback, local divider resize, visible viewer
+  refresh and eviction protection, helper-shell ancestor split, and
+  file-targeted Changes view.
+- **T10g.5** [Bridge consumer and command parity](designs/agent-tools.md): `WatchAppActions` bridge
+  subscription forwarding `OpenAsked` events to `Workspace`, and `file.open`
+  line/placement parity.
+
+S-219 through S-221 cover the combined app and daemon. See the
+[packaged verification](designs/agent-tools-verification.md) before release.

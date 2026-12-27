@@ -115,7 +115,7 @@ impl fmt::Debug for Icon {
 impl Icon {
     /// The file `name`'s `bytes` as a mark, or why it isn't one.
     pub fn parse(name: &str, bytes: &[u8]) -> Result<Icon, String> {
-        let base = name.split('@').next().unwrap_or(name);
+        let base = name.split('@').next().unwrap_or(name).to_ascii_lowercase();
         let source = if base.ends_with(".png") {
             Source::Png(png::parse(bytes)?)
         } else if base.ends_with(".svg") {
@@ -136,6 +136,15 @@ impl Icon {
         match &self.0.source {
             Source::Svg(s) => s.size(),
             Source::Png(p) => p.size(),
+        }
+    }
+
+    /// The pixels it keeps, in bytes: none for an SVG, which is drawn from
+    /// its shapes.
+    pub fn decoded_bytes(&self) -> usize {
+        match &self.0.source {
+            Source::Svg(_) => 0,
+            Source::Png(p) => p.decoded_bytes(),
         }
     }
 

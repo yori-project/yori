@@ -2,18 +2,16 @@
 //! off the window's thread, laid out and read again when it changes.
 
 use super::super::super::highlight::Span;
-use super::super::super::layout::{PaneId, Rect};
+use super::super::super::layout::PaneId;
 use super::super::super::machines::MachineId;
-use super::super::super::viewer::{MAX_VIEWERS, Shown, Viewer};
+use super::super::super::viewer::{ReadMode, Shown, Viewer};
 use super::super::Workspace;
 use super::super::effect::Effect;
 use super::super::prompt::{Asked, Prompt, ViewerAsked};
-use super::super::tabs::MAX_TABS;
 use super::{Read, WriteError, WrittenFile};
 use crate::language::Said;
 use crate::language::Theirs;
 use crate::language::messages::{files, refusals};
-use std::collections::HashMap;
 use std::path::PathBuf;
 
 /// Give `viewer` a read's answer: its text, that it is unchanged, or why
@@ -27,59 +25,13 @@ pub(in super::super) fn give_read(viewer: &mut Viewer, result: Result<Read, Said
         Ok(Read { file, .. }) => {
             viewer.reading = false;
             viewer.file = Some(file);
+            viewer.apply_location();
         }
         Err(why) => viewer.take_failure(why),
     }
 }
 
 impl Workspace {
-    /// Open `path` (from home, or absolute) of `machine` in a viewer tab,
-    /// or go to its tab and read it again (shown again). A new one
-    /// goes in the focused pane's session's group if that session is on
-    /// the file's machine, else under "files · machine" at the strip's
-    /// end; the 33rd closes the least recently shown.
-    pub fn open_file(&mut self, machine: &MachineId, path: &str) -> Result<(), Said> {
-        if let Some(why) = self.refused_on(machine) {
-            return Err(why);
-        }
-        if path.is_empty() {
-            return Err(refusals::is_a_folder().into());
-        }
-        let existing =
-            self.viewers.iter().find(|(_, v)| self.same_file(&v.machine, &v.path, (machine, path))).map(|(p, _)| *p);
-        if let Some(pane) = existing {
-            self.show_viewer(pane);
-            if self.viewers.get(&pane).is_some_and(Viewer::rereads) {
-                self.read_viewer(pane);
-            }
-            return Ok(());
-        }
-        let open = self.layout.tabs().len() + self.strip.unshown;
-        if open >= MAX_TABS {
-            return Err(refusals::too_many_tabs(Theirs::number(MAX_TABS)).into());
-        }
-        if self.viewers.len() >= MAX_VIEWERS
-            && let Some(oldest) =
-                self.viewers.iter().filter(|(_, v)| !v.is_dirty()).min_by_key(|(_, v)| v.shown_at).map(|(p, _)| *p)
-        {
-            self.close_viewer(oldest);
-        }
-        let place = self.layout.focused().and_then(|p| self.place_of_pane(p).cloned()).or_else(|| {
-            let focused = self.layout.focused()?;
-            self.viewers.get(&focused).and_then(|v| v.place.clone())
-        });
-        let place = place.filter(|p| &p.machine == machine);
-        let pane = self.layout.new_pane_id();
-        let tab = self.layout.new_tab_id();
-        self.viewers.insert(pane, Viewer::new(machine.clone(), path.to_string(), place));
-        self.viewer_tabs.push((tab, pane));
-        self.rebuild();
-        self.show_viewer(pane);
-        self.read_viewer(pane);
-        self.layout_changed = true;
-        Ok(())
-    }
-
     /// Whether `path` on `machine` and `other` (a machine and a path) are
     /// one file: on the same machine, the same path once each is written
     /// as the tree keys it (from home where it is under home), so a file
@@ -94,33 +46,37 @@ impl Workspace {
         }
     }
 
-    /// Show viewer `pane`'s tab, marking it shown now.
-    fn show_viewer(&mut self, pane: PaneId) {
-        self.layout.focus(pane);
-        self.relayout();
-        self.layout_changed = true;
-    }
-
     /// Read viewer `pane`'s file (again), unless a read is in flight.
     pub(in super::super) fn read_viewer(&mut self, pane: PaneId) {
-        self.read_viewer_inner(pane, false);
+        self.read_viewer_inner(pane, ReadMode::Refresh);
     }
 
     /// Force a fresh read of viewer `pane`'s file, discarding any local edits.
     pub(in super::super) fn force_reload_viewer(&mut self, pane: PaneId) {
-        self.read_viewer_inner(pane, true);
+        let Some(editor) = self.viewers.get(&pane).and_then(|v| v.editor.as_ref()) else { return };
+        self.read_viewer_inner(pane, ReadMode::Discard(editor.generation()));
     }
 
-    fn read_viewer_inner(&mut self, pane: PaneId, force: bool) {
+    fn read_viewer_inner(&mut self, pane: PaneId, mode: ReadMode) {
         if self.viewers.get(&pane).is_some_and(|v| self.removed(&v.machine).is_some()) {
             return;
         }
         let Some(v) = self.viewers.get_mut(&pane) else { return };
         if v.reading {
+            if matches!(mode, ReadMode::Discard(_)) {
+                v.read_again = Some(mode);
+            }
             return;
         }
         v.reading = true;
-        let known = if force { None } else { v.stamp };
+        v.read_stamp = v.stamp;
+        let known = match mode {
+            ReadMode::Refresh => v.stamp,
+            ReadMode::Discard(generation) => {
+                v.reload_generation = Some(generation);
+                None
+            }
+        };
         let (machine, path) = (v.machine.clone(), v.path.clone());
         self.effects.push(Effect::ReadFile { machine, pane, path, known });
     }
@@ -227,8 +183,26 @@ impl Workspace {
     /// A read of viewer `pane`'s file came, or why not.
     pub fn on_read(&mut self, pane: PaneId, result: Result<Read, Said>) {
         let Some(result) = self.on_worktree_text_read(pane, result) else { return };
+        let active = self.pane_active(pane);
         let Some(v) = self.viewers.get_mut(&pane) else { return };
-        give_read(v, result);
+        if active {
+            v.protect_focused_cursor();
+        }
+        let confirmed = v.reload_generation.take().is_some_and(|g| v.confirmed(g));
+        let saved = v.read_stamp != v.stamp;
+        if saved {
+            // A save supersedes even a confirmed reload of the old buffer.
+            v.read_again = Some(ReadMode::Refresh);
+        }
+        if v.saving || saved || (v.is_dirty() && !confirmed) {
+            v.reads += 1;
+            v.reading = false;
+        } else {
+            give_read(v, result);
+        }
+        if let Some(mode) = v.next_read() {
+            self.read_viewer_inner(pane, mode);
+        }
         self.relayout_viewers();
     }
 
@@ -247,55 +221,60 @@ impl Workspace {
 
     /// Close viewer `pane`'s tab.
     pub(in super::super) fn close_viewer(&mut self, pane: PaneId) {
+        self.detach_viewer(pane);
         self.viewers.remove(&pane);
         self.viewer_tabs.retain(|(_, p)| *p != pane);
         self.rebuild();
         self.layout_changed = true;
     }
 
-    /// Size each viewer's view from the geometry (how many lines fit), and
-    /// note a viewer tab shown again: it is read again if small.
     pub(in super::super) fn relayout_viewers(&mut self) {
-        let Some(g) = self.win().geometry else { return };
-        let rects: HashMap<PaneId, Rect> =
-            self.layout.tabs().iter().flat_map(|t| t.root.rects(g.pane_area, g.gap)).collect();
-        for (pane, v) in self.viewers.iter_mut() {
-            if let Some(r) = rects.get(pane) {
-                let inner = g.terminal_rect(*r);
-                let lines = v.doc().map_or(1, |d| d.lines.len());
-                let digits = lines.max(1).to_string().len().max(3) as f32;
-                let gutter = digits * g.cell_w + 12.0;
-                v.rows = ((inner.h / g.cell_h.max(1.0)).floor() as usize).max(1);
-                v.cols = (((inner.w - gutter) / g.cell_w.max(1.0)).floor() as usize).max(4);
-                v.scroll(0);
+        for window in self.layout.windows() {
+            let Some(g) = self.view_of(*window).and_then(|v| v.geometry) else { continue };
+            for tab in self.layout.tabs_in(*window) {
+                for (pane, rect) in tab.root.rects(g.pane_area, g.gap) {
+                    let Some(v) = self.viewers.get_mut(&pane) else { continue };
+                    let inner = g.terminal_rect(rect);
+                    let lines = v.doc().map_or(1, |d| d.lines.len());
+                    let gutter = lines.to_string().len().max(3) as f32 * g.cell_w + 12.0;
+                    v.rows = ((inner.h / g.cell_h.max(1.0)).floor() as usize).max(1);
+                    v.cols = (((inner.w - gutter) / g.cell_w.max(1.0)).floor() as usize).max(4);
+                    v.apply_location();
+                    v.scroll(0);
+                }
             }
         }
-        let shown = self.shown_viewer().map(|(p, _)| p);
-        if shown != self.last_viewer {
-            self.last_viewer = shown;
-            if let Some(pane) = shown {
-                self.shown_count += 1;
-                let n = self.shown_count;
-                let again = self.viewers.get_mut(&pane).is_some_and(|v| {
-                    let again = v.shown_at > 0 && v.rereads();
-                    v.shown_at = n;
-                    again
-                });
-                if again {
-                    self.read_viewer(pane);
-                }
+        self.viewer_visibility();
+    }
+
+    fn viewer_visibility(&mut self) {
+        let previous = std::mem::take(&mut self.presentation.visible_viewers);
+        for pane in self.shown_panes() {
+            let Some(v) = self.viewers.get_mut(&pane) else { continue };
+            self.presentation.visible_viewers.insert(pane);
+            if previous.contains(&pane) {
+                continue;
+            }
+            self.presentation.shown_count += 1;
+            let again = v.shown_at > 0 && v.rereads();
+            v.shown_at = self.presentation.shown_count;
+            if again {
+                self.read_viewer(pane);
+            }
+        }
+        self.clear_seen_opens();
+    }
+
+    pub(super) fn refresh_visible(&mut self, except: Option<PaneId>) {
+        for pane in self.shown_panes() {
+            if Some(pane) != except && self.viewers.get(&pane).is_some_and(Viewer::rereads) {
+                self.read_viewer(pane);
             }
         }
     }
 
-    /// The window gained focus: the viewer shown is read again if small, and
-    /// the folders on screen.
     pub(in super::super) fn files_on_focus(&mut self) {
-        if let Some((pane, v)) = self.shown_viewer()
-            && v.rereads()
-        {
-            self.read_viewer(pane);
-        }
+        self.refresh_visible(None);
         self.read_folders_again(true);
     }
 

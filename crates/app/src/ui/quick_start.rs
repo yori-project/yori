@@ -12,8 +12,11 @@ use super::scene::{Look, Scene, Target};
 use super::text::Fonts;
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
+use crate::model::machines::MachineId;
+use crate::model::quick_actions::{Panel, Placed, Surface};
 use crate::model::quick_start::{Hit, QuickStart, Step};
 use crate::model::workspace::Workspace;
+use crate::model::workspace::quick_actions::{ActionRow, MoreAnchor, PressedAt};
 
 /// The floating card's width.
 const WIDTH: f32 = 336.0;
@@ -59,11 +62,10 @@ fn anchor_rect(s: &Scene, w: &Workspace, step: Step) -> Option<Rect> {
     let local = w.machines.local_id();
     match step {
         Step::Connect => find_hit(s, |t| matches!(t, Target::AddMachine)),
-        Step::Folders => {
-            find_hit(s, |t| matches!(t, Target::Folders(m) if m == local)).or_else(|| machine_hit(s, local))
-        }
+        Step::Folders => machine_folders_hit(s, local).or_else(|| machine_hit(s, local)),
         Step::Pins => pins_anchor(s, local),
         Step::Groups => groups_anchor(s, local),
+        Step::QuickActions => machine_actions_anchor(s, local).or_else(|| machine_hit(s, local)),
         Step::QuickAgent => first_pin_hit(s, local).or_else(|| machine_hit(s, local)),
     }
 }
@@ -72,22 +74,63 @@ fn find_hit(s: &Scene, pred: impl Fn(&Target) -> bool) -> Option<Rect> {
     s.hits.iter().find(|h| h.rect.w > 0.0 && h.rect.h > 0.0 && pred(&h.target)).map(|h| h.rect)
 }
 
-fn machine_hit(s: &Scene, local: &crate::model::machines::MachineId) -> Option<Rect> {
+fn machine_hit(s: &Scene, local: &MachineId) -> Option<Rect> {
     find_hit(s, |t| matches!(t, Target::Machine(m) if m == local))
 }
 
-fn first_pin_hit(s: &Scene, local: &crate::model::machines::MachineId) -> Option<Rect> {
+fn machine_folders_hit(s: &Scene, local: &MachineId) -> Option<Rect> {
+    find_hit(s, |t| match t {
+        Target::Folders(m) => m == local,
+        Target::QuickAction(Placed::Panel(Panel::Folders), PressedAt::Row(ActionRow::Machine { machine })) => {
+            machine == local
+        }
+        _ => false,
+    })
+}
+
+fn machine_actions_anchor(s: &Scene, local: &MachineId) -> Option<Rect> {
+    let mut bounds: Option<Rect> = None;
+    for hit in &s.hits {
+        if hit.rect.w <= 0.0 || hit.rect.h <= 0.0 || !is_machine_action(&hit.target, local) {
+            continue;
+        }
+        bounds = Some(match bounds {
+            None => hit.rect,
+            Some(prev) => union_rect(prev, hit.rect),
+        });
+    }
+    bounds
+}
+
+fn is_machine_action(target: &Target, local: &MachineId) -> bool {
+    match target {
+        Target::QuickAction(_, PressedAt::Row(ActionRow::Machine { machine }))
+        | Target::QuickGroup(_, PressedAt::Row(ActionRow::Machine { machine }), _)
+        | Target::MoreActions(MoreAnchor::Row(ActionRow::Machine { machine }), _) => machine == local,
+        _ => false,
+    }
+}
+
+fn union_rect(a: Rect, b: Rect) -> Rect {
+    let x = a.x.min(b.x);
+    let y = a.y.min(b.y);
+    let right = a.right().max(b.right());
+    let bottom = a.bottom().max(b.bottom());
+    Rect::new(x, y, right - x, bottom - y)
+}
+
+fn first_pin_hit(s: &Scene, local: &MachineId) -> Option<Rect> {
     find_hit(s, |t| matches!(t, Target::Pin { machine, .. } if machine == local))
 }
 
-fn pins_anchor(s: &Scene, local: &crate::model::machines::MachineId) -> Option<Rect> {
+fn pins_anchor(s: &Scene, local: &MachineId) -> Option<Rect> {
     first_pin_hit(s, local)
         .or_else(|| find_hit(s, |t| matches!(t, Target::Entry { at, folder: true } if &at.machine == local)))
-        .or_else(|| find_hit(s, |t| matches!(t, Target::Folders(m) if m == local)))
+        .or_else(|| machine_folders_hit(s, local))
         .or_else(|| machine_hit(s, local))
 }
 
-fn groups_anchor(s: &Scene, local: &crate::model::machines::MachineId) -> Option<Rect> {
+fn groups_anchor(s: &Scene, local: &MachineId) -> Option<Rect> {
     find_hit(s, |t| matches!(t, Target::Group { machine, .. } if machine == local))
         .or_else(|| first_pin_hit(s, local))
         .or_else(|| machine_hit(s, local))
@@ -129,15 +172,20 @@ impl App {
                 let _ = self.run_command(Command::ConnectMachine, &[]);
             }
             Hit::ShowFolders => self.workspace.quick_start_show_folders(),
+            Hit::OpenQuickActions => self.workspace.open_quick_actions_settings(Surface::Machine),
             Hit::SelectAgent(id) => self.workspace.quick_start_select_agent(id),
-            Hit::StartAgent => match self.workspace.finish_quick_start_agent() {
-                Ok(id) => {
-                    let _ = self.save_setting("agent", toml::Value::String(id));
-                }
-                Err(why) => self.workspace.say(why),
-            },
+            Hit::StartAgent => self.finish_quick_start_agent(),
         }
         self.redraw();
+    }
+
+    fn finish_quick_start_agent(&mut self) {
+        match self.workspace.finish_quick_start_agent() {
+            Ok(id) => {
+                let _ = self.save_setting("agent", toml::Value::String(id));
+            }
+            Err(why) => self.workspace.say(why),
+        }
     }
 }
 
@@ -212,7 +260,7 @@ mod tests {
         }
 
         // Opening the preferred agent picker hides the floating quick start card behind the modal.
-        w.open_agent_picker(&local, api_id).unwrap();
+        w.open_agent_picker(&local, std::path::PathBuf::from("/home/me/api")).unwrap();
         let scene = build(&w, &look, &mut fonts);
         assert!(scene.hits.iter().any(|h| matches!(h.target, Target::AgentPicker(_))));
         assert!(!scene.hits.iter().any(|h| matches!(h.target, Target::QuickStart(_))));

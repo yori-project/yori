@@ -28,8 +28,7 @@ pub enum Target {
     ChatButton(PaneId),
     /// Helper shells button in a pane bar, or a hit in its side panel.
     Shells(crate::model::shells::Hit),
-    /// A session's unread chat count in the sidebar: goes to the session
-    /// and opens its chat panel.
+    /// A session's unread chat count in the sidebar: opens its chat panel.
     ChatUnread {
         /// Its machine.
         machine: crate::model::machines::MachineId,
@@ -138,12 +137,22 @@ pub enum Target {
     GroupLabel(TabId),
     /// The `+` after the tabs: opens the new-tab menu.
     NewTab,
-    /// An item of the new-tab menu, by its place in it.
-    NewTabItem(usize),
+    /// An item of the new-tab menu, by its place and reload fingerprint.
+    NewTabItem(usize, u64),
     /// Outside the new-tab menu: a click closes it.
     NewTabOutside,
     /// The new-tab menu's card itself.
     NewTabCard,
+    /// A quick action button on a sidebar row or pane bar.
+    QuickAction(crate::model::quick_actions::Placed, crate::model::workspace::quick_actions::PressedAt),
+    /// A quick action group trigger on a sidebar row or pane bar.
+    QuickGroup(String, crate::model::workspace::quick_actions::PressedAt, crate::model::layout::Rect),
+    /// A sidebar row's `···` or narrow pane bar's `⚡` overflow button.
+    MoreActions(crate::model::workspace::quick_actions::MoreAnchor, crate::model::layout::Rect),
+    /// Something in the open `···` quick-actions popover.
+    MoreMenu(crate::ui::quick_actions::MoreHit),
+    /// Something in an open quick action group dropdown or flyout submenu.
+    GroupMenu(crate::ui::quick_actions_group::GroupHit),
     /// A pane action captured when drawn, or a positional port row.
     PaneMenuItem(crate::model::workspace::PaneMenuSelection),
     /// Outside the pane menu: a click closes it.
@@ -176,14 +185,11 @@ pub enum Target {
     /// A pane's "Move pane to a new tab" button, in the zoom
     /// button's place in a solo session's split.
     ToTab(PaneId),
-    /// A person's avatar, or a "+N", where it is drawn: its tooltip says
-    /// who; a click opens their person card, or the list of the rest
-    /// (a pane bar's also focuses its pane).
+    /// A person's avatar, or a "+N": opens their person card or overflow list.
     Person(crate::model::person_card::Place),
     /// Something on the open person card or "+N"'s list.
     PersonCard(crate::model::person_card::Hit),
-    /// The link in a pane bar's words of who drives: "ask",
-    /// "take", "cancel" or "hand back", doing what ⌘J does there.
+    /// The link in a pane bar's driver words ("ask", "take", "cancel", "hand back").
     DriveLink(PaneId),
     /// The driver's card's "Hand over".
     HandOver(PaneId),
@@ -197,9 +203,7 @@ pub enum Target {
     Divider(Vec<bool>, Axis),
     /// The sidebar's edge, which drags its width.
     SidebarEdge,
-    /// Where a press moves the window: the sidebar's top row around the
-    /// window buttons, and the strip's empty end past `+`. Nowhere else does,
-    /// so dragging a tab moves the tab, never the window.
+    /// Where a press moves the window (sidebar top row and empty strip end).
     MoveWindow,
     /// The question's confirming button.
     PromptYes,
@@ -231,6 +235,8 @@ pub enum Target {
     SettingsMenu(crate::model::workspace::SectionMenuHit),
     /// Something in the Snippets section.
     Snippets(crate::ui::snippets::Hit),
+    /// Something in the Quick actions section.
+    QuickActionsSettings(crate::ui::quick_actions_settings::Hit),
     /// A Machines card's field: its name or its SSH address.
     CardField(crate::model::machines::MachineId, crate::model::workspace::CardField),
     /// One of `~/.ssh/config`'s hosts under a card's SSH address field.
@@ -381,14 +387,13 @@ pub enum Target {
 }
 
 impl Target {
-    /// Whether pressing on it and moving drags it somewhere (one rule for every
-    /// draggable thing, which shows the hand cursor): a tab, a group by its
-    /// label, a pin, a group of pins, a machine's row. A pane's bar drags where
-    /// its pane lifts ([`Workspace::pane_lifts`]).
+    /// Whether pressing on it and moving drags it somewhere (shows hand cursor).
     pub fn draggable(&self) -> bool {
-        matches!(
+        let quick_action = matches!(self, Target::QuickActionsSettings(hit) if hit.draggable());
+        let named = matches!(
             self,
             Target::Tab(..) | Target::GroupLabel(_) | Target::Pin { .. } | Target::Group { .. } | Target::Machine(_)
-        )
+        );
+        quick_action || named
     }
 }

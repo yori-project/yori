@@ -1,0 +1,258 @@
+//! Pressing a quick action: it is found again where it was pressed, asked
+//! again whether it can run, and run, or refused with why.
+
+use super::super::Workspace;
+use super::super::agent_tools::{Focus, Origin};
+use super::snippet_plan::QuickSnippetPlan;
+use super::spot::{PressedAt, Spot};
+use crate::model::catalog;
+use crate::model::commands::Command;
+use crate::model::layout::{Axis, PaneId};
+use crate::model::machines::MachineId;
+use crate::model::quick_actions::{Agent, Builtin, Does, Opens, Panel, Placed, REPOSITORIES, Runs, Surface};
+use crate::model::run::Run;
+use crate::model::snippets::SnippetTarget;
+use std::path::PathBuf;
+use yori_client::{PinEdit, PinItem};
+
+/// Follow-up the window layer performs after [`Workspace::run_quick_action`]
+/// succeeds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuickOutcome {
+    /// Nothing extra for the window layer to do.
+    Done,
+    /// Bytes were sent into `pane` (window marks input timestamp / blink reset).
+    SentToPane(PaneId),
+    /// A pane-bar extension toggle requested hiding the running side panel.
+    HideExtension,
+}
+
+impl Workspace {
+    /// Run `placed` as pressed at `at`. A path it copies is left in
+    /// `copy_out` for the window.
+    pub fn run_quick_action(&mut self, placed: &Placed, at: &PressedAt) -> Result<QuickOutcome, String> {
+        let gone = "that quick action isn't here any more";
+        let spot = self.spot(at).ok_or(gone)?;
+        let button = self.button_at(placed, &spot).ok_or(gone)?;
+        if let Some(dimmed) = button.dimmed {
+            return Err(dimmed.why);
+        }
+        if let Some(pane) = spot.pane {
+            self.focus(pane);
+        }
+        self.dispatch_does(button.does, &spot)
+    }
+
+    fn dispatch_does(&mut self, does: Does, spot: &Spot) -> Result<QuickOutcome, String> {
+        match does {
+            Does::Snippet { id, runs, .. } => self.run_quick_snippet(&id, runs, spot),
+            Does::Agent { agent, opens } => {
+                self.start_quick_agent(&agent, opens, spot)?;
+                Ok(QuickOutcome::Done)
+            }
+            Does::Panel(panel) => {
+                self.open_panel(panel, spot)?;
+                Ok(QuickOutcome::Done)
+            }
+            Does::Extension(repository) => self.run_quick_extension(&repository, spot),
+            Does::Builtin(builtin) => {
+                self.run_builtin(builtin, spot)?;
+                Ok(QuickOutcome::Done)
+            }
+            Does::Group { .. } => {
+                Err("a quick action group opens from its button; run one of its actions instead".into())
+            }
+        }
+    }
+
+    fn run_quick_snippet(&mut self, id: &str, runs: Runs, spot: &Spot) -> Result<QuickOutcome, String> {
+        let snippet = self.snippets.find(id).ok_or_else(|| format!("Snippet '{id}' not found"))?.clone();
+        match self.plan_quick_snippet(&snippet, runs, spot).map_err(|d| d.why)? {
+            QuickSnippetPlan::SendTo(pane) => {
+                if self.quick_actions.paste_reading || self.is_pasting() {
+                    return Err("a paste is still being sent".into());
+                }
+                self.send_command(pane, &snippet.command);
+                Ok(QuickOutcome::SentToPane(pane))
+            }
+            QuickSnippetPlan::OpenOn { machine, opens } => {
+                self.open_quick_snippet_terminal(&snippet, &machine, opens, spot)?;
+                Ok(QuickOutcome::Done)
+            }
+        }
+    }
+
+    fn open_quick_snippet_terminal(
+        &mut self,
+        snippet: &crate::model::snippets::Snippet,
+        machine: &MachineId,
+        opens: Option<Opens>,
+        spot: &Spot,
+    ) -> Result<(), String> {
+        let (run, agent_id) = self.snippet_run_on(snippet, machine)?;
+        self.start_snippet_run(machine, opens, spot, run)?;
+        if let Some(agent_id) = agent_id {
+            self.started_agent(machine, &agent_id);
+        }
+        Ok(())
+    }
+
+    fn start_snippet_run(
+        &mut self,
+        machine: &MachineId,
+        opens: Option<Opens>,
+        spot: &Spot,
+        run: Run,
+    ) -> Result<(), String> {
+        if let Some(opens) = opens {
+            return self.open_in_pane(opens, run);
+        }
+        if spot.row.is_some() || *machine == spot.machine {
+            return self.open_quick_terminal(spot, run);
+        }
+        self.new_session_on(machine.clone(), run).map(drop).map_err(|why| self.languages.show(&why).text().to_owned())
+    }
+
+    fn run_quick_extension(&mut self, repository: &str, spot: &Spot) -> Result<QuickOutcome, String> {
+        let url = format!("{REPOSITORIES}{repository}");
+        // Pane-bar clicks toggle an already-open extension closed; sidebar, `+`
+        // menu and Jump anywhere always open/focus.
+        if spot.pane_bar {
+            let panel = &self.win().panel;
+            if panel.side_visible() && panel.runs(&url) {
+                return Ok(QuickOutcome::HideExtension);
+            }
+        }
+        self.run(Command::Extensions, &[url]).map_err(|why| self.languages.show(&why).text().to_owned())?;
+        Ok(QuickOutcome::Done)
+    }
+
+    fn open_in_pane(&mut self, opens: Opens, run: Run) -> Result<(), String> {
+        let res = match opens {
+            Opens::NewTab => self.new_tab_in_session(run),
+            Opens::SplitRight => self.split_running(Axis::Right, run),
+            Opens::SplitDown => self.split_running(Axis::Down, run),
+        };
+        res.map_err(|why| self.languages.show(&why).text().to_owned())
+    }
+
+    /// Open a terminal at `spot` that runs `run`: a machine row's in a new
+    /// session on that machine, a pin/folder/file row's in its folder, else a
+    /// tab in the focused pane's session.
+    fn open_quick_terminal(&mut self, spot: &Spot, run: Run) -> Result<(), String> {
+        let res = match &spot.row {
+            Some(row) if row.surface == Surface::Machine => self.new_session_on(spot.machine.clone(), run).map(drop),
+            Some(row) => self.new_tab_running_in(&spot.machine, &row.folder.clone()?, run),
+            None => self.new_tab_in_session(run),
+        };
+        res.map_err(|why| self.languages.show(&why).text().to_owned())
+    }
+
+    /// Build the command argv to run `snippet` in a new terminal on `machine`.
+    /// When `snippet` targets a catalog agent, starts that agent on its prompt
+    /// rather than running the prompt text as a shell command.
+    fn snippet_run_on(
+        &mut self,
+        snippet: &crate::model::snippets::Snippet,
+        machine: &MachineId,
+    ) -> Result<(Run, Option<String>), String> {
+        if let SnippetTarget::Agent(agent_id) = snippet.targeting.target() {
+            let entry =
+                self.catalog_agent(agent_id).map_err(|why| self.languages.show(&why).text().to_owned())?.clone();
+            let base = self.agent_run(&entry, machine).map_err(|why| self.languages.show(&why).text().to_owned())?;
+            let run = catalog::prompt::started_on(&entry, base, &snippet.command).ok_or_else(|| {
+                let why: crate::language::Said =
+                    crate::language::messages::snippets::cant_take_prompt(crate::language::Theirs::name(&entry.name))
+                        .into();
+                self.languages.show(&why).text().to_owned()
+            })?;
+            return Ok((run, Some(entry.id)));
+        }
+        let shell = self.shell_on(machine)?;
+        Ok((Run::Command(catalog::quick_command_argv(&shell, &snippet.command)), None))
+    }
+
+    /// The login shell a command is given to on `machine`. On one of
+    /// someone else's it can't be learnt, so it is every Unix's `sh`.
+    fn shell_on(&mut self, machine: &MachineId) -> Result<String, String> {
+        const SH: &str = "/bin/sh";
+        let Some(m) = self.machines.get(machine).filter(|m| !m.is_shared()) else { return Ok(SH.into()) };
+        let name = m.name.clone();
+        if let Some(installed) = self.installs.of(machine) {
+            return Ok(installed.shell.clone().unwrap_or_else(|| SH.into()));
+        }
+        if !self.installs.looking(machine) {
+            self.catalog_reached(machine);
+        }
+        Err(format!("which shell {name} uses isn't known yet"))
+    }
+
+    /// Start `agent` at `spot`. A row's favourite, the first time there are
+    /// several to choose from, is asked about first.
+    fn start_quick_agent(&mut self, agent: &Agent, opens: Opens, spot: &Spot) -> Result<(), String> {
+        if let (Agent::Favourite, Some(row)) = (agent, &spot.row)
+            && row.surface != Surface::Machine
+            && self.needs_preferred_agent(&spot.machine)
+        {
+            return self
+                .open_agent_picker(&spot.machine, row.folder.clone()?)
+                .map_err(|why| self.languages.show(&why).text().to_owned());
+        }
+        let entry = self.agent_at(agent, &spot.machine).map_err(|dimmed| dimmed.why)?.clone();
+        let run = self.agent_run(&entry, &spot.machine).map_err(|why| self.languages.show(&why).text().to_owned())?;
+        if spot.pane.is_some() {
+            self.open_in_pane(opens, run)?;
+        } else {
+            self.open_quick_terminal(spot, run)?;
+        }
+        self.started_agent(&spot.machine, &entry.id);
+        Ok(())
+    }
+
+    fn open_panel(&mut self, panel: Panel, spot: &Spot) -> Result<(), String> {
+        let res = match (panel, &spot.row) {
+            (Panel::Changes, Some(row)) => self.open_changes_of(
+                &spot.machine,
+                row.folder.clone()?,
+                Origin { place: None, host: None, focus: Focus::User },
+                None,
+            ),
+            (Panel::Changes, None) => self.open_changes(),
+            (Panel::Worktrees, _) => self.open_worktrees(&spot.machine),
+            (Panel::Folders, _) => self.run(Command::ToggleFolders, &[spot.machine.to_string()]),
+            (Panel::History, _) => {
+                let key = self.session_at(spot)?;
+                self.open_history(&key.machine, &key.session)
+            }
+            (Panel::Chat, _) => self.run(Command::Chat, &[]),
+            (Panel::Agents, _) => self.run(Command::AgentsView, &[]),
+            (Panel::Settings, _) => self.run(Command::Settings, &[]),
+        };
+        res.map_err(|why| self.languages.show(&why).text().to_owned())
+    }
+
+    fn run_builtin(&mut self, builtin: Builtin, spot: &Spot) -> Result<(), String> {
+        let res = match builtin {
+            Builtin::NewTerminal => return self.open_quick_terminal(spot, Run::Shell),
+            Builtin::OpenEditor => self.open_in_editor(&spot.machine, vec![self.edited_at(spot)?]),
+            Builtin::CopyPath => {
+                self.copy_out = Some(self.path_at(spot)?.display().to_string());
+                return Ok(());
+            }
+            Builtin::PinToggle => return self.toggle_pin(&spot.machine, self.pinnable_at(spot)?),
+            Builtin::SplitDown => self.run(Command::SplitDown, &[]),
+            Builtin::KeepTerminal => self.run(Command::KeepTerminal, &[]),
+            Builtin::Find => self.run(Command::TerminalFind, &[]),
+        };
+        res.map_err(|why| self.languages.show(&why).text().to_owned())
+    }
+
+    /// Pin `folder` of `machine`, or unpin it.
+    fn toggle_pin(&mut self, machine: &MachineId, folder: PathBuf) -> Result<(), String> {
+        let res = match self.pin_of_folder(machine, &folder) {
+            Some(pin) => self.edit_pins(machine, PinEdit::Unpin(PinItem::Pin(pin.id))),
+            None => self.pin(machine, &folder.display().to_string()),
+        };
+        res.map_err(|why| self.languages.show(&why).text().to_owned())
+    }
+}

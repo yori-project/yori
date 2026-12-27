@@ -33,6 +33,15 @@ impl App {
                 self.workspace.on_snippets_changed(result);
                 self.redraw_all();
             }
+            config::Notice::QuickActionsChanged(result) => {
+                self.workspace.on_quick_actions_changed(result);
+                self.redraw_all();
+            }
+            config::Notice::IconAdded(result) => {
+                let draft = self.workspace.quick_actions.pending_icon_draft.take();
+                self.workspace.on_action_icon_added(result, draft);
+                self.redraw_all();
+            }
             config::Notice::LanguageFile(file) => {
                 self.workspace.open_language_file(file);
                 self.redraw_all();
@@ -46,6 +55,7 @@ impl App {
         self.user_themes = loaded.themes;
         self.workspace.keymap = loaded.keymap;
         self.workspace.snippets.list = loaded.snippets;
+        self.workspace.quick_actions_loaded(loaded.quick_actions, loaded.action_icons);
         let mut themes: Vec<(String, String)> =
             vec![("dark".into(), Theme::dark().name), ("light".into(), Theme::light().name)];
         themes.extend(self.user_themes.iter().map(|t| (t.id.clone(), t.theme.name.clone())));

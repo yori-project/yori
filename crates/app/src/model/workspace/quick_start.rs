@@ -9,7 +9,7 @@ use crate::model::agent_picker::AgentPicker;
 use crate::model::catalog::Entry;
 use crate::model::machines::MachineId;
 use crate::model::quick_start::{QuickStart, Step};
-use yori_client::{PinId, Pinned};
+use yori_client::Pinned;
 
 impl Workspace {
     /// Open (or restart) the quick start guide in the current window: ensures
@@ -143,6 +143,7 @@ impl Workspace {
             Step::Folders => self.folders_shown(local),
             Step::Pins => !self.shown_pins(local).is_empty(),
             Step::Groups => self.shown_pins(local).iter().any(|p| matches!(p, Pinned::Group(_))),
+            Step::QuickActions => self.quick_actions_shown(),
             Step::QuickAgent => self.agent.is_some(),
         }
     }
@@ -174,13 +175,12 @@ impl Workspace {
         self.pin_agent_tip(entry, pin, on)
     }
 
-    /// Open the preferred agent picker for `pin` on `machine`.
-    pub fn open_agent_picker(&mut self, machine: &MachineId, pin: PinId) -> Result<(), Said> {
-        let folder = self.pin_folder(machine, pin)?;
+    /// Open the preferred agent picker for `folder` on `machine`.
+    pub fn open_agent_picker(&mut self, machine: &MachineId, folder: std::path::PathBuf) -> Result<(), Said> {
         let pin_name = crate::model::files::pin_name(&folder);
         let machine_name = self.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default();
         self.win_mut().person_card = None;
-        self.win_mut().agent_picker = Some(AgentPicker::new(machine.clone(), pin, pin_name, machine_name));
+        self.win_mut().agent_picker = Some(AgentPicker::new(machine.clone(), folder, pin_name, machine_name));
         Ok(())
     }
 
@@ -203,7 +203,7 @@ impl Workspace {
     /// Pick the `index`-th installed agent (or the highlighted row when
     /// `None`) in the open preferred agent picker: records it as the
     /// favourite agent, marks `preferred_agent_asked`, closes the picker,
-    /// starts it in the pin's folder, and returns the agent id to persist to
+    /// starts it in that folder, and returns the agent id to persist to
     /// `settings.toml`.
     pub fn pick_preferred_agent(&mut self, index: Option<usize>) -> Result<String, Said> {
         let Some(picker) = self.win_mut().agent_picker.take() else {
@@ -219,19 +219,35 @@ impl Workspace {
         self.agent = Some(entry.id.clone());
         self.preferred_agent_asked = true;
         self.layout_changed = true;
-        self.start_pin_agent(&picker.machine, picker.pin)?;
+        self.start_favourite_agent_in(&picker.machine, &picker.folder)?;
         Ok(entry.id)
     }
 
     /// Dismiss the preferred agent picker by opting into automatic most-used
-    /// selection, and start the most-used agent in that pin's folder.
+    /// selection, and start the most-used agent in that folder.
     pub fn pick_most_used_agent(&mut self) -> Result<(), Said> {
         let Some(picker) = self.win_mut().agent_picker.take() else {
             return Err(refusals::agent_picker_closed().into());
         };
         self.preferred_agent_asked = true;
         self.layout_changed = true;
-        self.start_pin_agent(&picker.machine, picker.pin)
+        self.start_favourite_agent_in(&picker.machine, &picker.folder)
+    }
+
+    /// Start the favourite or most-used agent on `machine` in `folder`.
+    pub(super) fn start_favourite_agent_in(
+        &mut self,
+        machine: &MachineId,
+        folder: &std::path::Path,
+    ) -> Result<(), Said> {
+        let name = self.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default();
+        let Some(entry) = self.pin_agent(machine).cloned() else {
+            return Err(refusals::no_agent_installed(Theirs::name(name)).into());
+        };
+        let run = self.agent_run(&entry, machine)?;
+        self.new_tab_running_in(machine, folder, run)?;
+        self.started_agent(machine, &entry.id);
+        Ok(())
     }
 }
 

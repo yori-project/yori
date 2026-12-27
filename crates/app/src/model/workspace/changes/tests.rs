@@ -198,3 +198,77 @@ fn a_shared_session_offers_no_git_and_a_folder_outside_a_repository_has_no_switc
     assert!(w.run(Command::Git(Git::SwitchBranch), &[]).is_err());
     assert!(w.win().switcher.is_none());
 }
+
+#[test]
+fn an_agent_target_waits_until_the_active_changes_view_is_left() {
+    use crate::model::changes::{List, tests::board};
+    use yori_client::{OpenAsked, OpenChanges, OpenInApp};
+    let (mut w, host) = read_pane(&[]);
+    let machine = w.machines.local_id().clone();
+    w.open_changes().unwrap();
+    let pane = w.layout.focused().unwrap();
+    let mut read = board().read.unwrap();
+    read.status_mut().root = "/r".into();
+    let answer = |w: &mut Workspace| {
+        let job = GitJob::Changes { folder: "/r".into(), compare: Compare::Uncommitted };
+        w.on_git_done(Some(pane), &machine, job, Ok(GitDone::Changes(ChangesRead::Repository(Box::new(read.clone())))));
+    };
+    answer(&mut w);
+    let view = w.changes.get_mut(&pane).unwrap();
+    view.hunk = 1;
+    view.scroll = 7;
+    let selected = view.selected.clone();
+    let changes = OpenChanges { folder: "/r".into(), file: Some("/r/tests/auth.rs".into()), ..Default::default() };
+    w.on_app_action(&machine, OpenAsked { terminal_id: None, target: OpenInApp::Changes(changes) });
+    answer(&mut w);
+    w.changes_turn();
+    let view = &w.changes[&pane];
+    assert_eq!(view.selected, selected);
+    assert_eq!((view.hunk, view.scroll), (1, 7));
+    assert!(!w.tab_bell(view.tab));
+    w.focus(host);
+    w.changes_turn();
+    assert_eq!(w.changes[&pane].selected, Some((List::Unstaged, "tests/auth.rs".into())));
+}
+
+#[test]
+fn a_focused_caller_diff_with_focus_reveals_target_in_an_existing_changes_view() {
+    use crate::model::changes::{List, tests::board};
+    use crate::model::workspace::tests::{connected, started, structured};
+    use yori_client::{OpenAsked, OpenChanges, OpenInApp};
+    let mut session = structured("work", &["#000000000000000a"], &[]);
+    session.shared = false;
+    let mut w = connected(None, vec![session]);
+    started(&mut w);
+    w.run(Command::OpenSession, &["work".into()]).unwrap();
+    w.take_effects();
+    w.win_mut().window_focused = true;
+    w.win_mut().window_shown = true;
+    let host = w.layout.focused().unwrap();
+    live(&mut w, host, "/r");
+    let machine = w.machines.local_id().clone();
+    w.open_changes().unwrap();
+    let pane = w.layout.focused().unwrap();
+    let mut read = board().read.unwrap();
+    read.status_mut().root = "/r".into();
+    let answer = |w: &mut Workspace| {
+        let job = GitJob::Changes { folder: "/r".into(), compare: Compare::Uncommitted };
+        w.on_git_done(Some(pane), &machine, job, Ok(GitDone::Changes(ChangesRead::Repository(Box::new(read.clone())))));
+    };
+    answer(&mut w);
+    w.changes.get_mut(&pane).unwrap().hunk = 1;
+    // User returns to the terminal, then the agent runs `yori diff --focus`.
+    w.focus(host);
+    w.changes_turn();
+    let changes = OpenChanges {
+        folder: "/r".into(),
+        file: Some("/r/tests/auth.rs".into()),
+        focus: Some(true),
+        ..Default::default()
+    };
+    w.on_app_action(&machine, OpenAsked { terminal_id: Some(10), target: OpenInApp::Changes(changes) });
+    assert_eq!(w.layout.focused(), Some(pane));
+    answer(&mut w);
+    assert_eq!(w.changes[&pane].selected, Some((List::Unstaged, "tests/auth.rs".into())));
+    assert_eq!(w.changes[&pane].hunk, 0);
+}

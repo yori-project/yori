@@ -59,7 +59,7 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
     over_panes(&mut s, fonts, &frame, &rects);
     super::super::panel::extensions::enlarged(&mut s, &w.win().panel, look, fonts);
     dialogs(&mut s, w, look, fonts);
-    super::super::tooltip::draw(&mut s, look, fonts);
+    super::super::tooltip::draw(&mut s, w, look, fonts);
     s
 }
 
@@ -98,6 +98,15 @@ fn over_panes(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rec
     if let Some(menu) = &w.win().new_tab_menu {
         super::super::newtab::draw(s, w, menu, look, fonts);
     }
+    // A sidebar row's `···` overflow popover.
+    if let Some(menu) = &w.win().quick_more {
+        super::super::quick_actions::draw_more_menu(s, w, menu, look, fonts);
+    }
+    // A quick action group's vertical dropdown.
+    if let Some(menu) = &w.win().quick_group {
+        super::super::quick_actions_group::draw_group_menu(s, w, menu, look, fonts);
+    }
+    over_quick_actions(s, fonts, f);
     // A drop-down list, under its row's button.
     if let Some(list) = &w.win().dropdown {
         super::super::dropdown::draw(s, w, list, look, fonts);
@@ -194,4 +203,15 @@ fn dialogs(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
         super::super::jump::draw(s, jump, does, look, fonts);
         s.cursor = None;
     }
+}
+
+/// What Settings → Quick actions has over its page.
+fn over_quick_actions(s: &mut Scene, fonts: &mut Fonts, f: &Frame) {
+    if modal_dialog_open(f.w) {
+        s.quick_actions = None;
+        return;
+    }
+    let drag = f.look.form.as_ref().and_then(|form| form.quick_drag);
+    let mut canvas = super::super::canvas::Canvas { s, look: f.look, fonts };
+    super::super::quick_actions_settings::draw_over_panes(&mut canvas, f.w, drag);
 }

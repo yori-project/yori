@@ -133,7 +133,11 @@ impl Workspace {
 
     /// Whether every pane of `root` would be at least the smallest size.
     pub(super) fn fits(&self, root: &Node) -> bool {
-        let Some(g) = self.win().geometry else { return true };
+        self.fits_in(self.layout.current(), root)
+    }
+
+    pub(super) fn fits_in(&self, window: crate::model::layout::WindowId, root: &Node) -> bool {
+        let Some(g) = self.view_of(window).and_then(|v| v.geometry) else { return true };
         root.rects(g.pane_area, g.gap).iter().all(|(_, r)| {
             let c = g.cells(*r);
             c.cols >= MIN_COLS && c.rows >= MIN_ROWS

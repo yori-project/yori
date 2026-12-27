@@ -43,7 +43,7 @@ impl Workspace {
     /// Edit `machine`'s pins: drawn at once, sent to its daemon, undone
     /// with its reason if refused. Never queued while it isn't
     /// answering.
-    pub(super) fn edit_pins(&mut self, machine: &MachineId, edit: PinEdit) -> Result<(), Said> {
+    pub(in super::super) fn edit_pins(&mut self, machine: &MachineId, edit: PinEdit) -> Result<(), Said> {
         if let Some(why) = self.refused_on(machine) {
             return Err(why);
         }
@@ -70,7 +70,7 @@ impl Workspace {
 
     /// Pin `folder` (from home, or absolute) of `machine`, at the end, and
     /// show its folders so the new pin is in view.
-    pub(super) fn pin(&mut self, machine: &MachineId, folder: &str) -> Result<(), Said> {
+    pub(in super::super) fn pin(&mut self, machine: &MachineId, folder: &str) -> Result<(), Said> {
         if folder.is_empty() {
             return Err(refusals::usage(Theirs::code("pin.add <machine> <folder>")).into());
         }
@@ -183,7 +183,7 @@ impl Workspace {
     /// missing, or still being pinned (the folder as typed, until its
     /// machine's daemon has kept it), so no quick action starts anything
     /// in a folder relative to wherever that daemon runs.
-    pub(in super::super) fn pin_folder(&self, machine: &MachineId, pin: PinId) -> Result<PathBuf, Said> {
+    pub fn pin_folder(&self, machine: &MachineId, pin: PinId) -> Result<PathBuf, Said> {
         let folder = self.kept_pin_folder(machine, pin)?;
         if self.files.missing.contains(&(machine.clone(), folder.clone())) {
             return Err(refusals::folder_missing(Theirs::path(folder.display().to_string())).into());

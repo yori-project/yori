@@ -68,7 +68,7 @@ impl App {
         }
         // Over its App section: that scrolls too.
         if over_settings {
-            if self.scroll_snippet_command(x, y, rows) {
+            if self.scroll_part_of_settings(x, y, rows) {
                 return;
             }
             // Held within what there is as it was drawn, so `state` never
@@ -178,5 +178,11 @@ impl App {
         v.scroll_horizontal(cols);
         self.redraw();
         true
+    }
+
+    /// The wheel over a part of Settings that scrolls by itself. Whether one
+    /// was there.
+    fn scroll_part_of_settings(&mut self, x: f32, y: f32, rows: isize) -> bool {
+        self.scroll_snippet_command(x, y, rows) || self.scroll_quick_panel((x, y), rows)
     }
 }

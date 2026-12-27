@@ -38,7 +38,7 @@ fn file(path: &str, change: Change, hunks: Vec<Hunk>) -> FileDiff {
 }
 
 /// The board's diff: src/session/store.rs, a renamed and a new file.
-fn board() -> View {
+pub(crate) fn board() -> View {
     use LineKind::*;
     let store = file(
         "src/session/store.rs",
@@ -277,4 +277,21 @@ fn word_highlights_skip_lines_that_changed_whole_and_spaces() {
     let (a, b) = words("a  b", "a b").unwrap();
     assert!(a.is_empty() && b.is_empty());
     assert_eq!(words(&"x".repeat(3_000), "y"), None);
+}
+
+#[test]
+fn a_target_during_a_read_waits_for_the_latest_list_and_scrolls_to_a_deletion() {
+    let mut v = board();
+    let mut read = v.read.clone().unwrap();
+    v.want_read();
+    v.set_target(Some(read.status().root.join("gone").display().to_string()), false);
+    assert!(v.want_read().is_none());
+    assert!(v.on_read(Ok(ChangesRead::Repository(Box::new(read.clone())))).is_some());
+    v.reveal_target();
+    read.unstaged_mut().push(file("gone", Change::Deleted, vec![]));
+    assert!(v.on_read(Ok(ChangesRead::Repository(Box::new(read)))).is_none());
+    v.reveal_target();
+    assert_eq!(v.selected, Some((List::Unstaged, "gone".into())));
+    assert_eq!(v.list_scroll, 4);
+    assert!(v.target_file.is_none());
 }

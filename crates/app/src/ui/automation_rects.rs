@@ -78,7 +78,7 @@ impl App {
                 };
                 json!({"kind": "pane", "id": pane.to_string(), "rect": lifted, "target": target})
             }
-            _ => Value::Null,
+            _ => self.quick_drag_view(),
         }
     }
 
@@ -209,6 +209,7 @@ impl App {
             }
         }
         s["snippets"]["file"] = json!(self.paths.config.join(crate::model::snippets::FILE));
+        s["quick_actions"]["file"] = json!(self.paths.config.join(crate::model::quick_actions::FILE));
         if let Some(form) = s["snippets"]["form"].as_object_mut() {
             let rects = scene.snippet_fields.iter().map(|f| (f.field.as_str().to_string(), rect(&f.text)));
             form.insert("rects".into(), Value::Object(rects.collect()));

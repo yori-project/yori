@@ -2,7 +2,7 @@
 //! write what the window asks.
 
 use super::confirming::Confirming;
-use super::{Last, Notice, Request, languages, load, set, snippets, watch};
+use super::{Last, Notice, Request, action_icons, languages, load, quick_actions, set, snippets, watch};
 use crate::model::keymap::Platform;
 use crate::paths::Paths;
 use std::ops::ControlFlow;
@@ -46,35 +46,51 @@ impl<N: Fn(Notice)> Follower<N> {
         let mut reloaded = false;
         loop {
             match requests.try_recv() {
-                Ok(Request::Set { id, key, value }) => {
-                    let saved = set(&self.paths.config.join("settings.toml"), &key, &value);
-                    if saved.is_ok() {
-                        self.reload();
-                        reloaded = true;
-                    }
-                    (self.notify)(Notice::Saved { id, result: saved });
-                }
-                Ok(Request::Snippets(change)) => {
-                    let changed = snippets::change(&self.paths.config, &change);
-                    self.reload();
-                    reloaded = true;
-                    (self.notify)(Notice::SnippetsChanged(changed));
-                }
-                Ok(Request::LanguageFile(tag)) => {
-                    let file = languages::file_to_edit(&self.paths.config, &tag);
-                    self.reload();
-                    reloaded = true;
-                    (self.notify)(Notice::LanguageFile(file));
-                }
-                Ok(Request::Reload) if !reloaded => {
-                    self.reload();
-                    reloaded = true;
-                }
-                Ok(Request::Reload) => {}
+                Ok(request) => self.handle_request(request, &mut reloaded),
                 Err(mpsc::TryRecvError::Empty) => return ControlFlow::Continue(()),
                 Err(mpsc::TryRecvError::Disconnected) => return ControlFlow::Break(()),
             }
         }
+    }
+
+    fn handle_request(&mut self, request: Request, reloaded: &mut bool) {
+        match request {
+            Request::Set { id, key, value } => {
+                let saved = set(&self.paths.config.join("settings.toml"), &key, &value);
+                if saved.is_ok() {
+                    self.reload();
+                    *reloaded = true;
+                }
+                (self.notify)(Notice::Saved { id, result: saved });
+            }
+            Request::Snippets(change) => {
+                self.show_after(Notice::SnippetsChanged(snippets::change(&self.paths.config, &change)), reloaded)
+            }
+            Request::LanguageFile(tag) => {
+                self.show_after(Notice::LanguageFile(languages::file_to_edit(&self.paths.config, &tag)), reloaded);
+            }
+            Request::QuickActions(change) => {
+                self.show_after(
+                    Notice::QuickActionsChanged(quick_actions::change(&self.paths.config, &change)),
+                    reloaded,
+                );
+            }
+            Request::AddIcon(path) => {
+                let added = action_icons::add(&self.paths.config, &path, &self.last.action_icons);
+                self.show_after(Notice::IconAdded(added), reloaded);
+            }
+            Request::Reload if !*reloaded => {
+                self.reload();
+                *reloaded = true;
+            }
+            Request::Reload => {}
+        }
+    }
+
+    fn show_after(&mut self, notice: Notice, reloaded: &mut bool) {
+        self.reload();
+        *reloaded = true;
+        (self.notify)(notice);
     }
 
     /// Read the folder again and tell the window.

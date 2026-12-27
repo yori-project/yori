@@ -4,6 +4,7 @@
 
 use yori_scenario::Scenario;
 
+mod agent_tools;
 mod agents;
 mod app;
 mod chat_from_the_join;
@@ -19,6 +20,11 @@ mod languages;
 mod links;
 mod native_fork;
 mod private_panel;
+mod quick_actions;
+mod quick_actions_dragging;
+mod quick_actions_groups;
+mod quick_actions_pane_bar;
+mod quick_actions_settings;
 mod snippet_targets;
 mod snippets;
 mod stage_all;
@@ -76,7 +82,10 @@ fn native_app_and_collaboration() -> Vec<&'static Scenario> {
 /// worktrees, find, conversations, tools, a session's chat, closing a
 /// pane others watch, and forwards.
 fn later() -> Vec<&'static Scenario> {
-    vec![
+    let mut all = vec![
+        &agent_tools::AGENT_OPENS_KEEP_FOCUS_AND_EDITS,
+        &agent_tools::HELPER_SHELLS_USE_AN_ANCESTOR_AND_NARROW_PANES_USE_A_TAB,
+        &agent_tools::A_PAIRED_MACHINE_OPENS_ITS_OWN_FILE_BESIDE_THE_REMOTE_SHELL,
         &private_panel::A_PRIVATE_PANEL_KEEPS_ITS_DRAFT_ACROSS_MACHINES,
         &git_actions::PUBLISH_PUSH_PULL_FETCH_AND_SYNC_FROM_THE_CHANGES_VIEW,
         &git_actions::STASHES_FROM_THE_GIT_MENU,
@@ -110,6 +119,13 @@ fn later() -> Vec<&'static Scenario> {
         &forwards::A_PORT_FORWARDED_BY_NUMBER_FROM_THE_CARD_AND_STOPPED,
         &forwards::A_LINK_TO_THE_MACHINES_LOOPBACK_OPENS_THROUGH_A_FORWARD,
         &forwards::A_FORWARD_OPENED_IN_THE_APP_OUTLIVES_IT,
+    ];
+    all.extend(snippets_and_actions());
+    all
+}
+
+fn snippets_and_actions() -> Vec<&'static Scenario> {
+    vec![
         &snippets::A_COMMAND_SELECTED_IN_A_PANE_IS_KEPT_AND_RUN_FROM_JUMP_ANYWHERE,
         &snippets::SEVERAL_LINES_RUN_WHOLE_OR_NOT_AT_ALL,
         &snippets::A_SNIPPET_THAT_CANT_RUN_SAYS_WHY_AND_SENDS_NOTHING,
@@ -126,6 +142,18 @@ fn later() -> Vec<&'static Scenario> {
         &snippet_targets::A_SNIPPET_FOR_AN_AGENT_STARTS_IT_OR_TYPES_INTO_THE_ONE_IN_FRONT,
         &snippet_targets::A_SNIPPET_RETARGETED_UNDER_THE_KEYS_IS_DESELECTED,
         &snippet_targets::A_PLAIN_SNIPPET_NEVER_OPENS_A_TAB,
+        &quick_actions::QUICK_ACTIONS_WRITTEN_BY_HAND_SHOW_AT_ONCE_AND_A_BAD_FILE_COSTS_NOTHING,
+        &quick_actions::THE_SIDEBARS_ROWS_SHOW_THE_PERSONS_QUICK_ACTIONS,
+        &quick_actions_pane_bar::PANE_BAR_QUICK_ACTIONS_INLINE_LIT_AND_NARROW_COLLAPSE,
+        &quick_actions::THE_NEW_TAB_MENU_LISTS_THE_PERSONS_QUICK_ACTIONS,
+        &quick_actions_pane_bar::PANE_BAR_SNIPPETS_SEND_OR_SPLIT_FOLLOWING_M5U_RULES,
+        &quick_actions_pane_bar::SHARED_PANE_WATCHING_DIMS_SEND_SNIPPETS_WHILE_PANELS_STAY_READY,
+        &quick_actions_pane_bar::UNAVAILABLE_TARGETS_DIM_OR_HIDE_BY_MACHINE_AND_MISSING_SNIPPET,
+        &quick_actions_pane_bar::EXTENSION_QUICK_ACTION_TOGGLES_APPROVED_AND_REVIEWS_UNAPPROVED,
+        &quick_actions_settings::SETTINGS_QUICK_ACTIONS_UI_PREVIEW_ICONS_AND_DRAFT_GUARD,
+        &quick_actions_settings::JUMP_ANYWHERE_RUNS_QUICK_ACTIONS_AND_RELOADS_ACROSS_WINDOWS,
+        &quick_actions_groups::QUICK_ACTION_GROUPS_HOVER_DROPDOWN_FLYOUT_AND_DELETE_CLEANUP,
+        &quick_actions_dragging::QUICK_ACTIONS_ARE_DRAGGED_BETWEEN_GROUPS_AND_UNDONE,
         &usage::NOTHING_IS_REPORTED_ONCE_TURNED_OFF_OR_WHILE_THE_SETTING_CANT_BE_READ,
         &usage::A_DAY_OF_USE_SENDS_ONE_REPORT_OF_THE_MACHINES_A_PERSON_OWNS,
         &languages::PICKING_JAPANESE_CHANGES_EVERY_WINDOW_AT_ONCE_AND_LASTS,

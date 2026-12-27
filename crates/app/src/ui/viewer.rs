@@ -1,11 +1,4 @@
-//! A viewer tab:
-//! a pane card as a terminal's, its bar with a page mark, the file's
-//! name, its folder there, "read-only" and what's to say of the file
-//! (binary, cut, not valid UTF-8, too big to highlight), and below it
-//! the file in the terminal's font with line numbers, highlighted in the
-//! theme's syntax colours, a selection and the find field's matches. A
-//! binary file, one being read or one that couldn't be read says so in
-//! the middle, drawing nothing of the file.
+//! File viewer with line numbers, syntax colours and an independent line tint.
 
 use super::find_box;
 use super::scene::{Item, Look, Scene, Target, baseline, over};
@@ -175,13 +168,7 @@ pub(super) struct TextArea<'a> {
 /// file. Whether its text was drawn.
 pub(super) fn file_text(s: &mut Scene, look: &Look, fonts: &mut Fonts, v: &Viewer, area: &TextArea) -> bool {
     let inner = area.inner;
-    let said: Option<Said> = match &v.shown {
-        Shown::Reading => Some(files::reading_file(Theirs::name(v.name()), Theirs::name(area.machine)).into()),
-        Shown::Failed(why) => Some(files::cant_read(Theirs::name(v.name()), why.clone()).into()),
-        Shown::Doc(d) if d.binary => Said::line(d.notes()),
-        Shown::Doc(_) => None,
-    };
-    if let Some(words) = said {
+    if let Some(words) = file_notice(v, area.machine) {
         let size = look.ui_size;
         let fitted = fonts.fit_shown(Face::Ui, size, look.show(words), (inner.w - 24.0).max(0.0));
         let tw = fonts.measure(Face::Ui, size, fitted.text());
@@ -195,6 +182,9 @@ pub(super) fn file_text(s: &mut Scene, look: &Look, fonts: &mut Fonts, v: &Viewe
     s.items.push(Item::Clip(Some(inner)));
     for (row, line_no) in (v.top..doc.lines.len()).take(area.rows).enumerate() {
         let at = LineAt { line_no, y: inner.y + row as f32 * look.cell.1, tx };
+        if v.highlight_lines.is_some_and(|(start, end)| (start..=end).contains(&line_no)) {
+            s.rect(Rect::new(inner.x, at.y, inner.w, look.cell.1), look.theme.ui.accent.with_alpha(0.13), 0.0);
+        }
         gutter_number(s, look, fonts, &at);
     }
     s.items.push(Item::Clip(Some(text_clip)));
@@ -207,6 +197,15 @@ pub(super) fn file_text(s: &mut Scene, look: &Look, fonts: &mut Fonts, v: &Viewe
     }
     s.items.push(Item::Clip(None));
     true
+}
+
+fn file_notice(v: &Viewer, machine: &str) -> Option<Said> {
+    match &v.shown {
+        Shown::Reading => Some(files::reading_file(Theirs::name(v.name()), Theirs::name(machine)).into()),
+        Shown::Failed(why) => Some(files::cant_read(Theirs::name(v.name()), why.clone()).into()),
+        Shown::Doc(d) if d.binary => Said::line(d.notes()),
+        Shown::Doc(_) => None,
+    }
 }
 
 /// Notes shown right-to-left on the viewer's pane bar, each with whether it

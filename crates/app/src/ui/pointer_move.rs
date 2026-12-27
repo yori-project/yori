@@ -49,6 +49,7 @@ impl App {
                 self.drag_viewer_select(pane, from, (x, y));
             }
             Some(Drag::SnippetSelect(field)) => self.drag_snippet_select(*field, x, y),
+            Some(Drag::QuickAction(_)) => self.quick_action_dragged(x, y),
             Some(Drag::Tab { tab, from, grab, moved }) => {
                 let (tab, from, grab) = (*tab, *from, *grab);
                 if !*moved && (x - from.0).hypot(y - from.1) <= 4.0 {
@@ -68,7 +69,7 @@ impl App {
                     if (x - from.0).hypot(y - from.1) <= 4.0 {
                         return;
                     }
-                    let tab = self.workspace.layout.tab_of(pane).map(|t| (t.id, t.root.panes().len()));
+                    let tab = self.workspace.layout.tab_of(pane).map(|t| (t.id, self.workspace.terminal_count(t)));
                     match tab {
                         // A tab of one pane: its bar drags its tab.
                         Some((tab, 1)) => {
@@ -138,18 +139,24 @@ impl App {
                 }
             }
         }
-        let hover = self
+        self.update_hover(x, y);
+        self.mark_link();
+    }
+
+    fn update_hover(&mut self, x: f32, y: f32) {
+        let hit = self
             .ui()
             .scene
             .hit(x, y)
-            .map(|h| h.target.clone())
-            .filter(|t| !matches!(t, Target::Pane(_) | Target::MoveWindow))
-            .filter(|t| !matches!(t, Target::PaneBar(p) if !self.workspace.pane_lifts(*p)));
+            .filter(|h| !matches!(h.target, Target::Pane(_) | Target::MoveWindow))
+            .filter(|h| !matches!(h.target, Target::PaneBar(p) if !self.workspace.pane_lifts(p)))
+            .map(|h| (h.target.clone(), h.rect));
+        let hover = hit.as_ref().map(|(t, _)| t.clone());
+        let rect = hit.as_ref().map(|(_, r)| *r);
         if hover != self.ui().hover {
-            self.set_hover(hover);
+            self.set_hover(hover, rect);
             self.redraw();
         }
-        self.mark_link();
     }
 
     fn drag_viewer_select(&mut self, pane: crate::model::layout::PaneId, from: (usize, usize), at: (f32, f32)) {

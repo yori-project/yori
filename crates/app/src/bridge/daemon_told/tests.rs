@@ -46,7 +46,7 @@ async fn a_machines_build_and_files_are_told_as_each_connection_says_them_and_no
     let client = tokio::time::timeout(WAIT, Client::connect_with(options)).await.unwrap().unwrap();
     let (tx, mut notices) = mpsc::channel(64);
     let waker = Arc::new(Waker { pending: AtomicBool::new(false), wake: Box::new(|| {}) });
-    let told = tokio::spawn(daemon_told(&client, MachineId::new("local"), Notify { tx, waker }));
+    let told = tokio::spawn(daemon_told(Arc::new(client), MachineId::new("local"), Notify { tx, waker }));
 
     let (mut builds, mut files) = (Vec::new(), Vec::new());
     let note = |n: Notice, builds: &mut Vec<Option<String>>, files: &mut Vec<Option<usize>>| match n {
@@ -71,4 +71,97 @@ async fn a_machines_build_and_files_are_told_as_each_connection_says_them_and_no
     assert_eq!(builds.iter().flatten().collect::<Vec<_>>(), ["aaaaaaa", "bbbbbbb"], "{builds:?}");
     assert_eq!(files.last(), Some(&None), "not told since: {files:?}");
     told.abort();
+}
+
+#[tokio::test]
+async fn the_bridge_opts_in_on_the_machines_connection_and_accepts_a_refusal() {
+    let played = play(vec![Connection {
+        build: released("aaaaaaa"),
+        files: None,
+        forwards: Vec::new(),
+        lacks: &[],
+        sessions: Vec::new(),
+        then: Vec::new(),
+    }]);
+    let mut options = Options::new(&played.home);
+    options.start_again = false;
+    let client = tokio::time::timeout(WAIT, Client::connect_with(options)).await.unwrap().unwrap();
+    let (tx, mut notices) = mpsc::channel(1);
+    let waker = Arc::new(Waker { pending: AtomicBool::new(false), wake: Box::new(|| {}) });
+    tokio::time::timeout(WAIT, opens_of(&client, MachineId::new("studio"), Notify { tx, waker })).await.unwrap();
+    assert!(played.heard.lock().unwrap().iter().any(|m| matches!(m, yori_proto::ClientMsg::WatchAppActions { .. })));
+    assert!(notices.recv().await.is_none());
+}
+
+#[tokio::test]
+async fn an_unanswered_subscription_retries_and_delivers_the_next_open() {
+    use crate::bridge::played_daemon::welcomed;
+    use yori_client::fake::in_major_one::{recv, send};
+    use yori_client::{OpenAsked, OpenFile, OpenInApp};
+    use yori_proto::{ClientMsg, ServerMsg};
+
+    let home = std::env::temp_dir().join(format!("yori-watch-{}", std::process::id()));
+    std::fs::create_dir(&home).unwrap();
+    let socket = tokio::net::UnixListener::bind(home.join("daemon.sock")).unwrap();
+    let mut options = Options::new(&home);
+    options.start_again = false;
+    let connection = Connection {
+        build: released("aaaaaaa"),
+        files: None,
+        forwards: Vec::new(),
+        lacks: &[],
+        sessions: Vec::new(),
+        then: Vec::new(),
+    };
+    let welcome = async {
+        let (mut rd, mut wr) = welcomed(socket.accept().await.unwrap().0, connection).await;
+        let Some((0, ClientMsg::Subscribe { id, .. })) = recv(&mut rd).await else { panic!("expected subscription") };
+        let snapshot = ServerMsg::Snapshot { id: Some(id), epoch: 1, seq: 0, sessions: vec![], pins: None };
+        send(&mut wr, 0, &snapshot).await.unwrap();
+        (rd, wr)
+    };
+    let connect = async { tokio::join!(Client::connect_with(options), welcome) };
+    let (client, (mut rd, mut wr)) = tokio::time::timeout(WAIT, connect).await.unwrap();
+    std::fs::remove_dir_all(home).unwrap();
+    let client = client.unwrap();
+    let (tx, mut notices) = mpsc::channel(1);
+    let waker = Arc::new(Waker { pending: AtomicBool::new(false), wake: Box::new(|| {}) });
+    let machine = MachineId::new("studio");
+    let watch = opens_of(&client, machine.clone(), Notify { tx, waker });
+    let daemon = async {
+        let Some((0, ClientMsg::WatchAppActions { id })) = recv(&mut rd).await else { panic!("expected watch") };
+        // A mismatched answer is NotAnswered, unlike an explicit refusal.
+        send(&mut wr, 0, &ServerMsg::OpenedInApp { id, delivered_to: 0 }).await.unwrap();
+        let Some((0, ClientMsg::WatchAppActions { id })) = recv(&mut rd).await else { panic!("expected retry") };
+        send(&mut wr, 0, &ServerMsg::Done { id }).await.unwrap();
+        let file = OpenFile { path: "/work/notes".into(), ..Default::default() };
+        let ask = OpenAsked { terminal_id: None, target: OpenInApp::File(file) };
+        send(&mut wr, 0, &ServerMsg::OpenAsked(ask.clone())).await.unwrap();
+        let Notice::OpenAsked(id, heard) = next_told(&mut notices).await else { panic!("expected open") };
+        assert_eq!((id, heard), (machine, ask));
+    };
+    tokio::select! {
+        () = watch => panic!("lost the watch"),
+        result = tokio::time::timeout(WAIT, daemon) => result.unwrap(),
+    }
+}
+
+#[test]
+fn only_an_owned_machine_is_eligible_for_app_actions() {
+    use crate::model::machines::tests_support::fingerprint;
+    let owner = Machine {
+        name: "studio".into(),
+        fingerprint: fingerprint(1),
+        addresses: vec![],
+        gives: Gives::Owner,
+        ssh: None,
+        last_seen: None,
+        let_in: vec![],
+        relay: None,
+    };
+    let shared = Machine { fingerprint: fingerprint(2), gives: Gives::Sessions(vec![]), ..owner.clone() };
+    let machines = [owner, shared];
+    assert!(owns(&machines, &MachineId::of(&fingerprint(1))));
+    assert!(!owns(&machines, &MachineId::of(&fingerprint(2))));
+    assert!(!owns(&machines, &MachineId::of(&fingerprint(3))));
 }

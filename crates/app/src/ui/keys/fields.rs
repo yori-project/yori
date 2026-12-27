@@ -15,6 +15,7 @@ impl App {
         self.chat_took_key(press)
             || self.text_field_took_key(press)
             || self.snippet_form_took_key(press)
+            || self.quick_actions_key(press)
             || self.font_field_took_key(press)
             || self.find_key(press)
             || self.machine_card_took_key(press)

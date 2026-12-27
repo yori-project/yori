@@ -47,6 +47,20 @@ impl Editor {
         }
     }
 
+    /// A disk refresh starts fresh undo history. Map both ends of each
+    /// range by character column so edits on earlier lines don't move it.
+    pub(super) fn restore_selection(&mut self, previous: &Self) {
+        let restore = |offset| {
+            let (line, col) = pos_to_line_col(&previous.rope, offset);
+            let line = line.min(self.line_count() - 1);
+            self.rope.line_to_char(line) + col.min(line_content_len(&self.rope, line))
+        };
+        let mut selection = previous.selection.clone();
+        selection.map_each(|r| super::CursorRange { anchor: restore(r.anchor), head: restore(r.head), ..r });
+        self.selection = selection;
+        self.marked.clone_from(&previous.marked);
+    }
+
     /// Whether the buffer differs from disk.
     pub fn is_dirty(&self) -> bool {
         self.history.is_dirty()

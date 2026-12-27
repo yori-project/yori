@@ -120,13 +120,7 @@ impl Workspace {
         match job {
             GitJob::Changes { .. } => {
                 let Some(pane) = pane else { return };
-                let Some(v) = self.changes.get_mut(&pane) else { return };
-                let result = result.and_then(|d| match d {
-                    GitDone::Changes(r) => Ok(r),
-                    other => Err(other.unexpected()),
-                });
-                let next = v.on_read(result);
-                self.after_read(pane, machine, next);
+                self.changes_read(pane, machine, result);
             }
             GitJob::Write { root, write: Write::Switch { .. } } => {
                 self.on_switch_done(pane, machine, &root, written(result))
@@ -161,6 +155,29 @@ impl Workspace {
                 }));
             }
         }
+    }
+
+    fn changes_read(&mut self, pane: PaneId, machine: &MachineId, result: Result<GitDone, Said>) {
+        let result = result.and_then(|d| match d {
+            GitDone::Changes(r) => Ok(r),
+            other => Err(other.unexpected()),
+        });
+        if let Ok(yori_client::git::ChangesRead::Repository(read)) = &result
+            && self.join_checkout(pane, &read.status().root)
+        {
+            return;
+        }
+        let active = self.pane_active(pane);
+        let Some(v) = self.changes.get_mut(&pane) else { return };
+        // Staging keys act on the current selection. Protect it only when this
+        // view was already active when the request arrived (not when `--focus`
+        // just switched here from a terminal).
+        let keep_selection = active && v.selected.is_some() && v.target_file.as_ref().is_some_and(|t| t.defer);
+        let next = v.on_read(result);
+        if !keep_selection {
+            v.reveal_target();
+        }
+        self.after_read(pane, machine, next);
     }
 
     /// A switch came back in the repository at `root`: as any change, and

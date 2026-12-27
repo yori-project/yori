@@ -17,11 +17,12 @@ use crate::model::theme::Rgba;
 use crate::model::workspace::Workspace;
 use entry_row::{EntryRow, entry_row};
 use group_row::{GroupRow, group_row};
-pub(super) use icons::{STROKE, chevron, code_icon, eye_icon, file_icon, folder_icon, pin_icon};
-use icons::{copy_icon, group_icon};
+use icons::group_icon;
+pub(super) use icons::{STROKE, chevron, code_icon, copy_icon, eye_icon, file_icon, folder_icon, pin_icon};
 pub(crate) use icons::{prompt_icon, terminal_icon};
 pub use pin_drop::{PinDrop, drop_target, in_group, joins, pin_drop};
 use pin_row::{PinRow, pin_row};
+pub(super) use pin_row::{PlacedRow, draw_placed, place_buttons, push_placed_hits};
 use tree_entry::words;
 use yori_client::{GroupId, PinId, PinItem};
 
@@ -87,14 +88,4 @@ pub(super) fn row(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, 
         }
         _ => {}
     }
-}
-
-/// A folder button on a machine's row (the board's): filled while its
-/// folders are shown.
-pub(super) fn folders_button(s: &mut Scene, look: &Look, b: Rect, shown: bool, hovered: bool) {
-    let ui = &look.theme.ui;
-    if shown || hovered {
-        s.rect(b, ui.selected, 5.0);
-    }
-    folder_icon(s, b.x + 5.0, b.y + 5.0, 12.0, if shown || hovered { ui.text } else { ui.label });
 }

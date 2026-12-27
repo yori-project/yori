@@ -20,6 +20,7 @@ mod doc;
 mod editor;
 mod edits;
 mod history;
+mod location;
 mod motions;
 mod selection;
 mod sync;
@@ -28,7 +29,9 @@ pub(crate) mod viewport;
 
 pub use doc::{Doc, Encoding, decode, prepare, roles_of, shown_lines, size_words, too_big_to_highlight};
 pub use editor::Editor;
+pub(crate) use location::Cursor;
 pub use selection::{CursorRange, MultiSelection};
+pub(crate) use sync::ReadMode;
 pub use text_ops::LineEnding;
 pub(crate) use text_ops::char_visual_width;
 
@@ -97,6 +100,12 @@ pub struct Viewer {
     pub stamp: Option<Stamp>,
     /// A read of it is in flight.
     pub reading: bool,
+    /// Inclusive zero-based line tint, independent of editing.
+    pub highlight_lines: Option<(usize, usize)>,
+    pub(crate) pending_location: Option<location::Location>,
+    pub(crate) read_again: Option<ReadMode>,
+    pub(crate) read_stamp: Option<Stamp>,
+    pub(crate) reload_generation: Option<u64>,
     /// How many reads of it have come back, its answer or why not.
     pub reads: u64,
     /// The first line in view.
@@ -156,6 +165,11 @@ impl Viewer {
             shown: Shown::Reading,
             stamp: None,
             reading: false,
+            highlight_lines: None,
+            pending_location: None,
+            read_again: None,
+            read_stamp: None,
+            reload_generation: None,
             reads: 0,
             top: 0,
             left: 0,
@@ -190,6 +204,10 @@ impl Viewer {
         self.editor.as_ref().is_some_and(Editor::is_dirty)
     }
 
+    pub(crate) fn has_pending_edits(&self) -> bool {
+        self.is_dirty() || self.saving
+    }
+
     /// Active IME preedit text in the editor, if any.
     pub fn marked(&self) -> Option<&str> {
         self.editor.as_ref().and_then(|e| e.marked.as_deref())
@@ -212,7 +230,7 @@ impl Viewer {
     /// Whether it may be read again by itself (shown again, the window's
     /// focus): only a clean file of at most [`HIGHLIGHT_MAX`].
     pub fn rereads(&self) -> bool {
-        if self.is_dirty() || self.saving {
+        if self.has_pending_edits() {
             return false;
         }
         match &self.shown {
@@ -228,27 +246,27 @@ impl Viewer {
         self.reading = false;
         self.file = Some(file);
         if self.stamp == Some(stamp) && matches!(self.shown, Shown::Doc(_)) && !self.is_dirty() {
+            self.apply_location();
             return false;
         }
         self.stamp = Some(stamp);
         self.conflict = None;
         self.highlight_stale = false;
-        self.editor = if !self.read_only
-            && doc.is_editable()
-            && let Some(raw) = &doc.raw
-        {
-            Some(Editor::new(raw, doc.encoding, doc.bom))
-        } else {
-            None
-        };
-        let lines = doc.lines.len();
+        self.refresh_editor(&doc);
+        let end = doc.lines.len().saturating_sub(1);
+        self.highlight_lines = self
+            .highlight_lines
+            .filter(|(first, _)| !doc.binary && *first <= end)
+            .map(|(first, last)| (first, last.min(end)));
         self.shown = Shown::Doc(Box::new(doc));
-        self.top = self.top.min(lines.saturating_sub(1));
-        self.left = 0;
+        self.scroll(0);
         self.selection = None;
         if let Some(find) = self.find.take() {
+            let top = self.top;
             self.search(&find.query);
+            self.top = top;
         }
+        self.apply_location();
         true
     }
 

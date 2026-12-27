@@ -1,7 +1,7 @@
 //! The config folder: `settings.toml`, `keys.toml`, `snippets.toml`,
-//! `themes/` and `languages/`, read, watched and written on a thread of its
-//! own, so the
-//! window never waits on the disk.
+//! `actions.toml`, `themes/`, `languages/` and `icons/actions/`, read,
+//! watched and written on a thread of its own, so the window never waits
+//! on the disk.
 //!
 //! - **Reading** is bounded: each file at most [`MAX_FILE`], at most
 //!   [`MAX_THEMES`] theme files. What a file sets applies; a bad value is
@@ -15,7 +15,8 @@
 //!   say (a file reached through a link elsewhere).
 //! - **Writing** (the settings tab) edits the person's own text, read
 //!   afresh, changing only the one line ([`settings::edit`]) or snippet
-//!   ([`crate::model::snippets::apply`]); refuses a
+//!   ([`crate::model::snippets::apply`]) or quick action
+//!   ([`crate::model::quick_actions::apply`]); refuses a
 //!   file it can't read rather than write over it; and writes a new file
 //!   beside it, flushed, then renamed over it (through a link, to the
 //!   file it points at), so the file is always whole. The window hears
@@ -26,9 +27,11 @@ use crate::language::messages::config as says;
 use crate::language::{Languages, Said, Tag, Theirs};
 use crate::model::Problem;
 use crate::model::keymap::{Keymap, Platform};
+use crate::model::quick_actions::icon_file::{self, ActionIcon};
+use crate::model::quick_actions::{self as actions, QuickActions};
 use crate::model::settings::{self, Settings};
 use crate::model::snippets::{Change, Snippet};
-use crate::model::{theme::Theme, theme_choice::ThemeChoice};
+use crate::model::theme::Theme;
 use crate::paths::Paths;
 use confirming::{CONFIRM_AFTER, Confirming};
 use files::{links_to_nothing, read};
@@ -46,7 +49,7 @@ pub const MAX_THEME_NAME: usize = 64;
 /// How long changes must stop before the folder is read again.
 pub const SETTLE: Duration = Duration::from_millis(40);
 /// The folders in the config folder that hold files of the person's.
-const FOLDERS: [&str; 2] = ["themes", languages::FOLDER];
+const FOLDERS: [&str; 3] = ["themes", languages::FOLDER, icon_file::FOLDER];
 /// The most writes waiting for the thread.
 const QUEUE: usize = 16;
 
@@ -76,6 +79,10 @@ pub struct Loaded {
     pub languages: Arc<Languages>,
     /// The snippets, in their file's order.
     pub snippets: Vec<Snippet>,
+    /// The quick actions, and what each surface shows.
+    pub quick_actions: QuickActions,
+    /// The person's icons for them, by file name.
+    pub action_icons: Vec<ActionIcon>,
     /// What's wrong in the files, each with its file and line.
     pub problems: Vec<Said>,
 }
@@ -89,6 +96,10 @@ pub struct Last {
     pub language_files: Vec<LanguageFile>,
     /// The snippets.
     pub snippets: Vec<Snippet>,
+    /// The quick actions and their places.
+    pub quick_actions: QuickActions,
+    /// Their icons: one whose file hasn't changed isn't decoded again.
+    pub action_icons: Vec<ActionIcon>,
 }
 
 impl Loaded {
@@ -98,6 +109,8 @@ impl Loaded {
             settings: self.settings.clone(),
             language_files: self.language_files.clone(),
             snippets: self.snippets.clone(),
+            quick_actions: self.quick_actions.clone(),
+            action_icons: self.action_icons.clone(),
         }
     }
 }
@@ -121,11 +134,20 @@ pub enum Notice {
     /// The file asked for with [`Config::language_file`]: where it is, or why
     /// it couldn't be made. After the [`Notice::Loaded`] that has read it.
     LanguageFile(Result<PathBuf, Said>),
+    /// The change to the quick actions asked of
+    /// [`Config::change_quick_actions`], likewise.
+    QuickActionsChanged(Result<(), String>),
+    /// The icon asked of [`Config::add_icon`]: its file's name in
+    /// `icons/actions/`, or why it was refused. After the
+    /// [`Notice::Loaded`] that has it.
+    IconAdded(Result<String, String>),
 }
 
 enum Request {
     Snippets(Change),
     LanguageFile(Tag),
+    QuickActions(actions::Change),
+    AddIcon(PathBuf),
     Set { id: u64, key: String, value: toml::Value },
     Reload,
 }
@@ -166,11 +188,25 @@ pub fn load(paths: &Paths, platform: Platform, last: &Last) -> Loaded {
         Err(why) => problems.push(says::of_file(Theirs::path("keys.toml"), why).into()),
     }
     let snippets = snippets::load(&paths.config, &last.snippets, &mut problems);
+    let mut action_problems = Vec::new();
+    let action_icons = action_icons::load(&paths.config, &last.action_icons, &mut action_problems);
+    let quick_actions = quick_actions::load(&paths.config, &last.quick_actions, &mut action_problems);
+    problems.extend(action_problems.into_iter().map(Said::AsSent));
     let themes = themes(&paths.config.join("themes"), &mut problems);
     let language_files = languages::files(&paths.config.join(languages::FOLDER), &last.language_files, &mut problems);
     let settings_text = settings_text.ok().flatten();
     let languages = languages::choose(&settings.language, &language_files, settings_text.as_deref(), &mut problems);
-    Loaded { settings, keymap, themes, language_files, languages: Arc::new(languages), snippets, problems }
+    Loaded {
+        settings,
+        keymap,
+        themes,
+        language_files,
+        languages: Arc::new(languages),
+        snippets,
+        quick_actions,
+        action_icons,
+        problems,
+    }
 }
 
 /// The theme files of `dir`, by name, at most [`MAX_THEMES`].
@@ -189,30 +225,40 @@ fn themes(dir: &Path, problems: &mut Vec<Said>) -> Vec<UserTheme> {
     }
     let mut out = Vec::new();
     for name in names {
-        let id = name.trim_end_matches(".toml").to_string();
-        if matches!(id.as_str(), "dark" | "light" | "system")
-            || ThemeChoice::parse(&id) != Some(ThemeChoice::Named(id.clone()))
-        {
-            problems.push(
-                says::of_file(Theirs::path(format!("themes/{name}")), says::theme_name_taken(Theirs::name(id))).into(),
-            );
-            continue;
-        }
-        match read(&dir.join(&name)) {
-            Ok(Some(text)) => {
-                let (mut theme, p) = Theme::from_file(&text);
-                if theme.name.trim().is_empty() || theme.name == Theme::dark().name {
-                    theme.name = id.clone();
-                }
-                // A name is a line of the form and of Jump anywhere: short, one line.
-                theme.name = theme.name.chars().filter(|c| !c.is_control()).take(MAX_THEME_NAME).collect();
-                out.push(UserTheme { id, theme, problems: p });
-            }
-            Ok(None) => {}
-            Err(why) => problems.push(says::of_file(Theirs::path(format!("themes/{name}")), why).into()),
+        if let Some(theme) = load_theme(dir, &name, problems) {
+            out.push(theme);
         }
     }
     out
+}
+
+fn load_theme(dir: &Path, name: &str, problems: &mut Vec<Said>) -> Option<UserTheme> {
+    use crate::model::theme_choice::ThemeChoice;
+    let id = name.trim_end_matches(".toml").to_string();
+    if matches!(id.as_str(), "dark" | "light" | "system")
+        || ThemeChoice::parse(&id) != Some(ThemeChoice::Named(id.clone()))
+    {
+        problems.push(
+            says::of_file(Theirs::path(format!("themes/{name}")), says::theme_name_taken(Theirs::name(id))).into(),
+        );
+        return None;
+    }
+    match read(&dir.join(name)) {
+        Ok(Some(text)) => {
+            let (mut theme, p) = Theme::from_file(&text);
+            if theme.name.trim().is_empty() || theme.name == Theme::dark().name {
+                theme.name = id.clone();
+            }
+            // A name is a line of the form and of Jump anywhere: short, one line.
+            theme.name = theme.name.chars().filter(|c| !c.is_control()).take(MAX_THEME_NAME).collect();
+            Some(UserTheme { id, theme, problems: p })
+        }
+        Ok(None) => None,
+        Err(why) => {
+            problems.push(says::of_file(Theirs::path(format!("themes/{name}")), why).into());
+            None
+        }
+    }
 }
 
 impl Config {
@@ -256,8 +302,8 @@ impl Config {
     pub fn set(&self, key: &str, value: toml::Value) -> Result<u64, Said> {
         let id = self.next.get();
         self.requests.try_send(Request::Set { id, key: key.into(), value }).map_err(|_| says::too_many_changes())?;
-        self.next.set(id + 1);
         self.waker.wake();
+        self.next.set(id + 1);
         Ok(id)
     }
 
@@ -274,6 +320,25 @@ impl Config {
     /// writes are waiting.
     pub fn language_file(&self, tag: Tag) -> Result<(), Said> {
         self.requests.try_send(Request::LanguageFile(tag)).map_err(|_| says::too_many_changes())?;
+        self.waker.wake();
+        Ok(())
+    }
+
+    /// Make `change` in `actions.toml`; [`Notice::QuickActionsChanged`] says
+    /// how it went. Refused at once as [`Config::change_snippets`] is.
+    pub fn change_quick_actions(&self, change: actions::Change) -> Result<(), String> {
+        self.ask_quick(Request::QuickActions(change))
+    }
+
+    /// Copy the picture at `path` into `icons/actions/`, never over one
+    /// there; [`Notice::IconAdded`] says how it went. Refused at once as
+    /// [`Config::change_snippets`] is.
+    pub fn add_icon(&self, path: PathBuf) -> Result<(), String> {
+        self.ask_quick(Request::AddIcon(path))
+    }
+
+    fn ask_quick(&self, request: Request) -> Result<(), String> {
+        self.requests.try_send(request).map_err(|_| "too many changes are waiting to be saved".to_string())?;
         self.waker.wake();
         Ok(())
     }
@@ -311,10 +376,12 @@ pub(crate) use files::{NewFile, write_atomic};
 pub use languages::LanguageFile;
 pub use watch::Waker;
 
+mod action_icons;
 mod confirming;
 mod files;
 mod follower;
 mod languages;
+mod quick_actions;
 mod snippets;
 
 /// The OS's file notifications, and a way to wake the thread.

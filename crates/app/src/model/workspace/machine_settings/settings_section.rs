@@ -19,6 +19,8 @@ pub enum Section {
     Machines,
     /// Commands kept under a name.
     Snippets,
+    /// Reusable one-click triggers placed on rows, pane bars and the `+` menu.
+    QuickActions,
     /// Discover and manage private extensions.
     Extensions,
 }
@@ -27,7 +29,8 @@ impl Section {
     /// Every one, in the settings tab's order.
     pub const ALL: &'static [Section] = {
         use Section::*;
-        let sections: &[Section] = &[General, Appearance, Terminal, Agents, Machines, Snippets, Extensions];
+        let sections: &[Section] =
+            &[General, Appearance, Terminal, Agents, Machines, Snippets, QuickActions, Extensions];
         if crate::panel::SUPPORTED { sections } else { sections.split_at(sections.len() - 1).0 }
     };
 
@@ -40,6 +43,7 @@ impl Section {
             Section::Agents => "agents",
             Section::Machines => "machines",
             Section::Snippets => "snippets",
+            Section::QuickActions => "quick-actions",
             Section::Extensions => "extensions",
         }
     }
@@ -53,6 +57,7 @@ impl Section {
             Section::Agents => settings::section_agents(),
             Section::Machines => settings::section_machines(),
             Section::Snippets => snippets::title(),
+            Section::QuickActions => settings::section_quick_actions(),
             Section::Extensions => commands::extensions(),
         }
     }
@@ -67,6 +72,7 @@ impl Section {
             Section::Agents => SectionIcon::Note,
             Section::Machines => SectionIcon::Screen,
             Section::Snippets => SectionIcon::Lines,
+            Section::QuickActions => SectionIcon::Bolt,
             Section::Extensions => SectionIcon::Grid,
         }
     }
@@ -80,6 +86,7 @@ impl Section {
             Section::Agents => settings::about_agents(),
             Section::Machines => settings::about_machines(),
             Section::Snippets => snippets::about(),
+            Section::QuickActions => settings::about_quick_actions(),
             Section::Extensions => settings::about_extensions(),
         }
     }
@@ -100,6 +107,8 @@ pub enum SectionIcon {
     Screen,
     /// `≡`: three lines, the last the shortest.
     Lines,
+    /// `⚡`: a lightning bolt.
+    Bolt,
     /// Four tiles.
     Grid,
 }
@@ -126,6 +135,7 @@ mod tests {
             (Section::Agents, SectionIcon::Note),
             (Section::Machines, SectionIcon::Screen),
             (Section::Snippets, SectionIcon::Lines),
+            (Section::QuickActions, SectionIcon::Bolt),
         ];
         if crate::panel::SUPPORTED {
             expected.push((Section::Extensions, SectionIcon::Grid));

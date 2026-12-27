@@ -28,6 +28,9 @@ pub(super) fn draw(s: &mut Scene, icon: SectionIcon, x: f32, row: Rect, colour: 
                 s.line((at.x, at.y + y), (at.x + length, at.y + y), 1.6, colour);
             }
         }
+        SectionIcon::Bolt => {
+            crate::ui::quick_actions::draw_glyph(s, crate::model::quick_actions::Glyph::Bolt, at, colour);
+        }
         SectionIcon::Grid => {
             for (x, y) in [(0., 0.), (9., 0.), (0., 9.), (9., 9.)] {
                 s.rect(Rect::new(at.x + x, at.y + y, 6., 6.), colour, 1.5);

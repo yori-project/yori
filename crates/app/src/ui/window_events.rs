@@ -105,6 +105,7 @@ impl App {
             UserEvent::Notification(heard) => self.heard_notification(heard),
             UserEvent::LanguageFont(attempt, heard) => self.heard_language_font(&attempt, heard),
             UserEvent::QuitAsked => self.quit_asked = true,
+            UserEvent::IconFilePicked(draft, path) => self.icon_file_picked(draft, path),
             other => self.worker_event(other),
         }
     }
@@ -145,7 +146,9 @@ impl App {
     fn pointer_left(&mut self) {
         let hovered = self.ui_mut().hover.take().is_some();
         let marked = self.ui_mut().link.take().is_some();
-        if hovered || marked {
+        let had_group = self.workspace.win().quick_group.as_ref().is_some_and(|g| !g.pinned);
+        self.workspace.close_hover_group_menu();
+        if hovered || marked || had_group {
             self.redraw();
         }
     }

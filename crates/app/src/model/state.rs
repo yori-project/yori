@@ -9,6 +9,7 @@ mod notification;
 mod pane_bar;
 mod panes;
 mod person_card;
+mod quick_actions;
 mod sidebar_rows;
 mod snippets;
 mod strip;
@@ -28,6 +29,7 @@ use notification::note;
 use pane_bar::bar_json;
 use panes::panes_json;
 use person_card::person_card_json;
+use quick_actions::quick_actions_json;
 use serde_json::{Value, json};
 use sidebar_rows::sidebar_json;
 pub use sidebar_rows::terminal_state;
@@ -98,11 +100,13 @@ pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
         "dropdown": w.dropdown_json(),
         "settings": settings_json(w),
         "snippets": snippets_json(w),
+        "quick_actions": quick_actions_json(w),
         "agents_view": agents_view(w),
         "connect": w.connect.to_json(&w.languages, &w.hosts_to_add(), &w.paired_machines()),
         // Why a machine anywhere can't be added here.
         "connect_anywhere_unavailable": w.anywhere_unavailable().as_ref().map(words),
         "viewer": viewer(w),
+        "viewers": tab_views::viewers(w),
         "changes": changes_json(w),
         "history": history_json(w, ui),
         // The chat panel shown and every chat opened.

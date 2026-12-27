@@ -77,7 +77,7 @@ impl Workspace {
         let mine = self.layout.window_tabs();
         for tab in mine.iter().copied() {
             // A viewer's tab: in its session's group, or under "files · build".
-            let viewer = self.viewers.get(&tab.focus);
+            let viewer = self.viewers.get(&tab.focus).filter(|_| self.tab_key(tab.id).is_none());
             let files = viewer.map(|v| v.machine.clone());
             let place = match viewer {
                 Some(v) => v.place.clone().filter(|p| mine.iter().any(|t| self.place_of_tab(t.id) == Some(p))),

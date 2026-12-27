@@ -130,6 +130,11 @@ impl ParsedPng {
         (self.width as f32, self.height as f32)
     }
 
+    /// The pixels it keeps, in bytes.
+    pub(super) fn decoded_bytes(&self) -> usize {
+        self.rgba.len()
+    }
+
     /// Area-averaged resampling into `width` × `height` device pixels, keeping
     /// the image's aspect ratio and centring it. Averaging happens in
     /// premultiplied alpha so transparent borders never bleed into edges.

@@ -34,9 +34,10 @@ macro_rules! taken_above {
             | Target::Panel(..)
             | Target::DismissInputWarning
             | Target::Handover(_)
-            | Target::NewTabItem(_)
+            | Target::NewTabItem(..)
             | Target::NewTabOutside
             | Target::NewTabCard
+            | Target::MoreMenu(_)
             | Target::PaneMenuItem(_)
             | Target::PaneMenuOutside
             | Target::PaneMenuCard
@@ -154,6 +155,9 @@ impl App {
             taken_above!() | chrome!() | Target::QuickStart(_) => {
                 unreachable!("`press` takes these itself, or gives them to `press_chrome`")
             }
+            Target::QuickAction(placed, pressed_at) => self.press_quick_action(placed, pressed_at, double),
+            t @ (Target::QuickGroup(..) | Target::GroupMenu(_)) => self.press_quick_group_target(t, double),
+            Target::MoreActions(row, anchor) => self.press_more_actions(row, anchor),
             t @ (Target::Split(_)
             | Target::Close(_)
             | Target::Zoom(_)
@@ -171,6 +175,12 @@ impl App {
             | Target::Branch(_)
             | Target::Diff(_)
             | Target::Forwards(_)) => self.press_pane_view(t),
+            t => self.press_settings_or_files(t, at, double),
+        }
+    }
+
+    fn press_settings_or_files(&mut self, target: Target, at: (f32, f32), double: bool) {
+        match target {
             t @ (Target::Setting(..)
             | Target::FontField
             | Target::SettingsPage
@@ -178,6 +188,7 @@ impl App {
             | Target::EditLanguageFile
             | Target::SettingsSection(_)
             | Target::Snippets(_)
+            | Target::QuickActionsSettings(_)
             | Target::DropdownButton(_)) => self.press_settings(t, at),
             t @ (Target::CardField(..)
             | Target::CardSuggest(_)
@@ -206,6 +217,7 @@ impl App {
             t @ (Target::Group { .. } | Target::GroupTerminal { .. } | Target::GroupEditor { .. }) => {
                 self.press_pin_group(t, at, double)
             }
+            _ => unreachable!("`press_content` routes only settings and file targets here"),
         }
     }
 }

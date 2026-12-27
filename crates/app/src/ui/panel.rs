@@ -127,7 +127,7 @@ impl App {
         true
     }
 
-    fn panel_action(&mut self, hit: Hit) {
+    pub(super) fn panel_action(&mut self, hit: Hit) {
         let browsing = self.workspace.win().panel.browser.open;
         if hit == Hit::Browse(Nav::Browser) {
             if let Some(target) = self.workspace.win().panel.browser.target() {

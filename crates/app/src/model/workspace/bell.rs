@@ -148,7 +148,12 @@ impl Workspace {
     /// wasn't viewed, and it hasn't been viewed since.
     pub fn tab_bell(&self, tab: TabId) -> bool {
         let marked = |p: &crate::model::pane::Pane| p.bell_unseen || p.agent_mark.is_some();
-        self.layout.tab(tab).is_some_and(|t| t.root.panes().iter().any(|p| self.panes.get(p).is_some_and(marked)))
+        self.layout.tab(tab).is_some_and(|t| {
+            t.root
+                .panes()
+                .iter()
+                .any(|p| self.presentation.open_marks.contains(p) || self.panes.get(p).is_some_and(marked))
+        })
     }
 
     /// `pane`'s program rang the bell in its live output: its sound, unless
@@ -218,6 +223,7 @@ impl Workspace {
     /// panes lose their marks, and a terminal silent until seen
     /// sounds again once its tab is viewed after being out of view.
     pub(super) fn note_viewed(&mut self) {
+        self.clear_seen_opens();
         let viewed: Vec<PaneId> = self.viewed_panes();
         let mut in_view = BTreeSet::new();
         for pane in &viewed {

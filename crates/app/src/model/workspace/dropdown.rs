@@ -60,6 +60,8 @@ pub enum DropdownRow {
     Sound(SoundRow),
     /// One of the snippet form's: its pick is the draft's, not a setting.
     Snippet(SnippetDropdown),
+    /// The quick action form's target dropdown.
+    QuickActionTarget,
 }
 
 impl DropdownRow {
@@ -69,6 +71,7 @@ impl DropdownRow {
             DropdownRow::Voice => "echo_voice",
             DropdownRow::Sound(row) => row.key(),
             DropdownRow::Snippet(row) => row.key(),
+            DropdownRow::QuickActionTarget => "quick_action_target",
         }
     }
 
@@ -79,6 +82,7 @@ impl DropdownRow {
             DropdownRow::Voice => settings::voice(),
             DropdownRow::Sound(row) => row.name(),
             DropdownRow::Snippet(row) => row.name(),
+            DropdownRow::QuickActionTarget => crate::language::messages::snippets::target(),
         }
     }
 }
@@ -218,7 +222,8 @@ impl<'a> Choices<'a> {
 
 /// The values `row`'s list offers, where they may change while it is open.
 fn offered(row: DropdownRow, choices: &Choices<'_>) -> Option<Vec<String>> {
-    matches!(row, DropdownRow::Snippet(_)).then(|| choices.iter().map(|(value, _)| value.to_string()).collect())
+    matches!(row, DropdownRow::Snippet(_) | DropdownRow::QuickActionTarget)
+        .then(|| choices.iter().map(|(value, _)| value.to_string()).collect())
 }
 
 /// Scroll `list` so its selected row, of `n`, is among those shown.
@@ -257,6 +262,7 @@ impl Workspace {
                 Choices::new(("off", settings::choice_off()), Listed::Sounds(&self.sounds.choices.system), set)
             }
             DropdownRow::Snippet(row) => self.snippet_choices(row, set),
+            DropdownRow::QuickActionTarget => self.quick_action_target_choices(set),
         }
     }
 
@@ -267,6 +273,7 @@ impl Workspace {
             DropdownRow::Voice => self.echo.voice.as_deref().unwrap_or("system"),
             DropdownRow::Sound(sound) => self.sounds.choices.set(sound).unwrap_or("off"),
             DropdownRow::Snippet(row) => self.snippet_choice(row),
+            DropdownRow::QuickActionTarget => self.quick_action_target_choice(),
         }
     }
 
@@ -327,8 +334,14 @@ impl Workspace {
     /// Whether `list` is the snippet form's and no longer offers what it
     /// opened with: the form has closed, or a machine came or went.
     fn is_stale(&self, list: &Dropdown) -> bool {
-        let DropdownRow::Snippet(_) = list.row else { return false };
-        let form = self.settings_section == Section::Snippets && self.snippets.draft.is_some();
+        let form = match list.row {
+            DropdownRow::Snippet(_) => self.settings_section == Section::Snippets && self.snippets.draft.is_some(),
+            DropdownRow::QuickActionTarget => {
+                self.settings_section == Section::QuickActions
+                    && self.quick_actions.draft.as_ref().is_some_and(|d| !d.does.is_group())
+            }
+            _ => return false,
+        };
         !form || list.offered != offered(list.row, &self.dropdown_choices(list.row))
     }
 

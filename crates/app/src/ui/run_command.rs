@@ -37,23 +37,31 @@ impl App {
             Command::SwitchTheme | Command::FavouriteAgent | Command::EditLanguageFile => {
                 self.run_in_config(command, args)
             }
+            Command::RunQuickAction => self.run_quick_action_command(args).map_err(Said::AsSent),
+            Command::AddQuickActionIcon => self.add_quick_action_icon_command(args).map_err(Said::AsSent),
             _ => self.run_in_model(command, args),
         };
         if let Err(why) = &result {
             self.workspace.say(why.clone());
         }
         // "Copy path": onto the clipboard.
+        self.flush_copy_out();
+        if result.is_ok() && self.finish_input_command(command) {
+            return result;
+        }
+        self.redraw();
+        result
+    }
+
+    /// Write any path queued by a `CopyPath` command or quick action to the
+    /// system clipboard.
+    pub(super) fn flush_copy_out(&mut self) {
         if let Some(text) = self.workspace.copy_out.take()
             && let Ok(clipboard) = &self.clipboard
             && let Err(why) = clipboard.write(&text)
         {
             self.workspace.say(why);
         }
-        if result.is_ok() && self.finish_input_command(command) {
-            return result;
-        }
-        self.redraw();
-        result
     }
 
     /// A command that writes in the config folder.

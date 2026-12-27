@@ -112,7 +112,7 @@ impl Workspace {
 
     /// Whether pane `pane` is its tab's only pane.
     fn alone_in_its_tab(&self, pane: PaneId) -> bool {
-        self.layout.tab_of(pane).is_some_and(|t| t.root.panes().len() < 2)
+        self.layout.tab_of(pane).is_some_and(|t| self.terminal_count(t) < 2)
     }
 
     /// Whether pane `pane`'s bar takes its terminal to a private session

@@ -180,7 +180,7 @@ impl App {
             self.age_due,
             window_due,
             self.spin_due,
-            edge_due,
+            earliest(edge_due, self.quick_actions_turn(now)),
             self.guess_due,
             bar_due,
             share_due,
@@ -229,4 +229,8 @@ impl App {
             .min()
             .map(|d| now + d + Duration::from_millis(5))
     }
+}
+
+fn earliest(a: Option<Instant>, b: Option<Instant>) -> Option<Instant> {
+    a.into_iter().chain(b).min()
 }

@@ -128,6 +128,10 @@ colours! {
     diff_count_removed,
     /// "new" beside a new file.
     diff_new,
+    /// A quick action's icon tinted blue.
+    blue,
+    /// One tinted purple.
+    purple,
     /// A warning's words, and its card at a tenth.
     warning,
     /// A chat message's bubble.

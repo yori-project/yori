@@ -126,6 +126,14 @@ impl From<DiffLayout> for &'static str {
     }
 }
 
+/// A file requested by an agent for this changes view, with whether the view
+/// was already active when the request arrived.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TargetFile {
+    pub(crate) file: String,
+    pub(crate) defer: bool,
+}
+
 /// One changes view.
 #[derive(Debug, Clone)]
 pub struct View {
@@ -161,6 +169,8 @@ pub struct View {
     pub scroll: usize,
     /// How far the file list is scrolled, in rows.
     pub list_scroll: usize,
+    /// Requested file, held until the list is fresh and the selection is free to move.
+    pub(crate) target_file: Option<TargetFile>,
     /// Files over [`BIG_FILE`] lines opened anyway.
     pub opened: BTreeSet<(List, String)>,
     /// Folds expanded: a file's, before its hunk.
@@ -225,6 +235,7 @@ impl View {
             hunk: 0,
             scroll: 0,
             list_scroll: 0,
+            target_file: None,
             opened: BTreeSet::new(),
             expanded: BTreeSet::new(),
             blobs: HashMap::new(),
@@ -363,4 +374,4 @@ impl View {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

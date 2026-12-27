@@ -19,7 +19,7 @@ and this file stays as the record of why.
    into terminals, and hides while any modal dialog (Add a machine, Share,
    SSH address card, preferred agent picker, relay warning, Jump anywhere)
    is open.
-3. **Five guided steps covering every requested workflow.**
+3. **Six guided steps covering every requested workflow.**
    - Step 1 (`connect`): anchored to `+ Add machine` in the sidebar footer,
      with an **Add a machine** action button that opens the Add a machine
      card. Reflects live status when another owned machine is added.
@@ -35,7 +35,13 @@ and this file stays as the record of why.
      dragging one pin onto another to create a group, double-clicking to
      rename, and dragging out to ungroup; shows live status once a group
      exists.
-   - Step 5 (`quick-agent`): anchored to This machine's first pin (or This
+   - Step 5 (`quick-actions`): anchored to This machine's machine-row quick
+     actions cluster (falling back to This machine's row), introducing
+     customisable quick actions across machine rows, pins, folders, files,
+     the top bar, the pane bar, and the `+` menu (including hover groups),
+     with an **Open quick actions** button that opens Settings → Quick
+     actions on the Machine surface and live status once open.
+   - Step 6 (`quick-agent`): anchored to This machine's first pin (or This
      machine's row), listing catalog agents installed on This machine with
      their marks so the user picks their preferred agent and clicks
      **Start \<Agent\>** to save `agent = "<id>"` in `settings.toml`, mark

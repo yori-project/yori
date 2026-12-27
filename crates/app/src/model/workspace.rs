@@ -5,6 +5,7 @@
 //! through the `on_…` calls. So every rule here is tested without a
 //! daemon or a window. The tabs come from each session's structure: [`tabs`].
 
+mod agent_tools;
 mod agents;
 mod agents_view;
 mod bar;
@@ -46,6 +47,7 @@ mod paste;
 mod person_card;
 mod private;
 mod prompt;
+pub mod quick_actions;
 mod quick_start;
 mod reach;
 mod resume;
@@ -68,6 +70,7 @@ mod titles;
 mod update_all;
 mod update_pill;
 pub mod usage;
+mod viewer_splits;
 mod windows;
 mod workers;
 mod worktrees;
@@ -129,17 +132,7 @@ use yori_client::{StartTerminal, Started};
 pub const MIN_COLS: u16 = 20;
 /// See [`MIN_COLS`].
 pub const MIN_ROWS: u16 = 5;
-
-/// How the daemon is reached.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Daemon {
-    /// Connecting (and starting it if none runs).
-    Connecting,
-    /// Connected.
-    Connected,
-    /// It can't be reached, and why (`yori` isn't installed: the window says how to fix it).
-    Unavailable(String),
-}
+pub use reach::Daemon;
 
 /// The window's model.
 pub struct Workspace {
@@ -197,6 +190,8 @@ pub struct Workspace {
     pub keymap: Keymap,
     /// The snippets, and the one being written in Settings.
     pub snippets: Snippets,
+    /// The quick actions, and what each surface shows.
+    pub quick_actions: quick_actions::QuickActionsRead,
     /// What the client should do next.
     pub effects: Vec<Effect>,
     /// Each window's own: `windows.rs`.
@@ -253,15 +248,12 @@ pub struct Workspace {
     pub themes: Vec<(String, String)>,
     /// Each machine's folder tree and pins as the sidebar draws them.
     pub files: super::files::Files,
-    /// Every viewer tab's file, by its pane: panes of the layout with
+    /// Every viewer's file, by its pane: panes of the layout with
     /// no terminal, this device's own.
     pub viewers: BTreeMap<PaneId, super::viewer::Viewer>,
     /// The viewer tabs, in the order they were opened.
     viewer_tabs: Vec<(TabId, PaneId)>,
-    /// The viewer shown when the layout was last sized.
-    last_viewer: Option<PaneId>,
-    /// How many times a viewer has been shown (its `shown_at`).
-    shown_count: u64,
+    presentation: viewer_splits::Presentation,
     /// The sessions focused lately, most recent first (a pin's new
     /// terminal tab goes to the most recently used session named after it).
     recent_places: Vec<Place>,

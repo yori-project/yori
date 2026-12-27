@@ -144,12 +144,12 @@ impl Workspace {
     }
 
     /// The catalog's agent running in `pane` now, not one that ran there.
-    fn running_agent(&self, pane: &Pane) -> Option<&Entry> {
+    pub(in super::super) fn running_agent(&self, pane: &Pane) -> Option<&Entry> {
         self.catalog.find(pane.program.as_ref()?).filter(|entry| entry.kind == Kind::Agent)
     }
 
     /// Whether the agent in `pane` says it is blocked on the person.
-    fn waits_for_an_answer(&self, pane: &Pane) -> bool {
+    pub(in super::super) fn waits_for_an_answer(&self, pane: &Pane) -> bool {
         let listed = pane.terminal.as_ref().and_then(|id| self.listed(&pane.machine, id));
         let state = match listed {
             Some(terminal) => terminal.agent.as_ref().map(|agent| agent.state),
@@ -177,7 +177,7 @@ impl Workspace {
         Ok(Plan::NewAgent { machine, agent_id: agent.id.clone(), agent_name: agent.name.clone(), place })
     }
 
-    pub(super) fn catalog_agent(&self, id: &str) -> Result<&Entry, Said> {
+    pub(in super::super) fn catalog_agent(&self, id: &str) -> Result<&Entry, Said> {
         let agent = self.catalog.get(id).filter(|entry| entry.kind == Kind::Agent);
         agent.ok_or_else(|| refusals::no_such_agent(Theirs::code(id)).into())
     }

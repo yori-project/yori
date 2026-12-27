@@ -11,6 +11,7 @@ mod staging;
 mod switcher;
 mod view_input;
 
+use super::agent_tools::{Focus, Origin};
 use super::{Effect, Workspace};
 use crate::language::messages::refusals;
 use crate::language::{Said, Theirs};
@@ -136,36 +137,74 @@ impl Workspace {
         if self.changes.contains_key(&from) {
             return Ok(());
         }
-        if let Some(why) = self.refused_on(&machine) {
+        let place = self.place_of_pane(from).cloned();
+        self.open_changes_of(&machine, folder, Origin { place, host: Some(from), focus: Focus::User }, None)
+    }
+
+    /// Why the focused pane has no changes to show.
+    pub(super) fn changes_refused(&self) -> Option<Said> {
+        self.focused_repository().map_or_else(Some, |(_, machine, _)| self.refused_on(&machine))
+    }
+
+    /// Open the changes view of `folder`'s repository on `machine`, beside
+    /// `place`'s tabs if given, or go to the one open.
+    pub(super) fn open_changes_of(
+        &mut self,
+        machine: &MachineId,
+        folder: PathBuf,
+        origin: Origin,
+        target_file: Option<String>,
+    ) -> Result<(), Said> {
+        if let Some(why) = self.refused_on(machine) {
             return Err(why);
         }
-        let root = self.git.status(&machine, &folder).map(|s| s.root.clone());
-        let open = self.changes.iter().find(|(_, v)| {
-            v.machine == machine
-                && (v.folder == folder
-                    || root.as_ref() == Some(&v.folder)
-                    || (root.is_some() && v.root() == root.as_ref()))
-        });
-        if let Some((pane, _)) = open {
+        let root = self.git.status(machine, &folder).map(|s| s.root.clone()).unwrap_or(folder);
+        let open =
+            self.changes.iter().find(|(_, v)| v.machine == *machine && (v.folder == root || v.root() == Some(&root)));
+        let (pane, defer) = if let Some((pane, _)) = open {
             let pane = *pane;
-            self.layout.focus(pane);
-            self.relayout();
-            self.read_view(pane);
-            return Ok(());
-        }
-        let name = self.machines.get(&machine).map(|m| m.name.clone()).unwrap_or_default();
-        let place = self.place_of_pane(from).cloned();
-        let pane = self.layout.new_pane_id();
-        let tab = self.layout.new_tab_id();
-        let mut view = View::new(machine, name, root.unwrap_or(folder), tab, place);
-        // Read when first shown, below: once.
-        view.shown = true;
-        self.changes.insert(pane, view);
-        self.rebuild();
-        self.layout.focus(pane);
-        self.relayout();
+            (pane, self.pane_active(pane))
+        } else {
+            self.room_for_a_tab()?;
+            let name = self.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default();
+            let pane = self.layout.new_pane_id();
+            let tab = self.tab_for_origin(&origin);
+            let mut view = View::new(machine.clone(), name, root, tab, origin.place);
+            view.shown = true;
+            self.changes.insert(pane, view);
+            self.rebuild();
+            (pane, false)
+        };
+        self.present_pane(pane, origin.focus);
+        let view = self.changes.get_mut(&pane).expect("view just opened");
+        view.set_target(target_file, defer);
         self.read_view(pane);
         Ok(())
+    }
+
+    /// A previously unlisted subfolder can resolve to an open checkout.
+    /// Keep the established view, including its draft and outstanding writes.
+    fn join_checkout(&mut self, pane: PaneId, root: &std::path::Path) -> bool {
+        let Some(new) = self.changes.get(&pane) else { return false };
+        if new.read.is_some() || new.busy() || !new.message.is_empty() || new.editing {
+            return false;
+        }
+        let Some((&existing, _)) = self
+            .changes
+            .iter()
+            .find(|(id, v)| **id != pane && v.machine == new.machine && v.root().is_some_and(|r| r == root))
+        else {
+            return false;
+        };
+        let focus = self.layout.focused() == Some(pane);
+        let defer = self.pane_active(existing);
+        let target = new.target_file.as_ref().map(|t| t.file.clone());
+        self.close_changes(pane);
+        let focus = if focus { Focus::Caller(self.layout.current()) } else { Focus::Background };
+        self.present_pane(existing, focus);
+        self.changes.get_mut(&existing).expect("established view").set_target(target, defer);
+        self.read_view(existing);
+        true
     }
 
     /// Read `pane`'s view again.
@@ -189,6 +228,9 @@ impl Workspace {
             let Some(v) = self.changes.get_mut(&pane) else { continue };
             v.unreachable = unreachable;
             let was = std::mem::replace(&mut v.shown, now);
+            if !now && was {
+                v.reveal_target();
+            }
             if now && !was {
                 self.read_view(pane);
             }

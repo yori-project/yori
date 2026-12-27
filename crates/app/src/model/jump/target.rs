@@ -50,6 +50,14 @@ pub enum Target {
     Extension(String),
     /// Run the snippet known by this in the focused terminal (`snippet.run`).
     Snippet(String),
+    /// Run a user-defined quick action (`quick_action.run`). `snippet` is true
+    /// when it is a ready snippet action whose `detail` holds the command.
+    QuickAction {
+        /// Its handle in `actions.toml`.
+        id: String,
+        /// Whether `detail` is a snippet command preview.
+        snippet: bool,
+    },
 }
 
 /// What a Jump anywhere item does with a machine's ports.
@@ -104,7 +112,8 @@ impl Target {
             | Target::ToWindow(_)
             | Target::Forward(_)
             | Target::Extension(_)
-            | Target::Snippet(_) => self.action_kind(),
+            | Target::Snippet(_)
+            | Target::QuickAction { .. } => self.action_kind(),
         }
     }
 
@@ -118,6 +127,7 @@ impl Target {
             Target::Forward(_) => "forward",
             Target::Extension(_) => "extension",
             Target::Snippet(_) => "snippet",
+            Target::QuickAction { .. } => "quick_action",
             _ => "command",
         }
     }
@@ -137,7 +147,8 @@ impl Target {
             | Target::HandOver(id)
             | Target::ToWindow(id)
             | Target::Extension(id)
-            | Target::Snippet(id) => id.clone(),
+            | Target::Snippet(id)
+            | Target::QuickAction { id, .. } => id.clone(),
         }
     }
 

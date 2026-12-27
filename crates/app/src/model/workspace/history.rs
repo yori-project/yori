@@ -108,17 +108,24 @@ impl Workspace {
             .is_some_and(|m| !matches!(m.kind, Kind::Shared(_)))
     }
 
+    /// Why this home can't read the history of `machine`'s sessions.
+    pub(super) fn history_refused(&self, machine: &MachineId) -> Option<Said> {
+        let Some(m) = self.machines.get(machine) else {
+            return Some(refusals::machine_unknown().into());
+        };
+        if self.shares_only(machine) {
+            return Some(refusals::only_owner_history(Theirs::name(&m.name)).into());
+        }
+        self.removed(machine)
+    }
+
     /// Open the history tab of `session` on `machine`, or go to the one
     /// open (one per session).
     pub fn open_history(&mut self, machine: &MachineId, session: &SessionId) -> Result<(), Said> {
-        let m = self.machines.get(machine).ok_or_else(refusals::machine_unknown)?;
-        if self.shares_only(machine) {
-            return Err(refusals::only_owner_history(Theirs::name(&m.name)).into());
-        }
-        if let Some(why) = self.removed(machine) {
+        if let Some(why) = self.history_refused(machine) {
             return Err(why);
         }
-        let machine_name = m.name.clone();
+        let machine_name = self.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default();
         if let Some(pane) =
             self.history.iter().find(|(_, v)| &v.machine == machine && &v.session == session).map(|(p, _)| *p)
         {

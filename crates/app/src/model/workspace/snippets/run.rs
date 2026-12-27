@@ -39,7 +39,7 @@ impl Workspace {
     }
 
     /// Hand `command` and Enter to `pane`'s program.
-    fn send_command(&mut self, pane: PaneId, command: &str) {
+    pub(in super::super) fn send_command(&mut self, pane: PaneId, command: &str) {
         let Some(p) = self.panes.get_mut(&pane) else { return };
         let mut bytes = p.screen.encode_paste(command);
         bytes.push(ENTER);
@@ -73,7 +73,7 @@ impl Workspace {
     /// Why `command` wouldn't run as one in `pane`: its lines each run as
     /// they come, or a shell completes at its tab, unless the program there
     /// takes a paste as one.
-    pub(super) fn would_run_in_parts(&self, pane: &Pane, command: &str) -> Option<Said> {
+    pub(in super::super) fn would_run_in_parts(&self, pane: &Pane, command: &str) -> Option<Said> {
         let would_run_in_parts: fn(Said) -> Message = match (command.contains('\n'), command.contains('\t')) {
             (true, _) => says::has_lines,
             (false, true) => says::has_tab,

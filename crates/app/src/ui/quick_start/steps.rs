@@ -40,7 +40,7 @@ pub(super) fn draw_body(c: &mut Canvas, w: &Workspace, guide: &QuickStart, at: R
     y + PAD
 }
 
-/// Top progress bar: five dots, "N of 5", and close `✕`.
+/// Top progress bar: step dots, "N of M", and close `✕`.
 fn draw_header(c: &mut Canvas, step: Step, row: Rect) -> f32 {
     let ui = c.ui();
     let cy = row.y + row.h / 2.0;
@@ -58,7 +58,8 @@ fn draw_header(c: &mut Canvas, step: Step, row: Rect) -> f32 {
     let small = Type { face: Face::UiMedium, size: c.look.ui_size * 11.0 / 13.0, colour: ui.label };
     let label = quick_start::progress(Theirs::number(step.index() + 1), Theirs::number(Step::ALL.len()));
     let label = c.look.show(label);
-    c.text(Rect::new(row.x + 62.0, row.y, 60.0, row.h), small, label);
+    let label_x = row.x + 4.0 + Step::ALL.len() as f32 * 11.0 + 6.0;
+    c.text(Rect::new(label_x, row.y, 60.0, row.h), small, label);
 
     let close = Rect::new(row.right() - 22.0, row.y, 22.0, 22.0);
     let hovered = matches!(c.look.hover, Some(Target::QuickStart(Hit::Close)));
@@ -78,6 +79,7 @@ fn draw_live_status(c: &mut Canvas, w: &Workspace, step: Step, x: f32, y: f32) -
         Step::Folders => quick_start::folders_open(),
         Step::Pins => quick_start::pinned(),
         Step::Groups => quick_start::grouped(),
+        Step::QuickActions => quick_start::quick_actions_open(),
         Step::QuickAgent => return y,
     };
     if !w.quick_start_step_done(step) {
@@ -99,21 +101,32 @@ fn draw_live_status(c: &mut Canvas, w: &Workspace, step: Step, x: f32, y: f32) -
 /// Step-specific interactive content.
 fn draw_step_body(c: &mut Canvas, w: &Workspace, guide: &QuickStart, at: Rect) -> f32 {
     match guide.step {
-        Step::Connect => {
-            let add = Btn { label: commands::connect_machine(), hit: Hit::OpenConnect, primary: false };
-            let below = action_button(c, at, add) + 12.0;
-            language_line::draw(c, w, Rect::new(at.x, below, at.w, 0.0))
-        }
-        Step::Folders if !w.quick_start_step_done(Step::Folders) => {
-            action_button(c, at, Btn { label: quick_start::show_folders(), hit: Hit::ShowFolders, primary: false })
-        }
-        Step::Pins if !w.quick_start_step_done(Step::Pins) && !w.quick_start_step_done(Step::Folders) => {
-            action_button(c, at, Btn { label: quick_start::show_folders(), hit: Hit::ShowFolders, primary: false })
-        }
+        Step::Connect => draw_connect_step(c, w, at),
         Step::Groups => draw_group_diagram(c, at),
         Step::QuickAgent => draw_agent_picker_step(c, w, at),
-        _ => at.y - 6.0,
+        step => step_action_button(w, step).map_or(at.y - 6.0, |btn| action_button(c, at, btn)),
     }
+}
+
+fn draw_connect_step(c: &mut Canvas, w: &Workspace, at: Rect) -> f32 {
+    let add = Btn { label: commands::connect_machine(), hit: Hit::OpenConnect, primary: false };
+    let below = action_button(c, at, add) + 12.0;
+    language_line::draw(c, w, Rect::new(at.x, below, at.w, 0.0))
+}
+
+fn step_action_button(w: &Workspace, step: Step) -> Option<Btn> {
+    let folders_needed = match step {
+        Step::Folders => !w.quick_start_step_done(Step::Folders),
+        Step::Pins => !w.quick_start_step_done(Step::Pins) && !w.quick_start_step_done(Step::Folders),
+        _ => false,
+    };
+    if folders_needed {
+        return Some(Btn { label: quick_start::show_folders(), hit: Hit::ShowFolders, primary: false });
+    }
+    if step == Step::QuickActions && !w.quick_start_step_done(Step::QuickActions) {
+        return Some(Btn { label: quick_start::open_quick_actions(), hit: Hit::OpenQuickActions, primary: false });
+    }
+    None
 }
 
 /// Crisp inline diagram showing dragging one pin onto another to form a group.

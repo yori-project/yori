@@ -20,6 +20,8 @@ pub(super) fn has_tooltip(target: &Target) -> bool {
     match target {
         Target::Shells(hit) => return shells_has_tooltip(*hit),
         Target::Worktrees(_, hit) => return worktrees_has_tooltip(hit),
+        Target::Changes(_, hit) => return changes_has_tooltip(hit),
+        Target::QuickActionsSettings(hit) => return hit.has_tooltip(),
         _ => {}
     }
     matches!(
@@ -31,6 +33,9 @@ pub(super) fn has_tooltip(target: &Target) -> bool {
             | Target::PinUnpin { .. }
             | Target::PinAgent { .. }
             | Target::PinEditor { .. }
+            | Target::QuickAction(..)
+            | Target::QuickGroup(..)
+            | Target::MoreActions(..)
             | Target::GroupTerminal { .. }
             | Target::GroupEditor { .. }
             | Target::EntryPin { .. }
@@ -64,20 +69,34 @@ pub(super) fn has_tooltip(target: &Target) -> bool {
             | Target::FooterNote
             | Target::GitMenu(crate::model::git_menu::Hit::Row { dimmed: true, .. })
             | Target::History(_, super::history::Hit::Resume { dimmed: true, .. })
-            | Target::Changes(_, crate::model::changes::Hit::Actions(crate::model::git_actions::Hit::Menu))
-            | Target::Changes(
-                _,
-                crate::model::changes::Hit::StageAll
-                    | crate::model::changes::Hit::UnstageAll
-                    | crate::model::changes::Hit::Discard(_)
-                    | crate::model::changes::Hit::DiscardHunk(_),
-            )
+    )
+}
+
+fn changes_has_tooltip(hit: &crate::model::changes::Hit) -> bool {
+    use crate::model::changes::Hit;
+    matches!(
+        hit,
+        Hit::Actions(crate::model::git_actions::Hit::Menu)
+            | Hit::StageAll
+            | Hit::UnstageAll
+            | Hit::Discard(_)
+            | Hit::DiscardHunk(_)
     )
 }
 
 fn shells_has_tooltip(hit: crate::model::shells::Hit) -> bool {
     use crate::model::shells::Hit;
     !matches!(hit, Hit::Body | Hit::Pick(_))
+}
+
+/// Whether an open card has what `target`'s tooltip would say, or is where it
+/// would be drawn.
+fn is_suppressed(target: &Target, w: &crate::model::workspace::Workspace) -> bool {
+    let group_open = matches!(
+        target,
+        Target::QuickGroup(id, at, _) if w.win().quick_group.as_ref().is_some_and(|g| g.id == *id && g.at == *at)
+    );
+    group_open || w.quick_actions.menu.is_some()
 }
 
 fn worktrees_has_tooltip(hit: &crate::model::worktrees::Hit) -> bool {
@@ -111,8 +130,11 @@ pub(super) fn completes(s: &Scene, at: (f32, f32), cut: &str) -> bool {
 
 /// Draw the tooltip of what the pointer is over, if it has one: under it,
 /// or over it at the window's foot, kept inside the window.
-pub(super) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts) {
+pub(super) fn draw(s: &mut Scene, w: &crate::model::workspace::Workspace, look: &Look, fonts: &mut Fonts) {
     let Some(target) = &look.hover else { return };
+    if is_suppressed(target, w) {
+        return;
+    }
     let completes = has_tooltip(target)
         || matches!(target, Target::Session { .. })
             && s.hits.iter().any(|h| &h.target == target && h.label.text().contains(" · "));
@@ -145,5 +167,24 @@ pub(super) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts) {
             colour: ui.text,
             text,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::has_tooltip;
+    use crate::model::layout::{PaneId, Rect};
+    use crate::model::quick_actions::{Builtin, Placed};
+    use crate::model::workspace::quick_actions::{MoreAnchor, PressedAt};
+    use crate::ui::scene::Target;
+
+    #[test]
+    fn quick_action_targets_have_tooltips() {
+        let pane = PaneId(1);
+        let at = PressedAt::PaneBar(pane);
+        let rect = Rect::new(10.0, 10.0, 26.0, 26.0);
+        assert!(has_tooltip(&Target::QuickAction(Placed::Builtin(Builtin::Find), at.clone())));
+        assert!(has_tooltip(&Target::QuickGroup("agents".into(), at, rect)));
+        assert!(has_tooltip(&Target::MoreActions(MoreAnchor::Pane(pane), rect)));
     }
 }

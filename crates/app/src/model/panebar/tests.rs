@@ -158,5 +158,83 @@ fn a_note_leaves_the_title_its_least_share_before_pieces_drop() {
 fn the_order_is_the_gates() {
     // Close and the chat button aren't in it: they never drop.
     let order: Vec<&str> = DROP_ORDER.iter().skip(2).map(|p| p.as_str()).collect();
-    assert_eq!(order, ["folder", "diff", "members", "ports", "branch", "invite", "zoom", "split"]);
+    assert_eq!(
+        order,
+        [
+            "folder",
+            "diff",
+            "quick_actions_inline",
+            "members",
+            "ports",
+            "branch",
+            "invite",
+            "quick_actions_menu",
+            "zoom",
+            "split",
+        ]
+    );
+}
+
+#[test]
+fn dropping_inline_quick_actions_leaves_the_overflow_menu_until_its_turn() {
+    let w = Widths {
+        fixed: 60.0,
+        title: 80.0,
+        note: 0.0,
+        pieces: vec![
+            (Piece::Diff, 40.0),
+            (Piece::QuickActionsInline, 100.0),
+            (Piece::Branch, 40.0),
+            (Piece::Invite, 20.0),
+            (Piece::QuickActionsMenu, 35.0),
+            (Piece::Split, 20.0),
+        ],
+    };
+    // Full width (60 + 80 + 40 + 100 + 40 + 20 + 20 = 360): inline shown, menu absent.
+    let wide = fit(&w, 360.0);
+    assert!(wide.shown.contains(&Piece::QuickActionsInline));
+    assert!(!wide.shown.contains(&Piece::QuickActionsMenu));
+    assert!(wide.dropped.is_empty());
+
+    // Diff drops first, inline still fits at 320.
+    let no_diff = fit(&w, 320.0);
+    assert_eq!(no_diff.dropped, [Piece::Diff]);
+    assert!(no_diff.shown.contains(&Piece::QuickActionsInline));
+
+    // One pixel narrower: inline drops and folds into the narrower menu trigger (35 px),
+    // saving 65 px so branch, invite, menu and split all stay.
+    let folded = fit(&w, 319.0);
+    assert_eq!(folded.dropped, [Piece::Diff, Piece::QuickActionsInline]);
+    assert!(!folded.shown.contains(&Piece::QuickActionsInline));
+    assert!(folded.shown.contains(&Piece::QuickActionsMenu));
+    assert!(folded.shown.contains(&Piece::Branch));
+    assert!(folded.shown.contains(&Piece::Invite));
+
+    // Narrower still: Branch and Invite drop before the menu trigger, which drops before Split.
+    let tight = fit(&w, 165.0);
+    assert_eq!(
+        tight.dropped,
+        [Piece::Diff, Piece::QuickActionsInline, Piece::Branch, Piece::Invite, Piece::QuickActionsMenu,]
+    );
+    assert_eq!(tight.shown, [Piece::Split]);
+}
+
+#[test]
+fn a_single_quick_action_stays_inline_instead_of_folding_into_same_width_menu() {
+    let w = Widths {
+        fixed: 60.0,
+        title: 80.0,
+        note: 0.0,
+        pieces: vec![
+            (Piece::QuickActionsInline, 35.0),
+            (Piece::Branch, 40.0),
+            (Piece::QuickActionsMenu, 35.0),
+            (Piece::Split, 20.0),
+        ],
+    };
+    // Dropping Branch frees space; the single quick action stays inline (not replaced by ⚡).
+    let narrow = fit(&w, 195.0);
+    assert_eq!(narrow.dropped, [Piece::Branch]);
+    assert!(narrow.shown.contains(&Piece::QuickActionsInline));
+    assert!(!narrow.shown.contains(&Piece::QuickActionsMenu));
 }

@@ -230,6 +230,7 @@ mod linux {
 #[cfg(target_os = "macos")]
 mod macos {
     use super::{Event, FOLDERS, Loaded};
+    use crate::model::quick_actions::icon_file;
     use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd};
     use std::path::{Path, PathBuf};
 
@@ -279,7 +280,12 @@ mod macos {
 
         pub fn watch_files(&mut self, config: &Path, loaded: &Loaded) {
             let mut paths = folders(config);
-            paths.extend(["settings.toml", "keys.toml", crate::model::snippets::FILE].map(|file| config.join(file)));
+            paths.extend(
+                ["settings.toml", "keys.toml", crate::model::snippets::FILE, crate::model::quick_actions::FILE]
+                    .map(|file| config.join(file)),
+            );
+            let icons = crate::config::action_icons::files(config);
+            paths.extend(icons.into_iter().map(|name| config.join(icon_file::FOLDER).join(name)));
             paths.extend(loaded.themes.iter().map(|t| config.join("themes").join(format!("{}.toml", t.id))));
             paths.extend(loaded.language_files.iter().map(|file| file.path.clone()));
             self.rewatch(&paths);

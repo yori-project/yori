@@ -98,6 +98,19 @@ impl Workspace {
         Some((entry, state))
     }
 
+    /// The editor [`Workspace::pin_editor`] gives `machine`, or why it can't
+    /// open anything there. One that only needs the machine's address can.
+    pub(super) fn usable_editor(&self, machine: &MachineId) -> Result<(&Entry, EditorState), Said> {
+        let Some((entry, state)) = self.pin_editor(machine) else {
+            return Err(self.why_no_editor());
+        };
+        let name = self.machines.get(machine).map(|m| m.name.as_str()).unwrap_or_default();
+        match state {
+            EditorState::CantTakePort => Err(cant_take_port(&entry.name, name)),
+            EditorState::Ready | EditorState::NeedsAddress => Ok((entry, state)),
+        }
+    }
+
     /// Open `folders` on `machine` in the editor,
     /// as [`Workspace::pin_editor`] says: the editor's own command on this
     /// machine, through its login shell; for another machine, its remote
@@ -106,13 +119,9 @@ impl Workspace {
     pub(super) fn open_in_editor(&mut self, machine: &MachineId, folders: Vec<PathBuf>) -> Result<(), Said> {
         let local = self.machines.local_id().clone();
         let name = self.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default();
-        let Some((entry, state)) = self.pin_editor(machine).map(|(e, s)| (e.clone(), s)) else {
-            return Err(self.why_no_editor());
-        };
-        match state {
-            EditorState::NeedsAddress => return self.open_ssh_card(machine, folders),
-            EditorState::CantTakePort => return Err(cant_take_port(&entry.name, &name)),
-            EditorState::Ready => {}
+        let (entry, state) = self.usable_editor(machine).map(|(e, s)| (e.clone(), s))?;
+        if state == EditorState::NeedsAddress {
+            return self.open_ssh_card(machine, folders);
         }
         let installed = self.installs.of(&local).ok_or_else(refusals::editors_unknown)?.clone();
         let ssh = self.machines.get(machine).and_then(|m| m.ssh.clone());

@@ -10,6 +10,17 @@ use crate::language::{Said, Theirs};
 use crate::model::pane::InputError;
 use yori_client::Pins;
 
+/// How the daemon is reached.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Daemon {
+    /// Connecting (and starting it if none runs).
+    Connecting,
+    /// Connected.
+    Connected,
+    /// It can't be reached, and why (`yori` isn't installed: the window says how to fix it).
+    Unavailable(String),
+}
+
 impl Workspace {
     /// How machine `machine` is reached now (its client's state): its
     /// sessions are dimmed while it doesn't answer, and its panes

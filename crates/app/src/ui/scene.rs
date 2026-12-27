@@ -121,6 +121,8 @@ pub struct Scene {
     /// How far the settings tab's App section really scrolled, when it
     /// was drawn.
     pub app_settings: Option<super::form::AppScroll>,
+    /// Settings → Quick actions as drawn, for what is dragged there.
+    pub(super) quick_actions: Option<super::quick_actions_settings::Drawn>,
     /// Catalogue keyboard order and the scroll offset that reveals each control.
     pub(super) extension_controls: Vec<(crate::panel::Hit, f32)>,
     /// The settings tab's rows, as drawn (`state`'s `settings.rows`).

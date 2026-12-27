@@ -108,8 +108,11 @@ impl Workspace {
     /// Whether pane `pane`'s bar drags: a tab of
     /// one pane drags its tab; a pane of a split lifts where it may move.
     pub fn pane_lifts(&self, pane: PaneId) -> bool {
+        if self.viewers.contains_key(&pane) {
+            return false;
+        }
         match self.layout.tab_of(pane) {
-            Some(t) if t.root.panes().len() == 1 => self.tab_key(t.id).is_some(),
+            Some(t) if self.terminal_count(t) == 1 => self.tab_key(t.id).is_some(),
             Some(_) => self.lifts(pane).is_ok(),
             None => false,
         }
@@ -124,7 +127,7 @@ impl Workspace {
             return Err(refusals::only_session_panes().into());
         };
         let Some(tab) = self.layout.tab_of(pane).map(|t| t.id) else { return Err(refusals::pane_closed().into()) };
-        if self.layout.tab(tab).is_some_and(|t| t.root.panes().len() < 2) {
+        if self.layout.tab(tab).is_some_and(|t| self.terminal_count(t) < 2) {
             return Err(refusals::only_pane().into());
         }
         let Some(stab) = self.tab_key(tab) else { return Err(refusals::only_session_panes().into()) };
@@ -218,6 +221,13 @@ impl Workspace {
         let value = self.layout.ratio(tab, path);
         self.layout.set_ratio(tab, path, old);
         let (true, Some(value)) = (fits, value) else { return };
+        if self.resize_viewer(tab, path, value) {
+            return;
+        }
+        self.set_session_ratio(place, stab, path, value);
+    }
+
+    fn set_session_ratio(&mut self, place: Place, stab: STabId, path: &[bool], value: f32) {
         let Some(split) = self.shown_tabs(&place).iter().find(|t| t.id == stab).and_then(|t| t.root.split_at(path))
         else {
             return;

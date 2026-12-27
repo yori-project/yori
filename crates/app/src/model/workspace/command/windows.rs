@@ -35,9 +35,11 @@ impl Workspace {
                 Ok(())
             }
             // The window runs them: they write in the config folder.
-            Command::SwitchTheme | Command::FavouriteAgent | Command::EditLanguageFile => {
-                Err(refusals::needs_window().into())
-            }
+            Command::SwitchTheme
+            | Command::FavouriteAgent
+            | Command::EditLanguageFile
+            | Command::AddQuickActionIcon => Err(refusals::needs_window().into()),
+            Command::RunQuickAction => self.run_quick_action_id(args).map(|_| ()).map_err(Said::AsSent),
             Command::NewTab => self.new_tab_in_session(Run::Shell),
             Command::NewSession => self.new_session(Run::Shell),
             other => self.window_nav_command(other, args),

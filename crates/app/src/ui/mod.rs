@@ -45,6 +45,7 @@ mod gitpicker;
 pub mod gpu;
 mod handover;
 pub mod history;
+mod icon_chooser;
 mod ime;
 pub mod input;
 pub mod jump;
@@ -76,6 +77,10 @@ mod pointer_down;
 mod pointer_move;
 mod pointer_shape;
 mod pointer_up;
+pub(crate) mod quick_actions;
+pub(crate) mod quick_actions_group;
+mod quick_actions_keys;
+mod quick_actions_settings;
 mod quick_start;
 pub mod reopen;
 mod row_look;
@@ -99,6 +104,7 @@ mod target_command;
 pub mod terminal;
 pub mod text;
 mod tooltip;
+pub(crate) mod top_bar_actions;
 mod update_pill;
 mod usage;
 mod user_event;
@@ -314,6 +320,8 @@ pub struct App {
     settings_file: String,
     /// `snippets.toml`'s, likewise.
     snippets_file: String,
+    /// `actions.toml`'s, likewise.
+    quick_actions_file: String,
     /// The last key pressed in the snippets' form, and the last clicks.
     snippet_press: Option<snippets::PressedIn>,
     snippet_clicks: Option<snippets::FieldClicks>,

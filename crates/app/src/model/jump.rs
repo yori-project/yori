@@ -210,7 +210,8 @@ impl Jump {
             return;
         };
         let at = self.results.iter().position(|f| self.candidates[f.item].item.target == kept.target);
-        self.selected = match (at, matches!(kept.target, Target::Snippet(_))) {
+        let guarded = matches!(kept.target, Target::Snippet(_) | Target::QuickAction { .. });
+        self.selected = match (at, guarded) {
             (Some(at), true) => Some(at).filter(|at| self.result(*at) == Some(&kept)),
             (None, true) => None,
             (at, false) => at.or(self.selected),
@@ -238,7 +239,10 @@ impl Jump {
     /// The whole command of the snippet Enter runs, if it is one.
     pub fn selected_snippet(&self) -> Option<&str> {
         let item = self.selected_item()?;
-        item.detail.as_ref().filter(|_| matches!(item.target, Target::Snippet(_))).map(Shown::text)
+        item.detail
+            .as_ref()
+            .filter(|_| matches!(item.target, Target::Snippet(_) | Target::QuickAction { snippet: true, .. }))
+            .map(Shown::text)
     }
 
     /// Type `text` at the end of the query (at most [`MAX_QUERY`]

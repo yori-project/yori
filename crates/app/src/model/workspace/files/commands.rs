@@ -8,7 +8,7 @@ use crate::language::Said;
 use crate::language::Theirs;
 use crate::language::messages::refusals;
 use crate::model::machines::MachineId;
-use yori_client::{PinEdit, PinId, PinItem};
+use yori_client::{OpenFile, OpenPlacement, PinEdit, PinId, PinItem};
 
 /// The `i`th argument of `command`, or how the command is used.
 fn arg(command: Command, args: &[String], i: usize) -> Result<String, Said> {
@@ -19,7 +19,7 @@ fn arg(command: Command, args: &[String], i: usize) -> Result<String, Said> {
 fn usage(command: Command) -> Said {
     let takes = match command {
         Command::ToggleFolder => "<machine> [folder] [pin]",
-        Command::OpenFile => "<machine> <file>",
+        Command::OpenFile => "<machine> <file> [line[-end_line]] [--split|--tab] [--background]",
         Command::CopyPath => "<machine> <path>",
         Command::NewTerminalIn | Command::Pin => "<machine> <folder>",
         Command::GroupPin => "<machine> <pin> <onto>",
@@ -33,64 +33,60 @@ fn usage(command: Command) -> Said {
 impl Workspace {
     /// The folder tree's commands.
     pub(in super::super) fn folder_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
-        let arg = |i: usize| arg(command, args, i);
+        if command == Command::RefreshFolders {
+            self.read_folders_again(false);
+            return Ok(());
+        }
+        let id = self.owned_machine(&arg(command, args, 0)?)?;
         match command {
-            Command::ToggleFolders => {
-                let id = self.owned_machine(&arg(0)?)?;
-                self.toggle_folders(&id);
-                Ok(())
-            }
-            Command::ToggleFolder => self.toggle_folder_command(args),
+            Command::ToggleFolders => self.toggle_folders(&id),
+            Command::ToggleFolder => return self.toggle_folder_command(&id, args),
             Command::ToggleHidden => {
-                let id = self.owned_machine(&arg(0)?)?;
                 let tree = self.files.tree(&id);
                 tree.hidden = !tree.hidden;
                 self.layout_changed = true;
-                Ok(())
             }
-            Command::RefreshFolders => {
-                self.read_folders_again(false);
-                Ok(())
+            Command::OpenFile | Command::CopyPath | Command::NewTerminalIn => {
+                return self.path_command(command, &id, args);
             }
-            Command::OpenFile => {
-                let id = self.owned_machine(&arg(0)?)?;
-                self.open_file(&id, &tree_path(&arg(1)?))
-            }
-            Command::CopyPath => {
-                let id = self.owned_machine(&arg(0)?)?;
-                let full = self.full_path(&id, &tree_path(&arg(1)?));
-                self.copy_out = Some(full.display().to_string());
-                Ok(())
-            }
-            Command::NewTerminalIn => self.new_terminal_in_command(args),
             other => unreachable!("`{}` is another group's", other.id()),
         }
+        Ok(())
     }
 
-    /// `folder.new-terminal <machine> <folder>`: a terminal tab there,
-    /// once where that folder is is known.
-    fn new_terminal_in_command(&mut self, args: &[String]) -> Result<(), Said> {
-        let arg = |i: usize| arg(Command::NewTerminalIn, args, i);
-        let id = self.owned_machine(&arg(0)?)?;
-        let full = self.full_path(&id, &tree_path(&arg(1)?));
-        if full.is_relative() {
-            return Err(refusals::folder_unknown().into());
+    fn path_command(&mut self, command: Command, id: &MachineId, args: &[String]) -> Result<(), Said> {
+        let path = tree_path(&arg(command, args, 1)?);
+        match command {
+            Command::OpenFile => {
+                let file = file_options(path, &args[2..]).ok_or_else(|| usage(command))?;
+                self.user_file(id, file)
+            }
+            Command::CopyPath => {
+                self.copy_out = Some(self.full_path(id, &path).display().to_string());
+                Ok(())
+            }
+            Command::NewTerminalIn => {
+                let full = self.full_path(id, &path);
+                if full.is_relative() {
+                    return Err(refusals::folder_unknown().into());
+                }
+                self.new_terminal_in(id, &full)
+            }
+            other => unreachable!("`{}` needs no path", other.id()),
         }
-        self.new_terminal_in(&id, &full)
     }
 
     /// `folder.toggle <machine> [path] [pin]`: a folder of the machine's
     /// folder tree, or, given a pin (by its folder or name), of that
     /// pin's tree.
-    fn toggle_folder_command(&mut self, args: &[String]) -> Result<(), Said> {
-        let id = self.owned_machine(&arg(Command::ToggleFolder, args, 0)?)?;
+    fn toggle_folder_command(&mut self, id: &MachineId, args: &[String]) -> Result<(), Said> {
         let path = tree_path(args.get(1).map(String::as_str).unwrap_or(""));
         match args.get(2) {
             Some(pin) => {
-                let pin = self.pin_named(&id, pin)?.id;
-                self.toggle_pin_folder(&id, pin, &path)
+                let pin = self.pin_named(id, pin)?.id;
+                self.toggle_pin_folder(id, pin, &path)
             }
-            None => self.toggle_folder(&id, &path),
+            None => self.toggle_folder(id, &path),
         }
     }
 
@@ -219,4 +215,37 @@ impl Workspace {
         }
         Ok(())
     }
+}
+
+fn file_options(path: String, args: &[String]) -> Option<OpenFile> {
+    let mut file = OpenFile { path, ..OpenFile::default() };
+    for arg in args {
+        apply_file_option(&mut file, arg)?;
+    }
+    if file.placement == OpenPlacement::Unspecified {
+        file.placement = OpenPlacement::Tab;
+    }
+    Some(file)
+}
+
+fn apply_file_option(file: &mut OpenFile, arg: &str) -> Option<()> {
+    match arg {
+        "--split" if file.placement == OpenPlacement::Unspecified => file.placement = OpenPlacement::Split,
+        "--tab" if file.placement == OpenPlacement::Unspecified => file.placement = OpenPlacement::Tab,
+        "--background" if file.focus.is_none() => file.focus = Some(false),
+        range if file.line.is_none() => {
+            let (line, end) = line_range(range)?;
+            file.line = Some(line);
+            file.end_line = Some(end);
+        }
+        _ => return None,
+    }
+    Some(())
+}
+
+fn line_range(range: &str) -> Option<(u32, u32)> {
+    let (first, last) = range.split_once('-').unwrap_or((range, range));
+    let line = first.parse().ok()?;
+    let end = last.parse().ok()?;
+    (line > 0 && end >= line).then_some((line, end))
 }
