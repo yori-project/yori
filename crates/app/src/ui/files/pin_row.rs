@@ -22,8 +22,9 @@ use crate::model::workspace::quick_actions::{ActionRow, MoreAnchor, PressedAt, Q
 use std::path::Path;
 use yori_client::{GroupId, PinId, PinItem};
 
-/// A quick action's button, and the gap between two.
+/// A quick action's button, a group's wider button, and the gap between two.
 const BUTTON: f32 = 22.0;
+const GROUP_BUTTON: f32 = 28.0;
 const BUTTON_GAP: f32 = 2.0;
 
 /// The pin a row draws.
@@ -142,19 +143,22 @@ pub(super) fn place_buttons(w: &Workspace, row: &ActionRow, rect: Rect, name: &s
     if count == 0 {
         return PlacedRow(Vec::new());
     }
-    let total_w = count as f32 * BUTTON + (count.saturating_sub(1)) as f32 * BUTTON_GAP;
+    let width_of = |b: &QuickButton| if b.does.is_group() { GROUP_BUTTON } else { BUTTON };
+    let buttons_w: f32 = inline.iter().map(width_of).sum::<f32>() + if overflow.is_empty() { 0.0 } else { BUTTON };
+    let total_w = buttons_w + (count.saturating_sub(1)) as f32 * BUTTON_GAP;
     let start_x = rect.right() - 4.0 - total_w;
     let y = rect.y + (rect.h - BUTTON) / 2.0;
     let mut slots = Vec::with_capacity(count);
     let mut x = start_x;
     for button in inline {
-        let slot_rect = Rect::new(x, y, BUTTON, BUTTON);
+        let w = width_of(&button);
+        let slot_rect = Rect::new(x, y, w, BUTTON);
         let target = match (&button.placed, button.does.is_group()) {
             (Placed::Action(id), true) => Target::QuickGroup(id.clone(), at.clone(), slot_rect),
             _ => Target::QuickAction(button.placed.clone(), at.clone()),
         };
         slots.push(PlacedSlot { rect: slot_rect, target, tip: button.tip.clone(), button: Some(button) });
-        x += BUTTON + BUTTON_GAP;
+        x += w + BUTTON_GAP;
     }
     if !overflow.is_empty() {
         let slot_rect = Rect::new(x, y, BUTTON, BUTTON);
@@ -193,7 +197,7 @@ fn draw_placed_button(c: &mut Canvas, rect: Rect, button: &QuickButton, hovered:
     draw_action_look(c, &button.look, icon, dimmed);
     if button.does.is_group() {
         let caret = if dimmed { ui.muted.with_alpha(0.45) } else { ui.secondary };
-        draw_caret_down(c.s, rect.right() - 4.0, rect.bottom() - 4.0, caret);
+        draw_caret_down(c.s, rect.right() - 5.5, rect.y + rect.h / 2.0, caret);
     }
 }
 
