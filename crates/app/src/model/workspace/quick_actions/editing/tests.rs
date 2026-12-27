@@ -167,7 +167,7 @@ fn two_let_go_together_are_a_group_with_its_name_ready_to_type() {
 }
 
 #[test]
-fn an_action_with_no_name_typed_is_called_what_it_does() {
+fn clearing_a_groups_name_leaves_it_empty_while_other_actions_keep_their_own_name() {
     let mut page = Page::of(TEXT);
     page.select(RowAt::top(Placed::Action("g".into())));
     page.w.type_quick_action_name(|input| {
@@ -175,7 +175,7 @@ fn an_action_with_no_name_typed_is_called_what_it_does() {
         input.editor.insert_text("  ");
     });
     page.settle();
-    assert_eq!(page.rows(), "New group (Changes) (Crush) Codex Worktrees");
+    assert_eq!(page.rows(), " (Changes) (Crush) Codex Worktrees");
 }
 
 #[test]

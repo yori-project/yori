@@ -111,6 +111,7 @@ impl Workspace {
         let command = self.command_of(&does);
         let name = label.clone().unwrap_or_else(|| self.own_name(&does, spot));
         let ready = match &label {
+            Some(label) if label.is_empty() && does.is_group() => Said::AsSent("Group".into()),
             Some(label) => Said::AsSent(labelled(label, spot)),
             None => self.own_tip(&does, spot, dimmed.is_some()),
         };
@@ -178,13 +179,12 @@ impl Workspace {
             }
             Placed::Panel(panel) => Some((Some(panel_title(*panel).into()), Does::Panel(*panel))),
             Placed::Snippet(id) => {
-                let name = self.snippets.find(id).map_or_else(|| id.clone(), |s| s.name.clone());
-                let does = Does::Snippet {
-                    id: id.clone(),
-                    runs: Runs::Sent,
-                    icon: ChosenIcon::Glyph(Glyph::Bolt),
-                    tint: Tint::Lime,
-                };
+                let snippet = self.snippets.find(id);
+                let name = snippet.map_or_else(|| id.clone(), |s| s.name.clone());
+                let runs =
+                    if snippet.is_some_and(|s| s.targeting.new_tab()) { Runs::In(Opens::NewTab) } else { Runs::Sent };
+                let does =
+                    Does::Snippet { id: id.clone(), runs, icon: ChosenIcon::Glyph(Glyph::Bolt), tint: Tint::Lime };
                 Some((Some(name), does))
             }
             Placed::Extension(repo) => {

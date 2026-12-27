@@ -86,7 +86,9 @@ impl QuickActions {
 
     /// What `surface`, or its group `parent`, is called.
     pub fn place_name(&self, surface: Surface, parent: Option<&str>) -> String {
-        let group = parent.and_then(|p| self.find(p)).map(|a| a.definition.label.clone());
+        let group = parent
+            .and_then(|p| self.find(p))
+            .map(|a| if a.definition.label.is_empty() { "group".into() } else { a.definition.label.clone() });
         group.unwrap_or_else(|| surface.label().into())
     }
 

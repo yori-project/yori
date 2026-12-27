@@ -57,21 +57,15 @@ pub(crate) fn draw_group_menu(s: &mut Scene, w: &Workspace, menu: &GroupMenu, lo
     if menu.pinned {
         s.unnamed_area(Rect::new(0.0, 0.0, ww, wh), Target::GroupMenu(GroupHit::Outside));
     }
-    let title = w.group_label(&menu.id).unwrap_or_else(|| "Group".into());
-    let height = PAD + HEADER + rows.len() as f32 * ROW + PAD;
+    let title = w.group_label(&menu.id).unwrap_or_default();
+    let head = if title.is_empty() { 0.0 } else { HEADER };
+    let height = PAD + head + rows.len() as f32 * ROW + PAD;
     let card = group_card_rect(menu, (ww, wh), height);
     let bridge = vertical_bridge(menu.anchor, card);
     s.unnamed_area(bridge, Target::GroupMenu(GroupHit::Card));
     let selected = w.group_menu_selected_index(&rows);
     let mut canvas = Canvas { s, look, fonts };
-    let spec = CardSpec {
-        card,
-        title: &title,
-        rows: &rows,
-        selected,
-        is_flyout: false,
-        here: menu.at.machine().is_none_or(|m| m == w.machines.local_id()),
-    };
+    let spec = CardSpec { card, title: &title, rows: &rows, selected, is_flyout: false };
     draw_card_contents(&mut canvas, &spec);
 }
 
@@ -90,21 +84,15 @@ pub(crate) fn draw_flyout_card(s: &mut Scene, w: &Workspace, ctx: &FlyoutContext
         return;
     }
     let (ww, wh) = s.size;
-    let title = w.group_label(&ctx.flyout.id).unwrap_or_else(|| "Group".into());
-    let height = PAD + HEADER + rows.len() as f32 * ROW + PAD;
+    let title = w.group_label(&ctx.flyout.id).unwrap_or_default();
+    let head = if title.is_empty() { 0.0 } else { HEADER };
+    let height = PAD + head + rows.len() as f32 * ROW + PAD;
     let card = flyout_card_rect(ctx.parent_card, ctx.flyout.row_rect, WinSize { w: ww, h: wh }, height);
     let bridge = horizontal_bridge(ctx.parent_card, ctx.flyout.row_rect, card);
     s.unnamed_area(bridge, Target::GroupMenu(GroupHit::FlyoutCard));
     let selected = ctx.flyout.selected_index(&rows);
     let mut canvas = Canvas { s, look, fonts };
-    let spec = CardSpec {
-        card,
-        title: &title,
-        rows: &rows,
-        selected,
-        is_flyout: true,
-        here: ctx.at.machine().is_none_or(|m| m == w.machines.local_id()),
-    };
+    let spec = CardSpec { card, title: &title, rows: &rows, selected, is_flyout: true };
     draw_card_contents(&mut canvas, &spec);
 }
 
@@ -114,7 +102,6 @@ struct CardSpec<'a> {
     rows: &'a [QuickButton],
     selected: Option<usize>,
     is_flyout: bool,
-    here: bool,
 }
 
 fn draw_card_contents(c: &mut Canvas, spec: &CardSpec<'_>) {
@@ -124,22 +111,24 @@ fn draw_card_contents(c: &mut Canvas, spec: &CardSpec<'_>) {
     c.s.unnamed_area(spec.card, Target::GroupMenu(card_hit));
     let inner = spec.card.x + PAD;
     let room = WIDTH - 2.0 * PAD;
-    let header_text = spec.title.to_uppercase();
-    let small = c.look.ui_size * 11.0 / 13.0;
-    let fitted = c.fonts.fit_spaced(
-        Face::UiSemibold,
-        (small, menu_look::LETTER_SPACING),
-        c.look.show(Said::AsSent(header_text)),
-        room - 16.0,
-    );
-    menu_look::label(c.s, c.look, c.fonts, Rect::new(inner + 8.0, spec.card.y + PAD, 0.0, HEADER), fitted);
-    let mut y = spec.card.y + PAD + HEADER;
+    let mut y = spec.card.y + PAD;
+    if !spec.title.is_empty() {
+        let header_text = spec.title.to_uppercase();
+        let small = c.look.ui_size * 11.0 / 13.0;
+        let fitted = c.fonts.fit_spaced(
+            Face::UiSemibold,
+            (small, menu_look::LETTER_SPACING),
+            c.look.show(Said::AsSent(header_text)),
+            room - 16.0,
+        );
+        menu_look::label(c.s, c.look, c.fonts, Rect::new(inner + 8.0, y, 0.0, HEADER), fitted);
+        y += HEADER;
+    }
     for (i, button) in spec.rows.iter().enumerate() {
         let fp = button.fingerprint();
         let hit = if spec.is_flyout { GroupHit::FlyoutItem(i, fp) } else { GroupHit::Item(i, fp) };
         let row = Rect::new(inner, y, room, ROW);
-        let item =
-            ItemRow { row, button, target: Target::GroupMenu(hit), is_sel: spec.selected == Some(i), here: spec.here };
+        let item = ItemRow { row, button, target: Target::GroupMenu(hit), is_sel: spec.selected == Some(i) };
         draw_item_row(c, &item);
         y += ROW;
     }
@@ -150,36 +139,18 @@ struct ItemRow<'a> {
     button: &'a QuickButton,
     target: Target,
     is_sel: bool,
-    here: bool,
 }
 
 fn draw_item_row(c: &mut Canvas, item: &ItemRow<'_>) {
-    let (row, button, is_sel, here) = (item.row, item.button, item.is_sel, item.here);
+    let (row, button, is_sel) = (item.row, item.button, item.is_sel);
     let ui = c.ui();
     let base = c.look.ui_size;
-    let small = base * 11.0 / 13.0;
     let hovered = c.look.hover.as_ref() == Some(&item.target);
     let dimmed = button.dimmed.is_some();
     menu_look::row(c.s, ui, row, Lit::of(!dimmed && is_sel, !dimmed && hovered));
     let icon = Rect::new(row.x + 8.0, row.y + (ROW - 16.0) / 2.0, 16.0, 16.0);
     draw_action_look(c, &button.look, icon, dimmed);
-    let hint = button.kind_hint(here);
-    let mut right = row.right() - 8.0;
-    if !hint.is_empty() {
-        let hw = c.fonts.measure(Face::Ui, small, hint);
-        let hx = right - hw;
-        let hb = baseline(c.fonts, Face::Ui, small, row.y, ROW);
-        c.s.items.push(Item::Text {
-            x: hx,
-            baseline: hb,
-            face: Face::Ui,
-            size: small,
-            spacing: 0.0,
-            colour: ui.label.with_alpha(if dimmed { 0.5 } else { 0.85 }),
-            text: c.look.show(Said::AsSent(hint.to_string())),
-        });
-        right = hx - 8.0;
-    }
+    let right = row.right() - 8.0;
     let colour = if dimmed {
         ui.muted.with_alpha(0.55)
     } else if is_sel || hovered {

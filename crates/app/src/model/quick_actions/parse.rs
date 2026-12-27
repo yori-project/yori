@@ -6,7 +6,7 @@
 use super::icon_file::is_icon_file;
 use super::{
     Action, Agent, Builtin, ChosenIcon, Definition, Does, FILE, Glyph, MAX_ACTIONS, MAX_PLACED, Machines, Opens, Panel,
-    Placed, Runs, Surfaces, Tint, kept_label, read_lists,
+    Placed, Runs, Surfaces, Tint, kept_group_label, kept_label, read_lists,
 };
 use crate::language::Said;
 use crate::model::Problem;
@@ -125,9 +125,15 @@ impl Entry<'_> {
     /// What it says, and what in that couldn't be used but is made up for.
     /// An error costs the entry.
     fn definition(&self) -> Result<(Definition, Vec<Problem>), Problem> {
-        let label = kept_label(self.needed("label")?).map_err(|why| self.problem("label", why))?;
+        let kind = self.needed("kind")?;
+        let label = if kind == "group" {
+            kept_group_label(self.text_of("label")?.unwrap_or_default())
+        } else {
+            kept_label(self.needed("label")?)
+        }
+        .map_err(|why| self.problem("label", why))?;
         let mut problems = Vec::new();
-        let does = self.does_of(self.needed("kind")?, &mut problems)?;
+        let does = self.does_of(kind, &mut problems)?;
         Ok((Definition { label, does, machines: self.machines()? }, problems))
     }
 

@@ -60,7 +60,7 @@ fn identity(c: &mut Canvas, w: &Workspace, draft: &QuickActionDraft, at: Rect) -
     }
     let field = Field {
         input: &draft.label,
-        placeholder: if draft.does.is_group() { "Group name" } else { &draft.own_name },
+        placeholder: if draft.does.is_group() { "Group name (optional)" } else { &draft.own_name },
         label: "Name",
         hit: Hit::NameField,
         focused: w.quick_actions_shown() && w.quick_actions.keys == KeysIn::Name,

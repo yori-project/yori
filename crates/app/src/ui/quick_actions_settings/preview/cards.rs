@@ -34,6 +34,8 @@ struct Row<'a> {
     does: Hit,
     /// Its key in the `+` menu.
     digit: Option<usize>,
+    /// Show the action's kind hint (`+` menu only, not group dropdowns).
+    show_hint: bool,
 }
 
 /// Draw the card the pointer has open, over everything.
@@ -48,7 +50,8 @@ pub(in super::super) fn open_card(c: &mut Canvas, w: &Workspace) {
     let (title, rows): (Option<String>, Vec<RowAt>) = match &card {
         Card::Group(handle) => {
             let rows = all.items(shot.surface, Some(handle)).iter().map(|p| RowAt::child(handle, p.clone()));
-            (Some(all.place_name(shot.surface, Some(handle))), rows.collect())
+            let title = all.find(handle).map(|a| a.definition.label.clone()).filter(|s| !s.is_empty());
+            (title, rows.collect())
         }
         Card::More => {
             let from = if shot.surface.is_row() { INLINE } else { 0 };
@@ -77,7 +80,7 @@ pub(in super::super) fn open_card(c: &mut Canvas, w: &Workspace) {
         draw_row(
             c,
             shot,
-            Row { placed: &row.placed, does, digit: None },
+            Row { placed: &row.placed, does, digit: None, show_hint: false },
             Rect::new(at.x + PAD, y, at.w - 2.0 * PAD, ROW),
         );
         y += ROW;
@@ -158,7 +161,7 @@ fn plus_row(c: &mut Canvas, shot: Shot, placed: &Placed, digit: Option<usize>, a
         }
         _ => Hit::PreviewButton(RowAt::top(placed.clone())),
     };
-    draw_row(c, shot, Row { placed, does, digit }, at);
+    draw_row(c, shot, Row { placed, does, digit, show_hint: true }, at);
 }
 
 fn draw_row(c: &mut Canvas, shot: Shot, row: Row, at: Rect) {
@@ -180,11 +183,15 @@ fn draw_row(c: &mut Canvas, shot: Shot, row: Row, at: Rect) {
         draw_chevron_right(c.s, right - 4.0, mid, ui.label);
         right -= 14.0;
     }
-    let quiet = set(c, Face::Ui, 11.0, ui.label);
-    let hint = shot.all.kind_of(row.placed).label().to_lowercase();
     let from = icon.right() + 10.0;
-    let end = right_text(c, Rect::new(from, at.y, (right - from).max(0.0), at.h), quiet, &hint) - 8.0;
+    let end = if row.show_hint {
+        let quiet = set(c, Face::Ui, 11.0, ui.label);
+        let hint = shot.all.kind_of(row.placed).label().to_lowercase();
+        right_text(c, Rect::new(from, at.y, (right - from).max(0.0), at.h), quiet, &hint) - 8.0
+    } else {
+        right
+    };
     let set = set(c, Face::UiMedium, 13.0, if lit { ui.text } else { ui.secondary });
-    text(c, Rect::new(from, at.y, end - from, at.h), set, &item.name);
+    text(c, Rect::new(from, at.y, (end - from).max(0.0), at.h), set, &item.name);
     hit(c, at, row.does, format!("Preview: {}", item.name));
 }

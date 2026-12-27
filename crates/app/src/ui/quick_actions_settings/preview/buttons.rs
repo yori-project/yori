@@ -60,8 +60,12 @@ fn button_width(c: &mut Canvas, shot: Shot, style: Style, placed: &Placed, tier:
     match (shot.all.is_group(placed), tier) {
         (false, _) => style.size.0,
         (true, Tier::Named) => {
+            let name = shot.w.quick_item(shot.all, placed).name;
+            if name.is_empty() {
+                return style.group;
+            }
             let set = set(c, Face::UiMedium, 12.0, c.ui().text);
-            c.measure(set, &shot.w.quick_item(shot.all, placed).name) + style.icon + 32.0
+            c.measure(set, &name) + style.icon + 32.0
         }
         (true, _) => style.group,
     }
@@ -97,19 +101,22 @@ pub(super) fn one(c: &mut Canvas, shot: Shot, style: Style, (placed, tier): (&Pl
     }
     let card = Card::Group(handle.clone());
     light(c, style, at, pointed_card(c).as_ref() == Some(&card));
-    let (icon, caret) = match tier {
-        Tier::Named => (icon_at(at.x + 7.0), at.right() - 11.0),
-        _ => (icon_at(at.x + (at.w - style.icon) / 2.0 - 5.0), at.right() - 8.0),
+    let named = tier == Tier::Named && !item.name.is_empty();
+    let (icon, caret) = if named {
+        (icon_at(at.x + 7.0), at.right() - 11.0)
+    } else {
+        (icon_at(at.x + (at.w - style.icon) / 2.0 - 5.0), at.right() - 8.0)
     };
     if let Some(look) = &item.look {
         draw_action_look(c, look, icon, false);
     }
-    if tier == Tier::Named {
+    if named {
         let set = set(c, Face::UiMedium, 12.0, ui.text);
         text(c, Rect::new(icon.right() + 6.0, at.y, caret - icon.right() - 10.0, at.h), set, &item.name);
     }
     draw_caret_down(c.s, caret, mid, ui.label);
-    opens(c, card, at, &item.name);
+    let label = if item.name.is_empty() { "group" } else { &item.name };
+    opens(c, card, at, label);
 }
 
 fn plain(c: &mut Canvas, shot: Shot, style: Style, placed: &Placed, at: Rect) {

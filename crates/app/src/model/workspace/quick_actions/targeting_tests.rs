@@ -198,3 +198,86 @@ top_bar = [\"agents\"]
     let started = w.effects.iter().any(|e| matches!(e, Effect::Start { what, .. } if what.command.as_ref().is_some_and(|c| c.iter().any(|a| a.contains("claude")))));
     assert!(started, "direct agent:claude-code item should launch Claude Code from TopBar");
 }
+
+fn workspace_with_top_bar_snippets() -> Workspace {
+    let toml = "\
+[[action]]
+id = \"snips\"
+label = \"\"
+kind = \"group\"
+items = [\"snippet:shell_cmd\", \"snippet:new_tab_cmd\", \"snippet:agent_prompt\"]
+
+[surfaces]
+top_bar = [\"snips\", \"snippet:shell_cmd\"]
+";
+    let mut w = workspace_with(toml);
+    let local = w.machines.local_id().clone();
+    w.snippets.list.push(Snippet {
+        handle: "shell_cmd".into(),
+        name: "Tests".into(),
+        command: "cargo test".into(),
+        targeting: Targeting::default(),
+    });
+    w.snippets.list.push(Snippet {
+        handle: "new_tab_cmd".into(),
+        name: "Logs".into(),
+        command: "tail -f app.log".into(),
+        targeting: Targeting::new(None, SnippetTarget::Shell, true),
+    });
+    w.snippets.list.push(Snippet {
+        handle: "agent_prompt".into(),
+        name: "Review".into(),
+        command: "review diff".into(),
+        targeting: Targeting::new(None, SnippetTarget::Agent("claude-code".into()), false),
+    });
+    let paths = std::collections::BTreeMap::from([("claude".into(), "/usr/local/bin/claude".into())]);
+    w.on_looked(&local, Ok(Installed { paths, shell: Some("/bin/zsh".into()) }));
+    w.on_sessions(Vec::new());
+    w
+}
+
+#[test]
+fn top_bar_snippets_are_runnable_without_focused_terminal() {
+    let mut w = workspace_with_top_bar_snippets();
+    let top = w.quick_buttons(Surface::TopBar, &PressedAt::TopBar);
+    assert_eq!(top[0].name, "");
+    assert_eq!(top[1].dimmed, None, "direct snippet on TopBar must not dim without focused terminal");
+    let members = w.group_buttons("snips", &PressedAt::TopBar);
+    assert_eq!(members.len(), 3);
+    for m in &members {
+        assert_eq!(m.dimmed, None, "top-bar group snippet '{}' should be runnable: {:?}", m.name, m.dimmed);
+    }
+    w.effects.clear();
+    w.run_quick_action(&Placed::Snippet("shell_cmd".into()), &PressedAt::TopBar).unwrap();
+    assert!(
+        w.effects.iter().any(|e| matches!(e, Effect::Start { what, .. } if what.command.as_ref().is_some_and(|c| c.iter().any(|a| a.contains("cargo test"))))),
+        "expected new terminal running cargo test: {:?}",
+        w.effects
+    );
+}
+
+#[test]
+fn top_bar_targeted_snippets_run_on_live_shell_pane() {
+    let mut w = workspace_with_top_bar_snippets();
+    let pane = live_shell_pane(&mut w);
+    let members = w.group_buttons("snips", &PressedAt::TopBar);
+    for m in &members {
+        assert_eq!(
+            m.dimmed, None,
+            "top-bar group snippet '{}' should stay runnable on shell pane: {:?}",
+            m.name, m.dimmed
+        );
+    }
+    w.effects.clear();
+    w.run_quick_action(&Placed::Snippet("shell_cmd".into()), &PressedAt::TopBar).unwrap();
+    assert!(
+        w.effects.iter().any(|e| matches!(e, Effect::Input { pane: p, .. } if *p == pane)),
+        "expected shell_cmd to send into focused shell pane"
+    );
+    w.effects.clear();
+    w.run_quick_action(&Placed::Snippet("agent_prompt".into()), &PressedAt::TopBar).unwrap();
+    assert!(
+        w.effects.iter().any(|e| matches!(e, Effect::Start { what, .. } if what.command.as_ref().is_some_and(|c| c.iter().any(|a| a.contains("claude"))))),
+        "expected agent_prompt to launch Claude Code in a new tab"
+    );
+}

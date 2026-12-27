@@ -121,7 +121,7 @@ fn item_width(button: &QuickButton, show_group_label: bool, look: &Look, fonts: 
     if !button.does.is_group() {
         return BUTTON;
     }
-    if !show_group_label {
+    if !show_group_label || button.name.is_empty() {
         return GROUP_COMPACT;
     }
     let size = look.ui_size * 12.0 / 13.0;
@@ -166,7 +166,7 @@ fn draw_group_face(c: &mut Canvas, button: &QuickButton, at: Rect, show_label: b
     draw_action_look(c, &button.look, icon_r, dimmed);
     let ui = c.ui();
     let colour = if dimmed { ui.muted } else { ui.text };
-    if show_label {
+    if show_label && !button.name.is_empty() {
         let text_x = icon_r.right() + 5.0;
         let text_w = (at.right() - 15.0 - text_x).max(0.0);
         let size = c.look.ui_size * 12.0 / 13.0;

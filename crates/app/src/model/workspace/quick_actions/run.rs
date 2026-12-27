@@ -2,6 +2,7 @@
 //! again whether it can run, and run, or refused with why.
 
 use super::super::Workspace;
+use super::snippet_plan::QuickSnippetPlan;
 use super::spot::{PressedAt, Spot};
 use crate::model::catalog;
 use crate::model::commands::Command;
@@ -65,36 +66,50 @@ impl Workspace {
 
     fn run_quick_snippet(&mut self, id: &str, runs: Runs, spot: &Spot) -> Result<QuickOutcome, String> {
         let snippet = self.snippets.find(id).ok_or_else(|| format!("Snippet '{id}' not found"))?.clone();
-        if let (Runs::Sent, Some(pane)) = (runs, spot.pane) {
-            if self.quick_actions.paste_reading || self.is_pasting() {
-                return Err("a paste is still being sent".into());
+        match self.plan_quick_snippet(&snippet, runs, spot).map_err(|d| d.why)? {
+            QuickSnippetPlan::SendTo(pane) => {
+                if self.quick_actions.paste_reading || self.is_pasting() {
+                    return Err("a paste is still being sent".into());
+                }
+                self.send_command(pane, &snippet.command);
+                Ok(QuickOutcome::SentToPane(pane))
             }
-            self.send_command(pane, &snippet.command);
-            return Ok(QuickOutcome::SentToPane(pane));
+            QuickSnippetPlan::OpenOn { machine, opens } => {
+                self.open_quick_snippet_terminal(&snippet, &machine, opens, spot)?;
+                Ok(QuickOutcome::Done)
+            }
         }
-        let opens = match (runs, spot.pane) {
-            (Runs::In(opens), Some(_)) => Some(opens),
-            _ => None,
-        };
-        self.open_quick_snippet_terminal(&snippet, opens, spot)?;
-        Ok(QuickOutcome::Done)
     }
 
     fn open_quick_snippet_terminal(
         &mut self,
         snippet: &crate::model::snippets::Snippet,
+        machine: &MachineId,
         opens: Option<Opens>,
         spot: &Spot,
     ) -> Result<(), String> {
-        let (run, agent_id) = self.snippet_run_on(snippet, &spot.machine)?;
-        match opens {
-            Some(opens) => self.open_in_pane(opens, run)?,
-            None => self.open_quick_terminal(spot, run)?,
-        }
+        let (run, agent_id) = self.snippet_run_on(snippet, machine)?;
+        self.start_snippet_run(machine, opens, spot, run)?;
         if let Some(agent_id) = agent_id {
-            self.started_agent(&spot.machine, &agent_id);
+            self.started_agent(machine, &agent_id);
         }
         Ok(())
+    }
+
+    fn start_snippet_run(
+        &mut self,
+        machine: &MachineId,
+        opens: Option<Opens>,
+        spot: &Spot,
+        run: Run,
+    ) -> Result<(), String> {
+        if let Some(opens) = opens {
+            return self.open_in_pane(opens, run);
+        }
+        if spot.row.is_some() || *machine == spot.machine {
+            return self.open_quick_terminal(spot, run);
+        }
+        self.new_session_on(machine.clone(), run).map(drop).map_err(|why| self.languages.show(&why).text().to_owned())
     }
 
     fn run_quick_extension(&mut self, repository: &str, spot: &Spot) -> Result<QuickOutcome, String> {

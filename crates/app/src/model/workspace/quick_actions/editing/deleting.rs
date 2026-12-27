@@ -17,12 +17,23 @@ impl Workspace {
         let placed = Placed::Action(action.handle.clone());
         let on = Surface::UI_ORDER.into_iter().filter(|s| file.surfaces.list(*s).contains(&placed));
         let groups = file.actions.iter().filter(|a| a.definition.does.items().contains(&placed));
-        let groups = groups.map(|g| format!("group `{}`", g.definition.label));
+        let groups = groups.map(|g| {
+            if g.definition.label.is_empty() {
+                "an unnamed group".into()
+            } else {
+                format!("group `{}`", g.definition.label)
+            }
+        });
         let places: Vec<String> = on.map(|s| s.label().to_string()).chain(groups).collect();
         let leaves = if places.is_empty() { String::new() } else { format!(" It leaves {}.", places.join(", ")) };
+        let ask = if action.definition.label.is_empty() && action.definition.does.is_group() {
+            format!("Delete this quick action group?{leaves}")
+        } else {
+            format!("Delete the quick action `{}`?{leaves}", action.definition.label)
+        };
         self.version += 1;
         self.win_mut().prompt = Some(Prompt {
-            text: Said::AsSent(format!("Delete the quick action `{}`?{leaves}", action.definition.label)),
+            text: Said::AsSent(ask),
             confirm: says::delete().into(),
             dimmed: None,
             action: Asked::DeleteQuickAction(action),

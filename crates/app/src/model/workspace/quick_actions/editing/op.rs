@@ -265,7 +265,7 @@ impl Planning<'_> {
                 if !self.to.has_row(surface, &row) {
                     return Err(gone());
                 }
-                let said = format!("Changed {}", definition.label);
+                let said = format!("Changed {}", shown_label(&definition.label));
                 let handle = self.create(definition)?;
                 self.to.replace(surface, &row, Placed::Action(handle.clone()));
                 Ok((said, Then::Saved(draft, handle)))
@@ -279,7 +279,7 @@ impl Planning<'_> {
                 {
                     items.clone_from(now);
                 }
-                let said = format!("Changed {}", definition.label);
+                let said = format!("Changed {}", shown_label(&definition.label));
                 live.definition = definition;
                 Ok((said, Then::Saved(draft, handle)))
             }
@@ -305,7 +305,7 @@ impl Planning<'_> {
             self.id_of(&group)?;
         }
         self.to.forget(&handle);
-        Ok((format!("Deleted {}", action.definition.label), Then::Stay))
+        Ok((format!("Deleted {}", shown_label(&action.definition.label)), Then::Stay))
     }
 
     /// `placed` as a list can name it: a hand-written action gets an id.
@@ -339,6 +339,10 @@ fn group_to_name(group: String) -> Then {
 
 fn words(why: Refusal) -> String {
     why.words()
+}
+
+fn shown_label(label: &str) -> &str {
+    if label.is_empty() { "group" } else { label }
 }
 
 fn gone() -> String {

@@ -111,9 +111,10 @@ fn foot(c: &mut Canvas, page: Page, handle: &str, kids: &Kids) {
 /// What `row` is called: an entry of a group, with its group.
 fn full_name(page: Page, row: &Row) -> String {
     let read = &page.w.quick_actions;
+    let own = if row.item.name.is_empty() && row.heads.is_some() { "group" } else { &row.item.name };
     match &row.row.parent {
-        Some(group) => format!("{} in {}", row.item.name, read.file.place_name(read.surface, Some(group))),
-        None => row.item.name.clone(),
+        Some(group) => format!("{own} in {}", read.file.place_name(read.surface, Some(group))),
+        None => own.into(),
     }
 }
 
@@ -146,9 +147,13 @@ fn draw_row(c: &mut Canvas, page: Page, row: Row) {
     let face = if row.heads.is_some() { Face::UiSemibold } else { Face::UiMedium };
     let set = set(c, face, 13.0, ui.text);
     let from = icon.right() + 11.0;
-    let name_end = text(c, Rect { x: from, w: end - from, ..row.rect }, set, &row.item.name);
+    let minis_x = if row.item.name.is_empty() {
+        from
+    } else {
+        text(c, Rect { x: from, w: end - from, ..row.rect }, set, &row.item.name) + 12.0
+    };
     if let Some((_, false)) = row.heads {
-        minis(c, page, &row.row.placed, Rect { x: name_end + 12.0, w: end - name_end - 12.0, ..row.rect });
+        minis(c, page, &row.row.placed, Rect { x: minis_x, w: (end - minis_x).max(0.0), ..row.rect });
     }
     if let Some(ring) = Ring::of(page, &row.row) {
         ring.draw(c, row.rect);

@@ -231,5 +231,17 @@ fn kept_label(label: &str) -> Result<String, String> {
     super::shown_name::kept_name(label, "a quick action needs a label")
 }
 
+/// A group's `label` as it is kept and shown: empty is allowed for icon-only
+/// group buttons.
+fn kept_group_label(label: &str) -> Result<String, String> {
+    match kept_label(label) {
+        Ok(kept) => Ok(kept),
+        Err(_) if label.chars().all(|c| c.is_whitespace() || c.is_control()) => Ok(String::new()),
+        Err(why) => Err(why),
+    }
+}
+
+#[cfg(test)]
+mod group_label_tests;
 #[cfg(test)]
 mod tests;

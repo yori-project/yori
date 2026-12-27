@@ -114,6 +114,8 @@ pub(super) struct Spot {
     /// True only when pressed from a pane bar (controls extension toggle-hide
     /// and active lit state).
     pub pane_bar: bool,
+    /// True when pressed from the top bar beside Jump anywhere (`⌘K`).
+    pub top_bar: bool,
     /// True when pressed from the `+` new-tab menu (send snippets open a new
     /// terminal there).
     pub new_tab_menu: bool,
@@ -122,6 +124,7 @@ pub(super) struct Spot {
 impl Workspace {
     /// What `at` gives a quick action; none for a pin or pane that is gone.
     pub(super) fn spot(&self, at: &PressedAt) -> Option<Spot> {
+        let top_bar = matches!(at, PressedAt::TopBar);
         let (machine, row, pane, pane_bar, new_tab_menu) = match at {
             PressedAt::Row(ActionRow::Pin { machine, pin }) => {
                 (machine.clone(), Some(self.pin_spot(machine, *pin)?), None, false, false)
@@ -140,11 +143,11 @@ impl Workspace {
                     .and_then(|p| self.panes.get(&p))
                     .map(|p| p.machine.clone())
                     .unwrap_or_else(|| self.preview_machine());
-                (machine, None, focused, matches!(at, PressedAt::TopBar), false)
+                (machine, None, focused, top_bar, false)
             }
         };
         let on = self.machine_view(&machine).map(|m| m.name.clone()).unwrap_or_default();
-        Some(Spot { machine, on, row, pane, pane_bar, new_tab_menu })
+        Some(Spot { machine, on, row, pane, pane_bar, top_bar, new_tab_menu })
     }
 
     /// The machine used for Settings previews and Jump fallback: starred, else local.

@@ -3,7 +3,9 @@
 //! written once the person creates it; any other as it changes.
 
 use super::draft_kind::InPane;
-use super::{Action, ChosenIcon, Definition, Does, Machines, Placed, RowAt, Runs, Surface, Tint, kept_label};
+use super::{
+    Action, ChosenIcon, Definition, Does, Machines, Placed, RowAt, Runs, Surface, Tint, kept_group_label, kept_label,
+};
 use crate::model::snippets::Input;
 
 /// What a draft is of.
@@ -113,11 +115,17 @@ impl QuickActionDraft {
         self.label.editor.marked.is_some()
     }
 
-    /// Its name as it would be kept: that of what it does while none is
-    /// typed.
+    /// Its name as it would be kept: empty is kept for icon-only groups, while
+    /// other actions fall back to what they do when none is typed.
     pub fn name(&self) -> Result<String, String> {
         let typed = self.label.editor.text();
-        if typed.trim().is_empty() { Ok(self.own_name.clone()) } else { kept_label(&typed) }
+        if self.does.is_group() {
+            kept_group_label(&typed)
+        } else if typed.trim().is_empty() {
+            Ok(self.own_name.clone())
+        } else {
+            kept_label(&typed)
+        }
     }
 
     /// What it says now; under a name that can't be kept, the last that was.

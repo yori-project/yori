@@ -12,6 +12,7 @@ mod jump;
 mod more;
 mod new_tab;
 mod run;
+mod snippet_plan;
 mod spot;
 #[cfg(test)]
 mod targeting_tests;
