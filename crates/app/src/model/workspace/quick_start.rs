@@ -143,6 +143,7 @@ impl Workspace {
             Step::Folders => self.folders_shown(local),
             Step::Pins => !self.shown_pins(local).is_empty(),
             Step::Groups => self.shown_pins(local).iter().any(|p| matches!(p, Pinned::Group(_))),
+            Step::QuickActions => self.quick_actions_shown(),
             Step::QuickAgent => self.agent.is_some(),
         }
     }

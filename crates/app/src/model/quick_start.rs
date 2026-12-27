@@ -1,11 +1,12 @@
-//! The first-launch quick start guide: a five-step interactive tour anchored
+//! The first-launch quick start guide: a six-step interactive tour anchored
 //! beside the sidebar that introduces connecting a machine, the folder viewer,
-//! pins, groups, and picking and quick-starting a preferred agent.
+//! pins, groups, customisable quick actions, and picking and quick-starting a
+//! preferred agent.
 
 use crate::language::messages::quick_start;
 use crate::language::{Message, Tag};
 
-/// The five steps of the quick start guide, in order.
+/// The six steps of the quick start guide, in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
     /// Connecting another machine (`+ Add machine`).
@@ -16,13 +17,16 @@ pub enum Step {
     Pins,
     /// Dragging one pin onto another to create a named group.
     Groups,
+    /// Customising quick actions across machine rows, sidebar rows, bars, and menus.
+    QuickActions,
     /// Picking a preferred agent and quick-starting it.
     QuickAgent,
 }
 
 impl Step {
     /// All steps in order.
-    pub const ALL: [Step; 5] = [Step::Connect, Step::Folders, Step::Pins, Step::Groups, Step::QuickAgent];
+    pub const ALL: [Step; 6] =
+        [Step::Connect, Step::Folders, Step::Pins, Step::Groups, Step::QuickActions, Step::QuickAgent];
 
     /// 0-based index in [`Step::ALL`].
     pub fn index(self) -> usize {
@@ -31,7 +35,8 @@ impl Step {
             Step::Folders => 1,
             Step::Pins => 2,
             Step::Groups => 3,
-            Step::QuickAgent => 4,
+            Step::QuickActions => 4,
+            Step::QuickAgent => 5,
         }
     }
 
@@ -42,6 +47,7 @@ impl Step {
             Step::Folders => "folders",
             Step::Pins => "pins",
             Step::Groups => "groups",
+            Step::QuickActions => "quick-actions",
             Step::QuickAgent => "quick-agent",
         }
     }
@@ -53,6 +59,7 @@ impl Step {
             Step::Folders => quick_start::folders(),
             Step::Pins => quick_start::pins(),
             Step::Groups => quick_start::groups(),
+            Step::QuickActions => quick_start::quick_actions(),
             Step::QuickAgent => quick_start::agent(),
         }
     }
@@ -64,6 +71,7 @@ impl Step {
             Step::Folders => quick_start::folders_help(),
             Step::Pins => quick_start::pins_help(),
             Step::Groups => quick_start::groups_help(),
+            Step::QuickActions => quick_start::quick_actions_help(),
             Step::QuickAgent => quick_start::agent_help(),
         }
     }
@@ -98,9 +106,11 @@ pub enum Hit {
     OpenConnect,
     /// Show This machine's folders from Step 2 or Step 3.
     ShowFolders,
-    /// Select a catalog agent by id on Step 5.
+    /// Open Settings → Quick actions from Step 5.
+    OpenQuickActions,
+    /// Select a catalog agent by id on Step 6.
     SelectAgent(String),
-    /// Save the chosen agent as preferred and start it from Step 5.
+    /// Save the chosen agent as preferred and start it from Step 6.
     StartAgent,
     /// Finish the guide without starting an agent.
     Done,

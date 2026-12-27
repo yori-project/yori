@@ -96,7 +96,7 @@ fn test_language_quick_start() {
     app.run("quick-start.open");
     app.until("the first step", |s| s["quick_start"]["step"] == "connect");
     assert_guide(&app);
-    for step in ["folders", "pins", "groups", "quick-agent"] {
+    for step in ["folders", "pins", "groups", "quick-actions", "quick-agent"] {
         click_message(&app, "words.next");
         app.until(step, |s| s["quick_start"]["step"] == step);
         if step == "quick-agent" {
@@ -108,7 +108,7 @@ fn test_language_quick_start() {
     let folder = app.h().join("notes");
     std::fs::create_dir_all(&folder).unwrap();
     app.run_with("pin.add", &[&me, "notes"]);
-    for step in ["groups", "pins", "folders"] {
+    for step in ["quick-actions", "groups", "pins", "folders"] {
         click_message(&app, "words.back");
         app.until(step, |s| s["quick_start"]["step"] == step);
         if step == "folders" {
@@ -123,7 +123,22 @@ fn test_language_quick_start() {
 /// names its diagram and its list of agents show.
 fn assert_guide(app: &Smoke) {
     let texts = texts_from(app, "quick_start.progress");
-    let names =
-        ["1", "2", "3", "4", "5", "api", "web", "product", "yori-fake-agent", "Y", "English", "en", "日本語", "ja"];
+    let names = [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "api",
+        "web",
+        "product",
+        "yori-fake-agent",
+        "Y",
+        "English",
+        "en",
+        "日本語",
+        "ja",
+    ];
     assert_words_from_packs(&texts, &names);
 }

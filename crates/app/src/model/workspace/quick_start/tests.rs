@@ -98,9 +98,15 @@ fn stepping_and_live_completion_track_each_feature() {
     assert!(w.quick_start_step_done(Step::Groups));
 
     w.quick_start_next();
+    assert_eq!(w.win().quick_start.as_ref().map(|q| q.step), Some(Step::QuickActions));
+    assert!(!w.quick_start_step_done(Step::QuickActions));
+    w.open_quick_actions_settings(crate::model::quick_actions::Surface::Machine);
+    assert!(w.quick_start_step_done(Step::QuickActions));
+
+    w.quick_start_next();
     assert_eq!(w.win().quick_start.as_ref().map(|q| q.step), Some(Step::QuickAgent));
     w.quick_start_prev();
-    assert_eq!(w.win().quick_start.as_ref().map(|q| q.step), Some(Step::Groups));
+    assert_eq!(w.win().quick_start.as_ref().map(|q| q.step), Some(Step::QuickActions));
 }
 
 #[test]
@@ -111,8 +117,8 @@ fn quick_start_picks_preferred_agent_and_starts_it() {
     w.on_machine_pins(&local, Some(pins_of(vec![Pinned::Pin(pin("/home/me/api"))])));
     w.take_effects();
 
-    // Advance to Step 5 and choose Codex.
-    for _ in 0..4 {
+    // Advance to the final QuickAgent step and choose Codex.
+    for _ in 0..Step::ALL.len() - 1 {
         w.quick_start_next();
     }
     w.quick_start_select_agent("codex".into());
