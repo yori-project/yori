@@ -161,8 +161,9 @@ impl Workspace {
         let root = self.git.status(machine, &folder).map(|s| s.root.clone()).unwrap_or(folder);
         let open =
             self.changes.iter().find(|(_, v)| v.machine == *machine && (v.folder == root || v.root() == Some(&root)));
-        let pane = if let Some((pane, _)) = open {
-            *pane
+        let (pane, defer) = if let Some((pane, _)) = open {
+            let pane = *pane;
+            (pane, self.pane_active(pane))
         } else {
             self.room_for_a_tab()?;
             let name = self.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default();
@@ -172,11 +173,11 @@ impl Workspace {
             view.shown = true;
             self.changes.insert(pane, view);
             self.rebuild();
-            pane
+            (pane, false)
         };
         self.present_pane(pane, origin.focus);
         let view = self.changes.get_mut(&pane).expect("view just opened");
-        view.target_file = target_file;
+        view.set_target(target_file, defer);
         self.read_view(pane);
         Ok(())
     }
@@ -196,11 +197,12 @@ impl Workspace {
             return false;
         };
         let focus = self.layout.focused() == Some(pane);
-        let target = new.target_file.clone();
+        let defer = self.pane_active(existing);
+        let target = new.target_file.as_ref().map(|t| t.file.clone());
         self.close_changes(pane);
         let focus = if focus { Focus::Caller(self.layout.current()) } else { Focus::Background };
         self.present_pane(existing, focus);
-        self.changes.get_mut(&existing).expect("established view").target_file = target;
+        self.changes.get_mut(&existing).expect("established view").set_target(target, defer);
         self.read_view(existing);
         true
     }

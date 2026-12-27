@@ -6,12 +6,16 @@ use crate::language::{Said, Theirs};
 use yori_client::git::Compare;
 
 impl View {
+    pub(crate) fn set_target(&mut self, file: Option<String>, defer: bool) {
+        self.target_file = file.map(|file| super::TargetFile { file, defer });
+    }
+
     pub(crate) fn reveal_target(&mut self) {
         if self.reading || self.problem.is_some() {
             return;
         }
         let Some(target) = self.target_file.take() else { return };
-        let path = std::path::Path::new(&target);
+        let path = std::path::Path::new(&target.file);
         let relative = self.root().and_then(|r| path.strip_prefix(r).ok()).unwrap_or(path);
         for (row, (list, index)) in self.entries().into_iter().enumerate() {
             let file = &self.files(list)[index];

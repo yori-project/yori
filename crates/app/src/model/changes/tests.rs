@@ -284,7 +284,7 @@ fn a_target_during_a_read_waits_for_the_latest_list_and_scrolls_to_a_deletion() 
     let mut v = board();
     let mut read = v.read.clone().unwrap();
     v.want_read();
-    v.target_file = Some(read.status().root.join("gone").display().to_string());
+    v.set_target(Some(read.status().root.join("gone").display().to_string()), false);
     assert!(v.want_read().is_none());
     assert!(v.on_read(Ok(ChangesRead::Repository(Box::new(read.clone())))).is_some());
     v.reveal_target();

@@ -230,3 +230,45 @@ fn an_agent_target_waits_until_the_active_changes_view_is_left() {
     w.changes_turn();
     assert_eq!(w.changes[&pane].selected, Some((List::Unstaged, "tests/auth.rs".into())));
 }
+
+#[test]
+fn a_focused_caller_diff_with_focus_reveals_target_in_an_existing_changes_view() {
+    use crate::model::changes::{List, tests::board};
+    use crate::model::workspace::tests::{connected, started, structured};
+    use yori_client::{OpenAsked, OpenChanges, OpenInApp};
+    let mut session = structured("work", &["#000000000000000a"], &[]);
+    session.shared = false;
+    let mut w = connected(None, vec![session]);
+    started(&mut w);
+    w.run(Command::OpenSession, &["work".into()]).unwrap();
+    w.take_effects();
+    w.win_mut().window_focused = true;
+    w.win_mut().window_shown = true;
+    let host = w.layout.focused().unwrap();
+    live(&mut w, host, "/r");
+    let machine = w.machines.local_id().clone();
+    w.open_changes().unwrap();
+    let pane = w.layout.focused().unwrap();
+    let mut read = board().read.unwrap();
+    read.status_mut().root = "/r".into();
+    let answer = |w: &mut Workspace| {
+        let job = GitJob::Changes { folder: "/r".into(), compare: Compare::Uncommitted };
+        w.on_git_done(Some(pane), &machine, job, Ok(GitDone::Changes(ChangesRead::Repository(Box::new(read.clone())))));
+    };
+    answer(&mut w);
+    w.changes.get_mut(&pane).unwrap().hunk = 1;
+    // User returns to the terminal, then the agent runs `yori diff --focus`.
+    w.focus(host);
+    w.changes_turn();
+    let changes = OpenChanges {
+        folder: "/r".into(),
+        file: Some("/r/tests/auth.rs".into()),
+        focus: Some(true),
+        ..Default::default()
+    };
+    w.on_app_action(&machine, OpenAsked { terminal_id: Some(10), target: OpenInApp::Changes(changes) });
+    assert_eq!(w.layout.focused(), Some(pane));
+    answer(&mut w);
+    assert_eq!(w.changes[&pane].selected, Some((List::Unstaged, "tests/auth.rs".into())));
+    assert_eq!(w.changes[&pane].hunk, 0);
+}
