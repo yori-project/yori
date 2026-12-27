@@ -2,7 +2,7 @@
 //! follow, display lines, live syntax highlighting, and save outcomes.
 
 use super::super::highlight;
-use super::{Editor, HIGHLIGHT_MAX, INLINE_HIGHLIGHT_MAX, Shown, Viewer, shown_lines};
+use super::{Doc, Editor, HIGHLIGHT_MAX, INLINE_HIGHLIGHT_MAX, Shown, Viewer, shown_lines};
 use crate::language::Said;
 use std::path::{Path, PathBuf};
 use yori_client::files::Stamp;
@@ -14,6 +14,22 @@ pub(crate) enum ReadMode {
 }
 
 impl Viewer {
+    pub(super) fn refresh_editor(&mut self, doc: &Doc) {
+        let previous = self.editor.take();
+        if self.read_only || !doc.is_editable() {
+            self.left = 0;
+            return;
+        }
+        let Some(raw) = &doc.raw else { return };
+        let mut editor = Editor::new(raw, doc.encoding, doc.bom);
+        if let Some(old) = previous.filter(|ed| !ed.is_dirty()) {
+            editor.restore_selection(&old);
+        } else {
+            self.left = 0;
+        }
+        self.editor = Some(editor);
+    }
+
     /// Consent to reload applies only to the edit the user saw.
     pub(crate) fn confirmed(&self, generation: u64) -> bool {
         self.editor.as_ref().is_some_and(|e| e.generation() == generation)

@@ -47,8 +47,12 @@ impl Workspace {
         }
     }
 
+    pub(super) fn protected_split(&self, pane: PaneId) -> bool {
+        self.pane_active(pane) || self.viewers[&pane].has_pending_edits()
+    }
+
     fn release_viewer(&mut self, pane: PaneId) {
-        if self.pane_active(pane) || self.viewers[&pane].is_dirty() {
+        if self.protected_split(pane) {
             let tab = self.layout.unplaced_tab_id();
             self.viewer_tabs.push((tab, pane));
         } else {
@@ -87,21 +91,18 @@ impl Workspace {
             .min_by_key(|(_, p)| *p != split.occurrence)
     }
 
-    pub(super) fn focused_viewers(&self) -> Vec<PaneId> {
-        self.layout
-            .windows()
+    pub(super) fn focused_promotions(&self) -> Vec<TabId> {
+        self.viewer_tabs
             .iter()
-            .filter_map(|w| self.layout.active_in(*w).map(|t| t.focus))
-            .filter(|p| self.viewers.contains_key(p))
+            .filter(|(tab, pane)| self.layout.tab(*tab).is_none() && self.pane_active(*pane))
+            .map(|(tab, _)| *tab)
             .collect()
     }
 
-    pub(super) fn select_promoted(&mut self, focused: Vec<PaneId>) {
-        for pane in focused {
-            if let Some((tab, _)) = self.viewer_tabs.iter().find(|(_, p)| *p == pane)
-                && let Some(window) = self.layout.window_of(*tab)
-            {
-                self.layout.select(window, *tab);
+    pub(super) fn select_promoted(&mut self, promoted: Vec<TabId>) {
+        for tab in promoted {
+            if let Some(window) = self.layout.window_of(tab) {
+                self.layout.select(window, tab);
             }
         }
     }

@@ -161,7 +161,7 @@ pub struct View {
     pub scroll: usize,
     /// How far the file list is scrolled, in rows.
     pub list_scroll: usize,
-    /// Requested absolute or repository-relative file, until the next fresh list.
+    /// Requested file, held until the list is fresh and the selection is free to move.
     pub(crate) target_file: Option<String>,
     /// Files over [`BIG_FILE`] lines opened anyway.
     pub opened: BTreeSet<(List, String)>,
@@ -293,9 +293,6 @@ impl View {
                     self.problem = None;
                     self.no_git = false;
                     self.keep_selection();
-                    if !self.again {
-                        self.reveal_target();
-                    }
                 } else {
                     self.again = true;
                 }
@@ -369,4 +366,4 @@ impl View {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

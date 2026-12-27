@@ -6,7 +6,10 @@ use crate::language::{Said, Theirs};
 use yori_client::git::Compare;
 
 impl View {
-    pub(super) fn reveal_target(&mut self) {
+    pub(crate) fn reveal_target(&mut self) {
+        if self.reading || self.problem.is_some() {
+            return;
+        }
         let Some(target) = self.target_file.take() else { return };
         let path = std::path::Path::new(&target);
         let relative = self.root().and_then(|r| path.strip_prefix(r).ok()).unwrap_or(path);

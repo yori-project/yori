@@ -226,6 +226,9 @@ impl Workspace {
             let Some(v) = self.changes.get_mut(&pane) else { continue };
             v.unreachable = unreachable;
             let was = std::mem::replace(&mut v.shown, now);
+            if !now && was {
+                v.reveal_target();
+            }
             if now && !was {
                 self.read_view(pane);
             }

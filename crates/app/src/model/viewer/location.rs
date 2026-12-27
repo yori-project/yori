@@ -13,6 +13,7 @@ pub(crate) struct Location {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Cursor {
     Keep,
+    IfUnfocused,
     Move,
 }
 
@@ -26,6 +27,15 @@ impl Viewer {
             cursor,
         });
         self.highlight_lines = None;
+    }
+
+    /// Focus may have moved here while an agent's read was outstanding.
+    pub(crate) fn protect_focused_cursor(&mut self) {
+        if let Some(location) = &mut self.pending_location
+            && location.cursor == Cursor::IfUnfocused
+        {
+            location.cursor = Cursor::Keep;
+        }
     }
 
     pub(crate) fn apply_location(&mut self) {
@@ -43,14 +53,15 @@ impl Viewer {
             return;
         }
         self.pending_location = None;
+        if location.cursor == Cursor::Keep || self.has_pending_edits() {
+            return;
+        }
         self.top = first.saturating_sub(self.rows / 3);
         self.scroll(0);
         self.left = col.saturating_sub(self.cols / 2);
-        if location.cursor == Cursor::Move && !self.is_dirty() {
-            self.selection = None;
-            if let Some(ed) = &mut self.editor {
-                ed.click(first, col, false, false);
-            }
+        self.selection = None;
+        if let Some(ed) = &mut self.editor {
+            ed.click(first, col, false, false);
         }
     }
 }

@@ -204,6 +204,10 @@ impl Viewer {
         self.editor.as_ref().is_some_and(Editor::is_dirty)
     }
 
+    pub(crate) fn has_pending_edits(&self) -> bool {
+        self.is_dirty() || self.saving
+    }
+
     /// Active IME preedit text in the editor, if any.
     pub fn marked(&self) -> Option<&str> {
         self.editor.as_ref().and_then(|e| e.marked.as_deref())
@@ -226,7 +230,7 @@ impl Viewer {
     /// Whether it may be read again by itself (shown again, the window's
     /// focus): only a clean file of at most [`HIGHLIGHT_MAX`].
     pub fn rereads(&self) -> bool {
-        if self.is_dirty() || self.saving {
+        if self.has_pending_edits() {
             return false;
         }
         match &self.shown {
@@ -248,22 +252,19 @@ impl Viewer {
         self.stamp = Some(stamp);
         self.conflict = None;
         self.highlight_stale = false;
-        self.editor = if !self.read_only
-            && doc.is_editable()
-            && let Some(raw) = &doc.raw
-        {
-            Some(Editor::new(raw, doc.encoding, doc.bom))
-        } else {
-            None
-        };
-        let lines = doc.lines.len();
+        self.refresh_editor(&doc);
+        let end = doc.lines.len().saturating_sub(1);
+        self.highlight_lines = self
+            .highlight_lines
+            .filter(|(first, _)| !doc.binary && *first <= end)
+            .map(|(first, last)| (first, last.min(end)));
         self.shown = Shown::Doc(Box::new(doc));
-        self.highlight_lines = None;
-        self.top = self.top.min(lines.saturating_sub(1));
-        self.left = 0;
+        self.scroll(0);
         self.selection = None;
         if let Some(find) = self.find.take() {
+            let top = self.top;
             self.search(&find.query);
+            self.top = top;
         }
         self.apply_location();
         true

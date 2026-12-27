@@ -94,6 +94,10 @@ pub const DIALING: usize = 8;
 /// client crate's own).
 pub const REDIAL_FIRST: std::time::Duration = std::time::Duration::from_millis(250);
 
+fn retry_delay(previous: std::time::Duration) -> std::time::Duration {
+    if previous.is_zero() { REDIAL_FIRST } else { (previous * 2).min(yori_proto::timers::get().redial_most) }
+}
+
 /// How long the window waits for a git exec's answer: the daemon ends the
 /// exec after 10 s, so this only bounds a machine that
 /// stops answering meanwhile.

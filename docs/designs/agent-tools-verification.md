@@ -17,7 +17,8 @@ a daemon with `agent-tools`.
 | yori-client-0.1.42.crate | 06af7b5b77cf3cb4ef7fdecb42287631d5a580b8ca2ca207bbad092a77d1d6ac |
 | yori-proto-0.1.42.crate | e94fe0e7c98b62e81b96ef563491293b086d799c73a8c80523357654af2f9ca4 |
 | yori-scenario-0.1.42.crate | 27ef73f37a8de25f09086a1deb586e97fdfe4ca8f80bb8f51fa6466e0dc98e55 |
-| yori | 77170100199d93c78d4c35a8f1b0ea271aa8d059a6671cb251decf94f654f2c4 |
+| yori (initial run) | 77170100199d93c78d4c35a8f1b0ea271aa8d059a6671cb251decf94f654f2c4 |
+| yori (review fixes) | 0ee42be2884eb4e4f0e10b24fc05e27649468830637d544a348b09baa2e3de8f |
 
 ## Disposable registry
 
@@ -101,7 +102,39 @@ a Changes target received during a read.
 - S-052, S-057, S-101, S-103 and S-211 exercise shared and solo layouts,
   the pane bar, attention marks and quick actions.
 
-## Results
+## Review fixes on `17c41d4`
+
+The review pass reused the staged archives above with the rebuilt
+daemon. Only the disposable app copy used the staged lock. The checks
+ran there with the scratch homes and environment above.
+
+```sh
+cargo fmt --all --check
+scripts/capped.sh cargo clippy --locked --offline --workspace --all-targets -- -D warnings
+scripts/capped.sh scripts/with-test-yori.sh cargo nextest run --workspace --locked --offline --no-fail-fast \
+  -E 'test(agent_tools) | test(viewer) | test(changes) | test(closing) | test(daemon_told)'
+just scenario run S-219 S-221 --json
+```
+
+Formatting and Clippy passed. Nextest passed 186 tests across 11 binaries
+in 17.246 s with 1,768 skipped. S-219 passed in 4.167 s. It now opens
+the same draft again through `..` and targets a deleted file through
+`..` in Changes. S-221 passed in 2.430 s on a paired machine.
+The full suite and smoke results below belong to the initial run.
+The compared app sources matched. The branch manifests and lock were
+unchanged. Independent review of this pass is pending.
+
+Before the fixes, confirming an end removed the draft and a changed read
+moved the caret from (80, 5) to (0, 0) in zero-based coordinates.
+The model tests now check both watched and unwatched closes, cancellation
+of a window close, a changed document with a backwards selection, shorter
+text, focus gained during a read, scroll and tint. They also cover a
+deferred Changes jump, zoom, pending tab selection and a save at capacity.
+The bridge test plays a daemon that gives an unexpected first answer,
+then accepts the retry and sends a real protocol message. The ownership
+test excludes shared and unknown machines.
+
+## Initial results
 
 - Offline workspace check and all-target Clippy passed with warnings denied.
 - `just check` exited successfully. Nextest ran 1,816 tests in 156.445 s,

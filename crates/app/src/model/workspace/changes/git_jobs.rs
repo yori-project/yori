@@ -167,8 +167,15 @@ impl Workspace {
         {
             return;
         }
+        let active = self.pane_active(pane);
         let Some(v) = self.changes.get_mut(&pane) else { return };
+        // Staging keys act on the current selection. A first read has
+        // nothing to protect, even if the caller gave this tab focus.
+        let keep_selection = active && v.selected.is_some();
         let next = v.on_read(result);
+        if !keep_selection {
+            v.reveal_target();
+        }
         self.after_read(pane, machine, next);
     }
 

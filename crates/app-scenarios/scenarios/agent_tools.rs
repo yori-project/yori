@@ -59,7 +59,21 @@ async fn edit_requested_range(alice: &Person, shell: &Terminal) -> Result<()> {
                 && s["viewer"].is_null()
         })
         .await?;
-    edit_split(alice).await
+    edit_split(alice).await?;
+    reopen_draft(alice, shell).await
+}
+
+async fn reopen_draft(alice: &Person, shell: &Terminal) -> Result<()> {
+    request(alice, shell, "open $HOME/work/.git/../notes.txt:4").await?;
+    alice
+        .sees_that("the parent path retints the same draft", |s| {
+            let v = &s["viewers"][0];
+            s["viewers"].as_array().is_some_and(|vs| vs.len() == 1)
+                && v["dirty"] == true
+                && v["highlight_lines"] == json!([3, 3])
+                && v["host_pane"] == s["focus"]
+        })
+        .await
 }
 
 async fn edit_second_file(alice: &Person, shell: &Terminal) -> Result<()> {
@@ -77,7 +91,7 @@ async fn edit_second_file(alice: &Person, shell: &Terminal) -> Result<()> {
 }
 
 async fn check_changes_and_close(alice: &Person, shell: &Terminal) -> Result<()> {
-    request(alice, shell, "diff $HOME/work/old.txt").await?;
+    request(alice, shell, "diff $HOME/work/.git/../old.txt").await?;
     alice
         .sees_that("Changes points to the deleted file in the background", |s| {
             s["changes"]["selected"] == "old.txt"

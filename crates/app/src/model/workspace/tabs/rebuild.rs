@@ -18,11 +18,11 @@ impl Workspace {
     /// order stay this device's own.
     pub(in super::super) fn rebuild(&mut self) {
         self.version += 1;
-        let focused = self.focused_viewers();
         let shown = self.ordered_places();
         let mut seen = BTreeSet::new();
         let mut tabs = self.session_tabs(&shown, &mut seen);
         self.wrap_hosts(&mut tabs);
+        let promoted = self.focused_promotions();
         self.insert_viewer_tabs(&mut tabs);
         self.place_view_tabs(&mut tabs);
         // The window's own tabs at the strip's end: the Agents view, then
@@ -35,7 +35,7 @@ impl Workspace {
         }
 
         self.replace_tabs(tabs, &seen);
-        self.select_promoted(focused);
+        self.select_promoted(promoted);
         let waiting = std::mem::take(&mut self.strip.window_selected);
         for (window, place, tab) in waiting {
             match self.strip.tab_ids.get(&(place.clone(), tab)) {

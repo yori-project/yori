@@ -32,6 +32,7 @@ impl Workspace {
         }
         let result = match asked.target {
             OpenInApp::File(file) => self.present_file(machine, file, origin),
+            // Changes always has its own tab. Only file viewers can split a terminal.
             OpenInApp::Changes(changes) => self.open_changes_of(machine, changes.folder.into(), origin, changes.file),
         };
         if let Err(why) = result {
@@ -86,19 +87,35 @@ impl Workspace {
         tab
     }
 
-    pub(super) fn present_pane(&mut self, pane: PaneId, focus: Focus) {
-        let allowed = match focus {
+    pub(super) fn may_focus(&self, pane: PaneId, focus: Focus) -> bool {
+        match focus {
             Focus::User => true,
             Focus::Caller(window) => self.layout.window_of_pane(pane) == Some(window),
             Focus::Background => false,
-        };
-        if allowed {
+        }
+    }
+
+    pub(super) fn present_pane(&mut self, pane: PaneId, focus: Focus) {
+        if self.may_focus(pane, focus) {
             self.layout.focus(pane);
             self.relayout();
-        } else if self.layout.focused() != Some(pane) {
+        } else if !self.open_visible(pane) {
             self.presentation.open_marks.insert(pane);
         }
         self.layout_changed = true;
+    }
+
+    fn open_visible(&self, pane: PaneId) -> bool {
+        self.windows().any(|(window, view)| {
+            let Some(tab) = self.layout.active_in(window) else { return false };
+            view.window_shown && tab.root.contains(pane) && (view.zoomed != Some(tab.focus) || tab.focus == pane)
+        })
+    }
+
+    pub(super) fn clear_seen_opens(&mut self) {
+        let mut marks = std::mem::take(&mut self.presentation.open_marks);
+        marks.retain(|p| self.layout.tab_of(*p).is_some() && !self.open_visible(*p));
+        self.presentation.open_marks = marks;
     }
 
     pub(super) fn pane_active(&self, pane: PaneId) -> bool {

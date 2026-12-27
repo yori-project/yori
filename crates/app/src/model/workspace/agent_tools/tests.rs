@@ -45,6 +45,7 @@ fn read(text: &str, n: u64) -> Read {
 fn helper_uses_ancestor_without_inheriting_its_focus_and_local_divider_stays_local() {
     let (mut w, host) = opened(session());
     let pane = ask(&mut w, 11, OpenFile { focus: Some(true), ..file("one") });
+    assert!(!w.tab_bell(w.layout.active().unwrap().id));
     assert_eq!(w.viewer_host(pane), Some((host, 0.5)));
     assert_eq!(w.layout.focused(), Some(host));
     assert!(w.pane_lifts(host));
@@ -120,6 +121,7 @@ fn zoom_blocks_focus_and_shared_narrow_and_missing_hosts_use_tabs() {
     assert!(w.tab_bell(w.layout.active().unwrap().id));
     assert!(w.viewer_host(pane).is_some());
     w.toggle_zoom(None).unwrap();
+    assert!(!w.tab_bell(w.layout.active().unwrap().id));
     let mut g = w.win().geometry.unwrap();
     g.pane_area.w = 200.;
     w.set_geometry(g);
@@ -289,4 +291,107 @@ fn a_confirmed_reload_behind_a_refresh_only_discards_the_confirmed_generation() 
         }
         assert!(!marked);
     }
+}
+
+#[test]
+fn closing_a_solo_tab_preserves_its_dirty_split_even_when_confirming_an_end() {
+    use crate::model::workspace::end_question::tests::{ends, member};
+    use yori_client::{PersonId, Role, Watcher};
+    for watched in [true, false] {
+        let mut solo = session();
+        if watched {
+            let mut other = member(7, "laptop", Role::Owner);
+            other.is_you = true;
+            other.counted_as = Some(Watcher { id: PersonId::Connection(other.id), name: other.name.clone() });
+            solo.terminals[0].watchers.push(other);
+        }
+        let (mut w, host) = opened(solo);
+        let pane = ask(&mut w, 10, file("one"));
+        w.on_read(pane, Ok(read("first\nsecond", 1)));
+        w.viewers.get_mut(&pane).unwrap().edit(|e| e.insert_text("draft"));
+        let tab = w.layout.tab_of(host).unwrap().id;
+        w.close_tab(tab).unwrap();
+        assert_eq!(w.win().prompt.is_some(), watched);
+        if watched {
+            assert!(ends(&w.take_effects()).is_empty());
+            w.answer(true);
+        }
+        let asked = ends(&w.take_effects());
+        assert_eq!(asked.len(), 1);
+        assert_eq!(asked[0].2.len(), usize::from(watched));
+        assert!(w.layout.tab(tab).is_none());
+        assert_eq!(w.layout.tab_of(pane).unwrap().root.panes(), [pane]);
+        assert!(w.viewers[&pane].is_dirty());
+        assert_eq!(w.viewers[&pane].editor.as_ref().unwrap().text(), "first\ndraftsecond");
+    }
+}
+
+#[test]
+fn changed_reads_keep_the_focused_selection_and_viewport_even_when_another_file_opens() {
+    let (mut w, _) = opened(session());
+    let pane = ask(&mut w, 10, file("one"));
+    let body = "abcdefghij\n".repeat(150);
+    w.on_read(pane, Ok(read(&body, 1)));
+    w.focus(pane);
+    let v = w.viewers.get_mut(&pane).unwrap();
+    v.edit(|ed| {
+        ed.click(80, 8, false, false);
+        ed.drag_to(80, 5);
+    });
+    v.top = 75;
+    v.left = 3;
+    ask(&mut w, 10, file("one"));
+    w.on_read(pane, Ok(read(&format!("longer first line\n{body}"), 2)));
+    let v = &w.viewers[&pane];
+    assert_eq!(v.editor.as_ref().unwrap().primary_visual(), (80, 5));
+    assert_eq!(v.selection_text().as_deref(), Some("fgh"));
+    assert_eq!((v.top, v.left), (75, 3));
+    assert_eq!(v.highlight_lines, Some((1, 2)));
+    ask(&mut w, 10, file("two"));
+    assert!(w.viewers[&pane].reading);
+    w.on_read(pane, Ok(read("one\ntwo\nend", 3)));
+    let v = &w.viewers[&pane];
+    assert_eq!(v.editor.as_ref().unwrap().primary_visual(), (2, 3));
+    assert_eq!(v.selection_text(), None);
+    assert_eq!(v.highlight_lines, Some((1, 2)));
+    assert_eq!(v.top, 0);
+}
+
+#[test]
+fn a_standalone_viewer_does_not_override_a_pending_tab_selection() {
+    let (mut w, host) = opened(session());
+    let tab = w.layout.tab_of(host).unwrap().id;
+    let pane = ask(&mut w, 10, OpenFile { placement: OpenPlacement::Tab, focus: Some(true), ..file("one") });
+    assert_eq!(w.layout.focused(), Some(pane));
+    w.strip.selected = Some(w.strip.tab_keys[&tab].clone());
+    w.rebuild();
+    assert_eq!(w.layout.focused(), Some(host));
+}
+
+#[test]
+fn replacing_a_saving_split_keeps_it_and_respects_capacity() {
+    let (mut w, _) = opened(session());
+    let pane = ask(&mut w, 10, file("one"));
+    w.on_read(pane, Ok(read("original", 1)));
+    w.viewers.get_mut(&pane).unwrap().saving = true;
+    for i in 1..crate::model::viewer::MAX_VIEWERS {
+        ask(&mut w, 10, OpenFile { placement: OpenPlacement::Tab, ..file(&format!("tab{i}")) });
+    }
+    ask(&mut w, 10, file("two"));
+    assert!(w.viewers[&pane].saving);
+    assert_eq!(w.viewer_host(pane), None);
+    assert_eq!(w.viewers.len(), crate::model::viewer::MAX_VIEWERS);
+}
+
+#[test]
+fn an_inactive_dirty_split_gets_a_tint_without_scrolling() {
+    let (mut w, _) = opened(session());
+    let pane = ask(&mut w, 10, file("one"));
+    w.on_read(pane, Ok(read(&"line\n".repeat(150), 1)));
+    let viewer = w.viewers.get_mut(&pane).unwrap();
+    viewer.edit(|ed| ed.insert_text("draft"));
+    viewer.top = 50;
+    ask(&mut w, 10, file("one"));
+    assert_eq!(w.viewers[&pane].highlight_lines, Some((1, 2)));
+    assert_eq!(w.viewers[&pane].top, 50);
 }

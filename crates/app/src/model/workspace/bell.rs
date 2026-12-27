@@ -223,6 +223,7 @@ impl Workspace {
     /// panes lose their marks, and a terminal silent until seen
     /// sounds again once its tab is viewed after being out of view.
     pub(super) fn note_viewed(&mut self) {
+        self.clear_seen_opens();
         let viewed: Vec<PaneId> = self.viewed_panes();
         let mut in_view = BTreeSet::new();
         for pane in &viewed {

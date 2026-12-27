@@ -35,13 +35,12 @@ impl Workspace {
             return Err(refusals::is_a_folder().into());
         }
         let existing = self.viewer_for(machine, &file.path);
-        let pane = match existing {
-            Some(pane) => pane,
-            None => self.create_viewer(machine, &file, &origin)?,
+        let (pane, cursor) = match existing {
+            Some(pane) => (pane, self.cursor_for(pane, origin.focus)),
+            None => (self.create_viewer(machine, &file, &origin)?, Cursor::Move),
         };
-        let keep = origin.focus != Focus::User && self.pane_active(pane);
         let viewer = self.viewers.get_mut(&pane).expect("viewer just found or created");
-        viewer.request_location(&file, if keep { Cursor::Keep } else { Cursor::Move });
+        viewer.request_location(&file, cursor);
         if viewer.reading {
             viewer.read_again.get_or_insert(ReadMode::Refresh);
         } else if existing.is_none() || viewer.rereads() {
@@ -52,6 +51,16 @@ impl Workspace {
         self.present_pane(pane, origin.focus);
         self.refresh_visible(Some(pane));
         Ok(())
+    }
+
+    fn cursor_for(&self, pane: PaneId, focus: Focus) -> Cursor {
+        if focus != Focus::User && self.pane_active(pane) {
+            Cursor::Keep
+        } else if self.may_focus(pane, focus) {
+            Cursor::Move
+        } else {
+            Cursor::IfUnfocused
+        }
     }
 
     fn viewer_for(&self, machine: &MachineId, path: &str) -> Option<PaneId> {
@@ -77,7 +86,7 @@ impl Workspace {
         let replacing = split
             .as_ref()
             .and_then(|(_, key)| self.presentation.splits.get(key))
-            .is_some_and(|s| !self.pane_active(s.viewer_pane) && !self.viewers[&s.viewer_pane].is_dirty());
+            .is_some_and(|s| !self.protected_split(s.viewer_pane));
         if !replacing && self.viewers.len() >= MAX_VIEWERS {
             self.evict_hidden()?;
         }
@@ -97,7 +106,7 @@ impl Workspace {
         let oldest = self
             .viewers
             .iter()
-            .filter(|(p, v)| !v.is_dirty() && !v.saving && !shown.contains(p))
+            .filter(|(p, v)| !v.has_pending_edits() && !shown.contains(p))
             .min_by_key(|(_, v)| v.shown_at)
             .map(|(p, _)| *p);
         let pane = oldest.ok_or_else(|| refusals::too_many_tabs(Theirs::number(MAX_VIEWERS)))?;

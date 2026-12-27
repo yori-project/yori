@@ -10,7 +10,7 @@ mod unconnected;
 #[cfg(all(test, unix))]
 mod worktree_tests;
 
-use super::daemon_told::{connection_of, daemon_told};
+use super::daemon_told::{connection_of, daemon_told, opens_of};
 use super::machines::{Answers, Kept, Reached, machines_of, pins, sessions_of};
 use super::notice::Notice;
 use super::{DIALING, Notify, PaneCall, chat, connect, forwards, history, share, updates, worktrees};
@@ -210,12 +210,13 @@ impl Carrier {
                         tokio::join!(
                             sessions_of(c.clone(), None, id.clone(), answers, notify.clone()),
                             pins(c.clone(), id.clone(), notify.clone()),
+                            opens_of(&c, id.clone(), notify.clone()),
                             daemon_told(c.clone(), id, notify.clone()),
                             connection_of(c.connection(), notify.clone()),
                             updates::latest_release_of(c.clone(), notify.clone()),
                             updates::this_machine_s_relay(c.clone(), notify.clone()),
                             forwards::told(c.clone(), notify.clone()),
-                            machines_of(c, notify)
+                            machines_of(c.clone(), notify)
                         );
                     }
                 }));
@@ -225,11 +226,12 @@ impl Carrier {
     }
 
     /// A kept machine reached, with its client.
-    fn reached(&mut self, machine: MachineId, c: Arc<Client>, recorded: oneshot::Sender<()>) {
+    fn reached(&mut self, machine: MachineId, c: Arc<Client>, recorded: oneshot::Sender<yori_client::MachineList>) {
+        let Some(home) = &self.clients.client else { return };
         if let Some(kept) = self.clients.machines.get_mut(&machine) {
             kept.client = Some(c);
             // Only now may its task tell the window it is reached.
-            let _ = recorded.send(());
+            let _ = recorded.send(home.machine_list());
         }
     }
 

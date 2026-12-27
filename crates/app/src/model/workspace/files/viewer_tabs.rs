@@ -183,7 +183,11 @@ impl Workspace {
     /// A read of viewer `pane`'s file came, or why not.
     pub fn on_read(&mut self, pane: PaneId, result: Result<Read, Said>) {
         let Some(result) = self.on_worktree_text_read(pane, result) else { return };
+        let active = self.pane_active(pane);
         let Some(v) = self.viewers.get_mut(&pane) else { return };
+        if active {
+            v.protect_focused_cursor();
+        }
         let confirmed = v.reload_generation.take().is_some_and(|g| v.confirmed(g));
         let saved = v.read_stamp != v.stamp;
         if saved {
@@ -258,8 +262,7 @@ impl Workspace {
                 self.read_viewer(pane);
             }
         }
-        let layout = &self.layout;
-        self.presentation.open_marks.retain(|p| layout.tab_of(*p).is_some() && Some(*p) != layout.focused());
+        self.clear_seen_opens();
     }
 
     pub(super) fn refresh_visible(&mut self, except: Option<PaneId>) {

@@ -59,9 +59,12 @@ impl Workspace {
     /// it, but asked once for the whole tab when someone else is on any of
     /// its terminals.
     pub fn close_tab(&mut self, tab: TabId) -> Result<(), Said> {
-        let Some(panes) = self.layout.tab(tab).map(|t| t.root.panes()) else {
+        let Some(mut panes) = self.layout.tab(tab).map(|t| t.root.panes()) else {
             return Err(refusals::tab_closed().into());
         };
+        // Ending the hosts can promote their viewers. Consent to end a
+        // terminal must never close a promoted tab by its old pane id.
+        panes.retain(|p| self.viewer_host(*p).is_none());
         if self.ask_to_close_tab(tab, &panes) {
             return Ok(());
         }
