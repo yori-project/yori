@@ -120,7 +120,7 @@ fn build_stream(
     reopen: &Arc<AtomicBool>,
 ) -> Option<cpal::Stream> {
     let err_fn = make_error_callback(ctx.stop.clone(), reopen.clone(), ctx.device_id.clone(), ctx.cb.clone());
-    let stream_cfg: cpal::StreamConfig = config.clone().into();
+    let stream_cfg = cpal::StreamConfig::from(*config);
     match build_typed_stream(device, config.sample_format(), stream_cfg, state, err_fn) {
         Ok(Some(stream)) => Some(stream),
         Ok(None) => {
