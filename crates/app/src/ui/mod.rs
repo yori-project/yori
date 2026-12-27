@@ -24,6 +24,7 @@ mod back_button;
 pub mod boxdraw;
 mod browser;
 mod browser_agent_ui;
+mod browser_chords;
 mod browser_host;
 mod browser_input;
 mod browser_install;

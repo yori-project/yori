@@ -76,10 +76,19 @@ pub(super) fn draw(c: &mut Canvas, w: &Workspace, pane: PaneId, rect: Rect, focu
     }
 }
 
+const TRACK_PAD: f32 = 2.0;
+
 fn draw_toolbar(c: &mut Canvas, w: &Workspace, b: &BrowserPane, bar: Rect) {
+    let ui = c.ui();
     let tab = b.active_tab();
     let cy = bar.y + bar.h / 2.0;
-    let mut x = bar.x + PAD;
+    let track_h = BTN + 2.0 * TRACK_PAD;
+    let track_y = cy - track_h / 2.0;
+    let track_fill = over(ui.text.with_alpha(0.035), ui.pane);
+
+    let left_track = Rect::new(bar.x + PAD, track_y, 3.0 * BTN + 2.0 * TRACK_PAD, track_h);
+    c.s.rect(left_track, track_fill, track_h / 2.0);
+    let mut x = left_track.x + TRACK_PAD;
     let left_btns = [
         (Hit::Back(b.pane), tab.can_back, back_icon as fn(&mut Scene, f32, f32, f32, Rgba), Said::from(words::back())),
         (Hit::Forward(b.pane), tab.can_forward, fwd_icon, Said::from(words::forward())),
@@ -87,20 +96,20 @@ fn draw_toolbar(c: &mut Canvas, w: &Workspace, b: &BrowserPane, bar: Rect) {
     ];
     for (hit, enabled, icon, tip) in left_btns {
         draw_nav_btn(c.s, c.look, NavBtn { at: Rect::new(x, cy - BTN / 2.0, BTN, BTN), hit, enabled, icon, tip });
-        x += BTN + GAP;
+        x += BTN;
     }
-    x += PAD - GAP;
+    x = left_track.right() + PAD;
 
-    let mut right = bar.right() - PAD;
-    let close_at = Rect::new(right - BTN, cy - BTN / 2.0, BTN, BTN);
+    let right_track_w = 2.0 * BTN + 2.0 * TRACK_PAD;
+    let right_track = Rect::new(bar.right() - PAD - right_track_w, track_y, right_track_w, track_h);
+    c.s.rect(right_track, track_fill, track_h / 2.0);
+    let close_at = Rect::new(right_track.right() - TRACK_PAD - BTN, cy - BTN / 2.0, BTN, BTN);
     draw_nav_btn(
         c.s,
         c.look,
         NavBtn { at: close_at, hit: Hit::Close(b.pane), enabled: true, icon: cross, tip: words::close().into() },
     );
-    right = close_at.x - GAP;
-
-    let ext_at = Rect::new(right - BTN, cy - BTN / 2.0, BTN, BTN);
+    let ext_at = Rect::new(close_at.x - BTN, cy - BTN / 2.0, BTN, BTN);
     draw_nav_btn(
         c.s,
         c.look,
@@ -112,8 +121,7 @@ fn draw_toolbar(c: &mut Canvas, w: &Workspace, b: &BrowserPane, bar: Rect) {
             tip: words::open_external().into(),
         },
     );
-    right = ext_at.x - PAD;
-    right = draw_driving_controls(c, b, right, cy);
+    let right = draw_driving_controls(c, b, right_track.x - PAD, cy);
 
     let addr = Rect::new(x, cy - 12.0, (right - x).max(40.0), 24.0);
     draw_address_bar(c, w, b, addr);
@@ -142,9 +150,13 @@ fn draw_address_bar(c: &mut Canvas, w: &Workspace, b: &BrowserPane, at: Rect) {
     let editable = b.address_editable();
     let ui = c.ui();
     let size = c.look.ui_size * 12.0 / 13.0;
-    let fill = over(ui.text.with_alpha(if tab.editing_address { 0.09 } else { 0.05 }), ui.pane);
-    let border = if tab.editing_address { ui.accent } else { ui.pane_bar_border };
-    c.s.boxed(at, fill, border, 1.0, 7.0);
+    let fill = over(ui.text.with_alpha(if tab.editing_address { 0.085 } else { 0.045 }), ui.pane);
+    let radius = at.h / 2.0;
+    if tab.editing_address {
+        c.s.boxed(at, fill, ui.accent, 1.0, radius);
+    } else {
+        c.s.rect(at, fill, radius);
+    }
 
     let (label, is_hint) = address_label(c.look, w, b);
     let colour = if is_hint { ui.muted } else { ui.text };
@@ -353,8 +365,8 @@ pub(super) fn reload_icon(s: &mut Scene, cx: f32, cy: f32, size: f32, colour: Rg
 
 pub(super) fn external_icon(s: &mut Scene, cx: f32, cy: f32, size: f32, colour: Rgba) {
     let k = size / 24.0;
-    let stroke = (2.0 * k).max(1.2);
-    s.line((cx - 5.0 * k, cy + 5.0 * k), (cx + 5.0 * k, cy - 5.0 * k), stroke, colour);
-    s.line((cx, cy - 5.0 * k), (cx + 5.0 * k, cy - 5.0 * k), stroke, colour);
-    s.line((cx + 5.0 * k, cy - 5.0 * k), (cx + 5.0 * k, cy), stroke, colour);
+    let stroke = (1.8 * k).max(1.1);
+    s.line((cx - 4.0 * k, cy + 4.0 * k), (cx + 4.0 * k, cy - 4.0 * k), stroke, colour);
+    s.line((cx, cy - 4.0 * k), (cx + 4.0 * k, cy - 4.0 * k), stroke, colour);
+    s.line((cx + 4.0 * k, cy - 4.0 * k), (cx + 4.0 * k, cy), stroke, colour);
 }

@@ -106,6 +106,32 @@ impl Workspace {
         let Some(tab_id) = self.browsers.panes.get(&pane).map(|b| b.active_id()) else { return false };
         self.close_browser_tab(pane, tab_id)
     }
+
+    /// Cycle the active tab inside browser `pane` by `delta` (`-1` previous, `+1` next).
+    pub fn step_browser_tab(&mut self, pane: PaneId, delta: isize) {
+        let Some(tab_id) = self.browsers.panes.get(&pane).and_then(|b| {
+            let len = b.tabs.len();
+            if len <= 1 {
+                return None;
+            }
+            let next = (b.active as isize + delta).rem_euclid(len as isize) as usize;
+            Some(b.tabs[next].id)
+        }) else {
+            return;
+        };
+        self.select_browser_tab(pane, tab_id);
+    }
+
+    /// Switch to the 0-based tab `index` inside browser `pane` (`usize::MAX` selects the last tab).
+    pub fn select_browser_tab_index(&mut self, pane: PaneId, index: usize) {
+        let Some(tab_id) = self.browsers.panes.get(&pane).and_then(|b| {
+            let target = if index == usize::MAX { b.tabs.len().saturating_sub(1) } else { index };
+            b.tabs.get(target).map(|t| t.id)
+        }) else {
+            return;
+        };
+        self.select_browser_tab(pane, tab_id);
+    }
 }
 
 #[cfg(test)]
@@ -158,6 +184,15 @@ mod tests {
         );
         assert_eq!(saved.browsers[0].active_tab, Some(1));
 
+        // Switching back to tab1, cycling via step_browser_tab, and closing tab2.
+        w.select_browser_tab_index(pane, 0);
+        assert_eq!(w.browsers.panes[&pane].active, 0);
+        w.step_browser_tab(pane, 1);
+        assert_eq!(w.browsers.panes[&pane].active, 1);
+        w.step_browser_tab(pane, -1);
+        assert_eq!(w.browsers.panes[&pane].active, 0);
+        w.select_browser_tab_index(pane, usize::MAX);
+        assert_eq!(w.browsers.panes[&pane].active, 1);
         w.browser_click(Hit::TabSelect(pane, tab1));
         assert_eq!(w.browsers.panes[&pane].active, 0);
         let _ = w.take_effects();
