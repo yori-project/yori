@@ -28,6 +28,7 @@ fn a_held_paste_key_pastes_once() {
 const BEFORE_GIT_MENU: &[(&str, &str)] = &[
     ("jump", "Jump anywhere"),
     ("tab.new", "New tab"),
+    ("tab.new-browser", "New browser tab"),
     ("tab.new-menu", "New tab: a terminal or an agent"),
     ("session.new", "New session"),
     ("window.new", "New window"),

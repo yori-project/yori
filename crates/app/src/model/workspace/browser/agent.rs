@@ -350,10 +350,10 @@ impl Workspace {
 }
 
 /// Only `Preview` panes on `machine` and `Agent` panes belonging to `(machine, session)`
-/// are ever accessible to an agent. `BrowserMode::Browse` is ALWAYS excluded.
+/// are ever accessible to an agent. `Browse` and `RemoteDesktop` are ALWAYS excluded.
 fn pane_accessible_to(b: &BrowserPane, machine: &MachineId, session: &SessionId) -> bool {
     match &b.mode {
-        BrowserMode::Browse => false,
+        BrowserMode::Browse | BrowserMode::RemoteDesktop { .. } => false,
         BrowserMode::Preview { machine: m, .. } => m == machine,
         BrowserMode::Agent { machine: m, session: s } => m == machine && s == session,
     }

@@ -145,6 +145,7 @@ impl App {
 
     /// The pointer left the window: nothing is under it.
     fn pointer_left(&mut self) {
+        self.browser_pointer_leave();
         let hovered = self.ui_mut().hover.take().is_some();
         let marked = self.ui_mut().link.take().is_some();
         let had_group = self.workspace.win().quick_group.as_ref().is_some_and(|g| !g.pinned);
@@ -182,31 +183,7 @@ impl App {
             WindowEvent::MouseWheel { delta, .. } => self.mouse_wheel(delta),
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => self.scale_factor_changed(scale_factor),
             WindowEvent::ThemeChanged(theme) => self.system_appearance(Some(theme == winit::window::Theme::Dark)),
-            WindowEvent::Focused(focused) => {
-                self.ui_mut().focused = focused;
-                self.workspace.win_mut().window_focused = focused;
-                if focused {
-                    // The window focused last.
-                    self.workspace.layout.touch(self.ui_current);
-                }
-                self.note_shown();
-                if !focused {
-                    self.panel_blur();
-                    // Close transient controls with the window's focus.
-                    self.workspace.win_mut().pane_menu = None;
-                    self.workspace.win_mut().dropdown = None;
-                    // And a lifted tab or pane goes back.
-                    self.cancel_drag();
-                }
-                if focused {
-                    self.workspace.on_focus();
-                    self.check_build();
-                    // Settings edited where no notification reaches (a backstop).
-                    self.config.reload();
-                    self.active();
-                }
-                self.redraw();
-            }
+            WindowEvent::Focused(focused) => self.focused_changed(focused),
             WindowEvent::Occluded(occluded) => {
                 self.ui_mut().occluded = occluded;
                 self.note_shown();
@@ -280,6 +257,28 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    fn focused_changed(&mut self, focused: bool) {
+        self.ui_mut().focused = focused;
+        self.workspace.win_mut().window_focused = focused;
+        if focused {
+            self.workspace.layout.touch(self.ui_current);
+        }
+        self.note_shown();
+        if !focused {
+            self.release_browser_inputs();
+            self.panel_blur();
+            self.workspace.win_mut().pane_menu = None;
+            self.workspace.win_mut().dropdown = None;
+            self.cancel_drag();
+        } else {
+            self.workspace.on_focus();
+            self.check_build();
+            self.config.reload();
+            self.active();
+        }
+        self.redraw();
     }
 
     fn ime_event(&mut self, ime: Ime) {

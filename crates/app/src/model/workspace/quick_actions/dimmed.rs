@@ -175,7 +175,16 @@ impl Workspace {
             },
             Panel::Chat => self.session_at(spot).err(),
             Panel::Agents | Panel::Settings => None,
+            Panel::RemoteDesktop => self.remote_desktop_refused(&spot.machine),
         }
+    }
+
+    fn remote_desktop_refused(&self, machine: &MachineId) -> Option<String> {
+        let said = |s: crate::language::Said| self.languages.show(&s).text().to_owned();
+        if *machine == *self.machines.local_id() {
+            return Some("only available on remote machines".into());
+        }
+        self.owned_machine(machine.as_str()).err().map(said).or_else(|| self.reachable(machine).err().map(said))
     }
 
     fn builtin_refused(&self, builtin: Builtin, spot: &Spot) -> Option<String> {

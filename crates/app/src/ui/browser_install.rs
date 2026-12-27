@@ -132,7 +132,21 @@ fn acquire_mac_helper(base: &Path, progress: &mut dyn FnMut(&str)) -> Result<(Pa
     {
         progress("Downloading YoriBrowser helper…");
         let dest = base.join("YoriBrowser.bin");
-        run_cmd("curl", &["-fsSL", url.trim(), "-o", &s(&dest)])?;
+        run_cmd(
+            "curl",
+            &[
+                "-fsSL",
+                "--connect-timeout",
+                "20",
+                "--speed-time",
+                "30",
+                "--speed-limit",
+                "1024",
+                url.trim(),
+                "-o",
+                &s(&dest),
+            ],
+        )?;
         if let Ok(expected) = std::env::var("YORI_BROWSER_HELPER_SHA256")
             && !expected.trim().is_empty()
         {
@@ -158,7 +172,21 @@ fn ensure_cef_framework(base: &Path, progress: &mut dyn FnMut(&str)) -> Result<P
     let cache = base.join("cef-cache");
     let tar_path = base.join("cef_156.tar.xz");
     progress("Downloading Chromium 156 runtime (~140 MB)…");
-    run_cmd("curl", &["-fsSL", CEF_MAC_URL, "-o", &s(&tar_path)])?;
+    run_cmd(
+        "curl",
+        &[
+            "-fsSL",
+            "--connect-timeout",
+            "20",
+            "--speed-time",
+            "30",
+            "--speed-limit",
+            "1024",
+            CEF_MAC_URL,
+            "-o",
+            &s(&tar_path),
+        ],
+    )?;
     progress("Verifying Chromium 156 checksum…");
     verify_hash(&tar_path, "1", CEF_MAC_SHA1, "CEF 156 archive")?;
     progress("Extracting Chromium 156 framework…");

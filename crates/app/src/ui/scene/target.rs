@@ -97,8 +97,7 @@ pub enum Target {
     RailShared,
     /// Agents in the rail: opens the Agents view.
     RailAgents,
-    /// The agents section's heading ("Your Agents"): opens the Agents
-    /// view.
+    /// The agents section's heading ("Your Agents"): opens the Agents view.
     AgentsHeading,
     /// The Agents view's page, anywhere not on a row or a control.
     AgentsPage,
@@ -128,8 +127,7 @@ pub enum Target {
     Tab(TabId, usize),
     /// A hovered tab's x: closes the tab, each of its panes as ⌘W does.
     CloseTab(TabId),
-    /// A group's label: its first tab. Dragging it moves
-    /// the group.
+    /// A group's label: its first tab. Dragging it moves the group.
     GroupLabel(TabId),
     /// The `+` after the tabs: opens the new-tab menu.
     NewTab,
@@ -167,8 +165,7 @@ pub enum Target {
     StopEcho(TabId),
     /// A pane's card.
     Pane(PaneId),
-    /// A pane's bar where nothing on it is a button: pressed and moved, it
-    /// lifts the pane, where its pane can be lifted.
+    /// A pane's bar where nothing on it is a button: drags to lift the pane.
     PaneBar(PaneId),
     /// A pane's split button.
     Split(PaneId),
@@ -182,8 +179,7 @@ pub enum Target {
     Zoom(PaneId),
     /// Something in a pane's find field.
     Find(PaneId, crate::ui::terminal::find::FindHit),
-    /// A pane's "Move pane to a new tab" button, in the zoom
-    /// button's place in a solo session's split.
+    /// A pane's "Move pane to a new tab" button in a solo session's split.
     ToTab(PaneId),
     /// A person's avatar, or a "+N": opens their person card or overflow list.
     Person(crate::model::person_card::Place),
@@ -356,8 +352,7 @@ pub enum Target {
     History(PaneId, crate::ui::history::Hit),
     /// Something in a machine's worktrees tab.
     Worktrees(PaneId, crate::model::worktrees::Hit),
-    /// The worktrees icon on a machine's row in the sidebar: opens its
-    /// tab.
+    /// The worktrees icon on a machine's row in the sidebar: opens its tab.
     MachineWorktrees(crate::model::machines::MachineId),
     /// A pane bar's branch: opens the branch switcher.
     Branch(PaneId),

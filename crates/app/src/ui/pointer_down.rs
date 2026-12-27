@@ -103,6 +103,7 @@ impl App {
 
     /// A press on pane `id` (`target`) or its bar, with any button.
     fn press_pane(&mut self, target: &Target, id: PaneId, press: Press) {
+        self.release_browser_inputs();
         if self.workspace.win().prompt.is_none() {
             self.workspace.focus(id);
             // Its bar, where nothing on it is a button: held, it may lift

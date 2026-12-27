@@ -227,8 +227,19 @@ impl Workspace {
             (Panel::Chat, _) => self.run(Command::Chat, &[]),
             (Panel::Agents, _) => self.run(Command::AgentsView, &[]),
             (Panel::Settings, _) => self.run(Command::Settings, &[]),
+            (Panel::RemoteDesktop, _) => self.open_remote_desktop_panel(spot),
         };
         res.map_err(|why| self.languages.show(&why).text().to_owned())
+    }
+
+    fn open_remote_desktop_panel(&mut self, spot: &Spot) -> Result<(), crate::language::Said> {
+        match spot.pane {
+            Some(pane) => self.split_remote_desktop_beside(pane, Axis::Right).map(drop),
+            None => {
+                self.open_remote_desktop_tab(spot.machine.clone());
+                Ok(())
+            }
+        }
     }
 
     fn run_builtin(&mut self, builtin: Builtin, spot: &Spot) -> Result<(), String> {

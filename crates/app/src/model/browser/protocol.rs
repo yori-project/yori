@@ -21,6 +21,9 @@ pub enum HostMsg {
         scale: f32,
         /// Profile mode: `"browse"` or `"preview"`.
         profile: String,
+        /// Optional origin lock (`https://host[:port]`) for frameless viewers.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        locked_origin: Option<String>,
     },
     /// Navigate to a URL.
     Navigate {
@@ -115,8 +118,14 @@ pub enum HostMsg {
         kind: String,
         /// Windows virtual key code.
         key_code: i32,
+        /// Platform native hardware keycode (macOS Carbon `kVK_*` / Linux X11).
+        #[serde(default)]
+        native_key_code: i32,
         /// UTF-16 character code.
         char_code: u32,
+        /// UTF-16 unmodified character code.
+        #[serde(default)]
+        unmodified_char: u32,
         /// CEF modifier bitmask.
         mods: u32,
     },

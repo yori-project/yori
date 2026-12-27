@@ -4,14 +4,15 @@
 //!   `--yori-cdp-port=<ephemeral>` spawned only on demand.
 
 use super::browser_install::{find_helper_bin, has_outdated_helper, install_runtime};
+use super::browser_shm::{read_helper_stdout, stop_helper};
 use super::event_loop::send;
 use super::user_event::UserEvent;
 use crate::model::browser::RuntimeStatus;
-use crate::model::browser::protocol::{HelperMsg, HostMsg};
+use crate::model::browser::protocol::HostMsg;
 use crate::model::browser::proxy::BrowserProxy;
 use crate::model::browser::state::{BrowserEffect, BrowserNotice};
 use std::collections::BTreeSet;
-use std::io::{BufRead, BufReader, Write};
+use std::io::Write;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -35,8 +36,15 @@ pub enum BrowserHostEvent {
     },
     /// Helper finished installing; host should launch it now.
     Installed,
+    /// Helper installation failed; reset `installing` flag and surface the error.
+    InstallFailed(String),
     /// Browser instance closed; release GPU texture.
     Closed(u64),
+    /// A helper process exited unexpectedly; clear its tracked state and surfaces.
+    HelperExited {
+        /// True when the isolated Agent/Preview helper exited.
+        is_agent: bool,
+    },
 }
 
 struct RunningHelper {
@@ -45,17 +53,22 @@ struct RunningHelper {
     cdp_port: Option<u16>,
 }
 
-/// Manages the local `BrowserProxy` and the two isolated `YoriBrowser` child processes.
+/// Manages two isolated `BrowserProxy` instances and two isolated `YoriBrowser`
+/// child processes:
+/// - `personal_proxy`: holds Remote Desktop Tailscale allowlist (never exposed to Agent/Preview).
+/// - `agent_proxy`: holds Preview port routes only (never holds Remote Desktop allowlist).
 pub struct BrowserHost {
     app_home: PathBuf,
     proxy_tx: Arc<Mutex<EventLoopProxy<UserEvent>>>,
-    http_proxy: Option<BrowserProxy>,
+    personal_proxy: Option<BrowserProxy>,
+    agent_proxy: Option<BrowserProxy>,
     personal: Option<RunningHelper>,
     agent: Option<RunningHelper>,
     agent_ids: BTreeSet<u64>,
     installing: bool,
     want_agent_after_install: bool,
     pending_routes: Vec<(u16, u16)>,
+    pending_allowed_hosts: Vec<(String, u16)>,
 }
 
 impl BrowserHost {
@@ -64,13 +77,15 @@ impl BrowserHost {
         Self {
             app_home,
             proxy_tx,
-            http_proxy: None,
+            personal_proxy: None,
+            agent_proxy: None,
             personal: None,
             agent: None,
             agent_ids: BTreeSet::new(),
             installing: false,
             want_agent_after_install: false,
             pending_routes: Vec::new(),
+            pending_allowed_hosts: Vec::new(),
         }
     }
 
@@ -82,24 +97,54 @@ impl BrowserHost {
             BrowserEffect::InstallRuntime => self.start_install(),
             BrowserEffect::Send(msg) => self.send_msg(&msg),
             BrowserEffect::SetPreviewRoute { remote_port, local_port } => {
-                if let Some(p) = &self.http_proxy {
-                    p.set_preview(remote_port, local_port);
-                } else {
-                    self.pending_routes.push((remote_port, local_port));
-                }
+                self.set_preview_route(remote_port, local_port);
             }
-            BrowserEffect::ClearPreviewRoute { remote_port } => {
-                self.pending_routes.retain(|(r, _)| *r != remote_port);
-                if let Some(p) = &self.http_proxy {
-                    p.clear_preview(remote_port);
-                }
-            }
-            BrowserEffect::Reply { .. }
-            | BrowserEffect::CdpHttp { .. }
-            | BrowserEffect::CdpAttach { .. }
-            | BrowserEffect::CdpClose { .. }
-            | BrowserEffect::CdpTargetCreated { .. }
-            | BrowserEffect::CdpSessionPort { .. } => {}
+            BrowserEffect::ClearPreviewRoute { remote_port } => self.clear_preview_route(remote_port),
+            BrowserEffect::AllowHost { host, port } => self.allow_proxy_host(host, port),
+            BrowserEffect::ClearAllowedHost { host, port } => self.clear_proxy_host(&host, port),
+            _ => {}
+        }
+    }
+
+    fn set_preview_route(&mut self, remote_port: u16, local_port: u16) {
+        if let Some(p) = &self.agent_proxy {
+            p.set_preview(remote_port, local_port);
+        } else {
+            self.pending_routes.push((remote_port, local_port));
+        }
+    }
+
+    fn clear_preview_route(&mut self, remote_port: u16) {
+        self.pending_routes.retain(|(r, _)| *r != remote_port);
+        if let Some(p) = &self.agent_proxy {
+            p.clear_preview(remote_port);
+        }
+    }
+
+    fn allow_proxy_host(&mut self, host: String, port: u16) {
+        if let Some(p) = &self.personal_proxy {
+            p.allow_host(host, port);
+        } else {
+            self.pending_allowed_hosts.push((host, port));
+        }
+    }
+
+    fn clear_proxy_host(&mut self, host: &str, port: u16) {
+        let lower = crate::model::browser::proxy::canonical_host(host);
+        self.pending_allowed_hosts
+            .retain(|(h, p)| !(crate::model::browser::proxy::canonical_host(h) == lower && *p == port));
+        if let Some(p) = &self.personal_proxy {
+            p.clear_allowed_host(&lower, port);
+        }
+    }
+
+    /// Clear host-side helper bookkeeping after a helper stdout EOF.
+    pub fn on_helper_exited(&mut self, is_agent: bool) {
+        if is_agent {
+            self.agent = None;
+            self.agent_ids.clear();
+        } else {
+            self.personal = None;
         }
     }
 
@@ -134,6 +179,12 @@ impl BrowserHost {
             self.want_agent_after_install = false;
             self.ensure_agent();
         }
+    }
+
+    /// Clear installing flags when the background installer fails so retries work.
+    pub fn on_install_failed(&mut self) {
+        self.installing = false;
+        self.want_agent_after_install = false;
     }
 
     fn ensure_personal(&mut self) {
@@ -184,7 +235,7 @@ impl BrowserHost {
             }
             return None;
         };
-        match self.ensure_proxy() {
+        match self.ensure_proxy(for_agent) {
             Ok(url) => Some((bin, url)),
             Err(why) => {
                 self.emit_status(RuntimeStatus::Failed(why));
@@ -193,15 +244,25 @@ impl BrowserHost {
         }
     }
 
-    fn ensure_proxy(&mut self) -> Result<String, String> {
-        if self.http_proxy.is_none() {
-            let proxy = BrowserProxy::start().map_err(|e| format!("browser proxy: {e}"))?;
-            for (r, l) in self.pending_routes.drain(..) {
-                proxy.set_preview(r, l);
+    fn ensure_proxy(&mut self, for_agent: bool) -> Result<String, String> {
+        if for_agent {
+            if self.agent_proxy.is_none() {
+                let proxy = BrowserProxy::start().map_err(|e| format!("agent browser proxy: {e}"))?;
+                for (r, l) in self.pending_routes.drain(..) {
+                    proxy.set_preview(r, l);
+                }
+                self.agent_proxy = Some(proxy);
             }
-            self.http_proxy = Some(proxy);
+            return Ok(self.agent_proxy.as_ref().map(BrowserProxy::proxy_url).unwrap_or_default());
         }
-        Ok(self.http_proxy.as_ref().map(|p| p.proxy_url()).unwrap_or_default())
+        if self.personal_proxy.is_none() {
+            let proxy = BrowserProxy::start().map_err(|e| format!("personal browser proxy: {e}"))?;
+            for (h, p) in self.pending_allowed_hosts.drain(..) {
+                proxy.allow_host(h, p);
+            }
+            self.personal_proxy = Some(proxy);
+        }
+        Ok(self.personal_proxy.as_ref().map(BrowserProxy::proxy_url).unwrap_or_default())
     }
 
     fn spawn_helper(
@@ -223,7 +284,11 @@ impl BrowserHost {
         };
         let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else { return None };
         let tx = self.proxy_tx.clone();
-        std::thread::Builder::new().name("yori-browser-io".into()).spawn(move || read_helper_stdout(stdout, tx)).ok();
+        let is_agent = cdp_port.is_some();
+        std::thread::Builder::new()
+            .name("yori-browser-io".into())
+            .spawn(move || read_helper_stdout(stdout, is_agent, tx))
+            .ok();
         Some(RunningHelper { child, stdin, cdp_port })
     }
 
@@ -234,29 +299,26 @@ impl BrowserHost {
         self.installing = true;
         let app_home = self.app_home.clone();
         let tx = self.proxy_tx.clone();
-        std::thread::Builder::new()
-            .name("yori-browser-install".into())
-            .spawn(move || {
-                let tx_prog = tx.clone();
-                let res = install_runtime(&app_home, |step| {
-                    send(
-                        &tx_prog,
-                        UserEvent::Browser(BrowserHostEvent::Notice(BrowserNotice::Runtime(
-                            RuntimeStatus::Installing(step.to_string()),
-                        ))),
-                    );
-                });
-                match res {
-                    Ok(_) => send(&tx, UserEvent::Browser(BrowserHostEvent::Installed)),
-                    Err(err) => send(
-                        &tx,
-                        UserEvent::Browser(BrowserHostEvent::Notice(BrowserNotice::Runtime(RuntimeStatus::Failed(
-                            err,
-                        )))),
-                    ),
-                }
-            })
-            .ok();
+        let spawned = std::thread::Builder::new().name("yori-browser-install".into()).spawn(move || {
+            let tx_prog = tx.clone();
+            let res = install_runtime(&app_home, |step| {
+                send(
+                    &tx_prog,
+                    UserEvent::Browser(BrowserHostEvent::Notice(BrowserNotice::Runtime(RuntimeStatus::Installing(
+                        step.to_string(),
+                    )))),
+                );
+            });
+            match res {
+                Ok(_) => send(&tx, UserEvent::Browser(BrowserHostEvent::Installed)),
+                Err(err) => send(&tx, UserEvent::Browser(BrowserHostEvent::InstallFailed(err))),
+            }
+        });
+        if let Err(err) = spawned {
+            self.installing = false;
+            self.want_agent_after_install = false;
+            self.emit_status(RuntimeStatus::Failed(format!("could not start installer thread: {err}")));
+        }
     }
 
     fn emit_status(&self, status: RuntimeStatus) {
@@ -270,8 +332,12 @@ impl BrowserHost {
 
 impl Drop for BrowserHost {
     fn drop(&mut self) {
-        stop_helper(self.personal.take());
-        stop_helper(self.agent.take());
+        if let Some(h) = self.personal.take() {
+            stop_helper(h.child, h.stdin);
+        }
+        if let Some(h) = self.agent.take() {
+            stop_helper(h.child, h.stdin);
+        }
     }
 }
 
@@ -283,21 +349,6 @@ fn helper_alive(slot: &mut Option<RunningHelper>) -> bool {
         *slot = None;
     }
     false
-}
-
-fn stop_helper(slot: Option<RunningHelper>) {
-    let Some(mut h) = slot else { return };
-    let _ = writeln!(h.stdin, "{{\"op\":\"quit\"}}");
-    let _ = h.stdin.flush();
-    drop(h.stdin);
-    for _ in 0..10 {
-        if h.child.try_wait().ok().flatten().is_some() {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-    let _ = h.child.kill();
-    let _ = h.child.wait();
 }
 
 fn pick_free_loopback_port() -> Option<u16> {
@@ -325,63 +376,4 @@ fn msg_browser_id(msg: &HostMsg) -> Option<u64> {
         | HostMsg::Close { id } => Some(*id),
         HostMsg::Quit => None,
     }
-}
-
-fn read_helper_stdout(stdout: std::process::ChildStdout, tx: Arc<Mutex<EventLoopProxy<UserEvent>>>) {
-    let reader = BufReader::new(stdout);
-    for line in reader.lines() {
-        let Ok(line) = line else { break };
-        let Ok(msg) = serde_json::from_str::<HelperMsg>(&line) else { continue };
-        match &msg {
-            HelperMsg::Frame { id, width, height, shm, .. } => {
-                if let Some(bgra) = read_posix_shm(shm, *width, *height) {
-                    send(
-                        &tx,
-                        UserEvent::Browser(BrowserHostEvent::Frame { id: *id, width: *width, height: *height, bgra }),
-                    );
-                }
-                send(&tx, UserEvent::Browser(BrowserHostEvent::Notice(BrowserNotice::Helper(msg))));
-            }
-            HelperMsg::Closed { id } => {
-                let id = *id;
-                send(&tx, UserEvent::Browser(BrowserHostEvent::Closed(id)));
-                send(&tx, UserEvent::Browser(BrowserHostEvent::Notice(BrowserNotice::Helper(msg))));
-            }
-            _ => {
-                send(&tx, UserEvent::Browser(BrowserHostEvent::Notice(BrowserNotice::Helper(msg))));
-            }
-        }
-    }
-}
-
-#[cfg(unix)]
-fn read_posix_shm(name: &str, width: u32, height: u32) -> Option<Vec<u8>> {
-    use std::ffi::CString;
-    let byte_len = (width as usize).checked_mul(height as usize)?.checked_mul(4)?;
-    if byte_len == 0 || byte_len > 64 * 1024 * 1024 {
-        return None;
-    }
-    let cname = CString::new(name).ok()?;
-    // SAFETY: `cname` is a valid NUL-terminated POSIX shm name; fd is closed before return,
-    // and the mmap region is unmapped after copying `byte_len` bytes.
-    unsafe {
-        let fd = libc::shm_open(cname.as_ptr(), libc::O_RDONLY, 0);
-        if fd < 0 {
-            return None;
-        }
-        let ptr = libc::mmap(std::ptr::null_mut(), byte_len, libc::PROT_READ, libc::MAP_SHARED, fd, 0);
-        libc::close(fd);
-        if ptr == libc::MAP_FAILED || ptr.is_null() {
-            return None;
-        }
-        let slice = std::slice::from_raw_parts(ptr as *const u8, byte_len);
-        let out = slice.to_vec();
-        libc::munmap(ptr, byte_len);
-        Some(out)
-    }
-}
-
-#[cfg(not(unix))]
-fn read_posix_shm(_name: &str, _width: u32, _height: u32) -> Option<Vec<u8>> {
-    None
 }

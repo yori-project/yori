@@ -374,3 +374,21 @@ spawn) while the personal `Browse` helper always runs with
 transport grant and terminal token (D3, D18), tunnel consented CDP
 streams over the existing QUIC/`yori-relay` connection, and never
 dictate browser permissions or persist browser state in shared sessions.
+
+**D39. Optional TailRemote Remote Desktop via process boundary and origin-locked Browser pane** (accepted, owner, 2026-12-27; gate [M8h](gates/M8h.md); extends D11 and D38).
+Remote desktop viewing in `yori-app` integrates with the user's own
+installed [TailRemote](https://github.com/LewisOrton/tailremote) binary
+over Yori's existing authenticated `Exec` channel and displays TailRemote's
+HTTPS WebRTC web viewer inside a frameless, origin-locked personal
+Browser pane (`BrowserMode::RemoteDesktop`). Why: TailRemote already solves
+cross-platform Wayland/X11/macOS desktop capture and low-latency WebRTC
+streaming over Tailscale, while its AGPL-3.0 licence must never enter
+Yori's source tree or binary distribution. Consequences: zero TailRemote
+code is linked, vendored, or bundled; Yori strictly streams whatever real
+desktop session TailRemote serves (never synthesising a headless desktop);
+proxy access is restricted to explicit HTTPS `CONNECT` tunnels whose
+post-DNS targets are exclusively Tailscale IPs (`100.64.0.0/10` or
+`fd7a:115c:a1e0::/48`) on the personal browser proxy only (isolated from
+the agent/preview proxy); the CEF helper enforces the viewer origin on all
+navigations and popups; and Remote Desktop panes stay ephemeral and
+device-local (`layout.json` excludes them).

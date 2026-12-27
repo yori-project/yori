@@ -8,6 +8,7 @@
 [app]
 "cmd-k" = "jump"
 "cmd-t" = "tab.new"
+"cmd-b" = "tab.new-browser"
 "cmd-alt-t" = "tab.new-menu"   # provisional
 "cmd-n" = "window.new"
 "cmd-shift-n" = "session.new"
@@ -40,7 +41,7 @@
 "cmd-y" = "drive.hand-over"
 "cmd-s" = "session.share"
 "cmd-shift-c" = "chat.toggle"     # the session's chat panel
-"cmd-b" = "sidebar.toggle"
+"cmd-shift-b" = "sidebar.toggle"
 "cmd-," = "settings.open"
 "cmd-c" = "edit.copy"
 "cmd-v" = "edit.paste"

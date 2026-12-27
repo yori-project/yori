@@ -106,6 +106,7 @@ impl Workspace {
         self.strip.endings.forget_machine(&id);
         self.ended_news.forget_machine(&id);
         self.held_listings.forget_machine(&id);
+        self.close_remote_desktops_for_machine(&id);
         if view.listed && self.has_tabs_on(&id) {
             view.reach = Reach::NotChecked;
             view.live_rtt = None;
@@ -152,9 +153,7 @@ impl Workspace {
     /// no panes), count as having tabs. Call it again after changing
     /// `tabbed`.
     pub fn keep_machines(&mut self) {
-        let mut with_tabs: std::collections::HashSet<MachineId> =
-            self.panes.values().map(|p| p.machine.clone()).collect();
-        with_tabs.extend(self.tabbed.iter().cloned());
+        let with_tabs = self.machines_with_tabs();
         let kept = self.machines.kept(|id| with_tabs.contains(id));
         let all: Vec<MachineId> = self.machines.list.iter().skip(1).map(|m| m.id.clone()).collect();
         for id in &all {
@@ -176,6 +175,18 @@ impl Workspace {
             self.kept = kept.clone();
             self.effects.push(Effect::Keep { machines: kept });
         }
+    }
+
+    fn machines_with_tabs(&self) -> std::collections::HashSet<MachineId> {
+        let mut with_tabs: std::collections::HashSet<MachineId> =
+            self.panes.values().map(|p| p.machine.clone()).collect();
+        with_tabs.extend(self.tabbed.iter().cloned());
+        for b in self.browsers.panes.values() {
+            if let crate::model::browser::BrowserMode::RemoteDesktop { machine, .. } = &b.mode {
+                with_tabs.insert(machine.clone());
+            }
+        }
+        with_tabs
     }
 
     /// How many answers the window is still waiting for to reads it

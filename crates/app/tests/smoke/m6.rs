@@ -73,9 +73,9 @@ fn person_card(app: &Smoke, one: &TerminalId, fourth: &str) {
     assert!(listed.contains(&fourth), "{listed:?}");
     app.click_button(fourth);
     app.until("the fourth's card, from the list", |s| s["person_card"]["card"]["name"] == fourth);
-    app.key("cmd-b");
+    app.key(crate::SIDEBAR_TOGGLE_KEY);
     app.until("the sidebar, the card closed", |s| s["sidebar"]["rail"] == false && s["person_card"].is_null());
-    app.key("cmd-b");
+    app.key(crate::SIDEBAR_TOGGLE_KEY);
     app.until("the rail again", |s| s["sidebar"]["rail"] == true);
 }
 
@@ -271,7 +271,7 @@ fn presence() {
     // Room on each bar for who drives it ("you drive · hand back", "zoe
     // drives · take") and its avatars: the sidebar as the rail, and one's divider
     // dragged left.
-    app.key("cmd-b");
+    app.key(crate::SIDEBAR_TOGGLE_KEY);
     app.until("the rail", |s| s["sidebar"]["rail"] == true);
     narrow(&app, &one_pane, 500.0);
 
@@ -370,7 +370,7 @@ fn presence() {
     app.keep_task_shot_away("smoke", "everyone");
     person_card(&app, &one, &fourth);
     // The sidebar's row, the sidebar shown again.
-    app.key("cmd-b");
+    app.key(crate::SIDEBAR_TOGGLE_KEY);
     app.until("the sidebar", |s| s["sidebar"]["rail"] == false);
     app.keep_task_shot_away("smoke", "sidebar");
     // With shots asked for, the same in Yori Light, its initials dark, then
@@ -380,14 +380,14 @@ fn presence() {
         assert_eq!(r["ok"], true, "{r}");
         app.until("Yori Light", |s| s["theme"]["name"] == "Yori Light");
         app.keep_task_shot_away("smoke", "light-sidebar");
-        app.key("cmd-b");
+        app.key(crate::SIDEBAR_TOGGLE_KEY);
         app.until("the rail", |s| s["sidebar"]["rail"] == true);
         app.keep_task_shot_away("smoke", "light-everyone");
         let r = app.try_run("theme.switch", &["dark"]);
         assert_eq!(r["ok"], true, "{r}");
         app.until("Yori Dark", |s| s["theme"]["name"] == "Yori Dark");
     } else {
-        app.key("cmd-b");
+        app.key(crate::SIDEBAR_TOGGLE_KEY);
         app.until("the rail", |s| s["sidebar"]["rail"] == true);
     }
 

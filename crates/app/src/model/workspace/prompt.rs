@@ -78,6 +78,11 @@ pub enum Asked {
     DeleteQuickAction(crate::model::quick_actions::Action),
     /// Confirm a destructive or conflict action on an edited viewer tab.
     Viewer(ViewerAsked),
+    /// Open a visible terminal on `machine` running the verified TailRemote installer.
+    InstallTailRemote {
+        /// The owned machine to install TailRemote on.
+        machine: MachineId,
+    },
 }
 
 /// Confirmed action for an inline file editor prompt.
@@ -203,6 +208,7 @@ impl Workspace {
             Asked::DeleteSnippet(snippet) => self.delete_snippet(snippet),
             Asked::DeleteQuickAction(action) => self.delete_quick_action(action),
             Asked::Viewer(action) => self.answer_viewer(action),
+            Asked::InstallTailRemote { machine } => self.run_tailremote_install(machine),
             _ => unreachable!("only non-pane prompts reach apply_editor_or_draft_asked"),
         }
     }

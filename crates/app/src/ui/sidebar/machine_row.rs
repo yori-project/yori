@@ -1,5 +1,5 @@
 //! A machine's row in the sidebar: its icon and state, its name and star,
-//! and its path's mark and buttons on hover. Its own module as the row
+//! and its action buttons on hover. Its own module as the row
 //! that heads each machine's pins, sessions and folders.
 
 use super::icons::{device, machine_icon, star, state_colour};
@@ -51,7 +51,7 @@ pub(super) fn machine_row(
         remove_button(&mut c, m, row)
     };
     let button = update_button(&mut c, w, m, (row, button));
-    let end = path_mark(c.s, look, m, (row, button.x - 8.0), row_hovered);
+    let end = button.x - 8.0;
     let name_x = row.x + 26.0;
     let said = if rows::machine_two_lines(m) {
         two_lines(&mut c, m, (row, name_x, end), now)
@@ -238,19 +238,6 @@ pub(crate) fn add_drawn(state: &mut Value, drawn: &[Drawn]) {
             row["drawn"] = json!({"name": d.name, "words": d.words});
         }
     }
-}
-
-/// Answering, the machine's path's mark at the row's end, before `end`,
-/// while the row is `hovered`; its words are in the tooltip. Its room is kept
-/// either way, so the name never shifts under the pointer. Where the row's text
-/// ends now.
-fn path_mark(s: &mut Scene, look: &Look, m: &MachineView, (row, end): (Rect, f32), hovered: bool) -> f32 {
-    let Reach::Online { path, .. } = &m.reach else { return end };
-    let place = crate::ui::path_mark::centred(end - 20.0, row.y + rows::ROW / 2.0, 20.0);
-    if hovered {
-        crate::ui::path_mark::path_mark(s, look, crate::model::machine_path::Mark::of(path), place);
-    }
-    end - place.w - 8.0
 }
 
 /// What a row's name and words came to.

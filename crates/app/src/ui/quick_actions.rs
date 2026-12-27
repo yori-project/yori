@@ -81,12 +81,7 @@ pub(in crate::ui) fn draw_action_look(c: &mut Canvas, look: &ActionLook, icon: R
     let alpha = if dimmed { 0.42 } else { 1.0 };
     let radius = (icon.w * 0.25).round().max(3.0);
     match look {
-        ActionLook::Glyph(glyph, tint) => {
-            let colour = tint.colour(ui);
-            c.s.boxed(icon, colour.with_alpha(0.16 * alpha), colour.with_alpha(0.36 * alpha), 1.0, radius);
-            let inner = icon.inset(2.0, 2.0, 2.0, 2.0);
-            draw_glyph(c.s, *glyph, inner, colour.with_alpha(alpha));
-        }
+        ActionLook::Glyph(glyph, tint) => draw_glyph_badge(c.s, *glyph, tint.colour(ui), icon, (alpha, radius)),
         ActionLook::File(svg) => {
             c.s.items.push(Item::Svg { rect: icon, svg: svg.clone(), dulled: dimmed, alpha });
         }
@@ -99,40 +94,48 @@ pub(in crate::ui) fn draw_action_look(c: &mut Canvas, look: &ActionLook, icon: R
             let pad = (icon.w - 12.0).max(0.0) / 2.0;
             pin_icon(c.s, icon.x + pad, icon.y + pad, icon.w.min(12.0), true, ui.secondary.with_alpha(alpha));
         }
-        ActionLook::Folders => {
-            let sz = icon.w.min(12.0);
-            folder_icon(
-                c.s,
-                icon.x + (icon.w - sz) / 2.0,
-                icon.y + (icon.h - sz) / 2.0,
-                sz,
-                ui.secondary.with_alpha(alpha),
-            );
+        ActionLook::Folders | ActionLook::RemoteDesktop => {
+            draw_quiet_panel_icon(c.s, look, icon, ui.secondary.with_alpha(alpha));
         }
         ActionLook::Panel(panel) => {
             let colour = ui.blue;
             c.s.boxed(icon, colour.with_alpha(0.14 * alpha), colour.with_alpha(0.34 * alpha), 1.0, radius);
-            let inner = icon.inset(2.5, 2.5, 2.5, 2.5);
-            draw_panel_glyph(c.s, *panel, inner, colour.with_alpha(alpha));
+            draw_panel_glyph(c.s, *panel, icon.inset(2.5, 2.5, 2.5, 2.5), colour.with_alpha(alpha));
         }
-        ActionLook::Letter(ch) => {
-            let colour = ui.purple;
-            c.s.boxed(icon, colour.with_alpha(0.16 * alpha), colour.with_alpha(0.36 * alpha), 1.0, radius);
-            let sz = (icon.h * 0.62).round().max(8.0);
-            let text = ch.to_string();
-            let tw = c.fonts.measure(Face::UiSemibold, sz, &text);
-            let b = baseline(c.fonts, Face::UiSemibold, sz, icon.y, icon.h);
-            c.s.items.push(Item::Text {
-                x: icon.x + (icon.w - tw) / 2.0,
-                baseline: b,
-                face: Face::UiSemibold,
-                size: sz,
-                spacing: 0.0,
-                colour: colour.with_alpha(alpha),
-                text: c.look.show(Theirs::initials(text)),
-            });
-        }
+        ActionLook::Letter(ch) => draw_letter_badge(c, *ch, icon, alpha, radius),
     }
+}
+
+fn draw_glyph_badge(s: &mut Scene, glyph: Glyph, colour: Rgba, icon: Rect, (alpha, radius): (f32, f32)) {
+    s.boxed(icon, colour.with_alpha(0.16 * alpha), colour.with_alpha(0.36 * alpha), 1.0, radius);
+    draw_glyph(s, glyph, icon.inset(2.0, 2.0, 2.0, 2.0), colour.with_alpha(alpha));
+}
+
+fn draw_quiet_panel_icon(s: &mut Scene, look: &ActionLook, icon: Rect, colour: Rgba) {
+    let sz = icon.w.min(12.0);
+    if matches!(look, ActionLook::RemoteDesktop) {
+        super::panebar::icons::monitor_icon(s, icon.x + icon.w / 2.0, icon.y + icon.h / 2.0, sz, colour);
+    } else {
+        folder_icon(s, icon.x + (icon.w - sz) / 2.0, icon.y + (icon.h - sz) / 2.0, sz, colour);
+    }
+}
+
+fn draw_letter_badge(c: &mut Canvas, ch: char, icon: Rect, alpha: f32, radius: f32) {
+    let colour = c.ui().purple;
+    c.s.boxed(icon, colour.with_alpha(0.16 * alpha), colour.with_alpha(0.36 * alpha), 1.0, radius);
+    let sz = (icon.h * 0.62).round().max(8.0);
+    let text = ch.to_string();
+    let tw = c.fonts.measure(Face::UiSemibold, sz, &text);
+    let b = baseline(c.fonts, Face::UiSemibold, sz, icon.y, icon.h);
+    c.s.items.push(Item::Text {
+        x: icon.x + (icon.w - tw) / 2.0,
+        baseline: b,
+        face: Face::UiSemibold,
+        size: sz,
+        spacing: 0.0,
+        colour: colour.with_alpha(alpha),
+        text: c.look.show(Theirs::initials(text)),
+    });
 }
 
 fn draw_builtin(s: &mut Scene, builtin: Builtin, r: Rect, colour: Rgba) {
@@ -158,6 +161,10 @@ fn draw_panel_glyph(s: &mut Scene, panel: Panel, r: Rect, colour: Rgba) {
         folder_icon(s, r.x + (r.w - sz) / 2.0, r.y + (r.h - sz) / 2.0, sz, colour);
         return;
     }
+    if panel == Panel::RemoteDesktop {
+        super::panebar::icons::monitor_icon(s, r.x + r.w / 2.0, r.y + r.h / 2.0, r.w.min(r.h), colour);
+        return;
+    }
     let glyph = match panel {
         Panel::Changes => Glyph::Git,
         Panel::Worktrees => Glyph::Package,
@@ -165,7 +172,7 @@ fn draw_panel_glyph(s: &mut Scene, panel: Panel, r: Rect, colour: Rgba) {
         Panel::Chat => Glyph::Eye,
         Panel::Agents => Glyph::Star,
         Panel::Settings => Glyph::Wrench,
-        Panel::Folders => unreachable!(),
+        Panel::Folders | Panel::RemoteDesktop => unreachable!(),
     };
     draw_glyph(s, glyph, r, colour);
 }

@@ -382,4 +382,13 @@ pub enum Notice {
     },
     /// Intercepted `Target.createTarget` from `chrome-devtools-mcp`: open a visible Agent pane.
     BrowserCdpNewPage(crate::model::browser::agent::NewPageRequest),
+    /// Completed `tailremote status` or `tailremote start` probe on a remote machine.
+    TailRemoteProbed {
+        /// Target Remote Desktop pane.
+        pane: PaneId,
+        /// Generation of the probe that produced `status`.
+        probe_gen: u64,
+        /// Resulting TailRemote lifecycle status.
+        status: crate::model::browser::tailremote::RemoteDesktopStatus,
+    },
 }

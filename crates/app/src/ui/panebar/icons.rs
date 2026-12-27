@@ -101,3 +101,14 @@ pub(in crate::ui) fn globe_icon(s: &mut Scene, cx: f32, cy: f32, size: f32, colo
     let rx = 4.6 * k;
     s.boxed(Rect::new(cx - rx, cy - r, 2.0 * rx, 2.0 * r), Rgba::default(), colour, stroke, rx);
 }
+
+/// A desktop monitor icon on a 24-unit grid, centred on `(cx, cy)`: Remote Desktop.
+pub(in crate::ui) fn monitor_icon(s: &mut Scene, cx: f32, cy: f32, size: f32, colour: Rgba) {
+    let k = size / 24.0;
+    let stroke = (1.8 * k).max(1.0);
+    let p = |x: f32, y: f32| (cx + (x - 12.0) * k, cy + (y - 12.0) * k);
+    let (x0, y0) = p(2.0, 3.0);
+    s.boxed(Rect::new(x0, y0, 20.0 * k, 14.0 * k), Rgba::default(), colour, stroke, 2.5 * k);
+    s.line(p(12.0, 17.0), p(12.0, 21.0), stroke, colour);
+    s.line(p(7.5, 21.0), p(16.5, 21.0), stroke, colour);
+}

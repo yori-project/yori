@@ -27,7 +27,10 @@ mod browser_agent_ui;
 mod browser_host;
 mod browser_input;
 mod browser_install;
+mod browser_keycodes;
 mod browser_keys;
+mod browser_remote_ui;
+mod browser_shm;
 mod canvas;
 pub mod changes;
 mod chat;
@@ -348,10 +351,8 @@ pub struct App {
     titled: Option<u64>,
     /// Out-of-process `YoriBrowser` helper and local Preview HTTP/WS proxy.
     browser_host: browser_host::BrowserHost,
-    /// Browser pane currently holding a mouse button press, if any.
-    browser_pressed: Option<(PaneId, u8)>,
-    /// Last left-click in a Browser viewport for double/triple-click selection.
-    browser_clicks: Option<(Instant, PaneId, (f32, f32), i32)>,
+    /// Pointer press, hover, and multi-click state for embedded Browser viewports.
+    browser_pointer: browser_input::BrowserPointerState,
 }
 
 impl App {

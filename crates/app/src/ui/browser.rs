@@ -16,16 +16,16 @@ use crate::model::theme::Rgba;
 use crate::model::workspace::Workspace;
 use crate::model::workspace::browser::BROWSER_BAR_H;
 
-const BTN: f32 = 24.0;
-const PAD: f32 = 8.0;
-const GAP: f32 = 4.0;
+pub(super) const BTN: f32 = 24.0;
+pub(super) const PAD: f32 = 8.0;
+pub(super) const GAP: f32 = 4.0;
 
-struct NavBtn {
-    at: Rect,
-    hit: Hit,
-    enabled: bool,
-    icon: fn(&mut Scene, f32, f32, f32, Rgba),
-    tip: Said,
+pub(super) struct NavBtn {
+    pub(super) at: Rect,
+    pub(super) hit: Hit,
+    pub(super) enabled: bool,
+    pub(super) icon: fn(&mut Scene, f32, f32, f32, Rgba),
+    pub(super) tip: Said,
 }
 
 struct StatusCard {
@@ -44,17 +44,26 @@ pub(super) fn draw(c: &mut Canvas, w: &Workspace, pane: PaneId, rect: Rect, focu
 
     let bar = Rect::new(rect.x + 1.0, rect.y + 1.0, (rect.w - 2.0).max(0.0), BROWSER_BAR_H - 1.0);
     c.s.rect(Rect::new(bar.x, bar.bottom(), bar.w, 1.0), ui.pane_bar_border, 0.0);
-    draw_toolbar(c, w, b, bar);
+    let is_remote = matches!(b.mode, BrowserMode::RemoteDesktop { .. });
+    if is_remote {
+        super::browser_remote_ui::draw_toolbar(c, w, b, bar);
+    } else {
+        draw_toolbar(c, w, b, bar);
+    }
 
     let mut body_y = rect.y + BROWSER_BAR_H;
-    if matches!(b.agent, AgentConsent::Pending { .. }) {
+    if !is_remote && matches!(b.agent, AgentConsent::Pending { .. }) {
         let banner = Rect::new(rect.x + 1.0, body_y, (rect.w - 2.0).max(0.0), AGENT_BANNER_H);
         draw_consent_banner(c, b, banner);
         body_y += AGENT_BANNER_H;
     }
 
     let body = Rect::new(rect.x + 1.0, body_y, (rect.w - 2.0).max(0.0), (rect.bottom() - body_y - 1.0).max(0.0));
-    draw_body(c, b, body, (radius - 1.0).max(0.0));
+    if is_remote {
+        super::browser_remote_ui::draw_body(c, w, b, body, (radius - 1.0).max(0.0));
+    } else {
+        draw_body(c, b, body, (radius - 1.0).max(0.0));
+    }
 }
 
 fn draw_toolbar(c: &mut Canvas, w: &Workspace, b: &BrowserPane, bar: Rect) {
@@ -99,7 +108,7 @@ fn draw_toolbar(c: &mut Canvas, w: &Workspace, b: &BrowserPane, bar: Rect) {
     draw_address_bar(c, w, b, addr);
 }
 
-fn draw_nav_btn(s: &mut Scene, look: &Look, btn: NavBtn) {
+pub(super) fn draw_nav_btn(s: &mut Scene, look: &Look, btn: NavBtn) {
     let ui = &look.theme.ui;
     let target = Target::Browser(btn.hit);
     let hovered = btn.enabled && look.hover.as_ref() == Some(&target);
@@ -157,25 +166,33 @@ fn draw_address_bar(c: &mut Canvas, w: &Workspace, b: &BrowserPane, at: Rect) {
 fn address_label(look: &Look, w: &Workspace, b: &BrowserPane) -> (Shown, bool) {
     match &b.mode {
         BrowserMode::Preview { machine, remote_port, .. } => {
-            let mname = w.machines.get(machine).map(|m| m.name.as_str()).unwrap_or("");
-            let text = if machine == w.machines.local_id() || mname.is_empty() {
-                format!("Preview · localhost:{remote_port}")
-            } else {
-                format!("Preview · {mname} · localhost:{remote_port}")
-            };
-            (look.show(Theirs::address(text)), false)
+            (preview_address_label(look, w, machine, *remote_port), false)
         }
-        BrowserMode::Agent { .. } => {
-            let text = if b.url.is_empty() || b.url == "about:blank" {
-                "Agent Browser".to_string()
-            } else {
-                format!("Agent · {}", b.url)
-            };
-            (look.show(Theirs::address(text)), false)
-        }
+        BrowserMode::Agent { .. } => (agent_address_label(look, &b.url), false),
         BrowserMode::Browse if b.address.is_empty() && !b.editing_address => (look.show(words::address_hint()), true),
         BrowserMode::Browse => (look.show(Theirs::address(&b.address)), false),
+        BrowserMode::RemoteDesktop { .. } => (Shown::default(), true),
     }
+}
+
+fn preview_address_label(look: &Look, w: &Workspace, machine: &crate::model::machines::MachineId, port: u16) -> Shown {
+    let mname = w.machines.get(machine).map(|m| m.name.as_str()).unwrap_or("");
+    let text = if machine == w.machines.local_id() || mname.is_empty() {
+        format!("Preview · localhost:{port}")
+    } else {
+        format!("Preview · {mname} · localhost:{port}")
+    };
+    look.show(Theirs::address(text))
+}
+
+fn agent_address_label(look: &Look, url: &str) -> Shown {
+    let text =
+        if url.is_empty() || url == "about:blank" { "Agent Browser".to_string() } else { format!("Agent · {url}") };
+    look.show(Theirs::address(text))
+}
+
+pub(super) fn draw_runtime_body(c: &mut Canvas, b: &BrowserPane, body: Rect, radius: f32) {
+    draw_body(c, b, body, radius);
 }
 
 fn draw_body(c: &mut Canvas, b: &BrowserPane, body: Rect, radius: f32) {
@@ -258,7 +275,7 @@ fn draw_centred_status(c: &mut Canvas, body: Rect, card: StatusCard) {
     }
 }
 
-fn draw_centred_line(c: &mut Canvas, cx: f32, y: f32, style: (Face, f32, Rgba, f32), text: Shown) {
+pub(super) fn draw_centred_line(c: &mut Canvas, cx: f32, y: f32, style: (Face, f32, Rgba, f32), text: Shown) {
     let (face, size, colour, max_w) = style;
     let fitted = c.fonts.fit_shown(face, size, text, max_w);
     let w = c.fonts.measure(face, size, fitted.text());
@@ -273,7 +290,7 @@ fn draw_centred_line(c: &mut Canvas, cx: f32, y: f32, style: (Face, f32, Rgba, f
     });
 }
 
-fn draw_action_pill(c: &mut Canvas, cx: f32, y: f32, label: Shown, hit: Hit) {
+pub(super) fn draw_action_pill(c: &mut Canvas, cx: f32, y: f32, label: Shown, hit: Hit) {
     let ui = c.ui();
     let sz = c.look.ui_size;
     let lw = c.fonts.measure(Face::UiSemibold, sz, label.text());
@@ -308,7 +325,7 @@ fn fwd_icon(s: &mut Scene, cx: f32, cy: f32, size: f32, colour: Rgba) {
     s.line((cx + 3.0 * k, cy), (cx - 3.0 * k, cy + 6.0 * k), stroke, colour);
 }
 
-fn reload_icon(s: &mut Scene, cx: f32, cy: f32, size: f32, colour: Rgba) {
+pub(super) fn reload_icon(s: &mut Scene, cx: f32, cy: f32, size: f32, colour: Rgba) {
     let k = size / 24.0;
     let stroke = (2.0 * k).max(1.2);
     let r = 6.5 * k;
@@ -316,7 +333,7 @@ fn reload_icon(s: &mut Scene, cx: f32, cy: f32, size: f32, colour: Rgba) {
     s.line((cx + r - 3.5 * k, cy - 3.0 * k), (cx + r + 1.0 * k, cy - 1.5 * k), stroke, colour);
 }
 
-fn external_icon(s: &mut Scene, cx: f32, cy: f32, size: f32, colour: Rgba) {
+pub(super) fn external_icon(s: &mut Scene, cx: f32, cy: f32, size: f32, colour: Rgba) {
     let k = size / 24.0;
     let stroke = (2.0 * k).max(1.2);
     s.line((cx - 5.0 * k, cy + 5.0 * k), (cx + 5.0 * k, cy - 5.0 * k), stroke, colour);

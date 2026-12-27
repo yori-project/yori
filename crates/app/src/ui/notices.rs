@@ -198,6 +198,7 @@ fn tool_notice(w: &mut Workspace, notice: Notice) {
         Notice::BrowserCdpOpen { machine, open } => w.on_browser_cdp_open(machine, open),
         Notice::BrowserCdpClosed { machine, cdp_id } => w.on_browser_cdp_closed(machine, cdp_id),
         Notice::BrowserCdpNewPage(req) => w.on_browser_cdp_new_page(req),
+        Notice::TailRemoteProbed { pane, probe_gen, status } => w.on_remote_desktop_probe(pane, probe_gen, status),
         // The bridge keeps a pane's queue itself.
         Notice::Queue { .. } => {}
         other => unreachable!("{} isn't a feature's", other.kind()),

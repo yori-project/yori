@@ -15,6 +15,8 @@ pub enum Command {
     /// A new tab: a new terminal in this tab's session where the daemon
     /// has sessions of several terminals, else a new session.
     NewTab,
+    /// A new embedded browser tab (⌘B).
+    NewBrowser,
     /// A new session, in a new tab of this window (⌘⇧N).
     NewSession,
     /// A new window with a new session in it (⌘N).

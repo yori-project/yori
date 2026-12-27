@@ -31,6 +31,16 @@ inline bool url_allowed(const std::string& url) {
     return url == "about:blank" || url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0;
 }
 
+inline bool origin_allowed(const std::string& url, const std::string& locked_origin) {
+    if (!url_allowed(url)) return false;
+    if (locked_origin.empty() || url == "about:blank") return true;
+    if (url.size() < locked_origin.size()) return false;
+    if (url.compare(0, locked_origin.size(), locked_origin) != 0) return false;
+    if (url.size() == locked_origin.size()) return true;
+    char next = url[locked_origin.size()];
+    return next == '/' || next == '?' || next == '#';
+}
+
 inline void CEF_CALLBACK static_add(cef_base_ref_counted_t*) {}
 inline int CEF_CALLBACK static_rel(cef_base_ref_counted_t*) { return 0; }
 inline int CEF_CALLBACK static_one(cef_base_ref_counted_t*) { return 1; }
@@ -49,10 +59,12 @@ struct BrowserTab {
     int height = 600;
     float scale = 1.0f;
     std::string url;
+    std::string locked_origin;
     std::string title;
     bool loading = false;
     bool can_back = false;
     bool can_forward = false;
+    bool pending_close = false;
     cef_browser_t* browser = nullptr;
     FrameShm shm;
 
@@ -148,24 +160,32 @@ inline void CEF_CALLBACK rh_paint(cef_render_handler_t* self, cef_browser_t*, ce
 
 inline void CEF_CALLBACK lsh_created(cef_life_span_handler_t* self, cef_browser_t* b) {
     BrowserTab* t = tab_from(self);
-    if (t) {
-        t->browser = b;
+    if (!t) return;
+    t->browser = b;
+    if (t->pending_close && b) {
+        cef_browser_host_t* h = b->get_host(b);
+        if (h) {
+            h->close_browser(h, 1);
+            h->base.release(&h->base);
+        }
     }
 }
 
-inline int CEF_CALLBACK lsh_popup(cef_life_span_handler_t*, cef_browser_t* b, cef_frame_t*, int,
+inline int CEF_CALLBACK lsh_popup(cef_life_span_handler_t* self, cef_browser_t* b, cef_frame_t*, int,
                                   const cef_string_t* target_url, const cef_string_t*,
                                   cef_window_open_disposition_t, int, const cef_popup_features_t*,
                                   cef_window_info_t*, cef_client_t**, cef_browser_settings_t*,
                                   cef_dictionary_value_t**, int*) {
+    BrowserTab* t = tab_from(self);
     std::string u = from_cef_str(target_url);
-    if (b && url_allowed(u)) {
+    if (b && t && origin_allowed(u, t->locked_origin)) {
         cef_frame_t* main = b->get_main_frame(b);
         if (main) {
             cef_string_t s = {};
             g_cef.string_utf8_to_utf16(u.data(), u.size(), &s);
             main->load_url(main, &s);
             g_cef.string_utf16_clear(&s);
+            main->base.release(&main->base);
         }
     }
     return 1;
@@ -216,13 +236,14 @@ inline void CEF_CALLBACK dh_title(cef_display_handler_t* self, cef_browser_t*, c
     t->emit_state();
 }
 
-inline int CEF_CALLBACK rqh_before_browse(cef_request_handler_t*, cef_browser_t*, cef_frame_t* f,
+inline int CEF_CALLBACK rqh_before_browse(cef_request_handler_t* self, cef_browser_t*, cef_frame_t* f,
                                           cef_request_t* req, int, int) {
     if (!f || !f->is_main(f) || !req) return 0;
+    BrowserTab* t = tab_from(self);
     cef_string_userfree_t u = req->get_url(req);
     std::string url = from_cef_str(u);
     if (u) g_cef.string_userfree_utf16_free(u);
-    return url_allowed(url) ? 0 : 1;
+    return (t && origin_allowed(url, t->locked_origin)) ? 0 : 1;
 }
 
 inline cef_render_handler_t* CEF_CALLBACK c_render(cef_client_t* s) { auto* t = tab_from(s); return t ? &t->render : nullptr; }

@@ -344,6 +344,10 @@ impl Carrier {
                     self.cdp.set_session_port(&machine, sid, port);
                 }
             }
+            BrowserEffect::ProbeTailRemote { pane, machine, start, probe_gen } => {
+                let probe = browser::TailRemoteProbe { pane, start, probe_gen };
+                browser::probe_tailremote(self.clients.of(&machine), probe, self.notify.clone(), &mut self.tasks);
+            }
             _ => {}
         }
     }

@@ -100,7 +100,11 @@ impl App {
         if press.action == KeyAction::Press {
             self.key_went_down(&press);
         }
-        if self.overlay_took_key(&press) || self.field_took_key(&press) || self.view_took_key(&press) {
+        if self.overlay_took_key(&press) || self.field_took_key(&press) {
+            self.release_browser_inputs();
+            return;
+        }
+        if self.view_took_key(&press) {
             return;
         }
         if press.action == KeyAction::Release {

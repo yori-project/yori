@@ -14,26 +14,11 @@ impl Workspace {
     /// windows.
     pub(super) fn window_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         match command {
-            Command::Jump => {
-                if self.win_mut().jump.take().is_none() {
-                    self.win_mut().person_card = None;
-                    self.win_mut().jump = Some(Jump::new(self.jump_items(), &self.recent, &self.languages));
-                }
-                Ok(())
-            }
-            Command::Settings => {
-                self.open_settings();
-                Ok(())
-            }
-            Command::AgentsView => {
-                self.open_agents_view();
+            Command::Jump | Command::Settings | Command::AgentsView | Command::QuickStart | Command::NewBrowser => {
+                self.open_view_or_browser(command);
                 Ok(())
             }
             Command::Extensions => self.open_extensions(args),
-            Command::QuickStart => {
-                self.open_quick_start();
-                Ok(())
-            }
             // The window runs them: they write in the config folder.
             Command::SwitchTheme
             | Command::FavouriteAgent
@@ -43,6 +28,24 @@ impl Workspace {
             Command::NewTab => self.new_tab_in_session(Run::Shell),
             Command::NewSession => self.new_session(Run::Shell),
             other => self.window_nav_command(other, args),
+        }
+    }
+
+    fn open_view_or_browser(&mut self, command: Command) {
+        match command {
+            Command::Jump => {
+                if self.win_mut().jump.take().is_none() {
+                    self.win_mut().person_card = None;
+                    self.win_mut().jump = Some(Jump::new(self.jump_items(), &self.recent, &self.languages));
+                }
+            }
+            Command::Settings => self.open_settings(),
+            Command::AgentsView => self.open_agents_view(),
+            Command::QuickStart => self.open_quick_start(),
+            Command::NewBrowser => {
+                self.open_browser_tab(None);
+            }
+            _ => {}
         }
     }
 

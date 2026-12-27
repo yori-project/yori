@@ -67,9 +67,16 @@ offline with zero CEF download.
 
 - `BrowserId(u64)`: stable per browser placement (`#00000000000000f1` in
   `layout.json`), mapped to an app-local `PaneId` in `rebuild()`.
-- `BrowserMode`: `Browse` (editable URL bar, saved Yori profile) or
+- `BrowserMode`: `Browse` (editable URL bar, saved Yori profile),
   `Preview { machine, remote_port, local_port, path }` (origin pill,
-  ephemeral per-machine profile, locked to `http://localhost:<remote_port>`).
+  ephemeral per-machine profile, locked to `http://localhost:<remote_port>`),
+  `Agent { machine, session }` (isolated ephemeral profile for consented
+  agent CDP sessions), or `RemoteDesktop { machine, status }` (frameless
+  viewer for an owned remote machine's installed
+  [TailRemote](https://github.com/LewisOrton/tailremote) host — zero AGPL
+  code linked or bundled; discovered/started via Yori `Exec`, allowlisted
+  per-`(host, port)` in `BrowserProxy` while open, never persisted or
+  exposed to agents).
 - `BrowserPlacement`: `Tab { place: Option<Place> }` or
   `Beside { anchor: PaneId, axis: Axis, ratio: f32 }`.
 - `BrowserPane`: mode, current/draft URL, address-bar editing state,
@@ -85,7 +92,7 @@ query string and fragment stripped.
 
 ## Transitions and failure
 
-- **Open new Browser tab (`+` menu → Browser):** allocates a `BrowserId`
+- **Open new Browser tab (`⌘B` or `+` menu → Browser):** allocates a `BrowserId`
   with `Placement::Tab` in the active session group (or loose at strip
   end), starts helper if installed else shows the Install Runtime card.
 - **Split Browser into session (pane bar globe icon next to Split):**

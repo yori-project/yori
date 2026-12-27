@@ -5,6 +5,8 @@ use super::Notify;
 use super::cdp::{AttachSpec, CdpTunnels};
 use super::cdp_http::{self, HttpSpec};
 use super::notice::Notice;
+use crate::model::browser::tailremote::{self, RemoteDesktopStatus};
+use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
 use serde_json::Value;
 use std::sync::Arc;
@@ -71,5 +73,37 @@ pub(super) fn respond(
     let Some(client) = client else { return };
     tasks.push(tokio::spawn(async move {
         let _ = client.respond_browser_ask(call_id, reply).await;
+    }));
+}
+
+/// Parameters for one asynchronous TailRemote probe or start task.
+pub(super) struct TailRemoteProbe {
+    pub(super) pane: PaneId,
+    pub(super) start: bool,
+    pub(super) probe_gen: u64,
+}
+
+/// Probe `tailremote status` (or start `tailremote` when `probe.start` is true) on `client`.
+pub(super) fn probe_tailremote(
+    client: Option<Arc<Client>>,
+    probe: TailRemoteProbe,
+    notify: Notify,
+    tasks: &mut Vec<tokio::task::JoinHandle<()>>,
+) {
+    tasks.push(tokio::spawn(async move {
+        let status = match client {
+            None => RemoteDesktopStatus::Failed("Machine is not connected.".into()),
+            Some(c) => {
+                let exec = if probe.start { tailremote::start_exec() } else { tailremote::probe_exec() };
+                let outer = if probe.start { tailremote::START_TIMEOUT } else { tailremote::PROBE_TIMEOUT }
+                    + tailremote::TIMEOUT_CUSHION;
+                match tokio::time::timeout(outer, c.exec(exec)).await {
+                    Ok(Ok(out)) => tailremote::parse_probe(&out),
+                    Ok(Err(err)) => RemoteDesktopStatus::Failed(format!("Could not run tailremote: {err}")),
+                    Err(_) => RemoteDesktopStatus::Failed("Timed out waiting for TailRemote.".into()),
+                }
+            }
+        };
+        notify.send(Notice::TailRemoteProbed { pane: probe.pane, probe_gen: probe.probe_gen, status }).await;
     }));
 }

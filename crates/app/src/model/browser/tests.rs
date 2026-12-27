@@ -1,6 +1,6 @@
 use super::placement::{BesideOverlay, overlay_into_node};
 use super::protocol::{FakeEngine, HelperMsg, HostMsg};
-use super::proxy::{BrowserProxy, is_private_or_local};
+use super::proxy::{self, BrowserProxy, is_private_or_local};
 use super::{BrowserId, normalise_address, strip_query_for_save, url_allowed};
 use crate::model::layout::{Axis, Node, PaneId};
 use std::io::{Read, Write};
@@ -43,6 +43,7 @@ fn fake_engine_handles_create_navigate_close() {
         height: 600,
         scale: 2.0,
         profile: "browse".into(),
+        locked_origin: None,
     });
     assert!(matches!(evs.as_slice(), [HelperMsg::State { id: 1, .. }]));
     let closed = eng.handle(HostMsg::Close { id: 1 });
@@ -91,4 +92,39 @@ fn proxy_preserves_preview_host_and_blocks_private_targets() {
     assert!(is_private_or_local(IpAddr::V4(Ipv4Addr::new(100, 64, 0, 1))));
     assert!(is_private_or_local(IpAddr::V6(Ipv6Addr::LOCALHOST)));
     assert!(!is_private_or_local(IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34))));
+}
+
+#[test]
+fn proxy_tailscale_allowlist_isolates_and_revokes() {
+    let proxy = BrowserProxy::start().unwrap();
+    let echo = TcpListener::bind("127.0.0.1:0").unwrap();
+    let echo_port = echo.local_addr().unwrap().port();
+    proxy.allow_host("127.0.0.1".into(), echo_port);
+    let mut loopback_conn = TcpStream::connect(proxy.addr).unwrap();
+    write!(loopback_conn, "CONNECT 127.0.0.1:{echo_port} HTTP/1.1\r\nHost: 127.0.0.1:{echo_port}\r\n\r\n").unwrap();
+    let _ = loopback_conn.shutdown(std::net::Shutdown::Write);
+    let mut lresp = String::new();
+    loopback_conn.read_to_string(&mut lresp).unwrap();
+    assert!(lresp.contains("403 Forbidden"), "loopback must remain blocked even when allowlisted: {lresp}");
+
+    // Authorized Tailscale CGNAT & ULA endpoints pass HTTPS CONNECT on the personal proxy,
+    // fail on plain HTTP, fail on a separate agent proxy, and fail after revocation.
+    let agent_proxy = BrowserProxy::start().unwrap();
+    proxy.allow_host("100.64.0.42".into(), 7443);
+    proxy.allow_host("[fd7a:115c:a1e0::1]".into(), 7443);
+    assert!(proxy::resolve_target("100.64.0.42", 7443, &proxy.routes, &proxy.allowed, true).is_ok());
+    assert!(proxy::resolve_target("100.64.0.42", 7443, &proxy.routes, &proxy.allowed, false).is_err());
+    assert!(proxy::resolve_target("100.64.0.42", 7443, &agent_proxy.routes, &agent_proxy.allowed, true).is_err());
+    assert!(proxy::resolve_target("fd7a:115c:a1e0::1", 7443, &proxy.routes, &proxy.allowed, true).is_ok());
+
+    // Non-Tailscale ULA and LAN stay blocked even if allowlisted.
+    proxy.allow_host("192.168.1.50".into(), 7443);
+    proxy.allow_host("169.254.169.254".into(), 80);
+    proxy.allow_host("fd00::1".into(), 7443);
+    assert!(proxy::resolve_target("192.168.1.50", 7443, &proxy.routes, &proxy.allowed, true).is_err());
+    assert!(proxy::resolve_target("169.254.169.254", 80, &proxy.routes, &proxy.allowed, true).is_err());
+    assert!(proxy::resolve_target("fd00::1", 7443, &proxy.routes, &proxy.allowed, true).is_err());
+
+    proxy.clear_allowed_host("100.64.0.42", 7443);
+    assert!(proxy::resolve_target("100.64.0.42", 7443, &proxy.routes, &proxy.allowed, true).is_err());
 }

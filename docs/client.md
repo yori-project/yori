@@ -113,17 +113,13 @@ the answers.
   rule), and otherwise the latest is shown in whatever frame is drawn next.
 - **Each row** (its star just after its name, filled on the
   starred machine and an outline on the others only while hovered; at
-  its right its folders button, then `>_`, a terminal in its home) says
+  its right its folders button, remote desktop button on owned reachable
+  machines, then `>_`, a terminal in its home) says
   its state: an icon (a laptop
   for this machine, a server for one with an SSH address, a desktop for
   the others) in its state's colour, and words only when
   something needs you: connected (this machine, or another
-  reached) is the dot alone, and another machine reached shows its
-  **path mark** at the row's end while the row is hovered, its room kept
-  either way so the name doesn't shift (the `PathOnCard`
-  board: direct, through its relay, or moving to direct, its dashes
-  moving; `state` says `direct`, `relay` or `moving`;
-  2026-11-27: hover only, as the path matters little day to day); else
+  reached) is the dot alone; else
   "connecting…", "not answering",
   "offline · seen 3 min ago" (redrawn only when the words
   change, a frame then and only then; never "never seen"). When it was
@@ -377,13 +373,13 @@ the answers.
   never stored, so `layout.json` keeps the width and shown-or-rail the
   person chose and a narrow window never writes over them. Dragging the
   edge sets the width chosen. Asked for where even 200 px would leave the
-  panes less than 392 (⌘B on the rail, a click on the rail's machines or
+  panes less than 392 (⌘⇧B on the rail, a click on the rail's machines or
   sections, the edge dragged out of it), the sidebar shows at 200 px
-  anyway, until ⌘B closes it or the window has room for it again.
+  anyway, until ⌘⇧B closes it or the window has room for it again.
   `state`'s `window.sidebar` (and each `windows[]`'s) says what shows,
   `visible` and `width`, and `chosen`, the person's `visible` and
   `width`; `sidebar.rail` is what shows.
-- **The rail**: ⌘B toggles between the full sidebar and the 44 px
+- **The rail**: ⌘⇧B toggles between the full sidebar and the 44 px
   rail (dragging the edge below 160 px snaps to it), whatever the
   window's width: from level with the
   panes' top, as the sidebar's rows (no logo: below macOS's
@@ -2416,7 +2412,8 @@ The app renders the guest’s controls even with no daemon or panes.
 | Quick start: interactive first-launch guide (`quick-start.open`, Jump anywhere only; opens automatically on a fresh install with no `layout.json` until dismissed) | none | none |
 | Chat: the focused pane's session's chat panel, open with its composer (`chat.toggle`) | ⌘⇧C | Ctrl+Shift+Alt+C |
 | Expand the chat panel, or put it back beside the panes; collapse it, which closes it (`chat.expand`, `chat.collapse`; Jump anywhere, rebindable) | none | none |
-| Collapse the sidebar to the rail, or open it | ⌘B | Ctrl+Shift+B |
+| New browser tab (`tab.new-browser`) | ⌘B | Ctrl+Shift+B |
+| Collapse the sidebar to the rail, or open it (`sidebar.toggle`) | ⌘⇧B | Ctrl+Shift+Alt+B |
 | Settings | ⌘, | Ctrl+Shift+, (provisional: Ctrl+, would take a Ctrl key from programs) |
 | Copy the selection / paste / select all | ⌘C / ⌘V / ⌘A | Ctrl+Shift+C / Ctrl+Shift+V / Ctrl+Shift+A |
 | Echo: read the selection aloud; with nothing selected, stop the voice (`echo.selection`) | ⌘E | none (no voice there) |
@@ -4839,7 +4836,7 @@ in part 1" above.
 
 **The window**:
 the sidebar on the left, 260 px by default and dragged between 200 and
-400 px at its edge, ⌘B to hide it (part 2: ⌘B collapses it to the rail;
+400 px at its edge, ⌘⇧B to hide it (part 2: ⌘⇧B collapses it to the rail;
 a narrow window shows it narrower, then as the rail: "A narrow window",
 above); then the content area with 8 px around
 its edge (none on the sidebar's side, which has its own padding), the 30 px

@@ -32,7 +32,9 @@ static void create_tab(uint64_t id, const std::string& line) {
     if (g_tabs.count(id)) return;
     std::string url = "about:blank";
     json_get_string(line, "url", url);
-    if (!url_allowed(url)) url = "about:blank";
+    std::string locked_origin;
+    json_get_string(line, "locked_origin", locked_origin);
+    if (!origin_allowed(url, locked_origin)) url = "about:blank";
     std::string profile = "browse";
     json_get_string(line, "profile", profile);
 
@@ -43,6 +45,7 @@ static void create_tab(uint64_t id, const std::string& line) {
     t->height = (int)json_get_i64(line, "height", 600);
     t->scale = (float)json_get_f64(line, "scale", 1.0);
     t->url = url;
+    t->locked_origin = locked_origin;
     wire_tab_handlers(t);
 
     cef_request_context_t* rc = nullptr;
@@ -63,8 +66,22 @@ static void create_tab(uint64_t id, const std::string& line) {
 
     cef_string_t cu = {};
     g_cef.string_utf8_to_utf16(url.data(), url.size(), &cu);
-    g_cef.browser_host_create_browser(&wi, &t->client, &cu, &bs, nullptr, rc);
+    // `cef_browser_host_create_browser` adopts `rc`'s refcount in the CEF C API.
+    int created = g_cef.browser_host_create_browser(&wi, &t->client, &cu, &bs, nullptr, rc);
     g_cef.string_utf16_clear(&cu);
+    if (!created) {
+        g_by_handler.erase(&t->client);
+        g_by_handler.erase(&t->render);
+        g_by_handler.erase(&t->life);
+        g_by_handler.erase(&t->load);
+        g_by_handler.erase(&t->display);
+        g_by_handler.erase(&t->request);
+        g_tabs.erase(id);
+        delete t;
+        char out[96];
+        snprintf(out, sizeof(out), "{\"ev\":\"closed\",\"id\":%llu}", (unsigned long long)id);
+        emit_json(out);
+    }
 }
 
 static void dispatch_edit(BrowserTab* t, const std::string& line) {
@@ -108,9 +125,12 @@ static void dispatch_input(BrowserTab* t, cef_browser_host_t* host, const std::s
         ke.size = sizeof(ke);
         ke.type = kind == "up" ? KEYEVENT_KEYUP : (kind == "char" ? KEYEVENT_CHAR : KEYEVENT_RAWKEYDOWN);
         ke.windows_key_code = (int)json_get_i64(line, "key_code");
+        ke.native_key_code = (int)json_get_i64(line, "native_key_code");
         ke.character = (char16_t)json_get_i64(line, "char_code");
-        ke.unmodified_character = ke.character;
+        int64_t unmod = json_get_i64(line, "unmodified_char", -1);
+        ke.unmodified_character = unmod >= 0 ? (char16_t)unmod : ke.character;
         ke.modifiers = (uint32_t)json_get_i64(line, "mods");
+        ke.is_system_key = 0;
         host->send_key_event(host, &ke);
     } else if (op == "ime_commit") {
         std::string txt;
@@ -148,7 +168,12 @@ static void handle_command_on_ui(const std::string& line) {
         for (BrowserTab* t : copy) {
             if (t->browser) {
                 cef_browser_host_t* h = t->browser->get_host(t->browser);
-                if (h) h->close_browser(h, 1);
+                if (h) {
+                    h->close_browser(h, 1);
+                    h->base.release(&h->base);
+                }
+            } else {
+                t->pending_close = true;
             }
         }
         return;
@@ -160,20 +185,25 @@ static void handle_command_on_ui(const std::string& line) {
     }
 
     auto it = g_tabs.find(id);
-    if (it == g_tabs.end() || !it->second->browser) return;
+    if (it == g_tabs.end()) return;
     BrowserTab* t = it->second;
+    if (!t->browser) {
+        if (op == "close") t->pending_close = true;
+        return;
+    }
     cef_browser_host_t* host = t->browser->get_host(t->browser);
     if (!host) return;
 
     if (op == "navigate") {
         std::string url;
-        if (json_get_string(line, "url", url) && url_allowed(url)) {
+        if (json_get_string(line, "url", url) && origin_allowed(url, t->locked_origin)) {
             cef_frame_t* main = t->browser->get_main_frame(t->browser);
             if (main) {
                 cef_string_t cu = {};
                 g_cef.string_utf8_to_utf16(url.data(), url.size(), &cu);
                 main->load_url(main, &cu);
                 g_cef.string_utf16_clear(&cu);
+                main->base.release(&main->base);
             }
         }
     } else if (op == "reload") {
@@ -187,6 +217,7 @@ static void handle_command_on_ui(const std::string& line) {
     } else {
         dispatch_input(t, host, op, line);
     }
+    host->base.release(&host->base);
 }
 
 struct CmdTask {
@@ -248,6 +279,7 @@ int main(int argc, char** argv) {
         else if (strncmp(argv[i], "--yori-cdp-port=", 16) == 0) g_cdp_port = atoi(argv[i] + 16);
     }
 
+    cef_main_args_t ma = { argc, argv };
 #if defined(__APPLE__)
     if (is_helper) {
         void* sb_lib = nullptr;
@@ -258,7 +290,6 @@ int main(int argc, char** argv) {
             return 1;
         }
         g_cef.api_hash(CEF_API_VERSION, 0);
-        cef_main_args_t ma = { argc, argv };
         int rc = g_cef.execute_process(&ma, nullptr, nullptr);
         destroy_mac_sandbox(sb_lib, sb_ctx);
         return rc;
@@ -270,7 +301,6 @@ int main(int argc, char** argv) {
     g_cef.api_hash(CEF_API_VERSION, 0);
     init_static_base(&g_app.base, sizeof(g_app));
     g_app.on_before_command_line_processing = app_cmd_line;
-    cef_main_args_t ma = { argc, argv };
     int rc = g_cef.execute_process(&ma, &g_app, nullptr);
     if (rc >= 0) return rc;
 #endif
@@ -281,7 +311,6 @@ int main(int argc, char** argv) {
 #endif
         init_static_base(&g_app.base, sizeof(g_app));
         g_app.on_before_command_line_processing = app_cmd_line;
-        cef_main_args_t ma = { argc, argv };
         cef_settings_t settings = {};
         settings.size = sizeof(settings);
         settings.windowless_rendering_enabled = 1;

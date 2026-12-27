@@ -33,6 +33,10 @@ impl Workspace {
             }
             BrowserNotice::AgentCdpPort(port) => self.on_agent_cdp_port(port),
             BrowserNotice::Helper(msg) => self.on_browser_helper(msg),
+            BrowserNotice::RemoteDesktop { pane, probe_gen, status } => {
+                self.on_remote_desktop_probe(pane, probe_gen, status)
+            }
+            BrowserNotice::HelperExited { is_agent } => self.on_browser_helper_exited(is_agent),
         }
     }
 
@@ -119,11 +123,21 @@ impl Workspace {
 
     fn sync_one_browser_size(&mut self, pane: PaneId, width: u32, height: u32, scale: f32) {
         let Some(b) = self.browsers.panes.get(&pane) else { return };
-        if matches!(b.mode, BrowserMode::Preview { local_port: None, .. }) {
+        if matches!(b.mode, BrowserMode::Preview { local_port: None, .. })
+            || matches!(
+                &b.mode,
+                BrowserMode::RemoteDesktop { status, .. }
+                    if !matches!(status, crate::model::browser::tailremote::RemoteDesktopStatus::Ready { .. })
+            )
+        {
             return;
         }
         let key = (width, height, (scale * 100.0).round() as u32);
         if !self.browsers.created.contains(&b.id) {
+            let locked_origin = match &b.mode {
+                BrowserMode::RemoteDesktop { .. } => crate::model::browser::tailremote::origin_of(&b.url),
+                _ => None,
+            };
             self.browsers.created.insert(b.id);
             self.browsers.last_sent_size.insert(pane, key);
             self.effects.push(Effect::Browser(BrowserEffect::Send(HostMsg::Create {
@@ -133,6 +147,7 @@ impl Workspace {
                 height,
                 scale,
                 profile: b.profile_kind().to_string(),
+                locked_origin,
             })));
         } else if self.browsers.last_sent_size.get(&pane) != Some(&key) {
             self.browsers.last_sent_size.insert(pane, key);
@@ -143,6 +158,30 @@ impl Workspace {
                 scale,
             })));
         }
+    }
+
+    fn on_browser_helper_exited(&mut self, is_agent: bool) {
+        let affected: Vec<(PaneId, BrowserId)> = self
+            .browsers
+            .panes
+            .values()
+            .filter(|b| (b.profile_kind() == "preview") == is_agent)
+            .map(|b| (b.pane, b.id))
+            .collect();
+        for (pane, id) in affected {
+            self.browsers.created.remove(&id);
+            self.browsers.last_sent_size.remove(&pane);
+            if let Some(b) = self.browsers.panes.get_mut(&pane) {
+                b.frame_seq = 0;
+                b.status = RuntimeStatus::Failed("Browser helper stopped unexpectedly.".into());
+            }
+        }
+        if is_agent {
+            self.on_agent_cdp_port(None);
+        } else {
+            self.browsers.runtime = RuntimeStatus::Failed("Browser helper stopped unexpectedly.".into());
+        }
+        self.version += 1;
     }
 
     fn on_browser_helper(&mut self, msg: HelperMsg) {
@@ -192,7 +231,7 @@ impl Workspace {
     fn saved_one_browser(&self, b: &BrowserPane) -> Option<SavedBrowser> {
         let window = self.layout.tab_of(b.pane).and_then(|t| self.layout.window_of(t.id)).map(|w| w.to_string());
         match &b.mode {
-            BrowserMode::Agent { .. } => None,
+            BrowserMode::Agent { .. } | BrowserMode::RemoteDesktop { .. } => None,
             BrowserMode::Browse => {
                 let (machine, session) = match &b.place {
                     BrowserPlace::Tab { place: Some(pl), .. } => {
@@ -274,8 +313,8 @@ impl Workspace {
             for tab in self.layout.tabs_in(window) {
                 for (pane, rect) in tab.root.rects(g.pane_area, g.gap) {
                     if self.browsers.contains(pane) {
-                        let w = (rect.w.floor() as u32).max(MIN_VIEW_PX);
-                        let h = ((rect.h - BROWSER_BAR_H).floor() as u32).max(MIN_VIEW_PX);
+                        let w = ((rect.w - 2.0).floor() as u32).max(MIN_VIEW_PX);
+                        let h = ((rect.h - BROWSER_BAR_H - 1.0).floor() as u32).max(MIN_VIEW_PX);
                         out.push((pane, w, h, scale));
                     }
                 }

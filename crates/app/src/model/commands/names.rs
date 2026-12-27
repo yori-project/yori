@@ -87,6 +87,7 @@ commands! {
     before_tabs {
         Jump => "jump", jump, Window;
         NewTab => "tab.new", new_tab, Window;
+        NewBrowser => "tab.new-browser", new_browser, Window;
         NewTabMenu => "tab.new-menu", new_tab_menu, Tab;
         NewSession => "session.new", new_session, Window;
         NewWindow => "window.new", new_window, Window;

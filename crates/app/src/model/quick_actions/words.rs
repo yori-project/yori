@@ -58,6 +58,8 @@ words! {
         Settings = "settings",
         /// A machine's folders in the sidebar.
         Folders = "folders",
+        /// Frameless TailRemote remote desktop for a remote machine.
+        RemoteDesktop = "remote-desktop",
     }
 }
 

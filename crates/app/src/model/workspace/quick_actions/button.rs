@@ -166,11 +166,25 @@ impl Workspace {
     }
 
     fn resolve_panel(&self, panel: Panel, spot: &Spot) -> Option<(Option<String>, Does)> {
-        if panel == Panel::Folders && spot.row.as_ref().is_some_and(|r| r.surface == Surface::Machine) {
+        let on_machine = spot.row.as_ref().is_some_and(|r| r.surface == Surface::Machine);
+        if panel == Panel::Folders && on_machine {
             return (!self.machines.get(&spot.machine).is_some_and(|m| m.is_shared()))
                 .then_some((None, Does::Panel(Panel::Folders)));
         }
+        if panel == Panel::RemoteDesktop && (on_machine || spot.pane_bar) {
+            return self
+                .shows_remote_desktop_button(&spot.machine, on_machine)
+                .then_some((None, Does::Panel(Panel::RemoteDesktop)));
+        }
         Some((Some(panel_title(panel).into()), Does::Panel(panel)))
+    }
+
+    fn shows_remote_desktop_button(&self, machine: &MachineId, require_online: bool) -> bool {
+        if *machine == *self.machines.local_id() {
+            return false;
+        }
+        let Some(m) = self.machines.get(machine) else { return false };
+        !m.is_shared() && (!require_online || matches!(m.reach, crate::model::machines::Reach::Online { .. }))
     }
 
     fn resolve_snippet(&self, id: &str) -> (Option<String>, Does) {
@@ -209,7 +223,7 @@ impl Workspace {
 
     /// What the app's own button says it does at `spot`.
     fn own_tip(&self, does: &Does, spot: &Spot, dimmed: bool) -> Said {
-        let Some(row) = &spot.row else { return Said::AsSent(self.own_name(does, spot)) };
+        let Some(row) = &spot.row else { return self.non_row_tip(does, spot) };
         let (name, on) = (&row.name, &spot.on);
         if row.surface == Surface::Machine {
             return self.machine_row_tip(does, spot, on);
@@ -233,6 +247,13 @@ impl Workspace {
         }
     }
 
+    fn non_row_tip(&self, does: &Does, spot: &Spot) -> Said {
+        match does {
+            Does::Panel(Panel::RemoteDesktop) => crate::language::messages::browser::split_desktop().into(),
+            _ => Said::AsSent(self.own_name(does, spot)),
+        }
+    }
+
     fn machine_row_tip(&self, does: &Does, spot: &Spot, on: &str) -> Said {
         match does {
             Does::Builtin(Builtin::NewTerminal) => {
@@ -246,6 +267,9 @@ impl Workspace {
                 sidebar::show_folders(Theirs::name(on))
             }
             .into(),
+            Does::Panel(Panel::RemoteDesktop) => {
+                crate::language::messages::browser::open_desktop(Theirs::name(on)).into()
+            }
             _ => Said::AsSent(format!("{} on {on}", self.own_name(does, spot))),
         }
     }
@@ -318,5 +342,6 @@ pub fn panel_title(panel: Panel) -> &'static str {
         Panel::Agents => "Agents",
         Panel::Settings => "Settings",
         Panel::Folders => "Folders",
+        Panel::RemoteDesktop => "Remote Desktop",
     }
 }

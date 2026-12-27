@@ -253,7 +253,7 @@ fn strip_end() {
     app.until("closed", |s| s["jump"].is_null());
 
     // The rail: its machines from the panes' top too; the box stays in the strip.
-    app.key("cmd-b");
+    app.key(crate::SIDEBAR_TOGGLE_KEY);
     let s = app.until("the rail", |s| {
         s["sidebar"]["rail"] == true
             && s["sidebar"]["machines"].as_array().is_some_and(|m| m.iter().all(|m| m["rail_rect"].is_object()))
@@ -263,7 +263,7 @@ fn strip_end() {
     assert!(!compact && near(b.0 + b.2, width - EDGE), "its words again, with the room: {b:?}");
     app.input(json!([{"type": "pointer", "action": "move", "x": width - 4.0, "y": 590.0}]));
     app.keep_task_shot("cosmetic", "rail");
-    app.key("cmd-b");
+    app.key(crate::SIDEBAR_TOGGLE_KEY);
     let s = app.until("the full sidebar", |s| s["sidebar"]["rail"] == false);
 
     // Yori Light, the sidebar at 260 px again: the same, darker for contrast.

@@ -7,6 +7,7 @@ pub mod placement;
 pub mod protocol;
 pub mod proxy;
 pub mod state;
+pub mod tailremote;
 #[cfg(test)]
 mod tests;
 
@@ -14,6 +15,7 @@ use super::layout::{Axis, PaneId, TabId};
 use super::machines::{MachineId, Place};
 use agent::AgentConsent;
 use std::fmt;
+use tailremote::RemoteDesktopStatus;
 use yori_client::SessionId;
 
 /// Stable identity of one device-local browser pane.
@@ -58,6 +60,18 @@ pub enum BrowserMode {
         machine: MachineId,
         /// Owning solo session id.
         session: SessionId,
+    },
+    /// Frameless remote-desktop viewer powered by the user's TailRemote host
+    /// on `machine`. Uses the personal helper (never exposed to agents).
+    RemoteDesktop {
+        /// Machine whose desktop is being viewed.
+        machine: MachineId,
+        /// Current TailRemote probe / connection state.
+        status: RemoteDesktopStatus,
+        /// Monotonic probe generation so stale async probe results are ignored.
+        probe_gen: u64,
+        /// Currently allowlisted `(canonical_host, port)` on the personal proxy.
+        authorized: Option<(String, u16)>,
     },
 }
 
@@ -142,6 +156,7 @@ impl BrowserPane {
         }
         match &self.mode {
             BrowserMode::Preview { remote_port, .. } => format!("Preview :{remote_port}"),
+            BrowserMode::RemoteDesktop { .. } => "Remote Desktop".to_string(),
             BrowserMode::Agent { .. } => {
                 if self.url == "about:blank" || self.url.is_empty() {
                     "Agent Browser".to_string()
@@ -169,8 +184,13 @@ impl BrowserPane {
     pub fn profile_kind(&self) -> &'static str {
         match self.mode {
             BrowserMode::Preview { .. } | BrowserMode::Agent { .. } => "preview",
-            BrowserMode::Browse => "browse",
+            BrowserMode::Browse | BrowserMode::RemoteDesktop { .. } => "browse",
         }
+    }
+
+    /// Whether this pane runs inside the dedicated agent/preview helper process.
+    pub fn uses_agent_helper(&self) -> bool {
+        self.profile_kind() == "preview"
     }
 }
 
@@ -199,6 +219,14 @@ pub enum Hit {
     AgentDeny(PaneId),
     /// Immediately revoke live agent control on this pane.
     AgentStop(PaneId),
+    /// Start TailRemote on the remote machine and connect.
+    RemoteDesktopStart(PaneId),
+    /// Re-probe TailRemote on the remote machine.
+    RemoteDesktopRetry(PaneId),
+    /// Ask to install TailRemote in a visible terminal on the target machine.
+    RemoteDesktopInstall(PaneId),
+    /// Open the upstream TailRemote GitHub repository in the system browser.
+    RemoteDesktopDocs(PaneId),
 }
 
 /// Whether `raw` uses a scheme permitted in Yori Browser panes.

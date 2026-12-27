@@ -2694,7 +2694,10 @@ fn machines() {
     assert!(!left.contains("\"lab\""), "{left}");
 }
 
-/// Rail: ⌘B collapses the sidebar to the 44 px rail and
+/// The sidebar toggle keybinding (`sidebar.toggle`).
+const SIDEBAR_TOGGLE_KEY: &str = if cfg!(target_os = "macos") { "cmd-shift-b" } else { "cmd-alt-b" };
+
+/// Rail: ⌘⇧B (Ctrl+Shift+Alt+B on Linux) collapses the sidebar to the 44 px rail and
 /// opens it again; the rail shows each machine (its state dot over its
 /// first two letters, its tooltip the row's text), settings and "+ Add
 /// machine" (Jump anywhere only in the strip, since 2026-11-12); clicking a machine there opens the full
@@ -2710,7 +2713,7 @@ fn rail() {
     app.until_ready();
     app.until_machine("studio", "direct", WAIT);
     app.until_machine("build", "direct", WAIT);
-    app.key("cmd-b");
+    app.key(SIDEBAR_TOGGLE_KEY);
     // The panes move over to the rail: its chips one gap from the
     // window's edge, the panes one gap from them (10 px).
     let s = app.until("the rail", |s| {
@@ -2766,7 +2769,7 @@ fn rail() {
         s["sidebar"]["rail"] == false && s["window"]["sidebar"]["width"].as_f64() == Some(240.0)
     });
     // Kept across launches.
-    app.key("cmd-b");
+    app.key(SIDEBAR_TOGGLE_KEY);
     app.until("the rail", |s| s["sidebar"]["rail"] == true);
     // Quitting writes the layout as it is: no wait for a write before it.
     app.quit();

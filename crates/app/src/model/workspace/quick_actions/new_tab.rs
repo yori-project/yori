@@ -133,7 +133,7 @@ impl Workspace {
         let mut rows = self.quick_action_new_tab_rows(machine, &mut next_digit);
         let has_quick = !rows.is_empty();
         rows.push(self.terminal_new_tab_row(has_quick));
-        rows.push(browser_new_tab_row());
+        rows.push(self.browser_new_tab_row());
         rows.extend(self.detected_agent_new_tab_rows(machine, &mut next_digit));
         rows.push(customise_new_tab_row());
         rows
@@ -175,6 +175,20 @@ impl Workspace {
             dimmed: None,
             divided: has_quick,
             section: Some(section),
+        }
+    }
+
+    fn browser_new_tab_row(&self) -> NewTabRow {
+        let key = self.keymap.label(Command::NewBrowser).unwrap_or_default();
+        NewTabRow {
+            kind: NewTabRowKind::Browser,
+            name: "Browser".into(),
+            says: String::new(),
+            key,
+            hint: "",
+            dimmed: None,
+            divided: false,
+            section: None,
         }
     }
 
@@ -354,19 +368,6 @@ fn take_digit(next_digit: &mut usize) -> (String, String) {
         (d.clone(), d)
     } else {
         (String::new(), String::new())
-    }
-}
-
-fn browser_new_tab_row() -> NewTabRow {
-    NewTabRow {
-        kind: NewTabRowKind::Browser,
-        name: "Browser".into(),
-        says: String::new(),
-        key: String::new(),
-        hint: "built-in",
-        dimmed: None,
-        divided: false,
-        section: None,
     }
 }
 

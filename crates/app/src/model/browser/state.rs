@@ -4,6 +4,7 @@
 use super::agent::PendingAsk;
 use super::placement::BesideOverlay;
 use super::protocol::{HelperMsg, HostMsg};
+use super::tailremote::RemoteDesktopStatus;
 use super::{BrowserId, BrowserPane, BrowserPlace, RuntimeStatus};
 use crate::model::layout::{PaneId, TabId};
 use crate::model::machines::MachineId;
@@ -60,6 +61,32 @@ pub enum BrowserEffect {
     ClearPreviewRoute {
         /// Port on the remote (or local) machine.
         remote_port: u16,
+    },
+    /// Allow connecting to an explicitly authorized `(host, port)` through `BrowserProxy`
+    /// (used for TailRemote viewer endpoints on Tailscale).
+    AllowHost {
+        /// Lowercase hostname.
+        host: String,
+        /// Target TCP port.
+        port: u16,
+    },
+    /// Remove a previously allowed `(host, port)` once no Remote Desktop pane uses it.
+    ClearAllowedHost {
+        /// Lowercase hostname.
+        host: String,
+        /// Target TCP port.
+        port: u16,
+    },
+    /// Probe (or start and probe) `tailremote` on `machine` via `Exec` for `pane`.
+    ProbeTailRemote {
+        /// Target Remote Desktop pane waiting on the result.
+        pane: PaneId,
+        /// Machine to query.
+        machine: MachineId,
+        /// True to run `tailremote start` before querying status.
+        start: bool,
+        /// Probe generation to reject stale replies.
+        probe_gen: u64,
     },
     /// Send a control reply back to the calling daemon via `Bridge`.
     Reply {
@@ -140,11 +167,12 @@ impl BrowserEffect {
                 | BrowserEffect::CdpClose { .. }
                 | BrowserEffect::CdpTargetCreated { .. }
                 | BrowserEffect::CdpSessionPort { .. }
+                | BrowserEffect::ProbeTailRemote { .. }
         )
     }
 }
 
-/// Event delivered from the browser host back into the model.
+/// Event delivered from the browser host or bridge back into the model.
 #[derive(Debug, Clone, PartialEq)]
 pub enum BrowserNotice {
     /// Runtime lifecycle state changed.
@@ -153,6 +181,20 @@ pub enum BrowserNotice {
     AgentCdpPort(Option<u16>),
     /// Protocol event emitted by either `YoriBrowser` helper.
     Helper(HelperMsg),
+    /// Result of probing or starting TailRemote on a remote machine.
+    RemoteDesktop {
+        /// Target Remote Desktop pane.
+        pane: PaneId,
+        /// Generation of the probe that produced `status`.
+        probe_gen: u64,
+        /// Updated TailRemote status.
+        status: RemoteDesktopStatus,
+    },
+    /// A `YoriBrowser` helper process exited (EOF on stdout).
+    HelperExited {
+        /// True when the isolated Agent/Preview helper exited.
+        is_agent: bool,
+    },
 }
 
 /// Address bar edit action routed from keyboard / clipboard events.

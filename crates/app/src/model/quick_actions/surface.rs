@@ -85,8 +85,11 @@ impl Surface {
     pub fn default_list(self) -> Vec<Placed> {
         let builtin = Placed::Builtin;
         match self {
-            Surface::TopBar | Surface::PaneBar | Surface::NewTabMenu => Vec::new(),
-            Surface::Machine => vec![Placed::Panel(Panel::Folders), builtin(Builtin::NewTerminal)],
+            Surface::TopBar | Surface::NewTabMenu => Vec::new(),
+            Surface::PaneBar => vec![Placed::Panel(Panel::RemoteDesktop)],
+            Surface::Machine => {
+                vec![Placed::Panel(Panel::RemoteDesktop), Placed::Panel(Panel::Folders), builtin(Builtin::NewTerminal)]
+            }
             Surface::Pin => {
                 vec![builtin(Builtin::OpenEditor), builtin(Builtin::NewTerminal), Placed::FavouriteAgent]
             }

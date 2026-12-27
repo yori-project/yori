@@ -58,9 +58,10 @@ fn a_new_file_is_its_owners_only_and_a_change_is_there_at_the_next_read() {
     assert_eq!(std::fs::metadata(dir.join(FILE)).unwrap().permissions().mode() & 0o777, 0o600);
     let (now, problems) = read(&dir, &QuickActions::default());
     assert_eq!((now.actions[0].definition.label.as_str(), problems.len()), ("New", 0));
+    let before_len = now.surfaces.list(Surface::PaneBar).len();
     let place = edited(&now, |all| all.append(Surface::PaneBar, None, Placed::Action("new".into())));
     change(&dir, &place).unwrap();
-    assert_eq!(read(&dir, &now).0.surfaces.list(Surface::PaneBar).len(), 1);
+    assert_eq!(read(&dir, &now).0.surfaces.list(Surface::PaneBar).len(), before_len + 1);
     let nearly = format!("#{}\n", "x".repeat(MAX_FILE as usize - 10));
     std::fs::write(dir.join(FILE), &nearly).unwrap();
     assert!(change(&dir, &new_one()).unwrap_err().contains("1024 KiB"));

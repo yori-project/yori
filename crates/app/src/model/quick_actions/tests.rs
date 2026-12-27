@@ -123,8 +123,8 @@ fn a_surface_shows_its_list_and_one_left_out_its_default() {
     let nothing_said = Surfaces::default();
     assert_eq!(nothing_said.list(Surface::Pin), [editor, terminal, Placed::FavouriteAgent]);
     assert_eq!(nothing_said.list(Surface::File), [copy]);
-    assert!(nothing_said.list(Surface::PaneBar).is_empty() && nothing_said.list(Surface::NewTabMenu).is_empty());
-    assert!(nothing_said.show_detected_agents);
+    assert!(nothing_said.list(Surface::PaneBar) == [Placed::Panel(Panel::RemoteDesktop)]);
+    assert!(nothing_said.list(Surface::NewTabMenu).is_empty() && nothing_said.show_detected_agents);
     assert!(
         super::parse("[surfaces.sidebar]\npin = []\n", &nothing_said).unwrap().surfaces.list(Surface::Pin).is_empty()
     );
@@ -230,16 +230,16 @@ fn a_new_action_goes_last_and_joins_its_lists_and_nothing_else_changes() {
                  in_pane = \"send\"\nicon = \"bolt\"\ntint = \"lime\"\n";
     let expected = FILE_TEXT
         .replace("\"codex\"] # the menu", "\"codex\", \"new\"] # the menu")
-        .replace("[surfaces]\n", "[surfaces]\npane_bar = [\"new\"]\n")
+        .replace("[surfaces]\n", "[surfaces]\npane_bar = [\"panel:remote-desktop\", \"new\"]\n")
         .replace("[surfaces.sidebar]\n", "[surfaces.sidebar]\nfile = [\"builtin:copy-path\", \"new\"]\n");
     assert_eq!(new, format!("{expected}{entry}"));
     // In an empty file, each in a table of its own.
     let first = edit("", |all| {
         all.actions.push(deploy());
         all.append(Surface::PaneBar, None, mine("new"));
-    });
-    let first = first.unwrap();
-    assert!(first.starts_with("[[action]]\n") && first.ends_with("\n\n[surfaces]\npane_bar = [\"new\"]\n"), "{first}");
+    })
+    .unwrap();
+    assert!(first.starts_with("[[action]]\n") && first.ends_with("\npane_bar = [\"panel:remote-desktop\", \"new\"]\n"));
 }
 
 #[test]
@@ -353,7 +353,7 @@ fn an_icons_file_name_stays_in_its_folder_and_ends_as_an_icon() {
 #[test]
 fn a_word_stands_for_one_value_and_back() {
     assert!(Glyph::ALL.iter().all(|g| Glyph::parse(g.word()) == Some(*g)));
-    assert_eq!((Glyph::ALL.len(), Tint::ALL.len(), Builtin::ALL.len(), Panel::ALL.len()), (16, 7, 7, 7));
+    assert_eq!((Glyph::ALL.len(), Tint::ALL.len(), Builtin::ALL.len(), Panel::ALL.len()), (16, 7, 7, 8));
     for surface in Surface::ALL {
         assert!(surface.default_list().iter().all(|p| Placed::parse(&p.word()).as_ref() == Some(p)));
     }
@@ -527,9 +527,9 @@ items = [
     let named = vec![(handle, "assigned12345678".into())];
     let placed = apply(unidd, &Change::Edit(Box::new(Edited { from, to, named }))).unwrap();
     let final_read = parse(&placed, &Surfaces::default()).unwrap();
-    assert!(final_read.problems.is_empty(), "{:?}", final_read.problems);
-    assert_eq!(final_read.actions[0].handle, "assigned12345678");
-    assert_eq!(final_read.surfaces.list(Surface::PaneBar), &[mine("assigned12345678")]);
+    assert!(final_read.problems.is_empty() && final_read.actions[0].handle == "assigned12345678");
+    let rd = Placed::Panel(Panel::RemoteDesktop);
+    assert_eq!(final_read.surfaces.list(Surface::PaneBar), &[rd, mine("assigned12345678")]);
 }
 
 #[test]

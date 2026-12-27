@@ -23,6 +23,8 @@ pub enum ActionLook {
     Pinned,
     /// Quiet sidebar folder toggle icon on a machine row.
     Folders,
+    /// Quiet monitor icon for Remote Desktop on a machine row or pane bar.
+    RemoteDesktop,
     /// The app's icon for one of its views.
     Panel(Panel),
     /// An extension's: the first letter of its name.
@@ -76,8 +78,11 @@ impl Workspace {
 }
 
 fn panel_look(panel: Panel, spot: &Spot) -> ActionLook {
-    if panel == Panel::Folders && spot.row.as_ref().is_some_and(|r| r.surface == Surface::Machine) {
+    let on_machine = spot.row.as_ref().is_some_and(|r| r.surface == Surface::Machine);
+    if panel == Panel::Folders && on_machine {
         ActionLook::Folders
+    } else if panel == Panel::RemoteDesktop && (on_machine || spot.pane_bar) {
+        ActionLook::RemoteDesktop
     } else {
         ActionLook::Panel(panel)
     }

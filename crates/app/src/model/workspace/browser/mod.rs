@@ -2,10 +2,12 @@
 //! opening tabs, splitting beside terminals, port previewing, divider
 //! resizing, address-bar editing, and click handling.
 
+mod address;
 mod agent;
 mod agent_open;
 #[cfg(test)]
 mod agent_tests;
+mod remote_desktop;
 mod sync;
 #[cfg(test)]
 mod tests;
@@ -140,6 +142,7 @@ impl Workspace {
         self.cancel_browser_agent(&removed, "browser pane closed");
         self.reanchor_children(pane, &removed.place);
         self.maybe_clear_preview_route(&removed.mode);
+        self.maybe_clear_allowed_host(&removed.mode);
         self.effects.push(Effect::Browser(BrowserEffect::Send(HostMsg::Close { id: removed.id.0 })));
         self.rebuild();
         self.relayout();
@@ -152,7 +155,7 @@ impl Workspace {
         match hit {
             Hit::Back(p) => self.send_nav_op(p, |id| HostMsg::Back { id }),
             Hit::Forward(p) => self.send_nav_op(p, |id| HostMsg::Forward { id }),
-            Hit::Reload(p) => self.send_nav_op(p, |id| HostMsg::Reload { id }),
+            Hit::Reload(p) => self.reload_or_reprobe(p),
             Hit::Address(p) => {
                 self.layout.focus(p);
                 self.browser_address_edit(p, AddressEdit::Focus);
@@ -161,47 +164,38 @@ impl Workspace {
             Hit::Close(p) => {
                 self.close_browser(p);
             }
-            Hit::Install(_) => {
-                let status =
-                    RuntimeStatus::Installing(self.languages.show(&Said::from(words::installing())).text().into());
-                self.set_browser_runtime(status);
-                self.effects.push(Effect::Browser(BrowserEffect::InstallRuntime));
-            }
-            Hit::Viewport(p) => {
-                self.layout.focus(p);
-                if let Some(b) = self.browsers.panes.get_mut(&p) {
-                    b.editing_address = false;
-                    b.address_selected = false;
-                }
-                self.version += 1;
-            }
-            Hit::AgentAllow(p) => self.browser_agent_allow(p),
-            Hit::AgentDeny(p) => self.browser_agent_deny(p),
-            Hit::AgentStop(p) => self.browser_agent_stop(p),
+            Hit::Install(_) => self.start_browser_install(),
+            Hit::Viewport(p) => self.focus_browser_viewport(p),
+            other => self.browser_click_action(other),
         }
     }
 
-    /// Apply a keyboard or paste edit to a Browser pane's address bar.
-    pub fn browser_address_edit(&mut self, pane: PaneId, edit: AddressEdit) {
-        if let AddressEdit::Submit = edit {
-            let Some(raw) = self
-                .browsers
-                .panes
-                .get(&pane)
-                .filter(|b| !matches!(b.mode, BrowserMode::Preview { .. }))
-                .map(|b| b.address.clone())
-            else {
-                return;
-            };
-            self.browser_navigate(pane, &raw);
-            return;
+    fn start_browser_install(&mut self) {
+        let status = RuntimeStatus::Installing(self.languages.show(&Said::from(words::installing())).text().into());
+        self.set_browser_runtime(status);
+        self.effects.push(Effect::Browser(BrowserEffect::InstallRuntime));
+    }
+
+    fn focus_browser_viewport(&mut self, pane: PaneId) {
+        self.layout.focus(pane);
+        if let Some(b) = self.browsers.panes.get_mut(&pane) {
+            b.editing_address = false;
+            b.address_selected = false;
         }
-        let Some(b) = self.browsers.panes.get_mut(&pane).filter(|b| !matches!(b.mode, BrowserMode::Preview { .. }))
-        else {
-            return;
-        };
-        apply_address_edit(b, edit);
         self.version += 1;
+    }
+
+    fn browser_click_action(&mut self, hit: Hit) {
+        match hit {
+            Hit::AgentAllow(p) => self.browser_agent_allow(p),
+            Hit::AgentDeny(p) => self.browser_agent_deny(p),
+            Hit::AgentStop(p) => self.browser_agent_stop(p),
+            Hit::RemoteDesktopStart(p) => self.remote_desktop_start(p),
+            Hit::RemoteDesktopRetry(p) => self.remote_desktop_retry(p),
+            Hit::RemoteDesktopInstall(p) => self.remote_desktop_install(p),
+            Hit::RemoteDesktopDocs(_) => self.remote_desktop_docs(),
+            _ => {}
+        }
     }
 
     /// Navigate browser `pane` to user-entered `raw` URL.
@@ -322,6 +316,16 @@ impl Workspace {
         }
     }
 
+    fn reload_or_reprobe(&mut self, pane: PaneId) {
+        let is_remote =
+            self.browsers.panes.get(&pane).is_some_and(|b| matches!(b.mode, BrowserMode::RemoteDesktop { .. }));
+        if is_remote {
+            self.remote_desktop_retry(pane);
+        } else {
+            self.send_nav_op(pane, |id| HostMsg::Reload { id });
+        }
+    }
+
     fn send_nav_op(&mut self, pane: PaneId, build: impl FnOnce(u64) -> HostMsg) {
         self.layout.focus(pane);
         if let Some(b) = self.browsers.panes.get(&pane) {
@@ -343,56 +347,4 @@ impl Workspace {
 
 fn initial_url(url: Option<&str>) -> String {
     url.and_then(normalise_address).unwrap_or_else(|| "about:blank".to_string())
-}
-
-fn apply_address_edit(b: &mut BrowserPane, edit: AddressEdit) {
-    match edit {
-        AddressEdit::Focus => focus_address(b),
-        AddressEdit::SelectAll => {
-            b.editing_address = true;
-            b.address_selected = !b.address.is_empty();
-        }
-        AddressEdit::Clear => clear_address(b),
-        AddressEdit::Insert(text) => insert_address(b, &text),
-        AddressEdit::Backspace => backspace_address(b),
-        AddressEdit::Cancel => cancel_address(b),
-        AddressEdit::Submit => {}
-    }
-}
-
-fn focus_address(b: &mut BrowserPane) {
-    b.editing_address = true;
-    if b.url != "about:blank" {
-        b.address = b.url.clone();
-    }
-    b.address_selected = !b.address.is_empty();
-}
-
-fn insert_address(b: &mut BrowserPane, text: &str) {
-    if b.address_selected {
-        clear_address(b);
-    }
-    b.editing_address = true;
-    b.address.push_str(&text.replace(['\r', '\n'], ""));
-}
-
-fn backspace_address(b: &mut BrowserPane) {
-    if b.address_selected {
-        clear_address(b);
-    } else {
-        b.editing_address = true;
-        b.address.pop();
-    }
-}
-
-fn cancel_address(b: &mut BrowserPane) {
-    b.editing_address = false;
-    b.address_selected = false;
-    b.address = if b.url == "about:blank" { String::new() } else { b.url.clone() };
-}
-
-fn clear_address(b: &mut BrowserPane) {
-    b.editing_address = true;
-    b.address.clear();
-    b.address_selected = false;
 }

@@ -220,8 +220,7 @@ pub fn run() -> Result<(), String> {
         quit_asked: false,
         quit_menu: None,
         titled: None,
-        browser_pressed: None,
-        browser_clicks: None,
+        browser_pointer: super::browser_input::BrowserPointerState::default(),
     };
     // Every pane's screen gets the theme's look, the cursor's default and
     // the answers to programs' queries.
