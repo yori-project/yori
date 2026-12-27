@@ -29,6 +29,7 @@ fn live_shell_pane(w: &mut Workspace) -> PaneId {
         parent: None,
         conversation: None,
         ports: Vec::new(),
+        mic_ready: false,
     };
     let session = yori_client::Session {
         id: yori_client::SessionId::new("s1"),

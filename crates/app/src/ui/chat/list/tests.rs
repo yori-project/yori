@@ -84,6 +84,7 @@ fn api() -> Session {
             parent: None,
             conversation: None,
             ports: Vec::new(),
+            mic_ready: false,
         }],
         structure: Default::default(),
         role: Role::Owner,

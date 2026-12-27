@@ -112,3 +112,21 @@ pub(in crate::ui) fn monitor_icon(s: &mut Scene, cx: f32, cy: f32, size: f32, co
     s.line(p(12.0, 17.0), p(12.0, 21.0), stroke, colour);
     s.line(p(7.5, 21.0), p(16.5, 21.0), stroke, colour);
 }
+
+/// Microphone icon on a 24-unit grid, centred on `(cx, cy)` (M10i).
+pub(in crate::ui) fn mic_icon(s: &mut Scene, cx: f32, cy: f32, size: f32, colour: Rgba) {
+    let k = size / 24.0;
+    let stroke = 2.0 * k;
+    let p = |x: f32, y: f32| (cx + (x - 12.0) * k, cy + (y - 12.0) * k);
+    // Capsule body: x 9..15, y 3..13, rounded pill.
+    let (x0, y0) = p(9.0, 3.0);
+    s.boxed(Rect::new(x0, y0, 6.0 * k, 10.0 * k), Rgba::default(), colour, stroke, 3.0 * k);
+    // Pickup cup arc around bottom of capsule.
+    let arc = [(5.5, 11.0), (6.2, 14.5), (8.5, 16.8), (12.0, 17.5), (15.5, 16.8), (17.8, 14.5), (18.5, 11.0)];
+    for pair in arc.windows(2) {
+        s.line(p(pair[0].0, pair[0].1), p(pair[1].0, pair[1].1), stroke, colour);
+    }
+    // Stem and base.
+    s.line(p(12.0, 17.5), p(12.0, 21.0), stroke, colour);
+    s.line(p(8.5, 21.0), p(15.5, 21.0), stroke, colour);
+}

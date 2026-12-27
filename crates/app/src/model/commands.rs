@@ -171,6 +171,8 @@ pub enum Command {
     /// Read the focused pane's selection aloud, in place of anything
     /// being read; with nothing selected, stop the voice.
     EchoSelection,
+    /// Toggle global microphone pass-through for the active remote terminal.
+    MicToggle,
     // Line keys: bytes for the focused
     // pane's program, sent as a key is (only while driving, or as the
     // first key when nobody drives, D26).

@@ -305,6 +305,35 @@ fn agents(c: &mut Ctx, card: &mut Card) {
     if !form.voices.is_empty() {
         dropdown(c, card, DropdownRow::Voice, settings::voice_help());
     }
+    mic_settings_rows(c, card);
+}
+
+/// Microphone input device selector, opt-in local level meter test, and OS
+/// permission guidance (M10i T10i.6).
+fn mic_settings_rows(c: &mut Ctx, card: &mut Card) {
+    dropdown(c, card, DropdownRow::MicDevice, settings::mic_device_help());
+    let (w, look) = (c.page.w, c.page.look);
+    let testing = w.mic.testing_meter;
+    let label = look.show(if testing { settings::mic_test_stop() } else { settings::mic_test() });
+    let btn = Button { tip: label.clone(), label, target: Target::Mic(crate::model::mic::MicHit::SettingsTest) };
+    let meter_w = if testing { 72.0 } else { 0.0 };
+    let btn_w = pill_width(c, &btn);
+    let help: Said = if matches!(w.mic.error, Some(crate::model::mic::MicError::PermissionNeeded)) {
+        settings::mic_permission_help().into()
+    } else {
+        settings::mic_test_help().into()
+    };
+    let at = card.row(c, row(settings::mic_test(), help, ""), Extent::wide(btn_w + meter_w));
+    if testing {
+        let bar_x = at.right - btn_w - meter_w + 6.0;
+        let bar_w = meter_w - 16.0;
+        let bar_y = at.y + (CONTROL - 8.0) / 2.0;
+        let ui = &look.theme.ui;
+        c.s.rect(Rect::new(bar_x, bar_y, bar_w, 8.0), over(ui.text.with_alpha(0.12), ui.pane), 4.0);
+        let fill_w = (bar_w * (w.mic.level * 2.5).clamp(0.0, 1.0)).max(2.0);
+        c.s.rect(Rect::new(bar_x, bar_y, fill_w, 8.0), ui.accent, 4.0);
+    }
+    pill_button(c, at, btn);
 }
 
 /// What sound row `row` says it is for.

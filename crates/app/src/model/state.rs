@@ -71,6 +71,7 @@ pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
         "daemon": daemon_json(w),
         "sounds": sounds_json(w, ui),
         "echo": echo_json(w),
+        "mic": w.mic_json(),
         "notifications": notifications_json(w, ui),
         "sidebar": sidebar_json(w, ui),
         "tabs": tabs_json(w, &groups),

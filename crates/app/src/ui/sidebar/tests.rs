@@ -110,6 +110,7 @@ fn api_with_kai() -> Workspace {
         parent: None,
         conversation: None,
         ports: Vec::new(),
+        mic_ready: false,
     };
     w.on_sessions(vec![Session {
         id: SessionId::new("api"),

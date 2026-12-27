@@ -137,6 +137,8 @@ fn render_plist(version: &str, yori_xml: Option<&str>) -> String {
 	<string>11.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Yori passes your microphone to a remote terminal session when you turn the microphone on.</string>
 </dict>
 </plist>
 "#

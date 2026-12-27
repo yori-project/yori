@@ -25,6 +25,7 @@ fn running(id: u64) -> proto::TerminalInfo {
         parent: None,
         conversation: None,
         ports: Vec::new(),
+        mic_ready: false,
     }
 }
 

@@ -40,6 +40,7 @@
 "cmd-y" = "drive.hand-over"
 "cmd-s" = "session.share"
 "cmd-alt-c" = "chat.toggle"       # the session's chat panel
+"cmd-m" = "mic.toggle"            # Ctrl+Shift+M: toggle microphone pass-through
 "cmd-alt-b" = "sidebar.toggle"
 "cmd-," = "settings.open"
 "cmd-c" = "edit.copy"

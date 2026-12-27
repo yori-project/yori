@@ -54,15 +54,21 @@ impl Workspace {
             Event::Agent(status) => Some(status.live),
             _ => None,
         };
+        let mic_stopped = match &event {
+            Event::MicStopped(reason) => Some(*reason),
+            _ => None,
+        };
         let fed = match &event {
             Event::Redraw(bytes) | Event::Output(bytes) | Event::History(bytes) => bytes.len(),
             _ => 0,
         };
         p.apply(event);
-        // Lost, but kept (the list said so first): it comes back.
-        let machine = p.machine.clone();
-        let kept = p.terminal.clone().and_then(|t| self.listed(&machine, &t).map(|x| x.state.clone()))
-            == Some(TerminalState::LostKept);
+        let (machine, tid) = (p.machine.clone(), p.terminal.clone());
+        if let Some(reason) = mic_stopped {
+            self.on_mic_stopped(pane, reason);
+        }
+        let kept =
+            tid.and_then(|t| self.listed(&machine, &t).map(|x| x.state.clone())) == Some(TerminalState::LostKept);
         let Some(p) = self.panes.get_mut(&pane) else { return };
         if p.status == Status::Lost && kept {
             p.status = Status::LostKept;

@@ -76,6 +76,10 @@ impl App {
                 self.check_build();
                 true
             }
+            Notice::MicStarted(pane, result) => {
+                self.workspace.on_mic_started(pane, result);
+                true
+            }
             other => unreachable!("{} isn't the window's own", other.kind()),
         }
     }
@@ -116,6 +120,7 @@ fn machine_notice(w: &mut Workspace, notice: Notice) -> bool {
         }
         Notice::MachineSessions { machine, sessions } => w.on_machine_sessions(&machine, sessions),
         Notice::ChecksEnds { machine, checks } => w.on_checks_ends(&machine, checks),
+        Notice::MicSupported(machine, supported) => w.on_mic_supported(machine, supported),
         Notice::SessionPrivacyKnown { machine, known } => w.on_session_privacy_known(&machine, known),
         Notice::Removed { machine, removal } => w.on_removed(&machine, removal),
         other => machine_card_notice(w, other),

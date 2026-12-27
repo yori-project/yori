@@ -304,6 +304,7 @@ mod tests {
             parent: parent.map(TerminalId::new),
             conversation: None,
             ports: Vec::new(),
+            mic_ready: false,
         }
     }
 

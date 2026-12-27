@@ -111,6 +111,8 @@ notices! {
     BrowserCdpClosed { .. } => "notice: a browser CDP stream closed", Feature;
     BrowserCdpNewPage(_) => "notice: a browser CDP new page", Feature;
     TailRemoteProbed { .. } => "notice: a TailRemote probe result", Feature;
+    MicSupported(..) => "notice: whether a machine supports mic", Machine;
+    MicStarted(..) => "notice: microphone started", Window;
 }
 
 /// Which pane event this is, in a few words, as [`Notice::kind`] says.

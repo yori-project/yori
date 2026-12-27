@@ -139,6 +139,11 @@ ropey = "=1.6.1"
 unicode-segmentation = "=1.13.3"
 # Which letters are full-width (MIT OR Apache-2.0).
 unicode-width = "=0.2.3"
+# Microphone pass-through (M10i): pure-Rust Opus CBR encoder and band-limited
+# resampler (BSD-3-Clause / MIT, pinned exactly, D11).
+unsafe-libopus = "=0.2.0"
+rubato = { version = "=5.1.1", default-features = false }
+audioadapter-buffers = "=5.2.0"
 
 # The system clipboard for copy and paste, one crate per
 # platform (`ui/clipboard.rs`), pinned exactly like the toolkit crates. On
@@ -157,6 +162,16 @@ wayland-client = { version = "=0.31.15", features = ["system"] }
 # Wayland's xdg-activation, with the token the notification server gave. The
 # crate and the features named are already winit's.
 wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
+
+# Linux microphone capture (M10i): pure-Rust PulseAudio/PipeWire client (MIT),
+# avoiding libasound and PipeWire C bindings.
+[target.'cfg(target_os = "linux")'.dependencies]
+pulseaudio = "=0.3.2"
+futures-util.workspace = true
+
+# macOS and Windows microphone capture (M10i): CoreAudio / WASAPI (Apache-2.0).
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+cpal = "=0.18.2"
 
 # On macOS: the general pasteboard.
 [target.'cfg(target_os = "macos")'.dependencies]

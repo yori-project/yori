@@ -69,6 +69,7 @@ impl Workspace {
     /// Operations on the focused terminal. A fork never takes a caller's source.
     fn terminal_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         match command {
+            Command::MicToggle => self.mic_toggle(),
             Command::EndTerminal => self.ask_to_end(),
             Command::KeepTerminal => self.toggle_keep(),
             Command::ForkConversation if args.is_empty() => {

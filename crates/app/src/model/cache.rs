@@ -240,6 +240,7 @@ impl Cached {
                             parent: None,
                             conversation: None,
                             ports: Vec::new(),
+                            mic_ready: false,
                         })
                         .collect(),
                     structure: Structure {

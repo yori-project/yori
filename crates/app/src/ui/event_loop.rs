@@ -62,6 +62,7 @@ pub fn run() -> Result<(), String> {
     workspace.agent = settings.agent.clone();
     workspace.bell_sound = settings.bell();
     workspace.echo.voice = settings.echo_voice.clone();
+    workspace.mic.device = settings.mic_device.clone();
     workspace.sounds.choices.follow(&settings);
     offer_system_choices(&mut workspace);
     workspace.agent_sounds = AgentSounds::from(&settings);
@@ -147,6 +148,15 @@ pub fn run() -> Result<(), String> {
         bell_due: None,
         voice: echo::Voice::default(),
         echo_due: None,
+        mic_capture: None,
+        mic_capture_gen: 0,
+        _mic_power: {
+            let p = proxy.clone();
+            super::mic::power::PowerWatcher::start(move || {
+                send(&p, UserEvent::Mic(super::mic::MicUiEvent::SystemSleepOrLock));
+            })
+        },
+        automation_request: false,
         seen_due: None,
         age_due: None,
         window_due: None,
@@ -225,6 +235,7 @@ pub fn run() -> Result<(), String> {
     // Every pane's screen gets the theme's look, the cursor's default and
     // the answers to programs' queries.
     app.apply_config(loaded);
+    app.discover_mic_devices();
     event_loop.set_control_flow(ControlFlow::Wait);
     let result = event_loop.run_app(&mut app);
     shutdown(app, result)
@@ -237,6 +248,8 @@ fn build_event_loop(background: bool) -> Result<EventLoop<UserEvent>, String> {
 }
 
 fn shutdown(mut app: App, result: Result<(), winit::error::EventLoopError>) -> Result<(), String> {
+    app.workspace.mic_turn_off(None);
+    app.sync_mic();
     app.save_now();
     for thread in app.shooting.drain(..) {
         let _ = thread.join();

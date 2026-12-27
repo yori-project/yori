@@ -334,7 +334,7 @@ impl App {
         match row {
             DropdownRow::Snippet(SnippetDropdown::Machine) => self.focus_snippet_control(Control::Machine),
             DropdownRow::Snippet(SnippetDropdown::Target) => self.focus_snippet_control(Control::Target),
-            DropdownRow::Voice | DropdownRow::Sound(_) | DropdownRow::QuickActionTarget => {}
+            DropdownRow::Voice | DropdownRow::MicDevice | DropdownRow::Sound(_) | DropdownRow::QuickActionTarget => {}
         }
         self.workspace.toggle_dropdown(row);
     }

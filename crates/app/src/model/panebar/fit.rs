@@ -17,6 +17,8 @@ pub struct Widths {
     pub note: f32,
     /// Each piece that can drop, and its width (0, or left out, for one not there).
     pub pieces: Vec<(Piece, f32)>,
+    /// Keep [`Piece::Mic`] pinned (never drop in narrow panes while live, M10i Q3).
+    pub pin_mic: bool,
 }
 
 /// What fits in a bar of `room` pixels.
@@ -59,7 +61,9 @@ pub fn fit(widths: &Widths, room: f32) -> Fit {
         if used(&shown) + title_floor + widths.note <= room {
             break;
         }
-        let Some(target) = drop_target(piece, folds_to_menu, inline_w > 0.0, menu_w > 0.0) else { continue };
+        let Some(target) = drop_target(piece, folds_to_menu, inline_w > 0.0, menu_w > 0.0, widths.pin_mic) else {
+            continue;
+        };
         if let Some(i) = shown.iter().position(|p| *p == target) {
             shown.remove(i);
             dropped.push(target);
@@ -71,8 +75,9 @@ pub fn fit(widths: &Widths, room: f32) -> Fit {
     Fit { text: (room - used(&shown)).max(0.0), shown, dropped }
 }
 
-fn drop_target(piece: Piece, folds_to_menu: bool, has_inline: bool, has_menu: bool) -> Option<Piece> {
+fn drop_target(piece: Piece, folds_to_menu: bool, has_inline: bool, has_menu: bool, pin_mic: bool) -> Option<Piece> {
     match piece {
+        Piece::Mic if pin_mic => None,
         Piece::QuickActionsInline if !folds_to_menu && has_menu => None,
         Piece::QuickActionsMenu if !folds_to_menu && has_inline => Some(Piece::QuickActionsInline),
         other => Some(other),

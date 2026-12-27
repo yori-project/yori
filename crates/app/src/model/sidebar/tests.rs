@@ -36,6 +36,7 @@ fn session(id: &str, terminals: &[(&str, TerminalState)]) -> Session {
                 parent: None,
                 conversation: None,
                 ports: Vec::new(),
+                mic_ready: false,
             })
             .collect(),
         structure: Default::default(),

@@ -3,7 +3,7 @@
 //! session's split the way out to a tab of its own; split; invite; and leftmost
 //! the chat button, which never drops.
 
-use super::icons::{cross, globe_icon, invite_icon, split_icon, to_tab_icon, zoom_icon};
+use super::icons::{cross, globe_icon, invite_icon, mic_icon, split_icon, to_tab_icon, zoom_icon};
 use super::{Drawing, PAD};
 use crate::language::messages::{browser, panes};
 use crate::language::{Said, Shown};
@@ -277,5 +277,22 @@ fn shown(d: &Drawing) -> Vec<Button> {
         let name = d.named(Command::Share, panes::invite());
         buttons.push(Button { target: Target::Invite(pane), icon: invite_icon, name, lit: false });
     }
+    if let Some(button) = mic_button(d) {
+        buttons.push(button);
+    }
     buttons
+}
+
+fn mic_button(d: &Drawing) -> Option<Button> {
+    if !d.shows(Piece::Mic) {
+        return None;
+    }
+    let mic_state = d.bar.mic.as_ref()?;
+    let tip = d.named(Command::MicToggle, crate::ui::mic_pill::state_tip(d.w, mic_state));
+    Some(Button {
+        target: Target::Mic(crate::model::mic::MicHit::Pane(d.pane)),
+        icon: mic_icon,
+        name: tip,
+        lit: mic_state.is_hot() || matches!(mic_state, crate::model::mic::MicState::ListeningMuted),
+    })
 }

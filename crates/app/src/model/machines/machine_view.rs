@@ -48,6 +48,8 @@ pub struct MachineView {
     /// Whether a list has come from it since the app opened.
     pub listed: bool,
     pub(crate) session_privacy_known: bool,
+    /// Whether this machine's daemon advertises the `"mic"` capability.
+    pub mic_supported: bool,
     /// Its pins and groups (for an Owner of it), as its client last said.
     pub pins: Option<Pins>,
     /// Its latest round trip in microseconds, kept by its client without
@@ -86,6 +88,7 @@ impl MachineView {
             sessions: Vec::new(),
             listed: false,
             session_privacy_known: false,
+            mic_supported: false,
             pins: None,
             live_rtt: None,
             build_told: Told::default(),

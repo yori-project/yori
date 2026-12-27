@@ -67,6 +67,7 @@ pub(super) fn bar_json(w: &Workspace, ui: &UiFacts, pane: &Pane) -> Value {
         // private session: a session's Owner's only.
         "private": bar.private,
         "invite": bar.invite,
+        "mic": bar.mic.as_ref().map(|m| json!({"state": m.as_str(), "hot": m.is_hot()})),
         "dropped": Vec::<String>::new(),
     })
 }

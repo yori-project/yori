@@ -145,7 +145,7 @@ impl Workspace {
     /// pane, read it, in place of anything being read; with none,
     /// stop the voice if it speaks. Nothing where the app has no voice.
     pub(super) fn echo_selection(&mut self) -> Result<(), Said> {
-        if !self.echo_available() {
+        if !self.echo_available() || self.mic.is_hot() {
             return Ok(());
         }
         let Some(pane) = self.layout.focused() else { return Ok(()) };
@@ -174,7 +174,7 @@ impl Workspace {
     /// place of anything being read. An echo like any other, with no pane:
     /// counted, stopped by Escape, and no tab marked.
     pub fn echo_preview(&mut self, voice: Option<String>) {
-        if !self.echo_available() {
+        if !self.echo_available() || self.mic.is_hot() {
             return;
         }
         self.echo.echoes += 1;

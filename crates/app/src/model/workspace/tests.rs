@@ -81,6 +81,7 @@ pub(crate) fn terminal(id: &str, state: TerminalState) -> Session {
             parent: None,
             conversation: None,
             ports: Vec::new(),
+            mic_ready: false,
         }],
         structure: Default::default(),
         role: Role::Owner,

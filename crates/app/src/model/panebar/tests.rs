@@ -17,6 +17,7 @@ fn widths() -> Widths {
             (Piece::Zoom, 20.0),
             (Piece::Split, 20.0),
         ],
+        pin_mic: false,
     }
 }
 
@@ -142,8 +143,13 @@ fn a_short_title_does_not_reserve_more_than_its_own_width() {
 
 #[test]
 fn a_note_leaves_the_title_its_least_share_before_pieces_drop() {
-    let w =
-        Widths { fixed: 60.0, title: 400.0, note: 80.0, pieces: vec![(Piece::Folder, 50.0), (Piece::Branch, 40.0)] };
+    let w = Widths {
+        fixed: 60.0,
+        title: 400.0,
+        note: 80.0,
+        pieces: vec![(Piece::Folder, 50.0), (Piece::Branch, 40.0)],
+        pin_mic: false,
+    };
     // `used` = 150, `note` = 80, `title_floor` = 120 at room = 360 -> 350 <= 360: nothing drops.
     let wide = fit(&w, 360.0);
     assert!(wide.dropped.is_empty(), "{wide:?}");
@@ -167,6 +173,7 @@ fn the_order_is_the_gates() {
             "members",
             "ports",
             "branch",
+            "mic",
             "invite",
             "quick_actions_menu",
             "browser",
@@ -190,6 +197,7 @@ fn dropping_inline_quick_actions_leaves_the_overflow_menu_until_its_turn() {
             (Piece::QuickActionsMenu, 35.0),
             (Piece::Split, 20.0),
         ],
+        pin_mic: false,
     };
     // Full width (60 + 80 + 40 + 100 + 40 + 20 + 20 = 360): inline shown, menu absent.
     let wide = fit(&w, 360.0);
@@ -232,6 +240,7 @@ fn a_single_quick_action_stays_inline_instead_of_folding_into_same_width_menu() 
             (Piece::QuickActionsMenu, 35.0),
             (Piece::Split, 20.0),
         ],
+        pin_mic: false,
     };
     // Dropping Branch frees space; the single quick action stays inline (not replaced by ⚡).
     let narrow = fit(&w, 195.0);

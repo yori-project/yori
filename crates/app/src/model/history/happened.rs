@@ -22,9 +22,10 @@ pub fn line(happened: &Happened) -> Message {
         Happened::InviteUsed { by, role, .. } => history::let_in(person(by), a_role(*role)),
         Happened::InviteEnded { how, by, .. } => code_ended(how, by.as_ref()),
         Happened::Control { address, moved, .. } => control::line(&terminal(address), moved),
-        Happened::HelperStarted { .. } | Happened::TypedInto { .. } | Happened::TakenPrivate { .. } => {
-            orchestration(happened)
-        }
+        Happened::HelperStarted { .. }
+        | Happened::TypedInto { .. }
+        | Happened::TakenPrivate { .. }
+        | Happened::MicUsed { .. } => orchestration(happened),
         Happened::Dropped { entries } => history::dropped(*entries),
         Happened::TypingDropped { entries } => history::typing_dropped(*entries),
         Happened::SessionEnded => history::session_ended(),
@@ -164,6 +165,10 @@ fn orchestration(happened: &Happened) -> Message {
         Happened::TakenPrivate { address, to, by, .. } => {
             history::taken_private(person(by), terminal(address), terminal(to))
         }
+        Happened::MicUsed { address, by, times, .. } => {
+            let used = history::mic_used(person(by), terminal(address));
+            if *times > 1 { history::times(used, *times) } else { used }
+        }
         _ => unreachable!("not an orchestration entry: {happened:?}"),
     }
 }
@@ -178,7 +183,10 @@ pub fn kind(happened: &Happened) -> Message {
         Happened::InviteMade { .. } | Happened::InviteUsed { .. } | Happened::InviteEnded { .. } => {
             history::kind_invite()
         }
-        Happened::Control { .. } | Happened::TypedInto { .. } | Happened::TypingDropped { .. } => history::kind_drive(),
+        Happened::Control { .. }
+        | Happened::TypedInto { .. }
+        | Happened::TypingDropped { .. }
+        | Happened::MicUsed { .. } => history::kind_drive(),
         Happened::TerminalStarted { .. }
         | Happened::TerminalEnded { .. }
         | Happened::TerminalLost { .. }

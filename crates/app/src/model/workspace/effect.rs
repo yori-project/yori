@@ -395,4 +395,6 @@ pub enum Effect {
         /// The machine.
         machine: MachineId,
     },
+    /// Microphone pass-through start/stop/close operations (M10i).
+    Mic(super::super::mic::MicEffect),
 }

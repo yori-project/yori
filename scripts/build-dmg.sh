@@ -150,9 +150,11 @@ PYTHON
 }
 
 # yori first: signing the bundle signs it again and keeps only the flags
-# its own signature already has.
+# its own signature already has. The main app bundle gets audio-input
+# entitlement for M10i microphone pass-through under Hardened Runtime.
 sign_bundle() {
-  local bundle="$1" flags=()
+  local bundle="$1" flags=() entitlements
+  entitlements="$(cd "$(dirname "$0")/.." && pwd)/crates/app/assets/entitlements.plist"
   if [ "$signing" = developer-id ]; then
     flags=(--pem-file "$signer" --code-signature-flags runtime)
   fi
@@ -160,7 +162,7 @@ sign_bundle() {
   if [ -f "$bundle/Contents/MacOS/YoriBrowser" ]; then
     rcodesign sign "${flags[@]}" "$bundle/Contents/MacOS/YoriBrowser"
   fi
-  rcodesign sign "${flags[@]}" "$bundle"
+  rcodesign sign "${flags[@]}" --entitlements-xml-path "$entitlements" "$bundle"
 }
 
 create_dmg() {

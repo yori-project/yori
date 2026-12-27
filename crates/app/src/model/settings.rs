@@ -66,6 +66,9 @@ pub struct Settings {
     /// The voice Echo reads in: a system
     /// voice's identifier, or `None` for the system's own voice.
     pub echo_voice: Option<String>,
+    /// The input device for microphone pass-through: a device identifier, or
+    /// `None` for the system's default microphone.
+    pub mic_device: Option<String>,
     /// Whether an agent's sounds repeat before it has been seen.
     pub agent_sound_repeat: AgentRepeat,
     /// Which agents' notifications this app shows.
@@ -103,6 +106,7 @@ impl Default for Settings {
             needs_you_sound: Some(NEEDS_YOU_SOUND.into()),
             finished_sound: Some(FINISHED_SOUND.into()),
             echo_voice: None,
+            mic_device: None,
             agent_sound_repeat: AgentRepeat::UntilSeen,
             notify: Notify::Mine,
             usage_reports: UsageReports::LeftOut,
@@ -131,6 +135,7 @@ pub const KEYS: &[&str] = &[
     "needs_you_sound",
     "finished_sound",
     "echo_voice",
+    "mic_device",
     "agent_sound_repeat",
     "notify",
     "usage_reports",

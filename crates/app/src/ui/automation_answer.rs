@@ -79,27 +79,17 @@ impl App {
             let _ = request.reply.send(reply);
             return;
         }
+        let prev_auto = self.automation_request;
+        self.automation_request = !cfg!(feature = "harness");
         let reply = self.answer(&request.body);
+        self.automation_request = prev_auto;
         let _ = request.reply.send(reply);
     }
 
     fn answer(&mut self, body: &Value) -> Value {
         match body["cmd"].as_str() {
             Some("state") => self.state_answer(body),
-            Some("do") => {
-                let Some(id) = body["command"].as_str() else { return automation::error("`do` needs `command`") };
-                let Some(command) = Command::from_id(id) else {
-                    return automation::error(&format!("no command called `{id}`"));
-                };
-                let args: Vec<String> = body["args"]
-                    .as_array()
-                    .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
-                    .unwrap_or_default();
-                match self.run_command(command, &args) {
-                    Ok(()) => json!({"ok": true}),
-                    Err(why) => automation::error(&Languages::english(&why)),
-                }
-            }
+            Some("do") => self.answer_do(body),
             Some("input") => {
                 let Some(events) = body["events"].as_array() else {
                     return automation::error("`input` needs `events`");
@@ -118,6 +108,24 @@ impl App {
                 json!({"ok": true})
             }
             other => automation::error(&format!("no request called {other:?}")),
+        }
+    }
+
+    fn answer_do(&mut self, body: &Value) -> Value {
+        let Some(id) = body["command"].as_str() else { return automation::error("`do` needs `command`") };
+        let Some(command) = Command::from_id(id) else {
+            return automation::error(&format!("no command called `{id}`"));
+        };
+        if command == Command::MicToggle && !cfg!(feature = "harness") {
+            return automation::error("microphone can only be toggled directly by the user");
+        }
+        let args: Vec<String> = body["args"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+            .unwrap_or_default();
+        match self.run_command(command, &args) {
+            Ok(()) => json!({"ok": true}),
+            Err(why) => automation::error(&Languages::english(&why)),
         }
     }
 

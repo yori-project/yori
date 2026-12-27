@@ -34,6 +34,7 @@ fn listed() -> Session {
         parent: None,
         conversation: None,
         ports: Vec::new(),
+        mic_ready: false,
     };
     Session {
         id: id.clone(),

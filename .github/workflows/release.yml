@@ -261,6 +261,7 @@ jobs:
             .github/actions/release-key/
             .github/actions/checked-draft/
             .github/actions/mac-image-tools/
+            crates/app/assets/entitlements.plist
             scripts/build-dmg.sh
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/release-key

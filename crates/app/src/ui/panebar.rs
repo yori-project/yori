@@ -202,13 +202,15 @@ fn fit_pieces(fonts: &mut Fonts, look: &Look, bar: &Bar, space: FitRoom<'_>) -> 
         (Piece::QuickActionsInline, actions::quick_inline_width(quick)),
         (Piece::Members, members),
         (Piece::Ports, ports::width(&mut measure, bar)),
+        (Piece::Mic, if bar.mic.is_some() { actions::BUTTON } else { 0.0 }),
         (Piece::Invite, if bar.invite { actions::BUTTON } else { 0.0 }),
         (Piece::QuickActionsMenu, actions::quick_menu_width(quick.len())),
         (Piece::Browser, actions::BUTTON),
         (Piece::Zoom, if bar.zoomable || bar.to_tab { actions::BUTTON } else { 0.0 }),
         (Piece::Split, actions::BUTTON),
     ];
-    panebar::fit(&Widths { fixed, title, note, pieces }, room)
+    let pin_mic = bar.mic.as_ref().is_some_and(crate::model::mic::MicState::is_hot);
+    panebar::fit(&Widths { fixed, title, note, pieces, pin_mic }, room)
 }
 
 fn text(s: &mut Scene, x: f32, baseline: f32, face: Face, size: f32, colour: Rgba, text: impl Into<Shown>) {

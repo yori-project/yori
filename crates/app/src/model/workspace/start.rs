@@ -99,6 +99,7 @@ impl Workspace {
             agents_seen: HashMap::new(),
             reporters_seen: HashMap::new(),
             echo: Echo::default(),
+            mic: Default::default(),
             agent_starts: saved.as_ref().map(agent_starts).unwrap_or_default(),
             editor: None,
             agent: None,

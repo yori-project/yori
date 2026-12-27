@@ -95,6 +95,7 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "changes",
     "history",
     "chat",
+    "mic",
     "worktrees",
     "forwards",
     "switcher",

@@ -59,6 +59,7 @@ fn reporting(id: &str, state: AgentState, driver: Option<Member>, by: Person) ->
             parent: None,
             conversation: None,
             ports: Vec::new(),
+            mic_ready: false,
         }],
         structure: Default::default(),
         role: Role::Owner,
@@ -254,6 +255,7 @@ fn helper_agent(id: &str, parent: &str, state: AgentState, term_state: TerminalS
         parent: Some(TerminalId::new(parent)),
         conversation: None,
         ports: Vec::new(),
+        mic_ready: false,
     }
 }
 

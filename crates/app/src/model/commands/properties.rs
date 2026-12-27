@@ -19,6 +19,7 @@ impl Command {
                 | Command::RunQuickAction
                 | Command::AddQuickActionIcon
                 | Command::ForkConversation
+                | Command::MicToggle
         )
     }
 

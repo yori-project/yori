@@ -56,6 +56,8 @@ impl SoundRow {
 pub enum DropdownRow {
     /// Echo voice (`echo_voice`).
     Voice,
+    /// Microphone input device (`mic_device`).
+    MicDevice,
     /// One of the sound rows.
     Sound(SoundRow),
     /// One of the snippet form's: its pick is the draft's, not a setting.
@@ -69,6 +71,7 @@ impl DropdownRow {
     pub fn key(self) -> &'static str {
         match self {
             DropdownRow::Voice => "echo_voice",
+            DropdownRow::MicDevice => "mic_device",
             DropdownRow::Sound(row) => row.key(),
             DropdownRow::Snippet(row) => row.key(),
             DropdownRow::QuickActionTarget => "quick_action_target",
@@ -80,6 +83,7 @@ impl DropdownRow {
     pub fn name(self) -> Message {
         match self {
             DropdownRow::Voice => settings::voice(),
+            DropdownRow::MicDevice => settings::mic_device(),
             DropdownRow::Sound(row) => row.name(),
             DropdownRow::Snippet(row) => row.name(),
             DropdownRow::QuickActionTarget => crate::language::messages::snippets::target(),
@@ -258,6 +262,9 @@ impl Workspace {
             DropdownRow::Voice => {
                 Choices::new(("system", settings::choice_system()), Listed::Voices(self.echo.voices()), set)
             }
+            DropdownRow::MicDevice => {
+                Choices::new(("system", settings::choice_system()), Listed::Voices(self.mic.devices()), set)
+            }
             DropdownRow::Sound(_) => {
                 Choices::new(("off", settings::choice_off()), Listed::Sounds(&self.sounds.choices.system), set)
             }
@@ -271,6 +278,7 @@ impl Workspace {
     pub fn dropdown_set(&self, row: DropdownRow) -> &str {
         match row {
             DropdownRow::Voice => self.echo.voice.as_deref().unwrap_or("system"),
+            DropdownRow::MicDevice => self.mic.device.as_deref().unwrap_or("system"),
             DropdownRow::Sound(sound) => self.sounds.choices.set(sound).unwrap_or("off"),
             DropdownRow::Snippet(row) => self.snippet_choice(row),
             DropdownRow::QuickActionTarget => self.quick_action_target_choice(),

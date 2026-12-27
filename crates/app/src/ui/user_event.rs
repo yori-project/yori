@@ -44,6 +44,8 @@ pub enum UserEvent {
     IconFilePicked(u64, Option<std::path::PathBuf>),
     /// Event or decoded frame from the out-of-process `YoriBrowser` helper.
     Browser(super::browser_host::BrowserHostEvent),
+    /// Event from the microphone capture or device discovery background thread.
+    Mic(super::mic::MicUiEvent),
 }
 
 /// Where a paste goes.
@@ -91,6 +93,7 @@ impl UserEvent {
             UserEvent::Notification(_) => "a notification",
             UserEvent::QuitAsked => "quit asked",
             UserEvent::IconFilePicked(..) => "an icon picked",
+            UserEvent::Mic(_) => "microphone event",
             _ => unreachable!("handled in worker_reason"),
         }
     }
@@ -109,5 +112,33 @@ impl UserEvent {
             UserEvent::Browser(_) => "a browser event",
             _ => return None,
         })
+    }
+}
+
+/// Short description of a window event for frame-cause accounting.
+pub(super) fn window_event_reason(event: &winit::event::WindowEvent) -> &'static str {
+    use winit::event::WindowEvent;
+    match event {
+        WindowEvent::Resized(_) => "the window resized",
+        WindowEvent::ScaleFactorChanged { .. } => "the window's scale",
+        WindowEvent::ThemeChanged(_) => "the system's appearance",
+        WindowEvent::Focused(true) => "the window focused",
+        WindowEvent::Focused(false) => "the window unfocused",
+        WindowEvent::Occluded(_) => "the window shown again",
+        WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(_) => "a key",
+        WindowEvent::CursorMoved { .. }
+        | WindowEvent::CursorLeft { .. }
+        | WindowEvent::MouseInput { .. }
+        | WindowEvent::MouseWheel { .. } => "the pointer",
+        _ => "a window event",
+    }
+}
+
+/// Short description of an automation request for frame-cause accounting.
+pub(super) fn automation_reason(request: &crate::automation::Request) -> String {
+    match (request.body["cmd"].as_str(), request.body["command"].as_str()) {
+        (Some("do"), Some(command)) => format!("automation: do {command}"),
+        (Some(cmd), _) => format!("automation: {cmd}"),
+        _ => "automation".to_string(),
     }
 }

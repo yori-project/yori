@@ -140,6 +140,14 @@ pub(super) const CASES: &[Case] = &[
         Text("system"),
     ),
     (
+        "mic_device",
+        "\"USB Headset\"",
+        "\"USB Headset\"",
+        "\" \"",
+        "`mic_device` should be a microphone's name or \"system\"",
+        Text("system"),
+    ),
+    (
         "agent_sound_repeat",
         "\"every\"",
         "\"every\"",

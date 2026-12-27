@@ -71,6 +71,7 @@ impl Carrier {
                 self.tasks.push(tokio::spawn(attached(c, pane, terminal, size, rx, self.notify.clone(), after)));
             }
             Effect::Detach { pane } => {
+                self.mic.clear_pane(pane);
                 self.panes.remove(&pane);
             }
             Effect::Leave { machine, session } => self.leave(machine, session),

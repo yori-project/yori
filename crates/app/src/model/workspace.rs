@@ -41,6 +41,7 @@ mod language_file;
 mod language_font;
 mod looking;
 mod machine_settings;
+mod mic;
 mod notify;
 mod pane_events;
 mod pane_menu;
@@ -303,6 +304,8 @@ pub struct Workspace {
     reporters_seen: HashMap<(MachineId, TerminalId), String>,
     /// The app's voice: what it reads aloud.
     pub echo: Echo,
+    /// Global focus-following microphone pass-through state (M10i).
+    pub mic: super::mic::MicModel,
     /// How many times each catalog agent was started on each machine from
     /// this device (`layout.json`): a pin's most-used agent.
     pub agent_starts: BTreeMap<MachineId, BTreeMap<String, u32>>,
@@ -378,6 +381,7 @@ impl Workspace {
         self.tell_looking();
         self.note_viewed();
         self.chat_reads();
+        self.mic_reconcile();
         std::mem::take(&mut self.effects)
     }
 

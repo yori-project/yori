@@ -2418,6 +2418,7 @@ The app renders the guest’s controls even with no daemon or panes.
 | Copy the selection / paste / select all | ⌘C / ⌘V / ⌘A | Ctrl+Shift+C / Ctrl+Shift+V / Ctrl+Shift+A |
 | Echo: read the selection aloud; with nothing selected, stop the voice (`echo.selection`) | ⌘E | none (no voice there) |
 | Stop the voice, while it reads | Esc | none |
+| Microphone pass-through: toggle live microphone for the active remote Linux terminal (`mic.toggle`) | ⌘⇧M | Ctrl+Shift+M |
 | Create a snippet from the selection (`snippet.create`; the pane menu, Jump anywhere, rebindable) | none | none |
 | Run a snippet (picked in Jump anywhere; "Snippets") | none | none |
 | Start / end of the line: Ctrl+A / Ctrl+E to the program | ⌘← / ⌘→ | none (Home, End; bind in `keys.toml`) |
@@ -4047,6 +4048,47 @@ that pane the focus. A Control-click on macOS is a right click.
   and `selected`). The input event `{"type": "echo", "action":
   "finish"}` is the voice finishing, which a harness build's never does
   by itself.
+
+### Microphone pass-through
+
+Built in M10i ([gate](gates/M10i.md)). Streams this device's microphone into
+the currently focused eligible remote Linux terminal over the `yori-mic/1`
+QUIC datagram channel (Opus CBR 24 kbit/s, 20 ms mono frames, band-limited
+resampling).
+
+- **Global follow-active-pane toggle**: a single app-level pill at the tab
+  strip's right end directly left of Jump anywhere (visible whenever any
+  remote machine advertises `"mic"`, or while active/errored), toggled by
+  click, `⌘⇧M` (`Ctrl+Shift+M` on Linux/Windows), or Jump anywhere
+  (`mic.toggle`). Turning it ON opens OS capture once and automatically
+  routes live audio to whichever eligible remote Linux terminal has focus
+  across panes, tabs, and machines, flushing the previous terminal before
+  starting the next. Focusing a file viewer, Changes view, Settings, local
+  terminal, watching/Viewer pane, or pre-upgrade (`!mic_ready`) terminal
+  pauses remote streaming cleanly and resumes when an eligible remote
+  terminal regains focus. Switching OS app focus away keeps the mic live.
+- **Pane bar indicator (`Piece::Mic`)**: remote Linux terminals draw a
+  per-pane mic button showing `live`, `starting`, `reconnecting`,
+  `live_elsewhere` (your other device/window, click to take over),
+  `other_live` (another shared-session member in their colour),
+  `listening_muted` (remote process recording while your mic is off),
+  `unavailable` (`!mic_ready`), or `off`. While hot (`live`, `starting`,
+  `reconnecting`, `other_live`), `Piece::Mic` is pinned and never drops in
+  narrow panes; while `off`, it drops beside `Invite`. Local terminals draw
+  no pass-through button.
+- **Human-only initiation & lifecycle safety**: only a direct click,
+  shortcut, or Jump anywhere command turns the mic ON (automation `do`
+  refuses `mic.toggle` outside `harness` builds). Echo is stopped and
+  suppressed while live. Machine disconnect, sleep/screen lock, quit,
+  pinned-device loss, permission revocation, or a 5 s `reconnecting` grace
+  timeout turns the mic completely OFF and never silently resumes.
+- **Settings**: `mic_device` in `settings.toml` (`"system"` default or a
+  device name) with a dropdown (`DropdownRow::MicDevice`), an opt-in local
+  **Test microphone** level meter, and OS permission guidance.
+- `state`: `mic` (`visible`, `toggled_on`, `state`, `pause_reason`, `pane`,
+  `machine`, `target`, `level`, `device`, `testing_meter`, `switched_count`,
+  `alsa_plugin_missing`, `shared_machine_editors`) and `panes[].bar.mic`
+  (`state`, `hot`, or `null` on local/unsupported panes).
 
 ### Languages
 

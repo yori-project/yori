@@ -18,6 +18,7 @@ mod forwards;
 mod git_actions;
 mod languages;
 mod links;
+mod mic;
 mod native_fork;
 mod private_panel;
 mod quick_actions;
@@ -161,5 +162,10 @@ fn snippets_and_actions() -> Vec<&'static Scenario> {
         &languages::EVERY_WORD_YORI_SAYS_IS_FROM_A_LANGUAGE_PACK,
         &languages::JAPANESE_WAITS_FOR_ITS_FONT_WHERE_THE_SYSTEM_HAS_NONE,
         &languages::A_LANGUAGE_IS_ADDED_AND_EDITED_FROM_SETTINGS,
+        &mic::GLOBAL_MIC_TOGGLE_FOLLOWS_FOCUS_AND_STREAMS_REAL_AUDIO,
+        &mic::SHARED_SESSION_MIC_AUTHORITY_PRESENCE_AND_TAKEOVER,
+        &mic::LIFECYCLE_SAFETY_UNFOCUS_DISCONNECT_AND_PANE_CLOSE,
+        &mic::SETTINGS_DEVICE_PERSISTENCE_TEST_METER_AND_SHORTCUT,
+        &mic::NARROW_PANE_BAR_PINS_LIVE_MIC_AND_SHOWS_LISTENING_MUTED,
     ]
 }

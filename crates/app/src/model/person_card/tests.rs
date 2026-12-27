@@ -55,6 +55,7 @@ fn listing(watchers: Vec<Member>, driver: Option<Member>) -> SessionView {
         parent: None,
         conversation: None,
         ports: Vec::new(),
+        mic_ready: false,
     };
     SessionView {
         id: api(),

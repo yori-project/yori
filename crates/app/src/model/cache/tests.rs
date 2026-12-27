@@ -23,6 +23,7 @@ fn session(name: &str, tabs: usize) -> SessionView {
         parent: None,
         conversation: None,
         ports: Vec::new(),
+        mic_ready: false,
     };
     let tab = |_| {
         let (a, b) = (PaneId::fresh(), PaneId::fresh());

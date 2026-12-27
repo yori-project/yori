@@ -12,6 +12,7 @@ impl App {
     /// where snippets need it, run by the model.
     pub(in crate::ui) fn run_in_model(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         match command {
+            Command::MicToggle => self.run_mic_toggle(),
             // A paste asked before it goes before it.
             Command::RunSnippet if self.paste_reading => Err(refusals::still_pasting().into()),
             Command::SelectAll if self.workspace.snippet_form_shown() => {

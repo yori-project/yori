@@ -48,6 +48,8 @@
 "cmd-a" = "edit.select-all"
 # Echo: read the selection aloud; with nothing selected, stop the voice.
 "cmd-e" = "echo.selection"
+# Microphone pass-through: toggle live microphone for the active remote terminal.
+"cmd-shift-m" = "mic.toggle"
 # The line keys: sent to the program as a key is, while driving. Text of your
 # own: "cmd-shift-g" = { send = "git status\r" }
 "cmd-left" = "input.line-start"          # Ctrl+A

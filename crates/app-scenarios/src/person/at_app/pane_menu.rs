@@ -55,6 +55,10 @@ pub trait PaneMenuSteps {
     /// (the `echo` input event: a harness build's voice never finishes
     /// by itself).
     fn the_voice_finishes(&self) -> impl Future<Output = Result<()>> + Send;
+
+    /// The machine prepares to sleep or locks its screen (harness `mic` input
+    /// event so scenarios verify instant microphone auto-off).
+    fn system_sleeps_or_locks(&self) -> impl Future<Output = Result<()>> + Send;
 }
 
 impl PaneMenuSteps for Person {
@@ -168,6 +172,14 @@ impl PaneMenuSteps for Person {
         let app = self.app()?;
         self.step("hears the voice finish".into(), async {
             app.input(json!([{"type": "echo", "action": "finish"}])).await
+        })
+        .await
+    }
+
+    async fn system_sleeps_or_locks(&self) -> Result<()> {
+        let app = self.app()?;
+        self.step("system sleeps or locks screen".into(), async {
+            app.input(json!([{"type": "mic", "action": "sleep"}])).await
         })
         .await
     }

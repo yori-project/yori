@@ -17,6 +17,7 @@ use crate::model::strip;
 use crate::model::theme::Rgba;
 use crate::model::workspace::{Geometry, Group, Workspace};
 use crate::ui::chrome;
+use crate::ui::mic_pill::{self, MicPillPlan};
 use crate::ui::text::{Face, Fonts};
 use crate::ui::top_bar_actions::{self, StripBudget, TopBarPlan};
 use tab::PlacedTab;
@@ -34,7 +35,7 @@ pub(super) fn tab_strip(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut F
     if let Some(pane) = strip.pane_lift() {
         lift = Some(pane);
     }
-    let (jump, top_bar) = strip.jump_and_top_bar(&pieces);
+    let (jump, top_bar, mic_pill) = strip.jump_and_top_bar(&pieces);
     if let Some(lift) = &lift {
         strip.make_way(&mut pieces, lift, jump.room);
     }
@@ -46,7 +47,7 @@ pub(super) fn tab_strip(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut F
     strip.draw_pieces(&pieces, &laid);
     strip.draw_fades(&laid);
     strip.s.items.push(Item::Clip(None));
-    strip.draw_end(&laid, card_under, &jump, &top_bar);
+    strip.draw_end(&laid, card_under, ends::StripEnds { jump: &jump, top_bar: &top_bar, mic: &mic_pill });
 }
 
 /// What each of the tab strip's pieces is.
@@ -161,20 +162,22 @@ impl<'a, 'l> TabStrip<'a, 'l> {
     /// Jump anywhere's box at the strip's right end (the owner,
     /// Jump anywhere's box and top-bar quick actions at the strip's right end;
     /// the tabs scroll in what's left of them and `+`.
-    fn jump_and_top_bar(&mut self, pieces: &Pieces) -> (JumpBox, TopBarPlan) {
+    fn jump_and_top_bar(&mut self, pieces: &Pieces) -> (JumpBox, TopBarPlan, MicPillPlan) {
         let label = self.w.keymap.label(Command::Jump).unwrap_or_default();
         let jump_text = self.base * 12.0 / 13.0;
         let full = 8.0 + 13.0 + 6.0 + self.fonts.measure(Face::Ui, jump_text, &label) + 8.0;
         let resting = strip::resting(&pieces.sizes);
+        let mic = mic_pill::plan(self.w, self.look, self.fonts);
+        let strip_after_mic = (self.strip.w - mic.reserved).max(0.0);
         let top_bar = top_bar_actions::plan(
             self.w,
             self.look,
             self.fonts,
-            StripBudget { strip_w: self.strip.w, resting, jump_full: full },
+            StripBudget { strip_w: strip_after_mic, resting, jump_full: full },
         );
-        let avail = (self.strip.w - top_bar.reserved).max(0.0);
+        let avail = (strip_after_mic - top_bar.reserved).max(0.0);
         let (width, room) = strip::ends(resting, avail, full);
-        (JumpBox { label, full, width, room }, top_bar)
+        (JumpBox { label, full, width, room }, top_bar, mic)
     }
 
     /// The pieces placed in `room`, and the scene told where the strip

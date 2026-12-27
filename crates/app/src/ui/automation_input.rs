@@ -23,7 +23,7 @@ impl App {
         match event["type"].as_str() {
             Some("window") => self.automation_window_action(event),
             Some("focus") => self.automation_focus(event),
-            Some("echo") => self.automation_echo(event),
+            Some("echo" | "mic") => self.automation_audio(event),
             Some("notification") => self.automation_notification(event),
             Some("pointer") => self.automation_pointer(event),
             Some("modifiers") => self.automation_modifiers(event),
@@ -91,6 +91,13 @@ impl App {
         Ok(())
     }
 
+    fn automation_audio(&mut self, event: &Value) -> Result<(), String> {
+        if event["type"].as_str() == Some("mic") {
+            return self.automation_mic(event);
+        }
+        self.automation_echo(event)
+    }
+
     fn automation_echo(&mut self, event: &Value) -> Result<(), String> {
         match event["action"].as_str() {
             Some("finish") => {
@@ -99,6 +106,17 @@ impl App {
                 Ok(())
             }
             _ => Err("an echo event's `action` is `finish`".into()),
+        }
+    }
+
+    fn automation_mic(&mut self, event: &Value) -> Result<(), String> {
+        match event["action"].as_str() {
+            Some("sleep") if cfg!(feature = "harness") => {
+                self.on_system_sleep_or_lock();
+                Ok(())
+            }
+            Some("sleep") => Err("mic sleep event is only available in harness builds".into()),
+            _ => Err("a mic event's `action` is `sleep`".into()),
         }
     }
 

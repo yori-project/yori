@@ -167,6 +167,12 @@ const SETTINGS: &[Setting] = &[
         value: |s| Some(Value::String(s.echo_voice.clone().unwrap_or_else(|| "system".into()))),
     },
     Setting {
+        key: "mic_device",
+        set: |s, _, v| mic_device(v).map(|device| s.mic_device = device),
+        keep: |s, o| s.mic_device = o.mic_device.clone(),
+        value: |s| Some(Value::String(s.mic_device.clone().unwrap_or_else(|| "system".into()))),
+    },
+    Setting {
         key: "agent_sound_repeat",
         set: |s, key, v| one_of(key, v, &AgentRepeat::ALL, AgentRepeat::as_str).map(|r| s.agent_sound_repeat = r),
         keep: |s, o| s.agent_sound_repeat = o.agent_sound_repeat,
@@ -277,6 +283,17 @@ fn voice(value: &Value) -> Result<Option<String>, Said> {
         Some("system") => Ok(None),
         Some(id) if is_voice(id) => Ok(Some(id.to_string())),
         _ => Err(config::voice_is().into()),
+    }
+}
+
+/// The input microphone device name/id, or `None` for `"system"` default.
+fn mic_device(value: &Value) -> Result<Option<String>, Said> {
+    match value.as_str().map(str::trim) {
+        Some("system") => Ok(None),
+        Some(name) if !name.is_empty() && name.len() <= 256 && !name.chars().any(char::is_control) => {
+            Ok(Some(name.to_string()))
+        }
+        _ => Err(config::mic_device_is().into()),
     }
 }
 

@@ -38,7 +38,11 @@ impl App {
         self.sync_ime();
         self.take_copies();
         self.play_sounds();
-        self.speak();
+        let was_reconnecting = matches!(self.workspace.mic.phase, crate::model::mic::MicPhase::Reconnecting { .. });
+        let mic_due = self.workspace.mic_turn(Instant::now());
+        if was_reconnecting && mic_due.is_none() {
+            self.redraw_all();
+        }
         // The pane bars' git reads: a deadline only while
         // a pane's output is waiting to be quiet, or a read for its time.
         let bar_due = self.workspace.bar_turn(Instant::now());
@@ -49,6 +53,8 @@ impl App {
         let usage_due = self.usage_turn(Instant::now());
         self.language_font_turn();
         self.hand_over_effects();
+        self.speak();
+        self.sync_mic();
         self.show_notifications();
         self.send_resizes_without_a_frame();
         // What the client thread has no room for yet stays queued, in order;
@@ -187,6 +193,7 @@ impl App {
             shells_due,
             find_due,
             usage_due,
+            mic_due,
         ]
         .into_iter()
         .flatten()

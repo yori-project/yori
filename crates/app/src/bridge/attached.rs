@@ -9,7 +9,7 @@ use super::{Notify, PANE_NOTICES, PaneCall};
 use crate::model::layout::PaneId;
 use std::sync::Arc;
 use tokio::sync::{mpsc, watch};
-use yori_client::{Client, Event, Size};
+use yori_client::{Attachment, Client, Event, Size};
 
 /// One pane's attachment: its events to the model, the model's calls to
 /// it. While the window's queue is full it holds one event and reads no
@@ -24,19 +24,13 @@ pub(super) async fn attached(
     notify: Notify,
     after: Option<watch::Receiver<bool>>,
 ) {
-    // A `Leave` of its session sent before goes first (its task may have
-    // ended without saying: then there's nothing to wait for).
     if let Some(mut left) = after {
         let _ = left.wait_for(|done| *done).await;
     }
-    // What the attachment hears goes to the window in a queue of the
-    // pane's own, so another pane's flood never holds it up.
     let (own, notices) = mpsc::channel(PANE_NOTICES);
     notify.send(Notice::Queue { pane, notices }).await;
     let shared = notify;
     let notify = Notify { tx: own, waker: shared.waker.clone() };
-    // A pane shows its terminal for the first time (a reconnect is the
-    // attachment's own, never this): with what it printed before.
     let mut attachment = match client.attach_with_history(&terminal, size).await {
         Ok(a) => a,
         Err(e) => {
@@ -46,36 +40,14 @@ pub(super) async fn attached(
     };
     let mut held: Option<Notice> = None;
     loop {
-        // Every arm is cancel-safe: two channels' `recv`, and `reserve`,
-        // which only loses its place in the queue.
         tokio::select! {
             what = calls.recv() => {
-                let sent = match what {
-                    Some(PaneCall::Input(bytes)) => attachment.input(bytes),
-                    Some(PaneCall::Resize(size)) => attachment.resize(size),
-                    Some(PaneCall::Take) => attachment.take(),
-                    Some(PaneCall::HandBack) => attachment.hand_back(),
-                    Some(PaneCall::Give(to)) => attachment.give(to),
-                    Some(PaneCall::Ask) => attachment.ask_to_drive(),
-                    Some(PaneCall::CancelAsk) => attachment.cancel_ask(),
-                    Some(PaneCall::NotNow(by)) => attachment.not_now(by),
-                    Some(PaneCall::Look(looking)) => attachment.look(looking),
-                    Some(PaneCall::Seen(turn)) => attachment.seen(turn),
-                    Some(PaneCall::Fed(bytes)) => {
-                        attachment.fed(bytes);
-                        Ok(())
+                let Some(call) = what else { break };
+                if let Err(e) = dispatch_call(&mut attachment, call).await {
+                    if let Some(first) = held.take() {
+                        notify.send(first).await;
                     }
-                    None => break,
-                };
-                if let Err(e) = sent {
-                    // Said in the pane, after what's already on its way.
-                    held = match held.take() {
-                        Some(first) => {
-                            notify.send(first).await;
-                            Some(Notice::Pane { pane, event: Event::Error(e.to_string()) })
-                        }
-                        None => Some(Notice::Pane { pane, event: Event::Error(e.to_string()) }),
-                    };
+                    held = Some(Notice::Pane { pane, event: Event::Error(e.to_string()) });
                 }
             }
             event = attachment.next(), if held.is_none() => match event {
@@ -95,5 +67,38 @@ pub(super) async fn attached(
     }
     if let Some(notice) = held.take() {
         notify.send(notice).await;
+    }
+}
+
+async fn dispatch_call(attachment: &mut Attachment, call: PaneCall) -> Result<(), yori_client::Error> {
+    match call {
+        PaneCall::Input(bytes) => attachment.input(bytes),
+        PaneCall::Resize(size) => attachment.resize(size),
+        PaneCall::Take => attachment.take(),
+        PaneCall::HandBack => attachment.hand_back(),
+        PaneCall::Give(to) => attachment.give(to),
+        PaneCall::Ask => attachment.ask_to_drive(),
+        PaneCall::CancelAsk => attachment.cancel_ask(),
+        PaneCall::NotNow(by) => attachment.not_now(by),
+        PaneCall::Look(looking) => attachment.look(looking),
+        PaneCall::Seen(turn) => attachment.seen(turn),
+        PaneCall::Fed(bytes) => {
+            attachment.fed(bytes);
+            Ok(())
+        }
+        PaneCall::MicStart(reply) => {
+            match attachment.begin_mic_start() {
+                Ok(fut) => {
+                    tokio::spawn(async move {
+                        let _ = reply.send(fut.await);
+                    });
+                }
+                Err(err) => {
+                    let _ = reply.send(Err(err));
+                }
+            }
+            Ok(())
+        }
+        PaneCall::MicStop => attachment.mic_stop(),
     }
 }

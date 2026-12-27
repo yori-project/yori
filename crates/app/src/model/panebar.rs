@@ -32,7 +32,7 @@ use people::{driver_colour, shown_people, watching};
 /// pieces). Close and the chat button never drop.
 /// The invite button drops after the branch, before zoom
 /// and split: ⌘S still opens the Share dialog.
-pub const DROP_ORDER: [Piece; 13] = [
+pub const DROP_ORDER: [Piece; 14] = [
     Piece::Bell,
     Piece::Cropped,
     Piece::Folder,
@@ -41,6 +41,7 @@ pub const DROP_ORDER: [Piece; 13] = [
     Piece::Members,
     Piece::Ports,
     Piece::Branch,
+    Piece::Mic,
     Piece::Invite,
     Piece::QuickActionsMenu,
     Piece::Browser,
@@ -89,6 +90,8 @@ pub enum Piece {
     Ports,
     /// The branch.
     Branch,
+    /// The microphone button (never drops while live).
+    Mic,
     /// The invite button.
     Invite,
     /// The single `⚡` quick-actions popover trigger left when inline actions drop.
@@ -104,7 +107,7 @@ pub enum Piece {
 impl Piece {
     /// As `state` names it (`panes[].bar.dropped`).
     pub fn as_str(self) -> &'static str {
-        const NAMES: [&str; 13] = [
+        const NAMES: [&str; 14] = [
             "bell",
             "cropped",
             "folder",
@@ -113,6 +116,7 @@ impl Piece {
             "members",
             "ports",
             "branch",
+            "mic",
             "invite",
             "quick_actions_menu",
             "browser",
@@ -207,6 +211,9 @@ pub struct Bar {
     /// session's pane on a machine this home is an Owner of. Never in a
     /// session shared with you.
     pub invite: bool,
+    /// The pane's microphone pass-through button state (`None` on local
+    /// terminals or machines without `"mic"`).
+    pub mic: Option<super::mic::MicState>,
 }
 
 impl Bar {
@@ -274,6 +281,7 @@ pub fn bar(w: &Workspace, pane: &Pane) -> Bar {
         movable,
         private: w.goes_private(pane.id),
         invite: pane.session.is_some() && pane.terminal.is_some() && owns,
+        mic: w.mic_pane_state(pane),
     }
 }
 

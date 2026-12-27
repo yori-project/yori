@@ -5,6 +5,7 @@
 mod asking;
 mod handover;
 mod keeping;
+mod mic;
 mod terminals;
 mod unconnected;
 #[cfg(all(test, unix))]
@@ -14,6 +15,7 @@ use super::cdp::{self, CdpTunnels};
 use super::cdp_http;
 use super::daemon_told::{connection_of, daemon_told, opens_of};
 use super::machines::{Answers, Kept, Reached, machines_of, pins, sessions_of};
+use super::mic::ActiveMic;
 use super::notice::Notice;
 use super::{DIALING, Notify, PaneCall, browser, chat, connect, forwards, history, share, updates, worktrees};
 use crate::model::browser::state::BrowserEffect;
@@ -25,10 +27,15 @@ use std::sync::Arc;
 use tokio::sync::{mpsc, oneshot, watch};
 use yori_client::{Client, Options};
 
-pub(super) async fn run(options: Options, mut effects: mpsc::Receiver<Effect>, notify: Notify) {
+pub(super) async fn run(
+    options: Options,
+    mut effects: mpsc::Receiver<Effect>,
+    mic_audio_rx: mpsc::Receiver<crate::ui::mic::CapturedFrame>,
+    notify: Notify,
+) {
     let (connected_tx, mut connected) = mpsc::channel(1);
     let (reached_tx, mut reached) = mpsc::channel::<Reached>(DIALING);
-    let mut carrier = Carrier::new(options, notify, connected_tx, reached_tx);
+    let mut carrier = Carrier::new(options, notify, connected_tx, reached_tx, mic_audio_rx);
     loop {
         carrier.tasks.retain(|t| !t.is_finished());
         carrier.leaving.retain(|_, done| !*done.borrow());
@@ -73,6 +80,7 @@ struct Carrier {
     worktrees: worktrees::Refreshes,
     handovers: handover::Drafts,
     pub(super) cdp: CdpTunnels,
+    mic: ActiveMic,
 }
 
 /// The clients effects go to: this machine's, and each kept machine's.
@@ -108,9 +116,14 @@ impl Carrier {
         notify: Notify,
         connected_tx: mpsc::Sender<Result<Client, String>>,
         reached_tx: mpsc::Sender<Reached>,
+        mic_audio_rx: mpsc::Receiver<crate::ui::mic::CapturedFrame>,
     ) -> Carrier {
         let remote_only = crate::paths::remote_only_mode();
-        let tasks = vec![tokio::spawn(connect(options.clone(), remote_only, connected_tx.clone()))];
+        let mic = ActiveMic::default();
+        let tasks = vec![
+            tokio::spawn(connect(options.clone(), remote_only, connected_tx.clone())),
+            mic.spawn_forwarder(mic_audio_rx),
+        ];
         Carrier {
             options,
             remote_only,
@@ -131,6 +144,7 @@ impl Carrier {
             worktrees: worktrees::Refreshes::default(),
             handovers: handover::Drafts::default(),
             cdp: CdpTunnels::default(),
+            mic,
         }
     }
 
@@ -167,7 +181,9 @@ impl Carrier {
             worktrees: _,
             handovers: _,
             cdp: _,
+            mic,
         } = self;
+        mic.clear_all();
         drop(panes);
         drop(machines);
         drop(pairings);
@@ -311,6 +327,7 @@ impl Carrier {
             | Effect::UsageFacts { .. }) => self.asking_effect(e),
             Effect::Forwards(effect) => forwards::run(effect, here, &self.notify, &mut self.tasks),
             Effect::Browser(effect) if effect.is_bridge_effect() => self.browser_cdp_effect(effect),
+            Effect::Mic(effect) => self.mic_effect(effect).await,
             Effect::SystemOpen(_) | Effect::Handover(_) | Effect::Browser(_) => {
                 unreachable!("system-open, handover, and browser effects are routed before connected dispatch")
             }

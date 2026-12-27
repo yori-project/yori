@@ -78,6 +78,18 @@ impl App {
         self.workspace.agent = self.settings.agent.clone();
         self.workspace.bell_sound = self.settings.bell();
         self.workspace.echo.voice = self.settings.echo_voice.clone();
+        if self.workspace.mic.device != self.settings.mic_device {
+            self.workspace.mic.device = self.settings.mic_device.clone();
+            if self.workspace.mic.toggled_on && self.workspace.mic.capture_open {
+                self.workspace.mic.push_capture(crate::model::mic::MicCommand::OpenStream {
+                    device: self.workspace.mic.device.clone(),
+                });
+            } else if self.workspace.mic.testing_meter {
+                self.workspace.mic.push_capture(crate::model::mic::MicCommand::OpenTestMeter {
+                    device: self.workspace.mic.device.clone(),
+                });
+            }
+        }
         self.workspace.agent_sounds = AgentSounds::from(&self.settings);
         self.workspace.sounds.choices.follow(&self.settings);
         self.reporting.follow(&self.settings);

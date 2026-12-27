@@ -988,6 +988,11 @@ milestone M4.
 | S-219 | Agent opens keep focus and edits | app, cli | M10g |
 | S-220 | Helper shells use an ancestor and narrow panes use a tab | app, cli | M10g |
 | S-221 | A paired machine opens its own file beside the remote shell | app, cli | M10g |
+| S-226 | Global mic toggle streams to the focused remote Linux terminal, follows focus across panes, pauses on non-terminal or local panes, and closes capture when off | app | M10i |
+| S-227 | Shared session microphone authority shows other_live and live_elsewhere, allows takeover across devices, stops immediately on hand-over, and pauses Viewers | app | M10i |
+| S-228 | OS window unfocus keeps the mic live, machine disconnect shuts off without silent resume, and closing a pane pauses cleanly | app | M10i |
+| S-229 | Settings device selection persists across restart, the opt-in test meter runs locally, and the shortcut toggles mic pass-through | app | M10i |
+| S-230 | A narrow pane bar drops an off mic button but pins a live mic, and shows listening_muted when a remote program records while muted | app | M10i |
 | S-060 | Who is here, and where they look | app, cli | M6 |
 | S-061 | Sharing a server's session from the laptop | app, cli | M6 |
 | S-062 | Ask, hand over, hand back | app | M6 |

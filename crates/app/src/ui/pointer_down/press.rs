@@ -99,6 +99,7 @@ impl App {
     pub(super) fn press(&mut self, target: Target, at: (f32, f32), double: bool) {
         match target {
             taken_above!() => {}
+            Target::Mic(hit) => self.press_mic(hit),
             Target::QuickStart(hit) => self.quick_start_click(hit),
             Target::Browser(hit) => self.press_browser(hit, at, double),
             t @ chrome!() => self.press_chrome(t, at, double),
@@ -153,7 +154,7 @@ impl App {
     /// A press on a pane's bar or a view, a card, the files or the pins.
     fn press_content(&mut self, target: Target, at: (f32, f32), double: bool) {
         match target {
-            taken_above!() | chrome!() | Target::QuickStart(_) | Target::Browser(_) => {
+            taken_above!() | chrome!() | Target::QuickStart(_) | Target::Browser(_) | Target::Mic(_) => {
                 unreachable!("`press` takes these itself, or gives them to `press_chrome`")
             }
             Target::QuickAction(placed, pressed_at) => self.press_quick_action(placed, pressed_at, double),

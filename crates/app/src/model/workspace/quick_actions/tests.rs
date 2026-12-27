@@ -59,6 +59,7 @@ fn paste_reading_blocks_pane_send_snippet_h4() {
         parent: None,
         conversation: None,
         ports: Vec::new(),
+        mic_ready: false,
     };
     let session = yori_client::Session {
         id: yori_client::SessionId::new("s1"),

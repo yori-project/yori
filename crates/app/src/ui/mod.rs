@@ -68,6 +68,9 @@ mod logo;
 pub mod machines;
 mod menu_keys;
 mod menu_look;
+pub mod mic;
+mod mic_loop;
+pub(crate) mod mic_pill;
 mod model_effects;
 pub mod newtab;
 mod notices;
@@ -213,6 +216,15 @@ pub struct App {
     voice: echo::Voice,
     /// When to ask the voice whether it has finished: only while it reads.
     echo_due: Option<Instant>,
+    /// Active OS microphone capture thread, if streaming or testing in Settings.
+    mic_capture: Option<mic::CaptureSession>,
+    /// Generation id of the current capture session (drops stale worker events).
+    mic_capture_gen: u64,
+    /// Keeps the OS sleep/screen-lock observer alive (auto-offs live mic).
+    _mic_power: mic::power::PowerWatcher,
+    /// True while answering a non-harness automation socket request (blocks
+    /// programmatic microphone activation across `do` and `input`).
+    automation_request: bool,
     /// When a machine's "seen N min ago" next changes by itself: a frame
     /// then.
     seen_due: Option<Instant>,

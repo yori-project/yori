@@ -55,6 +55,9 @@ impl Pane {
             | Event::AskEnded(_)
             | Event::ControlMoved(_)
             | Event::AskWithdrawn { .. }
+            | Event::MicBy(_)
+            | Event::MicStopped(_)
+            | Event::MicRecording(_)
             | Event::Approximate => {}
         }
         true

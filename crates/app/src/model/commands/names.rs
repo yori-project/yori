@@ -129,6 +129,7 @@ commands! {
         Paste => "edit.paste", paste, Typing;
         SelectAll => "edit.select-all", select_all, Typing;
         EchoSelection => "echo.selection", echo_selection, Pane;
+        MicToggle => "mic.toggle", mic_toggle, Pane;
         LineStart => "input.line-start", line_start, Typing;
         LineEnd => "input.line-end", line_end, Typing;
         DeleteToLineStart => "input.delete-to-line-start", delete_to_line_start, Typing;

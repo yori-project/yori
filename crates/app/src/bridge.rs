@@ -52,6 +52,7 @@ mod forwards;
 mod history;
 mod listing_news;
 mod machines;
+mod mic;
 mod notice;
 mod open_apart;
 #[cfg(test)]
@@ -118,6 +119,8 @@ enum PaneCall {
     Look(bool),
     Seen(u64),
     Fed(usize),
+    MicStart(tokio::sync::oneshot::Sender<Result<yori_client::mic::MicSession, yori_client::Error>>),
+    MicStop,
 }
 
 /// Wakes the window once for each batch of notices.
@@ -160,6 +163,9 @@ pub struct Bridge {
     /// A pane's queue held more after the last turn.
     more: bool,
     waker: Arc<Waker>,
+    /// Bounded drop-oldest channel from the dedicated capture thread directly
+    /// into the bridge's mic forwarder task (never crosses the UI thread).
+    mic_audio: mpsc::Sender<crate::ui::mic::CapturedFrame>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -170,6 +176,7 @@ impl Bridge {
     pub fn start(options: Options, wake: impl Fn() + Send + Sync + 'static) -> std::io::Result<Bridge> {
         let (effects, effects_rx) = mpsc::channel(EFFECTS);
         let (notices_tx, notices) = mpsc::channel(NOTICES);
+        let (mic_audio, mic_audio_rx) = mpsc::channel(4);
         let waker = Arc::new(Waker { pending: AtomicBool::new(false), wake: Box::new(wake) });
         let notify = Notify { tx: notices_tx, waker: waker.clone() };
         let thread = std::thread::Builder::new().name("yori-app-client".into()).spawn(move || {
@@ -181,7 +188,9 @@ impl Bridge {
                     return;
                 }
             };
-            runtime.block_on(crate::leaving::then_leave(options, |options| run(options, effects_rx, notify)));
+            runtime.block_on(crate::leaving::then_leave(options, |options| {
+                run(options, effects_rx, mic_audio_rx, notify)
+            }));
         })?;
         Ok(Bridge {
             effects,
@@ -190,8 +199,15 @@ impl Bridge {
             panes: std::collections::BTreeMap::new(),
             more: false,
             waker,
+            mic_audio,
             thread: Some(thread),
         })
+    }
+
+    /// Sender handle given to the dedicated microphone capture thread so
+    /// encoded Opus frames stream straight to the bridge off the UI thread.
+    pub fn mic_audio_tx(&self) -> mpsc::Sender<crate::ui::mic::CapturedFrame> {
+        self.mic_audio.clone()
     }
 
     /// Queue `effect`; never waits. [`Bridge::flush`] sends it.

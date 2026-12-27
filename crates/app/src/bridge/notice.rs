@@ -391,4 +391,8 @@ pub enum Notice {
         /// Resulting TailRemote lifecycle status.
         status: crate::model::browser::tailremote::RemoteDesktopStatus,
     },
+    /// Whether a machine's daemon advertises the `"mic"` capability.
+    MicSupported(MachineId, bool),
+    /// Result of starting a microphone stream on a pane.
+    MicStarted(PaneId, Result<crate::model::mic::MicStartedInfo, Said>),
 }

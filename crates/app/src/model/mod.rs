@@ -40,6 +40,7 @@ pub mod machine_path;
 pub mod machine_row_fit;
 pub mod machines;
 pub mod member_colour;
+pub mod mic;
 pub mod no_relay;
 pub mod own_icons;
 pub mod pane;

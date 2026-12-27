@@ -204,6 +204,7 @@ fn every_setting_reads_back_from_its_value() {
         needs_you_sound: None,
         finished_sound: Some("Hero".into()),
         echo_voice: Some("com.apple.voice.compact.en-GB.Daniel".into()),
+        mic_device: Some("USB Headset".into()),
         agent_sound_repeat: AgentRepeat::Every,
         notify: Notify::Off,
         usage_reports: UsageReports::Off,

@@ -75,6 +75,7 @@ const BEFORE_GIT_MENU: &[(&str, &str)] = &[
     ("edit.paste", "Paste"),
     ("edit.select-all", "Select all"),
     ("echo.selection", "Echo the selection"),
+    ("mic.toggle", "Toggle microphone pass-through"),
     ("input.line-start", "Go to start of line"),
     ("input.line-end", "Go to end of line"),
     ("input.delete-to-line-start", "Delete to start of line"),

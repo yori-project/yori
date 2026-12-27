@@ -3,7 +3,7 @@
 //! module as the window system's way in.
 
 use super::ime::{ImeEvent, Source};
-use super::user_event::UserEvent;
+use super::user_event::{UserEvent, automation_reason, window_event_reason};
 use super::{App, input, platform};
 use crate::model::keymap::Platform;
 use winit::application::ApplicationHandler;
@@ -12,7 +12,14 @@ use winit::event_loop::ActiveEventLoop;
 use winit::window::WindowId;
 
 impl ApplicationHandler<UserEvent> for App {
+    fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
+        self.on_system_sleep_or_lock();
+    }
+
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        // Stop any active microphone stream and close the OS mic immediately.
+        self.workspace.mic_turn_off(None);
+        self.sync_mic();
         // Its Wayland keyboard lives on winit's connection, which ends
         // with the event loop.
         self.locks = None;
@@ -56,7 +63,11 @@ impl ApplicationHandler<UserEvent> for App {
         // shows what they change. Notices redraw what they change themselves.
         let everywhere = !matches!(
             event,
-            UserEvent::Wake | UserEvent::Paste { .. } | UserEvent::Automation(_) | UserEvent::GatherUsage(_)
+            UserEvent::Wake
+                | UserEvent::Paste { .. }
+                | UserEvent::Automation(_)
+                | UserEvent::GatherUsage(_)
+                | UserEvent::Mic(_)
         );
         self.turn(event_loop, event.reason(), |app| {
             app.user_event_in(event);
@@ -107,6 +118,7 @@ impl App {
             UserEvent::QuitAsked => self.quit_asked = true,
             UserEvent::IconFilePicked(draft, path) => self.icon_file_picked(draft, path),
             UserEvent::Browser(ev) => self.on_browser_host_event(ev),
+            UserEvent::Mic(ev) => self.heard_mic_ui(ev),
             other => self.worker_event(other),
         }
     }
@@ -361,30 +373,5 @@ impl App {
         self.workspace.browsers.scale = scale_factor as f32;
         self.workspace.set_screen_setup(self.screen_setup());
         self.redraw();
-    }
-}
-
-fn window_event_reason(event: &WindowEvent) -> &'static str {
-    match event {
-        WindowEvent::Resized(_) => "the window resized",
-        WindowEvent::ScaleFactorChanged { .. } => "the window's scale",
-        WindowEvent::ThemeChanged(_) => "the system's appearance",
-        WindowEvent::Focused(true) => "the window focused",
-        WindowEvent::Focused(false) => "the window unfocused",
-        WindowEvent::Occluded(_) => "the window shown again",
-        WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(_) => "a key",
-        WindowEvent::CursorMoved { .. }
-        | WindowEvent::CursorLeft { .. }
-        | WindowEvent::MouseInput { .. }
-        | WindowEvent::MouseWheel { .. } => "the pointer",
-        _ => "a window event",
-    }
-}
-
-fn automation_reason(request: &crate::automation::Request) -> String {
-    match (request.body["cmd"].as_str(), request.body["command"].as_str()) {
-        (Some("do"), Some(command)) => format!("automation: do {command}"),
-        (Some(cmd), _) => format!("automation: {cmd}"),
-        _ => "automation".to_string(),
     }
 }

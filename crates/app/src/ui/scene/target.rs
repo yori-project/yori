@@ -8,6 +8,8 @@ use crate::model::layout::{Axis, PaneId, TabId};
 pub enum Target {
     /// The Jump anywhere button.
     Jump,
+    /// A microphone control (top-bar pill, pane-bar button, or Settings test).
+    Mic(crate::model::mic::MicHit),
     /// The settings button.
     Settings,
     /// A session's row under its machine.
@@ -358,8 +360,7 @@ pub enum Target {
     Branch(PaneId),
     /// A pane bar's diff: opens the changes view.
     Diff(PaneId),
-    /// A port chip or "+N" on a pane's bar, or a forward on a machine's
-    /// card.
+    /// A port chip or "+N" on a pane's bar, or a forward on a machine's card.
     Forwards(crate::model::forwards::Hit),
     /// A row of the branch switcher, by its place.
     SwitcherItem(usize),

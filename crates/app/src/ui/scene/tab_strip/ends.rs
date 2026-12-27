@@ -8,9 +8,17 @@ use crate::model::keymap::with_keys;
 use crate::model::layout::Rect;
 use crate::model::strip;
 use crate::ui::chrome;
+use crate::ui::mic_pill::{self, MicPillPlan, MicPlace};
 use crate::ui::scene::size;
 use crate::ui::scene::target::Target;
 use crate::ui::top_bar_actions::{self, StripPlace, TopBarPlan};
+
+/// Right-end strip widgets drawn beside the `+` button.
+pub(super) struct StripEnds<'a> {
+    pub(super) jump: &'a JumpBox,
+    pub(super) top_bar: &'a TopBarPlan,
+    pub(super) mic: &'a MicPillPlan,
+}
 
 impl TabStrip<'_, '_> {
     /// Each end fades when there's more beyond it.
@@ -38,7 +46,8 @@ impl TabStrip<'_, '_> {
     /// `+` after the tabs, the strip's card under them (`card_under`), the
     /// empty end that moves the window, top-bar quick actions, and Jump
     /// anywhere's box.
-    pub(super) fn draw_end(&mut self, laid: &Laid, card_under: usize, jump: &JumpBox, top_bar: &TopBarPlan) {
+    pub(super) fn draw_end(&mut self, laid: &Laid, card_under: usize, ends: StripEnds<'_>) {
+        let StripEnds { jump, top_bar, mic } = ends;
         let look = self.look;
         let ui = &look.theme.ui;
         let after =
@@ -67,6 +76,8 @@ impl TabStrip<'_, '_> {
             top_bar,
             StripPlace { band: self.band, row_y: self.ty, jump_at: at },
         );
+        let mic_right = at.x - top_bar.reserved;
+        mic_pill::draw(self.s, look, self.fonts, mic, MicPlace { band: self.band, row_y: self.ty, right_x: mic_right });
         crate::ui::jump::button(
             self.s,
             look,
