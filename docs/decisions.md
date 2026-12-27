@@ -386,9 +386,9 @@ streaming over Tailscale, while its AGPL-3.0 licence must never enter
 Yori's source tree or binary distribution. Consequences: zero TailRemote
 code is linked, vendored, or bundled; Yori strictly streams whatever real
 desktop session TailRemote serves (never synthesising a headless desktop);
-proxy access is restricted to explicit HTTPS `CONNECT` tunnels whose
-post-DNS targets are exclusively Tailscale IPs (`100.64.0.0/10` or
-`fd7a:115c:a1e0::/48`) on the personal browser proxy only (isolated from
-the agent/preview proxy); the CEF helper enforces the viewer origin on all
-navigations and popups; and Remote Desktop panes stay ephemeral and
-device-local (`layout.json` excludes them).
+proxy access allows localhost, LAN, and Tailscale developer endpoints
+while blocking link-local/cloud metadata and Yori's own internal loopback
+ports (proxy and Agent CDP ports), tearing down tracked Remote Desktop
+tunnels immediately on pane close or untrust; the CEF helper enforces the
+viewer origin on all navigations and popups; and Remote Desktop panes stay
+ephemeral and device-local (`layout.json` excludes them).

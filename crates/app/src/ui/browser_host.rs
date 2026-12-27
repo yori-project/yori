@@ -141,7 +141,14 @@ impl BrowserHost {
     /// Clear host-side helper bookkeeping after a helper stdout EOF.
     pub fn on_helper_exited(&mut self, is_agent: bool) {
         if is_agent {
-            self.agent = None;
+            if let Some(port) = self.agent.take().and_then(|h| h.cdp_port) {
+                if let Some(p) = &self.agent_proxy {
+                    p.unblock_loopback_port(port);
+                }
+                if let Some(p) = &self.personal_proxy {
+                    p.unblock_loopback_port(port);
+                }
+            }
             self.agent_ids.clear();
         } else {
             self.personal = None;
@@ -214,6 +221,12 @@ impl BrowserHost {
             self.emit_status(RuntimeStatus::Failed("could not bind loopback CDP port".into()));
             return;
         };
+        if let Some(p) = &self.agent_proxy {
+            p.block_loopback_port(cdp_port);
+        }
+        if let Some(p) = &self.personal_proxy {
+            p.block_loopback_port(cdp_port);
+        }
         let cache_dir = self.app_home.join("browser").join("agent-profile");
         let _ = std::fs::remove_dir_all(&cache_dir);
         let _ = std::fs::create_dir_all(&cache_dir);
@@ -257,6 +270,9 @@ impl BrowserHost {
         }
         if self.personal_proxy.is_none() {
             let proxy = BrowserProxy::start().map_err(|e| format!("personal browser proxy: {e}"))?;
+            if let Some(port) = self.agent.as_ref().and_then(|h| h.cdp_port) {
+                proxy.block_loopback_port(port);
+            }
             for (h, p) in self.pending_allowed_hosts.drain(..) {
                 proxy.allow_host(h, p);
             }

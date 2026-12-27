@@ -3,27 +3,39 @@
 //! 1. Keeps Preview origins intact: `http://localhost:<remote_port>` routes to
 //!    the remapped local `yori forward` port while preserving `Host` and
 //!    `Origin` (so OAuth callbacks, CORS and Vite/Next HMR keep working).
-//! 2. Blocks unrelated host loopback, RFC1918 LAN, Tailscale CGNAT, link-local
-//!    and cloud metadata addresses post-DNS.
-//! 3. Personal-only Remote Desktop allowlist permits HTTPS `CONNECT` strictly
-//!    when EVERY resolved IP is a Tailscale address (`100.64.0.0/10` or
-//!    `fd7a:115c:a1e0::/48`); loopback, LAN, link-local and metadata remain
-//!    unconditionally blocked, and revoking tears down live tunnels.
+//! 2. Allows developer traffic to `localhost`, LAN (`10/8`, `172.16/12`,
+//!    `192.168/16`, IPv6 ULA), Tailscale (`100.64/10`, `fd7a:115c:a1e0::/48`),
+//!    and public hosts for collaborative dev and preview workflows.
+//! 3. Blocks link-local / cloud metadata (`169.254/16`, `fe80::/10`),
+//!    unspecified/broadcast/multicast addresses, and Yori's own internal
+//!    loopback ports (proxy listen port and Agent CDP port).
+//! 4. Tracks live Remote Desktop HTTPS `CONNECT` tunnels so revoking a host
+//!    immediately tears down active streams.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Write};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
+use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
 
 /// Shared preview route table: `(remote_port) -> local backend SocketAddr`.
 pub type PreviewRoutes = Arc<RwLock<HashMap<u16, SocketAddr>>>;
-/// Explicitly authorized Tailscale `(canonical_host, port)` endpoints.
+/// Explicitly tracked Remote Desktop `(canonical_host, port)` endpoints.
 pub type AllowedHosts = Arc<RwLock<HashSet<(String, u16)>>>;
+/// Internal Yori loopback ports that browser pages may never connect to.
+pub type BlockedLoopbackPorts = Arc<RwLock<HashSet<u16>>>;
 type LiveTunnels = Arc<Mutex<HashMap<(String, u16), HashMap<u64, (TcpStream, TcpStream)>>>>;
 
 static NEXT_TUNNEL_ID: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Clone)]
+struct ProxyState {
+    routes: PreviewRoutes,
+    allowed: AllowedHosts,
+    blocked_loopback: BlockedLoopbackPorts,
+    live: LiveTunnels,
+}
 
 /// Running loopback HTTP + WebSocket proxy for one `yori-browser` helper.
 pub struct BrowserProxy {
@@ -31,8 +43,10 @@ pub struct BrowserProxy {
     pub addr: SocketAddr,
     /// Dynamic preview route table updated as Preview panes open/close.
     pub routes: PreviewRoutes,
-    /// Explicitly authorized remote-desktop hosts allowed for Tailscale HTTPS `CONNECT`.
+    /// Tracked remote-desktop hosts whose live tunnels are torn down on revoke.
     pub allowed: AllowedHosts,
+    /// Loopback ports reserved by Yori itself (proxy port, Agent CDP port).
+    pub blocked_loopback: BlockedLoopbackPorts,
     live: LiveTunnels,
 }
 
@@ -43,25 +57,48 @@ impl BrowserProxy {
         let addr = listener.local_addr()?;
         let routes: PreviewRoutes = Arc::new(RwLock::new(HashMap::new()));
         let allowed: AllowedHosts = Arc::new(RwLock::new(HashSet::new()));
+        let blocked_loopback: BlockedLoopbackPorts = Arc::new(RwLock::new(HashSet::from([addr.port()])));
         let live: LiveTunnels = Arc::new(Mutex::new(HashMap::new()));
-        let (r, a, l) = (routes.clone(), allowed.clone(), live.clone());
+        let state = ProxyState {
+            routes: routes.clone(),
+            allowed: allowed.clone(),
+            blocked_loopback: blocked_loopback.clone(),
+            live: live.clone(),
+        };
         thread::Builder::new().name("yori-browser-proxy".into()).spawn(move || {
             for stream in listener.incoming().flatten() {
-                let (routes, allowed, live) = (r.clone(), a.clone(), l.clone());
-                thread::spawn(move || handle_client(stream, &routes, &allowed, &live));
+                let st = state.clone();
+                thread::spawn(move || handle_client(stream, &st));
             }
         })?;
-        Ok(BrowserProxy { addr, routes, allowed, live })
+        Ok(BrowserProxy { addr, routes, allowed, blocked_loopback, live })
     }
 
-    /// Allow HTTPS `CONNECT` to an authorized Tailscale `(host, port)` endpoint.
+    /// Prevent browser pages from connecting to an internal Yori loopback `port`.
+    pub fn block_loopback_port(&self, port: u16) {
+        if let Ok(mut set) = self.blocked_loopback.write() {
+            set.insert(port);
+        }
+    }
+
+    /// Release a previously blocked internal loopback `port` (never unblocks the proxy port).
+    pub fn unblock_loopback_port(&self, port: u16) {
+        if port == self.addr.port() {
+            return;
+        }
+        if let Ok(mut set) = self.blocked_loopback.write() {
+            set.remove(&port);
+        }
+    }
+
+    /// Track a Remote Desktop `(host, port)` endpoint so its tunnels tear down on revoke.
     pub fn allow_host(&self, host: String, port: u16) {
         if let Ok(mut set) = self.allowed.write() {
             set.insert((canonical_host(&host), port));
         }
     }
 
-    /// Revoke an authorized `(host, port)` and shut down any live tunnels to it.
+    /// Revoke a tracked `(host, port)` and shut down any live tunnels to it.
     pub fn clear_allowed_host(&self, host: &str, port: u16) {
         let key = (canonical_host(host), port);
         if let Ok(mut set) = self.allowed.write() {
@@ -102,56 +139,32 @@ pub fn canonical_host(host: &str) -> String {
     host.trim().trim_start_matches('[').trim_end_matches(']').to_ascii_lowercase()
 }
 
-/// Whether `ip` is loopback, private LAN, CGNAT/Tailscale, link-local or metadata.
-pub fn is_private_or_local(ip: IpAddr) -> bool {
+/// Whether `ip` is link-local/cloud metadata, unspecified, broadcast, or multicast.
+pub fn is_blocked_address(ip: IpAddr) -> bool {
     match ip {
-        IpAddr::V4(v4) => is_private_v4(v4),
-        IpAddr::V6(v6) => is_private_v6(v6),
+        IpAddr::V4(v4) => is_blocked_v4(v4),
+        IpAddr::V6(v6) => v6
+            .to_ipv4_mapped()
+            .map_or_else(|| v6.is_unspecified() || v6.is_multicast() || v6.is_unicast_link_local(), is_blocked_v4),
     }
 }
 
-/// Whether `ip` lies inside Tailscale's CGNAT (`100.64.0.0/10`) or ULA (`fd7a:115c:a1e0::/48`).
-pub fn is_tailscale_ip(ip: IpAddr) -> bool {
+fn is_blocked_v4(v4: Ipv4Addr) -> bool {
+    v4.is_link_local() || v4.is_broadcast() || v4.is_unspecified() || v4.is_multicast()
+}
+
+fn is_loopback_ip(ip: IpAddr) -> bool {
     match ip {
-        IpAddr::V4(v4) => is_cgnat_v4(v4),
-        IpAddr::V6(v6) => {
-            if let Some(v4) = v6.to_ipv4_mapped() {
-                return is_cgnat_v4(v4);
-            }
-            let seg = v6.segments();
-            seg[0] == 0xfd7a && seg[1] == 0x115c && seg[2] == 0xa1e0
-        }
+        IpAddr::V4(v4) => v4.is_loopback(),
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().is_some_and(|v4| v4.is_loopback()) || v6.is_loopback(),
     }
-}
-
-fn is_cgnat_v4(v4: Ipv4Addr) -> bool {
-    let [a, b, ..] = v4.octets();
-    a == 100 && (b & 0b1100_0000) == 64
-}
-
-fn is_private_v4(v4: Ipv4Addr) -> bool {
-    v4.is_loopback()
-        || v4.is_private()
-        || v4.is_link_local()
-        || v4.is_broadcast()
-        || v4.is_unspecified()
-        || v4.is_multicast()
-        || is_cgnat_v4(v4)
-}
-
-fn is_private_v6(v6: Ipv6Addr) -> bool {
-    if let Some(v4) = v6.to_ipv4_mapped() {
-        return is_private_v4(v4);
-    }
-    v6.is_loopback() || v6.is_unspecified() || v6.is_multicast() || v6.is_unique_local() || v6.is_unicast_link_local()
 }
 
 pub(super) fn resolve_target(
     host: &str,
     port: u16,
     routes: &PreviewRoutes,
-    allowed: &AllowedHosts,
-    allow_tailscale: bool,
+    blocked_loopback: &BlockedLoopbackPorts,
 ) -> Result<SocketAddr, &'static str> {
     let clean = canonical_host(host);
     if let Some(dest) = preview_route(&clean, port, routes) {
@@ -161,8 +174,7 @@ pub(super) fn resolve_target(
     if addrs.is_empty() {
         return Err("no addresses");
     }
-    let authorized = allow_tailscale && allowed.read().is_ok_and(|set| set.contains(&(clean, port)));
-    check_resolved_addrs(&addrs, authorized)
+    check_resolved_addrs(&addrs, port, blocked_loopback)
 }
 
 fn preview_route(clean: &str, port: u16, routes: &PreviewRoutes) -> Option<SocketAddr> {
@@ -173,15 +185,17 @@ fn preview_route(clean: &str, port: u16, routes: &PreviewRoutes) -> Option<Socke
     routes.read().ok()?.get(&port).copied()
 }
 
-fn check_resolved_addrs(addrs: &[SocketAddr], authorized: bool) -> Result<SocketAddr, &'static str> {
-    if authorized {
-        if addrs.iter().all(|a| is_tailscale_ip(a.ip())) {
-            return Ok(addrs[0]);
-        }
-        return Err("blocked: remote desktop host must resolve solely to Tailscale addresses");
+fn check_resolved_addrs(
+    addrs: &[SocketAddr],
+    port: u16,
+    blocked_loopback: &BlockedLoopbackPorts,
+) -> Result<SocketAddr, &'static str> {
+    if addrs.iter().any(|a| is_blocked_address(a.ip())) {
+        return Err("blocked: link-local or metadata address");
     }
-    if addrs.iter().any(|a| is_private_or_local(a.ip())) {
-        return Err("blocked: private or local address");
+    let internal_port = blocked_loopback.read().is_ok_and(|set| set.contains(&port));
+    if internal_port && addrs.iter().any(|a| is_loopback_ip(a.ip())) {
+        return Err("blocked: internal Yori port");
     }
     Ok(addrs[0])
 }
@@ -199,7 +213,7 @@ fn parse_host_port(authority: &str, default_port: u16) -> Option<(String, u16)> 
     }
 }
 
-fn handle_client(mut client: TcpStream, routes: &PreviewRoutes, allowed: &AllowedHosts, live: &LiveTunnels) {
+fn handle_client(mut client: TcpStream, state: &ProxyState) {
     let Ok(cloned) = client.try_clone() else { return };
     let mut reader = BufReader::new(cloned);
     let mut req_line = String::new();
@@ -214,7 +228,7 @@ fn handle_client(mut client: TcpStream, routes: &PreviewRoutes, allowed: &Allowe
     let (headers, host_hdr) = read_headers(&mut reader);
 
     if method.eq_ignore_ascii_case("CONNECT") {
-        handle_connect(client, target, routes, allowed, live);
+        handle_connect(client, target, state);
         return;
     }
 
@@ -222,7 +236,7 @@ fn handle_client(mut client: TcpStream, routes: &PreviewRoutes, allowed: &Allowe
         let _ = client.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
         return;
     };
-    let dest = match resolve_target(&host, port, routes, allowed, false) {
+    let dest = match resolve_target(&host, port, &state.routes, &state.blocked_loopback) {
         Ok(d) => d,
         Err(why) => {
             let _ = write!(client, "HTTP/1.1 403 Forbidden\r\nContent-Length: {}\r\n\r\n{why}", why.len());
@@ -280,31 +294,26 @@ fn parse_http_target(target: &str, host_hdr: &str) -> Option<(String, u16, Strin
     }
 }
 
-fn handle_connect(
-    mut client: TcpStream,
-    target: &str,
-    routes: &PreviewRoutes,
-    allowed: &AllowedHosts,
-    live: &LiveTunnels,
-) {
+fn handle_connect(mut client: TcpStream, target: &str, state: &ProxyState) {
     let Some((h, p)) = parse_host_port(target, 443) else {
         let _ = client.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
         return;
     };
-    match resolve_target(&h, p, routes, allowed, true) {
+    match resolve_target(&h, p, &state.routes, &state.blocked_loopback) {
         Ok(dest) => match TcpStream::connect(dest) {
             Ok(upstream) => {
                 let key = (canonical_host(&h), p);
-                let token = allowed
+                let token = state
+                    .allowed
                     .read()
                     .ok()
                     .is_some_and(|set| set.contains(&key))
-                    .then(|| register_live(live, &key, &client, &upstream))
+                    .then(|| register_live(&state.live, &key, &client, &upstream))
                     .flatten();
                 let _ = client.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n");
                 tunnel(client, upstream);
                 if let Some(id) = token {
-                    unregister_live(live, &key, id);
+                    unregister_live(&state.live, &key, id);
                 }
             }
             Err(_) => {

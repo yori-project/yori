@@ -1,6 +1,6 @@
 use super::placement::{BesideOverlay, overlay_into_node};
 use super::protocol::{FakeEngine, HelperMsg, HostMsg};
-use super::proxy::{self, BrowserProxy, is_private_or_local};
+use super::proxy::{self, BrowserProxy, is_blocked_address};
 use super::{BrowserId, normalise_address, strip_query_for_save, url_allowed};
 use crate::model::layout::{Axis, Node, PaneId};
 use std::io::{Read, Write};
@@ -83,48 +83,38 @@ fn proxy_preserves_preview_host_and_blocks_private_targets() {
     assert!(resp.contains("200 OK") && resp.contains("saw=Host: localhost:3000"), "{resp}");
 
     let mut blocked = TcpStream::connect(proxy.addr).unwrap();
-    blocked.write_all(b"CONNECT 192.168.1.1:80 HTTP/1.1\r\nHost: 192.168.1.1:80\r\n\r\n").unwrap();
+    blocked.write_all(b"CONNECT 169.254.169.254:80 HTTP/1.1\r\nHost: 169.254.169.254:80\r\n\r\n").unwrap();
     let _ = blocked.shutdown(std::net::Shutdown::Write);
     let mut bresp = String::new();
     blocked.read_to_string(&mut bresp).unwrap();
     assert!(bresp.contains("403 Forbidden"), "{bresp}");
 
-    assert!(is_private_or_local(IpAddr::V4(Ipv4Addr::new(100, 64, 0, 1))));
-    assert!(is_private_or_local(IpAddr::V6(Ipv6Addr::LOCALHOST)));
-    assert!(!is_private_or_local(IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34))));
+    assert!(is_blocked_address(IpAddr::V4(Ipv4Addr::new(169, 254, 169, 254))));
+    assert!(is_blocked_address(IpAddr::V4(Ipv4Addr::UNSPECIFIED)));
+    assert!(!is_blocked_address(IpAddr::V4(Ipv4Addr::LOCALHOST)));
+    assert!(!is_blocked_address(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 10))));
+    assert!(!is_blocked_address(IpAddr::V4(Ipv4Addr::new(100, 64, 0, 1))));
+    assert!(!is_blocked_address(IpAddr::V6(Ipv6Addr::LOCALHOST)));
 }
 
 #[test]
-fn proxy_tailscale_allowlist_isolates_and_revokes() {
+fn proxy_allows_dev_local_lan_tailscale_and_blocks_internal_ports() {
     let proxy = BrowserProxy::start().unwrap();
-    let echo = TcpListener::bind("127.0.0.1:0").unwrap();
-    let echo_port = echo.local_addr().unwrap().port();
-    proxy.allow_host("127.0.0.1".into(), echo_port);
-    let mut loopback_conn = TcpStream::connect(proxy.addr).unwrap();
-    write!(loopback_conn, "CONNECT 127.0.0.1:{echo_port} HTTP/1.1\r\nHost: 127.0.0.1:{echo_port}\r\n\r\n").unwrap();
-    let _ = loopback_conn.shutdown(std::net::Shutdown::Write);
-    let mut lresp = String::new();
-    loopback_conn.read_to_string(&mut lresp).unwrap();
-    assert!(lresp.contains("403 Forbidden"), "loopback must remain blocked even when allowlisted: {lresp}");
+    let dev_server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let dev_port = dev_server.local_addr().unwrap().port();
 
-    // Authorized Tailscale CGNAT & ULA endpoints pass HTTPS CONNECT on the personal proxy,
-    // fail on plain HTTP, fail on a separate agent proxy, and fail after revocation.
-    let agent_proxy = BrowserProxy::start().unwrap();
-    proxy.allow_host("100.64.0.42".into(), 7443);
-    proxy.allow_host("[fd7a:115c:a1e0::1]".into(), 7443);
-    assert!(proxy::resolve_target("100.64.0.42", 7443, &proxy.routes, &proxy.allowed, true).is_ok());
-    assert!(proxy::resolve_target("100.64.0.42", 7443, &proxy.routes, &proxy.allowed, false).is_err());
-    assert!(proxy::resolve_target("100.64.0.42", 7443, &agent_proxy.routes, &agent_proxy.allowed, true).is_err());
-    assert!(proxy::resolve_target("fd7a:115c:a1e0::1", 7443, &proxy.routes, &proxy.allowed, true).is_ok());
+    // Localhost, LAN, and Tailscale addresses are allowed for collaborative dev.
+    assert!(proxy::resolve_target("127.0.0.1", dev_port, &proxy.routes, &proxy.blocked_loopback).is_ok());
+    assert!(proxy::resolve_target("192.168.1.50", 3000, &proxy.routes, &proxy.blocked_loopback).is_ok());
+    assert!(proxy::resolve_target("100.64.0.42", 7443, &proxy.routes, &proxy.blocked_loopback).is_ok());
+    assert!(proxy::resolve_target("[fd7a:115c:a1e0::1]", 7443, &proxy.routes, &proxy.blocked_loopback).is_ok());
 
-    // Non-Tailscale ULA and LAN stay blocked even if allowlisted.
-    proxy.allow_host("192.168.1.50".into(), 7443);
-    proxy.allow_host("169.254.169.254".into(), 80);
-    proxy.allow_host("fd00::1".into(), 7443);
-    assert!(proxy::resolve_target("192.168.1.50", 7443, &proxy.routes, &proxy.allowed, true).is_err());
-    assert!(proxy::resolve_target("169.254.169.254", 80, &proxy.routes, &proxy.allowed, true).is_err());
-    assert!(proxy::resolve_target("fd00::1", 7443, &proxy.routes, &proxy.allowed, true).is_err());
+    // Cloud metadata / link-local and Yori's own internal loopback ports stay blocked.
+    assert!(proxy::resolve_target("169.254.169.254", 80, &proxy.routes, &proxy.blocked_loopback).is_err());
+    assert!(proxy::resolve_target("127.0.0.1", proxy.addr.port(), &proxy.routes, &proxy.blocked_loopback).is_err());
 
-    proxy.clear_allowed_host("100.64.0.42", 7443);
-    assert!(proxy::resolve_target("100.64.0.42", 7443, &proxy.routes, &proxy.allowed, true).is_err());
+    proxy.block_loopback_port(dev_port);
+    assert!(proxy::resolve_target("127.0.0.1", dev_port, &proxy.routes, &proxy.blocked_loopback).is_err());
+    proxy.unblock_loopback_port(dev_port);
+    assert!(proxy::resolve_target("127.0.0.1", dev_port, &proxy.routes, &proxy.blocked_loopback).is_ok());
 }
