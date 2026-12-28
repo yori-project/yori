@@ -21,8 +21,8 @@ use icons::group_icon;
 pub(super) use icons::{STROKE, chevron, code_icon, copy_icon, file_icon, folder_icon, pin_icon};
 pub(crate) use icons::{prompt_icon, terminal_icon};
 pub use pin_drop::{PinDrop, drop_target, in_group, joins, pin_drop};
+pub(super) use pin_row::{ButtonsRow, PlacedRow, draw_placed, place_buttons, push_placed_hits};
 use pin_row::{PinRow, pin_row};
-pub(super) use pin_row::{PlacedRow, draw_placed, place_buttons, push_placed_hits};
 use tree_entry::words;
 use yori_client::{GroupId, PinId, PinItem};
 

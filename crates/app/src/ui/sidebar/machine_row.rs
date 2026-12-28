@@ -6,6 +6,7 @@ use super::icons::{device, machine_icon, star, state_colour};
 use super::{text, text_size};
 use crate::language::messages::{machines, sidebar};
 use crate::language::{Shown, Theirs};
+use crate::model::blocks::Places;
 use crate::model::columns::first_columns;
 use crate::model::layout::Rect;
 use crate::model::machine_row_fit as fit;
@@ -15,7 +16,7 @@ use crate::model::theme::{Rgba, UiColours};
 use crate::model::workspace::Workspace;
 use crate::model::workspace::quick_actions::{ActionRow, MoreAnchor, PressedAt};
 use crate::ui::canvas::Canvas;
-use crate::ui::files::{PlacedRow, draw_placed, place_buttons, push_placed_hits};
+use crate::ui::files::{ButtonsRow, PlacedRow, draw_placed, place_buttons, push_placed_hits};
 use crate::ui::row_look;
 use crate::ui::scene::{Look, Scene, Target, baseline};
 use crate::ui::text::{Face, Fonts};
@@ -48,7 +49,7 @@ pub(super) fn machine_row(
     machine_icon(s, device(m), row.x + 4.0, row.y + (rows::ROW - 16.0) / 2.0, 16.0, state_colour(look, &m.reach));
     let trusted = !matches!(m.reach, Reach::NotTrusted { .. });
     let action_row = ActionRow::Machine { machine: m.id.clone() };
-    let placed = machine_placed(w, m, &action_row, row, trusted);
+    let placed = if trusted { machine_placed(w, &s.places, m, &action_row, row) } else { PlacedRow(Vec::new()) };
     let row_hovered = is_machine_hovered(w, look, m, &action_row, &placed);
     let mut c = Canvas { s: &mut *s, look, fonts: &mut *fonts };
     let button = if trusted {
@@ -79,11 +80,9 @@ pub(super) fn machine_row(
     }
 }
 
-fn machine_placed(w: &Workspace, m: &MachineView, action_row: &ActionRow, row: Rect, trusted: bool) -> PlacedRow {
-    if !trusted {
-        return PlacedRow(Vec::new());
-    }
-    place_buttons(w, action_row, Rect::new(row.x, row.y, row.w - 2.0, rows::ROW), &m.name, &m.name)
+fn machine_placed(w: &Workspace, places: &Places, m: &MachineView, action_row: &ActionRow, row: Rect) -> PlacedRow {
+    let rect = Rect::new(row.x, row.y, row.w - 2.0, rows::ROW);
+    place_buttons(w, places, ButtonsRow { row: action_row, rect, name: &m.name, on: &m.name })
 }
 
 fn is_machine_hovered(w: &Workspace, look: &Look, m: &MachineView, action_row: &ActionRow, placed: &PlacedRow) -> bool {
