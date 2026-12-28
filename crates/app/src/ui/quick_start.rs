@@ -36,7 +36,7 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, guide: &QuickStart, look: &Look
     }
     let (sw, sh) = s.size;
     let width = (sw - 32.0).clamp(240.0, WIDTH);
-    let sidebar = chrome::sidebar_extent(w, look.theme);
+    let sidebar = chrome::sidebar_extent(&s.places);
     let x = (sidebar + GAP).min((sw - width - GAP).max(GAP)).round();
 
     let mut body = Scene { size: s.size, ..Scene::default() };

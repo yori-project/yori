@@ -10,6 +10,7 @@ use super::{App, chosen_theme, form, platform, scene, text};
 use crate::config;
 use crate::language::messages::{config as config_says, settings as says};
 use crate::language::{Said, Theirs};
+use crate::model::blocks;
 use crate::model::pane::ScreenSetup;
 use crate::model::settings::{Settings, TERMINAL_FONT_SIZES, UI_FONT_SIZES};
 use crate::model::theme::{Scheme, Theme};
@@ -131,7 +132,7 @@ impl App {
             platform::set_window_theme(window, dark);
         }
         self.theme_problems = problems;
-        self.workspace.content_margins = super::chrome::content_margins(&self.theme);
+        self.workspace.blocks = blocks::yori(&super::chrome::look_numbers(&self.theme));
         let mut all = self.launch_problems.clone();
         all.extend(self.config_problems.iter().cloned());
         all.extend(self.theme_problems.iter().cloned());

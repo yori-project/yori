@@ -68,13 +68,6 @@ const WIDTH: f32 = 394.0;
 const PAD: f32 = 14.0;
 const STEP: f32 = 34.0;
 
-pub(in crate::ui) fn beside(area: Rect) -> Rect {
-    if area.w < WIDTH + 290.0 {
-        return area;
-    }
-    Rect { w: area.w - WIDTH, ..area }
-}
-
 fn storage_hint(panel: &Panel) -> Message {
     if panel.allowed(Scope::Storage) { says::saves_here() } else { says::memory_only() }
 }

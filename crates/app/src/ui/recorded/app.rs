@@ -2,6 +2,7 @@
 //! the model, as `App` takes them: without its window, which a unit test
 //! can't open. `just app-smoke blocks` drives the same through a real one.
 
+use crate::model::blocks;
 use crate::model::layout::{PaneId, WindowId};
 use crate::model::theme::Theme;
 use crate::model::workspace::Workspace;
@@ -31,7 +32,7 @@ pub(super) struct Pointed<'a> {
 impl Drawer {
     /// `App::apply_theme`: the look's numbers the model needs.
     pub fn new(theme: Theme, w: &mut Workspace) -> Drawer {
-        w.content_margins = chrome::content_margins(&theme);
+        w.blocks = blocks::yori(&chrome::look_numbers(&theme));
         Drawer { theme, fonts: Fonts::bundled(), terminals: Terminals::default() }
     }
 
@@ -56,7 +57,7 @@ impl Drawer {
 
     /// `App::build`: the scene, with no measuring first (`App::rebuild`).
     pub fn build(&mut self, w: &mut Workspace, pointed: Pointed) -> Scene {
-        sidebar::note::measure(w, &self.theme, TEXT, &mut self.fonts);
+        sidebar::note::measure(w, TEXT, &mut self.fonts);
         w.settle_sidebar_anchor();
         let languages = crate::language::Languages::default();
         let look = Look {

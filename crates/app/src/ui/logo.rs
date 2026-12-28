@@ -29,7 +29,7 @@ const BUTTON: f32 = 28.0;
 pub(super) fn sidebar(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, rows_span: Range<f32>) {
     let Range { start: left, end: right } = rows_span;
     let ui = &look.theme.ui;
-    let top = sidebar_top::rows_top(w) - sidebar_top::LOGO_ROW;
+    let top = sidebar_top::rows_top(w, &s.places) - sidebar_top::LOGO_ROW;
     let size = (text_size(look) * 20.0 / 13.0).round();
     let mark = Rect::new(left + row_look::INSET, top, MARK, MARK);
     letter_mark(s, look, fonts, mark, size);
@@ -51,7 +51,7 @@ pub(super) fn sidebar(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fon
 /// window.
 pub(super) fn rail(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
     let shift = super::chrome::rail_shift(look.theme);
-    let top = sidebar_top::rows_top(w) - sidebar_top::LOGO_ROW;
+    let top = sidebar_top::rows_top(w, &s.places) - sidebar_top::LOGO_ROW;
     s.unnamed_area(Rect::new(0.0, 0.0, RAIL + shift, top), Target::MoveWindow);
     let mark = Rect::new(shift + (RAIL - RAIL_CHIP) / 2.0, top, RAIL_CHIP, RAIL_CHIP);
     if look.hover == Some(Target::ToggleSidebar) {

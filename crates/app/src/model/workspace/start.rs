@@ -111,7 +111,7 @@ impl Workspace {
             bell_asks: BTreeMap::new(),
             settings_section: Section::General,
             settings_menu: SectionMenu::Idle,
-            content_margins: 0.0,
+            blocks: super::super::blocks::yori(&Default::default()),
             settings_scroll: 0.0,
             settings_page: 0.0,
             settings_most: 0.0,

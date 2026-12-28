@@ -1,7 +1,6 @@
-//! The agents panel at the sidebar's foot: its rows, and how it shares the sidebar's height with the machines' rows.
+//! The agents panel's rows.
 
-use super::{AGENTS_LABEL, GROUP_GAP, GROUP_LABEL, Placed, ROW, ROW_GAP, Row, SECTION_GAP, Section, rows, view_height};
-use crate::model::sidebar_top::rows_top;
+use super::{AGENTS_LABEL, GROUP_GAP, GROUP_LABEL, Placed, ROW, ROW_GAP, Row, Section};
 use crate::model::workspace::Workspace;
 use yori_client::agents::State;
 
@@ -31,43 +30,6 @@ pub fn agent_rows(w: &Workspace) -> (Vec<Placed>, f32) {
         }
     }
     (out, y)
-}
-
-/// How the sidebar's height between its rows' top and its footer is shared: the
-/// agents panel at the foot is as tall as its rows until it would meet the
-/// machines' rows; from then it keeps that room, never less than
-/// [`AGENTS_SHARE`] of the height (or its rows'), and scrolls on its own. The
-/// machines' rows take the rest, from the top.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Split {
-    /// The machines' rows' view: its height, from [`rows_top`].
-    pub machines: f32,
-    /// Where the agents panel starts (its label), from the window's top.
-    pub agents_top: f32,
-    /// The agents panel's height, its label included (0: none).
-    pub agents: f32,
-}
-
-/// The least share of the height the agents panel keeps once the
-/// machines' rows fill the rest.
-pub const AGENTS_SHARE: f32 = 0.4;
-
-/// [`Split`] for `w` in a window `height` high.
-pub fn split(w: &Workspace, height: f32) -> Split {
-    let top = rows_top(w);
-    // The note above the footer, while it shows, takes its room first.
-    let note = crate::model::sidebar_note::room(w);
-    let view = (view_height(top, height) - note).max(0.0);
-    let (_, agents_total) = agent_rows(w);
-    if agents_total == 0.0 {
-        return Split { machines: view, agents_top: top + view, agents: 0.0 };
-    }
-    let (_, machines_total) = rows(w);
-    let room = (view - machines_total - SECTION_GAP).max(0.0);
-    let floor = agents_total.min(view * AGENTS_SHARE);
-    let agents = agents_total.min(room.max(floor)).min(view);
-    let machines = (view - agents - SECTION_GAP).max(0.0);
-    Split { machines, agents_top: top + view - agents, agents }
 }
 
 /// The agents section's rows: every agent, on every machine and in

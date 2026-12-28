@@ -1,6 +1,6 @@
+use crate::model::blocks::MACHINES;
 use crate::model::keymap::{Keymap, Platform};
 use crate::model::machines::{MachineId, Reach, tests_support::fingerprint};
-use crate::model::sidebar as rows;
 use crate::model::theme::Theme;
 use crate::model::workspace::{SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, Workspace};
 use crate::ui::scene::{Item, Look, Scene, Target, build, geometry};
@@ -162,14 +162,13 @@ fn a_card_from_a_terminals_row_is_drawn_there_and_goes_once_that_row_scrolls_awa
 fn the_rows_stop_over_the_note_however_many_lines_it_takes() {
     let (mut w, _) = with_old_laptop_offline(SIDEBAR_DEFAULT);
     w.machines.direct_paths = yori_client::DirectPaths::OffNetworksUnreadable;
-    let height = w.win().window.1;
     let mut fonts = Fonts::bundled();
     let mut lines = Vec::new();
     for width in [SIDEBAR_MIN, SIDEBAR_MAX] {
         w.set_sidebar_width(width);
-        super::note::measure(&mut w, &Theme::dark(), 13.0, &mut fonts);
+        super::note::measure(&mut w, 13.0, &mut fonts);
         lines.push(w.win().note_lines);
-        let split = rows::split(&w, height);
+        let rows_foot = w.places().spot(MACHINES).unwrap().content.bottom();
         let note_top = drawn(&mut w, None)
             .items
             .iter()
@@ -180,7 +179,7 @@ fn the_rows_stop_over_the_note_however_many_lines_it_takes() {
             .fold(f32::INFINITY, f32::min);
         // Its first line stands 10 px in, and at least 8 px tall.
         let note_top = note_top - 18.0;
-        assert!(split.agents_top + split.agents <= note_top, "{width}: {split:?} over {note_top}");
+        assert!(rows_foot <= note_top, "{width}: {rows_foot} over {note_top}");
     }
     assert!(lines[0] > lines[1], "a narrower note is taller: {lines:?}");
 }

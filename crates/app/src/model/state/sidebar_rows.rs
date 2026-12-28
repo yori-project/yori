@@ -23,7 +23,7 @@ pub(super) fn sidebar_json(w: &Workspace, ui: &UiFacts) -> Value {
         "scroll": w.win().sidebar_scroll,
         // Where its rows (the rail's icons) start: under the logo, or
         // below macOS's window buttons.
-        "rows_top": super::super::sidebar_top::rows_top(w),
+        "rows_top": super::super::sidebar_top::rows_top(w, &w.outside()),
         "machine": {"name": w.machines.local().name, "state": "local"},
         "machines": machines_json(w, now),
         // The note above the footer while direct paths are off.

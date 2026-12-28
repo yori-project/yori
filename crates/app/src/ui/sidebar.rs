@@ -25,10 +25,10 @@ use super::text::{Face, Fonts};
 use crate::language::Shown;
 use crate::language::messages::sidebar;
 use crate::language::{Said, Theirs};
+use crate::model::blocks::{self, Spot};
 use crate::model::layout::Rect;
 use crate::model::machines::MachineView;
 use crate::model::sidebar::{self as rows, Row};
-use crate::model::sidebar_top;
 use crate::model::theme::Rgba;
 use crate::model::workspace::Workspace;
 pub(super) use icons::{agents_icon, plus, server_icon, spinner, star, state_dot};
@@ -54,25 +54,28 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
     let ui = &look.theme.ui;
     let sw = w.sidebar_shown().width().unwrap_or(w.win().sidebar_width);
     let height = w.win().window.1;
-    let card = super::chrome::sidebar_card(w, look.theme);
+    let card = super::chrome::sidebar_card(&s.places);
     // padding: 12px 8px 10px 10px; floating, the rows' fills 6 px in from
     // the card's sides, so their icons and words, the labels, the logo and
     // the avatar all start 12 px in.
-    let (left, right) = sidebar_card::rows_span(card, sw);
+    let (left, right) = sidebar_card::rows_span(card);
 
     let now = SystemTime::now();
     // The machines' rows from the top, the agents panel at the foot, each
     // scrolled on its own.
-    let split = rows::split(w, height);
+    let spot = |id| s.places.spot(id).unwrap_or(Spot { slot: Rect::default(), content: Rect::default() });
+    let machines = spot(blocks::MACHINES);
     let (placed, total) = rows::rows(w);
-    let view = Rect::new(0.0, sidebar_top::rows_top(w), sw, split.machines);
+    let view = Rect::new(0.0, machines.content.y, sw, machines.content.h);
+    // With no agents, an empty view at the machines' foot.
+    let agents = s.places.spot(blocks::AGENTS).map_or((machines.slot.bottom(), 0.0), |a| (a.content.y, a.content.h));
     let first = s.hits.len();
     let machines = MachineRows { placed: &placed, total, view, span: (left, right) };
     draw_machine_rows(Canvas { s, look, fonts }, w, machines);
     let agents_first = s.hits.len();
     let (agent_rows, agents_total) = rows::agent_rows(w);
     let label_h = rows::AGENTS_LABEL;
-    let aview = Rect::new(0.0, split.agents_top + label_h, sw, (split.agents - label_h).max(0.0));
+    let aview = Rect::new(0.0, agents.0 + label_h, sw, (agents.1 - label_h).max(0.0));
     let ascroll = w.win().agents_scroll.clamp(0.0, (agents_total - label_h - aview.h).max(0.0));
     // Its rows and their Working / Idle / Done headings; its own label is
     // drawn over them, fixed, after.
@@ -102,7 +105,7 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
         clip(h, aview);
     }
     if let Some(label) = agent_rows.first() {
-        draw_row(s, w, look, fonts, label, split.agents_top, Rect::new(0.0, 0.0, sw, height), (left, right), now);
+        draw_row(s, w, look, fonts, label, agents.0, Rect::new(0.0, 0.0, sw, height), (left, right), now);
     }
     // Where a pin or group dragged would go between rows.
     if let Some(line) = look.files.line {
@@ -112,7 +115,7 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
     // macOS's window buttons, moves the window.
     s.unnamed_area(Rect::new(0.0, 0.0, sw, view.y), Target::MoveWindow);
     super::logo::sidebar(s, w, look, fonts, left..right);
-    let foot = sidebar_card::foot(card, height, super::footer::HEIGHT);
+    let foot = sidebar_card::foot(card, super::footer::HEIGHT);
     let footer = Rect::new(left, foot, right - left, super::footer::HEIGHT);
     note::draw(s, w, look, fonts, footer);
     super::footer::draw(s, w, look, fonts, footer);

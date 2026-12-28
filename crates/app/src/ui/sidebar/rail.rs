@@ -35,9 +35,8 @@ pub(crate) fn rail(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
     // Its machines under the logo, as the full sidebar's rows; Jump
     // anywhere is at the tab strip's end (the owner, 2026-11-12).
     crate::ui::logo::rail(s, w, look, fonts);
-    let foot =
-        crate::ui::chrome::sidebar_card(w, look.theme).map_or(w.win().window.1 - 10.0, |c| c.bottom()) - RAIL_CHIP;
-    let mut y = sidebar_top::rows_top(w);
+    let foot = crate::ui::chrome::sidebar_card(&s.places).bottom() - RAIL_CHIP;
+    let mut y = sidebar_top::rows_top(w, &s.places);
     let item = RAIL_CHIP + 4.0;
     // Room for the machines, then "Shared with you" and Agents above the foot.
     let shared: usize = w.machines.shared().map(|m| m.shared_sessions().len()).sum();

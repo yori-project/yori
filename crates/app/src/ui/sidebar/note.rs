@@ -8,7 +8,6 @@ use super::text;
 use crate::language::Shown;
 use crate::model::layout::Rect;
 use crate::model::sidebar_note::{GAP, INSET_X, LINE, PAD_Y, note};
-use crate::model::theme::Theme;
 use crate::model::workspace::Workspace;
 use crate::ui::chrome::sidebar_card;
 use crate::ui::scene::{Look, Scene, baseline};
@@ -46,10 +45,9 @@ fn wrapped(fonts: &mut Fonts, words: &Shown, size: f32, width: f32) -> Vec<Shown
 
 /// Tell the model how many lines the note takes, before the rows it leaves
 /// less room are laid out.
-pub(in crate::ui) fn measure(w: &mut Workspace, theme: &Theme, ui_size: f32, fonts: &mut Fonts) {
+pub(in crate::ui) fn measure(w: &mut Workspace, ui_size: f32, fonts: &mut Fonts) {
     let Some(words) = note(w) else { return };
-    let width = w.sidebar_shown().width().unwrap_or(w.win().sidebar_width);
-    let (left, right) = rows_span(sidebar_card(w, theme), width);
+    let (left, right) = rows_span(sidebar_card(&w.outside()));
     let words = w.languages.show(&words);
     w.win_mut().note_lines = wrapped(fonts, &words, text_size(ui_size), right - left).len();
 }

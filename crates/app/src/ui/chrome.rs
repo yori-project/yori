@@ -8,11 +8,12 @@ use super::scene::{Item, Look, Scene, size};
 use super::text::Fonts;
 use crate::language::messages::panes;
 use crate::language::{Said, Shown, Theirs};
+use crate::model::blocks::{self, LookNumbers, Places};
 use crate::model::layout::{Rect, TabId};
 use crate::model::machines::Place;
 use crate::model::strip_names::{Named, strip_names};
 use crate::model::theme::{Rgba, Theme};
-use crate::model::workspace::{Geometry, Group, ShownSidebar, Workspace};
+use crate::model::workspace::{Group, ShownSidebar, Workspace};
 use std::ops::Range;
 
 /// How far a floating sidebar's card stops short of the sidebar's edge,
@@ -35,39 +36,20 @@ const GROUP_PILL_RIGHT: f32 = 2.0;
 /// A tab's and the flush strip's buttons' corners.
 const FLUSH_RADIUS: f32 = 7.0;
 
-/// How far the content area starts past the sidebar's width, and how far
-/// it is from the window's other edges: floating, one inset past the
-/// sidebar's card; flush, right beside it and 8 px in.
-pub(super) fn content_offsets(theme: &Theme) -> (f32, f32) {
-    match &theme.chrome {
-        Some(c) => (c.inset - CARD_SHORT_OF_EDGE, c.inset),
-        None => (0.0, size::EDGE),
+/// The numbers of `theme` that the window's arrangement needs.
+pub(super) fn look_numbers(theme: &Theme) -> LookNumbers {
+    LookNumbers {
+        inset: theme.chrome.as_ref().map_or(0.0, |c| c.inset),
+        gap: theme.pane.gap,
+        strip: size::TAB_STRIP + 2.0 * CARD_AROUND_STRIP,
     }
 }
 
-/// How much of the window's width the content area's margins take beside
-/// the sidebar, for the model's rule on how wide the sidebar may be.
-pub(super) fn content_margins(theme: &Theme) -> f32 {
-    let (left, edge) = content_offsets(theme);
-    left + edge
-}
-
-/// The tab strip's band at the top of the content area, and the gap
-/// under it to the panes: floating, its card (the tabs' row with
-/// [`CARD_AROUND_STRIP`] above and below) and one inset, the same gap as
-/// between every card; flush, the row itself and 6 px.
-pub(super) fn strip_band(theme: &Theme) -> (f32, f32) {
-    match &theme.chrome {
-        Some(c) => (size::TAB_STRIP + 2.0 * CARD_AROUND_STRIP, c.inset),
-        None => (size::TAB_STRIP, size::STRIP_TO_PANES),
-    }
-}
-
-/// The strip's band over the panes ([`strip_band`]): floating with the rail, it starts after the window's buttons,
-/// which then sit on the desk beside it rather than in a card.
-pub(super) fn strip_band_rect(w: &Workspace, theme: &Theme, g: &Geometry) -> Rect {
-    let (band_h, under) = strip_band(theme);
-    let band = Rect::new(g.pane_area.x, g.pane_area.y - under - band_h, g.strip_right - g.pane_area.x, band_h);
+/// The strip's band over the panes: with the rail, it starts after the
+/// window's buttons, which then sit on the desk beside it rather than in a
+/// card.
+pub(super) fn strip_band_rect(w: &Workspace, theme: &Theme, places: &Places) -> Rect {
+    let band = places.spot(blocks::TABS).map(|tabs| tabs.content).unwrap_or_default();
     let beside_buttons = match (&theme.chrome, w.win().window_buttons) {
         (Some(c), Some(b)) if w.sidebar_shown() == ShownSidebar::Rail => b.right() + c.inset,
         _ => return band,
@@ -85,25 +67,14 @@ pub(super) fn tab_row(band: Rect, theme: &Theme) -> Rect {
     }
 }
 
-/// The floating sidebar's (or rail's) card: set in from the window's top,
-/// bottom and left.
-pub fn sidebar_card(w: &Workspace, theme: &Theme) -> Option<Rect> {
-    let c = theme.chrome.as_ref()?;
-    let (_, height) = w.win().window;
-    let Some(width) = w.sidebar_shown().width() else {
-        // The rail's card starts level with the panes: the window's
-        // buttons sit on the desk above it, beside the tab strip.
-        let (x, top) = (CARD_SHORT_OF_EDGE + rail_shift(theme), c.inset + strip_band(theme).0 + c.inset);
-        let right = super::sidebar::RAIL - CARD_SHORT_OF_EDGE + rail_shift(theme);
-        return Some(Rect::new(x, top, right - x, (height - top - c.inset).max(0.0)));
-    };
-    let right = width - CARD_SHORT_OF_EDGE;
-    Some(Rect::new(c.inset, c.inset, (right - c.inset).max(0.0), (height - 2.0 * c.inset).max(0.0)))
+/// The floating sidebar's card, or what the rail's chips are in.
+pub(super) fn sidebar_card(places: &Places) -> Rect {
+    places.spot(blocks::SIDEBAR).map(|sidebar| sidebar.content).unwrap_or_default()
 }
 
 /// How much of the window's width the sidebar (or the rail) takes.
-pub(super) fn sidebar_extent(w: &Workspace, theme: &Theme) -> f32 {
-    w.sidebar_shown().width().unwrap_or(super::sidebar::RAIL + rail_shift(theme))
+pub(super) fn sidebar_extent(places: &Places) -> f32 {
+    places.spot(blocks::SIDEBAR).map_or(0.0, |sidebar| sidebar.slot.w)
 }
 
 /// How far the rail moves right when the chrome floats, so its card is
@@ -117,7 +88,7 @@ pub fn rail_shift(theme: &Theme) -> f32 {
 /// strip's.
 pub fn window_buttons_place(theme: &Theme) -> Option<(f32, f32)> {
     let c = theme.chrome.as_ref()?;
-    Some((c.inset + BUTTONS_IN_CARD, c.inset + strip_band(theme).0 / 2.0))
+    Some((c.inset + BUTTONS_IN_CARD, c.inset + look_numbers(theme).strip / 2.0))
 }
 
 /// macOS lays its title bar out again after a window first shows, on a
@@ -188,7 +159,7 @@ pub(super) fn sidebar(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fon
     let side = own.as_ref().unwrap_or(look);
     // The rail has no card of its own: each of its icons is a chip.
     let full = w.sidebar_shown() != ShownSidebar::Rail;
-    let card = sidebar_card(w, look.theme).filter(|_| full);
+    let card = full.then(|| sidebar_card(&s.places));
     if let Some((card, chrome)) = card.zip(look.theme.chrome.as_ref()) {
         s.rect(card, side.theme.ui.window, chrome.radius);
     }

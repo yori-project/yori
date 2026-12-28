@@ -7,29 +7,8 @@ mod panel;
 use super::App;
 use super::scene::{Look, Scene, Target};
 use super::text::Fonts;
-use crate::model::layout::Rect;
 use crate::model::shells::PanelPlace;
-use crate::model::theme::Theme;
 use crate::model::workspace::Workspace;
-
-/// An open shells side panel's width, matching the chat side panel.
-pub const OPEN: f32 = super::chat::OPEN;
-/// Minimum width the panes keep beside the shells panel.
-pub const PANES_KEEP: f32 = super::chat::PANES_KEEP;
-
-/// Reserves room for the shells side panel beside the panes when shown.
-pub fn place(w: &Workspace, theme: &Theme, area: Rect) -> (Rect, Option<PanelPlace>) {
-    if w.shells_shown().is_none() {
-        return (area, None);
-    }
-    let gap = theme.pane.gap;
-    if area.w - OPEN - gap < PANES_KEEP {
-        return (area, Some(PanelPlace::NoRoom));
-    }
-    let panes = Rect::new(area.x, area.y, area.w - OPEN - gap, area.h);
-    let side = Rect::new(panes.right() + gap, area.y, OPEN, area.h);
-    (panes, Some(PanelPlace::Beside(side)))
-}
 
 /// Draws the shells side panel where geometry placed it.
 pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {

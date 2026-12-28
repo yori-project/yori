@@ -25,13 +25,13 @@ pub(in crate::ui) struct Frame<'a> {
 pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
     let ui = &look.theme.ui;
     let clear = look.theme.chrome.as_ref().map_or(ui.window, |c| c.desk);
-    let mut s = Scene { size: w.win().window, clear, ..Scene::default() };
+    let mut s = Scene { size: w.win().window, clear, places: w.places(), ..Scene::default() };
     let g = match w.win().geometry {
         Some(g) => g,
         None => geometry(w, look.theme, look.cell),
     };
     chrome::sidebar(&mut s, w, look, fonts);
-    chrome::in_strip_look(look, |strip_look| tab_strip(&mut s, w, strip_look, fonts, &g));
+    chrome::in_strip_look(look, |strip_look| tab_strip(&mut s, w, strip_look, fonts));
     let rects = w.pane_rects();
     if rects.is_empty() {
         empty(&mut s, w, look, fonts, &g);
@@ -50,7 +50,7 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
             s.unnamed_area(d.rect, Target::Divider(d.path, d.axis));
         }
     }
-    let edge = chrome::sidebar_extent(w, look.theme);
+    let edge = chrome::sidebar_extent(&s.places);
     s.unnamed_area(Rect::new(edge - 3.0, 0.0, 6.0, w.win().window.1), Target::SidebarEdge);
     lifted_pane(&mut s, w, look, fonts, &rects);
     lifted_tab_out(&mut s, w, look, fonts);

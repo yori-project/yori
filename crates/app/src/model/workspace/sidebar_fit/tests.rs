@@ -6,7 +6,6 @@ use crate::model::commands::Command;
 /// (one inset less 4 px at the sidebar's side, one at the other).
 fn window(width: f32) -> T {
     let mut w = connected(None, vec![]);
-    w.content_margins = 16.0;
     w.set_window((width, 800.0), None);
     w
 }

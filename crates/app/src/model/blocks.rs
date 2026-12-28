@@ -138,6 +138,8 @@ pub struct Sides {
 pub enum Ask {
     /// It isn't shown.
     Closed,
+    /// To be as long as its tree says.
+    Usual,
     /// To be folded, whatever room there is.
     Folded,
     /// To be this long, between its least and its most.

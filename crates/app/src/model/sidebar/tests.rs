@@ -1,10 +1,11 @@
 //! Tests of the sidebar's rows: what is listed, in what order and how far down, and what rows say.
 
 use super::*;
+use crate::model::blocks::{AGENTS, MACHINES, PANES};
 use crate::model::keymap::{Keymap, Platform};
 use crate::model::machines::tests_support::fingerprint;
 use crate::model::sidebar_top::rows_top;
-use crate::model::sidebar_top::{LOGO_ROW, PANES_TOP, ROWS_TOP, ROWS_TOP_MOST};
+use crate::model::sidebar_top::{LOGO_ROW, ROWS_TOP_MOST};
 use yori_client::Role;
 use yori_client::SessionId;
 use yori_client::agents::State;
@@ -161,7 +162,7 @@ fn machines_then_their_sessions_then_shared_with_you_then_agents() {
     w.on_machine_sessions(&build, vec![session("deploy", &[("d/1", TerminalState::Running)])]);
     let (plain, total) = super::agent_rows(&w);
     assert!(plain.is_empty() && total == 0.0);
-    assert_eq!(split(&w, 800.0).agents, 0.0, "no panel, all the room the machines'");
+    assert_eq!(w.places().spot(AGENTS), None, "no panel, all the room the machines'");
 }
 
 #[test]
@@ -383,45 +384,43 @@ fn the_agents_panel_grows_up_from_the_foot_then_keeps_its_share_and_scrolls() {
     };
     // A few agents: the panel is as tall as its rows, at the foot.
     w.on_machine_sessions(&build, agents(2));
-    let height = 2000.0;
+    w.win_mut().window.1 = 2000.0;
+    let slots = |w: &Workspace| [MACHINES, AGENTS].map(|id| w.places().spot(id).unwrap().slot);
     let (_, total) = agent_rows(&w);
-    let sp = split(&w, height);
-    assert_eq!(sp.agents, total);
-    assert_eq!(sp.agents_top + sp.agents, ROWS_TOP + view_height(ROWS_TOP, height), "at the foot");
-    assert!(sp.machines + SECTION_GAP + sp.agents <= view_height(ROWS_TOP, height) + 0.01);
+    let [machines, agents_at] = slots(&w);
+    assert_eq!((agents_at.h, agents_at.bottom()), (total, 2000.0 - FOOTER), "at the foot");
+    assert_eq!(machines.bottom(), agents_at.y);
     // Many: it meets the machines' rows and keeps its share, scrolling.
     w.on_machine_sessions(&build, agents(200));
-    let sp = split(&w, 800.0);
-    let (_, total) = agent_rows(&w);
-    assert!(total > sp.agents, "its rows scroll in it");
-    assert!((sp.agents - view_height(ROWS_TOP, 800.0) * AGENTS_SHARE).abs() < 0.01, "{sp:?}");
     w.win_mut().window.1 = 800.0;
-    w.scroll_sidebar_at(sp.agents_top + 10.0, 100.0);
+    let [machines, agents_at] = slots(&w);
+    let (_, total) = agent_rows(&w);
+    assert!(total > agents_at.h, "its rows scroll in it");
+    let shared = 800.0 - FOOTER - machines.y;
+    assert!((agents_at.h - shared * 0.4).abs() < 0.01, "{agents_at:?}");
+    w.scroll_sidebar_at(agents_at.y + 10.0, 100.0);
     assert_eq!((w.win().agents_scroll, w.win().sidebar_scroll), (100.0, 0.0), "the wheel over the panel scrolls it");
 }
 
 #[test]
 fn the_rows_start_level_with_the_panes_and_below_the_window_buttons() {
-    // Under the logo's row, itself where the panes' cards start: the
-    // content area's 8 px, the 30 px strip and 6 px.
     let mut w = workspace();
-    assert_eq!(ROWS_TOP, PANES_TOP + LOGO_ROW);
-    assert_eq!(rows_top(&w), ROWS_TOP, "no window buttons over the window");
+    let top = |w: &Workspace| rows_top(w, &w.outside());
+    let level = w.outside().spot(PANES).unwrap().content.y + LOGO_ROW;
+    assert_eq!(top(&w), level, "no window buttons over the window");
     // macOS's window buttons, as measured: 28 px high from the top,
     // well above the rows.
     w.win_mut().window_buttons = Some(crate::model::layout::Rect::new(7.0, 0.0, 70.0, 28.0));
-    assert_eq!(rows_top(&w), ROWS_TOP, "clear of buttons 28 px high");
+    assert_eq!(top(&w), level, "clear of buttons 28 px high");
     // Buttons reaching lower push the logo and the rows down, the logo
     // 8 px under them.
-    w.win_mut().window_buttons = Some(crate::model::layout::Rect::new(7.0, 10.0, 70.0, 30.5));
-    assert_eq!(rows_top(&w), 49.0 + LOGO_ROW);
-    let top = rows_top(&w);
-    let sp = split(&w, 900.0);
-    assert_eq!(sp.agents_top + sp.agents, top + view_height(top, 900.0), "the view starts where the rows do");
+    w.win_mut().window_buttons = Some(crate::model::layout::Rect::new(7.0, 20.0, 70.0, 30.5));
+    assert_eq!(top(&w), 59.0 + LOGO_ROW);
+    assert_eq!(w.places().spot(MACHINES).unwrap().slot.y, top(&w), "the view starts where the rows do");
     // A mismeasure far down the window moves them no further than
-    // twice the usual top.
+    // the lowest they go.
     w.win_mut().window_buttons = Some(crate::model::layout::Rect::new(7.0, 400.0, 70.0, 28.0));
-    assert_eq!(rows_top(&w), ROWS_TOP_MOST);
+    assert_eq!(top(&w), ROWS_TOP_MOST);
 }
 
 #[test]

@@ -15,15 +15,15 @@ use crate::model::commands::Command;
 use crate::model::layout::{Rect, TabId};
 use crate::model::strip;
 use crate::model::theme::Rgba;
-use crate::model::workspace::{Geometry, Group, Workspace};
+use crate::model::workspace::{Group, Workspace};
 use crate::ui::chrome;
 use crate::ui::mic_pill::{self, MicPillPlan};
 use crate::ui::text::{Face, Fonts};
 use crate::ui::top_bar_actions::{self, StripBudget, TopBarPlan};
 use tab::PlacedTab;
 
-pub(super) fn tab_strip(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, g: &Geometry) {
-    let band = chrome::strip_band_rect(w, look.theme, g);
+pub(super) fn tab_strip(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
+    let band = chrome::strip_band_rect(w, look.theme, &s.places);
     // Floating, the strip's card goes under its tabs once they're placed.
     let card_under = s.items.len();
     let mut strip = TabStrip::new(s, fonts, w, look, band);
