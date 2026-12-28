@@ -55,7 +55,7 @@ impl App {
     }
     fn live_source(&self) -> Option<(&Pane, Rect)> {
         let w = &self.workspace;
-        let pane = w.panes.get(&w.layout.focused()?)?;
+        let pane = w.panes.get(&w.keyboard_pane()?)?;
         let (_, rect) = w.pane_rects().into_iter().find(|(id, _)| *id == pane.id)?;
         let area = w.win().geometry?.terminal_rect(rect);
         if pane.status != Status::Live || self.over_panel(area.x, area.y) {

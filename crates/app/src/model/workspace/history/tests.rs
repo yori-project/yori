@@ -29,7 +29,7 @@ fn entry(n: u64) -> HistoryEntry {
 fn opened() -> (T, PaneId, PaneId, u64) {
     let (mut w, pane) = connected_one();
     w.run(Command::SessionHistory, &[]).unwrap();
-    let tab = w.layout.focused().unwrap();
+    let tab = w.layout.stored_focus().unwrap();
     assert_ne!(tab, pane);
     let asked = histories(w.take_effects());
     let local = w.machines.local_id().clone();
@@ -72,7 +72,7 @@ fn the_history_opens_as_a_tab_in_its_sessions_group_once_and_closing_it_stops_he
     // Opening it again goes to it.
     w.focus(pane);
     w.run(Command::SessionHistory, &[]).unwrap();
-    assert_eq!(w.layout.focused(), Some(tab));
+    assert_eq!(w.layout.stored_focus(), Some(tab));
     assert!(histories(w.take_effects()).is_empty(), "nothing read again");
     assert_eq!(w.history.len(), 1);
     // The read comes back; closing the tab stops hearing its machine.
@@ -152,7 +152,7 @@ fn a_member_is_not_offered_the_history_and_is_told_why_without_asking() {
     let why = "only an owner of kai-box reads its sessions' history".to_string();
     assert_eq!(w.run(Command::SessionHistory, &[]).in_english(), Err(why.clone()));
     assert!(w.history.is_empty() && w.take_effects().is_empty(), "nothing is asked of kai-box");
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     assert_eq!(w.panes[&pane].announcement().map(|a| a.says.whole().in_english()), Some(why), "said whole in the pane");
     // An Owner of build is offered it.
     w.on_machine_reach(&build, Reach::online(std::time::Duration::from_millis(3)));

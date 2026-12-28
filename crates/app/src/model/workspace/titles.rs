@@ -27,24 +27,24 @@ impl Workspace {
     pub fn tab_title(&self, tab: TabId) -> Said {
         let theirs = |name: &str| Theirs::name(strip::tab_title(name)).into();
         let Some(t) = self.layout.tab(tab) else { return panes::terminal().into() };
-        if self.settings_tab == Some(t.focus) {
+        if self.settings_tab == Some(t.stored_focus()) {
             return commands::settings().into();
         }
-        if self.is_agents_view(t.focus) {
+        if self.is_agents_view(t.stored_focus()) {
             return panes::agents().into();
         }
-        if let Some(v) = self.viewers.get(&t.focus) {
+        if let Some(v) = self.viewers.get(&t.stored_focus()) {
             return theirs(&v.name());
         }
-        if let Some(b) = self.browsers.panes.get(&t.focus) {
+        if let Some(b) = self.browsers.panes.get(&t.stored_focus()) {
             return theirs(&b.display_title());
         }
-        if let Some(title) = self.view_title(t.focus) {
+        if let Some(title) = self.view_title(t.stored_focus()) {
             return title;
         }
-        let Some(pane) = self.panes.get(&t.focus) else { return panes::terminal().into() };
+        let Some(pane) = self.panes.get(&t.stored_focus()) else { return panes::terminal().into() };
         // An SSH run's tab is named for what it does.
-        if let Some(run) = self.connect.run.as_ref().filter(|r| r.pane == t.focus) {
+        if let Some(run) = self.connect.run.as_ref().filter(|r| r.pane == t.stored_focus()) {
             return panes::adding(Theirs::address(&run.dest)).into();
         }
         if pane.title.as_ref().is_some_and(|t| !t.trim().is_empty()) {

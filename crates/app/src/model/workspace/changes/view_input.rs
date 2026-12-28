@@ -105,7 +105,7 @@ impl Workspace {
     /// commit message while it's being written.
     pub fn git_field_open(&self) -> bool {
         let field = |v: &View| v.editing || v.actions.field.is_some() || v.actions.over.is_some();
-        self.win().switcher.is_some() || self.layout.focused().and_then(|p| self.changes.get(&p)).is_some_and(field)
+        self.win().switcher.is_some() || self.keyboard_pane().and_then(|p| self.changes.get(&p)).is_some_and(field)
     }
 
     /// A paste into [`Workspace::git_field_open`]'s field: its first
@@ -119,7 +119,7 @@ impl Workspace {
         if self.paste_into_git_actions(line) {
             return true;
         }
-        let Some(pane) = self.layout.focused() else { return false };
+        let Some(pane) = self.keyboard_pane() else { return false };
         match self.changes.get_mut(&pane).filter(|v| v.editing) {
             Some(v) => {
                 let room = MESSAGE.saturating_sub(v.message.chars().count());
@@ -135,7 +135,7 @@ impl Workspace {
     /// message field has the keyboard, keys type there; otherwise a few
     /// plain keys move and stage (provisional).
     pub fn changes_key(&mut self, key: Option<&str>, text: &str) -> bool {
-        let Some(pane) = self.layout.focused().filter(|p| self.changes.contains_key(p)) else { return false };
+        let Some(pane) = self.keyboard_pane().filter(|p| self.changes.contains_key(p)) else { return false };
         let editing = self.changes[&pane].editing;
         if editing {
             let v = self.changes.get_mut(&pane).expect("checked");

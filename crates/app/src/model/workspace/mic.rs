@@ -103,7 +103,7 @@ impl Workspace {
     /// has focus in the active window (called on focus, tab, pane, presence,
     /// and machine state changes).
     pub fn mic_reconcile(&mut self) {
-        if self.mic.testing_meter && self.layout.focused() != self.settings_tab {
+        if self.mic.testing_meter && self.keyboard_pane() != self.settings_tab {
             self.mic.testing_meter = false;
             self.mic.push_capture(MicCommand::CloseCapture);
         }
@@ -111,7 +111,7 @@ impl Workspace {
             return;
         }
         if let Some((blocked, _)) = &self.mic.blocked_pane
-            && self.layout.focused() != Some(*blocked)
+            && self.keyboard_pane() != Some(*blocked)
         {
             self.mic.blocked_pane = None;
         }
@@ -150,7 +150,7 @@ impl Workspace {
     }
 
     fn focused_mic_eligibility(&self) -> Eligibility {
-        let Some(pane_id) = self.layout.focused() else {
+        let Some(pane_id) = self.keyboard_pane() else {
             return Eligibility::Paused(PauseReason::NonTerminal);
         };
         if let Some((blocked, reason)) = &self.mic.blocked_pane

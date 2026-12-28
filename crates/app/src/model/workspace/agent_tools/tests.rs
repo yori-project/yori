@@ -20,7 +20,7 @@ fn opened(session: yori_client::Session) -> (T, PaneId) {
     w.take_effects();
     w.win_mut().window_focused = true;
     w.win_mut().window_shown = true;
-    let host = w.layout.focused().unwrap();
+    let host = w.layout.stored_focus().unwrap();
     (w, host)
 }
 
@@ -47,7 +47,7 @@ fn helper_uses_ancestor_without_inheriting_its_focus_and_local_divider_stays_loc
     let pane = ask(&mut w, 11, OpenFile { focus: Some(true), ..file("one") });
     assert!(!w.tab_bell(w.layout.active().unwrap().id));
     assert_eq!(w.viewer_host(pane), Some((host, 0.5)));
-    assert_eq!(w.layout.focused(), Some(host));
+    assert_eq!(w.layout.stored_focus(), Some(host));
     assert!(w.pane_lifts(host));
     assert!(!crate::model::panebar::bar(&w, &w.panes[&host]).to_tab);
     assert!(!w.pane_lifts(pane));
@@ -66,9 +66,9 @@ fn helper_uses_ancestor_without_inheriting_its_focus_and_local_divider_stays_loc
 fn second_file_preserves_focus_and_orphans_keep_edits() {
     let (mut w, host) = opened(session());
     let a = ask(&mut w, 10, OpenFile { focus: Some(true), ..file("one") });
-    assert_eq!(w.layout.focused(), Some(a));
+    assert_eq!(w.layout.stored_focus(), Some(a));
     let b = ask(&mut w, 10, file("two"));
-    assert_eq!(w.layout.focused(), Some(a));
+    assert_eq!(w.layout.stored_focus(), Some(a));
     assert_eq!(w.viewer_host(a), None);
     assert_eq!(w.viewer_host(b), Some((host, 0.5)));
     w.on_read(b, Ok(read("one\ntwo\nthree", 1)));
@@ -76,7 +76,7 @@ fn second_file_preserves_focus_and_orphans_keep_edits() {
     w.close_pane(host).unwrap();
     assert!(w.viewer_host(b).is_none());
     assert!(w.viewers[&b].is_dirty());
-    assert_eq!(w.layout.focused(), Some(a));
+    assert_eq!(w.layout.stored_focus(), Some(a));
 }
 
 #[test]
@@ -93,7 +93,7 @@ fn closing_a_viewer_never_ends_its_terminal() {
     w.close_pane(pane).unwrap();
     w.answer(true);
     assert!(w.viewers.is_empty());
-    assert_eq!(w.layout.focused(), Some(host));
+    assert_eq!(w.layout.stored_focus(), Some(host));
     assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::EndChecked { .. })));
 }
 
@@ -107,7 +107,7 @@ fn focused_orphan_keeps_its_window_and_clean_background_orphan_closes() {
         }
         w.close_pane(host).unwrap();
         assert_eq!(w.viewers.contains_key(&pane), focused);
-        assert_eq!(w.layout.focused() == Some(pane), focused);
+        assert_eq!(w.layout.stored_focus() == Some(pane), focused);
         assert!(w.viewer_host(pane).is_none());
     }
 }
@@ -123,7 +123,7 @@ fn zoom_blocks_focus_and_shared_narrow_and_missing_hosts_use_tabs() {
     w.toggle_zoom(None).unwrap();
     assert!(!w.tab_bell(w.layout.active().unwrap().id));
     let mut g = w.win().geometry.unwrap();
-    g.pane_area.w = 200.;
+    g.pane_area.as_mut().unwrap().w = 200.;
     w.set_geometry(g);
     let narrow = ask(&mut w, 10, file("narrow"));
     assert_eq!(w.viewer_host(narrow), None);
@@ -133,7 +133,7 @@ fn zoom_blocks_focus_and_shared_narrow_and_missing_hosts_use_tabs() {
     for id in [10, 12] {
         let tab = ask(&mut w, id, file(&id.to_string()));
         assert_eq!(w.viewer_host(tab), None);
-        assert_eq!(w.layout.focused(), Some(host));
+        assert_eq!(w.layout.stored_focus(), Some(host));
     }
     assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Resize { .. })));
 }
@@ -150,7 +150,7 @@ fn reasks_coalesce_and_unchanged_reads_jump_without_replacing_text() {
     assert!(w.viewers[&pane].reading);
     w.on_read(pane, Ok(Read { doc: None, ..read("", 1) }));
     let v = &w.viewers[&pane];
-    assert_eq!(w.layout.focused(), Some(host));
+    assert_eq!(w.layout.stored_focus(), Some(host));
     assert_eq!(v.highlight_lines, Some((89, v.doc().unwrap().lines.len() - 1)));
     assert_eq!(v.top, 89 - v.rows / 3);
     assert_eq!(v.selection_text(), None);
@@ -185,19 +185,19 @@ fn other_windows_and_overlays_do_not_lose_focus() {
     w.enter(first);
     w.take_raise();
     w.enter(first);
-    let before = w.layout.focused();
+    let before = w.layout.stored_focus();
     let pane = ask(&mut w, 10, OpenFile { focus: Some(true), placement: OpenPlacement::Tab, ..file("one") });
     assert_eq!(w.layout.window_of_pane(pane), Some(other));
-    assert_eq!(w.layout.focused(), before);
+    assert_eq!(w.layout.stored_focus(), before);
     assert_eq!(w.take_raise(), None);
-    assert_eq!(w.layout.active_in(other).unwrap().focus, host);
+    assert_eq!(w.layout.active_in(other).unwrap().stored_focus(), host);
     assert_eq!(w.viewers[&pane].place.as_ref(), w.place_of_pane(host));
     w.enter(other);
     w.win_mut().window_focused = true;
     w.win_mut().window_shown = true;
     w.connect.open = true;
     let split = ask(&mut w, 10, OpenFile { focus: Some(true), ..file("two") });
-    assert_eq!(w.layout.focused(), Some(host));
+    assert_eq!(w.layout.stored_focus(), Some(host));
     assert_eq!(w.viewer_host(split), Some((host, 0.5)));
 }
 
@@ -210,7 +210,7 @@ fn sharing_a_session_releases_local_leaves_and_never_serializes_a_viewer() {
     listed.iter_mut().find(|s| s.name == "work").unwrap().shared = true;
     Workspace::on_sessions(&mut w, listed);
     assert_eq!(w.viewer_host(pane), None);
-    assert_eq!(w.layout.focused(), Some(pane));
+    assert_eq!(w.layout.stored_focus(), Some(pane));
     assert_eq!(w.layout.tab_of(host).unwrap().root.panes(), [host]);
     assert!(w.presentation.splits.is_empty());
 }
@@ -246,7 +246,7 @@ fn root_resolution_keeps_one_changes_tab_and_its_draft() {
         read.status_mut().root = "/work".into();
         let job = GitJob::Changes { folder: folder.into(), compare: Compare::Uncommitted };
         w.on_git_done(Some(pane), &machine, job, Ok(GitDone::Changes(ChangesRead::Repository(Box::new(read)))));
-        assert_eq!(w.layout.focused(), Some(host));
+        assert_eq!(w.layout.stored_focus(), Some(host));
         if folder == "/work" {
             w.changes.get_mut(&pane).unwrap().message = "draft".into();
         }
@@ -362,10 +362,10 @@ fn a_standalone_viewer_does_not_override_a_pending_tab_selection() {
     let (mut w, host) = opened(session());
     let tab = w.layout.tab_of(host).unwrap().id;
     let pane = ask(&mut w, 10, OpenFile { placement: OpenPlacement::Tab, focus: Some(true), ..file("one") });
-    assert_eq!(w.layout.focused(), Some(pane));
+    assert_eq!(w.layout.stored_focus(), Some(pane));
     w.strip.selected = Some(w.strip.tab_keys[&tab].clone());
     w.rebuild();
-    assert_eq!(w.layout.focused(), Some(host));
+    assert_eq!(w.layout.stored_focus(), Some(host));
 }
 
 #[test]

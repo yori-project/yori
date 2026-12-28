@@ -362,7 +362,7 @@ impl Workspace {
 
     /// Remember the session of the pane focused now, most recent first.
     pub(in super::super) fn note_used(&mut self) {
-        let Some(place) = self.layout.focused().and_then(|p| self.place_of_pane(p).cloned()) else { return };
+        let Some(place) = self.layout.stored_focus().and_then(|p| self.place_of_pane(p).cloned()) else { return };
         if self.recent_places.first() == Some(&place) {
             return;
         }

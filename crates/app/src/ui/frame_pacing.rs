@@ -29,7 +29,7 @@ impl App {
     pub(super) fn blink_wanted(&self, now: Instant) -> bool {
         self.ui().focused
             && now.duration_since(self.activity) < self.blink_for
-            && self.workspace.layout.focused().and_then(|p| self.workspace.panes.get(&p)).is_some_and(|p| {
+            && self.workspace.keyboard_pane().and_then(|p| self.workspace.panes.get(&p)).is_some_and(|p| {
                 let c = p.frame.cursor;
                 p.is_driving() && p.status.takes_keys() && c.blinking && c.visible && c.position.is_some()
             })

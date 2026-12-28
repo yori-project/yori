@@ -72,7 +72,7 @@ impl Workspace {
                 if self.quick_actions.paste_reading || self.is_pasting() {
                     return Err("a paste is still being sent".into());
                 }
-                self.send_command(pane, &snippet.command);
+                self.send_command(pane, &snippet.command).map_err(|why| self.languages.show(&why).text().to_owned())?;
                 Ok(QuickOutcome::SentToPane(pane))
             }
             QuickSnippetPlan::OpenOn { machine, opens } => {

@@ -110,7 +110,7 @@ impl Workspace {
     /// focused, or its tab shown, in this window.
     fn in_front(&self, scope: &Scope) -> bool {
         match scope {
-            Scope::Pane(p) | Scope::End(p) => self.layout.focused() == Some(*p),
+            Scope::Pane(p) | Scope::End(p) => self.keyboard_pane() == Some(*p),
             Scope::Tab { tab, .. } => self.layout.active().map(|t| t.id) == Some(*tab),
             Scope::Shell { .. } => true,
         }

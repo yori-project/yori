@@ -79,7 +79,7 @@ fn setup_remote_workspace() -> (Workspace, MachineId) {
 
 fn open_remote_pane(w: &mut Workspace, studio: &MachineId, tid: &str, name: &str) -> crate::model::layout::PaneId {
     w.open_session("s1", Some(studio)).unwrap();
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     let p = w.panes.get_mut(&pane).unwrap();
     p.machine = studio.clone();
     p.terminal = Some(TerminalId::new(tid));
@@ -146,6 +146,21 @@ fn global_toggle_follows_focus_pauses_on_ineligible_and_suppresses_echo() {
     w.panes.get_mut(&p1).unwrap().terminal = Some(TerminalId::new("t3"));
     let _ = w.take_effects();
     assert_eq!(w.mic_global_state(), MicState::Paused(PauseReason::TerminalNotReady));
+}
+
+#[test]
+fn a_live_microphone_pauses_while_its_pane_isnt_on_screen() {
+    use crate::model::blocks::{Block, Holds, Node};
+    let (mut w, studio) = setup_remote_workspace();
+    let pane = open_remote_pane(&mut w, &studio, "t1", "agent-a");
+    w.run(Command::MicToggle, &[]).unwrap();
+    let _ = w.take_effects();
+    w.on_mic_started(pane, Ok(MicStartedInfo { alsa_pulse_plugin: true, shared_machine_editors: false }));
+    let shown = std::mem::replace(&mut w.blocks, Node::new("list", Holds::Block(Block::Machines)).into());
+    assert!(w.take_effects().contains(&Effect::Mic(MicEffect::Stop { pane })));
+    assert_eq!(w.mic_global_state(), MicState::Paused(PauseReason::NonTerminal));
+    w.blocks = shown;
+    assert!(w.take_effects().iter().any(|e| matches!(e, Effect::Mic(MicEffect::Start { .. }))));
 }
 
 #[test]

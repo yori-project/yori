@@ -38,7 +38,7 @@ fn opened(read: Changes) -> (T, PaneId) {
     let (mut w, pane) = connected_one();
     live(&mut w, pane, "/r");
     w.run(Command::Git(Git::OpenChanges), &[]).unwrap();
-    let view = w.layout.focused().unwrap();
+    let view = w.layout.stored_focus().unwrap();
     let local = w.machines.local_id().clone();
     let job = GitJob::Changes { folder: "/r".into(), compare: Compare::Uncommitted };
     w.on_git_done(Some(view), &local, job, Ok(GitDone::Changes(ChangesRead::Repository(Box::new(read)))));

@@ -24,8 +24,7 @@ pub(super) fn quick_actions_json(w: &Workspace) -> Value {
     let top_bar: Vec<Value> =
         w.quick_buttons(Surface::TopBar, &PressedAt::TopBar).into_iter().map(button_json).collect();
     let pane_bar: Vec<Value> = w
-        .layout
-        .focused()
+        .keyboard_pane()
         .filter(|pane| w.panes.contains_key(pane))
         .map(|pane| w.quick_buttons(Surface::PaneBar, &PressedAt::PaneBar(pane)).into_iter().map(button_json).collect())
         .unwrap_or_default();

@@ -534,7 +534,7 @@ fn a_click_goes_to_its_pane_and_one_no_longer_listed_opens_the_agents_view() {
     let ops = lists(&mut w, &bot);
     let Some(Op::Show { note, .. }) = ops.first() else { panic!("{ops:?}") };
     w.notification_clicked(note.id).unwrap();
-    let focused = w.layout.focused().and_then(|p| w.panes.get(&p)).and_then(|p| p.terminal.clone());
+    let focused = w.layout.stored_focus().and_then(|p| w.panes.get(&p)).and_then(|p| p.terminal.clone());
     assert_eq!(focused, Some(TerminalId::new("bot")));
     assert_eq!((w.notifications.clicked, w.notifications.withdrawn), (1, 0));
     assert!(w.notification_clicked(note.id).is_err(), "it's gone");
@@ -563,7 +563,7 @@ fn a_click_goes_to_its_pane_and_one_no_longer_listed_opens_the_agents_view() {
     bot.state = AgentState::Working;
     assert_eq!(withdrawn(&lists(&mut w, &bot)), 1);
     w.notification_clicked(id).unwrap();
-    let focused = w.layout.focused().and_then(|p| w.panes.get(&p)).and_then(|p| p.terminal.clone());
+    let focused = w.layout.stored_focus().and_then(|p| w.panes.get(&p)).and_then(|p| p.terminal.clone());
     assert_eq!(focused, Some(TerminalId::new("bot")));
     assert!(w.notification_clicked(id).is_err(), "once");
     // Gone by the person's hand: nothing to withdraw.
@@ -739,7 +739,7 @@ fn a_click_on_a_programs_own_from_a_plain_shell_goes_to_its_pane() {
     let ops = w.notifications.take();
     let [Op::Show { note, .. }] = ops.as_slice() else { panic!("{ops:?}") };
     w.notification_clicked(note.id).unwrap();
-    assert_eq!(w.layout.focused(), Some(a), "its pane, focused");
+    assert_eq!(w.layout.stored_focus(), Some(a), "its pane, focused");
     assert_eq!(w.viewed_tab(), Some(super::super::bell::tests::tab_of(&w, a)));
 }
 

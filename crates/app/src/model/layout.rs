@@ -156,7 +156,25 @@ pub struct Tab {
     /// Its panes.
     pub root: Node,
     /// The pane with focus; always one of `root`'s.
-    pub focus: PaneId,
+    focus: PaneId,
+}
+
+impl Tab {
+    /// A tab of `root`, with focus on `focus`, one of its panes.
+    pub fn new(id: TabId, root: Node, focus: PaneId) -> Tab {
+        Tab { id, root, focus }
+    }
+
+    /// Give `pane`, one of its own, the focus.
+    pub fn focus_on(&mut self, pane: PaneId) {
+        self.focus = pane;
+    }
+
+    /// The pane with focus, on screen or not
+    /// ([`Layout::stored_focus`]).
+    pub fn stored_focus(&self) -> PaneId {
+        self.focus
+    }
 }
 
 /// Every tab of every window, in strip order; which window holds each, and

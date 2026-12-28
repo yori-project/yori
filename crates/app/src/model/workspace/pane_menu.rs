@@ -269,8 +269,8 @@ impl Workspace {
         let selection = self.selection_text().is_some();
         // What Echo would read: the selection, or the program's own copy.
         let echoes =
-            selection || self.layout.focused().and_then(|p| self.panes.get(&p)).is_some_and(|p| p.echo_copy.is_some());
-        let typing = self.layout.focused().is_some_and(|p| self.takes_typing(p));
+            selection || self.keyboard_pane().and_then(|p| self.panes.get(&p)).is_some_and(|p| p.echo_copy.is_some());
+        let typing = self.keyboard_pane().is_some_and(|p| self.takes_typing(p));
         let key = |c: Command| self.keymap.label(c).unwrap_or_default();
         let item = |action: PaneMenuAction, dimmed: bool, divided: bool| {
             let key = match action {

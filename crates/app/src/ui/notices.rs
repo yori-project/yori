@@ -248,7 +248,7 @@ impl App {
             for key in self.keys.iter_mut().filter(|k| k.0 == pane) {
                 key.2 = true;
             }
-            if self.workspace.layout.active_in(window).map(|t| t.focus) == Some(pane) {
+            if self.workspace.layout.active_in(window).map(|t| t.stored_focus()) == Some(pane) {
                 self.active();
             }
             // A keypress's echo: drawn in the next frame, now. Consuming

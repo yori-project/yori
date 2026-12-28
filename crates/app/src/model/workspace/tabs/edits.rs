@@ -225,7 +225,7 @@ impl Workspace {
         };
         let about = about.or_else(|| {
             let tab = self.layout.tabs().iter().find(|t| self.place_of_tab(t.id) == Some(&done.place))?;
-            Some(tab.focus)
+            Some(tab.stored_focus())
         });
         match about.and_then(|p| self.panes.get_mut(&p)) {
             Some(p) => p.refused = Some((why, std::time::Instant::now())),

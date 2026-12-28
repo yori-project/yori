@@ -38,8 +38,7 @@ pub(super) fn session_row(
     let base = text_size(look);
     let small = base * 11.0 / 13.0;
     let selected = w
-        .layout
-        .focused()
+        .keyboard_pane()
         .and_then(|p| w.panes.get(&p))
         .is_some_and(|p| p.machine == m.id && p.session.as_ref() == Some(&session.id));
     let target = Target::Session { machine: m.id.clone(), session: session.id.clone() };
@@ -134,8 +133,7 @@ pub(super) fn shared_row(
     let target = Target::Shared { machine: m.id.clone(), session: session.clone() };
     let leave = Target::LeaveShared { machine: m.id.clone(), session: session.clone() };
     let selected = w
-        .layout
-        .focused()
+        .keyboard_pane()
         .and_then(|p| w.panes.get(&p))
         .is_some_and(|p| p.machine == m.id && p.session.as_ref() == Some(session));
     let hovered = look.hover.as_ref() == Some(&target) || look.hover.as_ref() == Some(&leave);

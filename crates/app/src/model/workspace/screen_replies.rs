@@ -18,7 +18,7 @@ impl Workspace {
             pane.set_setup(&setup);
             let report = if changed { pane.screen.color_scheme_report() } else { None };
             if let Some(report) = report {
-                self.send_to(id, report, false);
+                self.report_to(id, report);
             }
         }
         self.setup = setup;
@@ -71,7 +71,7 @@ impl Workspace {
             }
         }
         if !out.is_empty() {
-            self.send_to(pane, out, false);
+            self.report_to(pane, out);
         }
     }
 }

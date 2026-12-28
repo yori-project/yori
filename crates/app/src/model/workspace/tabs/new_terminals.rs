@@ -17,9 +17,17 @@ use std::path::PathBuf;
 use yori_client::{Axis as SAxis, PaneId as SPaneId, SessionId, StartTerminal, Started, TabId as STabId, TerminalId};
 
 impl Workspace {
+    /// A pane on `machine` that shows nothing yet.
+    pub(in super::super) fn new_pane_on(&self, id: PaneId, machine: MachineId) -> crate::model::pane::Pane {
+        let mut pane = crate::model::pane::Pane::new(id, yori_client::Size::new(80, 24));
+        pane.set_setup(&self.setup);
+        pane.machine = machine;
+        pane
+    }
+
     /// The focused pane's session and its id there, and the tab's.
     fn focused_key(&self) -> Option<(Place, SPaneId, STabId)> {
-        let pane = self.layout.focused()?;
+        let pane = self.layout.stored_focus()?;
         let (place, sp) = self.strip.pane_keys.get(&pane)?.clone();
         let tab = self.layout.active().and_then(|t| self.tab_key(t.id))?;
         Some((place, sp, tab))
@@ -229,7 +237,7 @@ impl Workspace {
     /// is in its session's structure: the refusal `split` would give,
     /// with nothing changed (the pane menu dims a split by it).
     pub(in super::super) fn split_check(&self, axis: Axis) -> Result<(Place, SPaneId), Said> {
-        let Some(focused) = self.layout.focused() else { return Err(refusals::no_pane().into()) };
+        let Some(focused) = self.layout.stored_focus() else { return Err(refusals::no_pane().into()) };
         if self.settings_tab == Some(focused) {
             return Err(refusals::cant_split().into());
         }
@@ -301,9 +309,14 @@ impl Workspace {
                     let (from, to) = (place.clone(), real.clone());
                     self.rekey_maps(|p| *p == from, |_| to.clone());
                 }
+                let has_a_place = self.has_a_place(pane);
                 if let Some(p) = self.panes.get_mut(&pane) {
                     p.terminal = Some(started.terminal.clone());
                     p.session = Some(started.session.clone());
+                }
+                if let Some(p) = self.panes.get_mut(&pane).filter(|_| !has_a_place) {
+                    p.status = Status::Waiting(refusals::not_shown_yet().into());
+                } else if let Some(p) = self.panes.get_mut(&pane) {
                     p.status = Status::Attaching;
                     p.attach_sent = true;
                     let (session, machine) = (p.session.clone(), p.machine.clone());

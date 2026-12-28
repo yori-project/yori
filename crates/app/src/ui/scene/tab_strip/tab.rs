@@ -119,16 +119,16 @@ impl TabStrip<'_, '_> {
             // The echo mark: a speaker in the
             // icon's place while the voice reads from this tab.
             speaker(s, icon.x, icon.y, TAB_MARK, ink.dim(ui.accent));
-        } else if tab_of.is_some_and(|t| w.settings_tab == Some(t.focus)) {
+        } else if tab_of.is_some_and(|t| w.settings_tab == Some(t.stored_focus())) {
             cog(s, cx, cy, 11.0, colour);
-        } else if tab_of.is_some_and(|t| w.is_agents_view(t.focus)) {
+        } else if tab_of.is_some_and(|t| w.is_agents_view(t.stored_focus())) {
             // The Agents view's: the agents section's two eyes.
             crate::ui::sidebar::agents_icon(s, icon.x - 1.0, icon.y - 1.0, TAB_MARK + 2.0, colour);
-        } else if tab_of.is_some_and(|t| w.history.contains_key(&t.focus)) {
+        } else if tab_of.is_some_and(|t| w.history.contains_key(&t.stored_focus())) {
             crate::ui::history::clock_icon(s, cx, cy, TAB_MARK, colour);
-        } else if tab_of.is_some_and(|t| w.worktrees.views.contains_key(&t.focus)) {
+        } else if tab_of.is_some_and(|t| w.worktrees.views.contains_key(&t.stored_focus())) {
             crate::ui::changes::branch_icon(s, cx, cy, TAB_MARK, colour);
-        } else if tab_of.is_some_and(|t| w.viewers.contains_key(&t.focus)) {
+        } else if tab_of.is_some_and(|t| w.viewers.contains_key(&t.stored_focus())) {
             crate::ui::files::file_icon(s, icon.x - 0.5, icon.y - 0.5, 13.0, colour);
         } else if let Some((_, mut mark)) = w.tab_mark(tab) {
             // The program's mark, as its pane bar's but not dulled.

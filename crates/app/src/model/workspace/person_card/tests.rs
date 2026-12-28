@@ -158,7 +158,7 @@ fn a_history_entry_made_at_the_machines_own_socket_is_an_owners_with_no_buttons(
     use yori_client::{Happened, HistoryEntry, HistoryPage};
     let (mut w, _) = watched(&[(2, "kai")]);
     w.run(Command::SessionHistory, &[]).unwrap();
-    let tab = w.layout.focused().unwrap();
+    let tab = w.layout.stored_focus().unwrap();
     let ask = w
         .take_effects()
         .into_iter()
@@ -319,12 +319,12 @@ fn only_the_awaited_read_is_taken_and_one_read_serves_a_dialog_and_a_card() {
 #[test]
 fn a_dialog_on_one_machine_and_a_card_on_another_are_both_heard() {
     let (mut w, build) = sharing_far();
-    let far = w.layout.focused().unwrap();
+    let far = w.layout.stored_focus().unwrap();
     let local = w.machines.local_id().clone();
     // A session of this machine's open too, kai watching it.
     w.on_sessions(vec![super::super::tests::terminal("near", yori_client::TerminalState::Running)]);
     w.run(Command::OpenSession, &["near".into(), "laptop".into()]).unwrap();
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     assert_eq!(w.panes[&pane].machine, local);
     w.on_pane_event(
         pane,
@@ -351,7 +351,7 @@ fn a_dialog_on_one_machine_and_a_card_on_another_are_both_heard() {
 #[test]
 fn no_read_goes_while_the_cards_machine_cant_be_asked() {
     let (mut w, build) = sharing_far();
-    let far = w.layout.focused().unwrap();
+    let far = w.layout.stored_focus().unwrap();
     w.on_pane_event(
         far,
         Event::Watchers(vec![member(1, "box", Role::Owner, true), member(2, "kai", Role::Editor, false)]),
@@ -396,7 +396,7 @@ fn a_card_on_a_machine_shared_with_you_reads_nothing() {
     w.on_machine_reach(&kai_box, Reach::online(std::time::Duration::from_millis(3)));
     w.on_machine_sessions(&kai_box, vec![super::super::tests::terminal("pair", yori_client::TerminalState::Running)]);
     w.run(Command::OpenSession, &["pair".into(), "kai-box".into()]).unwrap();
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     w.on_pane_event(
         pane,
         Event::Watchers(vec![member(1, "laptop", Role::Editor, true), member(2, "kai", Role::Owner, false)]),

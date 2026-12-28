@@ -101,7 +101,7 @@ fn conversation() -> Conversation {
 fn history_of(w: &mut T, pane: PaneId) -> PaneId {
     w.layout.focus(pane);
     w.run(Command::SessionHistory, &[]).unwrap();
-    let tab = w.layout.focused().unwrap();
+    let tab = w.layout.stored_focus().unwrap();
     let ask = w.take_effects().into_iter().find_map(|e| match e {
         Effect::History(HistoryEffect::Read { ask, .. }) => Some(ask),
         _ => None,
@@ -156,7 +156,7 @@ fn a_click_resumes_in_the_recorded_folder_in_its_session_while_it_runs_else_in_a
     assert_eq!(what.conversation, Some(conversation()));
     let argv: Vec<&str> = what.command.as_ref().unwrap().iter().map(String::as_str).collect();
     assert_eq!(argv, [&SHELL[..], &["--resume", "c-1"]].concat());
-    let resumed = w.layout.focused().unwrap();
+    let resumed = w.layout.stored_focus().unwrap();
     assert!(resumed != tab && w.panes.contains_key(&resumed), "the new tab is focused");
     // It started; then its session went: a new session there, in the folder.
     let started = yori_client::Started { session, terminal: TerminalId::new("#00000000000000bb") };
@@ -181,7 +181,7 @@ fn a_refused_resume_closes_its_tab_and_says_why_in_the_history_tab() {
     let why = "that conversation is running in api/3";
     w.on_started(new, Err(why.into()));
     assert!(!w.panes.contains_key(&new), "its tab went");
-    assert_eq!((w.layout.focused(), w.history[&tab].said()), (Some(tab), Some(why.into())));
+    assert_eq!((w.layout.stored_focus(), w.history[&tab].said()), (Some(tab), Some(why.into())));
     // The next resume clears it.
     w.history_resume(tab, 1).unwrap();
     assert_eq!(w.history[&tab].said(), None);

@@ -152,7 +152,7 @@ fn recent_context_stays_on_the_original_terminal_after_focus_moves() {
     let other = crate::model::layout::PaneId(u64::MAX);
     assert!(workspace.layout.split(pane, crate::model::layout::Axis::Right, other));
     assert!(workspace.layout.focus(other));
-    assert_ne!(workspace.layout.focused(), Some(pane));
+    assert_ne!(workspace.layout.stored_focus(), Some(pane));
     workspace.include_handover(Context::Recent).unwrap();
     assert!(workspace.handover_copy().unwrap().contains("source-only text"));
     assert!(workspace.take_effects().is_empty());

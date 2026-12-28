@@ -72,7 +72,7 @@ impl Workspace {
             if let Some(b) = self.browsers.panes.get(pane)
                 && let BrowserPlace::Tab { tab, .. } = &b.place
             {
-                tabs.push(Tab { id: *tab, root: Node::Pane(*pane), focus: *pane });
+                tabs.push(Tab::new(*tab, Node::Pane(*pane), *pane));
             }
         }
     }
@@ -340,7 +340,7 @@ impl Workspace {
         for (window, v) in self.windows() {
             let Some(g) = v.geometry else { continue };
             for tab in self.layout.tabs_in(window) {
-                for (pane, rect) in tab.root.rects(g.pane_area, g.gap) {
+                for (pane, rect) in g.pane_rects(&tab.root) {
                     if let Some(b) = self.browsers.panes.get(&pane) {
                         let w = ((rect.w - 2.0).floor() as u32).max(MIN_VIEW_PX);
                         let h = ((rect.h - b.chrome_height() - 2.0).floor() as u32).max(MIN_VIEW_PX);

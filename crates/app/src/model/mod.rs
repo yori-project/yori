@@ -51,6 +51,7 @@ mod pane_hears_control;
 pub mod panebar;
 pub mod persist;
 pub mod person_card;
+pub mod placement;
 pub mod predict;
 pub mod presence;
 pub mod quick_actions;

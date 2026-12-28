@@ -111,8 +111,11 @@ impl Layout {
         self.index_in(self.current, id)
     }
 
-    /// The focused pane of the tab shown.
-    pub fn focused(&self) -> Option<PaneId> {
+    /// The pane the person last chose in the tab shown, on screen or not:
+    /// what the window's arrangement, the saved state and moving between
+    /// panes go by. What is typed goes by
+    /// [`keyboard_pane`](super::super::workspace::Workspace::keyboard_pane).
+    pub fn stored_focus(&self) -> Option<PaneId> {
         self.active().map(|t| t.focus)
     }
 

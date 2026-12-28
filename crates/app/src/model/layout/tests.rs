@@ -67,9 +67,9 @@ fn closing_a_focused_pane_focuses_its_neighbour() {
     let c = layout.new_pane_id();
     assert!(layout.split(a, Axis::Right, b));
     assert!(layout.split(b, Axis::Down, c));
-    assert_eq!(layout.focused(), Some(c));
+    assert_eq!(layout.stored_focus(), Some(c));
     assert_eq!(layout.remove(c), Some(false));
-    assert_eq!(layout.focused(), Some(b));
+    assert_eq!(layout.stored_focus(), Some(b));
 }
 
 #[test]

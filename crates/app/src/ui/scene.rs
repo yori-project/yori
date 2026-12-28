@@ -228,7 +228,7 @@ pub fn geometry(w: &Workspace, theme: &Theme, cell: (f32, f32)) -> Geometry {
         None => closed(blocks::SHELLS).then_some(shells::PanelPlace::NoRoom),
     };
     Geometry {
-        pane_area: content(blocks::PANES).unwrap_or_default(),
+        pane_area: content(blocks::PANES),
         chat,
         shells,
         cell_w: cell.0,

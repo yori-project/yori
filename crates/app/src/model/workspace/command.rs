@@ -90,7 +90,7 @@ impl Workspace {
     /// The focused pane's folder: the one its program reported, else the
     /// one the daemon lists; else, on this machine, its home folder.
     pub(super) fn focused_folder(&self) -> Option<PathBuf> {
-        let pane = self.layout.focused().and_then(|p| self.panes.get(&p));
+        let pane = self.layout.stored_focus().and_then(|p| self.panes.get(&p));
         let local = pane.is_none_or(|p| &p.machine == self.machines.local_id());
         let home = if local { self.home.clone() } else { None };
         let Some(pane) = pane else { return home };
@@ -98,7 +98,7 @@ impl Workspace {
     }
 
     pub(super) fn step_pane(&mut self, step: isize) -> Result<(), Said> {
-        let Some(focused) = self.layout.focused() else { return Err(refusals::no_pane().into()) };
+        let Some(focused) = self.layout.stored_focus() else { return Err(refusals::no_pane().into()) };
         let order = super::super::layout::reading_order(&self.pane_rects_any());
         let Some(i) = order.iter().position(|p| *p == focused) else { return Ok(()) };
         let next = order[(i as isize + step).rem_euclid(order.len() as isize) as usize];
@@ -109,8 +109,8 @@ impl Workspace {
     /// The tab shown's pane rectangles, in a unit area when nothing's measured yet.
     fn pane_rects_any(&self) -> Vec<(PaneId, Rect)> {
         let Some(tab) = self.layout.active() else { return Vec::new() };
-        match self.win().geometry {
-            Some(g) => tab.root.rects(g.pane_area, g.gap),
+        match self.win().geometry.filter(|g| g.pane_area.is_some()) {
+            Some(g) => g.pane_rects(&tab.root),
             None => tab.root.rects(Rect::new(0.0, 0.0, 1000.0, 1000.0), 0.0),
         }
     }

@@ -21,6 +21,7 @@ mod tests;
 use super::super::chat::panel::{Panel, Shows};
 use super::super::chat::{ChatEffect, ChatKey, Watch};
 use super::super::commands::Command;
+use super::super::layout::WindowId;
 use super::super::machines::MachineId;
 use super::{Effect, Workspace};
 use crate::language::messages::{chat as says, refusals};
@@ -31,15 +32,24 @@ impl Workspace {
     /// The chat of the focused pane's session in this window, if it is a
     /// session's pane.
     pub fn chat_key_here(&self) -> Option<ChatKey> {
-        let pane = self.panes.get(&self.layout.focused()?)?;
+        self.chat_key_in(self.layout.current())
+    }
+
+    fn chat_key_in(&self, window: WindowId) -> Option<ChatKey> {
+        let pane = self.panes.get(&self.layout.active_in(window)?.stored_focus())?;
         Some(ChatKey { machine: pane.machine.clone(), session: pane.session.clone()? })
     }
 
     /// The chat panel this window shows (the focused pane's session's, if
     /// the person opened it here), and its chat.
     pub fn chat_shown(&self) -> Option<(ChatKey, Panel)> {
-        let key = self.chat_key_here()?;
-        let panel = *self.win().chat.get(&key)?;
+        self.chat_shown_in(self.layout.current())
+    }
+
+    /// As [`Workspace::chat_shown`], in window `window`.
+    pub(super) fn chat_shown_in(&self, window: WindowId) -> Option<(ChatKey, Panel)> {
+        let key = self.chat_key_in(window)?;
+        let panel = *self.view_of(window)?.chat.get(&key)?;
         Some((key, panel))
     }
 

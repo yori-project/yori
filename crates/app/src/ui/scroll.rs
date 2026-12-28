@@ -131,7 +131,7 @@ impl App {
             let room = self.wheel_keys.take(Instant::now(), self.refresh, WHEEL_REPORTS, rows.unsigned_abs());
             let keys = driving.and_then(|p| p.screen.alternate_scroll(rows, room)).unwrap_or_default();
             // Not timed as typing: the echo measure is for keys pressed.
-            self.workspace.send_to(pane, keys, true);
+            self.workspace.keys_to(pane, keys);
             return;
         }
         self.workspace.scroll(pane, rows);

@@ -137,7 +137,7 @@ impl App {
             platform::set_window_theme(window, dark);
         }
         self.theme_problems = problems;
-        self.workspace.blocks = blocks::yori(&super::chrome::look_numbers(&self.theme));
+        self.workspace.blocks = blocks::yori(&super::chrome::look_numbers(&self.theme)).into();
         self.list_problems();
         self.workspace.set_screen_setup(self.screen_setup());
         self.workspace.refresh_jump();

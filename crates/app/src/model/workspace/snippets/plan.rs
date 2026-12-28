@@ -89,7 +89,7 @@ impl Workspace {
     }
 
     fn focused_terminal(&self) -> Option<&Pane> {
-        self.layout.focused().and_then(|pane| self.panes.get(&pane))
+        self.keyboard_pane().and_then(|pane| self.panes.get(&pane))
     }
 
     /// `command` in `pane`, if it takes one now and as one.

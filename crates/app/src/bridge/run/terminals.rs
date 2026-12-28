@@ -82,7 +82,9 @@ impl Carrier {
     /// What a pane's screen tells its attachment.
     pub(super) async fn pane_screen_call(&mut self, effect: Effect) {
         match effect {
-            Effect::Input { pane, bytes } => call(&self.panes, pane, PaneCall::Input(Bytes::from(bytes))).await,
+            Effect::Input { pane, bytes } => {
+                call(&self.panes, pane, PaneCall::Input(Bytes::from(bytes.into_bytes()))).await
+            }
             Effect::Resize { pane, size } => call(&self.panes, pane, PaneCall::Resize(size)).await,
             Effect::LookingAt { pane, looking } => call(&self.panes, pane, PaneCall::Look(looking)).await,
             Effect::Seen { pane, turn } => call(&self.panes, pane, PaneCall::Seen(turn)).await,

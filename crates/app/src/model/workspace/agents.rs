@@ -180,7 +180,7 @@ impl Workspace {
     /// bar's is; `None` for a plain shell or a program the catalog doesn't
     /// know.
     pub fn tab_mark(&self, tab: crate::model::layout::TabId) -> Option<(String, catalog::Mark)> {
-        let pane = self.panes.get(&self.layout.tab(tab)?.focus)?;
+        let pane = self.panes.get(&self.layout.tab(tab)?.stored_focus())?;
         match crate::model::panebar::icon(self, pane) {
             crate::model::panebar::Icon::Mark { id, name, .. } => self.catalog.get(&id).map(|e| (name, e.mark.clone())),
             crate::model::panebar::Icon::Terminal => None,
@@ -190,7 +190,7 @@ impl Workspace {
     /// The machine a new tab opens on: the focused pane's, else the
     /// starred one (⌘N's).
     fn new_tab_machine(&self) -> Option<MachineId> {
-        let focused = self.layout.focused().filter(|p| self.settings_tab != Some(*p));
+        let focused = self.layout.stored_focus().filter(|p| self.settings_tab != Some(*p));
         match focused.and_then(|p| self.panes.get(&p)) {
             Some(p) => Some(p.machine.clone()),
             None => self.machines.starred_now().ok().map(|m| m.id.clone()),

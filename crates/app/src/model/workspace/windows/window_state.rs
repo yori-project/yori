@@ -4,6 +4,7 @@
 use super::super::super::jump::Jump;
 use super::super::super::layout::{PaneId, Rect};
 use super::super::super::machines::MachineId;
+use super::super::super::placement::Kept;
 use super::super::SIDEBAR_DEFAULT;
 use super::super::agents::NewTabMenu;
 use super::super::dropdown::Dropdown;
@@ -19,6 +20,8 @@ use crate::language::Said;
 pub struct WindowState {
     /// The window's logical size.
     pub window: (f32, f32),
+    /// How its blocks were last arranged, while nothing it goes by changes.
+    pub(in super::super) placed: Kept,
     /// The window's position, where the platform says.
     pub window_position: Option<(i32, i32)>,
     /// Where the OS draws the window's own buttons over it (macOS's close,
@@ -120,6 +123,7 @@ impl WindowState {
     pub(in super::super) fn blank() -> WindowState {
         WindowState {
             window: (1440.0, 900.0),
+            placed: Kept::default(),
             window_position: None,
             window_buttons: None,
             sidebar_visible: true,
@@ -167,6 +171,7 @@ impl WindowState {
     pub(super) fn opened_from(from: &WindowState) -> WindowState {
         WindowState {
             window: from.window,
+            placed: Kept::default(),
             window_position: from.window_position.map(|(x, y)| (x + CASCADE, y + CASCADE)),
             window_buttons: None,
             sidebar_visible: from.sidebar_visible,

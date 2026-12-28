@@ -224,7 +224,8 @@ pub(super) fn named_groups(w: &Workspace) -> (Vec<Group>, Vec<Option<Said>>) {
     let named: Vec<Named> = groups
         .iter()
         .map(|g| {
-            let worktrees = g.tabs.first().and_then(|t| w.layout.tab(*t)).and_then(|t| w.worktrees.views.get(&t.focus));
+            let worktrees =
+                g.tabs.first().and_then(|t| w.layout.tab(*t)).and_then(|t| w.worktrees.views.get(&t.stored_focus()));
             let (name, machine): (Said, _) = match (&g.place, &g.files, worktrees) {
                 (Some(p), _, _) => (Theirs::name(session_name(w, p, g)).into(), Some(&p.machine)),
                 (None, Some(m), _) => (panes::files().into(), Some(m)),
@@ -248,7 +249,9 @@ fn session_name(w: &Workspace, place: &Place, g: &Group) -> String {
     let session = w.place_name(place).unwrap_or_default().to_string();
     let active = w.layout.active().map(|t| t.id);
     let tab = g.tabs.iter().find(|t| Some(**t) == active).or(g.tabs.first());
-    let Some(pane) = tab.and_then(|t| w.layout.tab(*t)).and_then(|t| w.panes.get(&t.focus)) else { return session };
+    let Some(pane) = tab.and_then(|t| w.layout.tab(*t)).and_then(|t| w.panes.get(&t.stored_focus())) else {
+        return session;
+    };
     let (Some(terminal), Some(folder)) = (&pane.terminal, &pane.folder) else { return session };
     if w.terminal_pins(&place.machine).contains_key(terminal) {
         return session;

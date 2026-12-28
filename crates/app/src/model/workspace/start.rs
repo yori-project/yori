@@ -111,7 +111,7 @@ impl Workspace {
             bell_asks: BTreeMap::new(),
             settings_section: Section::General,
             settings_menu: SectionMenu::Idle,
-            blocks: super::super::blocks::yori(&Default::default()),
+            blocks: super::super::blocks::yori(&Default::default()).into(),
             settings_scroll: 0.0,
             settings_page: 0.0,
             settings_most: 0.0,
@@ -186,7 +186,7 @@ impl Workspace {
         }
         self.rebuild();
         self.send_ops();
-        if !self.machines.remote_only && self.layout.tabs().iter().all(|t| self.is_own_tab(t.focus)) {
+        if !self.machines.remote_only && self.layout.tabs().iter().all(|t| self.is_own_tab(t.stored_focus())) {
             let _ = self.new_session(Run::Shell);
         }
         self.settle_kept_selections();

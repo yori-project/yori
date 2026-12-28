@@ -133,7 +133,7 @@ impl Connect {
 
     /// An answer to the run's question `asked`: the run's terminal and
     /// what to type into it (`y` or `n`, and Enter), or why not.
-    pub fn answer_run(&mut self, asked: Asked, yes: bool) -> Result<(PaneId, Vec<u8>), Said> {
+    pub fn answer_run(&mut self, asked: Asked, yes: bool) -> Result<Vec<u8>, Said> {
         let Some(r) = self.run.as_mut().filter(|r| !r.is_over()) else {
             return Err(connect::no_run().into());
         };
@@ -145,7 +145,7 @@ impl Connect {
             return Err(connect::answered_run().into());
         }
         r.answering = Some(asked);
-        Ok((r.pane, if yes { b"y\r".to_vec() } else { b"n\r".to_vec() }))
+        Ok(if yes { b"y\r".to_vec() } else { b"n\r".to_vec() })
     }
 
     /// The answer couldn't be typed: ask again.

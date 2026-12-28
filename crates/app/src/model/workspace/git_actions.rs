@@ -46,7 +46,7 @@ impl Workspace {
     /// the focused pane's repository's, opened or gone to.
     fn action_view(&mut self) -> Result<PaneId, Said> {
         self.open_changes()?;
-        self.layout.focused().filter(|p| self.changes.contains_key(p)).ok_or_else(|| refusals::no_changes_view().into())
+        self.keyboard_pane().filter(|p| self.changes.contains_key(p)).ok_or_else(|| refusals::no_changes_view().into())
     }
 
     /// `pane`'s view has read: the command that waited for it runs.
@@ -355,7 +355,7 @@ impl Workspace {
 
     /// What is open over the focused changes view: the git menu, or a picker.
     pub fn git_over(&self) -> Option<(PaneId, &Over)> {
-        let pane = self.layout.focused()?;
+        let pane = self.keyboard_pane()?;
         self.changes.get(&pane)?.actions.over.as_ref().map(|over| (pane, over))
     }
 }

@@ -12,7 +12,7 @@ pub(super) fn tabs_json(w: &Workspace, groups: &[Group]) -> Vec<Value> {
 
 /// One tab: `group` is the strip's group it is in, `active` the tab shown.
 fn tab_json(w: &Workspace, t: &Tab, group: Option<&Group>, active: Option<TabId>) -> Value {
-    let terminal = w.viewer_host(t.focus).map_or(t.focus, |(p, _)| p);
+    let terminal = w.viewer_host(t.stored_focus()).map_or(t.stored_focus(), |(p, _)| p);
     let focus = w.panes.get(&terminal);
     json!({
         "id": t.id.to_string(),
@@ -33,7 +33,7 @@ fn tab_json(w: &Workspace, t: &Tab, group: Option<&Group>, active: Option<TabId>
         "bell": w.tab_bell(t.id),
         // The echo mark.
         "echo": w.tab_echo(t.id),
-        "focus": t.focus.to_string(),
+        "focus": t.stored_focus().to_string(),
         "panes": t.root.panes().iter().map(|p| p.to_string()).collect::<Vec<_>>(),
     })
 }

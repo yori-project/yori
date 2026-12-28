@@ -52,11 +52,11 @@ fn fork_menu_keeps_the_clicked_remote_terminal_across_focus_and_listing_changes(
     w.on_pane_event(other, Event::Redraw(Bytes::new()));
     session.terminals.reverse();
     w.on_machine_sessions(&build, vec![session]);
-    assert_eq!(w.layout.focused(), Some(other));
+    assert_eq!(w.layout.stored_focus(), Some(other));
     w.take_effects();
     assert_eq!(w.pane_menu_pick(Some(row)), None, "no command left for the window to run on focus");
     assert!(w.win().pane_menu.is_none());
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     assert_ne!(pane, source);
     assert_eq!(w.layout.tabs().len(), before + 1);
     assert_eq!(w.panes[&pane].terminal, None);
@@ -129,7 +129,7 @@ fn fork_menu_never_uses_the_remaining_pane_when_the_clicked_one_closes() {
     let row = w.pane_menu_items().iter().position(|i| i.name.in_english() == "Fork conversation").unwrap();
     w.close_pane(source).unwrap();
     w.take_effects();
-    assert_eq!(w.layout.focused(), Some(other));
+    assert_eq!(w.layout.stored_focus(), Some(other));
     assert!(!w.panes.contains_key(&source));
     assert_eq!(w.pane_menu_pick(Some(row)), None);
     assert_eq!(w.take_effects(), []);
@@ -174,7 +174,7 @@ fn fork_menu_rejects_a_machine_change_even_with_the_same_terminal_id() {
 fn unknown_fork_warns_without_retrying_attaching_a_guess_or_closing_the_source() {
     let (mut w, source) = connected_one();
     w.run(Command::ForkConversation, &[]).unwrap();
-    let pending = w.layout.focused().unwrap();
+    let pending = w.layout.stored_focus().unwrap();
     assert!(matches!(w.take_effects().as_slice(), [Effect::ForkConversation(_)]));
     w.on_fork_unknown(pending);
     let warning = w.footer().unwrap();
@@ -193,7 +193,7 @@ fn unknown_fork_warns_without_retrying_attaching_a_guess_or_closing_the_source()
     assert_eq!(w.panes[&source].status, Status::Live);
     assert_eq!(w.take_effects(), []);
     w.close_pane(pending).unwrap();
-    assert_eq!(w.layout.focused(), Some(source));
+    assert_eq!(w.layout.stored_focus(), Some(source));
     assert_eq!(w.take_effects(), []);
 }
 
@@ -201,12 +201,12 @@ fn unknown_fork_warns_without_retrying_attaching_a_guess_or_closing_the_source()
 fn closing_a_fork_before_its_answer_still_warns_about_a_possible_child() {
     let (mut w, source) = connected_one();
     w.run(Command::ForkConversation, &[]).unwrap();
-    let pending = w.layout.focused().unwrap();
+    let pending = w.layout.stored_focus().unwrap();
     w.take_effects();
     w.close_pane(pending).unwrap();
     w.on_fork_unknown(pending);
     assert!(w.footer().in_english().unwrap().contains("outcome unknown"));
-    assert_eq!(w.layout.focused(), Some(source));
+    assert_eq!(w.layout.stored_focus(), Some(source));
     assert_eq!(w.panes[&source].status, Status::Live);
     assert_eq!(w.take_effects(), []);
 }
@@ -215,10 +215,10 @@ fn closing_a_fork_before_its_answer_still_warns_about_a_possible_child() {
 fn a_refused_fork_closes_only_its_provisional_tab_and_says_why_without_retrying() {
     let (mut w, source) = connected_one();
     w.run(Command::ForkConversation, &[]).unwrap();
-    let pending = w.layout.focused().unwrap();
+    let pending = w.layout.stored_focus().unwrap();
     assert!(matches!(w.take_effects().as_slice(), [Effect::ForkConversation(fork)] if fork.keep));
     w.on_fork_refused(pending, Said::AsSent("update this machine".into()));
-    assert_eq!(w.layout.focused(), Some(source));
+    assert_eq!(w.layout.stored_focus(), Some(source));
     assert_eq!(w.layout.tabs().len(), 1);
     assert!(!w.panes.contains_key(&pending));
     assert_eq!(w.panes[&source].status, Status::Live);
@@ -247,12 +247,12 @@ fn fork_conversation_never_uses_an_argument_a_missing_id_or_a_dead_terminal() {
 fn fork_refusal_is_visible_after_its_provisional_window_closes() {
     let (mut workspace, source) = connected_one();
     workspace.run(Command::ForkConversation, &[]).unwrap();
-    let pending = workspace.layout.focused().unwrap();
+    let pending = workspace.layout.stored_focus().unwrap();
     let provisional_window = workspace.tab_to_new_window(None).unwrap();
     workspace.take_effects();
     workspace.on_fork_refused(pending, Said::AsSent("no exact saved chat ID".into()));
     assert!(workspace.view_of(provisional_window).is_none());
-    assert_eq!(workspace.layout.focused(), Some(source));
+    assert_eq!(workspace.layout.stored_focus(), Some(source));
     assert_eq!(workspace.panes[&source].status, Status::Live);
     assert!(workspace.footer().in_english().is_some_and(|text| text.contains("no exact saved chat ID")));
     assert!(!workspace.panes.contains_key(&pending));
@@ -262,13 +262,13 @@ fn fork_refusal_is_visible_after_its_provisional_window_closes() {
 fn closing_a_pending_fork_does_not_let_its_late_refusal_close_the_next_one() {
     let (mut w, source) = connected_one();
     w.run(Command::ForkConversation, &[]).unwrap();
-    let first = w.layout.focused().unwrap();
+    let first = w.layout.stored_focus().unwrap();
     w.close_pane(first).unwrap();
     w.run(Command::ForkConversation, &[]).unwrap();
-    let second = w.layout.focused().unwrap();
+    let second = w.layout.stored_focus().unwrap();
     assert_ne!(first, second);
     w.on_fork_refused(first, Said::AsSent("the first request failed".into()));
-    assert_eq!(w.layout.focused(), Some(second));
+    assert_eq!(w.layout.stored_focus(), Some(second));
     assert_eq!(w.footer(), None);
     assert_eq!(w.panes[&source].status, Status::Live);
     assert!(matches!(w.take_effects().as_slice(), [Effect::ForkConversation(_), Effect::ForkConversation(_)]));
@@ -278,7 +278,7 @@ fn closing_a_pending_fork_does_not_let_its_late_refusal_close_the_next_one() {
 fn a_confirmed_fork_attaches_by_exact_ids_before_its_listing_arrives() {
     let (mut workspace, source) = connected_one();
     workspace.run(Command::ForkConversation, &[]).unwrap();
-    let pending = workspace.layout.focused().unwrap();
+    let pending = workspace.layout.stored_focus().unwrap();
     workspace.take_effects();
     let session = SessionId::new("fork-session");
     let terminal = TerminalId::new("fork-terminal");
@@ -292,7 +292,7 @@ fn a_confirmed_fork_attaches_by_exact_ids_before_its_listing_arrives() {
     )));
     let tab = workspace.layout.tab_of(pending).unwrap().id;
     workspace.rebuild();
-    assert_eq!(workspace.layout.focused(), Some(pending));
+    assert_eq!(workspace.layout.stored_focus(), Some(pending));
     let older = listed_again(workspace.local_sessions());
     workspace.on_sessions(older);
     assert_eq!(workspace.layout.tab_of(pending).unwrap().id, tab);
@@ -304,7 +304,7 @@ fn a_confirmed_fork_attaches_by_exact_ids_before_its_listing_arrives() {
             .any(|effect| matches!(effect, Effect::Detach { .. } | Effect::Leave { .. } | Effect::ForkConversation(_)))
     );
     list_confirmed_fork(&mut workspace, &session, &terminal);
-    assert_eq!(workspace.layout.focused(), Some(pending));
+    assert_eq!(workspace.layout.stored_focus(), Some(pending));
     assert_eq!(workspace.layout.tab_of(pending).unwrap().id, tab);
     assert_eq!(workspace.panes[&pending].terminal.as_ref(), Some(&terminal));
     assert!(!workspace.take_effects().iter().any(|effect| matches!(
@@ -317,7 +317,7 @@ fn a_confirmed_fork_attaches_by_exact_ids_before_its_listing_arrives() {
 fn closing_a_confirmed_fork_before_listing_keeps_it_closed() {
     let (mut workspace, source) = connected_one();
     workspace.run(Command::ForkConversation, &[]).unwrap();
-    let pending = workspace.layout.focused().unwrap();
+    let pending = workspace.layout.stored_focus().unwrap();
     let session = SessionId::new("fork-session");
     let terminal = TerminalId::new("fork-terminal");
     workspace.on_started(pending, Ok(Started { session: session.clone(), terminal: terminal.clone() }));
@@ -335,7 +335,7 @@ fn closing_a_confirmed_fork_before_listing_keeps_it_closed() {
     let older = listed_again(workspace.local_sessions());
     workspace.on_sessions(older);
     list_confirmed_fork(&mut workspace, &session, &terminal);
-    assert_eq!(workspace.layout.focused(), Some(source));
+    assert_eq!(workspace.layout.stored_focus(), Some(source));
     assert_eq!(workspace.layout.tabs().len(), 1);
     assert!(workspace.strip.endings.hides(pending));
     assert!(
@@ -347,7 +347,7 @@ fn closing_a_confirmed_fork_before_listing_keeps_it_closed() {
     workspace.on_end_checked(ending, EndOutcome::Ended);
     workspace.rebuild();
     assert!(!workspace.panes.contains_key(&pending));
-    assert_eq!(workspace.layout.focused(), Some(source));
+    assert_eq!(workspace.layout.stored_focus(), Some(source));
     assert_eq!(workspace.layout.tabs().len(), 1);
 }
 
@@ -365,13 +365,13 @@ fn list_confirmed_fork(workspace: &mut Workspace, session: &SessionId, child: &T
 fn closing_a_pending_fork_does_not_retarget_its_late_confirmation() {
     let (mut workspace, source) = connected_one();
     workspace.run(Command::ForkConversation, &[]).unwrap();
-    let first = workspace.layout.focused().unwrap();
+    let first = workspace.layout.stored_focus().unwrap();
     workspace.close_pane(first).unwrap();
     workspace.run(Command::ForkConversation, &[]).unwrap();
-    let second = workspace.layout.focused().unwrap();
+    let second = workspace.layout.stored_focus().unwrap();
     workspace.take_effects();
     workspace.on_started(first, Ok(Started { session: SessionId::new("late"), terminal: TerminalId::new("late") }));
-    assert_eq!(workspace.layout.focused(), Some(second));
+    assert_eq!(workspace.layout.stored_focus(), Some(second));
     assert_eq!(workspace.panes[&second].terminal, None);
     assert_eq!(workspace.panes[&source].status, Status::Live);
     assert_eq!(workspace.take_effects(), []);

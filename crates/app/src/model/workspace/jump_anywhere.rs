@@ -193,7 +193,7 @@ impl Workspace {
     /// Handing the focused pane over to anyone who watches it and may
     /// drive, while it drives.
     fn hand_over_items(&self) -> Vec<Item> {
-        let Some(p) = self.layout.focused().and_then(|p| self.panes.get(&p)).filter(|p| p.is_driving()) else {
+        let Some(p) = self.keyboard_pane().and_then(|p| self.panes.get(&p)).filter(|p| p.is_driving()) else {
             return Vec::new();
         };
         let item = |m: yori_client::Member| {

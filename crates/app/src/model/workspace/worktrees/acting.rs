@@ -253,7 +253,7 @@ impl Workspace {
     /// the selected one, Delete (or Backspace) opens Clean up for it. While
     /// the dialog is open the keys are its own.
     pub fn worktrees_key(&mut self, key: Option<&str>) -> bool {
-        let Some(pane) = self.layout.focused().filter(|p| self.worktrees.views.contains_key(p)) else {
+        let Some(pane) = self.keyboard_pane().filter(|p| self.worktrees.views.contains_key(p)) else {
             return false;
         };
         let Some(key) = key else { return true };

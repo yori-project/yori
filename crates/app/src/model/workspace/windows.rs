@@ -304,12 +304,19 @@ impl Workspace {
         self.raise.take()
     }
 
-    /// The panes of every window's tab shown, whether or not it can be seen.
-    pub fn shown_panes(&self) -> Vec<PaneId> {
-        self.layout.windows().iter().filter_map(|w| self.layout.active_in(*w)).flat_map(|t| t.root.panes()).collect()
+    /// Whether window `window` draws its tab shown.
+    fn draws_its_tab(&self, window: WindowId) -> bool {
+        self.placement_of(window).is_some_and(|placement| placement.draws_panes())
     }
 
-    /// Each window's tab shown, while it can be seen: the tabs viewed
+    /// The panes of every window's tab shown, where that is drawn, whether or
+    /// not the window can be seen.
+    pub fn shown_panes(&self) -> Vec<PaneId> {
+        let drawn = self.layout.windows().iter().filter(|w| self.draws_its_tab(**w));
+        drawn.filter_map(|w| self.layout.active_in(*w)).flat_map(|t| t.root.panes()).collect()
+    }
+
+    /// Each window's tab shown, while it is drawn and can be seen: the tabs viewed
     /// as long as one of the app's
     /// windows has the focus.
     pub fn viewed_tabs(&self) -> Vec<TabId> {
@@ -317,7 +324,7 @@ impl Workspace {
             return Vec::new();
         }
         self.windows()
-            .filter(|(_, v)| v.window_shown)
+            .filter(|(w, v)| v.window_shown && self.draws_its_tab(*w))
             .filter_map(|(w, _)| self.layout.active_in(w).map(|t| t.id))
             .collect()
     }

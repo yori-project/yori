@@ -79,7 +79,7 @@ pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
         "strip": strip_json(w, &groups),
         "active_tab": w.layout.active().map(|t| t.id.to_string()),
         "panes": panes_json(w, ui),
-        "focus": w.layout.focused().map(|p| p.to_string()),
+        "focus": w.layout.stored_focus().map(|p| p.to_string()),
         "zoomed": w.zoomed_pane().map(|p| p.to_string()),
         "prompt": w.win().prompt.as_ref().map(|p| prompt_json(w, p)),
         "language": language_json(w),

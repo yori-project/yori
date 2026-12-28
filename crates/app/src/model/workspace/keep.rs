@@ -22,7 +22,7 @@ impl Workspace {
     /// The focused pane's terminal, its machine, and whether it is kept,
     /// as its machine lists it.
     pub(in super::super) fn focused_keep(&self) -> Option<(MachineId, TerminalId, bool)> {
-        let pane = self.layout.focused().and_then(|p| self.panes.get(&p))?;
+        let pane = self.keyboard_pane().and_then(|p| self.panes.get(&p))?;
         let terminal = pane.terminal.clone()?;
         let kept = self.listed(&pane.machine, &terminal)?.keep;
         Some((pane.machine.clone(), terminal, kept))
@@ -50,7 +50,7 @@ impl Workspace {
     /// The focused pane's terminal, its machine and whether it is kept, or
     /// why there's nothing to keep there.
     pub(in super::super) fn keep_check(&self) -> Result<(MachineId, TerminalId, bool), Said> {
-        let Some(pane) = self.layout.focused().and_then(|p| self.panes.get(&p)) else {
+        let Some(pane) = self.keyboard_pane().and_then(|p| self.panes.get(&p)) else {
             return Err(refusals::no_terminal().into());
         };
         if pane.terminal.is_none() {

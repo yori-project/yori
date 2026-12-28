@@ -147,7 +147,7 @@ impl Workspace {
             }
             PressedAt::NewTabMenu(machine) => (machine.clone(), None, None, false, true),
             PressedAt::TopBar | PressedAt::Jump => {
-                let focused = self.layout.focused().filter(|p| self.panes.contains_key(p));
+                let focused = self.keyboard_pane().filter(|p| self.panes.contains_key(p));
                 let machine = focused
                     .and_then(|p| self.panes.get(&p))
                     .map(|p| p.machine.clone())

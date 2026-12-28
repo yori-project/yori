@@ -54,7 +54,7 @@ fn a_sound_list_offers_off_then_the_system_sounds_sorted_once_then_the_one_set()
 #[test]
 fn one_list_is_open_at_a_time_and_its_own_button_closes_it() {
     let mut w = agents_and_sounds(&["Blow", "Glass"], "bell_sound = \"Glass\"\nneeds_you_sound = \"Blow\"\n");
-    let pane = w.layout.tabs()[0].focus;
+    let pane = w.layout.tabs()[0].stored_focus();
     w.open_pane_menu(pane, (10.0, 10.0), None);
     w.toggle_dropdown(BELL);
     assert_eq!(open(&w), Some((BELL, 2, 0)), "on the sound set");

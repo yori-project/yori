@@ -54,7 +54,7 @@ impl App {
             }
             return self.read_for_app(PasteTo::Viewer(pane));
         }
-        let Some(pane) = self.workspace.layout.focused() else { return Err(refusals::no_pane().into()) };
+        let Some(pane) = self.workspace.keyboard_pane() else { return Err(refusals::no_pane().into()) };
         if !self.workspace.takes_typing(pane) {
             // As a key while watching: it goes nowhere, said.
             self.workspace.say_keys_go_nowhere(pane);
@@ -157,6 +157,8 @@ impl App {
         // In pieces: no one input bigger than the daemon passes on whole.
         if self.workspace.paste_to(pane, bytes) {
             self.sent_input(pane, Instant::now());
+        } else if self.workspace.shown_pane(pane).is_none() {
+            self.workspace.say(refusals::not_on_screen());
         }
         self.redraw();
     }

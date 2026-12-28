@@ -49,7 +49,7 @@ fn viewer_adopts_the_first_owner_layout_without_another_attachment() {
         for (key, pane) in &w.strip.pane_ids {
             assert_eq!(w.strip.pane_keys.get(pane), Some(key));
         }
-        assert_eq!(w.layout.focused(), Some(one));
+        assert_eq!(w.layout.stored_focus(), Some(one));
         assert_eq!(w.panes[&one].terminal.as_ref().unwrap().as_str(), "one");
         if before.len() == 1 {
             w.run(Command::ClosePane, &[]).unwrap();

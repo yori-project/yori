@@ -110,7 +110,7 @@ impl App {
         // A snippet may have opened a tab of its own instead.
         let ran_here = command == Command::RunSnippet && self.workspace.types_into_focused();
         if (is_input || ran_here)
-            && let Some(pane) = self.workspace.layout.focused()
+            && let Some(pane) = self.workspace.keyboard_pane()
         {
             self.sent_input(pane, Instant::now());
             return true;

@@ -40,7 +40,7 @@ async fn asking_on_build() -> (Workspace, MachineId) {
     w.on_machine_reach(&build, Reach::online(Duration::from_millis(3)));
     w.on_machine_sessions(&build, vec![far()]);
     w.run(Command::OpenSession, &["far".into(), "build".into()]).unwrap();
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     w.on_pane_event(pane, Event::Redraw(bytes::Bytes::new()));
     w.on_pane_event(
         pane,

@@ -193,7 +193,7 @@ impl Workspace {
 
     /// The viewer shown, if the tab shown is one.
     pub fn shown_viewer(&self) -> Option<(PaneId, &Viewer)> {
-        let pane = self.layout.focused()?;
+        let pane = self.keyboard_pane()?;
         self.viewers.get(&pane).map(|v| (pane, v))
     }
 
@@ -201,7 +201,7 @@ impl Workspace {
     /// changes view has the focus. Otherwise they find in the focused
     /// terminal pane (`find_keys`).
     pub fn finds_here(&self) -> bool {
-        self.layout.focused().is_some_and(|p| self.viewers.contains_key(&p) || self.changes.contains_key(&p))
+        self.keyboard_pane().is_some_and(|p| self.viewers.contains_key(&p) || self.changes.contains_key(&p))
     }
 
     /// Close viewer `pane`'s tab.
@@ -217,7 +217,7 @@ impl Workspace {
         for window in self.layout.windows() {
             let Some(g) = self.view_of(*window).and_then(|v| v.geometry) else { continue };
             for tab in self.layout.tabs_in(*window) {
-                for (pane, rect) in tab.root.rects(g.pane_area, g.gap) {
+                for (pane, rect) in g.pane_rects(&tab.root) {
                     let Some(v) = self.viewers.get_mut(&pane) else { continue };
                     let inner = g.terminal_rect(rect);
                     let lines = v.doc().map_or(1, |d| d.lines.len());

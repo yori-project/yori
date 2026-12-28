@@ -30,10 +30,10 @@ impl Workspace {
         // The window's own tabs at the strip's end: the Agents view, then
         // settings.
         if let (Some(pane), Some(tab)) = (self.agents_view.pane, self.agents_view.tab) {
-            tabs.push(Tab { id: tab, root: Node::Pane(pane), focus: pane });
+            tabs.push(Tab::new(tab, Node::Pane(pane), pane));
         }
         if let (Some(pane), Some(tab)) = (self.settings_tab, self.strip.settings) {
-            tabs.push(Tab { id: tab, root: Node::Pane(pane), focus: pane });
+            tabs.push(Tab::new(tab, Node::Pane(pane), pane));
         }
 
         self.replace_tabs(tabs, &seen);
@@ -90,7 +90,7 @@ impl Workspace {
         placed_beside: &mut BTreeSet<super::super::super::browser::BrowserId>,
     ) -> Vec<Tab> {
         let before: HashMap<TabId, (PaneId, Vec<PaneId>)> =
-            self.layout.tabs().iter().map(|t| (t.id, (t.focus, t.root.panes()))).collect();
+            self.layout.tabs().iter().map(|t| (t.id, (t.stored_focus(), t.root.panes()))).collect();
         let mut tabs = Vec::new();
         let mut unshown = 0;
         for place in self.strip.order.clone() {
@@ -115,7 +115,7 @@ impl Workspace {
                     Some((f, old)) => nearest(old, *f, &panes),
                     None => wanted.copied().filter(|f| panes.contains(f)).unwrap_or(panes[0]),
                 };
-                tabs.push(Tab { id, root, focus });
+                tabs.push(Tab::new(id, root, focus));
             }
         }
         self.strip.unshown = unshown;
@@ -126,11 +126,11 @@ impl Workspace {
         let mut loose = Vec::new();
         for &(id, pane) in &self.viewer_tabs {
             let viewer = &self.viewers[&pane];
-            let tab = Tab { id, root: Node::Pane(pane), focus: pane };
+            let tab = Tab::new(id, Node::Pane(pane), pane);
             let after = viewer.place.as_ref().and_then(|place| {
                 tabs.iter().rposition(|t| {
                     self.place_of_tab(t.id) == Some(place)
-                        || self.viewers.get(&t.focus).is_some_and(|v| v.place.as_ref() == Some(place))
+                        || self.viewers.get(&t.stored_focus()).is_some_and(|v| v.place.as_ref() == Some(place))
                 })
             });
             if let Some(i) = after {
@@ -140,7 +140,11 @@ impl Workspace {
             }
         }
         loose.sort_by_key(|t| {
-            self.machines.list.iter().position(|m| m.id == self.viewers[&t.focus].machine).unwrap_or(usize::MAX)
+            self.machines
+                .list
+                .iter()
+                .position(|m| m.id == self.viewers[&t.stored_focus()].machine)
+                .unwrap_or(usize::MAX)
         });
         tabs.extend(loose);
     }
@@ -316,7 +320,10 @@ impl Workspace {
     /// machine answers; else say what it waits for.
     pub(in super::super) fn attach_if_ready(&mut self, pane: PaneId, place: &Place) {
         let Some(m) = self.machines.get(&place.machine) else { return };
-        let note = self.waiting_note(&place.machine);
+        let shown = self.has_a_place(pane);
+        let note = self
+            .waiting_note(&place.machine)
+            .or_else(|| (!shown).then(|| crate::language::messages::refusals::not_shown_yet().into()));
         let listed =
             self.panes.get(&pane).and_then(|p| p.terminal.as_ref()).and_then(|t| {
                 m.sessions.iter().flat_map(|s| &s.terminals).find(|x| &x.id == t).map(|x| x.state.clone())

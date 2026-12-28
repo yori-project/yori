@@ -15,13 +15,13 @@ use crate::model::layout::PaneId;
 
 impl Workspace {
     fn over_mut(&mut self) -> Option<(PaneId, &mut Over)> {
-        let pane = self.layout.focused()?;
+        let pane = self.keyboard_pane()?;
         self.changes.get_mut(&pane)?.actions.over.as_mut().map(|over| (pane, over))
     }
 
     /// Close the git menu or the picker open over the focused changes view.
     pub fn close_git_over(&mut self) {
-        if let Some(view) = self.layout.focused().and_then(|p| self.changes.get_mut(&p)) {
+        if let Some(view) = self.keyboard_pane().and_then(|p| self.changes.get_mut(&p)) {
             view.actions.over = None;
         }
     }
@@ -63,7 +63,7 @@ impl Workspace {
     /// it types): the field under its header takes it while it's open,
     /// else the view's own keys. Whether it was taken.
     pub fn view_key(&mut self, key: Option<&str>, text: &str) -> bool {
-        let field = self.layout.focused().is_some_and(|pane| self.git_field_key(pane, key, text));
+        let field = self.keyboard_pane().is_some_and(|pane| self.git_field_key(pane, key, text));
         field || self.changes_key(key, text)
     }
 
@@ -80,7 +80,7 @@ impl Workspace {
     /// The menu's keys: the arrows move, → or Enter opens a submenu
     /// or picks, ← or Escape closes the submenu, then the menu.
     fn git_menu_key(&mut self, key: Option<&str>) {
-        let Some(pane) = self.layout.focused() else { return };
+        let Some(pane) = self.keyboard_pane() else { return };
         let Some(view) = self.changes.get(&pane) else { return };
         let Some(Over::Menu(mut menu)) = view.actions.over.clone() else { return };
         let pressed = menu.key(view, key.unwrap_or_default());
@@ -99,7 +99,7 @@ impl Workspace {
     /// closes the menu and runs, a refusal said under the header. A dimmed
     /// row does nothing and the menu stays.
     fn git_menu_pick(&mut self, at: Option<(bool, usize)>) {
-        let Some(pane) = self.layout.focused() else { return };
+        let Some(pane) = self.keyboard_pane() else { return };
         let Some(view) = self.changes.get_mut(&pane) else { return };
         let Some(Over::Menu(mut menu)) = view.actions.over.clone() else { return };
         let Some(row) = menu.row(view, at).filter(|r| r.reason.is_none()) else { return };
@@ -118,7 +118,7 @@ impl Workspace {
     /// it beside the row.
     pub fn git_menu_hover(&mut self, hit: &Hit) {
         let Hit::Row { sub: false, index, .. } = hit else { return };
-        let Some(pane) = self.layout.focused() else { return };
+        let Some(pane) = self.keyboard_pane() else { return };
         let Some(view) = self.changes.get(&pane) else { return };
         let Some(Over::Menu(mut menu)) = view.actions.over.clone() else { return };
         menu.hover(view, *index);
@@ -175,7 +175,7 @@ impl Workspace {
             picker.type_text(line);
             return true;
         }
-        let field = self.layout.focused().and_then(|p| self.changes.get_mut(&p)).and_then(|v| v.actions.field.as_mut());
+        let field = self.keyboard_pane().and_then(|p| self.changes.get_mut(&p)).and_then(|v| v.actions.field.as_mut());
         field.map(|f| f.type_text(line)).is_some()
     }
 

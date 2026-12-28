@@ -51,7 +51,7 @@ pub enum Effect {
         /// The pane.
         pane: PaneId,
         /// The bytes, as a terminal sends them.
-        bytes: Vec<u8>,
+        bytes: super::typing::Typed,
     },
     /// The size of `pane`, which drives.
     Resize {

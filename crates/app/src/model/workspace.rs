@@ -71,6 +71,7 @@ mod system_open;
 mod tabs;
 mod terminal_find;
 mod titles;
+mod typing;
 mod update_all;
 mod update_pill;
 pub mod usage;
@@ -125,9 +126,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 pub use system_open::SystemOpen;
 pub use tabs::{ForkRequest, Group, MAX_ATTACHED, MAX_TABS, TabSlot};
+pub use typing::Typed;
 pub use update_pill::{Pill, Pressed};
 pub use windows::{CASCADE, WindowState};
-use yori_client::{Ratio, SessionId, Size, TerminalId, TerminalState};
+use yori_client::{Ratio, SessionId, TerminalId, TerminalState};
 // The tests of `git_actions` and `tabs::start_tests` take these from here.
 #[cfg(test)]
 use yori_client::{StartTerminal, Started};
@@ -340,7 +342,7 @@ pub struct Workspace {
     /// The narrow settings tab's section button and its menu.
     pub settings_menu: SectionMenu,
     /// Every window's arrangement, in the numbers of the theme's look.
-    pub blocks: super::blocks::Node,
+    pub blocks: Arc<super::blocks::Node>,
     /// How far the settings tab's App section is scrolled, in logical
     /// pixels: the window holds it within what there is when it draws.
     pub settings_scroll: f32,
@@ -384,13 +386,6 @@ impl Workspace {
         self.chat_reads();
         self.mic_reconcile();
         std::mem::take(&mut self.effects)
-    }
-
-    fn new_pane_on(&self, id: PaneId, machine: MachineId) -> Pane {
-        let mut pane = Pane::new(id, Size::new(80, 24));
-        pane.set_setup(&self.setup);
-        pane.machine = machine;
-        pane
     }
 }
 

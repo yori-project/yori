@@ -13,7 +13,7 @@ fn settings_at(width: f32) -> T {
 /// The panes' area made `width` wide.
 fn widen(w: &mut T, width: f32) {
     let mut g = w.win().geometry.unwrap();
-    g.pane_area.w = width;
+    g.pane_area.as_mut().unwrap().w = width;
     w.set_geometry(g);
 }
 

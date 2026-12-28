@@ -47,7 +47,7 @@ impl Workspace {
     /// the strip's end when that session has no tab drawn.
     pub(super) fn place_changes_tabs(&self, tabs: &mut Vec<Tab>) {
         for (pane, view) in &self.changes {
-            let tab = Tab { id: view.tab, root: Node::Pane(*pane), focus: *pane };
+            let tab = Tab::new(view.tab, Node::Pane(*pane), *pane);
             let after = view
                 .place
                 .as_ref()
@@ -57,7 +57,9 @@ impl Workspace {
                 // Its session's other changes tabs come before it too.
                 .map(|i| {
                     let mut i = i + 1;
-                    while i < tabs.len() && self.changes.get(&tabs[i].focus).is_some_and(|v| v.place == view.place) {
+                    while i < tabs.len()
+                        && self.changes.get(&tabs[i].stored_focus()).is_some_and(|v| v.place == view.place)
+                    {
                         i += 1;
                     }
                     i
@@ -85,7 +87,7 @@ impl Workspace {
     /// The changes view the commands act on: the one focused, else the
     /// one opened last.
     pub fn changes_view(&self) -> Option<(PaneId, &View)> {
-        let focused = self.layout.focused();
+        let focused = self.keyboard_pane();
         if let Some(p) = focused
             && let Some(v) = self.changes.get(&p)
         {
@@ -116,7 +118,7 @@ impl Workspace {
     /// The machine and folder of the focused pane's terminal, where git
     /// may run: an Owner's machine only.
     fn focused_repository(&self) -> Result<(PaneId, MachineId, PathBuf), Said> {
-        let id = self.layout.focused().ok_or_else(refusals::no_pane)?;
+        let id = self.keyboard_pane().ok_or_else(refusals::no_pane)?;
         if let Some(v) = self.changes.get(&id) {
             return Ok((id, v.machine.clone(), v.root().cloned().unwrap_or_else(|| v.folder.clone())));
         }
@@ -196,7 +198,7 @@ impl Workspace {
         else {
             return false;
         };
-        let focus = self.layout.focused() == Some(pane);
+        let focus = self.keyboard_pane() == Some(pane);
         let defer = self.pane_active(existing);
         let target = new.target_file.as_ref().map(|t| t.file.clone());
         self.close_changes(pane);

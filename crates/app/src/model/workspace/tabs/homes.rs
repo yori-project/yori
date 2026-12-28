@@ -90,7 +90,7 @@ impl Workspace {
                 let Some(id) = terminal.and_then(|t| previous.remove(t)) else { continue };
                 self.strip.pane_keys.insert(id, (place.clone(), key));
                 self.strip.pane_ids.insert((place.clone(), key), id);
-                let Some(old) = self.layout.tab_of(id).filter(|t| t.focus == id) else { continue };
+                let Some(old) = self.layout.tab_of(id).filter(|t| t.stored_focus() == id) else { continue };
                 let next = (place.clone(), tab.id);
                 if let Some(prior) = self.strip.tab_keys.insert(old.id, next.clone()) {
                     self.strip.tab_ids.remove(&prior);

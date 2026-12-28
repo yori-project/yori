@@ -28,7 +28,7 @@ fn run(w: &mut Workspace, id: &str) -> Result<(), Said> {
 
 /// What was sent to programs since last asked.
 fn sent(w: &mut Workspace) -> Vec<(PaneId, Vec<u8>)> {
-    let inputs = |e| if let Effect::Input { pane, bytes } = e { Some((pane, bytes)) } else { None };
+    let inputs = |e| if let Effect::Input { pane, bytes } = e { Some((pane, bytes.into_bytes())) } else { None };
     w.take_effects().into_iter().filter_map(inputs).collect()
 }
 
@@ -139,7 +139,7 @@ fn a_selection_becomes_a_draft_and_saving_it_goes_back_to_its_pane() {
     assert!(w.snippets.draft.is_some(), "kept until it is written");
     w.on_snippets_changed(Ok(()));
     assert!(w.snippets.draft.is_none());
-    assert_eq!(w.layout.focused(), Some(pane));
+    assert_eq!(w.layout.stored_focus(), Some(pane));
     assert_eq!(w.snippets.said, Some(Ok(())));
 }
 
@@ -149,7 +149,7 @@ fn a_key_while_it_is_written_changes_nothing_and_keeps_the_focus_in_settings() {
     w.save_draft(false);
     assert_eq!(w.change_draft(|d| d.type_text("!")), None);
     w.on_snippets_changed(Ok(()));
-    assert_ne!(w.layout.focused(), Some(pane));
+    assert_ne!(w.layout.stored_focus(), Some(pane));
     assert!(w.snippets_shown());
 }
 

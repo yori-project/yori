@@ -84,7 +84,7 @@ impl App {
 
     /// The focused pane, while an input method composes in it.
     fn composing(&self) -> bool {
-        self.workspace.layout.focused().and_then(|p| self.workspace.panes.get(&p)).is_some_and(|p| p.marked.is_some())
+        self.workspace.keyboard_pane().and_then(|p| self.workspace.panes.get(&p)).is_some_and(|p| p.marked.is_some())
     }
 
     /// A key press, taken by the first that wants it: an overlay over the
@@ -213,7 +213,7 @@ impl App {
     /// Encode `press` in the focused pane's modes and send it, while it
     /// drives. Whether anything was sent.
     fn encode_and_send(&mut self, press: &KeyPress, at: Instant) -> bool {
-        let Some(pane) = self.workspace.layout.focused() else { return false };
+        let Some(pane) = self.workspace.keyboard_pane() else { return false };
         let Some(p) = self.workspace.panes.get(&pane) else { return false };
         self.key_encoder.set_modes_from(&p.screen);
         self.key_encoder.set_option_as_alt(input::vt_option_as_alt(self.settings.option_as_alt));

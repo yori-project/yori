@@ -49,7 +49,7 @@ fn run(w: &mut T, command: Command) {
 }
 
 fn open_shells(w: &mut T) {
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     w.shells_button_click(pane);
 }
 
@@ -96,7 +96,7 @@ fn two_windows() -> T {
 /// Every window arranged and measured in `theme`, as before each frame, and
 /// the terminals resized for it.
 fn resized(w: &mut T, theme: &Theme) -> Vec<(String, u16, u16)> {
-    w.blocks = blocks::yori(&chrome::look_numbers(theme));
+    w.blocks = blocks::yori(&chrome::look_numbers(theme)).into();
     let here = w.layout.current();
     for window in w.layout.windows().to_vec() {
         w.enter(window);

@@ -67,7 +67,7 @@ impl Workspace {
             .all_panes()
             .into_iter()
             .filter(|p| self.panes.get(p).is_some_and(|t| &t.machine == machine && t.terminal.as_ref() == Some(id)))
-            .min_by_key(|p| (Some(*p) != self.layout.focused(), !shown.contains(p)))
+            .min_by_key(|p| (Some(*p) != self.layout.stored_focus(), !shown.contains(p)))
     }
 
     fn caller_focused(&self, host: PaneId) -> bool {
@@ -108,7 +108,9 @@ impl Workspace {
     fn open_visible(&self, pane: PaneId) -> bool {
         self.windows().any(|(window, view)| {
             let Some(tab) = self.layout.active_in(window) else { return false };
-            view.window_shown && tab.root.contains(pane) && (view.zoomed != Some(tab.focus) || tab.focus == pane)
+            view.window_shown
+                && tab.root.contains(pane)
+                && (view.zoomed != Some(tab.stored_focus()) || tab.stored_focus() == pane)
         })
     }
 
@@ -119,7 +121,7 @@ impl Workspace {
     }
 
     pub(super) fn pane_active(&self, pane: PaneId) -> bool {
-        self.layout.windows().iter().any(|w| self.layout.active_in(*w).is_some_and(|t| t.focus == pane))
+        self.layout.windows().iter().any(|w| self.layout.active_in(*w).is_some_and(|t| t.stored_focus() == pane))
     }
 }
 

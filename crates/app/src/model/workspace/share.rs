@@ -28,7 +28,7 @@ impl Workspace {
     /// of the focused pane's session, for an Owner of its machine only;
     /// anyone else is told so in the footer without asking.
     pub(super) fn share_focused(&mut self) -> Result<(), Said> {
-        let pane = self.layout.focused().and_then(|p| self.panes.get(&p)).ok_or_else(refusals::nothing_to_share)?;
+        let pane = self.keyboard_pane().and_then(|p| self.panes.get(&p)).ok_or_else(refusals::nothing_to_share)?;
         let session = pane.session.clone().ok_or_else(refusals::nothing_to_share)?;
         let (machine, id) = (pane.machine.clone(), pane.id);
         let result = self.open_share(&machine, &session);

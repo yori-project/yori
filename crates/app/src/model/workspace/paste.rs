@@ -5,39 +5,19 @@ use super::super::layout::PaneId;
 use super::super::pane::Pane;
 use super::super::predict::Key;
 use super::Workspace;
-use super::effect::Effect;
 use std::collections::VecDeque;
 
 impl Workspace {
-    /// Bytes for `pane`'s program (a paste, a mouse or focus report): sent
-    /// only while it drives. `follow` brings its view back to the live
-    /// screen, as a key does. Whether they were sent.
-    pub fn send_to(&mut self, pane: PaneId, bytes: Vec<u8>, follow: bool) -> bool {
-        let Some(p) = self.panes.get_mut(&pane) else { return false };
-        if !(p.status.takes_keys() && p.is_driving()) || bytes.is_empty() {
-            return false;
-        }
-        if follow {
-            p.scroll_to_bottom();
-        }
-        // A refusal of one input only: these may well get through (a new
-        // refusal says if not).
-        if std::mem::take(&mut p.error_passes) {
-            p.error = None;
-        }
-        self.effects.push(Effect::Input { pane, bytes });
-        true
-    }
-
     /// Start a paste for `pane`'s program, already encoded (brackets and
     /// all): it goes in pieces of at most [`PASTE_PIECE`] bytes, in order,
     /// [`PASTE_PIECES_A_TURN`] each time [`Workspace::pump_paste`] is
     /// called, so no one input is bigger than the daemon passes on whole
     /// and the queues to it never fill. Whether it started: not while the
     /// pane doesn't drive (unless nobody does and this app may: it takes
-    /// it, as a key does, D26), nor while another paste is still being sent.
+    /// it, as a key does, D26), nor while it isn't on screen or another paste
+    /// is still being sent.
     pub fn paste_to(&mut self, pane: PaneId, bytes: Vec<u8>) -> bool {
-        if self.pasting.is_some() || !self.takes_typing(pane) {
+        if self.pasting.is_some() || !self.takes_typing(pane) || self.shown_pane(pane).is_none() {
             return false;
         }
         let taking = !self.panes.get(&pane).is_some_and(|p| p.is_driving());
@@ -64,7 +44,8 @@ impl Workspace {
     /// Send the paste's next pieces. A paste whose pane stopped driving is
     /// dropped (the daemon would drop its pieces anyway); one whose pane
     /// still drives but whose piece was refused is ended at once
-    /// ([`Workspace::on_pane_event`]).
+    /// ([`Workspace::on_pane_event`]), and so is one whose pane is no longer
+    /// on screen.
     pub fn pump_paste(&mut self) {
         let Some(paste) = self.pasting.as_mut() else { return };
         let (pane, taking) = (paste.pane, paste.taking);
@@ -73,17 +54,14 @@ impl Workspace {
             self.pasting = None;
             return;
         }
+        let Some(to) = self.shown_pane(pane) else {
+            self.end_paste();
+            return;
+        };
+        self.start_paste_in(pane);
         for _ in 0..PASTE_PIECES_A_TURN {
-            let Some(paste) = self.pasting.as_mut() else { return };
-            let Some(piece) = paste.pieces.pop_front() else { break };
-            let first = !paste.started;
-            paste.started = true;
-            if let Some(p) = self.panes.get_mut(&pane)
-                && first
-            {
-                p.scroll_to_bottom();
-            }
-            self.effects.push(Effect::Input { pane, bytes: piece });
+            let Some(piece) = self.pasting.as_mut().and_then(|paste| paste.pieces.pop_front()) else { break };
+            self.type_into(&to, piece);
         }
         if self.pasting.as_ref().is_some_and(|p| p.pieces.is_empty()) {
             self.pasting = None;
@@ -92,20 +70,40 @@ impl Workspace {
         }
     }
 
+    /// The paste's first piece goes out now, if none has: its pane shows the
+    /// live screen, as for a key.
+    fn start_paste_in(&mut self, pane: PaneId) {
+        let Some(paste) = self.pasting.as_mut() else { return };
+        if !std::mem::replace(&mut paste.started, true)
+            && let Some(p) = self.panes.get_mut(&pane)
+        {
+            p.scroll_to_bottom();
+        }
+    }
+
     /// The paste in progress was cut off (a piece refused): drop the rest,
     /// and if it was bracketed and its start went out, end it while this
     /// pane still drives, so the program isn't left in paste mode.
     pub(super) fn cut_paste(&mut self) {
+        let Some(pane) = self.pasting.as_ref().map(|paste| paste.pane) else { return };
+        if self.panes.get(&pane).is_some_and(|p| p.status.takes_keys() && p.is_driving()) {
+            self.end_paste();
+        } else {
+            self.pasting = None;
+        }
+    }
+
+    /// Drop what is left of the paste, whose pane still takes it: its program
+    /// is told it is over if it was told it began.
+    fn end_paste(&mut self) {
         let Some(paste) = self.pasting.take() else { return };
-        let drives = self.panes.get(&paste.pane).is_some_and(|p| p.status.takes_keys() && p.is_driving());
-        if paste.bracketed && paste.started && drives {
-            self.effects.push(Effect::Input { pane: paste.pane, bytes: PASTE_END.to_vec() });
+        if paste.bracketed && paste.started {
+            self.end_paste_in(paste.pane);
         }
         self.send_replies(paste.pane);
     }
 }
 
-/// What "+ Add machine" says until the Connect a machine screen.
 /// The most bytes one piece of a paste carries: far below the daemon's
 /// own frame limits, so a paste of any size reaches the program whole.
 pub const PASTE_PIECE: usize = 64 << 10;

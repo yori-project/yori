@@ -258,7 +258,7 @@ fn initial_sizes_hold_across_removal_refresh_and_ready_until_reopening() {
     assert_eq!(names(&w, p), ["b", "a", "new", "d"]);
     w.close_pane(p).unwrap();
     w.open_worktrees(&m).unwrap();
-    assert_eq!(names(&w, w.layout.focused().unwrap()), ["d", "new", "a", "b"]);
+    assert_eq!(names(&w, w.layout.stored_focus().unwrap()), ["d", "new", "a", "b"]);
 }
 
 #[test]

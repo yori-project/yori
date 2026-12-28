@@ -36,7 +36,7 @@ impl Workspace {
     }
 
     fn idle_focused_mic_state(&self) -> MicState {
-        let Some(pane) = self.layout.focused().and_then(|id| self.panes.get(&id)) else {
+        let Some(pane) = self.keyboard_pane().and_then(|id| self.panes.get(&id)) else {
             return MicState::Off;
         };
         match self.mic_pane_state(pane) {

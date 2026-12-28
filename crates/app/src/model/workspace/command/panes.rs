@@ -19,7 +19,7 @@ impl Workspace {
             Command::NextPane | Command::PreviousPane => {
                 self.step_pane(if command == Command::NextPane { 1 } else { -1 })
             }
-            Command::ClosePane => match self.layout.focused() {
+            Command::ClosePane => match self.keyboard_pane() {
                 Some(pane) => self.close_pane(pane),
                 None => Err(refusals::no_pane().into()),
             },
@@ -41,7 +41,7 @@ impl Workspace {
                     Some(p) => {
                         PaneId::parse(p).filter(|p| self.panes.contains_key(p)).ok_or(refusals::no_such_pane())?
                     }
-                    None => self.layout.focused().ok_or(refusals::no_pane())?,
+                    None => self.keyboard_pane().ok_or(refusals::no_pane())?,
                 };
                 let at = match args.get(1) {
                     Some(t) => TabSlot::Before(TabId::parse(t).ok_or(refusals::no_such_tab())?),
@@ -56,7 +56,7 @@ impl Workspace {
                     Some(p) => {
                         PaneId::parse(p).filter(|p| self.panes.contains_key(p)).ok_or(refusals::no_such_pane())?
                     }
-                    None => self.layout.focused().ok_or(refusals::no_pane())?,
+                    None => self.keyboard_pane().ok_or(refusals::no_pane())?,
                 };
                 self.move_to_private(pane, PrivateSlot::AfterItsGroup)
             }
@@ -74,8 +74,7 @@ impl Workspace {
             Command::KeepTerminal => self.toggle_keep(),
             Command::ForkConversation if args.is_empty() => {
                 let pane = self
-                    .layout
-                    .focused()
+                    .keyboard_pane()
                     .ok_or_else(|| Said::AsSent("focus a terminal to fork its conversation".into()))?;
                 let (machine, terminal) = self.fork_source(pane).map_err(|why| Said::AsSent(why.into()))?;
                 self.fork_conversation(machine, terminal)

@@ -11,13 +11,12 @@ use crate::language::{Said, Shown, Theirs};
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
 use crate::model::pane::Pane;
-use crate::model::workspace::{Daemon, Geometry, Workspace};
+use crate::model::workspace::{Daemon, Workspace};
 use crate::ui::sidebar::plus;
 use crate::ui::text::{Face, Fonts};
 
-pub(super) fn empty(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, g: &Geometry) {
+pub(super) fn empty(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, card: Rect) {
     let ui = &look.theme.ui;
-    let card = g.pane_area;
     s.boxed(card, ui.pane, ui.border, size::BORDER, look.theme.pane.radius);
     let no_servers =
         w.machines.remote_only && w.machines.visible_owned().next().is_none() && w.machines.shared().next().is_none();

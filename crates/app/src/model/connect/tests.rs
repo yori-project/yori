@@ -472,7 +472,7 @@ fn an_install_is_followed_step_by_step_and_its_questions_are_typed_into_its_term
     assert_eq!(s["run"]["plan"]["items"][1], "2. start its daemon");
     assert_eq!(s["run"]["question"]["id"], "go-on");
     // Install types y and Enter into its terminal, once.
-    assert_eq!(c.answer_run(Asked::GoOn, true).unwrap(), (pane(9), b"y\r".to_vec()));
+    assert_eq!(c.answer_run(Asked::GoOn, true).unwrap(), b"y\r");
     assert!(c.answer_run(Asked::GoOn, true).is_err(), "once");
     feed(&mut c, run, r#"{"event":"answer","id":"go-on","yes":true}"#);
     assert_eq!(c.to_json(&Languages::default(), &[], &Default::default())["run"]["question"], Value::Null);
@@ -482,7 +482,7 @@ fn an_install_is_followed_step_by_step_and_its_questions_are_typed_into_its_term
     feed(&mut c, run, r#"{"event":"step","step":"start","state":"begin","text":null}"#);
     feed(&mut c, run, r#"{"event":"question","id":"linger","text":"Keep its terminals running after you log out?"}"#);
     assert!(c.answer_run(Asked::GoOn, true).is_err(), "not that question");
-    assert_eq!(c.answer_run(Asked::Linger, false).unwrap(), (pane(9), b"n\r".to_vec()));
+    assert_eq!(c.answer_run(Asked::Linger, false).unwrap(), b"n\r");
     feed(&mut c, run, r#"{"event":"answer","id":"linger","yes":false}"#);
     feed(&mut c, run, r#"{"event":"step","step":"start","state":"done","text":"started its daemon"}"#);
     feed(&mut c, run, r#"{"event":"step","step":"trust","state":"begin","text":null}"#);

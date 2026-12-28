@@ -32,7 +32,7 @@ impl Workspace {
     }
 
     pub(super) fn user_file(&mut self, machine: &MachineId, file: OpenFile) -> Result<(), Said> {
-        let focused = self.layout.focused();
+        let focused = self.layout.stored_focus();
         let place = focused
             .and_then(|p| self.place_of_pane(p).cloned().or_else(|| self.viewers.get(&p)?.place.clone()))
             .filter(|p| &p.machine == machine);

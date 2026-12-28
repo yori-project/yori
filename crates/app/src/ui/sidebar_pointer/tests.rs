@@ -35,7 +35,7 @@ fn window(tree: Node) -> T {
     }]);
     w.win_mut().quick_start = None;
     w.set_window(WINDOW, None);
-    w.blocks = tree;
+    w.blocks = tree.into();
     w
 }
 

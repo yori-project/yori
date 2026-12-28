@@ -90,7 +90,8 @@ impl Workspace {
     pub fn agents_view_shown(&self) -> bool {
         // Shown in whichever window holds it.
         self.agents_view.pane.is_some_and(|pane| {
-            self.windows().any(|(w, v)| v.window_shown && self.layout.active_in(w).is_some_and(|t| t.focus == pane))
+            self.windows()
+                .any(|(w, v)| v.window_shown && self.layout.active_in(w).is_some_and(|t| t.stored_focus() == pane))
         })
     }
 
@@ -167,7 +168,7 @@ impl Workspace {
         // Only while the person is still there for it: the pane focused, a
         // moment after the click. A take that came minutes later, after
         // they had moved on, would take control from someone unasked.
-        if self.layout.focused() != Some(pane) || asked.elapsed() > DRIVE_WAIT {
+        if self.keyboard_pane() != Some(pane) || asked.elapsed() > DRIVE_WAIT {
             return;
         }
         if let Err(why) = self.drive_from_view(pane, drive) {

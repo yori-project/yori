@@ -20,19 +20,19 @@ impl Workspace {
     pub fn zoomed_pane(&self) -> Option<PaneId> {
         let zoomed = self.win().zoomed?;
         let tab = self.layout.active()?;
-        (self.layout.focused() == Some(zoomed) && tab.root.contains(zoomed)).then_some(zoomed)
+        (self.layout.stored_focus() == Some(zoomed) && tab.root.contains(zoomed)).then_some(zoomed)
     }
 
     /// The zoomed pane's rectangle: the whole pane area.
     pub(super) fn zoomed_rect(&self) -> Option<(PaneId, Rect)> {
-        Some((self.zoomed_pane()?, self.win().geometry?.pane_area))
+        Some((self.zoomed_pane()?, self.win().geometry?.pane_area?))
     }
 
     /// Zoom the focused pane, or zoom it back (`pane.zoom`, the corner
     /// arrows): this device's own, never in the structure, and the
     /// terminal follows only if this pane drives it.
     pub fn toggle_zoom(&mut self, pane: Option<PaneId>) -> Result<(), Said> {
-        let pane = match pane.or(self.layout.focused()) {
+        let pane = match pane.or(self.keyboard_pane()) {
             Some(p) if self.panes.contains_key(&p) => p,
             _ => return Err(refusals::no_pane().into()),
         };
@@ -298,12 +298,12 @@ mod tests {
         let zoomable = |w: &Workspace, pane: PaneId| crate::model::panebar::bar(w, &w.panes[&pane]).zoomable;
         assert!(!zoomable(&w, first), "a tab of one pane: no zoom button");
         w.run(crate::model::commands::Command::SplitRight, &[]).unwrap();
-        let second = w.layout.focused().unwrap();
+        let second = w.layout.stored_focus().unwrap();
         assert_ne!(first, second);
         assert_eq!(w.pane_rects().len(), 2);
         assert!(zoomable(&w, first) && zoomable(&w, second));
         w.run(crate::model::commands::Command::ZoomPane, &[]).unwrap();
-        let area = w.win().geometry.unwrap().pane_area;
+        let area = w.win().geometry.unwrap().pane_area.unwrap();
         assert_eq!(w.pane_rects(), [(second, area)]);
         assert!(zoomable(&w, second), "zoomed: its button zooms it back");
         // Never in the structure: no edit was sent for it.

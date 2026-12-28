@@ -194,7 +194,7 @@ fn a_pane_to_a_tab_of_its_own_in_a_solo_session_keeps_its_pane_and_terminal_and_
     // The same pane, so the same attachment and screen: nothing detached.
     assert_eq!(pane_of(&w, "api-2"), two);
     assert_eq!(w.layout.tab_of(two).map(|t| t.id), Some(tab));
-    assert_eq!(w.layout.focused(), Some(two), "the new tab is shown, its pane focused");
+    assert_eq!(w.layout.stored_focus(), Some(two), "the new tab is shown, its pane focused");
     assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Detach { .. })));
     // Now its tab's only pane: nothing to leave, and no button.
     assert_eq!(w.pane_to_tab(two, TabSlot::End).in_english(), Err("it's its tab's only pane".to_string()));
@@ -226,7 +226,7 @@ fn a_pane_dropped_on_another_of_its_tab_goes_beside_it_or_swaps_this_devices_own
     assert_eq!((pane_of(&w, "api-1"), pane_of(&w, "api-3")), (one, three), "the same panes, moved");
     w.move_pane(one, three, Side::Left).unwrap();
     assert_eq!(shown(&w, "api"), [["api-1", "api-3", "api-2"]]);
-    assert_eq!(w.layout.focused(), Some(one), "focus goes with it");
+    assert_eq!(w.layout.stored_focus(), Some(one), "focus goes with it");
     w.move_pane(two, one, Side::Up).unwrap();
     let tab = w.layout.tab_of(one).unwrap();
     let rects = tab.root.rects(Rect::new(0.0, 0.0, 900.0, 600.0), 0.0);
@@ -352,7 +352,7 @@ fn an_owner_takes_a_shared_sessions_pane_private_and_it_lands_in_a_tab_of_its_ow
         "{effects:?}"
     );
     sends_nothing(&effects);
-    assert_eq!(w.layout.focused(), Some(two));
+    assert_eq!(w.layout.stored_focus(), Some(two));
     assert_eq!(labels(&w)[..2], ["api-2", "api"]);
     // Its machine's answer changes nothing more; in its new session it
     // is a solo session's pane, this device's own.

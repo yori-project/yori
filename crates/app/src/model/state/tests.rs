@@ -7,7 +7,7 @@ use super::*;
 fn workspace() -> Workspace {
     let mut w = Workspace::new(Keymap::defaults(Platform::Mac), None, "box".into(), None);
     w.set_geometry(Geometry {
-        pane_area: Rect::new(268.0, 44.0, 1164.0, 848.0),
+        pane_area: Some(Rect::new(268.0, 44.0, 1164.0, 848.0)),
         cell_w: 8.0,
         cell_h: 20.0,
         gap: 6.0,
@@ -233,7 +233,7 @@ fn a_pane_laid_out_says_its_rectangle_and_its_terminals() {
 fn a_tab_says_which_of_the_apps_views_it_shows_else_terminals() {
     let mut w = workspace();
     assert_eq!(state(&w, &UiFacts::default())["tabs"][0]["kind"], "terminals");
-    let focus = w.layout.focused().expect("a focused pane");
+    let focus = w.layout.stored_focus().expect("a focused pane");
     w.settings_tab = Some(focus);
     assert_eq!(state(&w, &UiFacts::default())["tabs"][0]["kind"], "settings");
 }

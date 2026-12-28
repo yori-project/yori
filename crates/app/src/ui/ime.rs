@@ -76,7 +76,7 @@ impl App {
         if self.find_ime(&event) {
             return;
         }
-        if let Some(pane) = self.workspace.layout.focused().filter(|p| self.workspace.browsers.contains(*p)) {
+        if let Some(pane) = self.workspace.keyboard_pane().filter(|p| self.workspace.browsers.contains(*p)) {
             if let ImeEvent::Commit(text) = event {
                 self.paste_into_browser(pane, text);
             }
@@ -124,7 +124,7 @@ impl App {
     }
 
     fn ime_to_pane(&mut self, event: ImeEvent, at: Instant) {
-        let Some(pane) = self.workspace.layout.focused() else { return };
+        let Some(pane) = self.workspace.keyboard_pane() else { return };
         if self.ime_into_viewer(pane, &event) {
             return;
         }
@@ -158,7 +158,7 @@ impl App {
     /// otherwise keep that pane's keys from the program), and the input
     /// method is reset, so it forgets it too.
     pub(super) fn sync_ime(&mut self) {
-        let focused = self.workspace.layout.focused();
+        let focused = self.workspace.keyboard_pane();
         let field = self.editing_field();
         let drives =
             focused.and_then(|p| self.workspace.panes.get(&p)).is_some_and(|p| p.is_driving() && p.status.takes_keys());

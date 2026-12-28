@@ -37,20 +37,20 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
     chrome::sidebar(&mut s, w, look, fonts);
     chrome::in_strip_look(look, |strip_look| tab_strip(&mut s, w, strip_look, fonts));
     let rects = w.pane_rects();
-    if rects.is_empty() {
-        empty(&mut s, w, look, fonts, &g);
+    if let Some(area) = g.pane_area.filter(|_| rects.is_empty()) {
+        empty(&mut s, w, look, fonts, area);
     }
     let frame = Frame { w, look, g: &g };
     for (id, rect) in &rects {
-        let place = Place { rect: *rect, focused: w.layout.focused() == Some(*id) };
+        let place = Place { rect: *rect, focused: w.keyboard_pane() == Some(*id) };
         pane(&mut s, fonts, &frame, *id, place);
     }
     // The chat panel or helper shells side panel beside the panes.
     super::super::chat::draw(&mut s, w, look, fonts);
     super::super::shells::draw(&mut s, w, look, fonts);
     // A zoomed pane has no dividers beside it.
-    if let Some(tab) = w.layout.active().filter(|_| w.zoomed_pane().is_none()) {
-        for d in tab.root.dividers(g.pane_area, g.gap) {
+    if let (Some(area), Some(tab)) = (g.pane_area, w.layout.active().filter(|_| w.zoomed_pane().is_none())) {
+        for d in tab.root.dividers(area, g.gap) {
             s.unnamed_area(d.rect, Target::Divider(d.path, d.axis));
         }
     }
@@ -163,7 +163,8 @@ fn modal_dialog_open(w: &Workspace) -> bool {
 fn prompt_place<'a>(w: &'a Workspace, g: &Geometry, rects: &[(PaneId, Rect)]) -> Option<(&'a Prompt, Rect)> {
     let prompt = w.win().prompt.as_ref()?;
     let area = match prompt.pane {
-        None => g.pane_area,
+        None => g.pane_area.unwrap_or(middle(w.win().window)),
+        Some(p) if g.pane_area.is_none() && w.layout.tab_of(p).is_some() => middle(w.win().window),
         Some(p) if w.panes.contains_key(&p) => return None,
         Some(p) => rects.iter().find(|(id, _)| *id == p)?.1,
     };
@@ -178,7 +179,16 @@ fn switcher_anchor(s: &Scene, f: &Frame, rects: &[(PaneId, Rect)], pane: PaneId)
         .find(|h| matches!(&h.target, Target::Branch(p) | Target::Changes(p, crate::model::changes::Hit::Branch) if *p == pane))
         .map(|h| h.rect)
         .or_else(|| rects.iter().find(|(p, _)| *p == pane).map(|(_, r)| Rect::new(r.x + 10.0, r.y, 0.0, 24.0)))
-        .unwrap_or(Rect::new(f.g.pane_area.x + 10.0, f.g.pane_area.y, 0.0, 24.0))
+        .unwrap_or_else(|| {
+            let area = f.g.pane_area.unwrap_or(middle(s.size));
+            Rect::new(area.x + 10.0, area.y, 0.0, 24.0)
+        })
+}
+
+/// Where what belongs to no place on screen is asked: the middle of the
+/// window.
+fn middle((width, height): (f32, f32)) -> Rect {
+    Rect::new(0.0, height / 4.0, width, height / 2.0)
 }
 
 /// The dialogs over everything, each taking every click and key while

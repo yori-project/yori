@@ -23,7 +23,7 @@ impl Workspace {
 
     /// Whether the settings tab is the one shown.
     pub fn settings_shown(&self) -> bool {
-        self.settings_tab.is_some() && self.layout.focused() == self.settings_tab
+        self.settings_tab.is_some() && self.keyboard_pane() == self.settings_tab
     }
 
     /// Whether `pane` is one of the window's own tabs (settings, the

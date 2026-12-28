@@ -52,7 +52,7 @@ fn api() -> Worktrees {
 fn opened() -> (T, MachineId, PaneId) {
     let (mut w, local) = studio();
     w.run(Command::OpenWorktrees, &[]).unwrap();
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     assert_eq!(asks(&w.take_effects()), [WorktreesEffect::List { machine: local.clone() }]);
     w.on_worktrees(WorktreesNotice::Listed { machine: local.clone(), result: Ok(api()) });
     (w, local, pane)
@@ -80,7 +80,7 @@ fn a_click_on_what_a_card_says_is_a_click_on_the_card() {
     let (mut w, local) = studio();
     w.run(Command::OpenWorktrees, &[]).unwrap();
     listed_again(&mut w, &local, api());
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     for hit in [Hit::Branch, Hit::Made, Hit::LastCommit] {
         w.worktrees_click(pane, Hit::Row("/h/fix".into()));
         w.worktrees_click(pane, hit("/h/draft".into()));
@@ -99,7 +99,7 @@ fn the_tab_is_never_kept_in_the_layout() {
     let mut before = kept(&w);
     w.run(Command::OpenWorktrees, &[]).unwrap();
     listed_again(&mut w, &local, api());
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     w.worktrees_click(pane, Hit::Row("/h/draft".into()));
     let mut after = kept(&w);
     // Only which tab is shown may differ: the worktrees tab isn't one it names.
@@ -265,7 +265,7 @@ fn a_machine_forgotten_says_so_in_its_open_tab() {
     w.on_machine_connected(&build);
     w.on_machine_sessions(&build, Vec::new());
     w.run(Command::OpenWorktrees, &["build".into()]).unwrap();
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     listed_again(&mut w, &build, api());
     assert_eq!(w.worktrees_count(&build), Some(2));
     // Forgotten while its tab is open: nothing more is asked of it.

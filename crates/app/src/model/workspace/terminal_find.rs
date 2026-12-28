@@ -16,7 +16,7 @@ impl Workspace {
     /// that), `terminal.find-next` and `terminal.find-previous`, on the
     /// focused terminal pane.
     pub(super) fn terminal_find_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
-        let pane = self.layout.focused().and_then(|p| self.panes.get_mut(&p));
+        let pane = self.keyboard_pane().and_then(|p| self.panes.get_mut(&p));
         let pane = pane.ok_or(refusals::no_terminal())?;
         let now = Instant::now();
         match command {
@@ -65,6 +65,6 @@ impl Workspace {
     }
 
     fn focused_pane(&self) -> Option<&Pane> {
-        self.layout.focused().and_then(|p| self.panes.get(&p))
+        self.keyboard_pane().and_then(|p| self.panes.get(&p))
     }
 }

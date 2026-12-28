@@ -151,8 +151,8 @@ impl Workspace {
     /// The card's answer to the run's question: `y` or `n`, and Enter,
     /// typed into its terminal.
     pub fn answer_run(&mut self, asked: RunAsked, yes: bool) -> Result<(), Said> {
-        let (pane, bytes) = self.connect.answer_run(asked, yes)?;
-        if !self.send_to(pane, bytes, true) {
+        let bytes = self.connect.answer_run(asked, yes)?;
+        if !self.answer_cards_run(bytes) {
             self.connect.unanswered();
             return Err(connect::takes_no_keys().into());
         }
@@ -207,13 +207,13 @@ impl Workspace {
     /// The card's password sent: typed into the run's terminal with Enter,
     /// and forgotten.
     pub fn send_password(&mut self) -> Result<(), Said> {
-        let Some(pane) = self.connect.run.as_ref().filter(|r| r.asks.is_some()).map(|r| r.pane) else {
+        if self.connect.run.as_ref().is_none_or(|r| r.asks.is_none()) {
             return Err(connect::no_password().into());
-        };
+        }
         let secret = self.connect.fields.remove(&super::super::connect::FieldId::Password).unwrap_or_default();
         let mut bytes = secret.into_bytes();
         bytes.push(b'\r');
-        let sent = self.send_to(pane, bytes, true);
+        let sent = self.answer_cards_run(bytes);
         self.connect.editing = None;
         if let Some(r) = self.connect.run.as_mut() {
             r.asks = None;
@@ -227,10 +227,10 @@ impl Workspace {
     /// "Cancel" while the SSH run goes on: Ctrl-C in its terminal, which
     /// takes back what it did.
     pub fn cancel_run(&mut self) -> Result<(), Said> {
-        let Some(pane) = self.connect.run.as_ref().filter(|r| !r.is_over()).map(|r| r.pane) else {
+        if self.connect.run.as_ref().is_none_or(|r| r.is_over()) {
             return Err(connect::no_run().into());
-        };
-        if !self.send_to(pane, vec![0x03], true) {
+        }
+        if !self.answer_cards_run(vec![0x03]) {
             return Err(connect::takes_no_stop().into());
         }
         Ok(())

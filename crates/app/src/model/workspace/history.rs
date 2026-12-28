@@ -55,7 +55,7 @@ impl Workspace {
     pub(super) fn history_command(&mut self, args: &[String]) -> Result<(), Said> {
         let (machine, session, pane) = match args {
             [] => {
-                let focused = self.layout.focused().ok_or_else(refusals::no_session_history)?;
+                let focused = self.keyboard_pane().ok_or_else(refusals::no_session_history)?;
                 if let Some(v) = self.history.get(&focused) {
                     (v.machine.clone(), v.session.clone(), None)
                 } else {
@@ -97,7 +97,7 @@ impl Workspace {
     /// Whether `session.history` is offered for the focused pane (Jump
     /// anywhere): only where this home is an Owner of its machine.
     pub(super) fn history_offered(&self) -> bool {
-        let Some(focused) = self.layout.focused() else { return false };
+        let Some(focused) = self.keyboard_pane() else { return false };
         if self.history.contains_key(&focused) {
             return true;
         }
@@ -164,11 +164,11 @@ impl Workspace {
     /// strip's end when that session has no tab drawn.
     pub(super) fn place_history_tabs(&self, tabs: &mut Vec<Tab>) {
         for (pane, view) in &self.history {
-            let tab = Tab { id: view.tab, root: Node::Pane(*pane), focus: *pane };
+            let tab = Tab::new(view.tab, Node::Pane(*pane), *pane);
             let of_place = |t: &Tab| {
                 self.strip.tab_keys.get(&t.id).map(|(p, _)| p) == Some(&view.place)
-                    || self.changes.get(&t.focus).is_some_and(|v| v.place.as_ref() == Some(&view.place))
-                    || self.history.get(&t.focus).is_some_and(|v| v.place == view.place)
+                    || self.changes.get(&t.stored_focus()).is_some_and(|v| v.place.as_ref() == Some(&view.place))
+                    || self.history.get(&t.stored_focus()).is_some_and(|v| v.place == view.place)
             };
             match tabs.iter().rposition(of_place) {
                 Some(i) => tabs.insert(i + 1, tab),
@@ -191,7 +191,7 @@ impl Workspace {
 
     /// The history tab shown: the focused pane's, while it is one.
     pub fn history_shown(&self) -> Option<(PaneId, &View)> {
-        let pane = self.layout.focused()?;
+        let pane = self.keyboard_pane()?;
         self.history.get(&pane).map(|v| (pane, v))
     }
 
@@ -282,7 +282,7 @@ impl Workspace {
     /// A key in the focused history tab, by its chord's name: whether the
     /// tab took it (the arrows, the page keys, Home and End scroll it).
     pub fn history_key(&mut self, key: Option<&str>, most: usize) -> bool {
-        let Some(pane) = self.layout.focused().filter(|p| self.history.contains_key(p)) else { return false };
+        let Some(pane) = self.keyboard_pane().filter(|p| self.history.contains_key(p)) else { return false };
         let rows: isize = match key {
             Some("down") => 1,
             Some("up") => -1,

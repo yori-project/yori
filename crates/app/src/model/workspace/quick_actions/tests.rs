@@ -71,7 +71,7 @@ fn paste_reading_blocks_pane_send_snippet_h4() {
     };
     w.on_sessions(vec![session]);
     w.open_terminal(local.as_str(), "s1", "t1").unwrap();
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     w.panes.get_mut(&pane).unwrap().status = crate::model::pane::Status::Live;
     w.set_paste_reading(true);
     let err = w.run_quick_action(&Placed::Action("s".into()), &PressedAt::PaneBar(pane)).unwrap_err();

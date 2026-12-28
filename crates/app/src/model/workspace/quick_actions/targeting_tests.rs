@@ -41,7 +41,7 @@ fn live_shell_pane(w: &mut Workspace) -> PaneId {
     };
     w.on_sessions(vec![session]);
     w.open_terminal(local.as_str(), "s1", "t1").unwrap();
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     w.panes.get_mut(&pane).unwrap().status = crate::model::pane::Status::Live;
     pane
 }

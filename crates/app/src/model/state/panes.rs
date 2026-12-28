@@ -34,7 +34,7 @@ pub(super) fn panes_json(w: &Workspace, ui: &UiFacts) -> Vec<Value> {
                 tab,
                 id,
                 shown: Some(tab) == active,
-                focused: Some(tab) == active && w.layout.focused() == Some(id),
+                focused: Some(tab) == active && w.keyboard_pane() == Some(id),
                 rect: rects.get(&id).copied(),
                 terminal_rect: rects.get(&id).zip(w.win().geometry).map(|(r, g)| g.terminal_rect(*r)),
             };

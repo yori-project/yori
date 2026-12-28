@@ -16,7 +16,7 @@ impl App {
     /// it was the tab's.
     pub(in super::super) fn worktrees_took_key(&mut self, press: &KeyPress) -> bool {
         let w = &self.workspace;
-        let focused = w.layout.focused().is_some_and(|p| w.worktrees.views.contains_key(&p));
+        let focused = w.keyboard_pane().is_some_and(|p| w.worktrees.views.contains_key(&p));
         let bound = || press.chord(self.platform).and_then(|c| w.keymap.app_command(&c)).is_some();
         if press.action == KeyAction::Release || w.win().switcher.is_some() || !focused || bound() {
             return false;

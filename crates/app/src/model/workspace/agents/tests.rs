@@ -231,7 +231,7 @@ fn a_running_tool_shows_in_pane_bar_tabs_and_sidebar_but_never_as_an_agent() {
     let (mut w, _) = connected_one();
     with_fake_tools(&mut w);
     let local = w.machines.local_id().clone();
-    let pane_id = w.layout.focused().unwrap();
+    let pane_id = w.layout.stored_focus().unwrap();
     let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     let tid = sessions[0].terminals[0].id.clone();
 
@@ -258,7 +258,7 @@ fn a_tool_without_an_icon_or_after_exit_reverts_to_the_terminal_icon() {
     let (mut w, _) = connected_one();
     with_fake_tools(&mut w);
     let local = w.machines.local_id().clone();
-    let pane_id = w.layout.focused().unwrap();
+    let pane_id = w.layout.stored_focus().unwrap();
     let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     let tid = sessions[0].terminals[0].id.clone();
 

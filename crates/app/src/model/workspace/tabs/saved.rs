@@ -113,7 +113,7 @@ impl Workspace {
             .iter()
             .filter_map(|t| {
                 let (place, tab) = self.strip.tab_keys.get(&t.id)?;
-                let (_, pane) = self.strip.pane_keys.get(&t.focus)?;
+                let (_, pane) = self.strip.pane_keys.get(&t.stored_focus())?;
                 (!is_provisional(place)).then(|| SavedFocus {
                     machine: place.machine.as_str().to_string(),
                     session: place.session.as_str().to_string(),

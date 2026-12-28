@@ -104,7 +104,7 @@ impl App {
             y: (f32::from(cell.1) + frac.1) * ch as f32,
         };
         let bytes = self.mouse_encoder.encode(&event).unwrap_or_default();
-        self.workspace.send_to(pane, bytes, false);
+        self.workspace.report_to(pane, bytes);
     }
 
     /// A button went down over `pane`: the program's, if it has the
@@ -216,14 +216,14 @@ impl App {
     /// Tell the pane that has the keyboard, and the one that just lost
     /// it, when its program asked (mode 1004), while it drives.
     pub(super) fn report_focus(&mut self) {
-        let now = if self.ui().focused { self.workspace.layout.focused() } else { None };
+        let now = if self.ui().focused { self.workspace.keyboard_pane() } else { None };
         if now == self.focus_reported {
             return;
         }
         for (pane, gained) in [(self.focus_reported, false), (now, true)] {
             let Some(pane) = pane else { continue };
             if let Some(bytes) = self.workspace.panes.get(&pane).and_then(|p| p.screen.focus_report(gained)) {
-                self.workspace.send_to(pane, bytes, false);
+                self.workspace.report_to(pane, bytes);
             }
         }
         self.focus_reported = now;

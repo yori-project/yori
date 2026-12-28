@@ -32,7 +32,7 @@ pub(super) struct Pointed<'a> {
 impl Drawer {
     /// `App::apply_theme`: the look's numbers the model needs.
     pub fn new(theme: Theme, w: &mut Workspace) -> Drawer {
-        w.blocks = blocks::yori(&chrome::look_numbers(&theme));
+        w.blocks = blocks::yori(&chrome::look_numbers(&theme)).into();
         Drawer { theme, fonts: Fonts::bundled(), terminals: Terminals::default() }
     }
 
@@ -109,5 +109,5 @@ pub(super) fn windows(w: &Workspace) -> Vec<WindowId> {
 
 /// The pane with the focus.
 pub(super) fn focused(w: &Workspace) -> PaneId {
-    w.layout.focused().expect("a pane has the focus")
+    w.layout.stored_focus().expect("a pane has the focus")
 }

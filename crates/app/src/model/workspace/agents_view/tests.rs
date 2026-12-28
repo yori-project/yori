@@ -173,7 +173,7 @@ fn take_opens_its_pane_then_takes_once_it_is_attached() {
     assert_eq!(pane_of(&w, "web/bot"), None, "no pane of it yet");
     w.agents_view_go(&machine, &session, &terminal, true).unwrap();
     let pane = pane_of(&w, "web/bot").expect("its tab opened");
-    assert_eq!(w.layout.focused(), Some(pane), "gone to its pane, focused");
+    assert_eq!(w.layout.stored_focus(), Some(pane), "gone to its pane, focused");
     let effects = w.take_effects();
     assert!(effects.iter().any(|e| matches!(e, Effect::Attach { pane: p, .. } if *p == pane)), "{effects:?}");
     assert!(!effects.iter().any(|e| matches!(e, Effect::Take { .. })), "not before it is attached: {effects:?}");
@@ -196,7 +196,7 @@ fn take_opens_its_pane_then_takes_once_it_is_attached() {
     w.run(Command::AgentsView, &[]).unwrap();
     w.take_effects();
     w.agents_view_go(&machine, &session, &terminal, false).unwrap();
-    assert_eq!(w.layout.focused(), Some(pane));
+    assert_eq!(w.layout.stored_focus(), Some(pane));
     assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Take { .. } | Effect::Ask { .. })));
     // One no longer listed says so.
     let gone = TerminalId::new("web/gone");
@@ -218,7 +218,7 @@ fn answer_review_and_open_only_go_to_the_pane() {
     let pane = pane_of(&w, "api/bot").unwrap();
     w.take_effects();
     w.on_pane_event(pane, Event::Redraw(Bytes::new()));
-    assert_eq!(w.layout.focused(), Some(pane));
+    assert_eq!(w.layout.stored_focus(), Some(pane));
     assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Take { .. } | Effect::Ask { .. })));
 }
 
@@ -290,7 +290,7 @@ fn tucked_helpers_stay_out_of_agents_unless_needing_you_or_open() {
     let local = w.machines.local_id().clone();
     w.open_terminal(local.as_str(), "api", "api/working").unwrap();
     assert!(listed_ids(&w).contains(&"api/working".to_string()));
-    let helper_pane = w.layout.focused().unwrap();
+    let helper_pane = w.layout.stored_focus().unwrap();
     let helper_tab = w.layout.tab_of(helper_pane).unwrap().id;
     let _ = w.take_effects();
     w.close_tab(helper_tab).unwrap();
@@ -301,7 +301,7 @@ fn tucked_helpers_stay_out_of_agents_unless_needing_you_or_open() {
     // Opening an exited helper in a tab surfaces it; closing its tab removes it and hides it.
     w.open_terminal(local.as_str(), "api", "api/exited").unwrap();
     assert!(listed_ids(&w).contains(&"api/exited".to_string()));
-    let exited_pane = w.layout.focused().unwrap();
+    let exited_pane = w.layout.stored_focus().unwrap();
     let exited_tab = w.layout.tab_of(exited_pane).unwrap().id;
     let _ = w.take_effects();
     w.close_tab(exited_tab).unwrap();

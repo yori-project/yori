@@ -68,8 +68,8 @@ impl Workspace {
         let has_tab = |w: &WindowId| {
             self.layout.tabs_in(*w).iter().any(|t| {
                 self.strip.tab_keys.contains_key(&t.id)
-                    || self.viewers.contains_key(&t.focus)
-                    || self.browsers.panes.contains_key(&t.focus)
+                    || self.viewers.contains_key(&t.stored_focus())
+                    || self.browsers.panes.contains_key(&t.stored_focus())
             })
         };
         let with: Vec<WindowId> = self.layout.windows().iter().copied().filter(has_tab).collect();

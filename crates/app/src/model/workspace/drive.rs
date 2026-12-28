@@ -18,7 +18,7 @@ use yori_client::{Member, Role};
 impl Workspace {
     /// The focused pane, if its terminal runs, or why not.
     fn drivable_pane(&self) -> Result<&Pane, Said> {
-        let Some(pane) = self.layout.focused().and_then(|p| self.panes.get(&p)) else {
+        let Some(pane) = self.keyboard_pane().and_then(|p| self.panes.get(&p)) else {
             return Err(refusals::no_terminal().into());
         };
         if !pane.status.takes_keys() {
@@ -154,9 +154,9 @@ impl Workspace {
         out
     }
 
-    /// Whether `pane` is shown now: in the tab shown.
+    /// Whether `pane` is shown now: in the tab shown, where that is drawn.
     pub fn is_shown(&self, pane: PaneId) -> bool {
-        self.layout.active().is_some_and(|t| t.root.panes().contains(&pane))
+        self.placement().draws_panes() && self.layout.active().is_some_and(|t| t.root.panes().contains(&pane))
     }
 
     /// Whom `tab`'s label shows asking to drive: the first
@@ -182,11 +182,11 @@ impl Workspace {
             return false;
         }
         if self.takes_typing(pane) {
+            let Some(to) = self.shown_pane(pane) else { return false };
             if let Some(p) = self.panes.get_mut(&pane) {
                 p.scroll_to_bottom();
             }
-            self.effects.push(Effect::Input { pane, bytes });
-            return true;
+            return self.type_into(&to, bytes);
         }
         self.say_keys_go_nowhere(pane);
         false

@@ -187,7 +187,7 @@ fn keys_the_daemon_says_went_nowhere_are_said_and_a_driver_change_alone_never_is
     w.panes.get_mut(&pane).unwrap().announced = None;
     // Nobody drives: the key goes, to take it.
     assert_eq!(w.type_bytes(b"x".to_vec()), Some(pane));
-    assert_eq!(control(&mut w), vec![Effect::Input { pane, bytes: b"x".to_vec() }]);
+    assert_eq!(control(&mut w), vec![Effect::Input { pane, bytes: b"x"[..].into() }]);
     // Kai's first key got there first: the daemon says this one went
     // nowhere, said in the needs-you colour.
     moved(&mut w, pane, None, Some(&kai), ControlHow::FirstKey);
@@ -207,7 +207,7 @@ fn a_paste_or_an_input_methods_text_goes_as_keys_do() {
     moved(&mut w, pane, Some(&me), None, ControlHow::Released);
     assert!(w.takes_typing(pane));
     assert!(w.paste_to(pane, b"pasted".to_vec()));
-    assert_eq!(control(&mut w), vec![Effect::Input { pane, bytes: b"pasted".to_vec() }]);
+    assert_eq!(control(&mut w), vec![Effect::Input { pane, bytes: b"pasted"[..].into() }]);
     // Someone else drives: nothing goes, and the pane says so.
     w.on_pane_event(pane, Event::Driver(Some(kai)));
     w.panes.get_mut(&pane).unwrap().announced = None;

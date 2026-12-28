@@ -325,7 +325,7 @@ fn a_sessions_terminals_are_each_listed_in_the_window_showing_it() {
     w.run(Command::NewTab, &[]).unwrap();
     started_as(&mut w, Some(false));
     let terminal_of = |w: &Workspace, t: TabId| {
-        let pane = w.layout.tab(t).unwrap().focus;
+        let pane = w.layout.tab(t).unwrap().stored_focus();
         w.panes[&pane].terminal.clone().unwrap()
     };
     let tabs: Vec<TabId> = w.layout.window_tabs().iter().map(|t| t.id).collect();
@@ -382,7 +382,7 @@ fn a_terminal_keeps_its_window_while_starting_and_closing_never_showing_in_anoth
 fn what_is_open_over_a_window_stays_in_it_whichever_window_is_acted_in() {
     let mut w = app(Vec::new());
     let first = w.layout.current();
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     w.open_pane_menu(pane, (10.0, 10.0), None);
     w.run(Command::Jump, &[]).unwrap();
     let second = w.new_window().unwrap();

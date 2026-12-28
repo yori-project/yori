@@ -24,7 +24,7 @@ impl App {
         if press.action == KeyAction::Release || self.workspace.win().switcher.is_some() {
             return false;
         }
-        let Some(pane) = self.workspace.layout.focused().filter(|p| self.workspace.history.contains_key(p)) else {
+        let Some(pane) = self.workspace.keyboard_pane().filter(|p| self.workspace.history.contains_key(p)) else {
             return false;
         };
         let bound = press.chord(self.platform).and_then(|c| self.workspace.keymap.app_command(&c));
@@ -43,7 +43,7 @@ impl App {
     /// reach a program; the app's own chords still run, closing the
     /// switcher.
     fn git_view_took_key(&mut self, press: &KeyPress) -> bool {
-        let focused_changes = self.workspace.layout.focused().is_some_and(|p| self.workspace.changes.contains_key(&p));
+        let focused_changes = self.workspace.keyboard_pane().is_some_and(|p| self.workspace.changes.contains_key(&p));
         if press.action == KeyAction::Release || (self.workspace.win().switcher.is_none() && !focused_changes) {
             return false;
         }

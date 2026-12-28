@@ -73,7 +73,7 @@ impl Workspace {
             self.catalog_reached(machine);
         }
         if self.machines.get(machine).is_some_and(|m| m.reach.answers()) {
-            self.attach_waiting_panes(machine);
+            self.attach_waiting_panes(Some(machine));
         }
         if answers_again {
             self.read_again(machine, None);
@@ -133,13 +133,14 @@ impl Workspace {
         }
     }
 
-    /// `machine` answers now: a pane that waited for it attaches (its
-    /// listing may have come before it was heard, after a launch).
-    fn attach_waiting_panes(&mut self, machine: &MachineId) {
+    /// `machine` answers now (or any, with none named, once there is a place
+    /// for panes): a pane that waited attaches (its machine's listing may
+    /// have come before it was heard, after a launch).
+    pub(super) fn attach_waiting_panes(&mut self, machine: Option<&MachineId>) {
         let waiting: Vec<PaneId> = self
             .panes
             .iter()
-            .filter(|(_, p)| &p.machine == machine && matches!(p.status, Status::Waiting(_)))
+            .filter(|(_, p)| machine.is_none_or(|m| &p.machine == m) && matches!(p.status, Status::Waiting(_)))
             .map(|(id, _)| *id)
             .collect();
         for pane in waiting {

@@ -15,7 +15,7 @@ use yori_vt::KeyAction;
 impl App {
     /// Handle keyboard input when a Browser pane is focused (address bar or web page).
     pub(super) fn browser_took_key(&mut self, press: &KeyPress) -> bool {
-        let Some(pane) = self.workspace.layout.focused().filter(|p| self.workspace.browsers.contains(*p)) else {
+        let Some(pane) = self.workspace.keyboard_pane().filter(|p| self.workspace.browsers.contains(*p)) else {
             if self.browser_pointer.focused_browser.is_some() {
                 self.release_browser_inputs();
             }
