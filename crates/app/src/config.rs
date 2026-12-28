@@ -29,12 +29,12 @@ use crate::model::Problem;
 use crate::model::keymap::{Keymap, Platform};
 use crate::model::quick_actions::icon_file::{self, ActionIcon};
 use crate::model::quick_actions::{self as actions, QuickActions};
-use crate::model::settings::{self, Settings};
+use crate::model::settings::{self, Settings, UsageReports};
 use crate::model::snippets::{Change, Snippet};
 use crate::model::theme::Theme;
 use crate::paths::Paths;
 use confirming::{CONFIRM_AFTER, Confirming};
-use files::{links_to_nothing, read};
+use files::read;
 use follower::Follower;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
@@ -119,6 +119,9 @@ impl Loaded {
 pub enum Notice {
     /// The folder, read again (it changed, or was written).
     Loaded(Box<Loaded>),
+    /// Usage reports `settings.toml` leaves out, confirmed by a second read
+    /// that found everything else in it as it was.
+    UsageReports(UsageReports),
     /// A write: the id [`Config::set`] gave it, and whether it was done
     /// (or why not: then nothing changed).
     Saved {
@@ -164,23 +167,7 @@ pub struct Config {
 /// Read the folder now (at launch, before the window opens), over `last`.
 pub fn load(paths: &Paths, platform: Platform, last: &Last) -> Loaded {
     let mut problems = Vec::new();
-    let settings_text = read(&paths.config.join("settings.toml"));
-    let settings = match &settings_text {
-        Ok(Some(text)) => {
-            let (settings, p, _) = Settings::parse_over(text, &last.settings);
-            problems.extend(p.into_iter().map(|p| p.of("settings.toml")));
-            settings
-        }
-        Ok(None) if links_to_nothing(&paths.config.join("settings.toml")) => {
-            problems.push(says::of_file(Theirs::path("settings.toml"), says::link_to_nothing()).into());
-            Settings::default().of_an_unread_file()
-        }
-        Ok(None) => Settings::default(),
-        Err(why) => {
-            problems.push(says::of_file(Theirs::path("settings.toml"), why.clone()).into());
-            last.settings.of_an_unread_file()
-        }
-    };
+    let (settings, settings_text) = settings_file::load(&paths.config, &last.settings, &mut problems);
     let mut keymap = Keymap::defaults(platform);
     match read(&paths.config.join("keys.toml")) {
         Ok(Some(text)) => problems.extend(keymap.apply(&text).into_iter().map(|p| p.of("keys.toml"))),
@@ -194,7 +181,6 @@ pub fn load(paths: &Paths, platform: Platform, last: &Last) -> Loaded {
     problems.extend(action_problems.into_iter().map(Said::AsSent));
     let themes = themes(&paths.config.join("themes"), &mut problems);
     let language_files = languages::files(&paths.config.join(languages::FOLDER), &last.language_files, &mut problems);
-    let settings_text = settings_text.ok().flatten();
     let languages = languages::choose(&settings.language, &language_files, settings_text.as_deref(), &mut problems);
     Loaded {
         settings,
@@ -382,6 +368,7 @@ mod files;
 mod follower;
 mod languages;
 mod quick_actions;
+mod settings_file;
 mod snippets;
 
 /// The OS's file notifications, and a way to wake the thread.

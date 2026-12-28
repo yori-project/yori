@@ -5,6 +5,7 @@
 use super::ime::{ImeEvent, Source};
 use super::user_event::{UserEvent, automation_reason, window_event_reason};
 use super::{App, input, platform};
+use crate::config;
 use crate::model::keymap::Platform;
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, Ime, MouseButton, WindowEvent};
@@ -67,6 +68,7 @@ impl ApplicationHandler<UserEvent> for App {
                 | UserEvent::Paste { .. }
                 | UserEvent::Automation(_)
                 | UserEvent::GatherUsage(_)
+                | UserEvent::Config(config::Notice::UsageReports(_))
                 | UserEvent::Mic(_)
         );
         self.turn(event_loop, event.reason(), |app| {

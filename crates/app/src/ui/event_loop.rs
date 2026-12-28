@@ -213,6 +213,7 @@ pub fn run() -> Result<(), String> {
         winit_ids: HashMap::new(),
         reviews: super::handover::ReviewWindows::default(),
         quit_asked: false,
+        quit_since: None,
         quit_menu: None,
         titled: None,
         browser_pointer: super::browser_input::BrowserPointerState::default(),
