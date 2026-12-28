@@ -56,6 +56,14 @@ impl App {
         std::os::unix::fs::symlink(self.dir.join("not-mounted/settings.toml"), &file).context("linking the settings")
     }
 
+    /// Let `layout.json` not be written, or `can` be again: a folder is in
+    /// the place of the file its new text goes to first.
+    pub fn layout_copy_can_be_written(&self, can: bool) -> Result<()> {
+        let new = self.dir.join("app/layout.json.new");
+        let done = if can { std::fs::remove_dir(&new) } else { std::fs::create_dir(&new) };
+        done.with_context(|| format!("the folder {}", new.display()))
+    }
+
     /// Write `snippets.toml` in place, as an editor does.
     pub fn writes_snippets(&self, text: &str) -> Result<()> {
         std::fs::write(self.dir.join("config/snippets.toml"), text).context("writing the app's snippets")

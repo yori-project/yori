@@ -176,3 +176,38 @@ fn with_only_a_copy_that_cant_be_read_a_fresh_window_opens_and_nothing_is_writte
         assert!(matches!(it.notice, Some(Notice::NothingSaved(File::Copy, _))), "{:?}", it.notice);
     }
 }
+
+/// Both files as 0.2.0 left them, which knows only `layout.json`: this
+/// version saved a window without tabs (w9) with the others and quit; 0.2.0
+/// moved a tab from w1 to w2, closed w3 and quit.
+const LATEST: [&str; 2] = [
+    include_str!("../../../../golden/0.2.0/latest/window-state.json"),
+    include_str!("../../../../golden/0.2.0/latest/layout.json"),
+];
+
+/// As [`LATEST`], from a `layout.json` that couldn't be written as this
+/// version opened a window (w10): 0.2.0 opened one too, by the same id.
+const STALE: [&str; 2] = [
+    include_str!("../../../../golden/0.2.0/stale/window-state.json"),
+    include_str!("../../../../golden/0.2.0/stale/layout.json"),
+];
+
+/// Each window's id with how many tabs it has.
+fn sizes(it: &Launch) -> Vec<(&str, usize)> {
+    it.saved.as_ref().unwrap().windows.iter().map(|w| (w.id.as_str(), w.tabs.len())).collect()
+}
+
+#[test]
+fn what_0_2_0_did_with_the_latest_copy_is_kept_and_the_window_without_tabs_too() {
+    let it = launch(&holds(LATEST[0]), &holds(LATEST[1]));
+    assert_eq!(sizes(&it), [("w9", 0), ("w1", 1), ("w2", 2)]);
+    assert_eq!((it.writes, it.notice, it.replaced), (Writes::Both, None, None));
+}
+
+#[test]
+fn what_0_2_0_did_with_a_stale_copy_costs_neither_its_tab_nor_the_ones_it_lacked() {
+    let it = launch(&holds(STALE[0]), &holds(STALE[1]));
+    assert_eq!(sizes(&it), [("w9", 0), ("w2", 2), ("w1", 1), ("w10", 2)]);
+    assert!(matches!(it.notice, Some(Notice::Guessed(Some(_)))), "{:?}", it.notice);
+    assert_eq!(it.replaced.unwrap().text, STALE[0]);
+}

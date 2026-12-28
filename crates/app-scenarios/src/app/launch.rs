@@ -6,10 +6,11 @@ use super::files::FIRST_SETTINGS;
 use super::{App, POLL, TEST_CATALOG};
 use crate::app_binary::app_binary;
 use crate::display::{self, Display, signal_group};
+use crate::older_app;
 use anyhow::{Context as _, Result, anyhow, bail};
 use serde_json::{Value, json};
 use std::os::unix::process::CommandExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -94,6 +95,7 @@ impl App {
             display,
             tracker,
             environment: Mutex::default(),
+            program: Mutex::default(),
             child: Mutex::new(None),
             last: Mutex::new(None),
             kept: Mutex::new(AppRecord::default()),
@@ -112,7 +114,7 @@ impl App {
         if !remote_only && !self.machine.is_up() {
             bail!("{}'s daemon isn't running, so {} can't open the app there", self.machine.name(), self.person);
         }
-        let bin = app_binary().await?;
+        let bin = self.program().await?;
         let compared_as = the_runs_yori_version().await?;
         let log = std::fs::OpenOptions::new().create(true).append(true).open(self.log()).context("the app's log")?;
         let dir = &self.dir;
@@ -177,6 +179,28 @@ impl App {
 }
 
 impl App {
+    /// From its next start on it is the last release that knows only
+    /// `layout.json` ([`older_app`]).
+    pub async fn installs_the_older_app(&self) -> Result<()> {
+        let program = older_app::unpacked(self.dir.join("older")).await?;
+        *self.program.lock().unwrap() = Some(program);
+        Ok(())
+    }
+
+    /// From its next start on it is the app under test.
+    pub fn installs_this_app(&self) {
+        *self.program.lock().unwrap() = None;
+    }
+
+    /// The program it is started from.
+    async fn program(&self) -> Result<PathBuf> {
+        let older = self.program.lock().unwrap().clone();
+        match older {
+            Some(program) => Ok(program),
+            None => app_binary().await,
+        }
+    }
+
     /// Wait until its socket answers, the app being started at `started`.
     async fn socket_answers(&self, started: Instant) -> Result<()> {
         while !self.socket.answers() {
