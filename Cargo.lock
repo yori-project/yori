@@ -5761,7 +5761,7 @@ dependencies = [
 
 [[package]]
 name = "yori-app"
-version = "0.1.49"
+version = "0.1.50"
 dependencies = [
  "audioadapter-buffers",
  "base64",
@@ -5854,7 +5854,7 @@ dependencies = [
 
 [[package]]
 name = "yori-app-scenarios"
-version = "0.1.49"
+version = "0.1.50"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -5873,16 +5873,16 @@ dependencies = [
 
 [[package]]
 name = "yori-automation"
-version = "0.1.49"
+version = "0.1.50"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "yori-chat"
-version = "0.1.49"
+version = "0.1.50"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f32dee01ffebcfbafa59f31b54ee9251a4609917c1d88a7a4efa30551b19685c"
+checksum = "e609782ef8c926a08addc780a3e5304881f5a7c10b2cbd2ea295766611967016"
 dependencies = [
  "ed25519-dalek",
  "getrandom 0.4.3",
@@ -5896,9 +5896,9 @@ dependencies = [
 
 [[package]]
 name = "yori-client"
-version = "0.1.49"
+version = "0.1.50"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "01fb83c6b20da131148e18964210f2fcd4963b628efd285ce61fe7e91674752e"
+checksum = "de5e9fc4e39465acb025624487c372ec2644eb3f12fb3281fd2efd0e298ceb7b"
 dependencies = [
  "bytes",
  "getrandom 0.4.3",
@@ -5923,18 +5923,18 @@ dependencies = [
 
 [[package]]
 name = "yori-install-folders"
-version = "0.1.49"
+version = "0.1.50"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ed64072bb9a49f138ee6ed5633f73fef8ee446e6d41a08912098bfb81c95d21b"
+checksum = "34a0e57f765db8d24f7a50bae1d8ea227f21f94cb896d26ff7dba73930b1dccf"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "yori-net"
-version = "0.1.49"
+version = "0.1.50"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "37c74d34d06c4628cf70f8089eff3d388196f11c9cfd91cfb8bf71cd97343357"
+checksum = "abb727db03736035cb95093f8dd3eeff35654789af5a9515008b85a65a0297b2"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5965,9 +5965,9 @@ dependencies = [
 
 [[package]]
 name = "yori-proto"
-version = "0.1.49"
+version = "0.1.50"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e040b10a4d6061b752b206410b66e88615b73b8f22b1a12f2efffb464d80c56d"
+checksum = "b6bd2ac124be8178c6328c428173fab267ef3d5fc8b73c5189b8e8b51ec07aa6"
 dependencies = [
  "anyhow",
  "bytes",
@@ -5986,9 +5986,9 @@ dependencies = [
 
 [[package]]
 name = "yori-relay-client"
-version = "0.1.49"
+version = "0.1.50"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "84723e7929b6655470f07f341389b0a53bf89d75870da8cd5b831e95f20e5fad"
+checksum = "11e54735dc3319f417fc4eaaa8869b24bc09bee435b746ddd292394252b3c08f"
 dependencies = [
  "anyhow",
  "bytes",
@@ -6034,9 +6034,9 @@ dependencies = [
 
 [[package]]
 name = "yori-release"
-version = "0.1.49"
+version = "0.1.50"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fa450b3931c866881d88e492b823aec7ca13912eab29fa414b553360e35d7837"
+checksum = "34ff459e7bce93f43b66c0e1b5122ef02271e6ec99e7650788303b3f68a52b71"
 dependencies = [
  "anyhow",
  "minisign-verify",
@@ -6047,7 +6047,7 @@ dependencies = [
 
 [[package]]
 name = "yori-release-prep"
-version = "0.1.49"
+version = "0.1.50"
 dependencies = [
  "anyhow",
  "semver",
@@ -6059,9 +6059,9 @@ dependencies = [
 
 [[package]]
 name = "yori-scenario"
-version = "0.1.49"
+version = "0.1.50"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5534bd2c50ae3f5ea2737ece51a65821ce3e395eb9526b856c28377cdc4efa2b"
+checksum = "2334fc2f2fedcd8ecad432d8bc17d653c766ca405b97c09de23d148d428bf703"
 dependencies = [
  "anyhow",
  "bytes",
@@ -6086,9 +6086,9 @@ dependencies = [
 
 [[package]]
 name = "yori-scenario-macros"
-version = "0.1.49"
+version = "0.1.50"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4786a52a4561b19604a9d2365ca5376408ec738218b055cc1713e3a0a877a2f5"
+checksum = "a6b7ede640ea718cb91467680f049c6db6f97f441624b787ae304fbdcc9336c3"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -6097,15 +6097,15 @@ dependencies = [
 
 [[package]]
 name = "yori-version"
-version = "0.1.49"
+version = "0.1.50"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b252021c93a538587d2013c6ac574e20770d2009c9bd6b5f95301240b2379bbf"
+checksum = "3b7f091670bdef3804995eb01e4c5927be113de34bcab8918407e1e7de5fffe5"
 
 [[package]]
 name = "yori-vt"
-version = "0.1.49"
+version = "0.1.50"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e2014ab85c1437d16833a161293e9f5c2fac8e5de081d0d2ac98b096d6a70bf1"
+checksum = "c1883d9cb2d55f636c9772499171488502c3325df4f6d4188e3afa3b79c62f41"
 dependencies = [
  "anyhow",
  "flate2",
