@@ -42,7 +42,7 @@ mod store;
 mod windows;
 mod words;
 
-pub use lock::{CLOSES_WITHIN, LOCK_FILE, StateLock};
+pub use lock::{LOCK_FILE, StateLock};
 pub use saver::Saver;
 pub use store::{COPY_FILE, Opened, STATE_FILE, Saving, Store};
 

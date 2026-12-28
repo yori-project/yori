@@ -253,3 +253,63 @@ fn a_time_of_another_day_is_said_with_its_date() {
     let earlier = said_of(now() - 40 * day);
     assert!(earlier.contains(" on ") && earlier.contains(" 20"), "{earlier}");
 }
+
+#[test]
+fn a_window_left_out_of_a_save_has_what_a_newer_version_gave_it_back_in_a_later_one() {
+    let folder = Folder::new("left-out-window");
+    let both = state(&[("w1", &["a"]), ("w2", &["b"])]);
+    folder.write(STATE_FILE, &text(1, &[], &with(&both, "/windows/1", "layout", "wide".into())));
+    let mut store = Store::open(&folder.0).store;
+    // For a while there was only settings in it.
+    store.save(state(&[("w1", &["a", "b"])])).unwrap();
+    assert_eq!(windows(&stamped(&folder, STATE_FILE).saved), are(&[("w1", "ab")]));
+    store.save(state(&[("w1", &["a", "b"])])).unwrap();
+    store.save(both).unwrap();
+    let saved: serde_json::Value = serde_json::from_str(&folder.text(STATE_FILE)).unwrap();
+    assert_eq!(saved["windows"][1]["layout"], "wide");
+}
+
+#[test]
+fn what_didnt_fit_after_a_merge_is_said_with_the_file_that_has_it() {
+    let ids: Vec<String> = (1..=10).map(|n| format!("w{n}")).collect();
+    let all: Vec<(&str, &[&str])> = ids.iter().map(|id| (id.as_str(), &[][..])).collect();
+    let viewers: Vec<serde_json::Value> =
+        (0..33).map(|n| serde_json::json!({"machine": "m", "path": format!("{n}.md"), "window": "w1"})).collect();
+    let mine = with(&state(&all[..9]), "", "files", serde_json::json!({"viewers": viewers}));
+    let theirs = state(&[("w10", &["a"])]);
+    // Said and kept after a guess, and where the copy was the latest.
+    for used_on in [1, 2] {
+        let folder = Folder::new(&format!("no-room-{used_on}"));
+        folder.write(STATE_FILE, &text(2, &[], &mine));
+        folder.write(COPY_FILE, &text(used_on, &[], &theirs));
+        let before = folder.text(STATE_FILE);
+        let Opened { mut store, saved, said } = Store::open(&folder.0);
+        let said: Vec<String> = said.iter().map(|s| s.in_english()).collect();
+        let kept = format!("window-state.{}.json", save(2));
+        if used_on == 1 {
+            assert!(said[0].starts_with("An older Yori was used"), "{said:?}");
+            assert!(said[2].starts_with("1 open file didn't fit") && said[2].ends_with(&kept), "{said:?}");
+        }
+        let windows = &said[if used_on == 1 { 1 } else { 0 }];
+        assert!(windows.contains("didn't fit") && windows.ends_with(&kept), "{said:?}");
+        store.save(saved.unwrap()).unwrap();
+        assert_eq!(folder.text(&kept), before);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn old_states_set_aside_that_cant_be_tidied_dont_stop_the_saving() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let folder = Folder::new("untidy");
+    folder.write(STATE_FILE, &text(2, &[], &state(&[("w1", &["a"])])));
+    folder.write(COPY_FILE, &text(1, &[], &state(&[("w1", &["b"])])));
+    let Opened { mut store, saved, .. } = Store::open(&folder.0);
+    // Files can be made in it, but it can't be listed.
+    let mode = |mode| std::fs::set_permissions(&folder.0, std::fs::Permissions::from_mode(mode)).unwrap();
+    mode(0o300);
+    let saving = store.save(saved.unwrap());
+    mode(0o700);
+    assert_eq!(saving.unwrap(), SAVED);
+    assert_eq!(set_aside(&folder), [save(2)]);
+}

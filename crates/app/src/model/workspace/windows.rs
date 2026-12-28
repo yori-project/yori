@@ -230,7 +230,8 @@ impl Workspace {
         Ok(())
     }
 
-    /// Close each window whose last tab went, but the last window. A private
+    /// Close each window whose last tab went, but the last window. One whose
+    /// tabs a machine has yet to list hasn't lost them. A private
     /// panel can outlive the window's last tab, even when hidden.
     pub(super) fn close_empty_windows(&mut self) {
         self.note_windows_with_tabs();
@@ -238,7 +239,7 @@ impl Workspace {
             if self.layout.windows().len() < 2 {
                 break;
             }
-            if self.stays_without_tabs(window) {
+            if self.stays_without_tabs(window) || !self.awaited_tabs(window).is_empty() {
                 continue;
             }
             if self.view_of(window).is_some_and(|w| {

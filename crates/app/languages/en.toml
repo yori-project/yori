@@ -464,6 +464,7 @@ copy_behind = "{file} couldn't be written, so an older Yori would show your wind
 copy_left_alone = "{path}, which older Yori versions read, can't be read, so it's left as it is and they won't show your windows as they are now: {why:message}"
 copy_never = "{file} couldn't be written, so an older Yori wouldn't show your windows"
 empty = "`{key}` is empty"
+files_left_out = { one = "{count} open file didn't fit, so its tab is closed. Everything as it was is kept in {path}", other = "{count} open files didn't fit, so their tabs are closed. Everything as it was is kept in {path}" }
 fix_first = "{problem:message}; fix it by hand first"
 forms_without_count = "`{key}` has forms, but no `{{count}}` to choose one by"
 from_newer = "it's from a newer Yori ({needs:message})"
@@ -520,6 +521,7 @@ value_name = "`{key}` has `{value}`: a value's name is lower-case letters, digit
 version = "version {number}"
 version_unknown = "its version is missing or unknown"
 voice_is = "`echo_voice` should be a system voice's identifier (\"com.apple.voice.compact.en-GB.Daniel\") or \"system\""
+windows_left_out = { one = "{count} window didn't fit, so its tabs are in the others. Everything as it was is kept in {path}", other = "{count} windows didn't fit, so their tabs are in the others. Everything as it was is kept in {path}" }
 windows_not_saved = "{path} couldn't be written, so your windows aren't being saved: {error}"
 yoris_own = "`{key}` can't be changed: it marks the languages your files change"
 

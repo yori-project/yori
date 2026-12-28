@@ -7,11 +7,12 @@
 //! doesn't have was closed there or never known. Then too much is put back
 //! rather than too little.
 
-use super::carry::{NamesTab as _, carried, tab_id};
+use super::carry::{NamesTab as _, TabKey, carried, tab_id};
 use super::{Saved, SavedAppWindow, SavedFiles, SavedLayout, SavedPlace, SavedViewer, SavedWindow, VERSION};
 use crate::model::browser::state::SavedBrowser;
 use crate::model::cache::tab::{CNode, CTab};
 use crate::model::layout::MAX_WINDOWS;
+use crate::model::viewer::MAX_VIEWERS;
 use std::collections::BTreeSet;
 use yori_proto::keeping::OrUnknown;
 
@@ -24,21 +25,61 @@ pub(super) enum UsedOn {
     AStale,
 }
 
+/// The two as one.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Merged {
+    pub saved: Saved,
+    pub left_out: LeftOut,
+}
+
+/// How many of what both have didn't fit in one app.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct LeftOut {
+    /// Windows. Their tabs are still in their sessions' layouts, so they are
+    /// drawn in the windows there are.
+    pub windows: usize,
+    /// Open files.
+    pub files: usize,
+}
+
 /// `state` and what an older version made of `copy`, as one.
-pub(super) fn merged(state: &Saved, copy: Saved, used: UsedOn) -> Saved {
+pub(super) fn merged(state: &Saved, copy: Saved, used: UsedOn) -> Merged {
     let mut new = match used {
-        UsedOn::TheLatest => Saved { windows: with_windows_without_tabs(state, copy.windows.clone()), ..copy },
+        UsedOn::TheLatest => {
+            let windows = windows_put_back(&tabs_not_drawn_there(state, &copy), copy.windows.clone());
+            Saved { windows: with_windows_without_tabs(state, windows), ..copy }
+        }
         UsedOn::AStale => put_back(state, copy),
     };
+    let files = new.files.viewers.len().saturating_sub(MAX_VIEWERS);
+    new.files.viewers.truncate(MAX_VIEWERS);
     let without_tabs = |id: &str| state.windows.iter().any(|w| w.id == id && !state.holds_tabs(w));
     new.drop_windows_without_tabs(without_tabs);
     // Back to front: the ones in front are kept.
-    let excess = new.windows.len().saturating_sub(MAX_WINDOWS);
-    new.windows.drain(..excess);
+    let windows = new.windows.len().saturating_sub(MAX_WINDOWS);
+    new.windows.drain(..windows);
     // The keys an older version doesn't know, a window's layout among
     // them, are the state's. What it kept without understanding it wrote
     // back as it was, so nothing noted as replaced has changed.
-    carried(new, state).0
+    Merged { saved: carried(new, state).0, left_out: LeftOut { windows, files } }
+}
+
+/// `state`'s windows that `copy` has too, each with those of its tabs that
+/// are still in `copy`'s layouts. An older version that quit before a
+/// machine answered had drawn none of its tabs, and lists them in no window.
+fn tabs_not_drawn_there(state: &Saved, copy: &Saved) -> Vec<SavedAppWindow> {
+    let there: BTreeSet<TabKey> = copy
+        .layouts
+        .iter()
+        .flat_map(|l| l.tabs.iter().filter_map(tab_id).map(|id| (l.machine.clone(), l.session.clone(), id.to_string())))
+        .collect();
+    let mut windows = state.windows.clone();
+    windows.retain(|w| copy.windows.iter().any(|theirs| theirs.id == w.id));
+    for window in &mut windows {
+        window.tabs.retain(|t| there.contains(&t.tab_key()));
+        window.selected.take_if(|t| !there.contains(&t.tab_key()));
+    }
+    windows
 }
 
 /// `windows`, behind them those of `state` that have no tab: an older

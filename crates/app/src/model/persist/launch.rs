@@ -7,7 +7,7 @@
 //! every copy the state knows of, and the two are merged ([`merged`]).
 
 use super::Saved;
-use super::merge::{UsedOn, merged};
+use super::merge::{LeftOut, Merged, UsedOn, merged};
 use super::read::{NotUsable, read};
 use super::stamp::{CopyMark, Stamped, is_save, sha256_of};
 
@@ -54,7 +54,8 @@ pub(super) enum Notice {
     Guessed(Option<u64>),
 }
 
-/// The state's file as it was before a merge that had to guess.
+/// The state's file as it was before a merge that had to guess, or that left
+/// something out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Replaced {
     /// The save it is kept under.
@@ -75,6 +76,8 @@ pub(super) struct Launch {
     pub copies: Vec<CopyMark>,
     /// What must be set aside before anything is written.
     pub replaced: Option<Replaced>,
+    /// What didn't fit.
+    pub left_out: LeftOut,
     /// What to say.
     pub notice: Option<Notice>,
 }
@@ -129,19 +132,21 @@ fn with_state(text: &str, state: Stamped, copy: &Found) -> Launch {
         return written_both(Some(state.saved), vec![known]);
     }
     let mark = CopyMark { save: copy.save.clone(), sha256, at: None };
-    if copy.save.is_some() && copy.save == state.save {
-        return written_both(Some(merged(&state.saved, copy.saved, UsedOn::TheLatest)), vec![mark]);
-    }
+    let guessed = copy.save.is_none() || copy.save != state.save;
+    let used = if guessed { UsedOn::AStale } else { UsedOn::TheLatest };
     let started_from = state.copies.iter().find(|known| known.save.is_some() && known.save == copy.save);
+    let Merged { saved, left_out } = merged(&state.saved, copy.saved, used);
+    let keeps = guessed || left_out != LeftOut::default();
     Launch {
-        replaced: Some(Replaced { save: kept_under(text, &state), text: text.to_string() }),
-        notice: Some(Notice::Guessed(started_from.and_then(|known| known.at))),
-        ..written_both(Some(merged(&state.saved, copy.saved, UsedOn::AStale)), vec![mark])
+        replaced: keeps.then(|| Replaced { save: kept_under(text, &state), text: text.to_string() }),
+        left_out,
+        notice: guessed.then(|| Notice::Guessed(started_from.and_then(|known| known.at))),
+        ..written_both(Some(saved), vec![mark])
     }
 }
 
 fn written_both(saved: Option<Saved>, copies: Vec<CopyMark>) -> Launch {
-    Launch { saved, writes: Writes::Both, copies, replaced: None, notice: None }
+    Launch { saved, writes: Writes::Both, copies, replaced: None, left_out: LeftOut::default(), notice: None }
 }
 
 fn without_writing(file: File, why: NotUsable, saved: Option<Saved>) -> Launch {

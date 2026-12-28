@@ -19,11 +19,14 @@ pub(super) fn place(folder: &Path, replaced: &Replaced) -> PathBuf {
 pub(super) fn set_aside(folder: &Path, replaced: &Replaced) -> std::io::Result<()> {
     let path = place(folder, replaced);
     write(&path, &replaced.text)?;
-    for old in others_newest_first(folder, &path)?.into_iter().skip(KEPT - 1) {
-        // One too many costs nothing but its room.
-        if let Err(e) = std::fs::remove_file(&old) {
-            eprintln!("yori-app: removing {}: {e}", old.display());
-        }
+    // It is kept: too many beside it cost nothing but their room.
+    let removing = |what: &Path, e| eprintln!("yori-app: removing states set aside, at {}: {e}", what.display());
+    let others = others_newest_first(folder, &path).unwrap_or_else(|e| {
+        removing(folder, e);
+        Vec::new()
+    });
+    for old in others.into_iter().skip(KEPT - 1) {
+        std::fs::remove_file(&old).unwrap_or_else(|e| removing(&old, e));
     }
     Ok(())
 }

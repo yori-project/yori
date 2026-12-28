@@ -4,7 +4,7 @@
 //!   `--yori-cdp-port=<ephemeral>` spawned only on demand.
 
 use super::browser_install::{find_helper_bin, has_outdated_helper, install_runtime};
-use super::browser_shm::{read_helper_stdout, stop_helper};
+use super::browser_shm::{HELPER_STOPS_WITHIN, read_helper_stdout, stop_helper};
 use super::event_loop::send;
 use super::user_event::UserEvent;
 use crate::model::browser::RuntimeStatus;
@@ -345,6 +345,10 @@ impl BrowserHost {
         send(&self.proxy_tx, UserEvent::Browser(BrowserHostEvent::Notice(notice)));
     }
 }
+
+/// The longest a host takes to be dropped: its two helpers, one after the
+/// other.
+pub(super) const HELPERS_STOP_WITHIN: std::time::Duration = HELPER_STOPS_WITHIN.saturating_mul(2);
 
 impl Drop for BrowserHost {
     fn drop(&mut self) {

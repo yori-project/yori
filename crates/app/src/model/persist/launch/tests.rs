@@ -42,7 +42,14 @@ fn by_an_older_version(text: &str, saved: &Saved) -> String {
 #[test]
 fn with_neither_file_it_is_a_first_launch() {
     let first = launch(&Found::Nothing, &Found::Nothing);
-    let want = Launch { saved: None, writes: Writes::Both, copies: Vec::new(), replaced: None, notice: None };
+    let want = Launch {
+        saved: None,
+        writes: Writes::Both,
+        copies: Vec::new(),
+        replaced: None,
+        left_out: LeftOut::default(),
+        notice: None,
+    };
     assert_eq!(first, want);
 }
 

@@ -1818,7 +1818,7 @@ fn at_most_128_tabs_are_open_on_this_device() {
 
 // ---- many machines ----
 
-fn fp(n: u8) -> yori_client::Fingerprint {
+pub(super) fn fp(n: u8) -> yori_client::Fingerprint {
     super::super::machines::tests_support::fingerprint(n)
 }
 

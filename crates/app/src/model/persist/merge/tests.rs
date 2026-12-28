@@ -6,6 +6,10 @@ use serde_json::{Value, json};
 
 const BOTH: [UsedOn; 2] = [UsedOn::TheLatest, UsedOn::AStale];
 
+fn merged(mine: &Saved, theirs: Saved, used: UsedOn) -> Saved {
+    super::merged(mine, theirs, used).saved
+}
+
 /// `mine` and `theirs` merged, by their windows.
 fn merge(mine: &[Window], theirs: &[Window], used: UsedOn) -> Saved {
     merged(&state(mine), state(theirs), used)
@@ -227,4 +231,43 @@ fn no_more_windows_than_can_open_are_put_back_and_the_front_ones_stay() {
     let (mine, theirs) = all.split_at(MAX_WINDOWS);
     let new = merge(mine, theirs, UsedOn::AStale);
     assert_eq!(new.windows.iter().map(|w| &w.id).collect::<Vec<_>>(), ids[MAX_WINDOWS..].iter().collect::<Vec<_>>());
+}
+
+#[test]
+fn what_doesnt_fit_after_a_guess_is_counted_and_no_tab_is_lost_with_its_window() {
+    let names: Vec<String> = (0..10).map(|n| char::from(b'a' + n).to_string()).collect();
+    let tabs_of: Vec<[&str; 1]> = names.iter().map(|n| [n.as_str()]).collect();
+    let ids: Vec<String> = (0..10).map(|n| format!("w{}", n + 1)).collect();
+    let all: Vec<Window> = ids.iter().zip(&tabs_of).map(|(id, tabs)| (id.as_str(), &tabs[..])).collect();
+    let files = |from: usize, to: usize| {
+        let viewer = |n: usize| json!({"machine": "m", "path": format!("{n}.md"), "window": "w10"});
+        json!({"viewers": (from..to).map(viewer).collect::<Vec<_>>()})
+    };
+    let mine = with(&state(&all[..5]), "", "files", files(0, 20));
+    let theirs = with(&state(&all[5..]), "", "files", files(17, 37));
+    let it = super::merged(&mine, theirs, UsedOn::AStale);
+    assert_eq!(it.left_out, LeftOut { windows: 2, files: 5 });
+    assert_eq!((it.saved.windows.len(), it.saved.files.viewers.len()), (MAX_WINDOWS, MAX_VIEWERS));
+    let mut kept: Vec<char> = tabs(&it.saved).chars().collect();
+    kept.sort_unstable();
+    assert_eq!(kept.into_iter().collect::<String>(), "abcdefghij", "every session's tabs are all there");
+}
+
+#[test]
+fn tabs_an_older_version_hadnt_drawn_when_it_quit_stay_in_their_windows() {
+    let mine: &[Window] = &[("w1", &["a"]), ("w2", &["b", "c"]), ("w3", &["d"])];
+    // It quit with none drawn: its windows list none, its layouts all.
+    let mut theirs = state(mine);
+    for window in &mut theirs.windows {
+        (window.tabs, window.selected) = (Vec::new(), None);
+    }
+    let new = merged(&state(mine), theirs.clone(), UsedOn::TheLatest);
+    assert_eq!(windows(&new), are(&[("w1", "a"), ("w2", "bc"), ("w3", "d")]));
+    assert_eq!(new.windows, state(mine).windows, "each showing the tab it did");
+    // One drawn in another window was moved there, and one in no layout was
+    // closed: its window goes with it.
+    theirs.windows[0].tabs = state(&[("w1", &["b"])]).windows[0].tabs.clone();
+    theirs.layouts[0].tabs.pop();
+    let new = merged(&state(mine), theirs, UsedOn::TheLatest);
+    assert_eq!(windows(&new), are(&[("w1", "ba"), ("w2", "c")]));
 }

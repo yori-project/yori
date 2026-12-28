@@ -36,23 +36,26 @@ impl Workspace {
             .collect()
     }
 
-    /// The tabs `window` was saved with that aren't drawn yet, until the
-    /// restore is done: an app that quits before this machine answers saves
-    /// the window with the tabs it had.
-    fn awaited_tabs(&self, window: WindowId) -> Vec<SavedTabRef> {
-        if self.restored {
-            return Vec::new();
-        }
-        let here = self.strip.windows.iter().filter(|(_, w)| **w == window);
+    /// Whether a tab of `machine` that isn't drawn may still be: until the
+    /// restore is done and the machine has listed its sessions, or isn't one
+    /// of this device's any more.
+    fn awaits(&self, machine: &MachineId) -> bool {
+        !self.restored || self.machines.get(machine).map_or(!self.machines.listed, |m| !m.listed)
+    }
+
+    /// The tabs `window` was saved with that aren't drawn yet: an app that
+    /// quits before their machine answers saves the window with them.
+    pub(super) fn awaited_tabs(&self, window: WindowId) -> Vec<SavedTabRef> {
+        let here = self.strip.windows.iter().filter(|((place, _), w)| **w == window && self.awaits(&place.machine));
         let mut tabs: Vec<SavedTabRef> = here.filter_map(|((place, tab), _)| tab_ref(place, *tab)).collect();
         tabs.sort_by(|a, b| (&a.machine, &a.session, &a.tab).cmp(&(&b.machine, &b.session, &b.tab)));
         tabs
     }
 
     /// The tab `window` showed when it was saved, while it waits to be
-    /// drawn and the restore isn't done.
+    /// drawn.
     fn awaited_selected(&self, window: WindowId) -> Option<SavedTabRef> {
-        let mut awaited = self.strip.window_selected.iter().filter(|_| !self.restored);
+        let mut awaited = self.strip.window_selected.iter().filter(|(_, place, _)| self.awaits(&place.machine));
         awaited.find(|(w, ..)| *w == window).and_then(|(_, place, tab)| tab_ref(place, *tab))
     }
 
@@ -145,7 +148,9 @@ impl Workspace {
             state.sidebar_visible = s.sidebar_visible;
             state.sidebar_width = s.sidebar_width.clamp(SIDEBAR_MIN, SIDEBAR_MAX);
             state.full_screen = s.full_screen;
-            state.without_tabs = !saved.holds_tabs(s);
+            // An only window has none because it was given none yet, not to be
+            // left so once there is another.
+            state.without_tabs = windows.len() > 1 && !saved.holds_tabs(s);
             self.windows.insert(*id, state);
             for t in &s.tabs {
                 if let Some(tab) = STabId::parse(&t.tab) {

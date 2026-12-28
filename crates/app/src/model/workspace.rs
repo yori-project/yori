@@ -100,7 +100,7 @@ pub use echo::{Echo, Echoing, PREVIEW, Say, spoken_text};
 pub use effect::Effect;
 pub use end_question::onlooker::{Onlooker, Who, onlooker_of};
 pub use end_question::{Scope, Watched};
-pub use ending::EndOutcome;
+pub use ending::{EndOutcome, QUIT_WAITS};
 pub use files::{Read, WriteError, WrittenFile, tree_path};
 pub use geometry::Geometry;
 pub use history::history_colour;

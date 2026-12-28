@@ -1,7 +1,9 @@
-use super::super::tests::{T, connected, started_as, structured};
+use super::super::tests::{T, connected, dialed, fp, started_as, structured};
 use super::*;
 use crate::language::InEnglish;
 use crate::model::commands::Command;
+use crate::model::machines::MachineId;
+use crate::model::persist::SavedAppWindow;
 use yori_client::{Session, Started};
 
 /// A daemon of two homes, its sessions solo, and the first launch's tab.
@@ -419,6 +421,14 @@ fn two_windows_saved() -> (crate::model::persist::Saved, Vec<Session>) {
     (w.saved(), super::super::tests::listed_again(w.local_sessions()))
 }
 
+/// The app opened with `saved`, no machine having answered yet.
+fn launched(saved: crate::model::persist::Saved) -> Workspace {
+    use crate::model::keymap::{Keymap, Platform};
+    let mut w = Workspace::new(Keymap::defaults(Platform::Mac), Some(saved), "box".into(), None);
+    w.set_geometry(super::super::tests::geometry());
+    w
+}
+
 #[test]
 fn a_window_saved_without_tabs_stays_until_it_has_had_one() {
     let (mut saved, sessions) = two_windows_saved();
@@ -483,12 +493,77 @@ fn an_app_that_quits_before_its_machine_answers_saves_the_windows_with_the_tabs_
     let (mut saved, _) = two_windows_saved();
     // A session's tabs its machine alone knows: none of them can be drawn yet.
     saved.layouts.clear();
-    let mut w = Workspace::new(
-        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
-        Some(saved.clone()),
-        "box".into(),
-        None,
-    );
-    w.set_geometry(super::super::tests::geometry());
+    let w = launched(saved.clone());
     assert_eq!(w.saved().windows, saved.windows);
+}
+
+#[test]
+fn the_tabs_of_a_window_there_was_no_room_for_are_in_the_others() {
+    let (mut saved, sessions) = two_windows_saved();
+    let gone = saved.windows.remove(0);
+    assert_eq!(gone.tabs.len(), 1);
+    let w = connected(Some(saved.clone()), sessions);
+    let [only] = w.layout.windows() else { panic!("{:?}", w.layout.windows()) };
+    assert_eq!(w.layout.tabs_in(*only).len(), 2);
+    assert!(w.saved().windows[0].tabs.iter().any(|t| t.tab == gone.tabs[0].tab));
+}
+
+#[test]
+fn an_only_window_saved_without_tabs_closes_as_any_other_once_there_is_another() {
+    let (mut saved, _) = two_windows_saved();
+    saved.windows.truncate(1);
+    saved.windows[0].tabs.clear();
+    saved.windows[0].selected = None;
+    let mut w = launched(saved);
+    // With no daemon here it is given no first terminal.
+    w.machines.remote_only = true;
+    w.on_connected_mode(true);
+    let only = w.layout.current();
+    assert!(w.layout.tabs_in(only).is_empty() && !w.stays_without_tabs(only));
+    let second = WindowId::parse("w8").unwrap();
+    assert!(w.layout.open_window(second));
+    w.windows.insert(second, WindowState::blank());
+    w.rebuild();
+    assert_eq!(w.layout.windows(), [second]);
+}
+
+/// Two windows of this machine's tabs as they were saved, and one of a
+/// remote machine's, of which nothing but that is kept.
+fn a_window_of_a_remote_machines() -> (crate::model::persist::Saved, Vec<Session>, SavedAppWindow) {
+    let (mut saved, sessions) = two_windows_saved();
+    let mut far = saved.windows[0].clone();
+    far.id = "w9".into();
+    for tab in far.tabs.iter_mut().chain(far.selected.as_mut()) {
+        tab.machine = MachineId::of(&fp(3)).as_str().to_string();
+        tab.session = "#00000000000000fa".into();
+    }
+    saved.windows.insert(0, far.clone());
+    (saved, sessions, far)
+}
+
+#[test]
+fn an_app_that_quits_with_some_tabs_drawn_and_some_awaited_saves_every_window_with_all_of_its() {
+    let (mut saved, sessions, far) = a_window_of_a_remote_machines();
+    // One window has a tab of each machine.
+    saved.windows[1].tabs.extend(far.tabs.clone());
+    saved.windows.remove(0);
+    let mixed = saved.windows[0].clone();
+    let w = connected(Some(saved.clone()), sessions);
+    let again = w.saved();
+    let now = again.windows.iter().find(|s| s.id == mixed.id).unwrap();
+    assert_eq!(now.tabs, mixed.tabs, "this machine's drawn, the other's awaited");
+    assert_eq!(again.windows.len(), saved.windows.len());
+}
+
+#[test]
+fn a_remote_machines_tabs_are_awaited_in_their_window_until_it_has_listed_its_sessions() {
+    let (saved, sessions, far) = a_window_of_a_remote_machines();
+    let mut w = connected(Some(saved), sessions);
+    let kept = |w: &T| w.saved().windows.iter().find(|s| s.id == far.id).cloned();
+    assert_eq!(kept(&w), Some(far.clone()), "before its machine is known");
+    w.on_machines(vec![dialed("build", 3, yori_client::Gives::Owner)]);
+    assert_eq!(kept(&w), Some(far.clone()), "before it has listed");
+    w.on_machine_sessions(&MachineId::of(&fp(3)), Vec::new());
+    assert_eq!(kept(&w), None, "its session has ended");
+    assert_eq!(w.layout.windows().len(), 2);
 }

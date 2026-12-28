@@ -24,6 +24,8 @@ pub const COPY_FILE: &str = "layout.json";
 pub struct Store {
     folder: PathBuf,
     writes: Writes,
+    /// The state last read or written, with each window of this run that
+    /// has been left out of a save since: written again, it has its own back.
     last: Option<Saved>,
     /// The copies `window-state.json` is to say it knows of.
     copies: Vec<CopyMark>,
@@ -63,13 +65,17 @@ impl Store {
     /// ([`super::StateLock`]).
     pub fn open(folder: &Path) -> Opened {
         let copy = folder.join(COPY_FILE);
-        let Launch { saved, writes, mut copies, replaced, notice } =
+        let Launch { saved, writes, mut copies, replaced, left_out, notice } =
             launch(&found(&folder.join(STATE_FILE)), &found(&copy));
         for mark in copies.iter_mut().filter(|mark| mark.at.is_none()) {
             mark.at = written_at(&copy);
         }
+        let mut said: Vec<Said> = notice.map(|n| words::of_notice(n, folder, now())).into_iter().collect();
+        if let Some(replaced) = &replaced {
+            said.extend(words::left_out(left_out, &aside::place(folder, replaced)));
+        }
         let store = Store { folder: folder.to_path_buf(), writes, last: saved.clone(), copies, replaced };
-        Opened { store, saved, said: notice.map(|n| words::of_notice(n, folder, now())).into_iter().collect() }
+        Opened { store, saved, said }
     }
 
     /// Save `saved`, with what the state last read or written holds that
@@ -86,7 +92,7 @@ impl Store {
         };
         let path = self.folder.join(STATE_FILE);
         let copy = self.write_state(&path, &saved).map_err(|e| words::not_saved(&path, &e))?;
-        self.last = Some(saved);
+        self.last = Some(with_windows_left_out(saved, self.last.take()));
         let copy_behind = match self.writes {
             Writes::Both => self.write_copy(copy),
             Writes::StateOnly | Writes::Nothing => None,
@@ -136,6 +142,15 @@ impl Store {
     }
 }
 
+/// `saved`, behind its windows those only `last` has.
+fn with_windows_left_out(mut saved: Saved, last: Option<Saved>) -> Saved {
+    let mut windows = last.map(|last| last.windows).unwrap_or_default();
+    windows.retain(|old| saved.windows.iter().all(|w| w.id != old.id));
+    windows.append(&mut saved.windows);
+    saved.windows = windows;
+    saved
+}
+
 fn found(path: &Path) -> Found {
     match std::fs::read_to_string(path) {
         Ok(text) => Found::Text(text),
@@ -166,7 +181,17 @@ pub(super) fn write(path: &Path, text: &str) -> std::io::Result<()> {
         file.write_all(text.as_bytes())?;
         file.sync_all()?;
     }
-    std::fs::rename(&tmp, path)
+    std::fs::rename(&tmp, path)?;
+    // On the disk before anything written after it: a crash of the system
+    // must not leave a copy of a state that isn't there. It is saved all the
+    // same where the file system can't do that.
+    #[cfg(unix)]
+    if let Some(folder) = path.parent()
+        && let Err(e) = std::fs::File::open(folder).and_then(|folder| folder.sync_all())
+    {
+        eprintln!("yori-app: syncing {}: {e}", folder.display());
+    }
+    Ok(())
 }
 
 fn open_private(path: &Path) -> std::io::Result<std::fs::File> {
