@@ -4,6 +4,7 @@ use crate::language::{
     messages::extensions as says,
     messages::words::{self, joined},
 };
+use crate::model::blocks::EXTENSION_WIDTH;
 use crate::panel::protocol::Component;
 use crate::ui::text::wrap::rows;
 mod controls;
@@ -64,7 +65,6 @@ fn control_label(look: &Look, panel: &Panel, hit: Hit, label: Shown) -> Shown {
     label
 }
 
-const WIDTH: f32 = 394.0;
 const PAD: f32 = 14.0;
 const STEP: f32 = 34.0;
 
@@ -94,7 +94,7 @@ pub(in crate::ui) fn draw(s: &mut Scene, panel: &Panel, slot: Rect, look: &Look,
     let mut c = Canvas { s, look, fonts };
     let ui = c.ui();
     let (right, height) = (slot.right(), c.s.size.1);
-    let width = WIDTH.min(right);
+    let width = EXTENSION_WIDTH.min(right);
     let card = Rect::new(right - width, 54.0, width - 10.0, height - 64.0);
     if panel.focused() {
         c.s.cursor = None;

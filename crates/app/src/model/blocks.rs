@@ -17,7 +17,7 @@ pub use places::{Place, Places, Spot};
 #[cfg(test)]
 pub use yori::mirrored;
 pub use yori::{AGENTS, CHAT, EXTENSION, LookNumbers, MACHINES, PANES, SHELLS, SIDEBAR, TABS, yori};
-pub use yori::{RAIL_CONTENT, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN};
+pub use yori::{EXTENSION_WIDTH, RAIL_CONTENT, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN};
 
 /// A node's name, unique in its tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -46,7 +46,7 @@ const SIDE_PANEL: f32 = 360.0;
 /// What the panes keep beside the chat or the shells.
 const PANES_LEAST: f32 = 360.0;
 /// The extension's width, the gap before it included.
-const EXTENSION_WIDTH: f32 = 394.0;
+pub const EXTENSION_WIDTH: f32 = 394.0;
 /// What the panes keep beside the extension, which covers them otherwise.
 const PANES_BESIDE_EXTENSION: f32 = 290.0;
 /// The least of the sidebar's height the agents keep.

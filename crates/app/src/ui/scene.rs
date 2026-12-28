@@ -229,7 +229,6 @@ pub fn geometry(w: &Workspace, theme: &Theme, cell: (f32, f32)) -> Geometry {
     };
     Geometry {
         pane_area: content(blocks::PANES).unwrap_or_default(),
-        strip_right: content(blocks::TABS).map_or(0.0, |tabs| tabs.right()),
         chat,
         shells,
         cell_w: cell.0,
