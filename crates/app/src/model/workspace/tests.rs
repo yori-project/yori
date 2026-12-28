@@ -140,7 +140,7 @@ impl std::ops::DerefMut for T {
 impl T {
     /// What the model wants done that the daemon's structures don't
     /// answer (their edits are, first).
-    pub(super) fn take_effects(&mut self) -> Vec<Effect> {
+    pub(crate) fn take_effects(&mut self) -> Vec<Effect> {
         let mut rest = Vec::new();
         loop {
             let effects = self.w.take_effects();
@@ -256,7 +256,7 @@ fn local() -> MachineId {
     MachineId::of(&fp(1))
 }
 
-pub(super) fn connected(saved: Option<Saved>, sessions: Vec<Session>) -> T {
+pub(crate) fn connected(saved: Option<Saved>, sessions: Vec<Session>) -> T {
     let mut w = Workspace::new(Keymap::defaults(Platform::Mac), saved, "box".into(), Some("/home/me".into()));
     w.set_geometry(geometry());
     w.on_this_machine(local(), "box".into());
@@ -268,7 +268,7 @@ pub(super) fn connected(saved: Option<Saved>, sessions: Vec<Session>) -> T {
 /// The terminal the model asked for starts (`term<pane>`, in the
 /// session asked for, or a new one of that name), listed first as the
 /// client does, and its pane attaches.
-pub(super) fn started(w: &mut T) -> PaneId {
+pub(crate) fn started(w: &mut T) -> PaneId {
     started_as(w, None)
 }
 
