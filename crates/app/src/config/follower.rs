@@ -2,7 +2,7 @@
 //! write what the window asks.
 
 use super::confirming::Confirming;
-use super::{Last, Notice, Request, action_icons, languages, load, quick_actions, set, snippets, watch};
+use super::{Last, Notice, Request, action_icons, languages, load, quick_actions, set, settings_file, snippets, watch};
 use crate::model::keymap::Platform;
 use crate::paths::Paths;
 use std::ops::ControlFlow;
@@ -30,7 +30,7 @@ impl<N: Fn(Notice)> Follower<N> {
             let again_at = self.confirming.read_again_at();
             match self.watcher.wait(again_at) {
                 watch::Woke::Changed => self.reload(),
-                watch::Woke::Asked if again_at.is_some_and(|at| at <= Instant::now()) => self.reload(),
+                watch::Woke::Asked if again_at.is_some_and(|at| at <= Instant::now()) => self.confirm(),
                 watch::Woke::Asked => {}
                 watch::Woke::Stop => return,
             }
@@ -91,6 +91,19 @@ impl<N: Fn(Notice)> Follower<N> {
         self.reload();
         *reloaded = true;
         (self.notify)(notice);
+    }
+
+    /// Read `settings.toml` again for the usage reports it leaves out. An
+    /// app nobody is using draws nothing for it: the window is told of them
+    /// alone, unless something else in the file isn't as it was.
+    fn confirm(&mut self) {
+        let (read, _) = settings_file::load(&self.paths.config, &self.last.settings, &mut Vec::new());
+        if read != self.last.settings {
+            return self.reload();
+        }
+        let confirmed = self.confirming.applies(read.usage_reports, Instant::now());
+        self.last.settings.usage_reports = confirmed;
+        (self.notify)(Notice::UsageReports(confirmed));
     }
 
     /// Read the folder again and tell the window.

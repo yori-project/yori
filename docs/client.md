@@ -3678,8 +3678,8 @@ releases](designs/usage-system.md)).
   shows off, and the usage ID is kept. Left out (no file, or no such line) it
   shows on, but nothing is sent until a second read, 10 s or more after the
   first, agrees (`config/confirming.rs`): the file may be missing only while
-  it is saved or synced. The switch writes `true` or `false`, never takes the
-  line out. Turned off there, reports are off from the press, before it is
+  it is saved or synced. That read draws nothing unless the file changed.
+  The switch writes `true` or `false`, never takes the line out. Turned off there, reports are off from the press, before it is
   saved.
 - **Use** is a key press, a click or text from an input method in any window,
   from the window system, counted once it has done its work. Being open

@@ -29,6 +29,11 @@ impl App {
     pub(super) fn heard_config(&mut self, notice: config::Notice) {
         match notice {
             config::Notice::Loaded(loaded) => self.apply_config(*loaded),
+            // The settings tab shows them on either way: nothing to draw.
+            config::Notice::UsageReports(confirmed) => {
+                self.settings.usage_reports = confirmed;
+                self.reporting.follow(&self.settings);
+            }
             config::Notice::Saved { id, result } => self.saved(id, result),
             config::Notice::SnippetsChanged(result) => {
                 self.workspace.on_snippets_changed(result);
