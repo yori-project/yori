@@ -191,7 +191,7 @@ Each part's are in its design. For this one:
 
 ## Questions for the owner
 
-In the gate's **Open during build**. Each answer is one function or one default, so
+All answered as recommended (2026-12-28), in the gate's **Open during build**. Each answer is one function or one default, so
 another answer changes that and its tests:
 
 | Row | Question | What depends on it |
