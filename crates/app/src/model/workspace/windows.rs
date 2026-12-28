@@ -230,11 +230,16 @@ impl Workspace {
         Ok(())
     }
 
-    /// A private panel can outlive the window's last tab, even when hidden.
+    /// Close each window whose last tab went, but the last window. A private
+    /// panel can outlive the window's last tab, even when hidden.
     pub(super) fn close_empty_windows(&mut self) {
+        self.note_windows_with_tabs();
         for window in self.layout.empty_windows() {
             if self.layout.windows().len() < 2 {
                 break;
+            }
+            if self.stays_without_tabs(window) {
+                continue;
             }
             if self.view_of(window).is_some_and(|w| {
                 !matches!(w.panel.stage, crate::panel::Stage::Closed)

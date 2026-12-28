@@ -1,4 +1,4 @@
-//! What `layout.json` keeps of the windows, and taking it back in.
+//! What `window-state.json` keeps of the windows, and taking it back in.
 
 use super::super::super::layout::{MAX_WINDOWS, TabId, WindowId};
 use super::super::super::machines::{MachineId, Place};
@@ -10,7 +10,7 @@ use yori_client::{SessionId, TabId as STabId};
 use yori_proto::keeping::OtherKeys;
 
 impl Workspace {
-    /// Every window as `layout.json` keeps it, back to front.
+    /// Every window as `window-state.json` keeps it, back to front.
     pub(in super::super) fn saved_windows(&self) -> Vec<SavedAppWindow> {
         let mut order: Vec<WindowId> = self.layout.recent().to_vec();
         order.reverse();
@@ -18,6 +18,7 @@ impl Workspace {
             .into_iter()
             .filter_map(|w| {
                 let v = self.view_of(w)?;
+                let drawn = self.layout.tabs_in(w).into_iter().filter_map(|t| self.saved_tab_ref(t.id));
                 Some(SavedAppWindow {
                     id: w.to_string(),
                     width: v.window.0,
@@ -27,7 +28,7 @@ impl Workspace {
                     full_screen: v.full_screen,
                     sidebar_width: v.sidebar_width,
                     sidebar_visible: v.sidebar_visible,
-                    tabs: self.layout.tabs_in(w).iter().filter_map(|t| self.saved_tab_ref(t.id)).collect(),
+                    tabs: drawn.chain(self.awaited_tabs(w)).collect(),
                     selected: self.saved_selected(w),
                     other: OtherKeys::default(),
                 })
@@ -35,18 +36,55 @@ impl Workspace {
             .collect()
     }
 
-    /// Tab `tab` as `layout.json` names it, if it is a session's.
-    pub(in super::super) fn saved_tab_ref(&self, tab: TabId) -> Option<SavedTabRef> {
-        let (place, stab) = self.strip.tab_keys.get(&tab)?;
-        (!is_provisional(place)).then(|| SavedTabRef {
-            machine: place.machine.as_str().to_string(),
-            session: place.session.as_str().to_string(),
-            tab: stab.to_string(),
-            other: OtherKeys::default(),
-        })
+    /// The tabs `window` was saved with that aren't drawn yet, until the
+    /// restore is done: an app that quits before this machine answers saves
+    /// the window with the tabs it had.
+    fn awaited_tabs(&self, window: WindowId) -> Vec<SavedTabRef> {
+        if self.restored {
+            return Vec::new();
+        }
+        let here = self.strip.windows.iter().filter(|(_, w)| **w == window);
+        let mut tabs: Vec<SavedTabRef> = here.filter_map(|((place, tab), _)| tab_ref(place, *tab)).collect();
+        tabs.sort_by(|a, b| (&a.machine, &a.session, &a.tab).cmp(&(&b.machine, &b.session, &b.tab)));
+        tabs
     }
 
-    /// The tab `window` shows, as `layout.json` keeps it: none while it
+    /// The tab `window` showed when it was saved, while it waits to be
+    /// drawn and the restore isn't done.
+    fn awaited_selected(&self, window: WindowId) -> Option<SavedTabRef> {
+        let mut awaited = self.strip.window_selected.iter().filter(|_| !self.restored);
+        awaited.find(|(w, ..)| *w == window).and_then(|(_, place, tab)| tab_ref(place, *tab))
+    }
+
+    /// Whether `window` has no tab and is to stay open all the same.
+    pub(in super::super) fn stays_without_tabs(&self, window: WindowId) -> bool {
+        self.view_of(window).is_some_and(|v| v.without_tabs)
+    }
+
+    /// A window that has a tab closes with its last one, whatever it was
+    /// saved with. The app's own tabs (settings, the Agents view) aren't
+    /// kept across launches, so they don't count.
+    pub(super) fn note_windows_with_tabs(&mut self) {
+        let has_tab = |w: &WindowId| {
+            self.layout.tabs_in(*w).iter().any(|t| {
+                self.strip.tab_keys.contains_key(&t.id)
+                    || self.viewers.contains_key(&t.focus)
+                    || self.browsers.panes.contains_key(&t.focus)
+            })
+        };
+        let with: Vec<WindowId> = self.layout.windows().iter().copied().filter(has_tab).collect();
+        for window in with {
+            self.change_view(window, |v| v.without_tabs = false);
+        }
+    }
+
+    /// Tab `tab` as `window-state.json` names it, if it is a session's.
+    pub(in super::super) fn saved_tab_ref(&self, tab: TabId) -> Option<SavedTabRef> {
+        let (place, stab) = self.strip.tab_keys.get(&tab)?;
+        tab_ref(place, *stab)
+    }
+
+    /// The tab `window` shows, as `window-state.json` keeps it: none while it
     /// showed a kept tab (a later release's) and the person hasn't shown
     /// another there since the restore, so the write keeps the kept one.
     pub(in super::super) fn saved_selected(&self, window: WindowId) -> Option<SavedTabRef> {
@@ -55,7 +93,7 @@ impl Workspace {
         if kept {
             return None;
         }
-        self.saved_tab_ref(shown?)
+        self.awaited_selected(window).or_else(|| self.saved_tab_ref(shown?))
     }
 
     /// The restore is done: each window that showed a kept tab keeps it as
@@ -68,7 +106,7 @@ impl Workspace {
         }
     }
 
-    /// Whether `t` names a tab a later release added that `layout.json`
+    /// Whether `t` names a tab a later release added that `window-state.json`
     /// keeps.
     fn names_kept(&self, t: &SavedTabRef) -> bool {
         let place = Place::new(MachineId::new(t.machine.clone()), SessionId::new(t.session.clone()));
@@ -78,7 +116,8 @@ impl Workspace {
     /// Take in `saved`'s windows (format 3): each opens, back to front, the
     /// front one current; each tab goes back to the window it was in once
     /// drawn, and each window shows the tab it showed. A window none of
-    /// whose tabs come back closes once the restore is done.
+    /// whose tabs come back closes once the restore is done; one saved
+    /// without any stays.
     pub(in super::super) fn restore_windows(&mut self, saved: &Saved) {
         let windows: Vec<(WindowId, &SavedAppWindow)> =
             saved.windows.iter().filter_map(|s| Some((WindowId::parse(&s.id)?, s))).take(MAX_WINDOWS).collect();
@@ -106,6 +145,7 @@ impl Workspace {
             state.sidebar_visible = s.sidebar_visible;
             state.sidebar_width = s.sidebar_width.clamp(SIDEBAR_MIN, SIDEBAR_MAX);
             state.full_screen = s.full_screen;
+            state.without_tabs = !saved.holds_tabs(s);
             self.windows.insert(*id, state);
             for t in &s.tabs {
                 if let Some(tab) = STabId::parse(&t.tab) {
@@ -131,4 +171,15 @@ impl Workspace {
             .and_then(|(_, s)| s.selected.as_ref())
             .and_then(|t| Some((place(&t.machine, &t.session), STabId::parse(&t.tab)?)));
     }
+}
+
+/// Tab `tab` of `place` as the saved state names it, once its session has
+/// its id.
+fn tab_ref(place: &Place, tab: STabId) -> Option<SavedTabRef> {
+    (!is_provisional(place)).then(|| SavedTabRef {
+        machine: place.machine.as_str().to_string(),
+        session: place.session.as_str().to_string(),
+        tab: tab.to_string(),
+        other: OtherKeys::default(),
+    })
 }

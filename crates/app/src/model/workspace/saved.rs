@@ -1,12 +1,13 @@
-//! What `layout.json` keeps of the workspace: this device's own window, strip
+//! What `window-state.json` keeps of the workspace: this device's own window, strip
 //! and files, never a session's tabs.
 
+use super::super::layout::WindowId;
 use super::super::persist::{Saved, SavedWindow, VERSION};
 use super::Workspace;
 use yori_proto::keeping::{OrUnknown, OtherKeys};
 
 impl Workspace {
-    /// What `layout.json` keeps of this window: this device's own,
+    /// What `window-state.json` keeps of this window: this device's own,
     /// never a session's tabs, which come back from each machine's
     /// structure.
     pub fn saved(&self) -> Saved {
@@ -15,7 +16,7 @@ impl Workspace {
         let (tabs, active) = self.before.clone().unwrap_or_default();
         // Format 2's window is the front one.
         let front = self.layout.recent().first().and_then(|w| self.view_of(*w)).unwrap_or_else(|| self.win());
-        Saved {
+        let mut saved = Saved {
             version: if tabs.is_empty() { VERSION } else { super::super::persist::PART_1 },
             required: Vec::new(),
             window: SavedWindow {
@@ -54,10 +55,15 @@ impl Workspace {
             windows: self.saved_windows(),
             browsers: self.saved_browsers(),
             other: OtherKeys::default(),
-        }
+        };
+        // A window without tabs is there at the next launch only if it is
+        // meant to be: one whose tabs aren't kept (settings), or that only a
+        // panel holds open, isn't saved.
+        saved.drop_windows_without_tabs(|id| WindowId::parse(id).is_some_and(|w| self.stays_without_tabs(w)));
+        saved
     }
 
-    /// What `layout.json` keeps of files: this device's own.
+    /// What `window-state.json` keeps of files: this device's own.
     fn saved_files(&self) -> super::super::persist::SavedFiles {
         use super::super::persist::{SavedFiles, SavedGroup, SavedViewer};
         // Not a forgotten machine's: they aren't restored.

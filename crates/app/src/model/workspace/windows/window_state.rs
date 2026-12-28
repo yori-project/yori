@@ -66,6 +66,9 @@ pub struct WindowState {
     pub window_shown: bool,
     /// The window is full screen.
     pub full_screen: bool,
+    /// It was saved without a tab and hasn't had one since that comes back
+    /// at a launch: having none is no reason to close it.
+    pub without_tabs: bool,
     /// The pane menu, while it's open.
     pub pane_menu: Option<PaneMenu>,
     /// The sidebar right-click context menu, while it's open.
@@ -133,6 +136,7 @@ impl WindowState {
             window_focused: false,
             window_shown: true,
             full_screen: false,
+            without_tabs: false,
             pane_menu: None,
             sidebar_menu: None,
             dropdown: None,
@@ -181,6 +185,7 @@ impl WindowState {
             // A window opened from a full-screen one opens at its size, not
             // full screen.
             full_screen: false,
+            without_tabs: false,
             pane_menu: None,
             sidebar_menu: None,
             dropdown: None,
