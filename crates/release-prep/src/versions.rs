@@ -1,6 +1,6 @@
 //! Carry only joint release versions and checksums across a Cargo resolution.
 use anyhow::{Context, Result, ensure};
-use semver::Version;
+use semver::{Version, VersionReq};
 use toml_edit::{ArrayOfTables, DocumentMut, Table, value};
 
 const REGISTRY: &str = "registry+https://github.com/rust-lang/crates.io-index";
@@ -28,6 +28,22 @@ impl<'a> Change<'a> {
         }
         ensure!(!names.is_empty(), "no joint registry packages found");
         Ok(names)
+    }
+
+    /// Make every joint crate that `manifest` asks for by a range without
+    /// the next release ask for that release: 0.2.0 isn't in `0.1.50`'s.
+    pub(super) fn raise_requirements(&self, manifest: &mut DocumentMut, joint: &[&str]) -> Result<()> {
+        let next = Version::parse(self.next)?;
+        let dependencies = manifest["workspace"]["dependencies"].as_table_mut().context("no workspace dependencies")?;
+        for name in joint {
+            // The lock holds the crates' own dependencies too.
+            let Some(dependency) = dependencies.get_mut(name) else { continue };
+            let asked = dependency["version"].as_str().with_context(|| format!("{name} asks for no version"))?;
+            if !VersionReq::parse(asked)?.matches(&next) {
+                dependency["version"] = value(self.next);
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn apply(&self, lock: &mut DocumentMut, resolved: &DocumentMut) -> Result<()> {

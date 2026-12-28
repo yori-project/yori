@@ -53,3 +53,21 @@ fn accepts_only_newer_stable_numeric_releases() {
         assert!(Change::new("1.0.0", invalid).is_err());
     }
 }
+
+#[test]
+fn raises_only_requirements_the_next_release_is_outside() {
+    let manifest = r#"
+[workspace.dependencies]
+yori-client = { version = "0.1.43" }
+yori-relay-protocol = { version = "0.1.2" }
+outside = "0.1"
+"#;
+    let raised = |next| {
+        let mut manifest = manifest.parse::<DocumentMut>().unwrap();
+        let change = Change::new("0.1.50", next).unwrap();
+        change.raise_requirements(&mut manifest, &["yori-client", "yori-net"]).unwrap();
+        manifest.to_string()
+    };
+    assert_eq!(raised("0.1.51"), manifest);
+    assert_eq!(raised("0.2.0"), manifest.replace("0.1.43", "0.2.0"));
+}

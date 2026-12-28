@@ -216,7 +216,8 @@ signed manifest. A failed check blocks signing and may leave an unsigned
 draft. Keep publication manual.
 
 The command updates only joint package versions and their registry
-checksums. Cargo resolves the proposed change
+checksums, and raises a joint crate's requirement in `Cargo.toml` when the
+new version is outside it (0.2.0 after 0.1.50). Cargo resolves the proposed change
 in a temporary checkout and checks the resulting lock with `cargo fetch
 --locked`. If any required package is unavailable or dependencies have
 changed, resolve and review that change separately. No commits, tags,

@@ -52,18 +52,25 @@ fn update_lock(
 ) -> Result<()> {
     let current = workspace_version(manifest)?.to_owned();
     let change = Change::new(&current, next)?;
+    raise_manifest(manifest, lock, &change, next)?;
     let mut fetch = Command::new("cargo");
     fetch.current_dir(stage).args(["fetch", "--locked"]);
     if let Some(source) = inputs {
         stage_packages(&mut fetch, source, lock, &change, next)?;
     }
-    manifest["workspace"]["package"]["version"] = value(next);
     fs::write(stage.join("Cargo.toml"), manifest.to_string())?;
     if inputs.is_none() {
         resolve(stage, &change, lock)?;
     }
     fs::write(stage.join("Cargo.lock"), lock.to_string())?;
     run(&mut fetch)
+}
+
+/// Make `manifest` the next release's. Before `lock` is: its crates are
+/// known by the current version.
+fn raise_manifest(manifest: &mut DocumentMut, lock: &DocumentMut, change: &Change<'_>, next: &str) -> Result<()> {
+    manifest["workspace"]["package"]["version"] = value(next);
+    change.raise_requirements(manifest, &change.registry_names(lock)?)
 }
 
 fn workspace_version(manifest: &DocumentMut) -> Result<&str> {
