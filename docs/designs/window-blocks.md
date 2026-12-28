@@ -1,6 +1,6 @@
 # Design T5x.1: Blocks, with no visible change
 
-Gate: [M5x](../gates/M5x.md) · Status: **Reviewed** (2026-12-28)
+Gate: [M5x](../gates/M5x.md) · Status: **Built** (2026-12-28)
 
 The window's arrangement moves out of the code that draws it. A tree of
 blocks and one pure function give every block its rectangle; everything that
@@ -298,3 +298,13 @@ changes, all made here.
 - The table missed six places, and parts of the sidebar belonged to nothing.
 - Laying out every window's rows each frame would have cost time: only the
   outside is worked out for windows not being drawn.
+
+## As built
+
+- **The spinner** wakes the app by the rule it had: an agent works in the
+  current window, whose sidebar the model says isn't the rail. The table under
+  Transitions asks every window's scene instead, which would wake an app that
+  doesn't wake today, against promise 6.
+- **The extension's card** is 394 px from the right of its slot, as it was. In
+  a theme whose gap is more than its inset, the slot is narrower than that and
+  the card also reaches into the gap at its left.

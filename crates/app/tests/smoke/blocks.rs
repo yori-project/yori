@@ -81,6 +81,7 @@ fn blocks() {
     let listed = |s: &Value| s["sidebar"]["agents"].as_array().map_or(0, Vec::len);
     app.until("every agent listed", |s| listed(s) == AGENTS);
     app.until_settled();
+    says_where_its_blocks_are(&app.state());
     out += "agents\n";
     for x in [4.0, 100.0, 255.0, 266.0, 700.0] {
         out += &column(&app, x, file);
@@ -88,11 +89,32 @@ fn blocks() {
     for (from, to) in [(260.0, 300.0), (300.0, 190.0), (200.0, 159.0), (50.0, 161.0), (200.0, 900.0), (400.0, 20.0)] {
         writeln!(out, "edge {from} to {to}: {}", dragged(&app, from, to)).unwrap();
     }
+    let sidebar = block(&app.state(), "sidebar");
+    assert_eq!((&sidebar["folded"], &sidebar["slot"]["width"]), (&json!(true), &json!(50.0)), "{sidebar}");
+    assert!(block(&app.state(), "agents")["slot"].is_null(), "nothing of a folded column has a slot");
     out += "the rail\n";
     for x in [4.0, 40.0, 70.0] {
         out += &column(&app, x, file);
     }
     same_as_recorded(&out);
+}
+
+/// `state`'s block `id`.
+fn block(s: &Value, id: &str) -> Value {
+    s["blocks"].as_array().unwrap().iter().find(|b| b["id"] == id).unwrap_or_else(|| panic!("no {id}")).clone()
+}
+
+/// `state`'s `blocks` are the window's, in the order drawn, and agree with
+/// what else it says of the sidebar and the panes.
+fn says_where_its_blocks_are(s: &Value) {
+    let ids: Vec<&str> = s["blocks"].as_array().unwrap().iter().filter_map(|b| b["id"].as_str()).collect();
+    let drawn = ["window", "sidebar", "machines", "agents", "account", "main", "tabs", "beside", "panes"];
+    assert_eq!(ids, drawn);
+    let window = &block(s, "window")["slot"];
+    assert_eq!((window["width"].as_f64(), window["height"].as_f64()), (Some(WINDOW.0), Some(WINDOW.1)));
+    assert_eq!(block(s, "sidebar")["slot"]["width"], s["window"]["sidebar"]["width"]);
+    assert_eq!(block(s, "machines")["slot"]["y"], s["sidebar"]["rows_top"]);
+    assert_eq!(block(s, "beside")["kind"], "row");
 }
 
 /// `text` is what was recorded; with no recording yet it becomes it, and

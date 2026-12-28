@@ -4,6 +4,7 @@
 
 use super::drag::Drag;
 use super::{App, dragout, files, form, scene, sidebar, update_pill};
+use crate::model::blocks::Places;
 use crate::model::person_card::Place;
 use hit_rects::rect;
 use serde_json::{Value, json};
@@ -87,6 +88,7 @@ impl App {
     pub(super) fn add_rects(&mut self, s: &mut Value) {
         self.measure();
         self.rebuild();
+        s["blocks"] = blocks_json(&self.ui().scene.places);
         self.add_strip_rects(s);
         self.add_window_rects(s);
         // What's being dragged, and where it would land.
@@ -237,6 +239,21 @@ impl App {
         s["agents_view"]["dropped"] = json!(dropped);
         s["agents_view"]["scroll"] = json!(drawn.scroll);
     }
+}
+
+/// `state`'s `blocks`: the window's rows, columns and blocks where they were
+/// drawn, in that order. In a folded column, no slot.
+fn blocks_json(places: &Places) -> Value {
+    let node = |place: &crate::model::blocks::Place| {
+        json!({
+            "id": place.id.0,
+            "kind": place.kind,
+            "slot": place.spot.map(|spot| rect(&spot.slot)),
+            "content": place.spot.map(|spot| rect(&spot.content)),
+            "folded": place.folded,
+        })
+    };
+    places.drawn.iter().map(node).collect()
 }
 
 /// The pane `id`'s entry in `state`'s `panes`.
