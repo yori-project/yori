@@ -63,8 +63,11 @@ Browse project trees, edit code with multi-cursor, preview Markdown, inspect uni
 ### 👥 Pair in the same terminal, live
 Share any session in seconds with a 6-digit confirmation code. Everyone sees the live terminal at native speed, one person drives at a time with one-click handover, and built-in end-to-end encrypted chat sits right beside your panes.
 
+### 🎙️ Microphone pass-through to any machine
+Route your local microphone straight to any paired machine in one click. Dictate prompts or talk directly to voice-enabled coding agents and tools running anywhere — as if they were on the machine in front of you.
+
 ### 🚀 Native speed, built for focus
-Written in Rust with GPU rendering — instant launch, sharp text, smooth scrolling, and zero Electron bloat. Jump anywhere with `⌘K`, save reusable Snippets and Quick Actions, and pass your microphone through to remote voice tools. Available in **English** and **Japanese**.
+Written in Rust with GPU rendering — instant launch, sharp text, smooth scrolling, and zero Electron bloat. Jump anywhere with `⌘K`, save reusable Snippets and Quick Actions, and work in **English** or **Japanese**.
 
 ### 🧩 Panel extensions — *coming very soon*
 Native, sandboxed productivity panels — like private **Notes &amp; Kanban** and **Checklists** — living right beside your terminals with permissions off by default. Follow progress or plan your own plugin in [`yori-project/plugins`](https://github.com/yori-project/plugins).
