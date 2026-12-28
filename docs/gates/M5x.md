@@ -35,9 +35,8 @@ this one, builds what else can be put in it.
   open extension.
 - **T5x.2 Layout files** ([design](../designs/layout-files.md), draft). Split in
   four after its review (2026-12-28), each reviewed and merged alone:
-  - **T5x.2a The saved state** ([design](../designs/layout-state.md)) moves to
-    `window-state.json`, and an older version still finds its own. Proven by a
-    scenario of its own.
+  - **T5x.2a The saved state** ([design](../designs/layout-state.md), built 2026-12-28) moves to
+    `window-state.json`, and an older version still finds its own. Proven by S-250.
   - **T5x.2b Blocks anywhere** ([design](../designs/layout-blocks.md)). The
     solver, the focus and the blocks take any tree, with Yori unchanged. Proven
     by T5x.1's recorded frames.

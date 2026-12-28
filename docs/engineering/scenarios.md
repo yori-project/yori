@@ -375,7 +375,7 @@ clicks "Let in", and his window attaches to `api`. Her dialog says "kai
 joined api"; Kai's app (on kai-box) lists `api` under "Shared with you";
 her People with access has kai, an editor, here (`sees_with_access`).
 No daemon log (laptop, studio, kai-box) and no file of either app (its
-log, `layout.json`, settings, caches) holds the code (`keeps_no_key_code`).
+log, `window-state.json`, settings, caches) holds the code (`keeps_no_key_code`).
 The clipboard itself is the `share` smoke check's: here the line is the
 one the app says it put there. Tagged `app`, `cli`, `network`; milestone
 M6.
@@ -1004,6 +1004,7 @@ milestone M4.
 | S-239 | A file and a folder dragged onto a folder of the sidebar move there, never over another or into themselves | app | M5w |
 | S-240 | Files dropped from the system open in the window, or go into the sidebar's folder, leaving what is there | app | M5w |
 | S-241 | A path a program prints opens beside its terminal at its line, for an owner only | app | M5w |
+| S-250 | Windows, tabs and splits survive an older release of the app and this one, turn about, also while the older one's copy of them couldn't be written | app | M5x |
 | S-060 | Who is here, and where they look | app, cli | M6 |
 | S-061 | Sharing a server's session from the laptop | app, cli | M6 |
 | S-062 | Ask, hand over, hand back | app | M6 |

@@ -187,7 +187,7 @@ go in it (as D9 said).
 *Amended (owner, 2026-11-12; built):* only a
 **shared** session's structure is its machine's, as its daemon says
 (`SessionInfo::shared`); a solo session's tabs and splits are each
-device's own (`layout.json`), never sent, so its edits never wait for its
+device's own (`window-state.json`), never sent, so its edits never wait for its
 machine. The daemon still orders every edit of a shared one.
 
 **D24. A program's own mark may name that program; D12 forbids copying interfaces** (accepted, owner, 2026-11-06).
@@ -394,7 +394,7 @@ while blocking link-local/cloud metadata and Yori's own internal loopback
 ports (proxy and Agent CDP ports), tearing down tracked Remote Desktop
 tunnels immediately on pane close or untrust; the CEF helper enforces the
 viewer origin on all navigations and popups; and Remote Desktop panes stay
-ephemeral and device-local (`layout.json` excludes them).
+ephemeral and device-local (`window-state.json` excludes them).
 
 **D40. A layout is data and can change or hide anything; code comes only as a sandboxed extension** (accepted, owner, 2026-12-28; gate [M5x](gates/M5x.md); extends D15).
 A person arranges and restyles the whole window through a layout: a folder

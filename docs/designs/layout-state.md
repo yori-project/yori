@@ -1,7 +1,7 @@
 # Design T5x.2a: The saved state moves to `window-state.json`
 
-Gate: [M5x](../gates/M5x.md) · Status: **Reviewed** (2026-12-28; revised
-after the review, and the revision checked by the coordinator)
+Gate: [M5x](../gates/M5x.md) · Status: **Built** (2026-12-28; what
+building it settled is at the end)
 
 Part of [layout-files.md](layout-files.md), and the first part to be built and
 merged. A person sees no change. Paths are in `crates/app/src`.
@@ -156,5 +156,31 @@ Until T5x.2c no window can be without tabs, so this part only changes the rule.
   with the last change saved. A folder that refuses locks still opens.
 - By hand on Windows: the lock, and going back to the last release.
 
-**Its scenario** is new and is numbered when it is built: windows and splits
-survive the last release's app and this one's, turn about.
+**Its scenario** is S-250: windows, tabs and splits survive the last release
+that knows only `layout.json` and this one, turn about.
+
+## As built
+
+What the design left open, and what building it found:
+
+- **`copies` has a third key, `at`**: when that `layout.json` was written. The
+  two sentences that name a time need it.
+- **A copy that can't be read isn't added to `copies`**, or the next launch
+  would take it for one of its own and write over it.
+- **A window of settings alone** was saved with no tab, and closed at the next
+  launch for having none. Now that such a window stays, it would come back
+  empty. So a window whose tabs aren't kept across launches, or that only a
+  panel holds open, isn't saved, and one an older version lists so is dropped
+  as it is read. A person sees what they did before.
+- **An app that quits before its machine answers** saves each window with the
+  tabs it still waits for, or it would be read as one without tabs.
+- **What an older version closed or opened by the same id** can't be told: it
+  counts window ids by itself, so a window it opened may have the id of one it
+  never knew. After a guess the two are one window, with the tabs of both.
+- **After a guess a terminal is shown once.** An older version gives a terminal
+  it finds in no tab one of its own; where the state has a tab for it already,
+  that one stays.
+- **At most eight windows open**, so a guess that puts back more keeps the ones
+  in front.
+- **Pins** are kept by their machines, not in either file, so the merge has
+  none to add.

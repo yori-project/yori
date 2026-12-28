@@ -9,7 +9,7 @@ reviewed and merged alone:
 
 | Part | What | Design | A person sees | Scenarios |
 |---|---|---|---|---|
-| **T5x.2a** | The saved state moves to `window-state.json` | [layout-state.md](layout-state.md) | Nothing | One of its own |
+| **T5x.2a** | The saved state moves to `window-state.json` | [layout-state.md](layout-state.md) | Nothing | S-250 |
 | **T5x.2b** | The solver, the focus and the blocks | [layout-blocks.md](layout-blocks.md) | Nothing, but the extension's card 2 px lower | None new; the recorded frames |
 | **T5x.2c** | The format, switching, the reset key and the card | this, [layout-format.md](layout-format.md), [layout-reading.md](layout-reading.md), [layout-no-place.md](layout-no-place.md) | **Layouts**, with one `panes` at most | S-243, S-244, S-245, S-246; S-242's card |
 | **T5x.2d** | More than one `panes`, `terminal`, Focus and Agents | [layout-views.md](layout-views.md) | The rest | S-242 whole, S-249 |
