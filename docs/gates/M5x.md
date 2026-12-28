@@ -295,7 +295,7 @@ a file, settings, a chat or a new terminal.
 ## Acceptance
 
 - [ ] Each task's design in `docs/designs/` reviewed before it was built
-- [ ] T5x.1: shots before and after are identical, byte for byte, in both
+- [x] T5x.1: shots before and after are identical, byte for byte, in both
       shipped themes, with the sidebar full and as the rail, at three window
       sizes, with chat, shells and an extension open in turn
 - [ ] Time to build a frame measured before and after T5x.1, and no slower

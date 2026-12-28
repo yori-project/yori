@@ -116,7 +116,7 @@ crates.
 The panel API follows, in a gate of its own: a layout says where things go
 and how they look, and an extension is the only way to add a new thing (D40).
 
-- **T5x.1 Blocks, with no visible change** ([design](designs/window-blocks.md)):
+- **T5x.1 Blocks, with no visible change** ([design](designs/window-blocks.md), built 2026-12-28):
   one place works out every block's rectangle from a tree, and drawing,
   clicks, scrolling, drags and `state` all use it.
 - **T5x.2 Layout files**: the format and its schema, applying a file as it is
