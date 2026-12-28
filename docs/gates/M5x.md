@@ -33,7 +33,7 @@ this one, builds what else can be put in it.
   socket's `state` all use it. The sidebar's machines and agents become
   blocks of their own, as do the tabs, the panes, chat, helper shells and the
   open extension.
-- **T5x.2 Layout files.** The format, its checks, applying a file as it is
+- **T5x.2 Layout files** ([design](../designs/layout-files.md), draft). The format, its checks, applying a file as it is
   saved, the reset key, switching, and the shipped layouts.
 - **T5x.3 The look.** Images, gradients, fonts, borders, shadows and
   see-through terminals and windows, for the whole window or one block.
@@ -312,6 +312,10 @@ a file, settings, a chat or a new terminal.
 | # | Question | Options and recommendation | Built meanwhile | Raised by / date | Owner's answer |
 |---|---|---|---|---|---|
 | 1 | Where do the logo, the collapse button and the note about direct paths go when a layout takes the sidebar apart, or drops it? (T5x.2) | **Recommended:** the logo and the collapse button are pieces a layout places in any bar or leaves out (Q15), and the note is part of `account`. A) They always go with `machines` (a layout without machines then has no logo, and one can't be had without the other). | Nothing; T5x.1 doesn't need it | Design reviewer, 2026-12-28 | As recommended (2026-12-28). |
+| 2 | A layout may have two `panes` blocks in one window. What does each show? (T5x.2) | **Recommended:** each shows a tab of its own, so two tabs can be side by side. A tab picked in the strip goes to the one you used last. At first both show the same tab. A) Both always show the same tab (simpler to explain, but the second one adds nothing). | Everything but the second `panes`' own tab | T5x.2's design, 2026-12-28 | |
+| 3 | A `stack` shows one of its blocks at a time. How does a person turn to another? (T5x.2) | **Recommended:** a small row of names over it, which the layout can put under it or leave out, and a command in Jump anywhere either way. Opening something that lives in a hidden one, such as chat, turns to it. A) Only the command (nothing on screen says there is more). B) Always the row (Yori forcing its own part on a layout). | The stack, turned by the command | T5x.2's design, 2026-12-28 | |
+| 4 | A `terminal` block can show one chosen terminal. How does a person choose it? (T5x.2) | **Recommended:** the empty block has a "Choose a terminal" button that opens Jump anywhere with terminals only, and a command changes it later. The choice is kept with the window on this device, not in the layout's file, so a shared layout says nothing about your machines. A) The file names the terminal (can be written by hand, but means nothing on another device and gives away names when shared). | A block that shows the agent picked | T5x.2's design, 2026-12-28 | |
+| 5 | A layout has both `panes` and a `terminal` that shows the picked agent. Where does an agent you pick open? (T5x.2) | **Recommended:** in the `terminal`, and the panes stay as they are, so you can look through agents without losing your place. A) In both (the panes change under your work at each pick). B) In the panes only (the `terminal` then does nothing in such a layout). | Layouts with one of the two | T5x.2's design, 2026-12-28 | |
 
 ## Changes to locked answers
 
