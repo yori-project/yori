@@ -1508,9 +1508,10 @@ its person hasn't read are the status's.
   pressed while the session's panel is open in the window. On every pane
   of the session, each with the same count, where the chat's last status
   told where this home stands (any standing, "no chat yet" too), or where
-  the session's listing gives this app a role (an owner's every session,
-  a member's from their join) once the app has reached that machine;
-  else not there. It never drops in a narrow pane, as close doesn't.
+  the session's listing gives this app a role once the app has reached that
+  machine, and only while the session is shared (an owner's once someone
+  has joined, a member's from their join); else not there. It never drops
+  in a narrow pane, as close doesn't.
 - **The chat view**: "Chat · api" and "3 people · end-to-end encrypted";
   the people strip ("you, kai, sam", "5 devices ›", which opens people
   and devices); the entries in the client crate's order
