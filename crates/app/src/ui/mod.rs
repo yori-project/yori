@@ -367,8 +367,9 @@ pub struct App {
     browser_host: browser_host::BrowserHost,
     /// Pointer press, hover, and multi-click state for embedded Browser viewports.
     browser_pointer: browser_input::BrowserPointerState,
-    /// How often a second start had this app come forward.
+    /// The windows brought forward for second starts: how often, and the last.
     raises: u64,
+    raised: Option<crate::model::layout::WindowId>,
     /// Viewer image/SVG surface texture IDs currently uploaded to `Gpu::surfaces`.
     viewer_surfaces: HashSet<u64>,
 }

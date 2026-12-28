@@ -56,6 +56,7 @@ impl App {
             links: self.links_done(),
             reopens: self.reopen.asked,
             raises: self.raises,
+            raised: self.raised,
         }
     }
 

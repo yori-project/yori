@@ -11,6 +11,8 @@ use crate::paths::Paths;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
+#[cfg(all(unix, not(target_os = "macos")))]
+mod startup_notice;
 #[cfg(unix)]
 #[path = "second_start/socket.rs"]
 mod system;
@@ -54,7 +56,14 @@ enum Answer {
 
 /// Open here, or have the app that runs already come forward.
 pub(super) fn start(paths: &Paths) -> Start {
-    settle(|| StateLock::take(&paths.app_home), || system::ask(paths), CLOSES_WITHIN)
+    let start = settle(|| StateLock::take(&paths.app_home), || system::ask(paths), CLOSES_WITHIN);
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if matches!(start, Start::IsRunning)
+        && let Err(why) = startup_notice::complete()
+    {
+        eprintln!("yori-app: couldn't tell the desktop that Yori has started: {why}");
+    }
+    start
 }
 
 /// Try to `lock` and `ask` until one of them settles it, for at most `wait`.
@@ -85,6 +94,7 @@ impl App {
             return automation::closing();
         }
         self.raises += 1;
+        self.raised = Some(self.ui_current);
         let token = body["token"].as_str().filter(|t| t.len() <= TOKEN_MAX);
         if let Some(s) = self.ui().surface.as_ref().filter(|_| !self.background)
             && let Err(why) = notify::raise(&s.window, token)

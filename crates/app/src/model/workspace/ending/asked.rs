@@ -1,7 +1,6 @@
 //! A close as the person asked for it, by what stays the same between two
 //! runs of the app: what `window-state.json` keeps of it until it is done.
 
-use super::super::super::layout::WindowId;
 use super::super::super::machines::{MachineId, Place};
 use super::super::super::persist::SavedClose;
 use super::OnRefusal;
@@ -18,8 +17,6 @@ pub(in super::super) struct AskedClose {
     pub terminal: TerminalId,
     /// The panes it closes, all showing that terminal.
     pub panes: Vec<SPaneId>,
-    /// The window they were in, for one that comes back.
-    pub window: Option<WindowId>,
     /// What a refusal does in this run.
     pub on_refusal: OnRefusal,
 }
@@ -38,7 +35,6 @@ impl AskedClose {
             place: Place::new(MachineId::new(saved.machine.clone()), SessionId::new(saved.session.clone())),
             terminal: TerminalId::new(saved.terminal.clone()),
             panes: panes?,
-            window: saved.window.as_deref().and_then(WindowId::parse),
             on_refusal: if saved.keeps_running { OnRefusal::KeepRunning } else { OnRefusal::BringBack },
         })
     }
@@ -50,7 +46,6 @@ impl AskedClose {
             session: self.place.session.as_str().to_string(),
             terminal: self.terminal.as_str().to_string(),
             panes: self.panes.iter().map(ToString::to_string).collect(),
-            window: self.window.map(|w| w.to_string()),
             keeps_running: self.on_refusal == OnRefusal::KeepRunning,
             other: OtherKeys::default(),
         }

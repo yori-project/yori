@@ -5197,10 +5197,12 @@ it removes the exited terminal. A close that isn't
 done when the app goes (a program slow to stop, a crash) is remembered in
 `window-state.json` (`closing`) and finished at the next launch: its pane
 stays away, and once its machine answers the terminal is ended if nobody
-else is on it. If it can't be ended, the pane is back, with nothing asked; for
+else is on it and its session isn't shared (somebody may have worked in it
+since, and left). If it isn't ended, the pane is back, with nothing asked; for
 a window's close the pane stays closed and the terminal keeps running, as when
 the app does finish it. With no other tab, a new one opens only once it is
-clear that none comes back. Closing the last pane that shows a
+clear that none comes back; a window whose only tab may come back is there,
+empty, until then. Closing the last pane that shows a
 session leaves the session, so the app is no longer listed among its
 members; a pane opened on that session meanwhile attaches only once the
 daemon has answered the `Leave`. A pane whose attachment is closed by
@@ -5330,7 +5332,8 @@ which macOS may refuse. **Windows** has no automation socket: each window of a
 running app carries a property named after its `YORI_APP_HOME`, gone once the
 app is closing, and the second start raises the frontmost such window itself,
 as Windows lets the program a person just started. The launch's own tokens
-don't reach the daemon or its terminals. An app opened in the background
+don't reach the daemon, its terminals or what the app opens, and on X11 the
+second start itself tells the desktop that the launch is over. An app opened in the background
 (`YORI_APP_BACKGROUND=1`, every test's) answers and raises nothing.
 
 **What a later release wrote** in either file of this format (3) is
@@ -5690,7 +5693,8 @@ runs"); a socket nothing answers on is replaced. An app that is closing answers
   (files dragged from the system over that point, taken away again, or let go
   there together; `leave` needs neither a point nor paths).
 - `{"cmd": "raise", "token": "…"}`: the front window comes forward, by the
-  activation token if there is one; counted in `state`'s `raises`.
+  activation token if there is one; counted in `state`'s `raises`, the window
+  in `raised`.
 - `{"cmd": "quit"}`: what closing the window does (the layout is saved;
   every terminal keeps running); like it, it waits for the answer about a
   snippet not saved yet.

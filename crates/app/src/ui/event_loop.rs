@@ -182,6 +182,7 @@ fn run_with(paths: Paths, lock: persist::StateLock) -> Result<(), String> {
         shots: 0,
         quitting: false,
         raises: 0,
+        raised: None,
         saver,
         cache,
         refusal_due: None,

@@ -3,13 +3,13 @@
 //! it would have been, but nothing is asked: the person isn't closing
 //! anything now, so a pane that would have asked is simply back.
 
-use super::super::super::machines::MachineId;
+use super::super::super::machines::{MachineId, Place};
 use super::super::super::persist::{Saved, SavedClose};
-use super::super::super::structure::{Op, STab};
+use super::super::super::structure::Op;
 use super::super::Workspace;
 use super::super::effect::Effect;
 use super::{AskedClose, EndFor, EndOutcome, Ending, OnRefusal, Removing};
-use yori_client::{PaneId as SPaneId, TerminalState};
+use yori_client::{PaneId as SPaneId, TabId as STabId, TerminalState};
 
 /// What finishing a close comes to, as its machine lists its terminal now.
 #[derive(Debug, PartialEq, Eq)]
@@ -64,8 +64,8 @@ impl Workspace {
         let what = self.finish_of(waiting, !still.is_empty(), elsewhere);
         let close = AskedClose { panes: still, ..waiting.clone() };
         match what {
-            Finish::Wait => return,
-            Finish::Forget => self.back_in_its_window(waiting),
+            Finish::Wait => return self.wait_with(waiting, close.panes),
+            Finish::Forget => {}
             Finish::ClosePanes => {
                 self.close_panes_of(&close, None);
             }
@@ -80,6 +80,19 @@ impl Workspace {
         self.layout_changed = true;
     }
 
+    /// `waiting` goes on waiting, for those of its panes that still show its
+    /// terminal, `still`: the others are no longer its own to hide.
+    fn wait_with(&mut self, waiting: &AskedClose, still: Vec<SPaneId>) {
+        if still == waiting.panes {
+            return;
+        }
+        for close in self.strip.endings.waiting.iter_mut().filter(|c| *c == waiting) {
+            close.panes.clone_from(&still);
+        }
+        self.rebuild();
+        self.layout_changed = true;
+    }
+
     /// What finishing `close` comes to: whether any of its panes still shows
     /// its terminal (`still`), and whether another does (`elsewhere`).
     fn finish_of(&self, close: &AskedClose, still: bool, elsewhere: bool) -> Finish {
@@ -90,15 +103,21 @@ impl Workspace {
             return Finish::Forget;
         }
         match state {
-            TerminalState::Unreachable => Finish::Wait,
+            TerminalState::Unreachable if still => Finish::Wait,
             _ if elsewhere && still => Finish::ClosePanes,
             _ if elsewhere => Finish::Forget,
             TerminalState::Exited { .. } | TerminalState::Lost | TerminalState::LostKept => Finish::Remove,
-            TerminalState::Running if !still => Finish::Forget,
-            TerminalState::Running if self.checks_ends(close.machine()) => Finish::End,
-            // A plain end could end it under someone.
-            TerminalState::Running => unended(close),
+            _ if !still => Finish::Forget,
+            _ if self.may_end_now(close) => Finish::End,
+            _ => unended(close),
         }
+    }
+
+    /// Whether the running terminal of `close` may be ended now: a plain end
+    /// could end it under someone, and in a shared session somebody may have
+    /// worked in it since the close was asked, and left.
+    fn may_end_now(&self, close: &AskedClose) -> bool {
+        self.checks_ends(close.machine()) && self.place_session(&close.place).is_some_and(|s| !s.shared)
     }
 
     /// The panes of `close` that still show its terminal, and whether any
@@ -170,9 +189,9 @@ impl Workspace {
                 self.drop_held(ending);
             }
             _ if close.on_refusal == OnRefusal::KeepRunning => self.release_held(ending),
-            EndOutcome::Watched(_) => self.bring_back(ending, close),
+            EndOutcome::Watched(_) => self.drop_held(ending),
             EndOutcome::Failed(why) => {
-                self.bring_back(ending, close);
+                self.drop_held(ending);
                 let first = close.panes.first().map(|p| (close.place.clone(), *p));
                 if let Some(pane) = first.and_then(|key| self.strip.pane_ids.get(&key).copied()) {
                     self.say_in_bar(pane, why);
@@ -182,23 +201,12 @@ impl Workspace {
         self.open_first_tab_if_due();
     }
 
-    /// The panes of `close`, held on end `ending`, are back.
-    fn bring_back(&mut self, ending: u64, close: &AskedClose) {
-        self.back_in_its_window(close);
-        self.drop_held(ending);
-    }
-
-    /// A tab of `close` that isn't drawn goes to the window it was in once
-    /// it is, if that is open.
-    fn back_in_its_window(&mut self, close: &AskedClose) {
-        let Some(window) = close.window.filter(|w| self.layout.windows().contains(w)) else { return };
-        let holds = |t: &STab| t.root.panes().iter().any(|(p, _)| close.panes.contains(p));
-        for tab in self.kept_tabs(&close.place).iter().filter(|t| holds(t)) {
-            let key = (close.place.clone(), tab.id);
-            if !self.strip.tab_ids.contains_key(&key) {
-                self.strip.windows.insert(key, window);
-            }
-        }
+    /// Whether tab `tab` of `place` is hidden by a close of the last run
+    /// that may still bring it back.
+    pub(in super::super) fn may_come_back(&self, place: &Place, tab: STabId) -> bool {
+        let closed: Vec<SPaneId> = self.strip.endings.returning(place).flat_map(|c| c.panes.clone()).collect();
+        let tabs = if closed.is_empty() { Vec::new() } else { self.kept_tabs(place) };
+        tabs.iter().any(|t| t.id == tab && t.root.panes().iter().any(|(pane, _)| closed.contains(pane)))
     }
 }
 

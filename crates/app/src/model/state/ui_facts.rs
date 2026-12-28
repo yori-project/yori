@@ -67,4 +67,6 @@ pub struct UiFacts {
     pub reopens: u64,
     /// Times a second start had the front window come forward.
     pub raises: u64,
+    /// The window that did last.
+    pub raised: Option<super::super::layout::WindowId>,
 }

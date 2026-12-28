@@ -59,7 +59,6 @@ impl Workspace {
             place: place.clone(),
             terminal: terminal.clone(),
             panes: vec![sp],
-            window: self.layout.window_of(tab),
             on_refusal: asked.on_refusal,
         };
         self.strip.endings.newly_asked = true;

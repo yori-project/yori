@@ -201,10 +201,11 @@ remembered closes, which `window-state.json` keeps too; nothing new in
   machine and terminal). Bounded as ends in flight.
 - **Remembered closes** (`closing` in `window-state.json`): each close
   asked for and not done yet: its machine and session, its terminal's id,
-  the panes it closes, the window they were in, and whether a refusal
-  leaves the terminal running (`keeps_running`, a window's close; without
-  it the panes come back). It is no list of its own while the app runs: it
-  is what the ends in flight and the removes
+  the panes it closes, and whether a refusal leaves the terminal running
+  (`keeps_running`, a window's close; without it the panes come back). A
+  window none of whose tabs is drawn but one that may come back is saved
+  with that tab, so it is there for it, empty meanwhile, and closes once the
+  close is done. It is no list of its own while the app runs: it is what the ends in flight and the removes
   waiting are for, so a close that is refused, fails or is done is
   forgotten with them, and a question's Cancel never was one. It is written
   at once when a close is asked, not up to a second later. Read back at a
@@ -370,24 +371,23 @@ place:
 |---|---|
 | not there | forgotten; its pane goes with it, as any does |
 | exited, or lost | its panes close and it is removed |
-| its holder isn't answering | it waits for a later listing |
-| running, in none of those panes any more, or in another session | forgotten; nothing ends |
+| running or its holder not answering, and in none of those panes any more; or in another session | forgotten; nothing ends |
+| its holder isn't answering | it waits for a later listing, for those of the panes that still show it |
 | running, and in another pane too | its panes close; it keeps running |
-| running, on a daemon that can't check an end | nothing ends, since a plain end could end it under someone: a window's close closes its panes, any other is forgotten, the panes back |
-| running in those panes | a checked end naming nobody, the panes' closes held on it |
+| running, in a shared session, or on a daemon that can't check an end | nothing ends: somebody may have worked in it since and left, or a plain end could end it under someone. A window's close closes its panes, any other is forgotten, the panes back |
+| running in those panes, its session solo | a checked end naming nobody, the panes' closes held on it |
 
 *Ended*: the closes go on and the terminal is removed, as after any end.
 *Watched* or *failed*, for **a window's close**: the panes close and the
 terminal keeps running, as when the app gets to finish it (Q10). For a pane's
-or a tab's, *watched*: the panes are back, in the window they were in if it is
-open, else the front one, and **nothing is asked**: the person didn't just press
+or a tab's, *watched*: the panes are back, in the window they were in, and **nothing is asked**: the person didn't just press
 a key. *Failed*: the same, the reason in the pane's bar. *Not answered* (the
 connection dropped, so whether it ended isn't known): it waits for the next
 listing. A quit before the machine has answered writes it again.
 
 A launch with no tab opens one, but not while an end sent for a pane's or a
 tab's close is unanswered: the only tab may be back. The window is empty until
-then.
+then, or until that machine is let go.
 
 **Answering the question**:
 
@@ -466,6 +466,10 @@ saying it is for tests, when the app wasn't started by a test.
   answering. A refusal meanwhile brings its pane back into the layout, and
   the app quits without asking. What is still unanswered then, the next
   launch finishes.
+- **A solo session's terminal is used from the person's own other device
+  after the close was asked**, and left before the next launch: it is still
+  ended then, however long after. The check only says who is on it now.
+  Telling this needs the daemon to say who has been on a terminal since.
 - **An older version is used in between.** It shows the pane, which its
   person may use again, so the remembered closes are dropped with the merge
   ([layout-state.md](layout-state.md)).
@@ -544,7 +548,8 @@ Model tests (`crates/app`, against the fake client):
 - a close remembered: written when it is asked and gone once done, refused
   or failed; never for a question cancelled; every row of the table of
   closes finished at a launch, and each answer to its end, for a pane's close
-  and a window's; the only tab's, back alone or a new one opened; a machine that
+  and a window's; a shared session's terminal never ended; the only tab's,
+  back alone or a new one opened; a window kept for its only tab; a machine that
   doesn't answer, over two launches; the copy for older versions without it.
 
 A bridge test against the played daemon without `checked-end`: a plain

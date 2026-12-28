@@ -90,6 +90,7 @@ pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
         "update_pill": w.update_pill_json(),
         "reopens": ui.reopens,
         "raises": ui.raises,
+        "raised": ui.raised.map(|w| w.to_string()),
         // Folders given to an editor to open, since the app opened.
         "editor_opens": w.editor_opens,
         "hover": ui.hover,

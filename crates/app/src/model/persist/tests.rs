@@ -249,7 +249,7 @@ fn a_layout_needing_a_feature_this_release_lacks_is_left_alone_and_says_which() 
 fn a_close_not_done_yet_is_in_the_state_and_an_older_version_sees_nothing_of_it() {
     let folder = Folder::new("closing");
     let close = serde_json::json!([{
-        "machine": "m", "session": "s", "terminal": "#1", "panes": ["#2"], "window": "w1", "later": true,
+        "machine": "m", "session": "s", "terminal": "#1", "panes": ["#2"], "later": true,
     }]);
     let mut asked = sample();
     asked.closing = serde_json::from_value(close).unwrap();

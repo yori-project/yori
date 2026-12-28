@@ -120,9 +120,8 @@ impl Notice {
             .with_inner_size(winit::dpi::LogicalSize::<f32>::from(self.size()))
             .with_resizable(false)
             .with_active(!self.background);
-        let window = event_loop
-            .create_window(platform::window_attributes(attributes))
-            .map_err(|e| format!("opening the window: {e}"))?;
+        let attributes = platform::as_the_launcher_expects(platform::window_attributes(attributes), event_loop);
+        let window = event_loop.create_window(attributes).map_err(|e| format!("opening the window: {e}"))?;
         platform::window_created(&window);
         platform::set_window_theme(&window, self.theme.scheme() == Scheme::Dark);
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_with_display_handle_from_env(Box::new(

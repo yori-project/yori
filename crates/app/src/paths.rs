@@ -19,7 +19,7 @@ pub const APP_YORI: &str = "YORI_APP_YORI";
 
 /// What a desktop gives the program it starts to bring that one's window
 /// forward, on Wayland and on X11: never for what the program starts itself.
-const LAUNCH_TOKENS: [&str; 2] = ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"];
+pub const LAUNCH_TOKENS: [&str; 2] = ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"];
 
 /// Environment variable that forces remote-only (daemonless) mode on Unix for
 /// testing and scenarios. On Windows, remote-only mode is always the default.

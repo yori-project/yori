@@ -4037,6 +4037,32 @@ fn relaunch() {
     assert_eq!(app.daemon(), None, "nothing started a daemon");
 }
 
+/// The startup notices sent on `display` from now on, as a panel hears them.
+#[cfg(not(target_os = "macos"))]
+fn startup_notices(display: &str) -> std::sync::mpsc::Receiver<String> {
+    use x11rb::connection::Connection as _;
+    use x11rb::protocol::Event;
+    use x11rb::protocol::xproto::{ChangeWindowAttributesAux, ConnectionExt as _, EventMask};
+    let (conn, screen) = x11rb::connect(Some(display)).unwrap();
+    let root = conn.setup().roots[screen].root;
+    let hears = ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE);
+    conn.change_window_attributes(root, &hears).unwrap().check().unwrap();
+    let (tx, notices) = std::sync::mpsc::channel();
+    // It ends with the display.
+    std::thread::spawn(move || {
+        let mut heard = Vec::new();
+        while let Ok(event) = conn.wait_for_event() {
+            let Event::ClientMessage(part) = event else { continue };
+            heard.extend(part.data.as_data8());
+            if let Some(end) = heard.iter().position(|b| *b == 0) {
+                let _ = tx.send(String::from_utf8_lossy(&heard[..end]).into_owned());
+                heard.clear();
+            }
+        }
+    });
+    notices
+}
+
 /// Yori opened while it runs: the running app is asked to come forward and
 /// the second start ends well; while it hangs, a window says so; while it is
 /// closing, the second start waits and opens.
@@ -4048,8 +4074,28 @@ fn second_start() {
         |mut again: Child| wait_until(PROCESS_WAIT, "the second start to end", || again.try_wait().unwrap().ok_or(()));
     let mut app = Smoke::on_own_x11("second_start");
     app.until_ready();
-    assert!(ended(app.start_again()).success());
-    assert_eq!(app.state()["raises"], 1);
+    // Each time the window acted in last, of two.
+    let on_screen = |app: &Smoke| -> Vec<String> {
+        app.on_x("xdotool", &["search", "--sync", "--class", "yori"]).lines().map(String::from).collect()
+    };
+    let (first, first_on_screen) = (app.state()["window"]["id"].clone(), on_screen(&app)[0].clone());
+    app.run("window.new");
+    let s = app.until("a second window's terminal", |s| {
+        s["windows"].as_array().unwrap().len() == 2 && shown(s).iter().any(|p| p["state"] == "running")
+    });
+    let second = s["window"]["id"].clone();
+    assert_ne!(first, second);
+    let second_on_screen = on_screen(&app).into_iter().find(|w| *w != first_on_screen).unwrap();
+    app.env.push(("DESKTOP_STARTUP_ID".into(), "a launch \"again\"_TIME1".into()));
+    let notices = startup_notices(&app.own_x.as_ref().unwrap().1);
+    for (raises, front, on_screen) in [(1, &second, &second_on_screen), (2, &first, &first_on_screen)] {
+        app.on_x("xdotool", &["windowfocus", "--sync", on_screen]);
+        app.until("the window has the keyboard", |s| s["window"]["id"] == *front && s["window"]["focused"] == true);
+        assert!(ended(app.start_again()).success());
+        let s = app.state();
+        assert_eq!((&s["raises"], &s["raised"]), (&json!(raises), front));
+        assert_eq!(notices.recv_timeout(WAIT).unwrap(), "remove: ID=\"a launch \\\"again\\\"_TIME1\"");
+    }
 
     let running = app.app.as_ref().unwrap().id() as i32;
     // SAFETY: a plain signal to the app this check started.

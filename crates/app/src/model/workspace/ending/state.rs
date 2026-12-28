@@ -3,9 +3,10 @@
 //! terminals waiting for their pane's close before removal.
 
 use super::super::super::layout::{PaneId, TabId};
-use super::super::super::machines::MachineId;
+use super::super::super::machines::{MachineId, Place};
 use super::asked::AskedClose;
 use crate::language::Said;
+use std::collections::BTreeSet;
 use yori_client::TerminalId;
 
 /// How the daemon answered an end.
@@ -187,6 +188,26 @@ impl Endings {
     /// its panes back.
     pub fn may_bring_back(&self) -> bool {
         self.list.iter().any(|e| e.on_refusal == OnRefusal::BringBack)
+    }
+
+    /// The last run's closes in `place` whose panes may still come back.
+    pub fn returning(&self, place: &Place) -> impl Iterator<Item = &AskedClose> {
+        let sent = self.list.iter().filter_map(|e| match &e.what {
+            EndFor::LastRuns { asked, .. } => Some(asked),
+            EndFor::Close { .. } | EndFor::Command { .. } | EndFor::Shell { .. } => None,
+        });
+        let last_runs = self.waiting.iter().chain(sent);
+        last_runs.filter(move |c| &c.place == place && c.on_refusal != OnRefusal::KeepRunning)
+    }
+
+    /// The tabs a refusal brings back, of [`Endings::hidden_tabs`].
+    pub fn returning_tabs(&self) -> BTreeSet<TabId> {
+        let asks = self.list.iter().filter(|e| e.on_refusal == OnRefusal::Ask);
+        asks.filter_map(|e| match e.what {
+            EndFor::Close { tab, .. } => Some(tab),
+            EndFor::LastRuns { .. } | EndFor::Command { .. } | EndFor::Shell { .. } => None,
+        })
+        .collect()
     }
 
     /// Every close asked for and not done yet, the last run's included.
