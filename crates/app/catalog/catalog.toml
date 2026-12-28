@@ -91,6 +91,8 @@ start = [
     'mcp_servers.yori-browser.command="yori"',
     "-c",
     'mcp_servers.yori-browser.args=["browser","mcp"]',
+    "-c",
+    'mcp_servers.yori-browser.env_vars=["YORI_TERMINAL_TOKEN","YORI_HOME"]',
 ]
 prompt = ["--", "{prompt}"]
 instructions = { dir = "~/.codex", env = "CODEX_HOME", file = "AGENTS.md" }

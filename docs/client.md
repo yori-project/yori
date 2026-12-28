@@ -5375,11 +5375,12 @@ latest release's), then restarts the daemon onto that `yori`:
   writes that isn't given still needs an absolute `HOME` to be found
   under.
 - **Agents' instructions** (`install/agents.rs`): the install, `yori
-  update`'s too and never a trial's, puts a section on helper shells
-  between `<!-- yori-helpers:begin -->` and `<!-- yori-helpers:end -->` in
-  the instructions file of each catalog agent whose folder is there
-  (`instructions` in `catalog.toml`). Everything outside the section, a
-  link to the file and its permissions are kept. A file whose markers
+  update`'s too and never a trial's, puts a section on Yori tools, helper
+  shells and the embedded browser between `<!-- yori-tools:begin -->` and
+  `<!-- yori-tools:end -->` (migrating legacy `<!-- yori-helpers:begin -->`
+  blocks) in the instructions file of each catalog agent whose folder is
+  there (`instructions` in `catalog.toml`). Everything outside the section,
+  a link to the file and its permissions are kept. A file whose markers
   don't pair up, or a link that leads nowhere, is left as it is and the
   install says which; the install itself still succeeds.
 - **Agents' settings** (`install/agent_settings.rs`): on the same real
