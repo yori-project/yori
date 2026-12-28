@@ -223,6 +223,7 @@ impl App {
     /// Quit, if that was asked for and no snippet being written holds it, or
     /// if one did and has let it go; once the closes under way are done.
     fn quit_if_asked(&mut self, event_loop: &ActiveEventLoop) {
+        let was_going = self.quit_since.is_some();
         let asked = std::mem::take(&mut self.quit_asked);
         let may_go = asked && self.workspace.may_quit();
         if asked && !may_go {
@@ -237,6 +238,9 @@ impl App {
                 self.quit_since.get_or_insert_with(Instant::now);
             }
             _ => {}
+        }
+        if self.quit_since.is_some() != was_going {
+            self.show_second_starts();
         }
         if self.quit_since.is_some() && self.quit_waits_until(Instant::now()).is_none() {
             self.quit(event_loop);

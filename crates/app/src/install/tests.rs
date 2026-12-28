@@ -266,6 +266,7 @@ fn exec_arguments_are_quoted_only_when_they_need_it() {
         "TryExec=/a b/yori-app",
         "Exec=env \"YORI_APP_YORI=/a b/yori\" \"/a b/yori-app\"",
         "Icon=yori",
+        "StartupNotify=true",
         "StartupWMClass=yori",
     ] {
         assert!(entry.lines().any(|l| l == line), "{line} in {entry}");

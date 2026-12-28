@@ -89,6 +89,7 @@ pub fn state(w: &Workspace, ui: &UiFacts) -> Value {
         // The sidebar's update pill, and reopens asked for.
         "update_pill": w.update_pill_json(),
         "reopens": ui.reopens,
+        "raises": ui.raises,
         // Folders given to an editor to open, since the app opened.
         "editor_opens": w.editor_opens,
         "hover": ui.hover,

@@ -65,4 +65,6 @@ pub struct UiFacts {
     /// Times "Reopen Yori" was clicked: a harness build
     /// only counts them.
     pub reopens: u64,
+    /// Times a second start had the front window come forward.
+    pub raises: u64,
 }

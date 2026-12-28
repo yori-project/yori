@@ -39,6 +39,12 @@ pub fn modifier_sides(m: &Modifiers, state: &mut ModifierState) {
     }
 }
 
+/// Whether this start is one of the checks' or the harness's, which
+/// `YORI_APP_BACKGROUND=1` has open in the background.
+pub fn opens_in_background() -> bool {
+    std::env::var_os("YORI_APP_BACKGROUND").is_some_and(|v| v == "1")
+}
+
 /// An app opened in the background (`YORI_APP_BACKGROUND`, the checks'
 /// and the harness's) never takes the focus from the person's own
 /// windows. On macOS an app becomes the active one as it launches,
@@ -266,6 +272,30 @@ pub fn set_option_as_alt(window: &winit::window::Window, setting: OptionAsAlt) {
 /// Option-as-Alt is the Mac's: elsewhere Alt is always Alt.
 #[cfg(not(target_os = "macos"))]
 pub fn set_option_as_alt(_window: &winit::window::Window, _setting: OptionAsAlt) {}
+
+/// `attributes` for the first window, which completes the launch: the desktop
+/// that started the app gave it a token, and shows it as starting until a
+/// window has it.
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn as_the_launcher_expects(
+    attributes: WindowAttributes,
+    event_loop: &winit::event_loop::ActiveEventLoop,
+) -> WindowAttributes {
+    use winit::platform::startup_notify::{EventLoopExtStartupNotify as _, WindowAttributesExtStartupNotify as _};
+    match event_loop.read_token_from_env() {
+        Some(token) => attributes.with_activation_token(token),
+        None => attributes,
+    }
+}
+
+/// Only Linux's desktops wait for the window of what they start.
+#[cfg(not(all(unix, not(target_os = "macos"))))]
+pub fn as_the_launcher_expects(
+    attributes: WindowAttributes,
+    _: &winit::event_loop::ActiveEventLoop,
+) -> WindowAttributes {
+    attributes
+}
 
 /// `attributes` with this platform's window chrome.
 #[cfg(not(target_os = "macos"))]

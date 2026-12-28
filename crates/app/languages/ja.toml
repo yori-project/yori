@@ -1635,6 +1635,11 @@ worktree_unlisted = "そのワークツリーはもう一覧にありません"
 worktrees_closed = "そのワークツリーのタブは閉じられました"
 you_dont_drive = "このペインを操作しているのはあなたではありません"
 
+[second_start]
+close = "閉じる"
+not_answering = "Yoriはすでに起動していますが、応答がありません。"
+what_to_do = "Yoriのウィンドウを探すか、終了してからもう一度開いてください。ターミナルは動き続けます。"
+
 [settings]
 about_agents = "ピンから起動するエージェントと、エージェントからの知らせ方。"
 about_appearance = "ウィンドウの色と、画面のフォント。"

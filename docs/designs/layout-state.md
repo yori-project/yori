@@ -58,13 +58,22 @@ None between programs.
 before the socket, whose answer is all that stops a second app
 (`ui/event_loop.rs`, `automation.rs`); two started together can both pass, and
 on Windows `serve` does nothing. The app takes the file lock the extensions'
-store uses (`File::try_lock`, `panel/runtime/storage.rs`), says "Yori is
-already running" if it can't, and holds it to its end. The system lets go of
-it in a crash.
+store uses (`File::try_lock`, `panel/runtime/storage.rs`) and holds it to its
+end. The system lets go of it in a crash.
+
+- **An app that is running** is asked to bring its front window forward, and
+  the start ends (`ui/second_start.rs`). It is asked, rather than taken for
+  running because the lock is held, since a closing app holds it too. On Linux
+  and macOS it is asked over the automation socket. Windows has none, and a
+  start there finds the app by a property on its windows and raises one itself:
+  Windows gives that right to the program the person just started, not to the
+  one running. *Options were* a named pipe or an event with a listener thread:
+  more to hold open, and the running app would then need that right passed to
+  it. One that doesn't answer in 5 s is said in a window of the start's own.
 
 - **An app that is closing** still holds it, until everything of its own has
-  ended. So a start waits for it before it says so, as long as each wait on the
-  way takes at most, added up (`CLOSES_WITHIN`, `ui/shutdown.rs`): the closes
+  ended, and says it is closing. So a start waits for it, as long as each wait
+  on the way takes at most, added up (`CLOSES_WITHIN`, `ui/shutdown.rs`): the closes
   under way 2 s, its places at relays 3 s, its browser's helpers 0.4 s, its
   extensions 6 s, and 1 s for the rest, 12.4 s in all.
 - **"Reopen Yori"** starts the new app from the old one, after its window has

@@ -1013,6 +1013,22 @@ impl Smoke {
         });
     }
 
+    /// Start the app again while this check's own runs, as a person opening
+    /// it a second time does: that start's process.
+    #[cfg(not(target_os = "macos"))]
+    fn start_again(&self) -> Child {
+        let log = std::fs::File::create(self.root.join("again.log")).unwrap();
+        Command::new(&self.binary)
+            .env_clear()
+            .envs(self.env.iter().map(|(k, v)| (k, v)))
+            .current_dir(&self.root)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(log)
+            .spawn()
+            .expect("starting yori-app again")
+    }
+
     fn socket(&self) -> PathBuf {
         self.app_home.join("app.sock")
     }
@@ -4021,6 +4037,74 @@ fn relaunch() {
     assert_eq!(app.daemon(), None, "nothing started a daemon");
 }
 
+/// Yori opened while it runs: the running app is asked to come forward and
+/// the second start ends well; while it hangs, a window says so; while it is
+/// closing, the second start waits and opens.
+#[cfg(not(target_os = "macos"))]
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn second_start() {
+    let ended =
+        |mut again: Child| wait_until(PROCESS_WAIT, "the second start to end", || again.try_wait().unwrap().ok_or(()));
+    let mut app = Smoke::on_own_x11("second_start");
+    app.until_ready();
+    assert!(ended(app.start_again()).success());
+    assert_eq!(app.state()["raises"], 1);
+
+    let running = app.app.as_ref().unwrap().id() as i32;
+    // SAFETY: a plain signal to the app this check started.
+    unsafe { libc::kill(running, libc::SIGSTOP) };
+    let again = app.start_again();
+    let window = wait_until(WAIT, "the window that says it isn't answering", || {
+        let (_, display) = app.own_x.as_ref().unwrap();
+        let pid = again.id().to_string();
+        let found = Command::new("xdotool")
+            .args(["search", "--onlyvisible", "--all", "--pid", &pid, "--name", "^Yori$"])
+            .env_clear()
+            .env("DISPLAY", display)
+            .env("PATH", "/usr/bin:/bin")
+            .output()
+            .unwrap();
+        let found = String::from_utf8_lossy(&found.stdout).trim().to_string();
+        if found.is_empty() {
+            Err(Seen(std::fs::read_to_string(app.root.join("again.log")).unwrap()))
+        } else {
+            Ok(found)
+        }
+    });
+    app.on_x("xdotool", &["windowfocus", "--sync", &window]);
+    app.on_x("xdotool", &["key", "Escape"]);
+    assert_eq!(ended(again).code(), Some(1));
+    let said = std::fs::read_to_string(app.root.join("again.log")).unwrap();
+    assert!(said.contains("Yori is already running, but it isn't answering."), "{said}");
+    // SAFETY: as above.
+    unsafe { libc::kill(running, libc::SIGCONT) };
+    let s = app.state();
+
+    // It stays a while for the program that won't stop.
+    let before = shown(&s)[0]["terminal"].clone();
+    app.run("pane.split-down");
+    app.until("two panes running", |s| {
+        shown(s).len() == 2 && focused(s).is_some_and(|p| p["state"] == "running" && shows(p, "$"))
+    });
+    app.type_text("trap '' HUP TERM; echo stubborn-$((40+2)); while :; do sleep 0.2; done\n");
+    app.until("the program that won't stop", |s| focused(s).is_some_and(|p| shows_line(p, "stubborn-42")));
+    app.run("pane.close");
+    assert_eq!(app.ask(json!({"cmd": "quit"}))["ok"], true);
+    let r = app.ask(json!({"cmd": "raise"}));
+    assert_eq!((&r["ok"], &r["closing"]), (&json!(false), &json!(true)), "{r}");
+    let again = app.start_again();
+    std::fs::write(app.root.join("app.pid"), again.id().to_string()).unwrap();
+    let first = app.app.replace(again).unwrap();
+    assert!(ended(first).success());
+    wait_until(APP_START, "the second start's socket", || {
+        UnixStream::connect(app.socket()).map(|_| ()).map_err(|_| ())
+    });
+    let s = app.until("the second start's window", |s| shown(s).iter().any(|p| p["state"] == "running"));
+    assert_eq!((shown(&s).len(), &shown(&s)[0]["terminal"]), (1, &before));
+    assert_eq!(s["raises"], 0, "another app than the first");
+}
+
 /// A close the app is killed in the middle of is finished at the next
 /// launch: the program, which won't stop when asked, still runs when the app
 /// dies, and its pane never comes back.
@@ -4215,6 +4299,7 @@ fn assert_installed(root: &Path) {
             format!("Exec=env YORI_APP_YORI={} {}", bin.join("yori").display(), app.display()),
             format!("TryExec={}", app.display()),
             "Icon=yori".to_string(),
+            "StartupNotify=true".to_string(),
             "StartupWMClass=yori".to_string(),
         ] {
             assert!(desktop.lines().any(|l| l == line), "yori.desktop has no `{line}`:\n{desktop}");

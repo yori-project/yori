@@ -5301,11 +5301,34 @@ written, so an older Yori would show your windows as they were at 14:02".
 **One app at a time** has that folder: it locks `window-state.lock` there
 before it reads either file, and lets go once its last save is on the disk
 and its socket and threads are gone, before "Reopen Yori" starts the new
-one. A start waits for an app that is closing for as long as closing can take
-(12.4 s, the bounds of what it waits for added up), then says "Yori is
-already running" and ends. The system lets go for an app that crashed. A
-folder that can't be locked (some network drives) doesn't stop the app: it
-goes on without, and its log says so.
+one. The system lets go for an app that crashed. A folder that can't be locked
+(some network drives) doesn't stop the app: it goes on without, and its log
+says so.
+
+**Opening Yori while it runs** brings the running app's front window forward,
+out of being minimised, and the second start ends at once with success. It
+asks the running app over the automation socket, which only this person's
+programs can open, with a request that does nothing else (`raise`). What the
+app says decides:
+
+| The running app | The second start |
+|---|---|
+| brings its window forward | ends |
+| says it is closing, or can't be reached (starting, or nearly ended) | waits for the lock and opens, or asks again, for as long as closing can take (12.4 s, the bounds of what it waits for added up) |
+| says nothing for 5 s, or is a version from before `raise`, or that wait runs out | shows a small window, "Yori is already running, but it isn't answering.", in the app's language and theme, and ends with an error once it is closed (its button, Enter, Space or Escape) |
+
+How far a window comes forward is the system's to say. **X11**: the window
+manager is asked, and may only mark the window. **Wayland**: only with the
+token a launcher gives (`XDG_ACTIVATION_TOKEN`; the installed launcher asks for
+one, `StartupNotify=true`); without one, as from a terminal, the window asks
+for attention. **macOS**: Finder and the Dock bring a running app forward by
+themselves and start no second one; from a terminal the app activates itself,
+which macOS may refuse. **Windows** has no automation socket: each window of a
+running app carries a property named after its `YORI_APP_HOME`, gone once the
+app is closing, and the second start raises the frontmost such window itself,
+as Windows lets the program a person just started. The launch's own tokens
+don't reach the daemon or its terminals. An app opened in the background
+(`YORI_APP_BACKGROUND=1`, every test's) answers and raises nothing.
 
 **What a later release wrote** in either file of this format (3) is
 kept: a later release adds to the format only what an earlier one can
@@ -5379,9 +5402,10 @@ latest release's), then restarts the daemon onto that `yori`:
   and `scalable/apps/yori.svg`) and a launcher, `applications/yori.desktop`
   (`TryExec` the installed binary; `Exec=env YORI_APP_YORI=<folder>/yori
   <folder>/yori-app`, so the app finds the `yori` installed with it;
-  `StartupWMClass=yori`, the window's app id and class), in
-  `$XDG_DATA_HOME`, else `~/.local/share`; then, last, `yori-app` in the
-  install folder beside `yori`. Each is written beside the old one and
+  `StartupWMClass=yori`, the window's app id and class, and
+  `StartupNotify=true`), in `$XDG_DATA_HOME`, else `~/.local/share`; then,
+  last, `yori-app` in the install folder beside `yori`. Each is written
+  beside the old one and
   renamed over it, so if anything fails the old binary is still there,
   and the error names the path it couldn't write. Half-written files a
   crashed install left beside them are removed the same way.
@@ -5486,8 +5510,9 @@ and written on a thread of its own. A line longer than 1 MiB gets one
 error reply (the rest of it is read and dropped), as does one that isn't
 UTF-8 or JSON, and the connection carries on. At most 16 connections at
 once; one more is told so and closed. A second app with the same
-`YORI_APP_HOME` finds the socket answering and exits ("Yori is already
-running"); a socket nothing answers on is replaced.
+`YORI_APP_HOME` asks over it for the window and ends ("Opening Yori while it
+runs"); a socket nothing answers on is replaced. An app that is closing answers
+`"closing": true` with its error.
 
 - `{"cmd": "state"}`: the `language` (`chosen`, `name`, and `own_file`:
   whether a file of the person's changes it), the window (size, scale, focus, the sidebar's
@@ -5661,6 +5686,8 @@ running"); a socket nothing answers on is replaced.
   "over" | "leave" | "drop", "x": 10, "y": 20, "paths": ["/tmp/a.txt"]}`
   (files dragged from the system over that point, taken away again, or let go
   there together; `leave` needs neither a point nor paths).
+- `{"cmd": "raise", "token": "…"}`: the front window comes forward, by the
+  activation token if there is one; counted in `state`'s `raises`.
 - `{"cmd": "quit"}`: what closing the window does (the layout is saved;
   every terminal keeps running); like it, it waits for the answer about a
   snippet not saved yet.

@@ -12,6 +12,8 @@
 //!   delivered to the same code the OS's events reach, never through the
 //!   OS (`ui::input` lists them).
 //! - `{"cmd": "quit"}`: what closing the window does.
+//! - `{"cmd": "raise", "token": "…"}`: the front window comes forward, for a
+//!   second start (`ui::second_start`); `token` is a desktop's leave for it.
 //!
 //! Always on, and never the only way to do something a person can do.
 //! Requests are carried out on the window's event loop, in order. A line
@@ -229,9 +231,13 @@ fn reply_to(line: Line, deliver: &dyn Fn(Request) -> bool) -> Option<Value> {
         Ok(body) => {
             let (tx, rx) = mpsc::channel();
             if !deliver(Request { body, reply: tx }) {
-                Some(error("the app is closing"))
+                Some(closing())
             } else {
-                Some(rx.recv_timeout(REPLY_WITHIN).unwrap_or_else(|_| error("the app didn't answer in time")))
+                Some(rx.recv_timeout(REPLY_WITHIN).unwrap_or_else(|e| match e {
+                    mpsc::RecvTimeoutError::Timeout => error("the app didn't answer in time"),
+                    // It ended with the request unread.
+                    mpsc::RecvTimeoutError::Disconnected => closing(),
+                }))
             }
         }
     }
@@ -257,6 +263,12 @@ fn connection(stream: UnixStream, deliver: &dyn Fn(Request) -> bool) {
 /// A reply that says what went wrong.
 pub fn error(why: &str) -> Value {
     serde_json::json!({"ok": false, "error": why})
+}
+
+/// The reply of an app that is closing, told apart from any other `error`: a
+/// second start waits for it to end.
+pub fn closing() -> Value {
+    serde_json::json!({"ok": false, "closing": true, "error": "the app is closing"})
 }
 
 #[cfg(test)]
@@ -292,5 +304,13 @@ mod tests {
         assert_eq!(r[0]["error"], "the request isn't UTF-8");
         assert!(r[1]["error"].as_str().unwrap().starts_with("not JSON"), "{r:?}");
         assert_eq!(r[2]["echo"]["cmd"], "quit");
+    }
+
+    #[test]
+    fn an_app_that_ends_before_it_reads_a_request_is_closing() {
+        let request = || Line::Whole(b"{\"cmd\":\"raise\"}".to_vec());
+        for deliver in [|_: Request| false, |_: Request| true] {
+            assert_eq!(reply_to(request(), &deliver).unwrap()["closing"], true);
+        }
     }
 }

@@ -3,13 +3,9 @@
 
 use std::fs::{File, TryLockError};
 use std::path::Path;
-use std::time::{Duration, Instant};
 
 /// The file that is locked. It holds nothing.
 pub const LOCK_FILE: &str = "window-state.lock";
-
-/// How often a start that waits tries again.
-const TRY_EVERY: Duration = Duration::from_millis(25);
 
 /// The state's folder is this app's until it is dropped.
 #[derive(Debug)]
@@ -18,40 +14,22 @@ pub struct StateLock(
     Option<File>,
 );
 
-/// Another app has the state's folder.
-#[derive(Debug, PartialEq, Eq)]
-pub struct HeldElsewhere;
-
-impl std::fmt::Display for HeldElsewhere {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Yori is already running")
-    }
-}
-
 impl StateLock {
-    /// Lock `folder`, waiting up to `wait` while another app has it. A
-    /// folder that can't be locked (some network drives) doesn't stop the
-    /// app: it goes on without, saying so in the log.
-    pub fn take(folder: &Path, wait: Duration) -> Result<StateLock, HeldElsewhere> {
+    /// Lock `folder`: none while another app has it. A folder that can't be
+    /// locked (some network drives) doesn't stop the app: it goes on
+    /// without, saying so in the log.
+    pub fn take(folder: &Path) -> Option<StateLock> {
         match open(&folder.join(LOCK_FILE)) {
-            Ok(file) => StateLock::take_by(file, wait, File::try_lock),
-            Err(e) => Ok(StateLock::without(&e)),
+            Ok(file) => StateLock::take_by(file, File::try_lock),
+            Err(e) => Some(StateLock::without(&e)),
         }
     }
 
-    fn take_by(
-        file: File,
-        wait: Duration,
-        mut try_lock: impl FnMut(&File) -> Result<(), TryLockError>,
-    ) -> Result<StateLock, HeldElsewhere> {
-        let started = Instant::now();
-        loop {
-            match try_lock(&file) {
-                Ok(()) => return Ok(StateLock(Some(file))),
-                Err(TryLockError::Error(e)) => return Ok(StateLock::without(&e)),
-                Err(TryLockError::WouldBlock) if started.elapsed() >= wait => return Err(HeldElsewhere),
-                Err(TryLockError::WouldBlock) => std::thread::sleep(TRY_EVERY),
-            }
+    fn take_by(file: File, try_lock: impl FnOnce(&File) -> Result<(), TryLockError>) -> Option<StateLock> {
+        match try_lock(&file) {
+            Ok(()) => Some(StateLock(Some(file))),
+            Err(TryLockError::Error(e)) => Some(StateLock::without(&e)),
+            Err(TryLockError::WouldBlock) => None,
         }
     }
 

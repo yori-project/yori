@@ -3,20 +3,21 @@
 //! window closes. Its own module as the app's one way in.
 
 use super::frame_pacing::FRAME;
+use super::second_start::{self, Start};
 use super::settings_apply::font_missing;
-use super::shutdown::{CLOSES_WITHIN, shutdown};
+use super::shutdown::shutdown;
 use super::text::{Fonts, Installed};
 use super::user_event::UserEvent;
 use super::{
-    App, chosen_theme, echo, input, link_opener, notify, platform, reopen, scene, sound, system_sounds, terminal, text,
-    usage, windows,
+    App, chosen_theme, echo, input, link_opener, not_answering, notify, platform, reopen, scene, sound, system_sounds,
+    terminal, text, usage, windows,
 };
 use crate::automation;
 use crate::bridge::Bridge;
 use crate::config::{self, Config};
 use crate::language::Languages;
 use crate::language::Said;
-use crate::language::messages::refusals;
+use crate::language::messages::{refusals, second_start as second_start_words};
 use crate::model::keymap::Platform;
 use crate::model::persist;
 use crate::model::viewer::SvgFonts;
@@ -28,10 +29,26 @@ use std::time::Instant;
 use winit::event_loop::{ControlFlow, EventLoop, EventLoopProxy};
 use yori_vt::{KeyEncoder, MouseEncoder};
 
-/// Run the app until its window closes. The error says why it couldn't.
+/// Run the app until its window closes, or have the one that runs already
+/// come forward. The error says why neither could be done.
 pub fn run() -> Result<(), String> {
     let paths = Paths::from_env();
     paths.make_app_home().map_err(|e| format!("making {}: {e}", paths.app_home.display()))?;
+    match second_start::start(&paths) {
+        Start::Opens(lock) => run_with(paths, lock),
+        Start::IsRunning => Ok(()),
+        Start::NotAnswering => {
+            let why = Languages::english(&second_start_words::not_answering().into());
+            match not_answering::say(&paths) {
+                Ok(()) => Err(why),
+                Err(unshown) => Err(format!("{why} (and no window could say so: {unshown})")),
+            }
+        }
+    }
+}
+
+/// Run the app, which `lock` gives the state's folder.
+fn run_with(paths: Paths, lock: persist::StateLock) -> Result<(), String> {
     let platform = Platform::current();
     // The config folder, read once before the window opens; from then on
     // its own thread watches it (`config.rs`).
@@ -45,7 +62,7 @@ pub fn run() -> Result<(), String> {
     let font_problem = (!fonts.family(text::Face::Mono).eq_ignore_ascii_case(&settings.terminal_font))
         .then(|| font_missing(&settings.terminal_font));
     let cell = fonts.cell(settings.terminal_font_size, scene::size::LINE_HEIGHT);
-    let (lock, persist::Opened { store, saved, said: mut launch_problems }) = open_state(&paths)?;
+    let persist::Opened { store, saved, said: mut launch_problems } = open_state(&paths);
     let mut workspace = Workspace::new(loaded.keymap.clone(), saved, platform::machine_name(), paths.home.clone());
     note_test_started(&mut workspace);
     super::language_font::start_in(loaded.languages.clone(), &mut workspace, &mut fonts, &paths.app_home);
@@ -87,7 +104,7 @@ pub fn run() -> Result<(), String> {
     let key_encoder = KeyEncoder::new().map_err(|e| format!("starting the key encoder: {e}"))?;
     let mouse_encoder = MouseEncoder::new().map_err(|e| format!("starting the mouse encoder: {e}"))?;
 
-    let background = std::env::var_os("YORI_APP_BACKGROUND").is_some_and(|v| v == "1");
+    let background = platform::opens_in_background();
     let event_loop = build_event_loop(background)?;
     let proxy = Arc::new(Mutex::new(event_loop.create_proxy()));
     let saver = start_saver(store, &proxy)?;
@@ -164,6 +181,7 @@ pub fn run() -> Result<(), String> {
         background,
         shots: 0,
         quitting: false,
+        raises: 0,
         saver,
         cache,
         refusal_due: None,
@@ -235,15 +253,13 @@ fn build_event_loop(background: bool) -> Result<EventLoop<UserEvent>, String> {
     event_loop.build().map_err(|e| format!("no display: {e}"))
 }
 
-/// The saved state, once it is this app's alone: no other writes either of
-/// its files from here until the lock is let go.
-fn open_state(paths: &Paths) -> Result<(persist::StateLock, persist::Opened), String> {
-    let lock = persist::StateLock::take(&paths.app_home, CLOSES_WITHIN).map_err(|elsewhere| elsewhere.to_string())?;
+/// The saved state, this app's alone.
+fn open_state(paths: &Paths) -> persist::Opened {
     let opened = persist::Store::open(&paths.app_home);
     for why in &opened.said {
         eprintln!("yori-app: {}", Languages::english(why));
     }
-    Ok((lock, opened))
+    opened
 }
 
 /// The state's saver, telling the window what is wrong with saving.
