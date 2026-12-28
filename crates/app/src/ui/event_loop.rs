@@ -55,15 +55,7 @@ pub fn run() -> Result<(), String> {
     offer_system_choices(&mut workspace);
     // An SSH run's events file goes in the app's own state folder.
     workspace.connect.events_dir = Some(paths.app_home.clone());
-    // The agent catalog, and the harness's test catalog after it.
-    // (Only a harness build reads it.)
-    let test_catalog = crate::model::catalog::test_catalog(std::env::var_os(crate::model::catalog::TEST_CATALOG));
-    let (catalog, problems) = crate::model::catalog::Catalog::load(test_catalog.as_deref());
-    for why in problems {
-        eprintln!("yori-app: the test catalog: {why}");
-        launch_problems.push(Said::AsSent(format!("the test catalog: {why}")));
-    }
-    workspace.catalog = catalog;
+    load_catalog(&mut workspace, &mut launch_problems);
     // The release a harness build is tested with, compared with its
     // machines in place of its own version.
     let release = std::env::var_os(crate::model::workspace::TEST_APP_RELEASE);
@@ -226,6 +218,18 @@ pub fn run() -> Result<(), String> {
     event_loop.set_control_flow(ControlFlow::Wait);
     let result = event_loop.run_app(&mut app);
     shutdown(app, result, lock)
+}
+
+/// The agent catalog, and the harness's test catalog after it (only a harness
+/// build reads it). What is wrong in that is added to `launch_problems`.
+fn load_catalog(workspace: &mut Workspace, launch_problems: &mut Vec<Said>) {
+    let test_catalog = crate::model::catalog::test_catalog(std::env::var_os(crate::model::catalog::TEST_CATALOG));
+    let (catalog, problems) = crate::model::catalog::Catalog::load(test_catalog.as_deref());
+    for why in problems {
+        eprintln!("yori-app: the test catalog: {why}");
+        launch_problems.push(Said::AsSent(format!("the test catalog: {why}")));
+    }
+    workspace.catalog = catalog;
 }
 
 fn build_event_loop(background: bool) -> Result<EventLoop<UserEvent>, String> {

@@ -216,6 +216,18 @@ impl App {
     /// if one did and has let it go; once the closes under way are done.
     fn quit_if_asked(&mut self, event_loop: &ActiveEventLoop) {
         let asked = std::mem::take(&mut self.quit_asked);
+        self.settle_quit(asked);
+        if self.quit_since.is_some() && self.quit_waits_until(Instant::now()).is_none() {
+            self.quit(event_loop);
+        }
+        if asked {
+            self.redraw_all();
+        }
+    }
+
+    /// Whether a quit goes on, `asked` for now or held until now: since when it
+    /// may, or no longer.
+    fn settle_quit(&mut self, asked: bool) {
         let may_go = asked && self.workspace.may_quit();
         if asked && !may_go {
             self.quit_since = None;
@@ -229,12 +241,6 @@ impl App {
                 self.quit_since.get_or_insert_with(Instant::now);
             }
             _ => {}
-        }
-        if self.quit_since.is_some() && self.quit_waits_until(Instant::now()).is_none() {
-            self.quit(event_loop);
-        }
-        if asked {
-            self.redraw_all();
         }
     }
 
