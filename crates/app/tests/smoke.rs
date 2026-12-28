@@ -3249,7 +3249,8 @@ fn owners_private_move(app: &mut Smoke) {
 /// between windows by `tab.to-window` and `tab.to-new-window`; a window
 /// left with no tab closes; closing a window closes its tabs, asking first
 /// when a terminal would end; Jump anywhere says "other window"; the 9th
-/// window is refused; quit and reopen brings both windows back.
+/// window is refused; quit straight after closing windows and reopen: both
+/// windows left are back, and nothing of the closed ones.
 #[test]
 #[ignore = "needs a display server: just app-smoke"]
 fn windows() {
@@ -3415,6 +3416,10 @@ fn windows() {
             })
             .collect()
     };
+    // The windows closed just before quitting took their tabs and terminals
+    // with them: none comes back, and the machine lists none.
+    let rows = s["sidebar"]["sessions"].as_array().unwrap();
+    assert!(rows.iter().all(|r| r["state"] == "running"), "nothing closed is left: {rows:?}");
     let back = ids(&s);
     assert!(back.contains(&first) && back.contains(&other), "the same windows: {back:?}");
     assert_eq!(titles(&s, &first).len(), 2, "the first's two tabs");

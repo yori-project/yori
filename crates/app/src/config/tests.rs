@@ -1,5 +1,4 @@
 use super::*;
-use crate::model::settings::UsageReports;
 use crate::model::snippets::{FILE, Text};
 use std::path::PathBuf;
 use std::time::Instant;
@@ -200,6 +199,7 @@ fn a_link_to_a_file_that_isnt_there_leaves_usage_reports_unknown() {
 fn heard_usage_reports(rx: &mpsc::Receiver<Notice>) -> UsageReports {
     match rx.recv_timeout(Duration::from_secs(5)).expect("a read in time") {
         Notice::Loaded(loaded) => loaded.settings.usage_reports,
+        Notice::UsageReports(confirmed) => confirmed,
         _ => panic!("nothing was asked"),
     }
 }
@@ -230,6 +230,27 @@ fn usage_reports_left_out_are_on_once_the_thread_has_read_that_again() {
     std::fs::rename(dir.join("aside"), dir.join("settings.toml")).unwrap();
     assert_eq!(heard_usage_reports(&rx), UsageReports::Off);
     assert!(rx.recv_timeout(2 * after).is_err(), "nothing is left to confirm");
+    drop(config);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Confirming them tells the window of them alone: the whole folder told
+/// again is a frame drawn by an app nobody is using.
+#[test]
+fn confirming_usage_reports_tells_nothing_else_unless_the_file_changed() {
+    let dir = scratch("confirm-alone");
+    let (tx, rx) = mpsc::channel();
+    let after = Duration::from_millis(300);
+    let config = Config::confirming_after(after, paths_in(&dir), Platform::Mac, Last::default(), move |n| {
+        let _ = tx.send(n);
+    })
+    .unwrap();
+    let heard = || rx.recv_timeout(Duration::from_secs(5)).expect("a read in time");
+    assert!(matches!(heard(), Notice::Loaded(_)), "the read at the start");
+    assert!(matches!(heard(), Notice::UsageReports(UsageReports::On)), "the second read, them alone");
+    // What was confirmed is kept by a read that comes after.
+    config.reload();
+    assert_eq!(heard_usage_reports(&rx), UsageReports::On);
     drop(config);
     let _ = std::fs::remove_dir_all(&dir);
 }

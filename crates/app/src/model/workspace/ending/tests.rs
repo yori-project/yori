@@ -5,9 +5,11 @@ use super::super::super::commands::Command;
 use super::super::super::layout::PaneId;
 use super::super::super::machines::MachineId;
 use super::super::end_question::tests::{ends, kai, named, sam, watched_by};
+use super::super::reach::Daemon;
 use super::super::tests::{T, connected, listed_again, started, started_as, structured};
 use super::super::{Effect, EndOutcome, Workspace};
 use super::{Endings, Refused};
+use std::time::Instant;
 use yori_client::{Person, Role, TerminalId};
 
 /// A tab of three panes (a, b, c) of one shared session.
@@ -151,6 +153,41 @@ fn a_solo_sessions_close_is_kept_only_once_its_terminal_has_ended() {
     assert!(effects.contains(&Effect::Remove { machine: w.machines.local_id().clone(), terminal: tb }), "{effects:?}");
     assert!(w.layout.tab_of(b).is_none());
     assert!(w.layout.tab_of(a).is_some());
+}
+
+#[test]
+fn a_quit_waits_for_a_closes_end_and_removal_so_the_pane_isnt_kept() {
+    let mut w = connected(None, vec![]);
+    started_as(&mut w, Some(false));
+    w.run(Command::SplitRight, &[]).unwrap();
+    let b = started_as(&mut w, Some(false));
+    let (here, tb) = (w.machines.local_id().clone(), w.panes[&b].terminal.clone().unwrap());
+    let asked = Instant::now();
+    assert_eq!(w.quit_waits_until(asked, asked), None, "nothing is closing");
+    w.focus(b);
+    w.run(Command::ClosePane, &[]).unwrap();
+    let sent = ends(&w.take_effects());
+    let until = w.quit_waits_until(asked, asked).expect("the end isn't answered");
+    assert_eq!(w.quit_waits_until(asked, until), None, "never longer than that");
+    // Ended: the pane is kept closed, and its terminal still to be removed.
+    w.exited(&here, &tb);
+    w.on_end_checked(sent[0].0, EndOutcome::Ended);
+    assert_eq!(w.saved().layouts[0].known.len(), 2);
+    assert!(!serde_json::to_string(&w.saved().layouts[0].tabs).unwrap().contains(tb.as_str()));
+    assert_eq!(w.quit_waits_until(asked, asked), Some(until), "its removal isn't answered");
+    w.ended(&here, &tb);
+    assert_eq!(w.quit_waits_until(asked, asked), None);
+}
+
+#[test]
+fn a_quit_waits_for_no_machine_that_isnt_answering() {
+    let mut w = connected(None, vec![]);
+    started_as(&mut w, Some(false));
+    w.run(Command::ClosePane, &[]).unwrap();
+    let asked = Instant::now();
+    assert!(w.quit_waits_until(asked, asked).is_some());
+    w.daemon = Daemon::Unavailable("gone".into());
+    assert_eq!(w.quit_waits_until(asked, asked), None);
 }
 
 #[test]
