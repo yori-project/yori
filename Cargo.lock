@@ -5761,7 +5761,7 @@ dependencies = [
 
 [[package]]
 name = "yori-app"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "audioadapter-buffers",
  "base64",
@@ -5855,7 +5855,7 @@ dependencies = [
 
 [[package]]
 name = "yori-app-scenarios"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -5874,7 +5874,7 @@ dependencies = [
 
 [[package]]
 name = "yori-automation"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "serde_json",
 ]
@@ -6046,7 +6046,7 @@ dependencies = [
 
 [[package]]
 name = "yori-release-prep"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "semver",
