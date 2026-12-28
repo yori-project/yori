@@ -23,7 +23,7 @@ use yori_client::{SessionId, TerminalId};
 /// The longest a quit waits for the closes under way: many times what an
 /// end takes (about 0.2 s), and short enough that quitting never seems stuck
 /// on a program that is slow to stop.
-const QUIT_WAIT: Duration = Duration::from_secs(2);
+pub const QUIT_WAITS: Duration = Duration::from_secs(2);
 
 /// What a close that ends its terminal names: who it asked about, and the
 /// tab's close it is part of.
@@ -251,7 +251,7 @@ impl Workspace {
     /// before both are done would bring what was closed back, exited, at the
     /// next launch.
     pub fn quit_waits_until(&self, asked: Instant, now: Instant) -> Option<Instant> {
-        let until = asked + QUIT_WAIT;
+        let until = asked + QUIT_WAITS;
         (now < until && self.is_closing()).then_some(until)
     }
 

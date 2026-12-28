@@ -4,6 +4,7 @@
 
 use super::frame_pacing::FRAME;
 use super::settings_apply::font_missing;
+use super::shutdown::{CLOSES_WITHIN, shutdown};
 use super::text::{Fonts, Installed};
 use super::user_event::UserEvent;
 use super::{
@@ -241,8 +242,7 @@ fn build_event_loop(background: bool) -> Result<EventLoop<UserEvent>, String> {
 /// The saved state, once it is this app's alone: no other writes either of
 /// its files from here until the lock is let go.
 fn open_state(paths: &Paths) -> Result<(persist::StateLock, persist::Opened), String> {
-    let lock =
-        persist::StateLock::take(&paths.app_home, persist::CLOSES_WITHIN).map_err(|elsewhere| elsewhere.to_string())?;
+    let lock = persist::StateLock::take(&paths.app_home, CLOSES_WITHIN).map_err(|elsewhere| elsewhere.to_string())?;
     let opened = persist::Store::open(&paths.app_home);
     for why in &opened.said {
         eprintln!("yori-app: {}", Languages::english(why));
@@ -257,31 +257,6 @@ fn start_saver(store: persist::Store, proxy: &Arc<Mutex<EventLoopProxy<UserEvent
         send(&heard, UserEvent::Saving(problem));
     })
     .map_err(|e| format!("starting the saver: {e}"))
-}
-
-fn shutdown(
-    mut app: App,
-    result: Result<(), winit::error::EventLoopError>,
-    lock: persist::StateLock,
-) -> Result<(), String> {
-    app.workspace.mic_turn_off(None);
-    app.sync_mic();
-    app.save_now();
-    for thread in app.shooting.drain(..) {
-        let _ = thread.join();
-    }
-    // Dropping the app writes the last save, stops the socket's threads
-    // and removes it, and ends the client thread (every terminal keeps running).
-    let reopen = std::mem::take(&mut app.reopen);
-    let workers = std::mem::take(&mut app.panel_workers);
-    drop(app);
-    workers.finish();
-    // Last of all, and before "Reopen Yori" starts the new app: it reads the
-    // state, answers at the socket and runs the extensions in this one's
-    // place, so nothing of this one's may be left once it has the lock.
-    drop(lock);
-    result.map_err(|e| format!("the window's event loop: {e}"))?;
-    reopen.start_if_asked()
 }
 
 /// Where `name` is in the config folder, as the settings tab says it: from

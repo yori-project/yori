@@ -110,6 +110,7 @@ mod section_label;
 mod settings_apply;
 pub mod share;
 mod shells;
+mod shutdown;
 pub mod sidebar;
 mod sidebar_card;
 mod sidebar_drop;

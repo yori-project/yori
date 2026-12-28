@@ -6,7 +6,7 @@ pub(crate) mod protocol;
 #[cfg(any(all(target_os = "linux", target_arch = "x86_64"), all(target_os = "macos", target_arch = "aarch64")))]
 pub(crate) mod runtime;
 mod session;
-pub(crate) use session::Workers;
+pub(crate) use session::{CLOSING as PANELS_END_WITHIN, Workers};
 
 pub(crate) mod browser;
 mod consent;

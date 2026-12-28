@@ -5287,7 +5287,8 @@ isn't tried. At a launch:
 
 When both are taken, the footer says so once ("An older Yori was used with
 windows saved at 14:02. What you had since is put back, so a tab you closed
-may be there again."), and before the next save the `window-state.json` that
+may be there again.") and how many windows and open files didn't fit, if any,
+and before the next save the `window-state.json` that
 was there is kept beside it as `window-state.<save>.json`, the newest three
 of them; until that is done nothing is saved. While `layout.json` can't be
 written, each save tries again and the footer says "layout.json couldn't be
@@ -5296,7 +5297,8 @@ written, so an older Yori would show your windows as they were at 14:02".
 **One app at a time** has that folder: it locks `window-state.lock` there
 before it reads either file, and lets go once its last save is on the disk
 and its socket and threads are gone, before "Reopen Yori" starts the new
-one. A start waits up to 5 s for an app that is closing, then says "Yori is
+one. A start waits for an app that is closing for as long as closing can take
+(12.4 s, the bounds of what it waits for added up), then says "Yori is
 already running" and ends. The system lets go for an app that crashed. A
 folder that can't be locked (some network drives) doesn't stop the app: it
 goes on without, and its log says so.
@@ -5321,7 +5323,10 @@ kept without understanding replaces it, and the app's log says so
 kept it, was replaced by this one's"), so no change is dropped
 silently. The file 0.1.1 writes is kept as a test's golden copy
 (`crates/app/golden/0.1.1/layout.json`), read and written back
-unchanged.
+unchanged. So are both files as 0.2.0, which knows only
+`layout.json`, left them after it was used between two launches of this
+one (`crates/app/golden/0.2.0/`): with the latest copy, and with a stale
+one.
 
 **The log** is the app's stderr: its own lines start `yori-app:`, and
 the libraries' warnings and errors (the client crate's, which it says

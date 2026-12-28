@@ -5,7 +5,7 @@ use crate::model::commands::Command;
 use yori_client::{Session, Started};
 
 /// A daemon of two homes, its sessions solo, and the first launch's tab.
-fn app(sessions: Vec<Session>) -> T {
+pub(super) fn app(sessions: Vec<Session>) -> T {
     let sessions = sessions.into_iter().map(|s| Session { shared: false, ..s }).collect();
     let mut w = connected(None, sessions);
     started_as(&mut w, Some(false));
@@ -407,88 +407,4 @@ fn what_is_open_over_a_window_stays_in_it_whichever_window_is_acted_in() {
     w.enter(second);
     assert!(w.win().prompt.is_some());
     assert_eq!(w.footer_says().as_deref(), Some("refused here"));
-}
-
-/// Two windows as they were saved, the one behind with api's tab and the
-/// front one with the first launch's; with the sessions as listed again.
-fn two_windows_saved() -> (crate::model::persist::Saved, Vec<Session>) {
-    let mut w = app(vec![structured("api", &["api-1"], &[])]);
-    let home = w.layout.active().map(|t| t.id).unwrap();
-    w.run(Command::OpenSession, &["api".into()]).unwrap();
-    w.tab_to_new_window(Some(home)).unwrap();
-    (w.saved(), super::super::tests::listed_again(w.local_sessions()))
-}
-
-#[test]
-fn a_window_saved_without_tabs_stays_until_it_has_had_one() {
-    let (mut saved, sessions) = two_windows_saved();
-    saved.windows[0].tabs.clear();
-    saved.windows[0].selected = None;
-    let mut w = connected(Some(saved), sessions.clone());
-    let [without, front] = w.layout.windows() else { panic!("{:?}", w.layout.windows()) };
-    let (without, front) = (*without, *front);
-    assert_eq!(w.layout.tabs_in(without).len(), 0);
-    // Through every listing and every write, and with settings opened and
-    // closed in it.
-    w.on_sessions(sessions);
-    w.enter(without);
-    w.run(Command::Settings, &[]).unwrap();
-    let settings = w.layout.active().map(|t| t.id).unwrap();
-    assert_eq!(w.layout.window_of(settings), Some(without));
-    assert_eq!(w.saved().windows.len(), 2);
-    w.close_tab(settings).unwrap();
-    assert_eq!(w.layout.windows(), [without, front]);
-    let again = w.saved();
-    assert_eq!(again.windows.iter().filter(|s| s.tabs.is_empty()).count(), 1);
-    // It is given a tab: from then on it closes with its last one.
-    let tab = w.layout.tabs_in(front)[0].id;
-    w.move_tab_to(tab, without).unwrap();
-    assert!(!w.stays_without_tabs(without));
-    if w.layout.windows().len() == 1 {
-        w.new_window().unwrap();
-        started_as(&mut w, Some(false));
-    }
-    let other = *w.layout.windows().iter().find(|x| **x != without).unwrap();
-    for tab in w.layout.tabs_in(without).iter().map(|t| t.id).collect::<Vec<_>>() {
-        w.move_tab_to(tab, other).unwrap();
-    }
-    assert_eq!(w.layout.windows(), [other]);
-}
-
-#[test]
-fn a_window_none_of_whose_saved_tabs_comes_back_closes() {
-    let (saved, sessions) = two_windows_saved();
-    // api ended while the app was closed.
-    let sessions: Vec<Session> = sessions.into_iter().filter(|s| s.name != "api").collect();
-    let w = connected(Some(saved), sessions);
-    assert_eq!(w.layout.windows().len(), 1);
-}
-
-#[test]
-fn a_window_of_settings_alone_isnt_there_at_the_next_launch() {
-    let mut w = app(Vec::new());
-    let first = w.layout.current();
-    let second = w.new_window().unwrap();
-    let pane = started_as(&mut w, Some(false));
-    w.run(Command::Settings, &[]).unwrap();
-    let tab = w.layout.tab_of(pane).unwrap().id;
-    w.move_tab_to(tab, first).unwrap();
-    assert_eq!(w.layout.windows(), [first, second], "settings is still in it");
-    let saved = w.saved();
-    assert_eq!(saved.windows.iter().map(|s| s.id.clone()).collect::<Vec<_>>(), [first.to_string()]);
-}
-
-#[test]
-fn an_app_that_quits_before_its_machine_answers_saves_the_windows_with_the_tabs_they_had() {
-    let (mut saved, _) = two_windows_saved();
-    // A session's tabs its machine alone knows: none of them can be drawn yet.
-    saved.layouts.clear();
-    let mut w = Workspace::new(
-        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
-        Some(saved.clone()),
-        "box".into(),
-        None,
-    );
-    w.set_geometry(super::super::tests::geometry());
-    assert_eq!(w.saved().windows, saved.windows);
 }

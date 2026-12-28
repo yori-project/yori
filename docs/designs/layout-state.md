@@ -58,8 +58,11 @@ store uses (`File::try_lock`, `panel/runtime/storage.rs`), says "Yori is
 already running" if it can't, and holds it to its end. The system lets go of
 it in a crash.
 
-- **An app that is closing** still holds it, for up to the 2 s a quit may wait.
-  So a start waits for it, 5 s at most, before it says so.
+- **An app that is closing** still holds it, until everything of its own has
+  ended. So a start waits for it before it says so, as long as each wait on the
+  way takes at most, added up (`CLOSES_WITHIN`, `ui/shutdown.rs`): the closes
+  under way 2 s, its places at relays 3 s, its browser's helpers 0.4 s, its
+  extensions 6 s, and 1 s for the rest, 12.4 s in all.
 - **"Reopen Yori"** starts the new app from the old one, after its window has
   closed (`reopen.start_if_asked`, `ui/event_loop.rs`). The last save must be
   on the disk and the lock let go before that call, or an update would end with
@@ -172,15 +175,29 @@ What the design left open, and what building it found:
   empty. So a window whose tabs aren't kept across launches, or that only a
   panel holds open, isn't saved, and one an older version lists so is dropped
   as it is read. A person sees what they did before.
-- **An app that quits before its machine answers** saves each window with the
-  tabs it still waits for, or it would be read as one without tabs.
+- **An app that quits before a machine answers** saves each window with the
+  tabs it still waits for from it, or it would be read as one without tabs. A
+  window whose only tabs are awaited stays open until their machine has listed
+  its sessions.
+- **An older version that quit so** lists its windows without the tabs it hadn't
+  drawn. One that is still in its layouts and in no window stays in its own.
+- **An only window without tabs** isn't one meant to be so: it was given no
+  terminal yet, and closes as any other once there is another.
+- **A window left out of a save** (settings alone in it) keeps what a newer
+  version gave it for as long as the app runs.
+- **Giving up a place at a relay** had no bound a start could wait for: with
+  the place just being moved to another connection it could take half a minute.
+  A quit now waits 3 s, and the relay then keeps the place for its grace, as
+  after a crash.
 - **What an older version closed or opened by the same id** can't be told: it
   counts window ids by itself, so a window it opened may have the id of one it
   never knew. After a guess the two are one window, with the tabs of both.
 - **After a guess a terminal is shown once.** An older version gives a terminal
   it finds in no tab one of its own; where the state has a tab for it already,
   that one stays.
-- **At most eight windows open**, so a guess that puts back more keeps the ones
-  in front.
+- **At most eight windows and 32 files open**, so a merge that comes to more
+  keeps the windows in front and the older version's files. The footer says how
+  many didn't fit and names the state set aside, which has them all. The tabs of
+  such a window are in the others.
 - **Pins** are kept by their machines, not in either file, so the merge has
   none to add.

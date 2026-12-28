@@ -8,10 +8,6 @@ use std::time::{Duration, Instant};
 /// The file that is locked. It holds nothing.
 pub const LOCK_FILE: &str = "window-state.lock";
 
-/// How long a start waits for an app that is closing, which holds the lock
-/// until its last save is on the disk and its threads have ended.
-pub const CLOSES_WITHIN: Duration = Duration::from_secs(5);
-
 /// How often a start that waits tries again.
 const TRY_EVERY: Duration = Duration::from_millis(25);
 

@@ -115,6 +115,8 @@ fn measured(w: &mut T, place: bool) -> Vec<Effect> {
 fn a_terminal_with_no_place_keeps_its_size_and_isnt_attached_until_it_has_one() {
     let mut w = connected(None, vec![]);
     let pane = driving(&mut w);
+    w.panes.get_mut(&pane).unwrap().presence.lead = true;
+    measured(&mut w, false);
     measured(&mut w, true);
     let size = w.panes[&pane].cells;
     let sizes = |effects: &[Effect]| {
@@ -122,12 +124,13 @@ fn a_terminal_with_no_place_keeps_its_size_and_isnt_attached_until_it_has_one() 
     };
     assert_eq!(sizes(&measured(&mut w, false)), 0);
     assert_eq!(w.panes[&pane].cells, size);
+    assert_eq!(sizes(&measured(&mut w, true)), 0, "it is as large as it was");
     // One whose session starts meanwhile waits.
+    measured(&mut w, false);
     w.run(Command::NewTab, &[]).unwrap();
     let attaches = |effects: &[Effect]| effects.iter().filter(|e| matches!(e, Effect::Attach { .. })).count();
     let (later, effects) = super::super::tests::start_answered(&mut w, None);
     assert_eq!((attaches(&effects), w.panes[&later].attach_sent), (0, false));
     let effects = measured(&mut w, true);
     assert_eq!((attaches(&effects), w.panes[&later].attach_sent), (1, true));
-    assert_eq!(sizes(&effects), 0, "it is as large as it was");
 }

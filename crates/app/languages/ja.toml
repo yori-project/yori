@@ -463,6 +463,7 @@ copy_behind = "{file}に書き込めないため、古いYoriでは{time}時点�
 copy_left_alone = "古いYoriが読む{path}を読み込めないため、そのまま残します。古いYoriには今のウィンドウは表示されません：{why}"
 copy_never = "{file}に書き込めないため、古いYoriにはウィンドウが表示されません"
 empty = "`{key}`が空です"
+files_left_out = "開いているファイルが多すぎるため、{count}個のタブを閉じました。元の状態は{path}に残してあります"
 fix_first = "{problem}。先に手動で直してください"
 forms_without_count = "`{key}`には複数の形がありますが、形を選ぶ`{{count}}`がありません"
 from_newer = "より新しいYoriのものです（{needs}）"
@@ -519,6 +520,7 @@ value_name = "`{key}`に`{value}`があります。値の名前に使えるの�
 version = "バージョン{number}"
 version_unknown = "バージョンがないか、不明です"
 voice_is = "`echo_voice`にはシステム音声の識別子（\"com.apple.voice.compact.en-GB.Daniel\"など）か\"system\"を指定してください"
+windows_left_out = "ウィンドウが多すぎるため、{count}個のウィンドウのタブを他のウィンドウに移しました。元の状態は{path}に残してあります"
 windows_not_saved = "{path}に書き込めないため、ウィンドウは保存されていません：{error}"
 yoris_own = "`{key}`は変更できません。自分のファイルで変えた言語を示すテキストです"
 
