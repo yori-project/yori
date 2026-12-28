@@ -1,11 +1,13 @@
 //! Updating installed agents' global instructions on `just install` so they
-//! launch long-running background commands as Yori helper shells (`yori run`)
-//! when running inside a Yori terminal.
+//! know about Yori's Agent Kit (`yori open`/`yori diff`), helper shells
+//! (`yori run`), and embedded browser (`yori-browser` MCP) when running inside
+//! a Yori terminal.
 //!
 //! Reads the shipped catalog (`model::catalog::SHIPPED`) for agent instruction
 //! file locations so no program names live in code. Only agents whose config
 //! directory already exists on disk are touched; everything outside the
-//! `<!-- yori-helpers:begin -->` / `<!-- yori-helpers:end -->` markers is kept
+//! `<!-- yori-tools:begin -->` / `<!-- yori-tools:end -->` (and legacy
+//! `<!-- yori-helpers:begin -->` / `<!-- yori-helpers:end -->`) markers is kept
 //! intact, as are the file's permissions and a link to it; a file whose
 //! markers don't pair up is refused, since what is ours in it can't be told
 //! from what is the person's.
@@ -24,25 +26,22 @@ pub(super) const NEW_FILE_MODE: u32 = 0o644;
 #[cfg(unix)]
 const PERMISSION_BITS: u32 = 0o7777;
 
-/// Start marker for Yori's helper-shell instructions block.
-pub const BEGIN: &str = "<!-- yori-helpers:begin -->";
-/// End marker for Yori's helper-shell instructions block.
-pub const END: &str = "<!-- yori-helpers:end -->";
+/// Start marker for Yori's agent tools instructions block.
+pub const BEGIN: &str = "<!-- yori-tools:begin -->";
+/// End marker for Yori's agent tools instructions block.
+pub const END: &str = "<!-- yori-tools:end -->";
+const OLD_BEGIN: &str = "<!-- yori-helpers:begin -->";
+const OLD_END: &str = "<!-- yori-helpers:end -->";
 
 const BODY: &str = "\
-## Yori helper shells
-
-When running inside a Yori terminal (`YORI_TERMINAL_TOKEN` is set in the environment and `yori` is on `PATH`), start long-running background commands—such as dev servers, file watchers, tunnels, or long test loops—as Yori helper shells instead of hidden background subshells:
-
-```sh
-yori run --name <short-name> -- <command...>
-```
-
-Helper shells appear in the Yori pane header with a live running count, read-only log viewer, and one-click access to jump into the shell. Inspect output with `yori read <name>` and wait on completion with `yori wait <name>`.
-
-## Yori embedded browser
-
-When running inside a Yori terminal (`YORI_TERMINAL_TOKEN` is set), Yori provides a built-in embedded browser pane that works both locally and across remote machines over Yori's relay. Prefer the pre-configured `yori-browser` MCP server tools (Chrome DevTools MCP) over external browser extensions when asked to open, preview, inspect, or interact with web pages. If `yori-browser` MCP tools are not loaded in the current shell, run `yori browser open [url|port]` to open the embedded browser pane and get its live CDP endpoint.";
+Inside a Yori terminal (`YORI_TERMINAL_TOKEN` set), use Yori's built-in tools:
+- Ask listening apps to show a file with `yori open path:line` (or `yori` MCP `open_file`)
+  or show Changes with `yori diff [path]` (or `open_changes`). Delivery does not confirm display.
+- Start long-running background commands as helper shells with `yori run --name <name> -- command args`.
+  Use its address with `yori read <terminal>` for its screen and `yori wait <terminal>` for its turn.
+- Prefer the `yori-browser` MCP server (Yori's embedded browser pane) over external browser MCP
+  servers or extensions when opening, previewing, or inspecting web pages. If `yori-browser`
+  tools are unavailable, run `yori browser open [url|port]`.";
 
 /// Updates every catalog agent whose configuration directory already exists
 /// under `home` (or its environment override from `var`), returning the display
@@ -115,19 +114,33 @@ pub fn with_section(existing: &str) -> Result<String, String> {
     Ok(format!("{trimmed}{gap}{BEGIN}\n{BODY}\n{END}\n"))
 }
 
+fn marker_end(line: &str) -> Result<Option<&'static str>, String> {
+    match line.trim_end_matches(['\r', '\n']) {
+        BEGIN => Ok(Some(END)),
+        OLD_BEGIN => Ok(Some(OLD_END)),
+        END | OLD_END => Err(unpaired()),
+        _ => Ok(None),
+    }
+}
+
 fn without_section(text: &str) -> Result<String, String> {
     let mut out = String::new();
-    let mut inside = false;
+    let mut closing: Option<&'static str> = None;
     for line in text.split_inclusive('\n') {
-        match line.trim_end_matches(['\r', '\n']) {
-            BEGIN if !inside => inside = true,
-            END if inside => inside = false,
-            BEGIN | END => return Err(unpaired()),
-            _ if !inside => out.push_str(line),
-            _ => {}
+        if let Some(end) = closing {
+            if line.trim_end_matches(['\r', '\n']) == end {
+                closing = None;
+            } else if marker_end(line)?.is_some() {
+                return Err(unpaired());
+            }
+            continue;
+        }
+        match marker_end(line)? {
+            Some(end) => closing = Some(end),
+            None => out.push_str(line),
         }
     }
-    if inside { Err(unpaired()) } else { Ok(out) }
+    if closing.is_some() { Err(unpaired()) } else { Ok(out) }
 }
 
 fn unpaired() -> String {
@@ -139,14 +152,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn with_section_appends_and_replaces_idempotently() {
+    fn with_section_appends_replaces_and_migrates_legacy_markers() {
         let first = with_section("# My rules\nKeep it simple.\n").unwrap();
-        assert!(first.starts_with("# My rules\nKeep it simple.\n\n<!-- yori-helpers:begin -->\n"));
-        assert!(first.ends_with("<!-- yori-helpers:end -->\n"));
+        assert!(first.starts_with("# My rules\nKeep it simple.\n\n<!-- yori-tools:begin -->\n"));
+        assert!(first.ends_with("<!-- yori-tools:end -->\n"));
 
         let second = with_section(&first).unwrap();
         assert_eq!(first, second);
         assert_eq!(second.matches(BEGIN).count(), 1);
+
+        let legacy = "# My rules\n\n<!-- yori-helpers:begin -->\nold\n<!-- yori-helpers:end -->\n";
+        let migrated = with_section(legacy).unwrap();
+        assert!(migrated.contains(BEGIN) && !migrated.contains(OLD_BEGIN));
+        assert_eq!(migrated.matches(BEGIN).count(), 1);
     }
 
     #[test]
