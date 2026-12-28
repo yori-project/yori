@@ -33,8 +33,22 @@ this one, builds what else can be put in it.
   socket's `state` all use it. The sidebar's machines and agents become
   blocks of their own, as do the tabs, the panes, chat, helper shells and the
   open extension.
-- **T5x.2 Layout files** ([design](../designs/layout-files.md), draft). The format, its checks, applying a file as it is
-  saved, the reset key, switching, and the shipped layouts.
+- **T5x.2 Layout files** ([design](../designs/layout-files.md), draft). Split in
+  four after its review (2026-12-28), each reviewed and merged alone:
+  - **T5x.2a The saved state** ([design](../designs/layout-state.md)) moves to
+    `window-state.json`, and an older version still finds its own. Proven by a
+    scenario of its own.
+  - **T5x.2b Blocks anywhere** ([design](../designs/layout-blocks.md)). The
+    solver, the focus and the blocks take any tree, with Yori unchanged. Proven
+    by T5x.1's recorded frames.
+  - **T5x.2c Layouts** ([format](../designs/layout-format.md),
+    [reading](../designs/layout-reading.md),
+    [what has no place](../designs/layout-no-place.md)). The file, its checks,
+    applying it as it is saved, switching, the card and the reset key: the first
+    part a person can use. Proven by S-243 to S-246, and S-242's card.
+  - **T5x.2d One terminal in several places**
+    ([design](../designs/layout-views.md)). More than one `panes`, `terminal`,
+    and the Focus and Agents layouts. Proven by S-242 and S-249.
 - **T5x.3 The look.** Images, gradients, fonts, borders, shadows and
   see-through terminals and windows, for the whole window or one block.
 - **T5x.4 Inside the blocks.** Which pieces the pane bar, the sidebar and the
@@ -312,10 +326,13 @@ a file, settings, a chat or a new terminal.
 | # | Question | Options and recommendation | Built meanwhile | Raised by / date | Owner's answer |
 |---|---|---|---|---|---|
 | 1 | Where do the logo, the collapse button and the note about direct paths go when a layout takes the sidebar apart, or drops it? (T5x.2) | **Recommended:** the logo and the collapse button are pieces a layout places in any bar or leaves out (Q15), and the note is part of `account`. A) They always go with `machines` (a layout without machines then has no logo, and one can't be had without the other). | Nothing; T5x.1 doesn't need it | Design reviewer, 2026-12-28 | As recommended (2026-12-28). |
-| 2 | A layout may have two `panes` blocks in one window. What does each show? (T5x.2) | **Recommended:** each shows a tab of its own, so two tabs can be side by side. A tab picked in the strip goes to the one you used last. At first both show the same tab. A) Both always show the same tab (simpler to explain, but the second one adds nothing). | Everything but the second `panes`' own tab | T5x.2's design, 2026-12-28 | |
+| 2 | A layout may have two `panes` blocks in one window. What does each show? (T5x.2) | **Recommended:** each shows a tab of its own, so two tabs can be side by side. A tab picked in the strip goes to the one you used last. At first both show the same tab. The strip highlights the tab of the one you used last, and marks the other's more lightly. A) Both always show the same tab (simpler to explain, but the second one adds nothing). | Everything but the second `panes`' own tab | T5x.2's design, 2026-12-28 | |
 | 3 | A `stack` shows one of its blocks at a time. How does a person turn to another? (T5x.2) | **Recommended:** a small row of names over it, which the layout can put under it or leave out, and a command in Jump anywhere either way. Opening something that lives in a hidden one, such as chat, turns to it. A) Only the command (nothing on screen says there is more). B) Always the row (Yori forcing its own part on a layout). | The stack, turned by the command | T5x.2's design, 2026-12-28 | |
 | 4 | A `terminal` block can show one chosen terminal. How does a person choose it? (T5x.2) | **Recommended:** the empty block has a "Choose a terminal" button that opens Jump anywhere with terminals only, and a command changes it later. The choice is kept with the window on this device, not in the layout's file, so a shared layout says nothing about your machines. A) The file names the terminal (can be written by hand, but means nothing on another device and gives away names when shared). | A block that shows the agent picked | T5x.2's design, 2026-12-28 | |
-| 5 | A layout has both `panes` and a `terminal` that shows the picked agent. Where does an agent you pick open? (T5x.2) | **Recommended:** in the `terminal`, and the panes stay as they are, so you can look through agents without losing your place. A) In both (the panes change under your work at each pick). B) In the panes only (the `terminal` then does nothing in such a layout). | Layouts with one of the two | T5x.2's design, 2026-12-28 | |
+| 5 | A layout has both `panes` and a `terminal` that shows the picked agent. Where does an agent you pick open? (T5x.2) | **Recommended:** in the `terminal`, and the panes stay as they are, so you can look through agents without losing your place. To open one in the panes on purpose, its menu and Jump anywhere have "Open in the panes". A) In both (the panes change under your work at each pick). B) In the panes only (the `terminal` then does nothing in such a layout). | Layouts with one of the two | T5x.2's design, 2026-12-28 | |
+| 6 | Should an agents list show every agent, or only its window's? (T5x.2b, c) | **Recommended:** a choice on the block. When a layout doesn't say, every agent where it has no `panes`, else only the window's, as now. A) Always only the window's (a window that is just an agents list would be nearly empty). B) Always every agent (changes the window everyone has today). | The choice on the block | Reviewer of T5x.2's design, 2026-12-28 | |
+| 7 | An agent asks Yori to open a file, and the window has nowhere for it. What happens? (T5x.2c) | **Recommended:** it opens in another window that has room, if there is one; else a quiet notice says so. No error card, as you asked for nothing. A) The error card (it would interrupt you for something an agent did). B) Nothing at all (the agent believes it opened, and you never hear of it). | The quiet notice | Reviewer of T5x.2's design, 2026-12-28 | |
+| 8 | Should Yori say once, when a layout you pick hides who is driving, or that the microphone is on? (T5x.2c) | **Recommended:** yes, one line, the first time such a layout is picked. It changes nothing about what a layout may hide. Yori can't know who wrote a layout, so it goes by what the layout hides. A) Never (you may not notice that a layout you were given hides them). B) Every time (tiresome once you know). | Everything but the line | Reviewer of T5x.2's design, 2026-12-28 | |
 
 ## Changes to locked answers
 

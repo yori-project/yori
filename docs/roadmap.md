@@ -119,9 +119,12 @@ and how they look, and an extension is the only way to add a new thing (D40).
 - **T5x.1 Blocks, with no visible change** ([design](designs/window-blocks.md), built 2026-12-28):
   one place works out every block's rectangle from a tree, and drawing,
   clicks, scrolling, drags and `state` all use it.
-- **T5x.2 Layout files** ([design](designs/layout-files.md), draft): the format and its schema, applying a file as it is
-  saved, the reset key, switching for each window, the card for what has no
-  place or is wrong, and the shipped layouts.
+- **T5x.2 Layout files** ([design](designs/layout-files.md), draft), in four
+  parts, each merged alone: **a** the saved state moves to `window-state.json`;
+  **b** the solver, the focus and the blocks take any tree, with Yori unchanged;
+  **c** the format and its schema, applying a file as it is saved, switching for
+  each window, the card for what has no place or is wrong, and the reset key;
+  **d** more than one `panes`, the `terminal` block, and the shipped layouts.
 - **T5x.3 The look**: images, gradients, fonts, borders, shadows and
   see-through terminals and windows, for the window or one block.
 - **T5x.4 Inside the blocks**: which pieces the pane bar, the sidebar and the

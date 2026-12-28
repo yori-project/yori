@@ -1,12 +1,11 @@
-# Design T5x.2: The layout file
+# Design T5x.2c: The layout file
 
-Gate: [M5x](../gates/M5x.md) · Status: **Draft, not reviewed**
+Gate: [M5x](../gates/M5x.md) · Status: **Draft**, reviewed once, not ready
+then; revised 2026-12-28 and not reviewed again
 
-What a layout file holds, how it is read and checked, its schema, and how it
-grows. [layout-files.md](layout-files.md) says how a layout is applied and
-switched, and [layout-blocks.md](layout-blocks.md) what the blocks need so
-that a file can put them anywhere. Paths are in `crates/app/src` unless they
-start with `docs/`.
+Part of [layout-files.md](layout-files.md): what a layout file holds, its
+schema, and how it grows. [layout-reading.md](layout-reading.md) has how a file
+is read, checked and written. Paths are in `crates/app/src`.
 
 ## Promises
 
@@ -14,96 +13,121 @@ start with `docs/`.
    address, and no string in it is opened, fetched or run (Q2).
 2. **Any arrangement in the bounds is accepted.** No block is required, any
    may repeat, and a tree Yori wouldn't choose isn't an error (Q5).
-3. **Reading a file a stranger wrote is safe.** It takes bounded time and
-   memory, never waits, and reads nothing outside the layout's folder.
-4. **An error says what is wrong, where and what would be right**: the line
-   and column, the node, and the values allowed.
-5. **Nothing Yori doesn't know is lost.** Unknown fields and block kinds are
+3. **Every field has one meaning wherever it is allowed**, and is an error where
+   it would mean nothing.
+4. **Nothing Yori doesn't know is lost.** Unknown fields and block kinds are
    named, take no effect, and stay as they are when Yori writes the file (Q8).
-6. **The schema and the reader agree**, but for the four rules a schema can't
+5. **The schema and the reader agree**, but for the four rules a schema can't
    say (below).
-7. **A layout that says less follows the theme.** A gap or padding left out is
+6. **A layout that says less follows the theme.** A gap or padding left out is
    the theme's, so a layout looks right in any theme.
-
-## The folder
-
-`layouts/<name>/layout.json` in the config folder. The folder's name is the
-layout's only name, so there is nothing to keep in step with it. It is 1 to 64
-characters, with no control character or path separator and no dot at its
-start. `yori`, `focus`, `agents` and `scene`, in any case, are Yori's own: a
-folder so named is left out and named in the problems, as a theme file called
-`dark` is (`config.rs`, `load_theme`).
-
-Yori writes two files of its own in `layouts/`, and again whenever they differ
-from the build's: `layout.schema.json` and `GUIDE.md`. They are where "Copy
-for agent" points, so they must be on the disk and match the running version.
 
 ## The file
 
 | Field | Value | Left out |
 |---|---|---|
 | `format` | `1` | An error |
-| `$schema` | A string for editors. Never fetched or opened | Nothing |
 | `root` | A node | An error |
+| `$schema` | Text for editors. Never fetched or opened | Nothing |
+| `note` | Text, for people. Allowed on any node too. Never shown or named | Nothing |
 
 ### A node
 
 | Field | On | Value | Left out |
 |---|---|---|---|
 | `type` | all | `row`, `column`, `stack`, or a block | An error |
-| `id` | all | 1 to 64 of `a-z`, `0-9`, `-`, `_`; unique in the file | Made from its type (below) |
-| `size` | all | pixels; `"rest"`; `{"rest": weight}`; `{"content": share}` | Its type's |
-| `least`, `most` | all | pixels, or `{"inside": pixels}`: besides its own margins | Its type's least; no most |
-| `gap` | all | pixels, `"gap"` or `"inset"`: between it and the sibling before it | `"gap"` |
+| `id` | all | 1 to 64 of `a-z`, `0-9`, `-`, `_`; unique in the file | Made from its type |
+| `size` | not a float | pixels; `"rest"`; `{"rest": weight}`; `{"content": share}` | Its type's |
+| `min`, `max` | not a float | pixels, or `{"inside": pixels}`: besides its own margins | Its type's; no `max` |
+| `gap` | not a float or a first child | pixels, `"gap"`, `"inset"`: before it, after its sibling | `"gap"` |
 | `padding` | all | one length, or `left`, `top`, `right`, `bottom` | 0; `"inset"` for the root |
 | `hidden` | all | `true`, `false` | `false` |
-| `edge` | all | `true`: the edge towards its `rest` sibling can be dragged | `false` |
-| `without-room` | all | `"shrink"`, `"fold"`, `"close"`, `{"cover": pixels}` | Its type's |
-| `claim` | all | 0 to 255: who takes room first, lowest first | By distance from the panes |
-| `narrow` | all | a list of `below` (window width) with any of `size`, `folded`, `hidden` | Yori's rule (Q12) |
+| `drag-edge` | in a row | `"left"`, `"right"`: that edge can be dragged | None |
+| | in a column | `"top"`, `"bottom"` | None |
+| `if-no-room` | not a float | `"shrink"`, `"fold"`, `"close"`, `{"cover": pixels}` | Its type's |
+| `priority` | not a float | 0 to 100: the higher keeps its room longer | By its place (below) |
+| `narrow` | all | a list of `below` (window width) with `size`, `folded` or `hidden`; on a float `width`, `height` or `hidden` | Yori's rule (Q12) |
 | `floats` | all | nodes over this one | None |
-| `children` | row, column, stack | nodes | An error |
-| `head` | column | any of `"logo"`, `"collapse"`, in order | None |
+| `children` | row, column, stack | at least one node | An error |
+| `head` | column | `"logo"`, `"collapse"`, in order | None |
 | `card` | row, column | `true`: the sidebar's card behind it | `true` where it holds `machines`, `files`, `agents` or `account` itself |
-| `first`, `switcher` | stack | an id; `"top"`, `"bottom"`, `"none"` | The first child; `"top"` |
+| `first`, `switcher` | stack | a child's id; `"top"`, `"bottom"`, `"none"` | The first child; question 3 |
 | `folders` | `machines` | `false`: no folder trees in the rows | `true` |
+| `lists` | `agents` | `"all"`, `"window"` | Question 6 |
 | `shows` | `terminal` | `"picked"`, `"chosen"` | `"picked"` |
 
 `"gap"` and `"inset"` are the theme's numbers (`LookNumbers`,
-`model/blocks/yori.rs`). `size`, `least` and `most` run along the parent: a
-width in a row, a height in a column. They include the padding and not the
-gap.
-
-**A node in `floats`** has `width` and `height` (pixels, or
-`{"share": 0 to 1}` of the node under it) in place of `size`, and `at`:
-one of nine places (`"top-left"`, `"center"`, `"bottom"` and so on), with `x`
-and `y`, the pixels in from that place's sides. It is held inside the node
-under it. Later floats are over earlier ones. A float's `narrow` can hide it.
+`model/blocks/yori.rs`). `size`, `min` and `max` run along the parent: a width
+in a row, a height in a column. They include the padding and not the gap.
 
 **What a type is, left alone:**
 
-| Type | In a row | In a column | Least | Without room |
-|---|---|---|---|---|
-| `panes`, `terminal` | rest | rest | 200 | shrink |
-| `machines`, `files` | 260 | rest | 160 | fold |
-| `agents` | 300 | its content, 0.4 | 160 | fold |
-| `chat`, `shells` | 360 | rest | 280 | close |
-| `extension` | its pages' width | rest | that width | close |
-| `tabs` | rest | the theme's strip | the strip | shrink |
-| `account` | 260 | its height | its height | fold |
-| `row`, `column`, `stack` | rest | rest | what its children need | shrink if it holds panes or a terminal, else fold |
-| `empty` | rest | rest | 0 | shrink |
+| Type | In a row: size, min, no room | In a column: size, min, no room |
+|---|---|---|
+| `panes`, `terminal` | rest, 200, shrink | rest, 200, shrink |
+| `machines`, `files` | 260, 160, fold | rest, 0, shrink |
+| `agents` | 300, 160, fold | content 0.4, 0, shrink |
+| `account` | 260, 160, fold | its height, the same, shrink |
+| `tabs` | rest, 200, shrink | the theme's strip, the same, shrink |
+| `chat`, `shells` | 360, 280, close | rest, 200, close |
+| `extension` | 394 less its gap, the same, close | rest, 200, close |
+| `row`, `column`, `stack` | rest, what its children need that way, shrink with panes or a terminal in it, else fold | the same |
+| `empty` | rest, 0, shrink | rest, 0, shrink |
 
 `chat`, `shells` and `extension` have room only while one is open, as now.
 
+**The rules that take an example:**
+
+- **`min`.** `"min": 300` on a list in a row: made smaller by the window or by a
+  drag, it stops at 300. A `size` under `min` isn't an error; `min` wins.
+  `{"inside": 392}` on a column with 10 px of padding each side is 412.
+- **`if-no-room`** is what happens once even `min` doesn't fit. A chat whose
+  `size` and `min` are 360, beside panes of `min` 400, in 700 px (no gaps): `"close"` closes it and says so,
+  `"fold"` makes it a strip of 44, `"shrink"` leaves it its `min` and the panes
+  go short, and `{"cover": 760}` lays it over the panes while the row has less
+  than 760.
+- **`priority`** is who gets room first among siblings with a `size` in pixels.
+  Lists A and B, both 300 with `min` 200, beside panes of `min` 400 in 850 px:
+  450 is left for the two. With A at 60 and B at 50, A has 250 and B its 200.
+  In 700 px not all three fit at their `min`: B folds to 44, and A has 256.
+- **Left out, `priority` goes by place** (Q12: furthest goes first). Among
+  siblings, the *middle* is each one that holds a `panes`; with none, each that
+  holds a `terminal`; with none, each whose size is `rest`; with none, the first
+  child. The nearer to a middle one, the longer it keeps its room; as near, the
+  earlier in the file. One with a `priority` goes before all without.
+- **`{"content": share}`** is for `machines`, `files`, `agents` and `account` in a
+  column, whose rows have a length: as tall as its rows, but no more than its
+  share where its siblings want room too. Anywhere else it is an error.
+- **`drag-edge`** names the edge, so it is clear with `rest` on both sides or
+  none. Dragging gives this node a size in pixels; siblings that are `rest` take
+  up the difference, and with none it is left at the end. An edge with nothing
+  beside it is an error.
+- **The gap at a dragged edge.** The dragged node has the first 4 px of the gap,
+  for the handle, and its neighbour the rest, even where that is under 0.
+- **A folded node** is a strip: 36 px, and on each side the padding or 4 px, the
+  more of the two. With a `head`, its content starts level with the panes of
+  Yori's own layout.
+- **`switcher`** is a row as high as the theme's strip, taken from the stack's
+  own room. A child that isn't shown keeps its scroll.
+- **`narrow`** entries apply where the window is narrower than `below`; the
+  smallest `below` wins for each field. **Against a person's drag:** the entry
+  that applies has the say, and a drag made then is kept for that entry alone.
+  Wider again, the size dragged there is back.
+
+**A node in `floats`** has `width` and `height` (pixels, or
+`{"share": 0 to 1}` of the node under it), and `at`: one of nine places
+(`"top-left"`, `"top"`, … `"center"`), with `x` and `y`, the pixels in from
+those sides. It is held inside the node under it, over earlier floats, and goes
+with that node when it folds, closes or hides. A field for siblings on a float
+(`size`, `min`, `gap`, `drag-edge`, `if-no-room`, `priority`) is an error: it has
+none.
+
 **Ids.** A node without one is called by its type, or `type-2`, `type-3` in
 reading order where that is taken. Drags and hidden blocks are kept by id
-(Q11), so the guide asks for an `id` on any node someone will change. A
-number moves when a node is added before it. The kept change then finds
-another value in the file and is dropped, never applied to the wrong node
-unless both said the same.
+(Q11), so the guide asks for an `id` on any node someone will change. If a
+number moves, the kept change finds another value in the file and is dropped.
 
-### Choices
+## Choices
 
 - **One tree, or slots with rules:** a tree. It is the gate's (Q5), and the
   solver's own shape.
@@ -113,8 +137,12 @@ unless both said the same.
 - **Floats in one list for the window, or on the node they float over:** on
   the node. A block pinned to the panes' corner then stays there when a
   sidebar is dragged.
-- **Comments:** none. JSON has none, and a dialect would fail in the editors
-  the schema is for. An unknown field, such as `"note"`, is kept and named.
+- **Comments:** JSON has none, and a dialect would fail in the editors the
+  schema is for. `note` is a field for them, on any node.
+- **The names `min`, `max`, `if-no-room`, `priority` and `drag-edge`.** An
+  earlier draft had the solver's words (`least`, `most`, `without-room`, `claim`,
+  `edge`). People write these by hand, so they are the plain ones, and the
+  solver keeps its own.
 
 ## Examples
 
@@ -122,33 +150,32 @@ Yori's own (`layouts/yori/layout.json` in the app's sources):
 
 ```json
 {
-  "$schema": "../layout.schema.json",
   "format": 1,
   "root": {
     "type": "row", "id": "window", "padding": 0,
     "children": [
       {
-        "type": "column", "id": "sidebar", "size": 260, "least": 200, "most": 400,
-        "without-room": "fold", "claim": 0, "edge": true, "head": ["logo", "collapse"],
+        "type": "column", "id": "sidebar", "size": 260, "min": 200, "max": 400,
+        "if-no-room": "fold", "drag-edge": "right", "head": ["logo", "collapse"],
         "padding": { "left": "inset", "top": "inset", "bottom": "inset" },
         "children": [
-          { "type": "machines", "id": "machines", "least": 0 },
-          { "type": "agents", "id": "agents", "least": 0, "gap": 12 },
+          { "type": "machines", "id": "machines" },
+          { "type": "agents", "id": "agents", "gap": 12, "lists": "window" },
           { "type": "account", "id": "account", "gap": 0 }
         ]
       },
       {
-        "type": "column", "id": "main", "least": { "inside": 392 }, "gap": "inset",
+        "type": "column", "id": "main", "min": { "inside": 392 }, "gap": "inset",
         "padding": { "top": "inset", "right": "inset", "bottom": "inset" },
         "children": [
           { "type": "tabs", "id": "tabs" },
           {
-            "type": "row", "id": "beside", "gap": "inset", "least": 0,
+            "type": "row", "id": "beside", "gap": "inset", "min": 0,
             "children": [
-              { "type": "panes", "id": "panes", "least": 360 },
-              { "type": "chat", "id": "chat", "least": 360, "claim": 1 },
-              { "type": "shells", "id": "shells", "least": 360, "claim": 2 },
-              { "type": "extension", "id": "extension", "claim": 0, "without-room": { "cover": 684 } }
+              { "type": "panes", "id": "panes", "min": 360 },
+              { "type": "chat", "id": "chat", "min": 360 },
+              { "type": "shells", "id": "shells", "min": 360 },
+              { "type": "extension", "id": "extension", "priority": 1, "if-no-room": { "cover": 684 } }
             ]
           }
         ]
@@ -158,11 +185,11 @@ Yori's own (`layouts/yori/layout.json` in the app's sources):
 }
 ```
 
-**The gap beside a dragged edge.** The dragged node's slot takes the first
-4 px of it and its neighbour the rest, so the handle sits in the gap. That is
-what `SHORT_OF_EDGE` does in `yori.rs` today, as a rule for any edge. With it
-this file gives `yori()`'s numbers in every theme, and a test compares the two
-trees.
+The rules above give `yori()`'s numbers from this file, theme by theme: the
+sidebar's right margin (4), the main column's left (`inset - 4`, so -4 with an
+inset of 0) and least (392 and its margins), and the rail (`max(inset, 4) + 40`,
+its top at `2 * inset + strip`). `claim` is the one field that differs, and only
+in its number: the order among siblings of one kind of size is the same.
 
 The smallest:
 
@@ -170,7 +197,8 @@ The smallest:
 { "format": 1, "root": { "type": "panes" } }
 ```
 
-Agents first, with chat at the foot and the machines in a stack:
+Agents first, with chat at the foot and the machines in a stack (T5x.2d, for
+its `terminal`):
 
 ```json
 {
@@ -179,7 +207,7 @@ Agents first, with chat at the foot and the machines in a stack:
     "type": "row",
     "children": [
       {
-        "type": "stack", "id": "lists", "size": 320, "least": 220, "most": 520, "edge": true,
+        "type": "stack", "id": "lists", "size": 320, "min": 220, "max": 520, "drag-edge": "right",
         "first": "agents",
         "narrow": [{ "below": 900, "size": 240 }, { "below": 640, "hidden": true }],
         "children": [{ "type": "agents", "id": "agents" }, { "type": "machines", "id": "machines" }]
@@ -188,7 +216,7 @@ Agents first, with chat at the foot and the machines in a stack:
         "type": "column",
         "children": [
           { "type": "terminal", "id": "picked", "shows": "picked" },
-          { "type": "chat", "size": 260, "least": 160 }
+          { "type": "chat", "size": 260, "min": 160 }
         ]
       }
     ]
@@ -196,7 +224,7 @@ Agents first, with chat at the foot and the machines in a stack:
 }
 ```
 
-Panes under two floating blocks, the tabs at the foot:
+Panes under two floating blocks, the tabs at the foot (T5x.2d too):
 
 ```json
 {
@@ -221,85 +249,10 @@ Panes under two floating blocks, the tabs at the foot:
 }
 ```
 
-## Reading
-
-Off the window's thread, on the config thread, in this order. The first step
-that fails ends it.
-
-1. **Open.** The folder `layouts/<name>` may be a link, so that a person can
-   keep their layouts elsewhere. **Nothing in it may be:** `layout.json` is
-   opened from the folder's handle without following a link, and must be a
-   regular file. `files::read_raw` follows links (`config/files.rs`), so this
-   is a function of its own, built on the same checks.
-2. **Size.** At most 4 MiB, by reading one byte more, as `read_raw` does. The
-   1 MiB of `MAX_FILE` stays for the other files.
-3. **Text.** UTF-8, then JSON.
-4. **Nodes.** Read from the top, counting as it goes: it stops at the 1,001st
-   node, or below the 32nd level, before going further in. Floats count in
-   both. Each node is read as a map of raw values, so every field has its
-   place in the text, a field given twice is found, and an unknown one is kept
-   as written. That needs serde_json's `raw_value` feature, which isn't on.
-5. **Each field**, by its type and limits.
-6. **The whole tree:** ids are unique, `first` names a child, a row, column or
-   stack has at least one child.
-
-Then the tree is **lowered** to `blocks::Node` with the theme's numbers, a
-pure function run again when the theme changes, as `apply_theme` calls
-`yori()` today (`ui/settings_apply.rs`).
-
-**Why not follow links inside the folder.** A layout is copied from others. A
-`layout.json` that links to a private file would have that file's text put in
-"Copy for agent". *Options:* A) follow them as the other config files do (a
-leak by one press); B) follow them where they stay in the folder (safe, more
-to get right, and of little use); C) refuse them, and say that the folder may
-be the link. **Recommended: C.** The cost is real: some tools for keeping
-config files link each file, and those people must link the folder.
-
-### Limits
-
-| What | Limit | Why |
-|---|---|---|
-| Pixels | 0 to 10,000 | Finite sums at any scale. |
-| Weight | Over 0, to 1,000 | A lone 0 divides by 0 (`gives_way`, `arrange/lengths.rs`). |
-| Share | Over 0, to 1 | |
-| `narrow` | 16 entries | |
-| Layouts listed | 256 | Names only are read; a file is read when a window uses it. |
-
-JSON has no infinity or NaN, and serde_json refuses `1e999`. The limits
-refuse the rest. `least` over `most` is an error. **A size under `least` isn't:**
-the least wins, as in the solver.
-
-### What isn't an error
-
-| In the file | What happens | Said |
-|---|---|---|
-| A block kind this version doesn't know | It takes no room, nor its children | A notice names it and its line |
-| A field it doesn't know | Nothing | A notice, with the nearest known name |
-| No child of a row is `rest` | Room is left at its end | |
-| Leasts wider than the window | The rule for a narrow window (Q12) | |
-| Every block hidden | An empty window; the reset key works | |
-
-A notice is a line in the problems (`Loaded.problems`), so `account` and
-Settings show it. It isn't an error card: the layout works.
-
-### What an error says
-
-One sentence, then where. The first error only: later ones often follow from
-it.
-
-> **Your layout "work" has a mistake.** `size` of `lists` is "wide". It can be
-> a number of pixels, "rest", {"rest": 2} or {"content": 0.4}.
-> `layouts/work/layout.json`, line 12, column 17 (`root.children[0].size`)
-
-The words are messages with English and Japanese texts like all others
-(`languages/`). A type error carries the path, the line and the column,
-which `Problem` has only the line of (`model/mod.rs`). So a layout's error is
-a type of its own, and only it knows how to say itself.
-
 ## The schema
 
-`layouts/layout.schema.json`, beside the shipped layouts in
-the app's sources and built into the app, like the themes.
+Beside the shipped layouts in the app's sources, and built into the app like the
+themes. layout-reading.md says how it reaches the person's folder.
 
 *Options.* A) Written by hand, with a test that both agree (two places for
 each rule). B) Made from the Rust types the reader uses, by a derive, with
@@ -313,11 +266,11 @@ two for each.
 
 **Where the two differ.** Q4 wants a file that breaks a rule to fail both.
 
-- **Four rules only the reader has:** unique ids, `first` naming a child, a
-  field given twice, and the bounds on nodes, depth and bytes. JSON Schema
-  has no way to say them across a tree.
-- **Two things only the schema refuses:** a block kind and a field this
-  version doesn't know. The reader takes them, so that later files open (Q8).
+- **Rules only the reader has:** unique ids, `first` naming a child, a field
+  given twice, `min` over `max`, a `drag-edge` with nothing beside it, and the
+  bounds on nodes, depth and bytes. JSON Schema can't say them.
+- **What only the schema refuses:** a block kind and a field this version doesn't
+  know. The reader takes them, so that later files open (Q8).
   The schema marks them, because in an editor they are nearly always typing
   mistakes, and a later Yori brings a later schema.
 
@@ -337,13 +290,3 @@ A table test holds a file for each rule and says which of the two refuses it.
 - **A field's meaning and default never change** within a format. A golden
   copy of each release's shipped layouts is read by every later one, as
   `golden/0.1.1/layout.json` is for the saved state.
-
-## Writing
-
-Yori writes a layout only when asked ("Save to layout", "Duplicate", and the
-editor in T5x.5). It replaces the text of the values that changed, at the
-places the reader kept, and touches no other byte: order, spacing and unknown
-fields stay. It writes a new field after the node's last one. The result is
-read again before it is saved; if it doesn't give the tree meant, nothing is
-written. It is saved whole or not at all (`write_atomic`), and only if the
-file still holds what was last read; otherwise it says that the file changed.

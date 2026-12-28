@@ -1,0 +1,148 @@
+# Design T5x.2a: The saved state moves to `window-state.json`
+
+Gate: [M5x](../gates/M5x.md) · Status: **Draft**, reviewed once, not ready
+then; revised 2026-12-28 and not reviewed again
+
+Part of [layout-files.md](layout-files.md), and the first part to be built and
+merged. A person sees no change. Paths are in `crates/app/src`.
+
+## Promises
+
+1. **No window, tab, split or pin is lost** by the move, by a crash or a full
+   disk in it, or by going back a version and forward again.
+2. **No file this version can't read is ever written over**, as now.
+3. **What had to be guessed is said**, and what was replaced is kept.
+4. **One app writes the folder at a time**, on every system.
+
+## State
+
+Today `layout.json` in the app's state folder holds the windows and each solo
+session's tabs (`model/persist/`). An older version reads only that. Without
+it, it starts as on a first launch.
+
+*Options.* A) Rename it (going back loses every window and tab). B) Copy it once
+and leave the old one (going back gives the tabs of the day of the move). C)
+Write `window-state.json`, then `layout.json` with the same content, as a copy
+for older versions. **Recommended: C**: only it keeps promise 1. It costs a
+second small write, at most once a second.
+
+| File | Holds |
+|---|---|
+| `window-state.json` | Format 3, the new fields on each window, `save` and `copies` |
+| `layout.json` | The same, with `save` and no `copies` |
+| `window-state.lock` | Nothing. Locked while the app runs |
+| `window-state.<save>.json` | State replaced by a merge that had to guess. The newest three are kept |
+
+- **`save`** is a new random id for each save, the same in both files.
+- **`copies`** has up to two entries, each the `save` and SHA-256 of a
+  `layout.json`: the last known to be on the disk, and the one about to be
+  written.
+
+**Why an id and a hash.** An older version writes back keys it doesn't know,
+at the top too (`carried`, `persist/carry.rs`: `new.other = last.other`). So a
+file it wrote keeps our id: the id says which copy it *started from*, and
+the hash whether it changed it. The id makes every copy's bytes different, so a
+file restored to what it once said can't pass for an earlier copy.
+
+## Messages
+
+None between programs.
+
+## Transitions
+
+**The lock** comes first, before either file is read. Today the state is opened
+before the socket, whose answer is all that stops a second app
+(`ui/event_loop.rs`, `automation.rs`); two started together can both pass, and
+on Windows `serve` does nothing. The app takes the file lock the extensions'
+store uses (`File::try_lock`, `panel/runtime/storage.rs`), says "Yori is
+already running" if it can't, and holds it to its end. The system lets go of
+it in a crash.
+
+**Saving:** write `window-state.json` with both entries in `copies`; then
+`layout.json`. Each is whole or not at all, as `store::write` is.
+**If the first fails, the second isn't written**, so the copy never runs ahead.
+
+**At launch:**
+
+| `window-state.json` | `layout.json` | Then |
+|---|---|---|
+| none | none | First launch |
+| none | there | Read it. That is the whole migration: the next save writes both |
+| there | gone, or its hash is in `copies` | Read `window-state.json` |
+| there | changed, its `save` is `window-state.json`'s own | An older version was used on the latest copy: **merge** |
+| there | changed, any other `save` or none | An older version was used on a stale copy: **merge, guessing** |
+| there | can't be read | Read `window-state.json`, leave the copy alone, say so |
+| can't be read | can be read | Read `layout.json`, **write neither** in this run, say so |
+| can't be read | can't, or gone | As now: a fresh window, nothing saved, said |
+
+### Merging
+
+By window id, then by session.
+
+| | Used on the latest copy | On a stale copy (guessing) |
+|---|---|---|
+| A window in both | Size, place, tabs and sidebar from `layout.json`; layout, its changes and its terminals from `window-state.json` | The same |
+| Only in `window-state.json` | Kept if it had no tabs, which an older version can't hold (`close_empty_windows`). With tabs, the person closed it there: gone | Kept |
+| Only in `layout.json` | Kept: opened there | Kept |
+| A session's tabs | From `layout.json` | `window-state.json`'s, and those only `layout.json` has added |
+| Pins, order, folds, the star | From `layout.json` | From `layout.json`, and pins only `window-state.json` has added |
+| One tab in two windows | In `layout.json`'s | The same |
+
+A guess prefers too much to too little: a tab closed in the older version may
+come back, and one whose terminal has ended is dropped once its machine
+answers, as at any launch. Guessing keeps `window-state.json` as
+`window-state.<save>.json` before the next save, and says: "An older Yori was
+used with windows saved at 14:02. What you had since is put back, so a tab you
+closed may be there again."
+
+**While the copy can't be written**, the problems say so: "`layout.json`
+couldn't be written, so an older Yori would show your windows as they were at
+14:02." The next save tries again, and the line goes when it works.
+
+### Windows without tabs
+
+Today a window goes when it has no tab, if another is open
+(`close_empty_windows`, `workspace/windows.rs`, run at every rebuild). From
+now on:
+
+- A window closes **because its last tab went** (closed, or moved away) while
+  its layout has `panes`. Having none isn't a reason by itself.
+- **At the end of a restore**, a window whose saved tabs all failed to come
+  back closes, as now, if its layout has `panes` and it isn't the last. One
+  that was saved with no tabs stays.
+- **Its layout is missing or wrong at launch**: it shows Yori's, with the empty
+  card the panes have with no tab (`ui/scene/pane_card.rs`), and stays.
+- **Reset pressed there**, or a switch to a layout with `panes`: the same.
+
+Until T5x.2c no window can be without tabs, so this part only changes the rule.
+
+## How it fails
+
+- **A crash** before the first rename leaves both old; between the two, a new
+  file and the earlier copy, whose hash is in `copies`. After both, both new.
+- **A crash while merging:** nothing is written until the next save, and the
+  replaced state is set aside first.
+- **A full disk:** above. If the state can't be set aside, nothing is saved
+  until it can, and that is said.
+- **An older version running at the same time** doesn't know the lock. The
+  socket stops the second app on Linux and macOS. On Windows nothing does, and
+  nothing here can; the next launch merges.
+- **The end of the copy** is a later decision, for when no supported version
+  reads `layout.json`. Until then the name is still on the disk, in another
+  folder than any layout. The gate's Q3 wanted no name to mean two files, and
+  this is the exception.
+
+## Tests
+
+- Every row of the launch table and of the merge, as pure functions of two
+  texts.
+- The last release's own binary: it opens the copy, moves a tab, closes a
+  window and quits; then this version opens. Again with a window without
+  tabs, and with a copy made stale by a write that failed.
+- A crash after each write and each rename. Bytes restored by hand.
+- `golden/0.1.1/layout.json` still reads, and formats 1 and 2.
+- Two apps started together, on each system: one runs.
+- By hand on Windows: the lock, and going back to the last release.
+
+**Its scenario** is new and is numbered when it is built: windows and splits
+survive the last release's app and this one's, turn about.
