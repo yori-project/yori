@@ -1,0 +1,252 @@
+Rect { rect: Rect { x: 17.0, y: 70.0, w: 36.0, h: 36.0 }, fill: Rgba { r: 215, g: 242, b: 90, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 10.0 }
+Text { x: 31.0, baseline: 91.0, face: UiSemibold, size: 13.0, spacing: 0.0, colour: Rgba { r: 17, g: 20, b: 7, a: 255 }, text: Shown { text: "y", origin: Theirs, cut: false } }
+Rect { rect: Rect { x: 17.0, y: 114.0, w: 36.0, h: 36.0 }, fill: Rgba { r: 22, g: 23, b: 25, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 10.0 }
+Rect { rect: Rect { x: 29.333334, y: 126.666664, w: 11.333334, h: 7.666667 }, fill: Rgba { r: 0, g: 0, b: 0, a: 0 }, border: Rgba { r: 76, g: 195, b: 138, a: 255 }, border_width: 1.5, radius: 1.3333334 }
+Line { from: (35.0, 134.33333), to: (35.0, 137.0), width: 1.5, colour: Rgba { r: 76, g: 195, b: 138, a: 255 } }
+Line { from: (32.333332, 137.0), to: (37.666668, 137.0), width: 1.5, colour: Rgba { r: 76, g: 195, b: 138, a: 255 } }
+Triangle { points: [(46.5, 117.65), (46.5, 114.125), (47.5125, 116.225)], colour: Rgba { r: 215, g: 242, b: 90, a: 204 } }
+Triangle { points: [(46.5, 117.65), (47.5125, 116.225), (49.8, 116.5625)], colour: Rgba { r: 215, g: 242, b: 90, a: 204 } }
+Triangle { points: [(46.5, 117.65), (49.8, 116.5625), (48.15, 118.175)], colour: Rgba { r: 215, g: 242, b: 90, a: 204 } }
+Triangle { points: [(46.5, 117.65), (48.15, 118.175), (48.525, 120.4625)], colour: Rgba { r: 215, g: 242, b: 90, a: 204 } }
+Triangle { points: [(46.5, 117.65), (48.525, 120.4625), (46.5, 119.375)], colour: Rgba { r: 215, g: 242, b: 90, a: 204 } }
+Triangle { points: [(46.5, 117.65), (46.5, 119.375), (44.475, 120.4625)], colour: Rgba { r: 215, g: 242, b: 90, a: 204 } }
+Triangle { points: [(46.5, 117.65), (44.475, 120.4625), (44.85, 118.175)], colour: Rgba { r: 215, g: 242, b: 90, a: 204 } }
+Triangle { points: [(46.5, 117.65), (44.85, 118.175), (43.2, 116.5625)], colour: Rgba { r: 215, g: 242, b: 90, a: 204 } }
+Triangle { points: [(46.5, 117.65), (43.2, 116.5625), (45.4875, 116.225)], colour: Rgba { r: 215, g: 242, b: 90, a: 204 } }
+Triangle { points: [(46.5, 117.65), (45.4875, 116.225), (46.5, 114.125)], colour: Rgba { r: 215, g: 242, b: 90, a: 204 } }
+Rect { rect: Rect { x: 17.0, y: 154.0, w: 36.0, h: 36.0 }, fill: Rgba { r: 22, g: 23, b: 25, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 10.0 }
+Rect { rect: Rect { x: 29.666666, y: 156.33333, w: 10.666667, h: 5.0 }, fill: Rgba { r: 0, g: 0, b: 0, a: 0 }, border: Rgba { r: 76, g: 195, b: 138, a: 255 }, border_width: 1.5, radius: 1.3333334 }
+Rect { rect: Rect { x: 29.666666, y: 162.66667, w: 10.666667, h: 5.0 }, fill: Rgba { r: 0, g: 0, b: 0, a: 0 }, border: Rgba { r: 76, g: 195, b: 138, a: 255 }, border_width: 1.5, radius: 1.3333334 }
+Rect { rect: Rect { x: 31.499998, y: 158.0, w: 1.6666667, h: 1.6666667 }, fill: Rgba { r: 76, g: 195, b: 138, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 0.8333334 }
+Rect { rect: Rect { x: 31.499998, y: 164.33334, w: 1.6666667, h: 1.6666667 }, fill: Rgba { r: 76, g: 195, b: 138, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 0.8333334 }
+Text { x: 28.0, baseline: 180.0, face: UiSemibold, size: 11.0, spacing: 0.0, colour: Rgba { r: 212, g: 213, b: 216, a: 255 }, text: Shown { text: "bu", origin: Theirs, cut: false } }
+Rect { rect: Rect { x: 17.0, y: 194.0, w: 36.0, h: 36.0 }, fill: Rgba { r: 22, g: 23, b: 25, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 10.0 }
+Rect { rect: Rect { x: 29.666666, y: 196.33333, w: 10.666667, h: 5.0 }, fill: Rgba { r: 0, g: 0, b: 0, a: 0 }, border: Rgba { r: 107, g: 110, b: 117, a: 255 }, border_width: 1.5, radius: 1.3333334 }
+Rect { rect: Rect { x: 29.666666, y: 202.66667, w: 10.666667, h: 5.0 }, fill: Rgba { r: 0, g: 0, b: 0, a: 0 }, border: Rgba { r: 107, g: 110, b: 117, a: 255 }, border_width: 1.5, radius: 1.3333334 }
+Rect { rect: Rect { x: 31.499998, y: 198.0, w: 1.6666667, h: 1.6666667 }, fill: Rgba { r: 107, g: 110, b: 117, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 0.8333334 }
+Rect { rect: Rect { x: 31.499998, y: 204.33334, w: 1.6666667, h: 1.6666667 }, fill: Rgba { r: 107, g: 110, b: 117, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 0.8333334 }
+Text { x: 30.0, baseline: 220.0, face: UiSemibold, size: 11.0, spacing: 0.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 }, text: Shown { text: "ol", origin: Theirs, cut: false } }
+Rect { rect: Rect { x: 17.0, y: 723.0, w: 36.0, h: 36.0 }, fill: Rgba { r: 22, g: 23, b: 25, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 10.0 }
+Rect { rect: Rect { x: 31.208334, y: 727.625, w: 4.083333, h: 4.083333 }, fill: Rgba { r: 0, g: 0, b: 0, a: 0 }, border: Rgba { r: 143, g: 145, b: 150, a: 255 }, border_width: 1.2, radius: 2.0416665 }
+Rect { rect: Rect { x: 35.875, y: 727.9167, w: 3.5, h: 3.5 }, fill: Rgba { r: 0, g: 0, b: 0, a: 0 }, border: Rgba { r: 143, g: 145, b: 150, a: 255 }, border_width: 1.2, radius: 1.75 }
+Line { from: (29.75, 736.6667), to: (33.25, 733.4583), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (33.25, 733.4583), to: (36.75, 736.6667), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (37.625, 733.1667), to: (40.25, 736.0833), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Text { x: 33.0, baseline: 752.0, face: Ui, size: 11.0, spacing: 0.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 }, text: Shown { text: "1", origin: Theirs, cut: false } }
+Rect { rect: Rect { x: 17.0, y: 763.0, w: 36.0, h: 36.0 }, fill: Rgba { r: 22, g: 23, b: 25, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 10.0 }
+Rect { rect: Rect { x: 30.333334, y: 767.9167, w: 9.333333, h: 8.166666 }, fill: Rgba { r: 0, g: 0, b: 0, a: 0 }, border: Rgba { r: 143, g: 145, b: 150, a: 255 }, border_width: 1.2, radius: 2.3333333 }
+Rect { rect: Rect { x: 32.783333, y: 771.24164, w: 1.5166665, h: 1.5166665 }, fill: Rgba { r: 143, g: 145, b: 150, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 0.75833327 }
+Rect { rect: Rect { x: 35.699997, y: 771.24164, w: 1.5166665, h: 1.5166665 }, fill: Rgba { r: 143, g: 145, b: 150, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 0.75833327 }
+Text { x: 32.0, baseline: 792.0, face: Ui, size: 11.0, spacing: 0.0, colour: Rgba { r: 255, g: 138, b: 138, a: 255 }, text: Shown { text: "3", origin: Theirs, cut: false } }
+Rect { rect: Rect { x: 17.0, y: 807.0, w: 36.0, h: 36.0 }, fill: Rgba { r: 22, g: 23, b: 25, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 10.0 }
+Line { from: (30.625, 825.0), to: (39.375, 825.0), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (35.0, 820.625), to: (35.0, 829.375), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Rect { rect: Rect { x: 17.0, y: 847.0, w: 36.0, h: 36.0 }, fill: Rgba { r: 22, g: 23, b: 25, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 10.0 }
+Line { from: (39.47814, 863.61475), to: (41.4679, 863.8898), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (41.4679, 863.8898), to: (41.4679, 866.1102), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (41.4679, 866.1102), to: (39.47814, 866.38525), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (39.47814, 866.38525), to: (39.14604, 867.187), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (39.14604, 867.187), to: (40.358566, 868.78845), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (40.358566, 868.78845), to: (38.788425, 870.3586), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (38.788425, 870.3586), to: (37.187004, 869.14606), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (37.187004, 869.14606), to: (36.38525, 869.47815), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (36.38525, 869.47815), to: (36.11026, 871.4679), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (36.11026, 871.4679), to: (33.88974, 871.4679), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (33.88974, 871.4679), to: (33.61475, 869.47815), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (33.61475, 869.47815), to: (32.812996, 869.14606), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (32.812996, 869.14606), to: (31.211576, 870.3586), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (31.211576, 870.3586), to: (29.641432, 868.78845), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (29.641432, 868.78845), to: (30.853956, 867.187), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (30.853956, 867.187), to: (30.52186, 866.38525), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (30.52186, 866.38525), to: (28.5321, 866.1102), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (28.5321, 866.1102), to: (28.5321, 863.8897), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (28.5321, 863.8897), to: (30.52186, 863.61475), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (30.52186, 863.61475), to: (30.853958, 862.813), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (30.853958, 862.813), to: (29.641434, 861.21155), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (29.641434, 861.21155), to: (31.211576, 859.6414), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (31.211576, 859.6414), to: (32.813, 860.85394), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (32.813, 860.85394), to: (33.61475, 860.52185), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (33.61475, 860.52185), to: (33.88974, 858.5321), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (33.88974, 858.5321), to: (36.11026, 858.5321), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (36.11026, 858.5321), to: (36.38525, 860.52185), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (36.38525, 860.52185), to: (37.187004, 860.85394), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (37.187004, 860.85394), to: (38.788425, 859.6414), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (38.788425, 859.6414), to: (40.35857, 861.21155), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (40.35857, 861.21155), to: (39.146046, 862.813), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (39.146046, 862.813), to: (39.47814, 863.61475), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Rect { rect: Rect { x: 32.525, y: 862.525, w: 4.95, h: 4.95 }, fill: Rgba { r: 0, g: 0, b: 0, a: 0 }, border: Rgba { r: 143, g: 145, b: 150, a: 255 }, border_width: 1.2, radius: 2.475 }
+Rect { rect: Rect { x: 70.0, y: 17.0, w: 127.9915, h: 36.0 }, fill: Rgba { r: 22, g: 23, b: 25, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 18.0 }
+Clip(Some(Rect { x: 83.0, y: 20.0, w: 1254.998, h: 30.0 }))
+Clip(Some(Rect { x: 70.0, y: 17.0, w: 1267.998, h: 36.0 }))
+Rect { rect: Rect { x: 73.0, y: 20.0, w: 83.9915, h: 30.0 }, fill: Rgba { r: 9, g: 9, b: 11, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 15.0 }
+Clip(Some(Rect { x: 83.0, y: 20.0, w: 1254.998, h: 30.0 }))
+Text { x: 85.0, baseline: 39.0, face: Ui, size: 11.0, spacing: 0.0, colour: Rgba { r: 212, g: 213, b: 216, a: 255 }, text: Shown { text: "term3", origin: Theirs, cut: false } }
+Rect { rect: Rect { x: 122.9915, y: 22.0, w: 32.0, h: 26.0 }, fill: Rgba { r: 215, g: 242, b: 90, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 13.0 }
+Line { from: (134.4915, 31.25), to: (138.4915, 35.0), width: 1.2, colour: Rgba { r: 17, g: 20, b: 7, a: 255 } }
+Line { from: (138.4915, 35.0), to: (134.4915, 38.75), width: 1.2, colour: Rgba { r: 17, g: 20, b: 7, a: 255 } }
+Line { from: (139.4915, 38.75), to: (143.7415, 38.75), width: 1.2, colour: Rgba { r: 17, g: 20, b: 7, a: 255 } }
+Clip(None)
+Line { from: (167.4915, 35.0), to: (176.4915, 35.0), width: 1.3, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (171.9915, 30.5), to: (171.9915, 39.5), width: 1.3, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Rect { rect: Rect { x: 1371.998, y: 17.0, w: 51.002, h: 36.0 }, fill: Rgba { r: 22, g: 23, b: 25, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 1.0, radius: 18.0 }
+Rect { rect: Rect { x: 1381.8981, y: 30.4, w: 8.2, h: 8.2 }, fill: Rgba { r: 0, g: 0, b: 0, a: 0 }, border: Rgba { r: 176, g: 178, b: 182, a: 255 }, border_width: 1.2, radius: 4.1 }
+Line { from: (1390.498, 39.0), to: (1388.748, 37.25), width: 1.2, colour: Rgba { r: 176, g: 178, b: 182, a: 255 } }
+Text { x: 1398.998, baseline: 40.0, face: Ui, size: 12.0, spacing: 0.0, colour: Rgba { r: 176, g: 178, b: 182, a: 255 }, text: Shown { text: "⌘K", origin: Theirs, cut: false } }
+Rect { rect: Rect { x: 70.0, y: 70.0, w: 492.0, h: 813.0 }, fill: Rgba { r: 27, g: 28, b: 31, a: 255 }, border: Rgba { r: 177, g: 199, b: 78, a: 255 }, border_width: 1.0, radius: 14.0 }
+Rect { rect: Rect { x: 71.0, y: 111.0, w: 490.0, h: 1.0 }, fill: Rgba { r: 35, g: 37, b: 40, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 0.0 }
+Rect { rect: Rect { x: 344.0, y: 76.0, w: 209.0, h: 30.0 }, fill: Rgba { r: 35, g: 36, b: 38, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 15.0 }
+Line { from: (535.0, 88.0), to: (541.0, 94.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (541.0, 88.0), to: (535.0, 94.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (508.0, 89.5), to: (508.0, 87.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (508.0, 87.0), to: (510.5, 87.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (508.0, 87.0), to: (511.0, 90.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (516.0, 92.5), to: (516.0, 95.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (516.0, 95.0), to: (513.5, 95.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (516.0, 95.0), to: (513.0, 92.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Rect { rect: Rect { x: 481.0, y: 86.5, w: 10.0, h: 9.0 }, fill: Rgba { r: 0, g: 0, b: 0, a: 0 }, border: Rgba { r: 143, g: 145, b: 150, a: 255 }, border_width: 1.0, radius: 2.0 }
+Line { from: (486.0, 87.0), to: (486.0, 95.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Rect { rect: Rect { x: 455.5, y: 86.5, w: 9.0, h: 9.0 }, fill: Rgba { r: 0, g: 0, b: 0, a: 0 }, border: Rgba { r: 143, g: 145, b: 150, a: 255 }, border_width: 1.0, radius: 4.5 }
+Line { from: (456.0, 91.0), to: (464.0, 91.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (460.0, 87.0), to: (460.0, 95.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Rect { rect: Rect { x: 457.7, y: 86.5, w: 4.6, h: 9.0 }, fill: Rgba { r: 0, g: 0, b: 0, a: 0 }, border: Rgba { r: 143, g: 145, b: 150, a: 255 }, border_width: 1.0, radius: 2.3 }
+Rect { rect: Rect { x: 430.0, y: 86.5, w: 5.0, h: 5.0 }, fill: Rgba { r: 0, g: 0, b: 0, a: 0 }, border: Rgba { r: 143, g: 145, b: 150, a: 255 }, border_width: 1.0, radius: 2.5 }
+Line { from: (429.0, 95.5), to: (429.3, 94.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (429.3, 94.0), to: (430.25, 92.9), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (430.25, 92.9), to: (432.5, 92.4), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (432.5, 92.4), to: (434.75, 92.9), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (434.75, 92.9), to: (435.7, 94.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (435.7, 94.0), to: (436.0, 95.5), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (437.5, 89.0), to: (437.5, 92.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (436.0, 90.5), to: (439.0, 90.5), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (405.08334, 93.916664), to: (405.08334, 95.666664), width: 1.1666666, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (405.08334, 95.666664), to: (407.41666, 93.916664), width: 1.1666666, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Rect { rect: Rect { x: 402.75, y: 86.916664, w: 10.5, h: 7.0 }, fill: Rgba { r: 0, g: 0, b: 0, a: 0 }, border: Rgba { r: 143, g: 145, b: 150, a: 255 }, border_width: 1.1666666, radius: 1.1666666 }
+Rect { rect: Rect { x: 346.0, y: 78.0, w: 49.0, h: 26.0 }, fill: Rgba { r: 53, g: 54, b: 56, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 13.0 }
+Line { from: (355.625, 86.9375), to: (359.95834, 91.0), width: 1.2, colour: Rgba { r: 242, g: 242, b: 239, a: 255 } }
+Line { from: (359.95834, 91.0), to: (355.625, 95.0625), width: 1.2, colour: Rgba { r: 242, g: 242, b: 239, a: 255 } }
+Line { from: (361.04166, 95.0625), to: (365.64584, 95.0625), width: 1.2, colour: Rgba { r: 242, g: 242, b: 239, a: 255 } }
+Rect { rect: Rect { x: 373.0, y: 82.0, w: 18.0, h: 18.0 }, fill: Rgba { r: 215, g: 242, b: 90, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 9.0 }
+Text { x: 380.0, baseline: 95.0, face: UiSemibold, size: 11.0, spacing: 0.0, colour: Rgba { r: 17, g: 20, b: 7, a: 255 }, text: Shown { text: "1", origin: Theirs, cut: false } }
+Rect { rect: Rect { x: 81.0, y: 79.0, w: 24.0, h: 24.0 }, fill: Rgba { r: 39, g: 40, b: 42, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 8.0 }
+Line { from: (88.875, 87.5625), to: (92.541664, 91.0), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (92.541664, 91.0), to: (88.875, 94.4375), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (93.458336, 94.4375), to: (97.354164, 94.4375), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Rect { rect: Rect { x: 113.0, y: 87.0, w: 8.0, h: 8.0 }, fill: Rgba { r: 76, g: 138, b: 108, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 4.0 }
+Text { x: 129.0, baseline: 96.0, face: UiSemibold, size: 12.0, spacing: 0.0, colour: Rgba { r: 242, g: 242, b: 239, a: 255 }, text: Shown { text: "sh", origin: Theirs, cut: false } }
+Rect { rect: Rect { x: 71.0, y: 112.0, w: 490.0, h: 770.0 }, fill: Rgba { r: 0, g: 0, b: 0, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 0.0 }
+Glyph { x: 80.0, baseline: 133.0, font: FontId(6), glyph: 965, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 80.0, y: 118.0, w: 472.0, h: 740.0 }) }
+Glyph { x: 96.0, baseline: 133.0, font: FontId(6), glyph: 282, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 80.0, y: 118.0, w: 472.0, h: 740.0 }) }
+Glyph { x: 104.0, baseline: 133.0, font: FontId(6), glyph: 189, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 80.0, y: 118.0, w: 472.0, h: 740.0 }) }
+Glyph { x: 112.0, baseline: 133.0, font: FontId(6), glyph: 272, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 80.0, y: 118.0, w: 472.0, h: 740.0 }) }
+Glyph { x: 120.0, baseline: 133.0, font: FontId(6), glyph: 225, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 80.0, y: 118.0, w: 472.0, h: 740.0 }) }
+Glyph { x: 80.0, baseline: 153.0, font: FontId(6), glyph: 189, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 80.0, y: 118.0, w: 472.0, h: 740.0 }) }
+Glyph { x: 88.0, baseline: 153.0, font: FontId(6), glyph: 275, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 80.0, y: 118.0, w: 472.0, h: 740.0 }) }
+Glyph { x: 96.0, baseline: 153.0, font: FontId(6), glyph: 275, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 80.0, y: 118.0, w: 472.0, h: 740.0 }) }
+Glyph { x: 112.0, baseline: 153.0, font: FontId(6), glyph: 214, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 80.0, y: 118.0, w: 472.0, h: 740.0 }) }
+Glyph { x: 120.0, baseline: 153.0, font: FontId(6), glyph: 337, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 80.0, y: 118.0, w: 472.0, h: 740.0 }) }
+Glyph { x: 128.0, baseline: 153.0, font: FontId(6), glyph: 255, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 80.0, y: 118.0, w: 472.0, h: 740.0 }) }
+Glyph { x: 136.0, baseline: 153.0, font: FontId(6), glyph: 275, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 80.0, y: 118.0, w: 472.0, h: 740.0 }) }
+Glyph { x: 144.0, baseline: 153.0, font: FontId(6), glyph: 332, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 80.0, y: 118.0, w: 472.0, h: 740.0 }) }
+Glyph { x: 80.0, baseline: 173.0, font: FontId(6), glyph: 965, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 80.0, y: 118.0, w: 472.0, h: 740.0 }) }
+Rect { rect: Rect { x: 96.0, y: 158.0, w: 8.0, h: 20.0 }, fill: Rgba { r: 255, g: 255, b: 255, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 0.0 }
+Rect { rect: Rect { x: 567.0, y: 70.0, w: 491.0, h: 813.0 }, fill: Rgba { r: 27, g: 28, b: 31, a: 255 }, border: Rgba { r: 42, g: 44, b: 48, a: 255 }, border_width: 1.0, radius: 14.0 }
+Rect { rect: Rect { x: 568.0, y: 111.0, w: 489.0, h: 1.0 }, fill: Rgba { r: 35, g: 37, b: 40, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 0.0 }
+Rect { rect: Rect { x: 889.0, y: 76.0, w: 160.0, h: 30.0 }, fill: Rgba { r: 35, g: 36, b: 38, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 15.0 }
+Line { from: (1031.0, 88.0), to: (1037.0, 94.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (1037.0, 88.0), to: (1031.0, 94.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (1004.0, 89.5), to: (1004.0, 87.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (1004.0, 87.0), to: (1006.5, 87.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (1004.0, 87.0), to: (1007.0, 90.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (1012.0, 92.5), to: (1012.0, 95.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (1012.0, 95.0), to: (1009.5, 95.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (1012.0, 95.0), to: (1009.0, 92.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Rect { rect: Rect { x: 977.0, y: 86.5, w: 10.0, h: 9.0 }, fill: Rgba { r: 0, g: 0, b: 0, a: 0 }, border: Rgba { r: 143, g: 145, b: 150, a: 255 }, border_width: 1.0, radius: 2.0 }
+Line { from: (982.0, 87.0), to: (982.0, 95.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Rect { rect: Rect { x: 951.5, y: 86.5, w: 9.0, h: 9.0 }, fill: Rgba { r: 0, g: 0, b: 0, a: 0 }, border: Rgba { r: 143, g: 145, b: 150, a: 255 }, border_width: 1.0, radius: 4.5 }
+Line { from: (952.0, 91.0), to: (960.0, 91.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (956.0, 87.0), to: (956.0, 95.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Rect { rect: Rect { x: 953.7, y: 86.5, w: 4.6, h: 9.0 }, fill: Rgba { r: 0, g: 0, b: 0, a: 0 }, border: Rgba { r: 143, g: 145, b: 150, a: 255 }, border_width: 1.0, radius: 2.3 }
+Rect { rect: Rect { x: 926.0, y: 86.5, w: 5.0, h: 5.0 }, fill: Rgba { r: 0, g: 0, b: 0, a: 0 }, border: Rgba { r: 143, g: 145, b: 150, a: 255 }, border_width: 1.0, radius: 2.5 }
+Line { from: (925.0, 95.5), to: (925.3, 94.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (925.3, 94.0), to: (926.25, 92.9), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (926.25, 92.9), to: (928.5, 92.4), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (928.5, 92.4), to: (930.75, 92.9), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (930.75, 92.9), to: (931.7, 94.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (931.7, 94.0), to: (932.0, 95.5), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (933.5, 89.0), to: (933.5, 92.0), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (932.0, 90.5), to: (935.0, 90.5), width: 1.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (901.0833, 93.916664), to: (901.0833, 95.666664), width: 1.1666666, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (901.0833, 95.666664), to: (903.4167, 93.916664), width: 1.1666666, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Rect { rect: Rect { x: 898.75, y: 86.916664, w: 10.5, h: 7.0 }, fill: Rgba { r: 0, g: 0, b: 0, a: 0 }, border: Rgba { r: 143, g: 145, b: 150, a: 255 }, border_width: 1.1666666, radius: 1.1666666 }
+Rect { rect: Rect { x: 578.0, y: 79.0, w: 24.0, h: 24.0 }, fill: Rgba { r: 39, g: 40, b: 42, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 8.0 }
+Line { from: (585.875, 87.5625), to: (589.5417, 91.0), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (589.5417, 91.0), to: (585.875, 94.4375), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Line { from: (590.4583, 94.4375), to: (594.3542, 94.4375), width: 1.2, colour: Rgba { r: 143, g: 145, b: 150, a: 255 } }
+Rect { rect: Rect { x: 610.0, y: 87.0, w: 8.0, h: 8.0 }, fill: Rgba { r: 76, g: 138, b: 108, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 4.0 }
+Text { x: 626.0, baseline: 96.0, face: UiSemibold, size: 12.0, spacing: 0.0, colour: Rgba { r: 242, g: 242, b: 239, a: 255 }, text: Shown { text: "sh", origin: Theirs, cut: false } }
+Rect { rect: Rect { x: 568.0, y: 112.0, w: 489.0, h: 770.0 }, fill: Rgba { r: 0, g: 0, b: 0, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 0.0 }
+Glyph { x: 577.0, baseline: 133.0, font: FontId(6), glyph: 965, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 577.0, y: 118.0, w: 464.0, h: 740.0 }) }
+Glyph { x: 593.0, baseline: 133.0, font: FontId(6), glyph: 282, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 577.0, y: 118.0, w: 464.0, h: 740.0 }) }
+Glyph { x: 601.0, baseline: 133.0, font: FontId(6), glyph: 189, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 577.0, y: 118.0, w: 464.0, h: 740.0 }) }
+Glyph { x: 609.0, baseline: 133.0, font: FontId(6), glyph: 272, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 577.0, y: 118.0, w: 464.0, h: 740.0 }) }
+Glyph { x: 617.0, baseline: 133.0, font: FontId(6), glyph: 225, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 577.0, y: 118.0, w: 464.0, h: 740.0 }) }
+Glyph { x: 577.0, baseline: 153.0, font: FontId(6), glyph: 189, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 577.0, y: 118.0, w: 464.0, h: 740.0 }) }
+Glyph { x: 585.0, baseline: 153.0, font: FontId(6), glyph: 275, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 577.0, y: 118.0, w: 464.0, h: 740.0 }) }
+Glyph { x: 593.0, baseline: 153.0, font: FontId(6), glyph: 275, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 577.0, y: 118.0, w: 464.0, h: 740.0 }) }
+Glyph { x: 609.0, baseline: 153.0, font: FontId(6), glyph: 214, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 577.0, y: 118.0, w: 464.0, h: 740.0 }) }
+Glyph { x: 617.0, baseline: 153.0, font: FontId(6), glyph: 337, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 577.0, y: 118.0, w: 464.0, h: 740.0 }) }
+Glyph { x: 625.0, baseline: 153.0, font: FontId(6), glyph: 255, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 577.0, y: 118.0, w: 464.0, h: 740.0 }) }
+Glyph { x: 633.0, baseline: 153.0, font: FontId(6), glyph: 275, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 577.0, y: 118.0, w: 464.0, h: 740.0 }) }
+Glyph { x: 641.0, baseline: 153.0, font: FontId(6), glyph: 332, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 577.0, y: 118.0, w: 464.0, h: 740.0 }) }
+Glyph { x: 577.0, baseline: 173.0, font: FontId(6), glyph: 965, size: 13.0, colour: Rgba { r: 255, g: 255, b: 255, a: 255 }, clip: Some(Rect { x: 577.0, y: 118.0, w: 464.0, h: 740.0 }) }
+Rect { rect: Rect { x: 593.0, y: 158.0, w: 8.0, h: 20.0 }, fill: Rgba { r: 255, g: 255, b: 255, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 0.0 }
+Rect { rect: Rect { x: 1063.0, y: 70.0, w: 360.0, h: 813.0 }, fill: Rgba { r: 27, g: 28, b: 31, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 14.0 }
+Rect { rect: Rect { x: 1383.0, y: 89.0, w: 28.0, h: 28.0 }, fill: Rgba { r: 39, g: 41, b: 45, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 14.0 }
+Line { from: (1391.708, 97.708), to: (1402.292, 108.292), width: 1.68, colour: Rgba { r: 242, g: 242, b: 239, a: 255 } }
+Line { from: (1402.292, 97.708), to: (1391.708, 108.292), width: 1.68, colour: Rgba { r: 242, g: 242, b: 239, a: 255 } }
+Rect { rect: Rect { x: 1330.856, y: 89.0, w: 46.144, h: 28.0 }, fill: Rgba { r: 39, g: 41, b: 45, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 14.0 }
+Text { x: 1338.856, baseline: 108.0, face: UiMedium, size: 12.0, spacing: 0.0, colour: Rgba { r: 242, g: 242, b: 239, a: 255 }, text: Shown { text: "Open", origin: Message { name: "words.open", values: [] }, cut: false } }
+Rect { rect: Rect { x: 1287.5559, y: 89.0, w: 37.3, h: 28.0 }, fill: Rgba { r: 39, g: 41, b: 45, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 14.0 }
+Text { x: 1295.5559, baseline: 108.0, face: UiMedium, size: 12.0, spacing: 0.0, colour: Rgba { r: 242, g: 242, b: 239, a: 255 }, text: Shown { text: "End", origin: Message { name: "ending.end", values: [] }, cut: false } }
+Text { x: 1075.0, baseline: 99.0, face: UiSemibold, size: 14.0, spacing: 0.0, colour: Rgba { r: 242, g: 242, b: 239, a: 255 }, text: Shown { text: "helper", origin: Theirs, cut: false } }
+Text { x: 1075.0, baseline: 118.0, face: Ui, size: 11.5, spacing: 0.0, colour: Rgba { r: 143, g: 145, b: 150, a: 255 }, text: Shown { text: "read-only · running", origin: Message { name: "words.joined", values: [(0..9, Message { name: "files.read_only", values: [] }), (13..20, Message { name: "shells.running", values: [] })] }, cut: false } }
+Rect { rect: Rect { x: 1063.0, y: 132.0, w: 360.0, h: 1.0 }, fill: Rgba { r: 35, g: 37, b: 40, a: 255 }, border: Rgba { r: 0, g: 0, b: 0, a: 0 }, border_width: 0.0, radius: 0.0 }
+Text { x: 1073.0, baseline: 155.0, face: Mono, size: 11.44, spacing: 0.0, colour: Rgba { r: 212, g: 213, b: 216, a: 255 }, text: Shown { text: "booting", origin: Theirs, cut: false } }
+Text { x: 1073.0, baseline: 171.0, face: Mono, size: 11.44, spacing: 0.0, colour: Rgba { r: 212, g: 213, b: 216, a: 255 }, text: Shown { text: "listening on :3000", origin: Theirs, cut: false } }
+Rect { x: 0.0, y: 0.0, w: 57.0, h: 70.0 } MoveWindow ""
+Rect { x: 17.0, y: 70.0, w: 36.0, h: 36.0 } ToggleSidebar "Open the sidebar ⇧⌘B"
+Rect { x: 17.0, y: 114.0, w: 36.0, h: 36.0 } RailMachine(MachineId("0101010101010101")) "This machine"
+Rect { x: 17.0, y: 154.0, w: 36.0, h: 36.0 } RailMachine(MachineId("0303030303030303")) "build · direct · 192.0.2.7 · 18 ms"
+Rect { x: 17.0, y: 194.0, w: 36.0, h: 36.0 } RailMachine(MachineId("0505050505050505")) "old-laptop"
+Rect { x: 17.0, y: 723.0, w: 36.0, h: 36.0 } RailShared "Shared with you · 1"
+Rect { x: 17.0, y: 763.0, w: 36.0, h: 36.0 } RailAgents "Agents · 3, 1 need you"
+Rect { x: 17.0, y: 807.0, w: 36.0, h: 36.0 } AddMachine "Add a machine"
+Rect { x: 17.0, y: 847.0, w: 36.0, h: 36.0 } Settings "Settings ⌘,"
+Rect { x: 83.0, y: 22.0, w: 35.9915, h: 26.0 } GroupLabel(TabId(2)) "term3"
+Rect { x: 122.9915, y: 22.0, w: 32.0, h: 26.0 } Tab(TabId(2), 0) "term3"
+Rect { x: 158.9915, y: 22.0, w: 26.0, h: 26.0 } NewTab "New tab ⌥⌘T"
+Rect { x: 184.9915, y: 0.0, w: 1255.0085, h: 50.0 } MoveWindow ""
+Rect { x: 1371.998, y: 17.0, w: 51.002, h: 36.0 } Jump "Jump anywhere ⌘K"
+Rect { x: 70.0, y: 70.0, w: 492.0, h: 813.0 } Pane(PaneId(3)) ""
+Rect { x: 71.0, y: 71.0, w: 490.0, h: 40.0 } PaneBar(PaneId(3)) ""
+Rect { x: 525.0, y: 78.0, w: 26.0, h: 26.0 } Close(PaneId(3)) "Close pane ⌘W"
+Rect { x: 499.0, y: 78.0, w: 26.0, h: 26.0 } Zoom(PaneId(3)) "Zoom ⇧⌘Enter"
+Rect { x: 473.0, y: 78.0, w: 26.0, h: 26.0 } Split(PaneId(3)) "Split ⌘D"
+Rect { x: 447.0, y: 78.0, w: 26.0, h: 26.0 } SplitBrowser(PaneId(3)) "Split browser"
+Rect { x: 421.0, y: 78.0, w: 26.0, h: 26.0 } Invite(PaneId(3)) "Invite people ⌘S"
+Rect { x: 395.0, y: 78.0, w: 26.0, h: 26.0 } ChatButton(PaneId(3)) "Chat ⇧⌘C"
+Rect { x: 346.0, y: 78.0, w: 49.0, h: 26.0 } Shells(Button(PaneId(3))) "Shells: 1 running"
+Rect { x: 567.0, y: 70.0, w: 491.0, h: 813.0 } Pane(PaneId(4)) ""
+Rect { x: 568.0, y: 71.0, w: 489.0, h: 40.0 } PaneBar(PaneId(4)) ""
+Rect { x: 1021.0, y: 78.0, w: 26.0, h: 26.0 } Close(PaneId(4)) "Close pane ⌘W"
+Rect { x: 995.0, y: 78.0, w: 26.0, h: 26.0 } Zoom(PaneId(4)) "Zoom ⇧⌘Enter"
+Rect { x: 969.0, y: 78.0, w: 26.0, h: 26.0 } Split(PaneId(4)) "Split ⌘D"
+Rect { x: 943.0, y: 78.0, w: 26.0, h: 26.0 } SplitBrowser(PaneId(4)) "Split browser"
+Rect { x: 917.0, y: 78.0, w: 26.0, h: 26.0 } Invite(PaneId(4)) "Invite people ⌘S"
+Rect { x: 891.0, y: 78.0, w: 26.0, h: 26.0 } ChatButton(PaneId(4)) "Chat ⇧⌘C"
+Rect { x: 1383.0, y: 89.0, w: 28.0, h: 28.0 } Shells(Close) "Close shells"
+Rect { x: 1330.856, y: 89.0, w: 46.144, h: 28.0 } Shells(Open) "Open shell in a pane"
+Rect { x: 1287.5559, y: 89.0, w: 37.3, h: 28.0 } Shells(EndViewed) "End helper"
+Rect { x: 1063.0, y: 133.0, w: 360.0, h: 750.0 } Shells(Body) ""
+Rect { x: 562.0, y: 70.0, w: 5.0, h: 813.0 } Divider([], Right) ""
+Rect { x: 54.0, y: 0.0, w: 6.0, h: 900.0 } SidebarEdge ""

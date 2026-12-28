@@ -1,0 +1,54 @@
+2 windows
+first measured
+  p6 141x40
+  p3 68x38
+  p4 68x38
+  p6 61x28
+the chat opens
+  p3 45x38
+  p4 45x38
+the chat takes the room
+  p3 18x38
+  p4 18x38
+the extension opens beside the chat
+the sidebar folds
+the extension closes
+the chat closes
+  p3 81x38
+  p4 81x38
+the helper's log opens
+  p3 58x38
+  p4 58x38
+the sidebar opens
+  p3 45x38
+  p4 45x38
+the sidebar is dragged
+  p3 40x38
+  p4 40x38
+the window narrows
+  p3 33x25
+  p4 33x25
+the log has closed for want of room
+the window narrows past the sidebar
+  p3 26x25
+  p4 26x25
+the sidebar is asked open
+  p3 17x25
+  p4 17x25
+the extension covers the panes
+the window widens
+  p3 55x43
+  p4 55x43
+the pane fills its tab
+  p3 115x43
+the agents fill their share
+the note shows
+the chat opens beside the extension
+  p3 69x43
+  p4 32x43
+the pane goes back
+  p3 32x43
+another theme
+  p3 33x42
+  p4 33x42
+  p6 61x27

@@ -1,0 +1,101 @@
+0 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+9 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+18 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+27 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+36 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+45 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+54 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+63 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+72 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+81 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+90 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+99 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+99 from 42: press Some(FooterNote) drop sidebar wheel Some((1996.0, 0.0))
+99 from 60: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+99 from 66: press Some(Shells(Button(PaneId(3)))) drop sidebar wheel Some((1996.0, 0.0))
+99 from 90: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+108 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+108 from 42: press Some(FooterNote) drop sidebar wheel Some((1996.0, 0.0))
+108 from 60: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+108 from 66: press Some(Shells(Button(PaneId(3)))) drop sidebar wheel Some((1996.0, 0.0))
+108 from 90: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+117 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+117 from 66: press Some(Shells(Button(PaneId(3)))) drop sidebar wheel Some((1996.0, 0.0))
+117 from 90: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+119 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+119 from 66: press Some(Shells(Button(PaneId(3)))) drop sidebar wheel Some((1996.0, 0.0))
+119 from 90: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+123 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+123 from 36: press Some(AddMachine) drop sidebar wheel Some((1996.0, 0.0))
+123 from 66: press Some(Shells(Button(PaneId(3)))) drop sidebar wheel Some((1996.0, 0.0))
+123 from 90: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+126 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+126 from 36: press Some(AddMachine) drop sidebar wheel Some((1996.0, 0.0))
+126 from 66: press Some(Shells(Button(PaneId(3)))) drop sidebar wheel Some((1996.0, 0.0))
+126 from 90: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+135 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+135 from 36: press Some(AddMachine) drop sidebar wheel Some((1996.0, 0.0))
+135 from 66: press Some(Shells(Button(PaneId(3)))) drop sidebar wheel Some((1996.0, 0.0))
+135 from 90: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+144 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+144 from 36: press Some(AddMachine) drop sidebar wheel Some((1996.0, 0.0))
+144 from 66: press Some(ChatButton(PaneId(3))) drop sidebar wheel Some((1996.0, 0.0))
+144 from 90: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+153 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+153 from 66: press Some(ChatButton(PaneId(4))) drop sidebar wheel Some((1996.0, 0.0))
+153 from 90: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+162 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+162 from 15: press Some(ToggleSidebar) drop sidebar wheel Some((1996.0, 0.0))
+162 from 36: press Some(Settings) drop sidebar wheel Some((1996.0, 0.0))
+162 from 66: press Some(ChatButton(PaneId(4))) drop sidebar wheel Some((1996.0, 0.0))
+162 from 90: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+171 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+171 from 15: press Some(ToggleSidebar) drop sidebar wheel Some((1996.0, 0.0))
+171 from 36: press Some(Settings) drop sidebar wheel Some((1996.0, 0.0))
+171 from 66: press Some(ChatButton(PaneId(4))) drop sidebar wheel Some((1996.0, 0.0))
+171 from 90: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+180 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+180 from 12: press Some(Jump) drop sidebar wheel Some((1996.0, 0.0))
+180 from 48: press Some(Settings) drop sidebar wheel Some((1996.0, 0.0))
+180 from 66: press Some(Close(PaneId(4))) drop sidebar wheel Some((1996.0, 0.0))
+180 from 90: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+189 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+189 from 12: press Some(Jump) drop sidebar wheel Some((1996.0, 0.0))
+189 from 48: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+189 from 66: press Some(Close(PaneId(4))) drop sidebar wheel Some((1996.0, 0.0))
+189 from 90: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+195 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+195 from 12: press Some(Jump) drop sidebar wheel Some((1996.0, 0.0))
+195 from 48: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+195 from 66: press Some(Close(PaneId(4))) drop sidebar wheel Some((1996.0, 0.0))
+195 from 90: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+196 from 0: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+196 from 12: press Some(Jump) drop sidebar wheel Some((1996.0, 0.0))
+196 from 48: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+196 from 66: press Some(Close(PaneId(4))) drop sidebar wheel Some((1996.0, 0.0))
+196 from 90: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+197 from 0: press Some(SidebarEdge) drop sidebar wheel Some((1996.0, 0.0))
+197 from 90: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+198 from 0: press Some(SidebarEdge) drop sidebar wheel Some((1996.0, 0.0))
+198 from 90: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+199 from 0: press Some(SidebarEdge) drop sidebar wheel Some((1996.0, 0.0))
+199 from 90: press Some(MoveWindow) drop sidebar wheel Some((1996.0, 0.0))
+200 from 0: press Some(SidebarEdge) drop window wheel None
+200 from 90: press None drop window wheel None
+201 from 0: press Some(SidebarEdge) drop window wheel None
+201 from 90: press None drop window wheel None
+202 from 0: press Some(SidebarEdge) drop window wheel None
+202 from 90: press None drop window wheel None
+203 from 0: press None drop window wheel None
+203 from 12: press Some(Jump) drop window wheel None
+203 from 48: press None drop window wheel None
+203 from 66: press Some(Close(PaneId(4))) drop window wheel None
+203 from 90: press None drop window wheel None
+204 from 0: press None drop window wheel None
+204 from 12: press Some(Jump) drop window wheel None
+204 from 48: press None drop window wheel None
+204 from 66: press Some(Close(PaneId(4))) drop window wheel None
+204 from 90: press None drop window wheel None
+205 from 0: press None drop window wheel None
+205 from 12: press Some(Jump) drop window wheel None
+205 from 48: press None drop window wheel None
