@@ -17,6 +17,10 @@ pub struct SavedClose {
     /// The window they were in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<String>,
+    /// Its panes close even if the terminal can't be ended, which is then
+    /// left running: a window's close. Unsaid, they come back instead.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keeps_running: bool,
     /// The keys a later release added, written back as they were.
     #[serde(flatten)]
     pub other: OtherKeys,

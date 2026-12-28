@@ -171,8 +171,7 @@ impl Workspace {
     }
 
     /// Once this machine has listed its sessions: part 1's tabs move into
-    /// their structures, and with no tab at all the first
-    /// launch opens one, with a new terminal in the home folder.
+    /// their structures, and a first tab is due if there is none.
     pub(super) fn restore_if_ready(&mut self) {
         if self.restored
             || self.win().geometry.is_none()
@@ -187,11 +186,21 @@ impl Workspace {
         }
         self.rebuild();
         self.send_ops();
-        if !self.machines.remote_only && self.layout.tabs().iter().all(|t| self.is_own_tab(t.focus)) {
-            let _ = self.new_session(Run::Shell);
-        }
+        self.strip.endings.first_tab_due = !self.machines.remote_only;
         self.settle_kept_selections();
         self.keep_machines();
+    }
+
+    /// With no tab at all a launch opens one, with a new terminal in the home
+    /// folder, once no close of the last run can bring one back.
+    pub(super) fn open_first_tab_if_due(&mut self) {
+        if !self.strip.endings.first_tab_due || self.strip.endings.may_bring_back() {
+            return;
+        }
+        self.strip.endings.first_tab_due = false;
+        if self.layout.tabs().iter().all(|t| self.is_own_tab(t.focus)) {
+            let _ = self.new_session(Run::Shell);
+        }
     }
 
     pub(super) fn listed_terminal(&self, machine: &MachineId, id: &TerminalId) -> Option<(SessionId, TerminalState)> {

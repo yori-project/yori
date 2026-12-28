@@ -71,6 +71,7 @@ impl Workspace {
         }
         self.relayout();
         self.restore_if_ready();
+        self.open_first_tab_if_due();
     }
 
     /// Each pane's rectangle in the tab shown: the zoomed pane's alone,

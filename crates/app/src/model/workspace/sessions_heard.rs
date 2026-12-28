@@ -95,6 +95,7 @@ impl Workspace {
         self.rebuild();
         self.send_ops();
         self.finish_last_runs_closes(machine);
+        self.open_first_tab_if_due();
         self.after_listing(machine, ended);
         self.read_waiting_viewers(machine);
         // Its folders shown: its home is listed now it answers.

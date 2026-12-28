@@ -201,8 +201,10 @@ remembered closes, which `window-state.json` keeps too; nothing new in
   machine and terminal). Bounded as ends in flight.
 - **Remembered closes** (`closing` in `window-state.json`): each close
   asked for and not done yet: its machine and session, its terminal's id,
-  the panes it closes, and the window they were in. It is no list of its
-  own while the app runs: it is what the ends in flight and the removes
+  the panes it closes, the window they were in, and whether a refusal
+  leaves the terminal running (`keeps_running`, a window's close; without
+  it the panes come back). It is no list of its own while the app runs: it
+  is what the ends in flight and the removes
   waiting are for, so a close that is refused, fails or is done is
   forgotten with them, and a question's Cancel never was one. It is written
   at once when a close is asked, not up to a second later. Read back at a
@@ -371,15 +373,21 @@ place:
 | its holder isn't answering | it waits for a later listing |
 | running, in none of those panes any more, or in another session | forgotten; nothing ends |
 | running, and in another pane too | its panes close; it keeps running |
-| running, on a daemon that can't check an end | forgotten, the panes back: a plain end could end it under someone |
+| running, on a daemon that can't check an end | nothing ends, since a plain end could end it under someone: a window's close closes its panes, any other is forgotten, the panes back |
 | running in those panes | a checked end naming nobody, the panes' closes held on it |
 
 *Ended*: the closes go on and the terminal is removed, as after any end.
-*Watched*: the panes are back, in the window they were in if it is open,
-else the front one, and **nothing is asked**: the person didn't just press
+*Watched* or *failed*, for **a window's close**: the panes close and the
+terminal keeps running, as when the app gets to finish it (Q10). For a pane's
+or a tab's, *watched*: the panes are back, in the window they were in if it is
+open, else the front one, and **nothing is asked**: the person didn't just press
 a key. *Failed*: the same, the reason in the pane's bar. *Not answered* (the
 connection dropped, so whether it ended isn't known): it waits for the next
 listing. A quit before the machine has answered writes it again.
+
+A launch with no tab opens one, but not while an end sent for a pane's or a
+tab's close is unanswered: the only tab may be back. The window is empty until
+then.
 
 **Answering the question**:
 
@@ -535,7 +543,8 @@ Model tests (`crates/app`, against the fake client):
 
 - a close remembered: written when it is asked and gone once done, refused
   or failed; never for a question cancelled; every row of the table of
-  closes finished at a launch, and each answer to its end; a machine that
+  closes finished at a launch, and each answer to its end, for a pane's close
+  and a window's; the only tab's, back alone or a new one opened; a machine that
   doesn't answer, over two launches; the copy for older versions without it.
 
 A bridge test against the played daemon without `checked-end`: a plain

@@ -5197,7 +5197,10 @@ it removes the exited terminal. A close that isn't
 done when the app goes (a program slow to stop, a crash) is remembered in
 `window-state.json` (`closing`) and finished at the next launch: its pane
 stays away, and once its machine answers the terminal is ended if nobody
-else is on it, else the pane is back, with nothing asked. Closing the last pane that shows a
+else is on it. If it can't be ended, the pane is back, with nothing asked; for
+a window's close the pane stays closed and the terminal keeps running, as when
+the app does finish it. With no other tab, a new one opens only once it is
+clear that none comes back. Closing the last pane that shows a
 session leaves the session, so the app is no longer listed among its
 members; a pane opened on that session meanwhile attaches only once the
 daemon has answered the `Leave`. A pane whose attachment is closed by

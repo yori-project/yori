@@ -29,8 +29,8 @@ pub(in super::super) enum OnRefusal {
     /// Close the pane anyway and leave the terminal running: a window's
     /// close never ends a watched terminal and never asks.
     KeepRunning,
-    /// Bring the pane back and ask nothing: a close the last run was asked
-    /// for, whose person isn't closing anything now.
+    /// Bring the pane back and ask nothing: a pane's or tab's close the last
+    /// run was asked for, whose person isn't closing anything now.
     BringBack,
 }
 
@@ -163,6 +163,9 @@ pub(in super::super) struct Endings {
     ///
     /// [`Workspace::take_close_asked`]: super::super::Workspace::take_close_asked
     pub newly_asked: bool,
+    /// Whether the launch has yet to see that there is a tab: not while one
+    /// may still come back.
+    pub first_tab_due: bool,
 }
 
 impl Endings {
@@ -178,6 +181,12 @@ impl Endings {
         self.refused.retain(|r| &r.machine != machine);
         self.removing.retain(|r| r.asked.machine() != machine);
         self.waiting.retain(|c| c.machine() != machine);
+    }
+
+    /// Whether an end sent for one of the last run's closes may still bring
+    /// its panes back.
+    pub fn may_bring_back(&self) -> bool {
+        self.list.iter().any(|e| e.on_refusal == OnRefusal::BringBack)
     }
 
     /// Every close asked for and not done yet, the last run's included.

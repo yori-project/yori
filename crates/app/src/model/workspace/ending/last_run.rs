@@ -1,7 +1,7 @@
 //! The closes the last run was asked for and didn't finish. Their panes stay
 //! hidden until their machine lists its terminals; then each is finished as
 //! it would have been, but nothing is asked: the person isn't closing
-//! anything now, so a pane that can't go is simply back.
+//! anything now, so a pane that would have asked is simply back.
 
 use super::super::super::machines::MachineId;
 use super::super::super::persist::{Saved, SavedClose};
@@ -94,9 +94,10 @@ impl Workspace {
             _ if elsewhere && still => Finish::ClosePanes,
             _ if elsewhere => Finish::Forget,
             TerminalState::Exited { .. } | TerminalState::Lost | TerminalState::LostKept => Finish::Remove,
+            TerminalState::Running if !still => Finish::Forget,
+            TerminalState::Running if self.checks_ends(close.machine()) => Finish::End,
             // A plain end could end it under someone.
-            TerminalState::Running if !still || !self.checks_ends(close.machine()) => Finish::Forget,
-            TerminalState::Running => Finish::End,
+            TerminalState::Running => unended(close),
         }
     }
 
@@ -143,13 +144,13 @@ impl Workspace {
     fn end_last_runs(&mut self, close: AskedClose) {
         let id = self.strip.endings.number();
         let Some(op) = self.close_panes_of(&close, Some(id)) else { return };
-        let (machine, terminal) = (close.machine().clone(), close.terminal.clone());
+        let (machine, terminal, on_refusal) = (close.machine().clone(), close.terminal.clone(), close.on_refusal);
         self.strip.endings.list.push(Ending {
             id,
             machine: machine.clone(),
             terminal: terminal.clone(),
             what: EndFor::LastRuns { op, asked: close },
-            on_refusal: OnRefusal::BringBack,
+            on_refusal,
             batch: None,
         });
         self.effects.push(Effect::EndChecked { ending: id, machine, terminal, others: Vec::new() });
@@ -164,6 +165,11 @@ impl Workspace {
     ) {
         match outcome {
             EndOutcome::Ended => self.close_after_end(ending, op, close),
+            EndOutcome::NotAnswered(_) => {
+                self.strip.endings.waiting.push(close.clone());
+                self.drop_held(ending);
+            }
+            _ if close.on_refusal == OnRefusal::KeepRunning => self.release_held(ending),
             EndOutcome::Watched(_) => self.bring_back(ending, close),
             EndOutcome::Failed(why) => {
                 self.bring_back(ending, close);
@@ -172,11 +178,8 @@ impl Workspace {
                     self.say_in_bar(pane, why);
                 }
             }
-            EndOutcome::NotAnswered(_) => {
-                self.strip.endings.waiting.push(close.clone());
-                self.drop_held(ending);
-            }
         }
+        self.open_first_tab_if_due();
     }
 
     /// The panes of `close`, held on end `ending`, are back.
@@ -196,6 +199,14 @@ impl Workspace {
                 self.strip.windows.insert(key, window);
             }
         }
+    }
+}
+
+/// What a close whose running terminal can't be ended comes to.
+fn unended(close: &AskedClose) -> Finish {
+    match close.on_refusal {
+        OnRefusal::KeepRunning => Finish::ClosePanes,
+        OnRefusal::Ask | OnRefusal::BringBack => Finish::Forget,
     }
 }
 

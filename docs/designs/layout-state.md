@@ -35,7 +35,9 @@ second small write, at most once a second.
 
 - **`save`** is a new random id for each save, the same in both files.
 - **`closing`** has the closes asked for and not done yet, for the next launch
-  to finish ([closing-a-watched-pane.md](closing-a-watched-pane.md)). An older
+  to finish ([closing-a-watched-pane.md](closing-a-watched-pane.md)). One of a
+  window's close says `keeps_running`: its panes close even if the terminal
+  can't be ended. An older
   version can't finish one and must not think it did, so its copy shows those
   panes, as it always has.
 - **`copies`** has up to two entries, each the `save` and SHA-256 of a

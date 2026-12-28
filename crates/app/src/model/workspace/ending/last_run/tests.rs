@@ -1,10 +1,12 @@
 //! A close the last run didn't finish, at the next launch.
 
 use super::super::super::super::commands::Command;
+use super::super::super::super::layout::PaneId;
 use super::super::super::super::machines::MachineId;
 use super::super::super::super::pane::Status;
 use super::super::super::super::persist::Saved;
 use super::super::super::end_question::tests::{ends, kai, named, watched_by};
+use super::super::super::tabs::closing::CloseAs;
 use super::super::super::tests::{T, connected, listed_again, not_listed, started_as};
 use super::super::super::{Effect, EndOutcome};
 use yori_client::{Session, TerminalId, TerminalState};
@@ -18,6 +20,16 @@ struct Closing {
 }
 
 fn closing(shared: bool) -> Closing {
+    closing_by(shared, |w, pane| w.close_pane(pane).unwrap())
+}
+
+/// The same, the second pane closed with its window, which leaves the first:
+/// a tab of the same session in another window.
+fn window_closing(shared: bool) -> Closing {
+    closing_by(shared, |w, pane| w.close_panes(&[pane], &CloseAs::Window).unwrap())
+}
+
+fn closing_by(shared: bool, close: impl FnOnce(&mut T, PaneId)) -> Closing {
     let mut w = connected(None, vec![]);
     let kept = started_as(&mut w, Some(shared));
     w.run(Command::SplitRight, &[]).unwrap();
@@ -25,7 +37,7 @@ fn closing(shared: bool) -> Closing {
     let terminal = |w: &T, pane| w.panes[&pane].terminal.clone().unwrap();
     let (kept, closed) = (terminal(&w, kept), terminal(&w, closed));
     let focused = w.layout.focused().unwrap();
-    w.close_pane(focused).unwrap();
+    close(&mut w, focused);
     let ending = ends(&w.take_effects())[0].0;
     Closing { w, kept, closed, ending }
 }
@@ -310,4 +322,99 @@ fn a_tab_closed_whole_stays_away_while_its_ends_are_answered_one_by_one() {
     let first = ends(&effects)[0].0;
     w.on_end_checked(first, EndOutcome::Ended);
     assert_eq!(drawn(&w).len(), 1);
+}
+
+#[test]
+fn a_windows_close_that_cant_end_its_terminal_leaves_it_running_and_the_pane_closed() {
+    for shared in [false, true] {
+        for outcome in [EndOutcome::Watched(vec![named(&kai())]), EndOutcome::Failed("no".into())] {
+            let Closing { w, kept, .. } = window_closing(shared);
+            let mut w = relaunched(&w);
+            let ending = ends(&w.take_effects())[0].0;
+            w.on_end_checked(ending, outcome);
+            assert_eq!(drawn(&w), std::slice::from_ref(&kept), "shared: {shared}");
+            let effects = w.take_effects();
+            assert!(ends(&effects).is_empty() && removes(&effects).is_empty(), "{effects:?}");
+            assert!(w.win().prompt.is_none() && w.saved().closing.is_empty());
+            // Closed for good, not only hidden.
+            assert_eq!(drawn(&relaunched(&w)), std::slice::from_ref(&kept), "shared: {shared}");
+        }
+    }
+}
+
+#[test]
+fn a_windows_close_where_no_end_can_be_checked_only_closes_the_pane() {
+    let Closing { w, kept, .. } = window_closing(true);
+    let (saved, sessions) = left(&w);
+    let mut w = not_listed(Some(saved));
+    w.on_sessions(sessions);
+    let effects = w.take_effects();
+    assert!(ends(&effects).is_empty() && removes(&effects).is_empty(), "{effects:?}");
+    assert_eq!(drawn(&w), [kept]);
+    assert!(w.saved().closing.is_empty());
+}
+
+#[test]
+fn a_windows_close_not_answered_is_still_one_at_a_later_launch() {
+    let mut w = connected(None, vec![]);
+    let kept = started_as(&mut w, Some(false));
+    let kept = w.panes[&kept].terminal.clone().unwrap();
+    w.new_window().unwrap();
+    started_as(&mut w, Some(false));
+    let second = w.layout.current();
+    w.close_window_now(second).unwrap();
+    let mut w = relaunched(&w);
+    let ending = ends(&w.take_effects())[0].0;
+    w.on_end_checked(ending, EndOutcome::NotAnswered("the connection ended".into()));
+    let mut w = relaunched(&w);
+    let ending = ends(&w.take_effects())[0].0;
+    w.on_end_checked(ending, EndOutcome::Watched(vec![named(&kai())]));
+    assert_eq!(drawn(&w), [kept]);
+}
+
+#[test]
+fn a_close_saved_without_what_a_refusal_does_brings_its_pane_back() {
+    let Closing { w, kept, closed, .. } = window_closing(true);
+    let (saved, sessions) = left(&w);
+    let mut text = serde_json::to_value(&saved).unwrap();
+    assert_eq!(text["closing"][0].as_object_mut().unwrap().remove("keeps_running"), Some(true.into()));
+    let mut w = next_launch(serde_json::from_value(text).unwrap());
+    w.on_sessions(sessions);
+    let ending = ends(&w.take_effects())[0].0;
+    w.on_end_checked(ending, EndOutcome::Watched(vec![named(&kai())]));
+    assert_eq!(drawn(&w), [kept, closed]);
+}
+
+/// A launch that finishes the close of the only tab, up to its end's answer.
+fn only_tab_closing() -> (T, TerminalId, u64) {
+    let mut w = connected(None, vec![]);
+    let pane = started_as(&mut w, Some(true));
+    let closed = w.panes[&pane].terminal.clone().unwrap();
+    w.close_pane(pane).unwrap();
+    let mut w = relaunched(&w);
+    let effects = w.take_effects();
+    assert!(!starts(&effects), "not while the only tab may be back: {effects:?}");
+    (w, closed, ends(&effects)[0].0)
+}
+
+fn starts(effects: &[Effect]) -> bool {
+    effects.iter().any(|e| matches!(e, Effect::Start { .. }))
+}
+
+#[test]
+fn the_only_tab_back_after_a_refusal_has_no_new_one_beside_it() {
+    let (mut w, closed, ending) = only_tab_closing();
+    w.on_end_checked(ending, EndOutcome::Watched(vec![named(&kai())]));
+    assert!(!starts(&w.take_effects()));
+    assert_eq!((drawn(&w), w.layout.tabs().len()), (vec![closed], 1));
+}
+
+#[test]
+fn with_the_only_tab_closed_a_new_one_opens_once_its_end_is_answered() {
+    for outcome in [EndOutcome::Ended, EndOutcome::NotAnswered("the connection ended".into())] {
+        let (mut w, _, ending) = only_tab_closing();
+        w.on_end_checked(ending, outcome);
+        assert!(starts(&w.take_effects()));
+        assert_eq!(w.layout.tabs().len(), 1);
+    }
 }
