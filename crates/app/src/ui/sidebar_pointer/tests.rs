@@ -116,6 +116,12 @@ fn within(rect: Rect, slot: Rect) -> bool {
     rect.x >= slot.x && rect.right() <= slot.right() && rect.y >= slot.y && rect.bottom() <= slot.bottom()
 }
 
+/// The list whose row says `words`: a terminal's name, or an agent's title.
+fn list_saying(words: &str) -> Option<NodeId> {
+    let agent = words.starts_with("Job ").then_some(AGENTS);
+    agent.or(words.starts_with("job").then_some(MACHINES))
+}
+
 /// Whether `later` paints over all of a line of text at `(x, baseline)`.
 fn painted_over(later: &[Item], (x, baseline): (f32, f32)) -> bool {
     later.iter().any(|item| {
@@ -125,7 +131,7 @@ fn painted_over(later: &[Item], (x, baseline): (f32, f32)) -> bool {
 }
 
 #[test]
-fn a_row_is_drawn_and_clicked_only_in_its_lists_slot_however_far_it_is_scrolled() {
+fn a_row_is_clicked_only_in_its_lists_slot_however_far_it_is_scrolled() {
     for (tree_name, tree) in both_trees() {
         for scroll in [0.0, 70.0, FAR] {
             let mut w = window(tree.clone());
@@ -139,17 +145,33 @@ fn a_row_is_drawn_and_clicked_only_in_its_lists_slot_however_far_it_is_scrolled(
                 assert!(within(hit.rect, slot(&s, list)), "{tree_name} {scroll}: {hit:?} in {:?}", slot(&s, list));
             }
             assert!(seen.iter().all(|&rows| rows > 2), "{tree_name} {scroll}: rows of both lists {seen:?}");
-            let agents = slot(&s, AGENTS);
+        }
+    }
+}
+
+#[test]
+fn words_scrolled_out_of_a_lists_slot_are_painted_over() {
+    for (tree_name, tree) in both_trees() {
+        let mut painted = 0;
+        for scroll in [0.0, 70.0, FAR] {
+            let mut w = window(tree.clone());
+            w.scroll_list(MACHINES, scroll);
+            w.scroll_list(AGENTS, scroll);
+            let s = drawn(&mut w);
             for (at, item) in s.items.iter().enumerate() {
                 let Item::Text { x, baseline, text, .. } = item else { continue };
-                if text.text().starts_with("Job ") && *x < slot(&s, SIDEBAR).right() && *x > slot(&s, SIDEBAR).x {
-                    let inside = agents.contains(*x, *baseline);
-                    let hidden = inside || painted_over(&s.items[at + 1..], (*x, *baseline));
-                    let machines = slot(&s, MACHINES).contains(*x, *baseline);
-                    assert!(hidden || machines, "{tree_name} {scroll}: {text:?} at {x}, {baseline}");
+                let Some(list) = list_saying(text.text()) else { continue };
+                if slot(&s, list).contains(*x, *baseline) {
+                    continue;
                 }
+                assert!(
+                    painted_over(&s.items[at + 1..], (*x, *baseline)),
+                    "{tree_name} {scroll}: {text:?}, {baseline}"
+                );
+                painted += 1;
             }
         }
+        assert!(painted > 0, "{tree_name}: some row was partly out of its slot");
     }
 }
 
