@@ -10,7 +10,7 @@ use super::{App, chosen_theme, form, platform, scene, text};
 use crate::config;
 use crate::language::messages::{config as config_says, settings as says};
 use crate::language::{Said, Theirs};
-use crate::model::blocks;
+use crate::model::layouts;
 use crate::model::pane::ScreenSetup;
 use crate::model::settings::{Settings, TERMINAL_FONT_SIZES, UI_FONT_SIZES};
 use crate::model::theme::{Scheme, Theme};
@@ -137,7 +137,7 @@ impl App {
             platform::set_window_theme(window, dark);
         }
         self.theme_problems = problems;
-        self.workspace.blocks = blocks::yori(&super::chrome::look_numbers(&self.theme)).into();
+        self.workspace.blocks = layouts::yoris_tree(&super::chrome::look_numbers(&self.theme)).into();
         self.list_problems();
         self.workspace.set_screen_setup(self.screen_setup());
         self.workspace.refresh_jump();

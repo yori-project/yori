@@ -112,6 +112,8 @@ pub struct Draws {
     pub card: bool,
     /// Over a column's first node, in order.
     pub head: Vec<HeadPiece>,
+    /// How far down the column its head starts.
+    pub head_level: f32,
     /// The side of it that can be dragged to size it.
     pub edge: Option<Side>,
     /// A list of machines leaves out their folders and pins.

@@ -15,11 +15,13 @@ use lengths::{Given, lengths};
 
 /// Place `tree` in a window of `size`. What is in a column whose nodes are as
 /// long as their content ([`Length::Content`]) is placed once `asks` says how
-/// long that is, and has no place until then.
+/// long that is, and has no place until then. A hidden tree has no places.
 pub fn arrange(tree: &Node, size: (f32, f32), asks: &Asks) -> Places {
     let whole = Rect::new(0.0, 0.0, size.0.max(0.0), size.1.max(0.0));
     let mut arranging = Arranging { asks, places: Places::default(), layer: 0, layers: 0 };
-    arranging.place(tree, Spot { slot: whole, content: inset(whole, tree.inset) }, None);
+    if asks.of(&tree.id) != Some(Ask::Closed) {
+        arranging.place(tree, Spot { slot: whole, content: inset(whole, tree.inset) }, None);
+    }
     arranging.places
 }
 

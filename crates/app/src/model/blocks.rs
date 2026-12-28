@@ -22,10 +22,9 @@ pub use narrow::Narrow;
 pub use node::{Block, Draws, HeadPiece, Holds, Node, NodeId, Stack, Switcher};
 pub use node::{Extent, Float, Folded, Length, Near, Side, Sides, WithoutRoom};
 pub use places::{Place, Places, Spot};
+pub use yori::{EXTENSION_WIDTH, LookNumbers, RAIL_CONTENT, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN};
 #[cfg(test)]
-pub use yori::mirrored;
-pub use yori::{EXTENSION_WIDTH, RAIL_CONTENT, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN};
-pub use yori::{LookNumbers, yori};
+pub use yori::{mirrored, yori};
 
 /// Nodes of Yori's own tree, by name.
 pub const SIDEBAR: &str = "sidebar";

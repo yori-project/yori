@@ -166,10 +166,11 @@ impl Workspace {
         let by_rows = matches!(list.size, Length::Content { .. });
         let own_card = if column.draws.card { 0.0 } else { 2.0 * CARD_PADDING };
         match list.block()? {
-            Block::Account if list.size == Length::Fixed(sidebar::FOOTER) => {
-                Some(Ask::Chosen(sidebar::FOOTER + sidebar_note::room(self)))
+            Block::Account => {
+                let height = sidebar::FOOTER + sidebar_note::room(self);
+                let usual = (list.size == Length::Fixed(sidebar::FOOTER)).then_some(Ask::Chosen(height));
+                usual.or(by_rows.then_some(Ask::Content(height)))
             }
-            Block::Account if by_rows => Some(Ask::Content(sidebar::FOOTER + sidebar_note::room(self))),
             block if block.is_list() => {
                 let (rows, height) = sidebar::list_rows(self, block, &list.draws);
                 // One that takes what the others leave says its length too:
@@ -207,7 +208,7 @@ impl Workspace {
             let padding = if column.draws.card { CARD_PADDING } else { 0.0 };
             let top = match column.draws.head.is_empty() {
                 true => column.inset.top + padding,
-                false => sidebar_top::head_height(state, column.folded.inset.top),
+                false => sidebar_top::head_height(state, column.draws.head_level),
             };
             // The account has its own room under it, up to the slot's foot.
             let bottom = if ends_with_account { 0.0 } else { column.inset.bottom + padding };

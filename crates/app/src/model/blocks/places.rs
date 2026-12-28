@@ -40,8 +40,6 @@ pub struct Place {
     pub folds: bool,
     /// What it draws of its own.
     pub draws: Draws,
-    /// How far down it a head's rows start, but for its logo's own.
-    pub head_level: f32,
 }
 
 /// A window's nodes as placed.
@@ -68,7 +66,6 @@ impl Place {
             switcher: None,
             folds: node.without_room == WithoutRoom::Fold,
             draws: node.draws.clone(),
-            head_level: node.folded.inset.top,
         }
     }
 

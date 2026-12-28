@@ -1,0 +1,159 @@
+//! Layouts in files: what one says ([`Layout`], from [`read`]) and the tree
+//! of blocks it is in a theme ([`Layout::tree`]). Pure: text goes in, and a
+//! tree or the first [`Mistake`] comes out. A layout runs nothing: no field
+//! names a program, a script or an address, and no word in it is opened.
+//!
+//! A file may be a stranger's, so all of it is bounded: [`MAX_NODES`] deep to
+//! [`MAX_DEPTH`], and each field by its own range.
+
+mod fields;
+mod json;
+mod lower;
+mod mistake;
+pub mod names;
+mod read;
+#[cfg(test)]
+mod tests;
+
+pub use mistake::{At, Mistake, Notice, NoticeOf, Step, Wrong, is_unseen, shown_word, spelled};
+pub use read::read;
+
+use crate::model::blocks::{
+    Block, Extent, HeadPiece, Length, LookNumbers, Narrow, Near, Node, NodeId, Side, WithoutRoom,
+};
+
+/// The most blocks, rows, columns and stacks in one layout.
+pub const MAX_NODES: usize = 1000;
+/// The most levels of them.
+pub const MAX_DEPTH: usize = 32;
+/// The most bytes in a layout's file.
+pub const MAX_FILE: u64 = 4 << 20;
+/// The name of Yori's own layout.
+pub const YORI: &str = "yori";
+/// The file in a layout's folder.
+pub const FILE: &str = "layout.json";
+
+/// Yori's own layout, as a file: every window's until a person picks another.
+pub const YORIS_FILE: &str = include_str!("../../layouts/yori/layout.json");
+
+/// The tree of Yori's own layout, in a look of `look`.
+pub fn yoris_tree(look: &LookNumbers) -> Node {
+    match read(YORIS_FILE) {
+        Ok(layout) => layout.tree(look),
+        Err(mistake) => unreachable!("the app is built with a layout that reads: {mistake:?}"),
+    }
+}
+
+/// A layout as its file says it, whatever the theme.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Layout {
+    root: Written,
+    /// What in its file this version passes over, the first of them.
+    pub notices: Vec<Notice>,
+    /// How many more there are.
+    pub more_notices: usize,
+}
+
+/// A node as a file says it: nothing where it says nothing.
+#[derive(Debug, Clone, PartialEq)]
+struct Written {
+    id: NodeId,
+    holds: WrittenHolds,
+    along: Along,
+    padding: Padding,
+    hidden: bool,
+    narrow: Vec<Narrow>,
+    floats: Vec<WrittenFloat>,
+    draws: WrittenDraws,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum WrittenHolds {
+    Row(Vec<Written>),
+    Column(Vec<Written>),
+    Stack { nodes: Vec<Written>, first: Option<NodeId>, switcher: SwitcherAt },
+    Block(Block),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum SwitcherAt {
+    Top,
+    Bottom,
+    Nowhere,
+}
+
+/// How a node is along its parent.
+#[derive(Debug, Clone, PartialEq, Default)]
+struct Along {
+    size: Option<Length>,
+    least: Option<Least>,
+    most: Option<Least>,
+    gap: Option<Distance>,
+    edge: Option<Side>,
+    without_room: Option<WithoutRoom>,
+    priority: Option<u8>,
+}
+
+/// A length a node is at least, or at most.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Least {
+    /// Its margins included.
+    Whole(f32),
+    /// Besides its margins.
+    Inside(f32),
+}
+
+/// A length that can be the theme's.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Distance {
+    Pixels(f32),
+    Gap,
+    Inset,
+}
+
+/// A node's own margins: none where it says nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+struct Padding {
+    left: Option<Distance>,
+    top: Option<Distance>,
+    right: Option<Distance>,
+    bottom: Option<Distance>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct WrittenFloat {
+    node: Written,
+    at: (Near, Near),
+    from: (f32, f32),
+    width: Extent,
+    height: Extent,
+}
+
+/// What a node says of what it draws.
+#[derive(Debug, Clone, PartialEq, Default)]
+struct WrittenDraws {
+    card: Option<bool>,
+    head: Vec<HeadPiece>,
+    without_folders: bool,
+    every_agent: Option<bool>,
+}
+
+impl Written {
+    fn nodes(&self) -> &[Written] {
+        match &self.holds {
+            WrittenHolds::Row(nodes) | WrittenHolds::Column(nodes) | WrittenHolds::Stack { nodes, .. } => nodes,
+            WrittenHolds::Block(_) => &[],
+        }
+    }
+
+    fn block(&self) -> Option<Block> {
+        if let WrittenHolds::Block(block) = self.holds { Some(block) } else { None }
+    }
+
+    /// Whether `block` is anywhere in it or over it.
+    fn has(&self, block: Block) -> bool {
+        self.block() == Some(block)
+            || self.nodes().iter().any(|node| node.has(block))
+            || self.floats.iter().any(|float| float.node.has(block))
+    }
+}

@@ -396,14 +396,10 @@ fn the_agents_panel_grows_up_from_the_foot_then_keeps_its_share_and_scrolls() {
     let [machines, agents_at] = slots(&w);
     let (_, total) = agent_rows(&w);
     assert!(total > agents_at.h, "its rows scroll in it");
-    let shared = 800.0 - FOOTER - machines.y;
-    assert!((agents_at.h - shared * 0.4).abs() < 0.01, "{agents_at:?}");
+    assert!((agents_at.h - (800.0 - FOOTER - machines.y) * 0.4).abs() < 0.01, "{agents_at:?}");
     w.scroll_list(&AGENTS.into(), 100.0);
-    assert_eq!(
-        (w.win().scroll_of("agents"), w.win().scroll_of("machines")),
-        (100.0, 0.0),
-        "the wheel over the panel scrolls it"
-    );
+    let scrolls = ["agents", "machines"].map(|list| w.win().scroll_of(list));
+    assert_eq!(scrolls, [100.0, 0.0], "the wheel over the panel scrolls it");
 }
 
 #[test]

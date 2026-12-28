@@ -34,5 +34,5 @@ pub fn head_height(window: &WindowState, level: f32) -> f32 {
 /// it is folded.
 pub fn rows_top(w: &Workspace, column: &Place) -> f32 {
     let top = column.spot.map_or(0.0, |spot| spot.slot.y);
-    top + head_height(w.win(), column.head_level)
+    top + head_height(w.win(), column.draws.head_level)
 }

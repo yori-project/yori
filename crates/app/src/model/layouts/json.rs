@@ -1,0 +1,118 @@
+//! JSON with each value's place in the text: what a layout is read from.
+//! Nothing here goes further into a value than it is asked to, so what a
+//! stranger's file nests costs nothing until it is wanted.
+
+use serde::de::{Deserialize, Deserializer, Error as _, MapAccess, Visitor};
+use serde_json::value::RawValue;
+use std::fmt;
+
+/// The longest number, word or small object a field has.
+const LONGEST_FIELD: usize = 4096;
+
+/// A value as it stands in the text.
+#[derive(Clone, Copy)]
+pub(super) struct Value<'t>(&'t RawValue);
+
+/// Text that isn't JSON: why, and where.
+#[derive(Debug)]
+pub(super) struct NotJson {
+    pub(super) why: String,
+    pub(super) line: usize,
+    pub(super) column: usize,
+}
+
+impl<'t> Value<'t> {
+    /// All of `text`, which is JSON throughout.
+    pub(super) fn all_of(text: &'t str) -> Result<Value<'t>, NotJson> {
+        serde_json::from_str(text).map(Value).map_err(|e| {
+            let why = e.to_string();
+            let place = format!(" at line {} column {}", e.line(), e.column());
+            let why = why.strip_suffix(&place).unwrap_or(&why).to_string();
+            NotJson { why, line: e.line().max(1), column: e.column().max(1) }
+        })
+    }
+
+    /// As it is written.
+    pub(super) fn written(self) -> &'t str {
+        self.0.get()
+    }
+
+    /// Its line and column in `text`, which it is a part of: from 1, the
+    /// column in characters.
+    pub(super) fn place_in(self, text: &str) -> (usize, usize) {
+        let at = (self.written().as_ptr() as usize).saturating_sub(text.as_ptr() as usize).min(text.len());
+        let before = &text[..at];
+        let line_start = before.rfind('\n').map_or(0, |end| end + 1);
+        (before.matches('\n').count() + 1, before[line_start..].chars().count() + 1)
+    }
+
+    pub(super) fn number(self) -> Option<f64> {
+        let is_number = self.written().starts_with(|c: char| c == '-' || c.is_ascii_digit());
+        (is_number && self.is_short()).then(|| serde_json::from_str(self.written()).ok())?
+    }
+
+    pub(super) fn word(self) -> Option<String> {
+        self.is_short().then(|| serde_json::from_str(self.written()).ok())?
+    }
+
+    pub(super) fn switch(self) -> Option<bool> {
+        match self.written() {
+            "true" => Some(true),
+            "false" => Some(false),
+            _ => None,
+        }
+    }
+
+    pub(super) fn is_text(self) -> bool {
+        self.written().starts_with('"')
+    }
+
+    /// Its values, if it is a list.
+    pub(super) fn list(self) -> Option<Vec<Value<'t>>> {
+        let list: Vec<&RawValue> = serde_json::from_str(self.written()).ok()?;
+        Some(list.into_iter().map(Value).collect())
+    }
+
+    /// Its fields in the order they stand, if it is an object.
+    pub(super) fn fields(self) -> Option<Vec<(String, Value<'t>)>> {
+        let Fields(fields) = serde_json::from_str(self.written()).ok()?;
+        Some(fields)
+    }
+
+    /// The value of its one field, if that is `name`.
+    pub(super) fn only(self, name: &str) -> Option<Value<'t>> {
+        let fields = self.is_short().then(|| self.fields())??;
+        match fields.as_slice() {
+            [(field, value)] if field == name => Some(*value),
+            _ => None,
+        }
+    }
+
+    fn is_short(self) -> bool {
+        self.written().len() <= LONGEST_FIELD
+    }
+}
+
+struct Fields<'t>(Vec<(String, Value<'t>)>);
+
+impl<'de: 't, 't> Deserialize<'de> for Fields<'t> {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        struct InOrder;
+        impl<'de> Visitor<'de> for InOrder {
+            type Value = Fields<'de>;
+
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("an object")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Fields<'de>, A::Error> {
+                let mut fields = Vec::new();
+                while let Some((name, value)) = map.next_entry::<String, &'de RawValue>().map_err(A::Error::custom)? {
+                    fields.push((name, Value(value)));
+                }
+                Ok(Fields(fields))
+            }
+        }
+        from.deserialize_map(InOrder)
+    }
+}
