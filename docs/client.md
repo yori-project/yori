@@ -5031,7 +5031,10 @@ device's own, never in a structure, never sent.
   with its tabs, as ⌘W closes each pane, ending the terminals nobody else
   is on; it asks first when any would end ("Close 4 tabs? 3 terminals
   end."), and closes at once when none would. Closing the last window
-  quits, as before: nothing ends, every window is saved. A snippet not
+  quits, as before: nothing ends, every window is saved. A quit asked
+  for while something just closed is still ending waits for it, so it isn't
+  back at the next launch: 2 s at most (a program slower than that to stop
+  is back, exited), and for no machine that isn't answering. A snippet not
   saved yet is asked about before either ("Snippets"). A window left
   with no tab (its last tab closed, closed elsewhere, or moved away) closes
   at once, unless it is the only one.

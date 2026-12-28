@@ -152,7 +152,7 @@ impl App {
             self.timer_frame("an agent's age moving on");
         }
         self.age_due = self.next_agent_age(now);
-        let window_due = self.window_turn(now);
+        let window_due = earliest(self.window_turn(now), self.quit_waits_until(now));
         // A tab or a group held at or past an end of the strip: it scrolls.
         let edge_due = self.strip_edge_turn(now);
         // An agent working, shown: its spinner turns and its time counts.
@@ -213,18 +213,34 @@ impl App {
     }
 
     /// Quit, if that was asked for and no snippet being written holds it, or
-    /// if one did and has let it go.
+    /// if one did and has let it go; once the closes under way are done.
     fn quit_if_asked(&mut self, event_loop: &ActiveEventLoop) {
         let asked = std::mem::take(&mut self.quit_asked);
-        let now = asked && self.workspace.may_quit();
+        let may_go = asked && self.workspace.may_quit();
+        if asked && !may_go {
+            self.quit_since = None;
+        }
         match self.workspace.take_quit() {
-            Some(false) => self.reopen.forget(),
-            held if now || held == Some(true) => self.quit(event_loop),
+            Some(false) => {
+                self.quit_since = None;
+                self.reopen.forget();
+            }
+            held if may_go || held == Some(true) => {
+                self.quit_since.get_or_insert_with(Instant::now);
+            }
             _ => {}
+        }
+        if self.quit_since.is_some() && self.quit_waits_until(Instant::now()).is_none() {
+            self.quit(event_loop);
         }
         if asked {
             self.redraw_all();
         }
+    }
+
+    /// Until when a quit waits for the closes under way, while one does.
+    fn quit_waits_until(&self, now: Instant) -> Option<Instant> {
+        self.quit_since.and_then(|asked| self.workspace.quit_waits_until(asked, now))
     }
 
     /// When a row of the Agents view next says another "2m", while the view

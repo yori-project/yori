@@ -17,7 +17,13 @@ use crate::language::Theirs;
 use crate::language::messages::refusals;
 pub use state::EndOutcome;
 pub(super) use state::{EndFor, Ending, Endings, OnRefusal, Refused, Removing, ShellTarget};
+use std::time::{Duration, Instant};
 use yori_client::{SessionId, TerminalId};
+
+/// The longest a quit waits for the closes under way: many times what an
+/// end takes (about 0.2 s), and short enough that quitting never seems stuck
+/// on a program that is slow to stop.
+const QUIT_WAIT: Duration = Duration::from_secs(2);
 
 /// What a close that ends its terminal names: who it asked about, and the
 /// tab's close it is part of.
@@ -237,6 +243,24 @@ impl Workspace {
         let (machine, terminal) = (removing[i].machine.clone(), removing[i].terminal.clone());
         self.effects.push(Effect::Remove { machine, terminal });
         true
+    }
+
+    /// Until when a quit asked for at `asked` waits, at `now`, for the closes
+    /// under way: none once it may go. A held close is never kept in
+    /// `layout.json`, and a removal only this app asks for, so quitting
+    /// before both are done would bring what was closed back, exited, at the
+    /// next launch.
+    pub fn quit_waits_until(&self, asked: Instant, now: Instant) -> Option<Instant> {
+        let until = asked + QUIT_WAIT;
+        (now < until && self.is_closing()).then_some(until)
+    }
+
+    /// Whether an end or a removal is still to be answered by a machine that
+    /// is answering.
+    fn is_closing(&self) -> bool {
+        let endings = &self.strip.endings;
+        let ending = endings.list.iter().map(|e| &e.machine);
+        ending.chain(endings.removing.iter().map(|r| &r.machine)).any(|machine| !self.dulled(machine))
     }
 
     /// Whether `session` on `machine` still has a pane hidden while its
