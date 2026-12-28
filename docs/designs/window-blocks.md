@@ -319,6 +319,9 @@ changes, all made here.
 - **The extension's card** is 394 px from the right of its slot, as it was. In
   a theme whose gap is more than its inset, the slot is narrower than that and
   the card also reaches into the gap at its left.
+- **The recording is gone**, with everything it held. Before that, shots of
+  the gate's set were taken from the real app twice before the change and
+  once after it: all 48 are the same byte for byte.
 
 ## For T5x.2
 
