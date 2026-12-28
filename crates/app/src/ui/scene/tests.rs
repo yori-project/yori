@@ -1,3 +1,5 @@
+mod terminal_sizes;
+
 use super::*;
 use crate::model::files::InTree;
 use crate::model::keymap::Keymap;
