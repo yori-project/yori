@@ -279,6 +279,35 @@ and a user-added agent. *Done when* all five pass.
 S-219 through S-221 cover the combined app and daemon. See the
 [packaged verification](designs/agent-tools-verification.md) before release.
 
+## M10h — Set up by default ([gate](gates/M10h.md), locked 2026-12-28)
+
+- **T10h.5 Setup screen** (built): one screen for what needs setup and on which
+  machines, shown again only when a release adds a step, with a **Set up** dot
+  mark on machines that need it, Settings → Machines rows (**Set up** /
+  **Retry** / **Remove** / **See changes**), Settings → General `command` row,
+  footer **Undo** notice for auto-added agents, daemon re-scan when the app
+  spots an unlisted agent, and keyboard navigation
+  ([design](designs/setup-screen.md)).
+- **T10h.6 Browser on Linux** (built): helper, Chromium, expiry stamp, and
+  AppArmor profile in `/opt/yori-browser` inside the `.deb` and `.rpm` (x86_64
+  and arm64, X11 and Wayland), `libcanberra-gtk3` recommendation for audio
+  alerts, and bundled `yori-browser-tools` in `/usr/lib/yori/` and
+  `Yori.app/Contents/Resources/` ([design](designs/browser-linux.md)).
+- **T10h.7 Browser on Windows** (built; physical Windows 11 PC checks pending):
+  `YoriBrowser.dll` bundled in `Yori-windows-x86_64.zip`, named user-only SHM
+  sections, kill-on-close Job Object, versioned `%LOCALAPPDATA%\Yori\state\browser\`
+  installs, and hosted proof workflow ([design](designs/browser-windows.md)).
+- **T10h.8 Signed browser downloads and expiry** (built): minisign-verified
+  `browser-manifest.toml` with anti-replay `sequence`, exact size + SHA-256
+  verification, uniform 14-day grace expiry across macOS/Linux/Windows blocking
+  public sites while keeping `localhost` previews working, and on-demand
+  auto-download on browser open / Agent **Allow** (downloading nothing on
+  **Deny**) ([design](designs/browser-signed.md)).
+- **T10h.9 Clean-account release check** (built): parallel 15-minute workflow
+  verifying `.dmg`, `.deb` (x86_64/arm64), `.rpm`, and `.zip` on clean accounts
+  with `PATH=/usr/bin:/bin`, no Node.js, quarantine unpack check, and stand-in
+  MCP client ([design](designs/clean-account-check.md)).
+
 ## M10i — Microphone pass-through ([gate](gates/M10i.md), locked 2026-12-27)
 
 - **T10i.4 Cross-platform audio capture and macOS packaging (`ui::mic`)** (built):

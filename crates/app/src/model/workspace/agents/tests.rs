@@ -94,7 +94,7 @@ fn a_pin_offers_the_most_used_installed_agent_and_the_editor_installed_here() {
     assert_eq!(
         effects,
         [Effect::Open {
-            argv: ["/bin/sh", "-l", "-c", "exec \"$@\"", "sh", "/b/yori-fake-editor", "/src/api"]
+            argv: ["/bin/sh", "-l", "-c", crate::model::catalog::POSIX_RUN, "sh", "/b/yori-fake-editor", "/src/api"]
                 .map(String::from)
                 .to_vec(),
             path: "/src/api".into(),
@@ -300,7 +300,7 @@ fn the_new_tab_menu_lists_a_terminal_then_the_installed_agents_and_starts_the_on
     else {
         panic!("{effects:?}")
     };
-    assert_eq!(argv, &["/bin/sh", "-l", "-c", "exec \"$@\"", "sh", "/s/bin/yori-fake-agent"]);
+    assert_eq!(argv, &["/bin/sh", "-l", "-c", crate::model::catalog::POSIX_RUN, "sh", "/s/bin/yori-fake-agent"]);
     // Toggling closes it; an agent not installed is refused, saying so.
     w.run(Command::NewTabMenu, &[]).unwrap();
     w.run(Command::NewTabMenu, &[]).unwrap();

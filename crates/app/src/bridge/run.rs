@@ -3,6 +3,7 @@
 //! back. Its own module as the one place the effects are dispatched.
 
 mod asking;
+mod browser_effects;
 mod handover;
 mod keeping;
 mod mic;
@@ -12,14 +13,12 @@ mod viewer_files;
 #[cfg(all(test, unix))]
 mod worktree_tests;
 
-use super::cdp::{self, CdpTunnels};
-use super::cdp_http;
+use super::cdp::CdpTunnels;
 use super::daemon_told::{connection_of, daemon_told, opens_of};
 use super::machines::{Answers, Kept, Reached, machines_of, pins, sessions_of};
 use super::mic::ActiveMic;
 use super::notice::Notice;
 use super::{DIALING, Notify, PaneCall, browser, chat, connect, forwards, history, share, updates, worktrees};
-use crate::model::browser::state::BrowserEffect;
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
 use crate::model::viewer::SvgFonts;
@@ -339,6 +338,7 @@ impl Carrier {
             | Effect::Git { .. }
             | Effect::Arrange { .. }
             | Effect::FileOp(_)
+            | Effect::Setup(_)
             | Effect::UsageFacts { .. }) => self.asking_effect(e),
             Effect::Forwards(effect) => forwards::run(effect, here, &self.notify, &mut self.tasks),
             Effect::Browser(effect) if effect.is_bridge_effect() => self.browser_cdp_effect(effect),
@@ -346,41 +346,6 @@ impl Carrier {
             Effect::SystemOpen(_) | Effect::Handover(_) | Effect::Browser(_) => {
                 unreachable!("system-open, handover, and browser effects are routed before connected dispatch")
             }
-        }
-    }
-
-    /// Browser agent control replies and isolated loopback CDP bridge effects.
-    fn browser_cdp_effect(&mut self, effect: BrowserEffect) {
-        match effect {
-            BrowserEffect::Reply { machine, call_id, reply } => {
-                browser::respond(self.clients.of(&machine), call_id, reply, &mut self.tasks);
-            }
-            BrowserEffect::CdpHttp { machine, call_id, port, path, open_url } => {
-                let spec = cdp_http::HttpSpec { call_id, port, path, open_url };
-                cdp_http::http_get(self.clients.of(&machine), spec, &mut self.tasks);
-            }
-            BrowserEffect::CdpAttach { machine, cdp_id, port, path } => {
-                let client = self.clients.of(&machine);
-                let spec = cdp::AttachSpec { machine, cdp_id, port, path };
-                self.cdp.attach(client, spec, self.notify.clone(), &mut self.tasks);
-            }
-            BrowserEffect::CdpClose { machine, cdp_id, reason } => {
-                self.cdp.close(self.clients.of(&machine), (&machine, cdp_id), reason, &mut self.tasks);
-            }
-            BrowserEffect::CdpTargetCreated { machine, cdp_id, req_id, port, before_ids } => {
-                let spec = cdp_http::TargetCreatedSpec { cdp_id, req_id, port, before_ids };
-                cdp_http::finish_target_created(self.clients.of(&machine), spec, &mut self.tasks);
-            }
-            BrowserEffect::CdpSessionPort { machine, session, port } => {
-                if let Some(sid) = yori_proto::parse_id(session.as_str()) {
-                    self.cdp.set_session_port(&machine, sid, port);
-                }
-            }
-            BrowserEffect::ProbeTailRemote { pane, machine, start, probe_gen } => {
-                let probe = browser::TailRemoteProbe { pane, start, probe_gen };
-                browser::probe_tailremote(self.clients.of(&machine), probe, self.notify.clone(), &mut self.tasks);
-            }
-            _ => {}
         }
     }
 

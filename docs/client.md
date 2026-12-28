@@ -2481,6 +2481,7 @@ The app renders the guest’s controls even with no daemon or panes.
 | Share session: the Share dialog (`session.share`) | ⌘S | Ctrl+Shift+S |
 | Session history: the focused pane's session's history tab (`session.history`, Jump anywhere only) | none | none |
 | Quick start: interactive first-launch guide (`quick-start.open`, Jump anywhere only; opens automatically on a fresh install with no `layout.json` until dismissed) | none | none |
+| Set up your machines: the setup screen (`setup.open`, Jump anywhere only) | none | none |
 | Chat: the focused pane's session's chat panel, open with its composer (`chat.toggle`) | ⌘⇧C | Ctrl+Shift+Alt+C |
 | Expand the chat panel, or put it back beside the panes; collapse it, which closes it (`chat.expand`, `chat.collapse`; Jump anywhere, rebindable) | none | none |
 | New browser tab (`tab.new-browser`) | ⌘B | Ctrl+Shift+B |
@@ -3612,6 +3613,34 @@ names the step (`paste`, `reaching`, `check`, `done`, `mismatch`,
 and `pairing.stage` `mismatch`, and `anywhere` holds whether the address
 reads (`reads`), its `help` and whether it `warns`, the window's
 `address` and `relay` (`window`), and the line `copied`.
+
+### The setup screen (built)
+
+One card over the window for what Yori may set up on your machines: what it
+gives, the machines with a checkbox each, **Not now** and **Set up**. **See
+changes** shows every file and all that would be added to it on each ticked
+machine. Each machine's daemon says what it has to set up and does the work;
+the app shows that and sends the answers
+([designs/setup-screen.md](designs/setup-screen.md)).
+
+- **When.** By itself, once for each step on this device, and never over
+  what a person is doing: then the machine is only marked, and the screen
+  opens at a later start. Opened that way it takes no key but Escape, and no
+  click in its first half second. The quick start guide is hidden behind it
+  until it closes. `setup.open` opens it at any time.
+- **The mark.** A machine that needs setup has **Set up** on its sidebar row
+  until it is answered on any of your devices. A click opens the screen for
+  that machine.
+- **Answers.** A ticked machine is set up, one unticked by hand is told **Not
+  now**, and one that was offline is told nothing and keeps its mark. Closing
+  the screen answers nothing. The work goes on with the screen closed.
+- **Failures.** The row says which file and why, with **Retry**.
+
+`state`'s `setup` is null while it is closed, else whether it opened
+`by_itself`, its `steps`, its `rows` (`machine`, and `state`: `ticked`,
+`unticked`, `unavailable`, `working`, `done`, `declined` or `failed`) and
+whether `changes` are shown. The steps it has opened for are `layout.json`'s
+`window.setup_shown`.
 
 ## Settings
 
@@ -5365,23 +5394,14 @@ latest release's), then restarts the daemon onto that `yori`:
   a real install, so it updates the agents' instructions; a folder it
   writes that isn't given still needs an absolute `HOME` to be found
   under.
-- **Agents' instructions** (`install/agents.rs`): the install, `yori
-  update`'s too and never a trial's, puts a section on Yori tools, helper
-  shells and the embedded browser between `<!-- yori-tools:begin -->` and
-  `<!-- yori-tools:end -->` (migrating legacy `<!-- yori-helpers:begin -->`
-  blocks) in the instructions file of each catalog agent whose folder is
-  there (`instructions` in `catalog.toml`). Everything outside the section,
-  a link to the file and its permissions are kept. A file whose markers
-  don't pair up, or a link that leads nowhere, is left as it is and the
-  install says which; the install itself still succeeds.
-- **Agents' settings** (`install/agent_settings.rs`): on the same real
-  installs, merges any default JSON keys declared in `settings` in
-  `catalog.toml` into the settings file of each catalog agent whose
-  folder is there (for example, configuring dynamic terminal window
-  titles so Yori tabs show the session name). Keys already present in
-  the file are never overwritten, a link to the file and its permissions
-  are kept, and a file that isn't a valid JSON object is left as it is
-  while the install still succeeds.
+- **Agent setup (`yori setup-agents` and the setup screen):** `yori-app-install`
+  delegates real installs to `<yori> setup-agents` so `yori-setup` in the
+  daemon is the single writer for agent MCP entries, instructions, hooks, and
+  tab-title settings. In the running app, the setup screen (`ui/setup.rs`),
+  machine rail accent mark (`ui/sidebar/rail.rs`), Settings → Machines setup
+  rows (`ui/machines/setup.rs`), Settings → General `command` row, and footer
+  **Undo** notice let an owner review, apply, undo, or remove setup steps on
+  every connected machine ([designs/setup-screen.md](designs/setup-screen.md)).
 - **The icon** is the sidebar's logo mark (the accent square with its `y`
   at weight 600) drawn from the bundled font at install,
   824 of every 1024 pixels as the Mac's icon grid has it; no image is

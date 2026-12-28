@@ -1,20 +1,34 @@
 #pragma once
-#include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <unistd.h>
 #include <string>
 #include <vector>
 
-// Double-buffered POSIX shared memory for BGRA8888 frames, with PET_POPUP compositing.
-// macOS requires shm_open names <= 31 bytes (PSHMNAMLEN), so names stay short: /yb-<pid>-<id>-<slot>.
+#if defined(_WIN32)
+#include <windows.h>
+#include <bcrypt.h>
+#include <sddl.h>
+#pragma comment(lib, "bcrypt.lib")
+#pragma comment(lib, "advapi32.lib")
+#else
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
+
+// Double-buffered shared memory for BGRA8888 frames, with PET_POPUP compositing.
+// Unix uses POSIX shm_open (names <= 31 bytes for macOS PSHMNAMLEN).
+// Windows uses named sections `Local\yori-browser-<128 random bits>-<slot>`
+// with a user-only DACL, refusing existing names.
 struct FrameShm {
     uint64_t browser_id = 0;
     void* map[2] = { nullptr, nullptr };
     size_t cap[2] = { 0, 0 };
     std::string name[2];
+#if defined(_WIN32)
+    HANDLE mapping[2] = { nullptr, nullptr };
+#endif
     int slot = 0;
     uint64_t seq = 0;
 
@@ -35,6 +49,18 @@ struct FrameShm {
 
     void cleanup() {
         for (int i = 0; i < 2; ++i) {
+#if defined(_WIN32)
+            if (map[i]) {
+                UnmapViewOfFile(map[i]);
+                map[i] = nullptr;
+                cap[i] = 0;
+            }
+            if (mapping[i]) {
+                CloseHandle(mapping[i]);
+                mapping[i] = nullptr;
+            }
+            name[i].clear();
+#else
             if (map[i]) {
                 munmap(map[i], cap[i]);
                 map[i] = nullptr;
@@ -44,11 +70,64 @@ struct FrameShm {
                 shm_unlink(name[i].c_str());
                 name[i].clear();
             }
+#endif
         }
     }
 
     bool ensure_slot(int s, size_t need) {
         if (map[s] && cap[s] >= need) return true;
+#if defined(_WIN32)
+        if (map[s]) {
+            UnmapViewOfFile(map[s]);
+            map[s] = nullptr;
+            cap[s] = 0;
+        }
+        if (mapping[s]) {
+            CloseHandle(mapping[s]);
+            mapping[s] = nullptr;
+        }
+        name[s].clear();
+        size_t alloc = need < (4 * 1024 * 1024) ? (4 * 1024 * 1024) : need;
+        uint8_t rnd[16] = {};
+        if (BCryptGenRandom(nullptr, rnd, sizeof(rnd), BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) {
+            return false;
+        }
+        char hex[33];
+        for (int i = 0; i < 16; ++i) snprintf(hex + i * 2, 3, "%02x", rnd[i]);
+        char buf[96];
+        snprintf(buf, sizeof(buf), "Local\\yori-browser-%s-%d", hex, s);
+
+        PSECURITY_DESCRIPTOR sd = nullptr;
+        // Grant full access strictly to the object owner (current Windows user).
+        if (!ConvertStringSecurityDescriptorToSecurityDescriptorA(
+                "D:P(A;;GA;;;OW)", SDDL_REVISION_1, &sd, nullptr)) {
+            return false;
+        }
+        SECURITY_ATTRIBUTES sa = {};
+        sa.nLength = sizeof(sa);
+        sa.lpSecurityDescriptor = sd;
+        sa.bInheritHandle = FALSE;
+
+        DWORD hi = (DWORD)((uint64_t)alloc >> 32);
+        DWORD lo = (DWORD)(alloc & 0xFFFFFFFFu);
+        HANDLE h = CreateFileMappingA(INVALID_HANDLE_VALUE, &sa, PAGE_READWRITE, hi, lo, buf);
+        DWORD err = GetLastError();
+        LocalFree(sd);
+        if (!h || err == ERROR_ALREADY_EXISTS) {
+            if (h) CloseHandle(h);
+            return false;
+        }
+        void* p = MapViewOfFile(h, FILE_MAP_ALL_ACCESS, 0, 0, alloc);
+        if (!p) {
+            CloseHandle(h);
+            return false;
+        }
+        mapping[s] = h;
+        map[s] = p;
+        cap[s] = alloc;
+        name[s] = buf;
+        return true;
+#else
         if (map[s]) {
             munmap(map[s], cap[s]);
             map[s] = nullptr;
@@ -59,11 +138,22 @@ struct FrameShm {
             name[s].clear();
         }
         size_t alloc = need < (4 * 1024 * 1024) ? (4 * 1024 * 1024) : need;
+        unsigned char rnd[8] = {};
+#if defined(__APPLE__)
+        arc4random_buf(rnd, sizeof(rnd));
+#else
+        int ufd = open("/dev/urandom", O_RDONLY);
+        if (ufd < 0 || read(ufd, rnd, sizeof(rnd)) != (ssize_t)sizeof(rnd)) {
+            if (ufd >= 0) close(ufd);
+            return false;
+        }
+        close(ufd);
+#endif
+        char hex[17];
+        for (int i = 0; i < 8; ++i) snprintf(hex + i * 2, 3, "%02x", rnd[i]);
         char buf[32];
-        snprintf(buf, sizeof(buf), "/yb-%u-%u-%d", (unsigned)(getpid() & 0xFFFF),
-                 (unsigned)(browser_id & 0xFF), s);
-        shm_unlink(buf);
-        int fd = shm_open(buf, O_CREAT | O_RDWR, 0600);
+        snprintf(buf, sizeof(buf), "/yb-%s-%d", hex, s);
+        int fd = shm_open(buf, O_CREAT | O_EXCL | O_RDWR, 0600);
         if (fd < 0) return false;
         if (ftruncate(fd, (off_t)alloc) != 0) {
             close(fd);
@@ -80,6 +170,7 @@ struct FrameShm {
         cap[s] = alloc;
         name[s] = buf;
         return true;
+#endif
     }
 
     bool publish_frame(int w, int h, const void* bgra, float scale, std::string& out_shm, uint64_t& out_seq) {

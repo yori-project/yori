@@ -40,6 +40,8 @@ pub(super) fn card(ink: Ink, p: &Plan, rect: Rect) {
     let y = super::relay::draw(pen.s, look, pen.fonts, &p.relay, place);
     let ink = Ink { s: pen.s, w, look, fonts: pen.fonts };
     let y = super::forwards::draw(ink, &p.forwards, (left, right), y);
+    let ink = Ink { s: pen.s, w, look, fonts: pen.fonts };
+    let y = super::setup::draw_setup(ink, &p.setup, super::setup::SetupArea { left, right, y });
     pen.foot(y + 8.0);
 }
 

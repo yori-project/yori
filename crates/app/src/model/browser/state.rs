@@ -2,6 +2,7 @@
 //! persistence records (`layout.json`).
 
 use super::agent::PendingAsk;
+use super::manifest::ExpiryState;
 use super::placement::BesideOverlay;
 use super::protocol::{HelperMsg, HostMsg};
 use super::tailremote::RemoteDesktopStatus;
@@ -183,6 +184,8 @@ impl BrowserEffect {
 pub enum BrowserNotice {
     /// Runtime lifecycle state changed.
     Runtime(RuntimeStatus),
+    /// Runtime expiry status updated (Q5).
+    Expiry(ExpiryState),
     /// Isolated Agent/Preview helper started with loopback CDP listening on `port`.
     AgentCdpPort(Option<u16>),
     /// Protocol event emitted by either `YoriBrowser` helper.
@@ -231,6 +234,8 @@ pub struct BrowserState {
     pub order: Vec<PaneId>,
     /// Current runtime lifecycle state shared by all browser panes.
     pub runtime: RuntimeStatus,
+    /// Current expiry status of the installed browser runtime (Q5).
+    pub expiry: ExpiryState,
     /// Monotonic counter for assigning [`BrowserId`].
     pub next_id: u64,
     /// Last viewport `(width, height, scale_x100)` sent per browser tab id.
@@ -255,6 +260,7 @@ impl Default for BrowserState {
             panes: BTreeMap::new(),
             order: Vec::new(),
             runtime: RuntimeStatus::Starting,
+            expiry: ExpiryState::Fresh,
             next_id: 1,
             last_sent_size: BTreeMap::new(),
             created: BTreeSet::new(),

@@ -7,6 +7,7 @@ use super::text::Face;
 use crate::language::messages::browser as words;
 use crate::language::{Shown, Theirs};
 use crate::model::browser::agent::AgentConsent;
+use crate::model::browser::manifest::ExpiryState;
 use crate::model::browser::{BrowserPane, Hit};
 use crate::model::layout::Rect;
 use crate::model::theme::Rgba;
@@ -67,6 +68,33 @@ pub(super) fn draw_consent_banner(c: &mut Canvas, b: &BrowserPane, rect: Rect) {
     let prompt = c.look.show(words::agent_wants(Theirs::name(caller_terminal.as_str())));
     let max_w = (allow_at.x - rect.x - PAD * 2.0).max(40.0);
     let fitted = c.fonts.fit_shown(Face::UiSemibold, sz, prompt, max_w);
+    c.s.items.push(Item::Text {
+        x: rect.x + PAD,
+        baseline: baseline(c.fonts, Face::UiSemibold, sz, rect.y, rect.h),
+        face: Face::UiSemibold,
+        size: sz,
+        spacing: 0.0,
+        colour: ui.text,
+        text: fitted,
+    });
+}
+
+/// Draw the inline expiry warning strip below the toolbar when the browser
+/// runtime is past `expires_at` or past its 14-day grace period (Q5).
+pub(super) fn draw_expiry_banner(c: &mut Canvas, expiry: ExpiryState, rect: Rect) {
+    let label = match expiry {
+        ExpiryState::Fresh => return,
+        ExpiryState::ExpiredWarning { days_until_block } => {
+            c.look.show(words::expired_warning(Theirs::name(days_until_block.to_string())))
+        }
+        ExpiryState::PublicBlocked => c.look.show(words::expired_public_blocked()),
+    };
+    let ui = c.ui();
+    let tint = if expiry.blocks_public() { ui.unreachable } else { ui.accent };
+    c.s.rect(rect, over(tint.with_alpha(0.14), ui.pane), 0.0);
+    c.s.rect(Rect::new(rect.x, rect.bottom() - 1.0, rect.w, 1.0), ui.pane_bar_border, 0.0);
+    let sz = c.look.ui_size * 11.5 / 13.0;
+    let fitted = c.fonts.fit_shown(Face::UiSemibold, sz, label, (rect.w - PAD * 2.0).max(40.0));
     c.s.items.push(Item::Text {
         x: rect.x + PAD,
         baseline: baseline(c.fonts, Face::UiSemibold, sz, rect.y, rect.h),

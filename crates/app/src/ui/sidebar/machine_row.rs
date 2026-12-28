@@ -57,6 +57,7 @@ pub(super) fn machine_row(
         remove_button(&mut c, m, row)
     };
     let button = update_button(&mut c, w, m, (row, button));
+    let button = crate::ui::setup::draw_mark(&mut c, w, m, button);
     let end = button.x - 8.0;
     let name_x = row.x + 26.0;
     let said = if rows::machine_two_lines(m) {

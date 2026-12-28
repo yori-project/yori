@@ -1,0 +1,15 @@
+# Release-signed browser runtime manifest (T10h.8, Q5).
+# Signed as browser-manifest.toml.minisig by the release workflow.
+version = "156.0.35+gee5e2fa+chromium-156.0.8078.149"
+sequence = 1
+expires_at = 1806278400
+
+[macos_aarch64]
+url = "https://cef-builds.spotifycdn.com/cef_binary_156.0.35%2Bgee5e2fa%2Bchromium-156.0.8078.149_macosarm64_minimal.tar.xz"
+size = 105549160
+sha256 = "0e5581353f2afa0dcc514a11e64a69e3b168da04d5e85d92b8c820b69847d6fd"
+
+[windows_x86_64]
+url = "https://cef-builds.spotifycdn.com/cef_binary_156.0.35%2Bgee5e2fa%2Bchromium-156.0.8078.149_windows64_minimal.tar.xz"
+size = 142917796
+sha256 = "4220c0606d745d0b1e2f0e268dedb98843137e22466efde4e190094d9ea89699"

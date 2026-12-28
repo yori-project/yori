@@ -20,6 +20,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             scripts/build-linux-packages.sh
+            tools/yori-browser/apparmor.profile
             LICENSE-MIT
             LICENSE-APACHE
             THIRD_PARTY_NOTICES.md
@@ -47,6 +48,8 @@ jobs:
         run: |
           chmod +x dist/linux-x86_64/yori-app-install
           arch="${{ matrix.arch }}"
+          YORI_BROWSER_DIR="dist/linux-$arch/yori-browser" \
+          YORI_BROWSER_TOOLS_PKG="dist/daemon/yori-browser-tools-linux-$arch.tar.zst" \
           scripts/build-linux-packages.sh \
             "$arch" \
             "dist/linux-$arch/yori-app" \

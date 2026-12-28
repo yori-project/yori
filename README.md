@@ -49,10 +49,10 @@ Quit Yori, lose Wi-Fi on a train, or upgrade Yori itself — nothing drops. Your
 Put local panes right next to your Linux dev boxes and GPU servers. Yori predicts keystrokes locally so remote terminals feel instant even on high-latency hotel or train Wi-Fi (while automatically staying off for passwords). It connects directly at sub-millisecond speed on your LAN, and seamlessly switches to the nearest end-to-end encrypted relay when you travel — no VPN or firewall rules required.
 
 ### 🤖 Made for AI coding agents
-Running Claude Code, Codex, Gemini CLI, OpenCode, Aider, Copilot CLI, Goose, or Antigravity? Yori watches your agents across every machine and shows you at a glance who is **Working**, **Needs you**, or **Finished** — with desktop/audio alerts when an agent waits for approval, plus conversation resume and handover.
+Running Claude Code, Codex, Gemini CLI, OpenCode, Aider, Copilot CLI, Goose, or Antigravity? Press **Set up** once when Yori opens and your installed agents are wired into Yori's terminals and built-in browser with no Node.js required. Yori watches your agents across every machine and shows you at a glance who is **Working**, **Needs you**, or **Finished** — with desktop/audio alerts when an agent waits for approval, plus conversation resume and handover.
 
 ### 🌐 Built-in Chromium browser &amp; one-click port previews
-Preview web apps, read docs, and debug UIs without leaving your workspace. Spin up a dev server on any remote machine and it appears automatically as a clickable chip in your pane bar — one click opens it over an encrypted tunnel right inside Yori's built-in Chromium browser (with tabs and agent page inspection) or in your local browser. No more typing `ssh -L`.
+Preview web apps, read docs, and debug UIs without leaving your workspace on macOS, Linux, and Windows. Spin up a dev server on any remote machine and it appears automatically as a clickable chip in your pane bar — one click opens it over an encrypted tunnel right inside Yori's sandboxed Chromium browser (with tabs and agent page inspection) or in your local browser. No more typing `ssh -L`.
 
 ### 🖥️ Frameless remote desktop viewer
 Need a GUI on a remote machine? Open a frameless, low-latency remote desktop right inside a Yori pane alongside your terminals via optional [TailRemote](https://github.com/LewisOrton/tailremote) integration over Tailscale — everything in one window.

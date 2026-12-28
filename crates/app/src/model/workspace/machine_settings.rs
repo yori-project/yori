@@ -15,6 +15,7 @@ mod home_relay;
 mod question;
 mod relay;
 mod settings_section;
+pub mod setup;
 mod state_json;
 mod update;
 
@@ -179,6 +180,8 @@ pub struct MachineSettings {
     /// The machine whose relay can't be turned off from here (only its
     /// relay reaches it), while the warning that says so is open.
     pub relay_warning: Option<MachineId>,
+    /// What each machine's daemon says of setting it up.
+    pub setup: crate::model::setup::SetupBook,
 }
 
 impl MachineSettings {

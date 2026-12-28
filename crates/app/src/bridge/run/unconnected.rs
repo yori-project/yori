@@ -107,6 +107,7 @@ fn machine_refusal(effect: Effect, why: Said) -> Option<Notice> {
         Effect::UsageFacts { machine } => Some(Notice::UsageFacts { machine, facts: UsageFacts::default() }),
         Effect::Worktrees(asked) => Some(Notice::Worktrees(asked.unanswered(why))),
         Effect::Forwards(asked) => Some(Notice::Forwards(asked.unanswered(why))),
+        Effect::Setup(asked) => Some(Notice::Setup(asked.unanswered(why))),
         Effect::FileOp(asked) => Some(unconnected_file_op(asked, why)),
         _ => None,
     }

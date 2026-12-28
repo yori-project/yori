@@ -280,6 +280,8 @@ pub enum Notice {
     /// The forwards this device's daemon holds, now, or what came of one
     /// asked for or stopped.
     Forwards(crate::model::forwards::ForwardsNotice),
+    /// What a machine's daemon said about setting it up.
+    Setup(crate::model::setup::SetupNotice),
     /// What git found for the changes view or the branch switcher.
     Git {
         /// The changes view it was for.

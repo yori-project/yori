@@ -369,6 +369,8 @@ pub enum Target {
     QuickStart(crate::model::quick_start::Hit),
     /// Something on the modal preferred agent picker card.
     AgentPicker(crate::model::agent_picker::Hit),
+    /// Something of the setup screen, or the mark that opens it.
+    Setup(crate::model::setup::Hit),
     /// Clear a local unsent input notice without changing IME state.
     DismissInputWarning,
     /// A private panel control, scoped to the current window.
@@ -386,15 +388,10 @@ pub enum Target {
 impl Target {
     /// Whether pressing on it and moving drags it somewhere (shows hand cursor).
     pub fn draggable(&self) -> bool {
-        matches!(self, Target::QuickActionsSettings(hit) if hit.draggable())
-            || matches!(
-                self,
-                Target::Tab(..)
-                    | Target::GroupLabel(_)
-                    | Target::Pin { .. }
-                    | Target::Group { .. }
-                    | Target::Machine(_)
-                    | Target::Entry { .. }
-            )
+        match self {
+            Target::QuickActionsSettings(hit) => hit.draggable(),
+            Target::Tab(..) | Target::GroupLabel(_) | Target::Pin { .. } | Target::Group { .. } => true,
+            _ => matches!(self, Target::Machine(_) | Target::Entry { .. }),
+        }
     }
 }

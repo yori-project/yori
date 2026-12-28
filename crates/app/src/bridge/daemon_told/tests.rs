@@ -127,7 +127,7 @@ async fn an_unanswered_subscription_retries_and_delivers_the_next_open() {
     let (tx, mut notices) = mpsc::channel(1);
     let waker = Arc::new(Waker { pending: AtomicBool::new(false), wake: Box::new(|| {}) });
     let machine = MachineId::new("studio");
-    let watch = opens_of(&client, machine.clone(), Notify { tx, waker });
+    let watch = app_actions_of(&client, machine.clone(), Notify { tx, waker });
     let daemon = async {
         let Some((0, ClientMsg::WatchAppActions { id })) = recv(&mut rd).await else { panic!("expected watch") };
         // A mismatched answer is NotAnswered, unlike an explicit refusal.

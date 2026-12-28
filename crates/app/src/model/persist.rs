@@ -270,6 +270,9 @@ pub struct SavedWindow {
     /// agent for pin quick actions.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub preferred_agent_asked: bool,
+    /// The setup steps the setup screen has opened for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub setup_shown: Vec<super::setup::StepId>,
     /// The keys a later release added, written back as they were.
     #[serde(flatten)]
     pub other: OtherKeys,

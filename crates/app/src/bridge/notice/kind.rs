@@ -97,6 +97,7 @@ notices! {
     Chat(_) => "notice: chat", Feature;
     Worktrees(_) => "notice: worktrees", Feature;
     Forwards(_) => "notice: forwards", Feature;
+    Setup(_) => "notice: a machine's setup", Feature;
     Git { .. } => "notice: a git job's answer", Feature;
     Queue { .. } => "notice: a pane's queue", Feature;
     NotOpened(_) => "notice: something not opened", Answer;

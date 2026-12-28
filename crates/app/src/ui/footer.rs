@@ -103,7 +103,30 @@ fn status(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, beside: 
         (None, Daemon::Connecting) => (messages::connecting().into(), ui.label),
         (None, Daemon::Unavailable(_)) => (messages::unavailable().into(), ui.needs_you_text),
     };
-    let words = fitted(&mut Canvas { s, look, fonts }, &said, w.footer_short(), Rect::new(x, line.y, room, line.h));
+    let mut text_room = room;
+    if w.shows_setup_undo() {
+        let undo_label = look.show(crate::language::messages::setup::undo());
+        let uw = fonts.measure(Face::UiMedium, small, undo_label.text()) + 12.0;
+        if text_room > uw + 24.0 {
+            let ur = Rect::new(line.right() - uw, line.y + 1.0, uw, line.h - 2.0);
+            let hit = Target::Setup(crate::model::setup::Hit::UndoAdded);
+            let fill = if look.hover.as_ref() == Some(&hit) { ui.selected } else { ui.accent.with_alpha(0.28) };
+            s.rect(ur, fill, 5.0);
+            text(
+                s,
+                ur.x + 6.0,
+                baseline(fonts, Face::UiMedium, small, ur.y, ur.h),
+                Face::UiMedium,
+                small,
+                ui.text,
+                undo_label.clone(),
+            );
+            s.hit_area(ur, hit, undo_label);
+            text_room = (ur.x - 6.0 - x).max(0.0);
+        }
+    }
+    let words =
+        fitted(&mut Canvas { s, look, fonts }, &said, w.footer_short(), Rect::new(x, line.y, text_room, line.h));
     if w.footer().is_some() {
         s.footer = Some(words.text().to_string());
     }

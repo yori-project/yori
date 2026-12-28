@@ -11,6 +11,7 @@ mod home_relay;
 mod plan;
 mod relay;
 pub(crate) mod relay_warning;
+mod setup;
 mod this_machine;
 mod version;
 

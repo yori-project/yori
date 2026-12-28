@@ -106,13 +106,19 @@ stage_bundle() {
     exit 1
   fi
   (cd "$contents" && find . -type f | LC_ALL=C sort) > "$work/files"
-  local has_browser=0
+  local has_browser=0 has_tools=0
   if unzip -Z1 "$checked/Yori-macos-aarch64.zip" | grep -qx YoriBrowser; then
     has_browser=1
-    printf '%s\n' ./Info.plist ./MacOS/YoriBrowser ./MacOS/yori ./MacOS/yori-app ./Resources/Yori.icns | diff -u - "$work/files"
-  else
-    printf '%s\n' ./Info.plist ./MacOS/yori ./MacOS/yori-app ./Resources/Yori.icns | diff -u - "$work/files"
   fi
+  if [ -f "$checked/yori-browser-tools-macos-aarch64.tar.zst" ] && [ -f "$contents/Resources/yori-browser-tools-macos-aarch64.tar.zst" ]; then
+    has_tools=1
+  fi
+  {
+    printf '%s\n' ./Info.plist
+    if [ "$has_browser" -eq 1 ]; then printf '%s\n' ./MacOS/YoriBrowser; fi
+    printf '%s\n' ./MacOS/yori ./MacOS/yori-app ./Resources/Yori.icns
+    if [ "$has_tools" -eq 1 ]; then printf '%s\n' ./Resources/yori-browser-tools-macos-aarch64.tar.zst; fi
+  } | LC_ALL=C sort | diff -u - "$work/files"
   mkdir -p "$dest/MacOS" "$dest/Resources"
   for file in Info.plist Resources/Yori.icns MacOS/yori MacOS/yori-app; do
     cp "$contents/$file" "$dest/$file"
@@ -125,6 +131,11 @@ stage_bundle() {
     cp "$contents/MacOS/YoriBrowser" "$dest/MacOS/YoriBrowser"
     chmod 755 "$dest/MacOS/YoriBrowser"
     unzip -p "$checked/Yori-macos-aarch64.zip" YoriBrowser | cmp - "$dest/MacOS/YoriBrowser"
+  fi
+  if [ "$has_tools" -eq 1 ]; then
+    cp "$contents/Resources/yori-browser-tools-macos-aarch64.tar.zst" "$dest/Resources/yori-browser-tools-macos-aarch64.tar.zst"
+    chmod 644 "$dest/Resources/yori-browser-tools-macos-aarch64.tar.zst"
+    cmp "$checked/yori-browser-tools-macos-aarch64.tar.zst" "$dest/Resources/yori-browser-tools-macos-aarch64.tar.zst"
   fi
   check_plist "$dest/Info.plist"
 }

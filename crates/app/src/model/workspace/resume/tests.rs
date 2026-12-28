@@ -28,7 +28,7 @@ mark = { letters = "Y", background = "#4CC38A", foreground = "#072116" }
 "##;
 
 /// The login shell's start of the stand-in, as found installed.
-const SHELL: [&str; 6] = ["/bin/sh", "-l", "-c", "exec \"$@\"", "sh", "/s/bin/yori-fake-agent"];
+const SHELL: [&str; 6] = ["/bin/sh", "-l", "-c", crate::model::catalog::POSIX_RUN, "sh", "/s/bin/yori-fake-agent"];
 
 /// This machine, with a terminal open, the stand-in in the catalog and,
 /// if `installed`, found.

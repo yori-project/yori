@@ -1,0 +1,60 @@
+# Proof workflow for T10h.7 (Windows browser helper sandbox, pipes, ACLs,
+# job object teardown, and non-ASCII paths). Run manually on GitHub's hosted
+# Windows runner under a non-administrator account (Design T10h.7).
+name: Windows browser proof
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: setup MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
+      - name: build YoriBrowser.dll
+        shell: pwsh
+        run: |
+          pwsh tools/yori-browser/build-windows.ps1 -OutDir proof-out
+          Test-Path proof-out/YoriBrowser.dll
+      - name: verify Windows browser helper pipes, sandbox, and paths
+        shell: pwsh
+        run: |
+          $CefRoot = Join-Path $env:LOCALAPPDATA 'yori\cef-156.0.35-windows64'
+          $Stage = Join-Path $env:RUNNER_TEMP 'yori browser 日本語'
+          New-Item -ItemType Directory -Force -Path $Stage | Out-Null
+          Copy-Item -Recurse -Force (Join-Path $CefRoot 'Release\*') $Stage
+          Copy-Item -Recurse -Force (Join-Path $CefRoot 'Resources\*') $Stage
+          Copy-Item -Force 'proof-out\YoriBrowser.dll' $Stage
+          Copy-Item -Force (Join-Path $Stage 'bootstrap.exe') (Join-Path $Stage 'YoriBrowser.exe')
+          $Cache = Join-Path $Stage 'cache'
+          New-Item -ItemType Directory -Force -Path $Cache | Out-Null
+
+          $psi = New-Object System.Diagnostics.ProcessStartInfo
+          $psi.FileName = Join-Path $Stage 'YoriBrowser.exe'
+          $psi.Arguments = "--yori-cache=$Cache"
+          $psi.UseShellExecute = $false
+          $psi.RedirectStandardInput = $true
+          $psi.RedirectStandardOutput = $true
+          $psi.RedirectStandardError = $true
+          $psi.CreateNoWindow = $true
+          $proc = [System.Diagnostics.Process]::Start($psi)
+          $ready = $proc.StandardOutput.ReadLine()
+          Write-Host "Helper ready: $ready"
+          if (-not $ready -or -not $ready.Contains('"ev":"ready"')) {
+            throw "Helper did not emit ready over inherited pipes"
+          }
+          $proc.StandardInput.WriteLine('{"op":"quit"}')
+          $proc.StandardInput.Flush()
+          if (-not $proc.WaitForExit(10000)) {
+            $proc.Kill()
+            throw "Helper did not exit cleanly after quit"
+          }
+          Write-Host "Checks 2 & 9 passed (pipes + spaces/Japanese path)."

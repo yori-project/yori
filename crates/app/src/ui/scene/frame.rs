@@ -145,6 +145,7 @@ fn modal_dialog_open(w: &Workspace) -> bool {
         || win.share.is_some()
         || win.ssh_card.is_some()
         || win.agent_picker.is_some()
+        || win.setup.is_some()
         || w.machine_settings.relay_warning.is_some()
         || win.jump.is_some()
 }
@@ -188,6 +189,10 @@ fn dialogs(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
     }
     if let Some(card) = &w.win().ssh_card {
         super::super::sshcard::draw(s, w, card, look, fonts);
+        s.cursor = None;
+    }
+    if let Some(screen) = &w.win().setup {
+        super::super::setup::draw(s, w, screen, look, fonts);
         s.cursor = None;
     }
     if let Some(picker) = &w.win().agent_picker {

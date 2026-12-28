@@ -47,6 +47,7 @@ path = "src/bin/yori-app-languages.rs"
 [dependencies]
 yori-client.workspace = true
 yori-proto.workspace = true
+yori-release.workspace = true
 yori-version.workspace = true
 yori-vt.workspace = true
 # Whether an install may go ahead: the rule `yori` follows too.

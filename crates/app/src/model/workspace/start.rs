@@ -138,6 +138,7 @@ impl Workspace {
         self.restore_windows(saved);
         self.restore_files(saved);
         self.restore_browsers(saved);
+        self.machine_settings.setup.shown.clone_from(&saved.window.setup_shown);
     }
 
     /// What `layout.json` kept of files: which machines show their

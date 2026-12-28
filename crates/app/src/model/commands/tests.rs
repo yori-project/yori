@@ -169,6 +169,7 @@ const AFTER_GIT_MENU: &[(&str, &str)] = &[
     ("quick_action.run", "Run a quick action"),
     ("quick_action.add-icon", "Add quick action icon"),
     ("quick-start.open", "Quick start"),
+    ("setup.open", "Set up your machines"),
 ];
 const PANEL_COMMANDS: &[(&str, &str)] = &[("extensions.open", "Extensions")];
 

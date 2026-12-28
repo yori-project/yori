@@ -42,6 +42,7 @@ impl App {
             || win.share.is_some()
             || win.ssh_card.is_some()
             || win.agent_picker.is_some()
+            || win.setup.is_some()
             || self.workspace.machine_settings.relay_warning.is_some()
             || self.workspace.connect_here()
     }
@@ -92,6 +93,7 @@ impl App {
     /// own, a command; else a viewer, the settings tab or the focused
     /// pane's program.
     pub(super) fn key(&mut self, press: KeyPress) {
+        self.workspace.machine_settings.setup.acted = true;
         // When it was pressed: its event's arrival (winit gives no OS timestamp).
         let at = Instant::now();
         let was_blinked_off = !self.blink_on(at);

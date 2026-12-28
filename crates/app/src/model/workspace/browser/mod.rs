@@ -14,6 +14,7 @@ mod tabs;
 mod tests;
 
 use super::super::browser::agent::AgentConsent;
+use super::super::browser::manifest::is_local_preview_url;
 use super::super::browser::protocol::HostMsg;
 use super::super::browser::state::{AddressEdit, BrowserEffect};
 use super::super::browser::{
@@ -29,12 +30,19 @@ use yori_client::forwards::Forwarded;
 
 pub use super::super::browser::{AGENT_BANNER_H, BROWSER_BAR_H, BROWSER_TAB_BAR_H};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum LaunchRuntime {
+    Now,
+    OnAllow,
+}
+
 pub(super) struct NewBrowser {
     pub(super) pane: PaneId,
     pub(super) place: BrowserPlace,
     pub(super) mode: BrowserMode,
     pub(super) url: String,
     pub(super) editing_address: bool,
+    pub(super) launch: LaunchRuntime,
 }
 
 impl Workspace {
@@ -49,6 +57,7 @@ impl Workspace {
             mode: BrowserMode::Browse,
             url: initial_url(url.as_deref()),
             editing_address: url.is_none(),
+            launch: LaunchRuntime::Now,
         });
         self.finish_browser_change(pane);
         pane
@@ -66,6 +75,7 @@ impl Workspace {
             mode: BrowserMode::Browse,
             url: initial_url(url.as_deref()),
             editing_address: url.is_none(),
+            launch: LaunchRuntime::Now,
         });
         self.finish_browser_change(pane);
         Ok(pane)
@@ -87,6 +97,7 @@ impl Workspace {
             mode: BrowserMode::Preview { machine: machine.clone(), remote_port, local_port, path: "/".into() },
             url: format!("http://localhost:{remote_port}/"),
             editing_address: false,
+            launch: LaunchRuntime::Now,
         });
         if let Some(local) = local_port {
             self.effects.push(Effect::Browser(BrowserEffect::SetPreviewRoute { remote_port, local_port: local }));
@@ -220,6 +231,10 @@ impl Workspace {
             self.say(Said::from(words::url_blocked()));
             return;
         };
+        if self.browsers.expiry.blocks_public() && !is_local_preview_url(&url) {
+            self.say(Said::from(words::expired_public_blocked()));
+            return;
+        }
         let Some(b) = self.browsers.panes.get_mut(&pane) else { return };
         let tab = b.active_tab_mut();
         let id = tab.id;
@@ -260,11 +275,14 @@ impl Workspace {
             tabs: vec![tab],
             active: 0,
             status: self.browsers.runtime.clone(),
+            expiry: self.browsers.expiry,
             agent: AgentConsent::None,
         };
         self.browsers.panes.insert(spec.pane, b);
         self.browsers.order.push(spec.pane);
-        self.effects.push(Effect::Browser(BrowserEffect::EnsureRuntime));
+        if spec.launch == LaunchRuntime::Now {
+            self.effects.push(Effect::Browser(BrowserEffect::EnsureRuntime));
+        }
     }
 
     fn finish_browser_change(&mut self, pane: PaneId) {

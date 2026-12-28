@@ -141,7 +141,7 @@ mark = { letters = "A", background = "#4CC38A", foreground = "#072116" }
         let entry = parse(AGENT).unwrap().remove(0);
         let mut installed = Installed { shell: Some("/bin/sh".into()), ..Default::default() };
         installed.paths.insert("an-agent".into(), "/b/an-agent".into());
-        let shell = ["/bin/sh", "-l", "-c", "exec \"$@\"", "sh", "/b/an-agent", "--quiet"];
+        let shell = ["/bin/sh", "-l", "-c", crate::model::catalog::POSIX_RUN, "sh", "/b/an-agent", "--quiet"];
         let argv = |form| conversation_argv(&entry, &installed, form, "0f3a").unwrap();
         assert_eq!(argv(Form::New), [&shell[..], &["--session-id", "0f3a"]].concat());
         assert_eq!(argv(Form::Resume), [&shell[..], &["--resume", "0f3a"]].concat());

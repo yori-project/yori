@@ -61,6 +61,7 @@ pub mod row_text;
 pub mod run;
 pub mod settings;
 pub mod settings_width;
+pub mod setup;
 pub mod share;
 pub mod shells;
 pub mod shown_name;

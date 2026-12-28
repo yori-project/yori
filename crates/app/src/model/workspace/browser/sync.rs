@@ -1,7 +1,7 @@
 //! Browser helper synchronization, tab/tree overlay placement, viewport sizing,
 //! and device-local `layout.json` save/restore.
 
-use super::NewBrowser;
+use super::{LaunchRuntime, NewBrowser};
 use crate::model::browser::placement::{BesideOverlay, overlay_into_node};
 use crate::model::browser::protocol::{HelperMsg, HostMsg};
 use crate::model::browser::state::{BrowserEffect, BrowserNotice, SavedBrowser};
@@ -28,6 +28,16 @@ impl Workspace {
                 if became_ready {
                     self.browsers.created.clear();
                     self.browsers.last_sent_size.clear();
+                    self.sync_browser_sizes();
+                }
+            }
+            BrowserNotice::Expiry(expiry) => {
+                if self.browsers.expiry != expiry {
+                    self.browsers.expiry = expiry;
+                    for b in self.browsers.panes.values_mut() {
+                        b.expiry = expiry;
+                    }
+                    self.version += 1;
                     self.sync_browser_sizes();
                 }
             }
@@ -297,6 +307,7 @@ impl Workspace {
                 mode,
                 url,
                 editing_address: false,
+                launch: LaunchRuntime::Now,
             });
             if let Some(local) = local_port {
                 self.effects
@@ -315,6 +326,7 @@ impl Workspace {
                 mode: BrowserMode::Browse,
                 url,
                 editing_address: false,
+                launch: LaunchRuntime::Now,
             });
             self.restore_extra_tabs(pane, entry);
         }

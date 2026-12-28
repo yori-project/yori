@@ -25,20 +25,7 @@ impl App {
             return;
         }
         self.forget_panel_input();
-        // The Share dialog scrolls where the window is shorter than it.
-        if self.workspace.win().jump.is_none()
-            && let Some(share) = self.workspace.win_mut().share.as_mut()
-        {
-            let ui = self.wins.get(&self.ui_current);
-            let over = ui.is_some_and(|u| {
-                u.scene.hits.iter().any(|h| h.target == Target::Share(share::Hit::Card) && h.rect.contains(x, y))
-            });
-            let most = ui.map(|u| u.scene.share_overflow).unwrap_or(0.0);
-            let to = (share.scroll + rows as f32 * self.cell.1 * 2.0).clamp(0.0, most);
-            if over && to != share.scroll {
-                share.scroll = to;
-                self.redraw();
-            }
+        if self.workspace.win().jump.is_none() && self.scroll_open_dialog((x, y), rows) {
             return;
         }
         // A drop-down list scrolls, wherever the pointer is.
@@ -136,6 +123,31 @@ impl App {
         }
         self.workspace.scroll(pane, rows);
         self.redraw();
+    }
+
+    /// Scroll the Share dialog where the window is shorter than it, or the
+    /// setup screen. Whether one is open, so nothing under it scrolls.
+    fn scroll_open_dialog(&mut self, (x, y): (f32, f32), rows: isize) -> bool {
+        if let Some(share) = self.workspace.win_mut().share.as_mut() {
+            let ui = self.wins.get(&self.ui_current);
+            let over = ui.is_some_and(|u| {
+                u.scene.hits.iter().any(|h| h.target == Target::Share(share::Hit::Card) && h.rect.contains(x, y))
+            });
+            let most = ui.map(|u| u.scene.share_overflow).unwrap_or(0.0);
+            let to = (share.scroll + rows as f32 * self.cell.1 * 2.0).clamp(0.0, most);
+            if over && to != share.scroll {
+                share.scroll = to;
+                self.redraw();
+            }
+            return true;
+        }
+        if self.workspace.win().setup.is_none() {
+            return false;
+        }
+        let last = self.ui().scene.setup_last_line;
+        self.workspace.scroll_setup(rows, last);
+        self.redraw();
+        true
     }
 
     /// Scroll the settings tab, if `at` is over its page: its Machines section,

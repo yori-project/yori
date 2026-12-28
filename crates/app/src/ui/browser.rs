@@ -2,7 +2,7 @@
 //! Back/Forward/Reload, editable URL bar (or Preview badge), Open External,
 //! Close, and either the live `Item::Surface` texture or runtime setup card.
 
-use super::browser_agent_ui::{draw_consent_banner, draw_driving_controls};
+use super::browser_agent_ui::{draw_consent_banner, draw_driving_controls, draw_expiry_banner};
 use super::browser_tabs_ui::draw_tab_strip;
 use super::canvas::Canvas;
 use super::panebar::icons::{cross, globe_icon};
@@ -11,8 +11,9 @@ use super::text::Face;
 use crate::language::messages::browser as words;
 use crate::language::{Said, Shown, Theirs};
 use crate::model::browser::agent::AgentConsent;
+use crate::model::browser::manifest::ExpiryState;
 use crate::model::browser::{
-    AGENT_BANNER_H, BROWSER_BAR_H, BROWSER_TAB_BAR_H, BrowserMode, BrowserPane, Hit, RuntimeStatus,
+    AGENT_BANNER_H, BROWSER_BAR_H, BROWSER_TAB_BAR_H, BrowserMode, BrowserPane, EXPIRY_BANNER_H, Hit, RuntimeStatus,
 };
 use crate::model::layout::{PaneId, Rect};
 use crate::model::theme::Rgba;
@@ -62,6 +63,11 @@ pub(super) fn draw(c: &mut Canvas, w: &Workspace, pane: PaneId, rect: Rect, focu
     }
 
     let mut body_y = bar.bottom() + 1.0;
+    if b.expiry != ExpiryState::Fresh {
+        let banner = Rect::new(rect.x + 1.0, body_y, inner_w, EXPIRY_BANNER_H);
+        draw_expiry_banner(c, b.expiry, banner);
+        body_y += EXPIRY_BANNER_H;
+    }
     if !is_remote && matches!(b.agent, AgentConsent::Pending { .. }) {
         let banner = Rect::new(rect.x + 1.0, body_y, inner_w, AGENT_BANNER_H);
         draw_consent_banner(c, b, banner);

@@ -1,21 +1,25 @@
 # Releases of the app
 
 The app's part of each release of Yori, and the signing of it. A release
-is joint: version `v0.2.0` of this repository's releases, at
+is joint: version `v0.2.2` of this repository's releases, at
 <https://github.com/yori-project/yori/releases>, holding the daemon
-repository's three `yori` builds and this repository's seven desktop
-artifacts, with a signed list of the ten. Which files `yori update`
-requires, and how a machine checks a release before it installs it, is
+repository's six builds (three `yori` binaries and three
+`yori-browser-tools-*.tar.zst` packages) and this repository's seven desktop
+artifacts, with a signed `SHA256SUMS` covering all thirteen plus a signed
+`browser-manifest.toml` for on-demand Chromium downloads. Which files `yori
+update` requires, and how a machine checks a release before it installs it, is
 the daemon's release's to say; the pipeline here is
-`.github/workflows/release.yml` and its read-only build and check workflows.
+`.github/workflows/release.yml`, its read-only build and check workflows, and
+`.github/workflows/clean-account-check.yml`.
 
 | File | What |
 |---|---|
-| `Yori-macos-aarch64.dmg` | drag-to-Applications disk image containing `Yori.app` (with matching `yori` bundled inside `Contents/MacOS/`), signed and notarized |
+| `Yori-macos-aarch64.dmg` | drag-to-Applications disk image containing `Yori.app` (with matching `yori`, `YoriBrowser`, and `yori-browser-tools-macos-aarch64.tar.zst` bundled), signed and notarized |
 | `Yori-macos-aarch64.zip` | the app (`yori-app`) and its installer (`yori-app-install`), used by `yori update` |
-| `Yori-windows-x86_64.zip` | standalone portable Windows x86_64 app (`Yori.exe` + licence notices) for connecting to remote Linux Yori servers over QUIC/relay (Gate M9e) |
-| `Yori-linux-amd64.deb`, `Yori-linux-arm64.deb` | self-contained Debian/Ubuntu packages installing `/usr/bin/yori-app`, `/usr/bin/yori`, desktop launcher, hicolor icons, and licence notices |
-| `Yori-linux-x86_64.rpm`, `Yori-linux-aarch64.rpm` | self-contained Fedora/RHEL/openSUSE packages installing `/usr/bin/yori-app`, `/usr/bin/yori`, desktop launcher, hicolor icons, and licence notices |
+| `Yori-windows-x86_64.zip` | standalone portable Windows x86_64 app (`Yori.exe`, `YoriBrowser.dll`, and licence notices) for connecting to remote Linux Yori servers over QUIC/relay (Gate M9e, T10h.7) |
+| `Yori-linux-amd64.deb`, `Yori-linux-arm64.deb` | self-contained Debian/Ubuntu packages installing `/usr/bin/yori-app`, `/usr/bin/yori`, `/usr/lib/yori/yori-browser-tools-*.tar.zst`, `/opt/yori-browser/`, `/etc/apparmor.d/yori-browser`, desktop launcher, hicolor icons, and licence notices |
+| `Yori-linux-x86_64.rpm`, `Yori-linux-aarch64.rpm` | self-contained Fedora/RHEL/openSUSE packages installing `/usr/bin/yori-app`, `/usr/bin/yori`, `/usr/lib/yori/yori-browser-tools-*.tar.zst`, `/opt/yori-browser/`, `/etc/apparmor.d/yori-browser`, desktop launcher, hicolor icons, and licence notices |
+| `browser-manifest.toml`, `browser-manifest.toml.minisig` | release-signed manifest (`yori-browser <cef-version> <sequence>`) for verified on-demand Chromium downloads on macOS and Windows |
 
 The app says its version and this repository's commit (`yori-app
 --version`: `yori-app 0.2.0 (a1b2c3d)`, or `local build` after it for any
@@ -92,9 +96,7 @@ other build).
    Gatekeeper's answer. To move to another Apple team, change it there too.
    A failed check leaves the draft private. Recheck the asset digests
    before manual publication in case the draft changed.
-7. **Publishing** needs no key, and comes once the signed draft is
-   checked, as the daemon's release's doc says. A published release
-   never changes.
+7. **Clean-account check & publishing**: after `verify`, `.github/workflows/clean-account-check.yml` tests the actual `.dmg`, `.deb` (x86_64 and arm64), `.rpm`, and `.zip` on clean OS accounts in parallel within 15 minutes (no Node.js, `PATH=/usr/bin:/bin`). Only after it passes is the draft published manually, as the daemon's release's doc says. A published release never changes.
 
 A failure blocks signing or public release. Check both runs, tags and
 the draft before retrying. Published crates cannot be replaced. Use a

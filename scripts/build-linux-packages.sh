@@ -76,6 +76,8 @@ build_deb() {
 
   mkdir -p "$deb_root/DEBIAN" "$doc_dir"
   cp -a "$stage/usr" "$deb_root/"
+  if [ -d "$stage/opt" ]; then cp -a "$stage/opt" "$deb_root/"; fi
+  if [ -d "$stage/etc" ]; then cp -a "$stage/etc" "$deb_root/"; fi
   install -m 0644 "$repo_root/LICENSE-MIT" "$doc_dir/LICENSE-MIT"
   install -m 0644 "$repo_root/LICENSE-APACHE" "$doc_dir/LICENSE-APACHE"
   install -m 0644 "$repo_root/THIRD_PARTY_NOTICES.md" "$doc_dir/THIRD_PARTY_NOTICES.md"
@@ -93,9 +95,21 @@ EOF
   chmod 0644 "$doc_dir/copyright"
 
   local installed_kib
-  installed_kib="$(du -sk "$deb_root/usr" | awk '{print $1}')"
+  installed_kib="$(du -sk "$deb_root/usr" $([ -d "$deb_root/opt" ] && echo "$deb_root/opt") | awk '{s+=$1} END {print s}')"
   "$installer_bin" deb-control "$arch" "$installed_kib" "$min_glibc" > "$deb_root/DEBIAN/control"
   chmod 0644 "$deb_root/DEBIAN/control"
+  if [ -f "$deb_root/etc/apparmor.d/yori-browser" ]; then
+    echo "/etc/apparmor.d/yori-browser" > "$deb_root/DEBIAN/conffiles"
+    chmod 0644 "$deb_root/DEBIAN/conffiles"
+    cat > "$deb_root/DEBIAN/postinst" <<'EOF'
+#!/bin/sh
+set -e
+if [ -f /etc/apparmor.d/yori-browser ] && command -v apparmor_parser >/dev/null 2>&1; then
+  apparmor_parser -r /etc/apparmor.d/yori-browser || true
+fi
+EOF
+    chmod 0755 "$deb_root/DEBIAN/postinst"
+  fi
   find "$deb_root" -type d -exec chmod 0755 {} +
 
   dpkg-deb --root-owner-group -Zxz --build "$deb_root" "$dest"
@@ -131,6 +145,16 @@ main() {
   mkdir -p "$out_dir"
   local stage="$work/stage"
   "$installer_bin" stage-linux "$app_bin" "$yori_bin" "$stage"
+  mkdir -p "$stage/usr/lib/yori" "$stage/opt/yori-browser" "$stage/etc/apparmor.d"
+  install -m 0644 "$repo_root/tools/yori-browser/apparmor.profile" "$stage/etc/apparmor.d/yori-browser"
+  if [ -n "${YORI_BROWSER_DIR:-}" ] && [ -d "$YORI_BROWSER_DIR" ]; then
+    cp -a "$YORI_BROWSER_DIR/." "$stage/opt/yori-browser/"
+    # GitHub artifact upload strips execute bits; restore +x on the browser helper.
+    chmod 0755 "$stage/opt/yori-browser/yori-browser"
+  fi
+  if [ -n "${YORI_BROWSER_TOOLS_PKG:-}" ] && [ -f "$YORI_BROWSER_TOOLS_PKG" ]; then
+    install -m 0644 "$YORI_BROWSER_TOOLS_PKG" "$stage/usr/lib/yori/$(basename "$YORI_BROWSER_TOOLS_PKG")"
+  fi
 
   local min_glibc
   min_glibc="$(detect_min_glibc "$app_bin")"

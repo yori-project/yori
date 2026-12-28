@@ -2,6 +2,7 @@
 //! its fingerprint, then the version it runs and its relay.
 
 use super::home_relay::{draw_home_relay, home_relay_plan};
+use super::setup::{SetupArea, draw_setup, setup_plan};
 use super::version::{draw_version, version_plan};
 use super::{Ink, LABEL, LINE, PAD, ROW, WIDE, button, text};
 use crate::language::messages::words;
@@ -23,6 +24,7 @@ pub(super) fn this_height(w: &Workspace, look: &Look, fonts: &mut Fonts, width: 
     let m = w.machines.local();
     let version = version_plan(w, look, fonts, m, inner);
     let home_relay = home_relay_plan(w, look, fonts, m, inner);
+    let setup = setup_plan(w, look, m, inner);
     PAD + LINE
         + 26.0
         + 8.0
@@ -35,6 +37,7 @@ pub(super) fn this_height(w: &Workspace, look: &Look, fonts: &mut Fonts, width: 
         + 8.0
         + version.height
         + home_relay.map_or(0.0, |relay| relay.height)
+        + setup.height
         + PAD
         - 8.0
 }
@@ -151,8 +154,10 @@ fn this_settings(ink: Ink, (left, right): (f32, f32), mut y: f32) {
     let m = w.machines.local();
     let version = version_plan(w, look, fonts, m, inner);
     let home_relay = home_relay_plan(w, look, fonts, m, inner);
+    let setup = setup_plan(w, look, m, inner);
     s.rect(Rect::new(left, y, inner, 1.0), look.theme.ui.divider, 0.0);
     y += 1.0 + 8.0;
     let y = draw_version(s, w, look, fonts, &version, m, left, right, y);
-    draw_home_relay(Ink { s, w, look, fonts }, home_relay.as_ref(), m, (left, right), y);
+    let y = draw_home_relay(Ink { s, w, look, fonts }, home_relay.as_ref(), m, (left, right), y);
+    draw_setup(Ink { s, w, look, fonts }, &setup, SetupArea { left, right, y });
 }

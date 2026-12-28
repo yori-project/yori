@@ -7,13 +7,14 @@ use super::Carrier;
 use super::unconnected::unconnected_file_op;
 use crate::bridge::answers::{as_sent, unconnected};
 use crate::bridge::notice::Notice;
-use crate::bridge::{GIT_WAIT, file_ops, open_apart, run_git};
+use crate::bridge::{GIT_WAIT, file_ops, open_apart, run_git, setup};
 use crate::language::messages::refusals;
 use crate::language::{Message, Theirs};
 use crate::model::changes::GitJob;
 use crate::model::files::{Asker, Refusal};
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
+use crate::model::setup::SetupEffect;
 use crate::model::workspace::Effect;
 use crate::model::workspace::files::FileOpEffect;
 use std::path::PathBuf;
@@ -39,6 +40,7 @@ impl Carrier {
             Effect::Look { machine, exec } => self.look(machine, exec),
             Effect::Arrange { machine, op, session, edit } => self.arrange(machine, op, session, edit),
             Effect::UsageFacts { machine } => self.usage_facts(machine),
+            Effect::Setup(effect) => self.setup(effect),
             _ => unreachable!("only the effects `carry_out_connected` routes to `asking_effect` reach it"),
         }
     }
@@ -63,6 +65,20 @@ impl Carrier {
             Effect::Git { pane, machine, job } => self.git(pane, machine, job),
             _ => unreachable!("only git's effects reach `git_effect`"),
         }
+    }
+
+    /// An owner's answers about setting a machine up, or what it would write.
+    fn setup(&mut self, effect: SetupEffect) {
+        let (client, notify) = (self.clients.of(effect.machine()), self.notify.clone());
+        self.tasks.push(tokio::spawn(async move {
+            let notice = match client {
+                Some(client) => setup::run(&client, effect).await,
+                None => Some(effect.unanswered(refusals::machine_not_connected().into())),
+            };
+            if let Some(notice) = notice {
+                notify.send(Notice::Setup(notice)).await;
+            }
+        }));
     }
 
     /// A machine's usage ID and system, each none where its daemon can't

@@ -22,8 +22,6 @@
 //! install that would mix a trial with the real setup. Nothing here stops,
 //! signals or restarts an app or a daemon.
 
-pub mod agent_settings;
-pub mod agents;
 pub mod icon;
 mod into_place;
 mod launcher;

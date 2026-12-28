@@ -33,11 +33,11 @@ jobs:
           deadline=$((SECONDS + WAIT_MINUTES * 60))
           while :; do
             if state="$(gh release view "$YORI_RELEASE" --json isDraft,assets \
-                --jq '"\(.isDraft) \(any(.assets[]; .name == "SHA256SUMS")) \([.assets[].name | select(. == "yori-linux-x86_64" or . == "yori-linux-aarch64" or . == "yori-macos-aarch64")] | length)"' 2>&1)"; then
+                --jq '"\(.isDraft) \(any(.assets[]; .name == "SHA256SUMS")) \([.assets[].name | select(. == "yori-linux-x86_64" or . == "yori-linux-aarch64" or . == "yori-macos-aarch64" or . == "yori-browser-tools-linux-x86_64.tar.zst" or . == "yori-browser-tools-linux-aarch64.tar.zst" or . == "yori-browser-tools-macos-aarch64.tar.zst")] | length)"' 2>&1)"; then
               case "$state" in
                 "false "*) echo "::error::release $YORI_RELEASE is published, and a published release never changes"; exit 1 ;;
                 *" true "*) echo "::error::the draft of $YORI_RELEASE is signed: delete it, then tag again"; exit 1 ;;
-                *" 3") break ;;
+                *" 6") break ;;
               esac
             elif [[ "$state" != *"release not found"* ]]; then
               echo "::error::couldn't read release $YORI_RELEASE: $state"
@@ -49,17 +49,17 @@ jobs:
             fi
             if (( SECONDS < fast_until )); then sleep 5; else sleep 30; fi
           done
-      - name: daemon binaries for desktop packages
+      - name: daemon binaries and browser tools for desktop packages
         run: |
-          gh release download "$YORI_RELEASE" --pattern yori-macos-aarch64 --dir daemon-macos
-          gh release download "$YORI_RELEASE" --pattern 'yori-linux-*' --dir daemon-linux
+          gh release download "$YORI_RELEASE" --pattern yori-macos-aarch64 --pattern yori-browser-tools-macos-aarch64.tar.zst --dir daemon-macos
+          gh release download "$YORI_RELEASE" --pattern 'yori-linux-*' --pattern 'yori-browser-tools-linux-*.tar.zst' --dir daemon-linux
       - name: pin daemon inputs
         id: hashes
         run: |
           {
             echo 'sums<<END'
-            (cd daemon-linux && sha256sum yori-linux-{x86_64,aarch64})
-            (cd daemon-macos && sha256sum yori-macos-aarch64)
+            (cd daemon-linux && sha256sum yori-linux-{x86_64,aarch64} yori-browser-tools-linux-{x86_64,aarch64}.tar.zst)
+            (cd daemon-macos && sha256sum yori-macos-aarch64 yori-browser-tools-macos-aarch64.tar.zst)
             echo 'END'
           } >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

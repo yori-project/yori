@@ -1,7 +1,7 @@
 //! Pane creation, placement, Preview port routing, and `cdp_open` parameter
 //! parsing for cross-machine Browser Agent sessions (Gate M8g, T8g.3).
 
-use super::NewBrowser;
+use super::{LaunchRuntime, NewBrowser};
 use crate::model::browser::state::BrowserEffect;
 use crate::model::browser::{BrowserMode, BrowserPlace, normalise_address};
 use crate::model::forwards::{Asker, ForwardsEffect};
@@ -27,6 +27,7 @@ impl Workspace {
             mode: BrowserMode::Agent { machine: machine.clone(), session: session.clone() },
             url,
             editing_address: false,
+            launch: LaunchRuntime::OnAllow,
         });
         self.finish_browser_change(pane);
         pane
@@ -51,6 +52,7 @@ impl Workspace {
             mode: BrowserMode::Preview { machine: machine.clone(), remote_port, local_port, path: "/".into() },
             url: format!("http://localhost:{remote_port}/"),
             editing_address: false,
+            launch: LaunchRuntime::OnAllow,
         });
         if let Some(local) = local_port {
             self.effects.push(Effect::Browser(BrowserEffect::SetPreviewRoute { remote_port, local_port: local }));

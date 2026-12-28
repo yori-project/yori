@@ -223,6 +223,7 @@ commands! {
         RunQuickAction => "quick_action.run", run_quick_action, Window;
         AddQuickActionIcon => "quick_action.add-icon", add_quick_action_icon, Window;
         QuickStart => "quick-start.open", quick_start, Window;
+        Setup => "setup.open", open_setup, Window;
         Extensions => "extensions.open", extensions, Window;
     }
 }

@@ -84,6 +84,7 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "quick_actions",
     "quick_start",
     "agent_picker",
+    "setup",
     "handover",
     "settings",
     "snippets",

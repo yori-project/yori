@@ -32,7 +32,11 @@ impl Workspace {
             self.machines.list.iter().filter(|m| m.id != local && !listed.contains(&m.id)).cloned().collect();
         let names: BTreeMap<MachineId, String> =
             self.machines.list.iter().map(|m| (m.id.clone(), m.name.clone())).collect();
+        let had_none = self.machines.listed && self.machines.visible_owned().next().is_none();
         self.machines.set_dialed(dialed);
+        if had_none {
+            self.machine_settings.setup.first_paired = self.machines.visible_owned().next().map(|m| m.id.clone());
+        }
         self.follow_machines(&names);
         for view in gone {
             self.let_go(view);

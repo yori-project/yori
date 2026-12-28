@@ -41,6 +41,7 @@ impl Workspace {
                 agents_mine_only: self.agents_view.mine_only,
                 quick_start_pending: self.quick_start_pending,
                 preferred_agent_asked: self.preferred_agent_asked,
+                setup_shown: self.machine_settings.setup.shown.clone(),
                 other: OtherKeys::default(),
             },
             groups,

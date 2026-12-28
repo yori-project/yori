@@ -93,6 +93,7 @@ jobs:
           cargo run --locked --release -p yori-release-prep --example check-desktop -- target/release/yori-app
           mkdir -p out
           cp target/release/yori-app target/release/yori-app-install out/
+          tools/yori-browser/build-linux.sh "${{ matrix.arch }}" out/yori-browser
           said="$(out/yori-app --version)"
           echo "$said"
           if [ -n "$YORI_RELEASE" ] && [ "$said" != "yori-app ${YORI_RELEASE#v} (${YORI_COMMIT:0:7})" ]; then
@@ -194,6 +195,8 @@ jobs:
           if ((Get-Content "$env:RUNNER_TEMP/rustup.exit" -Raw).Trim() -ne '0') { throw 'Rust installation failed' }
       - if: github.ref_type == 'tag' || github.event.inputs.verify_public == 'true'
         uses: ./.github/actions/joint-inputs
+      - name: setup MSVC developer environment for browser helper
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
       - name: the app
         shell: pwsh
         run: |
@@ -212,6 +215,7 @@ jobs:
           }
           New-Item -ItemType Directory -Force -Path stage, out | Out-Null
           Copy-Item target\release\yori-app.exe stage\Yori.exe
+          pwsh tools/yori-browser/build-windows.ps1 -OutDir stage
           Copy-Item LICENSE-MIT, LICENSE-APACHE, THIRD_PARTY_NOTICES.md stage\
           Compress-Archive -Path stage\* -DestinationPath out\Yori-windows-x86_64.zip -Force
       - name: record the sources' times

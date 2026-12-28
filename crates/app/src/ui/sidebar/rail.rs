@@ -51,24 +51,13 @@ pub(crate) fn rail(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
         if y + item > machines_end {
             break;
         }
-        let r = Rect::new(shift + 4.0, y, RAIL - 8.0, RAIL_CHIP);
-        let target = Target::RailMachine(m.id.clone());
-        rail_chip(s, look, r, look.hover.as_ref() == Some(&target));
-        let local = m.kind == crate::model::machines::Kind::Local;
-        // Its icon in its state's colour, this machine's alone.
-        let iy = if local { r.y + (r.h - 16.0) / 2.0 } else { r.y };
-        machine_icon(s, device(m), cx - 8.0, iy, 16.0, state_colour(look, &m.reach));
-        if w.machines.starred().id == m.id {
-            star(s, cx + 7.0, r.y - 1.0, 9.0, true, ui.focus.with_alpha(1.0));
-        }
-        if !local {
-            let two: String = m.name.chars().filter(|c| c.is_alphanumeric()).take(2).collect();
-            let x = (cx - fonts.measure(Face::UiSemibold, small, &two) / 2.0).round();
-            let colour = if m.reach.dimmed() { ui.label } else { ui.secondary };
-            let b = baseline(fonts, Face::UiSemibold, small, r.y + 14.0, 16.0);
-            text(s, x, b, Face::UiSemibold, small, colour, look.show(Theirs::initials(two)));
-        }
-        s.hit_area(r, target, look.show(m.rail_tooltip(w.machines.direct_paths)));
+        draw_rail_machine(
+            s,
+            w,
+            look,
+            fonts,
+            RailRow { m, r: Rect::new(shift + 4.0, y, RAIL - 8.0, RAIL_CHIP), cx, small },
+        );
         y += item;
     }
     let mut y = machines_end + 4.0;
@@ -113,6 +102,37 @@ pub(crate) fn rail(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
     crate::ui::update_pill::rail_dot(s, w, look, gear);
     let settings = with_keys(Command::Settings.title(), w.keymap.label(Command::Settings));
     s.hit_area(gear, Target::Settings, look.show(settings));
+}
+
+struct RailRow<'a> {
+    m: &'a crate::model::machines::MachineView,
+    r: Rect,
+    cx: f32,
+    small: f32,
+}
+
+fn draw_rail_machine(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, row: RailRow<'_>) {
+    let ui = &look.theme.ui;
+    let RailRow { m, r, cx, small } = row;
+    let target = Target::RailMachine(m.id.clone());
+    rail_chip(s, look, r, look.hover.as_ref() == Some(&target));
+    let local = m.kind == crate::model::machines::Kind::Local;
+    let iy = if local { r.y + (r.h - 16.0) / 2.0 } else { r.y };
+    machine_icon(s, device(m), cx - 8.0, iy, 16.0, state_colour(look, &m.reach));
+    if w.machines.starred().id == m.id {
+        star(s, cx + 7.0, r.y - 1.0, 9.0, true, ui.focus.with_alpha(1.0));
+    }
+    if w.is_marked_for_setup(&m.id) {
+        s.dot(r.right() - 4.0, r.y + 4.0, 6.0, ui.accent);
+    }
+    if !local {
+        let two: String = m.name.chars().filter(|c| c.is_alphanumeric()).take(2).collect();
+        let x = (cx - fonts.measure(Face::UiSemibold, small, &two) / 2.0).round();
+        let colour = if m.reach.dimmed() { ui.label } else { ui.secondary };
+        let b = baseline(fonts, Face::UiSemibold, small, r.y + 14.0, 16.0);
+        text(s, x, b, Face::UiSemibold, small, colour, look.show(Theirs::initials(two)));
+    }
+    s.hit_area(r, target, look.show(m.rail_tooltip(w.machines.direct_paths)));
 }
 
 /// A rail icon's chip: as wide as the rail's 4 px in from each side, and

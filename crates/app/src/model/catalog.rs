@@ -47,6 +47,8 @@ pub use look::{Installed, look_exec, parse_look};
 pub use mark::{Mark, dull};
 pub(in crate::model) use parse::is_name;
 pub use problem::Problem;
+#[cfg(test)]
+pub(crate) use start::{FISH_RUN, POSIX_RUN};
 pub use start::{NoRemote, command_argv, is_shell, quick_command_argv, remote_argv, shell_command_argv, start_argv};
 
 use serde::Deserialize;

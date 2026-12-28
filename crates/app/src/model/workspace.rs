@@ -41,7 +41,7 @@ mod keep;
 mod language_file;
 mod language_font;
 mod looking;
-mod machine_settings;
+pub(crate) mod machine_settings;
 mod mic;
 mod notify;
 mod pane_events;

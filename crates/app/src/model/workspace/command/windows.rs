@@ -19,6 +19,7 @@ impl Workspace {
                 Ok(())
             }
             Command::Extensions => self.open_extensions(args),
+            Command::Setup => self.open_setup(),
             // The window runs them: they write in the config folder.
             Command::SwitchTheme
             | Command::FavouriteAgent

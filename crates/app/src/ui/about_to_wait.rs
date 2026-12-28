@@ -161,9 +161,11 @@ impl App {
             self.timer_frame("an agent's spinner");
         }
         // So does the add-a-machine card's while a run's step is under way,
-        // and a machine's mark while it moves to a direct path.
+        // the setup screen's, and a machine's mark while it moves to a direct
+        // path.
         let working = self.workspace.connect.spinning()
             || self.workspace.machines.any_moving()
+            || self.workspace.setup_spins()
             || (self.workspace.sidebar_shown() != crate::model::workspace::ShownSidebar::Rail
                 && crate::model::sidebar::agents(&self.workspace)
                     .iter()

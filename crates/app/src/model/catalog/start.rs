@@ -6,6 +6,31 @@ use std::path::Path;
 #[cfg(test)]
 mod tests;
 
+/// A script that first puts the folder with Yori's own `yori`, which its
+/// daemon names in `YORI_PROGRAMS`, back at the front of `PATH`: a login
+/// shell's startup files have run by then, and may have moved it or dropped it.
+macro_rules! posix_with_yori {
+    ($script:literal) => {
+        concat!(r#"export PATH="${YORI_PROGRAMS:+$YORI_PROGRAMS:}$PATH"; "#, $script)
+    };
+}
+
+/// [`posix_with_yori`], for fish.
+macro_rules! fish_with_yori {
+    ($script:literal) => {
+        concat!("set -q YORI_PROGRAMS; and set -gx PATH $YORI_PROGRAMS $PATH; ", $script)
+    };
+}
+
+/// Become the program the arguments are.
+pub(crate) const POSIX_RUN: &str = posix_with_yori!(r#"exec "$@""#);
+pub(crate) const FISH_RUN: &str = fish_with_yori!("exec $argv");
+
+/// Run the first argument as if typed. The space keeps one that starts with
+/// `-` from being an option of `eval`: not every `sh` takes `eval --`.
+const POSIX_EVAL: &str = posix_with_yori!(r#"eval " $1""#);
+const FISH_EVAL: &str = fish_with_yori!("eval $argv[1]");
+
 /// Shells whose `-l -c` takes POSIX `"$@"` (as the daemon's execs).
 pub(super) const POSIX_SHELLS: &[&str] =
     &["sh", "bash", "dash", "zsh", "ksh", "ksh93", "mksh", "oksh", "loksh", "ash", "yash", "posh"];
@@ -66,11 +91,12 @@ pub fn shell_command_argv(installed: &Installed, command: &str) -> Vec<String> {
 /// foreground commands in this shell's process group so Ctrl+C reaches both,
 /// aborts the rest of `$1`, resets `INT`, and replaces it with a fresh
 /// interactive login shell.
-const POSIX_THEN_SHELL: &str =
-    r#"set +m 2>/dev/null; trap 'trap - INT; exec "$0" -l -i' INT; eval -- "$1"; trap - INT; exec "$0" -l -i"#;
+const POSIX_THEN_SHELL: &str = posix_with_yori!(
+    r#"set +m 2>/dev/null; trap 'trap - INT; exec "$0" -l -i' INT; eval -- "$1"; trap - INT; exec "$0" -l -i"#
+);
 
 /// Run the first argument, then the shell the second names.
-const FISH_THEN_SHELL: &str = "eval $argv[1]; exec $argv[2] -l -i";
+const FISH_THEN_SHELL: &str = fish_with_yori!("eval $argv[1]; exec $argv[2] -l -i");
 
 /// Which shell the program at `path` is, by its name.
 fn shell_kind(path: &str) -> String {
@@ -81,35 +107,35 @@ fn shell_kind(path: &str) -> String {
 /// `command` run through `shell` in a new terminal of its own (M5v Q9 and
 /// open questions 1 and 2): `<shell> -l -i -c <command>` for a POSIX shell,
 /// `fish -l -c <command>`, and `/bin/sh -l -c <command>` for `/bin/sh` (a
-/// shared machine, or an unknown shell) and any other shell. The command is
-/// passed as a single argument, never quoted or interpolated by the app.
+/// shared machine, or an unknown shell) and any other shell, each with
+/// Yori's programs put first. The command is an argument of its own, never
+/// quoted or interpolated by the app.
 pub fn quick_command_argv(shell: &str, command: &str) -> Vec<String> {
-    if shell == "/bin/sh" {
-        return vec!["/bin/sh".into(), "-l".into(), "-c".into(), command.into()];
-    }
     let name = Path::new(shell).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let kind = name.trim_start_matches('-');
     if kind == "fish" {
-        vec![shell.into(), "-l".into(), "-c".into(), command.into()]
-    } else if POSIX_SHELLS.contains(&kind) {
-        vec![shell.into(), "-l".into(), "-i".into(), "-c".into(), command.into()]
+        return vec![shell.into(), "-l".into(), "-c".into(), FISH_EVAL.into(), command.into()];
+    }
+    if shell != "/bin/sh" && POSIX_SHELLS.contains(&kind) {
+        vec![shell.into(), "-l".into(), "-i".into(), "-c".into(), POSIX_EVAL.into(), kind.into(), command.into()]
     } else {
-        vec!["/bin/sh".into(), "-l".into(), "-c".into(), command.into()]
+        vec!["/bin/sh".into(), "-l".into(), "-c".into(), POSIX_EVAL.into(), "sh".into(), command.into()]
     }
 }
 
 /// `argv` run through the login shell `installed` found: `$SHELL -l -c
-/// 'exec "$@"' <name> argv…` for a POSIX shell, fish's own form, else
-/// `/bin/sh -l -c …`, so its `PATH` applies and the program replaces it.
+/// '… exec "$@"' <name> argv…` for a POSIX shell, fish's own form, else
+/// `/bin/sh -l -c …`, so its `PATH` applies, after Yori's programs, and the
+/// program replaces it.
 fn through_login_shell(installed: &Installed, argv: Vec<String>) -> Vec<String> {
     let shell = installed.shell.clone().unwrap_or_else(|| "/bin/sh".into());
     let kind = shell_kind(&shell);
     let mut out = if kind == "fish" {
-        vec![shell, "-l".into(), "-c".into(), "exec $argv".into()]
+        vec![shell, "-l".into(), "-c".into(), FISH_RUN.into()]
     } else if POSIX_SHELLS.contains(&kind.as_str()) {
-        vec![shell, "-l".into(), "-c".into(), "exec \"$@\"".into(), kind]
+        vec![shell, "-l".into(), "-c".into(), POSIX_RUN.into(), kind]
     } else {
-        vec!["/bin/sh".into(), "-l".into(), "-c".into(), "exec \"$@\"".into(), "sh".into()]
+        vec!["/bin/sh".into(), "-l".into(), "-c".into(), POSIX_RUN.into(), "sh".into()]
     };
     out.extend(argv);
     out
