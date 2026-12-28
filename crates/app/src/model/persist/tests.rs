@@ -244,3 +244,25 @@ fn a_layout_needing_a_feature_this_release_lacks_is_left_alone_and_says_which() 
     folder.write(COPY_FILE, &later.to_string());
     assert!(folder.read().is_some());
 }
+
+#[test]
+fn a_close_not_done_yet_is_in_the_state_and_an_older_version_sees_nothing_of_it() {
+    let folder = Folder::new("closing");
+    let close = serde_json::json!([{
+        "machine": "m", "session": "s", "terminal": "#1", "panes": ["#2"], "window": "w1", "later": true,
+    }]);
+    let mut asked = sample();
+    asked.closing = serde_json::from_value(close).unwrap();
+    Store::open(&folder.0).store.save(asked.clone()).unwrap();
+    assert_eq!(folder.read(), Some(asked.clone()));
+    assert!(!folder.text(COPY_FILE).contains("closing"));
+    // One an older version writes is taken without it: the pane was there.
+    let theirs = folder.text(COPY_FILE).replacen("\"sidebar_visible\": true", "\"sidebar_visible\": false", 1);
+    assert_ne!(theirs, folder.text(COPY_FILE));
+    folder.write(COPY_FILE, &theirs);
+    assert_eq!(folder.read().unwrap().closing, []);
+    // On a copy that was behind too.
+    let stale: serde_json::Value = serde_json::from_str(&theirs).unwrap();
+    folder.write(COPY_FILE, &theirs.replace(stale["save"].as_str().unwrap(), "0123456789abcdef"));
+    assert_eq!(folder.read().unwrap().closing, []);
+}

@@ -163,9 +163,9 @@ with the names its T5q.1 build gives (the coordinator's final names,
 
 ## State
 
-All of it in the app's memory, per window or per workspace; nothing new on
-disk, nothing new in `layout.json`, nothing new at the daemon beyond its
-part.
+All of it in the app's memory, per window or per workspace, except the
+remembered closes, which `window-state.json` keeps too; nothing new in
+`layout.json`, nothing new at the daemon beyond its part.
 
 - **The open question** (`Prompt`, per window, `win().prompt`): today fixed
   text. It gains a kind that holds what it is about instead of its words,
@@ -199,6 +199,15 @@ part.
 - **Removes waiting for a close**: the `Remove` of a terminal whose end is
   done waits on its close's answer (`Strip.removing`, pending edit id to
   machine and terminal). Bounded as ends in flight.
+- **Remembered closes** (`closing` in `window-state.json`): each close
+  asked for and not done yet: its machine and session, its terminal's id,
+  the panes it closes, and the window they were in. It is no list of its
+  own while the app runs: it is what the ends in flight and the removes
+  waiting are for, so a close that is refused, fails or is done is
+  forgotten with them, and a question's Cancel never was one. It is written
+  at once when a close is asked, not up to a second later. Read back at a
+  launch, it waits in memory (`Endings.waiting`) for its machine's first
+  listing. Bounded as ends in flight.
 - **Hidden panes**: a pane whose close is held keeps its `Pane` (screen,
   attachment, presence) while the end is in flight. The rebuild doesn't
   detach it and doesn't leave its session for it, so a refusal draws it
@@ -348,6 +357,30 @@ with "on it" as above. Closing it sends a checked end naming nobody for
 each; every answer but *ended* releases the close without ending (the
 terminal keeps running, as for a watched one), never asking.
 
+**A close the last run didn't finish** (a quit that couldn't wait longer, a
+crash) is finished at the next launch. Until its machine lists its sessions
+its panes stay hidden, drawn over the layout like an edit, and nothing is
+sent; its session's other tabs can be changed meanwhile. At each listing of
+the machine, by the terminal's id and the panes' ids, never by a name or a
+place:
+
+| The listing says of the terminal | Then |
+|---|---|
+| not there | forgotten; its pane goes with it, as any does |
+| exited, or lost | its panes close and it is removed |
+| its holder isn't answering | it waits for a later listing |
+| running, in none of those panes any more, or in another session | forgotten; nothing ends |
+| running, and in another pane too | its panes close; it keeps running |
+| running, on a daemon that can't check an end | forgotten, the panes back: a plain end could end it under someone |
+| running in those panes | a checked end naming nobody, the panes' closes held on it |
+
+*Ended*: the closes go on and the terminal is removed, as after any end.
+*Watched*: the panes are back, in the window they were in if it is open,
+else the front one, and **nothing is asked**: the person didn't just press
+a key. *Failed*: the same, the reason in the pane's bar. *Not answered* (the
+connection dropped, so whether it ended isn't known): it waits for the next
+listing. A quit before the machine has answered writes it again.
+
 **Answering the question**:
 
 - *Escape*, *Cancel*: it goes.
@@ -416,16 +449,18 @@ saying it is for tests, when the app wasn't started by a test.
 ## How it fails
 
 - **The app is killed with an end in flight.** The end may or may not
-  have been taken. Nothing of it was written: a held close is never kept
-  in `layout.json`. On restart the pane is there; its terminal is running
-  (the end never arrived), or exited (it did), and closing the exited
-  pane removes it, as today.
+  have been taken. `window-state.json` has the close, so the next launch
+  finishes it. An app killed in the few milliseconds before that write
+  shows the pane again, as `layout.json`, which never has a close, shows it
+  to an older version.
 - **The app is quit with an end in flight.** The quit waits until every
   end and removal is answered, 2 s at most and for no machine that isn't
-  answering, so what was closed stays closed at the next launch. A refusal
-  meanwhile brings its pane back into the layout, and the app quits without
-  asking. A program still running after 2 s is left as when the app is
-  killed.
+  answering. A refusal meanwhile brings its pane back into the layout, and
+  the app quits without asking. What is still unanswered then, the next
+  launch finishes.
+- **An older version is used in between.** It shows the pane, which its
+  person may use again, so the remembered closes are dropped with the merge
+  ([layout-state.md](layout-state.md)).
 - **The app is killed with the question open.** Nothing was sent;
   everything is as before ⌘W.
 - **The daemon restarts or the connection drops with an end in flight.**
@@ -453,7 +488,8 @@ saying it is for tests, when the app wasn't started by a test.
   member that attaches and detaches as fast as it can rewords an open
   question at most once per listing taken in, and each arrival costs the
   person a second Enter (Promise 10), never an end under them.
-- **The disk**: nothing new is written.
+- **The disk**: only the remembered closes are written. While the state
+  can't be saved, a close the app doesn't finish is back at the next launch.
 - **An older daemon** (Promise 8): the race between the app's listing and
   the end stays open on that machine until it is updated.
 - **A machine forgotten** with an end in flight: the end's answer is
@@ -496,6 +532,11 @@ Model tests (`crates/app`, against the fake client):
   program that ended by itself, "your desktop ended …" (Q12);
 - the test hook: held listings kept aside and taken in; refused when not
   started by a test.
+
+- a close remembered: written when it is asked and gone once done, refused
+  or failed; never for a question cancelled; every row of the table of
+  closes finished at a launch, and each answer to its end; a machine that
+  doesn't answer, over two launches; the copy for older versions without it.
 
 A bridge test against the played daemon without `checked-end`: a plain
 `Kill` is sent, never the checked end (Q8).

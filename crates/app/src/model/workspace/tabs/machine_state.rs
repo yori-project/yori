@@ -63,6 +63,7 @@ impl Workspace {
             })
             .collect();
         self.strip.pending.iter_mut().for_each(|p| move_place(&mut p.place));
+        self.strip.endings.waiting.iter_mut().for_each(|c| move_place(&mut c.place));
         self.rekey_maps(|p| &p.machine == old, |p| Place::new(new.clone(), p.session.clone()));
         if self.tabbed.remove(old) {
             self.tabbed.insert(new.clone());

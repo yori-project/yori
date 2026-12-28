@@ -72,7 +72,7 @@ impl Workspace {
     }
 
     /// Draw `op` on `place` now and send it once it can go.
-    pub(super) fn push_op(&mut self, place: Place, op: Op) -> u64 {
+    pub(in super::super) fn push_op(&mut self, place: Place, op: Op) -> u64 {
         // A tab made here opens in the window it was asked from.
         for tab in op.new_tabs() {
             self.strip.windows.insert((place.clone(), tab), self.layout.current());

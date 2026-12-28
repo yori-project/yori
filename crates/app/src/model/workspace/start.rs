@@ -135,6 +135,7 @@ impl Workspace {
 
     fn restore_saved(&mut self, saved: &Saved) {
         self.restore_strip(saved);
+        self.restore_closes(saved);
         self.restore_windows(saved);
         self.restore_files(saved);
         self.restore_browsers(saved);

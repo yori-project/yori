@@ -30,6 +30,20 @@ impl App {
         }
     }
 
+    /// Save what changed: a close at once, so that a crash can't bring it
+    /// back, anything else at most every [`SAVE_EVERY`].
+    fn save_when_due(&mut self, now: Instant) {
+        if self.workspace.take_close_asked() {
+            self.save_due = Some(now);
+        } else if self.workspace.layout_changed && self.save_due.is_none() {
+            let next = self.last_save.map(|t| t + SAVE_EVERY).unwrap_or(now);
+            self.save_due = Some(next.max(now));
+        }
+        if self.save_due.is_some_and(|t| t <= now) {
+            self.save_now();
+        }
+    }
+
     pub(super) fn about_to_wait_in(&mut self, event_loop: &ActiveEventLoop) {
         self.reopen_once_updated();
         self.quit_if_asked(event_loop);
@@ -79,13 +93,7 @@ impl App {
         };
         let backlog = (!flushed).then(|| Instant::now() + BACKLOG_RETRY).or(pasting);
         let now = Instant::now();
-        if self.workspace.layout_changed && self.save_due.is_none() {
-            let next = self.last_save.map(|t| t + SAVE_EVERY).unwrap_or(now);
-            self.save_due = Some(next.max(now));
-        }
-        if self.save_due.is_some_and(|t| t <= now) {
-            self.save_now();
-        }
+        self.save_when_due(now);
         // Each window's paced frame, when it's due.
         let frames = self.frames_due(now);
         // The cursor's blink, and a frame held too long: a frame each.

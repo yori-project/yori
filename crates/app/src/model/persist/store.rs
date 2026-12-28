@@ -116,7 +116,7 @@ impl Store {
     /// an older version's change. The copy to write, with its mark.
     fn write_state(&self, path: &Path, saved: &Saved) -> std::io::Result<(String, CopyMark)> {
         let save = new_save()?;
-        let copy = text_of(&save, &[], saved)?;
+        let copy = text_of(&save, &[], &for_older_versions(saved))?;
         let mark = CopyMark { save: Some(save.clone()), sha256: sha256_of(&copy), at: Some(now()) };
         let mut copies = self.copies.clone();
         if self.writes == Writes::Both {
@@ -140,6 +140,12 @@ impl Store {
             }
         }
     }
+}
+
+/// `saved` without what an older version would keep and couldn't act on: it
+/// can't finish a close, so it is to show the pane.
+fn for_older_versions(saved: &Saved) -> Saved {
+    Saved { closing: Vec::new(), ..saved.clone() }
 }
 
 /// `saved`, behind its windows those only `last` has.

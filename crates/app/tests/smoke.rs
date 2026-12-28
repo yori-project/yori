@@ -4021,6 +4021,52 @@ fn relaunch() {
     assert_eq!(app.daemon(), None, "nothing started a daemon");
 }
 
+/// A close the app is killed in the middle of is finished at the next
+/// launch: the program, which won't stop when asked, still runs when the app
+/// dies, and its pane never comes back.
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn unfinished_close() {
+    let mut app = Smoke::new("unfinished_close");
+    app.until_ready();
+    app.run("pane.split-down");
+    let s = app.until("two panes running", |s| {
+        shown(s).len() == 2 && focused(s).is_some_and(|p| p["state"] == "running" && shows(p, "$"))
+    });
+    let closed = focused(&s).unwrap()["terminal"].as_str().unwrap().to_string();
+    app.type_text("trap '' HUP TERM; echo stubborn-$((40+2)); while :; do sleep 0.2; done\n");
+    app.until("the program that won't stop", |s| focused(s).is_some_and(|p| shows_line(p, "stubborn-42")));
+    app.run("pane.close");
+    let path = app.app_home.join("window-state.json");
+    let closing = || -> Value { serde_json::from_str::<Value>(&std::fs::read_to_string(&path).unwrap()).unwrap() };
+    wait_until(WAIT, "the close to be saved", || {
+        let saved = closing();
+        if saved["closing"][0]["terminal"] == closed.as_str() { Ok(()) } else { Err(Seen(saved.to_string())) }
+    });
+    let mut child = app.app.take().expect("the app runs");
+    child.kill().unwrap();
+    child.wait().unwrap();
+    let client = app.client();
+    let listed = |client: &Client| {
+        client.sessions_now().iter().flat_map(|s| s.terminals.iter()).any(|t| t.id.as_str() == closed)
+    };
+    assert!(listed(&client), "the app died before it was done");
+
+    app.launch();
+    let s = app.until("the pane that wasn't closed", |s| shown(s).iter().any(|p| p["state"] == "running"));
+    assert_eq!(shown(&s).len(), 1, "{}", summary(&s));
+    wait_until(WAIT, "the terminal to be ended and removed", || {
+        let s = app.state();
+        assert!(shown(&s).iter().all(|p| p["terminal"] != closed.as_str()), "{}", summary(&s));
+        if listed(&client) { Err(Seen(summary(&s))) } else { Ok(()) }
+    });
+    wait_until(WAIT, "the close to be forgotten", || {
+        let saved = closing();
+        if saved.get("closing").is_none() { Ok(()) } else { Err(Seen(saved.to_string())) }
+    });
+    assert_eq!(shown(&app.state()).len(), 1);
+}
+
 /// Focus: with the window focused the cursor blinks (the default setting),
 /// a frame each half-blink; it stops, on, once there's been no output or
 /// input for a while (30 s, on the short timers 2.5 s), and nothing more

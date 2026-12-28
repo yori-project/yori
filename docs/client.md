@@ -5033,9 +5033,9 @@ device's own, never in a structure, never sent.
   is on; it asks first when any would end ("Close 4 tabs? 3 terminals
   end."), and closes at once when none would. Closing the last window
   quits, as before: nothing ends, every window is saved. A quit asked
-  for while something just closed is still ending waits for it, so it isn't
-  back at the next launch: 2 s at most (a program slower than that to stop
-  is back, exited), and for no machine that isn't answering. A snippet not
+  for while something just closed is still ending waits for it, 2 s at
+  most, and for no machine that isn't answering; the next launch finishes
+  what is left ("Closing and ending"). A snippet not
   saved yet is asked about before either ("Snippets"). A window left
   with no tab (its last tab closed, closed elsewhere, or moved away) closes
   at once, unless it is the only one. Having no tab isn't a reason by
@@ -5193,7 +5193,11 @@ own other devices; from a daemon that doesn't say who ends terminals,
 "`cargo run` in api ended". Nothing is said when they ended it on this
 device, or, from a daemon that says who, when its program exited by
 itself. An exited pane stays with its last screen until closed, and closing
-it removes the exited terminal. Closing the last pane that shows a
+it removes the exited terminal. A close that isn't
+done when the app goes (a program slow to stop, a crash) is remembered in
+`window-state.json` (`closing`) and finished at the next launch: its pane
+stays away, and once its machine answers the terminal is ended if nobody
+else is on it, else the pane is back, with nothing asked. Closing the last pane that shows a
 session leaves the session, so the app is no longer listed among its
 members; a pane opened on that session meanwhile attaches only once the
 daemon has answered the `Leave`. A pane whose attachment is closed by
@@ -5268,8 +5272,8 @@ so the window never waits on the disk.
 
 **Going back a version** loses no window, tab or split. Versions before
 `window-state.json` know only `layout.json`, so each save writes that
-after `window-state.json`, with the same content and the same `save` (a
-random id for each save). `window-state.json` also has `copies`: the `save`,
+after `window-state.json`, with the same content but `closing`, which an older
+version can't finish, and the same `save` (a random id for each save). `window-state.json` also has `copies`: the `save`,
 the SHA-256 and the time of the `layout.json` last known to be on the disk
 and of the one about to be written. If the first write fails, the second
 isn't tried. At a launch:

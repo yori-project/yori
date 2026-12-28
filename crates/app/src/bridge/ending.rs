@@ -6,7 +6,7 @@
 use super::answers::as_sent;
 use crate::language::messages::refusals;
 use crate::model::workspace::{EndOutcome, Onlooker, Who, onlooker_of};
-use yori_client::{CheckedEnd, Client, PersonId, TerminalId, Watcher};
+use yori_client::{CheckedEnd, Client, Error, PersonId, TerminalId, Watcher};
 
 /// End `terminal` through `client`, naming `others` (whom the person was
 /// asked about), and say how it settled.
@@ -20,9 +20,20 @@ pub(super) async fn end_checked(client: &Client, terminal: &TerminalId, others: 
         Ok(CheckedEnd::Unreachable) => EndOutcome::Failed(refusals::cant_end_now().into()),
         Ok(CheckedEnd::NotChecked) => match client.end(terminal).await {
             Ok(()) => EndOutcome::Ended,
-            Err(e) => EndOutcome::Failed(as_sent(e)),
+            Err(e) => not_ended(e),
         },
-        Err(e) => EndOutcome::Failed(as_sent(e)),
+        Err(e) => not_ended(e),
+    }
+}
+
+/// What an end that came back as `why` comes to: refused, or never answered,
+/// so that it may have been done all the same.
+fn not_ended(why: Error) -> EndOutcome {
+    match why {
+        Error::Disconnected | Error::Closed | Error::Busy | Error::NoAnswer(_) | Error::NotAnswered(_) => {
+            EndOutcome::NotAnswered(as_sent(why))
+        }
+        _ => EndOutcome::Failed(as_sent(why)),
     }
 }
 

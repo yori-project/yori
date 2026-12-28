@@ -28,12 +28,16 @@ second small write, at most once a second.
 
 | File | Holds |
 |---|---|
-| `window-state.json` | Format 3, the new fields on each window, `save` and `copies` |
-| `layout.json` | The same, with `save` and no `copies` |
+| `window-state.json` | Format 3, the new fields on each window, `closing`, `save` and `copies` |
+| `layout.json` | The same, with `save` and neither `copies` nor `closing` |
 | `window-state.lock` | Nothing. Locked while the app runs |
 | `window-state.<save>.json` | State replaced by a merge that had to guess. The newest three are kept |
 
 - **`save`** is a new random id for each save, the same in both files.
+- **`closing`** has the closes asked for and not done yet, for the next launch
+  to finish ([closing-a-watched-pane.md](closing-a-watched-pane.md)). An older
+  version can't finish one and must not think it did, so its copy shows those
+  panes, as it always has.
 - **`copies`** has up to two entries, each the `save` and SHA-256 of a
   `layout.json`: the last known to be on the disk, and the one about to be
   written.
@@ -99,6 +103,7 @@ By window id, then by session.
 | Only in `layout.json` | Kept: opened there | Kept |
 | A session's tabs | From `layout.json` | `window-state.json`'s, and those only `layout.json` has added |
 | Pins, order, folds, the star | From `layout.json` | From `layout.json`, and pins only `window-state.json` has added |
+| Closes not finished | Dropped: the panes were there in the older version, and may be in use again | The same |
 | One tab in two windows | In `layout.json`'s | The same |
 
 A guess prefers too much to too little: a tab closed in the older version may

@@ -79,7 +79,7 @@ fn refusal(effect: Effect, why: Said) -> Option<Notice> {
         Effect::ForkConversation(fork) => Some(Notice::ForkRefused { pane: fork.pane, why }),
         Effect::Arrange { op, .. } => Some(Notice::Arranged { op, result: Err(why) }),
         Effect::EndChecked { ending, .. } => {
-            Some(Notice::EndChecked { ending, outcome: crate::model::workspace::EndOutcome::Failed(why) })
+            Some(Notice::EndChecked { ending, outcome: crate::model::workspace::EndOutcome::NotAnswered(why) })
         }
         Effect::MovePrivate { op, .. } => Some(Notice::MovedPrivate { op, result: Err(why) }),
         Effect::EditPins { op, .. } => Some(Notice::PinsEdited { op, result: Err(why) }),

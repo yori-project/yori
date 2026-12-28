@@ -112,6 +112,8 @@ fn put_back(state: &Saved, copy: Saved) -> Saved {
         layouts: layouts_put_back(&state.layouts, copy.layouts),
         windows: windows_put_back(&state.windows, copy.windows),
         browsers: with_others(copy.browsers, &state.browsers, same_page),
+        // The older version had those panes back, and they may be in use.
+        closing: Vec::new(),
         other: copy.other,
     }
 }
