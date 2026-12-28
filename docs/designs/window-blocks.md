@@ -319,3 +319,20 @@ changes, all made here.
 - **The extension's card** is 394 px from the right of its slot, as it was. In
   a theme whose gap is more than its inset, the slot is narrower than that and
   the card also reaches into the gap at its left.
+
+## For T5x.2
+
+Found in this task's review. Nothing in Yori's own tree meets the first
+three; a person's tree can.
+
+- **A content-sized node beside `panes`** leaves `panes` with no place: a
+  column with one waits for its rows (`arrange_inside`), and only the sidebar
+  is asked again. The terminals would be resized to 1 × 1.
+- **`NodeId(&'static str)`** can't hold an id read from a file.
+- **`Places::at_right`** is `slot.x > 0`, which is wrong for a sidebar that is
+  at neither side of the window: its edge would be dragged from the wrong
+  side.
+- **Showing a machine from the rail** can store a scroll that is too large:
+  `reveal_machine` opens the sidebar and works out the most it scrolls while
+  the note's line count is still the one it had wrapped to the rail's width.
+  Older than this work.

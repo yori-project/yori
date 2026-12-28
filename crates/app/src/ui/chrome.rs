@@ -1,8 +1,8 @@
 //! Floating chrome (a theme's `[chrome]`): where the sidebar's card, the
 //! tab strip's card and its shown group's pill, Jump anywhere's card and
-//! macOS's window buttons go, and the look each card draws in. Without
-//! `[chrome]` each of these gives the flush layout of Yori Dark and Yori
-//! Light.
+//! macOS's window buttons go, and the look each card draws in. A theme
+//! without `[chrome]` has the same arrangement (`model::blocks`) with no
+//! inset: no cards are drawn, and the tabs fill their strip.
 
 use super::scene::{Item, Look, Scene, size};
 use super::text::Fonts;

@@ -5067,8 +5067,9 @@ device's own, never in a structure, never sent.
   tree as it was drawn, each row and column before what is in it: `id`;
   `kind` (`row`, `column`, `machines`, `agents`, `account`, `tabs`,
   `panes`, `chat`, `shells`, `extension`); `slot`, its part of the window,
-  margins included, which is what the pointer goes by; `content`, where it
-  draws; and `folded`. In a folded column (the rail) what is in it has null
+  margins included, which is what the pointer goes by; `content`, the slot
+  less its margins, where all but the extension draw (its card is placed
+  from its slot's right and the window's top); and `folded`. In a folded column (the rail) what is in it has null
   for both rectangles. A block that is closed, or has no room, isn't
   listed. The tree is `model::blocks` ([window-blocks.md](designs/window-blocks.md)).
 
