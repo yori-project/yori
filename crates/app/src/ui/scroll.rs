@@ -4,7 +4,7 @@
 
 use super::scene::Target;
 use super::viewer_controls::Zoom;
-use super::{App, share};
+use super::{App, share, sidebar_pointer};
 use std::time::Instant;
 use yori_vt::MouseAction;
 
@@ -187,9 +187,9 @@ impl App {
         if self.browser_scroll_at(x, y, rows) {
             return true;
         }
-        if self.workspace.sidebar_shown().width().is_some_and(|width| x < width) {
-            let before = (self.workspace.win().sidebar_scroll, self.workspace.win().agents_scroll);
-            self.workspace.scroll_sidebar_at(y, rows as f32 * self.cell.1);
+        let Some(ui) = self.wins.get(&self.ui_current) else { return false };
+        let before = (self.workspace.win().sidebar_scroll, self.workspace.win().agents_scroll);
+        if sidebar_pointer::wheel(&mut self.workspace, &ui.scene.places, (x, y), rows as f32 * self.cell.1) {
             if (self.workspace.win().sidebar_scroll, self.workspace.win().agents_scroll) != before {
                 self.redraw();
             }

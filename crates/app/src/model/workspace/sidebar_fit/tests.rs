@@ -1,6 +1,7 @@
 use super::super::tests::{T, connected};
 use super::*;
 use crate::model::commands::Command;
+use crate::model::machines::MachineId;
 
 /// Connected, in a window `width` wide, the floating theme's margins
 /// (one inset less 4 px at the sidebar's side, one at the other).
@@ -65,4 +66,41 @@ fn asked_for_in_a_window_too_narrow_the_sidebar_shows_at_its_least_until_closed_
     let local = w.machines.local_id().clone();
     w.reveal_machine(&local);
     assert_eq!(w.sidebar_shown(), ShownSidebar::Full(200.0));
+}
+
+#[test]
+fn a_machine_far_down_shown_from_the_rail_is_scrolled_to_within_the_sidebar_as_it_opens() {
+    use super::super::tests::terminal;
+    use crate::model::blocks::MACHINES;
+    use yori_client::TerminalState;
+    let sessions = (0..40).map(|n| terminal(&format!("job{n}"), TerminalState::Running)).collect();
+    let mut w = connected(None, sessions);
+    let machines: Vec<_> = (3..6).map(machine).collect();
+    let last = MachineId::of(&machines[2].fingerprint);
+    w.on_machines(machines);
+    // Folded, so that showing it makes the rows higher too.
+    w.on_machine_sessions(&last, (0..60).map(|n| terminal(&format!("far{n}"), TerminalState::Running)).collect());
+    w.machines.collapsed.insert(last.clone());
+    w.set_window((560.0, 400.0), None);
+    assert_eq!(w.sidebar_shown(), ShownSidebar::Rail);
+    w.reveal_machine(&last);
+    assert_eq!(w.sidebar_shown(), ShownSidebar::Full(200.0), "opened in a window too narrow for it");
+    let (rows, total) = crate::model::sidebar::rows(&w);
+    let row = crate::model::sidebar::scroll_to(&rows, &last).unwrap();
+    let view = w.places().spot(MACHINES).unwrap().content.h;
+    assert!(row > view && total - view > row, "far down, with a whole view of rows under it");
+    assert_eq!(w.win().sidebar_scroll, row, "at the top, before any frame");
+}
+
+fn machine(n: u8) -> yori_client::Machine {
+    yori_client::Machine {
+        name: format!("machine-{n}"),
+        fingerprint: crate::model::machines::tests_support::fingerprint(n),
+        addresses: vec!["192.0.2.7:4710".into()],
+        gives: yori_client::Gives::Owner,
+        ssh: None,
+        last_seen: None,
+        let_in: vec![],
+        relay: None,
+    }
 }

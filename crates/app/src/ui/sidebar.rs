@@ -41,8 +41,6 @@ use std::time::SystemTime;
 pub(super) use terminal_row::group_colour;
 use terminal_row::{agent_row, terminal_row};
 
-/// Below this, dragging the sidebar's edge snaps it to the rail.
-pub const SNAP_TO_RAIL: f32 = 160.0;
 pub(super) fn text(s: &mut Scene, x: f32, baseline: f32, face: Face, size: f32, colour: Rgba, text: impl Into<Shown>) {
     s.items.push(Item::Text { x, baseline, face, size, spacing: 0.0, colour, text: text.into() });
 }

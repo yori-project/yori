@@ -5,7 +5,7 @@ use super::super::files as f;
 use super::super::machines::MachineId;
 use super::super::sidebar::Row;
 use super::Workspace;
-use crate::model::blocks::{AGENTS, MACHINES};
+use crate::model::blocks::{AGENTS, MACHINES, NodeId};
 use crate::model::sidebar::Section;
 use yori_client::PinId;
 
@@ -83,25 +83,21 @@ impl Workspace {
         }
     }
 
-    /// Scroll the sidebar's rows by `dy` logical pixels (down is positive),
-    /// within them: the agents panel's when `y` (from the window's top) is
-    /// in it, else the machines'.
-    pub fn scroll_sidebar_at(&mut self, y: f32, dy: f32) {
-        if let Some(agents) = self.places_unfolded().spot(AGENTS).filter(|a| a.content.h > 0.0 && y >= a.slot.y) {
+    /// Scroll the sidebar's `list`, the machines or the agents, by `dy`
+    /// logical pixels (down is positive), within its rows.
+    pub fn scroll_list(&mut self, list: NodeId, dy: f32) {
+        if list == AGENTS {
             let (_, total) = super::super::sidebar::agent_rows(self);
-            let max = (total - agents.content.h).max(0.0);
-            self.win_mut().agents_scroll = (self.win_mut().agents_scroll + dy).clamp(0.0, max);
+            let view = self.places_unfolded().spot(AGENTS).map_or(0.0, |agents| agents.content.h);
+            let win = self.win_mut();
+            win.agents_scroll = (win.agents_scroll + dy).clamp(0.0, (total - view).max(0.0));
             return;
         }
         let (_, total) = super::super::sidebar::rows(self);
         let max = self.sidebar_most(total, self.machines_view());
-        self.win_mut().sidebar_scroll = (self.win_mut().sidebar_scroll + dy).clamp(0.0, max);
-        self.win_mut().sidebar_anchor = None;
-    }
-
-    /// Scroll the machines' rows by `dy` logical pixels (down is positive).
-    pub fn scroll_sidebar(&mut self, dy: f32) {
-        self.scroll_sidebar_at(0.0, dy);
+        let win = self.win_mut();
+        win.sidebar_scroll = (win.sidebar_scroll + dy).clamp(0.0, max);
+        win.sidebar_anchor = None;
     }
 
     /// How high the machines' rows' view is, the sidebar open.

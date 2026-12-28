@@ -84,15 +84,18 @@ fn paragraph(c: &mut Canvas, mut row: Rect, set: Type, words: impl Into<Said>) -
 }
 const PARAGRAPH_LINE: f32 = 22.0;
 
-pub(in crate::ui) fn draw(s: &mut Scene, panel: &Panel, look: &Look, fonts: &mut Fonts) {
+/// The running extension at the right of its `slot`. Its card reaches out of
+/// it: 2 px into the gap under the tab strip, and as far to the left as its
+/// width takes it, which a theme's gap can make more than the slot's.
+pub(in crate::ui) fn draw(s: &mut Scene, panel: &Panel, slot: Rect, look: &Look, fonts: &mut Fonts) {
     if !panel.side_visible() {
         return;
     }
     let mut c = Canvas { s, look, fonts };
     let ui = c.ui();
-    let (w, h) = c.s.size;
-    let width = WIDTH.min(w);
-    let card = Rect::new(w - width, 54.0, width - 10.0, h - 64.0);
+    let (right, height) = (slot.right(), c.s.size.1);
+    let width = WIDTH.min(right);
+    let card = Rect::new(right - width, 54.0, width - 10.0, height - 64.0);
     if panel.focused() {
         c.s.cursor = None;
     }

@@ -7,9 +7,9 @@ mod steps;
 
 use super::App;
 use super::canvas::Canvas;
-use super::chrome;
 use super::scene::{Look, Scene, Target};
 use super::text::Fonts;
+use crate::model::blocks;
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
 use crate::model::machines::MachineId;
@@ -36,8 +36,9 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, guide: &QuickStart, look: &Look
     }
     let (sw, sh) = s.size;
     let width = (sw - 32.0).clamp(240.0, WIDTH);
-    let sidebar = chrome::sidebar_extent(&s.places);
-    let x = (sidebar + GAP).min((sw - width - GAP).max(GAP)).round();
+    let edge = s.places.edge(blocks::SIDEBAR).unwrap_or_default();
+    let beside = if s.places.at_right(blocks::SIDEBAR) { edge - GAP - width } else { edge + GAP };
+    let x = beside.min((sw - width - GAP).max(GAP)).round();
 
     let mut body = Scene { size: s.size, ..Scene::default() };
     let mut c = Canvas { s: &mut body, look, fonts };

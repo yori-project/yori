@@ -398,7 +398,7 @@ fn the_agents_panel_grows_up_from_the_foot_then_keeps_its_share_and_scrolls() {
     assert!(total > agents_at.h, "its rows scroll in it");
     let shared = 800.0 - FOOTER - machines.y;
     assert!((agents_at.h - shared * 0.4).abs() < 0.01, "{agents_at:?}");
-    w.scroll_sidebar_at(agents_at.y + 10.0, 100.0);
+    w.scroll_list(AGENTS, 100.0);
     assert_eq!((w.win().agents_scroll, w.win().sidebar_scroll), (100.0, 0.0), "the wheel over the panel scrolls it");
 }
 

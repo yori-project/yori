@@ -6,10 +6,10 @@
 
 use super::text;
 use crate::language::Shown;
+use crate::model::blocks;
 use crate::model::layout::Rect;
 use crate::model::sidebar_note::{GAP, INSET_X, LINE, PAD_Y, note};
 use crate::model::workspace::Workspace;
-use crate::ui::chrome::sidebar_card;
 use crate::ui::scene::{Look, Scene, baseline};
 use crate::ui::sidebar_card::rows_span;
 use crate::ui::text::{Face, Fonts};
@@ -47,7 +47,8 @@ fn wrapped(fonts: &mut Fonts, words: &Shown, size: f32, width: f32) -> Vec<Shown
 /// less room are laid out.
 pub(in crate::ui) fn measure(w: &mut Workspace, ui_size: f32, fonts: &mut Fonts) {
     let Some(words) = note(w) else { return };
-    let (left, right) = rows_span(sidebar_card(&w.outside()));
+    let Some(sidebar) = w.outside().spot(blocks::SIDEBAR) else { return };
+    let (left, right) = rows_span(sidebar.content);
     let words = w.languages.show(&words);
     w.win_mut().note_lines = wrapped(fonts, &words, text_size(ui_size), right - left).len();
 }

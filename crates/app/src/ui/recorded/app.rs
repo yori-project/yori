@@ -9,7 +9,7 @@ use crate::model::workspace::Workspace;
 use crate::ui::scene::{Look, Scene, Target, build, geometry};
 use crate::ui::terminal::{Metrics, Terminals};
 use crate::ui::text::Fonts;
-use crate::ui::{chrome, files, sidebar};
+use crate::ui::{chrome, files, sidebar, sidebar_pointer};
 
 pub(super) const CELL: (f32, f32) = (8.0, 20.0);
 pub(super) const TEXT: f32 = 13.0;
@@ -85,36 +85,21 @@ impl Drawer {
     }
 }
 
-/// `App::scroll_browser_or_sidebar`: whether the wheel at `(x, y)` was the
+/// `App::scroll_browser_or_sidebar`: whether the wheel at `at` was the
 /// sidebar's.
-pub(super) fn wheel(w: &mut Workspace, _scene: &Scene, (x, y): (f32, f32), by: f32) -> bool {
-    let over = w.sidebar_shown().width().is_some_and(|width| x < width);
-    if over {
-        w.scroll_sidebar_at(y, by);
-    }
-    over
+pub(super) fn wheel(w: &mut Workspace, scene: &Scene, at: (f32, f32), by: f32) -> bool {
+    sidebar_pointer::wheel(w, &scene.places, at, by)
 }
 
 /// `App::os_file_dropped`, off a folder's row: whether files let go at
-/// `(x, y)` are the sidebar's rather than the window's.
-pub(super) fn dropped_on_sidebar(w: &Workspace, _scene: &Scene, (x, _): (f32, f32)) -> bool {
-    w.sidebar_shown().width().is_some_and(|width| x < width)
+/// `at` are the sidebar's rather than the window's.
+pub(super) fn dropped_on_sidebar(scene: &Scene, at: (f32, f32)) -> bool {
+    sidebar_pointer::over_open_sidebar(&scene.places, at)
 }
 
 /// `App::sidebar_edge_dragged`: the sidebar's edge, held, taken to `x`.
-pub(super) fn edge_dragged(w: &mut Workspace, _scene: &Scene, x: f32) {
-    use crate::model::workspace::ShownSidebar;
-    let shown = w.sidebar_shown();
-    if x < sidebar::SNAP_TO_RAIL {
-        if shown != ShownSidebar::Rail {
-            w.close_sidebar();
-        }
-        return;
-    }
-    if shown == ShownSidebar::Rail {
-        w.open_sidebar();
-    }
-    w.set_sidebar_width(x);
+pub(super) fn edge_dragged(w: &mut Workspace, scene: &Scene, x: f32) {
+    sidebar_pointer::edge_dragged(w, &scene.places, x);
 }
 
 /// Each window's id, to name in a recording.

@@ -63,8 +63,8 @@ impl TabStrip<'_, '_> {
         chrome::strip_card(self.s, look, card_under, self.band, plus.right());
         let keys = self.w.keymap.label(Command::NewTabMenu);
         self.s.hit_area(plus, Target::NewTab, look.show(with_keys(Command::NewTab.title(), keys)));
-        // The strip's empty end, past `+` to the window's edge and up to its
-        // top, moves the window, but for top-bar quick actions and Jump
+        // The strip's empty end, past `+` and out of the strip's own slot to
+        // the window's edge and up to its top, moves the window, but for top-bar quick actions and Jump
         // anywhere's box drawn over it at the strip's right end.
         let end = Rect::new(plus.right(), 0.0, (self.w.win().window.0 - plus.right()).max(0.0), self.strip.bottom());
         self.s.unnamed_area(end, Target::MoveWindow);

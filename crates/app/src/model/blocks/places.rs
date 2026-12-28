@@ -59,13 +59,32 @@ impl Places {
         self.get(id)?.spot
     }
 
-    /// Whether `(x, y)` is in the slot of node `id`. A point outside the
-    /// window, where a held pointer can be, counts as the nearest in it.
+    /// Whether `(x, y)` is over column `id`, at one of the window's sides. A
+    /// held pointer can be outside the window: over it, under it and past the
+    /// column's own side are still the column's.
     pub fn over(&self, id: NodeId, (x, y): (f32, f32)) -> bool {
-        let Some(whole) = self.drawn.first().and_then(|root| root.spot) else { return false };
-        let nearest = |at: f32, start: f32, end: f32| at.min(end.next_down()).max(start);
-        let x = nearest(x, whole.slot.x, whole.slot.right());
-        let y = nearest(y, whole.slot.y, whole.slot.bottom());
-        self.spot(id).is_some_and(|spot| spot.slot.contains(x, y))
+        let Some(slot) = self.spot(id).map(|spot| spot.slot) else { return false };
+        let whole = self.drawn.first().and_then(|root| root.spot).map_or(slot, |root| root.slot);
+        let across = if self.at_right(id) { x >= slot.x } else { x < slot.right() };
+        let nearest = y.min(whole.bottom().next_down()).max(whole.y);
+        across && (slot.y..slot.bottom()).contains(&nearest)
+    }
+
+    /// The side of column `id` that is dragged to widen it: the one that
+    /// isn't the window's own.
+    pub fn edge(&self, id: NodeId) -> Option<f32> {
+        let slot = self.spot(id)?.slot;
+        Some(if self.at_right(id) { slot.x } else { slot.right() })
+    }
+
+    /// How wide column `id` is with its edge at `x`.
+    pub fn width_at(&self, id: NodeId, x: f32) -> Option<f32> {
+        let slot = self.spot(id)?.slot;
+        Some(if self.at_right(id) { slot.right() - x } else { x - slot.x })
+    }
+
+    /// Whether column `id` is at the window's right.
+    pub fn at_right(&self, id: NodeId) -> bool {
+        self.spot(id).is_some_and(|spot| spot.slot.x > 0.0)
     }
 }

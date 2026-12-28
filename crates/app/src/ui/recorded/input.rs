@@ -43,7 +43,7 @@ fn at(w: &mut T, scene: &Scene, at: (f32, f32)) -> String {
     let target = scene.hit(at.0, at.1).map(|h| h.target.clone());
     let drop = match &target {
         Some(Target::Machine(_) | Target::Shared { .. } | Target::Pin { .. } | Target::Entry { .. }) => "row",
-        _ if dropped_on_sidebar(w, scene, at) => "sidebar",
+        _ if dropped_on_sidebar(scene, at) => "sidebar",
         _ => "window",
     };
     let before = (w.win().sidebar_scroll, w.win().agents_scroll);

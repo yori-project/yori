@@ -4,11 +4,13 @@
 
 use super::App;
 use super::drag::Drag;
-use super::scene::Target;
+use super::scene::{Scene, Target};
+use super::sidebar_pointer::over_open_sidebar;
 use crate::language::messages::files;
 use crate::model::commands::Command;
 use crate::model::files::InTree;
 use crate::model::machines::MachineId;
+use crate::model::workspace::Workspace;
 use crate::model::workspace::files::entry_path::parent_tree_path;
 use std::path::PathBuf;
 use winit::event::WindowEvent;
@@ -101,42 +103,9 @@ impl App {
         self.redraw();
     }
 
-    /// The folder of the sidebar row at `(x, y)`: a file's is the one it is in.
+    /// The folder of the sidebar row at `(x, y)`: [`folder_at`].
     fn sidebar_drop_at(&self, x: f32, y: f32) -> Option<DropFolder> {
-        let home = |machine: &MachineId| DropFolder {
-            machine: machine.clone(),
-            folder: String::new(),
-            highlight: DropHighlight::Machine(machine.clone()),
-        };
-        match &self.ui().scene.hit(x, y)?.target {
-            Target::Machine(machine) | Target::Shared { machine, .. } => Some(home(machine)),
-            Target::Pin { machine, pin } => {
-                let folder = self.workspace.pin_folder(machine, *pin).ok()?.display().to_string();
-                let highlight = DropHighlight::Pin(machine.clone(), *pin);
-                Some(DropFolder { machine: machine.clone(), folder, highlight })
-            }
-            Target::Entry { at, folder: true } => Some(self.drop_in_tree(at.clone())),
-            Target::Entry { at, folder: false } => {
-                let folder = InTree { path: parent_tree_path(&at.path), ..at.clone() };
-                Some(self.drop_in_tree(folder))
-            }
-            _ => None,
-        }
-    }
-
-    /// The folder `at`, whose row is its machine's or its pin's where its tree
-    /// starts.
-    fn drop_in_tree(&self, at: InTree) -> DropFolder {
-        let highlight = match at.pin {
-            None if at.path.is_empty() => DropHighlight::Machine(at.machine.clone()),
-            Some(pin) if self.is_pins_folder(&at, pin) => DropHighlight::Pin(at.machine.clone(), pin),
-            _ => DropHighlight::Entry(at.clone()),
-        };
-        DropFolder { machine: at.machine, folder: at.path, highlight }
-    }
-
-    fn is_pins_folder(&self, at: &InTree, pin: PinId) -> bool {
-        self.workspace.pin_folder(&at.machine, pin).is_ok_and(|f| f == self.workspace.full_path(&at.machine, &at.path))
+        folder_at(&self.workspace, &self.ui().scene, (x, y))
     }
 
     /// Files from the OS are over the window, or moved in it: the folder they
@@ -168,7 +137,7 @@ impl App {
             return;
         }
         let (x, y) = self.ui().pointer;
-        let in_sidebar = self.workspace.sidebar_shown().width().is_some_and(|width| x < width);
+        let in_sidebar = over_open_sidebar(&self.ui().scene.places, (x, y));
         let onto = match self.sidebar_drop_at(x, y) {
             Some(folder) => Onto::Folder(folder),
             None if in_sidebar => Onto::Sidebar,
@@ -237,4 +206,43 @@ impl App {
             }
         }
     }
+}
+
+/// The folder of the sidebar row drawn at `(x, y)`: a file's is the one it is
+/// in.
+pub(in crate::ui) fn folder_at(w: &Workspace, scene: &Scene, (x, y): (f32, f32)) -> Option<DropFolder> {
+    let home = |machine: &MachineId| DropFolder {
+        machine: machine.clone(),
+        folder: String::new(),
+        highlight: DropHighlight::Machine(machine.clone()),
+    };
+    match &scene.hit(x, y)?.target {
+        Target::Machine(machine) | Target::Shared { machine, .. } => Some(home(machine)),
+        Target::Pin { machine, pin } => {
+            let folder = w.pin_folder(machine, *pin).ok()?.display().to_string();
+            let highlight = DropHighlight::Pin(machine.clone(), *pin);
+            Some(DropFolder { machine: machine.clone(), folder, highlight })
+        }
+        Target::Entry { at, folder: true } => Some(in_tree(w, at.clone())),
+        Target::Entry { at, folder: false } => {
+            let folder = InTree { path: parent_tree_path(&at.path), ..at.clone() };
+            Some(in_tree(w, folder))
+        }
+        _ => None,
+    }
+}
+
+/// The folder `at`, whose row is its machine's or its pin's where its tree
+/// starts.
+fn in_tree(w: &Workspace, at: InTree) -> DropFolder {
+    let highlight = match at.pin {
+        None if at.path.is_empty() => DropHighlight::Machine(at.machine.clone()),
+        Some(pin) if is_pins_folder(w, &at, pin) => DropHighlight::Pin(at.machine.clone(), pin),
+        _ => DropHighlight::Entry(at.clone()),
+    };
+    DropFolder { machine: at.machine, folder: at.path, highlight }
+}
+
+fn is_pins_folder(w: &Workspace, at: &InTree, pin: PinId) -> bool {
+    w.pin_folder(&at.machine, pin).is_ok_and(|f| f == w.full_path(&at.machine, &at.path))
 }

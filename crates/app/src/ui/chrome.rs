@@ -13,7 +13,7 @@ use crate::model::layout::{Rect, TabId};
 use crate::model::machines::Place;
 use crate::model::strip_names::{Named, strip_names};
 use crate::model::theme::{Rgba, Theme};
-use crate::model::workspace::{Group, ShownSidebar, Workspace};
+use crate::model::workspace::{Group, Workspace};
 use std::ops::Range;
 
 /// From the sidebar card's left edge to the window buttons.
@@ -48,7 +48,7 @@ pub(super) fn look_numbers(theme: &Theme) -> LookNumbers {
 pub(super) fn strip_band_rect(w: &Workspace, theme: &Theme, places: &Places) -> Rect {
     let band = places.spot(blocks::TABS).map(|tabs| tabs.content).unwrap_or_default();
     let beside_buttons = match (&theme.chrome, w.win().window_buttons) {
-        (Some(c), Some(b)) if w.sidebar_shown() == ShownSidebar::Rail => b.right() + c.inset,
+        (Some(c), Some(b)) if places.get(blocks::SIDEBAR).is_some_and(|sidebar| sidebar.folded) => b.right() + c.inset,
         _ => return band,
     };
     let x = band.x.max(beside_buttons);
@@ -62,16 +62,6 @@ pub(super) fn tab_row(band: Rect, theme: &Theme) -> Rect {
         Some(_) => band.inset(CARD_AROUND_STRIP, 0.0, CARD_AROUND_STRIP, STRIP_PADDING),
         None => band,
     }
-}
-
-/// The floating sidebar's card, or what the rail's chips are in.
-pub(super) fn sidebar_card(places: &Places) -> Rect {
-    places.spot(blocks::SIDEBAR).map(|sidebar| sidebar.content).unwrap_or_default()
-}
-
-/// How much of the window's width the sidebar (or the rail) takes.
-pub(super) fn sidebar_extent(places: &Places) -> f32 {
-    places.spot(blocks::SIDEBAR).map_or(0.0, |sidebar| sidebar.slot.w)
 }
 
 /// Where macOS's window buttons go when the chrome floats: their left
@@ -148,17 +138,15 @@ pub(super) fn sidebar(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fon
     let theme = look.theme.chrome.as_ref().map(|c| look.theme.with_ui(&c.sidebar));
     let own = theme.as_ref().map(|t| look.for_region(t));
     let side = own.as_ref().unwrap_or(look);
+    let Some(place) = s.places.get(blocks::SIDEBAR).copied() else { return };
     // The rail has no card of its own: each of its icons is a chip.
-    let full = w.sidebar_shown() != ShownSidebar::Rail;
-    let card = full.then(|| sidebar_card(&s.places));
-    if let Some((card, chrome)) = card.zip(look.theme.chrome.as_ref()) {
-        s.rect(card, side.theme.ui.window, chrome.radius);
+    if place.folded {
+        return super::sidebar::rail(s, w, side, fonts);
     }
-    if full {
-        super::sidebar::draw(s, w, side, fonts);
-    } else {
-        super::sidebar::rail(s, w, side, fonts);
+    if let Some((spot, chrome)) = place.spot.zip(look.theme.chrome.as_ref()) {
+        s.rect(spot.content, side.theme.ui.window, chrome.radius);
     }
+    super::sidebar::draw(s, w, side, fonts);
 }
 
 /// `draw` in the tab strip's look: floating, its own colours
