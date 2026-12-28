@@ -168,7 +168,7 @@ impl T {
 
     /// The daemon's side of ending `terminal`: listed exited (with
     /// [`T::ends_terminals`]).
-    fn exited(&mut self, machine: &MachineId, terminal: &TerminalId) {
+    pub(super) fn exited(&mut self, machine: &MachineId, terminal: &TerminalId) {
         let mut sessions = listed_again(self.w.sessions_of(machine));
         for t in sessions.iter_mut().flat_map(|s| s.terminals.iter_mut()).filter(|t| &t.id == terminal) {
             t.state = TerminalState::Exited { code: None, ended_by: None };
@@ -179,7 +179,7 @@ impl T {
     /// The daemon's side of removing `terminal`, before it
     /// takes the next request: no longer listed (with
     /// [`T::ends_terminals`]).
-    fn ended(&mut self, machine: &MachineId, terminal: &TerminalId) {
+    pub(super) fn ended(&mut self, machine: &MachineId, terminal: &TerminalId) {
         let mut sessions = listed_again(self.w.sessions_of(machine));
         for s in &mut sessions {
             s.terminals.retain(|t| &t.id != terminal);

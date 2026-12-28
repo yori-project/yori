@@ -1508,9 +1508,10 @@ its person hasn't read are the status's.
   pressed while the session's panel is open in the window. On every pane
   of the session, each with the same count, where the chat's last status
   told where this home stands (any standing, "no chat yet" too), or where
-  the session's listing gives this app a role (an owner's every session,
-  a member's from their join) once the app has reached that machine;
-  else not there. It never drops in a narrow pane, as close doesn't.
+  the session's listing gives this app a role once the app has reached that
+  machine, and only while the session is shared (an owner's once someone
+  has joined, a member's from their join); else not there. It never drops
+  in a narrow pane, as close doesn't.
 - **The chat view**: "Chat · api" and "3 people · end-to-end encrypted";
   the people strip ("you, kai, sam", "5 devices ›", which opens people
   and devices); the entries in the client crate's order
@@ -3678,8 +3679,8 @@ releases](designs/usage-system.md)).
   shows off, and the usage ID is kept. Left out (no file, or no such line) it
   shows on, but nothing is sent until a second read, 10 s or more after the
   first, agrees (`config/confirming.rs`): the file may be missing only while
-  it is saved or synced. The switch writes `true` or `false`, never takes the
-  line out. Turned off there, reports are off from the press, before it is
+  it is saved or synced. That read draws nothing unless the file changed.
+  The switch writes `true` or `false`, never takes the line out. Turned off there, reports are off from the press, before it is
   saved.
 - **Use** is a key press, a click or text from an input method in any window,
   from the window system, counted once it has done its work. Being open
@@ -5031,7 +5032,10 @@ device's own, never in a structure, never sent.
   with its tabs, as ⌘W closes each pane, ending the terminals nobody else
   is on; it asks first when any would end ("Close 4 tabs? 3 terminals
   end."), and closes at once when none would. Closing the last window
-  quits, as before: nothing ends, every window is saved. A snippet not
+  quits, as before: nothing ends, every window is saved. A quit asked
+  for while something just closed is still ending waits for it, so it isn't
+  back at the next launch: 2 s at most (a program slower than that to stop
+  is back, exited), and for no machine that isn't answering. A snippet not
   saved yet is asked about before either ("Snippets"). A window left
   with no tab (its last tab closed, closed elsewhere, or moved away) closes
   at once, unless it is the only one.

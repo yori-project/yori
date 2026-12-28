@@ -353,6 +353,8 @@ pub struct App {
     reviews: handover::ReviewWindows,
     /// `window.close` in the last window, or ⌘Q: quit once the event is done.
     quit_asked: bool,
+    /// Since when a quit that may go waits for the closes under way.
+    quit_since: Option<Instant>,
     /// Keeps the macOS Quit menu target alive.
     quit_menu: Option<platform::QuitMenu>,
     /// The model's version the windows' titles were last set at.

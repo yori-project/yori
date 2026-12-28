@@ -420,6 +420,12 @@ saying it is for tests, when the app wasn't started by a test.
   in `layout.json`. On restart the pane is there; its terminal is running
   (the end never arrived), or exited (it did), and closing the exited
   pane removes it, as today.
+- **The app is quit with an end in flight.** The quit waits until every
+  end and removal is answered, 2 s at most and for no machine that isn't
+  answering, so what was closed stays closed at the next launch. A refusal
+  meanwhile brings its pane back into the layout, and the app quits without
+  asking. A program still running after 2 s is left as when the app is
+  killed.
 - **The app is killed with the question open.** Nothing was sent;
   everything is as before ⌘W.
 - **The daemon restarts or the connection drops with an end in flight.**
