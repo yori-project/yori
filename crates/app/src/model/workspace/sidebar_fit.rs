@@ -9,13 +9,7 @@
 use super::super::settings_width::NARROW_PANE_LEAST;
 use super::Workspace;
 use super::windows::WindowState;
-
-/// The sidebar's width range.
-pub const SIDEBAR_MIN: f32 = 200.0;
-/// See [`SIDEBAR_MIN`].
-pub const SIDEBAR_MAX: f32 = 400.0;
-/// The sidebar's width at first.
-pub const SIDEBAR_DEFAULT: f32 = 260.0;
+pub use crate::model::blocks::{SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN};
 
 /// The sidebar as a window shows it.
 #[derive(Debug, Clone, Copy, PartialEq)]
