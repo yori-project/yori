@@ -131,7 +131,6 @@ impl Workspace {
             }
             return;
         }
-        let place = |m: &str, s: &str| Place::new(MachineId::new(m.to_string()), SessionId::new(s.to_string()));
         // The first launch's window takes the place of the first saved one,
         // so the bound counts only the windows saved.
         let first = self.layout.current();
@@ -142,40 +141,50 @@ impl Workspace {
             } else if !self.layout.open_window(*id) {
                 continue;
             }
-            let mut state = WindowState::opened_from(&base);
-            state.window = (s.width.max(640.0), s.height.max(400.0));
-            state.window_position = s.x.zip(s.y);
-            state.sidebar_visible = s.sidebar_visible;
-            state.sidebar_width = s.sidebar_width.clamp(SIDEBAR_MIN, SIDEBAR_MAX);
-            state.full_screen = s.full_screen;
             // An only window has none because it was given none yet, not to be
             // left so once there is another.
-            state.without_tabs = windows.len() > 1 && !saved.holds_tabs(s);
-            self.windows.insert(*id, state);
-            for t in &s.tabs {
-                if let Some(tab) = STabId::parse(&t.tab) {
-                    self.strip.windows.insert((place(&t.machine, &t.session), tab), *id);
-                }
-            }
-            if let Some(t) = &s.selected
-                && let Some(tab) = STabId::parse(&t.tab)
-            {
-                self.strip.window_selected.push((*id, place(&t.machine, &t.session), tab));
-            }
-            if s.selected.as_ref().is_some_and(|t| self.names_kept(t)) {
-                self.strip.kept_selected.insert(*id, None);
-            }
+            let without_tabs = windows.len() > 1 && !saved.holds_tabs(s);
+            self.windows.insert(*id, WindowState { without_tabs, ..state_as_saved(&base, s) });
+            self.await_tabs(*id, s);
             self.layout.touch(*id);
         }
         if let Some((front, _)) = windows.last() {
             self.enter(*front);
         }
         // The front window's selected tab is the strip's.
-        self.strip.selected = windows
-            .last()
-            .and_then(|(_, s)| s.selected.as_ref())
-            .and_then(|t| Some((place(&t.machine, &t.session), STabId::parse(&t.tab)?)));
+        self.strip.selected = windows.last().and_then(|(_, s)| s.selected.as_ref()).and_then(tab_key);
     }
+
+    /// The tabs `saved` has go to `window` once drawn, and it shows the one
+    /// it showed.
+    fn await_tabs(&mut self, window: WindowId, saved: &SavedAppWindow) {
+        self.strip.windows.extend(saved.tabs.iter().filter_map(tab_key).map(|key| (key, window)));
+        let Some(selected) = &saved.selected else { return };
+        if let Some((place, tab)) = tab_key(selected) {
+            self.strip.window_selected.push((window, place, tab));
+        }
+        if self.names_kept(selected) {
+            self.strip.kept_selected.insert(window, None);
+        }
+    }
+}
+
+/// A window of its size, place and sidebar as `saved` has them, and the rest
+/// as `base` has it.
+fn state_as_saved(base: &WindowState, saved: &SavedAppWindow) -> WindowState {
+    let mut state = WindowState::opened_from(base);
+    state.window = (saved.width.max(640.0), saved.height.max(400.0));
+    state.window_position = saved.x.zip(saved.y);
+    state.sidebar_visible = saved.sidebar_visible;
+    state.sidebar_width = saved.sidebar_width.clamp(SIDEBAR_MIN, SIDEBAR_MAX);
+    state.full_screen = saved.full_screen;
+    state
+}
+
+/// The session and the id of the tab `saved` names, if it is an id.
+fn tab_key(saved: &SavedTabRef) -> Option<(Place, STabId)> {
+    let place = Place::new(MachineId::new(saved.machine.clone()), SessionId::new(saved.session.clone()));
+    Some((place, STabId::parse(&saved.tab)?))
 }
 
 /// Tab `tab` of `place` as the saved state names it, once its session has
@@ -188,3 +197,6 @@ fn tab_ref(place: &Place, tab: STabId) -> Option<SavedTabRef> {
         other: OtherKeys::default(),
     })
 }
+
+#[cfg(test)]
+mod tests;
