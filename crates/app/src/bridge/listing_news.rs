@@ -19,12 +19,14 @@ pub(super) struct ListingNews {
     told_checks: Option<bool>,
     /// Whether its daemon supports microphone pass-through, as last told.
     told_mic: Option<bool>,
+    /// Whether its daemon supports `"file-ops"`, as last told.
+    told_file_ops: Option<bool>,
 }
 
 impl ListingNews {
     /// The news of `client`'s machine, `machine` to the model, from now on.
     pub(super) fn of(client: &Client, machine: MachineId) -> ListingNews {
-        ListingNews { machine, removals: client.removals(), told_checks: None, told_mic: None }
+        ListingNews { machine, removals: client.removals(), told_checks: None, told_mic: None, told_file_ops: None }
     }
 
     /// Tell `listing` (a list just taken), and before it what came with it:
@@ -42,6 +44,15 @@ impl ListingNews {
         if self.told_mic != Some(mic) {
             self.told_mic = Some(mic);
             notify.send(Notice::MicSupported(self.machine.clone(), mic)).await;
+        }
+        let file_ops = client.can(Feature::FileOps);
+        if self.told_file_ops != Some(file_ops) {
+            self.told_file_ops = Some(file_ops);
+            let notice = crate::model::workspace::files::FileOpNotice::Capability {
+                machine: self.machine.clone(),
+                supported: file_ops,
+            };
+            notify.send(Notice::FileOp(notice)).await;
         }
         while let Some(removal) = self.removals.try_next() {
             notify.send(Notice::Removed { machine: self.machine.clone(), removal }).await;

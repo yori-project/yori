@@ -91,6 +91,8 @@ impl App {
         self.add_window_rects(s);
         // What's being dragged, and where it would land.
         s["drag"] = self.drag_json();
+        s["sidebar"]["field"] = self.sidebar_field_json();
+        s["sidebar"]["drop"] = self.sidebar_drop_json();
         // The pointer.
         s["window"]["cursor"] = json!(format!("{:?}", self.cursor_now()).to_lowercase());
         self.add_words_drawn(s);

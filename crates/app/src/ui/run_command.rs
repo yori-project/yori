@@ -2,6 +2,7 @@
 //! click on a pane's controls. Its own module as the window's way of
 //! carrying out what the model can't on its own.
 
+use super::field_text::FieldText;
 use super::{App, Field, FieldFor, share};
 use crate::language::messages::refusals;
 use crate::language::{Said, Theirs};
@@ -14,14 +15,7 @@ impl App {
     pub(super) fn run_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         let result = match command {
             // With no text, ⌘F opens the viewer's find field.
-            Command::ViewerFind if args.is_empty() => match self.workspace.shown_viewer() {
-                Some((pane, v)) => {
-                    let text = v.find.as_ref().map(|f| f.query.clone()).unwrap_or_default();
-                    self.ui_mut().field = Some(Field { what: FieldFor::Find(pane), text });
-                    Ok(())
-                }
-                None => Err(refusals::find_needs_file().into()),
-            },
+            Command::ViewerFind if args.is_empty() => self.open_viewer_find(),
             // Closing the last window quits, as its close
             // button does: nothing ends and every window is saved.
             Command::CloseWindow if args.is_empty() && self.workspace.layout.windows().len() < 2 => {
@@ -44,6 +38,7 @@ impl App {
         if let Err(why) = &result {
             self.workspace.say(why.clone());
         }
+        self.close_find_without_text();
         // "Copy path": onto the clipboard.
         self.flush_copy_out();
         if result.is_ok() && self.finish_input_command(command) {
@@ -51,6 +46,31 @@ impl App {
         }
         self.redraw();
         result
+    }
+
+    /// Open the shown viewer's find field: over an SVG's preview, its source
+    /// is shown to find in. A picture has none, and nothing takes the keys.
+    fn open_viewer_find(&mut self) -> Result<(), Said> {
+        let Some(pane) = self.workspace.shown_viewer().map(|(pane, _)| pane) else {
+            return Err(refusals::find_needs_file().into());
+        };
+        let Some(v) = self.workspace.viewers.get_mut(&pane) else { return Ok(()) };
+        if v.is_image() {
+            return Err(refusals::find_needs_text().into());
+        }
+        v.show_text_to_find();
+        let text = v.find.as_ref().map(|f| f.query.clone()).unwrap_or_default();
+        self.ui_mut().field =
+            Some(Field { what: FieldFor::Find(pane), text: FieldText::new(text), error: None, asked: None });
+        Ok(())
+    }
+
+    /// Close a find field over a viewer that shows no text to find any more.
+    pub(super) fn close_find_without_text(&mut self) {
+        let Some(Field { what: FieldFor::Find(pane), .. }) = &self.ui().field else { return };
+        if self.workspace.viewers.get(pane).is_some_and(|v| v.shows_image_canvas()) {
+            self.ui_mut().field = None;
+        }
     }
 
     /// Write any path queued by a `CopyPath` command or quick action to the

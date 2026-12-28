@@ -24,7 +24,7 @@ mod effect;
 mod end_question;
 mod ended_footer;
 mod ending;
-mod files;
+pub(crate) mod files;
 mod footer;
 mod forwards;
 pub use forwards::LinkAction;
@@ -110,7 +110,7 @@ pub use machine_settings::{
     test_app_release, version_problem, version_shown,
 };
 pub use notify::{About as NoteAbout, Kind as NoteKind, Note, Notifications, Op as NoteOp};
-pub use pane_menu::{PaneMenu, PaneMenuAction, PaneMenuItem, PaneMenuRows, PaneMenuSelection};
+pub use pane_menu::{PaneClicked, PaneMenu, PaneMenuAction, PaneMenuItem, PaneMenuRows, PaneMenuSelection};
 use paste::Pasting;
 pub use paste::{PASTE_PIECE, PASTE_PIECES_A_TURN, paste_pieces};
 pub use private::{Lift, PrivateSlot};

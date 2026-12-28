@@ -108,7 +108,7 @@ fn the_bridge_follows_this_machines_build_and_files_through_a_restart_and_never_
     // Never a real daemon started in its place.
     options.start_again = false;
     let (woken, wakes) = std::sync::mpsc::channel();
-    let mut bridge = Bridge::start(options, move || {
+    let mut bridge = Bridge::start(options, Default::default(), move || {
         let _ = woken.send(());
     })
     .unwrap();

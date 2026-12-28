@@ -26,9 +26,13 @@ mod quick_actions_dragging;
 mod quick_actions_groups;
 mod quick_actions_pane_bar;
 mod quick_actions_settings;
+mod rich_viewer;
+mod sidebar_drags;
+mod sidebar_files;
 mod snippet_targets;
 mod snippets;
 mod stage_all;
+mod terminal_files;
 mod tools;
 mod update_pill;
 mod usage;
@@ -81,7 +85,7 @@ fn native_app_and_collaboration() -> Vec<&'static Scenario> {
 
 /// The app's stories of the milestones after M6: git, links, agents, updates,
 /// worktrees, find, conversations, tools, a session's chat, closing a
-/// pane others watch, and forwards.
+/// pane others watch, forwards, and files in the sidebar and the viewer.
 fn later() -> Vec<&'static Scenario> {
     let mut all = vec![
         &agent_tools::AGENT_OPENS_KEEP_FOCUS_AND_EDITS,
@@ -121,8 +125,23 @@ fn later() -> Vec<&'static Scenario> {
         &forwards::A_LINK_TO_THE_MACHINES_LOOPBACK_OPENS_THROUGH_A_FORWARD,
         &forwards::A_FORWARD_OPENED_IN_THE_APP_OUTLIVES_IT,
     ];
+    all.extend(files_in_the_sidebar_and_the_viewer());
     all.extend(snippets_and_actions());
     all
+}
+
+fn files_in_the_sidebar_and_the_viewer() -> Vec<&'static Scenario> {
+    vec![
+        &sidebar_files::A_RIGHT_CLICK_ON_A_SIDEBAR_ROW_OPENS_ITS_MENU,
+        &sidebar_files::A_NEW_FILE_AND_FOLDER_ARE_NAMED_IN_THE_SIDEBAR,
+        &sidebar_files::A_RENAME_AND_A_DELETE_IN_THE_SIDEBAR_REACH_THE_OPEN_TABS,
+        &rich_viewer::A_PICTURE_OPENS_AS_A_PICTURE,
+        &rich_viewer::AN_SVG_IS_DRAWN_AND_EDITED,
+        &rich_viewer::MARKDOWN_IS_SHOWN_FORMATTED_AND_EDITED,
+        &sidebar_drags::A_ROW_DRAGGED_ONTO_A_FOLDER_MOVES_THERE,
+        &sidebar_drags::FILES_DROPPED_FROM_THE_OS_OPEN_OR_GO_INTO_A_FOLDER,
+        &terminal_files::A_PATH_IN_A_TERMINAL_OPENS_BESIDE_IT_AT_ITS_LINE,
+    ]
 }
 
 fn snippets_and_actions() -> Vec<&'static Scenario> {

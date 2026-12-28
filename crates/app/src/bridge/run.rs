@@ -8,6 +8,7 @@ mod keeping;
 mod mic;
 mod terminals;
 mod unconnected;
+mod viewer_files;
 #[cfg(all(test, unix))]
 mod worktree_tests;
 
@@ -21,21 +22,30 @@ use super::{DIALING, Notify, PaneCall, browser, chat, connect, forwards, history
 use crate::model::browser::state::BrowserEffect;
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
+use crate::model::viewer::SvgFonts;
 use crate::model::workspace::Effect;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::{mpsc, oneshot, watch};
 use yori_client::{Client, Options};
 
+/// What the thread is started with.
+pub(super) struct Start {
+    /// How this machine's daemon is connected to.
+    pub(super) options: Options,
+    /// What a previewed SVG's text is drawn in.
+    pub(super) svg_fonts: SvgFonts,
+}
+
 pub(super) async fn run(
-    options: Options,
+    start: Start,
     mut effects: mpsc::Receiver<Effect>,
     mic_audio_rx: mpsc::Receiver<crate::ui::mic::CapturedFrame>,
     notify: Notify,
 ) {
     let (connected_tx, mut connected) = mpsc::channel(1);
     let (reached_tx, mut reached) = mpsc::channel::<Reached>(DIALING);
-    let mut carrier = Carrier::new(options, notify, connected_tx, reached_tx, mic_audio_rx);
+    let mut carrier = Carrier::new(start, notify, connected_tx, reached_tx, mic_audio_rx);
     loop {
         carrier.tasks.retain(|t| !t.is_finished());
         carrier.leaving.retain(|_, done| !*done.borrow());
@@ -54,6 +64,7 @@ pub(super) async fn run(
 /// What the loop keeps from one effect to the next.
 struct Carrier {
     options: Options,
+    svg_fonts: SvgFonts,
     remote_only: bool,
     notify: Notify,
     connected_tx: mpsc::Sender<Result<Client, String>>,
@@ -112,12 +123,13 @@ impl Clients {
 impl Carrier {
     /// Nothing connected yet, and this machine's daemon being connected to.
     fn new(
-        options: Options,
+        start: Start,
         notify: Notify,
         connected_tx: mpsc::Sender<Result<Client, String>>,
         reached_tx: mpsc::Sender<Reached>,
         mic_audio_rx: mpsc::Receiver<crate::ui::mic::CapturedFrame>,
     ) -> Carrier {
+        let Start { options, svg_fonts } = start;
         let remote_only = crate::paths::remote_only_mode();
         let mic = ActiveMic::default();
         let tasks = vec![
@@ -126,6 +138,7 @@ impl Carrier {
         ];
         Carrier {
             options,
+            svg_fonts,
             remote_only,
             notify,
             connected_tx,
@@ -163,6 +176,7 @@ impl Carrier {
     ) {
         let Carrier {
             options,
+            svg_fonts: _,
             remote_only: _,
             notify,
             connected_tx,
@@ -316,7 +330,7 @@ impl Carrier {
             e @ (Effect::ListFolder { .. }
             | Effect::ReadFile { .. }
             | Effect::WriteFile { .. }
-            | Effect::HighlightFile { .. }
+            | Effect::ViewerWork(_)
             | Effect::EditPins { .. }
             | Effect::GitCheck { .. }
             | Effect::Open { .. }
@@ -324,6 +338,7 @@ impl Carrier {
             | Effect::GitRead { .. }
             | Effect::Git { .. }
             | Effect::Arrange { .. }
+            | Effect::FileOp(_)
             | Effect::UsageFacts { .. }) => self.asking_effect(e),
             Effect::Forwards(effect) => forwards::run(effect, here, &self.notify, &mut self.tasks),
             Effect::Browser(effect) if effect.is_bridge_effect() => self.browser_cdp_effect(effect),

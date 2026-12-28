@@ -70,9 +70,6 @@ fn a_chip_on_this_machines_pane_opens_the_port_here_with_no_forward() {
 
 #[test]
 fn a_link_to_another_owned_machines_loopback_opens_through_a_forward_keeping_the_rest() {
-    use crate::model::settings::LinkBrowser;
-    use crate::model::workspace::LinkAction;
-
     let (mut w, build, pane) = far_shell(3);
     w.open_links_in = LinkBrowser::System;
     let target = "http://localhost:3000/guide/start?lang=en#top";
@@ -91,10 +88,17 @@ fn a_link_to_another_owned_machines_loopback_opens_through_a_forward_keeping_the
 }
 
 #[test]
-fn a_link_in_a_pane_of_a_machine_shared_with_you_opens_as_it_is() {
-    use crate::model::settings::LinkBrowser;
-    use crate::model::workspace::LinkAction;
+fn a_link_to_a_file_of_no_machine_of_the_panes_never_reaches_this_devices_opener() {
+    let (mut here, pane) = connected_one();
+    for target in ["file://otherhost/etc/hosts", "FILE://otherhost/etc/hosts", "file:/etc/hosts"] {
+        here.win_mut().message = None;
+        assert_eq!(here.open_link(pane, target), LinkAction::Refused, "{target}");
+        assert_eq!(here.win().message.as_ref().unwrap().in_english(), format!("no file at {target}"));
+    }
+}
 
+#[test]
+fn a_link_in_a_pane_of_a_machine_shared_with_you_opens_as_it_is() {
     // Kai-box only shares a session with this home: its ports aren't this
     // home's to forward, so a link to its loopback opens as written.
     let (mut w, _, pane) = far_shell(3);

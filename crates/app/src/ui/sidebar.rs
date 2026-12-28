@@ -16,6 +16,8 @@ mod row_people;
 mod session_row;
 mod terminal_row;
 
+use super::canvas::Canvas;
+use super::files::inline_field;
 use super::scene::{Item, Look, Scene, Target, baseline};
 use super::section_label::{self, Label};
 use super::sidebar_card;
@@ -64,11 +66,9 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
     let split = rows::split(w, height);
     let (placed, total) = rows::rows(w);
     let view = Rect::new(0.0, sidebar_top::rows_top(w), sw, split.machines);
-    let scroll = w.win().sidebar_scroll.clamp(0.0, (total - view.h).max(0.0));
     let first = s.hits.len();
-    for p in &placed {
-        draw_row(s, w, look, fonts, p, view.y + p.y - scroll, view, (left, right), now);
-    }
+    let machines = MachineRows { placed: &placed, total, view, span: (left, right) };
+    draw_machine_rows(Canvas { s, look, fonts }, w, machines);
     let agents_first = s.hits.len();
     let (agent_rows, agents_total) = rows::agent_rows(w);
     let label_h = rows::AGENTS_LABEL;
@@ -116,6 +116,35 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
     let footer = Rect::new(left, foot, right - left, super::footer::HEIGHT);
     note::draw(s, w, look, fonts, footer);
     super::footer::draw(s, w, look, fonts, footer);
+}
+
+/// The machines' rows as laid out, and where they are drawn.
+struct MachineRows<'a> {
+    placed: &'a [rows::Placed],
+    /// Their height together.
+    total: f32,
+    /// What of the sidebar shows them.
+    view: Rect,
+    /// Their left and right edges.
+    span: (f32, f32),
+}
+
+/// The machines' rows, scrolled, with the field a new file or folder is named
+/// in under the row of its folder.
+fn draw_machine_rows(mut c: Canvas, w: &Workspace, rows: MachineRows) {
+    let MachineRows { placed, total, view, span } = rows;
+    let files = &c.look.files;
+    let fields = inline_field::extra_height(placed, files);
+    c.s.sidebar_fields = fields;
+    let scroll = w.win().sidebar_scroll.clamp(0.0, (total + fields - view.h).max(0.0));
+    let now = SystemTime::now();
+    let mut top = view.y - scroll;
+    for p in placed {
+        draw_row(c.s, w, c.look, c.fonts, p, top + p.y, view, span, now);
+        let below = Rect::new(span.0, top + p.y + p.h + rows::TREE_GAP, span.1 - span.0, rows::FOLDER_ROW);
+        inline_field::draw_new_entry_under(&mut c, p, below, view);
+        top += inline_field::extra_under(&p.row, files);
+    }
 }
 
 /// One row of the sidebar, its top at `y`, if any of it is in `view`.

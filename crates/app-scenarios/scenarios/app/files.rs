@@ -2,7 +2,7 @@
 
 use crate::prelude::*;
 
-/// S-055: files on another machine: tree, viewer, binary, cut, read again.
+/// S-055: files on another machine: tree, viewer, binary, big, read again.
 #[scenario(id = "S-055", tags = ["app", "network"])]
 async fn files_on_another_machine(w: &mut World) -> Result<()> {
     let laptop = w.machine("laptop").await?;
@@ -35,11 +35,15 @@ async fn files_on_another_machine(w: &mut World) -> Result<()> {
                 && s["viewer"]["rows"].as_array().is_some_and(|r| r.iter().any(|r| r == "fn main() {"))
         })
         .await?;
-    // A binary file is said to be one (read-only), and a big one cut and read-only.
+    // A binary file is said to be one (read-only), and a big one is whole.
     alice.opens_file(&build, "src/logo.bin").await?;
-    alice.sees_that("is told logo.bin is binary", |s| read_only_flag(s, "binary")).await?;
+    alice
+        .sees_that("is told logo.bin is binary", |s| s["viewer"]["binary"] == true && s["viewer"]["read_only"] == true)
+        .await?;
     alice.opens_file(&build, "src/big.log").await?;
-    alice.sees_that("is told big.log was cut", |s| read_only_flag(s, "cut")).await?;
+    alice
+        .sees_that("sees all of big.log", |s| s["viewer"]["cut"] == false && s["viewer"]["lines"] == 2_000_000)
+        .await?;
     // A file she changes in a terminal there is read again when she
     // comes back to its tab.
     let t = bob.start(&build, "edit", Program::Shell).await?;
@@ -54,8 +58,4 @@ async fn files_on_another_machine(w: &mut World) -> Result<()> {
         })
         .await?;
     Ok(())
-}
-
-fn read_only_flag(s: &serde_json::Value, flag: &str) -> bool {
-    s["viewer"][flag] == true && s["viewer"]["read_only"] == true
 }

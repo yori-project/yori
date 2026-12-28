@@ -303,6 +303,11 @@ impl Workspace {
         self.open_in_editor(machine, vec![folder])
     }
 
+    /// Open `path` on `machine` in the configured external editor.
+    pub fn open_path_in_editor(&mut self, machine: &MachineId, path: &std::path::Path) -> Result<(), Said> {
+        self.open_in_editor(machine, vec![path.to_path_buf()])
+    }
+
     /// A group's editor action: each of its pins (at most 8) in the editor.
     pub fn open_group_in_editor(&mut self, machine: &MachineId, group: yori_client::GroupId) -> Result<(), Said> {
         let pins: Vec<yori_client::PinId> = self

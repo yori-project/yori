@@ -12,6 +12,9 @@ use yori_vt::MouseAction;
 impl App {
     pub(super) fn pointer_move(&mut self, x: f32, y: f32) {
         self.ui_mut().pointer = (x, y);
+        if self.os_files_moved() {
+            return;
+        }
         match &self.ui().drag {
             Some(Drag::Divider(path, axis)) => {
                 let at = if *axis == Axis::Right { x } else { y };
@@ -19,24 +22,7 @@ impl App {
                 self.workspace.drag_divider(&path, at);
                 self.redraw();
             }
-            Some(Drag::Sidebar) => {
-                // Below 160 px it snaps to the rail; dragged out of the
-                // rail, the full sidebar comes back. The
-                // width dragged to is the person's, which a narrow window
-                // shows narrower.
-                let shown = self.workspace.sidebar_shown();
-                if x < sidebar::SNAP_TO_RAIL {
-                    if shown != ShownSidebar::Rail {
-                        self.workspace.close_sidebar();
-                    }
-                } else {
-                    if shown == ShownSidebar::Rail {
-                        self.workspace.open_sidebar();
-                    }
-                    self.workspace.set_sidebar_width(x);
-                }
-                self.redraw();
-            }
+            Some(Drag::Sidebar) => self.sidebar_edge_dragged(x),
             Some(Drag::Machine(id, from, moved)) => {
                 if !*moved && (x - from.0).hypot(y - from.1) > 4.0 {
                     let id = id.clone();
@@ -44,10 +30,9 @@ impl App {
                 }
             }
             Some(Drag::Pin(..) | Drag::PinGroup(..)) => self.pin_dragged(x, y),
-            Some(Drag::ViewerSelect(pane, from)) => {
-                let (pane, from) = (*pane, *from);
-                self.drag_viewer_select(pane, from, (x, y));
-            }
+            Some(Drag::Entry { .. }) => self.entry_dragged(x, y),
+            Some(Drag::ViewerSelect(pane, from)) => self.drag_viewer_select(*pane, *from, (x, y)),
+            Some(Drag::ImagePan { pane, last }) => self.image_dragged(*pane, *last),
             Some(Drag::SnippetSelect(field)) => self.drag_snippet_select(*field, x, y),
             Some(Drag::QuickAction(_)) => self.quick_action_dragged(x, y),
             Some(Drag::Tab { tab, from, grab, moved }) => {
@@ -134,6 +119,24 @@ impl App {
         }
         self.update_hover(x, y);
         self.mark_link();
+    }
+
+    /// The sidebar's edge follows the pointer. Below 160 px it snaps to the
+    /// rail; dragged out of the rail, the full sidebar comes back. The width
+    /// dragged to is the person's, which a narrow window shows narrower.
+    fn sidebar_edge_dragged(&mut self, x: f32) {
+        let shown = self.workspace.sidebar_shown();
+        if x < sidebar::SNAP_TO_RAIL {
+            if shown != ShownSidebar::Rail {
+                self.workspace.close_sidebar();
+            }
+        } else {
+            if shown == ShownSidebar::Rail {
+                self.workspace.open_sidebar();
+            }
+            self.workspace.set_sidebar_width(x);
+        }
+        self.redraw();
     }
 
     fn pointer_move_idle(&mut self, x: f32, y: f32) {

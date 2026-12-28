@@ -10,7 +10,7 @@ use crate::model::commands::Command;
 use crate::model::jump::Target as JumpTarget;
 use crate::model::keymap::Platform;
 use crate::model::snippets::{Control, Draft};
-use crate::model::workspace::{Dropdown, DropdownRow, SnippetDropdown};
+use crate::model::workspace::{Dropdown, DropdownRow, PaneMenu, PaneMenuAction, SnippetDropdown};
 use yori_vt::KeyAction;
 
 impl App {
@@ -163,6 +163,32 @@ impl App {
         }
     }
 
+    /// A key while the sidebar context menu is open: arrows move, Enter picks,
+    /// Escape closes; an app key closes it and runs.
+    pub(super) fn sidebar_menu_key(&mut self, press: &KeyPress) {
+        if press.action == KeyAction::Release {
+            self.app_keys.remove(&press.code);
+            return;
+        }
+        self.app_keys.insert(press.code);
+        self.redraw();
+        if let Some(chord) = press.chord(self.platform)
+            && let Some(command) = self.workspace.keymap.app_command(&chord)
+        {
+            self.workspace.win_mut().sidebar_menu = None;
+            let args = self.workspace.keymap.args(&chord);
+            let _ = self.run_command(command, &args);
+            return;
+        }
+        match press.chord_key() {
+            Some("escape") => self.workspace.win_mut().sidebar_menu = None,
+            Some("up") => self.workspace.sidebar_menu_move(-1),
+            Some("down") => self.workspace.sidebar_menu_move(1),
+            Some("enter") => self.sidebar_menu_pick(None),
+            _ => {}
+        }
+    }
+
     /// A key while a person card or "+N"'s list is open: it never reaches
     /// a program. Escape backs out of a Remove being asked, else closes
     /// it; an app key closes it and runs.
@@ -191,31 +217,41 @@ impl App {
     /// which has the focus; a port opens as its chip would. A dimmed row
     /// does nothing.
     pub(super) fn pane_menu_pick(&mut self, index: Option<usize>) {
-        use crate::model::workspace::PaneMenuAction;
         let Some(menu) = self.workspace.win().pane_menu.clone() else { return };
         let Some(action) = self.workspace.pane_menu_pick(index) else { return };
-        let command = action.command();
-        match (action, command) {
-            (_, Some(command)) => {
+        match action.command() {
+            Some(command) => {
                 let _ = self.run_command(command, &[]);
             }
-            (PaneMenuAction::CopyLink, None) => self.copy_link(menu.link().map(str::to_string)),
-            (PaneMenuAction::Handover, None) => {
+            None => self.run_pane_menu_action(&menu, action),
+        }
+        self.redraw();
+    }
+
+    /// A row of the pane menu that is no command.
+    fn run_pane_menu_action(&mut self, menu: &PaneMenu, action: PaneMenuAction) {
+        match action {
+            PaneMenuAction::OpenFilePath => {
+                if let Some(hit) = menu.file_path() {
+                    self.workspace.open_terminal_file_path(menu.pane, hit);
+                }
+            }
+            PaneMenuAction::CopyLink => self.copy_link(menu.link().map(str::to_string)),
+            PaneMenuAction::Handover => {
                 if let Err(why) = self.workspace.open_handover(menu.pane) {
                     self.workspace.say(crate::language::Said::AsSent(why));
                 }
             }
-            (PaneMenuAction::OpenPort(chip), None) => {
+            PaneMenuAction::OpenPort(chip) => {
                 if let Err(why) = self.workspace.open_port(menu.pane, chip.port) {
                     self.workspace.say(why);
                 }
             }
-            (other, None) => {
+            other => {
                 debug_assert_eq!(other, PaneMenuAction::StopEcho);
                 self.workspace.stop_echo();
             }
         }
-        self.redraw();
     }
 
     /// A key while the new-tab menu is open: it never reaches a program.

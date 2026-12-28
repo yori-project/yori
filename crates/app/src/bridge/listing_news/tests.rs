@@ -71,7 +71,7 @@ fn a_removal_is_told_before_the_list_without_its_terminal() {
     // Never a real daemon started in its place.
     options.start_again = false;
     let (woken, wakes) = std::sync::mpsc::channel();
-    let mut bridge = Bridge::start(options, move || {
+    let mut bridge = Bridge::start(options, Default::default(), move || {
         let _ = woken.send(());
     })
     .unwrap();
@@ -104,7 +104,7 @@ fn handover_privacy_is_unknown_on_a_peer_without_shared_capability() {
         let mut options = yori_client::Options::new(&played.home);
         options.start_again = false;
         let (woken, wakes) = std::sync::mpsc::channel();
-        let mut bridge = Bridge::start(options, move || {
+        let mut bridge = Bridge::start(options, Default::default(), move || {
             let _ = woken.send(());
         })
         .unwrap();

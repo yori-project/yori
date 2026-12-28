@@ -4,9 +4,10 @@
 //! and an editor opened on this machine.
 
 use super::Carrier;
+use super::unconnected::unconnected_file_op;
 use crate::bridge::answers::{as_sent, unconnected};
 use crate::bridge::notice::Notice;
-use crate::bridge::{GIT_WAIT, open_apart, read, run_git, write_file};
+use crate::bridge::{GIT_WAIT, file_ops, open_apart, run_git};
 use crate::language::messages::refusals;
 use crate::language::{Message, Theirs};
 use crate::model::changes::GitJob;
@@ -14,19 +15,10 @@ use crate::model::files::{Asker, Refusal};
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
 use crate::model::workspace::Effect;
+use crate::model::workspace::files::FileOpEffect;
 use std::path::PathBuf;
 use std::time::Duration;
 use yori_client::{Arrange, Exec, PinEdit, SessionId, UsageFacts};
-
-/// Parameters for saving an edited viewer file to its machine's daemon.
-struct WriteRequest {
-    machine: MachineId,
-    pane: PaneId,
-    path: String,
-    bytes: Vec<u8>,
-    unchanged: Option<yori_client::files::Stamp>,
-    generation: u64,
-}
 
 /// How soon a program that can't open what it was given ends: one that ends
 /// later was in use.
@@ -36,9 +28,10 @@ impl Carrier {
     /// A read or an edit asked of a machine, or an editor opened.
     pub(super) fn asking_effect(&mut self, effect: Effect) {
         match effect {
-            e @ (Effect::ReadFile { .. } | Effect::WriteFile { .. } | Effect::HighlightFile { .. }) => {
+            e @ (Effect::ReadFile { .. } | Effect::WriteFile { .. } | Effect::ViewerWork(_)) => {
                 self.viewer_file_effect(e)
             }
+            Effect::FileOp(effect) => self.file_op(effect),
             Effect::ListFolder { machine, path, asker } => self.list_folder(machine, path, asker),
             Effect::EditPins { machine, op, edit } => self.edit_pins(machine, op, edit),
             e @ (Effect::GitCheck { .. } | Effect::GitRead { .. } | Effect::Git { .. }) => self.git_effect(e),
@@ -48,6 +41,18 @@ impl Carrier {
             Effect::UsageFacts { machine } => self.usage_facts(machine),
             _ => unreachable!("only the effects `carry_out_connected` routes to `asking_effect` reach it"),
         }
+    }
+
+    /// A file or folder made, renamed, deleted, looked for or added.
+    fn file_op(&mut self, effect: FileOpEffect) {
+        let (client, notify) = (self.clients.of(effect.machine()), self.notify.clone());
+        self.tasks.push(tokio::spawn(async move {
+            let notice = match client {
+                Some(client) => file_ops::run(client, effect).await,
+                None => unconnected_file_op(effect, refusals::machine_not_connected().into()),
+            };
+            notify.send(notice).await;
+        }));
     }
 
     /// Whether a machine has git, a read of a folder there, or a job.
@@ -73,19 +78,6 @@ impl Carrier {
         }));
     }
 
-    fn viewer_file_effect(&mut self, effect: Effect) {
-        match effect {
-            Effect::ReadFile { machine, pane, path, known } => self.read_file(machine, pane, path, known),
-            Effect::WriteFile { machine, pane, path, bytes, unchanged, generation } => {
-                self.write_file(WriteRequest { machine, pane, path, bytes, unchanged, generation })
-            }
-            Effect::HighlightFile { pane, path, lines, generation } => {
-                self.highlight_file(pane, path, lines, generation)
-            }
-            _ => unreachable!("only viewer file effects reach `viewer_file_effect`"),
-        }
-    }
-
     /// A folder's listing, from its machine's daemon, for `asker`.
     fn list_folder(&mut self, machine: MachineId, path: String, asker: Asker) {
         let (c, notify) = (self.clients.of(&machine), self.notify.clone());
@@ -95,51 +87,6 @@ impl Carrier {
                 None => Err(Refusal::Other(refusals::machine_not_connected().into())),
             };
             notify.send(Notice::Listed { machine, path, asker, result }).await;
-        }));
-    }
-
-    /// A viewer's file: read there, then decoded and
-    /// highlighted on a blocking thread, never the window's.
-    fn read_file(&mut self, machine: MachineId, pane: PaneId, path: String, known: Option<yori_client::files::Stamp>) {
-        let (c, notify) = (self.clients.of(&machine), self.notify.clone());
-        self.tasks.push(tokio::spawn(async move {
-            let result = match c {
-                Some(c) => read(&c, path, known).await,
-                None => unconnected(),
-            };
-            notify.send(Notice::Read { pane, result }).await;
-        }));
-    }
-
-    /// Save an edited file to its machine's daemon atomically.
-    fn write_file(&mut self, req: WriteRequest) {
-        let (c, notify) = (self.clients.of(&req.machine), self.notify.clone());
-        let WriteRequest { pane, path, bytes, unchanged, generation, .. } = req;
-        self.tasks.push(tokio::spawn(async move {
-            let result = match c {
-                Some(c) => write_file(&c, path, bytes, unchanged).await,
-                None => Err(crate::model::workspace::WriteError {
-                    message: refusals::machine_not_connected().into(),
-                    changed_on_disk: false,
-                }),
-            };
-            notify.send(Notice::Written { pane, generation, result }).await;
-        }));
-    }
-
-    /// Re-highlight a large edited file on a blocking thread.
-    pub(super) fn highlight_file(&mut self, pane: PaneId, path: PathBuf, lines: Vec<String>, generation: u64) {
-        let notify = self.notify.clone();
-        self.tasks.push(tokio::spawn(async move {
-            let done = tokio::task::spawn_blocking(move || {
-                let lang = crate::model::highlight::language_of(&path)?;
-                let spans = crate::model::highlight::highlight(lang, &lines)?;
-                Some((spans, lang.name()))
-            })
-            .await;
-            if let Ok(Some((spans, language))) = done {
-                notify.send(Notice::Highlighted { pane, generation, spans, language }).await;
-            }
         }));
     }
 

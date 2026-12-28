@@ -40,6 +40,9 @@ pub struct WindowState {
     /// How far the sidebar's rows are scrolled, in logical pixels (only the
     /// rows on screen are drawn).
     pub sidebar_scroll: f32,
+    /// How much taller the machines' rows are drawn than they are laid out:
+    /// a field open among them ([`super::super::super::sidebar::rows`]).
+    pub sidebar_fields: f32,
     /// The pin a Jump anywhere pick showed: while set and its row is
     /// drawn, the rows are scrolled to put it at the top, until the person
     /// scrolls them.
@@ -65,6 +68,8 @@ pub struct WindowState {
     pub full_screen: bool,
     /// The pane menu, while it's open.
     pub pane_menu: Option<PaneMenu>,
+    /// The sidebar right-click context menu, while it's open.
+    pub sidebar_menu: Option<super::super::files::SidebarMenu>,
     /// The settings tab's open drop-down list.
     pub dropdown: Option<Dropdown>,
     /// The new-tab menu, while it's open.
@@ -119,6 +124,7 @@ impl WindowState {
             note_lines: 1,
             sidebar_asked_open: false,
             sidebar_scroll: 0.0,
+            sidebar_fields: 0.0,
             sidebar_anchor: None,
             agents_scroll: 0.0,
             strip_scroll: 0.0,
@@ -128,6 +134,7 @@ impl WindowState {
             window_shown: true,
             full_screen: false,
             pane_menu: None,
+            sidebar_menu: None,
             dropdown: None,
             new_tab_menu: None,
             quick_more: None,
@@ -163,6 +170,7 @@ impl WindowState {
             note_lines: from.note_lines,
             sidebar_asked_open: false,
             sidebar_scroll: 0.0,
+            sidebar_fields: 0.0,
             sidebar_anchor: None,
             agents_scroll: 0.0,
             strip_scroll: 0.0,
@@ -174,6 +182,7 @@ impl WindowState {
             // full screen.
             full_screen: false,
             pane_menu: None,
+            sidebar_menu: None,
             dropdown: None,
             new_tab_menu: None,
             quick_more: None,

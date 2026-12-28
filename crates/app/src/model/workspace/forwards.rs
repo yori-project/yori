@@ -8,12 +8,13 @@
 use super::{CardField, CardLine, Effect, SystemOpen, Typing, Workspace};
 use crate::language::Said;
 use crate::language::Theirs;
-use crate::language::messages::{machines, refusals};
+use crate::language::messages::{files, machines, refusals};
 use crate::model::browser::url_allowed;
 use crate::model::commands::Command;
 use crate::model::forwards::loopback::LoopbackLink;
 use crate::model::forwards::{Asker, ForwardsEffect, ForwardsNotice, Hit, page_here, port_number};
 use crate::model::layout::PaneId;
+use crate::model::link::is_file_url;
 use crate::model::machines::MachineId;
 use crate::model::settings::LinkBrowser;
 use yori_client::forwards::Forwarded;
@@ -27,6 +28,8 @@ pub enum LinkAction {
     OpenedInBrowser,
     /// Hand off to the operating system's default link opener.
     System,
+    /// Refused (e.g. a `file://` URL that doesn't belong to the pane's machine).
+    Refused,
 }
 
 impl Workspace {
@@ -79,8 +82,14 @@ impl Workspace {
     /// A link to `target` clicked in `pane`: one to the loopback of another
     /// machine this home owns opens through a forward of its port; any other
     /// `http(s)` URL opens in Yori's embedded browser when `open_links_in` is
-    /// `LinkBrowser::Yori`, else hands off to the system opener.
+    /// `LinkBrowser::Yori`, else hands off to the system opener. One to a file
+    /// of no machine of the pane's is refused: this device's opener would take
+    /// a path a program elsewhere chose.
     pub fn open_link(&mut self, pane: PaneId, target: &str) -> LinkAction {
+        if is_file_url(target) {
+            self.say(files::no_file_at(Theirs::path(target)));
+            return LinkAction::Refused;
+        }
         let Some(machine) = self.panes.get(&pane).map(|p| p.machine.clone()) else {
             return LinkAction::System;
         };

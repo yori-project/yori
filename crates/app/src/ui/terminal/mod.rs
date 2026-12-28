@@ -121,7 +121,14 @@ impl Predicted {
 /// the look of the cell before it (as the program draws what's typed
 /// after it), a Backspace's blank in the cell's own.
 fn predicted_row(row: &RowView, cells: &[predict::Cell]) -> RowView {
-    let mut out = RowView { id: row.id, text: String::new(), cells: Vec::new(), version: row.version, selection: None };
+    let mut out = RowView {
+        id: row.id,
+        text: String::new(),
+        cells: Vec::new(),
+        version: row.version,
+        selection: None,
+        wraps: row.wraps,
+    };
     for (col, cell) in row.cells.iter().enumerate() {
         let start = out.text.len() as u32;
         let guess = cells.iter().rev().find(|c| usize::from(c.col) == col);

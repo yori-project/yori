@@ -90,6 +90,27 @@ crates.
   submenus inside `+` / `⚡` / `···`, groups open and dragged into in Settings, and member
   delete cleanup.
 
+## M5w — Sidebar file context menu, drag-and-drop, rich viewer, and TUI file links ([gate](gates/M5w.md), locked 2026-12-27)
+
+- **T5w.4 Sidebar right-click context menu & hidden-files relocation**
+  ([design](designs/sidebar-and-rich-viewer.md)): move hidden-files toggle off
+  the machine header row into the sidebar context menu, add row-tailored menus
+  for machine/pin/folder/file rows, inline New file / New folder / Rename
+  fields, and confirmed Delete backed by `"file-ops"`.
+- **T5w.5 Raster image & SVG file viewer**: off-thread magic-byte image
+  decoding (PNG, JPEG, WebP, GIF, BMP, ICO) and bounded `resvg` SVG rendering
+  with GPU texture display, checkerboard transparency, Fit/zoom/pan, and
+  SVG Preview/Source toggle.
+- **T5w.6 Markdown preview in the file viewer**: CommonMark + GFM (`pulldown-cmark`)
+  native GPU rendering with syntax-highlighted code blocks, tables, task
+  lists, clickable links, and Preview/Source toggle synced with edits.
+- **T5w.7 Sidebar drag-and-drop move & OS file drop**: drag files/folders
+  within a machine's sidebar tree to move them via `RenamePath`; drag OS
+  files onto the app area to view or onto the sidebar to copy/upload.
+- **T5w.8 Clickable file paths in terminal panes (TUI)**: ⌘/Ctrl-click
+  plain-text file paths (`:line[:col]`) and OSC 8 `file://` hyperlinks in
+  terminals to open them in Yori's file editor beside the terminal.
+
 ## M8: Anywhere, and the cloud tier (optional for users)
 
 Reshaped by the owner on 2026-11-17. The base app keeps working with no

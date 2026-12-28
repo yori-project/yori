@@ -67,3 +67,34 @@ fn a_layout_as_0_1_1_wrote_it_is_restored_and_written_back_as_it_was() {
     assert_eq!(written, want, "{}", serde_json::to_string_pretty(&written).unwrap());
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// Folders kept shown are listed once their machine answers, though its
+/// sessions were heard before that.
+#[test]
+fn folders_shown_before_a_restart_are_listed_once_their_machine_answers() {
+    use super::super::super::machines::Reach;
+    use super::super::Effect;
+    let machines = || vec![dialed("build", 3, yori_client::Gives::Owner)];
+    let open = |saved| {
+        let mut w = Workspace::new(Keymap::defaults(Platform::Mac), saved, "box".into(), Some("/home/me".into()));
+        w.set_geometry(geometry());
+        w.on_connected();
+        w.on_machines(machines());
+        w
+    };
+    let mut before = open(None);
+    let build = before.machines.list[1].id.clone();
+    before.on_machine_reach(&build, Reach::online(Default::default()));
+    before.run(crate::model::commands::Command::ToggleFolders, &["build".into()]).unwrap();
+
+    let mut w = open(Some(before.saved()));
+    w.on_machine_sessions(&build, Vec::new());
+    let listed = |w: &mut Workspace| {
+        let asked =
+            |e: &Effect| matches!(e, Effect::ListFolder { machine, path, .. } if machine == &build && path.is_empty());
+        w.take_effects().iter().filter(|e| asked(e)).count()
+    };
+    assert_eq!(listed(&mut w), 0, "it doesn't answer yet");
+    w.on_machine_reach(&build, Reach::online(Default::default()));
+    assert_eq!(listed(&mut w), 1);
+}

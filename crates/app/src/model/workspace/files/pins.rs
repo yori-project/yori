@@ -301,7 +301,7 @@ impl Workspace {
     /// What's known of `machine`'s symlinks: the folders listed whose
     /// path crosses one, and for this machine its home as given (`HOME`)
     /// and as its daemon resolved it.
-    fn aliases(&self, machine: &MachineId) -> Vec<(PathBuf, PathBuf)> {
+    pub(super) fn aliases(&self, machine: &MachineId) -> Vec<(PathBuf, PathBuf)> {
         let tree = self.files.trees.get(machine);
         let mut aliases = tree.map(|t| t.aliases()).unwrap_or_default();
         if machine == self.machines.local_id()

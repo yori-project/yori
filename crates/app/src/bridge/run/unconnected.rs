@@ -37,8 +37,9 @@ impl Carrier {
             self.chatting.not_connected(effect, &self.notify, &mut self.tasks);
             return;
         }
-        if let Effect::HighlightFile { pane, path, lines, generation } = effect {
-            self.highlight_file(pane, path, lines, generation);
+        // A viewer's text is worked on here, and asks nothing of the daemon.
+        if let Effect::ViewerWork(work) = effect {
+            self.viewer_work(work);
             return;
         }
         // An editor opens on this machine, and asks nothing of the daemon.
@@ -106,8 +107,31 @@ fn machine_refusal(effect: Effect, why: Said) -> Option<Notice> {
         Effect::UsageFacts { machine } => Some(Notice::UsageFacts { machine, facts: UsageFacts::default() }),
         Effect::Worktrees(asked) => Some(Notice::Worktrees(asked.unanswered(why))),
         Effect::Forwards(asked) => Some(Notice::Forwards(asked.unanswered(why))),
+        Effect::FileOp(asked) => Some(unconnected_file_op(asked, why)),
         _ => None,
     }
+}
+
+/// `effect` refused, as its machine isn't connected.
+pub(super) fn unconnected_file_op(effect: crate::model::workspace::files::FileOpEffect, why: Said) -> Notice {
+    use crate::model::workspace::files::{DropOutcome, FileOpEffect, FileOpError, FileOpNotice};
+    let err = FileOpError { already_exists: false, message: why.clone() };
+    Notice::FileOp(match effect {
+        FileOpEffect::CreateFile { op, machine, parent, .. } => {
+            FileOpNotice::CreatedFile { op, machine, parent, result: Err(err) }
+        }
+        FileOpEffect::CreateFolder { op, machine, path, parent, pin } => {
+            FileOpNotice::CreatedFolder { op, machine, path, parent, pin, result: Err(err) }
+        }
+        FileOpEffect::RenamePath(asked) => FileOpNotice::RenamedPath { asked, result: Err(err) },
+        FileOpEffect::DeletePath(asked) => FileOpNotice::DeletedPath { asked, result: Err(err) },
+        FileOpEffect::UploadDrop { machine, dest_folder, .. } => {
+            FileOpNotice::UploadedDrop { machine, dest_folder, outcome: DropOutcome::stopped(why) }
+        }
+        FileOpEffect::ProbeTerminalFile { machine, host_pane, at, .. } => {
+            FileOpNotice::ProbedTerminalFile { machine, host_pane, at, result: Err(why) }
+        }
+    })
 }
 
 #[cfg(test)]

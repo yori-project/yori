@@ -4,7 +4,7 @@
 
 use super::frame_pacing::FRAME;
 use super::settings_apply::font_missing;
-use super::text::Fonts;
+use super::text::{Fonts, Installed};
 use super::user_event::UserEvent;
 use super::{
     App, chosen_theme, echo, input, link_opener, notify, platform, reopen, scene, sound, system_sounds, terminal, text,
@@ -18,6 +18,7 @@ use crate::language::Said;
 use crate::language::messages::refusals;
 use crate::model::keymap::Platform;
 use crate::model::persist;
+use crate::model::viewer::SvgFonts;
 use crate::model::workspace::{AgentSounds, Workspace};
 use crate::paths::Paths;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -95,15 +96,12 @@ pub fn run() -> Result<(), String> {
     let event_loop = build_event_loop(background)?;
     let proxy = Arc::new(Mutex::new(event_loop.create_proxy()));
     let server = start_automation(&paths, &proxy)?;
-    let fonts_ready = proxy.clone();
-    fonts.set_wake(move || {
-        send(&fonts_ready, UserEvent::Fonts);
-    });
+    wake_for_fonts(&mut fonts, &proxy);
     let config = start_config(&paths, platform, loaded.last(), &proxy)?;
     let settings_file = config_file_shown(&paths, "settings.toml");
     let snippets_file = config_file_shown(&paths, crate::model::snippets::FILE);
     let quick_actions_file = config_file_shown(&paths, crate::model::quick_actions::FILE);
-    let bridge = start_bridge(&paths, &proxy)?;
+    let bridge = start_bridge(&paths, Installed::of(&fonts).for_svg(), &proxy)?;
     let notifier = notifier_to(proxy.clone());
     let reporting = usage::Reporting::start(proxy.clone(), &paths, &settings);
     // The cursor stops blinking this long after the last output or input:
@@ -222,6 +220,7 @@ pub fn run() -> Result<(), String> {
         quit_menu: None,
         titled: None,
         browser_pointer: super::browser_input::BrowserPointerState::default(),
+        viewer_surfaces: HashSet::new(),
     };
     // Every pane's screen gets the theme's look, the cursor's default and
     // the answers to programs' queries.
@@ -322,12 +321,24 @@ fn start_config(
     .map_err(|e| format!("watching {}: {e}", paths.config.display()))
 }
 
-fn start_bridge(paths: &Paths, proxy: &Arc<Mutex<EventLoopProxy<UserEvent>>>) -> Result<Bridge, String> {
+/// Have a font read in the background wake the window it is for.
+fn wake_for_fonts(fonts: &mut Fonts, proxy: &Arc<Mutex<EventLoopProxy<UserEvent>>>) {
+    let fonts_ready = proxy.clone();
+    fonts.set_wake(move || {
+        send(&fonts_ready, UserEvent::Fonts);
+    });
+}
+
+fn start_bridge(
+    paths: &Paths,
+    svg_fonts: SvgFonts,
+    proxy: &Arc<Mutex<EventLoopProxy<UserEvent>>>,
+) -> Result<Bridge, String> {
     let notify = proxy.clone();
     // The `yori` its launcher names, read once; that variable and YORI_BIN
     // are kept from the daemon and so from every terminal.
     let options = crate::paths::client_options(&paths.yori_home, std::env::vars_os(), crate::paths::app_dials());
-    Bridge::start(options, move || {
+    Bridge::start(options, svg_fonts, move || {
         send(&notify, UserEvent::Wake);
     })
     .map_err(|e| format!("starting the client thread: {e}"))

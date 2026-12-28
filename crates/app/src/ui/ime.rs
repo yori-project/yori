@@ -86,8 +86,7 @@ impl App {
     }
 
     fn ime_to_field_or_pane(&mut self, event: ImeEvent, at: Instant) {
-        if let Some(field) = self.ui_mut().field.as_mut() {
-            commit_into(&mut field.text, event);
+        if self.ime_into_window_field(&event) {
             return;
         }
         if self.workspace.snippet_form_shown() {
@@ -114,6 +113,14 @@ impl App {
             return;
         }
         self.ime_to_pane(event, at);
+    }
+
+    fn ime_into_window_field(&mut self, event: &ImeEvent) -> bool {
+        let Some(field) = self.ui_mut().field.as_mut() else { return false };
+        if let ImeEvent::Commit(text) = event {
+            field.text.insert(text);
+        }
+        true
     }
 
     fn ime_to_pane(&mut self, event: ImeEvent, at: Instant) {

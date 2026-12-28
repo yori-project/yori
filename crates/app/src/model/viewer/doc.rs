@@ -2,6 +2,9 @@
 //! drawn, highlighted, and what the bar says about them.
 
 use super::super::highlight::{self, Role, Span};
+use super::image::{ImageDoc, decode_image};
+use super::preview::Preview;
+use super::svg::{RasterSide, SvgFonts};
 use super::{BINARY_PROBE, HIGHLIGHT_MAX, MAX_LINE_CHARS, TAB_WIDTH};
 use crate::language::messages::files;
 use crate::language::{Message, Said, Theirs};
@@ -61,9 +64,32 @@ pub struct Doc {
     /// Why it isn't highlighted, when it is a language the viewer knows
     /// (`too big to highlight: over 1 MiB`).
     pub plain_why: Option<Said>,
+    /// Decoded raster image (or refusal/decode error) when the file is a supported raster image.
+    pub image: Option<Result<ImageDoc, Said>>,
+    /// Its preview, when it is of a kind that has one.
+    pub preview: Option<Preview>,
 }
 
 impl Doc {
+    /// A file that isn't text: an image, decoded or not, or only binary.
+    fn not_text(size: u64, cut: bool, image: Option<Result<ImageDoc, Said>>) -> Doc {
+        Doc {
+            size,
+            cut,
+            binary: true,
+            encoding: Encoding::Utf8,
+            bom: false,
+            raw: None,
+            lines: Vec::new(),
+            long_lines: 0,
+            spans: Vec::new(),
+            language: None,
+            plain_why: None,
+            image,
+            preview: None,
+        }
+    }
+
     /// Whether this document can be edited losslessly in the inline editor.
     pub fn is_editable(&self) -> bool {
         !self.binary && !self.cut && self.encoding != Encoding::NotUtf8 && self.raw.is_some()
@@ -128,26 +154,19 @@ fn one_place(n: f64) -> Theirs {
 /// Make a file's bytes (`size` its whole size; `cut` if more weren't
 /// read) into what the viewer draws, highlighting it as `path`'s
 /// language if it is one the viewer knows and at most [`HIGHLIGHT_MAX`].
-/// Done off the window's thread (the bridge's), so a big file never
-/// stalls a frame.
-pub fn prepare(path: &Path, bytes: &[u8], size: u64, cut: bool) -> Doc {
+/// An SVG's text is drawn in `fonts`. Done off the window's thread (the
+/// bridge's), so a big file never stalls a frame.
+pub fn prepare(path: &Path, bytes: &[u8], size: u64, cut: bool, fonts: &SvgFonts) -> Doc {
+    if let Some(image) = decode_image(path, bytes, size, cut) {
+        return Doc::not_text(size, cut, Some(image));
+    }
     if bytes[..bytes.len().min(BINARY_PROBE)].contains(&0) && !utf16_bom(bytes) {
-        return Doc {
-            size,
-            cut,
-            binary: true,
-            encoding: Encoding::Utf8,
-            bom: false,
-            raw: None,
-            lines: Vec::new(),
-            long_lines: 0,
-            spans: Vec::new(),
-            language: None,
-            plain_why: None,
-        };
+        return Doc::not_text(size, cut, None);
     }
     let (text, encoding, bom) = decode_with_bom(bytes);
     let (lines, long_lines) = shown_lines(&text);
+    // Half a file is no picture, and half a page may end inside anything.
+    let preview = Preview::of(path).filter(|_| !cut).map(|kind| kind.render(&text, RasterSide::Natural, fonts));
     let raw = (!cut && encoding != Encoding::NotUtf8).then_some(text);
     let mut doc = Doc {
         size,
@@ -161,6 +180,8 @@ pub fn prepare(path: &Path, bytes: &[u8], size: u64, cut: bool) -> Doc {
         spans: Vec::new(),
         language: None,
         plain_why: None,
+        image: None,
+        preview,
     };
     let Some(language) = highlight::language_of(path) else { return doc };
     if size > HIGHLIGHT_MAX {

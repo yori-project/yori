@@ -27,15 +27,18 @@ impl App {
             Some("notification") => self.automation_notification(event),
             Some("pointer") => self.automation_pointer(event),
             Some("modifiers") => self.automation_modifiers(event),
-            Some("appearance") => {
-                let dark = event["dark"].as_bool().ok_or("an appearance event needs `dark`")?;
-                self.system_appearance(Some(dark));
-                Ok(())
-            }
+            Some("files") => self.automation_files(event),
+            Some("appearance") => self.automation_appearance(event),
             Some("scroll") => self.automation_scroll(event),
             Some("ime") => self.automation_ime(event),
             _ => self.automation_keys(event),
         }
+    }
+
+    fn automation_appearance(&mut self, event: &Value) -> Result<(), String> {
+        let dark = event["dark"].as_bool().ok_or("an appearance event needs `dark`")?;
+        self.system_appearance(Some(dark));
+        Ok(())
     }
 
     fn automation_window_action(&mut self, event: &Value) -> Result<(), String> {
@@ -84,8 +87,7 @@ impl App {
             self.check_build();
         } else {
             self.panel_blur();
-            self.workspace.win_mut().pane_menu = None;
-            self.workspace.win_mut().dropdown = None;
+            self.workspace.close_menus();
         }
         self.redraw();
         Ok(())

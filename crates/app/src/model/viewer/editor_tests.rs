@@ -24,7 +24,7 @@ fn lossless_round_trip_preserves_crlf_bom_utf16_tabs_and_trailing_newline() {
         ("utf16be", b"\xFE\xFF\0h\0i\0\n"),
     ];
     for (name, bytes) in cases {
-        let doc = prepare(Path::new("f.txt"), bytes, bytes.len() as u64, false);
+        let doc = prepare(Path::new("f.txt"), bytes, bytes.len() as u64, false, &Default::default());
         assert!(doc.is_editable(), "{name} should be editable");
         let ed = Editor::new(doc.raw.as_deref().unwrap(), doc.encoding, doc.bom);
         assert_eq!(ed.to_bytes(), *bytes, "round-trip mismatch for {name}");
@@ -41,12 +41,12 @@ fn binary_cut_not_utf8_and_read_only_viewers_stay_read_only() {
         ("latin1.txt", b"caf\xe9\n", 5, false),
     ] {
         let mut v = Viewer::new(id.clone(), name.into(), None);
-        let doc = prepare(Path::new(name), bytes, size, cut);
+        let doc = prepare(Path::new(name), bytes, size, cut, &Default::default());
         v.take_read(PathBuf::from(name), test_stamp(1), doc);
         assert!(!v.is_editable(), "{name} must stay read-only");
     }
     let mut ro = Viewer::new_read_only(id, "main.rs".into(), None);
-    let doc = prepare(Path::new("main.rs"), b"fn main() {}\n", 13, false);
+    let doc = prepare(Path::new("main.rs"), b"fn main() {}\n", 13, false, &Default::default());
     ro.take_read(PathBuf::from("main.rs"), test_stamp(1), doc);
     assert!(!ro.is_editable(), "worktrees preview must stay read-only");
 }
@@ -141,7 +141,7 @@ fn open_main_rs_workspace() -> (Workspace, crate::model::layout::PaneId) {
     let local = w.machines.local_id().clone();
     w.open_file(&local, "src/main.rs").unwrap();
     let pane = w.shown_viewer().unwrap().0;
-    let doc = prepare(Path::new("main.rs"), b"fn main() {}\n", 13, false);
+    let doc = prepare(Path::new("main.rs"), b"fn main() {}\n", 13, false, &Default::default());
     w.on_read(pane, Ok(Read { file: PathBuf::from("/h/src/main.rs"), stamp: test_stamp(1), doc: Some(doc) }));
     w.take_effects();
     (w, pane)

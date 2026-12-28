@@ -1,6 +1,8 @@
 //! File requests from commands, Jump anywhere and the daemon share one placement decision.
 use super::super::agent_tools::{Focus, Origin};
 use super::{MachineId, PaneId, Said, Theirs, Workspace, refusals};
+use crate::language::messages::files;
+use crate::model::viewer::markdown::{LinkTarget, link_target};
 use crate::model::viewer::{Cursor, MAX_VIEWERS, ReadMode, Viewer};
 use yori_client::{OpenFile, OpenPlacement};
 
@@ -8,6 +10,25 @@ impl Workspace {
     /// Open or revisit a file from the user's current session.
     pub fn open_file(&mut self, machine: &MachineId, path: &str) -> Result<(), Said> {
         self.user_file(machine, OpenFile { path: path.into(), placement: OpenPlacement::Tab, ..Default::default() })
+    }
+
+    /// Follow the link `href` of the Markdown preview in `pane`: a file opens
+    /// in a viewer, and a web page or a mail address is returned, for the
+    /// system to open.
+    pub fn follow_markdown_link(&mut self, pane: PaneId, href: &str) -> Result<Option<String>, Said> {
+        let Some(v) = self.viewers.get(&pane) else { return Ok(None) };
+        let document = v.file.as_ref().and_then(|file| file.to_str()).unwrap_or(&v.path);
+        match link_target(href, document) {
+            LinkTarget::Outside(target) => Ok(Some(target)),
+            LinkTarget::Section => Ok(None),
+            LinkTarget::Refused => Err(files::link_refused(Theirs::path(href)).into()),
+            LinkTarget::File { path, lines } => {
+                let machine = v.machine.clone();
+                let (line, end_line) = lines.map_or((None, None), |(first, last)| (Some(first), last));
+                self.user_file(&machine, OpenFile { path, line, end_line, ..Default::default() })?;
+                Ok(None)
+            }
+        }
     }
 
     pub(super) fn user_file(&mut self, machine: &MachineId, file: OpenFile) -> Result<(), Said> {

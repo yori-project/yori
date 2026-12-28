@@ -107,7 +107,7 @@ impl Workspace {
     }
 
     /// A folder of `machine`'s tree (from home) expanded or collapsed.
-    fn toggle_folder(&mut self, id: &MachineId, path: &str) -> Result<(), Said> {
+    pub(super) fn toggle_folder(&mut self, id: &MachineId, path: &str) -> Result<(), Said> {
         if let Some(why) = self.refused_on(id) {
             return Err(why);
         }
@@ -183,8 +183,10 @@ impl Workspace {
             Command::ViewerFind => self.viewer_find_command(pane, args),
             Command::ViewerFindNext => self.viewer_find_next_command(pane, args),
             Command::ViewerReload => self.viewer_reload_command(pane, &machine)?,
-            Command::ViewerSave => self.save_viewer(pane, false)?,
-            Command::ViewerOverwrite => self.save_viewer(pane, true)?,
+            Command::ViewerSave | Command::ViewerOverwrite => {
+                self.save_viewer(pane, command == Command::ViewerOverwrite)?;
+            }
+            Command::ViewerTogglePreview => self.viewer_toggle_preview_command(pane),
             other => unreachable!("`{}` is another group's", other.id()),
         }
         Ok(())
@@ -192,6 +194,7 @@ impl Workspace {
 
     fn viewer_find_command(&mut self, pane: crate::model::layout::PaneId, args: &[String]) {
         if let Some(v) = self.viewers.get_mut(&pane) {
+            v.show_text_to_find();
             v.search(&args.join(" "));
         }
     }
@@ -200,6 +203,12 @@ impl Workspace {
         let step = if args.first().map(String::as_str) == Some("previous") { -1 } else { 1 };
         if let Some(v) = self.viewers.get_mut(&pane) {
             v.next_match(step);
+        }
+    }
+
+    fn viewer_toggle_preview_command(&mut self, pane: crate::model::layout::PaneId) {
+        if let Some(v) = self.viewers.get_mut(&pane) {
+            v.toggle_preview();
         }
     }
 

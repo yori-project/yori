@@ -3,6 +3,7 @@
 //! bounded a display refresh. Its own module as the wheel's one path.
 
 use super::scene::Target;
+use super::viewer_controls::Zoom;
 use super::{App, share};
 use std::time::Instant;
 use yori_vt::MouseAction;
@@ -49,24 +50,7 @@ impl App {
         if self.overlay_open() || self.scroll_browser_or_sidebar(x, y, rows) {
             return;
         }
-        // Over the settings tab's Machines section: it scrolls.
-        let over_settings =
-            self.ui().scene.hits.iter().any(|h| h.target == Target::SettingsPage && h.rect.contains(x, y));
-        if over_settings && self.workspace.settings_section == crate::model::workspace::Section::Machines {
-            self.workspace.scroll_machine_settings(rows as f32 * self.cell.1);
-            self.redraw();
-            return;
-        }
-        // Over its App section: that scrolls too.
-        if over_settings {
-            if self.scroll_part_of_settings(x, y, rows) {
-                return;
-            }
-            // Held within what there is as it was drawn, so `state` never
-            // says more than the next frame shows.
-            let to = self.workspace.settings_scroll + rows as f32 * self.cell.1;
-            self.workspace.settings_scroll = to.clamp(0.0, self.workspace.settings_most);
-            self.redraw();
+        if self.scrolled_settings_at((x, y), rows) {
             return;
         }
         // Over the Agents view: its rows scroll.
@@ -128,6 +112,9 @@ impl App {
             _ => None,
         });
         let Some(pane) = pane else { return };
+        if self.scroll_rich_viewer(pane, rows) {
+            return;
+        }
         let shift = self.modifiers.held.shift;
         if self.reports_mouse(pane, shift) {
             let button = if rows < 0 { yori_vt::MouseButton::WHEEL_UP } else { yori_vt::MouseButton::WHEEL_DOWN };
@@ -151,6 +138,27 @@ impl App {
         self.redraw();
     }
 
+    /// Scroll the settings tab, if `at` is over its page: its Machines section,
+    /// a part of its App section that scrolls on its own, or that section.
+    fn scrolled_settings_at(&mut self, (x, y): (f32, f32), rows: isize) -> bool {
+        if !self.ui().scene.hits.iter().any(|h| h.target == Target::SettingsPage && h.rect.contains(x, y)) {
+            return false;
+        }
+        if self.workspace.settings_section == crate::model::workspace::Section::Machines {
+            self.workspace.scroll_machine_settings(rows as f32 * self.cell.1);
+            self.redraw();
+            return true;
+        }
+        if !self.scroll_part_of_settings(x, y, rows) {
+            // Held within what there is as it was drawn, so `state` never
+            // says more than the next frame shows.
+            let to = self.workspace.settings_scroll + rows as f32 * self.cell.1;
+            self.workspace.settings_scroll = to.clamp(0.0, self.workspace.settings_most);
+            self.redraw();
+        }
+        true
+    }
+
     /// Scroll a viewer pane horizontally if the pointer is over one.
     pub(super) fn scroll_viewer_horizontal(&mut self, x: f32, y: f32, cols: isize) -> bool {
         if self.over_panel(x, y) {
@@ -166,7 +174,11 @@ impl App {
         });
         let Some(pane) = pane else { return false };
         let Some(v) = self.workspace.viewers.get_mut(&pane) else { return false };
-        v.scroll_horizontal(cols);
+        if v.shows_image_canvas() {
+            self.pan_viewer(pane, (-(cols as f32) * self.cell.0 * 2.0, 0.0));
+        } else {
+            v.scroll_horizontal(cols);
+        }
         self.redraw();
         true
     }
@@ -190,5 +202,26 @@ impl App {
     /// was there.
     fn scroll_part_of_settings(&mut self, x: f32, y: f32, rows: isize) -> bool {
         self.scroll_snippet_command(x, y, rows) || self.scroll_quick_panel((x, y), rows)
+    }
+
+    /// The wheel over a Markdown preview, which scrolls it, or over a picture,
+    /// which moves one larger than its pane; with Ctrl or ⌘ held, it zooms.
+    fn scroll_rich_viewer(&mut self, pane: crate::model::layout::PaneId, rows: isize) -> bool {
+        let Some(v) = self.workspace.viewers.get_mut(&pane) else { return false };
+        if v.shows_markdown_preview() {
+            v.scroll_markdown(rows as f32 * self.cell.1 * 2.0);
+            self.redraw();
+            return true;
+        }
+        if v.shows_image_canvas() {
+            if self.modifiers.held.ctrl || self.modifiers.held.logo {
+                self.zoom_viewer(pane, if rows < 0 { Zoom::In } else { Zoom::Out });
+            } else {
+                self.pan_viewer(pane, (0.0, -(rows as f32) * self.cell.1 * 2.0));
+            }
+            self.redraw();
+            return true;
+        }
+        false
     }
 }

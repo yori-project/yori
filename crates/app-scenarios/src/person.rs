@@ -26,7 +26,7 @@ pub use at_app::{
     AddOverSshSteps, AgentSteps, AppChatSteps, AppControlSteps, AppExpectations, AppFileSteps, AppPersonBuilder,
     AppSteps, AppTerminalSteps, AppTypingSteps, BellSteps, EndQuestionSteps, HistorySteps, MachineState, MachineSteps,
     MachineWatch, NotificationSteps, PaneBarGitSteps, PaneMenuSteps, PersonCardSteps, PredictionSteps,
-    PrivatePaneSteps, ShareSteps, SizedAppPersonBuilder, TabSteps, WorktreeSteps,
+    PrivatePaneSteps, ShareSteps, SidebarFileSteps, SizedAppPersonBuilder, TabSteps, WorktreeSteps,
 };
 pub use conversation::ConversationSteps;
 pub use drawn_words::{DrawnWordSteps, View};

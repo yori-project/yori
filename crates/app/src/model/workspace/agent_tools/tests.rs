@@ -37,7 +37,7 @@ fn file(path: &str) -> OpenFile {
 
 fn read(text: &str, n: u64) -> Read {
     let path = std::path::Path::new("/work/file");
-    let doc = crate::model::viewer::prepare(path, text.as_bytes(), text.len() as u64, false);
+    let doc = crate::model::viewer::prepare(path, text.as_bytes(), text.len() as u64, false, &Default::default());
     Read { file: path.into(), stamp: yori_client::files::test_stamp(n), doc: Some(doc) }
 }
 

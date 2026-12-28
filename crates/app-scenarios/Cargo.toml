@@ -30,6 +30,9 @@ yori-automation.workspace = true
 yori-app = { workspace = true, features = ["harness"] }
 anyhow.workspace = true
 futures-util.workspace = true
+# Makes the pictures people open, in every format the app shows: the app's
+# own version and features, so both build it once.
+image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "ico"] }
 libc.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

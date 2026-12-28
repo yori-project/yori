@@ -89,7 +89,7 @@ impl App {
             blink_on: true,
             dragging: None,
             form: None,
-            files: crate::ui::files::Editing { renaming: None, dragging: None, line: None },
+            files: crate::ui::files::Editing::default(),
             find: None,
             link: None,
         };

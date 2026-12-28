@@ -115,6 +115,8 @@ pub struct Scene {
     /// scroll (the first row from which the rest fill it), when it was
     /// drawn.
     pub history_most: Vec<(PaneId, usize)>,
+    /// Each Markdown preview drawn, as it was laid out.
+    pub(super) markdown: Vec<super::viewer_markdown::Drawn>,
     /// How far the settings tab's Machines section really scrolled, held
     /// within what there is, when it was drawn.
     pub machines_scroll: Option<f32>,
@@ -137,6 +139,8 @@ pub struct Scene {
     /// The chat panel's list, when it was drawn: the
     /// furthest it scrolls, and how tall its view is.
     pub chat_most: Option<(f32, f32)>,
+    /// How much taller a field open among the sidebar's rows makes them.
+    pub sidebar_fields: f32,
     /// The helper shells side panel's body, when drawn: `(max_scroll, viewport_h)`.
     pub shells_most: Option<(f32, f32)>,
     /// The window's person card wasn't drawn: what it was opened from

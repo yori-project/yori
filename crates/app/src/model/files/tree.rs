@@ -217,7 +217,7 @@ impl Tree {
 
     /// Every folder expanded at or under the folder keyed `gone`, in any
     /// tree, collapses.
-    fn collapse_gone(&mut self, gone: &str) {
+    pub(super) fn collapse_gone(&mut self, gone: &str) {
         let expanded = std::mem::take(&mut self.expanded);
         self.expanded = expanded
             .into_iter()

@@ -1792,8 +1792,9 @@ words while asked).
 
 ## Files and git [5, 13]
 
-- **File viewer tab:** read-only, syntax highlighted, from any machine;
-  opened from the sidebar or a pane's links.
+- **File viewer tab:** from any machine this home owns: text highlighted and
+  edited in place, pictures, and SVG and Markdown previews; opened from the
+  sidebar, a file path in a terminal, or a file dropped on the window.
 
 ### Files in part 2
 
@@ -1806,26 +1807,68 @@ an owner of kai-box can use its files", and the daemon refuses anyway.
   at once, at the first level (no "~ (all folders)" row, and
   no "Pinned" label: pins show whether or not). Hidden by default, this
   machine's too; this device's own
-  (`layout.json`'s `files`). While shown, the eye beside it shows or
-  hides hidden entries.
+  (`layout.json`'s `files`). "Show hidden files" in any of its rows'
+  menus, or `folder.hidden`, shows or hides hidden entries.
 - **The tree** starts at the machine's
   home, lazily: a folder is listed by its machine's daemon
   (`Client::list_folder`) when it is expanded, at most 4 listings in
   flight per machine and 64 waiting (the oldest waiting goes), at most
   64 folders expanded (the oldest collapses). Folders first, then files,
-  by name; hidden entries only after the eye on the machine's row; 500
+  by name; hidden entries only once shown for that machine; 500
   rows a folder, then "N more"; a cut listing says "showing 10 000 of
   more". Read again when expanded, when the window gains focus (the
   expanded folders on screen) and on `folder.refresh`, never on a
   timer. A hovered folder has Pin (Unpin once pinned), New terminal tab
   here and Copy path; a file has Copy path, and a click opens it.
+- **A row's menu**: a right click (a Control-click on macOS) on an owned
+  machine's row, a pin, a folder or a file opens it at the pointer, looking
+  and closing as the pane menu does; a click on one of the row's own buttons
+  (its star, a quick action) opens none, and a session shared with you has
+  none. By row: show or hide its files, "New file…" and "New folder…" (in
+  that folder, a file's in the one it is in), "Rename…" and "Delete…" (a
+  folder or file), hidden files, "Refresh", a terminal there, an editor, a
+  pin, "Copy path". New file, New folder, Rename and Delete are dimmed on a
+  machine whose daemon hasn't the `file-ops` capability, whose tooltip says
+  to update it, and on one that can't be reached.
+- **Naming a file or folder**: in a field in the tree itself. For a new entry
+  the folder it goes in is opened (never closed) and the field is its first
+  row; a rename's takes the row's place, a file's name selected up to its
+  extension. An empty name, `.`, `..` or one with a `/` is refused at once;
+  what the daemon refuses ("main.rs already exists") is said under the
+  field, which stays open with what was typed. Enter sends once however often
+  it is pressed, an unchanged name just closes the field, and a click
+  elsewhere or Escape cancels it. An answer reaches only the field that asked. A new
+  file opens in a viewer; a new folder is opened.
+- **Renamed, moved, deleted**: viewers on the entry, or in it, follow it to
+  its new path with their unsaved edits, and are highlighted and previewed
+  by the new name; a read still on its way to the old path is dropped.
+  Folders open in the tree follow too. Delete asks first, naming the entry
+  and its machine; it then closes the clean viewers on what went and keeps
+  the unsaved ones.
+- **Dragging in the tree**: a file or folder dragged more than 4 px moves
+  into the folder it is let go on (a file's row stands for the folder it is
+  in, a pin's for its folder, the machine's for its home), whose row is
+  outlined meanwhile. Nothing is ever replaced. A folder dropped in itself,
+  a row dropped on another machine and one dropped where no folder is are
+  refused saying why. Escape, or the window losing focus, puts it back.
+- **Files dropped from the system**: on the sidebar they are added to the
+  folder under them, outlined while they are held, with folders' contents; at most 500
+  files and folders and 256 MiB in one drop, over which nothing is added,
+  and links are left out and counted. What exists already stays as it is (a
+  folder that does is left out whole) and the rest still goes in: the message
+  says how many were added, which exist already and what failed. Anywhere else in the window
+  each file opens in a viewer on this machine, and a folder says to drop it
+  on the sidebar. X11, macOS and Windows say where the pointer is during
+  such a drag; the window library has no file drops on Wayland, so none
+  arrive there.
 - **File viewers**. `file.open <machine> <file> [line[-end_line]] [--split|--tab] [--background]`
   opens a foreground tab by default, as does a click. On the same machine it joins
   the focused session's group, else the strip's end under "files · build" ("files" for
-  this machine). Read by `Client::read_file` (at most 8 MiB), decoded
+  this machine). Read whole by its daemon, or its first 8 MiB
+  by one without `file-ops`, decoded
   and highlighted on the bridge's thread, never the window's: a NUL in
-  the first 8 KiB is "binary file, 2.3 MB: not shown"; past 8 MiB it
-  shows the first 8 MiB and "cut: the file is 40 MB"; UTF-8 (a BOM
+  the first 8 KiB is "binary file, 2.3 MB: not shown"; a file an
+  older daemon cut shows its first 8 MiB and "cut: the file is 40 MB"; UTF-8 (a BOM
   dropped), UTF-16 with a BOM, else UTF-8 with U+FFFD and "not valid
   UTF-8"; control characters escaped (`\x1b`), tabs as four-column
   stops, lines cut at 10 000 characters. Highlighting (tree-sitter, the
@@ -1850,9 +1893,38 @@ an owner of kai-box can use its files", and the daemon refuses anyway.
   recently shown hidden clean viewer closes. Standalone viewer tabs return at launch
   (`layout.json`) once their machine lists its sessions.
   Use `--split` beside the focused terminal and `--background` to keep typing there.
+  Asked for at a line, a file with a preview opens as its source there.
   One-based inclusive lines get a tint without selection. See [agent requests](app-agents.md#opening-files-and-changes).
   Automation exposes `viewers[]` with `host_pane`, `host_terminal` and `ratio` (null in a tab),
   `highlight_lines` (zero-based inclusive pair or null), `selection`, `top` and `dirty`. The singular `viewer` follows focus.
+- **Pictures in a viewer**: PNG, JPEG, WebP, GIF (its first frame; the bar
+  says how many it has), BMP and ICO, known by their first bytes, never by
+  name. Decoded off the window's thread, at most 16 384 px a side and
+  256 MiB decoded, worked out from the header before anything is decoded; a GIF's
+  frames are counted from its block headers alone. One that can't be shown
+  says why. A checkerboard is under what is transparent. It opens fitted to
+  the pane, never enlarged; `-`, `+`, ⌘+ and ⌘- (Ctrl+Shift elsewhere) and
+  the wheel with the link key step the zoom, and ⌘0 or a click on the zoom goes
+  between Fit and 100 %. Larger than the pane, it moves with a drag or the
+  wheel, and never out of sight. Only a viewer on screen keeps its picture on
+  the GPU.
+- **SVG and Markdown previews**: `.svg`, `.md` and `.markdown` files open as
+  a preview, with Preview and Source in the pane bar
+  (`viewer.toggle-preview`); the preview shows unsaved edits, worked out off
+  the window's thread when it is next shown and not at each key. Neither
+  fetches anything.
+  - An SVG is at most 2 MiB, 10 000 elements (what filters, masks and clip
+    paths hold counts too) and 4096 px a side drawn; one with too many or too heavy
+    filters is refused as well. One refused, or broken, shows its source and says why in the
+    bar. Its text is drawn with the fonts the app already has loaded. It is
+    drawn again, sharp, after a zoom.
+  - Markdown is CommonMark with tables, task lists and strikethrough, at most
+    512 KiB (over that, its source) and nested 64 deep, what is deeper being drawn
+    at that depth. An HTML block is shown as written and a picture as its
+    description. A link opens on this device when it is `http`, `https` or
+    `mailto`; one to a file, from the document's own folder, opens in a viewer
+    on the same machine; any other scheme is refused, saying so. ⌘F finds in the words
+    shown; in an SVG's preview it turns to the source.
 - **Pins and groups**, as the board
   draws them, kept by each machine's daemon (`Client::edit_pins`): an
   edit shows at once and a refusal undoes it, saying why. A new pin is
@@ -1886,8 +1958,7 @@ an owner of kai-box can use its files", and the daemon refuses anyway.
   in the pin's folder is its quick action (`pin.open`, "New terminal tab
   in a pin"), in the session on that machine named after its folder (the
   most recently used, if several), else in a new session started there;
-  a missing one says so. The machine's eye (hidden entries) is on its row
-  while its folders are shown or any of its pins is open. Its row has no
+  a missing one says so. Its row has no
   count (its sessions are under it) and is marked by a filled
   pushpin, which unpins it at a click, asking nothing. Drag a pin onto another to
   make a group "Group" (or join one), onto its machine's row to leave its
@@ -2622,7 +2693,19 @@ Status: **Built** (`crates/app/src/ui/input.rs`,
   apart from the app and never waited for. An opener that can't be
   started is said once in the app's log; nothing is shown. It works in
   every pane, driving or watching, of any machine: opening sends
-  nothing to the terminal. **A link to the loopback of another machine
+  nothing to the terminal. **A file** is the exception to all of this (M5w;
+  `model::link::file_path`): a `file://` link, or a path as plain text
+  (`src/main.rs`, `./a.rs:42`, `~/b.md:3:7`, `c.rs:10-20`, `d.rs(4,2)`), in a
+  pane of a machine this home owns, is marked the same and opens in a viewer,
+  beside the terminal or, with no room or in a shared session, in a tab, at
+  the line named. Its machine is asked first, for the first byte of it: in
+  the folder the shell says it is in, then in the one the session started
+  in. With no such file a message says "no file at …" and nothing opens. Only the lines
+  under the pointer are looked at, never the whole scrollback. A `file://`
+  link naming another host than that machine or `localhost` opens nothing and
+  says there is no such file: it is never given to this device's opener.
+  In a session shared with you, files open nothing either: they are its owners'.
+  **A link to the loopback of another machine
   this home owns** (built, M8f; `model::forwards::loopback`): an `http`
   or `https` link whose host is `localhost` (or `localhost.`),
   `127.0.0.1` or `[::1]`, in a pane of another machine this home is an
@@ -4014,7 +4097,7 @@ that pane the focus. A Control-click on macOS is a right click.
   it is the app's, in every pane, so the menu opens in an
   agent's full screen as it does in a shell. Its other buttons and the
   wheel go to the program as before. The selection stays as it was.
-- **Its rows**: on a link, "Copy link" first, with a divider under
+- **Its rows**: on a file, "Open in Yori editor" first; on a link, "Copy link", with a divider under
   it, which puts the link's target on the clipboard, as written (a link
   to another machine's loopback too);
   "Copy", "Paste", "Create snippet"; "Echo" and, only while the voice
@@ -5511,7 +5594,10 @@ running"); a socket nothing answers on is replaced.
   "dark": false}` (the OS's appearance changing, which `theme =
   "system"` follows), and `{"type": "notification", "action":
   "click", "id": 3}` (the person clicking the app's notification of that
-  number in `state`'s `notifications`).
+  number in `state`'s `notifications`), and `{"type": "files", "action":
+  "over" | "leave" | "drop", "x": 10, "y": 20, "paths": ["/tmp/a.txt"]}`
+  (files dragged from the system over that point, taken away again, or let go
+  there together; `leave` needs neither a point nor paths).
 - `{"cmd": "quit"}`: what closing the window does (the layout is saved;
   every terminal keeps running); like it, it waits for the answer about a
   snippet not saved yet.

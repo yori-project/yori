@@ -142,6 +142,17 @@ fn check_filter(
     if !within(filter.rect().to_rect()) {
         return Err(format!("a filter of it reaches past {REACH} times its size"));
     }
+    check_filter_primitives(filter, total_primitives, MAX_BLUR_STD_DEV)
+}
+
+/// The bounds on what `filter` does, whatever SVG it is in: only primitives
+/// whose cost is a pass or two over what they are given, no blur past
+/// `max_blur`, and so many in it and in the whole SVG (`total_primitives` so far).
+pub(in crate::model) fn check_filter_primitives(
+    filter: &usvg::filter::Filter,
+    total_primitives: &mut usize,
+    max_blur: f32,
+) -> Result<(), String> {
     if filter.primitives().len() > MAX_FILTER_PRIMITIVES {
         return Err(format!("a filter of it has more than {MAX_FILTER_PRIMITIVES} primitives"));
     }
@@ -150,12 +161,12 @@ fn check_filter(
         return Err(format!("it has more than {MAX_TOTAL_FILTER_PRIMITIVES} filter primitives"));
     }
     for p in filter.primitives() {
-        check_primitive(p.kind())?;
+        check_primitive(p.kind(), max_blur)?;
     }
     Ok(())
 }
 
-fn check_primitive(kind: &usvg::filter::Kind) -> Result<(), String> {
+fn check_primitive(kind: &usvg::filter::Kind, max_blur: f32) -> Result<(), String> {
     match kind {
         usvg::filter::Kind::Blend(_)
         | usvg::filter::Kind::ColorMatrix(_)
@@ -163,16 +174,16 @@ fn check_primitive(kind: &usvg::filter::Kind) -> Result<(), String> {
         | usvg::filter::Kind::Flood(_)
         | usvg::filter::Kind::Merge(_)
         | usvg::filter::Kind::Offset(_) => Ok(()),
-        usvg::filter::Kind::GaussianBlur(b) => check_blur(b.std_dev_x().get(), b.std_dev_y().get()),
-        usvg::filter::Kind::DropShadow(s) => check_blur(s.std_dev_x().get(), s.std_dev_y().get()),
-        _ => Err("it has a filter primitive a mark may not".into()),
+        usvg::filter::Kind::GaussianBlur(b) => check_blur(b.std_dev_x().get(), b.std_dev_y().get(), max_blur),
+        usvg::filter::Kind::DropShadow(s) => check_blur(s.std_dev_x().get(), s.std_dev_y().get(), max_blur),
+        _ => Err("it has a filter primitive that isn't drawn".into()),
     }
 }
 
-fn check_blur(x: f32, y: f32) -> Result<(), String> {
-    if x.is_finite() && y.is_finite() && x <= MAX_BLUR_STD_DEV && y <= MAX_BLUR_STD_DEV {
+fn check_blur(x: f32, y: f32, most: f32) -> Result<(), String> {
+    if x.is_finite() && y.is_finite() && x <= most && y <= most {
         Ok(())
     } else {
-        Err(format!("a blur of it is past {MAX_BLUR_STD_DEV}"))
+        Err(format!("a blur of it is past {most}"))
     }
 }

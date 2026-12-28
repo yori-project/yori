@@ -10,11 +10,11 @@ use core_graphics::display::{CGDisplay, CGPoint};
 use monitor::VideoModeHandle;
 use objc2::rc::{autoreleasepool, Retained};
 use objc2::runtime::{AnyObject, ProtocolObject};
-use objc2::{declare_class, msg_send_id, mutability, sel, ClassType, DeclaredClass};
+use objc2::{declare_class, msg_send, msg_send_id, mutability, sel, ClassType, DeclaredClass};
 use objc2_app_kit::{
     NSAppKitVersionNumber, NSAppKitVersionNumber10_12, NSAppearance, NSAppearanceCustomization,
     NSAppearanceNameAqua, NSApplication, NSApplicationPresentationOptions, NSBackingStoreType,
-    NSColor, NSDraggingDestination, NSFilenamesPboardType, NSPasteboard,
+    NSColor, NSDragOperation, NSDraggingDestination, NSFilenamesPboardType, NSPasteboard,
     NSRequestUserAttentionType, NSScreen, NSView, NSWindowButton, NSWindowDelegate,
     NSWindowFullScreenButton, NSWindowLevel, NSWindowOcclusionState, NSWindowOrderingMode,
     NSWindowSharingType, NSWindowStyleMask, NSWindowTabbingMode, NSWindowTitleVisibility,
@@ -33,7 +33,7 @@ use super::monitor::{self, flip_window_screen_coordinates, get_display_id};
 use super::observer::RunLoop;
 use super::view::WinitView;
 use super::window::WinitWindow;
-use super::{ffi, Fullscreen, MonitorHandle, OsError, WindowId};
+use super::{ffi, Fullscreen, MonitorHandle, OsError, WindowId, DEVICE_ID};
 use crate::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize, Position, Size};
 use crate::error::{ExternalError, NotSupportedError, OsError as RootOsError};
 use crate::event::{InnerSizeWriter, WindowEvent};
@@ -380,12 +380,28 @@ declare_class!(
             };
             let filenames: Retained<NSArray<NSString>> = unsafe { Retained::cast(filenames) };
 
+            self.queue_drag_position(sender);
             filenames.into_iter().for_each(|file| {
                 let path = PathBuf::from(file.to_string());
                 self.queue_event(WindowEvent::HoveredFile(path));
             });
 
             true
+        }
+
+        /// Whether `draggingUpdated:` comes while the image is held still
+        #[method(wantsPeriodicDraggingUpdates)]
+        fn wants_periodic_dragging_updates(&self) -> bool {
+            false
+        }
+
+        /// Invoked as the image moves within the destination
+        #[method(draggingUpdated:)]
+        fn dragging_updated(&self, sender: &NSObject) -> NSDragOperation {
+            trace_scope!("draggingUpdated:");
+            self.queue_drag_position(sender);
+            // What `draggingEntered:`'s `true` is read as.
+            NSDragOperation::Copy
         }
 
         /// Invoked when the image is released
@@ -409,6 +425,7 @@ declare_class!(
             };
             let filenames: Retained<NSArray<NSString>> = unsafe { Retained::cast(filenames) };
 
+            self.queue_drag_position(sender);
             filenames.into_iter().for_each(|file| {
                 let path = PathBuf::from(file.to_string());
                 self.queue_event(WindowEvent::DroppedFile(path));
@@ -820,6 +837,15 @@ impl WindowDelegate {
 
     pub(crate) fn queue_event(&self, event: WindowEvent) {
         self.ivars().app_delegate.maybe_queue_window_event(self.window().id(), event);
+    }
+
+    /// No mouse events come during a drag from another application: its
+    /// position is a `CursorMoved`.
+    fn queue_drag_position(&self, dragging_info: &NSObject) {
+        let in_window: NSPoint = unsafe { msg_send![dragging_info, draggingLocation] };
+        let in_view = self.view().convertPoint_fromView(in_window, None);
+        let position = LogicalPosition::new(in_view.x, in_view.y).to_physical(self.scale_factor());
+        self.queue_event(WindowEvent::CursorMoved { device_id: DEVICE_ID, position });
     }
 
     fn handle_scale_factor_changed(&self, scale_factor: CGFloat) {

@@ -77,6 +77,9 @@ impl Workspace {
         }
         if answers_again {
             self.read_again(machine, None);
+            // Its folders kept shown: its listing may have come first, after
+            // a launch.
+            self.sync_tree(machine);
         }
     }
 

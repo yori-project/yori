@@ -257,12 +257,10 @@ pub enum Target {
     CardRelay(crate::model::machines::MachineId),
     /// A card's "Reset to default" button beside its relay address field.
     CardRelayReset(crate::model::machines::MachineId),
-    /// The warning that a machine only its relay reaches stays on: "Keep
-    /// it on", its close button, or outside it.
+    /// Relay warning: "Keep it on", close, or outside.
     KeepRelayOn,
     /// Something on Add a machine's card.
     Connect(crate::ui::connect::Hit),
-    // Files.
     /// A machine's folders button: shows or hides its folder tree.
     Folders(crate::model::machines::MachineId),
     /// A pin row's pushpin: unpins it.
@@ -272,8 +270,7 @@ pub enum Target {
         /// The pin.
         pin: yori_client::PinId,
     },
-    /// A pin's row: a click opens a terminal tab there; dragged onto
-    /// another pin or a group, it joins it.
+    /// A pin's row: click toggles files; drag joins a pin or group.
     Pin {
         /// Its machine.
         machine: crate::model::machines::MachineId,
@@ -308,8 +305,7 @@ pub enum Target {
         /// The group.
         group: yori_client::GroupId,
     },
-    /// A group's row: a click collapses or expands it, a double-click
-    /// renames it.
+    /// A group's row: click collapses/expands, double-click renames.
     Group {
         /// Its machine.
         machine: crate::model::machines::MachineId,
@@ -330,8 +326,7 @@ pub enum Target {
         /// The group.
         group: yori_client::GroupId,
     },
-    /// Show or hide hidden entries in a machine's tree: on its row
-    /// while its folders are shown.
+    /// Show or hide hidden entries in a machine's tree (legacy command target).
     HiddenFiles(crate::model::machines::MachineId),
     /// An entry of a tree: a folder expands, a file opens in a viewer.
     Entry {
@@ -380,16 +375,26 @@ pub enum Target {
     Panel(u64, crate::panel::Hit),
     /// A control in the memory-only handover editor.
     Handover(crate::model::handover::Hit),
+    /// A row, card, or outside click of the sidebar context menu.
+    SidebarMenu(crate::ui::sidebar_menu::Hit),
+    /// An inline file/folder create or rename field in the sidebar.
+    SidebarInlineField,
+    /// A rich viewer pane-bar control or Markdown preview link.
+    ViewerControl(crate::ui::viewer_controls::ControlHit),
 }
 
 impl Target {
     /// Whether pressing on it and moving drags it somewhere (shows hand cursor).
     pub fn draggable(&self) -> bool {
-        let quick_action = matches!(self, Target::QuickActionsSettings(hit) if hit.draggable());
-        let named = matches!(
-            self,
-            Target::Tab(..) | Target::GroupLabel(_) | Target::Pin { .. } | Target::Group { .. } | Target::Machine(_)
-        );
-        quick_action || named
+        matches!(self, Target::QuickActionsSettings(hit) if hit.draggable())
+            || matches!(
+                self,
+                Target::Tab(..)
+                    | Target::GroupLabel(_)
+                    | Target::Pin { .. }
+                    | Target::Group { .. }
+                    | Target::Machine(_)
+                    | Target::Entry { .. }
+            )
     }
 }

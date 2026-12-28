@@ -83,6 +83,15 @@ pub enum Asked {
         /// The owned machine to install TailRemote on.
         machine: MachineId,
     },
+    /// Delete a file or folder on `machine` after confirmation (M5w).
+    DeleteEntry {
+        /// The owned machine.
+        machine: MachineId,
+        /// The tree path to delete.
+        path: String,
+        /// Whether the target is a folder (deleted recursively).
+        is_folder: bool,
+    },
 }
 
 /// Confirmed action for an inline file editor prompt.
@@ -209,6 +218,7 @@ impl Workspace {
             Asked::DeleteQuickAction(action) => self.delete_quick_action(action),
             Asked::Viewer(action) => self.answer_viewer(action),
             Asked::InstallTailRemote { machine } => self.run_tailremote_install(machine),
+            Asked::DeleteEntry { machine, path, is_folder } => self.run_delete_entry(machine, path, is_folder),
             _ => unreachable!("only non-pane prompts reach apply_editor_or_draft_asked"),
         }
     }

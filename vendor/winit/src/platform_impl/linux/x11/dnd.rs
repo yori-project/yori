@@ -1,3 +1,4 @@
+// Modified by Yori (see vendor/winit/YORI_PATCHES.md).
 use std::io;
 use std::os::raw::*;
 use std::path::{Path, PathBuf};
@@ -10,6 +11,7 @@ use x11rb::protocol::xproto::{self, ConnectionExt};
 use super::atoms::AtomName::None as DndNone;
 use super::atoms::*;
 use super::{util, CookieResultExt, X11Error, XConnection};
+use crate::dpi::PhysicalPosition;
 
 #[derive(Debug, Clone, Copy)]
 pub enum DndState {
@@ -59,6 +61,26 @@ impl Dnd {
         self.type_list = None;
         self.source_window = None;
         self.result = None;
+    }
+
+    /// Where in `window` an `XdndPosition` message's `packed` coordinates are:
+    /// it gives them in the root window's, `x` in the high 16 bits and `y` in
+    /// the low.
+    pub fn position_in(
+        &self,
+        window: xproto::Window,
+        root: xproto::Window,
+        packed: c_long,
+    ) -> Option<PhysicalPosition<f64>> {
+        let (x, y) = root_coordinates(packed);
+        let at = self
+            .xconn
+            .xcb_connection()
+            .translate_coordinates(root, window, x, y)
+            .ok()?
+            .reply()
+            .ok()?;
+        Some(PhysicalPosition::new(at.dst_x as f64, at.dst_y as f64))
     }
 
     pub unsafe fn send_status(
@@ -170,5 +192,20 @@ impl Dnd {
         } else {
             Err(DndDataParseError::EmptyData)
         }
+    }
+}
+
+fn root_coordinates(packed: c_long) -> (i16, i16) {
+    ((packed >> 16) as i16, packed as i16)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::root_coordinates;
+
+    #[test]
+    fn a_drags_position_is_unpacked() {
+        assert_eq!(root_coordinates((1200 << 16) | 34), (1200, 34));
+        assert_eq!(root_coordinates((0xffff << 16) | 0xfffe), (-1, -2));
     }
 }

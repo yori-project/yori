@@ -5,6 +5,13 @@
 
 use super::layout::PaneId;
 
+mod file_path;
+#[cfg(test)]
+mod file_path_tests;
+mod logical_line;
+pub use file_path::{FileLocation, FilePathHit, file_path_at, is_file_url, parse_file_url, resolve_candidates};
+pub(super) use file_path::{normalize_join, parse_fragment_loc, percent_decode};
+
 /// A link in a pane's view.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Link {
@@ -14,6 +21,8 @@ pub struct Link {
     pub target: String,
     /// The cells it is drawn across, top to bottom.
     pub spans: Vec<Span>,
+    /// Parsed file path when this link points to a local/remote file to open in Yori's editor.
+    pub file_path: Option<FilePathHit>,
 }
 
 /// A link's cells on one row of the view.
@@ -60,8 +69,9 @@ impl Targets for yori_vt::Screen {
 
 /// The link through the cell `at` of `pane`, whose view is `view`: every
 /// cell next to it in reading order, on across the ends of rows, with the
-/// same target. None when `at` is in no link.
-pub fn link_at(pane: PaneId, at: (u16, u16), view: &impl Targets) -> Option<Link> {
+/// same target. None when `at` is in no link. A `file://` one is a file of the
+/// pane's machine when it names no host or one of `own_hosts`.
+pub fn link_at(pane: PaneId, at: (u16, u16), view: &impl Targets, own_hosts: &[String]) -> Option<Link> {
     let (cols, rows) = view.size();
     let (cols, rows) = (usize::from(cols), usize::from(rows));
     if usize::from(at.0) >= cols || usize::from(at.1) >= rows {
@@ -73,7 +83,8 @@ pub fn link_at(pane: PaneId, at: (u16, u16), view: &impl Targets) -> Option<Link
     let here = usize::from(at.1) * cols + usize::from(at.0);
     let first = (0..here).rev().take_while(|&i| same(i)).last().unwrap_or(here);
     let last = (here + 1..cols * rows).take_while(|&i| same(i)).last().unwrap_or(here);
-    Some(Link { pane, target, spans: spans(first, last, cols) })
+    let file_path = parse_file_url(&target, own_hosts);
+    Some(Link { pane, target, spans: spans(first, last, cols), file_path })
 }
 
 /// Where plain `http://` and `https://` addresses are in `text` (as the owner
@@ -189,7 +200,7 @@ mod tests {
 
     #[test]
     fn a_link_on_one_row_is_every_cell_of_it_and_no_other() {
-        let link = link_at(PaneId(1), (4, 0), &view((8, 1), &[" aa aaab"])).unwrap();
+        let link = link_at(PaneId(1), (4, 0), &view((8, 1), &[" aa aaab"]), &[]).unwrap();
         assert_eq!(link.target, "a");
         assert_eq!(link.spans, [span(0, 4, 7)]);
     }
@@ -199,20 +210,20 @@ mod tests {
         let rows = ["   a", "aaaa", "a   "];
         let whole = [span(0, 3, 4), span(1, 0, 4), span(2, 0, 1)];
         for at in [(3, 0), (2, 1), (0, 2)] {
-            assert_eq!(link_at(PaneId(1), at, &view((4, 3), &rows)).unwrap().spans, whole, "from {at:?}");
+            assert_eq!(link_at(PaneId(1), at, &view((4, 3), &rows), &[]).unwrap().spans, whole, "from {at:?}");
         }
     }
 
     #[test]
     fn a_cell_in_no_link_or_outside_the_view_has_none() {
-        assert_eq!(link_at(PaneId(1), (0, 0), &view((4, 1), &[" aaa"])), None);
-        assert_eq!(link_at(PaneId(1), (4, 0), &view((4, 1), &[" aaa"])), None);
-        assert_eq!(link_at(PaneId(1), (1, 1), &view((4, 1), &[" aaa"])), None);
+        assert_eq!(link_at(PaneId(1), (0, 0), &view((4, 1), &[" aaa"]), &[]), None);
+        assert_eq!(link_at(PaneId(1), (4, 0), &view((4, 1), &[" aaa"]), &[]), None);
+        assert_eq!(link_at(PaneId(1), (1, 1), &view((4, 1), &[" aaa"]), &[]), None);
     }
 
     #[test]
     fn a_link_filling_the_whole_view_ends_at_its_edges() {
-        let link = link_at(PaneId(1), (1, 1), &view((2, 2), &["aa", "aa"])).unwrap();
+        let link = link_at(PaneId(1), (1, 1), &view((2, 2), &["aa", "aa"]), &[]).unwrap();
         assert_eq!(link.spans, [span(0, 0, 2), span(1, 0, 2)]);
     }
 }

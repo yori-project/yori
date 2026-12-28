@@ -18,7 +18,7 @@ use crate::model::workspace::Workspace;
 use entry_row::{EntryRow, entry_row};
 use group_row::{GroupRow, group_row};
 use icons::group_icon;
-pub(super) use icons::{STROKE, chevron, code_icon, copy_icon, eye_icon, file_icon, folder_icon, pin_icon};
+pub(super) use icons::{STROKE, chevron, code_icon, copy_icon, file_icon, folder_icon, pin_icon};
 pub(crate) use icons::{prompt_icon, terminal_icon};
 pub use pin_drop::{PinDrop, drop_target, in_group, joins, pin_drop};
 use pin_row::{PinRow, pin_row};
@@ -29,18 +29,46 @@ use yori_client::{GroupId, PinId, PinItem};
 mod entry_row;
 mod group_row;
 mod icons;
+pub(super) mod inline_field;
 mod pin_drop;
 mod pin_row;
 pub(super) mod tree_entry;
 
-/// What the sidebar draws besides the model: the field a group is being
-/// renamed in, and the pin being dragged and what it's over.
+/// Inline rename or creation text field state for a sidebar entry.
+#[derive(Debug, Clone)]
+pub(crate) struct InlineEntryField<'a> {
+    pub text: &'a str,
+    /// Its caret, in bytes from the start of `text`.
+    pub caret: usize,
+    /// What is before the caret is selected.
+    pub selected: bool,
+    pub error: Option<&'a crate::language::Said>,
+}
+
+/// Inline new-file or new-folder creation row in the sidebar.
+#[derive(Debug, Clone)]
+pub(crate) struct NewEntryField<'a> {
+    pub machine: &'a crate::model::machines::MachineId,
+    pub pin: Option<PinId>,
+    pub parent: &'a str,
+    pub folder: bool,
+    pub field: InlineEntryField<'a>,
+}
+
+/// What the sidebar draws besides the model: the field a group or entry is
+/// being renamed/created in, and any dragged pin or drop highlight.
 #[derive(Debug, Clone, Default)]
 pub struct Editing<'a> {
     /// A group being renamed, and the text so far.
     pub renaming: Option<(GroupId, &'a str)>,
+    /// A file or folder entry being renamed inline.
+    pub(crate) renaming_entry: Option<(&'a InTree, InlineEntryField<'a>)>,
+    /// A new file or folder being created inline under a parent row.
+    pub(crate) new_entry: Option<NewEntryField<'a>>,
     /// A pin being dragged, and the pin or group it would join.
     pub dragging: Option<(PinId, Option<PinItem>)>,
+    /// A machine, pin, or entry highlighted as the active drag-drop target.
+    pub(in crate::ui) drop_highlight: Option<&'a super::sidebar_drop::DropHighlight>,
     /// Where a pin or group being dragged would go between rows: the
     /// accent's line drawn there.
     pub line: Option<Rect>,
@@ -68,7 +96,7 @@ pub(super) fn row(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, 
         Row::Entry { machine, pin, path, name, folder, expanded, depth } => {
             let at = InTree { machine: machine.clone(), pin: *pin, path: path.clone() };
             let entry = EntryRow { at, name, folder: *folder, expanded: *expanded, depth: *depth };
-            entry_row(&mut Canvas { s, look, fonts }, w, row, &entry);
+            entry_row(&mut Canvas { s, look, fonts }, w, row, &entry, e);
         }
         Row::EntryMore { machine, pin, folder, hidden, depth } => {
             let target = Target::EntryMore(InTree { machine: machine.clone(), pin: *pin, path: folder.clone() });

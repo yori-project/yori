@@ -62,10 +62,8 @@ impl App {
                 false
             }
             Notice::Reach { machine, reach } => self.workspace.on_machine_reach(&machine, reach),
-            Notice::Looked { machine, result } => self.workspace.on_looked(&machine, result),
-            Notice::GitRead { machine, folder, result } => self.workspace.on_git_read(&machine, &folder, result),
-            Notice::ShellRead { machine, terminal, result } => {
-                self.workspace.on_shell_read(&machine, &terminal, result)
+            Notice::Looked { .. } | Notice::GitRead { .. } | Notice::ShellRead { .. } => {
+                read_notice(&mut self.workspace, notice)
             }
             Notice::UsageFacts { machine, facts } => {
                 self.reporting.answered(&machine, facts);
@@ -80,8 +78,30 @@ impl App {
                 self.workspace.on_mic_started(pane, result);
                 true
             }
+            Notice::FileOp(op) => {
+                self.handle_file_op_notice(op);
+                true
+            }
             other => unreachable!("{} isn't the window's own", other.kind()),
         }
+    }
+
+    fn handle_file_op_notice(&mut self, notice: crate::model::workspace::files::FileOpNotice) {
+        let op = notice.op();
+        let refused = self.workspace.on_file_op(notice).map(|e| e.message);
+        if let Some(op) = op {
+            self.field_answered(op, refused);
+        }
+    }
+}
+
+/// What was read on a machine for the model: whether every window redraws.
+fn read_notice(w: &mut Workspace, notice: Notice) -> bool {
+    match notice {
+        Notice::Looked { machine, result } => w.on_looked(&machine, result),
+        Notice::GitRead { machine, folder, result } => w.on_git_read(&machine, &folder, result),
+        Notice::ShellRead { machine, terminal, result } => w.on_shell_read(&machine, &terminal, result),
+        other => unreachable!("{} isn't something read on a machine", other.kind()),
     }
 }
 
@@ -152,9 +172,7 @@ fn files_notice(w: &mut Workspace, notice: Notice) -> bool {
         Notice::Listed { machine, path, asker, result } => w.on_listed(&machine, &path, asker, result),
         Notice::Read { pane, result } => w.on_read(pane, result),
         Notice::Written { pane, generation, result } => w.on_written(pane, generation, result),
-        Notice::Highlighted { pane, generation, spans, language } => {
-            w.on_highlighted(pane, generation, spans, language)
-        }
+        Notice::ViewerWork(done) => w.on_viewer_work(done),
         other => unreachable!("{} isn't the files'", other.kind()),
     }
     true

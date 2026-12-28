@@ -46,6 +46,14 @@ pub(super) struct WinUi {
     pub(super) pin_over: Option<yori_client::PinItem>,
     /// Where a pin or group dragged would go between rows: its line.
     pub(super) pin_line: Option<crate::model::layout::Rect>,
+    /// The sidebar folder currently highlighted for a sidebar entry drag.
+    pub(super) entry_drop: Option<super::sidebar_drop::DropFolder>,
+    /// The sidebar folder currently highlighted for an OS file drag hover.
+    pub(super) os_drop: Option<super::sidebar_drop::DropFolder>,
+    /// Files dragged from the OS are over the window.
+    pub(super) os_over: bool,
+    /// What was dropped from the OS in this turn of events.
+    pub(super) os_dropped: Option<super::sidebar_drop::OsDrop>,
     /// A Control-click on macOS is held: it went down as a right click,
     /// and comes up as one.
     pub(super) ctrl_click: bool,
@@ -97,6 +105,10 @@ impl Default for WinUi {
             field: None,
             pin_over: None,
             pin_line: None,
+            entry_drop: None,
+            os_drop: None,
+            os_over: false,
+            os_dropped: None,
             ctrl_click: false,
             scroll_pixels: 0.0,
             scroll_rows: 0.0,

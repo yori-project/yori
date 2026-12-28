@@ -1,8 +1,10 @@
 //! File viewer with line numbers, syntax colours and an independent line tint.
 
+use super::canvas::Canvas;
 use super::find_box;
 use super::scene::{Item, Look, Scene, Target, baseline, over};
 use super::text::{Face, Fonts};
+use super::viewer_controls::{BarRoom, bar_notes, draw_bar_controls};
 use crate::language::messages::{commands, files, words as says};
 use crate::language::{Message, Said, Shown as Words, Theirs};
 use crate::model::layout::{PaneId, Rect};
@@ -72,10 +74,10 @@ pub(super) fn draw(
         Target::Close(pane),
         look.show(says::with_keys(files::close_file(Theirs::name(v.name())), Theirs::keys(close_key))),
     );
-    right = close.x - 10.0;
+    let room = BarRoom { bar, right: close.x - 10.0, size: bar_size };
+    right = draw_bar_controls(&mut Canvas { s, look, fonts }, pane, v, room);
 
-    // Right to left: status ("read-only" / "unsaved" / "saving…" / "changed on disk"),
-    // cursor count when multi-cursor, language, and file notes.
+    // Right to left: status, cursor count, language, and file or image notes.
     for (note, needs_you) in bar_notes(v).into_iter().rev() {
         let note = look.show(note);
         let tw = fonts.measure(Face::Ui, bar_size, note.text());
@@ -98,24 +100,29 @@ pub(super) fn draw(
     text(s, x, ty, Face::Ui, bar_size, ui.pane_bar_title, look.show(Theirs::name(name)));
     x += nw + 10.0;
     let machine = w.machines.get(&v.machine).map(|m| m.name.clone()).unwrap_or_default();
-    let folder = std::path::Path::new(&v.path).parent().map(|p| p.display().to_string()).unwrap_or_default();
-    let folder = match folder.as_str() {
-        "" => "~".to_string(),
-        absolute if absolute.starts_with('/') => absolute.to_string(),
-        from_home => format!("~/{from_home}"),
-    };
-    let place = look.show(says::joined(Theirs::path(folder), Theirs::name(&machine)));
+    let place = look.show(says::joined(Theirs::path(folder_shown(&v.path)), Theirs::name(&machine)));
     let place = fonts.fit_shown(Face::Ui, bar_size, place, (right - x).max(0.0));
     text(s, x, ty, Face::Ui, bar_size, ui.pane_bar_text, place);
 
     // The file, under the bar, with the terminal's padding.
     let inner = g.terminal_rect(rect);
-    let area = TextArea { inner, machine: &machine, rows: v.rows.max(1), focused: focused && find.is_none() };
-    if !file_text(s, look, fonts, v, &area) {
-        return;
+    let md = super::viewer_markdown::MdTarget { pane, viewer: v, inner };
+    if !super::viewer_image::draw(s, look, v, inner) && !super::viewer_markdown::draw(s, look, fonts, md) {
+        let area = TextArea { inner, machine: &machine, rows: v.rows.max(1), focused: focused && find.is_none() };
+        file_text(s, look, fonts, v, &area);
     }
     if let Some(field) = find {
         find_over(s, look, fonts, v, field, inner);
+    }
+}
+
+/// The folder of the file at `path`, as the pane bar says it.
+fn folder_shown(path: &str) -> String {
+    let folder = std::path::Path::new(path).parent().map(|p| p.display().to_string()).unwrap_or_default();
+    match folder.as_str() {
+        "" => "~".to_string(),
+        absolute if absolute.starts_with('/') => folder,
+        from_home => format!("~/{from_home}"),
     }
 }
 
@@ -200,48 +207,20 @@ pub(super) fn file_text(s: &mut Scene, look: &Look, fonts: &mut Fonts, v: &Viewe
 }
 
 fn file_notice(v: &Viewer, machine: &str) -> Option<Said> {
+    if let Some(why) = v.image_error() {
+        return Some(why.clone());
+    }
+    if v.in_preview()
+        && let Some(preview) = v.preview()
+        && !preview.is_drawn()
+    {
+        return Some(preview.error().cloned().unwrap_or_else(|| files::preview_rendering().into()));
+    }
     match &v.shown {
         Shown::Reading => Some(files::reading_file(Theirs::name(v.name()), Theirs::name(machine)).into()),
         Shown::Failed(why) => Some(files::cant_read(Theirs::name(v.name()), why.clone()).into()),
         Shown::Doc(d) if d.binary => Said::line(d.notes()),
         Shown::Doc(_) => None,
-    }
-}
-
-/// Notes shown right-to-left on the viewer's pane bar, each with whether it
-/// is drawn in the accent.
-fn bar_notes(v: &Viewer) -> Vec<(Said, bool)> {
-    let quiet = |said: Said| (said, false);
-    let mut notes: Vec<(Said, bool)> = match &v.shown {
-        Shown::Doc(d) => d.notes().into_iter().map(quiet).collect(),
-        _ => Vec::new(),
-    };
-    if let Some(d) = v.doc().and_then(|d| d.language) {
-        notes.push(quiet(Theirs::name(d).into()));
-    }
-    if let Some(ed) = &v.editor
-        && ed.cursor_count() > 1
-    {
-        notes.push(quiet(files::cursors(ed.cursor_count() as u64).into()));
-    }
-    if let Some((status, needs_you)) = bar_status(v) {
-        notes.push((status.into(), needs_you));
-    }
-    notes
-}
-
-/// Whether the file is saved, and whether that needs the person's eye.
-fn bar_status(v: &Viewer) -> Option<(Message, bool)> {
-    if !v.is_editable() {
-        Some((files::read_only(), false))
-    } else if v.conflict.is_some() {
-        Some((files::changed_on_disk(), true))
-    } else if v.saving {
-        Some((files::saving(), false))
-    } else if v.is_dirty() {
-        Some((files::unsaved(), true))
-    } else {
-        None
     }
 }
 

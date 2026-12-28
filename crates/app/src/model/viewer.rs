@@ -14,23 +14,37 @@ use super::machines::{MachineId, Place};
 use crate::language::Said;
 use std::path::{Path, PathBuf};
 use yori_client::files::Stamp;
-use yori_client::find::{Finder, Match, Query};
 
 mod doc;
 mod editor;
 mod edits;
+mod find;
 mod history;
+pub mod image;
+pub mod image_view;
 mod location;
+pub mod markdown;
 mod motions;
+pub mod preview;
+mod renamed;
+mod rich;
 mod selection;
+pub mod svg;
 mod sync;
 mod text_ops;
 pub(crate) mod viewport;
 
 pub use doc::{Doc, Encoding, decode, prepare, roles_of, shown_lines, size_words, too_big_to_highlight};
 pub use editor::Editor;
+pub use find::Find;
+pub use image::{ImageDoc, ImageFormat, VIEWER_SURFACE_BIT};
+pub use image_view::{ImageView, ImageZoom};
 pub(crate) use location::Cursor;
+pub use markdown::{Laid, MarkdownDoc};
+pub use preview::{Preview, PreviewAsk};
+pub use rich::{ViewerMode, ViewerSurface};
 pub use selection::{CursorRange, MultiSelection};
+pub use svg::{SvgFonts, SvgPreview};
 pub(crate) use sync::ReadMode;
 pub use text_ops::LineEnding;
 pub(crate) use text_ops::char_visual_width;
@@ -134,24 +148,20 @@ pub struct Viewer {
     pub conflict: Option<Said>,
     /// Whether syntax spans are stale and need a background re-highlight.
     pub highlight_stale: bool,
-}
-
-/// A search in a viewer (`viewer.find`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Find {
-    /// What it looks for (plain text, case ignored).
-    pub query: String,
-    /// Each match, in line order (the client crate's find).
-    pub matches: Vec<Match>,
-    /// The match gone to, if any.
-    pub current: Option<usize>,
-}
-
-impl Find {
-    /// The matches on `line`, by their index.
-    pub fn on_line(&self, line: usize) -> std::ops::Range<usize> {
-        yori_client::find::on_line(&self.matches, line)
-    }
+    /// Active view mode for SVG / Markdown (`Preview` or `Source`).
+    pub mode: ViewerMode,
+    /// Zoom and pan state for raster images and SVG previews.
+    pub image_view: ImageView,
+    /// Vertical scroll offset in logical pixels for Markdown preview.
+    pub md_scroll: f32,
+    /// Maximum vertical scroll offset settled by the last Markdown frame.
+    pub md_max_scroll: f32,
+    /// How tall each block of the Markdown preview was when last laid out.
+    pub measured: Option<Laid>,
+    /// The Markdown preview is to scroll to the match gone to, once it is laid out.
+    pub md_to_match: bool,
+    pub(crate) preview_state: preview::PreviewState,
+    pub(crate) by_old_name: renamed::AskedByOldName,
 }
 
 impl Viewer {
@@ -184,6 +194,14 @@ impl Viewer {
             save_gen: None,
             conflict: None,
             highlight_stale: false,
+            mode: ViewerMode::Source,
+            image_view: ImageView::default(),
+            md_scroll: 0.0,
+            md_max_scroll: 0.0,
+            measured: None,
+            md_to_match: false,
+            preview_state: preview::PreviewState::default(),
+            by_old_name: renamed::AskedByOldName::default(),
         }
     }
 
@@ -194,14 +212,19 @@ impl Viewer {
         v
     }
 
-    /// Whether this tab can currently be edited.
+    /// Whether this tab can currently be edited (disabled while showing Preview mode).
     pub fn is_editable(&self) -> bool {
-        self.editor.is_some()
+        self.editor.is_some() && !self.in_preview()
     }
 
     /// Whether the editor holds unsaved changes.
     pub fn is_dirty(&self) -> bool {
         self.editor.as_ref().is_some_and(Editor::is_dirty)
+    }
+
+    /// Which edit of its text it is at.
+    pub(crate) fn generation(&self) -> u64 {
+        self.editor.as_ref().map_or(0, Editor::generation)
     }
 
     pub(crate) fn has_pending_edits(&self) -> bool {
@@ -253,6 +276,8 @@ impl Viewer {
         self.conflict = None;
         self.highlight_stale = false;
         self.refresh_editor(&doc);
+        self.init_mode_for(&doc);
+        self.preview_is_fresh();
         let end = doc.lines.len().saturating_sub(1);
         self.highlight_lines = self
             .highlight_lines
@@ -262,9 +287,7 @@ impl Viewer {
         self.scroll(0);
         self.selection = None;
         if let Some(find) = self.find.take() {
-            let top = self.top;
-            self.search(&find.query);
-            self.top = top;
+            self.look_for(&find.query);
         }
         self.apply_location();
         true
@@ -300,52 +323,6 @@ impl Viewer {
                 &d.lines[from..to]
             }
             None => &[],
-        }
-    }
-
-    /// Look for `query` (plain text, case ignored) and go to the first
-    /// match at or after the top line; an empty query ends the search.
-    pub fn search(&mut self, query: &str) {
-        if query.is_empty() {
-            self.find = None;
-            return;
-        }
-        let finder = Finder::new(&Query { text: query.to_string(), ..Query::default() });
-        // Plain text fails only past the pattern's size bound: then
-        // nothing is found.
-        let matches = match (self.doc(), finder) {
-            (Some(d), Ok(finder)) => finder.find(&d.lines),
-            _ => Vec::new(),
-        };
-        let current = matches.iter().position(|m| m.line >= self.top).or((!matches.is_empty()).then_some(0));
-        self.find = Some(Find { query: query.to_string(), matches, current });
-        self.go_to_match();
-    }
-
-    /// Whether the find field searches as typed: a file of at most
-    /// [`FIND_AS_TYPED_MAX`]; a bigger one is searched on Enter.
-    pub fn finds_as_typed(&self) -> bool {
-        self.doc().is_none_or(|d| d.size <= FIND_AS_TYPED_MAX)
-    }
-
-    /// Go to the next match (or the previous: `-1`), wrapping.
-    pub fn next_match(&mut self, step: isize) {
-        let Some(find) = self.find.as_mut() else { return };
-        if find.matches.is_empty() {
-            return;
-        }
-        let n = find.matches.len() as isize;
-        let at = find.current.map_or(0, |c| c as isize);
-        find.current = Some((at + step).rem_euclid(n) as usize);
-        self.go_to_match();
-    }
-
-    /// Bring the current match into view.
-    fn go_to_match(&mut self) {
-        let Some(line) = self.find.as_ref().and_then(|f| f.current.map(|c| f.matches[c].line)) else { return };
-        let rows = self.rows.max(1);
-        if line < self.top || line >= self.top + rows {
-            self.top = line.saturating_sub(rows / 3);
         }
     }
 
@@ -391,5 +368,7 @@ impl Viewer {
 
 #[cfg(test)]
 mod editor_tests;
+#[cfg(test)]
+mod rich_tests;
 #[cfg(test)]
 mod tests;

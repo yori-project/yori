@@ -8,6 +8,7 @@ use crate::model::machines::MachineId;
 use crate::model::quick_actions::Placed;
 use crate::model::workspace::quick_actions::{MoreAnchor, PressedAt, QuickOutcome};
 use crate::ui::drag::Drag;
+use crate::ui::field_text::FieldText;
 use crate::ui::scene::Target;
 use crate::ui::{App, Field, FieldFor};
 use std::time::Instant;
@@ -56,7 +57,7 @@ impl App {
     }
 
     /// A machine's files and their entries.
-    pub(super) fn press_files(&mut self, target: Target) {
+    pub(super) fn press_files(&mut self, target: Target, from: (f32, f32)) {
         match target {
             Target::Folders(m) => {
                 let _ = self.run_command(Command::ToggleFolders, &[m.to_string()]);
@@ -64,9 +65,8 @@ impl App {
             Target::HiddenFiles(m) => {
                 let _ = self.run_command(Command::ToggleHidden, &[m.to_string()]);
             }
-            Target::Entry { at, folder: true } => self.press_folder(at),
-            Target::Entry { at, folder: false } => {
-                let _ = self.run_command(Command::OpenFile, &[at.machine.to_string(), at.path]);
+            Target::Entry { at, folder } => {
+                self.ui_mut().drag = Some(Drag::Entry { at, folder, from, moved: false });
             }
             Target::EntryPin(at) => {
                 let full = self.workspace.full_path(&at.machine, &at.path);
@@ -91,8 +91,8 @@ impl App {
         }
     }
 
-    /// A folder's row pressed: expanded or collapsed in its tree.
-    fn press_folder(&mut self, at: InTree) {
+    /// A folder's row clicked: expanded or collapsed in its tree.
+    pub(in crate::ui) fn press_folder_entry(&mut self, at: InTree) {
         let Some(pin) = at.pin else {
             let _ = self.run_command(Command::ToggleFolder, &[at.machine.to_string(), at.path]);
             return;
@@ -171,8 +171,12 @@ impl App {
                         yori_client::Pinned::Group(g) if g.id == group => Some(g.name.clone()),
                         _ => None,
                     });
-                    self.ui_mut().field =
-                        Some(Field { what: FieldFor::Rename(machine, group), text: name.unwrap_or_default() });
+                    self.ui_mut().field = Some(Field {
+                        what: FieldFor::Rename(machine, group),
+                        text: FieldText::new(name.unwrap_or_default()),
+                        error: None,
+                        asked: None,
+                    });
                 }
             }
             Target::GroupTerminal { machine, group } => {

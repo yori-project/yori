@@ -191,17 +191,8 @@ pub enum Notice {
         /// What it gave.
         result: Result<crate::model::workspace::WrittenFile, crate::model::workspace::WriteError>,
     },
-    /// A large edited file was re-highlighted off the window's thread.
-    Highlighted {
-        /// The viewer's pane.
-        pane: PaneId,
-        /// Edit generation snapshot highlighted.
-        generation: u64,
-        /// Syntax spans per line.
-        spans: Vec<Vec<crate::model::highlight::Span>>,
-        /// Highlighted language name.
-        language: &'static str,
-    },
+    /// Work on a viewer's text was done (`Effect::ViewerWork`).
+    ViewerWork(crate::model::workspace::files::ViewerWorkDone),
     /// An edit to a machine's pins was answered: always after the pins
     /// that show it.
     PinsEdited {
@@ -395,4 +386,6 @@ pub enum Notice {
     MicSupported(MachineId, bool),
     /// Result of starting a microphone stream on a pane.
     MicStarted(PaneId, Result<crate::model::mic::MicStartedInfo, Said>),
+    /// Answer to a filesystem mutation, OS upload, or terminal file probe (M5w).
+    FileOp(crate::model::workspace::files::FileOpNotice),
 }

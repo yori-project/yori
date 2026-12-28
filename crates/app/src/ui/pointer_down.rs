@@ -69,10 +69,15 @@ impl App {
             self.redraw();
         }
         self.put_card_field_away(target);
-        // A group's name field goes with a click anywhere else, unchanged.
-        if matches!(self.ui().field, Some(Field { what: FieldFor::Rename(..), .. }))
-            && !matches!(target, Target::GroupName { .. })
-        {
+        // A group's name or inline sidebar create/rename field goes with a click anywhere else.
+        let keep_field = match &self.ui().field {
+            Some(Field { what: FieldFor::Rename(..), .. }) => matches!(target, Target::GroupName { .. }),
+            Some(Field { what: FieldFor::NewEntry { .. } | FieldFor::RenameEntry { .. }, .. }) => {
+                matches!(target, Target::SidebarInlineField)
+            }
+            _ => true,
+        };
+        if !keep_field {
             self.ui_mut().field = None;
             self.redraw();
         }
@@ -96,6 +101,9 @@ impl App {
     }
 
     fn press_non_left(&mut self, target: &Target, button: yori_vt::MouseButton, at: (f32, f32)) {
+        if button == yori_vt::MouseButton::Right && self.try_open_sidebar_menu(target, at) {
+            return;
+        }
         match *target {
             Target::Browser(crate::model::browser::Hit::Viewport(pane)) => {
                 self.press_browser_button(pane, button, at);

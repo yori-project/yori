@@ -1,9 +1,13 @@
 //! The fonts installed on this system, and whether one can write a region's
 //! language. Its own module as what is looked at before a language is shown.
 
-use super::Fonts;
 use super::region::Region;
+use super::{Fonts, bundled};
 use crate::language::FontRegion;
+use crate::model::ui_font::UiFont;
+use crate::model::viewer::SvgFonts;
+use fontdb::{Family, Query, Source};
+use std::sync::Arc;
 
 /// The fonts installed now, for [`Fonts::use_installed`]: read off the
 /// window's thread.
@@ -24,6 +28,27 @@ impl Installed {
         Installed { db: fonts.db.clone().unwrap_or_default() }
     }
 
+    /// These fonts and the bundled ones, for a previewed SVG's text: a generic
+    /// family nothing installed answers is one of the bundled.
+    pub fn for_svg(self) -> SvgFonts {
+        let mut db = self.db;
+        let sans = add_bundled(&mut db, &bundled::ui(UiFont::ALL[0]));
+        let mono = add_bundled(&mut db, &bundled::MONO);
+        let missing = |family: Family| db.query(&Query { families: &[family], ..Query::default() }).is_none();
+        let (no_serif, no_sans, no_mono) =
+            (missing(Family::Serif), missing(Family::SansSerif), missing(Family::Monospace));
+        if no_serif {
+            db.set_serif_family(&sans);
+        }
+        if no_sans {
+            db.set_sans_serif_family(&sans);
+        }
+        if no_mono {
+            db.set_monospace_family(&mono);
+        }
+        SvgFonts(Arc::new(db))
+    }
+
     /// With the font whose file holds `bytes`.
     pub fn and(mut self, bytes: Vec<u8>) -> Installed {
         self.db.load_font_data(bytes);
@@ -42,6 +67,18 @@ impl Installed {
     pub fn writes(&self, region: FontRegion) -> bool {
         made_for(&self.db, region).any(|id| writes(&self.db, id, region))
     }
+}
+
+/// Add bundled `files` of one family to `db`: its name.
+fn add_bundled(db: &mut fontdb::Database, files: &[&'static [u8]]) -> String {
+    let mut family = String::new();
+    for file in files {
+        for id in db.load_font_source(Source::Binary(Arc::new(*file))) {
+            let named = db.face(id).and_then(|face| face.families.first());
+            family = named.map_or(family, |(name, _)| name.clone());
+        }
+    }
+    family
 }
 
 /// The faces that say they are made for `region`.

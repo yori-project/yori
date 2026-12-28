@@ -33,6 +33,8 @@ impl App {
         } else if self.quick_or_tab_menu_key(press) {
         } else if self.workspace.win().pane_menu.is_some() {
             self.pane_menu_key(press);
+        } else if self.workspace.win().sidebar_menu.is_some() {
+            self.sidebar_menu_key(press);
         } else if self.workspace.win().person_card.is_some() {
             self.person_card_key(press);
         } else {

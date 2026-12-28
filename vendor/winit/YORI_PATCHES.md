@@ -1,7 +1,7 @@
 # Yori patches on `winit` 0.30.13
 
-This vendored copy of `winit` 0.30.13 (Apache-2.0) carries four surgical,
-upstreamable fixes required by Gate M10e (B3/B4/B6):
+This vendored copy of `winit` 0.30.13 (Apache-2.0) carries five surgical,
+upstreamable fixes: 1 to 4 required by Gate M10e (B3/B4/B6), 5 by Gate M5w (Q12):
 
 1. **Creation-lifetime `WindowId` on all four desktop backends** (`src/window.rs`,
    `platform_impl/linux/x11/`, `platform_impl/linux/wayland/`,
@@ -32,3 +32,17 @@ upstreamable fixes required by Gate M10e (B3/B4/B6):
    and all four desktop backends):
    - Lets a dedicated review window enable IME during construction before its
      first native keystroke or focus-enter without cancelling composition.
+5. **The pointer's position while files are dragged over a window** (`x11/dnd.rs`,
+   `x11/event_processor.rs`, `platform_impl/macos/window_delegate.rs`,
+   `platform_impl/windows/definitions.rs`, `drop_handler.rs`):
+   - The source of a drag keeps the usual motion events from the window, so
+     `HoveredFile` and `DroppedFile` came with no position. Each backend now
+     sends `CursorMoved` as the drag enters and moves, and before the drop:
+     from `XdndPosition` on X11 (root coordinates, made the window's), the
+     dragging info's location on macOS (`draggingUpdated:`), and `IDropTarget`'s
+     point on Windows, whose `POINTL` is now passed by value as the ABI has it.
+   - Proven on X11 by the app's `os_drop` smoke check. macOS and Windows
+     are type-checked only.
+   - Not covered: Wayland. Its backend has no file drops at all in 0.30
+     (`wl_data_device` isn't bound), so neither the files nor a position
+     arrive; that is a feature of its own.

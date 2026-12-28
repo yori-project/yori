@@ -267,7 +267,7 @@ impl App {
                     self.frame();
                 }
             }
-            _ => {}
+            other => self.os_file_event(other),
         }
     }
 
@@ -281,8 +281,7 @@ impl App {
         if !focused {
             self.release_browser_inputs();
             self.panel_blur();
-            self.workspace.win_mut().pane_menu = None;
-            self.workspace.win_mut().dropdown = None;
+            self.workspace.close_menus();
             self.cancel_drag();
         } else {
             self.workspace.on_focus();

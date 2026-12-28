@@ -192,8 +192,7 @@ impl App {
         } else if self.workspace.win().ssh_card.is_some() {
             self.workspace.ssh_card_type(line.trim());
         } else if let Some(field) = self.ui_mut().field.as_mut() {
-            let room = 128usize.saturating_sub(field.text.chars().count());
-            field.text.extend(line.chars().filter(|c| !c.is_control()).take(room));
+            field.text.insert(&line);
         } else if let Some(pane) = self.workspace.finding_in() {
             self.type_in_find(pane, &line);
         } else if let Some(field) = self.font_field.as_mut() {

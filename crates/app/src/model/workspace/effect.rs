@@ -291,17 +291,9 @@ pub enum Effect {
         /// Editor generation snapshot being saved.
         generation: u64,
     },
-    /// Re-highlight a large (>64 KiB) edited file off the UI thread.
-    HighlightFile {
-        /// The viewer's pane.
-        pane: PaneId,
-        /// Path used to resolve the language grammar.
-        path: PathBuf,
-        /// Display lines to highlight.
-        lines: Vec<String>,
-        /// Editor generation snapshot being highlighted.
-        generation: u64,
-    },
+    /// Work on a viewer's text off the window's thread: its answer comes to
+    /// [`Workspace::on_viewer_work`].
+    ViewerWork(super::files::ViewerWork),
     /// One edit to a machine's pins, already drawn: its answer comes
     /// to [`Workspace::on_pins_edited`], after the pins that show it.
     EditPins {
@@ -370,9 +362,7 @@ pub enum Effect {
         /// Custom relay address / `"off"`, or `None` to reset to default.
         relay: Option<String>,
     },
-    /// Call `machine` `name` here, through this machine's
-    /// daemon, by its fingerprint: the answer comes to
-    /// [`Workspace::on_named`].
+    /// Rename `machine` to `name` here (`Workspace::on_named`).
     NameMachine {
         /// The machine.
         machine: MachineId,
@@ -389,12 +379,13 @@ pub enum Effect {
         /// Number of scrollback lines requested.
         history: u32,
     },
-    /// Ask `machine`'s daemon its usage ID and its system: the answer comes
-    /// as `Notice::UsageFacts`.
+    /// Ask `machine`'s daemon its usage ID and system (`Notice::UsageFacts`).
     UsageFacts {
-        /// The machine.
+        /// The machine to query.
         machine: MachineId,
     },
     /// Microphone pass-through start/stop/close operations (M10i).
     Mic(super::super::mic::MicEffect),
+    /// Filesystem mutations, dropped OS uploads, and terminal file probes (M5w).
+    FileOp(super::files::FileOpEffect),
 }

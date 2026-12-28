@@ -16,10 +16,10 @@ impl App {
     /// The viewer's find field, while it's open on the viewer shown.
     fn find_field<'a>(&self, ui: &'a windows::WinUi) -> Option<viewer::FindField<'a>> {
         match &ui.field {
-            Some(Field { what: FieldFor::Find(pane), text })
+            Some(Field { what: FieldFor::Find(pane), text, .. })
                 if self.workspace.shown_viewer().map(|(p, _)| p) == Some(*pane) =>
             {
-                Some(viewer::FindField { text })
+                Some(viewer::FindField { text: text.as_str() })
             }
             _ => None,
         }
@@ -70,17 +70,7 @@ impl App {
                     _ => None,
                 },
             }),
-            files: files::Editing {
-                renaming: match &ui.field {
-                    Some(Field { what: FieldFor::Rename(_, group), text }) => Some((*group, text.as_str())),
-                    _ => None,
-                },
-                dragging: match &ui.drag {
-                    Some(Drag::Pin(_, pin, _, true)) => Some((*pin, ui.pin_over)),
-                    _ => None,
-                },
-                line: ui.pin_line,
-            },
+            files: files_editing(ui),
             find: self.find_field(ui),
             link: ui.link.as_ref(),
         };
@@ -95,23 +85,8 @@ impl App {
         // How far the strip really scrolled: held within what there is,
         // and so the selected tab is in view.
         self.workspace.win_mut().strip_scroll = scene.strip_scroll;
-        if let Some(scroll) = scene.machines_scroll {
-            self.workspace.machine_settings.scroll = scroll;
-            self.workspace.machine_settings.reveal = None;
-        }
-        // The settings tab's App section, held within what there is.
-        if let Some(drawn) = scene.app_settings {
-            self.workspace.settings_scroll = drawn.scroll;
-            self.workspace.settings_page = drawn.view;
-            self.workspace.settings_most = (drawn.total - drawn.view).max(0.0);
-        }
-        // The snippets' form, the fields' room for their text.
-        if let Some(draft) = &mut self.workspace.snippets.draft {
-            for drawn in &scene.snippet_fields {
-                draft.input_mut(drawn.field).drawn(drawn.room);
-                draft.reveal = false;
-            }
-        }
+        self.workspace.win_mut().sidebar_fields = scene.sidebar_fields;
+        self.settle_settings(scene);
         if let Some(drawn) = &scene.quick_actions {
             self.workspace.quick_actions.panel_scroll = drawn.panel_scroll.0;
             self.workspace.quick_actions.panel_covers = drawn.covers;
@@ -132,6 +107,41 @@ impl App {
         // The Agents view's rows, held within what there is.
         if let Some(drawn) = &scene.agents {
             self.workspace.agents_view.scroll = drawn.scroll;
+        }
+        self.settle_previews(scene);
+    }
+
+    /// The settings tab's sections, held within what there is.
+    fn settle_settings(&mut self, scene: &Scene) {
+        if let Some(scroll) = scene.machines_scroll {
+            self.workspace.machine_settings.scroll = scroll;
+            self.workspace.machine_settings.reveal = None;
+        }
+        if let Some(drawn) = scene.app_settings {
+            self.workspace.settings_scroll = drawn.scroll;
+            self.workspace.settings_page = drawn.view;
+            self.workspace.settings_most = (drawn.total - drawn.view).max(0.0);
+        }
+        // The snippets' form, the fields' room for their text.
+        if let Some(draft) = &mut self.workspace.snippets.draft {
+            for drawn in &scene.snippet_fields {
+                draft.input_mut(drawn.field).drawn(drawn.room);
+                draft.reveal = false;
+            }
+        }
+    }
+
+    /// The Markdown previews: how each was laid out, and drawn again where
+    /// that moved it to a match.
+    fn settle_previews(&mut self, scene: &Scene) {
+        let mut moved = false;
+        for drawn in &scene.markdown {
+            if let Some(v) = self.workspace.viewers.get_mut(&drawn.pane) {
+                moved |= drawn.keep_in(v);
+            }
+        }
+        if moved {
+            self.redraw();
         }
     }
 
@@ -169,6 +179,7 @@ impl App {
     /// Bring the shown panes' frames up to date and shape what changed;
     /// let go of a frame a program has held too long.
     pub(super) fn prepare(&mut self) {
+        self.sync_viewer_surfaces();
         let now = Instant::now();
         for (id, _) in self.workspace.pane_rects() {
             if let Some(p) = self.workspace.panes.get_mut(&id)
@@ -206,6 +217,46 @@ impl App {
             self.workspace.set_geometry(g);
         }
         self.workspace.enter(here);
+    }
+}
+
+fn inline_field(f: &Field) -> files::InlineEntryField<'_> {
+    files::InlineEntryField {
+        text: f.text.as_str(),
+        caret: f.text.caret(),
+        selected: f.text.is_start_selected(),
+        error: f.error.as_ref(),
+    }
+}
+
+fn files_editing(ui: &windows::WinUi) -> files::Editing<'_> {
+    files::Editing {
+        renaming: match &ui.field {
+            Some(Field { what: FieldFor::Rename(_, group), text, .. }) => Some((*group, text.as_str())),
+            _ => None,
+        },
+        renaming_entry: match &ui.field {
+            Some(f @ Field { what: FieldFor::RenameEntry { at, .. }, .. }) => Some((at, inline_field(f))),
+            _ => None,
+        },
+        new_entry: match &ui.field {
+            Some(f @ Field { what: FieldFor::NewEntry { machine, pin, parent, folder }, .. }) => {
+                Some(files::NewEntryField {
+                    machine,
+                    pin: *pin,
+                    parent: parent.as_str(),
+                    folder: *folder,
+                    field: inline_field(f),
+                })
+            }
+            _ => None,
+        },
+        dragging: match &ui.drag {
+            Some(Drag::Pin(_, pin, _, true)) => Some((*pin, ui.pin_over)),
+            _ => None,
+        },
+        drop_highlight: ui.entry_drop.as_ref().or(ui.os_drop.as_ref()).map(|d| &d.highlight),
+        line: ui.pin_line,
     }
 }
 

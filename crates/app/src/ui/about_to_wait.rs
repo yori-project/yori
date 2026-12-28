@@ -21,19 +21,24 @@ impl App {
         }
     }
 
+    /// What the platform said of the locks meanwhile (on Wayland our
+    /// keyboard's events come on winit's connection and are read here
+    /// too: the seat, its keyboard, then its state, before any key).
+    fn read_locks(&mut self) {
+        if let Some(locks) = self.locks.as_mut() {
+            self.modifiers.locks = locks.now();
+        }
+    }
+
     pub(super) fn about_to_wait_in(&mut self, event_loop: &ActiveEventLoop) {
         self.reopen_once_updated();
         self.quit_if_asked(event_loop);
         if self.quitting {
             return;
         }
-        // What the platform said of the locks meanwhile (on Wayland our
-        // keyboard's events come on winit's connection and are read here
-        // too: the seat, its keyboard, then its state, before any key).
-        if let Some(locks) = self.locks.as_mut() {
-            self.modifiers.locks = locks.now();
-        }
+        self.read_locks();
         self.end_drag_under_overlay();
+        self.take_os_drops();
         self.report_focus();
         self.sync_ime();
         self.take_copies();

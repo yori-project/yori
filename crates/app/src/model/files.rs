@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use yori_client::files::{Entry, EntryKind, Listing};
 use yori_client::{GroupId, PinEdit, PinId, Pinned, Pins};
 
+mod moved;
 mod pins;
 mod tree;
 
@@ -99,10 +100,14 @@ pub struct Files {
     pub pending: Vec<PendingPins>,
     /// The last pin edit's number.
     pub next_op: u64,
+    /// The last create, rename or move's number.
+    pub last_file_op: u64,
     /// Machines whose `~` was listed only to learn their home, since they
     /// were last reached: asked once a connection, again only after it is
     /// reached again.
     pub homes_asked: BTreeSet<MachineId>,
+    /// Machines whose daemon advertises the `"file-ops"` capability.
+    pub file_ops_machines: BTreeSet<MachineId>,
 }
 
 /// A listing the bridge should ask a machine for.
@@ -118,6 +123,12 @@ impl Files {
     /// The tree of `machine`, made the first time.
     pub fn tree(&mut self, machine: &MachineId) -> &mut Tree {
         self.trees.entry(machine.clone()).or_default()
+    }
+
+    /// A number for a create, rename or move, no other's in this app.
+    pub fn new_file_op(&mut self) -> u64 {
+        self.last_file_op += 1;
+        self.last_file_op
     }
 
     /// How many listings have been asked for and aren't back yet, or wait

@@ -101,7 +101,7 @@ fn an_editor_opens_while_unconnected_and_one_that_gives_up_is_told() {
     options.yori = Some(home.join("no-yori"));
     options.start_again = false;
     let (woken, wakes) = std::sync::mpsc::channel();
-    let mut bridge = crate::bridge::Bridge::start(options, move || {
+    let mut bridge = crate::bridge::Bridge::start(options, Default::default(), move || {
         let _ = woken.send(());
     })
     .unwrap();

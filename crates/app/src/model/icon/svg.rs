@@ -13,6 +13,7 @@ use resvg::tiny_skia;
 use resvg::usvg;
 
 pub use allowlist::{ATTRIBUTES, ELEMENTS};
+pub(in crate::model) use tree::check_filter_primitives;
 #[cfg(test)]
 pub(in crate::model::icon) use tree::check_tree;
 

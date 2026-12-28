@@ -7,10 +7,11 @@
 //! chips opens it with the ports not drawn instead, one row each.
 
 use super::Workspace;
-use crate::language::messages::{commands, panes};
+use crate::language::messages::{commands, files, panes};
 use crate::language::{Said, Theirs};
 use crate::model::commands::Command;
 use crate::model::layout::{Axis, PaneId, WindowId};
+use crate::model::link::FilePathHit;
 use crate::model::machines::MachineId;
 use crate::model::panebar::ports::{self, PortChip};
 use yori_client::TerminalId;
@@ -24,6 +25,8 @@ mod selection_tests;
 /// One thing the pane menu offers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PaneMenuAction {
+    /// Open the right-clicked file path in Yori's file editor.
+    OpenFilePath,
     /// Put the link clicked on the clipboard.
     CopyLink,
     /// `edit.copy`.
@@ -57,6 +60,7 @@ impl PaneMenuAction {
     pub fn label(&self) -> Said {
         let label = match self {
             PaneMenuAction::OpenPort(chip) => return Theirs::number(chip.text()).into(),
+            PaneMenuAction::OpenFilePath => files::open_in_yori_editor(),
             PaneMenuAction::CopyLink => panes::copy_link(),
             PaneMenuAction::Echo => panes::echo(),
             PaneMenuAction::StopEcho => panes::stop_echo(),
@@ -73,7 +77,10 @@ impl PaneMenuAction {
     /// (the pane's own, opened as its chip is).
     pub fn command(&self) -> Option<Command> {
         match self {
-            PaneMenuAction::CopyLink | PaneMenuAction::OpenPort(_) | PaneMenuAction::Handover => None,
+            PaneMenuAction::OpenFilePath
+            | PaneMenuAction::CopyLink
+            | PaneMenuAction::OpenPort(_)
+            | PaneMenuAction::Handover => None,
             PaneMenuAction::Copy => Some(Command::Copy),
             PaneMenuAction::Paste => Some(Command::Paste),
             PaneMenuAction::CreateSnippet => Some(Command::CreateSnippet),
@@ -123,6 +130,8 @@ pub enum PaneMenuRows {
     Terminal {
         /// Where the link clicked on leads, if the click was on one.
         link: Option<String>,
+        /// File path under the pointer when right-clicked in a terminal.
+        file_path: Option<FilePathHit>,
         /// The exact source when clicked. A later listing cannot supply it.
         fork: Option<(MachineId, TerminalId)>,
     },
@@ -135,6 +144,15 @@ pub enum PaneMenuRows {
     Ports,
 }
 
+/// What a pane was right-clicked on, besides its text.
+#[derive(Debug, Default)]
+pub struct PaneClicked {
+    /// Where the link there leads.
+    pub link: Option<String>,
+    /// The file it names.
+    pub file_path: Option<FilePathHit>,
+}
+
 impl PaneMenu {
     /// Where the link the menu was opened on leads, if it was.
     pub fn link(&self) -> Option<&str> {
@@ -143,17 +161,46 @@ impl PaneMenu {
             PaneMenuRows::Ports => None,
         }
     }
+
+    /// The file path the terminal pane menu was opened on, if any.
+    pub fn file_path(&self) -> Option<&FilePathHit> {
+        match &self.rows {
+            PaneMenuRows::Terminal { file_path, .. } => file_path.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// What its first rows do: those for what was clicked on.
+    fn clicked_actions(&self) -> Vec<PaneMenuAction> {
+        let file = self.file_path().map(|_| PaneMenuAction::OpenFilePath);
+        let link = self.link().map(|_| PaneMenuAction::CopyLink);
+        file.into_iter().chain(link).collect()
+    }
 }
 
 impl Workspace {
+    /// Close this window's menus, as it loses the focus.
+    pub fn close_menus(&mut self) {
+        let win = self.win_mut();
+        win.pane_menu = None;
+        win.sidebar_menu = None;
+        win.dropdown = None;
+    }
+
     /// Open the pane menu on `pane`, which was right-clicked at `at`, on
     /// a link to `link` if given, and has the focus; the new-tab menu
     /// closes.
     pub fn open_pane_menu(&mut self, pane: PaneId, at: (f32, f32), link: Option<String>) {
+        self.open_pane_menu_on(pane, at, PaneClicked { link, file_path: None });
+    }
+
+    /// Open the pane menu on `pane`, right-clicked at `at` on `clicked`.
+    pub fn open_pane_menu_on(&mut self, pane: PaneId, at: (f32, f32), clicked: PaneClicked) {
+        let PaneClicked { link, file_path } = clicked;
         self.win_mut().new_tab_menu = None;
         self.win_mut().person_card = None;
         let rows = if self.panes.contains_key(&pane) {
-            PaneMenuRows::Terminal { link, fork: self.fork_source(pane).ok() }
+            PaneMenuRows::Terminal { link, file_path, fork: self.fork_source(pane).ok() }
         } else {
             PaneMenuRows::Viewer { link }
         };
@@ -233,10 +280,9 @@ impl Workspace {
             let name = action.label();
             PaneMenuItem { action, key, dimmed, divided, name }
         };
-        let link = menu.link().is_some();
         let mut items: Vec<PaneMenuItem> =
-            link.then(|| item(PaneMenuAction::CopyLink, false, false)).into_iter().collect();
-        items.push(item(PaneMenuAction::Copy, !selection, link));
+            menu.clicked_actions().into_iter().map(|action| item(action, false, false)).collect();
+        items.push(item(PaneMenuAction::Copy, !selection, !items.is_empty()));
         items.push(item(PaneMenuAction::Paste, !typing, false));
         items.push(item(PaneMenuAction::CreateSnippet, !selection, false));
         if self.echo_available() {

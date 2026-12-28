@@ -33,6 +33,7 @@ pub(super) fn sidebar_json(w: &Workspace, ui: &UiFacts) -> Value {
         "agents": agents(w),
         "pins": pins(w),
         "files": files(w),
+        "menu": menu(w),
     })
 }
 
@@ -197,6 +198,26 @@ fn pins(w: &Workspace) -> Vec<Value> {
         }
     }
     out
+}
+
+/// The menu open on one of its rows, or null: the row (its machine, and its
+/// entry's path or its pin's folder), and each item's label and why it is
+/// dimmed.
+fn menu(w: &Workspace) -> Value {
+    use super::super::workspace::files::SidebarMenuTarget as On;
+    let Some(menu) = &w.win().sidebar_menu else { return Value::Null };
+    let (on, path) = match &menu.target {
+        On::Machine(_) => ("machine", None),
+        On::Pin { folder, .. } => ("pin", Some(folder.display().to_string())),
+        On::Folder(at) => ("folder", Some(at.path.clone())),
+        On::File(at) => ("file", Some(at.path.clone())),
+    };
+    let items: Vec<Value> = w
+        .sidebar_menu_items()
+        .into_iter()
+        .map(|i| json!({"label": in_words(w, Some(i.label)), "dimmed": in_words(w, i.dimmed)}))
+        .collect();
+    json!({"on": on, "machine": menu.target.machine().as_str(), "path": path, "items": items, "selected": menu.selected})
 }
 
 /// The trees' rows as the sidebar lists them: every machine whose

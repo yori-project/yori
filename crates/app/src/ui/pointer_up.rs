@@ -39,9 +39,13 @@ impl App {
             // Dropped: no longer drawn lifted.
             Some(Drag::Tab { .. } | Drag::Group(_) | Drag::PaneBar { moved: false, .. }) => self.redraw(),
             Some(Drag::PaneBar { pane, moved: true, .. }) => self.pane_dropped(pane, x, y),
-            Some(drag @ (Drag::Pin(..) | Drag::PinGroup(..) | Drag::Machine(..) | Drag::QuickAction(_))) => {
-                self.release_row_or_pin(drag, x, y);
-            }
+            Some(
+                drag @ (Drag::Pin(..)
+                | Drag::PinGroup(..)
+                | Drag::Machine(..)
+                | Drag::QuickAction(_)
+                | Drag::Entry { .. }),
+            ) => self.release_row_or_pin(drag, x, y),
             _ => {}
         }
     }
@@ -65,6 +69,7 @@ impl App {
             }
             Drag::PinGroup(machine, group, _, true) => self.pin_group_dropped(&machine, group, x, y),
             Drag::QuickAction(held) => self.quick_action_let_go(*held),
+            Drag::Entry { at, folder, moved, .. } => self.entry_released(at, folder, moved),
             _ => unreachable!("only row/pin drags reach release_row_or_pin"),
         }
     }

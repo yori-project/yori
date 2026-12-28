@@ -540,7 +540,7 @@ fn files() {
     let s = app.state();
     assert_eq!(s["window"]["cursor"], "grab", "{}", s["window"]);
     // Clicked, the pin shows its files under it and opens no tab; with the
-    // folders hidden, the eye stays on the machine's row while it is open.
+    // folders hidden, the machine's row has no button for hidden files.
     let tabs = |s: &Value| s["tabs"].as_array().map_or(0, Vec::len);
     let before = tabs(&s);
     app.run_with("machine.folders", &[&me]);
@@ -551,7 +551,22 @@ fn files() {
             .is_some_and(|r| r.iter().any(|r| r["pin"] == pin["id"] && r["kind"] == "note" && r["note"] == "empty"))
     });
     assert_eq!(tabs(&s), before, "a pin's click opens no tab");
-    assert!(yori_automation::state::labels(&s).contains(&format!("Show hidden files on {me}").as_str()), "the eye");
+    assert!(
+        !yori_automation::state::labels(&s).contains(&format!("Show hidden files on {me}").as_str()),
+        "hidden-files toggle moved off the machine header into the sidebar right-click menu"
+    );
+    // Its menu shows and hides the hidden files of the machine's trees.
+    let dotfile = |s: &Value| {
+        s["sidebar"]["files"]
+            .as_array()
+            .is_some_and(|r| r.iter().any(|r| r["pin"] == pin["id"] && r["name"] == ".draft"))
+    };
+    std::fs::write(app.h().join("docs/.draft"), "").unwrap();
+    app.run("folder.refresh");
+    app.pick_from_pin(&pin["id"], "Show hidden files");
+    app.until("docs' hidden file shown", dotfile);
+    app.pick_from_pin(&pin["id"], "Hide hidden files");
+    app.until("docs' hidden file hidden again", |s| !dotfile(s));
     app.click(&format!("Pin docs on {me}: hide its files"));
     app.until("docs' files hidden", |s| {
         s["sidebar"]["files"].as_array().is_some_and(|r| !r.iter().any(|r| r["pin"] == pin["id"]))
@@ -573,11 +588,23 @@ impl Smoke {
         let r = self.try_run(id, args);
         assert_eq!(r["ok"], true, "`do {id} {args:?}`: {r}");
     }
+
+    /// Right-click the pin `id` in the sidebar, and click `item` in the menu
+    /// that opens.
+    fn pick_from_pin(&self, id: &Value, item: &str) {
+        let s = self.state();
+        let pin = s["sidebar"]["pins"].as_array().unwrap().iter().find(|p| &p["id"] == id).unwrap();
+        let (x, y, _, h) = rect(&pin["rect"]);
+        self.input(json!([{"type": "pointer", "action": "click", "button": "right", "x": x + 24.0, "y": y + h / 2.0}]));
+        self.until("the pin's menu open", |s| s["sidebar"]["menu"]["on"] == "pin");
+        self.click(item);
+        self.until("the menu closed", |s| s["sidebar"]["menu"].is_null());
+    }
 }
 
 /// Viewer: a source file
 /// highlighted and read-only; a Dockerfile highlighted, and an ignore file
-/// beside it not; a 9 MiB file cut at 8 MiB and said so, plain; a binary file
+/// beside it not; a 9 MiB file whole, plain; a binary file
 /// said so with nothing drawn; Latin-1 bytes as UTF-8 with U+FFFD, said so;
 /// UTF-16 with a byte-order mark read as such; a 20 000 character line cut at
 /// 10 000; control characters shown escaped; find;
@@ -688,21 +715,15 @@ target
     assert!(s["viewer"]["language"].is_null(), "{}", s["viewer"]);
     assert_eq!(strs(&s["viewer"]["rows"])[..2], ["# not the build", "target"]);
 
-    // 9 MiB: the first 8 MiB, said so, plain; the wheel scrolls it.
+    // 9 MiB: full file read on a file-ops daemon (unbounded read, plain since > 1 MiB); the wheel scrolls it.
     open(&app, "nine.log");
     let s = app.until_within(3 * WAIT, "nine.log shown", |s| viewing(s, "nine.log"));
     let size = nine.len() as u64;
-    assert_eq!(s["viewer"]["cut"], true, "{}", s["viewer"]);
+    assert_eq!(s["viewer"]["cut"], false, "{}", s["viewer"]);
     assert_eq!(s["viewer"]["size"], size);
     assert_eq!(s["viewer"]["highlighted"], false);
-    let notes = strs(&s["viewer"]["notes"]);
-    assert_eq!(
-        notes.first().copied(),
-        Some(format!("cut: the file is {:.1} MB", size as f64 / 1e6).as_str()),
-        "{notes:?}"
-    );
     let lines = s["viewer"]["lines"].as_u64().unwrap();
-    assert!(((8u64 << 20) / line.len() as u64).abs_diff(lines) <= 1, "{lines} lines: not the first 8 MiB");
+    assert_eq!(lines, nine.lines().count() as u64, "{lines} lines: expected full 9 MiB file");
     // The wheel over the middle of the pane area, where the viewer is.
     let side = s["window"]["sidebar"]["width"].as_f64().unwrap();
     let (w, h) = (s["window"]["width"].as_f64().unwrap(), s["window"]["height"].as_f64().unwrap());

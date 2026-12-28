@@ -7,10 +7,11 @@
 //! pane menu.
 
 use super::scene::Target;
-use super::{App, Drag};
+use super::{App, Drag, platform};
 use crate::model::keymap::{Mods, Platform};
 use crate::model::layout::PaneId;
 use crate::model::link::{self, Link, LinksDone};
+use crate::model::machines::MachineId;
 
 impl App {
     /// Mark the link under the pointer as it and the modifiers are now:
@@ -54,14 +55,20 @@ impl App {
             self.ui_mut().drag = Some(Drag::Link(pane, target));
             return;
         }
-        if self.link_at_pointer_in(pane).is_some_and(|l| l.target == target) {
-            match self.workspace.open_link(pane, &target) {
-                crate::model::workspace::LinkAction::Forwarded => self.redraw(),
-                crate::model::workspace::LinkAction::OpenedInBrowser => {
-                    self.links.record_opened(&target);
-                    self.redraw();
+        if let Some(link) = self.link_at_pointer_in(pane).filter(|l| l.target == target) {
+            if let Some(hit) = link.file_path {
+                self.workspace.open_terminal_file_path(pane, &hit);
+            } else {
+                match self.workspace.open_link(pane, &target) {
+                    crate::model::workspace::LinkAction::Forwarded | crate::model::workspace::LinkAction::Refused => {
+                        self.redraw()
+                    }
+                    crate::model::workspace::LinkAction::OpenedInBrowser => {
+                        self.links.record_opened(&target);
+                        self.redraw();
+                    }
+                    crate::model::workspace::LinkAction::System => self.links.open(&target),
                 }
-                crate::model::workspace::LinkAction::System => self.links.open(&target),
             }
         }
         self.mark_link();
@@ -73,6 +80,12 @@ impl App {
         let (x, y) = self.ui().pointer;
         let (_, (col, row), _) = self.cell_at(x, y).filter(|(p, ..)| *p == pane)?;
         self.workspace.panes.get(&pane)?.screen.hyperlink_at(col, row)
+    }
+
+    /// A clickable file path under the pointer in `pane` (OSC 8 `file://` or
+    /// plain-text path), for the terminal pane right-click menu.
+    pub(super) fn file_path_at_pointer(&self, pane: PaneId) -> Option<link::FilePathHit> {
+        self.link_at_pointer_in(pane).and_then(|l| l.file_path)
     }
 
     /// Put the pane menu's link, `target`, on the clipboard ("Copy link");
@@ -118,10 +131,23 @@ impl App {
         self.modifiers.held == alone
     }
 
-    /// The link at the pointer, if it is on one in `pane`.
+    /// The link or file path at the pointer, if it is on one in `pane`.
     fn link_at_pointer_in(&self, pane: PaneId) -> Option<Link> {
         let (x, y) = self.ui().pointer;
         let (_, cell, _) = self.cell_at(x, y).filter(|(p, ..)| *p == pane)?;
-        link::link_at(pane, cell, &self.workspace.panes.get(&pane)?.screen)
+        let shown = self.workspace.panes.get(&pane)?;
+        link::link_at(pane, cell, &shown.screen, &self.host_names(&shown.machine))
+            .or_else(|| link::file_path_at(pane, cell, &shown.frame.rows))
+    }
+
+    /// The host names a program running on `machine` may give it: its name,
+    /// and for this machine, the one the OS has.
+    fn host_names(&self, machine: &MachineId) -> Vec<String> {
+        let Some(m) = self.workspace.machines.get(machine) else { return Vec::new() };
+        let mut names = vec![m.name.clone()];
+        if self.workspace.machines.local().id == *machine {
+            names.push(platform::machine_name());
+        }
+        names
     }
 }

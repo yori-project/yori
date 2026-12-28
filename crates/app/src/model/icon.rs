@@ -24,6 +24,7 @@ use std::fmt;
 use std::sync::Arc;
 
 pub use png::{MAX_PNG_BYTES, MAX_PNG_DIM};
+pub(in crate::model) use svg::check_filter_primitives;
 pub use svg::{
     ATTRIBUTES, ELEMENTS, MAX_BLUR_STD_DEV, MAX_BYTES, MAX_CLIP_DEPTH, MAX_CLIPPED, MAX_DEPTH, MAX_FILTER_PRIMITIVES,
     MAX_FILTERED, MAX_MASKED, MAX_RUN, MAX_TOTAL_FILTER_PRIMITIVES, REACH,

@@ -17,6 +17,25 @@ impl RowView {
         line
     }
 
+    /// The row's whole text, trailing blanks and all: as many bytes as
+    /// [`RowView::byte_at`] and [`RowView::columns_of`] count.
+    pub fn untrimmed(&self) -> String {
+        self.pieces().map(|p| p.text).collect()
+    }
+
+    /// Where the text drawn at column `col` starts in the row's whole text.
+    /// None past its end.
+    pub fn byte_at(&self, col: usize) -> Option<usize> {
+        let mut at = 0;
+        for piece in self.pieces() {
+            if col < piece.col + piece.cells {
+                return Some(at);
+            }
+            at += piece.text.len();
+        }
+        None
+    }
+
     /// The columns the bytes `bytes` of the row's whole text
     /// (`plain(0, …)`) are drawn in: the first, and one past the last.
     /// `None` when the text is shorter than `bytes` begins.

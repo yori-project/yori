@@ -10,6 +10,7 @@ mod pane_bar;
 mod panes;
 mod person_card;
 mod quick_actions;
+mod rich_view;
 mod sidebar_rows;
 mod snippets;
 mod strip;

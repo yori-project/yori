@@ -186,7 +186,7 @@ fn state_says_every_key_it_always_has() {
         &s["sidebar"],
         &[
             "visible", "rail", "scroll", "rows_top", "machine", "machines", "note", "sessions", "shared", "agents",
-            "pins", "files",
+            "pins", "files", "menu",
         ],
     );
     assert_eq!(got, expected);
@@ -261,4 +261,45 @@ fn a_pin_says_whether_its_daemon_has_kept_it() {
     );
     w.on_pins_edited(op, Ok(()));
     assert_eq!(pin_state(&w)["kept"], true, "{}", pin_state(&w));
+}
+
+#[test]
+fn the_sidebars_menu_says_its_row_and_items() {
+    use super::super::workspace::files::SidebarMenuTarget;
+    let mut w = workspace();
+    assert_eq!(state(&w, &UiFacts::default())["sidebar"]["menu"], json!(null));
+    let local = w.machines.local_id().clone();
+    w.open_sidebar_menu(SidebarMenuTarget::Machine(local), (10.0, 10.0));
+    let menu = state(&w, &UiFacts::default())["sidebar"]["menu"].clone();
+    assert_eq!((menu["on"].clone(), menu["path"].clone()), (json!("machine"), json!(null)));
+    let item = |label: &str| menu["items"].as_array().unwrap().iter().find(|i| i["label"] == label).cloned();
+    assert_eq!(item("Show hidden files").unwrap()["dimmed"], json!(null), "{menu}");
+    assert!(item("New file…").unwrap()["dimmed"].is_string(), "its daemon hasn't said it can: {menu}");
+}
+
+/// The state's `viewer` once a file called `name`, of `bytes`, was read.
+fn viewer_of(name: &str, bytes: &[u8]) -> serde_json::Value {
+    let mut w = workspace();
+    let local = w.machines.local_id().clone();
+    w.open_file(&local, name).unwrap();
+    let pane = w.shown_viewer().unwrap().0;
+    let doc = super::super::viewer::prepare(name.as_ref(), bytes, bytes.len() as u64, false, &Default::default());
+    let stamp = yori_client::files::test_stamp(1);
+    w.viewers.get_mut(&pane).unwrap().take_read(std::path::Path::new("/w").join(name), stamp, doc);
+    state(&w, &UiFacts::default())["viewer"].clone()
+}
+
+#[test]
+fn a_viewer_says_its_mode_its_picture_and_its_markdown() {
+    let text = viewer_of("a.txt", b"hi\n");
+    assert_eq!([&text["mode"], &text["image"], &text["markdown"]], [&json!(null); 3]);
+    let md = viewer_of("a.md", b"# Title\n\n- one\n\n```rust\nfn main() {}\n```\n");
+    assert_eq!(md["mode"], "preview");
+    assert_eq!(md["markdown"]["blocks"], json!(["heading", "list", "code"]));
+    assert_eq!(md["markdown"]["texts"], json!(["Title", "one", "fn main() {}"]));
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="4"><rect width="8" height="4"/></svg>"#;
+    let svg = viewer_of("a.svg", svg);
+    assert_eq!((svg["image"]["width"].clone(), svg["image"]["zoom"].clone()), (json!(8), json!("fit")), "{svg}");
+    let broken = viewer_of("a.png", b"\x89PNG\r\n\x1a\nbroken");
+    assert!(broken["image"]["error"].as_str().unwrap().contains("couldn't decode"), "{broken}");
 }

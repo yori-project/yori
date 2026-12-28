@@ -47,6 +47,8 @@ pub struct RowView {
     /// The pane's own selection on this row: its first and last columns.
     /// Drawn over the shaped row, so it never makes the row shape again.
     pub selection: Option<(u16, u16)>,
+    /// The terminal wrapped its line onto the row below.
+    pub wraps: bool,
 }
 
 impl RowView {
@@ -192,8 +194,10 @@ impl Frame {
     /// when its cells are the same, else with a new version.
     fn versioned(&mut self, kept: Option<&Arc<RowView>>, mut view: RowView) -> Arc<RowView> {
         match kept {
-            Some(kept) if kept.same_cells(&view) && kept.selection == view.selection => kept.clone(),
-            // Only the selection moved: the same version, so it isn't shaped again.
+            Some(kept) if kept.same_cells(&view) && kept.selection == view.selection && kept.wraps == view.wraps => {
+                kept.clone()
+            }
+            // Only the selection or the wrap changed: the same version, so it isn't shaped again.
             Some(kept) if kept.same_cells(&view) => {
                 view.version = kept.version;
                 Arc::new(view)
@@ -210,7 +214,14 @@ impl Frame {
 
 /// A copy of `row`'s cells and text, not versioned yet.
 fn row_view(row: &mut Row, id: RowId) -> RowView {
-    let mut view = RowView { id, text: String::new(), cells: Vec::new(), version: 0, selection: row.selection() };
+    let mut view = RowView {
+        id,
+        text: String::new(),
+        cells: Vec::new(),
+        version: 0,
+        selection: row.selection(),
+        wraps: row.wraps(),
+    };
     let mut cells = row.cells();
     while let Some(cell) = cells.next() {
         let start = view.text.len() as u32;

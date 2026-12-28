@@ -46,6 +46,8 @@ macro_rules! taken_above {
             | Target::DropdownCard
             | Target::SettingsMenu(_)
             | Target::GroupName { .. }
+            | Target::SidebarMenu(_)
+            | Target::SidebarInlineField
     };
 }
 
@@ -102,6 +104,7 @@ impl App {
             Target::Mic(hit) => self.press_mic(hit),
             Target::QuickStart(hit) => self.quick_start_click(hit),
             Target::Browser(hit) => self.press_browser(hit, at, double),
+            Target::ViewerControl(hit) => self.press_viewer_control(hit),
             t @ chrome!() => self.press_chrome(t, at, double),
             t => self.press_content(t, at, double),
         }
@@ -211,7 +214,7 @@ impl App {
             | Target::EntryPin { .. }
             | Target::EntryTerminal { .. }
             | Target::EntryCopy { .. }
-            | Target::EntryMore { .. }) => self.press_files(t),
+            | Target::EntryMore { .. }) => self.press_files(t, at),
             t @ (Target::Pin { .. }
             | Target::PinTerminal { .. }
             | Target::PinAgent { .. }

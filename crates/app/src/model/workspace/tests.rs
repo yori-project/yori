@@ -965,7 +965,7 @@ fn in_a_viewer_the_scroll_keys_scroll_the_file_and_line_keys_send_nothing() {
     v.take_read(
         "/h/many.txt".into(),
         yori_client::files::test_stamp(1),
-        prepare(std::path::Path::new("many.txt"), text.as_bytes(), text.len() as u64, false),
+        prepare(std::path::Path::new("many.txt"), text.as_bytes(), text.len() as u64, false, &Default::default()),
     );
     v.rows = 10;
     w.viewers.insert(a, v);
@@ -3016,7 +3016,13 @@ fn a_message_said_directly_is_about_no_machine_and_the_round_trip_drawn_is_the_l
 // ---- files ----
 
 fn read_of(name: &str, text: &str, stamp: u64) -> Read {
-    let doc = super::super::viewer::prepare(std::path::Path::new(name), text.as_bytes(), text.len() as u64, false);
+    let doc = super::super::viewer::prepare(
+        std::path::Path::new(name),
+        text.as_bytes(),
+        text.len() as u64,
+        false,
+        &Default::default(),
+    );
     Read { file: format!("/home/me/{name}").into(), stamp: yori_client::files::test_stamp(stamp), doc: Some(doc) }
 }
 

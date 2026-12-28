@@ -48,6 +48,7 @@ mod connect;
 mod daemon_told;
 mod diff_syntax;
 mod ending;
+mod file_ops;
 mod forwards;
 mod history;
 mod listing_news;
@@ -63,17 +64,17 @@ mod shells;
 mod updates;
 mod worktrees;
 
-use crate::language::messages::files;
+use crate::language::Said;
 use crate::language::messages::refusals;
-use crate::language::{Said, Theirs};
 use crate::model::layout::PaneId;
+use crate::model::viewer::SvgFonts;
 use crate::model::workspace::Effect;
 use answers::as_sent;
 use bytes::Bytes;
 pub use machines::reach_of;
 pub use notice::{Notice, NoticeGroup};
 pub(crate) use open_apart::open_apart;
-use run::run;
+use run::{Start, run};
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -172,8 +173,13 @@ pub struct Bridge {
 impl Bridge {
     /// Start the thread: it connects to the daemon of `options` (starting
     /// it if none runs), and calls `wake` when notices are waiting
-    /// ([`Bridge::notices`]), once until they've been taken.
-    pub fn start(options: Options, wake: impl Fn() + Send + Sync + 'static) -> std::io::Result<Bridge> {
+    /// ([`Bridge::notices`]), once until they've been taken. Previewed SVGs
+    /// have their text in `svg_fonts`.
+    pub fn start(
+        options: Options,
+        svg_fonts: SvgFonts,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> std::io::Result<Bridge> {
         let (effects, effects_rx) = mpsc::channel(EFFECTS);
         let (notices_tx, notices) = mpsc::channel(NOTICES);
         let (mic_audio, mic_audio_rx) = mpsc::channel(4);
@@ -189,7 +195,7 @@ impl Bridge {
                 }
             };
             runtime.block_on(crate::leaving::then_leave(options, |options| {
-                run(options, effects_rx, mic_audio_rx, notify)
+                run(Start { options, svg_fonts }, effects_rx, mic_audio_rx, notify)
             }));
         })?;
         Ok(Bridge {
@@ -297,46 +303,6 @@ impl Drop for Bridge {
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
-    }
-}
-
-/// Read `path` with `client` for a viewer, and make it ready to draw (on
-/// a blocking thread: highlighting a big file takes a while); nothing to
-/// make if its stamp is still `known`.
-async fn read(
-    client: &Client,
-    path: String,
-    known: Option<yori_client::files::Stamp>,
-) -> Result<crate::model::workspace::Read, Said> {
-    let file = client.read_file(&path).await.map_err(as_sent)?;
-    if known == Some(file.stamp) {
-        return Ok(crate::model::workspace::Read { file: file.path, stamp: file.stamp, doc: None });
-    }
-    tokio::task::spawn_blocking(move || {
-        let doc = crate::model::viewer::prepare(&file.path, &file.bytes, file.size, file.cut);
-        crate::model::workspace::Read { file: file.path, stamp: file.stamp, doc: Some(doc) }
-    })
-    .await
-    .map_err(|e| files::unprepared(Theirs::error(e.to_string())).into())
-}
-
-/// Write `bytes` to `path` with `client`, returning the new stamp or a typed
-/// error indicating whether the daemon refused due to a stamp mismatch.
-async fn write_file(
-    client: &Client,
-    path: String,
-    bytes: Vec<u8>,
-    unchanged: Option<yori_client::files::Stamp>,
-) -> Result<crate::model::workspace::WrittenFile, crate::model::workspace::WriteError> {
-    match client.write_file(&path, bytes, unchanged).await {
-        Ok(written) => {
-            Ok(crate::model::workspace::WrittenFile { file: written.path, stamp: written.stamp, size: written.size })
-        }
-        Err(yori_client::Error::Refused(why)) => {
-            let changed_on_disk = why.contains("changed since it was read");
-            Err(crate::model::workspace::WriteError { message: as_sent(why), changed_on_disk })
-        }
-        Err(err) => Err(crate::model::workspace::WriteError { message: as_sent(err), changed_on_disk: false }),
     }
 }
 

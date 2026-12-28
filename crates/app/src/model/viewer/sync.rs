@@ -77,6 +77,7 @@ impl Viewer {
         let (lines, long_lines) = shown_lines(&raw);
         let path_for_lang = self.file.as_deref().unwrap_or(Path::new(&self.path));
         let lang = highlight::language_of(path_for_lang);
+        self.preview_is_stale();
         if let Shown::Doc(doc) = &mut self.shown {
             doc.lines = lines;
             doc.long_lines = long_lines;
@@ -100,15 +101,13 @@ impl Viewer {
                 }
             }
         }
-        if let Some(find) = self.find.take() {
-            self.search(&find.query);
-        }
+        self.search_again();
     }
 
     /// Install freshly highlighted spans from a background highlight pass if
     /// the edit generation still matches.
     pub fn take_highlight(&mut self, generation: u64, spans: Vec<Vec<highlight::Span>>, language: &'static str) {
-        if self.editor.as_ref().is_none_or(|e| e.generation() != generation) {
+        if self.generation() != generation {
             return;
         }
         if let Shown::Doc(doc) = &mut self.shown {
@@ -123,7 +122,10 @@ impl Viewer {
     pub fn take_saved(&mut self, file: PathBuf, stamp: Stamp, size: u64, generation: u64) {
         self.saving = false;
         self.save_gen = None;
-        self.file = Some(file);
+        // Renamed meanwhile, it was saved by the name it had.
+        if !std::mem::take(&mut self.by_old_name.save) {
+            self.file = Some(file);
+        }
         self.stamp = Some(stamp);
         self.conflict = None;
         if let Shown::Doc(doc) = &mut self.shown {
@@ -138,6 +140,7 @@ impl Viewer {
 
     /// Record that a save failed (`changed_on_disk` sets the conflict banner).
     pub fn take_save_failure(&mut self, why: Said, changed_on_disk: bool) {
+        self.by_old_name.save = false;
         self.saving = false;
         self.save_gen = None;
         if changed_on_disk {

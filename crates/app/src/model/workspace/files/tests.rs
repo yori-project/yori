@@ -16,7 +16,7 @@ fn open_split(w: &mut Workspace) -> PaneId {
     assert_eq!(w.layout.focused(), host);
     let pane = w.layout.active().unwrap().root.panes()[1];
     let path = std::path::Path::new("/src/main.rs");
-    let doc = crate::model::viewer::prepare(path, b"a\nb\nc", 5, false);
+    let doc = crate::model::viewer::prepare(path, b"a\nb\nc", 5, false, &Default::default());
     let stamp = yori_client::files::test_stamp(1);
     w.on_read(pane, Ok(super::Read { file: path.into(), stamp, doc: Some(doc) }));
     pane
@@ -60,7 +60,7 @@ fn focusing_a_viewer_during_a_background_read_protects_the_new_caret() {
     w.focus(pane);
     w.viewers.get_mut(&pane).unwrap().edit(|ed| ed.click(2, 1, false, false));
     let path = Path::new("/src/main.rs");
-    let doc = crate::model::viewer::prepare(path, b"aa\nb\nc", 6, false);
+    let doc = crate::model::viewer::prepare(path, b"aa\nb\nc", 6, false, &Default::default());
     let stamp = yori_client::files::test_stamp(2);
     w.on_read(pane, Ok(Read { file: path.into(), stamp, doc: Some(doc) }));
     let v = &w.viewers[&pane];

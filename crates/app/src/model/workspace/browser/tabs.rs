@@ -223,7 +223,8 @@ mod tests {
         assert_eq!(w.browsers.panes[&browser_pane].tabs.len(), 2);
         assert_eq!(w.browsers.panes[&browser_pane].active_tab().url, "https://example.com/two");
 
-        assert_eq!(w.open_link(pane, "file:///tmp/notes.txt"), LinkAction::System);
+        assert_eq!(w.open_link(pane, "mailto:hi@example.com"), LinkAction::System);
+        assert_eq!(w.open_link(pane, "file:///tmp/notes.txt"), LinkAction::Refused);
 
         // Clicking a port chip uses Yori's embedded browser by default (one button per port).
         w.open_port(pane, 5173).unwrap();

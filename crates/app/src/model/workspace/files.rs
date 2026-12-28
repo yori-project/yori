@@ -5,10 +5,23 @@
 //! only on machines this home is an Owner of, and says so for the rest.
 
 mod commands;
+pub mod entry_path;
+mod inline_entry;
+mod moves;
 mod open;
+pub mod ops;
+mod ops_notice;
 mod pin_files;
 mod pins;
+pub mod sidebar_menu;
 mod viewer_tabs;
+mod viewer_work;
+
+#[cfg(test)]
+mod ops_tests;
+
+pub use ops::{DropOutcome, FileOpEffect, FileOpError, FileOpNotice};
+pub use sidebar_menu::{SidebarMenu, SidebarMenuAction, SidebarMenuItem, SidebarMenuTarget};
 
 use super::super::files::{self as f, Ask, Asker, Purpose, Refusal, Top};
 use super::*;
@@ -17,6 +30,7 @@ use crate::language::Theirs;
 use crate::language::messages::refusals;
 use std::path::Path;
 pub(super) use viewer_tabs::give_read;
+pub use viewer_work::{ViewerJob, ViewerMade, ViewerWork, ViewerWorkDone};
 use yori_client::files::{Listing, Stamp};
 
 /// What a read of a viewer's file gave, made ready off the window's

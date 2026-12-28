@@ -43,8 +43,21 @@ pub(super) enum Drag {
     /// it, a drag moves it among the top level; where it was pressed, and
     /// whether it has moved more than 4 px.
     PinGroup(crate::model::machines::MachineId, yori_client::GroupId, (f32, f32), bool),
+    /// A file or folder entry held in the sidebar: a click opens/toggles it,
+    /// a drag past 4 px moves it into another folder on the same machine.
+    Entry {
+        at: crate::model::files::InTree,
+        folder: bool,
+        from: (f32, f32),
+        moved: bool,
+    },
     /// Selecting in a viewer from a line and character.
     ViewerSelect(PaneId, (usize, usize)),
+    /// Panning a raster image or SVG preview in a viewer.
+    ImagePan {
+        pane: PaneId,
+        last: (f32, f32),
+    },
     /// Selecting in a field of the snippets' form.
     SnippetSelect(crate::model::snippets::Field),
     /// A quick action held in Settings → Quick actions: a click selects or

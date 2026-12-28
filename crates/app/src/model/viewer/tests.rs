@@ -11,13 +11,13 @@ fn notes(doc: &Doc) -> Vec<String> {
 
 #[test]
 fn a_nul_in_the_first_8_kib_is_binary_and_nothing_is_drawn() {
-    let doc = prepare(Path::new("logo.bin"), &[0, 159, 146, 150, 0, 1, 2], 2_300_000, false);
+    let doc = prepare(Path::new("logo.bin"), &[0, 159, 146, 150, 0, 1, 2], 2_300_000, false, &Default::default());
     assert!(doc.binary && doc.lines.is_empty());
     assert_eq!(notes(&doc), ["binary file, 2.3 MB: not shown"]);
     // Past the probe, a NUL is a control character, escaped.
     let mut late = vec![b'a'; BINARY_PROBE + 1];
     late.push(0);
-    let doc = prepare(Path::new("x.txt"), &late, late.len() as u64, false);
+    let doc = prepare(Path::new("x.txt"), &late, late.len() as u64, false, &Default::default());
     assert!(!doc.binary);
     assert!(doc.lines[0].ends_with("\\x00"));
 }
@@ -25,7 +25,7 @@ fn a_nul_in_the_first_8_kib_is_binary_and_nothing_is_drawn() {
 #[test]
 fn a_big_file_is_cut_and_said_so_and_past_1_mib_is_plain() {
     let bytes = "fn x() {}\n".repeat(1000);
-    let doc = prepare(Path::new("big.rs"), bytes.as_bytes(), 40_000_000, true);
+    let doc = prepare(Path::new("big.rs"), bytes.as_bytes(), 40_000_000, true, &Default::default());
     assert!(doc.cut && !doc.highlighted());
     assert_eq!(notes(&doc), ["cut: the file is 40.0 MB", "not highlighted: over 1 MiB"]);
     assert_eq!(Said::from(size_words(812)).in_english(), "812 bytes");
@@ -41,10 +41,10 @@ fn encodings_are_read_as_q31_says() {
     // Latin-1: not valid UTF-8, each bad byte U+FFFD, and the bar says so.
     let (text, enc) = decode(b"caf\xE9");
     assert_eq!((text.as_str(), enc), ("caf\u{FFFD}", Encoding::NotUtf8));
-    let doc = prepare(Path::new("latin1.txt"), b"caf\xE9\n", 5, false);
+    let doc = prepare(Path::new("latin1.txt"), b"caf\xE9\n", 5, false, &Default::default());
     assert_eq!(notes(&doc), ["not valid UTF-8"]);
     // UTF-16 with its byte-order mark isn't binary for its NULs.
-    let doc = prepare(Path::new("u16.txt"), b"\xFF\xFEo\0k\0\n\0", 8, false);
+    let doc = prepare(Path::new("u16.txt"), b"\xFF\xFEo\0k\0\n\0", 8, false, &Default::default());
     assert!(!doc.binary);
     assert_eq!(doc.lines, ["ok"]);
 }
@@ -65,7 +65,7 @@ fn control_characters_are_escaped_tabs_are_spaces_and_long_lines_are_cut() {
 fn a_read_with_the_same_stamp_isnt_redrawn_and_find_goes_to_each_match() {
     let id = MachineId::new("build");
     let mut v = Viewer::new(id, "src/main.rs".into(), None);
-    let doc = prepare(Path::new("main.rs"), b"one\ntwo One\nthree\n", 18, false);
+    let doc = prepare(Path::new("main.rs"), b"one\ntwo One\nthree\n", 18, false, &Default::default());
     let stamp = test_stamp(1);
     assert!(v.take_read("/h/src/main.rs".into(), stamp, doc.clone()));
     assert!(!v.take_read("/h/src/main.rs".into(), stamp, doc.clone()), "unchanged");
@@ -92,7 +92,7 @@ fn find_stops_at_its_cap_across_lines_and_finds_a_lines_matches_by_halving() {
     let mut v = Viewer::new(id.clone(), "many.txt".into(), None);
     // 2,000 lines of 100 matches each: 200,000, cut at the cap.
     let text = format!("{}\n", "a".repeat(100)).repeat(2_000);
-    let doc = prepare(Path::new("many.txt"), text.as_bytes(), text.len() as u64, false);
+    let doc = prepare(Path::new("many.txt"), text.as_bytes(), text.len() as u64, false, &Default::default());
     v.take_read("/h/many.txt".into(), test_stamp(1), doc);
     v.search("a");
     let find = v.find.clone().unwrap();
@@ -104,7 +104,7 @@ fn find_stops_at_its_cap_across_lines_and_finds_a_lines_matches_by_halving() {
     assert!(v.finds_as_typed());
     // A file bigger than the as-typed bound is searched on Enter.
     let mut big = Viewer::new(id, "big.txt".into(), None);
-    let doc = prepare(Path::new("big.txt"), b"x\n", FIND_AS_TYPED_MAX + 1, false);
+    let doc = prepare(Path::new("big.txt"), b"x\n", FIND_AS_TYPED_MAX + 1, false, &Default::default());
     big.take_read("/h/big.txt".into(), test_stamp(1), doc);
     assert!(!big.finds_as_typed());
 }

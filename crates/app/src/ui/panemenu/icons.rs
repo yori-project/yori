@@ -10,6 +10,9 @@ use crate::ui::scene::Scene;
 pub(super) fn draw(s: &mut Scene, action: &PaneMenuAction, at: Rect, colour: Rgba) {
     let g = Grid { at, colour };
     match action {
+        PaneMenuAction::OpenFilePath => {
+            crate::ui::files::file_icon(s, g.at.x + 1.0, g.at.y + 1.0, 11.0, g.colour);
+        }
         PaneMenuAction::CopyLink | PaneMenuAction::Copy | PaneMenuAction::Paste => clipboard(s, &g, action),
         PaneMenuAction::Echo | PaneMenuAction::StopEcho => voice(s, &g, action),
         PaneMenuAction::SplitRight | PaneMenuAction::SplitDown => split(s, &g, action),

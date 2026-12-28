@@ -188,6 +188,7 @@ commands! {
         ViewerReload => "viewer.reload", viewer_reload, Viewer;
         ViewerSave => "viewer.save", viewer_save, Viewer;
         ViewerOverwrite => "viewer.overwrite", viewer_overwrite, Viewer;
+        ViewerTogglePreview => "viewer.toggle-preview", viewer_toggle_preview, Viewer;
         TerminalFind => "terminal.find", terminal_find, Pane;
         TerminalFindNext => "terminal.find-next", terminal_find_next, Pane;
         TerminalFindPrevious => "terminal.find-previous", terminal_find_previous, Pane;

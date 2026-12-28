@@ -12,7 +12,7 @@ const PRINTED_AS_TYPED: &str = "end-of-\\154inks";
 const DOCS: &str = "https://example.com/docs";
 const WRAPPED: &str = "https://example.com/wrapped";
 
-/// S-110: a link a program marks opens with the link key from any pane, and a right click on one copies it.
+/// S-110: a link a program marks opens with the link key from any pane, a `file://` one only for an owner of the machine, and a right click on one copies it.
 // S-062's people. Alice drives `api` on
 // studio from her app and prints four links (OSC 8): to a web page, a
 // file, a scheme of no known kind, and one wrapped over two rows. Kai
@@ -21,8 +21,9 @@ const WRAPPED: &str = "https://example.com/wrapped";
 // the whole link is marked, on both rows of the wrapped one, and the
 // pointer is a hand; off a link nothing is; letting go takes the mark away. A plain click opens
 // nothing; with the key held a click opens the link, whatever its
-// scheme, in his pane though he only watches; a click off a link opens
-// nothing. A right click on a link puts "Copy link" first in the pane
+// scheme, in his pane though he only watches, except a file's: that is
+// studio's, opened in Yori for its Owners alone (S-241); a click off a link
+// opens nothing. A right click on a link puts "Copy link" first in the pane
 // menu, which copies it. Then Alice's program asks for the mouse: in
 // the pane she drives a link still opens with the key and the program
 // hears nothing of it, while a plain click reaches it. `links.opened`
@@ -92,31 +93,33 @@ async fn sees_marked(kai: &Person, marked: Option<Marked>) -> Result<()> {
 }
 
 /// A plain click opens nothing; with the key any scheme opens, in
-/// a pane he only watches; off a link, nothing.
+/// a pane he only watches, but a file of studio's; off a link, nothing.
 async fn opens_links_with_the_key_in_a_pane_he_watches(kai: &Person, api: &Terminal) -> Result<()> {
     kai.clicks_on(api, "docs").await?;
     kai.sees_links_opened(0, None).await?;
     kai.holds_the_link_key(true).await?;
-    let opens = [("docs", DOCS), ("notes", "file:///tmp/notes.txt"), ("custom", "x-yori-test:one"), ("tail", WRAPPED)];
+    let opens = [("docs", DOCS), ("custom", "x-yori-test:one"), ("tail", WRAPPED)];
     for (opened, (text, target)) in (1..).zip(opens) {
         kai.clicks_on(api, text).await?;
         kai.sees_links_opened(opened, Some(target)).await?;
     }
-    kai.clicks_on(api, "here").await?;
-    kai.sees_links_opened(4, Some(WRAPPED)).await?;
+    for opens_nothing in ["notes", "here"] {
+        kai.clicks_on(api, opens_nothing).await?;
+        kai.sees_links_opened(3, Some(WRAPPED)).await?;
+    }
     kai.holds_the_link_key(false).await
 }
 
 /// "Copy link", first in the pane menu on a link, copies it; off a
 /// link the menu is as it was.
 async fn copies_a_link_from_the_pane_menu(kai: &Person, api: &Terminal) -> Result<()> {
-    kai.right_clicks_on(api, "notes").await?;
+    kai.right_clicks_on(api, "docs").await?;
     kai.sees_that("sees \"Copy link\" first in the pane menu", |s| {
         s["pane_menu"]["items"][0]["label"] == "Copy link" && s["pane_menu"]["items"][1]["label"] == "Copy"
     })
     .await?;
     kai.picks_from_the_pane_menu("Copy link").await?;
-    kai.sees_link_copied("file:///tmp/notes.txt").await?;
+    kai.sees_link_copied(DOCS).await?;
     kai.right_clicks_on(api, "here").await?;
     kai.sees_that("sees \"Copy\" first in the pane menu", |s| s["pane_menu"]["items"][0]["label"] == "Copy").await?;
     kai.presses("escape").await

@@ -1,5 +1,5 @@
 //! A requested position is a viewport destination, never an editing range.
-use super::{Viewer, text_ops::visual_col_of};
+use super::{Viewer, ViewerMode, text_ops::visual_col_of};
 use yori_client::OpenFile;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -27,6 +27,10 @@ impl Viewer {
             cursor,
         });
         self.highlight_lines = None;
+        // A line is a line of the source: a preview has none to go to.
+        if self.pending_location.is_some() {
+            self.set_mode(ViewerMode::Source);
+        }
     }
 
     /// Focus may have moved here while an agent's read was outstanding.

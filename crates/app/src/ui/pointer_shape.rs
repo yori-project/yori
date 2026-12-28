@@ -43,6 +43,7 @@ impl App {
                         | Drag::PaneBar { moved: true, .. }
                         | Drag::Pin(.., true)
                         | Drag::PinGroup(.., true)
+                        | Drag::Entry { moved: true, .. }
                         | Drag::Machine(_, _, true)
                         | Drag::Group(_),
                 )
@@ -88,6 +89,7 @@ fn cursor_over(hover: Option<&Target>) -> CursorIcon {
                 | Target::NewTabCard
                 | Target::PaneMenuOutside
                 | Target::PaneMenuCard
+                | Target::SidebarMenu(super::sidebar_menu::Hit::Outside | super::sidebar_menu::Hit::Card)
                 | Target::DropdownOutside
                 | Target::DropdownCard
                 | Target::SettingsMenu(SectionMenuHit::Outside | SectionMenuHit::Card)
@@ -107,6 +109,7 @@ fn cursor_over(hover: Option<&Target>) -> CursorIcon {
             )) => CursorIcon::Default,
             Some(
                 Target::FontField
+                | Target::SidebarInlineField
                 | Target::CardField(..)
                 | Target::Connect(connect::Hit::Field(_))
                 | Target::Snippets(snippets::Hit::Field(_)),

@@ -54,7 +54,13 @@ async fn during_refresh() {
     let (tx, mut notices) = mpsc::channel(16);
     let waker = Arc::new(Waker { pending: AtomicBool::new(false), wake: Box::new(|| {}) });
     let (connected, mut incoming) = mpsc::channel(1);
-    let mut carrier = Carrier::new(options, Notify { tx, waker }, connected, mpsc::channel(1).0, mpsc::channel(1).1);
+    let mut carrier = Carrier::new(
+        Start { options, svg_fonts: Default::default() },
+        Notify { tx, waker },
+        connected,
+        mpsc::channel(1).0,
+        mpsc::channel(1).1,
+    );
     let (mut main, _writer) = subscribed(&socket).await;
     let client = Arc::new(incoming.recv().await.unwrap().unwrap());
     carrier.clients.client = Some(client.clone());

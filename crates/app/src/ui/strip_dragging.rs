@@ -117,9 +117,16 @@ impl App {
         }
     }
 
-    /// A tab or pane being dragged goes back where it was, nothing changed:
-    /// Escape, or the window losing the focus.
+    /// A tab, a pane or a sidebar entry being dragged goes back where it was,
+    /// nothing changed, and a picture stays where it was moved to: Escape, or
+    /// the window losing the focus.
     pub(super) fn cancel_drag(&mut self) -> bool {
+        if matches!(self.ui().drag, Some(Drag::Entry { .. } | Drag::ImagePan { .. })) {
+            self.ui_mut().drag = None;
+            self.ui_mut().entry_drop = None;
+            self.redraw();
+            return true;
+        }
         let lifted = matches!(self.ui().drag, Some(Drag::Tab { moved: true, .. } | Drag::PaneBar { moved: true, .. }));
         if lifted {
             self.ui_mut().drag = None;

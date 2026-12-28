@@ -50,14 +50,19 @@ impl App {
         let win = self.workspace.win();
         win.prompt.is_some()
             || win.new_tab_menu.is_some()
-            || win.quick_more.is_some()
-            || win.quick_group.as_ref().is_some_and(|g| g.pinned)
             || win.pane_menu.is_some()
+            || self.sidebar_row_menu_open()
             || win.person_card.is_some()
             || win.dropdown.is_some()
             || matches!(self.workspace.section_menu(), crate::model::workspace::SectionMenu::Open { .. })
             || win.switcher.is_some()
             || self.workspace.git_over().is_some()
+    }
+
+    /// Whether a menu of one of the sidebar's rows is.
+    fn sidebar_row_menu_open(&self) -> bool {
+        let win = self.workspace.win();
+        win.sidebar_menu.is_some() || win.quick_more.is_some() || win.quick_group.as_ref().is_some_and(|g| g.pinned)
     }
 
     /// A key while the branch switcher is open.

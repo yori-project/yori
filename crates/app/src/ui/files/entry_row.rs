@@ -4,7 +4,11 @@
 //! capped at 4 or 3 narrow, with `···` for the rest).
 
 use super::super::canvas::Canvas;
+use super::super::row_look::RADIUS;
 use super::super::scene::{Hit, Target};
+use super::super::sidebar_drop::DropHighlight;
+use super::Editing;
+use super::inline_field;
 use super::pin_row::{draw_placed, place_buttons, push_placed_hits};
 use super::tree_entry::{Entry, Lit, entry_x};
 use crate::language::Theirs;
@@ -30,12 +34,25 @@ pub(in crate::ui) struct EntryRow<'a> {
 }
 
 /// One entry's row in `row`.
-pub(super) fn entry_row(c: &mut Canvas, w: &Workspace, row: Rect, e: &EntryRow) {
+pub(super) fn entry_row(c: &mut Canvas, w: &Workspace, row: Rect, e: &EntryRow, editing: &Editing) {
     let on = w.machines.get(&e.at.machine).map(|m| m.name.clone()).unwrap_or_default();
     // Home's entries under the machine's name, each level's chevron under
     // its folder's icon.
     let x = row.x + INDENT * (e.depth as f32);
     let r = Rect::new(x, row.y, (row.right() - x).max(0.0), row.h);
+    let drop_on = editing.drop_highlight.is_some_and(|h| matches!(h, DropHighlight::Entry(at) if at == &e.at));
+    if drop_on {
+        c.s.boxed(r, c.ui().selected.with_alpha(0.8), c.ui().accent, 1.0, RADIUS);
+    }
+    if let Some((at, field)) = &editing.renaming_entry
+        && *at == &e.at
+    {
+        let entry =
+            Entry { row: r, x: entry_x(r, 0), name: e.name, folder: e.folder, expanded: e.expanded, lit: Lit::Plain };
+        let nx = entry.icons(c);
+        inline_field::draw_input(c, r, nx, field);
+        return;
+    }
     let action_row = ActionRow::Entry { at: e.at.clone(), folder: e.folder };
     let target = Target::Entry { at: e.at.clone(), folder: e.folder };
     let row_menu_open = w.row_has_quick_menu(&action_row);
@@ -44,12 +61,8 @@ pub(super) fn entry_row(c: &mut Canvas, w: &Workspace, row: Rect, e: &EntryRow) 
     let hovered = row_menu_open
         || c.look.hover.as_ref() == Some(&target)
         || placed.0.iter().any(|s| c.look.hover.as_ref() == Some(&s.target));
-    let open = w.shown_viewer().is_some_and(|(_, v)| w.same_file(&v.machine, &v.path, (&e.at.machine, &e.at.path)));
-    let lit = match (open, hovered) {
-        (true, _) => Lit::Shown,
-        (false, true) => Lit::Hovered,
-        (false, false) => Lit::Plain,
-    };
+    let shown = w.shown_viewer().is_some_and(|(_, v)| w.same_file(&v.machine, &v.path, (&e.at.machine, &e.at.path)));
+    let lit = lit_of(shown, hovered);
     let entry = Entry { row: r, x: entry_x(r, 0), name: e.name, folder: e.folder, expanded: e.expanded, lit };
     let nx = entry.icons(c);
     let open_group = w.win().quick_group.as_ref().filter(|g| g.at == PressedAt::Row(action_row)).map(|g| g.id.as_str());
@@ -65,4 +78,12 @@ pub(super) fn entry_row(c: &mut Canvas, w: &Workspace, row: Rect, e: &EntryRow) 
     let label = if e.folder { files::folder_on(name, machine) } else { files::file_on(name, machine) };
     c.s.hits.push(Hit { rect: r, target, label: c.look.show(label) });
     push_placed_hits(c.s, c.look, &placed);
+}
+
+fn lit_of(shown: bool, hovered: bool) -> Lit {
+    match (shown, hovered) {
+        (true, _) => Lit::Shown,
+        (false, true) => Lit::Hovered,
+        (false, false) => Lit::Plain,
+    }
 }

@@ -22,7 +22,7 @@ impl Workspace {
         let (rows, total) = super::super::sidebar::rows(self);
         let view = super::super::sidebar::split(self, self.win().window.1).machines;
         if let Some(y) = super::super::sidebar::scroll_to(&rows, id) {
-            self.win_mut().sidebar_scroll = y.min((total - view).max(0.0));
+            self.win_mut().sidebar_scroll = y.min(self.sidebar_most(total, view));
             self.win_mut().sidebar_anchor = None;
         }
     }
@@ -59,7 +59,7 @@ impl Workspace {
         let row =
             rows.iter().find(|r| matches!(&r.row, Row::Pin { machine: m, pin: p, .. } if *m == machine && *p == pin));
         match row {
-            Some(r) => self.win_mut().sidebar_scroll = r.y.min((total - view).max(0.0)),
+            Some(r) => self.win_mut().sidebar_scroll = r.y.min(self.sidebar_most(total, view)),
             None => self.win_mut().sidebar_anchor = None,
         }
     }
@@ -77,7 +77,7 @@ impl Workspace {
         let view = super::super::sidebar::split(self, self.win().window.1).machines;
         let at = rows.iter().find(|r| matches!(&r.row, super::super::sidebar::Row::Section(s) if *s == section));
         if let Some(r) = at {
-            self.win_mut().sidebar_scroll = r.y.min((total - view).max(0.0));
+            self.win_mut().sidebar_scroll = r.y.min(self.sidebar_most(total, view));
             self.win_mut().sidebar_anchor = None;
         }
     }
@@ -94,7 +94,7 @@ impl Workspace {
             return;
         }
         let (_, total) = super::super::sidebar::rows(self);
-        let max = (total - split.machines).max(0.0);
+        let max = self.sidebar_most(total, split.machines);
         self.win_mut().sidebar_scroll = (self.win_mut().sidebar_scroll + dy).clamp(0.0, max);
         self.win_mut().sidebar_anchor = None;
     }
@@ -102,5 +102,10 @@ impl Workspace {
     /// Scroll the machines' rows by `dy` logical pixels (down is positive).
     pub fn scroll_sidebar(&mut self, dy: f32) {
         self.scroll_sidebar_at(0.0, dy);
+    }
+
+    /// How far the machines' rows scroll, `total` high in a `view`.
+    fn sidebar_most(&self, total: f32, view: f32) -> f32 {
+        (total + self.win().sidebar_fields - view).max(0.0)
     }
 }

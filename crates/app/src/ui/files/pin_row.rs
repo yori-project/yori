@@ -56,7 +56,10 @@ pub(super) fn pin_row(c: &mut Canvas, w: &Workspace, row: Rect, p: &PinRow, e: &
     let placed = place_buttons(w, &action_row, r, &name, &on);
     let hovered = row_menu_open || is_hovered(c.look, &row_target, &unpin_target, &placed);
     let lifted = e.dragging.is_some_and(|(d, _)| d == p.pin);
-    let onto = e.dragging.is_some_and(|(d, over)| d != p.pin && over == Some(PinItem::Pin(p.pin)));
+    let onto = e.dragging.is_some_and(|(d, over)| d != p.pin && over == Some(PinItem::Pin(p.pin)))
+        || e.drop_highlight.is_some_and(
+            |h| matches!(h, super::super::sidebar_drop::DropHighlight::Pin(m, id) if m == p.machine && *id == p.pin),
+        );
     draw_pin_chrome(c, r, hovered, lifted, onto);
     let alpha = if lifted { 0.5 } else { 1.0 };
     let unpin_rect = pushpin(c, r, &unpin_target, hovered, alpha);

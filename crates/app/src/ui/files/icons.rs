@@ -122,14 +122,3 @@ pub(in crate::ui) fn copy_icon(s: &mut Scene, x: f32, y: f32, size: f32, colour:
     s.boxed(Rect::new(x + 8.0 * k, y + 8.0 * k, 13.0 * k, 13.0 * k), Rgba::default(), colour, stroke, 2.0 * k);
     poly(s, x, y, k, &[(16.0, 4.0), (4.0, 4.0), (4.0, 16.0)], false, colour);
 }
-
-/// An eye: hidden files shown; struck through, hidden.
-pub(crate) fn eye_icon(s: &mut Scene, x: f32, y: f32, size: f32, struck: bool, colour: Rgba) {
-    let k = size / 24.0;
-    let stroke = STROKE;
-    poly(s, x, y, k, &[(2.0, 12.0), (7.0, 7.0), (17.0, 7.0), (22.0, 12.0), (17.0, 17.0), (7.0, 17.0)], true, colour);
-    s.boxed(Rect::new(x + 9.5 * k, y + 9.5 * k, 5.0 * k, 5.0 * k), colour, colour, stroke, 2.5 * k);
-    if struck {
-        s.line((x + 4.0 * k, y + 20.0 * k), (x + 20.0 * k, y + 4.0 * k), stroke, colour);
-    }
-}

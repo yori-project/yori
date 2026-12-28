@@ -19,6 +19,7 @@ enum OpenCard {
     MoreMenu,
     GroupMenu,
     PaneMenu,
+    SidebarMenu,
     Switcher,
     PersonCard,
 }
@@ -36,6 +37,7 @@ struct Open {
     quick_more: bool,
     quick_group: bool,
     pane_menu: bool,
+    sidebar_menu: bool,
     switcher: bool,
     person_card: bool,
 }
@@ -53,6 +55,7 @@ impl Open {
             quick_more: win.quick_more.is_some(),
             quick_group: win.quick_group.as_ref().is_some_and(|g| g.pinned),
             pane_menu: win.pane_menu.is_some(),
+            sidebar_menu: win.sidebar_menu.is_some(),
             switcher: win.switcher.is_some(),
             person_card: win.person_card.is_some(),
         }
@@ -78,11 +81,14 @@ impl Open {
         order.into_iter().find_map(|(open, card)| open.then_some(card))
     }
 
-    /// The card that takes a click the menus left: the pane menu, then the
-    /// branch switcher.
+    /// The card that takes a click the menus left: the pane menu, the sidebar
+    /// context menu, then the branch switcher.
     fn card_under_menus(self) -> Option<OpenCard> {
         if self.pane_menu {
             return Some(OpenCard::PaneMenu);
+        }
+        if self.sidebar_menu {
+            return Some(OpenCard::SidebarMenu);
         }
         if self.switcher {
             return Some(OpenCard::Switcher);
@@ -139,6 +145,7 @@ impl App {
             OpenCard::MoreMenu => self.more_menu_takes(target, button),
             OpenCard::GroupMenu => self.group_menu_takes(target, button),
             OpenCard::PaneMenu => self.pane_menu_takes(target, button),
+            OpenCard::SidebarMenu => self.sidebar_menu_takes(target, button),
             OpenCard::Switcher => self.switcher_takes(target, button),
             OpenCard::PersonCard => self.person_card_takes(target, button),
             _ => unreachable!("dialog cards handled in open_card_click"),
@@ -270,6 +277,19 @@ impl App {
         }
     }
 
+    /// The sidebar context menu takes every click while it's open.
+    fn sidebar_menu_takes(&mut self, target: &Target, button: yori_vt::MouseButton) {
+        use crate::ui::sidebar_menu::Hit;
+        self.redraw();
+        match target {
+            Target::SidebarMenu(Hit::Item(i)) if button == yori_vt::MouseButton::Left => {
+                self.sidebar_menu_pick(Some(*i));
+            }
+            Target::SidebarMenu(Hit::Item(_) | Hit::Card) => {}
+            _ => self.workspace.win_mut().sidebar_menu = None,
+        }
+    }
+
     /// A person card, or "+N"'s list, takes every click while it's open:
     /// its own controls act, and a click anywhere else only closes it.
     fn person_card_takes(&mut self, target: &Target, button: yori_vt::MouseButton) {
@@ -314,6 +334,7 @@ mod tests {
             quick_more: false,
             quick_group: false,
             pane_menu: true,
+            sidebar_menu: false,
             switcher: true,
             person_card: true,
         };

@@ -17,6 +17,7 @@ mod about_to_wait;
 mod agent_picker;
 pub mod agents_view;
 mod automation_answer;
+mod automation_files;
 mod automation_input;
 mod automation_pointer;
 mod automation_rects;
@@ -45,6 +46,7 @@ mod dragout;
 mod dropdown;
 pub mod echo;
 mod event_loop;
+mod field_text;
 pub mod files;
 mod find_box;
 mod footer;
@@ -108,6 +110,9 @@ pub mod share;
 mod shells;
 pub mod sidebar;
 mod sidebar_card;
+mod sidebar_drop;
+pub(crate) mod sidebar_menu;
+mod sidebar_ops;
 mod snippets;
 pub mod sound;
 pub mod sshcard;
@@ -124,7 +129,10 @@ mod usage;
 mod user_event;
 mod view_keys;
 pub mod viewer;
+pub(crate) mod viewer_controls;
+mod viewer_image;
 mod viewer_keys;
+mod viewer_markdown;
 mod voice;
 mod window_events;
 mod windows;
@@ -158,22 +166,7 @@ pub use event_loop::run;
 pub use ime::ImeEvent;
 use surface::Surface;
 pub use user_event::{PasteTo, UserEvent};
-
-/// A text field of the window's own over the model: the viewer's find, or a
-/// group's new name; what's typed so far.
-struct Field {
-    what: FieldFor,
-    text: String,
-}
-
-/// What a [`Field`] is for.
-#[derive(Clone)]
-enum FieldFor {
-    /// Find in this viewer.
-    Find(PaneId),
-    /// A new name for this group of this machine.
-    Rename(crate::model::machines::MachineId, yori_client::GroupId),
-}
+use view_keys::{Field, FieldFor};
 
 /// The app: the model and everything around it.
 pub struct App {
@@ -367,6 +360,8 @@ pub struct App {
     browser_host: browser_host::BrowserHost,
     /// Pointer press, hover, and multi-click state for embedded Browser viewports.
     browser_pointer: browser_input::BrowserPointerState,
+    /// Viewer image/SVG surface texture IDs currently uploaded to `Gpu::surfaces`.
+    viewer_surfaces: HashSet<u64>,
 }
 
 impl App {

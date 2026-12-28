@@ -19,8 +19,13 @@ the milestone that builds them.
    pane's own bar.
 4. **One simple side navigation.** A single sidebar is the only navigation
    structure: machines, their folders and pins, sessions, and agents.
-5. **Integrated file viewer in the sidebar.** Browse each machine's folders
-   in the sidebar, open files in a viewer, and pin folders.
+5. **Integrated file viewer in the sidebar.** Browse and manage each owned
+   machine's folders in the sidebar (right-click for new file/folder, rename,
+   delete, and hidden-files toggle; drag files/folders to move; drag OS files
+   onto the sidebar to copy/upload or onto the app to view), open files in a
+   rich viewer (code editing, raster images, SVG and Markdown previews),
+   ⌘/Ctrl-click file paths in terminals to open in Yori's file editor, and pin
+   folders.
 6. **Groups of pins.** Drag a pin onto another to make a named group.
 7. **Quick actions on pins and groups.** Hovering shows three buttons:
    new terminal tab here, the most-used agent here, and open in an editor

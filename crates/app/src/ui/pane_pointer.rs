@@ -5,6 +5,7 @@
 use super::App;
 use super::drag::Drag;
 use crate::model::layout::PaneId;
+use crate::model::workspace::PaneClicked;
 use std::time::{Duration, Instant};
 use yori_vt::{MouseAction, MouseEvent, MouseGeometry};
 
@@ -111,8 +112,15 @@ impl App {
     /// triple.
     pub(super) fn pane_pointer_down(&mut self, pane: PaneId, button: yori_vt::MouseButton, shift: bool) {
         let (x, y) = self.ui().pointer;
+        if button == yori_vt::MouseButton::Left
+            && self.workspace.viewers.get(&pane).is_some_and(|v| v.shows_image_canvas())
+        {
+            self.ui_mut().drag = Some(Drag::ImagePan { pane, last: (x, y) });
+            return;
+        }
         // In a viewer: place caret / multi-cursor (editable) or start selection (read-only).
         if button == yori_vt::MouseButton::Left
+            && !self.workspace.viewers.get(&pane).is_some_and(|v| v.in_preview())
             && let Some(at) = self.viewer_position(pane, x, y)
         {
             self.viewer_pointer_down(pane, at, shift);
@@ -123,7 +131,8 @@ impl App {
         // the program's); the selection stays as it is.
         if button == yori_vt::MouseButton::Right {
             let link = self.link_target_at_pointer(pane);
-            self.workspace.open_pane_menu(pane, (x, y), link);
+            let file_path = self.file_path_at_pointer(pane);
+            self.workspace.open_pane_menu_on(pane, (x, y), PaneClicked { link, file_path });
             self.redraw();
             return;
         }

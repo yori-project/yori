@@ -1,7 +1,6 @@
 //! Viewer tabs: a file of a machine opened in a tab of its own, read
 //! off the window's thread, laid out and read again when it changes.
 
-use super::super::super::highlight::Span;
 use super::super::super::layout::PaneId;
 use super::super::super::machines::MachineId;
 use super::super::super::viewer::{ReadMode, Shown, Viewer};
@@ -12,7 +11,18 @@ use super::{Read, WriteError, WrittenFile};
 use crate::language::Said;
 use crate::language::Theirs;
 use crate::language::messages::{files, refusals};
-use std::path::PathBuf;
+
+/// Whether the read of `v`'s file that just came was overtaken, by a save,
+/// which supersedes even a confirmed reload of the old buffer, or by a new
+/// name: the file is then to be read again.
+fn overtaken(v: &mut Viewer) -> bool {
+    let saved = v.read_stamp != v.stamp;
+    let by_old_name = std::mem::take(&mut v.by_old_name.read);
+    if saved || by_old_name {
+        v.read_again = Some(ReadMode::Refresh);
+    }
+    saved || by_old_name
+}
 
 /// Give `viewer` a read's answer: its text, that it is unchanged, or why
 /// it couldn't be read.
@@ -159,27 +169,6 @@ impl Workspace {
         }
     }
 
-    /// Queue a background highlight pass for `pane` if its spans are stale.
-    pub fn maybe_highlight_viewer(&mut self, pane: PaneId) {
-        let Some(v) = self.viewers.get_mut(&pane) else { return };
-        if !v.highlight_stale {
-            return;
-        }
-        let Some(ed) = &v.editor else { return };
-        let generation = ed.generation();
-        let path = v.file.clone().unwrap_or_else(|| PathBuf::from(&v.path));
-        let Some(lines) = v.doc().map(|d| d.lines.clone()) else { return };
-        v.highlight_stale = false;
-        self.effects.push(Effect::HighlightFile { pane, path, lines, generation });
-    }
-
-    /// A background highlight pass for `pane` finished.
-    pub fn on_highlighted(&mut self, pane: PaneId, generation: u64, spans: Vec<Vec<Span>>, language: &'static str) {
-        if let Some(v) = self.viewers.get_mut(&pane) {
-            v.take_highlight(generation, spans, language);
-        }
-    }
-
     /// A read of viewer `pane`'s file came, or why not.
     pub fn on_read(&mut self, pane: PaneId, result: Result<Read, Said>) {
         let Some(result) = self.on_worktree_text_read(pane, result) else { return };
@@ -189,12 +178,8 @@ impl Workspace {
             v.protect_focused_cursor();
         }
         let confirmed = v.reload_generation.take().is_some_and(|g| v.confirmed(g));
-        let saved = v.read_stamp != v.stamp;
-        if saved {
-            // A save supersedes even a confirmed reload of the old buffer.
-            v.read_again = Some(ReadMode::Refresh);
-        }
-        if v.saving || saved || (v.is_dirty() && !confirmed) {
+        let overtaken = overtaken(v);
+        if v.saving || overtaken || (v.is_dirty() && !confirmed) {
             v.reads += 1;
             v.reading = false;
         } else {

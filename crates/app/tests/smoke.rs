@@ -52,6 +52,9 @@ mod m6;
 mod mozc;
 #[path = "smoke/notify.rs"]
 mod notify;
+#[cfg(all(unix, not(target_os = "macos")))]
+#[path = "smoke/os_drop.rs"]
+mod os_drop;
 #[path = "smoke/part2.rs"]
 mod part2;
 #[cfg(all(unix, not(target_os = "macos")))]
@@ -69,6 +72,9 @@ mod snippets;
 mod strip_drag;
 #[path = "smoke/strip_end.rs"]
 mod strip_end;
+#[cfg(all(unix, not(target_os = "macos")))]
+#[path = "support/x11_drag.rs"]
+mod x11_drag;
 
 /// How long any one condition may take.
 const WAIT: Duration = Duration::from_secs(10);

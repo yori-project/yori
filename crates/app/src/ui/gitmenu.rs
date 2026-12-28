@@ -23,6 +23,9 @@ pub(super) fn menus_over_panes(s: &mut Scene, w: &Workspace, look: &Look, fonts:
     if let Some(menu) = &w.win().pane_menu {
         super::panemenu::draw(s, w, menu, look, fonts);
     }
+    if let Some(menu) = &w.win().sidebar_menu {
+        super::sidebar_menu::draw(s, w, menu, look, fonts);
+    }
     if let Some((pane, over)) = w.git_over()
         && let Some(view) = w.changes.get(&pane)
     {

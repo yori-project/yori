@@ -248,6 +248,8 @@ pub enum Command {
     ViewerSave,
     /// Overwrite the file on disk after a stamp conflict.
     ViewerOverwrite,
+    /// Toggle between Preview and Source mode in an SVG or Markdown viewer.
+    ViewerTogglePreview,
     /// Open find on the focused terminal pane, its words selected; with text,
     /// find that.
     TerminalFind,

@@ -80,7 +80,7 @@ notices! {
     LocalConnection(_) => "notice: this machine's connection", Daemon;
     Read { .. } => "notice: a file read", Files;
     Written { .. } => "notice: a file saved", Files;
-    Highlighted { .. } => "notice: a file highlighted", Files;
+    ViewerWork(_) => "notice: a viewer's text highlighted or previewed", Files;
     PinsEdited { .. } => "notice: the pins edited", Files;
     Started { .. } => "notice: a terminal started", Answer;
     ForkRefused { .. } => "notice: a conversation fork was refused", Answer;
@@ -113,6 +113,7 @@ notices! {
     TailRemoteProbed { .. } => "notice: a TailRemote probe result", Feature;
     MicSupported(..) => "notice: whether a machine supports mic", Machine;
     MicStarted(..) => "notice: microphone started", Window;
+    FileOp(_) => "notice: a file operation finished", Window;
 }
 
 /// Which pane event this is, in a few words, as [`Notice::kind`] says.

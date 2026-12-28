@@ -2,7 +2,7 @@
 //! them: the session history, the changes view and the viewer.
 
 use super::super::workspace::Workspace;
-use super::UiFacts;
+use super::{UiFacts, rich_view};
 use crate::language::Said;
 use crate::language::messages::changes;
 use serde_json::{Value, json};
@@ -213,6 +213,9 @@ fn viewer_json(w: &Workspace, pane: crate::model::layout::PaneId, v: &crate::mod
         "cut": doc.is_some_and(|d| d.cut),
         "encoding": doc.map(|d| d.encoding.word()),
         "notes": doc.map(|d| d.notes().iter().map(says).collect::<Vec<_>>()).unwrap_or_default(),
+        "mode": v.has_preview_toggle().then(|| if v.in_preview() { "preview" } else { "source" }),
+        "image": rich_view::image_json(w, v),
+        "markdown": rich_view::markdown_json(w, v),
         "stamp": v.stamp.map(|s| s.to_string()),
         "selection": v.selection_text(),
         "find": v.find.as_ref().map(|f| json!({"query": f.query, "matches": f.matches.len(), "current": f.current})),

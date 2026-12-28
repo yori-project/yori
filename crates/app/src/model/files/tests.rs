@@ -215,3 +215,45 @@ fn a_pin_edit_shows_at_once_as_the_daemon_would_make_it() {
     assert_eq!(pinned.len(), 3);
     assert!(find_pin(&pinned, "nope", Some(home)).is_err());
 }
+
+/// `build`'s tree under `/home/b`, its folders `web`, `web/src` and
+/// `web2` expanded, and `web`'s pin open with its `src` expanded too.
+fn expanded() -> (Files, MachineId, PinId) {
+    let mut f = Files::default();
+    let (m, web) = (MachineId::new("build"), PinId::fresh());
+    f.toggle(&m, Top::Home, "");
+    f.listed(&m, "", Ok(listing("/home/b", &[folder("web"), folder("web2")])));
+    for path in ["web", "web/src", "web2"] {
+        f.toggle(&m, Top::Home, path);
+        f.listed(&m, path, Ok(listing(&format!("/home/b/{path}"), &[])));
+    }
+    f.toggle(&m, Top::Pin(web), "/home/b/web");
+    f.toggle(&m, Top::Pin(web), "/home/b/web/src");
+    (f, m, web)
+}
+
+#[test]
+fn a_deleted_folder_collapses_with_what_is_under_it() {
+    let (mut f, m, pin) = expanded();
+    f.deleted(&m, "web/src");
+    let tree = &f.trees[&m];
+    assert!(tree.is_expanded(Top::Home, "web") && !tree.is_expanded(Top::Home, "web/src"));
+    assert!(!tree.is_expanded(Top::Pin(pin), "/home/b/web/src"));
+    f.deleted(&m, "web");
+    let tree = &f.trees[&m];
+    assert!(!tree.is_expanded(Top::Home, "web") && tree.is_expanded(Top::Home, "web2"));
+    assert!(tree.listing("web").is_none(), "one made there later is listed anew");
+}
+
+#[test]
+fn a_renamed_folder_stays_expanded_under_its_new_name() {
+    let (mut f, m, _) = expanded();
+    let asked: Vec<String> = f.renamed(&m, "web/src", "web/lib").into_iter().map(|a| a.path).collect();
+    let tree = &f.trees[&m];
+    assert!(tree.is_expanded(Top::Home, "web/lib") && !tree.is_expanded(Top::Home, "web/src"));
+    assert_eq!(asked, ["web/lib"], "listed again once, for both trees");
+    f.renamed(&m, "web", "site");
+    let tree = &f.trees[&m];
+    assert!(tree.is_expanded(Top::Home, "site") && tree.is_expanded(Top::Home, "site/lib"));
+    assert!(tree.is_expanded(Top::Home, "web2"), "its name only starts the same");
+}

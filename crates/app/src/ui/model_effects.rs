@@ -21,6 +21,7 @@ impl App {
 
     /// Hand what the model wants done to the client thread, in order.
     pub(super) fn hand_over_effects(&mut self) {
+        self.workspace.render_shown_previews();
         for effect in self.workspace.take_effects() {
             self.dispatch_effect(effect);
         }
