@@ -51,7 +51,7 @@ pub struct Pane {
     /// answering or is offline ("build isn't answering"),
     /// over what the pane's own status says.
     pub machine_note: Option<Said>,
-    /// Its terminal, once started (or as `layout.json` named it).
+    /// Its terminal, once started (or as `window-state.json` named it).
     pub terminal: Option<TerminalId>,
     /// The session its terminal belongs to, once known.
     pub session: Option<SessionId>,

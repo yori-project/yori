@@ -1,8 +1,8 @@
-//! `layout.json` through the workspace: read, restored, written again.
+//! The saved state through the workspace: read, restored, written again.
 
 use super::super::super::keymap::{Keymap, Platform};
 use super::super::super::machines::MachineId;
-use super::super::super::persist::{Saving, Store};
+use super::super::super::persist::{COPY_FILE, Opened, STATE_FILE, Saving, Store};
 use super::super::Workspace;
 use super::super::tests::{dialed, geometry, terminal};
 use yori_client::{Session, SessionId, Size, Terminal, TerminalId, TerminalState};
@@ -46,25 +46,31 @@ fn listed() -> Session {
 }
 
 /// The app opens on it, hears its machines and sessions, and writes it
-/// again: exactly as it was, but for the list of features it needs.
+/// again: exactly as it was, but for the list of features it needs and which
+/// save it is.
 #[test]
 fn a_layout_as_0_1_1_wrote_it_is_restored_and_written_back_as_it_was() {
     let dir = std::env::temp_dir().join(format!("yori-app-workspace-0-1-1-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("layout.json");
-    std::fs::write(&path, AS_0_1_1_WROTE_IT).unwrap();
-    let (mut store, read) = Store::open(&path);
+    std::fs::write(dir.join(COPY_FILE), AS_0_1_1_WROTE_IT).unwrap();
+    let Opened { mut store, saved: read, .. } = Store::open(&dir);
     let mut w = Workspace::new(Keymap::defaults(Platform::Mac), read, "box".into(), Some("/home/me".into()));
     w.set_geometry(geometry());
     w.on_this_machine(MachineId::new("4f2c91d077aba91e".to_string()), "box".into());
     w.on_connected();
     w.on_sessions(vec![listed()]);
     w.on_machines(vec![dialed("build", 3, yori_client::Gives::Owner)]);
-    assert_eq!(store.save(w.saved()).unwrap(), Saving::Written { replaced: Vec::new() });
-    let mut written: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    assert_eq!(written.as_object_mut().unwrap().remove("required"), Some(serde_json::json!([])));
+    assert_eq!(store.save(w.saved()).unwrap(), Saving::Written { replaced: Vec::new(), copy_behind: None });
     let want: serde_json::Value = serde_json::from_str(AS_0_1_1_WROTE_IT).unwrap();
-    assert_eq!(written, want, "{}", serde_json::to_string_pretty(&written).unwrap());
+    for file in [STATE_FILE, COPY_FILE] {
+        let mut written: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join(file)).unwrap()).unwrap();
+        let keys = written.as_object_mut().unwrap();
+        assert_eq!(keys.remove("required"), Some(serde_json::json!([])));
+        assert!(keys.remove("save").is_some());
+        assert_eq!(keys.remove("copies").is_some(), file == STATE_FILE);
+        assert_eq!(written, want, "{file}: {}", serde_json::to_string_pretty(&written).unwrap());
+    }
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

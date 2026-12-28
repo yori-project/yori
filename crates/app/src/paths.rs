@@ -1,6 +1,6 @@
 //! Where the app keeps things: the daemon's home
 //! (`YORI_HOME`), the app's own state (`YORI_APP_HOME`: `app.sock`,
-//! `layout.json`) and the config folder (`YORI_CONFIG_HOME`:
+//! `window-state.json`) and the config folder (`YORI_CONFIG_HOME`:
 //! `settings.toml`, `keys.toml`, `themes/`). Tests set all three to
 //! scratch folders.
 //!
@@ -148,11 +148,6 @@ impl Paths {
     /// The usage report's file.
     pub fn usage(&self) -> PathBuf {
         self.app_home.join("usage.json")
-    }
-
-    /// The saved layout.
-    pub fn layout(&self) -> PathBuf {
-        self.app_home.join("layout.json")
     }
 
     /// Make the app's state folder, private to this user (0700).

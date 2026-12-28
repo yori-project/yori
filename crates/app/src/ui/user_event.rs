@@ -33,6 +33,8 @@ pub enum UserEvent {
     Mono(text::MonoFaces),
     /// How finding or fetching the font a language needs goes.
     LanguageFont(crate::model::workspace::Attempt, super::language_font::Heard),
+    /// What is wrong with saving the windows, now that it changed.
+    Saving(Option<crate::language::Said>),
     /// What the desktop said of an agent's notification.
     Notification(notify::Heard),
     /// A usage report is due: the machines are to be gathered for this round.
@@ -107,6 +109,7 @@ impl UserEvent {
             UserEvent::Fonts => "the installed fonts read",
             UserEvent::Config(_) => "the settings",
             UserEvent::Mono(_) => "the terminal font found",
+            UserEvent::Saving(_) => "how saving goes",
             UserEvent::LanguageFont(..) => "the language's font",
             UserEvent::GatherUsage(_) => "a usage report due",
             UserEvent::Browser(_) => "a browser event",

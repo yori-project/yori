@@ -49,7 +49,7 @@ impl App {
     }
 
     /// Every file of its own that holds `secret`: its log, and whatever it
-    /// wrote in its homes (`layout.json`, its settings, caches and state).
+    /// wrote in its homes (`window-state.json`, its settings, caches and state).
     /// Sockets and other files that aren't regular are passed over; so is its
     /// stand-in `yori`, which the harness wrote.
     pub fn files_holding(&self, secret: &str) -> Vec<PathBuf> {

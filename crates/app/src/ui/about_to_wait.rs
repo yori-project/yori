@@ -7,7 +7,7 @@ use crate::model::pane::{ANNOUNCED, BELL_MARK, REFUSAL_MARK};
 use std::time::{Duration, Instant};
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
 
-/// The most often `layout.json` is written.
+/// The most often `window-state.json` is written.
 const SAVE_EVERY: Duration = Duration::from_secs(1);
 
 /// How soon to try again to hand the client thread effects it had no room for.

@@ -15,7 +15,7 @@ pub struct PendingAsk {
 
 /// Ephemeral consent state for one Preview or Agent browser pane.
 ///
-/// Never persisted to `layout.json` and never granted on `BrowserMode::Browse`.
+/// Never persisted to `window-state.json` and never granted on `BrowserMode::Browse`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum AgentConsent {
     /// No agent has asked to drive this pane.

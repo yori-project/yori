@@ -1,4 +1,4 @@
-//! A new workspace, and how it restores what `layout.json` kept: the window,
+//! A new workspace, and how it restores what `window-state.json` kept: the window,
 //! the strip and the files at once, a session's tabs once this machine has
 //! listed its sessions.
 
@@ -140,7 +140,7 @@ impl Workspace {
         self.restore_browsers(saved);
     }
 
-    /// What `layout.json` kept of files: which machines show their
+    /// What `window-state.json` kept of files: which machines show their
     /// folders, hidden files, collapsed groups, and the viewer tabs, each
     /// read once its machine lists its sessions.
     fn restore_files(&mut self, saved: &Saved) {

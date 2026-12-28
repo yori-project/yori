@@ -67,7 +67,7 @@ fn the_history_opens_as_a_tab_in_its_sessions_group_once_and_closing_it_stops_he
     assert_eq!(groups.len(), 1, "in the pane's session's group: {groups:?}");
     assert_eq!(groups[0].tabs.len(), 2);
     assert!(!name.in_english().is_empty());
-    // Never in the structure, nor `layout.json`.
+    // Never in the structure, nor `window-state.json`.
     assert!(!serde_json::to_string(&w.saved()).unwrap().contains("history"), "{:?}", w.saved());
     // Opening it again goes to it.
     w.focus(pane);

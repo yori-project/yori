@@ -84,7 +84,7 @@ fn a_pin_offers_the_most_used_installed_agent_and_the_editor_installed_here() {
     assert_eq!(w.most_used_agent(&local).map(|e| e.id.as_str()), Some("yori-fake-agent-b"));
     w.started_agent(&local, "yori-fake-agent-c");
     assert_eq!(w.most_used_agent(&local).map(|e| e.id.as_str()), Some("yori-fake-agent-c"));
-    // Kept in `layout.json`, this device's own.
+    // Kept in `window-state.json`, this device's own.
     assert_eq!(w.saved().window.agent_starts[local.as_str()]["yori-fake-agent-c"], 1);
     // The editor: with no setting, the catalog's first; installed, here.
     assert_eq!(w.editor, None);

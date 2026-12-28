@@ -8,7 +8,7 @@
 //! coming (and presented through wgpu's vsync'd FIFO queue); output within
 //! 2 ms of a keypress in its pane is drawn in the next frame, never held
 //! back. With nothing changing the app wakes for nothing. The only timers
-//! run only while needed: `layout.json`'s write (at most once a second,
+//! run only while needed: `window-state.json`'s write (at most once a second,
 //! while one is due), the cursor's blink (while the window has focus and
 //! for 30 s after the last output or input), and the 1 s limit on a
 //! program holding the frame (synchronized output).
@@ -327,9 +327,10 @@ pub struct App {
     theme_pick: Option<(u64, JumpTarget)>,
     /// A terminal font being found on a thread of its own.
     mono_loading: bool,
-    /// What's wrong: at launch (`layout.json`), in the config files, with
-    /// the theme, and with the terminal font.
+    /// What's wrong: at launch (the saved state's files), with saving, in
+    /// the config files, with the theme, and with the terminal font.
     launch_problems: Vec<Said>,
+    saving_problem: Option<Said>,
     config_problems: Vec<Said>,
     theme_problems: Vec<Said>,
     font_problem: Option<Said>,

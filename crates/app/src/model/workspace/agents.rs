@@ -323,7 +323,7 @@ impl Workspace {
     }
 
     /// Count a start of agent `id` on `machine` from this device, for the
-    /// pins' most-used agent, kept in `layout.json`.
+    /// pins' most-used agent, kept in `window-state.json`.
     pub(super) fn started_agent(&mut self, machine: &MachineId, id: &str) {
         let n = self.agent_starts.entry(machine.clone()).or_default().entry(id.to_string()).or_default();
         *n = n.saturating_add(1);

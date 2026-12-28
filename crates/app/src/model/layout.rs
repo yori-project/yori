@@ -60,7 +60,7 @@ pub enum Axis {
 }
 
 impl Axis {
-    /// As `layout.json` and `state` say it.
+    /// As `window-state.json` and `state` say it.
     pub fn as_str(self) -> &'static str {
         match self {
             Axis::Right => "right",

@@ -91,7 +91,7 @@ fn a_click_on_what_a_card_says_is_a_click_on_the_card() {
 #[test]
 fn the_tab_is_never_kept_in_the_layout() {
     // A session's tab, then the worktrees tab opened and shown beside it:
-    // what `layout.json` would keep is what it kept before, to the letter.
+    // what `window-state.json` would keep is what it kept before, to the letter.
     let (mut w, local) = studio();
     w.run(Command::NewSession, &[]).unwrap();
     super::super::tests::started(&mut w);

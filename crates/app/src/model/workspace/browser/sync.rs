@@ -1,5 +1,5 @@
 //! Browser helper synchronization, tab/tree overlay placement, viewport sizing,
-//! and device-local `layout.json` save/restore.
+//! and device-local `window-state.json` save/restore.
 
 use super::NewBrowser;
 use crate::model::browser::placement::{BesideOverlay, overlay_into_node};
@@ -96,7 +96,7 @@ impl Workspace {
         }
     }
 
-    /// Serialize device-local browser panes for `layout.json` (throwaway Agent panes are never saved).
+    /// Serialize device-local browser panes for `window-state.json` (throwaway Agent panes are never saved).
     pub(in super::super) fn saved_browsers(&self) -> Vec<SavedBrowser> {
         self.browsers
             .order
@@ -106,7 +106,7 @@ impl Workspace {
             .collect()
     }
 
-    /// Restore device-local browsers from `layout.json`.
+    /// Restore device-local browsers from `window-state.json`.
     pub(in super::super) fn restore_browsers(&mut self, saved: &Saved) {
         for entry in &saved.browsers {
             self.restore_one_browser(entry);

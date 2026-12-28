@@ -44,13 +44,7 @@ pub fn run() -> Result<(), String> {
     let font_problem = (!fonts.family(text::Face::Mono).eq_ignore_ascii_case(&settings.terminal_font))
         .then(|| font_missing(&settings.terminal_font));
     let cell = fonts.cell(settings.terminal_font_size, scene::size::LINE_HEIGHT);
-    let (store, saved) = persist::Store::open(&paths.layout());
-    let mut launch_problems = Vec::new();
-    if let Some(why) = store.problem() {
-        eprintln!("yori-app: {}", Languages::english(why));
-        launch_problems.push(why.clone());
-    }
-    let saver = persist::Saver::start(store).map_err(|e| format!("starting the layout's saver: {e}"))?;
+    let (lock, persist::Opened { store, saved, said: mut launch_problems }) = open_state(&paths)?;
     let mut workspace = Workspace::new(loaded.keymap.clone(), saved, platform::machine_name(), paths.home.clone());
     note_test_started(&mut workspace);
     super::language_font::start_in(loaded.languages.clone(), &mut workspace, &mut fonts, &paths.app_home);
@@ -95,6 +89,7 @@ pub fn run() -> Result<(), String> {
     let background = std::env::var_os("YORI_APP_BACKGROUND").is_some_and(|v| v == "1");
     let event_loop = build_event_loop(background)?;
     let proxy = Arc::new(Mutex::new(event_loop.create_proxy()));
+    let saver = start_saver(store, &proxy)?;
     let server = start_automation(&paths, &proxy)?;
     wake_for_fonts(&mut fonts, &proxy);
     let config = start_config(&paths, platform, loaded.last(), &proxy)?;
@@ -203,6 +198,7 @@ pub fn run() -> Result<(), String> {
         theme_pick: None,
         mono_loading: false,
         launch_problems,
+        saving_problem: None,
         config_problems: Vec::new(),
         theme_problems,
         font_problem,
@@ -228,7 +224,7 @@ pub fn run() -> Result<(), String> {
     app.discover_mic_devices();
     event_loop.set_control_flow(ControlFlow::Wait);
     let result = event_loop.run_app(&mut app);
-    shutdown(app, result)
+    shutdown(app, result, lock)
 }
 
 fn build_event_loop(background: bool) -> Result<EventLoop<UserEvent>, String> {
@@ -237,19 +233,48 @@ fn build_event_loop(background: bool) -> Result<EventLoop<UserEvent>, String> {
     event_loop.build().map_err(|e| format!("no display: {e}"))
 }
 
-fn shutdown(mut app: App, result: Result<(), winit::error::EventLoopError>) -> Result<(), String> {
+/// The saved state, once it is this app's alone: no other writes either of
+/// its files from here until the lock is let go.
+fn open_state(paths: &Paths) -> Result<(persist::StateLock, persist::Opened), String> {
+    let lock =
+        persist::StateLock::take(&paths.app_home, persist::CLOSES_WITHIN).map_err(|elsewhere| elsewhere.to_string())?;
+    let opened = persist::Store::open(&paths.app_home);
+    for why in &opened.said {
+        eprintln!("yori-app: {}", Languages::english(why));
+    }
+    Ok((lock, opened))
+}
+
+/// The state's saver, telling the window what is wrong with saving.
+fn start_saver(store: persist::Store, proxy: &Arc<Mutex<EventLoopProxy<UserEvent>>>) -> Result<persist::Saver, String> {
+    let heard = proxy.clone();
+    persist::Saver::start(store, move |problem| {
+        send(&heard, UserEvent::Saving(problem));
+    })
+    .map_err(|e| format!("starting the saver: {e}"))
+}
+
+fn shutdown(
+    mut app: App,
+    result: Result<(), winit::error::EventLoopError>,
+    lock: persist::StateLock,
+) -> Result<(), String> {
     app.workspace.mic_turn_off(None);
     app.sync_mic();
     app.save_now();
     for thread in app.shooting.drain(..) {
         let _ = thread.join();
     }
-    // Dropping the app writes the last layout, stops the socket's threads
+    // Dropping the app writes the last save, stops the socket's threads
     // and removes it, and ends the client thread (every terminal keeps running).
     let reopen = std::mem::take(&mut app.reopen);
     let workers = std::mem::take(&mut app.panel_workers);
     drop(app);
     workers.finish();
+    // Last of all, and before "Reopen Yori" starts the new app: it reads the
+    // state, answers at the socket and runs the extensions in this one's
+    // place, so nothing of this one's may be left once it has the lock.
+    drop(lock);
     result.map_err(|e| format!("the window's event loop: {e}"))?;
     reopen.start_if_asked()
 }

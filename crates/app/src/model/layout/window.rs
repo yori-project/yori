@@ -5,7 +5,7 @@ use super::{Layout, PaneId, Tab, TabId};
 use std::fmt;
 
 /// One of the app's windows on this device: `w1`, `w2`…,
-/// made by the app and kept in `layout.json`.
+/// made by the app and kept in `window-state.json`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct WindowId(pub u32);
 
@@ -72,7 +72,7 @@ impl Layout {
         Some(id)
     }
 
-    /// A window `id` from `layout.json`, as it was (or `false` past the bound).
+    /// A window `id` from `window-state.json`, as it was (or `false` past the bound).
     pub fn open_window(&mut self, id: WindowId) -> bool {
         if self.windows.contains(&id) {
             return true;
@@ -87,7 +87,7 @@ impl Layout {
     }
 
     /// Window `from`, holding no tab yet, is `to` from now on (the first
-    /// launch's window becoming the first one `layout.json` kept).
+    /// launch's window becoming the first one `window-state.json` kept).
     pub fn rename_window(&mut self, from: WindowId, to: WindowId) {
         if from == to || self.windows.contains(&to) || self.window_of.values().any(|w| *w == from) {
             return;

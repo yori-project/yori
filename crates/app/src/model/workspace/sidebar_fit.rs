@@ -3,7 +3,7 @@
 //! where the window is narrow so the panes keep room for a narrow settings
 //! card, down to the sidebar's least, then the rail. Worked out from the
 //! choice and the window each time it's asked, never stored, so the
-//! choice `layout.json` keeps is never written over: widening the window
+//! choice `window-state.json` keeps is never written over: widening the window
 //! brings the chosen width back.
 
 use super::Workspace;

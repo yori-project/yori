@@ -479,7 +479,7 @@ fn agents_view() {
     app.until("who dropped", |s| s["agents_view"]["dropped"] == json!(["who"]));
     app.keep_away("narrow-who");
     // Quit, and open again 640 px wide: who and how long dropped, the
-    // choice kept in layout.json. (The exited agent isn't listed after a
+    // choice kept in window-state.json. (The exited agent isn't listed after a
     // relaunch: the app remembers which agent a terminal ran only while it
     // runs.)
     let layout = app.relaunch_with_windows(|w| {

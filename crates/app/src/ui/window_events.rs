@@ -31,7 +31,7 @@ impl ApplicationHandler<UserEvent> for App {
         if self.ui().surface.is_some() {
             return;
         }
-        // The front window first, then every other one `layout.json` kept; the
+        // The front window first, then every other one `window-state.json` kept; the
         // front one ends up current.
         let front = self.ui_current;
         platform::no_os_tabs(event_loop);
@@ -135,6 +135,7 @@ impl App {
             UserEvent::Fonts if self.provisional => self.redraw(),
             UserEvent::Fonts => {}
             UserEvent::Config(notice) => self.heard_config(notice),
+            UserEvent::Saving(problem) => self.heard_saver(problem),
             UserEvent::Mono(faces) => self.mono_loaded(faces),
             UserEvent::GatherUsage(round) => self.reporting.gather(round),
             _ => unreachable!("handled in user_event_in"),

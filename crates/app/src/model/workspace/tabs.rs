@@ -14,7 +14,7 @@
 //!
 //! **Two homes**: only a **shared** session's tabs
 //! are its machine's structure, as its daemon says ([`SessionView::shared`]). A
-//! solo session's are this device's own ([`Own`], kept in `layout.json`,
+//! solo session's are this device's own ([`Own`], kept in `window-state.json`,
 //! never sent): every edit is drawn and kept here at once, as soon as the
 //! terminals it names have started, never refused for a machine not
 //! answering. On going solo this device keeps the shared structure it had
@@ -80,7 +80,7 @@ pub(super) struct Pending {
 }
 
 /// A solo session's tabs and splits as this device keeps them: its own, in
-/// `layout.json`, never sent.
+/// `window-state.json`, never sent.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct Own {
     /// Its tabs, in order.
@@ -94,7 +94,7 @@ pub(super) struct Own {
     pub listed: bool,
 }
 
-/// A session's tabs in `layout.json` that a later release added, which
+/// A session's tabs in `window-state.json` that a later release added, which
 /// this release keeps there without showing.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct KeptTabs {
@@ -126,9 +126,9 @@ pub(super) struct Strip {
     pub pane_keys: HashMap<PaneId, (Place, SPaneId)>,
     /// The other way.
     pub pane_ids: HashMap<(Place, SPaneId), PaneId>,
-    /// Focus kept from `layout.json`, for tabs not drawn yet.
+    /// Focus kept from `window-state.json`, for tabs not drawn yet.
     pub focus: HashMap<(Place, STabId), SPaneId>,
-    /// The tab to show once it's drawn (from `layout.json`).
+    /// The tab to show once it's drawn (from `window-state.json`).
     pub selected: Option<(Place, STabId)>,
     /// The settings tab's id, while it's open.
     pub settings: Option<TabId>,
@@ -148,21 +148,21 @@ pub(super) struct Strip {
     /// each time it is shared.
     pub offered: BTreeSet<Place>,
     /// The window each tab not drawn yet goes to: one
-    /// made here, the window it was asked from; one from `layout.json`, the
+    /// made here, the window it was asked from; one from `window-state.json`, the
     /// window it was in.
     pub windows: HashMap<(Place, STabId), super::super::layout::WindowId>,
     /// The tab each window other than the current showed, from
-    /// `layout.json`, to show once it's drawn.
+    /// `window-state.json`, to show once it's drawn.
     pub window_selected: Vec<(super::super::layout::WindowId, Place, STabId)>,
     /// The terminals this app has asked its machine to move to a private
     /// session, until each is there or refused.
     pub going_private: Vec<super::private::GoingPrivate>,
-    /// Sessions whose layout in `layout.json` holds tabs a later release
+    /// Sessions whose layout in `window-state.json` holds tabs a later release
     /// added. Its layout is written while its session lasts, with no tab
     /// of this device's own if need be, so each write carries the kept
     /// tabs on; it goes with the session, or with its machine forgotten.
     pub kept: HashMap<Place, KeptTabs>,
-    /// Each window whose tab shown, in `layout.json`, is a kept one, and
+    /// Each window whose tab shown, in `window-state.json`, is a kept one, and
     /// the tab it showed instead once the restore was done (`None` until
     /// then): the kept one is written as its tab shown until the person
     /// shows another there.

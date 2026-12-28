@@ -1,4 +1,4 @@
-//! What a write of `layout.json` carries forward of the layout it last
+//! What a write of the saved state carries forward of the state it last
 //! read or wrote: everything a later release of its format wrote that this
 //! release doesn't understand, written back as it was.
 //!
@@ -52,7 +52,7 @@ pub(super) fn carried(mut new: Saved, last: &Saved) -> (Saved, Vec<String>) {
 struct KeptTabs(Vec<TabKey>);
 
 /// A tab's machine, session and id.
-type TabKey = (String, String, String);
+pub(super) type TabKey = (String, String, String);
 
 impl KeptTabs {
     fn of(layouts: &[SavedLayout]) -> KeptTabs {
@@ -72,7 +72,7 @@ impl KeptTabs {
 }
 
 /// An item that names a session's tab.
-trait NamesTab {
+pub(super) trait NamesTab {
     fn tab_key(&self) -> TabKey;
 }
 
@@ -266,7 +266,7 @@ fn carry_parts(node: &mut CNode, by_id: &HashMap<&str, &OtherKeys>) {
 }
 
 /// A tab's id: a kept one's as it was written, if it has one.
-fn tab_id(tab: &OrUnknown<CTab>) -> Option<&str> {
+pub(super) fn tab_id(tab: &OrUnknown<CTab>) -> Option<&str> {
     match tab {
         OrUnknown::Known(tab) => Some(&tab.id),
         OrUnknown::Unknown(value) => value.get("id").and_then(serde_json::Value::as_str),

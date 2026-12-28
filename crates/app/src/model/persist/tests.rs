@@ -1,68 +1,102 @@
-//! `layout.json`'s tests.
+//! What the saved state's files keep.
 
 use super::*;
+use std::path::PathBuf;
 
 /// A layout as 0.1.1 wrote it, every part of it set: a window, the
 /// strip's groups, the tab shown and its focus, files, a solo session's
 /// own tabs and the list of windows.
 const AS_0_1_1_WROTE_IT: &str = include_str!("../../../golden/0.1.1/layout.json");
 
-fn sample() -> Saved {
+pub(super) fn sample() -> Saved {
     serde_json::from_str(AS_0_1_1_WROTE_IT).unwrap()
 }
 
-#[test]
-fn a_layout_round_trips_through_the_file() {
-    let dir = std::env::temp_dir().join(format!("yori-app-persist-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("layout.json");
-    write(&path, &sample()).unwrap();
-    assert_eq!(load(&path), Loaded::Saved(sample()));
-    let text = std::fs::read_to_string(&path).unwrap();
-    let value: serde_json::Value = serde_json::from_str(&text).unwrap();
-    assert!(value.get("tabs").is_none(), "no part 1 tabs in this format: {text}");
-    assert_eq!(value["layouts"][0]["tabs"][0]["root"]["split"]["axis"], "down", "a solo session's own: {text}");
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+/// A folder of this test's own, gone with it.
+pub(super) struct Folder(pub PathBuf);
+
+impl Folder {
+    pub fn new(name: &str) -> Folder {
+        let dir = std::env::temp_dir().join(format!("yori-app-persist-{name}-{}", std::process::id()));
+        // One a run that was killed left.
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Folder(dir)
     }
-    std::fs::remove_dir_all(&dir).unwrap();
+
+    pub fn text(&self, file: &str) -> String {
+        std::fs::read_to_string(self.0.join(file)).unwrap()
+    }
+
+    pub fn write(&self, file: &str, text: &str) {
+        std::fs::write(self.0.join(file), text).unwrap();
+    }
+
+    pub fn has(&self, file: &str) -> bool {
+        self.0.join(file).exists()
+    }
+
+    /// What a launch now goes by.
+    pub fn read(&self) -> Option<Saved> {
+        Store::open(&self.0).saved
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A save that went as it should, nothing replaced.
+pub(super) const SAVED: Saving = Saving::Written { replaced: Vec::new(), copy_behind: None };
+
+#[test]
+fn a_layout_round_trips_through_the_files() {
+    let folder = Folder::new("round-trip");
+    assert_eq!(Store::open(&folder.0).store.save(sample()).unwrap(), SAVED);
+    assert_eq!(folder.read(), Some(sample()));
+    for file in [STATE_FILE, COPY_FILE] {
+        let text = folder.text(file);
+        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert!(value.get("tabs").is_none(), "no part 1 tabs in this format: {text}");
+        assert_eq!(value["layouts"][0]["tabs"][0]["root"]["split"]["axis"], "down", "a solo session's own: {text}");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            assert_eq!(std::fs::metadata(folder.0.join(file)).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+    }
 }
 
 #[test]
 fn the_agents_views_choices_round_trip_and_a_file_without_them_reads_the_defaults() {
     use super::super::agents_view::Order;
-    let dir = std::env::temp_dir().join(format!("yori-app-persist-agents-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("layout.json");
-    write(&path, &sample()).unwrap();
-    let Loaded::Saved(saved) = load(&path) else { panic!("{:?}", load(&path)) };
-    assert_eq!((saved.window.agents_order(), saved.window.agents_mine_only), (Order::Machine, true));
+    let folder = Folder::new("agents");
+    let choices = |saved: Option<Saved>| {
+        let window = saved.expect("it reads").window;
+        (window.agents_order(), window.agents_mine_only)
+    };
+    folder.write(COPY_FILE, &serde_json::to_string(&sample()).unwrap());
+    assert_eq!(choices(folder.read()), (Order::Machine, true));
     // The defaults aren't written; an older file (or one with a word
     // this build doesn't know) reads as by urgency, every agent.
     let mut plain = sample();
     plain.window.agents_order = None;
     plain.window.agents_mine_only = false;
-    write(&path, &plain).unwrap();
-    let text = std::fs::read_to_string(&path).unwrap();
+    let text = serde_json::to_string(&plain).unwrap();
     assert!(!text.contains("agents_order") && !text.contains("agents_mine_only"), "{text}");
-    let Loaded::Saved(saved) = load(&path) else { panic!("{:?}", load(&path)) };
-    assert_eq!((saved.window.agents_order(), saved.window.agents_mine_only), (Order::Urgency, false));
-    let odd =
-        text.replacen("\"sidebar_visible\": true", "\"sidebar_visible\": true, \"agents_order\": \"sideways\"", 1);
+    folder.write(COPY_FILE, &text);
+    assert_eq!(choices(folder.read()), (Order::Urgency, false));
+    let odd = text.replacen("\"sidebar_visible\":true", "\"sidebar_visible\":true,\"agents_order\":\"sideways\"", 1);
     assert_ne!(odd, text);
-    std::fs::write(&path, odd).unwrap();
-    let Loaded::Saved(saved) = load(&path) else { panic!("{:?}", load(&path)) };
-    assert_eq!(saved.window.agents_order(), Order::Urgency);
-    std::fs::remove_dir_all(&dir).unwrap();
+    folder.write(COPY_FILE, &odd);
+    assert_eq!(choices(folder.read()), (Order::Urgency, false));
 }
 
 #[test]
 fn a_part_1_layout_is_read_with_its_tabs_to_move() {
-    let dir = std::env::temp_dir().join(format!("yori-app-persist-part1-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("layout.json");
+    let folder = Folder::new("part1");
     let part1 = serde_json::json!({
         "version": 1,
         "window": {"width": 1200.0, "height": 800.0, "sidebar_width": 260.0, "sidebar_visible": true},
@@ -70,41 +104,43 @@ fn a_part_1_layout_is_read_with_its_tabs_to_move() {
             "first": {"pane": {"terminal": "api"}}, "second": {"pane": {"terminal": null}}}}, "focus": 1}],
         "active": 0,
     });
-    std::fs::write(&path, part1.to_string()).unwrap();
-    let Loaded::Saved(saved) = load(&path) else { panic!("{:?}", load(&path)) };
+    folder.write(COPY_FILE, &part1.to_string());
+    let saved = folder.read().expect("it reads");
     assert_eq!(saved.version, PART_1);
     assert_eq!(saved.tabs.len(), 1);
     assert!(saved.groups.is_empty() && saved.selected.is_none());
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
-fn a_layout_this_version_cant_read_is_kept_and_never_written_over() {
-    let dir = std::env::temp_dir().join(format!("yori-app-persist-kept-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("layout.json");
-    for (text, says) in [
-        ("{\"version\": 99, \"tabs\": []}", "newer Yori (version 99)"),
-        ("not json", "a layout Yori can read"),
-        ("{\"tabs\": 1}", "its version is missing or unknown"),
-    ] {
-        std::fs::write(&path, text).unwrap();
-        let (mut store, saved) = Store::open(&path);
-        assert_eq!(saved, None);
-        let why = store.problem().expect("a problem").in_english();
-        assert!(why.contains(says) && why.contains("left as it is"), "{why}");
-        assert_eq!(store.save(sample()).unwrap(), Saving::LeftAlone, "saved over it");
-        drop(Saver::start(store.clone()).unwrap());
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), text, "written over");
+fn a_file_this_version_cant_read_is_kept_and_never_written_over() {
+    let folder = Folder::new("kept");
+    let other = |file| if file == STATE_FILE { COPY_FILE } else { STATE_FILE };
+    for file in [STATE_FILE, COPY_FILE] {
+        for (text, says) in [
+            ("{\"version\": 99, \"tabs\": []}", "newer Yori (version 99)"),
+            ("not json", "a file Yori can read"),
+            ("{\"tabs\": 1}", "its version is missing or unknown"),
+        ] {
+            folder.write(file, text);
+            let Opened { mut store, saved, said } = Store::open(&folder.0);
+            assert_eq!(saved, None);
+            let why = said.first().expect("a problem").in_english();
+            assert!(why.contains(says) && why.contains("left as it is") && why.contains(file), "{why}");
+            assert_eq!(store.save(sample()).unwrap(), Saving::LeftAlone, "saved over it");
+            let saver = Saver::start(store, |_| ()).unwrap();
+            saver.save(sample());
+            drop(saver);
+            assert_eq!(folder.text(file), text, "written over");
+            assert!(!folder.has(other(file)), "nor is the other written");
+        }
+        std::fs::remove_file(folder.0.join(file)).unwrap();
     }
-    std::fs::remove_file(&path).unwrap();
-    let (store, saved) = Store::open(&path);
-    assert_eq!((saved, store.problem()), (None, None));
-    let saver = Saver::start(store).unwrap();
+    let Opened { store, saved, said } = Store::open(&folder.0);
+    assert_eq!((saved, said), (None, Vec::new()));
+    let saver = Saver::start(store, |_| ()).unwrap();
     saver.save(sample());
     drop(saver);
-    assert_eq!(load(&path), Loaded::Saved(sample()));
-    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(folder.read(), Some(sample()));
 }
 
 /// What this release writes of [`sample`]'s model, the changes view's
@@ -168,45 +204,43 @@ fn as_this_release_writes_it_back() -> Saved {
 
 #[test]
 fn what_a_later_release_wrote_that_this_one_doesnt_understand_is_written_back_as_it_was() {
-    let dir = std::env::temp_dir().join(format!("yori-app-persist-later-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("layout.json");
-    std::fs::write(&path, as_a_later_release_wrote_it().to_string()).unwrap();
-    let (mut store, read) = Store::open(&path);
+    let folder = Folder::new("later");
+    folder.write(COPY_FILE, &as_a_later_release_wrote_it().to_string());
+    let Opened { mut store, saved: read, .. } = Store::open(&folder.0);
     let read = read.expect("a later release's layout of this format reads");
     // Read as this release can: the word as its default, two tabs unshown.
     assert_eq!(read.window.diff_layout(), super::super::changes::DiffLayout::Unified);
     let shown = read.layouts[0].tabs.iter().filter_map(OrUnknown::known);
     assert_eq!(shown.map(|t| t.id.as_str()).collect::<Vec<_>>(), ["#00000000000000b2"]);
     assert_eq!(read.windows[0].selected.as_ref().map(|t| t.tab.as_str()), Some(KEPT_TAB));
-    assert_eq!(store.save(as_this_release_writes_it_back()).unwrap(), Saving::Written { replaced: Vec::new() });
-    let written: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    assert_eq!(written, as_a_later_release_wrote_it());
-    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(store.save(as_this_release_writes_it_back()).unwrap(), SAVED);
+    for file in [STATE_FILE, COPY_FILE] {
+        let mut written: serde_json::Value = serde_json::from_str(&folder.text(file)).unwrap();
+        let keys = written.as_object_mut().unwrap();
+        assert!(keys.remove("save").is_some());
+        assert_eq!(keys.remove("copies").is_some(), file == STATE_FILE);
+        assert_eq!(written, as_a_later_release_wrote_it(), "{file}");
+    }
 }
 
 #[test]
 fn a_layout_needing_a_feature_this_release_lacks_is_left_alone_and_says_which() {
-    let dir = std::env::temp_dir().join(format!("yori-app-persist-required-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("layout.json");
+    let folder = Folder::new("required");
     let mut later = as_a_later_release_wrote_it();
     later["required"] = serde_json::json!(["canvas-tabs", "tab-colours"]);
     let text = later.to_string();
-    std::fs::write(&path, &text).unwrap();
-    let (mut store, read) = Store::open(&path);
-    assert_eq!(read, None);
-    let why = store.problem().expect("a problem").in_english();
-    let said = format!(
+    folder.write(COPY_FILE, &text);
+    let Opened { mut store, saved, said } = Store::open(&folder.0);
+    assert_eq!(saved, None);
+    let want = format!(
         "{} is from a newer Yori (canvas-tabs, tab-colours), so it's left as it is and changes aren't saved",
-        path.display()
+        folder.0.join(COPY_FILE).display()
     );
-    assert_eq!(why, said);
+    assert_eq!(said.iter().map(|s| s.in_english()).collect::<Vec<_>>(), [want]);
     assert_eq!(store.save(as_this_release_writes()).unwrap(), Saving::LeftAlone);
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), text, "written over");
+    assert_eq!(folder.text(COPY_FILE), text, "written over");
     // Needing none, it reads.
     later["required"] = serde_json::json!([]);
-    std::fs::write(&path, later.to_string()).unwrap();
-    assert!(Store::open(&path).1.is_some());
-    std::fs::remove_dir_all(&dir).unwrap();
+    folder.write(COPY_FILE, &later.to_string());
+    assert!(folder.read().is_some());
 }

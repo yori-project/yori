@@ -74,7 +74,7 @@ fn a_solo_sessions_tabs_are_this_devices_own_kept_at_once_never_sent_and_kept_wh
     w.close_pane(new).unwrap();
     sends_nothing(&raw(&mut w));
     assert_eq!(shown(&w, "api"), [["api-1"]]);
-    // In `layout.json`, and back from it at the next launch, its other
+    // In `window-state.json`, and back from it at the next launch, its other
     // terminal (known here) not placed again.
     let saved = w.saved();
     let kept: Vec<&str> = saved.layouts.iter().map(|l| l.session.as_str()).collect();
@@ -359,7 +359,7 @@ fn an_owner_takes_a_shared_sessions_pane_private_and_it_lands_in_a_tab_of_its_ow
     w.on_moved_private(op, Ok(SessionId::new("api-2")));
     assert_eq!(shown(&w, "api-2"), [vec!["api-2"]]);
     assert_eq!(w.lifts(two), Ok(Lift::Own));
-    assert!(w.saved().layouts.iter().any(|l| l.session == "api-2"), "kept in layout.json");
+    assert!(w.saved().layouts.iter().any(|l| l.session == "api-2"), "kept in window-state.json");
     // A tab's only pane never goes private:
     // neither lifted for it nor asked of its machine.
     for alone in [pane_of(&w, "api-1"), pane_of(&w, "api-3")] {

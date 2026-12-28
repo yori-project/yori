@@ -1217,7 +1217,7 @@ fn the_settings_tab_opens_once_isnt_split_or_kept_and_closes_like_a_pane() {
     assert_eq!(w.layout.tabs().len(), 2);
     assert_eq!(w.tab_title(w.layout.active().unwrap().id).in_english(), "Settings");
     assert!(w.run(Command::SplitRight, &[]).unwrap_err().in_english().contains("can't be split"));
-    assert_eq!((w.saved().groups.len(), w.saved().selected), (1, None), "not kept in layout.json");
+    assert_eq!((w.saved().groups.len(), w.saved().selected), (1, None), "not kept in window-state.json");
     assert!(w.groups().last().is_some_and(|g| g.place.is_none() && g.label.is_none()), "after every group");
     // Again: the same tab.
     w.run(Command::SelectTab(1), &[]).unwrap();
@@ -1776,7 +1776,7 @@ fn a_part_1_layout_moves_into_the_sessions_structures_once() {
     // format is left alone, never written over.
     let dir = std::env::temp_dir().join(format!("yori-app-migrate-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("layout.json");
+    let path = dir.join(super::super::persist::COPY_FILE);
     let t56 = serde_json::json!({
         "version": 1,
         "window": {"width": 1200.0, "height": 800.0, "sidebar_width": 280.0, "sidebar_visible": true,
@@ -1786,17 +1786,18 @@ fn a_part_1_layout_moves_into_the_sessions_structures_once() {
         "active": 0,
     });
     std::fs::write(&path, t56.to_string()).unwrap();
-    let (mut store, read) = super::super::persist::Store::open(&path);
+    let super::super::persist::Opened { mut store, saved: read, .. } = super::super::persist::Store::open(&dir);
     let read = read.expect("an older format 1 file reads");
     assert_eq!((read.version, read.tabs.len()), (super::super::persist::PART_1, 1));
     let w56 = connected(Some(read), vec![structured("api", &["api-1"], &[])]);
     assert_eq!(w56.machines.star, Some(MachineId::of(&fp(3))));
     assert!(w56.machines.collapsed.contains(&MachineId::of(&fp(4))));
     assert!(matches!(store.save(w56.saved()).unwrap(), Saving::Written { .. }));
-    assert_eq!(super::super::persist::load(&path), super::super::persist::Loaded::Saved(w56.saved()));
+    assert_eq!(super::super::persist::Store::open(&dir).saved, Some(w56.saved()));
+    std::fs::remove_file(dir.join(super::super::persist::STATE_FILE)).unwrap();
     std::fs::write(&path, "{\"version\": 9, \"window\": {}}").unwrap();
-    let (mut store, read) = super::super::persist::Store::open(&path);
-    assert!(read.is_none() && store.problem().is_some_and(|p| p.in_english().contains("newer Yori")));
+    let super::super::persist::Opened { mut store, saved: read, said } = super::super::persist::Store::open(&dir);
+    assert!(read.is_none() && said.first().is_some_and(|p| p.in_english().contains("newer Yori")));
     assert_eq!(store.save(after).unwrap(), Saving::LeftAlone, "never written over");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"version\": 9, \"window\": {}}");
     std::fs::remove_dir_all(&dir).unwrap();
@@ -2474,7 +2475,7 @@ fn a_session_on_another_machine_opens_there_and_its_splits_start_there() {
         panic!("{effects:?}")
     };
     assert_eq!((machine, what.session.as_ref().map(|s| s.as_str())), (&build, Some("deploy")));
-    // Its tab isn't kept in this device's layout.json (it comes back
+    // Its tab isn't kept in this device's window-state.json (it comes back
     // from build's structure).
     assert!(w.saved().tabs.iter().all(|t| !matches!(&t.root, SavedNode::Split { .. })), "{:?}", w.saved().tabs);
     // Named, on build; and an id no machine lists is refused.
@@ -2748,7 +2749,7 @@ fn a_removed_members_tabs_are_this_devices_alone_closed_at_once_sending_nothing_
     assert!(!effects.iter().any(|e| matches!(e, Effect::Arrange { .. })), "{effects:?}");
     assert_eq!(pair_panes(&w), [panes[0].clone()]);
     assert!(w.saved().layouts.iter().any(|l| l.session == "pair"), "kept while a tab shows it");
-    // The last one too: its copy goes from `layout.json`.
+    // The last one too: its copy goes from `window-state.json`.
     w.close_pane(panes[0][0].0).unwrap();
     let effects = w.take_effects();
     assert!(!effects.iter().any(|e| matches!(e, Effect::Arrange { .. })), "{effects:?}");

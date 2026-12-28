@@ -144,7 +144,7 @@ impl Layout {
         id
     }
 
-    /// A tab of `root` at the end, as `layout.json` restores them.
+    /// A tab of `root` at the end, as `window-state.json` restores them.
     pub fn push_tab(&mut self, root: Node, focus: PaneId) -> TabId {
         let id = self.new_tab_id();
         self.tabs.push(Tab { id, root, focus });

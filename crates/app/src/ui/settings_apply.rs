@@ -133,16 +133,28 @@ impl App {
         }
         self.theme_problems = problems;
         self.workspace.blocks = blocks::yori(&super::chrome::look_numbers(&self.theme));
-        let mut all = self.launch_problems.clone();
-        all.extend(self.config_problems.iter().cloned());
-        all.extend(self.theme_problems.iter().cloned());
-        all.extend(self.font_problem.iter().cloned());
-        self.workspace.problems = all;
+        self.list_problems();
         self.workspace.set_screen_setup(self.screen_setup());
         self.workspace.refresh_jump();
         self.measure();
         self.rebuild();
         self.redraw_all();
+    }
+
+    /// What is wrong with saving the windows changed: `None` once nothing is.
+    pub(super) fn heard_saver(&mut self, problem: Option<Said>) {
+        self.saving_problem = problem;
+        self.list_problems();
+    }
+
+    /// Everything that's wrong, for the sidebar's footer.
+    fn list_problems(&mut self) {
+        let mut all = self.launch_problems.clone();
+        all.extend(self.saving_problem.iter().cloned());
+        all.extend(self.config_problems.iter().cloned());
+        all.extend(self.theme_problems.iter().cloned());
+        all.extend(self.font_problem.iter().cloned());
+        self.workspace.problems = all;
     }
 
     /// How every pane's screen is set up now.

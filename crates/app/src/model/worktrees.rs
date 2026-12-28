@@ -3,7 +3,7 @@
 //! repository with its size on disk, the selected one's files and diffs,
 //! and Clean up. One tab per machine ("studio ·
 //! worktrees"), this device's own: never in a structure nor in
-//! `layout.json`, as the changes view.
+//! `window-state.json`, as the changes view.
 //!
 //! The list is the daemon's (`Client::worktrees`): the app runs no git to
 //! list worktrees and works none of their facts out (D27). Only the

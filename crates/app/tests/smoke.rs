@@ -1390,13 +1390,13 @@ impl Smoke {
         assert!(status.success(), "yori-app exited with {status}; its log:\n{}", self.log());
     }
 
-    /// Quit, apply `edit` to every window `layout.json` keeps (the front
+    /// Quit, apply `edit` to every window `window-state.json` keeps (the front
     /// window's size and sidebar as format 2 has them, and each window's
     /// own in format 3), and launch again, so each window
     /// opens as edited. Returns the file as the app wrote it.
     fn relaunch_with_windows(&mut self, edit: impl Fn(&mut Value)) -> Value {
         self.quit();
-        let path = self.app_home.join("layout.json");
+        let path = self.app_home.join("window-state.json");
         let written: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         let mut layout = written.clone();
         edit(&mut layout["window"]);
@@ -2442,7 +2442,7 @@ fn bar_dot(p: &Value) -> (f64, f64) {
     (c.0 + c.2 + 8.0 + 4.0, c.1 + c.3 / 2.0)
 }
 
-/// Wait until `layout.json` keeps this device's own tabs of `session` (a
+/// Wait until `window-state.json` keeps this device's own tabs of `session` (a
 /// solo session's) as `done` wants them, each tab its id
 /// and its panes' terminals: what it kept then.
 fn until_kept(
@@ -2460,8 +2460,8 @@ fn until_kept(
             }
         }
     }
-    let path = app.app_home.join("layout.json");
-    wait_until(WAIT, &format!("layout.json to keep {session}'s tabs so"), || {
+    let path = app.app_home.join("window-state.json");
+    wait_until(WAIT, &format!("window-state.json to keep {session}'s tabs so"), || {
         let saved: Value =
             std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         let kept: Vec<(String, Vec<String>)> = saved["layouts"]
@@ -3021,7 +3021,7 @@ fn tabs() {
     assert_eq!(after, vec![ids[1].as_str(), ids[0].as_str(), ids[2].as_str()]);
     assert_eq!(s["active_tab"], ids[0].as_str(), "the dragged tab is shown");
     // Its session is solo: the move is this device's own, kept in
-    // `layout.json`, and its machine keeps no tabs of it.
+    // `window-state.json`, and its machine keeps no tabs of it.
     let session = s["tabs"][0]["session"].as_str().unwrap().to_string();
     let order: Vec<String> = (0..2).map(|i| s["tabs"][i]["structure"].as_str().unwrap().to_string()).collect();
     until_kept(&app, &session, |kept| kept.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>() == order);
@@ -3873,7 +3873,7 @@ fn watch() {
 }
 
 /// Relaunch: from a part 1 `layout.json` (format 1), whose tab becomes
-/// its solo session's layout on this device, kept in the file in this
+/// its solo session's layout on this device, kept in `window-state.json` in this
 /// format and never sent; then quit and
 /// reopen: the tabs come back from the file with their terminals still
 /// running, and one that ended meanwhile shows its last screen and says it
@@ -3920,7 +3920,7 @@ fn relaunch() {
     let kept = until_kept(&app, session.as_str(), |kept| kept.len() == 1);
     assert_eq!(kept[0].1, [one.as_str().to_string(), two.as_str().to_string()], "both side by side");
     machine_keeps_no_tabs_of(&mut app, session.as_str());
-    let saved = wait_until(WAIT, "layout.json written again", || {
+    let saved = wait_until(WAIT, "layout.json written again, the copy of the state", || {
         let saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         if saved["version"] == 3 { Ok(saved) } else { Err(saved) }
     });

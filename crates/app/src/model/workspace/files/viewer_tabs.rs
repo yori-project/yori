@@ -264,7 +264,7 @@ impl Workspace {
     }
 
     /// `machine` listed its sessions: viewers of it waiting for it (from
-    /// `layout.json`, or failed while it wasn't reached) are read now.
+    /// `window-state.json`, or failed while it wasn't reached) are read now.
     pub(in super::super) fn read_waiting_viewers(&mut self, machine: &MachineId) {
         if self.refused_on(machine).is_some() {
             return;

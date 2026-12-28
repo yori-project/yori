@@ -182,7 +182,7 @@ pub struct Workspace {
     /// The home folder new sessions start in, and `~` stands for.
     pub home: Option<PathBuf>,
     /// What's wrong in the files the person edits (`settings.toml`,
-    /// `keys.toml`, a theme, `layout.json`), shown until they're fixed.
+    /// `keys.toml`, a theme, `window-state.json`), shown until they're fixed.
     pub problems: Vec<Said>,
     /// Where typing is drawn before its echo (`local_echo`).
     pub local_echo: LocalEcho,
@@ -275,14 +275,14 @@ pub struct Workspace {
     pub diff_layout: super::changes::DiffLayout,
     /// Each session history tab's pane and its state:
     /// panes of the layout with no terminal, each a tab in its session's
-    /// group, this device's own (never in a structure, nor `layout.json`).
+    /// group, this device's own (never in a structure, nor `window-state.json`).
     pub history: BTreeMap<PaneId, super::history::View>,
     /// The panes a history tab's Resume started, each with
     /// that tab's pane, until its terminal starts or is refused.
     resumes: BTreeMap<PaneId, PaneId>,
     /// Each machine's worktrees as last listed, and the worktrees tabs
     /// open, by pane: this device's own, never in a structure
-    /// nor in `layout.json`.
+    /// nor in `window-state.json`.
     pub worktrees: super::worktrees::Tabs,
     /// Each shown pane's branch and diff, and when they're read again
     /// ([`bar`]).
@@ -309,7 +309,7 @@ pub struct Workspace {
     /// Global focus-following microphone pass-through state (M10i).
     pub mic: super::mic::MicModel,
     /// How many times each catalog agent was started on each machine from
-    /// this device (`layout.json`): a pin's most-used agent.
+    /// this device (`window-state.json`): a pin's most-used agent.
     pub agent_starts: BTreeMap<MachineId, BTreeMap<String, u32>>,
     /// The editor a pin's quick action opens (the `editor` setting):
     /// `None` for the catalog's first editor.
@@ -370,9 +370,9 @@ pub struct Workspace {
     pub chats: super::chat::Chats,
     /// Read-only log cache for helper shells viewed in the side panel.
     pub shells_cache: super::shells::ShellsCache,
-    /// First-launch quick start guide still pending until dismissed (`layout.json`).
+    /// First-launch quick start guide still pending until dismissed (`window-state.json`).
     pub quick_start_pending: bool,
-    /// Whether this device has asked the user to choose a preferred agent (`layout.json`).
+    /// Whether this device has asked the user to choose a preferred agent (`window-state.json`).
     pub preferred_agent_asked: bool,
 }
 
