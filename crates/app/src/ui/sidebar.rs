@@ -18,13 +18,14 @@ mod terminal_row;
 
 use super::canvas::Canvas;
 use super::files::inline_field;
-use super::scene::{Item, Look, Scene, Target, baseline};
+use super::scene::{Hit, Item, Look, Scene, Target, baseline};
 use super::section_label::{self, Label};
 use super::sidebar_card;
 use super::text::{Face, Fonts};
 use crate::language::Shown;
 use crate::language::messages::sidebar;
 use crate::language::{Said, Theirs};
+use crate::model::blocks::{self, Places, Spot};
 use crate::model::layout::Rect;
 use crate::model::machines::MachineView;
 use crate::model::sidebar::{self as rows, Row};
@@ -40,82 +41,111 @@ use std::time::SystemTime;
 pub(super) use terminal_row::group_colour;
 use terminal_row::{agent_row, terminal_row};
 
-/// The rail's width.
-pub const RAIL: f32 = 44.0;
-
-/// Below this, dragging the sidebar's edge snaps it to the rail.
-pub const SNAP_TO_RAIL: f32 = 160.0;
 pub(super) fn text(s: &mut Scene, x: f32, baseline: f32, face: Face, size: f32, colour: Rgba, text: impl Into<Shown>) {
     s.items.push(Item::Text { x, baseline, face, size, spacing: 0.0, colour, text: text.into() });
 }
 
-/// The full sidebar.
+/// The full sidebar: the machines' rows and the agents', each scrolled in
+/// its own part of the column, and the column's own logo, note and footer.
 pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
-    let ui = &look.theme.ui;
-    let sw = w.sidebar_shown().width().unwrap_or(w.win().sidebar_width);
-    let height = w.win().window.1;
-    let card = super::chrome::sidebar_card(w, look.theme);
-    // padding: 12px 8px 10px 10px; floating, the rows' fills 6 px in from
-    // the card's sides, so their icons and words, the labels, the logo and
-    // the avatar all start 12 px in.
-    let (left, right) = sidebar_card::rows_span(card, sw);
-
-    let now = SystemTime::now();
-    // The machines' rows from the top, the agents panel at the foot, each
-    // scrolled on its own.
-    let split = rows::split(w, height);
-    let (placed, total) = rows::rows(w);
-    let view = Rect::new(0.0, sidebar_top::rows_top(w), sw, split.machines);
-    let first = s.hits.len();
-    let machines = MachineRows { placed: &placed, total, view, span: (left, right) };
-    draw_machine_rows(Canvas { s, look, fonts }, w, machines);
-    let agents_first = s.hits.len();
-    let (agent_rows, agents_total) = rows::agent_rows(w);
-    let label_h = rows::AGENTS_LABEL;
-    let aview = Rect::new(0.0, split.agents_top + label_h, sw, (split.agents - label_h).max(0.0));
-    let ascroll = w.win().agents_scroll.clamp(0.0, (agents_total - label_h - aview.h).max(0.0));
-    // Its rows and their Working / Idle / Done headings; its own label is
-    // drawn over them, fixed, after.
-    for p in agent_rows.iter().filter(|p| !matches!(p.row, Row::Section(_))) {
-        draw_row(s, w, look, fonts, p, aview.y + p.y - label_h - ascroll, aview, (left, right), now);
-    }
-    // What scrolled out of each view is covered, and nothing there takes a
-    // click: the empty band above (under macOS's window buttons), the
-    // agents' label and the footer go over it.
-    let whole = Rect::new(0.0, 0.0, sw, height);
-    sidebar_card::cover_scrolled_out(
-        s,
-        look,
-        card,
-        whole,
-        [(0.0, view.y), (view.bottom(), aview.y), (aview.bottom(), height)],
-    );
-    let clip = |h: &mut super::scene::Hit, v: Rect| {
-        let top = h.rect.y.max(v.y);
-        let bottom = h.rect.bottom().min(v.bottom());
-        h.rect = Rect::new(h.rect.x, top, h.rect.w, (bottom - top).max(0.0));
-    };
-    for h in &mut s.hits[first..agents_first] {
-        clip(h, view);
-    }
-    for h in &mut s.hits[agents_first..] {
-        clip(h, aview);
-    }
-    if let Some(label) = agent_rows.first() {
-        draw_row(s, w, look, fonts, label, split.agents_top, Rect::new(0.0, 0.0, sw, height), (left, right), now);
+    let Some(column) = s.places.spot(blocks::SIDEBAR) else { return };
+    let span = sidebar_card::rows_span(column.content);
+    let views = ListViews::of(&s.places);
+    draw_machines(&mut Canvas { s, look, fonts }, w, views.machines, span);
+    let (agents, total) = rows::agent_rows(w);
+    let label = agents.first();
+    let listed = AgentRows { rows: agents.get(1..).unwrap_or_default(), total, view: views.agents, span };
+    draw_agents(&mut Canvas { s, look, fonts }, w, listed);
+    // What scrolled out of each view is covered: the empty band above
+    // (under macOS's window buttons), the agents' label and the footer go
+    // over it.
+    sidebar_card::cover_scrolled_out(s, look, column, views.between(column.slot));
+    if let Some(label) = label {
+        let y = views.agents.y - rows::AGENTS_LABEL;
+        draw_row(s, w, look, fonts, label, y, column.slot, span, SystemTime::now());
     }
     // Where a pin or group dragged would go between rows.
     if let Some(line) = look.files.line {
-        s.rect(line, ui.accent, 1.0);
+        s.rect(line, look.theme.ui.accent, 1.0);
     }
     // The empty band above the rows, level with the tab strip and under
     // macOS's window buttons, moves the window.
-    s.unnamed_area(Rect::new(0.0, 0.0, sw, view.y), Target::MoveWindow);
-    super::logo::sidebar(s, w, look, fonts, left..right);
-    let foot = sidebar_card::foot(card, height, super::footer::HEIGHT);
-    let footer = Rect::new(left, foot, right - left, super::footer::HEIGHT);
+    let top = sidebar_top::rows_top(w, &s.places);
+    s.unnamed_area(Rect { h: top, ..column.slot }, Target::MoveWindow);
+    super::logo::sidebar(s, w, look, fonts, span.0..span.1);
+    let foot = sidebar_card::foot(column.content, super::footer::HEIGHT);
+    let footer = Rect::new(span.0, foot, span.1 - span.0, super::footer::HEIGHT);
     note::draw(s, w, look, fonts, footer);
     super::footer::draw(s, w, look, fonts, footer);
+}
+
+/// Where the sidebar's lists show their rows, as wide as the column.
+struct ListViews {
+    machines: Rect,
+    /// Under its label. Empty at the machines' foot with no agents.
+    agents: Rect,
+}
+
+impl ListViews {
+    fn of(places: &Places) -> ListViews {
+        let view = |spot: Spot| Rect { y: spot.content.y, h: spot.content.h, ..spot.slot };
+        let machines = places.spot(blocks::MACHINES);
+        let foot = machines.map(|m| Rect { y: m.slot.bottom(), h: 0.0, ..m.slot });
+        let agents = places.spot(blocks::AGENTS).map(view).or(foot).unwrap_or_default();
+        let label = rows::AGENTS_LABEL;
+        ListViews {
+            machines: machines.map(view).unwrap_or_default(),
+            agents: Rect { y: agents.y + label, h: (agents.h - label).max(0.0), ..agents },
+        }
+    }
+
+    /// The bands of `column` over, between and under them.
+    fn between(&self, column: Rect) -> [(f32, f32); 3] {
+        let (first, last) = match self.machines.y <= self.agents.y {
+            true => (self.machines, self.agents),
+            false => (self.agents, self.machines),
+        };
+        [(column.y, first.y), (first.bottom(), last.y), (last.bottom(), column.bottom())]
+    }
+}
+
+/// The machines' rows in `view`, `span` their left and right edges.
+fn draw_machines(c: &mut Canvas, w: &Workspace, view: Rect, span: (f32, f32)) {
+    let first = c.s.hits.len();
+    let (placed, total) = rows::rows(w);
+    let machines = MachineRows { placed: &placed, total, view, span };
+    draw_machine_rows(Canvas { s: c.s, look: c.look, fonts: c.fonts }, w, machines);
+    clip_hits(&mut c.s.hits[first..], view);
+}
+
+/// The agents' rows and their headings, and where they are drawn.
+struct AgentRows<'a> {
+    rows: &'a [rows::Placed],
+    /// Their height together, their label's included.
+    total: f32,
+    view: Rect,
+    span: (f32, f32),
+}
+
+fn draw_agents(c: &mut Canvas, w: &Workspace, agents: AgentRows) {
+    let AgentRows { rows: listed, total, view, span } = agents;
+    let first = c.s.hits.len();
+    let label = rows::AGENTS_LABEL;
+    let scroll = w.win().agents_scroll.clamp(0.0, (total - label - view.h).max(0.0));
+    let now = SystemTime::now();
+    for p in listed {
+        draw_row(c.s, w, c.look, c.fonts, p, view.y + p.y - label - scroll, view, span, now);
+    }
+    clip_hits(&mut c.s.hits[first..], view);
+}
+
+/// Nothing out of `view` takes a click.
+fn clip_hits(hits: &mut [Hit], view: Rect) {
+    for hit in hits {
+        let top = hit.rect.y.max(view.y);
+        let bottom = hit.rect.bottom().min(view.bottom());
+        hit.rect = Rect::new(hit.rect.x, top, hit.rect.w, (bottom - top).max(0.0));
+    }
 }
 
 /// The machines' rows as laid out, and where they are drawn.

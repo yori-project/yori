@@ -9,7 +9,7 @@ use super::super::scene::{Hit, Target};
 use super::super::sidebar_drop::DropHighlight;
 use super::Editing;
 use super::inline_field;
-use super::pin_row::{draw_placed, place_buttons, push_placed_hits};
+use super::pin_row::{ButtonsRow, draw_placed, place_buttons, push_placed_hits};
 use super::tree_entry::{Entry, Lit, entry_x};
 use crate::language::Theirs;
 use crate::language::messages::files;
@@ -57,7 +57,8 @@ pub(super) fn entry_row(c: &mut Canvas, w: &Workspace, row: Rect, e: &EntryRow, 
     let target = Target::Entry { at: e.at.clone(), folder: e.folder };
     let row_menu_open = w.row_has_quick_menu(&action_row);
     let more_open = w.win().quick_more.as_ref().is_some_and(|m| m.from == MoreAnchor::Row(action_row.clone()));
-    let placed = place_buttons(w, &action_row, r, e.name, &on);
+    let buttons = ButtonsRow { row: &action_row, rect: r, name: e.name, on: &on };
+    let placed = place_buttons(w, &c.s.places, buttons);
     let hovered = row_menu_open
         || c.look.hover.as_ref() == Some(&target)
         || placed.0.iter().any(|s| c.look.hover.as_ref() == Some(&s.target));

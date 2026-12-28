@@ -113,6 +113,7 @@ mod sidebar_card;
 mod sidebar_drop;
 pub(crate) mod sidebar_menu;
 mod sidebar_ops;
+mod sidebar_pointer;
 mod snippets;
 pub mod sound;
 pub mod sshcard;

@@ -8,10 +8,14 @@ use super::pane_card::{Place, empty, pane_card};
 use super::pane_overlays::prompt_card;
 use super::tab_strip::tab_strip;
 use super::{Look, Scene, Target, geometry};
+use crate::model::blocks;
 use crate::model::layout::{PaneId, Rect};
 use crate::model::workspace::{Geometry, Prompt, Workspace};
 use crate::ui::chrome;
 use crate::ui::text::Fonts;
+
+/// How far each side of the sidebar's edge it is held.
+const EDGE_REACH: f32 = 3.0;
 
 /// A frame being built: the model, how it looks, and where everything
 /// goes.
@@ -25,13 +29,13 @@ pub(in crate::ui) struct Frame<'a> {
 pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
     let ui = &look.theme.ui;
     let clear = look.theme.chrome.as_ref().map_or(ui.window, |c| c.desk);
-    let mut s = Scene { size: w.win().window, clear, ..Scene::default() };
+    let mut s = Scene { size: w.win().window, clear, places: w.places(), ..Scene::default() };
     let g = match w.win().geometry {
         Some(g) => g,
         None => geometry(w, look.theme, look.cell),
     };
     chrome::sidebar(&mut s, w, look, fonts);
-    chrome::in_strip_look(look, |strip_look| tab_strip(&mut s, w, strip_look, fonts, &g));
+    chrome::in_strip_look(look, |strip_look| tab_strip(&mut s, w, strip_look, fonts));
     let rects = w.pane_rects();
     if rects.is_empty() {
         empty(&mut s, w, look, fonts, &g);
@@ -50,11 +54,15 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
             s.unnamed_area(d.rect, Target::Divider(d.path, d.axis));
         }
     }
-    let edge = chrome::sidebar_extent(w, look.theme);
-    s.unnamed_area(Rect::new(edge - 3.0, 0.0, 6.0, w.win().window.1), Target::SidebarEdge);
+    // It crosses into the slot beside the sidebar's, so it is easy to hold.
+    if let Some(edge) = s.places.edge(blocks::SIDEBAR) {
+        s.unnamed_area(Rect::new(edge - EDGE_REACH, 0.0, 2.0 * EDGE_REACH, w.win().window.1), Target::SidebarEdge);
+    }
     lifted_pane(&mut s, w, look, fonts, &rects);
     lifted_tab_out(&mut s, w, look, fonts);
-    super::super::panel::draw(&mut s, &w.win().panel, look, fonts);
+    if let Some(extension) = s.places.spot(blocks::EXTENSION) {
+        super::super::panel::draw(&mut s, &w.win().panel, extension.slot, look, fonts);
+    }
     super::super::panel::warning(&mut s, look, fonts, w.win().message.as_ref());
     over_panes(&mut s, fonts, &frame, &rects);
     super::super::panel::extensions::enlarged(&mut s, &w.win().panel, look, fonts);

@@ -1,0 +1,319 @@
+# Gate M5x: Layouts
+
+Status: **Locked** (2026-12-28)
+Owner sign-off: the owner, 2026-12-28 (Q1, Q2, Q5, Q6, Q7, Q10, Q14 and Q17 in
+their own words; the rest locked as recommended)
+
+See [../stage-gates.md](../stage-gates.md) for how gates work.
+
+## Goal
+
+A person can change how Yori's whole window is arranged, by picking a layout,
+editing one in Settings, or editing a file that applies as it is saved. The
+sidebar can go on the right, the agents can have a column of their own, the
+tabs can go at the foot, or everything but the terminals can go away. One
+layout can suit busy work across many agents and another a single terminal,
+and switching between them ends nothing. A layout that is wrong never leaves
+a person without a way back.
+
+**The rule for this gate** (owner, 2026-12-28): a person is limited by their
+imagination, not by Yori. The layout and theme Yori ships are the owner's own
+taste. They are a default and never a limit: a part someone doesn't use can
+go, and no question here is answered with "people wouldn't want that". The
+only limits are those that keep the app running and a layout from running
+code.
+
+This gate builds the arrangement. The panel API, in a gate of its own after
+this one, builds what else can be put in it.
+
+## In scope
+
+- **T5x.1 Blocks, with no visible change.** One place works out every block's
+  rectangle from a tree. Drawing, clicks, scrolling, drags and the automation
+  socket's `state` all use it. The sidebar's machines and agents become
+  blocks of their own, as do the tabs, the panes, chat, helper shells and the
+  open extension.
+- **T5x.2 Layout files.** The format, its checks, applying a file as it is
+  saved, the reset key, switching, and the shipped layouts.
+- **T5x.3 The look.** Images, gradients, fonts, borders, shadows and
+  see-through terminals and windows, for the whole window or one block.
+- **T5x.4 Inside the blocks.** Which pieces the pane bar, the sidebar and the
+  tab strip show, and in what order.
+- **T5x.5 Settings → Layouts.** Pick, duplicate, edit and reset a layout,
+  writing the same file a person would.
+
+## Explicitly out
+
+- Scripts or mods of any kind (Q2).
+- New extension abilities: live data, commands, several extensions open at
+  once, a named extension in a block. The panel API's gate settles them.
+- A gallery for sharing layouts.
+- Changes to the daemon, the protocol or a shared session's structure.
+- How a tab's panes are split: a layout says where the panes go as a whole,
+  and how each is framed.
+- Custom shaders: they are code. The panel API's gate takes them up.
+
+## Questions
+
+### Q1. Does this come ahead of the rest of M10?
+
+D15 puts general views last.
+
+- **Proposal:** Yes for layouts. The panel API follows in its own gate.
+- **Alternatives:** A) Wait for M10 (the window's fixed order spreads to more
+  code first).
+- **Owner's answer:** Yes (2026-12-28). The panel API is worked on after this.
+- **Proven by:** the roadmap's order.
+
+### Q2. How do people add things a layout can't: scripts, or extensions?
+
+- **Proposal:** Extensions only. A layout is data and never runs anything.
+- **Alternatives:** A) Unsandboxed scripts (quick to write, but one would
+  reach every machine its person can).
+- **Owner's answer:** Extensions only, no mods (2026-12-28). A better-scoped
+  panel API together with layouts is to give the same freedom, with security
+  and strong links into the app.
+- **Proven by:** a layout file has no field that names a program, a script or
+  an address (a test of the format).
+
+### Q3. What is it called, and where does it live?
+
+"Layout" isn't in the vocabulary, but the docs use it loosely for a tab's
+splits, and `layout.json` holds the window's saved state.
+
+- **Proposal:** **Layout** means only this. Each is a folder in the config
+  folder, `layouts/<name>/`, holding `layout.json` and the images and fonts
+  it uses, so a layout is copied or shared whole. The docs say "splits" or
+  "structure" for the other meaning, and the app's saved state moves from
+  `layout.json` to `window-state.json`, so no name means two files.
+- **Alternatives:** A) A new word such as "arrangement" (no clash, but not
+  the word people look for).
+- **Owner's answer:** As proposed (2026-12-28).
+- **Proven by:** the vocabulary's entry.
+
+### Q4. JSON or TOML?
+
+Yori's other config files are TOML.
+
+- **Proposal:** JSON, with a schema shipped beside it. A layout is a deep
+  tree, which TOML writes badly, and a schema lets editors and agents check
+  one as they write it.
+- **Alternatives:** A) TOML (one format everywhere, and comments; nested
+  blocks are hard to read).
+- **Owner's answer:** As proposed (2026-12-28).
+- **Proven by:** every shipped layout passes the schema and the app's own
+  reader, and a file that breaks a rule fails both.
+
+### Q5. What can a tree hold?
+
+- **Proposal:** `row`, `column` and `stack` (one child shown at a time),
+  blocks floating over any of them, and these blocks: `machines`, `files`,
+  `agents`, `tabs`, `panes`, `terminal` (one terminal: a chosen one, or the
+  agent picked in `agents`), `chat`, `shells`, `extension`, `account`
+  (settings, Add machine) and `empty` (only its look). **None is required,
+  and any may appear more than once.** Each node may have an id, a size, a
+  least and a most, `hidden`, a gap, padding, and whether its edge can be
+  dragged. The bounds only stop a file from hanging the app: 1,000 nodes, 32
+  deep, 4 MiB. `extension` holds whichever extension is open, until the panel
+  API lets it name one.
+- **Alternatives:** A) A few fixed slots, such as left, right and foot
+  (can't express most layouts). B) Require the panes, and each block at most
+  once (rules out an agent viewer).
+- **Owner's answer:** No tabs, no machines, no
+  files or only agents must all be possible; the blocks as proposed
+  (2026-12-28).
+- **Proven by:** S-242 (an agent viewer with no tabs, machines or panes) and
+  S-243 (a single view of splits and nothing else).
+
+### Q6. How much of the look belongs to a layout?
+
+- **Proposal:** All of it, for the window or any one block, the nearest node
+  winning: the theme or any colour in it; gradients and background images;
+  terminal, interface and heading fonts, with size, weight, line height and
+  cell width, from the system or the layout's folder; borders, corners,
+  shadows and pane frames; see-through terminals over a background; a
+  see-through or blurred window where the system can; and hiding the system's
+  title bar. Images may be animated: they stop while the window is hidden,
+  and cost nothing in a layout without one. What a layout leaves out comes
+  from settings.
+- **Alternatives:** A) A theme, spacing and still images only. B) Arrangement
+  only.
+- **Owner's answer:** As much as possible, background images and fonts
+  included (2026-12-28).
+- **Proven by:** a layout using every field, compared with its approved shot,
+  and switching back returns the exact first look.
+
+### Q7. What can a layout never hide?
+
+- **Proposal:** Nothing. Any block or piece can go, among them who is driving,
+  the microphone and a pane's own error notes, and Yori doesn't draw it
+  elsewhere instead. Keys and Jump anywhere still reach what is hidden. A
+  dialog that waits for an answer (someone asking to join, an extension asking
+  for a permission) isn't part of a layout: it opens over any of them, only
+  when there is something to answer. Nor is the small card that says why
+  something the person just did couldn't happen, or why their layout file is
+  wrong (Q8, Q17).
+- **Alternatives:** A) Draw who is driving, a live microphone and errors over
+  the panes when hidden (the first draft's proposal).
+- **Owner's answer:** Hide anything (2026-12-28): someone who doesn't use
+  voice, tabs, machines or files shouldn't be made to see them.
+- **Consequences:** product principle 3 ("Presence is always visible")
+  becomes "visible unless a person's layout hides it", and M10i's "never
+  dropped while live" holds only where the layout shows the microphone. Both
+  are changed when this gate locks.
+- **Proven by:** S-243: only the splits show while someone else drives, and a
+  request to join still opens.
+
+### Q8. What happens when a file is wrong?
+
+- **Proposal:** The window keeps the last layout that worked and says what is
+  wrong and where, on Q17's card with its **Copy for agent**. At launch, with
+  none that worked, the default shows. The file is never changed. A block kind
+  this release doesn't know takes no room, is named in a notice, and is kept
+  when Settings writes the file, so layouts made for the panel API open in this
+  release.
+- **Alternatives:** A) Refuse the file for an unknown block (one new block
+  costs the whole layout).
+- **Owner's answer:** As proposed (2026-12-28).
+- **Proven by:** S-244: break the file while open, relaunch, mend it.
+
+### Q9. Which key resets, and what does it do?
+
+- **Proposal:** Ctrl+Alt+Shift+Escape on every system, which `keys.toml`
+  can't take. It shows the default layout in that window and changes no file.
+- **Alternatives:** A) A command in Jump anywhere only (no use when the
+  problem is that nothing can be seen).
+- **Owner's answer:** As proposed (2026-12-28).
+- **Proven by:** S-244.
+
+### Q10. One layout for the app, or one for each window?
+
+- **Proposal:** One for each window, kept on this device with its saved
+  state. A new window takes the layout of the window it was opened from.
+  Nothing is sent to a machine or another person.
+- **Alternatives:** A) One for the app (no agents window beside a bare one).
+- **Owner's answer:** One for each window (2026-12-28).
+- **Proven by:** S-245: two windows, two layouts, after a relaunch.
+
+### Q11. Where does dragging an edge, or hiding a block, go?
+
+- **Proposal:** To the app's saved state, by layout and node id, for that
+  window. The
+  file stays as written. Editing the same field in the file later wins.
+  "Save to layout" in Settings writes them into the file.
+- **Alternatives:** A) Write each drag to the file (it changes under someone
+  editing it, and two windows fight over it).
+- **Owner's answer:** As proposed (2026-12-28).
+- **Proven by:** S-245.
+
+### Q12. What gives way in a narrow window?
+
+- **Proposal:** The layout says: a node may give the window width below which
+  it folds, hides or changes size. A layout that says nothing gets Yori's
+  rule: blocks beside the panes shrink to their least, then fold, furthest
+  first. Widening brings everything back.
+- **Alternatives:** A) Yori's rule for every layout (our preference in the
+  way).
+- **Owner's answer:** As proposed (2026-12-28).
+- **Proven by:** each shipped layout, narrowed step by step and widened again.
+
+### Q13. What does switching do to running terminals?
+
+- **Proposal:** Only what resizing the window does today: panes this person
+  drives take their new size once, after the switch. Nothing ends,
+  reattaches or loses its scrollback.
+- **Alternatives:** none worth offering.
+- **Owner's answer:** As proposed (2026-12-28).
+- **Proven by:** S-246: switch while a program prints and someone watches.
+
+### Q14. Which layouts ship?
+
+- **Proposal:** Four. **Yori**: the owner's own view, today's window, and the
+  default. **Focus**: one tab's splits and nothing else. **Agents**: the
+  agents, and the one picked. **Scene**: a background image, its own font and
+  see-through terminals, to show how far the look goes. Shipped layouts are
+  duplicated to edit, so an update never overwrites a person's work.
+- **Alternatives:** A) Ship only the default (nobody discovers layouts).
+- **Owner's answer:** The default is the owner's own view, and limits nobody;
+  the others as proposed (2026-12-28).
+- **Proven by:** the owner's demo.
+
+### Q15. What can change inside a block?
+
+- **Proposal:** The pane bar, the tab strip and the sidebar's sections each
+  take a list of pieces to show, in order. A piece left out is hidden, and a
+  bar with none is gone. Narrow panes drop pieces in the list's order, unless
+  the layout gives another. Which quick
+  actions show stays in `actions.toml`; a layout only places their track.
+- **Alternatives:** A) Show or hide only, never reorder.
+- **Owner's answer:** As proposed (2026-12-28).
+- **Proven by:** S-247: a pane bar with three pieces, reordered.
+
+### Q16. How far does the Settings editor go?
+
+- **Proposal:** A small picture of the window: drag blocks between places,
+  set sizes, hide blocks, choose pieces, undo. Each change applies at once to
+  the person's copy. Everything it can do, the file can too.
+- **Alternatives:** A) A picker only, with editing in the file (leaves out
+  people who don't edit files).
+- **Owner's answer:** As proposed (2026-12-28).
+- **Proven by:** S-248: build the Agents layout from Yori's in Settings
+  alone, and compare the files.
+
+### Q17. What happens when the layout has no place for something?
+
+A layout may have no `panes` or `chat`, and a click or key may still ask for
+a file, settings, a chat or a new terminal.
+
+- **Proposal:** It doesn't open, and nothing starts. A small card says so in
+  plain words: what couldn't open, that this layout has no place for it, and
+  which block would give it one ("This layout has nowhere to show files. Add
+  a `panes` block to open them."). **Copy for agent** copies all an agent
+  needs to fix it: what was asked for, the error and where it arose, Yori's
+  version, the layout's name, path and text, and where the schema and guide
+  are. It never holds what a terminal shows or a file says. The card closes
+  with Escape, and changes neither the layout nor the focus.
+- **Alternatives:** A) Open it over the layout until closed (the first
+  proposal: forces our features over the person's layout). B) Switch to the
+  default layout (takes the window away from the person).
+- **Owner's answer:** An error that is easy to understand, with a proper
+  trace and a copy-for-agent button; never our features over the layout
+  (2026-12-28).
+- **Proven by:** S-242 asks for a file and a new terminal: the card shows, no
+  terminal starts, and the copied text names the missing block and the layout's
+  path.
+
+### Q18. One terminal in two blocks of a window: which sets its size?
+
+- **Proposal:** The block with the focus, or the last to have it. The others
+  show the same screen, cropped or with room to spare.
+- **Alternatives:** A) The smallest (a small preview would shrink the
+  terminal being worked in).
+- **Owner's answer:** As proposed (2026-12-28).
+- **Proven by:** S-249: one agent in `panes` and in `terminal`.
+
+## Acceptance
+
+- [ ] Each task's design in `docs/designs/` reviewed before it was built
+- [ ] T5x.1: shots before and after are identical, byte for byte, in both
+      shipped themes, with the sidebar full and as the rail, at three window
+      sizes, with chat, shells and an extension open in turn
+- [ ] Time to build a frame measured before and after T5x.1, and no slower
+      beyond the measurement's noise; an idle window still wakes for nothing
+- [ ] Scenarios: S-242 to S-249 pass (`--json` report attached)
+- [ ] Docs updated: `product.md` (vocabulary), `client.md`, `decisions.md`
+      (D15), `roadmap.md`, M10i's changed answer, and a guide to writing a
+      layout
+- [ ] Owner demo: switch between the four layouts with agents running, edit
+      one in Settings, break its file, and reset
+
+## Open during build
+
+| # | Question | Options and recommendation | Built meanwhile | Raised by / date | Owner's answer |
+|---|---|---|---|---|---|
+| 1 | Where do the logo, the collapse button and the note about direct paths go when a layout takes the sidebar apart, or drops it? (T5x.2) | **Recommended:** the logo and the collapse button are pieces a layout places in any bar or leaves out (Q15), and the note is part of `account`. A) They always go with `machines` (a layout without machines then has no logo, and one can't be had without the other). | Nothing; T5x.1 doesn't need it | Design reviewer, 2026-12-28 | As recommended (2026-12-28). |
+
+## Changes to locked answers
+
+| Q | Was | Now | Date | Why |
+|---|---|---|---|---|

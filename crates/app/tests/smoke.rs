@@ -29,6 +29,8 @@ use yori_proto::test_started::{ANY_PORT_VAR, TEST_STARTED_VAR};
 
 #[path = "smoke/agents.rs"]
 mod agents;
+#[path = "smoke/blocks.rs"]
+mod blocks;
 #[path = "smoke/chat.rs"]
 mod chat;
 #[path = "smoke/handover.rs"]

@@ -5,10 +5,11 @@
 
 use super::row_look;
 use super::scene::{Look, Scene, Target, baseline};
-use super::sidebar::{RAIL, RAIL_CHIP, text, text_size};
+use super::sidebar::{RAIL_CHIP, text, text_size};
 use super::text::{Face, Fonts};
 use crate::language::Theirs;
 use crate::language::messages::sidebar;
+use crate::model::blocks;
 use crate::model::commands::Command;
 use crate::model::keymap::with_keys;
 use crate::model::layout::Rect;
@@ -29,7 +30,7 @@ const BUTTON: f32 = 28.0;
 pub(super) fn sidebar(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, rows_span: Range<f32>) {
     let Range { start: left, end: right } = rows_span;
     let ui = &look.theme.ui;
-    let top = sidebar_top::rows_top(w) - sidebar_top::LOGO_ROW;
+    let top = sidebar_top::rows_top(w, &s.places) - sidebar_top::LOGO_ROW;
     let size = (text_size(look) * 20.0 / 13.0).round();
     let mark = Rect::new(left + row_look::INSET, top, MARK, MARK);
     letter_mark(s, look, fonts, mark, size);
@@ -50,10 +51,10 @@ pub(super) fn sidebar(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fon
 /// with the panes' top, which opens the sidebar; above it, where the window's buttons are, moves the
 /// window.
 pub(super) fn rail(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
-    let shift = super::chrome::rail_shift(look.theme);
-    let top = sidebar_top::rows_top(w) - sidebar_top::LOGO_ROW;
-    s.unnamed_area(Rect::new(0.0, 0.0, RAIL + shift, top), Target::MoveWindow);
-    let mark = Rect::new(shift + (RAIL - RAIL_CHIP) / 2.0, top, RAIL_CHIP, RAIL_CHIP);
+    let Some(rail) = s.places.spot(blocks::SIDEBAR) else { return };
+    let top = sidebar_top::rows_top(w, &s.places) - sidebar_top::LOGO_ROW;
+    s.unnamed_area(Rect { h: top, ..rail.slot }, Target::MoveWindow);
+    let mark = Rect::new(rail.content.x, top, RAIL_CHIP, RAIL_CHIP);
     if look.hover == Some(Target::ToggleSidebar) {
         let ring = Rect::new(mark.x - 2.0, mark.y - 2.0, mark.w + 4.0, mark.h + 4.0);
         s.rect(ring, look.theme.ui.selected, 10.0);

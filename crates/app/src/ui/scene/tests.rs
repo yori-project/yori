@@ -1,3 +1,5 @@
+mod terminal_sizes;
+
 use super::*;
 use crate::model::files::InTree;
 use crate::model::keymap::Keymap;
@@ -62,7 +64,7 @@ fn jump_anywhere_ends_the_strip_and_the_sidebar_starts_level_with_the_panes() {
         assert_eq!((b.y, b.h), (10.0, 36.0), "a card as tall as the strip's");
         assert!(b.x >= s.new_tab.unwrap().right() + strip::GAP, "after `+`");
         // The sidebar's logo from the panes' top, its rows under it.
-        let logo = crate::model::sidebar_top::rows_top(&w) - crate::model::sidebar_top::LOGO_ROW;
+        let logo = crate::model::sidebar_top::rows_top(&w, &s.places) - crate::model::sidebar_top::LOGO_ROW;
         assert_eq!(logo, g.pane_area.y, "sidebar {sidebar}");
     }
 }
@@ -191,7 +193,10 @@ fn only_the_band_above_the_sidebars_rows_and_the_strips_empty_end_move_the_windo
     let jump = s.hits.iter().find(|h| h.target == Target::Jump).unwrap().rect;
     assert_eq!(at(&s, jump.x + 4.0, jump.y + 4.0), Some(Target::Jump));
     assert_eq!(at(&s, 260.0, 10.0), Some(Target::SidebarEdge));
-    assert_ne!(at(&s, 20.0, crate::model::sidebar_top::ROWS_TOP + 1.0), Some(Target::MoveWindow));
+    assert_ne!(
+        at(&s, 20.0, s.places.spot(crate::model::blocks::MACHINES).unwrap().slot.y + 1.0),
+        Some(Target::MoveWindow)
+    );
     // The rail's top, above its first machine; the box is the strip's.
     let rail = scene(&workspace(false));
     assert_eq!(at(&rail, 20.0, 10.0), Some(Target::MoveWindow));

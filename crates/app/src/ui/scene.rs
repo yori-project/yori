@@ -13,13 +13,14 @@ mod strip_drag;
 mod tab_strip;
 mod target;
 
-use super::chrome;
 use super::text::{Face, Fonts};
 use crate::language::{Languages, Shown};
+use crate::model::blocks::{self, NodeId, Places};
 use crate::model::keymap::Platform;
 use crate::model::layout::{PaneId, Rect, TabId};
 use crate::model::theme::{Rgba, Theme};
 use crate::model::workspace::{Geometry, Workspace};
+use crate::model::{chat, shells};
 pub(super) use frame::Frame;
 pub use frame::build;
 pub(super) use icons::{cog, globe, half_disc, magnifier, mark, note, rings, screen};
@@ -61,6 +62,9 @@ pub struct Scene {
     pub size: (f32, f32),
     /// The background.
     pub clear: Rgba,
+    /// Where each block was drawn: what the pointer goes by, as it does by
+    /// `hits`, whatever the model has come to since.
+    pub places: Places,
     /// What to draw, back to front.
     pub items: Vec<Item>,
     /// What can be clicked, later ones on top.
@@ -199,12 +203,8 @@ pub(super) fn baseline(fonts: &Fonts, face: Face, size: f32, y: f32, height: f32
 
 /// The look's sizes, in logical pixels.
 pub mod size {
-    /// Around the content area.
-    pub const EDGE: f32 = 8.0;
     /// The tab strip's height.
     pub const TAB_STRIP: f32 = 30.0;
-    /// Between the tab strip and the panes.
-    pub const STRIP_TO_PANES: f32 = 6.0;
     /// A tab.
     pub const TAB: f32 = 26.0;
     /// A pane's border.
@@ -216,21 +216,19 @@ pub mod size {
 /// Where everything goes for a window of `window` logical pixels: the
 /// pane area and a pane's insides, for the model.
 pub fn geometry(w: &Workspace, theme: &Theme, cell: (f32, f32)) -> Geometry {
-    let (width, height) = w.win().window;
-    let sidebar = chrome::sidebar_extent(w, theme);
-    let (left, edge) = chrome::content_offsets(theme);
-    let content =
-        Rect::new(sidebar + left, edge, (width - sidebar - left - edge).max(0.0), (height - 2.0 * edge).max(0.0));
-    let (band, under) = chrome::strip_band(theme);
-    let top = band + under;
-    let area = Rect::new(content.x, content.y + top, content.w, (content.h - top).max(0.0));
-    let strip_right = area.right();
-    let area = if w.win().panel.side_visible() { super::panel::beside(area) } else { area };
-    let (pane_area, chat) = super::chat::place(w, theme, area);
-    let (pane_area, shells) = if chat.is_some() { (pane_area, None) } else { super::shells::place(w, theme, area) };
+    let places = w.outside();
+    let content = |id: NodeId| places.spot(id).map(|spot| spot.content);
+    let closed = |id: NodeId| places.closed.contains(&id);
+    let chat = match (content(blocks::CHAT), w.chat_shown()) {
+        (Some(rect), Some((_, panel))) => Some(chat::panel::PanelPlace::Beside(rect, panel.shows)),
+        _ => closed(blocks::CHAT).then_some(chat::panel::PanelPlace::NoRoom),
+    };
+    let shells = match content(blocks::SHELLS) {
+        Some(rect) => Some(shells::PanelPlace::Beside(rect)),
+        None => closed(blocks::SHELLS).then_some(shells::PanelPlace::NoRoom),
+    };
     Geometry {
-        pane_area,
-        strip_right,
+        pane_area: content(blocks::PANES).unwrap_or_default(),
         chat,
         shells,
         cell_w: cell.0,

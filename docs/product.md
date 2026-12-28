@@ -25,8 +25,8 @@ teams who want to pair, review, and supervise that work together.
    update or disconnect without losing anything.
 3. **Sharing is designed in, not bolted on.** Every connection has an
    identity and a role. Every terminal has one driver among people (your own
-   windows all type). Presence is always visible: you can always see who is
-   watching and who is typing.
+   windows all type). Who is watching and who is typing shows by default; only
+   a person's own layout can hide it, for them alone.
 4. **Trust is explicit.** Roles come from how a connection was authorised
    (a paired key, a signed invite, an account), never from what a client
    says about itself. Access can always be revoked.
@@ -90,6 +90,9 @@ Use exactly these words in code, UI and docs.
 | **Prediction** | A character you typed, drawn in your pane before the program's echo of it comes back, where that's safe, then confirmed by the echo or taken away (every prediction at once) when the echo differs. Only your own pane draws it: nothing extra is sent, and the daemon, other members and the screen never have it. Set by `local_echo`. Never "local echo" for the drawn character; that's the setting. |
 | **Look** | A person's own terminal palette, default colours, cursor shape and alternate scroll. Attaching never changes it; detaching puts back whatever the session's program changed of it (`yori attach`). |
 | **Palette** | A terminal's numbered colours (the 16 basic ones, up to 256 in all): part of a look, set by a theme or by the program (OSC 4). "Palette" means only this; ⌘K is *Jump anywhere*. |
+| **Layout** | How a window is arranged and looks: a tree of **blocks** in rows, columns and stacks, with their look, as a folder of the person's own (`layouts/<name>/`) or one Yori ships. It is data and runs nothing, belongs to the device, and can hide anything. Not a tab's splits (a tab's own, or its session's **structure**). To come with M5x. |
+| **Block** | One part of a layout: the machines, files, agents, tabs, panes, one terminal, a chat, helper shells, an extension, the account's buttons, or an empty space with a look. A window's own arrangement is made of blocks already; choosing another comes with layouts, in M5x. |
+| **Slot** (of a block) | The part of the window a block has, margins included: what the pointer and the wheel go by. Slots tile the window, but for an open extension over the panes of a narrow one. What a block draws in is its *content*, the slot less its margins. Not a relay's admission slot. |
 | **Theme** | A file of the app's colours (window, sidebar, panes, borders, focus ring, text, accent, state dots), its pane metrics (radius, gap, padding), and the default look of its terminals. Yori Dark and Yori Light ship; users add their own. Switching applies at once; colours a program set itself stay. |
 | **Language pack** | A TOML file of the app's words in one language, named by its tag (`ja.toml`). Yori ships some, built in; a person's own, in the config folder's `languages/`, adds a language or changes a shipped one line by line. A text a pack lacks shows in English. |
 | **Message** | One text of the app, by its name in the language packs, with the values put into it. It becomes words only when it is shown, spoken or notified. Never what a person or a program wrote. |

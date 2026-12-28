@@ -92,7 +92,7 @@ const EMPTY: &str = "No agents on your machines or in sessions shared with you."
 impl Smoke {
     /// A check's app with the stand-in agent on its `PATH` and in its test
     /// catalog, launched, its first terminal at a prompt; the stand-in's path.
-    fn with_stand_in(name: &'static str, window: (f64, f64)) -> (Smoke, String) {
+    pub(super) fn with_stand_in(name: &'static str, window: (f64, f64)) -> (Smoke, String) {
         let (mut app, fake) = Smoke::with_stand_in_unlaunched(name, window);
         app.launch();
         app.until_ready();

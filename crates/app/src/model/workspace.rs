@@ -8,6 +8,7 @@
 mod agent_tools;
 mod agents;
 mod agents_view;
+mod arranging;
 mod bar;
 mod bell;
 pub mod browser;
@@ -338,9 +339,8 @@ pub struct Workspace {
     pub settings_section: Section,
     /// The narrow settings tab's section button and its menu.
     pub settings_menu: SectionMenu,
-    /// How much of a window's width the content area's margins take
-    /// beside the sidebar (the theme's), as the window last told it.
-    pub content_margins: f32,
+    /// Every window's arrangement, in the numbers of the theme's look.
+    pub blocks: super::blocks::Node,
     /// How far the settings tab's App section is scrolled, in logical
     /// pixels: the window holds it within what there is when it draws.
     pub settings_scroll: f32,

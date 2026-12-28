@@ -19,7 +19,7 @@ mod agents_panel;
 mod row;
 mod row_words;
 
-pub use agents_panel::{AGENTS_SHARE, Split, agent_rows, agents, split};
+pub use agents_panel::{agent_rows, agents};
 pub use row::{Row, Section};
 pub use row_words::{
     Meta, SessionLook, address, clean_title, heading, is_spinner, machine_two_lines, session_look, session_meta,
@@ -93,17 +93,6 @@ pub const FOOTER: f32 = 12.0 + FOOTER_BOX + 16.0;
 /// The footer's box: this machine's avatar, name and status, "Add a
 /// machine" and the settings gear.
 pub const FOOTER_BOX: f32 = 48.0;
-
-/// How tall the scrolled rows' view is in a window `height` high, its
-/// rows from `top` ([`rows_top`](super::sidebar_top::rows_top)).
-pub fn view_height(top: f32, height: f32) -> f32 {
-    (height - top - FOOTER).max(0.0)
-}
-
-/// How far the rows may scroll, given all their height.
-pub fn max_scroll(total: f32, top: f32, height: f32) -> f32 {
-    (total - view_height(top, height)).max(0.0)
-}
 
 /// Every row, top to bottom, and the height of them all. Sections that
 /// would be empty aren't drawn.

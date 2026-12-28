@@ -1,12 +1,12 @@
 use super::super::tests::{T, connected};
 use super::*;
 use crate::model::commands::Command;
+use crate::model::machines::MachineId;
 
 /// Connected, in a window `width` wide, the floating theme's margins
 /// (one inset less 4 px at the sidebar's side, one at the other).
 fn window(width: f32) -> T {
     let mut w = connected(None, vec![]);
-    w.content_margins = 16.0;
     w.set_window((width, 800.0), None);
     w
 }
@@ -66,4 +66,47 @@ fn asked_for_in_a_window_too_narrow_the_sidebar_shows_at_its_least_until_closed_
     let local = w.machines.local_id().clone();
     w.reveal_machine(&local);
     assert_eq!(w.sidebar_shown(), ShownSidebar::Full(200.0));
+}
+
+#[test]
+fn a_machine_far_down_shown_from_the_rail_is_scrolled_to_within_the_rows_and_height_it_opens_with() {
+    use super::super::tests::terminal;
+    use crate::model::blocks::MACHINES;
+    use yori_client::TerminalState;
+    let sessions = |name: &str, n: usize| {
+        (0..n).map(|i| terminal(&format!("{name}{i}"), TerminalState::Running)).collect::<Vec<_>>()
+    };
+    // Over a view of rows under its own, it goes to the top; with fewer,
+    // as far as the rows and the sidebar's height allow.
+    for (under, at_the_top) in [(60, true), (4, false)] {
+        let mut w = connected(None, sessions("job", 40));
+        let machines: Vec<_> = (3..6).map(machine).collect();
+        let last = MachineId::of(&machines[2].fingerprint);
+        w.on_machines(machines);
+        w.on_machine_sessions(&last, sessions("far", under));
+        // Showing it unfolds it, so the rows are higher than they were.
+        w.machines.collapsed.insert(last.clone());
+        w.set_window((560.0, 400.0), None);
+        assert_eq!(w.sidebar_shown(), ShownSidebar::Rail);
+        w.reveal_machine(&last);
+        assert_eq!(w.sidebar_shown(), ShownSidebar::Full(200.0), "opened in a window too narrow for it");
+        let (rows, total) = crate::model::sidebar::rows(&w);
+        let row = crate::model::sidebar::scroll_to(&rows, &last).unwrap();
+        let most = total - w.places().spot(MACHINES).unwrap().content.h;
+        assert_eq!(row < most, at_the_top);
+        assert_eq!(w.win().sidebar_scroll, row.min(most), "before any frame is drawn");
+    }
+}
+
+fn machine(n: u8) -> yori_client::Machine {
+    yori_client::Machine {
+        name: format!("machine-{n}"),
+        fingerprint: crate::model::machines::tests_support::fingerprint(n),
+        addresses: vec!["192.0.2.7:4710".into()],
+        gives: yori_client::Gives::Owner,
+        ssh: None,
+        last_seen: None,
+        let_in: vec![],
+        relay: None,
+    }
 }

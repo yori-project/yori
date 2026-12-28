@@ -5,6 +5,7 @@ use super::super::files as f;
 use super::super::machines::MachineId;
 use super::super::sidebar::Row;
 use super::Workspace;
+use crate::model::blocks::{AGENTS, MACHINES, NodeId};
 use crate::model::sidebar::Section;
 use yori_client::PinId;
 
@@ -20,7 +21,7 @@ impl Workspace {
             self.layout_changed = true;
         }
         let (rows, total) = super::super::sidebar::rows(self);
-        let view = super::super::sidebar::split(self, self.win().window.1).machines;
+        let view = self.machines_view();
         if let Some(y) = super::super::sidebar::scroll_to(&rows, id) {
             self.win_mut().sidebar_scroll = y.min(self.sidebar_most(total, view));
             self.win_mut().sidebar_anchor = None;
@@ -55,7 +56,7 @@ impl Workspace {
     pub fn settle_sidebar_anchor(&mut self) {
         let Some((machine, pin)) = self.win().sidebar_anchor.clone() else { return };
         let (rows, total) = super::super::sidebar::rows(self);
-        let view = super::super::sidebar::split(self, self.win().window.1).machines;
+        let view = self.machines_view();
         let row =
             rows.iter().find(|r| matches!(&r.row, Row::Pin { machine: m, pin: p, .. } if *m == machine && *p == pin));
         match row {
@@ -74,7 +75,7 @@ impl Workspace {
             return;
         }
         let (rows, total) = super::super::sidebar::rows(self);
-        let view = super::super::sidebar::split(self, self.win().window.1).machines;
+        let view = self.machines_view();
         let at = rows.iter().find(|r| matches!(&r.row, super::super::sidebar::Row::Section(s) if *s == section));
         if let Some(r) = at {
             self.win_mut().sidebar_scroll = r.y.min(self.sidebar_most(total, view));
@@ -82,26 +83,26 @@ impl Workspace {
         }
     }
 
-    /// Scroll the sidebar's rows by `dy` logical pixels (down is positive),
-    /// within them: the agents panel's when `y` (from the window's top) is
-    /// in it, else the machines'.
-    pub fn scroll_sidebar_at(&mut self, y: f32, dy: f32) {
-        let split = super::super::sidebar::split(self, self.win().window.1);
-        if split.agents > 0.0 && y >= split.agents_top {
+    /// Scroll the sidebar's `list`, the machines or the agents, by `dy`
+    /// logical pixels (down is positive), within its rows.
+    pub fn scroll_list(&mut self, list: NodeId, dy: f32) {
+        if list == AGENTS {
             let (_, total) = super::super::sidebar::agent_rows(self);
-            let max = (total - split.agents).max(0.0);
-            self.win_mut().agents_scroll = (self.win_mut().agents_scroll + dy).clamp(0.0, max);
+            let view = self.places_unfolded().spot(AGENTS).map_or(0.0, |agents| agents.content.h);
+            let win = self.win_mut();
+            win.agents_scroll = (win.agents_scroll + dy).clamp(0.0, (total - view).max(0.0));
             return;
         }
         let (_, total) = super::super::sidebar::rows(self);
-        let max = self.sidebar_most(total, split.machines);
-        self.win_mut().sidebar_scroll = (self.win_mut().sidebar_scroll + dy).clamp(0.0, max);
-        self.win_mut().sidebar_anchor = None;
+        let max = self.sidebar_most(total, self.machines_view());
+        let win = self.win_mut();
+        win.sidebar_scroll = (win.sidebar_scroll + dy).clamp(0.0, max);
+        win.sidebar_anchor = None;
     }
 
-    /// Scroll the machines' rows by `dy` logical pixels (down is positive).
-    pub fn scroll_sidebar(&mut self, dy: f32) {
-        self.scroll_sidebar_at(0.0, dy);
+    /// How high the machines' rows' view is, the sidebar open.
+    pub(super) fn machines_view(&self) -> f32 {
+        self.places_unfolded().spot(MACHINES).map_or(0.0, |machines| machines.content.h)
     }
 
     /// How far the machines' rows scroll, `total` high in a `view`.

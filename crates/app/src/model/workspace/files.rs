@@ -220,7 +220,7 @@ impl Workspace {
     fn folders_on_screen(&self) -> BTreeMap<MachineId, BTreeSet<String>> {
         use super::super::sidebar::Row;
         let (rows, _) = super::super::sidebar::rows(self);
-        let view = super::super::sidebar::split(self, self.win().window.1).machines;
+        let view = self.machines_view();
         let (top, bottom) = (self.win().sidebar_scroll, self.win().sidebar_scroll + view);
         let parent = |path: &str| Path::new(path).parent().map(|p| p.display().to_string()).unwrap_or_default();
         let mut out: BTreeMap<MachineId, BTreeSet<String>> = BTreeMap::new();

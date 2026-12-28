@@ -6,7 +6,9 @@ in the gate that needs it and deleted from here.
 ## Extensibility (last milestone, M10)
 
 [M10f](gates/M10f.md) answers Q-VIEW-1…4 for the private native panel
-feature only. The questions below remain open for general views.
+feature only. [M5x](gates/M5x.md) answers how a window is arranged (layouts)
+and rules out scripts and mods: general views are sandboxed extensions
+(D40). The rest of the questions below are the panel API's gate's.
 
 - **Q-EXT-1.** Does extensibility ship in 1.0, or in a release after it?
 - **Q-EXT-2.** Adding your own agent: a file per agent (name, detect

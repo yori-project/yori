@@ -4,9 +4,8 @@
 
 use super::drag::Drag;
 use super::scene::Target;
-use super::{App, sidebar};
+use super::{App, sidebar_pointer};
 use crate::model::layout::Axis;
-use crate::model::workspace::ShownSidebar;
 use yori_vt::MouseAction;
 
 impl App {
@@ -121,20 +120,10 @@ impl App {
         self.mark_link();
     }
 
-    /// The sidebar's edge follows the pointer. Below 160 px it snaps to the
-    /// rail; dragged out of the rail, the full sidebar comes back. The width
-    /// dragged to is the person's, which a narrow window shows narrower.
+    /// The sidebar's edge follows the pointer.
     fn sidebar_edge_dragged(&mut self, x: f32) {
-        let shown = self.workspace.sidebar_shown();
-        if x < sidebar::SNAP_TO_RAIL {
-            if shown != ShownSidebar::Rail {
-                self.workspace.close_sidebar();
-            }
-        } else {
-            if shown == ShownSidebar::Rail {
-                self.workspace.open_sidebar();
-            }
-            self.workspace.set_sidebar_width(x);
+        if let Some(ui) = self.wins.get(&self.ui_current) {
+            sidebar_pointer::edge_dragged(&mut self.workspace, &ui.scene.places, x);
         }
         self.redraw();
     }
