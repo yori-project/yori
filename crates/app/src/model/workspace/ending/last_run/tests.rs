@@ -86,7 +86,7 @@ fn a_close_is_kept_from_when_it_is_asked_until_it_is_done() {
         let machine = here(&w);
         w.exited(&machine, &closed);
         w.on_end_checked(ending, EndOutcome::Ended);
-        assert_eq!(removes(&w.take_effects()), [closed.clone()]);
+        assert_eq!(removes(&w.take_effects()), std::slice::from_ref(&closed));
         assert_eq!(w.saved().closing.len(), 1, "until its machine lists it no more");
         w.layout_changed = false;
         w.ended(&machine, &closed);
@@ -125,7 +125,7 @@ fn the_next_launch_ends_it_checked_naming_nobody_and_never_draws_it() {
         let (saved, sessions) = left(&w);
         let mut w = next_launch(saved);
         w.on_sessions(sessions);
-        assert_eq!(drawn(&w), [kept.clone()], "shared: {shared}");
+        assert_eq!(drawn(&w), std::slice::from_ref(&kept), "shared: {shared}");
         let effects = w.take_effects();
         let sent = ends(&effects);
         assert_eq!(sent.iter().map(|(_, t, n)| (t.clone(), n.len())).collect::<Vec<_>>(), [(closed.clone(), 0)]);
@@ -135,7 +135,7 @@ fn the_next_launch_ends_it_checked_naming_nobody_and_never_draws_it() {
         let machine = here(&w);
         w.exited(&machine, &closed);
         w.on_end_checked(sent[0].0, EndOutcome::Ended);
-        assert_eq!(removes(&w.take_effects()), [closed.clone()]);
+        assert_eq!(removes(&w.take_effects()), std::slice::from_ref(&closed));
         w.ended(&machine, &closed);
         assert_eq!(drawn(&w), [kept]);
         assert!(w.saved().closing.is_empty());
