@@ -111,6 +111,24 @@ crates.
   plain-text file paths (`:line[:col]`) and OSC 8 `file://` hyperlinks in
   terminals to open them in Yori's file editor beside the terminal.
 
+## M5x — Layouts ([gate](gates/M5x.md), locked 2026-12-28)
+
+The panel API follows, in a gate of its own: a layout says where things go
+and how they look, and an extension is the only way to add a new thing (D40).
+
+- **T5x.1 Blocks, with no visible change** ([design](designs/window-blocks.md)):
+  one place works out every block's rectangle from a tree, and drawing,
+  clicks, scrolling, drags and `state` all use it.
+- **T5x.2 Layout files**: the format and its schema, applying a file as it is
+  saved, the reset key, switching for each window, the card for what has no
+  place or is wrong, and the shipped layouts.
+- **T5x.3 The look**: images, gradients, fonts, borders, shadows and
+  see-through terminals and windows, for the window or one block.
+- **T5x.4 Inside the blocks**: which pieces the pane bar, the sidebar and the
+  tab strip show, and in what order.
+- **T5x.5 Settings → Layouts**: pick, duplicate, edit and reset a layout,
+  writing the same file.
+
 ## M8: Anywhere, and the cloud tier (optional for users)
 
 Reshaped by the owner on 2026-11-17. The base app keeps working with no
