@@ -5,7 +5,7 @@ use super::super::files as f;
 use super::super::machines::MachineId;
 use super::super::sidebar::Row;
 use super::Workspace;
-use crate::model::blocks::{AGENTS, MACHINES, NodeId};
+use crate::model::blocks::{AGENTS, MACHINES};
 use crate::model::sidebar::Section;
 use yori_client::PinId;
 
@@ -85,7 +85,7 @@ impl Workspace {
 
     /// Scroll the sidebar's `list`, the machines or the agents, by `dy`
     /// logical pixels (down is positive), within its rows.
-    pub fn scroll_list(&mut self, list: NodeId, dy: f32) {
+    pub fn scroll_list(&mut self, list: &str, dy: f32) {
         if list == AGENTS {
             let (_, total) = super::super::sidebar::agent_rows(self);
             let view = self.places_unfolded().spot(AGENTS).map_or(0.0, |agents| agents.content.h);

@@ -138,7 +138,7 @@ pub(super) fn sidebar(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fon
     let theme = look.theme.chrome.as_ref().map(|c| look.theme.with_ui(&c.sidebar));
     let own = theme.as_ref().map(|t| look.for_region(t));
     let side = own.as_ref().unwrap_or(look);
-    let Some(place) = s.places.get(blocks::SIDEBAR).copied() else { return };
+    let Some(place) = s.places.get(blocks::SIDEBAR).cloned() else { return };
     // The rail has no card of its own: each of its icons is a chip.
     if place.folded {
         return super::sidebar::rail(s, w, side, fonts);

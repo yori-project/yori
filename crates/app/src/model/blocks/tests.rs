@@ -1,31 +1,21 @@
 use super::*;
 use crate::model::layout::Rect;
 
-const A: NodeId = NodeId("a");
-const B: NodeId = NodeId("b");
-const REST: NodeId = NodeId("rest");
+const A: &str = "a";
+const B: &str = "b";
+const REST: &str = "rest";
 
 /// A block `id` of `size`, its least `least`.
-fn block(id: NodeId, size: Length, least: f32) -> Node {
-    Node {
-        id,
-        holds: Holds::Block(Block::Panes),
-        size,
-        least,
-        most: f32::INFINITY,
-        without_room: WithoutRoom::Shrink,
-        claim: 0,
-        gap: 0.0,
-        inset: Sides::default(),
-    }
+fn block(id: &str, size: Length, least: f32) -> Node {
+    Node { size, least, ..Node::new(id, Holds::Block(Block::Panes)) }
 }
 
 fn row(nodes: Vec<Node>) -> Node {
-    Node { holds: Holds::Row(nodes), ..block(NodeId("row"), Length::Rest(1.0), 0.0) }
+    Node::new("row", Holds::Row(nodes))
 }
 
 /// Where `id` starts and how long it is in `tree`, a row `width` wide.
-fn across(tree: &Node, width: f32, asks: &Asks, id: NodeId) -> Option<(f32, f32)> {
+fn across(tree: &Node, width: f32, asks: &Asks, id: &str) -> Option<(f32, f32)> {
     let places = arrange(tree, (width, 100.0), asks);
     places.spot(id).map(|spot| (spot.content.x, spot.content.w))
 }
@@ -33,7 +23,8 @@ fn across(tree: &Node, width: f32, asks: &Asks, id: NodeId) -> Option<(f32, f32)
 /// `a` of `Fixed(100)`, at least 60 and at most 150, before a rest of at
 /// least 200, with `without_room`.
 fn fixed_beside_rest(without_room: WithoutRoom) -> Node {
-    let a = Node { most: 150.0, without_room, ..block(A, Length::Fixed(100.0), 60.0) };
+    let folded = Folded { size: 20.0, inset: Sides { left: 5.0, ..Sides::default() } };
+    let a = Node { most: 150.0, without_room, folded, ..block(A, Length::Fixed(100.0), 60.0) };
     row(vec![a, Node { gap: 10.0, ..block(REST, Length::Rest(1.0), 200.0) }])
 }
 
@@ -59,8 +50,7 @@ fn the_length_asked_for_is_held_between_a_nodes_least_and_most() {
 
 #[test]
 fn without_room_a_node_folds_closes_or_covers_as_its_tree_says() {
-    let folded = Folded { size: 20.0, inset: Sides { left: 5.0, ..Sides::default() } };
-    let tree = fixed_beside_rest(WithoutRoom::Fold(folded));
+    let tree = fixed_beside_rest(WithoutRoom::Fold);
     let places = arrange(&tree, (269.0, 100.0), &Asks::default());
     assert!(places.get(A).unwrap().folded);
     assert_eq!(places.spot(A).unwrap().content, Rect::new(5.0, 0.0, 15.0, 100.0));
@@ -72,7 +62,7 @@ fn without_room_a_node_folds_closes_or_covers_as_its_tree_says() {
 
     let tree = fixed_beside_rest(WithoutRoom::Close);
     let places = arrange(&tree, (269.0, 100.0), &Asks::default());
-    assert_eq!((places.get(A), places.closed.as_slice()), (None, [A].as_slice()));
+    assert_eq!((places.get(A), places.closed.as_slice()), (None, [NodeId::from(A)].as_slice()));
     assert_eq!(places.spot(REST).unwrap().content.w, 269.0, "its room and its gap go to the rest");
 
     let tree = fixed_beside_rest(WithoutRoom::Cover { under: 500.0 });
@@ -85,18 +75,18 @@ fn without_room_a_node_folds_closes_or_covers_as_its_tree_says() {
 #[test]
 fn nodes_claim_their_room_in_the_order_the_tree_states_not_the_one_they_stand_in() {
     let closing =
-        |id, claim| Node { claim, without_room: WithoutRoom::Close, ..block(id, Length::Fixed(100.0), 100.0) };
+        |id: &str, claim| Node { claim, without_room: WithoutRoom::Close, ..block(id, Length::Fixed(100.0), 100.0) };
     let closed = |a, b| {
         let tree = row(vec![block(REST, Length::Rest(1.0), 200.0), closing(A, a), closing(B, b)]);
         arrange(&tree, (350.0, 100.0), &Asks::default()).closed
     };
-    assert_eq!((closed(0, 1), closed(1, 0)), (vec![B], vec![A]));
+    assert_eq!((closed(0, 1), closed(1, 0)), (vec![NodeId::from(B)], vec![NodeId::from(A)]));
 }
 
 #[test]
 fn nodes_share_what_is_left_by_weight() {
     let tree = row(vec![block(A, Length::Rest(1.0), 0.0), block(B, Length::Rest(3.0), 0.0)]);
-    let at = |id| across(&tree, 400.0, &Asks::default(), id);
+    let at = |id: &str| across(&tree, 400.0, &Asks::default(), id);
     assert_eq!((at(A), at(B)), (Some((0.0, 100.0)), Some((100.0, 300.0))));
 }
 
@@ -108,9 +98,8 @@ fn a_node_as_long_as_its_content_keeps_a_share_where_its_siblings_content_leaves
     ]);
     let at = |theirs: f32, its: f32| {
         let asks = Asks::default().with(REST, Ask::Content(theirs)).with(A, Ask::Content(its));
-        let mut places = arrange(&tree, (500.0, 100.0), &asks);
-        assert_eq!(places.drawn.len(), 1, "not before its content is known");
-        arrange_inside(&mut places, &tree, NodeId("row"), &asks);
+        assert_eq!(arrange(&tree, (500.0, 100.0), &Asks::default()).drawn.len(), 1, "not before its content is known");
+        let places = arrange(&tree, (500.0, 100.0), &asks);
         let [rest, a] = [REST, A].map(|id| places.spot(id).unwrap().content);
         assert_eq!((rest.w + 12.0, a.right()), (a.x, 500.0));
         a.w
@@ -130,14 +119,9 @@ fn of_each_size() -> [(&'static str, Length); 3] {
 /// `node` beside `REST` of weight 2 and of at least `keeps`, in a row
 /// `width` wide, its content 100 long.
 fn beside_rest(node: Node, keeps: f32, width: f32, ask: Option<Ask>) -> Places {
-    let id = node.id;
+    let asks = Asks::default().with(node.id.clone(), ask.unwrap_or(Ask::Content(100.0)));
     let tree = row(vec![node, block(REST, Length::Rest(2.0), keeps)]);
-    let asks = Asks::default().with(id, ask.unwrap_or(Ask::Content(100.0)));
-    let mut places = arrange(&tree, (width, 100.0), &asks);
-    if places.drawn.len() == 1 {
-        arrange_inside(&mut places, &tree, NodeId("row"), &asks);
-    }
-    places
+    arrange(&tree, (width, 100.0), &asks)
 }
 
 fn widths(places: &Places) -> [Option<f32>; 2] {
@@ -162,17 +146,17 @@ fn a_node_of_any_size_without_room_for_its_least_does_as_its_tree_says() {
     let folded = Folded { size: 20.0, inset: Sides::default() };
     for (what, size) in of_each_size() {
         let at = |without_room, width| {
-            let node = Node { without_room, ..block(A, size, 100.0) };
+            let node = Node { without_room, folded, ..block(A, size, 100.0) };
             beside_rest(node, 200.0, width, None)
         };
-        for without_room in [WithoutRoom::Fold(folded), WithoutRoom::Close] {
+        for without_room in [WithoutRoom::Fold, WithoutRoom::Close] {
             assert_eq!(widths(&at(without_room, 300.0)), [Some(100.0), Some(200.0)], "{what}: just room");
         }
-        let places = at(WithoutRoom::Fold(folded), 299.0);
+        let places = at(WithoutRoom::Fold, 299.0);
         assert!(places.get(A).unwrap().folded, "{what}");
         assert_eq!(widths(&places), [Some(20.0), Some(279.0)], "{what}: folded");
         let places = at(WithoutRoom::Close, 299.0);
-        assert_eq!((widths(&places), places.closed), ([None, Some(299.0)], vec![A]), "{what}: closed");
+        assert_eq!((widths(&places), places.closed), ([None, Some(299.0)], vec![NodeId::from(A)]), "{what}: closed");
         let places = at(WithoutRoom::Cover { under: 300.0 }, 299.0);
         assert_eq!(widths(&places)[1], Some(299.0), "{what}: covered, its neighbour keeps its room");
         let shrunk = widths(&at(WithoutRoom::Shrink, 299.0));
@@ -184,7 +168,7 @@ fn a_node_of_any_size_without_room_for_its_least_does_as_its_tree_says() {
 fn a_node_of_any_size_folds_when_asked_to() {
     let folded = Folded { size: 20.0, inset: Sides::default() };
     for (what, size) in of_each_size() {
-        let node = Node { without_room: WithoutRoom::Fold(folded), ..block(A, size, 0.0) };
+        let node = Node { without_room: WithoutRoom::Fold, folded, ..block(A, size, 0.0) };
         let places = beside_rest(node, 0.0, 300.0, Some(Ask::Folded));
         assert!(places.get(A).unwrap().folded, "{what}");
         assert_eq!(widths(&places), [Some(20.0), Some(280.0)], "{what}");
@@ -193,26 +177,26 @@ fn a_node_of_any_size_folds_when_asked_to() {
 
 #[test]
 fn nodes_that_share_the_rest_share_again_what_one_held_to_its_most_leaves() {
-    let rest = |id, weight, least, most| Node { most, ..block(id, Length::Rest(weight), least) };
+    let rest = |id: &str, weight, least, most| Node { most, ..block(id, Length::Rest(weight), least) };
     let tree =
         row(vec![rest(A, 1.0, 0.0, 50.0), rest(B, 1.0, 130.0, f32::INFINITY), rest(REST, 2.0, 0.0, f32::INFINITY)]);
-    let at = |id, width| across(&tree, width, &Asks::default(), id).unwrap().1;
+    let at = |id: &str, width| across(&tree, width, &Asks::default(), id).unwrap().1;
     assert_eq!([A, B, REST].map(|id| at(id, 400.0)), [50.0, 130.0, 220.0]);
     assert_eq!([A, B, REST].map(|id| at(id, 1000.0)).iter().sum::<f32>(), 1000.0);
 }
 
 #[test]
 fn nodes_that_share_too_little_for_their_leasts_take_theirs_in_the_order_they_claim_it() {
-    let rest = |id, claim| Node { claim, ..block(id, Length::Rest(1.0), 200.0) };
+    let rest = |id: &str, claim| Node { claim, ..block(id, Length::Rest(1.0), 200.0) };
     let tree = row(vec![rest(A, 1), rest(B, 0)]);
-    let at = |id| across(&tree, 300.0, &Asks::default(), id).unwrap().1;
+    let at = |id: &str| across(&tree, 300.0, &Asks::default(), id).unwrap().1;
     assert_eq!((at(A), at(B)), (100.0, 200.0), "and never run out of the row");
 }
 
 /// What a window's nodes ask for, by name; `rows` for how high its lists are.
 fn yoris_asks() -> Vec<(&'static str, Asks)> {
     let closed = || [CHAT, SHELLS, EXTENSION].into_iter().fold(Asks::default(), |asks, id| asks.with(id, Ask::Closed));
-    let open = |ids: &[NodeId]| {
+    let open = |ids: &[&str]| {
         let shut = [CHAT, SHELLS, EXTENSION].into_iter().filter(|id| !ids.contains(id));
         shut.fold(Asks::default(), |asks, id| asks.with(id, Ask::Closed))
     };
@@ -240,23 +224,24 @@ struct Shown {
 }
 
 const ROWS_TOP: f32 = 100.0;
+const ACCOUNT_ALONE: f32 = 76.0;
 
 /// Places of `tree` in the window `shown`.
 fn filled(tree: &Node, asks: &Asks, shown: &Shown) -> Places {
-    let mut places = arrange(tree, shown.size, asks);
     let agents = if shown.agents > 0.0 { Ask::Content(shown.agents) } else { Ask::Closed };
-    let inside = Asks::default()
+    let mut asks = asks
+        .clone()
         .with(MACHINES, Ask::Content(shown.machines))
         .with(AGENTS, agents)
-        .keeping(SIDEBAR, OwnParts { top: ROWS_TOP, over_last: shown.note });
-    arrange_inside(&mut places, tree, SIDEBAR, &inside);
-    places
+        .with(ACCOUNT, Ask::Chosen(ACCOUNT_ALONE + shown.note));
+    asks.keep(SIDEBAR.into(), OwnParts { top: ROWS_TOP, bottom: 0.0 });
+    arrange(tree, shown.size, &asks)
 }
 
 /// The blocks whose slots `(x, y)` is in, but for `except`.
-fn blocks_at(places: &Places, (x, y): (f32, f32), except: Option<NodeId>) -> Vec<NodeId> {
-    let blocks = places.drawn.iter().filter(|p| p.block.is_some() && Some(p.id) != except);
-    blocks.filter(|p| p.spot.is_some_and(|s| s.slot.contains(x, y))).map(|p| p.id).collect()
+fn blocks_at(places: &Places, (x, y): (f32, f32), except: Option<&str>) -> Vec<NodeId> {
+    let blocks = places.drawn.iter().filter(|p| p.block.is_some() && Some(p.id.as_str()) != except);
+    blocks.filter(|p| p.spot.is_some_and(|s| s.slot.contains(x, y))).map(|p| p.id.clone()).collect()
 }
 
 /// Every point of the window `shown` is in one block's slot, but for the one
@@ -264,8 +249,7 @@ fn blocks_at(places: &Places, (x, y): (f32, f32), except: Option<NodeId>) -> Vec
 fn assert_tiles(what: &str, places: &Places, shown: &Shown) {
     let (width, height) = shown.size;
     let sidebar = places.get(SIDEBAR).unwrap();
-    let foot = height - 76.0;
-    let own = |y: f32| sidebar.folded || y < ROWS_TOP || (foot - shown.note..foot).contains(&y);
+    let own = |y: f32| sidebar.folded || y < ROWS_TOP;
     let covers = |it: &Spot| it.slot.x < places.spot(PANES).unwrap().slot.right();
     let covering = places.spot(EXTENSION).filter(covers).map(|_| EXTENSION);
     let across = (0..width as usize).step_by(9);
@@ -281,9 +265,9 @@ fn assert_tiles(what: &str, places: &Places, shown: &Shown) {
 /// held open in a window narrower than its least.
 fn assert_in_the_window(what: &str, places: &Places, shown: &Shown) {
     let (width, height) = shown.size;
-    let column = [SIDEBAR, MACHINES, AGENTS, NodeId("account")];
-    let runs_out = |id| what == "held" && width < SIDEBAR_MIN && column.contains(&id);
-    for (id, Spot { slot, content }) in places.drawn.iter().filter_map(|p| Some((p.id, p.spot?))) {
+    let column = [SIDEBAR, MACHINES, AGENTS, ACCOUNT];
+    let runs_out = |id: &NodeId| what == "held" && width < SIDEBAR_MIN && column.contains(&id.as_str());
+    for (id, Spot { slot, content }) in places.drawn.iter().filter_map(|p| Some((&p.id, p.spot?))) {
         let least = [slot.w, slot.h, content.w, content.h].into_iter().fold(f32::INFINITY, f32::min);
         assert!(least >= 0.0, "{what}, {shown:?}: {id:?} is at {slot:?}, its content at {content:?}");
         let sides = [slot.x, slot.y, width - slot.right(), height - slot.bottom()];
@@ -345,7 +329,7 @@ fn yoris_blocks_are_where_the_shipped_look_puts_them() {
         let asks = &asks.iter().find(|(name, _)| *name == what).unwrap().1;
         filled(&tree, asks, &some_listed(width))
     };
-    let content = |places: &Places, id| places.spot(id).map(|spot| spot.content);
+    let content = |places: &Places, id: &str| places.spot(id).map(|spot| spot.content);
     let alone = places("alone", 1440.0);
     assert_eq!(content(&alone, SIDEBAR), Some(Rect::new(10.0, 10.0, 246.0, 880.0)));
     assert_eq!(content(&alone, TABS), Some(Rect::new(266.0, 10.0, 1164.0, 36.0)));
@@ -378,8 +362,8 @@ fn the_sidebar_claims_its_room_first_and_an_extension_before_the_chat() {
     }
     assert_eq!(places("held", 607.0).spot(SIDEBAR).unwrap().slot.w, 200.0);
     let fits = 276.0 + 394.0 + 730.0;
-    assert_eq!(places("chat and extension", fits).closed, []);
-    assert_eq!(places("chat and extension", fits - 1.0).closed, [CHAT], "the extension keeps its own");
-    assert_eq!(places("chat", 276.0 + 729.0).closed, [CHAT]);
-    assert_eq!(places("shells", 276.0 + 729.0).closed, [SHELLS]);
+    assert!(places("chat and extension", fits).closed.is_empty());
+    assert_eq!(places("chat and extension", fits - 1.0).closed, [NodeId::from(CHAT)], "the extension keeps its own");
+    assert_eq!(places("chat", 276.0 + 729.0).closed, [NodeId::from(CHAT)]);
+    assert_eq!(places("shells", 276.0 + 729.0).closed, [NodeId::from(SHELLS)]);
 }

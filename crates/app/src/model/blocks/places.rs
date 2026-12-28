@@ -1,6 +1,6 @@
 //! Where each block went.
 
-use super::{Block, Holds, Node, NodeId};
+use super::{Block, Draws, HeadPiece, Node, NodeId, Side, WithoutRoom};
 use crate::model::layout::Rect;
 
 /// Where a node is.
@@ -15,76 +15,159 @@ pub struct Spot {
 }
 
 /// A node of the tree in one window.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Place {
     /// The node.
     pub id: NodeId,
-    /// What it draws, unless it is a row or a column.
+    /// What it draws, unless it holds other nodes.
     pub block: Option<Block>,
     /// Its kind's name in automation's `state`.
     pub kind: &'static str,
-    /// Where it is: none inside a folded column.
+    /// Where it is: none inside a folded column, or while a stack shows
+    /// another.
     pub spot: Option<Spot>,
     /// It is folded, or in a column that is.
     pub folded: bool,
+    /// What it is in, or floats over, in [`Places::drawn`].
+    pub parent: Option<usize>,
+    /// Which float it is, or is in: 0 for none. Each is drawn over those
+    /// before.
+    pub layer: u16,
+    /// A stack's row of names.
+    pub switcher: Option<Rect>,
+    /// It folds where it has no room.
+    pub folds: bool,
+    /// What it draws of its own.
+    pub draws: Draws,
 }
 
 /// A window's nodes as placed.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Places {
-    /// In the order drawn, each row and column before what is in it.
+    /// In the order they stand in the tree, each before what is in it.
     pub drawn: Vec<Place>,
     /// Those that closed, having no room.
     pub closed: Vec<NodeId>,
 }
 
 impl Place {
-    pub(super) fn of(node: &Node, spot: Option<Spot>, folded: bool) -> Place {
-        let block = match node.holds {
-            Holds::Block(block) => Some(block),
-            Holds::Row(_) | Holds::Column(_) => None,
-        };
-        Place { id: node.id, block, kind: node.kind(), spot, folded }
+    pub(super) fn of(node: &Node, spot: Option<Spot>, parent: Option<usize>, layer: u16) -> Place {
+        Place {
+            id: node.id.clone(),
+            block: node.block(),
+            kind: node.kind(),
+            spot,
+            folded: false,
+            parent,
+            layer,
+            switcher: None,
+            folds: node.without_room == WithoutRoom::Fold,
+            draws: node.draws.clone(),
+        }
+    }
+
+    /// Where it is, while it is shown and not folded.
+    pub fn open(&self) -> Option<Spot> {
+        self.spot.filter(|_| !self.folded)
+    }
+
+    /// The side of it that is dragged to size it.
+    pub fn edge(&self) -> Option<(Side, Rect)> {
+        self.draws.edge.zip(self.spot.map(|spot| spot.slot))
+    }
+
+    /// Whether a point is past the side it is dragged by.
+    fn is_dragged_past(&self, (x, y): (f32, f32)) -> bool {
+        self.edge().is_some_and(|(side, slot)| match side {
+            Side::Left => x < slot.x,
+            Side::Right => x >= slot.right(),
+            Side::Top => y < slot.y,
+            Side::Bottom => y >= slot.bottom(),
+        })
+    }
+
+    /// How long it is with its dragged side at `(x, y)`.
+    pub fn length_at(&self, (x, y): (f32, f32)) -> Option<f32> {
+        let (side, slot) = self.edge()?;
+        Some(match side {
+            Side::Left => slot.right() - x,
+            Side::Right => x - slot.x,
+            Side::Top => slot.bottom() - y,
+            Side::Bottom => y - slot.y,
+        })
     }
 }
 
 impl Places {
     /// The node `id`, if it is shown.
-    pub fn get(&self, id: NodeId) -> Option<&Place> {
-        self.drawn.iter().find(|place| place.id == id)
+    pub fn get(&self, id: impl AsRef<str>) -> Option<&Place> {
+        self.drawn.iter().find(|place| place.id.as_str() == id.as_ref())
     }
 
     /// Where the node `id` is, if it is placed.
-    pub fn spot(&self, id: NodeId) -> Option<Spot> {
+    pub fn spot(&self, id: impl AsRef<str>) -> Option<Spot> {
         self.get(id)?.spot
     }
 
-    /// Whether `(x, y)` is over column `id`, at one of the window's sides. A
-    /// held pointer can be outside the window: over it, under it and past the
-    /// column's own side are still the column's.
-    pub fn over(&self, id: NodeId, (x, y): (f32, f32)) -> bool {
-        let Some(slot) = self.spot(id).map(|spot| spot.slot) else { return false };
-        let whole = self.drawn.first().and_then(|root| root.spot).map_or(slot, |root| root.slot);
-        let across = if self.at_right(id) { x >= slot.x } else { x < slot.right() };
-        let nearest = y.min(whole.bottom().next_down()).max(whole.y);
-        across && (slot.y..slot.bottom()).contains(&nearest)
+    /// Every `block` shown and not folded, in reading order.
+    pub fn open(&self, block: Block) -> impl Iterator<Item = (&Place, Spot)> {
+        self.drawn
+            .iter()
+            .filter(move |place| place.block == Some(block))
+            .filter_map(|place| Some((place, place.open()?)))
     }
 
-    /// The side of column `id` that is dragged to widen it: the one that
-    /// isn't the window's own.
-    pub fn edge(&self, id: NodeId) -> Option<f32> {
+    /// Where the first `block` shown and not folded is.
+    pub fn first(&self, block: Block) -> Option<Spot> {
+        self.open(block).next().map(|(_, spot)| spot)
+    }
+
+    /// The node that `sidebar.toggle` folds: the first with the button that
+    /// does, else the first that folds.
+    pub fn sidebar(&self) -> Option<&Place> {
+        let has_button = |place: &&Place| place.draws.head.contains(&HeadPiece::Collapse);
+        self.drawn.iter().find(has_button).or_else(|| self.drawn.iter().find(|place| place.folds))
+    }
+
+    /// What is topmost at a point: a block, or a node that is folded, or a
+    /// column's own part. A held pointer can be outside the window: what is
+    /// nearest there has it, but not past the side it is dragged by.
+    pub fn at(&self, (x, y): (f32, f32)) -> Option<&Place> {
+        let whole = self.drawn.first()?.spot?.slot;
+        let nearest = (x.min(whole.right().next_down()).max(whole.x), y.min(whole.bottom().next_down()).max(whole.y));
+        let mut topmost: Option<&Place> = None;
+        for place in &self.drawn {
+            let under = place.spot.is_some_and(|spot| spot.slot.contains(nearest.0, nearest.1));
+            if under && topmost.is_none_or(|over| place.layer >= over.layer) {
+                topmost = Some(place);
+            }
+        }
+        topmost.filter(|place| !self.around(place).any(|outer| outer.is_dragged_past((x, y))))
+    }
+
+    /// `place`, and what it is in, from the inside out.
+    pub fn around<'a>(&'a self, place: &'a Place) -> impl Iterator<Item = &'a Place> {
+        std::iter::successors(Some(place), |inner| self.drawn.get(inner.parent?))
+    }
+
+    /// Whether `at` is over column `id`.
+    pub fn over(&self, id: &str, at: (f32, f32)) -> bool {
+        self.at(at).is_some_and(|place| self.around(place).any(|place| place.id.as_str() == id))
+    }
+
+    /// The side of column `id` that is dragged to widen it.
+    pub fn edge(&self, id: &str) -> Option<f32> {
         let slot = self.spot(id)?.slot;
         Some(if self.at_right(id) { slot.x } else { slot.right() })
     }
 
     /// How wide column `id` is with its edge at `x`.
-    pub fn width_at(&self, id: NodeId, x: f32) -> Option<f32> {
-        let slot = self.spot(id)?.slot;
-        Some(if self.at_right(id) { slot.right() - x } else { x - slot.x })
+    pub fn width_at(&self, id: &str, x: f32) -> Option<f32> {
+        self.get(id)?.length_at((x, 0.0))
     }
 
-    /// Whether column `id` is at the window's right.
-    pub fn at_right(&self, id: NodeId) -> bool {
-        self.spot(id).is_some_and(|spot| spot.slot.x > 0.0)
+    /// Whether column `id` is dragged by its left side.
+    pub fn at_right(&self, id: &str) -> bool {
+        self.get(id).is_some_and(|place| place.draws.edge == Some(Side::Left))
     }
 }

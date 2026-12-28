@@ -2,7 +2,7 @@
 //! and the column's edge. Free of the app and its window, so a test asks the
 //! same of a sidebar anywhere.
 
-use crate::model::blocks::{self, NodeId, Places};
+use crate::model::blocks::{self, Places};
 use crate::model::workspace::Workspace;
 
 /// Below this, dragging the sidebar's edge folds it to the rail.
@@ -30,7 +30,7 @@ pub(super) fn wheel(w: &mut Workspace, places: &Places, at: (f32, f32), by: f32)
 /// The last of the sidebar's lists that starts at `y` or above, else the
 /// first: the logo's band is the first's, the note and the account the
 /// last's.
-fn list_at(places: &Places, y: f32) -> Option<NodeId> {
+fn list_at(places: &Places, y: f32) -> Option<&'static str> {
     let mut lists: Vec<_> =
         [blocks::MACHINES, blocks::AGENTS].into_iter().filter_map(|id| Some((id, places.spot(id)?.slot))).collect();
     lists.sort_by(|(_, a), (_, b)| a.y.total_cmp(&b.y));

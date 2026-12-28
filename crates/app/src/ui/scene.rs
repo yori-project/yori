@@ -15,7 +15,7 @@ mod target;
 
 use super::text::{Face, Fonts};
 use crate::language::{Languages, Shown};
-use crate::model::blocks::{self, NodeId, Places};
+use crate::model::blocks::{self, Places};
 use crate::model::keymap::Platform;
 use crate::model::layout::{PaneId, Rect, TabId};
 use crate::model::theme::{Rgba, Theme};
@@ -217,8 +217,8 @@ pub mod size {
 /// pane area and a pane's insides, for the model.
 pub fn geometry(w: &Workspace, theme: &Theme, cell: (f32, f32)) -> Geometry {
     let places = w.outside();
-    let content = |id: NodeId| places.spot(id).map(|spot| spot.content);
-    let closed = |id: NodeId| places.closed.contains(&id);
+    let content = |id: &str| places.spot(id).map(|spot| spot.content);
+    let closed = |id: &str| places.closed.iter().any(|closed| closed.as_str() == id);
     let chat = match (content(blocks::CHAT), w.chat_shown()) {
         (Some(rect), Some((_, panel))) => Some(chat::panel::PanelPlace::Beside(rect, panel.shows)),
         _ => closed(blocks::CHAT).then_some(chat::panel::PanelPlace::NoRoom),

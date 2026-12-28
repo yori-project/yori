@@ -246,7 +246,7 @@ impl App {
 fn blocks_json(places: &Places) -> Value {
     let node = |place: &crate::model::blocks::Place| {
         json!({
-            "id": place.id.0,
+            "id": place.id.as_str(),
             "kind": place.kind,
             "slot": place.spot.map(|spot| rect(&spot.slot)),
             "content": place.spot.map(|spot| rect(&spot.content)),

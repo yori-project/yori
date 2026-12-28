@@ -1,34 +1,9 @@
 //! Yori's own tree: the sidebar beside the tabs, the panes under them, and
 //! the chat, helper shells and extension at the panes' right.
 
-use super::{Block, Folded, Holds, Length, Node, NodeId, Sides, WithoutRoom};
+use super::{Block, Draws, Folded, HeadPiece, Holds, Length, Node, Side, Sides, WithoutRoom};
 use crate::model::settings_width::NARROW_PANE_LEAST;
 use crate::model::sidebar::{FOOTER, SECTION_GAP};
-
-/// The window.
-const WINDOW: NodeId = NodeId("window");
-/// The column of the machines, the agents and the account.
-pub const SIDEBAR: NodeId = NodeId("sidebar");
-/// The machines' rows.
-pub const MACHINES: NodeId = NodeId("machines");
-/// The agents' rows.
-pub const AGENTS: NodeId = NodeId("agents");
-/// The account, at the sidebar's foot.
-const ACCOUNT: NodeId = NodeId("account");
-/// The tabs over the panes and what is beside them.
-const MAIN: NodeId = NodeId("main");
-/// The tab strip.
-pub const TABS: NodeId = NodeId("tabs");
-/// The panes and what is beside them.
-const BESIDE: NodeId = NodeId("beside");
-/// The panes.
-pub const PANES: NodeId = NodeId("panes");
-/// The chat.
-pub const CHAT: NodeId = NodeId("chat");
-/// The helper shells.
-pub const SHELLS: NodeId = NodeId("shells");
-/// The extension.
-pub const EXTENSION: NodeId = NodeId("extension");
 
 /// The sidebar's width range.
 pub const SIDEBAR_MIN: f32 = 200.0;
@@ -79,9 +54,9 @@ pub fn yori(look: &LookNumbers) -> Node {
     let main = Node {
         least: beside_card + inset + NARROW_PANE_LEAST,
         inset: Sides { left: beside_card, top: inset, right: inset, bottom: inset },
-        ..node(MAIN, Holds::Column(vec![tabs(look), beside(look)]), Length::Rest(1.0))
+        ..Node::new("main", Holds::Column(vec![tabs(look), beside(look)]))
     };
-    node(WINDOW, Holds::Row(vec![sidebar(look), main]), Length::Rest(1.0))
+    Node::new("window", Holds::Row(vec![sidebar(look), main]))
 }
 
 fn sidebar(look: &LookNumbers) -> Node {
@@ -94,67 +69,53 @@ fn sidebar(look: &LookNumbers) -> Node {
         // Level with the panes.
         inset: Sides { left: chips_from, top: inset + strip + inset, right: SHORT_OF_EDGE, bottom: inset },
     };
+    let head = vec![HeadPiece::Logo, HeadPiece::Collapse];
     Node {
+        size: Length::Fixed(SIDEBAR_DEFAULT),
         least: SIDEBAR_MIN,
         most: SIDEBAR_MAX,
-        without_room: WithoutRoom::Fold(rail),
-        claim: 0,
+        without_room: WithoutRoom::Fold,
+        folded: rail,
         inset: Sides { left: inset, top: inset, right: SHORT_OF_EDGE, bottom: inset },
-        ..node(SIDEBAR, Holds::Column(vec![machines(), agents(), account()]), Length::Fixed(SIDEBAR_DEFAULT))
+        draws: Draws { card: true, head, edge: Some(Side::Right), ..Draws::default() },
+        ..Node::new("sidebar", Holds::Column(vec![block(Block::Machines), agents(), account()]))
     }
 }
 
-fn machines() -> Node {
-    node(MACHINES, Holds::Block(Block::Machines), Length::Rest(1.0))
-}
-
 fn agents() -> Node {
-    let size = Length::Content { share: AGENTS_SHARE };
-    Node { gap: SECTION_GAP, ..node(AGENTS, Holds::Block(Block::Agents), size) }
+    Node { gap: SECTION_GAP, size: Length::Content { share: AGENTS_SHARE }, ..block(Block::Agents) }
 }
 
 fn account() -> Node {
-    fixed(ACCOUNT, Block::Account, FOOTER)
+    fixed(Block::Account, FOOTER)
 }
 
 fn tabs(look: &LookNumbers) -> Node {
-    fixed(TABS, Block::Tabs, look.strip)
+    fixed(Block::Tabs, look.strip)
 }
 
 /// The panes, and what opens beside them.
 fn beside(look: &LookNumbers) -> Node {
     let gap = look.gap;
-    let panes = Node { least: PANES_LEAST, ..node(PANES, Holds::Block(Block::Panes), Length::Rest(1.0)) };
     let extension = Node {
         without_room: WithoutRoom::Cover { under: EXTENSION_WIDTH + PANES_BESIDE_EXTENSION },
-        claim: 0,
         gap,
-        ..fixed(EXTENSION, Block::Extension, EXTENSION_WIDTH - gap)
+        ..fixed(Block::Extension, EXTENSION_WIDTH - gap)
     };
-    let chat = Node { claim: 1, gap, ..fixed(CHAT, Block::Chat, SIDE_PANEL) };
-    let shells = Node { claim: 2, gap, ..fixed(SHELLS, Block::Shells, SIDE_PANEL) };
-    let closes = |node: Node| Node { without_room: WithoutRoom::Close, ..node };
-    let nodes = vec![panes, closes(chat), closes(shells), extension];
-    Node { gap: look.inset, ..node(BESIDE, Holds::Row(nodes), Length::Rest(1.0)) }
+    let closing = |block, claim| Node { claim, gap, without_room: WithoutRoom::Close, ..fixed(block, SIDE_PANEL) };
+    let panes = Node { least: PANES_LEAST, ..block(Block::Panes) };
+    let nodes = vec![panes, closing(Block::Chat, 1), closing(Block::Shells, 2), extension];
+    Node { gap: look.inset, ..Node::new("beside", Holds::Row(nodes)) }
 }
 
 /// A block of one length, whatever its siblings are.
-fn fixed(id: NodeId, block: Block, len: f32) -> Node {
-    Node { least: len, ..node(id, Holds::Block(block), Length::Fixed(len)) }
+fn fixed(what: Block, len: f32) -> Node {
+    Node { size: Length::Fixed(len), least: len, ..block(what) }
 }
 
-fn node(id: NodeId, holds: Holds, size: Length) -> Node {
-    Node {
-        id,
-        holds,
-        size,
-        least: 0.0,
-        most: f32::INFINITY,
-        without_room: WithoutRoom::Shrink,
-        claim: 0,
-        gap: 0.0,
-        inset: Sides::default(),
-    }
+/// A block called by its kind.
+fn block(block: Block) -> Node {
+    Node::new(block.as_str(), Holds::Block(block))
 }
 
 /// [`yori`] the other way round: the sidebar at the right, and the agents
@@ -169,10 +130,9 @@ pub fn mirrored(look: &LookNumbers) -> Node {
         node.inset = flip(node.inset);
     }
     let sidebar = &mut nodes[1];
-    if let WithoutRoom::Fold(rail) = &mut sidebar.without_room {
-        rail.inset = flip(rail.inset);
-    }
-    let machines = Node { gap: SECTION_GAP, ..machines() };
+    sidebar.folded.inset = flip(sidebar.folded.inset);
+    sidebar.draws.edge = Some(Side::Left);
+    let machines = Node { gap: SECTION_GAP, ..block(Block::Machines) };
     sidebar.holds = Holds::Column(vec![Node { gap: 0.0, ..agents() }, machines, account()]);
-    node(WINDOW, Holds::Row(nodes), Length::Rest(1.0))
+    Node::new("window", Holds::Row(nodes))
 }

@@ -17,13 +17,13 @@ impl Workspace {
 
     /// The whole window, the sidebar's lists by the rows they have now.
     pub fn places(&self) -> Places {
-        self.with_lists(self.outside())
+        self.with_lists(sidebar_ask(self.win()))
     }
 
     /// As [`Workspace::places`], with the sidebar as it opens from the rail:
     /// its lists keep their scroll while the rail shows.
     pub(super) fn places_unfolded(&self) -> Places {
-        self.with_lists(self.outside_with(Ask::Held(self.win().sidebar_width)))
+        self.with_lists(Ask::Held(self.win().sidebar_width))
     }
 
     /// The sidebar alone in `window`, which asks for `ask`: nothing beside
@@ -34,6 +34,10 @@ impl Workspace {
     }
 
     fn outside_with(&self, sidebar: Ask) -> Places {
+        blocks::arrange(&self.blocks, self.win().window, &self.outside_asks(sidebar))
+    }
+
+    fn outside_asks(&self, sidebar: Ask) -> Asks {
         let shown = |ask: Option<Ask>| ask.unwrap_or(Ask::Closed);
         let chat = self.chat_shown().map(|(_, panel)| match panel.shows {
             Shows::Open => Ask::Usual,
@@ -42,28 +46,29 @@ impl Workspace {
         // One of the two shows, the chat first, though it have no room.
         let shells = chat.is_none() && self.shells_shown().is_some();
         let extension = self.win().panel.side_visible();
-        let asks = Asks::default()
+        Asks::default()
             .with(blocks::SIDEBAR, sidebar)
             .with(blocks::CHAT, shown(chat))
             .with(blocks::SHELLS, shown(shells.then_some(Ask::Usual)))
-            .with(blocks::EXTENSION, shown(extension.then_some(Ask::Usual)));
-        blocks::arrange(&self.blocks, self.win().window, &asks)
+            .with(blocks::EXTENSION, shown(extension.then_some(Ask::Usual)))
     }
 
-    /// `outside`, and the sidebar's lists unless it is folded.
-    fn with_lists(&self, mut outside: Places) -> Places {
+    /// The window with its sidebar as it asks, its lists too unless it is folded.
+    fn with_lists(&self, sidebar: Ask) -> Places {
+        let outside = self.outside_with(sidebar);
         if outside.get(blocks::SIDEBAR).is_none_or(|place| place.folded) {
             return outside;
         }
         let (_, machines) = sidebar::rows(self);
         let (agents, height) = sidebar::agent_rows(self);
-        let own = OwnParts { top: sidebar_top::rows_top(self, &outside), over_last: sidebar_note::room(self) };
-        let asks = Asks::default()
+        let mut asks = self
+            .outside_asks(sidebar)
             .with(blocks::MACHINES, Ask::Content(machines))
             .with(blocks::AGENTS, if agents.is_empty() { Ask::Closed } else { Ask::Content(height) })
-            .keeping(blocks::SIDEBAR, own);
-        blocks::arrange_inside(&mut outside, &self.blocks, blocks::SIDEBAR, &asks);
-        outside
+            .with(blocks::ACCOUNT, Ask::Chosen(sidebar::FOOTER + sidebar_note::room(self)));
+        let top = sidebar_top::rows_top(self, &outside);
+        asks.keep(blocks::SIDEBAR.into(), OwnParts { top, bottom: 0.0 });
+        blocks::arrange(&self.blocks, self.win().window, &asks)
     }
 }
 

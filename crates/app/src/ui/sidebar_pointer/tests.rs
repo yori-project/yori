@@ -95,7 +95,7 @@ fn drawn(w: &mut T) -> Scene {
     build(w, &look, &mut Fonts::bundled())
 }
 
-fn slot(scene: &Scene, id: NodeId) -> Rect {
+fn slot(scene: &Scene, id: &str) -> Rect {
     scene.places.spot(id).unwrap().slot
 }
 
@@ -104,7 +104,7 @@ fn middle(rect: Rect) -> (f32, f32) {
 }
 
 /// The list a row's target is in, if it is one of a row's.
-fn list_of(target: &Target) -> Option<NodeId> {
+fn list_of(target: &Target) -> Option<&'static str> {
     match target {
         Target::Machine(_) | Target::Session { .. } | Target::SessionTerminal { .. } => Some(MACHINES),
         Target::Agent { .. } => Some(AGENTS),
@@ -117,7 +117,7 @@ fn within(rect: Rect, slot: Rect) -> bool {
 }
 
 /// The list whose row says `words`: a terminal's name, or an agent's title.
-fn list_saying(words: &str) -> Option<NodeId> {
+fn list_saying(words: &str) -> Option<&'static str> {
     let agent = words.starts_with("Job ").then_some(AGENTS);
     agent.or(words.starts_with("job").then_some(MACHINES))
 }
