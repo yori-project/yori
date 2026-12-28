@@ -1,7 +1,7 @@
 # Design T5x.2a: The saved state moves to `window-state.json`
 
-Gate: [M5x](../gates/M5x.md) · Status: **Draft**, reviewed once, not ready
-then; revised 2026-12-28 and not reviewed again
+Gate: [M5x](../gates/M5x.md) · Status: **Reviewed** (2026-12-28; revised
+after the review, and the revision checked by the coordinator)
 
 Part of [layout-files.md](layout-files.md), and the first part to be built and
 merged. A person sees no change. Paths are in `crates/app/src`.
@@ -57,6 +57,16 @@ on Windows `serve` does nothing. The app takes the file lock the extensions'
 store uses (`File::try_lock`, `panel/runtime/storage.rs`), says "Yori is
 already running" if it can't, and holds it to its end. The system lets go of
 it in a crash.
+
+- **An app that is closing** still holds it, for up to the 2 s a quit may wait.
+  So a start waits for it, 5 s at most, before it says so.
+- **"Reopen Yori"** starts the new app from the old one, after its window has
+  closed (`reopen.start_if_asked`, `ui/event_loop.rs`). The last save must be
+  on the disk and the lock let go before that call, or an update would end with
+  no Yori open.
+- **A folder that can't be locked** (some network drives) is no reason not to
+  start: the app goes on without the lock, as today, and logs it. Only a lock
+  that another app holds stops it.
 
 **Saving:** write `window-state.json` with both entries in `copies`; then
 `layout.json`. Each is whole or not at all, as `store::write` is.
@@ -142,6 +152,8 @@ Until T5x.2c no window can be without tabs, so this part only changes the rule.
 - A crash after each write and each rename. Bytes restored by hand.
 - `golden/0.1.1/layout.json` still reads, and formats 1 and 2.
 - Two apps started together, on each system: one runs.
+- A start while the last app is closing waits and opens. "Reopen Yori" opens,
+  with the last change saved. A folder that refuses locks still opens.
 - By hand on Windows: the lock, and going back to the last release.
 
 **Its scenario** is new and is numbered when it is built: windows and splits
