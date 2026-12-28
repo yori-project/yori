@@ -2837,7 +2837,8 @@ fn opens() {
 }
 
 /// Splits: ⌘D and ⌘⇧D, ⌘[ ⌘] in reading order wrapping, a divider
-/// dragged and evened, and ⌘W closing a pane while its terminal runs.
+/// dragged and evened, and ⌘W closing a pane, asking first while someone
+/// else is on its terminal.
 #[test]
 #[ignore = "needs a display server: just app-smoke"]
 fn splits() {
@@ -2893,8 +2894,8 @@ fn splits() {
     let (a, b) = (rect(&pane(&s, &first).unwrap()["rect"]), rect(&pane(&s, &second).unwrap()["rect"]));
     assert!((a.2 - b.2).abs() <= 1.0, "evened: {a:?} {b:?}");
 
-    // ⌘W on a pane whose terminal someone else watches closes the pane
-    // only: its terminal keeps running.
+    // ⌘W on a pane whose terminal someone else watches asks first, and
+    // Cancel changes nothing: the pane stays and its terminal keeps running.
     // Someone else is another person: kai, a viewer of the session by a
     // key code (another client of this home is you, D26).
     let p = pane(&s, &third).unwrap();
@@ -2904,28 +2905,21 @@ fn splits() {
     let watching = app.peers[kai].watch_on(&here, &TerminalId::new(&terminal), true);
     app.until("the watcher in the pane", |s| pane(s, &third).is_some_and(|p| p["others"] == 1));
     app.key("cmd-w");
-    let s = app.until("two panes left", |s| shown(s).len() == 2);
-    assert!(pane(&s, &third).is_none());
-    drop(watching);
+    app.until("the question", |s| s["prompt"]["text"] == "kai is watching: end it for everyone?");
+    app.key("escape");
+    let s = app.until("the question gone", |s| s["prompt"].is_null());
+    assert!(pane(&s, &third).is_some() && shown(&s).len() == 3, "nothing closed");
     // The daemon itself says it still runs: another client drives it and
     // its shell answers, and the daemon's own list has it running.
     app.still_runs(&terminal);
-    // The window has it too, in the sidebar (in its session, with the
-    // panes' other terminals: a split joins the focused pane's session),
-    // running, and in no pane.
+    // Nobody else on it any more, it closes with no question.
+    drop(watching);
+    app.until("the watcher gone", |s| pane(s, &third).is_some_and(|p| p["others"] == 0));
     app.input(json!([{"type": "focus", "focused": true}]));
-    let s = app.until("the closed pane's terminal in the sidebar, in no pane", |s| {
-        let listed = s["sidebar"]["sessions"].as_array().is_some_and(|a| {
-            a.iter().any(|x| {
-                x["terminals"]
-                    .as_array()
-                    .is_some_and(|t| t.iter().any(|t| t["id"] == terminal.as_str() && t["state"] == "running"))
-            })
-        });
-        let shown = s["panes"].as_array().is_some_and(|p| p.iter().any(|p| p["terminal"] == terminal.as_str()));
-        listed && !shown
-    });
-    assert_eq!(shown(&s).len(), 2);
+    app.key("cmd-w");
+    let s = app.until("two panes left", |s| shown(s).len() == 2);
+    assert!(pane(&s, &third).is_none());
+    app.gone(&terminal);
     // ⌘W on the last pane anyone has on a terminal ends it: the daemon's
     // own list no longer has it, nor does the sidebar.
     let closing = focused(&s).expect("a pane focused");
