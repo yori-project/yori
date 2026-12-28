@@ -103,6 +103,17 @@ sets the same fields.
 - **Without room**: `Shrink` to its least; `Fold`, to its folded size;
   `Close`, saying why; or `Cover` its neighbour, which keeps its room.
 
+A least, a most and "without room" hold for all three sizes:
+
+- `Fixed` nodes are given theirs first, then those as long as their content,
+  each in the order of claim and leaving the leasts of those that come after.
+- `Rest` nodes share what is then left. One held to its least or its most is
+  taken out, and the others share again. Where their leasts together are more
+  than is left, the last to claim folds, closes or covers first; those that
+  `Shrink` are given theirs in the order of claim, and the last goes short.
+- A slot never runs out of its parent's, however narrow the window, but for
+  one: a sidebar held open (`Held`) is its least in any window, as it was.
+
 Room is given in the tree's order of claim, which `yori()` states: the
 sidebar first, against the content column's least (392, whether or not chat
 is open); then the extension, which covers the panes where the row has less

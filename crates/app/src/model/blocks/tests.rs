@@ -121,6 +121,94 @@ fn a_node_as_long_as_its_content_keeps_a_share_where_its_siblings_content_leaves
     assert_eq!(at(1000.0, 150.0), 150.0, "no more than its content");
 }
 
+/// Each size of a node, as long as 100 of a row 300 wide leaves it: beside
+/// `REST`, which fills the row, or sharing it with one of twice its weight.
+fn of_each_size() -> [(&'static str, Length); 3] {
+    [("fixed", Length::Fixed(100.0)), ("content", Length::Content { share: 0.0 }), ("rest", Length::Rest(1.0))]
+}
+
+/// `node` beside `REST` of weight 2 and of at least `keeps`, in a row
+/// `width` wide, its content 100 long.
+fn beside_rest(node: Node, keeps: f32, width: f32, ask: Option<Ask>) -> Places {
+    let id = node.id;
+    let tree = row(vec![node, block(REST, Length::Rest(2.0), keeps)]);
+    let asks = Asks::default().with(id, ask.unwrap_or(Ask::Content(100.0)));
+    let mut places = arrange(&tree, (width, 100.0), &asks);
+    if places.drawn.len() == 1 {
+        arrange_inside(&mut places, &tree, NodeId("row"), &asks);
+    }
+    places
+}
+
+fn widths(places: &Places) -> [Option<f32>; 2] {
+    [A, REST].map(|id| places.spot(id).map(|spot| spot.content.w))
+}
+
+#[test]
+fn a_node_of_any_size_is_held_between_its_least_and_its_most_and_its_siblings_get_the_rest() {
+    for (what, size) in of_each_size() {
+        let at = |least, most| {
+            let node = Node { most, ..block(A, size, least) };
+            widths(&beside_rest(node, 0.0, 300.0, None))
+        };
+        assert_eq!(at(0.0, f32::INFINITY), [Some(100.0), Some(200.0)], "{what}: neither");
+        assert_eq!(at(140.0, f32::INFINITY), [Some(140.0), Some(160.0)], "{what}: its least");
+        assert_eq!(at(0.0, 60.0), [Some(60.0), Some(240.0)], "{what}: its most");
+    }
+}
+
+#[test]
+fn a_node_of_any_size_without_room_for_its_least_does_as_its_tree_says() {
+    let folded = Folded { size: 20.0, inset: Sides::default() };
+    for (what, size) in of_each_size() {
+        let at = |without_room, width| {
+            let node = Node { without_room, ..block(A, size, 100.0) };
+            beside_rest(node, 200.0, width, None)
+        };
+        for without_room in [WithoutRoom::Fold(folded), WithoutRoom::Close] {
+            assert_eq!(widths(&at(without_room, 300.0)), [Some(100.0), Some(200.0)], "{what}: just room");
+        }
+        let places = at(WithoutRoom::Fold(folded), 299.0);
+        assert!(places.get(A).unwrap().folded, "{what}");
+        assert_eq!(widths(&places), [Some(20.0), Some(279.0)], "{what}: folded");
+        let places = at(WithoutRoom::Close, 299.0);
+        assert_eq!((widths(&places), places.closed), ([None, Some(299.0)], vec![A]), "{what}: closed");
+        let places = at(WithoutRoom::Cover { under: 300.0 }, 299.0);
+        assert_eq!(widths(&places)[1], Some(299.0), "{what}: covered, its neighbour keeps its room");
+        let shrunk = widths(&at(WithoutRoom::Shrink, 299.0));
+        assert_eq!(shrunk, [Some(100.0), Some(199.0)], "{what}: its least all the same");
+    }
+}
+
+#[test]
+fn a_node_of_any_size_folds_when_asked_to() {
+    let folded = Folded { size: 20.0, inset: Sides::default() };
+    for (what, size) in of_each_size() {
+        let node = Node { without_room: WithoutRoom::Fold(folded), ..block(A, size, 0.0) };
+        let places = beside_rest(node, 0.0, 300.0, Some(Ask::Folded));
+        assert!(places.get(A).unwrap().folded, "{what}");
+        assert_eq!(widths(&places), [Some(20.0), Some(280.0)], "{what}");
+    }
+}
+
+#[test]
+fn nodes_that_share_the_rest_share_again_what_one_held_to_its_most_leaves() {
+    let rest = |id, weight, least, most| Node { most, ..block(id, Length::Rest(weight), least) };
+    let tree =
+        row(vec![rest(A, 1.0, 0.0, 50.0), rest(B, 1.0, 130.0, f32::INFINITY), rest(REST, 2.0, 0.0, f32::INFINITY)]);
+    let at = |id, width| across(&tree, width, &Asks::default(), id).unwrap().1;
+    assert_eq!([A, B, REST].map(|id| at(id, 400.0)), [50.0, 130.0, 220.0]);
+    assert_eq!([A, B, REST].map(|id| at(id, 1000.0)).iter().sum::<f32>(), 1000.0);
+}
+
+#[test]
+fn nodes_that_share_too_little_for_their_leasts_take_theirs_in_the_order_they_claim_it() {
+    let rest = |id, claim| Node { claim, ..block(id, Length::Rest(1.0), 200.0) };
+    let tree = row(vec![rest(A, 1), rest(B, 0)]);
+    let at = |id| across(&tree, 300.0, &Asks::default(), id).unwrap().1;
+    assert_eq!((at(A), at(B)), (100.0, 200.0), "and never run out of the row");
+}
+
 /// What a window's nodes ask for, by name; `rows` for how high its lists are.
 fn yoris_asks() -> Vec<(&'static str, Asks)> {
     let closed = || [CHAT, SHELLS, EXTENSION].into_iter().fold(Asks::default(), |asks, id| asks.with(id, Ask::Closed));
@@ -141,15 +229,26 @@ fn yoris_asks() -> Vec<(&'static str, Asks)> {
     ]
 }
 
-/// Places of `tree`, its lists `machines` and `agents` high, the column's
-/// rows from 100 down and its note `note` high.
-fn filled(tree: &Node, size: (f32, f32), asks: &Asks, lists: (f32, f32), note: f32) -> Places {
-    let mut places = arrange(tree, size, asks);
-    let agents = if lists.1 > 0.0 { Ask::Content(lists.1) } else { Ask::Closed };
+/// A window of `size`, its sidebar's rows from [`ROWS_TOP`] down: how high
+/// its machines, its agents and the note over the account are.
+#[derive(Debug, Clone, Copy)]
+struct Shown {
+    size: (f32, f32),
+    machines: f32,
+    agents: f32,
+    note: f32,
+}
+
+const ROWS_TOP: f32 = 100.0;
+
+/// Places of `tree` in the window `shown`.
+fn filled(tree: &Node, asks: &Asks, shown: &Shown) -> Places {
+    let mut places = arrange(tree, shown.size, asks);
+    let agents = if shown.agents > 0.0 { Ask::Content(shown.agents) } else { Ask::Closed };
     let inside = Asks::default()
-        .with(MACHINES, Ask::Content(lists.0))
+        .with(MACHINES, Ask::Content(shown.machines))
         .with(AGENTS, agents)
-        .keeping(SIDEBAR, OwnParts { top: 100.0, over_last: note });
+        .keeping(SIDEBAR, OwnParts { top: ROWS_TOP, over_last: shown.note });
     arrange_inside(&mut places, tree, SIDEBAR, &inside);
     places
 }
@@ -160,48 +259,71 @@ fn blocks_at(places: &Places, (x, y): (f32, f32), except: Option<NodeId>) -> Vec
     blocks.filter(|p| p.spot.is_some_and(|s| s.slot.contains(x, y))).map(|p| p.id).collect()
 }
 
-/// Every point of `places` is in one block's slot, or in one of the
-/// sidebar's own parts or its rail.
-fn assert_tiles(what: &str, places: &Places, size: (f32, f32), covering: Option<NodeId>, note: f32) {
-    let sidebar = places.spot(SIDEBAR).unwrap().slot;
-    let folded = places.get(SIDEBAR).unwrap().folded;
-    for x in (0..size.0 as usize).step_by(9) {
-        for y in (0..size.1 as usize).step_by(9) {
-            let at = (x as f32 + 0.5, y as f32 + 0.5);
-            let own = |y: f32| y < 100.0 || (size.1 - 76.0 - note..size.1 - 76.0).contains(&y);
-            let expected = usize::from(!(sidebar.contains(at.0, at.1) && (folded || own(at.1))));
-            let blocks = blocks_at(places, at, covering);
-            assert_eq!(blocks.len(), expected, "{what}, {size:?}: {at:?} is in {blocks:?}");
-        }
+/// Every point of the window `shown` is in one block's slot, but for the one
+/// that covers the panes, or in one of the sidebar's own parts or its rail.
+fn assert_tiles(what: &str, places: &Places, shown: &Shown) {
+    let (width, height) = shown.size;
+    let sidebar = places.get(SIDEBAR).unwrap();
+    let foot = height - 76.0;
+    let own = |y: f32| sidebar.folded || y < ROWS_TOP || (foot - shown.note..foot).contains(&y);
+    let covers = |it: &Spot| it.slot.x < places.spot(PANES).unwrap().slot.right();
+    let covering = places.spot(EXTENSION).filter(covers).map(|_| EXTENSION);
+    let across = (0..width as usize).step_by(9);
+    for (x, y) in across.flat_map(|x| (0..height as usize).step_by(9).map(move |y| (x as f32 + 0.5, y as f32 + 0.5))) {
+        let expected = usize::from(!(sidebar.spot.unwrap().slot.contains(x, y) && own(y)));
+        let blocks = blocks_at(places, (x, y), covering);
+        assert_eq!(blocks.len(), expected, "{what}, {shown:?}: {x}, {y} is in {blocks:?}");
     }
+}
+
+/// No slot or content of `places` is less than nothing, and no slot runs out
+/// of the window `shown`, but for the sidebar's and what is in it where it is
+/// held open in a window narrower than its least.
+fn assert_in_the_window(what: &str, places: &Places, shown: &Shown) {
+    let (width, height) = shown.size;
+    let column = [SIDEBAR, MACHINES, AGENTS, NodeId("account")];
+    let runs_out = |id| what == "held" && width < SIDEBAR_MIN && column.contains(&id);
+    for (id, Spot { slot, content }) in places.drawn.iter().filter_map(|p| Some((p.id, p.spot?))) {
+        let least = [slot.w, slot.h, content.w, content.h].into_iter().fold(f32::INFINITY, f32::min);
+        assert!(least >= 0.0, "{what}, {shown:?}: {id:?} is at {slot:?}, its content at {content:?}");
+        let sides = [slot.x, slot.y, width - slot.right(), height - slot.bottom()];
+        let inside = sides.iter().all(|side| *side >= 0.0);
+        assert!(inside || runs_out(id), "{what}, {shown:?}: {id:?} runs out of the window: {slot:?}");
+    }
+}
+
+/// A window `width` wide with room for all it lists.
+fn some_listed(width: f32) -> Shown {
+    Shown { size: (width, 900.0), machines: 300.0, agents: 200.0, note: 0.0 }
+}
+
+/// Windows from nothing to far wider than a screen, with much, some and nothing listed.
+fn windows() -> Vec<Shown> {
+    let widths = [0.0, 1.0, 9.0, 90.0, 120.0, 199.0, 260.0, 500.0, 607.5, 700.0, 955.0, 1100.0, 1440.0, 2560.0];
+    let of_width = |width: f32| {
+        [
+            Shown { size: (width, 1.0), machines: 0.0, agents: 0.0, note: 0.0 },
+            Shown { size: (width, 300.0), machines: 900.0, agents: 900.0, note: 80.0 },
+            some_listed(width),
+            Shown { size: (width, 700.0), machines: 300.0, agents: 0.0, note: 46.0 },
+        ]
+    };
+    widths.into_iter().flat_map(of_width).collect()
 }
 
 #[test]
 fn slots_tile_every_window_and_nothing_is_ever_less_than_nothing() {
     let look = LookNumbers::default();
-    for tree in [yori(&look), mirrored(&look), yori(&LookNumbers { inset: 17.0, gap: 5.0, strip: 36.0 })] {
-        for (what, asks) in yoris_asks() {
-            for width in [0.0, 1.0, 90.0, 260.0, 500.0, 607.5, 700.0, 955.0, 1100.0, 1440.0, 2560.0] {
-                for (height, lists, note) in [
-                    (1.0, (0.0, 0.0), 0.0),
-                    (300.0, (900.0, 900.0), 80.0),
-                    (900.0, (300.0, 200.0), 0.0),
-                    (700.0, (300.0, 0.0), 46.0),
-                ] {
-                    let places = filled(&tree, (width, height), &asks, lists, note);
-                    for spot in places.drawn.iter().filter_map(|p| p.spot) {
-                        for r in [spot.slot, spot.content] {
-                            assert!(r.w >= 0.0 && r.h >= 0.0, "{what} at {width}×{height}: {places:?}");
-                        }
-                    }
-                    let extension = places.spot(EXTENSION).zip(places.spot(PANES));
-                    let covers = extension.is_some_and(|(it, panes)| panes.slot.right() > it.slot.x);
-                    let covering = covers.then_some(EXTENSION);
-                    let fits = height >= 300.0 && (width >= 260.0 || width == 0.0);
-                    if fits {
-                        assert_tiles(what, &places, (width, height), covering, note);
-                    }
-                }
+    let trees = [yori(&look), mirrored(&look), yori(&LookNumbers { inset: 17.0, gap: 5.0, strip: 36.0 })];
+    let windows = windows();
+    let cases = trees.iter().flat_map(|tree| yoris_asks().into_iter().map(move |(what, asks)| (tree, what, asks)));
+    for (tree, what, asks) in cases {
+        for shown in &windows {
+            let places = filled(tree, &asks, shown);
+            assert_in_the_window(what, &places, shown);
+            // The sidebar's own parts alone are more than the lowest is high.
+            if shown.size.1 >= 300.0 {
+                assert_tiles(what, &places, shown);
             }
         }
     }
@@ -210,7 +332,7 @@ fn slots_tile_every_window_and_nothing_is_ever_less_than_nothing() {
 #[test]
 fn a_folded_columns_nodes_have_no_place_and_say_so() {
     let tree = yori(&LookNumbers::default());
-    let places = filled(&tree, (1440.0, 900.0), &yoris_asks()[1].1, (300.0, 200.0), 0.0);
+    let places = filled(&tree, &yoris_asks()[1].1, &some_listed(1440.0));
     let inside: Vec<_> = places.drawn.iter().skip(2).take(3).map(|p| (p.kind, p.spot, p.folded)).collect();
     assert_eq!(inside, [("machines", None, true), ("agents", None, true), ("account", None, true)]);
 }
@@ -221,7 +343,7 @@ fn yoris_blocks_are_where_the_shipped_look_puts_them() {
     let asks = yoris_asks();
     let places = |what: &str, width: f32| {
         let asks = &asks.iter().find(|(name, _)| *name == what).unwrap().1;
-        filled(&tree, (width, 900.0), asks, (300.0, 200.0), 0.0)
+        filled(&tree, asks, &some_listed(width))
     };
     let content = |places: &Places, id| places.spot(id).map(|spot| spot.content);
     let alone = places("alone", 1440.0);

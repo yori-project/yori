@@ -34,35 +34,42 @@ impl Given {
     }
 }
 
-/// What each of `nodes` is given of a parent with `room` to give: the
-/// [`Length::Fixed`] in the order they claim it, then the nodes as long as
-/// their content, and the rest to those that share it.
+/// What each of `nodes` is given of a parent with `room` to give: first those
+/// asked to fold, then by [`Turn`]. Together they can be given more than
+/// there is, by nodes that take their least all the same.
 pub(super) fn lengths(nodes: &[&Node], room: f32, asks: &Asks) -> Vec<Given> {
-    let mut sharing = Sharing { nodes, asks, room, given: vec![None; nodes.len()] };
-    for i in sharing.fixed() {
+    let asked = |node: &&Node| (asks.of(node.id) == Some(Ask::Folded)).then(|| folded(node));
+    let mut sharing = Sharing { nodes, asks, room, given: nodes.iter().map(asked).collect() };
+    for i in sharing.waiting(Turn::Fixed) {
         sharing.given[i] = Some(sharing.fixed_length(i));
     }
     let to_share = sharing.left();
-    let gaps = sharing.gaps(None);
-    for (i, node) in nodes.iter().enumerate() {
-        if let Length::Content { share } = node.size {
-            let len = sharing.content_length(i, to_share, share);
-            sharing.given[i] = Some(Given::Takes(len));
+    for i in sharing.waiting(Turn::Content) {
+        sharing.given[i] = Some(sharing.content_length(i, to_share));
+    }
+    for i in sharing.waiting(Turn::Rest).into_iter().rev() {
+        sharing.given[i] = sharing.gives_way(i);
+    }
+    sharing.share_the_rest();
+    sharing.given.into_iter().map(|given| given.unwrap_or(Given::Takes(0.0))).collect()
+}
+
+/// When a node is given its length, by its size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Turn {
+    Fixed,
+    Content,
+    Rest,
+}
+
+impl Turn {
+    fn of(node: &Node) -> Turn {
+        match node.size {
+            Length::Fixed(_) => Turn::Fixed,
+            Length::Content { .. } => Turn::Content,
+            Length::Rest(_) => Turn::Rest,
         }
     }
-    let by_content: f32 = nodes.iter().zip(&sharing.given).filter(|(n, _)| by_content(n)).map(|(_, g)| len(g)).sum();
-    let left = (to_share - by_content - (sharing.gaps(None) - gaps)).max(0.0);
-    let weights: f32 = nodes.iter().map(|n| weight(n)).sum();
-    let share = |node: &Node| Given::Takes(left * weight(node) / weights);
-    nodes.iter().zip(&sharing.given).map(|(node, given)| given.unwrap_or_else(|| share(node))).collect()
-}
-
-fn by_content(node: &Node) -> bool {
-    matches!(node.size, Length::Content { .. })
-}
-
-fn len(given: &Option<Given>) -> f32 {
-    given.map_or(0.0, |given| given.len())
 }
 
 fn weight(node: &Node) -> f32 {
@@ -70,6 +77,11 @@ fn weight(node: &Node) -> f32 {
         Length::Rest(weight) => weight,
         Length::Fixed(_) | Length::Content { .. } => 0.0,
     }
+}
+
+/// `len`, but no more than `node`'s most and no less than its least.
+fn held(node: &Node, len: f32) -> f32 {
+    len.min(node.most).max(node.least)
 }
 
 /// A row's or column's room as its nodes are given theirs.
@@ -81,56 +93,113 @@ struct Sharing<'a> {
 }
 
 impl Sharing<'_> {
-    /// The nodes with a length of their own, in the order they claim it.
-    fn fixed(&self) -> Vec<usize> {
-        let mut fixed: Vec<usize> =
-            (0..self.nodes.len()).filter(|i| matches!(self.nodes[*i].size, Length::Fixed(_))).collect();
-        fixed.sort_by_key(|i| self.nodes[*i].claim);
-        fixed
+    /// The nodes of `turn` not given theirs yet, in the order they claim it.
+    fn waiting(&self, turn: Turn) -> Vec<usize> {
+        let waits = |i: &usize| self.given[*i].is_none() && Turn::of(self.nodes[*i]) == turn;
+        let mut waiting: Vec<usize> = (0..self.nodes.len()).filter(waits).collect();
+        waiting.sort_by_key(|i| self.nodes[*i].claim);
+        waiting
     }
 
     fn fixed_length(&self, i: usize) -> Given {
         let node = self.nodes[i];
-        let usual = match node.size {
-            Length::Fixed(len) => len,
-            Length::Rest(_) | Length::Content { .. } => node.least,
+        let room = self.room_for(i);
+        let wanted = match (self.asks.of(node.id), node.size) {
+            (Some(Ask::Expanded), _) => room,
+            (Some(Ask::Chosen(len) | Ask::Held(len)), _) | (_, Length::Fixed(len)) => len,
+            (_, Length::Rest(_) | Length::Content { .. }) => node.least,
         };
-        let ask = self.asks.of(node.id);
-        let room = self.left() - self.gap_of(i) - self.rests_least();
-        let wanted = match ask {
-            Some(Ask::Folded) => return folded(node),
-            Some(Ask::Chosen(len) | Ask::Held(len)) => len.clamp(node.least, node.most),
-            Some(Ask::Expanded) => room,
-            _ => usual,
+        self.fitted(i, held(node, wanted), room)
+    }
+
+    /// The length of a node as long as its content, of the `to_share` it
+    /// shares with its siblings.
+    fn content_length(&self, i: usize, to_share: f32) -> Given {
+        let node = self.nodes[i];
+        let share = match node.size {
+            Length::Content { share } => share,
+            Length::Fixed(_) | Length::Rest(_) => 0.0,
         };
+        let others = (0..self.nodes.len()).filter(|j| *j != i && Turn::of(self.nodes[*j]) != Turn::Fixed);
+        let theirs: f32 = others.map(|j| self.given[j].map_or(self.content(j), |given| given.len())).sum();
+        let room = (to_share - theirs - self.gap_of(i)).max(0.0);
+        let wanted = self.content(i).min(room.max(share * to_share)).min(to_share);
+        self.fitted(i, held(node, wanted), self.room_for(i))
+    }
+
+    /// What a node that shares the rest is given where its siblings' leasts
+    /// don't leave it its own: none where it shares it all the same.
+    fn gives_way(&self, i: usize) -> Option<Given> {
+        let node = self.nodes[i];
+        let weights: f32 = self.waiting(Turn::Rest).iter().map(|j| weight(self.nodes[*j])).sum();
+        let share = held(node, self.left() * weight(node) / weights);
+        match self.fitted(i, share, self.room_for(i)) {
+            Given::Takes(_) => None,
+            given => Some(given),
+        }
+    }
+
+    /// The `i`th node, which would be `wanted` long and has `room`.
+    fn fitted(&self, i: usize, wanted: f32, room: f32) -> Given {
+        let node = self.nodes[i];
         match node.without_room {
             WithoutRoom::Cover { under } if self.room < under => Given::Covers(wanted),
             _ if room >= node.least => Given::Takes(wanted.min(room)),
-            _ if matches!(ask, Some(Ask::Held(_))) => Given::Takes(node.least),
+            _ if matches!(self.asks.of(node.id), Some(Ask::Held(_))) => Given::Takes(node.least),
             WithoutRoom::Fold(_) => folded(node),
             WithoutRoom::Close => Given::Closed,
             WithoutRoom::Shrink | WithoutRoom::Cover { .. } => Given::Takes(node.least),
         }
     }
 
-    /// The length of a node as long as its content, of the `to_share` it
-    /// shares with its siblings.
-    fn content_length(&self, i: usize, to_share: f32, share: f32) -> f32 {
-        let others = (0..self.nodes.len()).filter(|j| *j != i);
-        let theirs: f32 = others
-            .map(|j| {
-                if by_content(self.nodes[j]) && self.given[j].is_some() { len(&self.given[j]) } else { self.content(j) }
-            })
-            .sum();
-        let room = (to_share - theirs - self.gap_of(i)).max(0.0);
-        self.content(i).min(room.max(share * to_share)).min(to_share)
+    /// Share what is left by weight, and share again what a node held to its
+    /// least or its most takes from the others or leaves them. Too little for
+    /// their leasts goes to them in the order they claim it.
+    fn share_the_rest(&mut self) {
+        let leasts: f32 = self.waiting(Turn::Rest).iter().map(|i| self.nodes[*i].least).sum();
+        if leasts > self.left() {
+            for i in self.waiting(Turn::Rest) {
+                self.given[i] = Some(Given::Takes(self.nodes[i].least.min(self.left())));
+            }
+        }
+        loop {
+            let waiting = self.waiting(Turn::Rest);
+            let weights: f32 = waiting.iter().map(|i| weight(self.nodes[*i])).sum();
+            let left = self.left();
+            let share = |i: usize| left * weight(self.nodes[i]) / weights;
+            let moved = |i: usize| held(self.nodes[i], share(i)) - share(i);
+            let all_moved: f32 = waiting.iter().map(|i| moved(*i)).sum();
+            let settles = |i: &usize| all_moved == 0.0 || moved(*i) * all_moved > 0.0;
+            let settled: Vec<(usize, f32)> =
+                waiting.into_iter().filter(settles).map(|i| (i, held(self.nodes[i], share(i)))).collect();
+            if settled.is_empty() {
+                return;
+            }
+            for (i, len) in settled {
+                self.given[i] = Some(Given::Takes(len));
+            }
+        }
     }
 
+    /// What the `i`th node can take: what is left, but for the leasts of
+    /// those given theirs after it. All that share the rest share it at once.
+    fn room_for(&self, i: usize) -> f32 {
+        let turn = Turn::of(self.nodes[i]);
+        let after = |j: &usize| {
+            let theirs = Turn::of(self.nodes[*j]);
+            *j != i && self.given[*j].is_none() && (theirs > turn || theirs == Turn::Rest)
+        };
+        let kept: f32 = (0..self.nodes.len()).filter(after).map(|j| self.nodes[j].least + self.gap_of(j)).sum();
+        self.left() - self.gap_of(i) - kept
+    }
+
+    /// The length of the `i`th node's content, as far as it can have it.
     fn content(&self, i: usize) -> f32 {
-        match self.asks.of(self.nodes[i].id) {
+        let content = match self.asks.of(self.nodes[i].id) {
             Some(Ask::Content(len)) => len,
             _ => 0.0,
-        }
+        };
+        held(self.nodes[i], content)
     }
 
     /// What the nodes given theirs so far leave.
@@ -148,16 +217,11 @@ impl Sharing<'_> {
     /// The gaps between the nodes that take room: those given theirs, those
     /// that share the rest, and the `one` more asked about.
     fn gaps(&self, one: Option<usize>) -> f32 {
-        let taking = (0..self.nodes.len()).filter(|i| {
-            let rest = matches!(self.nodes[*i].size, Length::Rest(_));
-            rest || Some(*i) == one || self.given[*i].is_some_and(|given| given.takes())
+        let taking = (0..self.nodes.len()).filter(|i| match self.given[*i] {
+            Some(given) => given.takes(),
+            None => Some(*i) == one || Turn::of(self.nodes[*i]) == Turn::Rest,
         });
         taking.skip(1).map(|i| self.nodes[i].gap).sum()
-    }
-
-    /// What the nodes that share the rest keep.
-    fn rests_least(&self) -> f32 {
-        self.nodes.iter().filter(|n| matches!(n.size, Length::Rest(_))).map(|n| n.least).sum()
     }
 }
 

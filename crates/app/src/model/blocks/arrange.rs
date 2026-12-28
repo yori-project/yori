@@ -59,7 +59,11 @@ fn place_nodes(parent: &Node, spot: Spot, asks: &Asks, places: &mut Places) {
     let starts = starts(&placed, &room);
     for (i, (node, given)) in placed.iter().enumerate() {
         let content = Span { start: starts[i], len: given.len() };
-        let slot = axis.rect(slot_of(&placed, &starts, i, &room), spot.slot);
+        let slot = slot_of(&placed, &starts, i, &room);
+        // One held open is its least in a parent shorter than that too, and
+        // runs out of it.
+        let runs_out = matches!(asks.of(node.id), Some(Ask::Held(_)));
+        let slot = axis.rect(if runs_out { slot } else { slot.within(axis.span(spot.slot)) }, spot.slot);
         let within = axis.rect(content, spot.content);
         match given {
             Given::Folded(folded) => {
@@ -176,6 +180,12 @@ impl Span {
 
     fn end(self) -> f32 {
         self.start + self.len
+    }
+
+    /// The part of it in `outer`: nothing, at its near end, where it is past it.
+    fn within(self, outer: Span) -> Span {
+        let start = self.start.clamp(outer.start, outer.end());
+        Span::between(start, self.end().min(outer.end()))
     }
 }
 

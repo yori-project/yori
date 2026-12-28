@@ -290,6 +290,17 @@ fn a_pointer_held_past_the_sidebars_own_side_is_still_over_it_and_past_the_other
 }
 
 #[test]
+fn an_extensions_card_stays_in_a_window_narrower_than_the_sidebar_held_open_in_it() {
+    let mut w = window(yori(&LookNumbers::default()));
+    w.set_window((120.0, 300.0), None);
+    w.open_sidebar();
+    w.win_mut().panel.run_sample();
+    let s = drawn(&mut w);
+    let card = s.hits.iter().find(|h| matches!(h.target, Target::Panel(_, crate::panel::Hit::Background)));
+    assert_eq!(card.unwrap().rect, Rect::new(0.0, 54.0, 110.0, 236.0));
+}
+
+#[test]
 fn a_sidebar_as_wide_as_the_window_ends_where_the_window_does() {
     let mut w = window(yori(&LookNumbers::default()));
     w.set_window((200.0, 300.0), None);
