@@ -311,6 +311,7 @@ a file, settings, a chat or a new terminal.
 
 | # | Question | Options and recommendation | Built meanwhile | Raised by / date | Owner's answer |
 |---|---|---|---|---|---|
+| 1 | Where do the logo, the collapse button and the note about direct paths go when a layout takes the sidebar apart, or drops it? (T5x.2) | **Recommended:** the logo and the collapse button are pieces a layout places in any bar or leaves out (Q15), and the note is part of `account`. A) They always go with `machines` (a layout without machines then has no logo, and one can't be had without the other). | Nothing; T5x.1 doesn't need it | Design reviewer, 2026-12-28 | |
 
 ## Changes to locked answers
 
