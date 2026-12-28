@@ -37,7 +37,7 @@ pub const SIDEBAR_MAX: f32 = 400.0;
 /// The sidebar's width at first.
 pub const SIDEBAR_DEFAULT: f32 = 260.0;
 /// The rail's chips' width.
-const RAIL_CONTENT: f32 = 36.0;
+pub const RAIL_CONTENT: f32 = 36.0;
 /// How far the sidebar's card and the rail's chips stop short of the
 /// sidebar's edge, so its drag handle sits in the gap beside them.
 const SHORT_OF_EDGE: f32 = 4.0;

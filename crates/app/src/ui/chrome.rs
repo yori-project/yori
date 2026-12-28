@@ -16,9 +16,6 @@ use crate::model::theme::{Rgba, Theme};
 use crate::model::workspace::{Group, ShownSidebar, Workspace};
 use std::ops::Range;
 
-/// How far a floating sidebar's card stops short of the sidebar's edge,
-/// so the edge's drag handle sits in the gap beside it.
-const CARD_SHORT_OF_EDGE: f32 = 4.0;
 /// From the sidebar card's left edge to the window buttons.
 const BUTTONS_IN_CARD: f32 = 14.0;
 /// How far the floating strip's card reaches past its tabs' row, so the
@@ -75,12 +72,6 @@ pub(super) fn sidebar_card(places: &Places) -> Rect {
 /// How much of the window's width the sidebar (or the rail) takes.
 pub(super) fn sidebar_extent(places: &Places) -> f32 {
     places.spot(blocks::SIDEBAR).map_or(0.0, |sidebar| sidebar.slot.w)
-}
-
-/// How far the rail moves right when the chrome floats, so its card is
-/// one inset from the window's left as from its top.
-pub fn rail_shift(theme: &Theme) -> f32 {
-    theme.chrome.as_ref().map_or(0.0, |c| (c.inset - CARD_SHORT_OF_EDGE).max(0.0))
 }
 
 /// Where macOS's window buttons go when the chrome floats: their left

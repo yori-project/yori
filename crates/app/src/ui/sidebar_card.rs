@@ -1,12 +1,12 @@
 //! The sidebar's floating card: how far its rows and footer sit in from
 //! its sides and foot, and covering what scrolled out of its rows' views
-//! inside its rounded shape. Without floating chrome the sidebar is flush
-//! and these give its old padding.
+//! inside its rounded shape.
 
 use super::scene::{Look, Scene};
+use crate::model::blocks::Spot;
 use crate::model::layout::Rect;
 
-/// Floating, between the card's sides and foot and the rows' fills and
+/// Between the card's sides and foot and the rows' fills and
 /// the footer's box.
 const CARD_PADDING: f32 = 6.0;
 
@@ -23,12 +23,12 @@ pub(super) fn foot(card: Rect, h: f32) -> f32 {
     card.bottom() - CARD_PADDING - h
 }
 
-/// Cover what scrolled out of the rows' views (in the sidebar's `whole`
-/// height): each band, top to bottom, in the window's colour. Floating,
-/// the bands stay inside the card, its corners round where a band meets
-/// its top or foot, and the desk is painted again above and below it.
-pub(super) fn cover_scrolled_out(s: &mut Scene, look: &Look, card: Rect, whole: Rect, bands: [(f32, f32); 3]) {
-    let (sw, height) = (whole.w, whole.h);
+/// Cover what scrolled out of the rows' views in the sidebar's `column`:
+/// each band, top to bottom, in the window's colour. The bands stay inside
+/// the card, its corners round where a band meets its top or foot, and the
+/// desk is painted again above and below it.
+pub(super) fn cover_scrolled_out(s: &mut Scene, look: &Look, column: Spot, bands: [(f32, f32); 3]) {
+    let Spot { slot, content: card } = column;
     let ui = &look.theme.ui;
     let (radius, desk) = look.theme.chrome.as_ref().map_or((0.0, ui.window), |c| (c.radius, c.desk));
     for (top, bottom) in bands {
@@ -52,6 +52,6 @@ pub(super) fn cover_scrolled_out(s: &mut Scene, look: &Look, card: Rect, whole: 
         };
         s.rect(square, ui.window, 0.0);
     }
-    s.rect(Rect::new(0.0, 0.0, sw, card.y), desk, 0.0);
-    s.rect(Rect::new(0.0, card.bottom(), sw, height - card.bottom()), desk, 0.0);
+    s.rect(Rect { h: card.y - slot.y, ..slot }, desk, 0.0);
+    s.rect(Rect { y: card.bottom(), h: slot.bottom() - card.bottom(), ..slot }, desk, 0.0);
 }

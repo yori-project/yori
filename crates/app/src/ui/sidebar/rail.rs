@@ -3,9 +3,10 @@
 //! sidebar is drawn.
 
 use super::icons::{agents_icon, device, machine_icon, plus, star, state_colour};
-use super::{RAIL, text, text_size};
+use super::{text, text_size};
 use crate::language::Theirs;
 use crate::language::messages::{sidebar, words};
+use crate::model::blocks::{self, Spot};
 use crate::model::commands::Command;
 use crate::model::keymap::with_keys;
 use crate::model::layout::Rect;
@@ -29,13 +30,12 @@ pub(crate) fn rail(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
     let ui = &look.theme.ui;
     let base = text_size(look);
     let small = base * 11.0 / 13.0;
-    // Floating, everything moves with the card (`chrome::rail_shift`).
-    let shift = crate::ui::chrome::rail_shift(look.theme);
-    let cx = shift + RAIL / 2.0;
+    let Some(Spot { content, .. }) = s.places.spot(blocks::SIDEBAR) else { return };
+    let cx = content.x + RAIL_CHIP / 2.0;
     // Its machines under the logo, as the full sidebar's rows; Jump
     // anywhere is at the tab strip's end (the owner, 2026-11-12).
     crate::ui::logo::rail(s, w, look, fonts);
-    let foot = crate::ui::chrome::sidebar_card(&s.places).bottom() - RAIL_CHIP;
+    let foot = content.bottom() - RAIL_CHIP;
     let mut y = sidebar_top::rows_top(w, &s.places);
     let item = RAIL_CHIP + 4.0;
     // Room for the machines, then "Shared with you" and Agents above the foot.
@@ -50,7 +50,7 @@ pub(crate) fn rail(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
         if y + item > machines_end {
             break;
         }
-        let r = Rect::new(shift + 4.0, y, RAIL - 8.0, RAIL_CHIP);
+        let r = Rect::new(content.x, y, RAIL_CHIP, RAIL_CHIP);
         let target = Target::RailMachine(m.id.clone());
         rail_chip(s, look, r, look.hover.as_ref() == Some(&target));
         let local = m.kind == crate::model::machines::Kind::Local;
@@ -77,7 +77,7 @@ pub(crate) fn rail(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
         if n == 0 {
             continue;
         }
-        let r = Rect::new(shift + 4.0, y, RAIL - 8.0, RAIL_CHIP);
+        let r = Rect::new(content.x, y, RAIL_CHIP, RAIL_CHIP);
         rail_chip(s, look, r, look.hover.as_ref() == Some(&target));
         if target == Target::RailShared {
             people(s, cx - 7.0, r.y + 2.0, 14.0, ui.label);
@@ -102,11 +102,11 @@ pub(crate) fn rail(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
         y += item;
     }
     // The foot: "+ Add machine" over settings.
-    let add = Rect::new(shift + 4.0, foot - item, RAIL - 8.0, RAIL_CHIP);
+    let add = Rect::new(content.x, foot - item, RAIL_CHIP, RAIL_CHIP);
     rail_chip(s, look, add, look.hover == Some(Target::AddMachine));
     plus(s, cx, add.y + RAIL_CHIP / 2.0, 15.0, ui.label);
     s.hit_area(add, Target::AddMachine, look.show(Command::ConnectMachine.title()));
-    let gear = Rect::new(shift + 4.0, foot, RAIL - 8.0, RAIL_CHIP);
+    let gear = Rect::new(content.x, foot, RAIL_CHIP, RAIL_CHIP);
     rail_chip(s, look, gear, look.hover == Some(Target::Settings));
     cog(s, cx, gear.y + RAIL_CHIP / 2.0, 15.0, ui.label);
     crate::ui::update_pill::rail_dot(s, w, look, gear);
@@ -114,9 +114,9 @@ pub(crate) fn rail(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts)
     s.hit_area(gear, Target::Settings, look.show(settings));
 }
 
-/// A rail icon's chip: as wide as the rail's 4 px in from each side, and
-/// square; the logo's mark is one too (`logo::rail`).
-pub(crate) const RAIL_CHIP: f32 = RAIL - 8.0;
+/// A rail icon's chip: as wide as the rail's content, and square; the
+/// logo's mark is one too (`logo::rail`).
+pub(crate) const RAIL_CHIP: f32 = blocks::RAIL_CONTENT;
 
 /// Behind a rail icon at `r`: floating, a chip of the cards' colour on the
 /// desk (the rail has no card), the hover grey while `hovered`; flush, the
