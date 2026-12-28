@@ -5317,7 +5317,10 @@ kept without understanding replaces it, and the app's log says so
 kept it, was replaced by this one's"), so no change is dropped
 silently. The file 0.1.1 writes is kept as a test's golden copy
 (`crates/app/golden/0.1.1/layout.json`), read and written back
-unchanged.
+unchanged. So are both files as 0.2.0, which knows only
+`layout.json`, left them after it was used between two launches of this
+one (`crates/app/golden/0.2.0/`): with the latest copy, and with a stale
+one.
 
 **The log** is the app's stderr: its own lines start `yori-app:`, and
 the libraries' warnings and errors (the client crate's, which it says
