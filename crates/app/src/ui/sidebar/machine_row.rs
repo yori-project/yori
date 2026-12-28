@@ -6,7 +6,6 @@ use super::icons::{device, machine_icon, star, state_colour};
 use super::{text, text_size};
 use crate::language::messages::{machines, sidebar};
 use crate::language::{Shown, Theirs};
-use crate::model::blocks::Places;
 use crate::model::columns::first_columns;
 use crate::model::layout::Rect;
 use crate::model::machine_row_fit as fit;
@@ -49,7 +48,7 @@ pub(super) fn machine_row(
     machine_icon(s, device(m), row.x + 4.0, row.y + (rows::ROW - 16.0) / 2.0, 16.0, state_colour(look, &m.reach));
     let trusted = !matches!(m.reach, Reach::NotTrusted { .. });
     let action_row = ActionRow::Machine { machine: m.id.clone() };
-    let placed = if trusted { machine_placed(w, &s.places, m, &action_row, row) } else { PlacedRow(Vec::new()) };
+    let placed = if trusted { machine_placed(w, s.list_slot(), m, &action_row, row) } else { PlacedRow(Vec::new()) };
     let row_hovered = is_machine_hovered(w, look, m, &action_row, &placed);
     let mut c = Canvas { s: &mut *s, look, fonts: &mut *fonts };
     let button = if trusted {
@@ -80,9 +79,9 @@ pub(super) fn machine_row(
     }
 }
 
-fn machine_placed(w: &Workspace, places: &Places, m: &MachineView, action_row: &ActionRow, row: Rect) -> PlacedRow {
+fn machine_placed(w: &Workspace, list: Option<Rect>, m: &MachineView, action_row: &ActionRow, row: Rect) -> PlacedRow {
     let rect = Rect::new(row.x, row.y, row.w - 2.0, rows::ROW);
-    place_buttons(w, places, ButtonsRow { row: action_row, rect, name: &m.name, on: &m.name })
+    place_buttons(w, list, ButtonsRow { row: action_row, rect, name: &m.name, on: &m.name })
 }
 
 fn is_machine_hovered(w: &Workspace, look: &Look, m: &MachineView, action_row: &ActionRow, placed: &PlacedRow) -> bool {

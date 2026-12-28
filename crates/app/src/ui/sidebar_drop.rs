@@ -5,7 +5,7 @@
 use super::App;
 use super::drag::Drag;
 use super::scene::{Scene, Target};
-use super::sidebar_pointer::over_open_sidebar;
+use super::sidebar_pointer::over_lists;
 use crate::language::messages::files;
 use crate::model::commands::Command;
 use crate::model::files::InTree;
@@ -137,7 +137,7 @@ impl App {
             return;
         }
         let (x, y) = self.ui().pointer;
-        let in_sidebar = over_open_sidebar(&self.ui().scene.places, (x, y));
+        let in_sidebar = over_lists(&self.ui().scene.places, (x, y));
         let onto = match self.sidebar_drop_at(x, y) {
             Some(folder) => Onto::Folder(folder),
             None if in_sidebar => Onto::Sidebar,

@@ -1,6 +1,7 @@
 //! The agents panel's rows.
 
 use super::{AGENTS_LABEL, GROUP_GAP, GROUP_LABEL, Placed, ROW, ROW_GAP, Row, Section};
+use crate::model::agent_list::Listed;
 use crate::model::workspace::Workspace;
 use yori_client::agents::State;
 
@@ -8,7 +9,11 @@ use yori_client::agents::State;
 /// sidebar's foot, scrolled apart from the machines): its label, then a
 /// row per agent; and their height. Empty with no agent.
 pub fn agent_rows(w: &Workspace) -> (Vec<Placed>, f32) {
-    let agents = agents(w);
+    rows_of_agents(&agents(w))
+}
+
+/// [`agent_rows`], for `agents`.
+pub(super) fn rows_of_agents(agents: &[Listed]) -> (Vec<Placed>, f32) {
     if agents.is_empty() {
         return (Vec::new(), 0.0);
     }
@@ -36,6 +41,6 @@ pub fn agent_rows(w: &Workspace) -> (Vec<Placed>, f32) {
 /// sessions shared with you ([`super::agent_list::listed`](crate::model::agent_list::listed): catalog agents
 /// and programs that report); by machine (the sidebar's
 /// order), then as each machine lists them (when started).
-pub fn agents(w: &Workspace) -> Vec<crate::model::agent_list::Listed> {
+pub fn agents(w: &Workspace) -> Vec<Listed> {
     crate::model::agent_list::in_window(w)
 }

@@ -2,6 +2,7 @@
 
 use super::{Block, Draws, HeadPiece, Node, NodeId, Side, WithoutRoom};
 use crate::model::layout::Rect;
+use crate::model::sidebar::CARD_PADDING;
 
 /// Where a node is.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -39,6 +40,8 @@ pub struct Place {
     pub folds: bool,
     /// What it draws of its own.
     pub draws: Draws,
+    /// How far down it a head's rows start, but for its logo's own.
+    pub head_level: f32,
 }
 
 /// A window's nodes as placed.
@@ -48,6 +51,8 @@ pub struct Places {
     pub drawn: Vec<Place>,
     /// Those that closed, having no room.
     pub closed: Vec<NodeId>,
+    /// The blocks that were in them.
+    pub closed_blocks: Vec<Block>,
 }
 
 impl Place {
@@ -63,6 +68,7 @@ impl Place {
             switcher: None,
             folds: node.without_room == WithoutRoom::Fold,
             draws: node.draws.clone(),
+            head_level: node.folded.inset.top,
         }
     }
 
@@ -148,6 +154,31 @@ impl Places {
     /// `place`, and what it is in, from the inside out.
     pub fn around<'a>(&'a self, place: &'a Place) -> impl Iterator<Item = &'a Place> {
         std::iter::successors(Some(place), |inner| self.drawn.get(inner.parent?))
+    }
+
+    /// The blocks in `outer`, or over it, in reading order.
+    pub fn blocks_in(&self, outer: &Place) -> Vec<Block> {
+        let within = |place: &&Place| self.around(place).any(|around| around.id == outer.id);
+        self.drawn.iter().filter(within).filter_map(|place| place.block).collect()
+    }
+
+    /// Whether `place` is one of `outer`'s own nodes.
+    pub fn is_in(&self, place: &Place, outer: &Place) -> bool {
+        place.parent.and_then(|parent| self.drawn.get(parent)).is_some_and(|parent| parent.id == outer.id)
+    }
+
+    /// Whether `place` is drawn on the card of what it is in, and has none of
+    /// its own.
+    pub fn is_on_card(&self, place: &Place) -> bool {
+        self.around(place).nth(1).is_some_and(|outer| outer.draws.card)
+    }
+
+    /// Where the rows of the list `place`, at `spot`, are drawn, as wide as
+    /// its slot: in from the card's ends, where the card is its own.
+    pub fn list_view(&self, place: &Place, spot: Spot) -> Rect {
+        let padding = if self.is_on_card(place) { 0.0 } else { CARD_PADDING };
+        let inner = spot.content.inset(padding, 0.0, padding, 0.0);
+        Rect { y: inner.y, h: inner.h, ..spot.slot }
     }
 
     /// Whether `at` is over column `id`.

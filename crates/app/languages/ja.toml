@@ -24,6 +24,19 @@ unnamed = "エージェント"
 watching = "{names}が閲覧中"
 watching_more = "{names}ほか{count}人が閲覧中"
 
+[blocks]
+account = "このマシンと設定"
+agents = "エージェント"
+chat = "チャット"
+empty = "空き"
+extension = "拡張機能"
+files = "ファイル"
+machines = "マシン"
+panes = "ターミナルとタブ"
+shells = "補助シェル"
+tabs = "タブ"
+unfold = "展開"
+
 [browser]
 address_hint = "URLを入力…"
 agent_allow = "許可"

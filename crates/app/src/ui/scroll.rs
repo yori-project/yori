@@ -188,9 +188,9 @@ impl App {
             return true;
         }
         let Some(ui) = self.wins.get(&self.ui_current) else { return false };
-        let before = (self.workspace.win().sidebar_scroll, self.workspace.win().agents_scroll);
+        let before = self.workspace.win().scrolls().clone();
         if sidebar_pointer::wheel(&mut self.workspace, &ui.scene.places, (x, y), rows as f32 * self.cell.1) {
-            if (self.workspace.win().sidebar_scroll, self.workspace.win().agents_scroll) != before {
+            if *self.workspace.win().scrolls() != before {
                 self.redraw();
             }
             return true;

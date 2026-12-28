@@ -5,10 +5,7 @@
 use super::scene::{Look, Scene};
 use crate::model::blocks::Spot;
 use crate::model::layout::Rect;
-
-/// Between the card's sides and foot and the rows' fills and
-/// the footer's box.
-const CARD_PADDING: f32 = 6.0;
+use crate::model::sidebar::CARD_PADDING;
 
 /// Where the rows' fills start and end in `card`: 6 px in from its sides, so
 /// their icons and words, the labels, the logo and the avatar all start
@@ -27,11 +24,11 @@ pub(super) fn foot(card: Rect, h: f32) -> f32 {
 /// each band, top to bottom, in the window's colour. The bands stay inside
 /// the card, its corners round where a band meets its top or foot, and the
 /// desk is painted again above and below it.
-pub(super) fn cover_scrolled_out(s: &mut Scene, look: &Look, column: Spot, bands: [(f32, f32); 3]) {
+pub(super) fn cover_scrolled_out(s: &mut Scene, look: &Look, column: Spot, bands: &[(f32, f32)]) {
     let Spot { slot, content: card } = column;
     let ui = &look.theme.ui;
     let (radius, desk) = look.theme.chrome.as_ref().map_or((0.0, ui.window), |c| (c.radius, c.desk));
-    for (top, bottom) in bands {
+    for &(top, bottom) in bands {
         let (top, bottom) = (top.max(card.y), bottom.min(card.bottom()));
         if bottom <= top {
             continue;

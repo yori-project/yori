@@ -49,7 +49,9 @@ impl App {
                     self.ui_mut().drag = Some(Drag::Divider(path, axis));
                 }
             }
-            Target::SidebarEdge => self.ui_mut().drag = Some(Drag::Sidebar),
+            Target::Edge { node, .. } => self.ui_mut().drag = Some(Drag::Edge(node)),
+            Target::TurnFold(node) => self.workspace.turn_fold(&node),
+            Target::TurnStack(stack, node) => self.workspace.turn_stack(stack, node),
             // The window moves with the pointer until the button is let go;
             // nothing else moves it (`platform`).
             Target::MoveWindow => {

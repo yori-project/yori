@@ -55,11 +55,11 @@ fn asked_open(w: &mut T) {
 }
 
 fn widest(w: &mut T) {
-    w.set_sidebar_width(400.0);
+    w.size_node(&"sidebar".into(), 400.0);
 }
 
 fn least(w: &mut T) {
-    w.set_sidebar_width(200.0);
+    w.size_node(&"sidebar".into(), 200.0);
 }
 
 /// macOS's buttons where a floating theme seats them.
@@ -83,8 +83,8 @@ fn many_agents(w: &mut T) {
 
 /// Both lists scrolled, part of a row in view at each end.
 fn scrolled(w: &mut T) {
-    w.win_mut().sidebar_scroll = 73.0;
-    w.win_mut().agents_scroll = 41.0;
+    w.win_mut().scroll_to("machines", 73.0);
+    w.win_mut().scroll_to("agents", 41.0);
 }
 
 fn quick_start(w: &mut T) {

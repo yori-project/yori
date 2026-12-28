@@ -77,8 +77,8 @@ fn cursor_over(hover: Option<&Target>) -> CursorIcon {
     match hover {
         Some(t) if t.draggable() || matches!(t, Target::PaneBar(_)) => CursorIcon::Grab,
         other => match other {
-            Some(Target::Divider(_, Axis::Right)) | Some(Target::SidebarEdge) => CursorIcon::ColResize,
-            Some(Target::Divider(_, Axis::Down)) => CursorIcon::RowResize,
+            Some(Target::Divider(_, Axis::Right)) | Some(Target::Edge { across: true, .. }) => CursorIcon::ColResize,
+            Some(Target::Divider(_, Axis::Down)) | Some(Target::Edge { across: false, .. }) => CursorIcon::RowResize,
             Some(
                 Target::JumpOutside
                 | Target::JumpCard

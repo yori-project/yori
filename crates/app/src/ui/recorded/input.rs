@@ -2,7 +2,7 @@
 //! starts, what the wheel scrolls and how far, and where files let go
 //! land; and what dragging the sidebar's edge to each place leaves.
 
-use super::app::{Drawer, Pointed, dropped_on_sidebar, edge_dragged, wheel};
+use super::app::{Drawer, Pointed, dropped_on_sidebar, edge_dragged, named, wheel};
 use super::cases::{self, Case};
 use super::kept;
 use crate::model::workspace::tests::T;
@@ -41,20 +41,23 @@ fn across(width: f32, edge: f32) -> Vec<f32> {
 /// What `(x, y)` answers to.
 fn at(w: &mut T, scene: &Scene, at: (f32, f32)) -> String {
     let target = scene.hit(at.0, at.1).map(|h| h.target.clone());
+    let pressed = target.as_ref().map(named);
     let drop = match &target {
         Some(Target::Machine(_) | Target::Shared { .. } | Target::Pin { .. } | Target::Entry { .. }) => "row",
         _ if dropped_on_sidebar(scene, at) => "sidebar",
         _ => "window",
     };
-    let before = (w.win().sidebar_scroll, w.win().agents_scroll);
-    let scrolled = wheel(w, scene, at, FAR).then(|| (w.win().sidebar_scroll, w.win().agents_scroll));
-    (w.win_mut().sidebar_scroll, w.win_mut().agents_scroll) = before;
-    format!("press {target:?} drop {drop} wheel {scrolled:?}")
+    let before = (w.win().scroll_of("machines"), w.win().scroll_of("agents"));
+    let scrolled = wheel(w, scene, at, FAR).then(|| (w.win().scroll_of("machines"), w.win().scroll_of("agents")));
+    w.win_mut().scroll_to("machines", before.0);
+    w.win_mut().scroll_to("agents", before.1);
+    format!("press {} drop {drop} wheel {scrolled:?}", pressed.map_or("None".into(), |t| format!("Some({t})")))
 }
 
 /// Every column's answers, one line for each run of the same.
 fn written(w: &mut T, scene: &Scene) -> String {
-    let edge = scene.hits.iter().find(|h| h.target == Target::SidebarEdge).expect("the sidebar has an edge").rect;
+    let edge =
+        scene.hits.iter().find(|h| matches!(h.target, Target::Edge { .. })).expect("the sidebar has an edge").rect;
     let (width, height) = scene.size;
     let mut out = String::new();
     for x in across(width, edge.x + 3.0) {

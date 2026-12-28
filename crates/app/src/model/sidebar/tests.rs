@@ -398,14 +398,18 @@ fn the_agents_panel_grows_up_from_the_foot_then_keeps_its_share_and_scrolls() {
     assert!(total > agents_at.h, "its rows scroll in it");
     let shared = 800.0 - FOOTER - machines.y;
     assert!((agents_at.h - shared * 0.4).abs() < 0.01, "{agents_at:?}");
-    w.scroll_list(AGENTS, 100.0);
-    assert_eq!((w.win().agents_scroll, w.win().sidebar_scroll), (100.0, 0.0), "the wheel over the panel scrolls it");
+    w.scroll_list(&AGENTS.into(), 100.0);
+    assert_eq!(
+        (w.win().scroll_of("agents"), w.win().scroll_of("machines")),
+        (100.0, 0.0),
+        "the wheel over the panel scrolls it"
+    );
 }
 
 #[test]
 fn the_rows_start_level_with_the_panes_and_below_the_window_buttons() {
     let mut w = workspace();
-    let top = |w: &Workspace| rows_top(w, &w.outside());
+    let top = |w: &Workspace| rows_top(w, w.outside().sidebar().unwrap());
     let level = w.outside().spot(PANES).unwrap().content.y + LOGO_ROW;
     assert_eq!(top(&w), level, "no window buttons over the window");
     // macOS's window buttons, as measured: 28 px high from the top,

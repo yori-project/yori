@@ -39,6 +39,7 @@ fn on_canvas<T>(draw: impl FnOnce(&mut Canvas) -> T) -> (Scene, T) {
         platform: Platform::Mac,
         focused: true,
         hover: None,
+        hover_in: None,
         pointer: (-1., -1.),
         terminals: &terminals,
         blink_on: true,

@@ -8,6 +8,7 @@ use super::super::sidebar::{session_meta, session_state, shared_meta};
 use super::super::workspace::Workspace;
 use super::{UiFacts, agents, avatar_json, terminal};
 use crate::language::Said;
+use crate::model::blocks::Block;
 use crate::model::machines::SessionView;
 use serde_json::{Value, json};
 use std::time::SystemTime;
@@ -17,13 +18,14 @@ use yori_client::TerminalState;
 /// each drawn row's `rect`.
 pub(super) fn sidebar_json(w: &Workspace, ui: &UiFacts) -> Value {
     let now = SystemTime::now();
+    let places = w.outside();
     json!({
-        "visible": w.sidebar_shown() != super::super::workspace::ShownSidebar::Rail,
+        "visible": w.sidebar_shown().width().is_some(),
         "rail": w.sidebar_shown() == super::super::workspace::ShownSidebar::Rail,
-        "scroll": w.win().sidebar_scroll,
+        "scroll": places.open(Block::Machines).next().map_or(0.0, |(list, _)| w.win().scroll_of(&list.id)),
         // Where its rows (the rail's icons) start: under the logo, or
         // below macOS's window buttons.
-        "rows_top": super::super::sidebar_top::rows_top(w, &w.outside()),
+        "rows_top": places.sidebar().map(|sidebar| super::super::sidebar_top::rows_top(w, sidebar)),
         "machine": {"name": w.machines.local().name, "state": "local"},
         "machines": machines_json(w, now),
         // The note above the footer while direct paths are off.

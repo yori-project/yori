@@ -1,0 +1,146 @@
+//! What a person has changed about a window's blocks, each by its node: how
+//! far a list is scrolled, how long a node was dragged, and what is folded,
+//! hidden or turned to.
+
+use super::WindowState;
+use crate::model::blocks::{Ask, Length, Node, NodeId, SIDEBAR, SIDEBAR_DEFAULT};
+use std::collections::HashMap;
+
+/// A window's changes to the blocks of the layout it shows.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct BlockState {
+    scrolls: HashMap<NodeId, f32>,
+    changes: HashMap<(NodeId, Narrowed), Change>,
+    turned: HashMap<NodeId, NodeId>,
+}
+
+/// The window width a change was made under, where the node is something else
+/// in narrow windows: a drag there is no word on how it is in a wide one.
+type Narrowed = Option<u32>;
+
+/// What a person has changed about one node: nothing where it says nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Change {
+    /// It is folded, or unfolded.
+    pub folded: Option<bool>,
+    /// It is this long.
+    pub len: Option<f32>,
+    /// It is hidden, or shown.
+    pub hidden: Option<bool>,
+    /// It was asked for in a window without room for it: it is at its least
+    /// there, until it is folded or has room.
+    pub held: bool,
+}
+
+impl Change {
+    /// What `node` asks for with it, if it isn't as its tree says.
+    pub(in super::super) fn ask(self, node: &Node) -> Option<Ask> {
+        if self.is_hidden(node) {
+            Some(Ask::Closed)
+        } else if self.folded.unwrap_or(node.starts_folded) {
+            Some(Ask::Folded)
+        } else if self.held {
+            Some(self.unfolded(node))
+        } else {
+            self.len.map(Ask::Chosen)
+        }
+    }
+
+    /// Whether `node` is hidden with it.
+    pub(in super::super) fn is_hidden(self, node: &Node) -> bool {
+        self.hidden.unwrap_or(node.hidden)
+    }
+
+    /// What `node` asks for with it, unfolded whatever room there is.
+    pub(in super::super) fn unfolded(self, node: &Node) -> Ask {
+        let usual = match node.size {
+            Length::Fixed(len) => len,
+            Length::Rest(_) | Length::Content { .. } => node.least,
+        };
+        Ask::Held(self.len.unwrap_or(usual))
+    }
+}
+
+impl BlockState {
+    /// As a window opened from this one has it: nothing in it is scrolled,
+    /// or held open without room.
+    pub(super) fn opened_again(&self) -> BlockState {
+        let mut again = BlockState { scrolls: HashMap::new(), ..self.clone() };
+        again.changes.values_mut().for_each(|change| change.held = false);
+        again
+    }
+}
+
+impl WindowState {
+    /// How far the list `node` is scrolled, in logical pixels.
+    pub fn scroll_of(&self, node: impl AsRef<str>) -> f32 {
+        self.blocks.scrolls.iter().find(|(id, _)| id.as_str() == node.as_ref()).map_or(0.0, |(_, scroll)| *scroll)
+    }
+
+    /// How far each list that was scrolled is.
+    pub fn scrolls(&self) -> &HashMap<NodeId, f32> {
+        &self.blocks.scrolls
+    }
+
+    /// The list `node` is scrolled to `scroll`.
+    pub fn scroll_to(&mut self, node: impl Into<NodeId>, scroll: f32) {
+        self.blocks.scrolls.insert(node.into(), scroll);
+    }
+
+    /// Each stack that was turned, and the node it shows.
+    pub(in super::super) fn blocks_turned(&self) -> impl Iterator<Item = (&NodeId, &NodeId)> {
+        self.blocks.turned.iter()
+    }
+
+    /// `stack` shows its `node`.
+    pub fn turn(&mut self, stack: NodeId, node: NodeId) {
+        self.blocks.turned.insert(stack, node);
+    }
+
+    /// What the person changed about `node`.
+    pub fn change_of(&self, node: &Node) -> Change {
+        if self.is_yoris_sidebar(node) {
+            return Change {
+                folded: Some(!self.sidebar_visible),
+                len: Some(self.sidebar_width),
+                hidden: None,
+                held: self.sidebar_asked_open,
+            };
+        }
+        let made = |narrowed| self.blocks.changes.get(&(node.id.clone(), narrowed)).copied().unwrap_or_default();
+        let wide = made(None);
+        let Some(below) = node.narrowed_below(self.window.0) else { return wide };
+        let here = made(Some(below.to_bits()));
+        // The layout's word on narrow windows goes before a change made in a
+        // wide one.
+        let said = |says: fn(&crate::model::blocks::Narrow) -> bool| {
+            node.narrow.iter().any(|narrow| self.window.0 < narrow.below && says(narrow))
+        };
+        Change {
+            folded: here.folded.or(wide.folded.filter(|_| !said(|n| n.folded.is_some()))),
+            len: here.len.or(wide.len.filter(|_| !said(|n| n.size.is_some()))),
+            hidden: here.hidden.or(wide.hidden.filter(|_| !said(|n| n.hidden.is_some()))),
+            held: here.held || wide.held,
+        }
+    }
+
+    /// The person changed `node` as `change` does.
+    pub fn change(&mut self, node: &Node, change: impl FnOnce(&mut Change)) {
+        if self.is_yoris_sidebar(node) {
+            let mut made = self.change_of(node);
+            change(&mut made);
+            self.sidebar_visible = made.folded != Some(true);
+            self.sidebar_width = made.len.unwrap_or(SIDEBAR_DEFAULT);
+            self.sidebar_asked_open = made.held;
+            return;
+        }
+        let narrowed = node.narrowed_below(self.window.0).map(f32::to_bits);
+        change(self.blocks.changes.entry((node.id.clone(), narrowed)).or_default());
+    }
+
+    /// Whether `node` is the sidebar of Yori's own layout, whose width and
+    /// fold are saved where versions without layouts read them.
+    fn is_yoris_sidebar(&self, node: &Node) -> bool {
+        self.tree.is_none() && node.id.as_str() == SIDEBAR
+    }
+}

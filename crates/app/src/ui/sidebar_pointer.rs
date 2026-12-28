@@ -1,56 +1,56 @@
-//! What the pointer does over the sidebar where it was last drawn: the wheel
-//! and the column's edge. Free of the app and its window, so a test asks the
-//! same of a sidebar anywhere.
+//! What the pointer does over the lists where they were last drawn, and over
+//! the side of a node that sizes it: the wheel and the drag. Free of the app
+//! and its window, so a test asks the same of a list anywhere.
 
-use crate::model::blocks::{self, Places};
+use crate::model::blocks::{Block, NodeId, Place, Places};
 use crate::model::workspace::Workspace;
 
-/// Below this, dragging the sidebar's edge folds it to the rail.
-const SNAP_TO_RAIL: f32 = 160.0;
+/// The lists' part of the window at `at`, open: the whole card where they are
+/// on one, or a list alone. What is folded has nothing to scroll and takes no
+/// files.
+fn lists_at(places: &Places, at: (f32, f32)) -> Option<&Place> {
+    let place = places.at(at).filter(|place| !place.folded)?;
+    let card = places.around(place).find(|around| around.draws.card || !around.draws.head.is_empty());
+    card.or(Some(place).filter(|place| place.block.is_some_and(Block::is_list)))
+}
 
-/// Whether `at` is over the sidebar, open: the rail has nothing to scroll
-/// and takes no files.
-pub(super) fn over_open_sidebar(places: &Places, at: (f32, f32)) -> bool {
-    places.get(blocks::SIDEBAR).is_some_and(|sidebar| !sidebar.folded) && places.over(blocks::SIDEBAR, at)
+/// Whether `at` is over a list or the card it is on.
+pub(super) fn over_lists(places: &Places, at: (f32, f32)) -> bool {
+    lists_at(places, at).is_some()
 }
 
 /// The wheel turned by `by` logical pixels (down is positive) at `at`: the
-/// list there scrolls, and over the sidebar's own parts the one nearest.
-/// Whether it was the sidebar's.
+/// list there scrolls, and over the parts of its card that are no list the
+/// one nearest. Whether it was the lists'.
 pub(super) fn wheel(w: &mut Workspace, places: &Places, at: (f32, f32), by: f32) -> bool {
-    if !over_open_sidebar(places, at) {
-        return false;
-    }
-    if let Some(list) = list_at(places, at.1) {
-        w.scroll_list(list, by);
+    let Some(over) = lists_at(places, at) else { return false };
+    let list = places.at(at).filter(|place| place.block.is_some_and(Block::is_list));
+    if let Some(list) = list.or_else(|| nearest_list(places, over, at.1)) {
+        w.scroll_list(&list.id, by);
     }
     true
 }
 
-/// The last of the sidebar's lists that starts at `y` or above, else the
-/// first: the logo's band is the first's, the note and the account the
-/// last's.
-fn list_at(places: &Places, y: f32) -> Option<&'static str> {
-    let mut lists: Vec<_> =
-        [blocks::MACHINES, blocks::AGENTS].into_iter().filter_map(|id| Some((id, places.spot(id)?.slot))).collect();
+/// The last of `card`'s lists that starts at `y` or above, else the first:
+/// the head is the first's, the note and the account the last's.
+fn nearest_list<'a>(places: &'a Places, card: &Place, y: f32) -> Option<&'a Place> {
+    let mut lists: Vec<_> = places
+        .drawn
+        .iter()
+        .filter(|place| place.block.is_some_and(Block::is_list) && places.is_in(place, card))
+        .filter_map(|place| Some((place, place.open()?.slot)))
+        .collect();
     lists.sort_by(|(_, a), (_, b)| a.y.total_cmp(&b.y));
     let started = lists.iter().rfind(|(_, slot)| slot.h > 0.0 && slot.y <= y);
-    started.or(lists.first()).map(|(id, _)| *id)
+    started.or(lists.first()).map(|(place, _)| *place)
 }
 
-/// The sidebar's edge, held, is at `x`: that far from its outer side.
-/// Folded, it opens; the width is the person's, which a narrow window shows
-/// narrower.
-pub(super) fn edge_dragged(w: &mut Workspace, places: &Places, x: f32) {
-    let Some(width) = places.width_at(blocks::SIDEBAR, x) else { return };
-    let folded = w.sidebar_shown().width().is_none();
-    match (width < SNAP_TO_RAIL, folded) {
-        (true, true) => return,
-        (true, false) => return w.close_sidebar(),
-        (false, true) => w.open_sidebar(),
-        (false, false) => {}
+/// The side of `node` that sizes it, held, is at `at`: that far from the side
+/// across. The length is the person's, which a narrow window shows shorter.
+pub(super) fn edge_dragged(w: &mut Workspace, places: &Places, node: &NodeId, at: (f32, f32)) {
+    if let Some(length) = places.get(node).and_then(|place| place.length_at(at)) {
+        w.drag_node(node, length);
     }
-    w.set_sidebar_width(width);
 }
 
 #[cfg(test)]

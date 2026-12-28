@@ -194,7 +194,9 @@ pub(super) fn shared_row(
     text(s, x, baseline(fonts, Face::Ui, base, row.y, rows::ROW), Face::Ui, base, colour.with_alpha(alpha), name);
     // The row under the button, so the button is on top.
     let label = look.show(sidebar::go_to_on(Theirs::name(&r.name), Theirs::name(&m.name)));
-    s.hits.insert(s.hits.len() - usize::from(hovered), crate::ui::scene::Hit { rect: row, target, label });
+    s.hit_area(row, target, label);
+    let under = s.hits.len() - 1 - usize::from(hovered);
+    s.hits[under..].rotate_right(1);
     // Its owner's card, over the row.
     if let Some(owner) = owner {
         let of = Place::SharedOwner { machine: m.id.clone(), session: session.clone() };

@@ -8,14 +8,17 @@
 
 mod arrange;
 mod asks;
+mod narrow;
 mod node;
 mod places;
 #[cfg(test)]
 mod tests;
+mod title;
 mod yori;
 
 pub use arrange::arrange;
 pub use asks::{Ask, Asks, OwnParts};
+pub use narrow::Narrow;
 pub use node::{Block, Draws, HeadPiece, Holds, Node, NodeId, Stack, Switcher};
 pub use node::{Extent, Float, Folded, Length, Near, Side, Sides, WithoutRoom};
 pub use places::{Place, Places, Spot};

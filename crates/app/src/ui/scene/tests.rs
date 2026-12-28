@@ -45,6 +45,7 @@ fn jump_anywhere_ends_the_strip_and_the_sidebar_starts_level_with_the_panes() {
             platform: Platform::Mac,
             focused: true,
             hover: None,
+            hover_in: None,
             pointer: (-1.0, -1.0),
             terminals: &terminals,
             blink_on: true,
@@ -67,7 +68,8 @@ fn jump_anywhere_ends_the_strip_and_the_sidebar_starts_level_with_the_panes() {
         assert_eq!((b.y, b.h), (10.0, 36.0), "a card as tall as the strip's");
         assert!(b.x >= s.new_tab.unwrap().right() + strip::GAP, "after `+`");
         // The sidebar's logo from the panes' top, its rows under it.
-        let logo = crate::model::sidebar_top::rows_top(&w, &s.places) - crate::model::sidebar_top::LOGO_ROW;
+        let logo =
+            crate::model::sidebar_top::rows_top(&w, s.places.sidebar().unwrap()) - crate::model::sidebar_top::LOGO_ROW;
         assert_eq!(logo, g.pane_area.unwrap().y, "sidebar {sidebar}");
     }
 }
@@ -162,6 +164,7 @@ fn scene(w: &Workspace) -> Scene {
         platform: Platform::Mac,
         focused: true,
         hover: None,
+        hover_in: None,
         pointer: (-1.0, -1.0),
         terminals: &terminals,
         blink_on: true,
@@ -195,7 +198,7 @@ fn only_the_band_above_the_sidebars_rows_and_the_strips_empty_end_move_the_windo
     assert_eq!(at(&s, 20.0, 10.0), Some(Target::MoveWindow));
     let jump = s.hits.iter().find(|h| h.target == Target::Jump).unwrap().rect;
     assert_eq!(at(&s, jump.x + 4.0, jump.y + 4.0), Some(Target::Jump));
-    assert_eq!(at(&s, 260.0, 10.0), Some(Target::SidebarEdge));
+    assert_eq!(at(&s, 260.0, 10.0), Some(Target::Edge { node: "sidebar".into(), across: true }));
     assert_ne!(
         at(&s, 20.0, s.places.spot(crate::model::blocks::MACHINES).unwrap().slot.y + 1.0),
         Some(Target::MoveWindow)

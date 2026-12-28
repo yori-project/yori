@@ -1,6 +1,7 @@
 //! A tree of blocks: rows, columns and stacks of them, and what floats over
 //! any of them.
 
+use super::narrow::Narrow;
 use crate::model::layout::Rect;
 use std::fmt;
 use std::sync::Arc;
@@ -36,6 +37,12 @@ pub struct Node {
     pub floats: Vec<Float>,
     /// What it draws of its own.
     pub draws: Draws,
+    /// It isn't shown until the person shows it.
+    pub hidden: bool,
+    /// It is folded until the person unfolds it.
+    pub starts_folded: bool,
+    /// What it is instead in a window narrower than each says.
+    pub narrow: Vec<Narrow>,
 }
 
 /// What a node is.
@@ -246,6 +253,15 @@ impl fmt::Debug for NodeId {
     }
 }
 
+impl Holds {
+    /// The name of a row, as [`Node::kind`] gives it.
+    pub const ROW: &str = "row";
+    /// Of a column.
+    pub const COLUMN: &str = "column";
+    /// Of a stack.
+    pub const STACK: &str = "stack";
+}
+
 impl Block {
     /// Its name in a layout's file and automation's `state`.
     pub fn as_str(self) -> &'static str {
@@ -285,6 +301,9 @@ impl Node {
             inset: Sides::default(),
             floats: Vec::new(),
             draws: Draws::default(),
+            hidden: false,
+            starts_folded: false,
+            narrow: Vec::new(),
         }
     }
 
@@ -305,9 +324,9 @@ impl Node {
     /// Its kind's name in a layout's file and automation's `state`.
     pub fn kind(&self) -> &'static str {
         match &self.holds {
-            Holds::Row(_) => "row",
-            Holds::Column(_) => "column",
-            Holds::Stack(_) => "stack",
+            Holds::Row(_) => Holds::ROW,
+            Holds::Column(_) => Holds::COLUMN,
+            Holds::Stack(_) => Holds::STACK,
             Holds::Block(block) => block.as_str(),
         }
     }
@@ -321,6 +340,31 @@ impl Node {
             waiting.extend(node.nodes().iter().rev());
             Some(node)
         })
+    }
+
+    /// The node of it that `sidebar.toggle` folds: the first with the button
+    /// that does, else the first that folds.
+    pub fn sidebar(&self) -> Option<&Node> {
+        let has_button = |node: &&Node| node.draws.head.contains(&HeadPiece::Collapse);
+        let shown = || self.walk().filter(|node| !node.hidden);
+        shown().find(has_button).or_else(|| shown().find(|node| node.without_room == WithoutRoom::Fold))
+    }
+
+    /// The nodes from it down to the first that is `wanted`, that one last;
+    /// none if there is no such node.
+    pub fn path_to(&self, wanted: &dyn Fn(&Node) -> bool) -> Vec<&Node> {
+        if wanted(self) {
+            return vec![self];
+        }
+        let inner = self.nodes().iter().chain(self.floats.iter().map(|float| &float.node));
+        for node in inner {
+            let mut path = node.path_to(wanted);
+            if !path.is_empty() {
+                path.insert(0, self);
+                return path;
+            }
+        }
+        Vec::new()
     }
 
     /// Whether `block` is anywhere in it.

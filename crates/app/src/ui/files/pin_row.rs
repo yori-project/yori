@@ -12,7 +12,6 @@ use super::super::text::Face;
 use super::{Editing, pin_icon, text};
 use crate::language::messages::files;
 use crate::language::{Message, Said, Theirs};
-use crate::model::blocks::{self, Places};
 use crate::model::files::pin_name;
 use crate::model::layout::Rect;
 use crate::model::machines::MachineId;
@@ -55,7 +54,7 @@ pub(super) fn pin_row(c: &mut Canvas, w: &Workspace, row: Rect, p: &PinRow, e: &
     let name = pin_name(p.folder);
     let on = w.machines.get(p.machine).map(|m| m.name.clone()).unwrap_or_default();
     let buttons = ButtonsRow { row: &action_row, rect: r, name: &name, on: &on };
-    let placed = place_buttons(w, &c.s.places, buttons);
+    let placed = place_buttons(w, c.s.list_slot(), buttons);
     let hovered = row_menu_open || is_hovered(c.look, &row_target, &unpin_target, &placed);
     let lifted = e.dragging.is_some_and(|(d, _)| d == p.pin);
     let onto = e.dragging.is_some_and(|(d, over)| d != p.pin && over == Some(PinItem::Pin(p.pin)))
@@ -149,12 +148,12 @@ pub(in crate::ui) struct ButtonsRow<'a> {
 
 /// Resolve and position a row's inline quick action buttons (plus `···` if
 /// overflowed) at its right edge, left-to-right in list order: as many as fit
-/// in the sidebar at `places`, where the row is being drawn.
-pub(in crate::ui) fn place_buttons(w: &Workspace, places: &Places, buttons: ButtonsRow) -> PlacedRow {
+/// in the `list` the row is being drawn in.
+pub(in crate::ui) fn place_buttons(w: &Workspace, list: Option<Rect>, buttons: ButtonsRow) -> PlacedRow {
     let ButtonsRow { row, rect, name, on } = buttons;
     let at = PressedAt::Row(row.clone());
     let all = w.quick_buttons(row.surface(), &at);
-    let sw = places.spot(blocks::SIDEBAR).map_or(0.0, |sidebar| sidebar.slot.w);
+    let sw = list.map_or(0.0, |list| list.w);
     let (inline, overflow) = split_inline(all, inline_cap(sw));
     let count = inline.len() + usize::from(!overflow.is_empty());
     if count == 0 {

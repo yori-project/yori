@@ -21,7 +21,7 @@ const CHANGES: [Change; 20] = [
     ("the chat closes", |w| w.run(Command::CollapseChat, &[]).unwrap()),
     ("the helper's log opens", fixture::shells),
     ("the sidebar opens", |w| w.open_sidebar()),
-    ("the sidebar is dragged", |w| w.set_sidebar_width(333.0)),
+    ("the sidebar is dragged", |w| w.size_node(&"sidebar".into(), 333.0)),
     ("the window narrows", |w| w.set_window((960.0, 640.0), None)),
     ("the log has closed for want of room", |_| {}),
     ("the window narrows past the sidebar", |w| w.set_window((560.0, 640.0), None)),

@@ -3,6 +3,7 @@
 //! each clickable thing is. No GPU here, so layout is tested without a
 //! window; `gpu` turns a scene into pixels, for the window and for `shot`.
 
+mod draggable;
 mod frame;
 mod icons;
 mod item;
@@ -15,7 +16,7 @@ mod target;
 
 use super::text::{Face, Fonts};
 use crate::language::{Languages, Shown};
-use crate::model::blocks::{self, Places};
+use crate::model::blocks::{Block, NodeId, Places};
 use crate::model::keymap::Platform;
 use crate::model::layout::{PaneId, Rect, TabId};
 use crate::model::theme::{Rgba, Theme};
@@ -53,6 +54,8 @@ pub struct Hit {
     pub target: Target,
     /// Its name, for a tooltip and screen readers; empty for none.
     pub label: Shown,
+    /// The node of the window it is in, where that may be drawn twice.
+    pub node: Option<NodeId>,
 }
 
 /// One frame.
@@ -69,6 +72,8 @@ pub struct Scene {
     pub items: Vec<Item>,
     /// What can be clicked, later ones on top.
     pub hits: Vec<Hit>,
+    /// The node being drawn, which the hits then added are in.
+    pub(super) drawing: Option<NodeId>,
     /// Terminal rows drawn.
     pub rows_drawn: u64,
     /// The focused pane's cursor cell, for the input method's candidate window.
@@ -158,6 +163,11 @@ impl Scene {
         self.hits.iter().rev().find(|h| h.rect.contains(x, y))
     }
 
+    /// The part of the window of the list being drawn.
+    pub(super) fn list_slot(&self) -> Option<Rect> {
+        Some(self.places.spot(self.drawing.as_ref()?)?.slot)
+    }
+
     pub(super) fn rect(&mut self, rect: Rect, fill: Rgba, radius: f32) {
         self.items.push(Item::Rect { rect, fill, border: Rgba::default(), border_width: 0.0, radius });
     }
@@ -185,7 +195,8 @@ impl Scene {
     }
 
     pub(super) fn hit_area(&mut self, rect: Rect, target: Target, label: impl Into<Shown>) {
-        self.hits.push(Hit { rect, target, label: label.into() });
+        let node = self.drawing.clone();
+        self.hits.push(Hit { rect, target, label: label.into(), node });
     }
 
     /// A place to click with nothing to call it: a card's own background,
@@ -217,18 +228,22 @@ pub mod size {
 /// pane area and a pane's insides, for the model.
 pub fn geometry(w: &Workspace, theme: &Theme, cell: (f32, f32)) -> Geometry {
     let places = w.outside();
-    let content = |id: &str| places.spot(id).map(|spot| spot.content);
-    let closed = |id: &str| places.closed.iter().any(|closed| closed.as_str() == id);
-    let chat = match (content(blocks::CHAT), w.chat_shown()) {
-        (Some(rect), Some((_, panel))) => Some(chat::panel::PanelPlace::Beside(rect, panel.shows)),
-        _ => closed(blocks::CHAT).then_some(chat::panel::PanelPlace::NoRoom),
+    let content = |block| places.first(block).map(|spot| spot.content);
+    // Closed for want of room, or in none of the layout's blocks.
+    let closed = |block| {
+        let kept = places.drawn.iter().any(|place| place.block == Some(block));
+        places.closed_blocks.contains(&block) || !kept
     };
-    let shells = match content(blocks::SHELLS) {
+    let chat = match (content(Block::Chat), w.chat_shown()) {
+        (Some(rect), Some((_, panel))) => Some(chat::panel::PanelPlace::Beside(rect, panel.shows)),
+        (_, shown) => (shown.is_some() && closed(Block::Chat)).then_some(chat::panel::PanelPlace::NoRoom),
+    };
+    let shells = match content(Block::Shells) {
         Some(rect) => Some(shells::PanelPlace::Beside(rect)),
-        None => closed(blocks::SHELLS).then_some(shells::PanelPlace::NoRoom),
+        None => (w.shells_shown().is_some() && closed(Block::Shells)).then_some(shells::PanelPlace::NoRoom),
     };
     Geometry {
-        pane_area: content(blocks::PANES),
+        pane_area: content(Block::Panes),
         chat,
         shells,
         cell_w: cell.0,
@@ -259,6 +274,8 @@ pub struct Look<'a> {
     pub focused: bool,
     /// What the pointer is over.
     pub hover: Option<Target>,
+    /// The node of the window that is in.
+    pub hover_in: Option<NodeId>,
     /// Where the pointer is, in the window (off it: `(-1, -1)`): which of
     /// two rows with one target it is over.
     pub pointer: (f32, f32),

@@ -9,7 +9,7 @@ use super::App;
 use super::canvas::Canvas;
 use super::scene::{Look, Scene, Target};
 use super::text::Fonts;
-use crate::model::blocks;
+use crate::model::blocks::{Place, Side};
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
 use crate::model::machines::MachineId;
@@ -36,8 +36,11 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, guide: &QuickStart, look: &Look
     }
     let (sw, sh) = s.size;
     let width = (sw - 32.0).clamp(240.0, WIDTH);
-    let edge = s.places.edge(blocks::SIDEBAR).unwrap_or_default();
-    let beside = if s.places.at_right(blocks::SIDEBAR) { edge - GAP - width } else { edge + GAP };
+    let beside = match s.places.sidebar().and_then(Place::edge) {
+        Some((Side::Left, slot)) => slot.x - GAP - width,
+        Some((_, slot)) => slot.right() + GAP,
+        None => GAP,
+    };
     let x = beside.min((sw - width - GAP).max(GAP)).round();
 
     let mut body = Scene { size: s.size, ..Scene::default() };
@@ -234,6 +237,7 @@ mod tests {
             platform: Platform::Mac,
             focused: true,
             hover: None,
+            hover_in: None,
             pointer: (-1.0, -1.0),
             terminals: &terminals,
             blink_on: true,

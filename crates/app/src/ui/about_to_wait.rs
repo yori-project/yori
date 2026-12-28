@@ -164,7 +164,7 @@ impl App {
         // and a machine's mark while it moves to a direct path.
         let working = self.workspace.connect.spinning()
             || self.workspace.machines.any_moving()
-            || (self.workspace.sidebar_shown() != crate::model::workspace::ShownSidebar::Rail
+            || (self.workspace.outside().first(crate::model::blocks::Block::Agents).is_some()
                 && crate::model::sidebar::agents(&self.workspace)
                     .iter()
                     .any(|a| a.state == yori_client::agents::State::Working));

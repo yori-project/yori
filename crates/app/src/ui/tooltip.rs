@@ -64,6 +64,7 @@ pub(super) fn has_tooltip(target: &Target) -> bool {
             | Target::MachineWorktrees(_)
             | Target::RailShared
             | Target::ToggleSidebar
+            | Target::TurnFold(_)
             | Target::RailAgents
             | Target::AddMachine
             | Target::UpdatePill

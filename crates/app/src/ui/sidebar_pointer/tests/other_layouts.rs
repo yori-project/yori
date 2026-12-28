@@ -1,0 +1,168 @@
+//! Layouts unlike Yori's: lists repeated, stacked, folded, floating, beside
+//! no tabs, and windows without the blocks something needs.
+
+use super::*;
+use crate::model::blocks::{Block, Draws, Extent, Float, Holds, Length, Narrow, Near, NodeId, Side, Stack, Switcher};
+use crate::model::sidebar::{Row, list_rows};
+
+fn block(id: &str, block: Block) -> Node {
+    Node::new(id, Holds::Block(block))
+}
+
+/// A card `width` wide with `nodes`, which folds.
+fn card(id: &str, width: f32, nodes: Vec<Node>) -> Node {
+    Node {
+        size: Length::Fixed(width),
+        least: 160.0,
+        without_room: crate::model::blocks::WithoutRoom::Fold,
+        draws: Draws { card: true, edge: Some(Side::Right), ..Draws::default() },
+        ..Node::new(id, Holds::Column(nodes))
+    }
+}
+
+/// A window whose own layout is a row of `nodes`.
+fn showing(nodes: Vec<Node>) -> T {
+    let mut w = window(yori(&LookNumbers::default()));
+    w.win_mut().tree = Some(Node::new("root", Holds::Row(nodes)).into());
+    w
+}
+
+fn press(w: &mut T, s: &Scene, wanted: impl Fn(&Target) -> bool) {
+    let hit = s.hits.iter().find(|hit| wanted(&hit.target)).expect("a target to press");
+    match hit.target.clone() {
+        Target::TurnFold(node) => w.turn_fold(&node),
+        Target::TurnStack(stack, node) => w.turn_stack(stack, node),
+        other => panic!("not pressed here: {other:?}"),
+    }
+}
+
+#[test]
+fn two_lists_of_the_same_machines_scroll_and_are_pointed_at_apart() {
+    let list = |id, inner| card(id, 220.0, vec![block(inner, Block::Machines)]);
+    let mut w = showing(vec![list("left", "near"), list("right", "far"), block("panes", Block::Panes)]);
+    let s = drawn(&mut w);
+    assert!(wheel(&mut w, &s.places, middle(slot(&s, "far")), 40.0));
+    assert_eq!((w.win().scroll_of("near"), w.win().scroll_of("far")), (0.0, 40.0));
+    let s = drawn(&mut w);
+    for list in ["near", "far"] {
+        let rows: Vec<_> = s.hits.iter().filter(|hit| hit.node.as_ref().is_some_and(|n| n.as_str() == list)).collect();
+        assert!(rows.len() > 2, "{list}");
+        assert!(rows.iter().all(|hit| within(hit.rect, slot(&s, list))), "{list}: {rows:?}");
+    }
+}
+
+#[test]
+fn files_has_the_folders_and_machines_without_them_the_terminals() {
+    let mut w = window(yori(&LookNumbers::default()));
+    w.set_window(WINDOW, None);
+    let rows = |block, without_folders| {
+        let draws = Draws { without_folders, ..Draws::default() };
+        list_rows(&w, block, &draws).0.into_iter().map(|placed| placed.row).collect::<Vec<_>>()
+    };
+    let is_terminal = |row: &Row| matches!(row, Row::Terminal { .. });
+    let machines = |rows: &[Row]| rows.iter().filter(|row| matches!(row, Row::Machine(_))).count();
+    let (files, terminals) = (rows(Block::Files, false), rows(Block::Machines, true));
+    assert_eq!((machines(&files), machines(&terminals)), (2, 2));
+    assert!(!files.iter().any(is_terminal), "{files:?}");
+    assert!(terminals.iter().any(is_terminal), "{terminals:?}");
+}
+
+#[test]
+fn a_folded_card_is_a_strip_that_opens_again_when_pressed() {
+    // The first is what ⌘B folds; this is the other.
+    let sidebar = card("where", 200.0, vec![block("machines", Block::Machines)]);
+    let lists = card("lists", 300.0, vec![block("who", Block::Agents)]);
+    let mut w = showing(vec![sidebar, lists, block("panes", Block::Panes)]);
+    let lists: NodeId = "lists".into();
+    w.fold(&lists);
+    let s = drawn(&mut w);
+    assert!(s.places.get("lists").unwrap().folded);
+    assert!(slot(&s, "lists").w < 60.0);
+    assert!(!s.hits.iter().any(|hit| matches!(hit.target, Target::Agent { .. })), "no row of what is folded");
+    press(&mut w, &s, |target| *target == Target::TurnFold(lists.clone()));
+    let s = drawn(&mut w);
+    assert_eq!(slot(&s, "lists").w, 300.0);
+}
+
+#[test]
+fn a_stack_shows_one_and_its_switcher_turns_it() {
+    let stack = Stack {
+        nodes: vec![block("who", Block::Agents), block("where", Block::Machines)],
+        first: None,
+        switcher: Switcher::Top(36.0),
+    };
+    let lists = Node { size: Length::Fixed(300.0), ..Node::new("lists", Holds::Stack(stack)) };
+    let mut w = showing(vec![lists, block("panes", Block::Panes)]);
+    let listed = |s: &Scene, list| s.hits.iter().filter(|hit| list_of(&hit.target) == Some(list)).count();
+    let s = drawn(&mut w);
+    assert!(listed(&s, AGENTS) > 0 && listed(&s, MACHINES) == 0);
+    press(&mut w, &s, |target| matches!(target, Target::TurnStack(_, node) if node.as_str() == "where"));
+    let s = drawn(&mut w);
+    assert!(listed(&s, AGENTS) == 0 && listed(&s, MACHINES) > 0);
+}
+
+#[test]
+fn what_floats_over_the_panes_has_the_pointer_there() {
+    let over = Float {
+        node: block("who", Block::Agents),
+        at: (Near::End, Near::Start),
+        from: (16.0, 16.0),
+        width: Extent::Fixed(280.0),
+        height: Extent::Share(0.5),
+    };
+    let mut w = showing(vec![Node { floats: vec![over], ..block("panes", Block::Panes) }]);
+    let s = drawn(&mut w);
+    let list = slot(&s, "who");
+    assert_eq!((list.w, list.right()), (280.0, WINDOW.0 - 16.0));
+    let (x, y) = middle(list);
+    assert_eq!(s.places.at((x, y)).unwrap().id.as_str(), "who");
+    assert!(wheel(&mut w, &s.places, (x, y), 30.0), "the list's, and not the terminal's under it");
+    let row = s.hits.iter().find(|hit| matches!(hit.target, Target::Agent { .. })).unwrap().rect;
+    assert!(matches!(s.hit(middle(row).0, middle(row).1).unwrap().target, Target::Agent { .. }));
+    assert_eq!(s.places.at((x, list.bottom() + 20.0)).unwrap().id.as_str(), "panes");
+}
+
+#[test]
+fn a_window_of_one_block_draws_it_and_nothing_of_the_others() {
+    for only in [Block::Panes, Block::Agents, Block::Files, Block::Account, Block::Tabs, Block::Empty] {
+        let mut w = showing(vec![block("only", only)]);
+        let s = drawn(&mut w);
+        assert_eq!((slot(&s, "only").w, slot(&s, "only").h), WINDOW, "{only:?}");
+        let lists = s.hits.iter().filter_map(|hit| list_of(&hit.target));
+        match only {
+            Block::Agents => assert!(lists.count() > 0),
+            Block::Files => assert!(lists.into_iter().all(|list| list == MACHINES)),
+            _ => assert_eq!(lists.count(), 0, "{only:?}"),
+        }
+        w.close_sidebar();
+        assert!(w.win().sidebar_visible, "{only:?}: it has no sidebar to fold");
+    }
+}
+
+#[test]
+fn a_drag_in_a_narrow_window_is_kept_for_narrow_ones() {
+    let narrow = Narrow { below: 900.0, size: Some(Length::Fixed(200.0)), ..Narrow::default() };
+    let lists = Node { narrow: vec![narrow], ..card("lists", 300.0, vec![block("who", Block::Agents)]) };
+    let mut w = showing(vec![lists, block("panes", Block::Panes)]);
+    let lists: NodeId = "lists".into();
+    let wide = |w: &T| w.outside().spot("lists").unwrap().slot.w;
+    w.size_node(&lists, 350.0);
+    assert_eq!(wide(&w), 350.0);
+    w.set_window((800.0, 500.0), None);
+    assert_eq!(wide(&w), 200.0, "the layout's word on narrow windows");
+    w.size_node(&lists, 240.0);
+    assert_eq!(wide(&w), 240.0);
+    w.set_window(WINDOW, None);
+    assert_eq!(wide(&w), 350.0);
+}
+
+#[test]
+fn a_composer_nobody_sees_has_no_keys() {
+    let mut w = window(yori(&LookNumbers::default()));
+    w.set_window((1440.0, 900.0), None);
+    let session = sessions()[1].id.clone();
+    w.chat_go(&MachineId::of(&fingerprint(1)), &session).unwrap();
+    assert!(w.chat_typing());
+    w.win_mut().tree = Some(Node::new("root", Holds::Row(vec![block("panes", Block::Panes)])).into());
+    assert!(!w.chat_typing(), "its layout has no chat");
+}

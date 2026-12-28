@@ -12,6 +12,7 @@
 //! ([`Layout::current`]): the app sets it for each event to the window the
 //! event came from, and moving it copies or closes nothing.
 
+mod block_state;
 mod saved;
 mod terminal_windows;
 mod window_state;
@@ -21,6 +22,7 @@ use super::*;
 use crate::language::messages::panes;
 use crate::language::messages::refusals;
 use crate::language::{Said, Theirs};
+pub use block_state::Change;
 pub use window_state::WindowState;
 
 /// How far a new window opens down and right of the one it came from,

@@ -8,8 +8,9 @@ use super::pane_card::{Place, empty, pane_card};
 use super::pane_overlays::prompt_card;
 use super::tab_strip::tab_strip;
 use super::{Look, Scene, Target, geometry};
-use crate::model::blocks;
+use crate::model::blocks::{Block, Side, Spot};
 use crate::model::layout::{PaneId, Rect};
+use crate::model::sidebar_top;
 use crate::model::workspace::{Geometry, Prompt, Workspace};
 use crate::ui::chrome;
 use crate::ui::text::Fonts;
@@ -34,34 +35,21 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
         Some(g) => g,
         None => geometry(w, look.theme, look.cell),
     };
-    chrome::sidebar(&mut s, w, look, fonts);
-    chrome::in_strip_look(look, |strip_look| tab_strip(&mut s, w, strip_look, fonts));
+    moves_by_its_top(&mut s, w);
     let rects = w.pane_rects();
-    if let Some(area) = g.pane_area.filter(|_| rects.is_empty()) {
-        empty(&mut s, w, look, fonts, area);
-    }
     let frame = Frame { w, look, g: &g };
-    for (id, rect) in &rects {
-        let place = Place { rect: *rect, focused: w.keyboard_pane() == Some(*id) };
-        pane(&mut s, fonts, &frame, *id, place);
-    }
-    // The chat panel or helper shells side panel beside the panes.
-    super::super::chat::draw(&mut s, w, look, fonts);
-    super::super::shells::draw(&mut s, w, look, fonts);
-    // A zoomed pane has no dividers beside it.
-    if let (Some(area), Some(tab)) = (g.pane_area, w.layout.active().filter(|_| w.zoomed_pane().is_none())) {
-        for d in tab.root.dividers(area, g.gap) {
-            s.unnamed_area(d.rect, Target::Divider(d.path, d.axis));
+    let last = s.places.drawn.iter().map(|place| place.layer).max().unwrap_or(0);
+    for layer in 0..=last {
+        blocks_in_layer(&mut s, fonts, &frame, &rects, layer);
+        // What is held is over every block but an extension beside it.
+        if layer == last {
+            lifted_pane(&mut s, w, look, fonts, &rects);
+            lifted_tab_out(&mut s, w, look, fonts);
         }
-    }
-    // It crosses into the slot beside the sidebar's, so it is easy to hold.
-    if let Some(edge) = s.places.edge(blocks::SIDEBAR) {
-        s.unnamed_area(Rect::new(edge - EDGE_REACH, 0.0, 2.0 * EDGE_REACH, w.win().window.1), Target::SidebarEdge);
-    }
-    lifted_pane(&mut s, w, look, fonts, &rects);
-    lifted_tab_out(&mut s, w, look, fonts);
-    if let Some(extension) = s.places.spot(blocks::EXTENSION) {
-        super::super::panel::draw(&mut s, &w.win().panel, extension.slot, look, fonts);
+        if let Some(extension) = in_layer(&s, Block::Extension, layer) {
+            let card = in_the_window(extension, chrome::look_numbers(look.theme).inset);
+            super::super::panel::draw(&mut s, &w.win().panel, card, look, fonts);
+        }
     }
     super::super::panel::warning(&mut s, look, fonts, w.win().message.as_ref());
     over_panes(&mut s, fonts, &frame, &rects);
@@ -69,6 +57,83 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
     dialogs(&mut s, w, look, fonts);
     super::super::tooltip::draw(&mut s, w, look, fonts);
     s
+}
+
+/// Where the first `block` shown is, if that is in `layer`.
+fn in_layer(s: &Scene, block: Block, layer: u16) -> Option<Spot> {
+    s.places.open(block).next().filter(|(place, _)| place.layer == layer).map(|(_, spot)| spot)
+}
+
+/// A card whose part of the window ends before it does, back in the window,
+/// `inset` from its side.
+fn in_the_window(spot: Spot, inset: f32) -> Rect {
+    let end = spot.slot.right();
+    if spot.content.x + spot.content.w <= end {
+        return spot.content;
+    }
+    let w = spot.content.w.min(end - inset).max(0.0);
+    Rect { x: end - inset - w, w, ..spot.content }
+}
+
+/// The blocks of one layer: over those of the layers before, and an extension
+/// over them all.
+fn blocks_in_layer(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rect)], layer: u16) {
+    let (w, look) = (f.w, f.look);
+    chrome::lists(s, w, look, fonts, layer);
+    if in_layer(s, Block::Tabs, layer).is_some() {
+        chrome::in_strip_look(look, |strip_look| tab_strip(s, w, strip_look, fonts));
+    }
+    let panes = in_layer(s, Block::Panes, layer).is_some();
+    if let Some(area) = f.g.pane_area.filter(|_| panes && rects.is_empty()) {
+        empty(s, w, look, fonts, area);
+    }
+    for (id, rect) in rects.iter().filter(|_| panes) {
+        let place = Place { rect: *rect, focused: w.keyboard_pane() == Some(*id) };
+        pane(s, fonts, f, *id, place);
+    }
+    if in_layer(s, Block::Chat, layer).is_some() {
+        super::super::chat::draw(s, w, look, fonts);
+    }
+    if in_layer(s, Block::Shells, layer).is_some() {
+        super::super::shells::draw(s, w, look, fonts);
+    }
+    // A zoomed pane has no dividers beside it.
+    let tab = w.layout.active().filter(|_| panes && w.zoomed_pane().is_none());
+    if let (Some(area), Some(tab)) = (f.g.pane_area, tab) {
+        for d in tab.root.dividers(area, f.g.gap) {
+            s.unnamed_area(d.rect, Target::Divider(d.path, d.axis));
+        }
+    }
+    edges(s, layer);
+}
+
+/// The sides of `layer`'s nodes that are dragged to size them. Each crosses
+/// into the slot beside it, so it is easy to hold.
+fn edges(s: &mut Scene, layer: u16) {
+    let places = s.places.clone();
+    for place in places.drawn.iter().filter(|place| place.layer == layer) {
+        let Some((side, slot)) = place.edge() else { continue };
+        let (at, across) = match side {
+            Side::Left => (slot.x, true),
+            Side::Right => (slot.right(), true),
+            Side::Top => (slot.y, false),
+            Side::Bottom => (slot.bottom(), false),
+        };
+        let held = match across {
+            true => Rect { x: at - EDGE_REACH, w: 2.0 * EDGE_REACH, ..slot },
+            false => Rect { y: at - EDGE_REACH, h: 2.0 * EDGE_REACH, ..slot },
+        };
+        s.unnamed_area(held, Target::Edge { node: place.id.clone(), across });
+    }
+}
+
+/// Beside macOS's window buttons the window is moved, where its layout has no
+/// column with a head to do it: under every block.
+fn moves_by_its_top(s: &mut Scene, w: &Workspace) {
+    let Some(room) = sidebar_top::buttons_room(w.win()) else { return };
+    if s.places.drawn.iter().all(|place| place.draws.head.is_empty()) {
+        s.unnamed_area(Rect { w: s.size.0, ..room }, Target::MoveWindow);
+    }
 }
 
 /// The pane `id` at `place`: a terminal's card, or the tab it is.

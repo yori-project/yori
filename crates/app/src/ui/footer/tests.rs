@@ -20,6 +20,7 @@ fn drawn(w: &mut Workspace, language: &str, hover: Option<Target>) -> Scene {
         platform: Platform::Mac,
         focused: true,
         hover,
+        hover_in: None,
         pointer: (-1.0, -1.0),
         terminals: &terminals,
         blink_on: true,
@@ -46,7 +47,7 @@ const STATES: [State; 4] = [
 fn workspace(width: f32) -> Workspace {
     let mut w = Workspace::new(Keymap::defaults(Platform::Mac), None, "box".into(), Some("/home/me".into()));
     w.on_this_machine(MachineId::of(&fingerprint(1)), "laptop".into());
-    w.set_sidebar_width(width);
+    w.size_node(&"sidebar".into(), width);
     w
 }
 

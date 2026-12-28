@@ -84,6 +84,7 @@ impl App {
             platform: self.platform,
             focused: win.focused,
             hover: win.hover.clone(),
+            hover_in: None,
             pointer: win.pointer,
             terminals: &self.terminals,
             blink_on: true,

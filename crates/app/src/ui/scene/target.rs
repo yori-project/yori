@@ -1,5 +1,6 @@
 //! Clickable and draggable targets in a rendered frame.
 
+use crate::model::blocks::NodeId;
 use crate::model::files::InTree;
 use crate::model::layout::{Axis, PaneId, TabId};
 
@@ -199,8 +200,18 @@ pub enum Target {
     NotNow(PaneId),
     /// A divider between panes: its split's path and axis.
     Divider(Vec<bool>, Axis),
-    /// The sidebar's edge, which drags its width.
-    SidebarEdge,
+    /// The side of a node that is dragged to size it, `across` the window or
+    /// down it.
+    Edge {
+        /// The node.
+        node: NodeId,
+        /// It is dragged across.
+        across: bool,
+    },
+    /// The button that folds a column, or a folded node.
+    TurnFold(NodeId),
+    /// A name in a stack's switcher: the stack, and the node it shows then.
+    TurnStack(NodeId, NodeId),
     /// Where a press moves the window (sidebar top row and empty strip end).
     MoveWindow,
     /// The question's confirming button.
@@ -381,20 +392,4 @@ pub enum Target {
     SidebarInlineField,
     /// A rich viewer pane-bar control or Markdown preview link.
     ViewerControl(crate::ui::viewer_controls::ControlHit),
-}
-
-impl Target {
-    /// Whether pressing on it and moving drags it somewhere (shows hand cursor).
-    pub fn draggable(&self) -> bool {
-        matches!(self, Target::QuickActionsSettings(hit) if hit.draggable())
-            || matches!(
-                self,
-                Target::Tab(..)
-                    | Target::GroupLabel(_)
-                    | Target::Pin { .. }
-                    | Target::Group { .. }
-                    | Target::Machine(_)
-                    | Target::Entry { .. }
-            )
-    }
 }

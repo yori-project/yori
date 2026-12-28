@@ -1,6 +1,7 @@
 //! What a tree's nodes ask for in one window, over what the tree says.
 
-use super::NodeId;
+use super::{Block, NodeId, Spot};
+use crate::model::layout::Rect;
 use std::collections::HashMap;
 
 /// What a node asks for in one window now.
@@ -38,6 +39,7 @@ pub struct Asks {
     of: HashMap<NodeId, Ask>,
     own: HashMap<NodeId, OwnParts>,
     turned: HashMap<NodeId, NodeId>,
+    keep_clear: Option<Rect>,
 }
 
 impl Asks {
@@ -57,17 +59,36 @@ impl Asks {
         self.own.insert(column, parts);
     }
 
+    /// No block draws under `buttons`, which are over the window's top left:
+    /// one at the window's top starts below them. A strip of tabs starts
+    /// beside them, which it sees to itself.
+    pub fn keep_clear_of(&mut self, buttons: Rect) {
+        self.keep_clear = Some(buttons);
+    }
+
     /// `stack` shows its `node`.
     pub fn turn(&mut self, stack: NodeId, node: NodeId) {
         self.turned.insert(stack, node);
     }
 
-    pub(super) fn of(&self, node: &NodeId) -> Option<Ask> {
+    /// What `node` asks for, if anything.
+    pub fn of(&self, node: &NodeId) -> Option<Ask> {
         self.of.get(node).copied()
     }
 
     pub(super) fn own_parts(&self, column: &NodeId) -> Option<OwnParts> {
         self.own.get(column).copied()
+    }
+
+    /// Where a `block` at `spot` draws, clear of the window's own buttons.
+    pub(super) fn cleared(&self, block: Block, Spot { slot, content }: Spot) -> Rect {
+        let under = |b: &Rect| slot.y <= 0.0 && content.x < b.right() && content.y < b.bottom();
+        match self.keep_clear.filter(under) {
+            Some(buttons) if block != Block::Tabs => {
+                Rect { y: buttons.bottom(), h: (content.bottom() - buttons.bottom()).max(0.0), ..content }
+            }
+            _ => content,
+        }
     }
 
     pub(super) fn turned(&self, stack: &NodeId) -> Option<&NodeId> {

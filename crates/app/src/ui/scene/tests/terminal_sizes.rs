@@ -30,7 +30,7 @@ const CHANGES: [Change; 20] = [
     ("the chat closes", |w| run(w, Command::CollapseChat), &[("p3", 81, 38), ("p4", 81, 38)]),
     ("the helper's log opens", open_shells, &[("p3", 58, 38), ("p4", 58, 38)]),
     ("the sidebar opens", |w| w.open_sidebar(), &[("p3", 45, 38), ("p4", 45, 38)]),
-    ("the sidebar is dragged", |w| w.set_sidebar_width(333.0), &[("p3", 40, 38), ("p4", 40, 38)]),
+    ("the sidebar is dragged", |w| w.size_node(&"sidebar".into(), 333.0), &[("p3", 40, 38), ("p4", 40, 38)]),
     ("the window narrows", |w| w.set_window((960.0, 640.0), None), &[("p3", 33, 25), ("p4", 33, 25)]),
     ("the log has closed for want of room", |_| {}, &[]),
     ("it narrows past the sidebar", |w| w.set_window((560.0, 640.0), None), &[("p3", 26, 25), ("p4", 26, 25)]),

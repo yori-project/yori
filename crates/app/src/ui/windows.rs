@@ -30,6 +30,8 @@ pub(super) struct WinUi {
     pub(super) drag: Option<Drag>,
     pub(super) last_click: Option<(Instant, Target)>,
     pub(super) hover: Option<Target>,
+    /// The node of the window what the pointer is over is in.
+    pub(super) hover_in: Option<crate::model::blocks::NodeId>,
     pub(super) focused: bool,
     pub(super) occluded: bool,
     /// Whether the window takes input methods now: only while the focused
@@ -96,6 +98,7 @@ impl Default for WinUi {
             drag: None,
             last_click: None,
             hover: None,
+            hover_in: None,
             focused: false,
             occluded: false,
             ime_allowed: None,

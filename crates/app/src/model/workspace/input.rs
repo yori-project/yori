@@ -4,7 +4,7 @@
 use super::super::commands::Command;
 use super::super::layout::{Axis, PaneId, TabId};
 use super::super::predict::Key;
-use super::{SIDEBAR_MAX, SIDEBAR_MIN, Workspace};
+use super::Workspace;
 use crate::language::Said;
 use crate::language::Theirs;
 use crate::language::messages::refusals;
@@ -61,12 +61,6 @@ impl Workspace {
         self.set_ratio_of(tab, path, ratio);
     }
 
-    /// Resize the sidebar (dragged), within 200–400 px.
-    pub fn set_sidebar_width(&mut self, width: f32) {
-        self.win_mut().sidebar_width = width.clamp(SIDEBAR_MIN, SIDEBAR_MAX);
-        self.layout_changed = true;
-    }
-
     /// The window was resized or moved.
     pub fn set_window(&mut self, size: (f32, f32), position: Option<(i32, i32)>) {
         if self.win().window != size || (position.is_some() && self.win().window_position != position) {
@@ -74,7 +68,7 @@ impl Workspace {
             if position.is_some() {
                 self.win_mut().window_position = position;
             }
-            self.sidebar_after_resize();
+            self.folds_after_resize();
             self.layout_changed = true;
         }
     }

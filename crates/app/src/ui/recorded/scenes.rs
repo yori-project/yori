@@ -1,6 +1,6 @@
 //! The same frames: every item and hit of each case, in order.
 
-use super::app::{Drawer, Pointed};
+use super::app::{Drawer, Pointed, named};
 use super::{cases, fixture, kept};
 use crate::model::files::InTree;
 use crate::model::layout::Rect;
@@ -16,7 +16,7 @@ fn written(scene: &Scene) -> String {
         writeln!(out, "{item:?}").unwrap();
     }
     for hit in &scene.hits {
-        writeln!(out, "{:?} {:?} {:?}", hit.rect, hit.target, hit.label.text()).unwrap();
+        writeln!(out, "{:?} {} {:?}", hit.rect, named(&hit.target), hit.label.text()).unwrap();
     }
     out
 }

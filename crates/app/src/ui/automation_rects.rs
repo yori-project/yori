@@ -4,8 +4,9 @@
 
 use super::drag::Drag;
 use super::{App, dragout, files, form, scene, sidebar, update_pill};
-use crate::model::blocks::Places;
+use crate::model::blocks::{Block, Places};
 use crate::model::person_card::Place;
+use crate::model::workspace::Workspace;
 use hit_rects::rect;
 use serde_json::{Value, json};
 
@@ -88,7 +89,7 @@ impl App {
     pub(super) fn add_rects(&mut self, s: &mut Value) {
         self.measure();
         self.rebuild();
-        s["blocks"] = blocks_json(&self.ui().scene.places);
+        s["blocks"] = blocks_json(&self.workspace, &self.ui().scene.places);
         self.add_strip_rects(s);
         self.add_window_rects(s);
         // What's being dragged, and where it would land.
@@ -243,7 +244,9 @@ impl App {
 
 /// `state`'s `blocks`: the window's rows, columns and blocks where they were
 /// drawn, in that order. In a folded column, no slot.
-fn blocks_json(places: &Places) -> Value {
+fn blocks_json(w: &Workspace, places: &Places) -> Value {
+    let panes = places.open(Block::Panes).next().map(|(place, _)| place.id.clone());
+    let keyboard = w.keyboard_pane().and(panes);
     let node = |place: &crate::model::blocks::Place| {
         json!({
             "id": place.id.as_str(),
@@ -251,6 +254,8 @@ fn blocks_json(places: &Places) -> Value {
             "slot": place.spot.map(|spot| rect(&spot.slot)),
             "content": place.spot.map(|spot| rect(&spot.content)),
             "folded": place.folded,
+            "scroll": place.block.filter(|block| block.is_list()).map(|_| w.win().scroll_of(&place.id)),
+            "keyboard": keyboard.as_ref() == Some(&place.id),
         })
     };
     places.drawn.iter().map(node).collect()

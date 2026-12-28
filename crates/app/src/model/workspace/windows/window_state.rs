@@ -1,6 +1,7 @@
 //! One window's own state: what it shows and asks, made blank or
 //! opened from another.
 
+use super::super::super::blocks::{Node, NodeId};
 use super::super::super::jump::Jump;
 use super::super::super::layout::{PaneId, Rect};
 use super::super::super::machines::MachineId;
@@ -14,7 +15,9 @@ use super::super::prompt::Prompt;
 use super::super::quick_actions::{GroupMenu, MoreMenu};
 use super::super::ssh::SshCard;
 use super::CASCADE;
+use super::block_state::BlockState;
 use crate::language::Said;
+use std::sync::Arc;
 
 /// What a window has of its own, in [`Workspace::windows`].
 pub struct WindowState {
@@ -40,9 +43,13 @@ pub struct WindowState {
     /// The person asked for the full sidebar in a window too narrow for
     /// it, which shows it at its least width (`sidebar_fit`): this run's.
     pub sidebar_asked_open: bool,
-    /// How far the sidebar's rows are scrolled, in logical pixels (only the
-    /// rows on screen are drawn).
-    pub sidebar_scroll: f32,
+    /// The tree of the layout it shows, where that isn't Yori's own.
+    pub tree: Option<Arc<Node>>,
+    /// What the person changed about the blocks of that layout.
+    pub(in super::super) blocks: BlockState,
+    /// How long the lists that share their room with other blocks were when
+    /// the window was last measured, by node.
+    pub(in super::super) list_lengths: Vec<(NodeId, f32)>,
     /// How much taller the machines' rows are drawn than they are laid out:
     /// a field open among them ([`super::super::super::sidebar::rows`]).
     pub sidebar_fields: f32,
@@ -50,9 +57,6 @@ pub struct WindowState {
     /// drawn, the rows are scrolled to put it at the top, until the person
     /// scrolls them.
     pub sidebar_anchor: Option<(MachineId, yori_client::PinId)>,
-    /// How far the agents panel at the sidebar's foot is scrolled, apart from
-    /// the machines' rows.
-    pub agents_scroll: f32,
     /// How far the strip is scrolled sideways, in pixels: the
     /// window keeps the selected tab in view whatever it says.
     pub strip_scroll: f32,
@@ -130,10 +134,11 @@ impl WindowState {
             sidebar_width: SIDEBAR_DEFAULT,
             note_lines: 1,
             sidebar_asked_open: false,
-            sidebar_scroll: 0.0,
+            tree: None,
+            blocks: BlockState::default(),
+            list_lengths: Vec::new(),
             sidebar_fields: 0.0,
             sidebar_anchor: None,
-            agents_scroll: 0.0,
             strip_scroll: 0.0,
             geometry: None,
             zoomed: None,
@@ -178,10 +183,11 @@ impl WindowState {
             sidebar_width: from.sidebar_width,
             note_lines: from.note_lines,
             sidebar_asked_open: false,
-            sidebar_scroll: 0.0,
+            tree: from.tree.clone(),
+            blocks: from.blocks.opened_again(),
+            list_lengths: Vec::new(),
             sidebar_fields: 0.0,
             sidebar_anchor: None,
-            agents_scroll: 0.0,
             strip_scroll: 0.0,
             geometry: from.geometry,
             zoomed: None,

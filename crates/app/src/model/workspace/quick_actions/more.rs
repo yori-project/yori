@@ -9,6 +9,7 @@ use super::button::QuickButton;
 use super::flyout::GroupFlyout;
 use super::run::QuickOutcome;
 use super::spot::{ActionRow, PressedAt};
+use crate::model::blocks::Block;
 use crate::model::layout::{PaneId, Rect};
 use crate::model::quick_actions::{Placed, Surface};
 
@@ -139,7 +140,7 @@ impl Workspace {
         let all = self.quick_buttons(surface, &from.pressed_at());
         let listed = match from {
             MoreAnchor::Row(_) => {
-                let sw = self.sidebar_shown().width().unwrap_or(self.win().sidebar_width);
+                let sw = self.row_width().unwrap_or(self.win().sidebar_width);
                 let (_, overflow) = split_inline(all, inline_cap(sw));
                 overflow
             }
@@ -151,6 +152,12 @@ impl Workspace {
         let mut rows: Vec<MoreRow> = listed.into_iter().map(|b| MoreRow::Action(Box::new(b))).collect();
         rows.push(MoreRow::Customise(surface));
         rows
+    }
+
+    /// How wide the first list with rows that have buttons is, unfolded.
+    fn row_width(&self) -> Option<f32> {
+        let list = self.list_ids(&[Block::Machines, Block::Files]).into_iter().next()?;
+        self.outside().get(&list)?.open().map(|spot| spot.slot.w)
     }
 
     /// Open `from`'s popover anchored at `anchor` (or close it if the same

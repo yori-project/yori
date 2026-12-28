@@ -25,6 +25,19 @@ unnamed = "agent"
 watching = "{names:message} watching"
 watching_more = "{names:message} +{count} watching"
 
+[blocks]
+account = "This machine and settings"
+agents = "Agents"
+chat = "Chat"
+empty = "Empty"
+extension = "Extension"
+files = "Files"
+machines = "Machines"
+panes = "Terminals and tabs"
+shells = "Helper shells"
+tabs = "Tabs"
+unfold = "Unfold"
+
 [browser]
 address_hint = "Enter a URL…"
 agent_allow = "Allow"

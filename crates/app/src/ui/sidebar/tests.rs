@@ -26,7 +26,7 @@ fn with_old_laptop_offline(width: f32) -> (Workspace, MachineId) {
     }]);
     let id = MachineId::of(&fingerprint(3));
     w.on_machine_reach(&id, Reach::Offline { why: "no answer".into(), silent: true, last_seen: None });
-    w.set_sidebar_width(width);
+    w.size_node(&"sidebar".into(), width);
     (w, id)
 }
 
@@ -44,6 +44,7 @@ fn drawn(w: &mut Workspace, hover: Option<Target>) -> Scene {
         platform: Platform::Mac,
         focused: true,
         hover,
+        hover_in: None,
         pointer: (-1.0, -1.0),
         terminals: &terminals,
         blink_on: true,
@@ -152,7 +153,7 @@ fn a_card_from_a_terminals_row_is_drawn_there_and_goes_once_that_row_scrolls_awa
     assert_eq!(card.rect.y, second.bottom() + 6.0, "under t1's avatar, not t0's");
     // t1's avatar scrolled out of view (its row's foot still in it) while
     // t3's still draws kai: gone.
-    w.win_mut().sidebar_scroll = 3.0 * 30.0;
+    w.win_mut().scroll_to("machines", 3.0 * 30.0);
     let s = drawn(&mut w, None);
     assert!(hit_of(&s, 1).is_none() && hit_of(&s, 3).is_some(), "t1 out of view, t3 in");
     assert!(s.person_card_lost, "the card goes with the row it was opened from");
@@ -165,7 +166,7 @@ fn the_rows_stop_over_the_note_however_many_lines_it_takes() {
     let mut fonts = Fonts::bundled();
     let mut lines = Vec::new();
     for width in [SIDEBAR_MIN, SIDEBAR_MAX] {
-        w.set_sidebar_width(width);
+        w.size_node(&"sidebar".into(), width);
         super::note::measure(&mut w, 13.0, &mut fonts);
         lines.push(w.win().note_lines);
         let rows_foot = w.places().spot(MACHINES).unwrap().content.bottom();

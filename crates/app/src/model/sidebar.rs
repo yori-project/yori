@@ -12,6 +12,7 @@ use super::files::{Top, Tree};
 use super::folder_rows::{Shows, Walked, walk};
 use super::machines::{KeptUnseen, MAX_SESSION_ROWS, MachineId, MachineView};
 use super::workspace::Workspace;
+use crate::model::blocks::{Block, Draws};
 use crate::model::machines::SessionView;
 use yori_client::{GroupId, PinId, Pinned, TerminalId};
 
@@ -19,6 +20,7 @@ mod agents_panel;
 mod row;
 mod row_words;
 
+use agents_panel::rows_of_agents;
 pub use agents_panel::{agent_rows, agents};
 pub use row::{Row, Section};
 pub use row_words::{
@@ -87,6 +89,9 @@ pub const INDENT: f32 = 12.0;
 /// rows aren't set in (its row is a header).
 pub const CHILD: f32 = 12.0;
 
+/// Between a card's sides and foot and the fills of the rows on it.
+pub const CARD_PADDING: f32 = 6.0;
+
 /// The footer: 12 px above it, its rounded box and 16 px under it (a
 /// floating card's 10 px inset and 6 px padding).
 pub const FOOTER: f32 = 12.0 + FOOTER_BOX + 16.0;
@@ -97,6 +102,36 @@ pub const FOOTER_BOX: f32 = 48.0;
 /// Every row, top to bottom, and the height of them all. Sections that
 /// would be empty aren't drawn.
 pub fn rows(w: &Workspace) -> (Vec<Placed>, f32) {
+    machine_rows(w, Under::ALL)
+}
+
+/// The rows of the list `block`, drawn as `draws` says, and the height of
+/// them all: none for a block that is no list.
+pub fn list_rows(w: &Workspace, block: Block, draws: &Draws) -> (Vec<Placed>, f32) {
+    match block {
+        Block::Machines if draws.without_folders => machine_rows(w, Under { folders: false, sessions: true }),
+        Block::Machines => rows(w),
+        Block::Files => machine_rows(w, Under { folders: true, sessions: false }),
+        Block::Agents if draws.every_agent => rows_of_agents(&super::agent_list::unhidden(w)),
+        Block::Agents => agent_rows(w),
+        _ => (Vec::new(), 0.0),
+    }
+}
+
+/// What a list has under each machine.
+#[derive(Clone, Copy)]
+struct Under {
+    /// Its folders and pins.
+    folders: bool,
+    /// Its sessions, and those shared with the person.
+    sessions: bool,
+}
+
+impl Under {
+    const ALL: Under = Under { folders: true, sessions: true };
+}
+
+fn machine_rows(w: &Workspace, under: Under) -> (Vec<Placed>, f32) {
     let mut out = Vec::new();
     let mut y = 0.0;
     let push = |out: &mut Vec<Placed>, y: &mut f32, row: Row, h: f32, tree: bool, gap: f32| {
@@ -116,13 +151,19 @@ pub fn rows(w: &Workspace) -> (Vec<Placed>, f32) {
         // Its folders first when shown, then its pins,
         // always, each with the sessions in its folder, then the
         // rest of its sessions.
-        if w.folders_shown(&m.id) {
+        if under.folders && w.folders_shown(&m.id) {
             machine_folders(&mut out, &mut y, w, m);
         }
         // One flat row per terminal: under its pin, else
         // under the machine.
-        let by_pin = w.terminal_pins(&m.id);
-        machine_pins(&mut out, &mut y, w, m, &by_pin);
+        let by_pin = if under.folders { w.terminal_pins(&m.id) } else { Default::default() };
+        if under.folders {
+            let sessions = under.sessions.then_some(&by_pin);
+            machine_pins(&mut out, &mut y, w, m, sessions);
+        }
+        if !under.sessions {
+            continue;
+        }
         let rest: Vec<ListedTerminal<'_>> = m
             .sessions
             .iter()
@@ -134,6 +175,9 @@ pub fn rows(w: &Workspace) -> (Vec<Placed>, f32) {
         if !rest.is_empty() {
             machine_sessions(&mut out, &mut y, m, &rest);
         }
+    }
+    if !under.sessions {
+        return (out, y);
     }
     let shared: Vec<&MachineView> = w.machines.shared().collect();
     let shared_rows: usize = shared.iter().map(|m| m.shared_sessions().len()).sum();
@@ -170,14 +214,14 @@ fn machine_kept_unseen(out: &mut Vec<Placed>, y: &mut f32, m: &MachineView) {
 }
 
 /// A machine's pins and groups (always,
-/// no "Pinned" label), each pin followed by the sessions in its folder, a
-/// collapsed group's hidden with its pins.
+/// no "Pinned" label), each pin followed by the sessions in its folder where
+/// they are listed (`by_pin`), a collapsed group's hidden with its pins.
 fn machine_pins(
     out: &mut Vec<Placed>,
     y: &mut f32,
     w: &Workspace,
     m: &MachineView,
-    by_pin: &std::collections::HashMap<TerminalId, PinId>,
+    by_pin: Option<&std::collections::HashMap<TerminalId, PinId>>,
 ) {
     let tree = w.files.trees.get(&m.id);
     let pin_rows = |out: &mut Vec<Placed>, y: &mut f32, p: &yori_client::Pin, group: Option<GroupId>| {
@@ -189,7 +233,7 @@ fn machine_pins(
             .iter()
             .flat_map(|s| s.terminals.iter().map(move |t| (s, t)))
             .filter(|(s, t)| listed_here(w, m, s, t))
-            .filter(|(_, t)| by_pin.get(&t.id) == Some(&p.id))
+            .filter(|(_, t)| by_pin.is_some_and(|by_pin| by_pin.get(&t.id) == Some(&p.id)))
             .collect();
         // Set in under its pin, so it reads as the pin's (it lined up with the
         // pin): its files first when open, then its sessions.
@@ -198,7 +242,7 @@ fn machine_pins(
             let folder = p.folder.display().to_string();
             tree_rows(out, y, m, tree, TreeStart { pin: Some(p.id), folder: &folder, indent });
         }
-        session_rows(out, y, m, &under, Under { pin: Some(p.id), indent });
+        session_rows(out, y, m, &under, SetIn { pin: Some(p.id), indent });
     };
     for item in &w.shown_pins(&m.id) {
         match item {
@@ -270,12 +314,12 @@ impl Shows for Dotfiles {
 
 /// A machine's terminals not under a pin.
 fn machine_sessions(out: &mut Vec<Placed>, y: &mut f32, m: &MachineView, terminals: &[ListedTerminal<'_>]) {
-    session_rows(out, y, m, terminals, Under { pin: None, indent: 0.0 });
+    session_rows(out, y, m, terminals, SetIn { pin: None, indent: 0.0 });
 }
 
 /// Where a machine's terminal rows go: under a pin, if they are, and how far
 /// further in.
-struct Under {
+struct SetIn {
     pin: Option<PinId>,
     indent: f32,
 }
@@ -283,8 +327,8 @@ struct Under {
 /// `terminals` of a machine, each a flat row of its own (at most
 /// [`MAX_SESSION_ROWS`], then "N more"); under a pin, if they are, and as far
 /// further in as `under` says.
-fn session_rows(out: &mut Vec<Placed>, y: &mut f32, m: &MachineView, terminals: &[ListedTerminal<'_>], under: Under) {
-    let Under { pin, indent } = under;
+fn session_rows(out: &mut Vec<Placed>, y: &mut f32, m: &MachineView, terminals: &[ListedTerminal<'_>], under: SetIn) {
+    let SetIn { pin, indent } = under;
     for (n, (s, t)) in terminals.iter().enumerate() {
         if n == MAX_SESSION_ROWS {
             place(out, y, Row::More { machine: m.id.clone(), hidden: terminals.len() - n }, TERMINAL_ROW, indent);

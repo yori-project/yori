@@ -6,6 +6,7 @@
 use super::drag::Drag;
 use super::scene::{Look, Scene};
 use super::{App, Field, FieldFor, files, form, scene, terminal, viewer, windows};
+use crate::model::layout::Rect;
 use crate::model::workspace::Section;
 use std::time::{Duration, Instant};
 
@@ -51,6 +52,7 @@ impl App {
             platform: self.platform,
             focused: ui.focused,
             hover: ui.hover.clone(),
+            hover_in: ui.hover_in.clone(),
             pointer: ui.pointer,
             terminals: &self.terminals,
             blink_on: self.blink_on(Instant::now()),
@@ -162,10 +164,14 @@ impl App {
         let Some((id, at)) = self.workspace.win().quick_group.as_ref().map(|m| (m.id.clone(), m.at.clone())) else {
             return;
         };
-        let found = scene.hits.iter().find_map(|h| match &h.target {
+        let anchor = self.workspace.win().quick_group.as_ref().map(|menu| menu.anchor).unwrap_or_default();
+        let far = |rect: &Rect| (rect.x - anchor.x).abs() + (rect.y - anchor.y).abs();
+        // Two lists can have its row: the menu stays by the one it opened at.
+        let buttons = scene.hits.iter().filter_map(|h| match &h.target {
             scene::Target::QuickGroup(gid, gat, rect) if *gid == id && *gat == at => Some(*rect),
             _ => None,
         });
+        let found = buttons.min_by(|a, b| far(a).total_cmp(&far(b)));
         match found {
             Some(rect) => {
                 if let Some(menu) = self.workspace.win_mut().quick_group.as_mut() {
@@ -213,6 +219,7 @@ impl App {
         let here = self.ui_current;
         for w in self.workspace.layout.windows().to_vec() {
             self.workspace.enter(w);
+            self.workspace.measure_lists();
             let g = scene::geometry(&self.workspace, &self.theme, self.cell);
             self.workspace.set_geometry(g);
         }

@@ -8,7 +8,7 @@ use super::scene::{Item, Look, Scene, size};
 use super::text::Fonts;
 use crate::language::messages::panes;
 use crate::language::{Said, Shown, Theirs};
-use crate::model::blocks::{self, LookNumbers, Places};
+use crate::model::blocks::{Block, LookNumbers, NodeId, Places};
 use crate::model::layout::{Rect, TabId};
 use crate::model::machines::Place;
 use crate::model::strip_names::{Named, strip_names};
@@ -42,13 +42,12 @@ pub(super) fn look_numbers(theme: &Theme) -> LookNumbers {
     }
 }
 
-/// The strip's band over the panes: with the rail, it starts after the
-/// window's buttons, which then sit on the desk beside it rather than in a
-/// card.
+/// The strip's band: where the window's buttons are over it, on the desk and
+/// not in a card, it starts after them.
 pub(super) fn strip_band_rect(w: &Workspace, theme: &Theme, places: &Places) -> Rect {
-    let band = places.spot(blocks::TABS).map(|tabs| tabs.content).unwrap_or_default();
+    let band = places.first(Block::Tabs).map(|tabs| tabs.content).unwrap_or_default();
     let beside_buttons = match (&theme.chrome, w.win().window_buttons) {
-        (Some(c), Some(b)) if places.get(blocks::SIDEBAR).is_some_and(|sidebar| sidebar.folded) => b.right() + c.inset,
+        (Some(c), Some(b)) if band.x < b.right() && band.y < b.bottom() => b.right() + c.inset,
         _ => return band,
     };
     let x = band.x.max(beside_buttons);
@@ -104,6 +103,14 @@ impl<'a> Look<'a> {
         self.languages.show(&said.into())
     }
 
+    /// This look for what is drawn in `node`: something the pointer is over in
+    /// another, drawn here too, isn't pointed at here.
+    pub(super) fn pointed_in(&self, node: &NodeId) -> Look<'_> {
+        let elsewhere = self.hover_in.as_ref().is_some_and(|over| over != node);
+        let hover = self.hover.clone().filter(|_| !elsewhere);
+        Look { hover, ..self.for_region(self.theme) }
+    }
+
     /// This look in `theme`, for a floating card (the sidebar, the tab
     /// strip) drawn in colours of its own; the settings form and the find
     /// field stay with the panes.
@@ -120,6 +127,7 @@ impl<'a> Look<'a> {
             platform: self.platform,
             focused: self.focused,
             hover: self.hover.clone(),
+            hover_in: self.hover_in.clone(),
             pointer: self.pointer,
             terminals: self.terminals,
             blink_on: self.blink_on,
@@ -132,21 +140,29 @@ impl<'a> Look<'a> {
     }
 }
 
-/// The sidebar, or the rail: floating, on its card and in the sidebar's
-/// own colours (`[chrome.sidebar]`).
-pub(super) fn sidebar(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
+/// The lists in `layer`, and what is folded there: floating, each card in the
+/// sidebar's own colours (`[chrome.sidebar]`).
+pub(super) fn lists(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, layer: u16) {
     let theme = look.theme.chrome.as_ref().map(|c| look.theme.with_ui(&c.sidebar));
     let own = theme.as_ref().map(|t| look.for_region(t));
     let side = own.as_ref().unwrap_or(look);
-    let Some(place) = s.places.get(blocks::SIDEBAR).cloned() else { return };
-    // The rail has no card of its own: each of its icons is a chip.
-    if place.folded {
-        return super::sidebar::rail(s, w, side, fonts);
+    let places = s.places.clone();
+    for place in places.drawn.iter().filter(|place| place.layer == layer && place.spot.is_some()) {
+        s.drawing = Some(place.id.clone());
+        let side = &side.pointed_in(&place.id);
+        // What is folded has no card of its own: each of its icons is a chip.
+        if place.folded {
+            super::sidebar::strip(s, w, side, fonts, place);
+        } else if place.draws.card || !place.draws.head.is_empty() {
+            super::list_cards::draw_card(s, w, side, fonts, place);
+        } else if place.block.is_some_and(|b| b.is_list() || b == Block::Account) && !places.is_on_card(place) {
+            super::list_cards::draw_alone(s, w, side, fonts, place);
+        }
+        if place.switcher.is_some() {
+            super::switcher_row::draw(s, side, fonts, &places, place);
+        }
     }
-    if let Some((spot, chrome)) = place.spot.zip(look.theme.chrome.as_ref()) {
-        s.rect(spot.content, side.theme.ui.window, chrome.radius);
-    }
-    super::sidebar::draw(s, w, side, fonts);
+    s.drawing = None;
 }
 
 /// `draw` in the tab strip's look: floating, its own colours

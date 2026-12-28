@@ -94,7 +94,7 @@ fn a_machine_far_down_shown_from_the_rail_is_scrolled_to_within_the_rows_and_hei
         let row = crate::model::sidebar::scroll_to(&rows, &last).unwrap();
         let most = total - w.places().spot(MACHINES).unwrap().content.h;
         assert_eq!(row < most, at_the_top);
-        assert_eq!(w.win().sidebar_scroll, row.min(most), "before any frame is drawn");
+        assert_eq!(w.win().scroll_of("machines"), row.min(most), "before any frame is drawn");
     }
 }
 

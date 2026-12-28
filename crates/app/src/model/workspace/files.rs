@@ -28,6 +28,7 @@ use super::*;
 use crate::language::Said;
 use crate::language::Theirs;
 use crate::language::messages::refusals;
+use crate::model::blocks::{Block, NodeId};
 use std::path::Path;
 pub(super) use viewer_tabs::give_read;
 pub use viewer_work::{ViewerJob, ViewerMade, ViewerWork, ViewerWorkDone};
@@ -218,10 +219,21 @@ impl Workspace {
     /// key: an entry's folder, an open folder itself, an open pin's
     /// folder, and the folder a note row speaks for.
     fn folders_on_screen(&self) -> BTreeMap<MachineId, BTreeSet<String>> {
+        let mut out: BTreeMap<MachineId, BTreeSet<String>> = BTreeMap::new();
+        for list in self.list_ids(&[Block::Machines, Block::Files]) {
+            for (machine, folders) in self.folders_in_view(&list) {
+                out.entry(machine).or_default().extend(folders);
+            }
+        }
+        out
+    }
+
+    /// Those of [`Workspace::folders_on_screen`] in the list `list`.
+    fn folders_in_view(&self, list: &NodeId) -> BTreeMap<MachineId, BTreeSet<String>> {
         use super::super::sidebar::Row;
-        let (rows, _) = super::super::sidebar::rows(self);
-        let view = self.machines_view();
-        let (top, bottom) = (self.win().sidebar_scroll, self.win().sidebar_scroll + view);
+        let (rows, _) = self.rows_of(list);
+        let view = self.rows_view(list);
+        let (top, bottom) = (self.win().scroll_of(list), self.win().scroll_of(list) + view);
         let parent = |path: &str| Path::new(path).parent().map(|p| p.display().to_string()).unwrap_or_default();
         let mut out: BTreeMap<MachineId, BTreeSet<String>> = BTreeMap::new();
         for p in rows.iter().filter(|p| p.y + p.h > top && p.y < bottom) {

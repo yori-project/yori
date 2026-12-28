@@ -21,7 +21,10 @@ impl App {
                 self.workspace.drag_divider(&path, at);
                 self.redraw();
             }
-            Some(Drag::Sidebar) => self.sidebar_edge_dragged(x),
+            Some(Drag::Edge(node)) => {
+                let node = node.clone();
+                self.edge_dragged(&node, (x, y));
+            }
             Some(Drag::Machine(id, from, moved)) => {
                 if !*moved && (x - from.0).hypot(y - from.1) > 4.0 {
                     let id = id.clone();
@@ -120,10 +123,10 @@ impl App {
         self.mark_link();
     }
 
-    /// The sidebar's edge follows the pointer.
-    fn sidebar_edge_dragged(&mut self, x: f32) {
+    /// The side of `node` that sizes it follows the pointer.
+    fn edge_dragged(&mut self, node: &crate::model::blocks::NodeId, at: (f32, f32)) {
         if let Some(ui) = self.wins.get(&self.ui_current) {
-            sidebar_pointer::edge_dragged(&mut self.workspace, &ui.scene.places, x);
+            sidebar_pointer::edge_dragged(&mut self.workspace, &ui.scene.places, node, at);
         }
         self.redraw();
     }
@@ -144,10 +147,12 @@ impl App {
             .hit(x, y)
             .filter(|h| !matches!(h.target, Target::Pane(_) | Target::MoveWindow))
             .filter(|h| !matches!(h.target, Target::PaneBar(p) if !self.workspace.pane_lifts(p)))
-            .map(|h| (h.target.clone(), h.rect));
-        let hover = hit.as_ref().map(|(t, _)| t.clone());
-        let rect = hit.as_ref().map(|(_, r)| *r);
-        if hover != self.ui().hover {
+            .map(|h| (h.target.clone(), h.rect, h.node.clone()));
+        let hover = hit.as_ref().map(|(t, ..)| t.clone());
+        let rect = hit.as_ref().map(|(_, r, _)| *r);
+        let node = hit.and_then(|(.., node)| node);
+        if hover != self.ui().hover || node != self.ui().hover_in {
+            self.ui_mut().hover_in = node;
             self.set_hover(hover, rect);
             self.redraw();
         }

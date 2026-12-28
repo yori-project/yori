@@ -88,7 +88,9 @@ macro_rules! chrome {
             | Target::NewTab
             | Target::StopEcho(_)
             | Target::Divider(..)
-            | Target::SidebarEdge
+            | Target::Edge { .. }
+            | Target::TurnFold(_)
+            | Target::TurnStack { .. }
             | Target::MoveWindow
             | Target::PromptYes
             | Target::PromptNo
@@ -134,7 +136,9 @@ impl App {
             | Target::NewTab
             | Target::StopEcho(_)) => self.press_strip(t, at),
             t @ (Target::Divider(..)
-            | Target::SidebarEdge
+            | Target::Edge { .. }
+            | Target::TurnFold(_)
+            | Target::TurnStack { .. }
             | Target::MoveWindow
             | Target::PromptYes
             | Target::PromptNo) => self.press_window(t, double),

@@ -40,6 +40,7 @@ impl Arranging<'_> {
     }
 
     fn place(&mut self, node: &Node, spot: Spot, parent: Option<usize>) {
+        let spot = Spot { content: node.block().map_or(spot.content, |block| self.asks.cleared(block, spot)), ..spot };
         let at = self.draw(node, Some(spot), parent);
         if let Holds::Stack(stack) = &node.holds {
             self.place_stacked(stack, node, at, spot);
@@ -61,7 +62,7 @@ impl Arranging<'_> {
     fn place_folded(&mut self, node: &Node, spot: Option<Spot>, parent: usize) {
         let at = self.draw(node, spot, Some(parent));
         self.places.drawn[at].folded = true;
-        for inner in node.nodes() {
+        for inner in node.nodes().iter().filter(|inner| self.asks.of(&inner.id) != Some(Ask::Closed)) {
             self.place_folded(inner, None, at);
         }
     }
@@ -81,8 +82,11 @@ impl Arranging<'_> {
         let room = Room::of(spot, axis, asks.own_parts(&parent.id));
         let asking: Vec<&Node> = parent.nodes().iter().filter(|n| asks.of(&n.id) != Some(Ask::Closed)).collect();
         let given = lengths(&asking, room.content.len.max(0.0), asks);
-        let closed = asking.iter().zip(&given).filter(|(_, given)| **given == Given::Closed);
-        self.places.closed.extend(closed.map(|(node, _)| node.id.clone()));
+        for (node, _) in asking.iter().zip(&given).filter(|(_, given)| **given == Given::Closed) {
+            self.places.closed.push(node.id.clone());
+            let shown = node.walk().filter(|inner| asks.of(&inner.id) != Some(Ask::Closed));
+            self.places.closed_blocks.extend(shown.filter_map(Node::block));
+        }
         let placed: Vec<(&Node, Given)> =
             asking.into_iter().zip(given).filter(|(_, given)| *given != Given::Closed).collect();
         let starts = along::starts(&placed, &room);

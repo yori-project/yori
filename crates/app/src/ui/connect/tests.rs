@@ -34,6 +34,7 @@ fn card(w: &Workspace, size: (f32, f32)) -> Scene {
         platform: Platform::Other,
         focused: true,
         hover: None,
+        hover_in: None,
         pointer: (-1.0, -1.0),
         terminals: &terminals,
         blink_on: true,

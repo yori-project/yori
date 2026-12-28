@@ -57,6 +57,7 @@ fn scene(w: &T, hover: Option<Target>, pointer: (f32, f32)) -> Scene {
         platform: Platform::Mac,
         focused: true,
         hover,
+        hover_in: None,
         pointer,
         terminals: &terminals,
         blink_on: true,

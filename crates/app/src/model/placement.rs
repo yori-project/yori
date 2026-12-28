@@ -25,7 +25,8 @@ pub struct Given {
 
 impl PartialEq for Given {
     fn eq(&self, other: &Given) -> bool {
-        Arc::ptr_eq(&self.tree, &other.tree)
+        // A tree narrowed to the window is made anew each time it is asked for.
+        (Arc::ptr_eq(&self.tree, &other.tree) || self.tree == other.tree)
             && (self.size, self.focus) == (other.size, other.focus)
             && self.panes == other.panes
             && self.asks == other.asks

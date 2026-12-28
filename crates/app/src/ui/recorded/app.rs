@@ -69,6 +69,7 @@ impl Drawer {
             platform: w.keymap.platform(),
             focused: true,
             hover: pointed.hover,
+            hover_in: None,
             pointer: (-1.0, -1.0),
             terminals: &self.terminals,
             blink_on: true,
@@ -94,12 +95,20 @@ pub(super) fn wheel(w: &mut Workspace, scene: &Scene, at: (f32, f32), by: f32) -
 /// `App::os_file_dropped`, off a folder's row: whether files let go at
 /// `at` are the sidebar's rather than the window's.
 pub(super) fn dropped_on_sidebar(scene: &Scene, at: (f32, f32)) -> bool {
-    sidebar_pointer::over_open_sidebar(&scene.places, at)
+    sidebar_pointer::over_lists(&scene.places, at)
 }
 
 /// `App::sidebar_edge_dragged`: the sidebar's edge, held, taken to `x`.
 pub(super) fn edge_dragged(w: &mut Workspace, scene: &Scene, x: f32) {
-    sidebar_pointer::edge_dragged(w, &scene.places, x);
+    sidebar_pointer::edge_dragged(w, &scene.places, &"sidebar".into(), (x, 0.0));
+}
+
+/// `target` as it was called when it was recorded.
+pub(super) fn named(target: &Target) -> String {
+    match target {
+        Target::Edge { node, across: true } if node.as_str() == "sidebar" => "SidebarEdge".into(),
+        target => format!("{target:?}"),
+    }
 }
 
 /// Each window's id, to name in a recording.

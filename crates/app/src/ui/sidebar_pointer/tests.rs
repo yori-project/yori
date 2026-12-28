@@ -1,6 +1,8 @@
 //! The sidebar drawn and used wherever a tree puts it: Yori's own, and one
 //! with the sidebar at the right and the agents over the machines.
 
+mod other_layouts;
+
 use super::*;
 use crate::model::blocks::{AGENTS, LookNumbers, MACHINES, Node, SIDEBAR, mirrored, yori};
 use crate::model::keymap::Platform;
@@ -83,6 +85,7 @@ fn drawn(w: &mut T) -> Scene {
         platform: Platform::Mac,
         focused: true,
         hover: None,
+        hover_in: None,
         pointer: (-1.0, -1.0),
         terminals: &Terminals::default(),
         blink_on: true,
@@ -135,8 +138,8 @@ fn a_row_is_clicked_only_in_its_lists_slot_however_far_it_is_scrolled() {
     for (tree_name, tree) in both_trees() {
         for scroll in [0.0, 70.0, FAR] {
             let mut w = window(tree.clone());
-            w.scroll_list(MACHINES, scroll);
-            w.scroll_list(AGENTS, scroll);
+            w.scroll_list(&MACHINES.into(), scroll);
+            w.scroll_list(&AGENTS.into(), scroll);
             let s = drawn(&mut w);
             let mut seen = [0, 0];
             for hit in s.hits.iter().filter(|h| h.rect.h > 0.0) {
@@ -155,8 +158,8 @@ fn words_scrolled_out_of_a_lists_slot_are_painted_over() {
         let mut painted = 0;
         for scroll in [0.0, 70.0, FAR] {
             let mut w = window(tree.clone());
-            w.scroll_list(MACHINES, scroll);
-            w.scroll_list(AGENTS, scroll);
+            w.scroll_list(&MACHINES.into(), scroll);
+            w.scroll_list(&AGENTS.into(), scroll);
             let s = drawn(&mut w);
             for (at, item) in s.items.iter().enumerate() {
                 let Item::Text { x, baseline, text, .. } = item else { continue };
@@ -182,12 +185,12 @@ fn the_wheel_scrolls_the_list_under_the_pointer_and_nothing_beside_the_sidebar()
             let mut w = window(tree.clone());
             let s = drawn(&mut w);
             assert!(wheel(&mut w, &s.places, middle(slot(&s, list)), 30.0), "{tree_name}");
-            let scrolled = (w.win().sidebar_scroll, w.win().agents_scroll);
+            let scrolled = (w.win().scroll_of("machines"), w.win().scroll_of("agents"));
             let expected = if list == MACHINES { (30.0, 0.0) } else { (0.0, 30.0) };
             assert_eq!(scrolled, expected, "{tree_name}, over {list:?}");
-            let panes = middle(slot(&s, blocks::PANES));
+            let panes = middle(slot(&s, crate::model::blocks::PANES));
             assert!(!wheel(&mut w, &s.places, panes, 30.0), "{tree_name}: the panes' own");
-            assert_eq!((w.win().sidebar_scroll, w.win().agents_scroll), expected, "{tree_name}");
+            assert_eq!((w.win().scroll_of("machines"), w.win().scroll_of("agents")), expected, "{tree_name}");
         }
     }
 }
@@ -203,8 +206,8 @@ fn files_let_go_land_on_the_row_they_are_over() {
         assert_eq!((onto.machine, onto.folder), (this, String::new()), "{tree_name}");
         let agents = middle(slot(&s, AGENTS));
         assert_eq!(folder_at(&w, &s, agents), None, "{tree_name}: an agent has no folder");
-        assert!(over_open_sidebar(&s.places, agents), "{tree_name}: still the sidebar's");
-        assert!(!over_open_sidebar(&s.places, middle(slot(&s, blocks::PANES))), "{tree_name}: the window's");
+        assert!(over_lists(&s.places, agents), "{tree_name}: still the sidebar's");
+        assert!(!over_lists(&s.places, middle(slot(&s, crate::model::blocks::PANES))), "{tree_name}: the window's");
     }
 }
 
@@ -215,19 +218,19 @@ fn the_edge_dragged_away_from_the_windows_side_widens_the_sidebar_then_folds_and
         // Which way is wider.
         let wider = if tree_name == "yori" { 1.0 } else { -1.0 };
         let edge = |s: &Scene| {
-            let held = s.hits.iter().find(|h| h.target == Target::SidebarEdge).unwrap().rect;
+            let held = s.hits.iter().find(|h| matches!(h.target, Target::Edge { .. })).unwrap().rect;
             middle(held).0
         };
         let s = drawn(&mut w);
-        edge_dragged(&mut w, &s.places, edge(&s) + 40.0 * wider);
+        edge_dragged(&mut w, &s.places, &SIDEBAR.into(), (edge(&s) + 40.0 * wider, 0.0));
         let s = drawn(&mut w);
         assert_eq!(slot(&s, SIDEBAR).w, 300.0, "{tree_name}: 260 and 40");
-        edge_dragged(&mut w, &s.places, edge(&s) - 141.0 * wider);
+        edge_dragged(&mut w, &s.places, &SIDEBAR.into(), (edge(&s) - 141.0 * wider, 0.0));
         let s = drawn(&mut w);
         assert!(s.places.get(SIDEBAR).unwrap().folded, "{tree_name}: 159");
         assert!(!wheel(&mut w, &s.places, middle(slot(&s, SIDEBAR)), 30.0), "{tree_name}: the rail has no list");
         let from = slot(&s, SIDEBAR).w;
-        edge_dragged(&mut w, &s.places, edge(&s) + (220.0 - from) * wider);
+        edge_dragged(&mut w, &s.places, &SIDEBAR.into(), (edge(&s) + (220.0 - from) * wider, 0.0));
         let s = drawn(&mut w);
         assert_eq!(slot(&s, SIDEBAR).w, 220.0, "{tree_name}: open again");
     }
@@ -246,7 +249,7 @@ fn the_rails_chips_and_an_extensions_card_are_beside_the_same_edge_of_their_slot
         assert_eq!(chips.len(), 2, "{tree_name}");
         assert!(chips.iter().all(|chip| within(*chip, rail)), "{tree_name}: {chips:?} in {rail:?}");
         let card = s.hits.iter().find(|h| matches!(h.target, Target::Panel(_, crate::panel::Hit::Background)));
-        let (card, extension) = (card.unwrap().rect, slot(&s, blocks::EXTENSION));
+        let (card, extension) = (card.unwrap().rect, slot(&s, crate::model::blocks::EXTENSION));
         // It reaches into the gap before its slot, and no further.
         assert!(card.x > extension.x - 10.0 && card.right() <= extension.right(), "{tree_name}: {card:?}");
     }
@@ -264,16 +267,16 @@ fn a_window_behind_another_resized_then_used_before_it_is_drawn_goes_by_what_it_
     w.set_window((560.0, 300.0), None);
     let row = shown.hits.iter().find(|h| list_of(&h.target) == Some(AGENTS)).unwrap();
     assert_eq!(shown.hit(middle(row.rect).0, middle(row.rect).1), Some(row));
-    assert!(over_open_sidebar(&shown.places, middle(row.rect)), "the click and the wheel agree on what is there");
+    assert!(over_lists(&shown.places, middle(row.rect)), "the click and the wheel agree on what is there");
     assert!(w.sidebar_shown().width().is_none(), "the model goes by the window's size now");
     // How far the list scrolls is the model's to say, for that size.
     assert!(wheel(&mut w, &shown.places, middle(slot(&shown, MACHINES)), FAR));
     w.open_sidebar();
     let (_, rows) = sidebar::rows(&w);
-    assert_eq!(w.win().sidebar_scroll, rows - w.places().spot(MACHINES).unwrap().content.h);
+    assert_eq!(w.win().scroll_of("machines"), rows - w.places().spot(MACHINES).unwrap().content.h);
     // The window in front keeps its own.
     w.enter(front);
-    assert_eq!((w.win().sidebar_scroll, w.places().spot(SIDEBAR).unwrap().slot.h), (0.0, WINDOW.1));
+    assert_eq!((w.win().scroll_of("machines"), w.places().spot(SIDEBAR).unwrap().slot.h), (0.0, WINDOW.1));
 }
 
 #[test]
@@ -283,8 +286,8 @@ fn a_pointer_held_past_the_sidebars_own_side_is_still_over_it_and_past_the_other
         let s = drawn(&mut w);
         let (own, other) = if tree_name == "yori" { (-20.0, WINDOW.0 + 20.0) } else { (WINDOW.0 + 20.0, -20.0) };
         for y in [-20.0, 0.0, WINDOW.1, WINDOW.1 + 20.0] {
-            assert!(over_open_sidebar(&s.places, (own, y)), "{tree_name}, {y}");
-            assert!(!over_open_sidebar(&s.places, (other, y)), "{tree_name}, {y}");
+            assert!(over_lists(&s.places, (own, y)), "{tree_name}, {y}");
+            assert!(!over_lists(&s.places, (other, y)), "{tree_name}, {y}");
         }
     }
 }
@@ -297,7 +300,7 @@ fn an_extensions_card_stays_in_a_window_narrower_than_the_sidebar_held_open_in_i
     w.win_mut().panel.run_sample();
     let s = drawn(&mut w);
     let card = s.hits.iter().find(|h| matches!(h.target, Target::Panel(_, crate::panel::Hit::Background)));
-    assert_eq!(card.unwrap().rect, Rect::new(0.0, 54.0, 110.0, 236.0));
+    assert_eq!(card.unwrap().rect, Rect::new(0.0, 56.0, 110.0, 234.0));
 }
 
 #[test]
@@ -307,6 +310,6 @@ fn a_sidebar_as_wide_as_the_window_ends_where_the_window_does() {
     w.open_sidebar();
     let s = drawn(&mut w);
     assert_eq!(slot(&s, SIDEBAR).w, 200.0);
-    assert!(over_open_sidebar(&s.places, (199.0, 150.0)));
-    assert!(!over_open_sidebar(&s.places, (200.0, 150.0)));
+    assert!(over_lists(&s.places, (199.0, 150.0)));
+    assert!(!over_lists(&s.places, (200.0, 150.0)));
 }
