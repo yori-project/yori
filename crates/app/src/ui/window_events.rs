@@ -176,6 +176,7 @@ impl App {
             WindowEvent::CloseRequested => self.close_requested(),
             WindowEvent::Resized(size) => self.resized(size),
             WindowEvent::Moved(position) => {
+                self.ui_mut().cancel_move_click();
                 self.workspace.set_window(self.workspace.win().window, Some((position.x, position.y)));
                 // Perhaps onto another display, of another refresh rate.
                 self.measure_refresh();

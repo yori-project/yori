@@ -10,7 +10,9 @@ use crate::ui::scene::Target;
 /// pane, or a card or a menu while it's open.
 macro_rules! taken_above {
     () => {
-        Target::Chat(_)
+        Target::MoveWindow
+            | Target::ResizeWindow(_)
+            | Target::Chat(_)
             | Target::ChatButton(_)
             | Target::ChatUnread { .. }
             | Target::ChatLink(_)
@@ -93,8 +95,6 @@ macro_rules! chrome {
             | Target::TurnFold(_)
             | Target::BlockMenu(..)
             | Target::TurnStack { .. }
-            | Target::MoveWindow
-            | Target::ResizeWindow(_)
             | Target::PromptYes
             | Target::PromptNo
     };
@@ -144,8 +144,6 @@ impl App {
             | Target::TurnFold(_)
             | Target::BlockMenu(..)
             | Target::TurnStack { .. }
-            | Target::MoveWindow
-            | Target::ResizeWindow(_)
             | Target::PromptYes
             | Target::PromptNo) => self.press_window(t, double),
             t @ (Target::Jump

@@ -32,6 +32,12 @@ impl Compositions {
         }
     }
 
+    pub(in crate::ui) fn retire_native(&mut self) -> bool {
+        // No more callbacks can arrive for this creation identity.
+        let retired = std::mem::take(&mut self.native);
+        matches!(retired, Composition::Outside) && !matches!(self.automation, Composition::Outside)
+    }
+
     pub(in crate::ui) fn clear_native_mark(&mut self) -> bool {
         self.native.cancel();
         // A local clear is not an observed end of the discarded input.
@@ -170,6 +176,22 @@ pub(in crate::ui) fn warning(s: &mut Scene, look: &Look, fonts: &mut Fonts, mess
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retiring_a_window_ends_only_its_native_panel_producer() {
+        let mut panel = Panel::at_url_form();
+        let mut inputs = Compositions::default();
+        let mut other = Compositions::default();
+        let start = ImeEvent::Preedit("pending".into());
+        assert!(!inputs.native.intercept(&start, &mut panel));
+        assert!(!other.native.intercept(&start, &mut panel));
+        inputs.automation = Composition::Discard;
+        inputs.retire_native();
+        assert!(matches!(other.native, Composition::Editing(_)));
+        assert!(matches!(inputs.automation, Composition::Discard));
+        assert!(matches!(inputs.native, Composition::Idle));
+        assert!(!inputs.native.intercept(&start, &mut panel));
+    }
 
     #[test]
     fn a_native_reset_cannot_consume_or_be_consumed_by_automation() {

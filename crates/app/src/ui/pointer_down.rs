@@ -25,9 +25,45 @@ struct Press {
     shift: bool,
 }
 
+pub(super) struct Click {
+    time: Instant,
+    target: Target,
+    at: (f32, f32),
+}
+
+// The same logical travel that starts a tab or pane drag.
+pub(super) const DRAG_THRESHOLD: f32 = 4.;
+
+impl super::windows::WinUi {
+    fn double_click_on(&mut self, target: &Target) -> bool {
+        self.cancel_distant_click(self.pointer);
+        let double = self
+            .last_click
+            .as_ref()
+            .is_some_and(|click| click.time.elapsed() < double_click() && click.target == *target);
+        self.last_click = (!double).then(|| Click { time: Instant::now(), target: target.clone(), at: self.pointer });
+        double
+    }
+
+    pub(super) fn cancel_distant_click(&mut self, at: (f32, f32)) {
+        if let Some(Click { target: Target::MoveWindow, at: (x, y), .. }) = &self.last_click
+            && (at.0 - x).hypot(at.1 - y) > DRAG_THRESHOLD
+        {
+            self.last_click = None;
+        }
+    }
+
+    pub(super) fn cancel_move_click(&mut self) {
+        // Native drags can consume the motion and release events.
+        if matches!(self.last_click, Some(Click { target: Target::MoveWindow, .. })) {
+            self.last_click = None;
+        }
+    }
+}
+
 impl App {
     /// `button` going down where the pointer is, `shift` held or not: an
-    /// open card takes it first, then a pane, then what it is on.
+    /// exposed native handle comes first, then an open card or a pane.
     pub(super) fn pointer_down(&mut self, button: yori_vt::MouseButton, shift: bool) {
         if self.layout_in_transition() {
             return;
@@ -37,6 +73,16 @@ impl App {
             self.forget_panel_input();
             return;
         };
+        // Only uncovered movement areas reach here. The outer frame stays
+        // usable over a modal card without clicking through or dismissing it.
+        if matches!(target, Target::MoveWindow | Target::ResizeWindow(_)) {
+            if button == yori_vt::MouseButton::Left {
+                let double = self.ui_mut().double_click_on(&target);
+                self.press_window(target, double);
+            }
+            return;
+        }
+        self.ui_mut().cancel_move_click();
         if target == Target::DismissInputWarning {
             self.dismiss_input_warning();
             return;
@@ -58,8 +104,7 @@ impl App {
     }
 
     fn press_control(&mut self, target: Target, (x, y): (f32, f32)) {
-        let double = self.ui().last_click.as_ref().is_some_and(|(at, t)| at.elapsed() < double_click() && *t == target);
-        self.ui_mut().last_click = if double { None } else { Some((Instant::now(), target.clone())) };
+        let double = self.ui_mut().double_click_on(&target);
         self.redraw();
         if self.workspace.win().prompt.is_some() && !matches!(target, Target::PromptYes | Target::PromptNo) {
             return;
@@ -142,4 +187,19 @@ impl App {
             }
         }
     }
+}
+
+#[test]
+fn a_window_double_click_stays_near_the_first_press() {
+    let mut ui = super::windows::WinUi { pointer: (20., 20.), ..Default::default() };
+    assert!(!ui.double_click_on(&Target::MoveWindow));
+    ui.pointer = (500., 10.);
+    assert!(!ui.double_click_on(&Target::MoveWindow));
+    ui.pointer = (502., 11.);
+    assert!(ui.double_click_on(&Target::MoveWindow));
+    assert!(!ui.double_click_on(&Target::MoveWindow));
+    ui.cancel_distant_click((550., 10.));
+    assert!(!ui.double_click_on(&Target::MoveWindow));
+    ui.cancel_move_click();
+    assert!(!ui.double_click_on(&Target::MoveWindow));
 }

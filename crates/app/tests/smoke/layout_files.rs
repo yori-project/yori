@@ -485,3 +485,7 @@ fn wayland_window() {
     assert_eq!(reset["window"]["granted"]["behind"], "solid");
     assert_eq!(focused(&reset).unwrap()["terminal"], terminal);
 }
+
+#[cfg(target_os = "linux")]
+#[path = "layout_files/native.rs"]
+mod native;

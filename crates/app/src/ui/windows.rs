@@ -32,7 +32,7 @@ pub(super) struct WinUi {
     pub(super) scale: f64,
     pub(super) pointer: (f32, f32),
     pub(super) drag: Option<Drag>,
-    pub(super) last_click: Option<(Instant, Target)>,
+    pub(super) last_click: Option<super::pointer_down::Click>,
     pub(super) hover: Option<Target>,
     /// The node of the window what the pointer is over is in.
     pub(super) hover_in: Option<crate::model::blocks::NodeId>,

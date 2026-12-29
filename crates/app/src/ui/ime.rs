@@ -42,6 +42,17 @@ impl App {
         }
     }
 
+    pub(super) fn replace_ime_producer(&mut self, next: &winit::window::Window) {
+        if self.ui_mut().panel_composition.retire_native() && !self.workspace.win().panel.focused() {
+            self.ime_outside_panel(ImeEvent::Preedit(String::new()), Instant::now());
+        }
+        let ui = self.ui_mut();
+        ui.ime_area = None;
+        if let Some(wanted) = ui.ime_allowed {
+            next.set_ime_allowed(wanted);
+        }
+    }
+
     pub(super) fn ime_disabled(&mut self) {
         // A permission callback can precede buffered input. Clear the display
         // without treating it as an empty preedit from the input method.

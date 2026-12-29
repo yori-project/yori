@@ -155,6 +155,11 @@ impl App {
         #[cfg(feature = "harness")]
         {
             s["window"]["pictures"] = json!(self.ui().picture_frames);
+            s["window"]["viewer_preedit"] =
+                json!(self.workspace.shown_viewer().is_some_and(|(_, v)| v.marked().is_some()));
+            s["window"]["clear_alpha"] = json!(self.ui().scene.clear.a);
+            s["window"]["resize_handles"] =
+                json!(self.ui().scene.hits.iter().any(|h| matches!(h.target, super::scene::Target::ResizeWindow(_))));
             s["window"]["pictures"]["font_blocked"] = json!(self.reader_blocked());
             s["window"]["pictures"]["waiting"] = json!(self.ui().dressing.waiting());
         }

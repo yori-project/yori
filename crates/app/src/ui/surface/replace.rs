@@ -7,14 +7,22 @@ use std::sync::Arc;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::Window;
 
+fn replacement_attributes(
+    attributes: winit::window::WindowAttributes,
+    kind: WindowKind,
+    size: winit::dpi::PhysicalSize<u32>,
+) -> winit::window::WindowAttributes {
+    attributes
+        .with_active(false)
+        .with_visible(false)
+        .with_decorations(kind.bar == crate::model::layouts::window::Bar::Shown)
+        .with_inner_size(size)
+}
+
 impl App {
     pub(in crate::ui) fn replace_surface(&mut self, events: &ActiveEventLoop, kind: WindowKind) -> Result<(), Reason> {
         let old = self.ui().surface.as_ref().ok_or(Reason::WindowFailed)?.window.clone();
-        self.release_native_ime(&old);
-        let mut attributes = self
-            .window_attributes(events)
-            .with_visible(false)
-            .with_inner_size(old.inner_size())
+        let mut attributes = replacement_attributes(self.window_attributes(events), kind, old.inner_size())
             .with_maximized(old.is_maximized())
             .with_fullscreen(old.fullscreen())
             .with_title(self.ui().title.clone());
@@ -29,14 +37,6 @@ impl App {
         let next = self.replacement(events, window, kind.behind)?;
         self.adopt_surface(next, old);
         Ok(())
-    }
-
-    fn release_native_ime(&mut self, old: &Window) {
-        self.end_composition();
-        old.set_ime_allowed(false);
-        self.ime_disabled();
-        self.ui_mut().ime_allowed = None;
-        self.ui_mut().ime_area = None;
     }
 
     fn replacement(
@@ -54,6 +54,8 @@ impl App {
     }
 
     fn adopt_surface(&mut self, mut next: Surface, old: Arc<Window>) {
+        old.set_ime_allowed(false);
+        self.replace_ime_producer(&next.window);
         self.winit_ids.remove(&old.id());
         self.winit_ids.insert(next.window.id(), self.ui_current);
         let ui = self.ui_mut();
@@ -62,7 +64,6 @@ impl App {
         ui.occluded = false;
         ui.scale = next.window.scale_factor();
         ui.surface = Some(next);
-        self.sync_ime();
         self.redraw_now();
     }
 
@@ -112,6 +113,33 @@ impl Surface {
             self.window.set_minimized(true);
         } else if focused {
             platform::desktop::restore_focus(&old, &self.window);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::layouts::window::Bar;
+
+    #[test]
+    fn a_replacement_never_auto_activates() {
+        let attrs = replacement_attributes(
+            Window::default_attributes().with_active(true),
+            WindowKind::default(),
+            (800, 600).into(),
+        );
+        assert!(!attrs.active && !attrs.visible);
+    }
+
+    #[test]
+    fn frameless_changes_size_the_client_without_a_frame() {
+        let size = winit::dpi::PhysicalSize::new(800, 600);
+        for behind in [Behind::Solid, Behind::SeeThrough, Behind::Solid] {
+            let attrs =
+                replacement_attributes(Window::default_attributes(), WindowKind { bar: Bar::Hidden, behind }, size);
+            assert!(!attrs.decorations);
+            assert_eq!(attrs.inner_size, Some(size.into()));
         }
     }
 }

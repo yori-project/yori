@@ -22,7 +22,7 @@ impl App {
             }
             Some(Drag::Edge(_)) => self.edge_dragged((x, y)),
             Some(Drag::Machine(id, from, moved)) => {
-                if !*moved && (x - from.0).hypot(y - from.1) > 4.0 {
+                if !*moved && (x - from.0).hypot(y - from.1) > super::pointer_down::DRAG_THRESHOLD {
                     let id = id.clone();
                     self.ui_mut().drag = Some(Drag::Machine(id, *from, true));
                 }
@@ -35,7 +35,7 @@ impl App {
             Some(Drag::QuickAction(_)) => self.quick_action_dragged(x, y),
             Some(Drag::Tab { tab, from, grab, moved }) => {
                 let (tab, from, grab) = (*tab, *from, *grab);
-                if !*moved && (x - from.0).hypot(y - from.1) <= 4.0 {
+                if !*moved && (x - from.0).hypot(y - from.1) <= super::pointer_down::DRAG_THRESHOLD {
                     return;
                 }
                 // Lifted, it follows the pointer and lands where it's let go. A
@@ -49,7 +49,7 @@ impl App {
             Some(Drag::PaneBar { pane, from, moved }) => {
                 let (pane, from) = (*pane, *from);
                 if !*moved {
-                    if (x - from.0).hypot(y - from.1) <= 4.0 {
+                    if (x - from.0).hypot(y - from.1) <= super::pointer_down::DRAG_THRESHOLD {
                         return;
                     }
                     let tab = self.workspace.layout.tab_of(pane).map(|t| (t.id, self.workspace.terminal_count(t)));
@@ -120,6 +120,7 @@ impl App {
     }
 
     fn motion_intercepted(&mut self, x: f32, y: f32) -> bool {
+        self.ui_mut().cancel_distant_click((x, y));
         self.ui_mut().pointer = (x, y);
         self.layout_in_transition() || self.os_files_moved()
     }
