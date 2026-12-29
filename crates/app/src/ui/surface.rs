@@ -243,6 +243,22 @@ impl App {
         if self.frame_ms.len() > 256 {
             self.frame_ms.pop_front();
         }
+        self.record_key_latency(presented);
+        self.send_resizes();
+        self.blink_due = self.next_blink(presented);
+        // A row drew a box for a character not looked up yet: again at the
+        // next refresh, or once the fonts thread knows more.
+        if self.provisional && !self.fonts.indexing() {
+            // This window again, not every one (each is drawn once a frame).
+            if let Some(s) = &self.ui().surface {
+                s.window.request_redraw();
+                self.ui_mut().frame_asked = true;
+                self.because("a character not looked up yet");
+            }
+        }
+    }
+
+    fn record_key_latency(&mut self, presented: Instant) {
         // Keys this frame drew as predicted.
         while let Some(at) = self.predicted_keys.pop_front() {
             self.predicted_ms.push_back(presented.duration_since(at).as_secs_f64() * 1000.0);
@@ -262,18 +278,6 @@ impl App {
                 break;
             }
             self.keys.pop_front();
-        }
-        self.send_resizes();
-        self.blink_due = self.next_blink(presented);
-        // A row drew a box for a character not looked up yet: again at the
-        // next refresh, or once the fonts thread knows more.
-        if self.provisional && !self.fonts.indexing() {
-            // This window again, not every one (each is drawn once a frame).
-            if let Some(s) = &self.ui().surface {
-                s.window.request_redraw();
-                self.ui_mut().frame_asked = true;
-                self.because("a character not looked up yet");
-            }
         }
     }
 

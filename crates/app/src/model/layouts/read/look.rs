@@ -151,16 +151,21 @@ impl<'t> Reading<'_, 't> {
         let color = obj.take("color");
         let image = obj.take("image");
         let gradient = obj.take("gradient");
-        Ok(match (color, image, gradient) {
-            (Some(c), None, None) => self.tinted(c, self.opacity(obj)?)?.map(Paint::Color),
-            (None, Some(path), None) => Some(Paint::Image(self.image(path, obj)?)),
-            (None, None, Some(kind)) => self.gradient(kind, obj)?,
-            (None, None, None) if obj.left.iter().any(|(key, _)| !LAYER_OPTIONS.contains(&key.as_str())) => {
-                self.opacity(obj)?;
-                None
-            }
-            _ => return Err(self.invalid(v, says::takes_layer())),
-        })
+        match (color, image, gradient) {
+            (Some(c), None, None) => Ok(self.tinted(c, self.opacity(obj)?)?.map(Paint::Color)),
+            (None, Some(path), None) => Ok(Some(Paint::Image(self.image(path, obj)?))),
+            (None, None, Some(kind)) => self.gradient(kind, obj),
+            (None, None, None) => self.unknown_layer(v, obj),
+            _ => Err(self.invalid(v, says::takes_layer())),
+        }
+    }
+
+    fn unknown_layer(&self, v: Value, obj: &mut NodeFields) -> Read<Option<Paint>> {
+        if obj.left.iter().all(|(key, _)| LAYER_OPTIONS.contains(&key.as_str())) {
+            return Err(self.invalid(v, says::takes_layer()));
+        }
+        self.opacity(obj)?;
+        Ok(None)
     }
     fn colour(&mut self, v: Value<'t>) -> Read<Option<Colour>> {
         let Some(v) = self.variant(v)? else { return Ok(None) };

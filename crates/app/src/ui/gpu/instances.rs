@@ -32,7 +32,8 @@ impl Gpu {
                 Item::Clip(c) => area = view.clip(*c),
                 Item::Rect { rect, fill, border, border_width, radius } => {
                     let r = snap(Rect::new(px(rect.x, offset.0), px(rect.y, offset.1), rect.w * scale, rect.h * scale));
-                    out.push(rectangle(r, *fill, (*border, *border_width * scale), radius * scale, area));
+                    let stroke = Border { colour: *border, width: *border_width * scale };
+                    out.push(rectangle(r, *fill, stroke, radius * scale, area));
                 }
                 Item::Line { from, to, width, colour } => {
                     let (a, b) =
@@ -59,8 +60,7 @@ impl Gpu {
                 }
                 Item::Glyph { x, baseline, font, glyph, size, colour, clip } => {
                     let (gx, gy) = (px(*x, offset.0).round(), px(*baseline, offset.1).round());
-                    let clip = view.clip(*clip);
-                    self.glyph(&mut out, fonts, *font, *glyph, size * scale, gx, gy, *colour, clip);
+                    self.glyph(&mut out, fonts, *font, *glyph, size * scale, gx, gy, *colour, view.clip(*clip));
                 }
                 Item::Svg { rect, svg, dulled, alpha } => {
                     self.push_svg(&mut out, *rect, svg, (*dulled, *alpha), (scale, offset, area));
@@ -226,12 +226,18 @@ impl View {
     }
 }
 
-fn rectangle(r: Rect, fill: Rgba, (border, width): (Rgba, f32), radius: f32, clip: [f32; 4]) -> Instance {
+struct Border {
+    colour: Rgba,
+    width: f32,
+}
+
+fn rectangle(r: Rect, fill: Rgba, border: Border, radius: f32, clip: [f32; 4]) -> Instance {
+    let Border { colour, width } = border;
     let width = if width > 0.0 { width.max(1.) } else { 0. };
     Instance {
         rect: [r.x, r.y, r.w, r.h],
         fill: fill.to_f32(),
-        border: border.to_f32(),
+        border: colour.to_f32(),
         extra: [0.; 4],
         params: [radius, width, 0., 0.],
         clip,

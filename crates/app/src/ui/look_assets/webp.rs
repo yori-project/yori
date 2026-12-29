@@ -24,28 +24,36 @@ pub(super) fn decode(bytes: &[u8], side: u32) -> Result<Pixels, Failure> {
 }
 
 pub(super) fn validate(bytes: &[u8]) -> Option<Orientation> {
-    let (kind, body, tail) = chunk(bytes)?;
-    if kind != b"RIFF" || !tail.is_empty() {
-        return None;
-    }
-    let mut chunks = body.strip_prefix(b"WEBP")?;
+    let mut chunks = webp_chunks(bytes)?;
     let mut exif = None;
     while !chunks.is_empty() {
         let (kind, body, next) = chunk(chunks)?;
         match kind {
             b"VP8X" if body.len() != 10 => return None,
             b"EXIF" if exif.is_none() => exif = Some(body),
-            b"ANMF" => {
-                let mut frame = body.get(16..)?;
-                while !frame.is_empty() {
-                    frame = chunk(frame)?.2;
-                }
-            }
+            b"ANMF" => validate_frame(body)?,
             _ => {}
         }
         chunks = next;
     }
     Some(exif.and_then(Orientation::from_exif_chunk).unwrap_or(Orientation::NoTransforms))
+}
+
+fn webp_chunks(bytes: &[u8]) -> Option<&[u8]> {
+    let (kind, body, tail) = chunk(bytes)?;
+    if kind != b"RIFF" || !tail.is_empty() {
+        return None;
+    }
+    body.strip_prefix(b"WEBP")
+}
+
+fn validate_frame(body: &[u8]) -> Option<()> {
+    const FRAME_HEADER: usize = 16;
+    let mut frame = body.get(FRAME_HEADER..)?;
+    while !frame.is_empty() {
+        frame = chunk(frame)?.2;
+    }
+    Some(())
 }
 
 // A lossy frame can disagree with the canvas. The decoder checks this

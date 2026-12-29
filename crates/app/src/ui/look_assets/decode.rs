@@ -81,3 +81,6 @@ fn premultiplied(mut pixels: RgbaImage) -> RgbaImage {
     }
     pixels
 }
+
+#[cfg(test)]
+mod tests;

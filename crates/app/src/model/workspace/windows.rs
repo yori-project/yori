@@ -332,4 +332,6 @@ impl Workspace {
 }
 
 #[cfg(test)]
+mod screen_setup_tests;
+#[cfg(test)]
 mod tests;
